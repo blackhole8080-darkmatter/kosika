@@ -103,6 +103,20 @@ class DevelopSectionTests(Fixture):
         board = develop.Board(self.repo / develop.STATE / "board.json")
         assert next(task for task in board.tasks if task["id"] == "green1")["status"] == "landed"
 
+    def test_a_patch_saved_with_windows_line_endings_still_lands(self) -> None:
+        self.patch.write_bytes(
+            b"diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
+        )
+
+        self.studio.land_develop({"task": "green1", "allow": True})
+
+        handed = [
+            call[1][2]
+            for call in self.runner.calls
+            if call[1][:1] == ("apply",) and call[1][1] == "--check"
+        ]
+        assert handed and b"\r\n" not in Path(handed[0]).read_bytes()
+
     def test_landing_needs_your_yes(self) -> None:
         with self.assertRaises(AppError) as refused:
             self.studio.land_develop({"task": "green1"})

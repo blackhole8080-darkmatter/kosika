@@ -554,12 +554,10 @@ def land(
     # A patch kept by a worker on Windows carries its line endings; giving git
     # the same change with plain newlines is what makes it apply anywhere.
     apply_from = patch
-    written = patch.read_text(encoding="utf-8", errors="replace")
-    if "\r\n" in written:
+    written = patch.read_bytes()
+    if b"\r\n" in written:
         apply_from = patch.with_name(patch.name + ".unix")
-        apply_from.write_text(
-            written.replace("\r\n", "\n"), encoding="utf-8", newline="\n"
-        )
+        apply_from.write_bytes(written.replace(b"\r\n", b"\n"))
     runner = runner or LocalRunner()
     code, dirty, error = runner.git(
         ["status", "--porcelain", "--ignore-submodules=all"], root
