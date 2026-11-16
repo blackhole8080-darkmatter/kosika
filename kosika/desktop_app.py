@@ -383,11 +383,18 @@ _MAKE = (
 )
 
 
-def shortcut_arguments(agents: Path | None, module: str = STUDIO_MODULE) -> str:
+def shortcut_arguments(
+    agents: Path | None, module: str = STUDIO_MODULE, program: bool | None = None
+) -> str:
     """What the shortcut hands to Python. The folder is quoted, and a folder
-    whose name holds a quotation mark is refused rather than guessed at."""
+    whose name holds a quotation mark is refused rather than guessed at.
 
-    if frozen():
+    `program` says the shortcut starts an .exe rather than Python, which takes
+    no module to start: an install done from source would otherwise leave a
+    shortcut telling the program to run -m something it already is.
+    """
+
+    if frozen() if program is None else program:
         # The packaged app is the program: it takes the folder, and nothing else.
         arguments = ""
     else:
@@ -424,7 +431,9 @@ def make_shortcuts(
             **os.environ,
             "KOSIKA_LNK": str(place),
             "KOSIKA_TARGET": str(target or launcher()),
-            "KOSIKA_ARGS": shortcut_arguments(agents, module),
+            "KOSIKA_ARGS": shortcut_arguments(
+                agents, module, program=bool(target and Path(target).suffix.lower() == ".exe")
+            ),
             "KOSIKA_WORDS": WORDS.get(module, WORDS[STUDIO_MODULE]),
             "KOSIKA_DIR": str(code_folder()),
             "KOSIKA_ICON": str(icon),

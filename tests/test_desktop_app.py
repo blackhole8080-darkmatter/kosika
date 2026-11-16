@@ -116,6 +116,14 @@ class ShortcutTests(unittest.TestCase):
 
     def test_with_no_folder_the_app_uses_its_usual_one(self) -> None:
         self.assertEqual(desktop_app.shortcut_arguments(None), "-m kosika.desktop_app")
+        # A shortcut to the packaged program tells it nothing to start.
+        self.assertEqual(
+            desktop_app.shortcut_arguments(None, program=True), ""
+        )
+        self.assertEqual(
+            desktop_app.shortcut_arguments(Path("C:/agents"), program=True),
+            ' "C:\\agents"',
+        )
 
     def test_a_folder_name_that_could_break_out_of_its_quotes_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "quotation mark"):
