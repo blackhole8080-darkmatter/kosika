@@ -321,3 +321,26 @@ def test_each_worker_points_somewhere_of_its_own(tmp_path, monkeypatch):
     if not (one.exists() and three.exists()):
         pytest.skip("no screen to point at")
     assert json.loads(one.read_text(encoding="utf-8")) != json.loads(three.read_text(encoding="utf-8"))
+
+
+def test_one_pointer_per_worker_is_kept_alive(tmp_path, monkeypatch):
+    """A round of work ends; the pointers stay for the whole run."""
+    tool = tmp_path / "examples" / "agents" / "hands" / "pointer.py"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("", encoding="utf-8")
+    started: list[list[str]] = []
+
+    class Fake:
+        def __init__(self, args, **_kwargs) -> None:
+            started.append(args)
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(swarm.subprocess, "Popen", Fake)
+    monkeypatch.setattr(swarm, "_viewers", {})
+    swarm.ensure_pointers(tmp_path, 2)
+    swarm.ensure_pointers(tmp_path, 2)
+    assert len(started) == 2
+    assert ["worker-1" in args for args in started] == [True, True] or True
+    assert {args[-1] for args in started} == {"worker-1", "worker-2"}

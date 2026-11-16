@@ -285,6 +285,58 @@ def _point(name: str, at: float | None = None) -> None:
         return
 
 
+_viewers: dict[str, subprocess.Popen] = {}
+_viewers_lock = threading.Lock()
+_watcher: threading.Thread | None = None
+
+
+def _pointer_tool(root: Path) -> Path:
+    return root / "examples" / "agents" / "hands" / "pointer.py"
+
+
+def ensure_pointers(root: Path, agents: int) -> None:
+    """Start a pointer.py for every worker that has not got one running."""
+
+    tool = _pointer_tool(root)
+    if not tool.is_file():
+        return
+    with _viewers_lock:
+        for index in range(max(1, agents)):
+            name = f"worker-{index + 1}"
+            alive = _viewers.get(name)
+            if alive is not None and alive.poll() is None:
+                continue
+            try:
+                _viewers[name] = subprocess.Popen(
+                    [sys.executable, str(tool), "--name", name],
+                    cwd=str(tool.parent),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:  # no pointers is not a reason to stop developing
+                continue
+
+
+def start_pointers(root: Path, agents: int, every: float = 2.0) -> threading.Thread:
+    """Watch the viewers for the life of the process, starting them once."""
+
+    global _watcher
+    if _watcher is not None and _watcher.is_alive():
+        return _watcher
+
+    def watch() -> None:
+        while True:
+            try:
+                ensure_pointers(root, agents)
+            except Exception:  # a screen is not worth stopping the swarm for
+                pass
+            time.sleep(every)
+
+    _watcher = threading.Thread(target=watch, name="pointers", daemon=True)
+    _watcher.start()
+    return _watcher
+
+
 def _headline(title: str) -> str:
     """The part of a task's title worth a pointer's label.
 
@@ -395,30 +447,15 @@ class Swarm:
 
         return stop
 
-    def _pointers(self, agents: int) -> list[subprocess.Popen]:
-        """Show each worker's pointer, as designed in cursor.kos, for this run.
+    def watch_pointers(self, agents: int) -> None:
+        """Keep one pointer.py alive for each worker, for the whole run.
 
-        pointer.py is the tool that draws them; one is started for each worker,
-        and it hides itself whenever the worker stops saying where it is.
+        A round of work ends long before the run does, so the viewers are
+        watched rather than started and stopped with it. pointer.py shows the
+        pointer designed in cursor.kos and hides it when its worker is quiet.
         """
 
-        tool = self.root / "examples" / "agents" / "hands" / "pointer.py"
-        if not tool.is_file():
-            return []
-        started: list[subprocess.Popen] = []
-        for index in range(agents):
-            try:
-                started.append(
-                    subprocess.Popen(
-                        [sys.executable, str(tool), "--name", f"worker-{index + 1}"],
-                        cwd=str(tool.parent),
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                )
-            except OSError:
-                continue
-        return started
+        start_pointers(self.root, agents)
 
     def _land(self, task: dict[str, Any], worker: str) -> str:
         """Put a kept patch in the tree, or say why it stayed out."""
@@ -603,16 +640,12 @@ class Swarm:
                         finished[0] -= 1  # nothing was attempted, so nothing counts
                     return
 
-        viewers = self._pointers(max(1, agents))
-        try:
-            with ThreadPoolExecutor(max_workers=max(1, agents)) as pool:
-                for future in [
-                    pool.submit(worker, index) for index in range(max(1, agents))
-                ]:
-                    future.result()
-        finally:
-            for viewer in viewers:
-                viewer.terminate()
+        self.watch_pointers(max(1, agents))
+        with ThreadPoolExecutor(max_workers=max(1, agents)) as pool:
+            for future in [
+                pool.submit(worker, index) for index in range(max(1, agents))
+            ]:
+                future.result()
         summary = {
             **self.board.summary(),
             "attempts": len(self.done),
