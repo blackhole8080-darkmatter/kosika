@@ -193,6 +193,18 @@ def test_a_stopped_run_is_picked_up_again(tmp_path: Path) -> None:
     assert len([task for task in board.tasks if task["status"] == "open"]) == 0
 
 
+def test_a_kind_with_no_work_does_nothing(tmp_path: Path) -> None:
+    root = tree_with_work(tmp_path)
+    runner = FakeRunner()
+
+    summary = swarm.develop(
+        root, agents=1, limit=1, kinds=["roadmap"], runner=runner, say=lambda _said: None
+    )
+
+    assert summary["attempts"] == 0
+    assert "no work of that kind" in summary["stopped"]
+
+
 def test_the_plan_asks_nothing_and_changes_nothing(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path, count=2)
 

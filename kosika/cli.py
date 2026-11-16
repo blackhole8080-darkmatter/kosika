@@ -1706,6 +1706,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--protocol", choices=("openai", "ollama"), default="openai"
     )
     develop_parser.add_argument(
+        "--kind",
+        action="append",
+        dest="kinds",
+        help=(
+            "Only attempt this kind of work, for example unimplemented. "
+            "Repeatable; default is every kind."
+        ),
+    )
+    develop_parser.add_argument(
         "--gate",
         action="append",
         dest="gates",
@@ -4684,6 +4693,7 @@ def main() -> int:
                 base_url=args.base_url,
                 protocol=args.protocol,
                 gates=list(args.gates),
+                kinds=list(args.kinds or []),
                 board_path=args.board,
             )
         except swarm.DevelopError as trouble:

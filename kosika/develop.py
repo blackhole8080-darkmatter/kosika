@@ -352,7 +352,14 @@ class Swarm:
         self.done.append(attempt)
         return attempt
 
-    def run(self, *, agents: int = 2, limit: int | None = None, seconds: float | None = None) -> dict[str, Any]:
+    def run(
+        self,
+        *,
+        agents: int = 2,
+        limit: int | None = None,
+        seconds: float | None = None,
+        only_kinds: list[str] | None = None,
+    ) -> dict[str, Any]:
         """Work through the board with this many agents, then say what happened."""
 
         # A worker's tree has no submodule content, so what is inside one
@@ -384,9 +391,13 @@ class Swarm:
                 f"their patches apply: commit or stash first ({len(changed)} file(s), "
                 f"such as {examples})."
             )
-        kinds = self.board.kinds()
+        kinds = [kind for kind in self.board.kinds() if not only_kinds or kind in only_kinds]
         if not kinds:
-            return {**self.board.summary(), "attempts": 0, "stopped": "there is no work on the board"}
+            return {
+                **self.board.summary(),
+                "attempts": 0,
+                "stopped": "there is no work of that kind on the board",
+            }
         deadline = time.monotonic() + seconds if seconds else None
         # Each kind belongs to exactly one worker, so the split needs no talk.
         share = {index: [kinds[position] for position in range(index, len(kinds), agents)] for index in range(agents)}
@@ -431,6 +442,7 @@ def develop(
     base_url: str = "",
     protocol: str = "openai",
     gates: list[str] | None = None,
+    kinds: list[str] | None = None,
     board_path: Path | None = None,
     runner: Runner | None = None,
     say: Callable[[str], None] = print,
@@ -456,7 +468,7 @@ def develop(
         gates=list(gates or []),
         say=say,
     )
-    return swarm.run(agents=agents, limit=limit, seconds=seconds)
+    return swarm.run(agents=agents, limit=limit, seconds=seconds, only_kinds=kinds)
 
 
 def plan(root: Path, board_path: Path | None = None) -> dict[str, Any]:
