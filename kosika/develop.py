@@ -311,7 +311,7 @@ class Swarm:
     gate: str = ""
     landing_lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def _light(self, worker: str) -> Callable[[], None]:
+    def _light(self, worker: str, doing: str = "") -> Callable[[], None]:
         """Keep this worker's light on for as long as it is working.
 
         The glow on the screen is fed by heartbeats, so a worker that says
@@ -326,12 +326,12 @@ class Swarm:
         def beat() -> None:
             while not done.is_set():
                 try:
-                    glow.heartbeat(worker)
+                    glow.heartbeat(worker, doing=doing)
                 except OSError:  # a screen that cannot be lit is not a reason to stop
                     return
                 done.wait(HEARTBEAT)
 
-        glow.heartbeat(worker)
+        glow.heartbeat(worker, doing=doing)
         thread = threading.Thread(target=beat, name=f"light-{worker}", daemon=True)
         thread.start()
 
@@ -377,7 +377,8 @@ class Swarm:
         task = self.board.claim(worker, kinds)
         if task is None:
             return None
-        lit = self._light(worker)
+        # The pointer beside the light says what this agent has taken.
+        lit = self._light(worker, doing=str(task.get("title") or ""))
         try:
             attempt = self._attempt(task, worker)
         except Exception as trouble:  # noqa: BLE001 - one task must not end a night

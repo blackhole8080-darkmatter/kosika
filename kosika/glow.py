@@ -105,12 +105,41 @@ class Working:
     name: str
     colour: Colour
     since: float  # seconds since the last heartbeat
+    #: What the agent is doing, for the label beside its pointer.
+    doing: str = ""
 
     @property
     def weight(self) -> float:
         """A fresh agent colours the edge more than one that just stopped."""
 
         return max(0.05, 1.0 - self.since / FRESH)
+
+
+def pointer_spot(
+    name: str,
+    now: float,
+    width: int,
+    height: int,
+    margin: int = 90,
+) -> tuple[int, int]:
+    """Where an agent's pointer is on the screen at this moment.
+
+    A slow figure of eight, one loop every half minute or so, at a pace and
+    a phase that belong to the agent's name — so three agents are three
+    pointers crossing the screen at different times rather than one jitter.
+    Kept inside a margin, because a pointer pinned to the edge reads as a
+    stuck one.
+    """
+
+    seed = sum(ord(letter) for letter in name_of(name))
+    turn = 30.0 + seed % 13  # seconds per loop, so they never march together
+    phase = (seed % 360) * math.pi / 180.0
+    step = now / turn * 2.0 * math.pi + phase
+    span_x = max(1, width - 2 * margin)
+    span_y = max(1, height - 2 * margin)
+    x = margin + span_x * (0.5 + 0.46 * math.sin(step))
+    y = margin + span_y * (0.5 + 0.34 * math.sin(2.0 * step + 0.7))
+    return int(x), int(y)
 
 
 def working(now: float | None = None, fresh: float = FRESH, where: Path | None = None) -> list[Working]:
@@ -128,7 +157,7 @@ def working(now: float | None = None, fresh: float = FRESH, where: Path | None =
         if since > fresh:
             continue
         name = str(said.get("name") or path.stem)
-        found.append(Working(name, colour_for(name), since))
+        found.append(Working(name, colour_for(name), since, str(said.get("doing") or "")))
     found.sort(key=lambda agent: agent.since)
     return found
 
@@ -153,16 +182,22 @@ def name_of(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", name.strip()) or "Kosika"
 
 
-def heartbeat(name: str, where: Path | None = None, at: float | None = None) -> Path:
-    """Say this agent is working now: the light fades in, and stays while it does."""
+def heartbeat(
+    name: str,
+    where: Path | None = None,
+    at: float | None = None,
+    doing: str = "",
+) -> Path:
+    """Say this agent is working now: the light fades in, and stays while it
+    does. `doing` is shown beside the agent's pointer."""
 
     place = where or folder()
     place.mkdir(parents=True, exist_ok=True)
     path = place / f"{name_of(name)}.json"
-    path.write_text(
-        json.dumps({"name": name, "at": time.time() if at is None else at}),
-        encoding="utf-8",
-    )
+    said: dict[str, object] = {"name": name, "at": time.time() if at is None else at}
+    if doing:
+        said["doing"] = doing
+    path.write_text(json.dumps(said), encoding="utf-8")
     return path
 
 

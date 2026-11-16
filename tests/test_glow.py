@@ -156,3 +156,31 @@ def test_a_name_with_awkward_characters_still_makes_one_file() -> None:
     assert glow.name_of("coder / one") == "coder-one"
     assert glow.name_of("  ") == "Kosika"
     assert glow.name_of("coder-1") == "coder-1"
+
+
+def test_a_pointer_stays_on_the_screen_and_moves() -> None:
+    width, height = 1920, 1080
+
+    spots = [
+        glow.pointer_spot("worker-1", moment, width, height)
+        for moment in (100.0, 103.0, 112.0)
+    ]
+
+    assert len(set(spots)) == 3, "a working pointer is not a still one"
+    for x, y in spots:
+        assert 0 <= x <= width and 0 <= y <= height
+
+
+def test_each_agent_has_its_own_place() -> None:
+    first = glow.pointer_spot("worker-1", 500.0, 1920, 1080)
+    second = glow.pointer_spot("worker-2", 500.0, 1920, 1080)
+
+    assert first != second, "three pointers in one spot would look like one"
+
+
+def test_a_heartbeat_can_say_what_the_agent_is_doing(tmp_path: Path) -> None:
+    glow.heartbeat("worker-2", where=tmp_path, doing="unimplemented: add_fact")
+
+    working = glow.working(where=tmp_path)
+
+    assert [agent.doing for agent in working] == ["unimplemented: add_fact"]
