@@ -57,6 +57,60 @@ def test_installing_copies_the_app_and_points_the_shortcut_at_the_copy(
     assert made == [tmp_path / "Kosika Studio.lnk"]
 
 
+def test_installing_over_an_old_copy_writes_over_it_and_takes_away_only_what_is_gone(
+    tmp_path: Path,
+) -> None:
+    built = tmp_path / "built"
+    installed = tmp_path / "installed"
+    built.mkdir()
+    installed.mkdir()
+    (built / "Kosika Studio.exe").write_bytes(b"the new program")
+    (built / "data.bin").write_bytes(b"new data")
+    (installed / "Kosika Studio.exe").write_bytes(b"the old program")
+    (installed / "data.bin").write_bytes(b"old data")
+    (installed / "dropped-in-an-older-build.dll").write_bytes(b"old")
+
+    gone = desktop_app.swap(built, installed)
+
+    assert (installed / "Kosika Studio.exe").read_bytes() == b"the new program"
+    assert (installed / "data.bin").read_bytes() == b"new data"
+    assert not (installed / "dropped-in-an-older-build.dll").exists()
+    assert gone == ["dropped-in-an-older-build.dll"]
+
+
+def test_a_running_program_is_moved_aside_instead_of_the_app_being_emptied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built = tmp_path / "built"
+    installed = tmp_path / "installed"
+    built.mkdir()
+    installed.mkdir()
+    (built / "Kosika Studio.exe").write_bytes(b"the new program")
+    old = installed / "Kosika Studio.exe"
+    old.write_bytes(b"the running program")
+
+    real_copy = desktop_app.shutil.copy2
+    refused: list[int] = []
+
+    def copy2(source, destination, **options):
+        # Windows: overwriting a program that is running is refused once.
+        if Path(destination) == old and not refused:
+            refused.append(1)
+            raise PermissionError(13, "Access is denied", str(destination))
+        return real_copy(source, destination, **options)
+
+    monkeypatch.setattr(desktop_app.shutil, "copy2", copy2)
+
+    gone = desktop_app.swap(built, installed)
+
+    assert old.read_bytes() == b"the new program"
+    assert (installed / "Kosika Studio.exe.old").read_bytes() == b"the running program"
+    assert gone == []
+    # The leftover goes at the next start, when nothing runs from it.
+    desktop_app.clear_olds(installed)
+    assert not (installed / "Kosika Studio.exe.old").exists()
+
+
 def test_a_shortcut_starts_the_installed_program_not_python(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

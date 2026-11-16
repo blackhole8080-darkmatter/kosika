@@ -165,6 +165,29 @@ def test_looking_at_the_page_closes_the_window_and_says_what_it_drew(
     assert seen == {"title": "Kosika Studio", "nav": True, "mascots": 6}
 
 
+def test_a_window_that_will_not_draw_is_reported_not_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from kosika import cli
+
+    monkeypatch.setattr(native_window, "available", lambda: True)
+
+    def refuse(*_arguments: object, **_options: object) -> dict[str, object]:
+        raise RuntimeError("Failed to resolve Python.Runtime.Loader.Initialize")
+
+    monkeypatch.setattr(native_window, "run", refuse)
+
+    monkeypatch.setattr(
+        sys, "argv", ["kosika", "studio", str(tmp_path), "--until-closed", "--look-after", "0.01"]
+    )
+    code = cli.main()
+
+    assert code == 1
+    said = capsys.readouterr().err
+    assert "No window of its own on this computer" in said
+    assert "browser window instead" in said
+
+
 def test_a_coder_is_started_apart_from_the_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

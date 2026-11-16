@@ -5768,26 +5768,47 @@ def main() -> int:
             from .desktop_app import home as app_home
             from .desktop_app import write_icon
 
+            try:
+                icon = write_icon()
+            except OSError:
+                # A profile that cannot be written to has no icon to keep,
+                # and that is not a reason to have no window.
+                icon = None
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 seen = native_window.run(
                     url,
                     app_home() / "window",
                     menu=native_window.develop_menu(),
-                    icon=write_icon(),
+                    icon=icon,
                     look_after=args.look_after,
                 )
-            finally:
+            except Exception as trouble:  # noqa: BLE001 - a window that will not draw
+                # The system's own window could not be drawn here: a .NET
+                # bridge that will not load, a graphics stack that is not
+                # there. A browser window that looks like an app is worse than
+                # the app's own window, and better than no window at all.
+                print(
+                    f"  No window of its own on this computer ({trouble});"
+                    " opening Studio in a browser window instead.",
+                    file=sys.stderr,
+                )
+                if args.look_after:
+                    server.shutdown()
+                    server.server_close()
+                    studio.close()
+                    return 1
+            else:
                 server.shutdown()
                 server.server_close()
                 studio.close()
-            if args.look_after:
-                print(
-                    "Window closed after "
-                    f"{args.look_after:g} s. The page said: "
-                    + json.dumps(seen, ensure_ascii=False)
-                )
-            return 0
+                if args.look_after:
+                    print(
+                        "Window closed after "
+                        f"{args.look_after:g} s. The page said: "
+                        + json.dumps(seen, ensure_ascii=False)
+                    )
+                return 0
         if not args.no_browser:
             # Studio opens as a window of its own when a browser that can do
             # that is installed, and as an ordinary tab otherwise.

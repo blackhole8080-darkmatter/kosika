@@ -181,7 +181,13 @@ def run(
 
     import webview
 
-    storage.mkdir(parents=True, exist_ok=True)
+    try:
+        storage.mkdir(parents=True, exist_ok=True)
+        kept = str(storage)
+    except OSError:
+        # A profile that cannot be written to: the window opens, and simply
+        # keeps nothing between visits rather than refusing to open.
+        kept = None
     window = webview.create_window(
         TITLE, url, width=WIDTH, height=HEIGHT, min_size=MIN_SIZE
     )
@@ -202,8 +208,8 @@ def run(
 
     webview.start(
         look_then_close if look_after else None,
-        private_mode=False,
-        storage_path=str(storage),
+        private_mode=kept is None,
+        storage_path=kept,
         menu=menu or [],
         icon=str(icon) if icon is not None else None,
     )

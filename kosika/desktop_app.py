@@ -23,10 +23,12 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import zlib
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 NAME = "Kosika Studio"
@@ -452,13 +454,78 @@ def installed_folder() -> Path:
     return Path(base) / "Programs" / NAME
 
 
-def install(destination: Path | None = None) -> tuple[Path, list[Path]]:
-    """Copy the packaged app where programs live, and put shortcuts on it.
+def _put(source: Path, target: Path) -> None:
+    """Put one file in place, even when that file is a running program.
 
-    Windows will not let a program delete or replace itself while it runs, so
-    this copies first and the shortcut starts the copy: the folder the app was
-    built in can be thrown away afterwards and the Start menu entry still
-    works. Returns the installed program and the shortcuts made.
+    Windows will not overwrite a running .exe, but it will let one be renamed:
+    the old program is moved aside, the new one takes its name, and the
+    leftover goes at the next start, when nothing is running from it.
+    """
+
+    try:
+        shutil.copy2(source, target)
+        return
+    except PermissionError:
+        aside = target.with_name(target.name + ".old")
+        if aside.exists():
+            aside.unlink()
+        target.replace(aside)
+        shutil.copy2(source, target)
+
+
+def swap(source: Path, target: Path) -> list[str]:
+    """Make `target` hold what `source` holds, without emptying it first.
+
+    File by file, the new copy goes over the old one, so a copy that fails
+    halfway still leaves an app that runs; only afterwards are the files the
+    new build no longer has removed. Nothing is deleted before its
+    replacement is in place, which is what an install has to get right when it
+    is really an update of a running app.
+    """
+
+    target.mkdir(parents=True, exist_ok=True)
+    kept: set[Path] = set()
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+        if relative.name.endswith(".old"):
+            continue
+        kept.add(relative)
+        if path.is_dir():
+            (target / relative).mkdir(parents=True, exist_ok=True)
+        else:
+            _put(path, target / relative)
+    gone: list[str] = []
+    for path in sorted(target.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        relative = path.relative_to(target)
+        if relative in kept or relative.name.endswith(".old"):
+            continue
+        try:
+            path.unlink() if path.is_file() else path.rmdir()
+        except OSError:  # something else is using it; it is not the app's program
+            continue
+        gone.append(str(relative))
+    return gone
+
+
+def clear_olds(folder: Path) -> None:
+    """Remove the first half of an in-place update, once it is not running."""
+
+    for leftover in folder.glob("*.old"):
+        try:
+            leftover.unlink()
+        except OSError:
+            continue
+
+
+def install(destination: Path | None = None) -> tuple[Path, list[Path]]:
+    """Put the packaged app where programs live, and put shortcuts on it.
+
+    Windows will not let a program replace itself while it runs, so the
+    shortcut starts the copy rather than the build folder, and a second
+    install updates that copy in place: `swap` writes the new files over the
+    old ones and renames the running program aside instead of deleting the
+    app and hoping the copy works. Returns the installed program and the
+    shortcuts made.
     """
 
     if not frozen():
@@ -468,8 +535,7 @@ def install(destination: Path | None = None) -> tuple[Path, list[Path]]:
     here = Path(sys.executable)
     target = destination or installed_folder()
     if target.resolve() != here.parent.resolve():
-        shutil.rmtree(target, ignore_errors=True)
-        shutil.copytree(here.parent, target)
+        swap(here.parent, target)
     programme = target / here.name
     return programme, make_shortcuts(None, NAME, STUDIO_MODULE, target=programme)
 
@@ -537,6 +603,30 @@ def _tell(message: str) -> None:
             pass
 
 
+def open_log() -> tuple[Path, Any]:
+    """A log to write to, from the profile or as near to it as can be had.
+
+    A machine whose profile cannot be written to — a locked-down account, a
+    roaming profile that is not there yet, a folder that is not a folder —
+    must still open its window. The log is the first thing this needs and the
+    last thing worth dying for, so: the profile, then beside the program,
+    then the system's temporary folder, then nowhere at all.
+    """
+
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for candidate in (
+        home() / "studio.log",
+        Path(sys.executable).parent / "studio.log",
+        Path(tempfile.gettempdir()) / f"kosika-studio-{stamp}.log",
+    ):
+        try:
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            return candidate, candidate.open("w", encoding="utf-8", buffering=1)
+        except OSError:
+            continue
+    return Path(os.devnull), open(os.devnull, "w", encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Start Studio as an app: no console, its own window, and an end when
     the window is closed."""
@@ -566,9 +656,11 @@ def main(argv: list[str] | None = None) -> int:
         seconds = arguments[at + 1] if at + 1 < len(arguments) else "5"
         look = ["--look-after", seconds]
         del arguments[at : at + 2]
-    log_path = home() / "studio.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    with log_path.open("w", encoding="utf-8", buffering=1) as log:
+    # An update may have left the old half of an in-place swap behind; this
+    # start is the first moment it is safe to be rid of it.
+    clear_olds(Path(sys.executable).parent)
+    log_path, log = open_log()
+    with log:
         # With no console, Python has nowhere to print. Everything goes to
         # the log, which is started afresh each time.
         sys.stdout = sys.stderr = log
@@ -584,9 +676,14 @@ def main(argv: list[str] | None = None) -> int:
             ]
             code = cli.main()
             if code != 0:
+                said = ""
+                try:
+                    said = log_path.read_text(encoding="utf-8")[-600:]
+                except OSError:  # no log to read, as on a machine with no profile
+                    said = ""
                 _tell(
                     "Kosika Studio could not start.\n\n"
-                    + log_path.read_text(encoding="utf-8")[-600:]
+                    + said
                     + f"\n\nThe whole message is in {log_path}"
                 )
             return code
