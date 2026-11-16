@@ -365,15 +365,29 @@ class Swarm:
             return ""
 
     def work_once(self, worker: str, kinds: list[str]) -> Attempt | None:
+        """One task, start to finish, with the light on until it ends.
+
+        A worker that dies takes a night's worth of runs with it, so anything
+        the attempt can throw is the attempt's own business: the task goes red
+        with what happened, and the worker goes back to the board.
+        """
+
         task = self.board.claim(worker, kinds)
         if task is None:
             return None
         lit = self._light(worker)
-        self._attempt(task, worker)
-        lit()
-        return self.done[-1]
+        try:
+            attempt = self._attempt(task, worker)
+        except Exception as trouble:  # noqa: BLE001 - one task must not end a night
+            why = f"the worker stopped on it: {str(trouble)[:200]}"
+            self.board.settle(task["id"], "red", note=why, worker=worker)
+            attempt = Attempt(worker, task, "red", why)
+        finally:
+            lit()
+        self.done.append(attempt)
+        return attempt
 
-    def _attempt(self, task: dict[str, Any], worker: str) -> None:
+    def _attempt(self, task: dict[str, Any], worker: str) -> Attempt:
         patches = self.board.path.parent / "patches"
         tree = self.root / STATE / "workers" / _name(worker)
         patches.mkdir(parents=True, exist_ok=True)
@@ -426,7 +440,6 @@ class Swarm:
         finally:
             if tree.exists():
                 self.runner.git(["worktree", "remove", "--force", str(tree)], self.root)
-        self.done.append(attempt)
         return attempt
 
     def run(
