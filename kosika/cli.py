@@ -1668,6 +1668,54 @@ def build_parser() -> argparse.ArgumentParser:
     swarm_parser.add_argument("--format", choices=("json", "text"), default="text")
     swarm_parser.add_argument("--output", type=Path)
 
+    develop_parser = subparsers.add_parser(
+        "develop",
+        help="Put a swarm of agents on the work this tree names, each in its own tree.",
+    )
+    develop_parser.add_argument("--root", type=Path, default=Path("."))
+    develop_parser.add_argument(
+        "--agents", type=int, default=2, help="How many agents work at once."
+    )
+    develop_parser.add_argument(
+        "--tasks", type=int, help="Stop after this many attempts, however many agents run."
+    )
+    develop_parser.add_argument(
+        "--for-minutes",
+        type=float,
+        help="Keep working for this long, then stop (agents finish the task they are on).",
+    )
+    develop_parser.add_argument(
+        "--plan",
+        action="store_true",
+        help="Show the board and the next task of each kind; ask nothing, change nothing.",
+    )
+    develop_parser.add_argument(
+        "--board", type=Path, help="Where the board is kept. Default: .cache/develop/board.json"
+    )
+    develop_parser.add_argument(
+        "--model",
+        default="kosika-virtual",
+        help="The model that proposes each patch. Default: Kosika's own virtual model.",
+    )
+    develop_parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:8791/v1",
+        help="The virtual model router. Start it with `kosika virtual-model serve`.",
+    )
+    develop_parser.add_argument(
+        "--protocol", choices=("openai", "ollama"), default="openai"
+    )
+    develop_parser.add_argument(
+        "--gate",
+        action="append",
+        dest="gates",
+        default=[],
+        help="A command every kept change must also pass. Repeatable.",
+    )
+    develop_parser.add_argument(
+        "--format", choices=("text", "json"), default="text", help="Output format."
+    )
+
     do_parser = subparsers.add_parser(
         "do",
         help="Do something on this desktop the way it was shown once.",
@@ -4611,6 +4659,46 @@ def main() -> int:
             if args.format == "json"
             else comparison_to_text(comparison)
         )
+        return 0
+
+    if args.command == "develop":
+        from . import develop as swarm
+
+        if args.plan:
+            found = swarm.plan(args.root, args.board)
+            if args.format == "json":
+                print(json.dumps(found, indent=2, sort_keys=True))
+                return 0
+            print(f"{found['tasks']} task(s) on the board: {found['by_status']}")
+            for next_one in found["next"]:
+                print(f"  {next_one['kind']:<14} {next_one['id']}  {next_one['title']}")
+            print(f"  board: {found['board']}")
+            return 0
+        try:
+            summary = swarm.develop(
+                args.root,
+                agents=args.agents,
+                limit=args.tasks,
+                seconds=(args.for_minutes * 60) if args.for_minutes else None,
+                model=args.model,
+                base_url=args.base_url,
+                protocol=args.protocol,
+                gates=list(args.gates),
+                board_path=args.board,
+            )
+        except swarm.DevelopError as trouble:
+            print(f"Develop stopped: {trouble}", file=sys.stderr)
+            return 2
+        if args.format == "json":
+            print(json.dumps(summary, indent=2, sort_keys=True))
+            return 0
+        print(
+            f"\nkept {len(summary['green'])}  stopped {len(summary['red'])}  "
+            f"in {summary['attempts']} attempt(s)"
+        )
+        if summary["green"]:
+            print("Green patches are waiting beside the board; nothing was committed.")
+        print(f"board: {summary['board']}")
         return 0
 
     if args.command in ("do", "teach"):
