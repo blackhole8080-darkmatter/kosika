@@ -343,12 +343,22 @@ class Swarm:
         code, dirty, error = self.runner.git(["status", "--porcelain"], self.root)
         if code != 0:
             raise DevelopError(f"{self.root} cannot be read by git: {error.strip()[:200]}")
-        if dirty.strip():
+        # Files git is not tracking cannot change a patch taken against HEAD,
+        # so only edits to tracked files are refused.
+        changed = [
+            line
+            for line in dirty.splitlines()
+            if line.strip()
+            and not line.startswith("??")
+            # " m name" is a submodule with changes inside it, and " ? name"
+            # is untracked content there: neither is a change to this tree.
+            and line[1:2] not in ("m", "?")
+        ]
+        if changed:
             # A worker's patch is taken against HEAD. Left-over changes would
             # either be lost or refuse to apply later, so the swarm says so
             # instead of producing patches nobody can use.
             # "XY path": strip the two status letters and the space after them.
-            changed = [line for line in dirty.splitlines() if line.strip()]
             examples = ", ".join(line[3:].strip() for line in changed[:3])
             raise DevelopError(
                 "The tree has unsaved changes, and agents work from a clean HEAD so "

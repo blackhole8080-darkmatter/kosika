@@ -216,6 +216,25 @@ def test_an_uncommitted_tree_is_refused_rather_than_half_used(tmp_path: Path) ->
     assert runner.attempts == []
 
 
+def test_a_dirty_submodule_does_not_stop_the_swarm(tmp_path: Path) -> None:
+    root = tree_with_work(tmp_path)
+    runner = FakeRunner(dirty=" m external-integrations/hyperframes\n")
+
+    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+
+    assert summary["attempts"] == 1
+
+
+def test_scratch_files_git_does_not_track_do_not_stop_the_swarm(tmp_path: Path) -> None:
+    root = tree_with_work(tmp_path)
+    runner = FakeRunner(dirty="?? .cache/scratch.txt\n?? videos/demo.mp4\n")
+
+    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+
+    assert summary["attempts"] == 1
+    assert len(summary["green"]) == 1
+
+
 def test_each_worker_is_given_its_own_kinds(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path, count=4)
     runner = FakeRunner()
