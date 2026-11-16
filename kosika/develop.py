@@ -245,6 +245,26 @@ class LocalRunner:
         return done.returncode, done.stdout or "", done.stderr or ""
 
 
+def _why(said: str, error: str) -> str:
+    """Why an attempt came to nothing, in the self-dev loop's own words.
+
+    Its summary is JSON, so the last line of output is a brace and says
+    nothing; the reason is one of the fields, or the last thing it printed.
+    """
+
+    start = said.find("{")
+    if start >= 0:
+        try:
+            summary = json.loads(said[start:])
+        except ValueError:
+            summary = {}
+        for key in ("stopped", "reason", "error", "refused"):
+            if summary.get(key):
+                return str(summary[key])[:300]
+    lines = [line.strip() for line in (error or said).splitlines() if line.strip()]
+    return (lines[-1] if lines else "nothing was kept")[:300]
+
+
 def _kept(said: str) -> int:
     """How many changes the self-dev loop kept, from its own JSON summary."""
 
@@ -320,14 +340,9 @@ class Swarm:
                 )
                 attempt = Attempt(worker, task, "green", f"kept {kept}", str(patches / name))
             else:
-                why = (error or said).strip().splitlines()
-                self.board.settle(
-                    task["id"],
-                    "red",
-                    note=(why[-1] if why else "nothing kept")[:300],
-                    worker=worker,
-                )
-                attempt = Attempt(worker, task, "red", why[-1] if why else "nothing kept")
+                why = _why(said, error)
+                self.board.settle(task["id"], "red", note=why, worker=worker)
+                attempt = Attempt(worker, task, "red", why)
         except (DevelopError, OSError, subprocess.SubprocessError) as trouble:
             self.board.settle(task["id"], "red", note=str(trouble)[:300], worker=worker)
             attempt = Attempt(worker, task, "red", str(trouble)[:300])
