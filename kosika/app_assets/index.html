@@ -1691,8 +1691,12 @@ async function showDevelop() {
   const note = h("p", {class: "wf-sub"});
   const say = (words, bad) => { note.textContent = words; note.style.color = bad ? "var(--bad)" : ""; };
   const statusChip = status => chip(status, status === "green" ? "ok" : status === "red" ? "warn" : status === "working" ? "" : "");
+  let signature = "";
   const paint = data => {
     const byStatus = data.by_status || {};
+    const now = data.tasks.map(item => item.id + ":" + item.status).join(",");
+    const changed = now !== signature;
+    signature = now;
     fill(counts,
       chip((byStatus.open || 0) + " to do"),
       chip((byStatus.working || 0) + " working"),
@@ -1700,6 +1704,7 @@ async function showDevelop() {
       (byStatus.red || 0) ? chip((byStatus.red || 0) + " stopped", "warn") : null,
       (byStatus.landed || 0) ? chip((byStatus.landed || 0) + " landed", "ok") : null,
       chip(data.patches + " patch file(s) beside the board"));
+    if (!changed && list.childElementCount) return;
     fill(list, data.tasks.length ? data.tasks.map(item => h("div", {class: "rec", style: "margin-bottom:8px"},
       h("div", {class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap"},
         statusChip(item.status), chip(item.kind),
