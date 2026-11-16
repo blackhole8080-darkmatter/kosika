@@ -309,6 +309,9 @@ def main() -> None:
         demo_until = time.time() + seconds + 1.5
     else:
         demo_until = 0.0
+    # --stay keeps the window for a long night of work, where a quiet
+    # minute between attempts is not a reason to go away.
+    stay = "--stay" in sys.argv
     screen = Screen()
     presence = 0.0
     colour: tuple[int, int, int] | None = None
@@ -331,7 +334,11 @@ def main() -> None:
                 screen.hide()
                 if demo_until and now > demo_until:
                     return
-                if now - last_work > QUIET_AFTER and now - started > QUIET_AFTER:
+                if (
+                    not stay
+                    and now - last_work > QUIET_AFTER
+                    and now - started > QUIET_AFTER
+                ):
                     return
             else:
                 alpha = int(255 * presence * glow.breath(now))
