@@ -400,8 +400,12 @@ class Swarm:
                 raise DevelopError(f"{self.root} is not a git tree: {error.strip()[:200]}")
             if tree.exists():
                 self.runner.git(["worktree", "remove", "--force", str(tree)], self.root)
+            # A tree deleted from under git stays registered, and then refuses
+            # to be made again -- every attempt failing in a second. Prune, and
+            # ask for the tree to be made regardless.
+            self.runner.git(["worktree", "prune"], self.root)
             code, _, error = self.runner.git(
-                ["worktree", "add", "--detach", str(tree), "HEAD"], self.root
+                ["worktree", "add", "--force", "--detach", str(tree), "HEAD"], self.root
             )
             if code != 0:
                 raise DevelopError(f"no worktree for {worker}: {error.strip()[:200]}")

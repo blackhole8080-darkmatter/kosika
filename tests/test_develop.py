@@ -43,13 +43,15 @@ class FakeRunner:
             return 0, str(where), ""
         if arguments[:2] == ["status", "--porcelain"]:
             return 0, self.dirty, ""
+        # The folder is the first word that is not a flag, whatever flags came
+        # before it (-f, --force, --detach, HEAD).
         if arguments[:2] == ["worktree", "add"]:
-            tree = Path(arguments[3])
+            tree = Path(next(part for part in arguments[2:] if not part.startswith("-")))
             tree.mkdir(parents=True, exist_ok=True)
             self.trees.append(tree)
             return 0, "", ""
         if arguments[:2] == ["worktree", "remove"]:
-            tree = Path(arguments[3])
+            tree = Path(next(part for part in arguments[2:] if not part.startswith("-")))
             shutil.rmtree(tree, ignore_errors=True)
             return 0, "", ""
         if arguments[0] == "diff":
