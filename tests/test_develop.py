@@ -299,3 +299,25 @@ def test_each_worker_is_given_its_own_kinds(tmp_path: Path) -> None:
     trees = [tree for tree, _options in runner.attempts]
     assert len(set(trees)) == len(trees)  # a tree each, never shared
     assert all(tree.name.startswith("worker-") for tree in trees)
+
+
+def test_a_worker_tells_its_pointer_where_to_go(tmp_path, monkeypatch):
+    """The look is designed in cursor.kos; this only says where it belongs."""
+    monkeypatch.setenv("KOSIKA_POINTERS", str(tmp_path))
+    swarm._point("worker-2", at=0.0)
+    place = tmp_path / "worker-2.json"
+    if not place.exists():
+        pytest.skip("no screen to point at")
+    told = json.loads(place.read_text(encoding="utf-8"))
+    assert set(told) == {"x", "y"}
+    assert told["x"] >= 0 and told["y"] >= 0
+
+
+def test_each_worker_points_somewhere_of_its_own(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOSIKA_POINTERS", str(tmp_path))
+    swarm._point("worker-1", at=12.0)
+    swarm._point("worker-3", at=12.0)
+    one, three = tmp_path / "worker-1.json", tmp_path / "worker-3.json"
+    if not (one.exists() and three.exists()):
+        pytest.skip("no screen to point at")
+    assert json.loads(one.read_text(encoding="utf-8")) != json.loads(three.read_text(encoding="utf-8"))

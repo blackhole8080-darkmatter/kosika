@@ -249,6 +249,42 @@ class LocalRunner:
         return done.returncode, done.stdout or "", done.stderr or ""
 
 
+def pointers_folder() -> Path:
+    """Where pointer.py looks for the spot each agent's pointer should glide to."""
+
+    return Path(os.environ.get("KOSIKA_POINTERS") or (Path.home() / ".kosika" / "pointers"))
+
+
+def _point(name: str, at: float | None = None) -> None:
+    """Tell this agent's pointer where to glide.
+
+    The look of the pointer is designed in Kosika (examples/agents/hands/
+    cursor.kos); this only says where it belongs right now, which is the same
+    place the light gives it.
+    """
+
+    import ctypes
+
+    from . import glow
+
+    try:
+        screen = ctypes.windll.user32  # noqa: F821 - Windows, where pointers are
+        width, height = screen.GetSystemMetrics(0), screen.GetSystemMetrics(1)
+    except (AttributeError, OSError):
+        return
+    tail = name.rsplit("-", 1)[-1]
+    lane = int(tail) - 1 if tail.isdigit() else 0
+    x, y = glow.pointer_spot(
+        name, at or time.time(), width, height, lane=max(0, lane), lanes=3
+    )
+    place = pointers_folder() / f"{glow.name_of(name)}.json"
+    try:
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_text(json.dumps({"x": x, "y": y}), encoding="utf-8")
+    except OSError:  # a screen that cannot be pointed at is not a reason to stop
+        return
+
+
 def _headline(title: str) -> str:
     """The part of a task's title worth a pointer's label.
 
@@ -339,11 +375,13 @@ class Swarm:
             while not done.is_set():
                 try:
                     glow.heartbeat(worker, doing=doing)
+                    _point(worker)
                 except OSError:  # a screen that cannot be lit is not a reason to stop
                     return
                 done.wait(HEARTBEAT)
 
         glow.heartbeat(worker, doing=doing)
+        _point(worker)
         thread = threading.Thread(target=beat, name=f"light-{worker}", daemon=True)
         thread.start()
 
@@ -356,6 +394,31 @@ class Swarm:
                 return
 
         return stop
+
+    def _pointers(self, agents: int) -> list[subprocess.Popen]:
+        """Show each worker's pointer, as designed in cursor.kos, for this run.
+
+        pointer.py is the tool that draws them; one is started for each worker,
+        and it hides itself whenever the worker stops saying where it is.
+        """
+
+        tool = self.root / "examples" / "agents" / "hands" / "pointer.py"
+        if not tool.is_file():
+            return []
+        started: list[subprocess.Popen] = []
+        for index in range(agents):
+            try:
+                started.append(
+                    subprocess.Popen(
+                        [sys.executable, str(tool), "--name", f"worker-{index + 1}"],
+                        cwd=str(tool.parent),
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                )
+            except OSError:
+                continue
+        return started
 
     def _land(self, task: dict[str, Any], worker: str) -> str:
         """Put a kept patch in the tree, or say why it stayed out."""
@@ -540,9 +603,16 @@ class Swarm:
                         finished[0] -= 1  # nothing was attempted, so nothing counts
                     return
 
-        with ThreadPoolExecutor(max_workers=max(1, agents)) as pool:
-            for future in [pool.submit(worker, index) for index in range(max(1, agents))]:
-                future.result()
+        viewers = self._pointers(max(1, agents))
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, agents)) as pool:
+                for future in [
+                    pool.submit(worker, index) for index in range(max(1, agents))
+                ]:
+                    future.result()
+        finally:
+            for viewer in viewers:
+                viewer.terminate()
         summary = {
             **self.board.summary(),
             "attempts": len(self.done),
