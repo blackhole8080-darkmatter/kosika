@@ -424,8 +424,10 @@ def develop(
 
     from . import selfdev
 
-    root = Path(root)
-    board = Board(Path(board_path) if board_path else root / STATE / "board.json")
+    # Absolute: worker paths are built from this and then handed to processes
+    # that run elsewhere, where a relative root would be read twice.
+    root = Path(root).resolve()
+    board = Board(Path(board_path).resolve() if board_path else root / STATE / "board.json")
     fresh = board.refresh(selfdev.survey(root))
     if fresh:
         say(f"{fresh} new task(s) on the board")
@@ -447,8 +449,8 @@ def plan(root: Path, board_path: Path | None = None) -> dict[str, Any]:
 
     from . import selfdev
 
-    root = Path(root)
-    board = Board(Path(board_path) if board_path else root / STATE / "board.json")
+    root = Path(root).resolve()
+    board = Board(Path(board_path).resolve() if board_path else root / STATE / "board.json")
     board.refresh(selfdev.survey(root))
     open_by_kind = board.open_by_kind()
     return {
