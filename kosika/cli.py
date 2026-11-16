@@ -1693,6 +1693,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--board", type=Path, help="Where the board is kept. Default: .cache/develop/board.json"
     )
     develop_parser.add_argument(
+        "--auto-land",
+        action="store_true",
+        dest="auto_land",
+        help=(
+            "Land every kept change at once, gate-checked, so a run needs nobody "
+            "watching. Its commits are one patch each."
+        ),
+    )
+    develop_parser.add_argument(
         "--land",
         metavar="TASK",
         help="Put one kept patch into the tree, gate it, and commit it.",
@@ -4709,6 +4718,8 @@ def main() -> int:
                 protocol=args.protocol,
                 gates=list(args.gates),
                 kinds=list(args.kinds or []),
+                land_kept=bool(args.auto_land),
+                gate=(args.gates[0] if args.auto_land and args.gates else ""),
                 board_path=args.board,
             )
         except swarm.DevelopError as trouble:

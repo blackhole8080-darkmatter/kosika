@@ -46,6 +46,8 @@ from typing import Any, Callable, Protocol
 STATE = Path(".cache") / "develop"
 #: How long one worker's attempt may take before it is counted as failed.
 ATTEMPT_TIMEOUT = 1800.0
+#: How often a working agent says so, against a light that is fresh for 50 s.
+HEARTBEAT = 2.0
 
 
 class DevelopError(RuntimeError):
@@ -300,13 +302,80 @@ class Swarm:
     gates: list[str] = field(default_factory=list)
     say: Callable[[str], None] = print
     done: list[Attempt] = field(default_factory=list)
+    #: Land each kept patch at once, so a night of work is in the tree by
+    #: morning without anyone clicking. The gate decides; the lock keeps two
+    #: workers from committing on top of each other.
+    land_kept: bool = False
+    gate: str = ""
+    landing_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def _light(self, worker: str) -> Callable[[], None]:
+        """Keep this worker's light on for as long as it is working.
+
+        The glow on the screen is fed by heartbeats, so a worker that says
+        nothing looks idle in the middle of an attempt. Returns the stopping
+        handle for the caller's `finally`.
+        """
+
+        from . import glow
+
+        done = threading.Event()
+
+        def beat() -> None:
+            while not done.is_set():
+                try:
+                    glow.heartbeat(worker)
+                except OSError:  # a screen that cannot be lit is not a reason to stop
+                    return
+                done.wait(HEARTBEAT)
+
+        glow.heartbeat(worker)
+        thread = threading.Thread(target=beat, name=f"light-{worker}", daemon=True)
+        thread.start()
+
+        def stop() -> None:
+            done.set()
+            thread.join(timeout=2)
+            try:
+                glow.stopped(worker)
+            except OSError:
+                return
+
+        return stop
+
+    def _land(self, task: dict[str, Any], worker: str) -> str:
+        """Put a kept patch in the tree, or say why it stayed out."""
+
+        with self.landing_lock:
+            try:
+                land(
+                    self.root,
+                    str(task["id"]),
+                    gate=self.gate or None,
+                    runner=self.runner,
+                )
+            except (DevelopError, OSError, subprocess.SubprocessError) as trouble:
+                why = str(trouble)[:300]
+                self.say(f"  {worker} kept {task['id']} but could not land it: {why}")
+                self.board.settle(
+                    task["id"], "green", note=f"waiting: {why}", worker=worker
+                )
+                return why
+            self.say(f"  {worker} landed {task['id']}")
+            return ""
 
     def work_once(self, worker: str, kinds: list[str]) -> Attempt | None:
         task = self.board.claim(worker, kinds)
         if task is None:
             return None
-        tree = self.root / STATE / "workers" / _name(worker)
+        lit = self._light(worker)
+        self._attempt(task, worker)
+        lit()
+        return self.done[-1]
+
+    def _attempt(self, task: dict[str, Any], worker: str) -> None:
         patches = self.board.path.parent / "patches"
+        tree = self.root / STATE / "workers" / _name(worker)
         patches.mkdir(parents=True, exist_ok=True)
         self.say(f"  {worker} takes {task['id']} ({task['kind']})")
         try:
@@ -344,6 +413,9 @@ class Swarm:
                     task["id"], "green", patch=str(patches / name), note=f"kept {kept}", worker=worker
                 )
                 attempt = Attempt(worker, task, "green", f"kept {kept}", str(patches / name))
+                if self.land_kept:
+                    why = self._land(task, worker)
+                    attempt.note = f"kept {kept}" if not why else f"kept, not landed: {why}"
             else:
                 why = _why(said, error)
                 self.board.settle(task["id"], "red", note=why, worker=worker)
@@ -448,6 +520,8 @@ def develop(
     protocol: str = "openai",
     gates: list[str] | None = None,
     kinds: list[str] | None = None,
+    land_kept: bool = False,
+    gate: str = "",
     board_path: Path | None = None,
     runner: Runner | None = None,
     say: Callable[[str], None] = print,
@@ -472,6 +546,8 @@ def develop(
         protocol=protocol,
         gates=list(gates or []),
         say=say,
+        land_kept=land_kept,
+        gate=gate,
     )
     return swarm.run(agents=agents, limit=limit, seconds=seconds, only_kinds=kinds)
 

@@ -198,6 +198,42 @@ def test_a_stopped_run_is_picked_up_again(tmp_path: Path) -> None:
     assert len([task for task in board.tasks if task["status"] == "open"]) == 0
 
 
+def test_a_run_can_land_what_it_keeps(tmp_path: Path) -> None:
+    root = tree_with_work(tmp_path)
+    runner = FakeRunner()
+
+    summary = swarm.develop(
+        root,
+        agents=1,
+        limit=1,
+        land_kept=True,
+        gate="True",
+        runner=runner,
+        say=lambda _said: None,
+    )
+
+    assert summary["green"], "a kept change still counts as green"
+    assert any(call[1][:2] == ("apply", "--index") for call in runner.calls)
+    assert any(call[1][:1] == ("commit",) for call in runner.calls)
+    board = swarm.Board(root / swarm.STATE / "board.json")
+    assert any(task["status"] == "landed" for task in board.tasks)
+
+
+def test_a_worker_lights_its_own_colour_while_it_works(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("KOSIKA_GLOW_HOME", str(tmp_path / "glow"))
+    lights = tmp_path / "glow"
+    working = swarm.Swarm(
+        root=tmp_path,
+        board=swarm.Board(tmp_path / "board.json"),
+        runner=FakeRunner(),
+    )
+
+    stop = working._light("worker-3")
+    assert (lights / "worker-3.json").is_file(), "the light is on while it works"
+    stop()
+    assert not (lights / "worker-3.json").exists(), "and goes out when it stops"
+
+
 def test_a_kind_with_no_work_does_nothing(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path)
     runner = FakeRunner()
