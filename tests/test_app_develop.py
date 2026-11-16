@@ -99,6 +99,9 @@ class DevelopSectionTests(Fixture):
         assert done["patch"] == str(self.patch)
         applied = [call for call in self.runner.calls if call[1][:1] == ("apply",)]
         assert applied, "the patch should have been applied"
+        # Only what the patch names is staged: nothing sweeps the tree in.
+        assert any(call[1][:2] == ("apply", "--index") for call in self.runner.calls)
+        assert not any(call[1][:1] == ("add",) for call in self.runner.calls)
         assert any(call[1][:1] == ("commit",) for call in self.runner.calls)
         board = develop.Board(self.repo / develop.STATE / "board.json")
         assert next(task for task in board.tasks if task["id"] == "green1")["status"] == "landed"
@@ -144,7 +147,6 @@ class DevelopSectionTests(Fixture):
 
         assert "does not apply" in str(refused.exception)
         assert not any(call[1][:1] == ("commit",) for call in self.runner.calls)
-        assert not any(call[1][:1] == ("add",) for call in self.runner.calls)
 
     def test_looking_for_work_asks_nothing_and_names_the_board(self) -> None:
         found = self.studio.survey_develop()

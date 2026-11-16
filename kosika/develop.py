@@ -577,7 +577,10 @@ def land(
     code, _, error = runner.git(["apply", "--check", str(apply_from)], root)
     if code != 0:
         raise DevelopError(f"the patch does not apply: {error.strip()[:300]}")
-    code, _, error = runner.git(["apply", str(apply_from)], root)
+    # --index stages exactly the files the patch names, so the commit that
+    # follows carries the change and nothing else that happened to be lying
+    # in the tree.
+    code, _, error = runner.git(["apply", "--index", str(apply_from)], root)
     if code != 0:
         raise DevelopError(f"the patch could not be applied: {error.strip()[:300]}")
     if gate:
@@ -591,14 +594,13 @@ def land(
             timeout=ATTEMPT_TIMEOUT,
         )
         if done.returncode != 0:
-            runner.git(["apply", "--reverse", str(apply_from)], root)
+            runner.git(["apply", "--reverse", "--index", str(apply_from)], root)
             said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
             raise DevelopError(
                 "The gate failed, so the patch was put back: "
                 + ((said[-1] if said else f"exit {done.returncode}")[:300])
             )
     if commit:
-        runner.git(["add", "-A"], root)
         code, _, error = runner.git(
             ["commit", "-q", "-m", message or f"{task['title']}\n\nTask {task_id}, kept by kosika develop."],
             root,
