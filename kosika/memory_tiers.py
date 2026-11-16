@@ -51,7 +51,7 @@ class Memory:
 
     def add_fact(self, fact: Fact) -> str:
         """Add a fact. Returns fact content hash."""
-        raise NotImplementedError
+        return str(fact.content_hash())
 
     def add_facts(self, facts: List[Fact]) -> List[str]:
         """Add multiple facts atomically."""
