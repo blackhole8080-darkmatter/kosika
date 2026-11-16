@@ -495,3 +495,103 @@ def quoted(command: str) -> list[str]:
     """A gate or command written the way the shell would read it."""
 
     return shlex.split(command)
+
+
+def view(root: Path, limit: int = 200) -> dict[str, Any]:
+    """The board as it stands, for a page to show. Nothing is surveyed here:
+    a page that asks twice a second must not read the whole tree twice a
+    second."""
+
+    root = Path(root).resolve()
+    board = Board(root / STATE / "board.json")
+    patches = board.path.parent / "patches"
+    landed = [task for task in board.tasks if task["status"] == "green" and task["patch"]]
+    summary = board.summary()
+    return {
+        **{key: value for key, value in summary.items() if key != "tasks"},
+        "total": summary["tasks"],
+        "root": str(root),
+        "tasks": board.tasks[:limit],
+        "waiting": len(landed),
+        "patches": len(list(patches.glob("*.patch"))) if patches.is_dir() else 0,
+    }
+
+
+def land(
+    root: Path,
+    task_id: str,
+    *,
+    gate: str | None = None,
+    message: str = "",
+    runner: Runner | None = None,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Put a kept patch into the real tree, check it, and commit it.
+
+    This is the one act the swarm is not allowed to take by itself. The patch
+    is applied only if it applies cleanly; the gate is run with the change in
+    place; a gate that says no puts the patch back out again, so a landing
+    either leaves the tree better or leaves it exactly as it was.
+    """
+
+    root = Path(root).resolve()
+    board = Board(root / STATE / "board.json")
+    task = next((item for item in board.tasks if item["id"] == task_id), None)
+    if task is None:
+        raise DevelopError(f"no task {task_id!r} on the board")
+    if task["status"] != "green" or not task["patch"]:
+        raise DevelopError("that task has no kept patch to land")
+    patch = Path(task["patch"])
+    if not patch.is_absolute():
+        patch = root / patch
+    if not patch.is_file():
+        raise DevelopError(f"the patch is gone: {patch}")
+    runner = runner or LocalRunner()
+    code, dirty, error = runner.git(
+        ["status", "--porcelain", "--ignore-submodules=all"], root
+    )
+    changed = [
+        line
+        for line in dirty.splitlines()
+        if line.strip() and not line.startswith("??") and line[1:2] not in ("m", "?")
+    ]
+    if code != 0:
+        raise DevelopError(f"{root} cannot be read by git: {error.strip()[:200]}")
+    if changed:
+        raise DevelopError(
+            "The tree has unsaved changes, and a patch cannot be given back cleanly "
+            f"on top of them ({len(changed)} file(s), such as {changed[0][3:].strip()})."
+        )
+    code, _, error = runner.git(["apply", "--check", str(patch)], root)
+    if code != 0:
+        raise DevelopError(f"the patch does not apply: {error.strip()[:300]}")
+    code, _, error = runner.git(["apply", str(patch)], root)
+    if code != 0:
+        raise DevelopError(f"the patch could not be applied: {error.strip()[:300]}")
+    if gate:
+        done = subprocess.run(
+            quoted(gate),
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=ATTEMPT_TIMEOUT,
+        )
+        if done.returncode != 0:
+            runner.git(["apply", "--reverse", str(patch)], root)
+            said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
+            raise DevelopError(
+                "The gate failed, so the patch was put back: "
+                + ((said[-1] if said else f"exit {done.returncode}")[:300])
+            )
+    if commit:
+        runner.git(["add", "-A"], root)
+        code, _, error = runner.git(
+            ["commit", "-q", "-m", message or f"{task['title']}\n\nTask {task_id}, kept by kosika develop."],
+            root,
+        )
+        if code != 0:
+            raise DevelopError(f"the change is applied but not committed: {error.strip()[:300]}")
+    board.settle(task_id, "landed", patch=str(patch), note="landed", worker=task.get("worker", ""))
+    return {"task": task_id, "patch": str(patch), "gate": bool(gate), "committed": commit}

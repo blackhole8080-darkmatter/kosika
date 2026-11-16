@@ -1693,6 +1693,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--board", type=Path, help="Where the board is kept. Default: .cache/develop/board.json"
     )
     develop_parser.add_argument(
+        "--land",
+        metavar="TASK",
+        help="Put one kept patch into the tree, gate it, and commit it.",
+    )
+    develop_parser.add_argument(
         "--model",
         default="kosika-virtual",
         help="The model that proposes each patch. Default: Kosika's own virtual model.",
@@ -4673,6 +4678,16 @@ def main() -> int:
     if args.command == "develop":
         from . import develop as swarm
 
+        if args.land:
+            try:
+                done = swarm.land(
+                    args.root, args.land, gate=(args.gates[0] if args.gates else None)
+                )
+            except swarm.DevelopError as trouble:
+                print(f"Develop stopped: {trouble}", file=sys.stderr)
+                return 2
+            print(f"landed and committed: {done['patch']}")
+            return 0
         if args.plan:
             found = swarm.plan(args.root, args.board)
             if args.format == "json":

@@ -1207,6 +1207,7 @@ body.on-mission .track { opacity: .5; }
 <template id="icon-skills"><svg viewBox="0 0 24 24"><path d="M12 3l2.600 5.400L20 9.300l-4 4 1 5.700-5-2.700L7 19l1-5.700-4-4 5.400-.900L12 3z"/></svg></template>
 <template id="icon-talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></template>
 <template id="icon-crew"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="15" r="2.500"/><circle cx="19" cy="15" r="2.500"/><path d="M12 10v4M9.500 12.500 6.500 13.500M14.500 12.500l3 1"/><path d="M8 21c.5-2.200 2-3.500 4-3.500s3.500 1.300 4 3.500"/></svg></template>
+<template id="icon-develop"><svg viewBox="0 0 24 24"><path d="M4 17l5.5-11 5 8 2.5-4 3 7"/><path d="M3 21h18"/><circle cx="9.5" cy="6" r="1.4"/></svg></template>
 <template id="icon-desktop"><svg viewBox="0 0 24 24"><path d="M6 3.5 18.5 11l-5 1.400-2.500 4.700z"/><path d="M13.5 13.5 18 21"/></svg></template>
 <template id="icon-study"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M7 9.500v5c0 1.400 2.200 3 5 3s5-1.600 5-3v-5"/><path d="M21 7v6"/></svg></template>
 <template id="icon-designs"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.300-.3-.4-.5-.8-.5-1.300 0-1.100.9-2 2-2h2.400A4.600 4.600 0 0 0 22 9.800C22 6 17.500 3 12 3z"/><circle cx="7.500" cy="11" r="1.200"/><circle cx="10.500" cy="7" r="1.200"/><circle cx="15.500" cy="7.500" r="1.200"/></svg></template>
@@ -1404,7 +1405,7 @@ function go(view, id) { location.hash = "#" + view + (id ? "/" + encodeURICompon
 window.addEventListener("hashchange", route);
 
 function drawRail(active) {
-  const items = [["talk", "Talk"], ["crew", "Swarm"], ["desktop", "Desktop"], ["designs", "Designs"], ["agents", "Agents"], ["models", "Models"], ["runs", "Runs"], ["services", "Services"], ["permissions", "Settings"]];
+  const items = [["talk", "Talk"], ["crew", "Swarm"], ["develop", "Develop"], ["desktop", "Desktop"], ["designs", "Designs"], ["agents", "Agents"], ["models", "Models"], ["runs", "Runs"], ["services", "Services"], ["permissions", "Settings"]];
   if (["project", "skills", "tools", "agent"].includes(active)) active = "agents";
   document.getElementById("nav").replaceChildren(...items.map(([key, label]) =>
     h("div", {class: "nav" + (key === active ? " on" : "") + (key === "mayaos" ? " door" : ""), title: key === "mayaos" ? "Open MayaOS, the app your agents live in" : null, onclick: () => key === "mayaos" ? openMaya() : go(key)}, icon(key), label, key === "mayaos" ? h("span", {class: "out"}, "\u2197") : null)));
@@ -1419,6 +1420,7 @@ let routing = 0;
 async function route() {
   const mine = ++routing;
   if (desktopPoll) { clearInterval(desktopPoll); desktopPoll = null; }
+  if (developPoll) { clearInterval(developPoll); developPoll = null; }
   const [view, rawId] = location.hash.slice(1).split("/");
   const id = rawId ? decodeURIComponent(rawId) : "";
   try {
@@ -1437,6 +1439,7 @@ async function route() {
     else if (active === "designs") showDesigns();
     else if (active === "study") showStudy();
     else if (active === "crew") showCrew();
+    else if (active === "develop") await showDevelop();
     else if (active === "desktop") await showDesktop();
     else if (active === "talk") showTalk();
     else if (active === "permissions") showPermissions();
@@ -1677,6 +1680,68 @@ async function showTools() {
           h("div", {class: "about", style: "color:var(--soft);font-size:13px;margin-bottom:8px"}, tool.description || "The server gives no description."),
           h("div", {class: "row"}, copy, h("button", {class: "quiet", onclick: () => { text.style.display = text.style.display === "none" ? "block" : "none"; }}, "Show")), text);
       })))));
+}
+
+// Develop: the board a swarm of Kosika agents works from, and the patches it
+// has kept. Agents may not commit; the one button here is the act of landing.
+let developPoll = null;
+async function showDevelop() {
+  const counts = h("div", {class: "chips", style: "margin:0 0 16px"});
+  const list = h("div", null);
+  const note = h("p", {class: "wf-sub"});
+  const say = (words, bad) => { note.textContent = words; note.style.color = bad ? "var(--bad)" : ""; };
+  const statusChip = status => chip(status, status === "green" ? "ok" : status === "red" ? "warn" : status === "working" ? "" : "");
+  const paint = data => {
+    const byStatus = data.by_status || {};
+    fill(counts,
+      chip((byStatus.open || 0) + " to do"),
+      chip((byStatus.working || 0) + " working"),
+      chip((byStatus.green || 0) + " kept", "ok"),
+      (byStatus.red || 0) ? chip((byStatus.red || 0) + " stopped", "warn") : null,
+      (byStatus.landed || 0) ? chip((byStatus.landed || 0) + " landed", "ok") : null,
+      chip(data.patches + " patch file(s) beside the board"));
+    fill(list, data.tasks.length ? data.tasks.map(item => h("div", {class: "rec", style: "margin-bottom:8px"},
+      h("div", {class: "row", style: "align-items:center;gap:8px"},
+        statusChip(item.status), chip(item.kind),
+        h("div", {class: "wf-title", style: "flex:1"}, item.title),
+        item.status === "green" ? h("button", {onclick: () => land(item)}, "Land") : null),
+      h("div", {class: "wf-sub", style: "font-family:var(--mono)"}, item.path + (item.line ? ":" + item.line : "") +
+        (item.worker ? "   ·   " + item.worker : "") + (item.at ? "   ·   " + item.at : "")),
+      item.note ? h("div", {class: "wf-sub"}, item.note) : null))
+      : h("div", {class: "banner warn"}, "There is no board here yet. Work out what the tree names with `kosika develop --plan`, then run an agent on it."));
+  };
+  const load = async () => paint(await api("/api/develop"));
+  const land = async item => {
+    say("Landing " + item.title + " …");
+    try {
+      const done = await api("/api/develop/land", {method: "POST", body: JSON.stringify({task: item.id, allow: true})});
+      say("Landed and committed: " + done.patch);
+      await load();
+    } catch (error) { say(error.message, true); }
+  };
+  const survey = async () => {
+    say("Reading the tree for work…");
+    try {
+      const found = await api("/api/develop/survey", {method: "POST", body: "{}"});
+      say(found.tasks + " task(s) on the board; " + JSON.stringify(found.by_status));
+      await load();
+    } catch (error) { say(error.message, true); }
+  };
+  fill(main,
+    h("h1", null, "Develop"),
+    h("p", {class: "lead"}, "Kosika's own agents improve Kosika in the background: each takes a task the tree names, works in a tree of its own, and keeps a change only when its checks pass. Nothing is committed by an agent — a kept change waits here until you land it, and landing gate-checks it again."),
+    counts,
+    h("div", {class: "row", style: "margin:0 0 16px;gap:8px"},
+      h("button", {onclick: survey}, "Look for work"),
+      h("span", {class: "wf-sub", style: "margin:0"}, "Working on tasks: kosika develop --agents 3 --kind unimplemented")),
+    note,
+    list);
+  await load();
+  if (developPoll) clearInterval(developPoll);
+  developPoll = setInterval(() => {
+    if (!document.body.contains(counts)) { clearInterval(developPoll); developPoll = null; return; }
+    api("/api/develop").then(paint).catch(() => {});
+  }, 4000);
 }
 
 // Desktop: the pointer Kosika drives, the steps it has been taught, and who

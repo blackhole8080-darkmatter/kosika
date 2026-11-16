@@ -31,9 +31,14 @@ class FakeRunner:
         self.calls: list[tuple[str, tuple[str, ...]]] = []
         self.attempts: list[tuple[Path, dict]] = []
         self.trees: list[Path] = []
+        # Answers to give instead of the usual ones, by the first two words.
+        self.git_results: dict[tuple[str, ...], tuple[int, str, str]] = {}
 
     def git(self, arguments: list[str], where: Path) -> tuple[int, str, str]:
         self.calls.append(("git", tuple(arguments)))
+        chosen = self.git_results.get(tuple(arguments[:2]))
+        if chosen is not None:
+            return chosen
         if arguments[:2] == ["rev-parse", "--show-toplevel"]:
             return 0, str(where), ""
         if arguments[:2] == ["status", "--porcelain"]:

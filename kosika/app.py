@@ -1407,6 +1407,53 @@ class App:
     def _skills_folder(self, agent_id: str) -> Path:
         return self.agent(agent_id).path.parent / SKILLS_FOLDER
 
+    # Developing Kosika: the board the swarm works from, and the one act the
+    # swarm may not take by itself — putting a patch into this tree.
+    def develop_root(self) -> Path:
+        """The tree being developed: the nearest folder with a board, else
+        the nearest git tree, so a page opened on the agents still finds it."""
+
+        from . import develop
+
+        start = Path(self.root).resolve()
+        folders = [start, *start.parents]
+        for folder in folders:
+            if (folder / develop.STATE / "board.json").is_file():
+                return folder
+        for folder in folders:
+            if (folder / ".git").exists():
+                return folder
+        return start
+
+    def develop_board(self) -> dict[str, Any]:
+        from . import develop
+
+        return {**develop.view(self.develop_root()), "root": str(self.develop_root())}
+
+    def survey_develop(self) -> dict[str, Any]:
+        """Read the tree again for work, without asking a model anything."""
+
+        from . import develop
+
+        return develop.plan(self.develop_root())
+
+    def land_develop(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Put one kept patch into the tree, gate it, and commit it."""
+
+        from . import develop
+
+        if body.get("allow") is not True:
+            raise AppError("A patch lands only after you allow it", 403)
+        task = str(body.get("task") or "").strip()
+        if not task:
+            raise AppError("Say which task to land")
+        try:
+            return develop.land(
+                self.develop_root(), task, gate=body.get("gate") or None
+            )
+        except develop.DevelopError as trouble:
+            raise AppError(str(trouble)) from None
+
     # The desktop: Kosika's pointer, the steps it has been taught, and who is
     # working on the screen while the page watches.
     def desktop_recipes(self) -> Any:
@@ -2764,6 +2811,12 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._json(200, app.check_skill(str(name), text))
                     else:
                         self._json(200, app.save_skill(agent_id, str(name), text))
+                elif method == "GET" and url.path == "/api/develop":
+                    self._json(200, app.develop_board())
+                elif method == "POST" and url.path == "/api/develop/survey":
+                    self._json(200, app.survey_develop())
+                elif method == "POST" and url.path == "/api/develop/land":
+                    self._json(200, app.land_develop(self._body()))
                 elif method == "GET" and url.path == "/api/desktop":
                     self._json(200, app.desktop())
                 elif method == "POST" and url.path == "/api/desktop/teach":
