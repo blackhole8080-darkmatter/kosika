@@ -72,6 +72,7 @@ from .memory import bind_memory_tools
 from .mindmap import build_mindmap, to_json, to_mermaid, to_text
 from .model import (
     MODEL_PROTOCOLS,
+    FailoverModelProvider,
     ModelProvider,
     ModelProviderError,
     ModelResponse,
@@ -91,6 +92,8 @@ from .network import (
     write_network_manifest,
 )
 from .project_analysis import ProjectAnalysisError, analyze_python_project
+from .run_results import read_run_result_input as _read_run_result_input
+from .run_results import write_run_result_json as _write_run_result_json
 from .runtime import MockMCP, replay, run
 from .schema import schema_for_tool_input, schema_for_type, schemas_equal
 from .skills import (
@@ -616,35 +619,114 @@ def _model_route_bindings(
             bindings[name] = CommandModelProvider(route_command)
             where = f"command {route_command[0]!r}"
         else:
-            unknown = set(route) - {"model", "url", "protocol"}
-            model_id = route.get("model")
-            if unknown or not isinstance(model_id, str) or not model_id:
-                raise ValueError(
-                    f"--models route for {name!r} needs a model name and may "
-                    "set only url and protocol"
+            if "fallbacks" in route and set(route) <= {"fallbacks", "state"}:
+                fallbacks = route["fallbacks"]
+                if not isinstance(fallbacks, list) or not fallbacks:
+                    raise ValueError(
+                        f"--models route for {name!r}: fallbacks must be a non-empty list"
+                    )
+                providers: list[ModelProvider] = []
+                capabilities: list[set[str]] = []
+                labels: list[str] = []
+                for candidate in fallbacks:
+                    if not isinstance(candidate, dict) or set(candidate) - {
+                        "model", "url", "protocol", "timeout", "capabilities"
+                    }:
+                        raise ValueError(
+                            f"--models route for {name!r}: each fallback needs a model and may set url and protocol"
+                        )
+                    model_id = candidate.get("model")
+                    protocol = candidate.get("protocol", default_protocol)
+                    if not isinstance(model_id, str) or not model_id:
+                        raise ValueError(
+                            f"--models route for {name!r}: fallback model must be non-empty text"
+                        )
+                    if protocol not in MODEL_PROTOCOLS:
+                        raise ValueError(
+                            f"--models route for {name!r} has unknown protocol {protocol!r}"
+                        )
+                    declared_capabilities = candidate.get("capabilities", ["text", "tools"])
+                    if (
+                        not isinstance(declared_capabilities, list)
+                        or not all(isinstance(item, str) for item in declared_capabilities)
+                        or set(declared_capabilities) - {"text", "tools"}
+                    ):
+                        raise ValueError(
+                            f"--models route for {name!r}: capabilities may contain only text and tools"
+                        )
+                    candidate_timeout = candidate.get("timeout", timeout)
+                    if (
+                        isinstance(candidate_timeout, bool)
+                        or not isinstance(candidate_timeout, (int, float))
+                        or candidate_timeout <= 0
+                    ):
+                        raise ValueError(
+                            f"--models route for {name!r}: fallback timeout must be positive"
+                        )
+                    url = (
+                        candidate.get("url")
+                        or os.environ.get("KOSIKA_MODEL_URL")
+                        or (
+                            DEFAULT_LOCAL_MODEL_URL.removesuffix("/v1")
+                            if protocol == "ollama"
+                            else DEFAULT_LOCAL_MODEL_URL
+                        )
+                    )
+                    providers.append(
+                        OpenAICompatibleProvider(
+                            url,
+                            model_id,
+                            api_key=os.environ.get("KOSIKA_MODEL_API_KEY"),
+                            protocol=protocol,
+                            timeout=float(candidate_timeout),
+                        )
+                    )
+                    capabilities.append(set(declared_capabilities))
+                    labels.append(f"{model_id!r} at {url}")
+                state_file = route.get("state")
+                if state_file is not None and (
+                    not isinstance(state_file, str) or not state_file.strip()
+                ):
+                    raise ValueError(
+                        f"--models route for {name!r}: state must be a relative file path"
+                    )
+                state_path = (
+                    (path.parent / state_file).resolve() if state_file else None
                 )
-            protocol = route.get("protocol", default_protocol)
-            if protocol not in MODEL_PROTOCOLS:
-                raise ValueError(
-                    f"--models route for {name!r} has unknown protocol {protocol!r}"
+                bindings[name] = FailoverModelProvider(
+                    providers, capabilities=capabilities, state_path=state_path
                 )
-            url = (
-                route.get("url")
-                or os.environ.get("KOSIKA_MODEL_URL")
-                or (
-                    DEFAULT_LOCAL_MODEL_URL.removesuffix("/v1")
-                    if protocol == "ollama"
-                    else DEFAULT_LOCAL_MODEL_URL
+                where = "fallback chain " + " -> ".join(labels)
+            else:
+                unknown = set(route) - {"model", "url", "protocol"}
+                model_id = route.get("model")
+                if unknown or not isinstance(model_id, str) or not model_id:
+                    raise ValueError(
+                        f"--models route for {name!r} needs a model name and may "
+                        "set only url and protocol, or provide fallbacks"
+                    )
+                protocol = route.get("protocol", default_protocol)
+                if protocol not in MODEL_PROTOCOLS:
+                    raise ValueError(
+                        f"--models route for {name!r} has unknown protocol {protocol!r}"
+                    )
+                url = (
+                    route.get("url")
+                    or os.environ.get("KOSIKA_MODEL_URL")
+                    or (
+                        DEFAULT_LOCAL_MODEL_URL.removesuffix("/v1")
+                        if protocol == "ollama"
+                        else DEFAULT_LOCAL_MODEL_URL
+                    )
                 )
-            )
-            bindings[name] = OpenAICompatibleProvider(
-                url,
-                model_id,
-                api_key=os.environ.get("KOSIKA_MODEL_API_KEY"),
-                protocol=protocol,
-                timeout=timeout,
-            )
-            where = f"model {model_id!r} at {url}"
+                bindings[name] = OpenAICompatibleProvider(
+                    url,
+                    model_id,
+                    api_key=os.environ.get("KOSIKA_MODEL_API_KEY"),
+                    protocol=protocol,
+                    timeout=timeout,
+                )
+                where = f"model {model_id!r} at {url}"
         print(f"{name}: {where}", file=sys.stderr)
     return bindings
 
@@ -652,9 +734,73 @@ def _model_route_bindings(
 def _workflow_model_bindings(
     args: argparse.Namespace, program: Program
 ) -> dict[str, ModelProvider]:
+    artifact_grant = getattr(args, "artifact_model", None)
+    if artifact_grant is not None:
+        if any(
+            getattr(args, key, None)
+            for key in (
+                "model_binding",
+                "model",
+                "model_url",
+                "model_fixture",
+                "models",
+                "model_command",
+                "capability",
+                "env",
+            )
+        ):
+            raise ValueError(
+                "--artifact-model is exclusive with provider, fixture, capability and environment bindings"
+            )
+        from .artifact_calls import bind_artifact_model
+
+        declared_model, artifact_name, snapshot_pin, policy_pin = artifact_grant
+        return bind_artifact_model(
+            program,
+            declared_model,
+            root=args.vmos_root,
+            name=artifact_name,
+            digest=snapshot_pin,
+            policy_hash=policy_pin,
+        )
     live = (args.model_binding, args.model, args.model_url)
     command = getattr(args, "model_command", None)
     routes = getattr(args, "models", None)
+    capability = getattr(args, "capability", None)
+    if capability is not None:
+        if any(live) or command is not None or routes is not None:
+            raise ValueError(
+                "Use --capability on its own, without --model, --model-url, "
+                "--model-binding, --models, or --model-command"
+            )
+        if getattr(args, "model_fixture", None) is not None:
+            raise ValueError("Use either --capability or --model-fixture")
+        from .virtual_os import DEFAULT_ROOT, VirtualOS, VirtualOSError
+
+        try:
+            kernel = VirtualOS(getattr(args, "vmos_root", None) or DEFAULT_ROOT)
+            decision = kernel.resolve(capability)
+            for warning in decision.warnings:
+                print(f"warn: {warning}", file=sys.stderr)
+            routed = kernel.provider_for(
+                decision.card,
+                timeout=getattr(args, "model_timeout", None) or 60.0,
+            )
+        except VirtualOSError as exc:
+            raise ValueError(
+                f"--capability {capability!r} could not be routed: {exc}"
+            ) from exc
+        declared = [model.name for model in program.models if model.provider is None]
+        if not declared:
+            raise ValueError(
+                "--capability was given, but this program declares no model"
+            )
+        print(
+            f"Virtual model {decision.card.name!r} ({decision.reason}) "
+            f"answers for: {', '.join(declared)}",
+            file=sys.stderr,
+        )
+        return dict.fromkeys(declared, routed)
     if routes is not None:
         if any(live) or command is not None or args.model_fixture is not None:
             raise ValueError(
@@ -1120,6 +1266,48 @@ def build_parser() -> argparse.ArgumentParser:
         "engines",
         help="Which engines can run Kosika programs, and whether each is here.",
     )
+    context_parser = subparsers.add_parser(
+        "context",
+        help="What to read for a task, chosen from a folder without a model.",
+    )
+    context_parser.add_argument(
+        "folder", nargs="?", type=Path, default=Path("."), help="The folder to read."
+    )
+    context_parser.add_argument(
+        "--task", required=True, help="The task, in the words it was given."
+    )
+    context_parser.add_argument(
+        "--budget", type=int, default=8000, help="Characters the plan may take."
+    )
+    context_parser.add_argument(
+        "--files", type=int, default=8, help="Files the plan may name."
+    )
+    context_parser.add_argument(
+        "--format", choices=("text", "json"), default="text", help="Output format."
+    )
+    gate_parser = subparsers.add_parser(
+        "gate",
+        help="Hold changed files to compile, import, lint and their own tests.",
+    )
+    gate_parser.add_argument(
+        "paths", nargs="*", help="Changed paths; default is what git says changed."
+    )
+    gate_parser.add_argument("--root", type=Path, default=Path("."))
+    gate_parser.add_argument(
+        "--test",
+        action="append",
+        default=[],
+        help="A test file to run as well. Repeatable.",
+    )
+    gate_parser.add_argument(
+        "--full", action="store_true", help="Run the project's whole suite too."
+    )
+    gate_parser.add_argument(
+        "--timeout", type=float, default=300.0, help="Seconds one check may take."
+    )
+    gate_parser.add_argument(
+        "--json", action="store_true", help="Machine-readable report."
+    )
     check_parser = subparsers.add_parser("check")
     check_parser.add_argument("source", type=Path)
     check_parser.add_argument(
@@ -1534,6 +1722,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     run_parser.add_argument("--trace", type=Path, default=Path("run_trace.jsonl"))
+    run_parser.add_argument(
+        "--result-json",
+        type=Path,
+        help="Atomically write a versioned JSON envelope containing inputs and the typed Kosika result.",
+    )
     run_parser.add_argument("--journal", type=Path)
     run_parser.add_argument(
         "--binding-id",
@@ -1629,6 +1822,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="JSON object mapping workflow parameter names to records.",
     )
     run_parser.add_argument(
+        "--input-result",
+        type=Path,
+        help="Verified JSON result from `kosika run --result-json`; the target workflow must have one input record.",
+    )
+    run_parser.add_argument(
         "--event-trace",
         type=Path,
         help="Optional normalized event JSONL for SSE replay and timeline views.",
@@ -1640,6 +1838,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--model-binding", help="Declared Kosika model granted access to this provider."
+    )
+    run_parser.add_argument(
+        "--artifact-model",
+        nargs=4,
+        metavar=("DECLARED_MODEL", "ARTIFACT_NAME", "SNAPSHOT_SHA256", "POLICY_SHA256"),
+        help="Grant one typed workflow sampler a pinned local artifact; no chat, agent or network fallback.",
+    )
+    run_parser.add_argument(
+        "--capability",
+        help=(
+            "Let a registered virtual model answer: the fastest card that "
+            "serves this capability, instead of naming --model here."
+        ),
+    )
+    run_parser.add_argument(
+        "--vmos-root",
+        type=Path,
+        default=Path(".kosika/vmos"),
+        help="Where registered virtual-model cards are kept.",
     )
     run_parser.add_argument(
         "--model",
@@ -1968,6 +2185,28 @@ def build_parser() -> argparse.ArgumentParser:
         )
         app_parser.add_argument("--model-timeout", type=float, default=300.0)
         app_parser.add_argument(
+            "--models",
+            type=Path,
+            help="JSON catalog mapping declared model names to providers or failover chains.",
+        )
+        app_parser.add_argument(
+            "--virtual-model",
+            type=Path,
+            help=(
+                "Wrap the Studio model in this Kosika virtual-model profile, "
+                "grounding answers in its configured sources. Requires --model."
+            ),
+        )
+        app_parser.add_argument(
+            "--model-os",
+            type=Path,
+            metavar="FOLDER",
+            help=(
+                "Keep every answer a run is given in this folder, and answer "
+                "an identical question without asking a model again."
+            ),
+        )
+        app_parser.add_argument(
             "--allow-folder",
             type=Path,
             help="Folder that read-only file tools may look inside during a run.",
@@ -2039,6 +2278,17 @@ def build_parser() -> argparse.ArgumentParser:
             "--until-closed",
             action="store_true",
             help="Open Studio in a window of its own and stop when it is closed.",
+        )
+        app_parser.add_argument(
+            "--look-after",
+            type=float,
+            default=0.0,
+            metavar="SECONDS",
+            help=(
+                "For checking a window on a machine nobody is sitting at: look "
+                "at the page after this many seconds, say what it drew, and "
+                "close. With 0 the window stays until it is closed."
+            ),
         )
     chat_parser = subparsers.add_parser(
         "chat", help="Talk to a Kosika program, one message at a time."
@@ -2199,6 +2449,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     desktop_parser.add_argument(
         "--remove", action="store_true", help="Take the shortcuts away again."
+    )
+    desktop_parser.add_argument(
+        "--window",
+        action="store_true",
+        help=(
+            "Open Studio in its own window now, as the app does, instead of "
+            "putting shortcuts on the Desktop."
+        ),
+    )
+    desktop_parser.add_argument(
+        "--self-test",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help=(
+            "With --window: close the window after this many seconds and say "
+            "what the page had drawn by then."
+        ),
     )
     desktop_parser.add_argument(
         "--kosi",
@@ -2510,6 +2778,258 @@ def build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="Print the gate result as JSON."
     )
 
+    vmos_parser = subparsers.add_parser(
+        "vmos",
+        help=(
+            "Run agents on virtual models: trained weights registered with the "
+            "capabilities they serve and the cost they measured."
+        ),
+    )
+    vmos_commands = vmos_parser.add_subparsers(
+        dest="vmos_command", required=True
+    )
+    vmos_adapt = vmos_commands.add_parser(
+        "adapt",
+        help=(
+            "Train weights from a profile's verified examples, hold examples "
+            "out, and register the model only when the gate passes."
+        ),
+    )
+    vmos_adapt.add_argument("profile", type=Path)
+    vmos_adapt.add_argument("--name", required=True)
+    vmos_adapt.add_argument(
+        "--capability",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="What the model serves; may be repeated (default: retrieve).",
+    )
+    vmos_adapt.add_argument(
+        "--tool",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="A tool the model may be asked to work with; may be repeated.",
+    )
+    vmos_adapt.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_adapt.add_argument("--holdout", type=int, default=1)
+    vmos_adapt.add_argument("--min-accuracy", type=float, default=0.8)
+    vmos_adapt.add_argument("--min-train-examples", type=int, default=2)
+    vmos_adapt.add_argument("--note", default="")
+    vmos_adapt.add_argument("--json", action="store_true")
+    add_training_hyperparameters(vmos_adapt)
+    vmos_register = vmos_commands.add_parser(
+        "register",
+        help=(
+            "Register an existing checkpoint, or the no-model lexical rule, "
+            "as a card with its measured cost."
+        ),
+    )
+    vmos_register.add_argument("--name", required=True)
+    vmos_register.add_argument("--weights", type=Path)
+    vmos_register.add_argument("--lexical", action="store_true")
+    vmos_register.add_argument(
+        "--model", help="A provider card: the model id that answers."
+    )
+    vmos_register.add_argument(
+        "--endpoint", help="A provider card: the http(s) base URL."
+    )
+    vmos_register.add_argument(
+        "--protocol", choices=("openai", "ollama"), default=None
+    )
+    vmos_register.add_argument(
+        "--key-env",
+        help=(
+            "A provider card: the environment variable holding its key, "
+            "never the key itself."
+        ),
+    )
+    vmos_register.add_argument(
+        "--capability", action="append", default=[], metavar="NAME"
+    )
+    vmos_register.add_argument("--tool", action="append", default=[], metavar="NAME")
+    vmos_register.add_argument(
+        "--latency-ms",
+        type=float,
+        help="A measurement taken by `kosika vmos bench`; never an estimate.",
+    )
+    vmos_register.add_argument("--accuracy", type=float)
+    vmos_register.add_argument("--examples", type=int, default=0)
+    vmos_register.add_argument("--note", default="")
+    vmos_register.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_register.add_argument("--replace", action="store_true")
+    vmos_register.add_argument("--json", action="store_true")
+    for artifact_command in (
+        "import-kosika",
+        "sample-kosika",
+        "rollback-kosika",
+        "list-kosika",
+    ):
+        artifact_parser = vmos_commands.add_parser(
+            artifact_command,
+            help="Pinned Kosika toy-artifact lifecycle (not a chat provider).",
+        )
+        artifact_parser.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+        if artifact_command != "list-kosika":
+            artifact_parser.add_argument("--name", required=True)
+        if artifact_command == "import-kosika":
+            artifact_parser.add_argument("--artifact", type=Path, required=True)
+            artifact_parser.add_argument("--source", type=Path, required=True)
+        elif artifact_command == "sample-kosika":
+            artifact_parser.add_argument("--prefix", default="a")
+            artifact_parser.add_argument("--tokens", type=int, default=7)
+        elif artifact_command == "rollback-kosika":
+            artifact_parser.add_argument("--digest", required=True)
+    vmos_list = vmos_commands.add_parser(
+        "list", help="Every registered model, its cost, and what is unusable."
+    )
+    vmos_list.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_list.add_argument("--json", action="store_true")
+    vmos_config = vmos_commands.add_parser(
+        "config",
+        help=(
+            "Set the tail-spread guardrail this registry uses when a call "
+            "does not give one; print it when no value is given."
+        ),
+    )
+    vmos_config.add_argument(
+        "--tail-spread",
+        type=float,
+        default=None,
+        metavar="X",
+        help=(
+            "Warn when a chosen card's p95 exceeds its median by more than "
+            "this factor."
+        ),
+    )
+    vmos_config.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_resolve = vmos_commands.add_parser(
+        "resolve",
+        help="The model that should answer a need, and why.",
+    )
+    vmos_resolve.add_argument("--capability", required=True)
+    vmos_resolve.add_argument("--tool", action="append", default=[], metavar="NAME")
+    vmos_resolve.add_argument(
+        "--prefer", choices=("fastest", "smartest", "steady"), default="fastest"
+    )
+    vmos_resolve.add_argument(
+        "--tail-spread",
+        type=float,
+        default=None,
+        metavar="X",
+        help=(
+            "Warn when the chosen card's p95 exceeds its median by more than "
+            "this factor (default 2)."
+        ),
+    )
+    vmos_resolve.add_argument(
+        "--require-calm",
+        action="store_true",
+        help=(
+            "Refuse rather than choose a card whose measured p95 exceeds the "
+            "tail-spread factor; a card with no measured tail still qualifies."
+        ),
+    )
+    vmos_resolve.add_argument(
+        "--record",
+        action="store_true",
+        help="Append the decision to the dispatch journal, for replay.",
+    )
+    vmos_resolve.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_resolve.add_argument("--json", action="store_true")
+    vmos_call = vmos_commands.add_parser(
+        "call",
+        help="Ask one registered model to answer, through the kernel.",
+    )
+    vmos_call.add_argument("--prompt", required=True)
+    vmos_call.add_argument(
+        "--name", help="Use this card instead of resolving a capability."
+    )
+    vmos_call.add_argument("--capability")
+    vmos_call.add_argument("--tool", action="append", default=[], metavar="NAME")
+    vmos_call.add_argument(
+        "--prefer", choices=("fastest", "smartest", "steady"), default="fastest"
+    )
+    vmos_call.add_argument(
+        "--tail-spread",
+        type=float,
+        default=None,
+        metavar="X",
+        help=(
+            "Warn when the chosen card's p95 exceeds its median by more than "
+            "this factor (default 2)."
+        ),
+    )
+    vmos_call.add_argument(
+        "--require-calm",
+        action="store_true",
+        help=(
+            "Refuse rather than choose a card whose measured p95 exceeds the "
+            "tail-spread factor; a card with no measured tail still qualifies."
+        ),
+    )
+    vmos_call.add_argument("--timeout", type=float, default=60.0)
+    vmos_call.add_argument(
+        "--record", action="store_true", help="Journal the call and its latency."
+    )
+    vmos_call.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_call.add_argument("--json", action="store_true")
+    vmos_bench = vmos_commands.add_parser(
+        "bench",
+        help=(
+            "Measure both ranking rules on a profile's real passages, so a card "
+            "records a number taken here."
+        ),
+    )
+    vmos_bench.add_argument("profile", type=Path, nargs="?")
+    vmos_bench.add_argument(
+        "--card",
+        help=(
+            "A provider card to ask once and re-time, instead of a profile's "
+            "ranking rules."
+        ),
+    )
+    vmos_bench.add_argument(
+        "--prompt",
+        default="Reply with the single word: ready.",
+        help="What to ask a provider card when timing it.",
+    )
+    vmos_bench.add_argument("--timeout", type=float, default=60.0)
+    vmos_bench.add_argument("--samples", type=int, default=5)
+    vmos_bench.add_argument("--json", action="store_true")
+
+    vmos_score = vmos_commands.add_parser(
+        "score",
+        help=(
+            "Ask a provider card questions a person already answered, and "
+            "record the accuracy it measured, so `--prefer smartest` rests "
+            "on evidence rather than on a claim."
+        ),
+    )
+    vmos_score.add_argument("--name", required=True)
+    vmos_score.add_argument(
+        "--profile",
+        type=Path,
+        required=True,
+        help="The profile whose verified answers the card is scored against.",
+    )
+    vmos_score.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
+    vmos_score.add_argument(
+        "--limit",
+        type=int,
+        help="Score at most this many verified questions (each one costs a call).",
+    )
+    vmos_score.add_argument("--timeout", type=float, default=60.0)
+    vmos_score.add_argument(
+        "--min-accuracy",
+        type=float,
+        help=(
+            "Exit 1 when the measured accuracy is below this. The "
+            "measurement is still recorded: a miss is a fact, not a discard."
+        ),
+    )
+    vmos_score.add_argument("--json", action="store_true")
+
     virtual_model_parser = subparsers.add_parser(
         "virtual-model",
         help="Review and keep the verified examples of a virtual-model profile.",
@@ -2536,8 +3056,23 @@ def build_parser() -> argparse.ArgumentParser:
     virtual_model_serve.add_argument("profile", type=Path)
     virtual_model_serve.add_argument(
         "--model",
-        required=True,
-        help="The model that answers, on this computer or a service.",
+        help=(
+            "The model that answers, on this computer or a service. "
+            "Use --capability instead to let a registered card decide."
+        ),
+    )
+    virtual_model_serve.add_argument(
+        "--capability",
+        help=(
+            "Serve the fastest registered virtual model that serves this "
+            "capability, instead of naming a model here."
+        ),
+    )
+    virtual_model_serve.add_argument(
+        "--vmos-root",
+        type=Path,
+        default=Path(".kosika/vmos"),
+        help="Where registered virtual-model cards are kept.",
     )
     virtual_model_serve.add_argument("--base-url", default=None)
     virtual_model_serve.add_argument(
@@ -3023,15 +3558,40 @@ def _virtual_serve(args: argparse.Namespace) -> int:
         if args.state
         else Path(".kosika") / f"{profile.stem}-usage.jsonl"
     )
-    protocol = args.protocol or ("ollama" if args.base_url is None else "openai")
-    provider = OpenAICompatibleProvider(
-        args.base_url or "http://127.0.0.1:11434",
-        args.model,
-        api_key=os.environ.get(args.model_key) or None,
-        protocol=protocol,
-        timeout=args.model_timeout,
-        think=False,
-    )
+    if bool(args.model) == bool(args.capability):
+        print(
+            "Serve refused: give exactly one of --model or --capability",
+            file=sys.stderr,
+        )
+        return 2
+    if args.capability:
+        from .virtual_os import VirtualOS, VirtualOSError
+
+        kernel = VirtualOS(args.vmos_root)
+        try:
+            decision = kernel.resolve(args.capability)
+            for warning in decision.warnings:
+                print(f"warn: {warning}", file=sys.stderr)
+            provider = kernel.provider_for(
+                decision.card, timeout=args.model_timeout, think=False
+            )
+        except VirtualOSError as exc:
+            print(f"Serve refused: {exc}", file=sys.stderr)
+            return 2
+        print(
+            f"model       : {decision.card.name} "
+            f"({decision.card.model}, {decision.reason})"
+        )
+    else:
+        protocol = args.protocol or ("ollama" if args.base_url is None else "openai")
+        provider = OpenAICompatibleProvider(
+            args.base_url or "http://127.0.0.1:11434",
+            args.model,
+            api_key=os.environ.get(args.model_key) or None,
+            protocol=protocol,
+            timeout=args.model_timeout,
+            think=False,
+        )
     try:
         specialist = VirtualModelProvider(provider, profile)
     except VirtualModelError as exc:
@@ -3702,6 +4262,40 @@ def main() -> int:
     if args.command == "engines":
         print("\n".join(describe()))
         return 0
+    if args.command == "context":
+        from .coder_context import brief, build
+
+        if not args.folder.is_dir():
+            print(f"Not read: {_no_folder(args.folder)}", file=sys.stderr)
+            return 2
+        plan = brief(
+            build(args.folder), args.task, budget=args.budget, most=args.files
+        )
+        print(
+            json.dumps(plan.to_dict(), indent=2)
+            if args.format == "json"
+            else plan.text
+        )
+        return 0
+    if args.command == "gate":
+        from .coder_gate import as_json, changed_paths, gate
+
+        if not args.root.is_dir():
+            print(f"Not checked: {_no_folder(args.root)}", file=sys.stderr)
+            return 2
+        paths = list(args.paths) or changed_paths(args.root)
+        if not paths:
+            print(
+                "Nothing to check: name the changed paths, or run where git "
+                "can say what changed.",
+                file=sys.stderr,
+            )
+            return 2
+        verdict = gate(
+            args.root, paths, tests=args.test, full=args.full, timeout=args.timeout
+        )
+        print(as_json(verdict) if args.json else verdict.text())
+        return 0 if verdict.ok else 1
     if args.command == "start":
         from .quickstart import default_folder, installed_models, start_plan
 
@@ -3752,6 +4346,7 @@ def main() -> int:
             return 2
         return pill_main([str(args.folder)] if args.folder is not None else [])
     if args.command == "desktop":
+        from . import native_window
         from .desktop_app import (
             NAME,
             PILL_MODULE,
@@ -3760,6 +4355,33 @@ def main() -> int:
             make_shortcuts,
             remove_shortcuts,
         )
+
+        if args.window:
+            # The window itself, now, without putting anything on the Desktop:
+            # from here it is an ordinary `kosika studio` that stops when its
+            # window closes.
+            from .quickstart import default_folder
+
+            folder = args.folder or default_folder()
+            if not folder.is_dir():
+                print(f"Not done: {_no_folder(folder)}", file=sys.stderr)
+                return 2
+            if not native_window.available():
+                print(
+                    "No window on this computer: it has no WebView2, so Studio "
+                    "opens in the browser instead. Try: kosika studio",
+                    file=sys.stderr,
+                )
+                return 2
+            arguments = ["studio", str(folder), "--until-closed"]
+            if args.self_test:
+                arguments += ["--look-after", str(args.self_test)]
+            # From here it is an ordinary `kosika studio`, in a process of its
+            # own: the window outlives this command's argument parsing, and a
+            # window owns the main thread.
+            return subprocess.run(  # noqa: S603 - this interpreter, running Kosika
+                [sys.executable, "-m", "kosika.cli", *arguments], check=False
+            ).returncode
 
         app_name = PILL_NAME if args.kosi else NAME
         try:
@@ -4191,6 +4813,431 @@ def main() -> int:
         except (SkillCatalogError, SkillRoutingError) as exc:
             print(f"Skill selection failed safely: {exc}", file=sys.stderr)
             return 2
+    if args.command == "vmos":
+        from .virtual_os import DEFAULT_ROOT, VirtualOS, VirtualOSError, measure
+
+        root = getattr(args, "root", None)
+        kernel = VirtualOS(root if root is not None else DEFAULT_ROOT)
+        try:
+            if args.vmos_command in {
+                "import-kosika",
+                "sample-kosika",
+                "rollback-kosika",
+                "list-kosika",
+            }:
+                from .model_artifacts import KosikaArtifactStore
+
+                artifact_store = KosikaArtifactStore(kernel.root)
+                if args.vmos_command == "import-kosika":
+                    imported_digest = artifact_store.register(
+                        args.name, args.artifact, args.source
+                    )
+                    artifact_output = {"name": args.name, "digest": imported_digest}
+                elif args.vmos_command == "sample-kosika":
+                    artifact_output = artifact_store.sample(
+                        args.name, args.prefix, args.tokens
+                    )
+                elif args.vmos_command == "rollback-kosika":
+                    artifact_store.activate(args.name, args.digest)
+                    artifact_output = {"name": args.name, "digest": args.digest}
+                else:
+                    artifact_models, artifact_problems = artifact_store.inventory()
+                    artifact_output = {
+                        "models": artifact_models,
+                        "problem_count": artifact_problems,
+                    }
+                print(json.dumps(artifact_output, indent=2, sort_keys=True))
+                return 2 if artifact_output.get("problem_count", 0) else 0
+            if args.vmos_command == "config":
+                if args.tail_spread is not None:
+                    spread = kernel.set_tail_spread(args.tail_spread)
+                    print(
+                        f"tail spread guardrail set to {spread:g}x in "
+                        f"{kernel.root / 'registry.json'}"
+                    )
+                else:
+                    print(
+                        "tail spread guardrail: "
+                        f"{kernel.default_tail_spread():g}x"
+                    )
+                return 0
+            if args.vmos_command == "register":
+                chosen = [
+                    args.lexical,
+                    args.weights is not None,
+                    args.model is not None,
+                ]
+                if sum(chosen) != 1:
+                    print(
+                        "give exactly one of --weights, --lexical, or --model",
+                        file=sys.stderr,
+                    )
+                    return 2
+                kind = (
+                    "lexical"
+                    if args.lexical
+                    else ("provider" if args.model is not None else "ranker")
+                )
+                card = kernel.register(
+                    name=args.name,
+                    kind=kind,
+                    capabilities=args.capability or ["retrieve"],
+                    tools=args.tool,
+                    weights=(None if kind != "ranker" else args.weights),
+                    model=args.model,
+                    endpoint=args.endpoint,
+                    protocol=args.protocol,
+                    key_env=args.key_env,
+                    latency_ms=args.latency_ms,
+                    accuracy=args.accuracy,
+                    examples=args.examples,
+                    note=args.note,
+                    replace=args.replace,
+                )
+                if args.json:
+                    print(json.dumps(card.as_dict(), indent=2, sort_keys=True))
+                else:
+                    print(f"registered {card.summary()}")
+                    print(
+                        "card "
+                        + str(kernel.root / "models" / f"{card.name}.card.json")
+                    )
+                return 0
+            if args.vmos_command == "adapt":
+                from .training import TrainingConfig
+
+                adaptation = kernel.adapt(
+                    args.profile,
+                    args.name,
+                    args.capability or ["retrieve"],
+                    args.tool,
+                    holdout=args.holdout,
+                    min_accuracy=args.min_accuracy,
+                    min_train_examples=args.min_train_examples,
+                    config=TrainingConfig(
+                        epochs=args.epochs,
+                        batch_size=args.batch_size,
+                        learning_rate=args.learning_rate,
+                        hidden=args.hidden,
+                        feature_dim=args.feature_dim,
+                        negative_ratio=args.negatives,
+                        seed=args.seed,
+                    ),
+                    note=args.note,
+                )
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "name": adaptation.name,
+                                "passed": adaptation.passed,
+                                "threshold": adaptation.threshold,
+                                "accuracy": adaptation.accuracy,
+                                "lexical_accuracy": adaptation.lexical_accuracy,
+                                "held_out_examples": adaptation.held_out_examples,
+                                "trained_examples": adaptation.trained_examples,
+                                "training_pairs": adaptation.training_pairs,
+                                "latency_ms": adaptation.latency_ms,
+                                "model": (
+                                    adaptation.card.as_dict()
+                                    if adaptation.card is not None
+                                    else None
+                                ),
+                            },
+                            indent=2,
+                            sort_keys=True,
+                        )
+                    )
+                elif adaptation.passed:
+                    print(
+                        f"adapted {adaptation.name}: {adaptation.training_pairs} "
+                        f"pairs from {adaptation.trained_examples} examples"
+                    )
+                    print(
+                        f"held-out accuracy {adaptation.accuracy:.2f} over "
+                        f"{adaptation.held_out_examples} examples; lexical "
+                        f"{adaptation.lexical_accuracy:.2f}; lift "
+                        f"{adaptation.accuracy - adaptation.lexical_accuracy:+.2f}"
+                    )
+                    if adaptation.latency_ms is not None:
+                        print(
+                            f"measured {adaptation.latency_ms:.2f} ms/question "
+                            "on this machine"
+                        )
+                    assert adaptation.card is not None
+                    print(
+                        f"registered {adaptation.card.summary()} "
+                        f"(sha256 {(adaptation.card.digest or '')[:16]})"
+                    )
+                else:
+                    print(
+                        f"adaptation refused: held-out accuracy "
+                        f"{adaptation.accuracy:.2f} is below "
+                        f"{adaptation.threshold:.2f}"
+                    )
+                    print(
+                        "nothing registered: whatever answered before still "
+                        "answers"
+                    )
+                return 0 if adaptation.passed else 1
+            if args.vmos_command == "resolve":
+                decision = kernel.resolve(
+                    args.capability,
+                    args.tool,
+                    args.prefer,
+                    args.tail_spread,
+                    require_calm=args.require_calm,
+                )
+                recorded = (
+                    kernel.record(decision, args.capability, args.tool, args.prefer)
+                    if args.record
+                    else None
+                )
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "capability": args.capability,
+                                "tools": args.tool,
+                                "prefer": args.prefer,
+                                "model": decision.card.as_dict(),
+                                "reason": decision.reason,
+                                "warnings": list(decision.warnings),
+                                "alternatives": list(decision.alternatives),
+                                "recorded": (
+                                    None if recorded is None else str(recorded)
+                                ),
+                            },
+                            indent=2,
+                            sort_keys=True,
+                        )
+                    )
+                else:
+                    print(
+                        f"{decision.card.summary()} for {args.capability}: "
+                        f"{decision.reason}"
+                    )
+                    for warning in decision.warnings:
+                        print(f"warn: {warning}", file=sys.stderr)
+                    if decision.card.weights is not None:
+                        print(
+                            f"weights {kernel.root / decision.card.weights} "
+                            f"(sha256 {(decision.card.digest or '')[:16]})"
+                        )
+                    others = [
+                        name
+                        for name in decision.alternatives
+                        if name != decision.card.name
+                    ]
+                    if others:
+                        print("also qualified: " + ", ".join(others))
+                    if recorded is not None:
+                        print(f"recorded the decision in {recorded}")
+                return 0
+            if args.vmos_command == "call":
+                if (args.name is None) == (args.capability is None):
+                    print(
+                        "give exactly one of --name or --capability",
+                        file=sys.stderr,
+                    )
+                    return 2
+                warnings: tuple[str, ...] = ()
+                if args.name is not None:
+                    cards, problems = kernel.scan()
+                    if problems:
+                        raise VirtualOSError(
+                            "registry has unusable cards: " + "; ".join(problems)
+                        )
+                    card = next(
+                        (item for item in cards if item.name == args.name), None
+                    )
+                    if card is None:
+                        raise VirtualOSError(
+                            f"no card named {args.name!r} is registered"
+                        )
+                else:
+                    decision = kernel.resolve(
+                        args.capability,
+                        args.tool,
+                        args.prefer,
+                        args.tail_spread,
+                        require_calm=args.require_calm,
+                    )
+                    card = decision.card
+                    warnings = decision.warnings
+                answer = kernel.answer(
+                    card,
+                    args.prompt,
+                    timeout=args.timeout,
+                    record=args.record,
+                )
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "model": card.name,
+                                "provider_model": card.model,
+                                "latency_ms": answer.latency_ms,
+                                "text": answer.text,
+                            },
+                            indent=2,
+                            sort_keys=True,
+                        )
+                    )
+                else:
+                    print(answer.text)
+                    print(
+                        f"-- {card.name} ({card.model}) answered in "
+                        f"{answer.latency_ms:.2f} ms"
+                    )
+                for warning in warnings:
+                    print(f"warn: {warning}", file=sys.stderr)
+                return 0
+            if args.vmos_command == "score":
+                from .virtual_model import VirtualModelProvider, _NoopProvider
+
+                specialist = VirtualModelProvider(_NoopProvider(), args.profile)
+                scored = kernel.score(
+                    args.name,
+                    [
+                        (example.task, example.answer)
+                        for example in specialist.examples
+                    ],
+                    timeout=args.timeout,
+                    limit=args.limit,
+                )
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "name": scored.name,
+                                "provider_model": scored.card.model,
+                                "examples": scored.examples,
+                                "accuracy": scored.accuracy,
+                                "recalls": list(scored.recalls),
+                                "latency_ms": scored.latency_ms,
+                                "model": scored.card.as_dict(),
+                            },
+                            indent=2,
+                            sort_keys=True,
+                        )
+                    )
+                else:
+                    print(
+                        f"{scored.name} said {scored.accuracy:.2f} of the "
+                        f"verified answers' words, over {scored.examples} "
+                        f"question(s), at {scored.latency_ms:.2f} ms/answer"
+                    )
+                    print(
+                        "kept the measurement on the card: "
+                        f"{scored.card.summary()}"
+                    )
+                if args.min_accuracy is not None and (
+                    scored.accuracy < args.min_accuracy
+                ):
+                    print(
+                        f"below the gate: {scored.accuracy:.2f} < "
+                        f"{args.min_accuracy:.2f}; the measurement was still "
+                        "recorded",
+                        file=sys.stderr,
+                    )
+                    return 1
+                return 0
+            if args.vmos_command == "bench":
+                if (args.profile is None) == (args.card is None):
+                    print("give exactly one of PROFILE or --card", file=sys.stderr)
+                    return 2
+                if args.card is not None:
+                    answer, measured = kernel.probe(
+                        args.card, args.prompt, timeout=args.timeout
+                    )
+                    if args.json:
+                        print(
+                            json.dumps(
+                                {
+                                    "card": measured.as_dict(),
+                                    "latency_ms": answer.latency_ms,
+                                    "answer_chars": len(answer.text),
+                                },
+                                indent=2,
+                                sort_keys=True,
+                            )
+                        )
+                    else:
+                        print(
+                            f"{measured.name} answered in "
+                            f"{answer.latency_ms:.2f} ms "
+                            f"({len(answer.text)} characters)"
+                        )
+                        print(
+                            "kept the measurement on the card: "
+                            f"{measured.summary()}"
+                        )
+                    return 0
+                found = measure(args.profile, args.samples)
+                if args.json:
+                    print(json.dumps(found, indent=2, sort_keys=True))
+                else:
+                    print(
+                        f"{found['passages']} passages, {found['queries']} "
+                        f"questions, median of {found['samples']} rounds"
+                    )
+                    print(
+                        f"lexical ranking {found['lexical_ms']:.2f} ms/question "
+                        "on this machine"
+                    )
+                    if found["ranker_ms"] is not None:
+                        print(
+                            f"trained ranker {found['ranker_ms']:.2f} "
+                            "ms/question on this machine"
+                        )
+                    else:
+                        print(
+                            "no trained ranker in this profile: lexical only; "
+                            "run `kosika vmos adapt` to give it one"
+                        )
+                return 0
+            cards, problems = kernel.scan()
+            tail_spread = kernel.default_tail_spread()
+            trips = kernel.guardrail_trips()
+        except (OSError, TypeError, ValueError, RuntimeError) as exc:
+            print(f"vmos failed safely: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "root": str(kernel.root),
+                        "tail_spread": tail_spread,
+                        "guardrail_trips": trips,
+                        "models": [card.as_dict() for card in cards],
+                        "problems": list(problems),
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+        else:
+            print(f"tail spread guardrail: {tail_spread:g}x")
+            for card in cards:
+                line = f"{card.summary()}  {', '.join(card.capabilities)}"
+                if card.tools:
+                    line += f"  tools: {', '.join(card.tools)}"
+                trip = trips.get(card.name)
+                if trip is not None:
+                    line += f"  tail trips: {trip['count']}"
+                    if trip["last_spread"] is not None:
+                        line += f" (last {trip['last_spread']:.1f}x)"
+                print(line)
+            if not cards:
+                print(
+                    f"no virtual models in {kernel.root}: run "
+                    "`kosika vmos adapt` to make one"
+                )
+            for problem in problems:
+                print(f"unusable: {problem}", file=sys.stderr)
+        return 2 if problems else 0
+
     if args.command == "train":
         from .training import (
             TrainingConfig,
@@ -4552,8 +5599,12 @@ def main() -> int:
         return 0
 
     if args.command in ("app", "studio"):
+        if args.virtual_model is not None and not (args.model or args.models):
+            print("--virtual-model requires --model or --models", file=sys.stderr)
+            return 2
         import webbrowser
 
+        from . import native_window
         from .app import App, address, make_server, open_window
 
         root = args.folder
@@ -4567,6 +5618,15 @@ def main() -> int:
             print(
                 "App unavailable: --allow-shell also needs --allow-folder, the "
                 "folder programs run in",
+                file=sys.stderr,
+            )
+            return 2
+        if getattr(args, "model_os", None) is not None and not (
+            args.model or args.models
+        ):
+            print(
+                "App unavailable: --model-os also needs --model or --models, "
+                "the models whose answers it keeps",
                 file=sys.stderr,
             )
             return 2
@@ -4605,19 +5665,37 @@ def main() -> int:
             print(f"App unavailable: {exc}", file=sys.stderr)
             return 2
         binder = None
-        if args.model:
-            args.model_binding = args.model_fixture = args.models = None
+        if args.model or args.models:
+            args.model_binding = getattr(args, "model_binding", None)
+            args.model_fixture = getattr(args, "model_fixture", None)
+            args.model_command = getattr(args, "model_command", None)
+            if args.model:
+                args.model_binding = args.model_fixture = args.models = None
 
             def binder(program: Program) -> dict[str, ModelProvider]:
                 if not any(model.provider is None for model in program.models):
                     return {}
                 with contextlib.redirect_stderr(io.StringIO()):
-                    return _workflow_model_bindings(args, program)
+                    bindings = _workflow_model_bindings(args, program)
+                if args.virtual_model is not None:
+                    from .virtual_model import VirtualModelProvider
+
+                    bindings = {
+                        name: VirtualModelProvider(provider, args.virtual_model)
+                        for name, provider in bindings.items()
+                    }
+                if getattr(args, "model_os", None) is not None:
+                    # Each declared model keeps its own service; the folder
+                    # keeps the answers, so asking twice costs one call.
+                    from .model_os import remembered
+
+                    bindings = remembered(bindings, args.model_os)
+                return bindings
 
         studio = App(
             root,
             bind_models=binder,
-            model_label=args.model or "",
+            model_label=args.model or ("catalog" if args.models else ""),
             allow_folder=args.allow_folder,
             sites=tuple(args.allow_site),
             allow_shell=args.allow_shell,
@@ -4637,11 +5715,38 @@ def main() -> int:
         print(f"Kosika Studio for {studio.root}")
         print(f"  {url}")
         print(
-            "  It can run agents with model " + args.model
-            if args.model
+            "  It can run agents with model " + (args.model or "the configured catalog")
+            if args.model or args.models
             else "  View and test only. Add --model NAME to run agents."
         )
         print("  Press Ctrl+C to stop.")
+        if not args.no_browser and args.until_closed and native_window.available():
+            # A window this computer draws, with a menu of its own: an app,
+            # rather than a browser showing a page that looks like one. The
+            # server runs beside it and stops when the window closes.
+            from .desktop_app import home as app_home
+            from .desktop_app import write_icon
+
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                seen = native_window.run(
+                    url,
+                    app_home() / "window",
+                    menu=native_window.develop_menu(),
+                    icon=write_icon(),
+                    look_after=args.look_after,
+                )
+            finally:
+                server.shutdown()
+                server.server_close()
+                studio.close()
+            if args.look_after:
+                print(
+                    "Window closed after "
+                    f"{args.look_after:g} s. The page said: "
+                    + json.dumps(seen, ensure_ascii=False)
+                )
+            return 0
         if not args.no_browser:
             # Studio opens as a window of its own when a browser that can do
             # that is installed, and as an ordinary tab otherwise.
@@ -5202,6 +6307,8 @@ def main() -> int:
             for attribute, flag in ENVIRONMENT_DECIDED
             if getattr(args, attribute, None) not in (None, False, [])
         ]
+        if getattr(args, "artifact_model", None) is not None:
+            decided.append("--artifact-model")
         if decided:
             print(
                 f"Workflow failed: {decided[0]} cannot be used with --env; "
@@ -5278,9 +6385,18 @@ def main() -> int:
     telemetry_error = False
     component_tool_bindings: dict[str, Any] = {}
     try:
-        inputs = (
-            strict_json(args.input.read_text(encoding="utf-8")) if args.input else {}
-        )
+        if args.input is not None and args.input_result is not None:
+            raise ValueError("Use either --input or --input-result, not both")
+        if args.input_result is not None:
+            inputs = _read_run_result_input(
+                args.input_result, program, args.workflow
+            )
+        else:
+            inputs = (
+                strict_json(args.input.read_text(encoding="utf-8"))
+                if args.input
+                else {}
+            )
         if not isinstance(inputs, dict):
             raise ValueError("Workflow input must be a JSON object")
         if environment is not None and environment.keep is not None:
@@ -5470,6 +6586,15 @@ def main() -> int:
         # approvals' ledger stays, so an approval is never used twice.
         Path(args.journal).unlink(missing_ok=True)
         Path(str(args.journal) + ".lock.sqlite").unlink(missing_ok=True)
+    if args.result_json is not None:
+        try:
+            result_hash = _write_run_result_json(
+                args.result_json, program, args.workflow, inputs, run_result
+            )
+        except (OSError, TypeError, ValueError) as exc:
+            print(f"Result export failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"Result JSON: {args.result_json} (sha256 {result_hash})")
     print(run_result)
     print(f"Trace: {args.trace}")
     census = lesson_census(args.trace)

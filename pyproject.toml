@@ -43,6 +43,11 @@ kosika-langflow-mcp = "kosika.langflow_mcp:main"
 # tracing stack at all.
 [project.optional-dependencies]
 tracing = ["respan-ai==4.2.4; python_version >= '3.11'"]
+# Studio's own window, for `kosika desktop --window` and the app shortcut: a
+# window this computer draws with WebView2, with no browser around it. Without
+# it Studio opens a browser window that looks like an app, which is what came
+# before; nothing else needs it.
+desktop = ["pywebview>=5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

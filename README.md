@@ -187,6 +187,14 @@ step lights up; afterwards you read what it did in plain words, what went to the
 model and came back, what it remembers, the agent's map, and the code with the
 checker's first problem under it.
 
+The window is the system's own, drawn with WebView2 and nothing of a browser
+around it (`pip install '.[desktop]'`; on a computer without it Studio opens a
+browser window that looks like an app, as before). `kosika desktop` puts the app
+on the Desktop and in the Start menu, and `kosika desktop --window` opens it now.
+Its **Develop Kosika** menu asks `examples/agents/coder/daily/todo.md` which
+request is next and starts a coder on it, in a copy, so Kosika can work on
+itself from inside its own window.
+
 ![Kosika Studio, showing a recorded run](site/shots/site-studio.jpg)
 
 Studio does only what its command allowed: it listens on 127.0.0.1, requires a
