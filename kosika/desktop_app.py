@@ -435,7 +435,9 @@ def make_shortcuts(
                 agents, module, program=bool(target and Path(target).suffix.lower() == ".exe")
             ),
             "KOSIKA_WORDS": WORDS.get(module, WORDS[STUDIO_MODULE]),
-            "KOSIKA_DIR": str(code_folder()),
+            # The installed program starts in its own folder, which will still
+            # be there once the folder it was built in is gone.
+            "KOSIKA_DIR": str(Path(target).parent if target else code_folder()),
             "KOSIKA_ICON": str(icon),
         }
         done = subprocess.run(
