@@ -340,7 +340,11 @@ class Swarm:
     def run(self, *, agents: int = 2, limit: int | None = None, seconds: float | None = None) -> dict[str, Any]:
         """Work through the board with this many agents, then say what happened."""
 
-        code, dirty, error = self.runner.git(["status", "--porcelain"], self.root)
+        # A worker's tree has no submodule content, so what is inside one
+        # cannot reach its patch and is not worth stopping for.
+        code, dirty, error = self.runner.git(
+            ["status", "--porcelain", "--ignore-submodules=all"], self.root
+        )
         if code != 0:
             raise DevelopError(f"{self.root} cannot be read by git: {error.strip()[:200]}")
         # Files git is not tracking cannot change a patch taken against HEAD,
