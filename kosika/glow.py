@@ -121,6 +121,8 @@ def pointer_spot(
     width: int,
     height: int,
     margin: int = 90,
+    lane: int = 0,
+    lanes: int = 1,
 ) -> tuple[int, int]:
     """Where an agent's pointer is on the screen at this moment.
 
@@ -137,7 +139,10 @@ def pointer_spot(
     step = now / turn * 2.0 * math.pi + phase
     span_x = max(1, width - 2 * margin)
     span_y = max(1, height - 2 * margin)
-    x = margin + span_x * (0.5 + 0.46 * math.sin(step))
+    # Each agent keeps to its own band across the screen, so three pointers
+    # never pile into one place and read as one pointer.
+    band = span_x / max(1, lanes)
+    x = margin + lane * band + band * (0.5 + 0.44 * math.sin(step))
     y = margin + span_y * (0.5 + 0.34 * math.sin(2.0 * step + 0.7))
     return int(x), int(y)
 

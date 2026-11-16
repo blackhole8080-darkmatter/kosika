@@ -38,10 +38,14 @@ FRAME = 0.033
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-try:
-    user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-except (AttributeError, OSError):
-    pass
+user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
+user32.SetProcessDPIAware.restype = wintypes.BOOL
+if not user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+    # Older Windows, or a process that already has its awareness: without
+    # this the whole overlay is drawn at 125% and every window is smaller
+    # than the pixels put in it, which reads as blur.
+    user32.SetProcessDPIAware()
 
 WS_POPUP = 0x80000000
 WS_EX = 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000  # layered, click-through, topmost, tool, no activate
@@ -381,7 +385,7 @@ class Pointer:
         """The label and arrow written in white on black, read back."""
 
         memory = gdi32.CreateCompatibleDC(self.screen)
-        width = max(120, 16 + 7 * len(label))
+        width = max(120, 26 + 7 * len(label))
         height = 46
         bits = ctypes.c_void_p()
         header = BITMAPINFOHEADER(
@@ -515,6 +519,7 @@ def main() -> None:
     stay = "--stay" in sys.argv
     screen = Screen()
     pointers: dict[str, Pointer] = {}
+    complaints: set[str] = set()
     presence = 0.0
     colour: tuple[int, int, int] | None = None
     last_work = time.time()
@@ -534,7 +539,7 @@ def main() -> None:
                 presence = max(0.0, presence - FRAME / FADE_OUT)
             # A pointer for each agent, at the spot its name keeps, saying what
             # it is doing. They are the same light: gone when the agent is.
-            for agent in agents:
+            for rank, agent in enumerate(agents):
                 label = agent.name + ("  ·  " + agent.doing if agent.doing else "")
                 try:
                     pointer = pointers.get(agent.name)
@@ -543,10 +548,27 @@ def main() -> None:
                             agent.name, agent.colour, screen.screen
                         )
                     across, down = glow.pointer_spot(
-                        agent.name, now, screen.width, screen.height
+                        agent.name,
+                        now,
+                        screen.width,
+                        screen.height,
+                        lane=rank,
+                        lanes=len(agents),
                     )
                     pointer.place(label, screen.left + across, screen.top + down)
-                except OSError:
+                except OSError as trouble:
+                    # A pointer that cannot be drawn must not be silent: the
+                    # light would look right while nobody was on the screen.
+                    complaint = str(trouble)
+                    if complaint not in complaints:
+                        complaints.add(complaint)
+                        log = Path.home() / ".kosika" / "glow.log"
+                        try:
+                            log.parent.mkdir(parents=True, exist_ok=True)
+                            with log.open("a", encoding="utf-8") as said:
+                                said.write(f"pointer: {complaint}\n")
+                        except OSError:
+                            pass
                     continue
             for name in [name for name in pointers if name not in {a.name for a in agents}]:
                 pointers.pop(name).close()
