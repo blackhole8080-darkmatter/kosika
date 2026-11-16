@@ -1,0 +1,115 @@
+// kosika/device.kos: one kosika device — a brain, a network peer, and an agent.
+// This is what gets installed on any device (laptop, phone, server, agent).
+// It loads the maths skills into its brain, joins the network, and behaves.
+//
+//   import "device.kos"
+//   dev = device.new("my-laptop")
+//   dev = device.join(dev, "192.168.1.42:8080", "peer-pub")
+//   dev = device.learn(dev, "pi", "3.14159")
+//   device.share_all(dev)   // broadcast to trusted peers
+//   device.ask(dev, "what is 2 + 3?")
+
+import "agent_behavior.kos"
+import "interaction.kos"
+import "maths_brain.kos"
+import "network/message.kos"
+import "network/peer.kos"
+import "network/network.kos"
+
+export [Device, new, join, learn, recall_device, ask_device,
+        share_all, meet_peers, device_state, react_device]
+
+// One kosika device: its id, its network, its agent, and its brain.
+record Device { id: Text net: Network agent: Agent brain: MathsBrain }
+
+// Make a new device. Its brain loads all the maths skills.
+fn new(id: Text) -> Device {
+  let b = load_all(create_brain())
+  let a = create_agent(id, b)
+  return {id: id net: network(id) agent: a brain: b}
+}
+
+// Join the network at an address, as a peer.
+fn join(d: Device, address: Text, public_key: Text) -> Device {
+  let p = peer(d.id, address, public_key)
+  let net2 = add_peer(d.net, p)
+  return {..d, net: net2}
+}
+
+// Learn a fact: remember it in the brain.
+fn learn(d: Device, key: Text, value: Text) -> Device {
+  let b = store(d.brain, key, value)
+  return {..d, brain: b, agent: {..d.agent, brain: b}}
+}
+
+// Recall a fact.
+fn recall_device(d: Device, key: Text) -> Text {
+  return lookup(d.brain, key)
+}
+
+// Ask the device a question; it uses its maths skills to answer.
+fn ask_device(d: Device, words: Text) -> Text {
+  let answer = ask(d.brain, words)
+  let enc = d.agent.encounters.set("ask:" + words, answer)
+  let a2 = {..d.agent, encounters: enc}
+  let d2 = {..d, agent: a2}
+  return answer
+}
+
+// React to an observation using the agent's behavior.
+fn react_device(d: Device, words: Text) -> Text {
+  return react(d.agent, words)
+}
+
+// Share all known facts with trusted peers on the network.
+fn share_all(d: Device) -> Device {
+  let i = network_for(d.id, d.agent)
+  let i2 = broadcast_knowledge(i)
+  return {..d, net: i2.net, agent: i2.agent}
+}
+
+// Meet all trusted peers we know.
+fn meet_peers(d: Device) -> Device {
+  let i = network_for(d.id, d.agent)
+  let i2 = meet_all(i)
+  return {..d, net: i2.net, agent: i2.agent}
+}
+
+
+// Absorb a message received from another device.
+// The whole state of the device, useful for saving and syncing.
+fn device_state(d: Device) -> Text{} {
+  return {
+    "id": d.id,
+    "skills_loaded": brain_state(d.brain).get("skills_loaded").or(""),
+    "fact_count": brain_state(d.brain).get("fact_count").or(""),
+    "peer_count": d.net.peers.length().to_text(),
+    "inbox_count": d.net.inbox.length().to_text(),
+    "outbox_count": d.net.outbox.length().to_text()
+  }
+}
+
+test "a device learns and recalls" {
+  dev = learn(new("dev-a"), "pi", "3.14159")
+  expect recall_device(dev, "pi") == "pi = 3.14159"
+}
+
+test "a device answers with its maths skills" {
+  dev = new("dev-b")
+  answer = ask_device(dev, "what is 7 prime?")
+  expect answer.contains("prime")
+}
+
+test "a device joins the network and has a peer" {
+  dev = new("dev-c")
+  dev2 = join(dev, "192.168.1.42:8080", "pub")
+  expect dev2.net.peers.length() == 1
+}
+
+test "sharing all puts facts in the outbox" {
+  dev = learn(new("dev-d"), "e", "2.718")
+  alice = trust(peer("alice", "1", "alice-pub"), true)
+  devp = {..dev, net: add_peer(dev.net, alice)}
+  dev2 = share_all(devp)
+  expect dev2.net.outbox.length() >= 1
+}

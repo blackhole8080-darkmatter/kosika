@@ -1,0 +1,59 @@
+// Kosika-authored toy model lifecycle; implementation and policy ship together.
+// See README.md for train/export/import/sample commands.
+import "std/tiny_char_model.kos"
+
+workflow main(input: TrainInput) -> ModelArtifact {
+  trained = tl_run(input)
+  result = tl_promote(trained)
+}
+
+workflow generate(input: SampleInput) -> SampleOutput {
+  result = tl_generate_result(input)
+}
+
+workflow sample_saved(input: ModelArtifact) -> SampleOutput {
+  result = {generated: tl_generate(input.model, "a", 7)}
+}
+
+
+test "Kosika trains, evaluates, and promotes a deterministic artifact candidate" {
+  artifact = main({corpus: "abababababababab", prefix: "a", tokens: 7, seed: 7, rounds: 20})
+  expect artifact.artifact_schema == "kosika.virtual_model_artifact/v1"
+  expect artifact.model.schema == "kosika.demo.char-neural-model/v1"
+  expect artifact.model.alphabet == ["a", "b"]
+  expect artifact.model.final_loss < artifact.model.starting_loss
+  expect artifact.evaluation.gate == "training_loss_reduced_and_seeded_sample_matches"
+  expect artifact.evaluation.passed
+  expect artifact.evaluation.parameter_count == 42
+  expect artifact.evaluation.generated == "abababab"
+  saved = sample_saved(artifact)
+  expect saved.generated == "abababab"
+}
+
+test "the Kosika promotion gate refuses failed loss or sample evidence" {
+  expect tl_gate_passes(1, 0.1, "abababab", "abababab")
+  expect not tl_gate_passes(0.1, 1, "abababab", "abababab")
+  expect not tl_gate_passes(1, 0.1, "abbababa", "abababab")
+}
+
+test "the same seed reproduces the learned model and generated text" {
+  corpus = "abababababababab"
+  first = tl_train(corpus, 7, 20)
+  second = tl_train(corpus, 7, 20)
+  other_seed = tl_train(corpus, 8, 20)
+  expect first == second
+  expect first.net != other_seed.net
+  expect tl_generate(first, "a", 8) == tl_generate(second, "a", 8)
+}
+
+test "training and generation budgets are explicitly bounded" {
+  expect tl_rounds_valid(1)
+  expect tl_rounds_valid(300)
+  expect not tl_rounds_valid(0)
+  expect not tl_rounds_valid(301)
+  expect tl_tokens_valid(0)
+  expect tl_tokens_valid(128)
+  expect not tl_tokens_valid(129)
+  expect tl_corpus_valid("abc ")
+  expect not tl_corpus_valid("abc")
+}

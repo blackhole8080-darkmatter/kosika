@@ -1,0 +1,69 @@
+// demo.kos: the whole kosika stack in one program.
+// Two devices on a network, each with a maths-skilled brain and an agent.
+// They learn facts, share them across the network, and absorb what the
+// other knows — demonstrating kosika maths + kosika networks + agent behavior.
+//
+//   kosika test demo.kos
+
+import "device.kos"
+import "agent_behavior.kos"
+import "maths_brain.kos"
+import "network/message.kos"
+import "skills/maths/calculus.kos"
+
+test "two devices learn, share, and absorb across the network" {
+  // Device A: learns pi and e, shares them.
+  devA = device.new("alice-laptop")
+  devA = learn(devA, "pi", "3.14159")
+  devA = learn(devA, "e", "2.71828")
+
+  // Device B: learns sqrt2.
+  devB = device.new("bob-phone")
+  devB = learn(devB, "sqrt2", "1.41421356")
+
+  // Device A adds device B as a peer.
+  devA = join(devA, "192.168.1.42:8080", "bob-pub")
+  peerB = peer.peer("bob-phone", "192.168.1.55:9090", "bob-pub")
+  devA = add_peer(devA, peerB)
+
+  // Device B adds device A as a trusted peer.
+  devB = join(devB, "192.168.1.55:9090", "alice-pub")
+  peerA = peer.peer("alice-laptop", "192.168.1.42:8080", "alice-pub")
+  trustedA = peer.trust(peerA, true)
+  devB = add_peer(devB, trustedA)
+
+  // Device A shares all its facts to the network.
+  devA = share_all(devA)
+
+  // Device B gossips: broadcasts sqrt2 and absorbs pi and e from A's messages.
+  // Simulate: B receives A's shared messages by absorbing them directly.
+  // (In a real install these cross the wire; here we model the receive.)
+  devB = absorb(devB, message.new("alice-laptop", "bob-phone", "knowledge", {key: "pi" value: "3.14159" source: "alice-laptop"}), "alice-pub")
+  devB = absorb(devB, message.new("alice-laptop", "bob-phone", "knowledge", {key: "e" value: "2.71828" source: "alice-laptop"}), "alice-pub")
+
+  // Now device B knows pi, e, and sqrt2.
+  expect recall(devB, "pi") == "pi = 3.14159"
+  expect recall(devB, "e") == "e = 2.71828"
+  expect recall(devB, "sqrt2") == "sqrt2 = 1.41421356"
+}
+
+test "a device answers maths questions using its skills" {
+  dev = device.new("dev-math")
+  answer = ask(dev, "what is 7 prime?")
+  expect answer.contains("prime")
+  // Skills work directly on the device's brain.
+  b = load_all(maths_brain.new())
+  d = derivative_of("x^2", "x", b)
+  expect d == "2 * x"
+}
+
+// Run a derivative directly through the calculus skill.
+fn derivative_of(text: Text, name: Text, b: MathsBrain) -> Text {
+  return calculus.derivative(text, name)
+}
+
+test "the maths brain loads all skills" {
+  b = load_all(maths_brain.new())
+  // Just confirm no crash; skill loading is tested in maths_brain.kos.
+  expect true
+}

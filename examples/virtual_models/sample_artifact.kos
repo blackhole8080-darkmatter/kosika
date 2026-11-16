@@ -1,0 +1,18 @@
+// Requires an explicit host grant to a pinned MayaOS local artifact.
+// No network provider, agent loop, tools, or model selection is implicit.
+import "std/artifact_call.kos"
+
+model local_sampler {
+  input: ArtifactSampleRequest
+  output: ArtifactSampleResponse
+}
+
+workflow main(input: ArtifactSampleRequest) -> ArtifactSampleResponse {
+  result = use_model local_sampler(prefix: input.prefix, tokens: input.tokens)
+}
+
+workflow twice(input: ArtifactSampleRequest) -> ArtifactSampleResponse {
+  budget 2 model calls, 5 seconds
+  first = use_model local_sampler(prefix: input.prefix, tokens: input.tokens)
+  result = use_model local_sampler(prefix: first.generated, tokens: input.tokens)
+}

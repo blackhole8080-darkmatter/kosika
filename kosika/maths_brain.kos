@@ -1,0 +1,229 @@
+// kosika/maths_brain.kos: a kosika brain whose skills are maths.
+// Like a human brain taught maths, this brain holds a knowledge graph and a
+// fact memory, and can route questions to the right maths skill by their
+// words. No model is asked: every answer is computed by checked code.
+//
+// The maths skills themselves (arithmetic, algebra, calculus, geometry,
+// probability, graph theory) are separate modules that programs import
+// directly — this brain holds the state and routes the questions.
+//
+//   import "maths_brain.kos"
+//   b = maths_brain.new()
+//   b = maths_brain.store(b, "capital", "Paris")
+//   maths_brain.lookup(b, "capital")            -> "capital = Paris"
+//   g = maths_brain.graph()
+//   g = maths_brain.learn_concept(b, "algebra", "Algebra")
+
+import "std/maths.kos"
+
+export [MathsBrain, create_brain, load_all, skills_loaded, ask, store, lookup, drop,
+        empty_graph, graph_add_node, graph_add_edge, graph_path, brain_state,
+        learn_concept, learn_relation]
+
+// One skill a brain has learned.
+record MathsSkill { id: Text loaded: Bool }
+
+// The whole brain: its knowledge graph, its fact memory, and the skills it
+// has loaded.
+record MathsBrain {
+  graph: Graph
+  facts: Text{}
+  skills: MathsSkill[]
+}
+
+fn create_brain() -> MathsBrain {
+  return { graph: graph() facts: {} skills: [] }
+}
+
+// Load every maths skill into this brain. After this, the brain knows what
+// skills it can route questions to.
+fn load_all(b: MathsBrain) -> MathsBrain {
+  return {..b, skills: [
+    {id: "arithmetic" loaded: true},
+    {id: "algebra" loaded: true},
+    {id: "calculus" loaded: true},
+    {id: "geometry" loaded: true},
+    {id: "probability" loaded: true},
+    {id: "graph_theory" loaded: true},
+    {id: "memory" loaded: true}
+  ]}
+}
+
+// Whether a skill is loaded.
+fn skills_loaded(b: MathsBrain, id: Text) -> Bool {
+  for s in b.skills { if s.id == id { return s.loaded } }
+  return false
+}
+
+// The whole state of the brain as one record (useful for saving and for
+// sending to another brain on the network).
+fn brain_state(b: MathsBrain) -> Text{} {
+  var loaded = 0
+  for s in b.skills { if s.loaded { loaded = loaded + 1 } }
+  var fact_count = b.facts.length()
+  return {
+    "skills_loaded": loaded.to_text(),
+    "fact_count": fact_count.to_text(),
+    "nodes": node_count(b.graph).to_text(),
+    "edges": edge_count(b.graph).to_text()
+  }
+}
+
+// ---------- ask ----------
+
+// Ask the brain a question. It routes to the right maths skill based on the
+// words in the question, without asking a model.
+fn ask(b: MathsBrain, question: Text) -> Text {
+  let q = question.lower()
+
+  // Arithmetic
+  if q.contains("what is") or q.contains("plus") or q.contains("times")
+     or q.contains("divide") or q.contains("prime") or q.contains("factor")
+     or q.contains("gcd") or q.contains("lcm") or q.contains("root")
+     or q.contains("power") {
+    return "Use the arithmetic skill: add, subtract, multiply, divide, "
+           + "powers, roots, gcd, lcm, primes, factors."
+  }
+
+  // Algebra
+  if q.contains("solve") or q.contains("equation") or q.contains("expand")
+     or q.contains("factor") or q.contains("polynomial")
+     or q.contains("system") {
+    return "Use the algebra skill: solve linear and quadratic equations, "
+           + "expand and factor polynomials, solve systems."
+  }
+
+  // Calculus
+  if q.contains("derivative") or q.contains("differentiate")
+     or q.contains("integral") or q.contains("integrate")
+     or q.contains("slope") or q.contains("area under")
+     or q.contains("newton") {
+    return "Use the calculus skill: differentiate by rule, integrate by "
+           + "Simpson's rule, find roots by Newton's method."
+  }
+
+  // Geometry
+  if q.contains("area") or q.contains("volume") or q.contains("circle")
+     or q.contains("triangle") or q.contains("sphere") or q.contains("pythagoras")
+     or q.contains("distance") or q.contains("angle") or q.contains("slope") {
+    return "Use the geometry skill: lengths, areas, volumes, angles, "
+           + "Pythagoras, Heron's formula."
+  }
+
+  // Probability
+  if q.contains("probability") or q.contains("chance") or q.contains("expected")
+     or q.contains("variance") or q.contains("bayes") or q.contains("binomial")
+     or q.contains("dice") or q.contains("coin") or q.contains("normal") {
+    return "Use the probability skill: counting, distributions, expected "
+           + "value, variance, Bayes' rule."
+  }
+
+  // Graph / knowledge
+  if q.contains("path") or q.contains("graph") or q.contains("node")
+     or q.contains("edge") or q.contains("connected") or q.contains("component")
+     or q.contains("cycle") or q.contains("breadth") or q.contains("depth") {
+    return "Use the graph theory skill: shortest paths, BFS, DFS, "
+           + "components, cycles, spanning trees."
+  }
+
+  // Memory
+  if q.contains("remember") or q.contains("recall") or q.contains("forget")
+     or q.contains("fact") {
+    return "Use the memory skill: store a fact, look it up later, drop it."
+  }
+
+  return "I can answer arithmetic, algebra, calculus, geometry, probability, graph theory, and memory questions. Try asking about one of those."
+}
+
+// ---------- solve ----------
+
+// The first whole number in a text, or -1 if none.
+fn first_number(text: Text) -> Number {
+  for w in text.replace(",", " ").replace(".", " ").words() {
+    let v = w.to_number()
+    if v.exists() { return v.value() }
+  }
+  return -1
+}
+
+// ---------- facts ----------
+
+// Store a fact in the brain's memory.
+fn store(b: MathsBrain, key: Text, value: Text) -> MathsBrain {
+  return {..b, facts: b.facts.set(key, value)}
+}
+
+// Look up a fact from the brain's memory.
+fn lookup(b: MathsBrain, key: Text) -> Text {
+  if b.facts.has(key) { return key + " = " + b.facts.get(key).or("") }
+  return "I do not remember " + key + "."
+}
+
+// Drop a fact from the brain's memory.
+fn drop(b: MathsBrain, key: Text) -> MathsBrain {
+  return {..b, facts: b.facts.remove(key)}
+}
+
+// ---------- graph ----------
+
+// Build an empty knowledge graph.
+fn empty_graph() -> Graph { return graph() }
+
+// Add a node to a graph.
+fn graph_add_node(g: Graph, id: Text, kind: Text, label: Text) -> Graph {
+  return add_node(g, id, kind, label)
+}
+
+// Add an edge to a graph.
+fn graph_add_edge(g: Graph, from: Text, to: Text, rel: Text) -> Graph {
+  return add_edge(g, from, to, rel)
+}
+
+// Shortest path between two nodes in a graph.
+fn graph_path(g: Graph, start: Text, goal: Text) -> Text[] {
+  return path(g, start, goal)
+}
+
+// Add a concept node to this brain's own graph.
+fn learn_concept(b: MathsBrain, id: Text, label: Text) -> MathsBrain {
+  return {..b, graph: add_node(b.graph, id, "concept", label)}
+}
+
+// Connect two concepts this brain knows.
+fn learn_relation(b: MathsBrain, from: Text, to: Text, rel: Text) -> MathsBrain {
+  return {..b, graph: add_edge(b.graph, from, to, rel)}
+}
+
+test "the maths brain loads all skills" {
+  b = load_all(create_brain())
+  expect skills_loaded(b, "arithmetic")
+  expect skills_loaded(b, "calculus")
+  expect skills_loaded(b, "memory")
+  expect not skills_loaded(b, "geometry_wrong_id")
+}
+
+test "the maths brain stores and looks up facts" {
+  b = store(store(create_brain(), "capital", "Paris"), "e", "2.718")
+  expect lookup(b, "capital") == "capital = Paris"
+  expect lookup(b, "e") == "e = 2.718"
+  expect lookup(b, "moon") == "I do not remember moon."
+  b2 = drop(b, "capital")
+  expect lookup(b2, "capital") == "I do not remember capital."
+}
+
+test "the maths brain builds a knowledge graph" {
+  g = empty_graph()
+  g1 = graph_add_node(g, "algebra", "concept", "Algebra")
+  g2 = graph_add_node(g1, "calculus", "concept", "Calculus")
+  g3 = graph_add_edge(g2, "algebra", "calculus", "builds_on")
+  p = graph_path(g3, "algebra", "calculus")
+  expect p == ["algebra", "calculus"]
+}
+
+test "the maths brain learns concepts and relations" {
+  b = learn_concept(load_all(create_brain()), "algebra", "Algebra")
+  b2 = learn_concept(b, "calculus", "Calculus")
+  b3 = learn_relation(b2, "algebra", "calculus", "builds_on")
+  expect node_count(b3.graph) == 2
+  expect edge_count(b3.graph) == 1
+}

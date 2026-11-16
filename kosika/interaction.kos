@@ -1,0 +1,175 @@
+// kosika/interaction.kos: how kosika agents interact across the network.
+// Agents on different devices share knowledge, ask each other questions, and
+// teach what they know. This is how kosika intelligence spreads between
+// devices irrespective of OS — messages cross the network, brains absorb
+// them locally.
+//
+//   import "interaction.kos"
+//   net = network_for("device-a", a)
+//   share(net, "pi", "3.14159")   // broadcast a fact
+
+import "agent_behavior.kos"
+import "network/message.kos"
+import "network/peer.kos"
+import "network/network.kos"
+import "maths_brain.kos"
+
+export [Interaction, network_for, peer_for,
+        share, send_query, tell, absorb, broadcast_knowledge, handle_inbox,
+        meet_all, gossip]
+
+// An interaction context ties a network to the agent running on this device.
+record Interaction { net: Network agent: Agent }
+
+// Make an interaction context for a device and its agent.
+fn network_for(device_id: Text, a: Agent) -> Interaction {
+  return {net: network(device_id), agent: a}
+}
+
+// Find a peer by id.
+fn peer_for(i: Interaction, id: Text) -> Peer { return peer_of(i.net, id) }
+
+// Share a fact: broadcast it to trusted peers so every device can learn it.
+fn share(i: Interaction, key: Text, value: Text) -> Interaction {
+  let m = message(i.agent.id, "", "knowledge", {key: key value: value source: i.agent.id})
+  let signed = sign(m, i.agent.id)
+  let net2 = send(i.net, signed)
+  // Also remember it locally.
+  let b = store(i.agent.brain, key, value)
+  return {..i, net: net2, agent: {..i.agent, brain: b}}
+}
+
+// Ask another agent a question directly: send a query message.
+fn send_query(i: Interaction, to: Text, question: Text) -> Interaction {
+  let m = message(i.agent.id, to, "query", {question: question})
+  let signed = sign(m, i.agent.id)
+  let net2 = send(i.net, signed)
+  return {..i, net: net2}
+}
+
+// Tell an agent something directly (a fact).
+fn tell(i: Interaction, to: Text, key: Text, value: Text) -> Interaction {
+  let m = message(i.agent.id, to, "knowledge", {key: key value: value source: i.agent.id})
+  let signed = sign(m, i.agent.id)
+  let net2 = send(i.net, signed)
+  return {..i, net: net2}
+}
+
+// Absorb a message received from another agent: learn from it if trusted.
+fn absorb(i: Interaction, m: Message, sender_pub: Text) -> Interaction {
+  // Only accept verified messages.
+  if not verify(m, sender_pub) { return i }
+  if m.kind == "knowledge" {
+    let key = m.payload.get("key").or("")
+    let value = m.payload.get("value").or("")
+    let source = m.payload.get("source").or(m.sender)
+    if not key.is_empty() and not value.is_empty() {
+      // A cautious agent checks the sender is trusted before absorbing.
+      let bh = i.agent.behavior
+      let p = peer_of(i.net, m.sender)
+      if p.trusted or bh.caution < 0.5 {
+        let b = store(i.agent.brain, key, value)
+        let enc = i.agent.encounters.set("absorbed:" + key, value)
+        return {..i, agent: {..i.agent, brain: b encounters: enc}}
+      }
+    }
+  }
+  if m.kind == "query" {
+    // A query: answer it using our own brain, then send the answer back.
+    let question = m.payload.get("question").or("")
+    if not question.is_empty() {
+      let answer = ask(i.agent.brain, question)
+      let reply = message(i.agent.id, m.sender, "answer", {answer: answer question: question})
+      let signed = sign(reply, i.agent.id)
+      let net2 = send(i.net, signed)
+      return {..i, net: net2}
+    }
+  }
+  if m.kind == "answer" {
+    // Someone answered our question: remember it.
+    let answer = m.payload.get("answer").or("")
+    let question = m.payload.get("question").or("")
+    if not answer.is_empty() {
+      let key = "answer:" + question
+      let b = store(i.agent.brain, key, answer)
+      return {..i, agent: {..i.agent, brain: b}}
+    }
+  }
+  return i
+}
+
+// Handle every message in the inbox, one by one.
+fn handle_inbox(i: Interaction) -> Interaction {
+  var ii = i
+  var net2 = ii.net
+  while not ii.net.inbox.is_empty() {
+    let m = next_message(ii.net)
+    net2 = drop_message(net2)
+    let i2 = {..ii, net: net2}
+    let i3 = absorb(i2, m, "unknown-pub") // placeholder public key
+    net2 = i3.net
+    ii = {..i3, net: net2}
+  }
+  return ii
+}
+
+// Broadcast all of this agent's known facts to trusted peers.
+fn broadcast_knowledge(i: Interaction) -> Interaction {
+  var net2 = i.net
+  for k in i.agent.brain.facts.keys() {
+    let v = i.agent.brain.facts.get(k).or("")
+    let m = message(i.agent.id, "", "knowledge", {key: k value: v source: i.agent.id})
+    let signed = sign(m, i.agent.id)
+    net2 = send(net2, signed)
+  }
+  return {..i, net: net2}
+}
+
+// Meet every trusted peer we know: introduce ourselves.
+fn meet_all(i: Interaction) -> Interaction {
+  var a = i.agent
+  for p in trusted_peers(i.net) {
+    a = meet(a, p)
+  }
+  return {..i, agent: a}
+}
+
+// Gossip: share everything we know, then handle whatever comes back.
+fn gossip(i: Interaction) -> Interaction {
+  let shared = broadcast_knowledge(i)
+  let met = meet_all(shared)
+  return handle_inbox(met)
+}
+
+test "sharing a fact puts it in the outbox and memory" {
+  b = load_all(create_brain())
+  a = create_agent("kosi", b)
+  i = network_for("device-a", a)
+  alice = trust(peer("alice", "1", "alice-pub"), true)
+  net1 = add_peer(i.net, alice)
+  i2 = {..i, net: net1}
+  i3 = share(i2, "pi", "3.14159")
+  expect i3.net.outbox.length() == 1
+  expect lookup(i3.agent.brain, "pi") == "pi = 3.14159"
+}
+
+test "sending a query sends a query message to another agent" {
+  b = load_all(create_brain())
+  a = create_agent("kosi", b)
+  i = network_for("device-a", a)
+  i2 = send_query(i, "sol", "what is 2+3?")
+  expect i2.net.outbox.length() == 1
+}
+
+test "absorbing a knowledge fact teaches the agent" {
+  b = load_all(create_brain())
+  a = create_agent("kosi", b)
+  i = network_for("device-a", a)
+  sol = trust(peer("sol", "1", "sol-pub"), true)
+  net1 = add_peer(i.net, sol)
+  i2 = {..i, net: net1}
+  m = message("sol", "kosi", "knowledge", {key: "e" value: "2.718" source: "sol"})
+  signed = sign(m, "sol")
+  i3 = absorb(i2, signed, "sol-pub")
+  expect lookup(i3.agent.brain, "e") == "e = 2.718"
+}

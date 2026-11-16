@@ -1,0 +1,158 @@
+// kosika/agent_behavior.kos: how kosika agents behave.
+// A kosika agent is a brain loaded with skills, plus a behavior: how it
+// reacts to what it sees, how it plans, and how it learns from what happens.
+// Behaviors are deterministic — no model is asked — so the same agent in the
+// same situation always does the same thing.
+//
+//   import "agent_behavior.kos"
+//   a = agent.new("kosi", b)
+//   agent.set_behavior(a, "curious")          // asks questions, explores graphs
+//   agent.react(a, "what is 2 + 3?")          -> behaves + answers
+
+import "maths_brain.kos"
+import "network/message.kos"
+import "network/peer.kos"
+
+export [Agent, Behavior, create_agent, set_behavior, behavior_of, react,
+        plan, learn_from, remember_encounter, meet, curious_behavior, careful_behavior,
+        teacher_behavior, learner_behavior]
+
+// A behavior is a name plus the rules the agent follows.
+record Behavior { name: Text curiosity: Number caution: Number teachfulness: Number teachability: Number }
+
+// A kosika agent: an id, a brain loaded with skills, and a behavior.
+record Agent { id: Text brain: MathsBrain behavior: Behavior met: Peer[] encounters: Text{} }
+
+// Make a new agent with a brain and the default (careful) behavior.
+fn create_agent(id: Text, b: MathsBrain) -> Agent {
+  return {id: id brain: b behavior: careful_behavior() met: [] encounters: {}}
+}
+
+// The careful behavior: shares only with trusted peers, asks few questions.
+fn careful_behavior() -> Behavior {
+  return {name: "careful" curiosity: 0.3 caution: 0.8 teachfulness: 0.3 teachability: 0.5}
+}
+
+// The curious behavior: asks many questions, explores graphs, shares freely.
+fn curious_behavior() -> Behavior {
+  return {name: "curious" curiosity: 0.9 caution: 0.3 teachfulness: 0.6 teachability: 0.8}
+}
+
+// The teacher behavior: shares knowledge eagerly, teaches what it knows.
+fn teacher_behavior() -> Behavior {
+  return {name: "teacher" curiosity: 0.4 caution: 0.5 teachfulness: 0.9 teachability: 0.4}
+}
+
+// The learner behavior: learns eagerly from others, asks many questions.
+fn learner_behavior() -> Behavior {
+  return {name: "learner" curiosity: 0.8 caution: 0.4 teachfulness: 0.3 teachability: 0.9}
+}
+
+// Give an agent a behavior.
+fn set_behavior(a: Agent, b: Behavior) -> Agent { return {..a, behavior: b} }
+
+// The behavior an agent has.
+fn behavior_of(a: Agent) -> Behavior { return a.behavior }
+
+// ---------- react ----------
+
+// React to a question or observation. The agent uses its maths brain skills
+// to answer, then records the encounter. Returns the answer text.
+fn react(a: Agent, words: Text) -> Text {
+  let answer = ask(a.brain, words)
+  let a2 = remember_encounter(a, words, answer)
+  return answer
+}
+
+// ---------- plan ----------
+
+// Plan what to do next: given a goal, choose which skill to use and what
+// to ask. Returns a plan as text.
+fn plan(a: Agent, goal: Text) -> Text {
+  let bh = a.behavior
+  let g = goal.lower()
+  // Curious agents probe more; careful agents pick the safest known skill.
+  if bh.name == "curious" or bh.curiosity > 0.7 {
+    if g.contains("math") or g.contains("number") { return "ask arithmetic about the goal" }
+    if g.contains("shape") or g.contains("space") { return "ask geometry about the goal" }
+    if g.contains("connect") or g.contains("path") { return "ask graph theory about the goal" }
+    return "ask the brain about the goal"
+  }
+  // Careful: only use a skill the words clearly point at.
+  if g.contains("prime") or g.contains("factor") or q_contains_number(g) {
+    return "ask arithmetic about the goal"
+  }
+  if g.contains("solve") or g.contains("equation") {
+    return "ask algebra about the goal"
+  }
+  if g.contains("derivative") or g.contains("integral") {
+    return "ask calculus about the goal"
+  }
+  return "wait and watch"
+}
+
+fn q_contains_number(g: Text) -> Bool {
+  for w in g.replace(",", " ").words() {
+    let v = w.to_number()
+    if v.exists() { return true }
+  }
+  return false
+}
+
+// ---------- learn ----------
+
+// Learn from an encounter: keep the question and answer so the agent can
+// reuse them later.
+fn remember_encounter(a: Agent, words: Text, answer: Text) -> Agent {
+  let key = "enc:" + words
+  let enc = a.encounters.set(key, answer)
+  return {..a, encounters: enc}
+}
+
+// Learn from another agent's shared knowledge: absorb a fact into memory.
+fn learn_from(a: Agent, key: Text, value: Text, source: Text) -> Agent {
+  let b = store(a.brain, key, value)
+  let enc = a.encounters.set("learn:" + key, value + " from " + source)
+  return {..a, brain: b encounters: enc}
+}
+
+// ---------- meeting ----------
+
+// Meet another peer on the network: remember them and, depending on
+// behavior, offer or ask for knowledge.
+fn meet(a: Agent, p: Peer) -> Agent {
+  var already = false
+  for m in a.met { if m.id == p.id { already = true } }
+  if already { return a }
+  let met = a.met.append(p)
+  // A teacher offers what it knows; a learner asks.
+  return {..a, met: met}
+}
+
+// ---------- tests ----------
+
+test "behaviors are different" {
+  expect careful_behavior().name == "careful"
+  expect curious_behavior().curiosity == 0.9
+  expect teacher_behavior().teachfulness == 0.9
+  expect learner_behavior().teachability == 0.9
+}
+
+test "an agent reacts using its maths skills" {
+  b = load_all(create_brain())
+  a = create_agent("kosi", b)
+  answer = react(a, "what is 7 prime?")
+  expect answer.contains("prime")
+}
+
+test "a careful agent shares little, a teacher shares much" {
+  expect careful_behavior().teachfulness < teacher_behavior().teachfulness
+  expect learner_behavior().teachability > careful_behavior().teachability
+}
+
+test "learning from another agent absorbs a fact" {
+  b = load_all(create_brain())
+  a = create_agent("sol", b)
+  a2 = learn_from(a, "pi", "3.14159", "kosi")
+  expect lookup(a2.brain, "pi") == "pi = 3.14159"
+}

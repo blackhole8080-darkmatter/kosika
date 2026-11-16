@@ -1,0 +1,9 @@
+{
+  "input": {
+    "corpus": "abababababababab",
+    "prefix": "a",
+    "tokens": 7,
+    "seed": 7,
+    "rounds": 20
+  }
+}
