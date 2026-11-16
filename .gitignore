@@ -74,3 +74,7 @@ Thumbs.db
 # What Studio keeps beside an example agent when you run it
 /examples/agents/*/memory/
 /examples/agents/*/runs/
+
+# PyInstaller: the packaged app and what building it leaves behind.
+/build/
+/packaging/*.ico

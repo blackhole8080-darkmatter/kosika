@@ -195,6 +195,12 @@ Its **Develop Kosika** menu asks `examples/agents/coder/daily/todo.md` which
 request is next and starts a coder on it, in a copy, so Kosika can work on
 itself from inside its own window.
 
+The app also starts Kosika's virtual model router inside its own process and
+runs agents through it, so a window nobody typed a model into can still run
+one: the free models first, then this computer's own, in the order the router's
+ledger has learned. `packaging/` builds the whole thing as a standalone Windows
+app that installs itself into the Start menu.
+
 ![Kosika Studio, showing a recorded run](site/shots/site-studio.jpg)
 
 Studio does only what its command allowed: it listens on 127.0.0.1, requires a

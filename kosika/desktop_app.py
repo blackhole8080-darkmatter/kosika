@@ -18,6 +18,7 @@ import functools
 import json
 import math
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -348,9 +349,17 @@ def shortcut_places(name: str = NAME) -> list[Path]:
     return places
 
 
-def launcher() -> Path:
-    """The Python that runs with no console window, beside the one in use."""
+def frozen() -> bool:
+    """True when this is the packaged app rather than Python running Kosika."""
 
+    return bool(getattr(sys, "frozen", False))
+
+
+def launcher() -> Path:
+    """What a shortcut starts: the app itself when packaged, else quiet Python."""
+
+    if frozen():
+        return Path(sys.executable)
     quiet = Path(sys.executable).with_name("pythonw.exe")
     return quiet if quiet.is_file() else Path(sys.executable)
 
@@ -376,7 +385,11 @@ def shortcut_arguments(agents: Path | None, module: str = STUDIO_MODULE) -> str:
     """What the shortcut hands to Python. The folder is quoted, and a folder
     whose name holds a quotation mark is refused rather than guessed at."""
 
-    arguments = f"-m {module}"
+    if frozen():
+        # The packaged app is the program: it takes the folder, and nothing else.
+        arguments = ""
+    else:
+        arguments = f"-m {module}"
     if agents is not None:
         text = str(agents.resolve())
         if '"' in text:
@@ -386,9 +399,17 @@ def shortcut_arguments(agents: Path | None, module: str = STUDIO_MODULE) -> str:
 
 
 def make_shortcuts(
-    agents: Path | None, name: str = NAME, module: str = STUDIO_MODULE
+    agents: Path | None,
+    name: str = NAME,
+    module: str = STUDIO_MODULE,
+    target: Path | None = None,
 ) -> list[Path]:
-    """Put the shortcut on the Desktop and in the Start menu. Windows only."""
+    """Put the shortcut on the Desktop and in the Start menu. Windows only.
+
+    `target` is what the shortcut starts when it is not Python running Kosika:
+    the packaged app installs itself and points its shortcuts at the installed
+    copy, not at the folder it happened to be built in.
+    """
 
     if sys.platform != "win32":
         raise OSError("Desktop shortcuts are made on Windows only, for now")
@@ -400,7 +421,7 @@ def make_shortcuts(
         environment = {
             **os.environ,
             "KOSIKA_LNK": str(place),
-            "KOSIKA_TARGET": str(launcher()),
+            "KOSIKA_TARGET": str(target or launcher()),
             "KOSIKA_ARGS": shortcut_arguments(agents, module),
             "KOSIKA_WORDS": WORDS.get(module, WORDS[STUDIO_MODULE]),
             "KOSIKA_DIR": str(code_folder()),
@@ -422,6 +443,35 @@ def make_shortcuts(
     if not made:
         raise OSError("Neither a Desktop nor a Start menu folder was found")
     return made
+
+
+def installed_folder() -> Path:
+    """Where the app puts itself: this user's own programs, not the machine's."""
+
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
+    return Path(base) / "Programs" / NAME
+
+
+def install(destination: Path | None = None) -> tuple[Path, list[Path]]:
+    """Copy the packaged app where programs live, and put shortcuts on it.
+
+    Windows will not let a program delete or replace itself while it runs, so
+    this copies first and the shortcut starts the copy: the folder the app was
+    built in can be thrown away afterwards and the Start menu entry still
+    works. Returns the installed program and the shortcuts made.
+    """
+
+    if not frozen():
+        raise OSError(
+            "Only the packaged app installs itself; from source use `kosika desktop`"
+        )
+    here = Path(sys.executable)
+    target = destination or installed_folder()
+    if target.resolve() != here.parent.resolve():
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(here.parent, target)
+    programme = target / here.name
+    return programme, make_shortcuts(None, NAME, STUDIO_MODULE, target=programme)
 
 
 def remove_shortcuts(name: str = NAME) -> list[Path]:
@@ -492,6 +542,30 @@ def main(argv: list[str] | None = None) -> int:
     the window is closed."""
 
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if "--install" in arguments:
+        # The one step that makes a folder into an app: it is copied where
+        # programs live, and the Start menu points at the copy.
+        try:
+            programme, shortcuts = install()
+        except OSError as trouble:
+            _tell(f"Kosika Studio could not install itself: {trouble}")
+            return 2
+        _tell(
+            "Kosika Studio is installed.\n\n"
+            f"{programme}\n\n"
+            "It is in the Start menu and on the Desktop. To take it away, "
+            "delete those shortcuts and the folder above."
+        )
+        return 0 if shortcuts else 2
+    # `--self-test SECONDS` is for checking the app on a machine nobody is
+    # sitting at: it opens, looks at its page, closes, and says in its log
+    # what the page had drawn.
+    look: list[str] = []
+    if "--self-test" in arguments:
+        at = arguments.index("--self-test")
+        seconds = arguments[at + 1] if at + 1 < len(arguments) else "5"
+        look = ["--look-after", seconds]
+        del arguments[at : at + 2]
     log_path = home() / "studio.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w", encoding="utf-8", buffering=1) as log:
@@ -501,7 +575,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             from . import cli
 
-            sys.argv = ["kosika", "start", *arguments[:1], "--until-closed"]
+            sys.argv = [
+                "kosika",
+                "start",
+                *arguments[:1],
+                "--until-closed",
+                *look,
+            ]
             code = cli.main()
             if code != 0:
                 _tell(

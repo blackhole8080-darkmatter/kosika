@@ -39,8 +39,11 @@ class QuickstartTests(unittest.TestCase):
         )
         self.assertEqual(arguments[:2], ["studio", str(self.folder)])
 
-    def test_it_picks_an_installed_model_and_turns_on_search_by_meaning(self) -> None:
-        arguments, lines = start_plan(self.folder, INSTALLED)
+    def test_without_the_router_it_picks_an_installed_model_and_turns_on_search_by_meaning(
+        self,
+    ) -> None:
+        with unittest.mock.patch("kosika.virtual_defaults.available", return_value=False):
+            arguments, lines = start_plan(self.folder, INSTALLED)
         self.assertEqual(
             arguments[2:],
             [
@@ -55,6 +58,26 @@ class QuickstartTests(unittest.TestCase):
         told = "\n".join(lines)
         self.assertIn("Model: qwen2.5:7b", told)
         self.assertIn("Search by meaning: on, with nomic-embed-text", told)
+
+    def test_the_virtual_model_router_is_what_runs_by_default(self) -> None:
+        # A window nobody typed a model into still has to be able to run an
+        # agent, so the router is the default and the models it knows are the
+        # ones the person already pays for or already has.
+        with unittest.mock.patch("kosika.virtual_defaults.available", return_value=True):
+            arguments, lines = start_plan(self.folder, INSTALLED)
+        self.assertEqual(
+            arguments,
+            [
+                "studio",
+                str(self.folder),
+                "--virtual-router",
+                "--embed-model",
+                "nomic-embed-text",
+            ],
+        )
+        told = "\n".join(lines)
+        self.assertIn("Kosika's virtual model router", told)
+        self.assertIn("free models first", told)
 
     def test_it_grants_nothing(self) -> None:
         arguments, lines = start_plan(self.folder, INSTALLED)
@@ -75,10 +98,12 @@ class QuickstartTests(unittest.TestCase):
         self.assertFalse(parsed.allow_shell)
 
     def test_without_a_model_studio_still_opens_and_says_how_to_get_one(self) -> None:
-        arguments, lines = start_plan(self.folder, None)
+        with unittest.mock.patch("kosika.virtual_defaults.available", return_value=False):
+            arguments, lines = start_plan(self.folder, None)
         self.assertEqual(arguments, ["studio", str(self.folder)])
         self.assertIn("ollama pull qwen2.5:7b", "\n".join(lines))
-        none_chat, lines = start_plan(self.folder, [INSTALLED[0]])
+        with unittest.mock.patch("kosika.virtual_defaults.available", return_value=False):
+            none_chat, lines = start_plan(self.folder, [INSTALLED[0]])
         self.assertEqual(none_chat, ["studio", str(self.folder)])
         self.assertIn("has no chat model installed", "\n".join(lines))
 

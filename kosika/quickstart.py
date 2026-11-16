@@ -111,23 +111,27 @@ def start_plan(
     )
     arguments = ["studio", str(folder)]
     chosen = choose_model(models) if models else None
-    if chosen:
+    embedding = next(
+        (str(m["name"]) for m in models or [] if _is_embedding(m) and m.get("name")),
+        None,
+    )
+    from . import virtual_defaults
+
+    runs = False
+    if virtual_defaults.available():
+        # Kosika's own router first. An app nobody typed a model into still
+        # needs one, and the router is the piece that already knows which
+        # models this owner has, which are free, and which answer well.
+        arguments.append("--virtual-router")
+        runs = True
+        lines += [
+            "  Model: Kosika's virtual model router, started with the window:",
+            "    the free models first, then this computer's own.",
+        ]
+    elif chosen:
         arguments += ["--model", chosen, "--model-protocol", "ollama"]
+        runs = True
         lines.append(f"  Model: {chosen}, from Ollama on this computer.")
-        embedding = next(
-            (
-                str(m["name"])
-                for m in models or []
-                if _is_embedding(m) and m.get("name")
-            ),
-            None,
-        )
-        if embedding:
-            arguments += ["--embed-model", embedding.removesuffix(":latest")]
-            lines.append(
-                f"  Search by meaning: on, with {embedding.removesuffix(':latest')}."
-            )
-            lines += one_model_warning(os.environ.get("OLLAMA_MAX_LOADED_MODELS"))
     elif models is None:
         lines += [
             "  Model: none found. You can look at agents, read their maps and run their tests.",
@@ -139,6 +143,12 @@ def start_plan(
             "  Model: Ollama is running but has no chat model installed.",
             "  Get one with: ollama pull qwen2.5:7b   and run `kosika start` again.",
         ]
+    if embedding and runs:
+        arguments += ["--embed-model", embedding.removesuffix(":latest")]
+        lines.append(
+            f"  Search by meaning: on, with {embedding.removesuffix(':latest')}."
+        )
+        lines += one_model_warning(os.environ.get("OLLAMA_MAX_LOADED_MODELS"))
     lines += [
         "  Granted: nothing. No agent can read your files, start programs or reach the web.",
         "  To let agents work in one folder, open Permissions in Studio and",

@@ -260,21 +260,16 @@ def show(ledger: Ledger) -> None:
             print(f"  {model:10} {row['ok']:3}/{row['asked']:<3} passed   {mean:6.1f} s a good answer")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default=str(base.HERE / "router.json"))
-    parser.add_argument("--port", type=int, default=8791)
-    parser.add_argument("--log", default=str(Path.home() / ".kosika" / "virtual-router.jsonl"))
-    parser.add_argument("--ledger", default=str(Path.home() / ".kosika" / "router-ledger.json"))
-    parser.add_argument("--show", action="store_true")
-    args = parser.parse_args()
-    ledger = Ledger(Path(args.ledger))
-    if args.show:
-        show(ledger)
-        return
-    log = Path(args.log)
+def make_server(config: Path, log: Path, ledger: Ledger, port: int = 0) -> ThreadingHTTPServer:
+    """A router on this computer's loopback.
+
+    `main` starts one for a person at a terminal; Studio starts one inside its
+    own process, with this, so an app that is double-clicked can reach the same
+    models without anybody naming one.
+    """
+
     log.parent.mkdir(parents=True, exist_ok=True)
-    router = LearningRouter(with_keys(Path(args.config)), log, ledger)
+    router = LearningRouter(with_keys(config), log, ledger)
     plain = base.handler(router)
 
     class Handler(plain):
@@ -290,8 +285,23 @@ def main() -> None:
                 return self.send(200, {"forgotten": router.kept.refused(float(given.get("since", 0)))})
             return super().do_POST()
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"{base.NAME} (learning) on http://127.0.0.1:{args.port}/v1, ledger {ledger.path}", flush=True)
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default=str(base.HERE / "router.json"))
+    parser.add_argument("--port", type=int, default=8791)
+    parser.add_argument("--log", default=str(Path.home() / ".kosika" / "virtual-router.jsonl"))
+    parser.add_argument("--ledger", default=str(Path.home() / ".kosika" / "router-ledger.json"))
+    parser.add_argument("--show", action="store_true")
+    args = parser.parse_args()
+    ledger = Ledger(Path(args.ledger))
+    if args.show:
+        show(ledger)
+        return
+    server = make_server(Path(args.config), Path(args.log), ledger, args.port)
+    print(f"{base.NAME} (learning) on http://127.0.0.1:{server.server_address[1]}/v1, ledger {ledger.path}", flush=True)
     server.serve_forever()
 
 

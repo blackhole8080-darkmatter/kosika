@@ -2280,6 +2280,15 @@ def build_parser() -> argparse.ArgumentParser:
             help="Open Studio in a window of its own and stop when it is closed.",
         )
         app_parser.add_argument(
+            "--virtual-router",
+            action="store_true",
+            help=(
+                "Run agents through Kosika's virtual model router, started with "
+                "the window, when no --model was named. This is what the app and "
+                "`kosika start` do."
+            ),
+        )
+        app_parser.add_argument(
             "--look-after",
             type=float,
             default=0.0,
@@ -2433,6 +2442,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--until-closed",
         action="store_true",
         help="Stop when the Studio window is closed, as the desktop app does.",
+    )
+    start_parser.add_argument(
+        "--look-after",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help=(
+            "For checking the app on a machine nobody is sitting at: look at "
+            "the page after this many seconds, say what it drew, and close."
+        ),
     )
     desktop_parser = subparsers.add_parser(
         "desktop",
@@ -4309,6 +4328,8 @@ def main() -> int:
             start_arguments.append("--no-browser")
         if args.until_closed:
             start_arguments.append("--until-closed")
+        if args.look_after:
+            start_arguments += ["--look-after", str(args.look_after)]
         # From here it is an ordinary `kosika studio` with those choices.
         args = parser.parse_args(start_arguments)
     if args.command == "outside":
@@ -4373,7 +4394,7 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
-            arguments = ["studio", str(folder), "--until-closed"]
+            arguments = ["studio", str(folder), "--until-closed", "--virtual-router"]
             if args.self_test:
                 arguments += ["--look-after", str(args.self_test)]
             # From here it is an ordinary `kosika studio`, in a process of its
@@ -5664,6 +5685,26 @@ def main() -> int:
         except MCPGrantError as exc:
             print(f"App unavailable: {exc}", file=sys.stderr)
             return 2
+        if args.virtual_router and not (args.model or args.models):
+            # An app somebody double-clicked has nobody to name a model. It
+            # starts Kosika's own router, in this process, and uses it; nothing
+            # is reached that router.json does not already name.
+            from . import virtual_defaults
+
+            found = virtual_defaults.start()
+            if found is None:
+                print(
+                    "  Model: none. Kosika's virtual model router could not start "
+                    "here, so agents can be read, mapped and tested, but not run.",
+                    file=sys.stderr,
+                )
+            else:
+                args.model = virtual_defaults.MODEL
+                args.model_url = found
+                print(
+                    f"  Model: {virtual_defaults.MODEL}, through Kosika's virtual "
+                    f"model router at {found}"
+                )
         binder = None
         if args.model or args.models:
             args.model_binding = getattr(args, "model_binding", None)
