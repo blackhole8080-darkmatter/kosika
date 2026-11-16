@@ -48,6 +48,8 @@ STATE = Path(".cache") / "develop"
 ATTEMPT_TIMEOUT = 1800.0
 #: How often a working agent says so, against a light that is fresh for 50 s.
 HEARTBEAT = 2.0
+#: How long a worker waits after the board itself goes wrong.
+WAITING = 5.0
 
 
 class DevelopError(RuntimeError):
@@ -504,7 +506,18 @@ class Swarm:
                     if limit is not None and finished[0] >= limit:
                         return
                     finished[0] += 1
-                attempt = self.work_once(f"worker-{index + 1}", share[index] or kinds)
+                try:
+                    attempt = self.work_once(f"worker-{index + 1}", share[index] or kinds)
+                except Exception as trouble:  # noqa: BLE001 - a night outlasts one mistake
+                    # A worker that dies takes a share of the night with it, and
+                    # silently: say what happened and go back to the board.
+                    self.say(
+                        f"  worker-{index + 1} tripped over the board: {str(trouble)[:200]}"
+                    )
+                    with lock:
+                        finished[0] -= 1
+                    time.sleep(WAITING)
+                    continue
                 if attempt is None:
                     with lock:
                         finished[0] -= 1  # nothing was attempted, so nothing counts
