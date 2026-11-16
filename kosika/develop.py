@@ -249,6 +249,18 @@ class LocalRunner:
         return done.returncode, done.stdout or "", done.stderr or ""
 
 
+def _headline(title: str) -> str:
+    """The part of a task's title worth a pointer's label.
+
+    The roadmap's titles carry their whole phase in front of the work ("4.
+    Multi-Agent Consensus and Coordination (Phase 3): Implement supervisor
+    patterns"), which no label on a screen can hold.
+    """
+
+    short = title.rsplit(": ", 1)[-1].strip() or title.strip()
+    return short[:60]
+
+
 def _why(said: str, error: str) -> str:
     """Why an attempt came to nothing, in the self-dev loop's own words.
 
@@ -378,7 +390,7 @@ class Swarm:
         if task is None:
             return None
         # The pointer beside the light says what this agent has taken.
-        lit = self._light(worker, doing=str(task.get("title") or ""))
+        lit = self._light(worker, doing=_headline(str(task.get("title") or "")))
         try:
             attempt = self._attempt(task, worker)
         except Exception as trouble:  # noqa: BLE001 - one task must not end a night

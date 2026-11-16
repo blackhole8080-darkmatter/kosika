@@ -540,7 +540,10 @@ def main() -> None:
             # A pointer for each agent, at the spot its name keeps, saying what
             # it is doing. They are the same light: gone when the agent is.
             for rank, agent in enumerate(agents):
-                label = agent.name + ("  ·  " + agent.doing if agent.doing else "")
+                doing = agent.doing
+                if len(doing) > 48:
+                    doing = doing[:45].rstrip() + "…"
+                label = agent.name + ("  ·  " + doing if doing else "")
                 try:
                     pointer = pointers.get(agent.name)
                     if pointer is None:
