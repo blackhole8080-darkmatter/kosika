@@ -1668,6 +1668,44 @@ def build_parser() -> argparse.ArgumentParser:
     swarm_parser.add_argument("--format", choices=("json", "text"), default="text")
     swarm_parser.add_argument("--output", type=Path)
 
+    do_parser = subparsers.add_parser(
+        "do",
+        help="Do something on this desktop the way it was shown once.",
+    )
+    do_parser.add_argument(
+        "request", nargs="?", default="", help="What to do, in your own words."
+    )
+    do_parser.add_argument("--agent", default="Kosika", help="Whose pointer acts.")
+    do_parser.add_argument(
+        "--folder", type=Path, help="Where it may write files and run programs."
+    )
+    do_parser.add_argument(
+        "--learned", action="store_true", help="Show what it has been taught here."
+    )
+    do_parser.add_argument(
+        "--forget", action="store_true", help="Forget what it was taught for this request."
+    )
+    do_parser.add_argument(
+        "--steps", action="store_true", help="Do not act: print the steps it would take."
+    )
+
+    teach_parser = subparsers.add_parser(
+        "teach",
+        help="Show Kosika once: run these steps, and keep them only if they work.",
+    )
+    teach_parser.add_argument("request", help="The words to remember this by.")
+    teach_parser.add_argument(
+        "--step",
+        action="append",
+        default=[],
+        dest="steps",
+        help='One step, e.g. --step "open notepad" --step "type-into notepad hello".',
+    )
+    teach_parser.add_argument("--agent", default="Kosika", help="Whose pointer acts.")
+    teach_parser.add_argument(
+        "--folder", type=Path, help="Where it may write files and run programs."
+    )
+
     skills_parser = subparsers.add_parser(
         "skills",
         help="List local skills or select relevant skills for a task.",
@@ -4573,6 +4611,73 @@ def main() -> int:
             if args.format == "json"
             else comparison_to_text(comparison)
         )
+        return 0
+
+    if args.command in ("do", "teach"):
+        from . import doing
+
+        kept = Path(
+            os.environ.get("KOSIKA_DOING_HOME")
+            or (Path.home() / ".kosika" / "doing")
+        )
+        recipes = doing.Recipes(kept / "recipes.jsonl")
+        if args.command == "do" and args.learned:
+            found = recipes.all()
+            if not found:
+                print("Kosika has not been shown anything on this desktop yet.")
+            for recipe in found:
+                tried = (
+                    f"{recipe.used} worked, {recipe.broken} stopped"
+                    if recipe.used or recipe.broken
+                    else "not tried yet"
+                )
+                print(f"{recipe.request}  ({recipe.learned}; {tried})")
+                for step in recipe.steps:
+                    print(f"    {step.text()}")
+            return 0
+        if args.command == "do" and not args.request:
+            print(
+                "Say what to do: kosika do \"say hello in notepad\"  "
+                "(or kosika do --learned to see what it knows)"
+            )
+            return 2
+        if args.command == "do" and args.forget:
+            gone = recipes.forget(args.request)
+            print(f"forgot {gone} for {args.request!r}")
+            return 0
+        if args.command == "do" and args.steps:
+            recipe = recipes.best(args.request)
+            if recipe is None:
+                print(f"Kosika has not been shown {args.request!r} on this desktop.")
+                return 2
+            for step in recipe.steps:
+                print(f"  {step.text()}")
+            return 0
+        if args.command == "teach" and not args.steps:
+            print(
+                'Show it with steps: kosika teach "say hello" '
+                '--step "open notepad" --step "type-into notepad hello"'
+            )
+            return 2
+        folder = Path(args.folder) if args.folder else kept / "work"
+        hands = doing.Hands(agent=args.agent, folder=folder)
+        try:
+            if args.command == "teach":
+                shown = [doing.parse(line) for line in args.steps]
+                made = doing.teach(
+                    args.request, shown, hands=hands, recipes=recipes, trace=kept / "trace.jsonl"
+                )
+                print(f"Kosika can do {args.request!r} now, in {len(made.steps)} steps.")
+            else:
+                doing.do(
+                    args.request, hands=hands, recipes=recipes, trace=kept / "trace.jsonl"
+                )
+        except doing.NotLearned as trouble:
+            print(trouble)
+            return 2
+        except (doing.Refused, FileNotFoundError) as trouble:
+            print(trouble)
+            return 1
         return 0
 
     if args.command == "swarm":
