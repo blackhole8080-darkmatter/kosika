@@ -136,6 +136,12 @@ def parse(line: str) -> Step:
     return step
 
 
+def home() -> Path:
+    """Where what it has been taught is kept: the recipes, the trace, the work."""
+
+    return Path(os.environ.get("KOSIKA_DOING_HOME") or (Path.home() / ".kosika" / "doing"))
+
+
 def hands_script() -> Path:
     """Where the hands live: beside the source, or beside the installed app."""
 
@@ -354,7 +360,7 @@ def do(
     """
 
     hands = hands or Hands()
-    recipes = recipes or Recipes(Path.home() / ".kosika" / "doing" / "recipes.jsonl")
+    recipes = recipes or Recipes(home() / "recipes.jsonl")
     recipe = recipes.best(request)
     if recipe is None:
         known = [item.request for item in recipes.all()]
@@ -424,7 +430,7 @@ def teach(
     """Show it once: run the steps, and keep them only if they all work."""
 
     hands = hands or Hands()
-    recipes = recipes or Recipes(Path.home() / ".kosika" / "doing" / "recipes.jsonl")
+    recipes = recipes or Recipes(home() / "recipes.jsonl")
     done: list[Step] = []
     for step in steps:
         result = hands.run(step)

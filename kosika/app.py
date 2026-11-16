@@ -1407,6 +1407,122 @@ class App:
     def _skills_folder(self, agent_id: str) -> Path:
         return self.agent(agent_id).path.parent / SKILLS_FOLDER
 
+    # The desktop: Kosika's pointer, the steps it has been taught, and who is
+    # working on the screen while the page watches.
+    def desktop_recipes(self) -> Any:
+        from . import doing
+
+        return doing.Recipes(doing.home() / "recipes.jsonl")
+
+    def desktop(self) -> dict[str, Any]:
+        """What it knows how to do here, and who is working now."""
+
+        from . import doing, glow
+
+        return {
+            "working": [
+                {
+                    "name": agent.name,
+                    "colour": "#{:02x}{:02x}{:02x}".format(*agent.colour),
+                    "since": round(agent.since, 1),
+                }
+                for agent in glow.working()
+            ],
+            "recipes": [
+                {
+                    "request": recipe.request,
+                    "steps": [step.text() for step in recipe.steps],
+                    "learned": recipe.learned,
+                    "used": recipe.used,
+                    "broken": recipe.broken,
+                }
+                for recipe in self.desktop_recipes().all()
+            ],
+            "verbs": sorted(doing.POWERS),
+            "programs": list(doing.ALLOWED),
+        }
+
+    @staticmethod
+    def desktop_steps(body: dict[str, Any]) -> tuple[str, list[Any]]:
+        """The request and steps a page sent, or why they cannot be used."""
+
+        from . import doing
+
+        request = str(body.get("request") or "").strip()
+        lines = [str(line).strip() for line in body.get("steps") or () if str(line).strip()]
+        if not request:
+            raise AppError("Say what to call this, in your own words")
+        if not lines:
+            raise AppError("Give it at least one step, one on each line")
+        try:
+            return request, [doing.parse(line) for line in lines]
+        except doing.Refused as trouble:
+            raise AppError(str(trouble)) from None
+
+    def teach_desktop(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Show it once, and keep the steps only if every one of them worked."""
+
+        from . import doing
+
+        if body.get("allow") is not True:
+            raise AppError("Kosika acts on the desktop only after you allow it", 403)
+        request, steps = self.desktop_steps(body)
+        try:
+            made = doing.teach(
+                request,
+                steps,
+                hands=doing.Hands(folder=doing.home() / "work"),
+                recipes=self.desktop_recipes(),
+                trace=doing.home() / "trace.jsonl",
+            )
+        except (doing.Refused, FileNotFoundError) as trouble:
+            raise AppError(str(trouble)) from None
+        return {
+            "request": request,
+            "learned": made.learned,
+            "steps": [
+                {"step": step.text(), "ok": step.ok, "said": step.said}
+                for step in made.steps
+            ],
+        }
+
+    def do_desktop(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Do what was asked, if it has been shown here before."""
+
+        from . import doing
+
+        if body.get("allow") is not True:
+            raise AppError("Kosika acts on the desktop only after you allow it", 403)
+        request = str(body.get("request") or "").strip()
+        if not request:
+            raise AppError("Say what to do, in your own words")
+        try:
+            done = doing.do(
+                request,
+                hands=doing.Hands(folder=doing.home() / "work"),
+                recipes=self.desktop_recipes(),
+                trace=doing.home() / "trace.jsonl",
+            )
+        except doing.NotLearned as trouble:
+            raise AppError(str(trouble), 404) from None
+        except (doing.Refused, FileNotFoundError) as trouble:
+            raise AppError(str(trouble)) from None
+        return {
+            "request": request,
+            "steps": [
+                {"step": step.text(), "ok": step.ok, "said": step.said}
+                for step in done.steps
+            ],
+        }
+
+    def forget_desktop(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Unlearn a request, so it is asked for a demonstration again."""
+
+        request = str(body.get("request") or "").strip()
+        if not request:
+            raise AppError("Say which one to forget")
+        return {"request": request, "forgotten": self.desktop_recipes().forget(request)}
+
     def skills(self) -> dict[str, Any]:
         """Every skill in the app's folder, gathered by the folder whose
         agents it serves. A skill is a note of know-how beside a program:
@@ -2648,6 +2764,14 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._json(200, app.check_skill(str(name), text))
                     else:
                         self._json(200, app.save_skill(agent_id, str(name), text))
+                elif method == "GET" and url.path == "/api/desktop":
+                    self._json(200, app.desktop())
+                elif method == "POST" and url.path == "/api/desktop/teach":
+                    self._json(200, app.teach_desktop(self._body()))
+                elif method == "POST" and url.path == "/api/desktop/do":
+                    self._json(200, app.do_desktop(self._body()))
+                elif method == "POST" and url.path == "/api/desktop/forget":
+                    self._json(200, app.forget_desktop(self._body()))
                 elif method == "GET" and url.path == "/api/mcp":
                     self._json(200, app.mcp_tools())
                 elif method == "GET" and url.path == "/api/memory":

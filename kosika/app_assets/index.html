@@ -1207,6 +1207,7 @@ body.on-mission .track { opacity: .5; }
 <template id="icon-skills"><svg viewBox="0 0 24 24"><path d="M12 3l2.600 5.400L20 9.300l-4 4 1 5.700-5-2.700L7 19l1-5.700-4-4 5.400-.900L12 3z"/></svg></template>
 <template id="icon-talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></template>
 <template id="icon-crew"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="15" r="2.500"/><circle cx="19" cy="15" r="2.500"/><path d="M12 10v4M9.500 12.500 6.500 13.500M14.500 12.500l3 1"/><path d="M8 21c.5-2.200 2-3.500 4-3.500s3.500 1.300 4 3.500"/></svg></template>
+<template id="icon-desktop"><svg viewBox="0 0 24 24"><path d="M6 3.5 18.5 11l-5 1.400-2.500 4.700z"/><path d="M13.5 13.5 18 21"/></svg></template>
 <template id="icon-study"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M7 9.500v5c0 1.400 2.200 3 5 3s5-1.600 5-3v-5"/><path d="M21 7v6"/></svg></template>
 <template id="icon-designs"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.300-.3-.4-.5-.8-.5-1.300 0-1.100.9-2 2-2h2.400A4.600 4.600 0 0 0 22 9.800C22 6 17.500 3 12 3z"/><circle cx="7.500" cy="11" r="1.200"/><circle cx="10.500" cy="7" r="1.200"/><circle cx="15.500" cy="7.500" r="1.200"/></svg></template>
 <template id="icon-mayaos"><svg viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M8 15V9.5l4 3 4-3V15"/></svg></template>
@@ -1403,7 +1404,7 @@ function go(view, id) { location.hash = "#" + view + (id ? "/" + encodeURICompon
 window.addEventListener("hashchange", route);
 
 function drawRail(active) {
-  const items = [["talk", "Talk"], ["crew", "Swarm"], ["designs", "Designs"], ["agents", "Agents"], ["models", "Models"], ["runs", "Runs"], ["services", "Services"], ["permissions", "Settings"]];
+  const items = [["talk", "Talk"], ["crew", "Swarm"], ["desktop", "Desktop"], ["designs", "Designs"], ["agents", "Agents"], ["models", "Models"], ["runs", "Runs"], ["services", "Services"], ["permissions", "Settings"]];
   if (["project", "skills", "tools", "agent"].includes(active)) active = "agents";
   document.getElementById("nav").replaceChildren(...items.map(([key, label]) =>
     h("div", {class: "nav" + (key === active ? " on" : "") + (key === "mayaos" ? " door" : ""), title: key === "mayaos" ? "Open MayaOS, the app your agents live in" : null, onclick: () => key === "mayaos" ? openMaya() : go(key)}, icon(key), label, key === "mayaos" ? h("span", {class: "out"}, "\u2197") : null)));
@@ -1417,6 +1418,7 @@ function drawRail(active) {
 let routing = 0;
 async function route() {
   const mine = ++routing;
+  if (desktopPoll) { clearInterval(desktopPoll); desktopPoll = null; }
   const [view, rawId] = location.hash.slice(1).split("/");
   const id = rawId ? decodeURIComponent(rawId) : "";
   try {
@@ -1435,6 +1437,7 @@ async function route() {
     else if (active === "designs") showDesigns();
     else if (active === "study") showStudy();
     else if (active === "crew") showCrew();
+    else if (active === "desktop") await showDesktop();
     else if (active === "talk") showTalk();
     else if (active === "permissions") showPermissions();
     else if (active === "models") await showModels();
@@ -1674,6 +1677,83 @@ async function showTools() {
           h("div", {class: "about", style: "color:var(--soft);font-size:13px;margin-bottom:8px"}, tool.description || "The server gives no description."),
           h("div", {class: "row"}, copy, h("button", {class: "quiet", onclick: () => { text.style.display = text.style.display === "none" ? "block" : "none"; }}, "Show")), text);
       })))));
+}
+
+// Desktop: the pointer Kosika drives, the steps it has been taught, and who
+// is working on the screen while you watch. The light along the screen's
+// edges comes from the same heartbeats this page reads.
+let desktopPoll = null;
+async function showDesktop() {
+  const working = h("div", {class: "chips", style: "margin:0 0 16px"});
+  const learned = h("div", null);
+  const note = h("p", {class: "wf-sub"});
+  const asked = h("input", {type: "text", placeholder: "what to call this, for example: say hello in notepad"});
+  const shown = h("textarea", {class: "source", rows: 4, placeholder: "one step on each line, for example:\nopen notepad\ntype-into notepad hello"});
+  const say = (words, bad) => { note.textContent = words; note.style.color = bad ? "var(--bad)" : ""; };
+  // Only the strip saying who is working is redrawn while the page stays
+  // open: redrawing the list under a hand reaching for a button would take
+  // the button away.
+  const paintWorking = data => {
+    fill(working, data.working.length
+      ? data.working.map(agent => h("span", {class: "chip", style: "border-color:" + agent.colour},
+          h("span", {style: "display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:" + agent.colour}),
+          agent.name + " is working"))
+      : h("span", {class: "chip"}, "no agent is working on the screen right now"));
+  };
+  const paintLearned = data => {
+    fill(learned, data.recipes.length ? data.recipes.map(item => h("div", {class: "rec", style: "margin-bottom:10px"},
+      h("div", {class: "wf-title"}, item.request),
+      h("div", {class: "chips", style: "margin:6px 0"}, chip(item.used + " worked", "ok"),
+        item.broken ? chip(item.broken + " stopped", "warn") : null, chip("shown " + item.learned)),
+      item.steps.map(line => h("div", {class: "wf-sub", style: "font-family:var(--mono)"}, line)),
+      h("div", {class: "row", style: "margin-top:8px"},
+        h("button", {onclick: () => act(item.request)}, "Do it"),
+        h("button", {class: "quiet", onclick: () => forget(item.request)}, "Forget"))))
+      : h("div", {class: "banner warn"}, "Nothing has been shown to it on this desktop yet. Show it once below, and it will do it by itself after that."));
+  };
+  const load = async () => { const data = await api("/api/desktop"); paintWorking(data); paintLearned(data); };
+  const poll = async () => paintWorking(await api("/api/desktop"));
+  const act = async request => {
+    say("Doing it…");
+    try {
+      const done = await api("/api/desktop/do", {method: "POST", body: JSON.stringify({request: request, allow: true})});
+      say(done.steps.map(step => step.step + " \u2192 " + step.said).join("   ·   "));
+      await load();
+    } catch (error) { say(error.message, true); }
+  };
+  const forget = async request => {
+    try { const gone = await api("/api/desktop/forget", {method: "POST", body: JSON.stringify({request: request})}); say("Forgot " + gone.forgotten + " for " + request); await load(); }
+    catch (error) { say(error.message, true); }
+  };
+  const teach = async () => {
+    say("Showing it once…");
+    try {
+      const lines = shown.value.split("\n").map(line => line.trim()).filter(Boolean);
+      const done = await api("/api/desktop/teach", {method: "POST", body: JSON.stringify({request: asked.value.trim(), steps: lines, allow: true})});
+      say("It can do this now \u2014 " + done.steps.map(step => step.step + " \u2192 " + step.said).join("   ·   "));
+      asked.value = ""; shown.value = "";
+      await load();
+    } catch (error) { say(error.message, true); }
+  };
+  fill(main,
+    h("h1", null, "Desktop"),
+    h("p", {class: "lead"}, "Kosika works this computer with a pointer of its own: it opens a program, presses what the window calls a thing, types, writes a file and runs it. Show it a short list of steps once, and from then on it takes the same steps when you ask in other words. Its pointer and the light along the screen's edges are in its colour."),
+    working,
+    h("div", {class: "panel", style: "margin-bottom:16px"},
+      h("div", {class: "wf-title"}, "Show it once"),
+      h("p", {class: "wf-sub"}, "One step on each line: open, look, click-on, press, type-into, type, key, move, wait, write, run. A step names a thing; it never guesses a pixel."),
+      h("div", {class: "row", style: "margin:8px 0"}, asked),
+      shown,
+      h("div", {class: "row", style: "margin-top:8px"}, h("button", {onclick: teach}, "Teach it")),
+      note),
+    h("h3", null, "What it knows here"),
+    learned);
+  await load();
+  if (desktopPoll) clearInterval(desktopPoll);
+  desktopPoll = setInterval(() => {
+    if (!document.body.contains(working)) { clearInterval(desktopPoll); desktopPoll = null; return; }
+    poll().catch(() => {});
+  }, 2500);
 }
 
 // Skills: the know-how kept beside each agent. See what there is, try a

@@ -4616,10 +4616,7 @@ def main() -> int:
     if args.command in ("do", "teach"):
         from . import doing
 
-        kept = Path(
-            os.environ.get("KOSIKA_DOING_HOME")
-            or (Path.home() / ".kosika" / "doing")
-        )
+        kept = doing.home()
         recipes = doing.Recipes(kept / "recipes.jsonl")
         if args.command == "do" and args.learned:
             found = recipes.all()
