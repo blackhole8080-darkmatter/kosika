@@ -407,6 +407,11 @@ def main() -> None:
     # A Go build folder of its own: coders of a swarm building at once in
     # one shared folder lock each other out ("Access is denied").
     os.environ["GOCACHE"] = str(place / ".gocache")
+    # And a temporary folder of its own: Go builds in TEMP, which a coder
+    # started from some Pythons may not write ("Access is denied").
+    (place / ".tmp").mkdir(exist_ok=True)
+    for name in ("GOTMPDIR", "TMP", "TEMP"):
+        os.environ[name] = str(place / ".tmp")
     before, after = place / "before", place / "kosika"
     before.mkdir(parents=True)
     copy_studio(before)

@@ -3,6 +3,11 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
+import json
+import tempfile
+import time
+from pathlib import Path
 import time
 import urllib.error
 import urllib.parse
@@ -10,6 +15,22 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Iterator, Protocol
+
+
+# A model is asked over the network, and on some networks the IPv6 route to
+# a provider is broken: every request then waits some 40 seconds for IPv6 to
+# fail before IPv4, which answers in a fraction of a second, is tried. The
+# addresses a name resolves to are therefore tried IPv4 first. A host with
+# only IPv6 addresses is still reached by them.
+_resolve = socket.getaddrinfo
+
+
+def _ipv4_first(host: Any, *args: Any, **kwargs: Any) -> list[Any]:
+    found = _resolve(host, *args, **kwargs)
+    return sorted(found, key=lambda entry: entry[0] != socket.AF_INET)
+
+
+socket.getaddrinfo = _ipv4_first
 
 #: Seconds to wait between tries while a model server is restarting: about
 #: five minutes in all.
@@ -142,6 +163,152 @@ class ModelResponse:
 class ModelProvider(Protocol):
     def complete(self, request: ModelRequest) -> ModelResponse:
         """Return one model response for a complete request."""
+
+
+class FailoverModelProvider:
+    """Try configured providers in order when a provider cannot answer.
+
+    This moves provider choice out of an agent program: a declared model can
+    use a fast local or specialist service first and a remote service next.
+    Only provider failures trigger failover; a successful but invalid answer
+    remains visible to Kosika's normal validation and retry behavior.
+    """
+
+    def __init__(
+        self,
+        providers: list[ModelProvider],
+        *,
+        capabilities: list[set[str]] | None = None,
+        state_path: str | Path | None = None,
+    ) -> None:
+        if not providers:
+            raise ValueError("At least one model provider is required")
+        self.providers = tuple(providers)
+        if capabilities is not None and len(capabilities) != len(providers):
+            raise ValueError("Provider capabilities must match provider count")
+        self.capabilities = tuple(capabilities or [set() for _ in providers])
+        self.state_path = Path(state_path) if state_path is not None else None
+        self.attempts = 0
+        self.failovers = 0
+        self.latency_seconds: list[float | None] = [None] * len(providers)
+        self.failures: list[int] = [0] * len(providers)
+        self.successes: list[int] = [0] * len(providers)
+        self._load_state()
+
+    def _load_state(self) -> None:
+        if self.state_path is None or not self.state_path.is_file():
+            return
+        try:
+            payload = json.loads(self.state_path.read_text(encoding="utf-8"))
+            rows = payload.get("providers", [])
+            if payload.get("schema") != "kosika.model-health/v1" or len(rows) != len(
+                self.providers
+            ):
+                return
+            for index, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    return
+                latency = row.get("latency_seconds")
+                successes, failures = row.get("successes"), row.get("failures")
+                if latency is not None and (
+                    isinstance(latency, bool)
+                    or not isinstance(latency, (int, float))
+                    or latency < 0
+                ):
+                    return
+                if any(type(value) is not int or value < 0 for value in (successes, failures)):
+                    return
+            for index, row in enumerate(rows):
+                self.latency_seconds[index] = row["latency_seconds"]
+                self.successes[index] = row["successes"]
+                self.failures[index] = row["failures"]
+        except (OSError, ValueError, TypeError, AttributeError):
+            return
+
+    def _save_state(self) -> None:
+        if self.state_path is None:
+            return
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"schema": "kosika.model-health/v1", "providers": self.status()}
+        temporary: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=self.state_path.parent,
+                prefix=self.state_path.name + ".", suffix=".tmp", delete=False
+            ) as stream:
+                temporary = Path(stream.name)
+                json.dump(payload, stream, indent=2)
+                stream.write("\n")
+            temporary.replace(self.state_path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def status(self) -> list[dict[str, float | int | None]]:
+        """A read-only snapshot of latency and reliability by configured order."""
+
+        return [
+            {
+                "provider": index,
+                "latency_seconds": self.latency_seconds[index],
+                "successes": self.successes[index],
+                "failures": self.failures[index],
+            }
+            for index in range(len(self.providers))
+        ]
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        failures: list[str] = []
+        # Keep the configured priority until providers have real observations;
+        # afterwards, measured latency and failure rate guide the next choice.
+        eligible = [
+            index
+            for index, supported in enumerate(self.capabilities)
+            if not request.tools or not supported or "tools" in supported
+        ]
+        if not eligible:
+            raise ModelProviderError("No configured provider supports tool calling")
+        if not any(self.successes) and not any(self.failures):
+            order = eligible
+        else:
+            order = sorted(
+                eligible,
+                key=lambda index: (
+                    self.failures[index] / max(1, self.failures[index] + self.successes[index]),
+                    self.latency_seconds[index]
+                    if self.latency_seconds[index] is not None
+                    else float("inf"),
+                    index,
+                ),
+            )
+        for position, index in enumerate(order):
+            provider = self.providers[index]
+            self.attempts += 1
+            started = time.monotonic()
+            try:
+                response = provider.complete(request)
+            except (ModelProviderError, OSError, TimeoutError) as exc:
+                elapsed = time.monotonic() - started
+                self.latency_seconds[index] = elapsed
+                self.failures[index] += 1
+                self._save_state()
+                failures.append(str(exc))
+                if position + 1 < len(order):
+                    self.failovers += 1
+                continue
+            elapsed = time.monotonic() - started
+            previous = self.latency_seconds[index]
+            self.latency_seconds[index] = (
+                elapsed if previous is None else previous * 0.7 + elapsed * 0.3
+            )
+            self.successes[index] += 1
+            self._save_state()
+            return response
+        reasons = "; ".join(reason for reason in failures if reason)
+        raise ModelProviderError(
+            "All configured model providers failed"
+            + (f": {reasons}" if reasons else "")
+        )
 
 
 class ScriptedModelProvider:

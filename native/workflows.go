@@ -106,13 +106,14 @@ type modelPlan struct {
 	escalate string
 }
 
-// An answerCheck is a step's `verify`: the call of the program's function,
-// and where it sees the answer under the step's name.
+// An answerCheck is a step's `verify`: the call of the program's function
+// or workflow, and where it sees the answer under the step's name.
 type answerCheck struct {
 	call        *StepCall
 	binding     string
 	environment *Scope
 	at          frame
+	depth       int
 }
 
 // checkpoint stops a run that is past its deadline.
@@ -361,7 +362,7 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 		}
 	}
 	if step.Verify != nil {
-		r.check = &answerCheck{step.Verify, step.Binding, environment, at}
+		r.check = &answerCheck{step.Verify, step.Binding, environment, at, depth}
 		defer func() { r.check = nil }()
 	}
 	if step.Learns {
@@ -379,7 +380,7 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 // judge gives an answer to the step's check, as _verify_check in
 // kosika/runtime.py does, and gives back the reason it is refused ("" when
 // it is fine) and the check's call as trace events.
-func (r *run) judge(answer Value) (string, []Value) {
+func (r *run) judge(answer Value) (string, Value) {
 	check := r.check
 	saved, had := check.environment.vars[check.binding]
 	check.environment.vars[check.binding] = answer
@@ -397,6 +398,35 @@ func (r *run) judge(answer Value) (string, []Value) {
 			arguments[arg.Name] = r.machine.eval(arg.Value, check.at)
 		}
 	})
+	if check.call.Kind == "workflow" {
+		// A check written as a workflow may reach the program's tools, so an
+		// answer can be held to what the engine says about it. It gives back
+		// a record of one field, the reasons as Text[], joined into the one
+		// reason a model is shown.
+		child := r.checker.workflows[check.call.Name]
+		saved := r.prefix
+		r.prefix = append([]string{}, r.stepScope...)
+		verdict, _ := r.workflowEvents(child, arguments, check.depth+1)
+		r.prefix = saved
+		reasons := []string{}
+		if record, ok := verdict.(*Record); ok && len(record.Keys) == 1 {
+			if values, ok := record.Fields[record.Keys[0]].([]Value); ok {
+				for _, value := range values {
+					if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
+						reasons = append(reasons, text)
+					}
+				}
+			}
+		}
+		// A workflow check is kept by what it said: a workflow call is not a
+		// function's two events, and it is the verdict that was asked for,
+		// not the tool calls it made on the way.
+		complaint := strings.Join(reasons, "; ")
+		checked := newRecord()
+		checked.set("workflow", check.call.Name)
+		checked.set("complaint", complaint)
+		return complaint, checked
+	}
 	decl, captured, funcs := r.machine.functions[check.call.Name], map[string]Value(nil), map[string]*FuncDecl(nil)
 	if value, bound := check.environment.lookup(check.call.Name); bound {
 		if closure, ok := value.(*Closure); ok {
@@ -415,6 +445,9 @@ func (r *run) judge(answer Value) (string, []Value) {
 		verdict = r.machine.invoke(decl, arguments, captured, funcs, 0)
 	}
 	text, _ := verdict.(string)
+	if gathered == nil {
+		return text, nil
+	}
 	return text, gathered
 }
 
@@ -425,7 +458,7 @@ type stepNote struct {
 	content     string
 	usage       Value
 	rejected    []Value
-	verified    []Value       // the step's check of the answer, when it has one
+	verified    Value         // the step's check of the answer, when it has one
 	evidence    *answerQuotes // the answer's quotes, for a step with evidence
 	votes       *Record       // how a voting step's answers fell
 	escalated   *Record       // why a stronger model was asked, when it was
@@ -517,7 +550,7 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 			returned.set("evidence", r.note.evidence.quotes)
 		}
 		if r.note.verified != nil {
-			returned.set("verified", eventList(r.note.verified))
+			returned.set("verified", r.note.verified)
 		}
 		if len(r.note.rejected) > 0 {
 			returned.set("rejected", r.note.rejected)
@@ -727,7 +760,7 @@ func boundName(model *ModelDecl) string {
 type answerNote struct {
 	content  string
 	rejected []Value
-	verified []Value
+	verified Value
 	evidence *answerQuotes
 }
 

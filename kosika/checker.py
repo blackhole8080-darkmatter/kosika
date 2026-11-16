@@ -1502,10 +1502,15 @@ def _check_verify(program: Program) -> None:
     A verified step is valid when the program is valid with the check
     written as an ordinary step straight after it, where the answer is in
     scope under the step's own name. The check must be a function that
-    returns Text, and only a model's answer can be checked this way.
+    returns Text, or a workflow that returns a record of one field, the
+    reasons as `Text[]`, so a check that needs a tool of the program (the
+    engine reading a file, say) can be written too. Only a model's answer
+    can be checked this way.
     """
 
     functions = {function.name: function for function in program.functions}
+    declared = {item.name: item for item in program.workflows}
+    records = {record.name: record for record in program.records}
     workflows = []
     for workflow in program.workflows:
         steps: list[Step] = []
@@ -1526,14 +1531,29 @@ def _check_verify(program: Program) -> None:
             checker = (
                 functions.get(step.verify.function_name)
                 if isinstance(step.verify, FunctionCall)
+                else declared.get(step.verify.workflow_name)
+                if isinstance(step.verify, WorkflowCall)
                 else None
             )
             if checker is None:
                 raise CheckError(
                     f"Step {step.name!r} cannot verify: the check must be a "
-                    "function declared in the program"
+                    "function or a workflow declared in the program"
                 )
-            if checker.output_type != "Text":
+            if isinstance(step.verify, WorkflowCall):
+                reasons = records.get(checker.output_type)
+                if (
+                    reasons is None
+                    or len(reasons.fields) != 1
+                    or reasons.fields[0].type_name != "Text[]"
+                ):
+                    raise CheckError(
+                        f"Step {step.name!r} cannot verify: workflow "
+                        f"{checker.name!r} must return a record of one field, "
+                        "the reasons as Text[], but returns "
+                        f"{checker.output_type!r}"
+                    )
+            elif checker.output_type != "Text":
                 raise CheckError(
                     f"Step {step.name!r} cannot verify: function "
                     f"{checker.name!r} must return Text, the reason the answer "

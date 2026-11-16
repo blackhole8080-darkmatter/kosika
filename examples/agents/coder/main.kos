@@ -161,6 +161,18 @@ tool read_file {
   output: FileText
 }
 
+// The start of a file, for a long one where only the beginning is needed.
+// A model shown a whole 2,000-line file spends its answer looking for the
+// one function it wanted; the start, and a read of the part it needs, is
+// cheaper and is read more carefully.
+tool peek_file {
+  source system "files"
+  operation: "peek"
+  access: observe
+  input: Where
+  output: FileText
+}
+
 tool find_text {
   source system "files"
   operation: "search"
@@ -257,9 +269,9 @@ agent writer {
 
 agent coder {
   model: engineer
-  can: [list_folder, read_file, find_text, write_file]
-  max_steps: 8
-  max_tool_calls: 16
+  can: [list_folder, read_file, peek_file, find_text, write_file]
+  max_steps: 24
+  max_tool_calls: 48
   check: plan_check
   instructions: "You are a careful programmer working in one project. It may be Python, Kosika, JavaScript or TypeScript: write in the language of the files that are there. You cannot see anything until you use a tool. First list the folder with path \".\". Read every file you will write before you write it; that includes the test file if one exists. Then request all your changes in one reply, one write_file for each file. write_file replaces the whole file, so its text must be the complete new file: every line that was there and should stay, plus what you add. A task that adds a function with a test needs two write_file calls: the source file with the new function added, and the test file with its old tests kept and the new test added. Import the new function in the test file. Change nothing the task does not need. Write only the files the task needs changed: to fix a bug, change the file with the bug and leave the tests as they are. When the program is Kosika and uses AI, tools and agents have one shape. A tool is declared, never written: tool find_line { source system \"files\" operation: \"search\" access: observe input: Query output: Hits } - all five parts, no body, no parentheses after its name, no -> return type, and input and output are records declared above it. An agent names the tools it may use: agent helper { model: think can: [find_line] max_steps: 4 }. A workflow reaches an agent with ask, as found = ask helper(q.text), and never calls a tool itself. A test scripts an observing tool with answers find_line: [{text: \"a line\"}]. After the changes, answer with what you did in summary, and an empty list in did."
 }
@@ -272,9 +284,9 @@ agent runner {
 // The builder of a website: one file a round.
 agent builder {
   model: engineer
-  can: [list_folder, read_file, write_file]
-  max_steps: 6
-  max_tool_calls: 10
+  can: [list_folder, read_file, peek_file, write_file]
+  max_steps: 10
+  max_tool_calls: 20
   check: plan_check
   instructions: "You are a web designer and front-end developer who builds modern, beautiful, professional websites with plain HTML, CSS and JavaScript: no frameworks, no build step and nothing loaded from the internet. Each request asks for one file. First list the folder with path \".\" and read the files the request names, so what you write fits what is there. Then call write_file once, for that one file, with its complete text: every line of it, finished, never cut short and never with a placeholder or a comment saying more goes here. Write real, specific words for the content, never lorem ipsum. After the file is written, answer with what you made in summary, and an empty list in did."
 }
@@ -566,6 +578,7 @@ fn kind_of(msg: Msg) -> Text {
   if text == "" or text == "help" { kind = "help" }
   else if text == "fix" or text == "try again" or text.starts_with("fix it") { kind = "fix" }
   else if text == "test" or text == "tests" or text == "run the tests" { kind = "test" }
+  else if text == "survey" or text == "selfdev" or text == "self-dev" { kind = "selfdev" }
   else if is_site_request(text) { kind = "site" }
   return kind
 }
@@ -894,7 +907,9 @@ fn own_words(task: Task) -> Text {
 fn pack_for(path: Text) -> Text {
   let name = path.lower().replace("\\", "/")
   if name.ends_with(".py") {
-    let house = if name.starts_with("kosika/") { " This is Kosika's reference engine: a built-in method is one Method(receiver, name, ((param, Type), ...), result type, function) in the METHODS table of builtin_methods.py, and a failure is a RuntimeError whose words say what was wrong in plain language." } else { "" }
+    let tests = if name.starts_with("tests/") { " These are tests of Kosika itself: a program Kosika refuses before it runs, such as a call with an argument of the wrong type, raises CheckError from check(), and a failure while it runs raises RuntimeError; test only what the request asks for; write a negative receiver in parentheses, (-3).is_even(), since -3.is_even() is -(3.is_even()); work out each expected value by hand before writing it; copy any helper such as value_of from the file shown as a pattern character for character, its doubled braces {{ }} in the f-strings included." } else { "" }
+    let engine_rule = if name.starts_with("kosika/") { " This is Kosika's reference engine: a built-in method is one Method(receiver, name, ((param, Type), ...), result type, function) in the METHODS table of builtin_methods.py, and a failure is a RuntimeError whose words say what was wrong in plain language." } else { "" }
+    let house = tests + engine_rule
     return "Python rules: keep the file's style, imports at the top, no print in a function that returns a value, and type hints only where the file already uses them." + house + "\n"
   }
   if name.ends_with(".go") {
@@ -1105,6 +1120,70 @@ fn near(text: Text, find: Text[]) -> Text {
   return "its line `" + best.take(120) + "` is in the file, but the lines with it are not as you wrote them. In the file they are:\n```\n" + real + "\n```"
 }
 
+// A line that names something others use: a definition, an import, a
+// constant, a registration. An edit must not drop one it was not asked to.
+fn names_something(line: Text) -> Bool {
+  let t = line.trim()
+  for start in ["import ", "from ", "def ", "class ", "func ", "const ", "var ", "type ", "fn ", "record ", "workflow ", "Method(", "m(\"", "export "] {
+    if t.starts_with(start) { return true }
+  }
+  // A Go import inside an import block: a quoted path alone on its line.
+  return t.starts_with("\"") and t.ends_with("\"") and not t.contains(" ") and t.length() > 2
+}
+
+// Why an edit takes away more than it may: a line naming something that the
+// REPLACE no longer has, or many more lines gone than come back. A small
+// model asked to add a method sometimes rewrites what is around it; this
+// stops such an edit before it reaches the file.
+fn overreach(find: Text[], put: Text[], n: Number) -> Text[] {
+  var kept: Text[] = []
+  for line in put { kept = kept.append(line.trim()) }
+  var gone: Text[] = []
+  for line in find {
+    let t = line.trim()
+    if not t.is_empty() and not kept.contains(t) { gone = gone.append(t) }
+  }
+  // A definition renamed or rewritten is a change; one that is gone, with
+  // nothing naming something in its place, was dropped.
+  var named_before = 0
+  for line in find {
+    if names_something(line) { named_before += 1 }
+  }
+  var named_after = 0
+  for line in put {
+    if names_something(line) { named_after += 1 }
+  }
+  if named_after < named_before {
+    for t in gone {
+      if names_something(t) {
+        return ["edit " + n.to_text() + " removes `" + t.take(100) + "`, which the task did not ask to remove; keep every line you are not asked to change exactly as it is, and put the new lines beside them"]
+      }
+    }
+  }
+  let added = put.length() - (find.length() - gone.length())
+  if gone.length() > 3 and gone.length() > added {
+    return ["edit " + n.to_text() + " takes away " + gone.length().to_text() + " lines and brings back fewer; change only the lines the task is about, copy the rest unchanged"]
+  }
+  return []
+}
+
+// The keys of a Go map literal, `"name": {...`, that the new text has twice
+// and the old did not: a method registered again beside itself.
+fn keys_twice_now(old: Text, now: Text) -> Text[] {
+  var found: Text[] = []
+  for line in now.split("\n") {
+    let t = line.trim()
+    if t.starts_with("\"") and t.contains("\": {") {
+      let key = t.split("\": {")[0] + "\""
+      let head = key + ": {"
+      if now.count(head) > 1 and old.count(head) <= 1 and not found.contains(key) {
+        found = found.append(key)
+      }
+    }
+  }
+  return found
+}
+
 // One edit applied to the text, or a problem saying why it was not.
 fn apply_one(text: Text, find: Text[], put: Text[], n: Number) -> Patched {
   let seek = find.join("\n")
@@ -1114,6 +1193,13 @@ fn apply_one(text: Text, find: Text[], put: Text[], n: Number) -> Patched {
   let times = text.count(seek)
   if times == 0 { return {text: text, problems: [label + "'s FIND is not in the file: " + near(text, find)]} }
   if times > 1 { return {text: text, problems: [label + "'s FIND is in " + times.to_text() + " places; give it more lines, so it is in one"]} }
+  let reach = overreach(find, put, n)
+  if not reach.is_empty() { return {text: text, problems: reach} }
+  // A file holding an empty shell the program wrote is changed only there:
+  // the model was asked for the shell's body, and nothing else in the file.
+  if text.contains(" is not written yet\")") and not seek.contains(" is not written yet\")") {
+    return {text: text, problems: [label + " changes lines outside the empty shell the program wrote; FIND only the line that says the method is not written yet (with a line or two around it), and replace it with the body"]}
+  }
   return {text: text.replace(seek, put.join("\n")), problems: []}
 }
 
@@ -1158,11 +1244,71 @@ fn patched(old: Text, answer: Text) -> Patched {
     problems = problems.concat(last.problems)
   }
   if n == 0 { problems = problems.append("there was no <<<<<<< FIND block in the answer") }
+  for line in repeated_now(old.replace("\r\n", "\n"), text) {
+    problems = problems.append("the edits repeat the line `" + line.take(100) + "`, which is already in the file; write each new line once and copy no line that is already there")
+  }
+  for key in keys_twice_now(old.replace("\r\n", "\n"), text) {
+    problems = problems.append("the edits add the key " + key + " a second time to a table that already has it (Go refuses a map with one key twice); it is already there, so add nothing for it")
+  }
   for name in twice_now(old.replace("\r\n", "\n"), text) {
     problems = problems.append("the edits define " + name + " a second time; it is already in the file, so leave it where it is and copy nothing that is already there")
   }
   if not problems.is_empty() { return {text: "", problems: problems} }
   return {text: if crlf { text.replace("\n", "\r\n") } else { text }, problems: []}
+}
+
+// A model shown a long file sometimes writes the new lines alone, with no
+// FIND around them: it has said what to add, only not where. When nothing
+// applied and the answer is code defining nothing the file already has, it
+// is added at the end, and the engine reads the result as it reads any edit.
+fn patched_or_added(old: Text, answer: Text) -> Patched {
+  let edits = patched(old, answer)
+  // An answer that wrote blocks was trying to edit, and an edit that does
+  // not apply is not a file to add: it goes back to the model instead.
+  if answer.contains("<<<<<<<") { return edits }
+  let said = edits.problems.join(" ")
+  if not (said.contains("there was no <<<<<<< FIND block") or said.contains("'s FIND is not in the file")) { return edits }
+  let code = without_fences(answer)
+  let names = defined(code)
+  if names.is_empty() { return edits }
+  let plain = old.replace("\r\n", "\n")
+  var already = ""
+  for name in names {
+    if already.is_empty() and heads(plain, name) > 0 { already = name }
+  }
+  if not already.is_empty() { return edits }
+  return {text: plain.trim() + "\n\n\n" + code + "\n", problems: []}
+}
+
+// A model's answer with the code fences off it: the fences are how it shows
+// text, not part of what it shows.
+fn without_fences(answer: Text) -> Text {
+  let kept = for line in answer.lines() where not line.trim().starts_with("```") { line }
+  return kept.join("\n").trim()
+}
+
+// What is wrong with a file the model wrote whole, before anything is
+// written: a lesson is kept only for an answer with nothing wrong with it,
+// so a file that drops what the old one had is asked for again, not
+// remembered and replayed.
+fn write_answer_problem(answer: FileText, old: Text) -> Text {
+  let code = without_fences(answer.text)
+  if code.is_empty() { return "the answer is empty" }
+  let plain = old.replace("\r\n", "\n")
+  var gone = ""
+  for name in defined(plain) {
+    if gone.is_empty() and heads(code, name) == 0 { gone = name }
+  }
+  if not gone.is_empty() { return "the answer drops " + gone + ", which the file has now; every line that should stay must stay" }
+  return ""
+}
+
+// What is wrong with an edit answer before it is applied: it changes the
+// file as it is now, or it is asked for again and not learned.
+fn edit_answer_problem(answer: FileText, old: Text) -> Text {
+  let edits = patched_or_added(old, answer.text)
+  if edits.problems.is_empty() { return "" }
+  return "the answer does not apply to the file: " + edits.problems.take(3).join("; ")
 }
 
 fn no_problems() -> Engine {
@@ -1186,16 +1332,34 @@ fn twice_now(old: Text, new: Text) -> Text[] {
   return twice
 }
 
+// Long lines a change leaves in a file more often than before, where there
+// are now two or more: a registration such as Method("Text", "x", ...) or
+// an existing line written out a second time.
+fn repeated_now(old: Text, new: Text) -> Text[] {
+  let before = old.lines()
+  let after = new.lines()
+  var repeated: Text[] = []
+  for line in after.unique() {
+    let plain = line.trim()
+    // Only a registration or a line at the left margin: two functions
+    // may well end with the same return line.
+    let kind = plain.starts_with("Method(") or plain.starts_with("m(\"") or (line.length() > 0 and not line.starts_with(" ") and not line.starts_with("	"))
+    if plain.length() >= 25 and kind and not repeated.contains(line) {
+      let now = after.count(line)
+      if now > 1 and now > before.count(line) { repeated = repeated.append(line) }
+    }
+  }
+  return repeated.take(3)
+}
+
 // How many times a text begins a definition of a name at the left margin.
 fn heads(text: Text, name: Text) -> Number {
-  let lines = "
-" + text
+  // "\n" written as an escape: a line break inside the quotes would become
+  // "\r\n" in a checkout that turns line endings into Windows ones.
+  let lines = "\n" + text
   var count = 0
   for word in ["def ", "class ", "fn ", "func ", "record ", "workflow "] {
-    count += lines.count("
-" + word + name + "(") + lines.count("
-" + word + name + " ") + lines.count("
-" + word + name + ":")
+    count += lines.count("\n" + word + name + "(") + lines.count("\n" + word + name + " ") + lines.count("\n" + word + name + ":")
   }
   return count
 }
@@ -1484,7 +1648,7 @@ workflow get_review(task: Task, got: Proposed) -> Reviewed {
 }
 
 workflow judge_review(read: Reviewed) -> Choice {
-  judged = classify review_question(read) into ["problem", "fine"] using reader otherwise {label: "unclear", confidence: 0}
+  judged = classify review_question(read) into ["problem", "fine"] using reader learn by review_question(read) otherwise {label: "unclear", confidence: 0}
 }
 
 // The author's second answer, after the reviewer's remarks, is written if
@@ -1617,7 +1781,7 @@ workflow draft_one(one: One) -> Drafted {
 
 workflow write_one(job: Editing) -> Drafted {
   asked = scribe_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure)
-  code  = use_model scribe(asked.text) retry 1 learn by asked.text otherwise {text: ""}
+  code  = use_model scribe(asked.text) verify call whole_check(job, code) retry 2 learn by asked.text otherwise {text: ""}
   // A whole file is read by the engine before anything else sees it: a
   // Kosika file must check and pass its own tests, a Python one must parse.
   // What the engine says goes back to the model, word for word, twice at
@@ -1649,7 +1813,7 @@ record Again { job: Editing before: FileText }
 
 workflow write_again(again: Again) -> FileText {
   asked = scribe_task(again.job.one.task, again.job.one.path, again.job.old, again.job.one.drafted, engine_failure(again.job.wrong, again.before.text))
-  code  = use_model scribe(asked.text) retry 1 otherwise {text: ""}
+  code  = use_model scribe(asked.text) verify call whole_check(again.job, code) retry 1 learn by asked.text otherwise {text: ""}
   read  = call whole_read(again.job, code)
   fixed = match read.problems.is_empty() or code.text.trim().is_empty() {
     case true { best_of(code, again.before) }
@@ -1659,7 +1823,7 @@ workflow write_again(again: Again) -> FileText {
 
 workflow write_last(again: Again) -> FileText {
   asked = scribe_task(again.job.one.task, again.job.one.path, again.job.old, again.job.one.drafted, engine_failure(again.job.wrong, again.before.text))
-  code  = use_model scribe(asked.text) retry 1 otherwise {text: ""}
+  code  = use_model scribe(asked.text) verify call whole_check(again.job, code) retry 1 learn by asked.text otherwise {text: ""}
   fixed = best_of(code, again.before)
 }
 
@@ -1667,8 +1831,8 @@ workflow write_last(again: Again) -> FileText {
 // Edits that are not are sent back once, with what was wrong with them.
 workflow edit_one(job: Editing) -> Drafted {
   asked  = edit_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure, [])
-  answer = use_model scribe(asked.text) retry 1 otherwise {text: ""}
-  edited = patched(job.old, answer.text)
+  answer = use_model scribe(asked.text) verify call edit_check(job, answer) retry 1 learn by asked.text otherwise {text: ""}
+  edited = patched_or_added(job.old, answer.text)
   first  = call engine_reads(job, edited)
   fixed  = match first.problems.is_empty() {
     case true { kept_patch(first) }
@@ -1679,8 +1843,8 @@ workflow edit_one(job: Editing) -> Drafted {
 
 workflow edit_again(job: Editing) -> Patched {
   asked  = edit_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure, job.wrong)
-  answer = use_model scribe(asked.text) retry 1 otherwise {text: ""}
-  edited = patched(job.old, answer.text)
+  answer = use_model scribe(asked.text) verify call edit_check(job, answer) retry 1 learn by asked.text otherwise {text: ""}
+  edited = patched_or_added(job.old, answer.text)
   result = call engine_reads(job, edited)
 }
 
@@ -1697,6 +1861,37 @@ workflow engine_reads(job: Editing, edits: Patched) -> Patched {
 
 workflow engine_on(job: Editing, edits: Patched) -> Engine {
   read = execute helper.code_check(job.one.task.text, [{path: job.one.path, text: edits.text, before: job.old, exists: true}]) otherwise {problems: []}
+}
+
+// A written file is learned only when the engine reads it: a lesson is an
+// answer another run will trust, so a file that does not parse, or that
+// drops what was already there, is refused here and asked for again.
+workflow whole_check(job: Editing, code: FileText) -> Engine {
+  said = write_answer_problem(code, job.old)
+  read = match said.is_empty() {
+    case true { call whole_engine(job, code) }
+    case _ { no_problems() }
+  }
+  verdict = check_engine(said, read)
+}
+
+// What is wrong with an answer, from its own check and from the engine: a
+// check gives the reasons it would put right, and none when it is fine.
+fn check_engine(said: Text, read: Engine) -> Engine {
+  if said.is_empty() { return {problems: read.problems.take(4)} }
+  return {problems: [said]}
+}
+
+// The same for an edit: it must apply, and the file it makes must be one
+// the engine reads, before the answer is kept.
+workflow edit_check(job: Editing, answer: FileText) -> Engine {
+  edits = patched_or_added(job.old, answer.text)
+  said  = edit_answer_problem(answer, job.old)
+  read  = match edits.text.is_empty() {
+    case true { no_problems() }
+    case _ { call engine_on(job, edits) }
+  }
+  verdict = check_engine(said, read)
 }
 
 // The tests fail: the file they point at is written again, shown what they
@@ -1724,8 +1919,28 @@ workflow mend_last(task: Task, drafted: Drafted, before: Result) -> Result {
   require approval
 }
 
+// Where a task lives, worked out by Kosika from the folder itself before
+// the model is asked: the files, the symbols in them and the lines worth
+// reading. It changes nothing and needs one approval, because it starts
+// Python. A model with a map reads four files; a model without one reads
+// twenty and still misses the one that mattered.
+workflow survey_folder(task: Task) -> Note {
+  ran  = execute runner.run_python(["-m", "kosika.cli", "context", ".", "--task", task.text, "--budget", "8000"])
+  note = noted(if ran.exit_code == 0 { ran.stdout } else { "" })
+  require approval
+}
+
+// The task with that map in front of it, for the model only: what is
+// reported, remembered and later repaired is still the task's own words.
+fn with_brief(task: Task, found: Text) -> Task {
+  if found.trim().is_empty() { return task }
+  return {text: task.text + "\n\nKosika read the folder and says where this task lives. Read these places before you write anything, and use peek_file for a long file rather than reading all of it:\n" + found.take(7000)}
+}
+
 workflow do_it_myself(task: Task) -> Result {
-  first  = ask coder(task.text) otherwise {summary: "", did: []}
+  found  = call survey_folder(task)
+  briefed = with_brief(task, found.text)
+  first  = ask coder(briefed.text) otherwise {summary: "", did: []}
   wrote  = wrote_something(first)
   again  = pushed(task)
   // A model sometimes answers as if it had done the work without asking
@@ -1829,8 +2044,8 @@ fn plain_type(t: Text) -> Text {
 // The line goes before the first one-line Method of the same kind, so it
 // sits among its own.
 fn registered(text: Text, asked: MethodAsked) -> Text {
-  let plain = text.replace("\r\n", "\n")
-  if plain.contains("\"" + asked.name + "\",") { return text }
+  let plain = without_stray(text.replace("\r\n", "\n"), asked.name)
+  if in_table(plain, asked.name) { return text }
   let head = "def _" + asked.name + "("
   let at = plain.index_of(head).or(default: -1)
   if at < 0 { return text }
@@ -1856,6 +2071,32 @@ fn registered(text: Text, asked: MethodAsked) -> Text {
   return if text.contains("\r\n") { now.replace("\n", "\r\n") } else { now }
 }
 
+// Where the METHODS table begins and ends in builtin_methods.py: from its
+// first line to the closing parenthesis at the left margin after it.
+fn table_span(plain: Text) -> Number[] {
+  let start = plain.index_of("\nMETHODS").or(default: -1)
+  if start < 0 { return [-1, -1] }
+  let close = plain.drop(start).index_of("\n)\n").or(default: -1)
+  return [start, if close < 0 { -1 } else { start + close }]
+}
+
+// The method's Method line is inside the table, where Kosika reads it.
+fn in_table(plain: Text, name: Text) -> Bool {
+  let span = table_span(plain)
+  let at = plain.index_of("\"" + name + "\",").or(default: -1)
+  return at >= 0 and span[0] >= 0 and at > span[0] and at < span[1]
+}
+
+// The file without a Method line for the name that sits outside the table,
+// where a model sometimes leaves it: Kosika never reads it there, and the
+// method looks registered when it is not.
+fn without_stray(plain: Text, name: Text) -> Text {
+  if in_table(plain, name) { return plain }
+  let lines = plain.split("\n")
+  let kept = for line in lines where not (line.trim().starts_with("Method(") and line.contains("\"" + name + "\",")) { line }
+  return kept.join("\n")
+}
+
 fn registered_work(asked: MethodAsked) -> Work {
   return {summary: "Registered " + asked.name + " in the METHODS table, from its function's signature.", did: ["save_all kosika/builtin_methods.py", "save_all tests/test_" + asked.name + ".py"]}
 }
@@ -1864,9 +2105,17 @@ fn after_registering(tried: Result, report: Result) -> Result {
   return {text: tried.text + "\n\nThe method was written but not registered, so I registered it in the METHODS table myself and ran the tests again:\n" + report.text, last: report.last}
 }
 
-fn python_part(asked: MethodAsked) -> Task {
+fn python_part(asked: MethodAsked, shell: Text) -> Task {
   let table = if asked.kind == "array" { "beside the other ANY_ARRAY methods" } else { "beside the other \"" + asked.kind + "\" methods" }
-  return {text: asked.text + ". Do it in kosika/builtin_methods.py, as one Method in the METHODS table " + table + ", with a helper function above the table only if it needs more than one line. Write tests for it in tests/test_" + asked.name + ".py in the style of tests/test_short_methods.py, running small Kosika programs that call it"}
+  let tests = if examples_of(asked.text).is_empty() { tests_wanted(asked) } else { "The tests for it are already written, from the request's examples, in a file of their own: write no tests, only the method, so that they pass" }
+  if shell.starts_with("wrote def _") {
+    return {text: asked.text + ". In kosika/builtin_methods.py the program has already " + shell.trim() + ". Write the body of _" + asked.name + ": replace its one line `raise RuntimeError(\"" + asked.name + " is not written yet\")` with the code, and change nothing else in the file. " + tests}
+  }
+  return {text: asked.text + ". Do it in kosika/builtin_methods.py, as one Method in the METHODS table " + table + ", with a helper function above the table only if it needs more than one line. " + tests}
+}
+
+fn tests_wanted(asked: MethodAsked) -> Text {
+  return "Write tests for it in tests/test_" + asked.name + ".py in the style of tests/test_short_methods.py, running small Kosika programs that call it. Test only calls that work and the values they give, three to six of them, edge cases included; write no test of an error or a wrong type, and no helper the method does not use"
 }
 
 // The lines of the Python engine that define the method, which the Go one
@@ -1887,7 +2136,8 @@ fn python_lines(text: Text, name: Text) -> Text {
 fn go_part(asked: MethodAsked, python: Text) -> Task {
   let maps = if asked.kind == "Text" { "textMethods" } else { if asked.kind == "Number" { "numberMethods" } else { if asked.kind == "array" { "listMethods" } else { "the map of " + asked.kind + " methods" } } }
   let shown = if python.trim().is_empty() { "" } else { " It must give exactly what the Python engine gives, which is:\n```\n" + python + "\n```" }
-  return {text: "add the " + asked.kind + " method " + asked.name + " to native/methods.go in " + maps + ", beside the methods like it, and declare its type in native/types.go beside the other m(\"" + asked.kind + "\", ...) lines." + shown}
+  let reads = if asked.kind == "Text" { "textOf(r) is the text" } else { "toFloat(r) is the number as a float64, and r.(*big.Int) is it when it is whole" }
+  return {text: "in native/methods.go, the entry \"" + asked.name + "\" in " + maps + " is an empty shell the program wrote; it is already declared in native/types.go. Write its body: replace the two lines `runFail(\"" + asked.name + " is not written yet\")` and `return nil` with the code, and change nothing else. In the body " + reads + ", the arguments are a[0], a[1] in order (textOf(a[0]) for a Text, toFloat(a[0]) for a Number), and you return a Go string, bool, float64 or *big.Int (bigInt(n) makes one from an int)." + shown}
 }
 
 fn docs_part(asked: MethodAsked) -> Task {
@@ -1897,10 +2147,438 @@ fn docs_part(asked: MethodAsked) -> Task {
 // Calls the new method on sample values in both engines and compares what
 // they give: the one check that shows the Go engine does what the Python
 // one does, not just that it compiles. A method that takes arguments is
-// skipped, as there are no samples for what it takes.
+// called with sample arguments too, a few of each type it takes, and a
+// call that fails must fail in both engines.
 fn agree_script() -> Text {
-  return "import re, subprocess, sys, tempfile, os\nname, kind = sys.argv[1], sys.argv[2]\nsource = open('kosika/builtin_methods.py', encoding='utf-8').read()\nfound = re.search(r'Method\\(\\s*\"' + kind + r'\",\\s*\"' + name + r'\",\\s*\\((.*?)\\),\\s*\"([^\"]+)\"', source, re.S)\nif not found:\n    print('the Python engine has no Method line for ' + kind + ' ' + name)\n    sys.exit(1)\nif found.group(1).strip():\n    print('skipped: ' + name + ' takes arguments, so no sample call is made')\n    sys.exit(0)\nresult = found.group(2)\nsamples = {'Text': ['\"\"', '\"abc\"', '\" 12 \"', '\"0\"', '\"Hello World\"'], 'Number': ['0', '-2.5', '7', '1000000'], 'Bool': ['true', 'false']}.get(kind)\nif samples is None:\n    print('skipped: no samples for ' + kind)\n    sys.exit(0)\nfields = ' '.join('v%d: %s' % (i, result) for i in range(len(samples)))\nvalues = ', '.join('v%d: (%s).%s()' % (i, s, name) for i, s in enumerate(samples))\nprogram = 'record Out { ' + fields + ' }\\nfn f() -> Out {\\n  return {' + values + '}\\n}\\nworkflow main() -> Out { out = f() }\\n'\nfolder = tempfile.mkdtemp()\npath = os.path.join(folder, 'agree.kos')\nopen(path, 'w', encoding='utf-8').write(program)\npy = subprocess.run([sys.executable, '-m', 'kosika.cli', 'run', path], capture_output=True, text=True, cwd=folder, env=dict(os.environ, PYTHONPATH=os.getcwd()))\ngo = subprocess.run(['go', '-C', os.path.join(os.getcwd(), 'native'), 'run', '.', 'run', path], capture_output=True, text=True, cwd=folder)\nfirst = lambda ran: (ran.stdout.strip().splitlines() or [ran.stderr.strip()[-300:]])[0]\nprint('Python engine: ' + first(py))\nprint('Go engine:     ' + first(go))\nsys.exit(0 if py.returncode == 0 and go.returncode == 0 and first(py) == first(go) else 1)\n"
+  return "import itertools, os, re, subprocess, sys, tempfile\nname, kind = sys.argv[1], sys.argv[2]\nsource = open('kosika/builtin_methods.py', encoding='utf-8').read()\nfound = re.search(r'Method\\(\\s*\"' + kind + r'\",\\s*\"' + name + r'\",\\s*\\((.*?)\\),\\s*\"([^\"]+)\"', source, re.S)\nif not found:\n    print('the Python engine has no Method line for ' + kind + ' ' + name)\n    sys.exit(1)\nparams = re.findall(r'\\(\\s*\"(\\w+)\",\\s*\"([^\"]+)\"\\s*\\)', found.group(1))\nresult = found.group(2)\nvalues = {'Text': ['\"\"', '\"abc\"', '\" 12 \"', '\"banana\"', '\"Hello World\"'], 'Number': ['0', '-2.5', '7', '3'], 'Bool': ['true', 'false']}\nreceivers = values.get(kind)\nchoices = [values.get(t) for _, t in params]\nif receivers is None or None in choices:\n    print('skipped: no samples for ' + kind + ' or one of its parameters')\n    sys.exit(0)\nargument_samples = {'Text': ['\"a\"', '\"an\"', '\"zz\"', '\"\"'], 'Number': ['0', '1', '2'], 'Bool': ['true']}\ncombos = list(itertools.product(*[argument_samples[t] for _, t in params]))[:6] or [()]\ncalls = []\nfor receiver in receivers:\n    for combo in combos:\n        args = ', '.join(f'{p}: {v}' for (p, _), v in zip(params, combo))\n        calls.append(f'({receiver}).{name}({args})')\nfolder = tempfile.mkdtemp()\nengine = os.path.join(folder, 'kosika-native.exe' if os.name == 'nt' else 'kosika-native')\nbuilt = subprocess.run(['go', '-C', os.path.join(os.getcwd(), 'native'), 'build', '-o', engine, '.'], capture_output=True, text=True)\nif built.returncode != 0:\n    print('the Go engine does not build: ' + built.stderr[-1500:])\n    sys.exit(1)\n\n\ndef run_both(call):\n    program = 'record Out { v: ' + result + ' }\\nfn f() -> Out {\\n  return {v: ' + call + '}\\n}\\nworkflow main() -> Out { out = f() }\\n'\n    path = os.path.join(folder, 'agree.kos')\n    open(path, 'w', encoding='utf-8').write(program)\n    py = subprocess.run([sys.executable, '-m', 'kosika.cli', 'run', path], capture_output=True, text=True, cwd=folder,\n                        env=dict(os.environ, PYTHONPATH=os.getcwd()))\n    go = subprocess.run([engine, 'run', path], capture_output=True, text=True, cwd=folder)\n    said = lambda ran: (ran.stdout.strip().splitlines() or ['FAILED'])[0] if ran.returncode == 0 else 'FAILED'\n    return said(py), said(go)\n\n\napart = 0\nfor call in calls:\n    py, go = run_both(call)\n    same = py == go\n    apart += 0 if same else 1\n    print(('same  ' if same else 'APART ') + call + '  python: ' + py + '  go: ' + go)\nsys.exit(0 if apart == 0 else 1)\n"
 }
+
+// ---------------------------------------------------------------- examples
+//
+// A request may end with examples, each a call and the value it gives, in
+// backticks: `examples: `"x".surround("<", ">")` is `"<x>"`, `"".surround("a", "b")` is `"ab"``.
+// The program writes the tests from them, exactly, so a small model is never
+// asked to invent what the method should give: it only writes the body.
+
+record Example { call: Text value: Text }
+
+fn examples_of(text: Text) -> Example[] {
+  let at = text.lower().index_of("examples:").or(default: -1)
+  if at < 0 { return [] }
+  let spans = text.drop(at).split("`")
+  var found: Example[] = []
+  for i in 0 until spans.length() {
+    if i % 4 == 1 and i + 2 < spans.length() {
+      let call = spans[i].trim()
+      let value = spans[i + 2].trim()
+      if not call.is_empty() and not value.is_empty() { found = found.append({call: call, value: value}) }
+    }
+  }
+  return found
+}
+
+// A Kosika value as Python writes it.
+fn py_value(value: Text) -> Text {
+  if value == "true" { return "True" }
+  if value == "false" { return "False" }
+  return value
+}
+
+// A Kosika call as a Python string literal.
+fn py_quoted(call: Text) -> Text {
+  return "'" + call.replace("\\", "\\\\").replace("'", "\\'") + "'"
+}
+
+fn examples_test(asked: MethodAsked, sig: Signature, examples: Example[]) -> Text {
+  let head = "\"\"\"The " + asked.kind + " method " + asked.name + ", tested on the examples its request gave.\"\"\"\n\nfrom __future__ import annotations\n\nimport unittest\nfrom typing import Any\n\nfrom kosika.checker import check\nfrom kosika.parser import parse\nfrom kosika.runtime import run\n\n\ndef value_of(expression: str, type_name: str) -> Any:\n    source = (\n        f\"record Out {{ value: {type_name} }}\\n\"\n        f\"fn f() -> Out {{\\nreturn {{value: {expression}}}\\n}}\\n\"\n        \"workflow main() -> Out { out = f() }\\n\"\n    )\n    program = parse(source)\n    check(program)\n    return run(program, \"main\", None, inputs={})[\"value\"]\n\n\nclass ExampleTests(unittest.TestCase):\n    def test_the_examples_give_what_the_request_says(self) -> None:\n"
+  var lines: Text[] = []
+  for e in examples {
+    lines = lines.append("        self.assertEqual(value_of(" + py_quoted(e.call) + ", \"" + sig.result + "\"), " + py_value(e.value) + ")")
+  }
+  return head + lines.join("\n") + "\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+}
+
+record ExamplesJob { asked: MethodAsked text: Text }
+
+workflow write_examples_test(job: ExamplesJob) -> Saved {
+  saved = match job.text.is_empty() {
+    case true { nothing_saved() }
+    case _ { call save_examples_test(job) }
+  }
+  require approval
+}
+
+// The examples' tests, kept as the program wrote them even if a model
+// wrote over them, then run; one mend when they fail, then run again.
+record Checking { asked: MethodAsked task: Task tried: Result }
+record Keeping { asked: MethodAsked text: Text now: Text }
+
+workflow examples_checked(job: Checking) -> Result {
+  now    = execute coder.read_file(examples_path(job.asked)) otherwise {text: ""}
+  kept   = call keep_examples_test({asked: job.asked, text: examples_text(job.asked, signature(job.asked)), now: now.text})
+  tested = call run_tests(examples_work(job.asked))
+  report = worked_on(job.task, examples_work(job.asked), tested)
+  fixed  = match report.last.passed {
+    case true { as_is(report) }
+    case _ { call fill_py({asked: job.asked, sig: signature(job.asked), failure: report.last.output}) }
+  }
+  later  = execute coder.read_file(examples_path(job.asked)) otherwise {text: ""}
+  again  = call keep_examples_test({asked: job.asked, text: examples_text(job.asked, signature(job.asked)), now: later.text})
+  final  = call run_tests(examples_work(job.asked))
+  result = after_examples(job.tried, worked_on(job.task, examples_work(job.asked), final))
+  require approval
+}
+
+workflow keep_examples_test(job: Keeping) -> Saved {
+  saved = match job.now == job.text {
+    case true { nothing_saved() }
+    case _ { call rewrite_examples_test(job) }
+  }
+  require approval
+}
+
+workflow rewrite_examples_test(job: Keeping) -> Saved {
+  saved = execute writer.save_all([{path: examples_path(job.asked), text: job.text, before: job.now, exists: not job.now.is_empty()}], "The tests from the request's examples, as the program wrote them.")
+  require approval
+}
+
+fn examples_path(asked: MethodAsked) -> Text {
+  return "tests/test_" + asked.name + ".py"
+}
+
+fn examples_work(asked: MethodAsked) -> Work {
+  return {summary: "The tests written from the request's examples.", did: ["save_all " + examples_path(asked)]}
+}
+
+fn after_examples(tried: Result, report: Result) -> Result {
+  return {text: tried.text + "\n\nThe tests written from the request's examples:\n" + report.text, last: report.last}
+}
+
+workflow save_examples_test(job: ExamplesJob) -> Saved {
+  saved = execute writer.save_all([{path: "tests/test_" + job.asked.name + ".py", text: job.text, before: "", exists: false}], "Tests for " + job.asked.name + ", written from the examples in the request.")
+  require approval
+}
+
+fn examples_text(asked: MethodAsked, sig: Signature) -> Text {
+  let examples = examples_of(asked.text)
+  if examples.is_empty() or not sig.ok { return "" }
+  return examples_test(asked, sig, examples)
+}
+
+// ---------------------------------------------------------------- bodies
+//
+// When the program has written an empty function, the model is asked for
+// its body alone, as plain code, and the program puts it in place. A small
+// model that writes a right body often cannot write an edit that applies to
+// the file; with no edit to write, that cannot fail.
+
+record Filling { asked: MethodAsked sig: Signature failure: Text }
+record BodySave { path: Text old: Text now: Text name: Text }
+record GoAgain { asked: MethodAsked fill: Bool python: Text agreed: Ran }
+
+fn py_fillable(before: Text, asked: MethodAsked, sig: Signature) -> Bool {
+  return not examples_of(asked.text).is_empty() and py_shelled(before, asked, sig) != before
+}
+
+fn go_fillable(before: Text, asked: MethodAsked) -> Bool {
+  let sig = signature(asked)
+  return sig.ok and go_shelled(before, asked, sig) != before
+}
+
+fn indent_of(line: Text) -> Number {
+  return line.length() - line.trim_start().length()
+}
+
+// The answer without the lines of a ``` fence around it.
+fn unfenced_lines(answer: Text) -> Text[] {
+  let lines = answer.replace("\r\n", "\n").split("\n")
+  let kept = for line in lines where not line.trim().starts_with("```") { line }
+  return kept
+}
+
+// The lines moved left as far as they go together, then indented by `pad`,
+// with no empty lines at either end.
+fn reindented(lines: Text[], pad: Text) -> Text[] {
+  var least = -1
+  for line in lines {
+    if not line.trim().is_empty() {
+      let n = indent_of(line.replace("\t", "    "))
+      if least < 0 or n < least { least = n }
+    }
+  }
+  if least < 0 { return [] }
+  var out: Text[] = []
+  for line in lines {
+    let flat = line.replace("\t", "    ").trim_end()
+    out = out.append(if flat.is_empty() { "" } else { pad + flat.drop(least) })
+  }
+  var first = 0
+  var last = out.length() - 1
+  for i in 0 until out.length() {
+    if out[i].is_empty() and first == i { first = i + 1 }
+  }
+  for i in 0 until out.length() {
+    let j = out.length() - 1 - i
+    if out[j].is_empty() and last == j { last = j - 1 }
+  }
+  if first > last { return [] }
+  return out.drop(first).take(last - first + 1)
+}
+
+// The body a model wrote for a Python function: what follows its def line
+// when it wrote one, up to the next line at the left margin.
+fn py_body(answer: Text, name: Text) -> Text[] {
+  let lines = unfenced_lines(answer)
+  var at = -1
+  for i in 0 until lines.length() {
+    if at < 0 and lines[i].trim().starts_with("def _" + name + "(") { at = i }
+  }
+  if at < 0 { return reindented(lines, "    ") }
+  var body: Text[] = []
+  var open = true
+  for line in lines.drop(at + 1) {
+    if open and not line.trim().is_empty() and indent_of(line) == 0 { open = false }
+    if open { body = body.append(line) }
+  }
+  return reindented(body, "    ")
+}
+
+// builtin_methods.py with the function's body replaced by the model's; as
+// it was when there is no such function or no body in the answer.
+fn with_py_body(source: Text, asked: MethodAsked, answer: Text) -> Text {
+  let body = py_body(answer, asked.name)
+  if body.is_empty() { return source }
+  let plain = source.replace("\r\n", "\n")
+  let lines = plain.split("\n")
+  var at = -1
+  for i in 0 until lines.length() {
+    if at < 0 and lines[i].starts_with("def _" + asked.name + "(") { at = i }
+  }
+  if at < 0 { return source }
+  var end = lines.length()
+  for j in (at + 1) until lines.length() {
+    if end == lines.length() and not lines[j].trim().is_empty() and indent_of(lines[j]) == 0 { end = j }
+  }
+  let now = lines.take(at + 1).concat(body).concat(["", ""]).concat(lines.drop(end)).join("\n")
+  return if source.contains("\r\n") { now.replace("\n", "\r\n") } else { now }
+}
+
+// The body a model wrote for a Go method entry: what is inside its func
+// when it wrote the func line, else all of it.
+fn go_body(answer: Text) -> Text[] {
+  let lines = unfenced_lines(answer)
+  var at = -1
+  for i in 0 until lines.length() {
+    if at < 0 and lines[i].contains("func(r Value, a []Value) Value {") { at = i }
+  }
+  if at < 0 { return reindented(lines, "\t\t") }
+  var body: Text[] = []
+  var open = true
+  for line in lines.drop(at + 1) {
+    let t = line.trim()
+    if open and (t == "}}," or t == "}}" or (t == "}" and indent_of(line) <= indent_of(lines[at]))) { open = false }
+    if open { body = body.append(line) }
+  }
+  return reindented(body, "\t\t")
+}
+
+fn with_go_body(methods: Text, asked: MethodAsked, answer: Text) -> Text {
+  let body = go_body(answer)
+  if body.is_empty() { return methods }
+  let plain = methods.replace("\r\n", "\n")
+  let lines = plain.split("\n")
+  var at = -1
+  for i in 0 until lines.length() {
+    if at < 0 and lines[i].starts_with("\t\"" + asked.name + "\": {") { at = i }
+  }
+  if at < 0 { return methods }
+  var end = -1
+  for j in (at + 1) until lines.length() {
+    if end < 0 and lines[j] == "\t}}," { end = j }
+  }
+  if end < 0 { return methods }
+  let now = lines.take(at + 1).concat(body).concat(lines.drop(end)).join("\n")
+  return if methods.contains("\r\n") { now.replace("\n", "\r\n") } else { now }
+}
+
+fn examples_said(asked: MethodAsked) -> Text {
+  var said: Text[] = []
+  for e in examples_of(asked.text) { said = said.append("  " + e.call + " gives " + e.value) }
+  return if said.is_empty() { "" } else { "\nIn Kosika these must hold:\n" + said.join("\n") + "\n" }
+}
+
+fn failure_said(failure: Text) -> Text {
+  return if failure.trim().is_empty() { "" } else { "\nThe last body you wrote did not pass. What the check said:\n" + failure.take(1500) + "\nWrite the body again so that it passes.\n" }
+}
+
+fn py_body_task(job: Filling) -> Task {
+  var names: Text[] = [receiver_name(job.asked.kind)]
+  for p in job.sig.params { names = names.append(p.name) }
+  return {text: "Write the body of one Python function in Kosika's Python engine:\n\ndef _" + job.asked.name + "(" + names.join(", ") + "):\n\nIt is the " + job.asked.kind + " method " + job.asked.name + ". What it does: " + job.asked.text.split("; examples:").first().or(job.asked.text) + "\n" + names[0] + " is the value the method is called on (a Python " + (if job.asked.kind == "Text" { "str" } else { if job.asked.kind == "Number" { "int or float" } else { "value" } }) + "); the other parameters are its arguments in order. Return a Python " + (if job.sig.result == "Text" { "str" } else { if job.sig.result == "Bool" { "bool" } else { if job.sig.result == "Number" { "int or float" } else { "value" } } }) + ". To refuse a call, raise RuntimeError with a short message.\n" + examples_said(job.asked) + failure_said(job.failure) + "\nAnswer with only the body: the indented lines that go under the def line. No def line, no imports, no explanation."}
+}
+
+fn go_body_task(job: Filling, python: Text) -> Task {
+  let reads = if job.asked.kind == "Text" { "textOf(r) is the text" } else { "toFloat(r) is the number as a float64, and r.(*big.Int) is it when it is whole" }
+  return {text: "Write the body of one Go function in Kosika's Go engine, the method " + job.asked.name + " in native/methods.go:\n\nfunc(r Value, a []Value) Value {\n\t// the body\n}\n\nIn the body " + reads + ", the arguments are a[0], a[1] in order (textOf(a[0]) for a Text, toFloat(a[0]) for a Number), and you return a Go string, bool, float64 or *big.Int (bigInt(n) makes one from an int). To refuse a call, runFail(\"a short message\") and then return nil. It must give exactly what the Python engine gives, which is:\n```python\n" + python + "\n```\n" + examples_said(job.asked) + failure_said(job.failure) + "\nAnswer with only the lines of the body. No func line, no imports, no explanation."}
+}
+
+fn agreed_result(asked: MethodAsked, ran: Ran) -> Result {
+  let said = ran.stdout.take(1500) + ran.stderr.take(500)
+  return {text: "I wrote the body of " + asked.name + " in the Go engine and compared the two engines on sample values:\n" + said, last: {task: asked.text, output: said, passed: ran.exit_code == 0, known: true}}
+}
+
+workflow fill_py(job: Filling) -> Result {
+  source = execute coder.read_file("kosika/builtin_methods.py") otherwise {text: ""}
+  asked  = py_body_task(job)
+  code   = use_model scribe(asked.text) retry 1 learn by asked.text otherwise {text: ""}
+  saved  = call save_body({path: "kosika/builtin_methods.py", old: source.text, now: with_py_body(source.text, job.asked, code.text), name: job.asked.name})
+  tested = call run_tests(examples_work(job.asked))
+  result = worked_on({text: job.asked.text}, examples_work(job.asked), tested)
+  require approval
+}
+
+workflow fill_go(job: Filling) -> Result {
+  source = execute coder.read_file("kosika/builtin_methods.py") otherwise {text: ""}
+  table  = execute coder.read_file("native/methods.go") otherwise {text: ""}
+  asked  = go_body_task(job, python_lines(source.text, job.asked.name))
+  code   = use_model scribe(asked.text) retry 1 learn by asked.text otherwise {text: ""}
+  saved  = call save_body({path: "native/methods.go", old: table.text, now: with_go_body(table.text, job.asked, code.text), name: job.asked.name})
+  agreed = execute runner.run_python(agree_args(job.asked))
+  result = agreed_result(job.asked, agreed)
+  require approval
+}
+
+workflow go_once_more(job: GoAgain) -> Result {
+  result = match job.fill {
+    case true { call fill_go({asked: job.asked, sig: signature(job.asked), failure: job.agreed.stdout.take(1200) + job.agreed.stderr.take(400)}) }
+    case _ { call on_my_own(go_again(job.asked, job.python, job.agreed)) }
+  }
+  require approval
+}
+
+workflow save_body(job: BodySave) -> Saved {
+  saved = match job.now == job.old {
+    case true { nothing_saved() }
+    case _ { call write_body(job) }
+  }
+  require approval
+}
+
+workflow write_body(job: BodySave) -> Saved {
+  saved = execute writer.save_all([{path: job.path, text: job.now, before: job.old, exists: true}], "The body of " + job.name + ", written by the model in place of the empty one.")
+  require approval
+}
+
+// ---------------------------------------------------------------- shells
+//
+// The exact part of adding a method, done by the program in Kosika before a
+// model is asked: from the request's own signature, "name(p: T, ...)" and
+// "giving a T", an empty function and its Method line in the Python engine,
+// and its declaration and an empty entry in the Go one. The model then only
+// writes a body in place of the line that says it is not written yet.
+
+record MethodParam { name: Text type: Text }
+record Signature { ok: Bool params: MethodParam[] result: Text }
+
+fn signature(asked: MethodAsked) -> Signature {
+  let none: Signature = {ok: false, params: [], result: ""}
+  let open = asked.name + "("
+  var params: MethodParam[] = []
+  if asked.text.contains(open) {
+    let inner = asked.text.split(open).drop(1).join(open).split(")").first().or("")
+    for part in inner.split(",") {
+      let bit = part.trim()
+      if not bit.is_empty() {
+        if not bit.contains(":") { return none }
+        params = params.append({name: bit.split(":").first().or("").trim(), type: bit.split(":").drop(1).join(":").trim()})
+      }
+    }
+  }
+  var result = ""
+  for said in ["giving an ", "giving a "] {
+    if result.is_empty() and asked.text.contains(said) {
+      result = asked.text.split(said).drop(1).join(said).words().first().or("").trim_marks(".,;:")
+    }
+  }
+  if result.is_empty() and asked.text.contains("gives the text") { result = "Text" }
+  if result.is_empty() { return none }
+  return {ok: true, params: params, result: result}
+}
+
+fn not_written(name: Text) -> Text {
+  return name + " is not written yet"
+}
+
+fn receiver_name(kind: Text) -> Text {
+  if kind == "Text" { return "text" }
+  if kind == "Number" { return "number" }
+  return "flag"
+}
+
+fn py_method_line(asked: MethodAsked, sig: Signature) -> Text {
+  var types: Text[] = []
+  for p in sig.params { types = types.append("(\"" + p.name + "\", \"" + p.type + "\")") }
+  let tuple = if types.length() == 1 { "(" + types[0] + ",)" } else { "(" + types.join(", ") + ")" }
+  return "    Method(\"" + asked.kind + "\", \"" + asked.name + "\", " + tuple + ", \"" + sig.result + "\", _" + asked.name + "),"
+}
+
+// The Python engine with the empty function and its Method line, or the
+// source as it was when the method is there already or cannot be shelled.
+fn py_shelled(source: Text, asked: MethodAsked, sig: Signature) -> Text {
+  let table = "METHODS: tuple[Method, ...] = (\n"
+  if not sig.ok or not source.contains(table) { return source }
+  if source.contains("Method(\"" + asked.kind + "\", \"" + asked.name + "\"") { return source }
+  var names: Text[] = [receiver_name(asked.kind)]
+  for p in sig.params { names = names.append(p.name) }
+  let stub = "def _" + asked.name + "(" + names.join(", ") + "):\n    raise RuntimeError(\"" + not_written(asked.name) + "\")\n\n\n"
+  let with_stub = if source.contains("def _" + asked.name + "(") { source } else { source.replace(table, stub + table) }
+  return with_stub.replace(table, table + py_method_line(asked, sig) + "\n")
+}
+
+fn go_map(kind: Text) -> Text {
+  if kind == "Text" { return "textMethods" }
+  if kind == "Number" { return "numberMethods" }
+  return ""
+}
+
+// native/types.go with the method declared after the last line like it.
+fn go_typed(types: Text, asked: MethodAsked, sig: Signature) -> Text {
+  let mark = "\tm(\"" + asked.kind + "\", "
+  if not sig.ok or go_map(asked.kind).is_empty() or types.contains(mark + "\"" + asked.name + "\",") { return types }
+  var parts = ""
+  for p in sig.params { parts = parts + ", \"" + p.name + "\", \"" + p.type + "\"" }
+  let line = mark + "\"" + asked.name + "\", \"" + sig.result + "\"" + parts + "),"
+  let lines = types.split("\n")
+  var last = -1
+  for i in 0 until lines.length() {
+    if lines[i].starts_with(mark) { last = i }
+  }
+  if last < 0 { return types }
+  return lines.take(last + 1).concat([line]).concat(lines.drop(last + 1)).join("\n")
+}
+
+// native/methods.go with an empty entry at the top of the method's map.
+fn go_shelled(methods: Text, asked: MethodAsked, sig: Signature) -> Text {
+  let head = "var " + go_map(asked.kind) + " = map[string]method{\n"
+  if not sig.ok or go_map(asked.kind).is_empty() or not methods.contains(head) or methods.contains("\t\"" + asked.name + "\": {") { return methods }
+  var quoted: Text[] = []
+  for p in sig.params { quoted = quoted.append("\"" + p.name + "\"") }
+  let names = if quoted.is_empty() { "nil" } else { "[]string{" + quoted.join(", ") + "}" }
+  let shell = "\t\"" + asked.name + "\": {" + names + ", func(r Value, a []Value) Value {\n\t\trunFail(\"" + not_written(asked.name) + "\")\n\t\treturn nil\n\t}},\n"
+  return methods.replace(head, head + shell)
+}
+
+// What the program did, for the model's task: "" when it wrote no shell.
+fn shell_said(before: Text, after: Text, asked: MethodAsked, sig: Signature) -> Text {
+  if before == after { return "" }
+  var names: Text[] = [receiver_name(asked.kind)]
+  for p in sig.params { names = names.append(p.name) }
+  return "wrote def _" + asked.name + "(" + names.join(", ") + ") above the METHODS table and registered it: " + py_method_line(asked, sig).trim()
+}
+
+
+
+
 
 fn agree_args(asked: MethodAsked) -> Text[] {
   return ["-c", agree_script(), asked.name, asked.kind]
@@ -1930,7 +2608,21 @@ fn stopped_after(asked: MethodAsked, python: Result) -> Result {
 
 workflow kosika_method(task: Task) -> Result {
   asked  = method_asked(task)
-  tried  = call on_my_own(python_part(asked))
+  sig    = signature(asked)
+  before = execute coder.read_file("kosika/builtin_methods.py") otherwise {text: ""}
+  shell  = call write_py_shell({asked: asked, sig: sig, old: before.text})
+  tests  = call write_examples_test({asked: asked, text: examples_text(asked, sig)})
+  first  = python_part(asked, shell_said(before.text, py_shelled(before.text, asked, sig), asked, sig))
+  made   = match py_fillable(before.text, asked, sig) {
+    case true { call fill_py({asked: asked, sig: sig, failure: ""}) }
+    case _ { call on_my_own(first) }
+  }
+  // With examples, their tests are what decide: run them, and if they fail
+  // the model gets one try to mend the method.
+  tried  = match examples_text(asked, sig).is_empty() {
+    case true { as_is(made) }
+    case _ { call examples_checked({asked: asked, task: first, tried: made}) }
+  }
   // A small model often writes the method's function and never registers
   // it. Registering is exact work, so the program does it, from the
   // function's own signature, and runs the tests again.
@@ -1943,6 +2635,45 @@ workflow kosika_method(task: Task) -> Result {
     case _ { stopped_after(asked, python) }
   }
   require approval
+}
+
+// The files a shell changes, before and after.
+record PyShell { asked: MethodAsked sig: Signature old: Text }
+record GoShell { asked: MethodAsked sig: Signature types: Text methods: Text }
+
+workflow write_py_shell(job: PyShell) -> Saved {
+  now   = py_shelled(job.old, job.asked, job.sig)
+  saved = match now == job.old {
+    case true { nothing_saved() }
+    case _ { call save_py_shell({asked: job.asked, sig: job.sig, old: job.old}) }
+  }
+  require approval
+}
+
+workflow save_py_shell(job: PyShell) -> Saved {
+  saved = execute writer.save_all([{path: "kosika/builtin_methods.py", text: py_shelled(job.old, job.asked, job.sig), before: job.old, exists: true}], "An empty " + job.asked.name + " and its Method line, for the model to fill in.")
+  require approval
+}
+
+workflow write_go_shell(job: GoShell) -> Saved {
+  typed = go_typed(job.types, job.asked, job.sig)
+  saved = match typed == job.types {
+    case true { nothing_saved() }
+    case _ { call save_go_shell(job) }
+  }
+  require approval
+}
+
+workflow save_go_shell(job: GoShell) -> Saved {
+  saved = execute writer.save_all([
+    {path: "native/types.go", text: go_typed(job.types, job.asked, job.sig), before: job.types, exists: true},
+    {path: "native/methods.go", text: go_shelled(job.methods, job.asked, job.sig), before: job.methods, exists: true}
+  ], "Declares " + job.asked.name + " and writes an empty entry for it, for the model to fill in.")
+  require approval
+}
+
+fn nothing_saved() -> Saved {
+  return {count: 0}
 }
 
 workflow register_method(asked: MethodAsked, tried: Result) -> Result {
@@ -1969,13 +2700,19 @@ workflow save_registered(job: Registering) -> Result {
 
 workflow method_rest(asked: MethodAsked, python: Result) -> Result {
   source = execute coder.read_file("kosika/builtin_methods.py") otherwise {text: ""}
-  first  = call on_my_own(go_part(asked, python_lines(source.text, asked.name)))
+  types  = execute coder.read_file("native/types.go") otherwise {text: ""}
+  table  = execute coder.read_file("native/methods.go") otherwise {text: ""}
+  shell  = call write_go_shell({asked: asked, sig: signature(asked), types: types.text, methods: table.text})
+  first  = match go_fillable(table.text, asked) {
+    case true { call fill_go({asked: asked, sig: signature(asked), failure: ""}) }
+    case _ { call on_my_own(go_part(asked, python_lines(source.text, asked.name))) }
+  }
   agreed = execute runner.run_python(agree_args(asked))
   // The engines disagree, or the Go one has no such method: the Go part is
   // asked for once more, told what each engine said.
   go     = match agreed.exit_code == 0 {
     case true { as_is(first) }
-    case _ { call on_my_own(go_again(asked, python_lines(source.text, asked.name), agreed)) }
+    case _ { call go_once_more({asked: asked, fill: go_fillable(table.text, asked), python: python_lines(source.text, asked.name), agreed: agreed}) }
   }
   again  = execute runner.run_python(agree_args(asked))
   docs   = call on_my_own(docs_part(asked))
@@ -2223,6 +2960,21 @@ workflow new_site(msg: Msg) -> Result {
   require approval
 }
 
+// ---------------------------------------------------------------- self-development: Kosika on itself
+
+// Use the repository-aware coding loop for Kosika changes: it builds a code
+// map, proposes a complete change, runs checks, and repairs one failed pass.
+workflow selfdev(msg: Msg) -> Result {
+  task   = task_of(msg)
+  folder = execute helper.list_folder(".") otherwise {names: []}
+  result = match kosika_change(task, folder) {
+    case "method" { call kosika_method(task) }
+    case "std" { call kosika_std(task) }
+    case _ { call do_task(task) }
+  }
+  require approval
+}
+
 workflow new_task(msg: Msg) -> Result {
   task   = task_of(msg)
   folder = execute helper.list_folder(".") otherwise {names: []}
@@ -2260,17 +3012,18 @@ workflow only_test(msg: Msg) -> Result {
 workflow help(msg: Msg) -> Result {
   past   = recall journal under "me"
   last   = earlier(past)
-  result = nothing(last, "Give me one small task in this project, such as: add a function is_even to calc.py, with a test.\nI show you every file I will make or change before I do it, then I run the tests.\nOr ask for a website, such as: a one-page website for my bakery, with scroll animations. I build it in three rounds: the page, its style, its motion.\nfix: try again after failing tests\ntest: only run the tests")
+  result = nothing(last, "Give me one small task in this project, such as: add a function is_even to calc.py, with a test.\nI show you every file I will make or change before I do it, then I run the tests.\nOr ask for a website, such as: a one-page website for my bakery, with scroll animations. I build it in three rounds: the page, its style, its motion.\nfix: try again after failing tests\ntest: only run the tests\nsurvey: what Kosika's own tree says is unfinished\nselfdev: develop Kosika on itself when a hosted coding assistant is not available")
 }
 
 workflow main(msg: Msg) -> Said {
-  budget 30 model calls, 3600 seconds
+  budget 60 model calls, 3600 seconds
   kind   = kind_of(msg)
   result = match kind {
     case "help" { call help(msg) }
     case "fix" { call fix_last(msg) }
     case "test" { call only_test(msg) }
     case "site" { call new_site(msg) }
+    case "selfdev" { call selfdev(msg) }
     case _ { call new_task(msg) }
   }
   last   = last_of(result)
@@ -2280,6 +3033,52 @@ workflow main(msg: Msg) -> Said {
 }
 
 // ------------------------------------------------------------------ tests
+
+test "the program writes the shells of a new method from the request's own signature" {
+  asked: MethodAsked = {kind: "Text", name: "surround", text: "add a Text method surround(left: Text, right: Text) that gives the text with left before it and right after it"}
+  sig = signature(asked)
+  expect sig.ok
+  expect sig.result == "Text"
+  expect sig.params.length() == 2
+  py = "x = 1\n\nMETHODS: tuple[Method, ...] = (\n    Method(\"Text\", \"upper\", (), \"Text\", f),\n)\n"
+  shelled = py_shelled(py, asked, sig)
+  expect shelled.contains("def _surround(text, left, right):\n    raise RuntimeError(\"surround is not written yet\")")
+  expect shelled.contains("    Method(\"Text\", \"surround\", ((\"left\", \"Text\"), (\"right\", \"Text\")), \"Text\", _surround),")
+  expect py_shelled(shelled, asked, sig) == shelled
+  even: MethodAsked = {kind: "Number", name: "is_even", text: "add a Number method is_even() that says whether a whole number is even, giving a Bool; a number that is not whole gives false"}
+  expect signature(even).result == "Bool"
+  expect signature(even).params.is_empty()
+  types = "var t = []methodType{\n\tm(\"Text\", \"upper\", \"Text\"),\n\tm(\"Number\", \"floor\", \"Number\"),\n}\n"
+  typed = go_typed(types, asked, sig)
+  expect typed.contains("\tm(\"Text\", \"upper\", \"Text\"),\n\tm(\"Text\", \"surround\", \"Text\", \"left\", \"Text\", \"right\", \"Text\"),\n\tm(\"Number\"")
+  methods = "var textMethods = map[string]method{\n\t\"upper\": {nil, f},\n}\n"
+  expect go_shelled(methods, asked, sig).contains("\t\"surround\": {[]string{\"left\", \"right\"}, func(r Value, a []Value) Value {\n\t\trunFail(\"surround is not written yet\")")
+  vague: MethodAsked = {kind: "Text", name: "shout", text: "add a Text method shout that makes it loud"}
+  expect not signature(vague).ok
+  expect py_shelled(py, vague, signature(vague)) == py
+}
+
+test "an edit that drops an import or a definition it was not asked about is refused" {
+  bad = overreach(["import (", "\t\"sort\"", "\t\"strings\"", ")"], ["import (", "\t\"strings\"", ")"], 1)
+  expect bad.length() == 1
+  expect bad[0].contains("\"sort\"")
+  wide = overreach(["a = 1", "b = 2", "c = 3", "d = 4", "e = 5"], ["a = 1"], 2)
+  expect wide.length() == 1
+  ok = overreach(["x = 1", "y = 2"], ["x = 1", "z = 3", "y = 2"], 3)
+  expect ok.is_empty()
+  changed = overreach(["    return a"], ["    return a + b"], 4)
+  expect changed.is_empty()
+  renamed = overreach(["def a():"], ["def first():"], 5)
+  expect renamed.is_empty()
+  shelled = "def _f(text):\n    raise RuntimeError(\"f is not written yet\")\n\n\ndef _g(x):\n    return x\n"
+  inside = patched(shelled, "<<<<<<< FIND\n    raise RuntimeError(\"f is not written yet\")\n=======\n    return text\n>>>>>>> REPLACE")
+  expect inside.problems.is_empty()
+  outside = patched(shelled, "<<<<<<< FIND\n    return x\n=======\n    return x + 1\n>>>>>>> REPLACE")
+  expect outside.problems[0].contains("outside the empty shell")
+  go = "var m = map[string]method{\n\t\"surround\": {nil, f},\n}\n"
+  expect keys_twice_now(go, go.replace("}\n", "\t\"surround\": {nil, g},\n}\n")) == ["\"surround\""]
+  expect keys_twice_now(go, go).is_empty()
+}
 
 test "requests are understood" {
   expect kind_of({text: "add a function"}) == "task"
@@ -2689,6 +3488,29 @@ test "an edit that is not found once changes nothing, and says why" {
   expect patched(old, "def a(): pass").problems == ["there was no <<<<<<< FIND block in the answer"]
 }
 
+test "new lines written without a FIND are added to the end of the file" {
+  old = "def a():\n    return 1\n\n\ndef helper_0(value):\n    return value\n"
+  added = patched_or_added(old, "```\ndef is_even(n):\n    return n % 2 == 0\n```")
+  expect added.problems == []
+  expect added.text.starts_with("def a():\n    return 1\n")
+  expect added.text.ends_with("def is_even(n):\n    return n % 2 == 0\n")
+  // A file written again whole is not added to the file it would replace.
+  rewrite = patched_or_added(old, "```\ndef a():\n    return 2\n\n\ndef helper_0(value):\n    return 0\n```")
+  expect rewrite.text == ""
+  expect rewrite.problems == ["there was no <<<<<<< FIND block in the answer"]
+  // Words about the change are still no edit.
+  expect patched_or_added(old, "I would add is_even at the end.").text == ""
+}
+
+test "a lesson is only kept for an answer that does apply" {
+  old = "def a():\n    return 1\n\n\ndef b():\n    return 2\n"
+  expect edit_answer_problem({text: "<<<<<<< FIND\ndef b():\n=======\ndef b():\n    return 3\n>>>>>>> REPLACE"}, old) == ""
+  expect edit_answer_problem({text: "<<<<<<< FIND\ndef nope():\n=======\nx\n>>>>>>> REPLACE"}, old).contains("does not apply")
+  expect write_answer_problem({text: old}, old) == ""
+  expect write_answer_problem({text: "def a():\n    return 1\n"}, old).contains("drops b")
+  expect write_answer_problem({text: "```\n```"}, old) == "the answer is empty"
+}
+
 test "a long file is shown by the parts the task speaks of" {
   old = numbered_lines("line ", 800).replace("line 200\n", "def pad_left(text):\n")
   expect is_big(old)
@@ -2769,8 +3591,11 @@ test "asked in Kosika's own folder for a method, the coder knows every place it 
   expect asked.kind == "Text"
   expect asked.name == "pad_center"
   expect method_asked({text: "add an array method chunk(size: Number)"}).kind == "array"
-  python = python_part(asked)
+  python = python_part(asked, "")
   expect file_plan(python, {names: []}).files == ["kosika/builtin_methods.py", "tests/test_pad_center.py"]
+  shelled = python_part(asked, "wrote def _pad_center(text) above the METHODS table and registered it")
+  expect shelled.text.contains("replace its one line")
+  expect file_plan(shelled, {names: []}).files == ["kosika/builtin_methods.py", "tests/test_pad_center.py"]
   expect file_plan(python, {names: []}).seen == ["tests/test_short_methods.py"]
   go = go_part(asked, "    Method(\"Text\", \"pad_center\", (), \"Text\", _pad_center),")
   expect file_plan(go, {names: []}).files == ["native/methods.go", "native/types.go"]
@@ -2792,6 +3617,7 @@ test "each language has its own rules, and Kosika's engines their house rules" {
   expect pack_for("calc.py").starts_with("Python rules")
   expect not pack_for("calc.py").contains("reference engine")
   expect pack_for("kosika/builtin_methods.py").contains("METHODS table")
+  expect pack_for("tests/test_x.py").contains("raises CheckError")
   expect pack_for("native/methods.go").contains("runFail")
   expect pack_for("main.go").starts_with("Go rules")
   expect pack_for("src/lib.rs").starts_with("Rust rules")
@@ -2818,7 +3644,7 @@ test "a new method counts as done only when both engines give the same answers" 
   asked: MethodAsked = {kind: "Text", name: "is_digits", text: "add a Text method is_digits()"}
   expect agree_args(asked)[0] == "-c"
   expect agree_args(asked)[2] == "is_digits"
-  expect agree_script().contains("'go', '-C', os.path.join(os.getcwd(), 'native')")
+  expect agree_script().contains("'build', '-o', engine")
   ok: Result = {text: "fine", last: {task: "t", output: "", passed: true, known: true}}
   same = all_parts(asked, ok, ok, ok, {exit_code: 0, stdout: "Python engine: {}\nGo engine:     {}", stderr: ""})
   expect same.last.passed
@@ -2891,4 +3717,97 @@ test "a whole file the engine cannot read goes back with the engine's own words"
   expect told.contains("workflow main() -> Line")
   expect best_of({text: "  "}, {text: "old"}).text == "old"
   expect best_of({text: "new"}, {text: "old"}).text == "new"
+}
+
+test "an edit that writes a registration or any long line twice changes nothing" {
+  old = "METHODS = (\n    Method(\"Text\", \"index_of\", ((\"part\", \"Text\"),), \"Number?\", f),\n)\n"
+  twice = patched(old, "<<<<<<< FIND\n    Method(\"Text\", \"index_of\", ((\"part\", \"Text\"),), \"Number?\", f),\n=======\n    Method(\"Text\", \"index_of\", ((\"part\", \"Text\"),), \"Number?\", f),\n    Method(\"Text\", \"last_index_of\", ((\"part\", \"Text\"),), \"Number?\", g),\n    Method(\"Text\", \"last_index_of\", ((\"part\", \"Text\"),), \"Number?\", g),\n>>>>>>> REPLACE")
+  expect twice.text == ""
+  expect twice.problems[0].contains("repeat the line")
+  once = patched(old, "<<<<<<< FIND\n    Method(\"Text\", \"index_of\", ((\"part\", \"Text\"),), \"Number?\", f),\n=======\n    Method(\"Text\", \"index_of\", ((\"part\", \"Text\"),), \"Number?\", f),\n    Method(\"Text\", \"last_index_of\", ((\"part\", \"Text\"),), \"Number?\", g),\n>>>>>>> REPLACE")
+  expect once.problems == []
+}
+
+test "two functions may end with the same indented line" {
+  old = "def _a(text):
+    return None if position < 0 else position
+"
+  ok = patched(old, "<<<<<<< FIND
+def _a(text):
+=======
+def _b(text):
+    return None if position < 0 else position
+
+
+def _a(text):
+>>>>>>> REPLACE")
+  expect ok.problems == []
+}
+
+test "a Method line left outside the table is moved into it" {
+  asked: MethodAsked = {kind: "Text", name: "starts_with_any", text: "add a Text method starts_with_any"}
+  file = "def _starts_with_any(text: str, prefixes: list[str]) -> bool:\n    return False\n    Method(\"Text\", \"starts_with_any\", ((\"prefixes\", \"Text[]\"),), \"Bool\", _starts_with_any),\n\n\nMETHODS = (\n    Method(\"Text\", \"upper\", (), \"Text\", f),\n)\n"
+  expect not in_table(file, "starts_with_any")
+  now = registered(file, asked)
+  expect in_table(now, "starts_with_any")
+  expect now.count("\"starts_with_any\",") == 1
+  expect now.contains("Method(\"Text\", \"starts_with_any\", ((\"prefixes\", \"Text[]\"),), \"Bool\", _starts_with_any),\n    Method(\"Text\", \"upper\"")
+}
+
+test "a request's examples become its tests, and the model is told to leave them" {
+  asked = method_asked({text: "add a Text method surround(left: Text, right: Text) that gives the text with left before it and right after it; examples: `\"x\".surround(\"<\", \">\")` is `\"<x>\"`, `\"\".surround(\"a\", \"b\")` is `\"ab\"`"})
+  found = examples_of(asked.text)
+  expect found.length() == 2
+  expect found[0].call == "\"x\".surround(\"<\", \">\")"
+  expect found[1].value == "\"ab\""
+  written = examples_text(asked, signature(asked))
+  expect written.contains("self.assertEqual(value_of('\"x\".surround(\"<\", \">\")', \"Text\"), \"<x>\")")
+  told = python_part(asked, "wrote def _surround(text, left, right) above the METHODS table")
+  expect told.text.contains("already written, from the request's examples")
+  expect not told.text.contains("tests/test_surround.py")
+  expect examples_work(asked).did == ["save_all tests/test_surround.py"]
+  expect not told.text.contains("three to six")
+}
+
+test "true and false examples are written as Python writes them" {
+  asked = method_asked({text: "add a Number method is_even() that says whether a whole number is even, giving a Bool; examples: `4.is_even()` is `true`, `3.is_even()` is `false`"})
+  written = examples_text(asked, signature(asked))
+  expect written.contains("value_of('4.is_even()', \"Bool\"), True)")
+  expect written.contains("value_of('3.is_even()', \"Bool\"), False)")
+}
+
+test "a request with no examples asks the model for tests as before" {
+  asked = method_asked({text: "add a Text method shout() that gives the text in capitals, giving a Text"})
+  expect examples_text(asked, signature(asked)) == ""
+  told = python_part(asked, "")
+  expect told.text.contains("three to six")
+}
+
+test "a Python body is put in place of the empty one, fenced or not, with or without its def line" {
+  asked = method_asked({text: "add a Number method is_even() that says whether a whole number is even, giving a Bool; examples: `(4).is_even()` is `true`"})
+  source = "import x\n\n\ndef _is_even(number):\n    raise RuntimeError(\"is_even is not written yet\")\n\n\nMETHODS: tuple[Method, ...] = (\n)\n"
+  bare = with_py_body(source, asked, "return number % 2 == 0")
+  expect bare.contains("def _is_even(number):\n    return number % 2 == 0\n\n\nMETHODS")
+  fenced = with_py_body(source, asked, "```python\ndef _is_even(number):\n        if number != int(number):\n            return False\n        return int(number) % 2 == 0\n```\nThis works because...")
+  expect fenced.contains("def _is_even(number):\n    if number != int(number):\n        return False\n    return int(number) % 2 == 0\n\n\nMETHODS")
+  expect not fenced.contains("not written yet")
+  expect with_py_body(source, asked, "   ") == source
+}
+
+test "a Go body is put inside the method's entry, and only there" {
+  asked = method_asked({text: "add a Text method shout() that gives the text in capitals, giving a Text"})
+  table = "var textMethods = map[string]method{\n\t\"shout\": {nil, func(r Value, a []Value) Value {\n\t\trunFail(\"shout is not written yet\")\n\t\treturn nil\n\t}},\n\t\"other\": {nil, func(r Value, a []Value) Value {\n\t\treturn nil\n\t}},\n}\n"
+  now = with_go_body(table, asked, "```go\nreturn strings.ToUpper(textOf(r))\n```")
+  expect now.contains("\t\"shout\": {nil, func(r Value, a []Value) Value {\n\t\treturn strings.ToUpper(textOf(r))\n\t}},\n\t\"other\"")
+  whole = with_go_body(table, asked, "\"shout\": {nil, func(r Value, a []Value) Value {\n    return strings.ToUpper(textOf(r))\n}},")
+  expect whole == now
+}
+
+test "the body task names the function, the examples and the last failure" {
+  asked = method_asked({text: "add a Text method surround(left: Text, right: Text) that gives the text with left before it and right after it, giving a Text; examples: `\"x\".surround(\"<\", \">\")` is `\"<x>\"`"})
+  told = py_body_task({asked: asked, sig: signature(asked), failure: "AssertionError: '<x' != '<x>'"})
+  expect told.text.contains("def _surround(text, left, right):")
+  expect told.text.contains("\"x\".surround(\"<\", \">\") gives \"<x>\"")
+  expect told.text.contains("AssertionError")
+  expect not told.text.contains("examples:")
 }

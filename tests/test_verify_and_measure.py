@@ -184,6 +184,39 @@ class VerifyTests(Base):
         with self.assertRaisesRegex(CheckError, "must return Text"):
             self.program(returns_record)
 
+    def test_a_check_may_be_a_workflow_that_gives_its_reasons(self) -> None:
+        source = SOURCE.replace(
+            "fn gave_up(msg: Msg) -> Draft {",
+            "record Reasons { problems: Text[] }\n\n"
+            "fn too_long(reply: Draft) -> Reasons {\n"
+            '  if reply.text.length() > 12 { return {problems: ["Too long: at most '
+            '12 characters, you used " + reply.text.length() + "."]} }\n'
+            "  return {problems: []}\n"
+            "}\n\n"
+            "workflow checker(reply: Draft) -> Reasons {\n"
+            "  said = too_long(reply)\n"
+            "}\n\n"
+            "fn gave_up(msg: Msg) -> Draft {",
+        ).replace(
+            "workflow main(msg: Msg) -> Said {\n"
+            "  reply = use_model writer(msg.text) verify short_enough(reply, msg) retry 2 otherwise gave_up(msg)",
+            "workflow checked(msg: Msg) -> Draft {\n"
+            "  reply = use_model writer(msg.text) verify call checker(reply) retry 2 otherwise gave_up(msg)\n"
+            "}\n\n"
+            "workflow main(msg: Msg) -> Said {\n"
+            "  reply = call checked(msg)",
+        )
+        provider = says("This is far too long.", "Short.")
+        self.assertEqual(self.go(provider, source), {"text": "Short."})
+        self.assertIn("Too long", provider.requests[1].messages[-1].content)
+        with self.assertRaisesRegex(CheckError, "must return a record of one field"):
+            self.program(
+                source.replace(
+                    "record Reasons { problems: Text[] }",
+                    "record Reasons { problems: Text }",
+                )
+            )
+
     def test_the_last_step_of_a_workflow_may_be_verified(self) -> None:
         source = SOURCE.replace(
             "workflow main(msg: Msg) -> Said {",

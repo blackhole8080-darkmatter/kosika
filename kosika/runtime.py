@@ -1186,18 +1186,23 @@ def _verifier(
     environment: dict[str, Any],
     program: Program,
     functions: Mapping[str, FunctionDecl],
-) -> Callable[[dict[str, Any]], tuple[str, list[Any]]]:
+    call_workflow: Callable[[WorkflowCall, dict[str, Any], tuple[str, ...]], Any]
+    | None = None,
+    scope: tuple[str, ...] = (),
+) -> Callable[[dict[str, Any]], tuple[str, Any]]:
     """The step's own check, as something that judges one answer.
 
-    The check is an ordinary function of the program. It sees the answer
-    under the step's name, beside everything earlier steps produced, and
-    what it did is returned as events so the trace can keep them.
+    The check is an ordinary function of the program, or a workflow of it
+    when the check needs a tool: a workflow is run here, and what it gives
+    back is the reason the answer is refused. Either way it sees the answer
+    under the step's name, beside everything earlier steps produced, and a
+    function's own work is returned as events so the trace can keep them.
     """
 
     assert step.verify is not None
     check_call = step.verify
 
-    def judge(candidate: dict[str, Any]) -> tuple[str, list[Any]]:
+    def judge(candidate: dict[str, Any]) -> tuple[str, Any]:
         seen = {**environment, step.binding_name: candidate}
         argument_events: list[dict[str, Any]] = []
         arguments = {
@@ -1206,6 +1211,20 @@ def _verifier(
             )
             for name, expression in check_call.arguments
         }
+        if isinstance(check_call, WorkflowCall):
+            if call_workflow is None:
+                raise RuntimeError(
+                    f"Step {step.name!r} is checked by a workflow, and no run "
+                    "of one can be made here"
+                )
+            complaint = _check_complaint(call_workflow(check_call, arguments, scope))
+            # A workflow check is kept by what it said: a workflow call is
+            # not a function's two events, and it is the verdict that was
+            # asked for, not the tool calls it made on the way.
+            return complaint, {
+                "workflow": check_call.workflow_name,
+                "complaint": complaint.strip(),
+            }
         function, captures = _resolve_function(
             check_call.function_name, seen, functions
         )
@@ -1222,6 +1241,25 @@ def _verifier(
     return judge
 
 
+def _check_complaint(verdict: Any) -> str:
+    """What a check says is wrong with an answer: its text, or its reasons.
+
+    A function check returns the reason as Text. A workflow check returns a
+    record of one field, the reasons as `Text[]`, since a workflow gives
+    back a record: they are joined into the one reason a model is shown.
+    """
+
+    if isinstance(verdict, str):
+        return verdict
+    if isinstance(verdict, dict) and len(verdict) == 1:
+        verdict = next(iter(verdict.values()))
+    if isinstance(verdict, (list, tuple)):
+        return "; ".join(
+            str(reason) for reason in verdict if str(reason).strip()
+        )
+    return ""
+
+
 def _ask_model(
     provider: ModelProvider,
     model: ModelDecl,
@@ -1229,7 +1267,7 @@ def _ask_model(
     asked_schema: dict[str, Any],
     *,
     retries: int,
-    verify_answer: Callable[[dict[str, Any]], tuple[str, list[Any]]] | None = None,
+    verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Ask a model for one accepted answer.
@@ -1333,7 +1371,7 @@ def _ask_with_votes(
     *,
     retries: int,
     votes: int,
-    verify_answer: Callable[[dict[str, Any]], tuple[str, list[Any]]] | None = None,
+    verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """`vote N`: ask N times and accept only what more than half agree on.
@@ -1890,8 +1928,45 @@ def _run_workflow(
     ahead: dict[str, _Ahead] = {}
     begun: set[int] = set()
 
+    def run_check(
+        call: WorkflowCall, arguments: dict[str, Any], scope_path: tuple[str, ...]
+    ) -> Any:
+        """Run a step's check workflow, as the check a model's answer must pass.
+
+        A check written as a workflow can reach the program's tools, so an
+        answer is held to what the engine says about it before it is ever
+        kept as a lesson. It runs without the step's session: a check is not
+        work of the program, it claims no step and may change nothing, so a
+        tool that would change the world is refused there. What it judges is
+        part of its place in the run, so the same step asked twice with two
+        different answers keeps two checks.
+        """
+
+        judged = hashlib.sha256(
+            json.dumps(
+                arguments, sort_keys=True, default=str, ensure_ascii=False
+            ).encode("utf-8")
+        ).hexdigest()[:12]
+        return run(
+            program,
+            call.workflow_name,
+            None,
+            inputs=arguments,
+            model_bindings=providers,
+            tool_bindings=host_tools,
+            database_tables=database_tables,
+            mcp_commands=mcp_commands,
+            manifest=manifest,
+            session=None,
+            _scope=(*scope_path, "check", judged),
+            _control=_control,
+            intelligence=intelligence,
+            function_cache=function_cache,
+            skills=skills,
+        )
+
     def model_answer(
-        member: Step, member_arguments: dict[str, Any]
+        member: Step, member_arguments: dict[str, Any], scope_path: tuple[str, ...]
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """Ask a model step's model, with its checks, retries and escalation."""
 
@@ -1903,7 +1978,7 @@ def _run_workflow(
                 asked_model.evidence, schema, list(schema.get("properties", {}))
             )
         judge = (
-            _verifier(member, environment, program, functions)
+            _verifier(member, environment, program, functions, run_check, scope_path)
             if member.verify is not None
             else None
         )
@@ -2641,9 +2716,9 @@ def _run_workflow(
                     # A kept answer is only as good as the check the program
                     # would put a fresh one through: it is checked here, and a
                     # refusal sends the question to the model.
-                    complaint, _ = _verifier(step, environment, program, functions)(
-                        known["answer"]
-                    )
+                    complaint, _ = _verifier(
+                        step, environment, program, functions, run_check, scope
+                    )(known["answer"])
                     if complaint.strip():
                         known = None
                 if known is not None:
@@ -2666,7 +2741,7 @@ def _run_workflow(
                     result, response = (
                         early.result()
                         if early is not None
-                        else model_answer(step, arguments)
+                        else model_answer(step, arguments, scope)
                     )
                     if book is not None:
                         book.keep(
@@ -2787,6 +2862,19 @@ def _run_workflow(
                 if exc.code not in {"checkpoint_mismatch", "provider"}:
                     raise
                 del events[events_before:]
+                # The step's own events go so that a resume replays it, but
+                # what the provider said is the only explanation there is:
+                # kept, or a refusal looks exactly like a model that answered
+                # nothing, and the run reports work it never did.
+                events.append(
+                    _event(
+                        "step_fell_back",
+                        step=step.name,
+                        code=exc.code,
+                        error=type(exc).__name__,
+                        message=str(exc)[:500],
+                    )
+                )
                 queue.insert(0, fallback_step)
                 continue
             del events[events_before:]

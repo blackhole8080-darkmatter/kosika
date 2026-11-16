@@ -135,35 +135,49 @@ part-of (transitive), participates-in, causes, knows, communicates-with, version
 # Modes: materialized, on-demand, streaming, probabilistic, causal
 ```
 
-### 2.2 Integrate with Runtime
-- Add `kl_query` tool to stdlib
-- Expose in agent skills
-- Compile to optimized query plans
+### 2.2 Integrate with Runtime — ✅ DONE (see Progress)
+- Add `kl_query` tool to stdlib — **done** via `knowledge_tools.py` + `system:knowledge` / `operation: "query"` (grant-free `observe`)
+- Expose in agent skills — **done**: a `.kos` program declares the tool, an agent `can:` it, and calls `execute agent.kl_query(...)`
+- Compile to optimized query plans — *deferred* (KL interpreter runs the query directly; no plan compiler yet)
 
 ---
 
 ## Phase 3: Skill Orchestration (Week 3-4)
 
-### 3.1 Skill Registry Enhancement
-**File:** `kosika/skills.py` → extend
+### 3.1 Skill Registry Enhancement — ✅ DONE (see Progress)
+**File:** `kosika/skills_framework.py` → extend *(refined from `skills.py`)*
+
+> **Refinement:** `skills.py` is the active *notes* catalog/router (selects skill
+> rules for a task). `skills_framework.py` already holds an *executable*
+> `SkillRegistry` (`Skill.execute` calls a Python implementation). Routing was
+> added to the executable registry rather than `skills.py`, to avoid a duplicate
+> `SkillRegistry` class and to keep message routing out of the notes system.
 
 ```python
 class SkillRegistry:
-    def load_skill(self, skill: Skill)          # Native or WASM
-    def route(self, msg: SkillMessage)          # Cross-skill calls
-    def tick_all(self, dt)                      # Background processing
+    def load_skill(self, skill, *, tick=None)   # register + optional background tick
+    def route(self, msg: SkillMessage)          # cross-skill call → reply (or error)
+    def tick_all(self, dt)                      # run every registered background tick
 ```
 
-### 3.2 Wrap Existing Capabilities as Skills
+### 3.2 Wrap Existing Capabilities as Skills — ✅ maths + memory DONE (see Progress)
 
-| Skill | Wraps | Message Types |
-|-------|-------|---------------|
-| `kosika.maths` | `knowledge_graph.py` + KL | `query`, `infer`, `assert`, `consolidate` |
-| `kosika.memory` | `memory.py` + `memory_tiers.py` | `recall`, `remember`, `like`, `consolidate` |
-| `kosika.networks` | `network.py` | `sync`, `discover`, `publish`, `subscribe` |
-| `kosika.reasoning` | `intelligence.py` | `predict`, `optimize`, `analyze` |
-| `kosika.perception` | (new) | `encode`, `segment`, `detect` |
-| `kosika.action` | (new) | `plan`, `execute`, `monitor` |
+**File:** `kosika/brain_skills.py` (new) — `load_brain_skills(registry, graph, stack)`
+
+| Skill | Wraps | Message Types | Status |
+|-------|-------|---------------|--------|
+| `kosika.maths` | `knowledge_graph.py` + KL | `query`, `infer`, `assert`, `consolidate` | ✅ done |
+| `kosika.memory` | `memory_tiers.py` | `recall`, `remember`, `consolidate` | ✅ done (`like` deferred — needs an embedding model) |
+| `kosika.networks` | `network.py` | `sync`, `discover`, `publish`, `subscribe` | future |
+| `kosika.reasoning` | `intelligence.py` | `predict`, `optimize`, `analyze` | future |
+| `kosika.perception` | (new) | `encode`, `segment`, `detect` | future |
+| `kosika.action` | (new) | `plan`, `execute`, `monitor` | future |
+
+> **Composition:** `kosika.maths : consolidate` reads the graph's facts and
+> `route`s a `remember` message to `kosika.memory`, which writes them into the
+> tier stack — a real cross-skill call, not a direct method call.
+> `like` (similarity recall) is deferred because it needs `memory.py`'s embedding
+> model; the deterministic demo does not fake it.
 
 ---
 
@@ -250,6 +264,68 @@ Verified hypergraph + memory tiers + KL + ontology work together:
 - Memory consolidation pipeline
 - All cross-module interactions correct
 
+### ✅ Phase 2.2: KL Runtime Integration — DONE
+**Files:** `kosika/knowledge_tools.py` (new), `kosika/system_tools.py` (4 additive edits)
+- `bind_knowledge_tools(program, *, graph=...)` binds a `kl_query` tool declared as
+  `source system "knowledge"` / `operation: "query"` / `access: observe`.
+- Grant-free like `kosika:check`: reaches only the process's own knowledge graph,
+  so a program that declares it may `observe` with no per-call approval.
+- Reads the live `get_knowledge_base().get_active_graph()` at **call** time by
+  default; an explicit `graph` (incl. `None`) is fixed for tests.
+- Returns `{columns, rows, count, ok, problem}`; a bad query reports `problem`
+  without crashing; no active graph is graceful.
+- `system_tools.py`: added `knowledge` to `SYSTEM_KINDS`, `SHAPES["knowledge:query"]`,
+  `looks_only` + operation validation in `declaration_problem`, and the binder call.
+- **Verified:** `tests/test_kl_tool.py` (8 tests), `examples/knowledge_query/main.kos`
+  (checks OK + 2 scripted tests pass), `examples/knowledge_query/demo.py` (real run).
+
+### ✅ Phase 3.1: Skill Orchestration — DONE
+**File:** `kosika/skills_framework.py` (extended the existing executable registry)
+- `SkillMessage` dataclass: `sender`, `recipient`, `type`, `payload`, `id`, `reply_to`.
+- `SkillRegistry.load_skill(skill, *, tick=None)`, `.route(msg)` (delivers to the
+  recipient's `execute`, returns a `result` reply or an `error` reply on unknown
+  recipient / handler failure — the bus never crashes), `.tick_all(dt)`.
+- **Verified:** `tests/test_skill_orchestration.py` (6 tests, incl. cross-skill
+  composition where a handler `route`s to another skill mid-call).
+
+### ✅ Phase 3.2: Capability Skills (maths + memory) — DONE
+**File:** `kosika/brain_skills.py` (new)
+- `maths_skill`: `query` (reuses `knowledge_tools._execute`), `assert`, `infer`
+  (builds a `RuleEngine` from rule specs), `consolidate` (**routes** `remember` to
+  `kosika.memory`), `visualize` (labelled graph — see Solve → Canvas below).
+  `memory_skill`: `remember`, `recall` (union across working/episodic/semantic
+  tiers), `consolidate`. `load_brain_skills` wires both.
+- `like` deferred — needs `memory.py`'s embedding model; not faked in the demo.
+- **Verified:** `tests/test_brain_skills.py` (8 tests), `examples/skill_orchestration/demo.py`
+  (real brains-loop run: query → infer → query derived → consolidate → tick → recall).
+
+### ✅ Two engine bugs fixed (exposed by the integrations)
+- **`knowledge_graph.py` `query_facts` constraint leak:** the index narrowing only
+  covered some of head/relation/tail (e.g. relation alone), and the final loop
+  re-checked only certainty/source — so wrong-tail facts leaked. Fixed by
+  re-checking head/relation/tail per candidate. Regression tests in `test_kl_tool.py`.
+- **`kl.py` `RuleEngine.infer` re-derivation:** `_instantiate_fact` regenerates the
+  timestamp each pass, so source+timestamp dedup re-added the same logical fact
+  every iteration (never a clean fixpoint). Fixed to dedup on the triple + source
+  only. Deterministic regression test in `test_brain_skills.py` (patched clock).
+
+### ✅ Solve → Canvas: labelled knowledge graph — DONE
+**Files:** `kosika/knowledge_layout.py` (new), `kosika/brain_skills.py` (`visualize`
+message), `examples/solve_to_canvas/demo.py` (new)
+- Deterministic, model-free bridge: `facts_to_graph` turns hypergraph facts into
+  `(nodes, edges)` for the existing `layout.py`; `render_knowledge` reuses
+  `compute_layout` positions and draws its own labelled SVG (the relation written
+  on every edge) plus an HTML page. Stable `digest` — same facts, same picture.
+- Exposed as `visualize` on `kosika.maths` (filters head/relation/tail, optional
+  title/strategy). Deliberately **not** the model-dependent `designs.py` front
+  door: the brain decides what to draw, the bridge draws it without a model.
+- Edge labels go through this contained route because `motion._draw_link` renders
+  only the path + arrowhead, not a link's text field.
+- **Verified:** `tests/test_knowledge_layout.py` (8 tests) + the `test_brain_skills.py`
+  visualize test; `examples/solve_to_canvas/demo.py` real run (query → infer
+  transitive is-a → query derived → visualize): 5 nodes, 7 labelled edges, layered
+  layout, digest `8c74d6635dad`, wrote `out/graph.svg` + `out/index.html`.
+
 ---
 
 ## Current File Map
@@ -262,7 +338,11 @@ projects/kosika/
 │   ├── memory_tiers.py         # 5-tier memory stack (NEW)
 │   ├── ontology.py             # Upper ontology + domains (NEW)
 │   ├── kl.py                   # Kosika Logic parser/interpreter (NEW)
-│   ├── skills.py               # Skill catalog/router (existing)
+│   ├── knowledge_tools.py      # kl_query .kos tool binder (NEW, Phase 2.2)
+│   ├── skills_framework.py     # Executable SkillRegistry + routing (MODIFIED, Phase 3.1)
+│   ├── brain_skills.py         # kosika.maths + kosika.memory wrappers (NEW, Phase 3.2; visualize added)
+│   ├── knowledge_layout.py     # facts → labelled SVG/HTML via layout.py positions (NEW, Solve → Canvas)
+│   ├── skills.py               # Skill catalog/router (existing, notes system — unchanged)
 │   ├── intelligence.py         # Adaptive execution (existing)
 │   ├── network.py              # Network manifests (existing)
 │   ├── runtime.py              # Workflow + agent runtime (existing)
@@ -271,7 +351,11 @@ projects/kosika/
 │   │   ├── math.kos, nn.kos, science_*.kos, paths.kos, etc.
 │   └── ...
 ├── native/                     # Go runtime (existing)
-├── tests/                      # Existing test suite
+├── examples/
+│   ├── knowledge_query/        # main.kos + demo.py (Phase 2.2 real run)
+│   ├── skill_orchestration/    # demo.py (Phase 3 brains-loop real run)
+│   └── solve_to_canvas/        # demo.py + out/graph.svg, out/index.html (Solve → Canvas real run)
+├── tests/                      # Existing suite + test_kl_tool / test_skill_orchestration / test_brain_skills / test_knowledge_layout
 └── KOSIKA_BRAINS_ROADMAP.md    # This file (NEW)
 ```
 
@@ -279,13 +363,16 @@ projects/kosika/
 
 ## Next Immediate Steps
 
+> Phases 2.2 (KL Runtime Integration), 3.1 (Skill Orchestration), 3.2
+> (maths + memory capability skills) and Solve → Canvas (labelled knowledge
+> graph) are **done** — see Progress above.
+
 | Priority | Task | File | Estimate |
 |----------|------|------|----------|
-| 1 | **KL Runtime Integration** — Add `kl_query` tool to stdlib, expose KL queries as a callable tool | `kosika/kl.py`, `kosika/builtin_methods.py` | 1-2 days |
-| 2 | **Skill Orchestration** — Enhance `skills.py` with `SkillRegistry` to route messages between skills | `kosika/skills.py` | 2-3 days |
-| 3 | **Wrap memory tiers as skill** — Expose `MemoryStack` via existing `memory.py` tool bindings | `kosika/memory.py` | 1-2 days |
-| 4 | **Networks skill** — Wrap `network.py` for cross-agent sync of `CollectiveMemory` | `kosika/network.py` | 2-3 days |
-| 5 | **Developer experience** — `kosika brain repl`, `visualize`, `benchmark` CLI commands | `kosika/cli.py` | 3-5 days |
+| 1 | **`like` similarity recall** — wire `memory.py`'s embedding model into `kosika.memory` | `kosika/brain_skills.py`, `kosika/memory.py` | 1-2 days |
+| 2 | **Reasoning skill** — wrap `intelligence.py` as `kosika.reasoning` (`predict`, `optimize`, `analyze`) | `kosika/brain_skills.py`, `kosika/intelligence.py` | 2-3 days |
+| 3 | **Networks skill** — wrap `network.py` for cross-agent sync of `CollectiveMemory` | `kosika/network.py` | 2-3 days |
+| 4 | **Developer experience** — `kosika brain repl`, `visualize`, `benchmark` CLI commands | `kosika/cli.py` | 3-5 days |
 
 ---
 

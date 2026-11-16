@@ -15,7 +15,14 @@ from unittest.mock import patch
 from kosika import cli
 from kosika.ast import program_payload
 from kosika.checker import check
-from kosika.model import ModelResponse, ScriptedModelProvider
+from kosika.model import (
+    FailoverModelProvider,
+    ModelProviderError,
+    ModelRequest,
+    ModelResponse,
+    ModelTool,
+    ScriptedModelProvider,
+)
 from kosika.parser import ParseError, parse
 from kosika.runtime import replay, run
 from kosika.thinking import ThinkingAnswerError
@@ -264,6 +271,110 @@ class ModelsFileTests(unittest.TestCase):
         code, _, err = self.invoke({"cheap": {"command": self.standin("cheap", True)}})
         self.assertNotEqual(code, 0)
         self.assertIn("no authorized host binding", err)
+
+    def test_fallback_chain_is_selected_and_reported(self) -> None:
+        source = SOURCE.replace('model cheap', 'model cheap')
+        program = checked(source)
+        path = self.root / "models.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "cheap": {
+                        "fallbacks": [
+                            {"model": "primary", "url": "http://127.0.0.1:1", "protocol": "openai"},
+                            {"model": "backup", "url": "http://127.0.0.1:2", "protocol": "openai"},
+                        ]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        bindings = cli._model_route_bindings(path, program, "openai", timeout=0.01)
+        self.assertIsInstance(bindings["cheap"], FailoverModelProvider)
+        self.assertEqual(len(bindings["cheap"].providers), 2)
+
+
+class FailoverProviderTests(unittest.TestCase):
+    def test_provider_failure_falls_through_and_counts_failover(self) -> None:
+        class Broken:
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                raise ModelProviderError("offline")
+
+        answer = ModelResponse(content="ok")
+        fallback = ScriptedModelProvider([answer])
+        provider = FailoverModelProvider([Broken(), fallback])
+        request = ModelRequest(messages=())
+        self.assertEqual(provider.complete(request), answer)
+        self.assertEqual(provider.attempts, 2)
+        self.assertEqual(provider.failovers, 1)
+
+    def test_all_provider_failures_are_reported(self) -> None:
+        class Broken:
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                raise ModelProviderError("offline")
+
+        provider = FailoverModelProvider([Broken(), Broken()])
+        with self.assertRaisesRegex(ModelProviderError, "All configured model providers failed: offline"):
+            provider.complete(ModelRequest(messages=()))
+
+    def test_next_request_prefers_the_provider_that_recovered(self) -> None:
+        class Flaky:
+            def __init__(self) -> None:
+                self.online = False
+                self.calls = 0
+
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                self.calls += 1
+                if not self.online:
+                    raise ModelProviderError("offline")
+                return ModelResponse(content="recovered")
+
+        primary = Flaky()
+        backup = ScriptedModelProvider(
+            [ModelResponse(content="backup"), ModelResponse(content="backup")]
+        )
+        provider = FailoverModelProvider([primary, backup])
+        request = ModelRequest(messages=())
+        self.assertEqual(provider.complete(request).content, "backup")
+        primary.online = True
+        # The known healthy backup is now tried first; configured priority
+        # remains a tie-breaker until both endpoints have useful history.
+        self.assertEqual(provider.complete(request).content, "backup")
+        self.assertEqual(primary.calls, 1)
+        self.assertEqual(provider.status()[1]["successes"], 2)
+
+    def test_latency_and_health_persist_across_provider_instances(self) -> None:
+        class Broken:
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                raise ModelProviderError("offline")
+
+        state = Path(tempfile.gettempdir()) / f"kosika-model-health-{id(self)}.json"
+        self.addCleanup(state.unlink, missing_ok=True)
+        provider = FailoverModelProvider(
+            [Broken(), ScriptedModelProvider([ModelResponse(content="ok")])],
+            state_path=state,
+        )
+        self.assertEqual(provider.complete(ModelRequest(messages=())).content, "ok")
+        restored = FailoverModelProvider(
+            [Broken(), ScriptedModelProvider([])], state_path=state
+        )
+        self.assertEqual(restored.status()[0]["failures"], 1)
+        self.assertEqual(restored.status()[1]["successes"], 1)
+
+    def test_provider_without_tool_capability_is_skipped(self) -> None:
+        class MustNotRun:
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                raise AssertionError("provider without tool capability was selected")
+
+        capable = ScriptedModelProvider([ModelResponse(content="tool-ready")])
+        provider = FailoverModelProvider(
+            [MustNotRun(), capable], capabilities=[{"text"}, {"text", "tools"}]
+        )
+        request = ModelRequest(
+            messages=(),
+            tools=(ModelTool("read", "read a file", {"type": "object"}),),
+        )
+        self.assertEqual(provider.complete(request).content, "tool-ready")
 
 
 if __name__ == "__main__":

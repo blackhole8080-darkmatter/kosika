@@ -7,9 +7,12 @@ from __future__ import annotations
 import json
 import socket
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 from kosika import desktop_app, mayaos, wsl
 from kosika.app import App
@@ -69,7 +72,49 @@ class MayaTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.maya = mayaos.Maya(linux=["Ubuntu"], settings=self.root / "mayaos.json")
+        self.maya = mayaos.Maya(
+            linux=["Ubuntu"],
+            settings=self.root / "mayaos.json",
+            models_root=self.root / "vmos",
+        )
+
+    def test_models_endpoint_is_authenticated_and_redacts_provider_details(
+        self,
+    ) -> None:
+        from kosika.virtual_os import VirtualOS
+
+        VirtualOS(self.root / "vmos").register(
+            name="remote-helper",
+            kind="provider",
+            capabilities=["answer"],
+            model="qwen-local",
+            endpoint="https://alice:password@model.example/v1?token=hidden",
+            key_env="KOSIKA_SECRET_KEY",
+            note="private operator note",
+        )
+        server = mayaos.make_server(self.maya)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}/api/models"
+        with urlopen(f"{base}?token={self.maya.token}", timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read())
+        self.assertEqual(payload["models"][0]["name"], "remote-helper")
+        self.assertEqual(payload["models"][0]["capabilities"], ["answer"])
+        rendered = json.dumps(payload)
+        for secret in (
+            "alice:password",
+            "token=hidden",
+            "KOSIKA_SECRET_KEY",
+            "private operator note",
+        ):
+            self.assertNotIn(secret, rendered)
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(base, timeout=3)
+        self.assertEqual(raised.exception.code, 403)
 
     def test_only_a_named_distribution_is_read(self) -> None:
         with mock.patch.object(
@@ -110,7 +155,10 @@ class MayaTests(unittest.TestCase):
 
     def test_the_page_says_how_to_name_services(self) -> None:
         self.assertIn("KOSIKA_SERVICES", mayaos.PAGE.read_text(encoding="utf-8"))
-        self.assertNotIn("innerHTML", mayaos.PAGE.read_text(encoding="utf-8"))
+        page = mayaos.PAGE.read_text(encoding="utf-8")
+        self.assertIn("Virtual models", page)
+        self.assertIn("/api/models", page)
+        self.assertNotIn("innerHTML", page)
 
 
 class MindTests(unittest.TestCase):

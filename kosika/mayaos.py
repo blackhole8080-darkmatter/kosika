@@ -273,6 +273,7 @@ class Maya:
         services: Path | None = None,
         linux: list[str] | None = None,
         settings: Path | None = None,
+        models_root: Path | None = None,
     ) -> None:
         named = services or (
             Path(os.environ["KOSIKA_SERVICES"])
@@ -281,6 +282,15 @@ class Maya:
         )
         self.services_file = named.resolve() if named is not None else None
         self.settings = settings or app_folder() / "mayaos.json"
+        if models_root is not None:
+            chosen_models_root = models_root
+        elif os.environ.get("KOSIKA_VMOS_ROOT"):
+            chosen_models_root = Path(os.environ["KOSIKA_VMOS_ROOT"])
+        else:
+            from .virtual_os import DEFAULT_ROOT
+
+            chosen_models_root = DEFAULT_ROOT
+        self.models_root = chosen_models_root.resolve()
         self._from_env = (
             linux
             if linux is not None
@@ -330,6 +340,45 @@ class Maya:
             self.settings.parent.mkdir(parents=True, exist_ok=True)
             self.settings.write_text(json.dumps(saved, indent=2), encoding="utf-8")
         return self.home()
+
+    def model_inventory(self) -> dict[str, Any]:
+        """A safe inventory of model resources; never expose provider secrets."""
+
+        from .virtual_os import VirtualOS, VirtualOSError
+
+        try:
+            cards, problems = VirtualOS(self.models_root).scan()
+        except (OSError, VirtualOSError):
+            return {"models": [], "problem_count": 1}
+        from .model_artifacts import KosikaArtifactStore
+
+        try:
+            artifact_models, artifact_problems = KosikaArtifactStore(
+                self.models_root
+            ).inventory()
+        except (OSError, ValueError, RuntimeError):
+            artifact_models, artifact_problems = [], 1
+        return {
+            "models": [
+                {
+                    "name": card.name,
+                    "kind": card.kind,
+                    "model": card.model,
+                    "capabilities": list(card.capabilities),
+                    "tools": list(card.tools),
+                    "digest": card.digest,
+                    "latency_ms": card.latency_ms,
+                    "latency_samples": card.latency_samples,
+                    "latency_p95_ms": card.latency_p95_ms,
+                    "accuracy": card.accuracy,
+                    "examples": card.examples,
+                    "context_chars": card.context_chars,
+                }
+                for card in cards
+            ]
+            + artifact_models,
+            "problem_count": len(problems) + artifact_problems,
+        }
 
     def home(self) -> dict[str, Any]:
         from . import services as running
@@ -533,6 +582,8 @@ def _handler(maya: Maya, port: list[int]) -> type[BaseHTTPRequestHandler]:
                     self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
                 elif method == "GET" and url.path == "/api/home":
                     self._json(200, maya.home())
+                elif method == "GET" and url.path == "/api/models":
+                    self._json(200, maya.model_inventory())
                 elif method == "GET" and url.path == "/api/linux/status":
                     self._json(200, maya.linux_status((query.get("name") or [""])[0]))
                 elif method == "POST" and url.path == "/api/linux/name":

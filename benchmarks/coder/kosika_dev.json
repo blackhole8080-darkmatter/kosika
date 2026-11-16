@@ -1,13 +1,13 @@
 [
  {
-  "id": "kd-trim-ends",
-  "language": "python",
+  "id": "kd-replace-first",
+  "language": "kosika",
   "folder": "kosika_dev",
   "copy": ["kosika", "tests/test_short_methods.py"],
-  "task": "add two Text methods to kosika/builtin_methods.py: trim_start(), which takes spaces, tabs and line breaks off the start of a text only, and trim_end(), which takes them off the end only. Register them beside trim in the same table. Write tests for both in tests/test_trim_ends.py in the style of tests/test_short_methods.py, running small Kosika programs that call them",
+  "task": "add a Text method replace_first(part: Text, with: Text) to kosika/builtin_methods.py that returns the text with its first occurrence of part replaced by with, and the text unchanged when part is not in it. An empty part must raise a RuntimeError whose message says it needs a part that is not empty, as replace does. Register it beside replace, and add tests in tests/test_replace_first.py using the style of tests/test_short_methods.py. Cover one match among several, a part that appears only once, no match, an empty source text, and the empty-part error.",
   "checks": [
-   ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_trim_ends.py"],
-   ["python", "{repo}/benchmarks/coder/kosika_dev_checks.py", "trim-ends"]
+   ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_replace_first.py"],
+   ["python", "{repo}/benchmarks/coder/kosika_dev_checks.py", "replace-first"]
   ]
  },
  {

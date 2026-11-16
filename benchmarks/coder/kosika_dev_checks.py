@@ -48,6 +48,20 @@ def trim_ends() -> None:
     same('"abc".trim_start()', "Text", "abc")
 
 
+def replace_first() -> None:
+    same('"banana".replace_first("an", "X")', "Text", "bXana")
+    same('"banana".replace_first("na", "NA")', "Text", "baNAna")
+    same('"banana".replace_first("b", "B")', "Text", "Banana")
+    same('"banana".replace_first("x", "y")', "Text", "banana")
+    same('"".replace_first("a", "b")', "Text", "")
+    try:
+        value_of('"abc".replace_first("", "x")', "Text")
+    except RuntimeError as error:
+        assert "empty" in str(error)
+    else:
+        raise AssertionError('replace_first("") must refuse an empty part')
+
+
 def last_index_of() -> None:
     same('"banana".last_index_of("an").or(default: -1)', "Number", 3)
     same('"banana".last_index_of("b").or(default: -1)', "Number", 0)
@@ -110,7 +124,7 @@ def scene_fade_in() -> None:
 
 
 CHECKS = {
-    "trim-ends": trim_ends,
+    "replace-first": replace_first,
     "last-index-of": last_index_of,
     "scene-fade-in": scene_fade_in,
 }

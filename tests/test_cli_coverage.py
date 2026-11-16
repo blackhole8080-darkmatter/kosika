@@ -102,6 +102,100 @@ class CliCoverageTests(unittest.TestCase):
             self.assertIn("'mount': '/'", output)
             self.assertIn("'used_percent': 42.0", output)
 
+    def test_run_result_json_round_trips_as_verified_workflow_input(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            program = root / "pipeline.kos"
+            program.write_text(
+                "record Value { value: Number }\n"
+                "record Other { value: Number }\n"
+                "fn increment(v: Value) -> Value { return {value: v.value + 1} }\n"
+                "workflow produce(input: Value) -> Value { result = increment(input) }\n"
+                "workflow consume(input: Value) -> Value { result = increment(input) }\n"
+                "workflow wrong(input: Other) -> Other { result = {value: input.value} }\n",
+                encoding="utf-8",
+            )
+            source_input = root / "input.json"
+            source_input.write_text('{"input":{"value":3}}', encoding="utf-8")
+            first_result = root / "first.json"
+            code, _ = self.call_cli(
+                "run",
+                str(program),
+                "--workflow",
+                "produce",
+                "--input",
+                str(source_input),
+                "--trace",
+                str(root / "first.trace.jsonl"),
+                "--result-json",
+                str(first_result),
+            )
+            self.assertEqual(code, 0)
+            envelope = json.loads(first_result.read_text(encoding="utf-8"))
+            self.assertEqual(envelope["schema"], "kosika.run-result/v1")
+            self.assertEqual(envelope["workflow"], "produce")
+            self.assertEqual(envelope["inputs"], {"input": {"value": 3}})
+            self.assertEqual(envelope["result"], {"value": 4})
+            self.assertEqual(len(envelope["inputs_sha256"]), 64)
+            self.assertEqual(len(envelope["result_sha256"]), 64)
+            original_envelope = first_result.read_text(encoding="utf-8")
+
+            next_result = root / "next.json"
+            code, _ = self.call_cli(
+                "run",
+                str(program),
+                "--workflow",
+                "consume",
+                "--input-result",
+                str(first_result),
+                "--trace",
+                str(root / "next.trace.jsonl"),
+                "--result-json",
+                str(next_result),
+            )
+            self.assertEqual(code, 0)
+            self.assertEqual(
+                json.loads(next_result.read_text(encoding="utf-8"))["result"],
+                {"value": 5},
+            )
+            code, error = self.call_cli_error(
+                "run",
+                str(program),
+                "--workflow",
+                "wrong",
+                "--input-result",
+                str(first_result),
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("source output type", error)
+
+            envelope["result"]["value"] = 40
+            first_result.write_text(json.dumps(envelope), encoding="utf-8")
+            code, error = self.call_cli_error(
+                "run",
+                str(program),
+                "--workflow",
+                "consume",
+                "--input-result",
+                str(first_result),
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("digest does not match its typed result", error)
+
+            envelope = json.loads(original_envelope)
+            envelope["inputs"]["input"]["value"] = 99
+            first_result.write_text(json.dumps(envelope), encoding="utf-8")
+            code, error = self.call_cli_error(
+                "run",
+                str(program),
+                "--workflow",
+                "consume",
+                "--input-result",
+                str(first_result),
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("digest does not match its inputs", error)
+
     def test_agent_command_runs_with_deterministic_provider(self) -> None:
         provider = ScriptedModelProvider(
             [

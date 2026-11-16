@@ -99,6 +99,11 @@ button { font: inherit; color: inherit; }
 .win.windows-pc { --hue: var(--teal); }
 .win.linux { --hue: var(--amber); }
 .win.services { --hue: var(--rose); grid-column: 1 / -1; }
+.win.models { --hue: var(--violet); grid-column: 1 / -1; }
+.model-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 13px 15px; border-radius: 13px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
+.model-row b { overflow-wrap: anywhere; font-weight: 600; }
+.model-row .facts { grid-column: 1 / -1; }
+.model-row .sub { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .win.asleep { opacity: .0; }
 .win.asleep.shown { opacity: .78; }
 
@@ -322,6 +327,28 @@ function servicesCard(home, index) {
   });
   return win("services", index, "Services", home.services.filter(item => !item.paused).length + " on duty", h("div", {class: "list"}, rows));
 }
+function modelsCard(index) {
+  const list = h("div", {class: "list"}, h("p", {class: "note"}, "Reading the local model registry."));
+  const card = win("models", index, "Virtual models", "local registry", list);
+  api("/api/models").then(snapshot => {
+    const rows = snapshot.models.map(model => {
+      const measured = model.latency_ms == null ? "speed unmeasured" :
+        [model.latency_ms.toFixed(2) + " ms median",
+          model.latency_samples > 1 ? model.latency_samples + " samples" : null,
+          model.latency_p95_ms == null ? null : "p95 " + model.latency_p95_ms.toFixed(2) + " ms"]
+          .filter(Boolean).join(" · ");
+      const quality = model.accuracy == null ? "quality unmeasured" : "score " + model.accuracy.toFixed(2);
+      const digest = model.digest ? "weights " + model.digest.slice(0, 12) + "…" : model.kind === "provider" ? "host-authorized provider" : "no external weights";
+      return h("div", {class: "model-row"},
+        h("b", null, model.name), h("span", {class: "fact ok"}, model.kind),
+        h("div", {class: "facts"}, ...model.capabilities.map(capability => h("span", {class: "fact"}, capability))),
+        h("div", {class: "sub"}, [model.model, measured, quality, digest].filter(Boolean).join(" · ")));
+    });
+    if (snapshot.problem_count) rows.push(h("p", {class: "error"}, snapshot.problem_count + " unreadable model card(s); check the local registry."));
+    list.replaceChildren(...(rows.length ? rows : [h("p", {class: "note"}, "No models registered yet. Use the Kosika vmos commands to create and measure a model card.")]));
+  }).catch(error => list.replaceChildren(h("p", {class: "error"}, error.message)));
+  return card;
+}
 function since(at) {
   const then = new Date(at); if (isNaN(then)) return at;
   const minutes = Math.round((Date.now() - then.getTime()) / 60000);
@@ -386,7 +413,7 @@ function drawDock(home) {
 function render(home) {
   current = home;
   let index = 0;
-  const cards = [windowsCard(home.windows, index++)];
+  const cards = [windowsCard(home.windows, index++), modelsCard(index++)];
   for (const name of home.linux.installed) cards.push(linuxCard(name, home.linux.named.includes(name), index++));
   const services = servicesCard(home, index++); services.id = "services"; cards.push(services);
   document.getElementById("windows").replaceChildren(...cards);

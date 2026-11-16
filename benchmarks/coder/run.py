@@ -86,6 +86,7 @@ sys.path.insert(0, str(REPO))
 
 from kosika.app import App  # noqa: E402
 from kosika.model import OpenAICompatibleProvider  # noqa: E402
+from kosika.virtual_model import VirtualModelProvider  # noqa: E402
 
 AGENTS = REPO / "examples" / "agents"
 
@@ -98,17 +99,21 @@ def binder_for(args: argparse.Namespace) -> Any:
     )
 
     def binder(program: Any) -> dict[str, Any]:
-        return {
-            model.name: OpenAICompatibleProvider(
+        providers = {}
+        for model in program.models:
+            if model.provider is not None:
+                continue
+            provider = OpenAICompatibleProvider(
                 url,
                 args.model,
                 api_key=os.environ.get("KOSIKA_MODEL_API_KEY"),
                 protocol=args.protocol,
                 timeout=args.timeout,
             )
-            for model in program.models
-            if model.provider is None
-        }
+            if args.virtual_model_profile:
+                provider = VirtualModelProvider(provider, args.virtual_model_profile)
+            providers[model.name] = provider
+        return providers
 
     return binder
 
@@ -234,6 +239,9 @@ def checked(folder: Path, checks: list[list[str]]) -> tuple[list[str], list[str]
             ran = subprocess.run(
                 [program, *command[1:]],
                 cwd=folder,
+                # The copy's own Kosika, not an installed one: a check that
+                # imports Kosika must judge the files this attempt wrote.
+                env={**os.environ, "PYTHONPATH": str(folder)},
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -266,16 +274,28 @@ def checked(folder: Path, checks: list[list[str]]) -> tuple[list[str], list[str]
     return failed, why
 
 
-def copy_committed(paths: list[str], folder: Path) -> None:
-    """Kosika's own files at its last commit, put into the task's folder.
+def copy_committed(paths: list[str], folder: Path, ref: str = "HEAD") -> None:
+    """Kosika's own files at a commit, put into the task's folder.
 
     A task in kosika_dev.json works on Kosika itself, so its project is
     these files as they were committed: work in progress in the checkout
     never reaches a measurement, and two runs a week apart start alike.
+    A history task names the commit before the one it asks for, so the
+    project is the tree as it was, without the change being asked for.
     """
 
+    kept = [
+        name
+        for name in paths
+        if subprocess.run(  # noqa: S603, S607 - git, asked only whether a path is there
+            ["git", "cat-file", "-e", f"{ref}:{name}"],
+            cwd=REPO,
+            capture_output=True,
+        ).returncode
+        == 0
+    ]
     archive = subprocess.run(
-        ["git", "archive", "--format=tar", "HEAD", *paths],
+        ["git", "archive", "--format=tar", ref, *(kept or ["."])],
         cwd=REPO,
         capture_output=True,
         check=True,
@@ -301,7 +321,8 @@ def prepare(args: argparse.Namespace, task: dict[str, Any]) -> tuple[Path, Path,
     else:
         folder.mkdir()
     if task.get("copy"):
-        copy_committed(task["copy"], folder)
+        ref = f"{task['from_commit']}^" if task.get("from_commit") else "HEAD"
+        copy_committed(task["copy"], folder, ref)
     # A fresh copy of the agent each time: nothing it learned or remembered
     # in one task, or with another model, may help it in the next.
     agents = scratch / "_kosika"
@@ -327,6 +348,40 @@ def drop(scratch: Path, keep: bool) -> None:
 
     if not keep:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def model_calls(trace: Path) -> int:
+    """How many times a run asked a model, read from its own trace.
+
+    A provider that is out of credit or refused answers nothing at once, and
+    an agent written to keep going takes its fallback and reports the work it
+    did not do. Without this number a dead endpoint looks exactly like a model
+    that chose to write nothing, and a run of 0 says nothing about the coder.
+    """
+
+    calls = -1
+    try:
+        for line in trace.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("event") == "run_complete":
+                used = (event.get("execution") or {}).get("used") or {}
+                calls = int(used.get("model_calls", 0))
+    except (OSError, ValueError, TypeError):
+        return -1
+    return calls
+
+
+def provider_failure(trace: Path) -> str:
+    """What the model provider said when it refused, from the run's trace."""
+
+    try:
+        for line in trace.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("event") == "step_fell_back" and event.get("code") == "provider":
+                return str(event.get("message") or "")
+    except (OSError, ValueError, TypeError):
+        return ""
+    return ""
 
 
 def run_attempt(
@@ -359,6 +414,8 @@ def run_attempt(
         time.sleep(0.5)
     abandoned = job.state in ("running", "waiting")
     seconds = round(time.monotonic() - started, 1)
+    calls = model_calls(job.trace)
+    refused = provider_failure(job.trace)
     failures, excerpts = checked(folder, task["checks"])
     written = sorted(
         str(path.relative_to(folder))
@@ -380,7 +437,19 @@ def run_attempt(
         "approvals": approved,
         "failures": failures,
         "excerpts": excerpts,
-        "error": job.error,
+        "error": job.error
+        or (
+            f"The model provider refused, so this attempt says nothing about "
+            f"the coder: {refused}"
+            if refused
+            else (
+                "The model was never reached, so this attempt says nothing "
+                "about the coder. Check the endpoint, its key and its credit."
+                if calls == 0
+                else ""
+            )
+        ),
+        "model_calls": calls,
         "said": (getattr(job, "text", "") or "")[:800],
         "files": written,
     }
@@ -439,6 +508,7 @@ def run_task(args: argparse.Namespace, task: dict[str, Any]) -> dict[str, Any]:
         "failures": winner["failures"],
         "error": winner["error"],
         "said": winner["said"],
+        "model_calls": winner.get("model_calls", -1),
         "files": winner["files"],
         "attempts": attempts,
         "summary": summarise(attempts, args.best_of),
@@ -468,6 +538,11 @@ def main() -> int:
     )
     parser.add_argument("--url", help="A model server other than the local Ollama.")
     parser.add_argument("--protocol", choices=("ollama", "openai"), default="ollama")
+    parser.add_argument(
+        "--virtual-model-profile",
+        type=Path,
+        help="Wrap the host model with this Kosika virtual-model retrieval profile.",
+    )
     parser.add_argument(
         "--timeout",
         type=float,
@@ -556,6 +631,8 @@ def main() -> int:
         print(
             f"  {'PASS' if result['passed'] else 'FAIL'}  {result['state']}, {result['seconds']} s"
             + (f", {used} attempts" if args.best_of > 1 else "")
+            + f", {result['model_calls']} model calls"
+            + ("  NO MODEL WAS ASKED" if result["model_calls"] == 0 else "")
             + (f"  {result['failures'][0]}" if result["failures"] else ""),
             flush=True,
         )
@@ -597,6 +674,11 @@ def main() -> int:
         json.dumps(
             {
                 "model": args.model,
+                "virtual_model_profile": (
+                    str(args.virtual_model_profile.resolve())
+                    if args.virtual_model_profile
+                    else None
+                ),
                 "url": args.url,
                 "mode": mode,
                 "best_of": args.best_of,

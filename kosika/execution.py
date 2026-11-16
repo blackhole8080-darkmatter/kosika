@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -64,8 +65,15 @@ def within_budget(
 
 
 class ExecutionControl:
-    def __init__(self, limits: ExecutionLimits, cancel: threading.Event | None = None):
+    def __init__(
+        self,
+        limits: ExecutionLimits,
+        cancel: threading.Event | None = None,
+        *,
+        parent: ExecutionControl | None = None,
+    ):
         self.limits = limits
+        self.parent = parent
         self.cancel = cancel if cancel is not None else threading.Event()
         self.started = time.monotonic()
         # The lessons of learning steps, when the host keeps any.
@@ -86,6 +94,8 @@ class ExecutionControl:
         self.failure_stack: list[str] = []
 
     def checkpoint(self) -> None:
+        if self.parent is not None:
+            self.parent.checkpoint()
         if self.cancel.is_set():
             raise ExecutionError("cancelled", "Execution was cancelled")
         if (
@@ -104,6 +114,8 @@ class ExecutionControl:
                 else kind.replace("_", " ")
             )
             raise ExecutionError("budget", f"{label} budget exceeds {maximum}")
+        if self.parent is not None:
+            self.parent.consume(kind)
         self.counts[kind] += 1
 
     def restore(self, used: dict[str, Any]) -> None:
@@ -129,12 +141,26 @@ class ExecutionControl:
         return _ExecutionProvider(provider, self)
 
 
+_MODEL_EXECUTION: ContextVar[ExecutionControl | None] = ContextVar(
+    "kosika_model_execution", default=None
+)
+
+
+def current_model_execution() -> ExecutionControl | None:
+    """Scoped to a runtime model call, including its accounting wrappers."""
+    return _MODEL_EXECUTION.get()
+
+
 class _ExecutionProvider:
     def __init__(self, provider: ModelProvider, control: ExecutionControl):
         self.provider, self.control = provider, control
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         self.control.consume("model_calls")
-        result = self.provider.complete(request)
-        self.control.checkpoint()
-        return result
+        token = _MODEL_EXECUTION.set(self.control)
+        try:
+            result = self.provider.complete(request)
+            self.control.checkpoint()
+            return result
+        finally:
+            _MODEL_EXECUTION.reset(token)

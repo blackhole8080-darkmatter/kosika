@@ -514,20 +514,50 @@ func replayAnswer(key string, call, returned *Record, result Value, version int)
 		replayFail("Model response and recorded outcome differ")
 	}
 	if recorded, verified := returned.Fields["verified"]; verified {
-		// The program's own check of this answer was recorded as the
-		// function call it was. It must be well formed and must have found
-		// nothing wrong, or the answer would not be here.
-		checked, ok := recorded.([]Value)
-		if !ok || len(checked) != 2 {
-			replayFail("Verified answer requires its recorded check")
-		}
-		validateFunctionEvents(checked, version, 0)
-		if returnedCheck, ok := checked[1].(*Record); !ok || returnedCheck.Fields["result"] != "" {
-			replayFail("Trace keeps an answer its own check refused")
+		// The program's own check of this answer: a function's own two
+		// events, or, for a check written as a workflow, its name and what it
+		// said. Either must be well formed and must have found nothing wrong,
+		// or the answer would not be here.
+		if _, ok := recorded.(*Record); ok {
+			validateWorkflowVerification(recorded)
+		} else {
+			checked, ok := recorded.([]Value)
+			if !ok || len(checked) != 2 {
+				replayFail("Verified answer requires its recorded check")
+			}
+			validateFunctionEvents(checked, version, 0)
+			if returnedCheck, ok := checked[1].(*Record); !ok || returnedCheck.Fields["result"] != "" {
+				replayFail("Trace keeps an answer its own check refused")
+			}
 		}
 	}
 	if key == "agent" {
 		validateAgentTranscript(call, returned)
+	}
+}
+
+func validateWorkflowVerification(value Value) {
+	workflow, ok := value.(*Record)
+	if !ok || len(workflow.Keys) != 2 || len(workflow.Fields) != 2 {
+		replayFail("Verified answer requires exactly a workflow name and complaint")
+	}
+	seen := map[string]bool{}
+	for _, key := range workflow.Keys {
+		if key != "workflow" && key != "complaint" {
+			replayFail("Verified answer requires exactly a workflow name and complaint")
+		}
+		if seen[key] {
+			replayFail("Verified answer requires exactly a workflow name and complaint")
+		}
+		seen[key] = true
+	}
+	name, hasName := workflow.Fields["workflow"].(string)
+	complaint, hasComplaint := workflow.Fields["complaint"].(string)
+	if !hasName || !hasComplaint || strings.TrimSpace(name) == "" {
+		replayFail("Verified answer requires a non-empty workflow name and text complaint")
+	}
+	if complaint != "" {
+		replayFail("Trace keeps an answer its own check refused")
 	}
 }
 

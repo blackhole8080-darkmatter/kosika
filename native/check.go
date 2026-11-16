@@ -1478,6 +1478,18 @@ func withChecksAsSteps(program *Program) *Program {
 			functions[decl.Name] = decl
 		}
 	}
+	workflows := map[string]*WorkflowDecl{}
+	for _, decl := range program.Workflows {
+		if workflows[decl.Name] == nil {
+			workflows[decl.Name] = decl
+		}
+	}
+	records := map[string]*RecordDecl{}
+	for _, decl := range program.Records {
+		if records[decl.Name] == nil {
+			records[decl.Name] = decl
+		}
+	}
 	verifies := false
 	rewritten := *program
 	rewritten.Workflows = nil
@@ -1497,11 +1509,25 @@ func withChecksAsSteps(program *Program) *Program {
 				checkFail("Step %s cannot verify: a match step makes one of several calls", pyRepr(step.Name))
 			}
 			decl := functions[step.Verify.Name]
-			if step.Verify.Kind != "function" || decl == nil {
-				checkFail("Step %s cannot verify: the check must be a function declared in the program", pyRepr(step.Name))
-			}
-			if decl.Out != "Text" {
-				checkFail("Step %s cannot verify: function %s must return Text, the reason the answer is refused or \"\" when it is fine, but returns %s", pyRepr(step.Name), pyRepr(decl.Name), pyRepr(decl.Out))
+			child := workflows[step.Verify.Name]
+			if step.Verify.Kind == "workflow" {
+				// A check that needs a tool of the program is written as a
+				// workflow: it is run with the answer, and its Text is the
+				// reason the answer is refused.
+				if child == nil {
+					checkFail("Step %s cannot verify: the check must be a function or a workflow declared in the program", pyRepr(step.Name))
+				}
+				reasons := records[child.Out]
+				if reasons == nil || len(reasons.Fields) != 1 || reasons.Fields[0].Type != "Text[]" {
+					checkFail("Step %s cannot verify: workflow %s must return a record of one field, the reasons as Text[], but returns %s", pyRepr(step.Name), pyRepr(child.Name), pyRepr(child.Out))
+				}
+			} else {
+				if step.Verify.Kind != "function" || decl == nil {
+					checkFail("Step %s cannot verify: the check must be a function or a workflow declared in the program", pyRepr(step.Name))
+				}
+				if decl.Out != "Text" {
+					checkFail("Step %s cannot verify: function %s must return Text, the reason the answer is refused or \"\" when it is fine, but returns %s", pyRepr(step.Name), pyRepr(decl.Name), pyRepr(decl.Out))
+				}
 			}
 			plain := *step
 			plain.Verify = nil

@@ -7,11 +7,16 @@ unless a line says it is. It sits between the language contract
 ([KOSIKA_ROADMAP.md](../KOSIKA_ROADMAP.md)), and it borrows that roadmap's one
 rule: every stage ends with a measured number, not a checklist.
 
-The goal is narrow on purpose. Kosika is not becoming a general coding agent
-that edits Python and TypeScript repositories. It is becoming the place where
-**AI software is built, and where the artifact can be checked, replayed and
-signed**. Foreign code is reached through `kosika.component/v1` declarations
-with a pinned SHA-256, never by editing it directly.
+The first goal is a coding agent that can develop Kosika itself when an
+external coding assistant is unavailable. It must inspect the repository,
+plan and propose multi-file changes, run focused checks, use failures to repair
+its work, and leave a reviewable result. Broader repository editing is a
+separate capability to earn through measured results, not an assumption.
+
+The longer-term platform goal remains **AI software that can be built, checked,
+replayed and signed**. `kosika.component/v1` with a pinned SHA-256 remains the
+boundary for components Kosika executes but does not own. It must not prevent
+the Kosika coder from maintaining Kosika's own Python, Go, and Kosika sources.
 
 ## The four axes
 
@@ -21,7 +26,7 @@ work, which is why they cannot be done in one push.
 | Axis | What a platform needs | Where Kosika is today |
 | --- | --- | --- |
 | **Unit of work** | a project: many programs, targets, dependencies, a build graph | one file. `load_program(entry, root)`, `program.module_hashes`, `kosika/project_analysis.py` and `project_map.py` analyse a tree but nothing builds one |
-| **The loop** | propose → test → check → measure → keep or undo, at repository scale | `kosika/selfdev.py`: one file, one exact-match edit, one model, no test generation |
+| **The loop** | inspect → plan → edit → test → repair → review, at repository scale | `examples/agents/coder/selfdev.kos`: repository tools and guarded change plans; `kosika/selfdev.py`: narrower exact-match loop |
 | **The artifact** | content-addressed, signed, reproducible, with a manifest of what it needs | `kosika.pack/v1` carries `program_hash`, `module_hashes` and `needs`, and is **signed with Ed25519** as of stage 0; reproducibility and a lockfile are stages 1 and 3 |
 | **Authority** | policy per project and environment, not a flag per run | `--allow-folder`, `--allow-shell`, `--approve`, `kosika.env`. Per invocation, not per project |
 

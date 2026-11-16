@@ -33,6 +33,7 @@ KINDS = (
     "diagram",
     "illustration",
     "art",
+    "3d",
     "canvas",
     "algorithm",
     "quiz",
@@ -95,7 +96,7 @@ def design(
         raise DesignsError("Say what to draw.")
     if kind not in KINDS:
         raise DesignsError(
-            "kind is diagram, illustration, art, canvas, or empty to let Kosika choose."
+            "kind is diagram, illustration, art, 3d, canvas, or empty to let Kosika choose."
         )
     if place not in PLACES:
         raise DesignsError("place is chat, studio, site or agent.")

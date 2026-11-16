@@ -267,15 +267,26 @@ def replay_events(
             if not _same_json(answered, result):
                 raise ValueError("Model response and recorded outcome differ")
             if "verified" in returned:
-                # The program's own check of this answer was recorded as the
-                # function call it was. It must be well formed and must have
+                # The program's own check of this answer: a function's own
+                # two events, or, for a check written as a workflow, its name
+                # and what it said. Either must be well formed and must have
                 # found nothing wrong, or the answer would not be here.
                 checked = returned["verified"]
-                if not isinstance(checked, list) or len(checked) != 2:
-                    raise ValueError("Verified answer requires its recorded check")
-                _validate_function_events(checked, version=version, depth=0)
-                if checked[1].get("result") != "":
-                    raise ValueError("Trace keeps an answer its own check refused")
+                if isinstance(checked, dict):
+                    if (
+                        set(checked) != {"workflow", "complaint"}
+                        or not isinstance(checked["workflow"], str)
+                        or not checked["workflow"].strip()
+                    ):
+                        raise ValueError("Verified answer names no check workflow")
+                    if checked["complaint"] != "":
+                        raise ValueError("Trace keeps an answer its own check refused")
+                else:
+                    if not isinstance(checked, list) or len(checked) != 2:
+                        raise ValueError("Verified answer requires its recorded check")
+                    _validate_function_events(checked, version=version, depth=0)
+                    if checked[1].get("result") != "":
+                        raise ValueError("Trace keeps an answer its own check refused")
             if key == "agent":
                 validate_agent_transcript(call, returned)
         if key == "tool" and version >= 3:

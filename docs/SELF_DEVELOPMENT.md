@@ -63,6 +63,9 @@ kosika selfdev run --model qwen2.5-coder:7b \
 # an agent already installed, while you still have it
 kosika selfdev run --command "claude -p" --cycles 3
 
+# Kosika's own coder agent, when no hosted assistant is at all
+kosika selfdev run --command "python examples/agents/coder/selfdev_delegate.py" --cycles 3
+
 # what would be asked, without asking anything
 kosika selfdev run --dry-run
 ```
@@ -127,6 +130,45 @@ schtasks /create /tn "kosika selfdev" /sc daily /st 02:00 /tr ^
 
 A run stops on its own when the backlog is empty, so a night with nothing to do
 costs nothing.
+
+## The Kosika coder as its own delegate
+
+When no hosted assistant is available at all, Kosika's own coder agent can be
+the proposer. It reads the selfdev request from stdin, edits Kosika's source in
+place, and the gate decides whether each change survives:
+
+```text
+kosika selfdev run \
+  --command "python examples/agents/coder/selfdev_delegate.py" \
+  --allow kosika --allow tests \
+  --gate "python -m pytest -q tests/test_cli_coverage.py" \
+  --cycles 5
+```
+
+The delegate binds the coder's models to a local OpenAI-compatible server at
+`http://127.0.0.1:11434/v1` asking for the model `local`. Name the model this
+computer actually has with `KOSIKA_CODER_MODEL`, and move the server with
+`KOSIKA_CODER_URL`:
+
+```text
+KOSIKA_CODER_MODEL=qwen2.5-coder:7b kosika selfdev run \
+  --command "python examples/agents/coder/selfdev_delegate.py" --cycles 1
+```
+
+The coder agent has its own self-development paths built in:
+
+* `kosika selfdev survey` — lists what Kosika's own tree says is unfinished
+  (TODO/FIXME markers, `raise NotImplementedError` stubs, unchecked roadmap
+  items).
+* `kosika selfdev run` — proposes, checks, keeps or reverts each change,
+  using the coder agent as the proposer with no external model needed beyond
+  whatever local server the delegate binds to.
+
+The coder's own `main.kos` knows the shapes Kosika changes take: adding a
+method touches the Python engine, the Go engine, and the method table in
+`KOSIKA.md`, and each part is checked before it is kept. A change that passes
+the gate is kept; one that fails is undone byte for byte, and the failure text
+becomes the note for the next attempt.
 
 ## What this cannot do, said plainly
 
