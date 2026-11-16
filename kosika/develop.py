@@ -334,7 +334,12 @@ class Swarm:
             kept = _kept(said)
             if code == 0 and kept > 0 and diff.strip():
                 name = _name(str(task["id"])) + ".patch"
-                (patches / name).write_text(diff, encoding="utf-8")
+                # A worker's tree has Windows line endings, a patch that is
+                # going to be applied elsewhere must not carry them, or every
+                # context line fails to match and the change cannot land.
+                (patches / name).write_text(
+                    diff.replace("\r\n", "\n"), encoding="utf-8", newline="\n"
+                )
                 self.board.settle(
                     task["id"], "green", patch=str(patches / name), note=f"kept {kept}", worker=worker
                 )
@@ -546,6 +551,15 @@ def land(
         patch = root / patch
     if not patch.is_file():
         raise DevelopError(f"the patch is gone: {patch}")
+    # A patch kept by a worker on Windows carries its line endings; giving git
+    # the same change with plain newlines is what makes it apply anywhere.
+    apply_from = patch
+    written = patch.read_text(encoding="utf-8", errors="replace")
+    if "\r\n" in written:
+        apply_from = patch.with_name(patch.name + ".unix")
+        apply_from.write_text(
+            written.replace("\r\n", "\n"), encoding="utf-8", newline="\n"
+        )
     runner = runner or LocalRunner()
     code, dirty, error = runner.git(
         ["status", "--porcelain", "--ignore-submodules=all"], root
@@ -562,10 +576,10 @@ def land(
             "The tree has unsaved changes, and a patch cannot be given back cleanly "
             f"on top of them ({len(changed)} file(s), such as {changed[0][3:].strip()})."
         )
-    code, _, error = runner.git(["apply", "--check", str(patch)], root)
+    code, _, error = runner.git(["apply", "--check", str(apply_from)], root)
     if code != 0:
         raise DevelopError(f"the patch does not apply: {error.strip()[:300]}")
-    code, _, error = runner.git(["apply", str(patch)], root)
+    code, _, error = runner.git(["apply", str(apply_from)], root)
     if code != 0:
         raise DevelopError(f"the patch could not be applied: {error.strip()[:300]}")
     if gate:
@@ -579,7 +593,7 @@ def land(
             timeout=ATTEMPT_TIMEOUT,
         )
         if done.returncode != 0:
-            runner.git(["apply", "--reverse", str(patch)], root)
+            runner.git(["apply", "--reverse", str(apply_from)], root)
             said = ((done.stdout or "") + (done.stderr or "")).strip().splitlines()
             raise DevelopError(
                 "The gate failed, so the patch was put back: "
