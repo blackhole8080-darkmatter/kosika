@@ -1701,10 +1701,10 @@ async function showDevelop() {
       (byStatus.landed || 0) ? chip((byStatus.landed || 0) + " landed", "ok") : null,
       chip(data.patches + " patch file(s) beside the board"));
     fill(list, data.tasks.length ? data.tasks.map(item => h("div", {class: "rec", style: "margin-bottom:8px"},
-      h("div", {class: "row", style: "align-items:center;gap:8px"},
+      h("div", {class: "row", style: "align-items:center;gap:8px;flex-wrap:wrap"},
         statusChip(item.status), chip(item.kind),
-        h("div", {class: "wf-title", style: "flex:1"}, item.title),
-        item.status === "green" ? h("button", {onclick: () => land(item)}, "Land") : null),
+        h("div", {class: "wf-title", style: "flex:1 1 auto;min-width:0"}, item.title),
+        item.status === "green" ? h("button", {style: "flex:none;white-space:nowrap", onclick: () => land(item)}, "Land") : null),
       h("div", {class: "wf-sub", style: "font-family:var(--mono)"}, item.path + (item.line ? ":" + item.line : "") +
         (item.worker ? "   ·   " + item.worker : "") + (item.at ? "   ·   " + item.at : "")),
       item.note ? h("div", {class: "wf-sub"}, item.note) : null))
@@ -1731,9 +1731,9 @@ async function showDevelop() {
     h("h1", null, "Develop"),
     h("p", {class: "lead"}, "Kosika's own agents improve Kosika in the background: each takes a task the tree names, works in a tree of its own, and keeps a change only when its checks pass. Nothing is committed by an agent — a kept change waits here until you land it, and landing gate-checks it again."),
     counts,
-    h("div", {class: "row", style: "margin:0 0 16px;gap:8px"},
-      h("button", {onclick: survey}, "Look for work"),
-      h("span", {class: "wf-sub", style: "margin:0"}, "Working on tasks: kosika develop --agents 3 --kind unimplemented")),
+    h("div", {class: "row", style: "margin:0 0 6px;gap:8px"},
+      h("button", {style: "flex:none;white-space:nowrap", onclick: survey}, "Look for work")),
+    h("p", {class: "wf-sub", style: "margin:0 0 14px;font-family:var(--mono)"}, "kosika develop --agents 3 --kind unimplemented"),
     note,
     list);
   await load();
