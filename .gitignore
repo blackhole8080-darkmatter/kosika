@@ -78,3 +78,13 @@ Thumbs.db
 # PyInstaller: the packaged app and what building it leaves behind.
 /build/
 /packaging/*.ico
+
+# Vendored third-party clones — separate repos with their own .git, never commit.
+/external-integrations/
+/benchmarks/osbuild/
+
+# Generated app scaffolds, aborted pip temp dirs, and scratch archives.
+/kosika-app-*/
+/pip-*/
+/_probe/
+/archive-uKAxGY/

@@ -1,0 +1,24 @@
+# Third-party repositories vendored under external-integrations/ and driven by
+# external_integrations/tools/*.kos. They were added as submodules, so record the
+# upstream each gitlink points at: without this file a fresh clone gets five
+# empty directories and `git submodule update` has nothing to fetch.
+#
+# Restore them on demand with:
+#   git submodule update --init --recursive external-integrations
+# A CI checkout leaves them uninitialised on purpose (see the ruff extend-exclude
+# note in pyproject.toml), so nothing in the test suite depends on them.
+[submodule "external-integrations/ClaudeAnimationBase"]
+	path = external-integrations/ClaudeAnimationBase
+	url = https://github.com/JohnHeibel/ClaudeAnimationBase.git
+[submodule "external-integrations/gbro-collage-broll"]
+	path = external-integrations/gbro-collage-broll
+	url = https://github.com/pyang5166/gbro-collage-broll.git
+[submodule "external-integrations/hyperframes"]
+	path = external-integrations/hyperframes
+	url = https://github.com/heygen-com/hyperframes.git
+[submodule "external-integrations/lemo-opuscar"]
+	path = external-integrations/lemo-opuscar
+	url = https://github.com/lemomo-ai/lemo-opuscar.git
+[submodule "external-integrations/onetake"]
+	path = external-integrations/onetake
+	url = https://github.com/feitangyuan/onetake.git
