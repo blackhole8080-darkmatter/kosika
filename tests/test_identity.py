@@ -80,7 +80,7 @@ def test_a_pack_records_the_same_identity(tmp_path: Path) -> None:
 @pytest.mark.skipif(shutil.which("go") is None, reason="no Go toolchain here")
 def test_the_native_engine_prints_the_same_hash(tmp_path: Path) -> None:
     binary = tmp_path / ("kosika-native" + (".exe" if sys.platform == "win32" else ""))
-    from kosika.engines import go_environment
+    from kosika.engines import child_environment
 
     built = subprocess.run(
         ["go", "build", "-o", str(binary), "."],
@@ -88,7 +88,7 @@ def test_the_native_engine_prints_the_same_hash(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         timeout=300,
-        env=go_environment(),
+        env=child_environment(),
     )
     assert built.returncode == 0, built.stderr[-2000:]
     for path in sorted((ROOT / "examples").glob("*.kos")):

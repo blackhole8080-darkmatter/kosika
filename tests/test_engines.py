@@ -122,6 +122,31 @@ class DelegateTests(unittest.TestCase):
             self.assertFalse(engine.available())
 
 
+class NativeBuildTests(unittest.TestCase):
+    """A build that fails must say so, not quietly run the older program."""
+
+    def test_a_failed_rebuild_raises_instead_of_running_the_stale_binary(self) -> None:
+        # The source has moved past the program and the compiler refuses it. A
+        # program that no longer matches its source must not be run at all.
+        with tempfile.TemporaryDirectory() as folder:
+            stale = Path(folder) / engines.NATIVE_NAME
+            stale.write_bytes(b"an older engine\n")
+            os.utime(stale, (1_000_000, 1_000_000))
+            refused = subprocess.CalledProcessError(
+                1, "go", stderr="native/main.go:3:2: undefined: boom"
+            )
+            with (
+                patch.object(engines, "native_build_path", return_value=stale),
+                patch.object(engines.shutil, "which", return_value="go"),
+                patch.object(engines.subprocess, "run", side_effect=refused),
+            ):
+                with self.assertRaises(engines.EngineError) as caught:
+                    engines.native_binary()
+        message = str(caught.exception)
+        self.assertIn("did not build", message)
+        self.assertIn("undefined: boom", message)
+
+
 class DescribeTests(unittest.TestCase):
     def test_both_engines_are_described(self) -> None:
         text = "\n".join(engines.describe())
@@ -203,6 +228,7 @@ class ParityTests(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             check=False,
+            env=engines.child_environment(),
         )
         self.assertEqual(finished.returncode, 0, finished.stderr)
         # Both engines print the answer, then a line naming the trace; the
@@ -240,6 +266,7 @@ class CheckParityTests(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             check=False,
+            env=engines.child_environment(),
         )
 
     def test_both_engines_accept_a_well_formed_program(self) -> None:

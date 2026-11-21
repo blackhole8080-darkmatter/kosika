@@ -35,19 +35,28 @@ class EngineError(RuntimeError):
     """An engine cannot be used, in words a person can act on."""
 
 
-def go_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
-    """The environment a `go build` needs here.
+#: Where a process Kosika starts may write its own files: a folder inside the
+#: project. `KOSIKA_TMP` and `KOSIKA_GOTMPDIR` choose others.
+SCRATCH = PROJECT / ".cache"
 
-    Go makes its work dir with a `mkdir` under the temp folder it is handed, and
-    a sandboxed process can be handed one it cannot write to at all (`WinError
-    5`), which fails the build before it starts. So the work dir is kept inside
-    the project, and `KOSIKA_GOTMPDIR` chooses another.
+
+def child_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a process Kosika starts: one it can write temp in.
+
+    A sandbox can hand a process a temp folder it cannot write to at all
+    (`WinError 5` here). Go then fails to make its work dir before it compiles a
+    line, and the native engine cannot make the folder it checks a program in.
+    So both are kept inside the project, and `KOSIKA_TMP` and `KOSIKA_GOTMPDIR`
+    choose others.
     """
 
     env = dict(os.environ if environ is None else environ)
+    temp = Path(env.get("KOSIKA_TMP") or SCRATCH / "tmp")
+    temp.mkdir(parents=True, exist_ok=True)
+    for name in ("TMP", "TEMP", "TMPDIR"):
+        env[name] = str(temp)
     if not env.get("GOTMPDIR"):
-        chosen = env.get("KOSIKA_GOTMPDIR")
-        work = Path(chosen) if chosen else PROJECT / ".cache" / "go-tmp"
+        work = Path(env.get("KOSIKA_GOTMPDIR") or SCRATCH / "go-tmp")
         work.mkdir(parents=True, exist_ok=True)
         env["GOTMPDIR"] = str(work)
     return env
@@ -60,10 +69,12 @@ def native_build_path() -> Path:
 
 
 def native_binary(build: bool = True) -> Path | None:
-    """The Go engine, or None when it is not here and cannot be built.
+    """The Go engine, or None when there is no source to build one from.
 
-    The build is redone when the Go source is newer than the program, so a
-    change to the engine is never left behind while an older one is used.
+    The build is redone when the Go source is newer than the program, because a
+    change to the engine must never be left behind while an older one runs: a
+    build that fails raises, naming what the compiler said, rather than falling
+    back on a program that no longer matches the source.
     """
 
     if not (NATIVE_SOURCE / "main.go").is_file():
@@ -82,19 +93,31 @@ def native_binary(build: bool = True) -> Path | None:
         return target if target.is_file() else None
     go = shutil.which("go")
     if not go:
-        return target if target.is_file() else None
+        raise EngineError(
+            f"The native engine is older than its source and Go is not installed "
+            f"to rebuild it: build it with `go build -o {target} .` in "
+            f"{NATIVE_SOURCE}."
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         subprocess.run(  # noqa: S603 - our own source, our own compiler
             [go, "build", "-o", str(target), "."],
             cwd=NATIVE_SOURCE,
             capture_output=True,
+            text=True,
             timeout=300,
             check=True,
-            env=go_environment(),
+            env=child_environment(),
         )
-    except (OSError, subprocess.SubprocessError):
-        return target if target.is_file() else None
+    except subprocess.CalledProcessError as exc:
+        raise EngineError(
+            "The Go engine did not build, and the older one is not run:\n"
+            + (exc.stderr or "").strip()
+        ) from exc
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise EngineError(
+            "The Go engine did not build, and the older one is not run: " + str(exc)
+        ) from exc
     return target
 
 
@@ -196,7 +219,7 @@ def delegate(engine: Engine, argv: list[str]) -> int:
             "install Go and let Kosika build it."
         )
     return subprocess.run(  # noqa: S603 - the engine's own command
-        [*command, *argv], check=False
+        [*command, *argv], check=False, env=child_environment()
     ).returncode
 
 
@@ -205,7 +228,15 @@ def describe() -> list[str]:
 
     lines = ["Kosika engines:"]
     for engine in ENGINES.values():
-        command = engine.command()
+        try:
+            command = engine.command()
+        except EngineError as exc:
+            # Asking what the engines are must not fail because one of them is
+            # stale: the reason it could not be built is the useful part.
+            lines.append(f"  {engine.name:<7} not built")
+            lines.append(f"          {str(exc).splitlines()[0]}")
+            lines.append(f"          {engine.description}")
+            continue
         lines.append(f"  {engine.name:<7} {command[0] if command else 'not built'}")
         if command is not None and len(command) > 1:
             lines.append(f"          {' '.join(command[1:])}")
@@ -224,6 +255,7 @@ __all__ = [
     "ENGINES",
     "Engine",
     "EngineError",
+    "child_environment",
     "delegate",
     "describe",
     "get",

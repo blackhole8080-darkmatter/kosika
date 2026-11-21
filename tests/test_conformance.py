@@ -23,10 +23,28 @@ from pathlib import Path
 from typing import Any
 
 from kosika import conformance
+from kosika.engines import child_environment
 from kosika.lexer import LexError, lex
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
+
+
+def program_stderr(text: str) -> list[str]:
+    """What a program said on stderr, without its interpreter's own noise.
+
+    A CPython installation that cannot find its libraries says so, and where it
+    looked, before any Kosika code runs. That is about the installation and not
+    about the program, and the native engine has no interpreter to say it, so
+    the two engines are compared on what they themselves wrote.
+    """
+
+    return [
+        line
+        for line in text.strip().splitlines()
+        if not line.startswith("Could not find platform independent libraries")
+        and not line.startswith("Python path configuration:")
+    ]
 
 
 class ReferenceTests(unittest.TestCase):
@@ -84,20 +102,22 @@ class NativeTests(unittest.TestCase):
         cls._dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._dir.cleanup)
         cls.engine = Path(cls._dir.name) / "kosika-native.exe"
-        from kosika.engines import go_environment
-
         built = subprocess.run(
             ["go", "build", "-o", str(cls.engine), "."],
             cwd=NATIVE,
             capture_output=True,
             text=True,
-            env=go_environment(),
+            env=child_environment(),
         )
         if built.returncode != 0:
             raise AssertionError("the native engine does not build:\n" + built.stderr)
 
     def run_engine(self, *arguments: str) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run([str(self.engine), *arguments], capture_output=True)
+        return subprocess.run(
+            [str(self.engine), *arguments],
+            capture_output=True,
+            env=child_environment(),
+        )
 
     def test_it_names_the_capabilities_it_reads(self) -> None:
         ran = self.run_engine("capabilities")
@@ -1255,7 +1275,7 @@ class NativeTests(unittest.TestCase):
                 cwd=folder,
                 capture_output=True,
                 text=True,
-                env={**os.environ, "PYTHONPATH": str(ROOT)},
+                env={**child_environment(), "PYTHONPATH": str(ROOT)},
             )
             return done.returncode, done.stdout, done.stderr
 
@@ -1411,9 +1431,9 @@ class NativeTests(unittest.TestCase):
                 cwd=folder,
                 capture_output=True,
                 text=True,
-                env={**os.environ, "PYTHONPATH": str(ROOT)},
+                env={**child_environment(), "PYTHONPATH": str(ROOT)},
             )
-            return done.returncode, done.stdout, done.stderr.strip().splitlines()[-1:]
+            return done.returncode, done.stdout, program_stderr(done.stderr)[-1:]
 
         seen: dict[str, dict[str, Any]] = {}
         for name in ("reference", "native"):
@@ -1535,7 +1555,7 @@ class NativeTests(unittest.TestCase):
                 cwd=folder,
                 capture_output=True,
                 text=True,
-                env={**os.environ, "PYTHONPATH": str(ROOT)},
+                env={**child_environment(), "PYTHONPATH": str(ROOT)},
             )
             # The reference also says where in the file a refusal points;
             # this engine does not place it yet.
@@ -1946,7 +1966,7 @@ workflow main(t: Ticket) -> Said {
                         cwd=project,
                         capture_output=True,
                         text=True,
-                        env={**os.environ, "PYTHONPATH": str(ROOT)},
+                        env={**child_environment(), "PYTHONPATH": str(ROOT)},
                     )
 
                 def said(ran: subprocess.CompletedProcess[str]) -> tuple[int, str, str]:
@@ -2181,7 +2201,7 @@ workflow main(t: Ticket) -> Said {
                         capture_output=True,
                         text=True,
                         encoding="utf-8",
-                        env={**os.environ, "PYTHONPATH": str(ROOT)},
+                        env={**child_environment(), "PYTHONPATH": str(ROOT)},
                     )
                     said = [
                         line
@@ -2207,7 +2227,7 @@ workflow main(t: Ticket) -> Said {
                             capture_output=True,
                             text=True,
                             encoding="utf-8",
-                            env={**os.environ, "PYTHONPATH": str(ROOT)},
+                            env={**child_environment(), "PYTHONPATH": str(ROOT)},
                         )
                         first.append((again.returncode, again.stdout.splitlines()[:1]))
                     outcome.append((workflow, path, ran.returncode, first, said[-1:]))
@@ -2417,7 +2437,7 @@ workflow main(t: Ticket) -> Said {
                     cwd=folder,
                     capture_output=True,
                     text=True,
-                    env={**os.environ, "PYTHONPATH": str(ROOT)},
+                    env={**child_environment(), "PYTHONPATH": str(ROOT)},
                 )
                 self.assertEqual(ran.returncode, 3, ran.stderr)
                 request = json.loads(ran.stdout)
@@ -2437,7 +2457,7 @@ workflow main(t: Ticket) -> Said {
                     cwd=folder,
                     capture_output=True,
                     text=True,
-                    env={**os.environ, "PYTHONPATH": str(ROOT)},
+                    env={**child_environment(), "PYTHONPATH": str(ROOT)},
                 )
                 self.assertEqual(done.returncode, 0, done.stderr)
                 seen[name] = {
@@ -2603,7 +2623,7 @@ workflow main(t: Ticket) -> Said {
                             cwd=folder,
                             capture_output=True,
                             text=True,
-                            env={**os.environ, "PYTHONPATH": str(ROOT)},
+                            env={**child_environment(), "PYTHONPATH": str(ROOT)},
                         )
                         said = [
                             line for line in ran.stderr.splitlines() if line.strip()

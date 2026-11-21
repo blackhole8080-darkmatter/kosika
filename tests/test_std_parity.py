@@ -93,14 +93,14 @@ class StandardLibraryBehaviourTests(unittest.TestCase):
         cls._dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._dir.cleanup)
         cls.engine = Path(cls._dir.name) / "kosika-native.exe"
-        from kosika.engines import go_environment
+        from kosika.engines import child_environment
 
         built = subprocess.run(
             ["go", "build", "-o", str(cls.engine), "."],
             cwd=ENGINE,
             capture_output=True,
             text=True,
-            env=go_environment(),
+            env=child_environment(),
         )
         if built.returncode != 0:
             raise AssertionError("the native engine does not build:\n" + built.stderr)
