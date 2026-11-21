@@ -1,31 +1,97 @@
-"""Kosika brains: a small skill orchestrator built on top of the existing
-Kosika skills, memory, and network subsystems.
+"""Kosika brains: the one skill orchestrator.
 
-Maths is treated as a skill that sits *on top of* the foundational
-kosika-maths substrate: the brain decides when and how to use maths
-(graphs, memory, paths) to solve programs, render designs, and reason.
-Networks provide cross-device manifests the brain can attach to.
+This module used to hold a second, thinner registry beside
+`skills_framework.SkillRegistry`. It no longer does: a brain is a thin facade
+on that single registry, so a skill registered here is routable there, and
+`brain_skills` joins the same bus.
+
+Maths sits *on top of* the foundational kosika-maths substrate: the brain
+decides when and how to use maths (graphs, memory, paths) to solve programs,
+render designs, and reason. Networks provide cross-device manifests the brain
+can attach to.
+
+    brain = build_default_brain()
+    brain.invoke("maths", {"inputs": {"input": {}}})        # a direct call
+    brain.route(SkillMessage("agent", "maths", "call"))     # over the bus
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Dict, List, Optional
+
+from .skills_framework import (
+    Skill,
+    SkillKind,
+    SkillMessage,
+    SkillOutput,
+    SkillParameter,
+    SkillRegistry,
+    SkillStatus,
+)
+
+
+def _message_parameters() -> List[SkillParameter]:
+    """What every handler takes: the bus message's type and its payload."""
+    return [
+        SkillParameter("type", "Text", description="the message type"),
+        SkillParameter(
+            "payload", "Record", required=False, description="the message body"
+        ),
+    ]
 
 
 @dataclass
 class BrainSkill:
+    """A capability as a plain callable: kept so older callers still work.
+
+    A `Skill` is what the registry routes to; this is the shorthand for one
+    whose handler takes a payload and nothing else, and `to_skill()` bridges
+    the two rather than keeping a second registry alive.
+    """
+
     name: str
     description: str
     run: Callable[[dict[str, Any]], dict[str, Any]]
+    kind: SkillKind = SkillKind.TOOL
+    tags: List[str] = field(default_factory=list)
+
+    def to_skill(self) -> Skill:
+        def handle(type: str, payload: Optional[Dict[str, Any]] = None) -> Any:
+            return self.run(payload or {})
+
+        return Skill(
+            id=self.name,
+            name=self.name.title(),
+            kind=self.kind,
+            description=self.description,
+            parameters=_message_parameters(),
+            output=SkillOutput("Record"),
+            implementation=handle,
+            status=SkillStatus.VALIDATED,
+            tags=list(self.tags),
+        )
+
+
+def _as_skill(skill: "Skill | BrainSkill") -> Skill:
+    return skill if isinstance(skill, Skill) else skill.to_skill()
 
 
 @dataclass
 class Brain:
-    skills: dict[str, BrainSkill] = field(default_factory=dict)
-    memory: dict[str, Any] = field(default_factory=dict)
+    """One memory, one registry. Every capability lives in `registry`."""
 
-    def register(self, skill: BrainSkill) -> None:
-        self.skills[skill.name] = skill
+    memory: dict[str, Any] = field(default_factory=dict)
+    registry: SkillRegistry = field(default_factory=SkillRegistry)
+
+    def register(self, skill: "Skill | BrainSkill") -> str:
+        """Load a capability onto the shared bus; returns its id."""
+        return self.registry.load_skill(_as_skill(skill))
+
+    @property
+    def skills(self) -> dict[str, Skill]:
+        """The registered capabilities, keyed by id (the old name-keyed view)."""
+        return self.registry.skills
 
     def remember(self, key: str, value: Any) -> None:
         self.memory[key] = value
@@ -33,21 +99,45 @@ class Brain:
     def recall(self, key: str) -> Any:
         return self.memory.get(key)
 
-    def invoke(self, skill_name: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        if skill_name not in self.skills:
+    def route(self, msg: SkillMessage) -> SkillMessage:
+        """Send a message to another skill; composition goes through here."""
+        return self.registry.route(msg)
+
+    def tick_all(self, dt: float) -> dict[str, Any]:
+        return self.registry.tick_all(dt)
+
+    def capabilities(self):
+        """Every skill this brain holds, in the one shape a listing reads."""
+        from .capabilities import CapabilityRegistry, from_skill
+
+        found = CapabilityRegistry()
+        for skill in self.registry.skills.values():
+            found.add(from_skill(skill))
+        return found
+
+    def invoke(
+        self, skill_name: str, payload: dict[str, Any] | None = None
+    ) -> Any:
+        """Call a skill directly, raising as its handler does. A caller that
+        wants an error reply instead of an exception uses `route`."""
+        skill = self.registry.get(skill_name)
+        if skill is None:
             raise KeyError(f"unknown skill: {skill_name}")
-        return self.skills[skill_name].run(payload or {})
+        return skill.execute({"type": "call", "payload": payload or {}})
 
 
-def make_maths_skill() -> BrainSkill:
-    def run(payload: dict[str, Any]) -> dict[str, Any]:
+def make_maths_skill() -> Skill:
+    def handle(
+        type: str, payload: Optional[Dict[str, Any]] = None
+    ) -> dict[str, Any]:
+        payload = payload or {}
         from kosika.checker import check
         from kosika.parser import parse
         from kosika.runtime import run as kos_run
 
         src = payload.get("source")
         if not src:
-            src = '''
+            src = """
 record Node { id: Text label: Text kind: Text }
 record Edge { from: Text to: Text rel: Text }
 record Graph { nodes: Node[] edges: Edge[] }
@@ -98,18 +188,31 @@ fn build() -> Out {
   return { n: node_count(g), p: path(g, "a", "b") }
 }
 workflow main(input: In) -> Out { out = build() }
-'''
+"""
         program = parse(src)
         check(program)
         inputs = payload.get("inputs", {"input": {}})
         result = kos_run(program, "main", None, inputs=inputs)
         return {"maths_result": result}
 
-    return BrainSkill("maths", "Foundational maths (graphs, memory, paths) as a skill", run)
+    return Skill(
+        id="maths",
+        name="Maths",
+        kind=SkillKind.ALGORITHM,
+        description="Foundational maths (graphs, memory, paths) as a skill.",
+        parameters=_message_parameters(),
+        output=SkillOutput("Record"),
+        implementation=handle,
+        status=SkillStatus.VALIDATED,
+        tags=["maths", "graphs", "paths"],
+    )
 
 
-def make_network_skill() -> BrainSkill:
-    def run(payload: dict[str, Any]) -> dict[str, Any]:
+def make_network_skill() -> Skill:
+    def handle(
+        type: str, payload: Optional[Dict[str, Any]] = None
+    ) -> dict[str, Any]:
+        payload = payload or {}
         from kosika.network import network_to_dict, new_network_manifest, render_network
 
         net_id = payload.get("network_id", "kosika-brain-net")
@@ -120,7 +223,17 @@ def make_network_skill() -> BrainSkill:
             "rendered": render_network(manifest, "text"),
         }
 
-    return BrainSkill("networks", "Cross-device network manifest skill", run)
+    return Skill(
+        id="networks",
+        name="Networks",
+        kind=SkillKind.COMMUNICATION,
+        description="Cross-device network manifests the brain can attach to.",
+        parameters=_message_parameters(),
+        output=SkillOutput("Record"),
+        implementation=handle,
+        status=SkillStatus.VALIDATED,
+        tags=["networks", "sync"],
+    )
 
 
 def build_default_brain() -> Brain:

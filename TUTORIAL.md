@@ -333,6 +333,26 @@ A structured learning path from beginner to advanced Kosika programming.
 - `kosika motion` - Generate animations
 - `kosika mindmap` - Generate visualizations
 - `kosika test` - Run tests
+- `kosika capabilities` - List what a program can reach, or what a brain can do
+- `kosika data check` - Check a data file's rows against a declared record
+
+`kosika capabilities PROGRAM` lists the tools a checked program declares, one
+row each: name, kind, the access level it asks for, its input and output
+records, and its source. `kosika capabilities --brain` lists the default
+brain's skills instead, on the same bus. `--format json` prints those rows as
+objects. A skill shows `-` for access because it declares none: it runs in
+this process and reaches nothing a host grants.
+
+`kosika data check FILE --program PROGRAM --record NAME` validates a data
+file: a schema line, then one JSON object a line. The schema line is the
+record's own JSON schema, so the file and the record it claims cannot drift.
+
+```text
+{"kosika": "kosika.data/v1", "record": "Note", "schema": {...}}
+{"id": 1, "title": "Buy milk", "done": true}
+```
+
+A row that does not fit is refused with its line number and the field.
 
 ### Editor Support
 - VS Code extension with LSP

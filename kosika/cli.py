@@ -2255,6 +2255,48 @@ def build_parser() -> argparse.ArgumentParser:
         help="Approval actor recorded with --approval-plan-hash.",
     )
 
+    capability_parser = subparsers.add_parser(
+        "capabilities",
+        help="List what a program can reach, or what a brain can do.",
+    )
+    capability_parser.add_argument(
+        "source", nargs="?", type=Path, help="The program whose tools to list."
+    )
+    capability_parser.add_argument(
+        "--brain",
+        action="store_true",
+        help="List the default brain's skills instead of a program's tools.",
+    )
+    capability_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format. JSON emits the same rows as objects.",
+    )
+
+    data_parser = subparsers.add_parser(
+        "data",
+        help="Check a data file: a schema line, then one JSON object a line.",
+    )
+    data_commands = data_parser.add_subparsers(dest="data_command", required=True)
+    data_check = data_commands.add_parser(
+        "check", help="Validate every row of a data file against its schema line."
+    )
+    data_check.add_argument("file", type=Path)
+    data_check.add_argument(
+        "--program",
+        type=Path,
+        help=(
+            "The program whose declared record the schema line must agree "
+            "with, and whose rows it must fit."
+        ),
+    )
+    data_check.add_argument(
+        "--record",
+        help="The record the rows are, when --program is given.",
+    )
+    data_check.add_argument("--json", action="store_true")
+
     db_parser = subparsers.add_parser(
         "db",
         help=(
@@ -2809,23 +2851,31 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     learn_skill_parser.add_argument(
-        "--source", type=Path, required=True, help="The program the workflow is in."
+        "--source", type=Path, help="The program the workflow is in."
     )
     learn_skill_parser.add_argument(
         "--tasks",
         type=Path,
         action="append",
-        required=True,
         help=(
             "A learning task file (kosika.learning-tasks/v1). Give it again "
             "to compile several of the same workflow."
         ),
     )
     learn_skill_parser.add_argument(
-        "--out", type=Path, required=True, help="Where to write the skill."
+        "--out", type=Path, help="Where to write the skill."
     )
     learn_skill_parser.add_argument(
         "--id", help="The skill's id (default: the workflow's name)."
+    )
+    learn_skill_parser.add_argument(
+        "--check",
+        type=Path,
+        metavar="SKILL",
+        help=(
+            "Check an existing skill instead: its program and fixtures must "
+            "still be the bytes it pinned."
+        ),
     )
     learn_skill_parser.add_argument("--json", action="store_true")
     learn_calibrate_parser = subparsers.add_parser(
@@ -4331,6 +4381,100 @@ def _outside_settings() -> tuple[tuple[str, ...], Path | None]:
     from .outside import load_settings
 
     return load_settings()
+
+
+def _capabilities_command(args: argparse.Namespace) -> int:
+    """`kosika capabilities` says what a program can reach, or what a brain can
+    do, in the one shape `capabilities.py` defines."""
+
+    from .capabilities import CapabilityRegistry, from_mcp, from_tool
+    from .checker import check as check_program
+    from .system_tools import SYSTEM_PREFIX
+
+    registry = CapabilityRegistry()
+    try:
+        if args.brain:
+            from .brain_skills import load_brain_skills
+            from .brains import build_default_brain
+            from .knowledge_graph import KnowledgeGraph
+            from .memory_tiers import MemoryStack
+
+            brain = build_default_brain()
+            # The capability skills join the brain's own bus rather than a
+            # second registry, so one table shows everything it can do.
+            load_brain_skills(brain.registry, KnowledgeGraph(), MemoryStack())
+            registry.extend(brain.capabilities().all())
+            subject = "the default brain"
+        else:
+            if args.source is None:
+                print(
+                    "Capabilities refused: name a program, or pass --brain",
+                    file=sys.stderr,
+                )
+                return 2
+            program = load_program(args.source)
+            check_program(program)
+            for tool in program.tools:
+                # `source system "files"` parses to `system:files`, a kind the
+                # language knows. Anything else is an MCP server name, which
+                # stays a declaration until a host grants it.
+                registry.add(
+                    from_tool(tool)
+                    if tool.source.startswith(SYSTEM_PREFIX)
+                    else from_mcp(tool)
+                )
+            subject = str(args.source)
+    except (ValueError, OSError) as exc:
+        print(f"Capabilities failed: {exc}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"subject": subject, "capabilities": registry.describe()},
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+    print(f"{subject}:")
+    for line in registry.table():
+        print(line)
+    return 0
+
+
+def _data_command(args: argparse.Namespace) -> int:
+    """`kosika data check` validates a data file's rows against its schema line,
+    and against the record a program declares when one is named."""
+
+    from .checker import check as check_program
+    from .datafile import verify
+    from .schema import schema_for_record
+
+    if args.program is not None and not args.record:
+        print(
+            "Data refused: --program needs --record, the declared record the "
+            "rows must fit",
+            file=sys.stderr,
+        )
+        return 2
+    schema = None
+    if args.program is not None:
+        try:
+            program = load_program(args.program)
+            check_program(program)
+            schema = schema_for_record(program, args.record)
+        except (ValueError, OSError) as exc:
+            print(f"Data refused: {exc}", file=sys.stderr)
+            return 2
+    report = verify(args.file, schema=schema, record=args.record)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    elif report["ok"]:
+        print(f"OK: {args.file} ({report['rows']} rows of {report['record']})")
+    else:
+        for problem in report["problems"]:
+            print(f"Data refused: {problem}", file=sys.stderr)
+    return 0 if report["ok"] else 2
 
 
 def _db_command(args: argparse.Namespace) -> int:
@@ -6623,8 +6767,36 @@ def main() -> int:
         return 0
 
     if args.command == "learn-skill":
-        from .skill_compile import SkillError, learn_skill, skill_to_text
+        from .skill_compile import (
+            SkillError,
+            learn_skill,
+            read_skill,
+            skill_drift,
+            skill_to_text,
+        )
 
+        if args.check is not None:
+            try:
+                held = read_skill(args.check)
+            except SkillError as exc:
+                print(f"Learn skill refused: {exc}", file=sys.stderr)
+                return 2
+            drift = skill_drift(held)
+            if drift:
+                for problem in drift:
+                    print(f"Learn skill drift: {problem}", file=sys.stderr)
+                return 1
+            print(
+                f"{held['id']} still matches its program and "
+                f"{len(held['fixtures'])} task file(s)."
+            )
+            return 0
+        if args.source is None or not args.tasks or args.out is None:
+            print(
+                "Learn skill refused: give --source, --tasks and --out, or --check",
+                file=sys.stderr,
+            )
+            return 2
         try:
             compiled = learn_skill(
                 args.source, args.tasks, args.out, skill_id=args.id or ""
@@ -6802,6 +6974,10 @@ def main() -> int:
     if args.command == "analyze":
         return 0
 
+    if args.command == "capabilities":
+        return _capabilities_command(args)
+    if args.command == "data":
+        return _data_command(args)
     if args.command == "db":
         return _db_command(args)
     json_check = args.command == "check" and getattr(args, "format", None) == "json"
