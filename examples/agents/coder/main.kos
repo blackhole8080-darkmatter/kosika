@@ -70,6 +70,13 @@
 // open in your browser.
 //
 // Say: add a function is_even to calc.py, with a test
+//
+// Landing it. Say "land" (or "commit") when the work is done. The coder
+// runs the tests for the files that changed, and if they pass it makes a
+// branch of its own, kosika/<the task in five words>, commits the change
+// there with a message built from facts, and tells you the branch and the
+// commit. The branch you were on is never committed to, nothing is pushed,
+// and a change whose tests fail is not committed at all.
 
 record Msg { text: Text }
 record Said { text: Text }
@@ -93,6 +100,14 @@ record Last { task: Text output: Text passed: Bool known: Bool }
 record Result { text: Text last: Last }
 // A test run, and the names it was narrowed to ("" when all were run).
 record Tested { ran: Ran only: Text }
+// A branch made for a landing, and whether it could be made at all.
+record Branch { name: Text ok: Bool }
+// A change waiting to be landed: the task, the folder git calls the root,
+// and what git says has changed.
+record Pending { task: Task root: Text state: Text }
+// A change being committed: the same, with the checks that let it and the
+// branch it goes on.
+record Landing { task: Task root: Text state: Text ran: Ran branch: Text }
 
 // What is asked of an outside agent, and what comes back: whether it
 // could be asked, what it said, and the files it would change.
@@ -216,6 +231,17 @@ tool run_node {
   output: Ran
 }
 
+// Git, so a change can be landed on a branch of its own instead of left in
+// a folder for someone to copy. One program, its arguments as a list, and
+// every call approved: the same rule as python, node and go.
+tool git_run {
+  source system "shell"
+  operation: "git"
+  access: execute
+  input: Command
+  output: Ran
+}
+
 // An outside agent, asked to do the task in a copy of the project. It
 // changes nothing here, so asking needs no approval.
 tool ask_outside {
@@ -278,6 +304,13 @@ agent coder {
 
 agent runner {
   can: [run_python, run_node, run_go]
+  max_steps: 1
+}
+
+// Git, and nothing else. It never chooses what to run: the workflow hands
+// it the exact arguments of one command.
+agent clerk {
+  can: [git_run]
   max_steps: 1
 }
 
@@ -578,6 +611,7 @@ fn kind_of(msg: Msg) -> Text {
   if text == "" or text == "help" { kind = "help" }
   else if text == "fix" or text == "try again" or text.starts_with("fix it") { kind = "fix" }
   else if text == "test" or text == "tests" or text == "run the tests" { kind = "test" }
+  else if text == "land" or text == "commit" or text == "land this" or text == "land it" or text == "commit this" or text == "commit it" { kind = "land" }
   else if text == "survey" or text == "selfdev" or text == "self-dev" { kind = "selfdev" }
   else if is_site_request(text) { kind = "site" }
   return kind
@@ -974,12 +1008,9 @@ fn with_draft(drafted: Drafted, path: Text, old: Text, text: Text) -> Drafted {
 
 // ---------------------------------------------------------------- long files
 //
-// A file too long to be written again in one answer, such as one of
-// Kosika's own, is changed by edits instead. The model is shown the parts
-// of the file the task speaks of and answers with blocks, each the exact
-// lines to find and the lines to put in their place. The program applies
-// them, and only when each is found in exactly one place: an edit the model
-// misremembers changes nothing, and is sent back saying what was wrong.
+// Existing files use edits, matching the coder model's native contract.
+// New files are written whole; existing ones are changed only where each
+// copied FIND occurs exactly once.
 
 // What edits made of a file, and what was wrong with them. The text is ""
 // unless every edit was applied.
@@ -991,6 +1022,10 @@ record Editing { one: One old: Text wrong: Text[] }
 // Longer than this, a file is changed by edits, not written again whole.
 fn is_big(text: Text) -> Bool {
   return text.length() > 6000
+}
+
+fn uses_edit_format(old: Text) -> Bool {
+  return not old.trim().is_empty()
 }
 
 // The words of a text that could be names in code.
@@ -1087,8 +1122,9 @@ fn edit_task(task: Task, path: Text, old: Text, drafted: Drafted, failure: Text,
   let what = if whole { "This is all of " + path + " now:" } else { path + " is long, so these are the parts of it the task speaks of. A line \"" + left_out() + "\" stands for lines not shown. Everything it defines: " + defined(plain).take(80).join(", ") }
   let broken = if failure.trim().is_empty() { "" } else { "\nThe tests failed with this output. Find the cause in " + path + " and fix it:\n" + failure.take(2000) + "\n" }
   let again = if wrong.is_empty() { "" } else { "\nYour last edits were not applied, and nothing was changed:\n- " + wrong.join("\n- ") + "\nWrite all of them again, each FIND copied exactly from the file above.\n" }
+  let tests = if is_test_file(path) or is_script_test(path) { "\nThis is a test file. Import the actual implementation from its source module and test it; do not define a substitute function in this test file. Keep the existing tests and add tests for the requested behavior.\n" } else { "" }
   let guide = (if is_kosika(path) { (if task.text.lower().contains("tool") { kosika_tool_example() } else { kosika_example() }) + "\n" } else { "" }) + pack_for(path)
-  return {text: guide + "Task: " + task.text + "\n" + shown + "\n" + what + "\n```\n" + part + "```\n" + broken + again + "\n" + edit_rules(path)}
+  return {text: guide + "Task: " + task.text + "\n" + shown + "\n" + what + "\n```\n" + part + "```\n" + broken + again + tests + "\n" + edit_rules(path)}
 }
 
 fn edit_rules(path: Text) -> Text {
@@ -1484,6 +1520,148 @@ fn say(result: Result) -> Said {
   return {text: result.text}
 }
 
+// ---------------------------------------------------------------- landing in git
+//
+// A change that passed its tests is worth keeping, and a folder of changed
+// files is not a record. `land` makes a branch of its own, commits the
+// change to it, and leaves the branch the person was on untouched. Through
+// it the coder puts work into git instead of handing over files: the
+// commit's message is built from facts, never written by a model.
+
+// A branch name from the task: its words, lower case, joined by dashes.
+fn slug(text: Text) -> Text {
+  var clean = ""
+  for letter in text.lower().take(200).chars() {
+    clean = clean + (if "abcdefghijklmnopqrstuvwxyz0123456789".contains(letter) { letter } else { " " })
+  }
+  let words = for word in clean.words() where word.length() > 1 { word }
+  let name = words.take(5).join("-")
+  return if name.is_empty() { "change" } else { name.take(40) }
+}
+
+// The task in one line, short enough for a commit's subject.
+fn subject(task: Task) -> Text {
+  let line = task.text.trim().split("\n").first().or("").trim()
+  return if line.length() > 72 { line.take(72) } else { line }
+}
+
+// What git says changed, one line each, as git wrote them: `M calc.py` is
+// changed, `?? calc.py` is new, `D calc.py` is gone.
+fn changed_files(state: Text) -> Text[] {
+  var files: Text[] = []
+  for line in state.lines() {
+    let said = line.trim()
+    if said.length() > 2 { files = files.append(said) }
+  }
+  return files
+}
+
+// The paths in one line of `git status --porcelain`, which is two letters
+// of state and a space before the path. A line is read as git wrote it,
+// because the first of those letters may be a space; a renamed file gives
+// both of its names, since both have to be staged.
+fn change_paths(line: Text) -> Text[] {
+  var paths: Text[] = []
+  if line.length() > 3 {
+    for path in line.drop(3).trim().split(" -> ") {
+      if not path.is_empty() and not paths.contains(path) { paths = paths.append(path) }
+    }
+  }
+  return paths
+}
+
+// The path a change is about: for a renamed file, the name it has now.
+fn status_path(line: Text) -> Text {
+  return change_paths(line).last().or("")
+}
+
+// Every path the change touches, deduplicated and in the order git listed
+// them. These are the files `git add` is given: a commit therefore holds
+// nothing the person was not shown, not even a file a test run made.
+fn all_paths(state: Text) -> Text[] {
+  var paths: Text[] = []
+  for line in state.lines() {
+    for path in change_paths(line) {
+      if not paths.contains(path) { paths = paths.append(path) }
+    }
+  }
+  return paths
+}
+
+// The change as the coder already reads one: the files it touched. That is
+// all `run_tests` needs to choose which tests to run.
+fn work_of(state: Text) -> Work {
+  var did: Text[] = []
+  for line in state.lines() {
+    let path = status_path(line)
+    if not path.is_empty() { did = did.append("write_file " + path) }
+  }
+  return {summary: "", did: did}
+}
+
+// How one line of git's status reads in words. `??` and `A` are a file
+// that is new, `D` one that is gone, `R` one that moved; a line that only
+// says `M` (or nothing at all) is a file that changed.
+fn change_of(line: Text) -> Text {
+  if line.length() < 3 { return "" }
+  let path  = status_path(line)
+  let state = line.take(2)
+  let words = if state.contains("?") or state.contains("A") { "new" } else if state.contains("D") { "deleted" } else if state.contains("R") { "renamed" } else { "changed" }
+  return if path.is_empty() { "" } else { words + " " + path }
+}
+
+fn change_lines(state: Text) -> Text[] {
+  var lines: Text[] = []
+  for line in state.lines() {
+    let said = change_of(line)
+    if not said.is_empty() { lines = lines.append(said) }
+  }
+  return lines
+}
+
+// The commit's message: the task in one line, then the files git listed,
+// in words rather than in git's two letters.
+fn land_message(task: Task, state: Text) -> Text {
+  let files = change_lines(state)
+  return subject(task) + "\n\n" + files.join("\n") + "\n"
+}
+
+// Whether a test run lets a change land: it passed, or there was nothing
+// to run. A failure stops it, and so does a check that could not start.
+fn may_land(ran: Ran) -> Bool {
+  return ran.exit_code == 0 or ran.exit_code == 4 or ran.exit_code == 5
+}
+
+fn test_note(ran: Ran) -> Text {
+  if ran.exit_code == 0 and none_ran(ran) { return "There were no tests to run." }
+  if ran.exit_code == 0 { return "The tests pass." }
+  if ran.exit_code == 4 or ran.exit_code == 5 { return "This folder has no tests that could be run." }
+  return ""
+}
+
+// The run before the first one: landing is not a change to put right, so
+// "fix" after it says there is nothing to fix.
+fn empty_last() -> Last {
+  return {task: "", output: "", passed: false, known: false}
+}
+
+// What git said, in the few hundred characters a person reads.
+fn git_said(ran: Ran) -> Text {
+  let both = (ran.stdout + "\n" + ran.stderr).trim()
+  return if both.is_empty() { "(git said nothing)" } else { both.take(600) }
+}
+
+// The answer after a landing: the branch, the commit, the files, and that
+// nothing left this computer.
+fn landed(branch: Text, commit: Text, root: Text, state: Text, ran: Ran) -> Result {
+  let files = change_lines(state)
+  let named = if files.is_empty() { "" } else { "Files:\n" + files.join("\n") + "\n" }
+  return {
+    text: "Landed on branch " + branch + " as " + commit + ", in " + root + ".\n" + test_note(ran) + "\n" + named + "Nothing was pushed. `git switch -` goes back to where you were, and `git push -u origin " + branch + "` shares it.",
+    last: empty_last()
+  }
+}
+
 // ---------------------------------------------------------------- workflows
 
 workflow second_try(task: Task) -> Work {
@@ -1770,10 +1948,11 @@ workflow draft_nth(job: Nth) -> Drafted {
   }
 }
 
-// A short file is written again whole; a long one is changed by edits.
+// New files are written whole. Existing files use the model's edit format,
+// even when they are short enough that we can show the entire file.
 workflow draft_one(one: One) -> Drafted {
   old  = execute coder.read_file(one.path) otherwise {text: ""}
-  more = match is_big(old.text) {
+  more = match uses_edit_format(old.text) {
     case true { call edit_one({one: one, old: old.text, wrong: []}) }
     case _ { call write_one({one: one, old: old.text, wrong: []}) }
   }
@@ -1782,17 +1961,31 @@ workflow draft_one(one: One) -> Drafted {
 workflow write_one(job: Editing) -> Drafted {
   asked = scribe_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure)
   code  = use_model scribe(asked.text) verify call whole_check(job, code) retry 2 learn by asked.text otherwise {text: ""}
+  // A draft the engine would not vouch for is still worth mending: asked
+  // once more with no check to refuse it, a near miss comes back to be put
+  // right by the engine's own words instead of being dropped for nothing.
+  loose = match code.text.trim().is_empty() {
+    case true { call write_loose(job) }
+    case _ { kept_text(code) }
+  }
   // A whole file is read by the engine before anything else sees it: a
   // Kosika file must check and pass its own tests, a Python one must parse.
   // What the engine says goes back to the model, word for word, twice at
   // most: that is how a program the model has never seen the like of comes
   // out right.
-  read  = call whole_read(job, code)
+  read  = call whole_read(job, loose)
   fixed = match read.problems.is_empty() {
-    case true { kept_text(code) }
-    case _ { call write_again({job: {one: job.one, old: job.old, wrong: read.problems}, before: code}) }
+    case true { kept_text(loose) }
+    case _ { call write_again({job: {one: job.one, old: job.old, wrong: read.problems}, before: loose}) }
   }
   more  = with_draft(job.one.drafted, job.one.path, job.old, fixed.text)
+}
+
+// The file asked for once more, with nothing to refuse it: what comes back
+// is kept, and the engine says what to put right.
+workflow write_loose(job: Editing) -> FileText {
+  asked = scribe_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure)
+  rough = use_model scribe(asked.text) retry 1 otherwise {text: ""}
 }
 
 workflow whole_read(job: Editing, code: FileText) -> Engine {
@@ -3009,10 +3202,90 @@ workflow only_test(msg: Msg) -> Result {
   require approval
 }
 
+// ---------------------------------------------------------------- landing
+
+// "land" (or "commit"): the change in this folder, on a branch of its own,
+// once its tests pass. A commit it cannot make leaves the branch the person
+// was on exactly as it was.
+workflow land(msg: Msg) -> Result {
+  task  = task_of(msg)
+  here  = execute clerk.git_run(["rev-parse", "--show-toplevel"])
+  state = execute clerk.git_run(["status", "--porcelain"])
+  root  = if here.stdout.trim().is_empty() { "this folder" } else { here.stdout.trim() }
+  result = match here.exit_code == 0 {
+    case true { call land_ready({task: task, root: root, state: state.stdout}) }
+    case _ { nothing(empty_last(), "This folder is not a git repository, so there is nothing to land. Run `git init` first, or keep the files as they are. Git said: " + git_said(here)) }
+  }
+  require approval
+}
+
+workflow land_ready(p: Pending) -> Result {
+  result = match changed_files(p.state).is_empty() {
+    case true { nothing(empty_last(), "Nothing has changed since the last commit, so there is nothing to land.") }
+    case _ { call land_tested(p) }
+  }
+  require approval
+}
+
+// The checks come before the commit. A change lands because the tree proves
+// it, or because the tree has nothing to prove it with; a failing test keeps
+// it out of git, and the answer says what failed.
+workflow land_tested(p: Pending) -> Result {
+  tested = call run_tests(work_of(p.state))
+  result = match may_land(tested.ran) {
+    case true { call land_commit(p, tested.ran) }
+    case _ { nothing(empty_last(), "Nothing was committed: the tests fail. The end of what they printed:\n" + printed(tested.ran).take(800) + "\nSay \"fix\" and I will try to put it right. The whole run is in the trace.") }
+  }
+  require approval
+}
+
+workflow land_commit(p: Pending, ran: Ran) -> Result {
+  branch = call branch_for(p.task)
+  result = match branch.ok {
+    case true { call take_branch({task: p.task, root: p.root, state: p.state, ran: ran, branch: branch.name}) }
+    case _ { nothing(empty_last(), "A branch named kosika/" + slug(p.task.text) + " is already there, and so is the next name I tried. Nothing was committed, and the branch you were on is as it was. Name the change differently, or delete the old branch.") }
+  }
+  require approval
+}
+
+// A branch of its own, so the person's branch is never committed to. A name
+// already taken is not overwritten: one more name is tried, and then the
+// answer says it could not be done.
+workflow branch_for(task: Task) -> Branch {
+  plain  = "kosika/" + slug(task.text)
+  first  = execute clerk.git_run(["switch", "-c", plain])
+  result = match first.exit_code == 0 {
+    case true { {name: plain, ok: true} }
+    case _ { call branch_again({text: plain}) }
+  }
+  require approval
+}
+
+workflow branch_again(plain: Note) -> Branch {
+  other  = plain.text + "-2"
+  second = execute clerk.git_run(["switch", "-c", other])
+  result = match second.exit_code == 0 {
+    case true { {name: other, ok: true} }
+    case _ { {name: plain.text, ok: false} }
+  }
+  require approval
+}
+
+workflow take_branch(job: Landing) -> Result {
+  added  = execute clerk.git_run(["add", "--"].concat(all_paths(job.state)))
+  commit = execute clerk.git_run(["commit", "-m", land_message(job.task, job.state)])
+  short  = execute clerk.git_run(["rev-parse", "--short", "HEAD"])
+  result = match added.exit_code == 0 and commit.exit_code == 0 {
+    case true { landed(job.branch, short.stdout.trim(), job.root, job.state, job.ran) }
+    case _ { nothing(empty_last(), "The change did not reach a commit on branch " + job.branch + ". Git said: " + git_said(if added.exit_code == 0 { commit } else { added }) + "\nNothing was pushed, and the branch you were on is as it was.") }
+  }
+  require approval
+}
+
 workflow help(msg: Msg) -> Result {
   past   = recall journal under "me"
   last   = earlier(past)
-  result = nothing(last, "Give me one small task in this project, such as: add a function is_even to calc.py, with a test.\nI show you every file I will make or change before I do it, then I run the tests.\nOr ask for a website, such as: a one-page website for my bakery, with scroll animations. I build it in three rounds: the page, its style, its motion.\nfix: try again after failing tests\ntest: only run the tests\nsurvey: what Kosika's own tree says is unfinished\nselfdev: develop Kosika on itself when a hosted coding assistant is not available")
+  result = nothing(last, "Give me one small task in this project, such as: add a function is_even to calc.py, with a test.\nI show you every file I will make or change before I do it, then I run the tests.\nOr ask for a website, such as: a one-page website for my bakery, with scroll animations. I build it in three rounds: the page, its style, its motion.\nfix: try again after failing tests\ntest: only run the tests\nland: put what changed on a branch of its own and commit it, once its tests pass\nsurvey: what Kosika's own tree says is unfinished\nselfdev: develop Kosika on itself when a hosted coding assistant is not available")
 }
 
 workflow main(msg: Msg) -> Said {
@@ -3022,6 +3295,7 @@ workflow main(msg: Msg) -> Said {
     case "help" { call help(msg) }
     case "fix" { call fix_last(msg) }
     case "test" { call only_test(msg) }
+    case "land" { call land(msg) }
     case "site" { call new_site(msg) }
     case "selfdev" { call selfdev(msg) }
     case _ { call new_task(msg) }
@@ -3463,6 +3737,30 @@ fn numbered_lines(prefix: Text, count: Number) -> Text {
   return lines.join("\n") + "\n"
 }
 
+test "existing files use edits and new files are written whole" {
+  old = "def add(a, b):\n    return a + b\n"
+  expect uses_edit_format(old)
+  expect not uses_edit_format("")
+
+  asked = edit_task({text: "add subtract"}, "calc.py", old, no_drafts(), "", [])
+  expect asked.text.contains("Change calc.py with edits")
+  expect asked.text.contains("<<<<<<< FIND")
+
+  answer = "--- calc.py ---\n<<<<<<< HEAD\n" + old.trim() + "\n=======\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n>>>>>>> main--- calc.py ---"
+  result = patched(old, answer)
+  expect result.problems.is_empty()
+  expect result.text.ends_with("def subtract(a, b):\n    return a - b\n")
+}
+
+test "an existing test file is told to import the implementation" {
+  source = with_draft(no_drafts(), "calc.py", "", "def is_even(n):\n    return n % 2 == 0\n")
+  old_tests = "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"
+  asked = edit_task({text: "add is_even to calc.py, with a test"}, "test_calc.py", old_tests, source, "", [])
+  expect asked.text.contains("Import the actual implementation from its source module")
+  expect asked.text.contains("do not define a substitute function")
+  expect asked.text.contains("--- calc.py (already written) ---")
+}
+
 test "a long file is changed by edits, each found in one place" {
   old = "def a():\n    return 1\n\ndef b():\n    return 2\n"
   one = patched(old, "<<<<<<< FIND\ndef b():\n    return 2\n=======\ndef b():\n    return 3\n>>>>>>> REPLACE")
@@ -3810,4 +4108,69 @@ test "the body task names the function, the examples and the last failure" {
   expect told.text.contains("\"x\".surround(\"<\", \">\") gives \"<x>\"")
   expect told.text.contains("AssertionError")
   expect not told.text.contains("examples:")
+}
+
+test "a branch name is made from the task's words" {
+  expect slug("Add a function is_even to calc.py, with a test") == "add-function-is-even-to"
+  expect slug("Fix \u2014 the bug") == "fix-the-bug"
+  expect slug("!!!") == "change"
+  expect slug("a b c") == "change"
+}
+
+test "a commit message says the task in one line and the files git listed" {
+  asked: Task = {text: "Add is_even to calc.py, with a test\nand nothing else"}
+  state = " M calc.py\n?? test_calc.py\n"
+  message = land_message(asked, state)
+  expect message == "Add is_even to calc.py, with a test\n\nchanged calc.py\nnew test_calc.py\n"
+  expect changed_files(state) == ["M calc.py", "?? test_calc.py"]
+  expect changed_files("") == []
+  expect change_lines(" M calc.py\n?? test_calc.py\nD  old.py\nR  a.py -> b.py\n") == ["changed calc.py", "new test_calc.py", "deleted old.py", "renamed b.py"]
+  long: Task = {text: "Add a function that does something so very specific that the sentence runs on and on and past any subject git will show"}
+  expect subject(long).length() == 72
+  expect subject({text: "  Fix the bug  "}) == "Fix the bug"
+}
+
+test "a path is read from a status line, and the files become the change" {
+  expect status_path(" M calc.py") == "calc.py"
+  expect status_path("?? test calc.py") == "test calc.py"
+  expect status_path("R  old.py -> new.py") == "new.py"
+  expect status_path("") == ""
+  expect work_of(" M calc.py\n?? test_calc.py").did == ["write_file calc.py", "write_file test_calc.py"]
+  expect work_of("").did == []
+  expect change_paths("R  a.py -> b.py") == ["a.py", "b.py"]
+  expect all_paths(" M calc.py\n?? test_calc.py\n M calc.py") == ["calc.py", "test_calc.py"]
+  expect all_paths("") == []
+}
+
+test "only failing tests stop a change from being landed" {
+  passed: Ran = {exit_code: 0, stdout: "2 passed", stderr: ""}
+  empty: Ran = {exit_code: 5, stdout: "no tests ran", stderr: ""}
+  failed: Ran = {exit_code: 1, stdout: "1 failed", stderr: ""}
+  missing: Ran = {exit_code: 127, stdout: "", stderr: "not found"}
+  expect may_land(passed)
+  expect may_land(empty)
+  expect not may_land(failed)
+  expect not may_land(missing)
+  expect test_note(passed) == "The tests pass."
+  expect test_note(empty) == "This folder has no tests that could be run."
+  expect test_note(failed) == ""
+}
+
+test "a landing names the branch, the commit and the files" {
+  ran: Ran = {exit_code: 0, stdout: "2 passed", stderr: ""}
+  landed_on = landed("kosika/add-is-even", "abc1234", "/work/project", " M calc.py\n", ran)
+  expect landed_on.text.starts_with("Landed on branch kosika/add-is-even as abc1234, in /work/project.")
+  expect landed_on.text.contains("The tests pass.")
+  expect landed_on.text.contains("Files:\nchanged calc.py")
+  expect landed_on.text.contains("Nothing was pushed.")
+  expect not landed_on.last.known
+  expect git_said({exit_code: 1, stdout: "", stderr: "fatal: not a git repository"}).contains("not a git repository")
+  expect git_said({exit_code: 0, stdout: "", stderr: ""}) == "(git said nothing)"
+}
+
+test "landing is asked for in the words a person uses" {
+  expect kind_of({text: "land"}) == "land"
+  expect kind_of({text: "Commit this"}) == "land"
+  expect kind_of({text: "land it"}) == "land"
+  expect kind_of({text: "add a function to calc.py"}) == "task"
 }
