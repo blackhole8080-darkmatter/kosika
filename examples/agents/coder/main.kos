@@ -991,8 +991,12 @@ fn scribe_task(task: Task, path: Text, old: Text, drafted: Drafted, failure: Tex
   let tests = if is_test_file(path) or is_script_test(path) { " It is a test file: import what it tests from the files above by their names, keep the tests that are there, and add tests for what the task asks." } else { "" }
   let broken = if failure.trim().is_empty() { "" } else { "\nThe tests failed with this output. Find the cause in " + path + " and fix it:\n" + failure.take(2000) + "\n" }
   let guide = if task.text.lower().contains("tool") { kosika_tool_example() } else { kosika_example() }
-  let language = (if is_kosika(path) { guide + "\n" } else { "" }) + pack_for(path)
-  return {text: language + "Task: " + task.text + "\n" + shown + "\n" + now + broken + "\nWrite the complete new " + path + "." + tests + " Give only the file."}
+  // A program the task names as its shape is shown before the task, never
+  // after it: an example left at the very end is a block a small model goes
+  // on writing, instead of the file it was asked for.
+  let example = if is_kosika(path) and task.text.contains(pattern_mark()) { "An example of the same language, to follow and not to copy; it is another file:\n" + task.text.split(pattern_mark())[1] + "\n\n" } else { "" }
+  let language = (if is_kosika(path) { guide + "\n" } else { "" }) + example + pack_for(path)
+  return {text: language + "Task: " + own_words(task) + "\n" + shown + "\n" + now + broken + "\nWrite the complete new " + path + "." + tests + " Give only the file."}
 }
 
 // The drafts with one file written, or as they were when nothing came back.
@@ -2007,17 +2011,35 @@ record Again { job: Editing before: FileText }
 workflow write_again(again: Again) -> FileText {
   asked = scribe_task(again.job.one.task, again.job.one.path, again.job.old, again.job.one.drafted, engine_failure(again.job.wrong, again.before.text))
   code  = use_model scribe(asked.text) verify call whole_check(again.job, code) retry 1 learn by asked.text otherwise {text: ""}
-  read  = call whole_read(again.job, code)
-  fixed = match read.problems.is_empty() or code.text.trim().is_empty() {
-    case true { best_of(code, again.before) }
-    case _ { call write_last({job: {one: again.job.one, old: again.job.old, wrong: read.problems}, before: code}) }
+  // A repair the guard would not pass is not thrown away: asked once more
+  // with nothing to refuse it, it is kept and the engine says what is left.
+  // Dropped, the run went on with the file it already knew was wrong.
+  loose = match code.text.trim().is_empty() {
+    case true { call write_loose({one: with_engine_words(again), old: again.job.old, wrong: again.job.wrong}) }
+    case _ { kept_text(code) }
   }
+  read  = call whole_read(again.job, loose)
+  fixed = match read.problems.is_empty() or loose.text.trim().is_empty() {
+    case true { best_of(loose, again.before) }
+    case _ { call write_last({job: {one: again.job.one, old: again.job.old, wrong: read.problems}, before: loose}) }
+  }
+}
+
+// The file's own ask, with what the engine found in it as the failure the
+// scribe is shown, so a repair asked without the guard's consent still knows
+// what to put right.
+fn with_engine_words(again: Again) -> One {
+  return {task: again.job.one.task, path: again.job.one.path, drafted: again.job.one.drafted, failure: engine_failure(again.job.wrong, again.before.text)}
 }
 
 workflow write_last(again: Again) -> FileText {
   asked = scribe_task(again.job.one.task, again.job.one.path, again.job.old, again.job.one.drafted, engine_failure(again.job.wrong, again.before.text))
   code  = use_model scribe(asked.text) verify call whole_check(again.job, code) retry 1 learn by asked.text otherwise {text: ""}
-  fixed = best_of(code, again.before)
+  loose = match code.text.trim().is_empty() {
+    case true { call write_loose({one: with_engine_words(again), old: again.job.old, wrong: again.job.wrong}) }
+    case _ { kept_text(code) }
+  }
+  fixed = best_of(loose, again.before)
 }
 
 // The edits are asked for, and applied only if every one is found once.
