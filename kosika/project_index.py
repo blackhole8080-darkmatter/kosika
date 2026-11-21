@@ -32,6 +32,10 @@ def _calls(program: Program) -> list[tuple[str, Any, Any]]:
             calls = [call for _, call in step.branches] or [step.call]
             if step.fallback is not None:
                 calls.append(step.fallback)
+            # `verify call check(...)` runs check on every answer, so a
+            # workflow written only to judge one is used, not idle.
+            if step.verify is not None:
+                calls.append(step.verify)
             found.extend((workflow.name, step, call) for call in calls)
     return found
 

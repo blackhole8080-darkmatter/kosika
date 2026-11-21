@@ -8,7 +8,10 @@ red one does not, and that a stopped run can be picked up again.
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -46,12 +49,16 @@ class FakeRunner:
         # The folder is the first word that is not a flag, whatever flags came
         # before it (-f, --force, --detach, HEAD).
         if arguments[:2] == ["worktree", "add"]:
-            tree = Path(next(part for part in arguments[2:] if not part.startswith("-")))
+            tree = Path(
+                next(part for part in arguments[2:] if not part.startswith("-"))
+            )
             tree.mkdir(parents=True, exist_ok=True)
             self.trees.append(tree)
             return 0, "", ""
         if arguments[:2] == ["worktree", "remove"]:
-            tree = Path(next(part for part in arguments[2:] if not part.startswith("-")))
+            tree = Path(
+                next(part for part in arguments[2:] if not part.startswith("-"))
+            )
             shutil.rmtree(tree, ignore_errors=True)
             return 0, "", ""
         if arguments[0] == "diff":
@@ -78,7 +85,7 @@ def tree_with_work(tmp_path: Path, count: int = 3) -> Path:
     return root
 
 
-class BoardTests:
+class TestBoard:
     def test_a_task_is_claimed_once(self, tmp_path: Path) -> None:
         board = swarm.Board(tmp_path / "board.json")
         board.refresh(_named(["a", "b"]))
@@ -90,7 +97,36 @@ class BoardTests:
         assert first and second and first["id"] != second["id"]
         assert third is None
 
-    def test_settling_leaves_a_line_that_survives_a_restart(self, tmp_path: Path) -> None:
+    def test_claiming_from_many_threads_hands_out_each_task_once(
+        self, tmp_path: Path
+    ) -> None:
+        board = swarm.Board(tmp_path / "board.json")
+        board.refresh(_named([f"t{number}" for number in range(12)]))
+        taken: list[str] = []
+        lock = threading.Lock()
+
+        def claimer(index: int) -> None:
+            while True:
+                task = board.claim(f"worker-{index}", ["todo"])
+                if task is None:
+                    return
+                with lock:
+                    taken.append(task["id"])
+
+        threads = [
+            threading.Thread(target=claimer, args=(index,)) for index in range(8)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert len(taken) == 12
+        assert len(set(taken)) == 12
+
+    def test_settling_leaves_a_line_that_survives_a_restart(
+        self, tmp_path: Path
+    ) -> None:
         board = swarm.Board(tmp_path / "board.json")
         board.refresh(_named(["a"]))
         task = board.claim("worker-1", ["todo"])
@@ -150,7 +186,9 @@ def test_a_green_attempt_leaves_a_patch_and_nothing_committed(tmp_path: Path) ->
     root = tree_with_work(tmp_path)
     runner = FakeRunner()
 
-    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+    summary = swarm.develop(
+        root, agents=1, limit=1, runner=runner, say=lambda _said: None
+    )
 
     assert summary["attempts"] == 1
     assert len(summary["green"]) == 1
@@ -167,7 +205,9 @@ def test_a_red_attempt_leaves_no_patch(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path)
     runner = FakeRunner(kept=0)
 
-    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+    summary = swarm.develop(
+        root, agents=1, limit=1, runner=runner, say=lambda _said: None
+    )
 
     assert len(summary["red"]) == 1
     patches = root / swarm.STATE / "patches"
@@ -178,7 +218,9 @@ def test_two_agents_never_do_the_same_task(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path, count=6)
     runner = FakeRunner()
 
-    summary = swarm.develop(root, agents=3, limit=4, runner=runner, say=lambda _said: None)
+    summary = swarm.develop(
+        root, agents=3, limit=4, runner=runner, say=lambda _said: None
+    )
 
     tried = summary["green"] + summary["red"]
     assert len(tried) == 4
@@ -190,7 +232,9 @@ def test_a_stopped_run_is_picked_up_again(tmp_path: Path) -> None:
     runner = FakeRunner()
     swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
 
-    again = swarm.develop(root, agents=1, limit=5, runner=runner, say=lambda _said: None)
+    again = swarm.develop(
+        root, agents=1, limit=5, runner=runner, say=lambda _said: None
+    )
 
     assert again["attempts"] == 1  # only the task that was still open
     board = swarm.Board(root / swarm.STATE / "board.json")
@@ -209,7 +253,10 @@ def test_a_run_can_land_what_it_keeps(tmp_path: Path) -> None:
         agents=1,
         limit=1,
         land_kept=True,
-        gate="True",
+        # A gate that passes on any machine: this interpreter, asked to do
+        # nothing, in the same command-string form the CLI documents for
+        # `--gate`. `True` was never a program a gate could run.
+        gate=f"{shlex.quote(Path(sys.executable).as_posix())} -c pass",
         runner=runner,
         say=lambda _said: None,
     )
@@ -221,7 +268,9 @@ def test_a_run_can_land_what_it_keeps(tmp_path: Path) -> None:
     assert any(task["status"] == "landed" for task in board.tasks)
 
 
-def test_a_worker_lights_its_own_colour_while_it_works(tmp_path: Path, monkeypatch) -> None:
+def test_a_worker_lights_its_own_colour_while_it_works(
+    tmp_path: Path, monkeypatch
+) -> None:
     monkeypatch.setenv("KOSIKA_GLOW_HOME", str(tmp_path / "glow"))
     lights = tmp_path / "glow"
     working = swarm.Swarm(
@@ -241,7 +290,12 @@ def test_a_kind_with_no_work_does_nothing(tmp_path: Path) -> None:
     runner = FakeRunner()
 
     summary = swarm.develop(
-        root, agents=1, limit=1, kinds=["roadmap"], runner=runner, say=lambda _said: None
+        root,
+        agents=1,
+        limit=1,
+        kinds=["roadmap"],
+        runner=runner,
+        say=lambda _said: None,
     )
 
     assert summary["attempts"] == 0
@@ -275,7 +329,9 @@ def test_a_dirty_submodule_does_not_stop_the_swarm(tmp_path: Path) -> None:
     root = tree_with_work(tmp_path)
     runner = FakeRunner(dirty=" m external-integrations/hyperframes\n")
 
-    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+    summary = swarm.develop(
+        root, agents=1, limit=1, runner=runner, say=lambda _said: None
+    )
 
     assert summary["attempts"] == 1
 
@@ -284,7 +340,9 @@ def test_scratch_files_git_does_not_track_do_not_stop_the_swarm(tmp_path: Path) 
     root = tree_with_work(tmp_path)
     runner = FakeRunner(dirty="?? .cache/scratch.txt\n?? videos/demo.mp4\n")
 
-    summary = swarm.develop(root, agents=1, limit=1, runner=runner, say=lambda _said: None)
+    summary = swarm.develop(
+        root, agents=1, limit=1, runner=runner, say=lambda _said: None
+    )
 
     assert summary["attempts"] == 1
     assert len(summary["green"]) == 1
@@ -320,7 +378,9 @@ def test_each_worker_points_somewhere_of_its_own(tmp_path, monkeypatch):
     one, three = tmp_path / "worker-1.json", tmp_path / "worker-3.json"
     if not (one.exists() and three.exists()):
         pytest.skip("no screen to point at")
-    assert json.loads(one.read_text(encoding="utf-8")) != json.loads(three.read_text(encoding="utf-8"))
+    assert json.loads(one.read_text(encoding="utf-8")) != json.loads(
+        three.read_text(encoding="utf-8")
+    )
 
 
 def test_one_pointer_per_worker_is_kept_alive(tmp_path, monkeypatch):

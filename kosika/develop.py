@@ -172,7 +172,11 @@ class Board:
             counted: dict[str, int] = {}
             for task in self.tasks:
                 counted[task["status"]] = counted.get(task["status"], 0) + 1
-            return {"board": str(self.path), "tasks": len(self.tasks), "by_status": counted}
+            return {
+                "board": str(self.path),
+                "tasks": len(self.tasks),
+                "by_status": counted,
+            }
 
     def kinds(self) -> list[str]:
         return sorted({task["kind"] for task in self.tasks})
@@ -183,9 +187,7 @@ class Runner(Protocol):
 
     def git(self, arguments: list[str], where: Path) -> tuple[int, str, str]: ...
 
-    def selfdev(
-        self, tree: Path, options: dict[str, Any]
-    ) -> tuple[int, str, str]: ...
+    def selfdev(self, tree: Path, options: dict[str, Any]) -> tuple[int, str, str]: ...
 
 
 class LocalRunner:
@@ -224,6 +226,8 @@ class LocalRunner:
             "--state",
             str(Path(tree) / STATE / "ledger.json"),
         ]
+        for task in options.get("task_ids") or ():
+            command += ["--task", str(task)]
         if options.get("model"):
             command += ["--model", str(options["model"])]
         if options.get("base_url"):
@@ -235,7 +239,10 @@ class LocalRunner:
             ]
         for gate in options.get("gates") or ():
             command += ["--gate", str(gate)]
-        environment = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+        environment = {
+            **os.environ,
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+        }
         done = subprocess.run(
             command,
             cwd=str(tree),
@@ -252,7 +259,9 @@ class LocalRunner:
 def pointers_folder() -> Path:
     """Where pointer.py looks for the spot each agent's pointer should glide to."""
 
-    return Path(os.environ.get("KOSIKA_POINTERS") or (Path.home() / ".kosika" / "pointers"))
+    return Path(
+        os.environ.get("KOSIKA_POINTERS") or (Path.home() / ".kosika" / "pointers")
+    )
 
 
 def _point(name: str, at: float | None = None) -> None:
@@ -423,17 +432,25 @@ class Swarm:
 
         done = threading.Event()
 
+        def shine() -> bool:
+            """True while the screen takes the light, False once it will not."""
+
+            try:
+                glow.heartbeat(worker, doing=doing)
+                _point(worker)
+            except OSError:  # a screen that cannot be lit is not a reason to stop
+                return False
+            return True
+
         def beat() -> None:
             while not done.is_set():
-                try:
-                    glow.heartbeat(worker, doing=doing)
-                    _point(worker)
-                except OSError:  # a screen that cannot be lit is not a reason to stop
+                if not shine():
                     return
                 done.wait(HEARTBEAT)
 
-        glow.heartbeat(worker, doing=doing)
-        _point(worker)
+        # A home directory this machine will not let us write to must not cost
+        # the attempt: the light is decoration, the work is the point.
+        shine()
         thread = threading.Thread(target=beat, name=f"light-{worker}", daemon=True)
         thread.start()
 
@@ -508,9 +525,13 @@ class Swarm:
         patches.mkdir(parents=True, exist_ok=True)
         self.say(f"  {worker} takes {task['id']} ({task['kind']})")
         try:
-            code, _, error = self.runner.git(["rev-parse", "--show-toplevel"], self.root)
+            code, _, error = self.runner.git(
+                ["rev-parse", "--show-toplevel"], self.root
+            )
             if code != 0:
-                raise DevelopError(f"{self.root} is not a git tree: {error.strip()[:200]}")
+                raise DevelopError(
+                    f"{self.root} is not a git tree: {error.strip()[:200]}"
+                )
             if tree.exists():
                 self.runner.git(["worktree", "remove", "--force", str(tree)], self.root)
             # A tree deleted from under git stays registered, and then refuses
@@ -530,6 +551,9 @@ class Swarm:
                     "base_url": self.base_url,
                     "protocol": self.protocol,
                     "gates": self.gates,
+                    # The task this worker claimed, so two workers never do
+                    # the same one: the claim and the work are the same thing.
+                    "task_ids": [str(task["id"])],
                 },
             )
             _, diff, _ = self.runner.git(["diff", "--binary", "HEAD"], tree)
@@ -543,12 +567,20 @@ class Swarm:
                     diff.replace("\r\n", "\n"), encoding="utf-8", newline="\n"
                 )
                 self.board.settle(
-                    task["id"], "green", patch=str(patches / name), note=f"kept {kept}", worker=worker
+                    task["id"],
+                    "green",
+                    patch=str(patches / name),
+                    note=f"kept {kept}",
+                    worker=worker,
                 )
-                attempt = Attempt(worker, task, "green", f"kept {kept}", str(patches / name))
+                attempt = Attempt(
+                    worker, task, "green", f"kept {kept}", str(patches / name)
+                )
                 if self.land_kept:
                     why = self._land(task, worker)
-                    attempt.note = f"kept {kept}" if not why else f"kept, not landed: {why}"
+                    attempt.note = (
+                        f"kept {kept}" if not why else f"kept, not landed: {why}"
+                    )
             else:
                 why = _why(said, error)
                 self.board.settle(task["id"], "red", note=why, worker=worker)
@@ -577,7 +609,9 @@ class Swarm:
             ["status", "--porcelain", "--ignore-submodules=all"], self.root
         )
         if code != 0:
-            raise DevelopError(f"{self.root} cannot be read by git: {error.strip()[:200]}")
+            raise DevelopError(
+                f"{self.root} cannot be read by git: {error.strip()[:200]}"
+            )
         # Files git is not tracking cannot change a patch taken against HEAD,
         # so only edits to tracked files are refused.
         changed = [
@@ -600,7 +634,9 @@ class Swarm:
                 f"their patches apply: commit or stash first ({len(changed)} file(s), "
                 f"such as {examples})."
             )
-        kinds = [kind for kind in self.board.kinds() if not only_kinds or kind in only_kinds]
+        kinds = [
+            kind for kind in self.board.kinds() if not only_kinds or kind in only_kinds
+        ]
         if not kinds:
             return {
                 **self.board.summary(),
@@ -609,7 +645,10 @@ class Swarm:
             }
         deadline = time.monotonic() + seconds if seconds else None
         # Each kind belongs to exactly one worker, so the split needs no talk.
-        share = {index: [kinds[position] for position in range(index, len(kinds), agents)] for index in range(agents)}
+        share = {
+            index: [kinds[position] for position in range(index, len(kinds), agents)]
+            for index in range(agents)
+        }
         finished = [0]
         lock = threading.Lock()
 
@@ -624,7 +663,9 @@ class Swarm:
                         return
                     finished[0] += 1
                 try:
-                    attempt = self.work_once(f"worker-{index + 1}", share[index] or kinds)
+                    attempt = self.work_once(
+                        f"worker-{index + 1}", share[index] or kinds
+                    )
                 except Exception as trouble:  # noqa: BLE001 - a night outlasts one mistake
                     # A worker that dies takes a share of the night with it, and
                     # silently: say what happened and go back to the board.
@@ -649,8 +690,12 @@ class Swarm:
         summary = {
             **self.board.summary(),
             "attempts": len(self.done),
-            "green": [attempt.task["id"] for attempt in self.done if attempt.status == "green"],
-            "red": [attempt.task["id"] for attempt in self.done if attempt.status == "red"],
+            "green": [
+                attempt.task["id"] for attempt in self.done if attempt.status == "green"
+            ],
+            "red": [
+                attempt.task["id"] for attempt in self.done if attempt.status == "red"
+            ],
         }
         return summary
 
@@ -679,7 +724,9 @@ def develop(
     # Absolute: worker paths are built from this and then handed to processes
     # that run elsewhere, where a relative root would be read twice.
     root = Path(root).resolve()
-    board = Board(Path(board_path).resolve() if board_path else root / STATE / "board.json")
+    board = Board(
+        Path(board_path).resolve() if board_path else root / STATE / "board.json"
+    )
     fresh = board.refresh(selfdev.survey(root))
     if fresh:
         say(f"{fresh} new task(s) on the board")
@@ -704,12 +751,16 @@ def plan(root: Path, board_path: Path | None = None) -> dict[str, Any]:
     from . import selfdev
 
     root = Path(root).resolve()
-    board = Board(Path(board_path).resolve() if board_path else root / STATE / "board.json")
+    board = Board(
+        Path(board_path).resolve() if board_path else root / STATE / "board.json"
+    )
     board.refresh(selfdev.survey(root))
     open_by_kind = board.open_by_kind()
     return {
         **board.summary(),
-        "open_by_kind": {kind: len(tasks) for kind, tasks in sorted(open_by_kind.items())},
+        "open_by_kind": {
+            kind: len(tasks) for kind, tasks in sorted(open_by_kind.items())
+        },
         "next": [
             {"id": tasks[0]["id"], "kind": kind, "title": tasks[0]["title"]}
             for kind, tasks in sorted(open_by_kind.items())
@@ -732,7 +783,9 @@ def view(root: Path, limit: int = 200) -> dict[str, Any]:
     root = Path(root).resolve()
     board = Board(root / STATE / "board.json")
     patches = board.path.parent / "patches"
-    landed = [task for task in board.tasks if task["status"] == "green" and task["patch"]]
+    landed = [
+        task for task in board.tasks if task["status"] == "green" and task["patch"]
+    ]
     summary = board.summary()
     return {
         **{key: value for key, value in summary.items() if key != "tasks"},
@@ -824,10 +877,29 @@ def land(
             )
     if commit:
         code, _, error = runner.git(
-            ["commit", "-q", "-m", message or f"{task['title']}\n\nTask {task_id}, kept by kosika develop."],
+            [
+                "commit",
+                "-q",
+                "-m",
+                message
+                or f"{task['title']}\n\nTask {task_id}, kept by kosika develop.",
+            ],
             root,
         )
         if code != 0:
-            raise DevelopError(f"the change is applied but not committed: {error.strip()[:300]}")
-    board.settle(task_id, "landed", patch=str(patch), note="landed", worker=task.get("worker", ""))
-    return {"task": task_id, "patch": str(patch), "gate": bool(gate), "committed": commit}
+            raise DevelopError(
+                f"the change is applied but not committed: {error.strip()[:300]}"
+            )
+    board.settle(
+        task_id,
+        "landed",
+        patch=str(patch),
+        note="landed",
+        worker=task.get("worker", ""),
+    )
+    return {
+        "task": task_id,
+        "patch": str(patch),
+        "gate": bool(gate),
+        "committed": commit,
+    }

@@ -50,6 +50,9 @@ fn done(steps: Ran[]) -> Done {
   return {said: said.join("\n"), steps: count, stopped: false}
 }
 
+// The doors: three things these hands can be asked to do, each run on its own.
+export [note, press, visit]
+
 workflow note(n: Note) -> Done {
   opened = execute hands.hand(act(["open", "notepad"]))
   moved  = execute hands.hand(center())
