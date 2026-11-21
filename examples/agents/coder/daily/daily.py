@@ -43,12 +43,18 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 sys.path.insert(0, str(REPO))
 
-from kosika.app import App  # noqa: E402
+from kosika.app import App, AppError  # noqa: E402
 from kosika.model import OpenAICompatibleProvider  # noqa: E402
 
 TODO = HERE / "todo.md"
 WORK = Path.home() / "Aryan_Private" / "kosika-daily"
-COPIED = ["kosika", "native", "tests/test_short_methods.py", "KOSIKA.md"]
+COPIED = [
+    "kosika",
+    "native",
+    "examples",
+    "tests/test_short_methods.py",
+    "KOSIKA.md",
+]
 ROUTER = REPO / "examples" / "virtual_models" / "learning_router.py"
 PORT = int(os.environ.get("KOSIKA_ROUTER_PORT", "8791"))
 
@@ -248,9 +254,24 @@ def run_coder(folder: Path, agents: Path, text: str) -> dict:
     agent = next(key for key in app.agents() if key.startswith("coder/"))
     started = time.monotonic()
     job = app.start(agent, {"text": text})
+    last = None
     while job.state in ("running", "waiting") and time.monotonic() - started < 3600:
-        if job.state == "waiting":
-            app.decide(job.id, True)
+        state = job.state
+        if state != last:
+            asked = (job.request or {}).get("tool", "")
+            print(
+                f"  {round(time.monotonic() - started)}s {state}"
+                + (f", asking {asked}" if asked else ""),
+                flush=True,
+            )
+            last = state
+        if state == "waiting":
+            try:
+                app.decide(job.id, True)
+            except AppError:
+                # It stopped waiting between the look and the answer: the
+                # run carries on either way, and this keeps watching.
+                pass
         time.sleep(0.5)
     return {
         "state": job.state,
