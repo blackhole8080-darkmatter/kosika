@@ -53,7 +53,9 @@ def report(program: Path) -> tuple[str, int]:
     exit code it ends with."""
 
     try:
-        results = run_tests(load_program(program))
+        # Only the tests this program writes: a library's own tests are its
+        # own business (`testing.run_tests`).
+        results = run_tests(load_program(program), path=str(Path(program).resolve()))
     except (ValueError, TypeError) as exc:
         return f"Check failed: {exc}\n", 2
     failed = any(not result.passed for result in results)

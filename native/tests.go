@@ -122,11 +122,13 @@ func runStep(machine *Machine, step TestStep, at frame, tools, models map[string
 	return "expected " + step.Text + detail
 }
 
-// RunTests runs every test of a program that asks no real model.
-func RunTests(program *Program) []TestResult {
+// RunTests runs every test of a program that asks no real model. A test that
+// names the file it was written in runs only when path is empty or is that
+// file: importing a library brings its functions, not its tests.
+func RunTests(program *Program, path string) []TestResult {
 	results := []TestResult{}
 	for _, test := range program.Tests {
-		if test.Live {
+		if test.Live || (path != "" && test.Path != "" && test.Path != path) {
 			continue
 		}
 		results = append(results, runTest(program, test))

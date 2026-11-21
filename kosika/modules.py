@@ -191,6 +191,9 @@ def load_program(
     active: set[Path] = set()
     merged = Program()
     owners: dict[str, Path] = {}
+    #: One entry per test in `merged.tests`, in the same order: the file the
+    #: test was written in. Applied after lowering, which may rebuild them.
+    test_origins: list[str] = []
     if _diagnostic_context is not None:
         _diagnostic_context.boundary = boundary
         _diagnostic_context.sources.clear()
@@ -383,6 +386,7 @@ def load_program(
         for category in CATEGORIES:
             getattr(merged, category).extend(getattr(module, category))
         merged.tests.extend(module.tests)
+        test_origins.extend([str(resolved)] * len(module.tests))
         merged.memories.extend(module.memories)
         merged.boards.extend(module.boards)
         merged.module_hashes[module_key] = hashlib.sha256(data).hexdigest()
@@ -406,6 +410,16 @@ def load_program(
         )
     except (ThinkingError, MemoryError_, BoardError) as exc:
         raise CheckError(str(exc)) from exc
+    if test_origins and len(test_origins) == len(merged.tests):
+        # A test belongs to the file that declares it: importing a library
+        # brings its functions, not its tests. Lowering may rebuild these
+        # declarations, so the paths are applied to whatever came out.
+        from dataclasses import replace
+
+        merged.tests = [
+            replace(test, path=origin)
+            for test, origin in zip(merged.tests, test_origins)
+        ]
     check(merged)
     if merged.tests:
         # Imported here: the test checker builds on the checker and runtime.

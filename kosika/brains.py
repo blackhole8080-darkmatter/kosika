@@ -187,7 +187,12 @@ def make_network_skill() -> Skill:
 
 
 def build_default_brain() -> Brain:
+    # Imported here so a brain is cheap to build and the engine's program is
+    # only looked for when something asks it a question.
+    from .science_engine import science_skill
+
     brain = Brain()
     brain.register(make_maths_skill())
     brain.register(make_network_skill())
+    brain.register(science_skill())
     return brain

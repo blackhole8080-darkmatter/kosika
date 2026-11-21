@@ -1,0 +1,67 @@
+// Conformance: the science engine, imported as one library.
+//
+// Every answer here is Kosika's own arithmetic: a formula read into its atoms,
+// a molar mass from the periodic table, moles from a mass, a reaction balanced
+// and then checked twice, and a unit converted or refused. No model is asked
+// anything, so every engine must give these same answers.
+//
+// Importing a library runs the tests it carries, so the expected output also
+// holds the palette, chemistry and unit tests of the modules this engine is
+// built from. They are part of the same program, and they must pass with it.
+
+import "std/science.kos"
+
+test "a formula is read into its atoms, brackets and all" {
+  water = se_atoms("H2O")
+  expect water.ok
+  expect water.els == ["H", "O"]
+  expect water.ns == [2, 1]
+  chalk = se_atoms("Ca(OH)2")
+  expect chalk.ok
+  expect chalk.els == ["Ca", "O", "H"]
+  expect chalk.ns == [1, 2, 2]
+}
+
+test "a formula that cannot be read is refused, not guessed" {
+  nothing = se_atoms("Xx2")
+  expect not nothing.ok
+  expect se_mass("Xx2") == -1
+  expect se_moles(10, "Xx2") == -1
+}
+
+test "one mole is the mass the periodic table gives" {
+  expect se_mass("H2O") == 18.015
+  expect se_mass("CO2") == 44.009
+}
+
+test "moles are a mass over its molar mass" {
+  expect se_moles(18.015, "H2O") == 1
+  expect se_moles(36.03, "H2O") == 2
+}
+
+test "a reaction balances, and mass is conserved on both sides" {
+  burn = se_balance("C3H8 + O2 -> CO2 + H2O")
+  expect burn.ok
+  expect burn.coefficients == [1, 5, 3, 4]
+  expect burn.mass_left == burn.mass_right
+  expect burn.problem == ""
+}
+
+test "a quantity converts, and a question across dimensions is refused" {
+  fast = se_convert(60, "km/h", "m/s")
+  expect fast.ok
+  // A conversion is not rounded, so it is compared with a tolerance.
+  expect (fast.value - 16.667).abs() < 0.001
+  wrong = se_convert(1, "m", "s")
+  expect not wrong.ok
+  expect wrong.problem.length() > 0
+}
+
+test "the engine answers one record at a time" {
+  atoms = se_answer({op: "atoms", formula: "Ca(OH)2", value: 0, from: "", to: ""})
+  expect atoms.ok
+  expect atoms.text == "Ca1 O2 H2"
+  unknown = se_answer({op: "boil", formula: "", value: 0, from: "", to: ""})
+  expect not unknown.ok
+  expect unknown.problem == "unknown op: boil"
+}

@@ -191,7 +191,7 @@ class RegistryTests(unittest.TestCase):
 class BrainCapabilityTests(unittest.TestCase):
     def test_a_brain_lists_what_it_can_do_in_one_shape(self):
         capabilities = build_default_brain().capabilities()
-        self.assertEqual(capabilities.names(), ["maths", "networks"])
+        self.assertEqual(capabilities.names(), ["kosika.science", "maths", "networks"])
         for capability in capabilities.all():
             self.assertEqual(capability.kind, "skill")
             self.assertIn(capability.access, (None, *ACCESS_LEVELS))

@@ -916,6 +916,10 @@ class TestDecl:
     answers: tuple[tuple[str, Expression], ...] = ()
     steps: tuple[TestStep, ...] = ()
     line: int = 0
+    #: The file this test was written in, filled in by `modules.load_program`.
+    #: A test belongs to the program that declares it: importing a library
+    #: brings its functions, not its tests. Empty when nothing said.
+    path: str = ""
     # `eval "name" { ... }`: written like a test, but its models are real.
     # `kosika test` leaves it alone; `kosika measure` runs it on each model
     # it is given and reports how often each passes.

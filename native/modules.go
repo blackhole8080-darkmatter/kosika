@@ -242,7 +242,12 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 		merged.Models = append(merged.Models, module.Models...)
 		merged.Functions = append(merged.Functions, module.Functions...)
 		merged.Workflows = append(merged.Workflows, module.Workflows...)
-		merged.Tests = append(merged.Tests, module.Tests...)
+		for _, test := range module.Tests {
+			// Each test remembers the module it was written in: `test` runs only
+			// the entry file's own (see RunTests).
+			test.Path = key
+			merged.Tests = append(merged.Tests, test)
+		}
 		merged.Memories = append(merged.Memories, module.Memories...)
 		merged.Boards = append(merged.Boards, module.Boards...)
 		delete(active, resolved)

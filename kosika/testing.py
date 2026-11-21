@@ -451,8 +451,15 @@ def measure_to_text(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run_tests(program: Program, *, only: str | None = None) -> list[TestResult]:
+def run_tests(
+    program: Program, *, only: str | None = None, path: str | None = None
+) -> list[TestResult]:
     """Run the program's tests, or the one named `only`, and report each.
+
+    `path` runs only the tests written in that file, which is what `kosika
+    test FILE` means: importing a library brings its functions, not its tests.
+    A test that does not say where it was written is never filtered out, so a
+    program built straight from text keeps every test it holds.
 
     Evals are not tests: they ask a real model, so they are left to
     `measure`.
@@ -461,6 +468,8 @@ def run_tests(program: Program, *, only: str | None = None) -> list[TestResult]:
     results: list[TestResult] = []
     for test in program.tests:
         if test.live or (only is not None and test.name != only):
+            continue
+        if path is not None and test.path and test.path != path:
             continue
         try:
             _run_one(program, test)

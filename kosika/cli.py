@@ -6827,7 +6827,11 @@ def main() -> int:
                 )
                 return 2
         try:
-            results = run_tests(load_program(source), only=args.only)
+            results = run_tests(
+                load_program(source),
+                only=args.only,
+                path=str(Path(source).resolve()),
+            )
         except (ValueError, OSError) as exc:
             print(f"Check failed: {exc}", file=sys.stderr)
             return 2

@@ -158,6 +158,11 @@ type TestDecl struct {
 	Steps   []TestStep
 	Line    int
 	Live    bool
+	// Path is the module this test was written in, as modules.loadModules
+	// records it: `std/NAME.kos` or a path inside the program's folder. A test
+	// belongs to the file that declares it, so importing a library brings its
+	// functions and not its tests.
+	Path string
 }
 
 // A ToolDecl's Source is the MCP server's name, or "system:KIND".

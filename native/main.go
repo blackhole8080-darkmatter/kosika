@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 func fail(format string, args ...any) {
@@ -155,7 +156,9 @@ func main() {
 			fail("%v", lexErr)
 		}
 	case "test":
-		results := RunTests(load(args[1]))
+		// The entry file is named inside the program by its own base name, the
+		// way loadModules records a module beside it.
+		results := RunTests(load(args[1]), filepath.ToSlash(filepath.Base(args[1])))
 		failed := 0
 		for _, result := range results {
 			if !result.Passed {

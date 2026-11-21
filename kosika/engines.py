@@ -35,6 +35,24 @@ class EngineError(RuntimeError):
     """An engine cannot be used, in words a person can act on."""
 
 
+def go_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment a `go build` needs here.
+
+    Go makes its work dir with a `mkdir` under the temp folder it is handed, and
+    a sandboxed process can be handed one it cannot write to at all (`WinError
+    5`), which fails the build before it starts. So the work dir is kept inside
+    the project, and `KOSIKA_GOTMPDIR` chooses another.
+    """
+
+    env = dict(os.environ if environ is None else environ)
+    if not env.get("GOTMPDIR"):
+        chosen = env.get("KOSIKA_GOTMPDIR")
+        work = Path(chosen) if chosen else PROJECT / ".cache" / "go-tmp"
+        work.mkdir(parents=True, exist_ok=True)
+        env["GOTMPDIR"] = str(work)
+    return env
+
+
 def native_build_path() -> Path:
     """Where the Go engine is built: ~/.kosika/bin, beside Kosika's own files."""
 
@@ -73,6 +91,7 @@ def native_binary(build: bool = True) -> Path | None:
             capture_output=True,
             timeout=300,
             check=True,
+            env=go_environment(),
         )
     except (OSError, subprocess.SubprocessError):
         return target if target.is_file() else None

@@ -274,12 +274,18 @@ class CheckParityTests(unittest.TestCase):
             native = self.run_engine(native_command, "check", str(source))
         self.assertEqual(reference.returncode, 2)
         self.assertEqual(native.returncode, 2)
-        # The reference adds " (line N, column M)" from its diagnostics
-        # engine; the reason before it must be the same words.
-        self.assertEqual(
-            native.stderr.split(" (line")[0].strip(),
-            reference.stderr.split(" (line")[0].strip(),
-        )
+
+        def refusal(text: str) -> str:
+            # A Python interpreter may print a startup warning of its own, which
+            # is not the engine's word about the program. The refusal is the
+            # line that says so; the reference adds " (line N, column M)" from
+            # its diagnostics engine, and the reason before it must match.
+            lines = [
+                line for line in text.splitlines() if line.startswith("Check failed:")
+            ]
+            return (lines[-1] if lines else text).split(" (line")[0].strip()
+
+        self.assertEqual(refusal(native.stderr), refusal(reference.stderr))
 
 
 if __name__ == "__main__":

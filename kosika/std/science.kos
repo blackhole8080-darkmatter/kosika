@@ -1,0 +1,106 @@
+// Kosika Science: one engine, as a library.
+//
+//   import "std/science.kos"
+//
+//   se_atoms("Ca(OH)2")              what a formula is made of
+//   se_mass("Ca(OH)2")               its molar mass, g/mol
+//   se_moles(74.093, "Ca(OH)2")      how many moles that mass is
+//   se_balance("C3H8 + O2 -> CO2 + H2O")   the coefficients, checked twice
+//   se_convert(60, "km/h", "m/s")    a quantity in another unit
+//
+// This module is the engine's public face and nothing else: the chemistry is
+// science_chem.kos and the units are science_units.kos, both pure Kosika. A
+// program imports one module and gets all of it, and every answer comes from
+// arithmetic the program can check: no model is asked anything.
+//
+// `workflow se_ask` answers the same five questions as one record, which is
+// how the capability `kosika.science` reaches the engine from a host. It is
+// named rather than `main` so that importing this library never collides with
+// a program's own entry point.
+//
+// A formula that cannot be read gives -1 rather than a wrong number, the same
+// way a failed balance says what was wrong instead of guessing coefficients.
+
+import "science_chem.kos"
+import "science_units.kos"
+
+export [SeAsk, SeAnswer, se_atoms, se_mass, se_moles, se_balance, se_convert, se_answer]
+
+//: One question to the engine. `formula` carries a formula or an equation,
+//: `op` says which, and `value`/`from`/`to` are the conversion's own fields.
+record SeAsk { op: Text formula: Text value: Number from: Text to: Text }
+
+//: The engine's answer. `value` is a number when the question has one, `text`
+//: is the engine's own words for it, and `problem` says why when `ok` is false.
+record SeAnswer { ok: Bool value: Number text: Text problem: Text }
+
+// What a formula is made of: elements in the order they are read, with counts.
+fn se_atoms(formula: Text) -> ScAtoms {
+  return sc_atoms(formula)
+}
+
+// The mass of one mole of a formula, g/mol, from the periodic table.
+fn se_mass(formula: Text) -> Number {
+  return sc_mass(formula)
+}
+
+// How many moles a mass of a formula is: mass divided by molar mass, or -1
+// when the formula cannot be read.
+fn se_moles(mass: Number, formula: Text) -> Number {
+  let molar = sc_mass(formula)
+  if molar <= 0 { return -1 }
+  return (mass / molar * 1000).round() / 1000
+}
+
+// A reaction balanced exactly, with its atoms and masses checked on both sides.
+fn se_balance(equation: Text) -> ScBalanced {
+  return sc_balance(equation)
+}
+
+// A quantity in another unit, refused when the dimensions disagree.
+fn se_convert(value: Number, from: Text, to: Text) -> SuResult {
+  return su_convert(value, from, to)
+}
+
+// The five questions above, asked as one record, so a host can reach the
+// engine through a single operation.
+fn se_answer(ask: SeAsk) -> SeAnswer {
+  if ask.op == "atoms" {
+    let a = se_atoms(ask.formula)
+    if not a.ok {
+      return { ok: false, value: -1, text: "", problem: "the formula could not be read: " + ask.formula }
+    }
+    var parts = ""
+    for i in 0 until a.els.length() {
+      parts = parts + (if i == 0 { "" } else { " " }) + a.els[i] + a.ns[i].to_text()
+    }
+    return { ok: true, value: a.els.length(), text: parts, problem: "" }
+  }
+  if ask.op == "mass" {
+    let m = se_mass(ask.formula)
+    if m < 0 {
+      return { ok: false, value: -1, text: "", problem: "the formula could not be read: " + ask.formula }
+    }
+    return { ok: true, value: m, text: m.to_text(), problem: "" }
+  }
+  if ask.op == "moles" {
+    let n = se_moles(ask.value, ask.formula)
+    if n < 0 {
+      return { ok: false, value: -1, text: "", problem: "the formula could not be read: " + ask.formula }
+    }
+    return { ok: true, value: n, text: n.to_text(), problem: "" }
+  }
+  if ask.op == "balance" {
+    let b = se_balance(ask.formula)
+    return { ok: b.ok, value: b.coefficients.length(), text: b.equation, problem: b.problem }
+  }
+  if ask.op == "convert" {
+    let r = se_convert(ask.value, ask.from, ask.to)
+    return { ok: r.ok, value: r.value, text: r.dims, problem: r.problem }
+  }
+  return { ok: false, value: -1, text: "", problem: "unknown op: " + ask.op }
+}
+
+workflow se_ask(ask: SeAsk) -> SeAnswer {
+  answer = se_answer(ask)
+}
