@@ -11,8 +11,8 @@ from unittest.mock import patch
 from kosika import cli
 from kosika.datafile import (
     DATA_SCHEMA,
-    Header,
     DataFileError,
+    Header,
     header_for,
     read,
     verify,
@@ -165,7 +165,15 @@ class DataCommandTests(unittest.TestCase):
 
     def test_a_file_that_fits_its_program_passes(self):
         code, out, _ = self.tell(
-            ["data", "check", str(self.file), "--program", str(self.program), "--record", "Note"]
+            [
+                "data",
+                "check",
+                str(self.file),
+                "--program",
+                str(self.program),
+                "--record",
+                "Note",
+            ]
         )
         self.assertEqual(code, 0)
         self.assertIn("OK:", out)
@@ -198,7 +206,15 @@ class DataCommandTests(unittest.TestCase):
 
     def test_a_record_the_program_does_not_declare_is_refused(self):
         code, _, err = self.tell(
-            ["data", "check", str(self.file), "--program", str(self.program), "--record", "Other"]
+            [
+                "data",
+                "check",
+                str(self.file),
+                "--program",
+                str(self.program),
+                "--record",
+                "Other",
+            ]
         )
         self.assertEqual(code, 2)
         self.assertIn("Other", err)

@@ -120,16 +120,18 @@ def from_skill(skill: Any) -> Capability:
     It declares no access level: a skill is in-process and reaches nothing a
     host grants. Whether it reads or writes Kosika's own graph is the skill's
     business, not an authority the host enforces.
+
+    Neither shape is named. A skill declares value types (`Text`, `Record`),
+    not records, so a `Record` in this column would be a placeholder rather
+    than something a reader could look up.
     """
 
     name = _text(getattr(skill, "id", "")) or _text(getattr(skill, "name", ""))
-    output = getattr(skill, "output", None)
     return Capability(
         name=name,
         kind="skill",
         description=_text(getattr(skill, "description", "")),
         source=name,
-        output=_text(getattr(output, "type", "")) or None,
         version=_text(getattr(skill, "version", "")),
     )
 
@@ -230,17 +232,19 @@ def _component_parts(contract: Any) -> Dict[str, Any]:
 
 
 def from_component(contract: Any) -> Capability:
-    """A pinned `kosika.component/v1` contract, as an object or as its JSON."""
+    """A pinned `kosika.component/v1` contract, as an object or as its JSON.
+
+    A contract carries JSON schemas, which have no name, so neither shape is
+    named here: `object` would describe every one of them equally and tell a
+    reader nothing.
+    """
 
     parts = _component_parts(contract)
     return Capability(
         name=parts["name"],
         kind="component",
-        description=f"Component {parts['id']}" if parts["id"] else "",
         access=_access(parts["access"], f"component {parts['name']!r}"),
         source=parts["id"],
-        input="object",
-        output="object",
         effects=_strings(parts["effects"]),
         errors=_strings(parts["errors"]),
         version=parts["version"],
@@ -274,9 +278,6 @@ class CapabilityRegistry:
     def all(self) -> List[Capability]:
         return [self._items[name] for name in sorted(self._items)]
 
-    def by_kind(self, kind: str) -> List[Capability]:
-        return [capability for capability in self.all() if capability.kind == kind]
-
     def names(self) -> List[str]:
         return sorted(self._items)
 
@@ -302,12 +303,3 @@ class CapabilityRegistry:
             "  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip()
             for row in rows
         ]
-
-    def __len__(self) -> int:
-        return len(self._items)
-
-    def __contains__(self, name: object) -> bool:
-        return name in self._items
-
-    def __iter__(self):
-        return iter(self.all())

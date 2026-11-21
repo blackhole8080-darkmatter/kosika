@@ -66,13 +66,16 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(capability.name, "maths")
         self.assertEqual(capability.source, "maths")
         self.assertIsNone(capability.access)
+        self.assertIsNone(capability.output)
 
     def test_a_system_tool_keeps_its_declared_authority(self):
         capability = from_tool(_tool())
         self.assertEqual(capability.kind, "system-tool")
         self.assertEqual(capability.access, "execute")
         self.assertEqual(capability.source, "files")
-        self.assertEqual((capability.input, capability.output), ("FileWrite", "FileWritten"))
+        self.assertEqual(
+            (capability.input, capability.output), ("FileWrite", "FileWritten")
+        )
 
     def test_a_tool_with_no_input_has_no_input_shape(self):
         capability = from_tool(_tool(input=None))
@@ -87,6 +90,16 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(capability.errors, ("input:invalid",))
         self.assertEqual(capability.version, "1.0.0")
         self.assertEqual(capability.source, "example.uppercase-python")
+
+    def test_a_skill_or_a_component_names_no_placeholder_shape(self):
+        # `Record` and `object` used to stand in here; neither is a name a
+        # reader could look up, so both cells are empty instead.
+        for capability in (
+            from_skill(build_default_brain().skills["maths"]),
+            from_component(PYTHON_COMPONENT),
+        ):
+            self.assertIsNone(capability.input, capability.name)
+            self.assertIsNone(capability.output, capability.name)
 
     def test_an_mcp_tool_takes_the_servers_words(self):
         capability = from_mcp(
@@ -144,23 +157,20 @@ class RegistryTests(unittest.TestCase):
         registry.add(from_tool(_tool(name="b")))
         registry.add(from_tool(_tool(name="a")))
         self.assertEqual(registry.names(), ["a", "b"])
-        self.assertEqual(len(registry), 2)
-        self.assertIn("a", registry)
-        self.assertNotIn("c", registry)
+        self.assertEqual([c.name for c in registry.all()], ["a", "b"])
 
     def test_a_name_cannot_mean_two_different_things(self):
         registry = CapabilityRegistry()
         registry.add(from_tool(_tool()))
         registry.add(from_tool(_tool()))  # the same one twice is not a conflict
-        self.assertEqual(len(registry), 1)
+        self.assertEqual(registry.names(), ["save_note"])
         with self.assertRaises(CapabilityError):
             registry.add(from_tool(_tool(source="shell")))
 
-    def test_by_kind_and_describe(self):
+    def test_describe_lists_rows_by_name(self):
         registry = CapabilityRegistry()
         registry.add(from_tool(_tool()))
         registry.add(from_skill(build_default_brain().skills["networks"]))
-        self.assertEqual([c.name for c in registry.by_kind("skill")], ["networks"])
         # describe() lists by name, so "networks" comes before "save_note".
         self.assertEqual(
             [(row["name"], row["kind"]) for row in registry.describe()],
@@ -247,7 +257,9 @@ class CapabilityCommandTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         payload = json.loads(out)
         kinds = {row["name"]: row["kind"] for row in payload["capabilities"]}
-        self.assertEqual(kinds, {"save_note": "system-tool", "search_notes": "mcp-tool"})
+        self.assertEqual(
+            kinds, {"save_note": "system-tool", "search_notes": "mcp-tool"}
+        )
 
     def test_an_ungranted_mcp_server_is_reported_as_a_declaration_only(self):
         code, out, err = self.tell(

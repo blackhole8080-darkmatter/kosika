@@ -11,19 +11,18 @@ render designs, and reason. Networks provide cross-device manifests the brain
 can attach to.
 
     brain = build_default_brain()
-    brain.invoke("maths", {"inputs": {"input": {}}})        # a direct call
-    brain.route(SkillMessage("agent", "maths", "call"))     # over the bus
+    brain.invoke("maths", {"inputs": {"input": {}}})   # a direct call
+    brain.capabilities().table()                        # what it can do
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .skills_framework import (
     Skill,
     SkillKind,
-    SkillMessage,
     SkillOutput,
     SkillParameter,
     SkillRegistry,
@@ -42,51 +41,15 @@ def _message_parameters() -> List[SkillParameter]:
 
 
 @dataclass
-class BrainSkill:
-    """A capability as a plain callable: kept so older callers still work.
-
-    A `Skill` is what the registry routes to; this is the shorthand for one
-    whose handler takes a payload and nothing else, and `to_skill()` bridges
-    the two rather than keeping a second registry alive.
-    """
-
-    name: str
-    description: str
-    run: Callable[[dict[str, Any]], dict[str, Any]]
-    kind: SkillKind = SkillKind.TOOL
-    tags: List[str] = field(default_factory=list)
-
-    def to_skill(self) -> Skill:
-        def handle(type: str, payload: Optional[Dict[str, Any]] = None) -> Any:
-            return self.run(payload or {})
-
-        return Skill(
-            id=self.name,
-            name=self.name.title(),
-            kind=self.kind,
-            description=self.description,
-            parameters=_message_parameters(),
-            output=SkillOutput("Record"),
-            implementation=handle,
-            status=SkillStatus.VALIDATED,
-            tags=list(self.tags),
-        )
-
-
-def _as_skill(skill: "Skill | BrainSkill") -> Skill:
-    return skill if isinstance(skill, Skill) else skill.to_skill()
-
-
-@dataclass
 class Brain:
     """One memory, one registry. Every capability lives in `registry`."""
 
     memory: dict[str, Any] = field(default_factory=dict)
     registry: SkillRegistry = field(default_factory=SkillRegistry)
 
-    def register(self, skill: "Skill | BrainSkill") -> str:
+    def register(self, skill: Skill) -> str:
         """Load a capability onto the shared bus; returns its id."""
-        return self.registry.load_skill(_as_skill(skill))
+        return self.registry.load_skill(skill)
 
     @property
     def skills(self) -> dict[str, Skill]:
@@ -99,13 +62,6 @@ class Brain:
     def recall(self, key: str) -> Any:
         return self.memory.get(key)
 
-    def route(self, msg: SkillMessage) -> SkillMessage:
-        """Send a message to another skill; composition goes through here."""
-        return self.registry.route(msg)
-
-    def tick_all(self, dt: float) -> dict[str, Any]:
-        return self.registry.tick_all(dt)
-
     def capabilities(self):
         """Every skill this brain holds, in the one shape a listing reads."""
         from .capabilities import CapabilityRegistry, from_skill
@@ -115,9 +71,7 @@ class Brain:
             found.add(from_skill(skill))
         return found
 
-    def invoke(
-        self, skill_name: str, payload: dict[str, Any] | None = None
-    ) -> Any:
+    def invoke(self, skill_name: str, payload: dict[str, Any] | None = None) -> Any:
         """Call a skill directly, raising as its handler does. A caller that
         wants an error reply instead of an exception uses `route`."""
         skill = self.registry.get(skill_name)
@@ -127,9 +81,7 @@ class Brain:
 
 
 def make_maths_skill() -> Skill:
-    def handle(
-        type: str, payload: Optional[Dict[str, Any]] = None
-    ) -> dict[str, Any]:
+    def handle(type: str, payload: Optional[Dict[str, Any]] = None) -> dict[str, Any]:
         payload = payload or {}
         from kosika.checker import check
         from kosika.parser import parse
@@ -209,9 +161,7 @@ workflow main(input: In) -> Out { out = build() }
 
 
 def make_network_skill() -> Skill:
-    def handle(
-        type: str, payload: Optional[Dict[str, Any]] = None
-    ) -> dict[str, Any]:
+    def handle(type: str, payload: Optional[Dict[str, Any]] = None) -> dict[str, Any]:
         payload = payload or {}
         from kosika.network import network_to_dict, new_network_manifest, render_network
 
