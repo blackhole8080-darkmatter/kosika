@@ -1,0 +1,930 @@
+{
+  "schema": "kosika.code-ranker-dataset/v1",
+  "units": [
+    {
+      "id": "c001",
+      "source_id": "kosika/training.py::_tokens",
+      "owner_group": "python:training",
+      "path": "kosika/training.py",
+      "symbol": "_tokens",
+      "line_start": 139,
+      "line_end": 140,
+      "source_sha256": "714bba1cff4a7430b1cbb0e8f887e9996debbd0a02bc4921184bc800530fef75",
+      "source_text": "def _tokens(text: str) -> list[str]:\n    return _TOKEN.findall(text.lower())\n",
+      "exact_quote": "def _tokens(text: str) -> list[str]:\n    return _TOKEN.findall(text.lower())\n",
+      "body_sha256": "ef7293838e69bc4891129f7e4c033c7181894a055c7dd8dd60e0cde78862e142",
+      "imports": [
+        "__future__",
+        "collections.abc",
+        "dataclasses",
+        "datetime",
+        "hashlib",
+        "json",
+        "math",
+        "os",
+        "pathlib",
+        "random",
+        "re",
+        "tempfile",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c002",
+      "source_id": "kosika/events.py::validate_event",
+      "owner_group": "python:events",
+      "path": "kosika/events.py",
+      "symbol": "validate_event",
+      "line_start": 223,
+      "line_end": 226,
+      "source_sha256": "3cc485bfcfc9783d7ccc423b253271001adc88a3f837a11e108f7646d3ee05c6",
+      "source_text": "def validate_event(event: Mapping[str, Any]) -> dict[str, Any]:\n    \"\"\"Validate and return one normalized event as a JSON-compatible mapping.\"\"\"\n\n    return EventEnvelope.from_dict(event).to_dict()\n",
+      "exact_quote": "def validate_event(event: Mapping[str, Any]) -> dict[str, Any]:\n    \"\"\"Validate and return one normalized event as a JSON-compatible mapping.\"\"\"\n\n    return EventEnvelope.from_dict(event).to_dict()\n",
+      "body_sha256": "26edea8c723d74f9e25632ea024ab6a3fc61d8bc17cc4772459bbceeafecbe53",
+      "imports": [
+        ".model_steps",
+        "__future__",
+        "dataclasses",
+        "datetime",
+        "json",
+        "os",
+        "pathlib",
+        "re",
+        "tempfile",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c003",
+      "source_id": "kosika/schema.py::_type_matches",
+      "owner_group": "python:schema",
+      "path": "kosika/schema.py",
+      "symbol": "_type_matches",
+      "line_start": 31,
+      "line_end": 50,
+      "source_sha256": "93e592e7afd58feff1cfcbb8933ac995ff9ab7a7280335f124dd983bc381e99f",
+      "source_text": "def _type_matches(value: Any, expected: str) -> bool:\n    if expected == \"object\":\n        return isinstance(value, dict)\n    if expected == \"array\":\n        return isinstance(value, list)\n    if expected == \"string\":\n        return isinstance(value, str)\n    if expected == \"number\":\n        return (\n            isinstance(value, (int, float))\n            and not isinstance(value, bool)\n            and (not isinstance(value, float) or isfinite(value))\n        )\n    if expected == \"integer\":\n        return isinstance(value, int) and not isinstance(value, bool)\n    if expected == \"boolean\":\n        return isinstance(value, bool)\n    if expected == \"null\":\n        return value is None\n    return False\n",
+      "exact_quote": "def _type_matches(value: Any, expected: str) -> bool:\n    if expected == \"object\":\n        return isinstance(value, dict)\n    if expected == \"array\":\n        return isinstance(value, list)\n    if expected == \"string\":\n        return isinstance(value, str)\n    if expected == \"number\":\n        return (\n            isinstance(value, (int, float))\n            and not isinstance(value, bool)\n            and (not isinstance(value, float) or isfinite(value))\n        )\n    if expected == \"integer\":\n        return isinstance(value, int) and not isinstance(value, bool)\n    if expected == \"boolean\":\n        return isinstance(value, bool)\n    if expected == \"null\":\n        return value is None\n    return False\n",
+      "body_sha256": "76215f6aaedb559cb46cc27691b1f4d226802e355a8e3cb0c9f7b40e5ba824cb",
+      "imports": [
+        ".ast",
+        ".function_types",
+        "__future__",
+        "collections.abc",
+        "math",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c004",
+      "source_id": "kosika/coder_context.py::_score",
+      "owner_group": "python:coder_context",
+      "path": "kosika/coder_context.py",
+      "symbol": "_score",
+      "line_start": 420,
+      "line_end": 466,
+      "source_sha256": "a1868a29a87718b991f60059044b719f000d9f0762c67547da88889476fee603",
+      "source_text": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
+      "exact_quote": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
+      "body_sha256": "4017205c639ec81b82f7d7a4c20bf82eed318cf946581996cd55ed8d9ba08018",
+      "imports": [
+        ".selfdev",
+        "__future__",
+        "ast",
+        "dataclasses",
+        "json",
+        "pathlib",
+        "re",
+        "shutil",
+        "subprocess",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c005",
+      "source_id": "kosika/model_artifacts.py::_encode",
+      "owner_group": "python:model_artifacts",
+      "path": "kosika/model_artifacts.py",
+      "symbol": "_encode",
+      "line_start": 40,
+      "line_end": 47,
+      "source_sha256": "71e167f105afb4493dc0b3eac50fd70b97e19e7d50b109b9423cdd9b111e2b49",
+      "source_text": "def _encode(value: Any) -> bytes:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    ).encode(\"utf-8\")\n",
+      "exact_quote": "def _encode(value: Any) -> bytes:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    ).encode(\"utf-8\")\n",
+      "body_sha256": "db3dc9b20873922f6cb74c2948f45b9b15a80e934d1b6dfeeab4113faf6c5316",
+      "imports": [
+        ".execution",
+        ".identity",
+        ".model_steps",
+        ".modules",
+        ".run_results",
+        ".runtime",
+        "__future__",
+        "hashlib",
+        "json",
+        "os",
+        "pathlib",
+        "re",
+        "tempfile",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c006",
+      "source_id": "kosika/trace_replay.py::_same_json",
+      "owner_group": "python:trace_replay",
+      "path": "kosika/trace_replay.py",
+      "symbol": "_same_json",
+      "line_start": 19,
+      "line_end": 22,
+      "source_sha256": "c32e6fee86d0b4c90aee9d8838bf0acf25ef4051d38da42033ce8ed838e20909",
+      "source_text": "def _same_json(left: Any, right: Any) -> bool:\r\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\r\n        right, sort_keys=True, allow_nan=False\r\n    )\r\n",
+      "exact_quote": "def _same_json(left: Any, right: Any) -> bool:\r\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\r\n        right, sort_keys=True, allow_nan=False\r\n    )\r\n",
+      "body_sha256": "bb1b371b17dc6331b0e61e4c9bfef6d5f4893d1f961879e984054dc6c2190e36",
+      "imports": [
+        ".agent",
+        ".agent_steps",
+        ".agent_trace",
+        ".database",
+        ".evidence",
+        ".model_steps",
+        ".schema",
+        ".system_tools",
+        "json",
+        "pathlib",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c007",
+      "source_id": "kosika/virtual_model.py::_rank",
+      "owner_group": "python:virtual_model",
+      "path": "kosika/virtual_model.py",
+      "symbol": "_rank",
+      "line_start": 653,
+      "line_end": 679,
+      "source_sha256": "1ff4d74cb919dfa8e4e5edd0b0fae9d04e12daa448d05c69dcb6867dc7827e85",
+      "source_text": "def _rank(query: str, passages: tuple[Passage, ...]) -> list[tuple[float, Passage]]:\n    asked = set(_WORD.findall(query.lower()))\n    if not asked or not passages:\n        return []\n    document_frequency: dict[str, int] = {}\n    terms_by_passage: list[set[str]] = []\n    for passage in passages:\n        terms = set(_WORD.findall(passage.text.lower()))\n        terms_by_passage.append(terms)\n        for term in terms:\n            document_frequency[term] = document_frequency.get(term, 0) + 1\n    total = len(passages)\n    ranked = []\n    for passage, terms in zip(passages, terms_by_passage):\n        common = asked & terms\n        if not common:\n            continue\n        numerator = sum(math.log1p(total / document_frequency[term]) for term in common)\n        denominator = math.sqrt(\n            sum(\n                math.log1p(total / max(document_frequency.get(term, 0), 1)) ** 2\n                for term in asked\n            )\n        )\n        ranked.append((numerator / (denominator or 1.0), passage))\n    ranked.sort(key=lambda item: (-item[0], item[1].source, item[1].start_line))\n    return ranked\n",
+      "exact_quote": "def _rank(query: str, passages: tuple[Passage, ...]) -> list[tuple[float, Passage]]:\n    asked = set(_WORD.findall(query.lower()))\n    if not asked or not passages:\n        return []\n    document_frequency: dict[str, int] = {}\n    terms_by_passage: list[set[str]] = []\n    for passage in passages:\n        terms = set(_WORD.findall(passage.text.lower()))\n        terms_by_passage.append(terms)\n        for term in terms:\n            document_frequency[term] = document_frequency.get(term, 0) + 1\n    total = len(passages)\n    ranked = []\n    for passage, terms in zip(passages, terms_by_passage):\n        common = asked & terms\n        if not common:\n            continue\n        numerator = sum(math.log1p(total / document_frequency[term]) for term in common)\n        denominator = math.sqrt(\n            sum(\n                math.log1p(total / max(document_frequency.get(term, 0), 1)) ** 2\n                for term in asked\n            )\n        )\n        ranked.append((numerator / (denominator or 1.0), passage))\n    ranked.sort(key=lambda item: (-item[0], item[1].source, item[1].start_line))\n    return ranked\n",
+      "body_sha256": "8f0bfc53366835351eb24ca8dacc19c997dfbcf44cf661af82e621144332c2d7",
+      "imports": [
+        ".model",
+        "__future__",
+        "collections.abc",
+        "dataclasses",
+        "hashlib",
+        "json",
+        "math",
+        "os",
+        "pathlib",
+        "re",
+        "stat",
+        "tempfile",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c008",
+      "source_id": "kosika/skills.py::_tokens",
+      "owner_group": "python:skills",
+      "path": "kosika/skills.py",
+      "symbol": "_tokens",
+      "line_start": 317,
+      "line_end": 318,
+      "source_sha256": "7610ea802d0b68473b4521e04606213261e19dce9c62feb5356a27299759f2d7",
+      "source_text": "def _tokens(value: str) -> tuple[str, ...]:\n    return tuple(_TOKEN_RE.findall(value.lower()))\n",
+      "exact_quote": "def _tokens(value: str) -> tuple[str, ...]:\n    return tuple(_TOKEN_RE.findall(value.lower()))\n",
+      "body_sha256": "b63b5099aad696e0859a27e20543a765026f1ba5418e0f8536ccc174b9ba6531",
+      "imports": [
+        "__future__",
+        "dataclasses",
+        "fnmatch",
+        "hashlib",
+        "json",
+        "pathlib",
+        "re",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c009",
+      "source_id": "kosika/runtime.py::_in_order",
+      "owner_group": "python:runtime",
+      "path": "kosika/runtime.py",
+      "symbol": "_in_order",
+      "line_start": 137,
+      "line_end": 147,
+      "source_sha256": "f3507954794fa965279332891961f72052caff851211a1492b38f82e7b6051f4",
+      "source_text": "def _in_order(thing: Any) -> bool:\r\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\r\n    scripted one's do. It is never asked from two places at once.\"\"\"\r\n\r\n    for _ in range(6):\r\n        if thing is None:\r\n            return False\r\n        if getattr(thing, \"ordered\", False):\r\n            return True\r\n        thing = getattr(thing, \"provider\", None)\r\n    return False\r\n",
+      "exact_quote": "def _in_order(thing: Any) -> bool:\r\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\r\n    scripted one's do. It is never asked from two places at once.\"\"\"\r\n\r\n    for _ in range(6):\r\n        if thing is None:\r\n            return False\r\n        if getattr(thing, \"ordered\", False):\r\n            return True\r\n        thing = getattr(thing, \"provider\", None)\r\n    return False\r\n",
+      "body_sha256": "6724cf4e0841cad665b831e9a5baec8e2fc5e838f467ad8b0f2b5d2998b059f9",
+      "imports": [
+        ".agent",
+        ".agent_steps",
+        ".ambient",
+        ".ast",
+        ".board",
+        ".builtin_methods",
+        ".checker",
+        ".controls",
+        ".durable",
+        ".evidence",
+        ".execution",
+        ".function_types",
+        ".identity",
+        ".intelligence_runtime",
+        ".lessons",
+        ".manifest",
+        ".mcp_stdio",
+        ".model",
+        ".model_steps",
+        ".schema",
+        ".skills",
+        ".sugar",
+        ".thinking",
+        ".trace_replay",
+        "copy",
+        "dataclasses",
+        "datetime",
+        "functools",
+        "hashlib",
+        "json",
+        "os",
+        "pathlib",
+        "tempfile",
+        "threading",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c010",
+      "source_id": "kosika/checker.py::_literal_type",
+      "owner_group": "python:checker",
+      "path": "kosika/checker.py",
+      "symbol": "_literal_type",
+      "line_start": 371,
+      "line_end": 380,
+      "source_sha256": "f5b12baaae40225fff950ee249fa12fa736e5bb7e34b8e8ac626db24a0f9ab60",
+      "source_text": "def _literal_type(value: object) -> str:\r\n    if value is None:\r\n        return \"Null\"\r\n    if isinstance(value, bool):\r\n        return \"Bool\"\r\n    if isinstance(value, str):\r\n        return \"Text\"\r\n    if isinstance(value, (int, float)):\r\n        return \"Number\"\r\n    raise CheckError(f\"Unsupported literal value {value!r}\")\r\n",
+      "exact_quote": "def _literal_type(value: object) -> str:\r\n    if value is None:\r\n        return \"Null\"\r\n    if isinstance(value, bool):\r\n        return \"Bool\"\r\n    if isinstance(value, str):\r\n        return \"Text\"\r\n    if isinstance(value, (int, float)):\r\n        return \"Number\"\r\n    raise CheckError(f\"Unsupported literal value {value!r}\")\r\n",
+      "body_sha256": "82cf985e04e041019612dab7ce3fe0442771197aca9c2966d100942780aa0b62",
+      "imports": [
+        ".ast",
+        ".builtin_methods",
+        ".function_types",
+        ".schema",
+        ".sugar",
+        ".system_tools",
+        "__future__",
+        "dataclasses",
+        "math",
+        "re",
+        "typing",
+        "weakref"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c011",
+      "source_id": "kosika/agent_trace.py::_tool_message",
+      "owner_group": "python:agent_trace",
+      "path": "kosika/agent_trace.py",
+      "symbol": "_tool_message",
+      "line_start": 55,
+      "line_end": 62,
+      "source_sha256": "4f3ac75dc5e136fcb3b27b5dcc83a78d920ef68f928131e96e0af97150b16a6f",
+      "source_text": "def _tool_message(call: dict[str, Any], result: Any) -> dict[str, Any]:\n    return {\n        \"role\": \"tool\",\n        \"name\": call[\"name\"],\n        \"tool_call_id\": call[\"id\"],\n        \"content\": json.dumps(result, sort_keys=True, allow_nan=False),\n        \"tool_calls\": [],\n    }\n",
+      "exact_quote": "def _tool_message(call: dict[str, Any], result: Any) -> dict[str, Any]:\n    return {\n        \"role\": \"tool\",\n        \"name\": call[\"name\"],\n        \"tool_call_id\": call[\"id\"],\n        \"content\": json.dumps(result, sort_keys=True, allow_nan=False),\n        \"tool_calls\": [],\n    }\n",
+      "body_sha256": "525230579b1aa5ecccef8a335e4d25c6ee692d20684c7365f1b9e2e02a0506fc",
+      "imports": [
+        ".model_steps",
+        ".schema",
+        "__future__",
+        "json",
+        "os",
+        "pathlib",
+        "tempfile",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    },
+    {
+      "id": "c012",
+      "source_id": "kosika/project.py::_strip_comment",
+      "owner_group": "python:project",
+      "path": "kosika/project.py",
+      "symbol": "_strip_comment",
+      "line_start": 287,
+      "line_end": 299,
+      "source_sha256": "ea84cb4bfcbeafe5f01e6f8dd29fdf5fe733b57335f319df153404f7083f3f16",
+      "source_text": "def _strip_comment(line: str) -> str:\n    \"\"\"The line without a `#` comment, leaving one inside a string alone.\"\"\"\n\n    quote = \"\"\n    for at, char in enumerate(line):\n        if quote:\n            if char == quote:\n                quote = \"\"\n        elif char in \"\\\"'\":\n            quote = char\n        elif char == \"#\":\n            return line[:at]\n    return line\n",
+      "exact_quote": "def _strip_comment(line: str) -> str:\n    \"\"\"The line without a `#` comment, leaving one inside a string alone.\"\"\"\n\n    quote = \"\"\n    for at, char in enumerate(line):\n        if quote:\n            if char == quote:\n                quote = \"\"\n        elif char in \"\\\"'\":\n            quote = char\n        elif char == \"#\":\n            return line[:at]\n    return line\n",
+      "body_sha256": "cc3de01affc72efb5a69924dbd2f4ece36ed8a7988a7b7e4e853cf9871040d74",
+      "imports": [
+        "__future__",
+        "dataclasses",
+        "pathlib",
+        "sys",
+        "typing"
+      ],
+      "is_test": false,
+      "defines_unit": true
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "train-01",
+      "split": "train",
+      "group": "train:c001",
+      "query": "Which helper extracts lowercase lexical tokens from text?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "VERIFIED",
+        "relevant_ids": [
+          "c001"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": "v001"
+      }
+    },
+    {
+      "task_id": "train-02",
+      "split": "train",
+      "group": "train:c001",
+      "query": "Find the function that turns raw text into lowercase tokens.",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "VERIFIED",
+        "relevant_ids": [
+          "c001"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": "v002"
+      }
+    },
+    {
+      "task_id": "train-03",
+      "split": "train",
+      "group": "train:c001",
+      "query": "Where does tokenization lowercase its input string?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "VERIFIED",
+        "relevant_ids": [
+          "c001"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": "v003"
+      }
+    },
+    {
+      "task_id": "train-04",
+      "split": "train",
+      "group": "train:c002",
+      "query": "Which event helper checks that normalized event fields are valid?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c002"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/events.py::validate_event; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-05",
+      "split": "train",
+      "group": "train:c002",
+      "query": "Find validation for an event object before it is accepted.",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c002"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/events.py::validate_event; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-06",
+      "split": "train",
+      "group": "train:c002",
+      "query": "Where are event payloads checked against the event schema?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c002"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/events.py::validate_event; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-07",
+      "split": "train",
+      "group": "train:c003",
+      "query": "Which schema helper checks a JSON value against a requested type?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c003"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/schema.py::_type_matches; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-08",
+      "split": "train",
+      "group": "train:c003",
+      "query": "Find the type matcher that rejects booleans as numbers.",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c003"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/schema.py::_type_matches; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-09",
+      "split": "train",
+      "group": "train:c003",
+      "query": "Where are primitive JSON types checked for a schema?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c003"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/schema.py::_type_matches; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-10",
+      "split": "train",
+      "group": "train:c004",
+      "query": "Which scorer ranks project files against a coding task?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c004"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/coder_context.py::_score; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-11",
+      "split": "train",
+      "group": "train:c004",
+      "query": "Find the function that gives source files relevance scores.",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c004"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/coder_context.py::_score; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "train-12",
+      "split": "train",
+      "group": "train:c004",
+      "query": "Where is each candidate file scored and given a reason?",
+      "candidate_ids": [
+        "c001",
+        "c002",
+        "c003",
+        "c004"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c004"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/coder_context.py::_score; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "dev-01",
+      "split": "dev",
+      "group": "dev:c005",
+      "query": "Which helper computes the stable digest for an artifact?",
+      "candidate_ids": [
+        "c005",
+        "c006",
+        "c007",
+        "c008"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c005"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/model_artifacts.py::_encode; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "dev-02",
+      "split": "dev",
+      "group": "dev:c006",
+      "query": "Find the JSON comparison used when checking replay results.",
+      "candidate_ids": [
+        "c005",
+        "c006",
+        "c007",
+        "c008"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c006"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/trace_replay.py::_same_json; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "dev-03",
+      "split": "dev",
+      "group": "dev:c007",
+      "query": "Which function ranks passages by relevance to a query?",
+      "candidate_ids": [
+        "c005",
+        "c006",
+        "c007",
+        "c008"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c007"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/virtual_model.py::_rank; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "dev-04",
+      "split": "dev",
+      "group": "dev:c008",
+      "query": "Find the token helper used to match a skill request.",
+      "candidate_ids": [
+        "c005",
+        "c006",
+        "c007",
+        "c008"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c008"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/skills.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-01",
+      "split": "test",
+      "group": "test:c009",
+      "query": "Which helper places runnable workflow names in execution order?",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c009"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/runtime.py::_in_order; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-02",
+      "split": "test",
+      "group": "test:c009",
+      "query": "Find the runtime function that orders inline workflow calls.",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c009"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/runtime.py::_in_order; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-03",
+      "split": "test",
+      "group": "test:c010",
+      "query": "Which checker helper determines the type of a literal expression?",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c010"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/checker.py::_literal_type; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-04",
+      "split": "test",
+      "group": "test:c010",
+      "query": "Find where an integer, boolean, or text literal gets its type.",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c010"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/checker.py::_literal_type; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-05",
+      "split": "test",
+      "group": "test:c011",
+      "query": "Which trace helper constructs the recorded tool message?",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c011"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/agent_trace.py::_tool_message; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-06",
+      "split": "test",
+      "group": "test:c011",
+      "query": "Find the function that turns a tool result into a replay message.",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c011"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/agent_trace.py::_tool_message; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-07",
+      "split": "test",
+      "group": "test:c012",
+      "query": "Which project helper removes comments from a line of source?",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c012"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/project.py::_strip_comment; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    },
+    {
+      "task_id": "test-08",
+      "split": "test",
+      "group": "test:c012",
+      "query": "Find the line parser that strips comments outside quotes.",
+      "candidate_ids": [
+        "c009",
+        "c010",
+        "c011",
+        "c012"
+      ],
+      "requested_symbols": [],
+      "named_files": [],
+      "labels": {
+        "status": "PROPOSED",
+        "relevant_ids": [
+          "c012"
+        ],
+        "rationale": "Proposed from the source-backed unit kosika/project.py::_strip_comment; reviewer should confirm relevance and whether other candidates are also relevant.",
+        "verification_id": null
+      }
+    }
+  ],
+  "verification_records": [
+    {
+      "id": "v001",
+      "task_id": "train-01",
+      "task_sha256": "c28b34025479dc75f782a666d22fbc2d46c9dea5b004c367121a074ffc5c87c6",
+      "relevant_ids": [
+        "c001"
+      ],
+      "method": "human_review",
+      "reviewer": "Aryan",
+      "evidence": "Read kosika/training.py::_tokens and confirmed it is the only helper that lowercases and tokenizes text; the other three candidates validate events, check JSON types, and score files."
+    },
+    {
+      "id": "v002",
+      "task_id": "train-02",
+      "task_sha256": "f21e109402bd79724da957397c425debd2c02e3862e8e952403eef682482aa01",
+      "relevant_ids": [
+        "c001"
+      ],
+      "method": "human_review",
+      "reviewer": "Aryan",
+      "evidence": "Re-read kosika/training.py::_tokens for this wording: it lowercases then regex-tokenizes raw text; events, schema type checks, and file scoring do none of that."
+    },
+    {
+      "id": "v003",
+      "task_id": "train-03",
+      "task_sha256": "505ad06e282f6467c4579b948dbb37a987c4387ec2b51e1d90039234dd4216a8",
+      "relevant_ids": [
+        "c001"
+      ],
+      "method": "human_review",
+      "reviewer": "Aryan",
+      "evidence": "Confirmed kosika/training.py::_tokens is where tokenization lowercases its input, via text.lower() before _TOKEN.findall; no other candidate lowercases text."
+    }
+  ],
+  "limitations": [
+    "All labels are PROPOSED and training readiness is refused until explicit review records exist.",
+    "Each split has four candidate units from four distinct files; source files and owner groups are disjoint across train, dev, and test.",
+    "Queries are task descriptions, not source-file names; named_files remains empty so no file-name hard priority is preloaded.",
+    "Whole files are isolated by split; the candidate pool is fixed within each split.",
+    "Structural overlap checks use AST bodies and lexical near-duplicate heuristics; they cannot detect all semantic paraphrases or behaviorally equivalent programs.",
+    "All task wording and relevance judgments are proposed; source quotes establish provenance, not semantic relevance.",
+    "Candidate pools are fixed within each split; each task group is tied to its own intended source unit and no group crosses partitions.",
+    "The scorer projection uses imports=[] because canonical source-file import relations are unavailable in this slice."
+  ],
+  "content_sha256": "94dd553ff85eb0d5039551ccdf221fb6aac87bf55a344eff55c9393f430551d2"
+}

@@ -1,0 +1,1655 @@
+{
+  "baseline": "Actual kosika.coder_context.build + brief; candidate score/rank uses kosika.coder_context._score and the same _tokens/_named helpers. The real default brief_top8 is retained. Dataset/review/report code and roadmap notes are excluded to prevent answer-key leakage. Within each fixed candidate pool, returned files follow actual brief order; files the real brief omits have its implicit zero score and follow in lexical path order.",
+  "dataset_sha256": "94dd553ff85eb0d5039551ccdf221fb6aac87bf55a344eff55c9393f430551d2",
+  "excluded_benchmark_paths": [
+    "KOSIKA_PLAN.md",
+    "docs/KOSIKA_CODE_RANKER_PLAN.md",
+    "tests/test_code_ranker.py",
+    "tests/test_code_ranker_baseline.py",
+    "tests/test_code_ranker_dataset.py",
+    "tests/test_code_ranker_review.py",
+    "examples/virtual_models/code_ranker/"
+  ],
+  "excluded_index_files": [
+    "KOSIKA_PLAN.md",
+    "docs/KOSIKA_CODE_RANKER_PLAN.md",
+    "examples/virtual_models/code_ranker/LABEL_REVIEW.md",
+    "examples/virtual_models/code_ranker/README.md",
+    "examples/virtual_models/code_ranker/baseline.py",
+    "examples/virtual_models/code_ranker/coder_context_baseline.json",
+    "examples/virtual_models/code_ranker/dataset.manifest.json",
+    "examples/virtual_models/code_ranker/dataset.py",
+    "examples/virtual_models/code_ranker/features.input.json",
+    "examples/virtual_models/code_ranker/rank.input.json",
+    "examples/virtual_models/code_ranker/ranker.kos",
+    "examples/virtual_models/code_ranker/review.py",
+    "tests/test_code_ranker.py",
+    "tests/test_code_ranker_baseline.py",
+    "tests/test_code_ranker_dataset.py",
+    "tests/test_code_ranker_review.py"
+  ],
+  "git_head": "c8d6c891c5047040240464f1adeac5eeb77d07f8",
+  "index_files_used_for_brief": 1838,
+  "metrics": {
+    "all": {
+      "actual_brief_any_candidate_coverage": 0.2916666666666667,
+      "actual_brief_proposed_target_global_mrr": 0.10786094729081681,
+      "actual_brief_top8_proposed_target_recall": 0.20833333333333334,
+      "candidate_pool_mrr_provisional": 0.7777777777777777,
+      "candidate_pool_recall_at_2_provisional": 0.8333333333333334,
+      "candidate_pool_top1_provisional": 0.625,
+      "tasks": 24,
+      "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
+    },
+    "dev": {
+      "actual_brief_any_candidate_coverage": 0.0,
+      "actual_brief_proposed_target_global_mrr": 0.01668978725093276,
+      "actual_brief_top8_proposed_target_recall": 0.0,
+      "candidate_pool_mrr_provisional": 0.5833333333333333,
+      "candidate_pool_recall_at_2_provisional": 0.75,
+      "candidate_pool_top1_provisional": 0.25,
+      "tasks": 4,
+      "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
+    },
+    "test": {
+      "actual_brief_any_candidate_coverage": 0.5,
+      "actual_brief_proposed_target_global_mrr": 0.14240105932905228,
+      "actual_brief_top8_proposed_target_recall": 0.375,
+      "candidate_pool_mrr_provisional": 0.875,
+      "candidate_pool_recall_at_2_provisional": 1.0,
+      "candidate_pool_top1_provisional": 0.75,
+      "tasks": 8,
+      "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
+    },
+    "train": {
+      "actual_brief_any_candidate_coverage": 0.25,
+      "actual_brief_proposed_target_global_mrr": 0.11522459261195456,
+      "actual_brief_top8_proposed_target_recall": 0.16666666666666666,
+      "candidate_pool_mrr_provisional": 0.7777777777777777,
+      "candidate_pool_recall_at_2_provisional": 0.75,
+      "candidate_pool_top1_provisional": 0.6666666666666666,
+      "tasks": 12,
+      "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
+    }
+  },
+  "project_index_files_before_benchmark_exclusions": 1854,
+  "schema": "kosika.code-ranker-coder-context-baseline/v1",
+  "source_snapshot": "Every candidate unit carries its exact source-file SHA-256 and AST range in dataset.manifest.json; this checkout has a dirty working tree.",
+  "tasks": [
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "conformance/cases/text.kos",
+        "native/vendor/golang.org/x/text/cases/trieval.go",
+        "native/vendor/golang.org/x/text/internal/language/parse.go",
+        "benchmarks/coder/project/js/text.test.ts",
+        "benchmarks/coder/project/js/text.ts",
+        "conformance/cases/text.expected.txt",
+        "examples/agents/workbench/main.kos",
+        "examples/self_improve/develop.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 1,
+          "global_brief_rank": 156,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 2,
+          "global_brief_rank": 762,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 3,
+          "global_brief_rank": 778,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "VERIFIED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 156,
+      "proposed_relevant_ids": [
+        "c001"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which helper extracts lowercase lexical tokens from text?",
+      "split": "train",
+      "task_id": "train-01"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "conformance/cases/text.kos",
+        "examples/agents/coder/main.kos",
+        "kosika/std/math.kos",
+        "native/std/math.kos",
+        "native/vendor/golang.org/x/text/internal/language/parse.go",
+        "native/vendor/golang.org/x/text/internal/tag/tag.go",
+        "native/vendor/golang.org/x/text/internal/internal.go",
+        "native/vendor/golang.org/x/text/internal/language/compact/compact.go"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 1,
+          "global_brief_rank": 382,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 388,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 3,
+          "global_brief_rank": 1106,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": 1132,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "VERIFIED",
+      "proposed_best_candidate_rank": 4,
+      "proposed_best_global_brief_rank": 1132,
+      "proposed_relevant_ids": [
+        "c001"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the function that turns raw text into lowercase tokens.",
+      "split": "train",
+      "task_id": "train-02"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "native/vendor/golang.org/x/text/unicode/norm/input.go",
+        "examples/virtual_models/sample_artifact.input.json",
+        "examples/virtual_models/tiny_char_model.generate.input.json",
+        "examples/virtual_models/tiny_char_model.input.json",
+        "my_examples/algorithms/input.json",
+        "examples/langflow/agent.input.json",
+        "examples/langflow/brief.input.json",
+        "examples/langflow/input.json"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 1,
+          "global_brief_rank": 421,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 2,
+          "global_brief_rank": null,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "VERIFIED",
+      "proposed_best_candidate_rank": 4,
+      "proposed_best_global_brief_rank": null,
+      "proposed_relevant_ids": [
+        "c001"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Where does tokenization lowercase its input string?",
+      "split": "train",
+      "task_id": "train-03"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "conformance/cases/choice_outputs.kos",
+        "conformance/refused/agent_input.kos",
+        "videos/kosika-sting/.hyperframes/artifacts/checks/ac9e9524-5d4c-4afd-b8aa-42821a265ed0.json",
+        "videos/studio-opening/.hyperframes/artifacts/checks/681f819a-b8fe-428a-a8f0-84759ff1fb18.json",
+        "benchmarks/learning/near.kos",
+        "conformance/cases/agents.kos",
+        "conformance/cases/shapes.kos",
+        "conformance/refused/agent_no_model.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 1,
+          "global_brief_rank": 30,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 2,
+          "global_brief_rank": 279,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 30,
+      "proposed_relevant_ids": [
+        "c002"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which event helper checks that normalized event fields are valid?",
+      "split": "train",
+      "task_id": "train-04"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/self_improve/develop.kos",
+        "conformance/cases/memory_like.kos",
+        "conformance/cases/verify.kos",
+        "examples/agents/coder/main.kos",
+        "examples/virtual_models/smarter.py",
+        "my_examples/agents/researcher/main.kos",
+        "tests/test_example_agents.py",
+        "examples/agents/hands/hands.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 1,
+          "global_brief_rank": 31,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 2,
+          "global_brief_rank": 38,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 31,
+      "proposed_relevant_ids": [
+        "c002"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find validation for an event object before it is accepted.",
+      "split": "train",
+      "task_id": "train-05"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c003"
+      ],
+      "brief_top8": [
+        "examples/self_improve/develop.kos",
+        "examples/agents/author/main.kos",
+        "examples/agents/designs/paper.kos",
+        "kosika/std/designs_paper.kos",
+        "my_examples/agents/author/main.kos",
+        "native/std/designs_paper.kos",
+        "kosika/schema.py",
+        "benchmarks/compare/01_order_overview/checked.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 1,
+          "global_brief_rank": 7,
+          "path": "kosika/schema.py",
+          "reason": "path says schema",
+          "returned_by_brief": true,
+          "score": 4.5,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 84,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 3,
+          "global_brief_rank": 94,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 4,
+          "global_brief_rank": 242,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 84,
+      "proposed_relevant_ids": [
+        "c002"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Where are event payloads checked against the event schema?",
+      "split": "train",
+      "task_id": "train-06"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c003"
+      ],
+      "brief_top8": [
+        "videos/studio-opening/.hyperframes/artifacts/checks/681f819a-b8fe-428a-a8f0-84759ff1fb18.json",
+        "videos/kosika-sting/.hyperframes/artifacts/checks/ac9e9524-5d4c-4afd-b8aa-42821a265ed0.json",
+        "examples/self_improve/team_support.kos",
+        "kosika/schema.py",
+        "benchmarks/coder/results/20261031-110449-openai_gpt-oss-120b.json",
+        "benchmarks/coder/results/20261109-175705-learn-qwen2.5_7b-edit.json",
+        "benchmarks/coder/results/20261109-205130-fixed-qwen2.5-coder_1.5b-edit.json",
+        "benchmarks/coder/results/20261109-205246-fixed-qwen2.5-coder_7b-edit.json"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 1,
+          "global_brief_rank": 4,
+          "path": "kosika/schema.py",
+          "reason": "path says schema",
+          "returned_by_brief": true,
+          "score": 6.0,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 350,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 3,
+          "global_brief_rank": 434,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 4,
+          "global_brief_rank": 564,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 4,
+      "proposed_relevant_ids": [
+        "c003"
+      ],
+      "proposed_target_in_actual_brief_top8": true,
+      "query": "Which schema helper checks a JSON value against a requested type?",
+      "split": "train",
+      "task_id": "train-07"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/self_improve/team_support.kos",
+        "kosika/std/math.kos",
+        "native/std/math.kos",
+        "examples/agents/researcher/main.kos",
+        "conformance/cases/numbers.kos",
+        "conformance/cases/numbers.expected.txt",
+        "examples/agents/coder/main.kos",
+        "examples/agents/undertow/main.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 1,
+          "global_brief_rank": 418,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 432,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 3,
+          "global_brief_rank": 474,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 3,
+      "proposed_best_global_brief_rank": 474,
+      "proposed_relevant_ids": [
+        "c003"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the type matcher that rejects booleans as numbers.",
+      "split": "train",
+      "task_id": "train-08"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c003"
+      ],
+      "brief_top8": [
+        "kosika/schema.py",
+        "benchmarks/coder/results/20261110-141851-engine-qwen2.5-coder_1.5b-refused.json",
+        "benchmarks/coder/results/20261110-155117-engine-qwen2.5-coder_7b-refused.json",
+        "examples/components/uppercase.component.json",
+        "examples/components/uppercase_python.component.json",
+        "examples/langflow/kosika-brief.flow.json",
+        "examples/langflow/kosika-model.flow.json",
+        "examples/virtual_models/kosika-specialist.json"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 1,
+          "global_brief_rank": 1,
+          "path": "kosika/schema.py",
+          "reason": "path says schema",
+          "returned_by_brief": true,
+          "score": 5.5,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 2,
+          "global_brief_rank": 366,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 3,
+          "global_brief_rank": 431,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 4,
+          "global_brief_rank": 659,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 1,
+      "proposed_relevant_ids": [
+        "c003"
+      ],
+      "proposed_target_in_actual_brief_top8": true,
+      "query": "Where are primitive JSON types checked for a schema?",
+      "split": "train",
+      "task_id": "train-09"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/virtual_models/own/files.kos",
+        "examples/agents/ideas/main.kos",
+        "examples/agents/coder/main.kos",
+        "kosika/project.py",
+        "examples/self_improve/develop.kos",
+        "examples/self_improve/team_support.kos",
+        "examples/virtual_models/own/files.json",
+        "kosika/selfdev.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 1,
+          "global_brief_rank": 46,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 2,
+          "global_brief_rank": 102,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 46,
+      "proposed_relevant_ids": [
+        "c004"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which scorer ranks project files against a coding task?",
+      "split": "train",
+      "task_id": "train-10"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "examples/self_improve/team_support.kos",
+        "examples/virtual_models/own/files.kos",
+        "my_examples/agents/researcher/main.kos",
+        "examples/agents/researcher/main.kos",
+        "kosika/sdk.py",
+        "examples/virtual_models/own/files.json",
+        "examples/agents/desk/main.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 1,
+          "global_brief_rank": 78,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 682,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 3,
+          "global_brief_rank": 718,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": 742,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 78,
+      "proposed_relevant_ids": [
+        "c004"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the function that gives source files relevance scores.",
+      "split": "train",
+      "task_id": "train-11"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/author/main.kos",
+        "my_examples/agents/author/main.kos",
+        "examples/agents/coder/main.kos",
+        "examples/agents/digest/main.kos",
+        "examples/agents/research/main.kos",
+        "external_integrations/skills/onetake_film.kos",
+        "conformance/cases/thinking.kos",
+        "kosika/recall_calibration.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 1,
+          "global_brief_rank": 89,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 2,
+          "global_brief_rank": 712,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 3,
+          "global_brief_rank": 778,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 89,
+      "proposed_relevant_ids": [
+        "c004"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Where is each candidate file scored and given a reason?",
+      "split": "train",
+      "task_id": "train-12"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/digest/main.kos",
+        "examples/agents/digest/figures.kos",
+        "examples/agents/digest/render.kos",
+        "examples/virtual_models/tiny_char_model.artifact.json",
+        "benchmarks/learning/near.kos",
+        "conformance/cases/agents.kos",
+        "conformance/cases/choice_outputs.kos",
+        "conformance/refused/agent_input.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c008",
+          "candidate_rank": 1,
+          "global_brief_rank": 16,
+          "path": "kosika/skills.py",
+          "reason": "declares digest",
+          "returned_by_brief": true,
+          "score": 3.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c005",
+          "candidate_rank": 2,
+          "global_brief_rank": 24,
+          "path": "kosika/model_artifacts.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c006",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/trace_replay.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c007",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/virtual_model.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 24,
+      "proposed_relevant_ids": [
+        "c005"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which helper computes the stable digest for an artifact?",
+      "split": "dev",
+      "task_id": "dev-01"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "benchmarks/coder/results/20261015-223344-qwen2.5_7b.json",
+        "benchmarks/coder/results/20261016-164110-qwen2.5_7b.json",
+        "benchmarks/coder/results/20261016-175342-qwen2.5-coder_7b.json",
+        "benchmarks/coder/results/20261016-191121-qwen2.5-coder_7b.json",
+        "benchmarks/coder/results/20261016-191806-openai_gpt-oss-120b.json",
+        "benchmarks/coder/results/20261024-152123-qwen2.5_7b.json",
+        "benchmarks/coder/results/20261024-154721-qwen2.5_7b.json",
+        "benchmarks/coder/results/20261024-205505-qwen2.5_7b.json"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c007",
+          "candidate_rank": 1,
+          "global_brief_rank": 324,
+          "path": "kosika/virtual_model.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c005",
+          "candidate_rank": 2,
+          "global_brief_rank": 412,
+          "path": "kosika/model_artifacts.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c006",
+          "candidate_rank": 3,
+          "global_brief_rank": 425,
+          "path": "kosika/trace_replay.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c008",
+          "candidate_rank": 4,
+          "global_brief_rank": 712,
+          "path": "kosika/skills.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 3,
+      "proposed_best_global_brief_rank": 425,
+      "proposed_relevant_ids": [
+        "c006"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the JSON comparison used when checking replay results.",
+      "split": "dev",
+      "task_id": "dev-02"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/self_improve/context.kos",
+        "examples/research_analyst/main.kos",
+        "my_examples/agents/researcher/main.kos",
+        "examples/agents/coder/main.kos",
+        "examples/agents/researcher/main.kos",
+        "examples/self_improve/team_support.kos",
+        "kosika/kl.py",
+        "conformance/cases/records.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c005",
+          "candidate_rank": 1,
+          "global_brief_rank": 264,
+          "path": "kosika/model_artifacts.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c007",
+          "candidate_rank": 2,
+          "global_brief_rank": 285,
+          "path": "kosika/virtual_model.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c008",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/skills.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c006",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/trace_replay.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 285,
+      "proposed_relevant_ids": [
+        "c007"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which function ranks passages by relevance to a query?",
+      "split": "dev",
+      "task_id": "dev-03"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "examples/agents/workbench/main.kos",
+        "my_examples/agents/workbench/main.kos",
+        "native/vendor/golang.org/x/text/internal/match.go",
+        "examples/agents/builder/main.kos",
+        "examples/apps/chat/server.py",
+        "examples/mcp/studio_helper.kos",
+        "my_examples/agents/researcher/main.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c008",
+          "candidate_rank": 1,
+          "global_brief_rank": 52,
+          "path": "kosika/skills.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c007",
+          "candidate_rank": 2,
+          "global_brief_rank": 497,
+          "path": "kosika/virtual_model.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c005",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/model_artifacts.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c006",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/trace_replay.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 52,
+      "proposed_relevant_ids": [
+        "c008"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the token helper used to match a skill request.",
+      "split": "dev",
+      "task_id": "dev-04"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "conformance/cases/enums.kos",
+        "benchmarks/thinking/order.kos",
+        "conformance/cases/defaults.kos",
+        "conformance/cases/workflows.kos",
+        "examples/agents/coder/main.kos",
+        "examples/agents/planner/main.kos",
+        "my_examples/agents/planner/main.kos",
+        "kosika/execution.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 1,
+          "global_brief_rank": 100,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 2,
+          "global_brief_rank": 184,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 3,
+          "global_brief_rank": 200,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 100,
+      "proposed_relevant_ids": [
+        "c009"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which helper places runnable workflow names in execution order?",
+      "split": "test",
+      "task_id": "test-01"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c009"
+      ],
+      "brief_top8": [
+        "kosika/sdk.py",
+        "conformance/failing/models.kos",
+        "examples/agents/coder/main.kos",
+        "kosika/runtime.py",
+        "conformance/cases/workflows.kos",
+        "benchmarks/thinking/orders.json",
+        "conformance/cases/memory_like.kos",
+        "conformance/cases/modules.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 1,
+          "global_brief_rank": 4,
+          "path": "kosika/runtime.py",
+          "reason": "path says runtime",
+          "returned_by_brief": true,
+          "score": 5.5,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 2,
+          "global_brief_rank": 245,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 3,
+          "global_brief_rank": 734,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 4,
+          "global_brief_rank": 773,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 4,
+      "proposed_relevant_ids": [
+        "c009"
+      ],
+      "proposed_target_in_actual_brief_top8": true,
+      "query": "Find the runtime function that orders inline workflow calls.",
+      "split": "test",
+      "task_id": "test-02"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c010"
+      ],
+      "brief_top8": [
+        "kosika/std/math.kos",
+        "native/std/math.kos",
+        "kosika/checker.py",
+        "examples/agents/workbench/main.kos",
+        "kosika/parser.py",
+        "my_examples/agents/workbench/main.kos",
+        "benchmarks/learning/near.kos",
+        "conformance/cases/agents.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 1,
+          "global_brief_rank": 3,
+          "path": "kosika/checker.py",
+          "reason": "path says checker",
+          "returned_by_brief": true,
+          "score": 6.0,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 2,
+          "global_brief_rank": 18,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 3,
+      "proposed_relevant_ids": [
+        "c010"
+      ],
+      "proposed_target_in_actual_brief_top8": true,
+      "query": "Which checker helper determines the type of a literal expression?",
+      "split": "test",
+      "task_id": "test-03"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "conformance/cases/text.kos",
+        "native/vendor/golang.org/x/text/internal/tag/tag.go",
+        "native/vendor/golang.org/x/text/internal/language/compact/compact.go",
+        "native/vendor/golang.org/x/text/internal/language/lookup.go",
+        "native/vendor/golang.org/x/text/internal/match.go",
+        "native/vendor/golang.org/x/text/cases/cases.go",
+        "native/vendor/golang.org/x/text/cases/context.go",
+        "native/vendor/golang.org/x/text/cases/fold.go"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 1,
+          "global_brief_rank": 113,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 2,
+          "global_brief_rank": 346,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 3,
+          "global_brief_rank": 350,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 4,
+          "global_brief_rank": 986,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 113,
+      "proposed_relevant_ids": [
+        "c010"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find where an integer, boolean, or text literal gets its type.",
+      "split": "test",
+      "task_id": "test-04"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "kosika/network/message.kos",
+        "conformance/cases/choice_outputs.kos",
+        "native/trace.go",
+        "conformance/cases/agents.kos",
+        "examples/agents/research/main.kos",
+        "examples/agents/workbench/main.kos",
+        "examples/apps/chat/server.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 1,
+          "global_brief_rank": 49,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 2,
+          "global_brief_rank": 475,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 3,
+          "global_brief_rank": 518,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 4,
+          "global_brief_rank": 524,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 49,
+      "proposed_relevant_ids": [
+        "c011"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which trace helper constructs the recorded tool message?",
+      "split": "test",
+      "task_id": "test-05"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c009"
+      ],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "kosika/network/message.kos",
+        "examples/self_improve/develop.kos",
+        "kosika/runtime.py",
+        "kosika/sdk.py",
+        "conformance/failing/workflows.kos",
+        "kosika/std/designs.kos",
+        "native/std/designs.kos"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 1,
+          "global_brief_rank": 4,
+          "path": "kosika/runtime.py",
+          "reason": "declares replay, result",
+          "returned_by_brief": true,
+          "score": 7.5,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 2,
+          "global_brief_rank": 67,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 2.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 3,
+          "global_brief_rank": 374,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 4,
+          "global_brief_rank": 865,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 67,
+      "proposed_relevant_ids": [
+        "c011"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the function that turns a tool result into a replay message.",
+      "split": "test",
+      "task_id": "test-06"
+    },
+    {
+      "brief_selected_candidate_ids": [
+        "c012"
+      ],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "kosika/project.py",
+        "examples/self_improve/develop.kos",
+        "examples/self_improve/team_support.kos",
+        "my_examples/assistant/main.kos",
+        "examples/agents/ideas/main.kos",
+        "examples/agents/workbench/main.kos",
+        "kosika/coder_cli.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 1,
+          "global_brief_rank": 2,
+          "path": "kosika/project.py",
+          "reason": "path says project; declares project",
+          "returned_by_brief": true,
+          "score": 8.0,
+          "selected_in_brief_top8": true
+        },
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 2,
+          "global_brief_rank": 705,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 2,
+      "proposed_relevant_ids": [
+        "c012"
+      ],
+      "proposed_target_in_actual_brief_top8": true,
+      "query": "Which project helper removes comments from a line of source?",
+      "split": "test",
+      "task_id": "test-07"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/agents/coder/main.kos",
+        "kosika/parser.py",
+        "examples/self_improve/team_support.kos",
+        "my_examples/agents/researcher/main.kos",
+        "examples/agents/researcher/main.kos",
+        "kosika/std/designs_art.kos",
+        "native/std/designs_art.kos",
+        "kosika/outside.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c011",
+          "candidate_rank": 1,
+          "global_brief_rank": 542,
+          "path": "kosika/agent_trace.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c012",
+          "candidate_rank": 2,
+          "global_brief_rank": 591,
+          "path": "kosika/project.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 0.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c010",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/runtime.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 591,
+      "proposed_relevant_ids": [
+        "c012"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Find the line parser that strips comments outside quotes.",
+      "split": "test",
+      "task_id": "test-08"
+    }
+  ],
+  "working_tree_dirty": true
+}

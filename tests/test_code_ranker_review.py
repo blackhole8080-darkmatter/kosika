@@ -27,6 +27,12 @@ class ReviewTests(unittest.TestCase):
         self.root = self.base / "checkout"
         self.root.mkdir()
         document = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        # These tests drive the review flow, so they start from an unreviewed
+        # copy: the shipped manifest keeps every review already recorded.
+        document["verification_records"] = []
+        for task in document["tasks"]:
+            task["labels"]["status"] = "PROPOSED"
+            task["labels"]["verification_id"] = None
         for relative in {unit["path"] for unit in document["units"]}:
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -43,9 +49,7 @@ class ReviewTests(unittest.TestCase):
 
     def approve(self, task_id: str, candidate: str) -> dict[str, Any]:
         document = review.load(self.path)
-        review.approve(
-            document, task_id, [candidate], "Test Reviewer", EVIDENCE
-        )
+        review.approve(document, task_id, [candidate], "Test Reviewer", EVIDENCE)
         review.commit(self.path, document, self.root)
         return document
 
@@ -156,18 +160,14 @@ class ReviewTests(unittest.TestCase):
         self.approve("dev-01", "c005")
         reviewed = review.load(self.path)
         with self.assertRaisesRegex(review.ReviewError, "already"):
-            review.approve(
-                reviewed, "dev-01", ["c005"], "Test Reviewer", EVIDENCE
-            )
+            review.approve(reviewed, "dev-01", ["c005"], "Test Reviewer", EVIDENCE)
 
     def test_changed_subject_breaks_the_binding(self) -> None:
         document = self.approve("train-01", "c001")
         document["tasks"][0]["query"] += " changed subject"
         document["content_sha256"] = dataset_module.manifest_content_hash(document)
         self.path.write_text(json.dumps(document), encoding="utf-8")
-        with self.assertRaisesRegex(
-            dataset_module.DatasetError, "binding mismatch"
-        ):
+        with self.assertRaisesRegex(dataset_module.DatasetError, "binding mismatch"):
             self.load()
 
     def test_invalid_commit_restores_manifest_bytes(self) -> None:

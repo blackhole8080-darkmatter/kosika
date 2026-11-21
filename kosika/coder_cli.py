@@ -1,0 +1,719 @@
+"""kosika coder: a coding assistant in the terminal, for one folder.
+
+    kosika coder                 work in this folder, one line at a time
+    kosika coder -p "add a test for add"    one task, then exit
+    kosika coder ../project --model qwen2.5-coder:7b
+
+This is the shape a coding agent has when the language is doing the work,
+not a chat window with file access bolted on:
+
+* The assistant is a **Kosika program** (``source()`` below), parsed and
+  checked before anything runs. Its tools are declared, its steps are
+  bounded, and the runtime is what refuses an action that was not approved.
+* Every action that changes something stops and asks, with the exact tool
+  and arguments -- one action, or the whole plan the model asked for, and
+  exactly what would run.
+* Every action is written to ``.kosika/coder/session.jsonl``, so what the
+  assistant did can be read afterwards without trusting its own account.
+* It reads the folder through ``kosika.coder_context`` -- a deterministic
+  index and a brief of where a task lives -- rather than by dumping files
+  into the prompt.
+
+The pieces it uses already existed for other commands: ``coder_context``
+(what to show a coder), ``coder_gate`` (the ladder a change climbs) and
+``system_tools`` (approved access). This module is the loop that puts them
+in front of a person.
+
+A read-only session declares only the tools that look, so there is nothing
+to approve and nothing to refuse: the reachable set is what was granted.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+from . import coder_context
+from .agent import ApprovalRecord
+from .ast import Program
+from .checker import check
+from .durable import ApprovalPending, ExecutionSession
+from .model import ModelProvider
+from .parser import parse
+from .runtime import run
+
+#: Asked before each action that changes something. It is shown the exact
+#: tool and arguments and answers whether that one action may run.
+Approver = Callable[[dict[str, Any]], bool]
+
+QUIT = ("/quit", "/exit", "/q", "quit", "exit", "bye")
+
+#: The most characters of a tool argument shown when asking, and kept in the
+#: session log. A whole file is not printed twice.
+SHOWN = 1200
+#: How much of one file `/read` prints.
+READ_CHARS = 6000
+#: Characters of earlier turns carried into the next task. Enough for "now
+#: add a test for it" to mean something, small enough not to crowd the work.
+HISTORY_CHARS = 1200
+
+#: Said when a turn ended without a single tool call. A model that answers
+#: without looking has not done the task, whatever its words say: a 3B model
+#: on a laptop says "the changes have been applied" after changing nothing.
+NOTHING_RAN = (
+    "Nothing was done: the model called no tool, so nothing in this folder "
+    "was read, written or run, whatever its words above say."
+)
+
+HELP = """\
+One line is one task. The assistant reads this folder, changes files and runs
+tests, and asks you before anything is written or run.
+
+  /files            what this folder holds, as the index sees it
+  /read PATH        one file, whole (up to 6000 characters)
+  /brief TASK       what the assistant would be shown for a task, and why
+  /diff             what has changed here, from git
+  /gate             compile, import, lint and test what changed
+  /help             this
+  /quit             leave
+
+Anything that is not a slash command is a task, such as:
+  add a function is_even to calc.py, with a test
+  the test for add fails; find the bug and fix it
+  write a README for this folder
+"""
+
+#: The records and the model every session declares, whether it may change
+#: anything or not.
+RECORDS = """
+record Ask { text: Text }
+record Answer { text: Text }
+record Where { path: Text }
+record Listing { names: Text[] }
+record FileText { text: Text }
+record Query { path: Text query: Text }
+record Hits { matches: Text[] }
+record NewFile { path: Text text: Text }
+record Written { bytes: Number }
+record Command { args: Text[] }
+record Ran { exit_code: Number stdout: Text stderr: Text }
+
+model worker {
+  input: Ask
+  output: Answer
+  parameters: {
+    temperature: 0.1
+  }
+}
+"""
+
+#: The tools a session may be given. A session gets only the ones granted to
+#: it, and the program declares only those: a reachable set, not a list of
+#: refusals.
+TOOLS: dict[str, str] = {
+    "list_folder": """
+tool list_folder {
+  source system "files"
+  operation: "list"
+  access: observe
+  input: Where
+  output: Listing
+}
+""",
+    "read_file": """
+tool read_file {
+  source system "files"
+  operation: "read"
+  access: observe
+  input: Where
+  output: FileText
+}
+""",
+    "peek_file": """
+tool peek_file {
+  source system "files"
+  operation: "peek"
+  access: observe
+  input: Where
+  output: FileText
+}
+""",
+    "find_text": """
+tool find_text {
+  source system "files"
+  operation: "search"
+  access: observe
+  input: Query
+  output: Hits
+}
+""",
+    "write_file": """
+tool write_file {
+  source system "files"
+  operation: "write"
+  access: execute
+  input: NewFile
+  output: Written
+}
+""",
+    "run_tests": """
+tool run_tests {
+  source system "shell"
+  operation: "python"
+  access: execute
+  input: Command
+  output: Ran
+}
+""",
+}
+
+#: In this order, so a program's text is the same every time.
+ALL_TOOLS = tuple(TOOLS)
+#: What a session may have when it is not allowed to change anything.
+READ_ONLY_TOOLS = tuple(
+    name for name in ALL_TOOLS if name not in ("write_file", "run_tests")
+)
+
+#: What the assistant is told it may do, written for the tools it has.
+#: Instructions that name a tool it was not given are an invitation to fail.
+WRITING = (
+    "You are a careful programmer working in one folder. You cannot see "
+    'anything until you use a tool. First list the folder with path ".", '
+    "then read every file you will change, and its test file if one exists. "
+    "To change a file call write_file once with its complete new text: every "
+    "line that should stay, plus what you add, never only your change. Put "
+    "tests in a test file, import what they test, and run them with run_tests "
+    'using args ["-m", "pytest", "-q"]. Change nothing the task does not '
+    "need. When the work is done, answer in text with one or two sentences "
+    "saying what you changed."
+)
+
+LOOKING = (
+    "You are a careful programmer reading one folder. You cannot see anything "
+    'until you use a tool. First list the folder with path ".", then read the '
+    "files the task needs, their test file if one exists, and the code they "
+    "import. Change nothing and run nothing: you have no tool that writes or "
+    "executes. Answer in text: what you found, and exactly what you would "
+    "change, file by file, so a person can do it or grant it."
+)
+
+
+def source(names: tuple[str, ...] = ALL_TOOLS) -> str:
+    """The assistant's program, declaring exactly the tools it is given."""
+
+    chosen = [name for name in ALL_TOOLS if name in names]
+    if not chosen:
+        raise ValueError("a coder session needs at least one tool")
+    instructions = WRITING if "write_file" in chosen else LOOKING
+    # The text is written into a Kosika string literal: a quote in it, such
+    # as the one in ["-m", "pytest"], must be escaped for that literal.
+    literal = instructions.replace("\\", "\\\\").replace('"', '\\"')
+    agent = f"""
+agent coder {{
+  model: worker
+  can: [{", ".join(chosen)}]
+  max_steps: 40
+  max_tool_calls: 80
+  instructions: "{literal}"
+}}
+
+workflow main(ask: Ask) -> Answer {{
+  answer = ask coder(ask.text)
+}}
+"""
+    return RECORDS + "".join(TOOLS[name] for name in chosen) + agent
+
+
+_PROGRAMS: dict[tuple[str, ...], Program] = {}
+
+
+def program(names: tuple[str, ...] = ALL_TOOLS) -> Program:
+    """The assistant's program for one grant, parsed and checked once."""
+
+    key = tuple(name for name in ALL_TOOLS if name in names)
+    if key not in _PROGRAMS:
+        built = parse(source(key))
+        check(built)
+        _PROGRAMS[key] = built
+    return _PROGRAMS[key]
+
+
+def model_name() -> str:
+    """The one model the program declares, for a fixture or a route."""
+
+    return "worker"
+
+
+def index_of(folder: Path) -> coder_context.Index:
+    return coder_context.build(Path(folder))
+
+
+def brief_for(folder: Path, task: str, *, budget: int = 6000) -> str:
+    """What the assistant is told about where a task lives, without a model."""
+
+    return coder_context.brief(index_of(folder), task, budget=budget).text
+
+
+def log_path(folder: Path) -> Path:
+    return Path(folder) / ".kosika" / "coder" / "session.jsonl"
+
+
+def _shown(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= SHOWN else text[:SHOWN] + "\n[... cut]"
+
+
+def _action_lines(tool: str, arguments: Mapping[str, Any]) -> list[str]:
+    """One action as the person asked about it reads it."""
+
+    lines = [f"  action : {tool}"]
+    for name, value in arguments.items():
+        shown = (
+            value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        )
+        rows = shown.splitlines() or [""]
+        lines.append(f"  {name:<7}: {rows[0]}")
+        for more in rows[1:12]:
+            lines.append(f"           {more}")
+        if len(rows) > 12:
+            lines.append(f"           ... {len(rows) - 12} more line(s)")
+    return lines
+
+
+def show_plan(request: Mapping[str, Any]) -> list[str]:
+    """The lines a person reads before saying yes, plan or single action.
+
+    The runtime may ask about one action or about a whole plan: the list of
+    every change the model asked for, approved once, in that order. A plan
+    arrives as `$plan` with its calls under `arguments["actions"]`, which is
+    what this reads -- a plan shown as "0 change(s)" is a person being asked
+    to approve nothing. Either way what is shown is exactly what would run.
+    """
+
+    if request.get("tool") != "$plan":
+        return [
+            "Approval needed before this action runs:",
+            *_action_lines(
+                str(request.get("tool", "?")), request.get("arguments") or {}
+            ),
+        ]
+    arguments = request.get("arguments") or {}
+    actions = arguments.get("actions") or []
+    agent = arguments.get("agent") or "The assistant"
+    lines = [f"{agent} wants to carry out this plan, in this order, and nothing else:"]
+    for index, action in enumerate(actions, 1):
+        shown = json.dumps(action.get("arguments") or {}, ensure_ascii=False)
+        lines.append(f"  {index}. {action.get('tool', '?')}  {shown}")
+    for warning in arguments.get("warnings") or []:
+        lines.append(f"  ! checked and found wrong: {warning}")
+    return lines
+
+
+def what_ran(name: str, arguments: Mapping[str, Any]) -> str:
+    """One tool call as one line of a summary: `read_file calc.py`."""
+
+    where = arguments.get("path", arguments.get("args"))
+    if isinstance(where, str):
+        return f"{name} {where}"
+    if isinstance(where, (list, tuple)):
+        return f"{name} {' '.join(str(part) for part in where)}"
+    return name
+
+
+def _inside(folder: Path, relative: str) -> Path:
+    """A path the person named, kept inside the folder they named."""
+
+    root = Path(folder).resolve()
+    wanted = (root / relative).resolve()
+    if wanted != root and root not in wanted.parents:
+        raise CoderError(f"{relative!r} is outside {root}")
+    return wanted
+
+
+@dataclass
+class Coder:
+    """One session: the folder, the model, the tools and what was done."""
+
+    folder: Path
+    provider: ModelProvider | None
+    tools: Mapping[str, Any]
+    approve: Approver
+    write: Callable[[str], None]
+    declared: tuple[str, ...] = ALL_TOOLS
+    log: Path | None = None
+    index: coder_context.Index | None = None
+    history: list[tuple[str, str]] = field(default_factory=list)
+    #: Every tool call of the session, in order.
+    done: list[str] = field(default_factory=list)
+    actions: int = 0
+    #: Tool calls made by the last turn alone, which is how a turn that did
+    #: nothing is told apart from one that worked.
+    last_actions: int = 0
+    #: What the last turn actually did, in order, for a person to compare
+    #: with what the model says it did: a 3B model says "the changes have
+    #: been made to calc.py and test_calc.py" after writing one of them.
+    last_done: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.folder = Path(self.folder).resolve()
+        if not self.folder.is_dir():
+            raise CoderError(f"{self.folder} is not a folder")
+        if self.index is None:
+            self.index = index_of(self.folder)
+        self.built = program(self.declared)
+        self.tools = {
+            name: self._logged(name, call) for name, call in self.tools.items()
+        }
+
+    # -- what happened -------------------------------------------------
+
+    def _record(self, entry: dict[str, Any]) -> None:
+        if self.log is None:
+            return
+        try:
+            self.log.parent.mkdir(parents=True, exist_ok=True)
+            with self.log.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError:
+            # A folder that cannot be written to is still usable; losing the
+            # log must not lose the work.
+            pass
+
+    def _logged(self, name: str, call: Any) -> Any:
+        """Wrap one tool so every call, allowed or not, is written down."""
+
+        def wrapped(tool: Any, arguments: dict[str, Any]) -> Any:
+            started = time.time()
+            self.actions += 1
+            try:
+                result = call(tool, arguments)
+                self.done.append(what_ran(name, arguments))
+            except Exception as exc:  # noqa: BLE001 - recorded, then raised
+                self._record(
+                    {
+                        "at": round(started, 3),
+                        "tool": name,
+                        "arguments": _shown(arguments),
+                        "ok": False,
+                        "error": str(exc)[:400],
+                    }
+                )
+                raise
+            self._record(
+                {
+                    "at": round(started, 3),
+                    "tool": name,
+                    "arguments": _shown(arguments),
+                    "ok": True,
+                }
+            )
+            return result
+
+        return wrapped
+
+    # -- one turn ------------------------------------------------------
+
+    def _text_for(self, task: str) -> str:
+        """The task, with the brief and, after the first turn, what we said."""
+
+        parts: list[str] = []
+        if self.index is not None:
+            parts.append(coder_context.brief(self.index, task, budget=6000).text)
+        if self.history:
+            said = []
+            for asked, answered in self.history[-3:]:
+                said.append("you: " + asked[:300])
+                said.append("assistant: " + answered[:300])
+            before = "\n".join(said)
+            if len(before) > HISTORY_CHARS:
+                before = before[-HISTORY_CHARS:]
+            parts.append("What was said earlier in this session:\n" + before)
+        parts.append(task)
+        return "\n\n".join(parts)
+
+    def ask(self, task: str) -> str:
+        """Run one task and return what the assistant said it did."""
+
+        before, done_before = self.actions, len(self.done)
+        answer = self._turn(self._text_for(task))
+        self.last_actions = self.actions - before
+        self.last_done = self.done[done_before:]
+        self.history.append((task, answer))
+        return answer
+
+    def _turn(self, text: str) -> str:
+        if self.provider is None:
+            raise CoderError(
+                "no model is granted: start me with --model NAME (and "
+                "--model-url), or --model-fixture FILE. The commands still work."
+            )
+        inputs = {"ask": {"text": text}}
+        with tempfile.TemporaryDirectory(prefix="kosika-coder-") as scratch:
+            journal = Path(scratch) / "turn.sqlite"
+            approvals: list[ApprovalRecord] = []
+            while True:
+                session = ExecutionSession(
+                    journal, binding_id="coder", approvals=approvals
+                )
+                try:
+                    result = run(
+                        self.built,
+                        "main",
+                        None,
+                        inputs=inputs,
+                        model_bindings={model_name(): self.provider},
+                        tool_bindings=dict(self.tools),
+                        session=session,
+                    )
+                    return _answer_text(result)
+                except ApprovalPending as pending:
+                    request = dict(pending.request)
+                    if not self.approve(request):
+                        self._record(
+                            {
+                                "at": time.time(),
+                                "tool": request.get("tool"),
+                                "arguments": _shown(request.get("arguments", {})),
+                                "ok": False,
+                                "refused": True,
+                            }
+                        )
+                        raise Refused from None
+                    approvals.append(
+                        ApprovalRecord(
+                            plan_hash=request["plan_hash"],
+                            action_hash=request["action_hash"],
+                            approved_by="coder-cli",
+                            reason="approved at the terminal",
+                        )
+                    )
+
+
+class Refused(Exception):
+    """The person said no to an action, so the task ended with nothing done."""
+
+
+class CoderError(ValueError):
+    """The coder cannot start, said plainly enough to act on."""
+
+
+def _answer_text(result: Any) -> str:
+    if isinstance(result, dict) and isinstance(result.get("text"), str):
+        return result["text"]
+    return json.dumps(result, ensure_ascii=False)
+
+
+# -- the commands ------------------------------------------------------
+
+#: Folders whose files are the assistant's own record rather than the
+#: project: a listing that leads with them is a listing nobody reads.
+NOT_PROJECT = {
+    ".git",
+    ".kosika",
+    "runs",
+    "memory",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+}
+
+
+def _files(coder: Coder) -> str:
+    index = coder.index
+    assert index is not None
+
+    def project_file(name: str) -> bool:
+        first = name.split("/", 1)[0]
+        return first not in NOT_PROJECT and not name.startswith(".")
+
+    names = sorted(name for name in index.files if project_file(name))
+    hidden = len(index.files) - len(names)
+    lines = [f"{len(names)} project file(s) under {coder.folder}"]
+    for name in names[:40]:
+        info = index.files[name]
+        mark = ", a test" if info.is_test else ""
+        lines.append(f"  {info.lines:>5} lines  {name}{mark}")
+    if len(names) > 40:
+        lines.append(f"  ... and {len(names) - 40} more")
+    if hidden:
+        lines.append(f"({hidden} file(s) of runs, memory and tool stores not listed)")
+    return "\n".join(lines)
+
+
+def _read(coder: Coder, relative: str) -> str:
+    if not relative:
+        return "Which file? /read PATH"
+    path = _inside(coder.folder, relative)
+    if not path.is_file():
+        return f"{relative} is not a file here."
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return f"{relative} could not be read: {exc}"
+    if len(text) > READ_CHARS:
+        return text[:READ_CHARS] + f"\n[... {len(text) - READ_CHARS} more characters]"
+    return text or "(empty)"
+
+
+def repo_root(folder: Path) -> Path | None:
+    """The repository a folder belongs to, or None when it is not in one."""
+
+    import subprocess
+
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(folder), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return Path(done.stdout.strip()).resolve()
+
+
+def _elsewhere(coder: Coder, root: Path | None) -> str | None:
+    """What to say when changes cannot be measured from this folder.
+
+    `git` answers for the whole repository, with paths from its root. Started
+    in a folder inside one, those paths name nothing here, and an empty
+    answer would read as "nothing changed" when it means "not asked right".
+    """
+
+    if root is None:
+        return (
+            "This folder is not in a git repository, so there is nothing to "
+            "compare against."
+        )
+    if root != coder.folder:
+        return (
+            f"This folder is inside the repository {root}. Start me there to "
+            "see and check what changed: a repository's changes are measured "
+            "from its root."
+        )
+    return None
+
+
+def _diff(coder: Coder) -> str:
+    from .coder_gate import changed_paths
+
+    root = repo_root(coder.folder)
+    said = _elsewhere(coder, root)
+    if said is not None:
+        return said
+    names = changed_paths(coder.folder)
+    if not names:
+        return "Nothing has changed here since the last commit."
+    return "Changed:\n" + "\n".join("  " + name for name in names)
+
+
+def _gate(coder: Coder) -> str:
+    from .coder_gate import changed_paths, gate
+
+    root = repo_root(coder.folder)
+    said = _elsewhere(coder, root)
+    if said is not None:
+        return said
+    names = changed_paths(coder.folder)
+    if not names:
+        return "Nothing has changed, so there is nothing to check."
+    verdict = gate(coder.folder, names)
+    lines = [("ok" if verdict.ok else "not ok") + f": {len(verdict.stages)} check(s)"]
+    for stage in verdict.stages:
+        lines.append(f"  {'PASS' if stage.ok else 'FAIL'}  {stage.name}")
+        if not stage.ok and stage.detail:
+            tail = stage.detail.strip().splitlines()[-8:]
+            lines.extend("        " + row for row in tail)
+    return "\n".join(lines)
+
+
+def command(coder: Coder, line: str) -> str | None:
+    """Answer a slash command, or None when the line is not one."""
+
+    name, _, rest = line.partition(" ")
+    rest = rest.strip()
+    if name == "/help":
+        return HELP
+    if name == "/files":
+        return _files(coder)
+    if name == "/read":
+        return _read(coder, rest)
+    if name == "/brief":
+        if not rest:
+            return "A brief for what? /brief add a function to calc.py"
+        return brief_for(coder.folder, rest)
+    if name == "/diff":
+        return _diff(coder)
+    if name == "/gate":
+        return _gate(coder)
+    return None
+
+
+def repl(
+    coder: Coder,
+    *,
+    read: Callable[[], str | None],
+    write: Callable[[str], None],
+    banner: str = "",
+) -> int:
+    """One line at a time. Returns how many tasks were answered."""
+
+    if banner:
+        write(banner)
+    answered = 0
+    while True:
+        line = read()
+        if line is None:
+            break
+        text = line.strip()
+        if not text:
+            continue
+        if text.lower() in QUIT:
+            break
+        if text.startswith("/"):
+            said = command(coder, text)
+            write(said if said is not None else f"No such command: {text}. Try /help")
+            continue
+        started = time.monotonic()
+        try:
+            answer = coder.ask(text)
+        except Refused:
+            write("Refused. Nothing was changed.")
+            continue
+        except (RuntimeError, ValueError, PermissionError, OSError) as exc:
+            # One failed task should not end the session.
+            write(f"(that did not work: {exc})")
+            continue
+        answered += 1
+        write(f"{answer}  [{time.monotonic() - started:.1f} s]")
+        if coder.last_done:
+            write("what happened: " + ", ".join(coder.last_done))
+        if coder.last_actions == 0 and "write_file" in coder.declared:
+            write(NOTHING_RAN)
+    return answered
+
+
+def run_prompt(coder: Coder, task: str) -> tuple[bool, str]:
+    """One task without a session. True when it finished, and what was said."""
+
+    try:
+        answer = coder.ask(task)
+    except Refused:
+        return False, "Refused. Nothing was changed."
+    except (RuntimeError, ValueError, PermissionError, OSError) as exc:
+        return False, f"that did not work: {exc}"
+    if coder.last_done:
+        answer = f"{answer}\n\nwhat happened: {', '.join(coder.last_done)}"
+    if coder.last_actions == 0 and "write_file" in coder.declared:
+        return False, f"{answer}\n\n{NOTHING_RAN}"
+    return True, answer

@@ -1,0 +1,218 @@
+// Fixture-first retrieval scorer. No training, model promotion, or agent access.
+// Tokenization is deterministic ASCII letters/digits; underscores split tokens.
+import "std/nn.kos"
+
+record CodeCandidate {
+  id: Text
+  path: Text
+  text: Text
+  symbols: Text[]
+  is_test: Bool
+  defines_unit: Bool
+  imports: Text[]
+}
+record CodeRankRequest {
+  query: Text
+  candidates: CodeCandidate[]
+  requested_symbols: Text[]
+  named_files: Text[]
+}
+record CandidateFeatures {
+  id: Text
+  path: Text
+  values: Number[]
+  named_priority: Bool
+}
+record FeatureBatch { rows: CandidateFeatures[] }
+record CodeRankerModel { schema: Text state: Text net: Net }
+record RankRequest { request: CodeRankRequest model: CodeRankerModel }
+record RankedCandidate { id: Text path: Text score: Number named_priority: Bool }
+record Ranking { status: Text ranked: RankedCandidate[] }
+
+fn cr_tokens(text: Text) -> Text[] {
+  var cleaned = ""
+  for char in text.lower().chars() {
+    cleaned = cleaned + (if "abcdefghijklmnopqrstuvwxyz0123456789".contains(char) { char } else { " " })
+  }
+  var words: Text[] = []
+  for word in cleaned.split(" ") {
+    if word.length() >= 2 and not words.contains(word) { words = words.append(word) }
+  }
+  return words.sort()
+}
+
+fn cr_path_valid(path: Text) -> Bool {
+  if path.is_empty() or path.length() > 256 or path.starts_with("/") or path.contains("\\") or path.contains(":") { return false }
+  for part in path.split("/") {
+    if part.is_empty() or part == "." or part == ".." { return false }
+  }
+  return true
+}
+
+fn cr_request_checked(request: CodeRankRequest) -> CodeRankRequest {
+  if request.query.trim().is_empty() or request.query.length() > 256 { fail "query needs 1 to 256 characters" }
+  if request.candidates.length() < 1 or request.candidates.length() > 4 { fail "ranker needs 1 to 4 candidates" }
+  if request.requested_symbols.length() > 8 or request.named_files.length() > 4 { fail "request metadata exceeds bounds" }
+  for symbol in request.requested_symbols {
+    if symbol.is_empty() or symbol.length() > 128 { fail "requested symbol exceeds bounds" }
+  }
+  for path in request.named_files { if not cr_path_valid(path) { fail "invalid named file path" } }
+  var ids: Text[] = []
+  for candidate in request.candidates {
+    if candidate.id.is_empty() or candidate.id.length() > 64 or ids.contains(candidate.id) { fail "candidate IDs must be unique and bounded" }
+    ids = ids.append(candidate.id)
+    if not cr_path_valid(candidate.path) { fail "invalid candidate path" }
+    if candidate.text.trim().is_empty() or candidate.text.length() > 2000 { fail "snippet needs 1 to 2000 characters" }
+    if candidate.symbols.length() > 16 or candidate.imports.length() > 16 { fail "candidate metadata exceeds bounds" }
+    for symbol in candidate.symbols {
+      if symbol.is_empty() or symbol.length() > 128 { fail "symbol exceeds bounds" }
+    }
+    for path in candidate.imports { if not cr_path_valid(path) { fail "invalid import path" } }
+  }
+  return request
+}
+
+fn cr_coverage(query: Text[], found: Text[]) -> Number {
+  if query.is_empty() { return 0 }
+  var shared = 0
+  for word in query { if found.contains(word) { shared += 1 } }
+  return shared / query.length()
+}
+
+fn cr_features(request: CodeRankRequest) -> FeatureBatch {
+  let checked = cr_request_checked(request)
+  let words = cr_tokens(checked.query)
+  var rows: CandidateFeatures[] = []
+  for candidate in checked.candidates {
+    let symbol_words = cr_tokens(candidate.symbols.join(" "))
+    var exact = false
+    for symbol in checked.requested_symbols {
+      if candidate.symbols.contains(symbol) { exact = true }
+    }
+    var related = false
+    for path in checked.named_files {
+      if candidate.imports.contains(path) { related = true }
+    }
+    let values = [
+      cr_coverage(words, symbol_words),
+      cr_coverage(words, cr_tokens(candidate.path)),
+      cr_coverage(words, cr_tokens(candidate.text)),
+      if exact { 1 } else { 0 },
+      if candidate.is_test { 1 } else { 0 },
+      if candidate.defines_unit { 1 } else { 0 },
+      if related { 1 } else { 0 },
+      candidate.text.length() / 2000
+    ]
+    rows = rows.append({id: candidate.id, path: candidate.path, values: values, named_priority: checked.named_files.contains(candidate.path)})
+  }
+  return {rows: rows}
+}
+
+fn cr_model_checked(model: CodeRankerModel) -> CodeRankerModel {
+  if model.schema != "kosika.code-ranker/v1" or model.state != "fixture_untrained" { fail "only the explicit untrained fixture model is supported in this slice" }
+  if model.net.layers.length() != 1 { fail "fixture model needs one layer" }
+  let layer = model.net.layers[0]
+  if layer.weights.length() != 1 or layer.biases.length() != 1 { fail "fixture model needs one output" }
+  if layer.weights[0].length() != 8 { fail "fixture model needs eight features" }
+  for weight in layer.weights[0] {
+    if not (weight >= -1000 and weight <= 1000) { fail "weight must be finite and bounded" }
+  }
+  if not (layer.biases[0] >= -1000 and layer.biases[0] <= 1000) { fail "bias must be finite and bounded" }
+  return model
+}
+
+fn cr_rank(input: RankRequest) -> Ranking {
+  let model = cr_model_checked(input.model)
+  let features = cr_features(input.request)
+  var pending: RankedCandidate[] = []
+  for row in features.rows {
+    let score = predict(model.net, row.values)[0]
+    pending = pending.append({id: row.id, path: row.path, score: score, named_priority: row.named_priority})
+  }
+  // Sort IDs first so exact score ties are stable across candidate permutations.
+  pending = pending.sort_by(field: "id")
+  var selected: Text[] = []
+  var ranked: RankedCandidate[] = []
+  for ignored in 0 until pending.length() {
+    var best = -1
+    for i in 0 until pending.length() {
+      if not selected.contains(pending[i].id) {
+        if best < 0 {
+          best = i
+        } else {
+          if pending[i].named_priority and not pending[best].named_priority {
+            best = i
+          } else {
+            if pending[i].named_priority == pending[best].named_priority and pending[i].score > pending[best].score { best = i }
+          }
+        }
+      }
+    }
+    selected = selected.append(pending[best].id)
+    ranked = ranked.append(pending[best])
+  }
+  return {status: "fixture_untrained", ranked: ranked}
+}
+
+workflow features(input: CodeRankRequest) -> FeatureBatch {
+  budget 5 seconds
+  result = cr_features(input)
+}
+workflow rank(input: RankRequest) -> Ranking {
+  budget 5 seconds
+  result = cr_rank(input)
+}
+workflow main(input: RankRequest) -> Ranking {
+  budget 5 seconds
+  result = cr_rank(input)
+}
+
+test "tokenization is stable unique ASCII and identifier aware" {
+  expect cr_tokens("Load_JSON load-json HTTP2") == ["http2", "json", "load"]
+  expect cr_tokens("! ? x") == []
+}
+
+test "paths stay logical relative and cannot escape" {
+  expect cr_path_valid("kosika/runtime.py")
+  expect not cr_path_valid("../runtime.py")
+  expect not cr_path_valid("C:/runtime.py")
+  expect not cr_path_valid("/runtime.py")
+  expect not cr_path_valid("kosika//runtime.py")
+}
+
+fn cr_fixture_request() -> CodeRankRequest {
+  return {
+    query: "load json",
+    candidates: [
+      {id: "loader", path: "src/loader.py", text: "load json", symbols: ["load_json"], is_test: false, defines_unit: true, imports: []},
+      {id: "trace", path: "src/trace.py", text: "append trace", symbols: ["append_trace"], is_test: false, defines_unit: true, imports: ["src/loader.py"]}
+    ],
+    requested_symbols: ["load_json"], named_files: []
+  }
+}
+fn cr_zero_fixture() -> CodeRankerModel {
+  return {schema: "kosika.code-ranker/v1", state: "fixture_untrained", net: {layers: [{weights: [[0,0,0,0,0,0,0,0]], biases: [0]}]}}
+}
+
+test "features are exact bounded and independent of score labels" {
+  rows = cr_features(cr_fixture_request()).rows
+  expect rows[0].values == [1,0,1,1,0,1,0,9 / 2000]
+  expect rows[1].values == [0,0,0,0,0,1,0,12 / 2000]
+}
+
+test "zero-weight fixture reports no learned state and stable ties" {
+  result = cr_rank({request: cr_fixture_request(), model: cr_zero_fixture()})
+  expect result.status == "fixture_untrained"
+  expect result.ranked[0].id == "loader"
+  expect result.ranked[1].id == "trace"
+  expect result.ranked[0].score == 0.5
+  expect result.ranked[1].score == 0.5
+}
+
+test "explicit file priority is outside the model score" {
+  request = cr_fixture_request()
+  named: CodeRankRequest = {query: request.query, candidates: request.candidates, requested_symbols: request.requested_symbols, named_files: ["src/trace.py"]}
+  result = cr_rank({request: named, model: cr_zero_fixture()})
+  expect result.ranked[0].id == "trace"
+  expect result.ranked[0].named_priority
+}

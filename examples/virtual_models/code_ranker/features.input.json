@@ -1,0 +1,35 @@
+{
+  "input": {
+    "query": "load json",
+    "candidates": [
+      {
+        "id": "loader",
+        "path": "src/loader.py",
+        "text": "load json",
+        "symbols": [
+          "load_json"
+        ],
+        "is_test": false,
+        "defines_unit": true,
+        "imports": []
+      },
+      {
+        "id": "trace",
+        "path": "src/trace.py",
+        "text": "append trace",
+        "symbols": [
+          "append_trace"
+        ],
+        "is_test": false,
+        "defines_unit": true,
+        "imports": [
+          "src/loader.py"
+        ]
+      }
+    ],
+    "requested_symbols": [
+      "load_json"
+    ],
+    "named_files": []
+  }
+}

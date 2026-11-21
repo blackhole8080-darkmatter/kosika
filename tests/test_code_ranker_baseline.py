@@ -23,7 +23,7 @@ class BaselineReportTests(unittest.TestCase):
         for row in report["tasks"]:
             with self.subTest(task=row["task_id"]):
                 task = manifest_tasks[row["task_id"]]
-                self.assertEqual(row["label_status"], "PROPOSED")
+                self.assertEqual(row["label_status"], task["labels"]["status"])
                 self.assertEqual(
                     row["proposed_relevant_ids"], task["labels"]["relevant_ids"]
                 )
@@ -55,7 +55,7 @@ class BaselineReportTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["train"]["tasks"], 12)
         self.assertEqual(report["metrics"]["dev"]["tasks"], 4)
         self.assertEqual(report["metrics"]["test"]["tasks"], 8)
-        self.assertIn("PROPOSED", report["metrics"]["all"]["warning"])
+        self.assertIn("provisional", report["metrics"]["all"]["warning"])
 
 
 if __name__ == "__main__":

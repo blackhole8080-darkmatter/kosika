@@ -31,6 +31,14 @@ class DatasetTests(unittest.TestCase):
         self.root = self.base / "checkout"
         self.root.mkdir()
         self.document: dict[str, Any] = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        # The shipped manifest records whatever reviews have been done so far.
+        # Every test here mutates one structure at a time, so each starts from
+        # an unreviewed copy; only the actual-checkout test looks at the
+        # shipped review state itself.
+        self.document["verification_records"] = []
+        for task in self.document["tasks"]:
+            task["labels"]["status"] = "PROPOSED"
+            task["labels"]["verification_id"] = None
         for relative in {u["path"] for u in self.document["units"]}:
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -120,6 +128,8 @@ class DatasetTests(unittest.TestCase):
 
     def test_actual_checkout_counts_and_source_grounding(self) -> None:
         result = subject.load_dataset(MANIFEST, ROOT)
+        shipped = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        statuses = [task["labels"]["status"] for task in shipped["tasks"]]
         self.assertEqual(
             result.counts,
             {
@@ -128,8 +138,19 @@ class DatasetTests(unittest.TestCase):
                 "pairs": 96,
                 "units": 12,
                 "splits": {"train": 12, "dev": 4, "test": 8},
-                "proposed": 24,
-                "verified": 0,
+                "proposed": statuses.count("PROPOSED"),
+                "verified": statuses.count("VERIFIED"),
+            },
+        )
+        self.assertEqual(result.counts["proposed"] + result.counts["verified"], 24)
+        # A review may be recorded against the shipped manifest, but each one
+        # must be bound to its own task, and only a reviewed task carries one.
+        self.assertEqual(
+            {record["task_id"] for record in shipped["verification_records"]},
+            {
+                task["task_id"]
+                for task in shipped["tasks"]
+                if task["labels"]["status"] == "VERIFIED"
             },
         )
         self.assertLess(MANIFEST.stat().st_size, subject.MAX_BYTES)
