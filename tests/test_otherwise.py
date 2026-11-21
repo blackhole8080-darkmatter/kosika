@@ -197,6 +197,31 @@ class RecoveryTests(unittest.TestCase):
             )
             self.assertEqual(resumed, result)
 
+    def test_a_resume_keeps_the_answer_its_fallback_gave(self) -> None:
+        # A record belongs to the step's own ask, so a resumed run replays
+        # the fallback's answer instead of asking again: a second answer
+        # would change the arguments any later step is approved for.
+        with tempfile.TemporaryDirectory() as directory:
+            first = ExecutionSession(
+                Path(directory) / "run.sqlite", binding_id="test"
+            )
+            result = self.run_with(
+                {"label": "refunds", "confidence": 0.9}, session=first
+            )
+            self.assertEqual(result, {"queue": "billing", "sure": False})
+            never = scripted()
+            again = ExecutionSession(Path(directory) / "run.sqlite", binding_id="test")
+            resumed = run(
+                checked(),
+                "main",
+                None,
+                inputs=TICKET,
+                session=again,
+                model_bindings={"assistant": never},
+            )
+            self.assertEqual(resumed, result)
+            self.assertEqual(never.requests, [])
+
     def test_the_mind_map_draws_the_fallback(self) -> None:
         mindmap = build_mindmap(checked())
         labels = {node["id"]: node["label"] for node in mindmap["nodes"]}

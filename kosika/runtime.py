@@ -1923,6 +1923,9 @@ def _run_workflow(
     result: Any = {}
     queue = list(workflow.steps)
     recovered: dict[str, dict[str, str]] = {}
+    # The ask each step was given, kept while its `otherwise` runs: the
+    # journal names the step, not the call that answered for it.
+    fallback_arguments: dict[tuple[str, ...], dict[str, Any]] = {}
     ahead: dict[str, _Ahead] = {}
     begun: set[int] = set()
 
@@ -2098,6 +2101,7 @@ def _run_workflow(
                     subject=None,
                 )
             expression_events: list[dict[str, Any]] = []
+            scope = (*_scope, workflow.name, step.name)
             arguments = {
                 name: _evaluate_expression(
                     expression,
@@ -2110,7 +2114,12 @@ def _run_workflow(
                 )
                 for name, expression in step.call.arguments
             }
-            scope = (*_scope, workflow.name, step.name)
+            # The journal names what the step itself was asked, not what its
+            # `otherwise` was. A record kept under the fallback's arguments
+            # cannot be replayed, so a resumed run asked the model again --
+            # and a step after it was then approved for arguments the person
+            # never saw.
+            asked = fallback_arguments.pop(scope, arguments)
             action = None
             claimed: Claimed | None = None
             if isinstance(step.call, WorkflowCall):
@@ -2831,7 +2840,7 @@ def _run_workflow(
                 )
             )
             if session is not None and not isinstance(step.call, WorkflowCall):
-                session.complete(scope, events[step_offset:], action, arguments)
+                session.complete(scope, events[step_offset:], action, asked)
             _control.checkpoint()
         except (RuntimeError, ValueError) as exc:
             # `otherwise`: a recoverable failure hands the step to its
@@ -2874,11 +2883,13 @@ def _run_workflow(
                         message=str(exc)[:500],
                     )
                 )
+                fallback_arguments[scope] = asked
                 queue.insert(0, fallback_step)
                 continue
             del events[events_before:]
             if session is not None:
                 session.recover((*_scope, workflow.name, step.name))
+            fallback_arguments[scope] = asked
             recovered[step.name] = {
                 "error": type(exc).__name__,
                 "message": str(exc)[:500],
