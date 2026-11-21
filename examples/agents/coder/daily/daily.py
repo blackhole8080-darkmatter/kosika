@@ -116,20 +116,93 @@ def router_up() -> bool:
         return probe.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def router_files() -> tuple[Path, Path]:
+    """The router's log and ledger, under ~/.kosika as they always were.
+
+    When that folder cannot be written (`CodexSandboxUsers:(RX)` here, so a
+    router started under a sandbox answered every request with a
+    `PermissionError` and failed a whole swarm in seconds), they go beside the
+    runs instead, where every run already writes. One name per port keeps two
+    swarms on two ports apart.
+    """
+
+    home = Path.home() / ".kosika"
+    log = home / "virtual-router.jsonl"
+    ledger = home / "router-ledger.json"
+    if PORT != 8791:
+        log = home / f"virtual-router-{PORT}.jsonl"
+        ledger = home / f"router-ledger-{PORT}.json"
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8"):
+            pass
+    except OSError:
+        WORK.mkdir(parents=True, exist_ok=True)
+        return WORK / f"router-{PORT}.jsonl", WORK / f"router-{PORT}-ledger.json"
+    return log, ledger
+
+
 def start_router() -> subprocess.Popen | None:
+    """One router for this port, whoever asks first.
+
+    A swarm starts its members within the same second, and each of them used
+    to start a router of its own when it did not see one yet. Two routers then
+    opened one log, and the one serving answered every request by failing to
+    write it (`PermissionError` on virtual-router.jsonl), which reached the
+    coder as `RemoteDisconnected` and failed the run in seconds. A lock decides
+    who starts one, the others wait for it to answer, and a router is returned
+    only to the process that started it, which is the only one that stops it.
+    """
+
     if router_up():
         return None
-    env = dict(os.environ)
-    for name in ("GROQ_API_KEY", "OPENROUTER_API_KEY"):
-        env.setdefault(name, user_variable(name))
-    process = subprocess.Popen(
-        [sys.executable, str(ROUTER), "--port", str(PORT)], env=env
-    )
-    for _ in range(40):
+    lock = WORK / f"router-{PORT}.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(600):
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            if router_up():
+                return None
+            try:
+                stale = time.time() - lock.stat().st_mtime > 60
+            except OSError:
+                stale = False
+            if stale:
+                shutil.rmtree(lock, ignore_errors=True)
+                continue
+            time.sleep(0.1)
+    else:
+        raise SystemExit(f"the model router on port {PORT} did not come up")
+    try:
         if router_up():
-            return process
-        time.sleep(0.25)
-    raise SystemExit("the model router did not start")
+            return None
+        env = dict(os.environ)
+        for name in ("GROQ_API_KEY", "OPENROUTER_API_KEY"):
+            env.setdefault(name, user_variable(name))
+        log, ledger = router_files()
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                str(ROUTER),
+                "--port",
+                str(PORT),
+                "--log",
+                str(log),
+                "--ledger",
+                str(ledger),
+            ],
+            env=env,
+        )
+        for _ in range(40):
+            if router_up():
+                return process
+            time.sleep(0.25)
+        process.terminate()
+        raise SystemExit("the model router did not start")
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
 
 
 def user_variable(name: str) -> str:
