@@ -77,6 +77,23 @@ NO_CLOSING_WORDS = (
     "taken from the tool calls themselves, not from what it said."
 )
 
+#: Said when a turn's writes left every file exactly as it was. A write of the
+#: bytes already there is not a change, and calling it one is the same false
+#: claim as a model that says it wrote a file it never touched: a live run
+#: wrote calc.py back unchanged and reported the task complete.
+NOTHING_CHANGED = (
+    "Nothing was changed: {calls} left the file exactly as it was, so this "
+    "folder is no different after this turn."
+)
+
+#: Said when every call a turn made failed. The errors are in the log, and
+#: neither the answer nor this folder shows any work: a turn in which nothing
+#: worked is not a turn that did something.
+NOTHING_WORKED = (
+    "Nothing was done: none of the {count} calls the model made worked, so "
+    "nothing in this folder was read, written or run."
+)
+
 #: How many times one turn may repeat the same failing call before it is
 #: stopped. A small model given a path that is not there asks for it again and
 #: again -- 25 identical failures in one live run of qwen2.5-coder:1.5b -- and
@@ -380,6 +397,10 @@ class Coder:
     last_done: list[str] = field(default_factory=list)
     #: What the last turn was stopped for, when it was stopped for looping.
     last_stuck: str | None = None
+    #: Writes of the last turn that left their file exactly as it was.
+    last_unchanged: list[str] = field(default_factory=list)
+    #: Every such write of the session, in order.
+    unchanged: list[str] = field(default_factory=list)
     #: Failures of the turn in progress, by the call that failed.
     failures: dict[str, int] = field(default_factory=dict)
 
@@ -413,37 +434,49 @@ class Coder:
 
         def wrapped(tool: Any, arguments: dict[str, Any]) -> Any:
             started = time.time()
+            described = what_ran(name, arguments)
+            # Only a write can be told apart from a change by comparing the
+            # file on both sides of it. A read of the same bytes changed
+            # nothing either, but it was never asked to.
+            before = (
+                self._bytes(arguments.get("path")) if name == "write_file" else None
+            )
+            entry: dict[str, Any] = {
+                "at": round(started, 3),
+                "tool": name,
+                "arguments": _shown(arguments),
+            }
             self.actions += 1
             try:
                 result = call(tool, arguments)
-                self.done.append(what_ran(name, arguments))
             except Exception as exc:  # noqa: BLE001 - recorded, then raised
-                described = what_ran(name, arguments)
-                count = self.failures.get(described, 0) + 1
-                self.failures[described] = count
-                self._record(
-                    {
-                        "at": round(started, 3),
-                        "tool": name,
-                        "arguments": _shown(arguments),
-                        "ok": False,
-                        "error": str(exc)[:400],
-                    }
-                )
+                # The whole call, not only its path: a retry with different
+                # text is a different call, and only an identical one is the
+                # repeat this stops.
+                key = json.dumps([name, arguments], sort_keys=True, default=str)
+                count = self.failures.get(key, 0) + 1
+                self.failures[key] = count
+                self._record({**entry, "ok": False, "error": str(exc)[:400]})
                 if count >= REPEATS:
                     raise Stuck(STUCK.format(count=count, call=described)) from exc
                 raise
-            self._record(
-                {
-                    "at": round(started, 3),
-                    "tool": name,
-                    "arguments": _shown(arguments),
-                    "ok": True,
-                }
-            )
+            if name == "write_file" and self._bytes(arguments.get("path")) == before:
+                self.unchanged.append(described)
+                self._record({**entry, "ok": True, "unchanged": True})
+                return result
+            self.done.append(described)
+            self._record({**entry, "ok": True})
             return result
 
         return wrapped
+
+    def _bytes(self, path: Any) -> bytes | None:
+        """A file's bytes now, or None when there is nothing readable there."""
+
+        try:
+            return _inside(self.folder, str(path)).read_bytes()
+        except (OSError, ValueError):
+            return None
 
     # -- one turn ------------------------------------------------------
 
@@ -469,6 +502,7 @@ class Coder:
         """Run one task and return what the assistant said it did."""
 
         before, done_before = self.actions, len(self.done)
+        unchanged_before = len(self.unchanged)
         self.failures.clear()
         self.last_stuck = None
         try:
@@ -480,11 +514,12 @@ class Coder:
             # The run stopped only because the closing sentence could not be
             # read as the record. If tools had already run, they are the
             # record: report them rather than call the task a failure.
-            if not self.done[done_before:]:
+            if not (self.done[done_before:] or self.unchanged[unchanged_before:]):
                 raise
             answer = NO_CLOSING_WORDS
         self.last_actions = self.actions - before
         self.last_done = self.done[done_before:]
+        self.last_unchanged = self.unchanged[unchanged_before:]
         self.history.append((task, answer))
         return answer
 
@@ -750,9 +785,26 @@ def repl(
         write(f"{answer}  [{time.monotonic() - started:.1f} s]")
         if coder.last_done:
             write("what happened: " + ", ".join(coder.last_done))
-        if coder.last_actions == 0 and "write_file" in coder.declared:
-            write(NOTHING_RAN)
+        nothing = nothing_done(coder)
+        if nothing is not None:
+            write(nothing)
     return answered
+
+
+def nothing_done(coder: Coder) -> str | None:
+    """What to say when a turn in a session that could change things did not.
+
+    None when the turn did something, and None in a read-only session: there
+    nothing is expected to run, so the answer is the whole of the work.
+    """
+
+    if "write_file" not in coder.declared or coder.last_done:
+        return None
+    if coder.last_unchanged:
+        return NOTHING_CHANGED.format(calls=", ".join(coder.last_unchanged))
+    if coder.last_actions == 0:
+        return NOTHING_RAN
+    return NOTHING_WORKED.format(count=coder.last_actions)
 
 
 def run_prompt(coder: Coder, task: str) -> tuple[bool, str]:
@@ -769,6 +821,7 @@ def run_prompt(coder: Coder, task: str) -> tuple[bool, str]:
     if coder.last_stuck:
         # The turn did not finish, whether or not some calls did.
         return False, answer
-    if coder.last_actions == 0 and "write_file" in coder.declared:
-        return False, f"{answer}\n\n{NOTHING_RAN}"
+    nothing = nothing_done(coder)
+    if nothing is not None:
+        return False, f"{answer}\n\n{nothing}"
     return True, answer

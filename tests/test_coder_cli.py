@@ -17,7 +17,9 @@ import pytest
 from kosika.coder_cli import (
     ALL_TOOLS,
     NO_CLOSING_WORDS,
+    NOTHING_CHANGED,
     NOTHING_RAN,
+    NOTHING_WORKED,
     READ_ONLY_TOOLS,
     REPEATS,
     Coder,
@@ -257,6 +259,65 @@ def test_a_turn_with_no_readable_answer_still_reports_its_work(
     assert (tmp_path / "greet.py").read_text(encoding="utf-8") == "x = 1\n"
 
 
+def test_a_write_that_changes_nothing_is_not_reported_as_done(
+    tmp_path: Path,
+) -> None:
+    """A model that writes a file back as it was has changed nothing.
+
+    A live qwen2.5-coder plan wrote calc.py exactly as it already was and
+    reported the task complete. The write is a tool call, so the turn looked
+    like work; the file it left is what says otherwise.
+    """
+
+    # The bytes the write tool writes, so that writing them again is the
+    # no-op under test rather than a line-ending edit wearing its name.
+    (tmp_path / "calc.py").write_bytes(b"x = 1\n")
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1", "write_file", {"path": "calc.py", "text": "x = 1\n"}
+                ),
+            )
+        ),
+        ModelResponse(content=json.dumps({"text": "Updated calc.py."})),
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "update calc.py")
+
+    assert finished is False
+    assert coder.last_done == []
+    assert coder.last_unchanged == ["write_file calc.py"]
+    assert NOTHING_CHANGED.format(calls="write_file calc.py") in said
+    assert "what happened:" not in said
+    assert (tmp_path / "calc.py").read_bytes() == b"x = 1\n"
+    lines = (
+        (tmp_path / ".kosika" / "coder" / "session.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    assert [json.loads(line)["unchanged"] for line in lines] == [True]
+
+
+def test_a_turn_whose_every_call_failed_is_not_reported_as_done(
+    tmp_path: Path,
+) -> None:
+    """A turn in which no call worked did not do anything, whatever it says."""
+
+    responses = [
+        ModelResponse(
+            tool_calls=(ModelToolCall("1", "read_file", {"path": "missing.py"}),)
+        ),
+        ModelResponse(content=json.dumps({"text": "Read missing.py."})),
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "read missing.py")
+
+    assert finished is False
+    assert coder.last_done == []
+    assert NOTHING_WORKED.format(count=1) in said
+
+
 def test_the_same_failing_call_is_not_asked_for_all_turn(tmp_path: Path) -> None:
     """qwen2.5-coder:1.5b asked 25 times for a file that was not there.
 
@@ -288,6 +349,32 @@ def test_the_same_failing_call_is_not_asked_for_all_turn(tmp_path: Path) -> None
     )
     assert len(lines) == REPEATS
     assert all(json.loads(line)["ok"] is False for line in lines)
+
+
+def test_a_retry_with_different_arguments_is_not_the_same_failing_call(
+    tmp_path: Path,
+) -> None:
+    """A corrected retry is the model changing its answer, not a loop.
+
+    The call that repeats is the whole call: writing the same path with new
+    text is a different attempt, so only identical failures are stopped.
+    """
+
+    attempts = [
+        {"path": "../outside.py", "text": f"x = {number}\n"}
+        for number in range(REPEATS + 1)
+    ]
+    responses = [
+        ModelResponse(tool_calls=(ModelToolCall(str(number), "write_file", attempt),))
+        for number, attempt in enumerate(attempts)
+    ]
+    responses.append(ModelResponse(content=json.dumps({"text": "Wrote it."})))
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "write outside.py")
+
+    assert coder.last_stuck is None
+    assert "stopped" not in said
+    assert finished is False
 
 
 def test_the_approval_shows_exactly_what_would_run() -> None:

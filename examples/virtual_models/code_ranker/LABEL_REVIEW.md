@@ -2,10 +2,10 @@
 
 **3 of 24 labels carry a bound review record; the rest are proposals. No label counts as approved for training unless a review record says so.** This sheet contains 24 queries, four candidates per query, and 12/4/8 source-grouped train/development/test partitions. Source hashes and excerpts establish provenance only, not semantic relevance.
 
-Manifest digest: `bff42d0d8c5e3d82d01cbbc244c79da8a869afa77a3e1c9b0c0eb96a9b71c404`
-Baseline digest: `8f80b4c455cb3c531e2565211c461d03662abc96525ef2909a4958aabdb949cd`
-Git HEAD: `2b73769ce05fa5bedb85b6a21164edfc36ef5f86` (working tree dirty: true)
-Index: 1840 files after benchmark-key exclusions.
+Manifest digest: `132cf81bbc20ae00150c784002eef668efac2bf0846db23ad1e5d507d2a6dba2`
+Baseline digest: `312a608b1b49bbf5afbe7b2db68995e1c0b980305096ca4bafca40f5d53ca13a`
+Git HEAD: `b1a801d89020d1e44dde573c5e909ec92a276350` (working tree dirty: true)
+Index: 1843 files after benchmark-key exclusions.
 
 ## train
 

@@ -1,6 +1,6 @@
 {
   "baseline": "Actual kosika.coder_context.build + brief; candidate score/rank uses kosika.coder_context._score and the same _tokens/_named helpers. The real default brief_top8 is retained. Dataset/review/report code and roadmap notes are excluded to prevent answer-key leakage. Within each fixed candidate pool, returned files follow actual brief order; files the real brief omits have its implicit zero score and follow in lexical path order.",
-  "dataset_sha256": "bff42d0d8c5e3d82d01cbbc244c79da8a869afa77a3e1c9b0c0eb96a9b71c404",
+  "dataset_sha256": "132cf81bbc20ae00150c784002eef668efac2bf0846db23ad1e5d507d2a6dba2",
   "excluded_benchmark_paths": [
     "KOSIKA_PLAN.md",
     "docs/KOSIKA_CODE_RANKER_PLAN.md",
@@ -28,8 +28,8 @@
     "tests/test_code_ranker_dataset.py",
     "tests/test_code_ranker_review.py"
   ],
-  "git_head": "2b73769ce05fa5bedb85b6a21164edfc36ef5f86",
-  "index_files_used_for_brief": 1840,
+  "git_head": "b1a801d89020d1e44dde573c5e909ec92a276350",
+  "index_files_used_for_brief": 1843,
   "metrics": {
     "all": {
       "actual_brief_any_candidate_coverage": 0.2916666666666667,
@@ -72,7 +72,7 @@
       "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
     }
   },
-  "project_index_files_before_benchmark_exclusions": 1856,
+  "project_index_files_before_benchmark_exclusions": 1859,
   "schema": "kosika.code-ranker-coder-context-baseline/v1",
   "source_snapshot": "Every candidate unit carries its exact source-file SHA-256 and AST range in dataset.manifest.json; this checkout has a dirty working tree.",
   "tasks": [

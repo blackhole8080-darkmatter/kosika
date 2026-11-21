@@ -528,11 +528,10 @@ def brief(
     ]
 
     lines = [f"Task: {_short(task.strip(), 300)}"]
-    # The folder is named, not addressed: every path a tool takes is already
-    # relative to it. A model shown a path here copies it into a call, which
-    # then cannot find the folder it is standing in.
+    # Named, not addressed: a model shown a path here copies it into a tool
+    # call, which then cannot find the folder it is already standing in.
     lines.append(
-        f"Folder: {Path(index.folder).name} ({len(index)} files indexed; "
+        f"Folder: {Path(index.folder).resolve().name} ({len(index)} files indexed; "
         f"{sum(1 for f in index.files.values() if not f.is_test)} source files)"
     )
     lines.append('Every path below and in every tool call is relative to ".".')

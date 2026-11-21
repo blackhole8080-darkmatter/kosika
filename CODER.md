@@ -6,8 +6,9 @@ code on that day; where something is not known, it says so.
 ## In one paragraph
 
 The coder is a Kosika program of about four thousand lines
-(`examples/agents/coder/main.kos`), most of them its own tests. You give it one small task in a Python
-project. It finds out what to change, checks its own plan before you see
+(`examples/agents/coder/main.kos`), most of them its own tests. You give it
+one small task in a Python project. It finds out what to change, checks its
+own plan before you see
 it, shows you every file it will write as one list, writes only after you
 say yes, runs the project's tests, and tells you what really happened. It
 gets its intelligence from a model. Its reliability comes from everything
@@ -240,8 +241,11 @@ than assumed. A session is granted tools the way a run is:
 trusting the model's account.
 - A turn is reported from those calls, not from the model's words. A run
   that writes a file and then answers with nothing still reports the file
-  (`the model gave no closing answer that could be read`), and a run that
-  called no tool at all is reported as nothing done, whatever it claims.
+  (`the model gave no closing answer that could be read`); a run that
+  called no tool at all, or whose every call failed, is reported as
+  nothing done; and a write that leaves its file exactly as it was is
+  reported as nothing changed. What the model says it did is never taken
+  for a change.
 - A turn that asks for the same failing call three times is stopped, with
   what it tried, instead of paying for the same error step after step.
 
