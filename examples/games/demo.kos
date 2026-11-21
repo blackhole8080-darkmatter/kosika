@@ -1,0 +1,174 @@
+// Two games in Kosika, played without a person at the keyboard: the whole
+// deck and the whole list of moves are given, so a run is the same every time.
+//
+//   python -m kosika.cli test .cache/games/demo.kos
+//   python -m kosika.cli run .cache/games/demo.kos --input .cache/games/play.json
+
+record Hand { cards: Number[] }
+record HandScore { total: Number, soft: Bool }
+record Point { x: Number, y: Number }
+record Snake { body: Point[], food: Point, alive: Bool, eaten: Number, why: Text }
+record Board { lines: Text[], state: Text, eaten: Number }
+record Round { blackjack: HandScore, snake: Board }
+
+// A card is 1 (ace) to 13 (king). Ten, jack, queen and king all count ten.
+fn card_value(card: Number) -> Number {
+  return if card > 10 { 10 } else if card == 1 { 1 } else { card }
+}
+
+// The best total a hand can make: every ace starts as 11, and each one that
+// would go over 21 turns into 1.
+fn hand_score(cards: Number[]) -> HandScore {
+  var hard = 0
+  var aces = 0
+  for card in cards {
+    if card == 1 {
+      aces += 1
+    } else {
+      hard += card_value(card: card)
+    }
+  }
+  var total = hard + aces * 11
+  while total > 21 and aces > 0 {
+    total -= 10
+    aces -= 1
+  }
+  return {total: total, soft: aces > 0}
+}
+
+// The dealer draws until 17, then stands: the rule the hand is played to.
+fn dealer_stands(hand: Hand, deck: Number[]) -> HandScore {
+  var cards = hand.cards
+  var next = 0
+  while next < deck.length() and hand_score(cards: cards).total < 17 {
+    cards = cards.append(item: deck[next])
+    next += 1
+  }
+  return hand_score(cards: cards)
+}
+
+fn has_point(points: Point[], at: Point) -> Bool {
+  var found = false
+  for point in points {
+    if point.x == at.x and point.y == at.y {
+      found = true
+    }
+  }
+  return found
+}
+
+fn moved(at: Point, move: Text) -> Point {
+  return match move {
+    case "U" { {x: at.x, y: at.y - 1} }
+    case "D" { {x: at.x, y: at.y + 1} }
+    case "L" { {x: at.x - 1, y: at.y} }
+    case "R" { {x: at.x + 1, y: at.y} }
+    case _ { at }
+  }
+}
+
+// One turn of snake on a 10 by 10 board. It grows by one when it reaches the
+// food, and it dies on a wall or on its own body.
+fn turn(snake: Snake, move: Text) -> Snake {
+  if not snake.alive {
+    return snake
+  }
+  let head = snake.body.last().value()
+  let next = moved(at: head, move: move)
+  if next.x < 0 or next.x > 9 or next.y < 0 or next.y > 9 {
+    return {body: snake.body, food: snake.food, alive: false, eaten: snake.eaten, why: "hit the wall"}
+  }
+  let ate = next.x == snake.food.x and next.y == snake.food.y
+  let kept: Point[] = if ate { snake.body } else { snake.body.slice(start: 1, end: snake.body.length()) }
+  if has_point(points: kept, at: next) {
+    return {body: snake.body, food: snake.food, alive: false, eaten: snake.eaten, why: "bit itself"}
+  }
+  let food: Point = if ate { {x: (next.x + 3) % 10, y: (next.y + 7) % 10} } else { snake.food }
+  return {body: kept.append(item: next), food: food, alive: true, eaten: if ate { snake.eaten + 1 } else { snake.eaten }, why: ""}
+}
+
+fn play(snake: Snake, moves: Text[]) -> Snake {
+  var now = snake
+  for move in moves {
+    now = turn(snake: now, move: move)
+  }
+  return now
+}
+
+fn cell(snake: Snake, x: Number, y: Number) -> Text {
+  let at: Point = {x: x, y: y}
+  return if has_point(points: snake.body, at: at) { "S" } else if at.x == snake.food.x and at.y == snake.food.y { "o" } else { "." }
+}
+
+// The board as ten lines, so a run can be read without a screen.
+fn draw(snake: Snake) -> Text[] {
+  var lines: Text[] = []
+  for y in 0 until 10 {
+    var row: Text[] = []
+    for x in 0 until 10 {
+      row = row.append(item: cell(snake: snake, x: x, y: y))
+    }
+    lines = lines.append(item: row.join(separator: ""))
+  }
+  return lines
+}
+
+fn start() -> Snake {
+  let body: Point[] = [{x: 4, y: 5}, {x: 5, y: 5}]
+  return {body: body, food: {x: 7, y: 5}, alive: true, eaten: 0, why: ""}
+}
+
+fn state_of(snake: Snake) -> Text {
+  return if snake.alive { "alive, ate " + snake.eaten.to_text() } else { snake.why }
+}
+
+fn round(snake: Snake) -> Round {
+  let board: Board = {lines: draw(snake: snake), state: state_of(snake: snake), eaten: snake.eaten}
+  return {blackjack: hand_score(cards: [1, 13]), snake: board}
+}
+
+workflow main() -> Round {
+  played = play(snake: start(), moves: ["R", "R", "R", "U", "R"])
+  out = round(snake: played)
+}
+
+test "a natural is 21" {
+  expect hand_score(cards: [1, 13]).total == 21
+  expect hand_score(cards: [1, 13]).soft == true
+}
+
+test "two aces count one as 11 and one as 1" {
+  expect hand_score(cards: [1, 1]).total == 12
+  expect hand_score(cards: [1, 1]).soft == true
+}
+
+test "an ace turns into 1 rather than bust" {
+  expect hand_score(cards: [1, 9, 9]).total == 19
+  expect hand_score(cards: [1, 9, 9]).soft == false
+}
+
+test "a hand with no ace over 21 is a bust" {
+  expect hand_score(cards: [10, 10, 5]).total == 25
+}
+
+test "the dealer draws to 17 and no further" {
+  // 12, then 17 off a five; the ten behind it is never drawn.
+  expect dealer_stands(hand: {cards: [10, 2]}, deck: [5, 10]).total == 17
+}
+
+test "snake eats and grows" {
+  expect play(snake: start(), moves: ["R", "R"]).eaten == 1
+}
+
+test "snake dies on the wall" {
+  dead = play(snake: start(), moves: ["U", "U", "U", "U", "U", "U", "U"])
+  expect dead.alive == false
+  expect dead.why == "hit the wall"
+}
+
+test "a board is ten lines of ten cells" {
+  board = draw(snake: start())
+  expect board.length() == 10
+  expect board[5].length() == 10
+  expect board[5].starts_with(prefix: "....SS")
+}
