@@ -48,11 +48,14 @@ type run struct {
 	stepScope  []string
 	stepAction string
 	stepCached bool
-	servers    map[string]*mcpServer // by tool source, when a run names one
-	toolCalls  int
-	maxTools   int
-	modelCalls int
-	maxModels  int
+	// stepArguments is what the step's own call was asked, kept for the
+	// journal, which compares a cached step against the ask it answers.
+	stepArguments *Record
+	servers       map[string]*mcpServer // by tool source, when a run names one
+	toolCalls     int
+	maxTools      int
+	modelCalls    int
+	maxModels     int
 	// deadline, when a run has one, is how many seconds it may take from
 	// started; it is looked at before each step and each call.
 	deadline float64
@@ -278,7 +281,7 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		}
 		r.stepScope = append(append([]string{}, r.prefix...), workflow.Name, step.Name)
 		r.stepAction, r.stepCached = "", false
-		value, stepEvents, failure := r.attempt(step, step.Call, environment, at, depth)
+		value, stepEvents, failure, stepArguments := r.attempt(step, step.Call, environment, at, depth)
 		var recovered *Record
 		if failure != nil {
 			// `otherwise`: a failure of the work hands the step to its
@@ -317,7 +320,7 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 			events = append(events, completed)
 		}
 		if r.session != nil && !r.stepCached && len(stepEvents) == 2 && step.Call.Kind != "workflow" {
-			r.session.complete(r.stepScope, append([]Value{start}, stepEvents[0], stepEvents[1], completed), r.stepAction)
+			r.session.complete(r.stepScope, append([]Value{start}, stepEvents[0], stepEvents[1], completed), r.stepAction, stepArguments)
 		}
 		if depth == 0 {
 			r.failingStep, r.inFlight = "", nil
@@ -332,7 +335,7 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 
 // attempt makes a step's call, or the one its match picks, and gives the
 // failure of the work instead of panicking with it.
-func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, depth int) (value Value, events []Value, failure *RunError) {
+func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, depth int) (value Value, events []Value, failure *RunError, arguments *Record) {
 	defer func() {
 		if caught := recover(); caught != nil {
 			if problem, ok := caught.(*RunError); ok {
@@ -374,7 +377,10 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 		defer func() { r.plan = nil }()
 	}
 	value, events = r.call(call, environment, at, depth, step.Retries)
-	return value, events, nil
+	// The journal names what the step itself was asked, not what its
+	// fallback was, so the cache compares like with like.
+	arguments = r.stepArguments
+	return value, events, nil, arguments
 }
 
 // judge gives an answer to the step's check, as _verify_check in
@@ -478,6 +484,7 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 			recorded.set(arg.Name, arguments[arg.Name])
 		}
 	})
+	r.stepArguments = recorded
 	r.note = &stepNote{}
 	if r.session != nil && call.Kind != "workflow" {
 		if call.Kind == "tool" {

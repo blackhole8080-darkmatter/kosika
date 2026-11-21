@@ -1254,9 +1254,7 @@ def _check_complaint(verdict: Any) -> str:
     if isinstance(verdict, dict) and len(verdict) == 1:
         verdict = next(iter(verdict.values()))
     if isinstance(verdict, (list, tuple)):
-        return "; ".join(
-            str(reason) for reason in verdict if str(reason).strip()
-        )
+        return "; ".join(str(reason) for reason in verdict if str(reason).strip())
     return ""
 
 
@@ -2570,6 +2568,7 @@ def _run_workflow(
                                 )
                             ],
                             made.action if made is not None else None,
+                            values,
                         )
                         return outcome
                     return _agent_tool_outcome(declaration, values)
@@ -2832,7 +2831,7 @@ def _run_workflow(
                 )
             )
             if session is not None and not isinstance(step.call, WorkflowCall):
-                session.complete(scope, events[step_offset:], action)
+                session.complete(scope, events[step_offset:], action, arguments)
             _control.checkpoint()
         except (RuntimeError, ValueError) as exc:
             # `otherwise`: a recoverable failure hands the step to its

@@ -134,13 +134,24 @@ func (j *journal) cached(scope []string, arguments *Record) []Value {
 	if entry.Fields["state"] != "completed" {
 		stopRun("uncertain_outcome", "An interrupted or failed step requires reconciliation; it will not be repeated")
 	}
-	events, ok := entry.Fields["payload"].([]Value)
-	if !ok || len(events) != 4 {
-		stopRun("checkpoint_mismatch", "Cached step arguments differ")
+	// What the step was asked is kept beside its events: a call event
+	// records what the source wrote, not what the arguments came to.
+	var events []Value
+	var asked Value
+	if kept, isRecord := entry.Fields["payload"].(*Record); isRecord {
+		events, _ = kept.Fields["events"].([]Value)
+		asked = kept.Fields["arguments"]
+	} else {
+		// A journal kept before the arguments were saved with the events.
+		events, _ = entry.Fields["payload"].([]Value)
 	}
-	call, ok := events[1].(*Record)
-	if !ok || digest(call.Fields["arguments"]) != digest(arguments) {
-		stopRun("checkpoint_mismatch", "Cached step arguments differ")
+	if len(events) != 4 {
+		stopRun("checkpoint_mismatch", "Cached step events are not a step")
+	}
+	if asked != nil && digest(asked) != digest(arguments) {
+		// The step was completed for a different ask, so this is not its
+		// answer: it runs and keeps its own instead of replaying an older one.
+		return nil
 	}
 	return events
 }
@@ -198,11 +209,16 @@ func (j *journal) recover(scope []string) {
 	j.save(scope, "pending", payload)
 }
 
-func (j *journal) complete(scope []string, events []Value, action string) {
+func (j *journal) complete(scope []string, events []Value, action string, arguments *Record) {
 	if action != "" {
 		j.finish(action, events[len(events)-1].(*Record).Fields["result"])
 	}
-	j.save(scope, "completed", events)
+	kept := newRecord()
+	if arguments != nil {
+		kept.set("arguments", arguments)
+	}
+	kept.set("events", events)
+	j.save(scope, "completed", kept)
 }
 
 func (j *journal) ledgerPath() string { return j.path + ".approvals.json" }

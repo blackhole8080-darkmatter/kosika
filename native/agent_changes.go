@@ -212,7 +212,7 @@ func (r *run) agentChange(changes *agentChanges, tool *ToolDecl, arguments *Reco
 			all.set("results", changes.results)
 			r.session.complete(append(append([]string{}, changes.scope...), planTool),
 				[]Value{event("tool_return", "agent", changes.agent.Name, "tool", planTool, "transport", "host", "result", all)},
-				changes.action)
+				changes.action, nil)
 		}
 		return outcome
 	}
@@ -226,7 +226,7 @@ func (r *run) agentChange(changes *agentChanges, tool *ToolDecl, arguments *Reco
 	action := r.claim(changes, inner, tool.Name, arguments)
 	changes.changed = append(changes.changed, tool.Name)
 	outcome := r.changeOutcome(tool, arguments)
-	r.session.complete(inner, []Value{event("tool_return", "agent", changes.agent.Name, "tool", tool.Name, "transport", "host", "result", outcome)}, action)
+	r.session.complete(inner, []Value{event("tool_return", "agent", changes.agent.Name, "tool", tool.Name, "transport", "host", "result", outcome)}, action, arguments)
 	return outcome
 }
 

@@ -163,14 +163,31 @@ class ExecutionSession:
                 "uncertain_outcome",
                 "An interrupted or failed step requires reconciliation; it will not be repeated",
             )
-        events = json.loads(row[1])
+        saved = json.loads(row[1])
+        # The arguments are the ones the step was started with, kept beside its
+        # events. They cannot be read off an event: a step's call records the
+        # arguments its source wrote, which is not what it was asked here.
+        if isinstance(saved, dict):
+            events = saved.get("events")
+            kept = saved.get("arguments")
+        else:
+            # A journal kept before the arguments were saved with the events.
+            events, kept = saved, None
         if (
             not isinstance(events, list)
-            or len(events) != 4
-            or not isinstance(events[1], dict)
-            or digest(events[1].get("arguments")) != digest(arguments)
+            or not events
+            or not isinstance(events[0], dict)
         ):
-            raise ExecutionError("checkpoint_mismatch", "Cached step arguments differ")
+            raise ExecutionError(
+                "checkpoint_mismatch", "Cached step events are not a step"
+            )
+        if kept is not None and digest(kept) != digest(arguments):
+            # The step was completed for a different ask: an earlier attempt's
+            # `otherwise`, or the same step reached again in one run. It is not
+            # this step's answer, so the step runs and keeps its own. Raising
+            # here made the step fall back to that earlier answer instead, and
+            # a retried draft came back empty for ever.
+            return None
         replay_events(
             [
                 {**start, "output_schema": output_schema},
@@ -259,11 +276,15 @@ class ExecutionSession:
         self._save(scope, "pending", {"recovered": True})
 
     def complete(
-        self, scope: tuple[str, ...], events: list[dict[str, Any]], action: str | None
+        self,
+        scope: tuple[str, ...],
+        events: list[dict[str, Any]],
+        action: str | None,
+        arguments: dict[str, Any] | None = None,
     ) -> None:
         if action is not None:
             self.ledger.finish(action, result=events[-1]["result"])
-        self._save(scope, "completed", events)
+        self._save(scope, "completed", {"arguments": arguments, "events": events})
 
     def inspect(self) -> list[dict[str, Any]]:
         if not self.path.exists():
