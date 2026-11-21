@@ -919,7 +919,8 @@ def kosi(text: str, *, local: bool = False, timeout: float = 600) -> dict[str, A
 
 
 def _groq_key() -> str:
-    return os.environ.get("GROQ_API_KEY") or os.environ.get("KOSIKA_MODEL_API_KEY", "")
+    key = os.environ.get("GROQ_API_KEY") or os.environ.get("KOSIKA_MODEL_API_KEY")
+    return key or ""
 
 
 def hear(audio: bytes, mime: str = "audio/webm") -> str:

@@ -12,6 +12,7 @@ import sys
 import time
 import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -38,10 +39,10 @@ class FakeWindow:
         return self.said_yes
 
 
-def fake_webview(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+def fake_webview(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """A stand-in for pywebview that records rather than draws."""
 
-    record: dict[str, object] = {}
+    record: dict[str, Any] = {}
 
     module = types.ModuleType("webview")
     menu = types.ModuleType("webview.menu")
@@ -57,7 +58,9 @@ def fake_webview(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         def __init__(self, title: str, items: list[object]) -> None:
             self.title, self.items = title, items
 
-    menu.Menu, menu.MenuAction, menu.MenuSeparator = Menu, MenuAction, MenuSeparator
+    setattr(menu, "Menu", Menu)
+    setattr(menu, "MenuAction", MenuAction)
+    setattr(menu, "MenuSeparator", MenuSeparator)
     module.menu = menu  # type: ignore[attr-defined]
     module.windows = []  # type: ignore[attr-defined]
 
@@ -129,7 +132,9 @@ def test_the_menu_offers_the_next_request_and_the_runs(
     assert len(window[0].dialogs) == 1
 
 
-def test_the_window_is_told_what_to_show(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_window_is_told_what_to_show(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     record = fake_webview(monkeypatch)
     icon = tmp_path / "kosika.ico"
     icon.write_bytes(b"\0")
@@ -157,9 +162,7 @@ def test_looking_at_the_page_closes_the_window_and_says_what_it_drew(
 ) -> None:
     record = fake_webview(monkeypatch)
 
-    seen = native_window.run(
-        "http://127.0.0.1:9/?token=x", tmp_path, look_after=0.01
-    )
+    seen = native_window.run("http://127.0.0.1:9/?token=x", tmp_path, look_after=0.01)
 
     assert record["window"].closed is True  # type: ignore[union-attr]
     assert seen == {"title": "Kosika Studio", "nav": True, "mascots": 6}
@@ -178,7 +181,9 @@ def test_a_window_that_will_not_draw_is_reported_not_raised(
     monkeypatch.setattr(native_window, "run", refuse)
 
     monkeypatch.setattr(
-        sys, "argv", ["kosika", "studio", str(tmp_path), "--until-closed", "--look-after", "0.01"]
+        sys,
+        "argv",
+        ["kosika", "studio", str(tmp_path), "--until-closed", "--look-after", "0.01"],
     )
     code = cli.main()
 

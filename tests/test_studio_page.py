@@ -20,6 +20,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from typing import Any
 
 from kosika import app as studio
 
@@ -67,11 +68,19 @@ def render(executable: Path, url: str) -> str:
 
 
 class StudioPageTests(unittest.TestCase):
+    executable: Path
+    application: studio.App
+    server: Any
+    thread: threading.Thread
+    url: str
+    dom: str
+
     @classmethod
     def setUpClass(cls) -> None:
-        cls.executable = browser()
-        if cls.executable is None:
+        found = browser()
+        if found is None:
             raise unittest.SkipTest("no Chromium-family browser on this computer")
+        cls.executable = found
         cls.application = studio.App(FOLDER)
         cls.server = studio.make_server(cls.application, 0)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)

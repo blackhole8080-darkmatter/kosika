@@ -88,3 +88,9 @@ Thumbs.db
 /pip-*/
 /_probe/
 /archive-uKAxGY/
+
+# Scratch this machine writes into the project: pytest puts its temporary
+# folders here when the system temp folder resolves to this drive, and Studio
+# keeps its live-preview files beside them.
+/pytest-of-Aryan/
+/.tmp_live/

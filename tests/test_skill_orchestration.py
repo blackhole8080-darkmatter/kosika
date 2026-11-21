@@ -63,7 +63,9 @@ class OrchestrationTests(unittest.TestCase):
     def test_route_delivers_a_message_and_returns_a_reply(self) -> None:
         registry = SkillRegistry()
         registry.load_skill(echo_skill())
-        msg = SkillMessage(sender="host", recipient="echo", type="ping", payload={"n": 1})
+        msg = SkillMessage(
+            sender="host", recipient="echo", type="ping", payload={"n": 1}
+        )
         reply = registry.route(msg)
         self.assertEqual(reply.sender, "echo")
         self.assertEqual(reply.recipient, "host")
@@ -87,9 +89,12 @@ class OrchestrationTests(unittest.TestCase):
     def test_tick_all_runs_background_processing(self) -> None:
         registry = SkillRegistry()
         seen: list[float] = []
-        registry.load_skill(
-            echo_skill(), tick=lambda dt: seen.append(dt) or {"ticked": dt}
-        )
+
+        def tick(dt: float) -> dict[str, float]:
+            seen.append(dt)
+            return {"ticked": dt}
+
+        registry.load_skill(echo_skill(), tick=tick)
         results = registry.tick_all(0.5)
         self.assertEqual(seen, [0.5])
         self.assertEqual(results["echo"], {"ticked": 0.5})
@@ -119,7 +124,8 @@ class OrchestrationTests(unittest.TestCase):
         reply = registry.route(SkillMessage("host", "forwarder", "outer"))
         self.assertEqual(reply.type, "result")
         self.assertEqual(
-            reply.payload["value"], {"forwarded": {"type": "inner", "payload": {"from": "forwarder"}}}
+            reply.payload["value"],
+            {"forwarded": {"type": "inner", "payload": {"from": "forwarder"}}},
         )
 
 

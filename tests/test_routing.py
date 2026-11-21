@@ -273,7 +273,7 @@ class ModelsFileTests(unittest.TestCase):
         self.assertIn("no authorized host binding", err)
 
     def test_fallback_chain_is_selected_and_reported(self) -> None:
-        source = SOURCE.replace('model cheap', 'model cheap')
+        source = SOURCE.replace("model cheap", "model cheap")
         program = checked(source)
         path = self.root / "models.json"
         path.write_text(
@@ -281,8 +281,16 @@ class ModelsFileTests(unittest.TestCase):
                 {
                     "cheap": {
                         "fallbacks": [
-                            {"model": "primary", "url": "http://127.0.0.1:1", "protocol": "openai"},
-                            {"model": "backup", "url": "http://127.0.0.1:2", "protocol": "openai"},
+                            {
+                                "model": "primary",
+                                "url": "http://127.0.0.1:1",
+                                "protocol": "openai",
+                            },
+                            {
+                                "model": "backup",
+                                "url": "http://127.0.0.1:2",
+                                "protocol": "openai",
+                            },
                         ]
                     }
                 }
@@ -291,7 +299,9 @@ class ModelsFileTests(unittest.TestCase):
         )
         bindings = cli._model_route_bindings(path, program, "openai", timeout=0.01)
         self.assertIsInstance(bindings["cheap"], FailoverModelProvider)
-        self.assertEqual(len(bindings["cheap"].providers), 2)
+        cheap = bindings["cheap"]
+        assert isinstance(cheap, FailoverModelProvider)
+        self.assertEqual(len(cheap.providers), 2)
 
 
 class FailoverProviderTests(unittest.TestCase):
@@ -314,7 +324,9 @@ class FailoverProviderTests(unittest.TestCase):
                 raise ModelProviderError("offline")
 
         provider = FailoverModelProvider([Broken(), Broken()])
-        with self.assertRaisesRegex(ModelProviderError, "All configured model providers failed: offline"):
+        with self.assertRaisesRegex(
+            ModelProviderError, "All configured model providers failed: offline"
+        ):
             provider.complete(ModelRequest(messages=()))
 
     def test_next_request_prefers_the_provider_that_recovered(self) -> None:

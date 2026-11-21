@@ -47,7 +47,9 @@ def test_a_policy_names_what_it_allows_and_nothing_else() -> None:
     assert policy_allows(["files:write"], write)
     assert not policy_allows(["files:read"], write)
     assert policy_allows(["files"], write)
-    assert policy_allows(["shell:python"], {"kind": "system:shell", "operation": "python"})
+    assert policy_allows(
+        ["shell:python"], {"kind": "system:shell", "operation": "python"}
+    )
 
 
 def test_a_plan_is_allowed_only_when_every_step_is() -> None:
@@ -76,7 +78,9 @@ def test_a_store_holds_a_job_and_reads_it_back(tmp_path: Path) -> None:
     assert back.policy == ("files:write",)
     assert back.state == "queued"
     store.update("one", state="running")
-    assert store.get("one").state == "running"
+    running = store.get("one")
+    assert running is not None
+    assert running.state == "running"
     assert [item.id for item in store.recent()] == ["one"]
 
 
@@ -112,7 +116,9 @@ def test_a_job_runs_headless_and_writes_what_it_was_allowed(
     assert finished.state == "done", finished.error
     assert (work / "note.txt").read_text(encoding="utf-8") == "hello"
     assert "wrote" in finished.text
-    assert store.get("one").state == "done"
+    done = store.get("one")
+    assert done is not None
+    assert done.state == "done"
 
 
 def test_a_job_with_no_policy_refuses_and_writes_nothing(tmp_path: Path) -> None:

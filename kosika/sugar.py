@@ -159,7 +159,7 @@ def name_sole_arguments(program: Program) -> Program:
             updated = rewrite(current)
             if updated != current:
                 changes[item.name] = updated
-        node = replace(value, **changes) if changes else value
+        node: Any = replace(value, **changes) if changes else value
         parameters: list[str] | None
         if isinstance(node, (FunctionCallExpr, FunctionCall)):
             # A test runs a workflow by calling it like a function.

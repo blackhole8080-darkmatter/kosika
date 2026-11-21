@@ -483,7 +483,11 @@ def _eval_filter(expr: FilterExpr, bindings: BindingSet) -> bool:
             return left_number > right_number
         return left_val > str(right_val)
     elif expr.type == "in":
-        rights = expr.right if isinstance(expr.right, list) else [expr.right]
+        rights: list[Any] = []
+        if isinstance(expr.right, list):
+            rights.extend(expr.right)
+        else:
+            rights.append(expr.right)
         for r in rights:
             rv = _term_value(r, bindings) if isinstance(r, PatternTerm) else r
             if left_val == rv:

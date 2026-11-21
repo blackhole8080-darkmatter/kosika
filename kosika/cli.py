@@ -630,7 +630,11 @@ def _model_route_bindings(
                 labels: list[str] = []
                 for candidate in fallbacks:
                     if not isinstance(candidate, dict) or set(candidate) - {
-                        "model", "url", "protocol", "timeout", "capabilities"
+                        "model",
+                        "url",
+                        "protocol",
+                        "timeout",
+                        "capabilities",
                     }:
                         raise ValueError(
                             f"--models route for {name!r}: each fallback needs a model and may set url and protocol"
@@ -645,10 +649,14 @@ def _model_route_bindings(
                         raise ValueError(
                             f"--models route for {name!r} has unknown protocol {protocol!r}"
                         )
-                    declared_capabilities = candidate.get("capabilities", ["text", "tools"])
+                    declared_capabilities = candidate.get(
+                        "capabilities", ["text", "tools"]
+                    )
                     if (
                         not isinstance(declared_capabilities, list)
-                        or not all(isinstance(item, str) for item in declared_capabilities)
+                        or not all(
+                            isinstance(item, str) for item in declared_capabilities
+                        )
                         or set(declared_capabilities) - {"text", "tools"}
                     ):
                         raise ValueError(
@@ -1677,7 +1685,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--agents", type=int, default=2, help="How many agents work at once."
     )
     develop_parser.add_argument(
-        "--tasks", type=int, help="Stop after this many attempts, however many agents run."
+        "--tasks",
+        type=int,
+        help="Stop after this many attempts, however many agents run.",
     )
     develop_parser.add_argument(
         "--for-minutes",
@@ -1690,7 +1700,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show the board and the next task of each kind; ask nothing, change nothing.",
     )
     develop_parser.add_argument(
-        "--board", type=Path, help="Where the board is kept. Default: .cache/develop/board.json"
+        "--board",
+        type=Path,
+        help="Where the board is kept. Default: .cache/develop/board.json",
     )
     develop_parser.add_argument(
         "--auto-land",
@@ -1754,10 +1766,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--learned", action="store_true", help="Show what it has been taught here."
     )
     do_parser.add_argument(
-        "--forget", action="store_true", help="Forget what it was taught for this request."
+        "--forget",
+        action="store_true",
+        help="Forget what it was taught for this request.",
     )
     do_parser.add_argument(
-        "--steps", action="store_true", help="Do not act: print the steps it would take."
+        "--steps",
+        action="store_true",
+        help="Do not act: print the steps it would take.",
     )
 
     teach_parser = subparsers.add_parser(
@@ -2472,6 +2488,50 @@ def build_parser() -> argparse.ArgumentParser:
             "only on yes. Without this, such actions always fail."
         ),
     )
+    coder_parser = subparsers.add_parser(
+        "coder",
+        help="A coding assistant in one folder: one line is one task.",
+    )
+    coder_parser.add_argument(
+        "folder", nargs="?", type=Path, default=Path("."), help="The folder to work in."
+    )
+    coder_parser.add_argument(
+        "-p", "--task", help="Do one task, print the answer, and exit."
+    )
+    coder_parser.add_argument(
+        "--model", help="The model that answers, such as qwen2.5-coder:7b."
+    )
+    coder_parser.add_argument("--model-url", help="OpenAI-compatible model URL.")
+    coder_parser.add_argument(
+        "--model-timeout",
+        type=float,
+        default=600.0,
+        help=(
+            "Seconds to wait for one answer. Local models on a CPU take "
+            "minutes, not seconds (default 600)."
+        ),
+    )
+    coder_parser.add_argument(
+        "--model-fixture",
+        type=Path,
+        help="Saved answers instead of a live model, for a test or a replay.",
+    )
+    coder_parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Look and explain; never write a file or start a program.",
+    )
+    coder_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help=(
+            "Approve every action without asking. Only where nothing is "
+            "watching the terminal."
+        ),
+    )
+    coder_parser.add_argument(
+        "--no-log", action="store_true", help="Keep no session log."
+    )
     story_parser = subparsers.add_parser(
         "story", help="Tell what happened in a run, in plain words, from its trace."
     )
@@ -2710,6 +2770,64 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="Output format.",
     )
+    learn_promote_parser = subparsers.add_parser(
+        "learn-promote",
+        help=(
+            "Write a finished run down as a learning task, so the answers it "
+            "was given stay answers the program must keep getting right."
+        ),
+    )
+    learn_promote_parser.add_argument(
+        "--trace",
+        type=Path,
+        action="append",
+        required=True,
+        help=(
+            "A finished run's trace. Give it again, for the same request, to "
+            "pin a run that repeated itself."
+        ),
+    )
+    learn_promote_parser.add_argument(
+        "--inputs",
+        type=Path,
+        required=True,
+        help="The JSON inputs of the run, which a trace does not keep.",
+    )
+    learn_promote_parser.add_argument(
+        "--out", type=Path, required=True, help="Where to write the task file."
+    )
+    learn_promote_parser.add_argument(
+        "--id", help="The task's id (default: the workflow's name)."
+    )
+    learn_promote_parser.add_argument("--json", action="store_true")
+    learn_skill_parser = subparsers.add_parser(
+        "learn-skill",
+        help=(
+            "Compile the task files of one workflow into a skill: the "
+            "parameters it is asked with, what it answers, and the fixtures "
+            "whose answers it must keep getting right."
+        ),
+    )
+    learn_skill_parser.add_argument(
+        "--source", type=Path, required=True, help="The program the workflow is in."
+    )
+    learn_skill_parser.add_argument(
+        "--tasks",
+        type=Path,
+        action="append",
+        required=True,
+        help=(
+            "A learning task file (kosika.learning-tasks/v1). Give it again "
+            "to compile several of the same workflow."
+        ),
+    )
+    learn_skill_parser.add_argument(
+        "--out", type=Path, required=True, help="Where to write the skill."
+    )
+    learn_skill_parser.add_argument(
+        "--id", help="The skill's id (default: the workflow's name)."
+    )
+    learn_skill_parser.add_argument("--json", action="store_true")
     learn_calibrate_parser = subparsers.add_parser(
         "learn-calibrate",
         help=(
@@ -2913,9 +3031,7 @@ def build_parser() -> argparse.ArgumentParser:
             "capabilities they serve and the cost they measured."
         ),
     )
-    vmos_commands = vmos_parser.add_subparsers(
-        dest="vmos_command", required=True
-    )
+    vmos_commands = vmos_parser.add_subparsers(dest="vmos_command", required=True)
     vmos_adapt = vmos_commands.add_parser(
         "adapt",
         help=(
@@ -2962,9 +3078,7 @@ def build_parser() -> argparse.ArgumentParser:
     vmos_register.add_argument(
         "--endpoint", help="A provider card: the http(s) base URL."
     )
-    vmos_register.add_argument(
-        "--protocol", choices=("openai", "ollama"), default=None
-    )
+    vmos_register.add_argument("--protocol", choices=("openai", "ollama"), default=None)
     vmos_register.add_argument(
         "--key-env",
         help=(
@@ -3026,8 +3140,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="X",
         help=(
-            "Warn when a chosen card's p95 exceeds its median by more than "
-            "this factor."
+            "Warn when a chosen card's p95 exceeds its median by more than this factor."
         ),
     )
     vmos_config.add_argument("--root", type=Path, default=Path(".kosika/vmos"))
@@ -3484,6 +3597,14 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Only attempt tasks of this kind, for example roadmap or "
             "notimplemented. Repeatable; default is every kind."
+        ),
+    )
+    selfdev_run.add_argument(
+        "--task",
+        action="append",
+        help=(
+            "Only attempt this task, named by the id a survey gives it. "
+            "Repeatable; how a swarm hands a worker the task it claimed."
         ),
     )
     selfdev_run.add_argument(
@@ -4090,6 +4211,7 @@ def _selfdev_command(args: argparse.Namespace) -> int:
         gate_timeout=args.gate_timeout,
         excerpt_chars=args.excerpt_chars,
         kinds=tuple(getattr(args, "kind", None) or ()),
+        task_ids=tuple(getattr(args, "task", None) or ()),
         plan=plan,
         log=print if args.format == "text" else None,
     )
@@ -4360,6 +4482,112 @@ def configure_console() -> None:
             pass
 
 
+def _run_coder(args: argparse.Namespace) -> int:
+    """The `coder` command: a session in one folder, then a task or a loop.
+
+    Its imports live here rather than in `main`, which reads and binds
+    programs for the other commands: a name bound here would otherwise be a
+    local of `main` before it is assigned.
+    """
+
+    from .coder_cli import (
+        ALL_TOOLS,
+        READ_ONLY_TOOLS,
+        Coder,
+        CoderError,
+        log_path,
+        model_name,
+        repl,
+        run_prompt,
+        show_plan,
+    )
+    from .coder_cli import program as coder_program
+    from .model import OpenAICompatibleProvider
+    from .system_tools import SystemToolError, bind_system_tools
+
+    # A read-only session declares only the tools that look, so there is
+    # nothing to approve and nothing to refuse.
+    names = READ_ONLY_TOOLS if args.read_only else ALL_TOOLS
+    try:
+        built = coder_program(names)
+        if args.model_fixture is not None:
+            provider = _agent_model_fixture(args.model_fixture, model_name())
+        elif args.model:
+            provider = OpenAICompatibleProvider(
+                args.model_url
+                or os.environ.get("KOSIKA_MODEL_URL")
+                or DEFAULT_LOCAL_MODEL_URL,
+                args.model,
+                api_key=os.environ.get("KOSIKA_MODEL_API_KEY"),
+                timeout=args.model_timeout,
+            )
+        else:
+            # No model granted is a session that can still read the folder
+            # and answer commands; a task says what is missing.
+            provider = None
+        tools = bind_system_tools(
+            built, folder=args.folder, allow_shell=not args.read_only
+        )
+    except (CoderError, SystemToolError, OSError, ValueError) as exc:
+        print(f"Coder unavailable: {exc}", file=sys.stderr)
+        return 2
+
+    def ask_here(request: dict[str, Any]) -> bool:
+        if args.yes:
+            return True
+        for row in show_plan(request):
+            print(row)
+        print(f"  inside : {Path(args.folder).resolve()}")
+        plan = request.get("tool") == "$plan"
+        try:
+            answer = input(
+                "Approve this whole plan? [y/N] "
+                if plan
+                else "Allow this one action? [y/N] "
+            )
+        except EOFError:
+            return False
+        return answer.strip().lower() in ("y", "yes")
+
+    try:
+        coder = Coder(
+            folder=args.folder,
+            provider=provider,
+            tools=tools,
+            declared=names,
+            approve=ask_here,
+            write=lambda text: print(text),
+            log=None if args.no_log else log_path(args.folder),
+        )
+    except CoderError as exc:
+        print(f"Coder unavailable: {exc}", file=sys.stderr)
+        return 2
+
+    if args.task:
+        finished, said = run_prompt(coder, args.task)
+        print(said)
+        return 0 if finished else 1
+
+    def read_line() -> str | None:
+        try:
+            return input("kosika> ")
+        except EOFError:
+            return None
+
+    # A console's default encoding must not turn an answer into a crash.
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="replace")
+    indexed = len(coder.index.files) if coder.index is not None else 0
+    banner = (
+        f"kosika coder: {Path(args.folder).resolve()}\n"
+        f"  {indexed} file(s) indexed. Every change and command asks first.\n"
+        "  /help for the commands, /quit to leave.\n"
+    )
+    repl(coder, read=read_line, write=lambda text: print(text), banner=banner)
+    return 0
+
+
 def main() -> int:
     # Tracing, when RESPAN_API_KEY is set, begins before any model is asked
     # anything; without the key this does nothing at all (kosika/tracing.py).
@@ -4396,13 +4624,9 @@ def main() -> int:
         if not args.folder.is_dir():
             print(f"Not read: {_no_folder(args.folder)}", file=sys.stderr)
             return 2
-        plan = brief(
-            build(args.folder), args.task, budget=args.budget, most=args.files
-        )
+        plan = brief(build(args.folder), args.task, budget=args.budget, most=args.files)
         print(
-            json.dumps(plan.to_dict(), indent=2)
-            if args.format == "json"
-            else plan.text
+            json.dumps(plan.to_dict(), indent=2) if args.format == "json" else plan.text
         )
         return 0
     if args.command == "gate":
@@ -4743,10 +4967,10 @@ def main() -> int:
         kept = doing.home()
         recipes = doing.Recipes(kept / "recipes.jsonl")
         if args.command == "do" and args.learned:
-            found = recipes.all()
-            if not found:
+            taught = recipes.all()
+            if not taught:
                 print("Kosika has not been shown anything on this desktop yet.")
-            for recipe in found:
+            for recipe in taught:
                 tried = (
                     f"{recipe.used} worked, {recipe.broken} stopped"
                     if recipe.used or recipe.broken
@@ -4758,20 +4982,20 @@ def main() -> int:
             return 0
         if args.command == "do" and not args.request:
             print(
-                "Say what to do: kosika do \"say hello in notepad\"  "
+                'Say what to do: kosika do "say hello in notepad"  '
                 "(or kosika do --learned to see what it knows)"
             )
             return 2
         if args.command == "do" and args.forget:
-            gone = recipes.forget(args.request)
-            print(f"forgot {gone} for {args.request!r}")
+            forgotten = recipes.forget(args.request)
+            print(f"forgot {forgotten} for {args.request!r}")
             return 0
         if args.command == "do" and args.steps:
-            recipe = recipes.best(args.request)
-            if recipe is None:
+            known = recipes.best(args.request)
+            if known is None:
                 print(f"Kosika has not been shown {args.request!r} on this desktop.")
                 return 2
-            for step in recipe.steps:
+            for step in known.steps:
                 print(f"  {step.text()}")
             return 0
         if args.command == "teach" and not args.steps:
@@ -4786,12 +5010,21 @@ def main() -> int:
             if args.command == "teach":
                 shown = [doing.parse(line) for line in args.steps]
                 made = doing.teach(
-                    args.request, shown, hands=hands, recipes=recipes, trace=kept / "trace.jsonl"
+                    args.request,
+                    shown,
+                    hands=hands,
+                    recipes=recipes,
+                    trace=kept / "trace.jsonl",
                 )
-                print(f"Kosika can do {args.request!r} now, in {len(made.steps)} steps.")
+                print(
+                    f"Kosika can do {args.request!r} now, in {len(made.steps)} steps."
+                )
             else:
                 doing.do(
-                    args.request, hands=hands, recipes=recipes, trace=kept / "trace.jsonl"
+                    args.request,
+                    hands=hands,
+                    recipes=recipes,
+                    trace=kept / "trace.jsonl",
                 )
         except doing.NotLearned as trouble:
             print(trouble)
@@ -4813,18 +5046,18 @@ def main() -> int:
 
         try:
             program = load_program(args.source)
-            plan = swarm_plan_hash(program, args.swarm)
+            swarm_hash = swarm_plan_hash(program, args.swarm)
             if args.plan:
-                declared = next(
+                declared_swarm = next(
                     item for item in program.swarms if item.name == args.swarm
                 )
                 plan_payload = {
-                    "swarm": declared.name,
-                    "workflow": declared.workflow,
-                    "agents": list(declared.agents),
-                    "max_rounds": declared.max_rounds,
-                    "approval_required": declared.approval_required,
-                    "plan_hash": plan,
+                    "swarm": declared_swarm.name,
+                    "workflow": declared_swarm.workflow,
+                    "agents": list(declared_swarm.agents),
+                    "max_rounds": declared_swarm.max_rounds,
+                    "approval_required": declared_swarm.approval_required,
+                    "plan_hash": swarm_hash,
                     "notice": (
                         "Approving this hash authorizes exactly one run of this "
                         "swarm against this checked program. No swarm executes "
@@ -4847,7 +5080,7 @@ def main() -> int:
                 raise SwarmRunError(
                     "running a swarm requires "
                     + ", ".join(missing)
-                    + f"; review the plan first with --plan (hash {plan})"
+                    + f"; review the plan first with --plan (hash {swarm_hash})"
                 )
             approval = SwarmApproval(
                 plan_hash=args.plan_hash,
@@ -5103,18 +5336,15 @@ def main() -> int:
                         f"{kernel.root / 'registry.json'}"
                     )
                 else:
-                    print(
-                        "tail spread guardrail: "
-                        f"{kernel.default_tail_spread():g}x"
-                    )
+                    print(f"tail spread guardrail: {kernel.default_tail_spread():g}x")
                 return 0
             if args.vmos_command == "register":
-                chosen = [
+                guards = [
                     args.lexical,
                     args.weights is not None,
                     args.model is not None,
                 ]
-                if sum(chosen) != 1:
+                if sum(guards) != 1:
                     print(
                         "give exactly one of --weights, --lexical, or --model",
                         file=sys.stderr,
@@ -5146,8 +5376,7 @@ def main() -> int:
                 else:
                     print(f"registered {card.summary()}")
                     print(
-                        "card "
-                        + str(kernel.root / "models" / f"{card.name}.card.json")
+                        "card " + str(kernel.root / "models" / f"{card.name}.card.json")
                     )
                 return 0
             if args.vmos_command == "adapt":
@@ -5222,10 +5451,7 @@ def main() -> int:
                         f"{adaptation.accuracy:.2f} is below "
                         f"{adaptation.threshold:.2f}"
                     )
-                    print(
-                        "nothing registered: whatever answered before still "
-                        "answers"
-                    )
+                    print("nothing registered: whatever answered before still answers")
                 return 0 if adaptation.passed else 1
             if args.vmos_command == "resolve":
                 decision = kernel.resolve(
@@ -5295,13 +5521,12 @@ def main() -> int:
                         raise VirtualOSError(
                             "registry has unusable cards: " + "; ".join(problems)
                         )
-                    card = next(
-                        (item for item in cards if item.name == args.name), None
-                    )
-                    if card is None:
+                    matching = [item for item in cards if item.name == args.name]
+                    if not matching:
                         raise VirtualOSError(
                             f"no card named {args.name!r} is registered"
                         )
+                    card = matching[0]
                 else:
                     decision = kernel.resolve(
                         args.capability,
@@ -5346,10 +5571,7 @@ def main() -> int:
                 specialist = VirtualModelProvider(_NoopProvider(), args.profile)
                 scored = kernel.score(
                     args.name,
-                    [
-                        (example.task, example.answer)
-                        for example in specialist.examples
-                    ],
+                    [(example.task, example.answer) for example in specialist.examples],
                     timeout=args.timeout,
                     limit=args.limit,
                 )
@@ -5375,10 +5597,7 @@ def main() -> int:
                         f"verified answers' words, over {scored.examples} "
                         f"question(s), at {scored.latency_ms:.2f} ms/answer"
                     )
-                    print(
-                        "kept the measurement on the card: "
-                        f"{scored.card.summary()}"
-                    )
+                    print(f"kept the measurement on the card: {scored.card.summary()}")
                 if args.min_accuracy is not None and (
                     scored.accuracy < args.min_accuracy
                 ):
@@ -5416,10 +5635,7 @@ def main() -> int:
                             f"{answer.latency_ms:.2f} ms "
                             f"({len(answer.text)} characters)"
                         )
-                        print(
-                            "kept the measurement on the card: "
-                            f"{measured.summary()}"
-                        )
+                        print(f"kept the measurement on the card: {measured.summary()}")
                     return 0
                 found = measure(args.profile, args.samples)
                 if args.json:
@@ -5521,12 +5737,12 @@ def main() -> int:
                     args.min_train_examples,
                 )
                 model = train_ranker_model(fit, config)
-                scored = evaluate_ranker(model, held_out.pairs)
+                held_out_scores = evaluate_ranker(model, held_out.pairs)
                 lexical = evaluate_lexical(held_out.pairs)
             except (OSError, TypeError, ValueError) as exc:
                 print(f"Evaluation failed safely: {exc}", file=sys.stderr)
                 return 2
-            passed = scored["accuracy"] >= args.min_accuracy
+            passed = held_out_scores["accuracy"] >= args.min_accuracy
             written = (
                 model.save(args.output) if passed and args.output is not None else None
             )
@@ -5544,9 +5760,9 @@ def main() -> int:
                                 {pair.example for pair in fit.pairs}
                             ),
                             "training_pairs": len(fit.pairs),
-                            "held_out": scored,
+                            "held_out": held_out_scores,
                             "lexical": lexical,
-                            "lift": scored["accuracy"] - lexical["accuracy"],
+                            "lift": held_out_scores["accuracy"] - lexical["accuracy"],
                             "model": model.summary() if written is not None else None,
                             "written": str(written) if written is not None else None,
                         },
@@ -5564,21 +5780,21 @@ def main() -> int:
                 f"({fit.positives} cited, {fit.negatives} uncited)"
             )
             print(
-                f"held-out accuracy {scored['accuracy']:.2f} over "
-                f"{int(scored['pairs'])} pairs "
-                f"(cited {scored['mean_positive']:.2f}, "
-                f"uncited {scored['mean_negative']:.2f})"
+                f"held-out accuracy {held_out_scores['accuracy']:.2f} over "
+                f"{int(held_out_scores['pairs'])} pairs "
+                f"(cited {held_out_scores['mean_positive']:.2f}, "
+                f"uncited {held_out_scores['mean_negative']:.2f})"
             )
             print(
                 f"lexical baseline {lexical['accuracy']:.2f} on the same pairs; "
-                f"trained lift {scored['accuracy'] - lexical['accuracy']:+.2f}"
+                f"trained lift {held_out_scores['accuracy'] - lexical['accuracy']:+.2f}"
             )
             if passed:
                 print(f"threshold {args.min_accuracy:.2f}: gate passes")
             else:
                 print(
                     f"threshold {args.min_accuracy:.2f}: gate fails "
-                    f"({scored['accuracy']:.2f} is below it)"
+                    f"({held_out_scores['accuracy']:.2f} is below it)"
                 )
             if written is not None:
                 print(f"wrote {written} (sha256 {model.identity()[:16]})")
@@ -5629,32 +5845,32 @@ def main() -> int:
                 print("--min-right must be from 0 to 1", file=sys.stderr)
                 return 2
             try:
-                found = score_virtual_model(args.results, profile=args.profile)
+                scores = score_virtual_model(args.results, profile=args.profile)
             except (OSError, TypeError, ValueError) as exc:
                 print(f"Evaluation not read: {exc}", file=sys.stderr)
                 return 2
             ok, reasons = qualify_evals(
-                found,
+                scores,
                 min_right=args.min_right,
                 require_no_wrong=not args.allow_wrong,
             )
             changes: list[str] = []
             if args.record:
                 try:
-                    previous = record_eval(args.state, found)
+                    previous = record_eval(args.state, scores)
                 except (OSError, TypeError, ValueError) as exc:
                     print(f"Evaluation not recorded: {exc}", file=sys.stderr)
                     return 2
                 if previous is not None:
-                    changes = compare_evals(previous, found)
+                    changes = compare_evals(previous, scores)
             if args.json:
-                payload = found.as_dict()
+                payload = scores.as_dict()
                 payload["qualified"] = ok
                 payload["reasons"] = reasons
                 payload["changes"] = changes
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             else:
-                print(render_text(found, reasons=[] if ok else reasons))
+                print(render_text(scores, reasons=[] if ok else reasons))
                 if changes:
                     print("changed since the last evaluation of this combination:")
                     for change in changes:
@@ -5691,14 +5907,14 @@ def main() -> int:
             print(f"  source : {reference.source}:{reference.line}")
             print(f"           {reference.quote}")
         try:
-            answer = input("Save this example to the profile? [y/N] ")
+            said = input("Save this example to the profile? [y/N] ")
         except EOFError:
-            answer = ""
-        if answer.strip().lower() not in ("y", "yes"):
+            said = ""
+        if said.strip().lower() not in ("y", "yes"):
             print("Profile not changed.")
             return 1
         try:
-            kept = accept_verified_example(
+            accepted = accept_verified_example(
                 args.profile,
                 candidate,
                 expected_profile_digest=digest,
@@ -5708,8 +5924,8 @@ def main() -> int:
             print(f"Example not saved: {exc}", file=sys.stderr)
             return 2
         print(
-            f"Accepted and saved. The profile now has {kept} verified "
-            f"example{'' if kept == 1 else 's'}."
+            f"Accepted and saved. The profile now has {accepted} verified "
+            f"example{'' if accepted == 1 else 's'}."
         )
         return 0
 
@@ -5900,9 +6116,9 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
-            problem = unavailable()
-            if problem is not None:
-                print(f"App unavailable: {problem}", file=sys.stderr)
+            blocker = unavailable()
+            if blocker is not None:
+                print(f"App unavailable: {blocker}", file=sys.stderr)
                 return 2
         from .mcp_tools import MCPGrantError, parse_grant
 
@@ -5917,8 +6133,8 @@ def main() -> int:
             # is reached that router.json does not already name.
             from . import virtual_defaults
 
-            found = virtual_defaults.start()
-            if found is None:
+            router_url = virtual_defaults.start()
+            if router_url is None:
                 print(
                     "  Model: none. Kosika's virtual model router could not start "
                     "here, so agents can be read, mapped and tested, but not run.",
@@ -5926,10 +6142,10 @@ def main() -> int:
                 )
             else:
                 args.model = virtual_defaults.MODEL
-                args.model_url = found
+                args.model_url = router_url
                 print(
                     f"  Model: {virtual_defaults.MODEL}, through Kosika's virtual "
-                    f"model router at {found}"
+                    f"model router at {router_url}"
                 )
         binder = None
         if args.model or args.models:
@@ -5939,7 +6155,7 @@ def main() -> int:
             if args.model:
                 args.model_binding = args.model_fixture = args.models = None
 
-            def binder(program: Program) -> dict[str, ModelProvider]:
+            def binder(program: Program) -> dict[str, Any]:
                 if not any(model.provider is None for model in program.models):
                     return {}
                 with contextlib.redirect_stderr(io.StringIO()):
@@ -5956,7 +6172,7 @@ def main() -> int:
                     # keeps the answers, so asking twice costs one call.
                     from .model_os import remembered
 
-                    bindings = remembered(bindings, args.model_os)
+                    return remembered(bindings, args.model_os)
                 return bindings
 
         studio = App(
@@ -6061,6 +6277,9 @@ def main() -> int:
             server.server_close()
             studio.close()
         return 0
+
+    if args.command == "coder":
+        return _run_coder(args)
 
     if args.command == "chat":
         from .chat import ChatError, chat_loop, message_parameter
@@ -6223,9 +6442,9 @@ def main() -> int:
 
         try:
             if args.pack_command == "make":
-                made = write_pack(args.source, args.out)
+                packed = write_pack(args.source, args.out)
                 print(f"Wrote {args.out}")
-                print(f"Program  {made['program_hash']}")
+                print(f"Program  {packed['program_hash']}")
                 return 0
             if args.pack_command == "sign":
                 from .pack import DEFAULT_KEY, sign_pack
@@ -6252,7 +6471,8 @@ def main() -> int:
         return 0 if all(test["passed"] for test in pack_report.tests) else 1
 
     if args.command == "measure":
-        from .testing import measure, measure_to_text
+        from .testing import measure as measure_program
+        from .testing import measure_to_text
 
         if not 1 <= args.repeat <= 50:
             print("Measure unavailable: --repeat must be from 1 to 50", file=sys.stderr)
@@ -6274,7 +6494,7 @@ def main() -> int:
             # An eval scripts what its file tools find, so that every model
             # reads the same lines. A tool that only compares meanings
             # reaches nothing but the embedding model, so it may be real.
-            measured = measure(
+            measurement = measure_program(
                 measured_program,
                 bind_for,
                 wanted,
@@ -6290,7 +6510,9 @@ def main() -> int:
             print(f"Measure failed: {exc}", file=sys.stderr)
             return 2
         print(
-            json.dumps(measured, indent=2) if args.json else measure_to_text(measured)
+            json.dumps(measurement, indent=2)
+            if args.json
+            else measure_to_text(measurement)
         )
         return 0
 
@@ -6314,10 +6536,10 @@ def main() -> int:
         except (ValueError, RuntimeError, OSError) as exc:
             print(f"Motion failed: {exc}", file=sys.stderr)
             return 2
-        problems = check_scene(scene)
-        if problems:
+        faults = check_scene(scene)
+        if faults:
             print("The scene cannot be played:", file=sys.stderr)
-            for problem in problems[:20]:
+            for problem in faults[:20]:
                 print(f"  {problem}", file=sys.stderr)
             return 1
         args.out.write_text(
@@ -6334,7 +6556,7 @@ def main() -> int:
         from .recall_calibration import CalibrationError, calibrate, report_to_text
 
         try:
-            measured = calibrate(args.pairs, meaning=_meaning(args))
+            calibration = calibrate(args.pairs, meaning=_meaning(args))
         except CalibrationError as exc:
             print(f"Calibration rejected: {exc}", file=sys.stderr)
             return 2
@@ -6342,9 +6564,9 @@ def main() -> int:
             print(f"Calibration failed: {exc}", file=sys.stderr)
             return 2
         if args.format == "json":
-            print(json.dumps(measured, indent=2, sort_keys=True))
+            print(json.dumps(calibration, indent=2, sort_keys=True))
         else:
-            print(report_to_text(measured))
+            print(report_to_text(calibration))
         return 0
 
     if args.command == "learn-eval":
@@ -6371,6 +6593,53 @@ def main() -> int:
             print(report_to_text(learned))
         passed = learned["cold_passed"] == learned["tasks"] == learned["warm_passed"]
         return 0 if passed else 1
+
+    if args.command == "learn-promote":
+        from .promotion import PromotionError, promote, promote_to_text
+
+        try:
+            inputs = json.loads(args.inputs.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"Learn promote refused: no inputs to read: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(inputs, dict):
+            print(
+                "Learn promote refused: the inputs must be a JSON object",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            promoted = promote(args.trace, inputs, args.out, task_id=args.id or "")
+        except PromotionError as exc:
+            print(f"Learn promote refused: {exc}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"Learn promote failed: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(promoted, indent=2, sort_keys=True))
+        else:
+            print(promote_to_text(promoted))
+        return 0
+
+    if args.command == "learn-skill":
+        from .skill_compile import SkillError, learn_skill, skill_to_text
+
+        try:
+            compiled = learn_skill(
+                args.source, args.tasks, args.out, skill_id=args.id or ""
+            )
+        except SkillError as exc:
+            print(f"Learn skill refused: {exc}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"Learn skill failed: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(compiled, indent=2, sort_keys=True))
+        else:
+            print(skill_to_text(compiled))
+        return 0
 
     if args.command == "test":
         from .testing import run_tests
@@ -6552,9 +6821,9 @@ def main() -> int:
         # Before the first model is asked: what has actually been qualified.
         from .qualified import asked_models, qualify
 
-        verdict = qualify(args.qualifications, asked_models(program, args.model))
-        if not verdict.allowed:
-            print(f"Not run: {verdict.as_text()}", file=sys.stderr)
+        qualified = qualify(args.qualifications, asked_models(program, args.model))
+        if not qualified.allowed:
+            print(f"Not run: {qualified.as_text()}", file=sys.stderr)
             return 2
     if args.command == "check":
         print(f"OK: {args.source}")
@@ -6676,9 +6945,7 @@ def main() -> int:
         if args.input is not None and args.input_result is not None:
             raise ValueError("Use either --input or --input-result, not both")
         if args.input_result is not None:
-            inputs = _read_run_result_input(
-                args.input_result, program, args.workflow
-            )
+            inputs = _read_run_result_input(args.input_result, program, args.workflow)
         else:
             inputs = (
                 strict_json(args.input.read_text(encoding="utf-8"))

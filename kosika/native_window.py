@@ -146,6 +146,10 @@ def develop_menu(repo: Path | None = None) -> list[Any]:
                 f"It is working in the background.\n\nIts log: {log}",
             )
 
+    def open_runs() -> None:
+        RUNS.mkdir(parents=True, exist_ok=True)
+        _reveal(RUNS)
+
     return [
         Menu(
             "Develop Kosika",
@@ -153,10 +157,7 @@ def develop_menu(repo: Path | None = None) -> list[Any]:
                 MenuAction("Next request…", ask_next),
                 MenuSeparator(),
                 MenuAction("Open todo.md", lambda: _reveal(todo)),
-                MenuAction(
-                    "Open the runs folder",
-                    lambda: (RUNS.mkdir(parents=True, exist_ok=True), _reveal(RUNS)),
-                ),
+                MenuAction("Open the runs folder", open_runs),
             ],
         )
     ]

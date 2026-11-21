@@ -869,12 +869,13 @@ class _Anchors:
         """
 
         wanted = set(names)
-        uses = [
-            token
-            for token in self._positions.values()
-            if token.kind == "IDENT" and token.value in wanted
-        ]
-        return min(uses, key=lambda token: (token.line, token.column), default=None)
+        uses: list[Token] = []
+        for token in self._positions.values():
+            if token is not None and token.kind == "IDENT" and token.value in wanted:
+                uses.append(token)
+        if not uses:
+            return None
+        return min(uses, key=lambda token: (token.line, token.column))
 
 
 def _span_for(

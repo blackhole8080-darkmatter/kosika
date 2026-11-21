@@ -207,6 +207,8 @@ _NOT_SEARCHED = {
 }
 #: How much of a file `peek` gives back.
 PEEK_CHARACTERS = 4000
+
+
 # A test suite run while a model on this computer is busy answering can take
 # minutes on a laptop processor; three are allowed before it is stopped. A host
 # whose suites run longer names its own limit in KOSIKA_SHELL_TIMEOUT, in
@@ -1290,9 +1292,10 @@ def bind_system_tools(
         elif system_kind(tool) == "log":
             from .klog import bind_log_tool
 
-            bindings[tool.name] = bind_log_tool(
-                program, tool, lambda relative, root=root: _inside(root, relative)
-            )
+            def locate(relative: str, root: Path = root) -> Path:
+                return _inside(root, relative)
+
+            bindings[tool.name] = bind_log_tool(program, tool, locate)
         elif system_kind(tool) == "shell" and allow_shell:
             bindings[tool.name] = (
                 _shell(tool, root) if session is None else _session_shell(tool, session)

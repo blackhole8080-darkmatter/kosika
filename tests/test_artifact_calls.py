@@ -271,7 +271,7 @@ class ArtifactCallTests(unittest.TestCase):
             self.assertIsNone(current_model_execution())
 
         response = wrapped.complete(replace(request, max_output_tokens=7))
-        self.assertEqual(json.loads(response.content)["generated"], "abababab")
+        self.assertEqual(json.loads(response.content or "")["generated"], "abababab")
         self.assertIsNone(current_model_execution())
 
     def test_local_deadline_covers_validation_and_inference_without_reset(self) -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -52,7 +53,7 @@ def saved(tmp_path: Path) -> doing.Recipes:
 
 
 def test_a_task_shown_once_is_learned_and_kept(tmp_path: Path) -> None:
-    hands = FakeHands()
+    hands: Any = FakeHands()
     recipes = saved(tmp_path)
 
     done = doing.teach(
@@ -75,7 +76,7 @@ def test_a_task_shown_once_is_learned_and_kept(tmp_path: Path) -> None:
 def test_a_learned_task_is_done_again_without_anyone_being_asked(
     tmp_path: Path,
 ) -> None:
-    hands = FakeHands()
+    hands: Any = FakeHands()
     recipes = saved(tmp_path)
     doing.teach(
         "say hello in notepad",
@@ -96,7 +97,7 @@ def test_a_learned_task_is_done_again_without_anyone_being_asked(
 
 
 def test_the_same_request_in_other_words_finds_the_same_recipe(tmp_path: Path) -> None:
-    hands = FakeHands()
+    hands: Any = FakeHands()
     recipes = saved(tmp_path)
     doing.teach(
         "write hello in notepad",
@@ -113,13 +114,15 @@ def test_the_same_request_in_other_words_finds_the_same_recipe(tmp_path: Path) -
     assert done.worked
 
 
-def test_a_request_never_shown_is_refused_and_says_what_it_knows(tmp_path: Path) -> None:
+def test_a_request_never_shown_is_refused_and_says_what_it_knows(
+    tmp_path: Path,
+) -> None:
     recipes = saved(tmp_path)
 
     with pytest.raises(doing.NotLearned) as refused:
         doing.do(
             "book me a flight",
-            hands=FakeHands(),
+            hands=cast(Any, FakeHands()),
             recipes=recipes,
             say=lambda _said: None,
         )
@@ -137,7 +140,7 @@ def test_a_step_that_stops_is_not_learned(tmp_path: Path) -> None:
         doing.teach(
             "open and type",
             steps("open notepad", "type-into notepad hello"),
-            hands=FakeHands(failing="type-into"),
+            hands=cast(Any, FakeHands(failing="type-into")),
             recipes=recipes,
             say=lambda _said: None,
         )
@@ -147,7 +150,7 @@ def test_a_step_that_stops_is_not_learned(tmp_path: Path) -> None:
 
 
 def test_a_broken_habit_is_not_repeated_forever(tmp_path: Path) -> None:
-    hands = FakeHands()
+    hands: Any = FakeHands()
     recipes = saved(tmp_path)
     doing.teach(
         "open notepad",
@@ -172,14 +175,14 @@ def test_every_attempt_is_written_down(tmp_path: Path) -> None:
     doing.teach(
         "say hello",
         steps("open notepad"),
-        hands=FakeHands(),
+        hands=cast(Any, FakeHands()),
         recipes=saved(tmp_path),
         trace=trace,
         say=lambda _said: None,
     )
     doing.do(
         "say hello",
-        hands=FakeHands(),
+        hands=cast(Any, FakeHands()),
         recipes=saved(tmp_path),
         trace=trace,
         say=lambda _said: None,
@@ -214,7 +217,13 @@ def test_a_step_is_one_of_the_known_powers() -> None:
 def test_the_allowed_programs_are_the_ones_the_hands_know() -> None:
     """Two lists of programs that must not drift apart."""
 
-    script = Path(__file__).resolve().parents[1] / "examples" / "agents" / "hands" / "hands.py"
+    script = (
+        Path(__file__).resolve().parents[1]
+        / "examples"
+        / "agents"
+        / "hands"
+        / "hands.py"
+    )
     tree = ast.parse(script.read_text(encoding="utf-8"))
     known: list[str] = []
     for node in ast.walk(tree):
@@ -225,10 +234,14 @@ def test_the_allowed_programs_are_the_ones_the_hands_know() -> None:
     assert sorted(known) == sorted(doing.ALLOWED)
 
 
-def test_writing_stays_in_the_folder_and_running_says_what_it_did(tmp_path: Path) -> None:
+def test_writing_stays_in_the_folder_and_running_says_what_it_did(
+    tmp_path: Path,
+) -> None:
     hands = doing.Hands(script=tmp_path / "hands.py", folder=tmp_path)
     (tmp_path / "hands.py").write_text("", encoding="utf-8")
-    (tmp_path / "hello.py").write_text("print('hello from a program')\n", encoding="utf-8")
+    (tmp_path / "hello.py").write_text(
+        "print('hello from a program')\n", encoding="utf-8"
+    )
 
     wrote = hands.run(doing.parse("write notes.txt the agent wrote this"))
     ran = hands.run(doing.parse("run hello.py"))

@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "examples" / "virtual_models"))
 
-import smarter  # noqa: E402 - found beside the router it belongs to
+import smarter  # type: ignore[import-not-found]  # noqa: E402 - found beside the router it belongs to
 
 SHOWN = "def f():\n    return 1\n\n\ndef g():\n    return 0\n"
 ANSWER = (
@@ -34,8 +34,15 @@ ANSWER = (
 
 #: What the coder's prompt says, so that the router reads it as an edit: the
 #: FIND/REPLACE format is what makes an answer checkable.
-def body(shown: str = SHOWN, ask: str = "Make f return 2. Answer with a FIND block and a REPLACE block.") -> dict:
-    return {"messages": [{"role": "user", "content": ask + "\n\n```python\n" + shown + "```"}]}
+def body(
+    shown: str = SHOWN,
+    ask: str = "Make f return 2. Answer with a FIND block and a REPLACE block.",
+) -> dict:
+    return {
+        "messages": [
+            {"role": "user", "content": ask + "\n\n```python\n" + shown + "```"}
+        ]
+    }
 
 
 def reply(text: str = ANSWER) -> dict:
@@ -76,7 +83,11 @@ class KeptAnswerTests(unittest.TestCase):
 
     def test_an_answer_that_does_not_apply_is_not_kept_at_all(self) -> None:
         cache = smarter.Kept(self.path)
-        cache.heard(body(), reply("<<<<<<< FIND\nnot in the code\n=======\nx\n>>>>>>> REPLACE\n"), "m")
+        cache.heard(
+            body(),
+            reply("<<<<<<< FIND\nnot in the code\n=======\nx\n>>>>>>> REPLACE\n"),
+            "m",
+        )
         self.assertEqual(cache.passed(0), 0)
         self.assertIsNone(cache.find(body()))
 

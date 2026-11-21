@@ -7,6 +7,7 @@ asks a model. This is the Mind spec's perceive stage applied to the maths
 component — the first component of the eventual registry, not the registry
 itself.
 """
+
 from __future__ import annotations
 
 import re
@@ -18,21 +19,25 @@ from .skills_framework import SkillMessage, SkillRegistry
 
 _CANDIDATES = [
     Candidate(
-        "visualize", "Draw the knowledge graph",
+        "visualize",
+        "Draw the knowledge graph",
         "draw visualize visualise picture diagram graph show render taxonomy "
         "hierarchy picture of what you know",
     ),
     Candidate(
-        "query", "Query the knowledge graph",
+        "query",
+        "Query the knowledge graph",
         "query list catalogue facts links relations is-a parent grandparent "
         "know knowledge everything what are which",
     ),
     Candidate(
-        "infer", "Derive new facts",
+        "infer",
+        "Derive new facts",
         "infer derive transitive subsumption prove hierarchy rules entail",
     ),
     Candidate(
-        "recall", "Recall remembered facts",
+        "recall",
+        "Recall remembered facts",
         "recall remember memory forget facts you know remembered",
     ),
 ]
@@ -58,9 +63,7 @@ def _query_payload(request: str) -> Dict[str, Any]:
     return {"query": "(query (where (match ?x ?r ?y)))"}
 
 
-def _message(
-    capability: str, request: str
-) -> Tuple[Optional[str], Optional[str], Any]:
+def _message(capability: str, request: str) -> Tuple[Optional[str], Optional[str], Any]:
     if capability == "visualize":
         return MATHS, "visualize", {"title": request}
     if capability == "query":
@@ -78,16 +81,22 @@ def dispatch(registry: SkillRegistry, request: str) -> Dict[str, Any]:
     route = by_words(_CANDIDATES, request)
     if route is None:
         return {
-            "capability": None, "why": "", "ok": False, "value": None,
+            "capability": None,
+            "why": "",
+            "ok": False,
+            "value": None,
             "problem": f"no capability matched request {request!r}",
         }
     recipient, type_, payload = _message(route.agent_id, request)
     if recipient is None:
         return {
-            "capability": route.agent_id, "why": route.why, "ok": False,
-            "value": None, "problem": payload,
+            "capability": route.agent_id,
+            "why": route.why,
+            "ok": False,
+            "value": None,
+            "problem": payload,
         }
-    reply = registry.route(SkillMessage("mind", recipient, type_, payload))
+    reply = registry.route(SkillMessage("mind", recipient, type_ or "", payload))
     return {
         "capability": route.agent_id,
         "why": route.why,

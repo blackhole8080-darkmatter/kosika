@@ -51,8 +51,13 @@ workflow main(s: Step) -> Kept {
 """
 
 ENTRIES = [
-    {"agent": "browser_hands", "tool": "web", "args": ["open", "https://example.com/é"], "ok": True,
-     "saw": "Kosika: a language \"for\" agents\nline two\ttab   ✓"},
+    {
+        "agent": "browser_hands",
+        "tool": "web",
+        "args": ["open", "https://example.com/é"],
+        "ok": True,
+        "saw": 'Kosika: a language "for" agents\nline two\ttab   ✓',
+    },
     {"agent": "eyes", "tool": "look", "args": [], "ok": False, "saw": ""},
 ]
 
@@ -75,8 +80,12 @@ class EngineRun:
     def add(self, entry: dict) -> dict:
         (self.folder / "in.json").write_text(json.dumps({"s": entry}), encoding="utf-8")
         ran = subprocess.run(
-            self.engine + ["run", "steps.kos", "--input", "in.json", "--allow-folder", "."],
-            cwd=self.folder, capture_output=True, text=True, encoding="utf-8",
+            self.engine
+            + ["run", "steps.kos", "--input", "in.json", "--allow-folder", "."],
+            cwd=self.folder,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
             env={**os.environ, "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"},
         )
         if ran.returncode != 0:
@@ -101,7 +110,9 @@ class PythonLogTests(unittest.TestCase):
     def test_entries_are_added_checked_and_chained(self) -> None:
         for entry in ENTRIES:
             kept = self.run_.add(entry)
-        self.assertEqual(kept, {"entries": 2, "last": "", "intact": True, "problem": ""})
+        self.assertEqual(
+            kept, {"entries": 2, "last": "", "intact": True, "problem": ""}
+        )
         lines = self.run_.log.split("\n")
         head = json.loads(lines[0])
         self.assertEqual(head["type"], "Step")
@@ -121,8 +132,10 @@ class PythonLogTests(unittest.TestCase):
         path.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
         with self.assertRaises(AssertionError) as caught:
             self.run_.add(ENTRIES[1])
-        self.assertIn("line 3 does not follow line 2: line 2 was changed; nothing was added",
-                      str(caught.exception))
+        self.assertIn(
+            "line 3 does not follow line 2: line 2 was changed; nothing was added",
+            str(caught.exception),
+        )
         self.assertIn("CHANGED: line 2 was changed", klog.show(path))
 
     def test_a_log_of_another_shape_is_refused(self) -> None:
@@ -150,8 +163,11 @@ class PythonLogTests(unittest.TestCase):
         self.assertEqual(json.loads(named[1])["agent"], "browser_hands")
 
 
-@unittest.skipUnless(shutil.which("go"), "Go is not installed, so the native engine is not built")
+@unittest.skipUnless(
+    shutil.which("go"), "Go is not installed, so the native engine is not built"
+)
 class BothEnginesTests(unittest.TestCase):
+    _dir: tempfile.TemporaryDirectory[str]
     engine: Path
 
     @classmethod
@@ -159,8 +175,12 @@ class BothEnginesTests(unittest.TestCase):
         cls._dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls._dir.cleanup)
         cls.engine = Path(cls._dir.name) / "kosika-native.exe"
-        built = subprocess.run(["go", "build", "-o", str(cls.engine), "."], cwd=ROOT / "native",
-                               capture_output=True, text=True)
+        built = subprocess.run(
+            ["go", "build", "-o", str(cls.engine), "."],
+            cwd=ROOT / "native",
+            capture_output=True,
+            text=True,
+        )
         if built.returncode != 0:
             raise AssertionError("the native engine does not build:\n" + built.stderr)
 
@@ -170,7 +190,9 @@ class BothEnginesTests(unittest.TestCase):
         base = Path(made.name)
         (base / "py").mkdir()
         (base / "go").mkdir()
-        return EngineRun(base / "py", PYTHON), EngineRun(base / "go", [str(self.engine)])
+        return EngineRun(base / "py", PYTHON), EngineRun(
+            base / "go", [str(self.engine)]
+        )
 
     def test_both_engines_write_the_same_lines(self) -> None:
         py, go = self.folders()
@@ -190,7 +212,9 @@ class BothEnginesTests(unittest.TestCase):
         py.add(ENTRIES[0])
         shutil.copy(py.folder / "steps.kl", go.folder / "steps.kl")
         kept = go.add(ENTRIES[1])
-        self.assertEqual(kept, {"entries": 2, "last": "", "intact": True, "problem": ""})
+        self.assertEqual(
+            kept, {"entries": 2, "last": "", "intact": True, "problem": ""}
+        )
         shutil.copy(go.folder / "steps.kl", py.folder / "steps.kl")
         self.assertEqual(py.add(ENTRIES[0])["entries"], 3)
 
@@ -206,8 +230,10 @@ class BothEnginesTests(unittest.TestCase):
         for run in (py, go):
             with self.assertRaises(AssertionError) as caught:
                 run.add(ENTRIES[0])
-            self.assertIn("line 3 does not follow line 2: line 2 was changed; nothing was added",
-                          str(caught.exception))
+            self.assertIn(
+                "line 3 does not follow line 2: line 2 was changed; nothing was added",
+                str(caught.exception),
+            )
             self.assertEqual(run.log, changed)
 
 

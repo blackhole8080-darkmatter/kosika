@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -138,7 +139,7 @@ def test_a_stand_in_lexer_sees_every_call(
     real = diagnostics.lex
     calls: list[str] = []
 
-    def counting(source: str) -> list[object]:
+    def counting(source: str) -> list[Any]:
         calls.append(source)
         return real(source)
 

@@ -99,6 +99,80 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(provider.requests[1].messages[-1].role, "tool")
         self.assertEqual(len(result.plan_hash), 64)
 
+    def test_tool_calls_written_as_json_text_are_called_not_answered(self) -> None:
+        """A small model that writes its calls as JSON still changes something.
+
+        Ollama's qwen2.5-coder:3b, given `tools`, answers with the calls
+        themselves as JSON lines instead of filling in `tool_calls`. Taken as
+        an answer, the run ends saying the work is done when no tool ran.
+        """
+
+        written = (
+            '{"name": "check_disk", "arguments": {}}\n'
+            '{"name": "check_disk", "arguments": {}}'
+        )
+        provider = ScriptedModelProvider(
+            [
+                ModelResponse(content=written),
+                ModelResponse(content="Disk usage is healthy."),
+            ]
+        )
+        calls: list[str] = []
+
+        def execute(tool, arguments):
+            calls.append(tool.name)
+            return {"mount": "/", "used_percent": 42.0}
+
+        result = AgentLoop(self.program(), provider, execute).run(
+            "monitor", "Check the disk."
+        )
+        self.assertEqual(calls, ["check_disk", "check_disk"])
+        self.assertEqual(result.content, "Disk usage is healthy.")
+        self.assertEqual(result.model_steps, 2)
+
+    def test_json_that_names_no_granted_tool_is_still_an_answer(self) -> None:
+        provider = ScriptedModelProvider(
+            [ModelResponse(content='{"name": "raise_everything", "arguments": {}}')]
+        )
+        calls: list[str] = []
+
+        def note(tool, arguments):
+            calls.append(tool.name)
+            return {}
+
+        result = AgentLoop(
+            self.program(),
+            provider,
+            note,
+        ).run("monitor", "Check the disk.")
+        self.assertEqual(calls, [])
+        self.assertIn("raise_everything", result.content)
+
+    def test_a_step_reads_tool_calls_written_as_text_before_reformatting(self) -> None:
+        """The re-ask must not swallow calls the model wrote out in full."""
+
+        from kosika.agent_steps import _CompleteResponses
+
+        provider = ScriptedModelProvider(
+            [ModelResponse(content='{"name": "check_disk", "arguments": {}}')]
+        )
+        reply = _CompleteResponses(provider, {"type": "object"}).complete(
+            ModelRequest(
+                messages=(ChatMessage(role="user", content="Check the disk."),),
+                tools=(
+                    ModelTool(
+                        name="check_disk",
+                        description="Read disk usage.",
+                        input_schema={"type": "object", "properties": {}},
+                    ),
+                ),
+            )
+        )
+        self.assertEqual([call.name for call in reply.tool_calls], ["check_disk"])
+        self.assertEqual(reply.finish_reason, "tool_calls")
+        # The reply was complete as it stood: nothing was asked again.
+        self.assertEqual(len(provider.requests), 1)
+
     def test_durable_agent_completion_is_cached_on_resume(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             journal = Path(directory) / "agent.sqlite"

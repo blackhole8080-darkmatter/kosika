@@ -230,6 +230,23 @@ cold and warm cases). Point it at build tasks rather than questions, and
 publish the ratio even when it is embarrassing — that is what makes the other
 numbers believable.
 
+The second rung of it is built: `kosika learn-promote` turns a finished run's
+trace, with the inputs it was given, into a task in that harness. The answers
+the run was given become answers the program must keep getting right, so an
+edit that breaks what was learned fails a cold and a warm run before it
+reaches a person. Two traces of the same request are pinned only when they
+agree on the result.
+
+The third rung is built: `kosika learn-skill` compiles the task files of one
+workflow into a `kosika.skill/v1` record — the parameters the workflow is
+asked with, the record it answers with, the program's sha256, and the fixtures
+whose answers it must keep getting right. It refuses task files of different
+workflows, a workflow the program does not declare, and tasks asked with
+inputs the workflow does not take, and it reads the skill back with its own
+reader before leaving it anywhere. `kosika learn-eval` still runs what it
+names, cold and warm; the skill says what was promised, it does not replace
+the check.
+
 ## Guardrails
 
 - No language feature lands unless a benchmark task needs it.

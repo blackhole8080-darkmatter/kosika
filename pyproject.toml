@@ -96,6 +96,8 @@ module = [
     "respan", "respan.*",
     "soundfile", "soundfile.*",
     "pytest", "pytest.*",
+    "webview", "webview.*",
+    "kokoro_onnx",
 ]
 ignore_missing_imports = true
 

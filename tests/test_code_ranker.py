@@ -7,7 +7,9 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
+from kosika.ast import Program
 from kosika.controls import ExecutionError
 from kosika.execution import ExecutionLimits
 from kosika.modules import load_program
@@ -18,6 +20,9 @@ EXAMPLE = ROOT / "examples/virtual_models/code_ranker"
 
 
 class CodeRankerTests(unittest.TestCase):
+    program: Program
+    fixture: dict[str, Any]
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.program = load_program(EXAMPLE / "ranker.kos")
@@ -114,9 +119,9 @@ class CodeRankerTests(unittest.TestCase):
         item = copy.deepcopy(self.fixture)
         item["model"]["net"]["layers"] = []
         cases.append(item)
-        for value in (True, float("nan"), float("inf"), 1001):
+        for number in (True, float("nan"), float("inf"), 1001):
             item = copy.deepcopy(self.fixture)
-            item["model"]["net"]["layers"][0]["weights"][0][0] = value
+            item["model"]["net"]["layers"][0]["weights"][0][0] = number
             cases.append(item)
         for index, item in enumerate(cases):
             with (

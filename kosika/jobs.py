@@ -296,7 +296,9 @@ class JobStore:
         """Read an answer given from elsewhere once, and clear it."""
 
         with self._db() as db:
-            row = db.execute("SELECT answer FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            row = db.execute(
+                "SELECT answer FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
             if row is None or row[0] is None:
                 return None
             db.execute("UPDATE jobs SET answer = NULL WHERE id = ?", (job_id,))
@@ -505,8 +507,7 @@ def start(
         raise ValueError("Give the run either text or inputs, not both or neither")
     body: dict[str, Any] = {"text": text} if text is not None else dict(inputs or {})
     record = JobRecord(
-        id=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-")
-        + secrets.token_hex(3),
+        id=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3),
         agent=agent,
         root=str(Path(root).resolve()),
         body=body,
@@ -606,14 +607,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     started = commands.add_parser("start", help="Start a job and return at once.")
     started.add_argument("root", type=Path, help="The folder of agents.")
-    started.add_argument("--agent", required=True, help="The agent, such as coder/main.kos.")
+    started.add_argument(
+        "--agent", required=True, help="The agent, such as coder/main.kos."
+    )
     started.add_argument("--text", help="What it is asked, as one message.")
     started.add_argument("--input", type=Path, help="A JSON file of inputs instead.")
     started.add_argument("--model", default="", help="The model the run asks.")
     started.add_argument("--model-url", default="", help="Its endpoint.")
-    started.add_argument(
-        "--protocol", choices=("openai", "ollama"), default="openai"
-    )
+    started.add_argument("--protocol", choices=("openai", "ollama"), default="openai")
     started.add_argument("--allow-folder", type=Path, help="The folder it may work in.")
     started.add_argument(
         "--allow-shell", action="store_true", help="Let it start programs."
@@ -686,7 +687,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         except ValueError as exc:
             print(f"Not started: {exc}", file=sys.stderr)
             return 2
-        print(json.dumps(record.to_dict(), indent=2) if args.json else _describe(record))
+        print(
+            json.dumps(record.to_dict(), indent=2) if args.json else _describe(record)
+        )
         return 0
     if args.command == "list":
         records = store.recent(args.limit)
@@ -700,45 +703,46 @@ def main(argv: Sequence[str] | None = None) -> int:
                 or "No jobs."
             )
         return 0
-    record = store.get(args.job)
-    if record is None:
+    job = store.get(args.job)
+    if job is None:
         print(f"No job {args.job!r} in {store.path}", file=sys.stderr)
         return 2
     if args.command == "status":
-        print(json.dumps(record.to_dict(), indent=2) if args.json else _describe(record))
+        print(json.dumps(job.to_dict(), indent=2) if args.json else _describe(job))
         return 0
     if args.command == "result":
-        if record.state not in FINISHED:
+        if job.state not in FINISHED:
             print(
-                f"{record.id} is {record.state}, so it has no result yet.",
+                f"{job.id} is {job.state}, so it has no result yet.",
                 file=sys.stderr,
             )
             return 2
         payload = {
-            "id": record.id,
-            "state": record.state,
-            "result": record.result,
-            "text": record.text,
-            "error": record.error,
-            "trace": record.trace,
-            "seconds": record.seconds,
+            "id": job.id,
+            "state": job.state,
+            "result": job.result,
+            "text": job.text,
+            "error": job.error,
+            "trace": job.trace,
+            "seconds": job.seconds,
         }
-        print(json.dumps(payload, indent=2) if args.json else record.text or record.error)
-        return 0 if record.state == "done" else 1
+        print(json.dumps(payload, indent=2) if args.json else job.text or job.error)
+        return 0 if job.state == "done" else 1
     if args.command == "answer":
-        changed = store.answer(record.id, allow=args.yes)
+        changed = store.answer(job.id, allow=args.yes)
         if not changed:
-            print(
-                f"{record.id} is not waiting for an answer.", file=sys.stderr
-            )
+            print(f"{job.id} is not waiting for an answer.", file=sys.stderr)
             return 2
-        print(f"{record.id}: {'yes' if args.yes else 'no'}")
+        print(f"{job.id}: {'yes' if args.yes else 'no'}")
         return 0
     if args.command == "cancel":
-        if not store.request_cancel(record.id):
-            print(f"{record.id} is {record.state} and cannot be cancelled.", file=sys.stderr)
+        if not store.request_cancel(job.id):
+            print(
+                f"{job.id} is {job.state} and cannot be cancelled.",
+                file=sys.stderr,
+            )
             return 2
-        print(f"{record.id}: asked to stop")
+        print(f"{job.id}: asked to stop")
         return 0
     parser.error("unknown command")
     return 2

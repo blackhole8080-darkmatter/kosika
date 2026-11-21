@@ -71,7 +71,9 @@ def entry_type(program: Program, tool: ToolDecl) -> str:
     items of `rows` for read."""
 
     if tool.operation == "append":
-        fields = {f.name: f.type_name for f in _record(program, tool.input or "").fields}
+        fields = {
+            f.name: f.type_name for f in _record(program, tool.input or "").fields
+        }
         return fields["entry"]
     fields = {f.name: f.type_name for f in _record(program, tool.output).fields}
     return fields["rows"][:-2]
@@ -83,7 +85,9 @@ def shape_text(program: Program, name: str) -> str:
 
 
 def shape_of(program: Program, name: str) -> str:
-    return hashlib.sha256(shape_text(program, name).encode("utf-8")).hexdigest()[:SHAPE_DIGITS]
+    return hashlib.sha256(shape_text(program, name).encode("utf-8")).hexdigest()[
+        :SHAPE_DIGITS
+    ]
 
 
 def _plain(value: Any) -> Any:
@@ -124,8 +128,13 @@ def header(program: Program, name: str) -> str:
     # Written key by key, in this order: the header is not an entry, and
     # its keys are not sorted.
     return (
-        '{"kosika":"log","type":' + line_of(name) + ',"fields":' + line_of(fields)
-        + ',"shape":' + line_of(shape_of(program, name)) + "}"
+        '{"kosika":"log","type":'
+        + line_of(name)
+        + ',"fields":'
+        + line_of(fields)
+        + ',"shape":'
+        + line_of(shape_of(program, name))
+        + "}"
     )
 
 
@@ -161,7 +170,9 @@ def check_header(program: Program, name: str, first: str) -> str | None:
     return None
 
 
-def read_log(program: Program, name: str, path: Path) -> tuple[list[dict[str, Any]], str]:
+def read_log(
+    program: Program, name: str, path: Path
+) -> tuple[list[dict[str, Any]], str]:
     """The log's entries as records, in order, and "" or the first problem.
     Entries before the problem are given back; none after it."""
 
@@ -186,9 +197,15 @@ def read_log(program: Program, name: str, path: Path) -> tuple[list[dict[str, An
             return rows, f"line {at} is not an entry of {len(fields)} fields"
         n, _when, _by, before = cells[:4]
         if n != at - 1:
-            return rows, f"line {at} says entry {n}, but it is entry {at - 1}: an entry was removed or moved"
+            return (
+                rows,
+                f"line {at} says entry {n}, but it is entry {at - 1}: an entry was removed or moved",
+            )
         if before != prev:
-            return rows, f"line {at} does not follow line {at - 1}: line {at - 1} was changed"
+            return (
+                rows,
+                f"line {at} does not follow line {at - 1}: line {at - 1} was changed",
+            )
         entry = dict(zip(fields, cells[4:]))
         try:
             validate(entry, schema)
@@ -227,7 +244,9 @@ def _locked(path: Path):
             except OSError:
                 pass
             if time.monotonic() > deadline:
-                raise LogError(f"{path.name} is being written by another program; nothing was added") from None
+                raise LogError(
+                    f"{path.name} is being written by another program; nothing was added"
+                ) from None
             time.sleep(0.02)
     try:
         yield
@@ -238,13 +257,17 @@ def _locked(path: Path):
             pass
 
 
-def append_log(program: Program, name: str, path: Path, by: str, entry: dict[str, Any]) -> dict[str, Any]:
+def append_log(
+    program: Program, name: str, path: Path, by: str, entry: dict[str, Any]
+) -> dict[str, Any]:
     validate(entry, schema_for_type(program, name))
     with _locked(path):
         return _append_unlocked(program, name, path, by, entry)
 
 
-def _append_unlocked(program: Program, name: str, path: Path, by: str, entry: dict[str, Any]) -> dict[str, Any]:
+def _append_unlocked(
+    program: Program, name: str, path: Path, by: str, entry: dict[str, Any]
+) -> dict[str, Any]:
     lines = _lines(path)
     added: list[str] = []
     if not lines:
@@ -257,7 +280,9 @@ def _append_unlocked(program: Program, name: str, path: Path, by: str, entry: di
         if problem and not problem.startswith("more than"):
             raise LogError(f"{path.name}: {problem}; nothing was added")
     fields = [f.name for f in _record(program, name).fields]
-    line = line_of([len(lines), _now(), by, hash_of(lines[-1])] + [entry[f] for f in fields])
+    line = line_of(
+        [len(lines), _now(), by, hash_of(lines[-1])] + [entry[f] for f in fields]
+    )
     added.append(line)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as stream:
@@ -273,7 +298,13 @@ def bind_log_tool(
     name = entry_type(program, tool)
 
     def append(_tool: ToolDecl, arguments: dict[str, Any]) -> dict[str, Any]:
-        return append_log(program, name, inside(arguments["path"]), arguments["by"], arguments["entry"])
+        return append_log(
+            program,
+            name,
+            inside(arguments["path"]),
+            arguments["by"],
+            arguments["entry"],
+        )
 
     def read(_tool: ToolDecl, arguments: dict[str, Any]) -> dict[str, Any]:
         rows, problem = read_log(program, name, inside(arguments["path"]))
@@ -298,7 +329,9 @@ def show(path: Path, named: bool = False, width: int = 60) -> str:
     for at, line in enumerate(lines[1:], start=2):
         cells = json.loads(line)
         if not broken and (cells[3] != prev or cells[0] != at - 1):
-            broken = f"line {at - 1} was changed or removed (line {at} no longer follows it)"
+            broken = (
+                f"line {at - 1} was changed or removed (line {at} no longer follows it)"
+            )
         prev = hash_of(line)
         if named:
             record = {"n": cells[0], "at": cells[1], "by": cells[2]}
@@ -320,11 +353,16 @@ def show(path: Path, named: bool = False, width: int = 60) -> str:
         rows.append(row)
     if not named:
         titles = ["n", "at", "by"] + fields
-        widths = [max(len(t), *(len(r[i]) for r in rows)) if rows else len(t) for i, t in enumerate(titles)]
+        widths = [
+            max(len(t), *(len(r[i]) for r in rows)) if rows else len(t)
+            for i, t in enumerate(titles)
+        ]
         out.append("  ".join(t.ljust(w) for t, w in zip(titles, widths)).rstrip())
         for row in rows:
             out.append("  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip())
-    title = f"{head.get('type')} log, {len(lines) - 1} entries, shape {head.get('shape')}"
+    title = (
+        f"{head.get('type')} log, {len(lines) - 1} entries, shape {head.get('shape')}"
+    )
     status = f"CHANGED: {broken}" if broken else "chain intact"
     return title + "\n" + "\n".join(out) + "\n" + status
 
@@ -341,7 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     shown.add_argument("path")
     shown.add_argument("--named", action="store_true")
     args = parser.parse_args(argv)
-    sys.stdout.reconfigure(encoding="utf-8")
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8")
     text = show(Path(args.path), named=args.named)
     print(text)
     return 1 if "\nCHANGED:" in text else 0

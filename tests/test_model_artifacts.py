@@ -93,18 +93,18 @@ class ArtifactTests(unittest.TestCase):
     ) -> None:
         original = self.register()
         cases = []
-        for field, value in (("artifact_schema", "wrong"),):
+        for field, wrong in (("artifact_schema", "wrong"),):
             bad = copy.deepcopy(self.artifact)
-            bad[field] = value
+            bad[field] = wrong
             cases.append(bad)
-        for field, value in (
+        for field, changed in (
             ("passed", False),
             ("parameter_count", 43),
             ("generated", "wrong"),
             ("final_loss", 99),
         ):
             bad = copy.deepcopy(self.artifact)
-            bad["evaluation"][field] = value
+            bad["evaluation"][field] = changed
             cases.append(bad)
         for field, value in (
             ("schema", "wrong"),

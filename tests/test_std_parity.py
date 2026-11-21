@@ -85,6 +85,7 @@ class StandardLibraryParityTests(unittest.TestCase):
     shutil.which("go"), "Go is not installed, so the native engine is not built"
 )
 class StandardLibraryBehaviourTests(unittest.TestCase):
+    _dir: tempfile.TemporaryDirectory[str]
     engine: Path
 
     @classmethod

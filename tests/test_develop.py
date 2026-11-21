@@ -130,6 +130,7 @@ class TestBoard:
         board = swarm.Board(tmp_path / "board.json")
         board.refresh(_named(["a"]))
         task = board.claim("worker-1", ["todo"])
+        assert task is not None
         board.settle(task["id"], "green", patch="p.patch", note="kept 1")
 
         again = swarm.Board(board.path)

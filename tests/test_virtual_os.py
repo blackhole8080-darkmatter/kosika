@@ -15,7 +15,7 @@ from kosika.training import (
     train_ranker,
 )
 from kosika.virtual_model import Passage
-from kosika.virtual_os import VirtualOS, VirtualOSError, measure
+from kosika.virtual_os import ModelCard, VirtualOS, VirtualOSError, measure
 from tests.test_training import small_config, write_profile
 
 
@@ -235,9 +235,7 @@ class SelectionTests(unittest.TestCase):
                 latency_p95_ms=450.0,
             )
             self.assertEqual(len(kernel.resolve("retrieve").warnings), 1)
-            self.assertEqual(
-                kernel.resolve("retrieve", tail_spread=10.0).warnings, ()
-            )
+            self.assertEqual(kernel.resolve("retrieve", tail_spread=10.0).warnings, ())
             with self.assertRaisesRegex(VirtualOSError, "at least 1"):
                 kernel.resolve("retrieve", tail_spread=0.5)
             with self.assertRaisesRegex(VirtualOSError, "at least 1"):
@@ -280,9 +278,7 @@ class SelectionTests(unittest.TestCase):
             kernel.resolve("retrieve")
             self.assertEqual(kernel.guardrail_trips()["spiky"]["count"], 1)
 
-            (kernel.root / "stalls.json").write_text(
-                json.dumps({"schema": "wrong"})
-            )
+            (kernel.root / "stalls.json").write_text(json.dumps({"schema": "wrong"}))
             with self.assertRaisesRegex(VirtualOSError, "schema"):
                 kernel.guardrail_trips()
 
@@ -368,9 +364,7 @@ class SelectionTests(unittest.TestCase):
 
             with self.assertRaisesRegex(VirtualOSError, "at least 1"):
                 kernel.set_tail_spread(0.5)
-            (kernel.root / "registry.json").write_text(
-                json.dumps({"schema": "wrong"})
-            )
+            (kernel.root / "registry.json").write_text(json.dumps({"schema": "wrong"}))
             with self.assertRaisesRegex(VirtualOSError, "schema"):
                 kernel.resolve("retrieve")
 
@@ -524,7 +518,7 @@ def fake_transport(request: object, timeout: float) -> bytes:
 class ProviderCardTests(unittest.TestCase):
     def provider(
         self, kernel: VirtualOS, name: str = "fast-llm", latency_ms: float = 120.0
-    ) -> object:
+    ) -> ModelCard:
         return kernel.register(
             name=name,
             kind="provider",
@@ -651,7 +645,7 @@ class ProviderCardTests(unittest.TestCase):
                 "fast-llm", "say ready", transport=fake_transport
             )
             self.assertEqual(updated.latency_ms, answer.latency_ms)
-            self.assertLess(updated.latency_ms, 50.0)
+            self.assertLess(updated.latency_ms or 0.0, 50.0)
             cards, _ = kernel.scan()
             self.assertEqual(cards[0].latency_ms, answer.latency_ms)
 
@@ -711,7 +705,8 @@ class ProviderCardTests(unittest.TestCase):
                 ).encode("utf-8")
 
             score = kernel.score(
-                card.name, [(asked, "grants and traces bound every model call")],
+                card.name,
+                [(asked, "grants and traces bound every model call")],
                 transport=echo,
             )
             self.assertEqual(score.accuracy, 1.0)
@@ -944,7 +939,9 @@ class CliTests(unittest.TestCase):
                 latency_ms=0.5,
             )
             (kernel.root / "weights" / "helper.ranker.json").write_text("{}")
-            result, _, error = run(["kosika", "vmos", "list", "--root", str(kernel.root)])
+            result, _, error = run(
+                ["kosika", "vmos", "list", "--root", str(kernel.root)]
+            )
             self.assertEqual(result, 2)
             self.assertIn("unusable", error)
 
@@ -977,9 +974,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(result, 0, error)
             self.assertEqual(json.loads(printed)["tail_spread"], 3.0)
 
-            (kernel.root / "registry.json").write_text(
-                json.dumps({"schema": "wrong"})
-            )
+            (kernel.root / "registry.json").write_text(json.dumps({"schema": "wrong"}))
             result, _, error = run(
                 ["kosika", "vmos", "list", "--root", str(kernel.root)]
             )

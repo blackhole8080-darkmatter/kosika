@@ -102,11 +102,16 @@ def maths_skill(registry: SkillRegistry, graph: KnowledgeGraph) -> Skill:
         if type == "consolidate":
             facts = [_fact_dict(f) for f in graph.query_facts()]
             reply = registry.route(
-                SkillMessage(MATHS, MEMORY, "remember", {"facts": facts, "source": MATHS})
+                SkillMessage(
+                    MATHS, MEMORY, "remember", {"facts": facts, "source": MATHS}
+                )
             )
             if reply.type == "error":
                 return {"remembered": 0, "problem": reply.payload["problem"]}
-            return {"remembered": reply.payload["value"]["remembered"], "facts": len(facts)}
+            return {
+                "remembered": reply.payload["value"]["remembered"],
+                "facts": len(facts),
+            }
         if type == "visualize":
             from .knowledge_layout import render_knowledge
 
@@ -115,9 +120,9 @@ def maths_skill(registry: SkillRegistry, graph: KnowledgeGraph) -> Skill:
                 for key in ("head", "relation", "tail")
                 if key in payload
             }
-            facts = graph.query_facts(**filters)
+            found = graph.query_facts(**filters)
             return render_knowledge(
-                facts,
+                found,
                 title=str(payload.get("title", "")),
                 strategy=str(payload.get("strategy", "auto")),
             )
@@ -158,8 +163,8 @@ def memory_skill(stack: MemoryStack) -> Skill:
             for tier in (stack.working, stack.episodic, stack.semantic):
                 for fact in tier.query(**filters):
                     seen[fact.content_hash()] = fact
-            facts = [_fact_dict(f) for f in seen.values()]
-            return {"facts": facts, "count": len(facts)}
+            found = [_fact_dict(f) for f in seen.values()]
+            return {"facts": found, "count": len(found)}
         if type == "consolidate":
             return _report(stack)
         raise ValueError(f"unknown memory message type {type!r}")
