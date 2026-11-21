@@ -7,11 +7,13 @@ from dataclasses import asdict, replace
 from typing import Any, Mapping
 
 from .agent import (
+    AgentAnswerError,
     AgentLoop,
     AgentLoopError,
     PlanApprover,
     PlanReviewer,
     ToolExecutor,
+    recovered_tool_calls,
 )
 from .ast import AgentDecl, Program
 from .model import (
@@ -39,6 +41,10 @@ class _CompleteResponses:
         self.provider = provider
         self.output_schema = output_schema
         self.reformatted_from: str | None = None
+        #: How many replies were read as tool calls written out as text, so
+        #: each set of calls gets ids of its own: a transcript may not repeat
+        #: one id, and every id is checked when the transcript is replayed.
+        self.rewritten = 0
 
     def _fits(self, content: str | None) -> bool:
         if not isinstance(content, str):
@@ -54,7 +60,23 @@ class _CompleteResponses:
         response = self.provider.complete(request)
         if not response.tool_calls and response.finish_reason != "stop":
             raise AgentLoopError("Agent step requires a complete final response")
-        if response.tool_calls or self._fits(response.content):
+        if response.tool_calls:
+            return response
+        if request.tools:
+            # A small model given tools may write the calls themselves as
+            # JSON text rather than fill in `tool_calls` (Ollama's
+            # qwen2.5-coder:3b does). Asking it to reformat that would throw
+            # the calls away and produce an answer claiming work no tool did,
+            # so the calls are read here exactly as written.
+            written = recovered_tool_calls(
+                response.content,
+                (tool.name for tool in request.tools),
+                step=self.rewritten,
+            )
+            if written:
+                self.rewritten += 1
+                return replace(response, tool_calls=written, finish_reason="tool_calls")
+        if self._fits(response.content):
             return response
         try:
             shaped = self._reshape(request, response)
@@ -165,7 +187,7 @@ def call_agent(
         )
     except AgentLoopError as exc:
         if str(exc).startswith("Invalid structured agent output:"):
-            raise ValueError(str(exc)) from exc
+            raise AgentAnswerError(str(exc)) from exc
         raise
     result = strict_json(completed.content)
     validate(result, output_schema)

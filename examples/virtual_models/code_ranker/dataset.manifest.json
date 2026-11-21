@@ -89,7 +89,7 @@
       "symbol": "_score",
       "line_start": 420,
       "line_end": 466,
-      "source_sha256": "a1868a29a87718b991f60059044b719f000d9f0762c67547da88889476fee603",
+      "source_sha256": "850c3780a077a2f5e91b14b64a53769c82cbee8bc434de4fc455920346b73c7f",
       "source_text": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
       "exact_quote": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
       "body_sha256": "4017205c639ec81b82f7d7a4c20bf82eed318cf946581996cd55ed8d9ba08018",
@@ -885,7 +885,7 @@
     {
       "id": "v001",
       "task_id": "train-01",
-      "task_sha256": "c28b34025479dc75f782a666d22fbc2d46c9dea5b004c367121a074ffc5c87c6",
+      "task_sha256": "2e6ab3b681a48feae2c393338f1ad8e2266c9fac52ede79f6749a7251966e0c6",
       "relevant_ids": [
         "c001"
       ],
@@ -896,7 +896,7 @@
     {
       "id": "v002",
       "task_id": "train-02",
-      "task_sha256": "f21e109402bd79724da957397c425debd2c02e3862e8e952403eef682482aa01",
+      "task_sha256": "85a1b75a108b66cf345bd5cdf582e280acca8910bb53089d33396a7581e3877a",
       "relevant_ids": [
         "c001"
       ],
@@ -907,7 +907,7 @@
     {
       "id": "v003",
       "task_id": "train-03",
-      "task_sha256": "505ad06e282f6467c4579b948dbb37a987c4387ec2b51e1d90039234dd4216a8",
+      "task_sha256": "e53e4f981103e44469ee8736c07ffbac1af07e87207f0c337b02200198f18926",
       "relevant_ids": [
         "c001"
       ],
@@ -926,5 +926,5 @@
     "Candidate pools are fixed within each split; each task group is tied to its own intended source unit and no group crosses partitions.",
     "The scorer projection uses imports=[] because canonical source-file import relations are unavailable in this slice."
   ],
-  "content_sha256": "94dd553ff85eb0d5039551ccdf221fb6aac87bf55a344eff55c9393f430551d2"
+  "content_sha256": "bff42d0d8c5e3d82d01cbbc244c79da8a869afa77a3e1c9b0c0eb96a9b71c404"
 }

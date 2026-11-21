@@ -16,8 +16,10 @@ import pytest
 
 from kosika.coder_cli import (
     ALL_TOOLS,
+    NO_CLOSING_WORDS,
     NOTHING_RAN,
     READ_ONLY_TOOLS,
+    REPEATS,
     Coder,
     CoderError,
     Refused,
@@ -124,6 +126,28 @@ def test_the_listing_leads_with_the_project_not_its_runs(tmp_path: Path) -> None
     assert "not listed" in listing
 
 
+def test_the_brief_never_hands_the_model_a_path_to_address(tmp_path: Path) -> None:
+    """A model shown a path copies it into a tool call, then loops on it.
+
+    qwen2.5-coder:1.5b, given `Folder: .tmp_live`, called
+    `list_folder {"path": ".\\\\tmp_live"}` inside the folder it was already
+    standing in, and asked for it again fourteen times. The brief names the
+    folder and says where paths start, so there is no path to copy.
+    """
+
+    (tmp_path / "calc.py").write_text(
+        "def add(a, b):\n    return a + b\n", encoding="utf-8"
+    )
+    lines = brief_for(tmp_path, "add a function subtract to calc.py").splitlines()
+
+    assert lines[0].startswith("Task: add a function subtract")
+    assert lines[1].startswith(f"Folder: {tmp_path.name} (")
+    assert lines[2] == 'Every path below and in every tool call is relative to ".".'
+    # The old header printed the folder itself, which is the path the model
+    # copied; the whole point is that no such path appears anywhere.
+    assert str(tmp_path) not in "\n".join(lines)
+
+
 def test_one_turn_writes_the_file_it_was_asked_for(tmp_path: Path) -> None:
     responses = [
         ModelResponse(
@@ -202,6 +226,68 @@ def test_a_turn_that_called_no_tool_is_not_reported_as_done(tmp_path: Path) -> N
     ok, plain = run_prompt(looking, "what does calc.py do")
     assert ok is True
     assert NOTHING_RAN not in plain
+
+
+def test_a_turn_with_no_readable_answer_still_reports_its_work(
+    tmp_path: Path,
+) -> None:
+    """qwen2.5-coder:1.5b wrote the file and then answered with nothing.
+
+    The record the step must return cannot be read from an empty reply, so the
+    run stops after the write. The tool calls are the record of what happened;
+    a missing closing sentence is not a task that failed.
+    """
+
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1", "write_file", {"path": "greet.py", "text": "x = 1\n"}
+                ),
+            )
+        ),
+        ModelResponse(content=""),
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "write greet.py")
+
+    assert finished is True
+    assert NO_CLOSING_WORDS in said
+    assert "what happened: write_file greet.py" in said
+    assert (tmp_path / "greet.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_the_same_failing_call_is_not_asked_for_all_turn(tmp_path: Path) -> None:
+    """qwen2.5-coder:1.5b asked 25 times for a file that was not there.
+
+    Each identical failure costs a model step, and on a laptop that is a
+    minute of the person's time; the turn is stopped when the count is
+    reached, and what it tried is reported.
+    """
+
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(str(number), "read_file", {"path": "missing.py"}),
+            )
+        )
+        for number in range(REPEATS + 3)
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "read missing.py")
+
+    assert finished is False
+    assert "stopped" in said
+    assert "read_file missing.py" in said
+    assert NOTHING_RAN not in said
+    assert coder.last_actions == REPEATS
+    lines = (
+        (tmp_path / ".kosika" / "coder" / "session.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
+    assert len(lines) == REPEATS
+    assert all(json.loads(line)["ok"] is False for line in lines)
 
 
 def test_the_approval_shows_exactly_what_would_run() -> None:

@@ -5,8 +5,8 @@ code on that day; where something is not known, it says so.
 
 ## In one paragraph
 
-The coder is a Kosika program of about 560 lines
-(`examples/agents/coder/main.kos`). You give it one small task in a Python
+The coder is a Kosika program of about four thousand lines
+(`examples/agents/coder/main.kos`), most of them its own tests. You give it one small task in a Python
 project. It finds out what to change, checks its own plan before you see
 it, shows you every file it will write as one list, writes only after you
 say yes, runs the project's tests, and tells you what really happened. It
@@ -31,9 +31,13 @@ around the model, and that part is written in Kosika.
    second question, because it starts a program.
 7. **It reports.** What was written is taken from Kosika's own record of
    what happened, never from what the model says it did.
+8. **You land it, if it is worth keeping.** Say `land` and the coder runs
+   the tests for the files that changed, then puts the change on a branch
+   of its own and commits it there.
 
 Say `fix` after a failing run and it tries again, shown what the tests
-printed. Say `test` to only run the tests.
+printed. Say `test` to only run the tests. Say `land` to commit the
+change (below).
 
 ## What makes it trustworthy
 
@@ -153,6 +157,39 @@ source, and its own tests still passed. The last two were reported to the
 person as passing. A second agent reading the change is what catches
 that kind, and there was none in the "alone" runs.
 
+## Landing a change in git
+
+Say `land` (or `commit`) when the work is done. In the coder's words:
+
+```
+$ kosika run main.kos --input land.json --allow-folder PROJECT --allow-shell --memory FOLDER --approve
+Landed on branch kosika/add-is-even-to as 57f5d86, in /home/you/PROJECT.
+The tests pass.
+Files:
+changed calc.py
+new test_calc.py
+Nothing was pushed.
+```
+
+What is fixed, and what the model does not get to decide:
+
+- **The tests come first, for the files that changed.** The coder already
+  knows how to narrow a run from a list of files, so it runs only the tests
+  that have to do with them. A failing test means no branch and no commit.
+- **The branch is its own.** `kosika/<the task in five words>` is made from
+  the branch you are on, and that branch is never committed to. A name
+  already taken is not overwritten: one more name is tried, and then the
+  coder says it could not be done and changes nothing.
+- **The message is built from facts.** The task in one line, then the files
+  git listed, in words (`new`, `changed`, `deleted`, `renamed`). No model
+  writes any part of it.
+- **Nothing is pushed.** The commit is on this computer. `git switch -`
+  goes back to where you were; `git push -u origin <branch>` shares it.
+
+Landing needs `git` allowed (`--allow-shell`) and the folder granted. In a
+session (`--in-session`) git runs inside the copy, so the commit goes with
+the copy when the session is thrown away; land in the real folder.
+
 ## What it cannot do yet
 
 - **Large files or many files.** It replaces whole files, and an outside
@@ -170,6 +207,52 @@ that kind, and there was none in the "alone" runs.
   in 97 seconds. One job is not yet a track record.
 - **Review.** Nothing reads the change for sense, only for the faults the
   checks know. A second agent reviewing the first is planned.
+
+## The terminal assistant: `kosika coder`
+
+The coder above is an agent inside a program. `kosika coder` is the same
+work as a command you run in a terminal, the way a coding assistant is
+usually met:
+
+```text
+kosika coder                            one line is one task, in this folder
+kosika coder ../project --model qwen2.5-coder:7b
+kosika coder -p "add a test for add"    one task, then exit
+kosika coder . --read-only              read and explain; nothing to approve
+```
+
+It is built the same way the rest of the language is: the assistant is
+a Kosika program (`kosika/coder_cli.py` holds its source), parsed and
+checked before it runs, so its tools and its bounds are declared rather
+than assumed. A session is granted tools the way a run is:
+
+- `--read-only` declares only the four tools that look, and the
+  instructions given to the model name only those. There is nothing to
+  approve because nothing that writes is reachable.
+- Otherwise the six tools are granted and every action that changes
+  something stops and asks, showing the exact tool and arguments (one
+  action, or the whole plan the model asked for) and the folder it would
+  happen in.
+- `--yes` answers every question without asking, for a script or a test
+  with nobody watching. Without it, an unanswered question is a no.
+- Every call is appended to `.kosika/coder/session.jsonl` -- the tool, the
+  arguments, and whether it worked -- so what happened can be read without
+trusting the model's account.
+- A turn is reported from those calls, not from the model's words. A run
+  that writes a file and then answers with nothing still reports the file
+  (`the model gave no closing answer that could be read`), and a run that
+  called no tool at all is reported as nothing done, whatever it claims.
+- A turn that asks for the same failing call three times is stopped, with
+  what it tried, instead of paying for the same error step after step.
+
+Slash commands work without a model at all: `/files`, `/read`, `/brief`
+(what the assistant would be shown for a task, and why), `/diff` and
+`/gate` (compile, import, lint and test what changed). A task with no
+`--model` says what is missing instead of failing obscurely.
+
+It reads the folder through `kosika.coder_context`, the deterministic
+index used since the earlier coder, so a task arrives with the files that
+name it and lines the index chose, not with every file pasted in.
 
 ## How to use it
 

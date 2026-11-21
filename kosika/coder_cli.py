@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from . import coder_context
-from .agent import ApprovalRecord
+from .agent import AgentAnswerError, AgentLoopError, ApprovalRecord
 from .ast import Program
 from .checker import check
 from .durable import ApprovalPending, ExecutionSession
@@ -67,6 +67,26 @@ HISTORY_CHARS = 1200
 NOTHING_RAN = (
     "Nothing was done: the model called no tool, so nothing in this folder "
     "was read, written or run, whatever its words above say."
+)
+
+#: Said when a turn's tool calls happened but the model ended without a reply
+#: that could be read as its answer. qwen2.5-coder:1.5b writes a file and then
+#: answers with nothing at all; the calls are still the record of the work.
+NO_CLOSING_WORDS = (
+    "The model gave no closing answer that could be read. What happened is "
+    "taken from the tool calls themselves, not from what it said."
+)
+
+#: How many times one turn may repeat the same failing call before it is
+#: stopped. A small model given a path that is not there asks for it again and
+#: again -- 25 identical failures in one live run of qwen2.5-coder:1.5b -- and
+#: every one of them costs a model step, which is where the minutes go.
+REPEATS = 3
+
+#: Said when a turn was stopped that way: the calls below are what it tried.
+STUCK = (
+    "The turn was stopped: the model asked {count} times for a call that "
+    "failed the same way ({call})."
 )
 
 HELP = """\
@@ -188,8 +208,9 @@ WRITING = (
     "line that should stay, plus what you add, never only your change. Put "
     "tests in a test file, import what they test, and run them with run_tests "
     'using args ["-m", "pytest", "-q"]. Change nothing the task does not '
-    "need. When the work is done, answer in text with one or two sentences "
-    "saying what you changed."
+    "need. Every path is relative to the folder you were granted: write "
+    '"calc.py", never a folder name in front of it. When the work is done, '
+    "answer in text with one or two sentences saying what you changed."
 )
 
 LOOKING = (
@@ -357,6 +378,10 @@ class Coder:
     #: with what the model says it did: a 3B model says "the changes have
     #: been made to calc.py and test_calc.py" after writing one of them.
     last_done: list[str] = field(default_factory=list)
+    #: What the last turn was stopped for, when it was stopped for looping.
+    last_stuck: str | None = None
+    #: Failures of the turn in progress, by the call that failed.
+    failures: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.folder = Path(self.folder).resolve()
@@ -393,6 +418,9 @@ class Coder:
                 result = call(tool, arguments)
                 self.done.append(what_ran(name, arguments))
             except Exception as exc:  # noqa: BLE001 - recorded, then raised
+                described = what_ran(name, arguments)
+                count = self.failures.get(described, 0) + 1
+                self.failures[described] = count
                 self._record(
                     {
                         "at": round(started, 3),
@@ -402,6 +430,8 @@ class Coder:
                         "error": str(exc)[:400],
                     }
                 )
+                if count >= REPEATS:
+                    raise Stuck(STUCK.format(count=count, call=described)) from exc
                 raise
             self._record(
                 {
@@ -439,7 +469,20 @@ class Coder:
         """Run one task and return what the assistant said it did."""
 
         before, done_before = self.actions, len(self.done)
-        answer = self._turn(self._text_for(task))
+        self.failures.clear()
+        self.last_stuck = None
+        try:
+            answer = self._turn(self._text_for(task))
+        except Stuck as stop:
+            self.last_stuck = str(stop)
+            answer = self.last_stuck
+        except AgentAnswerError:
+            # The run stopped only because the closing sentence could not be
+            # read as the record. If tools had already run, they are the
+            # record: report them rather than call the task a failure.
+            if not self.done[done_before:]:
+                raise
+            answer = NO_CLOSING_WORDS
         self.last_actions = self.actions - before
         self.last_done = self.done[done_before:]
         self.history.append((task, answer))
@@ -495,6 +538,15 @@ class Coder:
 
 class Refused(Exception):
     """The person said no to an action, so the task ended with nothing done."""
+
+
+class Stuck(AgentLoopError):
+    """The same failing call was asked for too many times, so the turn stopped.
+
+    Raised from inside a tool call, which the agent does not read as a tool
+    failure but as a reason the run cannot go on -- otherwise the model is
+    shown the same error again and asks for the same thing again.
+    """
 
 
 class CoderError(ValueError):
@@ -714,6 +766,9 @@ def run_prompt(coder: Coder, task: str) -> tuple[bool, str]:
         return False, f"that did not work: {exc}"
     if coder.last_done:
         answer = f"{answer}\n\nwhat happened: {', '.join(coder.last_done)}"
+    if coder.last_stuck:
+        # The turn did not finish, whether or not some calls did.
+        return False, answer
     if coder.last_actions == 0 and "write_file" in coder.declared:
         return False, f"{answer}\n\n{NOTHING_RAN}"
     return True, answer

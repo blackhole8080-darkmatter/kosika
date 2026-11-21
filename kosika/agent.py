@@ -6,7 +6,7 @@ import math
 import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Mapping, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, TypedDict
 
 from .agent_trace import write_agent_trace
 from .approval_ledger import ApprovalLedger, ApprovalLedgerError
@@ -37,6 +37,73 @@ if TYPE_CHECKING:
     from .durable import AgentExecutionSession
 
 
+def recovered_tool_calls(
+    content: str | None, names: Iterable[str], *, step: int
+) -> tuple[ModelToolCall, ...]:
+    """The calls a model wrote as text, because it cannot use the field.
+
+    A small local model given `tools` sometimes answers with the calls
+    themselves written out as JSON -- one object a line, an array, or a
+    single object -- instead of filling in the reply's `tool_calls` (Ollama's
+    qwen2.5-coder:3b does exactly this). Read as an answer, that text ends
+    the run reporting work no tool ever did.
+
+    Only a reply whose every object names a granted tool and carries an
+    arguments field is read this way. Both are required so that an answer
+    whose record happens to have a `name` field is still an answer: a tool
+    call says what it is to be called with, a record does not.
+    """
+
+    text = (content or "").strip()
+    wanted = set(names)
+    if not text or not wanted:
+        return ()
+    if text.startswith("```"):
+        text = "\n".join(
+            line for line in text.splitlines() if not line.strip().startswith("```")
+        ).strip()
+    try:
+        whole = json.loads(text)
+    except ValueError:
+        whole = None
+    if isinstance(whole, list):
+        pieces: list[Any] = whole
+    elif isinstance(whole, dict):
+        pieces = [whole]
+    else:
+        pieces = []
+        for line in text.splitlines():
+            line = line.strip().rstrip(",")
+            if not line:
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                return ()
+            if not isinstance(item, dict):
+                return ()
+            pieces.append(item)
+    if not pieces:
+        return ()
+    calls: list[ModelToolCall] = []
+    for index, piece in enumerate(pieces):
+        name = piece.get("name") or piece.get("tool")
+        given = [key for key in ("arguments", "parameters", "args") if key in piece]
+        if not given:
+            return ()
+        arguments = piece[given[0]]
+        if not isinstance(name, str) or name not in wanted:
+            return ()
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            return ()
+        calls.append(
+            ModelToolCall(id=f"text_{step}_{index}", name=name, arguments=arguments)
+        )
+    return tuple(calls)
+
+
 class AgentLoopError(RuntimeError):
     """Raised when a model-driven agent run cannot continue safely."""
 
@@ -47,6 +114,16 @@ class AgentLoopError(RuntimeError):
 
 class ApprovalRequiredError(AgentLoopError):
     """Raised when an execute-capability tool lacks matching approval."""
+
+
+class AgentAnswerError(ValueError):
+    """The model's closing message could not be read as the step's record.
+
+    Raised after the loop ran: every tool the step called has already had its
+    effect, and only the sentence describing them is missing. A caller that
+    keeps its own record of those calls can report the work anyway, which is
+    why this is told apart from a run that could not continue.
+    """
 
 
 class _AgentLimits(TypedDict):
@@ -836,6 +913,21 @@ class AgentLoop:
                             checkpoint_payload(step=step),
                         )
                     response = controlled_provider.complete(request)
+                    from_text: tuple[ModelToolCall, ...] = ()
+                    if not response.tool_calls:
+                        from_text = recovered_tool_calls(
+                            response.content,
+                            (binding.declaration.name for binding in bindings),
+                            step=step,
+                        )
+                        if from_text:
+                            response = ModelResponse(
+                                content=response.content,
+                                tool_calls=from_text,
+                                finish_reason="tool_calls",
+                                usage=response.usage,
+                                reasoning=response.reasoning,
+                            )
                     trace_events.append(
                         {
                             "event": "agent_model_response",
@@ -843,6 +935,14 @@ class AgentLoop:
                             **asdict(response),
                         }
                     )
+                    if from_text:
+                        trace_events.append(
+                            {
+                                "event": "tool_calls_from_text",
+                                "step": step,
+                                "calls": [call.name for call in response.tool_calls],
+                            }
+                        )
                     if session is not None:
                         session.checkpoint(
                             "model_response",

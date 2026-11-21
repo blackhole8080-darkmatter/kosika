@@ -223,8 +223,7 @@ def _named(task: str) -> list[str]:
         if len(clean) <= 1 or clean in found:
             continue
         if any(
-            lowered.endswith(suffix) and len(clean) > len(suffix)
-            for suffix in SUFFIXES
+            lowered.endswith(suffix) and len(clean) > len(suffix) for suffix in SUFFIXES
         ):
             found.append(clean)
     return found
@@ -351,9 +350,7 @@ def _info(folder: Path, name: str) -> FileInfo | None:
     if size == 0:
         return FileInfo(path=name, language=_language(name), lines=0)
     if size > MAX_BYTES:
-        return FileInfo(
-            path=name, language=_language(name), lines=0, too_large=True
-        )
+        return FileInfo(path=name, language=_language(name), lines=0, too_large=True)
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -395,8 +392,10 @@ def build(folder: Path, *, max_files: int = MAX_FILES) -> Index:
         if not info.too_large:
             try:
                 index.heads[name] = (
-                    folder / name
-                ).read_text(encoding="utf-8", errors="replace")[:HEAD_CHARS].lower()
+                    (folder / name)
+                    .read_text(encoding="utf-8", errors="replace")[:HEAD_CHARS]
+                    .lower()
+                )
             except OSError:
                 index.heads[name] = ""
         for symbol in info.symbols:
@@ -529,10 +528,14 @@ def brief(
     ]
 
     lines = [f"Task: {_short(task.strip(), 300)}"]
+    # The folder is named, not addressed: every path a tool takes is already
+    # relative to it. A model shown a path here copies it into a call, which
+    # then cannot find the folder it is standing in.
     lines.append(
-        f"Folder: {index.folder} ({len(index)} files indexed; "
+        f"Folder: {Path(index.folder).name} ({len(index)} files indexed; "
         f"{sum(1 for f in index.files.values() if not f.is_test)} source files)"
     )
+    lines.append('Every path below and in every tool call is relative to ".".')
     if chosen:
         lines.append("")
         lines.append("Where this task lives, most likely first:")
@@ -606,7 +609,9 @@ def compact(
     middle = turns[len(head) : len(turns) - len(tail)] if tail else turns[len(head) :]
     note = [f"[left out: {len(middle)} earlier messages]"]
     for role, text in middle:
-        note.append(f"  {role}: {len(text)} characters, begins {_short(text.strip(), 60)!r}")
+        note.append(
+            f"  {role}: {len(text)} characters, begins {_short(text.strip(), 60)!r}"
+        )
     kept = head + [("system", "\n".join(note))] + tail
     total = sum(len(text) for _, text in kept)
     if total > budget and kept:
@@ -632,6 +637,4 @@ def compact(
 def as_json(index: Index, task: str, *, budget: int = 8000, most: int = 8) -> str:
     """The brief as JSON, for a program that would rather parse than read."""
 
-    return json.dumps(
-        brief(index, task, budget=budget, most=most).to_dict(), indent=2
-    )
+    return json.dumps(brief(index, task, budget=budget, most=most).to_dict(), indent=2)
