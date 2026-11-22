@@ -963,7 +963,7 @@ fn pack_for(path: Text) -> Text {
     return "JavaScript and TypeScript rules: const unless a name is reassigned, === not ==, import what you use from a path that exists, and tests with node:test and node:assert.\n"
   }
   if is_kosika(name) {
-    return "Kosika rules: every fn ends with return; a thinking step is only ever a workflow line; a test can reach nothing, so every model answer and every tool answer it needs is scripted with answers.\n"
+    return "Kosika rules: every fn ends with return; named arguments are separated by a comma, `slice(start: 0, end: 2)` and never `slice(start: 0 end: 2)`; a thinking step is only ever a workflow line; a test can reach nothing, so every model answer and every tool answer it needs is scripted with answers.\n"
   }
   return ""
 }
