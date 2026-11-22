@@ -1,0 +1,27 @@
+// Build 3000 words, split them, and add up their lengths.
+
+record Out { n: Number }
+
+fn churn(n: Number) -> Number {
+  var text = ""
+  var i = 0
+  while i < n {
+    text = text + "w" + i.to_text() + " "
+    i += 1
+  }
+  let words = text.split(" ")
+  var total = 0
+  for word in words {
+    total += word.length()
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = churn(n: 3000)
+  done = out_of(n: total)
+}

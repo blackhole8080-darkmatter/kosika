@@ -1,0 +1,26 @@
+// 20000 calls to a one-line function: what a call costs.
+
+record Out { n: Number }
+
+fn double(n: Number) -> Number {
+  return n * 2
+}
+
+fn churn(n: Number) -> Number {
+  var total = 0
+  var i = 0
+  while i < n {
+    total += double(n: i)
+    i += 1
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = churn(n: 20000)
+  done = out_of(n: total)
+}

@@ -1,0 +1,30 @@
+// Slice the tail off a 3000-item list fifty times: 150k elements copied.
+
+record Out { n: Number }
+
+fn churn(n: Number, rounds: Number) -> Number {
+  var items: Number[] = []
+  var i = 0
+  while i < n {
+    items = items.append(item: i)
+    i += 1
+  }
+  var total = 0
+  var r = 0
+  while r < rounds {
+    let kept = items.slice(start: 1, end: items.length())
+    total += kept.length()
+    items = kept
+    r += 1
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = churn(n: 3000, rounds: 50)
+  done = out_of(n: total)
+}

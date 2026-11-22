@@ -1,0 +1,22 @@
+// A nested loop: 120 by 120 is 14400 inner iterations.
+
+record Out { n: Number }
+
+fn churn(side: Number) -> Number {
+  var total = 0
+  for y in 0 until side {
+    for x in 0 until side {
+      total += x * y
+    }
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = churn(side: 120)
+  done = out_of(n: total)
+}

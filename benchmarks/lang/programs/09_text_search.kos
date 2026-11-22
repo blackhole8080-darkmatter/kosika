@@ -1,0 +1,30 @@
+// Search a text that grows to about 5000 characters, 1000 times.
+
+record Out { n: Number }
+
+fn churn(n: Number) -> Number {
+  var text = ""
+  var i = 0
+  while i < n {
+    text = text + "w" + i.to_text() + " "
+    i += 1
+  }
+  var found = 0
+  var j = 0
+  while j < n {
+    if text.contains("w" + j.to_text() + " ") {
+      found += 1
+    }
+    j += 1
+  }
+  return found
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = churn(n: 1000)
+  done = out_of(n: total)
+}

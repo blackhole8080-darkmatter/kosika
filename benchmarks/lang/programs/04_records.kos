@@ -1,0 +1,28 @@
+// Build 5000 two-field records, then read both fields back.
+
+record Point { x: Number, y: Number }
+record Out { n: Number }
+
+fn build(n: Number) -> Number {
+  var points: Point[] = []
+  var i = 0
+  while i < n {
+    let p: Point = {x: i, y: i + 1}
+    points = points.append(item: p)
+    i += 1
+  }
+  var total = 0
+  for point in points {
+    total += point.x + point.y
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = build(n: 5000)
+  done = out_of(n: total)
+}

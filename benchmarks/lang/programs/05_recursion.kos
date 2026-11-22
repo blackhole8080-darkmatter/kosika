@@ -1,0 +1,16 @@
+// fib(20) by naive recursion: 21891 calls.
+
+record Out { n: Number }
+
+fn fib(n: Number) -> Number recurse 24 {
+  return if n < 2 { n } else { fib(n: n - 1) + fib(n: n - 2) }
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = fib(n: 20)
+  done = out_of(n: total)
+}

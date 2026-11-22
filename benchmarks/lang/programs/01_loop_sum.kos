@@ -1,0 +1,22 @@
+// A while loop that adds every number to 30000.
+
+record Out { n: Number }
+
+fn sum_to(n: Number) -> Number {
+  var total = 0
+  var i = 1
+  while i <= n {
+    total += i
+    i += 1
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = sum_to(n: 30000)
+  done = out_of(n: total)
+}

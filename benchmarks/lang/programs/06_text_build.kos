@@ -1,0 +1,22 @@
+// Grow one text by concatenation 3000 times: 18M characters copied.
+
+record Out { n: Number }
+
+fn build(n: Number) -> Number {
+  var text = ""
+  var i = 0
+  while i < n {
+    text = text + "abcd"
+    i += 1
+  }
+  return text.length()
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = build(n: 3000)
+  done = out_of(n: total)
+}

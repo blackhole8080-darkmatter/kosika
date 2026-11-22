@@ -1,0 +1,26 @@
+// Build a list of 5000 numbers through append, then add them up.
+
+record Out { n: Number }
+
+fn build(n: Number) -> Number {
+  var items: Number[] = []
+  var i = 0
+  while i < n {
+    items = items.append(item: i)
+    i += 1
+  }
+  var total = 0
+  for item in items {
+    total += item
+  }
+  return total
+}
+
+fn out_of(n: Number) -> Out {
+  return {n: n}
+}
+
+workflow main() -> Out {
+  total = build(n: 5000)
+  done = out_of(n: total)
+}
