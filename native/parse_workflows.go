@@ -17,6 +17,11 @@ func (p *Parser) stringOrIdentifier() string {
 	return token.Value
 }
 
+// workflowBody is what a workflow body may hold, in the words a model can act
+// on: the rule, and the shape that replaces the branch it was trying to write
+// there. The reference engine says this word for word; see kosika/parser.py.
+const workflowBody = "; a workflow's body is steps only, `name = <one call>`, and the last step's value is the result: put the logic in a fn, `return if A { x } else if B { y } else { z }`"
+
 func notYetStep(token Token, what string) {
 	parseFail("kosika-native cannot run %s yet (at %d:%d); it runs steps that call a function, run a workflow, use a tool, or ask a model or an agent", what, token.Line, token.Column)
 }
@@ -159,7 +164,7 @@ func (p *Parser) parseWorkflow() *WorkflowDecl {
 			for !p.accept("}") {
 				if !p.atAssignment() && !p.atTypedStep() {
 					inner := p.current()
-					parseFail("Unexpected workflow item %s at %d:%d", quoted(inner.Value), inner.Line, inner.Column)
+					parseFail("Unexpected workflow item %s at %d:%d%s", quoted(inner.Value), inner.Line, inner.Column, workflowBody)
 				}
 				step := p.parseShortStep()
 				step.Group = groups
@@ -171,7 +176,7 @@ func (p *Parser) parseWorkflow() *WorkflowDecl {
 		case p.accept("budget"):
 			workflow.Budget = append(workflow.Budget, p.parseBudget()...)
 		default:
-			parseFail("Unexpected workflow item %s at %d:%d", quoted(token.Value), token.Line, token.Column)
+			parseFail("Unexpected workflow item %s at %d:%d%s", quoted(token.Value), token.Line, token.Column, workflowBody)
 		}
 	}
 	return workflow

@@ -1355,10 +1355,10 @@ class Parser:
                         token = self.current
                         raise ParseError(
                             f"Unexpected workflow item {token.value!r} at "
-                            f"{token.line}:{token.column}"
-                            "; a workflow step is one line `name = <one call>`,"
-                            " and the last step's value is the result, so put"
-                            " logic in a fn"
+                            f"{token.line}:{token.column}; a workflow's body is"
+                            " steps only, `name = <one call>`, and the last"
+                            " step's value is the result: put the logic in a"
+                            " fn, `return if A { x } else if B { y } else { z }`"
                         )
                     steps.append(replace(self.parse_short_step(), group=groups))
             elif self.accept("require"):
@@ -1370,9 +1370,10 @@ class Parser:
                 token = self.current
                 raise ParseError(
                     f"Unexpected workflow item {token.value!r} at "
-                    f"{token.line}:{token.column}"
-                    "; a workflow step is one line `name = <one call>`, and"
-                    " the last step's value is the result, so put logic in a fn"
+                    f"{token.line}:{token.column}; a workflow's body is steps"
+                    " only, `name = <one call>`, and the last step's value is"
+                    " the result: put the logic in a fn, `return if A { x } else"
+                    " if B { y } else { z }`"
                 )
         return WorkflowDecl(
             name,

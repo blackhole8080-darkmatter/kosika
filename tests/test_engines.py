@@ -250,6 +250,19 @@ class ParityTests(unittest.TestCase):
         self.assertIn("hello ada", reference)
 
 
+def refusal(text: str) -> str:
+    """The engine's own verdict, without the position the reference adds.
+
+    A Python interpreter may print a startup warning of its own, which is not
+    the engine's word about the program. The refusal is the line that says so;
+    the reference appends " (line N, column M)" from its diagnostics engine,
+    and the reason before it is what both engines must give alike.
+    """
+
+    lines = [line for line in text.splitlines() if line.startswith("Check failed:")]
+    return (lines[-1] if lines else text).split(" (line")[0].strip()
+
+
 @unittest.skipUnless(
     engines.native_binary(build=False) is not None, "the Go engine is not built"
 )
@@ -302,16 +315,34 @@ class CheckParityTests(unittest.TestCase):
         self.assertEqual(reference.returncode, 2)
         self.assertEqual(native.returncode, 2)
 
-        def refusal(text: str) -> str:
-            # A Python interpreter may print a startup warning of its own, which
-            # is not the engine's word about the program. The refusal is the
-            # line that says so; the reference adds " (line N, column M)" from
-            # its diagnostics engine, and the reason before it must match.
-            lines = [
-                line for line in text.splitlines() if line.startswith("Check failed:")
-            ]
-            return (lines[-1] if lines else text).split(" (line")[0].strip()
+        self.assertEqual(refusal(native.stderr), refusal(reference.stderr))
 
+    def test_both_engines_explain_a_workflow_body_the_same_way(self) -> None:
+        # A branch written inside a workflow is the refusal a coder model meets
+        # most: what follows the position is the whole of the help it gets, so
+        # an engine that stops at the position teaches less than the other.
+        native_command = engines.ENGINE_GO.command()
+        assert native_command is not None
+        source_text = (
+            "record Out { text: Text }\n"
+            "\n"
+            "workflow main() -> Out {\n"
+            "  if 1 > 0 {\n"
+            '    return {text: "yes"}\n'
+            "  }\n"
+            '  return {text: "no"}\n'
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "branch.kos"
+            source.write_text(source_text, encoding="utf-8")
+            reference_command = engines.ENGINE_PYTHON.command()
+            assert reference_command is not None
+            reference = self.run_engine(reference_command, "check", str(source))
+            native = self.run_engine(native_command, "check", str(source))
+        self.assertEqual(reference.returncode, 2)
+        self.assertEqual(native.returncode, 2)
+        self.assertIn("return if A { x } else if B { y } else { z }", native.stderr)
         self.assertEqual(refusal(native.stderr), refusal(reference.stderr))
 
 
