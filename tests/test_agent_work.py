@@ -4,11 +4,16 @@ when a step of that work fails — and then tells it why."""
 from __future__ import annotations
 
 import json
+import threading
+import time
 import unittest
 
+from kosika.agent import ApprovalRequiredError
 from kosika.checker import CheckError, check
-from kosika.model import ModelResponse, ScriptedModelProvider
+from kosika.controls import ControlledProvider, ExecutionError, ModelLimits
+from kosika.model import ModelProvider, ModelResponse, ScriptedModelProvider
 from kosika.parser import parse
+from kosika.runtime import _otherwise_takes
 from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
 
@@ -42,6 +47,107 @@ def refusal(source: str) -> str:
 
 def run(source: str) -> str:
     return to_text(run_tests(parse(source)))
+
+
+def answer(note: str) -> ModelResponse:
+    return ModelResponse(content=json.dumps({"ok": True, "note": note}))
+
+
+# The work reaches its model twice, so a spent budget is reached on the second
+# call; `guarded` writes the same two calls with `otherwise`, so one program
+# proves both sides of the rule.
+STOPS = """
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+model writer { input: Claim output: Verdict }
+model judge { input: Claim output: Verdict }
+
+fn pass(claim: Claim) -> Verdict {
+  return {ok: true note: "by code"}
+}
+
+workflow look(claim: Claim) -> Verdict {
+  first = use_model writer(text: claim.text)
+  second = use_model writer(text: claim.text)
+}
+
+agent verifier {
+  work: look
+  model: judge
+}
+
+workflow main(claim: Claim) -> Verdict {
+  answer = ask verifier(claim.text)
+}
+
+workflow guarded(claim: Claim) -> Verdict {
+  first = use_model writer(text: claim.text) otherwise pass(claim)
+  second = use_model writer(text: claim.text) otherwise pass(claim)
+}
+"""
+
+# A missing approval stops the work before any step of it runs, and both the
+# escalation and the fallback are never reached.
+APPROVAL = """
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+model judge { input: Claim output: Verdict }
+
+tool ledger {
+  source mcp "ledger"
+  operation: "write"
+  access: execute
+  input: Claim
+  output: Verdict
+}
+
+agent clerk {
+  can: [ledger]
+  cannot: []
+}
+
+workflow look(claim: Claim) -> Verdict {
+  require approval
+  saved = execute clerk.ledger(claim.text)
+}
+
+agent verifier {
+  work: look
+  model: judge
+}
+
+workflow main(claim: Claim) -> Verdict {
+  require approval
+  answer = ask verifier(claim.text)
+}
+"""
+
+
+def writer_that(limits: ModelLimits = ModelLimits()) -> ModelProvider:
+    return ControlledProvider(
+        ScriptedModelProvider([answer("one"), answer("two")]), limits
+    )
+
+
+def overdue() -> ModelProvider:
+    """A provider whose deadline has already passed.
+
+    The clock the control reads ticks every 15 ms on Windows, so a deadline of
+    a few microseconds would not have passed yet; this starts the clock a
+    second ago instead.
+    """
+
+    provider = writer_that(ModelLimits(deadline_seconds=0.5))
+    provider._start = time.monotonic() - 1.0
+    return provider
+
+
+def cancelled() -> ModelProvider:
+    stop = threading.Event()
+    stop.set()
+    return ControlledProvider(ScriptedModelProvider([answer("one")]), cancel=stop)
 
 
 class AgentWorkTests(unittest.TestCase):
@@ -84,6 +190,70 @@ workflow main(claim: Claim) -> Verdict {
             "Answer the question the work was asked.",
             asked,
         )
+
+    def stop_before_answering(
+        self,
+        source: str,
+        entry: str,
+        writer: ModelProvider | None,
+        error: type[BaseException],
+        code: str | None = None,
+    ) -> BaseException:
+        """Run an entry, and check that the model was never asked."""
+
+        program = parse(source)
+        check(program)
+        judge = ScriptedModelProvider([answer("from the model")])
+        bindings: dict[str, ModelProvider] = {"judge": judge}
+        if writer is not None:
+            bindings["writer"] = writer
+        with self.assertRaises(error) as raised:
+            run_workflow(
+                program,
+                entry,
+                None,
+                inputs={"claim": {"text": "a claim"}},
+                model_bindings=bindings,
+            )
+        if code is not None:
+            self.assertEqual(raised.exception.code, code)
+        self.assertEqual(judge.requests, [], "the model was asked anyway")
+        return raised.exception
+
+    def test_the_limits_otherwise_refuses_is_not_escalated(self) -> None:
+        stops = {
+            "budget": lambda: writer_that(ModelLimits(max_requests=1)),
+            "deadline": overdue,
+            "cancelled": cancelled,
+        }
+        for code, make in stops.items():
+            # `main` asks a work agent, so the stop reaches the escalation;
+            # `guarded` writes the same calls with `otherwise`.
+            for entry in ("main", "guarded"):
+                with self.subTest(stop=code, entry=entry):
+                    self.stop_before_answering(
+                        STOPS, entry, make(), ExecutionError, code
+                    )
+
+    def test_a_missing_approval_is_not_escalated(self) -> None:
+        # `otherwise` cannot be written on an execute tool at all ("a failed
+        # action may still have happened"), so only the escalation side has a
+        # run to check here.
+        stopped = self.stop_before_answering(APPROVAL, "main", None, PermissionError)
+        self.assertEqual(
+            str(stopped), "Workflow tool 'ledger' requires a verified approval record"
+        )
+
+    def test_the_rule_refuses_each_limit_by_name(self) -> None:
+        for stop in (
+            ExecutionError("budget", "spent"),
+            ExecutionError("deadline", "late"),
+            ExecutionError("cancelled", "stopped"),
+            ExecutionError("approval_required", "unapproved"),
+            ApprovalRequiredError("unapproved"),
+        ):
+            self.assertFalse(_otherwise_takes(stop), stop)
+        self.assertTrue(_otherwise_takes(ExecutionError("provider", "down")))
 
     def test_a_failing_work_with_no_model_fails_the_run(self) -> None:
         source = (
