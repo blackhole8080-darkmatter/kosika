@@ -49,16 +49,15 @@
       "timeout_seconds": 300
     },
     "coder": {
-      "id": "kosika-coder-v3-neutral:latest",
+      "id": "qwen2.5-coder:3b",
       "url": "http://127.0.0.1:11434/v1/chat/completions",
       "key": "",
-      "max_prompt_chars": 12000,
-      "timeout_seconds": 300,
-      "tries": 3,
+      "max_prompt_chars": 20000,
+      "timeout_seconds": 600,
+      "tries": 1,
       "extra": {
         "keep_alive": "30m"
-      },
-      "parallel": true
+      }
     }
   },
   "routes": {
@@ -80,6 +79,13 @@
       "coder",
       "small",
       "local"
+    ],
+    "local-first": [
+      "coder",
+      "strong",
+      "other",
+      "spare",
+      "spare2"
     ]
   },
   "quick_when": {

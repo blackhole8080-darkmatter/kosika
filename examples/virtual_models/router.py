@@ -107,6 +107,24 @@ class Router:
     def route(self, start: str) -> list[str]:
         return self.config["routes"][start]
 
+    def cloud_resting(self, start: str) -> bool:
+        """Whether every model that costs a key on this route is in a rest.
+
+        A day's allowance used up is not a burst: the route would spend a
+        round trip per cloud model being refused before it reached the one
+        on this computer, so a `local-first` route asks that one first.
+        """
+
+        if not self.config["routes"].get("local-first"):
+            return False
+        now = time.time()
+        for name in self.route(start):
+            if not self.config["models"][name].get("key"):
+                continue
+            if self.cool.get(name, 0) <= now:
+                return False
+        return True
+
     # ------------------------------------------------------------ checking
 
     @staticmethod
@@ -183,6 +201,8 @@ class Router:
 
     def answer(self, body: dict) -> tuple[int, dict]:
         start, why = self.difficulty(body)
+        if self.cloud_resting(start):
+            start, why = "local-first", why + "; every cloud model is resting"
         tried: list = []
         began = time.time()
         reply = self.attempt(body, start, tried)
