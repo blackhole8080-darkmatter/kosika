@@ -19,6 +19,14 @@ workflow guard(claim: Claim) -> Verdict {
   verdict = inspect(claim)
 }
 
+fn guess(claim: Claim) -> Verdict {
+  return {ok: false note: "too short, by code"}
+}
+
+workflow lenient(claim: Claim) -> Verdict {
+  verdict = inspect(claim) otherwise guess(claim)
+}
+
 workflow deep(claim: Claim) -> Verdict {
   verdict = call guard(claim)
 }
@@ -41,6 +49,10 @@ workflow deep_main(claim: Claim) -> Verdict {
   answer = ask deepness(claim.text)
 }
 
+workflow lenient_main(claim: Claim) -> Verdict {
+  answer = call lenient(claim)
+}
+
 test "while the work answers, the model is not asked" {
   answers judge: []
   r = main({text: "fine"})
@@ -52,6 +64,16 @@ test "a step of the work that fails hands the question to the model" {
   r = main({text: ""})
   expect r.note == "the model answered"
   expect r.ok
+}
+
+// `otherwise` and the escalation decide with one rule, so the same failure
+// that hands the step to its fallback is the one that asks the model.
+test "otherwise takes the failure the escalation takes" {
+  answers judge: [{ok: true note: "the model answered"}]
+  a = main({text: ""})
+  b = lenient_main({text: ""})
+  expect a.note == "the model answered"
+  expect b.note == "too short, by code"
 }
 
 // The failure the model is told about is the innermost one, even when the

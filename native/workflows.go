@@ -348,7 +348,7 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 func (r *run) workTrial(work *WorkflowDecl, inputs map[string]Value, depth int) (result Value, failure *RunError) {
 	defer func() {
 		if caught := recover(); caught != nil {
-			if problem, ok := caught.(*RunError); ok {
+			if problem := takesOtherwise(caught); problem != nil {
 				failure = problem
 				return
 			}
@@ -359,12 +359,23 @@ func (r *run) workTrial(work *WorkflowDecl, inputs map[string]Value, depth int) 
 	return result, nil
 }
 
+// takesOtherwise is whether a step's `otherwise` takes this stop — and so
+// whether an agent's model is asked in its stead: a failure of the work
+// itself. A spent budget, a deadline, a cancellation or a missing approval is
+// another kind of stop, raised as its own kind, and is never taken.
+func takesOtherwise(caught any) *RunError {
+	if problem, ok := caught.(*RunError); ok {
+		return problem
+	}
+	return nil
+}
+
 // attempt makes a step's call, or the one its match picks, and gives the
 // failure of the work instead of panicking with it.
 func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, depth int) (value Value, events []Value, failure *RunError, arguments *Record) {
 	defer func() {
 		if caught := recover(); caught != nil {
-			if problem, ok := caught.(*RunError); ok {
+			if problem := takesOtherwise(caught); problem != nil {
 				failure = problem
 				return
 			}

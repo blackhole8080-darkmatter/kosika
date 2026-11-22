@@ -1,4 +1,5 @@
 PASS  while the work answers, the model is not asked
 PASS  a step of the work that fails hands the question to the model
+PASS  otherwise takes the failure the escalation takes
 PASS  a failure below the work is the reason the model is asked
-3 passed, 0 failed
+4 passed, 0 failed

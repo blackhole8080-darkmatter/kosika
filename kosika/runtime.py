@@ -1752,6 +1752,19 @@ def _entry_point_error(program: Program, workflow_name: str) -> str:
     return f"Unknown workflow {workflow_name!r}"
 
 
+def _otherwise_takes(exc: BaseException) -> bool:
+    """Whether a step's `otherwise` takes this stop — and so whether an agent's
+    model is asked in the work's stead: a failure of the work itself. A budget,
+    a deadline, a cancellation or a missing approval is a limit of the run, and
+    is never taken; a provider failure or a journal mismatch is the work's."""
+
+    if isinstance(exc, ApprovalRequiredError):
+        return False
+    if isinstance(exc, ExecutionError):
+        return exc.code in {"checkpoint_mismatch", "provider"}
+    return True
+
+
 def _run_workflow(
     program: Program,
     workflow_name: str,
@@ -2341,10 +2354,8 @@ def _run_workflow(
                     bound = (model.provider or model.name) if model else ""
                     if model is None or bound not in providers:
                         raise
-                    if isinstance(exc, ApprovalRequiredError) or (
-                        isinstance(exc, ExecutionError)
-                        and exc.code not in {"checkpoint_mismatch", "provider"}
-                    ):
+                    # The rule a step's `otherwise` uses, not a copy of it.
+                    if not _otherwise_takes(exc):
                         raise
                     reason = str(exc)
                     result, _reply = _ask_with_votes(
@@ -2976,7 +2987,7 @@ def _run_workflow(
             # `otherwise`: a recoverable failure hands the step to its
             # fallback call. Stops that are not failures of the work itself
             # (budgets, deadlines, cancellation, missing approval) never do.
-            if step.fallback is None or isinstance(exc, ApprovalRequiredError):
+            if step.fallback is None or not _otherwise_takes(exc):
                 raise
             fallback_step = dataclass_replace(
                 step,
@@ -2993,12 +3004,9 @@ def _run_workflow(
             if isinstance(exc, ExecutionError):
                 # On resume, a step its fallback completed earlier is stored
                 # under the fallback's arguments, so look it up that way.
-                # A provider failure is the model's, not the program's: the
-                # step may still answer with its `otherwise`. Budgets,
-                # deadlines, cancellation and missing approvals still stop
-                # the run, because those are the limits of the whole.
-                if exc.code not in {"checkpoint_mismatch", "provider"}:
-                    raise
+                # A provider failure is the model's, not the program's, so the
+                # step may still answer with its `otherwise`; what the
+                # provider said is kept below.
                 del events[events_before:]
                 # The step's own events go so that a resume replays it, but
                 # what the provider said is the only explanation there is:
