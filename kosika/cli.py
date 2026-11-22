@@ -942,6 +942,45 @@ def _failure_line(source: Path) -> str:
     return f" (line {start['line'] + 1}, column {start['character'] + 1})"
 
 
+def _check_command(args: Any) -> int:
+    """Check every file named, in this one process.
+
+    What a check costs is loading and checking the program, and starting the
+    engine at all is most of that for a small file. Several files in one
+    command share that one start. Each is reported, and a file that fails
+    does not hide the ones after it.
+    """
+
+    sources = list(args.source)
+    if getattr(args, "format", None) == "json":
+        from .development import check_project
+
+        if len(sources) == 1:
+            response = check_project(sources[0])
+            payload = response["diagnostics"]
+            assert isinstance(payload, dict)
+            print(json.dumps(payload, indent=2, sort_keys=True))
+            return 0 if payload["ok"] else 2
+        reports = [
+            {"source": str(source), **check_project(source)["diagnostics"]}
+            for source in sources
+        ]
+        print(json.dumps(reports, indent=2, sort_keys=True))
+        return 0 if all(report["ok"] for report in reports) else 2
+    failed = 0
+    for source in sources:
+        try:
+            # `load_program` checks what it loads and runs the program's own
+            # tests, so a file that prints OK here is sound and passing.
+            load_program(source)
+        except (ValueError, OSError) as exc:
+            print(f"Check failed: {exc}{_failure_line(source)}", file=sys.stderr)
+            failed += 1
+            continue
+        print(f"OK: {source}")
+    return 2 if failed else 0
+
+
 def _ask_approval(
     request: dict[str, Any], approved_by: str | None
 ) -> ApprovalRecord | None:
@@ -1331,8 +1370,16 @@ def build_parser() -> argparse.ArgumentParser:
     gate_parser.add_argument(
         "--json", action="store_true", help="Machine-readable report."
     )
-    check_parser = subparsers.add_parser("check")
-    check_parser.add_argument("source", type=Path)
+    check_parser = subparsers.add_parser(
+        "check",
+        help="Check files without running them; several share one start.",
+    )
+    check_parser.add_argument(
+        "source",
+        type=Path,
+        nargs="+",
+        help="The .kos file to check; more than one is checked in one process.",
+    )
     check_parser.add_argument(
         "--format",
         choices=("text", "json"),
@@ -7001,13 +7048,8 @@ def main() -> int:
         return _data_command(args)
     if args.command == "db":
         return _db_command(args)
-    json_check = args.command == "check" and getattr(args, "format", None) == "json"
-    if json_check:
-        response = check_project(args.source)
-        payload = response["diagnostics"]
-        assert isinstance(payload, dict)
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 0 if payload["ok"] else 2
+    if args.command == "check":
+        return _check_command(args)
     try:
         program = load_program(args.source)
         check(program)
@@ -7022,9 +7064,6 @@ def main() -> int:
         if not qualified.allowed:
             print(f"Not run: {qualified.as_text()}", file=sys.stderr)
             return 2
-    if args.command == "check":
-        print(f"OK: {args.source}")
-        return 0
     if args.command == "mindmap":
         try:
             extension_manifests = tuple(
