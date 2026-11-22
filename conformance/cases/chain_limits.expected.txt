@@ -1,0 +1,2 @@
+PASS  a chain with approval and a budget runs each stage in turn
+1 passed, 0 failed

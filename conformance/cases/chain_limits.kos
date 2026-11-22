@@ -1,0 +1,40 @@
+// Conformance: a chain takes the workflow's `require approval` and `budget`,
+// so a pipeline over workflows that need approval needs approval itself.
+
+record Ask { text: Text }
+record Tagged { tag: Text }
+record Reply { tag: Text words: Number }
+
+model tagger {
+  input: Ask
+  output: Tagged
+}
+
+model writer {
+  input: Tagged
+  output: Reply
+}
+
+workflow tag(ask: Ask) -> Tagged {
+  require approval
+  out = use_model tagger(text: ask.text)
+}
+
+workflow write(tagged: Tagged) -> Reply {
+  out = use_model writer(tag: tagged.tag)
+}
+
+chain triage(ask: Ask) -> Reply {
+  require approval
+  budget 2 model calls, 30 seconds
+  tag
+  write
+}
+
+test "a chain with approval and a budget runs each stage in turn" {
+  answers tagger: [{tag: "billing"}]
+  answers writer: [{tag: "billing", words: 2}]
+  r = triage({text: "charged twice"})
+  expect r.tag == "billing"
+  expect r.words == 2
+}

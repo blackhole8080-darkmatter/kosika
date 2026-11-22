@@ -1,0 +1,3 @@
+PASS  an imported chain runs like a workflow
+PASS  a workflow calls an imported chain
+2 passed, 0 failed

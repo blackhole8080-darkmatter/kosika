@@ -17,10 +17,11 @@ func (p *Parser) parseChain() *WorkflowDecl {
 	p.expect("->")
 	chain.Out = p.identifier()
 	p.expect("{")
-	var stages []string
+	previous := parameter
+	seen := map[string]int{}
 	for !p.accept("}") {
 		// `a -> b`: the arrow may be written between two names, or the
-		// names may simply be one a line.
+		// names may simply be one per line.
 		if p.accept("->") {
 			continue
 		}
@@ -31,32 +32,28 @@ func (p *Parser) parseChain() *WorkflowDecl {
 		case p.accept("budget"):
 			chain.Budget = append(chain.Budget, p.parseBudget()...)
 		case p.current().Kind == "IDENT":
-			stages = append(stages, p.identifier())
+			// A workflow named twice runs twice, so its second step needs a
+			// name of its own.
+			stage := p.identifier()
+			seen[stage]++
+			binding := stage
+			if seen[stage] > 1 {
+				binding = fmt.Sprintf("%s%d", stage, seen[stage])
+			}
+			chain.Steps = append(chain.Steps, &Step{
+				Name:    binding,
+				Call:    &StepCall{Kind: "workflow", Name: stage, Args: []Arg{{"", &VarExpr{previous}}}},
+				Binding: binding,
+				Return:  binding,
+			})
+			previous = binding
 		default:
 			token := p.current()
-			parseFail("Unexpected chain item %s at %d:%d; a chain lists the workflows it runs, in order, one name a line, and the value of each fills the next one's input", quoted(token.Value), token.Line, token.Column)
+			parseFail("Unexpected chain item %s at %d:%d; a chain lists the workflows it runs, in order, one name per line, and the value of each fills the next one's input", quoted(token.Value), token.Line, token.Column)
 		}
 	}
-	if len(stages) == 0 {
+	if len(chain.Steps) == 0 {
 		parseFail("Chain %s has no steps: list the workflows it runs, in order, and the value of each fills the next one's input", pyRepr(chain.Name))
-	}
-	previous := parameter
-	seen := map[string]int{}
-	for _, stage := range stages {
-		// A workflow named twice runs twice, so its second step needs a name
-		// of its own.
-		seen[stage]++
-		binding := stage
-		if seen[stage] > 1 {
-			binding = fmt.Sprintf("%s%d", stage, seen[stage])
-		}
-		chain.Steps = append(chain.Steps, &Step{
-			Name:    binding,
-			Call:    &StepCall{Kind: "workflow", Name: stage, Args: []Arg{{"", &VarExpr{previous}}}},
-			Binding: binding,
-			Return:  binding,
-		})
-		previous = binding
 	}
 	return chain
 }

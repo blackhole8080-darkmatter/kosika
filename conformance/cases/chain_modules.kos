@@ -1,0 +1,27 @@
+// Conformance: a chain crosses a module boundary as the workflow it is, so
+// an import brings it in and calls it like any other.
+
+import "lib/pipelines.kos"
+
+record Narration { n: Number text: Text }
+
+fn narrate(shown: Shown) -> Narration {
+  return {n: shown.n, text: shown.text}
+}
+
+workflow main(seed: Seed) -> Narration {
+  done = call grow(seed)
+  out  = narrate(done)
+}
+
+test "an imported chain runs like a workflow" {
+  r = grow({n: 2})
+  expect r.n == 4
+  expect r.text == "big"
+}
+
+test "a workflow calls an imported chain" {
+  r = main({n: 1})
+  expect r.n == 2
+  expect r.text == "small"
+}

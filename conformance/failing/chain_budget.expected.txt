@@ -1,0 +1,3 @@
+FAIL  a chain's budget stops its second stage
+      line 35: model calls budget exceeds 1
+0 passed, 1 failed

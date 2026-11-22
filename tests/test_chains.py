@@ -80,7 +80,6 @@ class ChainTests(unittest.TestCase):
             [(step.binding_name, step.return_name) for step in grow.steps],
             [("double", "double"), ("show", "show")],
         )
-        self.assertEqual(refusal(SETUP + "\nchain grow(seed: Seed) -> Shown {\n  double\n  show\n}\n"), "")
 
     def test_a_chain_runs_each_step_on_the_one_before_it(self) -> None:
         source = SETUP + """

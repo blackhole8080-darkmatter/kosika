@@ -1535,11 +1535,11 @@ call = identifier "(" named-arguments ")"                 (* function *)
   checks any workflow call, so a step whose input is not what the step before
   it returns is refused by name. A chain declares its own input and output, so
   the workflows it names may be written after it. It may write `->` between
-  names or one name a line, may name a workflow twice (the second step is
-  named `a2`, `a3`, … and receives the first one's result), and takes the
-  same `require approval` and `budget` lines as a workflow. Because it is a
-  workflow, it can be called, exported, run on its own, traced, and nested
-  like any other.
+  names or one name per line, may name a workflow twice (the second step is
+  named `a2`, `a3`, … and runs on the step before it like any other), and
+  takes the same `require approval` and `budget` lines as a workflow. Because
+  it is a workflow, it can be called, exported, traced and nested like any
+  other.
 - A workflow contains at least one uniquely named step.
 - Steps execute sequentially. Each step binds exactly one result and returns
   that same binding; later steps may use earlier bindings.

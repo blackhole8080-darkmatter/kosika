@@ -1,0 +1,29 @@
+// Pipelines, for chain_modules.kos: a chain is exported like the workflow it
+// is, and the stages it names stay private to this file.
+
+export [Seed, Shown, grow]
+
+record Seed { n: Number }
+record Doubled { n: Number }
+record Shown { n: Number text: Text }
+
+fn doubling(seed: Seed) -> Doubled {
+  return {n: seed.n * 2}
+}
+
+fn showing(doubled: Doubled) -> Shown {
+  return {n: doubled.n, text: if doubled.n > 3 { "big" } else { "small" }}
+}
+
+workflow double(seed: Seed) -> Doubled {
+  out = doubling(seed)
+}
+
+workflow show(doubled: Doubled) -> Shown {
+  out = showing(doubled)
+}
+
+chain grow(seed: Seed) -> Shown {
+  double
+  show
+}

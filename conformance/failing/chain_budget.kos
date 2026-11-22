@@ -1,0 +1,37 @@
+// Conformance: a chain's budget is the workflow's, so it stops the pipeline
+// wherever the next model call would pass it.
+
+record Ask { text: Text }
+record Tagged { tag: Text }
+record Reply { tag: Text }
+
+model tagger {
+  input: Ask
+  output: Tagged
+}
+
+model writer {
+  input: Tagged
+  output: Reply
+}
+
+workflow tag(ask: Ask) -> Tagged {
+  out = use_model tagger(text: ask.text)
+}
+
+workflow write(tagged: Tagged) -> Reply {
+  out = use_model writer(tag: tagged.tag)
+}
+
+chain spend(ask: Ask) -> Reply {
+  budget 1 model calls
+  tag
+  write
+}
+
+test "a chain's budget stops its second stage" {
+  answers tagger: [{tag: "billing"}]
+  answers writer: [{tag: "billing"}]
+  r = spend({text: "charged twice"})
+  expect r.tag == "billing"
+}

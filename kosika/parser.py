@@ -1433,12 +1433,14 @@ class Parser:
         self.expect("->")
         output_type = self.identifier()
         self.expect("{")
-        stages: list[str] = []
+        steps: list[Step] = []
         approval_required = False
         budget: list[tuple[str, int | float]] = []
+        previous = parameter_name
+        seen: dict[str, int] = {}
         while not self.accept("}"):
             # `a -> b`: the arrow may be written between two names, or the
-            # names may simply be one a line.
+            # names may simply be one per line.
             if self.accept("->"):
                 continue
             if self.accept("require"):
@@ -1447,38 +1449,34 @@ class Parser:
             elif self.accept("budget"):
                 budget.extend(self.parse_budget())
             elif self.current.kind == "IDENT":
-                stages.append(self.identifier())
+                # A workflow named twice runs twice, so its second step needs
+                # a name of its own.
+                stage = self.identifier()
+                seen[stage] = seen.get(stage, 0) + 1
+                binding = stage if seen[stage] == 1 else f"{stage}{seen[stage]}"
+                steps.append(
+                    Step(
+                        binding,
+                        WorkflowCall(stage, (("", VariableExpr(previous)),)),
+                        binding,
+                        None,
+                        binding,
+                    )
+                )
+                previous = binding
             else:
                 token = self.current
                 raise ParseError(
                     f"Unexpected chain item {token.value!r} at "
                     f"{token.line}:{token.column}; a chain lists the workflows"
-                    " it runs, in order, one name a line, and the value of each"
-                    " fills the next one's input"
+                    " it runs, in order, one name per line, and the value of"
+                    " each fills the next one's input"
                 )
-        if not stages:
+        if not steps:
             raise ParseError(
                 f"Chain {name!r} has no steps: list the workflows it runs, in"
                 " order, and the value of each fills the next one's input"
             )
-        steps: list[Step] = []
-        previous = parameter_name
-        seen: dict[str, int] = {}
-        for stage in stages:
-            # A workflow named twice runs twice, so its second step needs a
-            # name of its own.
-            seen[stage] = seen.get(stage, 0) + 1
-            binding = stage if seen[stage] == 1 else f"{stage}{seen[stage]}"
-            steps.append(
-                Step(
-                    binding,
-                    WorkflowCall(stage, (("", VariableExpr(previous)),)),
-                    binding,
-                    None,
-                    binding,
-                )
-            )
-            previous = binding
         return WorkflowDecl(
             name,
             output_type,

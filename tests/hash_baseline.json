@@ -7,6 +7,14 @@
   "1057edee8ece2f1b9e9c6c7bd9b50d49f9b25ecaccfe8f5f9a9bdcdf865d30b1",
   "79c1cd40dd66864a7323e07cd0458ec06ab50052e22516beaf083e0006719682"
  ],
+ "conformance/cases/chain_limits.kos": [
+  "7d9b2d9a64de54f874bed18a99fef8f93bbcecb56493f32b256dc39a06dbb4a9",
+  "a59f041dcae69e2f89f13a5c8e0dbc6e98a4e285bed5b8c2fea470b8727a9a85"
+ ],
+ "conformance/cases/chain_modules.kos": [
+  "389ab0360c2458500374c33ff11fae60f207694588fc53516281176d095601a4",
+  "ca1a10cde98dc403eddcaf4b68f1811ae98e6fffe5f81c43bd240fc60bf36a54"
+ ],
  "conformance/cases/choice_modules.kos": [
   "17dd28931701354d7084c39a28eaa7245360e81206c1e735c4537293499e52e3",
   "b0dfa81dda6ae25cc2c3c2b338f335b1b3c0dfe3299a1cbdd5fc9a83fc46ff6a"
@@ -54,6 +62,10 @@
  "conformance/cases/lib/labels.kos": [
   "2fc9c4a1bb3b0e02924ef645d82ab67e674a79c8b2984b59e40547a248387887",
   "c5c849c73946abdb7fd2498528bac3e91ed5bd2b6d86450adf49b6f350ac33ec"
+ ],
+ "conformance/cases/lib/pipelines.kos": [
+  "697dc099e3bd82be9cbdf1b068c93ab265606ee75c8ffc3be410fc6449407c55",
+  "1983c10f23846233af14bf779d629a1144670d07c204e09bc497d5091d11f944"
  ],
  "conformance/cases/lib/shapes.kos": [
   "05e9f852053060f8dac0bc413d7f4b9a7051314e8c55a17658d2c78287bdcc5e",
@@ -174,6 +186,10 @@
  "conformance/failing/agents.kos": [
   "ae039b98ed284b99e2744dcec6c94836343f8e846a5685c0a340fd2cdb0f8380",
   "57acb4cecb832d74d0a9cf93b2467d14b08486d59f6500c25efc20d3574b8cee"
+ ],
+ "conformance/failing/chain_budget.kos": [
+  "e5c94b50fcd3dce1df5c189fd482e010444b0bac53e22b2ed23cee5dc194ec63",
+  "37fe8202a85f3b8c2ec29f05a5cb61b9c1bdb62cfd1887085af8796a945419c0"
  ],
  "conformance/failing/ensures_failed.kos": [
   "ddf129778d4e935d66807be58f76930ec7d525642d8e9d207686392573f42e3d",
