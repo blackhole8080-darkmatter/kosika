@@ -14,6 +14,18 @@ every keystroke, and execution is what a program pays. The floor — starting
 an engine at all — is printed once, and the ratios at the bottom take it off
 so they compare interpreters rather than launchers.
 
+That floor is most of the `check` column. Measured in one process, loading and
+checking a program is milliseconds: 2 ms for a twenty-line program, 36 ms for a
+356-line one, and ~440 ms for the 4,277-line `examples/agents/coder/main.kos`.
+Parsing is the largest single step of that (170–400 ms of the same file, best of
+three, on a machine whose timing swings with the load); by profile share, sugar
+lowering is ~36% and checking ~11%. Spawned as a process the same check costs
+~1.9 s, because this machine needs 0.4–1.6 s to start Python and another ~0.44 s
+to import `kosika.cli`. So the `check` column is mostly the launcher, not the
+checker — and a checked-AST cache keyed on content would save at most the parse
+of an unchanged file: the largest step of a real check, but nothing at all after
+an edit. What pays instead is not starting a process per file.
+
 The ten programs, in the order they run:
 
 | program | what it costs |
