@@ -988,6 +988,7 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "group": (0,),
     "default": (False,),
     "default_value": (None,),
+    "private": (False,),
     "more_models": ((), []),
     "budget": ((), []),
     "capped": (False,),

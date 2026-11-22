@@ -1,0 +1,115 @@
+// Graph theory in Kosika: a graph is a record of edges, and traversal,
+// reachability and distance are plain functions over it. Depth-first search
+// recurses and says so; breadth-first search walks a queue by index, so no
+// list is ever popped from the front.
+
+record Edge { from: Text  to: Text }
+record Graph { edges: Edge[] }
+record Distance { node: Text  steps: Number }
+
+fn neighbours(graph: Graph, node: Text) -> Text[] {
+  var found: Text[] = []
+  for edge in graph.edges {
+    if edge.from == node and not found.contains(edge.to) {
+      found = found.append(edge.to)
+    }
+  }
+  return found
+}
+
+// Breadth-first: the queue is a list read by index, so each node is visited
+// once and the walk costs one pass over the edges per node.
+fn bfs(graph: Graph, start: Text) -> Text[] {
+  var queue: Text[] = [start]
+  var seen: Text[] = []
+  var next = 0
+  while next < queue.length() {
+    let node = queue[next]
+    next += 1
+    if not seen.contains(node) {
+      seen = seen.append(node)
+      for neighbour in neighbours(graph, node) {
+        if not seen.contains(neighbour) { queue = queue.append(neighbour) }
+      }
+    }
+  }
+  return seen
+}
+
+// Depth-first: follows one edge as far as it goes before trying the next.
+fn dfs(graph: Graph, node: Text, seen: Text[]) -> Text[] recurse 64 {
+  if seen.contains(node) { return seen }
+  var walked = seen.append(node)
+  for neighbour in neighbours(graph, node) {
+    walked = dfs(graph, neighbour, walked)
+  }
+  return walked
+}
+
+fn visited(walk: Distance[], node: Text) -> Bool {
+  for one in walk {
+    if one.node == node { return true }
+  }
+  return false
+}
+
+// How many edges each reachable node is from the start.
+fn distances(graph: Graph, start: Text) -> Distance[] {
+  var found: Distance[] = [{node: start, steps: 0}]
+  var next = 0
+  while next < found.length() {
+    let here = found[next]
+    next += 1
+    for neighbour in neighbours(graph, here.node) {
+      if not visited(found, neighbour) {
+        found = found.append({node: neighbour, steps: here.steps + 1})
+      }
+    }
+  }
+  return found
+}
+
+fn steps_to(walk: Distance[], node: Text) -> Number {
+  for one in walk {
+    if one.node == node { return one.steps }
+  }
+  return 0 - 1
+}
+
+fn reachable(graph: Graph, start: Text, target: Text) -> Bool {
+  return bfs(graph, start).contains(target)
+}
+
+test "breadth-first visits by distance from the start" {
+  graph: Graph = {edges: [
+    {from: "a", to: "b"}, {from: "a", to: "c"},
+    {from: "b", to: "d"}, {from: "c", to: "d"}, {from: "d", to: "e"}
+  ]}
+  expect bfs(graph, "a") == ["a", "b", "c", "d", "e"]
+}
+
+test "depth-first follows one path to its end first" {
+  graph: Graph = {edges: [
+    {from: "a", to: "b"}, {from: "a", to: "c"},
+    {from: "b", to: "d"}, {from: "c", to: "d"}
+  ]}
+  expect dfs(graph, "a", []) == ["a", "b", "d", "c"]
+}
+
+test "distance counts the edges, and an unreachable node is not there" {
+  graph: Graph = {edges: [
+    {from: "a", to: "b"}, {from: "b", to: "c"}, {from: "x", to: "y"}
+  ]}
+  walk = distances(graph, "a")
+  expect steps_to(walk, "a") == 0
+  expect steps_to(walk, "c") == 2
+  expect steps_to(walk, "y") == 0 - 1
+  expect reachable(graph, "a", "c")
+  expect not reachable(graph, "c", "x")
+}
+
+test "an empty graph reaches only where it starts" {
+  graph: Graph = {edges: []}
+  expect bfs(graph, "a") == ["a"]
+  expect reachable(graph, "a", "b") == false
+}

@@ -91,6 +91,10 @@
   "138dcd55589f8f55433b7a739fde82134182f18752faefacbf0bbeada28ee612",
   "468658213efc0935eccebf2e907d124bc6f524ba9ab41d60e0bae653f874d77d"
  ],
+ "conformance/cases/private_fields.kos": [
+  "a67f7a9e143d350cba8c2305398d242d508b23ad894d146ea8abdf686c0ed82f",
+  "ea0789fb37b22fa45146700930f663d95c1d9b26b9acde1a108a87bb735e4d6d"
+ ],
  "conformance/cases/records.kos": [
   "8da2190162cdcc830224c4b5812569d8de42348322b0f23233778387052a1fd5",
   "530be07cb6e4c6139edb5ecef46d06e07d6f92c0cc014060b7146aba96258c86"
@@ -219,9 +223,13 @@
   "607a7bde53fcee55377540298797a411a85ecf6c24ba9cc96544b179bedf7874",
   "cc94c886203d7e5466c11159b75cef9c61ca9f1edbc66df8f8eb03dec4fff715"
  ],
+ "examples/agents/coder/daily/develop.kos": [
+  "94267311f86266615df0781f10bc32c1293558ddae8dcd181c8046978672f8df",
+  "4ff9e14238ff706af69e586c37c74ffcfd47ed454edf98d57ac23774d00963ac"
+ ],
  "examples/agents/coder/main.kos": [
-  "731cbbdd21f0331fbec20151746e75986cce329a73bd029f7c429faded250d70",
-  "8da3c672f7cebe2e6226ff95aa210ee364cbdf7d43244f3bd7717de6ce7d7487"
+  "a7a0e51559b81fe64321760e1819aea6321a6f348b701d6bac8decf73b04a53d",
+  "a211fb5ebd1b48cf40afcf5a94f326cb013ae35df8da7dbde12f26618bdaaa52"
  ],
  "examples/agents/companion/main.kos": [
   "47c899942cc1d76bedeaecded6fd1bcda277297c3282579efc70b93e83aa0701",
@@ -294,6 +302,26 @@
  "examples/agents/gatherer/main.kos": [
   "30fd2b4639ca2f6bacdc549b5a8dfad67299b9828dcf9e0ce4916d4ea874e6cb",
   "5527cd5a0b05fb60b9e013e50ce350fd659c3d982cecf32770c7b056b7f10ba0"
+ ],
+ "examples/agents/hands/board.kos": [
+  "59e0ade70d8f3ee6c893a633b3fd555888b8c7a911cf762368376bdc3bc49097",
+  "785e9c1ffe8c142a472df86c49e2e9e2791b21851fcf3a1edc805a5db2a0bbb5"
+ ],
+ "examples/agents/hands/browse.kos": [
+  "19113672cc2b5cbe83212735709c92c9463a1c7f4d68950efe1653436ad103b9",
+  "eddf16bb9d04920681c6c9794e3b7269846b1df6a5bded3309e9c3495cc3e8cf"
+ ],
+ "examples/agents/hands/cursor.kos": [
+  "b774e924bd4a225d49cfe59b92b93d257ba7f2f53919445e82ae7c7f161017a2",
+  "a06f75531a181ebd66968efe1e90f399cd6ed0d7652f93a7ab39f1b226daef05"
+ ],
+ "examples/agents/hands/main.kos": [
+  "29d06db4d9393a4854d88c7beef94f54d751b5d1cccd433a314a052c5db75ed1",
+  "deb200b8f1ce4a41a5910b8e0887e51ab5eb374d8a402165b17414d91c40fc03"
+ ],
+ "examples/agents/hands/pointer_look.kos": [
+  "a2c361ddf609cd7eff60ff924ce845adb68e1ce30626d0103c8f8e5bc4090008",
+  "08318113d34fa8ea6edcd0e129e9f6f6831c13a4bba7de49132eed3895dabd89"
  ],
  "examples/agents/ideas/main.kos": [
   "1f17f17db4fc1dab4f07cfa34058d08a255b9587b9d60fad8c256c6d1bed88eb",
@@ -443,6 +471,18 @@
   "1e30c6f2439d23a9d39fc95a0e33f05153ca74c70362c2a3b0e811f8e79389fa",
   "b94bde8b18166c766e62ca1ba6a257ca30219bb5f20e30fe0bfa8ae7977738a1"
  ],
+ "examples/games/blackjack.kos": [
+  "16fe866ae283387c3ec2d9b8bfcc02d07121037e196a9f388ba0e8bd5a286450",
+  "4b4aaa5d6de8d8185580a1a42b88b13eb039c517489ce857b9934c2005bdb5a3"
+ ],
+ "examples/games/demo.kos": [
+  "6fc6f7add1e11b0d7a884ffeee68221b228d5ffbce6625455e1c736479d6596d",
+  "88a0d8242c13c930e99dda950e9493857145e99e69f3462260df43b31b2071c7"
+ ],
+ "examples/graphs.kos": [
+  "4ebd4ece2c9247e9e638d9ee7393eca0b07b7feecab8c4ccfed28a2d7f0cfff8",
+  "8f9905f5f280fdf2001e81de5bc29eb5af0a07f2843f89ec05746f55a22d5b02"
+ ],
  "examples/hello_world.kos": [
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
   "f2755df280ceca4570aa5079a14ac8cca78e36c74309f270ae2c3164bd385668"
@@ -486,6 +526,10 @@
  "examples/nested_functions.kos": [
   "1c2979d9deac627231eb340f8438170f8302e2f4551ef9c1c690accd76c063ea",
   "6bce86b605eff26bea4fd1a4f972e194fa2144cfe80689ecb45f9313e71e8305"
+ ],
+ "examples/oop/figures.kos": [
+  "89a8ef88b044f702e80926823446023e764f412462504ad69bd63bdeb94a3de4",
+  "8c777c00780f35246cc8a209fe6ca45ef0b9a8360605d3e0d65560d4ad893a28"
  ],
  "examples/pure_function.kos": [
   "df93f3549dc13750a552dbaad2a96a53ae79d3884c831d44889e5cf8022f8792",
@@ -555,9 +599,29 @@
   "dd2d09937fbe9fff40c87e3f5ffedc2b0a01db01c03e2ec607e767ad0acd5093",
   "5f4eb145bc984f885512099e9c485ed305a872b63a1c957c919eaab07fa3b8e4"
  ],
+ "examples/virtual_models/choose.kos": [
+  "dd77c567d1c451f75aa40b19334eb6d1abf25de467f39f480e33b6e1b8f9efaf",
+  "7baf329e688200d83b901e0029d9696ef4b7aaad8ad896dd92b3fee3bc5c47ed"
+ ],
+ "examples/virtual_models/code_ranker/ranker.kos": [
+  "f744dded25e182cd726e9bf68295ebfeb2ea05a1df0862612da44c9dacb36dd2",
+  "109235a9c0711305889dd249bc68412582153224e7cf633d96798c58c7cc6ff0"
+ ],
+ "examples/virtual_models/sample_artifact.kos": [
+  "237d7f54832e0bbf622a42c091f3ec8086a163361fd99e1832bf1ac1404a7afe",
+  "19ab8f547a4ae834d29a8298234f12bfbfb7fdf18bf4b422df91831bff155211"
+ ],
+ "examples/virtual_models/tiny_char_model.kos": [
+  "6886e95b89d8d2e21ba5b3a38140e2045336ad1498876b2c9077dada87c6e1a7",
+  "820b4341dd6af8f4cba9ae9b0b4c90028ddd623159f9b1be7b1f3d60211fdfb6"
+ ],
  "kosika/std/algorithms.kos": [
   "b67f3ee39e9661011eddd954f4d3811889bf8961c6b127d286f3a4d58a968b3a",
   "90faf9066efa59ae6552cc11415b3a87ae9329927e60c9ce0d3c6fac4ba875ca"
+ ],
+ "kosika/std/artifact_call.kos": [
+  "357580d2d23aca6ba111a2b17e482891a56cf9d55b0f84cc9cf77fdae95b8c60",
+  "30df4f6e1623ccddd2b2b557b074cbae68238aa120d95f31e1be20ef0c7274b3"
  ],
  "kosika/std/brain.kos": [
   "1ea80de8aa66ed57d5f65cc087a51a89fcb84f81d58faf1270af6bd416ca3aae",
@@ -570,6 +634,10 @@
  "kosika/std/designs.kos": [
   "21e3a2a37bb7999c146bb561b165fb43d3c735b8e18ea2a7ab0bfc2bb5332515",
   "704d53beee15463cc3b0ca6a27d20e1115c9272f4ae324b310d13ab5e689b57b"
+ ],
+ "kosika/std/designs_3d.kos": [
+  "e9fc00f7029177eb0022a4df7179f2d895511575f56fdaf7740969003fa32cfb",
+  "77aaa35eb5d16873088ade837e48d582b148c5f635bf7217ea4ad30f91d8cda0"
  ],
  "kosika/std/designs_anim.kos": [
   "000ce9d30546c4a39b6900881affeba427bf47391743ff970e875aabcffb16b2",
@@ -619,9 +687,21 @@
   "3d86cd25fed8dfce518f2508bc9e7e0b87db7d305c7d5637b48ae4bef5c3ed92",
   "414b631e0a040f9f3f536a376ed05d54b0cee54f282de6f0c281e67e8491f6d4"
  ],
+ "kosika/std/layers.kos": [
+  "febf975b5f6affd4539144fc31a81b422b3d274c2a83cf2fbcf0467f16c876b2",
+  "706d5a02efee1f68c40304b000062d1a05265eb5b844ad1361f3dbfe56d9f370"
+ ],
+ "kosika/std/learn.kos": [
+  "81714b2ffe6b4e9e1fb17fcc3c308261e62dc52f64aebc5103d9c8998dc187a5",
+  "90ab76cdcf68b015f30fdb2ad3e06905e01a1374bcc360c89629966672894872"
+ ],
  "kosika/std/math.kos": [
   "6135c3a48e09c7d656e5b6f62662cf9dfdb58bef62d857e8ea738826919ead4b",
   "49f94af1115c1ec5e1383beff3c491e262d282b032a5f6679e132b71eaace7f8"
+ ],
+ "kosika/std/maths.kos": [
+  "5b6ac86172a20b91fc59f6c07f3d73fe943a205c0af399ad95a4b1ccaf554c02",
+  "d9f3015f12dd1ca8e8847646695217b0d50aed35038904b7b0ada36f5fec1c89"
  ],
  "kosika/std/nn.kos": [
   "f7a9cbfb0cfeb4dcb9261c238a617416487c3569f9c894889f5bcc65cfe81973",
@@ -666,5 +746,9 @@
  "kosika/std/text.kos": [
   "879bd0160a86f0e3ea7d7c54e9d8688db8e990eb6c9d2f948a65f9089e8b01e5",
   "33c1b39df0717a5a94c979dc63b0e25879ddc518496689ccbd8064ec7c355981"
+ ],
+ "kosika/std/tiny_char_model.kos": [
+  "48505a2617983734c86b1841b4823957f8b045e81301e8bd412a84f3ed917608",
+  "9f08b886d7d192e1af3779f2f2b41a6191a7fc623b718d166791b7532a1b2f56"
  ]
 }
