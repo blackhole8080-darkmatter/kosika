@@ -1,0 +1,126 @@
+// Plays one hand of blackjack from a given deck. The player takes the first
+// card, the dealer takes the second and draws from the deck until 17. Aces
+// count as 11 or 1.
+
+record Hand { cards: Number[] }
+record HandScore { total: Number, soft: Bool }
+record Deal { player: Hand, dealer: Hand, deck: Number[] }
+record Outcome { player: HandScore, dealer: HandScore, result: Text }
+
+// A card is 1 (ace) to 13 (king). Ten, jack, queen and king all count ten.
+fn card_value(card: Number) -> Number {
+  return if card > 10 { 10 } else if card == 1 { 1 } else { card }
+}
+
+// The best total a hand can make: every ace starts as 11, and each one that
+// would go over 21 turns into 1.
+fn hand_score(cards: Number[]) -> HandScore {
+  var hard = 0
+  var aces = 0
+  for card in cards {
+    if card == 1 {
+      aces += 1
+    } else {
+      hard += card_value(card: card)
+    }
+  }
+  var total = hard + aces * 11
+  while total > 21 and aces > 0 {
+    total -= 10
+    aces -= 1
+  }
+  return {total: total, soft: aces > 0}
+}
+
+// The dealer draws from the deck until 17, then stands.
+fn dealer_stands(hand: Hand, deck: Number[]) -> HandScore {
+  var cards = hand.cards
+  var next = 0
+  while next < deck.length() and hand_score(cards: cards).total < 17 {
+    cards = cards.append(item: deck[next])
+    next += 1
+  }
+  return hand_score(cards: cards)
+}
+
+// The result of the game: who won, or a tie.
+fn outcome(player: HandScore, dealer: HandScore) -> Outcome {
+  if player.total > 21 { return {player: player, dealer: dealer, result: "Dealer wins"} }
+  if dealer.total > 21 { return {player: player, dealer: dealer, result: "Player wins"} }
+  if player.total == dealer.total { return {player: player, dealer: dealer, result: "It's a tie"} }
+  return {player: player, dealer: dealer, result: if player.total > dealer.total {"Player wins"} else {"Dealer wins"}}
+}
+
+// The game as three steps: score the player, let the dealer play the deck
+// out, then say who won.
+workflow main(deal: Deal) -> Outcome {
+  player = hand_score(cards: deal.player.cards)
+  dealer = dealer_stands(hand: deal.dealer, deck: deal.deck)
+  outcome = outcome(player: player, dealer: dealer)
+}
+
+test "a natural is 21 and wins" {
+  r = main({player: {cards: [1, 10]}, dealer: {cards: [9, 8]}, deck: []})
+  expect r.player.total == 21
+  expect r.player.soft == true
+  expect r.result == "Player wins"
+}
+
+test "a player busts" {
+  r = main({player: {cards: [10, 10, 5]}, dealer: {cards: [9, 8]}, deck: []})
+  expect r.player.total == 25
+  expect r.result == "Dealer wins"
+}
+
+test "a dealer busts" {
+  r = main({player: {cards: [1, 10]}, dealer: {cards: [10, 10, 5]}, deck: []})
+  expect r.dealer.total == 25
+  expect r.result == "Player wins"
+}
+
+test "a soft ace that turns into 1" {
+  r = hand_score(cards: [1, 1, 9])
+  expect r.total == 21
+  expect r.soft == true
+}
+
+test "a hand whose ace has to be 1" {
+  r = hand_score(cards: [1, 10, 10])
+  expect r.total == 21
+  expect r.soft == false
+}
+
+test "a tie" {
+  r = main({player: {cards: [10, 9]}, dealer: {cards: [10, 9]}, deck: []})
+  expect r.result == "It's a tie"
+}
+
+test "the dealer stands on 17 and draws below it" {
+  stood = dealer_stands(hand: {cards: [10, 7]}, deck: [5, 10])
+  drew = dealer_stands(hand: {cards: [10, 4]}, deck: [3, 10])
+  expect stood.total == 17
+  expect drew.total == 17
+}
+
+test "the dealer plays the deck through the workflow" {
+  r = main({player: {cards: [10, 8]}, dealer: {cards: [10, 4]}, deck: [3, 10]})
+  expect r.dealer.total == 17
+  expect r.result == "Player wins"
+}
+
+test "the deck can bust the dealer" {
+  r = main({player: {cards: [10, 8]}, dealer: {cards: [10, 6]}, deck: [10, 2]})
+  expect r.dealer.total == 26
+  expect r.result == "Player wins"
+}
+
+test "a dealer already on 17 ignores the deck" {
+  r = main({player: {cards: [10, 9]}, dealer: {cards: [10, 7]}, deck: [10, 10]})
+  expect r.dealer.total == 17
+  expect r.result == "Player wins"
+}
+
+test "a player that loses" {
+  r = main({player: {cards: [10, 8]}, dealer: {cards: [10, 9]}, deck: []})
+  expect r.result == "Dealer wins"
+}
