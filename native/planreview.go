@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -27,6 +28,33 @@ const planRetries = 2
 const maxPlanTests = 40
 
 var planToken = regexp.MustCompile(`[a-z0-9]+`)
+
+var planPosition = regexp.MustCompile(` at (\d+):(\d+)`)
+
+// quotedLine is the line a refusal points at, quoted with a caret under its
+// column, as quoted_line in kosika/code_checks.py gives it: a position on
+// its own is a column to count, and the line is what can be copied right.
+func quotedLine(said, text string) string {
+	found := planPosition.FindStringSubmatch(said)
+	if found == nil {
+		return ""
+	}
+	line, lineErr := strconv.Atoi(found[1])
+	column, columnErr := strconv.Atoi(found[2])
+	if lineErr != nil || columnErr != nil {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	if line < 1 || line > len(lines) {
+		return ""
+	}
+	source := strings.TrimRight(lines[line-1], " \t\r")
+	if strings.TrimSpace(source) == "" {
+		return ""
+	}
+	head := fmt.Sprintf("  %d | ", line)
+	return "\n" + head + source + "\n" + strings.Repeat(" ", len(head)+column-1) + "^"
+}
 
 func planTokens(text string) []string {
 	return planToken.FindAllString(strings.ToLower(text), -1)
@@ -223,7 +251,7 @@ func kosikaProblems(order []string, files map[string]string) []string {
 				continue
 			}
 			said := strings.ReplaceAll(strings.ReplaceAll(problem, target+": ", ""), target, path)
-			problems = append(problems, fmt.Sprintf("%s: it is not valid Kosika: %s", path, clipText(said, 400)))
+			problems = append(problems, fmt.Sprintf("%s: it is not valid Kosika: %s", path, clipText(said, 400))+quotedLine(said, planned[path]))
 			continue
 		}
 		results, failure := testsOf(program)

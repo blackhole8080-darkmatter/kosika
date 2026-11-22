@@ -912,6 +912,21 @@ def _workflow_model_bindings(
     return {name: made[overrides.get(name, base)] for name in granted}
 
 
+def _quoted_source(said: Exception | str, source: Path) -> str:
+    """The line a refusal points at, quoted under it, when that line is there.
+
+    A position alone is a column to count; the line is what a reader can see
+    was meant, and what a model can copy right.
+    """
+
+    from .code_checks import quoted_line
+
+    try:
+        return quoted_line(str(said), source.read_text(encoding="utf-8"))
+    except OSError:
+        return ""
+
+
 def _failure_line(source: Path) -> str:
     """Where the first diagnostic points, when a truthful position exists."""
     from .development import check_project
@@ -6833,7 +6848,9 @@ def main() -> int:
                 path=str(Path(source).resolve()),
             )
         except (ValueError, OSError) as exc:
-            print(f"Check failed: {exc}", file=sys.stderr)
+            print(
+                f"Check failed: {exc}{_quoted_source(exc, source)}", file=sys.stderr
+            )
             return 2
         if args.json:
             print(json.dumps([result.to_dict() for result in results], indent=2))

@@ -183,8 +183,30 @@ class KosikaTests(unittest.TestCase):
         self.assertIn("len", habit[0])
         self.assertEqual(
             python,
-            ["lib/a.kos: it is not valid Kosika: Unexpected declaration 'def' at 1:1"],
+            [
+                "lib/a.kos: it is not valid Kosika: Unexpected declaration 'def' at 1:1"
+                "\n  1 | def f(n):"
+                "\n      ^"
+            ],
         )
+
+    def test_a_position_is_shown_with_the_line_it_points_at(self) -> None:
+        # A column to count is a slip written again; the line is what can be
+        # copied right, with the caret under the word the refusal names.
+        text = (
+            "fn deal(deck: Number[]) -> Number[] {\n"
+            "  return deck.slice(start: 0 end: 2)\n"
+            "}"
+        )
+        found = check({"a.kos": text})
+        self.assertEqual(len(found), 1)
+        self.assertTrue(
+            found[0].startswith("a.kos: it is not valid Kosika: Expected ','"),
+            found[0],
+        )
+        self.assertIn("\n  2 |   return deck.slice(start: 0 end: 2)\n", found[0])
+        caret = found[0].splitlines()[-1]
+        self.assertEqual(caret.index("^"), found[0].splitlines()[1].index("end"))
 
     def test_one_planned_file_may_import_another(self) -> None:
         files = {

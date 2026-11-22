@@ -23,10 +23,35 @@ from __future__ import annotations
 
 import ast
 import builtins
+import re
 from pathlib import Path
 from typing import Callable, Mapping
 
 _BUILTINS = frozenset(dir(builtins)) | {"__file__", "__name__", "__doc__"}
+
+_POSITION = re.compile(r" at (\d+):(\d+)")
+
+
+def quoted_line(said: str, text: str) -> str:
+    """The line a refusal points at, quoted with a caret under its column.
+
+    A position on its own is a column to count, and a model that counts it
+    wrong writes the same slip again: the line itself is what it can copy
+    right. Nothing is quoted when the refusal names no line that is there.
+    """
+
+    found = _POSITION.search(said)
+    if not found:
+        return ""
+    line, column = int(found.group(1)), int(found.group(2))
+    lines = text.splitlines()
+    if not 1 <= line <= len(lines):
+        return ""
+    source = lines[line - 1].rstrip()
+    if not source.strip():
+        return ""
+    head = f"  {line} | "
+    return f"\n{head}{source}\n{' ' * (len(head) + column - 1)}^"
 
 
 def is_python(path: str) -> bool:
@@ -207,7 +232,10 @@ def kosika_problems(files: Mapping[str, str]) -> list[str]:
                 said = (
                     str(exc).replace(str(target) + ": ", "").replace(str(target), path)
                 )
-                problems.append(f"{path}: it is not valid Kosika: {said[:400]}")
+                problems.append(
+                    f"{path}: it is not valid Kosika: {said[:400]}"
+                    + quoted_line(said, kos[path])
+                )
                 continue
             try:
                 results = run_tests(program)[:MAX_KOSIKA_TESTS]
