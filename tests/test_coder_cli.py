@@ -70,6 +70,8 @@ def test_the_assistants_own_program_checks_and_declares_its_tools() -> None:
         "peek_file",
         "find_text",
         "write_file",
+        "splice_body",
+        "splice_lines",
         "run_tests",
     ]
     assert model_name() == "worker"
@@ -89,10 +91,12 @@ def test_a_read_only_session_declares_only_the_tools_that_look() -> None:
         "find_text",
     ]
     assert "Change nothing" in (built.agents[0].instructions or "")
-    # The full program still declares all six, in the same order every time.
+    # The full program still declares every tool, in the same order every time.
     assert source(ALL_TOOLS) == source(ALL_TOOLS)
     assert "write_file" in source(ALL_TOOLS)
     assert "write_file" not in source(READ_ONLY_TOOLS)
+    assert "splice_body" in source(ALL_TOOLS)
+    assert "splice_body" not in source(READ_ONLY_TOOLS)
 
 
 def test_the_brief_names_the_file_a_task_names(tmp_path: Path) -> None:
@@ -181,6 +185,80 @@ def test_one_turn_writes_the_file_it_was_asked_for(tmp_path: Path) -> None:
     assert entry["tool"] == "write_file"
     assert entry["ok"] is True
     assert "greet.py" in entry["arguments"]
+
+
+def test_a_turn_splices_a_top_level_body(tmp_path: Path) -> None:
+    path = tmp_path / "main.kos"
+    path.write_bytes(
+        b"record Out { text: Text }\n\n"
+        b'fn greet() -> Out {\n  return {text: "hi"}\n}\n\n'
+        b"workflow main() -> Out {\n  out = greet()\n}\n"
+    )
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1",
+                    "splice_body",
+                    {
+                        "path": "main.kos",
+                        "declaration": "greet",
+                        "text": '  return {text: "bye"}',
+                    },
+                ),
+            )
+        ),
+        ModelResponse(content=json.dumps({"text": "Changed greet."})),
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "change the greeting")
+
+    assert finished is True
+    assert said.startswith("Changed greet.")
+    assert "what happened: splice_body main.kos" in said
+    assert coder.last_done == ["splice_body main.kos"]
+    assert '"bye"' in path.read_text(encoding="utf-8")
+    entry = json.loads(
+        (tmp_path / ".kosika" / "coder" / "session.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()[0]
+    )
+    assert entry["tool"] == "splice_body"
+    assert entry["ok"] is True
+
+
+def test_a_turn_splices_an_exact_line_span(tmp_path: Path) -> None:
+    path = tmp_path / "main.kos"
+    path.write_bytes(
+        b"record Out { text: Text }\n\n"
+        b'fn greet() -> Out {\n  return {text: "hi"}\n}\n\n'
+        b"workflow main() -> Out {\n  out = greet()\n}\n"
+    )
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1",
+                    "splice_lines",
+                    {
+                        "path": "main.kos",
+                        "start": 4,
+                        "end": 4,
+                        "text": '  return {text: "bye"}',
+                    },
+                ),
+            )
+        ),
+        ModelResponse(content=json.dumps({"text": "Changed line 4."})),
+    ]
+    coder = coder_for(tmp_path, responses)
+    finished, said = run_prompt(coder, "change line 4")
+
+    assert finished is True
+    assert said.startswith("Changed line 4.")
+    assert "what happened: splice_lines main.kos" in said
+    assert coder.last_done == ["splice_lines main.kos"]
+    assert '"bye"' in path.read_text(encoding="utf-8")
 
 
 def test_a_refused_action_leaves_the_folder_as_it_was(tmp_path: Path) -> None:

@@ -230,10 +230,12 @@ than assumed. A session is granted tools the way a run is:
 - `--read-only` declares only the four tools that look, and the
   instructions given to the model name only those. There is nothing to
   approve because nothing that writes is reachable.
-- Otherwise the six tools are granted and every action that changes
+- Otherwise the eight tools are granted and every action that changes
   something stops and asks, showing the exact tool and arguments (one
   action, or the whole plan the model asked for) and the folder it would
-  happen in.
+  happen in. `splice_body` and `splice_lines` replace a declaration body or
+  an exact line span in a Kosika file; both are checked against the whole
+  program before they write, and both are recorded as changes.
 - `--yes` answers every question without asking, for a script or a test
   with nobody watching. Without it, an unanswered question is a no.
 - Every call is appended to `.kosika/coder/session.jsonl` -- the tool, the

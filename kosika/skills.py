@@ -566,6 +566,11 @@ def plan_problems(
     asked = " ".join(_tokens(request))
     seen: set[str] = set()
     for _tool, arguments in actions:
+        if _tool in {"splice_body", "splice_lines"}:
+            # A typed splice carries a fragment, not a whole file. The tool
+            # validates it against the real file before it writes, so treating
+            # the fragment as the file here would refuse every correct splice.
+            continue
         path, text = arguments.get("path"), arguments.get("text")
         if not isinstance(path, str) or not isinstance(text, str):
             continue

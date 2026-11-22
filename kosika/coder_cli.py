@@ -42,6 +42,7 @@ from .agent import AgentAnswerError, AgentLoopError, ApprovalRecord
 from .ast import Program
 from .checker import check
 from .durable import ApprovalPending, ExecutionSession
+from .edit import apply_edit, plan_body_edit, plan_edit
 from .model import ModelProvider
 from .parser import parse
 from .runtime import run
@@ -136,6 +137,9 @@ record Query { path: Text query: Text }
 record Hits { matches: Text[] }
 record NewFile { path: Text text: Text }
 record Written { bytes: Number }
+record SpliceBody { path: Text declaration: Text text: Text }
+record SpliceLines { path: Text start: Number end: Number text: Text }
+record Spliced { path: Text lines: Number diff: Text }
 record Command { args: Text[] }
 record Ran { exit_code: Number stdout: Text stderr: Text }
 
@@ -197,6 +201,24 @@ tool write_file {
   output: Written
 }
 """,
+    "splice_body": """
+tool splice_body {
+  source mcp "coder"
+  operation: "splice"
+  input: SpliceBody
+  output: Spliced
+  access: execute
+}
+""",
+    "splice_lines": """
+tool splice_lines {
+  source mcp "coder"
+  operation: "splice"
+  input: SpliceLines
+  output: Spliced
+  access: execute
+}
+""",
     "run_tests": """
 tool run_tests {
   source system "shell"
@@ -210,9 +232,11 @@ tool run_tests {
 
 #: In this order, so a program's text is the same every time.
 ALL_TOOLS = tuple(TOOLS)
+#: The tools that can change a file, and so need approval and a write record.
+WRITE_TOOLS = frozenset({"write_file", "splice_body", "splice_lines"})
 #: What a session may have when it is not allowed to change anything.
 READ_ONLY_TOOLS = tuple(
-    name for name in ALL_TOOLS if name not in ("write_file", "run_tests")
+    name for name in ALL_TOOLS if name not in WRITE_TOOLS and name != "run_tests"
 )
 
 #: What the assistant is told it may do, written for the tools it has.
@@ -221,9 +245,13 @@ WRITING = (
     "You are a careful programmer working in one folder. You cannot see "
     'anything until you use a tool. First list the folder with path ".", '
     "then read every file you will change, and its test file if one exists. "
-    "To change a file call write_file once with its complete new text: every "
-    "line that should stay, plus what you add, never only your change. Put "
-    "tests in a test file, import what they test, and run them with run_tests "
+    "For an existing Kosika file, prefer splice_body with path, declaration "
+    "and text: it replaces the body of a top-level declaration and checks the "
+    "whole program before writing. For an exact span use splice_lines with "
+    "path, start, end and text. For a new file or a non-Kosika file call "
+    "write_file once with its complete new text: every line that should stay, "
+    "plus what you add, never only your change. Put tests in a test file, "
+    "import what they test, and run them with run_tests "
     'using args ["-m", "pytest", "-q"]. Change nothing the task does not '
     "need. Every path is relative to the folder you were granted: write "
     '"calc.py", never a folder name in front of it. When the work is done, '
@@ -246,7 +274,7 @@ def source(names: tuple[str, ...] = ALL_TOOLS) -> str:
     chosen = [name for name in ALL_TOOLS if name in names]
     if not chosen:
         raise ValueError("a coder session needs at least one tool")
-    instructions = WRITING if "write_file" in chosen else LOOKING
+    instructions = WRITING if WRITE_TOOLS.intersection(chosen) else LOOKING
     # The text is written into a Kosika string literal: a quote in it, such
     # as the one in ["-m", "pytest"], must be escaped for that literal.
     literal = instructions.replace("\\", "\\\\").replace('"', '\\"')
@@ -372,6 +400,48 @@ def _inside(folder: Path, relative: str) -> Path:
     return wanted
 
 
+def _line_number(value: Any, name: str) -> int:
+    if type(value) is not int or value < 1:
+        raise CoderError(f"splice_lines {name} must be a positive whole number")
+    return value
+
+
+def splice_tool(
+    folder: Path, name: str
+) -> Callable[[Any, dict[str, Any]], dict[str, Any]]:
+    """Host-bound typed splice, validated by kosika.edit before it writes."""
+
+    root = Path(folder).resolve()
+
+    def call(_tool: Any, arguments: dict[str, Any]) -> dict[str, Any]:
+        path = arguments.get("path")
+        text = arguments.get("text")
+        if not isinstance(path, str) or not path:
+            raise CoderError("splice needs a relative path")
+        if not isinstance(text, str):
+            raise CoderError("splice needs replacement text")
+        target = _inside(root, path)
+        if name == "splice_body":
+            declaration = arguments.get("declaration")
+            if not isinstance(declaration, str) or not declaration:
+                raise CoderError("splice_body needs a declaration name")
+            preview = plan_body_edit(target, declaration, text, root=root)
+        elif name == "splice_lines":
+            start = _line_number(arguments.get("start"), "start")
+            end = _line_number(arguments.get("end"), "end")
+            preview = plan_edit(target, start, end, text, root=root)
+        else:  # pragma: no cover - only the two declarations are bound
+            raise CoderError(f"unknown splice tool {name!r}")
+        apply_edit(preview)
+        return {
+            "path": path,
+            "lines": preview.end - preview.start + 1,
+            "diff": preview.diff,
+        }
+
+    return call
+
+
 @dataclass
 class Coder:
     """One session: the folder, the model, the tools and what was done."""
@@ -411,6 +481,10 @@ class Coder:
         if self.index is None:
             self.index = index_of(self.folder)
         self.built = program(self.declared)
+        self.tools = dict(self.tools)
+        for name in ("splice_body", "splice_lines"):
+            if name in self.declared and name not in self.tools:
+                self.tools[name] = splice_tool(self.folder, name)
         self.tools = {
             name: self._logged(name, call) for name, call in self.tools.items()
         }
@@ -438,9 +512,8 @@ class Coder:
             # Only a write can be told apart from a change by comparing the
             # file on both sides of it. A read of the same bytes changed
             # nothing either, but it was never asked to.
-            before = (
-                self._bytes(arguments.get("path")) if name == "write_file" else None
-            )
+            writes = name in WRITE_TOOLS
+            before = self._bytes(arguments.get("path")) if writes else None
             entry: dict[str, Any] = {
                 "at": round(started, 3),
                 "tool": name,
@@ -460,7 +533,7 @@ class Coder:
                 if count >= REPEATS:
                     raise Stuck(STUCK.format(count=count, call=described)) from exc
                 raise
-            if name == "write_file" and self._bytes(arguments.get("path")) == before:
+            if writes and self._bytes(arguments.get("path")) == before:
                 self.unchanged.append(described)
                 self._record({**entry, "ok": True, "unchanged": True})
                 return result
@@ -798,7 +871,7 @@ def nothing_done(coder: Coder) -> str | None:
     nothing is expected to run, so the answer is the whole of the work.
     """
 
-    if "write_file" not in coder.declared or coder.last_done:
+    if not WRITE_TOOLS.intersection(coder.declared) or coder.last_done:
         return None
     if coder.last_unchanged:
         return NOTHING_CHANGED.format(calls=", ".join(coder.last_unchanged))

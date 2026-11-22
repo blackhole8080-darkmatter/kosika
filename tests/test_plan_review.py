@@ -159,6 +159,26 @@ class ProblemTests(Base):
         self.assertEqual(len(found), 1)
         self.assertIn("writes this file twice", found[0])
 
+    def test_a_typed_splice_is_not_read_as_a_whole_file(self) -> None:
+        # The text is a declaration body, not a complete program. The splice
+        # tool checks it against the real file before writing; plan review must
+        # not refuse it just because it does not parse on its own.
+        found = plan_problems(
+            None,
+            "change the greeting",
+            [
+                (
+                    "splice_body",
+                    {
+                        "path": "main.kos",
+                        "declaration": "greet",
+                        "text": '  return {text: "bye"}',
+                    },
+                )
+            ],
+        )
+        self.assertEqual(found, [])
+
 
 class SendBackTests(Base):
     def attempt(

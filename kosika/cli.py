@@ -1357,6 +1357,48 @@ def build_parser() -> argparse.ArgumentParser:
     context_parser.add_argument(
         "--format", choices=("text", "json"), default="text", help="Output format."
     )
+    edit_parser = subparsers.add_parser(
+        "edit",
+        help="Preview or apply one checked whole-line splice.",
+    )
+    edit_parser.add_argument("path", type=Path, help="The .kos file to edit.")
+    edit_parser.add_argument(
+        "--lines", default=None, help="One-indexed START:END line span, both included."
+    )
+    edit_parser.add_argument(
+        "--body",
+        metavar="NAME",
+        default=None,
+        help="Replace a named declaration's body.",
+    )
+    edit_parser.add_argument("--text", default=None, help="Replacement text.")
+    edit_parser.add_argument(
+        "--from",
+        dest="text_file",
+        type=Path,
+        default=None,
+        help="Read replacement text from this file instead.",
+    )
+    edit_parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="Folder the file must stay inside; default is the nearest kosika.toml above it, or its own folder.",
+    )
+    edit_parser.add_argument(
+        "--expected",
+        type=Path,
+        default=None,
+        help="A file whose parsed program the result must equal.",
+    )
+    edit_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Write the file after all checks pass; default is preview only.",
+    )
+    edit_parser.add_argument(
+        "--json", action="store_true", help="Machine-readable preview."
+    )
     gate_parser = subparsers.add_parser(
         "gate",
         help="Hold changed files to compile, import, lint and their own tests.",
@@ -4845,6 +4887,69 @@ def main() -> int:
         print(
             json.dumps(plan.to_dict(), indent=2) if args.format == "json" else plan.text
         )
+        return 0
+    if args.command == "edit":
+        from .edit import EditError, apply_edit, plan_body_edit, plan_edit
+        from .edit import to_text as edit_to_text
+
+        try:
+            if (args.lines is None) == (args.body is None):
+                raise EditError("Give exactly one of --lines or --body")
+            if args.text is not None and args.text_file is not None:
+                raise EditError("Give --text or --from, not both")
+            if args.text is not None:
+                replacement = args.text
+            elif args.text_file is not None:
+                replacement = args.text_file.read_text(encoding="utf-8")
+            elif sys.stdin.isatty():
+                raise EditError(
+                    "Give --text or --from, or pipe the replacement text on standard input"
+                )
+            else:
+                replacement = sys.stdin.read()
+            expected = (
+                args.expected.read_text(encoding="utf-8")
+                if args.expected is not None
+                else None
+            )
+            if args.body is not None:
+                preview = plan_body_edit(
+                    args.path,
+                    args.body,
+                    replacement,
+                    root=args.root,
+                    expected=expected,
+                )
+            else:
+                try:
+                    start_text, end_text = args.lines.split(":", 1)
+                    start, end = int(start_text), int(end_text)
+                except ValueError as exc:
+                    raise EditError(
+                        "--lines must be START:END, both whole numbers"
+                    ) from exc
+                preview = plan_edit(
+                    args.path,
+                    start,
+                    end,
+                    replacement,
+                    root=args.root,
+                    expected=expected,
+                )
+            if args.apply:
+                apply_edit(preview)
+        except (EditError, OSError, UnicodeError) as exc:
+            print(f"Not edited: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            payload = preview.to_dict()
+            payload["applied"] = bool(args.apply)
+            print(json.dumps(payload, indent=2))
+        else:
+            print(edit_to_text(preview))
+            if args.apply:
+                print()
+                print(f"Applied {preview.path} lines {preview.start}-{preview.end}")
         return 0
     if args.command == "gate":
         from .coder_gate import as_json, changed_paths, gate
