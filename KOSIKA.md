@@ -196,9 +196,14 @@ choice Expr { num(value: Number) add(left: Expr, right: Expr) }
   any level reads it as null, as at the top.
 - Both engines write the same schema into a trace, and replay each other's.
 
-Array and record literals require a type context from a declaration, call
-argument, return type, or containing field. The checker does not infer a record
-name or the element type of an unannotated array literal.
+Array and record literals are typed by their context — a declaration, call
+argument, return type or containing field — and, where the context is silent,
+by what is written inside them. An array literal takes the type its items
+agree on, so `[1, 2, 3]` is `Number[]`; an empty literal, or items of
+different types, stay ambiguous and are refused. A record literal takes the
+name of the one record whose fields it names exactly; where no record has
+those fields, or two records have them, it names nothing, so write the type in
+front: `draft: Hand = {cards: ...}`.
 
 Equality is structural JSON equality. Booleans are distinct from numbers;
 integer `1` and floating-point `1.0` are equal.

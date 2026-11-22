@@ -79,8 +79,10 @@ fn longest(words: Text[]) -> Text {
   `found = found.append(x)`. Two lists are joined with `a.concat(b)`, not
   `+`.
 - A record value is written `{x: 1, y: 2}`, with commas, and its fields are
-  read as `p.x`. When the type cannot be told, name it:
-  `let origin: Point = {x: 0, y: 0}`.
+  read as `p.x`. A list of values is typed by its items, and a record value by
+  the one record whose fields it names, so `{x: 0, y: 0}` is a `Point` when
+  `Point` is the only record with `x` and `y`. When two records have those
+  fields, name the type: `let origin: Point = {x: 0, y: 0}`.
 
 ## Methods you can use
 

@@ -868,7 +868,26 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		return base
 	}
 	if expected == "" {
-		checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
+		// No type from around it: `draft = {text: "hi"}`. The field names
+		// decide it when they name exactly one record's fields. No record, or
+		// two records alike, stay ambiguous, so ask rather than guess.
+		written := append([]string(nil), uniqueNames(names)...)
+		sort.Strings(written)
+		var matches []string
+		for _, record := range c.program.Records {
+			known := append([]string(nil), fieldNames(c.recordFields(record.Name))...)
+			if len(known) != len(written) {
+				continue
+			}
+			sort.Strings(known)
+			if strings.Join(known, "\x00") == strings.Join(written, "\x00") {
+				matches = append(matches, record.Name)
+			}
+		}
+		if len(matches) != 1 {
+			checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
+		}
+		expected = matches[0]
 	}
 	if isMap(expected) {
 		if duplicated {
