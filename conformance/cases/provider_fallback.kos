@@ -1,0 +1,43 @@
+// Conformance: a model that cannot answer is a failure of the step, not of the
+// run, so `otherwise` answers instead — and an agent's model is asked in the
+// work's stead, for the same reason.
+
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+model writer { input: Claim output: Verdict }
+model judge { input: Claim output: Verdict }
+
+fn pass(claim: Claim) -> Verdict {
+  return {ok: true note: "by code"}
+}
+
+workflow guarded(claim: Claim) -> Verdict {
+  answer = use_model writer(text: claim.text) otherwise pass(claim)
+}
+
+workflow look(claim: Claim) -> Verdict {
+  verdict = use_model writer(text: claim.text)
+}
+
+agent verifier {
+  work: look
+  model: judge
+}
+
+workflow main(claim: Claim) -> Verdict {
+  answer = ask verifier(claim.text)
+}
+
+test "a model that cannot answer hands the step to its otherwise" {
+  answers writer: []
+  r = guarded({text: "a claim"})
+  expect r.note == "by code"
+}
+
+test "the escalation takes the same stop" {
+  answers writer: []
+  answers judge: [{ok: true note: "the model answered"}]
+  r = main({text: "a claim"})
+  expect r.note == "the model answered"
+}

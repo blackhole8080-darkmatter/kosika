@@ -290,30 +290,37 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		}
 		r.stepScope = append(append([]string{}, r.prefix...), workflow.Name, step.Name)
 		r.stepAction, r.stepCached = "", false
-		value, stepEvents, failure, stepArguments := r.attempt(step, step.Call, environment, at, depth)
-		var recovered *Record
-		if failure != nil {
+		value, stepEvents, failure, stop, stepArguments := r.attempt(step, step.Call, environment, at, depth)
+		var recovered, fellBack *Record
+		if failure != nil || stop != nil {
 			// `otherwise`: a failure of the work hands the step to its
 			// fallback. A spent budget or a missing approval is not one.
 			if step.Fallback == nil {
+				if stop != nil {
+					panic(stop)
+				}
 				panic(failure)
-			}
-			message := []rune(failure.Message)
-			if len(message) > 500 {
-				message = message[:500]
 			}
 			// The fallback is a step of its own, as the reference counts it.
 			r.steps++
-			recovered = newRecord()
-			recovered.set("error", failureType(failure.Message))
-			recovered.set("message", string(message))
 			if depth == 0 {
 				r.inFlight = nil
 			}
-			if r.session != nil {
-				r.session.recover(r.stepScope)
-			}
 			r.stepAction, r.stepCached = "", false
+			if stop != nil {
+				// What the provider said is the only explanation there is, so
+				// the step's own events go and its words are kept, as the
+				// reference does for a stop of this kind.
+				fellBack = event("step_fell_back", "step", step.Name, "code", stop.Code,
+					"error", "ExecutionError", "message", shortenRunes(stop.Message, 500))
+			} else {
+				recovered = newRecord()
+				recovered.set("error", failureType(failure.Message))
+				recovered.set("message", shortenRunes(failure.Message, 500))
+				if r.session != nil {
+					r.session.recover(r.stepScope)
+				}
+			}
 			value, stepEvents = r.call(step.Fallback, environment, at, depth, 0)
 		}
 		result = value
@@ -324,6 +331,9 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		}
 		completed := event("step_complete", "step", step.Name, "binding", step.Binding, "result", result)
 		if r.traced {
+			if fellBack != nil {
+				events = append(events, fellBack)
+			}
 			events = append(events, start)
 			events = append(events, stepEvents...)
 			events = append(events, completed)
@@ -348,8 +358,12 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 func (r *run) workTrial(work *WorkflowDecl, inputs map[string]Value, depth int) (result Value, failure *RunError) {
 	defer func() {
 		if caught := recover(); caught != nil {
-			if problem := takesOtherwise(caught); problem != nil {
-				failure = problem
+			if taken := takesOtherwise(caught); taken != nil {
+				if taken.run != nil {
+					failure = taken.run
+				} else {
+					failure = &RunError{Message: taken.stop.Message}
+				}
 				return
 			}
 			panic(caught)
@@ -359,24 +373,45 @@ func (r *run) workTrial(work *WorkflowDecl, inputs map[string]Value, depth int) 
 	return result, nil
 }
 
+// shortenRunes keeps the first n characters, as the reference's [:n] does.
+func shortenRunes(text string, n int) string {
+	if runes := []rune(text); len(runes) > n {
+		return string(runes[:n])
+	}
+	return text
+}
+
+// workFailure is a stop a step's `otherwise` takes: a failure of the work. A
+// model server that could not answer is one — the model's failure, not the
+// run's — and is kept apart so the step says which code it fell back from.
+type workFailure struct {
+	run  *RunError
+	stop *budgetError
+}
+
 // takesOtherwise is whether a step's `otherwise` takes this stop — and so
-// whether an agent's model is asked in its stead: a failure of the work
-// itself. A spent budget, a deadline, a cancellation or a missing approval is
-// another kind of stop, raised as its own kind, and is never taken.
-func takesOtherwise(caught any) *RunError {
-	if problem, ok := caught.(*RunError); ok {
-		return problem
+// whether an agent's model is asked in the work's stead. A spent budget, a
+// deadline, a cancellation or a missing approval is a limit of the run, raised
+// as its own kind, and is never taken.
+func takesOtherwise(caught any) *workFailure {
+	switch problem := caught.(type) {
+	case *RunError:
+		return &workFailure{run: problem}
+	case *budgetError:
+		if problem.Code == "provider" {
+			return &workFailure{stop: problem}
+		}
 	}
 	return nil
 }
 
 // attempt makes a step's call, or the one its match picks, and gives the
 // failure of the work instead of panicking with it.
-func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, depth int) (value Value, events []Value, failure *RunError, arguments *Record) {
+func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, depth int) (value Value, events []Value, failure *RunError, stop *budgetError, arguments *Record) {
 	defer func() {
 		if caught := recover(); caught != nil {
-			if problem := takesOtherwise(caught); problem != nil {
-				failure = problem
+			if taken := takesOtherwise(caught); taken != nil {
+				failure, stop = taken.run, taken.stop
 				return
 			}
 			// A fault in the engine itself (an index out of range, a nil
@@ -417,7 +452,7 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 	// The journal names what the step itself was asked, not what its
 	// fallback was, so the cache compares like with like.
 	arguments = r.stepArguments
-	return value, events, nil, arguments
+	return value, events, nil, nil, arguments
 }
 
 // judge gives an answer to the step's check, as _verify_check in

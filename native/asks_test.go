@@ -17,8 +17,13 @@ func TestTakesOtherwiseRefusesTheLimitsOfTheRun(t *testing.T) {
 			t.Fatalf("takesOtherwise(%T %v) = %v, want nil", stopped, stopped, problem)
 		}
 	}
-	if takesOtherwise(&RunError{Message: "ensures failed: claim.text.length() > 0"}) == nil {
+	if taken := takesOtherwise(&RunError{Message: "ensures failed: claim.text.length() > 0"}); taken == nil || taken.run == nil {
 		t.Fatal("takesOtherwise refused a failure of the work")
+	}
+	// A model server that could not answer is the model's failure, so the step
+	// may fall back from it, as the reference does.
+	if taken := takesOtherwise(&budgetError{Message: "No server answered", Code: "provider"}); taken == nil || taken.stop == nil {
+		t.Fatal("takesOtherwise refused a provider that could not answer")
 	}
 }
 

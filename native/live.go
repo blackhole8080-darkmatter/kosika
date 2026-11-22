@@ -102,8 +102,9 @@ type httpProvider struct {
 	window int
 }
 
-// stopProvider ends the run: a model server that cannot answer is not a
-// failure of the work, and no fallback is asked instead.
+// stopProvider is a model server that could not answer. It is the model's
+// failure, not the run's, so a step's `otherwise` may take it, as the
+// reference's ExecutionError("provider") is taken.
 func stopProvider(format string, args ...any) {
 	panic(&budgetError{fmt.Sprintf(format, args...), "provider"})
 }
