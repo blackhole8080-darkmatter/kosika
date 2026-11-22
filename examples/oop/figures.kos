@@ -1,0 +1,122 @@
+// Object orientation the way Kosika does it, in the shape of the textbook's
+// "Drawing Polygons" case study: one shape (an interface), three records that
+// are it (objects with data fields and methods), a programme that works on any
+// of them, and a factory that keeps an object well formed.
+//
+//   record  = a class: named data fields, made by calling it like a function
+//   shape   = an interface: every record with these methods is one
+//   methods = fn inside the record, taking `self` first
+//   dispatch = by the record the value is, chosen when the program runs
+
+shape Figure {
+  fn area(self) -> Number
+  fn name(self) -> Text
+}
+
+record Circle {
+  radius: Number
+  fn area(self) -> Number { return 3 * self.radius * self.radius }
+  fn name(self) -> Text { return "circle" }
+}
+
+record Rect {
+  width: Number
+  height: Number
+  fn area(self) -> Number { return self.width * self.height }
+  fn name(self) -> Text { return "rect" }
+}
+
+record Triangle {
+  base: Number
+  height: Number
+  fn area(self) -> Number { return self.base * self.height / 2 }
+  fn name(self) -> Text { return "triangle" }
+}
+
+// Composition, not inheritance: a drawing has figures, it is not one.
+record Drawing {
+  title: Text
+  figures: Figure[]
+}
+
+// A class invariant by factory: an account is never made with less than
+// nothing in it, and every other function may rely on that.
+record Account {
+  owner: Text
+  balance: Number
+}
+
+fn open_account(owner: Text, deposit: Number) -> Account {
+  return if deposit < 0 {
+    {owner: owner, balance: 0}
+  } else {
+    {owner: owner, balance: deposit}
+  }
+}
+
+fn deposit_money(account: Account, amount: Number) -> Account {
+  return {owner: account.owner, balance: account.balance + amount}
+}
+
+fn total(drawing: Drawing) -> Number {
+  var sum = 0
+  for figure in drawing.figures { sum = sum + figure.area() }
+  return sum
+}
+
+fn describe(figure: Figure) -> Text {
+  return figure.name() + " of " + figure.area()
+}
+
+fn largest(figures: Figure[]) -> Figure {
+  var best = figures[0]
+  for figure in figures {
+    if figure.area() > best.area() { best = figure }
+  }
+  return best
+}
+
+workflow main(drawing: Drawing) -> Drawing {
+  same = keep(drawing)
+}
+
+fn keep(drawing: Drawing) -> Drawing { return drawing }
+
+test "one interface, three objects, told apart at run time" {
+  circle: Circle = {radius: 2}
+  rect: Rect = {width: 3, height: 4}
+  triangle: Triangle = {base: 8, height: 6}
+  d: Drawing = {title: "mixed", figures: [circle, rect, triangle]}
+  expect total(d) == 48.0
+  expect describe(circle) == "circle of 12"
+  expect describe(rect) == "rect of 12"
+  expect largest(d.figures).name() == "triangle"
+}
+
+test "a shape may be a list, a parameter or a workflow's field" {
+  circle: Circle = {radius: 1}
+  rect: Rect = {width: 2, height: 2}
+  d: Drawing = {title: "two", figures: [circle, rect]}
+  passed = main(d)
+  expect total(passed) == 7.0
+  expect passed.figures.length() == 2
+}
+
+test "objects are values: equality is by their data, not their identity" {
+  a: Rect = {width: 3, height: 4}
+  b: Rect = {width: 3, height: 4}
+  big: Rect = {width: 6, height: 4}
+  expect a == b
+  expect a != big
+}
+
+test "a factory keeps the invariant and a method returns a new object" {
+  empty = open_account("Ann", 0 - 5)
+  rich = open_account("Ann", 10)
+  more = deposit_money(rich, 5)
+  expect empty.balance == 0
+  expect rich.balance == 10
+  expect more.balance == 15
+  // the earlier object is untouched: no method changes an object in place
+  expect rich.balance == 10
+}
