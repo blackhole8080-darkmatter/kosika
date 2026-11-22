@@ -3,6 +3,10 @@
   "ce737be1be49d1fec842500cafde0a47d8ac9ea02ea558f9ec1666f4736a28f0",
   "e63bdb8760b57f41efe12205703987a496d56e907eefa865c851737928e5da62"
  ],
+ "conformance/cases/chain.kos": [
+  "1057edee8ece2f1b9e9c6c7bd9b50d49f9b25ecaccfe8f5f9a9bdcdf865d30b1",
+  "79c1cd40dd66864a7323e07cd0458ec06ab50052e22516beaf083e0006719682"
+ ],
  "conformance/cases/choice_modules.kos": [
   "17dd28931701354d7084c39a28eaa7245360e81206c1e735c4537293499e52e3",
   "b0dfa81dda6ae25cc2c3c2b338f335b1b3c0dfe3299a1cbdd5fc9a83fc46ff6a"

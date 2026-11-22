@@ -1,0 +1,4 @@
+PASS  a chain runs each step on the one before it
+PASS  a chain may be run like any workflow
+PASS  a step named twice runs twice, with a name of its own
+3 passed, 0 failed

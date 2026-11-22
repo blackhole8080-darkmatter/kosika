@@ -778,6 +778,8 @@ class Parser:
                 program.swarms.append(self.parse_swarm())
             elif keyword == "workflow":
                 program.workflows.append(self.parse_workflow())
+            elif keyword == "chain" and self.peek().kind == "IDENT":
+                program.workflows.append(self.parse_chain())
             elif keyword == "fn":
                 program.functions.append(self.parse_function())
             elif keyword == "model":
@@ -1408,6 +1410,81 @@ class Parser:
             tuple(steps),
             approval_required,
             tuple(parameters),
+            tuple(budget),
+        )
+
+    def parse_chain(self) -> WorkflowDecl:
+        """Parse `chain NAME(input: Record) -> Record { a b c }`.
+
+        A chain is an ordered pipeline of workflows, written once and run as
+        a workflow of its own. It is read here as exactly the workflow it
+        means: each name a step that calls that workflow on what the step
+        before it returned, so the hand-off between two steps is checked by
+        the rule that already checks a workflow call.
+        """
+
+        self.expect("chain")
+        name = self.identifier()
+        self.expect("(")
+        parameter_name = self.identifier()
+        self.expect(":")
+        parameter_type = self.identifier()
+        self.expect(")")
+        self.expect("->")
+        output_type = self.identifier()
+        self.expect("{")
+        stages: list[str] = []
+        approval_required = False
+        budget: list[tuple[str, int | float]] = []
+        while not self.accept("}"):
+            # `a -> b`: the arrow may be written between two names, or the
+            # names may simply be one a line.
+            if self.accept("->"):
+                continue
+            if self.accept("require"):
+                self.expect("approval")
+                approval_required = True
+            elif self.accept("budget"):
+                budget.extend(self.parse_budget())
+            elif self.current.kind == "IDENT":
+                stages.append(self.identifier())
+            else:
+                token = self.current
+                raise ParseError(
+                    f"Unexpected chain item {token.value!r} at "
+                    f"{token.line}:{token.column}; a chain lists the workflows"
+                    " it runs, in order, one name a line, and the value of each"
+                    " fills the next one's input"
+                )
+        if not stages:
+            raise ParseError(
+                f"Chain {name!r} has no steps: list the workflows it runs, in"
+                " order, and the value of each fills the next one's input"
+            )
+        steps: list[Step] = []
+        previous = parameter_name
+        seen: dict[str, int] = {}
+        for stage in stages:
+            # A workflow named twice runs twice, so its second step needs a
+            # name of its own.
+            seen[stage] = seen.get(stage, 0) + 1
+            binding = stage if seen[stage] == 1 else f"{stage}{seen[stage]}"
+            steps.append(
+                Step(
+                    binding,
+                    WorkflowCall(stage, (("", VariableExpr(previous)),)),
+                    binding,
+                    None,
+                    binding,
+                )
+            )
+            previous = binding
+        return WorkflowDecl(
+            name,
+            output_type,
+            tuple(steps),
+            approval_required,
+            (Field(parameter_name, parameter_type),),
             tuple(budget),
         )
 

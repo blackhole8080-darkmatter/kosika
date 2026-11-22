@@ -1,0 +1,60 @@
+// Conformance: a chain names the workflows it runs in order, each on what
+// the one before it returned, and is a workflow itself.
+
+record Seed { n: Number }
+record Doubled { n: Number }
+record Shown { n: Number text: Text }
+
+fn doubling(seed: Seed) -> Doubled {
+  return {n: seed.n * 2}
+}
+
+fn showing(doubled: Doubled) -> Shown {
+  return {n: doubled.n, text: if doubled.n > 3 { "big" } else { "small" }}
+}
+
+workflow double(seed: Seed) -> Doubled {
+  out = doubling(seed)
+}
+
+workflow show(doubled: Doubled) -> Shown {
+  out = showing(doubled)
+}
+
+chain grow(seed: Seed) -> Shown {
+  double
+  show
+}
+
+fn widening(doubled: Doubled) -> Doubled {
+  return {n: doubled.n + 1}
+}
+
+workflow widen(doubled: Doubled) -> Doubled {
+  out = widening(doubled)
+}
+
+chain again(doubled: Doubled) -> Doubled {
+  widen -> widen
+}
+
+workflow main(seed: Seed) -> Shown {
+  done = call grow(seed)
+}
+
+test "a chain runs each step on the one before it" {
+  r = main({n: 2})
+  expect r.n == 4
+  expect r.text == "big"
+}
+
+test "a chain may be run like any workflow" {
+  r = grow({n: 1})
+  expect r.n == 2
+  expect r.text == "small"
+}
+
+test "a step named twice runs twice, with a name of its own" {
+  r = again({n: 3})
+  expect r.n == 5
+}

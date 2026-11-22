@@ -6,7 +6,8 @@ language. Do not use Python, JavaScript, or Rust syntax.
 ## Shape of a program
 
 A program is a list of declarations in any order: `record`, `fn`, `model`,
-`tool`, `agent`, `workflow`, `swarm`. No semicolons. `//` starts a comment.
+`tool`, `agent`, `workflow`, `chain`, `swarm`. No semicolons. `//` starts a
+comment.
 The entry point is `workflow main`. A program that only computes can use
 `fn main(input: In) -> Out` instead and needs no workflow.
 

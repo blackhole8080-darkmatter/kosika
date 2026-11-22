@@ -1,0 +1,21 @@
+// Conformance: a chain hands one step's result to the next, so a workflow
+// whose input is not what the step before it returns is refused.
+
+record Seed { n: Number }
+record Doubled { n: Number }
+
+fn doubling(seed: Seed) -> Doubled {
+  return {n: seed.n * 2}
+}
+
+workflow double(seed: Seed) -> Doubled {
+  out = doubling(seed)
+}
+
+chain twice(seed: Seed) -> Doubled {
+  double -> double
+}
+
+test "never checked" {
+  expect true
+}

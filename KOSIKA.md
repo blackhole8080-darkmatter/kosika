@@ -1476,6 +1476,10 @@ step = "step" identifier "{"
      | identifier [ ":" type ] "=" ( call [ "otherwise" call ]
                                    | expression ) ;       (* one-line step *)
 
+chain = "chain" identifier "(" record-parameter ")"          (* a workflow *)
+        "->" record-type "{" { identifier | "->" | "require" "approval"
+        | "budget" amounts } "}" ;
+
 call = identifier "(" named-arguments ")"                 (* function *)
      | "call" identifier "(" named-arguments ")"          (* workflow *)
      | "use_model" identifier "(" named-arguments ")"     (* model *)
@@ -1524,6 +1528,18 @@ call = identifier "(" named-arguments ")"                 (* function *)
   authorized before the run starts, and neither may be an `access: execute`
   tool, because a failed action may still have happened.
 - Workflow parameters and outputs MUST be record types.
+- A `chain NAME(input: Record) -> Record { a b c }` is exactly the workflow
+  `workflow NAME(input: Record) -> Record { a = call a(input)  b = call b(a)
+  c = call c(b) }`: each name is a step that runs that workflow on what the
+  step before it returned. The hand-off is therefore checked by the rule that
+  checks any workflow call, so a step whose input is not what the step before
+  it returns is refused by name. A chain declares its own input and output, so
+  the workflows it names may be written after it. It may write `->` between
+  names or one name a line, may name a workflow twice (the second step is
+  named `a2`, `a3`, … and receives the first one's result), and takes the
+  same `require approval` and `budget` lines as a workflow. Because it is a
+  workflow, it can be called, exported, run on its own, traced, and nested
+  like any other.
 - A workflow contains at least one uniquely named step.
 - Steps execute sequentially. Each step binds exactly one result and returns
   that same binding; later steps may use earlier bindings.

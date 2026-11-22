@@ -1055,6 +1055,8 @@ func (p *Parser) parseProgram() *Program {
 			program.Agents = append(program.Agents, p.parseAgent())
 		case keyword == "workflow":
 			program.Workflows = append(program.Workflows, p.parseWorkflow())
+		case keyword == "chain" && p.peek().Kind == "IDENT":
+			program.Workflows = append(program.Workflows, p.parseChain())
 		case (keyword == "test" || keyword == "eval") && p.peek().Kind == "STRING":
 			program.Tests = append(program.Tests, p.parseTest())
 		case notYet[keyword]:
