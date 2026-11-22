@@ -722,15 +722,40 @@ fn test_names(work: Work) -> Text[] {
   return names.take(8)
 }
 
-// The Kosika file a task names, so that file's own tests can be run even
-// when nothing was written: "" when the task names none.
-fn named_kosika(task: Task) -> Text {
-  for word in task.text.words() {
-    var name = word.trim().replace("`", "").replace("\"", "").replace("'", "")
-    for mark in [",", ".", ";", ":", ")", "]"] {
-      if name.ends_with(mark) { name = name.take(name.length() - 1) }
+// A word that is a Kosika path, cleaned of the quotes a task wraps it in and
+// of the comma or full stop that follows it: "" for any other word.
+fn kosika_path(word: Text) -> Text {
+  var name = word.trim().replace("`", "").replace("\"", "").replace("'", "")
+  for mark in [",", ".", ";", ":", ")", "]"] {
+    if name.ends_with(mark) { name = name.take(name.length() - 1) }
+  }
+  return if name.lower().ends_with(".kos") { name } else { "" }
+}
+
+// Whether a word is only cited as a shape to follow, as in "in the shape of
+// examples/games/demo.kos". Such a file is read, never fixed or written.
+fn cites_as_shape(words: Text[], at: Number) -> Bool {
+  let before = words.take(at)
+  let near = if before.length() > 2 { before.drop(before.length() - 2) } else { before }
+  for word in near {
+    let plain = word.lower().trim().replace("\"", "").replace(":", "").replace(",", "")
+    if plain == "shape" or plain == "style" or plain == "pattern" or plain == "like" {
+      return true
     }
-    if name.lower().ends_with(".kos") { return name }
+  }
+  return false
+}
+
+// The Kosika file a task wants changed: the first one it names that is not
+// cited as a shape, so "write blackjack.kos in the shape of demo.kos" answers
+// blackjack.kos. "" when it wants no Kosika file changed.
+fn named_kosika(task: Task) -> Text {
+  let words = task.text.words()
+  var at = 0
+  while at < words.length() {
+    let name = kosika_path(words[at])
+    if name.length() > 0 and not cites_as_shape(words, at) { return name }
+    at += 1
   }
   return ""
 }
@@ -4306,6 +4331,13 @@ test "the words name the slip behind a refusal" {
   expect slip_words(["a.kos: it is not valid Kosika: Workflow 'main' returns unknown record 'Text'"]).contains("record it declares")
   expect slip_words(["a.kos: it is not valid Kosika: Unexpected workflow item 'return' at 4:3"]).contains("no `return`")
   expect slip_words(["a.kos: it is not valid Kosika: something else"]).is_empty()
+}
+
+test "a shape to follow is not the file to change" {
+  expect named_kosika({text: "write examples/games/blackjack.kos in the shape of examples/games/demo.kos"}) == "examples/games/blackjack.kos"
+  expect named_kosika({text: "copy the shape of examples/games/demo.kos and make examples/games/poker.kos"}) == "examples/games/poker.kos"
+  expect named_kosika({text: "fix it to be like examples/games/demo.kos"}) == ""
+  expect tests_named_file({text: "write examples/games/blackjack.kos in the shape of examples/games/demo.kos"}, {summary: "", did: []}) == true
 }
 
 test "the kosika file a task names is found" {
