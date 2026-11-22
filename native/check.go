@@ -383,15 +383,67 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		return c.typeOf(e.Result, inner, step, expected)
 	case *MatchExpr:
 		subject := c.typeOf(e.Subject, env, step, "")
-		values := c.enumValues(subject)
-		choice := c.choices[subject]
-		if !primitiveTypes[subject] && values == nil && choice == nil {
+		// A `T?` is matched too: null is one more value of the subject, and
+		// the arms must say what happens to it, as a Bool's must say both
+		// true and false.
+		optional := isOptional(subject)
+		elementType := subject
+		if optional {
+			elementType = subject[:len(subject)-1]
+		}
+		values := c.enumValues(elementType)
+		choice := c.choices[elementType]
+		if !primitiveTypes[elementType] && values == nil && choice == nil {
 			checkFail("Match subjects must be scalar values or a choice")
 		}
 		var seen []Value
 		seenAlternatives := map[string]bool{}
 		exhaustive := false
 		result := expected
+		coveredParts := func() bool {
+			if choice != nil {
+				return len(seenAlternatives) == len(choice.Alternatives)
+			}
+			switch {
+			case elementType == "Null":
+				return len(seen) > 0
+			case values != nil:
+				for _, value := range values {
+					found := false
+					for _, item := range seen {
+						if item != nil && valueEqual(item, value) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						return false
+					}
+				}
+				return true
+			case elementType == "Bool":
+				hasTrue, hasFalse := false, false
+				for _, item := range seen {
+					if item == true {
+						hasTrue = true
+					}
+					if item == false {
+						hasFalse = true
+					}
+				}
+				return hasTrue && hasFalse
+			}
+			return false
+		}
+		nullSeen := func() bool {
+			for _, item := range seen {
+				if item == nil {
+					return true
+				}
+			}
+			return false
+		}
+		complete := func() bool { return coveredParts() && (!optional || nullSeen()) }
 		for _, arm := range e.Arms {
 			if exhaustive {
 				checkFail("Unreachable match arm")
@@ -433,21 +485,23 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 				for i, field := range alternative.Fields {
 					armEnv.types[arm.Bindings[i]] = field.Type
 				}
-				exhaustive = len(seenAlternatives) == len(choice.Alternatives)
+				exhaustive = complete()
 			} else {
-				if choice != nil {
+				if choice != nil && !(optional && arm.Pattern == nil) {
 					checkFail("Match on choice %s must name its alternatives, not a literal", pyRepr(choice.Name))
 				}
 				if arm.Any {
 					exhaustive = true
 				} else {
-					if values != nil {
+					if optional && arm.Pattern == nil {
+						// `case null`: the absent value of a `T?`.
+					} else if values != nil {
 						// An enum is matched by the text of its values.
 						text, isText := arm.Pattern.(string)
 						if !isText || !hasName(values, text) {
-							checkFail("Enum %s has no value %s; it has: %s", pyRepr(subject), pyReprAny(arm.Pattern), strings.Join(values, ", "))
+							checkFail("Enum %s has no value %s; it has: %s", pyRepr(elementType), pyReprAny(arm.Pattern), strings.Join(values, ", "))
 						}
-					} else if literalType(arm.Pattern) != subject {
+					} else if literalType(arm.Pattern) != elementType {
 						checkFail("Match pattern type differs from subject")
 					}
 					for _, earlier := range seen {
@@ -456,7 +510,7 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 						}
 					}
 					seen = append(seen, arm.Pattern)
-					exhaustive = subject == "Null" || (subject == "Bool" && len(seen) == 2) || (values != nil && len(seen) == len(values))
+					exhaustive = complete()
 				}
 			}
 			armType := c.typeOf(arm.Value, armEnv, step, result)
@@ -477,7 +531,13 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 						missing = append(missing, "case "+alternative.Name)
 					}
 				}
+				if optional && !nullSeen() {
+					missing = append(missing, "case null")
+				}
 				checkFail("Non-exhaustive match: add %s", strings.Join(missing, ", "))
+			}
+			if optional && coveredParts() {
+				checkFail("Non-exhaustive match: add case null")
 			}
 			checkFail("Non-exhaustive match: add a final case _")
 		}
