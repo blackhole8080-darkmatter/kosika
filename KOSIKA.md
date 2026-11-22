@@ -211,7 +211,8 @@ fn price(size: Size) -> Number {
   `f"..."`. It is compared only with values of the same enum.
 - A `match` on an enum, expression or workflow step, is matched by the text
   of its values; a pattern that is not a value is refused, and a match that
-  names every value needs no `case _`.
+  names every value needs no `case _`; an optional enum also needs
+  `case null`.
 - A value coming in from outside (a workflow's input, a tool's or a model's
   answer) must be one of the values: its JSON schema is
   `{"type": "string", "enum": [...]}`, so a model is told the values too.
@@ -371,11 +372,17 @@ The supported expression surface is:
 - `if condition { value } else { value }`. The condition MUST be `Bool` and
   both branches MUST have the same type.
 - `match value { case literal { value } ... case _ { value } }`. The subject
-  MUST be scalar or a declared choice, patterns MUST match its type, and
-  branches MUST return one type. A scalar match needs a final wildcard unless
-  all `Bool` values or the single `Null` value are covered. A choice is
-  matched by naming every alternative, binding its fields in order:
-  `case filed(invoice) { ... }`; a choice match cannot use a wildcard.
+  MUST be scalar, an optional scalar, or a declared choice, patterns MUST
+  match its type, and branches MUST return one type. A scalar match needs a
+  final wildcard unless all `Bool` values or the single `Null` value are
+  covered. A `T?` is matched the same way, with `null` as one of its values:
+  `case null` names the absent value, and the rest needs a wildcard unless it
+  is a `Bool` or enum whose every value is named. `Bool?` is therefore
+  covered by `case null`, `case true`, `case false`, and leaving out
+  `case null` is refused by name. A choice is matched by naming every
+  alternative, binding its fields in order: `case filed(invoice) { ... }`; a
+  choice match cannot use a wildcard, but an optional choice may also write
+  `case null`.
 - Lexical blocks with local bindings and an optional final value.
 - Bounded loops described below.
 

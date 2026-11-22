@@ -59,6 +59,10 @@
   "30dc179f71c612861f7af6669720adc26b3a3c24ab84380c9f4778454a456da5",
   "98fb83675c6c9dc5514fe6abb060258cdd3fe184575b17a18f7761b99b4fe141"
  ],
+ "conformance/cases/match_optionals.kos": [
+  "9cd803d356248c084f28ceefe52c24d377b9b0e4fa36e01c89c8dbdafdc22864",
+  "11c5129a1ba026d0e4d002e31b59a766af41af98d0e46ed5b5491368c6fbf7ec"
+ ],
  "conformance/cases/memories.kos": [
   "be3896a298ac1d563a519028147504700e408e47a18e3aefee2c0f08fcfcd0d2",
   "f2dd42e9258eb59eae77acb3b37fc7cde9b8a1fa59159293565e3f49197654cb"
@@ -110,6 +114,10 @@
  "conformance/cases/science.kos": [
   "a9e0eee4d889b22ecfcf83ba1e19babd6cf2e0eb92d79c5401fdb5864db1ee6e",
   "011c6f1e17c27cc0ebd144f743eed82b0eeeb96f309fe505cae9733e3c4e7ccc"
+ ],
+ "conformance/cases/sets.kos": [
+  "34427fd456b8cf7881c751ad7c1b80212920ff7c3e3c5e59531a8da825c480d7",
+  "9b2660275ead59bbb155935fdf741a60f1c69b84adb36554d739570583145e7a"
  ],
  "conformance/cases/shapes.kos": [
   "ab79d3c7cacec84f077cb6cd3f828860f5bc7f1f83e7a801452da7f0416da0b8",

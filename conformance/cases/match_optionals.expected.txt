@@ -1,0 +1,4 @@
+PASS  null has its own arm
+PASS  a Bool? names both values and null
+PASS  an enum? and a choice? name every value and null
+3 passed, 0 failed

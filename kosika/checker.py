@@ -661,14 +661,39 @@ def _expression_type(
         subject_type = _expression_type(
             expression.subject, bindings, program, step_name=step_name
         )
-        values = _enum_values(program, subject_type)
-        choice = _choice_named(program, subject_type)
-        if subject_type not in _PRIMITIVE_TYPES and values is None and choice is None:
+        # `T?` is matched too. `null` is one more value of the subject, and
+        # the arms must say what happens to it, as a Bool's arms must say
+        # both `true` and `false`.
+        optional = is_optional(subject_type)
+        element_type = subject_type[:-1] if optional else subject_type
+        values = _enum_values(program, element_type)
+        choice = _choice_named(program, element_type)
+        if element_type not in _PRIMITIVE_TYPES and values is None and choice is None:
             raise CheckError("Match subjects must be scalar values or a choice")
         seen: list[object] = []
         seen_alternatives: set[str] = set()
         exhaustive = False
         result_type = expected_type
+
+        def covered_parts() -> bool:
+            """Whether every non-null value of the subject has an arm."""
+
+            if choice is not None:
+                return len(seen_alternatives) == len(choice.alternatives)
+            if element_type == "Null":
+                return bool(seen)
+            if values is not None:
+                return set(values) <= {item for item in seen if item is not None}
+            if element_type == "Bool":
+                return {True, False} <= set(seen)
+            return False
+
+        def null_seen() -> bool:
+            return any(item is None for item in seen)
+
+        def complete() -> bool:
+            return covered_parts() and (not optional or null_seen())
+
         for arm in expression.arms:
             if exhaustive:
                 raise CheckError("Unreachable match arm")
@@ -706,9 +731,11 @@ def _expression_type(
                 arm_bindings = bindings.child()
                 for field, binding in zip(alternative.fields, arm.bindings):
                     arm_bindings[binding] = field.type_name
-                exhaustive = len(seen_alternatives) == len(choice.alternatives)
+                exhaustive = complete()
             else:
-                if choice is not None:
+                if choice is not None and not (
+                    optional and arm.pattern is not None and arm.pattern.value is None
+                ):
                     raise CheckError(
                         f"Match on choice {choice.name!r} must name its "
                         "alternatives, not a literal"
@@ -717,23 +744,22 @@ def _expression_type(
                     exhaustive = True
                 else:
                     pattern = arm.pattern.value
-                    if values is not None:
+                    if optional and pattern is None:
+                        # `case null`: the absent value of a `T?`.
+                        pass
+                    elif values is not None:
                         # An enum is matched by the text of its values.
                         if not isinstance(pattern, str) or pattern not in values:
                             raise CheckError(
-                                f"Enum {subject_type!r} has no value {pattern!r}; "
+                                f"Enum {element_type!r} has no value {pattern!r}; "
                                 f"it has: {', '.join(values)}"
                             )
-                    elif _literal_type(pattern) != subject_type:
+                    elif _literal_type(pattern) != element_type:
                         raise CheckError("Match pattern type differs from subject")
                     if pattern in seen:
                         raise CheckError("Duplicate match pattern")
                     seen.append(pattern)
-                    exhaustive = (
-                        subject_type == "Null"
-                        or (subject_type == "Bool" and len(seen) == 2)
-                        or (values is not None and len(seen) == len(values))
-                    )
+                    exhaustive = complete()
             arm_type = _expression_type(
                 arm.value,
                 arm_bindings,
@@ -752,8 +778,12 @@ def _expression_type(
                     for alternative in choice.alternatives
                     if alternative.name not in seen_alternatives
                 ]
+                if optional and not null_seen():
+                    missing.append("null")
                 choices = ", ".join(f"case {name}" for name in missing)
                 raise CheckError(f"Non-exhaustive match: add {choices}")
+            if optional and covered_parts():
+                raise CheckError("Non-exhaustive match: add case null")
             raise CheckError("Non-exhaustive match: add a final case _")
         if result_type is None:
             raise CheckError("Non-exhaustive match: add a final case _")

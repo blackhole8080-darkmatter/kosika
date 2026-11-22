@@ -1,0 +1,9 @@
+// A Bool? has three values: true, false, and null. Naming only the two Bools
+// leaves null with no arm, and the checker says which one is missing.
+
+fn flag(value: Bool?) -> Text {
+  return match value {
+    case true { "yes" }
+    case false { "no" }
+  }
+}
