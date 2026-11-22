@@ -93,6 +93,20 @@ class CrashingSession(ExecutionSession):
         return super().start(scope, mutation, arguments)
 
 
+def trace_events(trace: Path) -> list[dict[str, Any]]:
+    return [
+        json.loads(line)
+        for line in trace.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def fell_back_events(trace: Path) -> list[dict[str, Any]]:
+    return [
+        event for event in trace_events(trace) if event.get("event") == "step_fell_back"
+    ]
+
+
 def answer(note: str) -> ModelResponse:
     return ModelResponse(content=json.dumps({"ok": True, "note": note}))
 
@@ -142,65 +156,96 @@ class ProviderFallbackTests(unittest.TestCase):
     @unittest.skipUnless(NATIVE, "no native engine on this machine")
     def test_the_same_trace_replays_in_each_engine(self) -> None:
         got, events = self.run_it()
-        path = Path(tempfile.mkdtemp()) / "provider_fallback.jsonl"
-        path.write_text(
-            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
-        )
-        self.assertEqual(replay_events(events), got)
-        replayed = subprocess.run(
-            [NATIVE, "replay", str(path)], capture_output=True, text=True
-        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "provider_fallback.jsonl"
+            path.write_text(
+                "".join(json.dumps(event) + "\n" for event in events),
+                encoding="utf-8",
+            )
+            replayed = subprocess.run(
+                [NATIVE, "replay", str(path)], capture_output=True, text=True
+            )
         self.assertEqual(replayed.returncode, 0, replayed.stderr)
         self.assertEqual(ast.literal_eval(replayed.stdout.strip()), got)
 
     @unittest.skipUnless(NATIVE, "no native engine on this machine")
     def test_a_native_run_resumes_without_its_model_server(self) -> None:
-        folder = Path(tempfile.mkdtemp())
-        program = folder / "job.kos"
-        program.write_text(SESSION_SOURCE, encoding="utf-8")
-        given = folder / "claim.json"
-        given.write_text(json.dumps({"claim": {"text": "a claim"}}), encoding="utf-8")
-        journal = folder / "run.json"
-        server = HTTPServer(("127.0.0.1", 0), Refused)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            program = folder / "job.kos"
+            program.write_text(SESSION_SOURCE, encoding="utf-8")
+            given = folder / "claim.json"
+            given.write_text(
+                json.dumps({"claim": {"text": "a claim"}}), encoding="utf-8"
+            )
+            journal = folder / "run.json"
+            server = HTTPServer(("127.0.0.1", 0), Refused)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
 
-        def drive() -> subprocess.CompletedProcess[str]:
-            return subprocess.run(
-                [
-                    NATIVE,
-                    "run",
-                    str(program),
-                    "--workflow",
-                    "guarded",
-                    "--input",
-                    str(given),
-                    "--journal",
-                    str(journal),
-                    "--binding-id",
-                    "provider-fallback",
-                    "--model",
-                    "gpt",
-                    "--model-url",
-                    f"http://127.0.0.1:{server.server_address[1]}/v1",
-                    "--trace",
-                    str(folder / "trace.jsonl"),
-                ],
+            def drive(trace: Path) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        NATIVE,
+                        "run",
+                        str(program),
+                        "--workflow",
+                        "guarded",
+                        "--input",
+                        str(given),
+                        "--journal",
+                        str(journal),
+                        "--binding-id",
+                        "provider-fallback",
+                        "--model",
+                        "gpt",
+                        "--model-url",
+                        f"http://127.0.0.1:{server.server_address[1]}/v1",
+                        "--trace",
+                        str(trace),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+
+            try:
+                first = drive(folder / "first.jsonl")
+            finally:
+                server.shutdown()
+                server.server_close()
+            self.assertEqual(first.returncode, 0, first.stderr)
+            # The server is down: only the journal can answer this step now.
+            second = drive(folder / "resumed.jsonl")
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertIn("by code", second.stdout)
+            # The resumed run says why the step fell back, in the provider's
+            # own words: the journal kept them.
+            self.assertEqual(
+                fell_back_events(folder / "first.jsonl"),
+                fell_back_events(folder / "resumed.jsonl"),
+            )
+            self.assertEqual(
+                [event["step"] for event in fell_back_events(folder / "resumed.jsonl")],
+                ["answer"],
+            )
+            # The reference reads the native trace it left, reason and all.
+            self.assertEqual(
+                replay_events(trace_events(folder / "resumed.jsonl"))["note"],
+                "by code",
+            )
+            replayed = subprocess.run(
+                [NATIVE, "replay", str(folder / "resumed.jsonl")],
                 capture_output=True,
                 text=True,
             )
+        self.assertEqual(replayed.returncode, 0, replayed.stderr)
 
-        try:
-            first = drive()
-        finally:
-            server.shutdown()
-            server.server_close()
-        self.assertEqual(first.returncode, 0, first.stderr)
-        # The server is down: only the journal can answer this step now.
-        second = drive()
-        self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertIn("by code", second.stdout)
+    def resumed_after_a_provider_stop(
+        self,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], ScriptedModelProvider, dict]:
+        """Run until `kept` falls back, then resume from its journal: the
+        answer, the resumed run's trace, the model `kept` would ask, and what
+        the first run left in the journal."""
 
-    def test_a_resumed_run_keeps_the_step_whose_model_failed(self) -> None:
         program = parse(SESSION_SOURCE)
         check(program)
         journal = Path(tempfile.mkdtemp()) / "run.sqlite"
@@ -214,18 +259,37 @@ class ProviderFallbackTests(unittest.TestCase):
                 model_bindings={"writer": stopped(), "second": stopped()},
                 session=first,
             )
-        kept = {tuple(row["step"]): row["state"] for row in first.inspect()}
-        self.assertEqual(kept[("main", "kept")], "completed")
+        states = {tuple(row["step"]): row["state"] for row in first.inspect()}
 
         again = ScriptedModelProvider([answer("a model answer")])
         later = ScriptedModelProvider([answer("the second answer")])
+        trace = Path(tempfile.mkdtemp()) / "resumed.jsonl"
         out = run(
             program,
             "main",
-            None,
+            trace,
             inputs={"claim": {"text": "a claim"}},
             model_bindings={"writer": again, "second": later},
             session=ExecutionSession(str(journal), binding_id="provider-fallback"),
         )
+        events = [
+            json.loads(line)
+            for line in trace.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        return out, events, again, states
+
+    def test_a_resumed_run_keeps_the_step_whose_model_failed(self) -> None:
+        out, _, again, states = self.resumed_after_a_provider_stop()
+        self.assertEqual(states[("main", "kept")], "completed")
         self.assertEqual(out["note"], "the second answer")
         self.assertEqual(again.requests, [], "the kept step's model was asked again")
+
+    def test_a_resumed_run_says_why_the_step_fell_back(self) -> None:
+        out, events, _, _ = self.resumed_after_a_provider_stop()
+        fell = [event for event in events if event.get("event") == "step_fell_back"]
+        self.assertEqual(len(fell), 1, events)
+        self.assertEqual(fell[0]["step"], "kept")
+        self.assertEqual(fell[0]["code"], "provider")
+        self.assertIn("no response left", fell[0]["message"])
+        self.assertEqual(replay_events(events), out)

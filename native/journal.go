@@ -125,25 +125,36 @@ func (j *journal) save(scope []string, state string, payload Value) {
 	writeJSONFile(j.path, data)
 }
 
-// cached gives a step's events when it completed in an earlier attempt.
-func (j *journal) cached(scope []string, arguments *Record) []Value {
-	entry, ok := j.data().Fields["steps"].(*Record).Fields[scopeKey(scope)].(*Record)
-	if !ok || entry.Fields["state"] == "pending" {
-		return nil
+// cached gives a step's events when it completed in an earlier attempt, and
+// the reason its model could not answer when its `otherwise` ran.
+func (j *journal) cached(scope []string, arguments *Record) (Value, []Value) {
+	saved, ok := j.data().Fields["steps"].(*Record).Fields[scopeKey(scope)].(*Record)
+	if !ok || saved.Fields["state"] == "pending" {
+		return nil, nil
 	}
-	if entry.Fields["state"] != "completed" {
+	if saved.Fields["state"] != "completed" {
 		stopRun("uncertain_outcome", "An interrupted or failed step requires reconciliation; it will not be repeated")
 	}
 	// What the step was asked is kept beside its events: a call event
 	// records what the source wrote, not what the arguments came to.
 	var events []Value
 	var asked Value
-	if kept, isRecord := entry.Fields["payload"].(*Record); isRecord {
+	if kept, isRecord := saved.Fields["payload"].(*Record); isRecord {
 		events, _ = kept.Fields["events"].([]Value)
 		asked = kept.Fields["arguments"]
 	} else {
 		// A journal kept before the arguments were saved with the events.
-		events, _ = entry.Fields["payload"].([]Value)
+		events, _ = saved.Fields["payload"].([]Value)
+	}
+	// A step whose model could not answer keeps its reason before its own
+	// four events, so a resumed run says why it fell back.
+	var fellBack Value
+	if len(events) == 5 {
+		if reason, isRecord := events[0].(*Record); isRecord && entry(reason, "event") == "step_fell_back" {
+			next, _ := events[1].(*Record)
+			checkFellBack(reason, next)
+			fellBack, events = reason, events[1:]
+		}
 	}
 	if len(events) != 4 {
 		stopRun("checkpoint_mismatch", "Cached step events are not a step")
@@ -151,9 +162,9 @@ func (j *journal) cached(scope []string, arguments *Record) []Value {
 	if asked != nil && digest(asked) != digest(arguments) {
 		// The step was completed for a different ask, so this is not its
 		// answer: it runs and keeps its own instead of replaying an older one.
-		return nil
+		return nil, nil
 	}
-	return events
+	return fellBack, events
 }
 
 // start notes that a step begins. A step that changes the world begins

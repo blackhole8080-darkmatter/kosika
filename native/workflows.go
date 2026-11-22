@@ -51,6 +51,9 @@ type run struct {
 	stepScope  []string
 	stepAction string
 	stepCached bool
+	// stepFellBack is why a step's model could not answer, when the step is
+	// served from the journal; the trace says it before the step.
+	stepFellBack Value
 	// stepArguments is what the step's own call was asked, kept for the
 	// journal, which compares a cached step against the ask it answers.
 	stepArguments *Record
@@ -289,9 +292,12 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 			r.failingStep, r.inFlight = step.Name, nil
 		}
 		r.stepScope = append(append([]string{}, r.prefix...), workflow.Name, step.Name)
-		r.stepAction, r.stepCached = "", false
+		r.stepAction, r.stepCached, r.stepFellBack = "", false, nil
 		value, stepEvents, failure, stop, stepArguments := r.attempt(step, step.Call, environment, at, depth)
-		var recovered, fellBack *Record
+		// A step served from the journal says why its model could not answer,
+		// as the run that first made it did.
+		fellBack := r.stepFellBack
+		var recovered *Record
 		if failure != nil || stop != nil {
 			// `otherwise`: a failure of the work hands the step to its
 			// fallback. A spent budget or a missing approval is not one.
@@ -306,7 +312,7 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 			if depth == 0 {
 				r.inFlight = nil
 			}
-			r.stepAction, r.stepCached = "", false
+			r.stepAction, r.stepCached, r.stepFellBack = "", false, nil
 			if stop != nil {
 				// What the provider said is the only explanation there is, so
 				// the step's own events go and its words are kept, as the
@@ -342,7 +348,11 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 			events = append(events, completed)
 		}
 		if r.session != nil && !r.stepCached && len(stepEvents) == 2 && step.Call.Kind != "workflow" {
-			r.session.complete(r.stepScope, append([]Value{start}, stepEvents[0], stepEvents[1], completed), r.stepAction, stepArguments)
+			kept := []Value{start, stepEvents[0], stepEvents[1], completed}
+			if fellBack != nil {
+				kept = append([]Value{fellBack}, kept...)
+			}
+			r.session.complete(r.stepScope, kept, r.stepAction, stepArguments)
 		}
 		if depth == 0 {
 			r.failingStep, r.inFlight = "", nil
@@ -568,8 +578,9 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 				runFail(problem)
 			}
 		}
-		if cached := r.session.cached(r.stepScope, recorded); cached != nil {
+		if fellBack, cached := r.session.cached(r.stepScope, recorded); cached != nil {
 			r.stepCached = true
+			r.stepFellBack = fellBack
 			return cached[3].(*Record).Fields["result"], []Value{cached[1], cached[2]}
 		}
 		mutation := ""

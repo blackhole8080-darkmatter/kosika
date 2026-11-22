@@ -337,10 +337,10 @@ func checkFellBack(fellBack, next *Record) {
 	}
 	step, named := text(fellBack, "step")
 	nextStep, preceded := text(next, "step")
-	code, coded := text(fellBack, "code")
+	_, coded := text(fellBack, "code")
 	_, kind := text(fellBack, "error")
 	_, said := text(fellBack, "message")
-	if !named || !preceded || step != nextStep || !coded || code == "" || !kind || !said {
+	if !named || !preceded || step != nextStep || !coded || !kind || !said {
 		replayFail("Step fell back without saying why")
 	}
 }

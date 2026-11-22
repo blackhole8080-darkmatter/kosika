@@ -2981,7 +2981,13 @@ def _run_workflow(
                 )
             )
             if session is not None and not isinstance(step.call, WorkflowCall):
-                session.complete(scope, events[step_offset:], action, asked)
+                # Everything this step wrote, and the reason its model could
+                # not answer: a resumed run says why it fell back, too.
+                written = events[step_offset:]
+                before = events[step_offset - 1] if step_offset else {}
+                if before.get("event") == "step_fell_back":
+                    written = [before, *written]
+                session.complete(scope, written, action, asked)
             _control.checkpoint()
         except (RuntimeError, ValueError) as exc:
             # `otherwise`: a recoverable failure hands the step to its
