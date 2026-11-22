@@ -3,10 +3,12 @@
     python daily.py              # the next open request
     python daily.py --dry-run    # say which request it would take
 
-Each run works on a fresh copy of Kosika as studio has it on GitHub, in
-~/Aryan_Private/kosika-daily/DATE-N, never in the checkout itself. The coder
-runs there with every one of its steps allowed, because nothing it does can
-leave that copy. What it changed is saved beside the copy as change.patch,
+Each run works on a fresh copy of Kosika as this checkout has it, in
+~/Aryan_Private/kosika-daily/DATE-N, never in the checkout itself: a run is
+judged against the code that was actually checked out, so a fix on this
+machine is what a rerun tests. The coder runs there with every one of its
+steps allowed, because nothing it does can leave that copy. What it changed
+is saved beside the copy as change.patch,
 with report.md: the request, what the coder said, and what was checked
 afterwards (the test files it wrote, and go vet for the Go engine). A
 change reaches Kosika only when its owner reads it and applies it:
@@ -66,11 +68,17 @@ def next_request(lines: list[str]) -> int | None:
     return None
 
 
-def copy_studio(folder: Path) -> None:
-    """Kosika as studio has it on GitHub: what others will build on too."""
-    subprocess.run(["git", "fetch", "-q", "origin", "studio"], cwd=REPO, check=False)
+def copy_checkout(folder: Path) -> None:
+    """Kosika as this checkout has it: the code the run is judged against.
+
+    This archived the remote's `studio` branch, which had fallen 62 commits
+    behind the work done here, so a run tested code that did not hold the fix
+    it was meant to try. What is archived is `HEAD`, the commits, never the
+    working tree: edits under way on this machine stay out of a run.
+    """
+
     tar = subprocess.run(
-        ["git", "archive", "--format=tar", "origin/studio", *COPIED],
+        ["git", "archive", "--format=tar", "HEAD", *COPIED],
         cwd=REPO,
         capture_output=True,
         check=True,
@@ -508,7 +516,7 @@ def main() -> None:
         os.environ[name] = str(place / ".tmp")
     before, after = place / "before", place / "kosika"
     before.mkdir(parents=True)
-    copy_studio(before)
+    copy_checkout(before)
     shutil.copytree(before, after)
 
     router = start_router()
