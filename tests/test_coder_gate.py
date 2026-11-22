@@ -9,7 +9,17 @@ import pytest
 from kosika.coder_gate import changed_paths, gate
 
 
+@pytest.fixture(autouse=True)
+def engine_importable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The gate starts `kosika` in the folder it checks. A temporary folder
+    holds no checkout, so the one being tested goes on the path, as a run's
+    own copy of Kosika does."""
+
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parent.parent))
+
+
 def writing(root: Path, name: str, text: str) -> None:
+
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -77,4 +87,24 @@ def test_a_kosika_file_is_held_to_its_own_tests(tmp_path: Path) -> None:
     )
     verdict = gate(tmp_path, ["main.kos"])
     assert any(stage.name.startswith("kosika test") for stage in verdict.stages)
+    assert verdict.ok, verdict.text()
+
+
+@pytest.mark.slow
+def test_the_kosika_files_of_a_change_are_tested_in_one_start(
+    tmp_path: Path,
+) -> None:
+    program = (
+        "record Out { value: Number }\n\n"
+        "fn add(a: Number, b: Number) -> Number {\n  return a + b\n}\n\n"
+        'test "it adds" {\n  expect add(1, 2) == 3\n}\n\n'
+        "workflow main() -> Out {\n  out = {value: add(1, 2)}\n}\n"
+    )
+    writing(tmp_path, "one.kos", program)
+    writing(tmp_path, "two.kos", program)
+    verdict = gate(tmp_path, ["one.kos", "two.kos"])
+    # One start for the engine, however many files the change wrote.
+    kosika = [stage for stage in verdict.stages if stage.name.startswith("kosika test")]
+    assert len(kosika) == 1, verdict.text()
+    assert "one.kos" in kosika[0].name and "two.kos" in kosika[0].name
     assert verdict.ok, verdict.text()

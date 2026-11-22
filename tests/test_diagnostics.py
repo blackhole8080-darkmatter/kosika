@@ -562,6 +562,54 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn(b"Check failed:", process.stderr)
         self.assertEqual(process.stdout, b"")
 
+    def test_a_bad_file_among_good_ones_is_reported_apart(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            bad = Path(directory) / "bad.kos"
+            bad.write_text(MISSING_FIELD, encoding="utf-8")
+            first = str(REPO_ROOT / "examples" / "hello_world.kos")
+            last = str(REPO_ROOT / "examples" / "pure_function.kos")
+            process = subprocess.run(
+                [sys.executable, "-m", "kosika.cli", "check", first, str(bad), last],
+                capture_output=True,
+                cwd=str(REPO_ROOT),
+                timeout=120,
+            )
+        stdout = process.stdout.decode("utf-8")
+        stderr = process.stderr.decode("utf-8")
+        # One broken file must not hide the verdict on the rest: the files
+        # either side of it are still checked, and still say so.
+        self.assertEqual(process.returncode, 2)
+        self.assertIn(f"OK: {first}", stdout)
+        self.assertIn(f"OK: {last}", stdout)
+        self.assertIn("Check failed:", stderr)
+        self.assertIn(str(bad), stderr)
+
+    def test_several_files_json_says_which_one_failed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            bad = Path(directory) / "bad.kos"
+            bad.write_text(MISSING_FIELD, encoding="utf-8")
+            good = str(REPO_ROOT / "examples" / "hello_world.kos")
+            process = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "kosika.cli",
+                    "check",
+                    good,
+                    str(bad),
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                cwd=str(REPO_ROOT),
+                timeout=120,
+            )
+        payload = json.loads(process.stdout.decode("utf-8"))
+        self.assertEqual(process.returncode, 2)
+        self.assertEqual([report["ok"] for report in payload], [True, False])
+        self.assertEqual(payload[1]["source"], str(bad))
+        self.assertEqual(payload[1]["error_count"], 1)
+
     def test_multifile_project_is_still_checked(self) -> None:
         # `check` resolves imports; the JSON path must not regress to a
         # single-file analysis that would call an unresolvable program clean.

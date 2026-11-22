@@ -951,14 +951,12 @@ def _check_command(args: Any) -> int:
     does not hide the ones after it.
     """
 
-    sources = list(args.source)
-    if getattr(args, "format", None) == "json":
+    sources = args.source
+    if args.format == "json":
         from .development import check_project
 
         if len(sources) == 1:
-            response = check_project(sources[0])
-            payload = response["diagnostics"]
-            assert isinstance(payload, dict)
+            payload = check_project(sources[0])["diagnostics"]
             print(json.dumps(payload, indent=2, sort_keys=True))
             return 0 if payload["ok"] else 2
         reports = [
@@ -968,13 +966,17 @@ def _check_command(args: Any) -> int:
         print(json.dumps(reports, indent=2, sort_keys=True))
         return 0 if all(report["ok"] for report in reports) else 2
     failed = 0
+    many = len(sources) > 1
     for source in sources:
         try:
             # `load_program` checks what it loads and runs the program's own
             # tests, so a file that prints OK here is sound and passing.
             load_program(source)
         except (ValueError, OSError) as exc:
-            print(f"Check failed: {exc}{_failure_line(source)}", file=sys.stderr)
+            # A message about a file that does not name it is a message about
+            # an unknown file, once more than one was asked about.
+            at = f"{source}: " if many else ""
+            print(f"Check failed: {at}{exc}{_failure_line(source)}", file=sys.stderr)
             failed += 1
             continue
         print(f"OK: {source}")
@@ -2679,12 +2681,13 @@ def build_parser() -> argparse.ArgumentParser:
     pack_unpack.add_argument("pack", type=Path)
     pack_unpack.add_argument("directory", type=Path)
     test_parser = subparsers.add_parser(
-        "test", help="Run the tests written in a Kosika program."
+        "test", help="Run the tests written in a Kosika program; several share one start."
     )
     test_parser.add_argument(
         "source",
         type=Path,
-        help="A .kos file, or a folder containing main.kos.",
+        nargs="+",
+        help="A .kos file, or a folder containing main.kos; more than one is tested in one process.",
     )
     test_parser.add_argument("--only", help="Run only the test with this name.")
     test_parser.add_argument("--json", action="store_true")
@@ -4818,7 +4821,7 @@ def main() -> int:
     args = parser.parse_args(argv)
     from .agent import AgentLoopError, ApprovalRecord
     from .checker import check
-    from .development import check_project, execute_development_json
+    from .development import execute_development_json
     from .durable import ApprovalPending, ExecutionSession, inspect_journal
 
     if args.command == "engines":
@@ -6879,31 +6882,63 @@ def main() -> int:
         from .testing import run_tests
         from .testing import to_text as tests_to_text
 
-        source = args.source
-        if source.is_dir():
-            source = source / "main.kos"
-            if not source.is_file():
+        sources = args.source
+        many = len(sources) > 1
+        reports: list[dict[str, Any]] = []
+        failed = 0
+        unreadable = 0
+        for source in sources:
+            folder = source
+            if source.is_dir():
+                source = folder / "main.kos"
+                if not source.is_file():
+                    print(
+                        f"Check failed: {folder} is a folder without a main.kos file",
+                        file=sys.stderr,
+                    )
+                    unreadable += 1
+                    continue
+            try:
+                results = run_tests(
+                    load_program(source),
+                    only=args.only,
+                    path=str(Path(source).resolve()),
+                )
+            except (ValueError, OSError) as exc:
+                at = f"{source}: " if many else ""
                 print(
-                    f"Check failed: {args.source} is a folder without a main.kos file",
+                    f"Check failed: {at}{exc}{_quoted_source(exc, source)}",
                     file=sys.stderr,
                 )
-                return 2
-        try:
-            results = run_tests(
-                load_program(source),
-                only=args.only,
-                path=str(Path(source).resolve()),
+                unreadable += 1
+                continue
+            passed = all(result.passed for result in results)
+            if not passed:
+                failed += 1
+            if not many:
+                print(
+                    json.dumps([result.to_dict() for result in results], indent=2)
+                    if args.json
+                    else tests_to_text(results)
+                )
+                continue
+            reports.append(
+                {
+                    "source": str(source),
+                    "ok": passed,
+                    "tests": [result.to_dict() for result in results],
+                }
             )
-        except (ValueError, OSError) as exc:
-            print(
-                f"Check failed: {exc}{_quoted_source(exc, source)}", file=sys.stderr
-            )
+            # Each file is named above its report: several files' tests are
+            # read for which file a failing test was written in.
+            if not args.json:
+                print(f"tests in {source}:")
+                print(tests_to_text(results))
+        if many and args.json:
+            print(json.dumps(reports, indent=2))
+        if unreadable:
             return 2
-        if args.json:
-            print(json.dumps([result.to_dict() for result in results], indent=2))
-        else:
-            print(tests_to_text(results))
-        return 0 if all(result.passed for result in results) else 1
+        return 0 if not failed else 1
 
     if args.command == "replay":
         try:

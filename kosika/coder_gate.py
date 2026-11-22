@@ -171,10 +171,14 @@ def gate(
         stages.append(_run(root, "tests (" + ", ".join(asked) + ")", argv, timeout=timeout))
 
     # A Kosika file keeps its tests inside itself, and Kosika runs them.
-    kosika = _present(root, [name for name in names if name.endswith(".kos")])
-    for name in kosika[:6]:
-        argv = [sys.executable, "-m", "kosika.cli", "test", name]
-        stages.append(_run(root, f"kosika test {name}", argv, timeout=timeout))
+    # All of a change's files go to one `test`: starting the engine is most
+    # of what a check costs, so six files in one start beat six starts.
+    kosika = _present(root, [name for name in names if name.endswith(".kos")])[:6]
+    if kosika:
+        argv = [sys.executable, "-m", "kosika.cli", "test", *kosika]
+        stages.append(
+            _run(root, "kosika test " + ", ".join(kosika), argv, timeout=timeout)
+        )
 
     # Node runs JavaScript and TypeScript tests itself, with nothing to install.
     scripts = [
