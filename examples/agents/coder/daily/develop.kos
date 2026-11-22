@@ -124,9 +124,14 @@ fn vet_args(run: Text, files: Text[]) -> Text[] {
 // them has not done what was asked, whatever its tests say.
 fn name_letters() -> Text { return "abcdefghijklmnopqrstuvwxyz0123456789_" }
 
-// `is_even()`, `Number.is_even` and `Number.is_even()` all name is_even.
+// `is_even()`, `Number.is_even` and `Number.is_even()` all name is_even. A
+// backticked command line or path names a file to write, not a name to find
+// in it, so it names nothing: `python -m kosika.cli test games/blackjack.kos`
+// is not a request for the name `kos`.
 fn clean_name(part: Text) -> Text {
-  let pieces = part.trim().split(".")
+  let said = part.trim()
+  if said.contains(" ") or said.contains("/") or names_a_file(said) { return "" }
+  let pieces = said.split(".")
   let last = pieces[pieces.length() - 1]
   var out = ""
   var stop = false
@@ -136,6 +141,15 @@ fn clean_name(part: Text) -> Text {
     } else {
       if out != "" { stop = true }
     }
+  }
+  return out
+}
+
+// A backticked word that ends in a code file's extension is the file itself.
+fn names_a_file(said: Text) -> Bool {
+  var out = false
+  for ending in [".py", ".js", ".ts", ".kos", ".go", ".md"] {
+    if said.lower().ends_with(ending) { out = true }
   }
   return out
 }
@@ -289,6 +303,9 @@ test "the names a request asks for are read from backticks and from underscores"
   expect names_of("add `Number.is_even()` and `mix`") == ["is_even", "mix"]
   expect names_of("`mix` and mix_colours, twice for `mix`") == ["mix", "mix_colours"]
   expect names_of("make the contrast check pass").is_empty()
+  expect names_of("run `python -m kosika.cli test examples/games/blackjack.kos`").is_empty()
+  expect names_of("write a game as `examples/games/blackjack.kos`").is_empty()
+  expect names_of("write a game as `blackjack.kos`").is_empty()
 }
 
 test "a change passes only when it changed files, finished, owned up to nothing, and every check passed" {
