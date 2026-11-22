@@ -115,6 +115,10 @@ class Field:
     # value written out may stand here: a number, text, true, false, null or
     # []. See kosika.sugar.fill_defaults.
     default_value: "Expression | None" = None
+    # `private balance: Number`: read and written only inside the record's own
+    # functions. It is still a field of the record, so JSON and record literals
+    # name it like any other; only `value.field` outside the record is refused.
+    private: bool = False
 
 
 @dataclass(frozen=True)

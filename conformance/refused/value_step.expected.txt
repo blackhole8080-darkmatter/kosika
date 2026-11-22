@@ -1,1 +1,1 @@
-Check failed: Step 'draft' is a value whose type cannot be told; write it out, as `draft: Type = ...`, or check the names it uses are earlier steps or the workflow's inputs
+Check failed: Step 'draft' is a value whose type cannot be told; write the type in front, as `draft: Type = ...`. A record literal has no type of its own, so name the record it is: `draft: Hand = {cards: ...}`. Check too that the names it uses are earlier steps or the workflow's inputs

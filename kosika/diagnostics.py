@@ -87,6 +87,7 @@ CODES: Mapping[str, str] = {
     "check/missing-argument": "A call omits required arguments.",
     "check/unknown-argument": "A call supplies an argument that is not declared.",
     "check/unknown-field": "A record or declaration uses a field that is not declared.",
+    "check/private-field": "A private field is read outside the record's own functions.",
     # -- Names -----------------------------------------------------------
     "check/unknown-type": "A type name is not declared.",
     "check/unknown-record": "A record name is not declared.",
@@ -378,6 +379,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("check/otherwise-execute", re.compile(r"cannot use otherwise with execute")),
     ("check/otherwise-type", re.compile(r"otherwise branch returns ")),
     ("check/value-step", re.compile(r"is a value whose type cannot be told")),
+    ("check/private-field", re.compile(r" is private: only the functions of ")),
     ("check/try", re.compile(r" try gives | fail expects a Text reason")),
     ("check/method", re.compile(r"^Record '[^']+' method ")),
     ("check/parallel", re.compile(r"cannot run in parallel: ")),

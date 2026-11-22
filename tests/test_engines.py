@@ -350,6 +350,13 @@ class CheckParityTests(unittest.TestCase):
                 "}\n",
                 "both ends",
             ),
+            "private field": (
+                "record Account { owner: Text  private balance: Number\n"
+                "  fn balance_of(self) -> Number { return self.balance } }\n"
+                "\n"
+                "fn peek(a: Account) -> Number { return a.balance }\n",
+                "is private: only the functions of",
+            ),
             "record literal": (
                 "record Pair { left: Number, right: Number }\n"
                 "\n"

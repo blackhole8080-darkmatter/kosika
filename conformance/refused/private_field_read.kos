@@ -1,0 +1,5 @@
+// A private field is read only inside the record's own functions.
+record Account { owner: Text  private balance: Number  fn balance_of(self) -> Number { return self.balance } }
+record Note { text: Text }
+
+fn peek(a: Account) -> Number { return a.balance }

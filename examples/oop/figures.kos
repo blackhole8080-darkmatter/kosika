@@ -40,10 +40,17 @@ record Drawing {
 }
 
 // A class invariant by factory: an account is never made with less than
-// nothing in it, and every other function may rely on that.
+// nothing in it, and every other function may rely on that. The balance is
+// private: only the record's own functions read it, so nothing outside can
+// change what the invariant promised.
 record Account {
   owner: Text
-  balance: Number
+  private balance: Number
+  fn balance_of(self) -> Number { return self.balance }
+  fn deposit(self, amount: Number) -> Account {
+    return {owner: self.owner, balance: self.balance + amount}
+  }
+  fn label(self) -> Text { return self.owner + ": " + self.balance }
 }
 
 fn open_account(owner: Text, deposit: Number) -> Account {
@@ -54,9 +61,6 @@ fn open_account(owner: Text, deposit: Number) -> Account {
   }
 }
 
-fn deposit_money(account: Account, amount: Number) -> Account {
-  return {owner: account.owner, balance: account.balance + amount}
-}
 
 fn total(drawing: Drawing) -> Number {
   var sum = 0
@@ -113,10 +117,11 @@ test "objects are values: equality is by their data, not their identity" {
 test "a factory keeps the invariant and a method returns a new object" {
   empty = open_account("Ann", 0 - 5)
   rich = open_account("Ann", 10)
-  more = deposit_money(rich, 5)
-  expect empty.balance == 0
-  expect rich.balance == 10
-  expect more.balance == 15
+  more = rich.deposit(5)
+  expect empty.balance_of() == 0
+  expect rich.balance_of() == 10
+  expect more.balance_of() == 15
+  expect more.label() == "Ann: 15"
   // the earlier object is untouched: no method changes an object in place
-  expect rich.balance == 10
+  expect rich.balance_of() == 10
 }

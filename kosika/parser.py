@@ -1117,10 +1117,13 @@ class Parser:
                 methods.append(method.name.split("$", 1)[1])
                 self.record_methods.append(method)
                 continue
+            private = self.accept("private")
             field_name = self.identifier()
             self.expect(":")
             type_name = self.parse_type_name()
-            fields.append(Field(field_name, type_name, self.parse_default()))
+            fields.append(
+                Field(field_name, type_name, self.parse_default(), private)
+            )
             self.accept(",")
         return RecordDecl(name, tuple(fields), tuple(methods))
 

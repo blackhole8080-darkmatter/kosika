@@ -124,6 +124,30 @@ def _index(program: Program) -> dict[str, dict]:
     return built
 
 
+#: The key a function's bindings carry while it is a record's own function:
+#: the record whose fields it may see, private ones included.
+_SELF_RECORD = "$record"
+
+
+def _record_of(bindings: object) -> str:
+    """The record whose function is being checked, "" outside one."""
+
+    if isinstance(bindings, dict):
+        return str(bindings.get(_SELF_RECORD, ""))
+    return ""
+
+
+def _private_field(program: Program, record_name: str, field_name: str) -> bool:
+    """Whether the record keeps this field to its own functions."""
+
+    for record in program.records:
+        if record.name == record_name:
+            return any(
+                field.name == field_name and field.private for field in record.fields
+            )
+    return False
+
+
 def _record_fields(program: Program, record_name: str) -> dict[str, str]:
     fields = _index(program)["fields"].get(record_name)
     if fields is None:
@@ -1070,6 +1094,15 @@ def _expression_type(
                 f"Step {step_name!r} references unknown field "
                 f"{expression.field_name!r} on {base_type!r}."
                 f"{did_you_mean(expression.field_name, fields)}"
+            )
+        if _private_field(program, base_type, expression.field_name) and (
+            _record_of(bindings) != base_type
+        ):
+            raise CheckError(
+                f"Field {expression.field_name!r} of {base_type!r} is private: "
+                f"only the functions of {base_type!r} may read or write it, as "
+                f"`self.{expression.field_name}` inside one of them; anywhere "
+                "else, call one of the record's functions"
             )
         return field_type
     if isinstance(expression, IndexExpr):
@@ -2345,6 +2378,9 @@ def _check(program: Program) -> None:
         _validate_type_name(program, function.output_type)
         function_bindings = _Env()
         function_bindings.returns = function.output_type
+        if "$" in function.name:
+            # A record's own function: it may read that record's private fields.
+            function_bindings[_SELF_RECORD] = function.name.split("$", 1)[0]
         for parameter in function.parameters:
             if parameter.name in function_bindings:
                 raise CheckError(
