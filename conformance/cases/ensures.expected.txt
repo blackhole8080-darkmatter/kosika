@@ -1,0 +1,4 @@
+PASS  a postcondition holds on every path
+PASS  a postcondition may name a local
+PASS  a postcondition may ask about what came in
+3 passed, 0 failed

@@ -897,6 +897,11 @@ func (p *Parser) parseFunction(depth int, owner string) *FuncDecl {
 			parseFail("Recursion limit must be an integer from 1 to 128")
 		}
 	}
+	if p.accept("ensures") {
+		start := p.index
+		function.Ensures = p.expression()
+		function.EnsuresText = p.written(start, p.index)
+	}
 	p.expect("{")
 	for !(p.check("return") || p.check("}") || p.check("fn")) {
 		if p.atStatement() {

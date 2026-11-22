@@ -1788,6 +1788,18 @@ func (c *checker) checkFunction(name string, decl *FuncDecl) {
 	if !assignable(actual, decl.Out) {
 		checkFail("Function %s returns %s, got %s", pyRepr(name), pyRepr(decl.Out), pyRepr(actual))
 	}
+	if decl.Ensures != nil {
+		// `result` names what the function gave back, so a parameter or local
+		// of that name would be shadowed by it, silently.
+		if _, taken := env.types["result"]; taken {
+			checkFail("Function %s cannot name a parameter or local %s when it has an ensures postcondition", pyRepr(name), pyRepr("result"))
+		}
+		env.types["result"] = decl.Out
+		condition := c.typeOf(decl.Ensures, env, "function "+name+" ensures", "")
+		if condition != "Bool" {
+			checkFail("Ensures of function %s must be a Bool, got %s", pyRepr(name), pyRepr(condition))
+		}
+	}
 }
 
 // recordMethodNamesTaken are the names a record's methods may not take: a record and a

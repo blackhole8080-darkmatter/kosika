@@ -471,6 +471,13 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"unsupported expression|method call .* is not"),
     ),
     ("check/exhaustiveness", re.compile(r"^Non-exhaustive match")),
+    (
+        "check/ensures",
+        re.compile(
+            r"^Ensures of function|^Function .* cannot name a parameter or local "
+            r"'result' when it has an ensures postcondition"
+        ),
+    ),
     ("check/unreachable-arm", re.compile(r"^Unreachable match arm")),
     # Capability and approval. These are the errors an editing agent most needs
     # to distinguish, so each gets its own code rather than a shared bucket.

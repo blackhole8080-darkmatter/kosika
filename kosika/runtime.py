@@ -1135,6 +1135,19 @@ def _execute_function_body(
         # exactly like the final one.
         result = early.value
     validate(result, output_schema)
+    if function.ensures is not None:
+        # The promise is kept or the call fails; a postcondition that is not
+        # checked on every call is a comment, not a contract.
+        local_environment["result"] = result
+        if not _evaluate_expression(
+            function.ensures,
+            local_environment,
+            program,
+            functions,
+            body_events,
+            depth=depth,
+        ):
+            raise RuntimeError(f"ensures failed: {function.ensures_text}")
     # Optional pure-function result cache — safe because these functions are
     # deterministic and free of model/tool/host authority.
     if isinstance(functions, _FunctionRegistry) and functions.cache is not None:
