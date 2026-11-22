@@ -1,0 +1,33 @@
+// Conformance: an agent whose declared work is a workflow runs that work
+// itself. No model is declared, so no model is asked: a test that scripted
+// no answer for one would fail if the run reached for a model.
+
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+fn inspect(claim: Claim) -> Verdict {
+  return {ok: claim.text.length() > 3, note: "checked by code"}
+}
+
+workflow look(claim: Claim) -> Verdict {
+  verdict = inspect(claim)
+}
+
+agent verifier {
+  work: look
+}
+
+workflow main(claim: Claim) -> Verdict {
+  answer = ask verifier(claim.text)
+}
+
+test "an agent whose work is a workflow answers with no model" {
+  r = main({text: "hello"})
+  expect r.note == "checked by code"
+  expect r.ok
+}
+
+test "its work is what decides, not a model" {
+  r = main({text: "no"})
+  expect r.ok == false
+}

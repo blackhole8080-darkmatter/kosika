@@ -207,6 +207,10 @@ class AgentDecl:
     #: before a person is asked about it, and says what is wrong with it.
     #: See `PLAN_FILE_FIELDS`.
     check: str | None = None
+    #: `work: NAME`: the workflow (or chain) this agent runs as its own work,
+    #: instead of a model choosing every step. A model, if one is also named,
+    #: answers only when that work fails. See the checker's `work` rules.
+    work: str | None = None
 
     def plans_first(self, tools: Iterable[ToolDecl]) -> bool:
         """Whether this agent shows all its changes as one plan before any.
@@ -1003,6 +1007,7 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "escalate": (None,),
     "group": (0,),
     "default": (False,),
+    "work": (None,),
     "default_value": (None,),
     "private": (False,),
     "ensures": (None,),

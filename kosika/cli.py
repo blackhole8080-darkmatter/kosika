@@ -322,6 +322,14 @@ def _run_agent_command(
         model_name = declared_model.name
     if args.models is not None and declared_model is None:
         parser.error("--models requires an agent that declares a model")
+    if agent_decl.work is not None and agent_decl.model is None:
+        # This command runs the bounded agent loop, which is a model's. An
+        # agent that works by a workflow has no loop to run: run the work.
+        parser.error(
+            f"Agent {agent_decl.name!r} works by {agent_decl.work!r} with no "
+            f"model: run it as a workflow with `kosika run FILE --workflow "
+            f"{agent_decl.work}`"
+        )
     if not model_name and args.models is None:
         parser.error(
             "--model is required unless the selected agent references a model "

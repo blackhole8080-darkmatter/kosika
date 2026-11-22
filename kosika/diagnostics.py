@@ -166,6 +166,7 @@ CODES: Mapping[str, str] = {
     "check/plan-first": "An agent that plans first lacks a model or the turns to plan.",
     "check/plan-check": "An agent's plan check is not a function of the right shape.",
     "check/unknown-agent": "An agent name is not declared.",
+    "check/agent-work": "An agent's work does not name a workflow that takes one record, or does not fit the model named to answer it.",
     "check/unknown-tool": "A tool name is not declared.",
     "check/agent-conflict": "An agent both allows and denies the same capability.",
     "check/invalid-limit": "A declared numeric bound is outside its permitted range.",
@@ -503,6 +504,14 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "check/unknown-agent",
         re.compile(r"uses unknown agent|requires a known agent with a model"),
+    ),
+    (
+        "check/agent-work",
+        re.compile(
+            r"works by unknown workflow|work .* must take one record|"
+            r"works by .*, so it cannot|work takes .* but its model|"
+            r"work gives .* but its model"
+        ),
     ),
     ("check/unknown-tool", re.compile(r"uses unknown tool|can use unknown tool")),
     ("check/agent-conflict", re.compile(r"both allows and denies")),

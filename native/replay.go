@@ -459,6 +459,22 @@ func replayAnswer(key string, call, returned *Record, result Value, version int)
 	}
 	schemaValidate(entry(call, "arguments"), entry(call, "input_schema"))
 	schemaValidate(result, entry(call, "output_schema"))
+	if key == "agent" {
+		if _, isWork := entry(call, "workflow").(string); isWork {
+			// An agent whose work is a workflow answers by running it, so
+			// there is no model reply to prove. When the work failed and a
+			// model answered instead, that says which model and why.
+			if escalated, set := entry(returned, "escalated").(*Record); set {
+				if _, ok := entry(escalated, "model").(string); !ok {
+					replayFail("Agent escalation requires the model and its reason")
+				}
+				if _, ok := entry(escalated, "reason").(string); !ok {
+					replayFail("Agent escalation requires the model and its reason")
+				}
+			}
+			return
+		}
+	}
 	content, hasContent := text(returned, "content")
 	if entry(returned, "finish_reason") != "stop" || !hasContent {
 		replayFail("Model trace contains an incomplete response")

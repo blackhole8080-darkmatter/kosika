@@ -1,0 +1,38 @@
+// Conformance: an agent whose work fails at a step it wrote itself asks the
+// model it names, with the same input and the same output record. When the
+// work answers, the model is not asked at all.
+
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+model judge { input: Claim output: Verdict }
+
+fn inspect(claim: Claim) -> Verdict ensures claim.text.length() > 0 {
+  return {ok: true note: "checked by code"}
+}
+
+workflow look(claim: Claim) -> Verdict {
+  verdict = inspect(claim)
+}
+
+agent verifier {
+  work: look
+  model: judge
+}
+
+workflow main(claim: Claim) -> Verdict {
+  answer = ask verifier(claim.text)
+}
+
+test "while the work answers, the model is not asked" {
+  answers judge: []
+  r = main({text: "fine"})
+  expect r.note == "checked by code"
+}
+
+test "a step of the work that fails hands the question to the model" {
+  answers judge: [{ok: true note: "the model answered"}]
+  r = main({text: ""})
+  expect r.note == "the model answered"
+  expect r.ok
+}

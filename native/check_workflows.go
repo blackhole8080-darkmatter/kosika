@@ -386,6 +386,35 @@ func (c *checker) checkAgents() {
 		if agent.MaxSteps < 1 || agent.MaxSteps > 64 {
 			checkFail("Agent %s max_steps must be between 1 and 64", name)
 		}
+		if agent.Work != "" {
+			// `work`: the agent runs one workflow as its own work. That
+			// workflow's one input record is what the agent is asked, and
+			// its output is what the agent answers, so a stage that names a
+			// model is the only place a model is reached, unless the work
+			// itself fails and a model is named to answer instead.
+			work := c.workflows[agent.Work]
+			if work == nil {
+				checkFail("Agent %s works by unknown workflow %s", name, pyRepr(agent.Work))
+			}
+			if len(work.Params) != 1 {
+				checkFail("Agent %s work %s must take one record, and it takes %d", name, pyRepr(agent.Work), len(work.Params))
+			}
+			if len(agent.Can) > 0 || len(agent.Cannot) > 0 {
+				checkFail("Agent %s works by %s, so it cannot use tools: the work runs its own steps", name, pyRepr(agent.Work))
+			}
+			if agent.Plan == "first" {
+				checkFail("Agent %s works by %s, so it cannot plan first: there is no turn for it to plan", name, pyRepr(agent.Work))
+			}
+			if agent.Model != "" {
+				asked := c.models[agent.Model]
+				if asked.Input != work.Params[0].Type {
+					checkFail("Agent %s work takes %s, but its model %s takes %s", name, pyRepr(work.Params[0].Type), pyRepr(agent.Model), pyRepr(asked.Input))
+				}
+				if asked.Output != work.Out {
+					checkFail("Agent %s work gives %s, but its model %s gives %s", name, pyRepr(work.Out), pyRepr(agent.Model), pyRepr(asked.Output))
+				}
+			}
+		}
 		if agent.Plan == "first" {
 			if agent.Model == "" {
 				checkFail("Agent %s plans first, so it needs a model to write the plan", name)
@@ -464,6 +493,16 @@ func (c *checker) stepParams(call *StepCall) []string {
 		return nil
 	case "agent":
 		if agent := c.agents[call.Name]; agent != nil {
+			if agent.Work != "" {
+				// An agent asked by its work takes that work's one input
+				// record, so its unnamed arguments are that record's fields.
+				if work := c.workflows[agent.Work]; work != nil && len(work.Params) == 1 {
+					if record := c.records[work.Params[0].Type]; record != nil {
+						return fieldNames(record.Fields)
+					}
+				}
+				return nil
+			}
 			if model := c.models[agent.Model]; model != nil && c.records[model.Input] != nil {
 				return fieldNames(c.records[model.Input].Fields)
 			}
@@ -500,6 +539,11 @@ func (c *checker) finalOutput(call *StepCall) string {
 		}
 	case "agent":
 		if agent := c.agents[call.Name]; agent != nil {
+			if agent.Work != "" {
+				if work := c.workflows[agent.Work]; work != nil {
+					return work.Out
+				}
+			}
 			if model := c.models[agent.Model]; model != nil {
 				return model.Output
 			}
@@ -624,11 +668,24 @@ func (c *checker) checkStep(workflow *WorkflowDecl, step *Step, env *Env) {
 		params, output = c.recordFields(model.Input), model.Output
 	case "agent":
 		agent := c.agents[call.Name]
-		if agent == nil || agent.Model == "" {
-			checkFail("Step %s requires a known agent with a model", pyRepr(step.Name))
+		if agent == nil {
+			checkFail("Step %s uses unknown agent %s", pyRepr(step.Name), pyRepr(call.Name))
 		}
-		model := c.models[agent.Model]
-		params, output = c.recordFields(model.Input), model.Output
+		switch {
+		case agent.Work != "":
+			// An agent that works by a workflow is asked what that
+			// workflow takes, and answers what it gives.
+			work := c.workflows[agent.Work]
+			params, output = c.recordFields(work.Params[0].Type), work.Out
+			if work.Approval && !workflow.Approval {
+				checkFail("Workflow %s must require approval for %s", pyRepr(workflow.Name), pyRepr(work.Name))
+			}
+		case agent.Model != "":
+			model := c.models[agent.Model]
+			params, output = c.recordFields(model.Input), model.Output
+		default:
+			checkFail("Step %s requires a known agent with a model or a work workflow", pyRepr(step.Name))
+		}
 	}
 	c.checkArguments(resolveUnnamed(call.Args, c.stepParams(call)), params, env, step.Name)
 	if step.BindingType != "" {

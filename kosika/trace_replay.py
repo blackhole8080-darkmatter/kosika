@@ -231,6 +231,21 @@ def replay_events(
                 raise ValueError("Model trace requires input and output schemas")
             validate(call["arguments"], call["input_schema"])
             validate(result, call["output_schema"])
+            if key == "agent" and isinstance(call.get("workflow"), str):
+                # An agent whose work is a workflow answers by running it, so
+                # there is no model reply to prove. When the work failed and
+                # a model answered instead, that is recorded, and it must say
+                # which model answered and why it was asked.
+                escalated = returned.get("escalated")
+                if escalated is not None and (
+                    not isinstance(escalated, dict)
+                    or not isinstance(escalated.get("model"), str)
+                    or not isinstance(escalated.get("reason"), str)
+                ):
+                    raise ValueError(
+                        "Agent escalation requires the model and its reason"
+                    )
+                continue
             if returned.get("finish_reason") != "stop" or not isinstance(
                 returned.get("content"), str
             ):

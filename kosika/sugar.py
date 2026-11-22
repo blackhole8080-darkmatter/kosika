@@ -136,7 +136,24 @@ def name_sole_arguments(program: Program) -> Program:
         for record in program.records
     }
     models = {model.name: records.get(model.input) for model in program.models}
-    agents = {agent.name: models.get(agent.model or "") for agent in program.agents}
+    # An agent asked by its work takes that work's one input record, so its
+    # unnamed arguments are matched by that record's fields.
+    work_inputs = {
+        workflow.name: (
+            records.get(workflow.parameters[0].type_name)
+            if len(workflow.parameters) == 1
+            else None
+        )
+        for workflow in program.workflows
+    }
+    agents = {
+        agent.name: (
+            work_inputs.get(agent.work or "")
+            if agent.work is not None
+            else models.get(agent.model or "")
+        )
+        for agent in program.agents
+    }
     tools = {
         tool.name: records.get(tool.input) if tool.input else []
         for tool in program.tools

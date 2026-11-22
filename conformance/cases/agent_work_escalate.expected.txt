@@ -1,0 +1,3 @@
+PASS  while the work answers, the model is not asked
+PASS  a step of the work that fails hands the question to the model
+2 passed, 0 failed

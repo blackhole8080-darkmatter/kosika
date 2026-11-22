@@ -1246,6 +1246,7 @@ class Parser:
         deadline_seconds: float | None = None
         plan: str | None = None
         check: str | None = None
+        work: str | None = None
         seen: set[str] = set()
         while not self.accept("}"):
             key = self.identifier()
@@ -1283,6 +1284,8 @@ class Parser:
                     raise ParseError("Agent plan must be `first` or `off`")
             elif key == "check":
                 check = self.identifier()
+            elif key == "work":
+                work = self.identifier()
             else:
                 raise ParseError(f"Unknown agent field {key!r}")
         return AgentDecl(
@@ -1297,6 +1300,7 @@ class Parser:
             deadline_seconds,
             plan,
             check,
+            work,
         )
 
     def parse_swarm(self) -> SwarmDecl:

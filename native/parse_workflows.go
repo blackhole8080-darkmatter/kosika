@@ -124,6 +124,8 @@ func (p *Parser) parseAgent() *AgentDecl {
 			}
 		case "check":
 			agent.Check = p.identifier()
+		case "work":
+			agent.Work = p.identifier()
 		default:
 			parseFail("Unknown agent field %s", pyRepr(key))
 		}

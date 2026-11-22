@@ -1,0 +1,39 @@
+// Conformance: an agent whose work is a chain. Every stage runs as its own
+// workflow, and the one stage that names a model is the only place a model
+// is asked: the agent itself asks nothing.
+
+record Brief { text: Text }
+record Out { text: Text }
+
+model writer { input: Brief output: Out }
+
+fn tighten(brief: Brief) -> Brief {
+  return {text: brief.text.trim()}
+}
+
+workflow outline(brief: Brief) -> Brief {
+  tight = tighten(brief)
+}
+
+workflow write(brief: Brief) -> Out {
+  draft = use_model writer(text: brief.text)
+}
+
+chain polish(brief: Brief) -> Out {
+  outline
+  write
+}
+
+agent polisher {
+  work: polish
+}
+
+workflow main(brief: Brief) -> Out {
+  made = ask polisher(brief.text)
+}
+
+test "a chain asked through an agent runs its stages, and only the stage that names a model asks one" {
+  answers writer: [{text: "a tightened line"}]
+  r = main({text: "  a line  "})
+  expect r.text == "a tightened line"
+}

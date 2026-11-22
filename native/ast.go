@@ -191,6 +191,7 @@ type AgentDecl struct {
 	Instructions  *string
 	Deadline      *float64
 	Plan, Check   string
+	Work          string // "" when none: the workflow the agent runs as its work
 }
 
 // valueCall is the name a value written where a call belongs is given, as

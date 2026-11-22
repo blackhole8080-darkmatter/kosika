@@ -1,4 +1,16 @@
 {
+ "conformance/cases/agent_work.kos": [
+  "68a3181ec952a1b2d55194ef3276a0706fe2d4909a0ec301cf80e51d920624d3",
+  "bfb661dd19b82523b3128da609a75474a2a8cc1504e2d282c456b9dc44edffdb"
+ ],
+ "conformance/cases/agent_work_chain.kos": [
+  "162aec19d3a95849570222c57ebd4ed45474aab09a17a3e9aabd8a75925ba5f5",
+  "9feca04bed27489e0e361b8573b95d057fedf9c5fb21001bcf953bd4bd45d32d"
+ ],
+ "conformance/cases/agent_work_escalate.kos": [
+  "80b4800fd14a1ec742cf7ef5a11e4bebc70d8602804bde699512f70bb782686d",
+  "d90d407d44cd4ed60b8ab26be5ebfbe7c54370c8451c1521070d105abed2b8e6"
+ ],
  "conformance/cases/agents.kos": [
   "ce737be1be49d1fec842500cafde0a47d8ac9ea02ea558f9ec1666f4736a28f0",
   "e63bdb8760b57f41efe12205703987a496d56e907eefa865c851737928e5da62"

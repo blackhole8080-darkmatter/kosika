@@ -211,6 +211,12 @@ func (r *run) preflight(workflow *WorkflowDecl) {
 			}
 		case "agent":
 			agent := r.checker.agents[item.call.Name]
+			if agent.Work != "" {
+				// Its work is a workflow, and that run authorizes its own
+				// steps. A model it names answers only if the work fails, so
+				// no binding is required before the work has been tried.
+				continue
+			}
 			if r.providers[agent.Model] == nil {
 				panic(&permissionError{fmt.Sprintf("Agent %s has no authorized model binding", pyRepr(agent.Name))})
 			}
@@ -331,6 +337,23 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		events = append(events, event("run_complete", "workflow", workflow.Name, "result", result, "execution", r.execution(started)))
 	}
 	return result, events
+}
+
+// workTrial runs a workflow an agent works by, and gives a failure of the
+// work instead of panicking with it. A spent budget or a missing approval is
+// not a failure of the work, and is raised as it is.
+func (r *run) workTrial(work *WorkflowDecl, inputs map[string]Value, depth int) (result Value, failure *RunError) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			if problem, ok := caught.(*RunError); ok {
+				failure = problem
+				return
+			}
+			panic(caught)
+		}
+	}()
+	result, _ = r.workflowEvents(work, inputs, depth+1)
+	return result, nil
 }
 
 // attempt makes a step's call, or the one its match picks, and gives the
@@ -571,6 +594,42 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 		return result, []Value{first, returned}
 	case "agent":
 		agent := r.checker.agents[call.Name]
+		if agent.Work != "" {
+			// The agent runs its work as a workflow, in this process, with
+			// no model asked. A model it names is asked only when a step of
+			// the work fails, with the same input and output record.
+			work := r.checker.workflows[agent.Work]
+			input := newRecord()
+			for _, key := range recorded.Keys {
+				input.set(key, recorded.Fields[key])
+			}
+			first := r.begin(depth, event("agent_call", "agent", agent.Name, "workflow", work.Name,
+				"arguments", recorded, "expression_events", eventList(expressionEvents),
+				"input_schema", r.checker.schemaFor(work.Params[0].Type),
+				"output_schema", r.checker.schemaFor(work.Out)))
+			saved := r.prefix
+			r.prefix = append([]string{}, r.stepScope...)
+			result, failure := r.workTrial(work, map[string]Value{work.Params[0].Name: input}, depth)
+			r.prefix = saved
+			returned := event("agent_return", "agent", agent.Name, "workflow", work.Name, "result", result)
+			if failure != nil {
+				model := r.checker.models[agent.Model]
+				bound := ""
+				if model != nil {
+					bound = boundName(model)
+				}
+				if model == nil || r.providers[bound] == nil {
+					panic(failure)
+				}
+				reason := newRecord()
+				reason.set("model", model.Name)
+				reason.set("reason", failure.Message)
+				result = r.model(model, arguments, 0)
+				returned.set("result", result)
+				returned.set("escalated", reason)
+			}
+			return result, []Value{first, returned}
+		}
 		model := r.checker.models[agent.Model]
 		tools := newRecord()
 		for _, name := range agent.Can {

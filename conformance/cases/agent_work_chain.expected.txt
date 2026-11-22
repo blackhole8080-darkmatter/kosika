@@ -1,0 +1,2 @@
+PASS  a chain asked through an agent runs its stages, and only the stage that names a model asks one
+1 passed, 0 failed

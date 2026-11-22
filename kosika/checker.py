@@ -1787,10 +1787,26 @@ def _call_signature(
             }
     elif isinstance(call, AgentCall):
         asked_agent = agents.get(call.agent_name)
-        if asked_agent is None or asked_agent.model is None:
-            raise CheckError(f"Step {step.name!r} requires a known agent with a model")
-        asked_model = models[asked_agent.model]
-        call_input, call_output = asked_model.input, asked_model.output
+        if asked_agent is None:
+            raise CheckError(f"Step {step.name!r} uses unknown agent {call.agent_name!r}")
+        if asked_agent.work is not None:
+            # An agent that works by a workflow is asked what that workflow
+            # takes, and answers what it gives.
+            work = workflows[asked_agent.work]
+            call_input, call_output = work.parameters[0].type_name, work.output_type
+            if work.approval_required and not workflow.approval_required:
+                raise CheckError(
+                    f"Workflow {workflow.name!r} must require approval for "
+                    f"{work.name!r}"
+                )
+        elif asked_agent.model is not None:
+            asked_model = models[asked_agent.model]
+            call_input, call_output = asked_model.input, asked_model.output
+        else:
+            raise CheckError(
+                f"Step {step.name!r} requires a known agent with a model or "
+                "a work workflow"
+            )
     elif isinstance(call, ModelCall):
         resolved_model = models.get(call.model_name)
         if resolved_model is None:
@@ -2590,6 +2606,45 @@ def _check(program: Program) -> None:
             )
         if type(agent.max_steps) is not int or not 1 <= agent.max_steps <= 64:
             raise CheckError(f"Agent {agent.name!r} max_steps must be between 1 and 64")
+        if agent.work is not None:
+            # `work`: the agent runs one workflow as its own work. That
+            # workflow's one input record is what the agent is asked, and
+            # its output is what the agent answers, so a stage that names a
+            # model is the only place a model is reached, unless the work
+            # itself fails and a model is named to answer instead.
+            work = next((w for w in program.workflows if w.name == agent.work), None)
+            if work is None:
+                raise CheckError(
+                    f"Agent {agent.name!r} works by unknown workflow {agent.work!r}"
+                )
+            if len(work.parameters) != 1:
+                raise CheckError(
+                    f"Agent {agent.name!r} work {agent.work!r} must take one "
+                    f"record, and it takes {len(work.parameters)}"
+                )
+            if agent.can or agent.cannot:
+                raise CheckError(
+                    f"Agent {agent.name!r} works by {agent.work!r}, so it "
+                    "cannot use tools: the work runs its own steps"
+                )
+            if agent.plan == "first":
+                raise CheckError(
+                    f"Agent {agent.name!r} works by {agent.work!r}, so it "
+                    "cannot plan first: there is no turn for it to plan"
+                )
+            if agent.model is not None:
+                asked = models[agent.model]
+                work_input = work.parameters[0].type_name
+                if asked.input != work_input:
+                    raise CheckError(
+                        f"Agent {agent.name!r} work takes {work_input!r}, but "
+                        f"its model {agent.model!r} takes {asked.input!r}"
+                    )
+                if asked.output != work.output_type:
+                    raise CheckError(
+                        f"Agent {agent.name!r} work gives {work.output_type!r}, "
+                        f"but its model {agent.model!r} gives {asked.output!r}"
+                    )
         if agent.plan == "first":
             if agent.model is None:
                 raise CheckError(
@@ -2667,8 +2722,13 @@ def _check(program: Program) -> None:
             final_output = final_function.output_type if final_function else None
         elif isinstance(final_call, AgentCall):
             final_agent = agents.get(final_call.agent_name)
-            final_model = models.get(final_agent.model or "") if final_agent else None
-            final_output = final_model.output if final_model else None
+            if final_agent is not None and final_agent.work is not None:
+                final_output = workflows[final_agent.work].output_type
+            else:
+                final_model = (
+                    models.get(final_agent.model or "") if final_agent else None
+                )
+                final_output = final_model.output if final_model else None
         elif isinstance(final_call, ModelCall):
             final_model = models.get(final_call.model_name)
             final_output = final_model.output if final_model else None

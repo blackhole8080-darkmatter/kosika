@@ -1883,6 +1883,11 @@ def _run_workflow(
             continue
         if isinstance(step.call, AgentCall):
             asked_agent = agents[step.call.agent_name]
+            if asked_agent.work is not None:
+                # Its work is a workflow, and that run authorizes its own
+                # steps. A model it names answers only if the work fails, so
+                # no binding is required before the work has been tried.
+                continue
             if asked_agent.model not in providers:
                 raise PermissionError(
                     f"Agent {asked_agent.name!r} has no authorized model binding"
@@ -2166,7 +2171,14 @@ def _run_workflow(
             elif isinstance(step.call, ModelCall):
                 step_output = models[step.call.model_name].output
             elif isinstance(step.call, AgentCall):
-                step_output = models[agents[step.call.agent_name].model or ""].output
+                # Its own name: `asked` below is what the step itself was
+                # asked, kept for the journal.
+                asked_decl = agents[step.call.agent_name]
+                step_output = (
+                    workflows[asked_decl.work].output_type
+                    if asked_decl.work is not None
+                    else models[asked_decl.model or ""].output
+                )
             else:
                 step_output = tools[step.call.tool_name].output
             if session is not None and not isinstance(step.call, WorkflowCall):
@@ -2269,6 +2281,77 @@ def _run_workflow(
                         workflow=child.name,
                         result=result,
                         events=child_events,
+                    )
+                )
+            elif isinstance(step.call, AgentCall) and agents[
+                step.call.agent_name
+            ].work is not None:
+                asked_agent = agents[step.call.agent_name]
+                work = workflows[asked_agent.work]
+                parameter = work.parameters[0]
+                input_schema = schema_for_record(program, parameter.type_name)
+                output_schema = schema_for_type(program, work.output_type)
+                validate(arguments, input_schema)
+                events.append(
+                    _event(
+                        "agent_call",
+                        agent=asked_agent.name,
+                        workflow=work.name,
+                        arguments=arguments,
+                        expression_events=expression_events,
+                        input_schema=input_schema,
+                        output_schema=output_schema,
+                    )
+                )
+                escalated: dict[str, Any] | None = None
+                try:
+                    result = run(
+                        program,
+                        work.name,
+                        None,
+                        inputs={parameter.name: dict(arguments)},
+                        model_bindings=providers,
+                        tool_bindings=host_tools,
+                        database_tables=database_tables,
+                        mcp_commands=mcp_commands,
+                        manifest=manifest,
+                        _events_out=[],
+                        session=session,
+                        _scope=scope,
+                        _control=_control,
+                        intelligence=intelligence,
+                        function_cache=function_cache,
+                        skills=skills,
+                    )
+                except (RuntimeError, ValueError) as exc:
+                    # Only a failure of the work itself escalates. A spent
+                    # budget, a deadline, a cancellation or a missing
+                    # approval is a limit of the run, not of the work.
+                    model = models[asked_agent.model] if asked_agent.model else None
+                    bound = (model.provider or model.name) if model else ""
+                    if model is None or bound not in providers:
+                        raise
+                    if isinstance(exc, ApprovalRequiredError) or (
+                        isinstance(exc, ExecutionError)
+                        and exc.code not in {"checkpoint_mismatch", "provider"}
+                    ):
+                        raise
+                    reason = str(exc)
+                    result, _reply = _ask_with_votes(
+                        [(providers[bound], model)],
+                        arguments,
+                        output_schema,
+                        retries=0,
+                        votes=0,
+                    )
+                    escalated = {"model": model.name, "reason": reason}
+                events.append(
+                    _event(
+                        "agent_return",
+                        agent=asked_agent.name,
+                        workflow=work.name,
+                        result=result,
+                        **({"escalated": escalated} if escalated else {}),
                     )
                 )
             elif isinstance(step.call, AgentCall):

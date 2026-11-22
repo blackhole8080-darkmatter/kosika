@@ -1,0 +1,25 @@
+// Refused: an agent's work and the model named to answer it must give the
+// same record, or the answer would change shape when the work fails.
+
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+record Other { note: Text }
+
+model judge { input: Claim output: Other }
+
+fn inspect(claim: Claim) -> Verdict {
+  return {ok: true note: "checked by code"}
+}
+
+workflow look(claim: Claim) -> Verdict {
+  verdict = inspect(claim)
+}
+
+agent verifier {
+  work: look
+  model: judge
+}
+
+workflow main(claim: Claim) -> Verdict {
+  answer = ask verifier(claim.text)
+}

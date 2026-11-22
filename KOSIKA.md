@@ -1064,6 +1064,10 @@ agent reviewer {
   max_model_calls: 64
   deadline_seconds: 30
 }
+
+agent verifier {
+  work: check_claim        // a workflow or chain, run with no model
+}
 ```
 
 Tools require `source`, `operation`, `access`, and an output record or
@@ -1076,7 +1080,26 @@ its bound operation match the declared effect class.
 `agent.can` is the enforced tool allow-list. Every listed capability MUST name
 a declared tool. `agent.cannot` records explicit denial and MUST NOT overlap
 `can`; it does not widen authority. An agent used by `ask` MUST name a declared
-model. Its provider sees only tools in `can`.
+model or a `work` workflow. A model's provider sees only tools in `can`.
+
+An agent MAY name the work it does instead: `work: NAME`, where NAME is a
+workflow of the program (a chain is a workflow). That workflow MUST take
+exactly one record (`check/agent-work`). Asked with `ask`, such an agent runs
+that workflow in the same run, with the step's arguments as that record's
+fields, and answers what the workflow gives. No model is asked unless a stage
+of the work names one with `use_model`, so an agent whose work asks no model
+runs with no model bound at all. An agent that works by a workflow cannot use
+tools, because the work's own steps are what run.
+
+An agent that works by a workflow MAY also name a `model`. That model MUST
+take and give the same records as the work, and is asked only when a step of
+the work fails in a recoverable way: the failures a step's `otherwise` takes.
+It is asked the step's arguments and gives the agent's answer. A spent budget,
+a deadline, a cancellation or a missing approval is a limit of the run, not a
+failure of the work, and never escalates. Such an agent cannot plan first,
+since every change it makes is a step of its work. The `agent_call` event
+names the workflow, and `agent_return` carries `escalated` with the model and
+the reason it was asked.
 
 Agent defaults and bounds:
 
@@ -1088,6 +1111,7 @@ Agent defaults and bounds:
 | `deadline_seconds` | none | greater than 0 and at most 86,400 |
 | `plan` | not set | `first` or `off` |
 | `check` | not set | the name of a function of the program |
+| `work` | not set | the name of a workflow of the program |
 
 An agent plans first when it says `plan: first`, and does not when it says
 `plan: off`. When `plan` is not set, an agent plans first if it names a model,
@@ -1550,7 +1574,10 @@ call = identifier "(" named-arguments ")"                 (* function *)
 - `execute agent.tool(...)` is valid only when the tool appears in the agent's
   `can` list and its input/output types match.
 - `ask agent(...)` runs the bounded agent loop against the agent's model and
-  declared tools, then validates the final record.
+  declared tools, then validates the final record. When the agent names a
+  `work` workflow instead, the ask runs that workflow in the same run and
+  validates what it gives; the agent's model, when it names one, answers only
+  if that work fails.
 
 A direct `execute agent.tool(...)` call whose tool has `access: execute`
 requires the containing workflow to declare `require approval`. That

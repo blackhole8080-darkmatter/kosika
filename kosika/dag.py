@@ -138,7 +138,11 @@ async def run_dag(
                         raise PermissionError("DAG node lacks a model binding")
                 elif isinstance(call, AgentCall):
                     agent = agents[call.agent_name]
-                    if agent.model not in granted_models:
+                    if agent.work is not None:
+                        # Its work is a workflow, so its own steps are what
+                        # run, and what they need is checked when reached.
+                        pending.append(agent.work)
+                    elif agent.model not in granted_models:
                         raise PermissionError("DAG agent lacks a model binding")
                     required_tools = agent.can
                 else:
