@@ -300,7 +300,8 @@ agent verifier {
 a model only at a stage of the work that names one. Add `model: assistant` to
 the agent to have that model answer when a step of the work fails; its input
 and output records must be the work's, so the answer is the same shape either
-way. An agent that works by a workflow cannot list tools.
+way, and it is told the failure the work reported so it can answer what the
+code could not. An agent that works by a workflow cannot list tools.
 
 For the machine itself use `source system "shell"` or `source system "files"`.
 These must be `access: execute` with these exact records:

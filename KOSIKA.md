@@ -1094,7 +1094,10 @@ tools, because the work's own steps are what run.
 An agent that works by a workflow MAY also name a `model`. That model MUST
 take and give the same records as the work, and is asked only when a step of
 the work fails in a recoverable way: the failures a step's `otherwise` takes.
-It is asked the step's arguments and gives the agent's answer. A spent budget,
+It is asked the step's arguments and gives the agent's answer, and its task
+says why it is being asked â€” the failure the work reported, as the run wrote
+it (`ensures failed: <the promise as written>`) â€” so it can answer what the
+code could not rather than guess again from the same question. A spent budget,
 a deadline, a cancellation or a missing approval is a limit of the run, not a
 failure of the work, and never escalates. Such an agent cannot plan first,
 since every change it makes is a step of its work. The `agent_call` event

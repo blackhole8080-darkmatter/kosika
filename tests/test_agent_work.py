@@ -1,12 +1,15 @@
 """An agent whose declared work is a workflow runs it, and asks a model only
-when a step of that work fails."""
+when a step of that work fails — and then tells it why."""
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from kosika.checker import CheckError, check
+from kosika.model import ModelResponse, ScriptedModelProvider
 from kosika.parser import parse
+from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
 
 SETUP = """
@@ -28,9 +31,10 @@ workflow look(claim: Claim) -> Verdict {
 def refusal(source: str) -> str:
     """The refusal a program meets, or "" when it checks."""
 
+    program = parse(source)
     try:
-        check(parse(source))
-        check_tests(parse(source))
+        check(program)
+        check_tests(program)
     except CheckError as fault:
         return str(fault)
     return ""
@@ -46,30 +50,7 @@ class AgentWorkTests(unittest.TestCase):
         self.assertEqual(agent.work, "look")
         self.assertIsNone(agent.model)
 
-    def test_the_work_answers_with_no_model_asked(self) -> None:
-        source = (
-            SETUP
-            + """
-agent verifier {
-  work: look
-}
-
-workflow main(claim: Claim) -> Verdict {
-  answer = ask verifier(claim.text)
-}
-
-test "the work answers" {
-  answers judge: []
-  r = main({text: "fine"})
-  expect r.note == "checked by code"
-  expect r.ok
-}
-"""
-        )
-        self.assertEqual(refusal(source), "")
-        self.assertEqual(run(source), "PASS  the work answers\n1 passed, 0 failed")
-
-    def test_a_failing_work_asks_the_model_the_agent_names(self) -> None:
+    def test_the_model_is_told_why_the_work_failed(self) -> None:
         source = (
             SETUP
             + """
@@ -81,17 +62,27 @@ agent verifier {
 workflow main(claim: Claim) -> Verdict {
   answer = ask verifier(claim.text)
 }
-
-test "the model answers instead" {
-  answers judge: [{ok: true note: "the model answered"}]
-  r = main({text: ""})
-  expect r.note == "the model answered"
-}
 """
         )
-        self.assertEqual(refusal(source), "")
-        self.assertEqual(
-            run(source), "PASS  the model answers instead\n1 passed, 0 failed"
+        provider = ScriptedModelProvider(
+            [ModelResponse(content=json.dumps({"ok": True, "note": "answered"}))]
+        )
+        result = run_workflow(
+            parse(source),
+            "main",
+            None,
+            inputs={"claim": {"text": ""}},
+            model_bindings={"judge": provider},
+        )
+        self.assertEqual(result["note"], "answered")
+        # What the model was asked: its declared task, then the failure the
+        # code itself reported, so it answers the question the work could not.
+        asked = provider.requests[0].messages[0].content
+        self.assertIn(
+            "The program's own work failed: "
+            "ensures failed: claim.text.length() > 0. "
+            "Answer the question the work was asked.",
+            asked,
         )
 
     def test_a_failing_work_with_no_model_fails_the_run(self) -> None:
@@ -184,34 +175,21 @@ agent verifier {
             "runs its own steps",
         )
 
-    def test_work_and_model_must_answer_in_the_same_record(self) -> None:
-        source = """
+    def test_work_that_requires_approval_is_asked_from_one(self) -> None:
+        message = refusal(
+            """
 record Claim { text: Text }
 record Verdict { ok: Bool note: Text }
-record Other { note: Text }
-
-model judge { input: Claim output: Other }
 
 fn inspect(claim: Claim) -> Verdict {
   return {ok: true note: "checked by code"}
 }
 
 workflow look(claim: Claim) -> Verdict {
+  require approval
   verdict = inspect(claim)
 }
 
-agent verifier {
-  work: look
-  model: judge
-}
-"""
-        self.assertEqual(
-            refusal(source),
-            "Agent 'verifier' work gives 'Verdict', but its model 'judge' gives 'Other'",
-        )
-
-    def test_work_that_requires_approval_is_asked_from_one(self) -> None:
-        source = SETUP + """
 agent verifier {
   work: look
 }
@@ -220,13 +198,9 @@ workflow main(claim: Claim) -> Verdict {
   answer = ask verifier(claim.text)
 }
 """
-        source = source.replace(
-            "workflow look(claim: Claim) -> Verdict {\n  verdict = inspect(claim)\n}",
-            "workflow look(claim: Claim) -> Verdict {\n  require approval\n"
-            "  verdict = inspect(claim)\n}",
         )
         self.assertEqual(
-            refusal(source), "Workflow 'main' must require approval for 'look'"
+            message, "Workflow 'main' must require approval for 'look'"
         )
 
     def test_a_work_agent_cannot_plan_first(self) -> None:

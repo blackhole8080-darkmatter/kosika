@@ -2612,7 +2612,7 @@ def _check(program: Program) -> None:
             # its output is what the agent answers, so a stage that names a
             # model is the only place a model is reached, unless the work
             # itself fails and a model is named to answer instead.
-            work = next((w for w in program.workflows if w.name == agent.work), None)
+            work = workflows.get(agent.work)
             if work is None:
                 raise CheckError(
                     f"Agent {agent.name!r} works by unknown workflow {agent.work!r}"

@@ -36,6 +36,9 @@ type run struct {
 	events    *[]Value  // the top workflow's trace, as far as it got
 	steps     int       // steps begun, for the trace
 	note      *stepNote // what the call now running says of itself
+	// Why the model now being asked is asked, when it is asked because an
+	// agent's own work could not answer. "" for every other call.
+	askNote string
 	// The top workflow's step now running, and its call's first event
 	// once made, for the trace of a run that fails in it.
 	failingStep string
@@ -624,7 +627,14 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 				reason := newRecord()
 				reason.set("model", model.Name)
 				reason.set("reason", failure.Message)
-				result = r.model(model, arguments, 0)
+				// The model is told what went wrong, not just asked the same
+				// question again. A fallback after it must not keep the note.
+				result = func() (answer Value) {
+					saved := r.askNote
+					r.askNote = "The program's own work failed: " + failure.Message + ". Answer the question the work was asked."
+					defer func() { r.askNote = saved }()
+					return r.model(model, arguments, 0)
+				}()
 				returned.set("result", result)
 				returned.set("escalated", reason)
 			}
@@ -952,16 +962,31 @@ func (r *run) vote(model *ModelDecl, arguments map[string]Value, input *Record, 
 	panic("unreachable")
 }
 
+// askTask is what a model is told beyond its schema: the reference's words for
+// a thinking step, then why this call is being made, such as why an agent's own
+// work could not answer. It is added to the task, never to the input, so the
+// answer keeps the shape the model was declared with.
+func askTask(model *ModelDecl, note string) string {
+	task := ""
+	if instruction := thinkingInstructions[model.Verb]; instruction != "" {
+		task = " Task: " + instruction + evidenceInstructions[model.Evidence]
+	}
+	if note == "" {
+		return task
+	}
+	if task == "" {
+		return " Task: " + note
+	}
+	return task + " " + note
+}
+
 // askOnce asks one model for one answer it accepts, as _ask_model in
 // kosika/runtime.py does: the answer is completed, held to the model's
 // output record, to what a thinking step promises and to the step's own
 // check, and a refused one is shown back to the model with the reason, up
 // to `retries` more times. bound names the host binding that answers.
 func (r *run) askOnce(model *ModelDecl, bound string, arguments map[string]Value, input *Record, retries int) (Value, answerNote) {
-	task := ""
-	if instruction := thinkingInstructions[model.Verb]; instruction != "" {
-		task = " Task: " + instruction + evidenceInstructions[model.Evidence]
-	}
+	task := askTask(model, r.askNote)
 	asked := r.checker.schemaFor(model.Output)
 	if model.Evidence != "" {
 		// The model is asked for the record plus its quotes.

@@ -1298,6 +1298,7 @@ def _ask_model(
     retries: int,
     verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
+    note: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Ask a model for one accepted answer.
 
@@ -1314,6 +1315,10 @@ def _ask_model(
     resonates with; its `verify` is reflected on every answer the program's own
     check also accepts, and a complaint refuses the answer like any other fault.
 
+    `note`: what this call is asked that the declaration does not say, such as
+    why an agent's own work could not answer. It is added to the model's task,
+    not to its input, so the answer keeps the shape it was declared with.
+
     Both are kept in the trace under `mind`, beside the answer. They are not
     kept as `verified`: that field is the program's own check, recorded as the
     function call it was, which a replay proves again. The Mind layer is not a
@@ -1321,6 +1326,8 @@ def _ask_model(
     """
 
     asked = arguments
+    # The declaration's own words first, then why this call is being made.
+    instruction = " ".join(part for part in (model.instruction, note) if part) or None
     retrieved = ""
     if mind is not None and mind.context is not None:
         retrieved = mind.context(arguments)
@@ -1333,7 +1340,7 @@ def _ask_model(
                 provider,
                 asked,
                 asked_schema,
-                instruction=model.instruction,
+                instruction=instruction,
                 model=model.deployment,
                 temperature=model.parameters.temperature,
                 max_output_tokens=model.parameters.max_output_tokens,
@@ -1402,6 +1409,7 @@ def _ask_with_votes(
     votes: int,
     verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
+    note: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """`vote N`: ask N times and accept only what more than half agree on.
 
@@ -1422,6 +1430,7 @@ def _ask_with_votes(
             retries=retries,
             verify_answer=verify_answer,
             mind=mind,
+            note=note,
         )
     field = {"classify": "label", "decide": "answer"}.get(model.verb or "")
     ballots: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
@@ -1439,6 +1448,7 @@ def _ask_with_votes(
                 retries=retries,
                 verify_answer=verify_answer,
                 mind=mind,
+                note=note,
             )
         except (RejectedAnswer, ThinkingAnswerError) as exc:
             failed.append(str(exc))
@@ -2343,6 +2353,12 @@ def _run_workflow(
                         output_schema,
                         retries=0,
                         votes=0,
+                        # The model is told what went wrong, not just asked
+                        # the same question again.
+                        note=(
+                            f"The program's own work failed: {reason}. "
+                            "Answer the question the work was asked."
+                        ),
                     )
                     escalated = {"model": model.name, "reason": reason}
                 events.append(
