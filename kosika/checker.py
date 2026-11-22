@@ -74,6 +74,13 @@ class CheckError(ValueError):
     pass
 
 
+#: Names a list has in Python and not in Kosika. A model that writes one is
+#: told what a Kosika list does instead, not only that the name is unknown.
+_PYTHON_LIST_METHODS = frozenset(
+    {"pop", "push", "len", "size", "shift", "unshift", "splice"}
+)
+
+
 _ALLOWED_ACCESS = {"observe", "analyze", "prepare", "execute"}
 _PRIMITIVE_TYPES = {"Text", "Number", "Bool", "Null"}
 
@@ -986,6 +993,12 @@ def _expression_type(
         try:
             method = resolve_method(receiver_type, expression.method)
         except MethodError as exc:
+            if expression.method in _PYTHON_LIST_METHODS:
+                raise CheckError(
+                    f"Step {step_name!r} unknown method: {exc}; a Kosika list "
+                    "is not a Python list: `append(x)` adds, `last()` is the "
+                    "end, and `drop(n)` is everything after the first n"
+                ) from exc
             raise CheckError(f"Step {step_name!r} unknown method: {exc}") from exc
         expected = dict(method_parameter_types(method, receiver_type))
         method_arguments = resolve_unnamed(expression.arguments, list(expected))
@@ -996,6 +1009,13 @@ def _expression_type(
                 for name, kind in expected.items()
             )
             hint = did_you_mean(supplied[0], expected) if supplied else ""
+            if expression.method == "slice":
+                raise CheckError(
+                    f"Step {step_name!r} method {expression.method!r} takes "
+                    f"({wanted}), got ({', '.join(supplied)}).{hint} `slice` "
+                    "needs both ends: `slice(start: 1, end: xs.length())`, and "
+                    "`drop(n)` is everything after the first n"
+                )
             raise CheckError(
                 f"Step {step_name!r} method {expression.method!r} takes "
                 f"({wanted}), got ({', '.join(supplied)}).{hint}"

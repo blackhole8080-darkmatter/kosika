@@ -755,6 +755,9 @@ func (c *checker) methodType(e *MethodExpr, env *Env, step string) string {
 	}
 	method, problem := resolveMethod(receiverType, e.Name)
 	if problem != "" {
+		if hint := pythonListHint(e.Name); hint != "" {
+			checkFail("Step %s unknown method: %s%s", pyRepr(step), problem, hint)
+		}
 		checkFail("Step %s unknown method: %s", pyRepr(step), problem)
 	}
 	expected := make([]Param, len(method.Params))
@@ -781,6 +784,9 @@ func (c *checker) methodType(e *MethodExpr, env *Env, step string) string {
 		if len(supplied) > 0 {
 			hint = didYouMean(supplied[0], wantedNames)
 		}
+		if e.Name == "slice" {
+			checkFail("Step %s method %s takes (%s), got (%s).%s `slice` needs both ends: `slice(start: 1, end: xs.length())`, and `drop(n)` is everything after the first n", pyRepr(step), pyRepr(e.Name), strings.Join(described, ", "), strings.Join(supplied, ", "), hint)
+		}
 		checkFail("Step %s method %s takes (%s), got (%s).%s", pyRepr(step), pyRepr(e.Name), strings.Join(described, ", "), strings.Join(supplied, ", "), hint)
 	}
 	for _, arg := range args {
@@ -796,6 +802,16 @@ func (c *checker) methodType(e *MethodExpr, env *Env, step string) string {
 		}
 	}
 	return concrete(method.Returns, receiverType)
+}
+
+// pythonListHint is what a model that wrote a Python list method needs: the
+// names Kosika has, not only that the one it wrote is missing.
+func pythonListHint(name string) string {
+	switch name {
+	case "pop", "push", "len", "size", "shift", "unshift", "splice":
+		return "; a Kosika list is not a Python list: `append(x)` adds, `last()` is the end, and `drop(n)` is everything after the first n"
+	}
+	return ""
 }
 
 func sameNames(a, b []string) bool {

@@ -146,6 +146,12 @@ class Parser:
     def expect(self, value: str) -> Token:
         if not self.check(value):
             token = self.current
+            if token.value == "?":
+                raise ParseError(
+                    f"Expected {value!r} at {token.line}:{token.column}, got "
+                    f"{token.value!r}; Kosika has no `? :`: write "
+                    "`if cond { a } else { b }`"
+                )
             raise ParseError(
                 f"Expected {value!r} at {token.line}:{token.column}, got {token.value!r}"
             )

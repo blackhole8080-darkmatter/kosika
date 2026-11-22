@@ -73,6 +73,9 @@ func quoted(text string) string {
 func (p *Parser) expect(value string) Token {
 	if !p.check(value) {
 		token := p.current()
+		if token.Value == "?" {
+			parseFail("Expected %s at %d:%d, got %s; Kosika has no `? :`: write `if cond { a } else { b }`", quoted(value), token.Line, token.Column, quoted(token.Value))
+		}
 		parseFail("Expected %s at %d:%d, got %s", quoted(value), token.Line, token.Column, quoted(token.Value))
 	}
 	return p.advance()

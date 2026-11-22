@@ -94,6 +94,13 @@ def lex(source: str) -> list[Token]:
         match = _TOKEN_RE.match(source, position)
         if not match:
             excerpt = source[position : position + 20]
+            if excerpt[:1] in "&|!":
+                # What a model that has written Python or JavaScript reaches
+                # for first; Kosika's own words are shorter to say.
+                raise LexError(
+                    f"Unexpected character at {line}:{column}: {excerpt!r}; "
+                    "Kosika writes `and`, `or` and `not`, never `&&`, `||` or `!`"
+                )
             raise LexError(f"Unexpected character at {line}:{column}: {excerpt!r}")
         kind = match.lastgroup or ""
         value = match.group(0)

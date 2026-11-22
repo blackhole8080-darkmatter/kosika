@@ -317,6 +317,54 @@ class CheckParityTests(unittest.TestCase):
 
         self.assertEqual(refusal(native.stderr), refusal(reference.stderr))
 
+    def test_both_engines_explain_the_common_slips_the_same_way(self) -> None:
+        # Each of these is what a model that has written Python or JavaScript
+        # writes first, and the advice after the position is all it has to go
+        # on: one engine giving less is two languages.
+        native_command = engines.ENGINE_GO.command()
+        assert native_command is not None
+        reference_command = engines.ENGINE_PYTHON.command()
+        assert reference_command is not None
+        cases = {
+            "javascript": (
+                "fn big(p: Number, w: Number) -> Bool {\n"
+                "  return p > 0 && p < w\n"
+                "}\n",
+                "never `&&`",
+            ),
+            "ternary": (
+                "fn pick(a: Number) -> Number {\n"
+                "  return a > 1 ? 2 : 3\n"
+                "}\n",
+                "no `? :`",
+            ),
+            "pop": (
+                "fn take(cards: Number[]) -> Number {\n"
+                "  return cards.pop()\n"
+                "}\n",
+                "not a Python list",
+            ),
+            "slice": (
+                "fn rest(cards: Number[]) -> Number[] {\n"
+                "  return cards.slice(start: 1)\n"
+                "}\n",
+                "both ends",
+            ),
+        }
+        for name, (source_text, advice) in cases.items():
+            with self.subTest(name):
+                with tempfile.TemporaryDirectory() as folder:
+                    source = Path(folder) / (name + ".kos")
+                    source.write_text(source_text, encoding="utf-8")
+                    reference = self.run_engine(
+                        reference_command, "check", str(source)
+                    )
+                    native = self.run_engine(native_command, "check", str(source))
+                self.assertEqual(reference.returncode, 2)
+                self.assertEqual(native.returncode, 2)
+                self.assertIn(advice, reference.stderr)
+                self.assertEqual(refusal(native.stderr), refusal(reference.stderr))
+
     def test_both_engines_explain_a_workflow_body_the_same_way(self) -> None:
         # A branch written inside a workflow is the refusal a coder model meets
         # most: what follows the position is the whole of the help it gets, so

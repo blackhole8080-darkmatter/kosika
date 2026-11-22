@@ -30,7 +30,16 @@ type LexError struct {
 }
 
 func (e *LexError) Error() string {
-	return fmt.Sprintf("Unexpected character at %d:%d: %s", e.Line, e.Column, e.Excerpt)
+	return fmt.Sprintf("Unexpected character at %d:%d: %s%s", e.Line, e.Column, pyRepr(e.Excerpt), booleanWordsHint(e.Excerpt))
+}
+
+// booleanWordsHint is what a model that wrote `&&` or `||` needs to be told:
+// Kosika spells those out in words.
+func booleanWordsHint(excerpt string) string {
+	if strings.HasPrefix(excerpt, "&") || strings.HasPrefix(excerpt, "|") || strings.HasPrefix(excerpt, "!") {
+		return "; Kosika writes `and`, `or` and `not`, never `&&`, `||` or `!`"
+	}
+	return ""
 }
 
 func isDigit(r rune) bool  { return r >= '0' && r <= '9' }
