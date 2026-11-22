@@ -124,6 +124,10 @@ func varNames(expression Expr, into map[string]bool) {
 			for _, item := range e.Items {
 				walk(item)
 			}
+		case *SetExpr:
+			for _, item := range e.Items {
+				walk(item)
+			}
 		case *RecordExpr:
 			if e.Base != nil {
 				walk(e.Base)

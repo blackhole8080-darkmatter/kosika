@@ -1,0 +1,13 @@
+// A set orders its elements, so it holds the scalars both engines order the
+// same way. A record has no such order, so a set of records is refused.
+
+record Point {
+  x: Number
+  y: Number
+}
+
+fn points(seen: Point[]) -> Point# {
+  var kept: Point# = #{}
+  for point in seen { kept = kept.add(point) }
+  return kept
+}

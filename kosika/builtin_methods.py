@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import difflib
+import functools
 import math
 import re
 from dataclasses import dataclass
@@ -31,6 +32,8 @@ RECEIVER = "$receiver"
 ANY_OPTIONAL = "$optional"
 #: A receiver that is any map `T{}`; ELEMENT is then `T`.
 ANY_MAP = "$map"
+#: A receiver that is any set `T#`; ELEMENT is then `T`.
+ANY_SET = "$set"
 #: A parameter that names a field of the array's record element, written as
 #: a text literal and checked against the record: `orders.sort_by(field:
 #: "total")`. The part after the colon lists the field types allowed.
@@ -209,6 +212,72 @@ def _unique(items: list[Any]) -> list[Any]:
         if not _contains(kept, item):
             kept.append(item)
     return kept
+
+
+def _element_rank(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return 1
+    if isinstance(value, str):
+        return 2
+    return 3
+
+
+def _element_order(left: Any, right: Any) -> int:
+    """The one order a set keeps: false before true, numbers by value, text
+    by its characters. Both engines sort by exactly this."""
+
+    left_rank, right_rank = _element_rank(left), _element_rank(right)
+    if left_rank != right_rank:
+        return -1 if left_rank < right_rank else 1
+    if left_rank == 3:
+        return 0
+    return (left > right) - (left < right)
+
+
+def set_of(items: Iterable[Any]) -> list[Any]:
+    """A set's value: its elements once each, in their one order."""
+
+    kept: list[Any] = []
+    for item in items:
+        if not _contains(kept, item):
+            kept.append(item)
+    if len(kept) > MAX_ARRAY_LENGTH:
+        raise RuntimeError(f"set would exceed {MAX_ARRAY_LENGTH} elements")
+    return sorted(kept, key=functools.cmp_to_key(_element_order))
+
+
+def _set_has(items: list[Any], item: Any) -> bool:
+    """Membership in the set's one order: a binary search, not a scan."""
+
+    low, high = 0, len(items)
+    while low < high:
+        middle = (low + high) // 2
+        order = _element_order(items[middle], item)
+        if order == 0:
+            return True
+        if order < 0:
+            low = middle + 1
+        else:
+            high = middle
+    return False
+
+
+def _set_add(items: list[Any], item: Any) -> list[Any]:
+    return set_of([*items, item])
+
+
+def _set_remove(items: list[Any], item: Any) -> list[Any]:
+    return [kept for kept in items if not _contains([kept], item)]
+
+
+def _set_union(items: list[Any], other: list[Any]) -> list[Any]:
+    return set_of([*items, *other])
+
+
+def _set_intersect(items: list[Any], other: list[Any]) -> list[Any]:
+    return [kept for kept in items if _set_has(other, kept)]
 
 
 def _best(items: list[Any], field: str, largest: bool) -> Any:
@@ -571,6 +640,15 @@ METHODS: tuple[Method, ...] = (
         ANY_MAP, "values", (), ELEMENT + "[]", lambda entries: list(entries.values())
     ),
     Method(ANY_MAP, "length", (), "Number", lambda entries: len(entries)),
+    Method(ANY_SET, "has", (("item", ELEMENT),), "Bool", _set_has),
+    Method(ANY_SET, "add", (("item", ELEMENT),), RECEIVER, _set_add),
+    Method(ANY_SET, "remove", (("item", ELEMENT),), RECEIVER, _set_remove),
+    Method(ANY_SET, "union", (("other", RECEIVER),), RECEIVER, _set_union),
+    Method(
+        ANY_SET, "intersect", (("other", RECEIVER),), RECEIVER, _set_intersect
+    ),
+    Method(ANY_SET, "items", (), ELEMENT + "[]", lambda items: list(items)),
+    Method(ANY_SET, "length", (), "Number", lambda items: len(items)),
     Method(ANY_ARRAY, "contains", (("item", ELEMENT),), "Bool", _contains),
     Method("Number", "sin", (), "Number", lambda value: _wave(value, "sin")),
     Method("Number", "cos", (), "Number", lambda value: _wave(value, "cos")),
@@ -673,7 +751,13 @@ METHODS: tuple[Method, ...] = (
     ),
     Method("Number[][]", "closure", (), "Number[][]", matrices.closure),
     # What a model learns with, a whole batch in one call (learning_ops.py).
-    Method("Number[][]", "each_times", (("other", "Number[][]"),), "Number[][]", learning_ops.each_times),
+    Method(
+        "Number[][]",
+        "each_times",
+        (("other", "Number[][]"),),
+        "Number[][]",
+        learning_ops.each_times,
+    ),
     Method("Number[][]", "tanh", (), "Number[][]", learning_ops.tanh),
     Method("Number[][]", "tanh_slope", (), "Number[][]", learning_ops.tanh_slope),
     Method("Number[][]", "sigmoid", (), "Number[][]", learning_ops.sigmoid),
@@ -681,14 +765,46 @@ METHODS: tuple[Method, ...] = (
     Method("Number[][]", "relu_slope", (), "Number[][]", learning_ops.relu_slope),
     Method("Number[][]", "exp", (), "Number[][]", learning_ops.exp),
     Method("Number[][]", "softmax", (), "Number[][]", learning_ops.softmax),
-    Method("Number[][]", "plus_row", (("row", "Number[]"),), "Number[][]", learning_ops.plus_row),
+    Method(
+        "Number[][]",
+        "plus_row",
+        (("row", "Number[]"),),
+        "Number[][]",
+        learning_ops.plus_row,
+    ),
     Method("Number[][]", "column_sums", (), "Number[]", learning_ops.column_sums),
     Method("Number[][]", "row_argmax", (), "Number[]", learning_ops.row_argmax),
-    Method("Number[][]", "cross_entropy", (("classes", "Number[]"),), "Number", learning_ops.cross_entropy),
-    Method("Number[]", "one_hot", (("classes", "Number"),), "Number[][]", learning_ops.one_hot),
-    Method("Number", "noise", (("columns", "Number"), ("seed", "Number")), "Number[][]", learning_ops.noise),
-    Method("Text[]", "top_words", (("count", "Number"),), "Text[]", learning_ops.top_words),
-    Method("Text[]", "bag_of_words", (("vocabulary", "Text[]"),), "Number[][]", learning_ops.bag_of_words),
+    Method(
+        "Number[][]",
+        "cross_entropy",
+        (("classes", "Number[]"),),
+        "Number",
+        learning_ops.cross_entropy,
+    ),
+    Method(
+        "Number[]",
+        "one_hot",
+        (("classes", "Number"),),
+        "Number[][]",
+        learning_ops.one_hot,
+    ),
+    Method(
+        "Number",
+        "noise",
+        (("columns", "Number"), ("seed", "Number")),
+        "Number[][]",
+        learning_ops.noise,
+    ),
+    Method(
+        "Text[]", "top_words", (("count", "Number"),), "Text[]", learning_ops.top_words
+    ),
+    Method(
+        "Text[]",
+        "bag_of_words",
+        (("vocabulary", "Text[]"),),
+        "Number[][]",
+        learning_ops.bag_of_words,
+    ),
     Method(
         "Number[][]",
         "adjacency",
@@ -754,6 +870,8 @@ def _candidates(receiver_type: str) -> list[Method]:
     # The outermost suffix decides: `Text[]?` is an optional, not an array.
     if receiver_type.endswith("?"):
         return [method for method in METHODS if method.receiver == ANY_OPTIONAL]
+    if receiver_type.endswith("#"):
+        return [method for method in METHODS if method.receiver == ANY_SET]
     if receiver_type.endswith("{}"):
         return [method for method in METHODS if method.receiver == ANY_MAP]
     found = [method for method in METHODS if method.receiver == receiver_type]
@@ -783,6 +901,10 @@ def resolve_for_value(value: Any, name: str) -> Method:
         # array has none to inspect, so array methods are found by name alone.
         for method in METHODS:
             if method.name == name and method.receiver.endswith(("[]", ANY_ARRAY)):
+                return method
+        # A set is a list at run time, so its own methods are found by name.
+        for method in METHODS:
+            if method.name == name and method.receiver == ANY_SET:
                 return method
     return resolve(_value_type(value), name)
 
@@ -836,6 +958,8 @@ def resolve(receiver_type: str, name: str) -> Method:
 
 def _concrete(type_name: str, receiver_type: str) -> str:
     if receiver_type.endswith("?"):
+        element = receiver_type[:-1]
+    elif receiver_type.endswith("#"):
         element = receiver_type[:-1]
     elif receiver_type.endswith(("[]", "{}")):
         element = receiver_type[:-2]

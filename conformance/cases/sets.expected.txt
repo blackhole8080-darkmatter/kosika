@@ -1,0 +1,4 @@
+PASS  a set holds each value once, in its one order
+PASS  membership and the operations that give a new set
+PASS  a set may be checked, promised about, and stored
+3 passed, 0 failed

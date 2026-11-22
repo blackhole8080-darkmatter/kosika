@@ -46,16 +46,17 @@ def public_type(function: FunctionDecl) -> str:
     )
 
 
-#: Type suffixes: `T[]` is a list, `T{}` a map from Text to T, `T?` an
-#: optional T. They may be combined, as in `Number[]?` or `Text[]{}`.
-TYPE_SUFFIXES = ("[]", "{}", "?")
+#: Type suffixes: `T[]` is a list, `T{}` a map from Text to T, `T#` a set,
+#: `T?` an optional T. They may be combined, as in `Number[]?` or `Text#?`.
+TYPE_SUFFIXES = ("[]", "{}", "?", "#")
 
 
 def base_type(type_name: str) -> str:
-    """The named type left after every list, map, and optional suffix."""
+    """The named type left after every list, map, set, and optional suffix."""
 
     while type_name.endswith(TYPE_SUFFIXES):
-        type_name = type_name[:-1] if type_name.endswith("?") else type_name[:-2]
+        suffix = type_name[-1] if type_name[-1] in "?#" else type_name[-2:]
+        type_name = type_name[: -len(suffix)]
     return type_name
 
 

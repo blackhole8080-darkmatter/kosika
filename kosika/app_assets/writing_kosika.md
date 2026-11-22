@@ -39,6 +39,14 @@ test "shout makes it loud" {
 written `Text[]`, `Number[]`, `Point[]`. There is one number type; `3` and
 `3.5` are both `Number`. `true` and `false` are the two `Bool` values.
 
+A set of `Text`, `Number`, or `Bool` values is written `Text#` and made with
+`#{...}`: `#{"a", "b"}` holds those two once each, in a fixed order. Ask
+with `.has("a")`, add with `.add("c")`, take away with `.remove("a")`, join
+with `.union(other)`, keep what two share with `.intersect(other)`, and read
+the elements with `.items()`. None of them changes the set it was asked; each
+gives a new one. An empty set needs its type from where it is stored or
+passed.
+
 ## Inside a function
 
 ```kosika

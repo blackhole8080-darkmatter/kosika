@@ -601,6 +601,8 @@ func (c *checker) schemaFor(typeName string) Value {
 		return object("type", "object", "additionalProperties", c.schemaFor(typeName[:len(typeName)-2]))
 	case strings.HasSuffix(typeName, "[]"):
 		return object("type", "array", "items", c.schemaFor(typeName[:len(typeName)-2]))
+	case strings.HasSuffix(typeName, "#"):
+		return object("type", "array", "items", c.schemaFor(typeName[:len(typeName)-1]))
 	}
 	properties := newRecord()
 	var required []Value

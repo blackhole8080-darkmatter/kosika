@@ -497,6 +497,9 @@ func (p *Parser) parsePrimary() Expr {
 	if p.accept("fn") {
 		return p.parseFunctionExpression()
 	}
+	if p.check("#") && p.peek().Value == "{" {
+		return p.parseSet()
+	}
 	if p.check("[") {
 		return p.parseArray()
 	}
@@ -675,6 +678,22 @@ func (p *Parser) parseArray() Expr {
 	}
 }
 
+func (p *Parser) parseSet() Expr {
+	p.expect("#")
+	p.expect("{")
+	items := []Expr{}
+	if p.accept("}") {
+		return &SetExpr{items}
+	}
+	for {
+		items = append(items, p.expression())
+		if p.accept("}") {
+			return &SetExpr{items}
+		}
+		p.expect(",")
+	}
+}
+
 func (p *Parser) parseRecordExpression() Expr {
 	p.expect("{")
 	record := &RecordExpr{}
@@ -802,6 +821,9 @@ func (p *Parser) parseTypeName(depth int) string {
 			p.advance()
 			p.advance()
 			name += "{}"
+		case p.check("#"):
+			p.advance()
+			name += "#"
 		case p.check("?"):
 			if strings.HasSuffix(name, "?") {
 				token := p.current()

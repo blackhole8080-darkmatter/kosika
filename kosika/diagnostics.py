@@ -154,6 +154,8 @@ CODES: Mapping[str, str] = {
     "check/duplicate-argument": "A call supplies one argument more than once.",
     "check/invalid-assignment": "An assignment's value type does not match the target's type.",
     "check/unsupported-literal": "A literal value has no representation in the type system.",
+    "check/set-element": "A set's element type is not Text, Number, or Bool.",
+    "check/ensures": "A function's postcondition is broken or badly written.",
     "check/not-a-function": "A value used as a function is not a function value.",
     # -- Capabilities ----------------------------------------------------
     # These are the categories an editing agent most needs to tell apart, so
@@ -466,6 +468,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"operator .* expects .* operands, got |requires matching "),
     ),
     ("check/inference-failure", re.compile(r"cannot infer the type of")),
+    ("check/set-element", re.compile(r"^A set holds Text, Number, or Bool values")),
     (
         "check/unsupported-expression",
         re.compile(r"unsupported expression|method call .* is not"),

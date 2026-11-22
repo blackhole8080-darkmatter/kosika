@@ -54,6 +54,7 @@ from .ast import (
     RecordExpr,
     RepeatExpr,
     ReturnExpr,
+    SetExpr,
     Step,
     ToolCall,
     ToolDecl,
@@ -68,6 +69,7 @@ from .ast import (
 from .board import BoardStore, bind_board_tools
 from .builtin_methods import call as call_method
 from .builtin_methods import resolve_for_value as resolve_method_for_value
+from .builtin_methods import set_of as set_value
 from .checker import check
 from .controls import ExecutionError
 from .durable import PLAN_TOOL, ApprovalPending, Claimed, ExecutionSession
@@ -530,6 +532,22 @@ def _evaluate_expression(
             )
             for item in expression.items
         ]
+    if isinstance(expression, SetExpr):
+        # A set is kept as its elements, once each, in their one order, so it
+        # prints, compares and serializes exactly as the list it is.
+        return set_value(
+            [
+                _evaluate_expression(
+                    item,
+                    environment,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+                for item in expression.items
+            ]
+        )
     if isinstance(expression, RecordExpr):
         copied: dict[str, Any] = {}
         if expression.base is not None:

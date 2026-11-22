@@ -116,7 +116,7 @@ The primitive types are:
 Supported composite types:
 
 ```ebnf
-type          = identifier { "[]" | "{}" | "?" } | function-type ;
+type          = identifier { "[]" | "{}" | "#" | "?" } | function-type ;
 function-type = "fn" "(" [ parameter { "," parameter } ] ")" "->" type ;
 parameter     = identifier ":" type ;
 ```
@@ -125,6 +125,12 @@ parameter     = identifier ":" type ;
 - `T[]` is a homogeneous array.
 - `T{}` is a map from `Text` keys to `T` values, in insertion order. The `{}`
   MUST touch the type (`Number{}`), which is what tells it from a body brace.
+- `T#` is a set of `Text`, `Number`, or `Bool` values: each value once, and
+  in one order — `false` before `true`, numbers by value, text by its
+  characters. `#{...}` writes one, and an empty `#{}` takes its element type
+  from where it is stored or passed. `items()` gives the elements as a `T[]`.
+  A set is not interchangeable with an array: `==` between the two is a
+  check error, not a comparison of the elements.
 - `T?` is an optional `T`: either a `T` or `null`. A `T` or `null` may be
   stored where `T?` is expected, never the reverse. A type is optional at most
   once, and `Null?` is not a type. In JSON an optional field is still required
@@ -467,6 +473,10 @@ check error rather than a run failure. To sort descending, follow `sort()` or
 | any `T{}` | `has(key: Text)` | `Bool` |
 | any `T{}` | `set(key: Text, value: T)`, `remove(key: Text)` | a new map; the receiver is never changed. A result over 100,000 entries fails the run |
 | any `T{}` | `keys()`, `values()`, `length()` | `Text[]`, `T[]`, `Number` |
+| any `T#` | `has(item: T)` | `Bool` |
+| any `T#` | `add(item: T)`, `remove(item: T)` | a new set; the receiver is never changed |
+| any `T#` | `union(other: T#)`, `intersect(other: T#)` | a new set |
+| any `T#` | `items()`, `length()` | `T[]` in the set's one order, and `Number` |
 
 An optional value has only `or`, `exists`, and `value`: its own methods and
 fields are reached after one of those, or after a test proves it present.

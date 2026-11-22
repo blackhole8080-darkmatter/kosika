@@ -48,6 +48,7 @@ from .ast import (
     RecordExpr,
     RepeatExpr,
     ReturnExpr,
+    SetExpr,
     ShapeDecl,
     ShapeMethod,
     Step,
@@ -528,8 +529,10 @@ class Parser:
         if self.accept("fn"):
             return self.parse_function_expression()
 
-        if self.check("["):
-            value: Expression = self.parse_array_expression()
+        if self.check("#") and self.peek().value == "{":
+            value: Expression = self.parse_set_expression()
+        elif self.check("["):
+            value = self.parse_array_expression()
         elif self.check("{"):
             value = self.parse_record_expression()
         elif self.accept("("):
@@ -707,6 +710,18 @@ class Parser:
             items.append(self.expression())
             if self.accept("]"):
                 return ArrayExpr(tuple(items))
+            self.expect(",")
+
+    def parse_set_expression(self) -> SetExpr:
+        self.expect("#")
+        self.expect("{")
+        items: list[Expression] = []
+        if self.accept("}"):
+            return SetExpr(())
+        while True:
+            items.append(self.expression())
+            if self.accept("}"):
+                return SetExpr(tuple(items))
             self.expect(",")
 
     def parse_record_expression(self) -> RecordExpr:
@@ -1091,6 +1106,9 @@ class Parser:
                 self.advance()
                 self.advance()
                 name += "{}"
+            elif self.check("#"):
+                self.advance()
+                name += "#"
             elif self.check("?"):
                 if name.endswith("?"):
                     token = self.current

@@ -69,6 +69,7 @@ func functionType(params []Param, out string) string {
 func isOptional(t string) bool { return strings.HasSuffix(t, "?") && !isFunctionType(t) }
 func isMap(t string) bool      { return strings.HasSuffix(t, "{}") && !isFunctionType(t) }
 func isArray(t string) bool    { return strings.HasSuffix(t, "[]") && !isFunctionType(t) }
+func isSet(t string) bool      { return strings.HasSuffix(t, "#") && !isFunctionType(t) }
 
 // assignable: types match exactly, except that T? also takes T and null.
 func assignable(actual, expected string) bool {
@@ -121,6 +122,8 @@ func baseType(t string) string {
 			t = t[:len(t)-1]
 		case strings.HasSuffix(t, "[]"), strings.HasSuffix(t, "{}"):
 			t = t[:len(t)-2]
+		case strings.HasSuffix(t, "#"):
+			t = t[:len(t)-1]
 		default:
 			return t
 		}
@@ -276,6 +279,7 @@ const (
 	anyArray      = "$array"
 	anyOptional   = "$optional"
 	anyMap        = "$map"
+	anySet        = "$set"
 	element       = "$element"
 	receiver      = "$receiver"
 	fieldSortable = "$field:Number|Text"
@@ -351,6 +355,13 @@ var methodTypes = []methodType{
 	m(anyMap, "keys", "Text[]"),
 	m(anyMap, "values", element+"[]"),
 	m(anyMap, "length", "Number"),
+	m(anySet, "has", "Bool", "item", element),
+	m(anySet, "add", receiver, "item", element),
+	m(anySet, "remove", receiver, "item", element),
+	m(anySet, "union", receiver, "other", receiver),
+	m(anySet, "intersect", receiver, "other", receiver),
+	m(anySet, "items", element+"[]"),
+	m(anySet, "length", "Number"),
 	m(anyArray, "contains", "Bool", "item", element),
 	m("Number", "sin", "Number"),
 	m("Number", "cos", "Number"),
@@ -455,6 +466,8 @@ func methodCandidates(receiverType string) []methodType {
 		pick(anyOptional)
 	case strings.HasSuffix(receiverType, "{}"):
 		pick(anyMap)
+	case strings.HasSuffix(receiverType, "#"):
+		pick(anySet)
 	default:
 		pick(receiverType)
 		if strings.HasSuffix(receiverType, "[]") {
@@ -501,6 +514,8 @@ func concrete(typeName, receiverType string) string {
 	var elementType string
 	switch {
 	case strings.HasSuffix(receiverType, "?"):
+		elementType = receiverType[:len(receiverType)-1]
+	case strings.HasSuffix(receiverType, "#"):
 		elementType = receiverType[:len(receiverType)-1]
 	case strings.HasSuffix(receiverType, "[]"), strings.HasSuffix(receiverType, "{}"):
 		elementType = receiverType[:len(receiverType)-2]

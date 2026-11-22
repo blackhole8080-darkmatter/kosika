@@ -598,6 +598,43 @@ func best(items []Value, name string, largest bool) Value {
 	return pick
 }
 
+// A set is a list of its elements, once each, in their one order, so
+// every method gives the checked set back in that same order.
+var setMethods = map[string]method{
+	"has": {[]string{"item"}, func(r Value, a []Value) Value {
+		return setHas(listOf(r), a[0])
+	}},
+	"add": {[]string{"item"}, func(r Value, a []Value) Value {
+		return setValue(append(append([]Value{}, listOf(r)...), a[0]))
+	}},
+	"remove": {[]string{"item"}, func(r Value, a []Value) Value {
+		kept := []Value{}
+		for _, item := range listOf(r) {
+			if !valueEqual(item, a[0]) {
+				kept = append(kept, item)
+			}
+		}
+		return kept
+	}},
+	"union": {[]string{"other"}, func(r Value, a []Value) Value {
+		return setValue(append(append([]Value{}, listOf(r)...), listOf(a[0])...))
+	}},
+	"intersect": {[]string{"other"}, func(r Value, a []Value) Value {
+		kept := []Value{}
+		other := listOf(a[0])
+		for _, item := range listOf(r) {
+			if setHas(other, item) {
+				kept = append(kept, item)
+			}
+		}
+		return kept
+	}},
+	"items": {nil, func(r Value, a []Value) Value {
+		return append([]Value{}, listOf(r)...)
+	}},
+	"length": {nil, func(r Value, a []Value) Value { return bigInt(len(listOf(r))) }},
+}
+
 var mapMethods = map[string]method{
 	"get": {[]string{"key"}, func(r Value, a []Value) Value { return r.(*Record).Fields[textOf(a[0])] }},
 	"has": {[]string{"key"}, func(r Value, a []Value) Value {
@@ -661,6 +698,9 @@ func methodFor(receiver Value, name string) (method, bool) {
 	case *big.Int, float64:
 		table = numberMethods
 	case []Value:
+		if found, has := setMethods[name]; has {
+			return found, true
+		}
 		if found, has := matrixMethods[name]; has {
 			return found, true
 		}

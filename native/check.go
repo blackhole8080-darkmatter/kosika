@@ -278,6 +278,11 @@ func (c *checker) validateType(t string) {
 	case primitiveTypes[t]:
 	case strings.HasSuffix(t, "[]"), strings.HasSuffix(t, "{}"):
 		c.validateType(t[:len(t)-2])
+	case strings.HasSuffix(t, "#"):
+		element := t[:len(t)-1]
+		if element != "Text" && element != "Number" && element != "Bool" {
+			checkFail("A set holds Text, Number, or Bool values, not %s", pyRepr(element))
+		}
 	case strings.HasSuffix(t, "?"):
 		if strings.HasSuffix(t, "??") || t == "Null?" {
 			checkFail("Unknown field type %s", pyRepr(t))
@@ -657,6 +662,39 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 			actual := c.typeOf(item, env, step, elementType)
 			if !assignable(actual, elementType) {
 				checkFail("Step %s array item expects %s, got %s", pyRepr(step), pyRepr(elementType), pyRepr(actual))
+			}
+		}
+		return expected
+	case *SetExpr:
+		if expected == "" {
+			inferred := ""
+			for i, item := range e.Items {
+				t := c.typeOf(item, env, step, "")
+				if i == 0 {
+					inferred = t
+				} else {
+					inferred = unify(inferred, t)
+				}
+				if inferred == "" {
+					break
+				}
+			}
+			if inferred == "" || inferred == never || inferred == "Null" {
+				checkFail("Step %s cannot infer the type of a set literal; annotate the binding with a set type", pyRepr(step))
+			}
+			if inferred != "Text" && inferred != "Number" && inferred != "Bool" {
+				checkFail("A set holds Text, Number, or Bool values, not %s", pyRepr(inferred))
+			}
+			return inferred + "#"
+		}
+		if !strings.HasSuffix(expected, "#") || isFunctionType(expected) {
+			checkFail("Step %s set literal requires a set-typed field", pyRepr(step))
+		}
+		elementType := expected[:len(expected)-1]
+		for _, item := range e.Items {
+			actual := c.typeOf(item, env, step, elementType)
+			if !assignable(actual, elementType) {
+				checkFail("Step %s set item expects %s, got %s", pyRepr(step), pyRepr(elementType), pyRepr(actual))
 			}
 		}
 		return expected
@@ -1103,6 +1141,10 @@ func walkCalls(expression Expr, visit func(Expr)) {
 				walk(arg.Value)
 			}
 		case *ArrayExpr:
+			for _, item := range e.Items {
+				walk(item)
+			}
+		case *SetExpr:
 			for _, item := range e.Items {
 				walk(item)
 			}

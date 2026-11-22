@@ -230,6 +230,11 @@ def _schema_for_type(
             "type": "array",
             "items": _schema_for_type(program, type_name[:-2], stack),
         }
+    if type_name.endswith("#"):
+        return {
+            "type": "array",
+            "items": _schema_for_type(program, type_name[:-1], stack),
+        }
     if type_name in stack:
         raise ValueError(
             f"Recursive record schema {type_name!r} is not supported in v0.1"

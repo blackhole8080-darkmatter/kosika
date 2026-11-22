@@ -37,6 +37,7 @@ from .ast import (
     RecordExpr,
     RepeatExpr,
     ReturnExpr,
+    SetExpr,
     Step,
     ThinkCall,
     ToolCall,
@@ -83,6 +84,8 @@ _PYTHON_LIST_METHODS = frozenset(
 
 _ALLOWED_ACCESS = {"observe", "analyze", "prepare", "execute"}
 _PRIMITIVE_TYPES = {"Text", "Number", "Bool", "Null"}
+#: What a set may hold: the scalars both engines order the same way.
+_SET_ELEMENTS = frozenset({"Text", "Number", "Bool"})
 
 #: Names to declarations, per program, by identity. A program is never
 #: changed once made, so the table built for one stays right for as long as
@@ -245,6 +248,13 @@ def _validate_type_name(program: Program, type_name: str) -> None:
         _validate_type_name(program, output)
         return
     if type_name in _PRIMITIVE_TYPES:
+        return
+    if type_name.endswith("#"):
+        element = type_name[:-1]
+        if element not in _SET_ELEMENTS:
+            raise CheckError(
+                f"A set holds Text, Number, or Bool values, not {element!r}"
+            )
         return
     if type_name.endswith(("[]", "{}")):
         _validate_type_name(program, type_name[:-2])
@@ -1121,6 +1131,48 @@ def _expression_type(
                 f"Step {step_name!r} array index expects 'Number', got {index_type!r}"
             )
         return base_type[:-2]
+    if isinstance(expression, SetExpr):
+        # A set holds scalars, once each, in one order: `#{2, 1, 2}` is
+        # `#{1, 2}`. The items decide the element type when nothing around
+        # the literal does, and an empty literal has to be told.
+        if expected_type is None:
+            inferred: str | None = None
+            for item in expression.items:
+                item_type = _expression_type(
+                    item, bindings, program, step_name=step_name
+                )
+                inferred = item_type if inferred is None else unify(inferred, item_type)
+                if inferred is None:
+                    break
+            if inferred is None or inferred in (NEVER, "Null"):
+                raise CheckError(
+                    f"Step {step_name!r} cannot infer the type of a set literal; "
+                    "annotate the binding with a set type"
+                )
+            if inferred not in _SET_ELEMENTS:
+                raise CheckError(
+                    f"A set holds Text, Number, or Bool values, not {inferred!r}"
+                )
+            return f"{inferred}#"
+        if not expected_type.endswith("#") or signature(expected_type) is not None:
+            raise CheckError(
+                f"Step {step_name!r} set literal requires a set-typed field"
+            )
+        element_type = expected_type[:-1]
+        for item in expression.items:
+            actual_type = _expression_type(
+                item,
+                bindings,
+                program,
+                step_name=step_name,
+                expected_type=element_type,
+            )
+            if not assignable(actual_type, element_type):
+                raise CheckError(
+                    f"Step {step_name!r} set item expects {element_type!r}, "
+                    f"got {actual_type!r}"
+                )
+        return expected_type
     if isinstance(expression, ArrayExpr):
         if expected_type is None:
             # No type from the context: `var items = [1, 2, 3]`. The items

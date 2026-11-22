@@ -86,6 +86,7 @@ fn total(numbers: Numbers) -> Total {
 | scalar arrays | `unique()` |
 | arrays of records | `sort_by(field: "price")`, `sum_by(field: "price")`, `min_by(field: "price")`, `max_by(field: "price")` (give `T?`), `group_by(field: "city")` (gives `T[]{}`) |
 | any `T{}` map | `get(key: k)` gives `T?`, `has(key: k)`, `set(key: k, value: v)`, `remove(key: k)`, `keys()`, `values()`, `length()` |
+| any `T#` set | `has(item: x)`, `add(item: x)`, `remove(item: x)`, `union(other: s)`, `intersect(other: s)`, `items()` gives `T[]`, `length()`; a set holds Text, Number, or Bool, each once, and `#{...}` writes one |
 | any `T?` | `or(default: v)`, `exists()`, `value()` |
 
   The `field:` argument is always a quoted field name of the record. There

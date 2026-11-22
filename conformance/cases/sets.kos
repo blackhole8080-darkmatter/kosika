@@ -1,0 +1,39 @@
+// A set holds each value once, in one order: false before true, numbers by
+// value, text by its characters. `T#` is its type and `#{...}` writes it.
+// `has` answers membership, and `add`, `remove`, `union` and `intersect`
+// give a new set, so the receiver is never changed.
+
+fn tags(words: Text[]) -> Text# {
+  var seen: Text# = #{}
+  for word in words { seen = seen.add(word.lower()) }
+  return seen
+}
+
+fn shared(left: Text[], right: Text[]) -> Text# {
+  return tags(left).intersect(tags(right))
+}
+
+fn nothing() -> Text# {
+  return #{}
+}
+
+test "a set holds each value once, in its one order" {
+  expect tags(["Beta", "alpha", "beta"]).items() == ["alpha", "beta"]
+  expect tags([]).length() == 0
+  expect nothing().length() == 0
+}
+
+test "membership and the operations that give a new set" {
+  expect tags(["b"]).has("b")
+  expect not tags(["b"]).has("a")
+  expect #{3, 1, 2}.items() == [1, 2, 3]
+  expect #{10, 2}.items() == [2, 10]
+  expect #{"a"}.add("b").remove("a").items() == ["b"]
+  expect #{"a"}.union(#{"b"}).items() == ["a", "b"]
+  expect shared(["a", "b", "c"], ["b", "c", "d"]).items() == ["b", "c"]
+}
+
+test "a set may be checked, promised about, and stored" {
+  expect #{true, false}.items() == [false, true]
+  expect #{"a"}.intersect(#{"b"}).length() == 0
+}

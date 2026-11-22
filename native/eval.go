@@ -194,6 +194,12 @@ func (m *Machine) eval(expression Expr, at frame) Value {
 			items[i] = m.eval(item, at)
 		}
 		return items
+	case *SetExpr:
+		items := make([]Value, len(e.Items))
+		for i, item := range e.Items {
+			items[i] = m.eval(item, at)
+		}
+		return setValue(items)
 	case *RecordExpr:
 		record := newRecord()
 		if e.Base != nil {

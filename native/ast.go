@@ -78,6 +78,9 @@ type TryExpr struct {
 	ErrorName string
 }
 type ArrayExpr struct{ Items []Expr }
+
+// SetExpr is `#{1, 2, 3}`: a set literal, once each and in its one order.
+type SetExpr struct{ Items []Expr }
 type RecordField struct {
 	Name  string
 	Value Expr

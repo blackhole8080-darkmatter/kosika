@@ -345,6 +345,13 @@ class ArrayExpr:
 
 
 @dataclass(frozen=True)
+class SetExpr:
+    """`#{1, 2, 3}`: a set literal, once each and in its one order."""
+
+    items: tuple["Expression", ...]
+
+
+@dataclass(frozen=True)
 class RecordExpr:
     fields: tuple[tuple[str, "Expression"], ...]
     # `{..task, done: true}`: a copy of the record `base` with these fields
@@ -448,6 +455,7 @@ Expression = (
     | VariableExpr
     | FieldExpr
     | ArrayExpr
+    | SetExpr
     | RecordExpr
     | IndexExpr
     | FunctionCallExpr
@@ -498,6 +506,9 @@ def expression_function_calls(
             for _name, argument in value.arguments:
                 visit(argument)
         elif isinstance(value, ArrayExpr):
+            for item in value.items:
+                visit(item)
+        elif isinstance(value, SetExpr):
             for item in value.items:
                 visit(item)
         elif isinstance(value, RecordExpr):

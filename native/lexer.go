@@ -226,7 +226,7 @@ func Lex(source string) ([]Token, error) {
 			tokens = append(tokens, Token{"IDENT", string(text[at:end]), line, column})
 			column += end - at
 			at = end
-		case strings.ContainsRune("{}[]():,.?=+-*/%<>", c):
+		case strings.ContainsRune("{}[]():,.?=+-*/%<>#", c):
 			tokens = append(tokens, Token{"SYMBOL", string(c), line, column})
 			at++
 			column++

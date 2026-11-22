@@ -23,6 +23,10 @@
   "ad36f9b98d6dedfc1e7bbc87d4f8609032d11c0602c0a7d7e43ccac31e7c7b75",
   "35a9fca521a5ca91198f8bbfc5057b3da0962b886874a723a18e148886a2a7c7"
  ],
+ "conformance/cases/ensures.kos": [
+  "aac2a3ee5daeb2fb88d55895520e62ac6f86ec99ebe9d7cbd5dac5d15f3010d6",
+  "fb848058baceaa73c4871ce4e3aefdea03171c8719f57564641a5f9eaf1a206f"
+ ],
  "conformance/cases/enums.kos": [
   "1a290075ccacd0551b77052a265882d6b5b8f878ece24f69ff38c7fe3e3662ac",
   "5b01d5182fdbb812905bc5fa6d27d6c8617ceadb4b85b1fc88d857e59c804bb4"
@@ -158,6 +162,10 @@
  "conformance/failing/agents.kos": [
   "ae039b98ed284b99e2744dcec6c94836343f8e846a5685c0a340fd2cdb0f8380",
   "57acb4cecb832d74d0a9cf93b2467d14b08486d59f6500c25efc20d3574b8cee"
+ ],
+ "conformance/failing/ensures_failed.kos": [
+  "ddf129778d4e935d66807be58f76930ec7d525642d8e9d207686392573f42e3d",
+  "716b54f8700377cf2137273ee36c1373069a21119aa343ec22cbaf1f8a64cf91"
  ],
  "conformance/failing/everyday.kos": [
   "b9f1da403cdca880cdcc340d30fe175519df502e4b0a22f37a3c0a69c5df97a8",
