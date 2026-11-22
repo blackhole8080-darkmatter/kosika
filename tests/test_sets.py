@@ -6,8 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from kosika.builtin_methods import call, resolve_for_value
 from kosika.checker import CheckError, check
 from kosika.parser import parse
+from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
 
 
@@ -87,6 +89,52 @@ fn all_tags(name: Text) -> Text# ensures result.has(name) {
         )
         self.assertEqual(checked(source), "")
         self.assertIn("1 passed, 0 failed", run(source))
+
+    def test_membership_is_right_for_a_set_that_arrived_out_of_order(self) -> None:
+        # A set from a workflow input is only checked as an array, so its
+        # elements are in whatever order the input gave.
+        source = """
+record Request {
+  tags: Text#
+}
+
+record Answer {
+  has_alpha: Bool
+  has_gamma: Bool
+  has_omega: Bool
+}
+
+fn report(tags: Text#) -> Answer {
+  return {
+    has_alpha: tags.has("alpha")
+    has_gamma: tags.has("gamma")
+    has_omega: tags.has("omega")
+  }
+}
+
+workflow main(request: Request) -> Answer {
+  answer = report(request.tags)
+}
+"""
+        program = parse(source)
+        check(program)
+        result = run_workflow(
+            program,
+            "main",
+            None,
+            inputs={"request": {"tags": ["gamma", "alpha", "beta", "alpha"]}},
+        )
+        self.assertEqual(
+            result,
+            {"has_alpha": True, "has_gamma": True, "has_omega": False},
+        )
+
+    def test_membership_ignores_the_order_at_the_method_level(self) -> None:
+        arrived = ["gamma", "alpha", "beta", "alpha"]
+        has = resolve_for_value(arrived, "has")
+        self.assertTrue(call(has, arrived, {"item": "alpha"}))
+        self.assertTrue(call(has, arrived, {"item": "gamma"}))
+        self.assertFalse(call(has, arrived, {"item": "omega"}))
 
     def test_a_set_of_numbers_orders_by_value_not_by_text(self) -> None:
         source = passing("  expect #{10, 2, 1}.items() == [1, 2, 10]")

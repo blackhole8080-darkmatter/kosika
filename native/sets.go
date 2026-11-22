@@ -49,13 +49,21 @@ func compareSetValues(a, b Value) int {
 	return 0
 }
 
-// setHas answers membership in the set's one order: a binary search, not a
-// scan.
+// setHas answers membership whatever order the value arrived in.
+//
+// A set built here is kept in one order, so a binary search finds what is
+// there in O(log n). A set that arrived from a model-filled record field or
+// a workflow input was only checked as an array, so its order is whatever the
+// source said: a miss in that order is not proof of absence, and only then
+// does this fall back to looking at every element.
 func setHas(items []Value, item Value) bool {
 	at := sort.Search(len(items), func(i int) bool {
 		return compareSetValues(items[i], item) >= 0
 	})
-	return at < len(items) && compareSetValues(items[at], item) == 0
+	if at < len(items) && compareSetValues(items[at], item) == 0 {
+		return true
+	}
+	return containsValue(items, item)
 }
 
 // setValue is a set's value: its elements once each, in their one order.

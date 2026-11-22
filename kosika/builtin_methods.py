@@ -249,7 +249,14 @@ def set_of(items: Iterable[Any]) -> list[Any]:
 
 
 def _set_has(items: list[Any], item: Any) -> bool:
-    """Membership in the set's one order: a binary search, not a scan."""
+    """Membership that is right whatever order the value arrived in.
+
+    A set built here is kept in one order, so a binary search finds what is
+    there in O(log n). A set that arrived from a model-filled record field or
+    a workflow input was only checked as an array, so its order is whatever
+    the source said: a miss in that order is not proof of absence, and only
+    then does this fall back to looking at every element.
+    """
 
     low, high = 0, len(items)
     while low < high:
@@ -261,7 +268,7 @@ def _set_has(items: list[Any], item: Any) -> bool:
             low = middle + 1
         else:
             high = middle
-    return False
+    return _contains(items, item)
 
 
 def _set_add(items: list[Any], item: Any) -> list[Any]:
