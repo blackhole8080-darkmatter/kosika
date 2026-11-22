@@ -732,16 +732,45 @@ fn kosika_path(word: Text) -> Text {
   return if name.lower().ends_with(".kos") { name } else { "" }
 }
 
-// Whether a word is only cited as a shape to follow, as in "in the shape of
-// examples/games/demo.kos". Such a file is read, never fixed or written.
-fn cites_as_shape(words: Text[], at: Number) -> Bool {
+// A word as it is compared: lower case, with the quotes and punctuation a
+// sentence wraps it in taken off.
+fn plain_word(word: Text) -> Text {
+  let plain = word.lower().trim().replace("\"", "").replace(":", "").replace(",", "").replace("`", "")
+  return plain.replace(".", "")
+}
+
+// A verb that says the shape itself is what to change, as in "fix the shape
+// of blackjack.kos": the file after it is the file to change, not a model.
+fn is_change_verb(word: Text) -> Bool {
+  let plain = plain_word(word)
+  return plain == "fix" or plain == "fixes" or plain == "change" or plain == "changes"
+    or plain == "correct" or plain == "rewrite" or plain == "repair" or plain == "update"
+    or plain == "improve" or plain == "harden" or plain == "reshape" or plain == "restyle"
+}
+
+// The last few words before a path, as they are compared.
+fn words_before(words: Text[], at: Number) -> Text[] {
   let before = words.take(at)
-  let near = if before.length() > 2 { before.drop(before.length() - 2) } else { before }
-  for word in near {
-    let plain = word.lower().trim().replace("\"", "").replace(":", "").replace(",", "")
-    if plain == "shape" or plain == "style" or plain == "pattern" or plain == "like" {
-      return true
+  var plain: Text[] = []
+  for word in before { plain = plain.append(plain_word(word)) }
+  if plain.length() > 4 { return plain.drop(plain.length() - 4) }
+  return plain
+}
+
+// Whether a path is only cited as a shape to follow, as in "in the shape of
+// examples/games/demo.kos", "as in demo.kos" or "modelled on demo.kos". Such
+// a file is read, never fixed or written. "Fix the shape of demo.kos" is the
+// other way round: there the shape is the thing to change.
+fn cites_as_shape(words: Text[], at: Number) -> Bool {
+  let tail = words_before(words, at).join(" ")
+  let governed = words_before(words, at)
+  for phrase in ["the shape of", "the style of", "the pattern of"] {
+    if tail.ends_with(phrase) and governed.length() > 3 and is_change_verb(governed[governed.length() - 4]) {
+      return false
     }
+  }
+  for phrase in ["in the shape of", "in the style of", "in the pattern of", "in the manner of", "after the fashion of", "on the model of", "modelled on", "modelled upon", "modeled on", "modeled upon", "patterned on", "patterned after", "named after", "based on", "built on", "similar to", "same shape as", "the shape of", "the style of", "the pattern of", "as in", "as per", "a la", "à la", "like", "following", "copying", "mirroring", "imitating"] {
+    if tail == phrase or tail.ends_with(" " + phrase) { return true }
   }
   return false
 }
@@ -4338,6 +4367,21 @@ test "a shape to follow is not the file to change" {
   expect named_kosika({text: "copy the shape of examples/games/demo.kos and make examples/games/poker.kos"}) == "examples/games/poker.kos"
   expect named_kosika({text: "fix it to be like examples/games/demo.kos"}) == ""
   expect tests_named_file({text: "write examples/games/blackjack.kos in the shape of examples/games/demo.kos"}, {summary: "", did: []}) == true
+}
+
+test "a shape named as the thing to fix is the file to change" {
+  expect named_kosika({text: "fix the shape of examples/games/blackjack.kos"}) == "examples/games/blackjack.kos"
+  expect named_kosika({text: "change the shape of `examples/games/blackjack.kos` to the shape of examples/games/demo.kos"}) == "examples/games/blackjack.kos"
+  expect named_kosika({text: "copy the shape of examples/games/demo.kos into examples/games/poker.kos"}) == "examples/games/poker.kos"
+  expect tests_named_file({text: "fix the shape of examples/games/blackjack.kos"}, {summary: "", did: []}) == true
+}
+
+test "every way of citing a shape is caught" {
+  expect named_kosika({text: "write examples/games/poker.kos as in examples/games/demo.kos"}) == "examples/games/poker.kos"
+  expect named_kosika({text: "write examples/games/poker.kos modelled on examples/games/demo.kos"}) == "examples/games/poker.kos"
+  expect named_kosika({text: "write examples/games/poker.kos modeled on examples/games/demo.kos"}) == "examples/games/poker.kos"
+  expect named_kosika({text: "write a game in the style of examples/games/demo.kos"}) == ""
+  expect named_kosika({text: "add tests as in examples/games/demo.kos"}) == ""
 }
 
 test "the kosika file a task names is found" {
