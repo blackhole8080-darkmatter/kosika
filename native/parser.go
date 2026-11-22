@@ -854,9 +854,17 @@ func (p *Parser) parseRecord() *RecordDecl {
 			p.recordMethods = append(p.recordMethods, method)
 			continue
 		}
+		private := false
+		if p.check("private") {
+			p.advance()
+			private = true
+		}
 		name := p.identifier()
 		p.expect(":")
 		record.Fields = append(record.Fields, Param{name, p.parseTypeName(0)})
+		if private {
+			record.Private = append(record.Private, name)
+		}
 		if given := p.parseDefault(); given != nil {
 			if record.Defaults == nil {
 				record.Defaults = map[string]Expr{}

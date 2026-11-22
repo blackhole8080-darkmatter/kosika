@@ -196,6 +196,24 @@ choice Expr { num(value: Number) add(left: Expr, right: Expr) }
   any level reads it as null, as at the top.
 - Both engines write the same schema into a trace, and replay each other's.
 
+A field written `private` is read and written only inside the record's own
+functions, which reach it as `self.balance`; a `value.field` anywhere else is
+refused. A private field is still a field of the record: it is named when the
+record is made, in a record literal and in the JSON of a workflow's input, so
+the record keeps its promises about what it holds. Encapsulation here hides
+reading, not shape.
+
+```kosika
+record Account {
+  owner: Text
+  private balance: Number
+  fn balance_of(self) -> Number { return self.balance }
+  fn deposit(self, amount: Number) -> Account {
+    return {owner: self.owner, balance: self.balance + amount}
+  }
+}
+```
+
 Array and record literals are typed by their context — a declaration, call
 argument, return type or containing field — and, where the context is silent,
 by what is written inside them. An array literal takes the type its items
@@ -317,7 +335,7 @@ fn total(items: Priced[]) -> Number {
 ## Records and pure functions
 
 ```ebnf
-record   = "record" identifier "{" { identifier ":" type [ "=" default ] [","] } "}" ;
+record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] } "}" ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
            "->" type [ "recurse" integer ]

@@ -133,6 +133,10 @@ type RecordDecl struct {
 	Name    string
 	Fields  []Param
 	Methods []string
+	// Private are the fields read and written only by the record's own
+	// functions: still fields of the record, so JSON names them, but a
+	// `value.field` outside those functions is refused.
+	Private []string
 	// Defaults are the fields' values when left out: see defaults.go.
 	Defaults map[string]Expr
 }

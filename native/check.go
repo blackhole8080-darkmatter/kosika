@@ -82,7 +82,10 @@ func (e *Env) names() []string {
 }
 
 type checker struct {
-	program   *Program
+	program *Program
+	// inside is the record whose own function is being checked: it may read
+	// that record's private fields, as the reference checker does.
+	inside    string
 	records   map[string]*RecordDecl
 	choices   map[string]*ChoiceDecl
 	cases     map[string]*ChoiceAlternative
@@ -202,6 +205,20 @@ func (c *checker) recordFields(name string) []Param {
 		checkFail("Unknown record type %s", pyRepr(name))
 	}
 	return record.Fields
+}
+
+// privateField says whether the record keeps this field to its own functions.
+func (c *checker) privateField(record, field string) bool {
+	found := c.records[record]
+	if found == nil {
+		return false
+	}
+	for _, name := range found.Private {
+		if name == field {
+			return true
+		}
+	}
+	return false
 }
 
 func fieldType(fields []Param, name string) (string, bool) {
@@ -606,6 +623,9 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		t, known := fieldType(fields, e.Name)
 		if !known {
 			checkFail("Step %s references unknown field %s on %s.%s", pyRepr(step), pyRepr(e.Name), pyRepr(base), didYouMean(e.Name, fieldNames(fields)))
+		}
+		if c.privateField(base, e.Name) && c.inside != base {
+			checkFail("Field %s of %s is private: only the functions of %s may read or write it, as `self.%s` inside one of them; anywhere else, call one of the record's functions", pyRepr(e.Name), pyRepr(base), pyRepr(base), e.Name)
 		}
 		return t
 	case *IndexExpr:
@@ -1721,6 +1741,10 @@ func (c *checker) checkDeclarations() {
 }
 
 func (c *checker) checkFunction(name string, decl *FuncDecl) {
+	c.inside = ""
+	if at := strings.Index(name, "$"); at > 0 {
+		c.inside = name[:at]
+	}
 	c.validateType(decl.Out)
 	env := newEnv()
 	env.returns = decl.Out
