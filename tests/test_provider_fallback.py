@@ -2,17 +2,29 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import os
+import shutil
+import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
 from kosika.checker import check
 from kosika.controls import ControlledProvider
-from kosika.model import ModelProviderError, ModelResponse
+from kosika.durable import ExecutionSession
+from kosika.model import ModelProviderError, ModelResponse, ScriptedModelProvider
 from kosika.parser import parse
 from kosika.runtime import run
+from kosika.trace_replay import replay_events
+
+# The native engine, when this machine has one, so the same trace is replayed
+# by both. `KOSIKA_NATIVE` names it when it is not on PATH.
+NATIVE = os.environ.get("KOSIKA_NATIVE") or shutil.which("kosika-native")
 
 SOURCE = """
 record Ask { text: Text }
@@ -28,10 +40,68 @@ workflow main() -> Said {
 }
 """
 
+# A step whose fallback answers, then a step that runs after it: what a
+# journal has to keep when the run is resumed.
+SESSION_SOURCE = """
+record Claim { text: Text }
+record Verdict { ok: Bool note: Text }
+
+model writer { input: Claim output: Verdict }
+model second { input: Claim output: Verdict }
+
+fn pass(claim: Claim) -> Verdict {
+  return {ok: true note: "by code"}
+}
+
+workflow guarded(claim: Claim) -> Verdict {
+  answer = use_model writer(text: claim.text) otherwise pass(claim)
+}
+
+workflow main(claim: Claim) -> Verdict {
+  kept = use_model writer(text: claim.text) otherwise pass(claim)
+  later = use_model second(text: claim.text)
+}
+"""
+
 
 class Refusing:
     def complete(self, request: Any) -> ModelResponse:
         raise ModelProviderError("Model provider returned HTTP 402: no credit")
+
+
+class Refused(BaseHTTPRequestHandler):
+    """A model server that cannot answer: every request is a 500."""
+
+    def do_POST(self) -> None:
+        body = b'{"error": "no model here"}'
+        self.send_response(500)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+class CrashingSession(ExecutionSession):
+    """Dies reaching a step, as a process would, leaving the journal as it was."""
+
+    def start(self, scope: tuple[str, ...], mutation: str | None, arguments: Any):
+        if scope[-1] == "later":
+            raise RuntimeError("simulated crash before 'later'")
+        return super().start(scope, mutation, arguments)
+
+
+def answer(note: str) -> ModelResponse:
+    return ModelResponse(content=json.dumps({"ok": True, "note": note}))
+
+
+def stopped() -> ScriptedModelProvider:
+    """A provider that cannot answer, wrapped as a host wraps a live one: the
+    failure is `ExecutionError("provider")`, not the scripted provider's own."""
+
+    return ControlledProvider(ScriptedModelProvider([]))
 
 
 class ProviderFallbackTests(unittest.TestCase):
@@ -64,3 +134,98 @@ class ProviderFallbackTests(unittest.TestCase):
         self.assertEqual(fell[0]["step"], "said")
         self.assertEqual(fell[0]["code"], "provider")
         self.assertIn("HTTP 402", fell[0]["message"])
+
+    def test_its_trace_replays(self) -> None:
+        got, events = self.run_it()
+        self.assertEqual(replay_events(events), got)
+
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_the_same_trace_replays_in_each_engine(self) -> None:
+        got, events = self.run_it()
+        path = Path(tempfile.mkdtemp()) / "provider_fallback.jsonl"
+        path.write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+        )
+        self.assertEqual(replay_events(events), got)
+        replayed = subprocess.run(
+            [NATIVE, "replay", str(path)], capture_output=True, text=True
+        )
+        self.assertEqual(replayed.returncode, 0, replayed.stderr)
+        self.assertEqual(ast.literal_eval(replayed.stdout.strip()), got)
+
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_a_native_run_resumes_without_its_model_server(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        program = folder / "job.kos"
+        program.write_text(SESSION_SOURCE, encoding="utf-8")
+        given = folder / "claim.json"
+        given.write_text(json.dumps({"claim": {"text": "a claim"}}), encoding="utf-8")
+        journal = folder / "run.json"
+        server = HTTPServer(("127.0.0.1", 0), Refused)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        def drive() -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [
+                    NATIVE,
+                    "run",
+                    str(program),
+                    "--workflow",
+                    "guarded",
+                    "--input",
+                    str(given),
+                    "--journal",
+                    str(journal),
+                    "--binding-id",
+                    "provider-fallback",
+                    "--model",
+                    "gpt",
+                    "--model-url",
+                    f"http://127.0.0.1:{server.server_address[1]}/v1",
+                    "--trace",
+                    str(folder / "trace.jsonl"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+
+        try:
+            first = drive()
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        # The server is down: only the journal can answer this step now.
+        second = drive()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("by code", second.stdout)
+
+    def test_a_resumed_run_keeps_the_step_whose_model_failed(self) -> None:
+        program = parse(SESSION_SOURCE)
+        check(program)
+        journal = Path(tempfile.mkdtemp()) / "run.sqlite"
+        first = CrashingSession(str(journal), binding_id="provider-fallback")
+        with self.assertRaises(RuntimeError):
+            run(
+                program,
+                "main",
+                None,
+                inputs={"claim": {"text": "a claim"}},
+                model_bindings={"writer": stopped(), "second": stopped()},
+                session=first,
+            )
+        kept = {tuple(row["step"]): row["state"] for row in first.inspect()}
+        self.assertEqual(kept[("main", "kept")], "completed")
+
+        again = ScriptedModelProvider([answer("a model answer")])
+        later = ScriptedModelProvider([answer("the second answer")])
+        out = run(
+            program,
+            "main",
+            None,
+            inputs={"claim": {"text": "a claim"}},
+            model_bindings={"writer": again, "second": later},
+            session=ExecutionSession(str(journal), binding_id="provider-fallback"),
+        )
+        self.assertEqual(out["note"], "the second answer")
+        self.assertEqual(again.requests, [], "the kept step's model was asked again")

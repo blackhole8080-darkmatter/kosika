@@ -3021,6 +3021,11 @@ def _run_workflow(
                         message=str(exc)[:500],
                     )
                 )
+                # The step is not done, it is recoverable: without this the
+                # journal holds it as started and its own fallback is refused
+                # as an uncertain outcome.
+                if session is not None:
+                    session.recover((*_scope, workflow.name, step.name))
                 fallback_arguments[scope] = asked
                 queue.insert(0, fallback_step)
                 continue

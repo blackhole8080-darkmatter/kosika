@@ -317,9 +317,12 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 				recovered = newRecord()
 				recovered.set("error", failureType(failure.Message))
 				recovered.set("message", shortenRunes(failure.Message, 500))
-				if r.session != nil {
-					r.session.recover(r.stepScope)
-				}
+			}
+			// The step is not done, it is recoverable: the journal holds it as
+			// started until then, and the fallback would be refused as an
+			// uncertain outcome.
+			if r.session != nil {
+				r.session.recover(r.stepScope)
 			}
 			value, stepEvents = r.call(step.Fallback, environment, at, depth, 0)
 		}
@@ -805,13 +808,10 @@ func (r *run) model(model *ModelDecl, arguments map[string]Value, retries int) V
 	// named one.
 	answer, note = r.askOnce(model, plan.escalate, arguments, input, retries)
 	r.keep(note)
-	because := []rune(refused.Message)
-	if len(because) > 500 {
-		because = because[:500]
-	}
+	because := shortenRunes(refused.Message, 500)
 	escalated := newRecord()
 	escalated.set("to", plan.escalate)
-	escalated.set("because", string(because))
+	escalated.set("because", because)
 	r.note.escalated = escalated
 	return answer
 }

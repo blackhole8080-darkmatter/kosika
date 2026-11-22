@@ -515,11 +515,7 @@ func (m *Machine) try(e *TryExpr, at frame) Value {
 		}
 		rescue := at.with(newScope(at.scope))
 		if e.ErrorName != "" {
-			reason := []rune(failure.Message)
-			if len(reason) > 500 {
-				reason = reason[:500]
-			}
-			rescue.scope.vars[e.ErrorName] = string(reason)
+			rescue.scope.vars[e.ErrorName] = shortenRunes(failure.Message, 500)
 		}
 		return m.eval(e.Otherwise, rescue)
 	}

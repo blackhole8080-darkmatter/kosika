@@ -142,6 +142,22 @@ def _validate_function_events(events: list[Any], *, version: int, depth: int) ->
             _validate_function_events(body_events, version=version, depth=depth + 1)
 
 
+def _check_step_fell_back(fell_back: dict[str, Any], step: Any) -> None:
+    """Check a step's `step_fell_back` prologue: the step it precedes, the
+    code it fell back from, and what the failure said."""
+
+    if (
+        not isinstance(step, dict)
+        or step.get("event") != "step_start"
+        or not isinstance(fell_back.get("step"), str)
+        or fell_back.get("step") != step.get("step")
+        or not isinstance(fell_back.get("code"), str)
+        or not isinstance(fell_back.get("error"), str)
+        or not isinstance(fell_back.get("message"), str)
+    ):
+        raise ValueError("Step fell back without saying why")
+
+
 def replay_events(
     events: list[Any], *, depth: int = 0, path: tuple[str, ...] = ()
 ) -> dict[str, Any]:
@@ -162,12 +178,23 @@ def replay_events(
     tables = _recorded_tables(start)
     middle = events[1:-1]
     workflow_name = start["workflow"]
-    if len(middle) % 4:
-        raise ValueError("Trace contains an incomplete step")
+    # A step whose model server could not answer says so before it, and the
+    # step after it is the call its `otherwise` made.
+    steps: list[list[Any]] = []
+    offset = 0
+    while offset < len(middle):
+        if middle[offset].get("event") == "step_fell_back":
+            _check_step_fell_back(
+                middle[offset], middle[offset + 1] if offset + 1 < len(middle) else None
+            )
+            offset += 1
+        if offset + 4 > len(middle):
+            raise ValueError("Trace contains an incomplete step")
+        steps.append(middle[offset : offset + 4])
+        offset += 4
     seen: set[str] = set()
     result: Any = None
-    for offset in range(0, len(middle), 4):
-        step, call, returned, completed = middle[offset : offset + 4]
+    for step, call, returned, completed in steps:
         kind = call.get("event")
         if not isinstance(kind, str):
             raise ValueError("Trace event name must be text")

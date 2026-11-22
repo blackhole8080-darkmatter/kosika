@@ -329,6 +329,22 @@ func validateFunctionEvents(events []Value, version, depth int) {
 	}
 }
 
+// checkFellBack reads a step's `step_fell_back` prologue: the step it
+// precedes, the code it fell back from, and what the failure said.
+func checkFellBack(fellBack, next *Record) {
+	if next == nil || entry(next, "event") != "step_start" {
+		replayFail("Step fell back without saying why")
+	}
+	step, named := text(fellBack, "step")
+	nextStep, preceded := text(next, "step")
+	code, coded := text(fellBack, "code")
+	_, kind := text(fellBack, "error")
+	_, said := text(fellBack, "message")
+	if !named || !preceded || step != nextStep || !coded || code == "" || !kind || !said {
+		replayFail("Step fell back without saying why")
+	}
+}
+
 func replayEvents(events []Value, depth int) Value {
 	if depth > 32 {
 		replayFail("Nested replay exceeds workflow depth limit")
@@ -358,13 +374,28 @@ func replayEvents(events []Value, depth int) Value {
 		version = int(whole.Int64())
 	}
 	middle := events[1 : len(events)-1]
-	if len(middle)%4 != 0 {
-		replayFail("Trace contains an incomplete step")
+	// A step whose model server could not answer says so before it, and the
+	// step after it is the call its `otherwise` made.
+	steps := [][]Value{}
+	for offset := 0; offset < len(middle); {
+		if current, ok := middle[offset].(*Record); ok && entry(current, "event") == "step_fell_back" {
+			var next *Record
+			if offset+1 < len(middle) {
+				next, _ = middle[offset+1].(*Record)
+			}
+			checkFellBack(current, next)
+			offset++
+		}
+		if offset+4 > len(middle) {
+			replayFail("Trace contains an incomplete step")
+		}
+		steps = append(steps, middle[offset:offset+4])
+		offset += 4
 	}
 	seen := map[string]bool{}
 	var result Value
-	for offset := 0; offset < len(middle); offset += 4 {
-		step, call, returned, completed := middle[offset].(*Record), middle[offset+1].(*Record), middle[offset+2].(*Record), middle[offset+3].(*Record)
+	for _, group := range steps {
+		step, call, returned, completed := group[0].(*Record), group[1].(*Record), group[2].(*Record), group[3].(*Record)
 		kind, isText := text(call, "event")
 		if !isText {
 			replayFail("Trace event name must be text")
