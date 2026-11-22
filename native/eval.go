@@ -684,17 +684,30 @@ func (m *Machine) invoke(decl *FuncDecl, arguments, captured map[string]Value, f
 		visible[nested.Name] = nested
 	}
 	at := frame{local, visible, depth}
-	defer func() {
-		if caught := recover(); caught != nil {
-			if early, ok := caught.(returnSignal); ok {
-				result = early.value
-				return
+	// The body runs in a closure so an early `return` supplies the result to
+	// the same place the final one does, and the postcondition is checked once
+	// the body has left, whether it left early or not.
+	func() {
+		defer func() {
+			if caught := recover(); caught != nil {
+				if early, ok := caught.(returnSignal); ok {
+					result = early.value
+					return
+				}
+				panic(caught)
 			}
-			panic(caught)
+		}()
+		for _, statement := range decl.Body {
+			m.eval(statement, at)
 		}
+		result = m.eval(decl.Return, at)
 	}()
-	for _, statement := range decl.Body {
-		m.eval(statement, at)
+	if decl.Ensures != nil {
+		// A postcondition that is not checked on every call is a comment.
+		local.vars["result"] = result
+		if !truthy(m.eval(decl.Ensures, at)) {
+			runFail("ensures failed: " + decl.EnsuresText)
+		}
 	}
-	return m.eval(decl.Return, at)
+	return result
 }

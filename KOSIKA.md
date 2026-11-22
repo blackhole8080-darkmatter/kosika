@@ -338,7 +338,7 @@ fn total(items: Priced[]) -> Number {
 record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] } "}" ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
-           "->" type [ "recurse" integer ]
+           "->" type [ "recurse" integer ] [ "ensures" expression ]
            "{" { statement } { nested-function }
            "return" expression "}" ;
 ```
@@ -380,6 +380,14 @@ Supported functions:
   that value, which MUST have the function's output type and is validated
   like the final one. An early return produces no value where it stands, so
   the branch holding it takes the type of the other branch.
+- MAY promise something about what it gives back, written after the output
+  type and before the body: `fn share(part: Number, whole: Number) -> Number
+  ensures result <= 1`. The promise may name the parameters, any local, and
+  `result`, which is the value that call returned, early or final. It MUST be
+  a `Bool`. It is checked on every call, so a promise that does not hold fails
+  the run with `ensures failed: <the promise as written>` rather than passing
+  a wrong value on. A parameter or local of a function that has one cannot be
+  named `result`, because the promise reserves that name.
 
 There is no implicit coercion. The one mixed arithmetic form is
 `Text + Number`, which formats the number and concatenates it to the text.

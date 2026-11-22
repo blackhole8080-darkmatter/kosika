@@ -1,0 +1,4 @@
+PASS  a promise is kept
+FAIL  a promise that is broken says so
+      line 13: ensures failed: result <= 1
+1 passed, 1 failed

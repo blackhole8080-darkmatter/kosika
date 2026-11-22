@@ -2625,6 +2625,26 @@ def _check(program: Program) -> None:
                 f"Function {function.name!r} returns {function.output_type!r}, "
                 f"got {actual_type!r}"
             )
+        if function.ensures is not None:
+            # `result` names what the function gave back, so a parameter or
+            # local of that name would be shadowed by it, silently.
+            if "result" in function_bindings:
+                raise CheckError(
+                    f"Function {function.name!r} cannot name a parameter or local "
+                    "'result' when it has an ensures postcondition"
+                )
+            function_bindings["result"] = function.output_type
+            condition = _expression_type(
+                function.ensures,
+                function_bindings,
+                program,
+                step_name=f"function {function.name} ensures",
+            )
+            if condition != "Bool":
+                raise CheckError(
+                    f"Ensures of function {function.name!r} must be a Bool, "
+                    f"got {condition!r}"
+                )
 
     for tool in program.tools:
         if tool.access not in _ALLOWED_ACCESS:

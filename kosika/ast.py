@@ -809,6 +809,11 @@ class FunctionDecl:
     # empty means every binding precedes every statement, which is also the
     # order of every program written before interleaving was honoured.
     order: tuple[tuple[str, int], ...] = ()
+    # A postcondition, `ensures <Bool>`, checked on every call after the
+    # result is known. None for every function written before it existed.
+    ensures: Expression | None = None
+    # The postcondition as it was typed, so a failure can quote it.
+    ensures_text: str = ""
 
 
 def function_body(function: FunctionDecl) -> tuple[LocalBinding | Statement, ...]:
@@ -1002,6 +1007,9 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "group": (0,),
     "default": (False,),
     "default_value": (None,),
+    "private": (False,),
+    "ensures": (None,),
+    "ensures_text": ("",),
     "more_models": ((), []),
     "budget": ((), []),
     "capped": (False,),

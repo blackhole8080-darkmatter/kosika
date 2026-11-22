@@ -1,0 +1,5 @@
+// A postcondition is a claim, so it must be a Bool. A value is not one.
+
+fn half(x: Number) -> Number ensures result / 2 {
+  return x / 2
+}

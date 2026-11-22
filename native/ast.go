@@ -114,7 +114,11 @@ type FuncDecl struct {
 	Nested  []*FuncDecl
 	Return  Expr
 	Recurse int // 0 when no depth was stated
-	Line    int
+	// Ensures is the postcondition, `ensures <Bool>`, checked on every call
+	// once the result is known; EnsuresText is how it was typed.
+	Ensures     Expr
+	EnsuresText string
+	Line        int
 	// Defaults are the parameters' values when left out: see defaults.go.
 	Defaults map[string]Expr
 }

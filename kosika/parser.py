@@ -1537,6 +1537,15 @@ class Parser:
             ):
                 raise ParseError("Recursion limit must be an integer from 1 to 128")
             recursion_limit = int(token.value)
+        # A postcondition: `ensures <Bool>`, after the recursion limit and
+        # before the body. It is an expression over the parameters, the
+        # locals, and `result`, and it is checked on every call.
+        ensures = None
+        ensures_text = ""
+        if self.accept("ensures"):
+            start = self.index
+            ensures = self.expression()
+            ensures_text = self.written(start, self.index)
         self.expect("{")
         body: list[LocalBinding | Assignment | Expression] = []
         # Declarations, assignments, and value-discarding expressions may be
@@ -1576,6 +1585,8 @@ class Parser:
             recursion_limit,
             statements,
             tuple(order),
+            ensures=ensures,
+            ensures_text=ensures_text,
         )
 
     def parse_arguments(
