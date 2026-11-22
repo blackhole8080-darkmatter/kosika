@@ -1,0 +1,27 @@
+// A record literal says which record it is by naming that record's fields
+// exactly, when only one record has them. No annotation is needed, and the
+// fields are still checked against that record.
+
+record Card { rank: Text  suit: Text }
+record Hand { cards: Card[]  owner: Text }
+
+fn describe(hand: Hand) -> Text {
+  return hand.owner + " holds " + hand.cards.length().to_text()
+}
+
+test "a step is typed by the fields it names" {
+  hand = {owner: "Ada", cards: [{rank: "A", suit: "spades"}]}
+  expect describe(hand) == "Ada holds 1"
+  expect hand.cards[0].suit == "spades"
+}
+
+test "an array of record literals infers the record it holds" {
+  cards = [{rank: "K", suit: "hearts"}, {rank: "Q", suit: "hearts"}]
+  expect cards.length() == 2
+  expect cards[1].rank == "Q"
+}
+
+test "a workflow step needs no annotation either" {
+  hand = {owner: "Bo", cards: []}
+  expect describe(hand) == "Bo holds 0"
+}

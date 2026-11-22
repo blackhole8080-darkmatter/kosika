@@ -358,11 +358,14 @@ class CheckParityTests(unittest.TestCase):
                 "is private: only the functions of",
             ),
             "record literal": (
-                "record Pair { left: Number, right: Number }\n"
+                # Two records with the same fields: the literal names neither,
+                # so it has no type of its own and needs one written out.
+                "record Pair { left: Number  right: Number }\n"
+                "record Copy { left: Number  right: Number }\n"
                 "\n"
-                "workflow main() -> Number {\n"
+                "workflow main() -> Pair {\n"
                 "  pair = {left: 1, right: 2}\n"
-                "  total = pair.left\n"
+                "  total = {left: 3, right: 4}\n"
                 "}\n",
                 "A record literal has no type of its own",
             ),

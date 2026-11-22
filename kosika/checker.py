@@ -1198,10 +1198,22 @@ def _expression_type(
         return base_type
     if isinstance(expression, RecordExpr):
         if expected_type is None:
-            raise CheckError(
-                f"Step {step_name!r} cannot infer the type of a record literal; "
-                f"annotate the binding with a record type"
-            )
+            # No type from the context: `draft = {text: "hi"}`. The field
+            # names decide it when they name exactly one record's fields. No
+            # record, or two records alike, stay ambiguous, so ask rather
+            # than guess.
+            written = {name for name, _ in expression.fields}
+            matches = [
+                record.name
+                for record in program.records
+                if {field.name for field in record.fields} == written
+            ]
+            if len(matches) != 1:
+                raise CheckError(
+                    f"Step {step_name!r} cannot infer the type of a record literal; "
+                    f"annotate the binding with a record type"
+                )
+            expected_type = matches[0]
         if is_map(expected_type):
             keys = [name for name, _ in expression.fields]
             if len(keys) != len(set(keys)):
