@@ -33,7 +33,7 @@ func (c *checker) checkValueSteps() {
 			// Left as a value, its type could not be told. A fault in the
 			// value itself, as `n + "x"`, is the one to report.
 			c.valueFault(workflow, step, seen)
-			checkFail("Step %s is a value whose type cannot be told; write it out, as `%s: Type = ...`, or check the names it uses are earlier steps or the workflow's inputs", pyRepr(step.Name), step.Name)
+			checkFail("Step %s is a value whose type cannot be told; write the type in front, as `%s: Type = ...`. A record literal has no type of its own, so name the record it is: `%s: Hand = {cards: ...}`. Check too that the names it uses are earlier steps or the workflow's inputs", pyRepr(step.Name), step.Name, step.Name)
 		}
 	}
 }

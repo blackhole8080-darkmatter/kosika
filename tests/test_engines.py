@@ -350,6 +350,15 @@ class CheckParityTests(unittest.TestCase):
                 "}\n",
                 "both ends",
             ),
+            "record literal": (
+                "record Pair { left: Number, right: Number }\n"
+                "\n"
+                "workflow main() -> Number {\n"
+                "  pair = {left: 1, right: 2}\n"
+                "  total = pair.left\n"
+                "}\n",
+                "A record literal has no type of its own",
+            ),
         }
         for name, (source_text, advice) in cases.items():
             with self.subTest(name):

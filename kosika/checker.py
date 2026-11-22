@@ -1978,8 +1978,11 @@ def _check(program: Program) -> None:
             ):
                 raise CheckError(
                     f"Step {step.name!r} is a value whose type cannot be told; "
-                    f"write it out, as `{step.name}: Type = ...`, or check the "
-                    "names it uses are earlier steps or the workflow's inputs"
+                    f"write the type in front, as `{step.name}: Type = ...`. "
+                    "A record literal has no type of its own, so name the "
+                    f"record it is: `{step.name}: Hand = {{cards: ...}}`. "
+                    "Check too that the names it uses are earlier steps or "
+                    "the workflow's inputs"
                 )
     _check_enums(program)
     _check_choices(program)
