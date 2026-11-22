@@ -722,6 +722,19 @@ fn test_names(work: Work) -> Text[] {
   return names.take(8)
 }
 
+// The Kosika file a task names, so that file's own tests can be run even
+// when nothing was written: "" when the task names none.
+fn named_kosika(task: Task) -> Text {
+  for word in task.text.words() {
+    var name = word.trim().replace("`", "").replace("\"", "").replace("'", "")
+    for mark in [",", ".", ";", ":", ")", "]"] {
+      if name.ends_with(mark) { name = name.take(name.length() - 1) }
+    }
+    if name.lower().ends_with(".kos") { return name }
+  }
+  return ""
+}
+
 // The Kosika file whose tests to run after a change that touched no
 // Python: the first one written. "" when Python was changed too.
 fn kosika_file(work: Work) -> Text {
@@ -1797,6 +1810,25 @@ workflow test_go(work: Work) -> Tested {
   require approval
 }
 
+// Which tests follow a task. A task that names a Kosika file and wrote
+// nothing is still that file's to answer for: its own check and tests are
+// run, so "nothing was changed" is never said of a file that does not check.
+// Whether the tests to run are the named file's own: a task that names a
+// Kosika file and wrote nothing still has that file to answer for.
+fn tests_named_file(task: Task, work: Work) -> Bool {
+  return named_kosika(task).length() > 0 and work.did.length() == 0
+}
+
+workflow run_tests_for(task: Task, work: Work) -> Tested {
+  named  = named_kosika(task)
+  alone  = tests_named_file(task, work)
+  tested = match alone {
+    case true { call test_kosika(noted(named)) }
+    case _ { call run_tests(work) }
+  }
+  require approval
+}
+
 workflow run_tests(work: Work) -> Tested {
   tested = match runner_of(work) {
     case "kosika" { call test_kosika(noted(kosika_file(work))) }
@@ -1950,7 +1982,7 @@ workflow do_directly(task: Task, plan: Plan) -> Result {
   d      = call draft_missing({task: shown, plan: plan, n: 0, drafted: c})
   saved  = execute writer.save_all(d.files, "Written file by file for: " + task.text.take(200))
   work   = drafted_work(d)
-  tested = call run_tests(work)
+  tested = call run_tests_for(task, work)
   report = worked_on(task, work, tested)
   result = match needs_mending(work, tested) {
     case true { call mend_directly(task, d, report) }
@@ -2163,7 +2195,7 @@ workflow mend_directly(task: Task, drafted: Drafted, before: Result) -> Result {
   fixed  = call draft_one({task: task, path: to_mend(drafted, before.last.output), drafted: drafted, failure: with_hint(before.last.output)})
   saved  = execute writer.save_all(fixed.files, "Put right after the tests failed: " + task.text.take(200))
   work   = drafted_work(fixed)
-  tested = call run_tests(work)
+  tested = call run_tests_for(task, work)
   first  = mended(before, worked_on(task, work, tested), work)
   // A second try, shown what the first one's tests printed.
   result = match needs_mending(work, tested) {
@@ -2177,7 +2209,7 @@ workflow mend_last(task: Task, drafted: Drafted, before: Result) -> Result {
   fixed  = call draft_one({task: task, path: to_mend_again(drafted, before.last.output), drafted: drafted, failure: with_hint(before.last.output)})
   saved  = execute writer.save_all(fixed.files, "Put right a second time: " + task.text.take(200))
   work   = drafted_work(fixed)
-  tested = call run_tests(work)
+  tested = call run_tests_for(task, work)
   result = mended(before, worked_on(task, work, tested), work)
   require approval
 }
@@ -2213,7 +2245,7 @@ workflow do_it_myself(task: Task) -> Result {
     case "yes" { kept(first) }
     case _ { call second_try(again) }
   }
-  tested = call run_tests(work)
+  tested = call run_tests_for(task, work)
   report = worked_on(task, work, tested)
   // Tests that fail after its own change are read and put right once,
   // before the person hears about it.
@@ -2226,7 +2258,7 @@ workflow do_it_myself(task: Task) -> Result {
 
 workflow mend(task: Task, before: Result) -> Result {
   fixed  = ask coder(fix_task(before.last).text) otherwise {summary: "", did: []}
-  tested = call run_tests(fixed)
+  tested = call run_tests_for(task, fixed)
   result = mended(before, worked_on(task, fixed, tested), fixed)
   require approval
 }
@@ -3200,7 +3232,7 @@ workflow build_site(task: Task) -> Result {
   motion = call draft_one({task: round_task(task, "motion"), path: "script.js", drafted: style, failure: ""})
   saved  = execute writer.save_all(motion.files, "A website, file by file: " + task.text.take(200))
   work   = drafted_work(motion)
-  tested = call run_tests(work)
+  tested = call run_tests_for(task, work)
   result = worked_on(task, work, tested)
   require approval
 }
@@ -4274,4 +4306,19 @@ test "the words name the slip behind a refusal" {
   expect slip_words(["a.kos: it is not valid Kosika: Workflow 'main' returns unknown record 'Text'"]).contains("record it declares")
   expect slip_words(["a.kos: it is not valid Kosika: Unexpected workflow item 'return' at 4:3"]).contains("no `return`")
   expect slip_words(["a.kos: it is not valid Kosika: something else"]).is_empty()
+}
+
+test "the kosika file a task names is found" {
+  expect named_kosika({text: "Read examples/games/blackjack.kos and write it back."}) == "examples/games/blackjack.kos"
+  expect named_kosika({text: "add `calc.kos` with two tests."}) == "calc.kos"
+  expect named_kosika({text: "fix calc.py: it fails"}) == ""
+  expect named_kosika({text: "test the tests"}) == ""
+}
+
+test "a task that names a kosika file tests that file when nothing was written" {
+  square = "examples/games/blackjack.kos"
+  expect tests_named_file({text: "fix " + square + ": it does not check"}, {summary: "", did: []}) == true
+  expect tests_named_file({text: "fix " + square + ": it does not check"}, {summary: "", did: ["write_file " + square]}) == false
+  expect tests_named_file({text: "fix calc.py: it fails"}, {summary: "", did: []}) == false
+  expect tests_named_file({text: "test the tests"}, {summary: "all good", did: []}) == false
 }
