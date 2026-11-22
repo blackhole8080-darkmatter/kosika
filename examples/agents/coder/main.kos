@@ -886,7 +886,7 @@ fn file_plan(task: Task, folder: Listing) -> Plan {
 // What a model that has never seen Kosika needs to write it: the rules
 // and one whole program that checks and passes its tests.
 fn kosika_example() -> Text {
-  return "Kosika is its own language, not Python. Rules: no semicolons; record fields have no commas between them; every fn ends with return; a workflow is a list of steps, one per line, each `name = call`; a thinking step (classify, extract, summarize, decide, use_model) is only ever a workflow line such as `x = classify TEXT into [\"a\", \"b\"]`, never inside a fn, and gives a Choice {label, confidence}; the four thinking steps are exactly `x = classify TEXT into [\"a\", \"b\"]` (a Choice), `x = extract RECORD from TEXT` (that record, declared above; never `into`), `x = summarize TEXT` (a Summary {text}) and `x = decide \"question?\" given TEXT` (a Decision {answer: Bool, confidence, reason}); Choice, Summary and Decision are built in, never declared; a test scripts them with `answers MODEL: [{label: \"a\", confidence: 1}]`, `[{FIELD: VALUE, ...}]` for extract, `[{text: \"...\"}]` and `[{answer: true, confidence: 1, reason: \"why\"}]`; a workflow has no return line, its last step is its result; `learn` and then `otherwise f(...)` may follow it; `memory NAME of Record` keeps records, read with `recall NAME under KEY` and written with `remember VALUE in NAME under KEY`, and a NAMERecalled is a record with found (Bool) and value (Record?, optional), so it is read as `known.value.or(default: ...)` or `known.value.value()`, never `known.value()`, because a record has no methods; a test is `test \"words\" { ... }` with `answers MODEL: [...]` for each model answer in order and `expect` lines. This complete program checks and its tests pass; follow its shape:\n\n// Sorts a piece of feedback and counts each kind.\nrecord Feedback { text: Text }\nrecord Tally { count: Number }\nrecord Sorted { kind: Text count: Number }\n\nmodel assistant\n\nmemory tallies of Tally\n\nfn unsure(f: Feedback) -> Choice {\n  return {label: \"idea\", confidence: 0}\n}\n\nfn next_count(known: TalliesRecalled) -> Tally {\n  let before = known.value.or(default: {count: 0}).count\n  return {count: before + 1}\n}\n\nfn sorted(label: Choice, tally: Tally) -> Sorted {\n  return {kind: label.label, count: tally.count}\n}\n\nworkflow main(f: Feedback) -> Sorted {\n  budget 3 model calls, 120 seconds\n  label  = classify f.text into [\"praise\", \"complaint\", \"idea\"] learn otherwise unsure(f)\n  known  = recall tallies under label.label\n  tally  = next_count(known)\n  saved  = remember tally in tallies under label.label\n  result = sorted(label, tally)\n}\n\ntest \"a complaint is sorted and counted\" {\n  answers assistant: [{label: \"complaint\", confidence: 0.9}]\n  r = main({text: \"The app keeps crashing.\"})\n  expect r.kind == \"complaint\"\n  expect r.count == 1\n}\n\ntest \"each kind is counted on its own\" {\n  answers assistant: [{label: \"idea\", confidence: 0.8}, {label: \"idea\", confidence: 0.7}, {label: \"praise\", confidence: 0.9}]\n  a = main({text: \"Add a dark mode.\"})\n  b = main({text: \"Could it export to PDF?\"})\n  c = main({text: \"I love it.\"})\n  expect b.count == 2\n  expect c.count == 1\n}\n"
+  return "Kosika is its own language, not Python. Rules: no semicolons; record fields have no commas between them; every fn ends with return; a workflow takes records or plain values as parameters, never `Type[]` (wrap a list in a record), and returns a record it declares, never Text; its body is a list of steps, one per line, each `name = fn(arg: value)` with named arguments and no return, the last step being the result, and `call` is for a workflow or a tool, not for a fn; a thinking step (classify, extract, summarize, decide, use_model) is only ever a workflow line such as `x = classify TEXT into [\"a\", \"b\"]`, never inside a fn, and gives a Choice {label, confidence}; the four thinking steps are exactly `x = classify TEXT into [\"a\", \"b\"]` (a Choice), `x = extract RECORD from TEXT` (that record, declared above; never `into`), `x = summarize TEXT` (a Summary {text}) and `x = decide \"question?\" given TEXT` (a Decision {answer: Bool, confidence, reason}); Choice, Summary and Decision are built in, never declared; a test scripts them with `answers MODEL: [{label: \"a\", confidence: 1}]`, `[{FIELD: VALUE, ...}]` for extract, `[{text: \"...\"}]` and `[{answer: true, confidence: 1, reason: \"why\"}]`; a workflow has no return line, its last step is its result; `learn` and then `otherwise f(...)` may follow it; `memory NAME of Record` keeps records, read with `recall NAME under KEY` and written with `remember VALUE in NAME under KEY`, and a NAMERecalled is a record with found (Bool) and value (Record?, optional), so it is read as `known.value.or(default: ...)` or `known.value.value()`, never `known.value()`, because a record has no methods; a test is `test \"words\" { ... }` with `answers MODEL: [...]` for each model answer in order and `expect` lines. This complete program checks and its tests pass; follow its shape:\n\n// Sorts a piece of feedback and counts each kind.\nrecord Feedback { text: Text }\nrecord Tally { count: Number }\nrecord Sorted { kind: Text count: Number }\n\nmodel assistant\n\nmemory tallies of Tally\n\nfn unsure(f: Feedback) -> Choice {\n  return {label: \"idea\", confidence: 0}\n}\n\nfn next_count(known: TalliesRecalled) -> Tally {\n  let before = known.value.or(default: {count: 0}).count\n  return {count: before + 1}\n}\n\nfn sorted(label: Choice, tally: Tally) -> Sorted {\n  return {kind: label.label, count: tally.count}\n}\n\nworkflow main(f: Feedback) -> Sorted {\n  budget 3 model calls, 120 seconds\n  label  = classify f.text into [\"praise\", \"complaint\", \"idea\"] learn otherwise unsure(f)\n  known  = recall tallies under label.label\n  tally  = next_count(known)\n  saved  = remember tally in tallies under label.label\n  result = sorted(label, tally)\n}\n\ntest \"a complaint is sorted and counted\" {\n  answers assistant: [{label: \"complaint\", confidence: 0.9}]\n  r = main({text: \"The app keeps crashing.\"})\n  expect r.kind == \"complaint\"\n  expect r.count == 1\n}\n\ntest \"each kind is counted on its own\" {\n  answers assistant: [{label: \"idea\", confidence: 0.8}, {label: \"idea\", confidence: 0.7}, {label: \"praise\", confidence: 0.9}]\n  a = main({text: \"Add a dark mode.\"})\n  b = main({text: \"Could it export to PDF?\"})\n  c = main({text: \"I love it.\"})\n  expect b.count == 2\n  expect c.count == 1\n}\n"
 }
 
 // A whole program whose tool searches the files of the granted folder. It is
@@ -963,7 +963,7 @@ fn pack_for(path: Text) -> Text {
     return "JavaScript and TypeScript rules: const unless a name is reassigned, === not ==, import what you use from a path that exists, and tests with node:test and node:assert.\n"
   }
   if is_kosika(name) {
-    return "Kosika rules: every fn ends with return; named arguments are separated by a comma, `slice(start: 0, end: 2)` and never `slice(start: 0 end: 2)`; a thinking step is only ever a workflow line; a test can reach nothing, so every model answer and every tool answer it needs is scripted with answers.\n"
+    return "Kosika rules: every fn ends with return, and one that picks between values ends with `return if COND { A } else { B }`, never with a bare if; named arguments are separated by a comma, `slice(start: 0, end: 2)` and never `slice(start: 0 end: 2)`; a workflow takes records or plain values as parameters, never `Type[]` (wrap a list in a record), and returns a record it declares, never Text; a workflow's body is steps only, one `name = fn(arg: value)` per line with named arguments and no `return`, the last step's value being the result, and `call` is for a workflow or a tool, not for a fn; a test can reach nothing, so every model answer and every tool answer it needs is scripted with answers.\n"
   }
   return ""
 }
@@ -1323,8 +1323,16 @@ fn patched_or_added(old: Text, answer: Text) -> Patched {
 // A model's answer with the code fences off it: the fences are how it shows
 // text, not part of what it shows.
 fn without_fences(answer: Text) -> Text {
-  let kept = for line in answer.lines() where not line.trim().starts_with("```") { line }
+  let kept = for line in answer.lines() where not line.trim().starts_with("```") and not is_section_header(line) { line }
   return kept.join("\n").trim()
+}
+
+// A line that only names a file, the way an edit answer marks its blocks:
+// `--- examples/games/demo.kos (whole new file) ---`. It is not the file, and
+// saved as one it is the first thing the engine refuses.
+fn is_section_header(line: Text) -> Bool {
+  let said = line.trim()
+  return said.starts_with("---") and said.ends_with("---")
 }
 
 // What is wrong with a file the model wrote whole, before anything is
@@ -1410,7 +1418,10 @@ fn kept_text(code: FileText) -> FileText {
 
 // The new try, or the one before it when the new one came back empty.
 fn best_of(code: FileText, before: FileText) -> FileText {
-  return if code.text.trim().is_empty() { before } else { code }
+  // What is written is the file itself: never the fences a whole file came
+  // wrapped in, and never a `--- path ---` header an edit answer left on it.
+  let fresh: FileText = {text: without_fences(code.text)}
+  return if fresh.text.trim().is_empty() { before } else { fresh }
 }
 
 // Files the engine can read before they are written: Kosika and Python.
@@ -1420,7 +1431,23 @@ fn engine_reads_path(path: Text) -> Bool {
 
 // What the model is told when the engine could not read its file.
 fn engine_failure(problems: Text[], text: Text) -> Text {
-  return "Kosika's engine read the file you wrote and found:\n- " + problems.take(6).join("\n- ") + "\nThis is the file you wrote; write it again whole, with these put right and nothing else changed:\n```\n" + text.take(6000) + "\n```"
+  return "Kosika's engine read the file you wrote and found:\n- " + problems.take(6).join("\n- ") + slip_words(problems) + "\nThis is the file you wrote; write it again whole, with these put right and nothing else changed:\n```\n" + text.take(6000) + "\n```"
+}
+
+// What the engine's refusal leaves a small model to work out. Each slip is
+// decided from the refusal alone, so it is said plainly here rather than
+// costing another round to guess at.
+fn slip_words(problems: Text[]) -> Text {
+  let said = problems.join("\n")
+  var found: Text[] = []
+  if said.contains("got 'in'") { found = found.append("`in` is not an operator in an expression: write `x == \"a\" or x == \"b\"`, or loop with `for x in [\"a\", \"b\"]`") }
+  if said.contains("Expected 'return'") { found = found.append("a fn that ends with a choice still ends with `return if COND { A } else { B }`") }
+  if said.contains("Expected ','") { found = found.append("named arguments and array items are separated by commas: `slice(start: 0, end: 2)`") }
+  if said.contains("Unexpected declaration '-'") { found = found.append("a line of dashes (`--- path ---`) is not Kosika: write the file itself, with no header and no fences") }
+  if said.contains("got '['") and said.contains("workflow ") { found = found.append("a workflow's parameters are records or plain values, not `Type[]`: wrap the list in a record and take that") }
+  if said.contains("returns unknown record") { found = found.append("a workflow returns a record it declares, never Text or Number: `record Result { text: Text }` then `workflow main(deck: Deck) -> Result`") }
+  if said.contains("Unexpected workflow item 'return'") { found = found.append("a workflow's body is steps only: `said = play(deck: deck)`, no `return`, and the last step's value is the result") }
+  return if found.is_empty() { "" } else { "\nWhat those mean in Kosika:\n- " + found.join("\n- ") }
 }
 
 fn kept_patch(patch: Patched) -> Patched {
@@ -1990,6 +2017,27 @@ workflow write_one(job: Editing) -> Drafted {
 workflow write_loose(job: Editing) -> FileText {
   asked = scribe_task(job.one.task, job.one.path, job.old, job.one.drafted, job.one.failure)
   rough = use_model scribe(asked.text) retry 1 otherwise {text: ""}
+  // A stub is not kept: when the request asks for tests and the answer has
+  // none, the draft before it is the better file, and the engine's own check
+  // would have refused this one anyway.
+  kept = match wants_a_test(job.one.task, job.one.path) and not has_test(rough.text) {
+    case true { blank_text() }
+    case _ { rough }
+  }
+}
+
+// Whether the request asks a code file to carry tests of its own.
+fn wants_a_test(task: Task, path: Text) -> Bool {
+  return is_kosika(path) and not is_test_file(path) and task.text.lower().contains("test")
+}
+
+// Whether the text has a test block of its own.
+fn has_test(text: Text) -> Bool {
+  return text.contains("test \"")
+}
+
+fn blank_text() -> FileText {
+  return {text: ""}
 }
 
 workflow whole_read(job: Editing, code: FileText) -> Engine {
@@ -4195,4 +4243,34 @@ test "landing is asked for in the words a person uses" {
   expect kind_of({text: "Commit this"}) == "land"
   expect kind_of({text: "land it"}) == "land"
   expect kind_of({text: "add a function to calc.py"}) == "task"
+}
+
+// The file itself, not the wrapping an answer put around it: a saved
+// `--- path ---` header is the first thing the engine refuses.
+test "a file's header and fences are not part of the file" {
+  answer = "--- examples/games/demo.kos (whole new file) ---\n```\nfn f() -> Number {\n  return 1\n}\n```"
+  file = without_fences(answer)
+  expect file.starts_with("fn f()")
+  expect not file.contains("---")
+  expect not file.contains("```")
+}
+
+// A stub saved where tests were asked for is a run that fails its own check:
+// the draft before it is the better file.
+test "a stub is not kept where the request asks for tests" {
+  expect wants_a_test({text: "write blackjack.kos and make the tests pass"}, "examples/games/blackjack.kos")
+  expect not wants_a_test({text: "add a helper"}, "examples/games/blackjack.kos")
+  expect not has_test("fn f() -> Number {\n  return 1\n}")
+  expect has_test("test \"it adds\" {\n  expect 1 == 1\n}")
+}
+
+// Each slip is decided from the refusal alone, so the words can name it.
+test "the words name the slip behind a refusal" {
+  expect slip_words(["a.kos: it is not valid Kosika: Expected ',' at 2:30, got 'end'"]).contains("commas")
+  expect slip_words(["a.kos: it is not valid Kosika: Expected 'return' at 68:1, got '}'"]).contains("return if")
+  expect slip_words(["a.kos: it is not valid Kosika: Unexpected declaration '-' at 1:1"]).contains("dashes")
+  expect slip_words(["a.kos: it is not valid Kosika: Expected ',' at 63:27, got '['\n  63 | workflow main(deck: Number[]) -> Text {"]).contains("Type[]")
+  expect slip_words(["a.kos: it is not valid Kosika: Workflow 'main' returns unknown record 'Text'"]).contains("record it declares")
+  expect slip_words(["a.kos: it is not valid Kosika: Unexpected workflow item 'return' at 4:3"]).contains("no `return`")
+  expect slip_words(["a.kos: it is not valid Kosika: something else"]).is_empty()
 }
