@@ -4,18 +4,15 @@ import http.client
 import json
 import os
 import socket
-import json
 import tempfile
-import time
-from pathlib import Path
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Iterator, Protocol
-
 
 # A model is asked over the network, and on some networks the IPv6 route to
 # a provider is broken: every request then waits some 40 seconds for IPv6 to
@@ -145,6 +142,9 @@ class ModelRequest:
     # A file the answer is about, so a grounded profile reads it first rather
     # than ranking it out. Providers that are not grounded ignore it.
     focus: str | None = None
+    # The workflow step asking, when one is. Scripted tests use it to choose
+    # answers keyed by step; providers that do not care ignore it.
+    step: str | None = None
 
 
 @dataclass(frozen=True)
@@ -216,7 +216,10 @@ class FailoverModelProvider:
                     or latency < 0
                 ):
                     return
-                if any(type(value) is not int or value < 0 for value in (successes, failures)):
+                if any(
+                    type(value) is not int or value < 0
+                    for value in (successes, failures)
+                ):
                     return
             for index, row in enumerate(rows):
                 self.latency_seconds[index] = row["latency_seconds"]
@@ -233,8 +236,12 @@ class FailoverModelProvider:
         temporary: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                "w", encoding="utf-8", dir=self.state_path.parent,
-                prefix=self.state_path.name + ".", suffix=".tmp", delete=False
+                "w",
+                encoding="utf-8",
+                dir=self.state_path.parent,
+                prefix=self.state_path.name + ".",
+                suffix=".tmp",
+                delete=False,
             ) as stream:
                 temporary = Path(stream.name)
                 json.dump(payload, stream, indent=2)
@@ -274,7 +281,8 @@ class FailoverModelProvider:
             order = sorted(
                 eligible,
                 key=lambda index: (
-                    self.failures[index] / max(1, self.failures[index] + self.successes[index]),
+                    self.failures[index]
+                    / max(1, self.failures[index] + self.successes[index]),
                     self.latency_seconds[index]
                     if self.latency_seconds[index] is not None
                     else float("inf"),
@@ -327,6 +335,66 @@ class ScriptedModelProvider:
         if not self._responses:
             raise ModelProviderError("Scripted model provider has no response left")
         return self._responses.pop(0)
+
+
+#: A scripted answer that asks a tool instead of saying a record.
+#:
+#: A record a model says reaches a workflow as its answer. A tool's answer
+#: reaches an agent, not a workflow, so no record a test scripts for a model
+#: could make an agent call a tool. An answer written `{"$call": NAME,
+#: "$with": {...}}` asks the tool NAME, with those arguments, as a model that
+#: calls tools does; `$with` MAY be left out, and then the tool is asked with
+#: nothing. Any other record is what the model says, as before.
+SCRIPTED_CALL = "$call"
+SCRIPTED_WITH = "$with"
+
+
+def scripted_call(answer: Any) -> tuple[str, dict[str, Any]] | None:
+    """The tool a scripted answer asks for, and what it asks with, or None
+    when the answer is a record the model says.
+
+    An answer that names no tool in text, or carries a `$with` that is not a
+    record, is not a call: it is left to be the record the model says, and
+    the step refuses it as an answer in the wrong shape.
+    """
+
+    if not isinstance(answer, dict) or set(answer) - {SCRIPTED_CALL, SCRIPTED_WITH}:
+        return None
+    name = answer.get(SCRIPTED_CALL)
+    if not isinstance(name, str) or not name:
+        return None
+    arguments = answer.get(SCRIPTED_WITH, {})
+    if not isinstance(arguments, dict):
+        return None
+    return name, arguments
+
+
+def scripted_text(answer: Any, plain: bool) -> str:
+    """What a scripted model says. A model `as text` says the text of its
+    record's one field, as a real one would; any other says the record."""
+
+    if plain and isinstance(answer, dict) and len(answer) == 1:
+        (text,) = answer.values()
+        if isinstance(text, str):
+            return text
+    return json.dumps(answer)
+
+
+def scripted_response(
+    answer: Any, *, plain: bool = False, number: int = 1
+) -> ModelResponse:
+    """One scripted answer: the record the model says, or the tool it asks
+    for. Each set of calls is named `call-N`, since a transcript may not
+    repeat an id."""
+
+    asked = scripted_call(answer)
+    if asked is not None:
+        name, arguments = asked
+        return ModelResponse(
+            tool_calls=(ModelToolCall(f"call-{number}", name, arguments),),
+            finish_reason="tool_calls",
+        )
+    return ModelResponse(content=scripted_text(answer, plain))
 
 
 Transport = Callable[[urllib.request.Request, float], bytes]

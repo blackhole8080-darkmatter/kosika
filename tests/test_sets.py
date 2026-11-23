@@ -15,7 +15,7 @@ from pathlib import Path
 
 from kosika.builtin_methods import call, resolve_for_value
 from kosika.checker import CheckError, check
-from kosika.model import ModelResponse, ScriptedModelProvider
+from kosika.model import ModelResponse, ScriptedModelProvider, scripted_response
 from kosika.parser import parse
 from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
@@ -64,6 +64,48 @@ workflow main(request: Request) -> Answer {
 #: their one order.
 ANSWER = {"tags": ["b", "a", "b"], "extra": ["y", "x", "x"]}
 KEPT = {"tags": ["a", "b"], "extra": ["x", "y"]}
+
+#: A set arrives from outside as an array: an agent's tool answer here. The
+#: tool's answer is not a value a workflow sees; it is a message the agent is
+#: given, so what arrived is read off the request the model was sent next.
+ANSWERED_BY_A_TOOL = """
+record Question {
+  text: Text
+}
+
+record Found {
+  text: Text
+  tags: Text#
+}
+
+record Answer {
+  text: Text
+  did: Text[]
+}
+
+tool notes {
+  source mcp "notes"
+  operation: "search"
+  access: observe
+  input: Question
+  output: Found
+}
+
+model thinker {
+  input: Question
+  output: Answer
+}
+
+agent helper {
+  model: thinker
+  can: [notes]
+  max_steps: 3
+}
+
+workflow main(question: Question) -> Answer {
+  answer = ask helper(question.text)
+}
+"""
 
 
 def checked(source: str) -> str:
@@ -212,6 +254,41 @@ workflow main(request: Request) -> Answer {
             },
         )
         self.assertEqual(result, KEPT)
+
+    def test_a_set_from_an_agents_tool_answer_is_put_in_its_one_order(
+        self,
+    ) -> None:
+        program = parse(ANSWERED_BY_A_TOOL)
+        check(program)
+        thinker = ScriptedModelProvider(
+            [
+                scripted_response({"$call": "notes", "$with": {"text": "x"}}),
+                scripted_response({"text": "hi", "did": []}, number=2),
+            ]
+        )
+        result = run_workflow(
+            program,
+            "main",
+            None,
+            inputs={"question": {"text": "find the notes"}},
+            model_bindings={"thinker": thinker},
+            tool_bindings={
+                "notes": lambda _tool, _arguments: {
+                    "text": "found",
+                    "tags": ["b", "a", "b"],
+                }
+            },
+        )
+        # The tool was asked and the model asked again: both scripted answers
+        # were used, and a read-only tool is not a change.
+        self.assertEqual(result, {"text": "hi", "did": []})
+        self.assertEqual(len(thinker.requests), 2)
+        # The agent was asked again with the tool's answer as a message: that
+        # message is where the answer arrived, and it holds one of each tag.
+        self.assertEqual(
+            json.loads(thinker.requests[1].messages[-1].content),
+            {"text": "found", "tags": ["a", "b"]},
+        )
 
     @unittest.skipUnless(NATIVE, "no native engine on this machine")
     def test_the_native_engine_puts_an_input_set_in_its_one_order(self) -> None:

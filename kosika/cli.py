@@ -80,6 +80,7 @@ from .model import (
     ModelUsage,
     OpenAICompatibleProvider,
     ScriptedModelProvider,
+    scripted_response,
 )
 from .model_steps import strict_json
 from .modules import load_program
@@ -555,8 +556,8 @@ def _model_fixture_bindings(path: Path) -> dict[str, ModelProvider]:
             )
         providers[name] = ScriptedModelProvider(
             [
-                ModelResponse(content=json.dumps(item, allow_nan=False))
-                for item in results
+                scripted_response(item, number=number)
+                for number, item in enumerate(results, 1)
             ]
         )
     return providers

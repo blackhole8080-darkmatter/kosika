@@ -14,7 +14,9 @@ A test body is a list of lines, run in order:
     The answers a declared model, or a read-only tool, gives in the order it
     is asked. A test never calls a real model or a real tool. Anything asked
     with no answer left fails the test, and so do answers that were never
-    used.
+    used. An answer written `{"$call": "NAME", "$with": {...}}` is a tool
+    call rather than a record: it reaches an agent's own tool call, and what
+    its answer is when it comes back.
 `name = expression` or `name: Type = expression`
     Binds a value. The expression may call a function, or run a workflow by
     calling it like a function.
@@ -51,7 +53,11 @@ from .checker import CheckError, _Env, _expression_type
 from .execution import ExecutionControl, ExecutionLimits
 from .function_types import assignable
 from .memory import MemoryStore, bind_memory_tools
-from .model import ModelResponse, ScriptedModelProvider
+from .model import (
+    ModelResponse,
+    ScriptedModelProvider,
+    scripted_response,
+)
 from .runtime import _evaluate_expression, _FunctionRegistry, run
 from .sugar import resolve_unnamed
 
@@ -219,17 +225,6 @@ class _Counted:
         return self.provider.complete(request)
 
 
-def _scripted_content(answer: Any, plain: bool) -> str:
-    """What a scripted model says. A model `as text` says the text of its
-    record's one field, as a real one would; any other says the record."""
-
-    if plain and isinstance(answer, dict) and len(answer) == 1:
-        (text,) = answer.values()
-        if isinstance(text, str):
-            return text
-    return json.dumps(answer)
-
-
 def _run_one(
     program: Program,
     test: TestDecl,
@@ -283,8 +278,8 @@ def _run_one(
     providers: dict[str, Any] = dict(live or {}) or {
         name: ScriptedModelProvider(
             [
-                ModelResponse(content=_scripted_content(answer, name in plain))
-                for answer in answers
+                scripted_response(answer, plain=name in plain, number=number)
+                for number, answer in enumerate(answers, 1)
             ]
         )
         for name, answers in scripts.items()

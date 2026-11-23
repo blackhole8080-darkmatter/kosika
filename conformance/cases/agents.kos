@@ -3,7 +3,7 @@
 
 record Question { text: Text }
 record Answer { text: Text did: Text[] }
-record Found { text: Text }
+record Found { text: Text tags: Text# }
 
 tool notes {
   source mcp "notes"
@@ -44,6 +44,19 @@ test "an agent answers, and what it did is what ran" {
   r = main({text: "x"})
   expect r.text == "hi"
   expect r.did == []
+}
+
+// The tool's answer and the model's second answer are both used, so the
+// agent asked for the tool and its answer was given back to the model: an
+// answer never asked for fails the test.
+test "an agent's tool call is scripted, and its answer comes back as a set" {
+  answers notes: [{text: "found", tags: ["b", "a", "b"]}]
+  answers thinker: [
+    {"$call": "notes", "$with": {text: "x"}},
+    {text: "hi", did: []}
+  ]
+  r = main({text: "x"})
+  expect r.text == "hi"
 }
 
 test "an answer in the wrong shape is asked for once more" {

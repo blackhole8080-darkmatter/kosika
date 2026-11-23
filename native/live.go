@@ -75,6 +75,38 @@ type scriptedProvider struct {
 	// plain is a model `as text`, which says the text of its record's one
 	// field, as a real one would.
 	plain bool
+	// calls names each set of tool calls, one number each, as the
+	// reference's scripted_response does.
+	calls int
+}
+
+// scriptedCall reads an answer written `{"$call": NAME, "$with": {...}}`:
+// the tool a scripted model asks for, and what it asks with. Any other
+// record is what the model says, and a call that names no tool in text is
+// left to be refused as an answer in the wrong shape.
+func scriptedCall(answer Value) (string, *Record, bool) {
+	record, ok := answer.(*Record)
+	if !ok {
+		return "", nil, false
+	}
+	for _, key := range record.Keys {
+		if key != "$call" && key != "$with" {
+			return "", nil, false
+		}
+	}
+	name, ok := record.Fields["$call"].(string)
+	if !ok || name == "" {
+		return "", nil, false
+	}
+	arguments := newRecord()
+	if given, present := record.Fields["$with"]; present {
+		with, ok := given.(*Record)
+		if !ok {
+			return "", nil, false
+		}
+		arguments = with
+	}
+	return name, arguments, true
 }
 
 func (s *scriptedProvider) complete(*modelRequest) *modelResponse {
@@ -83,6 +115,13 @@ func (s *scriptedProvider) complete(*modelRequest) *modelResponse {
 		runFail("Scripted model provider has no response left")
 	}
 	answer := s.script.answers[s.script.asked-1]
+	if name, arguments, asked := scriptedCall(answer); asked {
+		s.calls++
+		return &modelResponse{
+			Finish:    "tool_calls",
+			ToolCalls: []toolCall{{fmt.Sprintf("call-%d", s.calls), name, arguments}},
+		}
+	}
 	if record, ok := answer.(*Record); ok && s.plain && len(record.Keys) == 1 {
 		if text, ok := record.Fields[record.Keys[0]].(string); ok {
 			return &modelResponse{Content: text, Finish: "stop"}

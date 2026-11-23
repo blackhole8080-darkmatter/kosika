@@ -1030,6 +1030,11 @@ test "a double charge goes to billing" {
   never calls a real model or tool. Anything asked with no answer left fails
   the test, and so does an answer that was never asked for. A tool whose
   access is `execute` cannot be scripted.
+- An answer written `{"$call": "NAME", "$with": {...}}` is a tool call, not
+  a record the model says: the model asks the tool NAME, with those
+  arguments, as a model that calls tools does, and `$with` MAY be left out.
+  It is how a test reaches an agent's own tool call, and what its answer is
+  when it comes back.
 - `name = expression` binds a value; `name: Type = expression` gives it a
   type, which a record literal needs. The expression MAY call a function, or
   run a workflow by calling it like a function, with the workflow's

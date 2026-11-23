@@ -144,7 +144,7 @@ func scripted(models map[string]*scriptedTool, program *Program) map[string]mode
 	}
 	providers := map[string]modelProvider{}
 	for name, script := range models {
-		providers[name] = &scriptedProvider{script, plain[name]}
+		providers[name] = &scriptedProvider{script: script, plain: plain[name]}
 	}
 	return providers
 }
