@@ -330,9 +330,15 @@ def apply_edit(preview: EditPreview) -> Path:
     current = _read(preview.path)
     if current != preview.before:
         raise EditError("The file changed after this preview; plan the edit again")
-    data = preview.after.encode("utf-8")
+    write_bytes_atomic(preview.path, preview.after.encode("utf-8"))
+    return preview.path
+
+
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Replace one file with bytes, or leave it exactly alone."""
+
     descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{preview.path.name}.", suffix=".tmp", dir=preview.path.parent
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
     )
     temporary = Path(temporary_name)
     try:
@@ -342,14 +348,13 @@ def apply_edit(preview: EditPreview) -> Path:
             os.fsync(stream.fileno())
         if hasattr(os, "chmod"):
             try:
-                os.chmod(temporary, preview.path.stat().st_mode)
+                os.chmod(temporary, path.stat().st_mode)
             except OSError:
                 pass
-        os.replace(temporary, preview.path)
+        os.replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
-    return preview.path
 
 
 def to_text(preview: EditPreview) -> str:

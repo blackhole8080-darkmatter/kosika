@@ -57,7 +57,7 @@ def test_a_finished_journal_is_removed_and_never_rolled_back(tmp_path: Path) -> 
     journal = FileJournal.beside(path)
     journal.record(preview)
     apply_edit(preview)
-    journal.finish(preview)
+    journal.finish_all()
 
     assert not journal.path.exists()
     assert "bye" in path.read_text(encoding="utf-8")

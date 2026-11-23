@@ -4964,7 +4964,7 @@ def main() -> int:
                 )
                 journal.record(preview)
                 apply_edit(preview)
-                journal.finish(preview)
+                journal.finish_all()
         except (FileJournalError, EditError, OSError, UnicodeError) as exc:
             print(f"Not edited: {exc}", file=sys.stderr)
             return 2

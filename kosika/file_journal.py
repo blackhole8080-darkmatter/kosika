@@ -10,33 +10,24 @@ The normal lifecycle for one change is:
 
     journal.record(preview)
     apply_edit(preview)
-    journal.finish(preview)
+    journal.finish_all()
 
-`record` writes the journal first. If the process stops between the file write
-and `finish`, the journal is left pending and `recover` restores the before
-text. A journal whose entries are all finished is removed and is never rolled
-back.
+`record` writes the journal first. If the process stops before `finish_all`,
+the journal is left pending and `recover` restores the before text.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
-import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .edit import EditError, EditPreview, _nearest_project_root
+from .edit import EditError, EditPreview, _nearest_project_root, write_bytes_atomic
 
 
 class FileJournalError(EditError):
     """A journal cannot be read, trusted, or recovered."""
-
-
-def _hash(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -56,7 +47,7 @@ class Recovery:
 
     def to_text(self) -> str:
         if not self.rolled_back:
-            return f"Nothing to recover: {self.journal} holds a completed change set"
+            return f"Nothing to restore: every pending file was already in place ({self.journal})"
         lines = [f"Recovered {len(self.paths)} edit(s) from {self.journal}"]
         lines.extend(f"Restored {path}" for path in self.paths)
         return "\n".join(lines)
@@ -67,29 +58,6 @@ def _read(path: Path) -> str:
         return path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise FileJournalError(f"Cannot read {path}: {exc}") from exc
-
-
-def _write_atomic(path: Path, data: bytes) -> None:
-    """Replace one file with bytes, or leave it exactly alone."""
-
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if hasattr(os, "chmod"):
-            try:
-                os.chmod(temporary, path.stat().st_mode)
-            except OSError:
-                pass
-        os.replace(temporary, path)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def default_journal(file: str | Path) -> Path:
@@ -150,11 +118,9 @@ class FileJournal:
         for entry in entries:
             if not isinstance(entry, dict) or any(
                 not isinstance(entry.get(name), str)
-                for name in ("path", "before", "after", "before_hash", "after_hash")
+                for name in ("path", "before", "after")
             ):
                 raise FileJournalError(f"{self.path} has an invalid entry")
-            if entry.get("state") not in {"pending", "done"}:
-                raise FileJournalError(f"{self.path} has an invalid entry state")
             if "existed" in entry and not isinstance(entry["existed"], bool):
                 raise FileJournalError(f"{self.path} has an invalid entry")
         return value
@@ -164,37 +130,23 @@ class FileJournal:
         encoded = (
             json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         ).encode("utf-8")
-        _write_atomic(self.path, encoded)
+        write_bytes_atomic(self.path, encoded)
 
     def record(self, preview: EditPreview) -> None:
         """Write the before and after text, before the file is touched."""
 
-        self._append(
-            preview.path,
-            preview.before,
-            preview.after,
-            preview.before_hash,
-            preview.after_hash,
-        )
+        self._append(preview.path, preview.before, preview.after)
 
     def record_text(self, file: str | Path, before: str | None, after: str) -> None:
         """Record a whole-file write, including the creation of a new file."""
 
-        self._append(
-            Path(file),
-            before,
-            after,
-            _hash(before) if before is not None else "",
-            _hash(after),
-        )
+        self._append(Path(file), before, after)
 
     def _append(
         self,
         file: str | Path,
         before: str | None,
         after: str,
-        before_hash: str,
-        after_hash: str,
     ) -> None:
         target = Path(file).resolve()
         boundary = (
@@ -219,18 +171,11 @@ class FileJournal:
                     f"{self.path} belongs to {existing['root']}, not {boundary}"
                 )
             entries = list(existing["entries"])
-            if any(entry["state"] == "done" for entry in entries):
-                raise FileJournalError(
-                    f"{self.path} holds a completed change set; run kosika edit recover"
-                )
         entry = {
             "path": relative.as_posix(),
             "before": before or "",
             "after": after,
-            "before_hash": before_hash,
-            "after_hash": after_hash,
             "existed": before is not None,
-            "state": "pending",
         }
         self._save(
             {
@@ -240,67 +185,18 @@ class FileJournal:
             }
         )
 
-    def finish(self, preview: EditPreview) -> None:
-        """Mark one recorded write complete, removing a fully finished journal."""
-
-        data = self._load()
-        if data is None:
-            raise FileJournalError(f"No edit journal at {self.path}")
-        entries = data["entries"]
-        try:
-            relative = preview.path.resolve().relative_to(Path(data["root"]))
-        except ValueError as exc:
-            raise FileJournalError(
-                f"{preview.path} is outside the journal's project"
-            ) from exc
-        found = False
-        for entry in reversed(entries):
-            if (
-                entry["state"] == "pending"
-                and entry["path"] == relative.as_posix()
-                and entry["after_hash"] == preview.after_hash
-            ):
-                entry["state"] = "done"
-                found = True
-                break
-        if not found:
-            raise FileJournalError(
-                f"No pending entry for {preview.path} in {self.path}"
-            )
-        if all(entry["state"] == "done" for entry in entries):
-            try:
-                self.path.unlink()
-            except FileNotFoundError:
-                pass
-            return
-        self._save(data)
-
     def pending(self) -> tuple[Path, ...]:
         """Files a stopped change set still has to put back, if any."""
 
         data = self._load()
         if data is None:
             return ()
-        entries = data["entries"]
-        if all(entry["state"] == "done" for entry in entries):
-            self.path.unlink(missing_ok=True)
-            return ()
-        if any(entry["state"] == "done" for entry in entries):
-            raise FileJournalError(
-                "The journal has both completed and pending edits; recover the "
-                "pending files by hand."
-            )
         root = Path(data["root"])
-        return tuple((root / entry["path"]).resolve() for entry in entries)
+        return tuple((root / entry["path"]).resolve() for entry in data["entries"])
 
     def finish_all(self) -> None:
         """Commit every pending entry in this change set."""
 
-        data = self._load()
-        if data is None:
-            return
-        for entry in data["entries"]:
-            entry["state"] = "done"
         self.path.unlink(missing_ok=True)
 
     def recover(self) -> Recovery:
@@ -313,14 +209,6 @@ class FileJournal:
             )
         root = Path(data["root"]).resolve()
         entries = data["entries"]
-        if all(entry["state"] == "done" for entry in entries):
-            self.path.unlink(missing_ok=True)
-            return Recovery(journal=self.path, paths=(), rolled_back=False)
-        if any(entry["state"] == "done" for entry in entries):
-            raise FileJournalError(
-                "The journal has both completed and pending edits; refusing a partial "
-                "rollback. Restore the pending files by hand."
-            )
         restored: list[Path] = []
         for entry in reversed(entries):
             target = (root / entry["path"]).resolve()
@@ -347,7 +235,7 @@ class FileJournal:
                     f"{target} changed after the journal was written; refusing to "
                     "overwrite it"
                 )
-            _write_atomic(target, entry["before"].encode("utf-8"))
+            write_bytes_atomic(target, entry["before"].encode("utf-8"))
             restored.append(target)
         self.path.unlink(missing_ok=True)
         return Recovery(
