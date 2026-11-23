@@ -1,0 +1,34 @@
+// Conformance: a shape's value is one of the records that are it, named from
+// its fields when the value arrives, so a set inside one arrives a set --
+// `items()` and `length()` tell the truth about what the model answered.
+
+shape Tagged {
+  fn heading(self) -> Text
+  fn count(self) -> Number
+}
+
+record Note {
+  text: Text
+  tags: Text#
+  fn heading(self) -> Text { return self.tags.items()[0] }
+  fn count(self) -> Number { return self.tags.length() }
+}
+
+record Ask { text: Text }
+record Answer { note: Tagged  said: Text }
+
+model picker {
+  input: Ask
+  output: Answer
+}
+
+workflow main(ask: Ask) -> Answer {
+  out = use_model picker(text: ask.text)
+}
+
+test "a set inside a shape answer arrives a set" {
+  answers picker: [{note: {text: "hi", tags: ["b", "a", "b"]}, said: "x"}]
+  r = main({text: "find"})
+  expect r.note.heading() == "a"
+  expect r.note.count() == 2
+}

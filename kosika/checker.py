@@ -158,8 +158,9 @@ def _record_fields(program: Program, record_name: str) -> dict[str, str]:
     return dict(fields)
 
 
-def _one_name_off(program: Program, written: set[str]) -> tuple[str, str] | None:
-    """The one record a literal is a single name away from, and that name.
+def _one_name_off(program: Program, written: set[str]) -> tuple[str, str, str] | None:
+    """The one record a literal is a single name away from, that name, and
+    the hint at the name it nearly wrote.
 
     A literal the checker cannot type was still written on purpose: when one
     record holds every field but one, and the name written in that field's
@@ -167,7 +168,7 @@ def _one_name_off(program: Program, written: set[str]) -> tuple[str, str] | None
     the fix. Two such records name nothing, since either could be meant.
     """
 
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, str]] = []
     for record in program.records:
         fields = _record_fields(program, record.name)
         stray = written - set(fields)
@@ -175,8 +176,9 @@ def _one_name_off(program: Program, written: set[str]) -> tuple[str, str] | None
         if len(stray) != 1 or len(absent) > 1:
             continue
         name = sorted(stray)[0]
-        if did_you_mean(name, fields):
-            found.append((record.name, name))
+        hint = did_you_mean(name, fields)
+        if hint:
+            found.append((record.name, name, hint))
     return found[0] if len(found) == 1 else None
 
 
@@ -1316,12 +1318,11 @@ def _expression_type(
             if len(matches) != 1:
                 near = _one_name_off(program, written)
                 if near is not None:
-                    named, stray = near
+                    named, stray, hint = near
                     raise CheckError(
                         f"Step {step_name!r} cannot infer the type of a record "
                         f"literal; the closest record, {named!r}, has no field "
-                        f"{stray!r}."
-                        f"{did_you_mean(stray, _record_fields(program, named))}"
+                        f"{stray!r}.{hint}"
                     )
                 raise CheckError(
                     f"Step {step_name!r} cannot infer the type of a record literal; "

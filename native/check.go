@@ -1010,8 +1010,8 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 			}
 		}
 		if len(matches) != 1 {
-			if named, stray, ok := c.oneNameOff(written); ok {
-				checkFail("Step %s cannot infer the type of a record literal; the closest record, %s, has no field %s.%s", pyRepr(step), pyRepr(named), pyRepr(stray), didYouMean(stray, fieldNames(c.recordFields(named))))
+			if named, stray, hint, ok := c.oneNameOff(written); ok {
+				checkFail("Step %s cannot infer the type of a record literal; the closest record, %s, has no field %s.%s", pyRepr(step), pyRepr(named), pyRepr(stray), hint)
 			}
 			checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
 		}
@@ -1066,14 +1066,15 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 	return expected
 }
 
-// oneNameOff names the one record a literal is a single name away from, and
-// that name, when it is a close misspelling of a field the record holds. A
-// literal the checker cannot type was still written on purpose: when one
-// record holds every field but one, and the stray name looks like the field it
-// replaced, saying which record and which name is the fix. Two such records
-// name nothing, since either could be meant.
-func (c *checker) oneNameOff(written []string) (string, string, bool) {
-	type near struct{ record, stray string }
+// oneNameOff names the one record a literal is a single name away from, that
+// name, and the hint at the name it nearly wrote, when the name is a close
+// misspelling of a field the record holds. A literal the checker cannot type
+// was still written on purpose: when one record holds every field but one, and
+// the stray name looks like the field it replaced, saying which record and
+// which name is the fix. Two such records name nothing, since either could be
+// meant.
+func (c *checker) oneNameOff(written []string) (string, string, string, bool) {
+	type near struct{ record, stray, hint string }
 	var found []near
 	for _, record := range c.program.Records {
 		known := fieldNames(c.recordFields(record.Name))
@@ -1091,15 +1092,16 @@ func (c *checker) oneNameOff(written []string) (string, string, bool) {
 		if len(stray) != 1 || len(absent) > 1 {
 			continue
 		}
-		if didYouMean(stray[0], known) == "" {
+		hint := didYouMean(stray[0], known)
+		if hint == "" {
 			continue
 		}
-		found = append(found, near{record.Name, stray[0]})
+		found = append(found, near{record.Name, stray[0], hint})
 	}
 	if len(found) != 1 {
-		return "", "", false
+		return "", "", "", false
 	}
-	return found[0].record, found[0].stray, true
+	return found[0].record, found[0].stray, found[0].hint, true
 }
 
 func uniqueNames(names []string) []string {
