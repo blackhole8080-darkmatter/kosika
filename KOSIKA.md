@@ -185,7 +185,10 @@ agree on, so `[1, 2, 3]` is `Number[]`; an empty literal, or items of
 different types, stay ambiguous and are refused. A record literal takes the
 name of the one record whose fields it names exactly; where no record has
 those fields, or two records have them, it names nothing, so write the type in
-front: `draft: Hand = {cards: ...}`.
+front: `draft: Hand = {cards: ...}`. A literal one name away from a record —
+every field but one, and a near misspelling in its place — is told which record
+it nearly named and which field to fix, instead of being sent to add an
+annotation that would refuse the same name again.
 
 Equality is structural JSON equality. Booleans are distinct from numbers;
 integer `1` and floating-point `1.0` are equal.
