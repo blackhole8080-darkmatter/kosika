@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
-from .approval_ledger import ApprovalLedger
+from .approval_ledger import ApprovalLedger, ApprovalLedgerError
 from .ast import Program, ToolDecl
 from .command_model import CommandModelProvider
 from .component_declaration import (
@@ -3045,6 +3045,19 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="Output format.",
     )
+    reconcile_parser = subparsers.add_parser(
+        "reconcile",
+        help=(
+            "Let one interrupted workflow step be done again, when its call "
+            "did not take effect."
+        ),
+    )
+    reconcile_parser.add_argument("path", type=Path, help="The run journal.")
+    reconcile_parser.add_argument(
+        "--step",
+        required=True,
+        help="WORKFLOW/STEP, as `kosika journal` names it.",
+    )
 
     network_parser = subparsers.add_parser(
         "network",
@@ -4887,7 +4900,12 @@ def main() -> int:
     from .agent import AgentLoopError, ApprovalRecord
     from .checker import check
     from .development import execute_development_json
-    from .durable import ApprovalPending, ExecutionSession, inspect_journal
+    from .durable import (
+        ApprovalPending,
+        ExecutionSession,
+        inspect_journal,
+        reconcile_journal,
+    )
 
     if args.command == "engines":
         print("\n".join(describe()))
@@ -6417,6 +6435,25 @@ def main() -> int:
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
             print(_render_journal_text(report))
+        return 0
+    if args.command == "reconcile":
+        scope = tuple(args.step.split("/"))
+        if any(not part for part in scope):
+            print(
+                f"Step {args.step!r} needs a name between its slashes", file=sys.stderr
+            )
+            return 2
+        try:
+            voided = reconcile_journal(args.path, scope)
+        except (ApprovalLedgerError, ExecutionError, OSError, ValueError) as exc:
+            print(f"Reconcile failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"Reconciled {args.step}: the next run will do this step again.")
+        if voided is not None:
+            print(
+                f"Voided its approval claim for {voided}; "
+                "the next run will ask for that action again."
+            )
         return 0
 
     if args.command in ("app", "studio"):

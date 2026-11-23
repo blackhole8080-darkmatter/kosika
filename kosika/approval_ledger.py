@@ -44,31 +44,109 @@ class ApprovalLedger:
                 connection.close()
             raise ApprovalLedgerError(f"Cannot open approval ledger: {exc}") from exc
 
+    def _read(self) -> sqlite3.Connection | None:
+        if not self.path.exists():
+            return None
+        return sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+
+    def state(self, action_hash: str) -> str | None:
+        """The ledger's state for one action, or None when it has no record."""
+
+        connection = self._read()
+        if connection is None:
+            return None
+        try:
+            row = connection.execute(
+                "SELECT state FROM actions WHERE action_hash=?", (action_hash,)
+            ).fetchone()
+            return row[0] if row is not None else None
+        except sqlite3.Error as exc:
+            raise ApprovalLedgerError(f"Cannot read approval ledger: {exc}") from exc
+        finally:
+            connection.close()
+
+    def entries(self) -> list[dict[str, Any]]:
+        """Every action the ledger knows, for finding a step's old claim."""
+
+        connection = self._read()
+        if connection is None:
+            return []
+        try:
+            return [
+                {"action_hash": action, "plan_hash": plan, "tool": tool}
+                for action, plan, tool in connection.execute(
+                    "SELECT action_hash, plan_hash, tool FROM actions"
+                )
+            ]
+        except sqlite3.Error as exc:
+            raise ApprovalLedgerError(f"Cannot read approval ledger: {exc}") from exc
+        finally:
+            connection.close()
+
     def claim(
         self, action_hash: str, plan_hash: str, approved_by: str, tool: str
     ) -> None:
-        """Commit a one-use claim before invoking the tool."""
+        """Commit a one-use claim before invoking the tool.
+
+        A claim the journal has voided may be claimed again: reconciling a
+        step says its call did not take effect, so the same approval is not
+        spent after all. Every other existing claim is refused.
+        """
         connection = self._connect()
         try:
             with connection:
-                connection.execute(
-                    """INSERT INTO actions
-                    (action_hash, plan_hash, approved_by, tool, state, claimed_at)
-                    VALUES (?, ?, ?, ?, 'claimed', ?)""",
-                    (
-                        action_hash,
-                        plan_hash,
-                        approved_by,
-                        tool,
-                        datetime.now(timezone.utc).isoformat(),
-                    ),
-                )
+                existing = connection.execute(
+                    "SELECT state FROM actions WHERE action_hash=?", (action_hash,)
+                ).fetchone()
+                if existing is not None and existing[0] != "void":
+                    raise ApprovalLedgerError(
+                        f"Approval for action {action_hash} was already claimed"
+                    )
+                now = datetime.now(timezone.utc).isoformat()
+                if existing is None:
+                    connection.execute(
+                        """INSERT INTO actions
+                        (action_hash, plan_hash, approved_by, tool, state, claimed_at)
+                        VALUES (?, ?, ?, ?, 'claimed', ?)""",
+                        (action_hash, plan_hash, approved_by, tool, now),
+                    )
+                else:
+                    connection.execute(
+                        """UPDATE actions SET plan_hash=?, approved_by=?, tool=?,
+                        state='claimed', outcome_hash=NULL, error_type=NULL,
+                        claimed_at=?, finished_at=NULL WHERE action_hash=?""",
+                        (plan_hash, approved_by, tool, now, action_hash),
+                    )
         except sqlite3.IntegrityError as exc:
             raise ApprovalLedgerError(
                 f"Approval for action {action_hash} was already claimed"
             ) from exc
         except sqlite3.Error as exc:
             raise ApprovalLedgerError(f"Cannot claim approval: {exc}") from exc
+        finally:
+            connection.close()
+
+    def void(self, action_hash: str) -> None:
+        """Mark a claim as never acted on, so its action may be claimed again.
+
+        A claim recorded as failed is voidable too: the call raised, so its
+        effect is not known to have happened, and it was never succeeded.
+        """
+
+        connection = self._connect()
+        try:
+            with connection:
+                cursor = connection.execute(
+                    """UPDATE actions SET state='void', finished_at=?
+                    WHERE action_hash=? AND state IN ('claimed', 'failed')""",
+                    (datetime.now(timezone.utc).isoformat(), action_hash),
+                )
+                if cursor.rowcount != 1:
+                    raise ApprovalLedgerError(
+                        "Approval claim is missing or already finished"
+                    )
+        except sqlite3.Error as exc:
+            raise ApprovalLedgerError(f"Cannot void approval record: {exc}") from exc
         finally:
             connection.close()
 

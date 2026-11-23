@@ -55,6 +55,24 @@ class ApprovalPending(ExecutionError):
         self.request = request
 
 
+@contextlib.contextmanager
+def _journal_lock(path: Path) -> Iterator[None]:
+    """Hold the journal's single-owner lock, or say another run has it."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = sqlite3.connect(str(path) + ".lock.sqlite", timeout=0)
+    try:
+        try:
+            lock.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            raise ExecutionError(
+                "run_busy", "Another process owns this run journal"
+            ) from exc
+        yield
+    finally:
+        lock.close()
+
+
 class ExecutionSession:
     """One journal file represents one run, identified by its complete plan.
 
@@ -83,25 +101,17 @@ class ExecutionSession:
 
     @contextlib.contextmanager
     def lock(self) -> Iterator[None]:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        lock = sqlite3.connect(str(self.path) + ".lock.sqlite", timeout=0)
-        try:
-            try:
-                lock.execute("BEGIN IMMEDIATE")
-            except sqlite3.OperationalError as exc:
-                raise ExecutionError(
-                    "run_busy", "Another process owns this run journal"
-                ) from exc
+        with _journal_lock(self.path):
             self.active = True
             self.owner = threading.get_ident()
-            yield
-        finally:
-            self.active = False
-            self.owner = None
-            held, self._held = self._held, None
-            if held is not None:
-                held.close()
-            lock.close()
+            try:
+                yield
+            finally:
+                self.active = False
+                self.owner = None
+                held, self._held = self._held, None
+                if held is not None:
+                    held.close()
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path)
@@ -547,3 +557,134 @@ def inspect_journal(path: str | Path) -> dict[str, Any]:
         raise ExecutionError("journal_invalid", "Journal is not readable") from exc
     finally:
         db.close()
+
+
+def reconcile_journal(path: str | Path, scope: Sequence[str]) -> str | None:
+    """Let one interrupted step be done again, when its call did not take effect.
+
+    The journal holds a step as started until the run finishes it, and a
+    resumed run will not repeat an outcome it cannot know. This is the
+    explicit way for a person to say there was no outcome: the approval
+    claim the step used is voided, so the next run claims it again, and the
+    step is marked pending, so the next run does it.
+
+    The rules are the native engine's. A claim the ledger recorded as
+    succeeded is refused, because its effect happened and only a completed
+    step records that; a claim that was never finished is voided. That
+    includes one recorded as failed, which the native engine leaves alone:
+    the call raised, so it did not succeed, and a step left pending with a
+    failed claim could never claim it again.
+    A journal kept before steps recorded their action has its claim found
+    by the digest its tool, step and arguments make; when the plan has
+    claims and none of them matches, the step is left started, since which
+    claim it used cannot be told.
+
+    Returns the tool whose claim was voided, or None when there was none.
+    """
+
+    parts = list(scope)
+    if not parts or any(not part for part in parts):
+        raise ExecutionError(
+            "reconcile", "A step name needs a name between its slashes"
+        )
+    journal = Path(path)
+    if not journal.exists():
+        raise ExecutionError("journal_invalid", f"No run journal at {journal}")
+    name = json.dumps(parts)
+    ledger = ApprovalLedger(str(journal) + ".approvals.sqlite")
+    with _journal_lock(journal):
+        db: sqlite3.Connection | None = None
+        try:
+            db = sqlite3.connect(journal)
+            db.execute("PRAGMA synchronous=FULL")
+            row = db.execute(
+                "SELECT state, payload FROM steps WHERE name=?", (name,)
+            ).fetchone()
+            if row is None:
+                raise ExecutionError(
+                    "reconcile",
+                    f"Journal {journal} has no step {'/'.join(parts)}",
+                )
+            state, raw = row
+            if state != "started":
+                raise ExecutionError(
+                    "reconcile",
+                    f"Step {'/'.join(parts)} is {state}, not started; "
+                    "there is nothing to reconcile",
+                )
+            plan = db.execute("SELECT hash FROM plan WHERE id=1").fetchone()
+            if plan is None:
+                raise ExecutionError("journal_invalid", "Journal contains no run plan")
+            try:
+                payload = json.loads(raw)
+            except (TypeError, ValueError) as exc:
+                raise ExecutionError(
+                    "journal_invalid", "The started step is not readable"
+                ) from exc
+            if not isinstance(payload, dict):
+                payload = {}
+            action = payload.get("action")
+            tool = payload.get("tool")
+            if not isinstance(tool, str):
+                tool = ""
+            arguments = payload.get("arguments")
+            if not isinstance(action, str) or not action:
+                # A journal kept before the action was saved with the step
+                # leaves only the arguments: find the claim by the digest
+                # such a step makes, so the next run does not find its
+                # approval already used.
+                action, tool = "", ""
+                claims = ledger.entries()
+                if claims:
+                    plan_claims = [
+                        claim for claim in claims if claim["plan_hash"] == plan[0]
+                    ]
+                    matches = (
+                        [
+                            claim
+                            for claim in plan_claims
+                            if claim["action_hash"]
+                            == action_hash(
+                                plan[0],
+                                json.dumps([*parts, claim["tool"]]),
+                                arguments,
+                            )
+                        ]
+                        if isinstance(arguments, dict)
+                        else []
+                    )
+                    if matches:
+                        action = matches[0]["action_hash"]
+                        tool = matches[0]["tool"]
+                    elif plan_claims:
+                        raise ExecutionError(
+                            "reconcile",
+                            f"Step {'/'.join(parts)} was started by a run that "
+                            "did not record its action, and no claim in "
+                            f"{ledger.path} matches it; it is left started, "
+                            "since which claim it used cannot be told",
+                        )
+            voided = None
+            if action:
+                claim_state = ledger.state(action)
+                if claim_state == "succeeded":
+                    raise ExecutionError(
+                        "reconcile",
+                        f"The approval for {tool or 'this action'} already "
+                        "succeeded; its effect happened, so the step cannot "
+                        "be made runnable again",
+                    )
+                if claim_state in ("claimed", "failed"):
+                    ledger.void(action)
+                    voided = tool or "the action"
+            with db:
+                db.execute(
+                    "UPDATE steps SET state='pending', payload=? WHERE name=?",
+                    (json.dumps({"reconciled": True}), name),
+                )
+            return voided
+        except sqlite3.DatabaseError as exc:
+            raise ExecutionError("journal_invalid", "Journal is not readable") from exc
+        finally:
+            if db is not None:
+                db.close()
