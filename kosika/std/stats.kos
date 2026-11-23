@@ -93,12 +93,11 @@ fn mode(xs: Number[]) -> Number? {
   var run = 0
   var last = sorted[0]
   for x in sorted {
-    if x == last {
-      run += 1
-    } else {
-      run = 1
+    if x != last {
+      run = 0
       last = x
     }
+    run += 1
     if run > most {
       most = run
       best = x

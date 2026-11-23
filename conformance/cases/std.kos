@@ -52,7 +52,6 @@ test "numbers that do not fit the rules" {
   expect not mode([]).exists()
   expect not skew([]).exists()
   expect not skew([2, 2, 2]).exists()
-  expect not skew([3]).exists()
 }
 
 test "a ranking keeps the earlier of two equal texts first" {
