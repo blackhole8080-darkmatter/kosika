@@ -556,6 +556,44 @@ def test_the_approval_shows_exactly_what_would_run() -> None:
     assert "calc.py would lose add" in planned[3]
 
 
+def test_two_writes_are_one_plan_and_one_closed_journal(tmp_path: Path) -> None:
+    seen: list[dict[str, object]] = []
+
+    def approve(request: dict[str, object]) -> bool:
+        seen.append(request)
+        return True
+
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall("1", "write_file", {"path": "a.py", "text": "a = 1\n"}),
+                ModelToolCall("2", "write_file", {"path": "b.py", "text": "b = 2\n"}),
+            )
+        ),
+        ModelResponse(content=json.dumps({"text": "Wrote both."})),
+    ]
+    coder = Coder(
+        folder=tmp_path,
+        provider=ScriptedModelProvider(responses),
+        tools=bind_system_tools(program(ALL_TOOLS), folder=tmp_path, allow_shell=True),
+        declared=ALL_TOOLS,
+        approve=approve,
+        write=write,
+    )
+
+    assert coder.ask("write two files") == "Wrote both."
+    assert [request["tool"] for request in seen] == ["$plan"]
+    arguments = seen[0]["arguments"]
+    assert isinstance(arguments, dict)
+    assert [action["tool"] for action in arguments["actions"]] == [
+        "write_file",
+        "write_file",
+    ]
+    assert (tmp_path / "a.py").read_bytes() == b"a = 1\n"
+    assert (tmp_path / "b.py").read_bytes() == b"b = 2\n"
+    assert not (tmp_path / ".kosika" / "edit" / "journal.json").exists()
+
+
 def test_a_folder_outside_a_repository_has_no_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

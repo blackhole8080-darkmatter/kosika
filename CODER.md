@@ -236,6 +236,10 @@ than assumed. A session is granted tools the way a run is:
   happen in. `splice_body` and `splice_lines` replace a declaration body or
   an exact line span in a Kosika file; both are checked against the whole
   program before they write, and both are recorded as changes.
+- A turn's writes share `.kosika/edit/journal.json`, written before the file
+  changes and removed when the turn finishes. If the process stops after an
+  approval, the next turn refuses to start until `kosika edit recover` puts
+  every pending file back; `kosika edit --apply` uses the same journal.
 - `--yes` answers every question without asking, for a script or a test
   with nobody watching. Without it, an unanswered question is a no.
 - Every call is appended to `.kosika/coder/session.jsonl` -- the tool, the
