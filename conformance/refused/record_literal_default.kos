@@ -1,0 +1,9 @@
+// Refused: a record literal still names every field, even one with a default.
+// A default fills a field only when the record is made by calling it.
+
+record Item { name: Text count: Number = 1 }
+
+test "never runs" {
+  pen: Item = {name: "pen"}
+  expect pen.count == 1
+}

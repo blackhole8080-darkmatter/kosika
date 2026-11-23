@@ -3823,8 +3823,8 @@ hand in `my_examples`, then check an eigenvalue with `apply` and `scaled`.
   before anything checks it, so traces, replay and every other part see an
   ordinary call; a program without defaults keeps its tree and its hash.
 - Held by `cases/defaults.kos`, `refused/default_type.kos`,
-  `refused/default_null.kos`, ten more programs compared by hand, and a run
-  whose trace is the same in both engines.
+  `refused/default_null.kos`, `refused/record_literal_default.kos`, ten more
+  programs compared by hand, and a run whose trace is the same in both engines.
 
 ### The clock, chance, files and programs in the native engine
 
