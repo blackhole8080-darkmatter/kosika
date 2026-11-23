@@ -19,6 +19,19 @@ record Point { x: Number  y: Number }
 record Spot { x: Number  y: Number }
 """
 
+INVOICE = """
+record Invoice { text: Text  title: Text }
+"""
+
+TWO_NEAR = """
+record Invoice { text: Text  title: Text }
+record Statement { text: Text  title: Text }
+"""
+
+ONE_FIELD_OFF = (
+    "the closest record, 'Invoice', has no field 'titel'. Did you mean 'title'?"
+)
+
 
 def checked(source: str) -> str:
     """The refusal a program meets, or "" when it checks."""
@@ -73,6 +86,35 @@ test "no such fields" {
 }
 """
         self.assertIn("cannot infer the type of a record literal", checked(source))
+
+    def test_a_literal_one_name_off_names_the_record_and_the_field(self) -> None:
+        source = INVOICE + """
+test "a misspelled field" {
+  made = {text: "hi", titel: "there"}
+  expect made.text == "hi"
+}
+"""
+        self.assertIn(ONE_FIELD_OFF, checked(source))
+
+    def test_a_literal_with_every_field_and_a_misspelled_one_names_it(self) -> None:
+        source = INVOICE + """
+test "an extra field, misspelled" {
+  made = {text: "hi", title: "there", titel: "you"}
+  expect made.text == "hi"
+}
+"""
+        self.assertIn(ONE_FIELD_OFF, checked(source))
+
+    def test_two_records_one_name_off_name_nothing(self) -> None:
+        source = TWO_NEAR + """
+test "either could be meant" {
+  made = {text: "hi", titel: "there"}
+  expect made.text == "hi"
+}
+"""
+        message = checked(source)
+        self.assertIn("annotate the binding with a record type", message)
+        self.assertNotIn("the closest record", message)
 
     def test_an_array_of_literals_infers_the_record_it_holds(self) -> None:
         source = POINT + """

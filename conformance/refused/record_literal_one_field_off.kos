@@ -1,0 +1,10 @@
+// Refused: a literal one name away from a record names that record and the
+// field it got wrong, rather than asking for an annotation that would refuse
+// the same name again.
+
+record Invoice { text: Text title: Text }
+
+fn draft() -> Invoice {
+  let made = {text: "hi", titel: "there"}
+  return made
+}

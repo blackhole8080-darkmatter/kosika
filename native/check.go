@@ -885,6 +885,9 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 			}
 		}
 		if len(matches) != 1 {
+			if named, stray, ok := c.oneNameOff(written); ok {
+				checkFail("Step %s cannot infer the type of a record literal; the closest record, %s, has no field %s.%s", pyRepr(step), pyRepr(named), pyRepr(stray), didYouMean(stray, fieldNames(c.recordFields(named))))
+			}
 			checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
 		}
 		expected = matches[0]
@@ -936,6 +939,42 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		}
 	}
 	return expected
+}
+
+// oneNameOff names the one record a literal is a single name away from, and
+// that name, when it is a close misspelling of a field the record holds. A
+// literal the checker cannot type was still written on purpose: when one
+// record holds every field but one, and the stray name looks like the field it
+// replaced, saying which record and which name is the fix. Two such records
+// name nothing, since either could be meant.
+func (c *checker) oneNameOff(written []string) (string, string, bool) {
+	type near struct{ record, stray string }
+	var found []near
+	for _, record := range c.program.Records {
+		known := fieldNames(c.recordFields(record.Name))
+		var stray, absent []string
+		for _, name := range written {
+			if !hasName(known, name) {
+				stray = append(stray, name)
+			}
+		}
+		for _, field := range known {
+			if !hasName(written, field) {
+				absent = append(absent, field)
+			}
+		}
+		if len(stray) != 1 || len(absent) > 1 {
+			continue
+		}
+		if didYouMean(stray[0], known) == "" {
+			continue
+		}
+		found = append(found, near{record.Name, stray[0]})
+	}
+	if len(found) != 1 {
+		return "", "", false
+	}
+	return found[0].record, found[0].stray, true
 }
 
 func uniqueNames(names []string) []string {
