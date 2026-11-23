@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -160,4 +162,76 @@ def test_the_cli_recovers_an_interrupted_edit(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["rolled_back"] is True
     assert path.read_text(encoding="utf-8") == SOURCE
+    assert not journal.path.exists()
+
+
+def test_a_second_session_cannot_add_to_a_pending_change_set(
+    tmp_path: Path,
+) -> None:
+    path = project(tmp_path)
+    other = tmp_path / "other.py"
+    other.write_bytes(b"x = 1\n")
+    first = FileJournal.beside(path)
+    second = FileJournal.beside(path)
+    first.record(changed(path))
+
+    with pytest.raises(FileJournalError, match="another session"):
+        second.record_text(other, "x = 1\n", "x = 2\n")
+
+    saved = json.loads(first.path.read_text(encoding="utf-8"))
+    assert [entry["path"] for entry in saved["entries"]] == ["main.kos"]
+
+
+def test_finishing_another_sessions_change_set_leaves_it_for_recovery(
+    tmp_path: Path,
+) -> None:
+    path = project(tmp_path)
+    preview = changed(path)
+    first = FileJournal.beside(path)
+    second = FileJournal.beside(path)
+    first.record(preview)
+    apply_edit(preview)
+
+    second.finish_all()
+
+    assert first.path.is_file()
+    assert "bye" in path.read_text(encoding="utf-8")
+    assert first.recover().rolled_back is True
+    assert path.read_text(encoding="utf-8") == SOURCE
+
+
+def test_the_lock_is_removed_after_a_change_is_recorded(tmp_path: Path) -> None:
+    path = project(tmp_path)
+    journal = FileJournal.beside(path)
+    journal.record(changed(path))
+
+    assert not journal.path.with_name(journal.path.name + ".lock").exists()
+
+
+def test_a_lock_left_by_a_dead_writer_is_broken(tmp_path: Path) -> None:
+    path = project(tmp_path)
+    journal = FileJournal.beside(path)
+    lock = journal.path.with_name(journal.path.name + ".lock")
+    lock.mkdir(parents=True)
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+
+    journal.record(changed(path))
+
+    assert journal.path.is_file()
+    assert not lock.exists()
+
+
+def test_a_held_lock_refuses_a_second_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = project(tmp_path)
+    journal = FileJournal.beside(path)
+    lock = journal.path.with_name(journal.path.name + ".lock")
+    lock.mkdir(parents=True)
+    monkeypatch.setattr("kosika.file_journal.LOCK_WAIT_SECONDS", 0.0)
+
+    with pytest.raises(FileJournalError, match="being changed by another session"):
+        journal.record(changed(path))
+
     assert not journal.path.exists()

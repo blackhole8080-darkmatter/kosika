@@ -11,6 +11,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,17 +63,24 @@ func (j *journal) lock() {
 
 func (j *journal) unlock() { os.Remove(j.lockPath) }
 
-func readJSONFile(path string) *Record {
+// readJSONFile reads a journal or an approvals ledger. Only a file that is
+// not there is empty: one that exists but cannot be read or parsed stops the
+// run, since replacing it would forget the steps it records or let an
+// approval be claimed twice. The second result says whether it was there.
+func readJSONFile(path string) (*Record, bool) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return newRecord()
+		if errors.Is(err, os.ErrNotExist) {
+			return newRecord(), false
+		}
+		stopRun("journal_invalid", "Cannot read %s: %v", path, err)
 	}
 	value, problem := parseStrictJSON(string(raw))
 	record, ok := value.(*Record)
 	if problem != "" || !ok {
-		stopRun("journal_invalid", "Journal %s is not readable", path)
+		stopRun("journal_invalid", "%s is not readable", path)
 	}
-	return record
+	return record, true
 }
 
 func writeJSONFile(path string, record *Record) {
@@ -86,9 +94,17 @@ func writeJSONFile(path string, record *Record) {
 }
 
 func (j *journal) data() *Record {
-	data := readJSONFile(j.path)
-	if _, ok := data.Fields["steps"].(*Record); !ok {
-		data.set("steps", newRecord())
+	data, exists := readJSONFile(j.path)
+	steps, ok := data.Fields["steps"].(*Record)
+	if !ok {
+		// Every journal this engine writes keeps its steps. One that lost
+		// them was cut short by something else, and starting again would
+		// repeat steps it already ran.
+		if exists {
+			stopRun("journal_invalid", "Journal %s has no step records", j.path)
+		}
+		steps = newRecord()
+		data.set("steps", steps)
 	}
 	return data
 }
@@ -236,7 +252,7 @@ func (j *journal) ledgerPath() string { return j.path + ".approvals.json" }
 
 // claim uses an approval: the same one can never be used twice.
 func (j *journal) claim(action, approvedBy, tool string) {
-	ledger := readJSONFile(j.ledgerPath())
+	ledger, _ := readJSONFile(j.ledgerPath())
 	if _, used := ledger.Fields[action]; used {
 		runFail(fmt.Sprintf("Approval for action %s was already claimed", action))
 	}
@@ -251,7 +267,7 @@ func (j *journal) claim(action, approvedBy, tool string) {
 }
 
 func (j *journal) finish(action string, result Value) {
-	ledger := readJSONFile(j.ledgerPath())
+	ledger, _ := readJSONFile(j.ledgerPath())
 	entry, ok := ledger.Fields[action].(*Record)
 	if !ok || entry.Fields["state"] != "claimed" {
 		runFail(fmt.Sprintf("Approval for action %s has no open claim", action))

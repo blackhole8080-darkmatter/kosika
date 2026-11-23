@@ -14,20 +14,72 @@ The normal lifecycle for one change is:
 
 `record` writes the journal first. If the process stops before `finish_all`,
 the journal is left pending and `recover` restores the before text.
+
+A change set belongs to one session, and the journal records which. A second
+session cannot add to it, and finishing another session's set leaves it where
+it is, so neither can commit or delete the other's entries. A lock folder
+beside the journal makes one change's read and write take turns.
 """
 
 from __future__ import annotations
 
 import json
+import secrets
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .edit import EditError, EditPreview, _nearest_project_root, write_bytes_atomic
 
 
 class FileJournalError(EditError):
     """A journal cannot be read, trusted, or recovered."""
+
+
+#: How long a writer waits for another session's momentary lock, and how old
+#: a lock folder must be before its writer is taken to have died holding it.
+LOCK_WAIT_SECONDS = 5.0
+LOCK_STALE_SECONDS = 30.0
+
+
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Holds PATH.lock, a folder, while the journal is read and written.
+
+    Making a folder is atomic on every system, so two sessions take turns
+    instead of each reading the same entries and writing back only its own.
+    The lock is held for one read-and-write, never for a whole session: a
+    coder that stops mid-turn must not keep `recover` out.
+    """
+
+    lock = path.with_name(path.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
+                    lock.rmdir()
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                raise FileJournalError(
+                    f"{path} is being changed by another session; try again when it finishes"
+                ) from None
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        try:
+            lock.rmdir()
+        except OSError:
+            pass
 
 
 @dataclass(frozen=True)
@@ -89,6 +141,9 @@ class FileJournal:
     def __init__(self, path: str | Path, *, root: str | Path | None = None):
         self.path = Path(path).resolve()
         self.root = Path(root).resolve() if root is not None else None
+        #: Which change set this is. The journal records it, so another
+        #: session can tell that the pending set is not its own.
+        self.session = secrets.token_hex(16)
 
     @classmethod
     def beside(cls, file: str | Path, *, root: str | Path | None = None) -> FileJournal:
@@ -123,6 +178,8 @@ class FileJournal:
                 raise FileJournalError(f"{self.path} has an invalid entry")
             if "existed" in entry and not isinstance(entry["existed"], bool):
                 raise FileJournalError(f"{self.path} has an invalid entry")
+        if "session" in value and not isinstance(value["session"], str):
+            raise FileJournalError(f"{self.path} has an invalid session")
         return value
 
     def _save(self, data: dict[str, Any]) -> None:
@@ -158,32 +215,44 @@ class FileJournal:
             raise FileJournalError(
                 f"{file} is outside the journal's project {boundary}"
             ) from exc
-        current = None if not target.exists() else _read(target)
-        if current != before:
-            raise FileJournalError(
-                f"{target} changed after this preview; plan the edit again"
-            )
-        existing = self._load()
-        entries: list[dict[str, Any]] = []
-        if existing is not None:
-            if existing["root"] != str(boundary):
+        # The check, the read and the write happen under one lock: two
+        # sessions reading the same entries would otherwise each write back
+        # only its own, losing the other's before and after text.
+        with _locked(self.path):
+            current = None if not target.exists() else _read(target)
+            if current != before:
                 raise FileJournalError(
-                    f"{self.path} belongs to {existing['root']}, not {boundary}"
+                    f"{target} changed after this preview; plan the edit again"
                 )
-            entries = list(existing["entries"])
-        entry = {
-            "path": relative.as_posix(),
-            "before": before or "",
-            "after": after,
-            "existed": before is not None,
-        }
-        self._save(
-            {
-                "version": 1,
-                "root": str(boundary),
-                "entries": [*entries, entry],
+            existing = self._load()
+            entries: list[dict[str, Any]] = []
+            if existing is not None:
+                if existing["root"] != str(boundary):
+                    raise FileJournalError(
+                        f"{self.path} belongs to {existing['root']}, not {boundary}"
+                    )
+                # A change set is one session's: adding to another's would
+                # let either finish commit or delete the other's entries.
+                if existing.get("session") != self.session:
+                    raise FileJournalError(
+                        f"{self.path} holds a change set from another session; "
+                        "run `kosika edit recover` before editing again"
+                    )
+                entries = list(existing["entries"])
+            entry = {
+                "path": relative.as_posix(),
+                "before": before or "",
+                "after": after,
+                "existed": before is not None,
             }
-        )
+            self._save(
+                {
+                    "version": 1,
+                    "root": str(boundary),
+                    "session": self.session,
+                    "entries": [*entries, entry],
+                }
+            )
 
     def pending(self) -> tuple[Path, ...]:
         """Files a stopped change set still has to put back, if any."""
@@ -195,49 +264,60 @@ class FileJournal:
         return tuple((root / entry["path"]).resolve() for entry in data["entries"])
 
     def finish_all(self) -> None:
-        """Commit every pending entry in this change set."""
+        """Commit every pending entry in this change set.
 
-        self.path.unlink(missing_ok=True)
+        Another session's change set is left where it is: it is that
+        session's to finish, or a person's to recover.
+        """
+
+        with _locked(self.path):
+            data = self._load()
+            if data is None or data.get("session") != self.session:
+                return
+            self.path.unlink(missing_ok=True)
 
     def recover(self) -> Recovery:
         """Put back every pending entry, refusing if any file moved since."""
 
-        data = self._load()
-        if data is None:
-            raise FileJournalError(
-                f"Nothing to recover: no edit journal at {self.path}"
-            )
-        root = Path(data["root"]).resolve()
-        entries = data["entries"]
-        restored: list[Path] = []
-        for entry in reversed(entries):
-            target = (root / entry["path"]).resolve()
-            if target != root and root not in target.parents:
-                raise FileJournalError(f"Journal entry leaves its project: {target}")
-            existed = entry.get("existed", True)
-            if not existed:
-                if not target.exists():
+        with _locked(self.path):
+            data = self._load()
+            if data is None:
+                raise FileJournalError(
+                    f"Nothing to recover: no edit journal at {self.path}"
+                )
+            root = Path(data["root"]).resolve()
+            entries = data["entries"]
+            restored: list[Path] = []
+            for entry in reversed(entries):
+                target = (root / entry["path"]).resolve()
+                if target != root and root not in target.parents:
+                    raise FileJournalError(
+                        f"Journal entry leaves its project: {target}"
+                    )
+                existed = entry.get("existed", True)
+                if not existed:
+                    if not target.exists():
+                        continue
+                    current = _read(target)
+                    if current != entry["after"]:
+                        raise FileJournalError(
+                            f"{target} changed after the journal was written; refusing "
+                            "to remove it"
+                        )
+                    target.unlink()
+                    restored.append(target)
                     continue
                 current = _read(target)
+                if current == entry["before"]:
+                    continue
                 if current != entry["after"]:
                     raise FileJournalError(
-                        f"{target} changed after the journal was written; refusing "
-                        "to remove it"
+                        f"{target} changed after the journal was written; refusing to "
+                        "overwrite it"
                     )
-                target.unlink()
+                write_bytes_atomic(target, entry["before"].encode("utf-8"))
                 restored.append(target)
-                continue
-            current = _read(target)
-            if current == entry["before"]:
-                continue
-            if current != entry["after"]:
-                raise FileJournalError(
-                    f"{target} changed after the journal was written; refusing to "
-                    "overwrite it"
-                )
-            write_bytes_atomic(target, entry["before"].encode("utf-8"))
-            restored.append(target)
-        self.path.unlink(missing_ok=True)
-        return Recovery(
-            journal=self.path, paths=tuple(restored), rolled_back=bool(restored)
-        )
+            self.path.unlink(missing_ok=True)
+            return Recovery(
+                journal=self.path, paths=tuple(restored), rolled_back=bool(restored)
+            )
