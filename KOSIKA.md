@@ -85,7 +85,7 @@ The standard library:
 | Module | Exports |
 | --- | --- |
 | `std/text.kos` | `words_of(text)`, `chunks(text, size, over)`, `keywords(text, count)`, `likeness(a, b)`, `sentences(text)`, `shorten(text, most)`, `clean_answer(text)` |
-| `std/stats.kos` | `median(xs)`, `variance(xs)`, `deviation(xs)`, `percentile(xs, p)`, `normalized(xs)`, `zscores(xs)`, `correlation(xs, ys)` |
+| `std/stats.kos` | `median(xs)`, `variance(xs)`, `deviation(xs)`, `percentile(xs, p)`, `normalized(xs)`, `zscores(xs)`, `correlation(xs, ys)`, `mode(xs)`, `skew(xs)` |
 | `std/search.kos` | `Hit {index, score, text}`, `rank(question, texts, count)`, `best(question, texts)`: texts ranked by the words they share with a question, rare words counting for more (BM25), with no model |
 | `std/paths.kos` | `Link {from, to, cost}`, `Route {found, places, cost}`, `shortest(start, goal, links, estimates)`, `hops(start, goal, links)`: the cheapest way through a network of links, by A* search, `hops` counting links instead of distance; `estimates` says what each place still costs to the goal and must never overestimate, and an empty table is Dijkstra's |
 | `std/db.kos` | `column(columns, name)`, `cell(row, columns, name)`, `as_number(text)`, `grid_rows(columns, rows)`: reading a database answer's grid of text by column name, since a grid cannot say which cell is a number and which is absent |

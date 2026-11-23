@@ -9,10 +9,12 @@
 // normalized(xs)          each value scaled to 0 to 1
 // zscores(xs)             how many deviations each is from the mean
 // correlation(xs, ys)     how two lists move together, -1 to 1
+// mode(xs)                the value that appears most often, the smallest of a tie
+// skew(xs)                how lopsided the values are, null when they do not spread
 //
 // Every result is rounded to nine places, as the built-in methods are.
 
-export [median, variance, deviation, percentile, normalized, zscores, correlation]
+export [median, variance, deviation, percentile, normalized, zscores, correlation, mode, skew]
 
 fn std_round9(x: Number) -> Number {
   return (x * 1000000000).round() / 1000000000
@@ -81,4 +83,37 @@ fn correlation(xs: Number[], ys: Number[]) -> Number? {
   }
   if sx == 0 or sy == 0 { return null }
   return std_round9(both / (sx * sy).sqrt())
+}
+
+fn mode(xs: Number[]) -> Number? {
+  if xs.is_empty() { return null }
+  let sorted = xs.sort()
+  var best = sorted[0]
+  var most = 0
+  var run = 0
+  var last = sorted[0]
+  for x in sorted {
+    if x == last {
+      run += 1
+    } else {
+      run = 1
+      last = x
+    }
+    if run > most {
+      most = run
+      best = x
+    }
+  }
+  return best
+}
+
+fn skew(xs: Number[]) -> Number? {
+  let spread = deviation(xs)
+  if not spread.exists() { return null }
+  if spread.value() == 0 { return null }
+  let mean = xs.sum() / xs.length()
+  var total = 0
+  for x in xs { total += (x - mean) * (x - mean) * (x - mean) }
+  let cube = spread.value() * spread.value() * spread.value()
+  return std_round9(total / xs.length() / cube)
 }

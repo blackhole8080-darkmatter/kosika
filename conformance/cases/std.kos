@@ -22,6 +22,10 @@ test "the standard library" {
   expect percentile([1, 2, 3, 4, 5], 50).or(0) == 3
   expect normalized([10, 20, 30]) == [0, 0.5, 1]
   expect correlation([1, 2, 3], [2, 4, 6]).or(0) == 1
+  expect mode([1, 2, 2, 3]).or(0) == 2
+  expect mode([4, 2, 4, 2, 9]).or(0) == 2
+  expect skew([1, 1, 1, 4]).or(0) == 1.154700538
+  expect skew([1, 2, 3]).or(0) == 0
   hits = rank("how do I reset my password", ["Billing questions and invoices", "Reset your password from the login page", "Password rules for new accounts"], 2)
   expect hits[0].index == 1
   expect hits.length() == 2
@@ -45,6 +49,10 @@ test "numbers that do not fit the rules" {
   expect zscores([1, 1, 1]) == [0, 0, 0]
   expect not correlation([1], [2]).exists()
   expect percentile([10], 90).or(0) == 10
+  expect not mode([]).exists()
+  expect not skew([]).exists()
+  expect not skew([2, 2, 2]).exists()
+  expect not skew([3]).exists()
 }
 
 test "a ranking keeps the earlier of two equal texts first" {
