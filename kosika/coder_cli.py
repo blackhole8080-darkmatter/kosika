@@ -43,6 +43,7 @@ from .ast import Program
 from .checker import check
 from .durable import ApprovalPending, ExecutionSession
 from .edit import apply_edit, plan_body_edit, plan_edit
+from .file_journal import FileJournal
 from .model import ModelProvider
 from .parser import parse
 from .runtime import run
@@ -407,7 +408,7 @@ def _line_number(value: Any, name: str) -> int:
 
 
 def splice_tool(
-    folder: Path, name: str
+    folder: Path, name: str, journal: FileJournal | None = None
 ) -> Callable[[Any, dict[str, Any]], dict[str, Any]]:
     """Host-bound typed splice, validated by kosika.edit before it writes."""
 
@@ -432,6 +433,8 @@ def splice_tool(
             preview = plan_edit(target, start, end, text, root=root)
         else:  # pragma: no cover - only the two declarations are bound
             raise CoderError(f"unknown splice tool {name!r}")
+        if journal is not None:
+            journal.record(preview)
         apply_edit(preview)
         return {
             "path": path,
@@ -453,6 +456,10 @@ class Coder:
     write: Callable[[str], None]
     declared: tuple[str, ...] = ALL_TOOLS
     log: Path | None = None
+    #: The write-ahead journal for splices in this session. A turn that fails
+    #: leaves its entries pending, so `kosika edit recover` can put every file
+    #: back before the next plan is approved.
+    journal: FileJournal | None = None
     index: coder_context.Index | None = None
     history: list[tuple[str, str]] = field(default_factory=list)
     #: Every tool call of the session, in order.
@@ -480,16 +487,47 @@ class Coder:
             raise CoderError(f"{self.folder} is not a folder")
         if self.index is None:
             self.index = index_of(self.folder)
+        if self.journal is None and WRITE_TOOLS.intersection(self.declared):
+            self.journal = FileJournal(
+                self.folder / ".kosika" / "edit" / "journal.json",
+                root=self.folder,
+            )
         self.built = program(self.declared)
         self.tools = dict(self.tools)
+        if self.journal is not None and "write_file" in self.tools:
+            self.tools["write_file"] = self._journaled_write(self.tools["write_file"])
         for name in ("splice_body", "splice_lines"):
             if name in self.declared and name not in self.tools:
-                self.tools[name] = splice_tool(self.folder, name)
+                self.tools[name] = splice_tool(self.folder, name, self.journal)
         self.tools = {
             name: self._logged(name, call) for name, call in self.tools.items()
         }
 
     # -- what happened -------------------------------------------------
+
+    def _journaled_write(self, call: Any) -> Any:
+        """Record a whole-file write before the system tool makes it."""
+
+        def wrapped(tool: Any, arguments: dict[str, Any]) -> Any:
+            path = arguments.get("path")
+            text = arguments.get("text")
+            if (
+                self.journal is None
+                or not isinstance(path, str)
+                or not isinstance(text, str)
+            ):
+                return call(tool, arguments)
+            target = _inside(self.folder, path)
+            try:
+                before = target.read_bytes().decode("utf-8")
+            except FileNotFoundError:
+                before = None
+            except (OSError, UnicodeDecodeError) as exc:
+                raise CoderError(f"cannot journal {path}: {exc}") from exc
+            self.journal.record_text(target, before, text)
+            return call(tool, arguments)
+
+        return wrapped
 
     def _record(self, entry: dict[str, Any]) -> None:
         if self.log is None:
@@ -602,6 +640,15 @@ class Coder:
                 "no model is granted: start me with --model NAME (and "
                 "--model-url), or --model-fixture FILE. The commands still work."
             )
+        if self.journal is not None:
+            waiting = self.journal.pending()
+            if waiting:
+                shown = ", ".join(str(path) for path in waiting)
+                raise CoderError(
+                    "An earlier change was interrupted, so it is still in the "
+                    f"journal: {shown}. Run `kosika edit recover` before starting "
+                    "another change."
+                )
         inputs = {"ask": {"text": text}}
         with tempfile.TemporaryDirectory(prefix="kosika-coder-") as scratch:
             journal = Path(scratch) / "turn.sqlite"
@@ -620,7 +667,10 @@ class Coder:
                         tool_bindings=dict(self.tools),
                         session=session,
                     )
-                    return _answer_text(result)
+                    answer = _answer_text(result)
+                    if self.journal is not None:
+                        self.journal.finish_all()
+                    return answer
                 except ApprovalPending as pending:
                     request = dict(pending.request)
                     if not self.approve(request):

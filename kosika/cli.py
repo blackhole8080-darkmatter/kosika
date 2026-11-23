@@ -1397,6 +1397,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write the file after all checks pass; default is preview only.",
     )
     edit_parser.add_argument(
+        "--journal",
+        type=Path,
+        default=None,
+        help="Journal file for --apply or recover; default is .kosika/edit/journal.json beside the project.",
+    )
+    edit_parser.add_argument(
         "--json", action="store_true", help="Machine-readable preview."
     )
     gate_parser = subparsers.add_parser(
@@ -4891,8 +4897,22 @@ def main() -> int:
     if args.command == "edit":
         from .edit import EditError, apply_edit, plan_body_edit, plan_edit
         from .edit import to_text as edit_to_text
+        from .file_journal import FileJournal, FileJournalError, default_journal
 
         try:
+            if (
+                str(args.path) == "recover"
+                and args.lines is None
+                and args.body is None
+            ):
+                report = FileJournal(
+                    args.journal or default_journal(Path.cwd())
+                ).recover()
+                if args.json:
+                    print(json.dumps(report.to_dict(), indent=2))
+                else:
+                    print(report.to_text())
+                return 0
             if (args.lines is None) == (args.body is None):
                 raise EditError("Give exactly one of --lines or --body")
             if args.text is not None and args.text_file is not None:
@@ -4937,8 +4957,15 @@ def main() -> int:
                     expected=expected,
                 )
             if args.apply:
+                journal = (
+                    FileJournal(args.journal)
+                    if args.journal is not None
+                    else FileJournal.beside(preview.path)
+                )
+                journal.record(preview)
                 apply_edit(preview)
-        except (EditError, OSError, UnicodeError) as exc:
+                journal.finish(preview)
+        except (FileJournalError, EditError, OSError, UnicodeError) as exc:
             print(f"Not edited: {exc}", file=sys.stderr)
             return 2
         if args.json:

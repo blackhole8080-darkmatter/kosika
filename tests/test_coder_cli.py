@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from kosika.agent import AgentLoopError
 from kosika.coder_cli import (
     ALL_TOOLS,
     NO_CLOSING_WORDS,
@@ -185,6 +186,7 @@ def test_one_turn_writes_the_file_it_was_asked_for(tmp_path: Path) -> None:
     assert entry["tool"] == "write_file"
     assert entry["ok"] is True
     assert "greet.py" in entry["arguments"]
+    assert not (tmp_path / ".kosika" / "edit" / "journal.json").exists()
 
 
 def test_a_turn_splices_a_top_level_body(tmp_path: Path) -> None:
@@ -259,6 +261,75 @@ def test_a_turn_splices_an_exact_line_span(tmp_path: Path) -> None:
     assert "what happened: splice_lines main.kos" in said
     assert coder.last_done == ["splice_lines main.kos"]
     assert '"bye"' in path.read_text(encoding="utf-8")
+
+
+def test_a_successful_turn_closes_its_edit_journal(tmp_path: Path) -> None:
+    path = tmp_path / "main.kos"
+    path.write_bytes(
+        b"record Out { text: Text }\n\n"
+        b'fn greet() -> Out {\n  return {text: "hi"}\n}\n\n'
+        b"workflow main() -> Out {\n  out = greet()\n}\n"
+    )
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1",
+                    "splice_body",
+                    {
+                        "path": "main.kos",
+                        "declaration": "greet",
+                        "text": '  return {text: "bye"}',
+                    },
+                ),
+            )
+        ),
+        ModelResponse(content=json.dumps({"text": "Changed greet."})),
+    ]
+    coder = coder_for(tmp_path, responses)
+
+    finished, _ = run_prompt(coder, "change the greeting")
+
+    assert finished is True
+    assert not (tmp_path / ".kosika" / "edit" / "journal.json").exists()
+
+
+def test_an_interrupted_turn_leaves_its_edits_recoverable(tmp_path: Path) -> None:
+    path = tmp_path / "main.kos"
+    path.write_bytes(
+        b"record Out { text: Text }\n\n"
+        b'fn greet() -> Out {\n  return {text: "hi"}\n}\n\n'
+        b"workflow main() -> Out {\n  out = greet()\n}\n"
+    )
+    responses = [
+        ModelResponse(
+            tool_calls=(
+                ModelToolCall(
+                    "1",
+                    "splice_body",
+                    {
+                        "path": "main.kos",
+                        "declaration": "greet",
+                        "text": '  return {text: "bye"}',
+                    },
+                ),
+            )
+        ),
+        ModelResponse(tool_calls=(ModelToolCall("2", "not_a_tool", {}),)),
+    ]
+    coder = coder_for(tmp_path, responses)
+
+    with pytest.raises(AgentLoopError):
+        coder.ask("change the greeting")
+
+    assert '"bye"' in path.read_text(encoding="utf-8")
+    assert coder.journal is not None
+    assert coder.journal.path.exists()
+    with pytest.raises(CoderError, match="interrupted"):
+        coder.ask("try again")
+
+    coder.journal.recover()
+    assert '"hi"' in path.read_text(encoding="utf-8")
 
 
 def test_a_refused_action_leaves_the_folder_as_it_was(tmp_path: Path) -> None:
