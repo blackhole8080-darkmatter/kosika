@@ -2736,16 +2736,19 @@ def _run_workflow(
                     declaration: ToolDecl, values: dict[str, Any]
                 ) -> Any:
                     if declaration.name in host_tools:
-                        return host_tools[declaration.name](declaration, values)
-                    outcome, _ = _call_declared_tool(
-                        declaration,
-                        values,
-                        schema_for_tool_input(program, declaration.input),
-                        schema_for_type(program, declaration.output),
-                        mcp_commands,
-                        manifest,
-                    )
-                    return outcome
+                        outcome = host_tools[declaration.name](declaration, values)
+                    else:
+                        outcome, _ = _call_declared_tool(
+                            declaration,
+                            values,
+                            schema_for_tool_input(program, declaration.input),
+                            schema_for_type(program, declaration.output),
+                            mcp_commands,
+                            manifest,
+                        )
+                    # A tool's answer reaches the agent here, so a set in it is
+                    # made a set before the agent reads it.
+                    return conform(program, outcome, declaration.output)
 
                 # A host that knows more about a tool than its declaration
                 # says, as with an MCP server's own description, may say so.
@@ -2778,6 +2781,8 @@ def _run_workflow(
                     skills_text(picked) if picked is not None else "",
                     review_agent_plan if plans else None,
                 )
+                # An agent's answer enters here, so a set in it is made a set.
+                result = conform(program, result, step_output)
                 if takes_did(output_schema):
                     # What the agent changed is written by the runtime, from
                     # what ran, never by the model: a model will say it wrote
@@ -2868,6 +2873,11 @@ def _run_workflow(
                     if known is not None:
                         try:
                             validate(known["answer"], output_schema)
+                            # A kept answer was written before sets were made
+                            # on entry, so it is made one here too.
+                            known["answer"] = conform(
+                                program, known["answer"], step_output
+                            )
                         except ValueError:
                             known = None
                 if known is not None and step.verify is not None:
@@ -2970,6 +2980,9 @@ def _run_workflow(
                         manifest,
                     )
                 validate(outcome, output_schema)
+                # A set in a tool's answer is only checked as an array, so it
+                # is made the set its type promises as it enters.
+                outcome = conform(program, outcome, step_output)
                 result = cast(dict[str, Any], outcome)
                 events.append(
                     _event(

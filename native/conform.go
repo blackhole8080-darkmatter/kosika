@@ -3,8 +3,9 @@ package main
 // conform gives a value as its declared type keeps it: every set sorted, its
 // items once each, so items() and length() say what the type promised.
 // A set written in a program is kept that way by construction; one that
-// arrives in a model's answer or a workflow input is only checked as an
-// array, and is made a set here, as it enters (kosika/sets.py).
+// arrives from outside -- a model's answer, a tool's, an agent's, a kept
+// lesson, a workflow input -- is only checked as an array, and is made a set
+// here, as it enters (kosika/sets.py).
 
 import "strings"
 

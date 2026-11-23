@@ -251,12 +251,11 @@ def set_of(items: Iterable[Any]) -> list[Any]:
 def _set_has(items: list[Any], item: Any) -> bool:
     """Membership that is right whatever order the value arrived in.
 
-    A set built here is kept in one order, and one that arrives in a model's
-    answer or a workflow input is made one as it enters (`kosika/sets.py`), so
-    a binary search finds what is there in O(log n). A value from anywhere
-    else -- a tool's answer, a stored lesson -- was only checked as an array,
-    and its order is whatever the source said: a miss in that order is not
-    proof of absence, and only then does this fall back to every element.
+    A set built here is kept in one order, and one that arrives from outside
+    is made one as it enters (`kosika/sets.py`), so a binary search finds what
+    is there in O(log n). The walk cannot name a shape it does not match, and
+    such a value keeps the order its source gave it: a miss is not proof of
+    absence, and only then does this fall back to every element.
     """
 
     low, high = 0, len(items)

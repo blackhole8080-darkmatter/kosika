@@ -249,7 +249,7 @@ func (r *run) changeOutcome(tool *ToolDecl, arguments *Record) Value {
 		outcome = mockTool(tool)
 	}
 	r.validate(outcome, tool.Output, "$")
-	return outcome
+	return r.conform(outcome, tool.Output)
 }
 
 // remembered is what was kept under a scope beside the steps.

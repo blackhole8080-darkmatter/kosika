@@ -129,11 +129,11 @@ parameter     = identifier ":" type ;
   in one order — `false` before `true`, numbers by value, text by its
   characters. `#{...}` writes one, and an empty `#{}` takes its element type
   from where it is stored or passed. `items()` gives the elements as a `T[]`.
-  A set that arrives from outside — in a model's answer, or in a workflow's
-  input — is checked as an array and made a set as it enters, so `items()` and
-  `length()` still say what the type promised. A set is not interchangeable
-  with an array: `==` between the two is a check error, not a comparison of
-  the elements.
+  A set that arrives from outside — in a model's, tool's or agent's answer, in
+  a kept lesson, or in a workflow's input — is checked as an array and made a
+  set as it enters, so `items()` and `length()` still say what the type
+  promised. A set is not interchangeable with an array: `==` between the two
+  is a check error, not a comparison of the elements.
 - `T?` is an optional `T`: either a `T` or `null`. A `T` or `null` may be
   stored where `T?` is expected, never the reverse. A type is optional at most
   once, and `Null?` is not a type. In JSON an optional field is still required

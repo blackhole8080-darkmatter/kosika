@@ -1,9 +1,9 @@
 """A set that arrives from outside is made the set the language keeps.
 
 A set written in a program is sorted and unique by construction, so `items()`
-and `length()` say what its type promised. One that arrives in a model's answer
-or a workflow's input has only been checked as an array, so it is made one
-here, as it enters.
+and `length()` say what its type promised. One that arrives from outside -- a
+model's answer, a tool's, an agent's, a kept lesson, a workflow's input -- has
+only been checked as an array, so it is made one here, as it enters.
 """
 
 from __future__ import annotations
@@ -45,16 +45,12 @@ def conform(program: Program, value: Any, type_name: str) -> Any:
         return set_of(value) if isinstance(value, list) else value
     if type_name.endswith("?"):
         return None if value is None else conform(program, value, type_name[:-1])
-    if type_name.endswith("[]"):
+    if type_name.endswith("[]") and isinstance(value, list):
         element = type_name[:-2]
-        if isinstance(value, list):
-            return [conform(program, item, element) for item in value]
-        return value
-    if type_name.endswith("{}"):
+        return [conform(program, item, element) for item in value]
+    if type_name.endswith("{}") and isinstance(value, dict):
         element = type_name[:-2]
-        if isinstance(value, dict):
-            return {key: conform(program, item, element) for key, item in value.items()}
-        return value
+        return {key: conform(program, item, element) for key, item in value.items()}
     if not isinstance(value, dict):
         return value
     fields = _field_types(program, type_name, value)

@@ -629,6 +629,9 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 			first.set("evidence", model.Evidence)
 		}
 		if learned, how := r.learned(model, arguments); learned != nil {
+			// A kept answer was written before sets were made on entry, so it
+			// is made one here too.
+			learned = r.conform(learned, model.Output)
 			// Recorded as the model's answer would be, so the run replays the
 			// same; `learned` says where it came from.
 			return learned, []Value{first, event("model_return", "model", model.Name, "result", learned,
@@ -792,7 +795,9 @@ func (r *run) tool(tool *ToolDecl, arguments map[string]Value) Value {
 		r.note.transport = "mock"
 	}
 	r.validate(outcome, tool.Output, "$")
-	return outcome
+	// A set in a tool's answer is only checked as an array, so it is made
+	// the set its type promises as it enters.
+	return r.conform(outcome, tool.Output)
 }
 
 // model asks a model step's model, with its votes and escalation, as
@@ -1325,6 +1330,8 @@ func (r *run) agent(agent *AgentDecl, arguments map[string]Value) Value {
 			if problem := r.problem(answer, model.Output, "$"); problem != "" {
 				runFail("Invalid structured agent output: " + problem)
 			}
+			// An agent's answer enters here, so a set in it is made a set.
+			answer = r.conform(answer, model.Output)
 			record, ok := answer.(*Record)
 			if !ok {
 				runFail("Structured agent output must be a JSON object")
@@ -1421,7 +1428,9 @@ func (r *run) agent(agent *AgentDecl, arguments map[string]Value) Value {
 					if problem := r.problem(outcome, declared.Output, "$"); problem != "" {
 						runFail(fmt.Sprintf("Invalid result from model tool %s: %s", pyRepr(declared.Name), problem))
 					}
-					result = outcome
+					// A tool's answer reaches the agent here, so a set in it is
+					// made a set before the agent reads it.
+					result = r.conform(outcome, declared.Output)
 				}
 			}
 			messages = append(messages, chatMessage{Role: "tool", Name: item.call.Name, ToolCallID: item.call.ID, Content: pyJSON(result, true)})

@@ -339,6 +339,29 @@ test "sets" {
             checked(source),
         )
 
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_a_set_with_a_wrong_typed_element_is_refused_in_both_engines(
+        self,
+    ) -> None:
+        program = parse(ARRIVING)
+        check(program)
+        with self.assertRaises(ValueError) as refused:
+            run_workflow(program, "main", None, inputs={"seen": {"tags": ["a", 3]}})
+        said = str(refused.exception)
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "arriving.kos"
+            source.write_text(ARRIVING, encoding="utf-8")
+            given = Path(folder) / "seen.json"
+            given.write_text(json.dumps({"seen": {"tags": ["a", 3]}}), encoding="utf-8")
+            ran = subprocess.run(
+                [NATIVE, "run", str(source), "--input", str(given)],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+            )
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn(said, ran.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
