@@ -90,6 +90,7 @@ from .schema import (
     schemas_equal,
     validate,
 )
+from .sets import conform
 from .skills import (
     SkillCatalog,
     choose_question,
@@ -1844,6 +1845,11 @@ def _run_workflow(
         validate(
             environment[parameter.name], schema_for_record(program, parameter.type_name)
         )
+        # A set in an input is only checked as an array, so it is made the
+        # set its type promises here, as it enters.
+        environment[parameter.name] = conform(
+            program, environment[parameter.name], parameter.type_name
+        )
     json.dumps(environment, allow_nan=False)
     if session is not None and not _scope:
         session.bind(
@@ -2043,7 +2049,7 @@ def _run_workflow(
             else None
         )
         try:
-            return _ask_with_votes(
+            answer, note = _ask_with_votes(
                 [
                     (providers[voter.provider or voter.name], voter)
                     for voter in (
@@ -2072,10 +2078,13 @@ def _run_workflow(
                 verify_answer=judge,
                 mind=_control.mind,
             )
-            return answer, {
+            note = {
                 **reply,
                 "escalated": {"to": member.escalate, "because": str(refused)[:500]},
             }
+        # A set the model answered as an array is made the set its field's
+        # type promises, so the step's own methods tell the truth.
+        return conform(program, answer, asked.output), note
 
     def begin_together(first: Step) -> None:
         """Start the slow calls of one `parallel` block at the same time.

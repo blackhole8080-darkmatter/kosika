@@ -51,11 +51,12 @@ func compareSetValues(a, b Value) int {
 
 // setHas answers membership whatever order the value arrived in.
 //
-// A set built here is kept in one order, so a binary search finds what is
-// there in O(log n). A set that arrived from a model-filled record field or
-// a workflow input was only checked as an array, so its order is whatever the
-// source said: a miss in that order is not proof of absence, and only then
-// does this fall back to looking at every element.
+// A set built here is kept in one order, and one that arrives in a model's
+// answer or a workflow input is made one as it enters (conform), so a binary
+// search finds what is there in O(log n). A value from anywhere else — a
+// tool's answer, a stored lesson — was only checked as an array, and its
+// order is whatever the source said: a miss in that order is not proof of
+// absence, and only then does this fall back to looking at every element.
 func setHas(items []Value, item Value) bool {
 	at := sort.Search(len(items), func(i int) bool {
 		return compareSetValues(items[i], item) >= 0

@@ -272,8 +272,11 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 	environment := newScope(nil)
 	recorded := newRecord()
 	for _, param := range workflow.Params {
-		environment.vars[param.Name] = inputs[param.Name]
-		recorded.set(param.Name, inputs[param.Name])
+		// A set in an input is only checked as an array, so it is made the
+		// set its type promises here, as it enters.
+		kept := r.conform(inputs[param.Name], param.Type)
+		environment.vars[param.Name] = kept
+		recorded.set(param.Name, kept)
 	}
 	events := []Value{}
 	if r.traced {
@@ -1142,7 +1145,9 @@ func (r *run) askOnce(model *ModelDecl, bound string, arguments map[string]Value
 		}
 		if problem == "" {
 			note.content = response.Content
-			return answer, note
+			// A set the model answered as an array is made the set its
+			// field's type promises.
+			return r.conform(answer, model.Output), note
 		}
 		if rejected >= retries {
 			runFail(problem)
@@ -1725,6 +1730,20 @@ func (r *run) problem(value Value, typeName, path string) string {
 		}
 		for i, item := range items {
 			if problem := r.problem(item, typeName[:len(typeName)-2], fmt.Sprintf("%s[%d]", path, i)); problem != "" {
+				return problem
+			}
+		}
+		return ""
+	}
+	if strings.HasSuffix(typeName, "#") {
+		// A set arrives as an array: the reference checks it by the schema
+		// a set has, which is an array of its element type.
+		items, ok := value.([]Value)
+		if !ok {
+			return fmt.Sprintf("%s: expected array, got %s", path, pyTypeName(value))
+		}
+		for i, item := range items {
+			if problem := r.problem(item, typeName[:len(typeName)-1], fmt.Sprintf("%s[%d]", path, i)); problem != "" {
 				return problem
 			}
 		}

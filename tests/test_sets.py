@@ -2,15 +2,68 @@
 
 from __future__ import annotations
 
+import ast
+import json
+import os
+import shutil
+import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from kosika.builtin_methods import call, resolve_for_value
 from kosika.checker import CheckError, check
+from kosika.model import ModelResponse, ScriptedModelProvider
 from kosika.parser import parse
 from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
+
+# The native engine, when this machine has one, so an arriving set is proved
+# to be one in both.
+NATIVE = os.environ.get("KOSIKA_NATIVE") or shutil.which("kosika-native")
+
+#: A set arrives from outside as an array: a workflow input here.
+ARRIVING = """
+record Seen {
+  tags: Text#
+}
+
+fn same(seen: Seen) -> Seen {
+  return seen
+}
+
+workflow main(seen: Seen) -> Seen {
+  out = same(seen)
+}
+"""
+
+#: A set arrives from outside as an array: a model's answer here.
+ANSWERED = """
+record Request {
+  text: Text
+}
+
+record Answer {
+  tags: Text#
+  extra: Text#
+}
+
+model sorter {
+  input: Request
+  output: Answer
+}
+
+workflow main(request: Request) -> Answer {
+  answer = use_model sorter(text: request.text)
+}
+"""
+
+#: What the model says: two sets written as arrays, with repeats and out of
+#: their one order.
+ANSWER = {"tags": ["b", "a", "b"], "extra": ["y", "x", "x"]}
+KEPT = {"tags": ["a", "b"], "extra": ["x", "y"]}
 
 
 def checked(source: str) -> str:
@@ -91,8 +144,8 @@ fn all_tags(name: Text) -> Text# ensures result.has(name) {
         self.assertIn("1 passed, 0 failed", run(source))
 
     def test_membership_is_right_for_a_set_that_arrived_out_of_order(self) -> None:
-        # A set from a workflow input is only checked as an array, so its
-        # elements are in whatever order the input gave.
+        # A set from a workflow input is made a set as it enters; membership
+        # is right about it either way.
         source = """
 record Request {
   tags: Text#
@@ -135,6 +188,108 @@ workflow main(request: Request) -> Answer {
         self.assertTrue(call(has, arrived, {"item": "alpha"}))
         self.assertTrue(call(has, arrived, {"item": "gamma"}))
         self.assertFalse(call(has, arrived, {"item": "omega"}))
+
+    def test_a_set_from_a_workflow_input_is_put_in_its_one_order(self) -> None:
+        program = parse(ARRIVING)
+        check(program)
+        result = run_workflow(
+            program, "main", None, inputs={"seen": {"tags": ["b", "a", "b"]}}
+        )
+        self.assertEqual(result, {"tags": ["a", "b"]})
+
+    def test_a_set_from_a_model_answer_is_put_in_its_one_order(self) -> None:
+        program = parse(ANSWERED)
+        check(program)
+        result = run_workflow(
+            program,
+            "main",
+            None,
+            inputs={"request": {"text": "sort these"}},
+            model_bindings={
+                "sorter": ScriptedModelProvider(
+                    [ModelResponse(content=json.dumps(ANSWER))]
+                )
+            },
+        )
+        self.assertEqual(result, KEPT)
+
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_the_native_engine_puts_an_input_set_in_its_one_order(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "arriving.kos"
+            program.write_text(ARRIVING, encoding="utf-8")
+            given = Path(folder) / "seen.json"
+            given.write_text(
+                json.dumps({"seen": {"tags": ["b", "a", "b"]}}), encoding="utf-8"
+            )
+            ran = subprocess.run(
+                [NATIVE, "run", str(program), "--input", str(given)],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(
+            ast.literal_eval(ran.stdout.splitlines()[0]), {"tags": ["a", "b"]}
+        )
+
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_the_native_engine_puts_a_model_set_in_its_one_order(self) -> None:
+        class Sorted(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802 - the http.server name
+                self.rfile.read(int(self.headers["Content-Length"]))
+                answer = {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": json.dumps(ANSWER),
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ]
+                }
+                data = json.dumps(answer).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Sorted)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                program = Path(folder) / "answered.kos"
+                program.write_text(ANSWERED, encoding="utf-8")
+                given = Path(folder) / "request.json"
+                given.write_text(
+                    json.dumps({"request": {"text": "sort these"}}), encoding="utf-8"
+                )
+                ran = subprocess.run(
+                    [
+                        NATIVE,
+                        "run",
+                        str(program),
+                        "--input",
+                        str(given),
+                        "--model",
+                        "gpt",
+                        "--model-url",
+                        f"http://127.0.0.1:{server.server_address[1]}/v1",
+                    ],
+                    cwd=folder,
+                    capture_output=True,
+                    text=True,
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ast.literal_eval(ran.stdout.splitlines()[0]), KEPT)
 
     def test_a_set_of_numbers_orders_by_value_not_by_text(self) -> None:
         source = passing("  expect #{10, 2, 1}.items() == [1, 2, 10]")
