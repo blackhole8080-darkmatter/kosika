@@ -101,12 +101,6 @@ def trace_events(trace: Path) -> list[dict[str, Any]]:
     ]
 
 
-def fell_back_events(trace: Path) -> list[dict[str, Any]]:
-    return [
-        event for event in trace_events(trace) if event.get("event") == "step_fell_back"
-    ]
-
-
 def answer(note: str) -> ModelResponse:
     return ModelResponse(content=json.dumps({"ok": True, "note": note}))
 
@@ -130,11 +124,7 @@ class ProviderFallbackTests(unittest.TestCase):
                 trace,
                 model_bindings={"scribe": ControlledProvider(Refusing())},
             )
-            events = [
-                json.loads(line)
-                for line in trace.read_text(encoding="utf-8").splitlines()
-                if line.strip()
-            ]
+            events = trace_events(trace)
         return got, events
 
     def test_the_fallback_still_answers(self) -> None:
@@ -219,19 +209,14 @@ class ProviderFallbackTests(unittest.TestCase):
             self.assertIn("by code", second.stdout)
             # The resumed run says why the step fell back, in the provider's
             # own words: the journal kept them.
-            self.assertEqual(
-                fell_back_events(folder / "first.jsonl"),
-                fell_back_events(folder / "resumed.jsonl"),
-            )
-            self.assertEqual(
-                [event["step"] for event in fell_back_events(folder / "resumed.jsonl")],
-                ["answer"],
-            )
+            first_events = trace_events(folder / "first.jsonl")
+            resumed_events = trace_events(folder / "resumed.jsonl")
+            fresh = [e for e in first_events if e.get("event") == "step_fell_back"]
+            resumed = [e for e in resumed_events if e.get("event") == "step_fell_back"]
+            self.assertEqual(resumed, fresh)
+            self.assertEqual([event["step"] for event in resumed], ["answer"])
             # The reference reads the native trace it left, reason and all.
-            self.assertEqual(
-                replay_events(trace_events(folder / "resumed.jsonl"))["note"],
-                "by code",
-            )
+            self.assertEqual(replay_events(resumed_events)["note"], "by code")
             replayed = subprocess.run(
                 [NATIVE, "replay", str(folder / "resumed.jsonl")],
                 capture_output=True,
@@ -241,42 +226,44 @@ class ProviderFallbackTests(unittest.TestCase):
 
     def resumed_after_a_provider_stop(
         self,
-    ) -> tuple[dict[str, Any], list[dict[str, Any]], ScriptedModelProvider, dict]:
+    ) -> tuple[
+        dict[str, Any],
+        list[dict[str, Any]],
+        ScriptedModelProvider,
+        dict[tuple[str, ...], str],
+    ]:
         """Run until `kept` falls back, then resume from its journal: the
         answer, the resumed run's trace, the model `kept` would ask, and what
         the first run left in the journal."""
 
         program = parse(SESSION_SOURCE)
         check(program)
-        journal = Path(tempfile.mkdtemp()) / "run.sqlite"
-        first = CrashingSession(str(journal), binding_id="provider-fallback")
-        with self.assertRaises(RuntimeError):
-            run(
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Path(folder) / "run.sqlite"
+            first = CrashingSession(str(journal), binding_id="provider-fallback")
+            with self.assertRaises(RuntimeError):
+                run(
+                    program,
+                    "main",
+                    None,
+                    inputs={"claim": {"text": "a claim"}},
+                    model_bindings={"writer": stopped(), "second": stopped()},
+                    session=first,
+                )
+            states = {tuple(row["step"]): row["state"] for row in first.inspect()}
+
+            again = ScriptedModelProvider([answer("a model answer")])
+            later = ScriptedModelProvider([answer("the second answer")])
+            trace = Path(folder) / "resumed.jsonl"
+            out = run(
                 program,
                 "main",
-                None,
+                trace,
                 inputs={"claim": {"text": "a claim"}},
-                model_bindings={"writer": stopped(), "second": stopped()},
-                session=first,
+                model_bindings={"writer": again, "second": later},
+                session=ExecutionSession(str(journal), binding_id="provider-fallback"),
             )
-        states = {tuple(row["step"]): row["state"] for row in first.inspect()}
-
-        again = ScriptedModelProvider([answer("a model answer")])
-        later = ScriptedModelProvider([answer("the second answer")])
-        trace = Path(tempfile.mkdtemp()) / "resumed.jsonl"
-        out = run(
-            program,
-            "main",
-            trace,
-            inputs={"claim": {"text": "a claim"}},
-            model_bindings={"writer": again, "second": later},
-            session=ExecutionSession(str(journal), binding_id="provider-fallback"),
-        )
-        events = [
-            json.loads(line)
-            for line in trace.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+            events = trace_events(trace)
         return out, events, again, states
 
     def test_a_resumed_run_keeps_the_step_whose_model_failed(self) -> None:
