@@ -101,7 +101,16 @@ def default_journal(file: str | Path) -> Path:
     """
 
     wanted = Path(file)
-    folder = wanted.parent if wanted.is_file() else Path.cwd()
+    if wanted.is_file():
+        folder = wanted.parent
+    else:
+        folder = Path.cwd()
+        # A coder can keep its own journal below a project folder. When that
+        # local journal is the one waiting, recovering from that folder means
+        # this file, not the enclosing project's journal.
+        local = folder / ".kosika" / "edit" / "journal.json"
+        if local.is_file():
+            return local
     root = _nearest_project_root(folder)
     return root / ".kosika" / "edit" / "journal.json"
 

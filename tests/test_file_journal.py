@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from kosika.edit import apply_edit, plan_edit
-from kosika.file_journal import FileJournal, FileJournalError
+from kosika.file_journal import FileJournal, FileJournalError, default_journal
 
 SOURCE = """record Out { text: Text }
 
@@ -88,6 +88,17 @@ def test_record_refuses_a_file_changed_after_the_preview(tmp_path: Path) -> None
         FileJournal.beside(path).record(preview)
 
     assert not (tmp_path / ".kosika" / "edit" / "journal.json").exists()
+
+
+def test_recover_in_a_coder_folder_finds_its_local_journal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / ".kosika" / "edit" / "journal.json"
+    local.parent.mkdir(parents=True)
+    local.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert default_journal(Path.cwd()) == local
 
 
 def test_a_new_file_is_removed_when_its_write_is_recovered(tmp_path: Path) -> None:
