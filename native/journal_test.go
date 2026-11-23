@@ -160,6 +160,89 @@ func TestALiveRunIsStillRefused(t *testing.T) {
 	}
 }
 
+// blockWrites makes a record's next write fail, as a machine that stops in
+// the middle of writing it does. The record itself is left as it was.
+func blockWrites(t *testing.T, path string) func() {
+	t.Helper()
+	blocked := path + ".writing"
+	if err := os.MkdirAll(blocked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.RemoveAll(blocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The step is written down before its claim: a machine that stops between
+// the two must leave a step a person can reconcile, not an approval used for
+// a step the journal never began.
+func TestACrashBeforeTheClaimLeavesTheStepReconcileable(t *testing.T) {
+	run := boundJournal(t)
+	scope := []string{"main", "write"}
+	arguments := newRecord()
+	arguments.set("text", "approved")
+	action := askForApproval(t, run, scope, "save", arguments)
+	run.approvals = []approvalRecord{{run.planHash, action, "tester", ""}}
+	unblock := blockWrites(t, run.ledgerPath())
+	if code := stopCode(t, func() { run.start(scope, "save", arguments) }); code != "journal_invalid" {
+		t.Fatalf("code = %q, want journal_invalid", code)
+	}
+	unblock()
+
+	if state := stepState(t, run, scope); state != "started" {
+		t.Fatalf("state = %q, want the step written down as started", state)
+	}
+	if _, exists := readJSONFile(run.ledgerPath()); exists {
+		t.Fatal("a stopped claim left a ledger behind")
+	}
+	// The next run does not find an approval already used: it sees a step
+	// that began, which a person can reconcile.
+	if code := stopCode(t, func() { run.cached(scope, arguments) }); code != "uncertain_outcome" {
+		t.Fatalf("code = %q, want uncertain_outcome", code)
+	}
+	if _, problem := run.reconcile(scope); problem != "" {
+		t.Fatalf("reconcile failed: %s", problem)
+	}
+}
+
+// The answer is written down before the ledger is closed: a machine that
+// stops between the two must leave a step whose result is known, not one
+// whose outcome is uncertain.
+func TestACrashBeforeTheLedgerClosesKeepsTheStepsAnswer(t *testing.T) {
+	run := boundJournal(t)
+	scope := []string{"main", "write"}
+	arguments := newRecord()
+	arguments.set("text", "approved")
+	action := claimed(t, run, scope, "save", arguments)
+	events := []Value{
+		event("step_start", "step", "write"),
+		event("tool_call", "tool", "save"),
+		event("tool_return", "tool", "save", "result", "done"),
+		event("step_complete", "step", "write", "result", "done"),
+	}
+	unblock := blockWrites(t, run.ledgerPath())
+	if code := stopCode(t, func() { run.complete(scope, events, action, arguments) }); code != "journal_invalid" {
+		t.Fatalf("code = %q, want journal_invalid", code)
+	}
+	unblock()
+
+	if state := stepState(t, run, scope); state != "completed" {
+		t.Fatalf("state = %q, want the answer written down", state)
+	}
+	// The answer is read back, not refused as an uncertain outcome, and the
+	// next run closes the claim the stopped one left open.
+	if _, cached := run.cached(scope, arguments); cached == nil {
+		t.Fatal("the answer written before the ledger was not read back")
+	}
+	run.bind(newRecord())
+	ledger, _ := readJSONFile(run.ledgerPath())
+	if entry, _ := ledger.Fields[action].(*Record); entry == nil || entry.Fields["state"] != "succeeded" {
+		t.Fatalf("ledger entry = %v, want the claim closed", ledger.Fields[action])
+	}
+}
+
 // A lock written before ids were kept, or left between making the file and
 // writing the id, has no process to ask after; it is taken only once it is
 // older than any such write could be.

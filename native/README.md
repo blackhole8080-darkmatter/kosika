@@ -28,7 +28,10 @@ prints the workflow's result as `kosika run` does, and writes the run's
 trace to `--trace` (`run_trace.jsonl` unless told otherwise): the same
 events as the reference's, apart from the time and the program's hash,
 which here is a hash of the program's text. Each engine's `replay`
-accepts the other's traces.
+accepts the other's traces. `run` puts each step's events on the trace as
+the step finishes, so a run paused for an approval or stopped mid-way
+leaves what it finished; a paused run ends its trace with `run_paused`, as
+the reference's does. `replay` still checks only a finished run.
 
 A tool that changes the world runs only with an approval of exactly that
 action, as in the reference: `--journal FILE --binding-id ID` keeps what

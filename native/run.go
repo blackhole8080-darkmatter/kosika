@@ -280,6 +280,8 @@ func runCommand(args []string) int {
 	if journalPath != "" {
 		session = openJournal(journalPath, bindingID, approvals)
 	}
+	trace := openTrace(options["--trace"])
+	defer trace.close()
 	started := time.Now()
 	permission := false
 	attempt := func() (result Value, stopped, failure string) {
@@ -316,6 +318,8 @@ func runCommand(args []string) int {
 				running.deadline, running.started = toFloat(amount), started
 			}
 		}
+		trace.restart()
+		running.trace = trace
 		running.traced = true
 		running.hash = running.checker.program.Identity
 		running.machine.tracing = newTracer(running.checker)
@@ -384,6 +388,18 @@ func runCommand(args []string) int {
 		result, stopped, failure = attempt()
 	}
 	if pending != nil {
+		// A paused run ends its trace with the pause, as the reference does,
+		// so what it finished before the pause can be read and checked.
+		if running != nil && running.events != nil {
+			scope, _ := pending.Fields["step"].([]Value)
+			problem := newRecord()
+			problem.set("code", "approval_required")
+			problem.set("type", "ApprovalPending")
+			events := append(*running.events, event("run_paused", "workflow", workflow.Name,
+				"scope", scope, "error", problem, "execution", running.execution(started)))
+			trace.close()
+			_ = writeTrace(options["--trace"], events)
+		}
 		fmt.Println(pyJSONIndent(withStatus(pending), "  ", ""))
 		return 3
 	}
@@ -417,6 +433,7 @@ func runCommand(args []string) int {
 		problem.set("type", kindType)
 		events = append(events, event("run_failed", "workflow", workflow.Name, "scope", scope,
 			"error", problem, "execution", running.execution(started)))
+		trace.close()
 		_ = writeTrace(options["--trace"], events)
 	}
 	if stopped != "" {
@@ -431,6 +448,7 @@ func runCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "Workflow failed: %s%s\n", failure, hint)
 		return 2
 	}
+	trace.close()
 	if err := writeTrace(options["--trace"], events); err != nil {
 		fmt.Fprintf(os.Stderr, "Workflow failed: %v\n", err)
 		return 2

@@ -249,9 +249,18 @@ class ExecutionSession:
                 }
                 self._save(scope, "pending", request)
                 raise ApprovalPending(request)
+            # The step is written down before its claim is committed: a crash
+            # between the two leaves a step the journal knows began, not an
+            # approval used for a step it never recorded.
+            self._save(
+                scope,
+                "started",
+                {"arguments": arguments, "action": action, "tool": tool},
+            )
             self.ledger.claim(action, self.plan_hash, approval.approved_by, tool)
             claimed = Claimed(self.plan_hash, action, approval.approved_by)
-        self._save(scope, "started", {"arguments": arguments})
+        else:
+            self._save(scope, "started", {"arguments": arguments})
         return claimed
 
     def remember(self, scope: tuple[str, ...], payload: Any) -> None:
@@ -282,9 +291,15 @@ class ExecutionSession:
         action: str | None,
         arguments: dict[str, Any] | None = None,
     ) -> None:
+        kept: dict[str, Any] = {"arguments": arguments, "events": events}
+        if action is not None:
+            kept["action"] = action
+        # The answer is written down before the ledger calls the action done: a
+        # crash between the two leaves a step whose result is known, not one
+        # whose outcome is uncertain.
+        self._save(scope, "completed", kept)
         if action is not None:
             self.ledger.finish(action, result=events[-1]["result"])
-        self._save(scope, "completed", {"arguments": arguments, "events": events})
 
     def inspect(self) -> list[dict[str, Any]]:
         if not self.path.exists():

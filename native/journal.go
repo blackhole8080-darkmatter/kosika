@@ -186,6 +186,45 @@ func (j *journal) bind(plan Value) {
 	}
 	data.set("plan", j.planHash)
 	writeJSONFile(j.path, data)
+	// A run stopped between a step's answer and the ledger's record of it
+	// left the claim open; the answer says the step was done, so it is
+	// closed here.
+	j.settle(data)
+}
+
+// settle closes approvals whose step is recorded as completed: a run that
+// stopped after writing the answer but before closing the ledger leaves them
+// claimed although their effect happened.
+func (j *journal) settle(data *Record) {
+	steps, ok := data.Fields["steps"].(*Record)
+	if !ok {
+		return
+	}
+	for _, key := range steps.Keys {
+		entry, ok := steps.Fields[key].(*Record)
+		if !ok || entry.Fields["state"] != "completed" {
+			continue
+		}
+		payload, _ := entry.Fields["payload"].(*Record)
+		if payload == nil {
+			continue
+		}
+		action, _ := payload.Fields["action"].(string)
+		events, _ := payload.Fields["events"].([]Value)
+		if action == "" || len(events) == 0 {
+			continue
+		}
+		ledger, _ := readJSONFile(j.ledgerPath())
+		claim, _ := ledger.Fields[action].(*Record)
+		if claim == nil || claim.Fields["state"] != "claimed" {
+			continue
+		}
+		last, ok := events[len(events)-1].(*Record)
+		if !ok {
+			continue
+		}
+		j.finish(action, last.Fields["result"])
+	}
 }
 
 func scopeKey(scope []string) string {
@@ -250,51 +289,53 @@ func (j *journal) cached(scope []string, arguments *Record) (Value, []Value) {
 // start notes that a step begins. A step that changes the world begins
 // only with an approval of exactly this action, claimed here, once.
 func (j *journal) start(scope []string, tool string, arguments *Record) string {
-	action := ""
-	if tool != "" {
-		named := make([]Value, 0, len(scope)+1)
-		for _, part := range scope {
-			named = append(named, part)
-		}
-		named = append(named, tool)
-		payload := newRecord()
-		payload.set("plan_hash", j.planHash)
-		payload.set("tool", pyJSON(named, false))
-		payload.set("arguments", arguments)
-		action = digest(payload)
-		var approval *approvalRecord
-		for i := range j.approvals {
-			given := &j.approvals[i]
-			if given.planHash == j.planHash && given.actionHash == action && strings.TrimSpace(given.approvedBy) != "" {
-				approval = given
-				break
-			}
-		}
-		if approval == nil {
-			steps := make([]Value, len(scope))
-			for i, part := range scope {
-				steps[i] = part
-			}
-			request := newRecord()
-			request.set("plan_hash", j.planHash)
-			request.set("action_hash", action)
-			request.set("tool", tool)
-			request.set("arguments", arguments)
-			request.set("step", steps)
-			j.save(scope, "pending", request)
-			panic(&approvalPending{request})
-		}
-		j.claim(action, approval.approvedBy, tool)
-	}
 	started := newRecord()
 	started.set("arguments", arguments)
-	if action != "" {
-		// What the step's approval was for, so a person reconciling an
-		// interrupted step can void exactly that claim.
-		started.set("action", action)
-		started.set("tool", tool)
+	if tool == "" {
+		j.save(scope, "started", started)
+		return ""
 	}
+	named := make([]Value, 0, len(scope)+1)
+	for _, part := range scope {
+		named = append(named, part)
+	}
+	named = append(named, tool)
+	payload := newRecord()
+	payload.set("plan_hash", j.planHash)
+	payload.set("tool", pyJSON(named, false))
+	payload.set("arguments", arguments)
+	action := digest(payload)
+	var approval *approvalRecord
+	for i := range j.approvals {
+		given := &j.approvals[i]
+		if given.planHash == j.planHash && given.actionHash == action && strings.TrimSpace(given.approvedBy) != "" {
+			approval = given
+			break
+		}
+	}
+	if approval == nil {
+		steps := make([]Value, len(scope))
+		for i, part := range scope {
+			steps[i] = part
+		}
+		request := newRecord()
+		request.set("plan_hash", j.planHash)
+		request.set("action_hash", action)
+		request.set("tool", tool)
+		request.set("arguments", arguments)
+		request.set("step", steps)
+		j.save(scope, "pending", request)
+		panic(&approvalPending{request})
+	}
+	// What the step's approval is for, so a person reconciling an
+	// interrupted step can void exactly that claim.
+	started.set("action", action)
+	started.set("tool", tool)
+	// The step is written down before its claim is committed: a machine
+	// that stops between the two leaves a started step that can be
+	// reconciled, not an approval used for a step the journal never began.
 	j.save(scope, "started", started)
+	j.claim(action, approval.approvedBy, tool)
 	return action
 }
 
@@ -400,15 +441,23 @@ func claimOfStep(ledger *Record, planHash string, scope []string, arguments Valu
 }
 
 func (j *journal) complete(scope []string, events []Value, action string, arguments *Record) {
-	if action != "" {
-		j.finish(action, events[len(events)-1].(*Record).Fields["result"])
-	}
 	kept := newRecord()
 	if arguments != nil {
 		kept.set("arguments", arguments)
 	}
 	kept.set("events", events)
+	if action != "" {
+		// What the step's approval was for, so a run stopped before the
+		// ledger is closed can close it from this record.
+		kept.set("action", action)
+	}
+	// The answer is written down before the ledger calls it done: a machine
+	// that stops between the two leaves a step whose answer is known, not
+	// one whose outcome is uncertain.
 	j.save(scope, "completed", kept)
+	if action != "" {
+		j.finish(action, events[len(events)-1].(*Record).Fields["result"])
+	}
 }
 
 func (j *journal) ledgerPath() string { return j.path + ".approvals.json" }

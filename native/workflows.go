@@ -31,11 +31,12 @@ type run struct {
 	checker   *checker
 	tools     map[string]*scriptedTool
 	providers map[string]modelProvider
-	traced    bool      // whether the run is written down as a trace
-	hash      string    // the program's, for its trace
-	events    *[]Value  // the top workflow's trace, as far as it got
-	steps     int       // steps begun, for the trace
-	note      *stepNote // what the call now running says of itself
+	traced    bool         // whether the run is written down as a trace
+	trace     *traceWriter // where the trace goes as its steps finish
+	hash      string       // the program's, for its trace
+	events    *[]Value     // the top workflow's trace, as far as it got
+	steps     int          // steps begun, for the trace
+	note      *stepNote    // what the call now running says of itself
 	// Why the model now being asked is asked, when it is asked because an
 	// agent's own work could not answer. "" for every other call.
 	askNote string
@@ -285,6 +286,9 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 	}
 	if depth == 0 {
 		r.events = &events
+		// The run's start is on disk before a step can finish, so a trace
+		// that stops anywhere still begins where a trace must.
+		r.flushTrace()
 	}
 	at := frame{environment, nil, 0}
 	var result Value = newRecord()
@@ -349,6 +353,11 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 			events = append(events, start)
 			events = append(events, stepEvents...)
 			events = append(events, completed)
+			if depth == 0 {
+				// What this step did is on disk now: a run killed before the
+				// next step leaves a trace of the steps it finished.
+				r.flushTrace()
+			}
 		}
 		if r.session != nil && !r.stepCached && len(stepEvents) == 2 && step.Call.Kind != "workflow" {
 			kept := []Value{start, stepEvents[0], stepEvents[1], completed}
@@ -364,6 +373,9 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 	r.validate(result, workflow.Out, "$")
 	if r.traced {
 		events = append(events, event("run_complete", "workflow", workflow.Name, "result", result, "execution", r.execution(started)))
+		if depth == 0 {
+			r.flushTrace()
+		}
 	}
 	return result, events
 }

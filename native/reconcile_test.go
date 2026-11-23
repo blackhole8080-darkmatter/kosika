@@ -12,10 +12,9 @@ func boundJournal(t *testing.T) *journal {
 	return run
 }
 
-// claimed starts an execute step, taking the approval it asked for: the claim
-// is in the ledger and the step in the journal, as a run killed mid-call
-// leaves them.
-func claimed(t *testing.T, run *journal, scope []string, tool string, arguments *Record) string {
+// askForApproval starts a step with no approval given and gives the action it
+// asked for, as a run that reached a tool leaves it.
+func askForApproval(t *testing.T, run *journal, scope []string, tool string, arguments *Record) string {
 	t.Helper()
 	var pending *Record
 	func() {
@@ -34,6 +33,15 @@ func claimed(t *testing.T, run *journal, scope []string, tool string, arguments 
 		t.Fatal("the step asked for no approval")
 	}
 	action, _ := pending.Fields["action_hash"].(string)
+	return action
+}
+
+// claimed starts an execute step, taking the approval it asked for: the claim
+// is in the ledger and the step in the journal, as a run killed mid-call
+// leaves them.
+func claimed(t *testing.T, run *journal, scope []string, tool string, arguments *Record) string {
+	t.Helper()
+	action := askForApproval(t, run, scope, tool, arguments)
 	run.approvals = []approvalRecord{{run.planHash, action, "tester", ""}}
 	run.start(scope, tool, arguments)
 	return action

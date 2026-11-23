@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from kosika.agent import ApprovalRecord
+from kosika.agent import ApprovalRecord, action_hash
 from kosika.cli import main
 from kosika.controls import ExecutionError
 from kosika.durable import ApprovalPending, ExecutionSession
@@ -320,6 +321,66 @@ class ExecutionRuntimeTests(unittest.TestCase):
                 json.loads(trace.read_text().splitlines()[-1])["error"]["code"],
                 "budget",
             )
+
+    def test_a_step_is_written_started_before_its_approval_is_claimed(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "journal.sqlite"
+            session = ExecutionSession(journal, binding_id="test")
+            session.bind({"workflow": "main"})
+            scope = ("main", "write")
+            arguments = {"text": "approved"}
+            action = action_hash(
+                session.plan_hash, json.dumps([*scope, "save"]), arguments
+            )
+            session.approvals = (
+                ApprovalRecord(session.plan_hash, "tester", action_hash=action),
+            )
+            # A machine that stops before the claim is committed.
+            with patch.object(
+                session.ledger, "claim", side_effect=RuntimeError("power lost")
+            ):
+                with self.assertRaises(RuntimeError):
+                    session.start(scope, "save", arguments)
+            resumed = ExecutionSession(journal, binding_id="test")
+            rows = [row for row in resumed.inspect() if row["step"] == list(scope)]
+            self.assertEqual([row["state"] for row in rows], ["started"])
+            self.assertFalse(Path(str(journal) + ".approvals.sqlite").exists())
+
+    def test_a_step_is_completed_before_its_approval_is_finished(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "journal.sqlite"
+            session = ExecutionSession(journal, binding_id="test")
+            session.bind({"workflow": "main"})
+            scope = ("main", "write")
+            arguments = {"text": "approved"}
+            action = action_hash(
+                session.plan_hash, json.dumps([*scope, "save"]), arguments
+            )
+            session.ledger.claim(action, session.plan_hash, "tester", "save")
+            events = [
+                {"event": "step_start", "step": "write"},
+                {"event": "tool_call", "tool": "save"},
+                {"event": "tool_return", "tool": "save", "result": {"done": True}},
+                {"event": "step_complete", "step": "write", "result": {"done": True}},
+            ]
+            # A machine that stops before the ledger is closed.
+            with patch.object(
+                session.ledger, "finish", side_effect=RuntimeError("power lost")
+            ):
+                with self.assertRaises(RuntimeError):
+                    session.complete(scope, events, action, arguments)
+            resumed = ExecutionSession(journal, binding_id="test")
+            self.assertTrue(resumed.finished(scope))
+            ledger = sqlite3.connect(str(journal) + ".approvals.sqlite")
+            try:
+                state = ledger.execute(
+                    "SELECT state FROM actions WHERE action_hash=?", (action,)
+                ).fetchone()[0]
+            finally:
+                ledger.close()
+            self.assertEqual(state, "claimed")
 
     def test_limits_validate_configuration(self) -> None:
         for options in (

@@ -141,6 +141,81 @@ func writeTrace(path string, events []Value) error {
 	return os.Rename(temporary, path)
 }
 
+// traceWriter puts a run's trace on disk as its steps finish, so a run paused
+// for an approval or killed mid-way leaves what it finished. The whole trace
+// is written again when the run ends; this is what is on disk until then.
+type traceWriter struct {
+	file    *os.File
+	written int   // events already on disk
+	size    int64 // bytes already on disk
+}
+
+// openTrace opens a trace file, emptying what an earlier run left. A trace
+// that cannot be opened does not stop the run: the run writes it again when
+// it ends, and says then if it still cannot.
+func openTrace(path string) *traceWriter {
+	if dir := filepath.Dir(path); dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return &traceWriter{}
+	}
+	return &traceWriter{file: file}
+}
+
+// restart empties what an earlier attempt wrote: a run begun again from its
+// journal begins its trace again too.
+func (w *traceWriter) restart() {
+	if w.file == nil {
+		return
+	}
+	if err := w.file.Truncate(0); err != nil {
+		w.close()
+		return
+	}
+	if _, err := w.file.Seek(0, 0); err != nil {
+		w.close()
+		return
+	}
+	w.written, w.size = 0, 0
+}
+
+// append writes the events not yet on disk, one a line, and keeps only the
+// lines that are whole: a reader must never take half an event for a trace.
+func (w *traceWriter) append(events []Value) {
+	if w.file == nil || w.written >= len(events) {
+		return
+	}
+	for _, item := range events[w.written:] {
+		n, err := w.file.WriteString(pyJSON(item, true) + "\n")
+		if err != nil {
+			// A line written in part is not an event: keep only the whole ones.
+			_ = w.file.Truncate(w.size)
+			w.close()
+			return
+		}
+		w.size += int64(n)
+	}
+	w.written = len(events)
+}
+
+func (w *traceWriter) close() {
+	if w.file != nil {
+		w.file.Close()
+		w.file = nil
+	}
+}
+
+// flushTrace puts the events of the steps finished so far on disk, when the
+// run writes its trace as it goes.
+func (r *run) flushTrace() {
+	if r.trace == nil || r.events == nil {
+		return
+	}
+	r.trace.append(*r.events)
+}
+
 // nativeDigest names something only this engine makes, such as an agent's
 // plan. A program is not one of those: its identity is of its sources, so
 // both engines name it the same way (identity.go).
