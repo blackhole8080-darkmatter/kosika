@@ -1,0 +1,25 @@
+// Conformance: a chain names workflows this file imports, so a pipeline is
+// assembled from a library as readily as from its own stages.
+
+import "lib/stages.kos"
+
+chain assemble(seed: Seed) -> Shown {
+  staged_double
+  staged_show
+}
+
+workflow main(seed: Seed) -> Shown {
+  done = call assemble(seed)
+}
+
+test "a chain runs the stages it imported" {
+  r = assemble({n: 2})
+  expect r.n == 4
+  expect r.text == "big"
+}
+
+test "a workflow calls a chain made of imported stages" {
+  r = main({n: 1})
+  expect r.n == 2
+  expect r.text == "small"
+}

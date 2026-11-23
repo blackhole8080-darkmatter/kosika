@@ -19,6 +19,10 @@
   "1057edee8ece2f1b9e9c6c7bd9b50d49f9b25ecaccfe8f5f9a9bdcdf865d30b1",
   "79c1cd40dd66864a7323e07cd0458ec06ab50052e22516beaf083e0006719682"
  ],
+ "conformance/cases/chain_imported_stages.kos": [
+  "f5b99f46c2e925b383d411c749690684398e78fa72ca3d15963d640848f32e03",
+  "0a0e0630595715f4282d48e2b7da2cf14f02ed1aff73865da796adc82b454644"
+ ],
  "conformance/cases/chain_limits.kos": [
   "7d9b2d9a64de54f874bed18a99fef8f93bbcecb56493f32b256dc39a06dbb4a9",
   "a59f041dcae69e2f89f13a5c8e0dbc6e98a4e285bed5b8c2fea470b8727a9a85"
@@ -82,6 +86,10 @@
  "conformance/cases/lib/shapes.kos": [
   "05e9f852053060f8dac0bc413d7f4b9a7051314e8c55a17658d2c78287bdcc5e",
   "bdef1b7b63001e5320ec47559c4901c2aad846aab4729d4a36ec118ae97eefb0"
+ ],
+ "conformance/cases/lib/stages.kos": [
+  "ee21ff02e0fc5a00adad07c36131676fba69f608e3342b3f9f83c54c4276d451",
+  "0db9f1bed9765c4c685e86a5280fb27bc78940a77b4524894f4ec70b3b64fa5c"
  ],
  "conformance/cases/lists.kos": [
   "30dc179f71c612861f7af6669720adc26b3a3c24ab84380c9f4778454a456da5",

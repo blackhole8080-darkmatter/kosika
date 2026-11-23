@@ -1,0 +1,24 @@
+// Imported stages for chain_imported_stages.kos: a chain names workflows that
+// live in another file as readily as its own.
+
+export [Seed, Shown, staged_double, staged_show]
+
+record Seed { n: Number }
+record Doubled { n: Number }
+record Shown { n: Number text: Text }
+
+fn staged_doubling(seed: Seed) -> Doubled {
+  return {n: seed.n * 2}
+}
+
+fn staged_showing(doubled: Doubled) -> Shown {
+  return {n: doubled.n, text: if doubled.n > 3 { "big" } else { "small" }}
+}
+
+workflow staged_double(seed: Seed) -> Doubled {
+  out = staged_doubling(seed)
+}
+
+workflow staged_show(doubled: Doubled) -> Shown {
+  out = staged_showing(doubled)
+}
