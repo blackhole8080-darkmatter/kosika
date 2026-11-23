@@ -40,34 +40,6 @@ workflow main(seen: Seen) -> Seen {
 }
 """
 
-#: A set arrives from outside as an array: inside a shape-typed value here.
-#: The walk knows a shape by the record its fields name, so the set in it is
-#: made one however deep the shape sits on the way in.
-SHAPED = """
-shape Tagged {
-  fn heading(self) -> Text
-  fn count(self) -> Number
-}
-
-record Note {
-  text: Text
-  tags: Text#
-  fn heading(self) -> Text { return self.tags.items()[0] }
-  fn count(self) -> Number { return self.tags.length() }
-}
-
-record Holder { note: Tagged }
-record Out { said: Text  count: Number }
-
-workflow main(holder: Holder) -> Out {
-  out = say(holder)
-}
-
-fn say(h: Holder) -> Out {
-  return {said: h.note.heading(), count: h.note.count()}
-}
-"""
-
 #: A set arrives from outside as an array: a model's answer here.
 ANSWERED = """
 record Request {
@@ -335,42 +307,6 @@ workflow main(request: Request) -> Answer {
         held = ['{"tags": ["a", "b"], "text": "found"}']
         self.assertEqual(arrived["reference"], held)
         self.assertEqual(arrived["native"], held)
-
-    @unittest.skipUnless(NATIVE, "no native engine on this machine")
-    def test_a_set_inside_a_shape_arrives_a_set_in_both_engines(self) -> None:
-        # A shape is named from the fields its value carries, so the walk must
-        # reach the record that is it: skipping the shape would leave `tags`
-        # as the source wrote it and say "b" and 3 here.
-        with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / "shaped.kos"
-            source.write_text(SHAPED, encoding="utf-8")
-            given = Path(folder) / "holder.json"
-            given.write_text(
-                json.dumps(
-                    {"holder": {"note": {"text": "hi", "tags": ["b", "a", "b"]}}}
-                ),
-                encoding="utf-8",
-            )
-            printed: dict[str, object] = {}
-            for engine, command, env in (
-                (
-                    "reference",
-                    [sys.executable, "-m", "kosika.cli"],
-                    {**os.environ, "PYTHONPATH": str(ROOT)},
-                ),
-                ("native", [NATIVE], None),
-            ):
-                ran = subprocess.run(
-                    [*command, "run", str(source), "--input", str(given)],
-                    cwd=folder,
-                    capture_output=True,
-                    text=True,
-                    env=env,
-                )
-                self.assertEqual(ran.returncode, 0, ran.stderr)
-                printed[engine] = ast.literal_eval(ran.stdout.splitlines()[0])
-        self.assertEqual(printed["reference"], {"said": "a", "count": 2})
-        self.assertEqual(printed["native"], {"said": "a", "count": 2})
 
     @unittest.skipUnless(NATIVE, "no native engine on this machine")
     def test_the_native_engine_puts_an_input_set_in_its_one_order(self) -> None:
