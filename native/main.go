@@ -3,6 +3,7 @@
 //	kosika-native tokens FILE.kos    the file's tokens, one JSON object a line
 //	kosika-native test FILE.kos      run the tests the file carries
 //	kosika-native test --json FILE.kos   the same, as JSON
+//	kosika-native test FILE.kos --trace FOLDER   one JSONL per test's run
 //	kosika-native run FILE.kos [--workflow NAME] [--input FILE.json]
 //	    [--model NAME] [--model-url URL] [--model-protocol openai|ollama]
 //	    [--model-timeout SECONDS]    run a workflow, asking a real model
@@ -19,7 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 func fail(format string, args ...any) {
@@ -133,12 +133,11 @@ func main() {
 		_ = encoder.Encode(result)
 		return
 	}
-	asJSON := false
-	if len(args) == 3 && args[1] == "--json" {
-		asJSON, args = true, []string{args[0], args[2]}
+	if len(args) >= 2 && args[0] == "test" {
+		os.Exit(testCommand(args[1:]))
 	}
 	if len(args) != 2 {
-		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test [--json] FILE.kos | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native hash FILE.kos | kosika-native capabilities")
+		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test FILE.kos [--json] [--trace FOLDER] | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native hash FILE.kos | kosika-native capabilities")
 	}
 	switch args[0] {
 	case "tokens":
@@ -154,26 +153,6 @@ func main() {
 		out.Flush()
 		if lexErr != nil {
 			fail("%v", lexErr)
-		}
-	case "test":
-		// The entry file is named inside the program by its own base name, the
-		// way loadModules records a module beside it.
-		results := RunTests(load(args[1]), filepath.ToSlash(filepath.Base(args[1])))
-		failed := 0
-		for _, result := range results {
-			if !result.Passed {
-				failed++
-			}
-		}
-		if asJSON {
-			encoder := json.NewEncoder(os.Stdout)
-			encoder.SetEscapeHTML(false)
-			_ = encoder.Encode(results)
-		} else {
-			fmt.Println(TestsText(results))
-		}
-		if failed > 0 {
-			os.Exit(1)
 		}
 	default:
 		fail("kosika-native cannot %q yet", args[0])

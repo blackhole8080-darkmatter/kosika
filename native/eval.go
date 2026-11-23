@@ -88,15 +88,18 @@ func (e *permissionError) Error() string { return e.Message }
 
 type Machine struct {
 	testMemory *memoryStore // a test's own memories
-	tracing    *tracer      // set when a run is traced
-	program    *Program
-	functions  map[string]*FuncDecl
-	records    []*RecordDecl
-	enums      map[string]bool // the program's enums, by name
-	cases      map[string]*ChoiceAlternative
-	active     []string
-	calls      int
-	loops      int
+	// tracePath is where the test's run is written, when --trace names a
+	// folder; empty otherwise.
+	tracePath string
+	tracing   *tracer // set when a run is traced
+	program   *Program
+	functions map[string]*FuncDecl
+	records   []*RecordDecl
+	enums     map[string]bool // the program's enums, by name
+	cases     map[string]*ChoiceAlternative
+	active    []string
+	calls     int
+	loops     int
 }
 
 func newMachine(program *Program) *Machine {

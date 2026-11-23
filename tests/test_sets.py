@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from kosika.builtin_methods import call, resolve_for_value
 from kosika.checker import CheckError, check
-from kosika.model import ModelResponse, ScriptedModelProvider, scripted_response
+from kosika.model import ModelResponse, ScriptedModelProvider
 from kosika.parser import parse
 from kosika.runtime import run as run_workflow
 from kosika.testing import check_tests, run_tests, to_text
@@ -67,7 +68,7 @@ KEPT = {"tags": ["a", "b"], "extra": ["x", "y"]}
 
 #: A set arrives from outside as an array: an agent's tool answer here. The
 #: tool's answer is not a value a workflow sees; it is a message the agent is
-#: given, so what arrived is read off the request the model was sent next.
+#: given, so what arrived is read off the run's trace.
 ANSWERED_BY_A_TOOL = """
 record Question {
   text: Text
@@ -105,7 +106,35 @@ agent helper {
 workflow main(question: Question) -> Answer {
   answer = ask helper(question.text)
 }
+
+test "an agent's tool answer arrives a set" {
+  answers notes: [{text: "found", tags: ["b", "a", "b"]}]
+  answers thinker: [
+    {"$call": "notes", "$with": {text: "x"}},
+    {text: "hi", did: []}
+  ]
+  r = main({text: "find the notes"})
+  expect r.text == "hi"
+}
 """
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def tool_messages(trace: Path) -> list[str]:
+    """What each tool message in a run's trace holds, as the trace wrote it."""
+
+    said: list[str] = []
+    for line in trace.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        if event.get("event") != "agent_return":
+            continue
+        said += [
+            message["content"]
+            for message in event["messages"]
+            if message.get("role") == "tool"
+        ]
+    return said
 
 
 def checked(source: str) -> str:
@@ -255,40 +284,29 @@ workflow main(request: Request) -> Answer {
         )
         self.assertEqual(result, KEPT)
 
-    def test_a_set_from_an_agents_tool_answer_is_put_in_its_one_order(
-        self,
-    ) -> None:
-        program = parse(ANSWERED_BY_A_TOOL)
-        check(program)
-        thinker = ScriptedModelProvider(
-            [
-                scripted_response({"$call": "notes", "$with": {"text": "x"}}),
-                scripted_response({"text": "hi", "did": []}, number=2),
-            ]
-        )
-        result = run_workflow(
-            program,
-            "main",
-            None,
-            inputs={"question": {"text": "find the notes"}},
-            model_bindings={"thinker": thinker},
-            tool_bindings={
-                "notes": lambda _tool, _arguments: {
-                    "text": "found",
-                    "tags": ["b", "a", "b"],
-                }
-            },
-        )
-        # The tool was asked and the model asked again: both scripted answers
-        # were used, and a read-only tool is not a change.
-        self.assertEqual(result, {"text": "hi", "did": []})
-        self.assertEqual(len(thinker.requests), 2)
-        # The agent was asked again with the tool's answer as a message: that
-        # message is where the answer arrived, and it holds one of each tag.
-        self.assertEqual(
-            json.loads(thinker.requests[1].messages[-1].content),
-            {"text": "found", "tags": ["a", "b"]},
-        )
+    @unittest.skipUnless(NATIVE, "no native engine on this machine")
+    def test_an_agents_tool_answer_arrives_a_set_in_both_engines(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "answered.kos"
+            source.write_text(ANSWERED_BY_A_TOOL, encoding="utf-8")
+            arrived: dict[str, list[str]] = {}
+            for engine, command in (
+                ("reference", [sys.executable, "-m", "kosika.cli"]),
+                ("native", [NATIVE]),
+            ):
+                traced = Path(folder) / engine
+                ran = subprocess.run(
+                    [*command, "test", str(source), "--trace", str(traced)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertIn("1 passed, 0 failed", ran.stdout)
+                arrived[engine] = tool_messages(traced / "1.jsonl")
+        held = ['{"tags": ["a", "b"], "text": "found"}']
+        self.assertEqual(arrived["reference"], held)
+        self.assertEqual(arrived["native"], held)
 
     @unittest.skipUnless(NATIVE, "no native engine on this machine")
     def test_the_native_engine_puts_an_input_set_in_its_one_order(self) -> None:

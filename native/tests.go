@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -106,7 +108,24 @@ func runStep(machine *Machine, step TestStep, at frame, tools, models map[string
 			running := newRun(machine.program, tools, scripted(models, machine.program), workflow)
 			// A test's memories are its own, kept only for that test.
 			running.memory = machine.testMemory
+			if machine.tracePath != "" {
+				// The run is written down as `run --trace` writes one, so what a
+				// model and a tool were given can be read back from a test.
+				running.traced = true
+				running.hash = running.checker.program.Identity
+				running.machine.tracing = newTracer(running.checker)
+				running.machine.tracing.events = &[]Value{}
+			}
 			at.scope.vars[step.Target] = running.workflow(workflow, inputs, 0)
+			if machine.tracePath != "" {
+				trace := []Value{}
+				if running.events != nil {
+					trace = *running.events
+				}
+				if err := writeTrace(machine.tracePath, trace); err != nil {
+					fail("Trace failed: %v", err)
+				}
+			}
 			return ""
 		}
 		at.scope.vars[step.Target] = machine.eval(step.Value, at)
@@ -125,15 +144,66 @@ func runStep(machine *Machine, step TestStep, at frame, tools, models map[string
 // RunTests runs every test of a program that asks no real model. A test that
 // names the file it was written in runs only when path is empty or is that
 // file: importing a library brings its functions, not its tests.
-func RunTests(program *Program, path string) []TestResult {
+//
+// With trace naming a folder, each test's run is written there as
+// `run --trace` writes one, named by the test's position.
+func RunTests(program *Program, path, trace string) []TestResult {
 	results := []TestResult{}
 	for _, test := range program.Tests {
 		if test.Live || (path != "" && test.Path != "" && test.Path != path) {
 			continue
 		}
-		results = append(results, runTest(program, test))
+		beside := ""
+		if trace != "" {
+			beside = filepath.Join(trace, fmt.Sprintf("%d.jsonl", len(results)+1))
+		}
+		results = append(results, runTest(program, test, beside))
 	}
 	return results
+}
+
+// testCommand runs the tests a file carries: `kosika-native test FILE
+// [--json] [--trace FOLDER]`, as the reference's `test` does.
+func testCommand(args []string) int {
+	asJSON, trace := false, ""
+	var files []string
+	for at := 0; at < len(args); at++ {
+		switch args[at] {
+		case "--json":
+			asJSON = true
+		case "--trace":
+			if at+1 >= len(args) {
+				fail("--trace needs the folder to write each test's trace into")
+			}
+			at++
+			trace = args[at]
+		default:
+			files = append(files, args[at])
+		}
+	}
+	if len(files) != 1 {
+		fail("usage: kosika-native test FILE.kos [--json] [--trace FOLDER]")
+	}
+	// The entry file is named inside the program by its own base name, the
+	// way loadModules records a module beside it.
+	results := RunTests(load(files[0]), filepath.ToSlash(filepath.Base(files[0])), trace)
+	failed := 0
+	for _, result := range results {
+		if !result.Passed {
+			failed++
+		}
+	}
+	if asJSON {
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetEscapeHTML(false)
+		_ = encoder.Encode(results)
+	} else {
+		fmt.Println(TestsText(results))
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
 }
 
 // scripted binds each declared model to the answers its test scripts.
@@ -149,9 +219,10 @@ func scripted(models map[string]*scriptedTool, program *Program) map[string]mode
 	return providers
 }
 
-func runTest(program *Program, test *TestDecl) TestResult {
+func runTest(program *Program, test *TestDecl, tracePath string) TestResult {
 	machine := newMachine(program)
 	machine.testMemory = newMemoryStore("")
+	machine.tracePath = tracePath
 	at := frame{newScope(nil), nil, 0}
 	failed := func(message string, line int) TestResult {
 		return TestResult{test.Name, false, message, line}

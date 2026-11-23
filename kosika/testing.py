@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from .ast import (
@@ -230,10 +231,12 @@ def _run_one(
     test: TestDecl,
     live: Mapping[str, Any] | None = None,
     live_tools: Mapping[str, Any] | None = None,
+    trace_path: str | Path | None = None,
 ) -> None:
     """Run one test. With `live` models it is an eval: the models answer
     for themselves and only tools are scripted. `live_tools` are real
-    tools an eval may also use, where it scripts no answers for them."""
+    tools an eval may also use, where it scripts no answers for them.
+    `trace_path` writes the test's run there, as `run --trace` does."""
 
     _check_one(program, test)
     registry = _FunctionRegistry(program.functions, ExecutionControl(ExecutionLimits()))
@@ -309,7 +312,7 @@ def _run_one(
             values[step.name] = run(
                 program,
                 workflow.name,
-                None,
+                trace_path,
                 inputs={name: evaluate(value) for name, value in arguments.items()},
                 model_bindings=providers,
                 # Each test starts with empty memories of its own, kept only
@@ -447,7 +450,12 @@ def measure_to_text(report: dict[str, Any]) -> str:
 
 
 def run_tests(
-    program: Program, *, only: str | None = None, path: str | None = None
+    program: Program,
+    *,
+    only: str | None = None,
+    path: str | None = None,
+    trace: str | Path | None = None,
+    start: int = 1,
 ) -> list[TestResult]:
     """Run the program's tests, or the one named `only`, and report each.
 
@@ -458,6 +466,11 @@ def run_tests(
 
     Evals are not tests: they ask a real model, so they are left to
     `measure`.
+
+    `trace` writes each test's run into that folder, one JSONL each, named
+    by the test's position from `start`. A run's trace is the only place a
+    model's own exchange is readable, so it is how a test's claim about what
+    a model was given is held to more than the value the program returned.
     """
 
     results: list[TestResult] = []
@@ -466,8 +479,11 @@ def run_tests(
             continue
         if path is not None and test.path and test.path != path:
             continue
+        beside = (
+            None if trace is None else Path(trace) / f"{start + len(results)}.jsonl"
+        )
         try:
-            _run_one(program, test)
+            _run_one(program, test, trace_path=beside)
         except _Failure as failure:
             results.append(TestResult(test.name, False, str(failure), failure.line))
         else:

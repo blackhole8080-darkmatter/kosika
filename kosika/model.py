@@ -337,55 +337,37 @@ class ScriptedModelProvider:
         return self._responses.pop(0)
 
 
-#: A scripted answer that asks a tool instead of saying a record.
-#:
-#: A record a model says reaches a workflow as its answer. A tool's answer
-#: reaches an agent, not a workflow, so no record a test scripts for a model
-#: could make an agent call a tool. An answer written `{"$call": NAME,
-#: "$with": {...}}` asks the tool NAME, with those arguments, as a model that
-#: calls tools does; `$with` MAY be left out, and then the tool is asked with
-#: nothing. Any other record is what the model says, as before.
-SCRIPTED_CALL = "$call"
-SCRIPTED_WITH = "$with"
-
-
 def scripted_call(answer: Any) -> tuple[str, dict[str, Any]] | None:
     """The tool a scripted answer asks for, and what it asks with, or None
     when the answer is a record the model says.
 
-    An answer that names no tool in text, or carries a `$with` that is not a
-    record, is not a call: it is left to be the record the model says, and
-    the step refuses it as an answer in the wrong shape.
+    A record a model says reaches a workflow as its answer; a tool's answer
+    reaches an agent, so nothing scripted for a model could make an agent
+    call a tool. An answer written `{"$call": NAME, "$with": {...}}` asks
+    the tool NAME, and `$with` MAY be left out. One that names no tool in
+    text, or carries a `$with` that is not a record, is not a call: it is
+    left to be the record the model says, and refused as an answer in the
+    wrong shape.
     """
 
-    if not isinstance(answer, dict) or set(answer) - {SCRIPTED_CALL, SCRIPTED_WITH}:
+    if not isinstance(answer, dict) or set(answer) - {"$call", "$with"}:
         return None
-    name = answer.get(SCRIPTED_CALL)
+    name = answer.get("$call")
     if not isinstance(name, str) or not name:
         return None
-    arguments = answer.get(SCRIPTED_WITH, {})
+    arguments = answer.get("$with", {})
     if not isinstance(arguments, dict):
         return None
     return name, arguments
-
-
-def scripted_text(answer: Any, plain: bool) -> str:
-    """What a scripted model says. A model `as text` says the text of its
-    record's one field, as a real one would; any other says the record."""
-
-    if plain and isinstance(answer, dict) and len(answer) == 1:
-        (text,) = answer.values()
-        if isinstance(text, str):
-            return text
-    return json.dumps(answer)
 
 
 def scripted_response(
     answer: Any, *, plain: bool = False, number: int = 1
 ) -> ModelResponse:
     """One scripted answer: the record the model says, or the tool it asks
-    for. Each set of calls is named `call-N`, since a transcript may not
-    repeat an id."""
+    for. A model `as text` says the text of its record's one field, as a real
+    one would. Each set of calls is named `call-N`, since a transcript may
+    not repeat an id."""
 
     asked = scripted_call(answer)
     if asked is not None:
@@ -394,7 +376,11 @@ def scripted_response(
             tool_calls=(ModelToolCall(f"call-{number}", name, arguments),),
             finish_reason="tool_calls",
         )
-    return ModelResponse(content=scripted_text(answer, plain))
+    if plain and isinstance(answer, dict) and len(answer) == 1:
+        (said,) = answer.values()
+        if isinstance(said, str):
+            return ModelResponse(content=said)
+    return ModelResponse(content=json.dumps(answer))
 
 
 Transport = Callable[[urllib.request.Request, float], bytes]

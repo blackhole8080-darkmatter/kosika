@@ -2748,6 +2748,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     test_parser.add_argument("--only", help="Run only the test with this name.")
     test_parser.add_argument("--json", action="store_true")
+    test_parser.add_argument(
+        "--trace",
+        type=Path,
+        help=(
+            "Write each test's run into this folder, one JSONL each, named by "
+            "the test's position: where what a model was given is readable."
+        ),
+    )
     measure_parser = subparsers.add_parser(
         "measure",
         help=(
@@ -7028,6 +7036,9 @@ def main() -> int:
         reports: list[dict[str, Any]] = []
         failed = 0
         unreadable = 0
+        # Each traced run is named by its position in the whole command, so
+        # several files' traces sit beside each other and none is lost.
+        traced = 1
         for source in sources:
             folder = source
             if source.is_dir():
@@ -7044,6 +7055,8 @@ def main() -> int:
                     load_program(source),
                     only=args.only,
                     path=str(Path(source).resolve()),
+                    trace=args.trace,
+                    start=traced,
                 )
             except (ValueError, OSError) as exc:
                 at = f"{source}: " if many else ""
@@ -7056,6 +7069,7 @@ def main() -> int:
             passed = all(result.passed for result in results)
             if not passed:
                 failed += 1
+            traced += len(results)
             if not many:
                 print(
                     json.dumps([result.to_dict() for result in results], indent=2)

@@ -8,6 +8,7 @@ network.
     go build -o kosika-native.exe .
     kosika-native check FILE.kos     would it run: `OK`, or the reason it would not
     kosika-native test FILE.kos      run the tests the file carries
+    kosika-native test FILE.kos --trace FOLDER   one JSONL per test's run
     kosika-native tokens FILE.kos    the file's tokens, one JSON object a line
     kosika-native run FILE.kos --input IN.json --model qwen2.5:7b
                                      run a workflow, asking a real model

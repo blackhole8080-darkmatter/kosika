@@ -328,5 +328,5 @@ func testsOf(program *Program) (results []TestResult, failure string) {
 			}
 		}
 	}()
-	return RunTests(program, ""), ""
+	return RunTests(program, "", ""), ""
 }

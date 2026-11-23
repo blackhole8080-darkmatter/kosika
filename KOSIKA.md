@@ -1050,6 +1050,9 @@ test "a double charge goes to billing" {
   a check error (`check/test`).
 - `kosika test FILE` prints one line per test and exits 0 only if all pass;
   `--only NAME` runs one test and `--json` prints the results as JSON.
+  `--trace FOLDER` writes each test's run into that folder, one JSONL each,
+  named by the test's position: a run's trace is the one place what a model
+  or a tool was given can be read back.
 
 ## Tools and capabilities
 
