@@ -8,6 +8,8 @@
 //	    [--model NAME] [--model-url URL] [--model-protocol openai|ollama]
 //	    [--model-timeout SECONDS]    run a workflow, asking a real model
 //	kosika-native replay TRACE.jsonl  check a run's trace, running nothing
+//	kosika-native reconcile JOURNAL --step WORKFLOW/STEP
+//	    let an interrupted step be done again, when it did not take effect
 //	kosika-native hash FILE.kos     the program's identity, as `kosika pack` records it
 //	kosika-native capabilities      the conformance capabilities it reads
 //
@@ -109,6 +111,9 @@ func main() {
 	if len(args) == 2 && args[0] == "replay" {
 		os.Exit(replayCommand(args[1]))
 	}
+	if len(args) >= 1 && args[0] == "reconcile" {
+		os.Exit(reconcileCommand(args[1:]))
+	}
 	if len(args) == 2 && args[0] == "check" {
 		// Would this program run? The same verdict and the same reason as
 		// `kosika check`, without the position the reference's diagnostics
@@ -137,7 +142,7 @@ func main() {
 		os.Exit(testCommand(args[1:]))
 	}
 	if len(args) != 2 {
-		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test FILE.kos [--json] [--trace FOLDER] | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native hash FILE.kos | kosika-native capabilities")
+		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test FILE.kos [--json] [--trace FOLDER] | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native reconcile JOURNAL --step WORKFLOW/STEP | kosika-native hash FILE.kos | kosika-native capabilities")
 	}
 	switch args[0] {
 	case "tokens":

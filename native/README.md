@@ -39,6 +39,17 @@ takes what it already did from its journal and does nothing twice. The
 journal is this engine's own: two JSON files, not the reference's SQLite,
 so an approval given to one engine does not serve the other.
 
+A step whose run stopped while its call was in flight is not resumed: the
+run stops with `uncertain_outcome`, since what the call did is unknown. If
+the call did not take effect, `kosika-native reconcile JOURNAL --step
+main/write` marks that one step to be done again and voids the approval
+claim it used, so the next run asks for that action again. If the call did
+take effect, the journal keeps that record and the step is not made
+runnable again. A journal kept before steps recorded their action is handled
+the same way: the claim is found from the step's name, its arguments and the
+claim's tool. If the plan has claims and none matches, the step stays
+started, since which claim it used cannot be told.
+
 ## What it has
 
 The core of the language, which reaches nothing outside the program:
