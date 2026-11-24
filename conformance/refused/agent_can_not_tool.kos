@@ -1,0 +1,8 @@
+// Refused: an agent's can list names tools, not records.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { can: [Q] }

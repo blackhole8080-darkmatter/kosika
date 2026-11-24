@@ -1,0 +1,15 @@
+// Refused: a tool is handed a record, not an enum.
+
+record Q { text: Text }
+record A { text: Text }
+enum E { one, two }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: observe
+  input: E
+  output: A
+}

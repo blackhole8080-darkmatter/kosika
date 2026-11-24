@@ -1,0 +1,11 @@
+// Refused: a workflow gives back a record, not an enum.
+
+record Q { text: Text }
+record A { text: Text }
+enum E { one, two }
+
+model w { input: Q output: A }
+
+workflow wf(a: Q) -> E {
+  x = use_model w(a.text)
+}

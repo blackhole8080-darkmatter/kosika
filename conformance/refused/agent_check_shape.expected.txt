@@ -1,0 +1,1 @@
+Check failed: Agent 'x' check 'look' must be a function `fn NAME(request: Text, files: R[]) -> Text[]`, where R is a record with exactly the fields {path: Text, text: Text, before: Text, exists: Bool}

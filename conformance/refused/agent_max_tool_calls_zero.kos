@@ -1,0 +1,8 @@
+// Refused: an agent makes between 1 and 1,000,000 tool calls.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { max_tool_calls: 0 }

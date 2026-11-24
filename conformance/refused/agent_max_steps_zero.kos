@@ -1,0 +1,8 @@
+// Refused: an agent takes between 1 and 64 steps.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { max_steps: 0 }

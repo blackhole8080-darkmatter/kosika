@@ -1,0 +1,8 @@
+// Refused: an agent works by a workflow the program declares.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { work: nope }

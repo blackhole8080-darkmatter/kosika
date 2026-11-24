@@ -1,0 +1,8 @@
+// Refused: a workflow names each parameter once.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow wf(a: Q, a: Q) -> A { x = use_model w(a.text) }

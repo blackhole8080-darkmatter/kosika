@@ -1,0 +1,8 @@
+// Refused: a file declares each model once.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+model w { input: Q output: A }

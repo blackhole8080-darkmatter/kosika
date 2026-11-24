@@ -1,0 +1,1 @@
+Check failed: Agent 'x' plans first but can change nothing: give it a tool with `access: execute`, or remove `plan: first`

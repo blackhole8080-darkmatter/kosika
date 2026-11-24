@@ -1,0 +1,12 @@
+// Refused: an agent's check has the signature the plan checker is called with.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+fn look(request: Text) -> Text[] {
+  return [request]
+}
+
+agent x { check: look }

@@ -1,0 +1,12 @@
+// Refused: an agent whose work runs the steps cannot plan first.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow one(a: Q) -> A {
+  x = use_model w(a.text)
+}
+
+agent x { work: one plan: first }

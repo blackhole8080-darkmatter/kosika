@@ -1,0 +1,8 @@
+// Refused: an agent's deadline is greater than zero.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { deadline_seconds: 0 }

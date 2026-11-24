@@ -1,0 +1,16 @@
+// Refused: planning first needs a tool it may use to change something.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: observe
+  input: Q
+  output: A
+}
+
+agent x { model: w plan: first can: [t] }

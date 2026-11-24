@@ -1,0 +1,16 @@
+// Refused: planning first needs a model to write the plan.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: execute
+  input: Q
+  output: A
+}
+
+agent x { plan: first can: [t] }

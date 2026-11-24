@@ -1,0 +1,8 @@
+// Refused: a model's stop list holds each string once.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+model x { input: Q output: A parameters: { stop: ["a", "a"] } }

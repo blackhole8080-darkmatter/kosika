@@ -1,0 +1,20 @@
+// Refused: an agent whose work runs the steps cannot also hold tools.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: observe
+  input: Q
+  output: A
+}
+
+workflow one(a: Q) -> A {
+  x = use_model w(a.text)
+}
+
+agent x { work: one can: [t] }

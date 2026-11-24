@@ -1,0 +1,12 @@
+// Refused: an agent's work takes one record, which is what it is asked.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow two(a: Q, b: Q) -> A {
+  x = use_model w(a.text)
+}
+
+agent x { work: two }

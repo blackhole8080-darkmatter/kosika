@@ -1,0 +1,9 @@
+// Refused: a file declares each agent once.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { }
+agent x { }

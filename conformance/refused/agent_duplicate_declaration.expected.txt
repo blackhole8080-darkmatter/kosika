@@ -1,0 +1,1 @@
+Check failed: Duplicate agent declaration: 'x' is declared twice; a file declares each agent once, so merge the two declarations or rename one

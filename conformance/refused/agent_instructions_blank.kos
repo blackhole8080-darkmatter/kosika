@@ -1,0 +1,8 @@
+// Refused: an agent's instructions say something.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { instructions: "   " }

@@ -1,0 +1,12 @@
+// Refused: a model beside an agent's work takes the work's own input.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow one(a: A) -> A {
+  x = use_model w(a.text)
+}
+
+agent x { work: one model: w }

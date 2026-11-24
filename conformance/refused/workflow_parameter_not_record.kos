@@ -1,0 +1,8 @@
+// Refused: a workflow's parameter is a record the program declares.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow wf(a: Text) -> A { x = use_model w(a.text) }

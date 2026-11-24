@@ -1,0 +1,8 @@
+// Refused: an agent's model names a model the program declares.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+agent x { model: Q }
