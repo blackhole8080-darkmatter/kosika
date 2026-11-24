@@ -205,7 +205,14 @@ jobs:
     # says nothing about the second engine. This job builds it with Go and runs
     # the same suite in both, which is the only place the two-engine claim is
     # checked by something other than one developer's machine.
+    #
+    # Paths: native/**, which it builds, .github/workflows/**, which defines the
+    # job that builds it, and every other path this workflow watches. Unlike the
+    # quality and compatibility jobs, it is not skipped for a workflow-only edit:
+    # a change to this job's own file is exactly when it should run.
     name: Two engines on one suite
+    needs: changes
+    if: needs.changes.outputs.source == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     # The token comparison runs the native engine once per tracked .kos file,
     # and this pair took 16 minutes on a laptop: leave room for a slow runner.
