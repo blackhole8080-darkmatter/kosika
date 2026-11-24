@@ -33,18 +33,13 @@ NATIVE = ROOT / "native"
 def program_stderr(text: str) -> list[str]:
     """What a program said on stderr, without its interpreter's own noise.
 
-    A CPython installation that cannot find its libraries says so, and where it
-    looked, before any Kosika code runs. That is about the installation and not
-    about the program, and the native engine has no interpreter to say it, so
-    the two engines are compared on what they themselves wrote.
+    A CPython that cannot find its libraries says so before any Kosika code
+    runs, and the native engine has no interpreter to say it, so the engines are
+    compared on what they themselves wrote.
     """
 
-    return [
-        line
-        for line in text.strip().splitlines()
-        if not line.startswith("Could not find platform independent libraries")
-        and not line.startswith("Python path configuration:")
-    ]
+    noise = "Could not find platform independent libraries"
+    return [line for line in text.splitlines() if not line.startswith(noise)]
 
 
 class ReferenceTests(unittest.TestCase):
@@ -374,14 +369,26 @@ class NativeTests(unittest.TestCase):
                 compared += len(wanted)
         self.assertGreater(compared, 1000)
 
-    def test_what_it_cannot_do_yet_it_refuses_by_name(self) -> None:
-        ran = self.run_engine(
-            "test", str(ROOT / "benchmarks" / "spec" / "reference" / "20_swarm.kos")
+    def test_a_swarm_is_read_as_the_reference_reads_it(self) -> None:
+        # A `swarm` declaration is read by both engines now, so a program that
+        # has one is checked rather than refused by the engine's own sentence.
+        program = ROOT / "benchmarks" / "spec" / "reference" / "20_swarm.kos"
+        reference = subprocess.run(
+            [sys.executable, "-m", "kosika.cli", "test", str(program)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
-        self.assertEqual(ran.returncode, 1)
-        said = ran.stderr.decode("utf-8", "replace")
-        self.assertIn("kosika-native cannot read a swarm yet", said)
-        self.assertEqual(ran.stdout, b"")
+        self.assertEqual(reference.returncode, 0, reference.stderr)
+        ran = self.run_engine("test", str(program))
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
+        self.assertEqual(
+            ran.stdout.decode("utf-8").replace("\r\n", "\n"),
+            reference.stdout.replace("\r\n", "\n"),
+        )
+
+    def test_a_step_it_cannot_run_it_refuses_as_the_reference_does(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             quoting = Path(scratch) / "quoting.kos"
             quoting.write_text(

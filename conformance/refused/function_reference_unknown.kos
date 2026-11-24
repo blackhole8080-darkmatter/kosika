@@ -1,0 +1,11 @@
+// Refused: `ref` names a function, not a record.
+
+record Q { text: Text }
+
+fn keep(q: Q) -> Q {
+  return q
+}
+
+workflow main(q: Q) -> Q {
+  r = keep(ref Q)
+}

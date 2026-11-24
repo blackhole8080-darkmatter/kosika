@@ -1,0 +1,9 @@
+// Refused: a choice cannot name an alternative a reserved word.
+
+record Msg { text: Text }
+
+choice Pay { _ }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

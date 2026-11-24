@@ -2,17 +2,19 @@
 
 `tests/test_conformance.py` holds the two engines to the suite. This holds the
 suite to the checker: a rule that no program can reach is a promise nobody has
-kept, and the count is only meaningful if it cannot quietly fall.
+kept, and the count is only meaningful if it cannot move without a case being
+written for it.
 """
 
 from __future__ import annotations
 
 from kosika.coverage import REFUSED, measure, to_text
 
-#: Measured on this tree. Raise it when a refused program is added; never
-#: lower it. A fall means a rule lost the program that reached it, or a case
+#: Measured on this tree, and asserted to be exactly the count. Adding a
+#: refused program that reaches a new rule means raising this in the same
+#: change; a fall means a rule lost the program that reached it, or a case
 #: stopped being refused, both of which are regressions in the suite.
-FLOOR = 215
+FLOOR = 217
 
 
 def test_no_program_under_refused_is_accepted() -> None:
@@ -23,11 +25,14 @@ def test_no_program_under_refused_is_accepted() -> None:
     )
 
 
-def test_the_number_of_rules_reached_does_not_fall() -> None:
+def test_the_number_of_rules_reached_is_the_floor() -> None:
     report = measure()
-    assert len(report.covered) >= FLOOR, (
-        f"a refused program reaches {report.ratio} checker rules; it reached "
-        f"{FLOOR}.\n{to_text(report)}"
+    reaching = len(report.covered)
+    assert reaching == FLOOR, (
+        f"a refused program reaches {report.ratio} checker rules, and FLOOR "
+        f"says {FLOOR}. Raise FLOOR in this file in the same change as a new "
+        f"case, so the count cannot move without someone saying so.\n"
+        f"{to_text(report)}"
     )
 
 
