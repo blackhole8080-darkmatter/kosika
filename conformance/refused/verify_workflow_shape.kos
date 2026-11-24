@@ -1,0 +1,14 @@
+// Refused: a verify workflow returns a record of one field, the reasons as Text[].
+
+record Msg { text: Text }
+record Draft { text: Text }
+
+model writer { input: Msg output: Draft }
+
+workflow check(r: Draft) -> Text {
+  s = "ok"
+}
+
+workflow main(msg: Msg) -> Draft {
+  r = use_model writer(msg.text) verify call check(r)
+}

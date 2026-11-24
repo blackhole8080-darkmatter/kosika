@@ -12,7 +12,7 @@ from kosika.coverage import REFUSED, measure, to_text
 #: Measured on this tree. Raise it when a refused program is added; never
 #: lower it. A fall means a rule lost the program that reached it, or a case
 #: stopped being refused, both of which are regressions in the suite.
-FLOOR = 128
+FLOOR = 130
 
 
 def test_no_program_under_refused_is_accepted() -> None:

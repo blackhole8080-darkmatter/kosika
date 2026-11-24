@@ -4565,6 +4565,10 @@ Three rules are not held, and no case was invented for them. The last `Non-exhau
 
 Two shapes here cost a probe each and are worth knowing. An unknown function cannot be named by a record: `Q(...)` builds that record, so the case calls an enum's name instead. And the step-match rule only runs when a step's branches call different things; branches that call the same thing skip `_check_branches` and are refused later, by the same words, from the check at 2823.
 
+**Two refused cases for verify, and one guard that cannot be reached (2026-11-24):** a `verify` check that names a declared model rather than a function or workflow (`verify_check_undeclared.kos`), and a verify workflow that returns `Text` rather than a record of one field holding `Text[]` (`verify_workflow_shape.kos`). Both expected lines came from the reference engine, the native engine printed them too at exit 2, and each is credited to one rule: coverage is 130/239 and `FLOOR` is 130. Refused programs never load, so the baseline still holds 205.
+
+The third rule in that block, `Step … cannot verify: a match step makes one of several calls` at 1711, is unreachable. It needs a step that has both `branches` and `verify`, and neither way of writing a step can produce one: the one-line form returns the match step at `parser.py:1764` before it looks for `verify`, and the block form (`step { let … return … }`) has a single call and no branches at all. Only a match step ever sets `branches`, and a thinking step keeps its branches and verify through `thinking.lower` — so the guard is left in place as a shape test that no source can currently reach, not held by an invented case.
+
 ## Standard coding-agent procedure
 
 1. Inspect `git status`, the relevant source files, tests, and this plan.

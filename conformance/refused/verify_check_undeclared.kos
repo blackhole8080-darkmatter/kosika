@@ -1,0 +1,10 @@
+// Refused: a verify check names a declared model, not a function or a workflow.
+
+record Msg { text: Text }
+record Draft { text: Text }
+
+model writer { input: Msg output: Draft }
+
+workflow main(msg: Msg) -> Draft {
+  r = use_model writer(msg.text) verify writer(r)
+}
