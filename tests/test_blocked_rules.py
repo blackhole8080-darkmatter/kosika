@@ -567,27 +567,17 @@ def test_each_reason_still_holds() -> None:
 def test_the_untyped_fallthrough_is_a_node_no_parser_builds() -> None:
     """`contains an unsupported expression` is for a class nothing constructs.
 
-    Every expression class `kosika.ast` unions is handled by `_expression_type`
-    except `ChoiceExpr`, and no source builds a `ChoiceExpr`: a constructed
-    choice value is parsed as a record literal with the choice's name, so the
-    fall-through at the end of the typing function cannot be reached by a
-    program.
+    Every expression class the `Expression` union holds is handled by
+    `_expression_type` except `ChoiceExpr`, and no source builds a `ChoiceExpr`:
+    a constructed choice value is parsed as a record literal with the choice's
+    name, so the fall-through at the end of the typing function cannot be
+    reached by a program.
     """
 
     import ast as py_ast
+    from typing import get_args
 
-    from kosika import checker
-
-    def tree(path: Path) -> py_ast.Module:
-        return py_ast.parse(path.read_text(encoding="utf-8"))
-
-    ast_tree = tree(Path(checker.__file__).with_name("ast.py"))
-    union = next(
-        node.value
-        for node in ast_tree.body
-        if isinstance(node, py_ast.Assign)
-        and getattr(node.targets[0], "id", "") == "Expression"
-    )
+    from kosika import ast, checker
 
     def names(node: py_ast.AST) -> set[str]:
         if isinstance(node, py_ast.BinOp):
@@ -602,7 +592,8 @@ def test_the_untyped_fallthrough_is_a_node_no_parser_builds() -> None:
         return set()
 
     handled: set[str] = set()
-    for node in py_ast.walk(tree(Path(checker.__file__))):
+    source = Path(checker.__file__).read_text(encoding="utf-8")
+    for node in py_ast.walk(py_ast.parse(source)):
         if isinstance(node, py_ast.FunctionDef) and node.name == "_expression_type":
             for inner in py_ast.walk(node):
                 if (
@@ -612,7 +603,7 @@ def test_the_untyped_fallthrough_is_a_node_no_parser_builds() -> None:
                 ):
                     handled |= names(inner.args[1])
 
-    untyped = names(union) - handled
+    untyped = {member.__name__ for member in get_args(ast.Expression)} - handled
     assert untyped == {"ChoiceExpr"}, (
         f"`_expression_type` no longer handles {sorted(untyped, reverse=True)}; "
         "an expression the checker cannot type would reach the fall-through "

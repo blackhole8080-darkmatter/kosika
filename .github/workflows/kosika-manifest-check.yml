@@ -3,7 +3,7 @@ name: Kosika manifest check
 on:
   push:
     paths:
-      - ".github/workflows/kosika-manifest-check.yml"
+      - ".github/workflows/**"
       - "examples/**"
       - "kosika/**"
       - "native/**"
@@ -12,7 +12,7 @@ on:
       - "tests/**"
   pull_request:
     paths:
-      - ".github/workflows/kosika-manifest-check.yml"
+      - ".github/workflows/**"
       - "examples/**"
       - "kosika/**"
       - "native/**"
@@ -31,6 +31,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Install actionlint
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          sudo install -m 755 "$RUNNER_TEMP/actionlint" /usr/local/bin/actionlint
+          actionlint -version
+
+      # ShellCheck is left off on purpose: the runners' version changes with the
+      # image, and this gate is about the workflow being valid, not bash style.
+      - name: Lint the workflow files
+        run: actionlint -no-color -shellcheck=
 
       - name: Set up Python
         uses: actions/setup-python@v5
