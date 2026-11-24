@@ -1,0 +1,17 @@
+// Refused: a swarm names a declared workflow.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+agent worker { model: w }
+
+workflow work(m: Msg) -> Msg {
+  r = ask worker(m.text)
+}
+
+swarm team {
+  agents: [worker]
+  workflow: Msg
+  require approval
+}

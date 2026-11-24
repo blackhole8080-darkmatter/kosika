@@ -2,8 +2,8 @@ package main
 
 // The parser: tokens in, a Program out. It follows the reference parser
 // rule for rule, so that the same text means the same thing in both
-// engines. What it does not have yet (swarms) is refused by name, never
-// guessed at.
+// engines. What it does not have yet (a `default` model) is refused by
+// name, never guessed at.
 
 import (
 	"fmt"
@@ -990,7 +990,7 @@ func (p *Parser) parseTest() *TestDecl {
 
 // notYet are the declarations this engine does not read yet.
 var notYet = map[string]bool{
-	"swarm": true, "default": true,
+	"default": true,
 }
 
 // parseStore reads `store NAME at "FILE" { table notes { id: Number } }`, as
@@ -1025,6 +1025,65 @@ func (p *Parser) parseStore() *DatabaseStore {
 		store.Tables = append(store.Tables, table)
 	}
 	return store
+}
+
+// parseSwarm reads `swarm NAME { agents: [..] workflow: w max_rounds: n
+// require approval }`, as parse_swarm in kosika/parser.py does. A swarm
+// without an approval gate is refused here, since Kosika does not run an
+// unreviewed swarm.
+func (p *Parser) parseSwarm() *SwarmDecl {
+	p.expect("swarm")
+	swarm := &SwarmDecl{Name: p.identifier(), MaxRounds: 1}
+	p.expect("{")
+	seenAgents, seenWorkflow := false, false
+	seen := map[string]bool{}
+	for !p.accept("}") {
+		if p.accept("require") {
+			p.expect("approval")
+			if seen["require"] {
+				parseFail("Duplicate swarm require approval clause")
+			}
+			seen["require"] = true
+			swarm.Approval = true
+			continue
+		}
+		key := p.identifier()
+		if seen[key] {
+			parseFail("Duplicate swarm field %s", quoted(key))
+		}
+		seen[key] = true
+		p.expect(":")
+		switch key {
+		case "agents":
+			swarm.Agents = p.parseNameList()
+			seenAgents = true
+			if len(swarm.Agents) == 0 {
+				parseFail("Swarm %s needs at least one agent", quoted(swarm.Name))
+			}
+		case "workflow":
+			swarm.Workflow = p.identifier()
+			seenWorkflow = true
+		case "max_rounds":
+			token := p.advance()
+			if token.Kind != "NUMBER" || !isDigits(token.Value) {
+				parseFail("Swarm max_rounds must be a positive integer")
+			}
+			rounds, _ := strconv.Atoi(token.Value)
+			swarm.MaxRounds = rounds
+		default:
+			parseFail("Unknown swarm field %s", quoted(key))
+		}
+	}
+	if !seenAgents {
+		parseFail("Swarm %s requires an agents list", quoted(swarm.Name))
+	}
+	if !seenWorkflow {
+		parseFail("Swarm %s requires a workflow", quoted(swarm.Name))
+	}
+	if !swarm.Approval {
+		parseFail("Swarm %s must declare `require approval`; Kosika does not run an unreviewed swarm", quoted(swarm.Name))
+	}
+	return swarm
 }
 
 func (p *Parser) parseProgram() *Program {
@@ -1072,6 +1131,8 @@ func (p *Parser) parseProgram() *Program {
 			}
 		case keyword == "store" && p.peek().Kind == "IDENT":
 			program.Stores = append(program.Stores, p.parseStore())
+		case keyword == "swarm" && p.peek().Kind == "IDENT":
+			program.Swarms = append(program.Swarms, p.parseSwarm())
 		case keyword == "import":
 			p.advance()
 			if p.current().Kind != "STRING" {

@@ -317,6 +317,8 @@ type Program struct {
 	// `store NAME at "FILE" { table ... }`: the tables and columns a program
 	// means to use in one database file.
 	Stores []*DatabaseStore
+	// `swarm NAME { agents: [...] workflow: w max_rounds: n require approval }`
+	Swarms []*SwarmDecl
 	// `import "path.kos"` and `export [names]`: see modules.go.
 	Imports, Exports []string
 	// `enum Size { small, medium, large }`: see enums.go.

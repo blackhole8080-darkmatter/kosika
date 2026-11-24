@@ -1,0 +1,17 @@
+// Refused: a swarm lists each agent once.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+agent worker { model: w }
+
+workflow work(m: Msg) -> Msg {
+  r = ask worker(m.text)
+}
+
+swarm team {
+  agents: [worker, worker]
+  workflow: work
+  require approval
+}

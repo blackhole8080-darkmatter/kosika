@@ -1,0 +1,1 @@
+Check failed: Swarm max_rounds must be an integer from 1 to 32

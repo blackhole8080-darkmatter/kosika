@@ -1787,12 +1787,16 @@ func (c *checker) checkDeclarations() {
 	if names := namesOf(c.program.Agents, func(agent *AgentDecl) string { return agent.Name }); len(c.agents) != len(names) {
 		checkFail("%s", declaredTwice("agent", names))
 	}
+	if names := namesOf(c.program.Swarms, func(swarm *SwarmDecl) string { return swarm.Name }); len(names) != len(uniqueNames(names)) {
+		checkFail("%s", declaredTwice("swarm", names))
+	}
 	if names := namesOf(c.program.Workflows, func(workflow *WorkflowDecl) string { return workflow.Name }); len(c.workflows) != len(names) {
 		checkFail("%s", declaredTwice("workflow", names))
 	}
 	if len(c.functions) != len(c.order) {
 		checkFail("%s", declaredTwice("function", c.order))
 	}
+	c.checkSwarms()
 	c.checkWorkflowCalls()
 	for _, record := range c.program.Records {
 		if len(uniqueNames(fieldNames(record.Fields))) != len(record.Fields) {

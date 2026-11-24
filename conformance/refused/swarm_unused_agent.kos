@@ -1,0 +1,19 @@
+// Refused: every agent a swarm lists is used by its workflow.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+agent worker { model: w }
+
+workflow work(m: Msg) -> Msg {
+  r = ask worker(m.text)
+}
+
+agent idle { model: w }
+
+swarm team {
+  agents: [worker, idle]
+  workflow: work
+  require approval
+}

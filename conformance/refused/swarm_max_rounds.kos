@@ -1,0 +1,18 @@
+// Refused: a swarm runs at most 32 rounds.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+agent worker { model: w }
+
+workflow work(m: Msg) -> Msg {
+  r = ask worker(m.text)
+}
+
+swarm team {
+  agents: [worker]
+  workflow: work
+  max_rounds: 33
+  require approval
+}

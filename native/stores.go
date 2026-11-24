@@ -40,6 +40,17 @@ type DatabaseStore struct {
 	Tables []StoreTable
 }
 
+// A SwarmDecl is `swarm NAME { agents: [..] workflow: w max_rounds: n
+// require approval }`: the agents that take turns on one workflow, each round
+// of it reviewed by a person.
+type SwarmDecl struct {
+	Name      string
+	Agents    []string
+	Workflow  string
+	MaxRounds int
+	Approval  bool
+}
+
 const (
 	memoryAgent       = "memory"
 	memorySource      = "memory:"
