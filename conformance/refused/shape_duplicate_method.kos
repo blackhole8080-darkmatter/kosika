@@ -1,0 +1,9 @@
+// Refused: a shape names each function once.
+
+record Msg { text: Text }
+
+shape P { fn price(self) -> Number fn price(self) -> Number }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

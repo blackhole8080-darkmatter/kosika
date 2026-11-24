@@ -1,0 +1,1 @@
+Check failed: Choice 'Pay' is declared more than once

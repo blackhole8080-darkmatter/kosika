@@ -1,0 +1,9 @@
+// Refused: a shape needs at least one function.
+
+record Msg { text: Text }
+
+shape P { }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

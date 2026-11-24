@@ -1,0 +1,9 @@
+// Refused: an alternative names each field once.
+
+record Msg { text: Text }
+
+choice Pay { card(number: Text, number: Text) }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

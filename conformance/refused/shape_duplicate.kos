@@ -1,0 +1,11 @@
+// Refused: a shape is declared once.
+
+record Msg { text: Text }
+
+shape P { fn price(self) -> Number }
+
+shape P { fn cost(self) -> Number }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

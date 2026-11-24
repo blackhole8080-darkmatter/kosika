@@ -1,0 +1,1 @@
+Check failed: Choice 'Pay' needs at least one alternative

@@ -1,0 +1,11 @@
+// Refused: a function type declares each parameter once.
+
+record Msg { text: Text }
+
+fn apply(g: fn(a: Text, a: Text) -> Text) -> Text {
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

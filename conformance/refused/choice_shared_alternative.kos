@@ -1,0 +1,11 @@
+// Refused: constructors are unqualified, so two choices cannot share an alternative name.
+
+record Msg { text: Text }
+
+choice Pay { card(number: Text) }
+
+choice Refund { card(reason: Text) }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

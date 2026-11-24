@@ -1,0 +1,1 @@
+Check failed: Choice alternatives 'Pay' and 'Refund' both name 'card'; constructors are written unqualified, so their names must be unique

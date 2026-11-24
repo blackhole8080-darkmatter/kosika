@@ -1,0 +1,9 @@
+// Refused: Null? is not a field type.
+
+record Msg { text: Text }
+
+record Holder { f: Null? }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

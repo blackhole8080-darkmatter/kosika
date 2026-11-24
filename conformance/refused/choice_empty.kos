@@ -1,0 +1,9 @@
+// Refused: a choice needs at least one alternative.
+
+record Msg { text: Text }
+
+choice Pay { }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

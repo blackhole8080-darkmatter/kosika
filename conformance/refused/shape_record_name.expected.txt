@@ -1,0 +1,1 @@
+Check failed: Shape 'Priced' has the name of a record, an enum or a type

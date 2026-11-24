@@ -1,0 +1,11 @@
+// Refused: a choice is declared once.
+
+record Msg { text: Text }
+
+choice Pay { card(number: Text) cash }
+
+choice Pay { wire(text: Text) }
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}
