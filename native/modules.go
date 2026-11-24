@@ -250,6 +250,7 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 		}
 		merged.Memories = append(merged.Memories, module.Memories...)
 		merged.Boards = append(merged.Boards, module.Boards...)
+		merged.Stores = append(merged.Stores, module.Stores...)
 		delete(active, resolved)
 		loaded[resolved] = module
 		return module

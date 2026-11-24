@@ -1,0 +1,11 @@
+// Refused: a store's column is Text, Number or Bool.
+
+record Msg { text: Text }
+
+store s at "./a.db" {
+  table notes { id: Msg }
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

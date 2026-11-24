@@ -1,0 +1,12 @@
+// Refused: a table says which columns a program means.
+
+store s at "./a.db" {
+  table notes { }
+}
+
+record Msg { text: Text }
+
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

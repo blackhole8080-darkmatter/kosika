@@ -1,0 +1,1 @@
+Check failed: Store 's' declares the table 'notes' twice

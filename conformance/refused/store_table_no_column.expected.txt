@@ -1,0 +1,1 @@
+Check failed: Table s.notes declares no column; a table says which columns a program means

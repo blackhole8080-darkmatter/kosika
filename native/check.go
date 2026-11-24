@@ -1873,6 +1873,7 @@ func (c *checker) checkDeclarations() {
 		c.checkFunction(name, c.functions[name])
 	}
 	c.checkTools()
+	c.checkStores()
 	c.checkAgents()
 	c.checkWorkflows()
 }

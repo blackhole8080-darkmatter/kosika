@@ -314,6 +314,9 @@ type Program struct {
 	// `memory NAME of Record` and `board NAME of Record`, before
 	// LowerStores makes them tools.
 	Memories, Boards []*StoreDecl
+	// `store NAME at "FILE" { table ... }`: the tables and columns a program
+	// means to use in one database file.
+	Stores []*DatabaseStore
 	// `import "path.kos"` and `export [names]`: see modules.go.
 	Imports, Exports []string
 	// `enum Size { small, medium, large }`: see enums.go.

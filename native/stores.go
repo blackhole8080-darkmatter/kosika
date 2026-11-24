@@ -22,6 +22,24 @@ import (
 // A StoreDecl is `memory NAME of Record` or `board NAME of Record`.
 type StoreDecl struct{ Name, Record string }
 
+// A StoreColumn is one column of a database store's table: its name and the
+// one type it holds, Text, Number or Bool.
+type StoreColumn struct{ Name, Type string }
+
+// A StoreTable is one `table notes { id: Number }` of a store.
+type StoreTable struct {
+	Name    string
+	Columns []StoreColumn
+}
+
+// A DatabaseStore is `store NAME at "FILE" { table ... }`: which tables and
+// columns of one database file a program means to use.
+type DatabaseStore struct {
+	Name   string
+	File   string
+	Tables []StoreTable
+}
+
 const (
 	memoryAgent       = "memory"
 	memorySource      = "memory:"

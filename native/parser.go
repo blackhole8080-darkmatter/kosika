@@ -990,7 +990,41 @@ func (p *Parser) parseTest() *TestDecl {
 
 // notYet are the declarations this engine does not read yet.
 var notYet = map[string]bool{
-	"swarm": true, "default": true, "store": true,
+	"swarm": true, "default": true,
+}
+
+// parseStore reads `store NAME at "FILE" { table notes { id: Number } }`, as
+// parse_store in kosika/parser.py does. A column that carries a default is
+// refused here: a store says which column a program means, and a default
+// belongs in the database.
+func (p *Parser) parseStore() *DatabaseStore {
+	p.expect("store")
+	store := &DatabaseStore{Name: p.identifier()}
+	p.expect("at")
+	if p.current().Kind != "STRING" {
+		token := p.current()
+		parseFail("A store needs a quoted file, as `store %s at './notes.db'` at %d:%d", store.Name, token.Line, token.Column)
+	}
+	store.File = p.advance().Value
+	p.expect("{")
+	for !p.accept("}") {
+		p.expect("table")
+		table := StoreTable{Name: p.identifier()}
+		p.expect("{")
+		for !p.accept("}") {
+			column := StoreColumn{Name: p.identifier()}
+			p.expect(":")
+			column.Type = p.parseTypeName(0)
+			if p.check("=") {
+				token := p.current()
+				parseFail("Column %s has a default value at %d:%d; a store declares the columns it means, and a default belongs in the database, so write it where the column is created", quoted(column.Name), token.Line, token.Column)
+			}
+			table.Columns = append(table.Columns, column)
+			p.accept(",")
+		}
+		store.Tables = append(store.Tables, table)
+	}
+	return store
 }
 
 func (p *Parser) parseProgram() *Program {
@@ -1036,6 +1070,8 @@ func (p *Parser) parseProgram() *Program {
 			} else {
 				program.Boards = append(program.Boards, store)
 			}
+		case keyword == "store" && p.peek().Kind == "IDENT":
+			program.Stores = append(program.Stores, p.parseStore())
 		case keyword == "import":
 			p.advance()
 			if p.current().Kind != "STRING" {

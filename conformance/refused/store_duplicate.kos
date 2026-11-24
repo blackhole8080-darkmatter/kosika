@@ -1,0 +1,16 @@
+// Refused: a store is declared once.
+
+store s at "./a.db" {
+  table notes { id: Number }
+}
+
+store s at "./b.db" {
+  table notes { id: Number }
+}
+
+record Msg { text: Text }
+
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

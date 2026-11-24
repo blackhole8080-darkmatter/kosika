@@ -1,0 +1,1 @@
+Check failed: Stores 'a' and 'b' both name './a.db'; one store says what a file holds

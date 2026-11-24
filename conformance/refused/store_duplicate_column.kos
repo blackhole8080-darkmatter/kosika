@@ -1,0 +1,12 @@
+// Refused: a table declares each column once.
+
+store s at "./a.db" {
+  table notes { id: Number id: Number }
+}
+
+record Msg { text: Text }
+
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}
