@@ -1,0 +1,1 @@
+Check failed: Step 'r' cannot escalate: only a model step (use_model or a thinking step) can be asked of another model

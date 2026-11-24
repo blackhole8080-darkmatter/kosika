@@ -1,0 +1,139 @@
+// Refused: a chain of workflow calls is at most 32 deep.
+
+record Msg { text: Text }
+
+workflow w0(m: Msg) -> Msg {
+  r = call w1(m)
+}
+
+workflow w1(m: Msg) -> Msg {
+  r = call w2(m)
+}
+
+workflow w2(m: Msg) -> Msg {
+  r = call w3(m)
+}
+
+workflow w3(m: Msg) -> Msg {
+  r = call w4(m)
+}
+
+workflow w4(m: Msg) -> Msg {
+  r = call w5(m)
+}
+
+workflow w5(m: Msg) -> Msg {
+  r = call w6(m)
+}
+
+workflow w6(m: Msg) -> Msg {
+  r = call w7(m)
+}
+
+workflow w7(m: Msg) -> Msg {
+  r = call w8(m)
+}
+
+workflow w8(m: Msg) -> Msg {
+  r = call w9(m)
+}
+
+workflow w9(m: Msg) -> Msg {
+  r = call w10(m)
+}
+
+workflow w10(m: Msg) -> Msg {
+  r = call w11(m)
+}
+
+workflow w11(m: Msg) -> Msg {
+  r = call w12(m)
+}
+
+workflow w12(m: Msg) -> Msg {
+  r = call w13(m)
+}
+
+workflow w13(m: Msg) -> Msg {
+  r = call w14(m)
+}
+
+workflow w14(m: Msg) -> Msg {
+  r = call w15(m)
+}
+
+workflow w15(m: Msg) -> Msg {
+  r = call w16(m)
+}
+
+workflow w16(m: Msg) -> Msg {
+  r = call w17(m)
+}
+
+workflow w17(m: Msg) -> Msg {
+  r = call w18(m)
+}
+
+workflow w18(m: Msg) -> Msg {
+  r = call w19(m)
+}
+
+workflow w19(m: Msg) -> Msg {
+  r = call w20(m)
+}
+
+workflow w20(m: Msg) -> Msg {
+  r = call w21(m)
+}
+
+workflow w21(m: Msg) -> Msg {
+  r = call w22(m)
+}
+
+workflow w22(m: Msg) -> Msg {
+  r = call w23(m)
+}
+
+workflow w23(m: Msg) -> Msg {
+  r = call w24(m)
+}
+
+workflow w24(m: Msg) -> Msg {
+  r = call w25(m)
+}
+
+workflow w25(m: Msg) -> Msg {
+  r = call w26(m)
+}
+
+workflow w26(m: Msg) -> Msg {
+  r = call w27(m)
+}
+
+workflow w27(m: Msg) -> Msg {
+  r = call w28(m)
+}
+
+workflow w28(m: Msg) -> Msg {
+  r = call w29(m)
+}
+
+workflow w29(m: Msg) -> Msg {
+  r = call w30(m)
+}
+
+workflow w30(m: Msg) -> Msg {
+  r = call w31(m)
+}
+
+workflow w31(m: Msg) -> Msg {
+  r = call w32(m)
+}
+
+workflow w32(m: Msg) -> Msg {
+  r = call w33(m)
+}
+
+workflow w33(m: Msg) -> Msg {
+  r = {text: m.text}
+}

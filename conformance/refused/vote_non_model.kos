@@ -1,0 +1,9 @@
+// Refused: only a model step can be asked several times.
+
+record Msg { text: Text }
+
+fn echo(m: Msg) -> Msg { return m }
+
+workflow main(m: Msg) -> Msg {
+  r = echo(m) vote 3
+}

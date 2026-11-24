@@ -1,0 +1,1 @@
+Check failed: Record 'Second' method 'bump' is also on 'First', which has exactly the same fields; give one of the methods another name

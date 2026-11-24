@@ -1,0 +1,9 @@
+// Refused: a step cannot escalate to the model it already asks.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  r = use_model w(m.text) escalate w
+}

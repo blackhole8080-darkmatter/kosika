@@ -1,0 +1,13 @@
+// Refused: a record declares each method once.
+
+record Msg { text: Text }
+
+record Counter {
+  n: Number
+  fn bump(self) -> Number { return 1 }
+  fn bump(self) -> Number { return 2 }
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

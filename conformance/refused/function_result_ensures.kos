@@ -1,0 +1,11 @@
+// Refused: `result` belongs to an `ensures` postcondition, so it cannot be a parameter.
+
+record Msg { text: Text }
+
+fn f(result: Msg) -> Msg ensures result.text == "a" {
+  return result
+}
+
+workflow main(m: Msg) -> Msg {
+  r = f(m)
+}

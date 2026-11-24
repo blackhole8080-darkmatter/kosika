@@ -1,0 +1,13 @@
+// Refused: a function body calls a function the program declares.
+
+record Msg { text: Text }
+
+enum E { one }
+
+fn f(m: Msg) -> Msg { return E(m) }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  r = use_model w(m.text)
+}

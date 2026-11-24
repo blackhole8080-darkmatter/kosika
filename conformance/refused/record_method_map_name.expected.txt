@@ -1,0 +1,1 @@
+Check failed: Record 'Counter' method 'get' cannot use that name; these belong to maps: get, has, set, remove, keys, values, length

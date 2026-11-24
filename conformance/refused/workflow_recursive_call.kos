@@ -1,0 +1,7 @@
+// Refused: a workflow may not call itself, directly or through others.
+
+record Msg { text: Text }
+
+workflow main(m: Msg) -> Msg {
+  r = call main(m)
+}

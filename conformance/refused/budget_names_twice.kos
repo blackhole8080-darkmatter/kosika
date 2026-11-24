@@ -1,0 +1,10 @@
+// Refused: a workflow's budget names each kind once.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  budget 6 model calls, 30 seconds, 40 seconds
+  r = use_model w(m.text)
+}

@@ -1,0 +1,13 @@
+// Refused: a match step's pattern is a value of the enum it matches.
+
+enum Tag { a, b }
+record Msg { text: Text tag: Tag }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  r = match m.tag {
+    case "c" { use_model w(m.text) }
+    case _ { use_model w(m.text) }
+  }
+}

@@ -1,0 +1,17 @@
+// Refused: two records with the same fields cannot share a method name.
+
+record Msg { text: Text }
+
+record First {
+  n: Number
+  fn bump(self) -> Number { return 1 }
+}
+
+record Second {
+  n: Number
+  fn bump(self) -> Number { return 2 }
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

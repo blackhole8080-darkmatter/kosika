@@ -1,0 +1,1 @@
+Check failed: Function 'f' cannot name a parameter or local 'result' when it has an ensures postcondition

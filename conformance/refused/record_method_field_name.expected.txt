@@ -1,0 +1,1 @@
+Check failed: Record 'Counter' method 'bump' has the same name as one of its fields

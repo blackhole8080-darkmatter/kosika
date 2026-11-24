@@ -1,0 +1,12 @@
+// Refused: a local's annotation is the type its value must have.
+
+record Msg { text: Text }
+
+fn f(m: Msg) -> Msg {
+  let x: Text = 1
+  return m
+}
+
+workflow main(m: Msg) -> Msg {
+  r = f(m)
+}
