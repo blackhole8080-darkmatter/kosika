@@ -3,10 +3,9 @@
     kosika explain check/choice
     kosika explain --list
 
-Every message printed here is the one in `conformance/refused/NAME.expected.txt`,
-and both engines are held to that line byte for byte: the reference by
-`tests/test_conformance.py`, the native engine by the same file and, for every
-refusal this module prints, by `tests/test_explain.py`.
+Every message printed here is the one in `conformance/refused/NAME.expected.txt`.
+Both engines are held to those lines byte for byte by `tests/test_conformance.py`,
+so this command reads the corpus and never runs an engine.
 
 The code is not invented for this command. `kosika.diagnostics` already maps a
 refusal onto a stable code, and the prefix the CLI adds (`Check failed: `) is
@@ -16,7 +15,6 @@ words around it.
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from difflib import get_close_matches
 from pathlib import Path
@@ -44,12 +42,6 @@ class Refusal:
     code: str
     message: str
     path: Path
-
-    @property
-    def body(self) -> str:
-        """The message without the CLI's prefix, as the registry matches it."""
-
-        return self.message.removeprefix(PREFIX)
 
     def source(self) -> str:
         return self.path.read_text(encoding="utf-8")
@@ -102,9 +94,7 @@ def text(code: str, *, programs: int = 1) -> str:
         raise _unknown(code)
     many = len(group) != 1
     lines = [f"{code}: {CODES[code]}", ""]
-    lines.append(
-        f"{len(group)} refused program{'s' if many else ''} reach it:"
-    )
+    lines.append(f"{len(group)} refused program{'s' if many else ''} reach it:")
     for refusal in group:
         lines.extend(
             [
@@ -131,23 +121,3 @@ def listing() -> str:
         mark = f"{count:>3}" if count else "  -"
         lines.append(f"{code:<28} {mark}  {CODES[code]}")
     return "\n".join(lines) + "\n"
-
-
-def main(argv: list[str] | None = None) -> int:
-    arguments = list(sys.argv[1:] if argv is None else argv)
-    if not arguments or arguments[0] in ("-h", "--help"):
-        print(__doc__)
-        return 0 if arguments else 2
-    if arguments[0] == "--list":
-        print(listing(), end="")
-        return 0
-    try:
-        print(text(arguments[0]), end="")
-    except ExplainError as exc:
-        print(f"Explain failed: {exc}", file=sys.stderr)
-        return 2
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
