@@ -6,8 +6,9 @@ authority and replay like any other pure expression. The checker resolves a
 call from the receiver's type and the method name; the runtime evaluates the
 same table, so there is no method the checker accepts that cannot run.
 
-Records have no methods. This table is the whole surface: user-defined methods
-do not exist.
+This table is the built-in surface on Text, Number, arrays and maps. A
+record's methods are its own `fn NAME(self, ...)`, resolved from the record and
+from any `shape` it satisfies, so they are not here.
 """
 
 from __future__ import annotations
