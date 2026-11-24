@@ -24,10 +24,65 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    name: Quality and full test suite
+  changes:
+    # A workflow-only edit should cost a lint, not the whole suite, so the heavy
+    # jobs ask this one which paths moved. The `paths` above still decides
+    # whether the run happens at all.
+    name: Which paths changed
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.paths.outputs.source }}
+      workflows: ${{ steps.paths.outputs.workflows }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare the changed paths with the base commit
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSHED_FROM: ${{ github.event.before }}
+          PULLED_INTO: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PULLED_INTO"
+          else
+            base="$PUSHED_FROM"
+          fi
+          # A first push or a rewritten branch has no commit to compare with:
+          # run everything rather than guess that nothing changed.
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No usable base commit ($base); running every job."
+            echo "source=true" >> "$GITHUB_OUTPUT"
+            echo "workflows=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" "$GITHUB_SHA")"
+          echo "Changed since $base:"
+          printf '%s\n' "$changed"
+          source=false
+          workflows=false
+          if [ -n "$changed" ]; then
+            if printf '%s\n' "$changed" | grep -qv '^\.github/workflows/'; then
+              source=true
+            fi
+            if printf '%s\n' "$changed" | grep -q '^\.github/workflows/'; then
+              workflows=true
+            fi
+          fi
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "workflows=$workflows" >> "$GITHUB_OUTPUT"
+
+  workflows:
+    # The lint is its own job so a workflow edit gets an answer in seconds, and
+    # it runs on every trigger: the file that defines the run is worth reading
+    # before the run does any work.
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -44,6 +99,16 @@ jobs:
       # image, and this gate is about the workflow being valid, not bash style.
       - name: Lint the workflow files
         run: actionlint -no-color -shellcheck=
+
+  quality:
+    name: Quality and full test suite
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -105,6 +170,8 @@ jobs:
 
   compatibility:
     name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
