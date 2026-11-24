@@ -1,0 +1,1 @@
+Check failed: Step 'function keep' method 'slice' takes (start: Number, end: Number), got (). `slice` needs both ends: `slice(start: 1, end: xs.length())`, and `drop(n)` is everything after the first n

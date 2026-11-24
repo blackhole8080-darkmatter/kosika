@@ -1,0 +1,11 @@
+// Refused: a method's argument takes its declared type.
+
+record Msg { text: Text }
+
+fn keep(s: Text) -> Text {
+  return s.starts_with(1)
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

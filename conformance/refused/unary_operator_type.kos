@@ -1,0 +1,11 @@
+// Refused: `not` takes a Bool.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  return not "a"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

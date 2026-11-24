@@ -1750,6 +1750,7 @@ func withChecksAsSteps(program *Program) *Program {
 }
 
 func (c *checker) checkDeclarations() {
+	c.checkCallsExist()
 	c.checkValueSteps()
 	c.checkEnums()
 	c.checkChoices()

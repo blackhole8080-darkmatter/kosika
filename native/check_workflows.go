@@ -280,6 +280,44 @@ func (c *checker) checkModels() {
 	}
 }
 
+// checkCallsExist names a missing tool, agent, model or workflow before
+// anything else, as _check_calls_exist in kosika/checker.py does: a dropped
+// declaration would otherwise be hidden behind the type error its value step
+// causes.
+func (c *checker) checkCallsExist() {
+	for _, workflow := range c.program.Workflows {
+		for _, step := range workflow.Steps {
+			calls := []*StepCall{step.Call, step.Fallback}
+			for _, branch := range step.Branches {
+				calls = append(calls, branch.Call)
+			}
+			for _, call := range calls {
+				if call == nil {
+					continue
+				}
+				switch call.Kind {
+				case "tool":
+					if c.tools[call.Name] == nil {
+						checkFail("Step %s uses unknown tool %s", pyRepr(step.Name), pyRepr(call.Name))
+					}
+				case "agent":
+					if c.agents[call.Name] == nil {
+						checkFail("Step %s uses unknown agent %s", pyRepr(step.Name), pyRepr(call.Name))
+					}
+				case "model":
+					if c.models[call.Name] == nil {
+						checkFail("Step %s uses unknown model %s", pyRepr(step.Name), pyRepr(call.Name))
+					}
+				case "workflow":
+					if c.workflows[call.Name] == nil {
+						checkFail("Step %s uses unknown workflow %s", pyRepr(step.Name), pyRepr(call.Name))
+					}
+				}
+			}
+		}
+	}
+}
+
 // checkWorkflowCalls: no workflow runs itself, and none runs too deep.
 func (c *checker) checkWorkflowCalls() {
 	heights := map[string]int{}

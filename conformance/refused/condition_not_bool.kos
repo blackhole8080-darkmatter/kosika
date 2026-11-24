@@ -1,0 +1,12 @@
+// Refused: a condition is a Bool.
+
+record Msg { text: Text }
+
+fn keep(n: Number) -> Text {
+  if 1 { return "x" }
+  return "y"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

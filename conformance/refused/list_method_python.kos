@@ -1,0 +1,11 @@
+// Refused: a Kosika list is not a Python list.
+
+record Msg { text: Text }
+
+fn keep(xs: Text[]) -> Text {
+  return xs.pop()
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

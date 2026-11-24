@@ -1,0 +1,7 @@
+// Refused: a field of a record is read, not called, and an optional field says how.
+
+record Msg { text: Text, who: Text? }
+
+workflow main(m: Msg) -> Msg {
+  r = m.who()
+}

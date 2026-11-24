@@ -1,0 +1,1 @@
+Check failed: Step 'function main$r$value' unknown method: 'who' is a field of 'Msg', not a method, and a record has no methods; 'who' holds 'Text?', so write m.who.value() to require it, m.who.or(default: ...) for a fallback, or m.who.exists() to test it
