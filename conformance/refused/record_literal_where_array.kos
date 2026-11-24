@@ -1,0 +1,6 @@
+// Refused: a literal where an array is expected is not a record.
+
+fn build() -> Number {
+  let xs: Number[] = {"a": 1}
+  return 1
+}

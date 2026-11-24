@@ -1,0 +1,7 @@
+// Refused: a record update keeps each field's declared type.
+
+record P { x: Number }
+
+fn shift(p: P) -> P {
+  return {..p, x: "a"}
+}

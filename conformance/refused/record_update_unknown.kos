@@ -1,0 +1,7 @@
+// Refused: a record update changes fields the record actually has.
+
+record P { x: Number }
+
+fn shift(p: P) -> P {
+  return {..p, y: 1}
+}

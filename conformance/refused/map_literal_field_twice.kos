@@ -1,0 +1,6 @@
+// Refused: a map names each key it holds once.
+
+fn build() -> Number {
+  let m: Number{} = {"a": 1, "a": 2}
+  return 1
+}

@@ -1,0 +1,13 @@
+// Refused: a case binds each of an alternative's values once.
+
+choice Pair {
+  pair(a: Number, b: Number)
+  done
+}
+
+fn label(p: Pair) -> Text {
+  return match p {
+    case pair(x, x) { "same" }
+    case done { "d" }
+  }
+}

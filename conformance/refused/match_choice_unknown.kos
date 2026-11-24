@@ -1,0 +1,13 @@
+// Refused: a choice case names an alternative the choice declares.
+
+choice Filing {
+  filed(id: Number)
+  pending
+}
+
+fn label(f: Filing) -> Text {
+  return match f {
+    case filed(id) { "f" }
+    case nope { "n" }
+  }
+}

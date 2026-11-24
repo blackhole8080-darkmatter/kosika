@@ -1,0 +1,13 @@
+// Refused: a case binds exactly the values its alternative carries.
+
+choice Filing {
+  filed(id: Number)
+  pending
+}
+
+fn label(f: Filing) -> Text {
+  return match f {
+    case filed(a, b) { "f" }
+    case pending { "p" }
+  }
+}

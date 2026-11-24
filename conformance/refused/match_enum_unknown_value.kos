@@ -1,0 +1,10 @@
+// Refused: an enum case names one of the enum's own values.
+
+enum Size { small large }
+
+fn price(s: Size) -> Number {
+  return match s {
+    case "medium" { 1 }
+    case _ { 2 }
+  }
+}

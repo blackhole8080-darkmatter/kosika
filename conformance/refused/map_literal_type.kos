@@ -1,0 +1,6 @@
+// Refused: a map's values keep the map's type.
+
+fn build() -> Number {
+  let m: Number{} = {"a": "x"}
+  return 1
+}

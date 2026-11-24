@@ -1,0 +1,9 @@
+// Refused: a match names each pattern once.
+
+fn label(n: Number) -> Text {
+  return match n {
+    case 1 { "a" }
+    case 1 { "b" }
+    case _ { "c" }
+  }
+}

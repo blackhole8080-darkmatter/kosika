@@ -1,0 +1,7 @@
+// Refused: a record update needs a record after '..'.
+
+record P { x: Number }
+
+fn shift(n: Number) -> P {
+  return {..n, x: 1}
+}

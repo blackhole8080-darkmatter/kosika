@@ -1,0 +1,8 @@
+// Refused: a literal matching no record is told to name its type.
+
+record P { a: Number b: Text }
+
+fn make() -> Number {
+  let d = {a: 1}
+  return 1
+}

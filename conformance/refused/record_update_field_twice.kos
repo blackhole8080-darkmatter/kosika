@@ -1,0 +1,7 @@
+// Refused: a record update names each field it changes once.
+
+record P { x: Number }
+
+fn shift(p: P) -> P {
+  return {..p, x: 1, x: 2}
+}

@@ -1,0 +1,8 @@
+// Refused: a pattern has the subject's type.
+
+fn label(n: Number) -> Text {
+  return match n {
+    case "one" { "1" }
+    case _ { "x" }
+  }
+}

@@ -1,0 +1,11 @@
+// Refused: an alternative that carries values is written with them.
+
+choice Filing {
+  filed(id: Number)
+  pending
+}
+
+fn label() -> Filing {
+  let f = filed
+  return pending
+}

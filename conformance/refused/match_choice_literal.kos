@@ -1,0 +1,13 @@
+// Refused: a choice is matched by its alternatives, not by a literal.
+
+choice Filing {
+  filed(id: Number)
+  pending
+}
+
+fn label(f: Filing) -> Text {
+  return match f {
+    case 1 { "one" }
+    case pending { "p" }
+  }
+}

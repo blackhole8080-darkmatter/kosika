@@ -1,0 +1,9 @@
+// Refused: a match is decided by a scalar, not by a record.
+
+record P { x: Number }
+
+fn label(p: P) -> Text {
+  return match p {
+    case _ { "any" }
+  }
+}

@@ -1,0 +1,1 @@
+Check failed: Step 'function build local xs' record literal requires a record-typed field

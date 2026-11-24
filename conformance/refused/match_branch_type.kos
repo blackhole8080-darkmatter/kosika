@@ -1,0 +1,8 @@
+// Refused: every arm of a match gives back one type.
+
+fn label(n: Number) -> Text {
+  return match n {
+    case 1 { "a" }
+    case _ { 2 }
+  }
+}

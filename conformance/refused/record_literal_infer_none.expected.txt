@@ -1,0 +1,1 @@
+Check failed: Step 'function make local d' cannot infer the type of a record literal; annotate the binding with a record type

@@ -1,0 +1,14 @@
+// Refused: a choice match names each alternative once.
+
+choice Filing {
+  filed(id: Number)
+  pending
+}
+
+fn label(f: Filing) -> Text {
+  return match f {
+    case filed(id) { "f" }
+    case filed(other) { "g" }
+    case pending { "p" }
+  }
+}
