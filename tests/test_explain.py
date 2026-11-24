@@ -52,6 +52,24 @@ def test_explain_prints_the_program_behind_the_message() -> None:
     assert first.message in printed
 
 
+def test_no_refusal_says_a_record_has_no_methods() -> None:
+    """A record's methods are its own `fn NAME(self, ...)`, so no message may
+    deny them. `KOSIKA.md` defines record methods and the accepted cases use
+    them, where a refusal saying otherwise teaches a language that does not
+    exist; `tests/test_v01_checker_gaps.py` checks the program that proves it.
+    """
+
+    said = [
+        refusal.case
+        for refusal in explain.refusals()
+        if "record has no methods" in refusal.message
+    ]
+    assert not said, (
+        "these refusals tell the writer a record has no methods, which "
+        f"KOSIKA.md and the accepted cases contradict: {said}"
+    )
+
+
 def test_an_unknown_code_names_the_nearest() -> None:
     with pytest.raises(explain.ExplainError) as raised:
         explain.text("check/choise")

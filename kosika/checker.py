@@ -1056,9 +1056,9 @@ def _expression_type(
             None,
         )
         if field_type is not None:
-            # A record has no methods, so `known.value()` is a call on the
-            # record, not on its `value` field. Naming the field and the line
-            # that reads it saves the guess of which `.value` is missing.
+            # `text` is a field, not a method, so the call is on the record: a
+            # record's methods are its own `fn NAME(self)`. Naming the field and
+            # the line that reads it saves the guess of which `.value` is missing.
             shown = (
                 f"{expression.target.name}.{expression.method}"
                 if isinstance(expression.target, VariableExpr)
@@ -1067,16 +1067,16 @@ def _expression_type(
             if field_type.endswith("?"):
                 raise CheckError(
                     f"Step {step_name!r} unknown method: {expression.method!r} "
-                    f"is a field of {receiver_type!r}, not a method, and a "
-                    f"record has no methods; {expression.method!r} holds "
-                    f"{field_type!r}, so write {shown}.value() to require it, "
+                    f"is a field of {receiver_type!r}, not a method; "
+                    f"{expression.method!r} holds {field_type!r}, so write "
+                    f"{shown}.value() to require it, "
                     f"{shown}.or(default: ...) for a fallback, or "
                     f"{shown}.exists() to test it"
                 )
             raise CheckError(
                 f"Step {step_name!r} unknown method: {expression.method!r} "
-                f"is a field of {receiver_type!r}, not a method, and a record "
-                f"has no methods; read it as {shown}"
+                f"is a field of {receiver_type!r}, not a method; read it as "
+                f"{shown}"
             )
         try:
             method = resolve_method(receiver_type, expression.method)

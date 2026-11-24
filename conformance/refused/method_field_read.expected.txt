@@ -1,1 +1,1 @@
-Check failed: Step 'function main$r$value' unknown method: 'text' is a field of 'Msg', not a method, and a record has no methods; read it as m.text
+Check failed: Step 'function main$r$value' unknown method: 'text' is a field of 'Msg', not a method; read it as m.text

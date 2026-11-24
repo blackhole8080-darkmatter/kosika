@@ -857,18 +857,18 @@ func (c *checker) methodType(e *MethodExpr, env *Env, step string) string {
 		receiverType += "?"
 	}
 	if record := c.records[receiverType]; record != nil {
-		// A record has no methods, so `known.value()` is a call on the record,
-		// not on its `value` field. Naming the field and the line that reads it
-		// saves the guess of which `.value` is missing.
+		// `text` is a field, not a method, so the call is on the record: a
+		// record's methods are its own `fn NAME(self)`. Naming the field and
+		// the line that reads it saves the guess of which `.value` is missing.
 		if held, ok := fieldType(record.Fields, e.Name); ok {
 			shown := "the field"
 			if variable, ok := e.Target.(*VarExpr); ok {
 				shown = variable.Name + "." + e.Name
 			}
 			if strings.HasSuffix(held, "?") {
-				checkFail("Step %s unknown method: %s is a field of %s, not a method, and a record has no methods; %s holds %s, so write %s.value() to require it, %s.or(default: ...) for a fallback, or %s.exists() to test it", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), pyRepr(e.Name), pyRepr(held), shown, shown, shown)
+				checkFail("Step %s unknown method: %s is a field of %s, not a method; %s holds %s, so write %s.value() to require it, %s.or(default: ...) for a fallback, or %s.exists() to test it", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), pyRepr(e.Name), pyRepr(held), shown, shown, shown)
 			}
-			checkFail("Step %s unknown method: %s is a field of %s, not a method, and a record has no methods; read it as %s", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), shown)
+			checkFail("Step %s unknown method: %s is a field of %s, not a method; read it as %s", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), shown)
 		}
 	}
 	method, problem := resolveMethod(receiverType, e.Name)
