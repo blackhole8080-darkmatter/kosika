@@ -11,7 +11,7 @@ corpus: an untracked working copy of `kosika/std/designs_plot.kos` is not part
 of the collection the doc describes.
 
 The artifact is "Kosika x the software map: what is already in, what is next",
-revision 30.
+revision 31.
 """
 
 from __future__ import annotations
@@ -19,7 +19,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from kosika import explain
 from kosika.coverage import measure
+from kosika.diagnostics import CODES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,6 +55,11 @@ REFUSED_ELSEWHERE = 21
 #: "a standard library of 34 files and about 16,000 lines".
 STD_FILES = 34
 STD_THOUSANDS = 16
+
+#: The ranked list's landed item: "247 refused programs, every one mapped to a
+#: registered code, 120 codes in all of which 87 are reached by a refusal".
+DIAGNOSTIC_CODES = 120
+CODES_REACHED = 87
 
 
 def _tracked(folder: str, suffix: str) -> list[Path]:
@@ -136,4 +143,15 @@ def test_the_standard_library_size_is_the_one_the_doc_gives() -> None:
     assert round(total / 1000) == STD_THOUSANDS, (
         f"the software map doc says 'about {STD_THOUSANDS},000 lines'; the tree "
         f"has {total}. Change the doc and STD_THOUSANDS together."
+    )
+
+
+def test_the_diagnostic_code_counts_are_the_ones_the_doc_gives() -> None:
+    grouped = explain.by_code()
+    reached = sum(1 for code in CODES if grouped.get(code))
+    assert (len(CODES), reached) == (DIAGNOSTIC_CODES, CODES_REACHED), (
+        f"the software map doc says {DIAGNOSTIC_CODES} diagnostic codes with "
+        f"{CODES_REACHED} reached by a refused program; the tree has "
+        f"{len(CODES)} codes with {reached} reached. Change the doc and "
+        "DIAGNOSTIC_CODES and CODES_REACHED together."
     )
