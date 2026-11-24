@@ -1,0 +1,20 @@
+// Refused: a tool call names every field of the tool's input.
+
+record Q { text: Text left: Number }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: observe
+  input: Q
+  output: A
+}
+
+agent clerk { can: [t] }
+
+workflow main(q: Q) -> A {
+  r = execute clerk.t(text: q.text)
+}

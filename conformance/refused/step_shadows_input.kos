@@ -1,0 +1,12 @@
+// Refused: a step's binding cannot take the name of a workflow input.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  step s {
+    let m = use_model w(m.text)
+    return m
+  }
+}

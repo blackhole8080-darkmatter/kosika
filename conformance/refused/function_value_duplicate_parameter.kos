@@ -1,0 +1,8 @@
+// Refused: an anonymous function declares each parameter once.
+
+record Msg { text: Text }
+
+workflow main(m: Msg) -> Msg {
+  f = fn(a: Msg, a: Msg) -> Msg { a }
+  r = m
+}

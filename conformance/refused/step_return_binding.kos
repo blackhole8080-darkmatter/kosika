@@ -1,0 +1,12 @@
+// Refused: a step block returns its own binding.
+
+record Msg { text: Text }
+
+model w { input: Msg output: Msg }
+
+workflow main(m: Msg) -> Msg {
+  step s {
+    let x = use_model w(m.text)
+    return m
+  }
+}

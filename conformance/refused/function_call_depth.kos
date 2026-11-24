@@ -1,0 +1,143 @@
+// Refused: a chain of function calls is at most 32 deep.
+
+record Msg { text: Text }
+
+fn f0(m: Msg) -> Msg {
+  return f1(m)
+}
+
+fn f1(m: Msg) -> Msg {
+  return f2(m)
+}
+
+fn f2(m: Msg) -> Msg {
+  return f3(m)
+}
+
+fn f3(m: Msg) -> Msg {
+  return f4(m)
+}
+
+fn f4(m: Msg) -> Msg {
+  return f5(m)
+}
+
+fn f5(m: Msg) -> Msg {
+  return f6(m)
+}
+
+fn f6(m: Msg) -> Msg {
+  return f7(m)
+}
+
+fn f7(m: Msg) -> Msg {
+  return f8(m)
+}
+
+fn f8(m: Msg) -> Msg {
+  return f9(m)
+}
+
+fn f9(m: Msg) -> Msg {
+  return f10(m)
+}
+
+fn f10(m: Msg) -> Msg {
+  return f11(m)
+}
+
+fn f11(m: Msg) -> Msg {
+  return f12(m)
+}
+
+fn f12(m: Msg) -> Msg {
+  return f13(m)
+}
+
+fn f13(m: Msg) -> Msg {
+  return f14(m)
+}
+
+fn f14(m: Msg) -> Msg {
+  return f15(m)
+}
+
+fn f15(m: Msg) -> Msg {
+  return f16(m)
+}
+
+fn f16(m: Msg) -> Msg {
+  return f17(m)
+}
+
+fn f17(m: Msg) -> Msg {
+  return f18(m)
+}
+
+fn f18(m: Msg) -> Msg {
+  return f19(m)
+}
+
+fn f19(m: Msg) -> Msg {
+  return f20(m)
+}
+
+fn f20(m: Msg) -> Msg {
+  return f21(m)
+}
+
+fn f21(m: Msg) -> Msg {
+  return f22(m)
+}
+
+fn f22(m: Msg) -> Msg {
+  return f23(m)
+}
+
+fn f23(m: Msg) -> Msg {
+  return f24(m)
+}
+
+fn f24(m: Msg) -> Msg {
+  return f25(m)
+}
+
+fn f25(m: Msg) -> Msg {
+  return f26(m)
+}
+
+fn f26(m: Msg) -> Msg {
+  return f27(m)
+}
+
+fn f27(m: Msg) -> Msg {
+  return f28(m)
+}
+
+fn f28(m: Msg) -> Msg {
+  return f29(m)
+}
+
+fn f29(m: Msg) -> Msg {
+  return f30(m)
+}
+
+fn f30(m: Msg) -> Msg {
+  return f31(m)
+}
+
+fn f31(m: Msg) -> Msg {
+  return f32(m)
+}
+
+fn f32(m: Msg) -> Msg {
+  return f33(m)
+}
+
+fn f33(m: Msg) -> Msg {
+  return m
+}
+
+workflow main(m: Msg) -> Msg {
+  r = f0(m)
+}

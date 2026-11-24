@@ -695,7 +695,7 @@ func (c *checker) checkStep(workflow *WorkflowDecl, step *Step, env *Env) {
 		}
 	}
 	if step.Return != step.Binding {
-		checkFail("Step %s must return its binding %s, got %s", pyRepr(step.Name), pyRepr(step.Binding), pyRepr(step.Return))
+		checkFail("Step %s must return its binding %s, got %s; a step block is one call followed by `return <name>`", pyRepr(step.Name), pyRepr(step.Binding), pyRepr(step.Return))
 	}
 	for _, param := range workflow.Params {
 		if param.Name == step.Binding {
