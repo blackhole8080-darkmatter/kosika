@@ -1,6 +1,6 @@
 {
   "baseline": "Actual kosika.coder_context.build + brief; candidate score/rank uses kosika.coder_context._score and the same _tokens/_named helpers. The real default brief_top8 is retained. Dataset/review/report code and roadmap notes are excluded to prevent answer-key leakage. Within each fixed candidate pool, returned files follow actual brief order; files the real brief omits have its implicit zero score and follow in lexical path order.",
-  "dataset_sha256": "132cf81bbc20ae00150c784002eef668efac2bf0846db23ad1e5d507d2a6dba2",
+  "dataset_sha256": "96b33e479649f521d655a5420046c706f8b029de14ef46b93ed3b60c3210c369",
   "excluded_benchmark_paths": [
     "KOSIKA_PLAN.md",
     "docs/KOSIKA_CODE_RANKER_PLAN.md",
@@ -28,22 +28,22 @@
     "tests/test_code_ranker_dataset.py",
     "tests/test_code_ranker_review.py"
   ],
-  "git_head": "b1a801d89020d1e44dde573c5e909ec92a276350",
-  "index_files_used_for_brief": 1843,
+  "git_head": "787c96e041de2a07deb6559554b7006392a7ec05",
+  "index_files_used_for_brief": 2264,
   "metrics": {
     "all": {
       "actual_brief_any_candidate_coverage": 0.2916666666666667,
-      "actual_brief_proposed_target_global_mrr": 0.10786094729081681,
+      "actual_brief_proposed_target_global_mrr": 0.10833850549314544,
       "actual_brief_top8_proposed_target_recall": 0.20833333333333334,
-      "candidate_pool_mrr_provisional": 0.7777777777777777,
+      "candidate_pool_mrr_provisional": 0.736111111111111,
       "candidate_pool_recall_at_2_provisional": 0.8333333333333334,
-      "candidate_pool_top1_provisional": 0.625,
+      "candidate_pool_top1_provisional": 0.5416666666666666,
       "tasks": 24,
       "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
     },
     "dev": {
       "actual_brief_any_candidate_coverage": 0.0,
-      "actual_brief_proposed_target_global_mrr": 0.01668978725093276,
+      "actual_brief_proposed_target_global_mrr": 0.016491488390936157,
       "actual_brief_top8_proposed_target_recall": 0.0,
       "candidate_pool_mrr_provisional": 0.5833333333333333,
       "candidate_pool_recall_at_2_provisional": 0.75,
@@ -53,26 +53,26 @@
     },
     "test": {
       "actual_brief_any_candidate_coverage": 0.5,
-      "actual_brief_proposed_target_global_mrr": 0.14240105932905228,
+      "actual_brief_proposed_target_global_mrr": 0.13586452394857237,
       "actual_brief_top8_proposed_target_recall": 0.375,
-      "candidate_pool_mrr_provisional": 0.875,
+      "candidate_pool_mrr_provisional": 0.8125,
       "candidate_pool_recall_at_2_provisional": 1.0,
-      "candidate_pool_top1_provisional": 0.75,
+      "candidate_pool_top1_provisional": 0.625,
       "tasks": 8,
       "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
     },
     "train": {
       "actual_brief_any_candidate_coverage": 0.25,
-      "actual_brief_proposed_target_global_mrr": 0.11522459261195456,
+      "actual_brief_proposed_target_global_mrr": 0.12060349889026394,
       "actual_brief_top8_proposed_target_recall": 0.16666666666666666,
-      "candidate_pool_mrr_provisional": 0.7777777777777777,
+      "candidate_pool_mrr_provisional": 0.736111111111111,
       "candidate_pool_recall_at_2_provisional": 0.75,
-      "candidate_pool_top1_provisional": 0.6666666666666666,
+      "candidate_pool_top1_provisional": 0.5833333333333334,
       "tasks": 12,
       "warning": "All target metrics are provisional only: a label is treated as verified only where a bound review record says so, and nothing here measures model quality."
     }
   },
-  "project_index_files_before_benchmark_exclusions": 1859,
+  "project_index_files_before_benchmark_exclusions": 2280,
   "schema": "kosika.code-ranker-coder-context-baseline/v1",
   "source_snapshot": "Every candidate unit carries its exact source-file SHA-256 and AST range in dataset.manifest.json; this checkout has a dirty working tree.",
   "tasks": [
@@ -90,9 +90,19 @@
       ],
       "candidate_ranking": [
         {
-          "candidate_id": "c001",
+          "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 156,
+          "global_brief_rank": 144,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 2,
+          "global_brief_rank": 159,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -100,19 +110,9 @@
           "selected_in_brief_top8": false
         },
         {
-          "candidate_id": "c004",
-          "candidate_rank": 2,
-          "global_brief_rank": 762,
-          "path": "kosika/coder_context.py",
-          "reason": "",
-          "returned_by_brief": true,
-          "score": 0.5,
-          "selected_in_brief_top8": false
-        },
-        {
           "candidate_id": "c002",
           "candidate_rank": 3,
-          "global_brief_rank": 778,
+          "global_brief_rank": 983,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -130,9 +130,9 @@
           "selected_in_brief_top8": false
         }
       ],
-      "label_status": "VERIFIED",
-      "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 156,
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 159,
       "proposed_relevant_ids": [
         "c001"
       ],
@@ -157,17 +157,17 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 382,
+          "global_brief_rank": 184,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
-          "score": 1.0,
+          "score": 1.5,
           "selected_in_brief_top8": false
         },
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 388,
+          "global_brief_rank": 442,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -177,7 +177,7 @@
         {
           "candidate_id": "c003",
           "candidate_rank": 3,
-          "global_brief_rank": 1106,
+          "global_brief_rank": 1362,
           "path": "kosika/schema.py",
           "reason": "",
           "returned_by_brief": true,
@@ -187,7 +187,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 4,
-          "global_brief_rank": 1132,
+          "global_brief_rank": 1390,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -195,9 +195,9 @@
           "selected_in_brief_top8": false
         }
       ],
-      "label_status": "VERIFIED",
+      "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 4,
-      "proposed_best_global_brief_rank": 1132,
+      "proposed_best_global_brief_rank": 1390,
       "proposed_relevant_ids": [
         "c001"
       ],
@@ -222,7 +222,7 @@
         {
           "candidate_id": "c003",
           "candidate_rank": 1,
-          "global_brief_rank": 421,
+          "global_brief_rank": 492,
           "path": "kosika/schema.py",
           "reason": "",
           "returned_by_brief": true,
@@ -260,7 +260,7 @@
           "selected_in_brief_top8": false
         }
       ],
-      "label_status": "VERIFIED",
+      "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 4,
       "proposed_best_global_brief_rank": null,
       "proposed_relevant_ids": [
@@ -280,73 +280,8 @@
         "videos/studio-opening/.hyperframes/artifacts/checks/681f819a-b8fe-428a-a8f0-84759ff1fb18.json",
         "benchmarks/learning/near.kos",
         "conformance/cases/agents.kos",
-        "conformance/cases/shapes.kos",
-        "conformance/refused/agent_no_model.kos"
-      ],
-      "candidate_ranking": [
-        {
-          "candidate_id": "c002",
-          "candidate_rank": 1,
-          "global_brief_rank": 30,
-          "path": "kosika/events.py",
-          "reason": "",
-          "returned_by_brief": true,
-          "score": 2.0,
-          "selected_in_brief_top8": false
-        },
-        {
-          "candidate_id": "c003",
-          "candidate_rank": 2,
-          "global_brief_rank": 279,
-          "path": "kosika/schema.py",
-          "reason": "",
-          "returned_by_brief": true,
-          "score": 0.5,
-          "selected_in_brief_top8": false
-        },
-        {
-          "candidate_id": "c004",
-          "candidate_rank": 3,
-          "global_brief_rank": null,
-          "path": "kosika/coder_context.py",
-          "reason": "",
-          "returned_by_brief": false,
-          "score": 0.0,
-          "selected_in_brief_top8": false
-        },
-        {
-          "candidate_id": "c001",
-          "candidate_rank": 4,
-          "global_brief_rank": null,
-          "path": "kosika/training.py",
-          "reason": "",
-          "returned_by_brief": false,
-          "score": 0.0,
-          "selected_in_brief_top8": false
-        }
-      ],
-      "label_status": "PROPOSED",
-      "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 30,
-      "proposed_relevant_ids": [
-        "c002"
-      ],
-      "proposed_target_in_actual_brief_top8": false,
-      "query": "Which event helper checks that normalized event fields are valid?",
-      "split": "train",
-      "task_id": "train-04"
-    },
-    {
-      "brief_selected_candidate_ids": [],
-      "brief_top8": [
-        "examples/self_improve/develop.kos",
-        "conformance/cases/memory_like.kos",
-        "conformance/cases/verify.kos",
-        "examples/agents/coder/main.kos",
-        "examples/virtual_models/smarter.py",
-        "my_examples/agents/researcher/main.kos",
-        "tests/test_example_agents.py",
-        "examples/agents/hands/hands.py"
+        "conformance/cases/record_literal.kos",
+        "conformance/cases/shapes.kos"
       ],
       "candidate_ranking": [
         {
@@ -356,17 +291,17 @@
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
-          "score": 1.0,
+          "score": 2.0,
           "selected_in_brief_top8": false
         },
         {
           "candidate_id": "c003",
           "candidate_rank": 2,
-          "global_brief_rank": 38,
+          "global_brief_rank": 308,
           "path": "kosika/schema.py",
           "reason": "",
           "returned_by_brief": true,
-          "score": 1.0,
+          "score": 0.5,
           "selected_in_brief_top8": false
         },
         {
@@ -393,6 +328,71 @@
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
       "proposed_best_global_brief_rank": 31,
+      "proposed_relevant_ids": [
+        "c002"
+      ],
+      "proposed_target_in_actual_brief_top8": false,
+      "query": "Which event helper checks that normalized event fields are valid?",
+      "split": "train",
+      "task_id": "train-04"
+    },
+    {
+      "brief_selected_candidate_ids": [],
+      "brief_top8": [
+        "examples/self_improve/develop.kos",
+        "conformance/cases/memory_like.kos",
+        "conformance/cases/verify.kos",
+        "examples/agents/coder/main.kos",
+        "examples/oop/figures.kos",
+        "examples/virtual_models/smarter.py",
+        "my_examples/agents/researcher/main.kos",
+        "tests/test_example_agents.py"
+      ],
+      "candidate_ranking": [
+        {
+          "candidate_id": "c002",
+          "candidate_rank": 1,
+          "global_brief_rank": 33,
+          "path": "kosika/events.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c003",
+          "candidate_rank": 2,
+          "global_brief_rank": 40,
+          "path": "kosika/schema.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c004",
+          "candidate_rank": 3,
+          "global_brief_rank": null,
+          "path": "kosika/coder_context.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c001",
+          "candidate_rank": 4,
+          "global_brief_rank": null,
+          "path": "kosika/training.py",
+          "reason": "",
+          "returned_by_brief": false,
+          "score": 0.0,
+          "selected_in_brief_top8": false
+        }
+      ],
+      "label_status": "PROPOSED",
+      "proposed_best_candidate_rank": 1,
+      "proposed_best_global_brief_rank": 33,
       "proposed_relevant_ids": [
         "c002"
       ],
@@ -429,7 +429,7 @@
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 84,
+          "global_brief_rank": 92,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -439,7 +439,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 3,
-          "global_brief_rank": 94,
+          "global_brief_rank": 103,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -449,7 +449,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 4,
-          "global_brief_rank": 242,
+          "global_brief_rank": 262,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -459,7 +459,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 2,
-      "proposed_best_global_brief_rank": 84,
+      "proposed_best_global_brief_rank": 92,
       "proposed_relevant_ids": [
         "c002"
       ],
@@ -496,7 +496,7 @@
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 350,
+          "global_brief_rank": 353,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -506,7 +506,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 3,
-          "global_brief_rank": 434,
+          "global_brief_rank": 440,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -516,7 +516,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 4,
-          "global_brief_rank": 564,
+          "global_brief_rank": 583,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -551,7 +551,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 418,
+          "global_brief_rank": 476,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -561,7 +561,7 @@
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 432,
+          "global_brief_rank": 489,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -571,7 +571,7 @@
         {
           "candidate_id": "c003",
           "candidate_rank": 3,
-          "global_brief_rank": 474,
+          "global_brief_rank": 531,
           "path": "kosika/schema.py",
           "reason": "",
           "returned_by_brief": true,
@@ -591,7 +591,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 3,
-      "proposed_best_global_brief_rank": 474,
+      "proposed_best_global_brief_rank": 531,
       "proposed_relevant_ids": [
         "c003"
       ],
@@ -628,7 +628,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 2,
-          "global_brief_rank": 366,
+          "global_brief_rank": 373,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -638,7 +638,7 @@
         {
           "candidate_id": "c002",
           "candidate_rank": 3,
-          "global_brief_rank": 431,
+          "global_brief_rank": 442,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -648,7 +648,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 4,
-          "global_brief_rank": 659,
+          "global_brief_rank": 686,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -683,7 +683,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 46,
+          "global_brief_rank": 48,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -693,7 +693,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 2,
-          "global_brief_rank": 102,
+          "global_brief_rank": 104,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -723,7 +723,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 46,
+      "proposed_best_global_brief_rank": 48,
       "proposed_relevant_ids": [
         "c004"
       ],
@@ -748,17 +748,17 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 78,
+          "global_brief_rank": 12,
           "path": "kosika/coder_context.py",
-          "reason": "",
+          "reason": "declares source",
           "returned_by_brief": true,
-          "score": 1.5,
+          "score": 4.5,
           "selected_in_brief_top8": false
         },
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 682,
+          "global_brief_rank": 794,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -768,7 +768,7 @@
         {
           "candidate_id": "c003",
           "candidate_rank": 3,
-          "global_brief_rank": 718,
+          "global_brief_rank": 831,
           "path": "kosika/schema.py",
           "reason": "",
           "returned_by_brief": true,
@@ -778,7 +778,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 4,
-          "global_brief_rank": 742,
+          "global_brief_rank": 856,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -788,7 +788,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 78,
+      "proposed_best_global_brief_rank": 12,
       "proposed_relevant_ids": [
         "c004"
       ],
@@ -813,7 +813,7 @@
         {
           "candidate_id": "c004",
           "candidate_rank": 1,
-          "global_brief_rank": 89,
+          "global_brief_rank": 93,
           "path": "kosika/coder_context.py",
           "reason": "",
           "returned_by_brief": true,
@@ -823,7 +823,7 @@
         {
           "candidate_id": "c002",
           "candidate_rank": 2,
-          "global_brief_rank": 712,
+          "global_brief_rank": 789,
           "path": "kosika/events.py",
           "reason": "",
           "returned_by_brief": true,
@@ -833,7 +833,7 @@
         {
           "candidate_id": "c001",
           "candidate_rank": 3,
-          "global_brief_rank": 778,
+          "global_brief_rank": 857,
           "path": "kosika/training.py",
           "reason": "",
           "returned_by_brief": true,
@@ -853,7 +853,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 89,
+      "proposed_best_global_brief_rank": 93,
       "proposed_relevant_ids": [
         "c004"
       ],
@@ -943,7 +943,7 @@
         {
           "candidate_id": "c007",
           "candidate_rank": 1,
-          "global_brief_rank": 324,
+          "global_brief_rank": 323,
           "path": "kosika/virtual_model.py",
           "reason": "",
           "returned_by_brief": true,
@@ -963,7 +963,7 @@
         {
           "candidate_id": "c006",
           "candidate_rank": 3,
-          "global_brief_rank": 425,
+          "global_brief_rank": 424,
           "path": "kosika/trace_replay.py",
           "reason": "",
           "returned_by_brief": true,
@@ -973,7 +973,7 @@
         {
           "candidate_id": "c008",
           "candidate_rank": 4,
-          "global_brief_rank": 712,
+          "global_brief_rank": 720,
           "path": "kosika/skills.py",
           "reason": "",
           "returned_by_brief": true,
@@ -983,7 +983,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 3,
-      "proposed_best_global_brief_rank": 425,
+      "proposed_best_global_brief_rank": 424,
       "proposed_relevant_ids": [
         "c006"
       ],
@@ -1008,7 +1008,7 @@
         {
           "candidate_id": "c005",
           "candidate_rank": 1,
-          "global_brief_rank": 264,
+          "global_brief_rank": 348,
           "path": "kosika/model_artifacts.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1018,7 +1018,7 @@
         {
           "candidate_id": "c007",
           "candidate_rank": 2,
-          "global_brief_rank": 285,
+          "global_brief_rank": 369,
           "path": "kosika/virtual_model.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1048,7 +1048,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 2,
-      "proposed_best_global_brief_rank": 285,
+      "proposed_best_global_brief_rank": 369,
       "proposed_relevant_ids": [
         "c007"
       ],
@@ -1083,7 +1083,7 @@
         {
           "candidate_id": "c007",
           "candidate_rank": 2,
-          "global_brief_rank": 497,
+          "global_brief_rank": 536,
           "path": "kosika/virtual_model.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1128,17 +1128,27 @@
         "conformance/cases/enums.kos",
         "benchmarks/thinking/order.kos",
         "conformance/cases/defaults.kos",
+        "conformance/cases/record_literal.kos",
         "conformance/cases/workflows.kos",
         "examples/agents/coder/main.kos",
         "examples/agents/planner/main.kos",
-        "my_examples/agents/planner/main.kos",
-        "kosika/execution.py"
+        "my_examples/agents/planner/main.kos"
       ],
       "candidate_ranking": [
         {
-          "candidate_id": "c009",
+          "candidate_id": "c010",
           "candidate_rank": 1,
-          "global_brief_rank": 100,
+          "global_brief_rank": 108,
+          "path": "kosika/checker.py",
+          "reason": "",
+          "returned_by_brief": true,
+          "score": 1.5,
+          "selected_in_brief_top8": false
+        },
+        {
+          "candidate_id": "c009",
+          "candidate_rank": 2,
+          "global_brief_rank": 111,
           "path": "kosika/runtime.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1146,19 +1156,9 @@
           "selected_in_brief_top8": false
         },
         {
-          "candidate_id": "c010",
-          "candidate_rank": 2,
-          "global_brief_rank": 184,
-          "path": "kosika/checker.py",
-          "reason": "",
-          "returned_by_brief": true,
-          "score": 1.0,
-          "selected_in_brief_top8": false
-        },
-        {
           "candidate_id": "c012",
           "candidate_rank": 3,
-          "global_brief_rank": 200,
+          "global_brief_rank": 245,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1177,8 +1177,8 @@
         }
       ],
       "label_status": "PROPOSED",
-      "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 100,
+      "proposed_best_candidate_rank": 2,
+      "proposed_best_global_brief_rank": 111,
       "proposed_relevant_ids": [
         "c009"
       ],
@@ -1193,19 +1193,19 @@
       ],
       "brief_top8": [
         "kosika/sdk.py",
+        "conformance/cases/chain_modules.kos",
         "conformance/failing/models.kos",
         "examples/agents/coder/main.kos",
         "kosika/runtime.py",
         "conformance/cases/workflows.kos",
         "benchmarks/thinking/orders.json",
-        "conformance/cases/memory_like.kos",
-        "conformance/cases/modules.kos"
+        "conformance/cases/memory_like.kos"
       ],
       "candidate_ranking": [
         {
           "candidate_id": "c009",
           "candidate_rank": 1,
-          "global_brief_rank": 4,
+          "global_brief_rank": 5,
           "path": "kosika/runtime.py",
           "reason": "path says runtime",
           "returned_by_brief": true,
@@ -1215,7 +1215,7 @@
         {
           "candidate_id": "c010",
           "candidate_rank": 2,
-          "global_brief_rank": 245,
+          "global_brief_rank": 277,
           "path": "kosika/checker.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1225,7 +1225,7 @@
         {
           "candidate_id": "c011",
           "candidate_rank": 3,
-          "global_brief_rank": 734,
+          "global_brief_rank": 976,
           "path": "kosika/agent_trace.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1235,7 +1235,7 @@
         {
           "candidate_id": "c012",
           "candidate_rank": 4,
-          "global_brief_rank": 773,
+          "global_brief_rank": 1015,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1245,7 +1245,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 4,
+      "proposed_best_global_brief_rank": 5,
       "proposed_relevant_ids": [
         "c009"
       ],
@@ -1276,7 +1276,7 @@
           "path": "kosika/checker.py",
           "reason": "path says checker",
           "returned_by_brief": true,
-          "score": 6.0,
+          "score": 5.5,
           "selected_in_brief_top8": true
         },
         {
@@ -1337,7 +1337,7 @@
         {
           "candidate_id": "c010",
           "candidate_rank": 1,
-          "global_brief_rank": 113,
+          "global_brief_rank": 121,
           "path": "kosika/checker.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1347,7 +1347,7 @@
         {
           "candidate_id": "c012",
           "candidate_rank": 2,
-          "global_brief_rank": 346,
+          "global_brief_rank": 395,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1357,7 +1357,7 @@
         {
           "candidate_id": "c009",
           "candidate_rank": 3,
-          "global_brief_rank": 350,
+          "global_brief_rank": 399,
           "path": "kosika/runtime.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1367,7 +1367,7 @@
         {
           "candidate_id": "c011",
           "candidate_rank": 4,
-          "global_brief_rank": 986,
+          "global_brief_rank": 1222,
           "path": "kosika/agent_trace.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1377,7 +1377,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 1,
-      "proposed_best_global_brief_rank": 113,
+      "proposed_best_global_brief_rank": 121,
       "proposed_relevant_ids": [
         "c010"
       ],
@@ -1391,9 +1391,9 @@
       "brief_top8": [
         "examples/agents/coder/main.kos",
         "kosika/network/message.kos",
+        "conformance/cases/agents.kos",
         "conformance/cases/choice_outputs.kos",
         "native/trace.go",
-        "conformance/cases/agents.kos",
         "examples/agents/research/main.kos",
         "examples/agents/workbench/main.kos",
         "examples/apps/chat/server.py"
@@ -1412,7 +1412,7 @@
         {
           "candidate_id": "c010",
           "candidate_rank": 2,
-          "global_brief_rank": 475,
+          "global_brief_rank": 505,
           "path": "kosika/checker.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1422,7 +1422,7 @@
         {
           "candidate_id": "c012",
           "candidate_rank": 3,
-          "global_brief_rank": 518,
+          "global_brief_rank": 549,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1432,7 +1432,7 @@
         {
           "candidate_id": "c009",
           "candidate_rank": 4,
-          "global_brief_rank": 524,
+          "global_brief_rank": 555,
           "path": "kosika/runtime.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1479,7 +1479,7 @@
         {
           "candidate_id": "c011",
           "candidate_rank": 2,
-          "global_brief_rank": 67,
+          "global_brief_rank": 70,
           "path": "kosika/agent_trace.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1489,7 +1489,7 @@
         {
           "candidate_id": "c010",
           "candidate_rank": 3,
-          "global_brief_rank": 374,
+          "global_brief_rank": 386,
           "path": "kosika/checker.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1499,7 +1499,7 @@
         {
           "candidate_id": "c012",
           "candidate_rank": 4,
-          "global_brief_rank": 865,
+          "global_brief_rank": 997,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1509,7 +1509,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 2,
-      "proposed_best_global_brief_rank": 67,
+      "proposed_best_global_brief_rank": 70,
       "proposed_relevant_ids": [
         "c011"
       ],
@@ -1546,7 +1546,7 @@
         {
           "candidate_id": "c011",
           "candidate_rank": 2,
-          "global_brief_rank": 705,
+          "global_brief_rank": 738,
           "path": "kosika/agent_trace.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1601,7 +1601,7 @@
         {
           "candidate_id": "c011",
           "candidate_rank": 1,
-          "global_brief_rank": 542,
+          "global_brief_rank": 570,
           "path": "kosika/agent_trace.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1611,7 +1611,7 @@
         {
           "candidate_id": "c012",
           "candidate_rank": 2,
-          "global_brief_rank": 591,
+          "global_brief_rank": 619,
           "path": "kosika/project.py",
           "reason": "",
           "returned_by_brief": true,
@@ -1641,7 +1641,7 @@
       ],
       "label_status": "PROPOSED",
       "proposed_best_candidate_rank": 2,
-      "proposed_best_global_brief_rank": 591,
+      "proposed_best_global_brief_rank": 619,
       "proposed_relevant_ids": [
         "c012"
       ],

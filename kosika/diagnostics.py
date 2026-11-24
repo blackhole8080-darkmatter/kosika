@@ -322,6 +322,10 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("parse/workflow-item", re.compile(r"^Unexpected workflow item")),
     ("parse/chain-item", re.compile(r"^Unexpected chain item|^Chain .* has no steps")),
     ("parse/expected-token", re.compile(r"^Expected \S+ at \d+:\d+")),
+    (
+        "parse/expected-token",
+        re.compile(r"^Expected a quoted step name after 'as' at \d+:\d+"),
+    ),
     ("parse/empty-block", re.compile(r"^Empty block")),
     ("parse/limit-exceeded", re.compile(r"(nesting|depth) exceeds \d+")),
     (
@@ -376,7 +380,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "check/unknown-workflow",
-        re.compile(r"^Unknown workflow|^Recursive workflow call"),
+        re.compile(r"uses unknown workflow|^Unknown workflow|^Recursive workflow call"),
     ),
     ("check/unknown-model", re.compile(r"uses unknown model")),
     ("check/return-outside-function", re.compile(r"uses return outside a function")),
@@ -1101,6 +1105,7 @@ _store_ready = False
 _loaded_path: Path | None = None
 _store_handle: IO[str] | None = None
 _store_path: Path | None = None
+_store_refused: Path | None = None
 _store_written = 0
 
 
@@ -1209,14 +1214,10 @@ def _remembered_answer(key: str) -> tuple[Diagnostic, ...] | None:
 
 
 def _remember(key: str, found: Sequence[Diagnostic]) -> None:
-    global _store_written
     with _remember_lock:
         if len(_remembered) >= _REMEMBERED_LIMIT:
             _remembered.clear()
         _remembered[key] = tuple(found)
-        room = _store_written < _STORED_PER_RUN_LIMIT
-    if not room:
-        return
     payload: dict[str, Any] = {
         "key": key,
         "diagnostics": [_diagnostic_json(item) for item in found],
@@ -1236,14 +1237,17 @@ def _remember(key: str, found: Sequence[Diagnostic]) -> None:
 
 
 def _append_store(line: str) -> None:
-    global _store_handle, _store_path, _store_written
+    global _store_handle, _store_path, _store_refused, _store_written
     path = _store_file()
     if path is None:
         return
     with _remember_lock:
         # The folder can change under a long-lived process -- a test pointing
-        # the store at its own directory, say -- so the handle follows it.
+        # the store at its own directory, say -- so the handle follows it,
+        # with a fresh write budget for the new store.
         if _store_handle is None or _store_path != path:
+            if _store_refused == path and _store_handle is None:
+                return
             if _store_handle is not None:
                 try:
                     _store_handle.close()
@@ -1255,9 +1259,16 @@ def _append_store(line: str) -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 _store_handle = path.open("a", encoding="utf-8")
                 _store_path = path
+                _store_refused = None
+                _store_written = 0
             except OSError:
-                _store_written = _STORED_PER_RUN_LIMIT
+                # A folder this process cannot write (a sandboxed home, say)
+                # must not use up the budget of one it can write later.
+                _store_refused = path
+                _store_written = 0
                 return
+        if _store_written >= _STORED_PER_RUN_LIMIT:
+            return
         handle = _store_handle
         _store_written += 1
     try:

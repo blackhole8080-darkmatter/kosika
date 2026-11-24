@@ -1300,6 +1300,7 @@ def _ask_model(
     verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
     note: str = "",
+    step: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Ask a model for one accepted answer.
 
@@ -1351,6 +1352,7 @@ def _ask_model(
                 stop=model.parameters.stop,
                 rejected=tuple(rejected),
                 plain=_plain_field(model, asked_schema),
+                step=step,
             )
             answered = response["content"]
             if model.evidence is not None:
@@ -1411,6 +1413,7 @@ def _ask_with_votes(
     verify_answer: Callable[[dict[str, Any]], tuple[str, Any]] | None = None,
     mind: "MindHooks | None" = None,
     note: str = "",
+    step: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """`vote N`: ask N times and accept only what more than half agree on.
 
@@ -1432,6 +1435,7 @@ def _ask_with_votes(
             verify_answer=verify_answer,
             mind=mind,
             note=note,
+            step=step,
         )
     field = {"classify": "label", "decide": "answer"}.get(model.verb or "")
     ballots: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
@@ -1450,6 +1454,7 @@ def _ask_with_votes(
                 verify_answer=verify_answer,
                 mind=mind,
                 note=note,
+                step=step,
             )
         except (RejectedAnswer, ThinkingAnswerError) as exc:
             failed.append(str(exc))
@@ -1939,8 +1944,8 @@ def _run_workflow(
         if isinstance(step.call, ModelCall):
             # A thinking step's generated model uses the binding of the
             # declared model it names; it has none of its own.
-            asked = models[step.call.model_name]
-            bound_name = asked.provider or asked.name
+            asked_model = models[step.call.model_name]
+            bound_name = asked_model.provider or asked_model.name
             # A step that learns may run without its model: it answers what
             # it has learned, and for anything else its `otherwise` runs.
             if bound_name not in providers and not step.learns:
@@ -2062,6 +2067,7 @@ def _run_workflow(
                 votes=member.votes,
                 verify_answer=judge,
                 mind=_control.mind,
+                step=member.name,
             )
         except (RejectedAnswer, ThinkingAnswerError) as refused:
             if member.escalate is None:
@@ -2077,6 +2083,7 @@ def _run_workflow(
                 votes=0,
                 verify_answer=judge,
                 mind=_control.mind,
+                step=member.name,
             )
             note = {
                 **reply,
@@ -2084,7 +2091,7 @@ def _run_workflow(
             }
         # A set the model answered as an array is made the set its field's
         # type promises, so the step's own methods tell the truth.
-        return conform(program, answer, asked.output), note
+        return conform(program, answer, asked_model.output), note
 
     def begin_together(first: Step) -> None:
         """Start the slow calls of one `parallel` block at the same time.
@@ -2097,6 +2104,7 @@ def _run_workflow(
         exactly what running the steps one after another would have written.
         """
 
+        assert workflow is not None
         for member in [first, *(item for item in queue if item.group == first.group)]:
             call = member.call
             if session is not None and session.finished(
@@ -2124,7 +2132,7 @@ def _run_workflow(
                 if any(_in_order(provider) for provider in asked):
                     continue
                 ahead[member.name] = _Ahead(
-                    partial(model_answer, member, member_arguments)
+                    partial(model_answer, member, member_arguments, _scope)
                 )
             elif isinstance(call, ToolCall):
                 declared = tools[call.tool_name]
@@ -2315,10 +2323,12 @@ def _run_workflow(
                         events=child_events,
                     )
                 )
-            elif isinstance(step.call, AgentCall) and agents[
-                step.call.agent_name
-            ].work is not None:
+            elif (
+                isinstance(step.call, AgentCall)
+                and agents[step.call.agent_name].work is not None
+            ):
                 asked_agent = agents[step.call.agent_name]
+                assert asked_agent.work is not None
                 work = workflows[asked_agent.work]
                 parameter = work.parameters[0]
                 input_schema = schema_for_record(program, parameter.type_name)
@@ -2379,6 +2389,7 @@ def _run_workflow(
                             f"The program's own work failed: {reason}. "
                             "Answer the question the work was asked."
                         ),
+                        step=step.name,
                     )
                     escalated = {"model": model.name, "reason": reason}
                 events.append(

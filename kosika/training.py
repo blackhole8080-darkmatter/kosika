@@ -434,7 +434,9 @@ def load_ranker(path: str | Path) -> TrainedRanker:
         "digest",
     }
     if not isinstance(payload, dict) or set(payload) != allowed:
-        raise TrainingError("Checkpoint must have exactly: " + ", ".join(sorted(allowed)))
+        raise TrainingError(
+            "Checkpoint must have exactly: " + ", ".join(sorted(allowed))
+        )
     if payload.get("schema") != CHECKPOINT_SCHEMA:
         raise TrainingError(f"Checkpoint must use schema {CHECKPOINT_SCHEMA}")
     name = payload.get("name")
@@ -559,17 +561,11 @@ def build_training_set(
                 negative.append(passage)
         for passage in positive:
             pairs.append(
-                TrainingPair(
-                    example.task, passage.text, 1, passage.citation, index
-                )
+                TrainingPair(example.task, passage.text, 1, passage.citation, index)
             )
-        for passage in rng.sample(
-            negative, min(chosen.negative_ratio, len(negative))
-        ):
+        for passage in rng.sample(negative, min(chosen.negative_ratio, len(negative))):
             pairs.append(
-                TrainingPair(
-                    example.task, passage.text, 0, passage.citation, index
-                )
+                TrainingPair(example.task, passage.text, 0, passage.citation, index)
             )
     if not any(pair.label == 1 for pair in pairs):
         raise TrainingError(
@@ -667,9 +663,7 @@ def evaluate_lexical(pairs: Sequence[TrainingPair]) -> dict[str, float]:
         groups.setdefault(pair.query, []).append(pair)
     right = 0
     for query, group in groups.items():
-        passages = tuple(
-            Passage(pair.source or "pair", 1, pair.text) for pair in group
-        )
+        passages = tuple(Passage(pair.source or "pair", 1, pair.text) for pair in group)
         wanted = sum(1 for pair in group if pair.label == 1)
         chosen = {id(passage) for _, passage in _rank(query, passages)[:wanted]}
         for passage, pair in zip(passages, group):
@@ -702,9 +696,7 @@ def train_ranker(
         raise TrainingError("Training needs at least one passage that is not relevant")
     rng = random.Random(chosen.seed)
     hidden, feature_dim = chosen.hidden, chosen.feature_dim
-    w1 = [
-        [rng.gauss(0.0, 0.02) for _ in range(feature_dim)] for _ in range(hidden)
-    ]
+    w1 = [[rng.gauss(0.0, 0.02) for _ in range(feature_dim)] for _ in range(hidden)]
     b1 = [0.0] * hidden
     v = [rng.gauss(0.0, 1.0 / math.sqrt(hidden)) for _ in range(hidden)]
     b2 = 0.0
@@ -778,8 +770,7 @@ def train_ranker(
                     _ADAM_BETA1 * moment_v[unit] + (1.0 - _ADAM_BETA1) * value
                 )
                 variance_v[unit] = (
-                    _ADAM_BETA2 * variance_v[unit]
-                    + (1.0 - _ADAM_BETA2) * value * value
+                    _ADAM_BETA2 * variance_v[unit] + (1.0 - _ADAM_BETA2) * value * value
                 )
                 v[unit] -= chosen.learning_rate * (
                     (moment_v[unit] / correction1)
@@ -794,9 +785,7 @@ def train_ranker(
                 (moment_b2 / correction1)
                 / (math.sqrt(variance_b2 / correction2) + _ADAM_EPSILON)
             )
-        history.append(
-            _evaluate(w1, b1, v, b2, training.pairs, feature_dim)["loss"]
-        )
+        history.append(_evaluate(w1, b1, v, b2, training.pairs, feature_dim)["loss"])
     final = _evaluate(w1, b1, v, b2, training.pairs, feature_dim)
     metrics = {
         "pairs": float(len(training.pairs)),

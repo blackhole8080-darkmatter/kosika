@@ -73,7 +73,9 @@ def test_one_bulb_for_each_agent_and_its_own_colour(tmp_path: Path) -> None:
     agents = glow.working(where=tmp_path)
 
     assert len(glow.bulbs(agents)) == 3
-    assert set(glow.bulbs(agents)) == {glow.colour_for(name) for name in ("coder", "reviewer", "planner")}
+    assert set(glow.bulbs(agents)) == {
+        glow.colour_for(name) for name in ("coder", "reviewer", "planner")
+    }
 
 
 def test_the_light_breathes_between_dim_and_bright() -> None:
@@ -141,8 +143,8 @@ def test_each_agent_gets_a_bulb_at_the_far_end() -> None:
     assert one[middle + 3] == 0
 
 
-def test_heartbeats_are_written_and_cleared() -> None:
-    where = Path(glow.folder())
+def test_heartbeats_are_written_and_cleared(tmp_path: Path) -> None:
+    where = tmp_path / "glow"
 
     path = glow.heartbeat("Coder One", where=where)
     assert path.is_file()

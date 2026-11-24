@@ -149,7 +149,9 @@ def _read(path: Path) -> bytes:
         data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         _fail("file exceeds 1 MiB")
-    return data
+    # Git checks text out with the platform's line endings; the manifest
+    # records repository text, so a checkout's CRLF is not a different source.
+    return data.replace(b"\r\n", b"\n")
 
 
 def _relative(value: Any) -> str:

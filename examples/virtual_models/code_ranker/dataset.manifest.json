@@ -66,7 +66,7 @@
       "symbol": "_type_matches",
       "line_start": 31,
       "line_end": 50,
-      "source_sha256": "93e592e7afd58feff1cfcbb8933ac995ff9ab7a7280335f124dd983bc381e99f",
+      "source_sha256": "0b8f5d145745e1e40133bfec803fc6a6c26521eb2021fb3767f288eb391f80a7",
       "source_text": "def _type_matches(value: Any, expected: str) -> bool:\n    if expected == \"object\":\n        return isinstance(value, dict)\n    if expected == \"array\":\n        return isinstance(value, list)\n    if expected == \"string\":\n        return isinstance(value, str)\n    if expected == \"number\":\n        return (\n            isinstance(value, (int, float))\n            and not isinstance(value, bool)\n            and (not isinstance(value, float) or isfinite(value))\n        )\n    if expected == \"integer\":\n        return isinstance(value, int) and not isinstance(value, bool)\n    if expected == \"boolean\":\n        return isinstance(value, bool)\n    if expected == \"null\":\n        return value is None\n    return False\n",
       "exact_quote": "def _type_matches(value: Any, expected: str) -> bool:\n    if expected == \"object\":\n        return isinstance(value, dict)\n    if expected == \"array\":\n        return isinstance(value, list)\n    if expected == \"string\":\n        return isinstance(value, str)\n    if expected == \"number\":\n        return (\n            isinstance(value, (int, float))\n            and not isinstance(value, bool)\n            and (not isinstance(value, float) or isfinite(value))\n        )\n    if expected == \"integer\":\n        return isinstance(value, int) and not isinstance(value, bool)\n    if expected == \"boolean\":\n        return isinstance(value, bool)\n    if expected == \"null\":\n        return value is None\n    return False\n",
       "body_sha256": "76215f6aaedb559cb46cc27691b1f4d226802e355a8e3cb0c9f7b40e5ba824cb",
@@ -87,9 +87,9 @@
       "owner_group": "python:coder_context",
       "path": "kosika/coder_context.py",
       "symbol": "_score",
-      "line_start": 420,
-      "line_end": 466,
-      "source_sha256": "f88adb6c20dfbc8b1be27c815907ef6a5e26c901ef4042574f4baeca01a8217d",
+      "line_start": 443,
+      "line_end": 489,
+      "source_sha256": "30401bcea85d044e9f4c0919239459ef6ffcd571371f495010c83168d6bdd554",
       "source_text": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
       "exact_quote": "def _score(\n    index: Index, name: str, info: FileInfo, words: set[str], named: Sequence[str]\n) -> tuple[float, str]:\n    \"\"\"How much a file has to do with a task, and why, in a few words.\n\n    The reasons are kept because a brief that says why a file was chosen is\n    one a person can correct, while a bare list is a list to be trusted or\n    not. They are also what a failed task is diagnosed from.\n    \"\"\"\n\n    score = 0.0\n    reasons: list[str] = []\n    # A file the task names is the file the task is about. Nothing else\n    # outranks it, or a test of it would be offered first and the source\n    # the work belongs in would be read second.\n    if any(name == asked or name.endswith(\"/\" + asked) for asked in named):\n        score += 30\n        reasons.append(\"named in the task\")\n    for asked in named:\n        if _stem(name) == _stem(asked) and name != asked:\n            score += 7\n            reasons.append(f\"goes with {asked}\")\n    name_words = set(_tokens(name.replace(\"/\", \" \")))\n    shared = name_words & words\n    if shared:\n        score += 4 * len(shared)\n        reasons.append(\"path says \" + \", \".join(sorted(shared)[:3]))\n    declared = set()\n    for symbol in info.symbols:\n        declared.update(_tokens(symbol.name))\n    declared_shared = declared & words\n    if declared_shared:\n        score += 3 * len(declared_shared)\n        reasons.append(\"declares \" + \", \".join(sorted(declared_shared)[:3]))\n    head = index.heads.get(name, \"\")\n    if head:\n        inside = sum(1 for word in words if word in head)\n        if inside:\n            score += min(4, inside / 2)\n    # A test of a file the task names is what will judge the change.\n    if info.is_test and any(_stem(name) == _stem(asked) for asked in named):\n        score += 5\n        reasons.append(\"tests what the task names\")\n    # A file the task names imports is usually the place a thing belongs.\n    if any(asked in name for asked in named):\n        score += 1\n    return score, \"; \".join(reasons[:3])\n",
       "body_sha256": "4017205c639ec81b82f7d7a4c20bf82eed318cf946581996cd55ed8d9ba08018",
@@ -147,9 +147,9 @@
       "symbol": "_same_json",
       "line_start": 19,
       "line_end": 22,
-      "source_sha256": "c32e6fee86d0b4c90aee9d8838bf0acf25ef4051d38da42033ce8ed838e20909",
-      "source_text": "def _same_json(left: Any, right: Any) -> bool:\r\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\r\n        right, sort_keys=True, allow_nan=False\r\n    )\r\n",
-      "exact_quote": "def _same_json(left: Any, right: Any) -> bool:\r\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\r\n        right, sort_keys=True, allow_nan=False\r\n    )\r\n",
+      "source_sha256": "628a8c6a12d15a30da5605df52b49febf8d9d8fb438e75bb5cc639651dbbd8a3",
+      "source_text": "def _same_json(left: Any, right: Any) -> bool:\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\n        right, sort_keys=True, allow_nan=False\n    )\n",
+      "exact_quote": "def _same_json(left: Any, right: Any) -> bool:\n    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(\n        right, sort_keys=True, allow_nan=False\n    )\n",
       "body_sha256": "bb1b371b17dc6331b0e61e4c9bfef6d5f4893d1f961879e984054dc6c2190e36",
       "imports": [
         ".agent",
@@ -205,7 +205,7 @@
       "symbol": "_tokens",
       "line_start": 317,
       "line_end": 318,
-      "source_sha256": "7610ea802d0b68473b4521e04606213261e19dce9c62feb5356a27299759f2d7",
+      "source_sha256": "a9991262daa73eaf2068725a02a9f82174ee39c595b7e5d042423018710e9ee4",
       "source_text": "def _tokens(value: str) -> tuple[str, ...]:\n    return tuple(_TOKEN_RE.findall(value.lower()))\n",
       "exact_quote": "def _tokens(value: str) -> tuple[str, ...]:\n    return tuple(_TOKEN_RE.findall(value.lower()))\n",
       "body_sha256": "b63b5099aad696e0859a27e20543a765026f1ba5418e0f8536ccc174b9ba6531",
@@ -228,11 +228,11 @@
       "owner_group": "python:runtime",
       "path": "kosika/runtime.py",
       "symbol": "_in_order",
-      "line_start": 137,
-      "line_end": 147,
-      "source_sha256": "f3507954794fa965279332891961f72052caff851211a1492b38f82e7b6051f4",
-      "source_text": "def _in_order(thing: Any) -> bool:\r\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\r\n    scripted one's do. It is never asked from two places at once.\"\"\"\r\n\r\n    for _ in range(6):\r\n        if thing is None:\r\n            return False\r\n        if getattr(thing, \"ordered\", False):\r\n            return True\r\n        thing = getattr(thing, \"provider\", None)\r\n    return False\r\n",
-      "exact_quote": "def _in_order(thing: Any) -> bool:\r\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\r\n    scripted one's do. It is never asked from two places at once.\"\"\"\r\n\r\n    for _ in range(6):\r\n        if thing is None:\r\n            return False\r\n        if getattr(thing, \"ordered\", False):\r\n            return True\r\n        thing = getattr(thing, \"provider\", None)\r\n    return False\r\n",
+      "line_start": 140,
+      "line_end": 150,
+      "source_sha256": "f49338112c2591028ccda8198ff59e6005d3d08e56972674bc7bb3e329edae25",
+      "source_text": "def _in_order(thing: Any) -> bool:\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\n    scripted one's do. It is never asked from two places at once.\"\"\"\n\n    for _ in range(6):\n        if thing is None:\n            return False\n        if getattr(thing, \"ordered\", False):\n            return True\n        thing = getattr(thing, \"provider\", None)\n    return False\n",
+      "exact_quote": "def _in_order(thing: Any) -> bool:\n    \"\"\"True for a model or tool whose answers come in a fixed order, as a\n    scripted one's do. It is never asked from two places at once.\"\"\"\n\n    for _ in range(6):\n        if thing is None:\n            return False\n        if getattr(thing, \"ordered\", False):\n            return True\n        thing = getattr(thing, \"provider\", None)\n    return False\n",
       "body_sha256": "6724cf4e0841cad665b831e9a5baec8e2fc5e838f467ad8b0f2b5d2998b059f9",
       "imports": [
         ".agent",
@@ -255,6 +255,7 @@
         ".model",
         ".model_steps",
         ".schema",
+        ".sets",
         ".skills",
         ".sugar",
         ".thinking",
@@ -280,11 +281,11 @@
       "owner_group": "python:checker",
       "path": "kosika/checker.py",
       "symbol": "_literal_type",
-      "line_start": 371,
-      "line_end": 380,
-      "source_sha256": "f5b12baaae40225fff950ee249fa12fa736e5bb7e34b8e8ac626db24a0f9ab60",
-      "source_text": "def _literal_type(value: object) -> str:\r\n    if value is None:\r\n        return \"Null\"\r\n    if isinstance(value, bool):\r\n        return \"Bool\"\r\n    if isinstance(value, str):\r\n        return \"Text\"\r\n    if isinstance(value, (int, float)):\r\n        return \"Number\"\r\n    raise CheckError(f\"Unsupported literal value {value!r}\")\r\n",
-      "exact_quote": "def _literal_type(value: object) -> str:\r\n    if value is None:\r\n        return \"Null\"\r\n    if isinstance(value, bool):\r\n        return \"Bool\"\r\n    if isinstance(value, str):\r\n        return \"Text\"\r\n    if isinstance(value, (int, float)):\r\n        return \"Number\"\r\n    raise CheckError(f\"Unsupported literal value {value!r}\")\r\n",
+      "line_start": 436,
+      "line_end": 445,
+      "source_sha256": "e568280e28c81e7905e8f730356d47c5f1fcc07a8184998ba11bc8a44928fe48",
+      "source_text": "def _literal_type(value: object) -> str:\n    if value is None:\n        return \"Null\"\n    if isinstance(value, bool):\n        return \"Bool\"\n    if isinstance(value, str):\n        return \"Text\"\n    if isinstance(value, (int, float)):\n        return \"Number\"\n    raise CheckError(f\"Unsupported literal value {value!r}\")\n",
+      "exact_quote": "def _literal_type(value: object) -> str:\n    if value is None:\n        return \"Null\"\n    if isinstance(value, bool):\n        return \"Bool\"\n    if isinstance(value, str):\n        return \"Text\"\n    if isinstance(value, (int, float)):\n        return \"Number\"\n    raise CheckError(f\"Unsupported literal value {value!r}\")\n",
       "body_sha256": "82cf985e04e041019612dab7ce3fe0442771197aca9c2966d100942780aa0b62",
       "imports": [
         ".ast",
@@ -366,12 +367,12 @@
       "requested_symbols": [],
       "named_files": [],
       "labels": {
-        "status": "VERIFIED",
+        "status": "PROPOSED",
         "relevant_ids": [
           "c001"
         ],
         "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
-        "verification_id": "v001"
+        "verification_id": null
       }
     },
     {
@@ -388,12 +389,12 @@
       "requested_symbols": [],
       "named_files": [],
       "labels": {
-        "status": "VERIFIED",
+        "status": "PROPOSED",
         "relevant_ids": [
           "c001"
         ],
         "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
-        "verification_id": "v002"
+        "verification_id": null
       }
     },
     {
@@ -410,12 +411,12 @@
       "requested_symbols": [],
       "named_files": [],
       "labels": {
-        "status": "VERIFIED",
+        "status": "PROPOSED",
         "relevant_ids": [
           "c001"
         ],
         "rationale": "Proposed from the source-backed unit kosika/training.py::_tokens; reviewer should confirm relevance and whether other candidates are also relevant.",
-        "verification_id": "v003"
+        "verification_id": null
       }
     },
     {
@@ -881,41 +882,7 @@
       }
     }
   ],
-  "verification_records": [
-    {
-      "id": "v001",
-      "task_id": "train-01",
-      "task_sha256": "c4000d1391c35c184c9774dc052350c52eb46acb37bcff908b4ad05d2a692fcb",
-      "relevant_ids": [
-        "c001"
-      ],
-      "method": "human_review",
-      "reviewer": "Aryan",
-      "evidence": "Read kosika/training.py::_tokens and confirmed it is the only helper that lowercases and tokenizes text; the other three candidates validate events, check JSON types, and score files."
-    },
-    {
-      "id": "v002",
-      "task_id": "train-02",
-      "task_sha256": "99287d46ce40bba7b1a64825bfaef23e86df0f9ea10b1283eb687106d82e3043",
-      "relevant_ids": [
-        "c001"
-      ],
-      "method": "human_review",
-      "reviewer": "Aryan",
-      "evidence": "Re-read kosika/training.py::_tokens for this wording: it lowercases then regex-tokenizes raw text; events, schema type checks, and file scoring do none of that."
-    },
-    {
-      "id": "v003",
-      "task_id": "train-03",
-      "task_sha256": "f270d0d19a8aa5c278c16091c391b06a339a4ba8e597dabae5699ac875a1408c",
-      "relevant_ids": [
-        "c001"
-      ],
-      "method": "human_review",
-      "reviewer": "Aryan",
-      "evidence": "Confirmed kosika/training.py::_tokens is where tokenization lowercases its input, via text.lower() before _TOKEN.findall; no other candidate lowercases text."
-    }
-  ],
+  "verification_records": [],
   "limitations": [
     "All labels are PROPOSED and training readiness is refused until explicit review records exist.",
     "Each split has four candidate units from four distinct files; source files and owner groups are disjoint across train, dev, and test.",
@@ -926,5 +893,5 @@
     "Candidate pools are fixed within each split; each task group is tied to its own intended source unit and no group crosses partitions.",
     "The scorer projection uses imports=[] because canonical source-file import relations are unavailable in this slice."
   ],
-  "content_sha256": "132cf81bbc20ae00150c784002eef668efac2bf0846db23ad1e5d507d2a6dba2"
+  "content_sha256": "96b33e479649f521d655a5420046c706f8b029de14ef46b93ed3b60c3210c369"
 }

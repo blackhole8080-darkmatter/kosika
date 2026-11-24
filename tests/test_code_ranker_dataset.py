@@ -62,7 +62,7 @@ class DatasetTests(unittest.TestCase):
 
     def refresh(self, relative: str) -> None:
         """Refresh only synthetic test source records after deliberate mutation."""
-        data = (self.root / relative).read_bytes()
+        data = (self.root / relative).read_bytes().replace(b"\r\n", b"\n")
         text = data.decode("utf-8")
         tree = ast.parse(text)
         functions = subject._functions(tree)

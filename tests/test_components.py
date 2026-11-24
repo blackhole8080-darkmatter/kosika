@@ -6,12 +6,14 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from kosika import cli
@@ -274,15 +276,33 @@ print(json.dumps({
             root = Path(directory)
             contract = _write_contract(
                 root,
-                "import time\ntime.sleep(5)\n",
+                "import time\ntime.sleep(10)\n",
                 timeout_ms=100,
             )
             started = time.perf_counter()
-            with self.assertRaises(ComponentExecutionError) as caught:
-                execute_component(contract, root, [sys.executable], {"text": "hello"})
+            spawned: list[subprocess.Popen[Any]] = []
+            real_popen = subprocess.Popen
+
+            def capture(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
+                process = real_popen(*args, **kwargs)
+                spawned.append(process)
+                return process
+
+            with patch("kosika.components.subprocess.Popen", side_effect=capture):
+                with self.assertRaises(ComponentExecutionError) as caught:
+                    execute_component(
+                        contract, root, [sys.executable], {"text": "hello"}
+                    )
 
         self.assertEqual(caught.exception.code, "component/timeout")
+        # Starting and reaping the child takes about 0.1 s here. Two seconds
+        # leaves room for a busy machine while still catching a deadline that
+        # fires seconds late instead of at 100 ms.
         self.assertLess(time.perf_counter() - started, 2)
+        self.assertEqual(len(spawned), 1)
+        # A timeout answer alone does not prove the child stopped: the point of
+        # the deadline is that the sleeping process is gone, not still running.
+        self.assertIsNotNone(spawned[0].poll(), "slow child was left running")
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for the JS smoke")
     def test_javascript_example_uses_the_language_neutral_protocol(self) -> None:

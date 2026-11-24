@@ -50,6 +50,9 @@ def render(executable: Path, url: str) -> str:
             [
                 str(executable),
                 "--headless=new",
+                # Chrome's own sandbox cannot start inside some test hosts
+                # (containers, or a sandboxed desktop); the page is local.
+                "--no-sandbox",
                 "--disable-gpu",
                 "--no-first-run",
                 "--no-default-browser-check",

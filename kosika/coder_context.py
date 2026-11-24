@@ -12,7 +12,8 @@ Three parts, usable on their own:
    with the line each is on, and what it imports.
 2. ``brief(index, task, budget)`` ranks those files against the words of a
    task and writes a plan that fits in ``budget`` characters: what to write
-   or change, what to read for shape, and where in each file to look.
+   or change, what to read for shape, where in each file to look, and the
+   numbered text of those places so the model reads the right lines first.
 3. ``compact(messages, budget)`` cuts a long transcript down to a budget,
    keeping the beginning and the end and saying what was left out.
 
@@ -155,18 +156,40 @@ class Index:
 
 
 @dataclass(frozen=True)
+class Source:
+    """Numbered lines of one file, included in a brief."""
+
+    path: str
+    start: int
+    end: int
+    text: str
+    whole: bool = False
+
+
+@dataclass(frozen=True)
 class Brief:
     """A plan of what to read, and the text a model is shown."""
 
     text: str
     files: tuple[str, ...] = ()
     missing: tuple[str, ...] = ()
+    sources: tuple[Source, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "text": self.text,
             "files": list(self.files),
             "missing": list(self.missing),
+            "sources": [
+                {
+                    "path": source.path,
+                    "start": source.start,
+                    "end": source.end,
+                    "whole": source.whole,
+                    "text": source.text,
+                }
+                for source in self.sources
+            ],
             "characters": len(self.text),
         }
 
@@ -496,18 +519,207 @@ def _describe(info: FileInfo, words: set[str], most: int = 8) -> str:
     return f"{said}" + (f", and {more} more" if more > 0 else "")
 
 
+def _numbered(rows: Sequence[str], start: int, end: int) -> str:
+    """Lines `start` to `end`, one-indexed, with their line numbers."""
+
+    width = len(str(end))
+    return "\n".join(
+        f"{number:>{width}}  {rows[number - 1]}" for number in range(start, end + 1)
+    )
+
+
+def _source_header(
+    name: str,
+    start: int,
+    end: int,
+    total: int,
+    *,
+    whole: bool,
+    requested_end: int,
+) -> str:
+    """The one line that says exactly which lines of a file follow."""
+
+    if whole and end == total:
+        note = " (whole file)"
+    elif end < requested_end:
+        note = f" (showing through line {end}; the rest did not fit)"
+    else:
+        note = ""
+    return f"\nSource: {name}, lines {start}-{end} of {total}{note}"
+
+
+def _fit_source(
+    rows: Sequence[str],
+    name: str,
+    total: int,
+    start: int,
+    end: int,
+    remaining: int,
+    *,
+    whole: bool,
+) -> tuple[Source, str] | None:
+    """The most of `start`..`end` that fits, or None when no line does."""
+
+    start = max(1, start)
+    end = min(end, total)
+    if start > end or remaining <= 0:
+        return None
+    best: tuple[int, str, str] | None = None
+    low, high = start, end
+    while low <= high:
+        middle = (low + high) // 2
+        header = _source_header(
+            name, start, middle, total, whole=whole, requested_end=end
+        )
+        body = _numbered(rows, start, middle)
+        section = header + "\n" + body
+        if len(section) <= remaining:
+            best = (middle, header, body)
+            low = middle + 1
+        else:
+            high = middle - 1
+    if best is None:
+        return None
+    middle, header, body = best
+    return (
+        Source(
+            name, start, middle, body, whole=whole and start == 1 and middle == total
+        ),
+        header + "\n" + body,
+    )
+
+
+def _source_sections(
+    index: Index,
+    chosen: Sequence[tuple[float, str, str]],
+    words: set[str],
+    named: Sequence[str],
+    budget: int,
+) -> list[tuple[Source, str]]:
+    """Numbered source for the chosen files, most relevant first."""
+
+    found: list[tuple[Source, str]] = []
+    used = 0
+    for _, name, _ in chosen:
+        info = index.files[name]
+        if info.too_large or (info.language == "text" and not info.symbols):
+            continue
+        try:
+            text = (index.folder / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rows = text.splitlines()
+        total = len(rows)
+        if total == 0:
+            continue
+        named_here = any(name == asked or name.endswith("/" + asked) for asked in named)
+        added = False
+        # A named file whole when it fits. A large one is shown by its
+        # relevant spans instead: a prefix of two hundred lines can miss the
+        # function the task is actually about.
+        if named_here:
+            whole = _fit_source(rows, name, total, 1, total, budget - used, whole=True)
+            if whole is not None and whole[0].whole:
+                source, section = whole
+                found.append((source, section))
+                used += len(section)
+                added = True
+                if used >= budget:
+                    break
+        if not added:
+            for start, end in _spans(info, words):
+                fitted = _fit_source(
+                    rows,
+                    name,
+                    total,
+                    start,
+                    min(end, total),
+                    budget - used,
+                    whole=False,
+                )
+                if fitted is None:
+                    continue
+                source, section = fitted
+                found.append((source, section))
+                used += len(section)
+                added = True
+                if used >= budget:
+                    break
+        if not added:
+            # No symbol names the task's words: the start is still better
+            # than saying nothing about a file the task named.
+            fitted = _fit_source(
+                rows,
+                name,
+                total,
+                1,
+                min(total, 40),
+                budget - used,
+                whole=False,
+            )
+            if fitted is not None:
+                source, section = fitted
+                found.append((source, section))
+                used += len(section)
+    return found
+
+
+def _project_map(index: Index, budget: int) -> str:
+    """A compact map of the project's files, symbols and sizes."""
+
+    rows = ["", 'Project map (paths are relative to "."):']
+    for name in sorted(index.files):
+        info = index.files[name]
+        if info.too_large or (info.language == "text" and not info.symbols):
+            continue
+        symbols = ", ".join(symbol.name for symbol in info.symbols[:6])
+        mark = ", a test" if info.is_test else ""
+        row = f"- {name} ({info.lines} lines{mark})"
+        if symbols:
+            row += ": " + symbols
+        if len("\n".join([*rows, row])) > budget:
+            break
+        rows.append(row)
+        if len(rows) >= 30:
+            break
+    return "\n".join(rows) if len(rows) > 2 else ""
+
+
+def _failure_text(failures: Sequence[str], budget: int) -> str:
+    """What the last run's checks said, cut to the room available."""
+
+    if not failures:
+        return ""
+    rows = ["", "What the checks said last time:"]
+    for failure in failures[:4]:
+        for line in _short(str(failure).strip(), 1200).splitlines():
+            row = "  " + line
+            if len("\n".join([*rows, row])) > budget:
+                return "\n".join(rows) if len(rows) > 2 else ""
+            rows.append(row)
+    return "\n".join(rows)
+
+
 def brief(
     index: Index,
     task: str,
     *,
     budget: int = 8000,
     most: int = 8,
+    source: bool = True,
+    failures: Sequence[str] = (),
 ) -> Brief:
     """A plan of what to read for a task, written to fit in `budget` characters.
 
     Nothing is written about a file that was not chosen. A task that names
     a file the folder does not have is told so, because creating it is then
     the work, and a model told "not here" stops looking for it.
+
+    `source` adds the numbered text of the chosen files: a named file whole
+    when it fits, otherwise the most relevant line ranges. `failures` adds
+    what the last run's checks said. A new-file task also gets a compact
+    project map, so the model can see the conventions around the missing
+    file instead of guessing them.
     """
 
     words = set(_tokens(task))
@@ -575,12 +787,35 @@ def brief(
             "Named in the task and not in this folder: " + ", ".join(missing[:6])
         )
     text = "\n".join(lines)
+    sources: list[Source] = []
+    if len(text) < budget:
+        remaining = budget - len(text)
+        failure_text = _failure_text(failures, remaining)
+        if failure_text:
+            text += failure_text
+            remaining -= len(failure_text)
+        if source and remaining > 0:
+            for item, section in _source_sections(
+                index, chosen, words, named, remaining
+            ):
+                text += section
+                sources.append(item)
+                remaining -= len(section)
+                if remaining <= 0:
+                    break
+        if (not chosen or missing) and remaining > 80:
+            project_map = _project_map(index, remaining)
+            if project_map:
+                text += project_map
     if len(text) > budget:
         text = _short(text, budget)
+        # The numbered excerpts no longer describe what is shown.
+        sources = []
     return Brief(
         text=text,
         files=tuple(name for _, name, _ in chosen),
         missing=tuple(missing),
+        sources=tuple(sources),
     )
 
 

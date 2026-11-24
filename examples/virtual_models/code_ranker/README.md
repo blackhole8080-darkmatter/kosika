@@ -20,8 +20,9 @@ No candidate file, function body, or task group crosses partitions. Reworded
 tasks about one intended function remain in that function’s partition. Each
 split has a fixed four-file candidate pool. Judgments start `PROPOSED`; each
 `review.py approve` records one explicit review bound to its task, and the
-manifest says how many labels carry one (currently three of the twelve training
-labels). `LABEL_REVIEW.md` shows every query, proposed
+manifest says how many labels carry one (currently none: the three training
+reviews recorded before the candidate sources changed were reset, so they must
+be approved again). `LABEL_REVIEW.md` shows every query, proposed
 relevant unit, all four candidate source snippets, rationale, and actual
 coder-context selection. Source evidence proves where code came from, not that
 the proposed relevance judgment is correct. Please review or correct the
@@ -70,7 +71,7 @@ does not change global Git settings. The actual coder-context top-eight metrics
 are reported separately from the forced four-candidate pool ordering. In the
 current dirty checkout, the real top eight included the proposed target on 2/12
 train tasks, 0/4 dev tasks, and 3/8 test tasks. Within the four-file candidate
-pool, coder-context ranked the proposed target first on 8/12, 1/4, and 6/8
+pool, coder-context ranked the proposed target first on 7/12, 1/4, and 5/8
 tasks respectively. These are provisional label-agreement counts, not verified
 quality and not Kosika model results. The JSON report is bound to the manifest
 and Git HEAD; regenerate it after source/index changes. The same command also

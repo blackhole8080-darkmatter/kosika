@@ -266,12 +266,39 @@ def _secret(name: str) -> bool:
     )
 
 
+def _own_repository(folder: Path) -> bool:
+    """Whether the folder is the top of its own git repository.
+
+    A folder inside a larger repository still has git above it, and asking
+    it would list or ignore files outside the folder the owner granted. Only
+    a folder with its own repository is read through git.
+    """
+
+    if not (folder / ".git").exists() or shutil.which("git") is None:
+        return False
+    try:
+        top = subprocess.run(  # noqa: S603, S607 - git, asked only where its top is
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return (
+        top.returncode == 0 and Path(top.stdout.strip()).resolve() == folder.resolve()
+    )
+
+
 def _git_names(folder: Path) -> list[str] | None:
     """In a git project, the files git knows of or would add: what the
     project's own ignore rules keep out stays out. None when the folder is
     not the top of a git project or git cannot be asked."""
 
-    if not (folder / ".git").exists() or shutil.which("git") is None:
+    if not _own_repository(folder):
         return None
     try:
         done = subprocess.run(  # noqa: S603, S607 - git, asked only to list
@@ -293,7 +320,7 @@ def _git_ignored(folder: Path, names: Sequence[str]) -> set[str]:
     """Which of some paths a git project would ignore. They need not
     exist. Empty when the folder is not a git project."""
 
-    if not names or not (folder / ".git").exists() or shutil.which("git") is None:
+    if not names or not _own_repository(folder):
         return set()
     try:
         done = subprocess.run(  # noqa: S603, S607 - git, asked only what it ignores

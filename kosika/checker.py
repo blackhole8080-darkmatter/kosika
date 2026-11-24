@@ -1232,20 +1232,24 @@ def _expression_type(
             # No type from the context: `var items = [1, 2, 3]`. The items
             # decide it when they agree. An empty literal, or items of
             # different types, stay ambiguous, so ask rather than guess.
-            inferred: str | None = None
+            inferred_items: str | None = None
             for item in expression.items:
                 item_type = _expression_type(
                     item, bindings, program, step_name=step_name
                 )
-                inferred = item_type if inferred is None else unify(inferred, item_type)
-                if inferred is None:
+                inferred_items = (
+                    item_type
+                    if inferred_items is None
+                    else unify(inferred_items, item_type)
+                )
+                if inferred_items is None:
                     break
-            if inferred is None or inferred in (NEVER, "Null"):
+            if inferred_items is None or inferred_items in (NEVER, "Null"):
                 raise CheckError(
                     f"Step {step_name!r} cannot infer the type of an array literal; "
                     f"annotate the binding with an array type"
                 )
-            return f"{inferred}[]"
+            return f"{inferred_items}[]"
         if not expected_type.endswith("[]") or signature(expected_type) is not None:
             raise CheckError(
                 f"Step {step_name!r} array literal requires an array-typed field"
@@ -1821,7 +1825,9 @@ def _call_signature(
     elif isinstance(call, AgentCall):
         asked_agent = agents.get(call.agent_name)
         if asked_agent is None:
-            raise CheckError(f"Step {step.name!r} uses unknown agent {call.agent_name!r}")
+            raise CheckError(
+                f"Step {step.name!r} uses unknown agent {call.agent_name!r}"
+            )
         if asked_agent.work is not None:
             # An agent that works by a workflow is asked what that workflow
             # takes, and answers what it gives.
@@ -2111,12 +2117,57 @@ def check(program: Program) -> None:
     )
 
 
+def _check_calls_exist(program: Program) -> None:
+    """Name a missing tool, agent, model or workflow before anything else.
+
+    A dropped declaration can leave a value step whose expression names a
+    step that no longer has a type. Reporting that expression first would
+    hide the missing declaration behind a type error, so every call is
+    asked for by name here, before any expression is typed.
+    """
+
+    tools = {tool.name for tool in program.tools}
+    agents = {agent.name for agent in program.agents}
+    models = {model.name for model in program.models}
+    workflows = {workflow.name for workflow in program.workflows}
+    for workflow in program.workflows:
+        for step in workflow.steps:
+            calls = [step.call, step.fallback, *(call for _, call in step.branches)]
+            for call in calls:
+                if isinstance(call, ToolCall) and call.tool_name not in tools:
+                    raise CheckError(
+                        f"Step {step.name!r} uses unknown tool {call.tool_name!r}"
+                    )
+                if isinstance(call, AgentCall) and call.agent_name not in agents:
+                    raise CheckError(
+                        f"Step {step.name!r} uses unknown agent {call.agent_name!r}"
+                    )
+                if isinstance(call, ModelCall) and call.model_name not in models:
+                    raise CheckError(
+                        f"Step {step.name!r} uses unknown model {call.model_name!r}"
+                    )
+                if (
+                    isinstance(call, WorkflowCall)
+                    and call.workflow_name not in workflows
+                ):
+                    if step.name == call.workflow_name:
+                        # A chain step is just the name of the workflow it
+                        # calls, so name the missing workflow, not the step.
+                        raise CheckError(f"Unknown workflow {call.workflow_name!r}")
+                    raise CheckError(
+                        f"Step {step.name!r} uses unknown workflow "
+                        f"{call.workflow_name!r}"
+                    )
+
+
 def _check(program: Program) -> None:
+    _check_calls_exist(program)
     for workflow in program.workflows:
         # What a value step may name: the inputs and the earlier steps whose
         # type is known.
         seen = {field.name: field.type_name for field in workflow.parameters}
         for step in workflow.steps:
+            deferred = False
             if (
                 isinstance(step.call, FunctionCall)
                 and step.call.function_name == VALUE_CALL
@@ -2139,6 +2190,10 @@ def _check(program: Program) -> None:
                         for earlier in workflow.steps
                     ):
                         raise
+                    else:
+                        # A name an earlier step should have bound: that step's
+                        # own fault is reported below, once its call is checked.
+                        deferred = True
             else:
                 found = step.binding_type or _call_output(program, step.call)
                 if found is not None:
@@ -2147,7 +2202,7 @@ def _check(program: Program) -> None:
             # Only a value with no call beside it is reported here. Beside a
             # call that is itself wrong, that call's own fault is the one to
             # report, and it is found below.
-            if all(
+            if not deferred and all(
                 call is None
                 or (isinstance(call, FunctionCall) and call.function_name == VALUE_CALL)
                 for call in calls
