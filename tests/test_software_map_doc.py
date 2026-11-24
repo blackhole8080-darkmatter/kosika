@@ -11,7 +11,7 @@ corpus: an untracked working copy of `kosika/std/designs_plot.kos` is not part
 of the collection the doc describes.
 
 The artifact is "Kosika x the software map: what is already in, what is next",
-revision 28.
+revision 30.
 """
 
 from __future__ import annotations
