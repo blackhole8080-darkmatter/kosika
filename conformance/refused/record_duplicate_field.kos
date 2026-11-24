@@ -1,0 +1,3 @@
+// Refused: a record names each of its fields once.
+
+record Point { x: Number x: Number }

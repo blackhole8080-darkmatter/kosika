@@ -1,0 +1,1 @@
+Check failed: Record 'Point' has duplicate fields

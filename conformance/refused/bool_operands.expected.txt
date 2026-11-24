@@ -1,0 +1,1 @@
+Check failed: Step 'function both' operator 'and' expects Bool operands, got 'Number' and 'Number'

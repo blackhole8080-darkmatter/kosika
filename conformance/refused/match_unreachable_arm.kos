@@ -1,0 +1,8 @@
+// Refused: `case _` takes every value, so no arm may follow it.
+
+fn word(n: Number) -> Text {
+  return match n {
+    case _ { "any" }
+    case 1 { "one" }
+  }
+}

@@ -1,0 +1,5 @@
+// Refused: an array is indexed by a number, not by text.
+
+fn at(xs: Number[], which: Text) -> Number {
+  return xs[which]
+}

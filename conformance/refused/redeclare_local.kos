@@ -1,0 +1,7 @@
+// Refused: a local declared twice in one function has no second meaning.
+
+fn bump(n: Number) -> Number {
+  let x = n + 1
+  let x = n + 2
+  return x
+}

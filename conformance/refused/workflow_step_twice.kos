@@ -1,0 +1,13 @@
+// Refused: two steps of one workflow cannot share a name.
+
+record In { n: Number }
+record Out { n: Number }
+
+fn double(a: In) -> Out {
+  return {n: a.n * 2}
+}
+
+workflow main(a: In) -> Out {
+  x = double(a)
+  x = double(a)
+}

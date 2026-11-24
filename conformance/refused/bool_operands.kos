@@ -1,0 +1,5 @@
+// Refused: `and` joins two truths, not two numbers.
+
+fn both(a: Number, b: Number) -> Bool {
+  return a and b
+}

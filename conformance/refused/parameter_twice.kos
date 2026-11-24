@@ -1,0 +1,5 @@
+// Refused: a function names each of its parameters once.
+
+fn add(a: Number, a: Number) -> Number {
+  return a
+}

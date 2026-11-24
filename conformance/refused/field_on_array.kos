@@ -1,0 +1,5 @@
+// Refused: an array has no fields to read; its length is a `length()` call.
+
+fn width(xs: Number[]) -> Number {
+  return xs.length
+}

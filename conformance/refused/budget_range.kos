@@ -1,0 +1,13 @@
+// Refused: a budget of zero model calls can never let the workflow run.
+
+record In { n: Number }
+record Out { n: Number }
+
+fn double(a: In) -> Out {
+  return {n: a.n * 2}
+}
+
+workflow main(a: In) -> Out {
+  budget 0 model calls
+  x = double(a)
+}

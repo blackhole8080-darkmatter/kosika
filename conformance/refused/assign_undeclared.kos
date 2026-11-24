@@ -1,0 +1,6 @@
+// Refused: a statement cannot assign to a name that was never declared.
+
+fn bump(n: Number) -> Number {
+  x = n + 1
+  return x
+}

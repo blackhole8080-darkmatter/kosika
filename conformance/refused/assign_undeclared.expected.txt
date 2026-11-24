@@ -1,0 +1,1 @@
+Check failed: Step 'function bump statement' assigns to unknown variable 'x'
