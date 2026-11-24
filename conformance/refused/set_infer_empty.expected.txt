@@ -1,0 +1,1 @@
+Check failed: Step 'function keep local s' cannot infer the type of a set literal; annotate the binding with a set type

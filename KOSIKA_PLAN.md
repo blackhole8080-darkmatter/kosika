@@ -4591,6 +4591,8 @@ With the line numbers resynced, the expression-level methods and operators were 
 
 Two rules in that block cannot be reached. `has unknown operator` (1453) needs a binary operator the parser can build but the checker does not know; `parse_term_expression` and its siblings only build `+ - * / % < <= > >= == != and or`, which are exactly the operators the checker handles. `Unknown function reference` (1489) wants `ref NAME` naming something undeclared, and the module's unknown-name check refuses that first, naming the missing symbol, before the checker sees the reference.
 
+**Set, array and record literals (2026-11-24):** Eleven literal rules, all reachable and all held: an empty set literal with nothing to tell it its type (`set_infer_empty.kos`, 1202) and a set of records, which is not a set's element (`set_infer_record.kos`, 1207), a set given where a Text field is meant (`set_requires_set_field.kos`, 1212) and a set whose item is the wrong type (`set_item_type.kos`, 1225); the same four for arrays — an empty literal (`array_infer_empty.kos`, 1248), an array in a non-array field (`array_requires_array_field.kos`, 1254) and an item of the wrong type (`array_item_type.kos`, 1267); and the four record-literal field rules — a field named twice (`record_literal_duplicate_fields.kos`, 1364), a field the record does not have (`record_literal_unknown_field.kos`, 1367), a field left out (`record_literal_missing_field.kos`, 1373) and a field of the wrong type (`record_literal_field_type.kos`, 1385). Each expected line came from the reference and `kosika-native` printed it too at exit 2. Coverage is 187/243 and `FLOOR` is 187.
+
 ## Standard coding-agent procedure
 
 1. Inspect `git status`, the relevant source files, tests, and this plan.

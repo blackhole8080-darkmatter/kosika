@@ -1,0 +1,1 @@
+Check failed: Step 'function keep' record field 'text' expects 'Text', got 'Number'

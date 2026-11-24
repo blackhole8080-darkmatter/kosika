@@ -1,0 +1,12 @@
+// Refused: a set holds Text, Number or Bool values.
+
+record Msg { text: Text }
+
+fn keep(m: Msg) -> Text {
+  let s = #{m}
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

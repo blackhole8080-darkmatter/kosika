@@ -1,0 +1,1 @@
+Check failed: Step 'function keep local xs' cannot infer the type of an array literal; annotate the binding with an array type

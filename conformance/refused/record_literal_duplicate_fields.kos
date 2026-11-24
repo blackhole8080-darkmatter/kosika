@@ -1,0 +1,15 @@
+// Refused: a record literal names each field once.
+
+record Msg { text: Text }
+
+fn take(m: Msg) -> Text {
+  return m.text
+}
+
+fn keep() -> Text {
+  return take({text: "a", text: "b"})
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

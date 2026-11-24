@@ -1,0 +1,1 @@
+Check failed: Step 'function keep' array literal requires an array-typed field

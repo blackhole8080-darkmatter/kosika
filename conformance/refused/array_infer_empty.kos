@@ -1,0 +1,12 @@
+// Refused: an empty array literal is told its type.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  let xs = []
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}
