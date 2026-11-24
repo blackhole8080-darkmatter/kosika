@@ -33,7 +33,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       source: ${{ steps.paths.outputs.source }}
-      workflows: ${{ steps.paths.outputs.workflows }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -57,24 +56,16 @@ jobs:
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "No usable base commit ($base); running every job."
             echo "source=true" >> "$GITHUB_OUTPUT"
-            echo "workflows=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --name-only "$base" "$GITHUB_SHA")"
           echo "Changed since $base:"
           printf '%s\n' "$changed"
           source=false
-          workflows=false
-          if [ -n "$changed" ]; then
-            if printf '%s\n' "$changed" | grep -qv '^\.github/workflows/'; then
-              source=true
-            fi
-            if printf '%s\n' "$changed" | grep -q '^\.github/workflows/'; then
-              workflows=true
-            fi
+          if [ -n "$changed" ] && printf '%s\n' "$changed" | grep -qv '^\.github/workflows/'; then
+            source=true
           fi
           echo "source=$source" >> "$GITHUB_OUTPUT"
-          echo "workflows=$workflows" >> "$GITHUB_OUTPUT"
 
   workflows:
     # The lint is its own job so a workflow edit gets an answer in seconds, and
@@ -206,13 +197,12 @@ jobs:
     # the same suite in both, which is the only place the two-engine claim is
     # checked by something other than one developer's machine.
     #
-    # Paths: native/**, which it builds, .github/workflows/**, which defines the
-    # job that builds it, and every other path this workflow watches. Unlike the
-    # quality and compatibility jobs, it is not skipped for a workflow-only edit:
-    # a change to this job's own file is exactly when it should run.
+    # Gated like the other heavy jobs, so a workflow-only edit costs the lint
+    # and nothing else. The price is stated plainly: an edit to this job's own
+    # steps is not exercised until the next change under a watched source path.
     name: Two engines on one suite
     needs: changes
-    if: needs.changes.outputs.source == 'true' || needs.changes.outputs.workflows == 'true'
+    if: needs.changes.outputs.source == 'true'
     runs-on: ubuntu-latest
     # The token comparison runs the native engine once per tracked .kos file,
     # and this pair took 16 minutes on a laptop: leave room for a slow runner.
