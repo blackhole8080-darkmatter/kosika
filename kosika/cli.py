@@ -1446,6 +1446,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output format. JSON emits machine-readable diagnostics.",
     )
 
+    explain_parser = subparsers.add_parser(
+        "explain",
+        help="Explain a diagnostic code with the programs the checker refuses.",
+    )
+    explain_parser.add_argument(
+        "code",
+        nargs="?",
+        help="A diagnostic code such as check/choice. Omit it to list them.",
+    )
+    explain_parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List every code and how many refused programs reach it.",
+    )
+    explain_parser.add_argument(
+        "--programs",
+        type=int,
+        default=1,
+        metavar="N",
+        help="How many of the code's programs to print in full. Default: 1.",
+    )
+
     init_parser = subparsers.add_parser(
         "init",
         help="Write a kosika.toml for a folder so it can be built.",
@@ -7275,6 +7297,18 @@ def main() -> int:
         return _data_command(args)
     if args.command == "db":
         return _db_command(args)
+    if args.command == "explain":
+        from . import explain as explain_module
+
+        if args.list or args.code is None:
+            print(explain_module.listing(), end="")
+            return 0
+        try:
+            print(explain_module.text(args.code, programs=args.programs), end="")
+        except explain_module.ExplainError as exc:
+            print(f"Explain failed: {exc}", file=sys.stderr)
+            return 2
+        return 0
     if args.command == "check":
         return _check_command(args)
     try:
