@@ -120,6 +120,39 @@ func TestReconcileVoidsTheApprovalClaimAnInterruptedStepUsed(t *testing.T) {
 	}
 }
 
+func TestReconcileVoidsAClaimRecordedAsFailed(t *testing.T) {
+	run := boundJournal(t)
+	scope := []string{"main", "write"}
+	arguments := newRecord()
+	arguments.set("text", "approved")
+	action := claimed(t, run, scope, "save", arguments)
+	// The call raised: the ledger records the claim as failed and the step
+	// is left started. A failed claim can never be claimed again, so leaving
+	// it would make the step permanently unclaimable.
+	ledger, _ := readJSONFile(run.ledgerPath())
+	ledger.Fields[action].(*Record).set("state", "failed")
+	writeJSONFile(run.ledgerPath(), ledger)
+
+	voided, problem := run.reconcile(scope)
+	if problem != "" || voided != "save" {
+		t.Fatalf("reconcile = %q, %q; want the failed claim voided", voided, problem)
+	}
+	if state := stepState(t, run, scope); state != "pending" {
+		t.Fatalf("state = %q, want pending", state)
+	}
+	ledger, _ = readJSONFile(run.ledgerPath())
+	if entry, _ := ledger.Fields[action].(*Record); entry == nil || entry.Fields["state"] != "void" {
+		t.Fatalf("ledger entry = %v, want a void claim", ledger.Fields[action])
+	}
+	// The step can claim its approval again, so it is not left unclaimable.
+	run.approvals = []approvalRecord{{run.planHash, action, "tester", ""}}
+	run.start(scope, "save", arguments)
+	ledger, _ = readJSONFile(run.ledgerPath())
+	if entry, _ := ledger.Fields[action].(*Record); entry == nil || entry.Fields["state"] != "claimed" {
+		t.Fatalf("ledger entry = %v, want a fresh claim", ledger.Fields[action])
+	}
+}
+
 func TestReconcileRefusesAnActionThatAlreadySucceeded(t *testing.T) {
 	run := boundJournal(t)
 	scope := []string{"main", "write"}

@@ -349,11 +349,12 @@ func (j *journal) recover(scope []string) {
 
 // reconcile makes an interrupted step runnable again, when a person says its
 // call did not take effect. An approval claim it used is voided, so the next
-// run can ask for and claim that action again; one whose approval already
-// succeeded cannot be retried, since its effect is known to have happened. A
-// step from a journal that did not record its action has its claim found by
-// the digest it makes; when the plan has claims and none matches, the step is
-// left started, since which claim it used cannot be told.
+// run can ask for and claim that action again; a claim recorded as failed is
+// voided too, since it could never be claimed again otherwise. One whose
+// approval already succeeded cannot be retried, since its effect is known to
+// have happened. A step from a journal that did not record its action has its
+// claim found by the digest it makes; when the plan has claims and none
+// matches, the step is left started, since which claim it used cannot be told.
 func (j *journal) reconcile(scope []string) (voided, problem string) {
 	data := j.data()
 	entry, ok := data.Fields["steps"].(*Record).Fields[scopeKey(scope)].(*Record)
@@ -394,7 +395,7 @@ func (j *journal) reconcile(scope []string) (voided, problem string) {
 			switch claim.Fields["state"] {
 			case "succeeded":
 				return "", fmt.Sprintf("The approval for tool %s already succeeded; its effect happened, so the step cannot be made runnable again", tool)
-			case "claimed":
+			case "claimed", "failed":
 				claim.set("state", "void")
 				claim.set("voided_at", timestamp())
 				writeJSONFile(j.ledgerPath(), ledger)

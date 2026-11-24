@@ -570,10 +570,10 @@ def reconcile_journal(path: str | Path, scope: Sequence[str]) -> str | None:
 
     The rules are the native engine's. A claim the ledger recorded as
     succeeded is refused, because its effect happened and only a completed
-    step records that; a claim that was never finished is voided. That
-    includes one recorded as failed, which the native engine leaves alone:
-    the call raised, so it did not succeed, and a step left pending with a
-    failed claim could never claim it again.
+    step records that; a claim still open, or one recorded as failed, is
+    voided. A failed claim is voided because the call raised: it did not
+    succeed, and a step left pending with a failed claim could never claim
+    it again.
     A journal kept before steps recorded their action has its claim found
     by the digest its tool, step and arguments make; when the plan has
     claims and none of them matches, the step is left started, since which

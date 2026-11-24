@@ -98,10 +98,9 @@ class ReconcileJournalTest(unittest.TestCase):
             self.assertEqual(ledger_state(journal, action), "succeeded")
 
     def test_reconcile_voids_a_claim_recorded_as_failed(self) -> None:
-        # The native engine voids only a claim still marked claimed. A claim
-        # recorded as failed is voided here too: the call raised, so it never
-        # succeeded, and a step left pending with a failed claim could never
-        # be claimed again.
+        # A claim recorded as failed is voided like a claimed one: the call
+        # raised, so it never succeeded, and a step left pending with a failed
+        # claim could never be claimed again.
         with tempfile.TemporaryDirectory() as directory:
             journal, action = self.started(directory)
             ApprovalLedger(str(journal) + ".approvals.sqlite").finish(
