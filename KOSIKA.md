@@ -398,9 +398,10 @@ more tightly. Parentheses override precedence.
 
 ### Built-in methods
 
-A method call is `value.method(name: argument)`. The set is closed: there are
-no user-defined methods and records have none. The checker resolves a call from
-the receiver's type, and every method is pure and deterministic.
+A method call is `value.method(name: argument)`. The set is closed: these are
+the only methods a built-in type has, while a record's own functions, declared
+in its body, are its methods. The checker resolves a call from the receiver's
+type, and every method is pure and deterministic.
 
 | Receiver | Method | Result |
 | --- | --- | --- |

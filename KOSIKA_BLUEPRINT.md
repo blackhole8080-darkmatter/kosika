@@ -110,26 +110,33 @@ a module's own description I say so.
 
 ### Risks and inconsistencies I can support
 
-1. **Three user interfaces.** Studio (`app.py`), the older Workbench
-   (`workbench.py`, `WORKBENCH.md`), and the city views (`city.py`,
-   `city_live.py`, `cityscape.py`, `metropolis.py`, `three_world.py`,
-   `design.py`, about 6,000 lines together). **Recommendation:** Studio is the product; decide
-   which of the others to retire.
-2. **Four map-like systems** (`mindmap`, `audience_maps`,
-   `workbench_mindmap`, `source_map`) plus the city views, none shown in
-   Studio.
-3. **The contract lags the code.** Seen today in `KOSIKA.md`: the built-in
-   methods section says records have no methods, while a later section
-   defines record methods; the system-tools section says every system tool
-   must be `access: execute`, while `system_tools.py` allows read-only file
-   tools to be `observe`; the tools table omitted `peek`, `create` and
-   `search`.
-4. **`cli.py` is 4,027 lines and holds 38 commands.** Hard to change
-   safely, and a beginner sees all 38.
-5. **A check that proves less than it seems.** The researcher's quote
-   check proves the quote is real, not that it answers the question;
-   `qwen2.5:1.5b` passed it with an irrelevant quote in 3 of 3 runs. A
-   second check is built and not yet committed or measured.
+1. **One user interface, and it is Studio.** Resolved since this list was
+   written: the first desktop app was retired in `296e7f0` and the city views
+   with their design commands in `9ffc6f5`, so `kosika/app.py` (2,966 lines)
+   and `kosika/design.py` (406 lines) are the whole of it.
+2. **Two map-like systems remain, and one is in Studio.** `mindmap.py` and
+   `source_map.py` are left; `audience_maps.py` and `workbench_mindmap.py`
+   went with the retirement of the older maps in `0b70411`. Studio draws the
+   source map in its Outside panel — files left to right, imports as arrows —
+   while the mindmap is still terminal-only (`kosika mindmap`).
+3. **The contract lags the code.** Seen today in `KOSIKA.md`: the system-tools
+   table lists `read`, `write`, `list`, `search`, `find` and `write_all` but
+   omits `peek` and `create`, which `system_tools.py` implements in
+   `FILE_OPERATIONS` with an input and output record each. Two earlier
+   instances are repaired: the built-in methods section no longer says records
+   have no methods, and the system-tools section now documents `access:
+   observe` for read-only operations instead of demanding `execute` of every
+   tool.
+4. **`cli.py` is 7,714 lines and registers 63 commands** (4,027 and 38 when
+   this list was written; 7,908 in this working tree, which carries uncommitted
+   command work). Hard to change safely, and a beginner sees all 63.
+5. **A check that proves less than it seems — now measured.** The quote check
+   proves the quote is real; the second check (`says_in` in
+   `kosika/std/evidence.kos`, committed in `9555e6b`) also requires the answer
+   to say what the proving line says. With it, `qwen2.5:7b` answered 31 with
+   none false and `1.5b` 26 with 6 false, so the earlier 15-of-15 claim is
+   withdrawn; the limit that remains is that these questions were read before
+   the fixes.
 6. **Permissions are enforced by the runtime, not the operating system.**
    File tools refuse paths outside the folder; a granted shell tool starts
    a real program with the user's rights after approval. That is a
