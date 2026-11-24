@@ -1,0 +1,20 @@
+{
+  "id": "echo",
+  "name": "kosika-echo-mcp",
+  "description": "Says back what it is told.",
+  "version": "0.1.0",
+  "tools": [
+    {
+      "name": "echo",
+      "description": "Say the text back, prefixed.",
+      "access": "observe",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "description": "What to say back."
+        }
+      ]
+    }
+  ]
+}

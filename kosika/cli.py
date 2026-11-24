@@ -3158,6 +3158,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the structured diff as JSON instead of a human-readable summary.",
     )
 
+    mcp_parser = subparsers.add_parser(
+        "mcp",
+        help="MCP servers declared in a JSON file, as Kosika tools.",
+    )
+    mcp_subparsers = mcp_parser.add_subparsers(dest="mcp_command", required=True)
+    mcp_declaration_parser = mcp_subparsers.add_parser(
+        "declaration",
+        help="Print the Kosika tool declarations a declared MCP server needs.",
+    )
+    mcp_declaration_parser.add_argument("declaration", type=Path)
+    mcp_declaration_parser.add_argument(
+        "--output",
+        type=Path,
+        help="Write the declarations here instead of printing them.",
+    )
+
     train_parser = subparsers.add_parser(
         "train",
         help=(
@@ -4535,6 +4551,32 @@ def _run_component_declaration(args: argparse.Namespace) -> int:
         print(f"Wrote Kosika declarations: {args.output}")
         print(f"Tool: {contract.tool_name} ({contract.operation})")
         print(f"Artifact: {artifact.name} {contract.implementation.sha256}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _run_mcp_declaration(args: argparse.Namespace) -> int:
+    """`kosika mcp declaration` writes the typed tools a declared server needs."""
+
+    from .mcp_generator import MCPDeclarationError, declared_server
+
+    try:
+        server = declared_server(
+            json.loads(args.declaration.read_text(encoding="utf-8"))
+        )
+        text = server.declarations()
+    except (MCPDeclarationError, OSError, ValueError) as exc:
+        print(f"MCP declaration failed: {exc}", file=sys.stderr)
+        return 2
+    if args.output is not None:
+        try:
+            args.output.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            print(f"MCP declaration failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"Wrote Kosika declarations: {args.output}")
+        print(f"Server: {server.id} ({len(server.tools)} tool(s))")
     else:
         sys.stdout.write(text)
     return 0
@@ -6447,6 +6489,8 @@ def main() -> int:
             f"Verified {len(manifest.tools)} MCP tool(s) against {manifest.server_name} {manifest.server_version}"
         )
         return 0
+    if args.command == "mcp":
+        return _run_mcp_declaration(args)
     if args.command == "journal":
         try:
             report = inspect_journal(args.path)

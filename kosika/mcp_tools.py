@@ -315,6 +315,7 @@ def declaration(server: str, tool: Mapping[str, Any]) -> str:
     base = _camel(tool["name"])
     schema = tool.get("input_schema") or {}
     required = set(schema.get("required") or ())
+    takes_nothing = not (schema.get("properties") or {})
     fields, skipped = [], []
     for name, kind in (schema.get("properties") or {}).items():
         if not isinstance(kind, dict) or not name.replace("_", "").isalnum():
@@ -337,15 +338,18 @@ def declaration(server: str, tool: Mapping[str, Any]) -> str:
         lines.append(
             "// Left out, because Kosika has no type for them: " + ", ".join(skipped)
         )
+    # A tool that takes nothing has no input record: `input:` would declare an
+    # empty record, and the server advertises no shape to match it to.
+    if not takes_nothing:
+        lines.append(f"record {base}In {{ {' '.join(fields)} }}")
     lines += [
-        f"record {base}In {{ {' '.join(fields)} }}",
         f"record {base}Out {{ text: Text }}",
         "",
         f"tool {_snake(tool['name'])} {{",
         f'  source mcp "{server}"',
         f'  operation: "{tool["name"]}"',
         f"  access: {'observe' if tool.get('read_only') else 'execute'}",
-        f"  input: {base}In",
+        *([] if takes_nothing else [f"  input: {base}In"]),
         f"  output: {base}Out",
         "}",
     ]
