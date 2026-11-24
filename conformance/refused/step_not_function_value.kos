@@ -1,0 +1,11 @@
+// Refused: only a value of a function type is called.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow main(a: Q) -> A {
+  d = use_model w(a.text)
+  r = d(x: 1)
+}

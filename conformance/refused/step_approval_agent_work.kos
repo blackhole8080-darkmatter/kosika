@@ -1,0 +1,17 @@
+// Refused: asking an agent whose work needs approval, from a workflow that does not.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow guarded(a: Q) -> A {
+  require approval
+  x = use_model w(a.text)
+}
+
+agent v { work: guarded }
+
+workflow main(a: Q) -> A {
+  r = ask v(a)
+}

@@ -1,0 +1,15 @@
+// Refused: calling a workflow that needs approval, from one that does not.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow guarded(a: Q) -> A {
+  require approval
+  x = use_model w(a.text)
+}
+
+workflow main(a: Q) -> A {
+  r = call guarded(a)
+}

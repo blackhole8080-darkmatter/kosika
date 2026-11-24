@@ -1,0 +1,12 @@
+// Refused: a step calls a function the program declares, not a type's name.
+
+record Q { text: Text }
+record A { text: Text }
+enum E { one, two }
+
+model w { input: Q output: A }
+
+workflow main(a: Q) -> A {
+  r = E(a.text)
+  s = use_model w(a.text)
+}

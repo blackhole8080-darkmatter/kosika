@@ -1,0 +1,17 @@
+// Refused: a match step's `case _` is its last branch, so some call always runs.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+fn other(a: Q) -> A {
+  return {text: a.text + "!"}
+}
+
+workflow main(a: Q) -> A {
+  r = match a.text {
+    case _ { use_model w(a.text) }
+    case "x" { other(a) }
+  }
+}

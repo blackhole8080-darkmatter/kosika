@@ -1,0 +1,20 @@
+// Refused: a tool call names an agent the program declares.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+tool t {
+  source mcp "s"
+  operation: "o"
+  access: observe
+  input: Q
+  output: A
+}
+
+agent clerk { can: [t] }
+
+workflow main(a: Q) -> A {
+  r = execute Q.t(id: 1)
+}

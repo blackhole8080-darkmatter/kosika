@@ -1,0 +1,10 @@
+// Refused: a step asks an agent the program declares.
+
+record Q { text: Text }
+record A { text: Text }
+
+model w { input: Q output: A }
+
+workflow main(a: Q) -> A {
+  r = ask Q(a.text)
+}
