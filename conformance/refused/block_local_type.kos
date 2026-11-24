@@ -1,0 +1,12 @@
+// Refused: a local binding inside a block takes its annotation's type.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  if true { let x: Text = 1 }
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

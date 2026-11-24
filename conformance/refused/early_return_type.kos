@@ -1,0 +1,12 @@
+// Refused: an early return takes the function's output type.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  if true { return 1 }
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

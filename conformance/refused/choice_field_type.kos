@@ -1,0 +1,8 @@
+// Refused: Choice is a type only in a program whose thinking step gives it.
+
+record Msg { text: Text }
+
+record Box { c: Choice }
+workflow main(m: Msg) -> Msg {
+  r = m
+}

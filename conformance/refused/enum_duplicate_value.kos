@@ -1,0 +1,8 @@
+// Refused: an enum names each value once.
+
+record Msg { text: Text }
+
+enum Size { small small }
+workflow main(m: Msg) -> Msg {
+  r = m
+}

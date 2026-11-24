@@ -1,0 +1,1 @@
+Check failed: Enum 'Size' names a value twice

@@ -1,0 +1,11 @@
+// Refused: a field argument needs an array of records.
+
+record Msg { text: Text }
+
+fn use(xs: Text[]) -> Text[] {
+  return xs.sort_by(field: "n")
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

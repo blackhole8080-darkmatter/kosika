@@ -1,0 +1,10 @@
+// Refused: an enum cannot take a record's name.
+
+record Msg { text: Text }
+
+record Size { n: Number }
+
+enum Size { small }
+workflow main(m: Msg) -> Msg {
+  r = m
+}

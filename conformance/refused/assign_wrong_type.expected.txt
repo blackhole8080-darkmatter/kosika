@@ -1,0 +1,1 @@
+Check failed: Step 'function keep statement' assigns 'Number' to 'x' of type 'Text'

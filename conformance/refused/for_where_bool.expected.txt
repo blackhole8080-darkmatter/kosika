@@ -1,0 +1,1 @@
+Check failed: Step 'function keep statement' for loop where condition expects 'Bool', got 'Number'

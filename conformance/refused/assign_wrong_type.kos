@@ -1,0 +1,13 @@
+// Refused: an assignment takes the variable's type.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  var x = "a"
+  x = 1
+  return x
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

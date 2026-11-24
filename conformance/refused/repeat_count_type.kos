@@ -1,0 +1,13 @@
+// Refused: a repeat count is a Number.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  var n = 0
+  repeat "a" times { n = 1 }
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

@@ -1,0 +1,12 @@
+// Refused: a for loop's where condition is a Bool.
+
+record Msg { text: Text }
+
+fn keep() -> Text {
+  for x in ["a"] where 1 { x }
+  return "x"
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

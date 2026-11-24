@@ -1,0 +1,10 @@
+// Refused: an enum is declared once.
+
+record Msg { text: Text }
+
+enum Size { small }
+
+enum Size { large }
+workflow main(m: Msg) -> Msg {
+  r = m
+}

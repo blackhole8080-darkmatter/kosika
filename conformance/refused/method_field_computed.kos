@@ -1,0 +1,14 @@
+// Refused: a field argument is a quoted field name, not a value.
+
+record Msg { text: Text }
+
+record Row { n: Number }
+
+fn use(xs: Row[]) -> Row[] {
+  let f = "n"
+  return xs.sort_by(field: f)
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

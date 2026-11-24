@@ -1,0 +1,13 @@
+// Refused: the field a method takes has the type the method orders by.
+
+record Msg { text: Text }
+
+record Row { n: Number }
+
+fn use(xs: Row[]) -> Text {
+  return xs.group_by(field: "n")
+}
+
+workflow main(m: Msg) -> Msg {
+  r = m
+}

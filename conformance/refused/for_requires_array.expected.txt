@@ -1,0 +1,1 @@
+Check failed: Step 'function keep statement' for loop requires an array, got 'Text'

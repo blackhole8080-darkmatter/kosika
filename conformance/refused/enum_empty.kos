@@ -1,0 +1,8 @@
+// Refused: an enum needs at least one value.
+
+record Msg { text: Text }
+
+enum Size { }
+workflow main(m: Msg) -> Msg {
+  r = m
+}
