@@ -1,0 +1,24 @@
+// The Kosika Software page, drawn by Kosika.
+//
+//   std/software.kos builds the parts, the motion and the checks;
+//   site/tools/build-software.py runs this and writes site/software.html.
+//
+// Nine benches: five hardware parts and four experiments. Every number on the
+// page is worked out here or in std/software.kos, and every check is run
+// before the page is written.
+
+import "std/software.kos"
+
+export [SoftPage, sw_site]
+
+record SoftPage { html: Text }
+
+fn sw_site() -> SoftPage {
+  let title = "Kosika Software"
+  let lede = "Hardware, experiments and simulations drawn as white-line 3D models, moved by the laws that govern them, and checked against their own formulas. Turn any model, play it, and read what Kosika computed."
+  return {html: sw_page(title, lede, sw_benches())}
+}
+
+workflow main() -> SoftPage {
+  out = sw_site()
+}

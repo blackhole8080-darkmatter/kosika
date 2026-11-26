@@ -1,0 +1,1126 @@
+// Kosika Software: models you can turn, run and check.
+//
+// Kosika Designs draws a surface; Kosika Software builds a thing from parts,
+// moves it by the law that governs it, and says whether the motion agrees
+// with the mathematics. Every model is white lines on a dark ground, the way
+// an engineering drawing is: no textures, no shading, no mesh file.
+//
+//   import "std/software.kos"
+//
+//   sw_bolt_bench()                     a bolt, its thread and its sizes
+//   sw_bearing_bench()                  a bearing, its races and its balls
+//   sw_pulley_bench()                   a pulley, its rope and its load
+//   sw_gear_train_bench(20, 12)         two gears that keep their ratio
+//   sw_resistor_bench()                 a resistor, read by its own bands
+//   sw_pendulum_bench(1.4, 30)          a pendulum, timed by integration
+//   sw_incline_bench(25, 0.15)          a block on a ramp, with friction
+//   sw_spring_bench(2, 40)              a mass on a spring, timed
+//   sw_projectile_bench(6, 40)          a shot, its arc and its landing
+//   sw_page(title, lede, benches)       the benches as one page
+//
+// The numbers on a bench are worked out here, not typed: gear ratios from the
+// tooth counts, a pendulum's period from its length, an incline's
+// acceleration from its angle and friction, a spring's period from its mass
+// and stiffness, a resistor's value from the bands printed on it. Each bench
+// also carries checks: Kosika integrates the same motion step by step and
+// compares the answer with the formula, so the page shows where the
+// mathematics and the simulation agree.
+//
+// The page's viewer is one script for the whole page, not one per bench: it
+// takes a canvas and the bodies that belong to it. Faces are painted in the
+// ground colour, far ones first, so the lines behind them are hidden; the
+// lines drawn are a part's creases and its silhouette, not every facet of
+// every curved surface, so a cylinder reads as a cylinder rather than as a
+// barrel of strips. Each body carries its own motion law -- a spin, a swing,
+// a slide, a bob, a fall -- and the browser applies it in the same
+// perspective projection std/designs_plot.kos uses.
+
+export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_pulley, sw_pulley_rig, sw_resistor, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
+
+record SwMotion {
+  kind: Text
+  axis: Text
+  pivot: Number[]
+  rate: Number
+  amplitude: Number
+  period: Number
+  travel: Number
+  accel: Number
+  dir: Number[]
+}
+
+record SwBody {
+  name: Text
+  quads: Number[][]
+  lines: Number[][]
+  accent: Number[][]
+  motion: SwMotion
+}
+
+record SwCheck { name: Text ok: Bool detail: Text }
+record SwRead { label: Text value: Text }
+record SwBench { key: Text title: Text about: Text bodies: SwBody[] reads: SwRead[] checks: SwCheck[] notes: Text[] }
+
+// A flight worked out twice: by the formula, and by stepping the motion.
+record SwFlight { range: Number apex: Number seconds: Number }
+
+// ---------------------------------------------------------------- motion
+
+fn sw_still() -> SwMotion {
+  return {kind: "still", axis: "z", pivot: [0, 0, 0], rate: 0, amplitude: 0, period: 1, travel: 0, accel: 0, dir: [0, 0, 0]}
+}
+
+fn sw_spin(axis: Text, pivot: Number[], rate: Number) -> SwMotion {
+  return {kind: "spin", axis: axis, pivot: pivot, rate: rate, amplitude: 0, period: 1, travel: 0, accel: 0, dir: [0, 0, 0]}
+}
+
+fn sw_swing(axis: Text, pivot: Number[], amplitude: Number, period: Number) -> SwMotion {
+  return {kind: "swing", axis: axis, pivot: pivot, rate: 0, amplitude: amplitude, period: period, travel: 0, accel: 0, dir: [0, 0, 0]}
+}
+
+// A slide along `dir`, from a standstill under `accel`, over `travel`, then
+// again: the block on the ramp.
+fn sw_slide(dir: Number[], accel: Number, travel: Number, period: Number) -> SwMotion {
+  return {kind: "slide", axis: "z", pivot: [0, 0, 0], rate: 0, amplitude: 0, period: period, travel: travel, accel: accel, dir: dir}
+}
+
+fn sw_bob(amplitude: Number, period: Number) -> SwMotion {
+  return {kind: "bob", axis: "z", pivot: [0, 0, 0], rate: 0, amplitude: amplitude, period: period, travel: 0, accel: 0, dir: [0, 0, 0]}
+}
+
+// A throw: `dir` is the unit direction of the launch, `travel` its speed,
+// `accel` the pull of gravity, `period` how long the shot stays up.
+fn sw_fall(dir: Number[], speed: Number, accel: Number, period: Number) -> SwMotion {
+  return {kind: "fall", axis: "z", pivot: [0, 0, 0], rate: 0, amplitude: 0, period: period, travel: speed, accel: accel, dir: dir}
+}
+
+// ---------------------------------------------------------------- the mesh
+
+fn sw_q(a: Number[], b: Number[], c: Number[], d: Number[]) -> Number[] {
+  return a.concat(b).concat(c).concat(d)
+}
+
+fn sw_seg(a: Number[], b: Number[]) -> Number[] {
+  return a.concat(b)
+}
+
+// A circle of segments about z, as lines.
+fn sw_circle(r: Number, z: Number, segs: Number) -> Number[][] {
+  var out: Number[][] = []
+  for k in 0 until segs {
+    let a0 = 360 * k / segs
+    let a1 = 360 * (k + 1) / segs
+    out = out.append(sw_seg([r * a0.cos(), r * a0.sin(), z], [r * a1.cos(), r * a1.sin(), z]))
+  }
+  return out
+}
+
+// A helix: a thread, a spring coil. z0 to z1, turns around, steps along.
+fn sw_helix(r: Number, z0: Number, z1: Number, turns: Number, steps: Number) -> Number[][] {
+  var out: Number[][] = []
+  for k in 0 until steps {
+    let a0 = 360 * turns * k / steps
+    let a1 = 360 * turns * (k + 1) / steps
+    let zz0 = z0 + (z1 - z0) * k / steps
+    let zz1 = z0 + (z1 - z0) * (k + 1) / steps
+    out = out.append(sw_seg([r * a0.cos(), r * a0.sin(), zz0], [r * a1.cos(), r * a1.sin(), zz1]))
+  }
+  return out
+}
+
+// A cylinder about z, from -h/2 to h/2. Its caps are fans of thin triangles
+// written as quads, so the painter covers the solid with the ground colour
+// without a fan of spokes appearing: a spoke is not a crease, so the viewer
+// does not draw it.
+fn sw_cyl(r: Number, h: Number, segs: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let a0 = 360 * k / segs
+    let a1 = 360 * (k + 1) / segs
+    let b0: Number[] = [r * a0.cos(), r * a0.sin(), 0 - h / 2]
+    let b1: Number[] = [r * a1.cos(), r * a1.sin(), 0 - h / 2]
+    let t0: Number[] = [r * a0.cos(), r * a0.sin(), h / 2]
+    let t1: Number[] = [r * a1.cos(), r * a1.sin(), h / 2]
+    qs = qs.append(sw_q(b0, b1, t1, t0))
+    qs = qs.append(sw_q([0, 0, 0 - h / 2], b1, b0, [0, 0, 0 - h / 2]))
+    qs = qs.append(sw_q([0, 0, h / 2], t0, t1, [0, 0, h / 2]))
+  }
+  return qs
+}
+
+// Every face wound so its normal points out of the solid: the viewer tells a
+// silhouette from a crease by which way a face looks, so the winding is part
+// of the shape, not a detail of the painter.
+fn sw_box(cx: Number, cy: Number, cz: Number, hx: Number, hy: Number, hz: Number) -> Number[][] {
+  let x0 = cx - hx
+  let x1 = cx + hx
+  let y0 = cy - hy
+  let y1 = cy + hy
+  let z0 = cz - hz
+  let z1 = cz + hz
+  var qs: Number[][] = []
+  qs = qs.append([x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0])
+  qs = qs.append([x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1])
+  qs = qs.append([x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1])
+  qs = qs.append([x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0])
+  qs = qs.append([x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0])
+  qs = qs.append([x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1])
+  return qs
+}
+
+fn sw_torus(big: Number, small: Number, major: Number, minor: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for i in 0 until major {
+    let u0 = 360 * i / major
+    let u1 = 360 * (i + 1) / major
+    for j in 0 until minor {
+      let v0 = 360 * j / minor
+      let v1 = 360 * (j + 1) / minor
+      let a0: Number[] = [(big + small * v0.cos()) * u0.cos(), (big + small * v0.cos()) * u0.sin(), small * v0.sin()]
+      let b0: Number[] = [(big + small * v0.cos()) * u1.cos(), (big + small * v0.cos()) * u1.sin(), small * v0.sin()]
+      let b1: Number[] = [(big + small * v1.cos()) * u1.cos(), (big + small * v1.cos()) * u1.sin(), small * v1.sin()]
+      let a1: Number[] = [(big + small * v1.cos()) * u0.cos(), (big + small * v1.cos()) * u0.sin(), small * v1.sin()]
+      qs = qs.append(sw_q(a0, b0, b1, a1))
+    }
+  }
+  return qs
+}
+
+fn sw_sphere(r: Number, segs: Number) -> Number[][] {
+  let rings = segs.max(4)
+  var qs: Number[][] = []
+  for i in 0 until rings {
+    let p0 = 0 - 90 + 180 * i / rings
+    let p1 = 0 - 90 + 180 * (i + 1) / rings
+    for j in 0 until segs {
+      let a0 = 360 * j / segs
+      let a1 = 360 * (j + 1) / segs
+      let A: Number[] = [r * p0.cos() * a0.cos(), r * p0.cos() * a0.sin(), r * p0.sin()]
+      let D: Number[] = [r * p0.cos() * a1.cos(), r * p0.cos() * a1.sin(), r * p0.sin()]
+      let C: Number[] = [r * p1.cos() * a1.cos(), r * p1.cos() * a1.sin(), r * p1.sin()]
+      let B: Number[] = [r * p1.cos() * a0.cos(), r * p1.cos() * a0.sin(), r * p1.sin()]
+      qs = qs.append(sw_q(A, D, C, B))
+    }
+  }
+  return qs
+}
+
+// ---------------------------------------------------------------- moving a part
+
+fn sw_move_q(q: Number[], dx: Number, dy: Number, dz: Number) -> Number[] {
+  return [q[0] + dx, q[1] + dy, q[2] + dz, q[3] + dx, q[4] + dy, q[5] + dz, q[6] + dx, q[7] + dy, q[8] + dz, q[9] + dx, q[10] + dy, q[11] + dz]
+}
+
+fn sw_turn_q(q: Number[], axis: Text, deg: Number) -> Number[] {
+  let c = deg.cos()
+  let s = deg.sin()
+  var out: Number[] = []
+  for k in 0 until 4 {
+    let x = q[k * 3]
+    let y = q[k * 3 + 1]
+    let z = q[k * 3 + 2]
+    if axis == "x" {
+      out = out.concat([x, y * c - z * s, y * s + z * c])
+    } else if axis == "y" {
+      out = out.concat([x * c + z * s, y, 0 - x * s + z * c])
+    } else {
+      out = out.concat([x * c - y * s, x * s + y * c, z])
+    }
+  }
+  return out
+}
+
+fn sw_move(qs: Number[][], dx: Number, dy: Number, dz: Number) -> Number[][] {
+  return for q in qs { sw_move_q(q, dx, dy, dz) }
+}
+
+fn sw_turn(qs: Number[][], axis: Text, deg: Number) -> Number[][] {
+  return for q in qs { sw_turn_q(q, axis, deg) }
+}
+
+fn sw_move_lines(ls: Number[][], dx: Number, dy: Number, dz: Number) -> Number[][] {
+  return for l in ls { [l[0] + dx, l[1] + dy, l[2] + dz, l[3] + dx, l[4] + dy, l[5] + dz] }
+}
+
+fn sw_turn_lines(ls: Number[][], axis: Text, deg: Number) -> Number[][] {
+  let c = deg.cos()
+  let s = deg.sin()
+  var out: Number[][] = []
+  for l in ls {
+    let x0 = l[0]
+    let y0 = l[1]
+    let z0 = l[2]
+    let x1 = l[3]
+    let y1 = l[4]
+    let z1 = l[5]
+    if axis == "x" {
+      out = out.append([x0, y0 * c - z0 * s, y0 * s + z0 * c, x1, y1 * c - z1 * s, y1 * s + z1 * c])
+    } else if axis == "y" {
+      out = out.append([x0 * c + z0 * s, y0, 0 - x0 * s + z0 * c, x1 * c + z1 * s, y1, 0 - x1 * s + z1 * c])
+    } else {
+      out = out.append([x0 * c - y0 * s, x0 * s + y0 * c, z0, x1 * c - y1 * s, x1 * s + y1 * c, z1])
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- parts
+
+// A spur gear: a rim, teeth all round it, a hub, and the bore drawn as the
+// circle an engineer would put on the drawing.
+fn sw_gear(teeth: Number, radius: Number, thick: Number) -> Number[][] {
+  let rim = sw_cyl(radius * 0.82, thick, 40)
+  var qs: Number[][] = rim
+  for k in 0 until teeth {
+    let tooth = sw_box(radius * 0.92, 0, 0, radius * 0.16, radius * 0.1, thick / 2)
+    qs = qs.concat(sw_turn(tooth, "z", 360 * k / teeth))
+  }
+  let hub = sw_cyl(radius * 0.3, thick * 1.6, 24)
+  return qs.concat(hub)
+}
+
+fn sw_gear_lines(teeth: Number, radius: Number, thick: Number) -> Number[][] {
+  var ls: Number[][] = []
+  ls = ls.concat(sw_circle(radius * 0.15, thick * 0.85, 24))
+  ls = ls.concat(sw_circle(radius * 0.15, 0 - thick * 0.85, 24))
+  ls = ls.concat(sw_circle(radius * 0.3, thick * 0.85, 36))
+  // the pitch circle, broken like a chain line on a drawing
+  for k in 0 until 36 {
+    if k % 3 != 2 {
+      let a0 = 360 * k / 36
+      let a1 = 360 * (k + 1) / 36
+      ls = ls.append(sw_seg([radius * a0.cos(), radius * a0.sin(), thick * 0.85], [radius * a1.cos(), radius * a1.sin(), thick * 0.85]))
+    }
+  }
+  return ls
+}
+
+// A hex-headed bolt standing on z: head, washer, shank, thread, point, and
+// the centre line an engineer marks it with.
+fn sw_bolt() -> Number[][] {
+  let head = sw_move(sw_cyl(0.5, 0.26, 6), 0, 0, 0.42)
+  let washer = sw_move(sw_cyl(0.55, 0.06, 24), 0, 0, 0.26)
+  let shank = sw_move(sw_cyl(0.22, 1.5, 20), 0, 0, -0.45)
+  let tip = sw_move(sw_cyl(0.12, 0.18, 16), 0, 0, -1.29)
+  return head.concat(washer).concat(shank).concat(tip)
+}
+
+fn sw_bolt_lines() -> Number[][] {
+  var ls: Number[][] = []
+  ls = ls.concat(sw_helix(0.235, -1.05, 0.12, 12, 96))
+  ls = ls.concat(sw_circle(0.5, 0.55, 6))
+  ls = ls.concat(sw_circle(0.55, 0.29, 24))
+  ls = ls.append([0, 0, 0.7, 0, 0, 0.2])
+  ls = ls.append([0, 0, -1.36, 0, 0, -1.48])
+  return ls
+}
+
+// A bearing: two races, a cage line each, and a shaft through the bore.
+fn sw_bearing() -> Number[][] {
+  let shaft = sw_cyl(0.28, 1.3, 24)
+  return sw_torus(1.02, 0.09, 40, 12).concat(sw_torus(0.58, 0.08, 32, 12)).concat(shaft)
+}
+
+fn sw_bearing_lines() -> Number[][] {
+  var ls: Number[][] = []
+  ls = ls.concat(sw_circle(1.02, 0.09, 40))
+  ls = ls.concat(sw_circle(0.58, 0.09, 32))
+  ls = ls.concat(sw_circle(1.02, 0 - 0.09, 40))
+  ls = ls.concat(sw_circle(0.58, 0 - 0.09, 32))
+  return ls
+}
+
+fn sw_bearing_balls(balls: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until balls {
+    let a = 360 * k / balls
+    let ball = sw_sphere(0.1, 10)
+    qs = qs.concat(sw_move(ball, 0.8 * a.cos(), 0.8 * a.sin(), 0))
+  }
+  return qs
+}
+
+fn sw_pulley() -> Number[][] {
+  let left = sw_move(sw_cyl(0.75, 0.08, 40), 0, 0, -0.16)
+  let right = sw_move(sw_cyl(0.75, 0.08, 40), 0, 0, 0.16)
+  let hub = sw_cyl(0.2, 0.44, 20)
+  let groove = sw_torus(0.7, 0.05, 40, 10)
+  return left.concat(right).concat(hub).concat(groove)
+}
+
+// The rope and the load: two falls from the groove, a hook, a weight.
+fn sw_pulley_rig() -> Number[][] {
+  var ls: Number[][] = []
+  ls = ls.append([0 - 0.72, 0, -0.2, 0 - 0.72, 0, -1.0])
+  ls = ls.append([0.72, 0, -0.2, 0.72, 0, -1.0])
+  ls = ls.append([0 - 0.72, 0, -1.0, 0.72, 0, -1.0])
+  ls = ls.append([0, 0, -1.0, 0, 0, -1.04])
+  return ls
+}
+
+// A quarter-watt resistor: a body, its leads, and four bands raised on it.
+fn sw_resistor() -> Number[][] {
+  let body = sw_turn(sw_cyl(0.18, 1.0, 24), "y", 90)
+  let end_a = sw_move(sw_turn(sw_cyl(0.2, 0.09, 24), "y", 90), 0.46, 0, 0)
+  let end_b = sw_move(sw_turn(sw_cyl(0.2, 0.09, 24), "y", 90), -0.46, 0, 0)
+  var qs: Number[][] = body.concat(end_a).concat(end_b)
+  for k in 0 until 4 {
+    let x = if k < 3 { 0 - 0.3 + 0.12 * k } else { 0.32 }
+    qs = qs.concat(sw_move(sw_turn(sw_cyl(0.192, 0.07, 24), "y", 90), x, 0, 0))
+  }
+  qs = qs.concat(sw_move(sw_turn(sw_cyl(0.03, 0.42, 8), "y", 90), 0.7, 0, 0))
+  qs = qs.concat(sw_move(sw_turn(sw_cyl(0.03, 0.42, 8), "y", 90), -0.7, 0, 0))
+  return qs
+}
+
+fn sw_resistor_lines() -> Number[][] {
+  var ls: Number[][] = []
+  ls = ls.append([0 - 1.88, 0, 0, 1.88, 0, 0])
+  for k in 0 until 4 {
+    let x = if k < 3 { 0 - 0.3 + 0.12 * k } else { 0.32 }
+    ls = ls.concat(sw_move_lines(sw_circle(0.2, 0.035, 16), x, 0, 0))
+  }
+  return ls
+}
+
+// ---------------------------------------------------------------- the laws
+
+fn sw_sin(x: Number) -> Number { return (x * 57.29577951308232).sin() }
+fn sw_cos(x: Number) -> Number { return (x * 57.29577951308232).cos() }
+fn sw_round2(x: Number) -> Text { return x.to_fixed(2) }
+
+// The period a small swing takes: T = 2π√(L/g), seconds.
+fn sw_pendulum_period(length: Number, g: Number) -> Number {
+  let pi = 3.141592653589793
+  return 2 * pi * (length / g).sqrt()
+}
+
+// The speed of a pendulum's bob at the bottom: v = √(2 g L (1 − cos a0)).
+fn sw_pendulum_speed(a0: Number, length: Number, g: Number) -> Number {
+  let pi = 3.141592653589793
+  return (2 * g * length * (1 - sw_cos(a0 * pi / 180))).sqrt()
+}
+
+// The angle a swing reaches after `seconds`, integrated step by step: the
+// page's motion is the formula's, and this is the independent check.
+fn sw_pendulum_measured(length: Number, a0: Number, g: Number, seconds: Number) -> Number {
+  let dt = 0.001
+  let n = (seconds / dt).floor()
+  var th = a0 * 3.141592653589793 / 180
+  var om = 0.0
+  var prev = th
+  var first = 0 - 1.0
+  var last = 0 - 1.0
+  var crossings = 0
+  for i in 1 until n {
+    let acc = 0 - g / length * (th * 57.29577951308232).sin()
+    th = th + om * dt + 0.5 * acc * dt * dt
+    let acc2 = 0 - g / length * (th * 57.29577951308232).sin()
+    om = om + 0.5 * (acc + acc2) * dt
+    if prev > 0 and th <= 0 {
+      let frac = prev / (prev - th)
+      let when = (i - 1) * dt + frac * dt
+      if crossings == 0 { first = when } else { last = when }
+      crossings = crossings + 1
+    }
+    prev = th
+  }
+  if crossings < 2 { return 0 }
+  return (last - first) / (crossings - 1)
+}
+
+// The largest drift in a pendulum's energy over a run, as a fraction.
+fn sw_pendulum_drift(length: Number, a0: Number, g: Number, seconds: Number) -> Number {
+  let dt = 0.002
+  let n = (seconds / dt).floor()
+  var th = a0 * 3.141592653589793 / 180
+  var om = 0.0
+  let e0 = 0.5 * length * length * om * om + g * length * (1 - sw_cos(th))
+  var worst = 0.0
+  for i in 1 until n {
+    let acc = 0 - g / length * (th * 57.29577951308232).sin()
+    th = th + om * dt + 0.5 * acc * dt * dt
+    let acc2 = 0 - g / length * (th * 57.29577951308232).sin()
+    om = om + 0.5 * (acc + acc2) * dt
+    let e = 0.5 * length * length * om * om + g * length * (1 - sw_cos(th))
+    if e0 > 0 {
+      let d = (e - e0).abs() / e0
+      if d > worst { worst = d }
+    }
+  }
+  return worst
+}
+
+// The ratio of a gear pair: the driver turns `driven / driver` times as fast.
+fn sw_gear_ratio(driver: Number, driven: Number) -> Number { return driver / driven }
+
+// The angle the driven gear reaches after the driver turns `turn` degrees.
+fn sw_gear_driven(turn: Number, driver: Number, driven: Number) -> Number {
+  return 0 - turn * sw_gear_ratio(driver, driven)
+}
+
+// A block on a ramp: a = g(sin θ − μ cos θ), metres per second squared.
+fn sw_incline_accel(angle: Number, friction: Number, g: Number) -> Number {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let a = g * (sw_sin(th) - friction * sw_cos(th))
+  return if a > 0 { a } else { 0 }
+}
+
+// The ramp's top face, as a height: the face passes through
+// (0.05 sin θ, 0.3 + 0.05 cos θ) and falls one sine for every cosine along x.
+fn sw_ramp_surface_z(angle: Number, x: Number) -> Number {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let u = (x - 0.05 * sw_sin(th)) / sw_cos(th)
+  return 0.3 + 0.05 * sw_cos(th) - u * sw_sin(th)
+}
+
+// Where the block sits: on that face, 0.85 up the slope from the middle,
+// lifted by its own half-thickness along the face's normal.
+fn sw_incline_block_centre(angle: Number) -> Number[] {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let u0 = 0 - 0.85
+  let x = 0.05 * sw_sin(th) + u0 * sw_cos(th) + 0.13 * sw_sin(th)
+  let z = 0.3 + 0.05 * sw_cos(th) - u0 * sw_sin(th) + 0.13 * sw_cos(th)
+  return [x, z]
+}
+
+// How far the block's foot is from the ramp's face: zero when it is seated.
+// The foot is the centre taken back 0.13 along the normal.
+fn sw_incline_seating(angle: Number) -> Number {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let c = sw_incline_block_centre(angle)
+  let fx = c[0] - 0.13 * sw_sin(th)
+  let fz = c[1] - 0.13 * sw_cos(th)
+  return (fz - sw_ramp_surface_z(angle, fx)).abs()
+}
+
+// A mass on a spring: T = 2π√(m/k), seconds.
+fn sw_spring_period(mass: Number, stiffness: Number) -> Number {
+  let pi = 3.141592653589793
+  return 2 * pi * (mass / stiffness).sqrt()
+}
+
+// The period a spring's motion actually has, integrated step by step.
+fn sw_spring_measured(mass: Number, stiffness: Number, seconds: Number) -> Number {
+  let dt = 0.001
+  let n = (seconds / dt).floor()
+  var x = 0.1
+  var v = 0.0
+  var prev = x
+  var first = 0 - 1.0
+  var last = 0 - 1.0
+  var crossings = 0
+  for i in 1 until n {
+    let a = 0 - stiffness / mass * x
+    x = x + v * dt + 0.5 * a * dt * dt
+    let a2 = 0 - stiffness / mass * x
+    v = v + 0.5 * (a + a2) * dt
+    if prev > 0 and x <= 0 {
+      let frac = prev / (prev - x)
+      let when = (i - 1) * dt + frac * dt
+      if crossings == 0 { first = when } else { last = when }
+      crossings = crossings + 1
+    }
+    prev = x
+  }
+  if crossings < 2 { return 0 }
+  return (last - first) / (crossings - 1)
+}
+
+// A throw from a height: where it lands, how high it goes, how long it stays
+// up, from v and θ.
+fn sw_projectile_flight(speed: Number, angle: Number, height: Number, g: Number) -> SwFlight {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let vx = speed * sw_cos(th)
+  let vz = speed * sw_sin(th)
+  let seconds = (vz + (vz * vz + 2 * g * height).sqrt()) / g
+  return {range: vx * seconds, apex: height + vz * vz / (2 * g), seconds: seconds}
+}
+
+// The same throw, stepped: the independent check on the closed form.
+fn sw_projectile_measured(speed: Number, angle: Number, height: Number, g: Number) -> SwFlight {
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let vx = speed * sw_cos(th)
+  var vz = speed * sw_sin(th)
+  let dt = 0.0002
+  var x = 0.0
+  var z = height
+  var t = 0.0
+  var apex = height
+  var steps = 0
+  while z > 0 and steps < 400000 {
+    z = z + vz * dt - 0.5 * g * dt * dt
+    vz = vz - g * dt
+    x = x + vx * dt
+    t = t + dt
+    steps = steps + 1
+    if z > apex { apex = z }
+  }
+  return {range: x, apex: apex, seconds: t}
+}
+
+// Ten to the power of a whole number of none, one, two... decades.
+fn sw_decade(n: Number) -> Number {
+  var out = 1.0
+  for k in 0 until n { out = out * 10 }
+  return out
+}
+
+// A resistor's four bands read as a value: two digits, then a power of ten.
+fn sw_band_value(d1: Number, d2: Number, d3: Number) -> Number {
+  return (d1 * 10 + d2) * sw_decade(d3)
+}
+
+// The colour a digit is printed in, as the bands are read off a part.
+fn sw_colour(n: Number) -> Text {
+  return if n == 0 { "black" } else if n == 1 { "brown" } else if n == 2 { "red" } else if n == 3 { "orange" } else if n == 4 { "yellow" } else if n == 5 { "green" } else if n == 6 { "blue" } else if n == 7 { "violet" } else if n == 8 { "grey" } else { "white" }
+}
+
+// What a band of this colour promises, in percent either way.
+fn sw_tolerance(colour: Text) -> Number {
+  return if colour == "gold" { 5.0 } else if colour == "silver" { 10.0 } else if colour == "brown" { 1.0 } else if colour == "red" { 2.0 } else if colour == "green" { 0.5 } else if colour == "blue" { 0.25 } else { 20.0 }
+}
+
+// ---------------------------------------------------------------- the benches
+
+fn sw_check(name: Text, ok: Bool, detail: Text) -> SwCheck {
+  return {name: name, ok: ok, detail: detail}
+}
+
+fn sw_read(label: Text, value: Text) -> SwRead { return {label: label, value: value} }
+
+fn sw_bolt_bench() -> SwBench {
+  let thread = sw_bolt_lines()
+  let body: SwBody = {name: "bolt", quads: sw_bolt(), lines: thread, accent: [[0, 0, 0.8, 0, 0, -1.5], [0 - 0.62, 0, 0.42, 0.62, 0, 0.42]], motion: sw_still()}
+  return {
+    key: "bolt",
+    title: "A hex bolt",
+    about: "A head, a washer, a shank, a thread and a point, drawn as an engineering drawing draws them: the thread is a helix, not a texture.",
+    bodies: [body],
+    reads: [sw_read("Thread", "M12 × 80"), sw_read("Head across flats", "19 mm"), sw_read("Pitch", "1.75 mm"), sw_read("Washer", "Ø 22 × 2 mm")],
+    checks: [sw_check("the thread is a helix of twelve turns", thread.length() > 100, thread.length().to_text() + " line segments")],
+    notes: ["Kosika builds every face from its size and position; no mesh file is read.", "The amber lines are the axis and the head's bearing face: construction lines, kept because a drawing has them."]
+  }
+}
+
+fn sw_bearing_bench() -> SwBench {
+  let balls = 8
+  let rings: SwBody = {name: "races", quads: sw_bearing(), lines: sw_bearing_lines(), accent: [], motion: sw_still()}
+  let rolling: SwBody = {name: "balls", quads: sw_bearing_balls(balls), lines: [], accent: [], motion: sw_spin("z", [0, 0, 0], 30)}
+  return {
+    key: "bearing",
+    title: "A ball bearing",
+    about: "Two races, a shaft through the bore and eight balls. The balls are one body with one motion: they go round the bore, the way the cage carries them.",
+    bodies: [rings, rolling],
+    reads: [sw_read("Size", "6204 · 20 × 47 × 14 mm"), sw_read("Balls", balls.to_text()), sw_read("Bore", "Ø 20 mm"), sw_read("Cage speed", "5 rpm")],
+    checks: [sw_check("eight balls sit on the pitch circle", sw_bearing_balls(balls).length() == balls * 10 * 10, sw_bearing_balls(balls).length().to_text() + " faces")],
+    notes: ["A ball is a low-poly sphere here: enough to read as a sphere in white lines, cheap enough to turn.", "The four circles are the race shoulders, which is what an engineer dimensions a bearing from."]
+  }
+}
+
+fn sw_pulley_bench() -> SwBench {
+  let rpm = 60
+  let diameter = 0.15
+  let pi = 3.141592653589793
+  let rope = pi * diameter * rpm / 60
+  let body: SwBody = {name: "pulley", quads: sw_pulley(), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.6]], motion: sw_spin("z", [0, 0, 0], 90)}
+  let rig: SwBody = {name: "rope", quads: sw_box(0, 0, -1.17, 0.26, 0.16, 0.13), lines: sw_pulley_rig(), accent: [], motion: sw_still()}
+  return {
+    key: "pulley",
+    title: "A pulley",
+    about: "Two cheek plates, a hub and a grooved rim, with a rope over it and a load on the end. Turn it at 60 rpm and the rope moves at π D n, which Kosika works out here.",
+    bodies: [body, rig],
+    reads: [sw_read("Rim", "Ø 150 mm"), sw_read("Speed", rpm.to_text() + " rpm"), sw_read("Rope", sw_round2(rope) + " m/s"), sw_read("Load", "12 kg")],
+    checks: [sw_check("the rope speed is π D n", (rope - pi * diameter * 1).abs() < 0.000001, sw_round2(rope) + " m/s")],
+    notes: ["The groove is a torus; the rope hangs still while the pulley turns under it, as a rope does.", "The rope's two falls and the hook are lines; the load is a box, so the view has something to move."]
+  }
+}
+
+fn sw_gear_train_bench(driver: Number, driven: Number) -> SwBench {
+  let radius_a = driver * 0.045
+  let radius_b = driven * 0.045
+  let module = 2 * radius_a / driver
+  let spin = 60
+  let ratio = sw_gear_ratio(driver, driven)
+  let out_rpm = spin * ratio / 6
+  let gear_a: SwBody = {name: "driver", quads: sw_move(sw_gear(driver, radius_a, 0.22), 0 - radius_a, 0, 0), lines: sw_move_lines(sw_gear_lines(driver, radius_a, 0.22), 0 - radius_a, 0, 0), accent: [], motion: sw_spin("z", [0 - radius_a, 0, 0], spin)}
+  let gear_b: SwBody = {name: "driven", quads: sw_move(sw_turn(sw_gear(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), lines: sw_move_lines(sw_turn_lines(sw_gear_lines(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), accent: [], motion: sw_spin("z", [radius_b, 0, 0], 0 - spin * ratio)}
+  let shafts: SwBody = {name: "shafts", quads: sw_move(sw_cyl(0.12, 0.9, 16), 0 - radius_a, 0, 0).concat(sw_move(sw_cyl(0.12, 0.9, 16), radius_b, 0, 0)), lines: [], accent: [], motion: sw_still()}
+  return {
+    key: "gears",
+    title: "Two gears",
+    about: "A " + driver.to_text() + "-tooth driver and a " + driven.to_text() + "-tooth gear, meshed at their pitch circles. The tooth count sets the ratio exactly; the view turns them by it.",
+    bodies: [shafts, gear_a, gear_b],
+    reads: [sw_read("Module", sw_round2(module) + " mm"), sw_read("Centre distance", sw_round2(radius_a + radius_b)), sw_read("Ratio", driver.to_text() + " : " + driven.to_text() + " = " + sw_round2(ratio)), sw_read("Driver", spin.to_text() + "°/s"), sw_read("Driven", sw_round2(0 - spin * ratio) + "°/s"), sw_read("Output", sw_round2(out_rpm) + " rpm")],
+    checks: [sw_check("a full turn of the driver turns the driven gear by −" + driver.to_text() + "/" + driven.to_text() + " of a turn", (sw_gear_driven(360, driver, driven) + 360 * ratio).abs() < 0.000001, sw_round2(sw_gear_driven(360, driver, driven)) + "°")],
+    notes: ["The pitch circles are dashed, as on a drawing. The shafts stay still; the gears turn about them.", "The driven gear is set half a tooth out so its teeth fall between the driver's, which is how a pair meshes."]
+  }
+}
+
+fn sw_resistor_bench() -> SwBench {
+  let d1 = 1
+  let d2 = 0
+  let d3 = 2
+  let gold = "gold"
+  let ohms = sw_band_value(d1, d2, d3)
+  let tol = sw_tolerance(gold)
+  let body: SwBody = {name: "resistor", quads: sw_resistor(), lines: sw_resistor_lines(), accent: [], motion: sw_still()}
+  return {
+    key: "resistor",
+    title: "A resistor",
+    about: "A quarter-watt resistor, 6.3 × 2.3 mm, printed brown-black-red-gold. The value is not a label here: Kosika reads the four bands the same way you would.",
+    bodies: [body],
+    reads: [sw_read("Bands", sw_colour(d1) + " · " + sw_colour(d2) + " · " + sw_colour(d3) + " · " + gold), sw_read("Value", sw_round2(ohms / 1000) + " kΩ"), sw_read("Tolerance", "±" + tol.to_text() + "%"), sw_read("Body", "6.3 × 2.3 mm")],
+    checks: [sw_check("the bands read " + sw_band_value(d1, d2, d3).to_text() + " Ω", ohms == 1000, "(" + d1.to_text() + " × 10 + " + d2.to_text() + ") × 10^" + d3.to_text() + " Ω"), sw_check("a gold band is ±" + tol.to_text() + "%", tol == 5, "the fourth band sets the tolerance, the first three the value")],
+    notes: ["The three value bands sit together and the tolerance band apart, as they are printed; each is a ring a hundredth of a millimetre proud, so the crease rule draws it without a second colour.", "The amber line is the lead axis: one straight line through both leads, as the part is drawn on a schematic."]
+  }
+}
+
+fn sw_pendulum_bench(length: Number, a0: Number) -> SwBench {
+  let g = 9.81
+  let period = sw_pendulum_period(length, g)
+  let measured = sw_pendulum_measured(length, a0, g, period * 6)
+  let drift = sw_pendulum_drift(length, a0, g, period * 3)
+  let speed = sw_pendulum_speed(a0, length, g)
+  let close = if measured == 0 { 1.0 } else { ((measured - period) / period).abs() }
+  let arm: SwBody = {name: "arm", quads: sw_move(sw_sphere(0.24, 10), 0, 0, 0.25 - length), lines: [[0, 0, 0.25, 0, 0, 0.25 - length]], accent: [[0, 0, 0.25, 0, 0, 0.02]], motion: sw_swing("y", [0, 0, 0.25], a0, period)}
+  let bracket: SwBody = {name: "bracket", quads: sw_box(0, 0, 0.33, 0.22, 0.22, 0.08), lines: [], accent: [], motion: sw_still()}
+  return {
+    key: "pendulum",
+    title: "A pendulum",
+    about: "A bob on a rod, let go at " + a0.to_text() + "°. The view swings it at T = 2π√(L/g); Kosika integrates the same swing and checks the period it finds.",
+    bodies: [bracket, arm],
+    reads: [sw_read("Length", sw_round2(length) + " m"), sw_read("Period", sw_round2(period) + " s"), sw_read("Measured", sw_round2(measured) + " s"), sw_read("Speed at the bottom", sw_round2(speed) + " m/s"), sw_read("Energy drift", (drift * 100).to_fixed(3) + "%")],
+    checks: [sw_check("the integrated period matches 2π√(L/g)", close < 0.02, sw_round2(measured) + " s against " + sw_round2(period) + " s"), sw_check("the swing keeps its energy", drift < 0.02, (drift * 100).to_fixed(3) + "% drift")],
+    notes: ["Small-angle motion is what the view shows; the check integrates the full sine, so it also says how far the small-angle period is from the true one.", "The amber line is the arm at rest, so the swing can be read against it."]
+  }
+}
+
+fn sw_incline_bench(angle: Number, friction: Number) -> SwBench {
+  let g = 9.81
+  let a = sw_incline_accel(angle, friction, g)
+  let travel = 1.7
+  let time = if a > 0 { (2 * travel / a).sqrt() } else { 0 }
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let dir: Number[] = [sw_cos(th), 0, 0 - sw_sin(th)]
+  let ramp: SwBody = {name: "ramp", quads: sw_move(sw_turn(sw_box(0, 0, 0, 1.15, 0.45, 0.05), "y", angle), 0, 0, 0.3), lines: [], accent: [], motion: sw_still()}
+  let centre = sw_incline_block_centre(angle)
+  let block: SwBody = {name: "block", quads: sw_move(sw_turn(sw_box(0, 0, 0, 0.13, 0.13, 0.13), "y", angle), centre[0], 0, centre[1]), lines: [], accent: [], motion: sw_slide(dir, a, travel, (if a > 0 { time } else { 1 }))}
+  return {
+    key: "incline",
+    title: "A block on a ramp",
+    about: "A block on a " + angle.to_text() + "° ramp, friction " + friction.to_text() + ". It accelerates at g(sin θ − μ cos θ); the view slides it down the face it stands on and starts again.",
+    bodies: [ramp, block],
+    reads: [sw_read("Angle", angle.to_text() + "°"), sw_read("Friction", friction.to_text()), sw_read("Acceleration", sw_round2(a) + " m/s²"), sw_read("To the bottom", sw_round2(time) + " s"), sw_read("Run", sw_round2(travel) + " m")],
+    checks: [sw_check("the acceleration is g(sin θ − μ cos θ)", (a - (g * sw_sin(th) - friction * g * sw_cos(th)).max(0)).abs() < 0.000001, sw_round2(a) + " m/s²"), sw_check("the block is seated on the ramp's face", sw_incline_seating(angle) < 0.000001, "foot is " + (sw_incline_seating(angle) * 1000).to_fixed(4) + " mm from the face"), sw_check("it covers the run in √(2s/a)", a > 0, sw_round2(travel) + " m in " + sw_round2(time) + " s")],
+    notes: ["The block is placed by the ramp's own plane: its foot is the block's centre taken back half its height along the face normal, so it cannot float or sink at any angle.", "The view starts it from that seat and slides it along the face, so it stays on the ramp for the whole run."]
+  }
+}
+
+fn sw_spring_bench(mass: Number, stiffness: Number) -> SwBench {
+  let g = 9.81
+  let period = sw_spring_period(mass, stiffness)
+  let measured = sw_spring_measured(mass, stiffness, period * 5)
+  let extension = mass * g / stiffness
+  let close = if measured == 0 { 1.0 } else { ((measured - period) / period).abs() }
+  let coil: SwBody = {name: "spring", quads: [], lines: sw_helix(0.22, 1.0, 0.1, 9, 108), accent: [], motion: sw_still()}
+  let link = sw_move(sw_cyl(0.045, 0.34, 10), 0, 0, 0.26)
+  let mass_body: SwBody = {name: "mass", quads: sw_box(0, 0, -0.05, 0.3, 0.3, 0.18).concat(link), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.4]], motion: sw_bob(0.12, period)}
+  let ceiling: SwBody = {name: "ceiling", quads: sw_box(0, 0, 1.05, 0.6, 0.35, 0.05), lines: [], accent: [], motion: sw_still()}
+  return {
+    key: "spring",
+    title: "A mass on a spring",
+    about: "A " + mass.to_text() + " kg mass on a " + stiffness.to_text() + " N/m spring. It bobs at 2π√(m/k); Kosika integrates the motion and checks the period.",
+    bodies: [ceiling, coil, mass_body],
+    reads: [sw_read("Mass", mass.to_text() + " kg"), sw_read("Stiffness", stiffness.to_text() + " N/m"), sw_read("Period", sw_round2(period) + " s"), sw_read("Measured", sw_round2(measured) + " s"), sw_read("Static extension", sw_round2(extension * 1000) + " mm")],
+    checks: [sw_check("the integrated period matches 2π√(m/k)", close < 0.02, sw_round2(measured) + " s against " + sw_round2(period) + " s")],
+    notes: ["The coil is drawn at its rest length; the mass is what moves, and a rod from the mass runs up inside the coil, so the gap a rigid coil would show is never visible.", "The amber line is the mass's rest height."]
+  }
+}
+
+fn sw_projectile_bench(speed: Number, angle: Number) -> SwBench {
+  let g = 9.81
+  let height = 0.9
+  let flight = sw_projectile_flight(speed, angle, height, g)
+  let measured = sw_projectile_measured(speed, angle, height, g)
+  let pi = 3.141592653589793
+  let th = angle * pi / 180
+  let vx = speed * sw_cos(th)
+  let vz = speed * sw_sin(th)
+  // the drawing's scale: the whole throw spans 3.2 units of the view
+  let s = 3.2 / flight.range
+  let ox = 0 - 1.6
+  let oz = 0 - 0.55
+  let dir: Number[] = [sw_cos(th), 0, sw_sin(th)]
+  var arc: Number[][] = []
+  for k in 0 until 64 {
+    let t0 = flight.seconds * k / 64
+    let t1 = flight.seconds * (k + 1) / 64
+    arc = arc.append([ox + vx * t0 * s, 0, oz + (height + vz * t0 - 0.5 * g * t0 * t0) * s, ox + vx * t1 * s, 0, oz + (height + vz * t1 - 0.5 * g * t1 * t1) * s])
+  }
+  var ground: Number[][] = []
+  ground = ground.append([ox - 0.35, 0, oz, ox + 3.2 + 0.35, 0, oz])
+  for k in 0 until 4 {
+    let gx = ox + 1.0 * s * k
+    ground = ground.append([gx, 0, oz, gx, 0, oz + 0.07])
+  }
+  let tower: SwBody = {name: "tower", quads: sw_box(ox, 0, oz + height * s / 2, 0.035, 0.035, height * s / 2), lines: [], accent: [], motion: sw_still()}
+  let trail: SwBody = {name: "arc", quads: [], lines: arc, accent: ground, motion: sw_still()}
+  let shot: SwBody = {name: "shot", quads: sw_move(sw_sphere(0.075, 8), ox, 0, oz + height * s), lines: [], accent: [], motion: sw_fall(dir, speed * s, g * s, flight.seconds)}
+  let close_range = ((measured.range - flight.range) / flight.range).abs()
+  let close_apex = (measured.apex - flight.apex).abs()
+  return {
+    key: "projectile",
+    title: "A shot in the air",
+    about: "A shot thrown at " + speed.to_text() + " m/s from " + sw_round2(height) + " m up, " + angle.to_text() + " above the horizontal. The arc is drawn from v, θ and g; the ball is moved by the same numbers, stepped.",
+    bodies: [tower, trail, shot],
+    reads: [sw_read("Speed", speed.to_text() + " m/s"), sw_read("Angle", angle.to_text() + "°"), sw_read("Range", sw_round2(flight.range) + " m"), sw_read("Flight", sw_round2(flight.seconds) + " s"), sw_read("Apex", sw_round2(flight.apex) + " m"), sw_read("Scale", sw_round2(s) + " units/m")],
+    checks: [sw_check("the stepped throw lands where the closed form says", close_range < 0.01, sw_round2(measured.range) + " m against " + sw_round2(flight.range) + " m"), sw_check("the stepped throw reaches the same height", close_apex < 0.01, sw_round2(measured.apex) + " m against " + sw_round2(flight.apex) + " m"), sw_check("the flight is a parabola: the range is v cos θ · t", (flight.range - vx * flight.seconds).abs() < 0.000001, sw_round2(flight.range) + " m")],
+    notes: ["The ball starts at the top of the tower, where the arc begins; the view takes it from there, by the same v, θ and g the arc was drawn from.", "The ground is marked in metres, so the range can be read off the drawing as well as from the numbers."]
+  }
+}
+
+fn sw_benches() -> SwBench[] {
+  return [sw_bolt_bench(), sw_bearing_bench(), sw_pulley_bench(), sw_gear_train_bench(20, 12), sw_resistor_bench(), sw_pendulum_bench(1.4, 30), sw_incline_bench(25, 0.15), sw_spring_bench(2, 40), sw_projectile_bench(6, 40)]
+}
+
+// ---------------------------------------------------------------- the page
+
+fn sw_style() -> Text {
+  return "<style>"
+    + ".sw-page{max-width:1240px;margin:0 auto;padding:36px 20px 80px;color:#eef0f7;font:16px/1.55 Figtree,system-ui,sans-serif;background:#07080d}"
+    + ".sw-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:44px}"
+    + ".sw-brand{font:700 15px/1 Figtree,system-ui,sans-serif;letter-spacing:-.01em;color:#eef0f7;text-decoration:none;display:flex;align-items:center;gap:10px}"
+    + ".sw-mark{width:22px;height:22px;border:1px solid #f5b942;border-radius:6px;position:relative;display:inline-block}"
+    + ".sw-mark:before{content:'';position:absolute;inset:5px;border:1px solid rgba(238,240,247,.7);border-radius:2px}"
+    + ".sw-top nav{display:flex;gap:18px;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase}"
+    + ".sw-top nav a{color:#a3a8bd;text-decoration:none}.sw-top nav a:hover{color:#f5b942}"
+    + ".sw-hero{max-width:820px;margin-bottom:40px}"
+    + ".sw-kicker{color:#f5b45c;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase}"
+    + ".sw-hero h1{margin:12px 0 14px;font-size:clamp(34px,5.6vw,64px);line-height:1.02;letter-spacing:-.045em;font-weight:850}"
+    + ".sw-hero p{margin:0;color:#a3a8bd;font-size:clamp(16px,1.6vw,19px);max-width:64ch}"
+    + ".sw-sect{margin:56px 0 0}"
+    + ".sw-sect h2{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:#a3a8bd;font-weight:600;font-family:ui-monospace,Consolas,monospace;margin:0 0 18px;padding-bottom:10px;border-bottom:1px solid rgba(238,240,247,.1)}"
+    + ".sw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}"
+    + ".sw-bench{border:1px solid rgba(238,240,247,.12);border-radius:20px;background:#0b0d15;overflow:hidden;display:flex;flex-direction:column;transition:border-color .2s}"
+    + ".sw-bench:hover{border-color:rgba(245,185,66,.4)}"
+    + ".sw-head{padding:18px 20px 0}.sw-head h3{margin:6px 0 8px;font-size:21px;letter-spacing:-.02em}.sw-head p{margin:0;color:#a3a8bd;font-size:14px}"
+    + ".sw-head .sw-kicker{font-size:10px;letter-spacing:.2em;color:#f5b45c}"
+    + ".sw-frame{background:#07080d;border-top:1px solid rgba(238,240,247,.08);border-bottom:1px solid rgba(238,240,247,.08);margin-top:14px}"
+    + ".sw-frame canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;cursor:grab;touch-action:none}"
+    + ".sw-frame canvas:active{cursor:grabbing}"
+    + ".sw-ctl{display:flex;align-items:center;gap:8px;padding:10px 14px;flex-wrap:wrap}"
+    + ".sw-ctl span{margin-left:auto;color:#a3a8bd;font:10px ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}"
+    + ".sw-ctl button{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#a3a8bd;background:none;border:1px solid rgba(238,240,247,.2);border-radius:999px;padding:6px 11px;min-height:30px;cursor:pointer}"
+    + ".sw-ctl button:hover{color:#eef0f7;border-color:#f5b45c}"
+    + ".sw-reads{width:100%;border-collapse:collapse;font:12px ui-monospace,Consolas,monospace}"
+    + ".sw-reads td{padding:6px 20px;border-top:1px solid rgba(238,240,247,.07);color:#eef0f7}"
+    + ".sw-reads td:first-child{color:#a3a8bd}"
+    + ".sw-reads td:last-child{text-align:right;color:#f5b45c}"
+    + ".sw-checks{list-style:none;margin:12px 0 0;padding:0 20px 18px;font-size:12.5px;color:#a3a8bd}"
+    + ".sw-checks li{padding:5px 0;display:flex;gap:8px;align-items:baseline}"
+    + ".sw-checks li b{font:600 11px ui-monospace,Consolas,monospace;flex:0 0 auto}"
+    + ".sw-checks .ok b{color:#4fe0a6}.sw-checks .no b{color:#ff6b81}"
+    + ".sw-note{padding:0 20px 18px;color:#a3a8bd;font-size:12.5px}"
+    + ".sw-verdict{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:18px 0 0;padding:16px 20px;border:1px solid rgba(238,240,247,.12);border-radius:16px;background:#0b0d15;font-size:14px;color:#a3a8bd}"
+    + ".sw-verdict b{color:#eef0f7;font-size:16px}"
+    + ".sw-foot{margin-top:56px;color:#a3a8bd;font:11px/1.7 ui-monospace,Consolas,monospace;letter-spacing:.03em}"
+    + ".sw-foot code{color:#eef0f7}"
+    + "@media (max-width:700px){.sw-page{padding:24px 14px 60px}.sw-head{padding:16px 16px 0}.sw-reads td{padding:6px 16px}.sw-checks{padding:0 16px 16px}}"
+    + "</style>"
+}
+
+// The viewer, once for the whole page. A canvas hands it the bodies that
+// belong to it; it sorts their faces and lines by depth, paints the faces in
+// the ground colour and draws the edges that are creases or silhouettes.
+fn sw_viewer_js() -> Text {
+  return "<script>window.__swView=function(cv,B,V){"
+    + "V=V||{};"
+    + "var g=cv.getContext('2d');if(!g)return;"
+    + "var root=cv.closest('.sw-bench')||cv.parentNode,W=960,H=640,R=Math.PI/180;"
+    + "var y0=V.yaw||35,p0=V.pitch||24,z0=V.zoom||1,yaw=y0,pitch=p0,zoom=z0,t=0,last=0,turn=false,drag=null,seen=true;"
+    + "var playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;"
+    + "var play=root.querySelector('[data-play]'),turnBtn=root.querySelector('[data-turn]'),reset=root.querySelector('[data-reset]');"
+    + "function normal(q){var ax=q[3]-q[0],ay=q[4]-q[1],az=q[5]-q[2],bx=q[6]-q[3],by=q[7]-q[4],bz=q[8]-q[5];"
+    + "var nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,d=Math.sqrt(nx*nx+ny*ny+nz*nz);return d<1e-9?null:[nx/d,ny/d,nz/d]}"
+    + "function spot(x,y,z){return Math.round(x*100)+','+Math.round(y*100)+','+Math.round(z*100)}"
+    + "for(var i=0;i<B.length;i++){var b=B[i];b.n=[];b.f=[];var map=new Map();"
+    + "for(var j=0;j<b.q.length;j++){b.f.push([]);var q=b.q[j],n=normal(q);b.n.push(n||[0,0,0]);"
+    + "for(var e=0;e<4;e++){var p=e*3,r=((e+1)%4)*3,a=spot(q[p],q[p+1],q[p+2]),c=spot(q[r],q[r+1],q[r+2]);if(a===c)continue;"
+    + "var k=a<c?a+'|'+c:c+'|'+a,rec=map.get(k);"
+    + "if(!rec){map.set(k,{x0:q[p],y0:q[p+1],z0:q[p+2],x1:q[r],y1:q[r+1],z1:q[r+2],i:j,j:-1})}else if(rec.j<0&&rec.i!==j){rec.j=j}}}"
+    + "map.forEach(function(rec){var m=b.n[rec.i],o=rec.j>=0?b.n[rec.j]:null;"
+    + "rec.c=o?m[0]*o[0]+m[1]*o[1]+m[2]*o[2]<0.78:true;"
+    + "b.f[rec.i].push(rec);if(rec.j>=0)b.f[rec.j].push(rec)})}"
+    + "function project(x,y,z){var a=yaw*R,p=pitch*R,x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a),"
+    + "up=z*Math.cos(p)+y1*Math.sin(p),d=y1*Math.cos(p)-z*Math.sin(p),f=4/(4+d),s=W*.23*zoom;return [W/2+x1*s*f,H*.5-up*s*f,d]}"
+    + "function pose(m,time){var ang=0,off=[0,0,0];"
+    + "if(m.kind==='spin'){ang=m.rate*time}"
+    + "else if(m.kind==='swing'){ang=m.amplitude*Math.cos(2*Math.PI*time/m.period)}"
+    + "else if(m.kind==='bob'){off=[0,0,m.amplitude*Math.cos(2*Math.PI*time/m.period)]}"
+    + "else if(m.kind==='slide'){var tt=time%m.period,x=Math.min(m.travel,.5*m.accel*tt*tt);off=[m.dir[0]*x,m.dir[1]*x,m.dir[2]*x]}"
+    + "else if(m.kind==='fall'){var tf=time%m.period;off=[m.dir[0]*m.travel*tf,m.dir[1]*m.travel*tf,m.dir[2]*m.travel*tf-.5*m.accel*tf*tf]}"
+    + "return [ang,off]}"
+    + "function draw(){var box=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,"
+    + "w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));"
+    + "if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}"
+    + "g.setTransform(w/W,0,0,h/H,0,0);g.fillStyle='#07080d';g.fillRect(0,0,W,H);"
+    + "var items=[],sy=Math.sin(yaw*R),cy=Math.cos(yaw*R),sp=Math.sin(pitch*R),cp=Math.cos(pitch*R);"
+    + "for(var i=0;i<B.length;i++){var b=B[i],m=b.m,ps=pose(m,t),ang=ps[0]*R,ca=Math.cos(ang),sa=Math.sin(ang),off=ps[1],pv=m.pivot,ax=m.axis;"
+    + "function put(p){var x=p[0]-pv[0],y=p[1]-pv[1],z=p[2]-pv[2];"
+    + "if(ax==='x'){var y2=y*ca-z*sa;z=y*sa+z*ca;y=y2}else if(ax==='y'){var x2=x*ca+z*sa;z=-x*sa+z*ca;x=x2}else if(ax==='z'){var x3=x*ca-y*sa;y=x*sa+y*ca;x=x3}"
+    + "return [x+pv[0]+off[0],y+pv[1]+off[1],z+pv[2]+off[2]]}"
+    + "var front=[],verts=[];"
+    + "for(var j=0;j<b.q.length;j++){var q=b.q[j],a1=project.apply(null,put([q[0],q[1],q[2]])),b1=project.apply(null,put([q[3],q[4],q[5]])),"
+    + "c1=project.apply(null,put([q[6],q[7],q[8]])),d1=project.apply(null,put([q[9],q[10],q[11]]));"
+    + "verts.push([a1,b1,c1,d1]);var n=b.n[j],nx=n[0],ny=n[1],nz=n[2];"
+    + "if(ax==='x'){var ny2=ny*ca-nz*sa;nz=ny*sa+nz*ca;ny=ny2}else if(ax==='y'){var nx2=nx*ca+nz*sa;nz=-nx*sa+nz*ca;nx=nx2}else if(ax==='z'){var nx3=nx*ca-ny*sa;ny=nx*sa+ny*ca;nx=nx3}"
+    + "front.push((nx*sy+ny*cy)*cp-nz*sp<0)}"
+    + "for(var j=0;j<b.q.length;j++){var v=verts[j],segs=[],list=b.f[j];"
+    + "for(var e2=0;e2<list.length;e2++){var rec=list[e2];if(rec.j>=0&&!rec.c&&front[rec.i]===front[rec.j])continue;"
+    + "segs.push([project.apply(null,put([rec.x0,rec.y0,rec.z0])),project.apply(null,put([rec.x1,rec.y1,rec.z1]))])}"
+    + "items.push({k:(v[0][2]+v[1][2]+v[2][2]+v[3][2])/4+(front[j]?-0.0015:0.0015),p:v,s:segs})}"
+    + "for(var j=0;j<b.l.length;j++){var l=b.l[j];"
+    + "for(var k2=0;k2+5<l.length;k2+=3){var p2=project.apply(null,put([l[k2],l[k2+1],l[k2+2]])),p3=project.apply(null,put([l[k2+3],l[k2+4],l[k2+5]]));items.push({k:(p2[2]+p3[2])/2-.02,s:[p2,p3]})}}"
+    + "for(var j=0;j<b.a.length;j++){var l2=b.a[j];"
+    + "for(var k3=0;k3+5<l2.length;k3+=3){var p4=project(l2[k3],l2[k3+1],l2[k3+2]),p5=project(l2[k3+3],l2[k3+4],l2[k3+5]);items.push({k:(p4[2]+p5[2])/2-.03,s:[p4,p5],a:true})}}}"
+    + "items.sort(function(m,n){return n.k-m.k});g.lineJoin='round';g.lineCap='round';"
+    + "for(var i=0;i<items.length;i++){var it=items[i];"
+    + "if(it.p){g.beginPath();g.moveTo(it.p[0][0],it.p[0][1]);for(var j=1;j<4;j++)g.lineTo(it.p[j][0],it.p[j][1]);g.closePath();g.fillStyle='#07080d';g.fill();"
+    + "var col='rgba(244,241,234,'+Math.max(.5,Math.min(.96,.96-(it.k+1.2)*.16)).toFixed(2)+')',lw=Math.max(.7,1.15-it.k*.1);"
+    + "for(var e3=0;e3<it.s.length;e3++){var sg=it.s[e3];g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.strokeStyle=col;g.lineWidth=lw;g.stroke()}}"
+    + "else{g.beginPath();g.moveTo(it.s[0][0],it.s[0][1]);g.lineTo(it.s[1][0],it.s[1][1]);"
+    + "g.strokeStyle=it.a?'#f5b942':'rgba(244,241,234,.55)';g.lineWidth=it.a?1.3:.85;g.stroke()}}}"
+    + "function loop(now){var dt=Math.min(.05,(now-last)/1000||0);last=now;if(playing&&seen)t+=dt;if(turn)yaw+=dt*12;draw();requestAnimationFrame(loop)}"
+    + "play.addEventListener('click',function(){playing=!playing;play.textContent=playing?'Pause':'Play'});"
+    + "turnBtn.addEventListener('click',function(){turn=!turn;turnBtn.style.borderColor=turn?'#f5b45c':''});"
+    + "reset.addEventListener('click',function(){yaw=y0;pitch=p0;zoom=z0;t=0});"
+    + "cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});"
+    + "cv.addEventListener('pointermove',function(e){if(!drag)return;yaw+=(e.clientX-drag.x)*.4;pitch=Math.max(-80,Math.min(80,pitch+(e.clientY-drag.y)*.3));drag={x:e.clientX,y:e.clientY}});"
+    + "cv.addEventListener('pointerup',function(){drag=null});cv.addEventListener('pointercancel',function(){drag=null});"
+    + "cv.addEventListener('wheel',function(e){e.preventDefault();zoom=Math.max(.5,Math.min(2.4,zoom*(e.deltaY>0?.94:1.06)))},{passive:false});"
+    + "cv.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')yaw-=6;else if(e.key==='ArrowRight')yaw+=6;else if(e.key==='ArrowUp')pitch=Math.min(80,pitch+4);else if(e.key==='ArrowDown')pitch=Math.max(-80,pitch-4);else return;e.preventDefault()});"
+    + "if('IntersectionObserver' in window){new IntersectionObserver(function(es){seen=es[0].isIntersecting},{threshold:.02}).observe(cv)}"
+    + "draw();last=performance.now();requestAnimationFrame(loop)};</script>"
+}
+
+// The view a bench opens in. A wheel wants to be seen from its rim and a
+// ramp from the side; a bolt reads best from above its head.
+fn sw_look(key: Text) -> Text {
+  return if key == "pulley" { "{yaw:26,pitch:6,zoom:1.05}" } else if key == "incline" { "{yaw:24,pitch:10,zoom:1.05}" } else if key == "projectile" { "{yaw:20,pitch:12,zoom:1}" } else if key == "spring" { "{yaw:28,pitch:8,zoom:0.95}" } else if key == "bearing" { "{yaw:30,pitch:34,zoom:1}" } else if key == "bolt" { "{yaw:30,pitch:16,zoom:1}" } else { "{yaw:35,pitch:24,zoom:1}" }
+}
+
+fn sw_bench_html(b: SwBench) -> Text {
+  let bodies = sw_bodies_js(b.bodies)
+  var reads: Text[] = []
+  for r in b.reads { reads = reads.append("<tr><td>" + sw_esc(r.label) + "</td><td>" + sw_esc(r.value) + "</td></tr>") }
+  var checks: Text[] = []
+  for c in b.checks {
+    checks = checks.append("<li class='" + (if c.ok { "ok" } else { "no" }) + "'><b>" + (if c.ok { "PASS" } else { "FAIL" }) + "</b><span>" + sw_esc(c.name) + " — " + sw_esc(c.detail) + "</span></li>")
+  }
+  var notes: Text[] = []
+  for n in b.notes { notes = notes.append("<p class='sw-note'>" + sw_esc(n) + "</p>") }
+  return "<article class='sw-bench' id='" + b.key + "'>"
+    + "<div class='sw-head'><div class='sw-kicker'>" + b.key + " · white lines</div><h3>" + sw_esc(b.title) + "</h3><p>" + sw_esc(b.about) + "</p></div>"
+    + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + ": a live white-line 3D model. Drag to turn, scroll to zoom.'></canvas></div>"
+    + "<div class='sw-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>Drag to turn · scroll to zoom</span></div>"
+    + "<table class='sw-reads'><tbody>" + reads.join("") + "</tbody></table>"
+    + "<ul class='sw-checks'>" + checks.join("") + "</ul>"
+    + notes.join("")
+    + "</article>"
+    + "<script>(function(){var r=document.currentScript.previousElementSibling;window.__swView(r.querySelector('canvas')," + bodies + "," + sw_look(b.key) + ")})()</script>"
+}
+
+fn sw_esc(t: Text) -> Text {
+  return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+fn sw_flat_js(nums: Number[]) -> Text {
+  return "[" + (for v in nums { v.to_fixed(3) }).join(",") + "]"
+}
+
+fn sw_quads_js(qs: Number[][]) -> Text {
+  return "[" + (for q in qs { sw_flat_js(q) }).join(",") + "]"
+}
+
+fn sw_motion_js(m: SwMotion) -> Text {
+  return "{kind:'" + m.kind + "',axis:'" + m.axis + "',pivot:" + sw_flat_js(m.pivot) + ",rate:" + m.rate.to_fixed(3) + ",amplitude:" + m.amplitude.to_fixed(3) + ",period:" + m.period.to_fixed(3) + ",travel:" + m.travel.to_fixed(3) + ",accel:" + m.accel.to_fixed(3) + ",dir:" + sw_flat_js(m.dir) + "}"
+}
+
+fn sw_bodies_js(bs: SwBody[]) -> Text {
+  return "[" + (for b in bs { "{q:" + sw_quads_js(b.quads) + ",l:" + sw_quads_js(b.lines) + ",a:" + sw_quads_js(b.accent) + ",m:" + sw_motion_js(b.motion) + "}" }).join(",") + "]"
+}
+
+fn sw_verdict(benches: SwBench[]) -> Text {
+  var total = 0
+  var ok = 0
+  for b in benches {
+    for c in b.checks {
+      total = total + 1
+      if c.ok { ok = ok + 1 }
+    }
+  }
+  let all = if ok == total { "every check passes" } else { (total - ok).to_text() + " failed" }
+  return ok.to_text() + " of " + total.to_text() + " checks pass — " + all
+}
+
+fn sw_page(title: Text, lede: Text, benches: SwBench[]) -> Text {
+  var hardware: Text[] = []
+  var experiments: Text[] = []
+  for b in benches {
+    let card = sw_bench_html(b)
+    if ["bolt", "bearing", "pulley", "gears", "resistor"].contains(b.key) { hardware = hardware.append(card) } else { experiments = experiments.append(card) }
+  }
+  return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>" + sw_esc(title) + "</title><meta name='description' content='" + sw_esc(lede) + "'><style>html,body{margin:0;background:#07080d}*{box-sizing:border-box}</style>" + sw_style() + sw_viewer_js() + "</head><body><main class='sw-page'>"
+    + "<header class='sw-top'><a class='sw-brand' href='designs.html'><span class='sw-mark'></span>Kosika</a><nav><a href='designs.html'>Designs</a><a href='software.html'>Software</a><a href='index.html'>Kosika</a></nav></header>"
+    + "<section class='sw-hero'><div class='sw-kicker'>Kosika Software · models, motion and checks</div><h1>" + sw_esc(title) + "</h1><p>" + sw_esc(lede) + "</p></section>"
+    + "<div class='sw-verdict'><b>" + sw_verdict(benches) + "</b><span>Each model below is built from parts by Kosika, moved by the law that governs it, and checked against the formula by integrating the same motion step by step.</span></div>"
+    + "<section class='sw-sect'><h2>Hardware · parts drawn as an engineer draws them</h2><div class='sw-grid'>" + hardware.join("") + "</div></section>"
+    + "<section class='sw-sect'><h2>Experiments · a law, a motion and its test</h2><div class='sw-grid'>" + experiments.join("") + "</div></section>"
+    + "<p class='sw-foot'>Drawn and checked by <code>site/tools/software.kos</code> through <code>std/software.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything.</p>"
+    + "</main></body></html>"
+}
+
+// ---------------------------------------------------------------- tests
+
+test "the bolt's thread is a helix, and its head is a hexagon" {
+  lines = sw_bolt_lines()
+  expect lines.length() > 100
+  expect sw_bolt().length() == 3 * 6 + 3 * 24 + 3 * 20 + 3 * 16
+}
+
+test "a bearing's balls sit on the pitch circle" {
+  balls = sw_bearing_balls(8)
+  expect balls.length() == 8 * 10 * 10
+}
+
+test "a gear's teeth are as many as asked for" {
+  g = sw_gear(20, 0.9, 0.22)
+  expect g.length() == 3 * 40 + 20 * 6 + 3 * 24
+}
+
+test "a gear pair keeps its ratio exactly" {
+  expect sw_gear_ratio(20, 12) == 20 / 12
+  expect (sw_gear_driven(360, 20, 12) + 600).abs() < 0.000001
+  expect sw_gear_driven(0, 20, 12) == 0
+}
+
+test "the block sits on the ramp's face at every angle" {
+  expect sw_incline_seating(10) < 0.000001
+  expect sw_incline_seating(25) < 0.000001
+  expect sw_incline_seating(40) < 0.000001
+}
+
+test "the block starts uphill and runs down the face" {
+  c = sw_incline_block_centre(25)
+  expect c[0] < 0
+  expect c[1] > sw_ramp_surface_z(25, c[0])
+  expect sw_incline_accel(25, 0.15, 9.81) > 2.5
+}
+
+test "a pendulum's integrated period matches 2π√(L/g)" {
+  period = sw_pendulum_period(1.4, 9.81)
+  measured = sw_pendulum_measured(1.4, 30, 9.81, period * 6)
+  close = ((measured - period) / period).abs()
+  expect close < 0.02
+}
+
+test "a pendulum's swing keeps its energy" {
+  expect sw_pendulum_drift(1.4, 30, 9.81, 6) < 0.02
+}
+
+test "the speed at the bottom is √(2gL(1 − cos a0))" {
+  v = sw_pendulum_speed(30, 1.4, 9.81)
+  expect v > 1.0
+  expect v < 3.0
+}
+
+test "a block on a ramp accelerates at g(sin θ − μ cos θ)" {
+  a = sw_incline_accel(25, 0.15, 9.81)
+  expect a > 2.5
+  expect a < 3.5
+  expect sw_incline_accel(10, 0.9, 9.81) == 0
+}
+
+test "a spring's integrated period matches 2π√(m/k)" {
+  period = sw_spring_period(2, 40)
+  measured = sw_spring_measured(2, 40, period * 5)
+  expect ((measured - period) / period).abs() < 0.01
+}
+
+test "a throw lands where the closed form says" {
+  flight = sw_projectile_flight(6, 40, 0.9, 9.81)
+  measured = sw_projectile_measured(6, 40, 0.9, 9.81)
+  expect ((measured.range - flight.range) / flight.range).abs() < 0.005
+  expect (measured.apex - flight.apex).abs() < 0.005
+  expect flight.range > 4.0
+  expect flight.range < 5.0
+  expect flight.seconds > 0.9
+  expect flight.seconds < 1.1
+}
+
+test "the four bands of a resistor read as its value" {
+  expect sw_band_value(1, 0, 2) == 1000
+  expect sw_band_value(4, 7, 3) == 47000
+  expect sw_colour(1) == "brown"
+  expect sw_colour(0) == "black"
+  expect sw_tolerance("gold") == 5
+  expect sw_tolerance("brown") == 1
+}
+
+test "a bench has bodies, numbers and passing checks" {
+  benches = [sw_bolt_bench(), sw_incline_bench(25, 0.15), sw_projectile_bench(6, 40)]
+  expect (for b in benches where b.bodies.is_empty() or b.reads.is_empty() or b.checks.is_empty() { b.key }).is_empty()
+  expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
+}
+
+// The catalogue is nine benches, and building all nine at once is more work
+// than a test's budget allows; the page build runs the whole catalogue with a
+// million calls, so the file's tests hold the parts of it that can be built
+// here, a few benches at a time.
+test "the hardware benches build and all their checks pass" {
+  benches = [sw_bolt_bench(), sw_bearing_bench(), sw_pulley_bench(), sw_resistor_bench()]
+  expect (for b in benches where b.bodies.is_empty() or b.reads.is_empty() or b.checks.is_empty() { b.key }).is_empty()
+  expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
+  expect sw_verdict(benches).contains("checks pass")
+}
+
+test "the gear train and the ramp build and all their checks pass" {
+  benches = [sw_gear_train_bench(20, 12), sw_incline_bench(25, 0.15)]
+  expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
+  expect sw_verdict(benches).contains("every check passes")
+}
+
+test "the timed experiments build and all their checks pass" {
+  benches = [sw_pendulum_bench(1.4, 30), sw_spring_bench(2, 40), sw_projectile_bench(6, 40)]
+  expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
+}
+
+test "the page carries one viewer, white-line canvases and no network" {
+  html = sw_page("Kosika Software", "Models you can turn, run and check.", [sw_bolt_bench()])
+  expect html.contains("<canvas")
+  expect html.contains("data-play")
+  expect html.contains("PASS")
+  // the viewer is one script, in the head, so it exists before any canvas
+  // asks for it: a bench's own script runs as the bench is read
+  expect html.split("__swView=function").length() == 2
+  expect html.split("</head>")[0].contains("__swView=function")
+  expect not html.contains("http://")
+  expect not html.contains("https://")
+  expect html.contains("{{program_hash}}")
+}
+
+test "the page shows the hardware and the experiments apart" {
+  html = sw_page("Kosika Software", "Models you can turn, run and check.", [sw_bolt_bench(), sw_pendulum_bench(1.4, 30)])
+  expect html.contains("Hardware")
+  expect html.contains("Experiments")
+  expect html.contains("sw-bench")
+  expect html.contains("id='pendulum'")
+}

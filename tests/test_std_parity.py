@@ -24,6 +24,26 @@ KOSIKA = ROOT / "kosika" / "std"
 NATIVE = ROOT / "native" / "std"
 ENGINE = ROOT / "native"
 
+#: The software layer: parts, the block seated on its ramp, the bands of a
+#: resistor. Byte-identical files say nothing about whether the Go engine can
+#: read one of them, so it is run as well.
+SOFTWARE = """import "std/software.kos"
+
+record Out { said: Text }
+
+fn says() -> Out {
+  let bolt = sw_bolt_bench()
+  let ramp = sw_incline_bench(25, 0.15)
+  let benches = [bolt, ramp]
+  let foot = (sw_incline_seating(25) * 1000000).to_fixed(3)
+  return {said: sw_verdict(benches) + " · " + bolt.bodies.length().to_text() + " bodies · " + bolt.checks.length().to_text() + " checks · foot " + foot + " µm · " + sw_band_value(1, 0, 2).to_text() + " Ω · " + sw_pulley_rig().length().to_text() + " rope lines"}
+}
+
+workflow main() -> Out {
+  result = says()
+}
+"""
+
 #: Three dimensions, a call to an artifact, and the tiny character model: the
 #: modules the Go engine did not have. Both engines must print the same.
 PROGRAM = """import "std/designs.kos"
@@ -129,6 +149,46 @@ class StandardLibraryBehaviourTests(unittest.TestCase):
         self.assertEqual(reference.returncode, 0, reference.stderr)
         self.assertEqual(native.returncode, 0, native.stderr)
         self.assertIn("3d is a kind", reference.stdout)
+        self.assertEqual(
+            native.stdout.replace("\r\n", "\n"),
+            reference.stdout.replace("\r\n", "\n"),
+        )
+
+    def test_the_software_layer_runs_in_both_engines(self) -> None:
+        """Not only the same file: the same numbers, run here and there."""
+
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "software.kos"
+            program.write_text(SOFTWARE, encoding="utf-8", newline="\n")
+            native = subprocess.run(
+                [str(self.engine), "check", str(program)],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(native.returncode, 0, native.stdout + native.stderr)
+            native = subprocess.run(
+                [str(self.engine), "run", str(program)],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            reference = subprocess.run(
+                [sys.executable, "-m", "kosika.cli", "run", str(program)],
+                cwd=folder,
+                env={**os.environ, "PYTHONPATH": str(ROOT)},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        self.assertEqual(reference.returncode, 0, reference.stderr)
+        self.assertEqual(native.returncode, 0, native.stderr)
+        self.assertIn("1000 Ω", reference.stdout)
         self.assertEqual(
             native.stdout.replace("\r\n", "\n"),
             reference.stdout.replace("\r\n", "\n"),
