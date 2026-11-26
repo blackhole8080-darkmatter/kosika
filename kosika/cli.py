@@ -2717,6 +2717,18 @@ def build_parser() -> argparse.ArgumentParser:
     coder_parser.add_argument(
         "--no-log", action="store_true", help="Keep no session log."
     )
+    coder_parser.add_argument(
+        "--serve",
+        nargs="?",
+        const=0,
+        type=int,
+        default=None,
+        metavar="PORT",
+        help=(
+            "Open the coder as a page instead of the terminal: a box to ask in, "
+            "the work shown as it happens, and every change allowed there."
+        ),
+    )
     story_parser = subparsers.add_parser(
         "story", help="Tell what happened in a run, in plain words, from its trace."
     )
@@ -4913,6 +4925,11 @@ def _run_coder(args: argparse.Namespace) -> int:
     except CoderError as exc:
         print(f"Coder unavailable: {exc}", file=sys.stderr)
         return 2
+
+    if args.serve is not None:
+        from .coder_panel import serve as serve_panel
+
+        return serve_panel(coder, port=args.serve, auto=args.yes)
 
     if args.task:
         finished, said = run_prompt(coder, args.task)
