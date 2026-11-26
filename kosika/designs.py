@@ -34,7 +34,7 @@ KINDS = (
     "illustration",
     "art",
     "3d",
-    "canvas",
+    "chalkboard",
     "algorithm",
     "quiz",
     "worked",
@@ -42,6 +42,9 @@ KINDS = (
     "units",
     "element",
 )
+#: The surface was called a canvas before it was a chalkboard: the old name is
+#: still accepted, and gets a chalkboard.
+PAST_KINDS = ("canvas",)
 PLACES = ("chat", "studio", "site", "agent")
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_MODEL_URL = "https://api.groq.com/openai/v1"
@@ -94,9 +97,9 @@ def design(
     text = text.strip()
     if not text:
         raise DesignsError("Say what to draw.")
-    if kind not in KINDS:
+    if kind not in KINDS and kind not in PAST_KINDS:
         raise DesignsError(
-            "kind is diagram, illustration, art, 3d, canvas, or empty to let Kosika choose."
+            "kind is diagram, illustration, art, 3d, chalkboard, or empty to let Kosika choose (canvas still works as the old name)."
         )
     if place not in PLACES:
         raise DesignsError("place is chat, studio, site or agent.")

@@ -62,13 +62,13 @@ import "science_molecules.kos"
 import "algorithms.kos"
 import "std/math.kos"
 
-export [DzAsk, DzResult, DzKind, DzProbe, DzScene, dz_play, dz_canvas_embed, dz_kinds, dz_places, dz_kind, dz_kind_sure, dz_why, design, design_kind, design_kind_probe, dz_lab, dz_lab_style, DzFormula, dz_formula_for, dz_formula_card, dz_formula_style, dz_reaction, dz_science_field]
+export [DzAsk, DzResult, DzKind, DzProbe, DzScene, dz_play, dz_canvas_embed, dz_kinds, dz_places, dz_kind, dz_kind_name, dz_kind_sure, dz_why, design, design_kind, design_kind_probe, dz_lab, dz_lab_style, DzFormula, dz_formula_for, dz_formula_card, dz_formula_style, dz_reaction, dz_science_field]
 
 record DzAsk { text: Text palette: Text place: Text kind: Text }
 record DzKind { kind: Text why: Text }
 record DzResult { kind: Text why: Text title: Text page: Text svg: Text embed: Text problems: Text[] fixed: Text[] }
 
-fn dz_kinds() -> Text[] { return ["diagram", "illustration", "art", "3d", "canvas", "quiz", "worked", "chemistry", "units", "element", "algorithm"] }
+fn dz_kinds() -> Text[] { return ["diagram", "illustration", "art", "3d", "chalkboard", "quiz", "worked", "chemistry", "units", "element", "algorithm"] }
 fn dz_places() -> Text[] { return ["chat", "studio", "site", "agent"] }
 
 fn dz_place(ask: DzAsk) -> Text {
@@ -136,8 +136,16 @@ fn dz_reaction(text: Text) -> Text {
 // then something about money, which causes what and so is a diagram; then
 // asking how or why something happens, which moves, so it is illustrated.
 // "" when the words settle nothing.
+// The name a kind is stored under. The surface was called a canvas before it
+// was a chalkboard, so an ask or a model that still says canvas means the
+// chalkboard.
+fn dz_kind_name(kind: Text) -> Text {
+  let named = kind.trim().lower()
+  return if named == "canvas" { "chalkboard" } else { named }
+}
+
 fn dz_named(ask: DzAsk) -> Text {
-  let named = ask.kind.trim().lower()
+  let named = dz_kind_name(ask.kind)
   if dz_kinds().contains(named) { return named }
   let t = dz_padded(ask.text)
   if dz_has(t, dz_quiz_words()) { return "quiz" }
@@ -156,7 +164,7 @@ fn dz_named(ask: DzAsk) -> Text {
   if dz_has(t, dz_art_words()) { return "art" }
   if dz_has(t, dz_abstract_words()) { return "diagram" }
   if dz_has(t, dz_economics_words()) { return "diagram" }
-  if dz_has(t, dz_illustration_words()) and not dz_science_field(ask.text).is_empty() { return "canvas" }
+  if dz_has(t, dz_illustration_words()) and not dz_science_field(ask.text).is_empty() { return "chalkboard" }
   return ""
 }
 
@@ -188,15 +196,15 @@ workflow design_kind_probe(ask: DzAsk) -> DzProbe {
 
 fn dz_why(ask: DzAsk) -> Text {
   let kind = dz_kind(ask)
-  if dz_kinds().contains(ask.kind.trim().lower()) { return f"asked for {kind}" }
-  if kind == "canvas" { return "asks how something in " + dz_science_field(ask.text) + " happens, so Kosika drew it on one canvas: the structure, the moving picture and, for a reaction, the reaction itself" }
+  if dz_kinds().contains(dz_kind_name(ask.kind)) { return f"asked for {kind}" }
+  if kind == "chalkboard" { return "asks how something in " + dz_science_field(ask.text) + " happens, so Kosika drew it on one chalkboard: the structure, the moving picture and, for a reaction, the reaction itself" }
   if kind == "chemistry" { return "asks about a reaction, so Kosika balanced it itself and checked the atoms and the mass" }
   if kind == "element" { return "asks about an element, so Kosika opened the periodic table at it, worked out its electrons itself, drew its atom with Designs' art and set a checked quiz on it" }
   if kind == "units" { return "asks to convert units, so Kosika read both units into SI and checked they measure the same thing" }
   if kind == "algorithm" { return "asks how an algorithm works, so Kosika ran it itself, step by step, checked the answer another way, and played it" }
   if kind == "quiz" { return "asks to be tested, so it is a quiz Kosika checked, with each answer's reason" }
   if kind == "worked" { return "asks for mathematics worked out, so each line is worked and checked by Kosika" }
-  if kind == "3d" { return "asks for three-dimensional art, so Kosika builds and shades a perspective mesh and places it on the Canvas" }
+  if kind == "3d" { return "asks for three-dimensional art, so Kosika builds and shades a perspective mesh and places it on the chalkboard" }
   if kind == "art" { return "asks for a mood or a background, so it is drawn as moving art" }
   if kind == "illustration" { return "asks how or why something happens, so it is drawn moving, beside its explanation" }
   return "asks about the parts and structure of something, so it is drawn as a diagram"
@@ -222,7 +230,7 @@ model variety {
 }
 
 fn variety_task() -> Text {
-  return "Someone asked for a picture. Choose the one way of drawing that answers them best. The ways: diagram (the parts, steps or links of something, explained in order); illustration (a moving picture of how or why a real thing happens, beside its explanation); art (a mood, a background, a wallpaper, abstract moving art); 3d (a sculptural perspective mesh made by Kosika); canvas (a science ask answered whole, with the structure, the moving picture, a lab and a quiz); algorithm (a data structure or algorithm, such as a binary search tree, a sort, a binary search or a shortest path, run step by step); quiz (they asked to be tested); worked (mathematics worked out line by line); chemistry (a chemical reaction, balanced and checked); units (a conversion between units); element (a chemical element or the periodic table). Give kind, one of " + dz_kinds().join(", ") + ", and why, one plain sentence on why it answers the ask best."
+  return "Someone asked for a picture. Choose the one way of drawing that answers them best. The ways: diagram (the parts, steps or links of something, explained in order); illustration (a moving picture of how or why a real thing happens, beside its explanation); art (a mood, a background, a wallpaper, abstract moving art); 3d (a sculptural perspective mesh made by Kosika); chalkboard (a science ask answered whole, with the structure, the moving picture, a lab and a quiz); algorithm (a data structure or algorithm, such as a binary search tree, a sort, a binary search or a shortest path, run step by step); quiz (they asked to be tested); worked (mathematics worked out line by line); chemistry (a chemical reaction, balanced and checked); units (a conversion between units); element (a chemical element or the periodic table). Give kind, one of " + dz_kinds().join(", ") + ", and why, one plain sentence on why it answers the ask best."
 }
 
 fn no_variety() -> DzKind { return {kind: "", why: ""} }
@@ -230,13 +238,13 @@ fn dz_kind_of(kind: Text) -> DzKind { return {kind: kind, why: ""} }
 
 // What Kosika keeps from the model: a kind it can draw, else the words' guess.
 fn dz_kind_kept(guessed: Text, said: DzKind) -> Text {
-  let kind = said.kind.trim().lower()
+  let kind = dz_kind_name(said.kind)
   return if dz_kinds().contains(kind) { kind } else { guessed }
 }
 
 // The model's reason, kept only when its choice was kept too.
 fn dz_kind_reason(said: DzKind) -> Text {
-  return if dz_kinds().contains(said.kind.trim().lower()) { said.why.trim() } else { "" }
+  return if dz_kinds().contains(dz_kind_name(said.kind)) { said.why.trim() } else { "" }
 }
 
 fn dz_chosen_why(kept: Text, said: Text) -> Text { return if said.is_empty() { kept } else { said } }
@@ -342,7 +350,7 @@ fn dz_with_palette(r: Request, palette: Text) -> Request {
   return if palette_names().contains(palette.trim().lower()) { {..r, palette: palette.trim().lower()} } else { r }
 }
 
-// ---------------------------------------------------------------- one canvas, all three
+// ---------------------------------------------------------------- one chalkboard, all three
 //
 // For an explanation worth the room, Kosika draws all three ways at once
 // and composes them: the diagram shows the structure, an animated
@@ -351,7 +359,7 @@ fn dz_with_palette(r: Request, palette: Text) -> Request {
 // Kosika's choice by the words of the ask (a "how" leads with the moving
 // picture, anything else with the diagram), and Kosika finds which step
 // of the diagram the moving picture shows, by the words they share, and
-// says so on the canvas. If one way fails, the canvas is drawn from the
+// says so on the chalkboard. If one way fails, the chalkboard is drawn from the
 // others and says what was left out.
 
 // The words that carry meaning: lower case, longer than three letters,
@@ -391,7 +399,7 @@ fn dz_step_shown(s: Structure, a: Art) -> Number {
 }
 
 fn dz_canvas_style() -> Text {
-  return ".kd-canvas{position:relative;overflow:hidden;padding:18px}.kd-canvas>.kc-art{position:absolute;inset:0;opacity:.32;pointer-events:none}.kd-canvas>.kc-art svg{width:100%;height:100%;display:block}.kd-canvas>.kc-head,.kd-canvas>.kc-grid,.kd-canvas>div:not(.kc-art),.kd-canvas>.kc-note{position:relative}.kc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:2px 4px 14px}.kc-head h2{margin:0;font-size:22px;font-weight:850;letter-spacing:-.02em}.kc-head p{margin:0;color:var(--soft);font-size:14px}.kc-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}.kc-card{background:color-mix(in srgb,var(--halo) 82%,transparent);border:1px solid color-mix(in srgb,var(--line) 12%,transparent);border-radius:18px;padding:12px;backdrop-filter:blur(6px)}.kc-label{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:2px 4px 10px}.kc-label b{color:var(--amber);font-weight:600}.kc-card .kd-frame{height:620px}.kc-note{color:var(--soft);font-size:12.5px;margin:12px 4px 0}.kc-quiz{margin-top:16px}.kc-one-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}.kc-one-art svg{width:100%;height:auto;display:block}.kc-one-story .beats{margin:0 0 12px}.kc-map{border-top:1px solid color-mix(in srgb,var(--line) 12%,transparent);padding-top:10px}.kc-parts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.kc-part{font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.04em;padding:4px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);color:var(--gold)}.kc-links{list-style:none;margin:0;padding:0;color:var(--soft);font-size:13.5px}.kc-links li{padding:3px 0}.kc-links b{color:var(--amber)}.kc-full{margin-top:14px}.kc-full summary{cursor:pointer;color:var(--soft);font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase}.kc-full .kd-frame{height:620px;margin-top:10px}@media (max-width:900px){.kc-one-grid{grid-template-columns:1fr}}.kc-reaction{margin-top:16px}.kc-field{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);border-radius:999px;padding:3px 9px;align-self:center}@media (max-width:900px){.kc-grid{grid-template-columns:1fr}}"
+  return ".kd-chalkboard{position:relative;overflow:hidden;padding:18px}.kd-chalkboard>.kc-art{position:absolute;inset:0;opacity:.32;pointer-events:none}.kd-chalkboard>.kc-art svg{width:100%;height:100%;display:block}.kd-chalkboard>.kc-head,.kd-chalkboard>.kc-grid,.kd-chalkboard>div:not(.kc-art),.kd-chalkboard>.kc-note{position:relative}.kc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:2px 4px 14px}.kc-head h2{margin:0;font-size:22px;font-weight:850;letter-spacing:-.02em}.kc-head p{margin:0;color:var(--soft);font-size:14px}.kc-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}.kc-card{background:color-mix(in srgb,var(--halo) 82%,transparent);border:1px solid color-mix(in srgb,var(--line) 12%,transparent);border-radius:18px;padding:12px;backdrop-filter:blur(6px)}.kc-label{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:2px 4px 10px}.kc-label b{color:var(--amber);font-weight:600}.kc-card .kd-frame{height:620px}.kc-note{color:var(--soft);font-size:12.5px;margin:12px 4px 0}.kc-quiz{margin-top:16px}.kc-one-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}.kc-one-art svg{width:100%;height:auto;display:block}.kc-one-story .beats{margin:0 0 12px}.kc-map{border-top:1px solid color-mix(in srgb,var(--line) 12%,transparent);padding-top:10px}.kc-parts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.kc-part{font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.04em;padding:4px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);color:var(--gold)}.kc-links{list-style:none;margin:0;padding:0;color:var(--soft);font-size:13.5px}.kc-links li{padding:3px 0}.kc-links b{color:var(--amber)}.kc-full{margin-top:14px}.kc-full summary{cursor:pointer;color:var(--soft);font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase}.kc-full .kd-frame{height:620px;margin-top:10px}@media (max-width:900px){.kc-one-grid{grid-template-columns:1fr}}.kc-reaction{margin-top:16px}.kc-field{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);border-radius:999px;padding:3px 9px;align-self:center}@media (max-width:900px){.kc-grid{grid-template-columns:1fr}}"
 }
 
 fn dz_card(label: Text, inner: Text) -> Text { return f"<div class=\"kc-card\"><div class=\"kc-label\">{label}</div>{inner}</div>" }
@@ -401,11 +409,11 @@ fn dz_diagram_frame(r: Request, d: Design) -> Text {
   return f"<iframe class=\"kd-frame\" title=\"{art_esc(r.structure.title)}\" srcdoc=\"{art_esc(page)}\"></iframe>"
 }
 
-// A science ask comes to the canvas because it asks how or why, so the
+// A science ask comes to the chalkboard because it asks how or why, so the
 // moving picture leads.
 fn dz_canvas_lead(ask: DzAsk) -> Text {
   let kind = dz_kind({..ask, kind: ""})
-  return if kind == "canvas" { "illustration" } else { kind }
+  return if kind == "chalkboard" { "illustration" } else { kind }
 }
 
 fn dz_from_canvas(ask: DzAsk, palette: Text, r: Request, d: Design, m: ArtPage, g: GenArt, z: QzPage, flows: DzFlows) -> DzResult {
@@ -420,7 +428,7 @@ fn dz_from_canvas(ask: DzAsk, palette: Text, r: Request, d: Design, m: ArtPage, 
   let moving_card = if has_moving { dz_card(moving_label, m.svg + dz_beats(m.art) + "<script>" + art_script() + "</script>") } else { "" }
   let first = if lead == "illustration" { moving_card } else { diagram_card }
   let second = if lead == "illustration" { diagram_card } else { moving_card }
-  // When the models drew nothing, the canvas still has what Kosika works
+  // When the models drew nothing, the chalkboard still has what Kosika works
   // out itself (a formula, a reaction, a lab), titled by the ask.
   let title = if has_diagram { r.structure.title } else if has_moving { m.art.title } else { dz_ask_title(ask.text) }
   let summary = if has_diagram { r.structure.summary } else if has_moving { m.art.summary } else { "Worked out by Kosika; the drawings could not be made this time." }
@@ -441,11 +449,11 @@ fn dz_from_canvas(ask: DzAsk, palette: Text, r: Request, d: Design, m: ArtPage, 
   let inner = "<div class=\"kc-art\" aria-hidden=\"true\">" + g.svg + "</div><div class=\"kc-head\">" + dz_field_label(field) + "<h2>" + art_esc(title) + "</h2><p>" + art_esc(summary) + "</p></div>" + grid + formula + reaction + lab + check + note
   let own = not (formula.is_empty() and reaction.is_empty() and lab.is_empty())
   let drawn = has_diagram or has_moving or own
-  let embed = if drawn { dz_wrap("canvas", place, palette, "", inner, art_style() + gen_style() + qz_style() + sc_style() + sm_style() + dz_lab_style() + dz_formula_style() + dz_canvas_style() + dz_stage_style() + dz_living_style() + dz_journey_style()) } else { "" }
+  let embed = if drawn { dz_wrap("chalkboard", place, palette, "", inner, art_style() + gen_style() + qz_style() + sc_style() + sm_style() + dz_lab_style() + dz_formula_style() + dz_canvas_style() + dz_stage_style() + dz_living_style() + dz_journey_style()) } else { "" }
   let page = if drawn { dz_canvas_page(title, palette, embed) } else { "" }
   let none: Text[] = []
   let wrong = if drawn { none } else { d.problems.concat(m.problems) }
-  return {kind: "canvas", why: dz_canvas_why(lead, step), title: title, page: page, svg: m.svg, embed: embed, problems: wrong, fixed: m.fixed}
+  return {kind: "chalkboard", why: dz_canvas_why(lead, step), title: title, page: page, svg: m.svg, embed: embed, problems: wrong, fixed: m.fixed}
 }
 
 fn dz_3d_palette(ask: DzAsk) -> Text {
@@ -461,9 +469,9 @@ fn dz_3d_palette(ask: DzAsk) -> Text {
 fn dz_from_3d(ask: DzAsk, scene: D3Scene, art: D3Art) -> DzResult {
   let place = dz_place(ask)
   let inner = d3_viewer(scene)
-  let embed = dz_wrap("canvas", place, art.palette, "", inner, dz_canvas_style() + ".kd .d3-live{overflow:hidden;border:1px solid color-mix(in srgb,var(--line) 18%,transparent);border-radius:16px;background:var(--bg)}.kd .d3-canvas{display:block;width:100%;height:auto;aspect-ratio:1100/680;touch-action:none;cursor:grab}.kd .d3-canvas:active{cursor:grabbing}.kd .d3-view-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid color-mix(in srgb,var(--line) 16%,transparent);font:11px ui-monospace,Consolas,monospace}.kd .d3-hint{margin-right:auto;color:var(--soft)}.kd .d3-view-controls button{border:1px solid color-mix(in srgb,var(--line) 24%,transparent);border-radius:999px;padding:6px 11px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}.kd .d3-view-controls button:hover{border-color:var(--amber);color:var(--amber)}@media(max-width:560px){.kd .d3-view-controls{flex-wrap:wrap}.kd .d3-hint{width:100%}}")
+  let embed = dz_wrap("chalkboard", place, art.palette, "", inner, dz_canvas_style() + ".kd .d3-live{overflow:hidden;border:1px solid color-mix(in srgb,var(--line) 18%,transparent);border-radius:16px;background:var(--bg)}.kd .d3-canvas{display:block;width:100%;height:auto;aspect-ratio:1100/680;touch-action:none;cursor:grab}.kd .d3-canvas:active{cursor:grabbing}.kd .d3-view-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid color-mix(in srgb,var(--line) 16%,transparent);font:11px ui-monospace,Consolas,monospace}.kd .d3-hint{margin-right:auto;color:var(--soft)}.kd .d3-view-controls button{border:1px solid color-mix(in srgb,var(--line) 24%,transparent);border-radius:999px;padding:6px 11px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}.kd .d3-view-controls button:hover{border-color:var(--amber);color:var(--amber)}@media(max-width:560px){.kd .d3-view-controls{flex-wrap:wrap}.kd .d3-hint{width:100%}}")
   let page = dz_canvas_page(art.title, art.palette, embed)
-  return {kind: "3d", why: "Kosika built a perspective-shaded mesh in its native 3D renderer and placed it on the Canvas. " + art.faces.to_text() + " triangular faces; " + art.palette + " palette.", title: art.title, page: page, svg: art.svg, embed: embed, problems: art.problems, fixed: []}
+  return {kind: "3d", why: "Kosika built a perspective-shaded mesh in its native 3D renderer and placed it on the chalkboard. " + art.faces.to_text() + " triangular faces; " + art.palette + " palette.", title: art.title, page: page, svg: art.svg, embed: embed, problems: art.problems, fixed: []}
 }
 
 workflow dz_3d(ask: DzAsk) -> DzResult {
@@ -474,7 +482,7 @@ workflow dz_3d(ask: DzAsk) -> DzResult {
 
 // ---------------------------------------------------------------- labs
 //
-// When the ask is about something a learner can try, the canvas adds a
+// When the ask is about something a learner can try, the chalkboard adds a
 // small lab: change what the real thing would let you change, and watch
 // what follows. Kosika works the numbers out first (the table under each
 // lab), and the sliders use the same formula, so what moves on the page
@@ -529,7 +537,7 @@ fn dz_lab_style() -> Text {
 
 // ---------------------------------------------------------------- formulas
 //
-// When the ask is about something a formula governs, the canvas shows the
+// When the ask is about something a formula governs, the chalkboard shows the
 // formula: typeset, each symbol named with its unit, a worked example with
 // the numbers put in, and a check that the units on the right come out as
 // the unit on the left. Kosika does all of it: std/math reads and works
@@ -754,7 +762,7 @@ fn dz_formula_style() -> Text {
 }
 
 // A diagram has to be about what was asked: it shares at least one
-// meaningful word with the ask, or the canvas leaves it out.
+// meaningful word with the ask, or the chalkboard leaves it out.
 fn dz_on_subject(ask: Text, s: Structure) -> Bool {
   let asked = dz_words(ask)
   let drawn = dz_words(s.title + " " + s.summary + " " + (for st in s.steps { st.text }).join(" ") + " " + (for p in s.parts { p.label }).join(" "))
@@ -1055,7 +1063,7 @@ fn dz_living_style() -> Text {
 
 // ---------------------------------------------------------------- the stage
 //
-// The canvas as one big screen that plays the explanation scene by scene.
+// The chalkboard as one big screen that plays the explanation scene by scene.
 // The storyboard is Kosika's: each step of the structure becomes a scene
 // that says what happens (the step's own words), which figures of the art
 // it is about, which link of the structure it carries (from one part to
@@ -1225,7 +1233,7 @@ fn dz_played_script() -> Text {
   return "function tell(){var b=document.getElementById('board');var h=Math.ceil((b?b.getBoundingClientRect().bottom:document.body.scrollHeight)+16);parent.postMessage({stageHeight:h},'*')}addEventListener('load',function(){tell();setTimeout(tell,1500);setTimeout(tell,4000)});addEventListener('resize',tell);addEventListener('message',function(e){var m=e.data||{};if(!m.stage)return;var parts=m.parts||[],all=m.all;document.querySelectorAll('.part').forEach(function(p){var id=p.id.replace(/^p-/,'');var on=parts.indexOf(id)>=0;p.classList.toggle('st-on',!all&&on);p.classList.toggle('st-dim',!all&&!on&&parts.length>0)});document.querySelectorAll('.link').forEach(function(l){var pair=l.dataset.a.replace(/^p-/,'')+'>'+l.dataset.b.replace(/^p-/,''),back=l.dataset.b.replace(/^p-/,'')+'>'+l.dataset.a.replace(/^p-/,'');var run=!all&&((m.from&&l.dataset.a==='p-'+m.from&&l.dataset.b==='p-'+m.to)||(m.runs||[]).indexOf(pair)>=0||(m.runs||[]).indexOf(back)>=0);l.classList.toggle('st-run',!!run);l.classList.toggle('st-dim',!all&&!run&&parts.length>0)});var first=parts.length?document.getElementById('p-'+parts[0]):null;if(first&&first.scrollIntoView)first.scrollIntoView({block:'nearest',behavior:'smooth'})});"
 }
 
-// The canvas carries no quiz: quizzes are the study agent's, asked for by
+// The chalkboard carries no quiz: quizzes are the study agent's, asked for by
 // name (kind "quiz").
 fn dz_no_quiz() -> QzPage { return {page: "", card: "", problems: [], quiz: {title: "", topic: "", palette: "dark_matter", questions: []}, checked: ""} }
 
@@ -1457,7 +1465,7 @@ fn dz_placed(m: ArtPage, p: DzPlacing) -> ArtPage {
   let notes: Text[] = if p.note.is_empty() { [] } else { [p.note] }
   let kept = {..m, fixed: notes.concat(m.fixed)}
   if not p.moved { return kept }
-  // Checked and drawn again, but not the whole art page: the canvas shows
+  // Checked and drawn again, but not the whole art page: the chalkboard shows
   // the picture only, and the run shares one budget of function calls.
   if not art_problems(p.art).is_empty() { return kept }
   let tidy = art_tidy(p.art)
@@ -1597,7 +1605,7 @@ fn dz_stage(r: Request, d: Design, m: ArtPage, graph: Text, flows: DzFlows, lead
   let open_art = "<details class=\"kc-full\"><summary>Open the moving picture</summary><div class=\"st-art\">" + m.svg + "</div></details>"
   // A structure ask leads with the diagram, so its stage is the two-column
   // one: the diagram played, the picture beside it. Drawing the explanation
-  // through the picture is for a how or why ask, whose canvas says it leads
+  // through the picture is for a how or why ask, whose chalkboard says it leads
   // with the picture; its pins are worked out only then, which also keeps a
   // big ask inside its budget of function calls.
   let pins: DzPin[] = if lead != "illustration" { [] } else if ["flow", "timeline"].contains(s.shape) { dz_journey_pins(s, m.art) } else { [] }
@@ -1606,14 +1614,14 @@ fn dz_stage(r: Request, d: Design, m: ArtPage, graph: Text, flows: DzFlows, lead
   let screen = if journey { road } else { dz_stage_screen(s, m, flows, living, form, open_art, open_full, lead) }
   let bar = "<div class=\"st-bar\"><span class=\"st-num\"></span><span class=\"st-caption\"></span><button class=\"st-prev\" type=\"button\">Back</button><button class=\"st-play\" type=\"button\">Pause</button><button class=\"st-next\" type=\"button\">Next</button></div>"
   let graph_part = if graph.is_empty() { "" } else { "<div class=\"st-graph\">" + graph + "</div>" }
-  return "<div class=\"kc-card kc-stage\" data-scenes=\"" + art_esc(data) + "\"><div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b></div>" + screen + bar + "<div class=\"st-dots\">" + dots + "</div>" + graph_part + "<script>" + dz_stage_script() + "</script></div>"
+  return "<div class=\"kc-card kc-stage\" data-scenes=\"" + art_esc(data) + "\"><div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b></div>" + screen + bar + "<div class=\"st-dots\">" + dots + "</div>" + graph_part + "<script>" + dz_stage_script() + "</script></div>"
 }
 
 fn dz_stage_screen(s: Structure, m: ArtPage, flows: DzFlows, living: Bool, form: Text, open_art: Text, open_full: Text, lead: Text) -> Text {
   if living { return "<div class=\"st-living\">" + dz_living_svg(s, flows) + "</div><div class=\"st-opens\">" + open_art + open_full + "</div>" }
   let picture = "<div class=\"st-art\">" + m.svg + "</div>"
   let structure = "<div class=\"st-map\">" + form + open_full + "</div>"
-  // Whichever the canvas says it leads with is the one on the left, so its
+  // Whichever the chalkboard says it leads with is the one on the left, so its
   // why never describes a page the reader is not looking at: a structure ask
   // opens with the diagram, played, and a how or why ask with the picture.
   return if lead == "illustration" { "<div class=\"st-screen\">" + picture + structure + "</div>" } else { "<div class=\"st-screen\">" + structure + picture + "</div>" }
@@ -1696,7 +1704,7 @@ workflow dz_algorithm(ask: DzAsk) -> DzResult {
 // structure it is: a tree's cards by their parents, a graph's places and
 // weighted edges. Designs draws it on its dotted board, with its cards,
 // ports and wires (and, for a weighted graph, its own checked working), and
-// the canvas plays the run through that drawing: each step lights the
+// the chalkboard plays the run through that drawing: each step lights the
 // parts it touches and runs the edge it takes.
 
 fn dz_al_drawn(r: AlRun) -> Bool { return r.kind == "tree" or r.kind == "graph" }
@@ -1715,7 +1723,7 @@ fn dz_al_structure(r: AlRun) -> Structure {
   let parts: Part[] = for n in r.nodes { {id: n.id, label: n.label, note: "", parent: dz_al_parent(r, n.id)} }
   let links: Link[] = for e in r.edges { {from: e.a, to: e.b, label: e.label} }
   // Designs writes at most seven sentences beside a drawing: the first, the
-  // last, and evenly between. The canvas still plays every step.
+  // last, and evenly between. The chalkboard still plays every step.
   let n = r.steps.length()
   let keys = if n <= 7 { for k in 0 until n { k } } else { for k in 0 until 7 { (k * (n - 1) / 6).round() } }
   let steps: Step[] = for k in keys { {text: r.steps[k].text, parts: for id in r.steps[k].lit where dz_al_is_node(r, id) { id }} }
@@ -1728,7 +1736,7 @@ fn dz_al_request(ask: DzAsk, r: AlRun) -> Request {
   return {ask: ask.text, structure: shape, picture: {title: "", author: "", license: "", license_url: "", page_url: "", image: ""}, palette: dz_palette(ask.palette, "dark_matter"), photos: [], backdrop: ""}
 }
 
-// Each step as a scene of the canvas: the nodes it lights, and the edge it
+// Each step as a scene of the chalkboard: the nodes it lights, and the edge it
 // takes (an edge a step lights, or the one into a node it adds).
 fn dz_al_scenes(r: AlRun) -> DzScene[] {
   var known: Text[] = []
@@ -1747,9 +1755,9 @@ fn dz_al_scenes(r: AlRun) -> DzScene[] {
   return scenes
 }
 
-// The Kosika canvas's stage, playing scenes through a drawing Designs made:
+// The Kosika chalkboard's stage, playing scenes through a drawing Designs made:
 // each scene lights its parts and runs its links in the drawing, with the
-// canvas's step bar and dots, a line of Kosika's check, and beside it every
+// chalkboard's step bar and dots, a line of Kosika's check, and beside it every
 // step to open and the full drawing. Anything that plays a structure (an
 // algorithm's run, a crew at work) plays it here.
 fn dz_play(title: Text, scenes: DzScene[], d: Design, check: Text, passed: Bool) -> Text {
@@ -1761,11 +1769,11 @@ fn dz_play(title: Text, scenes: DzScene[], d: Design, check: Text, passed: Bool)
   let mark = if passed { "<span class=\"al-check\">" + art_esc(check) + "</span>" } else { "<span class=\"al-check bad\">" + art_esc(check) + "</span>" }
   let every = (for sc in scenes { "<li>" + art_esc(sc.caption) + "</li>" }).join("")
   let opens = "<div class=\"st-opens\"><details class=\"kc-full\"><summary>Open every step</summary><ol class=\"al-steps\">" + every + "</ol></details><details class=\"kc-full\"><summary>Open the full diagram</summary><iframe class=\"kd-frame\" title=\"" + art_esc(title) + "\" srcdoc=\"" + art_esc(d.page) + "\"></iframe></details></div>"
-  return "<div class=\"kc-card kc-stage\" data-scenes=\"" + art_esc(data) + "\"><div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b></div>" + form + bar + "<div class=\"st-dots\">" + dots + "</div><div class=\"al-checked\">" + mark + "</div>" + opens + "<script>" + dz_stage_script() + "</script></div>"
+  return "<div class=\"kc-card kc-stage\" data-scenes=\"" + art_esc(data) + "\"><div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b></div>" + form + bar + "<div class=\"st-dots\">" + dots + "</div><div class=\"al-checked\">" + mark + "</div>" + opens + "<script>" + dz_stage_script() + "</script></div>"
 }
 
 // What a played stage needs around it, as an embed of its own.
-fn dz_canvas_embed(title: Text, inner: Text, palette: Text) -> Text { return dz_wrap("canvas", "studio", dz_palette(palette, "dark_matter"), title, inner, al_style() + dz_canvas_style() + dz_stage_style()) }
+fn dz_canvas_embed(title: Text, inner: Text, palette: Text) -> Text { return dz_wrap("chalkboard", "studio", dz_palette(palette, "dark_matter"), title, inner, al_style() + dz_canvas_style() + dz_stage_style()) }
 
 fn dz_al_stage(r: AlRun, d: Design) -> Text {
   let check = if r.problems.is_empty() { "Checked by Kosika: " + r.answer } else { "Check failed: " + r.problems.join("; ") }
@@ -1776,11 +1784,11 @@ fn dz_al_stage(r: AlRun, d: Design) -> Text {
 fn dz_from_algorithm(ask: DzAsk, a: AlPage, d: Design) -> DzResult {
   let place = dz_place(ask)
   let palette = dz_palette(ask.palette, "dark_matter")
-  // On the Kosika canvas, with the canvas's own stage, bar and panels: a
+  // On the Kosika chalkboard, with the chalkboard's own stage, bar and panels: a
   // tree or a graph drawn by Designs and played through, a list as bars.
   let designed = dz_al_drawn(a.run) and d.problems.is_empty() and not d.page.is_empty()
   let inner = if designed { dz_al_stage(a.run, d) } else { a.card }
-  let embed = dz_wrap("canvas", place, palette, a.run.title, inner, al_style() + dz_canvas_style() + dz_stage_style())
+  let embed = dz_wrap("chalkboard", place, palette, a.run.title, inner, al_style() + dz_canvas_style() + dz_stage_style())
   return {kind: "algorithm", why: dz_why(ask), title: a.run.title, page: dz_canvas_page(a.run.title, palette, embed), svg: al_svg(a.run), embed: embed, problems: a.problems, fixed: []}
 }
 
@@ -1791,7 +1799,7 @@ workflow dz_chemistry(ask: DzAsk) -> DzResult {
 
 fn dz_se_ask(ask: DzAsk) -> SeAsk { return {text: ask.text, palette: ask.palette} }
 
-// An element on the canvas: the periodic table opened at it, its atom
+// An element on the chalkboard: the periodic table opened at it, its atom
 // drawn by Designs' own art (the atom part, its shells filled by Kosika)
 // with sentences Kosika writes from its own numbers, and a quiz on it that
 // a model writes and a second model checks blind.
@@ -1827,7 +1835,7 @@ fn dz_from_element(ask: DzAsk, e: SePage, atom: ArtPage, z: QzPage) -> DzResult 
   let below = if both { "<div class=\"kc-grid\">" + art_card + quiz_card + "</div>" } else { "<div>" + art_card + quiz_card + "</div>" }
   let head = "<div class=\"kc-head\">" + dz_field_label("chemistry") + "<h2>" + art_esc(e.element.name) + "</h2><p>" + art_esc(e.element.category) + ", atomic number " + f"{e.element.z}" + "</p></div>"
   let embed = dz_wrap("element", place, palette, "", head + frame + "<div style=\"margin-top:16px\">" + below + "</div>", art_style() + qz_style() + dz_canvas_style())
-  // The page is the whole canvas, not the table alone, so Chat and the
+  // The page is the whole chalkboard, not the table alone, so Chat and the
   // website show the atom and the quiz too.
   return {kind: "element", why: dz_why(ask), title: e.element.name, page: dz_canvas_page(e.element.name, palette, embed), svg: atom.svg, embed: embed, problems: e.problems, fixed: atom.fixed}
 }
@@ -1873,7 +1881,7 @@ workflow design(ask: DzAsk) -> DzResult {
   chosen = call dz_kind_better(ask)
   drawn  = match chosen.kind {
     case "3d" { call dz_3d(ask) }
-    case "canvas" { call dz_canvas(ask) }
+    case "chalkboard" { call dz_canvas(ask) }
     case "quiz" { call dz_quiz(ask) }
     case "chemistry" { call dz_chemistry(ask) }
     case "units" { call dz_units(ask) }
@@ -1950,7 +1958,7 @@ workflow dz_diagram(ask: DzAsk) -> DzResult {
 fn dz_ask(text: Text) -> DzAsk { return {text: text, palette: "", place: "chat", kind: ""} }
 
 test "Kosika chooses the way of drawing by the words of the ask" {
-  expect dz_kind(dz_ask("How does the heart pump blood?")) == "canvas"
+  expect dz_kind(dz_ask("How does the heart pump blood?")) == "chalkboard"
   expect dz_kind(dz_ask("why do we have seasons")) == "illustration"
   expect dz_kind(dz_ask("make me an abstract background for my studio")) == "art"
   expect dz_kind(dz_ask("a calm generative piece about the sea")) == "art"
@@ -1960,14 +1968,14 @@ test "Kosika chooses the way of drawing by the words of the ask" {
   expect dz_kind(dz_ask("the Krebs cycle")) == "diagram"
   // a "how does" about a system with no body to watch move is a diagram
   expect dz_kind(dz_ask("How does a transformer neural network process a sentence?")) == "diagram"
-  expect dz_kind(dz_ask("how does a pendulum swing")) == "canvas"
+  expect dz_kind(dz_ask("how does a pendulum swing")) == "chalkboard"
   expect dz_kind(dz_ask("quiz me on photosynthesis")) == "quiz"
   expect dz_kind(dz_ask("test me on the French revolution")) == "quiz"
   expect dz_kind(dz_ask("differentiate x^2 sin(x)")) == "worked"
   expect dz_kind(dz_ask("balance C3H8 + O2 -> CO2 + H2O")) == "chemistry"
   expect dz_kind(dz_ask("how does burning methane work as a reaction")) == "chemistry"
-  expect dz_kind(dz_ask("how does photosynthesis work")) == "canvas"
-  expect dz_kind(dz_ask("why does a pendulum swing back")) == "canvas"
+  expect dz_kind(dz_ask("how does photosynthesis work")) == "chalkboard"
+  expect dz_kind(dz_ask("why does a pendulum swing back")) == "chalkboard"
   expect dz_kind(dz_ask("how does a rainbow form")) == "illustration"
   expect dz_kind(dz_ask("convert 60 km/h to m/s")) == "units"
   expect dz_kind(dz_ask("tell me about sodium")) == "element"
@@ -1982,7 +1990,7 @@ test "every way of drawing can be asked for by name" {
   expect (for k in dz_kinds() where dz_why({..dz_ask("anything at all"), kind: k}).is_empty() { k }).is_empty()
 }
 
-test "an explicit 3D ask is rendered directly into a Canvas result" {
+test "an explicit 3D ask is rendered directly into a 3D result" {
   ask: DzAsk = {text: "a 3d sculptural bloom", palette: "", place: "studio", kind: ""}
   probe = design_kind_probe(ask)
   made = design(ask)
@@ -1996,7 +2004,7 @@ test "an explicit 3D ask is rendered directly into a Canvas result" {
   expect made.problems.is_empty()
 }
 
-test "3D Canvas colours follow explicit choice and subject cues" {
+test "3D colours follow explicit choice and subject cues" {
   ask: DzAsk = {text: "a 3d coral reef sculpture", palette: "", place: "studio", kind: ""}
   expect dz_3d_palette(ask) == "ocean"
   expect dz_3d_palette({..ask, palette: "paper"}) == "paper"
@@ -2021,14 +2029,15 @@ test "the words say when they have not settled the kind" {
 test "plain asks about money and physics are read as what they are" {
   expect dz_kind(dz_ask("how do interest rates affect house prices")) == "diagram"
   expect dz_kind(dz_ask("explain compound interest over ten years")) == "diagram"
-  expect dz_kind(dz_ask("what happens inside a nuclear reactor")) == "canvas"
+  expect dz_kind(dz_ask("what happens inside a nuclear reactor")) == "chalkboard"
   expect dz_science_field("what happens inside a nuclear reactor") == "physics"
 }
 
 // A model may choose the way of drawing, but only into a kind Kosika can
 // draw: anything else is dropped and the words' guess stands.
 test "a model chooses the kind only when Kosika can draw it" {
-  expect dz_kind_kept("illustration", {kind: "Canvas", why: "It moves."}) == "canvas"
+  expect dz_kind_kept("illustration", {kind: "Chalkboard", why: "It moves."}) == "chalkboard"
+  expect dz_kind_kept("illustration", {kind: "Canvas", why: "It moves."}) == "chalkboard"
   expect dz_kind_reason({kind: "Canvas", why: "It moves."}) == "It moves."
   expect dz_kind_kept("illustration", {kind: "hologram", why: "w"}) == "illustration"
   expect dz_kind_kept("illustration", no_variety()) == "illustration"
@@ -2061,11 +2070,12 @@ test "the moving picture is tied to the diagram step it shows" {
   expect dz_words("The Heart, pumps blood; the HEART") == ["heart", "pumps", "blood"]
 }
 
-test "a canvas is asked for by name" {
-  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "canvas"}) == "canvas"
+test "a chalkboard is asked for by name, and its old name still works" {
+  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "chalkboard"}) == "chalkboard"
+  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "canvas"}) == "chalkboard"
 }
 
-test "a science canvas finds its field and its reaction" {
+test "a science chalkboard finds its field and its reaction" {
   expect dz_science_field("how does photosynthesis work") == "biology"
   expect dz_science_field("why does iron rust") == "chemistry"
   expect dz_science_field("how does the moon orbit the earth") == "physics"
@@ -2075,7 +2085,7 @@ test "a science canvas finds its field and its reaction" {
   expect dz_canvas_lead(dz_ask("how does photosynthesis work")) == "illustration"
 }
 
-test "a canvas adds a lab when the ask can be tried" {
+test "a chalkboard adds a lab when the ask can be tried" {
   expect dz_lab_kind("why does a pendulum swing back") == "pendulum"
   expect dz_lab_kind("how does current flow in a circuit") == "circuit"
   expect dz_lab_kind("how does photosynthesis work") == ""
@@ -2086,7 +2096,7 @@ test "a canvas adds a lab when the ask can be tried" {
   expect dz_lab("how does a circuit work").contains("0.15 A")
 }
 
-test "a canvas shows the formula, worked, with its units checked" {
+test "a chalkboard shows the formula, worked, with its units checked" {
   pend = dz_formula_for("why does a pendulum swing back")
   expect pend.key == "pendulum"
   card = dz_formula_card(pend)
@@ -2105,7 +2115,7 @@ fn dz_test_structure(title: Text) -> Structure {
   return {title: title, summary: "Squares whose sides are numbers of a sequence", shape: "", figure: "", photo: "", parts: [], links: [], steps: [{text: "Each number is the sum of the two before it", parts: []}], marks: [], looks: [], aspects: []}
 }
 
-test "a diagram about something else is left off the canvas" {
+test "a diagram about something else is left off the chalkboard" {
   expect not dz_on_subject("why does a pendulum swing back and forth", dz_test_structure("The Fibonacci sequence, drawn"))
   expect dz_on_subject("why does a pendulum swing back and forth", dz_test_structure("Why a pendulum swings"))
 }

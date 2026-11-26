@@ -1054,7 +1054,7 @@ body.on-mission .track { opacity: .5; }
    Graphite and Paper: the quiet looks, and Graphite is Studio's own. Flat
    surfaces, thin borders, one amber accent (the mark's ring) for what is
    live or chosen, a plain sans for words and a mono only for small facts.
-   No clouds, grain, glass, glow or text that shines: the Kosika canvas,
+   No clouds, grain, glass, glow or text that shines: the Kosika chalkboard,
    with its dotted board, is the one strong picture on the page. Paper is
    the same in daylight.
    ========================================================================== */
@@ -1961,7 +1961,7 @@ async function openMaya() {
 // stay inside it.
 function showDesigns() {
   const ask = h("input", {type: "text", placeholder: "how does a rainbow form, compare solar and wind power, a calm background about the sea…", style: "flex:1;min-width:220px"});
-  const kind = h("select", null, [["", "Kosika chooses"], ["diagram", "Diagram"], ["illustration", "Illustration"], ["art", "Moving art"], ["canvas", "Canvas"], ["algorithm", "Algorithm"]].map(([value, label]) => h("option", {value}, label)));
+  const kind = h("select", null, [["", "Kosika chooses"], ["diagram", "Diagram"], ["illustration", "Illustration"], ["art", "Moving art"], ["chalkboard", "Chalkboard"], ["algorithm", "Algorithm"]].map(([value, label]) => h("option", {value}, label)));
   const out = h("div", {class: "designs-out"});
   const draw = h("button", {onclick: run}, "Draw");
   async function run() {
@@ -1994,14 +1994,14 @@ function showDesigns() {
       let voice = null, caps = [], clips = [], preparing = null;
       const narrate = h("button", {class: "ghost", style: "display:none", title: "Kosi reads each caption aloud as it comes"}, "\u{1F50A} Narrate");
       // A part clicked in the animation: Kosi says what it is doing there,
-      // and Go deeper draws that part on a canvas of its own. Only this
+      // and Go deeper draws that part on a chalkboard of its own. Only this
       // frame's own asks are heard.
       const asked = h("div", {style: "display:none;margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--panel)"});
       const hear = async event => {
         if (!frame.isConnected) { window.removeEventListener("message", hear); return; }
         if (event.source !== frame.contentWindow || !event.data || event.data.kosika !== "part") return;
         const part = String(event.data.part || "").slice(0, 60), scene = String(event.data.scene || "").slice(0, 60), title = String(event.data.title || "").slice(0, 80);
-        const deeper = h("button", {class: "ghost", onclick: () => { ask.value = "show how the " + part + " works in " + title.toLowerCase(); kind.value = "canvas"; run(); }}, "Go deeper");
+        const deeper = h("button", {class: "ghost", onclick: () => { ask.value = "show how the " + part + " works in " + title.toLowerCase(); kind.value = "chalkboard"; run(); }}, "Go deeper");
         const answer = h("div", {class: "say-text", style: "margin-top:6px"}, "Kosi is thinking\u2026");
         asked.style.display = "";
         asked.replaceChildren(h("div", {style: "font:600 11px var(--mono);letter-spacing:.14em;color:var(--accent)"}, "KOSI ON THE " + part.toUpperCase() + (scene ? " \u00b7 " + scene.toUpperCase() : "")), answer, h("div", {style: "display:flex;gap:8px;margin-top:10px"}, deeper));
@@ -2064,7 +2064,7 @@ function showDesigns() {
       const bad = h("button", {class: "ghost", title: "Kosika will not reuse it, and draws the next one afresh", onclick: () => rate(false)}, "\u{1F44E} Not right");
       const said = made.why.startsWith("Kosika ") ? made.why : "Kosika " + made.why;
       out.replaceChildren(
-        h("div", {class: "chips"}, chip(made.kind, "accent"), (made.fixed || []).length ? chip("Kosika fixed " + made.fixed.length, "ok") : null, (made.fixed || []).includes("reused a kept canvas") ? chip("from memory, no model", "ok") : null),
+        h("div", {class: "chips"}, chip(made.kind, "accent"), (made.fixed || []).length ? chip("Kosika fixed " + made.fixed.length, "ok") : null, (made.fixed || []).includes("reused a kept chalkboard") ? chip("from memory, no model", "ok") : null),
         h("p", {class: "lead"}, said + (said.endsWith(".") ? "" : ".")),
         frame, h("div", {style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center"}, narrate, open, good, bad, rated), asked);
     } catch (error) {
@@ -2073,7 +2073,7 @@ function showDesigns() {
   }
   ask.addEventListener("keydown", event => { if (event.key === "Enter") run(); });
   // Kosika Brain reads up on a topic: arXiv papers kept as facts with their
-  // sources, shown under any canvas drawn on it later.
+  // sources, shown under any chalkboard drawn on it later.
   const topic = h("input", {type: "text", placeholder: "ocean tides, binary search trees, photosynthesis…", style: "flex:1;min-width:200px"});
   const learnt = h("span", {class: "lead"});
   const read = h("button", {class: "ghost", onclick: learn}, "Read up on it");
@@ -2104,7 +2104,7 @@ function showDesigns() {
 // type, or press the microphone and speak. Whisper hears you, the Brain
 // remembers you and your work, and Kosi answers aloud, in Groq's Orpheus
 // voice when it is allowed and the browser's own voice when it is not. A
-// picture it draws comes on the Kosika canvas under its words.
+// picture it draws comes on the Kosika chalkboard under its words.
 const talkLog = [];
 // The browser's calmest voice for Kosi: Microsoft's natural British voices
 // first (Ryan, Thomas), then other natural voices, then any English one.
@@ -2119,7 +2119,7 @@ function kosiVoice() {
   return voices[0] || null;
 }
 // ------------------------------------------------- the thinking board
-// How an answer was reached, drawn on the Kosika canvas under it: the
+// How an answer was reached, drawn on the Kosika chalkboard under it: the
 // question, what it names, Kosika's exact working, the evidence read with
 // its source, what was remembered, each check on the reply and how it came
 // out, and the answer. Each part is a step Kosika really took. Click a
@@ -2388,7 +2388,7 @@ function showTalk() {
     if ((entry.r.sources || []).length) body.push(h("div", {style: "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"}, entry.r.sources.map(u => h("a", {class: "say-src", href: u, target: "_blank", rel: "noopener"}, u.replace(/^https?:\/\/(www\.|export\.)?/, "").replace(/^arxiv\.org\/abs\//, "arxiv ").replace(/^en\.wikipedia\.org\/wiki\//, "wikipedia ").slice(0, 42)))));
     if ((entry.r.kept || []).length) body.push(h("div", {class: "chips", style: "margin-top:10px"}, entry.r.kept.map(k => chip("will remember: " + k, "ok"))));
     if (entry.r.canvas) {
-      const frame = h("iframe", {title: "Kosika canvas", style: "width:100%;height:720px;border:0;border-radius:12px;background:transparent;margin-top:12px"});
+      const frame = h("iframe", {title: "Kosika chalkboard", style: "width:100%;height:720px;border:0;border-radius:12px;background:transparent;margin-top:12px"});
       frame.srcdoc = "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;background:transparent}</style></head><body>" + entry.r.canvas + "</body></html>";
       frame.addEventListener("load", () => { const fit = () => { try { frame.style.height = (frame.contentDocument.body.scrollHeight + 4) + "px"; } catch (error) { /* keep */ } }; fit(); setTimeout(fit, 1500); try { new ResizeObserver(fit).observe(frame.contentDocument.body); } catch (error) { /* keep */ } });
       body.push(frame);
@@ -2597,7 +2597,7 @@ function agentTabs(active) {
 
 // ------------------------------------------------- the swarm, live
 // Kosi and its friends working together on one task, drawn as it happens
-// on the Kosika canvas: each agent a node, a line lit while a call runs,
+// on the Kosika chalkboard: each agent a node, a line lit while a call runs,
 // and beside it every call with its timing. Nothing is staged: each line
 // lights when its call starts and settles when the answer comes back.
 const SWARM_NODES = {
@@ -2616,7 +2616,7 @@ function showCrew() {
   const start = h("button", {style: "min-height:40px;padding:0 16px"}, "Start");
   const live = h("span", {style: "display:none;align-items:center;gap:8px;font:12px var(--mono);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:999px;padding:4px 10px"});
   const board = h("div", {style: "width:100%;min-height:200px"});
-  const wrap = h("section", {"aria-label": "The swarm, drawn on the Kosika canvas", style: "flex:999 1 560px;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--panel)"}, board);
+  const wrap = h("section", {"aria-label": "The swarm, drawn on the Kosika chalkboard", style: "flex:999 1 560px;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--panel)"}, board);
   const calls = h("div", {style: "display:flex;flex-direction:column"});
   const totals = h("div", {style: "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:auto;padding-top:14px"});
   const aside = h("aside", {"aria-label": "Calls", style: "flex:1 1 300px;max-width:420px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--panel)"},
@@ -2698,24 +2698,24 @@ function showCrew() {
       const say = (who, r) => h("div", {class: "say-from", style: "margin-top:16px"}, h("div", {class: "say-ring", style: `--ring:${SWARM_NODES[who].ring}`, "aria-hidden": "true"}, SWARM_NODES[who].name[0]),
         h("div", {style: "min-width:0;flex:1"}, h("span", {class: "say-name"}, SWARM_NODES[who].name), h("span", {class: "say-meta"}, SWARM_NODES[who].role), h("div", {class: "say-text"}, r.text),
           ...((r.sources || []).length ? [h("div", {style: "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"}, r.sources.map(u => h("a", {class: "say-src", href: u, target: "_blank", rel: "noopener"}, u.replace(/^https?:\/\/(www\.|export\.)?/, "").slice(0, 42))))] : [])));
-      // One answer, shown: the canvas Sol drew (or, when he drew none, one
+      // One answer, shown: the chalkboard Sol drew (or, when he drew none, one
       // Designs draws now from the brief), the brief beneath it as its
       // caption, Iris's sources as links, and what each friend said folded
       // away below.
-      // Then the answer on one canvas. Drawn alongside the friends it slowed
+      // Then the answer on one chalkboard. Drawn alongside the friends it slowed
       // them all: the free models share one allowance a minute.
-      const doneDraw = row("Designs → the canvas", "draw the answer on one canvas");
-      const drawing = api("/api/design", {method: "POST", body: JSON.stringify({text: what, kind: "canvas", palette: ""})})
+      const doneDraw = row("Designs → the chalkboard", "draw the answer on one chalkboard");
+      const drawing = api("/api/design", {method: "POST", body: JSON.stringify({text: what, kind: "chalkboard", palette: ""})})
         .then(made => { doneDraw(!!made.embed, made.embed ? made.kind : "nothing drawn"); return made.embed || ""; })
         .catch(error => { doneDraw(false, String(error.message || error)); return ""; });
-      // The answer shows at once, with the canvas drawing in its place; the
-      // canvas Designs draws of the question takes it when it comes, or
+      // The answer shows at once, with the chalkboard drawing in its place; the
+      // chalkboard Designs draws of the question takes it when it comes, or
       // failing that Sol's own drawing, unless it was only art for a mood.
-      const stage = h("div", {style: "min-height:200px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--faint);font:12px var(--mono)"}, "Kosika is drawing the answer on one canvas…");
+      const stage = h("div", {style: "min-height:200px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--faint);font:12px var(--mono)"}, "Kosika is drawing the answer on one chalkboard…");
       const sources = (iris.sources || []).map(u => h("a", {class: "say-src", href: u, target: "_blank", rel: "noopener"}, u.replace(/^https?:\/\/(www\.|export\.)?/, "").slice(0, 42)));
-      const answer = h("section", {"aria-label": "The answer, on the Kosika canvas", style: "border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden"},
+      const answer = h("section", {"aria-label": "The answer, on the Kosika chalkboard", style: "border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden"},
         h("div", {style: "padding:16px 20px 10px;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline"},
-          h("span", {style: "font:600 11px var(--mono);letter-spacing:.16em;color:var(--accent)"}, "THE ANSWER · ON THE KOSIKA CANVAS"),
+          h("span", {style: "font:600 11px var(--mono);letter-spacing:.16em;color:var(--accent)"}, "THE ANSWER · ON THE KOSIKA CHALKBOARD"),
           h("h2", {style: "margin:0;flex-basis:100%;font-size:22px"}, what)),
         stage,
         h("div", {style: "padding:16px 20px 6px;font-size:17px;line-height:1.65;max-width:980px"}, brief.text),
@@ -2725,12 +2725,12 @@ function showCrew() {
       const drawn = await drawing;
       const canvas = drawn || (sol.canvas && !sol.canvas.includes('class="kd kd-art"') ? sol.canvas : "");
       if (canvas) {
-        const frame = h("iframe", {title: "The answer, on the Kosika canvas", style: "display:block;width:100%;height:720px;border:0;background:transparent"});
+        const frame = h("iframe", {title: "The answer, on the Kosika chalkboard", style: "display:block;width:100%;height:720px;border:0;background:transparent"});
         frame.srcdoc = "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;background:transparent}</style></head><body>" + canvas + "</body></html>";
         frame.addEventListener("load", () => { const fit = () => { try { frame.style.height = (frame.contentDocument.body.scrollHeight + 4) + "px"; } catch (error) { /* keep */ } }; fit(); setTimeout(fit, 1500); });
         stage.replaceWith(frame);
       } else {
-        stage.textContent = "Kosika could not draw this one on a canvas; the brief is below.";
+        stage.textContent = "Kosika could not draw this one on a chalkboard; the brief is below.";
       }
     } catch (error) {
       row("The swarm", String(error.message || error))(false);
@@ -2752,7 +2752,7 @@ function showCrew() {
 
 // The crew (examples/agents/crew), run by Kosika Brain: give it a topic and
 // five agents make a study pack together, each one's work checked by
-// Kosika, the crew at work played on a Kosika canvas at the top.
+// Kosika, the crew at work played on a Kosika chalkboard at the top.
 function showCrewPack() {
   const topic = h("input", {type: "text", placeholder: "photosynthesis, the water cycle, how vaccines work…", style: "flex:1;min-width:220px"});
   const go = h("button", {onclick: run}, "Make a pack");
@@ -2786,7 +2786,7 @@ function showCrewPack() {
   topic.addEventListener("keydown", event => { if (event.key === "Enter") run(); });
   const tries = ["photosynthesis", "the water cycle", "how vaccines work", "burning methane"];
   main.replaceChildren(titled("Crew"),
-    h("p", {class: "lead"}, "A team of five agents, run by Kosika Brain, makes a study pack: the Conductor plans, the Scientist works out what is exact, the Designer draws the canvas, the Tutor writes notes and the Examiner marks them. Kosika checks each one's work, gives the Tutor a second try when something is wrong, and remembers how each member did."),
+    h("p", {class: "lead"}, "A team of five agents, run by Kosika Brain, makes a study pack: the Conductor plans, the Scientist works out what is exact, the Designer draws the chalkboard, the Tutor writes notes and the Examiner marks them. Kosika checks each one's work, gives the Tutor a second try when something is wrong, and remembers how each member did."),
     h("div", {style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px"}, topic, go),
     h("div", {class: "chips"}, tries.map(text => h("span", {class: "chip", style: "cursor:pointer", onclick: () => { topic.value = text; run(); }}, text))),
     out);
@@ -2795,7 +2795,7 @@ function showCrewPack() {
 
 // The study companion (examples/agents/study): ask anything and get an
 // answer in plain words, from your own study notes where they help, with a
-// Kosika Designs canvas beside it that ends in a short quiz. "remember: ..."
+// Kosika Designs chalkboard beside it that ends in a short quiz. "remember: ..."
 // keeps a note on this computer. Answers stay on the page, newest first.
 const studyLog = [];
 function showStudy() {
@@ -2809,7 +2809,7 @@ function showStudy() {
     parts.push(h("p", {style: "white-space:pre-wrap;line-height:1.6;margin:6px 0 10px"}, r.text));
     if (r.notes && r.notes.length) parts.push(h("div", {class: "chips"}, chip("from your notes", "mem"), r.notes.map(n => chip(n.length > 70 ? n.slice(0, 70) + "\u2026" : n, ""))));
     if (r.embed) {
-      const frame = h("iframe", {title: r.title, style: "width:100%;height:" + (r.kind === "canvas" ? 1500 : r.kind === "quiz" ? 900 : 760) + "px;border:0;border-radius:18px;background:transparent;margin-top:10px"});
+      const frame = h("iframe", {title: r.title, style: "width:100%;height:" + ((r.kind === "chalkboard" || r.kind === "canvas") ? 1500 : r.kind === "quiz" ? 900 : 760) + "px;border:0;border-radius:18px;background:transparent;margin-top:10px"});
       frame.srcdoc = "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;background:transparent}</style></head><body>" + r.embed + "</body></html>";
       parts.push(h("div", {class: "chips", style: "margin-top:8px"}, chip(r.kind, "accent"), r.why ? h("span", {style: "color:var(--soft);font-size:13px"}, "Kosika " + r.why + ".") : null), frame);
     } else if (r.problems && r.problems.length) {

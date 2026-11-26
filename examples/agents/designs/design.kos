@@ -42,7 +42,7 @@ record DzAsk { text: Text palette: Text place: Text kind: Text }
 record DzKind { kind: Text why: Text }
 record DzResult { kind: Text why: Text title: Text page: Text svg: Text embed: Text problems: Text[] fixed: Text[] }
 
-fn dz_kinds() -> Text[] { return ["diagram", "illustration", "art", "canvas"] }
+fn dz_kinds() -> Text[] { return ["diagram", "illustration", "art", "chalkboard"] }
 fn dz_places() -> Text[] { return ["chat", "studio", "site", "agent"] }
 
 fn dz_place(ask: DzAsk) -> Text {
@@ -72,6 +72,8 @@ fn dz_illustration_words() -> Text[] { return [" animate", " animation", " anima
 fn dz_kind(ask: DzAsk) -> Text {
   let named = ask.kind.trim().lower()
   if dz_kinds().contains(named) { return named }
+  // The old name of the surface still gets the chalkboard.
+  if named == "canvas" { return "chalkboard" }
   let t = dz_padded(ask.text)
   if dz_has(t, dz_diagram_words()) { return "diagram" }
   if dz_has(t, dz_art_words()) { return "art" }
@@ -191,7 +193,7 @@ fn dz_step_shown(s: Structure, a: Art) -> Number {
 }
 
 fn dz_canvas_style() -> Text {
-  return ".kd-canvas{position:relative;overflow:hidden;padding:18px}.kd-canvas>.kc-art{position:absolute;inset:0;opacity:.32;pointer-events:none}.kd-canvas>.kc-art svg{width:100%;height:100%;display:block}.kd-canvas>.kc-head,.kd-canvas>.kc-grid,.kd-canvas>div:not(.kc-art),.kd-canvas>.kc-note{position:relative}.kc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:2px 4px 14px}.kc-head h2{margin:0;font-size:22px;font-weight:850;letter-spacing:-.02em}.kc-head p{margin:0;color:var(--soft);font-size:14px}.kc-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}.kc-card{background:color-mix(in srgb,var(--halo) 82%,transparent);border:1px solid color-mix(in srgb,var(--line) 12%,transparent);border-radius:18px;padding:12px;backdrop-filter:blur(6px)}.kc-label{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:2px 4px 10px}.kc-label b{color:var(--amber);font-weight:600}.kc-card .kd-frame{height:620px}.kc-note{color:var(--soft);font-size:12.5px;margin:12px 4px 0}@media (max-width:900px){.kc-grid{grid-template-columns:1fr}}"
+  return ".kd-chalkboard{position:relative;overflow:hidden;padding:18px}.kd-chalkboard>.kc-art{position:absolute;inset:0;opacity:.32;pointer-events:none}.kd-chalkboard>.kc-art svg{width:100%;height:100%;display:block}.kd-chalkboard>.kc-head,.kd-chalkboard>.kc-grid,.kd-chalkboard>div:not(.kc-art),.kd-chalkboard>.kc-note{position:relative}.kc-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:2px 4px 14px}.kc-head h2{margin:0;font-size:22px;font-weight:850;letter-spacing:-.02em}.kc-head p{margin:0;color:var(--soft);font-size:14px}.kc-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}.kc-card{background:color-mix(in srgb,var(--halo) 82%,transparent);border:1px solid color-mix(in srgb,var(--line) 12%,transparent);border-radius:18px;padding:12px;backdrop-filter:blur(6px)}.kc-label{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin:2px 4px 10px}.kc-label b{color:var(--amber);font-weight:600}.kc-card .kd-frame{height:620px}.kc-note{color:var(--soft);font-size:12.5px;margin:12px 4px 0}@media (max-width:900px){.kc-grid{grid-template-columns:1fr}}"
 }
 
 fn dz_card(label: Text, inner: Text) -> Text { return f"<div class=\"kc-card\"><div class=\"kc-label\">{label}</div>{inner}</div>" }
@@ -224,11 +226,11 @@ fn dz_from_canvas(ask: DzAsk, palette: Text, r: Request, d: Design, m: ArtPage, 
   let grid = if both { "<div class=\"kc-grid\">" + first + second + "</div>" } else { "<div>" + first + second + "</div>" }
   let inner = "<div class=\"kc-art\" aria-hidden=\"true\">" + g.svg + "</div><div class=\"kc-head\"><h2>" + art_esc(title) + "</h2><p>" + art_esc(summary) + "</p></div>" + grid + note
   let drawn = has_diagram or has_moving
-  let embed = if drawn { dz_wrap("canvas", place, palette, "", inner, art_style() + gen_style() + dz_canvas_style()) } else { "" }
+  let embed = if drawn { dz_wrap("chalkboard", place, palette, "", inner, art_style() + gen_style() + dz_canvas_style()) } else { "" }
   let page = if drawn { dz_canvas_page(title, palette, embed) } else { "" }
   let none: Text[] = []
   let wrong = if drawn { none } else { d.problems.concat(m.problems) }
-  return {kind: "canvas", why: dz_canvas_why(lead, step), title: title, page: page, svg: m.svg, embed: embed, problems: wrong, fixed: m.fixed}
+  return {kind: "chalkboard", why: dz_canvas_why(lead, step), title: title, page: page, svg: m.svg, embed: embed, problems: wrong, fixed: m.fixed}
 }
 
 fn dz_canvas_why(lead: Text, step: Number) -> Text {
@@ -263,7 +265,7 @@ workflow design(ask: DzAsk) -> DzResult {
   budget 10 model calls, 900 seconds
   kind = dz_kind(ask)
   out  = match kind {
-    case "canvas" { call dz_canvas(ask) }
+    case "chalkboard" { call dz_canvas(ask) }
     case "art" { call dz_art(ask) }
     case "illustration" { call dz_illustration(ask) }
     case _ { call dz_diagram(ask) }
@@ -334,6 +336,7 @@ test "the moving picture is tied to the diagram step it shows" {
   expect dz_words("The Heart, pumps blood; the HEART") == ["heart", "pumps", "blood"]
 }
 
-test "a canvas is asked for by name" {
-  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "canvas"}) == "canvas"
+test "a chalkboard is asked for by name, and its old name still works" {
+  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "chalkboard"}) == "chalkboard"
+  expect dz_kind({text: "how does the heart pump blood", palette: "", place: "agent", kind: "canvas"}) == "chalkboard"
 }

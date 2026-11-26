@@ -233,13 +233,13 @@ fn br_fresh(text: Text) -> Bool {
 // Art is made new every time: given again it would be the same piece.
 // A kept canvas of another kind than the words now settle is not given
 // again: Designs has learned better since it was drawn.
-fn br_reusable(recipe: BrainRecipe, ask: DzAsk) -> Bool { return recipe.found and recipe.canvas.score >= 1 and recipe.canvas.kind != "art" and not br_fresh(ask.text) and (not dz_kind_sure(ask) or dz_kind(ask) == recipe.canvas.kind) }
+fn br_reusable(recipe: BrainRecipe, ask: DzAsk) -> Bool { return recipe.found and recipe.canvas.score >= 1 and recipe.canvas.kind != "art" and not br_fresh(ask.text) and (not dz_kind_sure(ask) or dz_kind_name(dz_kind(ask)) == dz_kind_name(recipe.canvas.kind)) }
 
 fn br_reused(recipe: BrainRecipe) -> DzResult {
   let c = recipe.canvas
   let liked = if c.score >= 2 { ", which you liked" } else { "" }
-  let why = f"Kosika reused the canvas it kept for '{c.topic}'{liked}, so no model was asked. " + c.why
-  return {kind: c.kind, why: why, title: c.title, page: c.page, svg: c.svg, embed: c.embed, problems: [], fixed: ["reused a kept canvas"]}
+  let why = f"Kosika reused the chalkboard it kept for '{c.topic}'{liked}, so no model was asked. " + c.why
+  return {kind: dz_kind_name(c.kind), why: why, title: c.title, page: c.page, svg: c.svg, embed: c.embed, problems: [], fixed: ["reused a kept chalkboard"]}
 }
 
 fn br_canvas(ask: DzAsk, r: DzResult) -> BrainCanvas {
@@ -289,7 +289,10 @@ fn br_mind_upgrade(old: BrainMind) -> BrainMind {
     var widened: Number[] = []
     for kind in kinds {
       let at = old.kinds.index_of(kind)
-      widened = widened.append(if at.exists() and at.value() < row.length() { row[at.value()] } else { 0.3 })
+      // A mind saved before the canvas was a chalkboard keeps what it learned:
+      // the old column is the chalkboard's column.
+      let before = if kind == "chalkboard" { old.kinds.index_of("canvas") } else { at }
+      widened = widened.append(if at.exists() and at.value() < row.length() { row[at.value()] } else if before.exists() and before.value() < row.length() { row[before.value()] } else { 0.3 })
     }
     ys = ys.append(widened)
   }
@@ -303,15 +306,16 @@ fn br_mind_of(had: MindsRecalled) -> BrainMind { return if had.value.exists() { 
 // wanted outputs. That kind: 0.85 when it passed its checks, 1 when you
 // liked it, 0 when you did not; every other kind a little under even.
 fn br_wanted(kinds: Text[], kind: Text, value: Number) -> Number[] {
-  return for k in kinds { if k == kind { value } else { 0.3 } }
+  return for k in kinds { if dz_kind_name(k) == dz_kind_name(kind) { value } else { 0.3 } }
 }
 
 // The mind after one more example, learned again with the latest 20, so it
 // keeps what it knew. value < 0 means there is nothing to learn from.
 fn br_learn(m: BrainMind, text: Text, kind: Text, value: Number) -> BrainMind {
-  if value < 0 or not m.kinds.contains(kind) or br_words(text).is_empty() { return m }
+  let taught = dz_kind_name(kind)
+  if value < 0 or not m.kinds.contains(taught) or br_words(text).is_empty() { return m }
   let xs = m.xs.append(br_features(text))
-  let ys = m.ys.append(br_wanted(m.kinds, kind, value))
+  let ys = m.ys.append(br_wanted(m.kinds, taught, value))
   let keep = 20
   let from = (xs.length() - keep).max(0)
   let kx = xs.slice(from, xs.length())
@@ -550,8 +554,8 @@ fn br_told(r: DzResult, past: BrainPast) -> DzResult {
   if r.kind == "art" { return br_told_art(r, past) }
   let again = if past.times > 1 { f" ({past.times} times before)" } else { "" }
   let said = f"Kosika remembers this: for '{past.topic}' it {past.text}{again}"
-  let label = "<div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b></div>"
-  let badge = "<div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b> &#183; <span class=\"br-mem\" style=\"color:var(--amber)\">remembered: " + br_esc(past.text + again) + "</span></div>"
+  let label = "<div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b></div>"
+  let badge = "<div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b> &#183; <span class=\"br-mem\" style=\"color:var(--amber)\">remembered: " + br_esc(past.text + again) + "</span></div>"
   // A page with no stage (an algorithm, a diagram) shows it above its title.
   let line = "<div class=\"br-mem\" style=\"color:var(--amber);font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;margin:2px 4px 6px\">Kosika remembers: " + br_esc(past.text + again) + "</div><div class=\"kd-title\">"
   let staged = r.embed.contains(label)
@@ -716,7 +720,7 @@ fn br_test_match(n: BrainNote, score: Number) -> BrainMatch { return {key: br_ke
 
 fn br_test_found(matches: BrainMatch[], by: Text) -> BrainLike { return {matches: matches, by: by} }
 
-fn br_test_result() -> DzResult { return {kind: "canvas", why: "drew all three", title: "Water Cycle", page: "<div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b></div>", svg: "", embed: "<div class=\"kc-card kc-stage\"><div class=\"kc-label\">Kosika canvas &#183; <b>the explanation, played</b></div><svg class=\"art lc lc-nodes\"></svg></div>", problems: [], fixed: []} }
+fn br_test_result() -> DzResult { return {kind: "chalkboard", why: "drew all three", title: "Water Cycle", page: "<div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b></div>", svg: "", embed: "<div class=\"kc-card kc-stage\"><div class=\"kc-label\">Kosika chalkboard &#183; <b>the explanation, played</b></div><svg class=\"art lc lc-nodes\"></svg></div>", problems: [], fixed: []} }
 
 test "the Brain reads an ask's topic words" {
   expect br_words("How does the water cycle work?") == ["water", "cycle"]
@@ -751,11 +755,11 @@ test "a memory is used only above the floor" {
 test "the canvas says what the Brain remembered" {
   r = br_test_result()
   expect br_style(r) == "living nodes"
-  first = br_episode({text: "how does the water cycle work", palette: "", place: "studio", kind: "canvas"}, r, br_past(br_test_found([], "words"), "x"))
+  first = br_episode({text: "how does the water cycle work", palette: "", place: "studio", kind: "chalkboard"}, r, br_past(br_test_found([], "words"), "x"))
   expect first.times == 1 and first.text == "drew 'Water Cycle' as living nodes"
   past = br_past(br_test_found([br_test_match(first, 0.5)], "words"), "explain the water cycle")
   told = br_told(r, past)
-  expect br_episode({text: "explain the water cycle", palette: "", place: "studio", kind: "canvas"}, r, past).times == 2
+  expect br_episode({text: "explain the water cycle", palette: "", place: "studio", kind: "chalkboard"}, r, past).times == 2
   expect told.why.starts_with("Kosika remembers this: for 'how does the water cycle work' it drew 'Water Cycle' as living nodes")
   expect told.embed.contains("remembered: drew &#39;Water Cycle&#39; as living nodes")
   expect br_told(r, br_past(br_test_found([], "words"), "x")).why == "drew all three"
@@ -799,7 +803,7 @@ test "a paper that only shares the topic's word is left out" {
   expect br_on_topic([graph, sky], "rainbow", "rainbow").length() == 2
 }
 
-fn br_test_canvas(topic: Text, score: Number) -> BrainCanvas { return {..br_no_canvas(), topic: topic, words: br_words(topic).join(" "), kind: "canvas", title: "Water Cycle", why: "drew all three", page: "<p>page</p>", embed: "<div class=\"kd-title\">Water Cycle</div>", score: score} }
+fn br_test_canvas(topic: Text, score: Number) -> BrainCanvas { return {..br_no_canvas(), topic: topic, words: br_words(topic).join(" "), kind: "chalkboard", title: "Water Cycle", why: "drew all three", page: "<p>page</p>", embed: "<div class=\"kd-title\">Water Cycle</div>", score: score} }
 
 fn br_test_episode(c: BrainCanvas) -> BrainNote { return {kind: "episode", topic: c.topic, words: c.words, text: "drew it", source: "test", score: 1, times: 1} }
 
@@ -817,7 +821,7 @@ test "a kept canvas is given again for a near ask, with no model" {
   expect br_reusable(recipe, br_test_ask("explain the water cycle"))
   given = br_reused(recipe)
   expect given.page == "<p>page</p>"
-  expect given.why.starts_with("Kosika reused the canvas it kept for 'how does the water cycle work', so no model was asked.")
+  expect given.why.starts_with("Kosika reused the chalkboard it kept for 'how does the water cycle work', so no model was asked.")
   // Too far, asked fresh, or rated down: drawn again instead.
   expect not br_test_recipe(kept, "the water cycle and climate change", "words", 0.5).found
   expect not br_reusable(recipe, br_test_ask("redraw the water cycle"))
@@ -827,6 +831,12 @@ test "a kept canvas is given again for a near ask, with no model" {
   nine = br_test_canvas("binary search for 9 in 2 4 6 9 11 15 20", 2)
   expect not br_test_recipe(nine, "binary search for 11 in 3 5 8 11 14 19 23", "words", 0.5).found
   expect br_test_recipe(nine, "show me a binary search for 9 in 2 4 6 9 11 15 20", "words", 0.5).found
+  // A canvas kept before the surface was renamed is still given, under the
+  // name it has now.
+  old = {..kept, kind: "canvas"}
+  old_recipe = br_test_recipe(old, "explain the water cycle", "words", 0.5)
+  expect br_reusable(old_recipe, br_test_ask("explain the water cycle"))
+  expect br_reused(old_recipe).kind == "chalkboard"
   // A canvas drawn now and checked is kept; one reused is not kept again.
   expect not br_worth_keeping(given, recipe, br_test_ask("explain the water cycle"))
 }
@@ -844,22 +854,22 @@ test "the Brain learns which kind of drawing suits asks like these" {
   m0 = br_new_mind()
   expect br_choose(m0, "how do tides work").kind == ""
   // Liked canvases for ocean asks, a disliked diagram for one of them.
-  m1 = br_learn(m0, "how do ocean tides work", "canvas", 1)
-  m2 = br_learn(m1, "why do ocean waves break", "canvas", 1)
-  m3 = br_learn(m2, "how do ocean currents move heat", "canvas", 1)
+  m1 = br_learn(m0, "how do ocean tides work", "chalkboard", 1)
+  m2 = br_learn(m1, "why do ocean waves break", "chalkboard", 1)
+  m3 = br_learn(m2, "how do ocean currents move heat", "chalkboard", 1)
   m = br_learn(m3, "ocean tides and the moon", "diagram", 0)
   expect m.seen == 4
   c = br_choose(m, "how do the ocean tides move")
-  expect c.kind == "canvas"
+  expect c.kind == "chalkboard"
   // An ask with mostly new words: it is not sure, so it says nothing.
   expect br_choose(m, "what makes a volcano erupt").kind == ""
-  expect c.why.starts_with("Kosika chose canvas itself: it has learned from 4 drawings and ratings")
+  expect c.why.starts_with("Kosika chose chalkboard itself: it has learned from 4 drawings and ratings")
   // A kind named by the person is never overruled; one settled by the words
   // only when the Brain has learned it goes badly (below).
   expect br_with_kind({text: "how do the ocean tides move", palette: "", place: "studio", kind: "diagram"}, c).kind == "diagram"
-  expect br_with_kind({text: "how do the ocean tides move", palette: "", place: "studio", kind: ""}, c).kind == "canvas"
+  expect br_with_kind({text: "how do the ocean tides move", palette: "", place: "studio", kind: ""}, c).kind == "chalkboard"
   expect br_with_kind({text: "sort 3 1 2", palette: "", place: "studio", kind: ""}, c).kind == ""
-  expect br_chose({..br_test_result(), kind: "canvas", why: "asked for canvas"}, {text: "how do the ocean tides move", palette: "", place: "studio", kind: ""}, c).why.ends_with("so no model was asked to choose")
+  expect br_chose({..br_test_result(), kind: "chalkboard", why: "asked for chalkboard"}, {text: "how do the ocean tides move", palette: "", place: "studio", kind: ""}, c).why.ends_with("so no model was asked to choose")
   expect br_features("how do ocean tides work").length() == 24
   expect br_features("sort 3 1 2") == br_features("sort 9 8 7")
 }
@@ -867,16 +877,17 @@ test "the Brain learns which kind of drawing suits asks like these" {
 test "the Brain widens saved preference models when a design kind is added" {
   old_kinds: Text[] = ["diagram", "illustration", "art", "canvas", "quiz", "worked", "chemistry", "units", "element", "algorithm"]
   xs = [br_features("how do ocean tides work")]
-  ys = [br_wanted(old_kinds, "canvas", 1)]
+  ys = [br_wanted(old_kinds, "chalkboard", 1)]
   old: BrainMind = {kinds: old_kinds, net: train(net([br_buckets(), 8, old_kinds.length()], 7), xs, ys, 0.5, 25), xs: xs, ys: ys, seen: 3}
   widened = br_mind_upgrade(old)
   three_d = widened.kinds.index_of("3d").value()
-  canvas = widened.kinds.index_of("canvas").value()
+  chalk = widened.kinds.index_of("chalkboard").value()
   expect widened.kinds == dz_kinds()
   expect widened.seen == old.seen
   expect widened.xs == old.xs
   expect widened.ys[0].length() == widened.kinds.length()
-  expect widened.ys[0][canvas] == 1
+  expect dz_kind_name("canvas") == "chalkboard"
+  expect widened.ys[0][chalk] == 1
   expect widened.ys[0][three_d] == 0.3
 }
 
