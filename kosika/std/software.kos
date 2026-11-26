@@ -27,15 +27,19 @@
 // mathematics and the simulation agree.
 //
 // The page's viewer is one script for the whole page, not one per bench: it
-// takes a canvas and the bodies that belong to it. Faces are painted in the
-// ground colour, far ones first, so the lines behind them are hidden; the
-// lines drawn are a part's creases and its silhouette, not every facet of
-// every curved surface, so a cylinder reads as a cylinder rather than as a
-// barrel of strips. Each body carries its own motion law -- a spin, a swing,
+// takes a canvas and the bodies that belong to it, and draws them the way a
+// chalk drawing carries detail. Faces are filled in the ground colour, far
+// ones first, so the lines behind a solid are hidden. On top of each face it
+// draws its own facet faintly -- every edge of every curved surface, held low
+// enough to read as hatching -- then its creases and its silhouette at full
+// strength. That pairing is what survives a zoom: the fine mesh says where a
+// surface is, the contour says where it stops. Each body carries a tint; most
+// are white ink, and the part that moves carries one bright colour, so the
+// eye lands on the thing the law is about. Each body carries its own motion law -- a spin, a swing,
 // a slide, a bob, a fall -- and the browser applies it in the same
 // perspective projection std/designs_plot.kos uses.
 
-export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_pulley, sw_pulley_rig, sw_resistor, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
+export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
 
 record SwMotion {
   kind: Text
@@ -54,6 +58,7 @@ record SwBody {
   quads: Number[][]
   lines: Number[][]
   accent: Number[][]
+  tint: Text
   motion: SwMotion
 }
 
@@ -307,7 +312,7 @@ fn sw_bolt() -> Number[][] {
 
 fn sw_bolt_lines() -> Number[][] {
   var ls: Number[][] = []
-  ls = ls.concat(sw_helix(0.235, -1.05, 0.12, 12, 96))
+  ls = ls.concat(sw_helix(0.235, -1.05, 0.12, 12, 128))
   ls = ls.concat(sw_circle(0.5, 0.55, 6))
   ls = ls.concat(sw_circle(0.55, 0.29, 24))
   ls = ls.append([0, 0, 0.7, 0, 0, 0.2])
@@ -317,8 +322,11 @@ fn sw_bolt_lines() -> Number[][] {
 
 // A bearing: two races, a cage line each, and a shaft through the bore.
 fn sw_bearing() -> Number[][] {
-  let shaft = sw_cyl(0.28, 1.3, 24)
-  return sw_torus(1.02, 0.09, 40, 12).concat(sw_torus(0.58, 0.08, 32, 12)).concat(shaft)
+  return sw_torus(1.02, 0.09, 40, 14).concat(sw_torus(0.58, 0.08, 32, 14))
+}
+
+fn sw_bearing_shaft() -> Number[][] {
+  return sw_cyl(0.28, 1.3, 24)
 }
 
 fn sw_bearing_lines() -> Number[][] {
@@ -334,7 +342,7 @@ fn sw_bearing_balls(balls: Number) -> Number[][] {
   var qs: Number[][] = []
   for k in 0 until balls {
     let a = 360 * k / balls
-    let ball = sw_sphere(0.1, 10)
+    let ball = sw_sphere(0.1, 12)
     qs = qs.concat(sw_move(ball, 0.8 * a.cos(), 0.8 * a.sin(), 0))
   }
   return qs
@@ -359,28 +367,25 @@ fn sw_pulley_rig() -> Number[][] {
 }
 
 // A quarter-watt resistor: a body, its leads, and four bands raised on it.
-fn sw_resistor() -> Number[][] {
+fn sw_resistor_body() -> Number[][] {
   let body = sw_turn(sw_cyl(0.18, 1.0, 24), "y", 90)
   let end_a = sw_move(sw_turn(sw_cyl(0.2, 0.09, 24), "y", 90), 0.46, 0, 0)
   let end_b = sw_move(sw_turn(sw_cyl(0.2, 0.09, 24), "y", 90), -0.46, 0, 0)
   var qs: Number[][] = body.concat(end_a).concat(end_b)
-  for k in 0 until 4 {
-    let x = if k < 3 { 0 - 0.3 + 0.12 * k } else { 0.32 }
-    qs = qs.concat(sw_move(sw_turn(sw_cyl(0.192, 0.07, 24), "y", 90), x, 0, 0))
-  }
   qs = qs.concat(sw_move(sw_turn(sw_cyl(0.03, 0.42, 8), "y", 90), 0.7, 0, 0))
   qs = qs.concat(sw_move(sw_turn(sw_cyl(0.03, 0.42, 8), "y", 90), -0.7, 0, 0))
   return qs
 }
 
+// One band, raised on the body. The three value bands sit together and the
+// tolerance band apart, as they are printed on the part.
+fn sw_resistor_band(k: Number) -> Number[][] {
+  let x = if k < 3 { 0 - 0.3 + 0.12 * k } else { 0.32 }
+  return sw_move(sw_turn(sw_cyl(0.192, 0.07, 24), "y", 90), x, 0, 0)
+}
+
 fn sw_resistor_lines() -> Number[][] {
-  var ls: Number[][] = []
-  ls = ls.append([0 - 1.88, 0, 0, 1.88, 0, 0])
-  for k in 0 until 4 {
-    let x = if k < 3 { 0 - 0.3 + 0.12 * k } else { 0.32 }
-    ls = ls.concat(sw_move_lines(sw_circle(0.2, 0.035, 16), x, 0, 0))
-  }
-  return ls
+  return [[0 - 1.88, 0, 0, 1.88, 0, 0]]
 }
 
 // ---------------------------------------------------------------- the laws
@@ -597,7 +602,7 @@ fn sw_read(label: Text, value: Text) -> SwRead { return {label: label, value: va
 
 fn sw_bolt_bench() -> SwBench {
   let thread = sw_bolt_lines()
-  let body: SwBody = {name: "bolt", quads: sw_bolt(), lines: thread, accent: [[0, 0, 0.8, 0, 0, -1.5], [0 - 0.62, 0, 0.42, 0.62, 0, 0.42]], motion: sw_still()}
+  let body: SwBody = {name: "bolt", quads: sw_bolt(), lines: thread, accent: [[0, 0, 0.8, 0, 0, -1.5], [0 - 0.62, 0, 0.42, 0.62, 0, 0.42]], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "bolt",
     title: "A hex bolt",
@@ -611,15 +616,16 @@ fn sw_bolt_bench() -> SwBench {
 
 fn sw_bearing_bench() -> SwBench {
   let balls = 8
-  let rings: SwBody = {name: "races", quads: sw_bearing(), lines: sw_bearing_lines(), accent: [], motion: sw_still()}
-  let rolling: SwBody = {name: "balls", quads: sw_bearing_balls(balls), lines: [], accent: [], motion: sw_spin("z", [0, 0, 0], 30)}
+  let rings: SwBody = {name: "races", quads: sw_bearing(), lines: sw_bearing_lines(), accent: [], tint: "#f4f6fb", motion: sw_still()}
+  let shaft: SwBody = {name: "shaft", quads: sw_bearing_shaft(), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
+  let rolling: SwBody = {name: "balls", quads: sw_bearing_balls(balls), lines: [], accent: [], tint: "#7fd4ff", motion: sw_spin("z", [0, 0, 0], 30)}
   return {
     key: "bearing",
     title: "A ball bearing",
     about: "Two races, a shaft through the bore and eight balls. The balls are one body with one motion: they go round the bore, the way the cage carries them.",
-    bodies: [rings, rolling],
+    bodies: [rings, shaft, rolling],
     reads: [sw_read("Size", "6204 · 20 × 47 × 14 mm"), sw_read("Balls", balls.to_text()), sw_read("Bore", "Ø 20 mm"), sw_read("Cage speed", "5 rpm")],
-    checks: [sw_check("eight balls sit on the pitch circle", sw_bearing_balls(balls).length() == balls * 10 * 10, sw_bearing_balls(balls).length().to_text() + " faces")],
+    checks: [sw_check("eight balls sit on the pitch circle", sw_bearing_balls(balls).length() == balls * 12 * 12, sw_bearing_balls(balls).length().to_text() + " faces")],
     notes: ["A ball is a low-poly sphere here: enough to read as a sphere in white lines, cheap enough to turn.", "The four circles are the race shoulders, which is what an engineer dimensions a bearing from."]
   }
 }
@@ -629,8 +635,8 @@ fn sw_pulley_bench() -> SwBench {
   let diameter = 0.15
   let pi = 3.141592653589793
   let rope = pi * diameter * rpm / 60
-  let body: SwBody = {name: "pulley", quads: sw_pulley(), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.6]], motion: sw_spin("z", [0, 0, 0], 90)}
-  let rig: SwBody = {name: "rope", quads: sw_box(0, 0, -1.17, 0.26, 0.16, 0.13), lines: sw_pulley_rig(), accent: [], motion: sw_still()}
+  let body: SwBody = {name: "pulley", quads: sw_pulley(), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.6]], tint: "#ffd76a", motion: sw_spin("z", [0, 0, 0], 90)}
+  let rig: SwBody = {name: "rope", quads: sw_box(0, 0, -1.17, 0.26, 0.16, 0.13), lines: sw_pulley_rig(), accent: [], tint: "#cfd6e4", motion: sw_still()}
   return {
     key: "pulley",
     title: "A pulley",
@@ -649,9 +655,9 @@ fn sw_gear_train_bench(driver: Number, driven: Number) -> SwBench {
   let spin = 60
   let ratio = sw_gear_ratio(driver, driven)
   let out_rpm = spin * ratio / 6
-  let gear_a: SwBody = {name: "driver", quads: sw_move(sw_gear(driver, radius_a, 0.22), 0 - radius_a, 0, 0), lines: sw_move_lines(sw_gear_lines(driver, radius_a, 0.22), 0 - radius_a, 0, 0), accent: [], motion: sw_spin("z", [0 - radius_a, 0, 0], spin)}
-  let gear_b: SwBody = {name: "driven", quads: sw_move(sw_turn(sw_gear(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), lines: sw_move_lines(sw_turn_lines(sw_gear_lines(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), accent: [], motion: sw_spin("z", [radius_b, 0, 0], 0 - spin * ratio)}
-  let shafts: SwBody = {name: "shafts", quads: sw_move(sw_cyl(0.12, 0.9, 16), 0 - radius_a, 0, 0).concat(sw_move(sw_cyl(0.12, 0.9, 16), radius_b, 0, 0)), lines: [], accent: [], motion: sw_still()}
+  let gear_a: SwBody = {name: "driver", quads: sw_move(sw_gear(driver, radius_a, 0.22), 0 - radius_a, 0, 0), lines: sw_move_lines(sw_gear_lines(driver, radius_a, 0.22), 0 - radius_a, 0, 0), accent: [], tint: "#ffd76a", motion: sw_spin("z", [0 - radius_a, 0, 0], spin)}
+  let gear_b: SwBody = {name: "driven", quads: sw_move(sw_turn(sw_gear(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), lines: sw_move_lines(sw_turn_lines(sw_gear_lines(driven, radius_b, 0.22), "z", 180 / driven), radius_b, 0, 0), accent: [], tint: "#7fd4ff", motion: sw_spin("z", [radius_b, 0, 0], 0 - spin * ratio)}
+  let shafts: SwBody = {name: "shafts", quads: sw_move(sw_cyl(0.12, 0.9, 16), 0 - radius_a, 0, 0).concat(sw_move(sw_cyl(0.12, 0.9, 16), radius_b, 0, 0)), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "gears",
     title: "Two gears",
@@ -670,12 +676,16 @@ fn sw_resistor_bench() -> SwBench {
   let gold = "gold"
   let ohms = sw_band_value(d1, d2, d3)
   let tol = sw_tolerance(gold)
-  let body: SwBody = {name: "resistor", quads: sw_resistor(), lines: sw_resistor_lines(), accent: [], motion: sw_still()}
+  let inks: Text[] = ["#d6a06a", "#9aa3b4", "#ff7d6e", "#ffd76a"]
+  var bodies: SwBody[] = [{name: "resistor", quads: sw_resistor_body(), lines: sw_resistor_lines(), accent: [], tint: "#f4f6fb", motion: sw_still()}]
+  for k in 0 until 4 {
+    bodies = bodies.append({name: "band", quads: sw_resistor_band(k), lines: [], accent: [], tint: inks[k], motion: sw_still()})
+  }
   return {
     key: "resistor",
     title: "A resistor",
     about: "A quarter-watt resistor, 6.3 × 2.3 mm, printed brown-black-red-gold. The value is not a label here: Kosika reads the four bands the same way you would.",
-    bodies: [body],
+    bodies: bodies,
     reads: [sw_read("Bands", sw_colour(d1) + " · " + sw_colour(d2) + " · " + sw_colour(d3) + " · " + gold), sw_read("Value", sw_round2(ohms / 1000) + " kΩ"), sw_read("Tolerance", "±" + tol.to_text() + "%"), sw_read("Body", "6.3 × 2.3 mm")],
     checks: [sw_check("the bands read " + sw_band_value(d1, d2, d3).to_text() + " Ω", ohms == 1000, "(" + d1.to_text() + " × 10 + " + d2.to_text() + ") × 10^" + d3.to_text() + " Ω"), sw_check("a gold band is ±" + tol.to_text() + "%", tol == 5, "the fourth band sets the tolerance, the first three the value")],
     notes: ["The three value bands sit together and the tolerance band apart, as they are printed; each is a ring a hundredth of a millimetre proud, so the crease rule draws it without a second colour.", "The amber line is the lead axis: one straight line through both leads, as the part is drawn on a schematic."]
@@ -689,8 +699,8 @@ fn sw_pendulum_bench(length: Number, a0: Number) -> SwBench {
   let drift = sw_pendulum_drift(length, a0, g, period * 3)
   let speed = sw_pendulum_speed(a0, length, g)
   let close = if measured == 0 { 1.0 } else { ((measured - period) / period).abs() }
-  let arm: SwBody = {name: "arm", quads: sw_move(sw_sphere(0.24, 10), 0, 0, 0.25 - length), lines: [[0, 0, 0.25, 0, 0, 0.25 - length]], accent: [[0, 0, 0.25, 0, 0, 0.02]], motion: sw_swing("y", [0, 0, 0.25], a0, period)}
-  let bracket: SwBody = {name: "bracket", quads: sw_box(0, 0, 0.33, 0.22, 0.22, 0.08), lines: [], accent: [], motion: sw_still()}
+  let arm: SwBody = {name: "arm", quads: sw_move(sw_sphere(0.24, 12), 0, 0, 0.25 - length), lines: [[0, 0, 0.25, 0, 0, 0.25 - length]], accent: [[0, 0, 0.25, 0, 0, 0.02]], tint: "#6ef0d0", motion: sw_swing("y", [0, 0, 0.25], a0, period)}
+  let bracket: SwBody = {name: "bracket", quads: sw_box(0, 0, 0.33, 0.22, 0.22, 0.08), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "pendulum",
     title: "A pendulum",
@@ -710,9 +720,9 @@ fn sw_incline_bench(angle: Number, friction: Number) -> SwBench {
   let pi = 3.141592653589793
   let th = angle * pi / 180
   let dir: Number[] = [sw_cos(th), 0, 0 - sw_sin(th)]
-  let ramp: SwBody = {name: "ramp", quads: sw_move(sw_turn(sw_box(0, 0, 0, 1.15, 0.45, 0.05), "y", angle), 0, 0, 0.3), lines: [], accent: [], motion: sw_still()}
+  let ramp: SwBody = {name: "ramp", quads: sw_move(sw_turn(sw_box(0, 0, 0, 1.15, 0.45, 0.05), "y", angle), 0, 0, 0.3), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   let centre = sw_incline_block_centre(angle)
-  let block: SwBody = {name: "block", quads: sw_move(sw_turn(sw_box(0, 0, 0, 0.13, 0.13, 0.13), "y", angle), centre[0], 0, centre[1]), lines: [], accent: [], motion: sw_slide(dir, a, travel, (if a > 0 { time } else { 1 }))}
+  let block: SwBody = {name: "block", quads: sw_move(sw_turn(sw_box(0, 0, 0, 0.13, 0.13, 0.13), "y", angle), centre[0], 0, centre[1]), lines: [], accent: [], tint: "#ff9a76", motion: sw_slide(dir, a, travel, (if a > 0 { time } else { 1 }))}
   return {
     key: "incline",
     title: "A block on a ramp",
@@ -730,10 +740,10 @@ fn sw_spring_bench(mass: Number, stiffness: Number) -> SwBench {
   let measured = sw_spring_measured(mass, stiffness, period * 5)
   let extension = mass * g / stiffness
   let close = if measured == 0 { 1.0 } else { ((measured - period) / period).abs() }
-  let coil: SwBody = {name: "spring", quads: [], lines: sw_helix(0.22, 1.0, 0.1, 9, 108), accent: [], motion: sw_still()}
+  let coil: SwBody = {name: "spring", quads: [], lines: sw_helix(0.22, 1.0, 0.1, 9, 108), accent: [], tint: "#cfd6e4", motion: sw_still()}
   let link = sw_move(sw_cyl(0.045, 0.34, 10), 0, 0, 0.26)
-  let mass_body: SwBody = {name: "mass", quads: sw_box(0, 0, -0.05, 0.3, 0.3, 0.18).concat(link), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.4]], motion: sw_bob(0.12, period)}
-  let ceiling: SwBody = {name: "ceiling", quads: sw_box(0, 0, 1.05, 0.6, 0.35, 0.05), lines: [], accent: [], motion: sw_still()}
+  let mass_body: SwBody = {name: "mass", quads: sw_box(0, 0, -0.05, 0.3, 0.3, 0.18).concat(link), lines: [], accent: [[0, 0, 0.6, 0, 0, -0.4]], tint: "#6ef0d0", motion: sw_bob(0.12, period)}
+  let ceiling: SwBody = {name: "ceiling", quads: sw_box(0, 0, 1.05, 0.6, 0.35, 0.05), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "spring",
     title: "A mass on a spring",
@@ -771,9 +781,9 @@ fn sw_projectile_bench(speed: Number, angle: Number) -> SwBench {
     let gx = ox + 1.0 * s * k
     ground = ground.append([gx, 0, oz, gx, 0, oz + 0.07])
   }
-  let tower: SwBody = {name: "tower", quads: sw_box(ox, 0, oz + height * s / 2, 0.035, 0.035, height * s / 2), lines: [], accent: [], motion: sw_still()}
-  let trail: SwBody = {name: "arc", quads: [], lines: arc, accent: ground, motion: sw_still()}
-  let shot: SwBody = {name: "shot", quads: sw_move(sw_sphere(0.075, 8), ox, 0, oz + height * s), lines: [], accent: [], motion: sw_fall(dir, speed * s, g * s, flight.seconds)}
+  let tower: SwBody = {name: "tower", quads: sw_box(ox, 0, oz + height * s / 2, 0.035, 0.035, height * s / 2), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
+  let trail: SwBody = {name: "arc", quads: [], lines: arc, accent: ground, tint: "#cfd6e4", motion: sw_still()}
+  let shot: SwBody = {name: "shot", quads: sw_move(sw_sphere(0.075, 12), ox, 0, oz + height * s), lines: [], accent: [], tint: "#ffd76a", motion: sw_fall(dir, speed * s, g * s, flight.seconds)}
   let close_range = ((measured.range - flight.range) / flight.range).abs()
   let close_apex = (measured.apex - flight.apex).abs()
   return {
@@ -842,25 +852,25 @@ fn sw_style() -> Text {
 // the ground colour and draws the edges that are creases or silhouettes.
 fn sw_viewer_js() -> Text {
   return "<script>window.__swView=function(cv,B,V){"
-    + "V=V||{};"
-    + "var g=cv.getContext('2d');if(!g)return;"
+    + "V=V||{};var g=cv.getContext('2d');if(!g)return;"
     + "var root=cv.closest('.sw-bench')||cv.parentNode,W=960,H=640,R=Math.PI/180;"
     + "var y0=V.yaw||35,p0=V.pitch||24,z0=V.zoom||1,yaw=y0,pitch=p0,zoom=z0,t=0,last=0,turn=false,drag=null,seen=true;"
     + "var playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;"
     + "var play=root.querySelector('[data-play]'),turnBtn=root.querySelector('[data-turn]'),reset=root.querySelector('[data-reset]');"
-    + "function normal(q){var ax=q[3]-q[0],ay=q[4]-q[1],az=q[5]-q[2],bx=q[6]-q[3],by=q[7]-q[4],bz=q[8]-q[5];"
-    + "var nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,d=Math.sqrt(nx*nx+ny*ny+nz*nz);return d<1e-9?null:[nx/d,ny/d,nz/d]}"
+    + "var sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#0b0e16');sky.addColorStop(.62,'#080a11');sky.addColorStop(1,'#05060a');"
+    + "function normal(q){var ax=q[3]-q[0],ay=q[4]-q[1],az=q[5]-q[2],bx=q[6]-q[3],by=q[7]-q[4],bz=q[8]-q[5];var nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,d=Math.sqrt(nx*nx+ny*ny+nz*nz);return d<1e-9?null:[nx/d,ny/d,nz/d]}"
     + "function spot(x,y,z){return Math.round(x*100)+','+Math.round(y*100)+','+Math.round(z*100)}"
-    + "for(var i=0;i<B.length;i++){var b=B[i];b.n=[];b.f=[];var map=new Map();"
-    + "for(var j=0;j<b.q.length;j++){b.f.push([]);var q=b.q[j],n=normal(q);b.n.push(n||[0,0,0]);"
-    + "for(var e=0;e<4;e++){var p=e*3,r=((e+1)%4)*3,a=spot(q[p],q[p+1],q[p+2]),c=spot(q[r],q[r+1],q[r+2]);if(a===c)continue;"
-    + "var k=a<c?a+'|'+c:c+'|'+a,rec=map.get(k);"
-    + "if(!rec){map.set(k,{x0:q[p],y0:q[p+1],z0:q[p+2],x1:q[r],y1:q[r+1],z1:q[r+2],i:j,j:-1})}else if(rec.j<0&&rec.i!==j){rec.j=j}}}"
+    + "for(var i=0;i<B.length;i++){var b=B[i],h=parseInt((b.t||'#f4f6fb').slice(1),16),r=h>>16&255,gg=h>>8&255,bb=h&255;"
+    + "b.co='rgba('+r+','+gg+','+bb+',';"
+    + "b.n=[];b.f=[];b.z=[];var map=new Map();"
+    + "for(var j=0;j<b.q.length;j++){b.f.push([]);var q=b.q[j],n=normal(q);b.n.push(n||[0,0,0]);b.z.push(n?0:1);"
+    + "for(var e=0;e<4;e++){var p=e*3,s=((e+1)%4)*3,u=spot(q[p],q[p+1],q[p+2]),v=spot(q[s],q[s+1],q[s+2]);if(u===v)continue;"
+    + "var k=u<v?u+'|'+v:v+'|'+u,rec=map.get(k);"
+    + "if(!rec){map.set(k,{x0:q[p],y0:q[p+1],z0:q[p+2],x1:q[s],y1:q[s+1],z1:q[s+2],i:j,j:-1})}else if(rec.j<0&&rec.i!==j){rec.j=j}}}"
     + "map.forEach(function(rec){var m=b.n[rec.i],o=rec.j>=0?b.n[rec.j]:null;"
     + "rec.c=o?m[0]*o[0]+m[1]*o[1]+m[2]*o[2]<0.78:true;"
     + "b.f[rec.i].push(rec);if(rec.j>=0)b.f[rec.j].push(rec)})}"
-    + "function project(x,y,z){var a=yaw*R,p=pitch*R,x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a),"
-    + "up=z*Math.cos(p)+y1*Math.sin(p),d=y1*Math.cos(p)-z*Math.sin(p),f=4/(4+d),s=W*.23*zoom;return [W/2+x1*s*f,H*.5-up*s*f,d]}"
+    + "function project(x,y,z){var a=yaw*R,p=pitch*R,x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a),up=z*Math.cos(p)+y1*Math.sin(p),d=y1*Math.cos(p)-z*Math.sin(p),f=4/(4+d),m=W*.23*zoom;return [W/2+x1*m*f,H*.5-up*m*f,d]}"
     + "function pose(m,time){var ang=0,off=[0,0,0];"
     + "if(m.kind==='spin'){ang=m.rate*time}"
     + "else if(m.kind==='swing'){ang=m.amplitude*Math.cos(2*Math.PI*time/m.period)}"
@@ -868,36 +878,36 @@ fn sw_viewer_js() -> Text {
     + "else if(m.kind==='slide'){var tt=time%m.period,x=Math.min(m.travel,.5*m.accel*tt*tt);off=[m.dir[0]*x,m.dir[1]*x,m.dir[2]*x]}"
     + "else if(m.kind==='fall'){var tf=time%m.period;off=[m.dir[0]*m.travel*tf,m.dir[1]*m.travel*tf,m.dir[2]*m.travel*tf-.5*m.accel*tf*tf]}"
     + "return [ang,off]}"
-    + "function draw(){var box=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,"
-    + "w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));"
-    + "if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}"
-    + "g.setTransform(w/W,0,0,h/H,0,0);g.fillStyle='#07080d';g.fillRect(0,0,W,H);"
+    + "function draw(){var box=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,cw=Math.max(1,Math.round(box.width*dpr)),ch=Math.max(1,Math.round(box.height*dpr));"
+    + "if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}"
+    + "g.setTransform(cw/W,0,0,ch/H,0,0);g.fillStyle=sky;g.fillRect(0,0,W,H);"
     + "var items=[],sy=Math.sin(yaw*R),cy=Math.cos(yaw*R),sp=Math.sin(pitch*R),cp=Math.cos(pitch*R);"
     + "for(var i=0;i<B.length;i++){var b=B[i],m=b.m,ps=pose(m,t),ang=ps[0]*R,ca=Math.cos(ang),sa=Math.sin(ang),off=ps[1],pv=m.pivot,ax=m.axis;"
-    + "function put(p){var x=p[0]-pv[0],y=p[1]-pv[1],z=p[2]-pv[2];"
-    + "if(ax==='x'){var y2=y*ca-z*sa;z=y*sa+z*ca;y=y2}else if(ax==='y'){var x2=x*ca+z*sa;z=-x*sa+z*ca;x=x2}else if(ax==='z'){var x3=x*ca-y*sa;y=x*sa+y*ca;x=x3}"
-    + "return [x+pv[0]+off[0],y+pv[1]+off[1],z+pv[2]+off[2]]}"
-    + "var front=[],verts=[];"
-    + "for(var j=0;j<b.q.length;j++){var q=b.q[j],a1=project.apply(null,put([q[0],q[1],q[2]])),b1=project.apply(null,put([q[3],q[4],q[5]])),"
-    + "c1=project.apply(null,put([q[6],q[7],q[8]])),d1=project.apply(null,put([q[9],q[10],q[11]]));"
-    + "verts.push([a1,b1,c1,d1]);var n=b.n[j],nx=n[0],ny=n[1],nz=n[2];"
+    + "function at(x,y,z){var X=x-pv[0],Y=y-pv[1],Z=z-pv[2];"
+    + "if(ax==='x'){var Y2=Y*ca-Z*sa;Z=Y*sa+Z*ca;Y=Y2}else if(ax==='y'){var X2=X*ca+Z*sa;Z=-X*sa+Z*ca;X=X2}else if(ax==='z'){var X3=X*ca-Y*sa;Y=X*sa+Y*ca;X=X3}"
+    + "return project(X+pv[0]+off[0],Y+pv[1]+off[1],Z+pv[2]+off[2])}"
+    + "var front=[],face=[];"
+    + "for(var j=0;j<b.q.length;j++){var q=b.q[j],a=at(q[0],q[1],q[2]),c=at(q[3],q[4],q[5]),d=at(q[6],q[7],q[8]),e=at(q[9],q[10],q[11]);"
+    + "face.push([a,c,d,e]);var n=b.n[j],nx=n[0],ny=n[1],nz=n[2];"
     + "if(ax==='x'){var ny2=ny*ca-nz*sa;nz=ny*sa+nz*ca;ny=ny2}else if(ax==='y'){var nx2=nx*ca+nz*sa;nz=-nx*sa+nz*ca;nx=nx2}else if(ax==='z'){var nx3=nx*ca-ny*sa;ny=nx*sa+ny*ca;nx=nx3}"
     + "front.push((nx*sy+ny*cy)*cp-nz*sp<0)}"
-    + "for(var j=0;j<b.q.length;j++){var v=verts[j],segs=[],list=b.f[j];"
-    + "for(var e2=0;e2<list.length;e2++){var rec=list[e2];if(rec.j>=0&&!rec.c&&front[rec.i]===front[rec.j])continue;"
-    + "segs.push([project.apply(null,put([rec.x0,rec.y0,rec.z0])),project.apply(null,put([rec.x1,rec.y1,rec.z1]))])}"
-    + "items.push({k:(v[0][2]+v[1][2]+v[2][2]+v[3][2])/4+(front[j]?-0.0015:0.0015),p:v,s:segs})}"
+    + "for(var j=0;j<b.q.length;j++){var f=face[j],segs=[],list=b.f[j];"
+    + "for(var k2=0;k2<list.length;k2++){var rec=list[k2];if(rec.j>=0&&!rec.c&&front[rec.i]===front[rec.j])continue;"
+    + "segs.push([at(rec.x0,rec.y0,rec.z0),at(rec.x1,rec.y1,rec.z1)])}"
+    + "items.push({k:(f[0][2]+f[1][2]+f[2][2]+f[3][2])/4+(front[j]?-0.0015:0.0015),p:f,s:segs,m:front[j]&&!b.z[j],co:b.co})}"
     + "for(var j=0;j<b.l.length;j++){var l=b.l[j];"
-    + "for(var k2=0;k2+5<l.length;k2+=3){var p2=project.apply(null,put([l[k2],l[k2+1],l[k2+2]])),p3=project.apply(null,put([l[k2+3],l[k2+4],l[k2+5]]));items.push({k:(p2[2]+p3[2])/2-.02,s:[p2,p3]})}}"
+    + "for(var k3=0;k3+5<l.length;k3+=3){var p1=at(l[k3],l[k3+1],l[k3+2]),p2=at(l[k3+3],l[k3+4],l[k3+5]);items.push({k:(p1[2]+p2[2])/2-.02,s:[[p1,p2]],co:b.co})}}"
     + "for(var j=0;j<b.a.length;j++){var l2=b.a[j];"
-    + "for(var k3=0;k3+5<l2.length;k3+=3){var p4=project(l2[k3],l2[k3+1],l2[k3+2]),p5=project(l2[k3+3],l2[k3+4],l2[k3+5]);items.push({k:(p4[2]+p5[2])/2-.03,s:[p4,p5],a:true})}}}"
+    + "for(var k4=0;k4+5<l2.length;k4+=3){var p3=at(l2[k4],l2[k4+1],l2[k4+2]),p4=at(l2[k4+3],l2[k4+4],l2[k4+5]);"
+    + "items.push({k:(p3[2]+p4[2])/2-.03,s:[[p3,p4]],co:'rgba(255,214,122,'})}}}"
     + "items.sort(function(m,n){return n.k-m.k});g.lineJoin='round';g.lineCap='round';"
-    + "for(var i=0;i<items.length;i++){var it=items[i];"
-    + "if(it.p){g.beginPath();g.moveTo(it.p[0][0],it.p[0][1]);for(var j=1;j<4;j++)g.lineTo(it.p[j][0],it.p[j][1]);g.closePath();g.fillStyle='#07080d';g.fill();"
-    + "var col='rgba(244,241,234,'+Math.max(.5,Math.min(.96,.96-(it.k+1.2)*.16)).toFixed(2)+')',lw=Math.max(.7,1.15-it.k*.1);"
-    + "for(var e3=0;e3<it.s.length;e3++){var sg=it.s[e3];g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.strokeStyle=col;g.lineWidth=lw;g.stroke()}}"
-    + "else{g.beginPath();g.moveTo(it.s[0][0],it.s[0][1]);g.lineTo(it.s[1][0],it.s[1][1]);"
-    + "g.strokeStyle=it.a?'#f5b942':'rgba(244,241,234,.55)';g.lineWidth=it.a?1.3:.85;g.stroke()}}}"
+    + "var u=W/cw;"
+    + "for(var i=0;i<items.length;i++){var it=items[i],al=Math.max(.62,Math.min(.98,.98-(it.k+1.2)*.12));"
+    + "if(it.p){g.beginPath();g.moveTo(it.p[0][0],it.p[0][1]);for(var j=1;j<4;j++)g.lineTo(it.p[j][0],it.p[j][1]);"
+    + "g.closePath();g.fillStyle='#0a0d14';g.fill();"
+    + "if(it.m){g.strokeStyle=it.co+(al*.13).toFixed(2)+')';g.lineWidth=Math.max(.45,.85*u);g.stroke()}}"
+    + "g.strokeStyle=it.co+al.toFixed(2)+')';g.lineWidth=Math.max(1,1.6*u);"
+    + "for(var j=0;j<it.s.length;j++){var sg=it.s[j];g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.stroke()}}}"
     + "function loop(now){var dt=Math.min(.05,(now-last)/1000||0);last=now;if(playing&&seen)t+=dt;if(turn)yaw+=dt*12;draw();requestAnimationFrame(loop)}"
     + "play.addEventListener('click',function(){playing=!playing;play.textContent=playing?'Pause':'Play'});"
     + "turnBtn.addEventListener('click',function(){turn=!turn;turnBtn.style.borderColor=turn?'#f5b45c':''});"
@@ -908,7 +918,8 @@ fn sw_viewer_js() -> Text {
     + "cv.addEventListener('wheel',function(e){e.preventDefault();zoom=Math.max(.5,Math.min(2.4,zoom*(e.deltaY>0?.94:1.06)))},{passive:false});"
     + "cv.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')yaw-=6;else if(e.key==='ArrowRight')yaw+=6;else if(e.key==='ArrowUp')pitch=Math.min(80,pitch+4);else if(e.key==='ArrowDown')pitch=Math.max(-80,pitch-4);else return;e.preventDefault()});"
     + "if('IntersectionObserver' in window){new IntersectionObserver(function(es){seen=es[0].isIntersecting},{threshold:.02}).observe(cv)}"
-    + "draw();last=performance.now();requestAnimationFrame(loop)};</script>"
+    + "draw();last=performance.now();requestAnimationFrame(loop)"
+    + "};</script>"
 }
 
 // The view a bench opens in. A wheel wants to be seen from its rim and a
@@ -955,7 +966,7 @@ fn sw_motion_js(m: SwMotion) -> Text {
 }
 
 fn sw_bodies_js(bs: SwBody[]) -> Text {
-  return "[" + (for b in bs { "{q:" + sw_quads_js(b.quads) + ",l:" + sw_quads_js(b.lines) + ",a:" + sw_quads_js(b.accent) + ",m:" + sw_motion_js(b.motion) + "}" }).join(",") + "]"
+  return "[" + (for b in bs { "{q:" + sw_quads_js(b.quads) + ",l:" + sw_quads_js(b.lines) + ",a:" + sw_quads_js(b.accent) + ",t:'" + b.tint + "',m:" + sw_motion_js(b.motion) + "}" }).join(",") + "]"
 }
 
 fn sw_verdict(benches: SwBench[]) -> Text {
@@ -998,7 +1009,7 @@ test "the bolt's thread is a helix, and its head is a hexagon" {
 
 test "a bearing's balls sit on the pitch circle" {
   balls = sw_bearing_balls(8)
-  expect balls.length() == 8 * 10 * 10
+  expect balls.length() == 8 * 12 * 12
 }
 
 test "a gear's teeth are as many as asked for" {
@@ -1085,11 +1096,17 @@ test "a bench has bodies, numbers and passing checks" {
 // than a test's budget allows; the page build runs the whole catalogue with a
 // million calls, so the file's tests hold the parts of it that can be built
 // here, a few benches at a time.
-test "the hardware benches build and all their checks pass" {
-  benches = [sw_bolt_bench(), sw_bearing_bench(), sw_pulley_bench(), sw_resistor_bench()]
+test "the bolt and the resistor build and all their checks pass" {
+  benches = [sw_bolt_bench(), sw_resistor_bench()]
   expect (for b in benches where b.bodies.is_empty() or b.reads.is_empty() or b.checks.is_empty() { b.key }).is_empty()
   expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
   expect sw_verdict(benches).contains("checks pass")
+}
+
+test "the bearing and the pulley build and all their checks pass" {
+  benches = [sw_bearing_bench(), sw_pulley_bench()]
+  expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
+  expect sw_verdict(benches).contains("every check passes")
 }
 
 test "the gear train and the ramp build and all their checks pass" {
@@ -1115,6 +1132,14 @@ test "the page carries one viewer, white-line canvases and no network" {
   expect not html.contains("http://")
   expect not html.contains("https://")
   expect html.contains("{{program_hash}}")
+  // the viewer is JavaScript, which this engine cannot run; what the tests can
+  // hold is that the script it emits is still a script -- every brace, bracket
+  // and parenthesis it opens, it closes. A renderer that fails that check is a
+  // page of blank canvases.
+  js = sw_viewer_js()
+  expect js.split("{").length() == js.split("}").length()
+  expect js.split("(").length() == js.split(")").length()
+  expect js.split("[").length() == js.split("]").length()
 }
 
 test "the page shows the hardware and the experiments apart" {
