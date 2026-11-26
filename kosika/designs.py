@@ -169,6 +169,56 @@ def _answers(url: str) -> bool:
         return False
 
 
+def _embedding_models(url: str) -> list[str]:
+    """The models the embedding server has, or none when it cannot say."""
+
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=2) as reply:  # noqa: S310 - the local embedding server
+            payload = json.loads(reply.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [
+        str(item.get("name", ""))
+        for item in payload.get("models", [])
+        if isinstance(item, dict)
+    ]
+
+
+def brain_problem() -> str | None:
+    """Why the Brain cannot draw here, or None when it can.
+
+    A server that answers is not a model that is installed: the Brain is
+    granted the embedding model it is set to use, so a page build that finds
+    it missing would draw every ask without recall. This says so before any
+    ask is made, instead.
+    """
+
+    if not _brain_on():
+        return None
+    model = os.environ.get("KOSIKA_BRAIN_EMBED", "nomic-embed-text")
+    if not model:
+        return None  # the person asked for recall by words alone
+    url = os.environ.get("KOSIKA_BRAIN_EMBED_URL", "http://127.0.0.1:11434").rstrip("/")
+    names = _embedding_models(url)
+    if not names:
+        return (
+            f"Kosika Brain needs the embedding model {model!r} at {url}, and "
+            "nothing there answers. Start the embedding server, install the "
+            f"model (ollama pull {model}), or build without the Brain: "
+            "KOSIKA_BRAIN=0 python site/tools/build-designs.py"
+        )
+    if not any(name == model or name.startswith(model + ":") for name in names):
+        return (
+            f"Kosika Brain is set to use the embedding model {model!r} at {url}, "
+            "but that model is not installed there, so every ask would fail. "
+            f"Install it (ollama pull {model}), or build without the Brain: "
+            "KOSIKA_BRAIN=0 python site/tools/build-designs.py"
+        )
+    return None
+
+
 def rate(text: str, liked: bool, *, timeout: float = 120) -> dict[str, Any]:
     """A thumbs up or down on the canvas Kosika Brain kept for `text`: up
     keeps it to give again, down means it is never reused. The answer holds
