@@ -291,21 +291,21 @@ def _unit(
     data, text, tree = cache[path]
     _digest(unit["source_sha256"])
     if hashlib.sha256(data).hexdigest() != unit["source_sha256"]:
-        _fail("source hash mismatch")
+        _fail(f"source hash mismatch: {path} is not the source this manifest pinned")
     symbol = _text(unit["symbol"], "symbol", 256)
     _text(symbol.rsplit(".", 1)[-1], "projected symbol", 128)
     function = _functions(tree).get(symbol)
     if function is None:
-        _fail("source symbol missing")
+        _fail(f"source symbol missing: {path} no longer declares {symbol}")
     if type(unit["line_start"]) is not int or type(unit["line_end"]) is not int:
         _fail("line range must use integers")
     start = min([function.lineno, *(node.lineno for node in function.decorator_list)])
     if (start, function.end_lineno) != (unit["line_start"], unit["line_end"]):
-        _fail("source function boundary mismatch")
+        _fail(f"source function boundary mismatch: {path}::{symbol}")
     actual = "".join(text.splitlines(keepends=True)[start - 1 : function.end_lineno])
     _text(unit["source_text"], "snippet", MAX_SNIPPET_CHARS)
     if actual != unit["source_text"]:
-        _fail("source snippet mismatch")
+        _fail(f"source snippet mismatch: {path}::{symbol}")
     if _text(unit["exact_quote"], "exact quote") not in actual:
         _fail("exact quote not found in source unit")
     if unit["source_id"] != path + "::" + symbol:

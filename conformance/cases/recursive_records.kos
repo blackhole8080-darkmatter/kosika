@@ -1,0 +1,54 @@
+// requires: recursive-records
+// A record may name itself: a section tree, the schema that bounds it, and a
+// walk over it at a workflow boundary.
+
+record Section {
+  title: Text
+  sections: Section[]
+}
+
+record Report { sections: Number depth: Number }
+
+fn count_sections(section: Section) -> Number recurse 20 {
+  var total = 1
+  for child in section.sections {
+    total = total + count_sections(child)
+  }
+  return total
+}
+
+fn depth_of(section: Section) -> Number recurse 20 {
+  var below = 0
+  for child in section.sections {
+    let child_depth = depth_of(child)
+    if child_depth > below { below = child_depth }
+  }
+  return below + 1
+}
+
+workflow main(section: Section) -> Report {
+  out = {sections: count_sections(section), depth: depth_of(section)}
+}
+
+test "a record may hold records of its own type" {
+  tree: Section = {
+    title: "root",
+    sections: [
+      {title: "one", sections: []},
+      {title: "two", sections: [{title: "three", sections: []}]}
+    ]
+  }
+  expect tree.sections.length() == 2
+  expect tree.sections[1].sections[0].title == "three"
+  expect count_sections(tree) == 4
+  expect depth_of(tree) == 3
+}
+
+test "a workflow carries the tree in and reports from it" {
+  report = main({
+    title: "root",
+    sections: [{title: "child", sections: []}]
+  })
+  expect report.sections == 2
+  expect report.depth == 2
+}

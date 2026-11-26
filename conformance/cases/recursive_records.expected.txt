@@ -1,0 +1,3 @@
+PASS  a record may hold records of its own type
+PASS  a workflow carries the tree in and reports from it
+2 passed, 0 failed

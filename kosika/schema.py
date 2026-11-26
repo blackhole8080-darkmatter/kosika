@@ -7,6 +7,10 @@ from typing import Any
 from .ast import Program
 from .function_types import signature
 
+#: The deepest value a recursive schema accepts: `KOSIKA.md` bounds type
+#: nesting at 32, so a record that holds itself cannot exhaust a stack.
+MAX_DEPTH = 32
+
 
 class SchemaValidationError(ValueError):
     pass
@@ -55,22 +59,37 @@ def validate(
     schema: Mapping[str, Any],
     *,
     path: str = "$",
-    root: Mapping[str, Any] | None = None,
+    resource: Mapping[str, Any] | None = None,
+    depth: int = 0,
 ) -> None:
     """Validate the JSON Schema subset needed by Kosika v0.1.
 
     Supported keywords: type, properties, required, additionalProperties (false
     or a schema), items, anyOf, enum, const, and $ref to local #/$defs/...
-    definitions.
+    definitions. A recursive record's schema names the record once in `$defs`
+    and refers to it from inside; a `$ref` resolves against the nearest `$defs`
+    above it, so the schema still works when it is embedded in a larger one.
+    A value of such a schema is bounded at 32 levels of nesting.
     """
-    if root is None:
-        root = schema
+    if isinstance(schema.get("$defs"), Mapping):
+        resource = schema
+    if resource is not None and depth > MAX_DEPTH:
+        # Only recursion is bounded: such a value is a tree, and the bound
+        # keeps an open shape from exhausting a stack. A schema without
+        # recursion has no bound, so both engines check a shared program alike.
+        raise SchemaValidationError(f"{path}: nesting deeper than {MAX_DEPTH} levels")
     alternatives = schema.get("anyOf")
     if isinstance(alternatives, list):
         failures: list[str] = []
         for alternative in alternatives:
             try:
-                validate(value, alternative, path=path, root=root)
+                validate(
+                    value,
+                    alternative,
+                    path=path,
+                    resource=resource,
+                    depth=depth,
+                )
                 break
             except SchemaValidationError as exc:
                 failures.append(str(exc))
@@ -82,11 +101,17 @@ def validate(
         ref = schema["$ref"]
         if not isinstance(ref, str) or not ref.startswith("#/$defs/"):
             raise SchemaValidationError(f"{path}: unsupported schema reference {ref!r}")
-        definitions = root.get("$defs", {})
+        definitions = (resource if resource is not None else {}).get("$defs", {})
         name = ref.removeprefix("#/$defs/")
         if name not in definitions:
             raise SchemaValidationError(f"{path}: unknown schema reference {ref!r}")
-        validate(value, definitions[name], path=path, root=root)
+        validate(
+            value,
+            definitions[name],
+            path=path,
+            resource=resource,
+            depth=depth,
+        )
         return
 
     if "const" in schema and not _json_equal(value, schema["const"]):
@@ -120,7 +145,13 @@ def validate(
         if isinstance(properties, Mapping):
             for key, child_schema in properties.items():
                 if key in value:
-                    validate(value[key], child_schema, path=f"{path}.{key}", root=root)
+                    validate(
+                        value[key],
+                        child_schema,
+                        path=f"{path}.{key}",
+                        resource=resource,
+                        depth=depth + 1,
+                    )
         additional = schema.get("additionalProperties")
         if additional is False:
             unknown = set(value) - set(properties)
@@ -131,11 +162,23 @@ def validate(
         elif isinstance(additional, Mapping):
             for key, item in value.items():
                 if key not in properties:
-                    validate(item, additional, path=f"{path}.{key}", root=root)
+                    validate(
+                        item,
+                        additional,
+                        path=f"{path}.{key}",
+                        resource=resource,
+                        depth=depth + 1,
+                    )
 
     if isinstance(value, list) and isinstance(schema.get("items"), Mapping):
         for index, item in enumerate(value):
-            validate(item, schema["items"], path=f"{path}[{index}]", root=root)
+            validate(
+                item,
+                schema["items"],
+                path=f"{path}[{index}]",
+                resource=resource,
+                depth=depth + 1,
+            )
 
 
 def schemas_equal(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
@@ -153,7 +196,11 @@ def schema_for_tool_input(program: Program, input_record: str | None) -> dict[st
 
 
 def _schema_for_type(
-    program: Program, type_name: str, stack: tuple[str, ...]
+    program: Program,
+    type_name: str,
+    stack: tuple[str, ...],
+    defs: dict[str, Any],
+    pending: list[str],
 ) -> dict[str, Any]:
     if signature(type_name):
         return {
@@ -177,12 +224,20 @@ def _schema_for_type(
     for enum in program.enums:
         if enum.name == type_name:
             return {"type": "string", "enum": list(enum.values)}
+    if type_name in stack:
+        # A type that holds itself is named once and referred to where it
+        # recurs: the definition goes in `$defs`, and this is a `$ref` to it.
+        if type_name not in defs and type_name not in pending:
+            pending.append(type_name)
+        return {"$ref": f"#/$defs/{type_name}"}
     for shape in program.shapes:
         if shape.name == type_name:
             # A shape's value is one of the records that are it.
             return {
                 "anyOf": [
-                    _schema_for_type(program, record.name, stack)
+                    _schema_for_type(
+                        program, record.name, (*stack, shape.name), defs, pending
+                    )
                     for record in program.records
                     if implements(program, record.name, shape.name)
                 ]
@@ -199,7 +254,11 @@ def _schema_for_type(
                             "$case": {"const": alternative.name},
                             **{
                                 field.name: _schema_for_type(
-                                    program, field.type_name, (*stack, type_name)
+                                    program,
+                                    field.type_name,
+                                    (*stack, type_name),
+                                    defs,
+                                    pending,
                                 )
                                 for field in alternative.fields
                             },
@@ -216,35 +275,35 @@ def _schema_for_type(
     if type_name.endswith("?"):
         return {
             "anyOf": [
-                _schema_for_type(program, type_name[:-1], stack),
+                _schema_for_type(program, type_name[:-1], stack, defs, pending),
                 {"type": "null"},
             ]
         }
     if type_name.endswith("{}"):
         return {
             "type": "object",
-            "additionalProperties": _schema_for_type(program, type_name[:-2], stack),
+            "additionalProperties": _schema_for_type(
+                program, type_name[:-2], stack, defs, pending
+            ),
         }
     if type_name.endswith("[]"):
         return {
             "type": "array",
-            "items": _schema_for_type(program, type_name[:-2], stack),
+            "items": _schema_for_type(program, type_name[:-2], stack, defs, pending),
         }
     if type_name.endswith("#"):
         return {
             "type": "array",
-            "items": _schema_for_type(program, type_name[:-1], stack),
+            "items": _schema_for_type(program, type_name[:-1], stack, defs, pending),
         }
-    if type_name in stack:
-        raise ValueError(
-            f"Recursive record schema {type_name!r} is not supported in v0.1"
-        )
     records = {record.name: record for record in program.records}
     record = records.get(type_name)
     if record is None:
         raise ValueError(f"Unsupported record field type {type_name!r}")
     properties = {
-        field.name: _schema_for_type(program, field.type_name, (*stack, type_name))
+        field.name: _schema_for_type(
+            program, field.type_name, (*stack, type_name), defs, pending
+        )
         for field in record.fields
     }
     return {
@@ -255,15 +314,33 @@ def _schema_for_type(
     }
 
 
+def _schema_root(program: Program, type_name: str) -> dict[str, Any]:
+    """A type's schema, with a definition for every type it holds itself."""
+
+    defs: dict[str, Any] = {}
+    pending: list[str] = []
+    schema = _schema_for_type(program, type_name, (), defs, pending)
+    index = 0
+    while index < len(pending):
+        name = pending[index]
+        index += 1
+        if name not in defs:
+            defs[name] = _schema_for_type(program, name, (), defs, pending)
+    if defs:
+        # `$defs` sits at the root of the schema, where a `$ref` finds it.
+        schema = {**schema, "$defs": defs}
+    return schema
+
+
 def schema_for_record(program: Program, record_name: str) -> dict[str, Any]:
     if record_name not in {record.name for record in program.records}:
         raise ValueError(f"Unknown record {record_name!r}")
-    return _schema_for_type(program, record_name, ())
+    return _schema_root(program, record_name)
 
 
 def schema_for_type(program: Program, type_name: str) -> dict[str, Any]:
     """Return the bounded JSON schema for any checked Kosika value type."""
-    return _schema_for_type(program, type_name, ())
+    return _schema_root(program, type_name)
 
 
 def implements(program: Program, record_name: str, shape_name: str) -> bool:
