@@ -12,7 +12,7 @@ record Drawn { svg: Text width: Number height: Number colour: Text }
 // A hue for an agent: its name's letters added up, picking one of the
 // palette's hues; the same name gives the same hue every time.
 fn hue_for(name: Text) -> Text {
-  let hues = palette_named("dark_matter").hues
+  let hues = palette_named("chalk").hues
   let letters = "abcdefghijklmnopqrstuvwxyz0123456789-_ "
   var total = 0
   var at = 1
@@ -29,7 +29,7 @@ fn escaped_text(text: Text) -> Text {
 
 fn pointer_svg(w: Want) -> Drawn {
   let colour = hue_for(w.name)
-  let ink = palette_named("dark_matter").bg
+  let ink = palette_named("chalk").bg
   let label = escaped_text(w.name)
   // The tag is as wide as the name, at about 7.2 units a letter.
   let tag_width = 18 + w.name.length() * 7.2

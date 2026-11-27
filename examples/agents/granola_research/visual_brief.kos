@@ -1,0 +1,104 @@
+import "std/designs_draw.kos"
+
+record Finding {
+  title: Text
+  update: Text
+  understanding: Text
+  next_step: Text
+  source_url: Text
+}
+
+record Brief {
+  page: Text
+  note: Text
+  problems: Text[]
+}
+
+fn validate_finding(finding: Finding) -> Brief {
+  var issues: Text[] = []
+  if finding.title.trim().is_empty() {
+    issues = issues.append("Enter a title.")
+  }
+  if finding.update.trim().is_empty() or finding.understanding.trim().is_empty() or finding.next_step.trim().is_empty() {
+    issues = issues.append("Include what changed, what we learned, and what to test next.")
+  }
+  let source = finding.source_url.trim()
+  if not source.starts_with("https://") or source.length() <= 8 or source.contains(" ") or source.contains("\n") or source.contains("\r") or source.contains("\t") {
+    issues = issues.append("Provide a single HTTPS source URL.")
+  }
+  return {page: "", note: "", problems: issues}
+}
+
+fn design_request(finding: Finding) -> Request {
+  return {
+    ask: finding.title,
+    structure: {
+      title: finding.title,
+      summary: "Research brief",
+      shape: "flow",
+      figure: "",
+      photo: "",
+      parts: [
+        {id: "update", label: "What changed", note: "", parent: ""},
+        {id: "learned", label: "What we learned", note: "", parent: ""},
+        {id: "next", label: "What to test next", note: "", parent: ""}
+      ],
+      links: [
+        {from: "update", to: "learned", label: "observation"},
+        {from: "learned", to: "next", label: "follow-up"}
+      ],
+      marks: []
+      looks: []
+      aspects: []
+      steps: [
+        {text: finding.update, parts: ["update"]},
+        {text: finding.understanding, parts: ["learned"]},
+        {text: finding.next_step, parts: ["next"]}
+      ]
+    },
+    picture: {title: "", author: "", license: "", license_url: "", page_url: "", image: ""},
+    palette: "chalk",
+    photos: []
+    backdrop: ""
+  }
+}
+
+fn assemble(finding: Finding, design: Design) -> Brief {
+  if design.problems.length() > 0 {
+    return {page: "", note: "", problems: design.problems}
+  }
+  let note = "## " + finding.title + "\n\nWhat changed: " + finding.update
+    + "\n\nWhat we learned: " + finding.understanding
+    + "\n\nWhat to test next: " + finding.next_step
+    + "\n\nSource: " + finding.source_url.trim()
+  return {page: design.page, note: note, problems: []}
+}
+
+workflow render_brief(finding: Finding) -> Brief {
+  request = design_request(finding)
+  design = call draw(request)
+  brief = assemble(finding, design)
+}
+
+workflow main(finding: Finding) -> Brief {
+  checked = validate_finding(finding)
+  brief = match checked.problems.length() {
+    case 0 { call render_brief(finding) }
+    case _ { checked }
+  }
+}
+
+test "one finding produces a diagram and a source-linked note" {
+  result = main({title: "Calculator trial", update: "V3 proposed an edit.", understanding: "The acceptance test passed.", next_step: "Measure reliability on held-out tasks.", source_url: "https://example.org/evidence"})
+  expect result.problems.length() == 0
+  expect result.page.contains("<svg")
+  expect result.page.contains("What to test next")
+  expect result.note.contains("https://example.org/evidence")
+}
+
+test "an incomplete finding produces no draft or diagram" {
+  result = main({title: "Calculator trial", update: "V3 proposed an edit.", understanding: "", next_step: "Run another trial.", source_url: "file:///secret"})
+  expect result.problems.length() == 2
+  expect result.note == ""
+  expect result.page == ""
+}

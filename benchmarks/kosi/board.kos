@@ -18,7 +18,7 @@ record Board { page: Text }
 
 fn bo_none() -> Picture { return {title: "", author: "", license: "", license_url: "", page_url: "", image: ""} }
 
-fn bo_request(ask: Text, s: Structure) -> Request { return {ask: ask, structure: s, picture: bo_none(), palette: "dark_matter", photos: [], backdrop: ""} }
+fn bo_request(ask: Text, s: Structure) -> Request { return {ask: ask, structure: s, picture: bo_none(), palette: "chalk", photos: [], backdrop: ""} }
 
 fn bo_scene(caption: Text, parts: Text[], from: Text, to: Text, known: Text[]) -> DzScene { return {caption: caption, shows: [], from: from, to: to, label: "", known: known, parts: parts, runs: []} }
 
@@ -139,7 +139,7 @@ fn bo_area_scenes(s: Scores) -> DzScene[] {
 
 fn bo_stage(title: Text, scenes: DzScene[], d: Design, check: Text) -> Text {
   if not d.problems.is_empty() or d.page.is_empty() { return "<p>Designs could not draw " + title + ": " + d.problems.join("; ") + "</p>" }
-  return dz_canvas_embed(title, dz_play(title, scenes, d, check, true), "dark_matter")
+  return dz_canvas_embed(title, dz_play(title, scenes, d, check, true), "chalk")
 }
 
 fn bo_board(s: Scores, flow: Design, side: Design, areas: Design) -> Board {

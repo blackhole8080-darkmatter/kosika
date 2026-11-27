@@ -138,7 +138,7 @@ fn planner_task() -> Text {
 }
 
 // The colours to draw in: the palette the person names in their words
-// wins; otherwise the planner's, when it is a real palette; else Dark Matter.
+// wins; otherwise the planner's, when it is a real palette; else Chalk.
 fn chosen_palette(ask: Text, c: Choice) -> Text {
   let said = ask.lower()
   for p in palettes() {

@@ -42,7 +42,7 @@ record Look { part: Text icon: Text photo: Text }
 record Structure { title: Text summary: Text shape: Text figure: Text photo: Text parts: Part[] links: Link[] steps: Step[] marks: Mark[] = [] looks: Look[] = [] aspects: Text[] = [] }
 // A real photo of the thing, shown beside the drawing as a reference.
 record Picture { title: Text author: Text license: Text license_url: Text page_url: Text image: Text }
-// palette: the name of the colours to draw in (palette.kos); Dark Matter when unknown.
+// palette: the name of the colours to draw in (palette.kos); Chalk when unknown.
 // A real photo of one part, found for its look's words.
 record PartPhoto { part: Text picture: Picture }
 // backdrop: generative art (generative.kos) drawn faintly behind the cards, or empty.
