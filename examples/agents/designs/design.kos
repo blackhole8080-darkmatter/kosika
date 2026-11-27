@@ -21,7 +21,7 @@
 //                 cover (generative.kos)
 //
 // kind may name one of them; empty lets Kosika choose by the words of the
-// ask, with no model. palette names the colours (palette.kos) to match the
+// ask, with no model. palette names the colours (std/designs_palette.kos) to match the
 // place it will sit; empty lets the drawing choose. place is chat, studio,
 // site or agent, and sets how the embed is framed.
 //
@@ -30,7 +30,7 @@
 // HTML, its styles and script scoped inside it, that any page can drop in
 // as it is. A diagram's embed is its page in a frame.
 
-import "palette.kos"
+import "std/designs_palette.kos"
 import "draw.kos"
 import "main.kos"
 import "art.kos"

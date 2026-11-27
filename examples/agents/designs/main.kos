@@ -16,7 +16,7 @@
 // by code (eyes.py finds and reads the photo, sunflower.kos draws it).
 
 import "draw.kos"
-import "palette.kos"
+import "std/designs_palette.kos"
 
 export [Ask, Plan, Job, Review, Reviewed, think, describe, critique, automation, kinds_guide, answer_kind]
 
