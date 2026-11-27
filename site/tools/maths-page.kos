@@ -1,0 +1,463 @@
+// Build site/maths.html: Kosika Maths, computed and drawn by Kosika.
+//
+//   python site/tools/build-maths.py
+//
+// which runs
+//
+//   python -m kosika.cli run site/tools/maths-page.kos \
+//       --max-function-calls 1000000 --result-json <file>
+//
+// and writes the page this program returns. Nothing on the page is typed by
+// hand: the knowledge graph is laid out and drawn by std/designs_draw.kos,
+// every drawing comes from std/designs_plot.kos -- white lines on a dark
+// ground, hidden lines removed, the notation above it -- and every number in
+// the table is worked out here, in checked code. No model is asked anything.
+
+import "std/designs_plot.kos"
+import "std/designs_draw.kos"
+import "std/house.kos"
+
+export [Fact, PlotCard, MathsPage, mp_pi, mp_fmt, mp_arts, mp_figs, mp_facts, mp_names, mp_edges, mp_shortest, mp_structure, mp_picture, mp_request, mp_page]
+
+// ------------------------------------------------------------------ records
+
+record Fact { area: Text asked: Text answer: Text }
+record PlotCard { kind: Text title: Text formula: Text media: Text call: Text notes: Text[] problems: Text[] }
+record MathsPage { page: Text drawn: Number problems: Text[] }
+
+// ------------------------------------------------------------------ numbers
+
+fn mp_pi() -> Number { return 3.141592653589793 }
+
+// Three decimals, and no trailing .0 on a whole number.
+fn mp_fmt(x: Number) -> Text {
+  let r = (x * 1000 + 0.5).floor() / 1000
+  if r.is_whole() { return r.floor().to_text() }
+  return r.to_text()
+}
+
+// A list of node ids as one readable step: a -> b -> c.
+fn mp_chain(ids: Number[], names: Text[]) -> Text {
+  return (for id in ids { names[id] }).join(" -> ")
+}
+
+// The maths areas, in the order the graph numbers them.
+fn mp_names() -> Text[] {
+  return ["arithmetic", "algebra", "geometry", "calculus", "linear algebra", "probability", "graph theory", "discrete optimisation", "multivariable calculus", "numerical analysis", "memory"]
+}
+
+// Each link says what it is: one area hands its result to the next.
+fn mp_edges() -> Number[][] {
+  return [[0, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 8], [2, 3], [2, 8], [3, 8], [3, 9], [4, 8], [4, 9], [4, 7], [5, 9], [6, 7], [6, 9], [8, 9], [1, 10], [3, 10]]
+}
+
+fn mp_shortest(start: Text, goal: Text) -> Text {
+  let names = mp_names()
+  let matrix = mp_edges().directed_adjacency(names.length())
+  let from = names.index_of(start).or(0)
+  let to = names.index_of(goal).or(0)
+  return mp_chain(matrix.shortest_path(from, to), names)
+}
+
+// ------------------------------------------------------------------ the facts
+
+// Every answer below is worked out by the language itself: sqrt, power,
+// determinant, solve, matrix arithmetic, degrees and shortest paths are
+// built-in methods, so the numbers cost no model call and replay exactly.
+fn mp_facts() -> Fact[] {
+  let names = mp_names()
+  let matrix = mp_edges().directed_adjacency(names.length())
+  let square: Number[][] = [[2, 1], [1, 3]]
+  let answer = square.solve([4, 7])
+  let die: Number[] = [1, 2, 3, 4, 5, 6]
+  let step = 0.000001
+  let cube = (2.000001).power(3)
+  let derivative = (cube - 8) / step
+  return [
+    {area: "geometry", asked: "the hypotenuse of 3 and 4", answer: mp_fmt((3 * 3 + 4 * 4).sqrt())},
+    {area: "geometry", asked: "the volume of a sphere of radius 3", answer: mp_fmt(4 / 3 * mp_pi() * 27) + " (36 pi)"},
+    {area: "calculus", asked: "the slope of x cubed at 2", answer: mp_fmt(derivative)},
+    {area: "linear algebra", asked: "det [[2,1],[1,3]]", answer: mp_fmt(square.determinant())},
+    {area: "linear algebra", asked: "solve [[2,1],[1,3]] x = [4,7]", answer: "x = " + mp_fmt(answer[0]) + ", y = " + mp_fmt(answer[1])},
+    {area: "probability", asked: "the expected value of one die", answer: mp_fmt(die.mean())},
+    {area: "graph theory", asked: "the shortest way from arithmetic to numerical analysis", answer: mp_shortest("arithmetic", "numerical analysis")},
+    {area: "graph theory", asked: "how many pieces the graph falls into", answer: matrix.components().length().to_text()}
+  ]
+}
+
+// ------------------------------------------------------------------ the graph
+
+fn mp_summary() -> Text {
+  return "Eleven areas of maths a Kosika brain can load, and the way each one hands its result to the next. Kosika positions every node by its own force rule and draws every arrow itself."
+}
+
+fn mp_structure() -> Structure {
+  let names = mp_names()
+  let notes = ["whole numbers, fractions, remainders", "solving for an unknown", "lengths, areas, volumes, angles", "slopes, areas under curves, roots", "vectors and matrices", "chance, and what to expect", "paths, pieces and cycles", "the best answer under rules", "derivatives in several directions", "answers that are close enough, with the error said", "what was solved before"]
+  let parts: Part[] = for i in 0 until names.length() { {id: "n" + i.to_text(), label: names[i], note: notes[i], parent: ""} }
+  let edges = mp_edges()
+  let links: Link[] = for e in edges { {from: "n" + e[0].to_text(), to: "n" + e[1].to_text(), label: ""} }
+  let steps: Step[] = [
+    {text: "Arithmetic is the root. Every area above it is written in whole numbers and the four operations.", parts: ["n0", "n1"]},
+    {text: "Algebra takes those operations and asks them backwards, for an unknown. Geometry, calculus, matrices, chance, optimisation and memory all build on it.", parts: ["n1", "n2", "n3", "n4", "n5", "n7", "n10"]},
+    {text: "Geometry measures space, calculus measures change, and linear algebra measures many things at once.", parts: ["n2", "n3", "n4"]},
+    {text: "Probability is the one area that does not look for an exact answer. It asks what to expect, and how sure.", parts: ["n5"]},
+    {text: "Graph theory and discrete optimisation search the shape of a problem instead: which path, which set, which order.", parts: ["n6", "n7"]},
+    {text: "Numerical analysis sits at the end of every road. When an answer cannot be exact, it is the area that says how close it is.", parts: ["n9", "n2", "n3", "n4", "n5", "n8"]},
+    {text: "Memory keeps what was solved, so the next question starts from an answer rather than from nothing.", parts: ["n10"]}
+  ]
+  return {title: "The Kosika Maths graph", summary: mp_summary(), shape: "graph", figure: "", photo: "", parts: parts, links: links, steps: steps, marks: [], looks: [], aspects: []}
+}
+
+fn mp_picture() -> Picture {
+  return {title: "", author: "", license: "", license_url: "", page_url: "", image: ""}
+}
+
+fn mp_request() -> Request {
+  let photos: PartPhoto[] = []
+  return {ask: "the shape of kosika maths", structure: mp_structure(), picture: mp_picture(), palette: "dark_matter", photos: photos, backdrop: ""}
+}
+
+// ------------------------------------------------------------------ the drawings
+
+// call: the exact Kosika call that drew the figure, printed under it, beside
+// the hash of the program the call was made in.
+fn mp_card(f: PlFigure, live: Bool, call: Text) -> PlotCard {
+  return {kind: f.kind, title: f.title, formula: f.formula, media: if live { f.live } else { f.svg }, call: call, notes: f.notes, problems: f.problems}
+}
+
+// The 3D drawings: a surface with its hidden lines removed, the landscape of
+// a complex function, and space-time with its light cone. Each is handed to a
+// canvas, so it can be turned by hand.
+fn mp_arts() -> PlotCard[] {
+  let surface = pl_surface("sin(x)*cos(y)", 3)
+  let landscape = pl_modulus("1/(z^2+1)", 2)
+  let light = pl_for("space-time with the light cone")
+  return [
+    mp_card(surface, true, "pl_surface(\"sin(x)*cos(y)\", 3)"),
+    mp_card(landscape, true, "pl_modulus(\"1/(z^2+1)\", 2)"),
+    mp_card(light, true, "pl_for(\"space-time with the light cone\")")
+  ]
+}
+
+// The drawings on paper: a graph with its derivative, the polynomials of a
+// Taylor series, and a complex function's grid mapped by f.
+fn mp_figs() -> PlotCard[] {
+  let curve = pl_curve("sin(x)/x", -12, 12)
+  let taylor = pl_taylor("sin(x)", 0, 5)
+  let complex = pl_complex("z^2", 1.5)
+  return [
+    mp_card(curve, false, "pl_curve(\"sin(x)/x\", -12, 12)"),
+    mp_card(taylor, false, "pl_taylor(\"sin(x)\", 0, 5)"),
+    mp_card(complex, false, "pl_complex(\"z^2\", 1.5)")
+  ]
+}
+
+// ------------------------------------------------------------------ the page
+
+// The drawings' own rules, and nothing else. The ground, the bar, the hero, the
+// sections and the foot are std/house.kos's: what is left here is what a figure
+// from std/designs_plot.kos needs -- the pen, the live canvas and its controls --
+// written in the house tokens, so a drawing reads as part of the page.
+fn mp_css() -> Text {
+  return "<style>"
+    + ".pl-svg{display:block;width:100%;height:auto}"
+    + ".pl-live{position:relative;background:var(--ground)}"
+    + ".pl-live canvas{display:block;width:100%;height:auto;aspect-ratio:960/640;cursor:grab;touch-action:none}"
+    + ".pl-live canvas:active{cursor:grabbing}"
+    + ".pl-live canvas:focus-visible{outline:1px solid var(--amber);outline-offset:-3px}"
+    + ".pl-ctl{display:flex;align-items:center;gap:8px;padding:8px 11px;border-top:1px solid var(--line);flex-wrap:wrap;font-size:0}"
+    + ".pl-ctl span{flex:1 1 100%;color:var(--faint);font:9px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;margin:0 0 2px}"
+    + ".pl-ctl button{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:28px;cursor:pointer}"
+    + ".pl-ctl button:hover{color:var(--ink);border-color:var(--line2)}"
+    // the claims under the hero, a group label, the pills of section 05
+    + ".mp-ways{margin:24px 0 4px}"
+    + ".mp-split{margin-top:clamp(34px,4.4vw,56px)}"
+    + ".mp-chips{margin:20px 0 0}"
+    + ".mp-chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin-right:6px;margin-bottom:8px;font:600 9.5px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}"
+    // the eight answers carry a question, so on a phone each one becomes a reading
+    // -- area above, question, answer -- instead of three squeezed columns. Only
+    // this table: the palette tables elsewhere are short enough to stay a table.
+    + "@media(max-width:620px){#answers .hs-table thead{display:none}"
+    + "#answers .hs-table,#answers .hs-table tbody,#answers .hs-table tr,#answers .hs-table td{display:block}"
+    + "#answers .hs-table tr{padding:12px 0;border-top:1px solid var(--line)}"
+    + "#answers .hs-table tbody tr:first-child{border-top:0}#answers .hs-table td{border-top:0;padding:0}"
+    + "#answers .hs-table td:first-child{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:5px}"
+    + "#answers .hs-table td:last-child{margin-top:5px}}"
+    // a drawing that is two drawings (space-time beside its cone): stacked in a
+    // narrow plate, side by side in a wide one, divided by the same hairline
+    + ".pl-pair>*+*{border-top:1px solid var(--line)}"
+    + "@media(min-width:760px){.pl-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}"
+    + ".pl-pair>*+*{border-top:0;border-left:1px solid var(--line)}}"
+    // the shorter half of a pair keeps its controls on the plate's floor, so both
+    // drawings end on the same line instead of one trailing a gap
+    + ".pl-pair .pl-live{display:flex;flex-direction:column}"
+    + ".pl-pair .pl-ctl{margin-top:auto}"
+    // the graph, in its own document, on the page's ground
+    + ".graph-frame iframe{display:block;width:100%;border:0;background:transparent}"
+    + ".mp-refused{margin:0;padding:22px 18px}"
+    // the code sample: a hairline and mono, like every other reading here
+    + "pre{margin:24px 0 0;border-top:1px solid var(--line);padding:16px 0 0;overflow:auto;font:12px/1.72 ui-monospace,Consolas,monospace;color:var(--ink)}"
+    + "pre .c{color:var(--faint)}"
+    + "pre .k{color:var(--dim)}"
+    + "pre .s{color:var(--amber)}"
+    // the pen: a drawing draws itself, then an amber point travels its curve
+    + ".pl-svg .pl-draw{stroke-dasharray:6000;stroke-dashoffset:6000;animation:pl-pen 2.4s ease-out forwards}"
+    + "@keyframes pl-pen{to{stroke-dashoffset:0}}"
+    + ".pl-svg .pl-fade{opacity:0;animation:pl-in .8s ease-out forwards}"
+    + "@keyframes pl-in{to{opacity:1}}"
+    + ".pl-svg .pl-stream{animation:pl-flow 1.6s linear infinite}"
+    + "@keyframes pl-flow{to{stroke-dashoffset:-24}}"
+    // a reader who asked for less motion gets the drawing, not the pen
+    + "@media (prefers-reduced-motion: reduce){.pl-svg .pl-draw{animation:none;stroke-dashoffset:0}.pl-svg .pl-fade{animation:none;opacity:1}.pl-svg .pl-stream{animation:none}.pl-svg .pl-move{display:none}}"
+    + "</style>"
+}
+
+fn mp_facts_html(facts: Fact[]) -> Text {
+  let rows = for f in facts { "<tr><td>" + hs_esc(f.area) + "</td><td>" + hs_esc(f.asked) + "</td><td><code>" + hs_esc(f.answer) + "</code></td></tr>" }
+  return hs_table(["Area", "Asked", "Answer"], rows)
+}
+
+// A drawing is a house figure now: the drawing on its hairline frame, then what
+// it is, the formula it came from, what Kosika noted, and the call that drew it.
+fn mp_card_html(c: PlotCard) -> Text {
+  let none: KvRow[] = []
+  let flag = if c.problems.is_empty() { "" } else { "Kosika could not compute: " + hs_esc(c.problems.join("; ")) }
+  return hs_figure({media: c.media, kind: c.kind, title: c.title, about: "", line: hs_esc(c.formula), reads: none, law: "", notes: c.notes, call: c.call, flag: flag, cls: ""})
+}
+
+// The four claims the page opens with, as the house's list: a mono label and the
+// line that says what it means.
+fn mp_ways() -> Text[] {
+  return [
+    "<b>Exact</b>Answers come from the language, not a model: square roots, determinants, solves, shortest paths.",
+    "<b>Drawn</b>Surfaces in white lines with the hidden lines removed, curves that draw themselves, and the formula above in real notation.",
+    "<b>3D</b>A surface in x and y, the landscape of a complex function, space-time with its light cone — each one live to turn by hand.",
+    "<b>Loadable</b>Each area is a <code>.kos</code> skill file a brain can carry, with the maths written out and tested."
+  ]
+}
+
+fn mp_chips() -> Text {
+  let names = mp_names()
+  return (for n in names { "<span class='mp-chip'>" + hs_esc(n) + "</span>" }).join("")
+}
+
+// The drawn page is taller than any frame worth guessing at, and its height
+// depends on the reader's width, so the frame is fitted to the drawing after
+// it loads and again whenever the drawing reflows.
+fn mp_graph_script() -> Text {
+  return "<script>(()=>{const f=document.querySelector('.graph-frame iframe');if(!f)return;function fit(){try{const d=f.contentDocument;if(!d||!d.documentElement)return;const h=d.documentElement.scrollHeight;if(h>320)f.style.height=(h+2)+'px'}catch(e){}}f.addEventListener('load',()=>{fit();try{const d=f.contentDocument;if(d&&window.ResizeObserver)new ResizeObserver(fit).observe(d.documentElement)}catch(e){}setTimeout(fit,1400);setTimeout(fit,3600)});window.addEventListener('resize',fit)})();</script>"
+}
+
+fn mp_graph_frame(page: Text, problems: Text[]) -> Text {
+  if not problems.is_empty() {
+    return "<div class='hs-media'><p class='hs-note mp-refused'>Kosika refused to draw the graph: " + hs_esc(problems.join("; ")) + "</p></div>"
+  }
+  // the graph brings its own document and its own palette; the frame around it
+  // is the house's, and the ground under it is the page's
+  let doc = "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{margin:0;background:#07080d;color-scheme:dark}</style></head><body>" + page + "</body></html>"
+  return "<div class='hs-media graph-frame'><iframe loading='lazy' style='height:1200px' title='The Kosika Maths graph, drawn by Kosika' srcdoc=\"" + hs_esc(doc) + "\"></iframe></div>" + mp_graph_script()
+}
+
+fn mp_code() -> Text {
+  return "<pre><span class=\"c\">// std/designs_plot.kos -- turning the scene, and the eye</span>\n"
+    + "<span class=\"k\">let</span> x1 = x * cy - y * sy\n"
+    + "<span class=\"k\">let</span> y1 = x * sy + y * cy\n"
+    + "<span class=\"k\">let</span> up = z * cp + y1 * sp\n"
+    + "<span class=\"k\">let</span> depth = y1 * cp - z * sp\n"
+    + "<span class=\"k\">let</span> f = <span class=\"s\">4</span> / (<span class=\"s\">4</span> + depth)\n"
+    + "out = out.concat([view.width / <span class=\"s\">2</span> + x1 * s * f, view.height * <span class=\"s\">0.5</span> - up * s * f, depth])\n\n"
+    + "<span class=\"c\">// hidden lines, the painter's way: every quad filled with the ground</span>\n"
+    + "<span class=\"c\">// colour and outlined in white, far ones first, so a near quad covers</span>\n"
+    + "<span class=\"c\">// what lies behind it.</span>\n"
+    + "items = items.append({key: <span class=\"s\">0</span> - depth, svg: f\"&lt;polygon points=\\\"{pts}\\\" fill=\\\"<span class=\"s\">#07080d</span>\\\" stroke=\\\"<span class=\"s\">#f4f1ea</span>\\\" .../&gt;\"})</pre>"
+}
+
+fn mp_page(design: Design, three: PlotCard[], paper: PlotCard[], facts: Fact[]) -> Text {
+  let names = mp_names()
+  let matrix = mp_edges().directed_adjacency(names.length())
+  let path = mp_shortest("arithmetic", "numerical analysis")
+  // The chrome is std/house.kos's: this page supplies its nav, the band under
+  // the hero, and five sections. None of the old header, table or card markup
+  // is left, so the page cannot drift from the rest of the site.
+  let links = [hs_link("Designs", "designs.html"), hs_link_go("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link("Kosika", "index.html")]
+  let band = hs_band(facts.length().to_text() + " exact answers · " + (three.length() + paper.length()).to_text() + " drawings · " + names.length().to_text() + " areas", "Every answer is a method of the language, every drawing a call printed under it, and no model was asked anything. Rebuild the page and the numbers are identical.")
+  let intro = band + "<div class='mp-ways'>" + hs_notes(mp_ways()) + "</div>"
+  let answers = hs_section_named("answers", "01", "", "Every figure below", "came from checked code.",
+    "No model was asked, and there is nothing to retry: these are the language's own methods on real inputs. Rebuild the page and the answers are identical.",
+    mp_facts_html(facts) + "<p class='hs-note'>Eight of the answers the platform gives most often. The slope is a difference of one millionth of a unit, so it lands on 12 — a number the calculus skill gives in closed form too.</p>")
+  // The live drawings: the two landscape views share a row, and a drawing made
+  // of two drawings gets the whole width below them, because a pair stacked in a
+  // third of the page is a column of two small pictures.
+  var live: Text[] = []
+  var pairs: Text[] = []
+  for c in three {
+    if c.kind == "spacetime" { pairs = pairs.append(mp_card_html(c)) } else { live = live.append(mp_card_html(c)) }
+  }
+  let live_block = if live.is_empty() { "" } else { hs_figures(live, 2) }
+  let pair_block = if pairs.is_empty() { "" } else { hs_figures(pairs, 1) }
+  let plots = hs_section_named("drawings", "02", "", "Mathematics you can", "watch being drawn.",
+    "Kosika Maths reads the formula; Kosika Designs draws how it behaves. Every point is computed by Kosika, every line is placed by Kosika, and a point Kosika cannot compute — a division by zero, a log of a negative number — is <b>left out of the line, never guessed</b>. Drag any of the three below to turn it.",
+    live_block + pair_block
+    + "<div class='mp-split'><div class='hs-kind'>on paper, with the pen moving</div><p class='hs-sub'>These three are plain SVG, drawn once by the module and animated without a script: the pen draws the curve, then an amber point travels along it with its tangent. On the graph, the derivative is the dashed line; on the series, each polynomial arrives in turn.</p>"
+    + hs_figures(for c in paper { mp_card_html(c) }, 3) + "</div>"
+    + "<p class='hs-note'>Six of twenty-two drawings the module carries — curve, taylor, integral, polar, parametric, slope field, vector field, complex, modulus, surface, path, spacetime, twins, well, shape, knot, implicit, revolve, solid, wave and their named variants. <code>pl_catalogue()</code> returns the list at run time.</p>")
+  let graph = hs_section_named("graph", "03", "", "The map of the maths,", "drawn by the maths.",
+    "Eleven areas and nineteen handoffs. Kosika reads the graph, positions every node by a force rule it runs itself, routes every arrow, and writes the sentences that light each part up. <b>Hover a sentence</b> and watch the nodes it is about.",
+    mp_graph_frame(design.page, design.problems)
+    + "<p class='hs-note'><b>Shortest path, arithmetic to numerical analysis:</b> " + hs_esc(path) + " · <b>pieces:</b> " + matrix.components().length().to_text() + " · <b>links:</b> " + mp_edges().length().to_text() + "</p>"
+    + "<p class='hs-note'><b>Call:</b> <code>call draw(mp_request())</code> — the graph is laid out and drawn by <code>std/designs_draw.kos</code>.</p>")
+  let how = hs_section_named("how", "04", "", "Read the formula. Compute every point.", "Then hide what is behind.", "",
+    hs_notes([
+      "<b>The formula.</b> <code>std/math.kos</code> parses it — <code>x^2</code>, <code>sin(x)</code>, <code>exp(-x^2)</code>, <code>z</code>, <code>i</code> — and Kosika keeps the notation so the figure can carry its own formula in MathML.",
+      "<b>The field.</b> The function is worked out on a grid: 37 by 37 points for a surface, 41 by 41 for a complex landscape. A point with no real value is marked, not filled in.",
+      "<b>The turn.</b> Each point is rotated by yaw and pitch, then divided by its depth — <code>4 / (4 + depth)</code> — so the near side grows and the far side shrinks.",
+      "<b>Hidden lines.</b> Every quad is filled with the ground colour and outlined in white, far ones first, so a near quad covers the lines behind it. That is the whole of the hidden-line removal: no depth buffer, no shader.",
+      "<b>The pen.</b> On the page, plain SVG animation draws the curve, then walks an amber point along it with its tangent. The live 3D views are a canvas you can drag, and they turn slowly by themselves until you do."
+    ])
+    + mp_code()
+    + "<p class='hs-note'>The drawings live in <code>std/designs_plot.kos</code>, beside <code>std/designs.kos</code> for diagrams and <code>std/designs_draw.kos</code> for structures. Both engines carry the same copy, and the parity test holds them to it.</p>")
+  let load = hs_section_named("load", "05", "", "Loaded when a question needs it,", "not before.",
+    "A brain carries these as skills, not as prompt text. A request is routed to one capability by word overlap, the capability runs on the skill bus, and the answer comes back as a grid of rows Kosika already checked — <b>with no model in the path</b>. An ask that wants mathematics drawn goes to the same drawings above. When a model is in the path, solved knowledge is folded into its prompt as memory and the answer is checked against it afterwards.",
+    "<div class='mp-chips'>" + mp_chips() + "</div><p class='hs-note'>The dispatcher is <code>kosika/mind_dispatch.py</code>; the bridge from solved facts into memory is <code>kosika/maths_memory.py</code>. Both are deterministic, and both are covered by offline tests.</p>")
+  return hs_page({
+    kicker: "Kosika Maths · eleven areas, drawn",
+    title: "Mathematics, drawn in white lines.",
+    soft: "",
+    lead: "Eleven exact skills — arithmetic, algebra, geometry, calculus, linear algebra, probability, graph theory, discrete optimisation, multivariable calculus, numerical analysis, memory — that a Kosika brain loads when a question needs them. Kosika reads the formula, <b>computes every point itself</b>, and draws it the way a blackboard would: thin white lines on a dark ground, one amber line for the thing to look at.",
+    meta: "",
+    metaNote: "",
+    links: links,
+    sections: [intro, answers, plots, graph, how, load],
+    scripts: mp_css(),
+    foot: "Computed and drawn by <code>site/tools/maths-page.kos</code>, a Kosika program: <code>std/designs_plot.kos</code> for the drawings and <code>std/designs_draw.kos</code> for the graph. No model was asked. · program <code>{{program_hash}}</code> · workflow <code>main</code>"
+  })
+}
+
+// ------------------------------------------------------------------ the run
+
+workflow main() -> MathsPage {
+  graph = call draw(mp_request())
+  three = mp_arts()
+  paper = mp_figs()
+  facts = mp_facts()
+  page = mp_page(graph, three, paper, facts)
+  out = {page: page, drawn: three.length() + paper.length(), problems: graph.problems}
+  require approval
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a whole number is written without its decimal point, a fraction with three places" {
+  expect mp_fmt(5) == "5"
+  expect mp_fmt(3.14159265) == "3.142"
+  expect mp_fmt(88.6) == "88.6"
+}
+
+test "the maths graph has eleven areas and nineteen handoffs" {
+  expect mp_names().length() == 11
+  expect mp_edges().length() == 19
+  expect mp_structure().shape == "graph"
+  expect mp_structure().parts.length() == 11
+  expect mp_structure().links.length() == 19
+}
+
+test "every handoff points at an area that exists" {
+  edges: Number[][] = mp_edges()
+  biggest: Number = (for e in edges { e.max().or(0) }).max().or(0)
+  smallest: Number = (for e in edges { e.min().or(0) }).min().or(0)
+  expect biggest == 10
+  expect smallest == 0
+}
+
+test "the shortest path from arithmetic to numerical analysis is named in words" {
+  route: Text = mp_shortest("arithmetic", "numerical analysis")
+  expect route.starts_with("arithmetic -> ")
+  expect route.ends_with("numerical analysis")
+  expect route.contains("algebra")
+}
+
+test "the facts carry real answers, not placeholders" {
+  facts: Fact[] = mp_facts()
+  expect facts.length() == 8
+  expect facts[0].answer == "5"
+  expect facts[1].answer.contains("113.097")
+  expect facts[3].answer == "5"
+  expect facts[4].answer == "x = 1, y = 2"
+  expect facts[5].answer == "3.5"
+  expect facts[7].answer == "1"
+}
+
+// The test runner's budget draws one group of figures, not all six, so the
+// live 3D views and the drawings on paper are checked separately.
+test "the 3D drawings are white-line live views" {
+  three: PlotCard[] = mp_arts()
+  expect three.length() == 3
+  expect three[0].kind == "surface"
+  expect three[0].formula.contains("x")
+  expect three[0].media.contains("<canvas")
+  expect three[0].media.contains("data-spin")
+  expect three[0].call == "pl_surface(\"sin(x)*cos(y)\", 3)"
+  expect three[1].call.contains("pl_modulus")
+  // the canvas stops working while it is scrolled out of view
+  expect three[0].media.contains("IntersectionObserver")
+  expect three[0].media.contains("prefers-reduced-motion")
+  expect three[0].problems.is_empty()
+  expect three[1].kind == "modulus"
+  expect three[1].formula.contains("z")
+  expect three[1].problems.is_empty()
+  expect three[2].kind == "spacetime"
+  expect three[2].problems.is_empty()
+  // nothing a reader loads reaches the network
+  expect not three[0].media.contains("https://")
+  expect not three[1].media.contains("https://")
+  expect not three[2].media.contains("https://")
+}
+
+test "the drawings on paper are white-line svgs with their notes" {
+  paper: PlotCard[] = mp_figs()
+  expect paper.length() == 3
+  expect paper[0].kind == "curve"
+  expect paper[0].media.contains("<svg")
+  expect paper[0].media.contains("#f4f1ea")
+  expect paper[0].notes.length() > 0
+  expect paper[0].problems.is_empty()
+  expect paper[1].kind == "taylor"
+  expect paper[2].kind == "complex"
+  expect paper[2].problems.is_empty()
+  expect not paper[0].media.contains("https://")
+}
+
+test "the page carries the drawings, the graph and every fact" {
+  three: PlotCard[] = [{kind: "surface", title: "z = f(x, y)", formula: "sin(x)", media: "<div class='pl-live'></div>", call: "pl_surface(\"sin(x)\", 3)", notes: ["one"], problems: []}]
+  paper: PlotCard[] = [{kind: "curve", title: "f(x)", formula: "sin(x)/x", media: "<svg></svg>", call: "pl_curve(\"sin(x)/x\", -12, 12)", notes: ["two"], problems: []}]
+  design: Design = {page: "<div class='graph'></div>", problems: []}
+  html: Text = mp_page(design, three, paper, mp_facts())
+  expect html.contains("<title>Mathematics, drawn in white lines.")
+  expect html.contains("white lines")
+  expect html.contains("srcdoc=")
+  expect html.contains("x = 1, y = 2")
+  // a drawing is a house figure now: no card, a hairline frame, a caption
+  expect html.split("<figure class='hs-fig ").length() == 3
+  // the chrome is the house's page, drawn once, with its band and its tokens
+  expect html.contains("class='hs-band'")
+  expect html.contains("class='hs-top'")
+  expect html.contains("id='answers'")
+  expect html.split("--ground:#07080d").length() == 2
+  expect not html.contains("border-radius:18px")
+  expect not html.contains("--panel")
+  expect html.contains(".pl-live canvas")
+  // every figure names the call that drew it, and the page carries the hash
+  expect html.contains("pl_curve(&quot;sin(x)/x&quot;, -12, 12)")
+  expect html.contains("{{program_hash}}")
+  // the pen stops for a reader who asked for less motion
+  expect html.contains("prefers-reduced-motion: reduce){.pl-svg .pl-draw")
+}
+
+test "a refused graph says why instead of drawing an empty frame" {
+  design: Design = {page: "", problems: ["shape graph is not one of flow, cycle"]}
+  html: Text = mp_graph_frame(design.page, design.problems)
+  expect html.contains("Kosika refused to draw the graph")
+  expect not html.contains("srcdoc")
+}
+
