@@ -69,7 +69,7 @@ fn qz_moved(q: QzQuestion, k: Number) -> QzQuestion {
 fn qz_tidy(z: Quiz) -> Quiz {
   let cleaned = for q in z.questions { {..q, ask: q.ask.trim(), why: q.why.trim(), choices: for c in q.choices { c.trim() }, answer: q.answer.floor()} }
   let placed = for k in 0 until cleaned.length() { qz_moved(cleaned[k], k) }
-  let palette = if palette_names().contains(z.palette) { z.palette } else { "dark_matter" }
+  let palette = if palette_names().contains(z.palette) { z.palette } else { "chalk" }
   return {..z, title: z.title.trim(), palette: palette, questions: placed}
 }
 
@@ -211,10 +211,10 @@ model quizmaster {
 }
 
 fn qz_task() -> Text {
-  return "Write a short quiz that checks real understanding of what was asked about, for a university student. Give title (a few words), topic (the subject in two to five words), palette (one of " + palette_names().join(", ") + "; dark_matter unless another suits the subject) and questions: 4 or 5 of them, from simple to harder, each testing an idea rather than a word to remember. Each question has ask (one sentence), choices (3 or 4 short, plausible answers, all different), answer (which choice is right, counting from 0) and why (one sentence saying why that answer is right). Make the wrong choices the mistakes a learner really makes. Be correct."
+  return "Write a short quiz that checks real understanding of what was asked about, for a university student. Give title (a few words), topic (the subject in two to five words), palette (one of " + palette_names().join(", ") + "; chalk unless another suits the subject) and questions: 4 or 5 of them, from simple to harder, each testing an idea rather than a word to remember. Each question has ask (one sentence), choices (3 or 4 short, plausible answers, all different), answer (which choice is right, counting from 0) and why (one sentence saying why that answer is right). Make the wrong choices the mistakes a learner really makes. Be correct."
 }
 
-fn qz_none() -> Quiz { return {title: "", topic: "", palette: "dark_matter", questions: []} }
+fn qz_none() -> Quiz { return {title: "", topic: "", palette: "chalk", questions: []} }
 fn qz_kept(z: Quiz) -> Quiz { return z }
 fn qz_wrong(z: Quiz) -> Text { return qz_problems(z).join("; ") }
 fn qz_in(z: Quiz, palette: Text) -> Quiz { return if palette_names().contains(palette) { {..z, palette: palette} } else { z } }
@@ -240,7 +240,7 @@ workflow qz_again(ask: QzAsk, wrong: QzAsk, first: Quiz) -> Quiz {
 // ---------------------------------------------------------------- tests
 
 fn qz_sample() -> Quiz {
-  return {title: "Photosynthesis", topic: "plants", palette: "forest", questions: [
+  return {title: "Photosynthesis", topic: "plants", palette: "chalk", questions: [
     {ask: "What gas do leaves take in?", choices: ["Carbon dioxide", "Oxygen", "Nitrogen"], answer: 0, why: "Carbon is built into sugar."},
     {ask: "Where does it happen?", choices: ["Chloroplasts", "Roots", "Nucleus"], answer: 0, why: "Chlorophyll is in chloroplasts."},
     {ask: "What is released?", choices: ["Oxygen", "Methane", "Helium"], answer: 0, why: "Water is split, freeing oxygen."}
