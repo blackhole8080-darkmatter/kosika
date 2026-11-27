@@ -115,7 +115,7 @@ fn mp_picture() -> Picture {
 
 fn mp_request() -> Request {
   let photos: PartPhoto[] = []
-  return {ask: "the shape of kosika maths", structure: mp_structure(), picture: mp_picture(), palette: "dark_matter", photos: photos, backdrop: ""}
+  return {ask: "the shape of kosika maths", structure: mp_structure(), picture: mp_picture(), palette: "chalk", photos: photos, backdrop: ""}
 }
 
 // ------------------------------------------------------------------ the drawings
@@ -162,7 +162,6 @@ fn mp_figs() -> PlotCard[] {
 fn mp_css() -> Text {
   return "<style>"
     + ".pl-svg{display:block;width:100%;height:auto}"
-    + ".pl-live{position:relative;background:var(--ground)}"
     + ".pl-live canvas{display:block;width:100%;height:auto;aspect-ratio:960/640;cursor:grab;touch-action:none}"
     + ".pl-live canvas:active{cursor:grabbing}"
     + ".pl-live canvas:focus-visible{outline:1px solid var(--amber);outline-offset:-3px}"
@@ -246,7 +245,7 @@ fn mp_chips() -> Text {
 // depends on the reader's width, so the frame is fitted to the drawing after
 // it loads and again whenever the drawing reflows.
 fn mp_graph_script() -> Text {
-  return "<script>(()=>{const f=document.querySelector('.graph-frame iframe');if(!f)return;function fit(){try{const d=f.contentDocument;if(!d||!d.documentElement)return;const h=d.documentElement.scrollHeight;if(h>320)f.style.height=(h+2)+'px'}catch(e){}}f.addEventListener('load',()=>{fit();try{const d=f.contentDocument;if(d&&window.ResizeObserver)new ResizeObserver(fit).observe(d.documentElement)}catch(e){}setTimeout(fit,1400);setTimeout(fit,3600)});window.addEventListener('resize',fit)})();</script>"
+  return "<script>(()=>{const f=document.querySelector('.graph-frame iframe');if(!f)return;function fit(){try{const d=f.contentDocument;if(!d||!d.documentElement)return;const h=d.documentElement.scrollHeight;if(h>320)f.style.height=(h+2)+'px'}catch(e){}}f.addEventListener('load',()=>{fit();let d=null;try{d=f.contentDocument}catch(e){}if(d&&window.ResizeObserver)new ResizeObserver(fit).observe(d.documentElement);else window.addEventListener('resize',fit)})})();</script>"
 }
 
 fn mp_graph_frame(page: Text, problems: Text[]) -> Text {
