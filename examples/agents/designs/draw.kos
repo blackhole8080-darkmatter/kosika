@@ -41,7 +41,7 @@ record Look { part: Text icon: Text photo: Text }
 record Structure { title: Text summary: Text shape: Text figure: Text photo: Text parts: Part[] links: Link[] steps: Step[] marks: Mark[] = [] looks: Look[] = [] aspects: Text[] = [] }
 // A real photo of the thing, shown beside the drawing as a reference.
 record Picture { title: Text author: Text license: Text license_url: Text page_url: Text image: Text }
-// palette: the name of the colours to draw in (palette.kos); Dark Matter when unknown.
+// palette: the name of the colours to draw in (palette.kos); Chalk when unknown.
 // A real photo of one part, found for its look's words.
 record PartPhoto { part: Text picture: Picture }
 // backdrop: generative art (generative.kos) drawn faintly behind the cards, or empty.
@@ -1645,7 +1645,7 @@ fn draw_page(r: Request) -> Text {
   let proof = proof_of(s)
   let shown_photos = for ph in r.photos where not ph.picture.image.is_empty() and ids(s).contains(ph.part) { ph }
   let colours = palette_named(r.palette)
-  let palette_attr = if colours.name == "dark_matter" { "" } else { f" data-palette=\"{colours.name}\"" }
+  let palette_attr = if colours.name == "chalk" { "" } else { f" data-palette=\"{colours.name}\"" }
   let stamp = if proof.checked.is_empty() { "" } else { "<span class=\"stamp\">checked</span>" }
   let sentences = if golden { golden_steps(9).join("") } else { (for i in 0 until s.steps.length() { step_line(i, shown_ids(s, s.steps[i]), "", escaped(s.steps[i].text)) }).join("") }
   let think = f"<div class=\"think\" id=\"think\" data-lines=\"{quoted(thinking(s))}\" data-done=\"Done. Hover a step to mark it again.\"></div>"

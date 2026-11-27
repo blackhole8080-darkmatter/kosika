@@ -2,7 +2,7 @@
  "a": {
   "title": "Electricity and magnetism, drawn by Kosika",
   "summary": "A 6 volt battery drives current through a 4 ohm resistor, and a bar magnet's field runs from N to S.",
-  "palette": "dark_matter",
+  "palette": "chalk",
   "backdrop": "grid",
   "figures": [
    {

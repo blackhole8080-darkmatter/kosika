@@ -212,7 +212,7 @@ record GenFor { shape: Text palette: Text title: Text }
 
 fn gen_for(f: GenFor) -> GenRecipe {
   let piece = if ["cycle", "orbit", "hub", "nested"].contains(f.shape) { "orbits" } else if ["tree", "mindmap", "containers"].contains(f.shape) { "tree" } else if ["flow", "sequence", "graph"].contains(f.shape) { "flow" } else if f.shape == "timeline" or f.shape == "layers" { "waves" } else { "bloom" }
-  let palette = if palette_names().contains(f.palette) { f.palette } else { "dark_matter" }
+  let palette = if palette_names().contains(f.palette) { f.palette } else { "chalk" }
   var seed = 7
   for c in f.title.lower().chars() { seed = (seed * 31 + "abcdefghijklmnopqrstuvwxyz".index_of(c).or(13)) % 99991 }
   return {piece: piece, palette: palette, mood: "calm", seed: seed, density: 0.45, title: f.title}
@@ -227,16 +227,16 @@ workflow gen_backdrop(f: GenFor) -> GenArt {
 // ---------------------------------------------------------------- the artist
 
 fn gen_task() -> Text {
-  return "You are an artist choosing a moving, abstract piece of generative art that suits what someone asked for. Give piece (one of bloom: seeds spiralling out by the golden angle, like a sunflower or a galaxy of points; flow: lines streaming through a field, like wind, water, thought or energy; waves: layered waves drifting, like sea, sound or calm; tree: a tree growing branch by branch, like growth, family, knowledge or nature; orbits: bodies circling a centre, like space, atoms, time or a system), palette (one of dark_matter, aurora, ocean, ember, forest, paper, print, clear, chosen for the mood: ocean for water, ember for fire and energy, forest for nature, aurora for night skies and dreams, dark_matter for space and thought), mood (calm or lively), seed (any whole number from 1 to 99999, to vary the piece), density (from 0 to 1: how full the piece is) and title (a short, evocative title of 2 to 5 words)."
+  return "You are an artist choosing a moving, abstract piece of generative art that suits what someone asked for. Give piece (one of bloom: seeds spiralling out by the golden angle, like a sunflower or a galaxy of points; flow: lines streaming through a field, like wind, water, thought or energy; waves: layered waves drifting, like sea, sound or calm; tree: a tree growing branch by branch, like growth, family, knowledge or nature; orbits: bodies circling a centre, like space, atoms, time or a system), palette (one of " + palette_names().join(", ") + ", chosen for the mood: chalk for space, thought and night skies, paper for daylight and print, graphite for a product shot, signal for an interface), mood (calm or lively), seed (any whole number from 1 to 99999, to vary the piece), density (from 0 to 1: how full the piece is) and title (a short, evocative title of 2 to 5 words)."
 }
 
-fn gen_fallback() -> GenRecipe { return {piece: "bloom", palette: "dark_matter", mood: "calm", seed: 137, density: 0.6, title: "Golden Bloom"} }
+fn gen_fallback() -> GenRecipe { return {piece: "bloom", palette: "chalk", mood: "calm", seed: 137, density: 0.6, title: "Golden Bloom"} }
 
 // What the artist chose, with anything out of range brought back in, so
 // a slip never stops the piece from being drawn.
 fn gen_fixed(r: GenRecipe) -> GenRecipe {
   let piece = if gen_pieces().contains(r.piece) { r.piece } else { "bloom" }
-  let palette = if palette_names().contains(r.palette) { r.palette } else { "dark_matter" }
+  let palette = if palette_names().contains(r.palette) { r.palette } else { "chalk" }
   let mood = if gen_moods().contains(r.mood) { r.mood } else { "calm" }
   let title = if r.title.trim().is_empty() { "Untitled" } else { r.title.trim().slice(0, r.title.trim().length().min(48)) }
   return {piece: piece, palette: palette, mood: mood, seed: r.seed.max(0).min(100000).floor(), density: r.density.max(0).min(1), title: title}
@@ -281,10 +281,10 @@ test "a slip by the artist is brought back in range" {
 }
 
 test "a drawing's backdrop echoes its kind and keeps its palette" {
-  expect gen_for({shape: "cycle", palette: "ocean", title: "The water cycle"}).piece == "orbits"
-  expect gen_for({shape: "mindmap", palette: "neon", title: "t"}).palette == "dark_matter"
-  expect gen_for({shape: "flow", palette: "ember", title: "Jet engine"}).seed == gen_for({shape: "flow", palette: "ember", title: "Jet engine"}).seed
-  expect gen_problems(gen_for({shape: "compare", palette: "aurora", title: "x"})).is_empty()
+  expect gen_for({shape: "cycle", palette: "graphite", title: "The water cycle"}).piece == "orbits"
+  expect gen_for({shape: "mindmap", palette: "neon", title: "t"}).palette == "chalk"
+  expect gen_for({shape: "flow", palette: "paper", title: "Jet engine"}).seed == gen_for({shape: "flow", palette: "paper", title: "Jet engine"}).seed
+  expect gen_problems(gen_for({shape: "compare", palette: "chalk", title: "x"})).is_empty()
 }
 
 test "the golden angle places the seeds of a bloom" {

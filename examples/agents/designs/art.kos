@@ -9,7 +9,7 @@
 //       --model-protocol openai --max-output-tokens 8000
 //
 // where art.json holds {"a": {...an Art...}} and ask.json holds
-// {"ask": {"text": "how does the moon go round the earth", "palette": "aurora"}}
+// {"ask": {"text": "how does the moon go round the earth", "palette": "chalk"}}
 // (palette may be empty). The result's svg is the picture alone: put it in
 // any page with art_style() and art_script() (or the page's own copy of
 // them) and it follows that page's palette, html[data-palette].
@@ -125,7 +125,7 @@ fn art_tidy(a: Art) -> Art {
   let motions = for m in a.motions { {..m, what: m.what.trim().lower(), kind: m.kind.trim().lower(), around: m.around.trim().lower(), seconds: m.seconds.max(0), delay: m.delay.max(0)} }
   let kept = art_one_path(motions)
   let beats = for b in a.beats { {..b, text: b.text.trim(), shows: for s in b.shows { s.trim().lower() }} }
-  let palette = if palette_names().contains(a.palette) { a.palette } else { "dark_matter" }
+  let palette = if palette_names().contains(a.palette) { a.palette } else { "chalk" }
   let backdrop = if art_backdrops().contains(a.backdrop.trim().lower()) { a.backdrop.trim().lower() } else { "plain" }
   return {..a, palette: palette, backdrop: backdrop, figures: figures, motions: kept, beats: beats}
 }
@@ -826,14 +826,14 @@ model illustrator {
 
 fn art_task() -> Text {
   let names = palette_names().join(", ")
-  return "You plan a small, calm, animated illustration that explains what was asked, in the flat, minimal style of a good science explainer: few shapes, big and clear, lots of space. Do not draw: describe it as data. The picture is a grid 100 wide and 60 tall; x runs right, y runs down; keep everything 4 units from the edges and the main subject near the middle. Give title (a short heading), summary (one plain sentence), palette (one of " + names + "; dark_matter unless another suits the subject: ocean for water, forest for plants, ember for fire or heat, aurora for space), backdrop (what Kosika draws behind: night for space or the night sky, sky for weather and the outdoors by day, sea for the ocean, land for landscapes and plants, grid for machines, circuits and mathematics, plain otherwise), figures, motions and beats. Each figure has id (a short lowercase word), kind, x, y, w, h, count, hue, label and points; give every field, using 0, empty text or [] where a field does not apply. Kinds: circle (x, y centre, w radius), ring (an outline circle, x, y, w radius), rect (x, y centre, w width, h height), blob (a soft closed shape through points), drop (a water drop, x, y, w size), sun (x, y, w radius, count rays), cloud (x, y, w size), polygon (x, y, w radius, count corners), star (x, y, w radius, count points), gear (x, y, w radius, count teeth; gears whose teeth touch, centres about 0.9 times the sum of their radii apart, are turned by each other), rainbow (x, y the middle of its base, w its radius: seven spectral bands in the right order, red outside; put the sun behind the viewer, on the other side from the rainbow), spiral (a golden spiral: x, y centre, w outer radius, count turns, h its turn in degrees: two spirals with h 0 and 180 make a two-armed galaxy), line, curve and arrow (through points: x1, y1, x2, y2 ...), wave (starts at x, y; w long; h tall; count crests), text (label at x, y; w letter size about 2.5). Size things generously but keep each round figure, its rays included, inside the grid. hue: 0 to 5 picks one of the palette's six colours, 6 the quiet line colour; give related things the same hue. label: one to three words naming the figure, or empty. Motions, each with what (a figure id), kind, around, seconds and delay: orbit (goes round the figure named in around; seconds 0 lets Kosika time it by Kepler's law), travel (moves along the line, curve, arrow or wave named in around), spin, pulse, float, sway, blink, rise (drifts up and fades, like vapour), fall (drops and fades, like rain), flow (dashes run along a line, curve, arrow, wave or ring: a current, a signal), draw (a line drawing itself). Use 2 to 10 motions, only where motion explains something; give several copies of a small figure different delays so they do not move together. beats: 3 to 5 short sentences, each under 22 words, in the order to read them, each with shows: the ids of the figures it is about. Make it true: positions, sizes and motions should match the real thing."
+  return "You plan a small, calm, animated illustration that explains what was asked, in the flat, minimal style of a good science explainer: few shapes, big and clear, lots of space. Do not draw: describe it as data. The picture is a grid 100 wide and 60 tall; x runs right, y runs down; keep everything 4 units from the edges and the main subject near the middle. Give title (a short heading), summary (one plain sentence), palette (one of " + names + "; chalk unless another suits the subject: paper for daylight and print, graphite for a product shot, signal for an interface), backdrop (what Kosika draws behind: night for space or the night sky, sky for weather and the outdoors by day, sea for the ocean, land for landscapes and plants, grid for machines, circuits and mathematics, plain otherwise), figures, motions and beats. Each figure has id (a short lowercase word), kind, x, y, w, h, count, hue, label and points; give every field, using 0, empty text or [] where a field does not apply. Kinds: circle (x, y centre, w radius), ring (an outline circle, x, y, w radius), rect (x, y centre, w width, h height), blob (a soft closed shape through points), drop (a water drop, x, y, w size), sun (x, y, w radius, count rays), cloud (x, y, w size), polygon (x, y, w radius, count corners), star (x, y, w radius, count points), gear (x, y, w radius, count teeth; gears whose teeth touch, centres about 0.9 times the sum of their radii apart, are turned by each other), rainbow (x, y the middle of its base, w its radius: seven spectral bands in the right order, red outside; put the sun behind the viewer, on the other side from the rainbow), spiral (a golden spiral: x, y centre, w outer radius, count turns, h its turn in degrees: two spirals with h 0 and 180 make a two-armed galaxy), line, curve and arrow (through points: x1, y1, x2, y2 ...), wave (starts at x, y; w long; h tall; count crests), text (label at x, y; w letter size about 2.5). Size things generously but keep each round figure, its rays included, inside the grid. hue: 0 to 5 picks one of the palette's six colours, 6 the quiet line colour; give related things the same hue. label: one to three words naming the figure, or empty. Motions, each with what (a figure id), kind, around, seconds and delay: orbit (goes round the figure named in around; seconds 0 lets Kosika time it by Kepler's law), travel (moves along the line, curve, arrow or wave named in around), spin, pulse, float, sway, blink, rise (drifts up and fades, like vapour), fall (drops and fades, like rain), flow (dashes run along a line, curve, arrow, wave or ring: a current, a signal), draw (a line drawing itself). Use 2 to 10 motions, only where motion explains something; give several copies of a small figure different delays so they do not move together. beats: 3 to 5 short sentences, each under 22 words, in the order to read them, each with shows: the ids of the figures it is about. Make it true: positions, sizes and motions should match the real thing."
 }
 
 fn art_in(a: Art, palette: Text) -> Art {
   return if palette_names().contains(palette) { {..a, palette: palette} } else { a }
 }
 
-fn art_none() -> Art { return {title: "", summary: "", palette: "dark_matter", backdrop: "plain", figures: [], motions: [], beats: []} }
+fn art_none() -> Art { return {title: "", summary: "", palette: "chalk", backdrop: "plain", figures: [], motions: [], beats: []} }
 fn art_kept(a: Art) -> Art { return a }
 fn art_wrong(a: Art) -> Text { return art_problems(a).join("; ") }
 
@@ -862,7 +862,7 @@ fn art_fig(id: Text, kind: Text, x: Number, y: Number, w: Number) -> Figure {
 }
 
 fn art_sample() -> Art {
-  return {title: "The Moon goes round the Earth", summary: "s", palette: "aurora", backdrop: "night", figures: [
+  return {title: "The Moon goes round the Earth", summary: "s", palette: "chalk", backdrop: "night", figures: [
     art_fig("sun", "sun", 50, 30, 7), art_fig("earth", "circle", 66, 30, 3), art_fig("moon", "circle", 71, 30, 1.2)
   ], motions: [
     {what: "earth", kind: "orbit", around: "sun", seconds: 0, delay: 0},
@@ -895,7 +895,7 @@ test "the problems name what is wrong" {
 
 test "Kosika tidies what it can settle itself" {
   t = art_tidy({..art_sample(), palette: "neon", figures: [{..art_fig(" Sun ", "SUN", 14, 30, 7), hue: 9}]})
-  expect t.palette == "dark_matter"
+  expect t.palette == "chalk"
   expect t.figures[0].id == "sun"
   expect t.figures[0].hue == 2
   expect t.figures[0].count == 12

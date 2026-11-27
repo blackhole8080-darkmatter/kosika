@@ -2,7 +2,7 @@
  "a": {
   "title": "Why a longer pendulum swings slower",
   "summary": "Kosika times each swing from its length: T = 2π√(L/g).",
-  "palette": "dark_matter",
+  "palette": "chalk",
   "backdrop": "grid",
   "figures": [
    {

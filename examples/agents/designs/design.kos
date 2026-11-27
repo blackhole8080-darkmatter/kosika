@@ -112,7 +112,7 @@ fn dz_beats(a: Art) -> Text {
 
 fn dz_palette(asked: Text, chosen: Text) -> Text {
   if palette_names().contains(asked.trim().lower()) { return asked.trim().lower() }
-  return if palette_names().contains(chosen) { chosen } else { "dark_matter" }
+  return if palette_names().contains(chosen) { chosen } else { "chalk" }
 }
 
 fn dz_from_illustration(ask: DzAsk, r: ArtPage) -> DzResult {
@@ -314,18 +314,18 @@ test "Kosika chooses the way of drawing by the words of the ask" {
 
 test "an embed carries its own colours and stays inside itself" {
   css = dz_scoped_palettes()
-  expect css.contains(".kd[data-palette=\"ocean\"]")
+  expect css.contains(".kd[data-palette=\"graphite\"]")
   expect not css.contains("html[")
-  e = dz_wrap("art", "site", "ocean", "Sea <calm>", "<svg></svg>", "")
-  expect e.starts_with("<div class=\"kd kd-art\" data-palette=\"ocean\" data-place=\"site\">")
+  e = dz_wrap("art", "site", "paper", "Sea <calm>", "<svg></svg>", "")
+  expect e.starts_with("<div class=\"kd kd-art\" data-palette=\"paper\" data-place=\"site\">")
   expect e.contains("Sea &lt;calm&gt;")
-  expect not dz_wrap("art", "agent", "ocean", "Sea", "<svg></svg>", "").contains("class=\"kd-title\"")
+  expect not dz_wrap("art", "agent", "paper", "Sea", "<svg></svg>", "").contains("class=\"kd-title\"")
 }
 
-test "an asked palette wins, then the drawing's own, then Dark Matter" {
-  expect dz_palette("Forest", "ocean") == "forest"
-  expect dz_palette("", "ocean") == "ocean"
-  expect dz_palette("neon", "neon") == "dark_matter"
+test "an asked palette wins, then the drawing's own, then Chalk" {
+  expect dz_palette("Graphite", "paper") == "graphite"
+  expect dz_palette("", "paper") == "paper"
+  expect dz_palette("neon", "neon") == "chalk"
 }
 
 test "the moving picture is tied to the diagram step it shows" {

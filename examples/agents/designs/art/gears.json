@@ -2,7 +2,7 @@
  "a": {
   "title": "How gears trade speed for force",
   "summary": "A small gear turning a big one: the big one turns slower, but with more force.",
-  "palette": "dark_matter",
+  "palette": "chalk",
   "backdrop": "grid",
   "figures": [
    {

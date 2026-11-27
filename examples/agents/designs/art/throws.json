@@ -2,7 +2,7 @@
  "a": {
   "title": "How far a ball flies at 45 degrees",
   "summary": "Kosika works out each throw from the laws of motion: the speed that lands it, and the time in the air.",
-  "palette": "ember",
+  "palette": "chalk",
   "backdrop": "land",
   "figures": [
    {
