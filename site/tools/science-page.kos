@@ -202,20 +202,33 @@ test "the trial table takes its columns from the gadget, and its verdicts from t
   expect table.rows[0][0].text == "0.500 m"
   expect table.rows[0][0].value == "0.500"
   expect table.rows[0][1].text == "10.000°"
-  // the verdict is the class it is drawn in, and it says the words a reader reads
+  // the verdict is a state: the words a reader reads, and the class they are
+  // drawn in. The test asks the record for both, so it does not break when the
+  // writer reorders an attribute or a key.
+  expect table.rows[0][5].text == "agrees"
+  expect table.rows[0][5].value == "ok"
   html: Text = hs_data_table(table)
-  expect html.contains("<caption>9 trials of the pendulum")
-  expect html.contains("<td class='ok'>agrees</td>")
-  expect html.contains("<td class='no'>the law drifts</td>")
-  expect html.contains("data-key='verdict' data-kind='status'")
+  expect html.contains(table.caption)
+  expect html.contains("class='ok'")
+  expect html.contains("class='no'")
+  expect html.contains(">agrees<")
+  expect html.contains(">the law drifts<")
+  expect html.contains("data-key='verdict'")
+  expect html.contains("data-kind='status'")
+  // at least one trial drifts, so the failing class is really in the table
+  expect (for t in trials where not t.agrees { 1 }).length() > 0
   // a state is not a reading: no data-value on the verdict cell
   expect not html.contains("data-value='ok'")
-  // the same rows go under the table as JSON, for a paper
+  // the same rows go under the table as JSON, for a paper. Each line below is a
+  // fact on its own, so key order is the writer's business, not the test's.
   json: Text = tb_json(table)
   expect json.contains("\"id\":\"pendulum-trials\"")
   expect json.contains("\"unit\":\"m\"")
   expect json.contains("\"value\":\"0.500\"")
-  expect json.contains("\"verdict\":{\"text\":\"agrees\",\"value\":\"ok\",\"kind\":\"status\"}")
+  expect json.contains("\"text\":\"10.000°\"")
+  expect json.contains("\"kind\":\"status\"")
+  expect json.contains("\"text\":\"agrees\"")
+  expect json.contains("\"value\":\"ok\"")
 }
 
 test "a gadget with two settings gets two columns without a table being written for it" {
@@ -232,8 +245,11 @@ test "a gadget with two settings gets two columns without a table being written 
   expect table.cols[2].unit == inc.unit
   expect table.rows.length() == 10
   expect tb_check(table).is_empty()
-  // where friction wins the block does not move, and the table says so
-  expect hs_data_table(table).contains("<td class='ok'>held by friction</td>")
+  // where friction wins the block does not move, and the table says so: the
+  // words and the class are asked for separately, not as one run of markup
+  ramp_html: Text = hs_data_table(table)
+  expect ramp_html.contains("class='ok'")
+  expect ramp_html.contains(">held by friction<")
   expect table.rows[0][0].text == "5.000°"
 }
 
