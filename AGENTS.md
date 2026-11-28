@@ -1,11 +1,9 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **kosika** (21568 symbols, 51753 relationships, 747 execution flows).
+This project is indexed by GitNexus as **kosika**.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
->
-> **npm 12 — do not use `@latest`.** `npx`/`npm exec` on `gitnexus@latest` dies before the CLI starts (`npm error Invalid Version:`), while a pinned spec resolves fine. Install a pinned version once: `npm i -g gitnexus@1.6.12` (user-level prefix, no admin) — that also satisfies the runner's preferred path, a global `gitnexus` on PATH, so hooks and `node .gitnexus/run.cjs` stop shelling out to npx at all.
 
 ## Always Do
 
@@ -47,6 +45,8 @@ This project is indexed by GitNexus as **kosika** (21568 symbols, 51753 relation
 
 > **Bootstrap GitNexus:** pin it — `npm i -g gitnexus@1.6.12`. npm 12 crashes on
 > `gitnexus@latest`; the reason is under *Bootstrapping GitNexus on npm 12* below.
+>
+> **Scale:** ≈21.6k graph nodes, 51.8k edges, 747 flows — `gitnexus status` has live figures.
 
 ## Kosika and the graph
 
