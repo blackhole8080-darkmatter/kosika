@@ -313,7 +313,7 @@ fn sc_style() -> Text {
 }
 
 fn sc_page(ask: Text, b: ScBalanced, title: Text, palette: Text) -> Text {
-  let p = if palette_names().contains(palette) { palette } else { "dark_matter" }
+  let p = if palette_names().contains(palette) { palette } else { "chalk" }
   return f"<!doctype html><html lang=\"en\" data-palette=\"{p}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{sc_esc(title)}</title><style>{palettes_css()}body{{margin:0;background:var(--bg)}}main{{max-width:900px;margin:0 auto;padding:28px 16px 48px}}.ask{{color:var(--soft);font:14px system-ui,sans-serif;margin:0 0 6px}}{sc_style()}</style></head><body><main><p class=\"ask\">{sc_esc(ask)}</p>{sc_card(b, title)}</main></body></html>"
 }
 

@@ -1,0 +1,103 @@
+// Build site/science.html: Kosika Science, computed and drawn by Kosika.
+//
+//   python site/tools/build-science.py
+//
+// which runs
+//
+//   python -m kosika.cli run site/tools/science-page.kos \
+//       --max-function-calls 1000000 --result-json <file>
+//
+// and writes the page this program returns. Nothing on the page is typed in:
+// the law is one expression std/math.kos reads and works, the charts and the
+// notebook are std/science_lab.kos's own output, the 3D apparatus is
+// std/software.kos's bench, and the formula card and try-it lab on the
+// chalkboard are std/designs.kos's. No model is asked anything.
+
+import "std/science_lab.kos"
+import "std/software.kos"
+import "std/designs.kos"
+import "std/house.kos"
+
+export [SpPage, sp_lengths, sp_angles, sp_trials, sp_row, sp_css, sp_page]
+
+record SpPage { page: Text trials: Number sweeps: Number }
+
+fn sp_lengths() -> Number[] { return [0.5, 1.0, 1.4, 2.0] }
+
+fn sp_angles() -> Number[] { return [5.0, 15.0, 30.0, 45.0, 60.0] }
+
+// The nine trials the page shows: four lengths at ten degrees, then the same
+// 1.4 m pendulum up five angles.
+fn sp_trials() -> SxTrial[] {
+  let by_length = sx_sweep(sp_lengths(), 10.0)
+  let by_angle = sx_drift(1.4, sp_angles())
+  return by_length.trials.concat(by_angle.trials)
+}
+
+fn sp_row(t: SxTrial) -> Text {
+  let tone = if t.agrees { "ok" } else { "no" }
+  let said = if t.agrees { "agrees" } else { "the law drifts" }
+  return "<tr><td>" + t.length.to_fixed(3) + " m</td><td>" + t.angle.to_fixed(0) + "&#176;</td><td>" + t.predicted.to_fixed(4) + " s</td><td>" + t.measured.to_fixed(4) + " s</td><td>" + t.drift.to_fixed(2) + "%</td><td class='" + tone + "'>" + said + "</td></tr>"
+}
+
+// The house tokens the design plates expect, and the few classes this page
+// adds: the law set large, the notebook's rule, and its badge.
+fn sp_css() -> Text {
+  return ":root{--soft:var(--dim);--gold:var(--amber);--ok:#7fe3c0;--bad:#ff6b7f}"
+    + ".sp-law{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);padding:clamp(18px,3vw,34px);margin:0 0 26px}"
+    + ".sp-law math{font-family:'Cambria Math','STIX Two Math','Latin Modern Math',math;color:var(--ink);font-size:clamp(1.4em,2.6vw,2.1em)}"
+    + ".sp-law mn{color:var(--amber)}"
+    + ".sp-pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0 0;padding:16px 18px;border:1px solid var(--line);color:var(--soft);font:12.5px/1.75 ui-monospace,Consolas,monospace}"
+    + ".sp-badge{display:inline-block;border:1px solid var(--line);padding:5px 12px;color:var(--ok);font:10px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase}"
+    + ".sp-col{display:flex;flex-direction:column;gap:clamp(18px,2.6vw,36px);min-width:0}"
+    + ".sp-chalk{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}"
+    + "@media (max-width:900px){.sp-chalk{grid-template-columns:1fr}}"
+    + ".sp-chalk select{background:transparent;border:1px solid var(--line);color:var(--ink);padding:6px 8px;font:12.5px ui-monospace,Consolas,monospace}"
+    + ".sp-chalk .kc-card{border:1px solid var(--line);padding:16px}"
+    + ".sp-chalk .kf-work{display:block}"
+    + ".sp-chalk .kf-plot{width:100%;max-width:440px;margin:10px auto 0}"
+    + ".sp-chalk .kc-label{color:var(--faint);font:10px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase}"
+    + "td.ok{color:var(--ok)}td.no{color:var(--amber)}"
+}
+
+fn sp_page() -> SpPage {
+  let trials = sp_trials()
+  let by_length = sx_sweep(sp_lengths(), 10.0)
+  let by_angle = sx_drift(1.4, sp_angles())
+  let notebook = sx_notebook(trials)
+  let replay = sx_replay(notebook)
+  let bench = sw_pendulum_bench(1.4, 30.0)
+  let rows = for t in trials { sp_row(t) }
+  let law = "<div class='sp-law'><math display='block'><mrow><mi>T</mi><mo>=</mo>" + sx_law_mathml() + "</mrow></math></div>"
+  let angle_card = hs_figure({ media: sx_plot(by_angle), kind: "std/science_lab.kos", title: "The law drifts as the swing grows", about: "One 1.4 m pendulum at five angles: the law is the ringed line, the swing the amber line. The gap opening between them is the amplitude correction.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_drift(1.4, [5, 15, 30, 45, 60]))", flag: "", cls: "" })
+  let length_card = hs_figure({ media: sx_plot(by_length), kind: "std/science_lab.kos", title: "Length: the law holds", about: "Four lengths at ten degrees, where the law is good to two parts in a thousand. The rings sit on the amber points: the agreement is drawn, not asserted.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_sweep([0.5, 1, 1.4, 2], 10))", flag: "", cls: "" })
+  // The chrome is std/house.kos's: this page supplies its nav, the band under
+  // the hero, and four sections. It cannot drift from the rest of the site.
+  let links = [hs_link("Designs", "designs.html"), hs_link("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link_go("Science", "science.html")]
+  let band = hs_band(by_angle.agrees.to_text() + " of " + by_angle.trials.length().to_text() + " angles hold · " + replay.rows.length().to_text() + " notebook lines replay", "The law is one expression std/math.kos works, the swing is the motion std/software.kos steps, and the notebook is std/science_lab.kos's own text. No model was asked anything, so rebuilding the page gives the same numbers.")
+  let law_sec = hs_section_named("law", "01", "Kosika Maths", "The law, computed", "· one expression, worked", "2 pi sqrt(L/g) is read by std/math.kos as an expression and evaluated for each length. The formula above the table is that same expression, typeset, so the page cannot show one law and measure another.", law + hs_table(["length", "let go at", "the law", "the swing", "drift", "verdict"], rows))
+  // The bench is its own plate -- std/software.kos captions it, lists its
+  // readings and passes its checks -- so it goes in beside the two charts rather
+  // than inside a figure that would say all of that a second time.
+  let bench_body = sw_bench_html(bench) + "<p class='hs-call'>std/software.kos: sw_pendulum_bench(1.4, 30)</p>"
+  let pair = "<div class='hs-figs hs-figs--2'><div class='sp-col'>" + bench_body + "</div><div class='sp-col'>" + angle_card + length_card + "</div></div>"
+  let sweep_sec = hs_section_named("apparatus", "02", "Kosika Science", "The bench, and the charts beside it", "· the apparatus and its measurement", "The plate on the left is the model std/software.kos builds from parts and steps through the law, at the angle its trial was let go at; the readings under it are the bench's own, and its checks pass. The two charts beside it are the same apparatus measured: the angle swept upward, then the length swept across.", pair)
+  let chalk_sec = hs_section_named("chalkboard", "03", "Kosika Designs", "The chalkboard", "· the formula, its units, and a lab to try", "std/designs.kos draws this from the same reading: each symbol named with its unit, the units checked by std/science_units.kos, one worked example with the numbers put in, and a pendulum you can set to any length and any world.", "<div class='sp-chalk'>" + dz_formula_card(dz_formula_for("the period of a pendulum")) + dz_lab("the period of a pendulum") + "</div>")
+  let note_sec = hs_section_named("notebook", "04", "The notebook", "Replayed to four decimals", "· or the line named", "The entry below is the lab's own text, written when the trials were run. Replaying it re-measures every line and checks the predicted period, the measured period and the drift.", "<p><span class='sp-badge'>" + replay.rows.length().to_text() + " lines · " + (if replay.same { "all replay to the same numbers" } else { "a line no longer holds" }) + "</span></p><pre class='sp-pre'>" + hs_esc(notebook) + "</pre>")
+  return { page: hs_page({
+    kicker: "Kosika Science · the first vertical",
+    title: "The pendulum",
+    soft: "checked",
+    lead: "One apparatus and three ways of knowing it: a law Kosika's maths works, a swing Kosika's software steps, and a notebook Kosika replays. A pendulum, because its law is small enough to check by hand and its error is the interesting part.",
+    meta: "9 trials · 2 sweeps · 1 notebook",
+    metaNote: "no model asked · rebuild and the numbers are identical",
+    links: links,
+    sections: [band, law_sec, sweep_sec, chalk_sec, note_sec],
+    scripts: sw_style() + "<style>" + sp_css() + dz_formula_style() + dz_lab_style() + "</style>" + sw_viewer_js(),
+    foot: "Computed and drawn by <code>site/tools/science-page.kos</code> through <code>std/math.kos</code>, <code>std/software.kos</code>, <code>std/designs.kos</code> and <code>std/science_lab.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything."
+  }), trials: trials.length(), sweeps: 2 }
+}
+
+workflow main() -> SpPage {
+  made = sp_page()
+}

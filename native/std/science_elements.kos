@@ -206,7 +206,7 @@ fn se_script() -> Text {
 fn se_page(ask: Text, z: Number, palette: Text) -> Text {
   let all = for k in 1 until 119 { se_element(k) }
   let data = "window.SE_DATA=[" + (for e in all { se_data_row(e) }).join(",") + "];window.SE_FAMILIES=[" + (for f in se_families() { "\"" + f + "\"" }).join(",") + "];window.SE_START=" + z.max(1).to_text() + ";"
-  let p = if palette_names().contains(palette) { palette } else { "dark_matter" }
+  let p = if palette_names().contains(palette) { palette } else { "chalk" }
   return f"<!doctype html><html lang=\"en\" data-palette=\"{p}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>The periodic table</title><style>{palettes_css()}body{{margin:0;background:var(--bg)}}main{{max-width:1320px;margin:0 auto;padding:24px 16px 48px}}.se-head span{{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}}.se-head h2{{margin:4px 0 4px;font-size:28px;font-weight:850;letter-spacing:-.02em;color:var(--ink);font-family:Figtree,system-ui,sans-serif}}.se-head p{{margin:0 0 16px;color:var(--soft);font:14px system-ui,sans-serif}}{se_style()}</style></head><body><main class=\"se\"><div class=\"se-head\"><span>Kosika Science &#183; the elements</span><h2>The periodic table</h2><p>{se_esc(ask)}</p></div><div class=\"se-wrap\"><div>{se_table(all)}</div><div class=\"se-card\" id=\"se-card\"></div></div></main><script>{data}{se_script()}</script></body></html>"
 }
 

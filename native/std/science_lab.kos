@@ -1,0 +1,359 @@
+// Kosika Science, the lab: a gadget, a trial, and the notebook that holds it.
+//
+//   import "std/science_lab.kos"
+//
+//   sx_pendulum(1.4, 5)           one trial: the period the law predicts, the
+//                                 period the swing measures, and the percent
+//                                 the law drifts at that angle
+//   sx_sweep([0.5, 1, 2], 10)     the same trial down a range of lengths
+//   sx_drift(1.4, [5, 30, 60])    the same trial up a range of angles
+//   sx_plot(sweep)                the trials as a chart, the law beside the swing
+//   sx_notebook(trials)           the trials as a notebook entry, one per line
+//   sx_replay(text)               that entry asked again: every number, or the
+//                                 line whose number no longer holds
+//   sx_law()                      the law as one expression for std/math.kos
+//   sx_law_value(1.4)             that expression worked: the period it gives
+//   sx_law_mathml()               the same expression typeset, for a page
+//
+// A gadget is simulated. The period is the law itself, T = 2 pi sqrt(L/g),
+// read and worked by std/math.kos; the swing is the motion the bench in
+// std/software.kos steps, so the two numbers speak of one apparatus.
+// No model is asked anything, so a notebook replays to the same figures on any
+// computer.
+
+import "math.kos"
+import "software.kos"
+
+export [SxTrial, SxSweep, SxReplayRow, SxReplay, sx_gravity, sx_tolerance, sx_law,
+  sx_law_value, sx_law_mathml, sx_pendulum, sx_sweep, sx_drift, sx_plot, sx_notebook, sx_replay]
+
+//: The pull of gravity the lab works with, m/s^2.
+fn sx_gravity() -> Number { return 9.81 }
+
+//: The drift, as a percent of the period, that the small-angle law may show
+//: before a trial is a disagreement rather than a measurement.
+fn sx_tolerance() -> Number { return 0.5 }
+
+//: One trial: what the gadget was set to, the period the law predicts, the
+//: period the swing measures, and the percent by which they differ.
+record SxTrial {
+  key: Text
+  length: Number
+  angle: Number
+  gravity: Number
+  predicted: Number
+  measured: Number
+  drift: Number
+  tolerance: Number
+  agrees: Bool
+}
+
+//: Trials across one setting, and the chart that shows them.
+record SxSweep {
+  key: Text
+  axis: Text
+  trials: SxTrial[]
+  agrees: Number
+  worst: Number
+  plot: Text
+}
+
+//: One line of a notebook, run again: the period it recorded, the period the
+//: same swing measures now, whether every number on the line still holds to
+//: four decimal places, and which of them no longer do.
+record SxReplayRow { line: Number length: Number angle: Number recorded: Number again: Number same: Bool wrong: Text }
+
+//: The notebook replayed. `same` is true when every line still holds.
+record SxReplay { rows: SxReplayRow[] same: Bool }
+
+// A number kept to four decimal places, the precision a notebook writes.
+fn sx_round4(v: Number) -> Number { return (v * 10000).round() / 10000 }
+
+// ---------------------------------------------------------------- the law
+
+// The law itself, as one expression std/math.kos reads: the period of a small
+// swing, 2 pi sqrt(L/g). The trial, the chart's caption and the page all quote
+// this one expression, so the number beside the bench and the formula above it
+// cannot drift apart.
+fn sx_law() -> Text[] {
+  let read = parse("2 pi sqrt(L/g)")
+  if read.error.is_empty() { return read.expr }
+  // the reader refuses nothing here, but a law it could not read is still a
+  // law and not a zero: the same expression, written plainly
+  return mul(mul(num(2), x("pi")), pow(div(x("L"), x("g")), num(0.5)))
+}
+
+// The period that expression gives for a length, in seconds, worked by
+// std/math.kos with the lab's own gravity.
+fn sx_law_value(length: Number) -> Number {
+  return sx_round4(at(sx_law(), ["L", "g"], [length, sx_gravity()]))
+}
+
+// The same expression typeset as MathML, for a page.
+fn sx_law_mathml() -> Text {
+  return to_mathml(sx_law())
+}
+
+fn sx_min(xs: Number[], fallback: Number) -> Number {
+  if xs.is_empty() { return fallback }
+  var m = xs[0]
+  for x in xs { if x < m { m = x } }
+  return m
+}
+
+fn sx_max(xs: Number[], fallback: Number) -> Number {
+  if xs.is_empty() { return fallback }
+  var m = xs[0]
+  for x in xs { if x > m { m = x } }
+  return m
+}
+
+// ---------------------------------------------------------------- the trial
+
+// One pendulum, let go at `angle` degrees: the period the law predicts, and
+// the period the integrated swing measures over six of its cycles.
+fn sx_pendulum(length: Number, angle: Number) -> SxTrial {
+  let g = sx_gravity()
+  if length <= 0 or angle <= 0 {
+    return { key: "pendulum", length: sx_round4(length), angle: sx_round4(angle), gravity: g, predicted: 0, measured: 0, drift: 0, tolerance: sx_tolerance(), agrees: false }
+  }
+  let predicted = sx_law_value(length)
+  let measured = sx_round4(sw_pendulum_measured(length, angle, g, predicted * 6))
+  let drift = if predicted > 0 { sx_round4((measured - predicted).abs() / predicted * 100) } else { 0 }
+  return { key: "pendulum", length: sx_round4(length), angle: sx_round4(angle), gravity: g, predicted: predicted, measured: measured, drift: drift, tolerance: sx_tolerance(), agrees: measured > 0 and drift <= sx_tolerance() }
+}
+
+// Trials at one angle, down a range of lengths.
+fn sx_sweep(lengths: Number[], angle: Number) -> SxSweep {
+  return sx_sweep_of("length", for length in lengths { sx_pendulum(length, angle) })
+}
+
+// Trials at one length, up a range of angles: how far the small-angle law
+// drifts as the swing grows.
+fn sx_drift(length: Number, angles: Number[]) -> SxSweep {
+  return sx_sweep_of("angle", for angle in angles { sx_pendulum(length, angle) })
+}
+
+fn sx_sweep_of(axis: Text, trials: SxTrial[]) -> SxSweep {
+  var worst = 0.0
+  var agrees = 0
+  for t in trials {
+    if t.drift > worst { worst = t.drift }
+    if t.agrees { agrees = agrees + 1 }
+  }
+  return { key: "pendulum", axis: axis, trials: trials, agrees: agrees, worst: worst, plot: sx_plot_svg(axis, trials) }
+}
+
+// ---------------------------------------------------------------- the chart
+
+// A sweep on a ground: the law as a haloed dashed line with a ring at each
+// trial, the swing as amber points, both on the same axes, one tick for each
+// trial. Where the two agree the ring shows around the dot instead of under
+// it, so a law that is right is still visible.
+fn sx_plot(sweep: SxSweep) -> Text {
+  return sweep.plot
+}
+
+fn sx_map(v: Number, lo: Number, hi: Number, a: Number, b: Number) -> Number {
+  if hi == lo { return (a + b) / 2 }
+  return a + (v - lo) / (hi - lo) * (b - a)
+}
+
+fn sx_words(x: Number, y: Number, size: Number, anchor: Text, tone: Text, words: Text) -> Text {
+  return "<text x=\"" + x.to_fixed(1) + "\" y=\"" + y.to_fixed(1) + "\" fill=\"" + tone + "\" font-size=\"" + size.to_fixed(0) + "\" text-anchor=\"" + anchor + "\">" + words + "</text>"
+}
+
+fn sx_dots(xs: Number[], ys: Number[], r: Number, tone: Text) -> Text {
+  var out = ""
+  for i in 0 until xs.length() {
+    out = out + "<circle cx=\"" + xs[i].to_fixed(1) + "\" cy=\"" + ys[i].to_fixed(1) + "\" r=\"" + r.to_fixed(1) + "\" fill=\"" + tone + "\"/>"
+  }
+  return out
+}
+
+fn sx_points(xs: Number[], ys: Number[]) -> Text {
+  var pts = ""
+  for i in 0 until xs.length() {
+    pts = pts + (if i == 0 { "" } else { " " }) + xs[i].to_fixed(1) + "," + ys[i].to_fixed(1)
+  }
+  return pts
+}
+
+fn sx_series(xs: Number[], ys: Number[], tone: Text, width: Number, dash: Bool) -> Text {
+  return "<polyline points=\"" + sx_points(xs, ys) + "\" fill=\"none\" stroke=\"" + tone + "\" stroke-width=\"" + width.to_fixed(1) + "\"" + (if dash { " stroke-dasharray=\"5 5\"" } else { "" }) + "/>"
+}
+
+// The law's points as rings: where the law agrees with the swing it is a ring
+// around the amber dot, not a line hidden beneath it.
+fn sx_rings(xs: Number[], ys: Number[], r: Number, tone: Text) -> Text {
+  var out = ""
+  for i in 0 until xs.length() {
+    out = out + "<circle cx=\"" + xs[i].to_fixed(1) + "\" cy=\"" + ys[i].to_fixed(1) + "\" r=\"" + r.to_fixed(1) + "\" fill=\"none\" stroke=\"" + tone + "\" stroke-width=\"1.3\"/>"
+  }
+  return out
+}
+
+fn sx_rule(k: Number, ymin: Number, ymax: Number, px0: Number, px1: Number, py0: Number, py1: Number) -> Text {
+  let v = ymax - (ymax - ymin) * (k / 4.0)
+  let y = sx_map(v, ymin, ymax, py0, py1)
+  return "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + y.to_fixed(1) + "\" x2=\"" + px1.to_fixed(1) + "\" y2=\"" + y.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.45))\" stroke-width=\"1\"/>" + sx_words(px0 - 10, y + 4, 11, "end", "var(--soft,#9aa0ab)", v.to_fixed(2))
+}
+
+fn sx_plot_svg(axis: Text, trials: SxTrial[]) -> Text {
+  let w = 640.0
+  let h = 360.0
+  let left = 68.0
+  let right = 24.0
+  let top = 30.0
+  let bottom = 52.0
+  let px0 = left
+  let px1 = w - right
+  let py0 = h - bottom
+  let py1 = top
+  let xs = for t in trials { if axis == "angle" { t.angle } else { t.length } }
+  let ys = (for t in trials { t.predicted }).concat(for t in trials { t.measured })
+  var xmin = sx_min(xs, 0.0)
+  var xmax = sx_max(xs, 1.0)
+  var ymin = sx_min(ys, 0.0)
+  var ymax = sx_max(ys, 1.0)
+  let xwiden = if xmax - xmin < 0.0001 { 0.5 } else { (xmax - xmin) * 0.06 }
+  let ywiden = if ymax - ymin < 0.0001 { 0.1 } else { (ymax - ymin) * 0.12 }
+  xmin = xmin - xwiden
+  xmax = xmax + xwiden
+  ymin = ymin - ywiden
+  ymax = ymax + ywiden
+  let px = for x in xs { sx_map(x, xmin, xmax, px0, px1) }
+  let law_y = for y in for t in trials { t.predicted } { sx_map(y, ymin, ymax, py0, py1) }
+  let swing_y = for y in for t in trials { t.measured } { sx_map(y, ymin, ymax, py0, py1) }
+  let ticks = (for i in 0 until xs.length() { sx_words(px[i], py0 + 18, 11, "middle", "var(--soft,#9aa0ab)", xs[i].to_fixed(2)) }).join("")
+  let rules = (for k in 0 until 5 { sx_rule(k, ymin, ymax, px0, px1, py0, py1) }).join("")
+  let xlabel = if axis == "angle" { "let go at, degrees" } else { "length, metres" }
+  let heading = "Period against " + (if axis == "angle" { "angle" } else { "length" }) + ": the law and the swing"
+  let axis_x = "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + py0.to_fixed(1) + "\" x2=\"" + px1.to_fixed(1) + "\" y2=\"" + py0.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.6))\" stroke-width=\"1.2\"/>"
+  let axis_y = "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + py0.to_fixed(1) + "\" x2=\"" + px0.to_fixed(1) + "\" y2=\"" + py1.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.6))\" stroke-width=\"1.2\"/>"
+  let legend = "<g transform=\"translate(" + (px1 - 168).to_fixed(1) + "," + (top - 14).to_fixed(1) + ")\">" + "<circle cx=\"10\" cy=\"0\" r=\"5.4\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-width=\"1.3\"/>" + sx_words(24, 4, 11, "start", "var(--soft,#9aa0ab)", "the law") + "<line x1=\"94\" y1=\"0\" x2=\"116\" y2=\"0\" stroke=\"var(--amber,#ffd166)\" stroke-width=\"2\"/>" + sx_words(122, 4, 11, "start", "var(--soft,#9aa0ab)", "the swing") + "</g>"
+  return "<svg class=\"sx-plot\" viewBox=\"0 0 640 360\" role=\"img\" aria-label=\"" + heading + "\" style=\"max-width:100%;height:auto\">" + rules + axis_x + axis_y + "<polyline class=\"sx-law-halo\" points=\"" + sx_points(px, law_y) + "\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-opacity=\"0.22\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" + sx_series(px, law_y, "var(--soft,#9aa0ab)", 1.6, true) + sx_series(px, swing_y, "var(--amber,#ffd166)", 2, false) + sx_rings(px, law_y, 6.2, "var(--soft,#9aa0ab)") + sx_dots(px, swing_y, 3.2, "var(--amber,#ffd166)") + ticks + sx_words((px0 + px1) / 2, h - 14, 12, "middle", "var(--soft,#9aa0ab)", xlabel) + sx_words(px0, top - 14, 13, "start", "var(--ink,#f5f7fa)", "Period, seconds") + legend + "</svg>"
+}
+
+// ---------------------------------------------------------------- notebook
+
+// The trials as a notebook entry: a heading that says what the numbers were
+// worked with, then one line per trial, in the order they were run.
+fn sx_notebook(trials: SxTrial[]) -> Text {
+  var lines = ["# Kosika Science notebook: pendulum, gravity " + sx_gravity().to_fixed(2) + " m/s^2, tolerance " + sx_tolerance().to_fixed(1) + "%"]
+  for t in trials {
+    lines = lines.append("pendulum L=" + t.length.to_fixed(4) + " angle=" + t.angle.to_fixed(4) + " predicted=" + t.predicted.to_fixed(4) + " measured=" + t.measured.to_fixed(4) + " drift=" + t.drift.to_fixed(4))
+  }
+  return lines.join("\n")
+}
+
+// One named number out of a notebook line, or 0 when the line does not say it.
+fn sx_field(line: Text, name: Text) -> Number {
+  let key = name + "="
+  for word in line.split(" ") {
+    if word.starts_with(key) { return word.slice(key.length(), word.length()).to_number().or(0) }
+  }
+  return 0
+}
+
+// The notebook asked again, line by line: the swing measured afresh from the
+// settings the entry keeps, and compared with the number the entry recorded.
+fn sx_replay(text: Text) -> SxReplay {
+  var rows: SxReplayRow[] = []
+  var n = 0
+  for line in text.lines() {
+    let one = line.trim()
+    if one.length() > 0 and not one.starts_with("#") {
+      n = n + 1
+      let length = sx_field(one, "L")
+      let angle = sx_field(one, "angle")
+      let recorded = sx_field(one, "measured")
+      let trial = sx_pendulum(length, angle)
+      var wrong = ""
+      if sx_round4(trial.predicted - sx_field(one, "predicted")) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "predicted" }
+      if sx_round4(trial.measured - recorded) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "measured" }
+      if sx_round4(trial.drift - sx_field(one, "drift")) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "drift" }
+      rows = rows.append({ line: n, length: length, angle: angle, recorded: recorded, again: trial.measured, same: wrong.is_empty(), wrong: wrong })
+    }
+  }
+  var same = rows.length() > 0
+  for r in rows { if not r.same { same = false } }
+  return { rows: rows, same: same }
+}
+
+// ---------------------------------------------------------------- tests
+
+test "the law and the swing agree at a small amplitude" {
+  t: SxTrial = sx_pendulum(1.4, 5)
+  expect t.agrees
+  expect t.predicted > 2.37 and t.predicted < 2.38
+  expect t.measured > t.predicted
+  expect t.drift < 0.1
+}
+
+test "the same trial twice is the same trial" {
+  a: SxTrial = sx_pendulum(1.4, 30)
+  b: SxTrial = sx_pendulum(1.4, 30)
+  expect a.predicted == b.predicted
+  expect a.measured == b.measured
+  expect a.drift == b.drift
+}
+
+test "the law drifts further as the swing grows" {
+  s: SxSweep = sx_drift(1.4, [5, 15, 30, 45, 60])
+  expect s.trials[0].drift < s.trials[2].drift
+  expect s.trials[2].drift < s.trials[4].drift
+  expect s.worst > 1.0
+  expect s.agrees < 5 and s.agrees >= 1
+}
+
+test "a longer pendulum swings slower, and the law still holds" {
+  s: SxSweep = sx_sweep([0.5, 1.0, 2.0], 10)
+  expect s.trials[0].predicted < s.trials[1].predicted
+  expect s.trials[1].predicted < s.trials[2].predicted
+  expect s.agrees == 3
+}
+
+test "the plot draws both series, a point for each trial" {
+  s: SxSweep = sx_sweep([0.5, 1.0], 10)
+  expect s.plot.contains("<svg")
+  // the law is a halo, a dashed line and a ring; the swing a line and a dot
+  expect s.plot.contains("sx-law-halo")
+  expect s.plot.split("<polyline").length() == 4
+  // two rings, two dots, and the legend's ring
+  expect s.plot.split("<circle").length() == 6
+  expect s.plot.contains("the law") and s.plot.contains("the swing")
+}
+
+test "the period is the maths library's, not a constant retyped here" {
+  // 2 pi sqrt(L/g): the law's own value at three lengths, and its scaling
+  expect sx_law_value(1.0) > 2.0060 and sx_law_value(1.0) < 2.0062
+  expect sx_law_value(4.0) > 4.0120 and sx_law_value(4.0) < 4.0122
+  expect (sx_law_value(2.0) / sx_law_value(1.0) - 1.41421).abs() < 0.0001
+  expect sx_law_mathml().length() > 20
+}
+
+test "a notebook replays to the same numbers" {
+  trials: SxTrial[] = [sx_pendulum(1.0, 5), sx_pendulum(1.4, 20)]
+  again: SxReplay = sx_replay(sx_notebook(trials))
+  expect again.rows.length() == 2
+  expect again.rows[0].same and again.rows[0].wrong == ""
+  expect again.rows[1].same
+  expect again.same
+}
+
+test "a notebook that no longer holds is refused, and the line named" {
+  text: Text = sx_notebook([sx_pendulum(1.0, 5)]) + "\npendulum L=1.4000 angle=30.0000 predicted=2.3736 measured=9.9999 drift=0.0000"
+  again: SxReplay = sx_replay(text)
+  expect not again.same
+  expect again.rows[0].same
+  expect again.rows[1].same == false
+  expect again.rows[1].wrong.contains("measured")
+  expect again.rows[1].wrong.contains("drift")
+  expect not again.rows[1].wrong.contains("predicted")
+}
+
+test "a gadget with no length has nothing to measure" {
+  expect not sx_pendulum(0, 10).agrees
+  expect not sx_pendulum(1.4, 0).agrees
+}
