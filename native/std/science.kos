@@ -9,6 +9,10 @@
 //   se_convert(60, "km/h", "m/s")    a quantity in another unit
 //   se_trial(1.4, 30)                a trial: the law's period beside the swing's
 //   se_sweep([0.5, 1, 2], 10)        trials down a range, with their chart
+//   se_gadgets()                    the apparatuses the lab knows, as records
+//   se_gadget("incline")            one of them: its law, its symbols, its labels
+//   se_gadget_trial("incline", [25, 0.15])   one trial of any gadget
+//   se_incline(25, 0.15)            a block on a ramp: the law beside its slide
 //   se_replay(se_notebook(ts))       the notebook asked again: does it still hold?
 //   se_law_value(1.4)                the period the law gives, worked by maths
 //   se_law()                         the law typeset as MathML, for a page
@@ -31,7 +35,7 @@ import "science_chem.kos"
 import "science_units.kos"
 import "science_lab.kos"
 
-export [SeAsk, SeAnswer, SxAsk, se_atoms, se_mass, se_moles, se_balance, se_convert, se_answer, se_trial, se_sweep, se_drift, se_plot, se_notebook, se_replay, se_law_value, se_law]
+export [SeAsk, SeAnswer, SxAsk, se_atoms, se_mass, se_moles, se_balance, se_convert, se_answer, se_trial, se_sweep, se_drift, se_plot, se_notebook, se_replay, se_law_value, se_law, se_gadgets, se_gadget, se_gadget_trial, se_incline, se_incline_sweep, se_incline_friction]
 
 //: One question to the engine. `formula` carries a formula or an equation,
 //: `op` says which, and `value`/`from`/`to` are the conversion's own fields.
@@ -90,6 +94,39 @@ fn se_drift(length: Number, angles: Number[]) -> SxSweep {
 }
 
 // A sweep as a chart: the law as a dashed line, the swing as amber points.
+// The apparatuses the lab knows, as records: a gadget is data, not a page.
+fn se_gadgets() -> SxGadget[] {
+  return sx_gadgets()
+}
+
+// One gadget of them, by key: its law, the symbols that law is written in,
+// what each symbol is fed from, and the words a page prints.
+fn se_gadget(key: Text) -> SxGadget {
+  return sx_gadget(key)
+}
+
+// One trial of any gadget, from the numbers it is set to, in the order its
+// settings are declared.
+fn se_gadget_trial(key: Text, values: Number[]) -> SxTrial {
+  return sx_trial_of(sx_gadget(key), values)
+}
+
+// A block on a ramp: g(sin theta - mu cos theta) from the law, the acceleration
+// its own slide gives, and whether the two agree within the lab's tolerance.
+fn se_incline(angle: Number, friction: Number) -> SxTrial {
+  return sx_incline(angle, friction)
+}
+
+// The ramp down a range of angles, with the chart that shows them.
+fn se_incline_sweep(angles: Number[], friction: Number) -> SxSweep {
+  return sx_incline_sweep(angles, friction)
+}
+
+// The ramp at one angle, across a range of friction: where the block stops.
+fn se_incline_friction(angle: Number, frictions: Number[]) -> SxSweep {
+  return sx_incline_friction(angle, frictions)
+}
+
 fn se_plot(sweep: SxSweep) -> Text {
   return sx_plot(sweep)
 }

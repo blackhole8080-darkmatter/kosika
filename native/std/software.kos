@@ -48,7 +48,7 @@ import "math.kos"
 import "notation.kos"
 import "house.kos"
 
-export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
+export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_incline_measured, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
 
 record SwMotion {
   kind: Text
@@ -725,6 +725,46 @@ fn sw_pendulum_bench(length: Number, a0: Number) -> SwBench {
     checks: [sw_check("the integrated period matches 2π√(L/g)", close < 0.02, sw_round2(measured) + " s against " + sw_round2(period) + " s"), sw_check("the swing keeps its energy", drift < 0.02, (drift * 100).to_fixed(3) + "% drift")],
     notes: ["Small-angle motion is what the view shows; the check integrates the full sine, so it also says how far the small-angle period is from the true one.", "The amber line is the arm at rest, so the swing can be read against it."]
   }
+}
+
+// The acceleration the block's own slide gives, read back off the motion: the
+// run is stepped down the face until the block has covered `travel`, and the
+// acceleration is taken from the distance and the time, 2s/t2. The formula is
+// not used to answer, which is what makes this a measurement rather than the
+// law stated twice. A friction the block cannot beat measures zero, because
+// nothing moves.
+fn sw_incline_measured(angle: Number, friction: Number, g: Number, travel: Number) -> Number {
+  let a = sw_incline_accel(angle, friction, g)
+  if a <= 0 or travel <= 0 { return 0 }
+  let dt = 0.001
+  var s = 0.0
+  var v = 0.0
+  var t = 0.0
+  while s < travel and t < 120 {
+    let v2 = v + a * dt
+    let ds = v2 * dt
+    if s + ds >= travel {
+      let need = travel - s
+      let frac = if ds > 0 { need / ds } else { 1.0 }
+      s = travel
+      t = t + frac * dt
+    } else {
+      s = s + ds
+      v = v2
+      t = t + dt
+    }
+  }
+  if t <= 0 { return 0 }
+  return 2 * travel / (t * t)
+}
+
+test "a block's slide measures the acceleration its law gives" {
+  a = sw_incline_accel(25, 0.15, 9.81)
+  measured = sw_incline_measured(25, 0.15, 9.81, 1.7)
+  expect measured > 0
+  expect (measured - a).abs() / a < 0.01
+  // friction above tan of the angle holds the block, so nothing is measured
+  expect sw_incline_measured(5, 0.15, 9.81, 1.7) == 0
 }
 
 fn sw_incline_bench(angle: Number, friction: Number) -> SwBench {

@@ -2,44 +2,67 @@
 //
 //   import "std/science_lab.kos"
 //
-//   sx_pendulum(1.4, 5)           one trial: the period the law predicts, the
-//                                 period the swing measures, and the percent
-//                                 the law drifts at that angle
-//   sx_sweep([0.5, 1, 2], 10)     the same trial down a range of lengths
-//   sx_drift(1.4, [5, 30, 60])    the same trial up a range of angles
-//   sx_plot(sweep)                the trials as a chart, the law beside the swing
-//   sx_notebook(trials)           the trials as a notebook entry, one per line
-//   sx_replay(text)               that entry asked again: every number, or the
-//                                 line whose number no longer holds
-//   sx_law()                      the law as one expression for std/math.kos
-//   sx_law_value(1.4)             that expression worked: the period it gives
-//   sx_law_mathml()               the same expression typeset, for a page
+//   sx_gadgets()                     both gadgets the lab knows
+//   sx_gadget("incline")             a gadget as data: its law, the symbols the
+//                                    law is written in, its labels, and the
+//                                    setting a sweep runs across
+//   sx_trial_of(g, [30, 0.15])       one trial of any gadget
+//   sx_run(g, "theta", [5, 10], 0.15)  that trial down a range of one setting
+//   sx_incline(30, 0.15)             the second gadget, kept by name
+//   sx_incline_sweep([5, 10], 0.15)  the same trial down a range of angles
+//   sx_incline_friction(30, [0.2, 0.7])  and across a range of friction
+//   sx_plot(sweep)                   the trials as a chart, the law beside the bench
+//   sx_notebook(trials)              the trials as a notebook entry, one per line
+//   sx_replay(text)                  that entry asked again: every number, or
+//                                    the line whose number no longer holds
+//   sx_pendulum(1.4, 5)              the first gadget, kept by name
+//   sx_sweep([0.5, 1, 2], 10)        ...
+//   sx_drift(1.4, [5, 30, 60])       ...
+//   sx_law(), sx_law_value(1.4), sx_law_mathml()   the pendulum's law
 //
-// A gadget is simulated. The period is the law itself, T = 2 pi sqrt(L/g),
-// read and worked by std/math.kos; the swing is the motion the bench in
-// std/software.kos steps, so the two numbers speak of one apparatus.
+// A gadget is simulated, and it is data. SxGadget holds the law as one
+// expression std/math.kos reads, the symbols that expression is written in,
+// which setting feeds each symbol, and the words the page prints. The trial,
+// the sweep, the chart, the notebook and the replay are written once against
+// that record, so a second apparatus is a record plus the measurement its
+// bench already takes.
+//
+// The number a trial predicts is the law itself. The number it measures comes
+// from the apparatus, which steps the motion instead of solving it, so the two
+// numbers speak of one apparatus and one of them is a measurement.
+//
 // No model is asked anything, so a notebook replays to the same figures on any
 // computer.
 
 import "math.kos"
 import "software.kos"
 
-export [SxTrial, SxSweep, SxReplayRow, SxReplay, sx_gravity, sx_tolerance, sx_law,
-  sx_law_value, sx_law_mathml, sx_pendulum, sx_sweep, sx_drift, sx_plot, sx_notebook, sx_replay]
+export [SxSetting, SxTrial, SxSweep, SxReplayRow, SxReplay, SxGadget, sx_gravity,
+  sx_tolerance, sx_run_length, sx_gadgets, sx_gadget, sx_settings, sx_value,
+  sx_gadget_law, sx_gadget_value, sx_trial_of, sx_run, sx_pendulum, sx_sweep,
+  sx_drift, sx_incline, sx_incline_sweep, sx_incline_friction, sx_plot, sx_notebook,
+  sx_replay, sx_law, sx_law_value, sx_law_mathml, sx_law_mathml_of]
 
 //: The pull of gravity the lab works with, m/s^2.
 fn sx_gravity() -> Number { return 9.81 }
 
-//: The drift, as a percent of the period, that the small-angle law may show
-//: before a trial is a disagreement rather than a measurement.
+//: The drift, as a percent of the law's own answer, that a trial may show
+//: before it is a disagreement rather than a measurement.
 fn sx_tolerance() -> Number { return 0.5 }
 
-//: One trial: what the gadget was set to, the period the law predicts, the
-//: period the swing measures, and the percent by which they differ.
+//: The run the ramp's block covers, in metres: the bench's own run, so the
+//: measurement and the model are of one ramp.
+fn sx_run_length() -> Number { return 1.7 }
+
+//: One setting a gadget was set to: its symbol as the law writes it, what the
+//: page calls it, its unit, and the number.
+record SxSetting { symbol: Text label: Text unit: Text value: Number }
+
+//: One trial: the settings it was run at, the answer the law predicts, the
+//: answer the apparatus measures, and the percent by which they differ.
 record SxTrial {
   key: Text
-  length: Number
-  angle: Number
+  settings: SxSetting[]
   gravity: Number
   predicted: Number
   measured: Number
@@ -48,7 +71,8 @@ record SxTrial {
   agrees: Bool
 }
 
-//: Trials across one setting, and the chart that shows them.
+//: Trials across one setting, and the chart that shows them. `axis` is the
+//: symbol the trials were run across, so the chart and the table read the same.
 record SxSweep {
   key: Text
   axis: Text
@@ -58,41 +82,158 @@ record SxSweep {
   plot: Text
 }
 
-//: One line of a notebook, run again: the period it recorded, the period the
-//: same swing measures now, whether every number on the line still holds to
-//: four decimal places, and which of them no longer do.
-record SxReplayRow { line: Number length: Number angle: Number recorded: Number again: Number same: Bool wrong: Text }
+//: One line of a notebook, run again: the answer it recorded, the answer the
+//: same apparatus measures now, whether every number on the line still holds
+//: to four decimal places, and which of them no longer do.
+record SxReplayRow { line: Number key: Text settings: SxSetting[] recorded: Number again: Number same: Bool wrong: Text }
 
 //: The notebook replayed. `same` is true when every line still holds.
 record SxReplay { rows: SxReplayRow[] same: Bool }
 
+//: A gadget as data. `settings` are the numbers a trial is set to, in order;
+//: `params` are the symbols its law is written in, and `fed` says which setting
+//: supplies each of them -- an empty entry is the lab's own gravity. The two
+//: lists are the same length, and that is the only thing a new gadget has to
+//: get right.
+record SxGadget {
+  key: Text
+  name: Text
+  law: Text
+  symbol: Text
+  answers: Text
+  unit: Text
+  ylabel: Text
+  across: Text
+  across_label: Text
+  other_label: Text
+  settings: Text[]
+  labels: Text[]
+  units: Text[]
+  params: Text[]
+  fed: Text[]
+  rests: Bool
+}
+
 // A number kept to four decimal places, the precision a notebook writes.
 fn sx_round4(v: Number) -> Number { return (v * 10000).round() / 10000 }
 
+// ---------------------------------------------------------------- the gadgets
+
+// The pendulum: the period of a small swing, 2 pi sqrt(L/g), which does not
+// depend on the angle it is let go at -- the drift up the angles is what shows
+// where that assumption ends.
+fn sx_pendulum_gadget() -> SxGadget {
+  return {
+    key: "pendulum",
+    name: "the pendulum",
+    law: "2 pi sqrt(L/g)",
+    symbol: "T",
+    answers: "the period",
+    unit: "s",
+    ylabel: "Period, seconds",
+    across: "L",
+    across_label: "length, metres",
+    other_label: "let go at, degrees",
+    settings: ["L", "angle"],
+    labels: ["length", "let go at"],
+    units: ["m", "deg"],
+    params: ["L", "g"],
+    fed: ["L", ""],
+    rests: false
+  }
+}
+
+// The block on a ramp: a = g(sin θ − μ cos θ), the angle in degrees and the
+// friction dimensionless. Below the friction angle the law says the block
+// stays, and the bench agrees by not moving it.
+fn sx_incline_gadget() -> SxGadget {
+  return {
+    key: "incline",
+    name: "the block on a ramp",
+    law: "g * (sin(theta * pi / 180) - mu * cos(theta * pi / 180))",
+    symbol: "a",
+    answers: "the acceleration",
+    unit: "m/s^2",
+    ylabel: "Acceleration, m/s^2",
+    across: "theta",
+    across_label: "angle, degrees",
+    other_label: "friction",
+    settings: ["theta", "mu"],
+    labels: ["angle", "friction"],
+    units: ["deg", ""],
+    params: ["g", "theta", "mu"],
+    fed: ["", "theta", "mu"],
+    rests: true
+  }
+}
+
+fn sx_gadgets() -> SxGadget[] {
+  return [sx_pendulum_gadget(), sx_incline_gadget()]
+}
+
+// The gadget with that key, or the pendulum when the key is not one of them.
+fn sx_gadget(key: Text) -> SxGadget {
+  var found = sx_pendulum_gadget()
+  for g in sx_gadgets() { if g.key == key { found = g } }
+  return found
+}
+
+// ---------------------------------------------------------------- the settings
+
+// A gadget set to these numbers, with each symbol, label and unit beside it.
+fn sx_settings(g: SxGadget, values: Number[]) -> SxSetting[] {
+  return for i in 0 until g.settings.length() { {symbol: g.settings[i], label: g.labels[i], unit: g.units[i], value: values[i]} }
+}
+
+// The number a trial held that setting to, or 0 when it was not one of them.
+fn sx_value(settings: SxSetting[], symbol: Text) -> Number {
+  var v = 0.0
+  for s in settings { if s.symbol == symbol { v = s.value } }
+  return v
+}
+
+// The law's symbols fed in the order the gadget declares them: a setting's
+// number, or the lab's gravity where the gadget names no setting.
+fn sx_fed_values(g: SxGadget, settings: SxSetting[]) -> Number[] {
+  var out: Number[] = []
+  for i in 0 until g.params.length() {
+    let name = g.fed[i]
+    if name.is_empty() { out = out.append(sx_gravity()) } else { out = out.append(sx_value(settings, name)) }
+  }
+  return out
+}
+
 // ---------------------------------------------------------------- the law
 
-// The law itself, as one expression std/math.kos reads: the period of a small
-// swing, 2 pi sqrt(L/g). The trial, the chart's caption and the page all quote
-// this one expression, so the number beside the bench and the formula above it
-// cannot drift apart.
-fn sx_law() -> Text[] {
-  let read = parse("2 pi sqrt(L/g)")
+// A gadget's law, read by std/math.kos. A law the reader could not read is a
+// zero, not a guessed number: the tests ask both laws to read cleanly, so a
+// law that stopped parsing fails the suite rather than a page.
+fn sx_gadget_law(g: SxGadget) -> Text[] {
+  let read = parse(g.law)
   if read.error.is_empty() { return read.expr }
-  // the reader refuses nothing here, but a law it could not read is still a
-  // law and not a zero: the same expression, written plainly
-  return mul(mul(num(2), x("pi")), pow(div(x("L"), x("g")), num(0.5)))
+  return num(0)
 }
 
-// The period that expression gives for a length, in seconds, worked by
-// std/math.kos with the lab's own gravity.
+// The answer the law gives for a gadget set to these settings, worked by
+// std/math.kos from the gadget's own expression.
+fn sx_gadget_value(g: SxGadget, settings: SxSetting[]) -> Number {
+  return sx_round4(at(sx_gadget_law(g), g.params, sx_fed_values(g, settings)))
+}
+
+// The same expression typeset, for a page.
+fn sx_law_mathml_of(g: SxGadget) -> Text {
+  return to_mathml(sx_gadget_law(g))
+}
+
+// The pendulum's law, kept for the page and the front door.
+fn sx_law() -> Text[] { return sx_gadget_law(sx_gadget("pendulum")) }
+
 fn sx_law_value(length: Number) -> Number {
-  return sx_round4(at(sx_law(), ["L", "g"], [length, sx_gravity()]))
+  let g = sx_gadget("pendulum")
+  return sx_gadget_value(g, sx_settings(g, [length, 1.0]))
 }
 
-// The same expression typeset as MathML, for a page.
-fn sx_law_mathml() -> Text {
-  return to_mathml(sx_law())
-}
+fn sx_law_mathml() -> Text { return sx_law_mathml_of(sx_gadget("pendulum")) }
 
 fn sx_min(xs: Number[], fallback: Number) -> Number {
   if xs.is_empty() { return fallback }
@@ -110,46 +251,98 @@ fn sx_max(xs: Number[], fallback: Number) -> Number {
 
 // ---------------------------------------------------------------- the trial
 
-// One pendulum, let go at `angle` degrees: the period the law predicts, and
+// The apparatus measured: the same settings handed to the bench in
+// std/software.kos, which steps the motion over the span a trial covers.
+// `predicted` is only the span the pendulum is watched for -- the number that
+// comes back is read off the motion, not off the law.
+fn sx_measure(g: SxGadget, settings: SxSetting[], predicted: Number) -> Number {
+  if g.key == "incline" {
+    return sx_round4(sw_incline_measured(sx_value(settings, "theta"), sx_value(settings, "mu"), sx_gravity(), sx_run_length()))
+  }
+  return sx_round4(sw_pendulum_measured(sx_value(settings, "L"), sx_value(settings, "angle"), sx_gravity(), predicted * 6))
+}
+
+// One trial of any gadget: the law's answer, the apparatus's answer, the
+// percent between them, and whether that is inside the tolerance.
+fn sx_trial_of(g: SxGadget, values: Number[]) -> SxTrial {
+  let settings = sx_settings(g, values)
+  let nothing = if g.key == "incline" { sx_value(settings, "theta") <= 0 } else { sx_value(settings, "L") <= 0 or sx_value(settings, "angle") <= 0 }
+  if nothing {
+    return { key: g.key, settings: settings, gravity: sx_gravity(), predicted: 0, measured: 0, drift: 0, tolerance: sx_tolerance(), agrees: false }
+  }
+  let raw = sx_gadget_value(g, settings)
+  // a gadget that rests for a negative answer says zero: a block held by
+  // friction stands still, it does not slide backwards up the ramp. The clamp
+  // is the gadget's, so a gadget whose law cannot go negative leaves it off.
+  let predicted = if g.rests and raw < 0 { 0 } else { raw }
+  let measured = sx_measure(g, settings, predicted)
+  let drift = if predicted > 0 { sx_round4((measured - predicted).abs() / predicted * 100) } else { 0 }
+  // a law that says the block cannot move, and a block that did not move, agree
+  let agrees = if predicted == 0 { measured == 0 } else { measured > 0 and drift <= sx_tolerance() }
+  return { key: g.key, settings: settings, gravity: sx_gravity(), predicted: predicted, measured: measured, drift: drift, tolerance: sx_tolerance(), agrees: agrees }
+}
+
+// The pendulum, let go at `angle` degrees: the period the law predicts, and
 // the period the integrated swing measures over six of its cycles.
 fn sx_pendulum(length: Number, angle: Number) -> SxTrial {
-  let g = sx_gravity()
-  if length <= 0 or angle <= 0 {
-    return { key: "pendulum", length: sx_round4(length), angle: sx_round4(angle), gravity: g, predicted: 0, measured: 0, drift: 0, tolerance: sx_tolerance(), agrees: false }
-  }
-  let predicted = sx_law_value(length)
-  let measured = sx_round4(sw_pendulum_measured(length, angle, g, predicted * 6))
-  let drift = if predicted > 0 { sx_round4((measured - predicted).abs() / predicted * 100) } else { 0 }
-  return { key: "pendulum", length: sx_round4(length), angle: sx_round4(angle), gravity: g, predicted: predicted, measured: measured, drift: drift, tolerance: sx_tolerance(), agrees: measured > 0 and drift <= sx_tolerance() }
+  return sx_trial_of(sx_gadget("pendulum"), [length, angle])
+}
+
+// The block on a ramp, at `angle` degrees and `friction` mu.
+fn sx_incline(angle: Number, friction: Number) -> SxTrial {
+  return sx_trial_of(sx_gadget("incline"), [angle, friction])
 }
 
 // Trials at one angle, down a range of lengths.
 fn sx_sweep(lengths: Number[], angle: Number) -> SxSweep {
-  return sx_sweep_of("length", for length in lengths { sx_pendulum(length, angle) })
+  return sx_run(sx_gadget("pendulum"), "L", lengths, angle)
 }
 
 // Trials at one length, up a range of angles: how far the small-angle law
 // drifts as the swing grows.
 fn sx_drift(length: Number, angles: Number[]) -> SxSweep {
-  return sx_sweep_of("angle", for angle in angles { sx_pendulum(length, angle) })
+  return sx_run(sx_gadget("pendulum"), "angle", angles, length)
 }
 
-fn sx_sweep_of(axis: Text, trials: SxTrial[]) -> SxSweep {
+// Trials across one range of angles at a fixed friction.
+fn sx_incline_sweep(angles: Number[], friction: Number) -> SxSweep {
+  return sx_run(sx_gadget("incline"), "theta", angles, friction)
+}
+
+// Trials at one angle, across a range of friction: where the block stops
+// sliding, and whether the law says so first.
+fn sx_incline_friction(angle: Number, frictions: Number[]) -> SxSweep {
+  return sx_run(sx_gadget("incline"), "mu", frictions, angle)
+}
+
+// A gadget run down a range of one setting, the other held where it was.
+fn sx_run(g: SxGadget, across: Text, values: Number[], held: Number) -> SxSweep {
+  var trials: SxTrial[] = []
+  for v in values {
+    let set = for i in 0 until g.settings.length() { if g.settings[i] == across { v } else { held } }
+    trials = trials.append(sx_trial_of(g, set))
+  }
+  return sx_sweep_of(g, across, trials)
+}
+
+fn sx_sweep_of(g: SxGadget, across: Text, trials: SxTrial[]) -> SxSweep {
   var worst = 0.0
   var agrees = 0
   for t in trials {
     if t.drift > worst { worst = t.drift }
     if t.agrees { agrees = agrees + 1 }
   }
-  return { key: "pendulum", axis: axis, trials: trials, agrees: agrees, worst: worst, plot: sx_plot_svg(axis, trials) }
+  return { key: g.key, axis: across, trials: trials, agrees: agrees, worst: worst, plot: sx_plot_svg(g, across, trials) }
 }
 
 // ---------------------------------------------------------------- the chart
 
 // A sweep on a ground: the law as a haloed dashed line with a ring at each
-// trial, the swing as amber points, both on the same axes, one tick for each
-// trial. Where the two agree the ring shows around the dot instead of under
-// it, so a law that is right is still visible.
+// trial, the apparatus as amber points, both on the same axes, one tick for
+// each trial. Where the two agree the ring shows around the dot instead of
+// under it, so a law that is right is still visible. The axes and the heading
+// come from the gadget, so a ramp's chart is labelled in degrees and friction
+// without a second chart being written.
 fn sx_plot(sweep: SxSweep) -> Text {
   return sweep.plot
 }
@@ -183,8 +376,8 @@ fn sx_series(xs: Number[], ys: Number[], tone: Text, width: Number, dash: Bool) 
   return "<polyline points=\"" + sx_points(xs, ys) + "\" fill=\"none\" stroke=\"" + tone + "\" stroke-width=\"" + width.to_fixed(1) + "\"" + (if dash { " stroke-dasharray=\"5 5\"" } else { "" }) + "/>"
 }
 
-// The law's points as rings: where the law agrees with the swing it is a ring
-// around the amber dot, not a line hidden beneath it.
+// The law's points as rings: where the law agrees with the apparatus it is a
+// ring around the amber dot, not a line hidden beneath it.
 fn sx_rings(xs: Number[], ys: Number[], r: Number, tone: Text) -> Text {
   var out = ""
   for i in 0 until xs.length() {
@@ -199,7 +392,7 @@ fn sx_rule(k: Number, ymin: Number, ymax: Number, px0: Number, px1: Number, py0:
   return "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + y.to_fixed(1) + "\" x2=\"" + px1.to_fixed(1) + "\" y2=\"" + y.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.45))\" stroke-width=\"1\"/>" + sx_words(px0 - 10, y + 4, 11, "end", "var(--soft,#9aa0ab)", v.to_fixed(2))
 }
 
-fn sx_plot_svg(axis: Text, trials: SxTrial[]) -> Text {
+fn sx_plot_svg(g: SxGadget, axis: Text, trials: SxTrial[]) -> Text {
   let w = 640.0
   let h = 360.0
   let left = 68.0
@@ -210,7 +403,7 @@ fn sx_plot_svg(axis: Text, trials: SxTrial[]) -> Text {
   let px1 = w - right
   let py0 = h - bottom
   let py1 = top
-  let xs = for t in trials { if axis == "angle" { t.angle } else { t.length } }
+  let xs = for t in trials { sx_value(t.settings, axis) }
   let ys = (for t in trials { t.predicted }).concat(for t in trials { t.measured })
   var xmin = sx_min(xs, 0.0)
   var xmax = sx_max(xs, 1.0)
@@ -224,25 +417,30 @@ fn sx_plot_svg(axis: Text, trials: SxTrial[]) -> Text {
   ymax = ymax + ywiden
   let px = for x in xs { sx_map(x, xmin, xmax, px0, px1) }
   let law_y = for y in for t in trials { t.predicted } { sx_map(y, ymin, ymax, py0, py1) }
-  let swing_y = for y in for t in trials { t.measured } { sx_map(y, ymin, ymax, py0, py1) }
+  let bench_y = for y in for t in trials { t.measured } { sx_map(y, ymin, ymax, py0, py1) }
   let ticks = (for i in 0 until xs.length() { sx_words(px[i], py0 + 18, 11, "middle", "var(--soft,#9aa0ab)", xs[i].to_fixed(2)) }).join("")
   let rules = (for k in 0 until 5 { sx_rule(k, ymin, ymax, px0, px1, py0, py1) }).join("")
-  let xlabel = if axis == "angle" { "let go at, degrees" } else { "length, metres" }
-  let heading = "Period against " + (if axis == "angle" { "angle" } else { "length" }) + ": the law and the swing"
+  let xlabel = if axis == g.across { g.across_label } else { g.other_label }
+  let heading = "The law and the apparatus: " + g.answers + " against " + xlabel
   let axis_x = "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + py0.to_fixed(1) + "\" x2=\"" + px1.to_fixed(1) + "\" y2=\"" + py0.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.6))\" stroke-width=\"1.2\"/>"
   let axis_y = "<line x1=\"" + px0.to_fixed(1) + "\" y1=\"" + py0.to_fixed(1) + "\" x2=\"" + px0.to_fixed(1) + "\" y2=\"" + py1.to_fixed(1) + "\" stroke=\"var(--line2,rgba(154,160,171,.6))\" stroke-width=\"1.2\"/>"
-  let legend = "<g transform=\"translate(" + (px1 - 168).to_fixed(1) + "," + (top - 14).to_fixed(1) + ")\">" + "<circle cx=\"10\" cy=\"0\" r=\"5.4\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-width=\"1.3\"/>" + sx_words(24, 4, 11, "start", "var(--soft,#9aa0ab)", "the law") + "<line x1=\"94\" y1=\"0\" x2=\"116\" y2=\"0\" stroke=\"var(--amber,#ffd166)\" stroke-width=\"2\"/>" + sx_words(122, 4, 11, "start", "var(--soft,#9aa0ab)", "the swing") + "</g>"
-  return "<svg class=\"sx-plot\" viewBox=\"0 0 640 360\" role=\"img\" aria-label=\"" + heading + "\" style=\"max-width:100%;height:auto\">" + rules + axis_x + axis_y + "<polyline class=\"sx-law-halo\" points=\"" + sx_points(px, law_y) + "\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-opacity=\"0.22\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" + sx_series(px, law_y, "var(--soft,#9aa0ab)", 1.6, true) + sx_series(px, swing_y, "var(--amber,#ffd166)", 2, false) + sx_rings(px, law_y, 6.2, "var(--soft,#9aa0ab)") + sx_dots(px, swing_y, 3.2, "var(--amber,#ffd166)") + ticks + sx_words((px0 + px1) / 2, h - 14, 12, "middle", "var(--soft,#9aa0ab)", xlabel) + sx_words(px0, top - 14, 13, "start", "var(--ink,#f5f7fa)", "Period, seconds") + legend + "</svg>"
+  let legend = "<g transform=\"translate(" + (px1 - 168).to_fixed(1) + "," + (top - 14).to_fixed(1) + ")\">" + "<circle cx=\"10\" cy=\"0\" r=\"5.4\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-width=\"1.3\"/>" + sx_words(24, 4, 11, "start", "var(--soft,#9aa0ab)", "the law") + "<line x1=\"94\" y1=\"0\" x2=\"116\" y2=\"0\" stroke=\"var(--amber,#ffd166)\" stroke-width=\"2\"/>" + sx_words(122, 4, 11, "start", "var(--soft,#9aa0ab)", "the apparatus") + "</g>"
+  return "<svg class=\"sx-plot\" viewBox=\"0 0 640 360\" role=\"img\" aria-label=\"" + heading + "\" style=\"max-width:100%;height:auto\">" + rules + axis_x + axis_y + "<polyline class=\"sx-law-halo\" points=\"" + sx_points(px, law_y) + "\" fill=\"none\" stroke=\"var(--soft,#9aa0ab)\" stroke-opacity=\"0.22\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" + sx_series(px, law_y, "var(--soft,#9aa0ab)", 1.6, true) + sx_series(px, bench_y, "var(--amber,#ffd166)", 2, false) + sx_rings(px, law_y, 6.2, "var(--soft,#9aa0ab)") + sx_dots(px, bench_y, 3.2, "var(--amber,#ffd166)") + ticks + sx_words((px0 + px1) / 2, h - 14, 12, "middle", "var(--soft,#9aa0ab)", xlabel) + sx_words(px0, top - 14, 13, "start", "var(--ink,#f5f7fa)", g.ylabel) + legend + "</svg>"
 }
 
 // ---------------------------------------------------------------- notebook
 
-// The trials as a notebook entry: a heading that says what the numbers were
-// worked with, then one line per trial, in the order they were run.
+// The trials as a notebook entry: a heading that says which gadget was run and
+// with what gravity, then one line per trial, in the order they were run. A
+// line is the gadget's key, its settings as symbol=number, and the two answers
+// with the drift between them -- the same shape for any gadget, which is what
+// lets one replay read both notebooks.
 fn sx_notebook(trials: SxTrial[]) -> Text {
-  var lines = ["# Kosika Science notebook: pendulum, gravity " + sx_gravity().to_fixed(2) + " m/s^2, tolerance " + sx_tolerance().to_fixed(1) + "%"]
+  let g = sx_gadget(if trials.is_empty() { "pendulum" } else { trials[0].key })
+  var lines = ["# Kosika Science notebook: " + g.name + ", gravity " + sx_gravity().to_fixed(2) + " m/s^2, tolerance " + sx_tolerance().to_fixed(1) + "%"]
   for t in trials {
-    lines = lines.append("pendulum L=" + t.length.to_fixed(4) + " angle=" + t.angle.to_fixed(4) + " predicted=" + t.predicted.to_fixed(4) + " measured=" + t.measured.to_fixed(4) + " drift=" + t.drift.to_fixed(4))
+    let set = (for s in t.settings { " " + s.symbol + "=" + s.value.to_fixed(4) }).join("")
+    lines = lines.append(t.key + set + " predicted=" + t.predicted.to_fixed(4) + " measured=" + t.measured.to_fixed(4) + " drift=" + t.drift.to_fixed(4))
   }
   return lines.join("\n")
 }
@@ -256,8 +454,9 @@ fn sx_field(line: Text, name: Text) -> Number {
   return 0
 }
 
-// The notebook asked again, line by line: the swing measured afresh from the
-// settings the entry keeps, and compared with the number the entry recorded.
+// The notebook asked again, line by line: each line's gadget is rebuilt from
+// the key it names, its settings are read back out of the line, and the trial
+// is run afresh and compared with what the entry recorded.
 fn sx_replay(text: Text) -> SxReplay {
   var rows: SxReplayRow[] = []
   var n = 0
@@ -265,15 +464,16 @@ fn sx_replay(text: Text) -> SxReplay {
     let one = line.trim()
     if one.length() > 0 and not one.starts_with("#") {
       n = n + 1
-      let length = sx_field(one, "L")
-      let angle = sx_field(one, "angle")
+      let key = one.split(" ")[0]
+      let g = sx_gadget(key)
+      let values = for symbol in g.settings { sx_field(one, symbol) }
       let recorded = sx_field(one, "measured")
-      let trial = sx_pendulum(length, angle)
+      let trial = sx_trial_of(g, values)
       var wrong = ""
       if sx_round4(trial.predicted - sx_field(one, "predicted")) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "predicted" }
       if sx_round4(trial.measured - recorded) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "measured" }
       if sx_round4(trial.drift - sx_field(one, "drift")) != 0 { wrong = wrong + (if wrong.is_empty() { "" } else { ", " }) + "drift" }
-      rows = rows.append({ line: n, length: length, angle: angle, recorded: recorded, again: trial.measured, same: wrong.is_empty(), wrong: wrong })
+      rows = rows.append({ line: n, key: key, settings: trial.settings, recorded: recorded, again: trial.measured, same: wrong.is_empty(), wrong: wrong })
     }
   }
   var same = rows.length() > 0
@@ -317,12 +517,12 @@ test "a longer pendulum swings slower, and the law still holds" {
 test "the plot draws both series, a point for each trial" {
   s: SxSweep = sx_sweep([0.5, 1.0], 10)
   expect s.plot.contains("<svg")
-  // the law is a halo, a dashed line and a ring; the swing a line and a dot
+  // the law is a halo, a dashed line and a ring; the apparatus a line and a dot
   expect s.plot.contains("sx-law-halo")
   expect s.plot.split("<polyline").length() == 4
   // two rings, two dots, and the legend's ring
   expect s.plot.split("<circle").length() == 6
-  expect s.plot.contains("the law") and s.plot.contains("the swing")
+  expect s.plot.contains("the law") and s.plot.contains("the apparatus")
 }
 
 test "the period is the maths library's, not a constant retyped here" {
@@ -356,4 +556,80 @@ test "a notebook that no longer holds is refused, and the line named" {
 test "a gadget with no length has nothing to measure" {
   expect not sx_pendulum(0, 10).agrees
   expect not sx_pendulum(1.4, 0).agrees
+}
+
+// ---------------------------------------------------------------- the ramp
+
+test "a gadget is data: its law, its symbols and what feeds them" {
+  expect sx_gadgets().length() == 2
+  ramp: SxGadget = sx_gadget("incline")
+  expect ramp.key == "incline"
+  expect ramp.settings == ["theta", "mu"]
+  expect ramp.params == ["g", "theta", "mu"]
+  expect ramp.fed.length() == ramp.params.length()
+  expect ramp.fed[0].is_empty()
+  expect ramp.fed[1] == "theta"
+  // both laws read by the maths library, with their own symbols
+  expect sx_gadget_law(ramp).length() > 0
+  typeset: Text = sx_law_mathml_of(ramp)
+  expect typeset.contains("&#952;")
+  expect typeset.contains("&#956;")
+  // a setting is carried with its own label and unit, so a table can print it
+  set: SxSetting[] = sx_settings(ramp, [30, 0.15])
+  expect set[0].symbol == "theta" and set[0].label == "angle" and set[0].unit == "deg"
+  expect set[1].symbol == "mu" and set[1].unit.is_empty()
+  expect sx_value(set, "mu") == 0.15
+}
+
+test "the ramp's law is the maths library's, in degrees and friction" {
+  ramp: SxGadget = sx_gadget("incline")
+  // g(sin 25 - 0.15 cos 25) = 2.8122 m/s^2
+  a: Number = sx_gadget_value(ramp, sx_settings(ramp, [25, 0.15]))
+  expect a > 2.8120 and a < 2.8125
+}
+
+test "the ramp is measured by its own slide, not by its formula" {
+  t: SxTrial = sx_incline(25, 0.15)
+  expect t.predicted > 2.81 and t.predicted < 2.82
+  // the integration is a measurement: it lands near the formula, not on it
+  expect t.measured > 2.80 and t.measured < 2.83
+  expect t.measured != t.predicted
+  expect t.drift > 0 and t.drift < sx_tolerance()
+  expect t.agrees
+  expect t.settings.length() == 2
+}
+
+test "the law drifts further as the ramp steepens" {
+  s: SxSweep = sx_incline_sweep([10, 20, 30, 45], 0.15)
+  expect s.trials[0].predicted < s.trials[3].predicted
+  expect s.agrees == 4
+  expect s.axis == "theta"
+  expect s.plot.contains("angle, degrees")
+}
+
+test "below the friction angle the block stays, and the law says so first" {
+  held: SxTrial = sx_incline(5, 0.15)
+  expect held.predicted == 0
+  expect held.measured == 0
+  expect held.drift == 0
+  expect held.agrees
+  s: SxSweep = sx_incline_friction(30, [0.05, 0.20, 0.40, 0.60, 0.70])
+  expect s.trials[0].predicted > 0
+  expect s.trials[3].predicted == 0
+  expect s.trials[4].agrees
+  expect s.agrees == 5
+}
+
+test "one replay reads both notebooks" {
+  trials: SxTrial[] = [sx_pendulum(1.0, 5), sx_incline(25, 0.15)]
+  text: Text = sx_notebook(trials)
+  expect text.contains("the pendulum")
+  again: SxReplay = sx_replay(text)
+  expect again.rows.length() == 2
+  expect again.rows[0].key == "pendulum"
+  expect again.rows[1].key == "incline"
+  expect again.same
+  // an incline line the apparatus would not write today is refused by name
+  broken: Text = sx_notebook([sx_incline(25, 0.15)]).replace("measured=", "measured=9")
+  expect not sx_replay(broken).same
 }

@@ -8,36 +8,82 @@
 //       --max-function-calls 1000000 --result-json <file>
 //
 // and writes the page this program returns. Nothing on the page is typed in:
-// the law is one expression std/math.kos reads and works, the charts and the
-// notebook are std/science_lab.kos's own output, the 3D apparatus is
-// std/software.kos's bench, and the formula card and try-it lab on the
+// each gadget's law is one expression std/math.kos reads and works, the charts
+// and the notebooks are std/science_lab.kos's own output, the 3D apparatuses
+// are std/software.kos's benches, and the formula card and try-it lab on the
 // chalkboard are std/designs.kos's. No model is asked anything.
+//
+// Two apparatuses are on this page, and the second one is not a second page:
+// std/science_lab.kos carries a gadget as a record -- its law, the symbols that
+// law is written in, and what feeds them -- so the table, the heads, the chart
+// and the notebook are written once and the ramp only supplies its record.
 
 import "std/science_lab.kos"
 import "std/software.kos"
 import "std/designs.kos"
 import "std/house.kos"
 
-export [SpPage, sp_lengths, sp_angles, sp_trials, sp_row, sp_css, sp_page]
+export [SpPage, sp_lengths, sp_angles, sp_ramp_angles, sp_ramp_frictions, sp_trials,
+  sp_ramp_trials, sp_unit, sp_heads, sp_row, sp_law, sp_notebook_block, sp_css, sp_page]
 
 record SpPage { page: Text trials: Number sweeps: Number }
 
+// The pendulum's own settings: four lengths at ten degrees, then one 1.4 m
+// pendulum up five angles.
 fn sp_lengths() -> Number[] { return [0.5, 1.0, 1.4, 2.0] }
 
 fn sp_angles() -> Number[] { return [5.0, 15.0, 30.0, 45.0, 60.0] }
 
-// The nine trials the page shows: four lengths at ten degrees, then the same
-// 1.4 m pendulum up five angles.
+// The ramp's: five angles at friction 0.15, then one 30 degree ramp across five
+// frictions, which runs past the friction angle and stops.
+fn sp_ramp_angles() -> Number[] { return [5.0, 10.0, 20.0, 30.0, 45.0] }
+
+fn sp_ramp_frictions() -> Number[] { return [0.05, 0.20, 0.40, 0.60, 0.70] }
+
 fn sp_trials() -> SxTrial[] {
-  let by_length = sx_sweep(sp_lengths(), 10.0)
-  let by_angle = sx_drift(1.4, sp_angles())
-  return by_length.trials.concat(by_angle.trials)
+  return sx_sweep(sp_lengths(), 10.0).trials.concat(sx_drift(1.4, sp_angles()).trials)
+}
+
+fn sp_ramp_trials() -> SxTrial[] {
+  return sx_incline_sweep(sp_ramp_angles(), 0.15).trials.concat(sx_incline_friction(30.0, sp_ramp_frictions()).trials)
+}
+
+// A setting's unit as the page prints it: degrees as the degree sign, nothing
+// for a ratio, and a metre or a second as itself.
+fn sp_unit(u: Text) -> Text {
+  if u.is_empty() { return "" }
+  if u == "deg" { return "&#176;" }
+  return " " + u
+}
+
+// A table's heads come from the gadget: one column per setting, then the two
+// answers, the drift and the verdict. A new gadget gets a correct table without
+// a table being written for it.
+fn sp_heads(g: SxGadget) -> Text[] {
+  return g.labels.concat([g.answers, "the apparatus", "drift", "verdict"])
 }
 
 fn sp_row(t: SxTrial) -> Text {
+  let g = sx_gadget(t.key)
+  let cells = (for s in t.settings { "<td>" + s.value.to_fixed(3) + sp_unit(s.unit) + "</td>" }).join("")
   let tone = if t.agrees { "ok" } else { "no" }
-  let said = if t.agrees { "agrees" } else { "the law drifts" }
-  return "<tr><td>" + t.length.to_fixed(3) + " m</td><td>" + t.angle.to_fixed(0) + "&#176;</td><td>" + t.predicted.to_fixed(4) + " s</td><td>" + t.measured.to_fixed(4) + " s</td><td>" + t.drift.to_fixed(2) + "%</td><td class='" + tone + "'>" + said + "</td></tr>"
+  var said = "agrees"
+  if not t.agrees { said = "the law drifts" }
+  if t.agrees and t.predicted == 0 { said = "held by friction" }
+  return "<tr>" + cells + "<td>" + t.predicted.to_fixed(4) + " " + g.unit + "</td><td>" + t.measured.to_fixed(4) + " " + g.unit + "</td><td>" + t.drift.to_fixed(2) + "%</td><td class='" + tone + "'>" + said + "</td></tr>"
+}
+
+// The gadget's law, typeset from the same expression the trial worked, under
+// the symbol that answer is called.
+fn sp_law(g: SxGadget) -> Text {
+  return "<div class='sp-law'><math display='block'><mrow><mi>" + g.symbol + "</mi><mo>=</mo>" + sx_law_mathml_of(g) + "</mrow></math></div>"
+}
+
+// The entry below its own verdict: the lab's text, then the replay's count.
+fn sp_notebook_block(trials: SxTrial[]) -> Text {
+  let notebook = sx_notebook(trials)
+  let replay = sx_replay(notebook)
+  return "<p><span class='sp-badge'>" + replay.rows.length().to_text() + " lines · " + (if replay.same { "all replay to the same numbers" } else { "a line no longer holds" }) + "</span></p><pre class='sp-pre'>" + hs_esc(notebook) + "</pre>"
 }
 
 // The house tokens the design plates expect, and the few classes this page
@@ -47,6 +93,7 @@ fn sp_css() -> Text {
     + ".sp-law{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);padding:clamp(18px,3vw,34px);margin:0 0 26px}"
     + ".sp-law math{font-family:'Cambria Math','STIX Two Math','Latin Modern Math',math;color:var(--ink);font-size:clamp(1.4em,2.6vw,2.1em)}"
     + ".sp-law mn{color:var(--amber)}"
+    + ".sp-law mi{color:var(--amber)}"
     + ".sp-pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0 0;padding:16px 18px;border:1px solid var(--line);color:var(--soft);font:12.5px/1.75 ui-monospace,Consolas,monospace}"
     + ".sp-badge{display:inline-block;border:1px solid var(--line);padding:5px 12px;color:var(--ok);font:10px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase}"
     + ".sp-col{display:flex;flex-direction:column;gap:clamp(18px,2.6vw,36px);min-width:0}"
@@ -62,20 +109,29 @@ fn sp_css() -> Text {
 
 fn sp_page() -> SpPage {
   let trials = sp_trials()
+  let ramp = sp_ramp_trials()
   let by_length = sx_sweep(sp_lengths(), 10.0)
   let by_angle = sx_drift(1.4, sp_angles())
-  let notebook = sx_notebook(trials)
-  let replay = sx_replay(notebook)
+  let by_ramp_angle = sx_incline_sweep(sp_ramp_angles(), 0.15)
+  let by_ramp_friction = sx_incline_friction(30.0, sp_ramp_frictions())
+  let pend = sx_gadget("pendulum")
+  let inc = sx_gadget("incline")
+  let replay = sx_replay(sx_notebook(trials))
   let bench = sw_pendulum_bench(1.4, 30.0)
+  let ramp_bench = sw_incline_bench(30.0, 0.15)
   let rows = for t in trials { sp_row(t) }
-  let law = "<div class='sp-law'><math display='block'><mrow><mi>T</mi><mo>=</mo>" + sx_law_mathml() + "</mrow></math></div>"
+  let ramp_rows = for t in ramp { sp_row(t) }
   let angle_card = hs_figure({ media: sx_plot(by_angle), kind: "std/science_lab.kos", title: "The law drifts as the swing grows", about: "One 1.4 m pendulum at five angles: the law is the ringed line, the swing the amber line. The gap opening between them is the amplitude correction.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_drift(1.4, [5, 15, 30, 45, 60]))", flag: "", cls: "" })
   let length_card = hs_figure({ media: sx_plot(by_length), kind: "std/science_lab.kos", title: "Length: the law holds", about: "Four lengths at ten degrees, where the law is good to two parts in a thousand. The rings sit on the amber points: the agreement is drawn, not asserted.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_sweep([0.5, 1, 1.4, 2], 10))", flag: "", cls: "" })
+  // The two charts of the second gadget are drawn by the same function, from a
+  // different record: the axes, the heading and the y label are the ramp's.
+  let ramp_angle_card = hs_figure({ media: sx_plot(by_ramp_angle), kind: "std/science_lab.kos", title: "Steeper, faster", about: "Five angles at friction 0.15. At five degrees the law gives nothing to measure and the block does not move: the two series meet at zero, which is the friction angle doing its work before the law says so.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_incline_sweep([5, 10, 20, 30, 45], 0.15))", flag: "", cls: "" })
+  let ramp_friction_card = hs_figure({ media: sx_plot(by_ramp_friction), kind: "std/science_lab.kos", title: "Where friction wins", about: "One thirty degree ramp across five frictions. The last two are past tan 30, so the block stands still and the law predicts exactly that: zero, measured as zero.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_incline_friction(30, [0.05, 0.2, 0.4, 0.6, 0.7]))", flag: "", cls: "" })
   // The chrome is std/house.kos's: this page supplies its nav, the band under
-  // the hero, and four sections. It cannot drift from the rest of the site.
+  // the hero, and five sections. It cannot drift from the rest of the site.
   let links = [hs_link("Designs", "designs.html"), hs_link("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link_go("Science", "science.html"), hs_link("Kosika", "index.html")]
-  let band = hs_band(by_angle.agrees.to_text() + " of " + by_angle.trials.length().to_text() + " angles hold · " + replay.rows.length().to_text() + " notebook lines replay", "The law is one expression std/math.kos works, the swing is the motion std/software.kos steps, and the notebook is std/science_lab.kos's own text. No model was asked anything, so rebuilding the page gives the same numbers.")
-  let law_sec = hs_section_named("law", "01", "Kosika Maths", "The law, computed", "· one expression, worked", "2 pi sqrt(L/g) is read by std/math.kos as an expression and evaluated for each length. The formula above the table is that same expression, typeset, so the page cannot show one law and measure another.", law + hs_table(["length", "let go at", "the law", "the swing", "drift", "verdict"], rows))
+  let band = hs_band(by_angle.agrees.to_text() + " of " + by_angle.trials.length().to_text() + " angles hold · " + ramp.length().to_text() + " ramp trials · " + replay.rows.length().to_text() + " notebook lines replay", "Each law is one expression std/math.kos works, each measurement is the motion std/software.kos steps, and each notebook is std/science_lab.kos's own text. No model was asked anything, so rebuilding the page gives the same numbers.")
+  let law_sec = hs_section_named("law", "01", "Kosika Maths", "The law, computed", "· one expression, worked", "2 pi sqrt(L/g) is read by std/math.kos as an expression and evaluated for each length. The formula above the table is that same expression, typeset, so the page cannot show one law and measure another.", sp_law(pend) + hs_table(sp_heads(pend), rows))
   // The bench is its own plate -- std/software.kos captions it, lists its
   // readings and passes its checks -- so it goes in beside the two charts rather
   // than inside a figure that would say all of that a second time.
@@ -83,19 +139,22 @@ fn sp_page() -> SpPage {
   let pair = "<div class='hs-figs hs-figs--2'><div class='sp-col'>" + bench_body + "</div><div class='sp-col'>" + angle_card + length_card + "</div></div>"
   let sweep_sec = hs_section_named("apparatus", "02", "Kosika Science", "The bench, and the charts beside it", "· the apparatus and its measurement", "The plate on the left is the model std/software.kos builds from parts and steps through the law, at the angle its trial was let go at; the readings under it are the bench's own, and its checks pass. The two charts beside it are the same apparatus measured: the angle swept upward, then the length swept across.", pair)
   let chalk_sec = hs_section_named("chalkboard", "03", "Kosika Designs", "The chalkboard", "· the formula, its units, and a lab to try", "std/designs.kos draws this from the same reading: each symbol named with its unit, the units checked by std/science_units.kos, one worked example with the numbers put in, and a pendulum you can set to any length and any world.", "<div class='sp-chalk'>" + dz_formula_card(dz_formula_for("the period of a pendulum")) + dz_lab("the period of a pendulum") + "</div>")
-  let note_sec = hs_section_named("notebook", "04", "The notebook", "Replayed to four decimals", "· or the line named", "The entry below is the lab's own text, written when the trials were run. Replaying it re-measures every line and checks the predicted period, the measured period and the drift.", "<p><span class='sp-badge'>" + replay.rows.length().to_text() + " lines · " + (if replay.same { "all replay to the same numbers" } else { "a line no longer holds" }) + "</span></p><pre class='sp-pre'>" + hs_esc(notebook) + "</pre>")
+  let note_sec = hs_section_named("notebook", "04", "The notebook", "Replayed to four decimals", "· or the line named", "The entry below is the lab's own text, written when the trials were run. Replaying it re-measures every line and checks the predicted period, the measured period and the drift.", sp_notebook_block(trials))
+  let ramp_bench_body = sw_bench_html(ramp_bench) + "<p class='hs-call'>std/software.kos: sw_incline_bench(30, 0.15)</p>"
+  let ramp_pair = "<div class='hs-figs hs-figs--2'><div class='sp-col'>" + ramp_bench_body + "</div><div class='sp-col'>" + ramp_angle_card + ramp_friction_card + "</div></div>"
+  let ramp_sec = hs_section_named("ramp", "05", "Kosika Science · the second gadget", "A second apparatus,", "through the same record", "Nothing in <code>std/science_lab.kos</code> was told about a ramp until this record: <code>sx_gadget(\"incline\")</code> names its law <code>g(sin θ − μ cos θ)</code>, the symbols that law is written in, which setting feeds each of them, and the words the page prints. The trial, the heads, the chart and the notebook are the same functions that drew the pendulum. What the ramp adds is its measurement: the block's slide is stepped down the face, and the acceleration is read back from the distance and the time.", sp_law(inc) + hs_table(sp_heads(inc), ramp_rows) + ramp_pair + "<div class='sp-split'>" + sp_notebook_block(ramp) + "</div>")
   return { page: hs_page({
-    kicker: "Kosika Science · the first vertical",
-    title: "The pendulum",
-    soft: "checked",
-    lead: "One apparatus and three ways of knowing it: a law Kosika's maths works, a swing Kosika's software steps, and a notebook Kosika replays. A pendulum, because its law is small enough to check by hand and its error is the interesting part.",
-    meta: "9 trials · 2 sweeps · 1 notebook",
+    kicker: "Kosika Science · two verticals, one record",
+    title: "The pendulum,",
+    soft: "then the ramp.",
+    lead: "Two apparatuses and the same three ways of knowing each: a law Kosika's maths works, a motion Kosika's software steps, and a notebook Kosika replays. The pendulum is where the law is small enough to check by hand; the ramp is where the same record carries a different law, a different unit and a different measurement without a second page.",
+    meta: (trials.length() + ramp.length()).to_text() + " trials · 4 sweeps · 2 notebooks",
     metaNote: "no model asked · rebuild and the numbers are identical",
     links: links,
-    sections: [band, law_sec, sweep_sec, chalk_sec, note_sec],
+    sections: [band, law_sec, sweep_sec, chalk_sec, note_sec, ramp_sec],
     scripts: sw_style() + "<style>" + sp_css() + dz_formula_style() + dz_lab_style() + "</style>" + sw_viewer_js(),
     foot: "Computed and drawn by <code>site/tools/science-page.kos</code> through <code>std/math.kos</code>, <code>std/software.kos</code>, <code>std/designs.kos</code> and <code>std/science_lab.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything."
-  }), trials: trials.length(), sweeps: 2 }
+  }), trials: trials.length() + ramp.length(), sweeps: 4 }
 }
 
 workflow main() -> SpPage {
