@@ -1,5 +1,11 @@
 # Stress test: designs, canvas, art
 
+> **A record, not a build.** The stress drawings below, their screenshots
+> and the tables that measure them were made on 2026-11-04 and 2026-11-06 with
+> the example's eight-palette table, so their markup still names `dark_matter`,
+> `aurora`, `ocean` and `ember`. They are kept as the evidence for those tables
+> and are not regenerated; see [`../README.md`](../README.md).
+
 Cloud run 2026-11-04, model `nvidia/nemotron-3-ultra-550b-a55b:free` through
 OpenRouter, Kosika Brain off so no kept canvas was reused.
 `python stress.py` draws each ask; `python stress.py --from-files` measures what
