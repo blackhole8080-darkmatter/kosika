@@ -170,7 +170,7 @@ tb_json(parts)               // columns with keys, units, kinds; rows of cells
 
 A cell has a `text` a reader reads and a `value` a program reads: `tb_text("rod")`
 has no value, `tb_shown("1.20 m", "1.20")` has both. A column declares its unit
-and its kind with `tb_col`, `tb_num` or `tb_hex`. Read a table with
+and its kind with `tb_col`, `tb_num`, `tb_hex` or `tb_status`. Read a table with
 `tb_numbers(t, key)`, `tb_column(t, key)`, `tb_where(t, key, match)`,
 `tb_pick(t, keys)` and `tb_sorted_by(t, key)`; describe it with `tb_sum`,
 `tb_mean`, `tb_median`, `tb_min`, `tb_max` -- the last four give `Number?`,
@@ -179,6 +179,12 @@ because a column with no values has no answer.
 Before quoting a table, ask `tb_check(t)`. It lists the short rows, the shared
 keys and the numeric column with no number in it; an empty list is the only
 answer that means the table can be trusted.
+
+A **status** column (`tb_status`) holds a state rather than a reading: a cell such
+as `tb_shown("agrees", "ok")` prints its text and takes `"ok"` as the class it is
+drawn in, so a verdict can be green or amber without the page knowing what a
+verdict is. It is the one cell with no `data-value`, because its value is already
+its paint; the state is still there in `value` when the table is read as JSON.
 
 `hs_data_table(t)` in `std/house.kos` draws the same table on a page, with
 `tb_json` of it underneath, so the page and the paper cannot disagree.

@@ -59,8 +59,8 @@ one warm accent, and every figure printing the call that drew it.
   `hs_css_embed(scope)` for a block set inside a page that has its own chrome,
   then `hs_page`, `hs_section` -- and `hs_section_named` for a section a page
   links to by name -- `hs_band` for the line of checks under the hero,
-  `hs_figure`, `hs_figures`, `hs_kv`, `hs_notes`, `hs_table`, `hs_link` and
-  `hs_link_go` for the page you are on.
+  `hs_figure`, `hs_figures`, `hs_kv`, `hs_notes`, `hs_data_table` for a table of
+  data (`std/table.kos`), `hs_link` and `hs_link_go` for the page you are on.
 - **The chrome is called, not copied**: `hs_page` draws the fixed grid, the bar,
   the hero, the band and the foot, and a page supplies only its nav, its band's
   wording and its sections. `software.html` and `software-build.html` differ in
