@@ -326,9 +326,14 @@ test "a table of data is drawn for a reader and kept whole for a program" {
   hex = hs_data_table({id: "c", caption: "hex", head: 0, call: "", cols: [tb_hex("asked", "asked")], rows: [[tb_shown("#33507a", "#33507a")]]})
   expect hex.contains("class='hs-sw'")
   expect hex.contains("style='--c:#33507a'")
-  // a state names the class it is drawn in, so a verdict keeps its colour
+  // a state names the class it is drawn in, so a verdict keeps its colour. The
+  // class and the words are asked for separately: this is about the state, not
+  // about the order an attribute happens to be written in.
   verdict = hs_data_table({id: "v", caption: "", head: -1, call: "", cols: [tb_status("verdict", "verdict")], rows: [[tb_shown("agrees", "ok")]]})
-  expect verdict.contains("<td class='ok'>agrees</td>")
+  expect verdict.contains("class='ok'")
+  expect verdict.contains(">agrees<")
+  // and a state is not a reading
+  expect not verdict.contains("data-value=")
 }
 
 // One plate. The media is whatever drew the thing (a live canvas, an svg, a
