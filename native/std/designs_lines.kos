@@ -1,0 +1,791 @@
+// Kosika Designs: the drawing board.
+//
+// The chalk white-line renderer that Kosika Software uses for hardware is the
+// design surface here. A design is a set of bodies -- faces wound outwards and
+// lines that carry no face -- and the page turns them with the same viewer:
+// faces painted in the ground colour, far ones first, every curved surface
+// hatched by its own facet mesh, creases and silhouettes drawn at full
+// strength, and one part carrying the palette's accent so the eye lands on
+// what moves.
+//
+//   import "std/designs_lines.kos"
+//
+//   ln_lamp(250)                  a reading lamp, measured for tipping
+//   ln_stool(240)                 a three-legged stool, measured for its feet
+//   ln_speaker(60, 10)            a desk speaker, measured for its baffle
+//   ln_designs()                  all three, each in its own palette
+//   ln_palette_strip()            all four palettes, with their contrast worked out
+//   ln_advice_row(asked, palette)  one row of the advice table: asked, drawn,
+//                                 and the contrast it had and has
+//   ln_readable(c, bg, least)     a colour nudged until it can be read
+//   ln_card(design)               one design as a plate, in the house style
+//   ln_palette_tile(palette)      one palette as a plate, on its own ground
+//
+// The plates are drawn in the house style (std/house.kos), which is also what
+// builds the page around them: the design as the figure, its readings and its
+// checks in the caption, and the call that made it beneath.
+//
+// Colour is not decoration here. Every design wears a named palette from
+// std/designs_palette.kos, and the palette is checked before the design is
+// drawn: ink against the ground at 7 to 1 for text, the accent at 3 to 1 for
+// shapes. A colour asked for below that is nudged until it passes, and the
+// board shows what was asked for beside what was drawn, with both ratios.
+
+import "software.kos"
+import "designs_palette.kos"
+import "house.kos"
+import "table.kos"
+// The laws the checks come from are written as expressions and typeset, so a
+// plate shows the maths it was judged by and not only the number.
+import "math.kos"
+import "notation.kos"
+
+export [LnDesign, ln_designs, ln_lamp, ln_stool, ln_speaker, ln_body, ln_rod, ln_leg, ln_frustum, ln_readable, ln_ratio, ln_palette_check, ln_palette_strip, ln_palette_tile, ln_advice_row, ln_advice_data, ln_advice_table, ln_card, ln_verdict, ln_options, ln_checks_pass, ln_span, ln_radius, ln_centre]
+
+record LnDesign {
+  key: Text
+  title: Text
+  call: Text
+  about: Text
+  palette: Text
+  bodies: SwBody[]
+  reads: SwRead[]
+  law: Text
+  checks: SwCheck[]
+  notes: Text[]
+}
+
+// ---------------------------------------------------------------- the laws
+
+// Where a lamp's weight sits: each part's weight times how far out on the arm
+// it is, over the whole weight. The tipping check is this number against the
+// base's radius.
+fn ln_lamp_eq() -> Text[] {
+  return div(add(mul(x("m_a"), x("r_a")), mul(x("m_s"), x("r_s"))), x("M"))
+}
+
+// Three feet, evenly spaced: the angle from one foot to the next is a third of
+// a turn, which is what stops a stool rocking the way four feet can.
+fn ln_stool_eq() -> Text[] {
+  return div(num(360), x("n"))
+}
+
+// A sealed box's air: the walls taken off every side, over the whole volume.
+fn ln_air_eq() -> Text[] {
+  let twice = mul(num(2), x("t"))
+  return div(mul(mul(sub(x("w"), twice), sub(x("d"), twice)), sub(x("h"), twice)), mul(mul(x("w"), x("d")), x("h")))
+}
+
+// ---------------------------------------------------------------- colour
+
+fn ln_digit(ch: Text) -> Number { return "0123456789abcdef".index_of(ch.lower()).or(0) }
+
+fn ln_chan(hex: Text, at: Number) -> Number {
+  return ln_digit(hex.slice(at, at + 1)) * 16 + ln_digit(hex.slice(at + 1, at + 2))
+}
+
+fn ln_hex2(n: Number) -> Text {
+  let v = n.round().max(0).min(255)
+  let hi = (v / 16).floor()
+  return "0123456789abcdef".slice(hi, hi + 1) + "0123456789abcdef".slice(v - hi * 16, v - hi * 16 + 1)
+}
+
+fn ln_hex(r: Number, g: Number, b: Number) -> Text {
+  return "#" + ln_hex2(r) + ln_hex2(g) + ln_hex2(b)
+}
+
+// Toward white; k of the way.
+fn ln_lighten(hex: Text, k: Number) -> Text {
+  return ln_hex(ln_chan(hex, 1) + (255 - ln_chan(hex, 1)) * k, ln_chan(hex, 3) + (255 - ln_chan(hex, 3)) * k, ln_chan(hex, 5) + (255 - ln_chan(hex, 5)) * k)
+}
+
+// Toward black; k of the way.
+fn ln_darken(hex: Text, k: Number) -> Text {
+  return ln_hex(ln_chan(hex, 1) * (1 - k), ln_chan(hex, 3) * (1 - k), ln_chan(hex, 5) * (1 - k))
+}
+
+fn ln_ratio(a: Text, b: Text) -> Text {
+  return ((contrast(a, b) * 100).round() / 100).to_fixed(2) + ":1"
+}
+
+fn ln_bright(hex: Text) -> Number {
+  return (ln_chan(hex, 1) + ln_chan(hex, 3) + ln_chan(hex, 5)) / 3
+}
+
+// The floor of the backdrop, under the sky. A dark ground can take a real
+// shade at the bottom; a light one can take only a breath of it, or the paper
+// goes grey along the floor and the drawing looks dirty rather than quiet.
+fn ln_shade(bg: Text) -> Text {
+  if ln_bright(bg) > 128 { return ln_darken(bg, 0.05) }
+  return ln_darken(bg, 0.4)
+}
+
+// A colour a reader can actually see on this ground: nudged away from the
+// ground's lightness in small steps until it passes, and returned untouched
+// when it already passes.
+fn ln_readable(colour: Text, ground: Text, least: Number) -> Text {
+  var drawn = colour
+  let toward = if ln_bright(ground) > 110 { "darken" } else { "lighten" }
+  for k in 0 until 14 {
+    if contrast(drawn, ground) < least {
+      drawn = if toward == "darken" { ln_darken(drawn, 0.1) } else { ln_lighten(drawn, 0.14) }
+    }
+  }
+  return drawn
+}
+
+fn ln_palette_check(p: Palette) -> SwCheck[] {
+  return [{name: "the palette reads on its own ground", ok: palette_problems(p).is_empty(), detail: "ink " + ln_ratio(p.ink, p.bg) + ", accent " + ln_ratio(p.accent, p.bg) + ", lines " + ln_ratio(p.line, p.bg)}]
+}
+
+fn ln_swatch(colour: Text, what: Text) -> Text {
+  return "<span class='hs-chip hs-chip--dot' style='background:" + colour + "' title='" + what + " " + colour + "'></span>"
+}
+
+// ---------------------------------------------------------------- geometry
+
+fn ln_norm(v: Number[]) -> Number[] {
+  let d = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+  if d < 0.000001 { return [0, 0, 1] }
+  return [v[0] / d, v[1] / d, v[2] / d]
+}
+
+fn ln_cross(a: Number[], b: Number[]) -> Number[] {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+// A flat face: a disc fan at one place, which is what a driver is from the
+// front. A tube would be truer to a bezel and draws as a comb of teeth round
+// its rim, because every facet of a short wall is seen end-on.
+fn ln_face(c: Number[], r: Number, segs: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let d0 = 360 * k / segs
+    let d1 = 360 * (k + 1) / segs
+    let a0: Number[] = [c[0] + r * d0.cos(), c[1], c[2] + r * d0.sin()]
+    let a1: Number[] = [c[0] + r * d1.cos(), c[1], c[2] + r * d1.sin()]
+    qs = qs.append(sw_q(c, a0, a1, c))
+  }
+  return qs
+}
+
+// A circle as one polyline in the x-z plane, for a driver's dust cap.
+fn ln_circle(c: Number[], r: Number, segs: Number) -> Number[] {
+  var out: Number[] = []
+  for k in 0 until segs + 1 {
+    let a = 360 * k / segs
+    out = out.concat([c[0] + r * a.cos(), c[1], c[2] + r * a.sin()])
+  }
+  return out
+}
+
+fn ln_ring(centre: Number[], u: Number[], v: Number[], r: Number, deg: Number) -> Number[] {
+  let c = deg.cos()
+  let s = deg.sin()
+  return [centre[0] + r * (c * u[0] + s * v[0]), centre[1] + r * (c * u[1] + s * v[1]), centre[2] + r * (c * u[2] + s * v[2])]
+}
+
+// A rod between two points: the one primitive a design needs for a leg, an
+// arm, a driver or a port. It is exact, so a length measured off the mesh can
+// be compared with the length the drawing claims.
+fn ln_rod(a: Number[], b: Number[], r: Number, segs: Number) -> Number[][] {
+  let axis = ln_norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+  let helper: Number[] = if axis[2].abs() < 0.9 { [0, 0, 1] } else { [1, 0, 0] }
+  let u = ln_norm(ln_cross(helper, axis))
+  let v = ln_norm(ln_cross(axis, u))
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let d0 = 360 * k / segs
+    let d1 = 360 * (k + 1) / segs
+    let a0 = ln_ring(a, u, v, r, d0)
+    let a1 = ln_ring(a, u, v, r, d1)
+    let b0 = ln_ring(b, u, v, r, d0)
+    let b1 = ln_ring(b, u, v, r, d1)
+    qs = qs.append(sw_q(a0, a1, b1, b0))
+    qs = qs.append(sw_q(a, a1, a0, a))
+    qs = qs.append(sw_q(b, b0, b1, b))
+  }
+  return qs
+}
+
+// A leg between a point on the seat and a point on the floor, cut level at
+// both ends. A rod cut square to its own axis would stand on its toe: tilt it
+// nine degrees and the tube reaches 2.8 mm through the floor, which is exactly
+// what measuring the built mesh finds.
+fn ln_leg(top: Number[], foot: Number[], r: Number, segs: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let d0 = 360 * k / segs
+    let d1 = 360 * (k + 1) / segs
+    let f0: Number[] = [foot[0] + r * d0.cos(), foot[1] + r * d0.sin(), foot[2]]
+    let f1: Number[] = [foot[0] + r * d1.cos(), foot[1] + r * d1.sin(), foot[2]]
+    let t0: Number[] = [top[0] + r * d0.cos(), top[1] + r * d0.sin(), top[2]]
+    let t1: Number[] = [top[0] + r * d1.cos(), top[1] + r * d1.sin(), top[2]]
+    qs = qs.append(sw_q(f0, f1, t1, t0))
+    qs = qs.append(sw_q(foot, f1, f0, foot))
+    qs = qs.append(sw_q(top, t0, t1, top))
+  }
+  return qs
+}
+
+// A solid disc whose flat faces are cut into rings rather than one big fan.
+// With one fan the painter compares a whole 170 mm face against a leg and can
+// put the leg in front of it; with three rings the comparison is local, and
+// the ring the leg is under is decided against the leg itself.
+fn ln_disc(r: Number, z0: Number, z1: Number, segs: Number, bands: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let d0 = 360 * k / segs
+    let d1 = 360 * (k + 1) / segs
+    let b0: Number[] = [r * d0.cos(), r * d0.sin(), z0]
+    let b1: Number[] = [r * d1.cos(), r * d1.sin(), z0]
+    let t0: Number[] = [r * d0.cos(), r * d0.sin(), z1]
+    let t1: Number[] = [r * d1.cos(), r * d1.sin(), z1]
+    qs = qs.append(sw_q(b0, b1, t1, t0))
+    for band in 0 until bands {
+      let ri = r * band / bands
+      let ro = r * (band + 1) / bands
+      let i0: Number[] = [ri * d0.cos(), ri * d0.sin(), z1]
+      let i1: Number[] = [ri * d1.cos(), ri * d1.sin(), z1]
+      let o0: Number[] = [ro * d0.cos(), ro * d0.sin(), z1]
+      let o1: Number[] = [ro * d1.cos(), ro * d1.sin(), z1]
+      // two triangles, each with a vertex repeated, so the facet hatch leaves
+      // a flat face alone
+      qs = qs.append(sw_q(i0, o0, o1, i0))
+      qs = qs.append(sw_q(i0, o1, i1, i0))
+      let bi0: Number[] = [ri * d0.cos(), ri * d0.sin(), z0]
+      let bi1: Number[] = [ri * d1.cos(), ri * d1.sin(), z0]
+      let bo0: Number[] = [ro * d0.cos(), ro * d0.sin(), z0]
+      let bo1: Number[] = [ro * d1.cos(), ro * d1.sin(), z0]
+      qs = qs.append(sw_q(bi0, bo1, bo0, bi0))
+      qs = qs.append(sw_q(bi0, bi1, bo1, bi0))
+    }
+  }
+  return qs
+}
+
+// A cone cut off flat: a lamp shade, a taper. r0 at z0, r1 at z1.
+fn ln_frustum(r0: Number, r1: Number, z0: Number, z1: Number, segs: Number) -> Number[][] {
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let d0 = 360 * k / segs
+    let d1 = 360 * (k + 1) / segs
+    let b0: Number[] = [r0 * d0.cos(), r0 * d0.sin(), z0]
+    let b1: Number[] = [r0 * d1.cos(), r0 * d1.sin(), z0]
+    let t0: Number[] = [r1 * d0.cos(), r1 * d0.sin(), z1]
+    let t1: Number[] = [r1 * d1.cos(), r1 * d1.sin(), z1]
+    qs = qs.append(sw_q(b0, b1, t1, t0))
+    qs = qs.append(sw_q([0, 0, z0], b1, b0, [0, 0, z0]))
+    qs = qs.append(sw_q([0, 0, z1], t0, t1, [0, 0, z1]))
+  }
+  return qs
+}
+
+// Measure the built mesh, not the numbers it was supposed to be built from.
+fn ln_span(qs: Number[][]) -> Number[] {
+  var lo = 1000000
+  var hi = 0 - 1000000
+  for q in qs {
+    for k in 0 until 4 {
+      lo = lo.min(q[k * 3 + 2])
+      hi = hi.max(q[k * 3 + 2])
+    }
+  }
+  return [lo, hi]
+}
+
+// The widest the mesh gets at a height, so a foot can be found on the floor.
+fn ln_radius(qs: Number[][], z: Number) -> Number {
+  var out = 0
+  for q in qs {
+    for k in 0 until 4 {
+      if (q[k * 3 + 2] - z).abs() < 0.5 {
+        out = out.max((q[k * 3] * q[k * 3] + q[k * 3 + 1] * q[k * 3 + 1]).sqrt())
+      }
+    }
+  }
+  return out
+}
+
+// The narrowest the mesh gets at a height: the inside of a tube.
+fn ln_radius_in(qs: Number[][], z: Number) -> Number {
+  var out = 1000000
+  for q in qs {
+    for k in 0 until 4 {
+      if (q[k * 3 + 2] - z).abs() < 0.5 {
+        out = out.min((q[k * 3] * q[k * 3] + q[k * 3 + 1] * q[k * 3 + 1]).sqrt())
+      }
+    }
+  }
+  return if out > 999999 { 0 } else { out }
+}
+
+// Where the middle of a tube is at a height: the centreline a leg is laid out
+// along, half way between its inside and its outside.
+fn ln_centre(qs: Number[][], z: Number) -> Number {
+  return (ln_radius(qs, z) + ln_radius_in(qs, z)) / 2
+}
+
+fn ln_body(name: Text, quads: Number[][], lines: Number[][], accent: Number[][], tint: Text, motion: SwMotion) -> SwBody {
+  return {name: name, quads: quads, lines: lines, accent: accent, tint: tint, motion: motion}
+}
+
+// The viewer's camera sits four units from the model and divides by what is
+// left of that distance, so a mesh is drawn in view units, not millimetres: a
+// design is measured in millimetres and drawn at 1 unit to 100 mm. Hand it raw
+// millimetres and the whole model lands behind the camera.
+fn ln_mm(qs: Number[][]) -> Number[][] {
+  return for q in qs { for v in q { v * 0.01 } }
+}
+
+fn ln_mm_at(p: Number[]) -> Number[] {
+  return [p[0] * 0.01, p[1] * 0.01, p[2] * 0.01]
+}
+
+// ---------------------------------------------------------------- the lamp
+
+fn ln_lamp(reach: Number) -> LnDesign {
+  let p = palette_named("chalk")
+  let base_r = 90
+  let base_h = 22
+  let post_r = 8
+  let post_h = 300
+  let arm_r = 7
+  let mouth_r = 95
+  let shade_top = 40
+  let shade_h = 58
+  let arm_z = post_h
+  let mouth_z = arm_z - shade_h
+  let base = sw_move(sw_cyl(base_r, base_h, 36), 0, 0, base_h / 2)
+  let post = sw_move(sw_cyl(post_r, post_h, 24), 0, 0, post_h / 2)
+  let arm = ln_rod([0, 0, arm_z], [reach, 0, arm_z], arm_r, 18)
+  let shade = sw_move(ln_frustum(shade_top, mouth_r, mouth_z, arm_z, 40), reach, 0, 0)
+  // Weights are volumes, and the base is cast rather than pressed: three times
+  // as heavy for its size, which is what a lamp's foot actually is.
+  let m_base = base_r * base_r * base_h * 3
+  let m_post = post_r * post_r * post_h
+  let m_arm = arm_r * arm_r * reach
+  let m_shade = shade_h / 3 * (shade_top * shade_top + shade_top * mouth_r + mouth_r * mouth_r)
+  let all = m_base + m_post + m_arm + m_shade
+  let com_x = (m_arm * (reach / 2) + m_shade * reach) / all
+  return {
+    key: "lamp",
+    title: "Reading lamp",
+    call: "ln_lamp(" + reach.to_text() + ")",
+    about: "A cast base, a post, an arm and a shade. The shade is the part that moves, so it carries the accent.",
+    palette: p.name,
+    bodies: [ln_body("base, post and arm", ln_mm(base.concat(post).concat(arm)), [], [], p.ink, sw_still()), ln_body("shade", ln_mm(shade), [], [], p.accent, sw_swing("y", ln_mm_at([reach, 0, arm_z]), 9, 4))],
+    reads: [
+      {label: "Reach", value: reach.to_text() + " mm"},
+      {label: "Shade mouth", value: mouth_r.to_text() + " mm across"},
+      {label: "Weight over the base", value: com_x.to_fixed(1) + " mm from the post"},
+      {label: "Base", value: base_r.to_text() + " mm radius"},
+      {label: "Moves", value: "the shade swings 9° on the arm"}
+    ],
+    law: law_markup("<msub><mi>x</mi><mi>c</mi></msub>", ln_lamp_eq(), "each part's weight times how far out on the arm it sits, over the whole weight: the lamp stands while that lands inside its base"),
+    checks: [
+      {name: "the lamp does not tip: its weight sits over the base", ok: com_x <= base_r, detail: com_x.to_fixed(1) + " mm against a " + base_r.to_text() + " mm base"},
+      {name: "the shade's mouth clears the desk", ok: mouth_z >= 150, detail: mouth_z.to_text() + " mm above the desk"},
+      {name: "the shade reaches past the base it stands beside", ok: reach - mouth_r >= base_r, detail: (reach - mouth_r).to_text() + " mm of clear reach against a " + base_r.to_text() + " mm base"},
+      {name: "the post is thicker than the arm it carries", ok: post_r >= arm_r, detail: "post " + post_r.to_text() + " mm, arm " + arm_r.to_text() + " mm"}
+    ].concat(ln_palette_check(p)),
+    notes: ["The weights are volumes with the base at three times the density of the arm: a cast foot under pressed tube. Move the shade out far enough and the centre of weight leaves the base, and the lamp is refused."]
+  }
+}
+
+// ---------------------------------------------------------------- the stool
+
+fn ln_stool(splay: Number) -> LnDesign {
+  let p = palette_named("paper")
+  let seat_r = 170
+  let seat_h = 28
+  let seat_z = 440
+  let leg_r = 18
+  // A leg is a tube, not a line: mount its centreline a tube and a margin in
+  // from the rim, or the tube stands proud of the seat it holds up.
+  let top_r = seat_r - leg_r - 12
+  var legs: Number[][] = []
+  var feet: Number[][] = []
+  for k in 0 until 3 {
+    let a = 120 * k
+    let top: Number[] = [top_r * a.cos(), top_r * a.sin(), seat_z]
+    let foot: Number[] = [splay * a.cos(), splay * a.sin(), 0]
+    legs = legs.concat(ln_leg(top, foot, leg_r, 14))
+    feet = feet.append(foot)
+  }
+  let seat = ln_disc(seat_r, seat_z, seat_z + seat_h, 40, 3)
+  // Everything below is read back off the built mesh.
+  let span = ln_span(legs)
+  let foot_out = ln_centre(legs, 0)
+  let top_out = ln_centre(legs, seat_z)
+  let cos12 = (feet[1][0] * feet[2][0] + feet[1][1] * feet[2][1]) / ((feet[1][0] * feet[1][0] + feet[1][1] * feet[1][1]).sqrt() * (feet[2][0] * feet[2][0] + feet[2][1] * feet[2][1]).sqrt())
+  let height = seat_z + seat_h
+  return {
+    key: "stool",
+    call: "ln_stool(" + splay.to_text() + ")",
+    title: "Three-legged stool",
+    about: "A seat on three splayed legs. The seat turns on its axis, so the whole stool is shown the way a product is.",
+    palette: p.name,
+    bodies: [ln_body("legs", ln_mm(legs), [], [], p.ink, sw_still()), ln_body("seat", ln_mm(seat), [], [], p.accent, sw_spin("z", ln_mm_at([0, 0, height]), 22))],
+    reads: [
+      {label: "Sitting height", value: height.to_text() + " mm"},
+      {label: "Seat", value: seat_r.to_text() + " mm radius, " + seat_h.to_text() + " mm thick"},
+      {label: "Feet", value: foot_out.to_fixed(1) + " mm out"},
+      {label: "Leg span", value: span[0].to_fixed(1) + " to " + span[1].to_fixed(1) + " mm in height"},
+      {label: "Moves", value: "the seat turns at 22° a second"}
+    ],
+    law: law_markup("<mi>&#952;</mi>", ln_stool_eq(), "the angle from one foot to the next: three of them, evenly spaced, is what stops a stool rocking"),
+    checks: [
+      {name: "the legs stand on the floor and meet the seat", ok: span[0].abs() < 0.5 and (span[1] - seat_z).abs() < 0.5 and (top_out - top_r).abs() < 0.5, detail: "measured " + span[0].to_fixed(1) + " to " + span[1].to_fixed(1) + " mm, tops at " + top_out.to_fixed(1) + " mm"},
+      {name: "the legs meet the seat inside its rim", ok: top_out + leg_r <= seat_r, detail: "a " + leg_r.to_text() + " mm tube at " + top_out.to_fixed(1) + " mm reaches " + (top_out + leg_r).to_fixed(1) + " mm inside a " + seat_r.to_text() + " mm seat"},
+      {name: "the feet stand wider than the seat", ok: foot_out > seat_r, detail: "feet at " + foot_out.to_fixed(1) + " mm against a " + seat_r.to_text() + " mm seat"},
+      {name: "the seat is at sitting height", ok: height >= 420 and height <= 480, detail: height.to_text() + " mm, and a chair is 420 to 480"},
+      {name: "three feet, evenly spaced, so it cannot rock", ok: feet.length() == 3 and (cos12 + 0.5).abs() < 0.01, detail: "cos between neighbouring feet " + cos12.to_fixed(2) + ", and 120° gives -0.50"}
+    ].concat(ln_palette_check(p)),
+    notes: ["Every number above is measured from the mesh that is drawn: the floor at the feet, the seat at the tops, and the angle between the feet from where they landed."]
+  }
+}
+
+// ---------------------------------------------------------------- the speaker
+
+fn ln_speaker(woofer_r: Number, wall: Number) -> LnDesign {
+  let p = palette_named("graphite")
+  let wide = 180
+  let deep = 150
+  let tall = 260
+  let face = deep / 2
+  let woofer_z = 168
+  let tweeter_r = 26
+  let tweeter_z = 58
+  let port_r = 22
+  let port_x = 55
+  let port_z = 30
+  let cabinet = sw_box(0, 0, tall / 2, wide / 2, deep / 2, tall / 2)
+  // Proud of the baffle by most of a bezel: a driver sitting flush is covered by
+  // the cabinet's own face, because the painter orders large faces by their
+  // middle and the middle of a 260 mm face is nearer than a driver 7 mm out.
+  // The viewer's camera looks at the -y side, so the baffle is the -y face.
+  let woofer = ln_face([0, 0 - (face + 10), woofer_z], woofer_r, 36)
+  let tweeter = ln_face([0, 0 - (face + 9), tweeter_z], tweeter_r, 24)
+  let port = ln_face([port_x, 0 - (face + 8), port_z], port_r, 24)
+  // A driver with nothing in the middle is a ring: the dust cap and the dome
+  // are what say a speaker is a speaker.
+  let caps = [ln_circle([0, 0 - (face + 10), woofer_z], woofer_r * 0.3, 16), ln_circle([0, 0 - (face + 9), tweeter_z], tweeter_r * 0.55, 12)]
+  let drivers = (woofer_z - tweeter_z)
+  let port_gap = ((port_x * port_x) + (tweeter_z - port_z) * (tweeter_z - port_z)).sqrt()
+  let outer = wide * deep * tall
+  let inner = (wide - 2 * wall) * (deep - 2 * wall) * (tall - 2 * wall)
+  let air = if outer > 0 { inner / outer } else { 0 }
+  return {
+    key: "speaker",
+    call: "ln_speaker(" + woofer_r.to_text() + ", " + wall.to_text() + ")",
+    title: "Desk speaker",
+    about: "A sealed cabinet with a woofer, a tweeter and a port. The drivers breathe, so they carry the accent.",
+    palette: p.name,
+    bodies: [ln_body("cabinet", ln_mm(cabinet), [], [], p.ink, sw_still()), ln_body("woofer, tweeter and port", ln_mm(woofer.concat(tweeter).concat(port)), [], ln_mm(caps), p.accent, sw_bob(0.025, 0.5))],
+    reads: [
+      {label: "Cabinet", value: wide.to_text() + " × " + deep.to_text() + " × " + tall.to_text() + " mm"},
+      {label: "Wall", value: wall.to_text() + " mm"},
+      {label: "Woofer", value: (2 * woofer_r).to_text() + " mm across, " + woofer_z.to_text() + " mm up the baffle"},
+      {label: "Air", value: (air * 100).round().to_text() + "% of the box"},
+      {label: "Moves", value: "the drivers breathe 2.5 mm"}
+    ],
+    law: law_markup("<mi>&#951;</mi>", ln_air_eq(), "the walls taken off every side, over the whole box: what is left is the air a sealed cabinet needs"),
+    checks: [
+      {name: "the woofer fits the face it is cut into", ok: 2 * woofer_r <= wide, detail: (2 * woofer_r).to_text() + " mm in a " + wide.to_text() + " mm face"},
+      {name: "the drivers do not overlap on the baffle", ok: drivers > woofer_r + tweeter_r, detail: drivers.to_text() + " mm apart, and their radii add to " + (woofer_r + tweeter_r).to_text()},
+      {name: "the walls leave two thirds of the cabinet for air", ok: air >= 0.7, detail: (air * 100).round().to_text() + "% of the box is air at a " + wall.to_text() + " mm wall"},
+      {name: "the port clears the tweeter", ok: port_gap > port_r + tweeter_r, detail: port_gap.to_fixed(1) + " mm apart, and their radii add to " + (port_r + tweeter_r).to_text()}
+    ].concat(ln_palette_check(p)),
+    notes: ["Shrink the baffle or thicken the wall and one of these fails: the driver is bigger than the face it sits in, or the walls eat the air a sealed box needs."]
+  }
+}
+
+fn ln_designs() -> LnDesign[] {
+  return [ln_lamp(250), ln_stool(240), ln_speaker(60, 10)]
+}
+
+fn ln_checks_pass(ds: LnDesign[]) -> Number[] {
+  var total = 0
+  var ok = 0
+  for d in ds {
+    for c in d.checks {
+      total = total + 1
+      if c.ok { ok = ok + 1 }
+    }
+  }
+  return [ok, total]
+}
+
+fn ln_verdict(ds: LnDesign[]) -> Text {
+  let pass = ln_checks_pass(ds)
+  let all = if pass[0] == pass[1] { "every design check passes" } else { (pass[1] - pass[0]).to_text() + " failed" }
+  return pass[0].to_text() + " of " + pass[1].to_text() + " design checks pass — " + all
+}
+
+// ---------------------------------------------------------------- the page
+
+fn ln_js_nums(nums: Number[]) -> Text {
+  return "[" + (for v in nums { v.to_fixed(3) }).join(",") + "]"
+}
+
+fn ln_js_quads(qs: Number[][]) -> Text {
+  return "[" + (for q in qs { ln_js_nums(q) }).join(",") + "]"
+}
+
+fn ln_js_motion(m: SwMotion) -> Text {
+  return "{kind:'" + m.kind + "',axis:'" + m.axis + "',pivot:" + ln_js_nums(m.pivot) + ",rate:" + m.rate.to_fixed(3) + ",amplitude:" + m.amplitude.to_fixed(3) + ",period:" + m.period.to_fixed(3) + ",travel:" + m.travel.to_fixed(3) + ",accel:" + m.accel.to_fixed(3) + ",dir:" + ln_js_nums(m.dir) + "}"
+}
+
+fn ln_js_bodies(bs: SwBody[]) -> Text {
+  return "[" + (for b in bs { "{q:" + ln_js_quads(b.quads) + ",l:" + ln_js_quads(b.lines) + ",a:" + ln_js_quads(b.accent) + ",t:'" + b.tint + "',m:" + ln_js_motion(b.motion) + "}" }).join(",") + "]"
+}
+
+// The palette a design opens in: the ground the faces are painted, the sky
+// behind it, and the colour of an accent stroke.
+fn ln_options(key: Text, palette: Text) -> Text {
+  let p = palette_named(palette)
+  let yaw = if key == "stool" { 32 } else if key == "speaker" { 36 } else { 30 }
+  let pitch = if key == "stool" { 16 } else if key == "speaker" { 22 } else { 18 }
+  return "{yaw:" + yaw.to_text() + ",pitch:" + pitch.to_text() + ",ground:'" + p.bg + "',sky0:'" + p.panel + "',sky1:'" + p.bg + "',sky2:'" + ln_shade(p.bg) + "',accent:'" + p.accent + "',fine:1,split:3,flat:1,mat:'" + p.ink + "'}"
+}
+
+fn ln_esc(t: Text) -> Text {
+  return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+fn ln_card(d: LnDesign) -> Text {
+  let p = palette_named(d.palette)
+  let reads: KvRow[] = for r in d.reads { {label: r.label, value: r.value} }
+  var notes: Text[] = []
+  for c in d.checks {
+    notes = notes.append((if c.ok { "<b>PASS</b>" } else { "<b class='no'>FAIL</b>" }) + ln_esc(c.name) + " &#8212; " + ln_esc(c.detail))
+  }
+  for n in d.notes { notes = notes.append(ln_esc(n)) }
+  let media = "<div class='sw-bench hs-live'><canvas width='960' height='640' tabindex='0' aria-label='" + ln_esc(d.title) + ": a live white-line design. Drag to turn, scroll to zoom.'></canvas>"
+    + "<div class='hs-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>Drag to turn &#183; scroll to zoom</span></div>"
+    + "<script>window.__swView(document.currentScript.parentNode.querySelector('canvas')," + ln_js_bodies(d.bodies) + "," + ln_options(d.key, d.palette) + ")</script></div>"
+  return hs_figure({media: media, kind: d.key + " \u00b7 " + p.label, title: d.title, about: d.about, line: "", reads: reads, law: d.law, notes: notes, call: d.call, flag: "", cls: "hs-live"})
+}
+
+// One palette as a plate: its four colours on its own ground, the two ratios
+// that decided it may be worn at all, and what it is for.
+fn ln_palette_tile(p: Palette) -> Text {
+  let chips = ln_pal_chip(p.bg, "ground", p.line) + ln_pal_chip(p.ink, "ink", p.line) + ln_pal_chip(p.accent, "accent", p.line) + ln_pal_chip(p.soft, "soft ink", p.line)
+  let media = "<div class='hs-swatch' style='background:" + p.bg + "'><div class='hs-chips'>" + chips + "</div></div>"
+  return hs_figure({media: media, kind: p.name, title: p.label, about: "", line: "ink " + ln_ratio(p.ink, p.bg) + " \u00b7 accent " + ln_ratio(p.accent, p.bg), reads: [], law: "", notes: [ln_esc(p.mood)], call: "palette_named(\"" + p.name + "\")", flag: "", cls: ""})
+}
+
+fn ln_pal_chip(colour: Text, what: Text, edge: Text) -> Text {
+  return "<span class='hs-chip' style='background:" + colour + ";border-color:" + edge + "' title='" + what + " " + colour + "'></span>"
+}
+
+fn ln_palette_strip() -> Text {
+  return hs_figures(for p in palettes() { ln_palette_tile(p) }, 4)
+}
+
+// The colour a designer reaches for, beside the colour Kosika draws: the same
+// hue, moved only as far as it must move to be readable.
+//
+// The row says which ground it is judged on, and prints the hex in the page's
+// ink because the row is text on the page, not on the sample.
+fn ln_advice_row(asked: Text, p: Palette) -> TbCell[] {
+  let drawn = ln_readable(asked, p.bg, 4.5)
+  // The arrow is the character, not an entity: a cell is escaped on its way into
+  // the table, so an entity would print as the source of one.
+  return [tb_shown(asked, asked), tb_text("→"), tb_shown(drawn, drawn), tb_shown(ln_ratio(asked, p.bg) + " → " + ln_ratio(drawn, p.bg), ln_ratio(drawn, p.bg))]
+}
+
+// The advice as data, before it is drawn: what was asked for, what Kosika draws
+// instead, and the contrast it had and has. A paper takes this table and prints
+// tb_markdown of it; the board is the same table drawn in the house style.
+fn ln_advice_data() -> TbTable {
+  let dark = palette_named("chalk")
+  let paper = palette_named("paper")
+  let asks = ["#33507a", "#7a4a2a", "#2f6b4f", "#8f8f8f"]
+  let rows: TbCell[][] = (for a in asks { ln_advice_row(a, dark) }).concat(for a in asks { ln_advice_row(a, paper) })
+  let cols: TbCol[] = [tb_hex("asked", "asked"), tb_col("to", "", ""), tb_hex("drawn", "drawn"), tb_col("contrast", "contrast", "")]
+  return {id: "colours", caption: "Eight colours asked for, and the colour Kosika draws instead", head: 0, call: "std/designs_lines.kos: ln_advice_data()", cols: cols, rows: rows}
+}
+
+fn ln_advice_table() -> Text {
+  return hs_data_table(ln_advice_data())
+    + "<p class='hs-note'>The first four rows are on <b>Chalk</b>, the last four on <b>Paper</b>: the same hue is moved up on a night ground and down on paper, and never further than it must. The contrast column reads as it was, then as it is.</p>"
+}
+
+// ---------------------------------------------------------------- tests
+
+test "a colour asked for below the least is nudged until it reads" {
+  expect contrast(ln_readable("#33507a", "#07080d", 4.5), "#07080d") >= 4.5
+  expect contrast(ln_readable("#c8c8c8", "#f7f6f3", 4.5), "#f7f6f3") >= 4.5
+  expect ln_readable("#eef0f7", "#07080d", 4.5) == "#eef0f7"
+  expect ln_readable("#000000", "#07080d", 21).length() == 7
+}
+
+test "the advice is a data table, with a swatch drawn from each colour" {
+  table = ln_advice_table()
+  expect table.contains("<caption>Eight colours asked for")
+  expect table.contains("data-table='colours'")
+  expect table.contains("data-key='drawn'")
+  expect table.contains("data-kind='hex'")
+  expect table.contains("style='--c:#33507a'")
+  // the row reads as it was, then as it is, and nothing is escaped twice
+  expect table.contains("2.45:1 → 4.84:1")
+  expect not table.contains("&amp;#")
+  // the drawn table is one record: the board, a paper's markdown and a
+  // spreadsheet's CSV all come from ln_advice_data()
+  data: TbTable = ln_advice_data()
+  expect tb_check(data).is_empty()
+  // the arrow column is keyed "to" and headed by nothing, as on the board
+  expect tb_markdown(data).contains("| asked |  | drawn | contrast |")
+  expect tb_markdown(data).contains("| #33507a | → | #697e9d | 2.45:1 → 4.84:1 |")
+  expect tb_csv(data).starts_with("asked,to,drawn,contrast")
+  // eight rows, each carrying the colour it drew, for a program to read
+  expect table.split("<tr>").length() == 10
+  expect table.contains("\"value\":\"#33507a\"")
+}
+
+test "every palette a design can wear passes its own check" {
+  expect (for p in palettes() where not palette_problems(p).is_empty() { p.name }) == []
+  check = ln_palette_check(palette_named("chalk"))
+  expect check.length() == 1
+  expect check[0].ok
+}
+
+test "each design passes every check it carries" {
+  ds = ln_designs()
+  expect ds.length() == 3
+  expect ln_checks_pass(ds)[0] == ln_checks_pass(ds)[1]
+  expect ds[0].bodies.length() == 2
+  expect ds[0].bodies[1].motion.kind == "swing"
+  expect ds[1].bodies[1].motion.kind == "spin"
+  expect ds[2].bodies[1].motion.kind == "bob"
+}
+
+test "a lamp whose shade reaches too far is refused for tipping" {
+  far = ln_lamp(420)
+  fails = (for c in far.checks where not c.ok { c.name })
+  expect fails.length() == 1
+  expect fails[0].contains("tip")
+  expect ln_checks_pass([ln_lamp(250)])[0] == ln_checks_pass([ln_lamp(250)])[1]
+}
+
+test "a stool whose feet stand inside its seat is refused" {
+  narrow = ln_stool(120)
+  fails = (for c in narrow.checks where not c.ok { c.name })
+  expect fails.length() == 1
+  expect fails[0].contains("wider than the seat")
+  // the drawn mesh is in view units, so a 170 mm seat is 1.7 units across
+  expect ln_radius(narrow.bodies[0].quads, 0) < 1.7
+}
+
+test "a speaker whose woofer outgrows its face is refused" {
+  big = ln_speaker(95, 10)
+  fails = (for c in big.checks where not c.ok { c.name })
+  expect fails.contains("the woofer fits the face it is cut into")
+  expect (for c in ln_speaker(60, 10).checks where not c.ok { 1 }).length() == 0
+  fat = ln_speaker(60, 18)
+  expect (for c in fat.checks where not c.ok { c.name })[0].contains("air")
+}
+
+test "a rod is as long as the gap between its ends" {
+  rod = ln_rod([0, 0, 0], [0, 0, 200], 10, 12)
+  span = ln_span(rod)
+  expect (span[0]).abs() < 0.001
+  expect (span[1] - 200).abs() < 0.001
+  expect ln_radius(rod, 0) - 10 < 0.001
+  expect rod.length() == 36
+}
+
+test "a card carries the viewer, its own palette and its verdict" {
+  rod = ln_body("one rod", ln_rod([0, 0, 0], [0, 0, 80], 6, 12), [], [], palette_named("chalk").ink, sw_still())
+  probe: LnDesign = {key: "probe", title: "Probe", call: "ln_rod([0, 0, 0], [0, 0, 80], 6, 12)", about: "one rod", palette: "chalk", bodies: [rod], reads: [{label: "Length", value: "80 mm"}], law: "", checks: [{name: "it is a rod", ok: true, detail: "80 mm"}], notes: []}
+  card = ln_card(probe)
+  expect card.contains("<canvas")
+  expect card.contains("window.__swView")
+  // the board is chalk: its faces stay in the ground colour, not lit
+  expect ln_options("lamp", "chalk").contains("flat:1")
+  expect card.contains("data-play")
+  expect card.contains("data-turn")
+  expect card.contains("ground:'#07080a'")
+  expect card.contains("accent:'#ffd166'")
+  expect card.contains("PASS")
+  expect not card.contains("https://")
+}
+
+test "a plate is a house figure and prints the call that made it" {
+  card = ln_card(ln_lamp(250))
+  expect card.contains("class='hs-fig hs-live'")
+  expect card.contains("class='hs-kind'>lamp")
+  expect card.contains("<span class='hs-call'>ln_lamp(250)</span>")
+  expect card.contains("class='hs-kv'")
+  expect not card.contains("border-radius")
+}
+
+test "each design opens in the palette it is drawn in" {
+  expect ln_options("lamp", "chalk").contains("ground:'#07080a'")
+  expect ln_options("lamp", "chalk").contains("accent:'#ffd166'")
+  // the fine pass and the drafting mat are what the board wears, and only it
+  expect ln_options("lamp", "chalk").contains("fine:1")
+  expect ln_options("lamp", "chalk").contains("split:3")
+  expect ln_options("lamp", "chalk").contains("mat:'#f5f7fa'")
+  expect ln_options("stool", "paper").contains("accent:'#c2410c'")
+  expect ln_options("speaker", "graphite").contains("accent:'#5eead4'")
+  expect ln_options("stool", "nonsense").contains("ground:'#07080a'")
+  // a light ground keeps a light floor; a dark one can carry a real shade
+  expect ln_bright(ln_shade("#f7f6f3")) > 200
+  expect ln_bright(ln_shade("#07080a")) < 20
+}
+
+test "each design prints the law its checks were judged by" {
+  ds = ln_designs()
+  expect ds[0].law.contains("<math display='block'>")
+  expect ds[0].law.contains("<mo>=</mo>")
+  expect ds[1].law.contains("<mrow>")
+  expect ds[2].law.contains("law-note")
+  // a plate carries the law, and carries it above the checks
+  card = ln_card(ds[2])
+  expect card.contains("class='hs-law'")
+  expect card.index_of("hs-law").or(0) < card.index_of("hs-notes").or(0)
+  // the palette plates are not designs and have no law to print
+  expect not ln_palette_tile(palette_named("chalk")).contains("hs-law")
+}
+
+test "the speaker's law is the air fraction its check prints" {
+  w = 180
+  d = 150
+  h = 260
+  t = 10
+  got = at(ln_air_eq(), ["w", "d", "h", "t"], [w, d, h, t])
+  want = (w - 2 * t) * (d - 2 * t) * (h - 2 * t) / (w * d * h)
+  expect (got - want).abs() < 0.000000001
+}
+
+test "the lamp's law is the centre of weight its check prints" {
+  // a 20 mm post and a 3:1 cast base put the whole weight at 20: the arm at
+  // 125 mm and the shade at 250 mm, weighted 3 and 5
+  got = at(ln_lamp_eq(), ["m_a", "r_a", "m_s", "r_s", "M"], [3, 125, 5, 250, 20])
+  expect (got - (3 * 125 + 5 * 250) / 20).abs() < 0.000000001
+  // and the same law read the other way: twice the weight at twice the arm
+  even = at(ln_lamp_eq(), ["m_a", "r_a", "m_s", "r_s", "M"], [1, 100, 1, 200, 2])
+  expect (even - 150).abs() < 0.000000001
+}
+
+test "the stool's law is a third of a turn for three feet" {
+  got = at(ln_stool_eq(), ["n"], [3])
+  expect (got - 120).abs() < 0.000000001
+  expect (at(ln_stool_eq(), ["n"], [4]) - 90).abs() < 0.000000001
+}
+
+test "the board shows every palette and what a colour becomes" {
+  strip = ln_palette_strip()
+  expect strip.split("class='hs-fig ").length() == 5
+  expect strip.contains("hs-swatch")
+  advice = ln_advice_table()
+  expect advice.contains("#33507a")
+  expect advice.contains("→")
+  expect advice.contains("class='hs-table hs-data'")
+  // a Paper row is judged on white, and the colour that fails there is darkened
+  expect ln_advice_row("#8f8f8f", palette_named("paper"))[2].value == "#686868"
+  expect ln_ratio("#000000", "#ffffff") == "21.00:1"
+}

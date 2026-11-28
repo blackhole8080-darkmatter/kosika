@@ -15,7 +15,7 @@ record SoftPage { html: Text }
 
 fn sw_site() -> SoftPage {
   let title = "Kosika Software"
-  let lede = "Hardware, experiments and simulations drawn as white-line 3D models, moved by the laws that govern them, and checked against their own formulas. Turn any model, play it, and read what Kosika computed."
+  let lede = "Hardware, experiments and simulations drawn as shaded 3D models, moved by the laws that govern them, and checked against their own formulas. Turn any model, play it, and read what Kosika computed."
   return {html: sw_page(title, lede, sw_benches())}
 }
 

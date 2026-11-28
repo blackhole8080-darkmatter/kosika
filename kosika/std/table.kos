@@ -1,0 +1,306 @@
+// std/table.kos: a table as data.
+//
+//   import "std/table.kos"
+//
+// A table here is the data, not the page. Columns say what they mean, every cell
+// keeps the number behind its text, and the table carries the call that
+// computed it. From that one record the table is written three ways -- JSON for
+// an agent, a markdown table for a paper, CSV for a spreadsheet -- and read
+// three ways: a column, its numbers, and the statistics std/stats.kos works
+// from them. Nothing is recomputed on the way out, so the number in a paper and
+// the number on a page are the same number.
+//
+//   tb_text(t), tb_value(v, n), tb_shown(text, v)   one cell
+//   tb_col(key, label, unit)    a column of text
+//   tb_num(key, label, unit)    a column of numbers
+//   tb_hex(key, label)          a column of colours
+//
+//   tb_index(t, key)            where a column sits, -1 for none
+//   tb_column(t, key)           the text of a column
+//   tb_numbers(t, key)          the values of a numeric column
+//   tb_sum(t, key)              the total
+//   tb_mean(t, key)             the average, null when there are no values
+//   tb_median(t, key)           the middle value, by std/stats.kos
+//   tb_min(t, key)              the smallest, null when there are none
+//   tb_max(t, key)              the largest, null when there are none
+//   tb_where(t, key, match)     the rows whose column says match
+//   tb_pick(t, keys)            the same rows, with fewer columns
+//   tb_sorted_by(t, key)        the rows in order of a numeric column
+//   tb_check(t)                 what is wrong with it, if anything
+//
+//   tb_json(t)                  the table as JSON, the same text a page carries
+//   tb_markdown(t)              the table as a markdown table, caption and source
+//   tb_csv(t)                   the table as CSV, headed by its column keys
+//
+// A table that has not passed tb_check(t) should not be quoted: the check is
+// what says a row is short, two columns share a key, or a column of numbers has
+// a cell with no number in it.
+
+import "stats.kos"
+
+export [TbCol, TbCell, TbTable, tb_col, tb_num, tb_hex, tb_text, tb_value, tb_shown, tb_index, tb_column, tb_numbers, tb_sum, tb_mean, tb_median, tb_min, tb_max, tb_where, tb_pick, tb_sorted_by, tb_check, tb_json, tb_markdown, tb_csv]
+
+//: One column: `key` is what a program asks for, `label` what a reader reads,
+//: `unit` what every cell in the column is measured in, and `kind` how a cell is
+//: drawn -- "" for text, "num" for a number, "hex" for a colour.
+record TbCol { key: Text label: Text unit: Text kind: Text }
+
+//: One cell: the text a reader reads, and the value behind it. A cell that is
+//: not one quantity leaves `value` empty, which is how a table says "a name".
+record TbCell { text: Text value: Text }
+
+//: A whole table: the id it is quoted by, its caption, its columns in order, its
+//: rows, the column that names its row (or -1), and the Kosika call that
+//: computed the rows.
+record TbTable { id: Text caption: Text cols: TbCol[] rows: TbCell[][] head: Number call: Text }
+
+fn tb_col(key: Text, label: Text, unit: Text) -> TbCol {
+  return {key: key, label: label, unit: unit, kind: ""}
+}
+
+fn tb_num(key: Text, label: Text, unit: Text) -> TbCol {
+  return {key: key, label: label, unit: unit, kind: "num"}
+}
+
+fn tb_hex(key: Text, label: Text) -> TbCol {
+  return {key: key, label: label, unit: "", kind: "hex"}
+}
+
+fn tb_text(t: Text) -> TbCell { return {text: t, value: ""} }
+
+fn tb_value(v: Number, places: Number) -> TbCell { return {text: v.to_fixed(places), value: v.to_fixed(places)} }
+
+fn tb_shown(t: Text, v: Text) -> TbCell { return {text: t, value: v} }
+
+// ---------------------------------------------------------------- reading it
+
+fn tb_index(t: TbTable, key: Text) -> Number {
+  for i in 0 until t.cols.length() {
+    if t.cols[i].key == key { return i }
+  }
+  return -1
+}
+
+fn tb_at(t: TbTable, key: Text) -> Number {
+  let i = tb_index(t, key)
+  if i < 0 { fail "no column " + key + " in table " + t.id }
+  return i
+}
+
+fn tb_column(t: TbTable, key: Text) -> Text[] {
+  let i = tb_at(t, key)
+  return for r in t.rows { r[i].text }
+}
+
+// The values of a column, in row order, with the cells that have no value left
+// out: a table of readings may have a row that is a name.
+fn tb_numbers(t: TbTable, key: Text) -> Number[] {
+  let i = tb_at(t, key)
+  return for r in t.rows where not r[i].value.is_empty() { r[i].value.to_number().or(0) }
+}
+
+fn tb_round9(x: Number) -> Number { return (x * 1000000000).round() / 1000000000 }
+
+fn tb_sum(t: TbTable, key: Text) -> Number { return tb_numbers(t, key).sum() }
+
+fn tb_mean(t: TbTable, key: Text) -> Number? {
+  let xs = tb_numbers(t, key)
+  if xs.is_empty() { return null }
+  return tb_round9(xs.sum() / xs.length())
+}
+
+fn tb_median(t: TbTable, key: Text) -> Number? { return median(tb_numbers(t, key)) }
+
+fn tb_min(t: TbTable, key: Text) -> Number? {
+  let xs = tb_numbers(t, key)
+  if xs.is_empty() { return null }
+  return xs.min()
+}
+
+fn tb_max(t: TbTable, key: Text) -> Number? {
+  let xs = tb_numbers(t, key)
+  if xs.is_empty() { return null }
+  return xs.max()
+}
+
+// ---------------------------------------------------------------- reshaping
+
+fn tb_rows(t: TbTable, rows: TbCell[][]) -> TbTable {
+  return {id: t.id, caption: t.caption, cols: t.cols, rows: rows, head: t.head, call: t.call}
+}
+
+fn tb_where(t: TbTable, key: Text, match: Text) -> TbTable {
+  let i = tb_at(t, key)
+  return tb_rows(t, for r in t.rows where r[i].text == match { r })
+}
+
+fn tb_pick(t: TbTable, keys: Text[]) -> TbTable {
+  let keep = for k in keys { tb_at(t, k) }
+  let cols = for i in keep { t.cols[i] }
+  let head = if keep.contains(t.head) { keep.index_of(t.head).or(-1) } else { -1 }
+  return {id: t.id, caption: t.caption, cols: cols, rows: for r in t.rows { for i in keep { r[i] } }, head: head, call: t.call}
+}
+
+// In order of one column, smallest first, keeping whole rows. Rows are picked one
+// at a time and never moved, so two rows that compare equal keep their order.
+fn tb_sorted_by(t: TbTable, key: Text) -> TbTable {
+  let i = tb_at(t, key)
+  let n = t.rows.length()
+  var taken: Number[] = []
+  var out: TbCell[][] = []
+  for step in 0 until n {
+    var best = -1
+    for k in 0 until n where not taken.contains(k) {
+      if best < 0 { best = k } else {
+        if t.rows[k][i].value.to_number().or(0) < t.rows[best][i].value.to_number().or(0) { best = k }
+      }
+    }
+    taken = taken.append(best)
+    out = out.append(t.rows[best])
+  }
+  return tb_rows(t, out)
+}
+
+// What is wrong with the table, in the order a reader would meet it. An empty
+// list is the only answer that means every row can be quoted.
+fn tb_check(t: TbTable) -> Text[] {
+  var out: Text[] = []
+  if t.cols.is_empty() { out = out.append("the table has no columns") }
+  var seen: Text[] = []
+  for c in t.cols {
+    if c.key.is_empty() { out = out.append("a column has no key") }
+    if seen.contains(c.key) { out = out.append("two columns share the key " + c.key) }
+    seen = seen.append(c.key)
+  }
+  if t.head >= t.cols.length() { out = out.append("the row header names a column the table does not have") }
+  for row in 0 until t.rows.length() {
+    let r = t.rows[row]
+    if r.length() != t.cols.length() {
+      out = out.append("row " + row.to_text() + " has " + r.length().to_text() + " cells for " + t.cols.length().to_text() + " columns")
+    } else {
+      for i in 0 until r.length() where t.cols[i].kind == "num" and r[i].value.is_empty() {
+        out = out.append("row " + row.to_text() + " has no value in column " + t.cols[i].key)
+      }
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- writing it
+
+// Text safe inside a JSON string, and safe inside a <script>: a value that
+// carried a tag would otherwise close the block early.
+fn tb_esc(t: Text) -> Text {
+  return t.replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "\\u003c").replace("\n", "\\n").replace("\r", "")
+}
+
+fn tb_json_cell(c: TbCol, cell: TbCell) -> Text {
+  var out = "\"" + tb_esc(c.key) + "\":{\"text\":\"" + tb_esc(cell.text) + "\""
+  if not cell.value.is_empty() { out = out + ",\"value\":\"" + tb_esc(cell.value) + "\"" }
+  if not c.unit.is_empty() { out = out + ",\"unit\":\"" + tb_esc(c.unit) + "\"" }
+  if not c.kind.is_empty() { out = out + ",\"kind\":\"" + tb_esc(c.kind) + "\"" }
+  return out + "}"
+}
+
+// The table as JSON: every column with its key, label, unit and kind, then every
+// row keyed by column. This is the text a page puts under the table, so what an
+// agent reads and what a reader sees come from one record.
+fn tb_json(t: TbTable) -> Text {
+  let cols = (for c in t.cols { "{\"key\":\"" + tb_esc(c.key) + "\",\"label\":\"" + tb_esc(c.label) + "\",\"unit\":\"" + tb_esc(c.unit) + "\",\"kind\":\"" + tb_esc(c.kind) + "\"}" }).join(",")
+  let rows = (for r in t.rows { "{" + (for i in 0 until r.length() { tb_json_cell(t.cols[i], r[i]) }).join(",") + "}" }).join(",")
+  return "{\"id\":\"" + tb_esc(t.id) + "\",\"caption\":\"" + tb_esc(t.caption) + "\",\"call\":\"" + tb_esc(t.call) + "\",\"columns\":[" + cols + "],\"rows\":[" + rows + "]}"
+}
+
+fn tb_md_text(t: Text) -> Text { return t.replace("|", "\\|").replace("\n", " ") }
+
+// A markdown table, with the caption above it and the call beneath: what a paper
+// needs in order to print the table without adding a number of its own.
+fn tb_markdown(t: TbTable) -> Text {
+  let heads = (for c in t.cols { if c.unit.is_empty() { tb_md_text(c.label) } else { tb_md_text(c.label) + " (" + tb_md_text(c.unit) + ")" } }).join(" | ")
+  let rules = (for c in t.cols { if c.kind == "num" { "---:" } else { "---" } }).join(" | ")
+  let rows = (for r in t.rows { "| " + (for c in r { tb_md_text(c.text) }).join(" | ") + " |" }).join("\n")
+  let caption = if t.caption.is_empty() { "" } else { "*" + tb_md_text(t.caption) + "*\n\n" }
+  let source = if t.call.is_empty() { "" } else { "\n\nSource: `" + tb_md_text(t.call) + "`" }
+  return caption + "| " + heads + " |\n| " + rules + " |\n" + rows + source
+}
+
+fn tb_csv_text(t: Text) -> Text {
+  if t.contains(",") or t.contains("\"") or t.contains("\n") { return "\"" + t.replace("\"", "\"\"") + "\"" }
+  return t
+}
+
+// CSV keyed by column, not by label: a spreadsheet wants the stable name.
+fn tb_csv(t: TbTable) -> Text {
+  let head = (for c in t.cols { tb_csv_text(c.key) }).join(",")
+  let rows = (for r in t.rows { (for c in r { tb_csv_text(c.text) }).join(",") }).join("\n")
+  return head + "\n" + rows
+}
+
+// -------------------------------------------------------------------- tests
+
+fn tb_two_rows() -> TbTable {
+  return {id: "parts", caption: "Two parts of a stool", head: 0, call: "tb_two_rows()",
+    cols: [tb_col("part", "Part", ""), tb_num("length", "Length", "m")],
+    rows: [[tb_text("rod"), tb_shown("1.20 m", "1.20")], [tb_text("leg"), tb_shown("0.45 m", "0.45")]]}
+}
+
+test "a table keeps the number behind the text, and answers from it" {
+  t = tb_two_rows()
+  xs: Number[] = tb_numbers(t, "length")
+  expect xs.length() == 2
+  expect xs[0] == 1.2
+  expect xs[1] == 0.45
+  expect (tb_sum(t, "length") - 1.65).abs() < 0.000001
+  expect (tb_mean(t, "length").or(0) - 0.825).abs() < 0.000001
+  expect (tb_median(t, "length").or(0) - 0.825).abs() < 0.000001
+  expect tb_min(t, "length").or(0) == 0.45
+  expect tb_max(t, "length").or(0) == 1.2
+  expect tb_column(t, "part")[1] == "leg"
+  expect tb_index(t, "length") == 1
+  expect tb_index(t, "colour") == -1
+}
+
+test "a table is written as JSON, as markdown and as CSV from one record" {
+  t = tb_two_rows()
+  json: Text = tb_json(t)
+  expect json.contains("\"id\":\"parts\"")
+  expect json.contains("\"value\":\"1.20\"")
+  expect json.contains("\"unit\":\"m\"")
+  expect json.contains("\"kind\":\"num\"")
+  md: Text = tb_markdown(t)
+  expect md.contains("*Two parts of a stool*")
+  expect md.contains("| Part | Length (m) |")
+  expect md.contains("| --- | ---: |")
+  expect md.contains("| leg | 0.45 m |")
+  expect md.contains("Source: `tb_two_rows()`")
+  expect tb_csv(t).starts_with("part,length")
+  expect tb_csv(t).contains("leg,0.45 m")
+}
+
+test "rows can be chosen, narrowed and put in order" {
+  t = tb_two_rows()
+  expect tb_where(t, "part", "rod").rows.length() == 1
+  expect tb_where(t, "part", "seat").rows.is_empty()
+  narrow: TbTable = tb_pick(t, ["length"])
+  expect narrow.cols.length() == 1
+  expect narrow.cols[0].key == "length"
+  // the row header was the column that was dropped, so there is none left
+  expect narrow.head == -1
+  ordered: TbTable = tb_sorted_by(t, "length")
+  expect ordered.rows[0][1].text == "0.45 m"
+  expect ordered.rows[1][1].text == "1.20 m"
+  // the table it sorted is unchanged
+  expect t.rows[0][1].text == "1.20 m"
+}
+
+test "a table says what is wrong with it before anyone quotes it" {
+  expect tb_check(tb_two_rows()).is_empty()
+  shared: TbTable = {id: "x", caption: "", head: 0, call: "", cols: [tb_col("a", "A", ""), tb_col("a", "A", "")], rows: [[tb_text("one"), tb_text("two")]]}
+  expect tb_check(shared).contains("two columns share the key a")
+  short: TbTable = {id: "x", caption: "", head: 0, call: "", cols: [tb_col("a", "A", ""), tb_col("b", "B", "")], rows: [[tb_text("one")]]}
+  expect tb_check(short).contains("row 0 has 1 cells for 2 columns")
+  missing: TbTable = {id: "x", caption: "", head: -1, call: "", cols: [tb_num("n", "N", "")], rows: [[tb_text("not a number")]]}
+  expect tb_check(missing).contains("row 0 has no value in column n")
+  glass: TbTable = {id: "x", caption: "", head: 5, call: "", cols: [tb_col("a", "A", "")], rows: [[tb_text("one")]]}
+  expect tb_check(glass).contains("the row header names a column the table does not have")
+}

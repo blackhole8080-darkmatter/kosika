@@ -1,0 +1,478 @@
+// The house style: the format site/white.html is drawn in, as one module, so
+// every page and every design surface we make from here on is drafted the same
+// way -- a dark ground, hairlines instead of boxes, type large and quiet with
+// one warm accent, and every figure carrying the call that drew it.
+//
+//   import "house.kos"
+//
+// hs_css()                    the stylesheet for a whole page
+// hs_css_embed(scope)         the same plates and tables, scoped, for a block
+//                             set inside a page that has its own chrome
+// hs_page(HsPage)             the whole page: bar, hero, numbered sections, foot
+// hs_section(n, kick, h, soft, sub, body)   one numbered section
+// hs_section_named(key, n, ...)  one numbered section, anchored by its name
+// hs_band(lead, note)         what a page's checks came to, under the hero
+// hs_figures(figs, cols)      a row of plates
+// hs_figure(HsFig)            one plate: media, kind, title, line, law, notes, call
+// hs_notes(items)             notes with a hairline dash each
+// hs_kv(rows)                 readings: label left, value right, in mono
+// hs_table(head, rows)        the restrained table
+// hs_data_table(TbTable)      a table of data (std/table.kos), drawn: caption,
+//                             keys, units, the value behind every cell, and the
+//                             same rows again as JSON under it
+// hs_link(label, href)        one nav link
+// hs_link_go(label, href)     the nav link that is the page you are on
+// hs_esc(t)                   text that is safe inside attribute or element
+//
+// The rules, which the CSS below is the whole of: no fills except the ground and
+// the accent, one hairline weight, no radius on a plate, no shadow, no gradient
+// except the amber rule under a heading, headings at weight 300 with tight
+// tracking and a dim second half, and every piece of machine text in mono with
+// wide letter-spacing.
+
+import "table.kos"
+
+export [HsPage, HsFig, KvRow, hs_tokens, hs_css, hs_css_embed, hs_page, hs_section, hs_section_named, hs_figures, hs_figure, hs_notes, hs_kv, hs_table, hs_data_table, hs_link, hs_link_go, hs_band, hs_esc, hs_plain]
+
+record HsFig { media: Text kind: Text title: Text about: Text line: Text law: Text reads: KvRow[] notes: Text[] call: Text flag: Text cls: Text }
+record HsPage { kicker: Text title: Text soft: Text lead: Text meta: Text metaNote: Text links: Text[] sections: Text[] scripts: Text foot: Text }
+record KvRow { label: Text value: Text }
+
+// ------------------------------------------------------------------ text
+
+fn hs_esc(t: Text) -> Text {
+  return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+// The description a page carries is plain text, and a lead is written in HTML.
+// Its tags are dropped and its runs of space close up. The two are not the same
+// thing: a space the author wrote is always kept, because "skills — arithmetic"
+// is how it was set, and a tag boundary adds one only where the text either side
+// would otherwise glue -- a closing tag before a comma adds nothing, one before a
+// word adds the space it stood for.
+fn hs_plain(t: Text) -> Text {
+  let punct = ",.;:!?)]}%·—–"
+  var out = ""
+  var inside = false
+  var gap = false
+  var tag = false
+  for c in t.chars() {
+    if c == "<" {
+      inside = true
+    } else if c == ">" {
+      inside = false
+      tag = true
+    } else if not inside {
+      if c == " " or c == "
+" or c == "" or c == "	" {
+        gap = true
+      } else {
+        var want = gap
+        if not gap and tag and not punct.contains(c) { want = true }
+        if want and not out.is_empty() { out = out + " " }
+        out = out + c
+        gap = false
+        tag = false
+      }
+    }
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ the rules
+
+// The tokens, on whatever holds the page: the ground is one shade of ink on
+// black, the accent is used once per view, and every line is the same hairline.
+fn hs_tokens(on: Text) -> Text {
+  return on + "{--ground:#07080d;--ink:#f4f1ea;--dim:#9ba0b3;--faint:#6c7285;--line:rgba(244,241,234,.10);--line2:rgba(244,241,234,.22);--amber:#f5b942;--edge:clamp(18px,4.6vw,58px);color-scheme:dark}"
+}
+
+// Everything a figure, a table or a reading needs. Written against the class
+// names only, so it can be dropped into a page, or into one block of a page
+// that has its own chrome.
+fn hs_parts() -> Text {
+  return ".hs-figs{display:grid;gap:clamp(18px,2.6vw,36px)}"
+    + ".hs-figs--2{grid-template-columns:repeat(2,minmax(0,1fr))}"
+    + ".hs-figs--3{grid-template-columns:repeat(3,minmax(0,1fr))}"
+    + ".hs-figs--4{grid-template-columns:repeat(4,minmax(0,1fr))}"
+    + "@media(max-width:940px){.hs-figs--2,.hs-figs--3{grid-template-columns:minmax(0,1fr)}}"
+    + "@media(max-width:1080px){.hs-figs--4{grid-template-columns:repeat(2,minmax(0,1fr))}}"
+    + "@media(max-width:620px){.hs-figs--4{grid-template-columns:minmax(0,1fr)}}"
+    + ".hs-fig{margin:0;display:flex;flex-direction:column;min-width:0}"
+    + ".hs-media{position:relative;background:var(--ground);border:1px solid var(--line);overflow:hidden}"
+    + ".hs-media canvas,.hs-media svg{display:block;width:100%;height:auto}"
+    + ".hs-live canvas{aspect-ratio:3/2;cursor:grab;touch-action:none}"
+    + ".hs-live canvas:active{cursor:grabbing}"
+    + ".hs-live canvas:focus-visible{outline:1px solid var(--amber);outline-offset:-3px}"
+    + ".hs-ctl{display:flex;align-items:center;gap:8px;padding:8px 11px;border-top:1px solid var(--line);flex-wrap:wrap}"
+    + ".hs-ctl span{color:var(--faint);font:9px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;margin-left:auto}"
+    + ".hs-ctl button{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:28px;cursor:pointer}"
+    + ".hs-ctl button:hover{color:var(--ink);border-color:var(--line2)}"
+    + ".hs-fig figcaption{padding:15px 0 0}"
+    + ".hs-kind{display:block;font:600 9px/1 ui-monospace,Consolas,monospace;letter-spacing:.26em;text-transform:uppercase;color:var(--amber);margin-bottom:9px}"
+    + ".hs-fig h3{margin:0;font-weight:400;font-size:16.5px;letter-spacing:-.012em;line-height:1.3}"
+    + ".hs-line{display:block;font:11.5px/1.64 ui-monospace,Consolas,monospace;color:var(--dim);margin-top:7px;overflow-wrap:anywhere}"
+    + ".hs-note{display:block;color:var(--faint);font-size:12.5px;line-height:1.62;margin:10px 0 0}"
+    + ".hs-notes{list-style:none;margin:13px 0 0;padding:0;color:var(--faint);font-size:12.5px;line-height:1.62}"
+    + ".hs-notes li{position:relative;padding-left:15px;margin-bottom:6px}"
+    + ".hs-notes li::before{content:'';position:absolute;left:0;top:.66em;width:7px;height:1px;background:var(--line2)}"
+    + ".hs-notes li b{font:600 9.5px ui-monospace,Consolas,monospace;letter-spacing:.16em;color:var(--dim);margin-right:6px}"
+    + ".hs-notes li b.no{color:#e8838f}"
+    + ".hs-call{display:block;margin-top:14px;padding-top:11px;border-top:1px solid var(--line);font:11px/1.55 ui-monospace,Consolas,monospace;color:var(--faint);overflow-wrap:anywhere}"
+    + ".hs-flag{margin:10px 0 0;font-size:12.5px;color:#e8838f}"
+    + ".hs-kv{width:100%;border-collapse:collapse;font:11.5px ui-monospace,Consolas,monospace;margin:12px 0 0}"
+    + ".hs-kv td{padding:5px 0;border-top:1px solid var(--line)}"
+    + ".hs-kv td:first-child{color:var(--faint)}"
+    + ".hs-kv td:last-child{text-align:right;color:var(--dim)}"
+    // The law a check comes from, typeset above the checks themselves.
+    + ".hs-law{margin:13px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;overflow-x:auto}"
+    + ".hs-law math{font-size:14px;color:var(--dim)}"
+    + ".hs-law .law-note{display:block;margin-top:8px;font-size:11.5px;line-height:1.55;color:var(--faint)}"
+    + ".hs-table{width:100%;border-collapse:collapse;font:11.5px ui-monospace,Consolas,monospace}"
+    + ".hs-table th{text-align:left;padding:7px 12px 7px 0;color:var(--faint);font-weight:600;font-size:9px;letter-spacing:.22em;text-transform:uppercase;border-bottom:1px solid var(--line2)}"
+    + ".hs-table td{padding:8px 12px 8px 0;border-top:1px solid var(--line);color:var(--dim)}"
+    + ".hs-table td code{color:var(--ink)}"
+    + ".hs-table .num{text-align:right;padding-right:0}"
+    // a data table: a caption a paper can list, a row header that reads as a
+    // name rather than a label, tabular figures, and a swatch drawn from the
+    // colour in the cell
+    + ".hs-table caption{caption-side:top;text-align:left;padding:0 0 9px;color:var(--ink);font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase}"
+    + ".hs-table th i{font-style:normal;color:var(--faint);margin-left:5px}"
+    + ".hs-table th[scope=row]{color:var(--ink);font:600 11.5px ui-monospace,Consolas,monospace;letter-spacing:0;text-transform:none;border-top:1px solid var(--line);border-bottom:0}"
+    + ".hs-table td[data-value]{font-variant-numeric:tabular-nums;color:var(--ink)}"
+    + ".hs-sw::before{content:'';display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--c);border:1px solid var(--line2);margin-right:7px;vertical-align:-1px}"
+    + ".hs-chips{display:flex;gap:5px;margin:0}"
+    + ".hs-chip{width:16px;height:16px;display:inline-block;border:1px solid rgba(255,255,255,.16)}"
+    + ".hs-swatch{padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:center;min-height:96px}"
+    + ".hs-swatch .hs-chips{flex-wrap:wrap}"
+    + ".hs-chip--dot{width:13px;height:13px;vertical-align:-2px;margin-right:8px}"
+    + ".hs-empty{color:var(--faint)}"
+}
+
+fn hs_css() -> Text {
+  return "<style>" + hs_tokens(":root")
+    + "@font-face{font-family:Figtree;src:url(fonts/Figtree.ttf) format('truetype');font-weight:300 900;font-display:swap}"
+    + "*{box-sizing:border-box}"
+    + "body{margin:0;background:var(--ground);color:var(--ink);font:300 16px/1.66 Figtree,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.004em;overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}"
+    + "::selection{background:rgba(245,185,66,.24);color:var(--ink)}"
+    + "a{color:inherit}img,svg,canvas{max-width:100%}"
+    + ":focus-visible{outline:1px solid var(--amber);outline-offset:4px}"
+    // six hairlines the page is set against
+    + ".hs-grid{position:fixed;inset:0;display:grid;grid-template-columns:repeat(6,1fr);max-width:1360px;margin:0 auto;padding:0 var(--edge);pointer-events:none;z-index:0}"
+    + ".hs-grid i{border-left:1px solid rgba(244,241,234,.042)}"
+    + ".hs-grid i:last-child{border-right:1px solid rgba(244,241,234,.042)}"
+    + "@media(max-width:900px){.hs-grid{display:none}}"
+    + ".hs-shell{max-width:1360px;margin:0 auto;padding-left:var(--edge);padding-right:var(--edge);position:relative;z-index:1}"
+    // the bar
+    + ".hs-top{position:absolute;top:0;left:0;right:0;z-index:4}"
+    + ".hs-top .hs-shell{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:24px;padding-bottom:20px}"
+    + ".hs-brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:600;font-size:15px;letter-spacing:-.012em}"
+    + ".hs-brand i{display:block;width:22px;height:22px;border:1px solid var(--amber);border-radius:6px;position:relative}"
+    + ".hs-brand i::before{content:'';position:absolute;inset:5px;border:1px solid var(--line2);border-radius:2px}"
+    + ".hs-nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px)}"
+    + ".hs-nav a{text-decoration:none;color:var(--dim);font-size:13.5px;position:relative;padding:2px 0}"
+    + ".hs-nav a::after{content:'';position:absolute;left:0;right:0;bottom:-3px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.22,.68,.16,1)}"
+    + ".hs-nav a:hover{color:var(--ink)}.hs-nav a:hover::after{transform:scaleX(1)}"
+    + ".hs-nav a.go{border:1px solid var(--line2);border-radius:999px;padding:9px 17px;color:var(--ink);font-size:12.5px}"
+    + ".hs-nav a.go::after{display:none}"
+    + ".hs-nav a.go:hover{border-color:var(--amber);color:var(--amber)}"
+    + "@media(max-width:680px){.hs-nav a:not(.go){display:none}}"
+    // the hero
+    + ".hs-hero{padding:clamp(96px,13vh,152px) 0 clamp(34px,5vw,58px)}"
+    + ".hs-kick{display:flex;align-items:center;gap:11px;margin:0 0 26px;font:600 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.32em;text-transform:uppercase;color:var(--faint)}"
+    + ".hs-kick i{display:block;width:28px;height:1px;background:var(--amber);flex:none}"
+    + ".hs-kick em{font-style:normal;color:var(--dim)}"
+    + "h1.hs-h1{margin:0;font-weight:300;font-size:clamp(38px,6.2vw,84px);line-height:.99;letter-spacing:-.046em;text-wrap:balance;max-width:20ch}"
+    + ".hs-soft{color:var(--faint)}"
+    + ".hs-lead{color:var(--dim);font-size:clamp(15.5px,1.1vw,17px);line-height:1.74;max-width:56ch;margin:28px 0 0}"
+    + ".hs-lead b{color:var(--ink);font-weight:500}"
+    + ".hs-meta{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}"
+    + ".hs-meta .hs-shell{display:flex;gap:clamp(16px,3.4vw,46px);flex-wrap:wrap;padding-top:15px;padding-bottom:17px;font:600 9.5px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--faint)}"
+    + ".hs-meta b{color:var(--ink);font-weight:600}"
+    + ".hs-meta .r{margin-left:auto}"
+    // the band under the hero: what the page's checks came to, in one line
+    + ".hs-band{display:flex;align-items:baseline;gap:clamp(12px,2vw,30px);flex-wrap:wrap;margin:0;padding:18px 0 20px;border-top:1px solid var(--line)}"
+    + ".hs-band b{font:600 9.5px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--ink)}"
+    + ".hs-band span{font:11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.02em;color:var(--faint);max-width:72ch}"
+    // a section
+    + ".hs-sec{border-top:1px solid var(--line);padding:clamp(60px,7.6vw,112px) 0 0}"
+    + ".hs-sec:first-child{border-top:0;padding-top:clamp(48px,6vw,88px)}"
+    + ".hs-head{display:grid;grid-template-columns:clamp(42px,7vw,118px) minmax(0,1fr);gap:clamp(8px,2vw,26px);align-items:start;margin-bottom:clamp(28px,4vw,52px)}"
+    + ".hs-n{font:600 10px/2 ui-monospace,Consolas,monospace;letter-spacing:.2em;color:var(--amber)}"
+    + ".hs-n::after{content:'';display:block;width:14px;height:1px;background:var(--line2);margin-top:10px}"
+    + "h2.hs-h2{margin:0;font-weight:300;font-size:clamp(25px,3.1vw,44px);line-height:1.08;letter-spacing:-.038em;max-width:24ch;text-wrap:balance}"
+    + ".hs-sub{color:var(--dim);font-size:15px;line-height:1.74;max-width:58ch;margin:18px 0 0}"
+    + ".hs-sub b{color:var(--ink);font-weight:500}"
+    + ".hs-body{padding-bottom:clamp(52px,7vw,96px)}"
+    + ".hs-foot{border-top:1px solid var(--line)}"
+    + ".hs-foot .hs-shell{padding-top:18px;padding-bottom:26px;color:var(--faint);font:10.5px/1.8 ui-monospace,Consolas,monospace;letter-spacing:.04em}"
+    + ".hs-foot code{color:var(--dim);overflow-wrap:anywhere}"
+    + ".hs-act{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-size:14px;color:var(--ink);padding-bottom:7px;border-bottom:1px solid var(--line2);transition:border-color .45s,color .45s}"
+    + ".hs-act:hover{border-color:var(--amber);color:var(--amber)}"
+    + hs_parts()
+    + "</style>"
+}
+
+// The same plates and tables for a block set inside a page that has its own
+// chrome: the tokens go on the block's own class instead of :root, and the
+// page's fixed grid and hero stay out of it.
+fn hs_css_embed(scope: Text) -> Text {
+  let on = "." + scope
+  return hs_tokens(on)
+    + on + "{color:var(--ink);font:300 16px/1.66 Figtree,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.004em}"
+    + on + " *{box-sizing:border-box}"
+    + on + " a{color:inherit}"
+    + ".hs-embed-head{display:flex;align-items:center;gap:11px;margin:0 0 22px;font:600 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.32em;text-transform:uppercase;color:var(--faint)}"
+    + ".hs-embed-head i{display:block;width:28px;height:1px;background:var(--amber);flex:none}"
+    + ".hs-embed h2{font-weight:300;font-size:clamp(24px,3vw,38px);line-height:1.1;letter-spacing:-.038em;margin:0 0 18px;color:var(--ink);max-width:24ch}"
+    + hs_parts()
+}
+
+// ---------------------------------------------------------------- the pieces
+
+fn hs_link(label: Text, href: Text) -> Text {
+  return "<a href=\"" + hs_esc(href) + "\">" + hs_esc(label) + "</a>"
+}
+
+// The link that is the page you are on: a pill, so a reader always knows where
+// they stand without a second colour.
+fn hs_link_go(label: Text, href: Text) -> Text {
+  return "<a class='go' href=\"" + hs_esc(href) + "\">" + hs_esc(label) + "</a>"
+}
+
+// The band of machine text under the hero: what the page's checks came to, and
+// one line on how they were made. Both are raw HTML, so the lead can hold the
+// count in bold and the note a code span.
+fn hs_band(lead: Text, note: Text) -> Text {
+  return "<div class='hs-band'><b>" + lead + "</b><span>" + note + "</span></div>"
+}
+
+// Readings: what Kosika measured, label left and value right, in mono.
+fn hs_kv(rows: KvRow[]) -> Text {
+  if rows.is_empty() { return "" }
+  return "<table class='hs-kv'><tbody>" + (for r in rows { "<tr><td>" + hs_esc(r.label) + "</td><td>" + hs_esc(r.value) + "</td></tr>" }).join("") + "</tbody></table>"
+}
+
+fn hs_notes(items: Text[]) -> Text {
+  if items.is_empty() { return "" }
+  return "<ul class='hs-notes'>" + (for n in items { "<li>" + n + "</li>" }).join("") + "</ul>"
+}
+
+fn hs_table(head: Text[], rows: Text[]) -> Text {
+  let cols = (for h in head { "<th>" + hs_esc(h) + "</th>" }).join("")
+  return "<table class='hs-table'><thead><tr>" + cols + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>"
+}
+
+// ---------------------------------------------------------------- data tables
+
+// A table is written once, in std/table.kos, and drawn here: the data keeps the
+// number behind every cell, the key and unit of every column and the call that
+// computed the rows. The page gets the table a reader reads, and the same rows
+// again as JSON under it, so a paper quoting the numbers and a reader looking at
+// them are reading one record.
+
+fn hs_head_cell(c: TbCol) -> Text {
+  let unit = if c.unit.is_empty() { "" } else { " <i>" + hs_esc(c.unit) + "</i>" }
+  let data = (if c.unit.is_empty() { "" } else { " data-unit='" + hs_esc(c.unit) + "'" }) + (if c.kind.is_empty() { "" } else { " data-kind='" + hs_esc(c.kind) + "'" })
+  return "<th scope='col' data-key='" + hs_esc(c.key) + "'" + data + ">" + hs_esc(c.label) + unit + "</th>"
+}
+
+fn hs_body_cell(t: TbTable, i: Number, c: TbCell) -> Text {
+  let value = if c.value.is_empty() { "" } else { " data-value='" + hs_esc(c.value) + "'" }
+  let kind = t.cols[i].kind
+  let swatch = if kind == "hex" and not c.value.is_empty() { " style='--c:" + hs_esc(c.value) + "'" } else { "" }
+  let cls = if kind == "hex" { " class='hs-sw'" } else { if kind == "num" { " class='num'" } else { "" } }
+  if i == t.head { return "<th scope='row'" + value + cls + swatch + ">" + hs_esc(c.text) + "</th>" }
+  return "<td" + value + cls + swatch + ">" + hs_esc(c.text) + "</td>"
+}
+
+// The table a reader reads, then the same table as JSON for whatever comes after
+// the reader. The JSON is tb_json(t) whole -- the data's own text, escaped where
+// it has to be -- so no cell is escaped twice and no number is written out twice.
+fn hs_data_table(t: TbTable) -> Text {
+  let heads = (for c in t.cols { hs_head_cell(c) }).join("")
+  let rows = (for row in t.rows { "<tr>" + (for i in 0 until row.length() { hs_body_cell(t, i, row[i]) }).join("") + "</tr>" }).join("")
+  let call_attr = if t.call.is_empty() { "" } else { " data-call='" + hs_esc(t.call) + "'" }
+  let call = if t.call.is_empty() { "" } else { "<p class='hs-call'>" + hs_esc(t.call) + "</p>" }
+  return "<table class='hs-table hs-data' id='T-" + hs_esc(t.id) + "' data-table='" + hs_esc(t.id) + "'" + call_attr + ">"
+    + "<caption>" + hs_esc(t.caption) + "</caption>"
+    + "<thead><tr>" + heads + "</tr></thead><tbody>" + rows + "</tbody></table>"
+    + "<script type='application/json' class='hs-table-json' data-table='" + hs_esc(t.id) + "'>" + tb_json(t) + "</script>"
+    + call
+}
+
+test "a table of data is drawn for a reader and kept whole for a program" {
+  table = hs_data_table({id: "facts", caption: "Eight answers", head: 0, call: "mp_facts()", cols: [tb_col("area", "Area", ""), tb_num("answer", "Answer", "mm")], rows: [[tb_text("geometry"), tb_value(5, 0)]]})
+  expect table.contains("<caption>Eight answers</caption>")
+  expect table.contains("data-table='facts'")
+  expect table.contains("data-call='mp_facts()'")
+  expect table.contains("scope='col' data-key='area'")
+  expect table.contains("data-unit='mm'")
+  expect table.contains("<th scope='row'>geometry</th>")
+  // the number a reader sees, and the number a program reads
+  expect table.contains("data-value='5' class='num'>5</td>")
+  expect table.contains("\"value\":\"5\"")
+  expect table.contains("\"unit\":\"mm\"")
+  expect table.contains("<p class='hs-call'>mp_facts()</p>")
+  // a cell that carries a bracket is escaped for the table and for the script
+  odd = hs_data_table({id: "odd", caption: "a < b", head: -1, call: "", cols: [tb_col("n", "N", "")], rows: [[tb_text("a < b")]]})
+  expect odd.contains("a &lt; b")
+  expect odd.contains("u003c")
+  expect not odd.contains("<p class='hs-call'>")
+  // a colour draws its swatch from its own value
+  hex = hs_data_table({id: "c", caption: "hex", head: 0, call: "", cols: [tb_hex("asked", "asked")], rows: [[tb_shown("#33507a", "#33507a")]]})
+  expect hex.contains("class='hs-sw'")
+  expect hex.contains("style='--c:#33507a'")
+}
+
+// One plate. The media is whatever drew the thing (a live canvas, an svg, a
+// field of colour); the caption names it, says what it is, lists what Kosika
+// noted, and prints the call that made it.
+fn hs_figure(f: HsFig) -> Text {
+  let flag = if f.flag.is_empty() { "" } else { "<p class='hs-flag'>" + f.flag + "</p>" }
+  let line = if f.line.is_empty() { "" } else { "<span class='hs-line'>" + f.line + "</span>" }
+  let about = if f.about.is_empty() { "" } else { "<p class='hs-note'>" + hs_esc(f.about) + "</p>" }
+  let law = if f.law.is_empty() { "" } else { "<div class='hs-law'>" + f.law + "</div>" }
+  return "<figure class='hs-fig " + f.cls + "'><div class='hs-media'>" + f.media + "</div>"
+    + "<figcaption><span class='hs-kind'>" + hs_esc(f.kind) + "</span><h3>" + hs_esc(f.title) + "</h3>"
+    + about + line + hs_kv(f.reads) + law + hs_notes(f.notes) + "<span class='hs-call'>" + hs_esc(f.call) + "</span>" + flag + "</figcaption></figure>"
+}
+
+fn hs_figures(figs: Text[], cols: Number) -> Text {
+  let cls = if cols == 4 { "hs-figs hs-figs--4" } else if cols == 3 { "hs-figs hs-figs--3" } else if cols == 2 { "hs-figs hs-figs--2" } else { "hs-figs" }
+  return "<div class='" + cls + "'>" + figs.join("") + "</div>"
+}
+
+// A numbered section, anchored under a name of its own: a page whose sections
+// are linked to as #hardware keeps that anchor and still numbers them 01, 02.
+fn hs_section_named(key: Text, n: Text, kick: Text, title: Text, soft: Text, sub: Text, body: Text) -> Text {
+  let eyebrow = if kick.is_empty() { "" } else { "<p class='hs-kick'><i></i>" + hs_esc(kick) + "</p>" }
+  let tail = if soft.is_empty() { "" } else { " <span class='hs-soft'>" + hs_esc(soft) + "</span>" }
+  let line = if sub.is_empty() { "" } else { "<p class='hs-sub'>" + sub + "</p>" }
+  return "<section class='hs-sec' id='" + hs_esc(key) + "'><div class='hs-head'><span class='hs-n'>" + hs_esc(n) + "</span><div>" + eyebrow + "<h2 class='hs-h2'>" + hs_esc(title) + tail + "</h2>" + line + "</div></div>"
+    + (if body.is_empty() { "" } else { "<div class='hs-body'>" + body + "</div>" })
+    + "</section>"
+}
+
+// A numbered section: the number in amber mono, the heading with its dim second
+// half, a line of what it is, then the body.
+fn hs_section(n: Text, kick: Text, title: Text, soft: Text, sub: Text, body: Text) -> Text {
+  return hs_section_named(n, n, kick, title, soft, sub, body)
+}
+
+fn hs_page(p: HsPage) -> Text {
+  let tail = if p.soft.is_empty() { "" } else { " <span class='hs-soft'>" + hs_esc(p.soft) + "</span>" }
+  let lead = if p.lead.is_empty() { "" } else { "<p class='hs-lead'>" + p.lead + "</p>" }
+  let nav = if p.links.is_empty() { "" } else { "<nav class='hs-nav'>" + p.links.join("") + "</nav>" }
+  let meta = if p.meta.is_empty() and p.metaNote.is_empty() { "" } else { "<div class='hs-meta'><div class='hs-shell'><span>" + p.meta + "</span><span class='r'>" + p.metaNote + "</span></div></div>" }
+  let grid = "<div class='hs-grid' aria-hidden='true'><i></i><i></i><i></i><i></i><i></i><i></i></div>"
+  let foot = if p.foot.is_empty() { "" } else { "<footer class='hs-foot'><div class='hs-shell'>" + p.foot + "</div></footer>" }
+  return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+    + "<title>" + hs_esc(p.title) + "</title><meta name='description' content='" + hs_esc(hs_plain(p.lead)) + "'>"
+    + "<meta name='theme-color' content='#07080d'><link rel='icon' href='assets/mark.svg' type='image/svg+xml'>"
+    + hs_css() + p.scripts + "</head><body>" + grid
+    + "<div class='hs-top'><div class='hs-shell'><a class='hs-brand' href='index.html'><i></i>Kosika</a>" + nav + "</div></div>"
+    + "<header class='hs-hero'><div class='hs-shell'><p class='hs-kick'><i></i>" + hs_esc(p.kicker) + "</p>"
+    + "<h1 class='hs-h1'>" + hs_esc(p.title) + tail + "</h1>" + lead + "</div></header>"
+    + meta + "<main class='hs-shell'>" + p.sections.join("") + "</main>" + foot
+    + "</body></html>"
+}
+
+// ---------------------------------------------------------------- tests
+
+test "a page is drafted in the house format" {
+  page = hs_page({kicker: "Kosika Designs", title: "Designs, drawn in", soft: "white lines", lead: "A lead & a <b>claim</b>.", meta: "16 of 16 checks pass", metaNote: "no model", links: [hs_link("Board", "designs-board.html")], sections: [hs_section("01", "the models", "Three designs", "measured", "What they are.", "<p>body</p>")], scripts: "", foot: "program <code>{{program_hash}}</code>"})
+  expect page.contains("<html lang='en'>")
+  expect page.contains("<h1 class='hs-h1'>Designs, drawn in <span class='hs-soft'>white lines</span></h1>")
+  expect page.contains("16 of 16 checks pass")
+  expect page.contains("<span class='hs-n'>01</span>")
+  expect page.contains("<h2 class='hs-h2'>Three designs <span class='hs-soft'>measured</span></h2>")
+  expect page.contains("{{program_hash}}")
+  expect page.contains(hs_link("Board", "designs-board.html"))
+  // nothing is loaded from anywhere else: the page must stand alone
+  expect not page.contains("http://")
+  expect not page.contains("https://")
+}
+
+test "a plate names what it drew and the call that drew it" {
+  fig = hs_figure({media: "<canvas></canvas>", kind: "lamp & shade", title: "Reading lamp", about: "A cast base & a shade.", line: "250 mm &amp; 8 mm", reads: [{label: "Reach", value: "250 mm"}], law: "<math display='block'><mi>l</mi></math>", notes: ["it does not tip", "the shade clears the desk"], call: "ln_lamp(250)", flag: "", cls: "hs-live"})
+  expect fig.contains("<canvas></canvas>")
+  expect fig.contains("<td>Reach</td><td>250 mm</td>")
+  expect fig.contains("<span class='hs-kind'>lamp &amp; shade</span>")
+  expect fig.contains("<h3>Reading lamp</h3>")
+  expect fig.contains("<p class='hs-note'>A cast base &amp; a shade.</p>")
+  expect fig.contains("<div class='hs-law'><math display='block'><mi>l</mi></math></div>")
+  // the law is above the checks, not after them
+  expect fig.index_of("hs-law").or(0) < fig.index_of("hs-notes").or(0)
+  expect fig.contains("<li>it does not tip</li>")
+  expect fig.contains("<span class='hs-call'>ln_lamp(250)</span>")
+  expect not fig.contains("hs-flag")
+}
+
+test "a plate that failed says so, and the house has no fill or radius to hide it" {
+  fig = hs_figure({media: "", kind: "stool", title: "Stool", about: "", line: "", reads: [], law: "", notes: [], call: "ln_stool(120)", flag: "the feet stand inside the seat", cls: ""})
+  expect fig.contains("<p class='hs-flag'>the feet stand inside the seat</p>")
+  expect not fig.contains("hs-line")
+  css = hs_css()
+  expect css.contains("--ground:#07080d")
+  expect css.contains("--ink:#f4f1ea")
+  expect css.contains("--amber:#f5b942")
+  expect css.contains("Figtree")
+  expect css.contains(".hs-fig")
+  // a plate has a hairline and no radius, and a heading is weight 300
+  expect css.contains(".hs-media{position:relative;background:var(--ground);border:1px solid var(--line);overflow:hidden}")
+  expect not css.contains(".hs-media{border-radius")
+  expect css.contains("font-weight:300")
+}
+
+test "readings and a table keep their numbers and escape their words" {
+  kv = hs_kv([{label: "Reach", value: "250 mm"}, {label: "Base <r>", value: "90 mm"}])
+  expect kv.contains("<td>Reach</td><td>250 mm</td>")
+  expect kv.contains("Base &lt;r&gt;")
+  expect hs_kv([]) == ""
+  table = hs_table(["asked", "drawn"], ["<tr><td><code>#33507a</code></td><td>#697e9d</td></tr>"])
+  expect table.contains("<th>asked</th>")
+  expect table.contains("<code>#33507a</code>")
+}
+
+test "a block of the house style takes its tokens from the block, not the page" {
+  css = hs_css_embed("hs-embed")
+  expect css.contains(".hs-embed{--ground:#07080d")
+  expect css.contains(".hs-fig")
+  expect not css.contains(":root{--ground")
+  expect not css.contains(".hs-grid")
+  expect not css.contains("body{")
+}
+test "a page describes itself in plain text, not in markup" {
+  page = hs_page({kicker: "K", title: "T", soft: "", lead: "A lead with <b>a claim</b>, a <code>call</code> and a second line.", meta: "", metaNote: "", links: [], sections: [], scripts: "", foot: ""})
+  expect page.contains("<meta name='description' content='A lead with a claim, a call and a second line.'>")
+  expect not page.contains("&lt;b&gt;")
+  // the page itself still carries the markup it was written with
+  expect page.contains("<b>a claim</b>")
+  // a tag with no space round it does not glue its neighbours, and one before a
+  // comma adds nothing at all
+  expect hs_plain("text<b>bold</b>more") == "text bold more"
+  expect hs_plain("a <b>b</b>, c") == "a b, c"
+  expect hs_plain("  two   spaces  ") == "two spaces"
+  // a space the author set is kept, even before a dash
+  expect hs_plain("skills — arithmetic") == "skills — arithmetic"
+  expect hs_plain("a <b>b</b> c") == "a b c"
+}
+
+test "a band, a pill and a named section are the house's, not a page's own" {
+  band = hs_band("9 of 9 checks pass", "Each model is stepped through its law.")
+  expect band == "<div class='hs-band'><b>9 of 9 checks pass</b><span>Each model is stepped through its law.</span></div>"
+  expect hs_link_go("Software", "software.html") == "<a class='go' href=\"software.html\">Software</a>"
+  named = hs_section_named("hardware", "01", "", "Hardware", "· parts", "What they are.", "<div class='sw-grid'></div>")
+  expect named.contains("id='hardware'")
+  expect named.contains("<span class='hs-n'>01</span>")
+  expect named.contains("<span class='hs-soft'>· parts</span>")
+  expect named.contains("<div class='hs-body'><div class='sw-grid'></div></div>")
+  // the plain section is the named one, anchored by its number
+  expect hs_section("03", "", "Third", "", "", "").contains("id='03'")
+  // and the band is styled by the house stylesheet, once, for every page
+  css = hs_css()
+  expect css.contains(".hs-band{")
+  expect css.contains(".hs-band b{")
+  expect css.contains(".hs-band span{")
+}

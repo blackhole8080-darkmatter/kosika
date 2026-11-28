@@ -2,8 +2,14 @@
 //
 // Kosika Designs draws a surface; Kosika Software builds a thing from parts,
 // moves it by the law that governs it, and says whether the motion agrees
-// with the mathematics. Every model is white lines on a dark ground, the way
-// an engineering drawing is: no textures, no shading, no mesh file.
+// with the mathematics. A solid is drawn as a solid: its faces are painted,
+// lit from one side by five steps of the ground colour, hatched on the curves
+// and given a heavier line where the surface turns away -- the way an
+// engineering drawing shades a body without pretending to be a photograph.
+// No textures, no mesh file, no image of a model: every edge here came from
+// the parts. A drawing that is not a body -- a graph, a network, a connection
+// diagram, the wireframe orb of an interface -- keeps its white lines, and
+// V.flat holds a model's faces flat where a page wants chalk.
 //
 //   import "std/software.kos"
 //
@@ -48,7 +54,7 @@ import "math.kos"
 import "notation.kos"
 import "house.kos"
 
-export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_incline_measured, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
+export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_incline_measured, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_lab_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
 
 record SwMotion {
   kind: Text
@@ -637,7 +643,7 @@ fn sw_bearing_bench() -> SwBench {
     bodies: [rings, shaft, rolling],
     reads: [sw_read("Size", "6204 · 20 × 47 × 14 mm"), sw_read("Balls", balls.to_text()), sw_read("Bore", "Ø 20 mm"), sw_read("Cage speed", "5 rpm")],
     checks: [sw_check("eight balls sit on the pitch circle", sw_bearing_balls(balls).length() == balls * 12 * 12, sw_bearing_balls(balls).length().to_text() + " faces")],
-    notes: ["A ball is a low-poly sphere here: enough to read as a sphere in white lines, cheap enough to turn.", "The four circles are the race shoulders, which is what an engineer dimensions a bearing from."]
+    notes: ["A ball is a low-poly sphere here: enough to read as a sphere once its faces are lit, cheap enough to turn.", "The four circles are the race shoulders, which is what an engineer dimensions a bearing from."]
   }
 }
 
@@ -909,6 +915,11 @@ fn sw_style() -> Text {
     + ".sw-ctl span{color:var(--faint);font:9px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;margin-left:auto}"
     + ".sw-ctl button{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:28px;cursor:pointer}"
     + ".sw-ctl button:hover{color:var(--ink);border-color:var(--line2)}"
+    + ".sw-ctl button.is-on{color:var(--ink);border-color:var(--amber)}"
+    // a lab: the settings along one row, and the chosen one drawn, the rest
+    // waiting where a hidden canvas costs nothing
+    + ".sw-lab-set{border-top:0;border-bottom:1px solid var(--line);padding-bottom:10px}"
+    + ".sw-lab-state{display:none}.sw-lab-state.is-on{display:block}"
     // the caption
     + ".sw-head{padding:15px 0 0}"
     + ".sw-head .sw-kicker{display:block;font:600 9px/1 ui-monospace,Consolas,monospace;letter-spacing:.26em;text-transform:uppercase;color:var(--amber);margin-bottom:9px}"
@@ -937,7 +948,7 @@ fn sw_style() -> Text {
 fn sw_viewer_js() -> Text {
   return "<script>window.__swView=function(cv,B,V){"
     + "V=V||{};var g=cv.getContext('2d');if(!g)return;"
-    + "var root=cv.closest('.sw-bench')||cv.parentNode,W=960,H=640,R=Math.PI/180;"
+    + "var root=cv.closest('[data-bench]')||cv.closest('.sw-bench')||cv.parentNode,W=960,H=640,R=Math.PI/180;"
     + "var y0=V.yaw||35,p0=V.pitch||24,z0=V.zoom||1,yaw=y0,pitch=p0,zoom=z0,t=0,last=0,turning=false,drag=null,seen=true;"
     + "var playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;"
     + "var play=root.querySelector('[data-play]'),turnBtn=root.querySelector('[data-turn]'),reset=root.querySelector('[data-reset]');"
@@ -946,6 +957,12 @@ fn sw_viewer_js() -> Text {
     // the page defaults are the ones the software benches have always used.
     + "var ground=V.ground||'#0a0d14',acc=V.accent||'#ffd76a';"
     + "var ac=parseInt(acc.slice(1),16),aR=ac>>16&255,aG=ac>>8&255,aB=ac&255;"
+    // A solid is shaded and a drawing is not. Faces step toward the light in five
+    // steps of the ground colour, so a solid reads as having a side turned away
+    // from the lamp; V.flat holds a design's faces flat, which is what the chalk
+    // board wants. The table is built once, so a face costs a lookup.
+    + "var gc=parseInt(ground.slice(1),16),gR=gc>>16&255,gG=gc>>8&255,gB=gc&255;"
+    + "var SH=[0,.05,.09,.13,.17].map(function(k){return 'rgb('+Math.round(gR+(255-gR)*k)+','+Math.round(gG+(255-gG)*k)+','+Math.round(gB+(255-gB)*k)+')'});"
     + "var sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,V.sky0||'#0b0e16');sky.addColorStop(.62,V.sky1||'#080a11');sky.addColorStop(1,V.sky2||'#05060a');"
     + "function normal(q){var ax=q[3]-q[0],ay=q[4]-q[1],az=q[5]-q[2],bx=q[6]-q[3],by=q[7]-q[4],bz=q[8]-q[5];var nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,d=Math.sqrt(nx*nx+ny*ny+nz*nz);return d<1e-9?null:[nx/d,ny/d,nz/d]}"
     + "function spot(x,y,z){return Math.round(x*100)+','+Math.round(y*100)+','+Math.round(z*100)}"
@@ -1047,7 +1064,11 @@ fn sw_viewer_js() -> Text {
     + "t3=Math.sqrt((f[2][0]-f[1][0])*(f[2][0]-f[1][0])+(f[2][1]-f[1][1])*(f[2][1]-f[1][1])),"
     + "t4=Math.sqrt((f[3][0]-f[0][0])*(f[3][0]-f[0][0])+(f[3][1]-f[0][1])*(f[3][1]-f[0][1])),"
     + "w=((b.z[j]||b.e[j])?1:(V.split||1))*2*ar/(Math.max(t1+t2,t3+t4)+0.01);"
-    + "items.push({k:(f[0][2]+f[1][2]+f[2][2]+f[3][2])/4+(front[j]?-bias:bias),p:f,s:segs,r:rim,f:soft,m:front[j]&&!b.z[j]&&!b.e[j],w:w,co:b.co})}"
+    // The lamp: a face square to it is the lightest, a face turned away the
+    // darkest. The normal is the face's own, turned with its body.
+    + "var nn=turn(b.n[j][0],b.n[j][1],b.n[j][2],ca,sa,ax),lit=nn[0]*.35+nn[1]*.45+nn[2]*.82,"
+    + "sh=V.flat?SH[0]:SH[Math.max(0,Math.min(4,Math.round((lit+1)*2)))];"
+    + "items.push({k:(f[0][2]+f[1][2]+f[2][2]+f[3][2])/4+(front[j]?-bias:bias),p:f,s:segs,r:rim,f:soft,m:front[j]&&!b.z[j]&&!b.e[j],w:w,co:b.co,sh:sh})}"
     + "for(var j=0;j<b.l.length;j++){var l=b.l[j];"
     + "for(var k3=0;k3+5<l.length;k3+=3){var p1=at(l[k3],l[k3+1],l[k3+2]),p2=at(l[k3+3],l[k3+4],l[k3+5]);items.push({k:(p1[2]+p2[2])/2-lw,s:[[p1,p2]],co:b.co})}}"
     + "for(var j=0;j<b.a.length;j++){var l2=b.a[j];"
@@ -1059,7 +1080,7 @@ fn sw_viewer_js() -> Text {
     + "var u=W/cw,hw=Math.max(.45,.7*u),gap=4*hw;"
     + "for(var i=0;i<items.length;i++){var it=items[i];"
     + "if(it.p){g.beginPath();g.moveTo(it.p[0][0],it.p[0][1]);for(var j=1;j<4;j++)g.lineTo(it.p[j][0],it.p[j][1]);"
-    + "g.closePath();g.fillStyle=ground;g.fill();"
+    + "g.closePath();g.fillStyle=it.sh;g.fill();"
     + "if(it.m&&!fine){g.strokeStyle=it.co+'0.13)';g.lineWidth=Math.max(.45,.85*u);g.stroke()}"
     // The far wall of a tube is drawn, because the drawing is see-through, but
     // quieter than the near wall, so a post reads as one post and not two.
@@ -1092,6 +1113,52 @@ fn sw_look(key: Text) -> Text {
   return if key == "pulley" { "{yaw:26,pitch:6}" } else if key == "incline" { "{yaw:24,pitch:10}" } else if key == "projectile" { "{yaw:20,pitch:12}" } else if key == "spring" { "{yaw:28,pitch:8}" } else if key == "bearing" { "{yaw:30,pitch:34}" } else if key == "bolt" { "{yaw:30,pitch:16}" } else if key == "flange" { "{yaw:34,pitch:11}" } else if key == "hub" { "{yaw:30,pitch:13}" } else if key == "mesh" { "{yaw:24,pitch:38}" } else { "{yaw:35,pitch:24}" }
 }
 
+// A lab is a bench you can set. Kosika builds and measures every setting
+// before the page is written, so a drawing the reader can pick was drawn by
+// the same code as the one beside it: nothing is recomputed in the browser,
+// and a setting whose check would fail is refused here rather than offered
+// there. The settings are stacked and only the chosen one is shown, so a
+// hidden canvas stops drawing until it is picked.
+fn sw_lab_html(states: SwBench[], labels: Text[], hint: Text) -> Text {
+  let first = states[0]
+  var sets = ""
+  var body = ""
+  for i in 0 until states.length() {
+    let b = states[i]
+    var reads = ""
+    for r in b.reads { reads = reads + "<tr><td>" + sw_esc(r.label) + "</td><td>" + sw_esc(r.value) + "</td></tr>" }
+    sets = sets + "<button type='button' data-set='" + i.to_text() + "'" + (if i == 0 { " class='is-on'" } else { "" }) + ">" + sw_esc(labels[i]) + "</button>"
+    body = body + "<div class='sw-lab-state" + (if i == 0 { " is-on" } else { "" }) + "' data-bench data-set='" + i.to_text() + "'>"
+      + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + " at " + sw_esc(labels[i]) + ": a live shaded 3D model. Drag to turn, scroll to zoom.'></canvas>"
+      + "<div class='sw-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>drag to turn &#183; scroll to zoom</span></div></div>"
+      + "<table class='sw-reads'><tbody>" + reads + "</tbody></table></div>"
+      + "<script>(function(){var r=document.currentScript.previousElementSibling;window.__swView(r.querySelector('canvas')," + sw_bodies_js(b.bodies) + "," + sw_look(b.key) + ")})()</script>"
+  }
+  return "<article class='sw-bench sw-lab' id='lab-" + first.key + "'>"
+    + "<div class='sw-ctl sw-lab-set'>" + sets + "</div>"
+    + body
+    + "<p class='sw-note'>" + sw_esc(hint) + "</p>"
+    + "<p class='sw-note'>" + sw_verdict(states) + "</p>"
+    + "<script>(function(){var a=document.currentScript.parentNode,bs=[].slice.call(a.querySelectorAll('button[data-set]')),st=[].slice.call(a.querySelectorAll('.sw-lab-state'));"
+    + "bs.forEach(function(x){x.addEventListener('click',function(){var i=+x.getAttribute('data-set');"
+    + "bs.forEach(function(y){y.classList.toggle('is-on',y===x)});"
+    + "st.forEach(function(y){y.classList.toggle('is-on',+y.getAttribute('data-set')===i)})})})})()</script>"
+    + "</article>"
+}
+
+test "a lab is a bench you can set, and every setting was measured" {
+  lab = sw_lab_html([sw_pendulum_bench(0.5, 10), sw_pendulum_bench(2.0, 10)], ["0.5 m", "2.0 m"], "one length at a time.")
+  expect lab.split("__swView").length() == 3
+  expect lab.contains("data-set='0'") and lab.contains("data-set='1'")
+  expect lab.contains("0.5 m") and lab.contains("2.0 m")
+  expect lab.contains("one length at a time.")
+  // each setting carries its own readings, and the verdict counts them all
+  expect lab.split("sw-reads").length() == 3
+  expect lab.contains("4 of 4 checks pass")
+  expect lab.contains("is-on")
+  expect not lab.contains("http://")
+}
+
 fn sw_bench_html(b: SwBench) -> Text {
   let bodies = sw_bodies_js(b.bodies)
   var reads: Text[] = []
@@ -1106,9 +1173,9 @@ fn sw_bench_html(b: SwBench) -> Text {
   // with its controls in the frame's foot, and everything it has to say set
   // underneath, the way a figure is captioned on the design pages.
   return "<article class='sw-bench' id='" + b.key + "'>"
-    + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + ": a live white-line 3D model. Drag to turn, scroll to zoom.'></canvas>"
+    + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + ": a live shaded 3D model. Drag to turn, scroll to zoom.'></canvas>"
     + "<div class='sw-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>Drag to turn · scroll to zoom</span></div></div>"
-    + "<div class='sw-head'><div class='sw-kicker'>" + b.key + " · white lines</div><h3>" + sw_esc(b.title) + "</h3><p>" + sw_esc(b.about) + "</p></div>"
+    + "<div class='sw-head'><div class='sw-kicker'>" + b.key + " · shaded solid</div><h3>" + sw_esc(b.title) + "</h3><p>" + sw_esc(b.about) + "</p></div>"
     + "<table class='sw-reads'><tbody>" + reads.join("") + "</tbody></table>"
     + (if b.law.is_empty() { "" } else { "<div class='sw-law'>" + b.law + "</div>" })
     + "<ul class='sw-checks'>" + checks.join("") + "</ul>"
@@ -1303,7 +1370,7 @@ test "the timed experiments build and all their checks pass" {
   expect (for b in benches { (for c in b.checks where not c.ok { 1 }).length() }).sum() == 0
 }
 
-test "the page carries one viewer, white-line canvases and no network" {
+test "the page carries one viewer, shaded canvases and no network" {
   html = sw_page("Kosika Software", "Models you can turn, run and check.", [sw_bolt_bench()])
   expect html.contains("<canvas")
   expect html.contains("data-play")

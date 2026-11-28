@@ -16,12 +16,15 @@
 import "std/designs_plot.kos"
 import "std/designs_draw.kos"
 import "std/house.kos"
+import "std/table.kos"
 
-export [Fact, PlotCard, MathsPage, mp_pi, mp_fmt, mp_arts, mp_figs, mp_facts, mp_names, mp_edges, mp_shortest, mp_structure, mp_picture, mp_request, mp_page]
+export [Fact, PlotCard, MathsPage, mp_pi, mp_fmt, mp_arts, mp_figs, mp_facts, mp_answers, mp_names, mp_edges, mp_shortest, mp_structure, mp_picture, mp_request, mp_page]
 
 // ------------------------------------------------------------------ records
 
-record Fact { area: Text asked: Text answer: Text }
+// `answer` is what a reader reads and `value` the number behind it: the table
+// carries both, so a paper can quote the number without parsing the sentence.
+record Fact { area: Text asked: Text answer: Text value: Text }
 record PlotCard { kind: Text title: Text formula: Text media: Text call: Text notes: Text[] problems: Text[] }
 record MathsPage { page: Text drawn: Number problems: Text[] }
 
@@ -74,14 +77,14 @@ fn mp_facts() -> Fact[] {
   let cube = (2.000001).power(3)
   let derivative = (cube - 8) / step
   return [
-    {area: "geometry", asked: "the hypotenuse of 3 and 4", answer: mp_fmt((3 * 3 + 4 * 4).sqrt())},
-    {area: "geometry", asked: "the volume of a sphere of radius 3", answer: mp_fmt(4 / 3 * mp_pi() * 27) + " (36 pi)"},
-    {area: "calculus", asked: "the slope of x cubed at 2", answer: mp_fmt(derivative)},
-    {area: "linear algebra", asked: "det [[2,1],[1,3]]", answer: mp_fmt(square.determinant())},
-    {area: "linear algebra", asked: "solve [[2,1],[1,3]] x = [4,7]", answer: "x = " + mp_fmt(answer[0]) + ", y = " + mp_fmt(answer[1])},
-    {area: "probability", asked: "the expected value of one die", answer: mp_fmt(die.mean())},
-    {area: "graph theory", asked: "the shortest way from arithmetic to numerical analysis", answer: mp_shortest("arithmetic", "numerical analysis")},
-    {area: "graph theory", asked: "how many pieces the graph falls into", answer: matrix.components().length().to_text()}
+    {area: "geometry", asked: "the hypotenuse of 3 and 4", answer: mp_fmt((3 * 3 + 4 * 4).sqrt()), value: mp_fmt((3 * 3 + 4 * 4).sqrt())},
+    {area: "geometry", asked: "the volume of a sphere of radius 3", answer: mp_fmt(4 / 3 * mp_pi() * 27) + " (36 pi)", value: mp_fmt(4 / 3 * mp_pi() * 27)},
+    {area: "calculus", asked: "the slope of x cubed at 2", answer: mp_fmt(derivative), value: mp_fmt(derivative)},
+    {area: "linear algebra", asked: "det [[2,1],[1,3]]", answer: mp_fmt(square.determinant()), value: mp_fmt(square.determinant())},
+    {area: "linear algebra", asked: "solve [[2,1],[1,3]] x = [4,7]", answer: "x = " + mp_fmt(answer[0]) + ", y = " + mp_fmt(answer[1]), value: mp_fmt(answer[0]) + "," + mp_fmt(answer[1])},
+    {area: "probability", asked: "the expected value of one die", answer: mp_fmt(die.mean()), value: mp_fmt(die.mean())},
+    {area: "graph theory", asked: "the shortest way from arithmetic to numerical analysis", answer: mp_shortest("arithmetic", "numerical analysis"), value: ""},
+    {area: "graph theory", asked: "how many pieces the graph falls into", answer: matrix.components().length().to_text(), value: matrix.components().length().to_text()}
   ]
 }
 
@@ -212,10 +215,18 @@ fn mp_css() -> Text {
     + "</style>"
 }
 
-fn mp_facts_html(facts: Fact[]) -> Text {
-  let rows = for f in facts { "<tr><td>" + hs_esc(f.area) + "</td><td>" + hs_esc(f.asked) + "</td><td><code>" + hs_esc(f.answer) + "</code></td></tr>" }
-  return hs_table(["Area", "Asked", "Answer"], rows)
+// The answers as a table of data (std/table.kos): a caption a paper can list, a
+// key per column, the number behind every answer, and the same rows again as
+// JSON under the table. mp_answers() is what a paper takes -- tb_markdown or
+// tb_csv of it -- and the page is that same table drawn, so the two cannot print
+// different numbers.
+fn mp_answers(facts: Fact[]) -> TbTable {
+  let rows: TbCell[][] = for f in facts { [tb_text(f.area), tb_text(f.asked), tb_shown(f.answer, f.value)] }
+  let cols: TbCol[] = [tb_col("area", "Area", ""), tb_col("asked", "Asked", ""), tb_col("answer", "Answer", "")]
+  return {id: "answers", caption: "Eight answers the platform gives most often", head: 0, call: "mp_facts()", cols: cols, rows: rows}
 }
+
+fn mp_facts_html(facts: Fact[]) -> Text { return hs_data_table(mp_answers(facts)) }
 
 // A drawing is a house figure now: the drawing on its hairline frame, then what
 // it is, the formula it came from, what Kosika noted, and the call that drew it.
@@ -230,7 +241,7 @@ fn mp_card_html(c: PlotCard) -> Text {
 fn mp_ways() -> Text[] {
   return [
     "<b>Exact</b>Answers come from the language, not a model: square roots, determinants, solves, shortest paths.",
-    "<b>Drawn</b>Surfaces in white lines with the hidden lines removed, curves that draw themselves, and the formula above in real notation.",
+    "<b>Drawn</b>Surfaces painted as solids with the hidden faces removed, curves that draw themselves, and the formula above in real notation.",
     "<b>3D</b>A surface in x and y, the landscape of a complex function, space-time with its light cone — each one live to turn by hand.",
     "<b>Loadable</b>Each area is a <code>.kos</code> skill file a brain can carry, with the maths written out and tested."
   ]
@@ -388,8 +399,10 @@ test "the facts carry real answers, not placeholders" {
 }
 
 // The test runner's budget draws one group of figures, not all six, so the
-// live 3D views and the drawings on paper are checked separately.
-test "the 3D drawings are white-line live views" {
+// live 3D views and the drawings on paper are checked separately. A surface is
+// painted as a solid (std/designs_plot.kos style 1) and a graph stays white
+// lines; the surface's own test pins the paint.
+test "the 3D drawings are live solids a reader can turn" {
   three: PlotCard[] = mp_arts()
   expect three.length() == 3
   expect three[0].kind == "surface"
@@ -436,6 +449,20 @@ test "the page carries the drawings, the graph and every fact" {
   expect html.contains("white lines")
   expect html.contains("srcdoc=")
   expect html.contains("x = 1, y = 2")
+  // the answers are a data table: a caption, a key per column, the number
+  // behind every answer, and the same rows as JSON for a program
+  expect html.contains("<caption>Eight answers")
+  expect html.contains("data-table='answers'")
+  expect html.contains("data-key='answer'")
+  expect html.contains("data-value='1,2'")
+  expect html.contains("\"value\":\"113.097\"")
+  expect html.contains("<th scope='row'>geometry</th>")
+  // the same answers as data: a paper prints them with tb_markdown, and the rows
+  // a program reads are the numbers, not the sentences
+  answers: TbTable = mp_answers(mp_facts())
+  expect tb_check(answers).is_empty()
+  expect tb_markdown(answers).contains("| Area | Asked | Answer |")
+  expect tb_numbers(answers, "answer").length() == 7
   // a drawing is a house figure now: no card, a hairline frame, a caption
   expect html.split("<figure class='hs-fig ").length() == 3
   // the chrome is the house's page, drawn once, with its band and its tokens

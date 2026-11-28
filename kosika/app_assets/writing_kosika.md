@@ -143,6 +143,61 @@ fn long_words(words: Text[]) -> Text[] {
 }
 ```
 
+## A table of data
+
+`std/table.kos` holds a table as data, so a number worked out once can be drawn
+on a page, printed in a paper and read back by a program without being retyped.
+
+```kosika
+import "std/table.kos"
+
+let parts: TbTable = {
+  id: "parts", caption: "Two parts of a stool", head: 0, call: "parts()",
+  cols: [tb_col("part", "Part", ""), tb_num("length", "Length", "m")],
+  rows: [[tb_text("rod"), tb_shown("1.20 m", "1.20")],
+         [tb_text("leg"), tb_shown("0.45 m", "0.45")]]
+}
+tb_sum(parts, "length")      // 1.65
+
+tb_mean(parts, "length")     // 0.825
+
+tb_markdown(parts)           // the table a paper prints, caption and source
+
+tb_csv(parts)                // headed by the column keys
+
+tb_json(parts)               // columns with keys, units, kinds; rows of cells
+```
+
+A cell has a `text` a reader reads and a `value` a program reads: `tb_text("rod")`
+has no value, `tb_shown("1.20 m", "1.20")` has both. A column declares its unit
+and its kind with `tb_col`, `tb_num` or `tb_hex`. Read a table with
+`tb_numbers(t, key)`, `tb_column(t, key)`, `tb_where(t, key, match)`,
+`tb_pick(t, keys)` and `tb_sorted_by(t, key)`; describe it with `tb_sum`,
+`tb_mean`, `tb_median`, `tb_min`, `tb_max` -- the last four give `Number?`,
+because a column with no values has no answer.
+
+Before quoting a table, ask `tb_check(t)`. It lists the short rows, the shared
+keys and the numeric column with no number in it; an empty list is the only
+answer that means the table can be trusted.
+
+`hs_data_table(t)` in `std/house.kos` draws the same table on a page, with
+`tb_json` of it underneath, so the page and the paper cannot disagree.
+
+## Solids and lines
+
+Two renderers, and which one to reach for:
+
+- A **solid** is painted by `std/software.kos`: faces lit from one side, hatching
+  on the curves, a heavier line where the surface turns away. Use it for a thing
+  with a body -- an instrument, a machine, a part, or a surface from
+  `std/designs_plot.kos` such as `pl_surface` and `pl_modulus`.
+- **White lines** are for drawing rather than for bodies: a graph, a plot, a
+  network, a connection diagram, or the wireframe orb of an AI interface. A
+  chart that shaded its faces would stop reading as a chart.
+
+`ln_options` and the model viewer take `flat:1` to keep a model's faces flat,
+which is what the chalk board wants; without it the faces are lit.
+
 ## When you change a file
 
 Keep every `record`, `fn` and `test` the file already has, unless the task
