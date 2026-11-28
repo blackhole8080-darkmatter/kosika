@@ -1,0 +1,94 @@
+// The designs board, drafted in the house style (std/house.kos).
+//
+//   site/tools/build-designs-board.py runs
+//
+//     kosika run site/tools/designs-board.kos --workflow board
+//         --max-function-calls 1000000 --result-json <file>
+//
+// and writes the two fragments it returns: the page, with the program's hash in
+// place of {{program_hash}}, and the block the designs page carries. Nothing is
+// asked of a model: every mesh, every check and every ratio on the page is
+// computed by Kosika and printed with the call that made it.
+
+import "std/designs_lines.kos"
+import "std/software.kos"
+import "std/house.kos"
+
+export [LnBoard, board, board_lede, board_promo]
+
+record LnBoard { page: Text promo: Text designs: Number checks: Number }
+
+fn board_lede() -> Text {
+  return "A design is a mesh Kosika computes and draws in white lines: faces painted in the ground colour so the lines behind them are hidden, every curved surface hatched by its own facets, creases and silhouettes at full strength. Four palettes, and no more: <b>Chalk</b> draws white lines on black, <b>Paper</b> draws the same lines in black on white, and <b>Graphite</b> and <b>Signal</b> set the drawing on a cool ground with one accent for the part that moves. Ask for a colour that cannot be read and Kosika moves it only as far as it must."
+}
+
+fn board_links() -> Text[] {
+  return [hs_link("Designs", "designs.html"), hs_link("Software", "software.html"), hs_link("Science", "science.html"), hs_link("Kosika", "index.html")]
+}
+
+fn board_sections(ds: LnDesign[]) -> Text[] {
+  return [
+    hs_section("01", "the models", "Three designs,", "each one measured", "Every design below is a mesh Kosika computed and then read back off the mesh: the weight over a lamp's base, the feet of a stool, the air left inside a cabinet. A design that would tip, or whose feet stand inside its seat, is refused before it is drawn.", hs_figures(for d in ds { ln_card(d) }, 2)),
+    hs_section("02", "the colours", "Four grounds,", "each checked before a design wears one", "", ln_palette_strip()),
+    hs_section("03", "the advice", "What you ask for,", "and what can be read", "A colour below the least contrast is nudged toward the ground — or away from it — until it reads, and never further than it must.", ln_advice_table())
+  ]
+}
+
+// The block the designs page carries: the house style scoped to the block, one
+// live design, and the way to the rest of them.
+fn board_promo() -> Text {
+  let d = ln_lamp(250)
+  return "<section id='board' class='hs-embed'><style>" + hs_css_embed("hs-embed") + "</style>" + sw_viewer_js()
+    + "<p class='hs-embed-head'><i></i>Kosika Designs &#183; drawing board</p>"
+    + "<h2>Designs, drawn in white lines.</h2>"
+    + hs_figures([ln_card(d)], 1)
+    + "<p class='hs-note' style='padding-left:0'>The lamp is a live model: drag it to turn, scroll to zoom, and the shade swings on its arm. Its weight sits " + d.checks[0].detail + ", which is the check that stops a taller lamp from tipping.</p>"
+    + "<p style='margin:22px 0 0'><a class='hs-act' href='designs-board.html'>Open the drawing board &#8594;</a></p></section>"
+}
+
+fn board() -> LnBoard {
+  let ds = ln_designs()
+  let pass = ln_checks_pass(ds)
+  let page = hs_page({
+    kicker: "Kosika Designs · the drawing board",
+    title: "Designs, drawn in",
+    soft: "white lines.",
+    lead: board_lede(),
+    meta: "every design passes",
+    metaNote: pass[0].to_text() + " of " + pass[1].to_text() + " checks &#183; no model was asked",
+    links: board_links(),
+    sections: board_sections(ds),
+    scripts: sw_viewer_js(),
+    foot: "Drawn and checked by <code>site/tools/designs-board.kos</code> through <code>std/designs_lines.kos</code> and the renderer in <code>std/software.kos</code> &#183; program <code>{{program_hash}}</code>"
+  })
+  return {page: page, promo: board_promo(), designs: ds.length(), checks: pass[1]}
+}
+
+workflow board() -> LnBoard {
+  out = board()
+}
+
+test "the board's three designs all pass before anything is drawn" {
+  ds = ln_designs()
+  expect ds.length() == 3
+  expect ln_checks_pass(ds)[0] == ln_checks_pass(ds)[1]
+  expect ln_checks_pass(ds)[1] == 16
+  expect ds[0].title == "Reading lamp"
+  expect ds[1].title == "Three-legged stool"
+  expect ds[2].title == "Desk speaker"
+  expect board_lede().contains("white lines")
+}
+
+test "the designs page gets a live model and the way to the rest" {
+  promo = board_promo()
+  expect promo.contains("<canvas")
+  expect promo.contains("window.__swView")
+  expect promo.contains("designs-board.html")
+  expect promo.contains("Reading lamp")
+  // the block carries the house style scoped to itself, not the page's own
+  expect promo.contains(".hs-embed{--ground:#07080d")
+  expect not promo.contains(":root{--ground")
+  // the sentence quotes the lamp's own measured margin, not a typed number
+  expect promo.contains("84.3 mm against a 90 mm base")
+  expect not promo.contains("https://")
+}

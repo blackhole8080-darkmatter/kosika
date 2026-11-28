@@ -279,7 +279,7 @@ fn mp_page(design: Design, three: PlotCard[], paper: PlotCard[], facts: Fact[]) 
   // The chrome is std/house.kos's: this page supplies its nav, the band under
   // the hero, and five sections. None of the old header, table or card markup
   // is left, so the page cannot drift from the rest of the site.
-  let links = [hs_link("Designs", "designs.html"), hs_link_go("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link("Kosika", "index.html")]
+  let links = [hs_link("Designs", "designs.html"), hs_link_go("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link("Science", "science.html"), hs_link("Kosika", "index.html")]
   let band = hs_band(facts.length().to_text() + " exact answers · " + (three.length() + paper.length()).to_text() + " drawings · " + names.length().to_text() + " areas", "Every answer is a method of the language, every drawing a call printed under it, and no model was asked anything. Rebuild the page and the numbers are identical.")
   let intro = band + "<div class='mp-ways'>" + hs_notes(mp_ways()) + "</div>"
   let answers = hs_section_named("answers", "01", "", "Every figure below", "came from checked code.",

@@ -147,7 +147,7 @@ def main() -> int:
 <style>{STYLE}</style>
 </head>
 <body>
-<header><a class="home" href="index.html">Kosika</a><nav style="display:flex;gap:22px;align-items:center"><a href="designs.html" style="color:var(--gold)">Designs</a><a href="maths.html">Maths</a><a href="index.html#start">Get started</a></nav></header>
+<header><a class="home" href="index.html">Kosika</a><nav style="display:flex;gap:22px;align-items:center"><a href="designs.html" style="color:var(--gold)">Designs</a><a href="maths.html">Maths</a><a href="science.html">Science</a><a href="index.html#start">Get started</a></nav></header>
 <main>
 <div class="eyebrow">Kosika Designs</div>
 <h1>Pictures that explain, drawn by Kosika</h1>

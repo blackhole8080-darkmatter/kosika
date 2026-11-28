@@ -1,0 +1,729 @@
+// Kosika Builder: hardware designed from parts.
+//
+// std/software.kos draws a part and moves it. This is the layer above it: a
+// part has a size you can change, a material, a mass worked from its own
+// volume, and the hole it offers; an assembly places parts, says how they
+// mate, and checks that the mating works.
+//
+//   import "std/software_kit.kos"
+//
+//   kit_bolt(12, 30)                  an M12 x 30 hex bolt
+//   kit_nut(12)  kit_washer(12, 24)   its nut and washer
+//   kit_flange(60, 13.5, 10)          a round flange, bored
+//   kit_shaft(20, 90)  kit_collar(20, 34, 12)
+//   kit_gear(24, 2, 14, 20)           z teeth, module m, thick, bore
+//   kit_flange_joint()                the parts bolt up, checked
+//   kit_hub()  kit_gear_pair()        a shaft in a hub; two gears in mesh
+//   kit_page(title, lede, groups)     the build page
+//
+// A check is only worth its line if it can fail. Each one here compares two
+// things that are worked out apart -- one part's bore against another part's
+// diameter, a stated size against the geometry that was actually built -- so
+// a mis-sized part or a wrong transform turns the page's verdict red rather
+// than agreeing with itself. The tests at the foot of this file build a joint
+// that cannot close and a shaft that cannot enter its hub, and expect both to
+// fail.
+//
+// Millimetres are the working unit. Every number a designer would put on a
+// drawing is in mm and every formula is in mm; the geometry is scaled to the
+// view once, when a part is placed.
+
+import "std/software.kos"
+import "std/house.kos"
+import "std/math.kos"
+import "std/notation.kos"
+
+export [SwMat, SwPart, SwFit, KitGroup, kit_steel, kit_brass, kit_alu, kit_u, kit_area_circle, kit_annulus, kit_hex_area, kit_mass, kit_pitch, kit_bolt, kit_nut, kit_washer, kit_flange, kit_shaft, kit_collar, kit_gear, kit_fit, kit_build, kit_joint, kit_hub_of, kit_mesh, kit_flange_joint, kit_hub, kit_gear_pair, kit_benches, kit_group, kit_page]
+
+record SwMat {
+  key: Text
+  label: Text
+  density: Number
+}
+
+// A part is its sizes first: the diameter it presents, the bore it offers and
+// the length it takes up along z. The geometry is built from those, and every
+// check on the page is a comparison between them.
+record SwPart {
+  key: Text
+  name: Text
+  spec: Text
+  mat: SwMat
+  dia: Number
+  bore: Number
+  len: Number
+  volume: Number
+  mass: Number
+  bodies: SwBody[]
+  dims: SwRead[]
+  checks: SwCheck[]
+}
+
+record SwFit {
+  part: SwPart
+  at: Number[]
+  turn: Number
+  tint: Text
+  motion: SwMotion
+}
+
+record KitGroup {
+  key: Text
+  title: Text
+  lede: Text
+  benches: SwBench[]
+}
+
+record KitTeeth {
+  count: Number
+  wide: Number
+}
+
+// ---------------------------------------------------------------- materials
+
+fn kit_steel() -> SwMat { return {key: "steel", label: "steel", density: 7.85} }
+fn kit_brass() -> SwMat { return {key: "brass", label: "brass", density: 8.5} }
+fn kit_alu() -> SwMat { return {key: "alu", label: "aluminium", density: 2.7} }
+
+// ---------------------------------------------------------------- the numbers
+
+fn kit_pi() -> Number { return 3.141592653589793 }
+
+// One millimetre, in view units.
+fn kit_u() -> Number { return 0.01 }
+
+fn kit_area_circle(d: Number) -> Number {
+  let pi = kit_pi()
+  return pi * d * d / 4
+}
+
+// The face of a washer or a flange: the circle minus its bore.
+fn kit_annulus(d_out: Number, d_in: Number) -> Number {
+  return kit_area_circle(d_out) - kit_area_circle(d_in)
+}
+
+// A regular hexagon measured across its flats, as a bolt head is measured.
+fn kit_hex_area(af: Number) -> Number {
+  return 0.8660254 * af * af
+}
+
+fn kit_mass(volume: Number, mat: SwMat) -> Number {
+  return volume / 1000 * mat.density
+}
+
+// The coarse thread pitch for a nominal diameter, or zero if that diameter is
+// not a standard one: a designer can ask for M12.5 all they like.
+fn kit_pitch(d: Number) -> Number {
+  return if d == 3 { 0.5 } else if d == 4 { 0.7 } else if d == 5 { 0.8 } else if d == 6 { 1.0 } else if d == 8 { 1.25 } else if d == 10 { 1.5 } else if d == 12 { 1.75 } else if d == 16 { 2.0 } else if d == 20 { 2.5 } else if d == 24 { 3.0 } else if d == 30 { 3.5 } else { 0 }
+}
+
+fn kit_1(x: Number) -> Text { return x.to_fixed(1) }
+fn kit_2(x: Number) -> Text { return x.to_fixed(2) }
+
+// ---------------------------------------------------------------- measuring
+
+// The furthest any vertex of these rows stands from the axis, in millimetres.
+// It reads one vertex per row, which is every corner a ring or a tooth box
+// puts at its edge, and it is what the checks compare a stated size against.
+fn kit_radius(rows: Number[][]) -> Number {
+  var best = 0.0
+  for q in rows {
+    let x = q[0] / kit_u()
+    let y = q[1] / kit_u()
+    let r = (x * x + y * y).sqrt()
+    if r > best { best = r }
+  }
+  return best
+}
+
+// How far a set of lines reaches, as [radius, lowest z, highest z] in mm.
+fn kit_line_span(ls: Number[][]) -> Number[] {
+  var far = 0.0
+  var low = 1e9
+  var high = -1e9
+  for l in ls {
+    for k in 0 until 2 {
+      let x = l[k * 3] / kit_u()
+      let y = l[k * 3 + 1] / kit_u()
+      let z = l[k * 3 + 2] / kit_u()
+      let r = (x * x + y * y).sqrt()
+      if r > far { far = r }
+      if z < low { low = z }
+      if z > high { high = z }
+    }
+  }
+  return [far, low, high]
+}
+
+// Count the rows whose middle stands outside `r`, and how wide the set reaches:
+// one pass answers both "how many teeth" and "how far do they stick out".
+fn kit_teeth(rows: Number[][], r: Number) -> KitTeeth {
+  var count = 0
+  var wide = 0.0
+  for q in rows {
+    let cx = (q[0] + q[3] + q[6] + q[9]) / 4
+    let cy = (q[1] + q[4] + q[7] + q[10]) / 4
+    if (cx * cx + cy * cy).sqrt() / kit_u() > r { count = count + 1 }
+    let x = q[0] / kit_u()
+    let y = q[1] / kit_u()
+    let d = (x * x + y * y).sqrt()
+    if d > wide { wide = d }
+  }
+  return {count: count, wide: wide}
+}
+
+// ---------------------------------------------------------------- the geometry
+
+fn kit_body(name: Text, quads: Number[][], lines: Number[][], accent: Number[][], tint: Text) -> SwBody {
+  return {name: name, quads: quads, lines: lines, accent: accent, tint: tint, motion: sw_still()}
+}
+
+fn kit_turn_lines(ls: Number[][], deg: Number) -> Number[][] {
+  let c = deg.cos()
+  let s = deg.sin()
+  return for l in ls { [l[0] * c - l[1] * s, l[0] * s + l[1] * c, l[2], l[3] * c - l[4] * s, l[3] * s + l[4] * c, l[5]] }
+}
+
+fn kit_shift_lines(ls: Number[][], dx: Number, dy: Number, dz: Number) -> Number[][] {
+  return for l in ls { [l[0] + dx, l[1] + dy, l[2] + dz, l[3] + dx, l[4] + dy, l[5] + dz] }
+}
+
+// A cylinder about z, from z0 to z1, in millimetres.
+fn kit_cylq(d: Number, z0: Number, z1: Number, segs: Number) -> Number[][] {
+  let u = kit_u()
+  return sw_move(sw_cyl(d * u / 2, (z1 - z0) * u, segs), 0, 0, (z0 + z1) * u / 2)
+}
+
+// A ring about z: an outer wall, a bore wall, and a face at each end.
+fn kit_ringq(d_in: Number, d_out: Number, z0: Number, z1: Number, segs: Number) -> Number[][] {
+  let u = kit_u()
+  let r_in = d_in * u / 2
+  let r_out = d_out * u / 2
+  let b = z0 * u
+  let t = z1 * u
+  var qs: Number[][] = []
+  for k in 0 until segs {
+    let a0 = 360 * k / segs
+    let a1 = 360 * (k + 1) / segs
+    let o0b: Number[] = [r_out * a0.cos(), r_out * a0.sin(), 0]
+    let o1b: Number[] = [r_out * a1.cos(), r_out * a1.sin(), 0]
+    let i0b: Number[] = [r_in * a0.cos(), r_in * a0.sin(), 0]
+    let i1b: Number[] = [r_in * a1.cos(), r_in * a1.sin(), 0]
+    qs = qs.append([o0b[0], o0b[1], b, o1b[0], o1b[1], b, o1b[0], o1b[1], t, o0b[0], o0b[1], t])
+    qs = qs.append([i0b[0], i0b[1], b, i0b[0], i0b[1], t, i1b[0], i1b[1], t, i1b[0], i1b[1], b])
+    qs = qs.append([o0b[0], o0b[1], t, o1b[0], o1b[1], t, i1b[0], i1b[1], t, i1b[0], i1b[1], t])
+    qs = qs.append([o0b[0], o0b[1], t, i1b[0], i1b[1], t, i0b[0], i0b[1], t, i0b[0], i0b[1], t])
+    qs = qs.append([o0b[0], o0b[1], b, i0b[0], i0b[1], b, i1b[0], i1b[1], b, i1b[0], i1b[1], b])
+    qs = qs.append([o0b[0], o0b[1], b, i1b[0], i1b[1], b, o1b[0], o1b[1], b, o1b[0], o1b[1], b])
+  }
+  return qs
+}
+
+// A hexagon about z, solid: six walls and a fan at each end.
+fn kit_hexq(af: Number, z0: Number, z1: Number) -> Number[][] {
+  let u = kit_u()
+  let R = af / 1.7320508
+  let b = z0 * u
+  let t = z1 * u
+  var qs: Number[][] = []
+  for k in 0 until 6 {
+    let a0 = 60 * k
+    let a1 = 60 * (k + 1)
+    let b0: Number[] = [R * a0.cos() * u, R * a0.sin() * u, 0]
+    let b1: Number[] = [R * a1.cos() * u, R * a1.sin() * u, 0]
+    qs = qs.append([b0[0], b0[1], b, b1[0], b1[1], b, b1[0], b1[1], t, b0[0], b0[1], t])
+    qs = qs.append([0, 0, b, b1[0], b1[1], b, b0[0], b0[1], b, b0[0], b0[1], b])
+    qs = qs.append([0, 0, t, b0[0], b0[1], t, b1[0], b1[1], t, b1[0], b1[1], t])
+  }
+  return qs
+}
+
+// A hexagon with a round bore: the face between them is a fan of thin
+// triangles, so the rim is a hexagon and the hole is a circle, as on a nut.
+fn kit_hex_ring(af: Number, bore: Number, z0: Number, z1: Number, segs: Number) -> Number[][] {
+  let u = kit_u()
+  let R = af / 1.7320508
+  let r = bore / 2
+  let m = (segs / 6).floor()
+  let b = z0 * u
+  let t = z1 * u
+  var qs: Number[][] = []
+  for k in 0 until 6 {
+    let a0 = 60 * k
+    let a1 = 60 * (k + 1)
+    let H0: Number[] = [R * a0.cos() * u, R * a0.sin() * u, 0]
+    let H1: Number[] = [R * a1.cos() * u, R * a1.sin() * u, 0]
+    let Pa: Number[] = [r * a1.cos() * u, r * a1.sin() * u, 0]
+    qs = qs.append([H0[0], H0[1], b, H1[0], H1[1], b, H1[0], H1[1], t, H0[0], H0[1], t])
+    qs = qs.append([H0[0], H0[1], t, H1[0], H1[1], t, Pa[0], Pa[1], t, Pa[0], Pa[1], t])
+    qs = qs.append([H0[0], H0[1], b, Pa[0], Pa[1], b, H1[0], H1[1], b, H1[0], H1[1], b])
+    for j in 0 until m {
+      let e0 = a1 - 60 * j / m
+      let e1 = a1 - 60 * (j + 1) / m
+      let P0: Number[] = [r * e0.cos() * u, r * e0.sin() * u, 0]
+      let P1: Number[] = [r * e1.cos() * u, r * e1.sin() * u, 0]
+      qs = qs.append([H0[0], H0[1], t, P0[0], P0[1], t, P1[0], P1[1], t, P1[0], P1[1], t])
+      qs = qs.append([H0[0], H0[1], b, P1[0], P1[1], b, P0[0], P0[1], b, P0[0], P0[1], b])
+      qs = qs.append([P0[0], P0[1], b, P0[0], P0[1], t, P1[0], P1[1], t, P1[0], P1[1], b])
+    }
+  }
+  return qs
+}
+
+// ---------------------------------------------------------------- the parts
+
+// A hex bolt: a head, a shank, a thread and the centre line, standing on the
+// face it seats on. `len` is the grip, head to the end of the thread.
+fn kit_bolt(d: Number, len: Number) -> SwPart {
+  let u = kit_u()
+  let af = 1.5 * d + 1
+  let head = 0.7 * d
+  let pitch = kit_pitch(d)
+  let turns = if pitch > 0 { ((len - 2) / pitch).floor() } else { 0 }
+  let steps = if turns * 6 > 240 { 240 } else { turns * 6 }
+  // the thread starts under the head and stops short of the end, as a rolled
+  // thread does: there is a runout at each end of it
+  let thread = sw_helix((d / 2 + 0.12) * u, 0 - (len - 1) * u, 0 - 2.5 * u, turns, steps)
+  let axis = [[0, 0, 0.5 * d * u, 0, 0, (0 - len - 0.4 * d) * u]]
+  let volume = kit_hex_area(af) * head + kit_area_circle(d) * len
+  let mat = kit_steel()
+  let span = kit_line_span(thread)
+  let on_shank = (span[0] - (d / 2 + 0.12)).abs() < 0.05
+  let inside = span[1] > 0 - len and span[2] < 0 - 1
+  return {
+    key: "bolt",
+    name: "bolt",
+    spec: "M" + d.to_text() + " × " + len.to_text(),
+    mat: mat,
+    dia: d,
+    bore: 0,
+    len: len,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("bolt", kit_hexq(af, 0, head).concat(kit_cylq(d, 0 - len, 0, 20)), thread, axis, "#f4f6fb")],
+    dims: [{label: "Thread", value: "M" + d.to_text() + " × " + len.to_text()}, {label: "Pitch", value: kit_2(pitch) + " mm"}, {label: "Head across flats", value: kit_1(af) + " mm"}, {label: "Head height", value: kit_1(head) + " mm"}],
+    checks: [{name: "the diameter has a coarse-series pitch", ok: pitch > 0, detail: kit_2(pitch) + " mm on M" + d.to_text()}, {name: "the thread is drawn on the shank, not beside it", ok: on_shank and inside, detail: "radius " + kit_2(span[0]) + " mm on a Ø" + d.to_text() + ", from z " + kit_1(span[2]) + " to " + kit_1(span[1]) + " mm"}]
+  }
+}
+
+fn kit_nut(d: Number) -> SwPart {
+  let af = 1.5 * d + 1
+  let h = 0.8 * d
+  let volume = (kit_hex_area(af) - kit_area_circle(d)) * h
+  let mat = kit_steel()
+  let hex = kit_hex_ring(af, d, 0, h, 30)
+  let bore_lines = sw_circle(d * kit_u() / 2, h * kit_u(), 30)
+  let across = kit_radius(hex) * 2 * 0.8660254
+  return {
+    key: "nut",
+    name: "nut",
+    spec: "M" + d.to_text(),
+    mat: mat,
+    dia: af,
+    bore: d,
+    len: h,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("nut", hex, kit_shift_lines(bore_lines, 0, 0, 0).concat([[0, 0, 0, 0, 0, h * kit_u()]]), [], "#f4f6fb")],
+    dims: [{label: "Thread", value: "M" + d.to_text()}, {label: "Across flats", value: kit_1(af) + " mm"}, {label: "Height", value: kit_1(h) + " mm"}],
+    checks: [{name: "the drawn hexagon is " + kit_1(af) + " mm across the flats", ok: (across - af).abs() < 0.05, detail: "the built nut measures " + kit_2(across) + " mm across its flats"}]
+  }
+}
+
+fn kit_washer(d: Number, od: Number) -> SwPart {
+  let t = 2.5
+  let volume = kit_annulus(od, d) * t
+  let mat = kit_steel()
+  return {
+    key: "washer",
+    name: "washer",
+    spec: "Ø" + od.to_text() + " × " + kit_1(t) + " mm",
+    mat: mat,
+    dia: od,
+    bore: d + 1,
+    len: t,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("washer", kit_ringq(d + 1, od, 0, t, 24), [], [], "#f4f6fb")],
+    dims: [{label: "Bore", value: "Ø" + kit_1(d + 1) + " mm"}, {label: "Outside", value: "Ø" + od.to_text() + " mm"}, {label: "Thickness", value: kit_1(t) + " mm"}],
+    checks: [{name: "the washer has a face outside its bore", ok: od > d + 1, detail: od.to_text() + " mm outside a " + kit_1(d + 1) + " mm bore"}]
+  }
+}
+
+fn kit_flange(od: Number, bore: Number, t: Number) -> SwPart {
+  let volume = kit_annulus(od, bore) * t
+  let mat = kit_steel()
+  return {
+    key: "flange",
+    name: "flange",
+    spec: "Ø" + od.to_text() + " × " + t.to_text() + " mm",
+    mat: mat,
+    dia: od,
+    bore: bore,
+    len: t,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("flange", kit_ringq(bore, od, 0, t, 40), sw_circle(od * kit_u() / 2, t * kit_u(), 40).concat(sw_circle(bore * kit_u() / 2, t * kit_u(), 40)), [], "#f4f6fb")],
+    dims: [{label: "Outside", value: "Ø" + od.to_text() + " mm"}, {label: "Bore", value: "Ø" + kit_1(bore) + " mm"}, {label: "Thickness", value: t.to_text() + " mm"}],
+    checks: []
+  }
+}
+
+fn kit_shaft(d: Number, len: Number) -> SwPart {
+  let volume = kit_area_circle(d) * len
+  let mat = kit_steel()
+  let quads = kit_cylq(d, 0, len, 24)
+  let built = kit_radius(quads) * 2
+  return {
+    key: "shaft",
+    name: "shaft",
+    spec: "Ø" + d.to_text() + " × " + len.to_text() + " mm",
+    mat: mat,
+    dia: d,
+    bore: 0,
+    len: len,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("shaft", quads, [], [[0, 0, 0, 0, 0, len * kit_u()]], "#cfd6e4")],
+    dims: [{label: "Diameter", value: "Ø" + d.to_text() + " mm"}, {label: "Length", value: len.to_text() + " mm"}],
+    checks: [{name: "the drawn shaft is Ø" + d.to_text() + " mm", ok: (built - d).abs() < 0.05, detail: "the built shaft measures Ø" + kit_2(built) + " mm"}, {name: "the shaft is longer than it is thick", ok: len > d, detail: len.to_text() + " mm by Ø" + d.to_text() + " mm"}]
+  }
+}
+
+fn kit_collar(d_in: Number, od: Number, w: Number) -> SwPart {
+  let volume = kit_annulus(od, d_in) * w
+  let mat = kit_brass()
+  return {
+    key: "collar",
+    name: "collar",
+    spec: "Ø" + od.to_text() + " × " + w.to_text() + " mm",
+    mat: mat,
+    dia: od,
+    bore: d_in,
+    len: w,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("collar", kit_ringq(d_in, od, 0, w, 30), sw_circle(od * kit_u() / 2, w * kit_u(), 30), [], "#ffd76a")],
+    dims: [{label: "Bore", value: "Ø" + d_in.to_text() + " mm"}, {label: "Outside", value: "Ø" + od.to_text() + " mm"}, {label: "Width", value: w.to_text() + " mm"}],
+    checks: [{name: "the collar has a wall to bear on", ok: (od - d_in) / 2 > 3, detail: kit_1((od - d_in) / 2) + " mm of wall"}]
+  }
+}
+
+// A spur gear: a disc to the pitch radius, teeth on it, and a bore, standing
+// on z. `module` is the tooth size: pitch radius is m z / 2, and a tooth
+// stands a module and a bit past that circle.
+fn kit_gear(z: Number, module: Number, t: Number, bore: Number) -> SwPart {
+  let u = kit_u()
+  let r = module * z / 2
+  var teeth: Number[][] = []
+  for k in 0 until z {
+    let tooth = sw_box((r + 0.375 * module) * u, 0, t * u / 2, 0.875 * module * u, 0.9 * module * u, t * u / 2)
+    teeth = teeth.concat(sw_turn(tooth, "z", 360 * k / z))
+  }
+  let disc = kit_ringq(bore, r * 2, 0, t, 40)
+  let pitch = sw_circle(r * u, t * u, 48)
+  let volume = kit_annulus(r * 2, bore) * t + z * 3.15 * module * module * t
+  let mat = kit_steel()
+  let found = kit_teeth(teeth, r)
+  let proud = found.wide - r
+  let bore_built = kit_radius(disc) * 2
+  return {
+    key: "gear",
+    name: "gear",
+    spec: "z" + z.to_text() + " · m" + kit_1(module) + " · Ø" + kit_1(r * 2) + " mm",
+    mat: mat,
+    dia: r * 2,
+    bore: bore,
+    len: t,
+    volume: volume,
+    mass: kit_mass(volume, mat),
+    bodies: [kit_body("gear", disc.concat(teeth), pitch, [], "#7fd4ff")],
+    dims: [{label: "Teeth", value: z.to_text()}, {label: "Module", value: kit_1(module) + " mm"}, {label: "Pitch Ø", value: kit_1(r * 2) + " mm"}, {label: "Bore", value: "Ø" + bore.to_text() + " mm"}],
+    checks: [{name: "the rim carries " + z.to_text() + " teeth", ok: found.count == 5 * z, detail: found.count.to_text() + " tooth faces outside the pitch circle, five to a tooth"}, {name: "the teeth stand about a module past the pitch circle", ok: proud >= 0.9 * module and proud <= 1.6 * module, detail: "the tips reach " + kit_2(proud) + " mm past Ø" + kit_1(r * 2)}, {name: "the drawn disc is Ø" + kit_1(r * 2) + " mm", ok: (bore_built - r * 2).abs() < 0.05, detail: "the built disc measures Ø" + kit_2(bore_built) + " mm"}]
+  }
+}
+
+// ---------------------------------------------------------------- the assembly
+
+fn kit_fit(part: SwPart, at: Number[], turn: Number, tint: Text) -> SwFit {
+  return {part: part, at: at, turn: turn, tint: tint, motion: sw_still()}
+}
+
+fn kit_fit_spin(part: SwPart, at: Number[], rate: Number, tint: Text) -> SwFit {
+  let u = kit_u()
+  return {part: part, at: at, turn: 0, tint: tint, motion: sw_spin("z", [at[0] * u, at[1] * u, at[2] * u], rate)}
+}
+
+fn kit_bodies(fits: SwFit[]) -> SwBody[] {
+  let u = kit_u()
+  var out: SwBody[] = []
+  for f in fits {
+    for b in f.part.bodies {
+      let turned = if f.turn == 0 { b.quads } else { sw_turn(b.quads, "z", f.turn) }
+      let turned_lines = if f.turn == 0 { b.lines } else { kit_turn_lines(b.lines, f.turn) }
+      out = out.append({name: b.name, quads: sw_move(turned, f.at[0] * u, f.at[1] * u, f.at[2] * u), lines: kit_shift_lines(turned_lines, f.at[0] * u, f.at[1] * u, f.at[2] * u), accent: kit_shift_lines(b.accent, f.at[0] * u, f.at[1] * u, f.at[2] * u), tint: f.tint, motion: f.motion})
+    }
+  }
+  return out
+}
+
+fn kit_total_mass(fits: SwFit[]) -> Number {
+  var total = 0.0
+  for f in fits { total = total + f.part.mass }
+  return total
+}
+
+fn kit_reads(fits: SwFit[]) -> SwRead[] {
+  var out: SwRead[] = []
+  for f in fits {
+    out = out.append({label: f.part.name, value: f.part.spec + " · " + f.part.mat.label + " · " + kit_1(f.part.mass) + " g"})
+  }
+  out = out.append({label: "Parts", value: fits.length().to_text()})
+  out = out.append({label: "Mass", value: kit_1(kit_total_mass(fits)) + " g"})
+  return out
+}
+
+// Every check the parts bring with them, then the ones the assembly adds.
+fn kit_checks(fits: SwFit[], own: SwCheck[]) -> SwCheck[] {
+  var out: SwCheck[] = []
+  for f in fits {
+    for c in f.part.checks {
+      out = out.append({name: f.part.name + ": " + c.name, ok: c.ok, detail: c.detail})
+    }
+  }
+  return out.concat(own)
+}
+
+fn kit_build(key: Text, title: Text, about: Text, law: Text, fits: SwFit[], checks: SwCheck[], notes: Text[]) -> SwBench {
+  return {key: key, title: title, about: about, law: law, bodies: kit_bodies(fits), reads: kit_reads(fits), checks: kit_checks(fits, checks), notes: notes}
+}
+
+// ---------------------------------------------------------------- the builds
+
+// A flange bolted to something below it: the shank through the bore, the head
+// on top, the washer and the nut underneath. Sizes are arguments, so a joint
+// that cannot close can be built and inspected.
+fn kit_joint(d: Number, len: Number, od: Number, bore: Number, t: Number) -> SwBench {
+  let flange = kit_flange(od, bore, t)
+  let bolt = kit_bolt(d, len)
+  let washer = kit_washer(d, d + 12)
+  let nut = kit_nut(d)
+  let stack = flange.len + washer.len + nut.len
+  let clear = flange.bore - bolt.dia
+  let fits: SwFit[] = [
+    kit_fit(flange, [0, 0, 0], 0, "#f4f6fb"),
+    kit_fit(bolt, [0, 0, t], 0, "#ffd76a"),
+    kit_fit(washer, [0, 0, 0 - washer.len], 0, "#cfd6e4"),
+    kit_fit(nut, [0, 0, 0 - washer.len - nut.len], 0, "#ffd76a")
+  ]
+  let checks: SwCheck[] = [
+    {name: "the shank clears the flange bore", ok: clear >= 0.4, detail: kit_2(clear) + " mm of clearance, " + kit_2(clear / 2) + " mm each side"},
+    {name: "the nut takes the bolt's thread", ok: (nut.bore - bolt.dia).abs() <= 0.05, detail: "an M" + nut.bore.to_text() + " nut on an M" + bolt.dia.to_text() + " bolt"},
+    {name: "the grip covers the stack", ok: bolt.len >= stack, detail: bolt.len.to_text() + " mm of grip over " + kit_2(stack) + " mm of flange, washer and nut"},
+    {name: "the thread stands past the nut", ok: bolt.len - stack >= 2, detail: kit_2(bolt.len - stack) + " mm of thread beyond the nut"}
+  ]
+  let notes: Text[] = [
+    "The bolt is placed by its seat, not by its middle: the head sits on the flange's top face and the shank runs down through the bore, so the joint is assembled the way it is made.",
+    "Clearance, thread fit, grip and stand-off are the four numbers that decide whether a joint closes, and each compares one part's bore or length with another part's diameter or length, never a number with itself."
+  ]
+  return kit_build("flange", "A bolted flange", "A " + od.to_text() + " mm flange bored to " + kit_1(bore) + " mm, an M" + d.to_text() + " × " + len.to_text() + " bolt through it, a washer and a nut underneath.", law_markup("<mi>L</mi>", add(add(x("t"), x("w")), mul(num(0.8), x("d"))), "the grip a joint needs: the flange, the washer and the nut"), fits, checks, notes)
+}
+
+fn kit_flange_joint() -> SwBench { return kit_joint(12, 30, 60, 13.5, 10) }
+
+// A shaft through a hub, a brass collar on its shoulder and a gear on top.
+fn kit_hub_of(hub_bore: Number, shaft_d: Number, shaft_len: Number, collar_od: Number, teeth: Number) -> SwBench {
+  let hub = kit_flange(70, hub_bore, 14)
+  let shaft = kit_shaft(shaft_d, shaft_len)
+  let collar = kit_collar(shaft_d, collar_od, 12)
+  let gear = kit_gear(teeth, 2, 14, shaft_d)
+  let stack = hub.len + collar.len + gear.len
+  let fits: SwFit[] = [
+    kit_fit(hub, [0, 0, 0], 0, "#f4f6fb"),
+    kit_fit(shaft, [0, 0, 0 - 40], 0, "#cfd6e4"),
+    kit_fit(collar, [0, 0, hub.len], 0, "#ffd76a"),
+    kit_fit_spin(gear, [0, 0, hub.len + collar.len], 30, "#7fd4ff")
+  ]
+  let checks: SwCheck[] = [
+    {name: "the shaft is a slip fit in the hub bore", ok: hub.bore - shaft.dia >= 0 and hub.bore - shaft.dia <= 0.05, detail: "Ø" + shaft.dia.to_text() + " shaft in a Ø" + kit_1(hub.bore) + " bore, " + kit_2(hub.bore - shaft.dia) + " mm of play"},
+    {name: "the gear's bore is the shaft's diameter", ok: (gear.bore - shaft.dia).abs() <= 0.02, detail: "Ø" + gear.bore.to_text() + " bore on a Ø" + shaft.dia.to_text() + " shaft"},
+    {name: "the collar's bore is the shaft's diameter", ok: (collar.bore - shaft.dia).abs() <= 0.02, detail: "Ø" + collar.bore.to_text() + " bore on a Ø" + shaft.dia.to_text() + " shaft"},
+    {name: "the shaft stands past the gear", ok: shaft.len - 40 >= stack, detail: kit_1(shaft.len - 40 - stack) + " mm of shaft above the gear"}
+  ]
+  let notes: Text[] = [
+    "A shaft, a hub, a collar and a gear: the gear turns on the shaft, the collar sets its height, and the hub holds the shaft square. Every bore is compared with the shaft it takes, so a wrong size shows up as a failed fit rather than a silent overlap.",
+    "The gear is turned by the viewer about its own bore, so the teeth carry the eye while the shaft stays still."
+  ]
+  return kit_build("hub", "A shaft, a hub and a gear", "A Ø" + shaft_d.to_text() + " mm shaft through a 70 mm hub, a brass collar on its shoulder and a " + teeth.to_text() + "-tooth gear on top.", law_markup("<mi>c</mi>", sub(x("D"), x("d")), "the play between a bore and the shaft it takes"), fits, checks, notes)
+}
+
+fn kit_hub() -> SwBench { return kit_hub_of(20, 20, 90, 34, 24) }
+
+// Two gears in mesh on their shafts, at the centre distance the module sets.
+fn kit_mesh(z_a: Number, z_b: Number, module: Number, shaft: Number) -> SwBench {
+  let r_a = module * z_a / 2
+  let r_b = module * z_b / 2
+  let centre = r_a + r_b
+  let gear_a = kit_gear(z_a, module, 16, shaft)
+  let gear_b = kit_gear(z_b, module, 16, shaft)
+  let shaft_a = kit_shaft(shaft, 60)
+  let shaft_b = kit_shaft(shaft, 60)
+  let bearing_a = kit_collar(shaft, 34, 10)
+  let bearing_b = kit_collar(shaft, 34, 10)
+  let ratio = z_a / z_b
+  let rate_a = 40
+  let rate_b = 0 - rate_a * ratio
+  let tip_a = r_a + 1.25 * module
+  let tip_b = r_b + 1.25 * module
+  let root_a = r_a - 0.5 * module
+  let root_b = r_b - 0.5 * module
+  let fits: SwFit[] = [
+    kit_fit(shaft_a, [0 - centre / 2, 0, 0 - 30], 0, "#cfd6e4"),
+    kit_fit(shaft_b, [centre / 2, 0, 0 - 30], 0, "#cfd6e4"),
+    kit_fit(bearing_a, [0 - centre / 2, 0, 0 - 30], 0, "#ffd76a"),
+    kit_fit(bearing_b, [centre / 2, 0, 0 - 30], 0, "#ffd76a"),
+    kit_fit_spin(gear_a, [0 - centre / 2, 0, 0], rate_a, "#ffd76a"),
+    kit_fit_spin(gear_b, [centre / 2, 0, 4], rate_b, "#7fd4ff")
+  ]
+  let checks: SwCheck[] = [
+    {name: "both gears take their shafts", ok: (gear_a.bore - shaft_a.dia).abs() <= 0.02 and (gear_b.bore - shaft_b.dia).abs() <= 0.02, detail: "Ø" + gear_a.bore.to_text() + " and Ø" + gear_b.bore.to_text() + " bores on Ø" + shaft_a.dia.to_text() + " shafts"},
+    {name: "the tip circles reach past each other, so the teeth engage", ok: tip_a + tip_b > centre, detail: kit_2(tip_a + tip_b) + " mm of teeth over a " + kit_1(centre) + " mm centre distance"},
+    {name: "the root circles clear each other, so the teeth do not collide", ok: root_a + root_b < centre, detail: kit_2(root_a + root_b) + " mm of roots under a " + kit_1(centre) + " mm centre distance"},
+    {name: "the driven gear turns against the driver", ok: rate_a * rate_b < 0, detail: kit_1(rate_b) + "°/s against " + kit_1(rate_a) + "°/s, " + kit_1(0 - 360 * ratio) + "° a turn"}
+  ]
+  let notes: Text[] = [
+    "The centre distance is not drawn by hand: it is the two pitch radii added, so a gear swap moves the second shaft by arithmetic.",
+    "Engagement is checked the way a drawing checks it: the tip circles must overlap or the teeth never meet, and the root circles must clear or the teeth would run into each other."
+  ]
+  return kit_build("mesh", "Two gears in mesh", "A " + z_a.to_text() + "-tooth driver and a " + z_b.to_text() + "-tooth gear, both module " + kit_1(module) + ", on their shafts and collars.", law_markup("<mi>a</mi>", div(mul(x("m"), add(x("z1"), x("z2"))), num(2)), "the centre distance of two wheels in mesh"), fits, checks, notes)
+}
+
+fn kit_gear_pair() -> SwBench { return kit_mesh(18, 27, 2, 16) }
+
+fn kit_benches() -> SwBench[] {
+  return [kit_flange_joint(), kit_hub(), kit_gear_pair()]
+}
+
+fn kit_group(key: Text, title: Text, lede: Text, benches: SwBench[]) -> KitGroup {
+  return {key: key, title: title, lede: lede, benches: benches}
+}
+
+// ---------------------------------------------------------------- the page
+
+
+fn kit_verdict(benches: SwBench[]) -> Text {
+  var total = 0
+  var ok = 0
+  for b in benches {
+    for c in b.checks {
+      total = total + 1
+      if c.ok { ok = ok + 1 }
+    }
+  }
+  let all = if ok == total { "every fit closes" } else { (total - ok).to_text() + " failed" }
+  return ok.to_text() + " of " + total.to_text() + " checks pass — " + all
+}
+
+fn kit_page(title: Text, lede: Text, groups: KitGroup[]) -> Text {
+  var benches: SwBench[] = []
+  var sections: Text[] = []
+  var n = 0
+  for g in groups {
+    var cards: Text[] = []
+    for b in g.benches {
+      cards = cards.append(sw_bench_html(b))
+      benches = benches.append(b)
+    }
+    // numbered the way every other page in the house numbers its sections
+    n = n + 1
+    let num = if n < 10 { "0" + n.to_text() } else { n.to_text() }
+    sections = sections.append(hs_section_named(g.key, num, "", g.title, "", g.lede, "<div class='sw-grid'>" + cards.join("") + "</div>"))
+  }
+  // The same chrome as the software page, because it is the same helper: the
+  // bar, the hero, the hairlines and the foot are hs_page()'s, and this page
+  // supplies only its nav, its band's wording and its sections.
+  let links = [hs_link("Designs", "designs.html"), hs_link("Software", "software.html"), hs_link_go("Builder", "software-build.html"), hs_link("Science", "science.html"), hs_link("Kosika", "index.html")]
+  let band = hs_band(kit_verdict(benches), "Every part is built from a diameter, a length and a material; every fit compares one part's bore or length with another part's, and every size is checked against the geometry built from it.")
+  return hs_page({
+    kicker: "Kosika Builder · parts, fits and builds",
+    title: title,
+    soft: "",
+    lead: lede,
+    meta: "",
+    metaNote: "",
+    links: links,
+    sections: [band].concat(sections),
+    scripts: sw_style() + sw_viewer_js(),
+    foot: "Built by <code>site/tools/software-builder.kos</code> through <code>std/software_kit.kos</code> · program <code>{{program_hash}}</code> · no mesh file, no model asked anything."
+  })
+}
+
+// ---------------------------------------------------------------- tests
+
+test "a bolt's mass follows the volume its sizes give" {
+  bolt = kit_bolt(12, 30)
+  af = 1.5 * 12 + 1
+  want = 0.8660254 * af * af * (0.7 * 12) + 3.141592653589793 * 36 * 30
+  expect (bolt.volume - want).abs() < 0.01
+  expect (bolt.mass - want / 1000 * 7.85).abs() < 0.01
+  expect bolt.checks[0].ok
+}
+
+test "the built parts measure what they say they measure" {
+  nut = kit_nut(12)
+  shaft = kit_shaft(20, 90)
+  gear = kit_gear(18, 2, 14, 20)
+  expect (for c in nut.checks where not c.ok { 1 }).length() == 0
+  expect (for c in shaft.checks where not c.ok { 1 }).length() == 0
+  expect (for c in gear.checks where not c.ok { 1 }).length() == 0
+}
+
+test "a joint that closes passes every check" {
+  b = kit_joint(12, 30, 60, 13.5, 10)
+  expect (for c in b.checks where not c.ok { 1 }).length() == 0
+  expect b.bodies.length() == 4
+}
+
+test "a bolt too short for the stack fails the grip and the stand-off" {
+  b = kit_joint(12, 20, 60, 13.5, 10)
+  expect (for c in b.checks where not c.ok { 1 }).length() == 2
+  expect kit_verdict([b]).contains("failed")
+}
+
+test "a shaft bigger than its bore fails the slip fit" {
+  b = kit_hub_of(20, 21, 90, 34, 24)
+  expect (for c in b.checks where not c.ok { 1 }).length() >= 1
+  expect kit_verdict([b]).contains("failed")
+}
+
+test "the gear pair meshes and turns against the driver" {
+  b = kit_mesh(12, 18, 2, 16)
+  expect (for c in b.checks where not c.ok { 1 }).length() == 0
+  expect b.bodies.length() == 6
+}
+
+test "the build page carries the viewer, canvases and passing checks" {
+  html = kit_page("Kosika Builder", "Parts, fits and builds.", [kit_group("hardware", "Hardware", "Parts that bolt together.", [kit_flange_joint()])])
+  expect html.contains("<canvas")
+  expect html.contains("data-play")
+  expect html.contains("__swView=function")
+  expect html.contains("{{program_hash}}")
+  expect not html.contains("http://")
+  expect kit_verdict([kit_flange_joint()]).contains("checks pass")
+  // a group is a numbered section, anchored by its own key
+  expect html.contains("id='hardware'")
+}
+
+test "every build states the law it was checked against" {
+  joint = kit_flange_joint()
+  expect joint.law.contains("<math display='block'>")
+  expect joint.law.contains("law-note")
+  page = kit_page("Kosika Builder", "Parts, fits and builds.", [kit_group("Joint", "A bolted joint", "One joint, four checks.", [joint])])
+  expect page.contains("class='sw-law'")
+  expect page.contains("class='hs-sec'")
+  expect page.contains("--ink:#f4f1ea")
+  // the chrome is the house's page, drawn once, with its band and its tokens
+  expect page.contains("class='hs-band'")
+  expect page.contains("class='hs-top'")
+  expect page.split("--ground:#07080d").length() == 2
+}

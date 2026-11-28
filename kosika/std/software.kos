@@ -33,11 +33,20 @@
 // draws its own facet faintly -- every edge of every curved surface, held low
 // enough to read as hatching -- then its creases and its silhouette at full
 // strength. That pairing is what survives a zoom: the fine mesh says where a
-// surface is, the contour says where it stops. Each body carries a tint; most
+// surface is, the contour says where it stops. Each bench is framed from its
+// own extent -- the box its parts sweep through as they run -- so a small part
+// fills its card instead of sitting in the middle of a fixed empty stage.
+// Each body carries a tint; most
 // are white ink, and the part that moves carries one bright colour, so the
 // eye lands on the thing the law is about. Each body carries its own motion law -- a spin, a swing,
 // a slide, a bob, a fall -- and the browser applies it in the same
 // perspective projection std/designs_plot.kos uses.
+
+// The benches state the law their checks come from, in std/math.kos terms,
+// and print it through the same typesetter the design board uses.
+import "math.kos"
+import "notation.kos"
+import "house.kos"
 
 export [SwMotion, SwBody, SwCheck, SwRead, SwBench, SwFlight, sw_still, sw_spin, sw_swing, sw_slide, sw_bob, sw_fall, sw_q, sw_seg, sw_cyl, sw_box, sw_torus, sw_sphere, sw_helix, sw_circle, sw_move, sw_turn, sw_gear, sw_gear_lines, sw_bolt, sw_bolt_lines, sw_bearing, sw_bearing_balls, sw_bearing_lines, sw_bearing_shaft, sw_pulley, sw_pulley_rig, sw_resistor_body, sw_resistor_band, sw_resistor_lines, sw_pendulum_period, sw_pendulum_speed, sw_pendulum_measured, sw_pendulum_drift, sw_gear_ratio, sw_gear_driven, sw_incline_accel, sw_incline_block_centre, sw_ramp_surface_z, sw_incline_seating, sw_spring_period, sw_spring_measured, sw_projectile_flight, sw_projectile_measured, sw_band_value, sw_tolerance, sw_colour, sw_decade, sw_bolt_bench, sw_bearing_bench, sw_pulley_bench, sw_gear_train_bench, sw_resistor_bench, sw_pendulum_bench, sw_incline_bench, sw_spring_bench, sw_projectile_bench, sw_benches, sw_page, sw_bench_html, sw_style, sw_viewer_js, sw_look, sw_verdict]
 
@@ -64,7 +73,7 @@ record SwBody {
 
 record SwCheck { name: Text ok: Bool detail: Text }
 record SwRead { label: Text value: Text }
-record SwBench { key: Text title: Text about: Text bodies: SwBody[] reads: SwRead[] checks: SwCheck[] notes: Text[] }
+record SwBench { key: Text title: Text about: Text law: Text bodies: SwBody[] reads: SwRead[] checks: SwCheck[] notes: Text[] }
 
 // A flight worked out twice: by the formula, and by stepping the motion.
 record SwFlight { range: Number apex: Number seconds: Number }
@@ -605,6 +614,7 @@ fn sw_bolt_bench() -> SwBench {
   let body: SwBody = {name: "bolt", quads: sw_bolt(), lines: thread, accent: [[0, 0, 0.8, 0, 0, -1.5], [0 - 0.62, 0, 0.42, 0.62, 0, 0.42]], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "bolt",
+    law: law_markup("<mi>n</mi>", sw_turn_eq(), "the turns a thread makes: its length over its pitch"),
     title: "A hex bolt",
     about: "A head, a washer, a shank, a thread and a point, drawn as an engineering drawing draws them: the thread is a helix, not a texture.",
     bodies: [body],
@@ -621,6 +631,7 @@ fn sw_bearing_bench() -> SwBench {
   let rolling: SwBody = {name: "balls", quads: sw_bearing_balls(balls), lines: [], accent: [], tint: "#7fd4ff", motion: sw_spin("z", [0, 0, 0], 30)}
   return {
     key: "bearing",
+    law: law_markup("<mi>s</mi>", sw_pitch_eq(), "how far apart the balls sit on the pitch circle"),
     title: "A ball bearing",
     about: "Two races, a shaft through the bore and eight balls. The balls are one body with one motion: they go round the bore, the way the cage carries them.",
     bodies: [rings, shaft, rolling],
@@ -639,6 +650,7 @@ fn sw_pulley_bench() -> SwBench {
   let rig: SwBody = {name: "rope", quads: sw_box(0, 0, -1.17, 0.26, 0.16, 0.13), lines: sw_pulley_rig(), accent: [], tint: "#cfd6e4", motion: sw_still()}
   return {
     key: "pulley",
+    law: law_markup("<mi>v</mi>", sw_rope_eq(), "a turn of the wheel carries pi D, and there are n turns a second"),
     title: "A pulley",
     about: "Two cheek plates, a hub and a grooved rim, with a rope over it and a load on the end. Turn it at 60 rpm and the rope moves at π D n, which Kosika works out here.",
     bodies: [body, rig],
@@ -660,6 +672,7 @@ fn sw_gear_train_bench(driver: Number, driven: Number) -> SwBench {
   let shafts: SwBody = {name: "shafts", quads: sw_move(sw_cyl(0.12, 0.9, 16), 0 - radius_a, 0, 0).concat(sw_move(sw_cyl(0.12, 0.9, 16), radius_b, 0, 0)), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "gears",
+    law: law_markup("<msub><mi>n</mi><mn>2</mn></msub>", sw_gear_eq(), "the driven wheel turns by the ratio of the diameters, and the other way"),
     title: "Two gears",
     about: "A " + driver.to_text() + "-tooth driver and a " + driven.to_text() + "-tooth gear, meshed at their pitch circles. The tooth count sets the ratio exactly; the view turns them by it.",
     bodies: [shafts, gear_a, gear_b],
@@ -683,6 +696,7 @@ fn sw_resistor_bench() -> SwBench {
   }
   return {
     key: "resistor",
+    law: law_markup("<mi>R</mi>", sw_band_eq(), "two value bands and a multiplier: the value the colours read"),
     title: "A resistor",
     about: "A quarter-watt resistor, 6.3 × 2.3 mm, printed brown-black-red-gold. The value is not a label here: Kosika reads the four bands the same way you would.",
     bodies: bodies,
@@ -703,6 +717,7 @@ fn sw_pendulum_bench(length: Number, a0: Number) -> SwBench {
   let bracket: SwBody = {name: "bracket", quads: sw_box(0, 0, 0.33, 0.22, 0.22, 0.08), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "pendulum",
+    law: law_markup("<mi>T</mi>", sw_pendulum_eq(), "the small-angle period: the length and the pull of gravity"),
     title: "A pendulum",
     about: "A bob on a rod, let go at " + a0.to_text() + "°. The view swings it at T = 2π√(L/g); Kosika integrates the same swing and checks the period it finds.",
     bodies: [bracket, arm],
@@ -725,6 +740,7 @@ fn sw_incline_bench(angle: Number, friction: Number) -> SwBench {
   let block: SwBody = {name: "block", quads: sw_move(sw_turn(sw_box(0, 0, 0, 0.13, 0.13, 0.13), "y", angle), centre[0], 0, centre[1]), lines: [], accent: [], tint: "#ff9a76", motion: sw_slide(dir, a, travel, (if a > 0 { time } else { 1 }))}
   return {
     key: "incline",
+    law: law_markup("<mi>a</mi>", sw_incline_eq(), "gravity along the face, less the friction on the normal"),
     title: "A block on a ramp",
     about: "A block on a " + angle.to_text() + "° ramp, friction " + friction.to_text() + ". It accelerates at g(sin θ − μ cos θ); the view slides it down the face it stands on and starts again.",
     bodies: [ramp, block],
@@ -746,6 +762,7 @@ fn sw_spring_bench(mass: Number, stiffness: Number) -> SwBench {
   let ceiling: SwBody = {name: "ceiling", quads: sw_box(0, 0, 1.05, 0.6, 0.35, 0.05), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}
   return {
     key: "spring",
+    law: law_markup("<mi>T</mi>", sw_spring_eq(), "the period of a mass on a spring: the mass and the stiffness"),
     title: "A mass on a spring",
     about: "A " + mass.to_text() + " kg mass on a " + stiffness.to_text() + " N/m spring. It bobs at 2π√(m/k); Kosika integrates the motion and checks the period.",
     bodies: [ceiling, coil, mass_body],
@@ -788,6 +805,7 @@ fn sw_projectile_bench(speed: Number, angle: Number) -> SwBench {
   let close_apex = (measured.apex - flight.apex).abs()
   return {
     key: "projectile",
+    law: law_markup("<mi>R</mi>", sw_range_eq(), "the ground it covers: the horizontal speed times the time of flight"),
     title: "A shot in the air",
     about: "A shot thrown at " + speed.to_text() + " m/s from " + sw_round2(height) + " m up, " + angle.to_text() + " above the horizontal. The arc is drawn from v, θ and g; the ball is moved by the same numbers, stepped.",
     bodies: [tower, trail, shot],
@@ -797,53 +815,79 @@ fn sw_projectile_bench(speed: Number, angle: Number) -> SwBench {
   }
 }
 
+// ---------------------------------------------------------------- the laws
+
+// The turns a thread makes over its length, at a pitch.
+fn sw_turn_eq() -> Text[] { return div(x("L"), x("p")) }
+
+// How far apart the balls sit, round a pitch circle.
+fn sw_pitch_eq() -> Text[] { return div(mul(x("pi"), x("D")), x("n")) }
+
+// The rope leaves the rim: a turn carries pi D, and n turns a second.
+fn sw_rope_eq() -> Text[] { return mul(mul(x("pi"), x("D")), x("n")) }
+
+// The driven wheel: the ratio of the diameters, and the other way round.
+fn sw_gear_eq() -> Text[] { return div(mul(x("n1"), x("d1")), x("d2")) }
+
+// Two value bands and a multiplier, which is how the bands are read.
+fn sw_band_eq() -> Text[] { return mul(add(mul(x("d1"), num(10)), x("d2")), pow(num(10), x("d3"))) }
+
+// The small-angle period of a pendulum.
+fn sw_pendulum_eq() -> Text[] { return mul(mul(num(2), x("pi")), pow(div(x("L"), x("g")), num(0.5))) }
+
+// Gravity along the face, less the friction on the normal.
+fn sw_incline_eq() -> Text[] { return mul(x("g"), sub(sin(x("theta")), mul(x("mu"), cos(x("theta"))))) }
+
+// The period of a mass on a spring.
+fn sw_spring_eq() -> Text[] { return mul(mul(num(2), x("pi")), pow(div(x("m"), x("k")), num(0.5))) }
+
+// The ground a throw covers: the horizontal speed, times the time of flight.
+fn sw_range_eq() -> Text[] { return mul(mul(x("v"), cos(x("theta"))), x("t")) }
+
 fn sw_benches() -> SwBench[] {
   return [sw_bolt_bench(), sw_bearing_bench(), sw_pulley_bench(), sw_gear_train_bench(20, 12), sw_resistor_bench(), sw_pendulum_bench(1.4, 30), sw_incline_bench(25, 0.15), sw_spring_bench(2, 40), sw_projectile_bench(6, 40)]
 }
 
 // ---------------------------------------------------------------- the page
 
+// The page's chrome is the house stylesheet; these are only the bench's own
+// rules, written in the same tokens, so a plate reads as part of the page and
+// not as a panel dropped onto it.
 fn sw_style() -> Text {
   return "<style>"
-    + ".sw-page{max-width:1240px;margin:0 auto;padding:36px 20px 80px;color:#eef0f7;font:16px/1.55 Figtree,system-ui,sans-serif;background:#07080d}"
-    + ".sw-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:44px}"
-    + ".sw-brand{font:700 15px/1 Figtree,system-ui,sans-serif;letter-spacing:-.01em;color:#eef0f7;text-decoration:none;display:flex;align-items:center;gap:10px}"
-    + ".sw-mark{width:22px;height:22px;border:1px solid #f5b942;border-radius:6px;position:relative;display:inline-block}"
-    + ".sw-mark:before{content:'';position:absolute;inset:5px;border:1px solid rgba(238,240,247,.7);border-radius:2px}"
-    + ".sw-top nav{display:flex;gap:18px;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase}"
-    + ".sw-top nav a{color:#a3a8bd;text-decoration:none}.sw-top nav a:hover{color:#f5b942}"
-    + ".sw-hero{max-width:820px;margin-bottom:40px}"
-    + ".sw-kicker{color:#f5b45c;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase}"
-    + ".sw-hero h1{margin:12px 0 14px;font-size:clamp(34px,5.6vw,64px);line-height:1.02;letter-spacing:-.045em;font-weight:850}"
-    + ".sw-hero p{margin:0;color:#a3a8bd;font-size:clamp(16px,1.6vw,19px);max-width:64ch}"
-    + ".sw-sect{margin:56px 0 0}"
-    + ".sw-sect h2{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:#a3a8bd;font-weight:600;font-family:ui-monospace,Consolas,monospace;margin:0 0 18px;padding-bottom:10px;border-bottom:1px solid rgba(238,240,247,.1)}"
-    + ".sw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}"
-    + ".sw-bench{border:1px solid rgba(238,240,247,.12);border-radius:20px;background:#0b0d15;overflow:hidden;display:flex;flex-direction:column;transition:border-color .2s}"
-    + ".sw-bench:hover{border-color:rgba(245,185,66,.4)}"
-    + ".sw-head{padding:18px 20px 0}.sw-head h3{margin:6px 0 8px;font-size:21px;letter-spacing:-.02em}.sw-head p{margin:0;color:#a3a8bd;font-size:14px}"
-    + ".sw-head .sw-kicker{font-size:10px;letter-spacing:.2em;color:#f5b45c}"
-    + ".sw-frame{background:#07080d;border-top:1px solid rgba(238,240,247,.08);border-bottom:1px solid rgba(238,240,247,.08);margin-top:14px}"
+    // written in the house tokens, which hs_css() has already set on :root: a
+    // page that carries this stylesheet carries the house page with it, and the
+    // tokens are printed once
+    + ".sw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:clamp(24px,3.2vw,44px)}"
+    + ".sw-bench{display:flex;flex-direction:column;min-width:0;margin:0}"
+    // the drawing, on one hairline, with its controls inside the frame
+    + ".sw-frame{position:relative;background:var(--ground);border:1px solid var(--line);overflow:hidden}"
     + ".sw-frame canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;cursor:grab;touch-action:none}"
     + ".sw-frame canvas:active{cursor:grabbing}"
-    + ".sw-ctl{display:flex;align-items:center;gap:8px;padding:10px 14px;flex-wrap:wrap}"
-    + ".sw-ctl span{margin-left:auto;color:#a3a8bd;font:10px ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}"
-    + ".sw-ctl button{font:600 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#a3a8bd;background:none;border:1px solid rgba(238,240,247,.2);border-radius:999px;padding:6px 11px;min-height:30px;cursor:pointer}"
-    + ".sw-ctl button:hover{color:#eef0f7;border-color:#f5b45c}"
-    + ".sw-reads{width:100%;border-collapse:collapse;font:12px ui-monospace,Consolas,monospace}"
-    + ".sw-reads td{padding:6px 20px;border-top:1px solid rgba(238,240,247,.07);color:#eef0f7}"
-    + ".sw-reads td:first-child{color:#a3a8bd}"
-    + ".sw-reads td:last-child{text-align:right;color:#f5b45c}"
-    + ".sw-checks{list-style:none;margin:12px 0 0;padding:0 20px 18px;font-size:12.5px;color:#a3a8bd}"
-    + ".sw-checks li{padding:5px 0;display:flex;gap:8px;align-items:baseline}"
-    + ".sw-checks li b{font:600 11px ui-monospace,Consolas,monospace;flex:0 0 auto}"
-    + ".sw-checks .ok b{color:#4fe0a6}.sw-checks .no b{color:#ff6b81}"
-    + ".sw-note{padding:0 20px 18px;color:#a3a8bd;font-size:12.5px}"
-    + ".sw-verdict{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin:18px 0 0;padding:16px 20px;border:1px solid rgba(238,240,247,.12);border-radius:16px;background:#0b0d15;font-size:14px;color:#a3a8bd}"
-    + ".sw-verdict b{color:#eef0f7;font-size:16px}"
-    + ".sw-foot{margin-top:56px;color:#a3a8bd;font:11px/1.7 ui-monospace,Consolas,monospace;letter-spacing:.03em}"
-    + ".sw-foot code{color:#eef0f7}"
-    + "@media (max-width:700px){.sw-page{padding:24px 14px 60px}.sw-head{padding:16px 16px 0}.sw-reads td{padding:6px 16px}.sw-checks{padding:0 16px 16px}}"
+    + ".sw-frame canvas:focus-visible{outline:1px solid var(--amber);outline-offset:-3px}"
+    + ".sw-ctl{display:flex;align-items:center;gap:8px;padding:8px 11px;border-top:1px solid var(--line);flex-wrap:wrap}"
+    + ".sw-ctl span{color:var(--faint);font:9px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;margin-left:auto}"
+    + ".sw-ctl button{font:600 9px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:28px;cursor:pointer}"
+    + ".sw-ctl button:hover{color:var(--ink);border-color:var(--line2)}"
+    // the caption
+    + ".sw-head{padding:15px 0 0}"
+    + ".sw-head .sw-kicker{display:block;font:600 9px/1 ui-monospace,Consolas,monospace;letter-spacing:.26em;text-transform:uppercase;color:var(--amber);margin-bottom:9px}"
+    + ".sw-head h3{margin:0;font-weight:400;font-size:16.5px;letter-spacing:-.012em;line-height:1.3}"
+    + ".sw-head p{margin:10px 0 0;color:var(--faint);font-size:12.5px;line-height:1.62}"
+    // readings, law and checks: the design pages' three parts, same rhythm
+    + ".sw-reads{width:100%;border-collapse:collapse;font:11.5px ui-monospace,Consolas,monospace;margin:12px 0 0}"
+    + ".sw-reads td{padding:5px 0;border-top:1px solid var(--line)}"
+    + ".sw-reads td:first-child{color:var(--faint)}"
+    + ".sw-reads td:last-child{text-align:right;color:var(--dim)}"
+    + ".sw-law{margin:13px 0 0;padding-top:12px;border-top:1px solid var(--line);text-align:center;overflow-x:auto}"
+    + ".sw-law math{font-size:14px;color:var(--dim)}"
+    + ".sw-law .law-note{display:block;margin-top:8px;font-size:11.5px;line-height:1.55;color:var(--faint)}"
+    + ".sw-checks{list-style:none;margin:13px 0 0;padding:0;color:var(--faint);font-size:12.5px;line-height:1.62}"
+    + ".sw-checks li{position:relative;padding-left:15px;margin-bottom:6px}"
+    + ".sw-checks li::before{content:'';position:absolute;left:0;top:.66em;width:7px;height:1px;background:var(--line2)}"
+    + ".sw-checks li b{font:600 9.5px ui-monospace,Consolas,monospace;letter-spacing:.16em;color:var(--dim);margin-right:6px}"
+    + ".sw-checks .no b{color:#e8838f}"
+    + ".sw-note{margin:10px 0 0;color:var(--faint);font-size:12.5px;line-height:1.62}"
     + "</style>"
 }
 
@@ -854,23 +898,63 @@ fn sw_viewer_js() -> Text {
   return "<script>window.__swView=function(cv,B,V){"
     + "V=V||{};var g=cv.getContext('2d');if(!g)return;"
     + "var root=cv.closest('.sw-bench')||cv.parentNode,W=960,H=640,R=Math.PI/180;"
-    + "var y0=V.yaw||35,p0=V.pitch||24,z0=V.zoom||1,yaw=y0,pitch=p0,zoom=z0,t=0,last=0,turn=false,drag=null,seen=true;"
+    + "var y0=V.yaw||35,p0=V.pitch||24,z0=V.zoom||1,yaw=y0,pitch=p0,zoom=z0,t=0,last=0,turning=false,drag=null,seen=true;"
     + "var playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;"
     + "var play=root.querySelector('[data-play]'),turnBtn=root.querySelector('[data-turn]'),reset=root.querySelector('[data-reset]');"
-    + "var sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#0b0e16');sky.addColorStop(.62,'#080a11');sky.addColorStop(1,'#05060a');"
+    // A design can wear any palette: the ground it paints behind the solid, the
+    // sky behind that, and the colour of an accent stroke all come from V, and
+    // the page defaults are the ones the software benches have always used.
+    + "var ground=V.ground||'#0a0d14',acc=V.accent||'#ffd76a';"
+    + "var ac=parseInt(acc.slice(1),16),aR=ac>>16&255,aG=ac>>8&255,aB=ac&255;"
+    + "var sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,V.sky0||'#0b0e16');sky.addColorStop(.62,V.sky1||'#080a11');sky.addColorStop(1,V.sky2||'#05060a');"
     + "function normal(q){var ax=q[3]-q[0],ay=q[4]-q[1],az=q[5]-q[2],bx=q[6]-q[3],by=q[7]-q[4],bz=q[8]-q[5];var nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,d=Math.sqrt(nx*nx+ny*ny+nz*nz);return d<1e-9?null:[nx/d,ny/d,nz/d]}"
     + "function spot(x,y,z){return Math.round(x*100)+','+Math.round(y*100)+','+Math.round(z*100)}"
+    + "function sn(x){return Math.round(x*1000)/1000}"
+    + "function qa(q,u,v){var w0=(1-u)*(1-v),w1=u*(1-v),w2=u*v,w3=(1-u)*v;"
+    + "return [q[0]*w0+q[3]*w1+q[6]*w2+q[9]*w3,q[1]*w0+q[4]*w1+q[7]*w2+q[10]*w3,q[2]*w0+q[5]*w1+q[8]*w2+q[11]*w3]}"
+    + "function quad(q,u0,v0,u1,v1){return qa(q,u0,v0).concat(qa(q,u1,v0),qa(q,u1,v1),qa(q,u0,v1))}"
+    // A face with a corner repeated is a triangle written as a quad: cut up it
+    // would only make slivers, so it is the one kind of face left whole.
+    + "function deg(q){for(var a=0;a<4;a++){for(var b2=a+1;b2<4;b2++){if(q[a*3]===q[b2*3]&&q[a*3+1]===q[b2*3+1]&&q[a*3+2]===q[b2*3+2])return 1}}return 0}"
     + "for(var i=0;i<B.length;i++){var b=B[i],h=parseInt((b.t||'#f4f6fb').slice(1),16),r=h>>16&255,gg=h>>8&255,bb=h&255;"
+    // Small faces for the painter. One large face is drawn over a part that is
+    // really in front of it, because the painter orders faces by their middles;
+    // split into a lattice, the middles are close enough to be right. Two faces
+    // that share an edge evaluate that edge with the same numbers, so they still
+    // share it to the last bit -- and a small part keeps its true shape, which
+    // rounding to a thousandth used to bend.
+    + "if(V.split){var ns=V.split,nq=[];for(var z=0;z<b.q.length;z++){var Q0=b.q[z];"
+    + "if(deg(Q0)){nq.push(Q0);continue}"
+    + "for(var uu=0;uu<ns;uu++){for(var vv=0;vv<ns;vv++){nq.push(quad(Q0,uu/ns,vv/ns,(uu+1)/ns,(vv+1)/ns))}}}b.q=nq}"
     + "b.co='rgba('+r+','+gg+','+bb+',';"
-    + "b.n=[];b.f=[];b.z=[];var map=new Map();"
-    + "for(var j=0;j<b.q.length;j++){b.f.push([]);var q=b.q[j],n=normal(q);b.n.push(n||[0,0,0]);b.z.push(n?0:1);"
-    + "for(var e=0;e<4;e++){var p=e*3,s=((e+1)%4)*3,u=spot(q[p],q[p+1],q[p+2]),v=spot(q[s],q[s+1],q[s+2]);if(u===v)continue;"
+    + "b.n=[];b.f=[];b.z=[];b.e=[];var map=new Map();"
+    + "for(var j=0;j<b.q.length;j++){b.f.push([]);var q=b.q[j],n=normal(q);b.n.push(n||[0,0,0]);b.z.push(n?0:1);b.e.push(0);"
+    + "for(var e=0;e<4;e++){var p=e*3,s=((e+1)%4)*3,u=spot(q[p],q[p+1],q[p+2]),v=spot(q[s],q[s+1],q[s+2]);if(u===v){b.e[j]=1;continue}"
     + "var k=u<v?u+'|'+v:v+'|'+u,rec=map.get(k);"
     + "if(!rec){map.set(k,{x0:q[p],y0:q[p+1],z0:q[p+2],x1:q[s],y1:q[s+1],z1:q[s+2],i:j,j:-1})}else if(rec.j<0&&rec.i!==j){rec.j=j}}}"
-    + "map.forEach(function(rec){var m=b.n[rec.i],o=rec.j>=0?b.n[rec.j]:null;"
-    + "rec.c=o?m[0]*o[0]+m[1]*o[1]+m[2]*o[2]<0.78:true;"
+    + "map.forEach(function(rec){var m=b.n[rec.i],o=rec.j>=0?b.n[rec.j]:null,d=o?m[0]*o[0]+m[1]*o[1]+m[2]*o[2]:0;"
+    + "rec.c=o?(b.z[rec.i]||b.z[rec.j])?false:d<0.78:true;rec.dp=o?d:0;"
     + "b.f[rec.i].push(rec);if(rec.j>=0)b.f[rec.j].push(rec)})}"
-    + "function project(x,y,z){var a=yaw*R,p=pitch*R,x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a),up=z*Math.cos(p)+y1*Math.sin(p),d=y1*Math.cos(p)-z*Math.sin(p),f=4/(4+d),m=W*.23*zoom;return [W/2+x1*m*f,H*.5-up*m*f,d]}"
+    + "var mid,mFit,ox=0,oy=0,size=1,low=[0,0,0],fine=V.fine?1:0;"
+    + "function turn(x,y,z,ca,sa,ax){if(ax==='x'){var y2=y*ca-z*sa;return [x,y2,y*sa+z*ca]}if(ax==='y'){var x2=x*ca+z*sa;return [x2,y,-x*sa+z*ca]}if(ax==='z'){var x3=x*ca-y*sa;return [x3,x*sa+y*ca,z]}return [x,y,z]}"
+    + "function walk(hit){"
+    + "for(var i=0;i<B.length;i++){var b=B[i],m2=b.m,steps=m2.kind==='still'?1:4,arr=[b.q,b.l,b.a];"
+    + "for(var s=0;s<steps;s++){var tm=steps===1?0:s*m2.period/steps,ps=pose(m2,tm),ang=ps[0]*R,ca=Math.cos(ang),sa=Math.sin(ang),off=ps[1],pv=m2.pivot;"
+    + "for(var a=0;a<3;a++){for(var r=0;r<arr[a].length;r++){var row=arr[a][r];"
+    + "for(var k=0;k+2<row.length;k+=3){var q=turn(row[k]-pv[0],row[k+1]-pv[1],row[k+2]-pv[2],ca,sa,m2.axis);"
+    + "hit(q[0]+pv[0]+off[0],q[1]+pv[1]+off[1],q[2]+pv[2]+off[2])}}}}}}"
+    + "function view(x,y,z){var dx=x-mid[0],dy=y-mid[1],dz=z-mid[2],a=yaw*R,p=pitch*R,x1=dx*Math.cos(a)-dy*Math.sin(a),y1=dx*Math.sin(a)+dy*Math.cos(a);return [x1,dz*Math.cos(p)+y1*Math.sin(p),y1*Math.cos(p)-dz*Math.sin(p)]}"
+    + "mid=(function(){var lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];"
+    + "walk(function(x,y,z){if(x<lo[0])lo[0]=x;if(x>hi[0])hi[0]=x;if(y<lo[1])lo[1]=y;if(y>hi[1])hi[1]=y;if(z<lo[2])lo[2]=z;if(z>hi[2])hi[2]=z});"
+    + "if(lo[0]>hi[0])return [0,0,0];"
+    + "size=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);low=[lo[0],lo[1],lo[2]];"
+    + "return [(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2]})();"
+    + "function project(x,y,z){var v=view(x,y,z),f=4/(4+v[2]);return [W/2+(v[0]*f-ox)*mFit,H*.5-(v[1]*f-oy)*mFit,v[2]]}"
+    + "(function(){var x0=1e9,x1=-1e9,y0b=1e9,y1b=-1e9;"
+    + "walk(function(x,y,z){var v=view(x,y,z),f=4/(4+v[2]),sx=v[0]*f,sy=v[1]*f;"
+    + "if(sx<x0)x0=sx;if(sx>x1)x1=sx;if(sy<y0b)y0b=sy;if(sy>y1b)y1b=sy});"
+    + "if(x1<=x0||y1b<=y0b)return;ox=(x0+x1)/2;oy=(y0b+y1b)/2;mFit=Math.min(W*.9/(x1-x0),H*.9/(y1b-y0b))})();"
+    + "if(!mFit)mFit=Math.min(W,H)*.4;"
     + "function pose(m,time){var ang=0,off=[0,0,0];"
     + "if(m.kind==='spin'){ang=m.rate*time}"
     + "else if(m.kind==='swing'){ang=m.amplitude*Math.cos(2*Math.PI*time/m.period)}"
@@ -881,36 +965,75 @@ fn sw_viewer_js() -> Text {
     + "function draw(){var box=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,cw=Math.max(1,Math.round(box.width*dpr)),ch=Math.max(1,Math.round(box.height*dpr));"
     + "if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}"
     + "g.setTransform(cw/W,0,0,ch/H,0,0);g.fillStyle=sky;g.fillRect(0,0,W,H);"
-    + "var items=[],sy=Math.sin(yaw*R),cy=Math.cos(yaw*R),sp=Math.sin(pitch*R),cp=Math.cos(pitch*R);"
+    // A design sits on a drafting mat: a chequer of cells on the plane it stands
+    // on, drawn before the solid so the solid covers it, and sorted cell by cell
+    // so the far ones are behind the near ones.
+    + "if(V.mat){var mc=V.mat,mh=parseInt(mc.slice(1),16),mR=mh>>16&255,mG=mh>>8&255,mB=mh&255,stp=size/18,cells=[];"
+    + "for(var mi=-9;mi<9;mi++){for(var mj=-9;mj<9;mj++){var bx=mid[0]+mi*stp,by=mid[1]+mj*stp,"
+    + "c1=project(bx,by,low[2]),c2=project(bx+stp,by,low[2]),c3=project(bx+stp,by+stp,low[2]),c4=project(bx,by+stp,low[2]),"
+    // the mat fades out with distance: strong under the design, gone by the edge
+    + "fa=Math.max(0,1-Math.sqrt(mi*mi+mj*mj)/11);"
+    + "cells.push({k:(c1[2]+c2[2]+c3[2]+c4[2])/4,p:[c1,c2,c3,c4],on:((mi+mj)&1),a:fa})}}"
+    + "cells.sort(function(a,b3){return b3.k-a.k});"
+    + "for(var ci=0;ci<cells.length;ci++){var ce=cells[ci],pp=ce.p;if(ce.a<=0.01)continue;g.beginPath();g.moveTo(pp[0][0],pp[0][1]);"
+    + "for(var cj=1;cj<4;cj++)g.lineTo(pp[cj][0],pp[cj][1]);g.closePath();"
+    + "if(ce.on){g.fillStyle='rgba('+mR+','+mG+','+mB+','+(0.05*ce.a)+')';g.fill()}"
+    + "g.strokeStyle='rgba('+mR+','+mG+','+mB+','+(0.14*ce.a)+')';g.lineWidth=.8;g.stroke()}}"
+    + "var items=[],bias=size*.0015,lw=size*.01,aw=size*.015,sy=Math.sin(yaw*R),cy=Math.cos(yaw*R),sp=Math.sin(pitch*R),cp=Math.cos(pitch*R);"
     + "for(var i=0;i<B.length;i++){var b=B[i],m=b.m,ps=pose(m,t),ang=ps[0]*R,ca=Math.cos(ang),sa=Math.sin(ang),off=ps[1],pv=m.pivot,ax=m.axis;"
-    + "function at(x,y,z){var X=x-pv[0],Y=y-pv[1],Z=z-pv[2];"
-    + "if(ax==='x'){var Y2=Y*ca-Z*sa;Z=Y*sa+Z*ca;Y=Y2}else if(ax==='y'){var X2=X*ca+Z*sa;Z=-X*sa+Z*ca;X=X2}else if(ax==='z'){var X3=X*ca-Y*sa;Y=X*sa+Y*ca;X=X3}"
-    + "return project(X+pv[0]+off[0],Y+pv[1]+off[1],Z+pv[2]+off[2])}"
+    + "function at(x,y,z){var q=turn(x-pv[0],y-pv[1],z-pv[2],ca,sa,ax);return project(q[0]+pv[0]+off[0],q[1]+pv[1]+off[1],q[2]+pv[2]+off[2])}"
     + "var front=[],face=[];"
     + "for(var j=0;j<b.q.length;j++){var q=b.q[j],a=at(q[0],q[1],q[2]),c=at(q[3],q[4],q[5]),d=at(q[6],q[7],q[8]),e=at(q[9],q[10],q[11]);"
-    + "face.push([a,c,d,e]);var n=b.n[j],nx=n[0],ny=n[1],nz=n[2];"
-    + "if(ax==='x'){var ny2=ny*ca-nz*sa;nz=ny*sa+nz*ca;ny=ny2}else if(ax==='y'){var nx2=nx*ca+nz*sa;nz=-nx*sa+nz*ca;nx=nx2}else if(ax==='z'){var nx3=nx*ca-ny*sa;ny=nx*sa+ny*ca;nx=nx3}"
-    + "front.push((nx*sy+ny*cy)*cp-nz*sp<0)}"
-    + "for(var j=0;j<b.q.length;j++){var f=face[j],segs=[],list=b.f[j];"
-    + "for(var k2=0;k2<list.length;k2++){var rec=list[k2];if(rec.j>=0&&!rec.c&&front[rec.i]===front[rec.j])continue;"
-    + "segs.push([at(rec.x0,rec.y0,rec.z0),at(rec.x1,rec.y1,rec.z1)])}"
-    + "items.push({k:(f[0][2]+f[1][2]+f[2][2]+f[3][2])/4+(front[j]?-0.0015:0.0015),p:f,s:segs,m:front[j]&&!b.z[j],co:b.co})}"
+    + "face.push([a,c,d,e]);var n=turn(b.n[j][0],b.n[j][1],b.n[j][2],ca,sa,ax);"
+    + "front.push((n[0]*sy+n[1]*cy)*cp-n[2]*sp<0)}"
+    + "for(var j=0;j<b.q.length;j++){var f=face[j],segs=[],rim=[],soft=[],list=b.f[j];"
+    // A face's edge is a crease, a silhouette, or -- on a surface that bends
+    // without creasing -- a quiet line. On a flat panel it is none of those, so
+    // a panel subdivided for the painter's sake draws nothing inside itself.
+    + "for(var k2=0;k2<list.length;k2++){var rec=list[k2],e1=at(rec.x0,rec.y0,rec.z0),e2=at(rec.x1,rec.y1,rec.z1);"
+    + "if(rec.j>=0&&!rec.c&&front[rec.i]===front[rec.j]){if(fine&&rec.dp>0&&rec.dp<0.997)soft.push([e1,e2]);continue}"
+    // The edge where the surface turns away is the outline: drawn heavier than
+    // a crease, which is the line inside the shape.
+    + "if(rec.j>=0&&front[rec.i]!==front[rec.j])rim.push([e1,e2]);else segs.push([e1,e2])}"
+    // The hatch rule, in one place: a face is hatched only where the face it was
+    // cut from is at least HATCH_GAP pen widths across on screen. Closer than
+    // that, neighbouring lines fall inside one another and a curved surface
+    // reads as a grey wash instead of a drawing -- which is what a thin post and
+    // a short driver wall did. A quad's width is twice its area over its longer
+    // pair of sides, and a cut face is 1/ns of the face it came from.
+    + "var ar=Math.abs((f[0][0]*(f[1][1]-f[3][1])+f[1][0]*(f[2][1]-f[0][1])+f[2][0]*(f[3][1]-f[1][1])+f[3][0]*(f[0][1]-f[2][1]))/2),"
+    + "t1=Math.sqrt((f[1][0]-f[0][0])*(f[1][0]-f[0][0])+(f[1][1]-f[0][1])*(f[1][1]-f[0][1])),"
+    + "t2=Math.sqrt((f[2][0]-f[3][0])*(f[2][0]-f[3][0])+(f[2][1]-f[3][1])*(f[2][1]-f[3][1])),"
+    + "t3=Math.sqrt((f[2][0]-f[1][0])*(f[2][0]-f[1][0])+(f[2][1]-f[1][1])*(f[2][1]-f[1][1])),"
+    + "t4=Math.sqrt((f[3][0]-f[0][0])*(f[3][0]-f[0][0])+(f[3][1]-f[0][1])*(f[3][1]-f[0][1])),"
+    + "w=((b.z[j]||b.e[j])?1:(V.split||1))*2*ar/(Math.max(t1+t2,t3+t4)+0.01);"
+    + "items.push({k:(f[0][2]+f[1][2]+f[2][2]+f[3][2])/4+(front[j]?-bias:bias),p:f,s:segs,r:rim,f:soft,m:front[j]&&!b.z[j]&&!b.e[j],w:w,co:b.co})}"
     + "for(var j=0;j<b.l.length;j++){var l=b.l[j];"
-    + "for(var k3=0;k3+5<l.length;k3+=3){var p1=at(l[k3],l[k3+1],l[k3+2]),p2=at(l[k3+3],l[k3+4],l[k3+5]);items.push({k:(p1[2]+p2[2])/2-.02,s:[[p1,p2]],co:b.co})}}"
+    + "for(var k3=0;k3+5<l.length;k3+=3){var p1=at(l[k3],l[k3+1],l[k3+2]),p2=at(l[k3+3],l[k3+4],l[k3+5]);items.push({k:(p1[2]+p2[2])/2-lw,s:[[p1,p2]],co:b.co})}}"
     + "for(var j=0;j<b.a.length;j++){var l2=b.a[j];"
     + "for(var k4=0;k4+5<l2.length;k4+=3){var p3=at(l2[k4],l2[k4+1],l2[k4+2]),p4=at(l2[k4+3],l2[k4+4],l2[k4+5]);"
-    + "items.push({k:(p3[2]+p4[2])/2-.03,s:[[p3,p4]],co:'rgba(255,214,122,'})}}}"
+    + "items.push({k:(p3[2]+p4[2])/2-aw,s:[[p3,p4]],co:'rgba('+aR+','+aG+','+aB+','})}}}"
     + "items.sort(function(m,n){return n.k-m.k});g.lineJoin='round';g.lineCap='round';"
-    + "var u=W/cw;"
-    + "for(var i=0;i<items.length;i++){var it=items[i],al=Math.max(.62,Math.min(.98,.98-(it.k+1.2)*.12));"
+    // The hatch pen, and the room it needs. Both are screen space, so a plate
+    // draws the same drawing whether it is 300 pixels wide or 900.
+    + "var u=W/cw,hw=Math.max(.45,.7*u),gap=4*hw;"
+    + "for(var i=0;i<items.length;i++){var it=items[i];"
     + "if(it.p){g.beginPath();g.moveTo(it.p[0][0],it.p[0][1]);for(var j=1;j<4;j++)g.lineTo(it.p[j][0],it.p[j][1]);"
-    + "g.closePath();g.fillStyle='#0a0d14';g.fill();"
-    + "if(it.m){g.strokeStyle=it.co+(al*.13).toFixed(2)+')';g.lineWidth=Math.max(.45,.85*u);g.stroke()}}"
-    + "g.strokeStyle=it.co+al.toFixed(2)+')';g.lineWidth=Math.max(1,1.6*u);"
-    + "for(var j=0;j<it.s.length;j++){var sg=it.s[j];g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.stroke()}}}"
-    + "function loop(now){var dt=Math.min(.05,(now-last)/1000||0);last=now;if(playing&&seen)t+=dt;if(turn)yaw+=dt*12;draw();requestAnimationFrame(loop)}"
+    + "g.closePath();g.fillStyle=ground;g.fill();"
+    + "if(it.m&&!fine){g.strokeStyle=it.co+'0.13)';g.lineWidth=Math.max(.45,.85*u);g.stroke()}"
+    // The far wall of a tube is drawn, because the drawing is see-through, but
+    // quieter than the near wall, so a post reads as one post and not two.
+    + "if(it.f&&it.f.length&&it.w>=gap){g.strokeStyle=it.co;g.globalAlpha=Math.max(.26,Math.min(.88,.9-(it.k+1.4)*.2));g.lineWidth=hw;"
+    + "for(var j=0;j<it.f.length;j++){g.beginPath();g.moveTo(it.f[j][0][0],it.f[j][0][1]);g.lineTo(it.f[j][1][0],it.f[j][1][1]);g.stroke()}g.globalAlpha=1}}"
+    + "g.strokeStyle=it.co+'0.95)';g.lineWidth=Math.max(1,1.35*u);"
+    + "for(var j=0;j<it.s.length;j++){var sg=it.s[j];g.beginPath();g.moveTo(sg[0][0],sg[0][1]);g.lineTo(sg[1][0],sg[1][1]);g.stroke()}"
+    + "if(it.r&&it.r.length){g.lineWidth=Math.max(1.2,2.1*u);"
+    + "for(var j=0;j<it.r.length;j++){var sr=it.r[j];g.beginPath();g.moveTo(sr[0][0],sr[0][1]);g.lineTo(sr[1][0],sr[1][1]);g.stroke()}}}}"
+    // A canvas that is scrolled away is not redrawn: three animated designs on
+    // one page would otherwise cost three times the work for nothing.
+    + "function loop(now){var dt=Math.min(.05,(now-last)/1000||0);last=now;if(playing&&seen)t+=dt;if(turning)yaw+=dt*12;if(seen)draw();requestAnimationFrame(loop)}"
     + "play.addEventListener('click',function(){playing=!playing;play.textContent=playing?'Pause':'Play'});"
-    + "turnBtn.addEventListener('click',function(){turn=!turn;turnBtn.style.borderColor=turn?'#f5b45c':''});"
+    + "turnBtn.addEventListener('click',function(){turning=!turning;turnBtn.style.borderColor=turning?'#f5b45c':''});"
     + "reset.addEventListener('click',function(){yaw=y0;pitch=p0;zoom=z0;t=0});"
     + "cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});"
     + "cv.addEventListener('pointermove',function(e){if(!drag)return;yaw+=(e.clientX-drag.x)*.4;pitch=Math.max(-80,Math.min(80,pitch+(e.clientY-drag.y)*.3));drag={x:e.clientX,y:e.clientY}});"
@@ -922,10 +1045,11 @@ fn sw_viewer_js() -> Text {
     + "};</script>"
 }
 
-// The view a bench opens in. A wheel wants to be seen from its rim and a
-// ramp from the side; a bolt reads best from above its head.
+// The view a bench opens in: a wheel wants to be seen from its rim and a ramp
+// from the side, a bolt reads best from above its head. Only the angle is set
+// here -- the viewer measures the rest, so no bench needs a zoom of its own.
 fn sw_look(key: Text) -> Text {
-  return if key == "pulley" { "{yaw:26,pitch:6,zoom:1.05}" } else if key == "incline" { "{yaw:24,pitch:10,zoom:1.05}" } else if key == "projectile" { "{yaw:20,pitch:12,zoom:1}" } else if key == "spring" { "{yaw:28,pitch:8,zoom:0.95}" } else if key == "bearing" { "{yaw:30,pitch:34,zoom:1}" } else if key == "bolt" { "{yaw:30,pitch:16,zoom:1}" } else { "{yaw:35,pitch:24,zoom:1}" }
+  return if key == "pulley" { "{yaw:26,pitch:6}" } else if key == "incline" { "{yaw:24,pitch:10}" } else if key == "projectile" { "{yaw:20,pitch:12}" } else if key == "spring" { "{yaw:28,pitch:8}" } else if key == "bearing" { "{yaw:30,pitch:34}" } else if key == "bolt" { "{yaw:30,pitch:16}" } else if key == "flange" { "{yaw:34,pitch:11}" } else if key == "hub" { "{yaw:30,pitch:13}" } else if key == "mesh" { "{yaw:24,pitch:38}" } else { "{yaw:35,pitch:24}" }
 }
 
 fn sw_bench_html(b: SwBench) -> Text {
@@ -938,11 +1062,15 @@ fn sw_bench_html(b: SwBench) -> Text {
   }
   var notes: Text[] = []
   for n in b.notes { notes = notes.append("<p class='sw-note'>" + sw_esc(n) + "</p>") }
+  // A bench is a plate in the house manner: the drawing on the hairline frame
+  // with its controls in the frame's foot, and everything it has to say set
+  // underneath, the way a figure is captioned on the design pages.
   return "<article class='sw-bench' id='" + b.key + "'>"
+    + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + ": a live white-line 3D model. Drag to turn, scroll to zoom.'></canvas>"
+    + "<div class='sw-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>Drag to turn · scroll to zoom</span></div></div>"
     + "<div class='sw-head'><div class='sw-kicker'>" + b.key + " · white lines</div><h3>" + sw_esc(b.title) + "</h3><p>" + sw_esc(b.about) + "</p></div>"
-    + "<div class='sw-frame'><canvas width='960' height='640' tabindex='0' aria-label='" + sw_esc(b.title) + ": a live white-line 3D model. Drag to turn, scroll to zoom.'></canvas></div>"
-    + "<div class='sw-ctl'><button type='button' data-play>Pause</button><button type='button' data-turn>Turn</button><button type='button' data-reset>Reset</button><span>Drag to turn · scroll to zoom</span></div>"
     + "<table class='sw-reads'><tbody>" + reads.join("") + "</tbody></table>"
+    + (if b.law.is_empty() { "" } else { "<div class='sw-law'>" + b.law + "</div>" })
     + "<ul class='sw-checks'>" + checks.join("") + "</ul>"
     + notes.join("")
     + "</article>"
@@ -989,14 +1117,29 @@ fn sw_page(title: Text, lede: Text, benches: SwBench[]) -> Text {
     let card = sw_bench_html(b)
     if ["bolt", "bearing", "pulley", "gears", "resistor"].contains(b.key) { hardware = hardware.append(card) } else { experiments = experiments.append(card) }
   }
-  return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>" + sw_esc(title) + "</title><meta name='description' content='" + sw_esc(lede) + "'><style>html,body{margin:0;background:#07080d}*{box-sizing:border-box}</style>" + sw_style() + sw_viewer_js() + "</head><body><main class='sw-page'>"
-    + "<header class='sw-top'><a class='sw-brand' href='designs.html'><span class='sw-mark'></span>Kosika</a><nav><a href='designs.html'>Designs</a><a href='software.html'>Software</a><a href='index.html'>Kosika</a></nav></header>"
-    + "<section class='sw-hero'><div class='sw-kicker'>Kosika Software · models, motion and checks</div><h1>" + sw_esc(title) + "</h1><p>" + sw_esc(lede) + "</p></section>"
-    + "<div class='sw-verdict'><b>" + sw_verdict(benches) + "</b><span>Each model below is built from parts by Kosika, moved by the law that governs it, and checked against the formula by integrating the same motion step by step.</span></div>"
-    + "<section class='sw-sect'><h2>Hardware · parts drawn as an engineer draws them</h2><div class='sw-grid'>" + hardware.join("") + "</div></section>"
-    + "<section class='sw-sect'><h2>Experiments · a law, a motion and its test</h2><div class='sw-grid'>" + experiments.join("") + "</div></section>"
-    + "<p class='sw-foot'>Drawn and checked by <code>site/tools/software.kos</code> through <code>std/software.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything.</p>"
-    + "</main></body></html>"
+  // The chrome is the house's: hs_page() draws the hairlines, the bar, the hero,
+  // the band and the foot, so this page and the builder page cannot drift
+  // apart. What is this page's own is its nav, its band's wording and its two
+  // sections.
+  let links = [hs_link("Designs", "designs.html"), hs_link_go("Software", "software.html"), hs_link("Builder", "software-build.html"), hs_link("Science", "science.html"), hs_link("Kosika", "index.html")]
+  let band = hs_band(sw_verdict(benches), "Each model is built from parts, moved by the law that governs it, and checked against the formula by stepping the same motion through that law.")
+  let sections = [
+    band,
+    hs_section_named("hardware", "01", "", "Hardware", "· parts drawn as an engineer draws them", "A thread, a pitch circle, a rim, a pair of wheels, a set of colour bands: each model is measured, drawn, and the number on it read out of the drawing.", "<div class='sw-grid'>" + hardware.join("") + "</div>"),
+    hs_section_named("experiments", "02", "", "Experiments", "· a law, a motion and its test", "Each motion is stepped through the law that governs it, and what the step-by-step run gives is set against the closed formula.", "<div class='sw-grid'>" + experiments.join("") + "</div>")
+  ]
+  return hs_page({
+    kicker: "Kosika Software · models, motion and checks",
+    title: title,
+    soft: "",
+    lead: lede,
+    meta: "",
+    metaNote: "",
+    links: links,
+    sections: sections,
+    scripts: sw_style() + sw_viewer_js(),
+    foot: "Drawn and checked by <code>site/tools/software.kos</code> through <code>std/software.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything."
+  })
 }
 
 // ---------------------------------------------------------------- tests
@@ -1140,6 +1283,11 @@ test "the page carries one viewer, white-line canvases and no network" {
   expect js.split("{").length() == js.split("}").length()
   expect js.split("(").length() == js.split(")").length()
   expect js.split("[").length() == js.split("]").length()
+  // the frame is measured from the model, not a stage every model shares
+  expect js.contains("function walk(")
+  expect js.contains("mFit=Math.min(W*.9")
+  expect not js.contains("W*.23")
+  expect not sw_look("bolt").contains("zoom")
 }
 
 test "the page shows the hardware and the experiments apart" {
@@ -1148,4 +1296,92 @@ test "the page shows the hardware and the experiments apart" {
   expect html.contains("Experiments")
   expect html.contains("sw-bench")
   expect html.contains("id='pendulum'")
+}
+
+test "every law a bench states is the formula its checks print" {
+  // One expression per bench, typeset: the maths is read, not written out.
+  expect to_mathml(sw_turn_eq()).contains("<mfrac>")
+  expect to_mathml(sw_pitch_eq()).contains("&#960;")
+  expect to_mathml(sw_rope_eq()).contains("&#960;")
+  expect to_mathml(sw_gear_eq()).contains("<mfrac>")
+  expect to_mathml(sw_band_eq()).contains("<msup>")
+  expect to_mathml(sw_pendulum_eq()).contains("&#960;")
+  expect to_mathml(sw_incline_eq()).contains("&#952;")
+  expect to_mathml(sw_incline_eq()).contains("&#956;")
+  expect to_mathml(sw_spring_eq()).contains("&#960;")
+  expect to_mathml(sw_range_eq()).contains("&#952;")
+}
+
+test "a bench carries its law through to the plate" {
+  // The field is required of every SwBench, so the compiler is what says all
+  // nine benches state one; here one real bench is followed all the way out.
+  r = sw_resistor_bench()
+  expect r.law.contains("<math display='block'>")
+  expect r.law.contains("law-note")
+  expect r.law.contains("two value bands")
+  html = sw_bench_html(r)
+  expect html.contains("class='sw-law'")
+  expect html.index_of("sw-law").or(0) < html.index_of("sw-checks").or(0)
+}
+
+test "a plate prints the law above its checks" {
+  // A probe bench, so the test costs one small body and not nine models.
+  probe: SwBench = {key: "probe", title: "Probe", about: "one box", law: law_markup("<mi>a</mi>", num(1), "a law"), bodies: [{name: "box", quads: sw_box(0, 0, 0, 0.1, 0.1, 0.1), lines: [], accent: [], tint: "#f4f6fb", motion: sw_still()}], reads: [sw_read("Side", "10 cm")], checks: [sw_check("it is a box", true, "one box")], notes: []}
+  html = sw_bench_html(probe)
+  expect html.contains("class='sw-law'")
+  expect html.contains("class='law-note'")
+  expect html.contains("class='sw-checks'")
+  expect html.index_of("sw-law").or(0) < html.index_of("sw-checks").or(0)
+  // a bench with no law prints no law block
+  bare: SwBench = {key: "bare", title: "Bare", about: "", law: "", bodies: probe.bodies, reads: [], checks: [], notes: []}
+  expect not sw_bench_html(bare).contains("sw-law")
+}
+
+test "the pendulum's law is the period its check prints" {
+  got = at(sw_pendulum_eq(), ["L", "g"], [1, 9.81])
+  expect (got - sw_pendulum_period(1, 9.81)).abs() < 0.000000001
+  // four times the length is twice the period, to the precision of pi here
+  expect (at(sw_pendulum_eq(), ["L", "g"], [4, 9.81]) - 2 * sw_pendulum_period(1, 9.81)).abs() < 0.000001
+}
+
+test "the spring's law is the period its check prints" {
+  expect (at(sw_spring_eq(), ["m", "k"], [2, 50]) - sw_spring_period(2, 50)).abs() < 0.000000001
+}
+
+test "the resistor's law is the value its bands read" {
+  expect (at(sw_band_eq(), ["d1", "d2", "d3"], [1, 0, 2]) - 1000).abs() < 0.000000001
+  expect (at(sw_band_eq(), ["d1", "d2", "d3"], [4, 7, 2]) - 4700).abs() < 0.000000001
+}
+
+test "the ramp's law is the acceleration its check prints" {
+  th = 18 * 3.141592653589793 / 180
+  got = at(sw_incline_eq(), ["g", "theta", "mu"], [9.81, th, 0.12])
+  expect (got - sw_incline_accel(18, 0.12, 9.81)).abs() < 0.000001
+}
+
+test "the hardware page is drawn in the house style" {
+  page = sw_page("Kosika Software", "Models you can turn, run and check.", [sw_bolt_bench()])
+  // the house tokens, the house face, and the house chrome
+  expect page.contains("--ink:#f4f1ea")
+  expect page.contains("Figtree")
+  expect page.contains("class='hs-shell'")
+  expect page.contains("class='hs-kick'")
+  expect page.contains("class='hs-sec'")
+  expect page.contains("class='hs-n'>01")
+  // a bench is a plate, not a panel: no card fill and no rounded box
+  expect not page.contains("#0b0d15")
+  expect not page.contains("border-radius:20px")
+  // the drawing comes first, the caption under it
+  expect page.index_of("sw-frame").or(0) < page.index_of("sw-head").or(0)
+  // the band under the hero, the pill that is this page, and the anchors the
+  // sections have always had
+  expect page.contains("class='hs-band'")
+  expect page.contains("class='go'")
+  expect page.contains("id='hardware'")
+  expect page.contains("id='experiments'")
+  // the chrome is the house's page, drawn once: one grid, one bar, one hero,
+  // and the tokens set once and not again by the bench stylesheet
+  expect page.split("class='hs-grid'").length() == 2
+  expect page.split("class='hs-top'").length() == 2
+  expect page.split("--ground:#07080d").length() == 2
 }
