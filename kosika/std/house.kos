@@ -16,7 +16,6 @@
 // hs_figure(HsFig)            one plate: media, kind, title, line, law, notes, call
 // hs_notes(items)             notes with a hairline dash each
 // hs_kv(rows)                 readings: label left, value right, in mono
-// hs_table(head, rows)        the restrained table
 // hs_data_table(TbTable)      a table of data (std/table.kos), drawn: caption,
 //                             keys, units, the value behind every cell, and the
 //                             same rows again as JSON under it
@@ -32,7 +31,7 @@
 
 import "table.kos"
 
-export [HsPage, HsFig, KvRow, hs_tokens, hs_css, hs_css_embed, hs_page, hs_section, hs_section_named, hs_figures, hs_figure, hs_notes, hs_kv, hs_table, hs_data_table, hs_link, hs_link_go, hs_band, hs_esc, hs_plain]
+export [HsPage, HsFig, KvRow, hs_tokens, hs_css, hs_css_embed, hs_page, hs_section, hs_section_named, hs_figures, hs_figure, hs_notes, hs_kv, hs_data_table, hs_link, hs_link_go, hs_band, hs_esc, hs_plain]
 
 record HsFig { media: Text kind: Text title: Text about: Text line: Text law: Text reads: KvRow[] notes: Text[] call: Text flag: Text cls: Text }
 record HsPage { kicker: Text title: Text soft: Text lead: Text meta: Text metaNote: Text links: Text[] sections: Text[] scripts: Text foot: Text }
@@ -260,11 +259,6 @@ fn hs_notes(items: Text[]) -> Text {
   return "<ul class='hs-notes'>" + (for n in items { "<li>" + n + "</li>" }).join("") + "</ul>"
 }
 
-fn hs_table(head: Text[], rows: Text[]) -> Text {
-  let cols = (for h in head { "<th>" + hs_esc(h) + "</th>" }).join("")
-  return "<table class='hs-table'><thead><tr>" + cols + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>"
-}
-
 // ---------------------------------------------------------------- data tables
 
 // A table is written once, in std/table.kos, and drawn here: the data keeps the
@@ -436,14 +430,11 @@ test "a plate that failed says so, and the house has no fill or radius to hide i
   expect css.contains("font-weight:300")
 }
 
-test "readings and a table keep their numbers and escape their words" {
+test "readings keep their numbers and escape their words" {
   kv = hs_kv([{label: "Reach", value: "250 mm"}, {label: "Base <r>", value: "90 mm"}])
   expect kv.contains("<td>Reach</td><td>250 mm</td>")
   expect kv.contains("Base &lt;r&gt;")
   expect hs_kv([]) == ""
-  table = hs_table(["asked", "drawn"], ["<tr><td><code>#33507a</code></td><td>#697e9d</td></tr>"])
-  expect table.contains("<th>asked</th>")
-  expect table.contains("<code>#33507a</code>")
 }
 
 test "a block of the house style takes its tokens from the block, not the page" {
