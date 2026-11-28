@@ -45,6 +45,9 @@ This project is indexed by GitNexus as **kosika** (21568 symbols, 51753 relation
 
 <!-- gitnexus:end -->
 
+> **Bootstrap GitNexus:** pin it — `npm i -g gitnexus@1.6.12`. npm 12 crashes on
+> `gitnexus@latest`; the reason is under *Bootstrapping GitNexus on npm 12* below.
+
 ## Kosika and the graph
 
 GitNexus has no parser for `.kos`, so the whole Kosika layer -- `kosika/std`,
