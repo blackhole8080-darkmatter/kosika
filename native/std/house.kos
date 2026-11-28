@@ -141,6 +141,8 @@ fn hs_parts() -> Text {
     + ".hs-table th[scope=row]{color:var(--ink);font:600 11.5px ui-monospace,Consolas,monospace;letter-spacing:0;text-transform:none;border-top:1px solid var(--line);border-bottom:0}"
     + ".hs-table td[data-value]{font-variant-numeric:tabular-nums;color:var(--ink)}"
     + ".hs-sw::before{content:'';display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--c);border:1px solid var(--line2);margin-right:7px;vertical-align:-1px}"
+    // a state, drawn in its own colour: it passed, or it did not
+    + ".hs-table td.ok{color:var(--ok,#7fe3c0)}.hs-table td.no{color:var(--bad,#ff6b7f)}"
     + ".hs-chips{display:flex;gap:5px;margin:0}"
     + ".hs-chip{width:16px;height:16px;display:inline-block;border:1px solid rgba(255,255,255,.16)}"
     + ".hs-swatch{padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:center;min-height:96px}"
@@ -278,10 +280,11 @@ fn hs_head_cell(c: TbCol) -> Text {
 }
 
 fn hs_body_cell(t: TbTable, i: Number, c: TbCell) -> Text {
-  let value = if c.value.is_empty() { "" } else { " data-value='" + hs_esc(c.value) + "'" }
   let kind = t.cols[i].kind
+  // a state's value is the class it is drawn in, so it is not a reading as well
+  let value = if c.value.is_empty() or kind == "status" { "" } else { " data-value='" + hs_esc(c.value) + "'" }
   let swatch = if kind == "hex" and not c.value.is_empty() { " style='--c:" + hs_esc(c.value) + "'" } else { "" }
-  let cls = if kind == "hex" { " class='hs-sw'" } else { if kind == "num" { " class='num'" } else { "" } }
+  let cls = if kind == "hex" { " class='hs-sw'" } else { if kind == "num" { " class='num'" } else { if kind == "status" and not c.value.is_empty() { " class='" + hs_esc(c.value) + "'" } else { "" } } }
   if i == t.head { return "<th scope='row'" + value + cls + swatch + ">" + hs_esc(c.text) + "</th>" }
   return "<td" + value + cls + swatch + ">" + hs_esc(c.text) + "</td>"
 }
@@ -323,6 +326,9 @@ test "a table of data is drawn for a reader and kept whole for a program" {
   hex = hs_data_table({id: "c", caption: "hex", head: 0, call: "", cols: [tb_hex("asked", "asked")], rows: [[tb_shown("#33507a", "#33507a")]]})
   expect hex.contains("class='hs-sw'")
   expect hex.contains("style='--c:#33507a'")
+  // a state names the class it is drawn in, so a verdict keeps its colour
+  verdict = hs_data_table({id: "v", caption: "", head: -1, call: "", cols: [tb_status("verdict", "verdict")], rows: [[tb_shown("agrees", "ok")]]})
+  expect verdict.contains("<td class='ok'>agrees</td>")
 }
 
 // One plate. The media is whatever drew the thing (a live canvas, an svg, a

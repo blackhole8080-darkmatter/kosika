@@ -38,11 +38,12 @@
 
 import "stats.kos"
 
-export [TbCol, TbCell, TbTable, tb_col, tb_num, tb_hex, tb_text, tb_value, tb_shown, tb_index, tb_column, tb_numbers, tb_sum, tb_mean, tb_median, tb_min, tb_max, tb_where, tb_pick, tb_sorted_by, tb_check, tb_json, tb_markdown, tb_csv]
+export [TbCol, TbCell, TbTable, tb_col, tb_num, tb_hex, tb_status, tb_text, tb_value, tb_shown, tb_index, tb_column, tb_numbers, tb_sum, tb_mean, tb_median, tb_min, tb_max, tb_where, tb_pick, tb_sorted_by, tb_check, tb_json, tb_markdown, tb_csv]
 
 //: One column: `key` is what a program asks for, `label` what a reader reads,
 //: `unit` what every cell in the column is measured in, and `kind` how a cell is
-//: drawn -- "" for text, "num" for a number, "hex" for a colour.
+//: drawn -- "" for text, "num" for a number, "hex" for a colour, and "status"
+//: for a state whose value names the class it is drawn in ("ok", "no").
 record TbCol { key: Text label: Text unit: Text kind: Text }
 
 //: One cell: the text a reader reads, and the value behind it. A cell that is
@@ -64,6 +65,10 @@ fn tb_num(key: Text, label: Text, unit: Text) -> TbCol {
 
 fn tb_hex(key: Text, label: Text) -> TbCol {
   return {key: key, label: label, unit: "", kind: "hex"}
+}
+
+fn tb_status(key: Text, label: Text) -> TbCol {
+  return {key: key, label: label, unit: "", kind: "status"}
 }
 
 fn tb_text(t: Text) -> TbCell { return {text: t, value: ""} }
@@ -303,4 +308,8 @@ test "a table says what is wrong with it before anyone quotes it" {
   expect tb_check(missing).contains("row 0 has no value in column n")
   glass: TbTable = {id: "x", caption: "", head: 5, call: "", cols: [tb_col("a", "A", "")], rows: [[tb_text("one")]]}
   expect tb_check(glass).contains("the row header names a column the table does not have")
+  // a state is a column too: the value names the class the cell is drawn in
+  state: TbTable = {id: "s", caption: "", head: -1, call: "", cols: [tb_status("verdict", "verdict")], rows: [[tb_shown("agrees", "ok")]]}
+  expect tb_json(state).contains("\"kind\":\"status\"")
+  expect tb_check(state).is_empty()
 }

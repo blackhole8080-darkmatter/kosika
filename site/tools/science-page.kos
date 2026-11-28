@@ -22,9 +22,10 @@ import "std/science_lab.kos"
 import "std/software.kos"
 import "std/designs.kos"
 import "std/house.kos"
+import "std/table.kos"
 
 export [SpPage, sp_lengths, sp_angles, sp_ramp_angles, sp_ramp_frictions, sp_trials,
-  sp_ramp_trials, sp_unit, sp_heads, sp_row, sp_law, sp_notebook_block, sp_css, sp_page]
+  sp_ramp_trials, sp_trial_table, sp_law, sp_notebook_block, sp_css, sp_page]
 
 record SpPage { page: Text trials: Number sweeps: Number }
 
@@ -48,29 +49,45 @@ fn sp_ramp_trials() -> SxTrial[] {
   return sx_incline_sweep(sp_ramp_angles(), 0.15).trials.concat(sx_incline_friction(30.0, sp_ramp_frictions()).trials)
 }
 
-// A setting's unit as the page prints it: degrees as the degree sign, nothing
-// for a ratio, and a metre or a second as itself.
-fn sp_unit(u: Text) -> Text {
-  if u.is_empty() { return "" }
-  if u == "deg" { return "&#176;" }
-  return " " + u
+// A setting as the page prints it: degrees as the degree sign, nothing for a
+// ratio, and a metre or a second as itself. The degree is the character, not an
+// entity: a cell is escaped on its way into the table.
+fn sp_setting_text(s: SxSetting) -> Text {
+  if s.unit.is_empty() { return s.value.to_fixed(3) }
+  if s.unit == "deg" { return s.value.to_fixed(3) + "°" }
+  return s.value.to_fixed(3) + " " + s.unit
 }
 
-// A table's heads come from the gadget: one column per setting, then the two
-// answers, the drift and the verdict. A new gadget gets a correct table without
-// a table being written for it.
-fn sp_heads(g: SxGadget) -> Text[] {
-  return g.labels.concat([g.answers, "the apparatus", "drift", "verdict"])
+fn sp_verdict_text(t: SxTrial) -> Text {
+  if t.agrees and t.predicted == 0 { return "held by friction" }
+  if not t.agrees { return "the law drifts" }
+  return "agrees"
 }
 
-fn sp_row(t: SxTrial) -> Text {
-  let g = sx_gadget(t.key)
-  let cells = (for s in t.settings { "<td>" + s.value.to_fixed(3) + sp_unit(s.unit) + "</td>" }).join("")
-  let tone = if t.agrees { "ok" } else { "no" }
-  var said = "agrees"
-  if not t.agrees { said = "the law drifts" }
-  if t.agrees and t.predicted == 0 { said = "held by friction" }
-  return "<tr>" + cells + "<td>" + t.predicted.to_fixed(4) + " " + g.unit + "</td><td>" + t.measured.to_fixed(4) + " " + g.unit + "</td><td>" + t.drift.to_fixed(2) + "%</td><td class='" + tone + "'>" + said + "</td></tr>"
+// The trials as a table of data (std/table.kos): one column per setting the
+// gadget takes, then the law's answer, the apparatus's, the drift between them
+// and the verdict. The columns come from the record, so a new gadget gets a
+// correct table without a table being written for it -- and the same rows go out
+// as JSON under the table, for a paper.
+fn sp_trial_table(g: SxGadget, trials: SxTrial[], call: Text) -> TbTable {
+  let first = trials[0]
+  var cols: TbCol[] = []
+  for i in 0 until first.settings.length() {
+    let s = first.settings[i]
+    cols = cols.append(tb_num(s.symbol, g.labels[i], (if s.unit == "deg" { "°" } else { s.unit })))
+  }
+  cols = cols.append(tb_num("law", g.answers, g.unit))
+  cols = cols.append(tb_num("apparatus", "the apparatus", g.unit))
+  cols = cols.append(tb_num("drift", "drift", "%"))
+  cols = cols.append(tb_status("verdict", "verdict"))
+  var rows: TbCell[][] = []
+  for t in trials {
+    var cells: TbCell[] = []
+    for s in t.settings { cells = cells.append(tb_shown(sp_setting_text(s), s.value.to_fixed(3))) }
+    cells = cells.concat([tb_value(t.predicted, 4), tb_value(t.measured, 4), tb_value(t.drift, 2), tb_shown(sp_verdict_text(t), (if t.agrees { "ok" } else { "no" }))])
+    rows = rows.append(cells)
+  }
+  return {id: g.key + "-trials", caption: trials.length().to_text() + " trials of " + g.name + ", each worked by the law and stepped by the apparatus", head: -1, call: call, cols: cols, rows: rows}
 }
 
 // The gadget's law, typeset from the same expression the trial worked, under
@@ -121,8 +138,6 @@ fn sp_page() -> SpPage {
   let lab = [sw_pendulum_bench(0.5, 10.0), sw_pendulum_bench(1.0, 10.0), sw_pendulum_bench(2.0, 10.0), sw_pendulum_bench(1.4, 30.0)]
   let lab_labels = ["0.5 m", "1.0 m", "2.0 m", "1.4 m · 30&#176;"]
   let ramp_bench = sw_incline_bench(30.0, 0.15)
-  let rows = for t in trials { sp_row(t) }
-  let ramp_rows = for t in ramp { sp_row(t) }
   let angle_card = hs_figure({ media: sx_plot(by_angle), kind: "std/science_lab.kos", title: "The law drifts as the swing grows", about: "One 1.4 m pendulum at five angles. The gap between the ringed law and the amber swing is the amplitude correction.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_drift(1.4, [5, 15, 30, 45, 60]))", flag: "", cls: "" })
   let length_card = hs_figure({ media: sx_plot(by_length), kind: "std/science_lab.kos", title: "Length: the law holds", about: "Four lengths at ten degrees, where the law holds to two parts in a thousand: the rings sit on the points.", line: "", law: "", reads: [], notes: [], call: "sx_plot(sx_sweep([0.5, 1, 1.4, 2], 10))", flag: "", cls: "" })
   // The two charts of the second gadget are drawn by the same function, from a
@@ -133,7 +148,7 @@ fn sp_page() -> SpPage {
   // the hero, and five sections. It cannot drift from the rest of the site.
   let links = [hs_link("Designs", "designs.html"), hs_link("Maths", "maths.html"), hs_link("Software", "software.html"), hs_link_go("Science", "science.html"), hs_link("Kosika", "index.html")]
   let band = hs_band(by_angle.agrees.to_text() + " of " + by_angle.trials.length().to_text() + " angles hold · " + ramp.length().to_text() + " ramp trials · " + replay.rows.length().to_text() + " notebook lines replay", "Each law is one expression std/math.kos works, each measurement is the motion std/software.kos steps, and each notebook is std/science_lab.kos's own text. No model was asked anything, so rebuilding the page gives the same numbers.")
-  let law_sec = hs_section_named("law", "01", "Kosika Maths", "The law, computed", "· one expression, worked", "std/math.kos reads 2 pi sqrt(L/g) and works it for each length. The formula above the table is that same expression, typeset, so the page cannot show one law and measure another.", sp_law(pend) + hs_table(sp_heads(pend), rows))
+  let law_sec = hs_section_named("law", "01", "Kosika Maths", "The law, computed", "· one expression, worked", "std/math.kos reads 2 pi sqrt(L/g) and works it for each length. The formula above the table is that same expression, typeset, so the page cannot show one law and measure another.", sp_law(pend) + hs_data_table(sp_trial_table(pend, trials, "std/science_lab.kos: sx_sweep([0.5, 1, 1.4, 2], 10) + sx_drift(1.4, [5, 15, 30, 45, 60])")))
   // The bench is its own plate -- std/software.kos captions it, lists its
   // readings and passes its checks -- so it goes in beside the two charts rather
   // than inside a figure that would say all of that a second time.
@@ -144,7 +159,7 @@ fn sp_page() -> SpPage {
   let note_sec = hs_section_named("notebook", "04", "The notebook", "Replayed to four decimals", "· or the line named", "The lab's own entry, written when the trials ran. Replaying it re-measures every line and checks the period it predicted, the period it measured and the drift between them.", sp_notebook_block(trials))
   let ramp_bench_body = sw_bench_html(ramp_bench) + "<p class='hs-call'>std/software.kos: sw_incline_bench(30, 0.15)</p>"
   let ramp_pair = "<div class='hs-figs hs-figs--2'><div class='sp-col'>" + ramp_bench_body + "</div><div class='sp-col'>" + ramp_angle_card + ramp_friction_card + "</div></div>"
-  let ramp_sec = hs_section_named("ramp", "05", "Kosika Science · the second gadget", "A second apparatus,", "through the same record", "<code>sx_gadget(\"incline\")</code> is a record, not a page: its law, the symbols it is written in and what feeds them. The trial, the table, the chart and the notebook are the functions that drew the pendulum; what the ramp adds is its measurement, the block's own slide.", sp_law(inc) + hs_table(sp_heads(inc), ramp_rows) + ramp_pair + "<div class='sp-split'>" + sp_notebook_block(ramp) + "</div>")
+  let ramp_sec = hs_section_named("ramp", "05", "Kosika Science · the second gadget", "A second apparatus,", "through the same record", "<code>sx_gadget(\"incline\")</code> is a record, not a page: its law, the symbols it is written in and what feeds them. The trial, the table, the chart and the notebook are the functions that drew the pendulum; what the ramp adds is its measurement, the block's own slide.", sp_law(inc) + hs_data_table(sp_trial_table(inc, ramp, "std/science_lab.kos: sx_incline_sweep([5, 10, 20, 30, 45], 0.15) + sx_incline_friction(30, [0.05, 0.2, 0.4, 0.6, 0.7])")) + ramp_pair + "<div class='sp-split'>" + sp_notebook_block(ramp) + "</div>")
   return { page: hs_page({
     kicker: "Kosika Science · two verticals, one record",
     title: "The pendulum,",
@@ -157,6 +172,69 @@ fn sp_page() -> SpPage {
     scripts: sw_style() + "<style>" + sp_css() + dz_formula_style() + dz_lab_style() + "</style>" + sw_viewer_js(),
     foot: "Computed and drawn by <code>site/tools/science-page.kos</code> through <code>std/math.kos</code>, <code>std/software.kos</code>, <code>std/designs.kos</code> and <code>std/science_lab.kos</code> · program <code>{{program_hash}}</code> · no model was asked anything."
   }), trials: trials.length() + ramp.length(), sweeps: 4 }
+}
+
+test "the trial table takes its columns from the gadget, and its verdicts from the trial" {
+  trials: SxTrial[] = sp_trials()
+  pend: SxGadget = sx_gadget("pendulum")
+  table: TbTable = sp_trial_table(pend, trials, "std/science_lab.kos: sx_sweep([0.5, 1, 1.4, 2], 10) + sx_drift(1.4, [5, 15, 30, 45, 60])")
+  // one column per setting the gadget takes, then the two answers, the drift and
+  // the verdict -- six for the pendulum, and not one of them written by hand
+  expect table.id == "pendulum-trials"
+  expect table.cols.length() == 6
+  expect table.cols[0].key == "L"
+  expect table.cols[0].label == pend.labels[0]
+  expect table.cols[0].unit == "m"
+  expect table.cols[1].key == "angle"
+  expect table.cols[1].unit == "°"
+  expect table.cols[2].key == "law"
+  expect table.cols[2].label == pend.answers
+  expect table.cols[2].unit == pend.unit
+  expect table.cols[3].key == "apparatus"
+  expect table.cols[4].key == "drift"
+  expect table.cols[4].unit == "%"
+  expect table.cols[5].key == "verdict"
+  expect table.cols[5].kind == "status"
+  expect table.head == -1
+  expect table.rows.length() == trials.length()
+  expect tb_check(table).is_empty()
+  // a setting prints with its unit, and the number behind it is its own
+  expect table.rows[0][0].text == "0.500 m"
+  expect table.rows[0][0].value == "0.500"
+  expect table.rows[0][1].text == "10.000°"
+  // the verdict is the class it is drawn in, and it says the words a reader reads
+  html: Text = hs_data_table(table)
+  expect html.contains("<caption>9 trials of the pendulum")
+  expect html.contains("<td class='ok'>agrees</td>")
+  expect html.contains("<td class='no'>the law drifts</td>")
+  expect html.contains("data-key='verdict' data-kind='status'")
+  // a state is not a reading: no data-value on the verdict cell
+  expect not html.contains("data-value='ok'")
+  // the same rows go under the table as JSON, for a paper
+  json: Text = tb_json(table)
+  expect json.contains("\"id\":\"pendulum-trials\"")
+  expect json.contains("\"unit\":\"m\"")
+  expect json.contains("\"value\":\"0.500\"")
+  expect json.contains("\"verdict\":{\"text\":\"agrees\",\"value\":\"ok\",\"kind\":\"status\"}")
+}
+
+test "a gadget with two settings gets two columns without a table being written for it" {
+  ramp: SxTrial[] = sp_ramp_trials()
+  inc: SxGadget = sx_gadget("incline")
+  table: TbTable = sp_trial_table(inc, ramp, "std/science_lab.kos: sx_incline_sweep([5, 10, 20, 30, 45], 0.15)")
+  expect table.id == "incline-trials"
+  expect table.cols.length() == 6
+  expect table.cols[0].key == "theta"
+  expect table.cols[1].key == "mu"
+  expect table.cols[1].unit == ""
+  expect table.cols[2].key == "law"
+  expect table.cols[2].label == inc.answers
+  expect table.cols[2].unit == inc.unit
+  expect table.rows.length() == 10
+  expect tb_check(table).is_empty()
+  // where friction wins the block does not move, and the table says so
+  expect hs_data_table(table).contains("<td class='ok'>held by friction</td>")
+  expect table.rows[0][0].text == "5.000°"
 }
 
 workflow main() -> SpPage {
