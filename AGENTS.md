@@ -74,3 +74,18 @@ admin needed. The pin also puts a real `gitnexus` on PATH, which is the runner's
 preferred path, so hooks and `node .gitnexus/run.cjs` stop shelling out to npx.
 This note is outside the generated block for the same reason as the one above:
 `gitnexus analyze` rewrites everything between the markers.
+
+## Corrections for gitnexus 1.6.12
+
+Four claims the generated block still makes that do not hold here:
+
+- It blames the bootstrap failure on "npm 11 npx"; npm 12 is what is installed
+  and the failure is the `@latest` spec itself, not the npm version.
+- It suggests `bunx gitnexus@latest analyze`; pin the version instead, for the
+  same reason.
+- `rename`, `query`, `context` and `explain` are MCP tools. The CLI has no
+  subcommand for any of them: use `gitnexus impact` and `gitnexus
+  detect-changes`, or the MCP server when the editor has one configured.
+- `partial` and `truncated` are MCP result fields. The CLI's `detect-changes`
+  prints prose, so a clean CLI run means no changed symbols in the diff, not
+  those flags.
