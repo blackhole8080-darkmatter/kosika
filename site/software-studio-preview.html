@@ -1138,6 +1138,16 @@
       event.preventDefault();
     });
 
+    // A hidden or throttled tab stops the loop, so follow the canvas box itself: it changes
+    // when the window does, and when a panel or a breakpoint changes the layout.
+    let boxW = 0, boxH = 0;
+    new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (Math.round(width) === boxW && Math.round(height) === boxH) return;
+      boxW = Math.round(width);
+      boxH = Math.round(height);
+      draw();
+    }).observe(canvas);
     last = performance.now();
     requestAnimationFrame(loop);
 
