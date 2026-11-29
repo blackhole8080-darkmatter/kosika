@@ -2179,6 +2179,71 @@ def _check_tool_policy(program: Program) -> None:
             )
 
 
+def _check_ask_loop(
+    program: Program,
+    step: object,
+    call: AgentCall,
+    call_input: str | None,
+    call_output: str | None,
+    bindings: _Env,
+) -> None:
+    """G11: `ask agent(x) then EXPR until done, at most N`.
+
+    The loop can only stop on the agent's own answer, so the answer must say
+    `done`; the rounds after the first are built by `then`, which is given the
+    answer before it as `round` and must give what the agent takes.
+    """
+
+    name = getattr(step, "name", "?")
+    if not call.until_done:
+        return
+    declared = {record.name: record for record in program.records}
+    if call.max_rounds is None or not 1 <= call.max_rounds <= 32:
+        raise CheckError(
+            f"Step {name!r} asks until done with at most {call.max_rounds!r} rounds; "
+            "an ask loop takes from 1 to 32"
+        )
+    if call.next_arguments is None:
+        raise CheckError(
+            f"Step {name!r} asks until done but has no then for the rounds "
+            "after the first"
+        )
+    taken = declared.get(call_input) if call_input is not None else None
+    if taken is None or len(taken.fields) != 1:
+        raise CheckError(
+            f"Step {name!r} asks until done, so agent {call.agent_name!r} must "
+            "take a record of one field: the value then gives"
+        )
+    answered = declared.get(call_output) if call_output is not None else None
+    done = None
+    if answered is not None:
+        for field in answered.fields:
+            if field.name == "done":
+                done = field
+    if done is None or done.type_name != "Bool":
+        raise CheckError(
+            f"Agent {call.agent_name!r} answers {call_output!r}, which has no "
+            "done: Bool, so an ask loop cannot tell when to stop"
+        )
+    if "round" in bindings:
+        raise CheckError(
+            f"Step {name!r} asks until done, and then names `round`, which is "
+            "already a name in this workflow"
+        )
+    given = _expression_type(
+        call.next_arguments,
+        _Env({**bindings, "round": call_output}),
+        program,
+        step_name=name,
+    )
+    wanted = taken.fields[0].type_name
+    if given != wanted:
+        raise CheckError(
+            f"Step {name!r} then gives {given!r}, but agent {call.agent_name!r} "
+            f"takes {wanted!r}"
+        )
+
+
 def _check(program: Program) -> None:
     _check_calls_exist(program)
     _check_tool_policy(program)
@@ -2911,6 +2976,15 @@ def _check(program: Program) -> None:
                 step_name=step.name,
                 expected_fields=expected_fields,
             )
+            if isinstance(step.call, AgentCall):
+                _check_ask_loop(
+                    program,
+                    step,
+                    step.call,
+                    call_input,
+                    call_output,
+                    bindings,
+                )
             # A step that chooses between calls, or falls back to another
             # when its own fails, makes each of them with the same names in
             # scope, so each is checked here, once, rather than by checking

@@ -2402,416 +2402,440 @@ def _run_workflow(
                     )
                 )
             elif isinstance(step.call, AgentCall):
-                asked_agent = agents[step.call.agent_name]
-                assert asked_agent.model is not None
-                model = models[asked_agent.model]
-                input_schema = schema_for_record(program, model.input)
-                output_schema = schema_for_type(program, model.output)
-                validate(arguments, input_schema)
-                # Skills are chosen before the agent begins, from the words
-                # it was given. They are advice: they add no tool.
-                picked = None
-                if skills is not None and len(skills) > 0:
-                    asked_for = " ".join(
-                        value for value in arguments.values() if isinstance(value, str)
-                    )
-                    skills_scope = (*scope, "$skills")
-                    # A step that begins again, after a person answered,
-                    # keeps the skills it had the first time.
-                    picked = (
-                        selection_of(skills, session.remembered(skills_scope))
-                        if session is not None
-                        else None
-                    )
-                    if picked is None and asked_for.strip():
-                        picked = pick_skills(skills, asked_for)
-                        # The agent's own model also chooses. Words find a
-                        # skill only when the request uses them; the model
-                        # finds it when the request means it. If the model
-                        # cannot be asked, the words alone decide.
-                        system_words, question = choose_question(skills, asked_for)
-                        try:
-                            choice = providers[model.name].complete(
-                                ModelRequest(
-                                    messages=(
-                                        ChatMessage(
-                                            role="system", content=system_words
-                                        ),
-                                        ChatMessage(role="user", content=question),
-                                    ),
-                                    model=model.deployment,
-                                    temperature=0,
-                                    max_output_tokens=60,
-                                    json_object=True,
-                                )
-                            )
-                            picked = with_chosen(
-                                skills, picked, read_choice(skills, choice.content)
-                            )
-                        except ModelProviderError:
-                            pass
-                        if session is not None:
-                            session.remember(
-                                skills_scope,
-                                [
-                                    {"id": skill_id, "why": why}
-                                    for skill_id, why in picked.reasons
-                                ],
-                            )
-                chosen_skills = (
-                    {
-                        "skills": [
-                            {"id": skill_id, "why": why}
-                            for skill_id, why in picked.reasons
-                        ]
-                    }
-                    if picked is not None and picked.selected
-                    else {}
-                )
-                call_event = _event(
-                    "agent_call",
-                    agent=asked_agent.name,
-                    model=model.name,
-                    arguments=arguments,
-                    **chosen_skills,
-                    expression_events=expression_events,
-                    input_schema=input_schema,
-                    output_schema=output_schema,
-                    max_steps=asked_agent.max_steps,
-                    changes=sorted(
-                        name
-                        for name in asked_agent.can
-                        if tools[name].access == "execute"
-                    ),
-                    tools={
-                        name: {
-                            "input_schema": schema_for_tool_input(
-                                program, tools[name].input
-                            ),
-                            "output_schema": schema_for_type(
-                                program, tools[name].output
-                            ),
-                        }
-                        for name in asked_agent.can
-                    },
-                )
-                events.append(call_event)
-
-                agent_changed: list[str] = []
-                plans = asked_agent.plans_first(program.tools)
-                # A planning agent's changes: what was approved, in order,
-                # how far it has got, and what each one gave back.
-                plan_scope = (*scope, PLAN_TOOL)
-                planned: list[tuple[str, dict[str, Any]]] = []
-                plan_results: list[dict[str, Any]] = []
-                plan_action: list[str | None] = []
-
-                def file_before(path: str) -> str | None:
-                    """A file as it is before the plan, read with the
-                    agent's own reading tool, or None when it is not there
-                    or the agent has no such tool. What is read is kept, so
-                    a step that begins again after a person answered checks
-                    its plan against the same text, not against the file
-                    the plan has since written."""
-
-                    key = (*scope, PLAN_TOOL + ":before", path)
-                    if session is not None:
-                        kept = session.remembered(key)
-                        if isinstance(kept, dict):
-                            found = kept.get("text")
-                            return found if isinstance(found, str) else None
-                    text: str | None = None
-                    for name in asked_agent.can:
-                        reader = tools[name]
-                        if (
-                            reader.source == "system:files"
-                            and reader.operation == "read"
-                            and name in host_tools
-                        ):
+                def _ask_once(round_arguments: dict[str, Any]) -> Any:
+                    # One round. It is given the first round's arguments,
+                    # or what `then` made of the answer before it.
+                    arguments = round_arguments
+                    asked_agent = agents[step.call.agent_name]
+                    assert asked_agent.model is not None
+                    model = models[asked_agent.model]
+                    input_schema = schema_for_record(program, model.input)
+                    output_schema = schema_for_type(program, model.output)
+                    validate(arguments, input_schema)
+                    # Skills are chosen before the agent begins, from the words
+                    # it was given. They are advice: they add no tool.
+                    picked = None
+                    if skills is not None and len(skills) > 0:
+                        asked_for = " ".join(
+                            value for value in arguments.values() if isinstance(value, str)
+                        )
+                        skills_scope = (*scope, "$skills")
+                        # A step that begins again, after a person answered,
+                        # keeps the skills it had the first time.
+                        picked = (
+                            selection_of(skills, session.remembered(skills_scope))
+                            if session is not None
+                            else None
+                        )
+                        if picked is None and asked_for.strip():
+                            picked = pick_skills(skills, asked_for)
+                            # The agent's own model also chooses. Words find a
+                            # skill only when the request uses them; the model
+                            # finds it when the request means it. If the model
+                            # cannot be asked, the words alone decide.
+                            system_words, question = choose_question(skills, asked_for)
                             try:
-                                got = host_tools[name](reader, {"path": path})
-                            except Exception:  # noqa: BLE001 - a file that cannot be read is no file
-                                got = None
-                            if isinstance(got, dict) and isinstance(
-                                got.get("text"), str
+                                choice = providers[model.name].complete(
+                                    ModelRequest(
+                                        messages=(
+                                            ChatMessage(
+                                                role="system", content=system_words
+                                            ),
+                                            ChatMessage(role="user", content=question),
+                                        ),
+                                        model=model.deployment,
+                                        temperature=0,
+                                        max_output_tokens=60,
+                                        json_object=True,
+                                    )
+                                )
+                                picked = with_chosen(
+                                    skills, picked, read_choice(skills, choice.content)
+                                )
+                            except ModelProviderError:
+                                pass
+                            if session is not None:
+                                session.remember(
+                                    skills_scope,
+                                    [
+                                        {"id": skill_id, "why": why}
+                                        for skill_id, why in picked.reasons
+                                    ],
+                                )
+                    chosen_skills = (
+                        {
+                            "skills": [
+                                {"id": skill_id, "why": why}
+                                for skill_id, why in picked.reasons
+                            ]
+                        }
+                        if picked is not None and picked.selected
+                        else {}
+                    )
+                    call_event = _event(
+                        "agent_call",
+                        agent=asked_agent.name,
+                        model=model.name,
+                        arguments=arguments,
+                        **chosen_skills,
+                        expression_events=expression_events,
+                        input_schema=input_schema,
+                        output_schema=output_schema,
+                        max_steps=asked_agent.max_steps,
+                        changes=sorted(
+                            name
+                            for name in asked_agent.can
+                            if tools[name].access == "execute"
+                        ),
+                        tools={
+                            name: {
+                                "input_schema": schema_for_tool_input(
+                                    program, tools[name].input
+                                ),
+                                "output_schema": schema_for_type(
+                                    program, tools[name].output
+                                ),
+                            }
+                            for name in asked_agent.can
+                        },
+                    )
+                    events.append(call_event)
+
+                    agent_changed: list[str] = []
+                    plans = asked_agent.plans_first(program.tools)
+                    # A planning agent's changes: what was approved, in order,
+                    # how far it has got, and what each one gave back.
+                    plan_scope = (*scope, PLAN_TOOL)
+                    planned: list[tuple[str, dict[str, Any]]] = []
+                    plan_results: list[dict[str, Any]] = []
+                    plan_action: list[str | None] = []
+
+                    def file_before(path: str) -> str | None:
+                        """A file as it is before the plan, read with the
+                        agent's own reading tool, or None when it is not there
+                        or the agent has no such tool. What is read is kept, so
+                        a step that begins again after a person answered checks
+                        its plan against the same text, not against the file
+                        the plan has since written."""
+
+                        key = (*scope, PLAN_TOOL + ":before", path)
+                        if session is not None:
+                            kept = session.remembered(key)
+                            if isinstance(kept, dict):
+                                found = kept.get("text")
+                                return found if isinstance(found, str) else None
+                        text: str | None = None
+                        for name in asked_agent.can:
+                            reader = tools[name]
+                            if (
+                                reader.source == "system:files"
+                                and reader.operation == "read"
+                                and name in host_tools
                             ):
-                                text = got["text"]
-                            break
-                    if session is not None:
-                        session.remember(key, {"text": text})
-                    return text
+                                try:
+                                    got = host_tools[name](reader, {"path": path})
+                                except Exception:  # noqa: BLE001 - a file that cannot be read is no file
+                                    got = None
+                                if isinstance(got, dict) and isinstance(
+                                    got.get("text"), str
+                                ):
+                                    text = got["text"]
+                                break
+                        if session is not None:
+                            session.remember(key, {"text": text})
+                        return text
 
-                def review_agent_plan(
-                    actions: list[tuple[ToolDecl, dict[str, Any]]],
-                ) -> list[str]:
-                    request = " ".join(
-                        value for value in arguments.values() if isinstance(value, str)
-                    )
-                    problems = plan_problems(
-                        picked,
-                        request,
-                        [(declaration.name, values) for declaration, values in actions],
-                        file_before,
-                    )
-                    if asked_agent.check is None:
-                        return problems
-                    # The program's own check, written in Kosika: it is
-                    # given every file the plan would write, with the file
-                    # as it is now, and says what is wrong.
-                    files = []
-                    for _declaration, values in actions:
-                        path, text = values.get("path"), values.get("text")
-                        if isinstance(path, str) and isinstance(text, str):
-                            was = file_before(path)
-                            files.append(
-                                {
-                                    "path": path,
-                                    "text": text,
-                                    "before": was or "",
-                                    "exists": was is not None,
-                                }
-                            )
-                    checker_function = functions[asked_agent.check]
-                    first, second = checker_function.parameters
-                    said_wrong, _trace = _execute_function(
-                        program,
-                        checker_function,
-                        {first.name: request, second.name: files},
-                        functions,
-                        argument_events=[],
-                        depth=0,
-                    )
-                    own = [
-                        line
-                        for line in said_wrong or []
-                        if isinstance(line, str) and line.strip()
-                    ]
-                    return problems + [line for line in own if line not in problems]
-
-                def approve_agent_plan(
-                    actions: list[tuple[ToolDecl, dict[str, Any]]],
-                ) -> None:
-                    if session is None:
-                        raise PermissionError(
-                            f"Agent {asked_agent.name!r} plans changes, which "
-                            "requires a verified approval record"
+                    def review_agent_plan(
+                        actions: list[tuple[ToolDecl, dict[str, Any]]],
+                    ) -> list[str]:
+                        request = " ".join(
+                            value for value in arguments.values() if isinstance(value, str)
                         )
-                    wanted: dict[str, Any] = {
-                        "agent": asked_agent.name,
-                        "actions": [
-                            {"tool": declaration.name, "arguments": values}
-                            for declaration, values in actions
-                        ],
-                    }
-                    # A plan that was sent back and still has something
-                    # wrong is shown all the same, with what is wrong.
-                    still_wrong = review_agent_plan(actions)
-                    if still_wrong:
-                        wanted["warnings"] = still_wrong
-                    if isinstance(events, LiveEvents):
-                        try:
-                            events.watcher(
-                                {
-                                    "event": "agent_plan",
-                                    "agent": asked_agent.name,
-                                    "actions": len(actions),
-                                },
-                                events.depth,
-                            )
-                        except Exception:  # noqa: BLE001 - told only
-                            pass
-                    # What the model said is kept first, so the step can
-                    # begin again with the same plan once a person answers.
-                    session.remember((*scope, PLAN_TOOL + ":said"), said.said)
-                    try:
-                        claimed_plan = session.start(plan_scope, PLAN_TOOL, wanted)
-                        plan_action.append(
-                            claimed_plan.action if claimed_plan is not None else None
+                        problems = plan_problems(
+                            picked,
+                            request,
+                            [(declaration.name, values) for declaration, values in actions],
+                            file_before,
                         )
-                    except ApprovalPending:
-                        session.recover(scope)
-                        raise
-                    planned.extend(
-                        (declaration.name, values) for declaration, values in actions
-                    )
+                        if asked_agent.check is None:
+                            return problems
+                        # The program's own check, written in Kosika: it is
+                        # given every file the plan would write, with the file
+                        # as it is now, and says what is wrong.
+                        files = []
+                        for _declaration, values in actions:
+                            path, text = values.get("path"), values.get("text")
+                            if isinstance(path, str) and isinstance(text, str):
+                                was = file_before(path)
+                                files.append(
+                                    {
+                                        "path": path,
+                                        "text": text,
+                                        "before": was or "",
+                                        "exists": was is not None,
+                                    }
+                                )
+                        checker_function = functions[asked_agent.check]
+                        first, second = checker_function.parameters
+                        said_wrong, _trace = _execute_function(
+                            program,
+                            checker_function,
+                            {first.name: request, second.name: files},
+                            functions,
+                            argument_events=[],
+                            depth=0,
+                        )
+                        own = [
+                            line
+                            for line in said_wrong or []
+                            if isinstance(line, str) and line.strip()
+                        ]
+                        return problems + [line for line in own if line not in problems]
 
-                def execute_agent_tool(
-                    declaration: ToolDecl, values: dict[str, Any]
-                ) -> Any:
-                    # A watcher sees each tool the agent picks as it picks
-                    # it. This is told, not recorded: the trace keeps the
-                    # whole exchange in the agent's return, as before.
-                    if isinstance(events, LiveEvents):
-                        try:
-                            events.watcher(
-                                {
-                                    "event": "agent_tool",
-                                    "agent": asked_agent.name,
-                                    "tool": declaration.name,
-                                    "source": declaration.source,
-                                    "operation": declaration.operation,
-                                    "access": declaration.access,
-                                },
-                                events.depth,
-                            )
-                        except Exception:  # noqa: BLE001 - told only
-                            pass
-                    _control.consume("tool_calls")
-                    if declaration.access == "execute":
-                        # An ask that reaches an approval-gated tool is gated the
-                        # same way a direct call is: claim the action against the
-                        # verified approval record, or pause for a human. This is
-                        # deliberately not a widening of access, and deliberately
-                        # no host-binding exemption - a direct execute tool has
-                        # none either, and ask must not become the weaker path.
+                    def approve_agent_plan(
+                        actions: list[tuple[ToolDecl, dict[str, Any]]],
+                    ) -> None:
                         if session is None:
                             raise PermissionError(
-                                f"Workflow ask tool {declaration.name!r} requires a "
-                                "verified approval record"
+                                f"Agent {asked_agent.name!r} plans changes, which "
+                                "requires a verified approval record"
                             )
-                        if plans:
-                            # Only what is in the approved plan happens, and
-                            # in the order it was shown.
-                            at = len(plan_results)
-                            if at >= len(planned) or planned[at] != (
-                                declaration.name,
-                                values,
-                            ):
-                                raise PermissionError(
-                                    f"Agent {asked_agent.name!r} asked for a "
-                                    "change that is not the next one in its "
-                                    "approved plan"
+                        wanted: dict[str, Any] = {
+                            "agent": asked_agent.name,
+                            "actions": [
+                                {"tool": declaration.name, "arguments": values}
+                                for declaration, values in actions
+                            ],
+                        }
+                        # A plan that was sent back and still has something
+                        # wrong is shown all the same, with what is wrong.
+                        still_wrong = review_agent_plan(actions)
+                        if still_wrong:
+                            wanted["warnings"] = still_wrong
+                        if isinstance(events, LiveEvents):
+                            try:
+                                events.watcher(
+                                    {
+                                        "event": "agent_plan",
+                                        "agent": asked_agent.name,
+                                        "actions": len(actions),
+                                    },
+                                    events.depth,
                                 )
-                            outcome = _agent_tool_outcome(declaration, values)
-                            validate(
-                                outcome,
-                                schema_for_type(program, declaration.output),
-                            )
-                            plan_results.append(
-                                {"tool": declaration.name, "result": outcome}
-                            )
-                            if len(plan_results) == len(planned):
-                                session.complete(
-                                    plan_scope,
-                                    [
-                                        _event(
-                                            "tool_return",
-                                            agent=asked_agent.name,
-                                            tool=PLAN_TOOL,
-                                            transport="host",
-                                            result={"results": plan_results},
-                                        )
-                                    ],
-                                    plan_action[0],
-                                )
-                            return outcome
-                        inner = (*scope, f"ask:{declaration.name}")
-                        if agent_changed:
-                            # One approved change can be paused for and
-                            # resumed safely. A second in the same step could
-                            # not be: resuming asks the model again, and the
-                            # first change must not happen twice.
-                            raise PermissionError(
-                                f"Agent {asked_agent.name!r} already made one "
-                                "approved change in this step; a second change "
-                                "needs a step of its own"
-                            )
+                            except Exception:  # noqa: BLE001 - told only
+                                pass
+                        # What the model said is kept first, so the step can
+                        # begin again with the same plan once a person answers.
+                        session.remember((*scope, PLAN_TOOL + ":said"), said.said)
                         try:
-                            made = session.start(inner, declaration.name, values)
+                            claimed_plan = session.start(plan_scope, PLAN_TOOL, wanted)
+                            plan_action.append(
+                                claimed_plan.action if claimed_plan is not None else None
+                            )
                         except ApprovalPending:
-                            # Nothing has changed yet, so this step can be
-                            # begun again once a person has answered.
                             session.recover(scope)
                             raise
-                        agent_changed.append(declaration.name)
-                        outcome = _agent_tool_outcome(declaration, values)
-                        validate(outcome, schema_for_type(program, declaration.output))
-                        session.complete(
-                            inner,
-                            [
-                                _event(
-                                    "tool_return",
-                                    agent=asked_agent.name,
-                                    tool=declaration.name,
-                                    transport="host",
-                                    result=outcome,
+                        planned.extend(
+                            (declaration.name, values) for declaration, values in actions
+                        )
+
+                    def execute_agent_tool(
+                        declaration: ToolDecl, values: dict[str, Any]
+                    ) -> Any:
+                        # A watcher sees each tool the agent picks as it picks
+                        # it. This is told, not recorded: the trace keeps the
+                        # whole exchange in the agent's return, as before.
+                        if isinstance(events, LiveEvents):
+                            try:
+                                events.watcher(
+                                    {
+                                        "event": "agent_tool",
+                                        "agent": asked_agent.name,
+                                        "tool": declaration.name,
+                                        "source": declaration.source,
+                                        "operation": declaration.operation,
+                                        "access": declaration.access,
+                                    },
+                                    events.depth,
                                 )
-                            ],
-                            made.action if made is not None else None,
-                            values,
-                        )
-                        return outcome
-                    return _agent_tool_outcome(declaration, values)
+                            except Exception:  # noqa: BLE001 - told only
+                                pass
+                        _control.consume("tool_calls")
+                        if declaration.access == "execute":
+                            # An ask that reaches an approval-gated tool is gated the
+                            # same way a direct call is: claim the action against the
+                            # verified approval record, or pause for a human. This is
+                            # deliberately not a widening of access, and deliberately
+                            # no host-binding exemption - a direct execute tool has
+                            # none either, and ask must not become the weaker path.
+                            if session is None:
+                                raise PermissionError(
+                                    f"Workflow ask tool {declaration.name!r} requires a "
+                                    "verified approval record"
+                                )
+                            if plans:
+                                # Only what is in the approved plan happens, and
+                                # in the order it was shown.
+                                at = len(plan_results)
+                                if at >= len(planned) or planned[at] != (
+                                    declaration.name,
+                                    values,
+                                ):
+                                    raise PermissionError(
+                                        f"Agent {asked_agent.name!r} asked for a "
+                                        "change that is not the next one in its "
+                                        "approved plan"
+                                    )
+                                outcome = _agent_tool_outcome(declaration, values)
+                                validate(
+                                    outcome,
+                                    schema_for_type(program, declaration.output),
+                                )
+                                plan_results.append(
+                                    {"tool": declaration.name, "result": outcome}
+                                )
+                                if len(plan_results) == len(planned):
+                                    session.complete(
+                                        plan_scope,
+                                        [
+                                            _event(
+                                                "tool_return",
+                                                agent=asked_agent.name,
+                                                tool=PLAN_TOOL,
+                                                transport="host",
+                                                result={"results": plan_results},
+                                            )
+                                        ],
+                                        plan_action[0],
+                                    )
+                                return outcome
+                            inner = (*scope, f"ask:{declaration.name}")
+                            if agent_changed:
+                                # One approved change can be paused for and
+                                # resumed safely. A second in the same step could
+                                # not be: resuming asks the model again, and the
+                                # first change must not happen twice.
+                                raise PermissionError(
+                                    f"Agent {asked_agent.name!r} already made one "
+                                    "approved change in this step; a second change "
+                                    "needs a step of its own"
+                                )
+                            try:
+                                made = session.start(inner, declaration.name, values)
+                            except ApprovalPending:
+                                # Nothing has changed yet, so this step can be
+                                # begun again once a person has answered.
+                                session.recover(scope)
+                                raise
+                            agent_changed.append(declaration.name)
+                            outcome = _agent_tool_outcome(declaration, values)
+                            validate(outcome, schema_for_type(program, declaration.output))
+                            session.complete(
+                                inner,
+                                [
+                                    _event(
+                                        "tool_return",
+                                        agent=asked_agent.name,
+                                        tool=declaration.name,
+                                        transport="host",
+                                        result=outcome,
+                                    )
+                                ],
+                                made.action if made is not None else None,
+                                values,
+                            )
+                            return outcome
+                        return _agent_tool_outcome(declaration, values)
 
-                def _agent_tool_outcome(
-                    declaration: ToolDecl, values: dict[str, Any]
-                ) -> Any:
-                    if declaration.name in host_tools:
-                        outcome = host_tools[declaration.name](declaration, values)
-                    else:
-                        outcome, _ = _call_declared_tool(
-                            declaration,
-                            values,
-                            schema_for_tool_input(program, declaration.input),
-                            schema_for_type(program, declaration.output),
-                            mcp_commands,
-                            manifest,
-                        )
-                    # A tool's answer reaches the agent here, so a set in it is
-                    # made a set before the agent reads it.
-                    return conform(program, outcome, declaration.output)
+                    def _agent_tool_outcome(
+                        declaration: ToolDecl, values: dict[str, Any]
+                    ) -> Any:
+                        if declaration.name in host_tools:
+                            outcome = host_tools[declaration.name](declaration, values)
+                        else:
+                            outcome, _ = _call_declared_tool(
+                                declaration,
+                                values,
+                                schema_for_tool_input(program, declaration.input),
+                                schema_for_type(program, declaration.output),
+                                mcp_commands,
+                                manifest,
+                            )
+                        # A tool's answer reaches the agent here, so a set in it is
+                        # made a set before the agent reads it.
+                        return conform(program, outcome, declaration.output)
 
-                # A host that knows more about a tool than its declaration
-                # says, as with an MCP server's own description, may say so.
-                described: dict[str, str] = {}
-                for granted in asked_agent.can:
-                    describe = getattr(host_tools.get(granted), "describe", None)
-                    if callable(describe):
-                        try:
-                            described[granted] = str(describe())
-                        except Exception:  # noqa: BLE001 - the general words do
-                            pass
-                said = SaidBefore(
-                    providers[model.name],
-                    (
-                        session.remembered((*scope, PLAN_TOOL + ":said"))
-                        if session is not None and plans
-                        else None
+                    # A host that knows more about a tool than its declaration
+                    # says, as with an MCP server's own description, may say so.
+                    described: dict[str, str] = {}
+                    for granted in asked_agent.can:
+                        describe = getattr(host_tools.get(granted), "describe", None)
+                        if callable(describe):
+                            try:
+                                described[granted] = str(describe())
+                            except Exception:  # noqa: BLE001 - the general words do
+                                pass
+                    said = SaidBefore(
+                        providers[model.name],
+                        (
+                            session.remembered((*scope, PLAN_TOOL + ":said"))
+                            if session is not None and plans
+                            else None
+                        )
+                        or [],
                     )
-                    or [],
-                )
-                result, agent_response = call_agent(
-                    program,
-                    asked_agent,
-                    said if plans else providers[model.name],
-                    execute_agent_tool,
-                    arguments,
-                    output_schema,
-                    described,
-                    approve_agent_plan if plans else None,
-                    skills_text(picked) if picked is not None else "",
-                    review_agent_plan if plans else None,
-                )
-                # An agent's answer enters here, so a set in it is made a set.
-                result = conform(program, result, step_output)
-                if takes_did(output_schema):
-                    # What the agent changed is written by the runtime, from
-                    # what ran, never by the model: a model will say it wrote
-                    # a file it did not.
-                    result = {
-                        **result,
-                        DID_FIELD: did_from(
-                            agent_response["messages"], call_event["changes"]
-                        ),
-                    }
-                return_event = _event(
-                    "agent_return",
-                    agent=asked_agent.name,
-                    result=result,
-                    **agent_response,
-                )
-                validate_agent_transcript(call_event, return_event)
-                events.append(return_event)
+                    result, agent_response = call_agent(
+                        program,
+                        asked_agent,
+                        said if plans else providers[model.name],
+                        execute_agent_tool,
+                        arguments,
+                        output_schema,
+                        described,
+                        approve_agent_plan if plans else None,
+                        skills_text(picked) if picked is not None else "",
+                        review_agent_plan if plans else None,
+                    )
+                    # An agent's answer enters here, so a set in it is made a set.
+                    result = conform(program, result, step_output)
+                    if takes_did(output_schema):
+                        # What the agent changed is written by the runtime, from
+                        # what ran, never by the model: a model will say it wrote
+                        # a file it did not.
+                        result = {
+                            **result,
+                            DID_FIELD: did_from(
+                                agent_response["messages"], call_event["changes"]
+                            ),
+                        }
+                    return_event = _event(
+                        "agent_return",
+                        agent=asked_agent.name,
+                        result=result,
+                        **agent_response,
+                    )
+                    validate_agent_transcript(call_event, return_event)
+                    events.append(return_event)
+                    return result
+                result = _ask_once(arguments)
+                if step.call.until_done and isinstance(result, dict):
+                    rounds = 1
+                    while (
+                        rounds < (step.call.max_rounds or 1)
+                        and result.get("done") is not True
+                    ):
+                        again = _evaluate_expression(
+                            step.call.next_arguments,
+                            {**environment, "round": result},
+                            program,
+                            functions,
+                            expression_events,
+                            depth=-1,
+                        )
+                        # `then` fills the one field the agent takes.
+                        field = next(iter(arguments))
+                        result = _ask_once({field: again})
+                        rounds += 1
             elif isinstance(step.call, ModelCall):
                 model = models[step.call.model_name]
                 input_schema = schema_for_record(program, model.input)

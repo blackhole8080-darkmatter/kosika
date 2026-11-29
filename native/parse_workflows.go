@@ -438,6 +438,21 @@ func (p *Parser) parseStepCall() *StepCall {
 			return &StepCall{Kind: "tool", Agent: directAgent, Name: "file_write", Args: []Arg{{"path", target}, {"text", p.expression()}}, Line: token.Line}
 		case token.Value == "fetch" && following != "(" && following != "." && following != "=":
 			notYetStep(token, "a step that fetches a page")
+		case token.Value == "train" && following != "(":
+			// `trained = train start on xs, ys rounds 400 rate 0.5`: the
+			// one line std/layers.kos writes as `fit`.
+			p.advance()
+			p.usesTrain = true
+			network := p.expression()
+			p.expect("on")
+			inputs := p.expression()
+			p.expect(",")
+			classes := p.expression()
+			p.expect("rounds")
+			rounds := p.expression()
+			p.expect("rate")
+			rate := p.expression()
+			return &StepCall{Kind: "function", Name: "fit", Args: []Arg{{"n", network}, {"x", inputs}, {"classes", classes}, {"rate", rate}, {"rounds", rounds}}, Line: token.Line}
 		case token.Value == "now" && following != "(" && following != ".":
 			// `today = now`, `roll = random 1 to 6`: see ambient.go.
 			p.advance()
@@ -464,7 +479,27 @@ func (p *Parser) parseStepCall() *StepCall {
 	if p.accept("ask") {
 		name := p.identifier()
 		p.expect("(")
-		return &StepCall{Kind: "agent", Name: name, Args: p.parseArguments(), Line: token.Line}
+		call := &StepCall{Kind: "agent", Name: name, Args: p.parseArguments(), Line: token.Line}
+		// `then EXPR until done, at most N` (G11): EXPR builds the rounds
+		// after the first, and may name `round`, the answer before it.
+		if p.accept("then") {
+			call.Next = p.expression()
+		}
+		if p.accept("until") {
+			p.expect("done")
+			p.accept(",")
+			p.expect("at")
+			p.expect("most")
+			rounds := p.advance()
+			if rounds.Kind != "NUMBER" || !isDigits(rounds.Value) {
+				parseFail("Agent %s needs a whole number of rounds after at most (at %d:%d)", pyRepr(name), rounds.Line, rounds.Column)
+			}
+			call.UntilDone = true
+			call.MaxRounds, _ = strconv.Atoi(rounds.Value)
+		} else if call.Next != nil {
+			parseFail("Agent %s has then without until done (at %d:%d)", pyRepr(name), token.Line, token.Column)
+		}
+		return call
 	}
 	if p.accept("use_model") {
 		name := p.identifier()

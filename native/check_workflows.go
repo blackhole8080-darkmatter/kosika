@@ -726,6 +726,9 @@ func (c *checker) checkStep(workflow *WorkflowDecl, step *Step, env *Env) {
 		}
 	}
 	c.checkArguments(resolveUnnamed(call.Args, c.stepParams(call)), params, env, step.Name)
+	if call.Kind == "agent" && call.UntilDone {
+		c.checkAskLoop(step, call, params, output, env)
+	}
 	if step.BindingType != "" {
 		c.validateType(step.BindingType)
 		if step.BindingType != output {
@@ -754,6 +757,40 @@ func (c *checker) workflowRun(step TestStep) (*WorkflowDecl, []Arg) {
 		return nil, nil
 	}
 	return workflow, resolveUnnamed(call.Args, c.stepParamsOf(call.Name))
+}
+
+// checkAskLoop checks `ask agent(x) then EXPR until done, at most N` (G11).
+// The loop can only stop on the agent's own answer, so the answer must say
+// done; the rounds after the first are built by `then`, which is given the
+// answer before it as `round` and must give what the agent takes.
+func (c *checker) checkAskLoop(step *Step, call *StepCall, params []Param, output string, env *Env) {
+	if call.MaxRounds < 1 || call.MaxRounds > 32 {
+		checkFail("Step %s asks until done with at most %d rounds; an ask loop takes from 1 to 32", pyRepr(step.Name), call.MaxRounds)
+	}
+	if call.Next == nil {
+		checkFail("Step %s asks until done but has no then for the rounds after the first", pyRepr(step.Name))
+	}
+	if len(params) != 1 {
+		checkFail("Step %s asks until done, so agent %s must take a record of one field: the value then gives", pyRepr(step.Name), pyRepr(call.Name))
+	}
+	done := ""
+	for _, field := range c.recordFields(output) {
+		if field.Name == "done" {
+			done = field.Type
+		}
+	}
+	if done != "Bool" {
+		checkFail("Agent %s answers %s, which has no done: Bool, so an ask loop cannot tell when to stop", pyRepr(call.Name), pyRepr(output))
+	}
+	if _, taken := env.types["round"]; taken {
+		checkFail("Step %s asks until done, and then names `round`, which is already a name in this workflow", pyRepr(step.Name))
+	}
+	inside := env.child()
+	inside.types["round"] = output
+	given := c.typeOf(call.Next, inside, step.Name, "")
+	if given != params[0].Type {
+		checkFail("Step %s then gives %s, but agent %s takes %s", pyRepr(step.Name), pyRepr(given), pyRepr(call.Name), pyRepr(params[0].Type))
+	}
 }
 
 func (c *checker) stepParamsOf(name string) []string {

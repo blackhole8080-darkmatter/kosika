@@ -55,6 +55,7 @@ from .ast import (
     StoreDecl,
     SwarmDecl,
     TableDecl,
+    TestAnswer,
     TestDecl,
     TestStep,
     ThinkCall,
@@ -122,6 +123,9 @@ class Parser:
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
         self.index = 0
+        #: True once a step says `train ... on ...`: the file then needs
+        #: `std/layers.kos`, which the parser adds to its imports.
+        self.uses_train = False
 
     @property
     def current(self) -> Token:
@@ -819,6 +823,10 @@ class Parser:
                 raise ParseError(
                     f"Unexpected declaration {token.value!r} at {token.line}:{token.column}"
                 )
+        if self.uses_train and "std/layers.kos" not in program.imports:
+            # A train step is fit from the standard library; the syntax says
+            # which library, so the file does not have to import it too.
+            program.imports.append("std/layers.kos")
         program.functions.extend(self.record_methods)
         return program
 
@@ -829,7 +837,7 @@ class Parser:
         line, live = opening.line, opening.value == "eval"
         name = self.advance().value
         self.expect("{")
-        answers: list[tuple[str, Expression]] = []
+        answers: list[TestAnswer] = []
         steps: list[TestStep] = []
         while not self.accept("}"):
             token = self.current
@@ -846,15 +854,30 @@ class Parser:
                 )
             elif self.accept("answers"):
                 model = self.identifier()
+                key: str | None = None
+                if self.accept("as"):
+                    if self.current.kind != "STRING":
+                        token = self.current
+                        raise ParseError(
+                            f"Expected a quoted step name after 'as' at "
+                            f"{token.line}:{token.column}"
+                        )
+                    key = self.advance().value
                 self.expect(":")
-                answers.append((model, self.expression()))
+                answers.append(TestAnswer(model, key, self.expression()))
             else:
                 self.expect("expect")
                 start = self.index
                 value = self.expression()
                 text = self.written(start, self.index)
                 steps.append(TestStep("expect", value, "", token.line, text))
-        return TestDecl(name, tuple(answers), tuple(steps), line, live)
+        return TestDecl(
+            name=name,
+            answers=tuple(answers),
+            steps=tuple(steps),
+            line=line,
+            live=live,
+        )
 
     def written(self, start: int, end: int) -> str:
         """The tokens from `start` to `end` roughly as they were typed."""
@@ -1141,9 +1164,7 @@ class Parser:
             field_name = self.identifier()
             self.expect(":")
             type_name = self.parse_type_name()
-            fields.append(
-                Field(field_name, type_name, self.parse_default(), private)
-            )
+            fields.append(Field(field_name, type_name, self.parse_default(), private))
             self.accept(",")
         return RecordDecl(name, tuple(fields), tuple(methods))
 
@@ -2053,7 +2074,34 @@ class Parser:
         elif self.accept("ask"):
             agent_name = self.identifier()
             self.expect("(")
-            call = AgentCall(agent_name, self.parse_arguments())
+            arguments = self.parse_arguments()
+            # `then EXPR until done, at most N` (G11): the rounds after the
+            # first are asked with EXPR, which may name `round`, the answer
+            # before them.
+            next_arguments = None
+            if self.accept("then"):
+                next_arguments = self.expression()
+            until_done = False
+            max_rounds = None
+            if self.accept("until"):
+                self.expect("done")
+                self.accept(",")
+                self.expect("at")
+                self.expect("most")
+                token = self.advance()
+                if token.kind != "NUMBER" or not token.value.isdigit():
+                    raise ParseError(
+                        f"Agent {agent_name!r} needs a whole number of rounds after at most"
+                    )
+                until_done = True
+                max_rounds = int(token.value)
+            elif next_arguments is not None:
+                raise ParseError(
+                    f"Agent {agent_name!r} has then without until done"
+                )
+            call = AgentCall(
+                agent_name, arguments, until_done, max_rounds, next_arguments
+            )
         elif self.accept("use_model"):
             model_name = self.identifier()
             self.expect("(")
@@ -2066,6 +2114,34 @@ class Parser:
                 self.advance()
                 evidence = "input"
             call = ModelCall(model_name, arguments, evidence)
+        elif (
+            self.check("train")
+            and self.peek().kind == "IDENT"
+            and self.peek().value != "("
+        ):
+            # `trained = train start on xs, ys rounds 400 rate 0.5`: the
+            # one line `std/layers.kos` writes as `fit`.
+            self.advance()
+            self.uses_train = True
+            network = self.expression()
+            self.expect("on")
+            inputs = self.expression()
+            self.expect(",")
+            classes = self.expression()
+            self.expect("rounds")
+            rounds = self.expression()
+            self.expect("rate")
+            rate = self.expression()
+            call = FunctionCall(
+                "fit",
+                (
+                    ("n", network),
+                    ("x", inputs),
+                    ("classes", classes),
+                    ("rate", rate),
+                    ("rounds", rounds),
+                ),
+            )
         elif self.current.kind == "IDENT" and self.current.value != "execute":
             function_name = self.identifier()
             self.expect("(")

@@ -215,6 +215,12 @@ type StepCall struct {
 	More   []string
 	// Evidence is `with evidence`: the answer must quote the text given.
 	Evidence bool
+	// UntilDone is `until done, at most N` (G11): the ask is repeated with
+	// Next, which may name `round`, the answer before it, until that answer
+	// says done or N rounds have been asked.
+	UntilDone bool
+	MaxRounds int
+	Next      Expr
 }
 
 // A Branch is one case of a match step: the call made when the subject

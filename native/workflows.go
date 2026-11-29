@@ -301,6 +301,27 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		r.stepScope = append(append([]string{}, r.prefix...), workflow.Name, step.Name)
 		r.stepAction, r.stepCached, r.stepFellBack = "", false, nil
 		value, stepEvents, failure, stop, stepArguments := r.attempt(step, step.Call, environment, at, depth)
+		if step.Call.Kind == "agent" && step.Call.UntilDone {
+			// G11: ask again while the answer is not done, each round
+			// built by `then` from the answer before it, until the last.
+			rounds := 1
+			for rounds < step.Call.MaxRounds && failure == nil && stop == nil && !saysDone(value) {
+				inside := newScope(environment)
+				inside.vars["round"] = value
+				again := r.machine.eval(step.Call.Next, frame{inside, at.funcs, at.depth})
+				next := *step.Call
+				// The round's argument is an answer already computed, so it
+				// enters as a literal rather than as source to evaluate.
+				next.Args = []Arg{{Name: "", Value: &Literal{Value: again}}}
+				next.UntilDone = false
+				more, moreEvents, moreFailure, moreStop, moreArguments := r.attempt(step, &next, environment, at, depth)
+				value = more
+				stepArguments = moreArguments
+				stepEvents = append(stepEvents, moreEvents...)
+				failure, stop = moreFailure, moreStop
+				rounds++
+			}
+		}
 		// A step served from the journal says why its model could not answer,
 		// as the run that first made it did.
 		fellBack := r.stepFellBack
@@ -378,6 +399,16 @@ func (r *run) workflowEvents(workflow *WorkflowDecl, inputs map[string]Value, de
 		}
 	}
 	return result, events
+}
+
+// saysDone tells whether the answer before it is an agent's own done: true.
+func saysDone(value Value) bool {
+	record, ok := value.(*Record)
+	if !ok {
+		return false
+	}
+	done, ok := record.Fields["done"].(bool)
+	return ok && done
 }
 
 // workTrial runs a workflow an agent works by, and gives a failure of the
@@ -864,7 +895,7 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 	if r.lessons != nil && r.check == nil && (r.plan == nil || r.plan.votes == 0) {
 		question := r.question(arguments)
 		known := r.lessons.recallExact(lessonName(learning.workflow, learning.step, model), lessonRequest(question, arguments))
-		if known != nil && schemaProblem(known.answer, r.checker.schemaFor(model.Output), "$", r.checker.schemaFor(model.Output)) == "" {
+		if known != nil && schemaProblem(known.answer, r.checker.schemaFor(model.Output), "$") == "" {
 			how := newRecord()
 			how.set("how", known.how)
 			how.set("likeness", known.likeness)
@@ -1122,7 +1153,7 @@ func (r *run) askOnce(model *ModelDecl, bound string, arguments map[string]Value
 			problem = "Invalid structured model output: " + unreadable
 		} else if model.Evidence != "" {
 			answer = fillAbsentSchema(answer, asked)
-			if shape := schemaProblem(answer, asked, "$", asked); shape != "" {
+			if shape := schemaProblem(answer, asked, "$"); shape != "" {
 				problem = "Invalid structured model output: " + shape
 			} else if _, isRecord := answer.(*Record); !isRecord {
 				problem = "Model step output must be a record"
@@ -1664,6 +1695,16 @@ func (r *run) validate(value Value, typeName, path string) {
 }
 
 func (r *run) problem(value Value, typeName, path string) string {
+	return r.problemAt(value, typeName, path, r.checker.recursiveType(typeName), 0)
+}
+
+// problemAt holds a value to a type, counting the depth of record fields and
+// array items as the reference's schema validation does. A type whose schema
+// carries `$defs` -- one that holds itself -- is bounded at 32 levels.
+func (r *run) problemAt(value Value, typeName, path string, bounded bool, depth int) string {
+	if bounded && depth > 32 {
+		return fmt.Sprintf("%s: nesting deeper than 32 levels", path)
+	}
 	if isFunctionType(typeName) {
 		if _, ok := value.(*Closure); ok {
 			return ""
@@ -1673,7 +1714,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 	if shape := r.checker.shape(typeName); shape != nil {
 		var failures []string
 		for _, name := range r.checker.shapeMembers(shape) {
-			problem := r.problem(value, name, path)
+			problem := r.problemAt(value, name, path, bounded, depth)
 			if problem == "" {
 				return ""
 			}
@@ -1693,7 +1734,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 		// reports every form's reason for refusing it.
 		var failures []string
 		for _, alternative := range choice.Alternatives {
-			failure := choiceFormProblem(value, alternative, path, r)
+			failure := choiceFormProblem(value, alternative, path, r, bounded, depth)
 			if failure == "" {
 				return ""
 			}
@@ -1722,11 +1763,11 @@ func (r *run) problem(value Value, typeName, path string) string {
 		return ""
 	}
 	if strings.HasSuffix(typeName, "?") {
-		first := r.problem(value, typeName[:len(typeName)-1], path)
+		first := r.problemAt(value, typeName[:len(typeName)-1], path, bounded, depth)
 		if first == "" {
 			return ""
 		}
-		second := r.problem(value, "Null", path)
+		second := r.problemAt(value, "Null", path, bounded, depth)
 		if second == "" {
 			return ""
 		}
@@ -1738,7 +1779,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 			return fmt.Sprintf("%s: expected object, got %s", path, pyTypeName(value))
 		}
 		for _, key := range record.Keys {
-			if problem := r.problem(record.Fields[key], typeName[:len(typeName)-2], path+"."+key); problem != "" {
+			if problem := r.problemAt(record.Fields[key], typeName[:len(typeName)-2], path+"."+key, bounded, depth+1); problem != "" {
 				return problem
 			}
 		}
@@ -1750,7 +1791,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 			return fmt.Sprintf("%s: expected array, got %s", path, pyTypeName(value))
 		}
 		for i, item := range items {
-			if problem := r.problem(item, typeName[:len(typeName)-2], fmt.Sprintf("%s[%d]", path, i)); problem != "" {
+			if problem := r.problemAt(item, typeName[:len(typeName)-2], fmt.Sprintf("%s[%d]", path, i), bounded, depth+1); problem != "" {
 				return problem
 			}
 		}
@@ -1764,7 +1805,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 			return fmt.Sprintf("%s: expected array, got %s", path, pyTypeName(value))
 		}
 		for i, item := range items {
-			if problem := r.problem(item, typeName[:len(typeName)-1], fmt.Sprintf("%s[%d]", path, i)); problem != "" {
+			if problem := r.problemAt(item, typeName[:len(typeName)-1], fmt.Sprintf("%s[%d]", path, i), bounded, depth+1); problem != "" {
 				return problem
 			}
 		}
@@ -1781,7 +1822,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 		}
 	}
 	for _, field := range declared.Fields {
-		if problem := r.problem(record.Fields[field.Name], field.Type, path+"."+field.Name); problem != "" {
+		if problem := r.problemAt(record.Fields[field.Name], field.Type, path+"."+field.Name, bounded, depth+1); problem != "" {
 			return problem
 		}
 	}
@@ -1801,7 +1842,7 @@ func (r *run) problem(value Value, typeName, path string) string {
 // choiceFormProblem is one alternative's reason for refusing a value, as
 // validating that form would give it: the constant `$case`, then the
 // required fields, then the fields' own types.
-func choiceFormProblem(value Value, alternative *ChoiceAlternative, path string, r *run) string {
+func choiceFormProblem(value Value, alternative *ChoiceAlternative, path string, r *run, bounded bool, depth int) string {
 	record, ok := value.(*Record)
 	if !ok {
 		return fmt.Sprintf("%s: expected object, got %s", path, pyTypeName(value))
@@ -1820,7 +1861,7 @@ func choiceFormProblem(value Value, alternative *ChoiceAlternative, path string,
 		return fmt.Sprintf("%s.$case: expected constant %s, got %s", path, pyRepr(alternative.Name), pyReprAny(record.Fields["$case"]))
 	}
 	for _, field := range alternative.Fields {
-		if problem := r.problem(record.Fields[field.Name], field.Type, path+"."+field.Name); problem != "" {
+		if problem := r.problemAt(record.Fields[field.Name], field.Type, path+"."+field.Name, bounded, depth+1); problem != "" {
 			return problem
 		}
 	}

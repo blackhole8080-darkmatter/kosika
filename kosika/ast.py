@@ -678,6 +678,13 @@ class ModelCall:
 class AgentCall:
     agent_name: str
     arguments: tuple[tuple[str, Expression], ...] = ()
+    # G11: `ask agent(x) then EXPR until done, at most N`. The first round is
+    # asked with `arguments`; the rounds after it are asked with `next_arguments`
+    # evaluated with `round` bound to the answer before them. The loop stops
+    # when the answer has `done: true` or after `max_rounds` rounds.
+    until_done: bool = False
+    max_rounds: int | None = None
+    next_arguments: Expression | None = None
 
 
 @dataclass(frozen=True)
@@ -932,12 +939,23 @@ class TestStep:
 
 
 @dataclass(frozen=True)
+class TestAnswer:
+    """One `answers` line: a model, an optional step key, and its answers."""
+
+    name: str
+    # `answers writer as "triage": [...]`: the workflow step whose calls this
+    # group answers. None for the older positional form.
+    key: str | None
+    value: Expression
+
+
+@dataclass(frozen=True)
 class TestDecl:
     """`test "name" { ... }`; see `kosika.testing`."""
 
     name: str
     # `answers MODEL: [...]` lines: the scripted answers of a declared model.
-    answers: tuple[tuple[str, Expression], ...] = ()
+    answers: tuple[TestAnswer, ...] = ()
     steps: tuple[TestStep, ...] = ()
     line: int = 0
     #: The file this test was written in, filled in by `modules.load_program`.
