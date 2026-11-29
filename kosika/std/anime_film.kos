@@ -19,7 +19,7 @@
 // Every name here starts with af_ or Af, because all Kosika modules share one
 // namespace.
 
-export [AfShot, AfFilm, af_cameras, af_transitions, af_problems, af_seconds, af_page, af_ffmpeg, af_safe, af_data]
+export [AfShot, AfFilm, af_cameras, af_transitions, af_problems, af_seconds, af_page, af_ffmpeg, af_ffmpeg_to, af_safe, af_data]
 
 // One shot: the plate, the line under it, how long it holds, how the camera
 // moves across it, and how the shot before it hands over.
@@ -206,7 +206,7 @@ fn af_cam_y(cam: Text) -> Text {
 
 // A bash script that renders the film to film.mp4 beside it, so the export is
 // the same edit as the player: same plates, same moves, same lines.
-fn af_ffmpeg(f: AfFilm) -> Text {
+fn af_ffmpeg_to(f: AfFilm, name: Text) -> Text {
   var inputs = ""
   var clips = ""
   var xfades = ""
@@ -241,16 +241,23 @@ fn af_ffmpeg(f: AfFilm) -> Text {
     + "cd \"$(dirname \"$0\")\"\n"
     + "ffmpeg -y" + inputs
     + " -f lavfi -t " + total_out.to_fixed(2) + " -i \"anoisesrc=color=brown:amplitude=0.5:sample_rate=48000\""
+    + " -f lavfi -t " + total_out.to_fixed(2) + " -i \"sine=frequency=52:sample_rate=48000\""
     + " -filter_complex \"" + clips + xfades + last
     + "eq=contrast=1.07:saturation=1.14,vignette=PI/4.5,noise=alls=4:allf=t,"
     + "drawbox=x=0:y=0:w=iw:h=72:color=black:t=fill,drawbox=x=0:y=ih-72:w=iw:h=72:color=black:t=fill,"
     + texts + "format=yuv420p[out];"
     + "[" + f"{f.shots.length()}" + ":a]highpass=f=140,lowpass=f=5200,volume=0.16,"
-    + "afade=t=in:st=0:d=1.5,afade=t=out:st=" + (total_out - 2).to_fixed(2) + ":d=2[a]\""
+    + "afade=t=in:st=0:d=1.5,afade=t=out:st=" + (total_out - 2).to_fixed(2) + ":d=2[rain];"
+    + "[" + f"{f.shots.length() + 1}" + ":a]volume=0.09,tremolo=f=0.33:d=0.6,"
+    + "afade=t=in:st=0:d=2.5,afade=t=out:st=" + (total_out - 2.5).to_fixed(2) + ":d=2.5[rumble];"
+    + "[rain][rumble]amix=inputs=2:duration=first:dropout_transition=0[a]\""
     + " -map \"[out]\" -map \"[a]\" -t " + total_out.to_fixed(2)
     + " -c:v libx264 -crf 22 -preset medium -maxrate 7M -bufsize 14M -pix_fmt yuv420p"
-    + " -c:a aac -b:a 128k -movflags +faststart film.mp4\n"
+    + " -c:a aac -b:a 128k -movflags +faststart " + name + "\n"
 }
+
+// The same script with the default name: one film per folder, no surprises.
+fn af_ffmpeg(f: AfFilm) -> Text { return af_ffmpeg_to(f, "film.mp4") }
 
 // ------------------------------------------------------------------ tests
 
@@ -298,4 +305,8 @@ test "the score names every plate, every fade and every line" {
   expect script.contains("It ends.")
   expect script.contains("anoisesrc")
   expect script.contains("afade=t=out")
+  expect script.contains("sine=frequency=52")
+  expect script.contains("amix=inputs=2")
+  expect script.contains("film.mp4")
+  expect af_ffmpeg_to(film, "epic.mp4").contains("faststart epic.mp4")
 }
