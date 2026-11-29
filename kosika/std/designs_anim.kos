@@ -23,7 +23,7 @@
 import "designs_forms.kos"
 import "designs_scene.kos"
 
-export [AnKey, AnActor, AnCaption, AnRecipe, AnStory, AnAsk, AnArt, an_parts_script, an_part_name, an_bounce_with, an_wants, an_story_wants, an_story_make, an_story_render, an_story_fallback, an_story_svg, an_svg, an_style, an_script, an_controls, an_page, an_fixed, an_problems, an_bounce, an_render, an_make, an_fallback]
+export [AnKey, AnActor, AnCaption, AnRecipe, AnStory, AnAsk, AnArt, an_all_forms, an_story_art, an_story_fixed, an_parts_script, an_part_name, an_bounce_with, an_wants, an_story_wants, an_story_make, an_story_render, an_story_fallback, an_story_svg, an_svg, an_style, an_script, an_controls, an_page, an_fixed, an_problems, an_bounce, an_render, an_make, an_fallback]
 
 // t from 0 to 1 of the whole; x and y from 0 to 100 across and down.
 record AnKey { t: Number x: Number y: Number scale: Number turn: Number }
@@ -626,9 +626,14 @@ fn an_tag(l: AnLabel, a: AnActor, s: Number, e: Number, total: Number) -> Text {
   let ey = ty + 15
   let sy = if up { -22 } else { 22 }
   let len = ((ex * ex) + (ey - sy) * (ey - sy)).sqrt() + 20
-  let g = s + l.t * (e - s)
-  let d = (0.6 / total).min((e - g) / 2)
-  let shown = f"<animate attributeName=\"opacity\" values=\"0;0;1;1;0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};{an_n3(e)};{an_n3((e + 0.002).min(0.999))};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
+  // A label in the last scene must not outlast the clock: keyTimes are read
+  // in order, so an end of exactly 1.000 would come after the 0.999 that
+  // starts the fading and the browser would ignore the whole animation.
+  let end = e.min(0.997)
+  let g = (s + l.t * (e - s)).min(end)
+  let d = (0.6 / total).min((end - g) / 2)
+  let fade = (end + 0.002).min(0.999)
+  let shown = f"<animate attributeName=\"opacity\" values=\"0;0;1;1;0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};{an_n3(end)};{an_n3(fade)};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
   let drawn = f"<animate attributeName=\"stroke-dashoffset\" values=\"{an_n(len)};{an_n(len)};0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
   return f"<g class=\"an-label\" opacity=\"0\">{shown}<path class=\"an-arrow\" d=\"M0 {sy} Q{an_n(ex / 2)} {an_n(ey + (0 - sy) * 0.2)} {an_n(ex)} {an_n(ey)}\" stroke-dasharray=\"{an_n(len)} {an_n(len)}\" stroke-dashoffset=\"{an_n(len)}\">{drawn}</path><circle class=\"an-dot\" cx=\"0\" cy=\"{sy}\" r=\"4.5\"/><rect class=\"an-tag\" x=\"{an_n(tx)}\" y=\"{an_n(ty)}\" width=\"{an_n(w)}\" height=\"30\" rx=\"15\"/><text class=\"an-tagt\" x=\"{an_n(tx + w / 2)}\" y=\"{an_n(ty + 20)}\">{an_esc(l.text)}</text></g>"
 }
@@ -645,9 +650,12 @@ fn an_label(l: AnLabel, a: AnActor, s: Number, e: Number, total: Number) -> Text
   let ex = if left { bx + w } else { bx }
   let ey = by + 15
   let len = ((x - ex) * (x - ex) + (y - ey) * (y - ey)).sqrt()
-  let g = s + l.t * (e - s)
-  let d = (0.6 / total).min((e - g) / 2)
-  let shown = f"<animate attributeName=\"opacity\" values=\"0;0;1;1;0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};{an_n3(e)};{an_n3((e + 0.002).min(0.999))};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
+  // As above: a label in the last scene ends before the clock does.
+  let end = e.min(0.997)
+  let g = (s + l.t * (e - s)).min(end)
+  let d = (0.6 / total).min((end - g) / 2)
+  let fade = (end + 0.002).min(0.999)
+  let shown = f"<animate attributeName=\"opacity\" values=\"0;0;1;1;0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};{an_n3(end)};{an_n3(fade)};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
   let drawn = f"<animate attributeName=\"stroke-dashoffset\" values=\"{an_n(len)};{an_n(len)};0;0\" keyTimes=\"0;{an_n3(g)};{an_n3(g + d)};1\" dur=\"{an_n(total)}s\" repeatCount=\"indefinite\"/>"
   return f"<g class=\"an-label\" opacity=\"0\">{shown}<path class=\"an-arrow\" d=\"M{an_n(ex)} {an_n(ey)} Q{an_n((ex + x) / 2)} {an_n((ey + y) / 2 - 30)} {an_n(x)} {an_n(y)}\" stroke-dasharray=\"{an_n(len)} {an_n(len)}\" stroke-dashoffset=\"{an_n(len)}\">{drawn}</path><circle class=\"an-dot\" cx=\"{an_n(x)}\" cy=\"{an_n(y)}\" r=\"5\"/><rect class=\"an-tag\" x=\"{an_n(bx)}\" y=\"{an_n(by)}\" width=\"{an_n(w)}\" height=\"30\" rx=\"15\"/><text class=\"an-tagt\" x=\"{an_n(bx + w / 2)}\" y=\"{an_n(by + 20)}\">{an_esc(l.text)}</text></g>"
 }
@@ -926,6 +934,17 @@ test "things keep their own colours and places" {
   f = an_fixed(r)
   expect f.actors[0].hue == "sky" and f.actors[0].motion == "keys" and f.actors[0].keys[0].y == 80
   expect f.actors[1].hue == "pearl" and f.actors[1].keys[0].y == 35
+}
+
+test "a label in the last scene ends before the clock does" {
+  art = an_story_art({title: "Last Beat", scenes: [
+    {title: "first", seconds: 5, backdrop: "meadow", actors: [{id: "one", form: "moon", hue: "gold", motion: "keys", keys: [{t: 0, x: 40, y: 50, scale: 1, turn: 0}]}], captions: [{t: 0, text: "First."}]},
+    {title: "last", seconds: 5, backdrop: "night", actors: [{id: "two", form: "starfish", hue: "sky", motion: "keys", keys: [{t: 0, x: 60, y: 50, scale: 1, turn: 0}]}], captions: [{t: 0, text: "Last."}]}
+  ]})
+  // keyTimes are read in order; 1.000 followed by 0.999 makes the browser
+  // throw the whole animation away, so the end is clamped before the fade.
+  expect not art.page.contains(";1.000;0.999")
+  expect not art.page.contains("0.999;0.997")
 }
 
 test "a slip by the director is brought back in range" {

@@ -1658,6 +1658,7 @@ func Check(program *Program) (err error) {
 	if verified := withChecksAsSteps(program); verified != nil {
 		program = verified
 	}
+	checkToolPolicy(program)
 	c := newChecker(program)
 	c.checkDeclarations()
 	c.checkTests()
