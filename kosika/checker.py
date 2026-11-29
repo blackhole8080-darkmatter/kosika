@@ -6,6 +6,8 @@ import weakref
 from dataclasses import fields, is_dataclass, replace
 from typing import Any
 
+from .policy import action_of
+
 from .ast import (
     PLAN_FILE_FIELDS,
     AgentCall,
@@ -2160,8 +2162,26 @@ def _check_calls_exist(program: Program) -> None:
                     )
 
 
+def _check_tool_policy(program: Program) -> None:
+    """A tool that sends, deletes or pays must be declared ``execute``.
+
+    The approval gate keys off ``access: execute``, so a weaker declaration on
+    a risky tool would run without ever asking. Reading stays free: the policy
+    only refuses a declaration that hides an act, never adds one to a tool that
+    merely looks.
+    """
+    for tool in program.tools:
+        ruling = action_of(tool.name, tool.operation, tool.source)
+        if ruling.action == "risky" and tool.access != "execute":
+            raise CheckError(
+                f"Tool '{tool.name}' {ruling.reason}, so it must be declared "
+                "access: execute"
+            )
+
+
 def _check(program: Program) -> None:
     _check_calls_exist(program)
+    _check_tool_policy(program)
     for workflow in program.workflows:
         # What a value step may name: the inputs and the earlier steps whose
         # type is known.
