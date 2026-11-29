@@ -152,6 +152,7 @@ fn af_js() -> Text {
   + "document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();play.onclick();}});"
   + "document.getElementById('bar').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();at=Math.min(total-0.01,Math.max(0,(e.clientX-r.left)/r.width*total));last=0;playing=true;play.textContent='Pause';};"
   + "setTimeout(()=>title.style.opacity='0',2200);setTimeout(()=>title.style.display='none',3100);"
+  + "i=0;show();"
   + "const ticks=document.getElementById('ticks');for(const c of cum){const m=document.createElement('i');m.style.left=(100*c/total)+'%';ticks.appendChild(m);}"
   + "requestAnimationFrame(tick);"
   + "</script>"
@@ -290,6 +291,9 @@ test "the player carries every plate and the title" {
   expect page.contains("art/one.jpg") and page.contains("art/two.jpg")
   expect page.contains("Rain &amp; Lanterns") or page.contains("Rain & Lanterns")
   expect page.contains("cam-push_in") and page.contains("cam-pull_out")
+  // frame one must exist before any animation frame runs: a throttled or
+  // background tab still has to show the first shot and its line
+  expect page.contains("i=0;show();")
   expect page.contains("It begins.")
 }
 
