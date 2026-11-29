@@ -413,13 +413,28 @@
   .field-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .field label { color: var(--muted); font: 10px var(--mono); }
   .field output { color: #c5d7ff; font: 10px var(--mono); white-space: nowrap; }
-  .field .fixed {
-    padding: 7px 9px;
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    margin-top: 2px;
+    padding: 2px;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--ink);
-    font: 10px var(--mono);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .02);
   }
+  .segmented button {
+    padding: 6px 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--faint);
+    font: 600 9px var(--mono);
+    letter-spacing: .08em;
+    cursor: pointer;
+  }
+  .segmented button:hover { color: var(--ink); }
+  .segmented button.on { background: var(--blue-soft); color: #cfe0ff; }
   input[type="range"] {
     width: 100%;
     height: 2px;
@@ -562,7 +577,7 @@
         </nav>
 
         <div class="topbar">
-          <div class="project"><strong>Bolted flange</strong><span id="project-spec">M12 × 30</span></div>
+          <div class="project"><strong>Bolted flange</strong><span id="project-spec"></span></div>
           <div class="top-status" id="top-status">All checks pass</div>
         </div>
 
@@ -599,7 +614,12 @@
           <div class="section-title">Dimensions <span>mm</span></div>
           <div class="fields">
             <div class="field">
-              <div class="field-line"><label>Bolt diameter</label><span class="fixed">M12</span></div>
+              <div class="field-line"><label>Bolt diameter</label></div>
+              <div class="segmented" role="group" aria-label="Bolt diameter">
+                <button type="button" data-bolt="8" aria-pressed="false">M8</button>
+                <button type="button" data-bolt="10" aria-pressed="false">M10</button>
+                <button type="button" data-bolt="12" aria-pressed="false">M12</button>
+              </div>
             </div>
             <div class="field">
               <div class="field-line"><label>Grip length</label><output for="grip">30 mm</output></div>
@@ -645,7 +665,6 @@
   /* ---------- units ---------- */
   const W = 960, H = 640, RAD = Math.PI / 180, TAU = Math.PI * 2;
   const STEEL = 7.85 / 1000;                 // g per cubic mm
-  const BOLT = 12;                           // M12, the one fixed thread
   const GROUND = '#0a0d14';
   const PALETTE = {
     flange: '#e8efff',
@@ -653,7 +672,9 @@
     ring: '#a9bcd8',
     nut: '#ffd06e'
   };
-  const DEFAULTS = { grip: 30, outside: 60, bore: 13.5, thickness: 10, ringHead: 'washer', ringNut: 'washer' };
+  const CLEARANCE = 1.5;                     // the clearance hole left around every thread
+  const DEFAULT_BOLT = 12;                   // mm, the thread the page opens on
+  const DEFAULTS = { bolt: DEFAULT_BOLT, grip: 30, outside: 60, bore: DEFAULT_BOLT + CLEARANCE, thickness: 10, ringHead: 'washer', ringNut: 'washer' };
 
   const mm = (value) => String(Math.round(value * 10) / 10);
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
@@ -742,31 +763,31 @@
     standoff: { shape: 'hex',   af: 1.7, id: 0.4, h: 1.00 }
   };
 
-  const ringSpec = (key) => {
+  const ringSpec = (key, d) => {
     const r = RINGS[key] || RINGS.washer;
-    const height = r.h * BOLT;
+    const height = r.h * d;
     return {
       key: RINGS[key] ? key : 'washer',
       r,
-      bore: BOLT + r.id,
+      bore: d + r.id,
       height,
       spec: r.shape === 'round'
-        ? 'Ø' + mm(r.od * BOLT) + ' × ' + mm(height) + ' mm'
-        : 'AF' + mm(r.af * BOLT) + ' × ' + mm(height) + ' mm'
+        ? 'Ø' + mm(r.od * d) + ' × ' + mm(height) + ' mm'
+        : 'AF' + mm(r.af * d) + ' × ' + mm(height) + ' mm'
     };
   };
 
   const build = (p) => {
-    const d = BOLT;
+    const d = p.bolt;
     const D = p.outside, B = p.bore, T = p.thickness, grip = p.grip;
 
     // Kosika hardware proportions, all of them read off the bolt diameter.
     const nutH = 0.8 * d, headH = 0.7 * d;
     const af = 1.5 * d, hexR = af / Math.sqrt(3);
-    const headRing = ringSpec(p.ringHead);
-    const nutRing = ringSpec(p.ringNut);
+    const headRing = ringSpec(p.ringHead, d);
+    const nutRing = ringSpec(p.ringNut, d);
 
-    // The stack: head, ring, flange, ring, nut — each ring adds its own height.
+    // The joint, top to bottom: head, ring, flange, ring, nut — each ring adds its own height.
     const zRing1 = T + headRing.height;   // under-head ring top = head underside
     const zHead1 = zRing1 + headH;
     const zNut1 = -nutRing.height;        // nut face against the under-nut ring
@@ -815,8 +836,8 @@
 
     // Every check compares one part's size with another's, from the numbers above.
     const clearance = B - d;
-    const stack = T + headRing.height + nutRing.height;
-    const required = stack + nutH;
+    const joint = T + headRing.height + nutRing.height;  // clamped parts, without the nut
+    const required = joint + nutH;
     const standoff = grip - required;
     // How much of the nut actually sits on threaded shank.
     const engagement = Math.max(0, Math.min(zNut1, zShankTop) - Math.max(zNut0, zShankBot));
@@ -840,11 +861,11 @@
           : 'only ' + engagement.toFixed(2) + ' mm of thread in a ' + mm(nutH) + ' mm nut — needs ' + (0.6 * nutH).toFixed(2)
       },
       {
-        name: 'Grip covers the stack',
+        name: 'Grip covers the joint',
         ok: grip >= required,
         note: grip >= required
-          ? mm(grip) + ' mm over ' + required.toFixed(2) + ' mm'
-          : mm(grip) + ' mm over ' + required.toFixed(2) + ' mm — ' + (required - grip).toFixed(1) + ' mm short'
+          ? mm(grip) + ' mm grip · ' + required.toFixed(2) + ' mm needed (joint + nut)'
+          : mm(grip) + ' mm grip · needs ' + required.toFixed(2) + ' mm — ' + (required - grip).toFixed(1) + ' mm short'
       },
       {
         name: 'Thread stand-off',
@@ -861,7 +882,7 @@
       bodies: [flange, bolt, headRingBody, nutRingBody, nut],
       parts,
       checks,
-      stack,
+      joint,
       mass: gFlange + gBolt + gHeadRing + gNutRing + gNut
     };
   };
@@ -1143,7 +1164,7 @@
   const partsSub = document.getElementById('parts-sub');
   const selectTool = document.querySelector('.tool[title="Select"]');
   let selected = null;
-  let current = null;
+  let current = { ...DEFAULTS };
 
   const selectLayer = (index) => {
     selected = index;
@@ -1192,8 +1213,14 @@
     layersSub.textContent = scene.parts.length + ' bodies · ' + scene.mass.toFixed(1) + ' g';
   };
 
+  let partsBolt = null;
   const renderParts = (scene) => {
-    partsSub.textContent = 'stack ' + scene.stack.toFixed(1) + ' mm';
+    partsSub.textContent = 'joint ' + scene.joint.toFixed(1) + ' mm';
+    if (partsBolt !== current.bolt) {            // every ring is sized from the bolt diameter
+      partsBolt = current.bolt;
+      buildRingList('ringHead');
+      buildRingList('ringNut');
+    }
     Object.entries(partLists).forEach(([slot, list]) => {
       list.querySelectorAll('.part-row').forEach((row) => {
         const chosen = row.dataset.part === current[slot];
@@ -1211,6 +1238,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'layer-row part-row';
+      button.dataset.slot = slot;
       button.dataset.part = key;
       button.setAttribute('aria-pressed', 'false');
       const dot = document.createElement('i');
@@ -1220,21 +1248,20 @@
       const name = document.createElement('b');
       name.textContent = key;
       const spec = document.createElement('small');
-      spec.textContent = ringSpec(key).spec;
+      spec.textContent = ringSpec(key, current.bolt).spec;
       text.append(name, spec);
       button.append(dot, text);
       li.append(button);
       return li;
     }));
-    list.addEventListener('click', (event) => {
-      const row = event.target.closest('.part-row');
-      if (!row) return;
-      current[slot] = row.dataset.part;
-      rebuild();
-    });
   };
-  buildRingList('ringHead');
-  buildRingList('ringNut');
+
+  partsPanel.addEventListener('click', (event) => {
+    const row = event.target.closest('.part-row');
+    if (!row) return;
+    current[row.dataset.slot] = row.dataset.part;
+    rebuild();
+  });
 
   // One panel open at a time, one place that decides which.
   const PANELS = {
@@ -1311,6 +1338,15 @@
     if (selected !== null) viewer.select(selected);
   };
 
+  // The thread is the only control that is not a slider, so it gets its own pass.
+  const syncBolt = () => {
+    document.querySelectorAll('[data-bolt]').forEach((button) => {
+      const on = Number(button.dataset.bolt) === current.bolt;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+  };
+
   const syncOutputs = () => {
     document.querySelectorAll('.field input[type="range"]').forEach((input) => {
       const output = document.querySelector('output[for="' + input.id + '"]');
@@ -1318,7 +1354,7 @@
       const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
       input.style.setProperty('--fill', pct + '%');
     });
-    projectSpec.textContent = 'M' + BOLT + ' × ' + mm(current.grip);
+    projectSpec.textContent = 'M' + current.bolt + ' × ' + mm(current.grip);
   };
 
   const readFields = () => {
@@ -1328,6 +1364,7 @@
       outside: Number(document.getElementById('outside').value),
       bore: Number(boreInput.value),
       thickness: Number(document.getElementById('thickness').value),
+      bolt: current.bolt,
       ringHead: current.ringHead,
       ringNut: current.ringNut
     };
@@ -1351,10 +1388,23 @@
     ['grip', 'outside', 'bore', 'thickness'].forEach((id) => {
       document.getElementById(id).value = String(DEFAULTS[id]);
     });
-    current = { ...current, ringHead: DEFAULTS.ringHead, ringNut: DEFAULTS.ringNut };
+    current = { ...current, bolt: DEFAULTS.bolt, ringHead: DEFAULTS.ringHead, ringNut: DEFAULTS.ringNut };
     readFields();
+    syncBolt();
     syncOutputs();
     rebuild();
+  });
+
+  document.querySelectorAll('[data-bolt]').forEach((button) => {
+    button.addEventListener('click', () => {
+      current.bolt = Number(button.dataset.bolt);
+      // The bore is a clearance hole for this thread, so it follows the thread.
+      document.getElementById('bore').value = String(current.bolt + CLEARANCE);
+      readFields();
+      syncBolt();
+      syncOutputs();
+      rebuild();
+    });
   });
 
   /* ---------- viewer toolbar ---------- */
@@ -1393,7 +1443,7 @@
   });
 
   /* ---------- go ---------- */
-  current = { ...DEFAULTS };
+  syncBolt();
   syncOutputs();
   rebuild();
 })();
