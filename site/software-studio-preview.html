@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosika Studio · concept preview</title>
+<style>
+  @font-face {
+    font-family: Figtree;
+    src: url("fonts/Figtree.ttf") format("truetype");
+    font-weight: 300 900;
+    font-display: swap;
+  }
+  :root {
+    color-scheme: dark;
+    --bg: #08090f;
+    --screen: #090b12;
+    --panel: #0b0d15;
+    --raised: #10131c;
+    --line: rgba(255, 255, 255, .08);
+    --line-2: rgba(255, 255, 255, .14);
+    --ink: #f2f5fb;
+    --muted: #8f97a9;
+    --faint: #5f687b;
+    --blue: #5c8dff;
+    --blue-soft: rgba(92, 141, 255, .12);
+    --blue-line: rgba(92, 141, 255, .4);
+    --green: #70dfb2;
+    --red: #e8838f;
+    --mono: ui-monospace, Consolas, "SF Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(ellipse 50% 48% at 78% 10%, rgba(47, 82, 190, .27), transparent 68%),
+      radial-gradient(ellipse 38% 34% at 10% 95%, rgba(31, 74, 161, .12), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 300 14px/1.5 Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    width: min(1240px, calc(100vw - 48px));
+    margin: 0 auto;
+    padding: 20px 0 14px;
+  }
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 0 2px 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    filter: brightness(0) invert(1);
+    opacity: .9;
+    flex: none;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(27px, 2.8vw, 36px);
+    line-height: 1;
+    font-weight: 300;
+    letter-spacing: -.045em;
+    white-space: nowrap;
+  }
+  h1 span {
+    background: linear-gradient(100deg, #cbd9ff, #7fa3ff 58%, #4d78eb);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .tag {
+    margin: 0;
+    color: var(--faint);
+    font: 9px var(--mono);
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .monitor-wrap {
+    width: min(1160px, 100%);
+    margin: 0 auto;
+  }
+  .monitor {
+    position: relative;
+    padding: 7px;
+    border: 1px solid var(--line-2);
+    border-radius: 18px;
+    background: #05060a;
+    box-shadow:
+      0 28px 80px rgba(0, 0, 0, .55),
+      0 0 60px rgba(61, 104, 224, .1);
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) 318px;
+    grid-template-rows: 42px minmax(0, 1fr);
+    width: 100%;
+    height: min(620px, calc(100vh - 198px));
+    min-height: 510px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--screen);
+  }
+  .rail {
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 0;
+    border-right: 1px solid var(--line);
+    background: #080a10;
+  }
+  .rail-brand {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-bottom: 9px;
+    border-radius: 8px;
+    background: var(--blue-soft);
+    color: #b7ccff;
+    font: 700 10px var(--mono);
+  }
+  .tool {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--faint);
+    cursor: default;
+  }
+  .tool svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
+  .tool.active { color: #cfe0ff; background: var(--blue-soft); }
+  .rail .spacer { flex: 1; }
+  .layers-panel {
+    position: absolute;
+    top: 58px;
+    left: 12px;
+    z-index: 4;
+    width: 246px;
+    max-height: calc(100% - 70px);
+    overflow: auto;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    background: rgba(12, 15, 23, .96);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .42);
+    backdrop-filter: blur(16px);
+  }
+  .layers-panel[hidden] { display: none; }
+  .layers-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 12px 8px;
+  }
+  .layers-head strong { font-weight: 500; font-size: 12px; letter-spacing: -.01em; }
+  .layers-close {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+    font: 15px var(--mono);
+    cursor: pointer;
+  }
+  .layers-close:hover { background: rgba(255, 255, 255, .06); color: var(--ink); }
+  .layers-sub {
+    padding: 0 12px 9px;
+    color: var(--faint);
+    font: 8px var(--mono);
+    border-bottom: 1px solid var(--line);
+  }
+  .slot-label {
+    padding: 8px 12px 4px;
+    color: var(--faint);
+    font: 600 7.5px var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .layer-list + .slot-label { border-top: 1px solid var(--line); }
+  .layer-list { display: grid; gap: 1px; margin: 0; padding: 5px 7px 7px; list-style: none; }
+  .layer-row {
+    display: grid;
+    grid-template-columns: 7px minmax(0, 1fr);
+    gap: 9px;
+    align-items: start;
+    width: 100%;
+    padding: 7px 5px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .layer-row:hover { background: rgba(255, 255, 255, .045); }
+  .layer-row.is-active {
+    background: rgba(255, 199, 106, .09);
+    box-shadow: inset 0 0 0 1px rgba(255, 199, 106, .18);
+  }
+  .layer-row.is-active b { color: #ffd794; }
+  .layer-row.is-chosen {
+    background: var(--blue-soft);
+    box-shadow: inset 0 0 0 1px var(--blue-line);
+  }
+  .layer-row.is-chosen b { color: #cfe0ff; }
+  .layer-row.is-active .layer-swatch { box-shadow: 0 0 0 3px rgba(255, 199, 106, .12), 0 0 10px rgba(255, 199, 106, .45); }
+  .layer-swatch {
+    width: 7px;
+    height: 7px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: #dfe8ff;
+  }
+  .layer-row b { display: block; color: var(--ink); font: 500 10px var(--mono); }
+  .layer-row small { display: block; margin-top: 2px; overflow: hidden; color: var(--faint); font: 8px/1.4 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+  .topbar {
+    grid-column: 2 / 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    background: #090b12;
+  }
+  .project {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    min-width: 0;
+  }
+  .project strong {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -.01em;
+  }
+  .project span {
+    color: var(--faint);
+    font: 9px var(--mono);
+    white-space: nowrap;
+  }
+  .top-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font: 9px var(--mono);
+    white-space: nowrap;
+  }
+  .top-status::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .top-status.is-fail { color: #ffb3bb; }
+  .top-status.is-fail::before { background: var(--red); }
+  .viewer {
+    position: relative;
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #080a11;
+  }
+  .viewer:fullscreen { border-radius: 0; }
+  #studio-view {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  #studio-view:active { cursor: grabbing; }
+  #studio-view:focus-visible { outline: 1px solid rgba(255, 199, 106, .5); outline-offset: -3px; }
+  .render-switch {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 3;
+    display: flex;
+    gap: 1px;
+    padding: 3px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: rgba(8, 10, 16, .82);
+    backdrop-filter: blur(10px);
+  }
+  .render-switch button {
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--faint);
+    font: 600 8px var(--mono);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .render-switch button:hover { color: var(--ink); }
+  .render-switch button.on { color: #cfe0ff; background: var(--blue-soft); }
+  .status-pill {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid rgba(112, 223, 178, .28);
+    border-radius: 999px;
+    background: rgba(10, 15, 18, .78);
+    color: var(--green);
+    font: 600 9px var(--mono);
+    letter-spacing: .06em;
+    backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+  .status-pill::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .status-pill.is-fail {
+    border-color: rgba(232, 131, 143, .34);
+    background: rgba(18, 11, 14, .8);
+    color: #ffb3bb;
+  }
+  .status-pill.is-fail::before { background: var(--red); }
+  .view-toolbar {
+    position: absolute;
+    left: 50%;
+    bottom: 13px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    transform: translateX(-50%);
+    padding: 3px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: rgba(8, 10, 16, .82);
+    backdrop-filter: blur(10px);
+  }
+  .view-toolbar button {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 26px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .view-toolbar button:hover { color: var(--ink); background: rgba(255, 255, 255, .06); }
+  .view-toolbar button.on { color: #cfe0ff; background: var(--blue-soft); }
+  .view-toolbar svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .view-toolbar .sep { width: 1px; height: 13px; margin: 0 2px; background: var(--line); }
+  .inspector {
+    grid-column: 3;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: none;
+    padding: 16px;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .inspector::-webkit-scrollbar { display: none; }
+  .section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 10px;
+    color: var(--muted);
+    font: 600 9px var(--mono);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .section-title span { color: var(--faint); font-weight: 400; letter-spacing: .02em; text-transform: none; }
+  .fields { display: grid; gap: 10px; }
+  .field { display: grid; gap: 4px; }
+  .field-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .field label { color: var(--muted); font: 10px var(--mono); }
+  .field output { color: #c5d7ff; font: 10px var(--mono); white-space: nowrap; }
+  .field .fixed {
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink);
+    font: 10px var(--mono);
+  }
+  input[type="range"] {
+    width: 100%;
+    height: 2px;
+    margin: 3px 0 1px;
+    appearance: none;
+    border-radius: 99px;
+    background: linear-gradient(to right, var(--blue) 0 var(--fill, 36%), #202634 var(--fill, 36%) 100%);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 10px;
+    height: 10px;
+    appearance: none;
+    border: 2px solid #d4e2ff;
+    border-radius: 50%;
+    background: var(--blue);
+    cursor: pointer;
+  }
+  .actions { margin-top: 15px; }
+  .reset {
+    width: 100%;
+    min-height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--faint);
+    font: 9px var(--mono);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .reset:hover { color: var(--ink); border-color: var(--line-2); }
+  .checks {
+    margin-top: 19px;
+    padding-top: 15px;
+    border-top: 1px solid var(--line);
+  }
+  .check-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+  .check-list li {
+    display: grid;
+    grid-template-columns: 6px 1fr;
+    gap: 8px;
+    padding: 6px 0;
+    color: var(--muted);
+    font: 9px/1.35 var(--mono);
+  }
+  .check-list i {
+    width: 4px;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .check-list b { display: block; color: var(--ink); font-weight: 400; }
+  .check-list span { color: var(--faint); }
+  .check-list li.is-fail i { background: var(--red); box-shadow: 0 0 7px rgba(232, 131, 143, .6); }
+  .check-list li.is-fail b { color: #ffb3bb; }
+  .check-list li.is-fail span { color: #c08a91; }
+  .checks-note {
+    margin: 8px 0 0;
+    color: var(--faint);
+    font: 8px var(--mono);
+  }
+  .stand {
+    width: 190px;
+    height: 24px;
+    margin: -1px auto 0;
+    background: linear-gradient(180deg, #11141c, #05060a);
+    clip-path: polygon(32% 0, 68% 0, 76% 70%, 100% 84%, 100% 100%, 0 100%, 0 84%, 24% 70%);
+  }
+  .footnote {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: min(1160px, 100%);
+    margin: 12px auto 0;
+    color: var(--faint);
+    font: 9px var(--mono);
+  }
+  .footnote strong { color: var(--muted); font-weight: 400; }
+  .footnote .accent { color: #7d9ce0; }
+  @media (max-width: 900px) {
+    .page { width: min(100% - 24px, 1240px); padding-top: 15px; }
+    .tag { display: none; }
+    .app { grid-template-columns: 42px minmax(0, 1fr) 290px; min-height: 500px; }
+    .tool { width: 28px; height: 28px; }
+    .inspector { padding: 14px 12px; }
+    .footnote { align-items: flex-start; flex-direction: column; gap: 3px; }
+  }
+  @media (max-width: 680px) {
+    h1 { font-size: 25px; }
+    .brand img { width: 24px; height: 24px; }
+    .app { display: flex; flex-direction: column; height: auto; min-height: 0; }
+    .rail { flex-direction: row; grid-row: auto; height: 39px; padding: 4px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .rail-brand { margin: 0 5px 0 0; }
+    .rail .spacer { flex: 1; }
+    .topbar { min-height: 40px; }
+    .viewer { min-height: 350px; }
+    .inspector { border-left: 0; border-top: 1px solid var(--line); }
+    .stand { display: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-cursor" viewBox="0 0 18 18"><path d="M4 2.5l9.2 7.1-4.3.8 2 4.8-2.1.9-2-4.8L4 14z"/></symbol>
+    <symbol id="i-move" viewBox="0 0 18 18"><path d="M9 2v14M2 9h14M9 2l-2.5 2.5M9 2l2.5 2.5M9 16l-2.5-2.5M9 16l2.5-2.5M2 9l2.5-2.5M2 9l2.5 2.5M16 9l-2.5-2.5M16 9l2.5 2.5"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 18 18"><path d="M4.2 8.8a5 5 0 1 1 1.4 4.3M4.2 8.8V4.3m0 4.5h4.5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 18 18"><path d="M9 2.2l6.2 3.5v6.6L9 15.8l-6.2-3.5V5.7zM2.8 5.7L9 9.2l6.2-3.5M9 9.2v6.6"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 18 18"><path d="M9 2.5l6.2 3.4L9 9.3 2.8 5.9zM2.8 9.2L9 12.6l6.2-3.4M2.8 12.4L9 15.8l6.2-3.4"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 18 18"><path d="M6 4v10M12 4v10"/></symbol>
+    <symbol id="i-play" viewBox="0 0 18 18"><path d="M6 3.6l8.2 5.4L6 14.4z"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 18 18"><path d="M4 5v4h4M4.5 9a4.8 4.8 0 1 1 1.1 4.5"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 18 18"><path d="M7 3H3v4M11 3h4v4M7 15H3v-4M11 15h4v-4"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <header class="masthead">
+    <div class="brand">
+      <img src="assets/mark.svg" alt="">
+      <h1>kosika <span>studio.</span></h1>
+    </div>
+    <p class="tag">Parametric hardware</p>
+  </header>
+
+  <div class="monitor-wrap">
+    <div class="monitor">
+      <div class="app">
+        <nav class="rail" aria-label="Tools">
+          <div class="rail-brand">K</div>
+          <button class="tool active" title="Select"><svg><use href="#i-cursor"/></svg></button>
+          <button class="tool" title="Move"><svg><use href="#i-move"/></svg></button>
+          <button class="tool" title="Rotate"><svg><use href="#i-rotate"/></svg></button>
+          <button class="tool" id="parts-toggle" title="Parts" aria-controls="parts-panel" aria-expanded="false"><svg><use href="#i-cube"/></svg></button>
+          <button class="tool" id="layers-toggle" title="Layers" aria-controls="layers-panel" aria-expanded="false"><svg><use href="#i-layers"/></svg></button>
+          <div class="spacer"></div>
+        </nav>
+
+        <div class="topbar">
+          <div class="project"><strong>Bolted flange</strong><span id="project-spec">M12 × 30</span></div>
+          <div class="top-status" id="top-status">All checks pass</div>
+        </div>
+
+        <section class="viewer" id="viewer" aria-label="Live bolted joint preview">
+          <canvas id="studio-view" tabindex="0" aria-label="A bolted flange built from the sliders. Drag to turn, use the arrow keys to orbit."></canvas>
+          <div class="render-switch" role="group" aria-label="Renderer">
+            <button type="button" data-render="line" class="on" aria-pressed="true">Line</button>
+            <button type="button" data-render="solid" aria-pressed="false">Solid</button>
+          </div>
+          <div class="status-pill" id="status-pill">4 / 4 checks pass</div>
+          <div class="view-toolbar" aria-label="Viewer controls">
+            <button data-action="play" id="play-btn" title="Pause"><svg><use href="#i-pause"/></svg></button>
+            <button data-action="turn" id="turn-btn" title="Turn"><svg><use href="#i-rotate"/></svg></button>
+            <button data-action="reset" title="Reset view"><svg><use href="#i-reset"/></svg></button>
+            <span class="sep"></span>
+            <button data-action="expand" title="Expand"><svg><use href="#i-expand"/></svg></button>
+          </div>
+          <aside class="layers-panel" id="layers-panel" hidden aria-label="Kosika layers">
+            <div class="layers-head"><strong>Layers</strong><button class="layers-close" id="layers-close" aria-label="Close layers">×</button></div>
+            <div class="layers-sub" id="layers-sub"></div>
+            <ul class="layer-list" id="layer-list"></ul>
+          </aside>
+          <aside class="layers-panel" id="parts-panel" hidden aria-label="Parts library">
+            <div class="layers-head"><strong>Parts</strong><button class="layers-close" id="parts-close" aria-label="Close parts">×</button></div>
+            <div class="layers-sub" id="parts-sub"></div>
+            <div class="slot-label">under the head</div>
+            <ul class="layer-list" id="part-list-head"></ul>
+            <div class="slot-label">under the nut</div>
+            <ul class="layer-list" id="part-list-nut"></ul>
+          </aside>
+        </section>
+
+        <aside class="inspector" aria-label="Build controls">
+          <div class="section-title">Dimensions <span>mm</span></div>
+          <div class="fields">
+            <div class="field">
+              <div class="field-line"><label>Bolt diameter</label><span class="fixed">M12</span></div>
+            </div>
+            <div class="field">
+              <div class="field-line"><label>Grip length</label><output for="grip">30 mm</output></div>
+              <input id="grip" type="range" min="5" max="120" value="30">
+            </div>
+            <div class="field">
+              <div class="field-line"><label>Flange outside</label><output for="outside">60 mm</output></div>
+              <input id="outside" type="range" min="20" max="150" value="60">
+            </div>
+            <div class="field">
+              <div class="field-line"><label>Flange bore</label><output for="bore">13.5 mm</output></div>
+              <input id="bore" type="range" min="2" max="100" step="0.5" value="13.5">
+            </div>
+            <div class="field">
+              <div class="field-line"><label>Flange thickness</label><output for="thickness">10 mm</output></div>
+              <input id="thickness" type="range" min="2" max="40" step="0.5" value="10">
+            </div>
+          </div>
+          <div class="actions">
+            <button class="reset" id="reset-fields">Reset dimensions</button>
+          </div>
+          <div class="checks">
+            <div class="section-title">Checks <span id="check-count">4 / 4</span></div>
+            <ul class="check-list" id="check-list"></ul>
+            <p class="checks-note" id="checks-note"></p>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div class="stand" aria-hidden="true"></div>
+  </div>
+
+  <footer class="footnote">
+    <span><strong>Kosika Studio</strong> · parts, fits and checks</span>
+    <span class="accent">Concept preview · geometry computed in the page</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- units ---------- */
+  const W = 960, H = 640, RAD = Math.PI / 180, TAU = Math.PI * 2;
+  const STEEL = 7.85 / 1000;                 // g per cubic mm
+  const BOLT = 12;                           // M12, the one fixed thread
+  const GROUND = '#0a0d14';
+  const PALETTE = {
+    flange: '#e8efff',
+    bolt: '#ffd06e',
+    ring: '#a9bcd8',
+    nut: '#ffd06e'
+  };
+  const DEFAULTS = { grip: 30, outside: 60, bore: 13.5, thickness: 10, ringHead: 'washer', ringNut: 'washer' };
+
+  const mm = (value) => String(Math.round(value * 10) / 10);
+  const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+
+  /* ---------- geometry kernel ----------
+     Everything below is generated here, in millimetres, around the Z axis.
+     No mesh files, no baked coordinates: four numbers go in, one solid assembly comes out. */
+
+  // The only motion in this assembly is the nut turning on the thread: a rotation about Z.
+  const spin = (x, y, deg) => {
+    const a = deg * RAD, c = Math.cos(a), s = Math.sin(a);
+    return [x * c - y * s, x * s + y * c];
+  };
+
+  // Revolve an open (r, z) polyline about Z. Points at r = 0 close the ends with a fan.
+  const revolve = (profile, segs) => {
+    const quads = [];
+    for (let i = 0; i < profile.length - 1; i++) {
+      const [r0, z0] = profile[i], [r1, z1] = profile[i + 1];
+      if (r0 === 0 && r1 === 0) continue;
+      for (let s = 0; s < segs; s++) {
+        const a0 = (s / segs) * TAU, a1 = ((s + 1) / segs) * TAU;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        quads.push([
+          r0 * c0, r0 * s0, z0,
+          r1 * c0, r1 * s0, z1,
+          r1 * c1, r1 * s1, z1,
+          r0 * c1, r0 * s1, z0
+        ]);
+      }
+    }
+    return quads;
+  };
+
+  // Revolve a closed (r, z) loop: an annulus, or a hex tube when segs is 6.
+  // Profiles run clockwise in (r, z), which is what makes every quad face outward.
+  const band = (profile, segs) => revolve([...profile, profile[0]], segs);
+  const annulus = (rIn, rOut, z0, z1, segs) => band([[rIn, z0], [rIn, z1], [rOut, z1], [rOut, z0]], segs);
+
+  // Normals, plus the edge graph the renderer needs to tell creases from curved-surface hatching.
+  const prepare = (body) => {
+    const key = (x, y, z) => Math.round(x * 100) + ',' + Math.round(y * 100) + ',' + Math.round(z * 100);
+    body.n = [];
+    body.edges = [];
+    body.faceEdges = [];
+    const map = new Map();
+    body.q.forEach((q, j) => {
+      const ux = q[3] - q[0], uy = q[4] - q[1], uz = q[5] - q[2];
+      const vx = q[6] - q[3], vy = q[7] - q[4], vz = q[8] - q[5];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      body.n.push([nx / len, ny / len, nz / len]);
+      const list = [];
+      body.faceEdges.push(list);
+      for (let e = 0; e < 4; e++) {
+        const p = e * 3, r = ((e + 1) % 4) * 3;
+        const k0 = key(q[p], q[p + 1], q[p + 2]);
+        const k1 = key(q[r], q[r + 1], q[r + 2]);
+        if (k0 === k1) continue;
+        const edgeKey = k0 < k1 ? k0 + '|' + k1 : k1 + '|' + k0;
+        let edge = map.get(edgeKey);
+        if (!edge) {
+          edge = { p1: [q[p], q[p + 1], q[p + 2]], p2: [q[r], q[r + 1], q[r + 2]], i: j, j: -1, idx: body.edges.length };
+          body.edges.push(edge);
+          map.set(edgeKey, edge);
+        } else if (edge.j < 0 && edge.i !== j) {
+          edge.j = j;
+        }
+        list.push(edge.idx);
+      }
+    });
+    const hex = parseInt(body.t.slice(1), 16);
+    body.rgb = [hex >> 16 & 255, hex >> 8 & 255, hex & 255];
+    body.co = 'rgba(' + body.rgb.join(',') + ',';
+    return body;
+  };
+
+  const makeBody = (quads, color, spinRate) => prepare({ q: quads.flat(), t: color, spin: spinRate || 0 });
+
+  /* ---------- the part, built from four numbers ---------- */
+
+  // The ring under the head and the ring under the nut: the part you can swap.
+  const RINGS = {
+    washer:   { shape: 'round', od: 2.0, id: 0.4, h: 0.20 },
+    spacer:   { shape: 'round', od: 2.2, id: 0.4, h: 0.50 },
+    standoff: { shape: 'hex',   af: 1.7, id: 0.4, h: 1.00 }
+  };
+
+  const ringSpec = (key) => {
+    const r = RINGS[key] || RINGS.washer;
+    const height = r.h * BOLT;
+    return {
+      key: RINGS[key] ? key : 'washer',
+      r,
+      bore: BOLT + r.id,
+      height,
+      spec: r.shape === 'round'
+        ? 'Ø' + mm(r.od * BOLT) + ' × ' + mm(height) + ' mm'
+        : 'AF' + mm(r.af * BOLT) + ' × ' + mm(height) + ' mm'
+    };
+  };
+
+  const build = (p) => {
+    const d = BOLT;
+    const D = p.outside, B = p.bore, T = p.thickness, grip = p.grip;
+
+    // Kosika hardware proportions, all of them read off the bolt diameter.
+    const nutH = 0.8 * d, headH = 0.7 * d;
+    const af = 1.5 * d, hexR = af / Math.sqrt(3);
+    const headRing = ringSpec(p.ringHead);
+    const nutRing = ringSpec(p.ringNut);
+
+    // The stack: head, ring, flange, ring, nut — each ring adds its own height.
+    const zRing1 = T + headRing.height;   // under-head ring top = head underside
+    const zHead1 = zRing1 + headH;
+    const zNut1 = -nutRing.height;        // nut face against the under-nut ring
+    const zNut0 = zNut1 - nutH;
+    const zShankTop = zRing1;
+    const zShankBot = zShankTop - grip;
+
+    // A round ring is an annulus; a standoff is the same sleeve in hex.
+    const ringAt = (spec, z0, z1) => {
+      if (spec.r.shape === 'round') return annulus(spec.bore / 2, (spec.r.od * d) / 2, z0, z1, 40);
+      const r = (spec.r.af * d) / Math.sqrt(3);
+      return band([[spec.bore / 2, z0], [spec.bore / 2, z1], [r, z1], [r, z0]], 6);
+    };
+
+    const flange = makeBody([annulus(B / 2, D / 2, 0, T, 48)], PALETTE.flange);
+    const bolt = makeBody([
+      revolve([[0, zHead1], [hexR, zHead1], [hexR, zRing1], [0, zRing1]], 6),
+      revolve([[d / 2, zShankTop], [d / 2, zShankBot], [0, zShankBot]], 24)
+    ], PALETTE.bolt);
+    const headRingBody = makeBody([ringAt(headRing, T, zRing1)], PALETTE.ring);
+    const nutRingBody = makeBody([ringAt(nutRing, -nutRing.height, 0)], PALETTE.ring);
+    const nut = makeBody([
+      band([[d / 2, zNut0], [d / 2, zNut1], [hexR, zNut1], [hexR, zNut0]], 6)
+    ], PALETTE.nut, -16);
+
+    const hexArea = (Math.sqrt(3) / 2) * af * af;
+    const ringArea = (spec) => {
+      const outer = (spec.r.shape === 'round' ? spec.r.od : spec.r.af) * d;
+      return spec.r.shape === 'round'
+        ? (Math.PI / 4) * (outer * outer - spec.bore * spec.bore)
+        : (Math.sqrt(3) / 2) * outer * outer - (Math.PI / 4) * spec.bore * spec.bore;
+    };
+    const gFlange = (Math.PI / 4) * (D * D - B * B) * T * STEEL;
+    const gBolt = ((Math.PI / 4) * d * d * grip + hexArea * headH) * STEEL;
+    const gHeadRing = ringArea(headRing) * headRing.height * STEEL;
+    const gNutRing = ringArea(nutRing) * nutRing.height * STEEL;
+    const gNut = (hexArea - (Math.PI / 4) * d * d) * nutH * STEEL;
+
+    const parts = [
+      { name: 'flange', spec: 'Ø' + mm(D) + ' × ' + mm(T) + ' mm', mass: gFlange, color: PALETTE.flange },
+      { name: 'bolt', spec: 'M' + d + ' × ' + mm(grip), mass: gBolt, color: PALETTE.bolt },
+      { name: headRing.key + ' · head', spec: headRing.spec, mass: gHeadRing, color: PALETTE.ring },
+      { name: nutRing.key + ' · nut', spec: nutRing.spec, mass: gNutRing, color: PALETTE.ring },
+      { name: 'nut', spec: 'M' + d, mass: gNut, color: PALETTE.nut }
+    ];
+
+    // Every check compares one part's size with another's, from the numbers above.
+    const clearance = B - d;
+    const stack = T + headRing.height + nutRing.height;
+    const required = stack + nutH;
+    const standoff = grip - required;
+    // How much of the nut actually sits on threaded shank.
+    const engagement = Math.max(0, Math.min(zNut1, zShankTop) - Math.max(zNut0, zShankBot));
+    const engaged = engagement >= 0.6 * nutH;
+
+    const checks = [
+      {
+        name: 'Clearance',
+        ok: clearance >= 0.5,
+        note: clearance >= 0.5
+          ? clearance.toFixed(2) + ' mm in the flange bore'
+          : clearance > 0
+            ? clearance.toFixed(2) + ' mm is too tight to assemble'
+            : Math.abs(clearance).toFixed(2) + ' mm interference in the bore'
+      },
+      {
+        name: 'Thread fit',
+        ok: engaged,
+        note: engaged
+          ? mm(engagement) + ' mm of thread in a ' + mm(nutH) + ' mm nut'
+          : 'only ' + engagement.toFixed(2) + ' mm of thread in a ' + mm(nutH) + ' mm nut — needs ' + (0.6 * nutH).toFixed(2)
+      },
+      {
+        name: 'Grip covers the stack',
+        ok: grip >= required,
+        note: grip >= required
+          ? mm(grip) + ' mm over ' + required.toFixed(2) + ' mm'
+          : mm(grip) + ' mm over ' + required.toFixed(2) + ' mm — ' + (required - grip).toFixed(1) + ' mm short'
+      },
+      {
+        name: 'Thread stand-off',
+        ok: standoff >= 2,
+        note: standoff >= 2
+          ? standoff.toFixed(2) + ' mm beyond the nut'
+          : standoff > 0
+            ? standoff.toFixed(2) + ' mm beyond the nut — under 2 mm'
+            : 'the shank stops ' + Math.abs(standoff).toFixed(2) + ' mm short of the nut'
+      }
+    ];
+
+    return {
+      bodies: [flange, bolt, headRingBody, nutRingBody, nut],
+      parts,
+      checks,
+      stack,
+      mass: gFlange + gBolt + gHeadRing + gNutRing + gNut
+    };
+  };
+
+  /* ---------- the viewer ----------
+     The bench's line pass: faces painted in the ground colour so lines behind them hide,
+     curved surfaces hatched by their own facets, creases and silhouettes at full strength. */
+
+  const viewer = (() => {
+    const canvas = document.getElementById('studio-view');
+    const g = canvas.getContext('2d');
+    let bodies = [], mid = [0, 0, 0], size = 1, ox = 0, oy = 0, fit = 1;
+    let yaw = 34, pitch = 11, drag = null;
+    let clock = 0, last = 0, running = true, turning = false;
+    let selected = null, mode = 'line';
+    // Light from above and slightly in front, in view space — close enough to unit to dot directly.
+    const LIGHT = [0.25, 0.82, -0.52];
+
+    const view = (x, y, z) => {
+      const dx = x - mid[0], dy = y - mid[1], dz = z - mid[2];
+      const a = yaw * RAD, p = pitch * RAD;
+      const x1 = dx * Math.cos(a) - dy * Math.sin(a);
+      const y1 = dx * Math.sin(a) + dy * Math.cos(a);
+      return [x1, dz * Math.cos(p) + y1 * Math.sin(p), y1 * Math.cos(p) - dz * Math.sin(p)];
+    };
+    // Perspective measured against the part, not against a fixed number of millimetres:
+    // the same falloff the bench gets with its metre-scale bodies.
+    const persp = (vz) => {
+      const cam = size * 10;
+      return cam / (cam + vz);
+    };
+    const project = (x, y, z) => {
+      const v = view(x, y, z), f = persp(v[2]);
+      return [W / 2 + (v[0] * f - ox) * fit, H / 2 - (v[1] * f - oy) * fit, v[2]];
+    };
+    // A normal turned by the part's own motion, then by the camera. The same vector decides
+    // whether a face is shown and how the solid pass lights it.
+    const toView = (n, deg) => {
+      const turned = spin(n[0], n[1], deg);
+      const a = yaw * RAD, p = pitch * RAD;
+      const x1 = turned[0] * Math.cos(a) - turned[1] * Math.sin(a);
+      const y1 = turned[0] * Math.sin(a) + turned[1] * Math.cos(a);
+      return [x1, n[2] * Math.cos(p) + y1 * Math.sin(p), y1 * Math.cos(p) - n[2] * Math.sin(p)];
+    };
+
+    const measure = () => {
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      bodies.forEach((b) => b.q.forEach((q) => {
+        for (let i = 0; i < 12; i += 3) {
+          for (let a = 0; a < 3; a++) {
+            lo[a] = Math.min(lo[a], q[i + a]);
+            hi[a] = Math.max(hi[a], q[i + a]);
+          }
+        }
+      }));
+      if (lo[0] > hi[0]) { mid = [0, 0, 0]; size = 1; fit = 1; return; }
+      mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+      size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      bodies.forEach((b) => b.q.forEach((q) => {
+        for (let i = 0; i < 12; i += 3) {
+          const v = view(q[i], q[i + 1], q[i + 2]), f = persp(v[2]);
+          const px = v[0] * f, py = v[1] * f;
+          x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+          y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+        }
+      }));
+      if (x1 <= x0 || y1 <= y0) { ox = 0; oy = 0; fit = 1; return; }
+      ox = (x0 + x1) / 2;
+      oy = (y0 + y1) / 2;
+      fit = Math.min((W * 0.86) / (x1 - x0), (H * 0.86) / (y1 - y0));
+    };
+
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const cw = Math.max(1, Math.round(rect.width * dpr));
+      const ch = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const sky = g.createLinearGradient(0, 0, 0, ch);
+      sky.addColorStop(0, '#0b0e16');
+      sky.addColorStop(0.62, '#080a11');
+      sky.addColorStop(1, '#05060a');
+      g.fillStyle = sky;
+      g.fillRect(0, 0, cw, ch);
+
+      const scale = Math.min(cw / W, ch / H);
+      g.setTransform(scale, 0, 0, scale, (cw - W * scale) / 2, (ch - H * scale) / 2);
+
+      const u = 1 / scale;
+      const hw = Math.max(0.45, 0.7 * u);
+      const gap = 4 * hw;
+      const bias = size * 0.0015;
+      const items = [];
+
+      bodies.forEach((b) => {
+        const deg = b.spin * clock;
+        const at = (x, y, z) => {
+          const p = spin(x, y, deg);
+          return project(p[0], p[1], z);
+        };
+        const normals = b.n.map((n) => toView(n, deg));
+        const front = normals.map((n) => n[2] < 0);
+        const edgePts = b.edges.map((e) => [at(e.p1[0], e.p1[1], e.p1[2]), at(e.p2[0], e.p2[1], e.p2[2])]);
+        b._front = front;
+        b._edgePts = edgePts;
+
+        b.q.forEach((q, j) => {
+          const f = [
+            at(q[0], q[1], q[2]), at(q[3], q[4], q[5]),
+            at(q[6], q[7], q[8]), at(q[9], q[10], q[11])
+          ];
+          const crease = [], rim = [], soft = [];
+          b.faceEdges[j].forEach((ei) => {
+            const e = b.edges[ei], pts = edgePts[ei];
+            if (e.j < 0) { crease.push(pts); return; }
+            if (front[e.i] !== front[e.j]) rim.push(pts);
+            else soft.push(pts);
+          });
+          const area = Math.abs((
+            f[0][0] * (f[1][1] - f[3][1]) + f[1][0] * (f[2][1] - f[0][1]) +
+            f[2][0] * (f[3][1] - f[1][1]) + f[3][0] * (f[0][1] - f[2][1])
+          ) / 2);
+          const dist = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1]);
+          const width = (2 * area) / (Math.max(dist(f[1], f[0]) + dist(f[2], f[3]), dist(f[2], f[1]) + dist(f[3], f[0])) + 0.01);
+          const n = normals[j];
+          const shade = mode === 'solid'
+            ? 0.12 + 0.55 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])
+            : 1;
+          items.push({
+            k: (f[0][2] + f[1][2] + f[2][2] + f[3][2]) / 4 + (front[j] ? -bias : bias),
+            p: f, crease, rim, soft, lit: front[j], width, co: b.co,
+            fill: mode === 'solid'
+              ? 'rgb(' + Math.round(b.rgb[0] * shade) + ',' + Math.round(b.rgb[1] * shade) + ',' + Math.round(b.rgb[2] * shade) + ')'
+              : GROUND
+          });
+        });
+      });
+
+      items.sort((a, b) => b.k - a.k);
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      const stroke = (list, style, width) => {
+        if (!list.length) return;
+        g.strokeStyle = style;
+        g.lineWidth = width;
+        list.forEach(([a, b]) => {
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        });
+      };
+      items.forEach((it) => {
+        g.beginPath();
+        g.moveTo(it.p[0][0], it.p[0][1]);
+        for (let i = 1; i < 4; i++) g.lineTo(it.p[i][0], it.p[i][1]);
+        g.closePath();
+        g.fillStyle = it.fill;
+        g.fill();
+        if (mode === 'solid') {
+          stroke(it.crease, 'rgba(6, 8, 13, .55)', Math.max(0.8, 1.1 * u));
+          stroke(it.rim, it.co + '0.92)', Math.max(1, 1.7 * u));
+          return;
+        }
+        if (it.lit) {
+          g.strokeStyle = it.co + '0.12)';
+          g.lineWidth = Math.max(0.45, 0.8 * u);
+          g.stroke();
+        }
+        if (it.soft.length && it.width >= gap) {
+          g.strokeStyle = it.co;
+          g.globalAlpha = it.lit ? 0.5 : 0.2;
+          g.lineWidth = hw;
+          it.soft.forEach(([a, b]) => {
+            g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+          });
+          g.globalAlpha = 1;
+        }
+        stroke(it.crease, it.co + '0.95)', Math.max(1, 1.3 * u));
+        stroke(it.rim, it.co + '0.95)', Math.max(1.2, 2 * u));
+      });
+
+      // Selection: the same edge graph, kept only where the surface turns away from the eye.
+      if (selected !== null && bodies[selected]) {
+        const b = bodies[selected];
+        const front = b._front, edgePts = b._edgePts;
+        const silhouette = b.edges
+          .map((e, i) => (e.j < 0 || front[e.i] !== front[e.j]) ? edgePts[i] : null)
+          .filter(Boolean);
+        if (silhouette.length) {
+          const trace = () => {
+            g.beginPath();
+            silhouette.forEach(([a, c]) => { g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); });
+          };
+          g.save();
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          trace();
+          g.strokeStyle = 'rgba(255, 199, 106, .16)';
+          g.lineWidth = 7 * u;
+          g.shadowColor = 'rgba(255, 199, 106, .75)';
+          g.shadowBlur = 14 * u;
+          g.stroke();
+          trace();
+          g.strokeStyle = 'rgba(255, 215, 145, .96)';
+          g.lineWidth = 1.5 * u;
+          g.shadowBlur = 0;
+          g.stroke();
+          g.restore();
+        }
+      }
+    };
+
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000 || 0);
+      last = now;
+      if (running) clock += dt;
+      if (turning) yaw += dt * 12;
+      draw();
+      requestAnimationFrame(loop);
+    };
+
+    const set = (next) => {
+      bodies = next;
+      if (selected !== null && selected >= bodies.length) selected = null;
+      measure();
+      draw();
+    };
+
+    const reset = () => { yaw = 34; pitch = 11; };
+    const select = (index) => {
+      selected = index !== null && index < bodies.length ? index : null;
+      draw();
+    };
+
+    canvas.addEventListener('pointerdown', (event) => {
+      drag = { x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture?.(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!drag) return;
+      yaw += (event.clientX - drag.x) * 0.4;
+      pitch = clamp(pitch + (event.clientY - drag.y) * 0.3, -80, 80);
+      drag = { x: event.clientX, y: event.clientY };
+    });
+    ['pointerup', 'pointercancel'].forEach((name) => canvas.addEventListener(name, () => { drag = null; }));
+    canvas.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') yaw -= 6;
+      else if (event.key === 'ArrowRight') yaw += 6;
+      else if (event.key === 'ArrowUp') pitch = clamp(pitch + 4, -80, 80);
+      else if (event.key === 'ArrowDown') pitch = clamp(pitch - 4, -80, 80);
+      else return;
+      event.preventDefault();
+    });
+
+    last = performance.now();
+    requestAnimationFrame(loop);
+
+    return {
+      set, select, reset,
+      setMode(next) { mode = next; draw(); },
+      toggleRun() { running = !running; return running; },
+      toggleTurn() { turning = !turning; return turning; }
+    };
+  })();
+
+  /* ---------- layers panel ---------- */
+
+  const layersPanel = document.getElementById('layers-panel');
+  const layersToggle = document.getElementById('layers-toggle');
+  const layersList = document.getElementById('layer-list');
+  const layersSub = document.getElementById('layers-sub');
+  const partsPanel = document.getElementById('parts-panel');
+  const partsToggle = document.getElementById('parts-toggle');
+  const partLists = {
+    ringHead: document.getElementById('part-list-head'),
+    ringNut: document.getElementById('part-list-nut')
+  };
+  const partsSub = document.getElementById('parts-sub');
+  const selectTool = document.querySelector('.tool[title="Select"]');
+  let selected = null;
+  let current = null;
+
+  const selectLayer = (index) => {
+    selected = index;
+    layersList.querySelectorAll('.layer-row').forEach((row) => {
+      const active = Number(row.dataset.index) === index;
+      row.classList.toggle('is-active', active);
+      row.setAttribute('aria-pressed', String(active));
+    });
+    viewer.select(index);
+  };
+
+  // Rows are built once per part set; dragging a slider only rewrites their text.
+  let layerKey = '';
+  const renderLayers = (scene) => {
+    const key = scene.parts.map((part) => part.name).join('|');
+    if (key !== layerKey) {
+      layerKey = key;
+      layersList.replaceChildren(...scene.parts.map((part, index) => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'layer-row';
+        button.dataset.index = String(index);
+        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-label', 'Highlight ' + part.name);
+        const dot = document.createElement('i');
+        dot.className = 'layer-swatch';
+        const text = document.createElement('span');
+        const name = document.createElement('b');
+        name.textContent = part.name;
+        const spec = document.createElement('small');
+        text.append(name, spec);
+        button.append(dot, text);
+        li.append(button);
+        return li;
+      }));
+    }
+    [...layersList.querySelectorAll('.layer-row')].forEach((row, index) => {
+      const part = scene.parts[index];
+      row.querySelector('.layer-swatch').style.background = part.color;
+      row.querySelector('small').textContent = part.spec + ' · steel · ' + part.mass.toFixed(1) + ' g';
+      const active = index === selected;
+      row.classList.toggle('is-active', active);
+      row.setAttribute('aria-pressed', String(active));
+    });
+    layersSub.textContent = scene.parts.length + ' bodies · ' + scene.mass.toFixed(1) + ' g';
+  };
+
+  const renderParts = (scene) => {
+    partsSub.textContent = 'stack ' + scene.stack.toFixed(1) + ' mm';
+    Object.entries(partLists).forEach(([slot, list]) => {
+      list.querySelectorAll('.part-row').forEach((row) => {
+        const chosen = row.dataset.part === current[slot];
+        row.classList.toggle('is-chosen', chosen);
+        row.setAttribute('aria-pressed', String(chosen));
+      });
+    });
+  };
+
+  // One list per slot, both built from the same parts.
+  const buildRingList = (slot) => {
+    const list = partLists[slot];
+    list.replaceChildren(...Object.keys(RINGS).map((key) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'layer-row part-row';
+      button.dataset.part = key;
+      button.setAttribute('aria-pressed', 'false');
+      const dot = document.createElement('i');
+      dot.className = 'layer-swatch';
+      dot.style.background = PALETTE.ring;
+      const text = document.createElement('span');
+      const name = document.createElement('b');
+      name.textContent = key;
+      const spec = document.createElement('small');
+      spec.textContent = ringSpec(key).spec;
+      text.append(name, spec);
+      button.append(dot, text);
+      li.append(button);
+      return li;
+    }));
+    list.addEventListener('click', (event) => {
+      const row = event.target.closest('.part-row');
+      if (!row) return;
+      current[slot] = row.dataset.part;
+      rebuild();
+    });
+  };
+  buildRingList('ringHead');
+  buildRingList('ringNut');
+
+  // One panel open at a time, one place that decides which.
+  const PANELS = {
+    layers: { el: layersPanel, toggle: layersToggle },
+    parts: { el: partsPanel, toggle: partsToggle }
+  };
+  let openPanel = null;
+  const setPanel = (name) => {
+    openPanel = name;
+    Object.entries(PANELS).forEach(([key, panel]) => {
+      const open = key === openPanel;
+      panel.el.hidden = !open;
+      panel.toggle.classList.toggle('active', open);
+      panel.toggle.setAttribute('aria-expanded', String(open));
+    });
+    selectTool.classList.toggle('active', !openPanel);
+    if (!openPanel) selectLayer(null);
+  };
+
+  layersToggle.addEventListener('click', () => setPanel(openPanel === 'layers' ? null : 'layers'));
+  partsToggle.addEventListener('click', () => setPanel(openPanel === 'parts' ? null : 'parts'));
+  document.getElementById('layers-close').addEventListener('click', () => setPanel(null));
+  document.getElementById('parts-close').addEventListener('click', () => setPanel(null));
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setPanel(null); });
+
+  layersList.addEventListener('click', (event) => {
+    const row = event.target.closest('.layer-row');
+    if (!row) return;
+    const index = Number(row.dataset.index);
+    selectLayer(index === selected ? null : index);
+  });
+
+
+  /* ---------- inspector: sliders, mass, checks ---------- */
+
+  const checkList = document.getElementById('check-list');
+  const checkCount = document.getElementById('check-count');
+  const checksNote = document.getElementById('checks-note');
+  const statusPill = document.getElementById('status-pill');
+  const topStatus = document.getElementById('top-status');
+  const projectSpec = document.getElementById('project-spec');
+
+  const renderChecks = (scene) => {
+    checkList.replaceChildren(...scene.checks.map((check) => {
+      const li = document.createElement('li');
+      if (!check.ok) li.className = 'is-fail';
+      const dot = document.createElement('i');
+      const body = document.createElement('div');
+      const name = document.createElement('b');
+      name.textContent = check.name;
+      const note = document.createElement('span');
+      note.textContent = check.note;
+      body.append(name, note);
+      li.append(dot, body);
+      return li;
+    }));
+    const passed = scene.checks.filter((check) => check.ok).length;
+    const total = scene.checks.length;
+    const label = passed + ' / ' + total + ' checks pass';
+    checkCount.textContent = passed + ' / ' + total;
+    statusPill.textContent = label;
+    topStatus.textContent = passed === total ? 'All checks pass' : (total - passed) + ' check' + (total - passed === 1 ? '' : 's') + ' failing';
+    statusPill.classList.toggle('is-fail', passed !== total);
+    topStatus.classList.toggle('is-fail', passed !== total);
+    checksNote.textContent = 'clearance ≥ 0.5 mm · engagement ≥ 60% · stand-off ≥ 2 mm';
+  };
+
+  const rebuild = () => {
+    const scene = build(current);
+    viewer.set(scene.bodies);
+    renderLayers(scene);
+    renderParts(scene);
+    renderChecks(scene);
+    if (selected !== null) viewer.select(selected);
+  };
+
+  const syncOutputs = () => {
+    document.querySelectorAll('.field input[type="range"]').forEach((input) => {
+      const output = document.querySelector('output[for="' + input.id + '"]');
+      if (output) output.textContent = mm(Number(input.value)) + ' mm';
+      const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+      input.style.setProperty('--fill', pct + '%');
+    });
+    projectSpec.textContent = 'M' + BOLT + ' × ' + mm(current.grip);
+  };
+
+  const readFields = () => {
+    const boreInput = document.getElementById('bore');
+    current = {
+      grip: Number(document.getElementById('grip').value),
+      outside: Number(document.getElementById('outside').value),
+      bore: Number(boreInput.value),
+      thickness: Number(document.getElementById('thickness').value),
+      ringHead: current.ringHead,
+      ringNut: current.ringNut
+    };
+    // Keep the ring a ring: the bore may pass the bolt (that is a check to fail), never the rim.
+    boreInput.max = String(Math.max(2, Math.min(100, current.outside - 4)));
+    if (current.bore > Number(boreInput.max)) {
+      boreInput.value = boreInput.max;
+      current.bore = Number(boreInput.max);
+    }
+  };
+
+  document.querySelectorAll('.field input[type="range"]').forEach((input) => {
+    input.addEventListener('input', () => {
+      readFields();
+      syncOutputs();
+      rebuild();
+    });
+  });
+
+  document.getElementById('reset-fields').addEventListener('click', () => {
+    ['grip', 'outside', 'bore', 'thickness'].forEach((id) => {
+      document.getElementById(id).value = String(DEFAULTS[id]);
+    });
+    current = { ...current, ringHead: DEFAULTS.ringHead, ringNut: DEFAULTS.ringNut };
+    readFields();
+    syncOutputs();
+    rebuild();
+  });
+
+  /* ---------- viewer toolbar ---------- */
+
+  const playBtn = document.getElementById('play-btn');
+  const turnBtn = document.getElementById('turn-btn');
+
+  document.querySelectorAll('[data-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const action = button.dataset.action;
+      if (action === 'play') {
+        const running = viewer.toggleRun();
+        button.title = running ? 'Pause' : 'Play';
+        button.querySelector('use').setAttribute('href', running ? '#i-pause' : '#i-play');
+      } else if (action === 'turn') {
+        turnBtn.classList.toggle('on', viewer.toggleTurn());
+      } else if (action === 'reset') {
+        viewer.reset();
+      } else if (action === 'expand') {
+        const viewerEl = document.getElementById('viewer');
+        if (!document.fullscreenElement) viewerEl.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-render]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-render]').forEach((other) => {
+        const on = other === button;
+        other.classList.toggle('on', on);
+        other.setAttribute('aria-pressed', String(on));
+      });
+      viewer.setMode(button.dataset.render);
+    });
+  });
+
+  /* ---------- go ---------- */
+  current = { ...DEFAULTS };
+  syncOutputs();
+  rebuild();
+})();
+</script>
+</body>
+</html>
