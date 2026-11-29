@@ -1,0 +1,301 @@
+// Kosika Anime Film: the studio around a picture.
+//
+// Kosika cannot draw manga art, and pretending otherwise would produce
+// something worse than a promise. What it can do is everything around the
+// art: plan the shots, time the cuts, choose the camera move, hold the
+// subtitles, grade the film and cut it together. A still is made by an image
+// model; this module turns a list of stills into a film.
+//
+//   AfFilm  the title, a subtitle, and the shots in order
+//   af_page a player: full-bleed plates, camera moves on every shot, grain,
+//           vignette, letterbox, a title card, subtitles and a scrub bar
+//   af_ffmpeg a bash script that renders the same film to an MP4 with
+//           ffmpeg: zoompan for the camera, xfade for the transitions, a
+//           grade, grain and burned-in subtitles
+//
+// Both come out of the same record, so what is watched and what is exported
+// cannot drift apart.
+//
+// Every name here starts with af_ or Af, because all Kosika modules share one
+// namespace.
+
+export [AfShot, AfFilm, af_cameras, af_transitions, af_problems, af_seconds, af_page, af_ffmpeg, af_safe, af_data]
+
+// One shot: the plate, the line under it, how long it holds, how the camera
+// moves across it, and how the shot before it hands over.
+record AfShot { image: Text line: Text seconds: Number camera: Text transition: Text }
+record AfFilm { title: Text subtitle: Text shots: AfShot[] }
+
+fn af_cameras() -> Text[] { return ["hold", "push_in", "pull_out", "pan_left", "pan_right", "tilt_up", "shake", "whip"] }
+fn af_transitions() -> Text[] { return ["cut", "dissolve", "flash", "ink", "black"] }
+
+fn af_seconds(f: AfFilm) -> Number { return (for s in f.shots { s.seconds }).sum() }
+
+// The transition before each shot, in seconds of overlap. A cut still has a
+// hair of one: two clips cannot share a frame without an overlap.
+fn af_overlap(t: Text) -> Number {
+  if t == "dissolve" { return 0.6 }
+  if t == "flash" { return 0.3 }
+  if t == "ink" { return 0.4 }
+  if t == "black" { return 0.5 }
+  return 0.06
+}
+
+fn af_xfade(t: Text) -> Text {
+  if t == "flash" { return "fadewhite" }
+  if t == "ink" { return "fadeblack" }
+  if t == "black" { return "fadeblack" }
+  return "fade"
+}
+
+fn af_safe(t: Text) -> Text {
+  return t.replace("'", "").replace(":", " -").replace("\"", "").replace("\n", " ")
+}
+
+// The first thing wrong with a film, in words, or "" when it can be shown.
+fn af_problems(f: AfFilm) -> Text {
+  if f.shots.is_empty() { return "a film needs at least one shot" }
+  let nameless = for s in f.shots where s.image.trim() == "" { s }
+  if not nameless.is_empty() { return "every shot needs a plate" }
+  let silent = for s in f.shots where s.line.trim() == "" { s }
+  if not silent.is_empty() { return "every shot needs a line" }
+  let short = for s in f.shots where s.seconds < 1 or s.seconds > 12 { s }
+  if not short.is_empty() { return "a shot holds from 1 to 12 seconds" }
+  let cams = af_cameras()
+  let bad_cam = for s in f.shots where not cams.contains(s.camera) { s.camera }
+  if not bad_cam.is_empty() { return "camera " + bad_cam[0] + " is not one of " + cams.join(", ") }
+  let moves = af_transitions()
+  let bad_move = for s in f.shots where not moves.contains(s.transition) { s.transition }
+  if not bad_move.is_empty() { return "transition " + bad_move[0] + " is not one of " + moves.join(", ") }
+  return ""
+}
+
+// --------------------------------------------------------------- the player
+
+fn af_json_string(t: Text) -> Text {
+  return t.replace("\\", "").replace("\"", "").replace("\n", " ")
+}
+
+// The shots as the player reads them.
+fn af_data(f: AfFilm) -> Text {
+  let items = for s in f.shots {
+    "{\"image\":\"" + af_json_string(s.image) + "\",\"line\":\"" + af_json_string(s.line) + "\",\"seconds\":" + s.seconds.to_fixed(2) + ",\"camera\":\"" + s.camera + "\",\"transition\":\"" + s.transition + "\"}"
+  }
+  return "[" + items.join(",") + "]"
+}
+
+fn af_css() -> Text {
+  return "<style>"
+  + "*{box-sizing:border-box}html,body{margin:0;background:#05060a;color:#e9edf5;font:15px/1.5 ui-sans-serif,system-ui,'Segoe UI',sans-serif;overflow:hidden}"
+  + "#film{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px}"
+  + "#stage{position:relative;width:min(96vw,1560px);aspect-ratio:2.35/1;background:#000;overflow:hidden;border:1px solid #141a24;box-shadow:0 30px 120px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.03) inset}"
+  + ".plate{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity .18s linear;will-change:transform,filter}"
+  + ".plate.on{opacity:1}"
+  + ".plate.cut{transition:opacity .05s linear}"
+  + "@keyframes hold{from{transform:scale(1.03)}to{transform:scale(1.06)}}"
+  + "@keyframes push_in{from{transform:scale(1.01)}to{transform:scale(1.16)}}"
+  + "@keyframes pull_out{from{transform:scale(1.18)}to{transform:scale(1.02)}}"
+  + "@keyframes pan_left{from{transform:scale(1.14) translateX(4%)}to{transform:scale(1.14) translateX(-4%)}}"
+  + "@keyframes pan_right{from{transform:scale(1.14) translateX(-4%)}to{transform:scale(1.14) translateX(4%)}}"
+  + "@keyframes tilt_up{from{transform:scale(1.16) translateY(4%)}to{transform:scale(1.16) translateY(-5%)}}"
+  + "@keyframes shake{0%{transform:scale(1.08) translate(0,0)}25%{transform:scale(1.08) translate(.5%,-.4%)}50%{transform:scale(1.09) translate(-.4%,.3%)}75%{transform:scale(1.08) translate(.3%,.5%)}100%{transform:scale(1.09) translate(0,0)}}"
+  + "@keyframes whip{from{transform:scale(1.12) translateX(9%);filter:blur(7px)}60%{filter:blur(0px)}to{transform:scale(1.06) translateX(0);filter:blur(0px)}}"
+  + ".cam-hold{animation:hold var(--d) linear both}.cam-push_in{animation:push_in var(--d) linear both}.cam-pull_out{animation:pull_out var(--d) linear both}"
+  + ".cam-pan_left{animation:pan_left var(--d) linear both}.cam-pan_right{animation:pan_right var(--d) linear both}.cam-tilt_up{animation:tilt_up var(--d) linear both}"
+  + ".cam-shake{animation:shake calc(var(--d)/6) linear infinite}.cam-whip{animation:whip var(--d) cubic-bezier(.2,.8,.2,1) both}"
+  + "#grain{position:absolute;inset:-40%;opacity:.13;pointer-events:none;mix-blend-mode:overlay;background-image:url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='220' height='220' filter='url(%23n)' opacity='.6'/></svg>\");animation:grain .7s steps(6) infinite}"
+  + "@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-2%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}"
+  + "#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 45%,transparent 40%,rgba(0,0,0,.55) 100%)}"
+  + "#bars{position:absolute;inset:0;pointer-events:none}"
+  + "#bars:before,#bars:after{content:'';position:absolute;left:0;right:0;height:9%;background:#000}"
+  + "#bars:before{top:0}#bars:after{bottom:0}"
+  + "#sub{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-size:clamp(15px,1.55vw,25px);letter-spacing:.02em;color:#f6f1e4;text-shadow:0 2px 18px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9);opacity:0;transform:translateY(8px);transition:opacity .45s ease,transform .45s ease;padding:0 8%}"
+  + "#sub.on{opacity:1;transform:translateY(0)}"
+  + "#flash,#ink{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .18s ease}"
+  + "#flash{background:#fff}#ink{background:radial-gradient(60% 60% at 50% 50%,#000 40%,#050608 100%)}"
+  + "#titlecard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(80% 70% at 50% 50%,rgba(6,8,12,.82),rgba(4,5,8,.96));transition:opacity .8s ease;text-align:center;padding:0 8%}"
+  + "#titlecard h1{margin:0;font-size:clamp(26px,3.6vw,54px);letter-spacing:.14em;text-transform:uppercase;font-weight:600}"
+  + "#titlecard p{margin:0;color:#b9c2d2;letter-spacing:.06em;font-size:clamp(12px,1.1vw,16px)}"
+  + "#titlecard small{color:#6c7686;letter-spacing:.34em;text-transform:uppercase;font-size:10px}"
+  + "#hud{width:min(96vw,1560px);display:flex;align-items:center;gap:14px;color:#8f9aab;font-size:12px}"
+  + "#bar{flex:1;height:2px;background:#1b2230;position:relative;cursor:pointer}"
+  + "#fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#e5b567}"
+  + "#ticks{position:absolute;inset:0}"
+  + "#ticks i{position:absolute;top:-3px;width:1px;height:8px;background:#2a3446}"
+  + "button{background:none;border:1px solid #2a3446;color:#cfd7e3;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}"
+  + "button:hover{border-color:#4a5768}"
+  + "</style>"
+}
+
+fn af_js() -> Text {
+  return "<script>"
+  + "const SHOTS=/*DATA*/;"
+  + "const cum=[];let acc=0;for(const x of SHOTS){acc+=x.seconds;cum.push(acc);}const total=acc;"
+  + "const plates=[...document.querySelectorAll('.plate')];const sub=document.getElementById('sub');"
+  + "const flash=document.getElementById('flash'),ink=document.getElementById('ink');"
+  + "const fill=document.getElementById('fill'),clock=document.getElementById('clock');const stage=document.getElementById('stage');"
+  + "const title=document.getElementById('titlecard');const play=document.getElementById('play');"
+  + "let at=0,i=-1,playing=true,last=0;"
+  + "const CAMS=['hold','push_in','pull_out','pan_left','pan_right','tilt_up','shake','whip'];"
+  + "function indexAt(t){for(let k=0;k<cum.length;k++){if(t<cum[k])return k;}return cum.length-1;}"
+  + "function show(){const k=i;for(const p of plates){p.classList.remove('on','cut');for(const c of CAMS)p.classList.remove('cam-'+c);}"
+  + "const p=plates[k];p.style.setProperty('--d',SHOTS[k].seconds+'s');p.style.backgroundImage=\"url('\"+SHOTS[k].image+\"')\";void p.offsetWidth;"
+  + "p.classList.add('on','cam-'+SHOTS[k].camera);if(SHOTS[k].transition==='cut'||k===0)p.classList.add('cut');"
+  + "sub.textContent=SHOTS[k].line;sub.classList.remove('on');setTimeout(()=>sub.classList.add('on'),300);"
+  + "const t=SHOTS[k].transition;if(k>0&&(t==='flash'||t==='dissolve'||t==='ink')){const el=t==='flash'?flash:ink;el.style.opacity=t==='flash'?'.85':'.9';setTimeout(()=>{el.style.opacity='0'},t==='flash'?210:140);}}"
+  + "function tick(now){if(!last)last=now;const dt=(now-last)/1000;last=now;if(playing){at+=dt;if(at>=total){at=total-0.01;playing=false;play.textContent='Replay';}}"
+  + "const k=indexAt(at);if(k!==i){i=k;show();}"
+  + "fill.style.width=(100*at/total)+'%';clock.textContent=at.toFixed(1)+'s / '+total.toFixed(1)+'s';requestAnimationFrame(tick);}"
+  + "function restart(){at=0;i=-1;playing=true;last=0;play.textContent='Pause';sub.classList.remove('on');}"
+  + "play.onclick=()=>{if(!playing&&at>=total-0.05){restart();return;}playing=!playing;play.textContent=playing?'Pause':'Play';last=0;};"
+  + "stage.onclick=()=>play.onclick();"
+  + "document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();play.onclick();}});"
+  + "document.getElementById('bar').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();at=Math.min(total-0.01,Math.max(0,(e.clientX-r.left)/r.width*total));last=0;playing=true;play.textContent='Pause';};"
+  + "setTimeout(()=>title.style.opacity='0',2200);setTimeout(()=>title.style.display='none',3100);"
+  + "const ticks=document.getElementById('ticks');for(const c of cum){const m=document.createElement('i');m.style.left=(100*c/total)+'%';ticks.appendChild(m);}"
+  + "requestAnimationFrame(tick);"
+  + "</script>"
+}
+
+fn af_shot_plate(s: AfShot, n: Number) -> Text {
+  return "<div class='plate' data-n='" + f"{n}" + "' style='background-image:url(\"" + s.image + "\")'></div>"
+}
+
+fn af_page(f: AfFilm) -> Text {
+  var plates = ""
+  for k in 0 until f.shots.length() {
+    plates = plates + af_shot_plate(f.shots[k], k)
+  }
+  let total = af_seconds(f)
+  let shot_text = af_safe("A film of " + f"{f.shots.length()}" + " shots, " + total.to_fixed(1) + " seconds.")
+  return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+  + "<title>" + af_safe(f.title) + "</title>" + af_css() + "</head><body><div id='film'>"
+  + "<div id='stage'>" + plates
+  + "<div id='grain'></div><div id='vignette'></div><div id='bars'></div><div id='flash'></div><div id='ink'></div>"
+  + "<div id='sub'></div>"
+  + "<div id='titlecard'><small>a kosika film</small><h1>" + af_safe(f.title) + "</h1><p>" + af_safe(f.subtitle) + "</p><p style='opacity:.55;font-size:11px'>" + shot_text + "</p></div>"
+  + "</div>"
+  + "<div id='hud'><button id='play'>Pause</button><div id='bar'><div id='fill'></div><div id='ticks'></div></div><span id='clock'>0.0s</span></div>"
+  + "</div>" + af_js().replace("/*DATA*/", af_data(f)).replace("/*TRANS*/", "0") + "</body></html>"
+}
+
+// ---------------------------------------------------------------- the score
+
+fn af_frames(seconds: Number) -> Text { return f"{(seconds * 24).round()}" }
+
+fn af_cam_z(cam: Text) -> Text {
+  if cam == "push_in" { return "min(1.0+0.0012*on,1.16)" }
+  if cam == "pull_out" { return "max(1.18-0.0012*on,1.02)" }
+  if cam == "hold" { return "1.04" }
+  if cam == "shake" { return "1.08" }
+  return "1.12"
+}
+
+fn af_cam_x(cam: Text) -> Text {
+  if cam == "pan_right" or cam == "whip" { return "'(iw-iw/zoom)*(on/" + "/*F*/" + ")'" }
+  if cam == "pan_left" { return "'(iw-iw/zoom)*(1-on/" + "/*F*/" + ")'" }
+  if cam == "shake" { return "'iw/2-(iw/zoom/2)+9*sin(on/2.5)'" }
+  return "'iw/2-(iw/zoom/2)'"
+}
+
+fn af_cam_y(cam: Text) -> Text {
+  if cam == "tilt_up" { return "'(ih-ih/zoom)*(1-on/" + "/*F*/" + ")'" }
+  if cam == "shake" { return "'ih/2-(ih/zoom/2)+6*cos(on/3.1)'" }
+  return "'ih/2-(ih/zoom/2)'"
+}
+
+// A bash script that renders the film to film.mp4 beside it, so the export is
+// the same edit as the player: same plates, same moves, same lines.
+fn af_ffmpeg(f: AfFilm) -> Text {
+  var inputs = ""
+  var clips = ""
+  var xfades = ""
+  var texts = ""
+  var at = 0
+  var prev = "v0"
+  for k in 0 until f.shots.length() {
+    let s = f.shots[k]
+    let over = if k == 0 { 0 } else { af_overlap(s.transition) }
+    let hold = s.seconds + over
+    inputs = inputs + " -loop 1 -t " + hold.to_fixed(2) + " -i '" + s.image + "'"
+    let frames = af_frames(hold)
+    clips = clips + "[" + f"{k}" + ":v]scale=1600:900:force_original_aspect_ratio=increase,crop=1600:900,"
+      + "zoompan=z='" + af_cam_z(s.camera) + "':x=" + af_cam_x(s.camera).replace("/*F*/", frames) + ":y=" + af_cam_y(s.camera).replace("/*F*/", frames)
+      + ":d=" + frames + ":s=1280x720:fps=24,setsar=1[v" + f"{k}" + "];"
+    if k > 0 {
+      let offset = at - over
+      xfades = xfades + (if k == 1 { "[v0]" } else { "[x" + f"{k - 1}" + "]" }) + "[v" + f"{k}" + "]xfade=transition=" + af_xfade(s.transition)
+        + ":duration=" + over.to_fixed(2) + ":offset=" + offset.to_fixed(2) + "[x" + f"{k}" + "];"
+    }
+    let from = if k == 0 { 0.4 } else { at + 0.3 }
+    let to = at + s.seconds - 0.3
+    texts = texts + "drawtext=fontfile='C\\:/Windows/Fonts/segoeuib.ttf':text='" + af_safe(s.line)
+      + "':fontcolor=white:fontsize=30:borderw=2:bordercolor=black@0.55:x=(w-text_w)/2:y=h-58:enable='between(t," + from.to_fixed(2) + "," + to.to_fixed(2) + ")',"
+    at = at + s.seconds
+  }
+  let last = if f.shots.length() == 1 { "[v0]" } else { "[x" + f"{f.shots.length() - 1}" + "]" }
+  let total = af_seconds(f) - (for s in f.shots where s.transition != "" { 0 }).sum()
+  let total_out = at - (for k in 0 until f.shots.length() { if k == 0 { 0 } else { af_overlap(f.shots[k].transition) } }).sum()
+  return "#!/usr/bin/env bash\n"
+    + "set -euo pipefail\n"
+    + "cd \"$(dirname \"$0\")\"\n"
+    + "ffmpeg -y" + inputs
+    + " -f lavfi -t " + total_out.to_fixed(2) + " -i \"anoisesrc=color=brown:amplitude=0.5:sample_rate=48000\""
+    + " -filter_complex \"" + clips + xfades + last
+    + "eq=contrast=1.07:saturation=1.14,vignette=PI/4.5,noise=alls=4:allf=t,"
+    + "drawbox=x=0:y=0:w=iw:h=72:color=black:t=fill,drawbox=x=0:y=ih-72:w=iw:h=72:color=black:t=fill,"
+    + texts + "format=yuv420p[out];"
+    + "[" + f"{f.shots.length()}" + ":a]highpass=f=140,lowpass=f=5200,volume=0.16,"
+    + "afade=t=in:st=0:d=1.5,afade=t=out:st=" + (total_out - 2).to_fixed(2) + ":d=2[a]\""
+    + " -map \"[out]\" -map \"[a]\" -t " + total_out.to_fixed(2)
+    + " -c:v libx264 -crf 22 -preset medium -maxrate 7M -bufsize 14M -pix_fmt yuv420p"
+    + " -c:a aac -b:a 128k -movflags +faststart film.mp4\n"
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a film's seconds are its shots added up" {
+  film = {title: "Two", subtitle: "", shots: [
+    {image: "a.jpg", line: "One.", seconds: 3, camera: "push_in", transition: "cut"},
+    {image: "b.jpg", line: "Two.", seconds: 4, camera: "hold", transition: "dissolve"}
+  ]}
+  expect af_seconds(film) == 7
+  expect af_problems(film) == ""
+}
+
+test "a shot with a camera Kosika does not know is refused by name" {
+  film = {title: "Bad", subtitle: "", shots: [
+    {image: "a.jpg", line: "One.", seconds: 3, camera: "drone", transition: "cut"},
+    {image: "b.jpg", line: "Two.", seconds: 4, camera: "hold", transition: "cut"}
+  ]}
+  expect af_problems(film).starts_with("camera drone is not one")
+  expect af_problems({..film, shots: []}) == "a film needs at least one shot"
+  expect af_problems({..film, shots: [{image: "", line: "x", seconds: 3, camera: "hold", transition: "cut"}]}).starts_with("every shot needs a plate")
+  expect af_problems({..film, shots: [{image: "a.jpg", line: "x", seconds: 30, camera: "hold", transition: "cut"}]}).starts_with("a shot holds")
+}
+
+test "the player carries every plate and the title" {
+  film = {title: "Rain & Lanterns", subtitle: "a short", shots: [
+    {image: "art/one.jpg", line: "It begins.", seconds: 3, camera: "push_in", transition: "cut"},
+    {image: "art/two.jpg", line: "It ends.", seconds: 4, camera: "pull_out", transition: "dissolve"}
+  ]}
+  page = af_page(film)
+  expect page.contains("art/one.jpg") and page.contains("art/two.jpg")
+  expect page.contains("Rain &amp; Lanterns") or page.contains("Rain & Lanterns")
+  expect page.contains("cam-push_in") and page.contains("cam-pull_out")
+  expect page.contains("It begins.")
+}
+
+test "the score names every plate, every fade and every line" {
+  film = {title: "Two", subtitle: "", shots: [
+    {image: "art/one.jpg", line: "It begins.", seconds: 3, camera: "push_in", transition: "cut"},
+    {image: "art/two.jpg", line: "It ends.", seconds: 4, camera: "hold", transition: "dissolve"}
+  ]}
+  script = af_ffmpeg(film)
+  expect script.contains("-i 'art/one.jpg'") and script.contains("-i 'art/two.jpg'")
+  expect script.contains("xfade=transition=fade")
+  expect script.contains("drawtext")
+  expect script.contains("It ends.")
+  expect script.contains("anoisesrc")
+  expect script.contains("afade=t=out")
+}
