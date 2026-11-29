@@ -1,0 +1,592 @@
+// Kosika Motion: triangles that move.
+//
+// designs_3d.kos draws one mesh from one camera. An animator needs three more
+// things, and they are what this module adds:
+//
+//   a rig     bones with a parent, a pivot and a rest direction; a rigid mesh
+//             part lives on each bone, so a shoulder turn swings the whole arm
+//   keys      per-bone yaw, pitch and roll at frames, eased between them, so a
+//             walk is six numbers every eight frames and not a matrix per frame
+//   a clock   frames at a frame rate, a camera that can dolly and crane, and
+//             one render per frame
+//
+// The renderer is still the one Kosika already had: every triangle of the posed
+// mesh is projected through the camera, shaded by its facing, and painter-sorted
+// back to front. Nothing here re-implements 3D; it poses the triangles that the
+// 3D module can already draw.
+//
+// Skin space is model space at rest. A vertex on bone i is taken up the chain:
+// subtract each pivot, spin by that bone's pose, add the pivot back, outermost
+// last. That is rigid skinning with a weight of one, which is exactly what a
+// blocky character needs and what a soft character would have to extend.
+//
+// Every name starts with m3_ or M3_, because all Kosika modules share one
+// namespace.
+
+import "std/designs_3d.kos"
+import "std/designs_palette.kos"
+
+export [M3Bone, M3Key, M3Track, M3Rig, M3Part, M3Actor, M3CamKey, M3Shot, M3Film, M3Pose,
+  m3_box, m3_figure, m3_stage, m3_rig_problems, m3_pose_at, m3_skin, M3Mat, m3_identity, m3_mul, m3_apply, m3_rotation, m3_matrices, m3_mesh_at, m3_camera_at,
+  m3_cam_at, m3_tilt, m3_scene_at, m3_frame_svg, m3_walk_tracks, m3_camera_dolly, m3_shot_problems,
+  m3_faces_at, m3_player, m3_frames, m3_frame_files, m3_frame_polys, m3_film_polys]
+
+record M3Bone { name: Text parent: Number pivot: D3Point }
+record M3Key { frame: Number yaw: Number pitch: Number roll: Number }
+record M3Track { bone: Number keys: M3Key[] }
+record M3Rig { bones: M3Bone[] }
+record M3Part { bone: Number mesh: D3Mesh }
+record M3Actor { rig: M3Rig parts: M3Part[] }
+record M3CamKey { frame: Number yaw: Number pitch: Number distance: Number }
+record M3Shot { actor: M3Actor tracks: M3Track[] camera: M3CamKey[] frames: Number fps: Number palette: Text width: Number height: Number }
+record M3Film { title: Text subtitle: Text shots: M3Shot[] }
+record M3Pose { yaw: Number pitch: Number roll: Number }
+
+// ------------------------------------------------------------------- geometry
+
+// A box as twelve triangles: the animator's atom. Every limb, torso and head
+// below is one of these, which keeps a figure to fewer than a hundred faces and
+// a frame cheap enough to render sixty of.
+fn m3_box(w: Number, h: Number, d: Number, hue: Number) -> D3Mesh {
+  let x = w / 2
+  let y = h / 2
+  let z = d / 2
+  let vertices: D3Point[] = [
+    {x: -x, y: -y, z: -z}, {x: x, y: -y, z: -z}, {x: x, y: y, z: -z}, {x: -x, y: y, z: -z},
+    {x: -x, y: -y, z: z}, {x: x, y: -y, z: z}, {x: x, y: y, z: z}, {x: -x, y: y, z: z}
+  ]
+  let faces: D3Face[] = [
+    {a: 4, b: 5, c: 6, hue: hue}, {a: 4, b: 6, c: 7, hue: hue},
+    {a: 1, b: 0, c: 3, hue: hue}, {a: 1, b: 3, c: 2, hue: hue},
+    {a: 0, b: 4, c: 7, hue: hue}, {a: 0, b: 7, c: 3, hue: hue},
+    {a: 5, b: 1, c: 2, hue: hue}, {a: 5, b: 2, c: 6, hue: hue},
+    {a: 7, b: 6, c: 2, hue: hue}, {a: 7, b: 2, c: 3, hue: hue},
+    {a: 0, b: 1, c: 5, hue: hue}, {a: 0, b: 5, c: 4, hue: hue}
+  ]
+  return {vertices: vertices, faces: faces}
+}
+
+fn m3_shift(mesh: D3Mesh, x: Number, y: Number, z: Number) -> D3Mesh {
+  return {vertices: for v in mesh.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: mesh.faces}
+}
+
+fn m3_part(bone: Number, mesh: D3Mesh, x: Number, y: Number, z: Number) -> M3Part {
+  return {bone: bone, mesh: m3_shift(mesh, x, y, z)}
+}
+
+// A figure standing at the origin, a little under two units tall, with seven
+// bones. The pivots are the joints: hips, spine, neck, two shoulders, two hips.
+// Rotating bone 4 swings only the left arm, because the arm's vertices are the
+// only geometry bound to it.
+fn m3_figure() -> M3Actor {
+  // Centred on the origin: a camera that looks at the origin must see the whole
+  // figure, feet to head, without a per-shot offset to remember.
+  let bones: M3Bone[] = [
+    {name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}},
+    {name: "hips", parent: 0, pivot: {x: 0, y: 0, z: 0}},
+    {name: "spine", parent: 1, pivot: {x: 0, y: 0.17, z: 0}},
+    {name: "neck", parent: 2, pivot: {x: 0, y: 0.6, z: 0}},
+    {name: "arm_l", parent: 2, pivot: {x: 0.3, y: 0.47, z: 0}},
+    {name: "arm_r", parent: 2, pivot: {x: -0.3, y: 0.47, z: 0}},
+    {name: "leg_l", parent: 1, pivot: {x: 0.14, y: -0.03, z: 0}},
+    {name: "leg_r", parent: 1, pivot: {x: -0.14, y: -0.03, z: 0}}
+  ]
+  let parts: M3Part[] = [
+    m3_part(1, m3_box(0.52, 0.26, 0.3, 1), 0, -0.02, 0),
+    m3_part(2, m3_box(0.48, 0.52, 0.26, 2), 0, 0.33, 0),
+    m3_part(3, m3_box(0.28, 0.28, 0.26, 4), 0, 0.75, 0),
+    m3_part(4, m3_box(0.15, 0.62, 0.15, 3), 0.3, 0.17, 0),
+    m3_part(5, m3_box(0.15, 0.62, 0.15, 3), -0.3, 0.17, 0),
+    m3_part(6, m3_box(0.18, 0.86, 0.19, 1), 0.14, -0.45, 0),
+    m3_part(7, m3_box(0.18, 0.86, 0.19, 1), -0.14, -0.45, 0)
+  ]
+  return {rig: {bones: bones}, parts: parts}
+}
+
+
+// A floor of triangles, bound to the root: without something to stand on a
+// figure in a void reads as a floating diagram, and the camera move has no
+// ground to move across.
+fn m3_stage(actor: M3Actor) -> M3Actor {
+  let half = 2.8
+  let y = -0.98
+  let base: D3Mesh = {
+    vertices: [
+      {x: -half, y: y, z: -half}, {x: half, y: y, z: -half}, {x: half, y: y, z: half}, {x: -half, y: y, z: half},
+      {x: -1.4, y: y, z: -1.4}, {x: 1.4, y: y, z: -1.4}, {x: 1.4, y: y, z: 1.4}, {x: -1.4, y: y, z: 1.4}
+    ],
+    faces: [
+      {a: 0, b: 1, c: 4, hue: 1}, {a: 1, b: 5, c: 4, hue: 1},
+      {a: 1, b: 2, c: 5, hue: 1}, {a: 2, b: 6, c: 5, hue: 1},
+      {a: 2, b: 3, c: 6, hue: 1}, {a: 3, b: 7, c: 6, hue: 1},
+      {a: 3, b: 0, c: 7, hue: 1}, {a: 0, b: 4, c: 7, hue: 1},
+      {a: 4, b: 5, c: 6, hue: 2}, {a: 4, b: 6, c: 7, hue: 2}
+    ]
+  }
+  return {rig: actor.rig, parts: [ {bone: 0, mesh: base} ].concat(actor.parts)}
+}
+
+fn m3_rig_problems(rig: M3Rig) -> Text[] {
+  var problems: Text[] = []
+  if rig.bones.is_empty() { return ["a rig needs at least one bone"] }
+  if rig.bones[0].parent != -1 { problems = problems.append("bone 0 is the root and must have parent -1") }
+  var i = 1
+  while i < rig.bones.length() {
+    let p = rig.bones[i].parent
+    if p < 0 or p >= i { problems = problems.append("bone " + rig.bones[i].name + " must point at a bone before it, or the chain has a loop") }
+    i = i + 1
+  }
+  return problems
+}
+
+// --------------------------------------------------------------------- posing
+
+// Take a rest-space point up the bone chain: each ancestor rotates it about its
+// own pivot. The innermost bone spins first, the root last, which is what makes
+// a wrist follow an upper arm that is already turning.
+// A bone turns in three axes: swing (about x, which is the one a limb needs so
+// it can step forward), turn (about y) and lean (about z). designs_3d's d3_rotate
+// has no x axis at all — it was built for turntables, not shoulders — so the
+// bone rotation is written here, once, and the matrices below must agree with it.
+fn m3_spin(p: D3Point, pose: M3Pose) -> D3Point {
+  let cx = pose.pitch.cos()
+  let sx = pose.pitch.sin()
+  let cy = pose.yaw.cos()
+  let sy = pose.yaw.sin()
+  let cz = pose.roll.cos()
+  let sz = pose.roll.sin()
+  let y1 = p.y * cx - p.z * sx
+  let z1 = p.y * sx + p.z * cx
+  let x2 = p.x * cy + z1 * sy
+  let z2 = -p.x * sy + z1 * cy
+  return {x: x2 * cz - y1 * sz, y: x2 * sz + y1 * cz, z: z2}
+}
+
+fn m3_skin(rig: M3Rig, poses: M3Pose[], bone: Number, q: D3Point) -> D3Point recurse 16 {
+  if bone < 0 or bone >= rig.bones.length() { return q }
+  let b = rig.bones[bone]
+  let spun = m3_spin({x: q.x - b.pivot.x, y: q.y - b.pivot.y, z: q.z - b.pivot.z}, poses[bone])
+  return m3_skin(rig, poses, b.parent, {x: b.pivot.x + spun.x, y: b.pivot.y + spun.y, z: b.pivot.z + spun.z})
+}
+
+// Smoothstep between keys: animation reads better with a hand on the lever than
+// with a straight line, and it costs one multiply.
+fn m3_ease(t: Number) -> Number { return t * t * (3 - 2 * t) }
+
+fn m3_pose_at(track: M3Track, frame: Number) -> M3Pose {
+  let keys = track.keys
+  if keys.is_empty() { return {yaw: 0, pitch: 0, roll: 0} }
+  if frame <= keys[0].frame { return {yaw: keys[0].yaw, pitch: keys[0].pitch, roll: keys[0].roll} }
+  let last = keys[keys.length() - 1]
+  if frame >= last.frame { return {yaw: last.yaw, pitch: last.pitch, roll: last.roll} }
+  var k = 0
+  while k < keys.length() - 1 and keys[k + 1].frame <= frame { k = k + 1 }
+  let from = keys[k]
+  let to = keys[k + 1]
+  let span = (to.frame - from.frame).max(0.0001)
+  let t = m3_ease((frame - from.frame) / span)
+  return {yaw: from.yaw + (to.yaw - from.yaw) * t, pitch: from.pitch + (to.pitch - from.pitch) * t, roll: from.roll + (to.roll - from.roll) * t}
+}
+
+fn m3_pose_for(shot: M3Shot, bone: Number, frame: Number) -> M3Pose {
+  for track in shot.tracks {
+    if track.bone == bone { return m3_pose_at(track, frame) }
+  }
+  return {yaw: 0, pitch: 0, roll: 0}
+}
+
+
+// -------------------------------------------------------------- the matrices
+
+// A bone chain walked per vertex is the obvious way to skin and the slow way:
+// an arm vertex climbs four ancestors, and a frame climbs that for every vertex
+// of every part. The same transform is a 3x3 rotation and a translation, so each
+// bone's transform is composed once per frame and every vertex costs one
+// multiply-add. m3_skin stays as the definition the matrices are checked against.
+record M3Mat { r: Number[] t: D3Point }
+
+fn m3_identity() -> M3Mat { return {r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: {x: 0, y: 0, z: 0}} }
+
+// a after b: rotate like a, then a's own translation last.
+fn m3_mul(a: M3Mat, b: M3Mat) -> M3Mat {
+  let r = a.r
+  let q = b.r
+  let t = b.t
+  return {
+    r: [
+      r[0] * q[0] + r[1] * q[3] + r[2] * q[6], r[0] * q[1] + r[1] * q[4] + r[2] * q[7], r[0] * q[2] + r[1] * q[5] + r[2] * q[8],
+      r[3] * q[0] + r[4] * q[3] + r[5] * q[6], r[3] * q[1] + r[4] * q[4] + r[5] * q[7], r[3] * q[2] + r[4] * q[5] + r[5] * q[8],
+      r[6] * q[0] + r[7] * q[3] + r[8] * q[6], r[6] * q[1] + r[7] * q[4] + r[8] * q[7], r[6] * q[2] + r[7] * q[5] + r[8] * q[8]
+    ],
+    t: {
+      x: r[0] * t.x + r[1] * t.y + r[2] * t.z + a.t.x,
+      y: r[3] * t.x + r[4] * t.y + r[5] * t.z + a.t.y,
+      z: r[6] * t.x + r[7] * t.y + r[8] * t.z + a.t.z
+    }
+  }
+}
+
+fn m3_apply(m: M3Mat, p: D3Point) -> D3Point {
+  let r = m.r
+  return {x: r[0] * p.x + r[1] * p.y + r[2] * p.z + m.t.x, y: r[3] * p.x + r[4] * p.y + r[5] * p.z + m.t.y, z: r[6] * p.x + r[7] * p.y + r[8] * p.z + m.t.z}
+}
+
+// The matrix of m3_spin: lean . turn . swing.
+fn m3_rotation(pose: M3Pose) -> Number[] {
+  let cx = pose.pitch.cos()
+  let sx = pose.pitch.sin()
+  let cy = pose.yaw.cos()
+  let sy = pose.yaw.sin()
+  let cz = pose.roll.cos()
+  let sz = pose.roll.sin()
+  return [
+    cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+    sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+    -sy, cy * sx, cy * cx
+  ]
+}
+
+// A bone's own transform about its pivot, before its parents move it.
+fn m3_local(bone: M3Bone, pose: M3Pose) -> M3Mat {
+  let r = m3_rotation(pose)
+  let p = bone.pivot
+  return {r: r, t: {x: p.x - (r[0] * p.x + r[1] * p.y + r[2] * p.z), y: p.y - (r[3] * p.x + r[4] * p.y + r[5] * p.z), z: p.z - (r[6] * p.x + r[7] * p.y + r[8] * p.z)}}
+}
+
+// Every bone's world transform for one frame, parents first (the rig checker
+// already guarantees a parent comes before its child).
+fn m3_matrices(rig: M3Rig, poses: M3Pose[]) -> M3Mat[] {
+  var out: M3Mat[] = []
+  for b in 0 until rig.bones.length() {
+    let local = m3_local(rig.bones[b], poses[b])
+    let parent = rig.bones[b].parent
+    out = out.append(if parent < 0 { local } else { m3_mul(out[parent], local) })
+  }
+  return out
+}
+
+fn m3_poses_at(shot: M3Shot, frame: Number) -> M3Pose[] {
+  return for b in 0 until shot.actor.rig.bones.length() { m3_pose_for(shot, b, frame) }
+}
+
+// The mesh at one frame: every part's vertices skinned, every face re-indexed
+// into the merged buffer. Face hues and the order of parts are kept, so a pose
+// changes only where the triangles are, not which triangles there are.
+fn m3_mesh_at(shot: M3Shot, frame: Number) -> D3Mesh {
+  let poses = m3_poses_at(shot, frame)
+  let matrices = m3_matrices(shot.actor.rig, poses)
+  var vertices: D3Point[] = []
+  var faces: D3Face[] = []
+  for part in shot.actor.parts {
+    let base = vertices.length()
+    for v in part.mesh.vertices {
+      vertices = vertices.append(m3_apply(matrices[part.bone], v))
+    }
+    for f in part.mesh.faces {
+      faces = faces.append({a: f.a + base, b: f.b + base, c: f.c + base, hue: f.hue})
+    }
+  }
+  return {vertices: vertices, faces: faces}
+}
+
+// --------------------------------------------------------------------- camera
+
+// Interpolate the camera track once, so the camera and the world tilt read the
+// same three keys.
+fn m3_cam_at(shot: M3Shot, frame: Number) -> M3CamKey {
+  let keys = shot.camera
+  if keys.is_empty() { return {frame: frame, yaw: 0, pitch: 0, distance: 4} }
+  if frame <= keys[0].frame { return keys[0] }
+  let last = keys[keys.length() - 1]
+  if frame >= last.frame { return last }
+  var k = 0
+  while k < keys.length() - 1 and keys[k + 1].frame <= frame { k = k + 1 }
+  let from = keys[k]
+  let to = keys[k + 1]
+  let span = (to.frame - from.frame).max(0.0001)
+  let t = m3_ease((frame - from.frame) / span)
+  return {
+    frame: frame,
+    yaw: from.yaw + (to.yaw - from.yaw) * t,
+    pitch: from.pitch + (to.pitch - from.pitch) * t,
+    distance: from.distance + (to.distance - from.distance) * t
+  }
+}
+
+// designs_3d's camera calls its horizontal orbit `pitch` and its in-frame spin
+// `yaw`, so the orbit goes there and the frame stays upright. Elevation is not a
+// camera field at all: it is the world tilted about x, applied in m3_scene_at.
+fn m3_camera_at(shot: M3Shot, frame: Number) -> D3Camera {
+  let key = m3_cam_at(shot, frame)
+  return {yaw: 0, pitch: key.yaw, roll: 0, distance: key.distance, focal: shot.width * 0.9}
+}
+
+fn m3_tilt(p: D3Point, degrees: Number) -> D3Point {
+  let c = degrees.cos()
+  let s = degrees.sin()
+  return {x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c}
+}
+
+fn m3_scene_at(shot: M3Shot, frame: Number) -> D3Scene {
+  let key = m3_cam_at(shot, frame)
+  let posed = m3_mesh_at(shot, frame)
+  let mesh = {vertices: for v in posed.vertices { m3_tilt(v, key.pitch) }, faces: posed.faces}
+  return {title: "motion", palette: shot.palette, width: shot.width, height: shot.height, camera: m3_camera_at(shot, frame), mesh: mesh, seed: 7}
+}
+
+
+// A face with a corner behind the camera projects to coordinates far outside
+// the frame, and a rasterizer fills the wedge it drags across the picture. The
+// near plane is the camera's own distance: anything at or past it is dropped,
+// which is what a renderer does instead of projecting it to infinity.
+fn m3_faces_at(shot: M3Shot, frame: Number) -> D3PaintedFace[] {
+  let scene = m3_scene_at(shot, frame)
+  let near = scene.camera.distance - 0.15
+  return for f in d3_project_faces(scene) where f.a.z < near and f.b.z < near and f.c.z < near { f }
+}
+
+// One rendered frame: the posed mesh through the camera, faces painted and
+// sorted exactly as the 3D module does it.
+fn m3_frame_svg(shot: M3Shot, frame: Number) -> Text {
+  let polygons = (for face in m3_faces_at(shot, frame) { d3_face_svg(face) }).join("")
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"{d3_palette_style(shot.palette)}\" width=\"{shot.width}\" height=\"{shot.height}\" viewBox=\"0 0 {shot.width} {shot.height}\" preserveAspectRatio=\"xMidYMid slice\"><rect width=\"100%\" height=\"100%\" fill=\"var(--bg)\"/>{polygons}</svg>"
+}
+
+// ---------------------------------------------------------------------- moves
+
+// A walk: hips bob, opposite arm and leg swing, the spine leans a touch. Two
+// steps per eight frames, so a twenty-four frame second makes three strides.
+fn m3_walk_tracks() -> M3Track[] {
+  return [
+    {bone: 1, keys: [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 4, yaw: 4, pitch: 0, roll: 0}, {frame: 8, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: -4, pitch: 0, roll: 0}, {frame: 16, yaw: 0, pitch: 0, roll: 0}]},
+    {bone: 2, keys: [{frame: 0, yaw: 0, pitch: 0, roll: -3}, {frame: 8, yaw: 0, pitch: 0, roll: 3}, {frame: 16, yaw: 0, pitch: 0, roll: -3}]},
+    {bone: 3, keys: [{frame: 0, yaw: 0, pitch: 0, roll: 2}, {frame: 8, yaw: 0, pitch: 0, roll: -2}, {frame: 16, yaw: 0, pitch: 0, roll: 2}]},
+    {bone: 4, keys: [{frame: 0, yaw: 0, pitch: 38, roll: 0}, {frame: 8, yaw: 0, pitch: -38, roll: 0}, {frame: 16, yaw: 0, pitch: 38, roll: 0}]},
+    {bone: 5, keys: [{frame: 0, yaw: 0, pitch: -38, roll: 0}, {frame: 8, yaw: 0, pitch: 38, roll: 0}, {frame: 16, yaw: 0, pitch: -38, roll: 0}]},
+    {bone: 6, keys: [{frame: 0, yaw: 0, pitch: -32, roll: 0}, {frame: 8, yaw: 0, pitch: 30, roll: 0}, {frame: 16, yaw: 0, pitch: -32, roll: 0}]},
+    {bone: 7, keys: [{frame: 0, yaw: 0, pitch: 30, roll: 0}, {frame: 8, yaw: 0, pitch: -32, roll: 0}, {frame: 16, yaw: 0, pitch: 30, roll: 0}]}
+  ]
+}
+
+// A slow orbit from three-quarter front to three-quarter back while the camera
+// pulls away: the move that makes a walk read as a shot instead of a test.
+fn m3_camera_dolly(frames: Number) -> M3CamKey[] {
+  return [
+    {frame: 0, yaw: -28, pitch: 8, distance: 3.6},
+    {frame: frames / 2, yaw: 0, pitch: 4, distance: 4.4},
+    {frame: frames, yaw: 26, pitch: 6, distance: 5.2}
+  ]
+}
+
+fn m3_shot_problems(shot: M3Shot) -> Text[] {
+  var problems = m3_rig_problems(shot.actor.rig)
+  if shot.frames < 2 { problems = problems.append("a shot needs at least two frames") }
+  if shot.fps < 1 or shot.fps > 60 { problems = problems.append("frame rate must be 1 to 60") }
+  if shot.width < 160 or shot.height < 120 { problems = problems.append("the canvas must be at least 160 by 120") }
+  if names_palette_missing(shot.palette) { problems = problems.append("palette " + shot.palette + " is not one of " + palette_names().join(", ")) }
+  for track in shot.tracks {
+    if track.bone < 0 or track.bone >= shot.actor.rig.bones.length() { problems = problems.append("a track points at a bone the rig does not have") }
+  }
+  return problems
+}
+
+fn names_palette_missing(name: Text) -> Bool { return not palette_names().contains(name) }
+
+fn m3_frames(film: M3Film) -> Number { return (for s in film.shots { s.frames }).sum() }
+
+fn m3_frame_files(film: M3Film) -> Text[] {
+  var out: Text[] = []
+  for shot in film.shots {
+    for f in 0 until shot.frames { out = out.append(m3_frame_svg(shot, f)) }
+  }
+  return out
+}
+
+// Projected triangles for a rasterizer. The player paints SVG in the browser,
+// but video needs pixels, and this machine has no SVG decoder — so the same
+// sorted, shaded faces come out as numbers: x,y per corner, shade and hue. The
+// consumer only fills them, in order, and cannot disagree with the picture.
+fn m3_frame_polys(shot: M3Shot, frame: Number) -> Text {
+  return "[" + (for f in m3_faces_at(shot, frame) {
+    "[" + f.a.x.round().to_text() + "," + f.a.y.round().to_text()
+    + "," + f.b.x.round().to_text() + "," + f.b.y.round().to_text()
+    + "," + f.c.x.round().to_text() + "," + f.c.y.round().to_text()
+    + "," + f.shade.to_text() + "," + f.hue.to_text() + "]"
+  }).join(",") + "]"
+}
+
+// The whole film as one raster sheet: palette, size, frame rate, then frames of
+// triangles. `rasterize.py` beside the sample turns this into PNGs.
+fn m3_film_polys(film: M3Film) -> Text {
+  let first = film.shots[0]
+  let palette = palette_named(first.palette)
+  var frames = ""
+  for shot in film.shots {
+    for f in 0 until shot.frames {
+      frames = frames + (if frames == "" { "" } else { "," }) + m3_frame_polys(shot, f)
+    }
+  }
+  return "{\"width\":" + f"{first.width}" + ",\"height\":" + f"{first.height}" + ",\"fps\":" + f"{first.fps}"
+    + ",\"bg\":\"" + palette.bg + "\",\"hues\":[" + (for h in palette.hues { "\"" + h + "\"" }).join(",") + "]"
+    + ",\"frames\":[" + frames + "]}"
+}
+
+// --------------------------------------------------------------- the player
+
+fn m3_json(t: Text) -> Text {
+  return t.replace("\\", "").replace("\"", "'").replace("\n", " ")
+}
+
+// Every frame is rendered in Kosika before the page is built: the browser only
+// plays back a list, so what is watched is exactly what a rasterizer would get.
+fn m3_player(film: M3Film) -> Text {
+  var shots = ""
+  for shot in film.shots {
+    var frames = ""
+    for f in 0 until shot.frames {
+      frames = frames + (if f == 0 { "" } else { "," }) + "\"" + m3_json(m3_frame_svg(shot, f)) + "\""
+    }
+    shots = shots + (if shots == "" { "" } else { "," }) + "{\"fps\":" + f"{shot.fps}" + ",\"frames\":[" + frames + "]}"
+  }
+  let total = m3_frames(film)
+  return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>" + m3_json(film.title) + "</title><style>"
+    + "html,body{margin:0;background:#07080c;color:#e8ecf3;font:15px/1.5 ui-sans-serif,system-ui,'Segoe UI',sans-serif;overflow:hidden}"
+    + "#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}"
+    + "#stage{position:relative;width:min(96vw,1280px);aspect-ratio:4/3;background:#000;border:1px solid #151b26;box-shadow:0 30px 120px rgba(0,0,0,.85)}"
+    + "#stage svg{width:100%;height:100%;display:block}"
+    + "#bar{width:min(96vw,1280px);display:flex;align-items:center;gap:12px;font-size:12px;color:#8e99ab}"
+    + "#scrub{flex:1;accent-color:#e5b567}"
+    + "button{background:none;border:1px solid #2a3446;color:#cfd7e3;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}"
+    + "h1{margin:0;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#6d7787;font-weight:500}"
+    + "</style></head><body><div id='wrap'><h1>" + m3_json(film.title) + "</h1><div id='stage'></div>"
+    + "<div id='bar'><button id='play'>Pause</button><input id='scrub' type='range' min='0' max='" + f"{total - 1}" + "' value='0' step='1'><span id='clock'>0 / " + f"{total}" + "</span></div></div><script>"
+    + "const SHOTS=[" + shots + "];"
+    + "const stage=document.getElementById('stage'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),play=document.getElementById('play');"
+    + "let si=0,fi=0,acc=0,last=0,playing=true,offset=0;"
+    + "const starts=[];let n=0;for(const s of SHOTS){starts.push(n);n+=s.frames.length;}"
+    + "function draw(){stage.innerHTML=SHOTS[si].frames[fi];scrub.value=offset;clock.textContent=offset+' / '+n;}"
+    + "function tick(now){if(!last)last=now;const dt=(now-last)/1000;last=now;if(playing){acc+=dt;const step=1/SHOTS[si].fps;while(acc>=step){acc-=step;fi+=1;offset+=1;if(fi>=SHOTS[si].frames.length){si=(si+1)%SHOTS.length;fi=0;offset=0;}draw();}}requestAnimationFrame(tick);}"
+    + "play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play';last=0;};"
+    + "scrub.oninput=()=>{const want=+scrub.value;offset=want;let k=0;while(k<SHOTS.length-1&&want>=starts[k+1])k++;si=k;fi=want-starts[k];playing=false;play.textContent='Play';draw();};"
+    + "document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();play.onclick();}});"
+    + "draw();requestAnimationFrame(tick);"
+    + "</script></body></html>"
+}
+
+// ---------------------------------------------------------------------- tests
+
+test "a box is eight vertices and twelve triangles" {
+  mesh = m3_box(1, 2, 3, 2)
+  expect mesh.vertices.length() == 8
+  expect mesh.faces.length() == 12
+  expect mesh.vertices[6].y == 1
+}
+
+test "the figure's rig is a chain of joints" {
+  actor = m3_figure()
+  expect actor.rig.bones.length() == 8
+  expect m3_rig_problems(actor.rig).is_empty()
+  expect actor.rig.bones[3].parent == 2
+  expect actor.parts.length() == 7
+}
+
+test "a loop in the chain is refused by name" {
+  actor = m3_figure()
+  broken = {..actor.rig, bones: [{name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}}, {name: "arm", parent: 5, pivot: {x: 0, y: 1, z: 0}}]}
+  expect m3_rig_problems(broken)[0].starts_with("bone arm must point at a bone before it")
+}
+
+test "rest pose leaves every vertex where the mesh put it" {
+  actor = m3_figure()
+  rest: M3Pose[] = for b in 0 until actor.rig.bones.length() { {yaw: 0, pitch: 0, roll: 0} }
+  v: D3Point = {x: 0.3, y: 1.12, z: 0}
+  spun = m3_skin(actor.rig, rest, 4, v)
+  expect spun.x == v.x and spun.y == v.y and spun.z == v.z
+}
+
+test "turning a shoulder moves the arm and not the leg" {
+  actor = m3_figure()
+  rest: M3Pose[] = for b in 0 until actor.rig.bones.length() { {yaw: 0, pitch: 0, roll: 0} }
+  posed: M3Pose[] = for b in 0 until actor.rig.bones.length() { if b == 4 { {yaw: 0, pitch: 70, roll: 0} } else { {yaw: 0, pitch: 0, roll: 0} } }
+  shoulder = actor.rig.bones[4].pivot
+  hand: D3Point = {x: shoulder.x, y: shoulder.y - 0.31, z: 0}
+  leg: D3Point = {x: 0.14, y: -0.6, z: 0}
+  expect (m3_skin(actor.rig, posed, 4, hand).z - m3_skin(actor.rig, rest, 4, hand).z).abs() > 0.05
+  expect m3_skin(actor.rig, posed, 6, leg) == m3_skin(actor.rig, rest, 6, leg)
+  expect m3_skin(actor.rig, posed, 4, shoulder).x == shoulder.x
+}
+
+test "keys ease between poses and hold at the ends" {
+  track: M3Track = {bone: 4, keys: [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 8, yaw: 0, pitch: 40, roll: 0}]}
+  expect m3_pose_at(track, 0).pitch == 0
+  expect m3_pose_at(track, 8).pitch == 40
+  expect m3_pose_at(track, 60).pitch == 40
+  mid = m3_pose_at(track, 4)
+  expect mid.pitch > 15 and mid.pitch < 25
+}
+
+test "a posed mesh keeps its face count, so the clock only moves triangles" {
+  actor = m3_figure()
+  shot: M3Shot = {actor: actor, tracks: m3_walk_tracks(), camera: m3_camera_dolly(16), frames: 16, fps: 24, palette: "chalk", width: 640, height: 480}
+  expect m3_shot_problems(shot).is_empty()
+  rest = m3_mesh_at(shot, 0)
+  walk = m3_mesh_at(shot, 8)
+  expect rest.faces.length() == walk.faces.length()
+  expect rest.vertices.length() == walk.vertices.length()
+  expect rest.vertices[0] != walk.vertices[0] or rest.vertices[12] != walk.vertices[12]
+}
+
+test "a frame is an SVG of painted triangles" {
+  actor = m3_figure()
+  shot: M3Shot = {actor: actor, tracks: m3_walk_tracks(), camera: m3_camera_dolly(16), frames: 16, fps: 24, palette: "chalk", width: 640, height: 480}
+  svg = m3_frame_svg(shot, 4)
+  expect svg.contains("<polygon")
+  expect svg.contains("viewBox=\"0 0 640 480\"")
+  expect svg.contains("--bg:")
+}
+
+test "the player carries every frame of every shot" {
+  actor = m3_figure()
+  shot: M3Shot = {actor: actor, tracks: m3_walk_tracks(), camera: m3_camera_dolly(4), frames: 4, fps: 12, palette: "chalk", width: 320, height: 240}
+  film: M3Film = {title: "Walk", subtitle: "", shots: [shot, shot]}
+  page = m3_player(film)
+  expect m3_frames(film) == 8
+  expect m3_frame_files(film).length() == 8
+  expect page.contains("\"fps\":12")
+  // the shots go into a JS array: without the brackets the whole player is a
+  // syntax error and the page shows nothing at all
+  expect page.contains("const SHOTS=[{")
+}
+
+test "projected triangles come out as numbers a rasterizer can fill" {
+  actor = m3_figure()
+  shot: M3Shot = {actor: actor, tracks: m3_walk_tracks(), camera: m3_camera_dolly(8), frames: 8, fps: 12, palette: "chalk", width: 320, height: 240}
+  polys = m3_frame_polys(shot, 2)
+  expect polys.starts_with("[[")
+  expect polys.contains(",3]")
+  film: M3Film = {title: "Walk", subtitle: "", shots: [shot]}
+  sheet = m3_film_polys(film)
+  expect sheet.contains("\"fps\":12")
+  expect sheet.contains("\"width\":320")
+  expect sheet.contains("\"hues\":[")
+}
+
+test "the bone matrices agree with walking the chain point by point" {
+  actor = m3_figure()
+  poses: M3Pose[] = for b in 0 until actor.rig.bones.length() {
+    if b == 4 { {yaw: 35, pitch: 20, roll: 10} } else if b == 2 { {yaw: -12, pitch: 8, roll: 0} } else { {yaw: 0, pitch: 0, roll: 0} }
+  }
+  mats = m3_matrices(actor.rig, poses)
+  hand: D3Point = {x: 0.3, y: 0.81, z: 0.05}
+  walked = m3_skin(actor.rig, poses, 4, hand)
+  matrix = m3_apply(mats[4], hand)
+  expect (walked.x - matrix.x).abs() < 0.001 and (walked.y - matrix.y).abs() < 0.001 and (walked.z - matrix.z).abs() < 0.001
+}
+
+test "a frame costs matrices once, not a chain per vertex" {
+  actor = m3_figure()
+  shot: M3Shot = {actor: actor, tracks: m3_walk_tracks(), camera: m3_camera_dolly(4), frames: 4, fps: 12, palette: "chalk", width: 320, height: 240}
+  mesh = m3_mesh_at(shot, 2)
+  expect mesh.vertices.length() == 56
+  expect m3_matrices(actor.rig, m3_poses_at(shot, 2)).length() == 8
+}

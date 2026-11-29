@@ -6,7 +6,7 @@
 
 import "designs_palette.kos"
 
-export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for]
+export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_particle_layer, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for, d3_face_svg, d3_palette_style]
 
 record D3Point { x: Number y: Number z: Number }
 record D3Screen { x: Number y: Number z: Number viewx: Number viewy: Number }
@@ -98,6 +98,13 @@ fn d3_noise(seed: Number, i: Number) -> Number {
   return v - v.floor()
 }
 
+// A particle field is drawn under one opacity layer: the whole field can fade
+// and take a colour in one place, while each star keeps its own small variation
+// inside it. Pass any SVG for inner; the colour reaches it as currentColor.
+fn d3_particle_layer(inner: Text, opacity: Number, colour: Text) -> Text {
+  return f"<g class=\"d3-particles\" opacity=\"{d3_n(opacity)}\" style=\"color:{colour}\">{inner}</g>"
+}
+
 fn d3_stars(scene: D3Scene) -> Text {
   var out: Text[] = []
   for k in 0 until 92 {
@@ -105,9 +112,9 @@ fn d3_stars(scene: D3Scene) -> Text {
     let y = (d3_noise(scene.seed, k * 2 + 2) * scene.height).floor()
     let radius = 0.6 + d3_noise(scene.seed, k + 157) * 1.1
     let opacity = 0.12 + d3_noise(scene.seed, k + 311) * 0.28
-    out = out.append(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"{d3_n(radius)}\" fill=\"var(--line)\" opacity=\"{d3_n(opacity)}\"/>")
+    out = out.append(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"{d3_n(radius)}\" fill=\"currentColor\" opacity=\"{d3_n(opacity)}\"/>")
   }
-  return out.join("")
+  return d3_particle_layer(out.join(""), 0.8, "var(--line)")
 }
 
 fn d3_palette_style(name: Text) -> Text {
@@ -135,7 +142,7 @@ fn d3_viewer(scene: D3Scene) -> Text {
   let hues = "[" + (for c in palette.hues { "'" + c + "'" }).join(",") + "]"
   let controls = "<div class='d3-view-controls'><span class='d3-hint'>Drag to orbit · scroll or pinch to zoom</span><button type='button' data-spin>Auto orbit</button><button type='button' data-reset>Reset view</button></div>"
   let canvas = "<div class='d3-live' role='group' aria-label='Interactive 3D scene'><canvas class='d3-canvas' width='" + scene.width.to_text() + "' height='" + scene.height.to_text() + "' tabindex='0' aria-label='3D artwork. Drag to orbit, scroll to zoom, use arrow keys to move.'></canvas>" + controls + "</div>"
-  let begin = "<script>(()=>{const root=document.currentScript.previousElementSibling,canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');if(!ctx)return;const V=" + d3_vertices_data(scene) + ",F=" + d3_faces_data(scene) + ",H=" + hues + ",W=" + scene.width.to_text() + ",T=" + scene.height.to_text() + ",seed=" + scene.seed.to_text() + ",bg='" + palette.bg + "',line='" + palette.line + "',accent='" + palette.accent + "';const home={yaw:" + scene.camera.yaw.to_text() + ",pitch:" + scene.camera.pitch.to_text() + ",roll:" + scene.camera.roll.to_text() + ",distance:" + scene.camera.distance.to_text() + ",focal:" + scene.camera.focal.to_text() + "};let cam={...home},drag=null,auto=false,last=0;const buttonSpin=root.querySelector('[data-spin]');function channels(c){return [parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]}function rgba(c,a){const x=channels(c);return 'rgba('+x[0]+','+x[1]+','+x[2]+','+a+')'}function mix(a,b,p){const x=channels(a),y=channels(b),n=p/100;return 'rgb('+Math.round(x[0]*n+y[0]*(1-n))+','+Math.round(x[1]*n+y[1]*(1-n))+','+Math.round(x[2]*n+y[2]*(1-n))+')'}function rotate(v){const r=cam.roll*Math.PI/180,pr=cam.pitch*Math.PI/180,y=cam.yaw*Math.PI/180,cr=Math.cos(r),sr=Math.sin(r),cp=Math.cos(pr),sp=Math.sin(pr),cy=Math.cos(y),sy=Math.sin(y),x1=v[0]*cr-v[1]*sr,y1=v[0]*sr+v[1]*cr,x2=x1*cp+v[2]*sp,z2=-x1*sp+v[2]*cp;return [x2*cy-y1*sy,x2*sy+y1*cy,z2]}function project(v){const z=Math.max(.1,cam.distance-v[2]),s=home.focal/z;return [W/2+v[0]*s,T/2-v[1]*s,v[2],v[0],v[1]]}function noise(i){const n=Math.sin((i+1)*12.9898+seed*78.233)*43758.5453;return n-Math.floor(n)}function fit(){const box=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}ctx.setTransform(w/W,0,0,h/T,0,0)}function draw(){fit();ctx.clearRect(0,0,W,T);ctx.fillStyle=bg;ctx.fillRect(0,0,W,T);const halo=ctx.createRadialGradient(W/2,T/2,2,W/2,T/2,Math.max(W,T)*.48);halo.addColorStop(0,rgba(accent,.2));halo.addColorStop(1,rgba(bg,0));ctx.fillStyle=halo;ctx.fillRect(0,0,W,T);for(let i=0;i<92;i++){const x=noise(i*2)*W,y=noise(i*2+1)*T,r=.6+noise(i+157)*1.1;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=rgba(line,.12+noise(i+311)*.28);ctx.fill()}const points=V.map(v=>project(rotate(v))),lamp=[-.3,.5,.8],triangles=F.map(f=>{const a=points[f[0]],b=points[f[1]],c=points[f[2]],u=[b[3]-a[3],b[4]-a[4],b[2]-a[2]],v=[c[3]-a[3],c[4]-a[4],c[2]-a[2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],size=Math.max(.0001,Math.hypot(n[0],n[1],n[2])),light=Math.min(1,Math.abs((n[0]*lamp[0]+n[1]*lamp[1]+n[2]*lamp[2])/size));return {a,b,c,z:(a[2]+b[2]+c[2])/3,h:f[3],shade:Math.floor(38+light*62)}});triangles.sort((a,b)=>a.z-b.z);for(const q of triangles){ctx.beginPath();ctx.moveTo(q.a[0],q.a[1]);ctx.lineTo(q.b[0],q.b[1]);ctx.lineTo(q.c[0],q.c[1]);ctx.closePath();ctx.fillStyle=mix(H[q.h],bg,q.shade);ctx.fill();ctx.strokeStyle=rgba(line,.24);ctx.lineWidth=.7;ctx.stroke()}}function animate(now){if(!auto)return;if(last)cam.yaw+=(now-last)*.012;last=now;draw();requestAnimationFrame(animate)}canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);canvas.focus();auto=false;buttonSpin.textContent='Auto orbit'});canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];cam.yaw+=dx*.55;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+dy*.45));draw()});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();cam.distance=Math.max(2.5,Math.min(10,cam.distance+e.deltaY*.006));draw()},{passive:false});canvas.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')cam.yaw-=5;else if(k==='arrowright'||k==='d')cam.yaw+=5;else if(k==='arrowup'||k==='w')cam.pitch=Math.max(-85,cam.pitch-5);else if(k==='arrowdown'||k==='s')cam.pitch=Math.min(85,cam.pitch+5);else if(k==='+'||k==='=')cam.distance=Math.max(2.5,cam.distance-.2);else if(k==='-')cam.distance=Math.min(10,cam.distance+.2);else return;e.preventDefault();draw()});buttonSpin.addEventListener('click',()=>{auto=!auto;buttonSpin.textContent=auto?'Pause orbit':'Auto orbit';last=0;if(auto)requestAnimationFrame(animate)});root.querySelector('[data-reset]').addEventListener('click',()=>{cam={...home};draw()});window.addEventListener('resize',draw);draw()})();</script>"
+  let begin = "<script>(()=>{const root=document.currentScript.previousElementSibling,canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');if(!ctx)return;const V=" + d3_vertices_data(scene) + ",F=" + d3_faces_data(scene) + ",H=" + hues + ",W=" + scene.width.to_text() + ",T=" + scene.height.to_text() + ",seed=" + scene.seed.to_text() + ",bg='" + palette.bg + "',line='" + palette.line + "',accent='" + palette.accent + "';const home={yaw:" + scene.camera.yaw.to_text() + ",pitch:" + scene.camera.pitch.to_text() + ",roll:" + scene.camera.roll.to_text() + ",distance:" + scene.camera.distance.to_text() + ",focal:" + scene.camera.focal.to_text() + "};let cam={...home},drag=null,auto=false,last=0;const buttonSpin=root.querySelector('[data-spin]');function channels(c){return [parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]}function rgba(c,a){const x=channels(c);return 'rgba('+x[0]+','+x[1]+','+x[2]+','+a+')'}function mix(a,b,p){const x=channels(a),y=channels(b),n=p/100;return 'rgb('+Math.round(x[0]*n+y[0]*(1-n))+','+Math.round(x[1]*n+y[1]*(1-n))+','+Math.round(x[2]*n+y[2]*(1-n))+')'}function rotate(v){const r=cam.roll*Math.PI/180,pr=cam.pitch*Math.PI/180,y=cam.yaw*Math.PI/180,cr=Math.cos(r),sr=Math.sin(r),cp=Math.cos(pr),sp=Math.sin(pr),cy=Math.cos(y),sy=Math.sin(y),x1=v[0]*cr-v[1]*sr,y1=v[0]*sr+v[1]*cr,x2=x1*cp+v[2]*sp,z2=-x1*sp+v[2]*cp;return [x2*cy-y1*sy,x2*sy+y1*cy,z2]}function project(v){const z=Math.max(.1,cam.distance-v[2]),s=home.focal/z;return [W/2+v[0]*s,T/2-v[1]*s,v[2],v[0],v[1]]}function noise(i){const n=Math.sin((i+1)*12.9898+seed*78.233)*43758.5453;return n-Math.floor(n)}function fit(){const box=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}ctx.setTransform(w/W,0,0,h/T,0,0)}function draw(){fit();ctx.clearRect(0,0,W,T);ctx.fillStyle=bg;ctx.fillRect(0,0,W,T);const halo=ctx.createRadialGradient(W/2,T/2,2,W/2,T/2,Math.max(W,T)*.48);halo.addColorStop(0,rgba(accent,.2));halo.addColorStop(1,rgba(bg,0));ctx.fillStyle=halo;ctx.fillRect(0,0,W,T);ctx.globalAlpha=.8;for(let i=0;i<92;i++){const x=noise(i*2)*W,y=noise(i*2+1)*T,r=.6+noise(i+157)*1.1;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=rgba(line,.12+noise(i+311)*.28);ctx.fill()}ctx.globalAlpha=1;const points=V.map(v=>project(rotate(v))),lamp=[-.3,.5,.8],triangles=F.map(f=>{const a=points[f[0]],b=points[f[1]],c=points[f[2]],u=[b[3]-a[3],b[4]-a[4],b[2]-a[2]],v=[c[3]-a[3],c[4]-a[4],c[2]-a[2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],size=Math.max(.0001,Math.hypot(n[0],n[1],n[2])),light=Math.min(1,Math.abs((n[0]*lamp[0]+n[1]*lamp[1]+n[2]*lamp[2])/size));return {a,b,c,z:(a[2]+b[2]+c[2])/3,h:f[3],shade:Math.floor(38+light*62)}});triangles.sort((a,b)=>a.z-b.z);for(const q of triangles){ctx.beginPath();ctx.moveTo(q.a[0],q.a[1]);ctx.lineTo(q.b[0],q.b[1]);ctx.lineTo(q.c[0],q.c[1]);ctx.closePath();ctx.fillStyle=mix(H[q.h],bg,q.shade);ctx.fill();ctx.strokeStyle=rgba(line,.24);ctx.lineWidth=.7;ctx.stroke()}}function animate(now){if(!auto)return;if(last)cam.yaw+=(now-last)*.012;last=now;draw();requestAnimationFrame(animate)}canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);canvas.focus();auto=false;buttonSpin.textContent='Auto orbit'});canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];cam.yaw+=dx*.55;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+dy*.45));draw()});canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();cam.distance=Math.max(2.5,Math.min(10,cam.distance+e.deltaY*.006));draw()},{passive:false});canvas.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')cam.yaw-=5;else if(k==='arrowright'||k==='d')cam.yaw+=5;else if(k==='arrowup'||k==='w')cam.pitch=Math.max(-85,cam.pitch-5);else if(k==='arrowdown'||k==='s')cam.pitch=Math.min(85,cam.pitch+5);else if(k==='+'||k==='=')cam.distance=Math.max(2.5,cam.distance-.2);else if(k==='-')cam.distance=Math.min(10,cam.distance+.2);else return;e.preventDefault();draw()});buttonSpin.addEventListener('click',()=>{auto=!auto;buttonSpin.textContent=auto?'Pause orbit':'Auto orbit';last=0;if(auto)requestAnimationFrame(animate)});root.querySelector('[data-reset]').addEventListener('click',()=>{cam={...home};draw()});window.addEventListener('resize',draw);draw()})();</script>"
   return canvas + begin
 }
 
@@ -241,7 +248,7 @@ fn d3_orrery_scene() -> D3Scene {
   let mesh = d3_merge(rings, d3_sphere_mesh(0.36, 12, 10, 1))
   return {
     title: "Abyssal Orrery",
-    palette: "aurora",
+    palette: "chalk",
     width: 1100,
     height: 680,
     camera: {yaw: 33, pitch: -24, roll: 6, distance: 5.4, focal: 760},
@@ -273,10 +280,10 @@ fn d3_scene_for(text: Text, palette: Text) -> D3Scene {
 }
 
 fn d3_render(scene: D3Scene) -> D3Art {
-  let safe = if palette_names().contains(scene.palette) { scene } else { {..scene, palette: "dark_matter"} }
+  let safe = if palette_names().contains(scene.palette) { scene } else { {..scene, palette: "chalk"} }
   let svg = d3_svg(safe)
   let page = d3_page(safe, svg)
-  let problems = d3_scene_problems(scene).concat(palette_problems(palette_named(if palette_names().contains(scene.palette) { scene.palette } else { "dark_matter" })))
+  let problems = d3_scene_problems(scene).concat(palette_problems(palette_named(if palette_names().contains(scene.palette) { scene.palette } else { "chalk" })))
   return {title: safe.title, palette: safe.palette, svg: svg, page: page, problems: problems, faces: safe.mesh.faces.length()}
 }
 
@@ -304,7 +311,7 @@ test "the Orrery builds a shaded, palette-backed mesh" {
   expect scene.mesh.faces.length() > 1500
   expect art.svg.contains("<polygon")
   expect art.svg.contains("color-mix(in srgb,var(--h")
-  expect art.svg.contains("--bg:#050b14")
+  expect art.svg.contains("--bg:" + palette_named(scene.palette).bg)
   expect art.problems.is_empty()
 }
 
@@ -314,18 +321,31 @@ test "the rotated Orrery occupies a useful part of its canvas" {
 }
 
 test "the 3D scene picker chooses a celestial mesh or a volumetric sculpture" {
-  orbit = d3_scene_for("a 3d sculpture of planets in orbit", "aurora")
-  bloom = d3_scene_for("a 3d sculptural bloom", "forest")
+  orbit = d3_scene_for("a 3d sculpture of planets in orbit", "chalk")
+  bloom = d3_scene_for("a 3d sculptural bloom", "signal")
   expect orbit.title == "Abyssal Orrery"
-  expect orbit.palette == "aurora"
+  expect orbit.palette == "chalk"
   expect bloom.title == "Vesper Bloom"
-  expect bloom.palette == "forest"
+  expect bloom.palette == "signal"
   expect bloom.mesh.faces.length() > 1500
   expect bloom.seed != orbit.seed
 }
 
+test "the particle field sits under one opacity layer, so it fades and tints together" {
+  scene = d3_orrery_scene()
+  stars = d3_stars(scene)
+  expect stars.contains("<g class=\"d3-particles\" opacity=\"0.8\" style=\"color:var(--line)\">")
+  expect stars.contains("fill=\"currentColor\"")
+  expect not stars.contains("fill=\"var(--line)\"")
+  // The live 3D design draws in a canvas, not SVG: the same layer has to be
+  // applied there too, or the design page shows no group fade at all.
+  viewer = d3_viewer(scene)
+  expect viewer.contains("ctx.globalAlpha=.8")
+  expect viewer.contains("ctx.globalAlpha=1")
+}
+
 test "the Canvas viewer supplies pointer, wheel and touch-friendly camera controls" {
-  scene = d3_scene_for("a 3d sculptural bloom", "aurora")
+  scene = d3_scene_for("a 3d sculptural bloom", "chalk")
   viewer = d3_viewer(scene)
   expect viewer.contains("<canvas")
   expect viewer.contains("pointerdown")
