@@ -1,0 +1,299 @@
+// Kosika Software: scenes for 3D animation, written in Kosika.
+//
+// Kosika describes a shot and checks it; a GPU viewport draws it. A scene
+// is plain data an agent can write and a person can read:
+//
+//   parts    a character's body: ellipsoids hung on joints (a skeleton)
+//   tracks   how one joint turns, or where the body is, over time (keys)
+//   camera   where the camera is and what it looks at, over time
+//   props    the world around: floor, moon, stars, a comet, a scarf
+//   beats    what happens when, in words, so a shot list can be checked
+//
+//   import "std/software.kos"
+//
+//   sw_figure()                         the standard rigged figure
+//   sw_walk(0.3, 4.6, -5, 0)            a walk from z = -5 to z = 0
+//   sw_look_up(5.2, 6.8, 34)            the head and chest lift to look up
+//   sw_scene(...)                       a whole shot, keys put in time order
+//   sw_problems(scene)                  what is wrong with it, said plainly
+//   sw_foot_lowest(scene, 24)           the lowest a foot goes, in metres
+//
+// Units are metres, seconds and degrees. y is up and the figure faces +z.
+// A joint's turn is about its own x (nod, swing forward and back), y (twist)
+// and z (lean sideways), applied x, then y, then z. A negative x turn swings
+// a limb forward. "root" tracks px, py, pz move the whole figure.
+//
+// Nothing here draws a pixel: the viewport in software/player.html reads
+// the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
+// modules share one namespace.
+
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length]
+
+// joint: where this part turns, in its parent's frame.
+// centre: the middle of its ellipsoid, from its own joint. radii: its size.
+record SwPart { name: Text parent: Text joint: Number[] centre: Number[] radii: Number[] }
+record SwKey { t: Number v: Number }
+// axis: "x", "y" or "z" for a joint's turn; "px", "py", "pz" for root place.
+record SwTrack { part: Text axis: Text keys: SwKey[] }
+record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
+// kind: "floor", "moon", "stars", "comet", "scarf". at: where; size: how big;
+// t0..t1: when it is there (comet: when it crosses the sky).
+record SwProp { kind: Text at: Number[] size: Number t0: Number t1: Number }
+record SwBeat { t: Number what: Text }
+record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPart[] tracks: SwTrack[] camera: SwCamKey[] props: SwProp[] beats: SwBeat[] }
+
+// ---------------------------------------------------------------- the figure
+
+fn sw_p(name: Text, parent: Text, joint: Number[], centre: Number[], radii: Number[]) -> SwPart {
+  return {name: name, parent: parent, joint: joint, centre: centre, radii: radii}
+}
+
+// A figure about 1.7 m tall, hips 0.95 m above the floor. Thigh and shin
+// are each 0.45 m, so a straight leg reaches the floor.
+fn sw_figure() -> SwPart[] {
+  return [
+    sw_p("root", "", [0, 0.95, 0], [0, 0.04, 0], [0.16, 0.1, 0.11]),
+    sw_p("chest", "root", [0, 0.1, 0], [0, 0.22, 0], [0.19, 0.24, 0.12]),
+    sw_p("head", "chest", [0, 0.5, 0], [0, 0.13, 0.01], [0.105, 0.13, 0.115]),
+    sw_p("arm_l", "chest", [0.235, 0.42, 0], [0, -0.15, 0], [0.048, 0.17, 0.048]),
+    sw_p("fore_l", "arm_l", [0, -0.31, 0], [0, -0.14, 0], [0.042, 0.15, 0.042]),
+    sw_p("arm_r", "chest", [-0.235, 0.42, 0], [0, -0.15, 0], [0.048, 0.17, 0.048]),
+    sw_p("fore_r", "arm_r", [0, -0.31, 0], [0, -0.14, 0], [0.042, 0.15, 0.042]),
+    sw_p("thigh_l", "root", [0.095, -0.02, 0], [0, -0.22, 0], [0.068, 0.235, 0.068]),
+    sw_p("shin_l", "thigh_l", [0, -0.45, 0], [0, -0.22, 0], [0.052, 0.235, 0.052]),
+    sw_p("foot_l", "shin_l", [0, -0.45, 0], [0, 0, 0.06], [0.045, 0.03, 0.11]),
+    sw_p("thigh_r", "root", [-0.095, -0.02, 0], [0, -0.22, 0], [0.068, 0.235, 0.068]),
+    sw_p("shin_r", "thigh_r", [0, -0.45, 0], [0, -0.22, 0], [0.052, 0.235, 0.052]),
+    sw_p("foot_r", "shin_r", [0, -0.45, 0], [0, 0, 0.06], [0.045, 0.03, 0.11])
+  ]
+}
+
+fn sw_part_names(parts: SwPart[]) -> Text[] { return for p in parts { p.name } }
+
+// Thigh plus shin, from hip joint to ankle.
+fn sw_leg_length() -> Number { return 0.9 }
+
+// ---------------------------------------------------------------- keys
+
+fn sw_key(t: Number, v: Number) -> SwKey { return {t: t, v: v} }
+fn sw_track(part: Text, axis: Text, keys: SwKey[]) -> SwTrack { return {part: part, axis: axis, keys: keys} }
+
+fn sw_smooth(x: Number) -> Number {
+  let u = x.max(0).min(1)
+  return u * u * (3 - 2 * u)
+}
+
+// A walk along z from z0 to z1 between t0 and t1, keyed 12 times a second.
+// The stride comes from the leg so the feet do not skate: each step covers
+// 2 * leg * sin(swing). Each leg is half a cycle behind the other. A leg
+// bends its knee only while it is behind the body and swinging forward (a
+// bent knee in front would push the foot into the floor), and the hips sit
+// exactly as high as the straight leg reaches, so the standing foot stays
+// on the floor. The swing eases in over the
+// first 0.4 s and out over the last 0.6 s, so the figure starts and stops
+// on two feet.
+fn sw_walk(t0: Number, t1: Number, z0: Number, z1: Number) -> SwTrack[] {
+  let swing = 24
+  let step = 2 * sw_leg_length() * swing.sin()
+  let steps = ((z1 - z0).abs() / step).max(1)
+  let n = ((t1 - t0) * 12).round().max(2)
+  var legs: SwKey[][] = [[], [], [], [], [], [], [], [], [], []]
+  var twist: SwKey[] = []
+  var bob: SwKey[] = []
+  var along: SwKey[] = []
+  for i in 0 until n + 1 {
+    let u = i / n
+    let t = t0 + (t1 - t0) * u
+    let p = 180 * steps * u
+    let amp = sw_smooth((t - t0) / 0.4) * sw_smooth((t1 - t) / 0.6)
+    var j = 0
+    for q in [p, p + 180] {
+      let thigh = -swing * q.sin() * amp
+      let shin = if q.cos() > 0 and q.sin() < 0 { 100 * -q.sin() * q.cos() * amp } else { 0 }
+      legs[j] = legs[j].append(sw_key(t, thigh))
+      legs[j + 1] = legs[j + 1].append(sw_key(t, shin))
+      legs[j + 2] = legs[j + 2].append(sw_key(t, -0.7 * (thigh + shin)))
+      legs[j + 3] = legs[j + 3].append(sw_key(t, -0.8 * thigh))
+      legs[j + 4] = legs[j + 4].append(sw_key(t, (-12 - 0.4 * thigh) * amp))
+      j = j + 5
+    }
+    twist = twist.append(sw_key(t, 6 * p.sin() * amp))
+    bob = bob.append(sw_key(t, 0.95 - sw_leg_length() * (1 - (swing * p.sin() * amp).cos())))
+    along = along.append(sw_key(t, z0 + (z1 - z0) * u))
+  }
+  return [
+    sw_track("thigh_l", "x", legs[0]), sw_track("shin_l", "x", legs[1]), sw_track("foot_l", "x", legs[2]),
+    sw_track("arm_r", "x", legs[3]), sw_track("fore_r", "x", legs[4]),
+    sw_track("thigh_r", "x", legs[5]), sw_track("shin_r", "x", legs[6]), sw_track("foot_r", "x", legs[7]),
+    sw_track("arm_l", "x", legs[8]), sw_track("fore_l", "x", legs[9]),
+    sw_track("chest", "y", twist), sw_track("root", "py", bob), sw_track("root", "pz", along)
+  ]
+}
+
+// Standing still from t0 to t1: a slow breath in the chest.
+fn sw_stop(t0: Number, t1: Number) -> SwTrack[] {
+  let n = ((t1 - t0) * 2).round().max(1)
+  let breath = for i in 0 until n + 1 { sw_key(t0 + (t1 - t0) * i / n, 0.95 + 0.006 * (180 * i).sin()) }
+  return [sw_track("root", "py", breath)]
+}
+
+// The head lifts by `degrees` and the chest by a quarter of it, eased.
+fn sw_look_up(t0: Number, t1: Number, degrees: Number) -> SwTrack[] {
+  let mid = t0 + (t1 - t0) * 0.55
+  return [
+    sw_track("head", "x", [sw_key(t0, 0), sw_key(mid, -degrees * 0.8), sw_key(t1, -degrees)]),
+    sw_track("chest", "x", [sw_key(t0, 0), sw_key(t1, -degrees / 4)])
+  ]
+}
+
+// One arm rises to point up and ahead, then holds.
+fn sw_point(side: Text, t0: Number, t1: Number) -> SwTrack[] {
+  let arm = if side == "l" { "arm_l" } else { "arm_r" }
+  let fore = if side == "l" { "fore_l" } else { "fore_r" }
+  return [
+    sw_track(arm, "x", [sw_key(t0, 0), sw_key(t0 + (t1 - t0) * 0.6, -128), sw_key(t1, -138)]),
+    sw_track(arm, "z", [sw_key(t0, 0), sw_key(t1, if side == "l" { 12 } else { -12 })]),
+    sw_track(fore, "x", [sw_key(t0, -14), sw_key(t0 + (t1 - t0) * 0.6, -30), sw_key(t1, -8)])
+  ]
+}
+
+fn sw_camera(t: Number, eye: Number[], look: Number[], fov: Number) -> SwCamKey { return {t: t, eye: eye, look: look, fov: fov} }
+
+// Tracks for the same part and axis are joined into one, keys in time order.
+fn sw_join(tracks: SwTrack[]) -> SwTrack[] {
+  var out: SwTrack[] = []
+  var seen: Text[] = []
+  for tr in tracks {
+    let id = tr.part + "." + tr.axis
+    if not seen.contains(id) {
+      seen = seen.append(id)
+      var keys: SwKey[] = []
+      for other in tracks where other.part == tr.part and other.axis == tr.axis {
+        keys = keys.concat(other.keys)
+      }
+      out = out.append(sw_track(tr.part, tr.axis, keys.sort_by("t")))
+    }
+  }
+  return out
+}
+
+fn sw_scene(title: Text, seconds: Number, parts: SwPart[], tracks: SwTrack[], camera: SwCamKey[], props: SwProp[], beats: SwBeat[]) -> SwScene {
+  return {title: title, seconds: seconds, fps: 24, look: "chalkboard", parts: parts, tracks: sw_join(tracks), camera: camera.sort_by("t"), props: props, beats: beats.sort_by("t")}
+}
+
+// ---------------------------------------------------------------- reading
+
+// A track's value at time t: held before the first key and after the last,
+// straight between keys (the viewport eases between them).
+fn sw_value(tr: SwTrack, t: Number) -> Number {
+  let ks = tr.keys
+  if ks.is_empty() { return 0 }
+  if t <= ks[0].t { return ks[0].v }
+  let last = ks[ks.length() - 1]
+  if t >= last.t { return last.v }
+  var i = 1
+  while ks[i].t < t { i = i + 1 }
+  let a = ks[i - 1]
+  let b = ks[i]
+  let span = b.t - a.t
+  return if span <= 0 { b.v } else { a.v + (b.v - a.v) * (t - a.t) / span }
+}
+
+fn sw_at(scene: SwScene, part: Text, axis: Text, t: Number, otherwise: Number) -> Number {
+  for tr in scene.tracks where tr.part == part and tr.axis == axis { return sw_value(tr, t) }
+  return otherwise
+}
+
+// How high the ankle of one leg is at time t, from the hips, thigh and shin
+// turns (forward and back only, which is how legs move in a walk), less
+// the 0.03 m from ankle to sole. 0 is standing on the floor.
+fn sw_foot_height(scene: SwScene, side: Text, t: Number) -> Number {
+  let hips = sw_at(scene, "root", "py", t, 0.95) - 0.02
+  let a = sw_at(scene, "thigh_" + side, "x", t, 0)
+  let b = a + sw_at(scene, "shin_" + side, "x", t, 0)
+  return hips - 0.45 * a.cos() - 0.45 * b.cos() - 0.03
+}
+
+// The lowest either foot reaches, sampled `per_second` times a second.
+// Below about -0.02 the foot goes through the floor.
+fn sw_foot_lowest(scene: SwScene, per_second: Number) -> Number {
+  let n = (scene.seconds * per_second).round()
+  var low = 10
+  for i in 0 until n + 1 {
+    let t = scene.seconds * i / n
+    low = low.min(sw_foot_height(scene, "l", t)).min(sw_foot_height(scene, "r", t))
+  }
+  return low
+}
+
+// ---------------------------------------------------------------- checks
+
+// What is wrong with a scene, in plain words; nothing when all is well.
+fn sw_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  let names = sw_part_names(scene.parts)
+  if scene.seconds <= 0 { out = out.append("the scene has no length") }
+  if scene.camera.is_empty() { out = out.append("there is no camera") }
+  for p in scene.parts where not p.parent.is_empty() and not names.contains(p.parent) {
+    out = out.append(p.name + " hangs from " + p.parent + ", which is not a part")
+  }
+  for tr in scene.tracks {
+    if not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
+    if not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    if tr.axis.starts_with("p") and tr.part != "root" { out = out.append(tr.part + " is moved by place; only root can be") }
+    for k in tr.keys where k.t < 0 or k.t > scene.seconds {
+      out = out.append(tr.part + "." + tr.axis + " has a key at " + k.t.to_text() + " s, outside the scene")
+    }
+    for k in tr.keys where tr.axis.length() == 1 and k.v.abs() > 170 {
+      out = out.append(tr.part + " turns " + k.v.to_text() + " degrees, more than a joint can")
+    }
+  }
+  for c in scene.camera where c.fov < 10 or c.fov > 100 {
+    out = out.append("the camera's field of view at " + c.t.to_text() + " s is " + c.fov.to_text() + " degrees; keep it from 10 to 100")
+  }
+  for b in scene.beats where b.t < 0 or b.t > scene.seconds {
+    out = out.append("the beat \"" + b.what + "\" is outside the scene")
+  }
+  if not names.is_empty() and sw_foot_lowest(scene, 6) < -0.02 {
+    out = out.append("a foot goes through the floor")
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+fn sw_t_scene() -> SwScene {
+  let tracks = sw_walk(0, 2, -2, 0).concat(sw_look_up(2.2, 3, 30))
+  return sw_scene("test", 3, sw_figure(), tracks, [sw_camera(0, [3, 1.5, 3], [0, 1, 0], 35)], [], [{t: 2.2, what: "looks up"}])
+}
+
+test "the figure stands on the floor" {
+  expect sw_figure().length() == 13
+  expect sw_part_names(sw_figure()).contains("foot_r")
+  expect sw_foot_height(sw_scene("still", 1, sw_figure(), [], [sw_camera(0, [0, 1, 3], [0, 1, 0], 35)], [], []), "l", 0).abs() < 0.01
+}
+
+test "a walk keys every joint and carries the body to the end" {
+  expect sw_walk(0, 2, -2, 0).length() == 13
+  expect sw_value(sw_walk(0, 2, -2, 0)[12], 2) == 0
+  expect sw_value(sw_walk(0, 2, -2, 0)[12], 0) == -2
+  expect sw_value(sw_walk(0, 2, -2, 0)[0], 0) == 0
+}
+
+test "values hold outside the keys and blend between them" {
+  expect sw_value(sw_track("head", "x", [sw_key(1, 10), sw_key(2, 20)]), 0) == 10
+  expect sw_value(sw_track("head", "x", [sw_key(1, 10), sw_key(2, 20)]), 1.5) == 15
+  expect sw_value(sw_track("head", "x", [sw_key(1, 10), sw_key(2, 20)]), 9) == 20
+}
+
+test "a whole scene has no problems and feet stay out of the floor" {
+  expect sw_problems(sw_t_scene()) == []
+  expect sw_foot_lowest(sw_t_scene(), 6) > -0.02
+}
+
+test "problems are said in plain words" {
+  expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("tail", "x", [sw_key(2, 0)])], [], [], [])).contains("there is no camera")
+  expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("tail", "x", [sw_key(2, 0)])], [], [], [])).contains("a track moves tail, which is not a part")
+  expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("head", "x", [sw_key(2, 0)])], [sw_camera(0, [0, 1, 3], [0, 1, 0], 35)], [], [])).contains("head.x has a key at 2 s, outside the scene")
+  expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("root", "py", [sw_key(0.5, 0.8)])], [sw_camera(0, [0, 1, 3], [0, 1, 0], 35)], [], [])).contains("a foot goes through the floor")
+}

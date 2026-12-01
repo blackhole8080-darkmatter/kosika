@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kosika Software viewport</title>
+<style>
+/* Kosika Software viewport: the Kosika chalkboard look. One accent (amber)
+   for what the shot is about. Nothing here is loaded from the network, so
+   it works offline in Studio and on the phone. */
+:root{--board:#07080c;--chalk:#f1eee6;--dust:#9a98a2;--faint:#26272d;--amber:#f5b13d;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--board);color:var(--chalk);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left,0px)) 28px max(16px,env(safe-area-inset-right,0px));display:grid;gap:12px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:1.15rem;font-weight:500;margin:0;letter-spacing:.01em}
+.kicker{font:12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+.stage{position:relative;aspect-ratio:16/9;width:100%;border:1px solid var(--faint);border-radius:10px;overflow:hidden;background:var(--board)}
+canvas{display:block;width:100%;height:100%}
+.beat{position:absolute;left:14px;bottom:12px;font-size:13px;color:var(--dust);pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+button{font:inherit;color:var(--chalk);background:transparent;border:1px solid #3a3b42;border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--chalk)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
+.time{font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--dust);font-variant-numeric:tabular-nums;min-width:96px}
+.note{font-size:13px;color:var(--dust)}
+.problems{color:#ff6b6b;font-size:13px}
+.drop{border:1px dashed #3a3b42;border-radius:10px;padding:14px;color:var(--dust);text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <header><span class="kicker">Kosika Software</span><h1 id="title">Viewport</h1><span class="note" id="info"></span></header>
+  <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div></div>
+  <div class="bar">
+    <button id="play" type="button">Pause</button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
+    <span class="time" id="time">0.00 s</span>
+    <button id="record" type="button">Record video</button>
+  </div>
+  <div class="problems" id="problems"></div>
+  <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
+</main>
+
+<script id="scene" type="application/json"></script>
+<script>
+"use strict";
+// ------------------------------------------------------------ small maths
+const D = Math.PI / 180;
+const V = {
+  add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+  mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s], dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  len:a=>Math.hypot(a[0],a[1],a[2]), norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l]},
+  lerp:(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]
+};
+// 3x4 affine matrices as {r:[9], t:[3]} (rotation rows, translation)
+function rotXYZ(x,y,z){ // x first, then y, then z
+  const cx=Math.cos(x*D),sx=Math.sin(x*D),cy=Math.cos(y*D),sy=Math.sin(y*D),cz=Math.cos(z*D),sz=Math.sin(z*D);
+  const Rx=[1,0,0,0,cx,-sx,0,sx,cx], Ry=[cy,0,sy,0,1,0,-sy,0,cy], Rz=[cz,-sz,0,sz,cz,0,0,0,1];
+  return m3(Rz,m3(Ry,Rx));
+}
+function m3(a,b){const o=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return o}
+function ap(m,p){return [m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0], m.r[3]*p[0]+m.r[4]*p[1]+m.r[5]*p[2]+m.t[1], m.r[6]*p[0]+m.r[7]*p[1]+m.r[8]*p[2]+m.t[2]]}
+function compose(parent,local){return {r:m3(parent.r,local.r), t:ap(parent,local.t)}}
+function hash(n){const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)}
+
+// ------------------------------------------------------------ reading a scene
+// Tracks ease between keys with Catmull-Rom curves; before and after they hold.
+function trackAt(tr,t){
+  const k=tr.keys; if(!k.length) return 0;
+  if(t<=k[0].t) return k[0].v; if(t>=k[k.length-1].t) return k[k.length-1].v;
+  let i=1; while(k[i].t<t) i++;
+  const p0=k[Math.max(0,i-2)],p1=k[i-1],p2=k[i],p3=k[Math.min(k.length-1,i+1)];
+  const u=(t-p1.t)/((p2.t-p1.t)||1);
+  const m1=(p2.v-p0.v)/((p2.t-p0.t)||1)*(p2.t-p1.t), m2=(p3.v-p1.v)/((p3.t-p1.t)||1)*(p2.t-p1.t);
+  const u2=u*u,u3=u2*u;
+  return (2*u3-3*u2+1)*p1.v+(u3-2*u2+u)*m1+(-2*u3+3*u2)*p2.v+(u3-u2)*m2;
+}
+function cameraAt(cams,t){
+  if(t<=cams[0].t) return cams[0]; const last=cams[cams.length-1]; if(t>=last.t) return last;
+  let i=1; while(cams[i].t<t) i++;
+  const a=cams[i-1],b=cams[i]; let u=(t-a.t)/((b.t-a.t)||1); u=u*u*(3-2*u);
+  return {eye:V.lerp(a.eye,b.eye,u), look:V.lerp(a.look,b.look,u), fov:a.fov+(b.fov-a.fov)*u};
+}
+
+// ------------------------------------------------------------ meshes
+// An ellipsoid as a latitude-longitude grid, with the edges between faces,
+// so silhouettes can be found each frame.
+function ellipsoid(r, rings=14, sides=22){
+  const verts=[], tris=[];
+  for(let i=0;i<=rings;i++){const la=-90+180*i/rings;for(let j=0;j<sides;j++){const lo=360*j/sides;verts.push([r[0]*Math.cos(la*D)*Math.cos(lo*D), r[1]*Math.sin(la*D), r[2]*Math.cos(la*D)*Math.sin(lo*D)])}}
+  const id=(i,j)=>i*sides+(j%sides);
+  for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){const a=id(i,j),b=id(i,j+1),c=id(i+1,j+1),d=id(i+1,j); if(i>0) tris.push([a,c,b]); if(i<rings-1) tris.push([a,d,c]);}
+  const edges=new Map();
+  tris.forEach((t,ti)=>{for(let e=0;e<3;e++){const a=t[e],b=t[(e+1)%3],key=a<b?a+","+b:b+","+a; const g=edges.get(key); if(g) g.push(ti); else edges.set(key,[a,b,ti]);}});
+  const pairs=[]; for(const g of edges.values()) if(g.length===4) pairs.push(g);
+  // a few rings of latitude, drawn faintly, give the volume a chalk sketch
+  const guides=[]; for(const i of [Math.round(rings*0.3),Math.round(rings*0.5),Math.round(rings*0.7)]){ for(let j=0;j<sides;j++) guides.push([id(i,j),id(i,j+1)]); }
+  return {verts,tris,pairs,guides};
+}
+
+// ------------------------------------------------------------ GL
+const canvas=document.getElementById('view');
+const gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+const BOARD=[7/255,8/255,12/255], CHALK=[241/255,238/255,230/255], AMBER=[245/255,177/255,61/255];
+function shader(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+function program(vs,fs){const p=gl.createProgram();gl.attachShader(p,shader(vs,gl.VERTEX_SHADER));gl.attachShader(p,shader(fs,gl.FRAGMENT_SHADER));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
+// solid pass: bodies fill with the board colour and write depth, so lines behind them are hidden
+const solid=program(`#version 300 es
+in vec3 pos; uniform mat4 vp; void main(){gl_Position=vp*vec4(pos,1.);}`,
+`#version 300 es
+precision mediump float; uniform vec3 col; out vec4 o; void main(){o=vec4(col,1.);}`);
+// line pass: every segment is a screen-space quad, so lines have real width
+const line=program(`#version 300 es
+in vec2 corner; in vec3 a; in vec3 b; in float w; in float al; in float acc;
+uniform mat4 vp; uniform vec2 res; uniform vec3 eye; out float vAl; out float vAcc; out float vPx; out float vHalf;
+void main(){
+  // lines sit 2 cm nearer the camera than the surface they outline, so they win the depth test
+  vec3 a2=a+normalize(eye-a)*.02, b2=b+normalize(eye-b)*.02;
+  vec4 pa=vp*vec4(a2,1.), pb=vp*vec4(b2,1.);
+  if(pa.w<0.05||pb.w<0.05){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec2 sa=pa.xy/pa.w*res, sb=pb.xy/pb.w*res; vec2 d=sb-sa; float l=length(d);
+  vec2 dir=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-dir.y,dir.x);
+  vec4 p=mix(pa,pb,corner.x);
+  float wq=max(w,1.)+1.5; // one and a half pixels more, for smooth edges
+  vec2 off=n*corner.y*wq*.5+dir*(corner.x*2.-1.)*w*.5;
+  p.xy+=off/res*p.w;
+  gl_Position=p; vAl=al*min(w,1.); vAcc=acc; vPx=corner.y*wq*.5; vHalf=max(w,1.)*.5;
+}`,
+`#version 300 es
+precision mediump float; in float vAl; in float vAcc; in float vPx; in float vHalf; uniform vec3 ink; uniform vec3 accent; uniform float seed; out vec4 o;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}
+void main(){
+  float grain=.84+.16*h(floor(gl_FragCoord.xy*.5));
+  float edge=clamp(vHalf+.5-abs(vPx),0.,1.);
+  o=vec4(mix(ink,accent,vAcc),vAl*grain*edge);
+}`);
+const corners=new Float32Array([0,-1, 1,-1, 1,1, 0,-1, 1,1, 0,1]);
+const lineVAO=gl.createVertexArray(); gl.bindVertexArray(lineVAO);
+const cornerBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,cornerBuf); gl.bufferData(gl.ARRAY_BUFFER,corners,gl.STATIC_DRAW);
+const locC=gl.getAttribLocation(line,'corner'); gl.enableVertexAttribArray(locC); gl.vertexAttribPointer(locC,2,gl.FLOAT,false,0,0);
+const instBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);
+const STRIDE=9*4; [['a',3,0],['b',3,12],['w',1,24],['al',1,28],['acc',1,32]].forEach(([n,s,o])=>{const l=gl.getAttribLocation(line,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,STRIDE,o);gl.vertexAttribDivisor(l,1);});
+const solidVAO=gl.createVertexArray(); gl.bindVertexArray(solidVAO);
+const solidBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf);
+const locP=gl.getAttribLocation(solid,'pos'); gl.enableVertexAttribArray(locP); gl.vertexAttribPointer(locP,3,gl.FLOAT,false,0,0);
+gl.bindVertexArray(null);
+
+function perspective(fov,aspect,near,far){const f=1/Math.tan(fov*D/2),nf=1/(near-far);return [f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]}
+function lookAt(eye,at){const z=V.norm(V.sub(eye,at)),x=V.norm(V.cross([0,1,0],z)),y=V.cross(z,x);return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -V.dot(x,eye),-V.dot(y,eye),-V.dot(z,eye),1]}
+function mul4(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+
+// ------------------------------------------------------------ the scene
+let scene=null, meshes={}, tracksBy={};
+function load(s){
+  scene=s; meshes={}; tracksBy={};
+  for(const p of s.parts) meshes[p.name]=ellipsoid(p.radii);
+  for(const tr of s.tracks) tracksBy[tr.part+'.'+tr.axis]=tr;
+  document.getElementById('title').textContent=s.title;
+  document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · written in Kosika`;
+  document.title=s.title+' · Kosika Software';
+  const probs=window.__problems||[]; document.getElementById('problems').textContent=probs.length?'Kosika found problems: '+probs.join('; '):'';
+}
+const tv=(part,axis,t,d)=>{const tr=tracksBy[part+'.'+axis];return tr?trackAt(tr,t):d};
+
+// World matrix of every part at time t (forward kinematics).
+function pose(t){
+  const out={};
+  for(const p of scene.parts){
+    const r=rotXYZ(tv(p.name,'x',t,0),tv(p.name,'y',t,0),tv(p.name,'z',t,0));
+    let j=p.joint;
+    if(p.name==='root') j=[tv('root','px',t,p.joint[0]),tv('root','py',t,p.joint[1]),tv('root','pz',t,p.joint[2])];
+    const local={r,t:j};
+    out[p.name]=p.parent?compose(out[p.parent],local):local;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ drawing one frame
+let segs=[], tris=[];
+function seg(a,b,w,al,acc=0){segs.push(a[0],a[1],a[2],b[0],b[1],b[2],w,al,acc)}
+function circle(c,u,v,r,n,w,al,acc=0,from=0,to=360){let prev=null;for(let i=0;i<=n;i++){const a=(from+(to-from)*i/n)*D;const p=V.add(c,V.add(V.mul(u,Math.cos(a)*r),V.mul(v,Math.sin(a)*r)));if(prev)seg(prev,p,w,al,acc);prev=p}}
+
+function drawFrame(t){
+  const W=canvas.width,H=canvas.height; segs=[]; tris=[];
+  const cam=cameraAt(scene.camera,t);
+  const vp=mul4(perspective(cam.fov,W/H,0.05,200),lookAt(cam.eye,cam.look));
+  const boil=Math.floor(t*12); // lines are redrawn on twos: 12 drawings a second
+  const tp=Math.floor(t*12+1e-6)/12; // the figure is drawn on twos (12 poses a second); the camera moves on ones
+  const P=pose(tp);
+  // bodies: silhouettes from faces that turn away from the camera, plus faint guide rings
+  for(const p of scene.parts){
+    const m=P[p.name], mesh=meshes[p.name];
+    const cen=p.centre, wv=mesh.verts.map(v=>ap(m,V.add(v,cen)));
+    const facing=mesh.tris.map(tr=>{const a=wv[tr[0]],b=wv[tr[1]],c=wv[tr[2]];const n=V.cross(V.sub(b,a),V.sub(c,a));return V.dot(n,V.sub(cam.eye,a))>0});
+    for(const tr of mesh.tris){tris.push(...wv[tr[0]],...wv[tr[1]],...wv[tr[2]])}
+    const jit=(i)=>{const h1=hash(i*3.1+boil*17.3+p.name.length),h2=hash(i*7.7+boil*5.1);return V.mul([h1-.5,h2-.5,0],0.0035)};
+    for(const [a,b,t1,t2] of mesh.pairs){ if(facing[t1]!==facing[t2]) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),2.8,1); }
+    for(const [a,b] of mesh.guides) seg(wv[a],wv[b],1.1,0.3);
+  }
+  // the face: two eye strokes on the front of the head
+  const head=scene.parts.find(p=>p.name==='head');
+  if(head){const m=P.head;for(const sx of [-1,1]){const c=V.add(head.centre,[0.04*sx,0.01,0.104]);let prev=null;for(let i=0;i<=6;i++){const a=(200+140*i/6)*D;const q=ap(m,V.add(c,[Math.cos(a)*0.02,Math.sin(a)*0.012+0.012,0.004]));if(prev)seg(prev,q,2.4,1);prev=q}}}
+  for(const pr of scene.props||[]){
+    if(t<pr.t0||t>pr.t1) continue;
+    if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
+      // a hatched contact shadow under the feet
+      const hip=ap(P.root,[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}
+    if(pr.kind==='stars'){for(let i=0;i<70;i++){const x=(hash(i)-.5)*pr.size*1.6,y=pr.at[1]-8+hash(i+99)*pr.size*.55,z=pr.at[2]-hash(i+7)*10;const r=0.05+hash(i+3)*0.09;const a=0.25+0.5*Math.abs(Math.sin(t*1.7+i));seg([x-r,y,z],[x+r,y,z],1.2,a);seg([x,y-r,z],[x,y+r,z],1.2,a)}}
+    if(pr.kind==='moon'){const c=pr.at,toCam=V.norm(V.sub(cam.eye,c)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(c,u,v,pr.size,72,2.2,0.9);
+      // the moon is solid: it hides the stars behind it
+      for(let i=0;i<48;i++){const a0=i/48*2*Math.PI,a1=(i+1)/48*2*Math.PI,back=V.sub(c,V.mul(toCam,0.05));tris.push(...back,...V.add(back,V.add(V.mul(u,Math.cos(a0)*pr.size),V.mul(v,Math.sin(a0)*pr.size))),...V.add(back,V.add(V.mul(u,Math.cos(a1)*pr.size),V.mul(v,Math.sin(a1)*pr.size))))}
+      for(let i=0;i<9;i++){const y=-pr.size*0.85+i*pr.size*0.21,half=Math.sqrt(Math.max(0,pr.size*pr.size-y*y));seg(V.add(c,V.add(V.mul(u,half*0.25),V.mul(v,y))),V.add(c,V.add(V.mul(u,half*0.95),V.mul(v,y-0.15))),1.1,0.45)}
+      circle(V.add(c,V.add(V.mul(u,-0.7),V.mul(v,0.6))),u,v,0.32,24,1.2,0.5);circle(V.add(c,V.add(V.mul(u,-0.2),V.mul(v,-0.9))),u,v,0.2,20,1.1,0.45)}
+    if(pr.kind==='comet'){const a=pr.at.slice(0,3),b=pr.at.slice(3,6);const at=(tt)=>{let u=(tt-pr.t0)/(pr.t1-pr.t0);u=Math.max(0,Math.min(1,u));u=u*u*(3-2*u)*0.7+u*0.3;return V.add(V.lerp(a,b,u),[0,Math.sin(u*Math.PI)*1.2,0])};
+      const head=at(t);const toCam=V.norm(V.sub(cam.eye,head)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(head,u,v,pr.size,24,2.4,1,1);
+      for(let k=0;k<7;k++){let prev=head;for(let i=1;i<=14;i++){const q=V.add(at(t-i*0.07),V.mul(v,(k-3)*pr.size*0.22*(1-i/16)));seg(prev,q,1.6*(1-i/16)+0.4,(1-i/15)*0.9,1);prev=q}}}
+    if(pr.kind==='scarf'){ // a ribbon from the neck that trails behind and flutters in the wind
+      const m=P.chest, rot={r:m.r,t:[0,0,0]}, base=ap(m,[0,0.47,-0.07]);
+      const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;
+      const n=14,L=pr.size; let pl=null,pr2=null;
+      circle(ap(m,[0,0.47,0]),[m.r[0],m.r[3],m.r[6]],[m.r[2],m.r[5],m.r[8]],0.078,24,2.6,1,1);
+      for(let i=0;i<=n;i++){const f=i/n;
+        const go=Math.min(1,Math.abs(vz)), wind=0.35+0.65*go;
+        const back=[Math.sin(t*5.2-i*0.65)*0.06*f*wind+0.04*f, -(0.42-0.26*go)*L*f+Math.sin(t*3.1-i*0.5)*0.025*f*wind, -(0.1+0.36*go)*L*f];
+        const c=V.add(base,ap(rot,back)); c[1]=Math.max(c[1],0.02);
+        const half=0.035*(1-0.35*f), side=ap(rot,[half*Math.cos(t*4-i*0.6),half*Math.sin(t*4-i*0.6)*0.6,0]);
+        const l=V.sub(c,side),r=V.add(c,side);
+        if(pl){seg(pl,l,2.3,1,1);seg(pr2,r,2.3,1,1);if(i%3===0)seg(l,r,1.2,0.6,1)}pl=l;pr2=r}seg(pl,pr2,2.3,1,1)}
+  }
+  // ---- render
+  gl.viewport(0,0,W,H); gl.clearColor(BOARD[0],BOARD[1],BOARD[2],1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.useProgram(solid); gl.bindVertexArray(solidVAO); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tris),gl.DYNAMIC_DRAW);
+  gl.uniformMatrix4fv(gl.getUniformLocation(solid,'vp'),false,vp); gl.uniform3fv(gl.getUniformLocation(solid,'col'),BOARD);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/3); gl.disable(gl.POLYGON_OFFSET_FILL);
+  // line widths are in pixels of a 1280-wide frame; scale them to this canvas
+  const sc=W/1280; for(let i=6;i<segs.length;i+=9) segs[i]*=sc;
+  gl.useProgram(line); gl.bindVertexArray(lineVAO); gl.bindBuffer(gl.ARRAY_BUFFER,instBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(segs),gl.DYNAMIC_DRAW);
+  gl.uniformMatrix4fv(gl.getUniformLocation(line,'vp'),false,vp); gl.uniform2f(gl.getUniformLocation(line,'res'),W/2,H/2); gl.uniform3fv(gl.getUniformLocation(line,'eye'),cam.eye);
+  gl.uniform3fv(gl.getUniformLocation(line,'ink'),CHALK); gl.uniform3fv(gl.getUniformLocation(line,'accent'),AMBER); gl.uniform1f(gl.getUniformLocation(line,'seed'),boil%7);
+  gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform2f(gl.getUniformLocation(line,'res'),W/2,H/2);
+  gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  // the beat that is happening now
+  let beat=''; for(const b of scene.beats||[]) if(b.t<=t) beat=b.what;
+  document.getElementById('beat').textContent=beat;
+  return {segments:segs.length/9, triangles:tris.length/9};
+}
+
+// ------------------------------------------------------------ time
+let t=0, playing=true, last=performance.now();
+const scrub=document.getElementById('scrub'), time=document.getElementById('time'), playBtn=document.getElementById('play');
+function size(){const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);const w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}}
+function show(){if(!scene||window.__still)return;size();drawFrame(t);scrub.value=Math.round(t/scene.seconds*1000);time.textContent=t.toFixed(2)+' s / '+scene.seconds+' s'}
+function tick(now){const dt=(now-last)/1000;last=now;if(playing&&scene&&!window.__still){t+=dt;if(t>scene.seconds)t=0}show();requestAnimationFrame(tick)}
+playBtn.onclick=()=>{playing=!playing;playBtn.textContent=playing?'Pause':'Play'};
+scrub.oninput=()=>{playing=false;playBtn.textContent='Play';t=scrub.value/1000*scene.seconds;show()};
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();playBtn.click()}});
+if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){playing=false;playBtn.textContent='Play'}
+
+// Record the shot as a WebM video, in real time, from the canvas.
+document.getElementById('record').onclick=async()=>{
+  if(!scene||!window.MediaRecorder)return;
+  const btn=document.getElementById('record');btn.disabled=true;btn.textContent='Recording...';
+  const stream=canvas.captureStream(scene.fps||24);const rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'});
+  const parts=[];rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{const url=URL.createObjectURL(new Blob(parts,{type:'video/webm'}));const a=document.createElement('a');a.href=url;a.download=(scene.title||'shot').replace(/\W+/g,'-').toLowerCase()+'.webm';a.textContent='Save the video';btn.replaceWith(a)};
+  t=0;playing=true;rec.start();setTimeout(()=>rec.stop(),scene.seconds*1000+100);
+};
+
+// For export: render exactly the frame at time `s` (used by export.mjs).
+window.KS={ready:false,renderAt:(s,w,h)=>{window.__still=true;t=s;if(w){canvas.width=w;canvas.height=h}else size();const info=drawFrame(t);return info},
+  png:()=>canvas.toDataURL('image/png')};
+
+// ------------------------------------------------------------ start
+function accept(data){
+  const s=data.scene||data; window.__problems=data.problems||[]; load(s); window.KS.ready=true; document.getElementById('drop').hidden=true;
+}
+(async()=>{
+  const embedded=document.getElementById('scene').textContent.trim();
+  if(embedded){accept(JSON.parse(embedded))}
+  else{
+    const name=new URLSearchParams(location.search).get('scene')||'scene.json';
+    try{const r=await fetch(name);if(r.ok)accept(await r.json())}catch(e){}
+    if(!scene)document.getElementById('drop').hidden=false;
+  }
+  requestAnimationFrame(tick);
+})();
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)accept(JSON.parse(await f.text()))});
+</script>
+</body>
+</html>
