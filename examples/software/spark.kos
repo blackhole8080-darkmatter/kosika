@@ -1,0 +1,68 @@
+// Kosika Software, milestone 2: "Kiran catches a spark", an 8-second
+// original short in the comic look: colour, toon light, halftone shadows,
+// ink printed slightly out of register, speed lines and one impact frame.
+//
+// On a rooftop at night a spark falls out of the sky. Kiran runs, jumps and
+// catches it at the top of the jump, lands, holds it up, then brings it close
+// to look at it. The run and the jump come from the anime library
+// (std/moves3d.kos), played on this figure by std/software_moves.kos.
+//
+//   kosika-native run examples/software/spark.kos --json > scene.json
+
+import "std/software.kos"
+import "std/software_moves.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn spark() -> SwScene {
+  let moves = sw_stop(0, 1.0)
+    .concat(sw_run(1.0, 48, -7, -2.4))
+    .concat(sw_jump(3.0, 26, -2.4, -0.7))
+    .concat(sw_stop(4.05, 8))
+  // the left arm reaches up in the jump and stays up holding the spark,
+  // then brings it in to the face; the head bows to look at it
+  let tracks = sw_over(sw_join(moves), [
+    sw_track("arm_l", "x", [sw_key(3.5, -150), sw_key(5.0, -158), sw_key(5.9, -40), sw_key(8, -38)]),
+    sw_track("arm_l", "z", [sw_key(3.5, 0), sw_key(5.0, 8), sw_key(5.9, 34), sw_key(8, 36)]),
+    sw_track("fore_l", "x", [sw_key(3.5, -40), sw_key(5.0, -14), sw_key(5.9, -84), sw_key(8, -88)]),
+    sw_track("head", "x", [sw_key(4.1, 0), sw_key(5.0, -16), sw_key(5.9, 12), sw_key(8, 16)])
+  ])
+  let camera = [
+    sw_camera(0, [4.6, 1.1, -3.4], [0, 1.0, -7], 40),
+    sw_camera(2.4, [3.4, 0.6, -0.6], [0, 1.2, -3.6], 46),
+    sw_camera(3.55, [2.3, 0.3, 1.4], [0, 1.9, -1.4], 52),
+    sw_camera(5.0, [2.4, 0.9, 2.1], [0, 1.4, -0.7], 40),
+    sw_camera(8, [0.75, 1.55, 1.5], [0.1, 1.35, -0.7], 32)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, -3], size: 12, t0: 0, t1: 8},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: 8},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: 8},
+    {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: 8},
+    {kind: "spark", at: [-5, 6.5, -12], size: 0.12, t0: 0.4, t1: 3.55},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: 8},
+    {kind: "speed", at: [0, 0, 0], size: 1, t0: 1.6, t1: 3.5},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: 3.54, t1: 3.63}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.4, what: "a spark falls out of the sky"},
+    {t: 1.0, what: "Kiran runs for it"},
+    {t: 3.0, what: "jumps"},
+    {t: 3.55, what: "catches it"},
+    {t: 4.1, what: "lands, and holds it up"},
+    {t: 5.9, what: "brings it close to look"}
+  ]
+  return sw_with_look(sw_scene("Kiran catches a spark", 8, sw_figure(), tracks, camera, props, beats), "comic")
+}
+
+fn shot() -> Shot {
+  let s = spark()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}

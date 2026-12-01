@@ -1,0 +1,144 @@
+// Kosika Software moves from the anime library.
+//
+// std/moves3d.kos already knows how a body runs, jumps, kicks and spins, on
+// the 32-joint rig of std/anatomy3d.kos. This module plays those moves on the
+// Kosika Software figure instead of writing them a second time: each bone of
+// the big rig is given to the part of the figure that does its job, its turns
+// are read every second frame, and the body is set on the floor by the legs
+// it actually has.
+//
+//   tracks = sw_jump(3.0, 26, -2.2, -0.6)   // a jump at 3 s, 26 frames long
+
+import "std/software.kos"
+import "std/motion3d.kos"
+import "std/anatomy3d.kos"
+import "std/rig3d.kos"
+import "std/motionmath.kos"
+import "std/moves3d.kos"
+
+export [sw_bone_part, sw_from_move, sw_run, sw_jump, sw_kick, sw_body_rig]
+
+// The rig the moves are written for.
+fn sw_body_rig() -> M3Rig { return a3_body(r3_person()).rig }
+
+// Which part of the figure plays a bone of the big rig; "" for bones the
+// figure does not have (shoulders, hands, fingers).
+fn sw_bone_part(bone: Text) -> Text {
+  if bone == "hips" { return "root" }
+  if bone == "waist" or bone == "chest" { return "chest" }
+  if bone == "neck" or bone == "head" { return "head" }
+  if bone == "upperarm_l" { return "arm_l" }
+  if bone == "upperarm_r" { return "arm_r" }
+  if bone == "forearm_l" { return "fore_l" }
+  if bone == "forearm_r" { return "fore_r" }
+  if ["thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"].contains(bone) { return bone }
+  return ""
+}
+
+// How far below the hips the sole of one leg reaches, from the hip tilt, the
+// thigh and the shin.
+fn sw_reach(tilt: Number, thigh: Number, shin: Number) -> Number {
+  let a = tilt + thigh
+  return 0.02 + 0.45 * a.cos() + 0.45 * (a + shin).cos() + 0.03
+}
+
+// A move from the library, starting at t0 and carrying the body from z0 to z1.
+// It eases in and out over `ease` seconds, so the figure starts and ends it
+// standing. Bones that share a part add up (waist and chest both bend the
+// chest). The hips sit as high as the longer leg reaches, or higher where the
+// move leaves the floor, so no foot is pushed through it.
+fn sw_from_move(rig: M3Rig, move: MvMove, t0: Number, z0: Number, z1: Number, ease: Number) -> SwTrack[] {
+  let fps = move.fps
+  let frames = move.frames
+  let seconds = (frames - 1) / fps
+  var times: Number[] = []
+  var f = 0
+  while f < frames - 1 {
+    times = times.append(f)
+    f = f + 2
+  }
+  times = times.append(frames - 1)
+  // the ease is worked out once per key, and each bone is posed once per key
+  // for all three axes: a run reads 13 parts at 25 keys, so a call saved in
+  // the loop is hundreds saved in the shot
+  let amps = for fr in times { sw_smooth(fr / fps / ease.max(0.01)) * sw_smooth((seconds - fr / fps) / ease.max(0.01)) }
+  var out: SwTrack[] = []
+  var legs: Number[][] = []
+  for part in ["root", "chest", "head", "arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"] {
+    let mine = for tr in move.tracks where sw_bone_part(rig.bones[tr.bone].name) == part { tr }
+    // The big rig's spine leans forward on a negative pitch; this figure's
+    // spine, like its legs, leans forward on a positive one. Limbs agree.
+    let bend = if ["root", "chest", "head"].contains(part) { -1 } else { 1 }
+    var xs: SwKey[] = []
+    var ys: SwKey[] = []
+    var zs: SwKey[] = []
+    var xv: Number[] = []
+    var moved = [false, false, false]
+    var i = 0
+    for fr in times {
+      var x = 0
+      var y = 0
+      var z = 0
+      for tr in mine {
+        let p = m3_pose_at(tr, fr)
+        x = x + p.pitch * bend
+        y = y + p.yaw
+        z = z + p.roll
+      }
+      let a = amps[i]
+      let t = t0 + fr / fps
+      xs = xs.append({t: t, v: x * a})
+      ys = ys.append({t: t, v: y * a})
+      zs = zs.append({t: t, v: z * a})
+      xv = xv.append(x * a)
+      if (x * a).abs() > 0.01 { moved[0] = true }
+      if (y * a).abs() > 0.01 { moved[1] = true }
+      if (z * a).abs() > 0.01 { moved[2] = true }
+      i = i + 1
+    }
+    if moved[0] { out = out.append(sw_track(part, "x", xs)) }
+    if moved[1] { out = out.append(sw_track(part, "y", ys)) }
+    if moved[2] { out = out.append(sw_track(part, "z", zs)) }
+    if ["root", "thigh_l", "shin_l", "thigh_r", "shin_r"].contains(part) { legs = legs.append(xv) }
+  }
+  var high: SwKey[] = []
+  var along: SwKey[] = []
+  var i = 0
+  for fr in times {
+    let s = fr / fps
+    let lift = if fr < move.lift.length() { move.lift[fr] * amps[i] } else { 0 }
+    let stand = sw_reach(legs[0][i], legs[1][i], legs[2][i]).max(sw_reach(legs[0][i], legs[3][i], legs[4][i]))
+    high = high.append({t: t0 + s, v: stand.max(0.95 + lift)})
+    along = along.append({t: t0 + s, v: z0 + (z1 - z0) * s / seconds})
+    i = i + 1
+  }
+  return out.concat([sw_track("root", "py", high), sw_track("root", "pz", along)])
+}
+
+// A run of `frames` frames (24 a second) from z0 to z1.
+fn sw_run(t0: Number, frames: Number, z0: Number, z1: Number) -> SwTrack[] {
+  let rig = sw_body_rig()
+  return sw_from_move(rig, mv_run(rig, frames), t0, z0, z1, 0.3)
+}
+
+// A jump: the crouch, the throw, the flight with the knees tucked, the landing.
+fn sw_jump(t0: Number, frames: Number, z0: Number, z1: Number) -> SwTrack[] {
+  let rig = sw_body_rig()
+  return sw_from_move(rig, mv_jump(rig, frames), t0, z0, z1, 0.05)
+}
+
+fn sw_kick(t0: Number, frames: Number) -> SwTrack[] {
+  let rig = sw_body_rig()
+  return sw_from_move(rig, mv_kick(rig, frames), t0, 0, 0, 0.1)
+}
+
+test "the big rig's bones land on the figure's parts" {
+  expect sw_bone_part("upperarm_l") == "arm_l"
+  expect sw_bone_part("finger1a_l") == ""
+  expect sw_bone_part("waist") == "chest"
+}
+
+test "a straight leg reaches the floor from the hips" {
+  expect (sw_reach(0, 0, 0) - 0.95).abs() < 0.001
+  expect sw_reach(0, -30, 60) < 0.9
+}
