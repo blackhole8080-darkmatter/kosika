@@ -2009,20 +2009,23 @@ workflow dz_diagram_drawn(ask: DzAsk, asked: Request) -> DzResult {
 // at most, green and red only for a real pass or fail. "auto" follows the
 // theme: white lines in dark, black lines in light.
 
-// Explanations are drawn in lines by default (Aryan, 2026-11-24): white
-// lines in dark, black in light. Colour stays when the ask wants colour or
-// names one of Designs' colour palettes; art and illustration asks never
-// come here.
+// Explanations are drawn in lines by default (Aryan, 2026-11-24), and the
+// standard look is the Kosika chalkboard, white lines on near-black like
+// the maths drawings (Aryan, 2026-12-01). "auto" (follow the theme) and
+// black lines stay when asked for. Colour stays when the ask wants colour
+// or names one of Designs' colour palettes; art and illustration asks
+// never come here.
 fn dz_line_look(ask: DzAsk) -> Text {
   let p = ask.palette.trim().lower()
   if ln_looks().contains(p) { return p }
-  if p == "line" or p == "lines" { return "auto" }
+  if p == "auto" { return "auto" }
+  if p == "line" or p == "lines" or p == "chalkboard" { return ln_default() }
   let named = ln_look_in(p)
   if not named.is_empty() { return named }
   let said = ln_look_in(ask.text)
   if not said.is_empty() { return said }
   if palette_names().contains(p) or dz_wants_colour(ask.text) { return "" }
-  return "auto"
+  return ln_default()
 }
 
 fn dz_wants_colour(text: Text) -> Bool {
@@ -2412,12 +2415,13 @@ fn dz_t_line_ask(text: Text, palette: Text) -> DzAsk { return {text: text, palet
 test "the line style is asked for by words or by palette" {
   expect dz_line_look(dz_t_line_ask("show the build pipeline in white lines", "")) == "white"
   expect dz_line_look(dz_t_line_ask("how a build runs", "blueprint")) == "blueprint"
-  expect dz_line_look(dz_t_line_ask("how a build runs", "line")) == "auto"
+  expect dz_line_look(dz_t_line_ask("how a build runs", "line")) == "white"
+  expect dz_line_look(dz_t_line_ask("how a build runs", "auto")) == "auto"
   expect dz_line_look(dz_t_line_ask("how a build runs", "dark_matter")) == ""
 }
 
 test "explanations are drawn in lines unless colour is asked for" {
-  expect dz_line_look(dz_t_line_ask("how does the heart pump blood", "")) == "auto"
+  expect dz_line_look(dz_t_line_ask("how does the heart pump blood", "")) == "white"
   expect dz_line_look(dz_t_line_ask("how does the heart pump blood, colourful please", "")) == ""
   expect dz_line_look(dz_t_line_ask("a vivid picture of the water cycle", "")) == ""
 }
@@ -2427,9 +2431,14 @@ test "a described structure is drawn in lines, in the shape it has" {
   expect dz_line_shape(dz_t_line_request("cycle", "").structure) == "loop"
   expect dz_line_shape(dz_t_line_request("flow", "parse").structure) == "tree"
   expect ln_rule(dz_line_figure(dz_t_line_request("flow", ""))) == []
-  expect dz_from_line(dz_t_line_ask("how a build runs", "chalk"), dz_t_line_request("flow", "")).svg.contains("data-look=\"chalk\"")
-  expect dz_from_line(dz_t_line_ask("how a build runs", "line"), dz_t_line_request("flow", "")).page.contains("data-look=\"black\"")
+  expect dz_from_line(dz_t_line_ask("how a build runs", "slate"), dz_t_line_request("flow", "")).svg.contains("data-look=\"slate\"")
+  expect dz_from_line(dz_t_line_ask("how a build runs", "auto"), dz_t_line_request("flow", "")).page.contains("data-look=\"black\"")
   expect dz_from_line(dz_t_line_ask("how a build runs", "line"), dz_t_line_request("flow", "")).embed.contains("kd-line")
+}
+
+test "the Kosika chalkboard is the standard look of a line drawing" {
+  expect dz_from_line(dz_t_line_ask("how a build runs", "line"), dz_t_line_request("flow", "")).page.contains("data-look=\"white\"")
+  expect not dz_from_line(dz_t_line_ask("how a build runs", "line"), dz_t_line_request("flow", "")).page.contains("data-look=\"black\"")
 }
 
 fn dz_t_heart_art() -> ArtPage {
