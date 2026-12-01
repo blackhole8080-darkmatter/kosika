@@ -1,0 +1,1 @@
+Check failed: Field 'balance' of 'Account' is private: only the functions of 'Account' may read or write it, as `self.balance` inside one of them; anywhere else, call one of the record's functions

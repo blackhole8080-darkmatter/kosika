@@ -1,0 +1,67 @@
+// A `T?` can be matched. `null` is one of its values, so the arms say what
+// happens to it: `case null` names the absent value, and the rest needs a
+// wildcard unless it is a Bool or enum whose every value is named.
+
+record Invoice { id: Text }
+
+enum Size { small, large }
+
+choice Filing {
+  filed(invoice: Invoice)
+  pending
+}
+
+fn describe(name: Text?) -> Text {
+  return match name {
+    case null { "nobody" }
+    case _ { "somebody" }
+  }
+}
+
+fn flag(value: Bool?) -> Text {
+  return match value {
+    case null { "absent" }
+    case true { "yes" }
+    case false { "no" }
+  }
+}
+
+fn sized(size: Size?) -> Text {
+  return match size {
+    case null { "none" }
+    case "small" { "small" }
+    case "large" { "large" }
+  }
+}
+
+fn filing(f: Filing?) -> Text {
+  return match f {
+    case null { "none" }
+    case filed(invoice) { invoice.id }
+    case pending { "pending" }
+  }
+}
+
+fn invoice(id: Text) -> Invoice {
+  return {id: id}
+}
+
+test "null has its own arm" {
+  expect describe(null) == "nobody"
+  expect describe("ada") == "somebody"
+}
+
+test "a Bool? names both values and null" {
+  expect flag(null) == "absent"
+  expect flag(true) == "yes"
+  expect flag(false) == "no"
+}
+
+test "an enum? and a choice? name every value and null" {
+  expect sized(null) == "none"
+  expect sized(Size.small) == "small"
+  expect sized(Size.large) == "large"
+  expect filing(null) == "none"
+  expect filing(pending) == "pending"
+  expect filing(filed(invoice: invoice("A-1"))) == "A-1"
+}

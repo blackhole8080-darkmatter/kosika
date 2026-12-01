@@ -115,6 +115,10 @@ class Field:
     # value written out may stand here: a number, text, true, false, null or
     # []. See kosika.sugar.fill_defaults.
     default_value: "Expression | None" = None
+    # `private balance: Number`: read and written only inside the record's own
+    # functions. It is still a field of the record, so JSON and record literals
+    # name it like any other; only `value.field` outside the record is refused.
+    private: bool = False
 
 
 @dataclass(frozen=True)
@@ -805,6 +809,11 @@ class FunctionDecl:
     # empty means every binding precedes every statement, which is also the
     # order of every program written before interleaving was honoured.
     order: tuple[tuple[str, int], ...] = ()
+    # A postcondition, `ensures <Bool>`, checked on every call after the
+    # result is known. None for every function written before it existed.
+    ensures: Expression | None = None
+    # The postcondition as it was typed, so a failure can quote it.
+    ensures_text: str = ""
 
 
 def function_body(function: FunctionDecl) -> tuple[LocalBinding | Statement, ...]:
@@ -998,6 +1007,9 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "group": (0,),
     "default": (False,),
     "default_value": (None,),
+    "private": (False,),
+    "ensures": (None,),
+    "ensures_text": ("",),
     "more_models": ((), []),
     "budget": ((), []),
     "capped": (False,),

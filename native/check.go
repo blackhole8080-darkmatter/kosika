@@ -82,7 +82,10 @@ func (e *Env) names() []string {
 }
 
 type checker struct {
-	program   *Program
+	program *Program
+	// inside is the record whose own function is being checked: it may read
+	// that record's private fields, as the reference checker does.
+	inside    string
 	records   map[string]*RecordDecl
 	choices   map[string]*ChoiceDecl
 	cases     map[string]*ChoiceAlternative
@@ -202,6 +205,20 @@ func (c *checker) recordFields(name string) []Param {
 		checkFail("Unknown record type %s", pyRepr(name))
 	}
 	return record.Fields
+}
+
+// privateField says whether the record keeps this field to its own functions.
+func (c *checker) privateField(record, field string) bool {
+	found := c.records[record]
+	if found == nil {
+		return false
+	}
+	for _, name := range found.Private {
+		if name == field {
+			return true
+		}
+	}
+	return false
 }
 
 func fieldType(fields []Param, name string) (string, bool) {
@@ -366,15 +383,67 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		return c.typeOf(e.Result, inner, step, expected)
 	case *MatchExpr:
 		subject := c.typeOf(e.Subject, env, step, "")
-		values := c.enumValues(subject)
-		choice := c.choices[subject]
-		if !primitiveTypes[subject] && values == nil && choice == nil {
+		// A `T?` is matched too: null is one more value of the subject, and
+		// the arms must say what happens to it, as a Bool's must say both
+		// true and false.
+		optional := isOptional(subject)
+		elementType := subject
+		if optional {
+			elementType = subject[:len(subject)-1]
+		}
+		values := c.enumValues(elementType)
+		choice := c.choices[elementType]
+		if !primitiveTypes[elementType] && values == nil && choice == nil {
 			checkFail("Match subjects must be scalar values or a choice")
 		}
 		var seen []Value
 		seenAlternatives := map[string]bool{}
 		exhaustive := false
 		result := expected
+		coveredParts := func() bool {
+			if choice != nil {
+				return len(seenAlternatives) == len(choice.Alternatives)
+			}
+			switch {
+			case elementType == "Null":
+				return len(seen) > 0
+			case values != nil:
+				for _, value := range values {
+					found := false
+					for _, item := range seen {
+						if item != nil && valueEqual(item, value) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						return false
+					}
+				}
+				return true
+			case elementType == "Bool":
+				hasTrue, hasFalse := false, false
+				for _, item := range seen {
+					if item == true {
+						hasTrue = true
+					}
+					if item == false {
+						hasFalse = true
+					}
+				}
+				return hasTrue && hasFalse
+			}
+			return false
+		}
+		nullSeen := func() bool {
+			for _, item := range seen {
+				if item == nil {
+					return true
+				}
+			}
+			return false
+		}
+		complete := func() bool { return coveredParts() && (!optional || nullSeen()) }
 		for _, arm := range e.Arms {
 			if exhaustive {
 				checkFail("Unreachable match arm")
@@ -416,21 +485,23 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 				for i, field := range alternative.Fields {
 					armEnv.types[arm.Bindings[i]] = field.Type
 				}
-				exhaustive = len(seenAlternatives) == len(choice.Alternatives)
+				exhaustive = complete()
 			} else {
-				if choice != nil {
+				if choice != nil && !(optional && arm.Pattern == nil) {
 					checkFail("Match on choice %s must name its alternatives, not a literal", pyRepr(choice.Name))
 				}
 				if arm.Any {
 					exhaustive = true
 				} else {
-					if values != nil {
+					if optional && arm.Pattern == nil {
+						// `case null`: the absent value of a `T?`.
+					} else if values != nil {
 						// An enum is matched by the text of its values.
 						text, isText := arm.Pattern.(string)
 						if !isText || !hasName(values, text) {
-							checkFail("Enum %s has no value %s; it has: %s", pyRepr(subject), pyReprAny(arm.Pattern), strings.Join(values, ", "))
+							checkFail("Enum %s has no value %s; it has: %s", pyRepr(elementType), pyReprAny(arm.Pattern), strings.Join(values, ", "))
 						}
-					} else if literalType(arm.Pattern) != subject {
+					} else if literalType(arm.Pattern) != elementType {
 						checkFail("Match pattern type differs from subject")
 					}
 					for _, earlier := range seen {
@@ -439,7 +510,7 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 						}
 					}
 					seen = append(seen, arm.Pattern)
-					exhaustive = subject == "Null" || (subject == "Bool" && len(seen) == 2) || (values != nil && len(seen) == len(values))
+					exhaustive = complete()
 				}
 			}
 			armType := c.typeOf(arm.Value, armEnv, step, result)
@@ -460,7 +531,13 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 						missing = append(missing, "case "+alternative.Name)
 					}
 				}
+				if optional && !nullSeen() {
+					missing = append(missing, "case null")
+				}
 				checkFail("Non-exhaustive match: add %s", strings.Join(missing, ", "))
+			}
+			if optional && coveredParts() {
+				checkFail("Non-exhaustive match: add case null")
 			}
 			checkFail("Non-exhaustive match: add a final case _")
 		}
@@ -607,6 +684,9 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		if !known {
 			checkFail("Step %s references unknown field %s on %s.%s", pyRepr(step), pyRepr(e.Name), pyRepr(base), didYouMean(e.Name, fieldNames(fields)))
 		}
+		if c.privateField(base, e.Name) && c.inside != base {
+			checkFail("Field %s of %s is private: only the functions of %s may read or write it, as `self.%s` inside one of them; anywhere else, call one of the record's functions", pyRepr(e.Name), pyRepr(base), pyRepr(base), e.Name)
+		}
 		return t
 	case *IndexExpr:
 		base := c.typeOf(e.Target, env, step, "")
@@ -748,18 +828,18 @@ func (c *checker) methodType(e *MethodExpr, env *Env, step string) string {
 		receiverType += "?"
 	}
 	if record := c.records[receiverType]; record != nil {
-		// A record has no methods, so `known.value()` is a call on the record,
-		// not on its `value` field. Naming the field and the line that reads it
-		// saves the guess of which `.value` is missing.
+		// `text` is a field, not a method, so the call is on the record: a
+		// record's methods are its own `fn NAME(self)`. Naming the field and
+		// the line that reads it saves the guess of which `.value` is missing.
 		if held, ok := fieldType(record.Fields, e.Name); ok {
 			shown := "the field"
 			if variable, ok := e.Target.(*VarExpr); ok {
 				shown = variable.Name + "." + e.Name
 			}
 			if strings.HasSuffix(held, "?") {
-				checkFail("Step %s unknown method: %s is a field of %s, not a method, and a record has no methods; %s holds %s, so write %s.value() to require it, %s.or(default: ...) for a fallback, or %s.exists() to test it", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), pyRepr(e.Name), pyRepr(held), shown, shown, shown)
+				checkFail("Step %s unknown method: %s is a field of %s, not a method; %s holds %s, so write %s.value() to require it, %s.or(default: ...) for a fallback, or %s.exists() to test it", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), pyRepr(e.Name), pyRepr(held), shown, shown, shown)
 			}
-			checkFail("Step %s unknown method: %s is a field of %s, not a method, and a record has no methods; read it as %s", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), shown)
+			checkFail("Step %s unknown method: %s is a field of %s, not a method; read it as %s", pyRepr(step), pyRepr(e.Name), pyRepr(receiverType), shown)
 		}
 	}
 	method, problem := resolveMethod(receiverType, e.Name)
@@ -868,7 +948,29 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		return base
 	}
 	if expected == "" {
-		checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
+		// No type from around it: `draft = {text: "hi"}`. The field names
+		// decide it when they name exactly one record's fields. No record, or
+		// two records alike, stay ambiguous, so ask rather than guess.
+		written := append([]string(nil), uniqueNames(names)...)
+		sort.Strings(written)
+		var matches []string
+		for _, record := range c.program.Records {
+			known := append([]string(nil), fieldNames(c.recordFields(record.Name))...)
+			if len(known) != len(written) {
+				continue
+			}
+			sort.Strings(known)
+			if strings.Join(known, "\x00") == strings.Join(written, "\x00") {
+				matches = append(matches, record.Name)
+			}
+		}
+		if len(matches) != 1 {
+			if named, stray, ok := c.oneNameOff(written); ok {
+				checkFail("Step %s cannot infer the type of a record literal; the closest record, %s, has no field %s.%s", pyRepr(step), pyRepr(named), pyRepr(stray), didYouMean(stray, fieldNames(c.recordFields(named))))
+			}
+			checkFail("Step %s cannot infer the type of a record literal; annotate the binding with a record type", pyRepr(step))
+		}
+		expected = matches[0]
 	}
 	if isMap(expected) {
 		if duplicated {
@@ -917,6 +1019,42 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		}
 	}
 	return expected
+}
+
+// oneNameOff names the one record a literal is a single name away from, and
+// that name, when it is a close misspelling of a field the record holds. A
+// literal the checker cannot type was still written on purpose: when one
+// record holds every field but one, and the stray name looks like the field it
+// replaced, saying which record and which name is the fix. Two such records
+// name nothing, since either could be meant.
+func (c *checker) oneNameOff(written []string) (string, string, bool) {
+	type near struct{ record, stray string }
+	var found []near
+	for _, record := range c.program.Records {
+		known := fieldNames(c.recordFields(record.Name))
+		var stray, absent []string
+		for _, name := range written {
+			if !hasName(known, name) {
+				stray = append(stray, name)
+			}
+		}
+		for _, field := range known {
+			if !hasName(written, field) {
+				absent = append(absent, field)
+			}
+		}
+		if len(stray) != 1 || len(absent) > 1 {
+			continue
+		}
+		if didYouMean(stray[0], known) == "" {
+			continue
+		}
+		found = append(found, near{record.Name, stray[0]})
+	}
+	if len(found) != 1 {
+		return "", "", false
+	}
+	return found[0].record, found[0].stray, true
 }
 
 func uniqueNames(names []string) []string {
@@ -1663,6 +1801,10 @@ func (c *checker) checkDeclarations() {
 }
 
 func (c *checker) checkFunction(name string, decl *FuncDecl) {
+	c.inside = ""
+	if at := strings.Index(name, "$"); at > 0 {
+		c.inside = name[:at]
+	}
 	c.validateType(decl.Out)
 	env := newEnv()
 	env.returns = decl.Out
@@ -1712,6 +1854,18 @@ func (c *checker) checkFunction(name string, decl *FuncDecl) {
 	actual := c.typeOf(decl.Return, env, "function "+name, decl.Out)
 	if !assignable(actual, decl.Out) {
 		checkFail("Function %s returns %s, got %s", pyRepr(name), pyRepr(decl.Out), pyRepr(actual))
+	}
+	if decl.Ensures != nil {
+		// `result` names what the function gave back, so a parameter or local
+		// of that name would be shadowed by it, silently.
+		if _, taken := env.types["result"]; taken {
+			checkFail("Function %s cannot name a parameter or local %s when it has an ensures postcondition", pyRepr(name), pyRepr("result"))
+		}
+		env.types["result"] = decl.Out
+		condition := c.typeOf(decl.Ensures, env, "function "+name+" ensures", "")
+		if condition != "Bool" {
+			checkFail("Ensures of function %s must be a Bool, got %s", pyRepr(name), pyRepr(condition))
+		}
 	}
 }
 

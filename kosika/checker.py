@@ -118,11 +118,57 @@ def _index(program: Program) -> dict[str, dict]:
     return built
 
 
+#: The key a function's bindings carry while it is a record's own function:
+#: the record whose fields it may see, private ones included.
+_SELF_RECORD = "$record"
+
+
+def _record_of(bindings: object) -> str:
+    """The record whose function is being checked, "" outside one."""
+
+    if isinstance(bindings, dict):
+        return str(bindings.get(_SELF_RECORD, ""))
+    return ""
+
+
+def _private_field(program: Program, record_name: str, field_name: str) -> bool:
+    """Whether the record keeps this field to its own functions."""
+
+    for record in program.records:
+        if record.name == record_name:
+            return any(
+                field.name == field_name and field.private for field in record.fields
+            )
+    return False
+
+
 def _record_fields(program: Program, record_name: str) -> dict[str, str]:
     fields = _index(program)["fields"].get(record_name)
     if fields is None:
         raise CheckError(f"Unknown record type {record_name!r}")
     return dict(fields)
+
+
+def _one_name_off(program: Program, written: set[str]) -> tuple[str, str] | None:
+    """The one record a literal is a single name away from, and that name.
+
+    A literal the checker cannot type was still written on purpose: when one
+    record holds every field but one, and the name written in that field's
+    place is a close misspelling of it, naming the record and the name is
+    the fix. Two such records name nothing, since either could be meant.
+    """
+
+    found: list[tuple[str, str]] = []
+    for record in program.records:
+        fields = _record_fields(program, record.name)
+        stray = written - set(fields)
+        absent = set(fields) - written
+        if len(stray) != 1 or len(absent) > 1:
+            continue
+        name = sorted(stray)[0]
+        if did_you_mean(name, fields):
+            found.append((record.name, name))
+    return found[0] if len(found) == 1 else None
 
 
 def _check_stores(program: Program) -> None:
@@ -704,14 +750,39 @@ def _expression_type(
         subject_type = _expression_type(
             expression.subject, bindings, program, step_name=step_name
         )
-        values = _enum_values(program, subject_type)
-        choice = _choice_named(program, subject_type)
-        if subject_type not in _PRIMITIVE_TYPES and values is None and choice is None:
+        # `T?` is matched too. `null` is one more value of the subject, and
+        # the arms must say what happens to it, as a Bool's arms must say
+        # both `true` and `false`.
+        optional = is_optional(subject_type)
+        element_type = subject_type[:-1] if optional else subject_type
+        values = _enum_values(program, element_type)
+        choice = _choice_named(program, element_type)
+        if element_type not in _PRIMITIVE_TYPES and values is None and choice is None:
             raise CheckError("Match subjects must be scalar values or a choice")
         seen: list[object] = []
         seen_alternatives: set[str] = set()
         exhaustive = False
         result_type = expected_type
+
+        def covered_parts() -> bool:
+            """Whether every non-null value of the subject has an arm."""
+
+            if choice is not None:
+                return len(seen_alternatives) == len(choice.alternatives)
+            if element_type == "Null":
+                return bool(seen)
+            if values is not None:
+                return set(values) <= {item for item in seen if item is not None}
+            if element_type == "Bool":
+                return {True, False} <= set(seen)
+            return False
+
+        def null_seen() -> bool:
+            return any(item is None for item in seen)
+
+        def complete() -> bool:
+            return covered_parts() and (not optional or null_seen())
+
         for arm in expression.arms:
             if exhaustive:
                 raise CheckError("Unreachable match arm")
@@ -749,9 +820,11 @@ def _expression_type(
                 arm_bindings = bindings.child()
                 for field, binding in zip(alternative.fields, arm.bindings):
                     arm_bindings[binding] = field.type_name
-                exhaustive = len(seen_alternatives) == len(choice.alternatives)
+                exhaustive = complete()
             else:
-                if choice is not None:
+                if choice is not None and not (
+                    optional and arm.pattern is not None and arm.pattern.value is None
+                ):
                     raise CheckError(
                         f"Match on choice {choice.name!r} must name its "
                         "alternatives, not a literal"
@@ -760,23 +833,22 @@ def _expression_type(
                     exhaustive = True
                 else:
                     pattern = arm.pattern.value
-                    if values is not None:
+                    if optional and pattern is None:
+                        # `case null`: the absent value of a `T?`.
+                        pass
+                    elif values is not None:
                         # An enum is matched by the text of its values.
                         if not isinstance(pattern, str) or pattern not in values:
                             raise CheckError(
-                                f"Enum {subject_type!r} has no value {pattern!r}; "
+                                f"Enum {element_type!r} has no value {pattern!r}; "
                                 f"it has: {', '.join(values)}"
                             )
-                    elif _literal_type(pattern) != subject_type:
+                    elif _literal_type(pattern) != element_type:
                         raise CheckError("Match pattern type differs from subject")
                     if pattern in seen:
                         raise CheckError("Duplicate match pattern")
                     seen.append(pattern)
-                    exhaustive = (
-                        subject_type == "Null"
-                        or (subject_type == "Bool" and len(seen) == 2)
-                        or (values is not None and len(seen) == len(values))
-                    )
+                    exhaustive = complete()
             arm_type = _expression_type(
                 arm.value,
                 arm_bindings,
@@ -795,8 +867,12 @@ def _expression_type(
                     for alternative in choice.alternatives
                     if alternative.name not in seen_alternatives
                 ]
+                if optional and not null_seen():
+                    missing.append("null")
                 choices = ", ".join(f"case {name}" for name in missing)
                 raise CheckError(f"Non-exhaustive match: add {choices}")
+            if optional and covered_parts():
+                raise CheckError("Non-exhaustive match: add case null")
             raise CheckError("Non-exhaustive match: add a final case _")
         if result_type is None:
             raise CheckError("Non-exhaustive match: add a final case _")
@@ -1056,9 +1132,9 @@ def _expression_type(
             None,
         )
         if field_type is not None:
-            # A record has no methods, so `known.value()` is a call on the
-            # record, not on its `value` field. Naming the field and the line
-            # that reads it saves the guess of which `.value` is missing.
+            # `text` is a field, not a method, so the call is on the record: a
+            # record's methods are its own `fn NAME(self)`. Naming the field and
+            # the line that reads it saves the guess of which `.value` is missing.
             shown = (
                 f"{expression.target.name}.{expression.method}"
                 if isinstance(expression.target, VariableExpr)
@@ -1067,16 +1143,16 @@ def _expression_type(
             if field_type.endswith("?"):
                 raise CheckError(
                     f"Step {step_name!r} unknown method: {expression.method!r} "
-                    f"is a field of {receiver_type!r}, not a method, and a "
-                    f"record has no methods; {expression.method!r} holds "
-                    f"{field_type!r}, so write {shown}.value() to require it, "
+                    f"is a field of {receiver_type!r}, not a method; "
+                    f"{expression.method!r} holds {field_type!r}, so write "
+                    f"{shown}.value() to require it, "
                     f"{shown}.or(default: ...) for a fallback, or "
                     f"{shown}.exists() to test it"
                 )
             raise CheckError(
                 f"Step {step_name!r} unknown method: {expression.method!r} "
-                f"is a field of {receiver_type!r}, not a method, and a record "
-                f"has no methods; read it as {shown}"
+                f"is a field of {receiver_type!r}, not a method; read it as "
+                f"{shown}"
             )
         try:
             method = resolve_method(receiver_type, expression.method)
@@ -1145,6 +1221,15 @@ def _expression_type(
                 f"Step {step_name!r} references unknown field "
                 f"{expression.field_name!r} on {base_type!r}."
                 f"{did_you_mean(expression.field_name, fields)}"
+            )
+        if _private_field(program, base_type, expression.field_name) and (
+            _record_of(bindings) != base_type
+        ):
+            raise CheckError(
+                f"Field {expression.field_name!r} of {base_type!r} is private: "
+                f"only the functions of {base_type!r} may read or write it, as "
+                f"`self.{expression.field_name}` inside one of them; anywhere "
+                "else, call one of the record's functions"
             )
         return field_type
     if isinstance(expression, IndexExpr):
@@ -1240,10 +1325,32 @@ def _expression_type(
         return base_type
     if isinstance(expression, RecordExpr):
         if expected_type is None:
-            raise CheckError(
-                f"Step {step_name!r} cannot infer the type of a record literal; "
-                f"annotate the binding with a record type"
-            )
+            # No type from the context: `draft = {text: "hi"}`. The field
+            # names decide it when they name exactly one record's fields. No
+            # record, or two records alike, stay ambiguous, so ask rather
+            # than guess — and when one record is a single name away, say
+            # which record and which name.
+            written = {name for name, _ in expression.fields}
+            matches = [
+                record.name
+                for record in program.records
+                if {field.name for field in record.fields} == written
+            ]
+            if len(matches) != 1:
+                near = _one_name_off(program, written)
+                if near is not None:
+                    named, stray = near
+                    raise CheckError(
+                        f"Step {step_name!r} cannot infer the type of a record "
+                        f"literal; the closest record, {named!r}, has no field "
+                        f"{stray!r}."
+                        f"{did_you_mean(stray, _record_fields(program, named))}"
+                    )
+                raise CheckError(
+                    f"Step {step_name!r} cannot infer the type of a record literal; "
+                    f"annotate the binding with a record type"
+                )
+            expected_type = matches[0]
         if is_map(expected_type):
             keys = [name for name, _ in expression.fields]
             if len(keys) != len(set(keys)):
@@ -2485,6 +2592,9 @@ def _check(program: Program) -> None:
         _validate_type_name(program, function.output_type)
         function_bindings = _Env()
         function_bindings.returns = function.output_type
+        if "$" in function.name:
+            # A record's own function: it may read that record's private fields.
+            function_bindings[_SELF_RECORD] = function.name.split("$", 1)[0]
         for parameter in function.parameters:
             if parameter.name in function_bindings:
                 raise CheckError(
@@ -2545,6 +2655,26 @@ def _check(program: Program) -> None:
                 f"Function {function.name!r} returns {function.output_type!r}, "
                 f"got {actual_type!r}"
             )
+        if function.ensures is not None:
+            # `result` names what the function gave back, so a parameter or
+            # local of that name would be shadowed by it, silently.
+            if "result" in function_bindings:
+                raise CheckError(
+                    f"Function {function.name!r} cannot name a parameter or local "
+                    "'result' when it has an ensures postcondition"
+                )
+            function_bindings["result"] = function.output_type
+            condition = _expression_type(
+                function.ensures,
+                function_bindings,
+                program,
+                step_name=f"function {function.name} ensures",
+            )
+            if condition != "Bool":
+                raise CheckError(
+                    f"Ensures of function {function.name!r} must be a Bool, "
+                    f"got {condition!r}"
+                )
 
     for tool in program.tools:
         if tool.access not in _ALLOWED_ACCESS:

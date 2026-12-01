@@ -88,6 +88,7 @@ CODES: Mapping[str, str] = {
     "check/missing-argument": "A call omits required arguments.",
     "check/unknown-argument": "A call supplies an argument that is not declared.",
     "check/unknown-field": "A record or declaration uses a field that is not declared.",
+    "check/private-field": "A private field is read outside the record's own functions.",
     # -- Names -----------------------------------------------------------
     "check/unknown-type": "A type name is not declared.",
     "check/unknown-record": "A record name is not declared.",
@@ -148,6 +149,7 @@ CODES: Mapping[str, str] = {
     "check/unknown-method": "A method is not in the built-in set for that type.",
     "check/method-arguments": "A method call has the wrong argument names.",
     "check/exhaustiveness": "A match does not cover every case.",
+    "check/ensures": "A function's ensures promise is not a Bool, or the function also names a parameter or local result.",
     "check/unreachable-arm": "A match arm can never be reached.",
     "check/missing-return": "A workflow step did not return its declared binding.",
     "check/shadowed-input": "A local binding shadows a workflow input parameter.",
@@ -388,6 +390,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("check/otherwise-execute", re.compile(r"cannot use otherwise with execute")),
     ("check/otherwise-type", re.compile(r"otherwise branch returns ")),
     ("check/value-step", re.compile(r"is a value whose type cannot be told")),
+    ("check/private-field", re.compile(r" is private: only the functions of ")),
     ("check/try", re.compile(r" try gives | fail expects a Text reason")),
     ("check/method", re.compile(r"^Record '[^']+' method ")),
     ("check/parallel", re.compile(r"cannot run in parallel: ")),
@@ -487,6 +490,13 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"unsupported expression|method call .* is not"),
     ),
     ("check/exhaustiveness", re.compile(r"^Non-exhaustive match")),
+    (
+        "check/ensures",
+        re.compile(
+            r"^Ensures of function|^Function .* cannot name a parameter or local "
+            r"'result' when it has an ensures postcondition"
+        ),
+    ),
     ("check/unreachable-arm", re.compile(r"^Unreachable match arm")),
     # Capability and approval. These are the errors an editing agent most needs
     # to distinguish, so each gets its own code rather than a shared bucket.

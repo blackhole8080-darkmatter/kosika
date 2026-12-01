@@ -196,9 +196,35 @@ choice Expr { num(value: Number) add(left: Expr, right: Expr) }
   any level reads it as null, as at the top.
 - Both engines write the same schema into a trace, and replay each other's.
 
-Array and record literals require a type context from a declaration, call
-argument, return type, or containing field. The checker does not infer a record
-name or the element type of an unannotated array literal.
+A field written `private` is read and written only inside the record's own
+functions, which reach it as `self.balance`; a `value.field` anywhere else is
+refused. A private field is still a field of the record: it is named when the
+record is made, in a record literal and in the JSON of a workflow's input, so
+the record keeps its promises about what it holds. Encapsulation here hides
+reading, not shape.
+
+```kosika
+record Account {
+  owner: Text
+  private balance: Number
+  fn balance_of(self) -> Number { return self.balance }
+  fn deposit(self, amount: Number) -> Account {
+    return {owner: self.owner, balance: self.balance + amount}
+  }
+}
+```
+
+Array and record literals are typed by their context — a declaration, call
+argument, return type or containing field — and, where the context is silent,
+by what is written inside them. An array literal takes the type its items
+agree on, so `[1, 2, 3]` is `Number[]`; an empty literal, or items of
+different types, stay ambiguous and are refused. A record literal takes the
+name of the one record whose fields it names exactly; where no record has
+those fields, or two records have them, it names nothing, so write the type in
+front: `draft: Hand = {cards: ...}`. A literal one name away from a record —
+every field but one, and a near misspelling in its place — is told which record
+it nearly named and which field to fix, instead of being sent to add an
+annotation that would refuse the same name again.
 
 Equality is structural JSON equality. Booleans are distinct from numbers;
 integer `1` and floating-point `1.0` are equal.
@@ -227,7 +253,8 @@ fn price(size: Size) -> Number {
   `f"..."`. It is compared only with values of the same enum.
 - A `match` on an enum, expression or workflow step, is matched by the text
   of its values; a pattern that is not a value is refused, and a match that
-  names every value needs no `case _`.
+  names every value needs no `case _`; an optional enum also needs
+  `case null`.
 - A value coming in from outside (a workflow's input, a tool's or a model's
   answer) must be one of the values: its JSON schema is
   `{"type": "string", "enum": [...]}`, so a model is told the values too.
@@ -309,10 +336,10 @@ fn total(items: Priced[]) -> Number {
 ## Records and pure functions
 
 ```ebnf
-record   = "record" identifier "{" { identifier ":" type [ "=" default ] [","] } "}" ;
+record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] } "}" ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
-           "->" type [ "recurse" integer ]
+           "->" type [ "recurse" integer ] [ "ensures" expression ]
            "{" { statement } { nested-function }
            "return" expression "}" ;
 ```
@@ -354,6 +381,14 @@ Supported functions:
   that value, which MUST have the function's output type and is validated
   like the final one. An early return produces no value where it stands, so
   the branch holding it takes the type of the other branch.
+- MAY promise something about what it gives back, written after the output
+  type and before the body: `fn share(part: Number, whole: Number) -> Number
+  ensures result <= 1`. The promise may name the parameters, any local, and
+  `result`, which is the value that call returned, early or final. It MUST be
+  a `Bool`. It is checked on every call, so a promise that does not hold fails
+  the run with `ensures failed: <the promise as written>` rather than passing
+  a wrong value on. A parameter or local of a function that has one cannot be
+  named `result`, because the promise reserves that name.
 
 There is no implicit coercion. The one mixed arithmetic form is
 `Text + Number`, which formats the number and concatenates it to the text.
@@ -383,11 +418,17 @@ The supported expression surface is:
 - `if condition { value } else { value }`. The condition MUST be `Bool` and
   both branches MUST have the same type.
 - `match value { case literal { value } ... case _ { value } }`. The subject
-  MUST be scalar or a declared choice, patterns MUST match its type, and
-  branches MUST return one type. A scalar match needs a final wildcard unless
-  all `Bool` values or the single `Null` value are covered. A choice is
-  matched by naming every alternative, binding its fields in order:
-  `case filed(invoice) { ... }`; a choice match cannot use a wildcard.
+  MUST be scalar, an optional scalar, or a declared choice, patterns MUST
+  match its type, and branches MUST return one type. A scalar match needs a
+  final wildcard unless all `Bool` values or the single `Null` value are
+  covered. A `T?` is matched the same way, with `null` as one of its values:
+  `case null` names the absent value, and the rest needs a wildcard unless it
+  is a `Bool` or enum whose every value is named. `Bool?` is therefore
+  covered by `case null`, `case true`, `case false`, and leaving out
+  `case null` is refused by name. A choice is matched by naming every
+  alternative, binding its fields in order: `case filed(invoice) { ... }`; a
+  choice match cannot use a wildcard, but an optional choice may also write
+  `case null`.
 - Lexical blocks with local bindings and an optional final value.
 - Bounded loops described below.
 

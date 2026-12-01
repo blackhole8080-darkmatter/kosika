@@ -78,9 +78,24 @@ fn longest(words: Text[]) -> Text {
 - Lists do not change in place. `list.append(x)` gives a new list, so write
   `found = found.append(x)`. Two lists are joined with `a.concat(b)`, not
   `+`.
+- A function can promise something about what it gives back: write
+  `ensures` after the output type. `result` is what the call returned, and the
+  promise is checked on every call, early returns included.
+
+  ```kosika
+  fn share(part: Number, whole: Number) -> Number ensures result <= 1 {
+    if whole == 0 { return 0 }
+    return part / whole
+  }
+  ```
+
+  A broken promise fails the call with `ensures failed: result <= 1`, so a
+  wrong answer stops where it was made instead of travelling on.
 - A record value is written `{x: 1, y: 2}`, with commas, and its fields are
-  read as `p.x`. When the type cannot be told, name it:
-  `let origin: Point = {x: 0, y: 0}`.
+  read as `p.x`. A list of values is typed by its items, and a record value by
+  the one record whose fields it names, so `{x: 0, y: 0}` is a `Point` when
+  `Point` is the only record with `x` and `y`. When two records have those
+  fields, name the type: `let origin: Point = {x: 0, y: 0}`.
 
 ## Methods you can use
 

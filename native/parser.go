@@ -854,9 +854,17 @@ func (p *Parser) parseRecord() *RecordDecl {
 			p.recordMethods = append(p.recordMethods, method)
 			continue
 		}
+		private := false
+		if p.check("private") {
+			p.advance()
+			private = true
+		}
 		name := p.identifier()
 		p.expect(":")
 		record.Fields = append(record.Fields, Param{name, p.parseTypeName(0)})
+		if private {
+			record.Private = append(record.Private, name)
+		}
 		if given := p.parseDefault(); given != nil {
 			if record.Defaults == nil {
 				record.Defaults = map[string]Expr{}
@@ -891,6 +899,11 @@ func (p *Parser) parseFunction(depth int, owner string) *FuncDecl {
 		if function.Recurse < 0 {
 			parseFail("Recursion limit must be an integer from 1 to 128")
 		}
+	}
+	if p.accept("ensures") {
+		start := p.index
+		function.Ensures = p.expression()
+		function.EnsuresText = p.written(start, p.index)
 	}
 	p.expect("{")
 	for !(p.check("return") || p.check("}") || p.check("fn")) {

@@ -1,0 +1,4 @@
+PASS  a step is typed by the fields it names
+PASS  an array of record literals infers the record it holds
+PASS  a workflow step needs no annotation either
+3 passed, 0 failed

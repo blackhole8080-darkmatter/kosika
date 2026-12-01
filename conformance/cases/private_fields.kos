@@ -1,0 +1,29 @@
+// A private field is read and written only by the record's own functions:
+// anywhere else it is reached through one of those functions.
+
+record Account {
+  owner: Text
+  private balance: Number
+  fn balance_of(self) -> Number { return self.balance }
+  fn deposit(self, amount: Number) -> Account {
+    return {owner: self.owner, balance: self.balance + amount}
+  }
+  fn label(self) -> Text { return self.owner + ": " + self.balance }
+}
+
+fn richer(account: Account, amount: Number) -> Text {
+  let more = account.deposit(amount)
+  return more.label()
+}
+
+test "the record's own functions read the private field" {
+  a: Account = {owner: "Ann", balance: 10}
+  expect a.balance_of() == 10
+  expect a.label() == "Ann: 10"
+  expect richer(a, 2) == "Ann: 12"
+}
+
+test "a private field is still a field when the record is made" {
+  made: Account = {owner: "Ann", balance: 7}
+  expect made.balance_of() == 7
+}

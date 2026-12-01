@@ -1,0 +1,14 @@
+// A postcondition that does not hold stops the call, so the test reports the
+// promise that was broken rather than the number that broke it.
+
+fn share(part: Number, whole: Number) -> Number ensures result <= 1 {
+  return part / whole
+}
+
+test "a promise is kept" {
+  expect share(1, 2) == 0.5
+}
+
+test "a promise that is broken says so" {
+  expect share(3, 2) == 1.5
+}

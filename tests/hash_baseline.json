@@ -23,6 +23,10 @@
   "ad36f9b98d6dedfc1e7bbc87d4f8609032d11c0602c0a7d7e43ccac31e7c7b75",
   "35a9fca521a5ca91198f8bbfc5057b3da0962b886874a723a18e148886a2a7c7"
  ],
+ "conformance/cases/ensures.kos": [
+  "aac2a3ee5daeb2fb88d55895520e62ac6f86ec99ebe9d7cbd5dac5d15f3010d6",
+  "fb848058baceaa73c4871ce4e3aefdea03171c8719f57564641a5f9eaf1a206f"
+ ],
  "conformance/cases/enums.kos": [
   "1a290075ccacd0551b77052a265882d6b5b8f878ece24f69ff38c7fe3e3662ac",
   "5b01d5182fdbb812905bc5fa6d27d6c8617ceadb4b85b1fc88d857e59c804bb4"
@@ -63,6 +67,10 @@
   "30dc179f71c612861f7af6669720adc26b3a3c24ab84380c9f4778454a456da5",
   "98fb83675c6c9dc5514fe6abb060258cdd3fe184575b17a18f7761b99b4fe141"
  ],
+ "conformance/cases/match_optionals.kos": [
+  "9cd803d356248c084f28ceefe52c24d377b9b0e4fa36e01c89c8dbdafdc22864",
+  "11c5129a1ba026d0e4d002e31b59a766af41af98d0e46ed5b5491368c6fbf7ec"
+ ],
  "conformance/cases/memories.kos": [
   "be3896a298ac1d563a519028147504700e408e47a18e3aefee2c0f08fcfcd0d2",
   "f2dd42e9258eb59eae77acb3b37fc7cde9b8a1fa59159293565e3f49197654cb"
@@ -102,6 +110,14 @@
  "conformance/cases/plain.kos": [
   "138dcd55589f8f55433b7a739fde82134182f18752faefacbf0bbeada28ee612",
   "468658213efc0935eccebf2e907d124bc6f524ba9ab41d60e0bae653f874d77d"
+ ],
+ "conformance/cases/private_fields.kos": [
+  "a67f7a9e143d350cba8c2305398d242d508b23ad894d146ea8abdf686c0ed82f",
+  "ea0789fb37b22fa45146700930f663d95c1d9b26b9acde1a108a87bb735e4d6d"
+ ],
+ "conformance/cases/record_literal.kos": [
+  "b3d58fba605493235853a717f4724af7579a37709867def18d31a4c8a60af6da",
+  "96bbba8872a363bc1956cb450d85ab9e4fb1307734843310dfecb235e61e213d"
  ],
  "conformance/cases/records.kos": [
   "8da2190162cdcc830224c4b5812569d8de42348322b0f23233778387052a1fd5",
@@ -174,6 +190,10 @@
  "conformance/failing/agents.kos": [
   "ae039b98ed284b99e2744dcec6c94836343f8e846a5685c0a340fd2cdb0f8380",
   "57acb4cecb832d74d0a9cf93b2467d14b08486d59f6500c25efc20d3574b8cee"
+ ],
+ "conformance/failing/ensures_failed.kos": [
+  "ddf129778d4e935d66807be58f76930ec7d525642d8e9d207686392573f42e3d",
+  "716b54f8700377cf2137273ee36c1373069a21119aa343ec22cbaf1f8a64cf91"
  ],
  "conformance/failing/everyday.kos": [
   "b9f1da403cdca880cdcc340d30fe175519df502e4b0a22f37a3c0a69c5df97a8",

@@ -1,0 +1,3 @@
+PASS  the record's own functions read the private field
+PASS  a private field is still a field when the record is made
+2 passed, 0 failed

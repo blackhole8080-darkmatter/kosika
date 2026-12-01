@@ -1,7 +1,9 @@
-// Refused: a step that is a record value needs a type from somewhere: one
-// written out, a later step it is handed to, or the workflow's result.
+// Refused: a record literal says which record it is by naming that record's
+// fields exactly. When two records have those fields it names neither, and a
+// step with nothing else to tell its type has to say which record it is.
 
 record Said { text: Text }
+record Note { text: Text }
 
 workflow main() -> Said {
   draft = {text: "hi"}

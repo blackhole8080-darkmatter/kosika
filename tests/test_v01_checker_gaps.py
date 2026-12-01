@@ -181,9 +181,28 @@ class TheFailureNamesTheRepairTests(unittest.TestCase):
             "}\n"
         )
         self.assertIn("'value' is a field of 'PeopleRecalled'", said)
-        self.assertIn("record has no methods", said)
+        self.assertNotIn("record has no methods", said)
         self.assertIn("known.value.value()", said)
         self.assertIn("known.value.or(default: ...)", said)
+
+    def test_a_record_method_is_called_on_the_record(self) -> None:
+        """The refusal above says `value` is a field, not that records have no
+        methods: KOSIKA.md defines them, and this program is the proof."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "main.kos"
+            path.write_text(
+                "record Msg {\n"
+                "  text: Text\n"
+                "  fn shout(self) -> Text { return self.text.upper() }\n"
+                "}\n"
+                "fn loud(m: Msg) -> Text { return m.shout() }\n"
+                "workflow main(m: Msg) -> Msg {\n"
+                "  r = {text: loud(m: m)}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            load_program(path)
 
     def test_a_missing_declaration_says_to_declare_it(self) -> None:
         said = self.error_of(

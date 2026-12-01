@@ -114,7 +114,11 @@ type FuncDecl struct {
 	Nested  []*FuncDecl
 	Return  Expr
 	Recurse int // 0 when no depth was stated
-	Line    int
+	// Ensures is the postcondition, `ensures <Bool>`, checked on every call
+	// once the result is known; EnsuresText is how it was typed.
+	Ensures     Expr
+	EnsuresText string
+	Line        int
 	// Defaults are the parameters' values when left out: see defaults.go.
 	Defaults map[string]Expr
 }
@@ -133,6 +137,10 @@ type RecordDecl struct {
 	Name    string
 	Fields  []Param
 	Methods []string
+	// Private are the fields read and written only by the record's own
+	// functions: still fields of the record, so JSON names them, but a
+	// `value.field` outside those functions is refused.
+	Private []string
 	// Defaults are the fields' values when left out: see defaults.go.
 	Defaults map[string]Expr
 }
