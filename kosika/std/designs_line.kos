@@ -2,18 +2,23 @@
 //
 // When an agent explains something on the canvas (a workflow, how a system
 // is built, a slide in a deck), it draws in thin lines, the way the white-line
-// maths drawings are drawn: white lines on a dark ground, or black lines on
-// white paper when the light theme is on. Two more looks are kept for
-// variety: Blueprint (white on deep blue) and Chalkboard (cream on slate
-// green).
+// maths drawings are drawn. The standard, default look is the Kosika
+// chalkboard: white lines on a near-black ground, like the maths drawings
+// (Aryan, 2026-12-01). Black lines on white paper are there when asked for
+// ("black lines", "light"), "auto" follows the app's theme, and two more
+// looks are kept for variety: Blueprint (white on deep blue) and Slate
+// (cream on green).
 //
 //   import "std/designs_line.kos"
 //
 //   ln_svg(figure, ln_look("white"))      a flow, a loop or a tree, drawn
-//   ln_page(figure, "")                   a page that follows the theme:
+//   ln_page(figure, "")                   a page in the Kosika chalkboard
+//   ln_page(figure, "auto")               a page that follows the theme:
 //                                         white lines in dark, black in light
 //   ln_slide_svg(slide, ln_look("black")) one slide of a deck
 //   ln_look_in("a blueprint of the build") which look an ask names ("" none)
+//   ln_default()                          the standard look: "white", the
+//                                         Kosika chalkboard
 //
 // The colour rule. An agent never chooses a colour; it says what things
 // mean, and this file turns meaning into colour:
@@ -31,7 +36,7 @@
 
 import "designs_palette.kos"
 
-export [LnLook, LnNode, LnEdge, LnFigure, LnPoint, LnSlide, ln_step, ln_part, ln_to, ln_back, ln_figure, ln_looks, ln_look, ln_look_for, ln_look_in, ln_wants, ln_readable, ln_tone, ln_rule, ln_svg, ln_page, ln_slide_svg, ln_slide_page, ln_colours, ln_esc, ln_shapes, ln_catalogue]
+export [ln_default, ln_title, LnLook, LnNode, LnEdge, LnFigure, LnPoint, LnSlide, ln_step, ln_part, ln_to, ln_back, ln_figure, ln_looks, ln_look, ln_look_for, ln_look_in, ln_wants, ln_readable, ln_tone, ln_rule, ln_svg, ln_page, ln_slide_svg, ln_slide_page, ln_colours, ln_esc, ln_shapes, ln_catalogue]
 
 record LnLook { name: Text bg: Text ink: Text dim: Text faint: Text accent: Text ok: Text bad: Text }
 // state: "" (nothing known yet), "ok" (passed) or "bad" (failed).
@@ -55,7 +60,19 @@ fn ln_figure(title: Text, shape: Text, nodes: LnNode[], edges: LnEdge[], focus: 
 
 // ---------------------------------------------------------------- the looks
 
-fn ln_looks() -> Text[] { return ["white", "black", "blueprint", "chalk"] }
+fn ln_looks() -> Text[] { return ["white", "black", "blueprint", "slate"] }
+
+// The standard look of Kosika Designs: the Kosika chalkboard.
+fn ln_default() -> Text { return "white" }
+
+// What a look is called when it is shown to people.
+fn ln_title(name: Text) -> Text {
+  let n = ln_look(name).name
+  if n == "white" { return "Kosika chalkboard" }
+  if n == "black" { return "Paper (black lines)" }
+  if n == "blueprint" { return "Blueprint" }
+  return "Slate"
+}
 fn ln_shapes() -> Text[] { return ["flow", "loop", "tree"] }
 
 fn ln_look(name: Text) -> LnLook {
@@ -66,8 +83,8 @@ fn ln_look(name: Text) -> LnLook {
   if n == "blueprint" {
     return {name: "blueprint", bg: "#0b2547", ink: "#e8f1ff", dim: "#9bb3d4", faint: "#2a4a72", accent: "#ffd166", ok: "#7ee2b8", bad: "#ff8a80"}
   }
-  if n == "chalk" or n == "chalkboard" {
-    return {name: "chalk", bg: "#18241f", ink: "#efeadb", dim: "#a3ae9f", faint: "#34433c", accent: "#f4a7b9", ok: "#a3e4a1", bad: "#ff9b85"}
+  if n == "slate" or n == "green" or n == "green chalk" {
+    return {name: "slate", bg: "#18241f", ink: "#efeadb", dim: "#a3ae9f", faint: "#34433c", accent: "#f4a7b9", ok: "#a3e4a1", bad: "#ff9b85"}
   }
   return {name: "white", bg: "#07080c", ink: "#f1eee6", dim: "#9a98a2", faint: "#26272d", accent: "#f5b13d", ok: "#5fd39a", bad: "#ff6b6b"}
 }
@@ -78,16 +95,19 @@ fn ln_look_for(mode: Text) -> LnLook { return if mode.trim().lower() == "light" 
 // Whether an ask asks for the line style in so many words.
 fn ln_wants(text: Text) -> Bool { return not ln_look_in(text).is_empty() }
 
-// The look an ask names: "white", "black", "blueprint", "chalk", "auto"
-// (line style, following the theme), or "" when it names none.
+// The look an ask names: "white" (the Kosika chalkboard), "black",
+// "blueprint", "slate", "auto" (following the theme), or "" when it names
+// none. Plain "line style" words mean the standard look.
 fn ln_look_in(text: Text) -> Text {
   let t = " " + text.lower() + " "
   if t.contains("blueprint") { return "blueprint" }
-  if t.contains("chalkboard") or t.contains(" chalk ") or t.contains("blackboard") { return "chalk" }
+  if t.contains("slate") or t.contains("green chalk") or t.contains("green board") { return "slate" }
+  if t.contains("follows the theme") or t.contains("follow the theme") or t.contains("match the theme") { return "auto" }
+  if t.contains("chalkboard") or t.contains(" chalk ") or t.contains("blackboard") { return "white" }
   if t.contains("black line") or t.contains("black-line") or t.contains("ink line") { return "black" }
   if t.contains("white line") or t.contains("white-line") { return "white" }
   for w in [" line style", " line-style", " line art", " line-art", " line drawing", " line diagram", " in lines ", " lines only", " minimal lines", " linework"] {
-    if t.contains(w) { return "auto" }
+    if t.contains(w) { return ln_default() }
   }
   return ""
 }
@@ -441,12 +461,13 @@ fn ln_wrap_page(title: Text, white: Text, black: Text, named: Text, bg: Text) ->
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + ln_esc(title) + "</title><style>" + style + "</style></head><body>" + body + "</body></html>"
 }
 
-// A whole page. With look "" or "auto" it follows the theme: white lines
-// in dark, black lines in light. A named look draws only that look.
+// A whole page. With look "" it is the Kosika chalkboard; with "auto" it
+// follows the theme: white lines in dark, black lines in light. A named
+// look draws only that look.
 fn ln_page(f: LnFigure, look: Text) -> Text {
   let named = look.trim().lower()
-  if named.is_empty() or named == "auto" { return ln_wrap_page(f.title, ln_svg(f, ln_look("white")), ln_svg(f, ln_look("black")), "", "") }
-  let k = ln_look(named)
+  if named == "auto" { return ln_wrap_page(f.title, ln_svg(f, ln_look("white")), ln_svg(f, ln_look("black")), "", "") }
+  let k = ln_look(if named.is_empty() { ln_default() } else { named })
   return ln_wrap_page(f.title, "", "", ln_svg(f, k), k.bg)
 }
 
@@ -497,8 +518,8 @@ fn ln_slide_svg(s: LnSlide, k: LnLook) -> Text {
 
 fn ln_slide_page(s: LnSlide, look: Text) -> Text {
   let named = look.trim().lower()
-  if named.is_empty() or named == "auto" { return ln_wrap_page(s.title, ln_slide_svg(s, ln_look("white")), ln_slide_svg(s, ln_look("black")), "", "") }
-  let k = ln_look(named)
+  if named == "auto" { return ln_wrap_page(s.title, ln_slide_svg(s, ln_look("white")), ln_slide_svg(s, ln_look("black")), "", "") }
+  let k = ln_look(if named.is_empty() { ln_default() } else { named })
   return ln_wrap_page(s.title, "", "", ln_slide_svg(s, k), k.bg)
 }
 
@@ -509,7 +530,7 @@ fn ln_catalogue() -> Text[] {
     "loop: a cycle around an oval (shape \"loop\"); the last step leads back to the first",
     "tree: parts by parent (shape \"tree\"); a node's parent is its parent's id",
     "slide: a claim, a quiet chart and three points (LnSlide, ln_slide_svg)",
-    "looks: white (dark theme), black (light theme), blueprint, chalk; ln_page with \"\" follows the theme",
+    "looks: white (the Kosika chalkboard, the default), black (paper), blueprint, slate; ln_page with \"auto\" follows the theme",
     "colour: name a focus and node states (ok, bad); never a colour. Back edges are dashed"
   ]
 }
@@ -542,21 +563,25 @@ test "every look is easy to read, by Kosika Designs' own contrast" {
   expect ln_readable(ln_look("white")) == []
   expect ln_readable(ln_look("black")) == []
   expect ln_readable(ln_look("blueprint")) == []
-  expect ln_readable(ln_look("chalk")) == []
+  expect ln_readable(ln_look("slate")) == []
 }
 
 test "the theme picks the line colour" {
   expect ln_look_for("dark").name == "white"
   expect ln_look_for("light").name == "black"
   expect ln_look_for("light").ink == "#111216"
-  expect ln_look("chalkboard").name == "chalk"
+  expect ln_look("slate").name == "slate"
+  expect ln_default() == "white"
+  expect ln_title(ln_default()) == "Kosika chalkboard"
 }
 
 test "an ask names its look" {
   expect ln_look_in("draw the build as a blueprint") == "blueprint"
-  expect ln_look_in("explain it on a chalkboard") == "chalk"
+  expect ln_look_in("explain it on a chalkboard") == "white"
+  expect ln_look_in("draw it on green chalk slate") == "slate"
+  expect ln_look_in("line style that follows the theme") == "auto"
   expect ln_look_in("a white line diagram of the swarm") == "white"
-  expect ln_look_in("show the pipeline in line style") == "auto"
+  expect ln_look_in("show the pipeline in line style") == "white"
   expect ln_look_in("why is the sky blue") == ""
   expect not ln_wants("make me a poster")
 }
@@ -600,16 +625,19 @@ test "a tree puts children under their parent" {
 }
 
 test "a page follows the theme, or keeps a named look" {
-  expect ln_page(ln_brain(), "").contains("prefers-color-scheme:light")
+  expect ln_page(ln_brain(), "auto").contains("prefers-color-scheme:light")
+  expect ln_page(ln_brain(), "auto").contains("data-look=\"white\"")
+  expect ln_page(ln_brain(), "auto").contains("data-look=\"black\"")
   expect ln_page(ln_brain(), "").contains("data-look=\"white\"")
-  expect ln_page(ln_brain(), "").contains("data-look=\"black\"")
-  expect ln_page(ln_brain(), "chalk").contains("data-look=\"chalk\"")
-  expect not ln_page(ln_brain(), "chalk").contains("data-look=\"white\"")
+  expect not ln_page(ln_brain(), "").contains("data-look=\"black\"")
+  expect ln_page(ln_brain(), "slate").contains("data-look=\"slate\"")
+  expect not ln_page(ln_brain(), "slate").contains("data-look=\"white\"")
 }
 
 test "a slide has its claim, its chart and its points" {
   expect ln_slide_svg(ln_t_slide(), ln_look("white")).contains("polyline")
   expect ln_slide_svg(ln_t_slide(), ln_look("white")).contains("Small models fail")
   expect ln_slide_svg(ln_t_slide(), ln_look("white")).contains("SWARM SCORECARD")
-  expect ln_slide_page(ln_t_slide(), "").contains("data-look=\"black\"")
+  expect ln_slide_page(ln_t_slide(), "auto").contains("data-look=\"black\"")
+  expect ln_slide_page(ln_t_slide(), "").contains("data-look=\"white\"")
 }
