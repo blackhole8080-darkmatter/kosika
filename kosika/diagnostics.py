@@ -149,6 +149,7 @@ CODES: Mapping[str, str] = {
     "check/unknown-method": "A method is not in the built-in set for that type.",
     "check/method-arguments": "A method call has the wrong argument names.",
     "check/exhaustiveness": "A match does not cover every case.",
+    "check/ensures": "A function's ensures promise is not a Bool, or the function also names a parameter or local result.",
     "check/unreachable-arm": "A match arm can never be reached.",
     "check/missing-return": "A workflow step did not return its declared binding.",
     "check/shadowed-input": "A local binding shadows a workflow input parameter.",

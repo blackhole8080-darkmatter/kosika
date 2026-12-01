@@ -23,6 +23,7 @@
   "check/empty-instructions": "An agent declares empty instructions.",
   "check/empty-workflow": "A workflow has no steps, or duplicate step names.",
   "check/endless-type": "A record or choice always needs another of itself, so it has no value.",
+  "check/ensures": "A function's ensures promise is not a Bool, or the function also names a parameter or local result.",
   "check/enum": "An enum is declared or used with a value it does not have.",
   "check/escalate": "A step's escalate does not name another declared model, or is on a step that cannot use one.",
   "check/exhaustiveness": "A match does not cover every case.",
@@ -53,6 +54,7 @@
   "check/plain-model": "A model that answers as text does not return a record of one Text field.",
   "check/plan-check": "An agent's plan check is not a function of the right shape.",
   "check/plan-first": "An agent that plans first lacks a model or the turns to plan.",
+  "check/private-field": "A private field is read outside the record's own functions.",
   "check/record-context": "A literal appeared where a specific record type is required.",
   "check/record-update": "A record update does not fit the record it copies.",
   "check/recursion-limit": "A recursive call exceeds or lacks the declared recurse limit.",
@@ -306,6 +308,10 @@
    "is a value whose type cannot be told"
   ],
   [
+   "check/private-field",
+   " is private: only the functions of "
+  ],
+  [
    "check/try",
    " try gives | fail expects a Text reason"
   ],
@@ -468,6 +474,10 @@
   [
    "check/exhaustiveness",
    "^Non-exhaustive match"
+  ],
+  [
+   "check/ensures",
+   "^Ensures of function|^Function .* cannot name a parameter or local 'result' when it has an ensures postcondition"
   ],
   [
    "check/unreachable-arm",

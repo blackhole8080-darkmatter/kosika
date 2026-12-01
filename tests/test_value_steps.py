@@ -58,8 +58,15 @@ class ValueStepTests(unittest.TestCase):
         check(parse(SOURCE))
 
     def test_a_value_whose_type_cannot_be_told_says_what_to_write(self) -> None:
-        bad = SOURCE.replace("  kept   = keep(tally)\n", "").replace(
-            "{count: kept.count}", "{count: count}"
+        # A record literal is typed by the one record whose fields it names;
+        # with a second record of the same fields it names neither.
+        bad = (
+            SOURCE.replace("  kept   = keep(tally)\n", "")
+            .replace("{count: kept.count}", "{count: count}")
+            .replace(
+                "record Tally { count: Number }",
+                "record Tally { count: Number }\nrecord Score { count: Number }",
+            )
         )
         with self.assertRaisesRegex(CheckError, "write it out, as `tally: Type = ...`"):
             check(parse(bad))
