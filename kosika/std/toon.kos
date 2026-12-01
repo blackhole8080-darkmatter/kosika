@@ -1,0 +1,196 @@
+// Kosika Toon: the anime layer.
+//
+// A painter that mixes light into a hue gives a smooth ramp, which is what a
+// painted plate wants and what a cel drawing does not. Anime is drawn in steps:
+// a shadow tone, a base tone, a lit tone and sometimes a highlight, each one a
+// flat area with a hard edge, and the drawing is finished with a line.
+//
+// So this module does two things:
+//
+//   t3_faces   takes the sun's own shading and snaps it to four tones. The
+//              light is not guessed: the painter already wrote `shade` as
+//              ambient + light * key, so the light is recoverable exactly, and
+//              a face lands in a band because of where the sun is, not because
+//              of where it happens to sit on screen.
+//   t3_sky     a sky of hard steps instead of a gradient, and a sun that is a
+//              disc with a ring around it rather than a bloom.
+//
+// The line is not here: an outline belongs to the rasterizer, which is the only
+// part that knows where a shape's silhouette is. It is told that the film is
+// toon and draws the ink itself.
+//
+// Every name starts with t3_ or T3, because all Kosika modules share one
+// namespace.
+
+import "std/designs_3d.kos"
+import "std/motion3d.kos"
+import "std/world3d.kos"
+
+export [T3Style, T3Ink, t3_style, t3_band, t3_faces, t3_sky, t3_face, t3_poly, t3_ink_style, t3_paint]
+
+record T3Style {
+  // one tone per band, as a percent of the hue mixed into the background:
+  // deep shadow, shadow, lit, highlight
+  shades: Number[]
+  // where the bands break, as a fraction of the sun's own light
+  edges: Number[]
+  bands: Number
+}
+
+// Four tones and a hard break between each. The shadow sits low enough to read
+// as a different colour rather than a darker one, which is the whole trick.
+fn t3_style() -> T3Style {
+  return {shades: [18, 42, 66, 88], edges: [0.32, 0.58, 0.82], bands: 4}
+}
+
+// Which band a face is in, from the shade the painter already computed.
+fn t3_band(shade: Number, ambient: Number, key: Number, style: T3Style) -> Number {
+  let light = ((shade - ambient) / key.max(1)).max(0).min(1)
+  return if light < style.edges[0] { 0 } else if light < style.edges[1] { 1 } else if light < style.edges[2] { 2 } else { 3 }
+}
+
+// The sun's smooth ramp, snapped to steps. Hue is left alone: a shadow on green
+// grass is dark green here, because the palette has six colours and inventing a
+// seventh per surface is how a cel drawing turns into a paint chart.
+fn t3_faces(faces: D3PaintedFace[], sun: W3Sun, style: T3Style) -> D3PaintedFace[] {
+  return for f in faces {
+    let band = t3_band(f.shade, sun.ambient, sun.key, style)
+    {..f, shade: style.shades[band]}
+  }
+}
+
+// The sky as steps: the same two colours, quantised into bands by the
+// rasterizer, plus a hard sun disc. `bands` of 1 is a flat wash.
+fn t3_sky(top: Text, horizon: Text, sun_x: Number, sun_y: Number, sun_r: Number, glow: Text, bands: Number) -> Text {
+  return "{\"top\":\"" + top + "\",\"horizon\":\"" + horizon + "\",\"bands\":" + f"{bands.max(1).floor()}"
+    + ",\"glow\":[" + f"{sun_x.round()}" + "," + f"{sun_y.round()}" + "," + f"{sun_r.round()}" + ",\"" + glow + "\"]}"
+}
+
+// How the line is drawn: how thick, and in what colour. The thickness is the
+// width the eye should see; the rasterizer half-buries the stroke under the
+// fill it belongs to, so it doubles it before painting.
+record T3Ink { width: Number colour: Text }
+
+fn t3_ink_style() -> T3Ink { return {width: 4.4, colour: "#04050a"} }
+
+// What a face is filled with, by shape kind. Colours are Kosika's choice, so a
+// palette change that wants colder eyes edits this and not the renderer.
+fn t3_paint() -> Text {
+  return "{\"eye\":\"#0a0c12\",\"glint\":\"#f6f9ff\",\"brow\":\"#07080d\",\"mouth\":\"#0e0b0f\"}"
+}
+
+// ------------------------------------------------------------------- a face
+
+// The face is drawn, not modelled: a cel face is flat shapes laid on the skull,
+// and flat shapes have no business being three hundred triangles of geometry.
+// Everything here is in units of the head's radius — x to the person's right, y
+// up, origin at the middle of the head — so the same face works on a child, a
+// giant and a courier without being redrawn. Whoever knows where the skull is
+// on screen (crowd3d, which posed the body) scales these.
+fn t3_poly(kind: Text, pts: Number[]) -> Text {
+  var out: Text[] = []
+  var i = 0
+  while i < pts.length() {
+    out = out.append("[" + pts[i].to_fixed(3) + "," + pts[i + 1].to_fixed(3) + "]")
+    i = i + 2
+  }
+  return "{\"k\":\"" + kind + "\",\"p\":[" + out.join(",") + "]}"
+}
+
+fn t3_mirror(pts: Number[]) -> Number[] {
+  var out: Number[] = []
+  var i = 0
+  while i < pts.length() {
+    out = out.append(-pts[i]).append(pts[i + 1])
+    i = i + 2
+  }
+  return out
+}
+
+// Two almond eyes with a highlight in each, brows, and a mouth. `focus` drops
+// the inner end of each brow toward the nose and pulls the mouth flat: the same
+// face, decided by one word, which is the whole argument for a face made of
+// numbers.
+fn t3_face(expression: Text) -> Text {
+  let focus = expression == "focus" or expression == "angry"
+  let eye = [-0.50, 0.02, -0.36, 0.10, -0.22, 0.02, -0.36, -0.07]
+  let glint = [-0.44, 0.05, -0.38, 0.06, -0.38, 0.02, -0.44, 0.02]
+  let outer = 0.22
+  let inner = if focus { 0.13 } else { 0.20 }
+  let brow = [-0.52, outer, -0.52, outer + 0.04, -0.20, inner + 0.04, -0.20, inner]
+  let lip = if focus { -0.30 } else { -0.33 }
+  let mouth = [-0.11, lip, 0.11, lip, 0.11, lip - 0.055, -0.11, lip - 0.055]
+  return "[" + t3_poly("eye", eye) + "," + t3_poly("eye", t3_mirror(eye))
+    + "," + t3_poly("glint", glint) + "," + t3_poly("glint", t3_mirror(glint))
+    + "," + t3_poly("brow", brow) + "," + t3_poly("brow", t3_mirror(brow))
+    + "," + t3_poly("mouth", mouth) + "]"
+}
+
+// ------------------------------------------------------------------ tests
+
+test "the sun's ramp becomes four flat tones, and a lit face outranks a shadowed one" {
+  sun = w3_sun()
+  style = t3_style()
+  flat: D3Scene = {
+    title: "t", palette: "chalk", width: 320, height: 240, seed: 1,
+    camera: {yaw: 0, pitch: 0, roll: 0, distance: 6, focal: 300},
+    mesh: {vertices: [{x: -1, y: -1, z: 0}, {x: 1, y: -1, z: 0}, {x: 0, y: 1, z: 0}], faces: [{a: 0, b: 1, c: 2, hue: 2}]}
+  }
+  wall: D3Scene = {..flat, mesh: {vertices: [{x: 0, y: -1, z: 0}, {x: 0, y: 1, z: 0}, {x: 0, y: 0, z: 1}], faces: [{a: 0, b: 1, c: 2, hue: 2}]}}
+  lit = t3_faces(w3_paint(flat, sun), sun, style)[0]
+  shaded = t3_faces(w3_paint(wall, sun), sun, style)[0]
+  expect style.shades.contains(lit.shade)
+  expect style.shades.contains(shaded.shade)
+  expect lit.shade > shaded.shade
+  expect lit.hue == 2
+  // every tone is one of the four, whatever the sun does
+  expect (for s in 0 until 101 where not style.shades.contains(style.shades[t3_band(s, sun.ambient, sun.key, style)]) { s }).is_empty()
+}
+
+test "the darkest band is a dark tone, not a grey" {
+  style = t3_style()
+  expect style.shades[0] < 25
+  expect style.shades[3] > 80
+  expect style.bands == 4
+}
+
+test "the line has a width, a colour and a face has four paints" {
+  ink = t3_ink_style()
+  expect ink.width >= 4
+  expect ink.colour.starts_with("#")
+  paint = t3_paint()
+  expect paint.contains("\"eye\"")
+  expect paint.contains("\"glint\"")
+  expect paint.contains("\"brow\"")
+  expect paint.contains("\"mouth\"")
+}
+
+test "a face is two eyes, two brows, a mouth and a highlight in each eye" {
+  face = t3_face("focus")
+  expect face.starts_with("[")
+  expect face.ends_with("]")
+  expect face.split("\"k\":\"eye\"").length() == 3
+  expect face.split("\"k\":\"brow\"").length() == 3
+  expect face.split("\"k\":\"mouth\"").length() == 2
+  expect face.split("\"k\":\"glint\"").length() == 3
+  // mirrored: the right eye is the left eye with x flipped
+  left = t3_poly("eye", [-0.5, 0.02, -0.36, 0.10])
+  right = t3_poly("eye", t3_mirror([-0.5, 0.02, -0.36, 0.10]))
+  expect left.contains("[-0.500,0.020]")
+  expect right.contains("[0.500,0.020]")
+}
+
+test "an angry face lowers the inner brow and a calm one does not" {
+  calm = t3_face("calm")
+  angry = t3_face("focus")
+  expect calm != angry
+  expect angry.contains("0.170")
+  expect calm.contains("0.240")
+}
+
+test "a toon sky is a number of steps and a sun with a radius" {
+  sky = t3_sky("#0a1224", "#b9764f", 900, 210, 220, "#ffc07a", 4)
+  expect sky.contains("\"bands\":4")
+  expect sky.contains("\"glow\":[900,210,220,\"#ffc07a\"]")
+  expect sky.contains("\"top\":\"#0a1224\"")
+}

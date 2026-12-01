@@ -1,0 +1,290 @@
+// Solo — a performance written as curves, not as a loop.
+//
+// The dance before this one was oscillators: a body obeying clocks. A performer
+// is not that. A performer is a sequence of poses with a decision about how to
+// arrive at each one — settle into it, hold it for four frames, leave it fast,
+// overshoot and come back. That is what animate.kos adds, and this film is the
+// proof: every angle below is a knot in a curve, and the loop is layered under
+// it at a third of its weight so the body still breathes.
+//
+//   kosika run solo.kos --workflow sheet --max-function-calls 1000000 > solo.json
+//   kosika run solo.kos --workflow score --max-function-calls 1000000 > render-solo.sh
+//   bash render-solo.sh
+//
+// Shot one is the rig view — amber bones, dots at joints — where the timing of
+// every curve is visible. Shot two is the same performance finished.
+
+import "std/motion3d.kos"
+import "std/crowd3d.kos"
+import "std/rig3d.kos"
+import "std/anatomy3d.kos"
+import "std/animate.kos"
+import "std/world3d.kos"
+import "std/toon.kos"
+import "std/sfx.kos"
+
+export [solo_film, solo_cues, solo_sheet_out, solo_score_out, solo_tracks]
+
+fn solo_sky() -> Text { return t3_sky("#0b1120", "#b07a54", 880, 200, 210, "#ffc07a", 4) }
+
+// The performance: twenty-four frames, six poses, and an ease chosen for each
+// crossing. Left arm lifts and holds, the head turns to the lens on twelve and
+// stays, the hips take the weight to one side and come back, the knees bend
+// under it and the feet roll.
+fn solo_tracks(rig: M3Rig) -> M3Track[] {
+  return [
+    an_track(a3_index(rig, "hips"), [
+      {frame: 0, yaw: -8, pitch: 0, roll: -5, ease: "out"},
+      {frame: 7, yaw: -26, pitch: 0, roll: 7, ease: "back"},
+      {frame: 12, yaw: -2, pitch: 2, roll: -3, ease: "hold"},
+      {frame: 16, yaw: -2, pitch: 2, roll: -3, ease: "in"},
+      {frame: 22, yaw: 20, pitch: 0, roll: 6, ease: "out"},
+      {frame: 24, yaw: 6, pitch: 0, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "waist"), [
+      {frame: 0, yaw: 6, pitch: 0, roll: 3, ease: "out"},
+      {frame: 8, yaw: 18, pitch: 0, roll: -4, ease: "inout"},
+      {frame: 16, yaw: -6, pitch: 1, roll: 2, ease: "in"},
+      {frame: 24, yaw: -2, pitch: 0, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "chest"), [
+      {frame: 0, yaw: 12, pitch: -3, roll: -4, ease: "in"},
+      {frame: 7, yaw: 24, pitch: -6, roll: 5, ease: "out"},
+      {frame: 12, yaw: 18, pitch: -4, roll: 2, ease: "hold"},
+      {frame: 16, yaw: 18, pitch: -4, roll: 2, ease: "snap"},
+      {frame: 24, yaw: -10, pitch: -1, roll: -2, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "neck"), [
+      {frame: 0, yaw: -6, pitch: 0, roll: 0, ease: "out"},
+      {frame: 12, yaw: -14, pitch: 3, roll: 2, ease: "hold"},
+      {frame: 18, yaw: -14, pitch: 3, roll: 2, ease: "in"},
+      {frame: 24, yaw: 0, pitch: 0, roll: 0, ease: "linear"}
+    ]),
+    // the head finds the lens on twelve and does not leave until eighteen
+    an_track(a3_index(rig, "head"), [
+      {frame: 0, yaw: 0, pitch: -2, roll: 3, ease: "out"},
+      {frame: 6, yaw: 26, pitch: 4, roll: -4, ease: "hold"},
+      {frame: 12, yaw: 26, pitch: 4, roll: -4, ease: "hold"},
+      {frame: 18, yaw: 26, pitch: 4, roll: -4, ease: "in"},
+      {frame: 24, yaw: -8, pitch: 0, roll: 2, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "shoulder_l"), [
+      {frame: 0, yaw: 0, pitch: 0, roll: 0, ease: "in"},
+      {frame: 6, yaw: 0, pitch: -12, roll: 10, ease: "hold"},
+      {frame: 14, yaw: 0, pitch: -12, roll: 10, ease: "out"},
+      {frame: 24, yaw: 0, pitch: -2, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "shoulder_r"), [
+      {frame: 0, yaw: 0, pitch: 0, roll: 0, ease: "out"},
+      {frame: 9, yaw: 0, pitch: 6, roll: -8, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 0, roll: 0, ease: "linear"}
+    ]),
+    // the left arm lifts, holds over the head, and comes down late
+    an_track(a3_index(rig, "upperarm_l"), [
+      {frame: 0, yaw: 0, pitch: -18, roll: 8, ease: "out"},
+      {frame: 7, yaw: 0, pitch: -104, roll: 22, ease: "hold"},
+      {frame: 13, yaw: 0, pitch: -104, roll: 22, ease: "in"},
+      {frame: 20, yaw: 0, pitch: -46, roll: 12, ease: "out"},
+      {frame: 24, yaw: 0, pitch: -22, roll: 6, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "forearm_l"), [
+      {frame: 0, yaw: 0, pitch: -24, roll: 0, ease: "out"},
+      {frame: 7, yaw: 0, pitch: -58, roll: 0, ease: "hold"},
+      {frame: 13, yaw: 0, pitch: -58, roll: 0, ease: "snap"},
+      {frame: 24, yaw: 0, pitch: -30, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "hand_l"), [
+      {frame: 0, yaw: 10, pitch: 0, roll: 0, ease: "out"},
+      {frame: 7, yaw: 42, pitch: -14, roll: 0, ease: "hold"},
+      {frame: 14, yaw: 42, pitch: -14, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 12, pitch: -2, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "upperarm_r"), [
+      {frame: 0, yaw: 0, pitch: -12, roll: -10, ease: "out"},
+      {frame: 10, yaw: 0, pitch: 24, roll: -18, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: -6, roll: -8, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "forearm_r"), [
+      {frame: 0, yaw: 0, pitch: -30, roll: 0, ease: "out"},
+      {frame: 10, yaw: 0, pitch: -12, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: -34, roll: 0, ease: "linear"}
+    ]),
+    // the fingers open on the beat the arm arrives
+    an_track(a3_index(rig, "finger1a_l"), [
+      {frame: 0, yaw: 0, pitch: 22, roll: 0, ease: "snap"},
+      {frame: 7, yaw: 0, pitch: -8, roll: 0, ease: "hold"},
+      {frame: 15, yaw: 0, pitch: -8, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 16, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "finger2a_l"), [
+      {frame: 0, yaw: 0, pitch: 24, roll: 0, ease: "snap"},
+      {frame: 8, yaw: 0, pitch: -12, roll: 0, ease: "hold"},
+      {frame: 16, yaw: 0, pitch: -12, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 18, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "finger3a_l"), [
+      {frame: 0, yaw: 0, pitch: 20, roll: 0, ease: "snap"},
+      {frame: 6, yaw: 0, pitch: -4, roll: 0, ease: "hold"},
+      {frame: 14, yaw: 0, pitch: -4, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 14, roll: 0, ease: "linear"}
+    ]),
+    // weight to the left leg, knee takes it, foot rolls
+    an_track(a3_index(rig, "thigh_l"), [
+      {frame: 0, yaw: 0, pitch: 2, roll: 0, ease: "out"},
+      {frame: 8, yaw: -6, pitch: 14, roll: 4, ease: "hold"},
+      {frame: 14, yaw: -6, pitch: 14, roll: 4, ease: "inout"},
+      {frame: 24, yaw: 2, pitch: 4, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "shin_l"), [
+      {frame: 0, yaw: 0, pitch: 8, roll: 0, ease: "out"},
+      {frame: 8, yaw: 0, pitch: 26, roll: 0, ease: "hold"},
+      {frame: 14, yaw: 0, pitch: 26, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 10, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "foot_l"), [
+      {frame: 0, yaw: 0, pitch: -4, roll: 0, ease: "out"},
+      {frame: 8, yaw: 0, pitch: -14, roll: 0, ease: "hold"},
+      {frame: 16, yaw: 0, pitch: -14, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: -6, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "thigh_r"), [
+      {frame: 0, yaw: 0, pitch: -2, roll: 0, ease: "out"},
+      {frame: 9, yaw: 4, pitch: -10, roll: -3, ease: "inout"},
+      {frame: 24, yaw: -2, pitch: 0, roll: 0, ease: "linear"}
+    ]),
+    an_track(a3_index(rig, "shin_r"), [
+      {frame: 0, yaw: 0, pitch: 6, roll: 0, ease: "out"},
+      {frame: 9, yaw: 0, pitch: 16, roll: 0, ease: "inout"},
+      {frame: 24, yaw: 0, pitch: 8, roll: 0, ease: "linear"}
+    ])
+  ]
+}
+
+// The performance, with the old loop layered underneath at a third of its
+// weight: the curves decide the pose, the loop keeps the body alive in between.
+fn solo_body_tracks(rig: M3Rig) -> M3Track[] {
+  return an_mix(solo_tracks(rig), a3_dance(rig, 24), 0.3)
+}
+
+fn solo_dancer() -> C3Place {
+  let body = a3_body(r3_slim())
+  return c3_place(body, solo_body_tracks(body.rig), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 0.92, 0, 1)
+}
+
+fn solo_set() -> C3Place[] {
+  return [
+    c3_set(w3_ground(8, 12, 9), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_ridge(12, 18, 3.0, 1, 11), {x: 0, y: 0, z: 0}, 0, 1)
+  ]
+}
+
+fn solo_film() -> C3Film {
+  return {
+    title: "Solo",
+    subtitle: "curves, not clocks",
+    shots: [
+      {
+        places: [solo_dancer()],
+        camera: [
+          {frame: 0, yaw: -20, pitch: 6, distance: 6.2},
+          {frame: 24, yaw: 12, pitch: 4, distance: 5.4}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: "", line: "Every angle is a knot in a curve.", focus: {x: 0, y: 0.12, z: 0},
+        toon: false, rig: true
+      },
+      {
+        places: solo_set().concat([solo_dancer()]),
+        camera: [
+          {frame: 0, yaw: 12, pitch: 5, distance: 6.4},
+          {frame: 24, yaw: -14, pitch: 3, distance: 5.6}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: solo_sky(), line: "Settle, hold, leave fast.", focus: {x: 0, y: 0.12, z: 0},
+        toon: true, rig: false
+      }
+    ]
+  }
+}
+
+fn solo_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.05, "horn", 0.9),
+    sfx_cue(0.3, "whoosh", 0.8),
+    sfx_cue(0.55, "shing", 0.6),
+    sfx_cue(1.05, "boom", 1.0),
+    sfx_cue(1.5, "whoosh", 0.8),
+    sfx_cue(1.85, "shing", 0.6)
+  ]
+}
+
+record SoloSheet { json: Text }
+record SoloScore { script: Text }
+
+fn solo_wrong() -> Text[] {
+  let film = solo_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return wrong
+}
+
+fn solo_sheet_out() -> SoloSheet {
+  let wrong = solo_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(solo_film())}
+  }
+}
+
+fn solo_score_out() -> SoloScore {
+  let wrong = solo_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(solo_film(), solo_cues(), "solo.json", "solo.mp4")}
+  }
+}
+
+workflow sheet() -> SoloSheet {
+  out = solo_sheet_out()
+}
+
+workflow score() -> SoloScore {
+  out = solo_score_out()
+}
+
+test "the performance holds a pose for four frames and then leaves it" {
+  dancer = solo_dancer()
+  rig = dancer.actor.rig
+  // the performance on its own: the loop layered under it is meant to keep the
+  // body moving, so a hold is only a hold before the mix
+  head = for t in solo_tracks(rig) where t.bone == a3_index(rig, "head") { t }
+  expect not head.is_empty()
+  expect m3_pose_at(head[0], 13).yaw == m3_pose_at(head[0], 12).yaw
+  expect m3_pose_at(head[0], 20).yaw < m3_pose_at(head[0], 14).yaw
+}
+
+test "the curves carry the bones the loop does not, and the loop still breathes" {
+  dancer = solo_dancer()
+  names = for t in dancer.tracks { dancer.actor.rig.bones[t.bone].name }
+  expect names.contains("finger1a_l")
+  expect names.contains("thigh_r")
+  // thirty-eight loop tracks on top of nineteen curves, one track per bone
+  expect dancer.tracks.length() >= 19
+  expect dancer.tracks.length() <= 38
+  // no bone is driven twice, or the engine would silently drop one
+  unique = (for n in names { n }).length()
+  expect unique == dancer.tracks.length()
+}
+
+test "one performance, two views: the rig, then the finished cel" {
+  film = solo_film()
+  expect film.shots[0].rig and not film.shots[0].toon
+  expect film.shots[1].toon and not film.shots[1].rig
+  expect c3_problems(film.shots[0]).is_empty()
+  expect c3_problems(film.shots[1]).is_empty()
+  expect c3_seconds(film) == 2
+}

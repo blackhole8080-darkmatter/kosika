@@ -1,0 +1,145 @@
+// Dance — the rig you can see, and the body it moves.
+//
+// A rigger works in a view where the skeleton is visible: sticks for bones,
+// dots for joints, the flesh ghosted around them. This film is that view and
+// its result, side by side, of the same dance: one shot with the rig drawn over
+// the body, one shot where the body is finished — cel tones, ink, a face.
+//
+//   kosika run dance.kos --workflow sheet --max-function-calls 1000000 > dance.json
+//   kosika run dance.kos --workflow score --max-function-calls 1000000 > render-dance.sh
+//   bash render-dance.sh
+//
+// The dance is thirty-eight tracks on thirty-two bones: hips, waist, chest,
+// neck, head, shoulders, elbows, wrists, six fingers a hand, knees, ankles —
+// four rhythms layered, so the arms arrive after the hips and the fingers
+// flutter faster than either.
+
+import "std/crowd3d.kos"
+import "std/rig3d.kos"
+import "std/anatomy3d.kos"
+import "std/world3d.kos"
+import "std/toon.kos"
+import "std/sfx.kos"
+
+export [dance_film, dance_cues, dance_sheet_out, dance_score_out]
+
+fn dance_sky() -> Text { return t3_sky("#0b1120", "#b07a54", 880, 200, 210, "#ffc07a", 4) }
+
+fn dance_dancer() -> C3Place {
+  let body = a3_body(r3_slim())
+  return c3_place(body, a3_dance(body.rig, 32), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 0.92, 0, 1)
+}
+
+fn dance_set() -> C3Place[] {
+  return [
+    c3_set(w3_ground(8, 12, 9), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_ridge(12, 18, 3.0, 1, 11), {x: 0, y: 0, z: 0}, 0, 1)
+  ]
+}
+
+fn dance_film() -> C3Film {
+  return {
+    title: "Dance",
+    subtitle: "the rig, and the body it moves",
+    shots: [
+      // the work view: bones over the body, no set, no ink
+      {
+        places: [dance_dancer()],
+        camera: [
+          {frame: 0, yaw: -18, pitch: 6, distance: 6.0},
+          {frame: 32, yaw: 16, pitch: 4, distance: 5.3}
+        ],
+        frames: 32, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: "", line: "Thirty-two bones, and every one of them a number.",
+        focus: {x: 0, y: 0.1, z: 0}, toon: false, rig: true
+      },
+      // the same dance finished
+      {
+        places: dance_set().concat([dance_dancer()]),
+        camera: [
+          {frame: 0, yaw: 14, pitch: 5, distance: 6.2},
+          {frame: 32, yaw: -10, pitch: 3, distance: 5.5}
+        ],
+        frames: 32, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: dance_sky(), line: "The dance is what the numbers do together.",
+        focus: {x: 0, y: 0.1, z: 0}, toon: true, rig: false
+      }
+    ]
+  }
+}
+
+fn dance_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.1, "horn", 0.9),
+    sfx_cue(0.55, "whoosh", 0.9),
+    sfx_cue(1.0, "boom", 1.1),
+    sfx_cue(1.45, "shing", 0.7),
+    sfx_cue(1.9, "whoosh", 0.9),
+    sfx_cue(2.3, "horn", 0.85)
+  ]
+}
+
+record DanceSheet { json: Text }
+record DanceScore { script: Text }
+
+fn dance_wrong() -> Text[] {
+  let film = dance_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return wrong
+}
+
+fn dance_sheet_out() -> DanceSheet {
+  let wrong = dance_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(dance_film())}
+  }
+}
+
+fn dance_score_out() -> DanceScore {
+  let wrong = dance_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(dance_film(), dance_cues(), "dance.json", "dance.mp4")}
+  }
+}
+
+workflow sheet() -> DanceSheet {
+  out = dance_sheet_out()
+}
+
+workflow score() -> DanceScore {
+  out = dance_score_out()
+}
+
+test "one dance, two views: the rig over the body, then the body finished" {
+  film = dance_film()
+  expect film.shots.length() == 2
+  expect film.shots[0].rig and not film.shots[0].toon
+  expect film.shots[1].toon and not film.shots[1].rig
+  expect c3_problems(film.shots[0]).is_empty()
+  expect c3_problems(film.shots[1]).is_empty()
+}
+
+test "the rig view draws a stick per bone and a dot per joint" {
+  shot = dance_film().shots[0]
+  rig = c3_skeleton(shot, 8)
+  // thirty-two bones: thirty-one sticks and thirty-two joints
+  expect rig.split(",").length() >= 120
+  expect rig.contains("\"joints\":[[")
+  expect rig.contains("\"c\":\"#ffd166\"")
+  // and a shot that did not ask for the work view carries none
+  expect dance_film().shots[1].rig == false
+}
+
+test "the dance is thirty-eight tracks and it moves the knees and the fingers" {
+  dancer = dance_dancer()
+  bones = for t in dancer.tracks { t.bone }
+  expect dancer.tracks.length() == 38
+  expect bones.contains(9) and bones.contains(27) and bones.contains(12)
+}

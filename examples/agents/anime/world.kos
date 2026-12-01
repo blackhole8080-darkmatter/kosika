@@ -1,0 +1,149 @@
+// The Watch — a film with no painted plate in it.
+//
+// Every earlier shot stood its figures on an image made somewhere else. This
+// one has no image: the ground is a height field of triangles, the distance is
+// a ridge, the trees are boxes, the sky is two colours and a sun, the air is
+// dust placed in space and projected by the camera, and one sun lights the
+// earth and the bodies through the same paint pass.
+//
+//   kosika run world.kos --workflow sheet --max-function-calls 1000000 > world.json
+//   kosika run world.kos --workflow score --max-function-calls 1000000 > render-world.sh
+//   bash render-world.sh
+//
+// Cast, from specs: a giant standing watch, a courier walking past him.
+
+import "std/crowd3d.kos"
+import "std/rig3d.kos"
+import "std/world3d.kos"
+import "std/sfx.kos"
+
+export [watch_film, watch_cues, watch_sheet_out, watch_score_out]
+
+fn watch_dusk() -> Text { return w3_sky("#08101f", "#c9855a", 340, 250, 260, "#ffb46b") }
+
+fn watch_set() -> C3Place[] {
+  return [
+    c3_set(w3_ground(8, 12, 3), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_ridge(12, 18, 3.4, 1, 7), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_tree(2.6, 3), {x: -2.7, y: -0.9, z: -3.2}, 12, 1),
+    c3_set(w3_tree(3.2, 3), {x: 3.2, y: -0.9, z: -5.4}, -8, 1),
+    c3_set(w3_tree(2.1, 4), {x: -4.6, y: -0.9, z: -7.4}, 20, 1),
+    c3_set(r3_rock(0.55, 1), {x: 1.9, y: -0.75, z: -1.2}, 25, 1),
+    c3_set(r3_rock(0.38, 5), {x: -1.7, y: -0.78, z: -0.6}, -15, 1),
+    c3_set(r3_rock(0.9, 1), {x: -3.4, y: -0.6, z: -2.4}, 40, 1)
+  ]
+}
+
+fn watch_giant() -> C3Place {
+  return c3_place(r3_figure(r3_giant()), [], {x: 0.7, y: 0, z: 0.2}, {x: 0.7, y: 0, z: 0.2}, -18, 0.62, 0, 1)
+}
+
+fn watch_courier() -> C3Place {
+  return c3_place(r3_figure(r3_slim()), c3_run_tracks(), {x: -3.3, y: 0, z: 1.4}, {x: -0.5, y: 0, z: 1.6}, 0, 0.62, 3, 0.7)
+}
+
+fn watch_film() -> C3Film {
+  return {
+    title: "The Watch",
+    subtitle: "a set made of numbers",
+    shots: [
+      {
+        places: watch_set().concat([watch_giant(), watch_courier()]),
+        camera: [
+          {frame: 0, yaw: -7, pitch: 6, distance: 8.6},
+          {frame: 13, yaw: -2, pitch: 5, distance: 7.8},
+          {frame: 26, yaw: 2, pitch: 4, distance: 7.0}
+        ],
+        frames: 26, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "", sky: watch_dusk(), line: "The world is numbers too.", focus: {x: 0, y: 0.3, z: 0}
+      },
+      {
+        places: watch_set().concat([watch_giant(), watch_courier()]),
+        camera: [
+          {frame: 0, yaw: -3, pitch: 4, distance: 6.2},
+          {frame: 20, yaw: -1, pitch: 8, distance: 9.4}
+        ],
+        frames: 20, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "", sky: watch_dusk(), line: "So is the light on it.", focus: {x: 0, y: 0.25, z: 0}
+      }
+    ]
+  }
+}
+
+fn watch_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.1, "whoosh", 0.35),
+    sfx_cue(0.6, "boom", 0.45),
+    sfx_cue(1.35, "shing", 0.2),
+    sfx_cue(1.7, "boom", 0.6)
+  ]
+}
+
+record WatchSheet { json: Text }
+record WatchScore { script: Text }
+
+fn watch_wrong() -> Text[] {
+  let film = watch_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return wrong
+}
+
+fn watch_sheet_out() -> WatchSheet {
+  let wrong = watch_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(watch_film())}
+  }
+}
+
+fn watch_score_out() -> WatchScore {
+  let wrong = watch_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(watch_film(), watch_cues(), "world.json", "world.mp4")}
+  }
+}
+
+workflow sheet() -> WatchSheet {
+  out = watch_sheet_out()
+}
+
+workflow score() -> WatchScore {
+  out = watch_score_out()
+}
+
+test "the film has no painted plate and a sky instead" {
+  film = watch_film()
+  expect film.shots[0].plate == ""
+  expect film.shots[0].sky.contains("\"horizon\"")
+  expect film.shots[0].places.length() == 10
+  expect c3_problems(film.shots[0]).is_empty()
+}
+
+test "the ground and the trees are set, the cast casts shadows" {
+  film = watch_film()
+  expect film.shots[0].places[0].shadow == false
+  expect film.shots[0].places[8].shadow == true
+  expect film.shots[0].places[8].actor.rig.bones.length() == 8
+  expect film.shots[0].places[0].actor.parts[0].mesh.faces.length() == 288
+}
+
+test "a world frame carries sky and motes, a plate frame does not" {
+  shot = watch_film().shots[0]
+  frame = c3_frame_polys(shot, 6)
+  expect frame.contains("\"sky\":{\"top\"")
+  expect frame.contains("\"dust\":[[")
+  expect frame.contains("\"plate\":\"\"")
+}
+
+test "the score names a different frame folder from the battle" {
+  script = watch_score_out().script
+  expect script.contains("rasterize.py world.json world-frames")
+  expect script.contains("-i world-frames/f%04d.png")
+  expect script.contains("faststart world.mp4")
+}

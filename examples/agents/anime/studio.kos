@@ -1,0 +1,273 @@
+// Studio — a cut on the desk.
+//
+// A film is one thing to render and another to work in. This module builds the
+// second: std/studio3d.kos takes a cut — shots, each with its own camera and
+// cast — and writes a page where the cut list is above the timeline, clicking a
+// shot plays it, and the cast of that shot is what the outliner and the sliders
+// address. Nothing here poses a bone; an edit leaves the studio only as a .kos
+// module of M3Tracks.
+//
+// The bodies are the character's now, not the box man's. std/character3d.kos
+// builds a hero of lofts on anatomy3d's thirty-two joints and a soldier of
+// lofts on the crowd's eight, so the field is two armies of figures with
+// helmets and spears, and the recorded take plays a body with a jaw, hair and
+// boots — with no line of animation changed, because the skeletons are the ones
+// the motions were written for.
+//
+// The cut is assembled from what the films already have. Two shots of a field
+// built by crowd3d: two armies running at each other, with the paths and the
+// offsets the compositor uses, so the warriors are where the mp4 puts them.
+// One shot of the recorded take, taken from mocap.kos's own second shot, so the
+// cut mixes an invented crowd with a person's timing on the same desk. And one
+// close-up of the hero at arm's length, because a body built out of lofts is
+// only worth the triangles if its face, its hair and a hand can be judged: the
+// wave brings a hand up beside the head, and the camera pushes in until the
+// skull is two hundred pixels tall. Three bodies, four clocks, one playhead.
+//
+//   bash build-studio.sh          -> studio.html
+//
+// The studio is a device like rasterize.py: Kosika sends it the film and the
+// arithmetic, and the browser fills the triangles.
+
+import "std/motion3d.kos"
+import "std/designs_3d.kos"
+import "std/rig3d.kos"
+import "std/anatomy3d.kos"
+import "std/character3d.kos"
+import "std/crowd3d.kos"
+import "std/moves3d.kos"
+import "std/motionmath.kos"
+import "std/studio3d.kos"
+import "mocap.kos"
+
+export [studio_rigs, studio_moves, studio_cut, studio_page]
+
+fn studio_note() -> Text {
+  return "Cut 01: a field, a take, a field closer, a hero at arm's length, and the base he was designed from - four bodies and one playhead."
+}
+
+// The bodies this cut wears, in the order the motions are written for: the
+// thirty-two-joint hero first, then the two armies, who share eight joints and
+// differ only in what they wear.
+fn studio_rigs() -> M3Actor[] {
+  return [ch_figure(r3_slim(), 3, 4, 1, 4), ch_soldier(3, 0, 3), ch_soldier(1, 4, 1), ch_base(r3_slim())]
+}
+
+fn studio_moves(rig: M3Rig) -> MvMove[] {
+  return [
+    mv_move("Walk", 40, a3_walk(rig)),
+    mv_run(rig, 40),
+    mv_jump(rig, 26),
+    mv_spin(rig, 32),
+    mv_kick(rig, 26),
+    mv_wave(rig, 30),
+    mv_move("Dance", 48, a3_dance(rig, 48)),
+    mv_solo(rig, 24),
+    mv_charge(rig, 34),
+    mv_move("Take", 24, mocap_tracks(rig)),
+    // the same mathematics on a heavy body: a design reaches the motion, so the
+    // library is not a fixed set of clips but a function the body is an argument to
+    {..mv_run_as(rig, 40, mm_heavy()), name: "Run, heavy"},
+    // the timing step: a snapped arrival, three frames that do not move on the
+    // contact and a recovery played faster than the strike
+    mv_punch(rig, 22),
+    // and the layering: a guard holds the body, a breath plays under it, and the
+    // punch is masked to the striking arm and the chest it turns
+    mv_guard(rig, 30),
+    mv_compose(rig, "Guard, layered", 30, mv_guard(rig, 30), [
+      mv_layer(mv_idle(rig, 30), "idle", 1, []),
+      mv_override(mv_punch(rig, 22), "punch", ["upperarm_r", "forearm_r"])
+    ])
+  ]
+}
+
+// A field shot: two armies of `n` figures running at each other, each army
+// wearing its own body. The places are crowd3d's, so the paths, the stagger and
+// the scale are the renderer's own.
+fn studio_field(rigs: M3Actor[], name: Text, frames: Number, n: Number, scale: Number, cam: M3CamKey[], focus: D3Point) -> KsShot {
+  let red = c3_army(rigs[1], c3_run_tracks(), n, 3, -1.5, 2.4, 1.1, -0.15, {x: 0.9, y: 0, z: 2.0}, 0, scale)
+  let blue = c3_army(rigs[2], c3_run_tracks(), n, 3, 1.5, 2.4, -1.1, -0.15, {x: -0.9, y: 0, z: 2.0}, 0, scale)
+  let film: C3Film = {
+    title: name,
+    subtitle: "",
+    shots: [{
+      places: red.concat(blue),
+      camera: cam,
+      frames: frames, fps: 24, palette: "chalk", width: 1280, height: 720,
+      plate: "", sky: "", line: "", focus: focus, toon: true, rig: false
+    }]
+  }
+  return ks_shots(film, rigs)[0]
+}
+
+// The recorded take, on the new body. mocap's shot is a place carrying the
+// take's tracks on a figure wearing a3_body's boxes; swap the body for the
+// character's and nothing else in the shot has to change — same skeleton, so
+// the same tracks move it.
+fn studio_take(rigs: M3Actor[]) -> KsShot {
+  let s = mocap_film().shots[1]
+  let places = for p in s.places { if p.tracks.is_empty() { p } else { {..p, actor: rigs[0]} } }
+  let film: C3Film = {title: "Take, cel", subtitle: "", shots: [{..s, places: places}]}
+  return ks_shots(film, rigs)[0]
+}
+
+// The hero at the distance a face is judged at. The wave is the move that puts
+// a hand beside the head for most of the shot, so one frame answers all three
+// questions — skull, hair, fingers — and the camera starts wide enough to hold
+// both shoulders before it pushes in to the brow.
+fn studio_hero_close(rigs: M3Actor[]) -> KsShot {
+  let wave = mv_wave(rigs[0].rig, 30)
+  let place = c3_place(rigs[0], wave.tracks, {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 1, 0, 1)
+  let film: C3Film = {
+    title: "Hero, close",
+    subtitle: "",
+    shots: [{
+      places: [place],
+      camera: [
+        {frame: 0, yaw: -24, pitch: 4, distance: 1.62},
+        {frame: 14, yaw: -18, pitch: 3, distance: 1.28},
+        {frame: 30, yaw: -12, pitch: 2, distance: 1.06}
+      ],
+      frames: 30, fps: 24, palette: "chalk", width: 1280, height: 720,
+      plate: "", sky: "", line: "", focus: {x: 0, y: 0.96, z: 0},
+      toon: true, rig: false
+    }]
+  }
+  return ks_shots(film, rigs)[0]
+}
+
+// The base, before the design: the same wave, the same clock, on the element
+// figure the cut could have been blocked out on. It is a body with a face, a
+// chest, arms and legs and nothing a design had to earn - no hair, no fingers,
+// no belt - so the shot says what the design step actually adds.
+fn studio_build_shot(rigs: M3Actor[]) -> KsShot {
+  let wave = mv_wave(rigs[3].rig, 30)
+  let place = c3_place(rigs[3], wave.tracks, {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 1, 0, 1)
+  let film: C3Film = {
+    title: "Build, base",
+    subtitle: "",
+    shots: [{
+      places: [place],
+      // three-quarter, not square on, and not a profile either. Head-on, a box
+      // figure is a flat card of colour and an arm striking along the lens axis
+      // is a stub; at sixty degrees the chest is edge-on and both legs collapse
+      // into one column. The punch turns the chest into itself by 26 degrees, so
+      // the camera sits at eight to twenty-six against that turn and the two
+      // meet at about thirty - three-quarter at the chamber, still three-quarter
+      // at the strike. The aim is the middle of the body (0.66 m, not the hips),
+      // because at three and a half metres the frame is a little over two metres
+      // tall and a camera aimed low cuts the feet off at the ankle.
+      camera: [
+        {frame: 0, yaw: -26, pitch: 6, distance: 3.6},
+        {frame: 15, yaw: -18, pitch: 5, distance: 3.4},
+        {frame: 30, yaw: -10, pitch: 4, distance: 3.3}
+      ],
+      frames: 30, fps: 24, palette: "chalk", width: 1280, height: 720,
+      plate: "", sky: "", line: "", focus: {x: 0, y: 0.66, z: 0},
+      toon: true, rig: false
+    }]
+  }
+  return ks_shots(film, rigs)[0]
+}
+
+fn studio_cut() -> KsCut {
+  let rigs = studio_rigs()
+  let take = studio_take(rigs)
+  let wide = studio_field(rigs, "Field, wide", 30, 6, 0.6,
+    [{frame: 0, yaw: -8, pitch: 7, distance: 10.2}, {frame: 15, yaw: 0, pitch: 6, distance: 8.8}, {frame: 30, yaw: 7, pitch: 5, distance: 7.6}],
+    {x: 0, y: 0.35, z: 2.2})
+  // the close field is the shot drawn in white line: four figures at four metres
+  // is where a line drawing reads, and where a push-in would put the near arm
+  // between the lens and the face. The desk hands the page the ink, the board,
+  // the two widths and the fade; the page paints each face in the board colour
+  // and puts its own edges back on, as std/designs_plot.kos draws a surface.
+  let close = ks_white(studio_field(rigs, "Field, close", 18, 4, 0.9,
+    [{frame: 0, yaw: 5, pitch: 4, distance: 5.6}, {frame: 18, yaw: -3, pitch: 3, distance: 4.7}],
+    {x: 0, y: 0.3, z: 2.0}))
+  let hero = studio_hero_close(rigs)
+  let build = studio_build_shot(rigs)
+  return {
+    title: "Cut 01",
+    note: studio_note(),
+    rigs: rigs,
+    shots: [ks_cast_names(wide, "warrior"), ks_cast_names(take, "dancer"), ks_cast_names(close, "warrior"), ks_cast_names(hero, "hero"), ks_cast_names(build, "base")],
+    motions: studio_moves(rigs[0].rig)
+  }
+}
+
+fn studio_page() -> Text { return ks_page(studio_cut()) }
+
+record StudioOut { html: Text }
+
+workflow studio() -> StudioOut {
+  out = {html: studio_page()}
+}
+
+test "the cut is five shots, four bodies and one playhead" {
+  cut = studio_cut()
+  expect cut.shots.length() == 5
+  expect cut.rigs.length() == 4
+  expect cut.rigs[0].rig.bones.length() == 32
+  expect cut.rigs[1].rig.bones.length() == 8
+  expect cut.rigs[2].rig.bones.length() == 8
+  // the two armies share a skeleton and differ in what they wear, so they are
+  // two bodies on the desk but one animation problem
+  expect cut.shots[0].cast.length() == 12
+  expect (for c in cut.shots[0].cast where c.rig == 1 { 1 }).length() == 6
+  expect (for c in cut.shots[0].cast where c.rig == 2 { 1 }).length() == 6
+  // the cut list is a film: four clocks, one total
+  expect cut.shots[0].frames == 30 and cut.shots[1].frames == 24 and cut.shots[2].frames == 18 and cut.shots[3].frames == 30 and cut.shots[4].frames == 30
+  expect (for s in cut.shots { s.frames }).sum() == 132
+  // each shot has its own camera and its own cast
+  expect cut.shots[1].cast.length() == 1
+  expect cut.shots[2].cast.length() == 8
+  expect cut.shots[0].camera.length() == 3
+  expect cut.shots[2].camera.length() == 2
+}
+
+test "the last shot is the hero's face, and it is framed for it" {
+  cut = studio_cut()
+  close = cut.shots[3]
+  // the hero, alone, on the thirty-two-joint body
+  expect close.cast.length() == 1
+  expect close.cast[0].rig == 0
+  expect close.cast[0].name == "hero 1"
+  // the frame is the head's, not the floor's: the focus is at the brow and the
+  // camera ends inside two metres of it, which is where a face is judged
+  expect close.focus.y > 0.8
+  // and the shot carries the aspect it is cut at, so the desk can letterbox it
+  expect close.width == 1280 and close.height == 720
+  expect close.camera[2].distance < 1.5
+  expect close.camera[0].distance > close.camera[2].distance
+  // the wave is what puts a hand up beside the head, and it plays on this body
+  expect (for t in close.cast[0].tracks where t.bone == a3_index(cut.rigs[0].rig, "upperarm_r") { 1 }).length() == 1
+  expect close.cast[0].tracks.length() >= 6
+}
+
+test "the take plays the new body, and the library belongs to it" {
+  cut = studio_cut()
+  dancer = cut.shots[1].cast[0]
+  // the recorded take is on the thirty-two-joint hero, and the hero is lofts,
+  // not the box man's thirty-one parts
+  expect dancer.rig == 0
+  expect cut.rigs[0].rig.bones.length() == 32
+  expect cut.rigs[0].parts.length() > 35
+  expect dancer.tracks.length() == 19
+  // the close field is the white line shot; the rest are lit solids
+  expect cut.shots[2].white
+  expect not cut.shots[0].white and not cut.shots[3].white
+  // the last shot is the blockout: the same wave on the base figure, which is
+  // the hero's skeleton with the design taken back off
+  expect cut.shots[4].cast.length() == 1
+  expect cut.shots[4].cast[0].rig == 3
+  expect cut.rigs[3].rig.bones.length() == 32
+  expect cut.rigs[3].parts.length() < cut.rigs[0].parts.length()
+  expect m3_rig_problems(cut.rigs[3].rig).is_empty()
+  // its path is baked per frame, and a person standing still does not drift
+  expect dancer.path.length() == 24
+  expect dancer.path[0].x == dancer.path[23].x
+  // every warrior in the field is on an eight-joint body and runs
+  expect (for c in cut.shots[0].cast where cut.rigs[c.rig].rig.bones.length() != 8 { c.name }).is_empty()
+  expect (for c in cut.shots[0].cast where c.tracks.length() < 5 { c.name }).is_empty()
+  expect cut.motions.length() == 14
+}

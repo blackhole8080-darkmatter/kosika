@@ -6,7 +6,7 @@
 
 import "designs_palette.kos"
 
-export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for]
+export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for, d3_particle_layer, d3_face_svg, d3_palette_style]
 
 record D3Point { x: Number y: Number z: Number }
 record D3Screen { x: Number y: Number z: Number viewx: Number viewy: Number }
@@ -282,6 +282,13 @@ fn d3_render(scene: D3Scene) -> D3Art {
 
 workflow d3_orrery() -> D3Art {
   out = d3_render(d3_orrery_scene())
+}
+
+// A particle field is drawn under one opacity layer: the whole field can fade
+// and take a colour in one place, while each star keeps its own small variation
+// inside it. Pass any SVG for inner; the colour reaches it as currentColor.
+fn d3_particle_layer(inner: Text, opacity: Number, colour: Text) -> Text {
+  return f"<g class=\"d3-particles\" opacity=\"{d3_n(opacity)}\" style=\"color:{colour}\">{inner}</g>"
 }
 
 test "the perspective camera maps its origin to the canvas centre" {

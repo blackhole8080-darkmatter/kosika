@@ -23,7 +23,7 @@
 import "designs_forms.kos"
 import "designs_scene.kos"
 
-export [AnKey, AnActor, AnCaption, AnRecipe, AnStory, AnAsk, AnArt, an_parts_script, an_part_name, an_bounce_with, an_wants, an_story_wants, an_story_make, an_story_render, an_story_fallback, an_story_svg, an_svg, an_style, an_script, an_controls, an_page, an_fixed, an_problems, an_bounce, an_render, an_make, an_fallback]
+export [AnKey, AnActor, AnCaption, AnRecipe, AnStory, AnAsk, AnArt, an_parts_script, an_part_name, an_bounce_with, an_wants, an_story_wants, an_story_make, an_story_render, an_story_fallback, an_story_svg, an_svg, an_style, an_script, an_controls, an_page, an_fixed, an_problems, an_bounce, an_render, an_make, an_fallback, an_all_forms, an_story_art, an_story_fixed]
 
 // t from 0 to 1 of the whole; x and y from 0 to 100 across and down.
 record AnKey { t: Number x: Number y: Number scale: Number turn: Number }
@@ -815,6 +815,8 @@ workflow an_make(ask: AnAsk) -> AnArt {
 }
 
 // ---------------------------------------------------------------- tests
+
+
 
 test "an ask to animate something is an animation" {
   expect an_wants("animate a bee flying from a flower to its hive")

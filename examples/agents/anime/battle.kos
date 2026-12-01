@@ -1,0 +1,168 @@
+// Battle — the first war Kosika moves itself.
+//
+// Two armies, twenty-four soldiers, three shots: they charge across a painted
+// field, they meet, and the field is quiet afterwards. Every soldier has its
+// own stride, its own step of the run, its own place in the rank; every spear
+// and shield is bound to the arm that carries it; the camera dollies, the far
+// ranks fade into the painting, and the sound — horn, roar, steel, impact — is
+// made by the same ffmpeg that renders the frames.
+//
+//   kosika run battle.kos --workflow sheet --max-function-calls 600000 > battle.json
+//   kosika run battle.kos --workflow score --max-function-calls 600000 > render-battle.sh
+//   bash render-battle.sh        # battle.mp4, 1280x720, with sound
+//
+// The plates are the paintings from art/epic/; the armies are geometry Kosika
+// poses, shades and orders itself. That division is the whole point: an image
+// model paints the world, Kosika makes it move and makes it heard.
+
+import "std/crowd3d.kos"
+import "std/sfx.kos"
+
+export [battle_film, battle_cues, battle_sheet_out, battle_score_out]
+
+// Scale is not decoration: at 0.62 a soldier is a little over a metre and a
+// half against the fortress, which is what a body is at that distance. The
+// same army at 0.85 in the clash shot is close enough to see the shield.
+// Three ranks deep, not a wall: depth in the rank is what makes a crowd look
+// like an army instead of a poster of one.
+fn battle_red(n: Number, scale: Number) -> C3Place[] {
+  return c3_army(c3_warrior(3, 0, 3), c3_run_tracks(), n, 3, -1.2, 0.6, 1.3, 2.2, {x: 0.9, y: 0, z: 3.2}, 0, scale)
+}
+
+fn battle_blue(n: Number, scale: Number) -> C3Place[] {
+  return c3_army(c3_warrior(1, 4, 1), c3_run_tracks(), n, 3, 1.2, 0.4, -1.3, 2.2, {x: -0.9, y: 0, z: 3.2}, 0, scale)
+}
+
+fn battle_film() -> C3Film {
+  return {
+    title: "Agniparva: The Field",
+    subtitle: "two armies, one frame",
+    shots: [
+      {
+        places: battle_red(9, 0.6).concat(battle_blue(9, 0.6)),
+        camera: [
+          {frame: 0, yaw: -7, pitch: 7, distance: 13.5},
+          {frame: 18, yaw: 0, pitch: 6, distance: 11.8},
+          {frame: 36, yaw: 5, pitch: 5, distance: 9.8}
+        ],
+        frames: 36, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "art/epic/03-fortress.jpg", sky: "", line: "Ten thousand spears.", focus: {x: 0, y: 0.55, z: 0}
+      },
+      {
+        places: battle_red(6, 0.9).concat(battle_blue(6, 0.9)),
+        camera: [
+          {frame: 0, yaw: -4, pitch: 3, distance: 9.4},
+          {frame: 12, yaw: 2, pitch: 4, distance: 8.4},
+          {frame: 26, yaw: -1, pitch: 2, distance: 7.6}
+        ],
+        frames: 26, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "art/epic/05-clash.jpg", sky: "", line: "Ash remembers every name.", focus: {x: 0, y: 0.35, z: 0.6}
+      },
+      {
+        places: c3_army(c3_warrior(3, 0, 3), c3_run_tracks(), 3, 3, -0.85, 0.2, 0.85, 0.5, {x: 0, y: 0, z: 0.4}, 0, 0.7)
+          .concat(c3_army(c3_warrior(1, 4, 1), c3_run_tracks(), 3, 3, 0.85, -0.3, -0.85, 0.5, {x: 0, y: 0, z: 0.4}, 0, 0.7)),
+        camera: [
+          {frame: 0, yaw: -2, pitch: 5, distance: 8.2},
+          {frame: 26, yaw: 2, pitch: 9, distance: 13.5}
+        ],
+        frames: 26, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "art/epic/08-hill.jpg", sky: "", line: "Agniparva.", focus: {x: 0, y: 0.4, z: 0}
+      }
+    ]
+  }
+}
+
+// The score. A teaser is louder than it is long: the horn calls, the army
+// answers, the two lines meet twice, and the last word lands on one hit.
+fn battle_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.00, "horn", 0.65),
+    sfx_cue(0.30, "roar", 0.85),
+    sfx_cue(1.10, "boom", 0.80),
+    sfx_cue(1.55, "shing", 0.55),
+    sfx_cue(1.70, "clash", 0.95),
+    sfx_cue(1.95, "shing", 0.5),
+    sfx_cue(2.20, "boom", 0.7),
+    sfx_cue(2.45, "clash", 0.85),
+    sfx_cue(2.70, "shing", 0.45),
+    sfx_cue(3.10, "whoosh", 0.5),
+    sfx_cue(3.55, "boom", 0.9)
+  ]
+}
+
+record BattleSheet { json: Text }
+record BattleScore { script: Text }
+
+fn battle_sheet_out() -> BattleSheet {
+  let film = battle_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(film)}
+  }
+}
+
+fn battle_score_out() -> BattleScore {
+  let film = battle_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return if not wrong.is_empty() {
+    {script: "echo 'this battle cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(film, battle_cues(), "battle.json", "battle.mp4")}
+  }
+}
+
+workflow sheet() -> BattleSheet {
+  out = battle_sheet_out()
+}
+
+workflow score() -> BattleScore {
+  out = battle_score_out()
+}
+
+test "the battle is three shots and eighty-eight frames" {
+  film = battle_film()
+  expect film.shots.length() == 3
+  expect c3_frames(film) == 88
+  expect c3_problems(film.shots[0]).is_empty()
+  expect c3_problems(film.shots[1]).is_empty()
+  expect c3_problems(film.shots[2]).is_empty()
+}
+
+test "both armies are on the field and they are not the same soldiers" {
+  film = battle_film()
+  expect film.shots[0].places.length() == 18
+  expect film.shots[0].places[0].actor.parts[7].mesh.faces[0].hue != film.shots[0].places[12].actor.parts[7].mesh.faces[0].hue
+  expect (for p in film.shots[0].places where p.to.z <= p.from.z { p }).is_empty()
+}
+
+test "the camera closes in on the charge and pulls away from the hill" {
+  film = battle_film()
+  expect film.shots[0].camera[2].distance < film.shots[0].camera[0].distance
+  expect film.shots[2].camera[1].distance > film.shots[2].camera[0].distance
+  expect film.shots[1].line.contains("Ash")
+}
+
+test "the score starts with a horn and ends with a hit" {
+  cues = battle_cues()
+  expect cues[0].kind == "horn"
+  expect cues[cues.length() - 1].kind == "boom"
+  expect (for c in cues where c.at > c3_seconds(battle_film()) { c }).is_empty()
+  expect (for c in cues where not sfx_kinds().contains(c.kind) { c }).is_empty()
+}
+
+test "the cut carries the plate, the score and every line" {
+  script = battle_score_out().script
+  expect script.contains("battle.json")
+  expect script.contains("battle-frames")
+  expect script.contains("adelay=1700:all=1")
+  expect script.contains("Agniparva.")
+  expect script.contains("-map \"[a]\"")
+}

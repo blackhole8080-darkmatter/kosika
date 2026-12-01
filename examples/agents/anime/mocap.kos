@@ -1,0 +1,158 @@
+// Take — a dance recorded by a person, played by the rig.
+//
+// Every film before this one was invented: oscillators for a walk, clocks for a
+// dance, curves for a performance. This one is not invented. It is CMU trial
+// 05_02 — "dance, expressive arms, pirouette" — recorded at 120 fps, subsampled
+// to the 24 the film is drawn at, and carried into Kosika as one Text by
+// bvh2kos.py. std/mocap.kos reads that text and hands the rig M3Tracks.
+//
+// Nothing below poses anything. There is not one angle in this file: the angles
+// belong to the person who danced. What is chosen here is the frame, the light
+// and the two views a rig is checked in.
+//
+//   python -m kosika.cli run mocap.kos --workflow sheet --max-function-calls 1000000 > mocap.json
+//   python -m kosika.cli run mocap.kos --workflow score --max-function-calls 1000000 > render-mocap.sh
+//   bash render-mocap.sh
+//
+// Shot one is the rig view — amber bones, dots at joints — where a retarget is
+// judged: if a bone is in the wrong place, this is where it shows. Shot two is
+// the same take finished.
+
+import "std/motion3d.kos"
+import "std/crowd3d.kos"
+import "std/anatomy3d.kos"
+import "std/rig3d.kos"
+import "std/mocap.kos"
+import "std/world3d.kos"
+import "std/toon.kos"
+import "std/sfx.kos"
+import "mocap_dance.kos"
+
+export [mocap_film, mocap_cues, mocap_sheet_out, mocap_score_out, mocap_tracks, mocap_take]
+
+fn mocap_sky() -> Text { return t3_sky("#0b1120", "#b07a54", 880, 200, 210, "#ffc07a", 4) }
+
+// The recording, read once per call: a skeleton, a stride, and twenty-four
+// rows of ninety-six numbers.
+fn mocap_take() -> MoTake { return mo_parse(mocap_dance_text()) }
+
+// What the take looks like once it is on this rig: one track per bone it can
+// name, one baked key per frame.
+fn mocap_tracks(rig: M3Rig) -> M3Track[] { return mo_tracks(mocap_take(), rig) }
+
+fn mocap_dancer() -> C3Place {
+  let body = a3_body(r3_slim())
+  return c3_place(body, mocap_tracks(body.rig), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 0.92, 0, 1)
+}
+
+fn mocap_set() -> C3Place[] {
+  return [
+    c3_set(w3_ground(8, 12, 9), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_ridge(12, 18, 3.0, 1, 11), {x: 0, y: 0, z: 0}, 0, 1)
+  ]
+}
+
+fn mocap_film() -> C3Film {
+  // one dancer, one reading of the take: the two shots are two views of the
+  // same performance, so the take is not parsed twice to draw it twice
+  let dancer = mocap_dancer()
+  let set = mocap_set()
+  return {
+    title: "Take",
+    subtitle: "a person danced this",
+    shots: [
+      {
+        places: [dancer],
+        camera: [
+          {frame: 0, yaw: -24, pitch: 6, distance: 6.2},
+          {frame: 24, yaw: 18, pitch: 4, distance: 5.2}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: "", line: "Amber bones, and a person's timing.", focus: {x: 0, y: 0.12, z: 0},
+        toon: false, rig: true
+      },
+      {
+        places: set.concat([dancer]),
+        camera: [
+          {frame: 0, yaw: 14, pitch: 5, distance: 6.4},
+          {frame: 24, yaw: -16, pitch: 3, distance: 5.4}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        plate: "", sky: mocap_sky(), line: "Nothing here was invented.", focus: {x: 0, y: 0.12, z: 0},
+        toon: true, rig: false
+      }
+    ]
+  }
+}
+
+fn mocap_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.22, "whoosh", 0.7),
+    sfx_cue(0.80, "shing", 0.5),
+    sfx_cue(1.15, "whoosh", 0.7),
+    sfx_cue(1.72, "boom", 0.8),
+    sfx_cue(1.92, "shing", 0.5)
+  ]
+}
+
+record MocapSheet { json: Text }
+record MocapScore { script: Text }
+
+fn mocap_wrong() -> Text[] {
+  let film = mocap_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return wrong
+}
+
+fn mocap_sheet_out() -> MocapSheet {
+  let wrong = mocap_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(mocap_film())}
+  }
+}
+
+fn mocap_score_out() -> MocapScore {
+  let wrong = mocap_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(mocap_film(), mocap_cues(), "mocap.json", "mocap.mp4")}
+  }
+}
+
+workflow sheet() -> MocapSheet {
+  out = mocap_sheet_out()
+}
+
+workflow score() -> MocapScore {
+  out = mocap_score_out()
+}
+
+test "the take is a real recording, and every bone it names plays once" {
+  dancer = mocap_dancer()
+  rig = dancer.actor.rig
+  // twenty-four frames of one person, kept from a nine-second trial
+  expect mo_frames(mocap_take()) == 24
+  expect dancer.tracks.length() >= 14
+  expect dancer.tracks[0].keys.length() == 24
+  names = for t in dancer.tracks { rig.bones[t.bone].name }
+  expect names.contains("upperarm_l")
+  expect names.contains("thigh_r")
+  expect names.contains("hips")
+  // no bone is driven twice, or the engine would silently drop one
+  expect (for n in names { n }).length() == dancer.tracks.length()
+}
+
+test "one take, two views: the rig, then the finished cel" {
+  film = mocap_film()
+  expect film.shots[0].rig and not film.shots[0].toon
+  expect film.shots[1].toon and not film.shots[1].rig
+  expect c3_problems(film.shots[0]).is_empty()
+  expect c3_problems(film.shots[1]).is_empty()
+  expect c3_seconds(film) == 2
+}

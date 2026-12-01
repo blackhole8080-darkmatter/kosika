@@ -1,0 +1,115 @@
+// Walk — the first rigged shot.
+//
+// A figure with seven joints walking in place while the camera orbits out and
+// settles: two shots, seventy-two rendered frames, twenty-four a second. The
+// bones, the keys and the camera are the whole animation; there is no frame of
+// this that was drawn by hand.
+//
+//   kosika run walk.kos --workflow player --max-function-calls 400000 > walk.html
+//   kosika run walk.kos --workflow sheet  --max-function-calls 400000 > walk.json
+//   python rasterize.py walk.json frames        # triangles -> PNG
+//   ffmpeg -y -framerate 24 -i frames/f%04d.png -c:v libx264 -pix_fmt yuv420p walk.mp4
+//
+// `player` is the same film in the browser, `sheet` is the same faces as numbers
+// for a rasterizer. Both come from walk_film(), so the video and the preview are
+// the same animation.
+
+import "std/motion3d.kos"
+
+export [walk_film, walk_player, walk_sheet]
+
+fn walk_shot(frames: Number, yaw: Number, distance: Number, pitch: Number, palette: Text) -> M3Shot {
+  return {
+    actor: m3_stage(m3_figure()),
+    tracks: m3_walk_tracks(),
+    camera: [
+      {frame: 0, yaw: yaw - 26, pitch: pitch, distance: distance + 0.4},
+      {frame: frames / 2, yaw: yaw, pitch: pitch - 5, distance: distance},
+      {frame: frames, yaw: yaw + 24, pitch: pitch + 2, distance: distance - 0.5}
+    ],
+    frames: frames,
+    fps: 24,
+    palette: palette,
+    width: 720,
+    height: 540
+  }
+}
+
+fn walk_film() -> M3Film {
+  return {
+    title: "Walk",
+    subtitle: "a rigged figure, two shots",
+    shots: [
+      walk_shot(48, 0, 3.8, 11, "chalk"),
+      walk_shot(24, 34, 3.0, 6, "signal")
+    ]
+  }
+}
+
+record M3Page { html: Text }
+record M3Sheet { json: Text }
+
+fn walk_player() -> M3Page {
+  let film = walk_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(m3_shot_problems(shot))
+  }
+  return if not wrong.is_empty() {
+    {html: "<p style='font:16px system-ui;color:#c33'>this shot cannot be rendered: " + wrong[0] + "</p>"}
+  } else {
+    {html: m3_player(film)}
+  }
+}
+
+fn walk_sheet() -> M3Sheet {
+  let film = walk_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(m3_shot_problems(shot))
+  }
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: m3_film_polys(film)}
+  }
+}
+
+workflow player() -> M3Page {
+  out = walk_player()
+}
+
+workflow sheet() -> M3Sheet {
+  out = walk_sheet()
+}
+
+test "the walk is two shots and seventy-two frames" {
+  film = walk_film()
+  expect m3_frames(film) == 72
+  expect film.shots[0].fps == 24
+  expect film.shots[0].camera.length() == 3
+}
+
+test "both shots are valid rigs and palettes" {
+  film = walk_film()
+  expect m3_shot_problems(film.shots[0]).is_empty()
+  expect m3_shot_problems(film.shots[1]).is_empty()
+}
+
+test "the walk actually moves: two frames are not the same mesh" {
+  shot = walk_film().shots[0]
+  first = m3_mesh_at(shot, 0)
+  later = m3_mesh_at(shot, 6)
+  expect first.vertices[40].y != later.vertices[40].y
+}
+
+test "the player page and the raster sheet describe the same small film" {
+  small: M3Shot = {actor: m3_stage(m3_figure()), tracks: m3_walk_tracks(), camera: m3_camera_dolly(2), frames: 2, fps: 24, palette: "chalk", width: 320, height: 240}
+  film: M3Film = {title: "Walk", subtitle: "", shots: [small]}
+  page = m3_player(film)
+  sheet = m3_film_polys(film)
+  expect page.contains("\"fps\":24")
+  expect sheet.contains("\"fps\":24")
+  expect sheet.contains("\"frames\":[")
+  expect page.contains("<svg")
+}

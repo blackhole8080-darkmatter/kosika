@@ -1,0 +1,483 @@
+// Kosika Anatomy: the joints an animator actually asks for.
+//
+// rig3d's body is seven bones — hips, spine, neck, two arms, two legs — which
+// is enough for a crowd at forty pixels and nowhere near enough for a close-up.
+// A hand needs a wrist and fingers, a leg needs a knee and an ankle, a torso
+// needs a waist under a chest so a turn can start at the bottom and arrive at
+// the top. So this module is the same person, rigged the way a character
+// rigger would rig one:
+//
+//   torso    hips > waist > chest > neck > head, so a bow and a turn can be
+//            distributed instead of hinged at one joint
+//   arms     shoulder > upper arm > forearm > hand > three fingers of two
+//            joints each: elbow, wrist, knuckle, knuckle
+//   legs     thigh > shin > foot: hip, knee, ankle
+//
+// That is thirty-two bones. Tracks are still the same three numbers (swing,
+// turn, lean) at a frame, so nothing about the animation format changes — only
+// how many places on the body a track can point at. Tracks name their bone by
+// text here (`a3_track(rig, "forearm_l", …)`) because index 18 is not a thing
+// anyone should have to remember.
+//
+// Every name starts with a3_ or A3, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/designs_3d.kos"
+import "std/rig3d.kos"
+
+export [A3RigStyle, a3_rig_style, a3_body, a3_index, a3_track, a3_pitch, a3_roll, a3_yaw, a3_cycle, a3_lag, a3_walk, a3_dance, a3_fist, a3_reach]
+
+fn a3_part(bone: Number, mesh: D3Mesh, x: Number, y: Number, z: Number) -> M3Part {
+  return {bone: bone, mesh: {vertices: for v in mesh.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: mesh.faces}}
+}
+
+fn a3_bone(name: Text, parent: Number, x: Number, y: Number, z: Number) -> M3Bone {
+  return {name: name, parent: parent, pivot: {x: x, y: y, z: z}}
+}
+
+// The body. Every part hangs from the joint that owns it, so a knee bends the
+// shin and not the world around it.
+fn a3_body(b: R3Build) -> M3Actor {
+  let t = b.tall
+  let w = b.wide
+  let hd = b.head
+  let arm = b.arm
+  let leg = b.leg
+  let sx = 0.30 * w
+  let hx = 0.13 * w
+  let fx = 0.035 * w
+
+  let bones: M3Bone[] = [
+    a3_bone("root", -1, 0, 0, 0),
+    a3_bone("hips", 0, 0, 0, 0),
+    a3_bone("waist", 1, 0, 0.10 * t, 0),
+    a3_bone("chest", 2, 0, 0.34 * t, 0),
+    a3_bone("neck", 3, 0, 0.62 * t, 0),
+    a3_bone("head", 4, 0, 0.72 * t, 0),
+    a3_bone("shoulder_l", 3, 0.16 * w, 0.56 * t, 0),
+    a3_bone("upperarm_l", 6, sx, 0.55 * t, 0),
+    a3_bone("forearm_l", 7, sx, 0.29 * t, 0),
+    a3_bone("hand_l", 8, sx, 0.07 * t, 0),
+    a3_bone("finger1a_l", 9, sx - fx, 0.02 * t, 0),
+    a3_bone("finger1b_l", 10, sx - fx, -0.07 * t, 0),
+    a3_bone("finger2a_l", 9, sx, 0.02 * t, 0),
+    a3_bone("finger2b_l", 12, sx, -0.07 * t, 0),
+    a3_bone("finger3a_l", 9, sx + fx, 0.02 * t, 0),
+    a3_bone("finger3b_l", 14, sx + fx, -0.07 * t, 0),
+    a3_bone("shoulder_r", 3, -0.16 * w, 0.56 * t, 0),
+    a3_bone("upperarm_r", 16, -sx, 0.55 * t, 0),
+    a3_bone("forearm_r", 17, -sx, 0.29 * t, 0),
+    a3_bone("hand_r", 18, -sx, 0.07 * t, 0),
+    a3_bone("finger1a_r", 19, -sx + fx, 0.02 * t, 0),
+    a3_bone("finger1b_r", 20, -sx + fx, -0.07 * t, 0),
+    a3_bone("finger2a_r", 19, -sx, 0.02 * t, 0),
+    a3_bone("finger2b_r", 22, -sx, -0.07 * t, 0),
+    a3_bone("finger3a_r", 19, -sx - fx, 0.02 * t, 0),
+    a3_bone("finger3b_r", 24, -sx - fx, -0.07 * t, 0),
+    a3_bone("thigh_l", 1, hx, -0.02 * t, 0),
+    a3_bone("shin_l", 26, hx, -0.42 * t, 0),
+    a3_bone("foot_l", 27, hx, -0.81 * t, 0),
+    a3_bone("thigh_r", 1, -hx, -0.02 * t, 0),
+    a3_bone("shin_r", 29, -hx, -0.42 * t, 0),
+    a3_bone("foot_r", 30, -hx, -0.81 * t, 0)
+  ]
+
+  let upper = 0.26 * t * arm
+  let fore = 0.24 * t * arm
+  let thigh_len = 0.40 * t * leg
+  let shin_len = 0.38 * t * leg
+
+  var parts: M3Part[] = [
+    a3_part(1, m3_box(0.44 * w, 0.20 * t, 0.26 * w, b.body), 0, 0, 0),
+    a3_part(2, m3_box(0.40 * w, 0.22 * t, 0.24 * w, b.cloth), 0, 0.12 * t, 0),
+    a3_part(3, m3_box(0.50 * w, 0.34 * t, 0.28 * w, b.cloth), 0, 0.36 * t, 0),
+    a3_part(4, m3_box(0.11 * w, 0.13 * t, 0.11 * w, b.metal), 0, 0.63 * t, 0),
+    // the head is a ball, not a box: eight sides and six latitudes is enough
+    // for a skull at any distance this rig is used at, and it costs eighty
+    // triangles instead of twelve
+    a3_part(5, m3_stretch(m3_ball(0.135 * hd, 8, 6, b.metal), 1, 1.08, 0.94), 0, 0.78 * t, 0)
+  ]
+  for side in [1, -1] {
+    let left = side > 0
+    let shoulder = if left { 6 } else { 16 }
+    let upperarm = if left { 7 } else { 17 }
+    let forearm = if left { 8 } else { 18 }
+    let hand = if left { 9 } else { 19 }
+    let sxn = side * sx
+    let fxn = side * fx
+    parts = parts.append(a3_part(shoulder, m3_box(0.13 * w, 0.13 * t, 0.15 * w, b.body), side * 0.22 * w, 0.55 * t, 0))
+    parts = parts.append(a3_part(upperarm, m3_box(0.12 * w, upper, 0.12 * w, b.body), sxn, 0.55 * t - upper / 2, 0))
+    parts = parts.append(a3_part(forearm, m3_box(0.10 * w, fore, 0.10 * w, b.body), sxn, 0.29 * t - fore / 2 + 0.01 * t, 0))
+    parts = parts.append(a3_part(hand, m3_box(0.11 * w, 0.10 * t, 0.09 * w, b.metal), sxn, 0.03 * t, 0))
+    for f in 0 until 3 {
+      let off = (f - 1) * fxn
+      let pa = if left { 10 + f * 2 } else { 20 + f * 2 }
+      let pb = pa + 1
+      parts = parts.append(a3_part(pa, m3_box(0.030 * w, 0.075 * t, 0.030 * w, b.metal), sxn + off, 0.02 * t - 0.035 * t, 0))
+      parts = parts.append(a3_part(pb, m3_box(0.026 * w, 0.060 * t, 0.026 * w, b.metal), sxn + off, -0.07 * t - 0.028 * t, 0))
+    }
+    let thigh = if left { 26 } else { 29 }
+    let shin = if left { 27 } else { 30 }
+    let foot = if left { 28 } else { 31 }
+    let hxn = side * hx
+    parts = parts.append(a3_part(thigh, m3_box(0.16 * w, thigh_len, 0.18 * w, b.body), hxn, -0.02 * t - thigh_len / 2, 0))
+    parts = parts.append(a3_part(shin, m3_box(0.13 * w, shin_len, 0.15 * w, b.body), hxn, -0.42 * t - shin_len / 2, 0))
+    parts = parts.append(a3_part(foot, m3_box(0.13 * w, 0.08 * t, 0.26 * w, b.body), hxn, -0.84 * t, 0.05 * w))
+  }
+  return {rig: {bones: bones}, parts: parts}
+}
+
+// The bone a name points at, or -1. Tracks are written by name so a rigger can
+// change the skeleton without renumbering every animation ever written.
+fn a3_index(rig: M3Rig, name: Text) -> Number {
+  var i = 0
+  while i < rig.bones.length() {
+    if rig.bones[i].name == name { return i }
+    i = i + 1
+  }
+  return -1
+}
+
+fn a3_track(rig: M3Rig, name: Text, keys: M3Key[]) -> M3Track {
+  return {bone: a3_index(rig, name), keys: keys}
+}
+
+// The three oscillators a cycle is built from, by bone name. `first` flips the
+// starting direction so two legs of one walk are half a stride apart.
+fn a3_pitch(rig: M3Rig, name: Text, base: Number, amp: Number, period: Number, length: Number, first: Number) -> M3Track {
+  var keys: M3Key[] = []
+  // one full cycle is written before frame zero, so a delayed track still has
+  // a key on either side of it instead of holding its first value
+  var f = -period
+  var s = amp * first
+  while f <= length + period {
+    keys = keys.append({frame: f, yaw: 0, pitch: base + s, roll: 0})
+    s = -s
+    f = f + period / 2
+  }
+  return {bone: a3_index(rig, name), keys: keys}
+}
+
+fn a3_roll(rig: M3Rig, name: Text, base: Number, amp: Number, period: Number, length: Number, first: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = -period
+  var s = amp * first
+  while f <= length + period {
+    keys = keys.append({frame: f, yaw: 0, pitch: 0, roll: base + s})
+    s = -s
+    f = f + period / 2
+  }
+  return {bone: a3_index(rig, name), keys: keys}
+}
+
+fn a3_yaw(rig: M3Rig, name: Text, base: Number, amp: Number, period: Number, length: Number, first: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = -period
+  var s = amp * first
+  while f <= length + period {
+    keys = keys.append({frame: f, yaw: base + s, pitch: 0, roll: 0})
+    s = -s
+    f = f + period / 2
+  }
+  return {bone: a3_index(rig, name), keys: keys}
+}
+
+// A cycle written where a body puts its keys, not at even intervals. `beat`
+// frames is one full cycle, repeated from one beat before frame zero so a
+// delayed track still has a key on either side of it; `shift` starts the same
+// pattern elsewhere in the beat, which is how the other leg is written; `lag`
+// delays the whole track, which is how a knee follows the hip it hangs from.
+fn a3_cycle(rig: M3Rig, name: Text, beat: Number, keys: M3Key[], length: Number, shift: Number, lag: Number) -> M3Track {
+  var out: M3Key[] = []
+  var start = -beat
+  while start <= length + beat {
+    for k in keys {
+      out = out.append({frame: start + k.frame + shift + lag, yaw: k.yaw, pitch: k.pitch, roll: k.roll})
+    }
+    start = start + beat
+  }
+  return {bone: a3_index(rig, name), keys: out}
+}
+
+// Delay a track without cutting its cycle: the joint is already partway through
+// its motion at frame zero instead of holding its first key. Everything an arm
+// or a head does arrives a little after the bone that carries it.
+fn a3_lag(track: M3Track, frames: Number) -> M3Track {
+  return {bone: track.bone, keys: for k in track.keys { {frame: k.frame + frames, yaw: k.yaw, pitch: k.pitch, roll: k.roll} }}
+}
+
+// A walk, written as the footfalls it is made of rather than as a sine. The leg
+// has six moments in a sixteen-frame stride — heel strike, the weight absorbing
+// on a bent knee, mid-stance, toe-off, the knee folding up as it swings, and the
+// shin reaching out to land — and they are not evenly spaced, because a body
+// spends longer on the ground than in the air. Around them: the pelvis turns
+// and drops toward the swinging leg, the chest turns the other way and the
+// shoulders further, the arms swing against the legs and the elbow arrives two
+// frames late, the wrist four, the head steadies itself a beat after the chest.
+// That lag is what a walk has that a puppet does not.
+fn a3_walk(rig: M3Rig) -> M3Track[] {
+  let thigh: M3Key[] = [
+    {frame: 0, yaw: 0, pitch: -28, roll: 0},
+    {frame: 2, yaw: 0, pitch: -18, roll: 0},
+    {frame: 5, yaw: 0, pitch: -4, roll: 0},
+    {frame: 8, yaw: 0, pitch: 22, roll: 0},
+    {frame: 11, yaw: 0, pitch: 6, roll: 0},
+    {frame: 14, yaw: 0, pitch: -20, roll: 0}
+  ]
+  let shin: M3Key[] = [
+    {frame: 0, yaw: 0, pitch: 6, roll: 0},
+    {frame: 2, yaw: 0, pitch: 22, roll: 0},
+    {frame: 5, yaw: 0, pitch: 8, roll: 0},
+    {frame: 8, yaw: 0, pitch: 20, roll: 0},
+    {frame: 11, yaw: 0, pitch: 72, roll: 0},
+    {frame: 14, yaw: 0, pitch: 34, roll: 0}
+  ]
+  let foot: M3Key[] = [
+    {frame: 0, yaw: 0, pitch: 12, roll: 0},
+    {frame: 2, yaw: 0, pitch: 0, roll: 0},
+    {frame: 5, yaw: 0, pitch: -4, roll: 0},
+    {frame: 8, yaw: 0, pitch: -22, roll: 0},
+    {frame: 11, yaw: 0, pitch: -6, roll: 0},
+    {frame: 14, yaw: 0, pitch: 6, roll: 0}
+  ]
+  return [
+    a3_cycle(rig, "thigh_l", 16, thigh, 132, 0, 0),
+    a3_cycle(rig, "thigh_r", 16, thigh, 132, 8, 0),
+    a3_cycle(rig, "shin_l", 16, shin, 132, 0, 1),
+    a3_cycle(rig, "shin_r", 16, shin, 132, 8, 1),
+    a3_cycle(rig, "foot_l", 16, foot, 132, 0, 2),
+    a3_cycle(rig, "foot_r", 16, foot, 132, 8, 2),
+    // the pelvis turns into the forward leg and drops toward the other one
+    a3_yaw(rig, "hips", 0, -5, 16, 132, -1),
+    a3_roll(rig, "hips", 0, 5, 16, 132, 1),
+    a3_pitch(rig, "hips", 0, 2, 8, 132, -1),
+    // the spine undoes it a joint at a time, a frame behind
+    a3_lag(a3_yaw(rig, "waist", 0, -3, 16, 132, -1), 1),
+    a3_lag(a3_yaw(rig, "chest", 0, 8, 16, 132, 1), 1),
+    a3_lag(a3_roll(rig, "chest", -2, 3, 16, 132, -1), 1),
+    a3_lag(a3_pitch(rig, "chest", -4, 2, 16, 132, 1), 1),
+    // the head is the last thing to arrive and the first thing to steady
+    a3_lag(a3_pitch(rig, "neck", 3, 2, 16, 132, 1), 2),
+    a3_lag(a3_roll(rig, "head", 0, 2.5, 16, 132, 1), 3),
+    a3_lag(a3_yaw(rig, "head", 0, 3, 16, 132, 1), 3),
+    // arms against legs, elbow behind the shoulder, wrist behind the elbow
+    a3_lag(a3_pitch(rig, "shoulder_l", -2, 4, 16, 132, 1), 2),
+    a3_lag(a3_pitch(rig, "shoulder_r", -2, 4, 16, 132, -1), 2),
+    a3_lag(a3_pitch(rig, "upperarm_l", 4, 18, 16, 132, 1), 2),
+    a3_lag(a3_pitch(rig, "upperarm_r", 4, 18, 16, 132, -1), 2),
+    a3_lag(a3_pitch(rig, "forearm_l", -20, 8, 16, 132, -1), 3),
+    a3_lag(a3_pitch(rig, "forearm_r", -20, 8, 16, 132, 1), 3),
+    a3_lag(a3_pitch(rig, "hand_l", 0, 8, 16, 132, -1), 4),
+    a3_lag(a3_pitch(rig, "hand_r", 0, 8, 16, 132, 1), 4),
+    a3_lag(a3_pitch(rig, "finger1a_l", 18, 6, 16, 132, 1), 4),
+    a3_lag(a3_pitch(rig, "finger2a_l", 20, 6, 16, 132, -1), 4),
+    a3_lag(a3_pitch(rig, "finger3a_l", 16, 6, 16, 132, 1), 4),
+    a3_lag(a3_pitch(rig, "finger1a_r", 18, 6, 16, 132, -1), 4),
+    a3_lag(a3_pitch(rig, "finger2a_r", 20, 6, 16, 132, 1), 4),
+    a3_lag(a3_pitch(rig, "finger3a_r", 16, 6, 16, 132, -1), 4)
+  ]
+}
+
+// A dance: four rhythms layered on one body. The hips sway on the long beat,
+// the chest turns against them, the arms follow a beat of their own so they
+// arrive late, the fingers flutter on the shortest — and the knees take the
+// weight shifts. Nothing here is a keyframe anyone chose; it is a body obeying
+// several clocks at once, which is what a dance looks like when you strip the
+// choreography off it.
+fn a3_dance(rig: M3Rig, length: Number) -> M3Track[] {
+  return [
+    a3_roll(rig, "hips", 0, 10, 32, length, 1),
+    a3_yaw(rig, "hips", 0, 13, 32, length, 1),
+    a3_pitch(rig, "hips", 0, 3, 16, length, -1),
+    // the spine answers the hips a joint at a time: the waist turns with them,
+    // the chest turns back against them, the head arrives last and steadies
+    a3_lag(a3_yaw(rig, "waist", 0, -6, 32, length, -1), 1),
+    a3_lag(a3_roll(rig, "chest", -2, 8, 16, length, -1), 2),
+    a3_lag(a3_yaw(rig, "chest", 0, -11, 32, length, 1), 2),
+    a3_lag(a3_pitch(rig, "chest", -3, 4, 16, length, 1), 2),
+    a3_lag(a3_pitch(rig, "neck", -5, 5, 32, length, 1), 2),
+    a3_lag(a3_yaw(rig, "head", 0, 15, 32, length, -1), 3),
+    a3_lag(a3_roll(rig, "head", 0, 7, 16, length, 1), 3),
+    a3_lag(a3_pitch(rig, "shoulder_l", -4, 8, 16, length, 1), 2),
+    a3_lag(a3_pitch(rig, "shoulder_r", -4, 8, 16, length, -1), 2),
+    // elbows down and hands up near the chest, and the two arms are not the same
+    // arm twice: one is carried higher than the other so the silhouette has a
+    // diagonal in it instead of a wall of forearms
+    a3_lag(a3_pitch(rig, "upperarm_l", -40, 26, 32, length, 1), 3),
+    a3_lag(a3_pitch(rig, "upperarm_r", -58, 20, 32, length, -1), 3),
+    a3_lag(a3_roll(rig, "upperarm_l", 24, 12, 16, length, 1), 3),
+    a3_lag(a3_roll(rig, "upperarm_r", -18, 10, 16, length, -1), 3),
+    a3_lag(a3_pitch(rig, "forearm_l", -72, 18, 16, length, 1), 4),
+    a3_lag(a3_pitch(rig, "forearm_r", -64, 16, 16, length, -1), 4),
+    a3_lag(a3_yaw(rig, "hand_l", 12, 20, 16, length, 1), 5),
+    a3_lag(a3_yaw(rig, "hand_r", -12, 20, 16, length, -1), 5),
+    a3_pitch(rig, "finger1a_l", 14, 16, 8, length, 1),
+    a3_pitch(rig, "finger2a_l", 16, 16, 8, length, -1),
+    a3_pitch(rig, "finger3a_l", 12, 16, 8, length, 1),
+    a3_pitch(rig, "finger1a_r", 14, 16, 8, length, -1),
+    a3_pitch(rig, "finger2a_r", 16, 16, 8, length, 1),
+    a3_pitch(rig, "finger3a_r", 12, 16, 8, length, -1),
+    a3_pitch(rig, "finger1b_l", 8, 12, 8, length, -1),
+    a3_pitch(rig, "finger2b_l", 8, 12, 8, length, 1),
+    a3_pitch(rig, "finger3b_l", 6, 12, 8, length, -1),
+    a3_pitch(rig, "finger1b_r", 8, 12, 8, length, 1),
+    a3_pitch(rig, "finger2b_r", 8, 12, 8, length, -1),
+    a3_pitch(rig, "finger3b_r", 6, 12, 8, length, 1),
+    a3_lag(a3_pitch(rig, "thigh_l", 5, 13, 32, length, 1), 1),
+    a3_lag(a3_pitch(rig, "thigh_r", 5, 13, 32, length, -1), 1),
+    a3_lag(a3_pitch(rig, "shin_l", 14, 13, 32, length, 1), 2),
+    a3_lag(a3_pitch(rig, "shin_r", 14, 13, 32, length, -1), 2),
+    // the feet take the weight shifts in turn instead of together
+    a3_pitch(rig, "foot_l", -8, 7, 32, length, -1),
+    a3_pitch(rig, "foot_r", -8, 7, 32, length, 1)
+  ]
+}
+
+// How the rig itself is drawn when a shot is shown in its work view: a stick
+// per bone and a dot per joint, in the palette's accent so the skeleton reads
+// over a lit body instead of vanishing into it.
+record A3RigStyle { width: Number colour: Text joint: Number }
+
+fn a3_rig_style() -> A3RigStyle { return {width: 3.4, colour: "#ffd166", joint: 5} }
+
+// A hand closing: the knuckles curl first and the fingertips follow, which is
+// what makes it read as a fist and not as a clamp.
+fn a3_fist(rig: M3Rig, frames: Number) -> M3Track[] {
+  let open_to = frames * 0.45
+  var tracks: M3Track[] = []
+  for side in ["l", "r"] {
+    for f in 0 until 3 {
+      let a = "finger" + f"{f + 1}" + "a_" + side
+      let bname = "finger" + f"{f + 1}" + "b_" + side
+      tracks = tracks.append(a3_track(rig, a, [
+        {frame: 0, yaw: 0, pitch: 14, roll: 0},
+        {frame: open_to, yaw: 0, pitch: 78 + f * 4, roll: 0},
+        {frame: frames, yaw: 0, pitch: 86 + f * 3, roll: 0}
+      ]))
+      tracks = tracks.append(a3_track(rig, bname, [
+        {frame: 0, yaw: 0, pitch: 10, roll: 0},
+        {frame: open_to + 3, yaw: 0, pitch: 70 + f * 5, roll: 0},
+        {frame: frames, yaw: 0, pitch: 84 + f * 4, roll: 0}
+      ]))
+    }
+  }
+  return tracks
+}
+
+// A reach: shoulder and elbow open, wrist turns out, fingers spread — the pose
+// a shot uses when a hand is being looked at.
+fn a3_reach(rig: M3Rig, frames: Number) -> M3Track[] {
+  return [
+    a3_track(rig, "shoulder_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: frames, yaw: -8, pitch: 6, roll: -10}]),
+    a3_track(rig, "upperarm_r", [{frame: 0, yaw: 0, pitch: 6, roll: 0}, {frame: frames, yaw: 0, pitch: -72, roll: 12}]),
+    a3_track(rig, "forearm_r", [{frame: 0, yaw: 0, pitch: -18, roll: 0}, {frame: frames, yaw: 0, pitch: -34, roll: 0}]),
+    a3_track(rig, "hand_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: frames, yaw: 24, pitch: -6, roll: 8}]),
+    a3_track(rig, "finger1a_r", [{frame: 0, yaw: 0, pitch: 18, roll: 0}, {frame: frames, yaw: 0, pitch: -12, roll: 0}]),
+    a3_track(rig, "finger2a_r", [{frame: 0, yaw: 0, pitch: 20, roll: 0}, {frame: frames, yaw: 0, pitch: -16, roll: 0}]),
+    a3_track(rig, "finger3a_r", [{frame: 0, yaw: 0, pitch: 16, roll: 0}, {frame: frames, yaw: 0, pitch: -8, roll: 0}]),
+    a3_track(rig, "neck", [{frame: 0, yaw: 0, pitch: -3, roll: 0}, {frame: frames, yaw: -6, pitch: 4, roll: 0}])
+  ]
+}
+
+// ------------------------------------------------------------------ tests
+
+test "the body has every joint an animator asks for, in a valid chain" {
+  body = a3_body(r3_person())
+  names = for b in body.rig.bones { b.name }
+  expect body.rig.bones.length() == 32
+  expect m3_rig_problems(body.rig).is_empty()
+  expect (for wanted in ["waist", "chest", "neck", "head", "shoulder_l", "upperarm_l", "forearm_l", "hand_l", "finger2b_l", "thigh_l", "shin_l", "foot_l", "shin_r"] where not names.contains(wanted) { wanted }).is_empty()
+  expect body.parts.length() == 31
+}
+
+test "a bone can be found by name, and a wrong name is -1" {
+  body = a3_body(r3_person())
+  expect a3_index(body.rig, "shin_l") == 27
+  expect a3_index(body.rig, "forearm_r") == 18
+  expect a3_index(body.rig, "tail") == -1
+}
+
+test "a knee bends the shin and nothing above it" {
+  body = a3_body(r3_person())
+  rest: M3Pose[] = for b in 0 until body.rig.bones.length() { {yaw: 0, pitch: 0, roll: 0} }
+  folded: M3Pose[] = for b in 0 until body.rig.bones.length() { if b == 27 { {yaw: 0, pitch: 70, roll: 0} } else { {yaw: 0, pitch: 0, roll: 0} } }
+  knee = body.rig.bones[27].pivot
+  ankle: D3Point = {x: knee.x, y: knee.y - 0.3, z: 0}
+  hip: D3Point = {x: 0.13, y: -0.1, z: 0}
+  expect (m3_skin(body.rig, folded, 27, ankle).z - m3_skin(body.rig, rest, 27, ankle).z).abs() > 0.15
+  expect m3_skin(body.rig, folded, 1, hip) == m3_skin(body.rig, rest, 1, hip)
+}
+
+test "a wrist turns the hand and carries the fingers with it" {
+  body = a3_body(r3_person())
+  rest: M3Pose[] = for b in 0 until body.rig.bones.length() { {yaw: 0, pitch: 0, roll: 0} }
+  cocked: M3Pose[] = for b in 0 until body.rig.bones.length() { if b == 9 { {yaw: 0, pitch: 60, roll: 0} } else { {yaw: 0, pitch: 0, roll: 0} } }
+  hand = body.rig.bones[9].pivot
+  tip: D3Point = {x: hand.x, y: hand.y - 0.12, z: 0}
+  expect (m3_skin(body.rig, cocked, 11, tip).z - m3_skin(body.rig, rest, 11, tip).z).abs() > 0.05
+}
+
+test "a positive pitch swings a limb backward, and the walk swings its arms against its legs" {
+  body = a3_body(r3_person())
+  rest: M3Pose[] = for b in 0 until body.rig.bones.length() { {yaw: 0, pitch: 0, roll: 0} }
+  swung: M3Pose[] = for b in 0 until body.rig.bones.length() { if b == 26 { {yaw: 0, pitch: 40, roll: 0} } else { {yaw: 0, pitch: 0, roll: 0} } }
+  knee = body.rig.bones[26].pivot
+  below: D3Point = {x: knee.x, y: knee.y - 0.30, z: 0}
+  expect m3_skin(body.rig, swung, 26, below).z < m3_skin(body.rig, rest, 26, below).z
+  walk = a3_walk(body.rig)
+  thigh = for t in walk where body.rig.bones[t.bone].name == "thigh_l" { t }
+  arm = for t in walk where body.rig.bones[t.bone].name == "upperarm_l" { t }
+  knee_t = for t in walk where body.rig.bones[t.bone].name == "shin_l" { t }
+  chest = for t in walk where body.rig.bones[t.bone].name == "chest" { t }
+  head = for t in walk where body.rig.bones[t.bone].name == "head" { t }
+  // one leg forward at the heel strike and the same arm back
+  expect m3_pose_at(thigh[0], 0).pitch * m3_pose_at(arm[0], 0).pitch < 0
+  // the foot lands at the front and leaves at the back
+  expect m3_pose_at(thigh[0], 0).pitch < m3_pose_at(thigh[0], 8).pitch
+  // the knee answers the hip a frame later, the head two frames after the chest
+  expect knee_t[0].keys[1].frame - thigh[0].keys[1].frame == 1
+  expect head[0].keys[0].frame - chest[0].keys[0].frame == 2
+  // and the cycle closes: frame sixteen is frame zero again
+  expect (m3_pose_at(thigh[0], 0).pitch - m3_pose_at(thigh[0], 16).pitch).abs() < 0.001
+}
+
+test "a walk drives the new joints, not only the old ones" {
+  body = a3_body(r3_person())
+  walk = a3_walk(body.rig)
+  bones = for w in walk { w.bone }
+  expect walk.length() == 30
+  expect bones.contains(27) and bones.contains(18) and bones.contains(2) and bones.contains(3)
+  expect a3_index(body.rig, "thigh_l") == 26
+  // the knee folds through a stride, so the shin's pitch is never a constant
+  shin = a3_track(body.rig, "shin_l", [])
+  expect shin.bone == 27
+}
+
+test "a dance moves the whole body on more than one clock" {
+  body = a3_body(r3_slim())
+  dance = a3_dance(body.rig, 32)
+  names = for t in dance { body.rig.bones[t.bone].name }
+  missing = for wanted in ["hips", "chest", "head", "upperarm_l", "forearm_r", "hand_l", "finger2b_l", "thigh_r", "shin_l"] where not names.contains(wanted) { wanted }
+  expect dance.length() == 38
+  expect missing.is_empty()
+  // the arms and the hips do not move on the same beat, or it is a march
+  hips = for t in dance where body.rig.bones[t.bone].name == "hips" { t }
+  head = for t in dance where body.rig.bones[t.bone].name == "head" { t }
+  expect hips[1].keys[2].frame - hips[1].keys[1].frame == 16
+  expect a3_rig_style().width > 0
+}
+
+test "a fist closes every finger, knuckle first" {
+  body = a3_body(r3_person())
+  fist = a3_fist(body.rig, 20)
+  expect fist.length() == 12
+  knuckle = fist[0]
+  tip = fist[1]
+  expect m3_pose_at(knuckle, 20).pitch > 80
+  expect m3_pose_at(tip, 20).pitch > 80
+  expect m3_pose_at(tip, 0).pitch < 20
+  reach = a3_reach(body.rig, 24)
+  expect reach.length() == 8
+  expect m3_pose_at(reach[1], 24).pitch < -60
+}

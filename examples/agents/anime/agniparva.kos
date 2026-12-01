@@ -1,0 +1,100 @@
+// AGNIPARVA — an epic teaser.
+//
+// A trailer is not a story: it is eight sentences and a rhythm. Wide, wider,
+// close, impact, silence. This file is that rhythm in Kosika — the plates come
+// from art/epic/, everything between them (the order, the camera on each, where
+// the cut lands, the line, the second it holds) is here.
+//
+//   kosika run agniparva.kos --workflow page  > agniparva.html
+//   kosika run agniparva.kos --workflow score > render-epic.sh
+//   bash render-epic.sh        # 1280x720 MP4 with burned lines and a rumble
+//
+// The first shots are short and cut hard; the last two breathe. A teaser that
+// holds every shot the same length has no rhythm, and no one watches it twice.
+
+import "std/anime_film.kos"
+
+export [agni_film, agni_page, agni_score]
+
+fn agni(image: Text, line: Text, seconds: Number, camera: Text, transition: Text) -> AfShot {
+  return {image: image, line: line, seconds: seconds, camera: camera, transition: transition}
+}
+
+fn agni_film() -> AfFilm {
+  return {
+    title: "Agniparva",
+    subtitle: "every war keeps its own fire",
+    shots: [
+      agni("art/epic/01-hero.jpg", "They called the war eternal.", 5, "hold", "cut"),
+      agni("art/epic/02-army.jpg", "Not because it could not end.", 3.5, "pan_right", "dissolve"),
+      agni("art/epic/03-fortress.jpg", "Because no one was left to end it.", 3, "tilt_up", "cut"),
+      agni("art/epic/07-elephants.jpg", "Ten thousand spears. Three kings.", 3, "pan_left", "flash"),
+      agni("art/epic/04-cavalry.jpg", "One wall.", 2.5, "whip", "cut"),
+      agni("art/epic/05-clash.jpg", "Ash remembers every name.", 2.5, "shake", "flash"),
+      agni("art/epic/06-face.jpg", "He remembered one.", 3, "push_in", "black"),
+      agni("art/epic/08-hill.jpg", "Agniparva.", 5.5, "pull_out", "dissolve")
+    ]
+  }
+}
+
+fn agni_page() -> Text {
+  let f = agni_film()
+  let wrong = af_problems(f)
+  return if wrong != "" { "<p style='font:16px system-ui;color:#c33'>this teaser cannot be shown: " + wrong + "</p>" } else { af_page(f) }
+}
+
+fn agni_score() -> Text {
+  let f = agni_film()
+  let wrong = af_problems(f)
+  return if wrong != "" { "echo 'this teaser cannot be cut: " + wrong + "' >&2; exit 1" } else { af_ffmpeg_to(f, "agniparva.mp4") }
+}
+
+record AgniPage { html: Text }
+record AgniScore { script: Text }
+
+fn agni_page_out() -> AgniPage { return {html: agni_page()} }
+fn agni_score_out() -> AgniScore { return {script: agni_score()} }
+
+workflow page() -> AgniPage {
+  out = agni_page_out()
+}
+
+workflow score() -> AgniScore {
+  out = agni_score_out()
+}
+
+test "the teaser is eight shots and twenty-eight seconds" {
+  f = agni_film()
+  expect af_problems(f) == ""
+  expect f.shots.length() == 8
+  expect af_seconds(f) == 28
+}
+
+test "the rhythm tightens before the impact" {
+  f = agni_film()
+  expect f.shots[0].seconds > f.shots[4].seconds
+  expect f.shots[7].seconds > f.shots[5].seconds
+  expect f.shots[7].camera == "pull_out"
+}
+
+test "the last word is the title, on its own plate" {
+  f = agni_film()
+  expect f.shots[7].line == "Agniparva."
+  expect f.shots[7].image.contains("08-hill")
+}
+
+test "every plate is in the epic set" {
+  f = agni_film()
+  expect (for s in f.shots where not s.image.starts_with("art/epic/") { s.image }).is_empty()
+}
+
+test "the cut carries the title, the last line and every plate" {
+  f = agni_film()
+  page = af_page(f)
+  script = af_ffmpeg_to(f, "agniparva.mp4")
+  expect page.contains("Agniparva")
+  expect script.contains("He remembered one.")
+  expect script.contains("art/epic/04-cavalry.jpg")
+  expect script.contains("xfade")
+  expect script.contains("agniparva.mp4")
+}

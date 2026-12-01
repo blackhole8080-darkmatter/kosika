@@ -1,0 +1,211 @@
+// Hands — the body with joints to animate, and a close-up to prove it.
+//
+// The crowd rig had seven bones, which is fine at forty pixels and useless in a
+// close-up. This film uses the thirty-two-bone body from anatomy3d: a waist
+// under a chest, a neck under a head, shoulders, elbows, wrists, three fingers
+// of two joints per hand, and hips, knees and ankles on the legs.
+//
+//   kosika run anatomy.kos --workflow sheet --max-function-calls 1000000 > anatomy.json
+//   kosika run anatomy.kos --workflow score --max-function-calls 1000000 > render-anatomy.sh
+//   bash render-anatomy.sh
+//
+// Shot one is the whole body walking: the knee folds, the elbow carries the
+// hand, the chest turns against the hips, the head steadies. Shot two is the
+// hand, twenty centimetres from the lens, closing.
+
+import "std/crowd3d.kos"
+import "std/rig3d.kos"
+import "std/anatomy3d.kos"
+import "std/world3d.kos"
+import "std/toon.kos"
+import "std/sfx.kos"
+
+export [hand_film, hand_anime, hand_cues, hand_sheet_out, hand_score_out]
+
+fn hand_dusk() -> Text { return w3_sky("#0a1224", "#b9764f", 900, 210, 220, "#ffc07a") }
+
+fn hand_set() -> C3Place[] {
+  return [
+    c3_set(w3_ground(8, 12, 9), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_ridge(12, 18, 3.0, 1, 11), {x: 0, y: 0, z: 0}, 0, 1),
+    c3_set(w3_tree(2.8, 3), {x: -2.9, y: -0.9, z: -3.6}, 14, 1),
+    c3_set(w3_tree(2.2, 4), {x: 3.4, y: -0.9, z: -6.2}, -10, 1),
+    c3_set(r3_rock(0.62, 1), {x: 2.1, y: -0.72, z: -1.4}, 22, 1),
+    c3_set(r3_rock(0.34, 5), {x: -1.6, y: -0.8, z: -0.9}, -18, 1)
+  ]
+}
+
+fn hand_walker() -> C3Place {
+  let body = a3_body(r3_slim())
+  return c3_place(body, a3_walk(body.rig), {x: -0.9, y: 0, z: 2.6}, {x: 0.4, y: 0, z: 0.9}, -8, 0.8, 0, 1)
+}
+
+// Standing still, right hand turned to the lens, closing.
+fn hand_closeup() -> C3Place {
+  let body = a3_body(r3_slim())
+  let wrist = a3_track(body.rig, "hand_r", [
+    {frame: 0, yaw: 20, pitch: 6, roll: 0},
+    {frame: 18, yaw: 46, pitch: -8, roll: 0}
+  ])
+  let elbow = a3_track(body.rig, "forearm_r", [
+    {frame: 0, yaw: 0, pitch: -30, roll: 0},
+    {frame: 18, yaw: 0, pitch: -46, roll: 0}
+  ])
+  // the hand hangs at the body's right, which is x = -0.2 in world units once
+  // the body is scaled: the camera is aimed there, not at the body's centre
+  return c3_place(body, a3_fist(body.rig, 18).concat([wrist, elbow]), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 0.8, 0, 1)
+}
+
+fn hand_film() -> C3Film {
+  return {
+    title: "Hands",
+    subtitle: "thirty-two bones and a close-up",
+    shots: [
+      {
+        places: hand_set().concat([hand_walker()]),
+        camera: [
+          {frame: 0, yaw: -8, pitch: 5, distance: 7.4},
+          {frame: 24, yaw: 0, pitch: 4, distance: 5.6}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "", sky: hand_dusk(), line: "A knee is a hinge and a number.", focus: {x: 0, y: 0.15, z: 0}
+      },
+      {
+        places: [hand_closeup()],
+        camera: [
+          {frame: 0, yaw: -18, pitch: 4, distance: 0.62},
+          {frame: 18, yaw: -26, pitch: 2, distance: 0.52}
+        ],
+        frames: 18, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "", sky: hand_dusk(), line: "So is every finger.", focus: {x: -0.2, y: 0.02, z: 0}
+      }
+    ]
+  }
+}
+
+// The same cut in the Kosika anime layer: the sun's ramp snapped to four tones,
+// a sky of hard steps, a sun that is a disc, and ink round every silhouette.
+// Nothing about the shot changes — only how it is drawn.
+fn hand_anime() -> C3Film {
+  let base = hand_film()
+  let sky = t3_sky("#0a1224", "#b9764f", 900, 210, 220, "#ffc07a", 4)
+  return {
+    title: "Hands",
+    subtitle: "thirty-two bones, drawn as a cel",
+    shots: for s in base.shots { {..s, toon: true, rig: false, sky: sky} }
+  }
+}
+
+fn hand_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.15, "whoosh", 0.6),
+    sfx_cue(0.7, "boom", 0.8),
+    sfx_cue(1.15, "shing", 0.4),
+    sfx_cue(1.5, "whoosh", 0.5)
+  ]
+}
+
+record HandSheet { json: Text }
+record HandScore { script: Text }
+
+fn hand_wrong() -> Text[] {
+  let film = hand_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  return wrong
+}
+
+fn hand_sheet_out() -> HandSheet {
+  let wrong = hand_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(hand_film())}
+  }
+}
+
+fn hand_score_out() -> HandScore {
+  let wrong = hand_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(hand_film(), hand_cues(), "anatomy.json", "anatomy.mp4")}
+  }
+}
+
+workflow sheet() -> HandSheet {
+  out = hand_sheet_out()
+}
+
+workflow score() -> HandScore {
+  out = hand_score_out()
+}
+
+workflow anime() -> HandSheet {
+  out = {json: c3_film_polys(hand_anime())}
+}
+
+workflow anime_score() -> HandScore {
+  out = {script: c3_render(hand_anime(), hand_cues(), "anime.json", "anime.mp4")}
+}
+
+test "the cast is one thirty-two-bone body in two poses" {
+  film = hand_film()
+  expect film.shots[0].places.length() == 7
+  expect film.shots[1].places.length() == 1
+  expect film.shots[0].places[6].actor.rig.bones.length() == 32
+  expect c3_problems(film.shots[0]).is_empty()
+  expect c3_problems(film.shots[1]).is_empty()
+}
+
+test "the walk moves a knee and an elbow, not just a leg and an arm" {
+  walker = hand_walker()
+  bones = for t in walker.tracks { t.bone }
+  expect bones.contains(27)
+  expect bones.contains(18)
+  expect bones.length() == 30
+}
+
+test "the close-up closes every finger of the near hand" {
+  place = hand_closeup()
+  expect place.tracks.length() == 14
+  fingers = for t in place.tracks where t.bone >= 20 and t.bone <= 25 { t }
+  expect fingers.length() == 6
+  expect m3_pose_at(fingers[0], 18).pitch > 80
+}
+
+test "the same cut can be drawn as a cel without touching the shot" {
+  flat = hand_film()
+  cel = hand_anime()
+  expect cel.shots[0].toon
+  expect not flat.shots[0].toon
+  // same places, same camera, same clock: only the drawing changed
+  expect cel.shots[1].frames == flat.shots[1].frames
+  expect cel.shots[0].places.length() == flat.shots[0].places.length()
+  expect cel.shots[0].sky.contains("\"bands\":4")
+  // a toon face is one of four tones, never a value in between
+  frame = c3_frame_polys(cel.shots[1], 6)
+  expect frame.contains("\"toon\":true")
+  expect c3_frame_polys(flat.shots[1], 6).contains("\"toon\":false")
+}
+
+test "the head is a ball, so a close-up has no corners on it" {
+  body = a3_body(r3_person())
+  head = body.parts[4].mesh
+  ball = m3_stretch(m3_ball(0.135, 8, 6, 4), 1, 1.08, 0.94)
+  poles = for v in ball.vertices where v.y > 0.14 { v }
+  equator = for v in ball.vertices where v.y.abs() < 0.005 { v.x.abs() }
+  expect head.faces.length() == 80
+  // a ball has one point at the crown and a ring at its full radius
+  expect poles.length() == 1
+  expect (equator.max().or(0) - 0.135).abs() < 0.002
+}
+
+test "the cut is its own film with its own frames folder" {
+  script = hand_score_out().script
+  expect script.contains("rasterize.py anatomy.json anatomy-frames")
+  expect script.contains("faststart anatomy.mp4")
+  expect hand_film().shots[1].frames == 18
+}

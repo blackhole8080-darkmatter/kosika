@@ -1,0 +1,312 @@
+// Kosika Motionmath: motion as a function, not a table.
+//
+// The first library was written as knots — a hand-placed pose every few frames,
+// eased between. It read well and it could not be reasoned about: to make a
+// figure heavier you re-keyed forty numbers, and to make the same motion play a
+// different body you had none.
+//
+// This module is the other way round. A motion is built from three things a
+// number can hold:
+//
+//   a cycle    sin of a turn, so a stride is a phase and not a table, and the
+//              same function loops exactly because it is periodic
+//   a phase    the order a chain arrives in. A shin is late because its phase is
+//              late, not because somebody typed a frame number; change the lag
+//              and the whole chain drags, change nothing else
+//   an envelope an event — a fold, a throw, a hit — is a raised cosine or a
+//              trapezoid over a span of the motion, so "when" is a fraction and
+//              "how much" is a number
+//
+// and one style record, which is where a design reaches the motion: mass damps
+// the bounce, energy scales the stride, swing adds the lag. A heavy figure and a
+// light one play the same functions with different numbers, which is the whole
+// reason to write a motion as maths.
+//
+// Every name starts with mm_ or Mm, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/anatomy3d.kos"
+
+export [MmStyle, mm_style, mm_calm, mm_plain, mm_quick, mm_heavy, mm_cyc, mm_pulse, mm_step, mm_env, mm_warp, mm_env_snap, mm_track, mm_keys, mm_keys_at, mm_osc, mm_osc_at, mm_sum, mm_sorted, mm_merge]
+
+// How a body carries itself, in five numbers. `lag` is in frames and is derived,
+// because a heavy body's chain arrives later than a light one's; `snap` is how
+// late a motion leaves and how hard it arrives, and it falls out of the energy.
+record MmStyle { mass: Number energy: Number swing: Number lag: Number snap: Number }
+
+fn mm_style(mass: Number, energy: Number, swing: Number) -> MmStyle {
+  let e = energy.max(0.1)
+  return {mass: mass.max(0.2), energy: e, swing: swing.max(0), lag: (0.6 + swing * 1.7), snap: 0.7 + e * 0.9}
+}
+
+fn mm_plain() -> MmStyle { return mm_style(1, 1, 1) }
+fn mm_calm() -> MmStyle { return mm_style(1.1, 0.72, 0.7) }
+fn mm_quick() -> MmStyle { return mm_style(0.8, 1.25, 1.15) }
+fn mm_heavy() -> MmStyle { return mm_style(1.9, 0.85, 1.4) }
+
+// A cycle: `u` is how far through the motion, `phase` is where in the turn.
+fn mm_cyc(u: Number, phase: Number) -> Number { return ((u + phase) * 360).sin() }
+
+// An event: zero at both ends, one in the middle. A fold, a hit, a throw.
+fn mm_pulse(u: Number) -> Number { return (u.max(0).min(1) * 180).sin() }
+
+// A smoothstep, which is the ease every other function here arrives on. The clamp
+// is a branch and not `.max(0).min(1)`, because an envelope samples this tens of
+// times a track and every method call is spent against the desk's 10,000.
+fn mm_step(u: Number) -> Number {
+  let t = if u < 0 { 0 } else if u > 1 { 1 } else { u }
+  return t * t * (3 - 2 * t)
+}
+
+// A trapezoid over a motion: nothing, up, hold, down, nothing.
+fn mm_env(u: Number, at: Number, rise: Number, end: Number) -> Number {
+  if u <= at or u >= end { return 0 }
+  let r = if rise < 0.0001 { 0.0001 } else { rise }
+  let up = mm_step((u - at) / r)
+  let down = 1 - mm_step((u - (end - rise)) / r)
+  return if up < down { up } else { down }
+}
+
+// A time remap that leaves late and arrives early: x -> x / (s - (s-1)x). It is
+// monotone on [0,1], its slope is 1/s at the start and s at the end, so snap 2
+// spends twice as long leaving as arriving. A rational rather than a power,
+// because the language has no `pow` and a body's ease should not cost a loop.
+fn mm_warp(x: Number, snap: Number) -> Number {
+  let t = if x < 0 { 0 } else if x > 1 { 1 } else { x }
+  let k = if snap < 1 { 1 } else { snap }
+  let d = k - (k - 1) * t
+  return t / (if d < 0.0001 { 0.0001 } else { d })
+}
+
+// The same event as `mm_env`, with the arrival snapped: the body holds longer,
+// then gets there. `snap` 1 is `mm_env`; 1.6 to 2.5 is where a strike lives. The
+// step and the warp are written out rather than called, because this one runs per
+// sample of every snapped track and the studio's budget is per call.
+fn mm_env_snap(u: Number, at: Number, rise: Number, end: Number, snap: Number) -> Number {
+  if u <= at or u >= end { return 0 }
+  let r = if rise < 0.0001 { 0.0001 } else { rise }
+  let k = if snap < 1 { 1 } else { snap }
+  let a0 = (u - at) / r
+  let a = if a0 < 0 { 0 } else if a0 > 1 { 1 } else { a0 }
+  let d1 = k - (k - 1) * a
+  let w = a / (if d1 < 0.0001 { 0.0001 } else { d1 })
+  let up = w * w * (3 - 2 * w)
+  let b0 = (u - (end - r)) / r
+  let b = if b0 < 0 { 0 } else if b0 > 1 { 1 } else { b0 }
+  let d2 = k - (k - 1) * b
+  let v = b / (if d2 < 0.0001 { 0.0001 } else { d2 })
+  let down = 1 - v * v * (3 - 2 * v)
+  return if up < down { up } else { down }
+}
+
+// A channel of a move: the samples become keys every `every` frames, and the
+// last frame is always keyed so the motion lands where it says it lands.
+fn mm_track(bone: Number, values: Number[], every: Number, ch: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = 0
+  let step = every.max(1)
+  while f < values.length() {
+    keys = keys.append({frame: f, yaw: if ch == 0 { values[f] } else { 0 }, pitch: if ch == 1 { values[f] } else { 0 }, roll: if ch == 2 { values[f] } else { 0 }})
+    f = f + step
+  }
+  let last = values.length() - 1
+  if keys.is_empty() or keys[keys.length() - 1].frame != last {
+    keys = keys.append({frame: last, yaw: if ch == 0 { values[last] } else { 0 }, pitch: if ch == 1 { values[last] } else { 0 }, roll: if ch == 2 { values[last] } else { 0 }})
+  }
+  return {bone: bone, keys: keys}
+}
+
+// Keys from values that are already sampled at the stride: the array is the
+// motion at frames 0, every, 2*every, ... so a generator can compute only the
+// keys it will keep. A budget is spent per key, not per frame.
+fn mm_keys(bone: Number, frames: Number, every: Number, ch: Number, values: Number[]) -> M3Track {
+  let step = every.max(1)
+  var keys: M3Key[] = []
+  var i = 0
+  while i < values.length() and i * step < frames {
+    keys = keys.append({frame: (i * step).min(frames - 1), yaw: if ch == 0 { values[i] } else { 0 }, pitch: if ch == 1 { values[i] } else { 0 }, roll: if ch == 2 { values[i] } else { 0 }})
+    i = i + 1
+  }
+  let last = frames - 1
+  if keys.is_empty() or keys[keys.length() - 1].frame != last {
+    keys = keys.append({frame: last, yaw: if ch == 0 { values[values.length() - 1] } else { 0 }, pitch: if ch == 1 { values[values.length() - 1] } else { 0 }, roll: if ch == 2 { values[values.length() - 1] } else { 0 }})
+  }
+  return {bone: bone, keys: keys}
+}
+
+// The one sampler all three oscillators share: a base, a cycle, and an optional
+// second cycle riding on it. Keys are written at the sample stride rather than
+// every frame and then thinned, because a pure-function budget is spent per key:
+// a track of twenty keys costs twenty sines, not eighty.
+fn mm_keys_at(rig: M3Rig, bone: Text, frames: Number, every: Number, base: Number, amp: Number, phase: Number, cycles: Number, lag: Number, ch: Number, amp2: Number, cycles2: Number) -> M3Track {
+  let step = every.max(1)
+  let span = frames.max(1)
+  var keys: M3Key[] = []
+  var f = 0
+  while f < frames {
+    let u = (f - lag) * cycles / span
+    var v = base + amp * ((u + phase) * 360).sin()
+    if amp2 != 0 { v = v + amp2 * (((f - lag) * cycles2 / span + phase * 1.5) * 360).sin() }
+    keys = keys.append({frame: f, yaw: if ch == 0 { v } else { 0 }, pitch: if ch == 1 { v } else { 0 }, roll: if ch == 2 { v } else { 0 }})
+    f = f + step
+  }
+  let last = frames - 1
+  if keys.is_empty() or keys[keys.length() - 1].frame != last {
+    let u = (last - lag) * cycles / span
+    var v = base + amp * ((u + phase) * 360).sin()
+    if amp2 != 0 { v = v + amp2 * (((last - lag) * cycles2 / span + phase * 1.5) * 360).sin() }
+    keys = keys.append({frame: last, yaw: if ch == 0 { v } else { 0 }, pitch: if ch == 1 { v } else { 0 }, roll: if ch == 2 { v } else { 0 }})
+  }
+  return {bone: a3_index(rig, bone), keys: keys}
+}
+
+// One oscillator on one bone: an amplitude, a phase, a number of cycles across
+// the move, and a lag in frames. This is the primitive a gait is made of.
+fn mm_osc(rig: M3Rig, bone: Text, amp: Number, phase: Number, cycles: Number, frames: Number, lag: Number, ch: Number, every: Number) -> M3Track {
+  return mm_keys_at(rig, bone, frames, every, 0, amp, phase, cycles, lag, ch, 0, cycles)
+}
+
+// An oscillator riding a base value: a bent elbow stays bent while it swings,
+// which a sine about zero cannot do — it would straighten the joint twice a cycle.
+fn mm_osc_at(rig: M3Rig, bone: Text, base: Number, amp: Number, phase: Number, cycles: Number, frames: Number, lag: Number, ch: Number, every: Number) -> M3Track {
+  return mm_keys_at(rig, bone, frames, every, base, amp, phase, cycles, lag, ch, 0, cycles)
+}
+
+// Two oscillators on one channel: a cycle with a gesture riding on it, which is
+// how a walk becomes a character's walk without a new table.
+fn mm_sum(rig: M3Rig, bone: Text, amp: Number, phase: Number, cycles: Number, frames: Number, lag: Number, ch: Number, every: Number, amp2: Number, cycles2: Number) -> M3Track {
+  return mm_keys_at(rig, bone, frames, every, 0, amp, phase, cycles, lag, ch, amp2, cycles2)
+}
+
+// One track per bone: the engine plays a bone from a single track, so a generator
+// that writes yaw, pitch and roll as separate channels has to fold them together
+// — otherwise two of the three are silently dropped.
+//
+// The fold is by frame, not by index. Tracks handed to the merge do not have to
+// share a key grid: the union of the frames they keyed is the output's grid, and
+// each channel is read at those frames through the engine's own interpolation.
+// That costs a little more than a position-wise sum and cannot fall out of step
+// when a generator changes its sampling.
+fn mm_sorted(xs: Number[]) -> Number[] {
+  var out: Number[] = []
+  for x in xs {
+    var at = out.length()
+    var i = 0
+    while i < out.length() {
+      if at == out.length() and x < out[i] { at = i }
+      i = i + 1
+    }
+    if at == out.length() { out = out.append(x) } else {
+      var next: Number[] = []
+      var j = 0
+      while j < out.length() {
+        if j == at { next = next.append(x) }
+        next = next.append(out[j])
+        j = j + 1
+      }
+      out = next
+    }
+  }
+  return out
+}
+
+fn mm_merge(tracks: M3Track[]) -> M3Track[] {
+  var bones: Number[] = []
+  for t in tracks { if not bones.contains(t.bone) { bones = bones.append(t.bone) } }
+  var out: M3Track[] = []
+  for b in bones {
+    let mine = for t in tracks where t.bone == b { t }
+    if mine.length() == 1 {
+      out = out.append(mine[0])
+    } else {
+      var frames: Number[] = []
+      for t in mine { for k in t.keys { if not frames.contains(k.frame) { frames = frames.append(k.frame) } } }
+      var keys: M3Key[] = []
+      for f in mm_sorted(frames) {
+        var y = 0.0
+        var p = 0.0
+        var r = 0.0
+        for t in mine {
+          let pose = m3_pose_at(t, f)
+          y = y + pose.yaw
+          p = p + pose.pitch
+          r = r + pose.roll
+        }
+        keys = keys.append({frame: f, yaw: y, pitch: p, roll: r})
+      }
+      out = out.append({bone: b, keys: keys})
+    }
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a cycle is periodic, so a loop closes on itself" {
+  expect (mm_cyc(0, 0) - mm_cyc(1, 0)).abs() < 0.000001
+  expect (mm_cyc(0.25, 0) - 1).abs() < 0.000001
+  // a phase is a shift, not a second motion: the same curve, moved along
+  expect (mm_cyc(0.25, 0.25) - mm_cyc(0.5, 0)).abs() < 0.000001
+}
+
+test "an envelope is nothing at both ends, one inside" {
+  expect mm_env(0, 0.2, 0.15, 0.8) == 0
+  expect mm_env(1, 0.2, 0.15, 0.8) == 0
+  expect mm_env(0.5, 0.2, 0.15, 0.8) > 0.95
+  expect mm_pulse(0) == 0 and (mm_pulse(1) - 0).abs() < 0.000001
+  expect mm_pulse(0.5) > 0.99
+}
+
+test "an oscillator is a function of the style, not a table" {
+  rig = a3_body(r3_slim()).rig
+  quick = mm_osc(rig, "thigh_l", 40, 0, 1, 12, 0, 1, 1)
+  slow = mm_osc(rig, "thigh_l", 20, 0, 1, 12, 0, 1, 1)
+  // double the amplitude, double the reach at the same frame
+  expect (m3_pose_at(quick, 3).pitch - 2 * m3_pose_at(slow, 3).pitch).abs() < 0.001
+  // and a lag moves the curve in time instead of changing its shape
+  late = mm_osc(rig, "thigh_l", 40, 0, 1, 12, 2, 1, 1)
+  expect (m3_pose_at(late, 5).pitch - m3_pose_at(quick, 3).pitch).abs() < 0.001
+  expect quick.bone == a3_index(rig, "thigh_l")
+}
+
+test "a track lands on its last frame, whatever the sampling" {
+  rig = a3_body(r3_slim()).rig
+  t = mm_osc(rig, "chest", 10, 0, 2, 17, 0, 1, 4)
+  expect t.keys[0].frame == 0
+  expect t.keys[t.keys.length() - 1].frame == 16
+  expect (for k in t.keys where k.frame > 16 { k.frame }).is_empty()
+}
+
+test "the style numbers are the body's, and a heavy body is damped" {
+  expect mm_heavy().mass > mm_quick().mass
+  expect mm_heavy().lag > mm_quick().lag
+  expect mm_plain().lag > 2
+}
+
+test "channels fold into one track per bone, and nothing is dropped" {
+  rig = a3_body(r3_slim()).rig
+  three = mm_merge([
+    mm_osc(rig, "chest", 10, 0, 2, 12, 0, 0, 2),
+    mm_osc(rig, "chest", 4, 0, 2, 12, 0, 1, 2),
+    mm_osc(rig, "chest", 2, 0, 2, 12, 0, 2, 2)
+  ])
+  expect three.length() == 1
+  k = three[0].keys[1]
+  expect k.yaw != 0 and k.pitch != 0 and k.roll != 0
+}
+
+test "a merge matches channels by frame, not by index" {
+  rig = a3_body(r3_slim()).rig
+  // two channels on two different grids: if the merge summed them position by
+  // position it would pair frame 2 with frame 3 and drift apart
+  a = mm_osc(rig, "chest", 10, 0, 1, 12, 0, 1, 2)
+  b = mm_osc(rig, "chest", 5, 0, 1, 12, 0, 2, 3)
+  one = mm_merge([a, b])
+  expect one.length() == 1
+  frames = for k in one[0].keys { k.frame }
+  expect frames.contains(3)
+  // at a frame both grids hold, the merged value is the two read at that frame
+  expect (m3_pose_at(one[0], 6).pitch - (m3_pose_at(a, 6).pitch + m3_pose_at(b, 6).pitch)).abs() < 0.0001
+  expect (m3_pose_at(one[0], 6).roll - m3_pose_at(b, 6).roll).abs() < 0.0001
+}

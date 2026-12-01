@@ -1,0 +1,160 @@
+// Kosika Animate: the curve, which is what an animation system is.
+//
+// Until now a motion in Kosika was an oscillator: a base, an amplitude and a
+// period. That draws a walk and cannot draw a performance, because a performer
+// is a set of poses at times with a decision about how to get from one to the
+// next — arrive fast, settle, overshoot, hold still.
+//
+// So this module is the missing foundation:
+//
+//   an_ease     seven ways to cross a segment, chosen per segment, not per film
+//   an_track    knots (frame + three angles + which way to cross) baked into
+//               one key per frame, so the rest of the engine keeps working and
+//               a "hold" really holds
+//   an_mix      two motions on the same rig blended by weight — the honest way
+//               to go from a walk cycle into a pose, or from a loop into a
+//               performance, without a cut
+//
+// A track holds one angle triple per bone; the engine reads one track per bone.
+// Everything here produces M3Track, the same record the walk and the dance
+// already produce, so nothing downstream knows a curve was involved.
+//
+// Every name starts with an_ or An, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/anatomy3d.kos"
+
+export [AnKnot, an_ease, an_track, an_mix]
+
+// One pose at one frame, and how to arrive at it. `ease` describes the segment
+// that *starts* here: hold, linear, in, out, inout, snap, back.
+record AnKnot { frame: Number yaw: Number pitch: Number roll: Number ease: Text }
+
+// The shapes a segment can take. Each one is a rule about speed, not a look:
+// a hand arriving at a face slows down (out), a punch does not (snap), a
+// dancer passing a pose overshoots it slightly and settles (back).
+fn an_ease(mode: Text, t: Number) -> Number {
+  let x = t.max(0).min(1)
+  if mode == "hold" { return if x >= 1 { 1 } else { 0 } }
+  if mode == "linear" { return x }
+  if mode == "in" { return x * x }
+  if mode == "out" { return 1 - (1 - x) * (1 - x) }
+  if mode == "snap" { return 1 - (1 - x) * (1 - x) * (1 - x) }
+  if mode == "back" {
+    // easeOutBack: past the target, then back onto it
+    let c1 = 1.70158
+    let c3 = c1 + 1
+    let d = x - 1
+    return 1 + c3 * d * d * d + c1 * d * d
+  }
+  // inout is smoothstep, the default
+  return x * x * (3 - 2 * x)
+}
+
+// Bake one bone's whole performance into a key per frame. Baking means the
+// engine's own interpolation has nothing left to do, so a hold cannot drift and
+// a snap cannot be softened by a neighbouring curve.
+fn an_track(bone: Number, knots: AnKnot[]) -> M3Track {
+  if knots.is_empty() { return {bone: bone, keys: []} }
+  let end = knots[knots.length() - 1].frame
+  var keys: M3Key[] = []
+  var f = 0
+  while f <= end {
+    var i = 0
+    while i < knots.length() - 1 and knots[i + 1].frame <= f { i = i + 1 }
+    let from = knots[i]
+    let to = if i + 1 < knots.length() { knots[i + 1] } else { knots[i] }
+    let span = (to.frame - from.frame).max(0.0001)
+    let t = an_ease(from.ease, (f - from.frame) / span)
+    keys = keys.append({
+      frame: f,
+      yaw: from.yaw + (to.yaw - from.yaw) * t,
+      pitch: from.pitch + (to.pitch - from.pitch) * t,
+      roll: from.roll + (to.roll - from.roll) * t
+    })
+    f = f + 1
+  }
+  return {bone: bone, keys: keys}
+}
+
+fn an_find(tracks: M3Track[], bone: Number) -> M3Track[] {
+  return for t in tracks where t.bone == bone { t }
+}
+
+// Two motions, one body. At weight 0 the first is untouched; at 1 the second
+// replaces it; in between every bone meets in the middle at that frame, so a
+// walk can hand over to a performance over eight frames instead of cutting.
+fn an_mix(first: M3Track[], second: M3Track[], weight: Number) -> M3Track[] {
+  let w = weight.max(0).min(1)
+  var out: M3Track[] = []
+  for a in first {
+    let found = an_find(second, a.bone)
+    if found.is_empty() {
+      out = out.append(a)
+    } else {
+      let b = found[0]
+      var keys: M3Key[] = []
+      for k in a.keys {
+        let one = m3_pose_at(a, k.frame)
+        let two = m3_pose_at(b, k.frame)
+        keys = keys.append({
+          frame: k.frame,
+          yaw: one.yaw + (two.yaw - one.yaw) * w,
+          pitch: one.pitch + (two.pitch - one.pitch) * w,
+          roll: one.roll + (two.roll - one.roll) * w
+        })
+      }
+      out = out.append({bone: a.bone, keys: keys})
+    }
+  }
+  // a bone only the second motion drives still has to move
+  for b in second where an_find(first, b.bone).is_empty() {
+    out = out.append(b)
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ tests
+
+test "each ease is a rule about speed, and all of them arrive" {
+  expect an_ease("linear", 0.5) == 0.5
+  expect an_ease("hold", 0.9) == 0
+  expect an_ease("hold", 1) == 1
+  expect an_ease("in", 0.5) < 0.5
+  expect an_ease("out", 0.5) > 0.5
+  expect an_ease("snap", 0.25) > an_ease("out", 0.25)
+  expect an_ease("back", 0.85) > 1
+  expect an_ease("inout", 0.5) == 0.5
+  expect (for t in [0, 0.25, 0.5, 0.75, 1] where (an_ease("inout", t) - an_ease("inout", 1)).abs() > 1 { t }).is_empty()
+}
+
+test "a curve bakes to one key a frame and a hold really holds" {
+  body = a3_body(r3_person())
+  track = an_track(a3_index(body.rig, "chest"), [
+    {frame: 0, yaw: 0, pitch: 0, roll: 0, ease: "hold"},
+    {frame: 6, yaw: 40, pitch: 0, roll: 0, ease: "hold"},
+    {frame: 8, yaw: 0, pitch: 0, roll: 0, ease: "linear"}
+  ])
+  expect track.bone == a3_index(body.rig, "chest")
+  expect track.keys.length() == 9
+  // frames 1 to 5 sit still, then the pose arrives all at once on 6
+  expect m3_pose_at(track, 3).yaw == 0
+  expect m3_pose_at(track, 6).yaw == 40
+  // and the hold holds right up to the frame it ends on
+  expect m3_pose_at(track, 7).yaw == 40
+}
+
+test "two motions blend by weight, and the ends are exact" {
+  body = a3_body(r3_person())
+  bone = a3_index(body.rig, "upperarm_l")
+  a = [an_track(bone, [{frame: 0, yaw: 0, pitch: 0, roll: 0, ease: "linear"}, {frame: 10, yaw: 40, pitch: 0, roll: 0, ease: "linear"}])]
+  b = [an_track(bone, [{frame: 0, yaw: 0, pitch: 60, roll: 0, ease: "linear"}, {frame: 10, yaw: 0, pitch: 60, roll: 0, ease: "linear"}])]
+  none = an_mix(a, b, 0)
+  all = an_mix(a, b, 1)
+  half = an_mix(a, b, 0.5)
+  expect m3_pose_at(none[0], 5).yaw == m3_pose_at(a[0], 5).yaw
+  expect (m3_pose_at(all[0], 5).pitch - 60).abs() < 0.001
+  expect (m3_pose_at(half[0], 5).pitch - 30).abs() < 0.001
+  expect (m3_pose_at(half[0], 5).yaw - 10).abs() < 0.001
+}
