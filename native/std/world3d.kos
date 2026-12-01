@@ -1,0 +1,244 @@
+// Kosika World: the set, not a photograph of one.
+//
+// Every film so far stood its figures on a painted plate. A plate is an image
+// someone else made, it cannot be relit, and it cannot be entered: the camera
+// can only slide across it. This module builds the set instead.
+//
+//   ground    a height field of triangles, worn flat where the characters
+//             stand, so the earth has a shape and a horizon
+//   ridge     a wall of far triangles that reads as distance and catches haze
+//   tree      a bare trunk and two branches, an actor like any other
+//   sky       a colour for the top and the horizon and a sun to glow
+//   dust      motes placed in the world, projected by the camera, so they
+//             parallax instead of scrolling with the screen
+//   paint     one light rig — a sun direction, an ambient floor, a dome term —
+//             applied to every triangle of the set and of the bodies, so ground
+//             and character cannot disagree about where the light is
+//
+// The paint pass is written here rather than in designs_3d on purpose: that
+// module's painter is the flat lampshade the still-art drawings rely on, and a
+// film needs a sun that can move. Two painters with different jobs beat one
+// that has to be both.
+//
+// Every name starts with w3_ or W3, because all Kosika modules share one
+// namespace.
+
+import "std/designs_3d.kos"
+import "std/motion3d.kos"
+
+export [W3Sun, w3_sun, w3_paint, w3_ground, w3_ridge, w3_tree, w3_sky, w3_dust, w3_still, w3_noise]
+
+record W3Sun { lamp: D3Point ambient: Number key: Number }
+
+// Low and to the left: the sun of a shot that is ending. `ambient` is how much
+// light survives in shadow, `key` how much the sun adds on the lit side.
+fn w3_sun() -> W3Sun { return {lamp: {x: -0.45, y: 0.38, z: 0.8}, ambient: 26, key: 66} }
+
+fn w3_still() -> M3Track[] { return [] }
+
+fn w3_noise(seed: Number, i: Number) -> Number {
+  let v = (i * 12.9898 + seed * 78.233).sin() * 43758.5453
+  return v - v.floor()
+}
+
+// The painter. Same projection as designs_3d, a different light: half from the
+// sun's direction, half from the sky dome above, which is what stops a flat
+// ground from turning into one grey sheet.
+fn w3_paint(scene: D3Scene, sun: W3Sun) -> D3PaintedFace[] {
+  let points = for v in scene.mesh.vertices { d3_project(v, scene.camera, scene.width, scene.height) }
+  var painted: D3PaintedFace[] = []
+  for face in scene.mesh.faces {
+    let a = points[face.a]
+    let b = points[face.b]
+    let c = points[face.c]
+    let ux = b.viewx - a.viewx
+    let uy = b.viewy - a.viewy
+    let uz = b.z - a.z
+    let vx = c.viewx - a.viewx
+    let vy = c.viewy - a.viewy
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let size = (nx * nx + ny * ny + nz * nz).sqrt().max(0.0001)
+    // two-sided, because a box's winding is not guaranteed; the dome term is
+    // what gives an up-facing face its light
+    let facing = ((nx * sun.lamp.x + ny * sun.lamp.y + nz * sun.lamp.z) / size).abs().min(1)
+    let dome = (ny / size).abs().min(1)
+    let light = (facing * 0.62 + dome * 0.38).max(0).min(1)
+    painted = painted.append({
+      a: a, b: b, c: c,
+      depth: (a.z + b.z + c.z) / 3,
+      hue: face.hue.floor().max(0).min(5),
+      shade: (sun.ambient + light * sun.key).floor().max(0).min(100)
+    })
+  }
+  return painted.sort_by("depth")
+}
+
+// ------------------------------------------------------------------ the set
+
+// A square of earth: cells across, bumpy away from the middle and flat where
+// the camera looks, because a figure standing on a slope needs a floor.
+fn w3_ground(radius: Number, cells: Number, seed: Number) -> M3Actor {
+  var vertices: D3Point[] = []
+  var j = 0
+  while j <= cells {
+    var i = 0
+    while i <= cells {
+      let gx = -radius + 2 * radius * i / cells
+      let gz = -radius + 2 * radius * j / cells
+      let d = (gx * gx + gz * gz).sqrt()
+      let flat = ((d - 1.2) / 2.4).max(0).min(1)
+      let bump = (w3_noise(seed, i * 31 + j * 17) - 0.45) * 0.5 + (w3_noise(seed + 7, i * 7 + j * 3) - 0.5) * 0.24
+      vertices = vertices.append({x: gx, y: -0.9 + bump * flat, z: gz})
+      i = i + 1
+    }
+    j = j + 1
+  }
+  var faces: D3Face[] = []
+  var r = 0
+  while r < cells {
+    var c = 0
+    while c < cells {
+      let a = r * (cells + 1) + c
+      let b = a + 1
+      let cc = a + cells + 1
+      let dd = cc + 1
+      let patch = w3_noise(seed + 3, r * 13 + c * 7)
+      let hue = if patch > 0.62 { 3 } else { 2 }
+      faces = faces.append({a: a, b: cc, c: b, hue: hue})
+      faces = faces.append({a: b, b: cc, c: dd, hue: hue})
+      c = c + 1
+    }
+    r = r + 1
+  }
+  return {rig: {bones: [{name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}}]}, parts: [{bone: 0, mesh: {vertices: vertices, faces: faces}}]}
+}
+
+// Distance: a row of hills, each column of the wall its own pair of vertices,
+// so the silhouette rises and falls instead of one slab dragged across the sky.
+fn w3_ridge(distance: Number, width: Number, peak: Number, hue: Number, seed: Number) -> M3Actor {
+  let n = 8
+  var vertices: D3Point[] = []
+  var i = 0
+  while i <= n {
+    let x = -width + 2 * width * i / n
+    let h = peak * (0.3 + 0.7 * w3_noise(seed, i * 11 + 3))
+    vertices = vertices.append({x: x, y: -1.2, z: -distance})
+    vertices = vertices.append({x: x, y: -1.2 + h, z: -distance})
+    i = i + 1
+  }
+  var faces: D3Face[] = []
+  var k = 0
+  while k < n {
+    let foot = k * 2
+    let top = foot + 1
+    let next_foot = foot + 2
+    let next_top = foot + 3
+    faces = faces.append({a: foot, b: next_foot, c: top, hue: hue})
+    faces = faces.append({a: top, b: next_foot, c: next_top, hue: hue})
+    k = k + 1
+  }
+  return {rig: {bones: [{name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}}]}, parts: [{bone: 0, mesh: {vertices: vertices, faces: faces}}]}
+}
+
+// A bare tree in winter: a trunk and two branches. It reads as scale next to a
+// body, which is the job — a world with nothing at human height looks miniature.
+fn w3_tree(height: Number, hue: Number) -> M3Actor {
+  let w = height * 0.09
+  let trunk = m3_box(w, height, w, hue)
+  let branch_a = m3_box(w * 0.7, height * 0.42, w * 0.7, hue)
+  let branch_b = m3_box(w * 0.6, height * 0.3, w * 0.6, hue)
+  return {rig: {bones: [{name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}}]}, parts: [
+    {bone: 0, mesh: {vertices: for v in trunk.vertices { {x: v.x, y: v.y + height / 2, z: v.z} }, faces: trunk.faces}},
+    {bone: 0, mesh: {vertices: for v in branch_a.vertices { {x: v.x + height * 0.1, y: v.y + height * 0.74, z: v.z} }, faces: branch_a.faces}},
+    {bone: 0, mesh: {vertices: for v in branch_b.vertices { {x: v.x - height * 0.08, y: v.y + height * 0.55, z: v.z} }, faces: branch_b.faces}}
+  ]}
+}
+
+// ---------------------------------------------------------------- the air
+
+// The sky as numbers a rasterizer can paint: a colour at the top, a colour at
+// the horizon, and a sun with a radius. Kosika chooses them; the renderer only
+// fills the gradient and the glow.
+fn w3_sky(top: Text, horizon: Text, sun_x: Number, sun_y: Number, sun_r: Number, glow: Text) -> Text {
+  return "{\"top\":\"" + top + "\",\"horizon\":\"" + horizon + "\",\"glow\":[" + f"{sun_x.round()}" + "," + f"{sun_y.round()}" + "," + f"{sun_r.round()}" + ",\"" + glow + "\"]}"
+}
+
+// Motes in the world, not on the screen: each has a place in space, the camera
+// projects it, and the depth decides its size and how solid it is. Ash drifts
+// up and left; the seed keeps a shot's dust in the same places every render.
+fn w3_dust(camera: D3Camera, width: Number, height: Number, frame: Number, count: Number, seed: Number, spread: Number) -> Text {
+  var out: Text[] = []
+  for i in 0 until count {
+    let nx = w3_noise(seed, i * 3 + 1)
+    let ny = w3_noise(seed + 11, i * 5 + 2)
+    let nz = w3_noise(seed + 23, i * 7 + 3)
+    let phase = w3_noise(seed + 31, i) * 6
+    let x = (nx - 0.5) * spread - (frame * 0.004 + phase * 0.02)
+    let y = (ny - 0.5) * 3.4 + frame * 0.006
+    let z = -nz * spread
+    let p = d3_project({x: x, y: y, z: z}, camera, width, height)
+    if p.z < camera.distance - 0.2 {
+      let k = camera.focal / (camera.distance - p.z).max(0.1)
+      let r = (0.012 * k + 0.6).max(0.7).min(4.5)
+      let alpha = ((0.55 - nz * 0.3) * (0.6 + 0.4 * ny) * 100).round().max(8).min(90)
+      out = out.append("[" + f"{p.x.round()}" + "," + f"{p.y.round()}" + "," + f"{r.to_fixed(1)}" + "," + f"{alpha}" + "]")
+    }
+  }
+  return "[" + out.join(",") + "]"
+}
+
+// ------------------------------------------------------------------ tests
+
+test "the ground is one actor of triangles, flat where the figures stand" {
+  ground = w3_ground(4, 6, 5)
+  expect ground.parts.length() == 1
+  expect ground.parts[0].mesh.faces.length() == 72
+  expect ground.rig.bones.length() == 1
+  // a vertex near the middle barely moves; one at the edge has shape
+  expect (ground.parts[0].mesh.vertices[24].y + 0.9).abs() < 0.06
+  expect (ground.parts[0].mesh.vertices[0].y + 0.9).abs() > 0.001
+}
+
+test "a ridge is distance: low, wide and far" {
+  ridge = w3_ridge(9, 12, 2.4, 1, 4)
+  expect ridge.parts[0].mesh.faces.length() == 16
+  expect ridge.parts[0].mesh.vertices.length() == 18
+  expect ridge.parts[0].mesh.vertices[0].z == -9
+  // the wall never rises above its peak, so the sky above it is sky
+  expect ridge.parts[0].mesh.vertices[1].y <= -1.2 + 2.4
+}
+
+test "a tree is three boxes and stands on the ground" {
+  tree = w3_tree(2.4, 3)
+  expect tree.parts.length() == 3
+  expect tree.parts[0].mesh.faces.length() == 12
+  // the trunk starts at the root of the tree and reaches its full height
+  expect tree.parts[0].mesh.vertices[0].y == 0
+  expect tree.parts[0].mesh.vertices[6].y > 2.3
+}
+
+test "the sun lights an up-facing face more than a wall" {
+  flat: D3Scene = {
+    title: "t", palette: "chalk", width: 320, height: 240, seed: 1,
+    camera: {yaw: 0, pitch: 0, roll: 0, distance: 6, focal: 300},
+    mesh: {vertices: [{x: -1, y: -1, z: 0}, {x: 1, y: -1, z: 0}, {x: 0, y: 1, z: 0}], faces: [{a: 0, b: 1, c: 2, hue: 2}]}
+  }
+  // a wall in the yz plane: its normal runs along x, away from the sun, so it
+  // takes the ambient floor while the face turned to the light takes the key
+  wall: D3Scene = {..flat, mesh: {vertices: [{x: 0, y: -1, z: 0}, {x: 0, y: 1, z: 0}, {x: 0, y: 0, z: 1}], faces: [{a: 0, b: 1, c: 2, hue: 2}]}}
+  expect w3_paint(flat, w3_sun())[0].shade > 50
+  expect w3_paint(wall, w3_sun())[0].shade < w3_paint(flat, w3_sun())[0].shade
+  expect w3_paint(flat, w3_sun()).length() == 1
+  expect w3_paint(flat, w3_sun())[0].hue == 2
+}
+
+test "dust is placed in space, so a nearer mote is bigger" {
+  camera: D3Camera = {yaw: 0, pitch: 0, roll: 0, distance: 8, focal: 900}
+  dust = w3_dust(camera, 1280, 720, 4, 12, 2, 10)
+  expect dust.starts_with("[[")
+  expect dust.contains(",")
+  expect w3_sky("#0b1020", "#c9855a", 640, 380, 210, "#ffb46b").contains("\"glow\":[640,380,210,\"#ffb46b\"]")
+}

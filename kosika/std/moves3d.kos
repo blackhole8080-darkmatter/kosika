@@ -1,0 +1,1005 @@
+// Kosika Moves: the motions an animator asks for by name.
+//
+// These used to be knot tables — a pose every few frames, eased between, tuned
+// by typing numbers until it looked right. They are mathematics now: a stride is
+// an oscillator, a chain arrives late because its phase is late, a fold is a
+// raised cosine over a span of the move, and a body's mass, energy and swing are
+// four numbers that change all of it at once. `motionmath` holds the functions;
+// this file names the moves.
+//
+// Two consequences worth stating, because they are the reason for the rewrite:
+//
+//   a move is a function   `mv_run(rig, 40)` plays the plain body. `mv_run_as`
+//                          takes an `MmStyle`, and a design sheet can produce
+//                          one, so the same run is a tired run, a heavy run or a
+//                          child's run without a second table
+//   a move loops exactly   a cycle is a sine of a turn, so frame 0 and frame
+//                          `frames` are the same pose to the digit, and a gait
+//                          that is put on a longer shot keeps its phase
+//
+// `lift` is still one height per frame: a body that leaves the ground is not a
+// rotation, and gravity belongs in the numbers, not in the viewer.
+
+import "std/designs_3d.kos"
+import "std/motion3d.kos"
+import "std/anatomy3d.kos"
+import "std/motionmath.kos"
+
+export [MvMove, mv_move, mv_poses, mv_run, mv_run_as, mv_jump, mv_jump_as, mv_spin, mv_spin_as, mv_kick, mv_kick_as, mv_wave, mv_wave_as, mv_solo, mv_solo_as, mv_charge, mv_charge_as, mv_lifted, mv_hold, mv_ramp, mv_punch, mv_punch_as, MvLayer, mv_layer, mv_compose, mv_guard, mv_idle, mv_override]
+
+// One move: a name, a length, and the tracks and heights that play it.
+record MvMove { name: Text frames: Number fps: Number tracks: M3Track[] lift: Number[] toon: Bool }
+
+fn mv_move(name: Text, frames: Number, tracks: M3Track[]) -> MvMove {
+  var cut: M3Track[] = []
+  for t in tracks {
+    var keys: M3Key[] = []
+    for k in t.keys { if k.frame <= frames { keys = keys.append(k) } }
+    cut = cut.append({bone: t.bone, keys: keys})
+  }
+  return {name: name, frames: frames, fps: 24, tracks: cut, lift: [], toon: false}
+}
+
+fn mv_lifted(move: MvMove, lift: Number[]) -> MvMove { return {..move, lift: lift} }
+
+// A hold: the pose at `at` is played for `hold` more frames and everything after
+// it is pushed back, so an impact stops on its own frame. This is a warp of the
+// move's own clock written into its keys, which is why it needs no new field on a
+// shot: the desk and the film read the same keys and both stop.
+fn mv_hold(m: MvMove, at: Number, hold: Number) -> MvMove {
+  let a = at.max(0).min(m.frames - 1)
+  let n = hold.max(0)
+  if n == 0 { return m }
+  var tracks: M3Track[] = []
+  for t in m.tracks {
+    var keys: M3Key[] = []
+    for k in t.keys where k.frame <= a { keys = keys.append(k) }
+    let held = m3_pose_at(t, a)
+    for i in 1 until n {
+      keys = keys.append({frame: a + i, yaw: held.yaw, pitch: held.pitch, roll: held.roll})
+    }
+    for k in t.keys where k.frame > a {
+      keys = keys.append({frame: k.frame + n, yaw: k.yaw, pitch: k.pitch, roll: k.roll})
+    }
+    tracks = tracks.append({bone: t.bone, keys: keys})
+  }
+  var lift: Number[] = []
+  if not m.lift.is_empty() {
+    let last = m.lift.length() - 1
+    for f in 0 until m.frames + n {
+      lift = lift.append(if f <= a { m.lift[f.min(last)] } else if f <= a + n { m.lift[a.min(last)] } else { m.lift[(f - n).min(last)] })
+    }
+  }
+  return {..m, frames: m.frames + n, tracks: tracks, lift: lift}
+}
+
+// A speed ramp: from `at`, the next `span` frames are played `rate` times faster
+// and the frames that saves are handed back to the end of the move, which holds
+// its last pose. A recovery that reads as "and then it was over".
+fn mv_ramp(m: MvMove, at: Number, span: Number, rate: Number) -> MvMove {
+  let a = at.max(0).min(m.frames - 1)
+  let sp = span.max(1)
+  let r = rate.max(0.05)
+  let early = sp - sp / r
+  var tracks: M3Track[] = []
+  for t in m.tracks {
+    var keys: M3Key[] = []
+    for k in t.keys {
+      let f = if k.frame <= a { k.frame } else if k.frame <= a + sp { a + (k.frame - a) / r } else { k.frame - early }
+      keys = keys.append({frame: f.min(m.frames - 1), yaw: k.yaw, pitch: k.pitch, roll: k.roll})
+    }
+    tracks = tracks.append({bone: t.bone, keys: keys})
+  }
+  var lift: Number[] = []
+  if not m.lift.is_empty() {
+    let last = m.lift.length() - 1
+    for f in 0 until m.frames {
+      lift = lift.append(if f <= a {
+        m.lift[f.min(last)]
+      } else if f <= a + sp / r {
+        m.lift[(a + (f - a) * r).min(last).round()]
+      } else {
+        m.lift[(f + early).min(last).round()]
+      })
+    }
+  }
+  return {..m, tracks: tracks, lift: lift}
+}
+
+// Keys at the stride: a generator computes the poses it will keep, and the pure
+// function budget is spent per key. Envelopes are sampled at `every`, never per
+// frame and then thinned.
+fn mv_keys(rig: M3Rig, bone: Text, frames: Number, every: Number, ch: Number, values: Number[]) -> M3Track {
+  return mm_keys(a3_index(rig, bone), frames, every, ch, values)
+}
+
+// One event over a move, as a channel.
+fn mv_env(rig: M3Rig, bone: Text, frames: Number, every: Number, base: Number, peak: Number, at: Number, rise: Number, end: Number, ch: Number) -> M3Track {
+  // The trapezoid is written out rather than called: the budget counts calls to
+  // functions like this one, and an envelope that calls `mm_env` which calls
+  // `mm_step` twice is three calls a sample against a desk that has 10,000 for a
+  // whole cut (G71).
+  var v: Number[] = []
+  let last = (frames - 1).max(1)
+  let r = if rise < 0.0001 { 0.0001 } else { rise }
+  var f = 0
+  while f < frames {
+    let u = f / last
+    var e = 0.0
+    if u > at and u < end {
+      let p0 = (u - at) / r
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end - r)) / r
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e = if up < dn { up } else { dn }
+    }
+    v = v.append(base + (peak - base) * e)
+    f = f + every
+  }
+  return mv_keys(rig, bone, frames, every, ch, v)
+}
+
+// Two events in one channel: a fold and a landing are the same shape twice.
+fn mv_env2(rig: M3Rig, bone: Text, frames: Number, every: Number, a1: Number, a2: Number, at1: Number, rise1: Number, end1: Number, at2: Number, rise2: Number, end2: Number, ch: Number) -> M3Track {
+  var v: Number[] = []
+  let last = (frames - 1).max(1)
+  let r1 = if rise1 < 0.0001 { 0.0001 } else { rise1 }
+  let r2 = if rise2 < 0.0001 { 0.0001 } else { rise2 }
+  var f = 0
+  while f < frames {
+    let u = f / last
+    var e1 = 0.0
+    var e2 = 0.0
+    if u > at1 and u < end1 {
+      let p0 = (u - at1) / r1
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end1 - r1)) / r1
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e1 = if up < dn { up } else { dn }
+    }
+    if u > at2 and u < end2 {
+      let p0 = (u - at2) / r2
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end2 - r2)) / r2
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e2 = if up < dn { up } else { dn }
+    }
+    v = v.append(a1 * e1 + a2 * e2)
+    f = f + every
+  }
+  return mv_keys(rig, bone, frames, every, ch, v)
+}
+
+// The same envelope with the arrival snapped, so a strike can leave late and get
+// there. Everything else about it is `mv_env`: a base, a peak and three times.
+fn mv_env_snap(rig: M3Rig, bone: Text, frames: Number, every: Number, base: Number, peak: Number, at: Number, rise: Number, end: Number, ch: Number, snap: Number) -> M3Track {
+  var v: Number[] = []
+  let last = (frames - 1).max(1)
+  let r = if rise < 0.0001 { 0.0001 } else { rise }
+  let k = if snap < 1 { 1 } else { snap }
+  var f = 0
+  while f < frames {
+    let u = f / last
+    var e = 0.0
+    if u > at and u < end {
+      let a0 = (u - at) / r
+      let a = if a0 < 0 { 0 } else if a0 > 1 { 1 } else { a0 }
+      let da = k - (k - 1) * a
+      let w = a / (if da < 0.0001 { 0.0001 } else { da })
+      let up = w * w * (3 - 2 * w)
+      let b0 = (u - (end - r)) / r
+      let b = if b0 < 0 { 0 } else if b0 > 1 { 1 } else { b0 }
+      let db = k - (k - 1) * b
+      let x = b / (if db < 0.0001 { 0.0001 } else { db })
+      let dn = 1 - x * x * (3 - 2 * x)
+      e = if up < dn { up } else { dn }
+    }
+    v = v.append(base + (peak - base) * e)
+    f = f + every
+  }
+  return mv_keys(rig, bone, frames, every, ch, v)
+}
+
+// Three events in one channel: a jump crouches, tucks in the air, and folds onto
+// its landing, and the middle one is what stops a flight reading as a body on a
+// lift.
+fn mv_env3(rig: M3Rig, bone: Text, frames: Number, every: Number, a1: Number, a2: Number, a3: Number, at1: Number, rise1: Number, end1: Number, at2: Number, rise2: Number, end2: Number, at3: Number, rise3: Number, end3: Number, ch: Number) -> M3Track {
+  var v: Number[] = []
+  let last = (frames - 1).max(1)
+  let r1 = if rise1 < 0.0001 { 0.0001 } else { rise1 }
+  let r2 = if rise2 < 0.0001 { 0.0001 } else { rise2 }
+  let r3 = if rise3 < 0.0001 { 0.0001 } else { rise3 }
+  var f = 0
+  while f < frames {
+    let u = f / last
+    var e1 = 0.0
+    var e2 = 0.0
+    var e3 = 0.0
+    if u > at1 and u < end1 {
+      let p0 = (u - at1) / r1
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end1 - r1)) / r1
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e1 = if up < dn { up } else { dn }
+    }
+    if u > at2 and u < end2 {
+      let p0 = (u - at2) / r2
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end2 - r2)) / r2
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e2 = if up < dn { up } else { dn }
+    }
+    if u > at3 and u < end3 {
+      let p0 = (u - at3) / r3
+      let p = if p0 < 0 { 0 } else if p0 > 1 { 1 } else { p0 }
+      let up = p * p * (3 - 2 * p)
+      let q0 = (u - (end3 - r3)) / r3
+      let q = if q0 < 0 { 0 } else if q0 > 1 { 1 } else { q0 }
+      let dn = 1 - q * q * (3 - 2 * q)
+      e3 = if up < dn { up } else { dn }
+    }
+    v = v.append(a1 * e1 + a2 * e2 + a3 * e3)
+    f = f + every
+  }
+  return mv_keys(rig, bone, frames, every, ch, v)
+}
+
+// ------------------------------------------------------------------- walk-run
+
+// The gait: two strides, legs in opposition, the chain behind them, the arms
+// against the legs, and the chest turning against the hips. Every number here is
+// either a proportion of the style or a phase — nothing is a frame count except
+// the stride itself, because a frame count is what stops a motion changing speed.
+fn mv_gait(rig: M3Rig, name: Text, frames: Number, stride: Number, s: MmStyle, lean: Number) -> MvMove {
+  let cyc = frames / stride.max(4)
+  let e = s.energy
+  let tight = 1 / s.mass.max(0.4)
+  let tracks: M3Track[] = [
+    mm_osc(rig, "hips", 6 * e * tight, 0, cyc, frames, 0, 0, 2),
+    mm_osc(rig, "waist", 4 * e, 0.5, cyc, frames, s.lag * 0.5, 0, 2),
+    mm_osc(rig, "chest", -11 * e, 0.5, cyc, frames, s.lag, 0, 2),
+    mm_osc(rig, "chest", lean, 0.5, cyc, frames, s.lag, 1, 2),
+    mm_osc(rig, "chest", 4 * e, 0, cyc, frames, s.lag, 2, 2),
+    mm_osc(rig, "thigh_l", 42 * e, 0, cyc, frames, 0, 1, 2),
+    mm_osc(rig, "thigh_r", 42 * e, 0.5, cyc, frames, 0, 1, 2),
+    // the joint behind the hip is late by the style's lag, so the chain arrives
+    // in the order it hangs
+    mm_osc(rig, "shin_l", 46 * e, 0.08, cyc, frames, s.lag, 1, 2),
+    mm_osc(rig, "shin_r", 46 * e, 0.58, cyc, frames, s.lag, 1, 2),
+    mm_osc(rig, "foot_l", 20 * e, 0.16, cyc, frames, s.lag * 2, 1, 2),
+    mm_osc(rig, "foot_r", 20 * e, 0.66, cyc, frames, s.lag * 2, 1, 2),
+    mm_osc(rig, "upperarm_l", 38 * e, 0.5, cyc, frames, s.lag * 0.7, 1, 2),
+    mm_osc(rig, "upperarm_r", 38 * e, 0, cyc, frames, s.lag * 0.7, 1, 2),
+    // an elbow is never straight in a run: it rides a bend, not a sine about zero
+    mm_osc_at(rig, "forearm_l", -72, 16 * e, 0.5, cyc, frames, s.lag * 1.4, 1, 2),
+    mm_osc_at(rig, "forearm_r", -72, 16 * e, 0, cyc, frames, s.lag * 1.4, 1, 2),
+    mm_osc(rig, "neck", 8, 0.5, cyc, frames, s.lag, 1, 2),
+    mm_osc(rig, "head", 3 * e, 0, cyc, frames, s.lag * 1.5, 2, 2)
+  ]
+  // two flights per stride, and the heavier the body the less it leaves the floor
+  var lift: Number[] = []
+  for f in 0 until frames { lift = lift.append((f * 2 * cyc * 360 / frames.max(1)).sin().abs() * 0.05 * e * tight) }
+  return mv_lifted(mv_move(name, frames, mm_merge(tracks)), lift)
+}
+
+fn mv_run(rig: M3Rig, frames: Number) -> MvMove { return mv_run_as(rig, frames, mm_plain()) }
+
+fn mv_run_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove { return mv_gait(rig, "Run", frames, 12, s, -12) }
+
+// ---------------------------------------------------------------------- jump
+
+// A jump is two events and a flight: the fold that loads it, the throw that
+// leaves the floor, the fold that takes the landing. The bends are envelopes, so
+// they scale with the length of the move instead of being typed per frame.
+fn mv_jump(rig: M3Rig, frames: Number) -> MvMove { return mv_jump_as(rig, frames, mm_plain()) }
+
+fn mv_jump_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  let tracks: M3Track[] = [
+    mv_env2(rig, "hips", frames, 2, -12 * e, -9 * e, 0.06, 0.14, 0.34, 0.62, 0.16, 0.92, 1),
+    mv_env2(rig, "chest", frames, 2, -22 * e, -16 * e, 0.06, 0.14, 0.34, 0.62, 0.16, 0.92, 1),
+    mv_env(rig, "neck", frames, 2, 0, 16 * e, 0.06, 0.14, 0.34, 1),
+    // crouch, tuck, landing: the knees come up in the air, which is the one thing
+    // a flight needs to stop reading as a body standing on a rising floor
+    mv_env3(rig, "thigh_l", frames, 2, -34 * e, 26 * e, -30 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env3(rig, "thigh_r", frames, 2, -34 * e, 26 * e, -30 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env3(rig, "shin_l", frames, 2, 64 * e, 58 * e, 58 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env3(rig, "shin_r", frames, 2, 64 * e, 58 * e, 58 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env3(rig, "foot_l", frames, 2, -30 * e, -12 * e, -26 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env3(rig, "foot_r", frames, 2, -30 * e, -12 * e, -26 * e, 0.06, 0.14, 0.34, 0.34, 0.12, 0.60, 0.62, 0.16, 0.92, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 2, -150 * e, 0.26, 0.10, 0.72, 1),
+    mv_env(rig, "upperarm_r", frames, 2, 2, -150 * e, 0.26, 0.10, 0.72, 1),
+    mv_env(rig, "forearm_l", frames, 2, -12, -50 * e, 0.34, 0.10, 0.80, 1),
+    mv_env(rig, "forearm_r", frames, 2, -12, -50 * e, 0.34, 0.10, 0.80, 1),
+    mv_env(rig, "hand_l", frames, 2, 0, -16 * e, 0.36, 0.10, 0.80, 1),
+    mv_env(rig, "hand_r", frames, 2, 0, -16 * e, 0.36, 0.10, 0.80, 1)
+  ]
+  // The flight is the arc a thrown body makes. While a foot can bear weight the
+  // floor wins instead: the body is set down by the sole's own error, so bending a
+  // knee cannot push a foot through the ground the way a hand-tuned dip did. The
+  // error is read three times per grounded stretch and read back by interpolation:
+  // posing a leg to find it, thirteen times over two stretches, was the most
+  // expensive thing in a cut that has to build inside 10,000 calls.
+  let soleBone = a3_index(rig, "foot_l")
+  var corr: Number[] = []
+  for cf in [0, 4, 8, 16, 20, 24] {
+    corr = corr.append(-0.92 - m3_skin(rig, mv_leg_poses(rig, tracks, cf), soleBone, {x: 0.107, y: -0.92, z: 0}).y)
+  }
+  var lift: Number[] = []
+  for f in 0 until frames {
+    let u = f / last
+    let a = (u - 0.30).max(0).min(0.42) / 0.42
+    let flight = 4 * 0.62 * a * (1 - a)
+    if u < 0.32 {
+      lift = lift.append(mv_lerp3(corr, 0, 1, 2, f))
+    } else if u > 0.64 {
+      lift = lift.append(mv_lerp3(corr, 3, 4, 5, f - 16))
+    } else {
+      lift = lift.append(flight - 0.10 * mm_env(u, 0.04, 0.08, 0.32) - 0.08 * mm_env(u, 0.68, 0.10, 0.95))
+    }
+  }
+  return mv_lifted(mv_move("Jump", frames, mm_merge(tracks)), lift)
+}
+
+// ---------------------------------------------------------------------- spin
+
+// A turn is a ramp, not a cycle: the hips go round once, and everything above
+// them is an oscillator that rides the turn so the body is not a solid block on
+// a turntable. One leg carries it, so the other stays lifted.
+fn mv_spin(rig: M3Rig, frames: Number) -> MvMove { return mv_spin_as(rig, frames, mm_plain()) }
+
+fn mv_spin_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  var turn: Number[] = []
+  var f = 0
+  while f < frames {
+    turn = turn.append(360 * f.min(last) / last)
+    f = if f.min(last) >= last { frames } else { (f + 2).min(last) }
+  }
+  let tracks: M3Track[] = [
+    mv_keys(rig, "hips", frames, 2, 0, turn),
+    mm_osc(rig, "waist", 14 * e, 0, 1, frames, 0, 0, 2),
+    mm_osc(rig, "chest", -10 * e, 0, 1, frames, 0, 0, 2),
+    mm_osc(rig, "head", -14 * e, 0.5, 1, frames, 0, 0, 2),
+    mv_env(rig, "upperarm_l", frames, 2, -40, -90 * e, 0.10, 0.18, 0.95, 1),
+    mv_env(rig, "upperarm_r", frames, 2, -40, -90 * e, 0.10, 0.18, 0.95, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 40, 72 * e, 0.10, 0.18, 0.95, 2),
+    mv_env(rig, "upperarm_r", frames, 2, -40, -72 * e, 0.10, 0.18, 0.95, 2),
+    mv_env(rig, "forearm_l", frames, 2, -26, -84 * e, 0.10, 0.18, 0.95, 1),
+    mv_env(rig, "forearm_r", frames, 2, -26, -84 * e, 0.10, 0.18, 0.95, 1),
+    mv_env(rig, "thigh_r", frames, 2, 0, 22 * e, 0.04, 0.12, 0.96, 1),
+    mv_env(rig, "shin_r", frames, 2, 0, 52 * e, 0.04, 0.12, 0.96, 1),
+    mv_env(rig, "foot_r", frames, 2, 0, -18 * e, 0.04, 0.12, 0.96, 1)
+  ]
+  return mv_move("Spin", frames, mm_merge(tracks))
+}
+
+// ---------------------------------------------------------------------- kick
+
+// A kick is one event fired down a chain with a lag per link: the thigh throws,
+// the shin fires a beat later, the foot last. The chamber is the first envelope
+// and the strike is the second, so the shin is folded while the hip is already
+// travelling and straight when the thigh reaches its extreme — that is the whip,
+// and it comes from the phase, not from a hand-placed key.
+fn mv_kick(rig: M3Rig, frames: Number) -> MvMove { return mv_kick_as(rig, frames, mm_plain()) }
+
+fn mv_kick_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  let spike = 0.10 + s.lag * 0.014
+  var thigh: Number[] = []
+  var shin: Number[] = []
+  var foot: Number[] = []
+  var f = 0
+  while f < frames {
+    let u = f.min(last) / last
+    thigh = thigh.append(96 * e * mm_env(u, spike, 0.16, 0.78))
+    // folded first, then straight at the strike: two envelopes, subtracted
+    shin = shin.append(98 * e * mm_env(u, spike * 0.9, 0.12, 0.60) - 100 * e * mm_env(u, spike + 0.20, 0.09, 0.86))
+    foot = foot.append(-25 * e * mm_env(u, spike, 0.12, 0.70) + 42 * e * mm_env(u, spike + 0.22, 0.09, 0.86))
+    f = if f.min(last) >= last { frames } else { (f + 2).min(last) }
+  }
+  let tracks: M3Track[] = [
+    mv_keys(rig, "thigh_r", frames, 2, 1, thigh),
+    mv_keys(rig, "shin_r", frames, 2, 1, shin),
+    mv_keys(rig, "foot_r", frames, 2, 1, foot),
+    mv_env(rig, "chest", frames, 2, 0, 17 * e, spike + 0.06, 0.12, 0.80, 2),
+    mv_env(rig, "hips", frames, 2, 0, 12 * e, spike, 0.14, 0.80, 0),
+    mv_env(rig, "shin_l", frames, 2, 4, 24, spike, 0.16, 0.86, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 2, -48, spike, 0.16, 0.86, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 0, 18, spike, 0.16, 0.86, 2),
+    mv_env(rig, "forearm_l", frames, 2, -14, -74, spike, 0.16, 0.86, 1),
+    mv_env(rig, "upperarm_r", frames, 2, 2, 22, spike, 0.16, 0.86, 1),
+    mv_env(rig, "forearm_r", frames, 2, -14, -52, spike, 0.16, 0.86, 1),
+    mv_env(rig, "head", frames, 2, 0, 6, spike + 0.08, 0.16, 0.86, 0)
+  ]
+  return mv_move("Kick", frames, mm_merge(tracks))
+}
+
+// ---------------------------------------------------------------------- wave
+
+// A wave is a hold with an oscillation inside it: the arm is lifted once and
+// stays lifted (an envelope that opens and closes), and the wrist swings on its
+// own faster clock while it is up. The body leans to the standing leg because the
+// raised arm is weight.
+fn mv_wave(rig: M3Rig, frames: Number) -> MvMove { return mv_wave_as(rig, frames, mm_plain()) }
+
+fn mv_wave_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  var hand: Number[] = []
+  var f = 0
+  while f < frames {
+    let u = f.min(last) / last
+    hand = hand.append(28 * e * mm_cyc(u * 3.5, 0) * mm_env(u, 0.16, 0.10, 0.92))
+    f = if f.min(last) >= last { frames } else { (f + 2).min(last) }
+  }
+  var tracks: M3Track[] = [
+    mv_env(rig, "upperarm_r", frames, 2, 2, -152 * e, 0.10, 0.14, 0.90, 1),
+    mv_env(rig, "upperarm_r", frames, 2, 0, -18 * e, 0.10, 0.14, 0.90, 2),
+    mv_env(rig, "forearm_r", frames, 2, -14, -22 * e, 0.10, 0.14, 0.90, 1),
+    mv_env(rig, "shoulder_r", frames, 2, 0, -6 * e, 0.08, 0.12, 0.92, 1),
+    mv_keys(rig, "hand_r", frames, 2, 0, hand),
+    mv_env(rig, "head", frames, 2, 0, -9 * e, 0.12, 0.12, 0.88, 0),
+    mv_env(rig, "chest", frames, 2, 0, -6 * e, 0.10, 0.14, 0.90, 0),
+    mv_env(rig, "hips", frames, 2, 0, 4 * e, 0.10, 0.14, 0.90, 2),
+    mv_env(rig, "shin_l", frames, 2, 2, 8, 0.10, 0.14, 0.90, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 2, 6, 0.10, 0.14, 0.90, 1)
+  ]
+  // the hand is soft: the fingers close after the wrist starts moving
+  for k in 1 until 4 {
+    tracks = tracks.append(mv_env(rig, "finger" + k.to_text() + "a_r", frames, 2, 0, 24, 0.20, 0.14, 0.90, 1))
+  }
+  return mv_move("Wave", frames, mm_merge(tracks))
+}
+
+// ---------------------------------------------------------------------- solo
+
+// A phrase, not a cycle: two oscillators at different periods — one for the pose,
+// a faster one for the life in it — multiplied by a hold, so the figure arrives
+// somewhere, stays there, and the head is still turning while it does.
+fn mv_solo(rig: M3Rig, frames: Number) -> MvMove { return mv_solo_as(rig, frames, mm_plain()) }
+
+fn mv_solo_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  var hips: Number[] = []
+  var head: Number[] = []
+  var arm: Number[] = []
+  var f = 0
+  while f < frames {
+    let u = f.min(last) / last
+    let hold = mm_env(u, 0.18, 0.16, 0.92)
+    hips = hips.append(-8 + 18 * hold * mm_cyc(u * 0.9, 0) - 20 * hold)
+    head = head.append(-18 * mm_env(u, 0.24, 0.16, 0.95) + 4 * mm_cyc(u * 1.4, 0) * hold)
+    // the arm arrives, overshoots by the faster term and settles onto its hold
+    arm = arm.append(2 - 126 * hold + 6 * mm_cyc(u * 2.2, 0) * hold)
+    f = if f.min(last) >= last { frames } else { (f + 2).min(last) }
+  }
+  var tracks: M3Track[] = [
+    mv_keys(rig, "hips", frames, 2, 0, hips),
+    mv_env(rig, "waist", frames, 2, 6, 18 * e, 0.20, 0.16, 0.90, 0),
+    mv_env(rig, "chest", frames, 2, 4, 14 * e, 0.22, 0.16, 0.90, 0),
+    mv_keys(rig, "head", frames, 2, 0, head),
+    mv_env(rig, "shoulder_l", frames, 2, 0, -9 * e, 0.16, 0.14, 0.92, 2),
+    mv_keys(rig, "upperarm_l", frames, 2, 1, arm),
+    mv_env(rig, "upperarm_l", frames, 2, 10, 27 * e, 0.18, 0.16, 0.92, 2),
+    mv_env(rig, "forearm_l", frames, 2, -18, -44 * e, 0.20, 0.16, 0.92, 1),
+    mv_env(rig, "hand_l", frames, 2, 0, 20 * e, 0.22, 0.16, 0.92, 0),
+    mv_env(rig, "upperarm_r", frames, 2, 6, 12 * e, 0.16, 0.16, 0.92, 1),
+    mv_env(rig, "upperarm_r", frames, 2, -14, -16 * e, 0.16, 0.16, 0.92, 2),
+    mv_env(rig, "forearm_r", frames, 2, -34, -50 * e, 0.16, 0.16, 0.92, 1),
+    mv_env(rig, "thigh_l", frames, 2, 0, 14 * e, 0.22, 0.16, 0.92, 1),
+    mv_env(rig, "shin_l", frames, 2, 4, 20 * e, 0.24, 0.16, 0.92, 1),
+    mv_env(rig, "shin_r", frames, 2, 4, 14 * e, 0.22, 0.16, 0.92, 1)
+  ]
+  for k in 1 until 4 {
+    tracks = tracks.append(mv_env(rig, "finger" + k.to_text() + "a_l", frames, 2, 10, 28 * e, 0.26, 0.16, 0.92, 1))
+  }
+  return mv_move("Solo", frames, mm_merge(tracks))
+}
+
+// -------------------------------------------------------------------- charge
+
+// The battle run: the same gait with a longer stride and a lean, and the spear
+// arm on a faster clock than the legs — a jab that repeats inside the stride,
+// which is what makes a charge read as a charge and not as a jog with a prop.
+fn mv_charge(rig: M3Rig, frames: Number) -> MvMove { return mv_charge_as(rig, frames, mm_plain()) }
+
+fn mv_charge_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let base = mv_gait(rig, "Charge", frames, 10, s, -14)
+  let e = s.energy
+  let jab = mm_osc(rig, "upperarm_r", 8 * e, 0, frames / 5, frames, 0, 1, 2)
+  let arm = mv_env(rig, "upperarm_r", frames, 2, -68, -76 * e, 0.02, 0.2, 0.98, 1)
+  var tracks: M3Track[] = []
+  for t in base.tracks {
+    // the spear arm replaces the gait's swing on that side: a prop is carried
+    if t.bone != a3_index(rig, "upperarm_r") { tracks = tracks.append(t) }
+  }
+  return mv_lifted(mv_move("Charge", frames, mm_merge(tracks.concat([arm, jab]))), base.lift)
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a run is a stride of mathematics, and a loop closes on itself" {
+  body = a3_body(r3_slim())
+  run = mv_run(body.rig, 40)
+  expect run.name == "Run" and run.frames == 40
+  expect run.tracks.length() >= 12
+  // one track per bone: a bone played from two tracks loses one of them
+  expect mv_distinct(for t in run.tracks { t.bone }) == run.tracks.length()
+  expect run.lift.length() == 40
+  // two flights per stride, and the feet come down between them
+  expect run.lift[2] > 0.01
+  expect mv_min(run.lift) >= 0
+  // the elbows are carried, so the forearm is never straight
+  fore = for t in run.tracks where body.rig.bones[t.bone].name == "forearm_l" { t }
+  expect m3_pose_at(fore[0], 2).pitch < -60
+}
+
+test "a heavier body strides shorter and bounces lower than a quick one" {
+  body = a3_body(r3_slim())
+  quick = mv_run_as(body.rig, 40, mm_quick())
+  heavy = mv_run_as(body.rig, 40, mm_heavy())
+  expect mv_max(quick.lift) > mv_max(heavy.lift)
+  // and the stride itself is shorter, measured at the same frame
+  qt = for t in quick.tracks where body.rig.bones[t.bone].name == "thigh_l" { t }
+  ht = for t in heavy.tracks where body.rig.bones[t.bone].name == "thigh_l" { t }
+  expect m3_pose_at(qt[0], 3).pitch.abs() > m3_pose_at(ht[0], 3).pitch.abs()
+}
+
+// The pose a body is in at one frame, bone by bone, so a test can ask where a
+// point on it ended up.
+fn mv_poses(tracks: M3Track[], bones: Number, f: Number) -> M3Pose[] {
+  var out: M3Pose[] = []
+  for b in 0 until bones {
+    let found = for t in tracks where t.bone == b { t }
+    out = out.append(if found.is_empty() { {yaw: 0, pitch: 0, roll: 0} } else { m3_pose_at(found[0], f) })
+  }
+  return out
+}
+
+// Three samples on a four-frame grid, read back at any frame between them.
+fn mv_lerp3(c: Number[], i0: Number, i1: Number, i2: Number, x: Number) -> Number {
+  if x <= 4 { return c[i0] + (c[i1] - c[i0]) * (x / 4).max(0).min(1) }
+  return c[i1] + (c[i2] - c[i1]) * ((x - 4) / 4).max(0).min(1)
+}
+
+// A pose where only one leg is played and the rest hang at rest. A sole only
+// needs its own chain to know where it is, so measuring one does not pose
+// thirty-two bones; the names are compared rather than looked up in a list
+// because this runs per sample and every `.contains` is a call against the
+// studio's 10,000.
+fn mv_leg_poses(rig: M3Rig, tracks: M3Track[], f: Number) -> M3Pose[] {
+  var poses: M3Pose[] = []
+  for b in 0 until rig.bones.length() {
+    let nm = rig.bones[b].name
+    if nm == "hips" or nm == "thigh_l" or nm == "shin_l" or nm == "foot_l" {
+      let hit = for t in tracks where t.bone == b { t }
+      poses = poses.append(if hit.is_empty() { {yaw: 0, pitch: 0, roll: 0} } else { m3_pose_at(hit[0], f) })
+    } else {
+      poses = poses.append({yaw: 0, pitch: 0, roll: 0})
+    }
+  }
+  return poses
+}
+
+// How many different bones a move keys: a bone must appear once.
+fn mv_distinct(xs: Number[]) -> Number {
+  var seen: Number[] = []
+  for x in xs { if not seen.contains(x) { seen = seen.append(x) } }
+  return seen.length()
+}
+
+// The largest and smallest of a list, unwrapped: `.max()` on a list hands back
+// an optional, and a test wants a number to compare.
+fn mv_max(xs: Number[]) -> Number {
+  var m = -999.0
+  for x in xs { if x > m { m = x } }
+  return m
+}
+
+fn mv_min(xs: Number[]) -> Number {
+  var m = 999.0
+  for x in xs { if x < m { m = x } }
+  return m
+}
+
+// The frame a channel reaches its largest pitch over a window: a test body may
+// only name values and assert them, so the search lives here.
+fn mv_peak(track: M3Track, from: Number, to: Number) -> Number {
+  var at = from
+  var best = -999.0
+  for f in from until to {
+    let v = m3_pose_at(track, f).pitch
+    if v > best { best = v at = f }
+  }
+  return at
+}
+
+test "the chain arrives in order: the shin peaks after the thigh" {
+  body = a3_body(r3_slim())
+  run = mv_run(body.rig, 24)
+  thigh = for t in run.tracks where body.rig.bones[t.bone].name == "thigh_l" { t }
+  shin = for t in run.tracks where body.rig.bones[t.bone].name == "shin_l" { t }
+  expect mv_peak(shin[0], 0, 12) >= mv_peak(thigh[0], 0, 12)
+}
+
+test "a jump folds, leaves the floor and lands on it" {
+  body = a3_body(r3_slim())
+  jump = mv_jump(body.rig, 26)
+  expect jump.lift[0].abs() < 0.01
+  expect mv_max(jump.lift) > 0.5
+  thigh = for t in jump.tracks where body.rig.bones[t.bone].name == "thigh_l" { t }
+  shin = for t in jump.tracks where body.rig.bones[t.bone].name == "shin_l" { t }
+  expect m3_pose_at(shin[0], 4).pitch > 40
+  expect jump.lift[25].abs() < 0.02
+  expect m3_pose_at(thigh[0], 5).pitch < -20
+}
+
+test "a kick chambers the shin before the thigh strikes" {
+  body = a3_body(r3_slim())
+  kick = mv_kick(body.rig, 26)
+  shin = for t in kick.tracks where body.rig.bones[t.bone].name == "shin_r" { t }
+  thigh = for t in kick.tracks where body.rig.bones[t.bone].name == "thigh_r" { t }
+  // folded at the chamber, straight at the strike, with the hip already out
+  expect m3_pose_at(shin[0], 6).pitch > 70
+  expect m3_pose_at(shin[0], 12).pitch < 12
+  expect m3_pose_at(thigh[0], 12).pitch > 70
+}
+
+test "a wave holds the arm up while the wrist keeps moving" {
+  body = a3_body(r3_slim())
+  wave = mv_wave(body.rig, 28)
+  arm = for t in wave.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  hand = for t in wave.tracks where body.rig.bones[t.bone].name == "hand_r" { t }
+  expect m3_pose_at(arm[0], 10).pitch < -140
+  // held: 10, 14 and 18 are the same pose
+  expect (m3_pose_at(arm[0], 10).pitch - m3_pose_at(arm[0], 18).pitch).abs() < 0.5
+  // and the wrist is not: it swings both ways inside the hold
+  expect (m3_pose_at(hand[0], 12).yaw - m3_pose_at(hand[0], 16).yaw).abs() > 20
+}
+
+test "a spin is one full turn, and the body above it is not a block" {
+  body = a3_body(r3_slim())
+  spin = mv_spin(body.rig, 32)
+  hips = for t in spin.tracks where body.rig.bones[t.bone].name == "hips" { t }
+  head = for t in spin.tracks where body.rig.bones[t.bone].name == "head" { t }
+  expect m3_pose_at(hips[0], 0).yaw == 0
+  expect (m3_pose_at(hips[0], 31).yaw - 360).abs() < 0.01
+  expect (m3_pose_at(head[0], 8).yaw - m3_pose_at(head[0], 24).yaw).abs() > 10
+}
+
+test "a solo arrives, holds and turns its head while it holds" {
+  body = a3_body(r3_slim())
+  solo = mv_solo(body.rig, 24)
+  arm = for t in solo.tracks where body.rig.bones[t.bone].name == "upperarm_l" { t }
+  expect m3_pose_at(arm[0], 12).pitch < -100
+  // the faster term is life, not a new pose: the hold does not drift far
+  expect (m3_pose_at(arm[0], 12).pitch - m3_pose_at(arm[0], 18).pitch).abs() < 12
+  expect m3_pose_at(arm[0], 0).pitch > -20
+}
+
+test "every move is keyed to joints the body actually has" {
+  body = a3_body(r3_slim())
+  moves = [mv_run(body.rig, 24), mv_jump(body.rig, 24), mv_spin(body.rig, 24), mv_kick(body.rig, 24), mv_wave(body.rig, 24), mv_solo(body.rig, 24), mv_charge(body.rig, 24)]
+  expect (for m in moves { (for t in m.tracks where t.bone < 0 or t.bone >= 32 { t.bone }).length() }).sum() == 0
+  expect (for m in moves { (for t in m.tracks where t.keys.is_empty() { t.bone }).length() }).sum() == 0
+  expect (for m in moves { (for t in m.tracks where t.keys[t.keys.length() - 1].frame > 24 { t.bone }).length() }).sum() == 0
+}
+
+test "a jump keeps its feet out of the floor while it crouches" {
+  body = a3_body(r3_slim())
+  jump = mv_jump(body.rig, 26)
+  sole: D3Point = {x: 0.107, y: -0.92, z: 0}
+  poses0 = mv_poses(jump.tracks, 32, 0)
+  poses5 = mv_poses(jump.tracks, 32, 4)
+  poses9 = mv_poses(jump.tracks, 32, 9)
+  poses22 = mv_poses(jump.tracks, 32, 22)
+  expect (m3_skin(body.rig, poses0, 28, sole).y + jump.lift[0] + 0.92).abs() < 0.06
+  expect (m3_skin(body.rig, poses5, 28, sole).y + jump.lift[4] + 0.92).abs() < 0.06
+  expect (m3_skin(body.rig, poses9, 28, sole).y + jump.lift[9] + 0.92) > -0.06
+  expect (m3_skin(body.rig, poses22, 28, sole).y + jump.lift[22] + 0.92).abs() < 0.06
+}
+
+// -------------------------------------------------------------------- layers
+
+// A layer is a motion that is allowed to speak to some bones, at some weight.
+// `mm_merge` has always added a bone's channels by frame; a layer is that same
+// addition across motions, which is the whole difference between a body that
+// plays clips one at a time and a body that acts while it moves.
+// `replace` is the difference between an offset and an override. An additive
+// layer is a delta — a breath, a lean — and it stacks. A strike cannot stack on an
+// arm the base already holds up: 44 degrees of guard plus 84 of punch is an arm
+// over the head, which is exactly what the desk showed (G71). A replacing layer
+// owns its bones outright.
+record MvLayer { name: Text move: MvMove weight: Number bones: Text[] replace: Bool }
+
+fn mv_layer(move: MvMove, name: Text, weight: Number, bones: Text[]) -> MvLayer {
+  return {name: name, move: move, weight: weight.max(0).min(2), bones: bones, replace: false}
+}
+
+fn mv_override(move: MvMove, name: Text, bones: Text[]) -> MvLayer {
+  return {name: name, move: move, weight: 1, bones: bones, replace: true}
+}
+
+// The tracks of a layer, weighted and masked. An empty mask means every bone.
+fn mv_layer_tracks(rig: M3Rig, layer: MvLayer) -> M3Track[] {
+  var out: M3Track[] = []
+  for t in layer.move.tracks {
+    let nm = rig.bones[t.bone].name
+    if layer.bones.is_empty() or layer.bones.contains(nm) {
+      var keys: M3Key[] = []
+      for k in t.keys {
+        keys = keys.append({frame: k.frame, yaw: k.yaw * layer.weight, pitch: k.pitch * layer.weight, roll: k.roll * layer.weight})
+      }
+      out = out.append({bone: t.bone, keys: keys})
+    }
+  }
+  return out
+}
+
+// The base motion and every layer at once. The base holds the length and the
+// height; a layer adds angles and cannot move the body through space, which is
+// what stops an idle from walking the character across the floor.
+fn mv_compose(rig: M3Rig, name: Text, frames: Number, base: MvMove, layers: MvLayer[]) -> MvMove {
+  var tracks = base.tracks
+  for l in layers {
+    // a replacing layer takes the bone away from the base first, so its angles are
+    // absolute rather than added to whatever the base was already doing
+    if l.replace and not l.bones.is_empty() {
+      tracks = for t in tracks where not l.bones.contains(rig.bones[t.bone].name) { t }
+    }
+    tracks = tracks.concat(mv_layer_tracks(rig, l))
+  }
+  let merged = mv_move(name, frames, mm_merge(tracks))
+  return {..merged, lift: base.lift, toon: base.toon}
+}
+
+// A guard: weight on the back leg, both hands up, shoulders bladed away from the
+// opponent with the neck turned back to keep the eyes on them. The blade is not
+// decoration: it is what makes a punch layered onto this stance travel across the
+// frame instead of straight into the lens (shot 5's hero camera is near-frontal,
+// and in Kosika from a frontal camera a straight punch foreshortens to nothing).
+fn mv_guard(rig: M3Rig, frames: Number) -> MvMove {
+  let last = (frames - 1).max(1)
+  let tracks: M3Track[] = [
+    mv_env(rig, "hips", frames, 2, 0, 9, 0.02, 0.18, 0.94, 0),
+    mv_env(rig, "chest", frames, 2, 0, 12, 0.04, 0.18, 0.94, 0),
+    mv_env(rig, "neck", frames, 2, 0, -9, 0.06, 0.18, 0.94, 1),
+    mv_env(rig, "thigh_l", frames, 2, 0, 14, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "shin_l", frames, 2, 0, 17, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "thigh_r", frames, 2, 0, -12, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "shin_r", frames, 2, 0, 20, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "upperarm_l", frames, 2, 2, -58, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "forearm_l", frames, 2, -14, -96, 0.06, 0.18, 0.94, 1),
+    mv_env(rig, "upperarm_r", frames, 2, 2, -44, 0.04, 0.18, 0.94, 1),
+    mv_env(rig, "forearm_r", frames, 2, -14, -104, 0.06, 0.18, 0.94, 1),
+    mv_env(rig, "upperarm_r", frames, 2, 0, 26, 0.06, 0.18, 0.94, 2)
+  ]
+  return mv_move("Guard", frames, mm_merge(tracks))
+}
+
+// An idle: a breath. It is deliberately small, because it plays under everything
+// else and a big idle is a nervous tic; the mask keeps it off the arms, which
+// belong to whatever is striking.
+fn mv_idle(rig: M3Rig, frames: Number) -> MvMove {
+  let last = (frames - 1).max(1)
+  var chest: Number[] = []
+  var head: Number[] = []
+  var f = 0
+  while f < frames {
+    let u = f / last
+    chest = chest.append(1.6 * mm_cyc(u * 2, 0))
+    head = head.append(-1.1 * mm_cyc(u * 2, 0.18))
+    f = f + 2
+  }
+  let tracks: M3Track[] = [
+    mv_keys(rig, "chest", frames, 2, 1, chest),
+    mv_keys(rig, "neck", frames, 2, 1, head),
+    mv_env(rig, "waist", frames, 2, 0, 1.2, 0.10, 0.30, 0.92, 1)
+  ]
+  return mv_move("Idle", frames, mm_merge(tracks))
+}
+
+// --------------------------------------------------------------------- punch
+
+// A strike is where the three numbers of G66 meet: an envelope that leaves late
+// and arrives hard (the snap), a hold on the contact frame (the stop), and a
+// recovery played faster than the strike that made it (the ramp). The punch
+// itself is small: the chest turns into the arm, the arm goes out and straightens
+// on the same frame, the other arm pulls back as the counterweight.
+fn mv_punch(rig: M3Rig, frames: Number) -> MvMove { return mv_punch_as(rig, frames, mm_plain()) }
+
+fn mv_punch_as(rig: M3Rig, frames: Number, s: MmStyle) -> MvMove {
+  let e = s.energy
+  let last = (frames - 1).max(1)
+  let snap = s.snap
+  let at = 0.30
+  // the hold belongs on the frame the arm arrives on, not the frame it leaves on
+  let contact = ((at + 0.16) * last + 0.5).round()
+  var tracks: M3Track[] = [
+    // the wind-up: the chest turns away and the fist draws back to the ribs
+    // before anything goes out. Without it the first third of the move is a body
+    // standing still and then a punch, which is what the desk showed (G71).
+    mv_env_snap(rig, "chest", frames, 2, 0, -15 * e, 0.06, 0.10, 0.30, 0, snap),
+    mv_env_snap(rig, "hips", frames, 2, 0, -8 * e, 0.08, 0.10, 0.30, 0, snap),
+    // the chamber has to be a silhouette, not a twist: a chest turning away from
+    // the camera disappears head-on, so the elbow comes up and out and the head
+    // turns. That is what the desk showed at frame four (G71).
+    mv_env_snap(rig, "upperarm_r", frames, 2, 0, 34 * e, 0.05, 0.09, 0.29, 1, snap),
+    mv_env_snap(rig, "upperarm_r", frames, 2, 0, 44 * e, 0.05, 0.10, 0.30, 2, snap),
+    mv_env_snap(rig, "forearm_r", frames, 2, 0, -26 * e, 0.05, 0.09, 0.29, 1, snap),
+    mv_env_snap(rig, "shoulder_r", frames, 2, 0, 8 * e, 0.04, 0.09, 0.30, 2, snap),
+    mv_env_snap(rig, "head", frames, 2, 0, 22 * e, 0.05, 0.11, 0.32, 0, snap),
+    mv_env_snap(rig, "head", frames, 2, 0, 10 * e, 0.07, 0.11, 0.32, 2, snap),
+    mv_env_snap(rig, "chest", frames, 2, 0, 26 * e, at, 0.16, 0.64, 0, snap),
+    mv_env_snap(rig, "hips", frames, 2, 0, 13 * e, at - 0.02, 0.16, 0.64, 0, snap),
+    mv_env_snap(rig, "upperarm_r", frames, 2, 2, -84 * e, at - 0.02, 0.15, 0.64, 1, snap),
+    mv_env_snap(rig, "forearm_r", frames, 2, -16, -4 * e, at, 0.13, 0.64, 1, snap),
+    mv_env_snap(rig, "upperarm_l", frames, 2, 2, 34 * e, at - 0.03, 0.15, 0.64, 1, snap),
+    mv_env_snap(rig, "forearm_l", frames, 2, -16, -72 * e, at - 0.03, 0.15, 0.64, 1, snap),
+    mv_env_snap(rig, "thigh_l", frames, 2, 0, 12 * e, at, 0.16, 0.70, 1, snap),
+    mv_env_snap(rig, "shin_l", frames, 2, 4, 16 * e, at, 0.16, 0.70, 1, snap),
+    mv_env_snap(rig, "forearm_l", frames, 2, -16, -72 * e, at - 0.03, 0.15, 0.64, 1, snap)
+  ]
+  // The hand closes on the way back and stays closed. Without this the fingers
+  // keep the spread they are built with, and a strike with an open hand reads as
+  // a grab or a slap no matter how good the arm's line is — it was the loudest
+  // thing wrong with the desk's punch at four frames of screen time. The curl
+  // starts loose, arrives with the chamber and holds through contact and the
+  // recovery, which is what a fist does: it is made once, not every frame.
+  var close: Number[] = []
+  var close2: Number[] = []
+  var cf = 0
+  while cf < frames {
+    let cu = cf / last
+    let c0 = if cu > 0.04 { (cu - 0.04) / 0.16 } else { 0 }
+    let c1 = if c0 > 1 { 1 } else { c0 }
+    let soft = c1 * c1 * (3 - 2 * c1)
+    close = close.append(18 + 70 * soft * e)
+    close2 = close2.append(14 + 74 * (soft * 0.6 + 0.4 * c1) * e)
+    cf = cf + 1
+  }
+  for side in ["l", "r"] {
+    for k in 1 until 4 {
+      tracks = tracks.append(mv_keys(rig, "finger" + k.to_text() + "a_" + side, frames, 1, 1, close))
+      tracks = tracks.append(mv_keys(rig, "finger" + k.to_text() + "b_" + side, frames, 1, 1, close2))
+    }
+  }
+  let struck = mv_hold(mv_move("Punch", frames, mm_merge(tracks)), contact, 3)
+  return mv_ramp(struck, contact + 4, 9, 1.7)
+}
+
+test "a punch stops on the contact frame and recovers faster than it struck" {
+  body = a3_body(r3_slim())
+  punch = mv_punch(body.rig, 22)
+  n = body.rig.bones.length()
+  chest = for t in punch.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  arm = for t in punch.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  // the hold: three frames that do not move, and a longer move to pay for them
+  expect punch.frames == 25
+  expect m3_pose_at(chest[0], 10).yaw == m3_pose_at(chest[0], 11).yaw
+  expect m3_pose_at(chest[0], 11).yaw == m3_pose_at(chest[0], 12).yaw
+  expect m3_pose_at(arm[0], 10).pitch == m3_pose_at(arm[0], 12).pitch
+  expect m3_pose_at(chest[0], 10).yaw > 20
+  expect m3_pose_at(chest[0], 13).yaw < m3_pose_at(chest[0], 12).yaw
+  // and it draws back before it goes out — as a silhouette, not a twist: the
+  // elbow comes up and out, which is the only part of a chamber a front camera
+  // can see
+  expect m3_pose_at(chest[0], 4).yaw < -10
+  head = for t in punch.tracks where body.rig.bones[t.bone].name == "head" { t }
+  expect m3_pose_at(head[0], 4).yaw > 12
+  elbow = m3_skin(body.rig, mv_poses(punch.tracks, n, 4), a3_index(body.rig, "forearm_r"), {x: 0, y: 0, z: 0})
+  expect elbow.x > 0.30
+  expect elbow.y > 0.35
+  // the recovery is a ramp: the arm is home again well before its own last frame
+  expect m3_pose_at(arm[0], 22).pitch.abs() < 14
+}
+
+test "a snapped envelope leaves late and arrives hard" {
+  expect mm_env_snap(0.35, 0.2, 0.4, 0.9, 2) < mm_env(0.35, 0.2, 0.4, 0.9)
+  expect mm_env_snap(0.60, 0.2, 0.4, 0.9, 2) > mm_env(0.60, 0.2, 0.4, 0.9)
+  expect mm_env_snap(0.60, 0.2, 0.4, 0.9, 1).abs() - mm_env(0.60, 0.2, 0.4, 0.9).abs() < 0.001
+}
+
+test "a punch ends with the fist a long way from the chest" {
+  body = a3_body(r3_slim())
+  punch = mv_punch(body.rig, 22)
+  n = body.rig.bones.length()
+  at0 = m3_skin(body.rig, mv_poses(punch.tracks, n, 0), a3_index(body.rig, "hand_r"), {x: 0, y: -0.26, z: 0})
+  hit = m3_skin(body.rig, mv_poses(punch.tracks, n, 10), a3_index(body.rig, "hand_r"), {x: 0, y: -0.26, z: 0})
+  c1 = m3_skin(body.rig, mv_poses(punch.tracks, n, 10), a3_index(body.rig, "chest"), {x: 0, y: 0.48, z: 0})
+  // the fist hangs by the thigh at rest and arrives on the chest line on contact
+  expect at0.y < -0.1
+  expect hit.y > 0.25
+  expect (hit.y - c1.y).abs() < 0.32
+}
+
+test "the punch closes its hand on the way back and keeps it closed" {
+  body = a3_body(r3_slim())
+  punch = mv_punch(body.rig, 22)
+  a = for t in punch.tracks where body.rig.bones[t.bone].name == "finger1a_r" { t }
+  b = for t in punch.tracks where body.rig.bones[t.bone].name == "finger1b_r" { t }
+  expect a.length() == 1
+  expect b.length() == 1
+  // open at rest, closed by the chamber, still closed on contact and on the
+  // frame after it: a fist is made once, not re-made every frame
+  expect m3_pose_at(a[0], 0).pitch < 30
+  expect m3_pose_at(a[0], 4).pitch > 60
+  expect m3_pose_at(a[0], 10).pitch > 70
+  expect m3_pose_at(a[0], 10).pitch == m3_pose_at(a[0], 12).pitch
+  expect m3_pose_at(b[0], 10).pitch > 70
+  // both hands, not just the striking one: a boxer fists the counterweight too
+  left = for t in punch.tracks where body.rig.bones[t.bone].name == "finger2a_l" { t }
+  expect m3_pose_at(left[0], 10).pitch > 70
+  // and the whole hand is keyed, so no finger is left splayed out of the fist
+  fisted = for t in punch.tracks where body.rig.bones[t.bone].name == "finger1a_r" or body.rig.bones[t.bone].name == "finger2a_r" or body.rig.bones[t.bone].name == "finger3a_r" { t }
+  expect fisted.length() == 3
+}
+
+test "a layer of weight zero leaves the body where it was" {
+  body = a3_body(r3_slim())
+  n = body.rig.bones.length()
+  base = mv_guard(body.rig, 30)
+  still = mv_compose(body.rig, "still", 30, base, [mv_layer(mv_punch(body.rig, 22), "punch", 0, [])])
+  arm = for t in base.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  layered = for t in still.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  expect (m3_pose_at(layered[0], 10).pitch - m3_pose_at(arm[0], 10).pitch).abs() < 0.0001
+}
+
+test "a layer speaks only to the bones its mask names" {
+  body = a3_body(r3_slim())
+  base = mv_guard(body.rig, 30)
+  punch = mv_punch(body.rig, 22)
+  armOnly = mv_compose(body.rig, "arm", 30, base, [mv_layer(punch, "punch", 1, ["upperarm_r", "forearm_r"])])
+  guardArm = for t in base.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  guardChest = for t in base.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  bothArm = for t in armOnly.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  bothChest = for t in armOnly.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  // the arm carries the punch and the chest does not: that is the mask
+  expect m3_pose_at(bothArm[0], 10).pitch < m3_pose_at(guardArm[0], 10).pitch - 40
+  expect (m3_pose_at(bothChest[0], 10).yaw - m3_pose_at(guardChest[0], 10).yaw).abs() < 0.0001
+}
+
+test "two layers add to one body" {
+  body = a3_body(r3_slim())
+  base = mv_guard(body.rig, 30)
+  punch = mv_punch(body.rig, 22)
+  idle = mv_idle(body.rig, 30)
+  one = mv_compose(body.rig, "one", 30, base, [mv_layer(punch, "punch", 1, ["upperarm_r"])])
+  two = mv_compose(body.rig, "two", 30, base, [mv_layer(punch, "punch", 1, ["upperarm_r"]), mv_layer(idle, "idle", 1, ["chest"])])
+  oneChest = for t in one.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  twoChest = for t in two.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  idleChest = for t in idle.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  expect (m3_pose_at(twoChest[0], 20).pitch - m3_pose_at(oneChest[0], 20).pitch - m3_pose_at(idleChest[0], 20).pitch).abs() < 0.0001
+}
+
+test "a replacing layer overrides its bones and leaves the rest to the base" {
+  body = a3_body(r3_slim())
+  base = mv_guard(body.rig, 30)
+  punch = mv_punch(body.rig, 22)
+  both = mv_compose(body.rig, "both", 30, base, [mv_override(punch, "punch", ["upperarm_r", "forearm_r"])])
+  guardArm = for t in base.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  punchArm = for t in punch.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  bothArm = for t in both.tracks where body.rig.bones[t.bone].name == "upperarm_r" { t }
+  bothChest = for t in both.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  guardChest = for t in base.tracks where body.rig.bones[t.bone].name == "chest" { t }
+  // the arm is the punch's own number, not the guard's plus the punch's
+  expect (m3_pose_at(bothArm[0], 10).pitch - m3_pose_at(punchArm[0], 10).pitch).abs() < 0.0001
+  expect (m3_pose_at(bothArm[0], 10).pitch - m3_pose_at(guardArm[0], 10).pitch).abs() > 20
+  // and the chest is still the guard's, because the mask did not name it
+  expect (m3_pose_at(bothChest[0], 10).yaw - m3_pose_at(guardChest[0], 10).yaw).abs() < 0.0001
+}

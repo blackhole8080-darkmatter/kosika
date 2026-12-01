@@ -1,0 +1,111 @@
+// Kosika Physics: the maths a fall obeys.
+//
+// An animator's first instinct is to draw an arc by eye. Kosika should not need
+// the eye: a body that leaves the ground follows a parabola, a body that falls
+// accelerates, a rock that bounces loses height by a constant fraction every
+// time. Those are three formulas, and once they are formulas a whole crowd can
+// be thrown through the air with the same numbers that a physics engine would
+// use — and the numbers are testable, which is the part that matters here.
+//
+// Frames are the clock: `u` is progress through the move, 0 at the start and 1
+// at the end, so a leap takes the same shape whether it is drawn over six
+// frames or sixty.
+//
+// Every name starts with ph_, because all Kosika modules share one namespace.
+
+import "std/motion3d.kos"
+
+export [ph_ballistic, ph_fall, ph_fall_time, ph_velocity, ph_bounce, ph_tumble_track, ph_gravity]
+
+// Earth's gravity, in Kosika's units: about two metres to the unit, so a body
+// falls a unit in about a third of a second. Films exaggerate; this is the
+// figure the shots are tuned against.
+fn ph_gravity() -> Number { return 9.8 }
+
+// y of a body launched from the ground and caught again at u = 1, apex at the
+// halfway point. This is the same parabola a projectile follows in a vacuum:
+// y = 4h u (1 - u).
+fn ph_ballistic(u: Number, apex: Number) -> Number {
+  let t = u.max(0).min(1)
+  return 4 * apex * t * (1 - t)
+}
+
+// y of a body dropped from rest at height h, t seconds later.
+fn ph_fall(t: Number, g: Number) -> Number {
+  return -0.5 * g.max(0.001) * t * t
+}
+
+// How long a drop of h takes. The number a director needs for "when does he
+// land": t = sqrt(2h/g).
+fn ph_fall_time(h: Number, g: Number) -> Number {
+  return (2 * h.max(0) / g.max(0.001)).sqrt()
+}
+
+fn ph_velocity(t: Number, g: Number) -> Number { return -g.max(0.001) * t }
+
+// A body dropped from h that bounces `keep` of its speed back each time. Each
+// bounce is a shorter fall, then a shorter arc, and the whole thing is summed
+// in time so the caller only asks for a height at a moment.
+fn ph_bounce(t: Number, h: Number, g: Number, keep: Number) -> Number {
+  if t <= 0 { return h }
+  var time = t
+  var height = h.max(0)
+  while time > 0 {
+    let down = ph_fall_time(height, g)
+    if time <= down { return height - 0.5 * g * time * time }
+    time = time - down
+    height = height * keep * keep
+    let up = ph_fall_time(height, g) * 2
+    if up <= 0.0001 { return 0 }
+    if time <= up { return ph_ballistic(time / up, height) }
+    time = time - up
+  }
+  return 0
+}
+
+// A rock turning in the air: the same rotation every six frames, walked to the
+// end of the shot, with a slow pitch so it tumbles rather than spins flat.
+fn ph_tumble_track(bone: Number, degrees_per_frame: Number, frames: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = 0
+  var angle = 0
+  while f <= frames + 6 {
+    keys = keys.append({frame: f, yaw: angle, pitch: angle * 0.4, roll: 0})
+    angle = angle + degrees_per_frame * 6
+    f = f + 6
+  }
+  return {bone: bone, keys: keys}
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a leap peaks halfway and lands where it started" {
+  expect ph_ballistic(0, 0.9) == 0
+  expect ph_ballistic(0.5, 0.9) == 0.9
+  expect ph_ballistic(1, 0.9) == 0
+  expect ph_ballistic(0.25, 1) > 0.7 and ph_ballistic(0.25, 1) < 0.8
+  expect ph_ballistic(1.4, 0.9) == 0
+}
+
+test "the fall is the parabola's other half, and the clock agrees" {
+  expect ph_fall_time(4.9, 9.8) > 0.98 and ph_fall_time(4.9, 9.8) < 1.02
+  expect ph_fall(1, 9.8) < -4.8 and ph_fall(1, 9.8) > -5
+  expect ph_velocity(1, 9.8) < -9.7
+  expect ph_fall(0, 9.8) == 0
+}
+
+test "a bounce loses height and stops" {
+  expect ph_bounce(0, 3, 9.8, 0.5) == 3
+  later = ph_bounce(0.9, 3, 9.8, 0.5)
+  expect later < 3
+  expect (ph_bounce(40, 3, 9.8, 0.5)).abs() < 0.01
+  expect ph_bounce(0.1, 3, 9.8, 0.5) < ph_bounce(0.0, 3, 9.8, 0.5)
+}
+
+test "a tumble turns a little more every six frames" {
+  track = ph_tumble_track(0, 25, 30)
+  expect track.bone == 0
+  expect track.keys[0].yaw == 0
+  expect track.keys[1].yaw == 150
+  expect m3_pose_at(track, 15).yaw > 300
+}

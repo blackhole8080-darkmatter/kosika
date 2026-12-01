@@ -1,0 +1,263 @@
+// Anime: a story told in shots, drawn shot by shot.
+//
+//   kosika test main.kos
+//   kosika run main.kos --workflow render --input ask.json \
+//       --model openai/gpt-oss-120b --model-url https://api.groq.com/openai/v1 \
+//       --model-protocol openai
+//
+// where ask.json holds {"ask": {"text": "<the story, in your words>"}}.
+//
+// A model is good at drama and bad at numbers: it cannot be trusted to place
+// fifty shapes at exact times and keep a character the same from shot to shot.
+// So it writes only what a director decides — who is in the story, the order
+// of shots, where each happens, what the action is, and the line under it —
+// choosing each action from a short vocabulary. Code turns that into the
+// scene: every keyframe, every position, every second.
+//
+// That is what keeps a character a character: a name, a form and a hue are
+// chosen once, in the cast, and every shot that names it draws the same
+// thing. The shots share one clock, so the episode plays straight through.
+//
+// Imports the animation story renderer: scenes played one after another.
+
+import "std/designs_anim.kos"
+
+export [AmAsk, AmCharacter, AmShot, AmPlan, AmBrief, main, render, am_story, am_problem, am_task, am_fallback, am_places, am_actions]
+
+record AmAsk { text: Text }
+record AmBrief { task: Text ask: Text }
+// A character as the story knows them: a name the script uses, the form
+// Kosika draws for them, and one hue that is theirs in every shot.
+record AmCharacter { name: Text form: Text hue: Text }
+// One shot: where it happens, what happens, who is in it, and the line.
+record AmShot { place: Text action: Text cast: Text[] line: Text seconds: Number }
+record AmPlan { title: Text cast: AmCharacter[] shots: AmShot[] }
+
+model anime_director {
+  input: AmBrief
+  output: AmPlan
+  parameters: {
+    max_output_tokens: 1400
+  }
+}
+
+// The five places a shot can happen in, as the renderer paints them.
+fn am_places() -> Text[] { return ["meadow", "night", "paper", "studio", "coast"] }
+
+// What can happen in a shot. Code knows how to draw each of these, so a
+// model that invents an action is sent back rather than drawn wrongly.
+fn am_actions() -> Text[] { return ["enter", "leave", "meet", "chase", "climb", "fall", "rise", "reveal", "wait"] }
+
+fn am_hues() -> Text[] { return ["coral", "amber", "teal", "violet", "rose", "gold", "sky", "leaf", "pearl", "ink"] }
+
+fn am_task() -> Text {
+  return "You are directing a short anime from a story someone tells you. Give title (2 to 5 words) and cast (1 to 4 characters, each with: name, a short name the script uses; form, one of " + an_all_forms().join(", ") + "; hue, one of " + am_hues().join(", ") + "), and shots (2 to 8, in order; each with: place, one of " + am_places().join(", ") + "; action, one of " + am_actions().join(", ") + "; cast, the names in this shot; line, one short sentence said under it; seconds, 3 to 10). Tell the story by what happens in each shot: enter, leave, meet, chase, climb, fall, rise, reveal or wait. Keep every character the same form and hue in every shot they are in. Choose the fewest characters that tell it. Do not narrate: write the line someone would put under the picture."
+}
+
+fn am_character(cast: AmCharacter[], name: Text) -> AmCharacter {
+  let found = for c in cast where c.name == name { c }
+  return if found.is_empty() { {name: name, form: "starfish", hue: "pearl"} } else { found[0] }
+}
+
+// ------------------------------------------------------------- what is wrong
+
+// The first thing wrong with a plan, in words the model can act on, or "".
+fn am_problem(plan: AmPlan) -> Text {
+  var out = ""
+  if plan.title.trim() == "" { out = "title must be 2 to 5 words" }
+  if out == "" and plan.cast.is_empty() { out = "cast must name 1 to 4 characters" }
+  if out == "" and plan.cast.length() > 4 { out = "cast must name at most 4 characters" }
+  let forms = an_all_forms()
+  let bad_form = for c in plan.cast where not forms.contains(c.form) { c.form }
+  if out == "" and not bad_form.is_empty() {
+    out = "form " + bad_form[0] + " is not one Kosika draws; use one of " + forms.join(", ")
+  }
+  let bad_hue = for c in plan.cast where not am_hues().contains(c.hue) { c.hue }
+  if out == "" and not bad_hue.is_empty() {
+    out = "hue " + bad_hue[0] + " is not one of " + am_hues().join(", ")
+  }
+  let nameless = for c in plan.cast where c.name.trim() == "" { c.name }
+  if out == "" and not nameless.is_empty() { out = "every character needs a name" }
+  if out == "" and plan.shots.length() < 2 { out = "shots must be 2 to 8, in order" }
+  if out == "" and plan.shots.length() > 8 { out = "shots must be 2 to 8, in order" }
+  let bad_place = for s in plan.shots where not am_places().contains(s.place) { s.place }
+  if out == "" and not bad_place.is_empty() {
+    out = "place " + bad_place[0] + " is not one of " + am_places().join(", ")
+  }
+  let bad_action = for s in plan.shots where not am_actions().contains(s.action) { s.action }
+  if out == "" and not bad_action.is_empty() {
+    out = "action " + bad_action[0] + " is not one of " + am_actions().join(", ")
+  }
+  if out == "" {
+    let names = for c in plan.cast { c.name }
+    var stranger = ""
+    for s in plan.shots {
+      for name in s.cast {
+        if stranger == "" and not names.contains(name) { stranger = name }
+      }
+    }
+    if stranger != "" { out = "shot names " + stranger + ", who is not in the cast" }
+  }
+  let silent = for s in plan.shots where s.line.trim() == "" { s.place }
+  if out == "" and not silent.is_empty() { out = "every shot needs a line" }
+  return out
+}
+
+// --------------------------------------------------------------- the drawing
+
+fn am_home_x(at: Number) -> Number { return 34 + at * 22 }
+
+// The keyframes an action is. These are the numbers the model never writes.
+fn am_keys(action: Text, at: Number) -> AnKey[] {
+  let home = am_home_x(at)
+  let ground = 78
+  if action == "enter" {
+    return [{t: 0, x: -6, y: ground, scale: 1, turn: 0}, {t: 0.7, x: home, y: ground, scale: 1, turn: 0}, {t: 1, x: home, y: ground, scale: 1, turn: 0}]
+  }
+  if action == "leave" {
+    return [{t: 0, x: home, y: ground, scale: 1, turn: 0}, {t: 0.8, x: 104, y: ground, scale: 1, turn: 0}, {t: 1, x: 108, y: ground, scale: 1, turn: 0}]
+  }
+  if action == "meet" {
+    return [{t: 0, x: home, y: ground, scale: 1, turn: 0}, {t: 0.75, x: 46 + at * 8, y: ground, scale: 1, turn: 0}, {t: 1, x: 48 + at * 6, y: ground, scale: 1, turn: 0}]
+  }
+  if action == "chase" {
+    return [{t: 0, x: home - 14, y: ground, scale: 1, turn: 0}, {t: 0.6, x: 62, y: ground, scale: 1, turn: 0}, {t: 1, x: 92, y: ground, scale: 1, turn: 0}]
+  }
+  if action == "climb" {
+    return [{t: 0, x: home, y: ground, scale: 1, turn: 0}, {t: 0.6, x: home + 6, y: 52, scale: 1, turn: -6}, {t: 1, x: home + 10, y: 32, scale: 1.1, turn: 0}]
+  }
+  if action == "fall" {
+    return [{t: 0, x: home, y: 18, scale: 1, turn: 0}, {t: 0.7, x: home, y: ground, scale: 1, turn: 0}, {t: 0.85, x: home, y: ground - 8, scale: 1, turn: 0}, {t: 1, x: home, y: ground, scale: 1, turn: 0}]
+  }
+  if action == "rise" {
+    return [{t: 0, x: home, y: 82, scale: 1, turn: 0}, {t: 1, x: home, y: 40, scale: 1.25, turn: 0}]
+  }
+  if action == "reveal" {
+    return [{t: 0, x: home, y: ground, scale: 0.25, turn: -30}, {t: 0.8, x: home, y: ground, scale: 1.25, turn: 0}, {t: 1, x: home, y: ground, scale: 1.2, turn: 0}]
+  }
+  return [{t: 0, x: home, y: ground, scale: 1, turn: 0}, {t: 0.5, x: home + 1.5, y: ground - 2, scale: 1.02, turn: 0}, {t: 1, x: home, y: ground, scale: 1, turn: 0}]
+}
+
+fn am_seconds(seconds: Number) -> Number { return seconds.max(3).min(10) }
+
+fn am_scene(cast: AmCharacter[], shot: AmShot) -> AnRecipe {
+  let actors: AnActor[] = for k in 0 until shot.cast.length() {
+    let who = am_character(cast, shot.cast[k])
+    {id: who.name, form: who.form, hue: who.hue, motion: "keys", keys: am_keys(shot.action, k)}
+  }
+  return {
+    title: shot.place,
+    seconds: am_seconds(shot.seconds),
+    backdrop: shot.place,
+    actors: actors,
+    captions: [{t: 0.12, text: shot.line.trim()}]
+  }
+}
+
+// A plan, drawn: one scene per shot, on one clock.
+fn am_story(plan: AmPlan) -> AnStory {
+  let scenes = for shot in plan.shots { am_scene(plan.cast, shot) }
+  return {title: plan.title.trim(), scenes: scenes}
+}
+
+// A story Kosika can always draw, when no plan arrives twice.
+fn am_fallback() -> AmPlan {
+  return {title: "The Long Way Home", cast: [
+    {name: "hana", form: "butterfly", hue: "gold"},
+    {name: "aki", form: "starfish", hue: "sky"}
+  ], shots: [
+    {place: "meadow", action: "enter", cast: ["hana"], line: "A butterfly crosses the field.", seconds: 5},
+    {place: "coast", action: "meet", cast: ["hana", "aki"], line: "Someone is waiting at the water.", seconds: 6},
+    {place: "night", action: "rise", cast: ["hana", "aki"], line: "They watch the lights go up.", seconds: 7},
+    {place: "studio", action: "wait", cast: ["hana", "aki"], line: "In the morning, nothing is the same.", seconds: 5}
+  ]}
+}
+
+// ---------------------------------------------------------------- workflows
+
+// A plan that came back wrong is asked for once more, told what was wrong.
+workflow am_again(ask: AmAsk, first: AmPlan) -> AmPlan {
+  budget 1 model calls, 120 seconds
+  told = use_model anime_director(am_task() + "\n\nWhat was wrong with the last plan: " + am_problem(first), ask.text) retry 1 otherwise am_fallback()
+  out  = told
+}
+
+workflow main(ask: AmAsk) -> AnStory {
+  budget 3 model calls, 300 seconds
+  first  = use_model anime_director(am_task(), ask.text) retry 1 otherwise am_fallback()
+  second = match am_problem(first).is_empty() {
+    case true { first }
+    case _ { call am_again(ask, first) }
+  }
+  out = am_story(if am_problem(second).is_empty() { second } else { am_fallback() })
+}
+
+// The story as a page: the shots play one after another on one clock.
+workflow render(ask: AmAsk) -> AnArt {
+  told = call main(ask)
+  out  = an_story_art(an_story_fixed(told))
+}
+
+// The story Kosika tells itself, as a page: no model, no network, so this
+// runs anywhere and is the shape every plan is drawn into.
+workflow sample() -> AnArt {
+  out = an_story_art(an_story_fixed(am_story(am_fallback())))
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a plan becomes one scene per shot, on one clock" {
+  answers anime_director: [{title: "The Lantern", cast: [{name: "hana", form: "butterfly", hue: "gold"}, {name: "aki", form: "starfish", hue: "sky"}], shots: [{place: "meadow", action: "enter", cast: ["hana"], line: "She comes out of the grass.", seconds: 5}, {place: "night", action: "reveal", cast: ["hana", "aki"], line: "The lantern opens.", seconds: 6}]}]
+  story = main({text: "a girl finds a lantern in the grass"})
+  expect story.title == "The Lantern"
+  expect story.scenes.length() == 2
+  expect story.scenes[0].actors.length() == 1
+  expect story.scenes[1].actors.length() == 2
+  expect story.scenes[0].captions[0].text == "She comes out of the grass."
+  expect story.scenes[0].backdrop == "meadow"
+  expect story.scenes[1].actors[0].keys.length() == 3
+}
+
+test "a character keeps the same form and hue in every shot" {
+  answers anime_director: [{title: "Two Roads", cast: [{name: "hana", form: "butterfly", hue: "gold"}, {name: "aki", form: "starfish", hue: "sky"}], shots: [{place: "meadow", action: "enter", cast: ["hana"], line: "She starts walking.", seconds: 4}, {place: "coast", action: "meet", cast: ["hana", "aki"], line: "The road reaches the sea.", seconds: 5}]}]
+  story = main({text: "a journey"})
+  expect story.scenes[0].actors[0].form == "butterfly"
+  expect story.scenes[1].actors[0].form == "butterfly"
+  expect story.scenes[1].actors[0].hue == "gold"
+  expect story.scenes[1].actors[1].hue == "sky"
+}
+
+test "a plan that breaks a rule is sent back, and the second one is drawn" {
+  answers anime_director: [{title: "X", cast: [], shots: []}, {title: "The Second Try", cast: [{name: "hana", form: "moon", hue: "gold"}], shots: [{place: "night", action: "rise", cast: ["hana"], line: "It goes up.", seconds: 5}, {place: "night", action: "wait", cast: ["hana"], line: "It stays.", seconds: 4}]}]
+  story = main({text: "the moon"})
+  expect story.title == "The Second Try"
+  expect story.scenes.length() == 2
+}
+
+test "two bad plans are replaced by a story Kosika can draw" {
+  answers anime_director: [{title: "", cast: [], shots: []}, {title: "", cast: [], shots: []}]
+  story = main({text: "anything at all"})
+  expect story.scenes.length() == 4
+  expect story.title == "The Long Way Home"
+}
+
+test "the check says what is wrong in words the model can act on" {
+  good = am_fallback()
+  expect am_problem(good) == ""
+  expect am_problem({..good, title: " "}).starts_with("title must be")
+  expect am_problem({..good, shots: []}).starts_with("shots must be")
+  bad_form = {..good, cast: [{name: "x", form: "dragon", hue: "gold"}]}
+  expect am_problem(bad_form).starts_with("form dragon is not one")
+  bad_hue = {..good, cast: [{name: "x", form: "moon", hue: "beige"}]}
+  expect am_problem(bad_hue).starts_with("hue beige is not one of")
+  bad_action = {..good, shots: [{place: "meadow", action: "explode", cast: ["hana"], line: "Boom.", seconds: 4}, {place: "night", action: "wait", cast: ["hana"], line: "Still.", seconds: 4}]}
+  expect am_problem(bad_action).starts_with("action explode is not one")
+  stranger = {..good, shots: [{place: "meadow", action: "wait", cast: ["ghost"], line: "Hm.", seconds: 4}, {place: "night", action: "wait", cast: ["hana"], line: "Still.", seconds: 4}]}
+  expect am_problem(stranger).starts_with("shot names ghost")
+}
+
+test "seconds are kept between three and ten" {
+  story = am_story({title: "Short and Long", cast: [{name: "hana", form: "moon", hue: "gold"}], shots: [{place: "night", action: "wait", cast: ["hana"], line: "One.", seconds: 1}, {place: "night", action: "wait", cast: ["hana"], line: "Two.", seconds: 40}]})
+  expect story.scenes[0].seconds == 3
+  expect story.scenes[1].seconds == 10
+}

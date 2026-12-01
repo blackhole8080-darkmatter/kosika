@@ -1,0 +1,659 @@
+// Kosika Crowd: more than one body in the shot.
+//
+// motion3d animates one actor in front of one camera. A war is not one actor.
+// This module is the next thing an animator needs:
+//
+//   a place    a figure with its own walk, its own path across the field, its
+//              own size and facing — an army is a list of these
+//   a world    every figure posed and skinned at one frame, put where its path
+//              says it is, merged into one mesh, so one painter sort orders
+//              the whole battle front to back and the figures occlude each
+//              other correctly
+//   a composite the triangles come out with an opacity taken from depth, so a
+//              rasterizer can lay them over a painted plate and the far ranks
+//              fade into the painting instead of sitting on top of it
+//
+// That is the same rule the rest of Kosika follows: the model decides the shot
+// (who is where, when), the code draws every number (positions, poses, depth,
+// opacity). Nothing here is hand-filled.
+//
+// Every name starts with c3_ or C3, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/designs_3d.kos"
+import "std/designs_palette.kos"
+import "std/sfx.kos"
+import "std/physics3d.kos"
+import "std/rig3d.kos"
+import "std/world3d.kos"
+import "std/toon.kos"
+import "std/anatomy3d.kos"
+
+export [C3Place, C3Shot, C3Film, c3_warrior, c3_run_tracks, c3_place, c3_leap, c3_fall, c3_army, c3_set, c3_cam_at,
+  c3_faces, c3_alpha, c3_world, c3_pos, c3_lift, c3_frame_polys, c3_film_polys, c3_problems, c3_frames,
+  c3_seconds, c3_render, c3_shadows, c3_ink, C3Edge, c3_faces_2d, c3_skeleton, c3_rig_point]
+
+// One figure on the field. from/to is the path it runs in this shot; offset
+// desynchronises its stride from the rank beside it; speed lets the front rank
+// arrive first. `arc` throws it into the air and catches it again, `drop` starts
+// it above the ground and lets gravity take it down — both physical curves, not
+// hand-keyed heights, so a leap looks like a leap at any frame rate.
+record C3Place { actor: M3Actor tracks: M3Track[] from: D3Point to: D3Point yaw: Number scale: Number offset: Number speed: Number arc: Number drop: Number shadow: Bool }
+
+// A shot: the field, the camera keyframes, the clock, the plate it is
+// composited onto, and the line under it.
+// `toon` asks the film to be drawn the way a cel is: the sun's ramp snapped to
+// four flat tones, a sky of steps, and an ink line the rasterizer draws round
+// the silhouette.
+// `rig` shows the skeleton over the body: the view a rigger works in, and the
+// only way to see that the bones and the flesh are the same numbers.
+record C3Shot { places: C3Place[] camera: M3CamKey[] frames: Number fps: Number palette: Text width: Number height: Number plate: Text sky: Text line: Text focus: D3Point toon: Bool rig: Bool }
+record C3Film { title: Text subtitle: Text shots: C3Shot[] }
+
+// ---------------------------------------------------------------- the soldier
+
+fn c3_part(bone: Number, mesh: D3Mesh, x: Number, y: Number, z: Number) -> M3Part {
+  return {bone: bone, mesh: {vertices: for v in mesh.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: mesh.faces}}
+}
+
+fn c3_rehue(mesh: D3Mesh, from: Number, to: Number) -> D3Mesh {
+  return {vertices: mesh.vertices, faces: for f in mesh.faces { if f.hue == from { {..f, hue: to} } else { f } }}
+}
+
+// A soldier is the walk figure with a spear in the right hand and a shield on
+// the left arm, so both move with the bone they are bound to: when the arm
+// comes forward the spear comes with it. Two hues keep two armies apart at a
+// glance even at forty pixels tall.
+fn c3_warrior(body: Number, cloth: Number, metal: Number) -> M3Actor {
+  let base = m3_figure()
+  var parts: M3Part[] = []
+  for p in base.parts {
+    let tinted = c3_rehue(c3_rehue(c3_rehue(p.mesh, 1, body), 2, cloth), 4, metal)
+    parts = parts.append({bone: p.bone, mesh: tinted})
+  }
+  let armed = parts.concat([
+    c3_part(5, m3_box(0.055, 2.2, 0.055, metal), -0.3, 0.36, 0.03),
+    c3_part(5, m3_box(0.11, 0.3, 0.11, body), -0.3, 1.54, 0.03),
+    c3_part(4, m3_box(0.40, 0.50, 0.07, body), 0.34, 0.18, 0.1)
+  ])
+  return {rig: base.rig, parts: armed}
+}
+
+// ------------------------------------------------------------------- the run
+
+fn c3_pitch_track(bone: Number, base: Number, amp: Number, period: Number, length: Number, first: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = 0
+  var s = amp * first
+  while f <= length + period {
+    keys = keys.append({frame: f, yaw: 0, pitch: base + s, roll: 0})
+    s = -s
+    f = f + period / 2
+  }
+  return {bone: bone, keys: keys}
+}
+
+fn c3_roll_track(bone: Number, base: Number, amp: Number, period: Number, length: Number, first: Number) -> M3Track {
+  var keys: M3Key[] = []
+  var f = 0
+  var s = amp * first
+  while f <= length + period {
+    keys = keys.append({frame: f, yaw: 0, pitch: 0, roll: base + s})
+    s = -s
+    f = f + period / 2
+  }
+  return {bone: bone, keys: keys}
+}
+
+// A charge: the torso leans in, the spear arm is held forward and jabs with
+// every stride, the legs take long steps, the hips sway. Twelve frames a
+// stride at 24 frames a second is two steps a second, which is a run and not a
+// march.
+fn c3_run_tracks() -> M3Track[] {
+  return [
+    c3_roll_track(1, 0, 5, 12, 132, 1),
+    c3_pitch_track(2, 13, 3, 24, 132, 1),
+    c3_roll_track(2, 0, 4, 12, 132, -1),
+    c3_pitch_track(4, -20, 7, 12, 132, 1),
+    c3_pitch_track(5, -58, 10, 12, 132, -1),
+    c3_pitch_track(6, 0, 34, 12, 132, 1),
+    c3_pitch_track(7, 0, 34, 12, 132, -1)
+  ]
+}
+
+// ------------------------------------------------------------------ the field
+
+fn c3_place(actor: M3Actor, tracks: M3Track[], from: D3Point, to: D3Point, yaw: Number, scale: Number, offset: Number, speed: Number) -> C3Place {
+  return {actor: actor, tracks: tracks, from: from, to: to, yaw: yaw, scale: scale, offset: offset, speed: speed, arc: 0, drop: 0, shadow: true}
+}
+
+// A piece of the set — ground, ridge, tree, rock — placed like a figure but
+// with no footprints: nothing under it should get a body's shadow.
+fn c3_set(actor: M3Actor, at: D3Point, yaw: Number, scale: Number) -> C3Place {
+  return {actor: actor, tracks: [], from: at, to: at, yaw: yaw, scale: scale, offset: 0, speed: 1, arc: 0, drop: 0, shadow: false}
+}
+
+// A leap: the figure leaves the ground at the start of its path and lands at
+// the end of it, peaking at `apex` halfway, because that is what a thrown body
+// does. A rock dropped from a wall is `c3_fall`.
+fn c3_leap(place: C3Place, apex: Number) -> C3Place { return {..place, arc: apex} }
+fn c3_fall(place: C3Place, height: Number) -> C3Place { return {..place, drop: height} }
+
+// A block of soldiers: cols wide, as many rows as it takes, every one with a
+// stride of its own and a step of its own size. The jitter is arithmetic, not
+// luck, so the same army marches the same way on every render.
+fn c3_army(actor: M3Actor, tracks: M3Track[], n: Number, cols: Number, x0: Number, z0: Number, dx: Number, dz: Number, charge: D3Point, yaw: Number, scale: Number) -> C3Place[] {
+  var out: C3Place[] = []
+  for i in 0 until n {
+    let row = (i / cols).floor()
+    let col = i - row * cols
+    let jx = ((i * 7 + 3) - ((i * 7 + 3) / 5).floor() * 5) / 5 - 0.4
+    let jz = ((i * 11 + 5) - ((i * 11 + 5) / 3).floor() * 3) / 3 - 0.33
+    let fx = x0 + col * dx + jx * dx * 0.28
+    let fz = z0 - row * dz + jz * dz * 0.28
+    let speed = 0.86 + ((i * 3) - ((i * 3) / 7).floor() * 7) / 22
+    out = out.append(c3_place(
+      actor, tracks,
+      {x: fx, y: 0, z: fz},
+      {x: fx + charge.x * (0.9 + jx * 0.2), y: 0, z: fz + charge.z},
+      yaw, scale * (0.94 + jz * 0.08), (i * 5) - ((i * 5) / 14).floor() * 14, speed
+    ))
+  }
+  return out
+}
+
+fn c3_ease(t: Number) -> Number { return t * t * (3 - 2 * t) }
+
+fn c3_pose_for(tracks: M3Track[], bone: Number, frame: Number) -> M3Pose {
+  for track in tracks {
+    if track.bone == bone { return m3_pose_at(track, frame) }
+  }
+  return {yaw: 0, pitch: 0, roll: 0}
+}
+
+// How far along its path a figure is at this frame.
+fn c3_u(place: C3Place, frame: Number, frames: Number) -> Number {
+  return (frame / frames.max(1) * place.speed).max(0).min(1)
+}
+
+fn c3_pos(place: C3Place, frame: Number, frames: Number) -> D3Point {
+  let u = c3_u(place, frame, frames)
+  return {
+    x: place.from.x + (place.to.x - place.from.x) * u,
+    y: place.from.y + (place.to.y - place.from.y) * u + c3_lift(place, u),
+    z: place.from.z + (place.to.z - place.from.z) * u
+  }
+}
+
+// The height physics adds: an arc that leaves and returns, or a quadratic drop
+// from a starting height (y = h(1 - u^2), which is free fall with u as time).
+fn c3_lift(place: C3Place, u: Number) -> Number {
+  let t = u.max(0).min(1)
+  return ph_ballistic(t, place.arc) + place.drop * (1 - t * t)
+}
+
+fn c3_cam_at(shot: C3Shot, frame: Number) -> M3CamKey {
+  let keys = shot.camera
+  if keys.is_empty() { return {frame: frame, yaw: 0, pitch: 0, distance: 8} }
+  if frame <= keys[0].frame { return keys[0] }
+  let last = keys[keys.length() - 1]
+  if frame >= last.frame { return last }
+  var k = 0
+  while k < keys.length() - 1 and keys[k + 1].frame <= frame { k = k + 1 }
+  let from = keys[k]
+  let to = keys[k + 1]
+  let span = (to.frame - from.frame).max(0.0001)
+  let t = c3_ease((frame - from.frame) / span)
+  return {
+    frame: frame,
+    yaw: from.yaw + (to.yaw - from.yaw) * t,
+    pitch: from.pitch + (to.pitch - from.pitch) * t,
+    distance: from.distance + (to.distance - from.distance) * t
+  }
+}
+
+fn c3_camera(shot: C3Shot, frame: Number) -> D3Camera {
+  let key = c3_cam_at(shot, frame)
+  return {yaw: key.yaw, pitch: 0, roll: 0, distance: key.distance, focal: shot.width * 0.9}
+}
+
+// Every figure, posed, skinned, turned and moved, in one mesh in camera space:
+// the field focused on `focus`, tilted by the camera's elevation, ready to be
+// projected as one set of triangles.
+fn c3_world(shot: C3Shot, frame: Number) -> D3Mesh {
+  let key = c3_cam_at(shot, frame)
+  var vertices: D3Point[] = []
+  var faces: D3Face[] = []
+  for place in shot.places {
+    let poses = for b in 0 until place.actor.rig.bones.length() { c3_pose_for(place.tracks, b, frame + place.offset) }
+    let mats = m3_matrices(place.actor.rig, poses)
+    let pos = c3_pos(place, frame, shot.frames)
+    let cy = place.yaw.cos()
+    let sy = place.yaw.sin()
+    for part in place.actor.parts {
+      let base = vertices.length()
+      for v in m3_skin_part(part, mats, place.actor.rig) {
+        let px = v.x * place.scale
+        let py = v.y * place.scale
+        let pz = v.z * place.scale
+        let wx = pos.x + px * cy + pz * sy - shot.focus.x
+        let wz = pos.z - px * sy + pz * cy - shot.focus.z
+        vertices = vertices.append(m3_tilt({x: wx, y: pos.y + py - shot.focus.y, z: wz}, key.pitch))
+      }
+      for f in part.mesh.faces {
+        faces = faces.append({a: f.a + base, b: f.b + base, c: f.c + base, hue: f.hue})
+      }
+    }
+  }
+  return {vertices: vertices, faces: faces}
+}
+
+fn c3_scene(shot: C3Shot, frame: Number) -> D3Scene {
+  return {title: "crowd", palette: shot.palette, width: shot.width, height: shot.height, camera: c3_camera(shot, frame), mesh: c3_world(shot, frame), seed: 3}
+}
+
+// Near the camera a body is solid; by the back rank it is air and plate. That
+// one curve is what makes a composite look like weather instead of stickers.
+fn c3_alpha(depth: Number) -> Number {
+  return 0.18 + 0.82 * ((depth + 9) / 10).max(0).min(1)
+}
+
+// The light is world3d's sun, so a body and the ground it stands on cannot
+// disagree about where the light is coming from. On a painted plate the faces
+// are held back toward the background — full strength colour on a lit painting
+// reads as confetti — but in Kosika's own world they are lit normally, because
+// there is nothing to hold them back for.
+fn c3_faces(shot: C3Shot, frame: Number) -> D3PaintedFace[] {
+  let scene = c3_scene(shot, frame)
+  let near = scene.camera.distance - 0.15
+  let dim = if shot.plate == "" { 1 } else { 0.32 }
+  let sun = w3_sun()
+  let painted = for f in w3_paint(scene, sun) where f.a.z < near and f.b.z < near and f.c.z < near { {..f, shade: (f.shade * dim).floor()} }
+  // a cel film keeps four tones instead of a ramp; the light is the same light
+  return if shot.toon { t3_faces(painted, sun, t3_style()) } else { painted }
+}
+
+// A soft ellipse under each pair of feet. Without it a figure is a floating
+// diagram; with it the plate has something standing on it.
+fn c3_shadows(shot: C3Shot, frame: Number) -> Text {
+  let camera = c3_camera(shot, frame)
+  let key = c3_cam_at(shot, frame)
+  var out: Text[] = []
+  for place in shot.places {
+    let pos = c3_pos(place, frame, shot.frames)
+    // a shadow belongs on the ground, not on the soles of a leaping figure
+    let lift = c3_lift(place, c3_u(place, frame, shot.frames))
+    let world = m3_tilt({x: pos.x - shot.focus.x, y: -0.86 + pos.y - lift - shot.focus.y, z: pos.z - shot.focus.z}, key.pitch)
+    let s = d3_project(world, camera, shot.width, shot.height)
+    if place.shadow and s.z < camera.distance - 0.3 {
+      let k = camera.focal / (camera.distance - s.z).max(0.1)
+      out = out.append("[" + f"{s.x.round()}" + "," + f"{s.y.round()}" + "," + f"{(0.44 * place.scale * k).round()}"
+        + "," + f"{(0.14 * place.scale * k).round()}" + "," + f"{(c3_alpha(s.z) * 55).round()}" + "]")
+    }
+  }
+  return "[" + out.join(",") + "]"
+}
+
+// A point on an actor, in the camera's space: the same scale, turn, path,
+// focus shift and tilt every vertex of the body went through.
+fn c3_rig_point(p: D3Point, place: C3Place, shot: C3Shot, frame: Number) -> D3Point {
+  let pos = c3_pos(place, frame, shot.frames)
+  let cy = place.yaw.cos()
+  let sy = place.yaw.sin()
+  let px = p.x * place.scale
+  let py = p.y * place.scale
+  let pz = p.z * place.scale
+  let wx = pos.x + px * cy + pz * sy - shot.focus.x
+  let wz = pos.z - px * sy + pz * cy - shot.focus.z
+  return m3_tilt({x: wx, y: pos.y + py - shot.focus.y, z: wz}, c3_cam_at(shot, frame).pitch)
+}
+
+// The rig drawn the way a rigger sees it: one stick per bone, from the joint it
+// starts at to the joint its parent ends at, and a dot at every joint. The
+// positions are the posed matrices — the same ones that moved the flesh — so
+// the skeleton cannot drift away from the body it is moving.
+fn c3_skeleton(shot: C3Shot, frame: Number) -> Text {
+  let camera = c3_camera(shot, frame)
+  let near = camera.distance - 0.15
+  let style = a3_rig_style()
+  var segs: Text[] = []
+  var joints: Text[] = []
+  for place in shot.places {
+    // a set piece has no bones worth drawing
+    if place.shadow {
+      let bones = place.actor.rig.bones
+      let poses = for b in 0 until bones.length() { c3_pose_for(place.tracks, b, frame + place.offset) }
+      let mats = m3_matrices(place.actor.rig, poses)
+      for b in 0 until bones.length() {
+        let here = d3_project(c3_rig_point(m3_apply(mats[b], bones[b].pivot), place, shot, frame), camera, shot.width, shot.height)
+        if here.z < near {
+          let k = camera.focal / (camera.distance - here.z).max(0.1)
+          let r = (0.012 * k * place.scale).max(1.6).min(9)
+          joints = joints.append("[" + f"{here.x.round()}" + "," + f"{here.y.round()}" + "," + r.to_fixed(1) + "]")
+          let parent = bones[b].parent
+          if parent >= 0 {
+            let there = d3_project(c3_rig_point(m3_apply(mats[parent], bones[parent].pivot), place, shot, frame), camera, shot.width, shot.height)
+            if there.z < near {
+              segs = segs.append("[" + f"{here.x.round()}" + "," + f"{here.y.round()}" + "," + f"{there.x.round()}" + "," + f"{there.y.round()}" + "]")
+            }
+          }
+        }
+      }
+    }
+  }
+  return "{\"w\":" + style.width.to_fixed(1) + ",\"c\":\"" + style.colour + "\",\"j\":" + style.joint.to_fixed(1)
+    + ",\"segs\":[" + segs.join(",") + "],\"joints\":[" + joints.join(",") + "]}"
+}
+
+// An edge of the mesh, with which way its face looks. Two triangles share an
+// edge; if they disagree about facing the camera, that edge is the silhouette.
+record C3Edge { key: Number lo: Number hi: Number facing: Number }
+
+// The outline, found as geometry rather than faked as an effect. Kosika has
+// already built the mesh in camera space, so the cheap, exact test is: one of
+// the two triangles on this edge has its normal toward the camera and the other
+// has it away. That edge is where the shape ends, and the segment it projects
+// to is a piece of the line. The rasterizer strokes what it is given instead of
+// working out where anything ends.
+fn c3_ink(shot: C3Shot, frame: Number) -> Text {
+  let scene = c3_scene(shot, frame)
+  let camera = scene.camera
+  let near = camera.distance - 0.15
+  let verts = scene.mesh.vertices
+  var edges: C3Edge[] = []
+  for face in scene.mesh.faces {
+    let a = verts[face.a]
+    let b = verts[face.b]
+    let c = verts[face.c]
+    if a.z < near and b.z < near and c.z < near {
+      let ux = b.x - a.x
+      let uy = b.y - a.y
+      let vx = c.x - a.x
+      let vy = c.y - a.y
+      // the z of the cross product: its sign is which way the face looks
+      let facing = ux * vy - uy * vx
+      for pair in [[face.a, face.b], [face.b, face.c], [face.c, face.a]] {
+        let lo = pair[0].min(pair[1])
+        let hi = pair[0].max(pair[1])
+        edges = edges.append({key: lo * 100000 + hi, lo: lo, hi: hi, facing: facing})
+      }
+    }
+  }
+  let sorted = edges.sort_by("key")
+  var segs: Text[] = []
+  var i = 0
+  while i + 1 < sorted.length() {
+    let one = sorted[i]
+    let two = sorted[i + 1]
+    if one.key == two.key and ((one.facing < 0) != (two.facing < 0)) {
+      let p = d3_project(verts[one.lo], camera, shot.width, shot.height)
+      let q = d3_project(verts[one.hi], camera, shot.width, shot.height)
+      segs = segs.append("[" + f"{p.x.round()}" + "," + f"{p.y.round()}" + "," + f"{q.x.round()}" + "," + f"{q.y.round()}" + "]")
+    }
+    i = i + 1
+  }
+  return "[" + segs.join(",") + "]"
+}
+
+// Where each face is, and how big: the shapes come from the toon layer, the
+// place on screen comes from here, because this is the module that posed the
+// body. Only an anatomical rig has a head bone to hang a face on.
+fn c3_faces_2d(shot: C3Shot, frame: Number) -> Text {
+  let camera = c3_camera(shot, frame)
+  let key = c3_cam_at(shot, frame)
+  let near = camera.distance - 0.15
+  var out: Text[] = []
+  for place in shot.places {
+    let head = a3_index(place.actor.rig, "head")
+    if head >= 0 {
+      let poses = for b in 0 until place.actor.rig.bones.length() { c3_pose_for(place.tracks, b, frame + place.offset) }
+      let mats = m3_matrices(place.actor.rig, poses)
+      var n = 0
+      var mx = 0
+      var my = 0
+      var mz = 0
+      for part in place.actor.parts where part.bone == head {
+        for v in part.mesh.vertices {
+          let w = m3_apply(mats[head], v)
+          mx = mx + w.x
+          my = my + w.y
+          mz = mz + w.z
+          n = n + 1
+        }
+      }
+      if n > 0 {
+        let centre: D3Point = {x: mx / n, y: my / n, z: mz / n}
+        var reach = 0
+        for part in place.actor.parts where part.bone == head {
+          for v in part.mesh.vertices {
+            let w = m3_apply(mats[head], v)
+            let d = ((w.x - centre.x) * (w.x - centre.x) + (w.y - centre.y) * (w.y - centre.y) + (w.z - centre.z) * (w.z - centre.z)).sqrt()
+            if d > reach { reach = d }
+          }
+        }
+        let pos = c3_pos(place, frame, shot.frames)
+        let cy = place.yaw.cos()
+        let sy = place.yaw.sin()
+        let px = centre.x * place.scale
+        let py = centre.y * place.scale
+        let pz = centre.z * place.scale
+        let wx = pos.x + px * cy + pz * sy - shot.focus.x
+        let wz = pos.z - px * sy + pz * cy - shot.focus.z
+        let cam = m3_tilt({x: wx, y: pos.y + py - shot.focus.y, z: wz}, key.pitch)
+        let s = d3_project(cam, camera, shot.width, shot.height)
+        let k = camera.focal / (camera.distance - s.z).max(0.1)
+        let rpx = reach * place.scale * k
+        // a face seen from behind is not a face
+        let turn = (place.yaw + camera.yaw).abs()
+        if s.z < near and rpx > 4 and rpx < 900 and turn < 78 and s.x > -90 and s.x < shot.width + 90 and s.y > -90 and s.y < shot.height + 90 {
+          out = out.append("{\"x\":" + f"{s.x.round()}" + ",\"y\":" + f"{s.y.round()}" + ",\"r\":" + rpx.to_fixed(1) + ",\"shapes\":" + t3_face("focus") + "}")
+        }
+      }
+    }
+  }
+  return "[" + out.join(",") + "]"
+}
+
+// One frame as numbers: triangles with their shade, hue and opacity, and the
+// shadows to lay down first.
+fn c3_frame_polys(shot: C3Shot, frame: Number) -> Text {
+  let faces = c3_faces(shot, frame)
+  let polys = for f in faces {
+    "[" + f.a.x.round().to_text() + "," + f.a.y.round().to_text()
+    + "," + f.b.x.round().to_text() + "," + f.b.y.round().to_text()
+    + "," + f.c.x.round().to_text() + "," + f.c.y.round().to_text()
+    + "," + f.shade.to_text() + "," + f.hue.to_text() + "," + c3_alpha_pc(f) + "]"
+  }
+  // a world shot carries its own sky and its own air; a plate shot carries a
+  // photograph and nothing else
+  let sky = if shot.plate == "" { shot.sky } else { "" }
+  let dust = if shot.plate == "" { w3_dust(c3_camera(shot, frame), shot.width, shot.height, frame, 26, 5, 11) } else { "[]" }
+  let face_json = if shot.toon { c3_faces_2d(shot, frame) } else { "[]" }
+  let ink_style = t3_ink_style()
+  let ink_json = if shot.toon {
+    "{\"w\":" + ink_style.width.to_fixed(1) + ",\"c\":\"" + ink_style.colour + "\",\"segs\":" + c3_ink(shot, frame) + "}"
+  } else { "null" }
+  return "{\"plate\":\"" + shot.plate + "\",\"toon\":" + (if shot.toon { "true" } else { "false" }) + ",\"sky\":" + (if sky == "" { "null" } else { sky }) + ",\"dust\":" + dust   + ",\"faces\":" + face_json   + ",\"paint\":" + t3_paint() + ",\"ink\":" + ink_json
+    + ",\"rig\":" + (if shot.rig { c3_skeleton(shot, frame) } else { "null" }) + ",\"polys\":[" + polys.join(",") + "],\"shadows\":" + c3_shadows(shot, frame) + "}"
+}
+
+fn c3_alpha_pc(f: D3PaintedFace) -> Text { return (c3_alpha(f.depth) * 100).round().to_text() }
+
+fn c3_frames(film: C3Film) -> Number { return (for s in film.shots { s.frames }).sum() }
+
+fn c3_seconds(film: C3Film) -> Number { return (for s in film.shots { s.frames / s.fps }).sum() }
+
+fn c3_film_polys(film: C3Film) -> Text {
+  let first = film.shots[0]
+  let palette = palette_named(first.palette)
+  var frames = ""
+  for shot in film.shots {
+    for f in 0 until shot.frames {
+      frames = frames + (if frames == "" { "" } else { "," }) + c3_frame_polys(shot, f)
+    }
+  }
+  return "{\"width\":" + f"{first.width}" + ",\"height\":" + f"{first.height}" + ",\"fps\":" + f"{first.fps}"
+    + ",\"bg\":\"" + palette.bg + "\",\"hues\":[" + (for h in palette.hues { "\"" + h + "\"" }).join(",") + "]"
+    + ",\"toon\":" + (if first.toon { "true" } else { "false" }) + ",\"frames\":[" + frames + "]}"
+}
+
+fn c3_problems(shot: C3Shot) -> Text[] {
+  var problems: Text[] = []
+  if shot.places.is_empty() { problems = problems.append("a shot needs at least one figure on the field") }
+  if shot.camera.is_empty() { problems = problems.append("a shot needs a camera") }
+  if shot.frames < 2 { problems = problems.append("a shot needs at least two frames") }
+  if shot.fps < 1 or shot.fps > 60 { problems = problems.append("frame rate must be 1 to 60") }
+  if shot.width < 160 or shot.height < 120 { problems = problems.append("the canvas must be at least 160 by 120") }
+  if not palette_names().contains(shot.palette) { problems = problems.append("palette " + shot.palette + " is not one of " + palette_names().join(", ")) }
+  for place in shot.places {
+    let rig_problems = m3_rig_problems(place.actor.rig)
+    if not rig_problems.is_empty() { problems = problems.append(rig_problems[0]) }
+  }
+  return problems
+}
+
+fn c3_safe(t: Text) -> Text {
+  return t.replace("'", "").replace(":", " -").replace("\"", "").replace("\n", " ")
+}
+
+fn c3_lines(film: C3Film) -> Text {
+  var out = ""
+  var at = 0
+  for shot in film.shots {
+    let span = shot.frames / shot.fps
+    out = out + "drawtext=fontfile='C\\:/Windows/Fonts/segoeuib.ttf':text='" + c3_safe(shot.line)
+      + "':fontcolor=white:fontsize=30:borderw=2:bordercolor=black@0.6:x=(w-text_w)/2:y=h-50"
+      + ":enable='between(t," + (at + 0.25).to_fixed(2) + "," + (at + span - 0.3).to_fixed(2) + ")',"
+    at = at + span
+  }
+  return out
+}
+
+// A bash script that turns the sheet into pixels and the cues into sound: the
+// same film the numbers describe, with nothing drawn by hand in between.
+fn c3_render(film: C3Film, cues: SfxCue[], sheet: Text, name: Text) -> Text {
+  let first = film.shots[0]
+  let total = c3_seconds(film)
+  let plan = sfx_plan(cues, total, 1)
+  let frames_dir = name.replace(".mp4", "") + "-frames"
+  return "#!/usr/bin/env bash\n"
+    + "set -euo pipefail\n"
+    + "cd \"$(dirname \"$0\")\"\n"
+    + "python rasterize.py " + sheet + " " + frames_dir + "\n"
+    + "ffmpeg -y -framerate " + f"{first.fps}" + " -i " + frames_dir + "/f%04d.png" + plan.inputs
+    + " -filter_complex \"" + plan.filters + "\" -map 0:v -map \"[a]\""
+    + " -vf \"eq=contrast=1.06:saturation=1.10,vignette=PI/4.6,noise=alls=5:allf=t,"
+    + "drawbox=x=0:y=0:w=iw:h=62:color=black:t=fill,drawbox=x=0:y=ih-62:w=iw:h=62:color=black:t=fill,"
+    + c3_lines(film) + "fade=t=in:st=0:d=0.4,fade=t=out:st=" + (total - 0.5).max(0).to_fixed(2) + ":d=0.5\""
+    + " -t " + total.to_fixed(2)
+    + " -c:v libx264 -crf 20 -preset medium -maxrate 8M -bufsize 16M -pix_fmt yuv420p"
+    + " -c:a aac -b:a 160k -movflags +faststart " + name + "\n"
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a soldier carries a spear and a shield on its own bones" {
+  w = c3_warrior(3, 0, 1)
+  expect w.parts.length() == 10
+  expect m3_rig_problems(w.rig).is_empty()
+  expect w.parts[7].bone == 5 and w.parts[9].bone == 4
+  expect (for p in w.parts { p.mesh.faces.length() }).sum() == 120
+}
+
+test "two figures in one world are two bodies, not one" {
+  shot: C3Shot = {
+    places: [
+      c3_place(c3_warrior(3, 0, 1), c3_run_tracks(), {x: -1, y: 0, z: 0}, {x: -1, y: 0, z: 1}, 0, 1, 0, 1),
+      c3_place(c3_warrior(1, 2, 0), c3_run_tracks(), {x: 1, y: 0, z: 0}, {x: 1, y: 0, z: 1}, 0, 1, 4, 1)
+    ],
+    camera: [{frame: 0, yaw: 0, pitch: 6, distance: 9}],
+    frames: 8, fps: 24, palette: "chalk", width: 640, height: 360, plate: "art.jpg", sky: "", line: "x", focus: {x: 0, y: 0, z: 0}, toon: false, rig: false
+  }
+  expect c3_problems(shot).is_empty()
+  expect c3_world(shot, 0).vertices.length() == 160
+  expect c3_world(shot, 0).faces.length() == 240
+  // the two are in different places: the meshes are not the same mesh
+  expect c3_world(shot, 0).vertices[0] != c3_world(shot, 0).vertices[80]
+}
+
+test "a figure actually runs: its ankles are somewhere else two frames later" {
+  place = c3_place(c3_warrior(3, 0, 1), c3_run_tracks(), {x: 0, y: 0, z: -2}, {x: 0, y: 0, z: 1}, 0, 1, 0, 1)
+  shot: C3Shot = {places: [place], camera: [{frame: 0, yaw: 0, pitch: 4, distance: 8}], frames: 12, fps: 24, palette: "chalk", width: 320, height: 240, plate: "p.jpg", sky: "", line: "x", focus: {x: 0, y: 0, z: 0}, toon: false, rig: false}
+  first = c3_world(shot, 0).vertices
+  later = c3_world(shot, 6).vertices
+  expect first[50] != later[50]
+  expect (first[50].z - later[50].z).abs() > 0.2
+}
+
+test "a leap leaves the ground and lands back on it" {
+  place = c3_leap(c3_place(c3_warrior(3, 0, 1), c3_run_tracks(), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 1, 0, 1), 0.9)
+  low = c3_pos(place, 0, 12).y
+  mid = c3_pos(place, 6, 12).y
+  expect mid > low + 0.85
+  expect (c3_pos(place, 12, 12).y - low).abs() < 0.001
+  expect c3_lift(place, 0.25) > 0.6
+}
+
+test "a drop starts at its height and reaches the ground" {
+  place = c3_fall(c3_place(r3_rock(0.4, 5), c3_run_tracks(), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 2}, 0, 1, 0, 1), 3)
+  expect c3_pos(place, 0, 10).y == 3
+  expect c3_pos(place, 10, 10).y == 0
+  expect c3_pos(place, 5, 10).y < 2.5
+}
+
+test "the back rank fades and the front rank does not" {
+  expect c3_alpha(4) > 0.9
+  expect c3_alpha(-2) < 0.8
+  expect c3_alpha(-9) < 0.2
+  expect c3_alpha(-30) == 0.18
+}
+
+test "the outline is the segments where the mesh stops facing the camera" {
+  place = c3_place(m3_stage(m3_figure()), m3_walk_tracks(), {x: 0, y: 0, z: 2}, {x: 0, y: 0, z: 2}, 0, 1, 0, 1)
+  shot: C3Shot = {places: [place], camera: [{frame: 0, yaw: 0, pitch: 6, distance: 8}], frames: 4, fps: 24, palette: "chalk", width: 320, height: 240, plate: "", sky: "", line: "x", focus: {x: 0, y: 0, z: 0}, toon: true, rig: false}
+  ink = c3_ink(shot, 1)
+  expect ink.starts_with("[[")
+  expect ink.ends_with("]]")
+  // a body has many edges where it ends, and they are four numbers each
+  expect ink.split("],[").length() > 8
+  expect ink.split(",").length() > 30
+  frame = c3_frame_polys(shot, 1)
+  expect frame.contains("\"ink\":{\"w\":")
+  expect frame.contains("\"paint\":{\"eye\"")
+  // a film that is not toon is handed no line at all
+  flat = {..shot, toon: false, rig: false}
+  expect c3_frame_polys(flat, 1).contains("\"ink\":null")
+}
+
+test "a frame is polygons, shadows and the plate they stand on" {
+  place = c3_place(c3_warrior(3, 0, 1), c3_run_tracks(), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 0}, 0, 1, 0, 1)
+  shot: C3Shot = {places: [place], camera: [{frame: 0, yaw: 0, pitch: 4, distance: 8}], frames: 2, fps: 24, palette: "chalk", width: 320, height: 240, plate: "art/epic/05-clash.jpg", sky: "", line: "Hold.", focus: {x: 0, y: 0, z: 0}, toon: false, rig: false}
+  frame = c3_frame_polys(shot, 0)
+  expect frame.contains("\"plate\":\"art/epic/05-clash.jpg\"")
+  expect frame.contains("\"polys\":[[")
+  expect frame.contains("\"shadows\":[[")
+  film: C3Film = {title: "War", subtitle: "", shots: [shot]}
+  sheet = c3_film_polys(film)
+  expect sheet.contains("\"fps\":24")
+  expect sheet.contains("\"hues\":[")
+  expect c3_frames(film) == 2
+}
+
+test "the cut carries the plate, the cues and every line" {
+  shot: C3Shot = {
+    places: [c3_place(c3_warrior(3, 0, 1), c3_run_tracks(), {x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 1}, 0, 1, 0, 1)],
+    camera: [{frame: 0, yaw: 0, pitch: 4, distance: 8}],
+    frames: 12, fps: 24, palette: "chalk", width: 320, height: 240, plate: "art/epic/05-clash.jpg", sky: "", line: "Ash remembers.", focus: {x: 0, y: 0, z: 0}, toon: false, rig: false
+  }
+  film: C3Film = {title: "War", subtitle: "", shots: [shot]}
+  script = c3_render(film, [sfx_cue(0.5, "clash", 1), sfx_cue(0.9, "shing", 0.4)], "battle.json", "battle.mp4")
+  expect script.contains("python rasterize.py battle.json battle-frames")
+  expect c3_render(film, [], "leap.json", "leap.mp4").contains("rasterize.py leap.json leap-frames")
+  expect script.contains("adelay=500:all=1")
+  expect script.contains("-map \"[a]\"")
+  expect script.contains("drawtext")
+  expect script.contains("Ash remembers.")
+  expect script.contains("faststart battle.mp4")
+  expect c3_seconds(film) == 0.5
+}

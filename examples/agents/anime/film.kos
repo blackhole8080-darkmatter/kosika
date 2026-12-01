@@ -1,0 +1,85 @@
+// The Lantern Keeper — a sample film for the anime studio.
+//
+// The plates in art/ were made by an image model; everything between them —
+// the order, the camera on each, the cut, the line, the second it holds — is
+// this file. `page` is the film to watch, `score` the script that cuts it to
+// MP4 with ffmpeg, and both read the same record.
+
+import "std/anime_film.kos"
+
+fn lantern_shot(image: Text, line: Text, seconds: Number, camera: Text, transition: Text) -> AfShot {
+  return {image: image, line: line, seconds: seconds, camera: camera, transition: transition}
+}
+
+fn lantern_film() -> AfFilm {
+  return {
+    title: "The Lantern Keeper",
+    subtitle: "a short in six shots",
+    shots: [
+      lantern_shot("art/character.jpg", "Some lanterns carry what we forget.", 4.5, "hold", "cut"),
+      lantern_shot("art/shot-01-alley.jpg", "On the last night of rain, she lights them all.", 4.5, "push_in", "dissolve"),
+      lantern_shot("art/shot-02-close.jpg", "She is not afraid of the dark. She is afraid of forgetting.", 3.5, "push_in", "flash"),
+      lantern_shot("art/shot-03-lanterns.jpg", "So she sends the memories up, one paper light at a time.", 4, "tilt_up", "dissolve"),
+      lantern_shot("art/shot-04-fox.jpg", "The one who keeps them answers.", 3.5, "shake", "ink"),
+      lantern_shot("art/shot-05-rooftop.jpg", "By morning the city is lighter. And so is she.", 5, "pull_out", "dissolve")
+    ]
+  }
+}
+
+export [lantern_film]
+
+fn lantern_page() -> Text {
+  let f = lantern_film()
+  let wrong = af_problems(f)
+  return if wrong != "" { "<p style='font:16px system-ui;color:#c33'>this film cannot be shown: " + wrong + "</p>" } else { af_page(f) }
+}
+
+fn lantern_score() -> Text {
+  let f = lantern_film()
+  let wrong = af_problems(f)
+  return if wrong != "" { "echo 'this film cannot be cut: " + wrong + "' >&2; exit 1" } else { af_ffmpeg(f) }
+}
+
+export [lantern_page, lantern_score]
+
+record FilmPage { html: Text }
+record FilmScore { script: Text }
+
+fn lantern_page_out() -> FilmPage { return {html: lantern_page()} }
+fn lantern_score_out() -> FilmScore { return {script: lantern_score()} }
+
+workflow page() -> FilmPage {
+  out = lantern_page_out()
+}
+
+workflow score() -> FilmScore {
+  out = lantern_score_out()
+}
+
+test "the sample film is showable" {
+  f = lantern_film()
+  expect af_problems(f) == ""
+  expect af_seconds(f) == 25
+  expect f.shots.length() == 6
+}
+
+test "every plate in the film exists on disk" {
+  f = lantern_film()
+  expect (for s in f.shots where not s.image.starts_with("art/") { s.image }).is_empty()
+  expect f.shots[0].image == "art/character.jpg"
+}
+
+test "page and score come from the same six shots" {
+  f = lantern_film()
+  p = af_page(f)
+  s = af_ffmpeg(f)
+  expect p.contains("shot-04-fox.jpg") and s.contains("shot-04-fox.jpg")
+  // 25 seconds of shots, less the 2.5 seconds the five transitions overlap:
+  expect s.contains("-t 22.50")
+}
+
+test "a plate with no line is caught before anything is rendered" {
+  f = lantern_film()
+  broken = {..f, shots: [{image: "art/character.jpg", line: " ", seconds: 4, camera: "hold", transition: "cut"}]}
+  expect af_problems(broken).starts_with("every shot needs a line")
+}

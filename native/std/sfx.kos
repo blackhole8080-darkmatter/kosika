@@ -1,0 +1,129 @@
+// Kosika Sound: the film you hear.
+//
+// A picture without sound is a diagram that moves. This module is the other
+// half of a shot: a cue is a time, a kind of noise and a gain, and the plan is
+// the ffmpeg graph that puts every cue where it belongs over a continuous bed
+// of wind and distant war.
+//
+// Nothing here ships a wav file. Every sound is made by the same ffmpeg that
+// makes the video: a hit is a sine whose pitch falls as it decays, steel is
+// three high sines dying at different rates, a horn is two sines with their
+// amplitude breathing, an army is brown noise with a slow tremolo. That keeps
+// a film reproducible — the script is the sound.
+//
+// Every name starts with Sfx or sfx_, because all Kosika modules share one
+// namespace.
+
+export [SfxCue, SfxPlan, sfx_kinds, sfx_length, sfx_source, sfx_shape, sfx_plan, sfx_cue]
+
+record SfxCue { at: Number kind: Text gain: Number }
+
+// The audio half of an ffmpeg command: inputs to append after the picture,
+// filters that end in the label [a], and how long the bed runs.
+record SfxPlan { inputs: Text filters: Text total: Number }
+
+fn sfx_kinds() -> Text[] { return ["boom", "shing", "whoosh", "horn", "roar", "clash"] }
+
+fn sfx_cue(at: Number, kind: Text, gain: Number) -> SfxCue { return {at: at, kind: kind, gain: gain} }
+
+fn sfx_length(kind: Text) -> Number {
+  if kind == "boom" { return 1.4 }
+  if kind == "shing" { return 0.7 }
+  if kind == "whoosh" { return 0.45 }
+  if kind == "horn" { return 2.8 }
+  if kind == "roar" { return 3.2 }
+  if kind == "clash" { return 1.0 }
+  return 0.5
+}
+
+// The raw sound, before it is shaped. A falling pitch is what makes a hit feel
+// like weight arriving; a fixed pitch reads as a beep.
+fn sfx_source(kind: Text) -> Text {
+  if kind == "boom" { return "aevalsrc='0.95*sin(2*PI*(52+90*exp(-9*t))*t)*exp(-3.2*t)':s=48000:d=1.4" }
+  if kind == "shing" { return "aevalsrc='0.30*sin(2*PI*2350*t)*exp(-7*t)+0.22*sin(2*PI*3120*t)*exp(-10*t)+0.18*sin(2*PI*1780*t)*exp(-5*t)':s=48000:d=0.7" }
+  if kind == "whoosh" { return "anoisesrc=color=pink:amplitude=0.55:sample_rate=48000:d=0.45" }
+  if kind == "horn" { return "aevalsrc='0.30*sin(2*PI*98*t)*(0.55+0.45*sin(2*PI*5.5*t))+0.18*sin(2*PI*147*t)*(0.55+0.45*sin(2*PI*5.5*t))':s=48000:d=2.8" }
+  if kind == "roar" { return "anoisesrc=color=brown:amplitude=0.9:sample_rate=48000:d=3.2" }
+  if kind == "clash" { return "anoisesrc=color=pink:amplitude=0.95:sample_rate=48000:d=1.0" }
+  return "anoisesrc=color=pink:amplitude=0.4:sample_rate=48000:d=0.5"
+}
+
+// Where each sound sits in the spectrum, and how it gets out of the way.
+fn sfx_shape(kind: Text) -> Text {
+  if kind == "boom" { return "lowpass=f=220,afade=t=out:st=0.04:d=1.3:curve=exp" }
+  if kind == "shing" { return "highpass=f=600,aecho=0.7:0.5:38|61:0.30|0.22,afade=t=out:st=0.18:d=0.5" }
+  if kind == "whoosh" { return "highpass=f=420,lowpass=f=5200,afade=t=in:st=0:d=0.14,afade=t=out:st=0.14:d=0.3" }
+  if kind == "horn" { return "lowpass=f=1800,aecho=0.6:0.4:120:0.28,afade=t=in:st=0:d=0.35,afade=t=out:st=2.1:d=0.7" }
+  if kind == "roar" { return "highpass=f=150,lowpass=f=1300,tremolo=f=5.5:d=0.5,afade=t=in:st=0:d=0.6,afade=t=out:st=2.4:d=0.8" }
+  if kind == "clash" { return "lowpass=f=3400,afade=t=in:st=0:d=0.005,afade=t=out:st=0.05:d=0.85:curve=exp" }
+  return "afade=t=out:st=0:d=0.4"
+}
+
+// The whole score as one plan. `first` is the ffmpeg input index the first cue
+// will get, because the picture already took 0.
+fn sfx_plan(cues: SfxCue[], total: Number, first: Number) -> SfxPlan {
+  var inputs = ""
+  var filters = ""
+  var labels: Text[] = []
+  var i = 0
+  for cue in cues {
+    let idx = first + i
+    inputs = inputs + " -f lavfi -t " + sfx_length(cue.kind).to_fixed(2) + " -i \"" + sfx_source(cue.kind) + "\""
+    filters = filters + "[" + f"{idx}" + ":a]" + sfx_shape(cue.kind)
+      + ",volume=" + cue.gain.to_fixed(2) + ",adelay=" + (cue.at * 1000).round().to_text() + ":all=1[s" + f"{i}" + "];"
+    labels = labels.append("[s" + f"{i}" + "]")
+    i = i + 1
+  }
+  let bed = first + cues.length()
+  inputs = inputs + " -f lavfi -t " + total.to_fixed(2) + " -i \"anoisesrc=color=brown:amplitude=0.42:sample_rate=48000\""
+  filters = filters + "[" + f"{bed}" + ":a]highpass=f=90,lowpass=f=760,tremolo=f=0.22:d=0.45,volume=0.30,"
+    + "afade=t=in:st=0:d=1.2,afade=t=out:st=" + (total - 1.6).max(0).to_fixed(2) + ":d=1.6[bed];"
+  let mix = if labels.is_empty() {
+    "[bed]anull[a]"
+  } else {
+    // gains are set per cue against a quiet bed, so the mix needs a makeup
+    // stage before the limiter or the whole score lands at -29 dB
+    "[bed]" + labels.join("") + "amix=inputs=" + f"{labels.length() + 1}" + ":duration=first:dropout_transition=0,volume=2.6,alimiter=limit=0.95[a]"
+  }
+  return {inputs: inputs, filters: filters + mix, total: total}
+}
+
+// ------------------------------------------------------------------ tests
+
+test "every kind of cue has a source and a shape" {
+  expect sfx_kinds().length() == 6
+  expect (for kind in sfx_kinds() where not sfx_source(kind).contains("48000") { kind }).is_empty()
+  expect (for kind in sfx_kinds() { sfx_length(kind) }).sum() > 5
+  expect (for kind in sfx_kinds() where not sfx_shape(kind).contains("fade") { kind }).is_empty()
+  expect sfx_kinds().contains("shing")
+}
+
+test "a cue is placed at its own millisecond and nothing else moves" {
+  cues: SfxCue[] = [sfx_cue(1.5, "boom", 0.9), sfx_cue(4.25, "shing", 0.5)]
+  plan = sfx_plan(cues, 6, 1)
+  expect plan.filters.contains("adelay=1500:all=1[s0]")
+  expect plan.filters.contains("adelay=4250:all=1[s1]")
+  expect plan.filters.contains("amix=inputs=3")
+  expect plan.filters.contains("[bed]")
+  expect plan.filters.ends_with("[a]")
+  expect plan.total == 6
+}
+
+test "the plan asks for one input per cue and one bed after them" {
+  plan = sfx_plan([sfx_cue(0, "horn", 0.6)], 8, 2)
+  expect plan.inputs.contains("[2:a]") == false
+  expect plan.inputs.contains("sine") or plan.inputs.contains("aevalsrc")
+  expect plan.inputs.contains("anoisesrc=color=brown")
+  // no cues at all is still a bed the length of the film, and the bed is the
+  // first input there: a plan that assumed a cue would index past its inputs
+  other = sfx_plan([], 8, 1)
+  expect other.filters.contains("[bed]anull[a]")
+  expect other.filters.contains("[1:a]")
+}
+
+test "the bed runs the whole film even when the cues stop early" {
+  plan = sfx_plan([sfx_cue(0.2, "clash", 1)], 12, 1)
+  expect plan.filters.contains("afade=t=out:st=10.40:d=1.6[bed]")
+  expect plan.filters.contains("amix=inputs=2")
+  expect plan.filters.contains("volume=1.00")
+}

@@ -1,0 +1,724 @@
+// Kosika Character: a body worth looking at.
+//
+// anatomy3d builds the skeleton and clothes it in boxes. A box is honest — it
+// shows that a part is bound to a bone — but a box is not a body, and a film
+// shot through it reads as a diagram. This module keeps the skeleton and
+// replaces the boxes with lofts: rings of points stacked along a bone, with the
+// radius changing ring by ring, so a thigh is thick at the hip and thin at the
+// knee and the flat faces between rings catch the lamp the way a drawn solid
+// does.
+//
+// Three rules make it stay animatable:
+//
+//   the skeleton is not new   `ch_figure` wears exactly `a3_body`'s rig, and
+//                             `ch_soldier` exactly `m3_figure`'s, so every
+//                             track ever written for those joints — the walk,
+//                             the dance, moves3d, a recorded take — plays these
+//                             figures with no new animation code, and any
+//                             design that drives M3Track will drive them too
+//   the rings are the rig's   every height is a joint pivot (hip, waist, chest,
+//                             knee, elbow, wrist), so a build's proportions
+//                             carry through instead of being retyped
+//   the parts are bound      every shell names the bone that moves it, and a
+//                             shell that names nothing is a bug the tests catch
+//
+// Every name here starts with ch_ or Ch, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/designs_3d.kos"
+import "std/rig3d.kos"
+import "std/anatomy3d.kos"
+import "std/moves3d.kos"
+
+export [ChRing, ChSheet, ch_ring, ch_tube, ch_limb, ch_figure, ch_soldier, ch_sheet_problems, ch_plain, ch_lean, ch_athletic, ch_base, ch_design]
+
+// One ring of a loft: a height, an ellipse in the horizontal plane, and where
+// that ellipse sits. A limb is rings with the same centre and shrinking radii;
+// a torso is rings whose centre and width both move.
+record ChRing { y: Number rx: Number rz: Number cx: Number cz: Number }
+
+fn ch_ring(y: Number, rx: Number, rz: Number, cx: Number, cz: Number) -> ChRing {
+  return {y: y, rx: rx, rz: rz, cx: cx, cz: cz}
+}
+
+// A loft: `sides` points per ring, a band of quads between each pair of rings.
+// No caps — every tube ends either inside another shell or on a last ring small
+// enough to close it, which is cheaper than a cap nobody sees.
+fn ch_tube(rings: ChRing[], sides: Number, hue: Number) -> D3Mesh {
+  let n = rings.length()
+  var verts: D3Point[] = []
+  var faces: D3Face[] = []
+  for i in 0 until n {
+    let r = rings[i]
+    for k in 0 until sides {
+      let a = 360 / sides * k
+      verts = verts.append({x: r.cx + r.rx * a.cos(), y: r.y, z: r.cz + r.rz * a.sin()})
+    }
+  }
+  for i in 0 until n - 1 {
+    for k in 0 until sides {
+      let k2 = (k + 1) % sides
+      let a = i * sides + k
+      let b = i * sides + k2
+      let c = (i + 1) * sides + k2
+      let d = (i + 1) * sides + k
+      // wound so the normal points out: the studio shades by facing, not by culling
+      faces = faces.append({a: a, b: c, c: b, hue: hue})
+      faces = faces.append({a: a, b: d, c: c, hue: hue})
+    }
+  }
+  return {vertices: verts, faces: faces}
+}
+
+fn ch_moved(mesh: D3Mesh, x: Number, y: Number, z: Number) -> D3Mesh {
+  return {vertices: for v in mesh.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: mesh.faces}
+}
+
+fn ch_part(rig: M3Rig, bone: Text, mesh: D3Mesh) -> M3Part {
+  return {bone: a3_index(rig, bone), mesh: mesh}
+}
+
+// A limb: a tube between two joints, tapering from one radius to the other.
+// Four rings, because three make a cone and the middle one lets a calf or a
+// forearm thicken before it narrows.
+// A limb: four rings between two joints, tapering from one radius to the other.
+// `swell` thickens the middle ring, which is where a calf and a forearm put their
+// muscle; `mix` adds the crossing term that keeps the middle ring from sagging
+// when the two ends differ a lot. Both are numbers a design supplies — the hero
+// asks for no swell and a 0.12 mix, which is exactly what this build did before
+// the sheet existed.
+fn ch_limb(bone: Number, x: Number, yTop: Number, yBottom: Number, rTop: Number, rBottom: Number, sides: Number, hue: Number, swell: Number, mix: Number) -> M3Part {
+  let mid = rTop + (rBottom - rTop) * 0.55 + (rTop - rBottom).abs() * mix
+  let thick = mid * (1 + swell * 0.045)
+  let low = rBottom + (mid - rBottom) * 0.35
+  return {bone: bone, mesh: ch_tube([
+    ch_ring(yTop, rTop, rTop * 0.92, x, 0),
+    ch_ring(yTop + (yBottom - yTop) * 0.38, thick, thick * 0.92, x, 0),
+    ch_ring(yTop + (yBottom - yTop) * 0.74, low, low * 0.92, x, 0),
+    ch_ring(yBottom, rBottom, rBottom * 0.92, x, 0)
+  ], sides, hue)}
+}
+
+// A shell for the torso: rings from the bottom up to the top, wide at the
+// shoulders and the seat, narrow at the waist. This is the part that makes a
+// figure read as a person from the back, where no face helps.
+fn ch_torso(rig: M3Rig, bone: Text, base: Number, top: Number, widths: Number[], sides: Number, hue: Number) -> M3Part {
+  let denom = (widths.length() - 1).max(1)
+  var rings: ChRing[] = []
+  for i in 0 until widths.length() {
+    let t = i / denom
+    rings = rings.append(ch_ring(base + (top - base) * t, widths[i], widths[i] * 0.55, 0, 0))
+  }
+  return {bone: a3_index(rig, bone), mesh: ch_tube(rings, sides, hue)}
+}
+
+// The head: a skull with a jaw, two eyes, and — when `hair` is a hue — the hair
+// over it. A hue of -1 is a bald base: a design that has not been drawn yet
+// still needs a face, because the face is the one part an animator judges a
+// motion against.
+fn ch_head(rig: M3Rig, h: Number, s: Number, skin: Number, hair: Number, eye: Number) -> M3Part[] {
+  let skull = ch_tube([
+    ch_ring(h + 0.020 * s, 0.052 * s, 0.058 * s, 0, 0.004),
+    ch_ring(h + 0.062 * s, 0.076 * s, 0.082 * s, 0, 0),
+    ch_ring(h + 0.125 * s, 0.092 * s, 0.096 * s, 0, -0.004),
+    ch_ring(h + 0.200 * s, 0.093 * s, 0.098 * s, 0, -0.008),
+    ch_ring(h + 0.262 * s, 0.066 * s, 0.070 * s, 0, -0.012),
+    ch_ring(h + 0.292 * s, 0.012 * s, 0.012 * s, 0, -0.012)
+  ], 10, skin)
+  // the cap sits on the crown, above the brow: hair that covers the eyes is a
+  // helmet, and a face nobody can see is a head nobody reads
+  let cap = ch_tube([
+    ch_ring(h + 0.196 * s, 0.100 * s, 0.105 * s, 0, -0.008),
+    ch_ring(h + 0.246 * s, 0.092 * s, 0.097 * s, 0, -0.012),
+    ch_ring(h + 0.286 * s, 0.066 * s, 0.070 * s, 0, -0.014),
+    ch_ring(h + 0.308 * s, 0.014 * s, 0.014 * s, 0, -0.014)
+  ], 10, hair)
+  // and a fall down the nape, so the head is not bald from behind
+  let fall = ch_tube([
+    ch_ring(h + 0.235 * s, 0.078 * s, 0.050 * s, 0, -0.058),
+    ch_ring(h + 0.160 * s, 0.082 * s, 0.052 * s, 0, -0.062),
+    ch_ring(h + 0.080 * s, 0.070 * s, 0.044 * s, 0, -0.058),
+    ch_ring(h + 0.030 * s, 0.050 * s, 0.032 * s, 0, -0.052)
+  ], 8, hair)
+  // a fringe over the hairline: it stops above the brow, and the sweep is what
+  // reads as hair rather than as a helmet edge
+  let fringe = ch_tube([
+    ch_ring(h + 0.244 * s, 0.034 * s, 0.022 * s, 0.010, 0.072),
+    ch_ring(h + 0.228 * s, 0.040 * s, 0.024 * s, 0.024, 0.078),
+    ch_ring(h + 0.212 * s, 0.034 * s, 0.020 * s, 0.042, 0.078),
+    ch_ring(h + 0.198 * s, 0.018 * s, 0.011 * s, 0.056, 0.072)
+  ], 8, hair)
+  // a lock either side of the face, in front of the ears, so the silhouette is
+  // hair falling and not a ball with a cap on it
+  let lock = ch_tube([
+    ch_ring(h + 0.246 * s, 0.024 * s, 0.023 * s, 0.074 * s, 0.028),
+    ch_ring(h + 0.196 * s, 0.026 * s, 0.025 * s, 0.082 * s, 0.040),
+    ch_ring(h + 0.142 * s, 0.021 * s, 0.021 * s, 0.085 * s, 0.046),
+    ch_ring(h + 0.108 * s, 0.011 * s, 0.010 * s, 0.083 * s, 0.044)
+  ], 6, hair)
+  let ear = ch_tube([
+    ch_ring(h + 0.172 * s, 0.010 * s, 0.018 * s, 0.086 * s, -0.008),
+    ch_ring(h + 0.152 * s, 0.015 * s, 0.024 * s, 0.094 * s, -0.004),
+    ch_ring(h + 0.128 * s, 0.009 * s, 0.016 * s, 0.088 * s, 0.000)
+  ], 6, skin)
+  // the nose is the one feature that makes a profile a face; it reaches about
+  // three centimetres past the brow and no further
+  let nose = ch_tube([
+    ch_ring(h + 0.158 * s, 0.008 * s, 0.009 * s, 0, 0.088),
+    ch_ring(h + 0.138 * s, 0.011 * s, 0.012 * s, 0, 0.096),
+    ch_ring(h + 0.120 * s, 0.016 * s, 0.015 * s, 0, 0.096),
+    ch_ring(h + 0.112 * s, 0.019 * s, 0.012 * s, 0, 0.090)
+  ], 6, skin)
+  let eyeMesh = m3_box(0.034 * s, 0.016 * s, 0.006, eye)
+  let brow = m3_box(0.030 * s, 0.005 * s, 0.008, hair)
+  let mouth = m3_box(0.030 * s, 0.006 * s, 0.006, hair)
+  let head = a3_index(rig, "head")
+  // the face is the base: skull, ears, nose, eyes, brows, mouth. A bald sheet
+  // stops here, which is what makes a blockout look like an element figure and
+  // not like a person who has been shaved.
+  var face: M3Part[] = [
+    {bone: head, mesh: skull},
+    {bone: head, mesh: ear},
+    {bone: head, mesh: ch_mirror(ear)},
+    {bone: head, mesh: nose},
+    {bone: head, mesh: ch_moved(eyeMesh, 0.034 * s, h + 0.150 * s, 0.092 * s)},
+    {bone: head, mesh: ch_moved(eyeMesh, -0.034 * s, h + 0.150 * s, 0.092 * s)},
+    {bone: head, mesh: ch_moved(brow, 0.034 * s, h + 0.178 * s, 0.088 * s)},
+    {bone: head, mesh: ch_moved(brow, -0.034 * s, h + 0.178 * s, 0.088 * s)},
+    {bone: head, mesh: ch_moved(mouth, 0, h + 0.082 * s, 0.084 * s)}
+  ]
+  if hair < 0 { return face }
+  return face.concat([
+    {bone: head, mesh: cap},
+    {bone: head, mesh: fall},
+    {bone: head, mesh: fringe},
+    {bone: head, mesh: lock},
+    {bone: head, mesh: ch_mirror(lock)}
+  ])
+}
+
+// A shell mirrored across the centre line. The x is negated and the winding is
+// reversed with it, so the copy lights from the same side as the original
+// instead of turning inside out.
+fn ch_mirror(mesh: D3Mesh) -> D3Mesh {
+  return {vertices: for v in mesh.vertices { {x: -v.x, y: v.y, z: v.z} }, faces: for f in mesh.faces { {a: f.a, b: f.c, c: f.b, hue: f.hue} }}
+}
+
+// A hand at the distance this body is now filmed from. A box palm reads as a
+// mitten the moment a shot comes close, so this is a palm lofted from the wrist
+// to the knuckles, three fingers of two tapered joints each, and a thumb across
+// the fingers — every piece bound to the joint that bends it, so a wave closes
+// and a fist curls without a new mesh.
+fn ch_hand(rig: M3Rig, side: Text, sign: Number, sx: Number, wristY: Number, w: Number, skin: Number) -> M3Part[] {
+  let hand = a3_index(rig, "hand_" + side)
+  var parts: M3Part[] = [{bone: hand, mesh: ch_tube([
+    ch_ring(wristY - 0.004, 0.030 * w, 0.019 * w, sx, 0.002),
+    ch_ring(wristY - 0.026, 0.040 * w, 0.023 * w, sx, 0.004),
+    ch_ring(wristY - 0.058, 0.044 * w, 0.023 * w, sx, 0.003),
+    ch_ring(wristY - 0.076, 0.040 * w, 0.019 * w, sx, 0.002)
+  ], 8, skin)}]
+  // the thumb leaves the palm at its inner edge, where a real one does
+  parts = parts.append({bone: hand, mesh: ch_tube([
+    ch_ring(wristY - 0.018, 0.014 * w, 0.011 * w, sx - sign * 0.030 * w, 0.006),
+    ch_ring(wristY - 0.046, 0.012 * w, 0.010 * w, sx - sign * 0.045 * w, 0.010),
+    ch_ring(wristY - 0.064, 0.008 * w, 0.007 * w, sx - sign * 0.051 * w, 0.012)
+  ], 6, skin)})
+  for f in 0 until 3 {
+    let a = "finger" + (f + 1).to_text() + "a_" + side
+    let b = "finger" + (f + 1).to_text() + "b_" + side
+    let ax = rig.bones[a3_index(rig, a)].pivot.x
+    let ay = rig.bones[a3_index(rig, a)].pivot.y
+    let by = rig.bones[a3_index(rig, b)].pivot.y
+    // the knuckle segment, then the finger from the last joint — the ring at
+    // the joint is shared in size, so a curl does not tear the tube open
+    // the two segments meet at the knuckle, so a curl cannot open a gap, and
+    // the tip closes blunt: a hand at arm's length is fingers, not claws
+    parts = parts.append({bone: a3_index(rig, a), mesh: ch_tube([
+      ch_ring(ay - 0.010, 0.0150 * w, 0.0126 * w, ax, 0.002),
+      ch_ring(ay - 0.042, 0.0142 * w, 0.0120 * w, ax, 0.004),
+      ch_ring(by + 0.004, 0.0130 * w, 0.0110 * w, ax, 0.006)
+    ], 6, skin)})
+    parts = parts.append({bone: a3_index(rig, b), mesh: ch_tube([
+      ch_ring(by + 0.004, 0.0126 * w, 0.0106 * w, ax, 0.006),
+      ch_ring(by - 0.010, 0.0118 * w, 0.0100 * w, ax, 0.008),
+      ch_ring(by - 0.026, 0.0092 * w, 0.0082 * w, ax, 0.008)
+    ], 6, skin)})
+  }
+  return parts
+}
+
+// One side of a hero: shoulder, arm, hand, fingers, thigh, shin, boot, foot.
+// `sign` is 1 for the left and -1 for the right, and the joints come from the
+// rig rather than from a copy of the numbers, so a wider build has wider arms.
+fn ch_side(rig: M3Rig, build: R3Build, side: Text, sign: Number, skin: Number, cloth: Number, metal: Number) -> M3Part[] {
+  let w = build.wide
+  let hipY = rig.bones[1].pivot.y
+  let shoulderY = rig.bones[7].pivot.y
+  let elbowY = rig.bones[8].pivot.y
+  let wristY = rig.bones[9].pivot.y
+  let kneeY = rig.bones[27].pivot.y
+  let ankleY = rig.bones[28].pivot.y
+  let sx = rig.bones[7].pivot.x * sign
+  let lx = rig.bones[26].pivot.x * sign
+  var parts: M3Part[] = []
+  // a deltoid that tapers into the arm, instead of a ball hung on the shoulder
+  parts = parts.append({bone: a3_index(rig, "shoulder_" + side), mesh: ch_tube([
+    ch_ring(shoulderY + 0.045, 0.036 * w, 0.036 * w, sx * 0.90, 0),
+    ch_ring(shoulderY + 0.012, 0.058 * w, 0.056 * w, sx * 0.97, 0),
+    ch_ring(shoulderY - 0.024, 0.062 * w, 0.058 * w, sx, 0),
+    ch_ring(shoulderY - 0.060, 0.048 * w, 0.046 * w, sx * 0.99, 0)
+  ], 8, cloth)})
+  parts = parts.append(ch_limb(a3_index(rig, "upperarm_" + side), sx, shoulderY - 0.010, elbowY, 0.052 * w, 0.040 * w, 8, skin, 0, 0.12))
+  parts = parts.append(ch_limb(a3_index(rig, "forearm_" + side), sx, elbowY, wristY, 0.040 * w, 0.028 * w, 8, skin, 0, 0.12))
+  parts = parts.concat(ch_hand(rig, side, sign, sx, wristY, w, skin))
+  parts = parts.append(ch_limb(a3_index(rig, "thigh_" + side), lx, hipY - 0.010, kneeY, 0.086 * w, 0.058 * w, 10, cloth, 0, 0.12))
+  parts = parts.append(ch_limb(a3_index(rig, "shin_" + side), lx, kneeY, ankleY - 0.010, 0.056 * w, 0.034 * w, 10, skin, 0, 0.12))
+  parts = parts.append({bone: a3_index(rig, "shin_" + side), mesh: ch_tube([
+    ch_ring(kneeY - (kneeY - ankleY) * 0.42, 0.052 * w, 0.052 * w, lx, 0),
+    ch_ring(ankleY + 0.010, 0.042 * w, 0.044 * w, lx, 0.004),
+    ch_ring(ankleY - 0.020, 0.036 * w, 0.038 * w, lx, 0.006)
+  ], 10, metal)})
+  parts = parts.append({bone: a3_index(rig, "foot_" + side), mesh: ch_tube([
+    ch_ring(ankleY - 0.010, 0.040 * w, 0.044 * w, lx, 0.010),
+    ch_ring(ankleY - 0.040, 0.044 * w, 0.080 * w, lx, 0.045),
+    ch_ring(ankleY - 0.062, 0.038 * w, 0.072 * w, lx, 0.060)
+  ], 10, metal)})
+  return parts
+}
+
+// The hero: thirty-two joints, a torso in three shells, limbs that narrow, a
+// jaw, hair, a belt, boots. Every part is `a3_body`'s skeleton with better
+// geometry, which is the whole point: the motions do not know it changed.
+fn ch_figure(build: R3Build, skin: Number, hair: Number, cloth: Number, boot: Number) -> M3Actor {
+  let rig = a3_body(build).rig
+  let w = build.wide
+  let metal = boot
+  let hipY = rig.bones[1].pivot.y
+  let waistY = rig.bones[2].pivot.y
+  let chestY = rig.bones[3].pivot.y
+  let neckY = rig.bones[4].pivot.y
+  let headY = rig.bones[5].pivot.y
+  var parts: M3Part[] = []
+  parts = parts.append(ch_torso(rig, "hips", hipY - 0.115 * build.tall, waistY - 0.030, [0.150 * w, 0.170 * w, 0.163 * w], 10, cloth))
+  parts = parts.append(ch_torso(rig, "waist", waistY - 0.045, chestY - 0.020, [0.148 * w, 0.140 * w, 0.152 * w], 10, skin))
+  parts = parts.append(ch_torso(rig, "chest", chestY - 0.035, neckY - 0.020, [0.152 * w, 0.176 * w, 0.198 * w, 0.196 * w, 0.120 * w], 10, skin))
+  parts = parts.append(ch_limb(a3_index(rig, "neck"), 0, neckY + 0.010, headY + 0.020, 0.058 * w, 0.052 * w, 8, skin, 0, 0.12))
+  parts = parts.concat(ch_head(rig, headY, build.head, skin, hair, 4))
+  parts = parts.concat(ch_side(rig, build, "l", 1, skin, cloth, metal))
+  parts = parts.concat(ch_side(rig, build, "r", -1, skin, cloth, metal))
+  // a belt and a collar, because a silhouette needs a horizontal line in it
+  parts = parts.append({bone: a3_index(rig, "hips"), mesh: ch_tube([
+    ch_ring(waistY - 0.020, 0.172 * w, 0.100 * w, 0, 0),
+    ch_ring(waistY + 0.012, 0.168 * w, 0.097 * w, 0, 0)
+  ], 10, metal)})
+  parts = parts.append({bone: a3_index(rig, "chest"), mesh: ch_tube([
+    ch_ring(neckY - 0.045, 0.078 * w, 0.070 * w, 0, 0),
+    ch_ring(neckY - 0.005, 0.070 * w, 0.064 * w, 0, 0)
+  ], 10, cloth)})
+  return {rig: rig, parts: parts}
+}
+
+// ---------------------------------------------------------------- designs
+//
+// Blender's order is rig, then block out, then design. Kosika had the first two
+// and skipped the third: `ch_figure` chose the silhouette inside the same
+// function that laid the rings, so a different look meant a different body. This
+// is the missing step.
+//
+// A sheet is numbers, not geometry: how wide the chest is, how narrow the waist,
+// how much a limb tapers, where the muscle sits, whether there is hair, fingers,
+// a belt, and which hues to paint them. `ch_base` is `ch_design` with the sheet
+// at rest - one builder, so the rings are the same rings and a design is a
+// reshaping rather than a second body - and a designed figure is that base with
+// the radii moved and the parts a design adds. Nothing in a sheet touches a
+// joint or a pivot, so every motion written for the skeleton plays either body:
+// block the cut out on element figures, judge the timing, then dress the figure
+// that earned it.
+record ChSheet {
+  wide: Number
+  chest: Number
+  waist: Number
+  seat: Number
+  taper: Number
+  bulge: Number
+  mix: Number
+  hair: Number
+  fingers: Number
+  trim: Number
+  skin: Number
+  cloth: Number
+  metal: Number
+}
+
+// At rest: no hair, no fingers, no belt. A face, a chest, arms, legs, knees -
+// the element figure a motion is judged on.
+fn ch_plain() -> ChSheet {
+  return {wide: 1, chest: 1, waist: 1, seat: 1, taper: 0.42, bulge: 0, mix: 0, hair: -1, fingers: 0, trim: 0, skin: 3, cloth: 0, metal: 4}
+}
+
+fn ch_lean() -> ChSheet {
+  return {wide: 0.92, chest: 1.02, waist: 0.80, seat: 0.96, taper: 0.50, bulge: 1.4, mix: 0.08, hair: 4, fingers: 1, trim: 1, skin: 3, cloth: 0, metal: 4}
+}
+
+fn ch_athletic() -> ChSheet {
+  return {wide: 1.10, chest: 1.16, waist: 0.74, seat: 1.04, taper: 0.46, bulge: 2.2, mix: 0.12, hair: 2, fingers: 1, trim: 1, skin: 2, cloth: 0, metal: 4}
+}
+
+// A design outside the sheet's range is refused in words, like a build spec.
+fn ch_sheet_problems(s: ChSheet) -> Text[] {
+  var problems: Text[] = []
+  if s.wide < 0.5 or s.wide > 1.8 { problems = problems.append("girth must be 0.5 to 1.8") }
+  if s.chest < 0.7 or s.chest > 1.6 { problems = problems.append("chest must be 0.7 to 1.6") }
+  if s.waist < 0.5 or s.waist > 1.2 { problems = problems.append("waist must be 0.5 to 1.2") }
+  if s.seat < 0.7 or s.seat > 1.6 { problems = problems.append("seat must be 0.7 to 1.6") }
+  if s.taper < 0.2 or s.taper > 0.9 { problems = problems.append("taper must be 0.2 to 0.9") }
+  if s.bulge < 0 or s.bulge > 4 { problems = problems.append("bulge must be 0 to 4") }
+  if s.mix < 0 or s.mix > 0.4 { problems = problems.append("mix must be 0 to 0.4") }
+  if s.hair > 5 { problems = problems.append("hair is a hue, or -1 for none") }
+  if s.fingers < 0 or s.fingers > 1 { problems = problems.append("fingers is 0 or 1") }
+  for hue in [s.skin, s.cloth, s.metal] where hue < 0 or hue > 5 {
+    problems = problems.append("a hue must be 0 to 5, and got " + f"{hue}")
+  }
+  return problems
+}
+
+// The base body a design is laid over: a3_body's joints, a shell for the face,
+// the chest, each arm and each leg, and nothing a sheet has to earn. This is
+// what a cut is blocked out on.
+fn ch_base(build: R3Build) -> M3Actor {
+  return ch_design(build, ch_plain())
+}
+
+// The base, designed. Same builder, same rings, same joints - the sheet decides
+// the radii and what is added on top.
+fn ch_design(build: R3Build, sheet: ChSheet) -> M3Actor {
+  let rig = a3_body(build).rig
+  let w = build.wide * sheet.wide
+  let t = build.tall
+  let hipY = rig.bones[a3_index(rig, "hips")].pivot.y
+  let waistY = rig.bones[a3_index(rig, "waist")].pivot.y
+  let chestY = rig.bones[a3_index(rig, "chest")].pivot.y
+  let neckY = rig.bones[a3_index(rig, "neck")].pivot.y
+  let headY = rig.bones[a3_index(rig, "head")].pivot.y
+  var parts: M3Part[] = []
+  // the torso: the seat, the waist the sheet pinches, the chest the sheet widens
+  parts = parts.append(ch_torso(rig, "hips", hipY - 0.115 * t, waistY - 0.030, [0.150 * w * sheet.seat, 0.170 * w * sheet.seat, 0.163 * w * sheet.seat], 10, sheet.cloth))
+  parts = parts.append(ch_torso(rig, "waist", waistY - 0.045, chestY - 0.020, [0.148 * w * sheet.waist, 0.140 * w * sheet.waist, 0.152 * w * sheet.waist], 10, sheet.skin))
+  parts = parts.append(ch_torso(rig, "chest", chestY - 0.035, neckY - 0.020, [0.152 * w * sheet.chest, 0.176 * w * sheet.chest, 0.198 * w * sheet.chest, 0.196 * w * sheet.chest, 0.120 * w], 10, sheet.skin))
+  parts = parts.append(ch_limb(a3_index(rig, "neck"), 0, neckY + 0.010, headY + 0.020, 0.058 * w, 0.052 * w, 8, sheet.skin, 0, 0.12))
+  parts = parts.concat(ch_head(rig, headY, build.head, sheet.skin, sheet.hair, 4))
+  for side in ["l", "r"] {
+    let sign = if side == "l" { 1 } else { -1 }
+    let sh = a3_index(rig, "shoulder_" + side)
+    let up = a3_index(rig, "upperarm_" + side)
+    let fo = a3_index(rig, "forearm_" + side)
+    let ha = a3_index(rig, "hand_" + side)
+    let th = a3_index(rig, "thigh_" + side)
+    let sk = a3_index(rig, "shin_" + side)
+    let ft = a3_index(rig, "foot_" + side)
+    let sx = rig.bones[sh].pivot.x * sign
+    let lx = rig.bones[th].pivot.x * sign
+    let shoulderY = rig.bones[sh].pivot.y
+    let elbowY = rig.bones[fo].pivot.y
+    let wristY = rig.bones[ha].pivot.y
+    let kneeY = rig.bones[sk].pivot.y
+    let ankleY = rig.bones[ft].pivot.y
+    // the shoulder is a cap the sheet widens; at rest it is a plain ball joint
+    parts = parts.append({bone: sh, mesh: ch_tube([
+      ch_ring(shoulderY + 0.045, 0.036 * w, 0.036 * w, sx * 0.90, 0),
+      ch_ring(shoulderY + 0.012, 0.058 * w, 0.056 * w, sx * 0.97, 0),
+      ch_ring(shoulderY - 0.024, 0.062 * w, 0.058 * w, sx, 0),
+      ch_ring(shoulderY - 0.060, 0.048 * w, 0.046 * w, sx * 0.99, 0)
+    ], 8, sheet.cloth)})
+    let armTop = 0.052 * w
+    let foreTop = 0.040 * w
+    parts = parts.append(ch_limb(up, sx, shoulderY - 0.010, elbowY, armTop, armTop * (1 - sheet.taper * 0.42), 8, sheet.skin, sheet.bulge, sheet.mix))
+    parts = parts.append(ch_limb(fo, sx, elbowY, wristY, foreTop, foreTop * (1 - sheet.taper * 0.50), 8, sheet.skin, sheet.bulge * 0.7, sheet.mix))
+    if sheet.fingers > 0 {
+      parts = parts.concat(ch_hand(rig, side, sign, sx, wristY, w, sheet.skin))
+    } else {
+      // a mitt: the element figure's hand, wide enough to read as one at a
+      // distance and cheap enough to draw two of on every blockout
+      parts = parts.append({bone: ha, mesh: ch_tube([
+        ch_ring(wristY - 0.004, 0.030 * w, 0.019 * w, sx, 0.002),
+        ch_ring(wristY - 0.030, 0.042 * w, 0.024 * w, sx, 0.004),
+        ch_ring(wristY - 0.060, 0.038 * w, 0.021 * w, sx, 0.003),
+        ch_ring(wristY - 0.078, 0.024 * w, 0.014 * w, sx, 0.002)
+      ], 8, sheet.skin)})
+    }
+    let thighTop = 0.086 * w
+    let shinTop = 0.056 * w
+    parts = parts.append(ch_limb(th, lx, hipY - 0.010, kneeY, thighTop, thighTop * (1 - sheet.taper * 0.45), 10, sheet.cloth, sheet.bulge * 1.2, sheet.mix))
+    parts = parts.append(ch_limb(sk, lx, kneeY, ankleY - 0.010, shinTop, shinTop * (1 - sheet.taper * 0.60), 10, sheet.skin, sheet.bulge * 0.9, sheet.mix))
+    parts = parts.append({bone: ft, mesh: ch_tube([
+      ch_ring(ankleY - 0.010, 0.040 * w, 0.044 * w, lx, 0.010),
+      ch_ring(ankleY - 0.040, 0.044 * w, 0.080 * w, lx, 0.045),
+      ch_ring(ankleY - 0.062, 0.038 * w, 0.072 * w, lx, 0.060)
+    ], 10, sheet.metal)})
+  }
+  // the parts a design adds: a belt, a collar, the lines a silhouette needs
+  if sheet.trim > 0 {
+    parts = parts.append({bone: a3_index(rig, "hips"), mesh: ch_tube([
+      ch_ring(waistY - 0.020, 0.172 * w, 0.100 * w, 0, 0),
+      ch_ring(waistY + 0.012, 0.168 * w, 0.097 * w, 0, 0)
+    ], 10, sheet.metal)})
+    parts = parts.append({bone: a3_index(rig, "chest"), mesh: ch_tube([
+      ch_ring(neckY - 0.045, 0.078 * w, 0.070 * w, 0, 0),
+      ch_ring(neckY - 0.005, 0.070 * w, 0.064 * w, 0, 0)
+    ], 10, sheet.cloth)})
+  }
+  return {rig: rig, parts: parts}
+}
+
+// The soldier: the eight-joint crowd skeleton, armed and helmeted. It has no
+// knees or elbows, so the limbs are single tapered tubes — which is what a
+// figure at the back of a charge looks like anyway.
+fn ch_soldier(body: Number, cloth: Number, metal: Number) -> M3Actor {
+  let rig = m3_figure().rig
+  let parts: M3Part[] = [
+    ch_torso(rig, "hips", -0.170, 0.060, [0.220, 0.250, 0.232], 10, cloth),
+    ch_torso(rig, "spine", 0.060, 0.560, [0.230, 0.215, 0.245, 0.200], 10, body),
+    {bone: 3, mesh: ch_tube([
+      ch_ring(0.590, 0.070, 0.070, 0, 0),
+      ch_ring(0.660, 0.105, 0.108, 0, 0),
+      ch_ring(0.760, 0.112, 0.114, 0, -0.004),
+      ch_ring(0.850, 0.086, 0.088, 0, -0.008),
+      ch_ring(0.880, 0.018, 0.018, 0, -0.008)
+    ], 10, body)},
+    // a helmet: a cap with a brim, so a crowd has a silhouette above the shoulders
+    {bone: 3, mesh: ch_tube([
+      ch_ring(0.700, 0.128, 0.130, 0, -0.004),
+      ch_ring(0.790, 0.132, 0.134, 0, -0.006),
+      ch_ring(0.860, 0.100, 0.102, 0, -0.010),
+      ch_ring(0.892, 0.020, 0.020, 0, -0.010)
+    ], 10, metal)},
+    ch_part(rig, "neck", ch_moved(m3_box(0.290, 0.020, 0.040, metal), 0, 0.706, 0.108)),
+    ch_limb(a3_index(rig, "arm_l"), 0.300, 0.470, -0.120, 0.062, 0.044, 8, body, 0, 0.12),
+    ch_limb(a3_index(rig, "arm_r"), -0.300, 0.470, -0.120, 0.062, 0.044, 8, body, 0, 0.12),
+    ch_part(rig, "arm_l", ch_moved(m3_box(0.060, 0.075, 0.055, body), 0.300, -0.160, 0.010)),
+    ch_part(rig, "arm_r", ch_moved(m3_box(0.060, 0.075, 0.055, body), -0.300, -0.160, 0.010)),
+    ch_limb(a3_index(rig, "leg_l"), 0.140, -0.030, -0.860, 0.095, 0.050, 8, cloth, 0, 0.12),
+    ch_limb(a3_index(rig, "leg_r"), -0.140, -0.030, -0.860, 0.095, 0.050, 8, cloth, 0, 0.12),
+    ch_part(rig, "leg_l", ch_moved(m3_box(0.085, 0.050, 0.180, metal), 0.140, -0.890, 0.045)),
+    ch_part(rig, "leg_r", ch_moved(m3_box(0.085, 0.050, 0.180, metal), -0.140, -0.890, 0.045)),
+    // the spear hand is the right, the shield the left, as the film has them
+    ch_part(rig, "arm_r", ch_moved(m3_box(0.040, 1.900, 0.040, metal), -0.318, 0.300, 0.040)),
+    ch_part(rig, "arm_r", ch_moved(m3_box(0.070, 0.180, 0.020, metal), -0.300, 1.440, 0.030)),
+    ch_part(rig, "arm_l", ch_moved(m3_box(0.330, 0.430, 0.050, cloth), 0.318, 0.170, 0.096))
+  ]
+  return {rig: rig, parts: parts}
+}
+
+// ------------------------------------------------------------------ tests
+
+test "a figure wears the body's skeleton, joint for joint" {
+  body = a3_body(r3_slim())
+  hero = ch_figure(r3_slim(), 3, 4, 1, 4)
+  expect hero.rig.bones.length() == 32
+  expect m3_rig_problems(hero.rig).is_empty()
+  // the same names in the same order: a track written for one fits the other
+  expect (for i in 0 until 32 where hero.rig.bones[i].name != body.rig.bones[i].name { i }).is_empty()
+  expect hero.parts.length() > body.parts.length()
+  // and every shell is bound to a joint that exists
+  expect (for p in hero.parts where p.bone < 0 or p.bone > 31 { p.bone }).is_empty()
+  expect (for p in hero.parts where p.mesh.faces.is_empty() { p.bone }).is_empty()
+}
+
+test "a loft narrows the way it is told to, and closes on its own ring" {
+  tube = ch_tube([
+    ch_ring(0, 0.10, 0.10, 0, 0),
+    ch_ring(-0.50, 0.04, 0.04, 0, 0)
+  ], 8, 2)
+  expect tube.vertices.length() == 16
+  expect tube.faces.length() == 16
+  // the top ring is wider than the bottom, in x and in z
+  expect tube.vertices[0].x > tube.vertices[8].x
+  expect tube.vertices[2].z > tube.vertices[10].z
+  expect (for f in tube.faces where f.a > 15 or f.b > 15 or f.c > 15 { f.a }).is_empty()
+}
+
+test "the moves still play the new figure: same joints, same tracks" {
+  hero = ch_figure(r3_slim(), 3, 4, 1, 4)
+  // a move keyed by bone name lands on a joint, not on -1
+  expect a3_index(hero.rig, "forearm_r") == 18
+  expect a3_index(hero.rig, "shin_l") == 27
+  run = mv_run(hero.rig, 24)
+  expect (for t in run.tracks where t.bone < 0 { t.bone }).is_empty()
+  walk = a3_walk(hero.rig)
+  expect walk.length() > 10
+  // and the pelvis a motion drives is where the figure's shell is bound
+  expect (for p in hero.parts where p.bone == a3_index(hero.rig, "hips") { 1 }).length() > 0
+}
+
+test "the soldier stands on the crowd's eight joints, armed" {
+  soldier = ch_soldier(1, 4, 1)
+  expect soldier.rig.bones.length() == 8
+  expect m3_rig_problems(soldier.rig).is_empty()
+  expect (for p in soldier.parts where p.bone < 0 or p.bone > 7 { p.bone }).is_empty()
+  // the spear is long and bound to the right arm, the shield to the left
+  spear = for p in soldier.parts where p.mesh.vertices.length() == 8 and p.bone == 5 { p }
+  expect spear.length() >= 1
+  expect soldier.parts.length() >= 15
+}
+
+test "the face is carved and the hands are not boxes" {
+  hero = ch_figure(r3_slim(), 3, 4, 1, 4)
+  head = a3_index(hero.rig, "head")
+  // skull, cap, nape fall, fringe, two locks, two ears, a nose, two eyes, two
+  // brows and a mouth: a face, not a ball with a chip in it
+  expect (for p in hero.parts where p.bone == head { 1 }).length() >= 13
+  // the palms and fingers are lofts now, so nothing on the hand is an eight
+  // vertex box any more
+  hand = a3_index(hero.rig, "hand_l")
+  expect (for p in hero.parts where p.bone == hand and p.mesh.vertices.length() <= 8 { 1 }).is_empty()
+  // and a mirrored lock is still wound outward, so its left and right sides
+  // take the lamp the same way
+  tube = ch_tube([ch_ring(0, 0.10, 0.10, 0.05, 0), ch_ring(-0.4, 0.02, 0.02, 0.05, 0)], 8, 2)
+  mirror = ch_mirror(tube)
+  expect mirror.vertices[0].x == -tube.vertices[0].x
+  expect mirror.faces[0].b == tube.faces[0].c and mirror.faces[0].c == tube.faces[0].b
+}
+
+test "a figure costs triangles, not megabytes" {
+  hero = ch_figure(r3_slim(), 3, 4, 1, 4)
+  verts = (for p in hero.parts { p.mesh.vertices.length() }).sum()
+  faces = (for p in hero.parts { p.mesh.faces.length() }).sum()
+  // a drawn solid, not a sculpt: under four thousand triangles a figure
+  expect verts < 2000
+  expect faces < 4000
+  expect faces > 900
+}
+
+// The worst a vertex of one shell has to travel to find the other: how far a
+// seam opens. Two rings that met at a joint before the pose should still meet.
+fn ch_tear(a: D3Point[], b: D3Point[]) -> Number {
+  var worst = 0
+  for p in a {
+    var best = 9
+    for q in b {
+      let dx = p.x - q.x
+      let dy = p.y - q.y
+      let dz = p.z - q.z
+      let d = (dx * dx + dy * dy + dz * dz).sqrt()
+      if d < best { best = d }
+    }
+    if best > worst { worst = best }
+  }
+  return worst
+}
+
+test "an elbow bends through two bones and the seam closes over it" {
+  hero = ch_figure(r3_person(), 1, 2, 4, 3)
+  rig = hero.rig
+  upper = a3_index(rig, "upperarm_l")
+  fore = a3_index(rig, "forearm_l")
+  bend: M3Pose = {yaw: 0, pitch: 88, roll: 0}
+  rest: M3Pose = {yaw: 0, pitch: 0, roll: 0}
+  mRest = m3_matrices(rig, for b in 0 until rig.bones.length() { rest })
+  mBent = m3_matrices(rig, for b in 0 until rig.bones.length() { if b == fore { bend } else { rest } })
+  arm = (for p in hero.parts where p.bone == upper { p })[0]
+  forePart = (for p in hero.parts where p.bone == fore { p })[0]
+  // the top ring of the forearm and the bottom ring of the arm are the two that
+  // meet at the elbow: eight points each, and at rest they are the same circle
+  sides = 8
+  restArm = m3_skin_part(arm, mRest, rig)
+  restFore = m3_skin_part(forePart, mRest, rig)
+  expect ch_tear(for i in 3 * sides until 4 * sides { restArm[i] }, for i in 0 until sides { restFore[i] }) < 0.004
+  // bent, the weighted shell keeps them together where the rigid one tore open
+  bentArm = m3_skin_part(arm, mBent, rig)
+  bentFore = m3_skin_part(forePart, mBent, rig)
+  weighted = ch_tear(for i in 3 * sides until 4 * sides { bentArm[i] }, for i in 0 until sides { bentFore[i] })
+  rigid = ch_tear(for i in 3 * sides until 4 * sides { m3_apply(mBent[upper], arm.mesh.vertices[i]) }, for i in 0 until sides { m3_apply(mBent[fore], forePart.mesh.vertices[i]) })
+  expect rigid > 0.04
+  expect weighted < rigid * 0.7
+}
+
+test "a joint is shared by both its shells and nothing else moves" {
+  hero = ch_figure(r3_person(), 1, 2, 4, 3)
+  rig = hero.rig
+  upper = a3_index(rig, "upperarm_l")
+  fore = a3_index(rig, "forearm_l")
+  arm = (for p in hero.parts where p.bone == upper { p })[0]
+  // the bottom ring of the arm sits inside the elbow and follows the forearm by
+  // half; a ring a third of the way up the arm follows nothing at all
+  joint = arm.mesh.vertices[24]
+  high = arm.mesh.vertices[8]
+  expect (m3_joint_weight(rig, fore, upper, joint) - 0.5).abs() < 0.01
+  expect m3_joint_weight(rig, fore, upper, high) == 0
+  // and where no joint reaches, the shell is one matrix, to the digit
+  mats = m3_matrices(rig, for b in 0 until rig.bones.length() { {yaw: 3, pitch: 4, roll: 5} })
+  tip = m3_skin_part(arm, mats, rig)[8]
+  flat = m3_apply(mats[upper], high)
+  expect tip.x == flat.x and tip.y == flat.y and tip.z == flat.z
+}
+
+// A design reshapes the base's own rings and adds to them; it never moves a
+// joint, which is what lets one motion play either body.
+test "a design is the base's rings with different radii" {
+  base = ch_base(r3_slim())
+  lean = ch_design(r3_slim(), ch_lean())
+  wide = ch_design(r3_slim(), ch_athletic())
+  expect (for i in 0 until 32 where lean.rig.bones[i].name != base.rig.bones[i].name { i }).is_empty()
+  expect (for i in 0 until 32 where wide.rig.bones[i].pivot.y != base.rig.bones[i].pivot.y { i }).is_empty()
+  // the chest is the same shell, ring for ring, at the same heights: a design
+  // moves radii, so a ring cannot appear or drift
+  chest = a3_index(base.rig, "chest")
+  bc = (for p in base.parts where p.bone == chest { p })[0]
+  ac = (for p in wide.parts where p.bone == chest { p })[0]
+  expect bc.mesh.vertices.length() == ac.mesh.vertices.length()
+  expect (for i in 0 until bc.mesh.vertices.length() where bc.mesh.vertices[i].y != ac.mesh.vertices[i].y { i }).is_empty()
+  expect (for i in 0 until bc.mesh.vertices.length() where ac.mesh.vertices[i].x > bc.mesh.vertices[i].x { 1 }).length() > 15
+  // and the same walk plays both, key for key
+  w1 = a3_walk(base.rig)
+  w2 = a3_walk(lean.rig)
+  expect w1.length() == w2.length()
+  expect (for i in 0 until w1.length() where w1[i].bone != w2[i].bone { i }).is_empty()
+}
+
+test "the base is an element figure and the design dresses it" {
+  base = ch_base(r3_slim())
+  lean = ch_design(r3_slim(), ch_lean())
+  head = a3_index(base.rig, "head")
+  hand = a3_index(base.rig, "hand_l")
+  // the face is always there - the brow, the eyes, the nose, the mouth - and the
+  // hair is what a design adds
+  expect (for p in base.parts where p.bone == head { 1 }).length() == 9
+  expect (for p in lean.parts where p.bone == head { 1 }).length() == 14
+  // a mitt on the blockout, a palm, a thumb and six finger segments on the design
+  expect (for p in base.parts where p.bone == hand { 1 }).length() == 1
+  expect (for p in lean.parts where p.bone == hand { 1 }).length() == 2
+  expect lean.parts.length() > base.parts.length()
+  // and the blockout is a body, not a bag of parts: every shell has a joint
+  expect (for p in base.parts where p.bone < 0 or p.bone > 31 { p.bone }).is_empty()
+  expect (for p in base.parts where p.mesh.faces.is_empty() { p.bone }).is_empty()
+  expect m3_rig_problems(base.rig).is_empty()
+}
+
+test "a sheet outside its range is refused in words" {
+  expect ch_sheet_problems(ch_plain()).is_empty()
+  expect ch_sheet_problems(ch_lean()).is_empty()
+  expect ch_sheet_problems(ch_athletic()).is_empty()
+  expect ch_sheet_problems({..ch_plain(), waist: 2})[0] == "waist must be 0.5 to 1.2"
+  expect ch_sheet_problems({..ch_plain(), taper: 0.05})[0] == "taper must be 0.2 to 0.9"
+  expect ch_sheet_problems({..ch_plain(), skin: 9})[0].starts_with("a hue must be 0 to 5")
+}
+
+test "the middle ring is a sheet number, not a constant" {
+  hero = ch_figure(r3_slim(), 3, 4, 1, 4)
+  rig = hero.rig
+  up = a3_index(rig, "upperarm_l")
+  // the hero's arm is the old build: no swell, a 0.12 crossing term
+  flat = ch_limb(up, 0, 0.5, 0.1, 0.052, 0.040, 8, 3, 0, 0)
+  bell = ch_limb(up, 0, 0.5, 0.1, 0.052, 0.040, 8, 3, 0, 0.12)
+  fat = ch_limb(up, 0, 0.5, 0.1, 0.052, 0.040, 8, 3, 2, 0.12)
+  // mix widens the middle ring where the ends differ; swell widens it again
+  // (eight sides a ring, so the middle ring starts at vertex 8)
+  expect bell.mesh.vertices[9].x > flat.mesh.vertices[9].x
+  expect fat.mesh.vertices[9].x > bell.mesh.vertices[9].x
+  // and no ring at either joint moves for either number
+  expect flat.mesh.vertices[0].x == bell.mesh.vertices[0].x
+  expect flat.mesh.vertices[0].x == fat.mesh.vertices[0].x
+  expect flat.mesh.vertices[24].x == fat.mesh.vertices[24].x
+  expect flat.mesh.faces.length() == fat.mesh.faces.length()
+}

@@ -1,0 +1,156 @@
+// The Leap — Kosika casts, throws and drops, not just one memorised figure.
+//
+// Three different bodies, built from three specs rather than modelled one at a
+// time: a thin courier, a child half his height, and three rocks that are the
+// same actor type as the people. The courier's jump is not a hand-keyed height
+// curve — it is a parabola, and the rocks fall on a quadratic, so the timing of
+// the landing is the same arithmetic a physics engine would use.
+//
+//   kosika run anything.kos --workflow sheet --max-function-calls 1000000 > anything.json
+//   kosika run anything.kos --workflow score --max-function-calls 1000000 > render-anything.sh
+//   bash render-anything.sh
+//
+// Two shots, two seconds: he leaves the ground, and the ground catches him.
+
+import "std/crowd3d.kos"
+import "std/rig3d.kos"
+import "std/physics3d.kos"
+import "std/sfx.kos"
+
+export [leap_film, leap_cues, leap_sheet_out, leap_score_out]
+
+fn leap_courier() -> C3Place {
+  let body = r3_figure(r3_slim())
+  let path = c3_place(body, c3_run_tracks(), {x: -1.7, y: 0, z: 1.7}, {x: 1.5, y: 0, z: 1.3}, 0, 0.85, 0, 1)
+  return c3_leap(path, 0.95)
+}
+
+fn leap_child() -> C3Place {
+  let body = r3_figure(r3_child())
+  return c3_place(body, c3_run_tracks(), {x: -2.5, y: 0, z: 0.5}, {x: -0.3, y: 0, z: 0.7}, 0, 0.85, 5, 1)
+}
+
+// Falling debris is not an animation, it is a height over time: 4.2 units up,
+// on the same clock as the people, turning as it comes down.
+fn leap_rock(x: Number, z: Number, height: Number, size: Number, offset: Number) -> C3Place {
+  let rock = r3_rock(size, 5)
+  let dropped = c3_place(rock, [ph_tumble_track(0, 9, 60)], {x: x, y: 0, z: z}, {x: x, y: 0, z: z}, 0, 1, offset, 1)
+  return c3_fall(dropped, height)
+}
+
+fn leap_film() -> C3Film {
+  return {
+    title: "The Leap",
+    subtitle: "three bodies, one parabola",
+    shots: [
+      {
+        places: [leap_courier(), leap_child(), leap_rock(2.3, 0.4, 4.2, 0.5, 0), leap_rock(-0.6, -0.4, 5.6, 0.34, 6), leap_rock(1.0, 1.9, 3.4, 0.26, 11)],
+        camera: [
+          {frame: 0, yaw: -4, pitch: 5, distance: 7.6},
+          {frame: 12, yaw: 0, pitch: 4, distance: 7.0},
+          {frame: 24, yaw: 3, pitch: 3, distance: 6.4}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "art/epic/08-hill.jpg", sky: "", line: "A body only has to be numbers.", focus: {x: 0, y: 0.45, z: 0}
+      },
+      {
+        places: [leap_courier(), leap_child(), leap_rock(2.3, 0.4, 4.2, 0.5, 0), leap_rock(1.0, 1.9, 3.4, 0.26, 11)],
+        camera: [
+          {frame: 0, yaw: 3, pitch: 3, distance: 6.2},
+          {frame: 24, yaw: 7, pitch: 7, distance: 8.6}
+        ],
+        frames: 24, fps: 24, palette: "chalk", width: 1280, height: 720,
+        toon: false, rig: false, plate: "art/epic/08-hill.jpg", sky: "", line: "Gravity draws the rest.", focus: {x: 0.4, y: 0.4, z: 0}
+      }
+    ]
+  }
+}
+
+// Takeoff, a small one for the child, the landing, and the stones arriving
+// after it — the picture and the sound are the same seconds.
+fn leap_cues() -> SfxCue[] {
+  return [
+    sfx_cue(0.05, "whoosh", 0.55),
+    sfx_cue(0.35, "whoosh", 0.3),
+    sfx_cue(0.85, "boom", 0.75),
+    sfx_cue(1.05, "clash", 0.55),
+    sfx_cue(1.35, "shing", 0.25),
+    sfx_cue(1.75, "boom", 0.45)
+  ]
+}
+
+record LeapSheet { json: Text }
+record LeapScore { script: Text }
+
+fn leap_wrong() -> Text[] {
+  let film = leap_film()
+  var wrong: Text[] = []
+  for shot in film.shots {
+    wrong = wrong.concat(c3_problems(shot))
+  }
+  let specs = [r3_slim(), r3_child()]
+  for spec in specs {
+    if not r3_problems(spec).is_empty() { wrong = wrong.append(r3_problems(spec)[0]) }
+  }
+  return wrong
+}
+
+fn leap_sheet_out() -> LeapSheet {
+  let wrong = leap_wrong()
+  return if not wrong.is_empty() {
+    {json: "{\"error\":\"" + wrong[0] + "\"}"}
+  } else {
+    {json: c3_film_polys(leap_film())}
+  }
+}
+
+fn leap_score_out() -> LeapScore {
+  let wrong = leap_wrong()
+  return if not wrong.is_empty() {
+    {script: "echo 'this film cannot be cut: " + wrong[0] + "' >&2; exit 1"}
+  } else {
+    {script: c3_render(leap_film(), leap_cues(), "anything.json", "anything.mp4")}
+  }
+}
+
+workflow sheet() -> LeapSheet {
+  out = leap_sheet_out()
+}
+
+workflow score() -> LeapScore {
+  out = leap_score_out()
+}
+
+test "three different bodies share one bone order" {
+  film = leap_film()
+  expect film.shots[0].places.length() == 5
+  expect film.shots[0].places[0].actor.rig.bones.length() == 8
+  expect film.shots[0].places[1].actor.rig.bones.length() == 8
+  expect film.shots[0].places[2].actor.rig.bones.length() == 1
+  expect c3_problems(film.shots[0]).is_empty()
+}
+
+test "the courier is airborne over the gap and down at the end" {
+  place = leap_courier()
+  start_y = c3_pos(place, 0, 24).y
+  peak = c3_pos(place, 12, 24).y
+  expect peak > start_y + 0.9
+  expect (c3_pos(place, 24, 24).y - start_y).abs() < 0.001
+  expect (c3_pos(place, 12, 24).x - place.from.x).abs() > 0.8
+}
+
+test "the rocks start high, tumble and land" {
+  rock = leap_rock(1, 0, 4, 0.5, 0)
+  expect c3_pos(rock, 0, 24).y > 3.9
+  expect c3_pos(rock, 24, 24).y < 0.4
+  expect c3_pos(rock, 12, 24).y < 3.9
+  expect rock.tracks[0].keys.length() > 3
+}
+
+test "the score lands when the body does" {
+  cues = leap_cues()
+  expect cues.length() == 6
+  expect (for c in cues where c.at > c3_seconds(leap_film()) { c }).is_empty()
+  expect cues[2].kind == "boom"
+  expect leap_score_out().script.contains("anything-frames")
+}

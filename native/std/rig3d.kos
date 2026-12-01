@@ -1,0 +1,145 @@
+// Kosika Rig: a body is numbers.
+//
+// motion3d's figure is one man of one size. Blender's answer to "I want a
+// different character" is a mesh; Kosika's answer is a spec: height, girth, arm
+// and leg length, head size, three hues. Change the numbers and the same seven
+// bones, the same walk keys and the same camera produce a child, a giant, a
+// thin courier or a broad soldier. That is what lets an agent cast a film
+// instead of posing one model.
+//
+// The bone order is fixed on purpose — root, hips, spine, neck, arm_l, arm_r,
+// leg_l, leg_r — so every track written for motion3d or crowd3d keeps working
+// on every body this module builds. A rig that renumbered its bones would make
+// each character need its own animation; that is the thing this file exists to
+// avoid.
+//
+// It also builds props: a rock, a crate, a pillar, a piece of debris is the
+// same actor with one box on the root bone, so it can be placed, arced,
+// tumbled and composited by exactly the code that places a person.
+//
+// Every name starts with r3_ or R3, because all Kosika modules share one
+// namespace.
+
+import "std/motion3d.kos"
+import "std/designs_3d.kos"
+
+export [R3Build, r3_person, r3_slim, r3_giant, r3_child, r3_figure, r3_prop, r3_rock, r3_problems]
+
+record R3Build {
+  tall: Number
+  wide: Number
+  arm: Number
+  leg: Number
+  head: Number
+  body: Number
+  cloth: Number
+  metal: Number
+}
+
+fn r3_person() -> R3Build { return {tall: 1, wide: 1, arm: 1, leg: 1, head: 1, body: 3, cloth: 0, metal: 4} }
+fn r3_slim() -> R3Build { return {tall: 1.06, wide: 0.82, arm: 1.05, leg: 1.06, head: 0.94, body: 2, cloth: 0, metal: 5} }
+fn r3_giant() -> R3Build { return {tall: 1.5, wide: 1.4, arm: 1.1, leg: 1.04, head: 0.88, body: 1, cloth: 2, metal: 4} }
+fn r3_child() -> R3Build { return {tall: 0.62, wide: 0.86, arm: 0.92, leg: 0.9, head: 1.34, body: 3, cloth: 4, metal: 0} }
+
+fn r3_problems(b: R3Build) -> Text[] {
+  var problems: Text[] = []
+  if b.tall < 0.3 or b.tall > 2.5 { problems = problems.append("height must be 0.3 to 2.5") }
+  if b.wide < 0.4 or b.wide > 2 { problems = problems.append("girth must be 0.4 to 2") }
+  if b.arm < 0.5 or b.arm > 1.8 { problems = problems.append("arm length must be 0.5 to 1.8") }
+  if b.leg < 0.5 or b.leg > 1.8 { problems = problems.append("leg length must be 0.5 to 1.8") }
+  if b.head < 0.5 or b.head > 2 { problems = problems.append("head size must be 0.5 to 2") }
+  for hue in [b.body, b.cloth, b.metal] where hue < 0 or hue > 5 { problems = problems.append("a hue must be 0 to 5, and got " + f"{hue}") }
+  return problems
+}
+
+fn r3_part(bone: Number, mesh: D3Mesh, x: Number, y: Number, z: Number) -> M3Part {
+  return {bone: bone, mesh: {vertices: for v in mesh.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: mesh.faces}}
+}
+
+// A whole person from one spec. The joints are placed as fractions of height,
+// so a short body does not get long arms by accident, and each limb's box hangs
+// from its joint instead of being centred on it — that is what makes a shoulder
+// turn swing the arm rather than spin it in place.
+fn r3_figure(b: R3Build) -> M3Actor {
+  let t = b.tall
+  let w = b.wide
+  let shoulder_y = 0.47 * t
+  let shoulder_x = 0.30 * w
+  let hip_y = -0.03 * t
+  let hip_x = 0.14 * w
+  let arm_len = 0.62 * t * b.arm
+  let leg_len = 0.86 * t * b.leg
+  let hd = b.head
+  let bones: M3Bone[] = [
+    {name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}},
+    {name: "hips", parent: 0, pivot: {x: 0, y: 0, z: 0}},
+    {name: "spine", parent: 1, pivot: {x: 0, y: 0.17 * t, z: 0}},
+    {name: "neck", parent: 2, pivot: {x: 0, y: 0.6 * t, z: 0}},
+    {name: "arm_l", parent: 2, pivot: {x: shoulder_x, y: shoulder_y, z: 0}},
+    {name: "arm_r", parent: 2, pivot: {x: -shoulder_x, y: shoulder_y, z: 0}},
+    {name: "leg_l", parent: 1, pivot: {x: hip_x, y: hip_y, z: 0}},
+    {name: "leg_r", parent: 1, pivot: {x: -hip_x, y: hip_y, z: 0}}
+  ]
+  let parts: M3Part[] = [
+    r3_part(1, m3_box(0.52 * w, 0.26 * t, 0.30 * w, b.body), 0, -0.02 * t, 0),
+    r3_part(2, m3_box(0.48 * w, 0.52 * t, 0.26 * w, b.cloth), 0, 0.33 * t, 0),
+    r3_part(3, m3_box(0.13 * w, 0.16 * t, 0.13 * w, b.metal), 0, 0.655 * t, 0),
+    r3_part(3, m3_box(0.28 * hd, 0.28 * hd, 0.26 * hd, b.metal), 0, 0.75 * t + (hd - 1) * 0.05, 0),
+    r3_part(4, m3_box(0.15 * w, arm_len, 0.15 * w, b.body), shoulder_x, shoulder_y - arm_len / 2, 0),
+    r3_part(5, m3_box(0.15 * w, arm_len, 0.15 * w, b.body), -shoulder_x, shoulder_y - arm_len / 2, 0),
+    r3_part(6, m3_box(0.18 * w, leg_len, 0.19 * w, b.body), hip_x, hip_y - leg_len / 2, 0),
+    r3_part(7, m3_box(0.18 * w, leg_len, 0.19 * w, b.body), -hip_x, hip_y - leg_len / 2, 0)
+  ]
+  return {rig: {bones: bones}, parts: parts}
+}
+
+// Anything that is not a body: one box on the root bone. A rock, a crate, a
+// falling stone, a banner pole, a piece of a wall. It takes the same placement,
+// the same gravity and the same composite as a person.
+fn r3_prop(sx: Number, sy: Number, sz: Number, hue: Number) -> M3Actor {
+  return {rig: {bones: [{name: "root", parent: -1, pivot: {x: 0, y: 0, z: 0}}]}, parts: [{bone: 0, mesh: m3_box(sx, sy, sz, hue)}]}
+}
+
+fn r3_rock(size: Number, hue: Number) -> M3Actor { return r3_prop(size, size * 0.72, size * 0.84, hue) }
+
+// ------------------------------------------------------------------ tests
+
+test "a spec makes a whole body with the shared eight bones" {
+  actor = r3_figure(r3_person())
+  expect actor.rig.bones.length() == 8
+  expect actor.parts.length() == 8
+  expect m3_rig_problems(actor.rig).is_empty()
+  expect r3_problems(r3_person()).is_empty()
+  expect actor.rig.bones[4].name == "arm_l"
+}
+
+test "the proportions actually change the body" {
+  child = r3_figure(r3_child())
+  giant = r3_figure(r3_giant())
+  expect giant.parts[3].mesh.vertices[6].y > child.parts[3].mesh.vertices[6].y * 1.8
+  expect giant.parts[1].mesh.vertices[1].x > child.parts[1].mesh.vertices[1].x
+  expect giant.rig.bones[4].pivot.y > child.rig.bones[4].pivot.y
+}
+
+test "a limb hangs from its joint, so a shoulder turn swings it" {
+  actor = r3_figure(r3_person())
+  shoulder = actor.rig.bones[4].pivot
+  top = actor.parts[4].mesh.vertices[6]
+  bottom = actor.parts[4].mesh.vertices[0]
+  expect (top.y - shoulder.y).abs() < 0.001
+  expect bottom.y < shoulder.y - 0.4
+}
+
+test "a spec outside the body's range is refused in words" {
+  expect r3_problems({..r3_person(), tall: 9})[0] == "height must be 0.3 to 2.5"
+  expect r3_problems({..r3_person(), body: 7})[0].starts_with("a hue must be 0 to 5")
+  expect r3_problems(r3_giant()).is_empty()
+}
+
+test "a prop is one box that any placement, gravity and tumble can move" {
+  rock = r3_rock(0.5, 5)
+  expect rock.parts.length() == 1
+  expect rock.parts[0].mesh.faces.length() == 12
+  expect rock.rig.bones.length() == 1
+  expect m3_rig_problems(rock.rig).is_empty()
+}
