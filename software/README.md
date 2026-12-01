@@ -10,20 +10,35 @@ chalkboard look. Every key, the camera and the props were written by Kosika
 ([examples/software/first_short.kos](../examples/software/first_short.kos));
 the viewport below drew it.*
 
+![Kiran catches a spark](../docs/images/software/kiran-catches-a-spark.gif)
+
+*"Kiran catches a spark", milestone 2: an 8-second original short in the
+**comic** look. Colour lit in hard bands, halftone dots and hatching in the
+shadows, ink printed slightly out of register, speed lines, and one impact
+frame. The run and the jump come from the anime library
+([std/moves3d.kos](../kosika/std/moves3d.kos)), played on this figure by
+[std/software_moves.kos](../kosika/std/software_moves.kos)
+([examples/software/spark.kos](../examples/software/spark.kos)).*
+
 ## How it fits together
 
 | piece | what it does |
 | --- | --- |
 | [`kosika/std/software.kos`](../kosika/std/software.kos) | The scene format: parts on a skeleton, keyed tracks, camera keys, props, beats. Ready-made moves (`sw_walk`, `sw_stop`, `sw_look_up`, `sw_point`) and checks (`sw_problems`: unknown parts, keys outside the shot, impossible joint turns, a foot through the floor). |
-| [`examples/software/first_short.kos`](../examples/software/first_short.kos) | The first short, as one Kosika file. |
-| [`software/player.html`](player.html) | The viewport. WebGL2, no libraries, works offline. Draws chalkboard ink: silhouettes found every frame, hidden lines removed with a depth pass, faint guide rings, lines redrawn 12 times a second (on twos). Play, scrub, and record a WebM. |
+| [`kosika/std/software_moves.kos`](../kosika/std/software_moves.kos) | Moves from the anime library on this figure: `sw_run`, `sw_jump`, `sw_kick`, or any move with `sw_from_move`. Bones are mapped to parts, and the hips are set by the legs so no foot goes through the floor. |
+| [`examples/software/first_short.kos`](../examples/software/first_short.kos) | The first short, as one Kosika file (chalkboard look). |
+| [`examples/software/spark.kos`](../examples/software/spark.kos) | The second short (comic look): a run, a jump, a catch, and an arm laid over the jump with `sw_over`. |
+| [`software/player.html`](player.html) | The viewport. WebGL2, no libraries, works offline. Two looks, chosen by the scene (`sw_with_look`). **Chalkboard** (the default): white ink, silhouettes found every frame, hidden lines removed with a depth pass, faint guide rings. **Comic**: colour bodies in three light bands, halftone dots in the half-shadow and hatching in the deep shadow, a cool rim light, a halftone sky, ink with magenta and cyan passes out of register, speed lines along the body's motion on screen, impact frames (ink on paper with a burst), and a camera shake after them. Both draw the figure on twos (12 poses a second) while the camera moves on ones. Play, scrub, and record a WebM. |
 | [`software/export.mjs`](export.mjs) | Exact frame-by-frame export to MP4 (Node, Playwright, ffmpeg). |
 
 ## Make the short
 
 ```
 kosika-native run examples/software/first_short.kos --json > software/scene.json
+kosika-native run examples/software/spark.kos --json > software/spark.json
 ```
+
+Open `player.html?scene=spark.json` for the second one.
 
 Then open `software/player.html` from a local server (for example
 `python -m http.server` in the repo, then
@@ -45,8 +60,13 @@ node software/export.mjs software/scene.json kiran.mp4 1920 1080
   1.2 s per frame for a simpler figure with no hidden lines. Moving drawing to
   the GPU is what made this possible.
 
+- The comic short (20 tracks, all checks) builds in about 0.8 s on the Go
+  engine inside the default limits of 10,000 calls, and exports 192 frames
+  at 1920x1080 in about a minute on the same cloud machine.
+
 ## Next
 
-Toon shading and colour, halftone dots, inverse kinematics, glTF in and out,
-a timeline editor in Studio, and the agent film crew (Writer, Storyboard,
-Modeller, Rigger, Animator, Critic).
+Inverse kinematics (feet that plant, hands that reach), the anime library's
+32-joint body and painted faces in the viewport, glTF in and out, a timeline
+editor in Studio, and the agent film crew (Writer, Storyboard, Modeller,
+Rigger, Animator, Critic).

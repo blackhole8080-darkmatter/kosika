@@ -98,44 +98,120 @@ function ellipsoid(r, rings=14, sides=22){
   const pairs=[]; for(const g of edges.values()) if(g.length===4) pairs.push(g);
   // a few rings of latitude, drawn faintly, give the volume a chalk sketch
   const guides=[]; for(const i of [Math.round(rings*0.3),Math.round(rings*0.5),Math.round(rings*0.7)]){ for(let j=0;j<sides;j++) guides.push([id(i,j),id(i,j+1)]); }
-  return {verts,tris,pairs,guides};
+  // the surface normal of an ellipsoid at a point: the point divided by each radius squared
+  const norms=verts.map(v=>V.norm([v[0]/(r[0]*r[0]),v[1]/(r[1]*r[1]),v[2]/(r[2]*r[2])]));
+  return {verts,tris,pairs,guides,norms};
+}
+// Hair: the top and back of a slightly bigger head, with a fringe that dips
+// over the brow. Edges with one face are its hairline.
+function hairMesh(r){
+  const m=ellipsoid([r[0]*1.08,r[1]*1.04,r[2]*1.1],14,22);
+  const keep=m.tris.filter(t=>t.every(i=>{const v=m.verts[i];const y=v[1]/r[1],z=v[2]/r[2];return y>0.32-0.25*Math.max(0,-z)-0.12*Math.cos(Math.atan2(v[0],v[2])*5)*(z>0?1:0) || z<-0.45}));
+  const edges=new Map();
+  keep.forEach((t,ti)=>{for(let e=0;e<3;e++){const a=t[e],b=t[(e+1)%3],key=a<b?a+","+b:b+","+a;const g=edges.get(key);if(g)g.push(ti);else edges.set(key,[a,b,ti])}});
+  const pairs=[],rim=[];for(const g of edges.values()){if(g.length===4)pairs.push(g);else rim.push([g[0],g[1]])}
+  return {verts:m.verts,norms:m.norms,tris:keep,pairs,rim,guides:[]};
 }
 
 // ------------------------------------------------------------ GL
 const canvas=document.getElementById('view');
 const gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
-const BOARD=[7/255,8/255,12/255], CHALK=[241/255,238/255,230/255], AMBER=[245/255,177/255,61/255];
+const hex=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255];
+// Two looks. Chalkboard: white ink on near-black, one amber accent. Comic:
+// colour bodies lit in hard bands, halftone dots and hatching in the shadow,
+// dark ink printed a little out of register in magenta and cyan.
+const LOOKS={
+  chalkboard:{board:hex('#07080c'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0.3,offset:0},
+  comic:{board:hex('#140f2e'),ink:hex('#140d1f'),accent:hex('#ffc83d'),paper:hex('#fff1d0'),light:hex('#fff1d0'),dark:hex('#140d1f'),width:3.2,guides:0,offset:2.2,
+    sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
+    parts:{root:hex('#2c2f72'),thigh_l:hex('#2c2f72'),thigh_r:hex('#2c2f72'),shin_l:hex('#2c2f72'),shin_r:hex('#2c2f72'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
+      chest:hex('#1e9e9a'),arm_l:hex('#1e9e9a'),arm_r:hex('#1e9e9a'),fore_l:hex('#b9784f'),fore_r:hex('#b9784f'),head:hex('#b9784f'),hair:hex('#1c1430')}}
+};
 function shader(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
 function program(vs,fs){const p=gl.createProgram();gl.attachShader(p,shader(vs,gl.VERTEX_SHADER));gl.attachShader(p,shader(fs,gl.FRAGMENT_SHADER));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
-// solid pass: bodies fill with the board colour and write depth, so lines behind them are hidden
-const solid=program(`#version 300 es
-in vec3 pos; uniform mat4 vp; void main(){gl_Position=vp*vec4(pos,1.);}`,
+const U=(p,n)=>gl.getUniformLocation(p,n);
+// the sky: a full-screen gradient behind everything, with halftone dots
+// that grow toward the horizon (comic only)
+const sky=program(`#version 300 es
+in vec2 corner; out vec2 vUV; void main(){vUV=corner;gl_Position=vec4(corner*2.-1.,.999,1.);}`,
 `#version 300 es
-precision mediump float; uniform vec3 col; out vec4 o; void main(){o=vec4(col,1.);}`);
-// line pass: every segment is a screen-space quad, so lines have real width
+precision highp float; in vec2 vUV; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform float horizon; uniform float cell; uniform float flat_; out vec4 o;
+void main(){
+  if(flat_>.5){o=vec4(c0,1.);return;}
+  float y=vUV.y*2.-1.; float up=clamp((y-horizon)/(1.-horizon+1e-3),0.,1.);
+  vec3 col=mix(c1,c0,smoothstep(0.,.75,up)); if(y<horizon) col=mix(c1,c0*.7,clamp((horizon-y)*2.,0.,1.));
+  // halftone of the warm horizon colour, bigger dots lower in the sky
+  vec2 g=mat2(.866,.5,-.5,.866)*gl_FragCoord.xy/cell; vec2 c=fract(g)-.5; float k=y>horizon?(1.-smoothstep(0.,.55,up)):0.;
+  float r=.5*sqrt(k); float aa=fwidth(length(c));
+  o=vec4(mix(col,c2,(1.-smoothstep(r-aa,r+aa,length(c)))*step(.02,k)),1.);
+}`);
+// solid pass. Chalkboard: bodies fill with the board colour and write depth,
+// so lines behind them are hidden. Comic: toon bands, halftone, hatching.
+const solid=program(`#version 300 es
+in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,
+`#version 300 es
+precision highp float; in vec3 vN; in vec3 vC; in vec3 vW; in float vK;
+uniform vec3 board; uniform float comic; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec3 win; out vec4 o;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float dots(float k,float sc,float ang){ // 1 inside a halftone dot of coverage k
+  vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*gl_FragCoord.xy/(cell*sc); vec2 c=fract(g)-.5; float r=.62*sqrt(clamp(k,0.,1.)); float d=length(c); float aa=fwidth(d);
+  return 1.-smoothstep(r-aa,r+aa,d);}
+void main(){
+  if(impact>.5){o=vec4(dark,1.);return;}
+  if(comic<.5){o=vec4(board,1.);return;}
+  vec3 n=normalize(vN); vec3 base=vC; vec3 shade=base*vec3(.38,.36,.62)+vec3(.02,.0,.06); vec3 deep=mix(shade,dark,.55);
+  if(vK>4.5){o=vec4(base,1.);return;} // glows: no light
+  float lit;
+  if(vK>2.5){ // a far building: flat dark, with lit windows in a grid
+    vec2 q=vec2(abs(n.x)>.5?vW.z:vW.x,vW.y); vec2 cellw=floor(q*vec2(1.3,1.6)); vec2 f=fract(q*vec2(1.3,1.6));
+    float w=step(.25,f.x)*step(f.x,.75)*step(.3,f.y)*step(f.y,.8)*step(.72,h(cellw+floor(vW.z*.1)));
+    vec3 c=mix(base,win,w); c=mix(c,base*.6,dots(.35,1.,.5)*(1.-w)*step(abs(n.x),.5));
+    o=vec4(c,1.);return;}
+  if(vK>1.5){ // the floor: a halftone contact shadow under the body, darker far away
+    float s=length((vW.xz-shadow.xz)/vec2(.42,.6)*shadow.w);
+    lit=mix(.3,.8,smoothstep(.55,1.25,s))-clamp((length(vW-eye)-4.)/30.,0.,.2);
+  } else {
+    lit=dot(n,L)*.5+.5;
+  }
+  vec3 c;
+  if(lit>.64){c=base; if(lit>.9) c=mix(base,vec3(1.,.97,.9),.22);}
+  else if(lit>.42){c=mix(base,shade,dots((.64-lit)/.22,1.,.52));}
+  else {c=shade; if(lit<.27){float hl=fract((gl_FragCoord.x+gl_FragCoord.y)/(cell*.8)); float aa=fwidth(hl)*1.5; c=mix(c,deep,smoothstep(.62-aa,.62,hl)*(1.-smoothstep(.98-aa,.98,hl)));}}
+  // a cool rim of moonlight on the edge that faces away from the key light
+  if(vK<1.5){float rim=1.-max(dot(n,normalize(eye-vW)),0.); if(rim>.72&&dot(n,L)<.1) c=mix(c,vec3(.62,.7,1.),.55);}
+  o=vec4(c,1.);
+}`);
+// line pass: every segment is a screen-space quad, so lines have real width.
+// `screen` draws segments given in screen coordinates (speed lines, bursts).
 const line=program(`#version 300 es
 in vec2 corner; in vec3 a; in vec3 b; in float w; in float al; in float acc;
-uniform mat4 vp; uniform vec2 res; uniform vec3 eye; out float vAl; out float vAcc; out float vPx; out float vHalf;
+uniform mat4 vp; uniform vec2 res; uniform vec3 eye; uniform vec2 shift; uniform float screen; out float vAl; out float vAcc; out float vPx; out float vHalf;
 void main(){
+  vec4 pa,pb;
+  if(screen>.5){pa=vec4(a.xy,0.,1.);pb=vec4(b.xy,0.,1.);}
+  else{
   // lines sit 2 cm nearer the camera than the surface they outline, so they win the depth test
   vec3 a2=a+normalize(eye-a)*.02, b2=b+normalize(eye-b)*.02;
-  vec4 pa=vp*vec4(a2,1.), pb=vp*vec4(b2,1.);
-  if(pa.w<0.05||pb.w<0.05){gl_Position=vec4(2.,2.,2.,1.);return;}
+  pa=vp*vec4(a2,1.); pb=vp*vec4(b2,1.);
+  if(pa.w<0.05||pb.w<0.05){gl_Position=vec4(2.,2.,2.,1.);return;}}
   vec2 sa=pa.xy/pa.w*res, sb=pb.xy/pb.w*res; vec2 d=sb-sa; float l=length(d);
   vec2 dir=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-dir.y,dir.x);
   vec4 p=mix(pa,pb,corner.x);
   float wq=max(w,1.)+1.5; // one and a half pixels more, for smooth edges
-  vec2 off=n*corner.y*wq*.5+dir*(corner.x*2.-1.)*w*.5;
+  vec2 off=n*corner.y*wq*.5+dir*(corner.x*2.-1.)*w*.5+shift;
   p.xy+=off/res*p.w;
   gl_Position=p; vAl=al*min(w,1.); vAcc=acc; vPx=corner.y*wq*.5; vHalf=max(w,1.)*.5;
 }`,
 `#version 300 es
-precision mediump float; in float vAl; in float vAcc; in float vPx; in float vHalf; uniform vec3 ink; uniform vec3 accent; uniform float seed; out vec4 o;
+precision mediump float; in float vAl; in float vAcc; in float vPx; in float vHalf; uniform vec3 ink; uniform vec3 accent; uniform vec3 paper; uniform float tint; uniform vec3 tintC; uniform float seed; out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}
 void main(){
   float grain=.84+.16*h(floor(gl_FragCoord.xy*.5));
   float edge=clamp(vHalf+.5-abs(vPx),0.,1.);
-  o=vec4(mix(ink,accent,vAcc),vAl*grain*edge);
+  vec3 c=vAcc<.5?ink:(vAcc<1.5?accent:paper);
+  if(tint>.5){ if(vAcc>.5) discard; c=tintC; }
+  o=vec4(c,vAl*grain*edge*(tint>.5?.75:1.));
 }`);
 const corners=new Float32Array([0,-1, 1,-1, 1,1, 0,-1, 1,1, 0,1]);
 const lineVAO=gl.createVertexArray(); gl.bindVertexArray(lineVAO);
@@ -145,22 +221,28 @@ const instBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);
 const STRIDE=9*4; [['a',3,0],['b',3,12],['w',1,24],['al',1,28],['acc',1,32]].forEach(([n,s,o])=>{const l=gl.getAttribLocation(line,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,STRIDE,o);gl.vertexAttribDivisor(l,1);});
 const solidVAO=gl.createVertexArray(); gl.bindVertexArray(solidVAO);
 const solidBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf);
-const locP=gl.getAttribLocation(solid,'pos'); gl.enableVertexAttribArray(locP); gl.vertexAttribPointer(locP,3,gl.FLOAT,false,0,0);
+[['pos',3,0],['nrm',3,12],['col',3,24],['kind',1,36]].forEach(([n,s,o])=>{const l=gl.getAttribLocation(solid,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,o);});
+const skyVAO=gl.createVertexArray(); gl.bindVertexArray(skyVAO);
+const skyBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]),gl.STATIC_DRAW);
+const locS=gl.getAttribLocation(sky,'corner'); gl.enableVertexAttribArray(locS); gl.vertexAttribPointer(locS,2,gl.FLOAT,false,0,0);
 gl.bindVertexArray(null);
 
 function perspective(fov,aspect,near,far){const f=1/Math.tan(fov*D/2),nf=1/(near-far);return [f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]}
 function lookAt(eye,at){const z=V.norm(V.sub(eye,at)),x=V.norm(V.cross([0,1,0],z)),y=V.cross(z,x);return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -V.dot(x,eye),-V.dot(y,eye),-V.dot(z,eye),1]}
 function mul4(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+function project(vp,p){const x=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],y=vp[1]*p[0]+vp[5]*p[1]+vp[9]*p[2]+vp[13],w=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];return [x/w,y/w,w]}
 
 // ------------------------------------------------------------ the scene
-let scene=null, meshes={}, tracksBy={};
+let scene=null, meshes={}, tracksBy={}, look=LOOKS.chalkboard, hair=null;
 function load(s){
-  scene=s; meshes={}; tracksBy={};
+  scene=s; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
   for(const p of s.parts) meshes[p.name]=ellipsoid(p.radii);
+  const head=s.parts.find(p=>p.name==='head'); hair=head?hairMesh(head.radii):null;
   for(const tr of s.tracks) tracksBy[tr.part+'.'+tr.axis]=tr;
   document.getElementById('title').textContent=s.title;
-  document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · written in Kosika`;
+  document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · ${s.look==='comic'?'comic look':'Kosika chalkboard'} · written in Kosika`;
   document.title=s.title+' · Kosika Software';
+  document.documentElement.style.setProperty('--board','#'+look.board.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''));
   const probs=window.__problems||[]; document.getElementById('problems').textContent=probs.length?'Kosika found problems: '+probs.join('; '):'';
 }
 const tv=(part,axis,t,d)=>{const tr=tracksBy[part+'.'+axis];return tr?trackAt(tr,t):d};
@@ -177,42 +259,82 @@ function pose(t){
   }
   return out;
 }
+const handTip=P=>P.fore_l?ap(P.fore_l,[0,-0.33,0.02]):[0,1,0];
+// where a spark is at time t: it falls from `at` into the left hand by t1, then rides it
+function sparkAt(pr,t){
+  const end=t>=pr.t1?handTip(pose(Math.floor(t*12+1e-6)/12)):handTip(pose(pr.t1));
+  if(t>=pr.t1) return end;
+  let u=Math.max(0,Math.min(1,(t-pr.t0)/(pr.t1-pr.t0))); u=u*u*(1.6-0.6*u);
+  return V.add(V.lerp(pr.at,end,u),[Math.sin(u*Math.PI)*-1.8,Math.sin(u*Math.PI)*1.4,0]);
+}
 
 // ------------------------------------------------------------ drawing one frame
-let segs=[], tris=[];
+let segs=[], tris=[], flat=[];
 function seg(a,b,w,al,acc=0){segs.push(a[0],a[1],a[2],b[0],b[1],b[2],w,al,acc)}
+function sseg(a,b,w,al,acc=0){flat.push(a[0],a[1],0,b[0],b[1],0,w,al,acc)} // in screen coordinates, -1..1
 function circle(c,u,v,r,n,w,al,acc=0,from=0,to=360){let prev=null;for(let i=0;i<=n;i++){const a=(from+(to-from)*i/n)*D;const p=V.add(c,V.add(V.mul(u,Math.cos(a)*r),V.mul(v,Math.sin(a)*r)));if(prev)seg(prev,p,w,al,acc);prev=p}}
+function vtx(p,n,c,k){tris.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],k)}
+function tri(a,b,c,n,col,k){vtx(a,n,col,k);vtx(b,n,col,k);vtx(c,n,col,k)}
+function quad(a,b,c,d,n,col,k){tri(a,b,c,n,col,k);tri(a,c,d,n,col,k)}
+function box(c,s,col,k){const [x,y,z]=c,[w,h,d]=s;const P=(i,j,l)=>[x+i*w/2,y+j*h/2,z+l*d/2];
+  quad(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),[0,0,1],col,k); quad(P(1,-1,-1),P(-1,-1,-1),P(-1,1,-1),P(1,1,-1),[0,0,-1],col,k);
+  quad(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),[1,0,0],col,k); quad(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),[-1,0,0],col,k);
+  quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,k);}
+function body(mesh,m,cen,col,w,guides,jit){
+  const wv=mesh.verts.map(v=>ap(m,V.add(v,cen))), rot={r:m.r,t:[0,0,0]};
+  const wn=mesh.norms.map(n=>ap(rot,n));
+  const facing=mesh.tris.map(tr=>{const a=wv[tr[0]],b=wv[tr[1]],c=wv[tr[2]];const n=V.cross(V.sub(b,a),V.sub(c,a));return V.dot(n,V.sub(camNow.eye,a))>0});
+  for(const tr of mesh.tris) for(const i of tr) vtx(wv[i],wn[i],col,0);
+  for(const [a,b,t1,t2] of mesh.pairs){ if(facing[t1]!==facing[t2]) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),w,1); }
+  if(guides) for(const [a,b] of mesh.guides) seg(wv[a],wv[b],1.1,guides);
+  if(mesh.rim) for(const [a,b] of mesh.rim) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),w*0.8,1);
+}
+let camNow=null;
 
 function drawFrame(t){
-  const W=canvas.width,H=canvas.height; segs=[]; tris=[];
-  const cam=cameraAt(scene.camera,t);
-  const vp=mul4(perspective(cam.fov,W/H,0.05,200),lookAt(cam.eye,cam.look));
+  const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
+  const comic=scene.look==='comic', L=look;
+  let cam=cameraAt(scene.camera,t);
+  const props=scene.props||[];
+  const impact=props.some(p=>p.kind==='impact'&&t>=p.t0&&t<=p.t1);
+  // after an impact the camera shakes for a moment, on twos
+  for(const p of props) if(p.kind==='impact'&&t>p.t1&&t<p.t1+0.35){const k=(1-(t-p.t1)/0.35)*0.05,b=Math.floor(t*12);cam={...cam,eye:V.add(cam.eye,[(hash(b)-.5)*k,(hash(b+5)-.5)*k,0])}}
+  camNow=cam;
+  const vp=mul4(perspective(cam.fov,W/H,0.05,300),lookAt(cam.eye,cam.look));
   const boil=Math.floor(t*12); // lines are redrawn on twos: 12 drawings a second
   const tp=Math.floor(t*12+1e-6)/12; // the figure is drawn on twos (12 poses a second); the camera moves on ones
   const P=pose(tp);
-  // bodies: silhouettes from faces that turn away from the camera, plus faint guide rings
+  const sc=W/1280;
+  // bodies: silhouettes from faces that turn away from the camera
   for(const p of scene.parts){
-    const m=P[p.name], mesh=meshes[p.name];
-    const cen=p.centre, wv=mesh.verts.map(v=>ap(m,V.add(v,cen)));
-    const facing=mesh.tris.map(tr=>{const a=wv[tr[0]],b=wv[tr[1]],c=wv[tr[2]];const n=V.cross(V.sub(b,a),V.sub(c,a));return V.dot(n,V.sub(cam.eye,a))>0});
-    for(const tr of mesh.tris){tris.push(...wv[tr[0]],...wv[tr[1]],...wv[tr[2]])}
     const jit=(i)=>{const h1=hash(i*3.1+boil*17.3+p.name.length),h2=hash(i*7.7+boil*5.1);return V.mul([h1-.5,h2-.5,0],0.0035)};
-    for(const [a,b,t1,t2] of mesh.pairs){ if(facing[t1]!==facing[t2]) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),2.8,1); }
-    for(const [a,b] of mesh.guides) seg(wv[a],wv[b],1.1,0.3);
+    body(meshes[p.name],P[p.name],p.centre,comic?(L.parts[p.name]||L.parts.chest):L.board,L.width,L.guides,jit);
   }
-  // the face: two eye strokes on the front of the head
   const head=scene.parts.find(p=>p.name==='head');
+  if(head&&hair&&comic) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
+  // the face: two eye strokes on the front of the head
   if(head){const m=P.head;for(const sx of [-1,1]){const c=V.add(head.centre,[0.04*sx,0.01,0.104]);let prev=null;for(let i=0;i<=6;i++){const a=(200+140*i/6)*D;const q=ap(m,V.add(c,[Math.cos(a)*0.02,Math.sin(a)*0.012+0.012,0.004]));if(prev)seg(prev,q,2.4,1);prev=q}}}
-  for(const pr of scene.props||[]){
-    if(t<pr.t0||t>pr.t1) continue;
-    if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
+  let shadowAt=[0,0,0,1];
+  for(const pr of props){
+    if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark')) continue; // a caught spark stays in the hand
+    if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;
+      if(comic){quad([c[0]-s,0,c[2]+s],[c[0]+s,0,c[2]+s],[c[0]+s,0,c[2]-s],[c[0]-s,0,c[2]-s],[0,1,0],L.floor,2);
+        for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1.2,0.22);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1.2,0.22)}
+        // the roof's edge: a low wall all round
+        for(const [a,b] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]]){const A=[c[0]+a[0]*s,0,c[2]+a[1]*s],B=[c[0]+b[0]*s,0,c[2]+b[1]*s];const mid=V.lerp(A,B,.5),len=V.len(V.sub(B,A));box([mid[0],0.25,mid[2]],[Math.abs(B[0]-A[0])+0.3,0.5,Math.abs(B[2]-A[2])+0.3],L.town,0)}
+        const hip=ap(P.root,[0,0,0]);const up=Math.max(0,hip[1]-0.9);shadowAt=[hip[0],0,hip[2],1+up*1.6];}
+      else{for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
       // a hatched contact shadow under the feet
-      const hip=ap(P.root,[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}
-    if(pr.kind==='stars'){for(let i=0;i<70;i++){const x=(hash(i)-.5)*pr.size*1.6,y=pr.at[1]-8+hash(i+99)*pr.size*.55,z=pr.at[2]-hash(i+7)*10;const r=0.05+hash(i+3)*0.09;const a=0.25+0.5*Math.abs(Math.sin(t*1.7+i));seg([x-r,y,z],[x+r,y,z],1.2,a);seg([x,y-r,z],[x,y+r,z],1.2,a)}}
+      const hip=ap(P.root,[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}}
+    if(pr.kind==='skyline'){for(let i=0;i<40;i++){const w=3+hash(i+40)*6,h=hash(i+80)*14*(0.4+0.6*Math.sin(i*0.7)**2),x=-pr.size/2+pr.size*(i+hash(i)*0.6)/40,z=pr.at[2]-hash(i+9)*20;
+      if(comic) box([x,h/2-20,z],[w,h+40,5],V.mul(L.town,0.8+0.4*hash(i+3)),3);
+      else{const a=[x-w/2,-2,z],b=[x+w/2,-2,z],c2=[x+w/2,h,z],d=[x-w/2,h,z];seg(a,d,1.2,0.35);seg(d,c2,1.2,0.35);seg(c2,b,1.2,0.35)}}}
+    if(pr.kind==='stars'){for(let i=0;i<70;i++){const x=(hash(i)-.5)*pr.size*1.6,y=pr.at[1]-8+hash(i+99)*pr.size*.55,z=pr.at[2]-hash(i+7)*10;const r=0.05+hash(i+3)*0.09;const a=0.25+0.5*Math.abs(Math.sin(t*1.7+i));seg([x-r,y,z],[x+r,y,z],1.2,a,comic?2:0);seg([x,y-r,z],[x,y+r,z],1.2,a,comic?2:0)}}
     if(pr.kind==='moon'){const c=pr.at,toCam=V.norm(V.sub(cam.eye,c)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(c,u,v,pr.size,72,2.2,0.9);
-      // the moon is solid: it hides the stars behind it
-      for(let i=0;i<48;i++){const a0=i/48*2*Math.PI,a1=(i+1)/48*2*Math.PI,back=V.sub(c,V.mul(toCam,0.05));tris.push(...back,...V.add(back,V.add(V.mul(u,Math.cos(a0)*pr.size),V.mul(v,Math.sin(a0)*pr.size))),...V.add(back,V.add(V.mul(u,Math.cos(a1)*pr.size),V.mul(v,Math.sin(a1)*pr.size))))}
-      for(let i=0;i<9;i++){const y=-pr.size*0.85+i*pr.size*0.21,half=Math.sqrt(Math.max(0,pr.size*pr.size-y*y));seg(V.add(c,V.add(V.mul(u,half*0.25),V.mul(v,y))),V.add(c,V.add(V.mul(u,half*0.95),V.mul(v,y-0.15))),1.1,0.45)}
+      // the moon is solid: it hides the stars behind it. In colour it is lit like a ball.
+      for(let i=0;i<48;i++){const a0=i/48*2*Math.PI,a1=(i+1)/48*2*Math.PI,back=V.sub(c,V.mul(toCam,0.05));const e0=V.add(V.mul(u,Math.cos(a0)),V.mul(v,Math.sin(a0))),e1=V.add(V.mul(u,Math.cos(a1)),V.mul(v,Math.sin(a1)));
+        vtx(back,toCam,comic?L.moon:L.board,0);vtx(V.add(back,V.mul(e0,pr.size)),V.norm(V.add(e0,V.mul(toCam,0.15))),comic?L.moon:L.board,0);vtx(V.add(back,V.mul(e1,pr.size)),V.norm(V.add(e1,V.mul(toCam,0.15))),comic?L.moon:L.board,0)}
+      if(!comic){for(let i=0;i<9;i++){const y=-pr.size*0.85+i*pr.size*0.21,half=Math.sqrt(Math.max(0,pr.size*pr.size-y*y));seg(V.add(c,V.add(V.mul(u,half*0.25),V.mul(v,y))),V.add(c,V.add(V.mul(u,half*0.95),V.mul(v,y-0.15))),1.1,0.45)}}
       circle(V.add(c,V.add(V.mul(u,-0.7),V.mul(v,0.6))),u,v,0.32,24,1.2,0.5);circle(V.add(c,V.add(V.mul(u,-0.2),V.mul(v,-0.9))),u,v,0.2,20,1.1,0.45)}
     if(pr.kind==='comet'){const a=pr.at.slice(0,3),b=pr.at.slice(3,6);const at=(tt)=>{let u=(tt-pr.t0)/(pr.t1-pr.t0);u=Math.max(0,Math.min(1,u));u=u*u*(3-2*u)*0.7+u*0.3;return V.add(V.lerp(a,b,u),[0,Math.sin(u*Math.PI)*1.2,0])};
       const head=at(t);const toCam=V.norm(V.sub(cam.eye,head)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(head,u,v,pr.size,24,2.4,1,1);
@@ -220,35 +342,72 @@ function drawFrame(t){
     if(pr.kind==='scarf'){ // a ribbon from the neck that trails behind and flutters in the wind
       const m=P.chest, rot={r:m.r,t:[0,0,0]}, base=ap(m,[0,0.47,-0.07]);
       const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;
-      const n=14,L=pr.size; let pl=null,pr2=null;
-      circle(ap(m,[0,0.47,0]),[m.r[0],m.r[3],m.r[6]],[m.r[2],m.r[5],m.r[8]],0.078,24,2.6,1,1);
+      const n=14,L2=pr.size; let pl=null,pr2=null;
+      circle(ap(m,[0,0.47,0]),[m.r[0],m.r[3],m.r[6]],[m.r[2],m.r[5],m.r[8]],0.078,24,2.6,1,comic?0:1);
       for(let i=0;i<=n;i++){const f=i/n;
-        const go=Math.min(1,Math.abs(vz)), wind=0.35+0.65*go;
-        const back=[Math.sin(t*5.2-i*0.65)*0.06*f*wind+0.04*f, -(0.42-0.26*go)*L*f+Math.sin(t*3.1-i*0.5)*0.025*f*wind, -(0.1+0.36*go)*L*f];
+        const go=Math.min(1,Math.abs(vz)/2), wind=0.35+0.65*go;
+        const back=[Math.sin(t*5.2-i*0.65)*0.06*f*wind+0.04*f, -(0.42-0.26*go)*L2*f+Math.sin(t*3.1-i*0.5)*0.025*f*wind, -(0.1+0.36*go)*L2*f];
         const c=V.add(base,ap(rot,back)); c[1]=Math.max(c[1],0.02);
         const half=0.035*(1-0.35*f), side=ap(rot,[half*Math.cos(t*4-i*0.6),half*Math.sin(t*4-i*0.6)*0.6,0]);
         const l=V.sub(c,side),r=V.add(c,side);
-        if(pl){seg(pl,l,2.3,1,1);seg(pr2,r,2.3,1,1);if(i%3===0)seg(l,r,1.2,0.6,1)}pl=l;pr2=r}seg(pl,pr2,2.3,1,1)}
+        if(pl){if(comic){const nn=V.norm(V.cross(V.sub(r,pl),V.sub(l,pl)));const f2=V.dot(nn,V.sub(cam.eye,l))>0?nn:V.mul(nn,-1);quad(pl,l,r,pr2,f2,L.scarf,0)}
+          seg(pl,l,2.3,1,comic?0:1);seg(pr2,r,2.3,1,comic?0:1);if(!comic&&i%3===0)seg(l,r,1.2,0.6,1)}pl=l;pr2=r}seg(pl,pr2,2.3,1,comic?0:1)}
+    if(pr.kind==='spark'){const at=sparkAt(pr,t);const toCam=V.norm(V.sub(cam.eye,at)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);
+      const held=t>=pr.t1, pulse=1+0.2*Math.sin(t*9), r=pr.size*(held?0.8*pulse:1);
+      // a four-pointed star, filled with the accent and inked round
+      const pts=[];for(let i=0;i<8;i++){const a=(i*45+boil*7)*D,rr=i%2?r*0.38:r;pts.push(V.add(at,V.add(V.mul(u,Math.cos(a)*rr),V.mul(v,Math.sin(a)*rr))))}
+      for(let i=0;i<8;i++){vtx(at,toCam,L.accent,5);vtx(pts[i],toCam,L.accent,5);vtx(pts[(i+1)%8],toCam,L.accent,5);seg(pts[i],pts[(i+1)%8],1.8,1,comic?0:1)}
+      circle(at,u,v,r*1.8,30,1.4,0.7,1);
+      if(held){for(let k=0;k<10;k++){const a=(k*36+boil*11)*D,r0=r*2.2,r1=r*(2.8+hash(k+boil)*1.2);seg(V.add(at,V.add(V.mul(u,Math.cos(a)*r0),V.mul(v,Math.sin(a)*r0))),V.add(at,V.add(V.mul(u,Math.cos(a)*r1),V.mul(v,Math.sin(a)*r1))),1.6,0.9,1)}}
+      else{let prev=at;for(let i=1;i<=12;i++){const q=sparkAt(pr,Math.max(pr.t0,t-i*0.04));seg(prev,q,2.6*(1-i/13)+0.5,(1-i/13),1);prev=q}}}
+    if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
+      const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
+      let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
+      const fade=Math.min(1,(t-pr.t0)/0.2,(pr.t1-t)/0.2);
+      for(let i=0;i<34;i++){const o=(hash(i*13+boil)-.5)*2.6,s=(hash(i*7+boil*3)-.5)*2.4,len=0.25+hash(i+boil*5)*0.6;
+        const cx=a[0]+nrm[0]*o-d[0]*(0.4+s*0.5),cy=a[1]+nrm[1]*o*W/H-d[1]*(0.4+s*0.5);
+        if(Math.abs(o)<0.22) continue; // keep the body clear
+        sseg([cx,cy],[cx-d[0]*len,cy-d[1]*len],1.2+hash(i+boil)*2.2,0.55*fade,comic?2:0)}}
   }
+  // an impact frame: the colours flip to ink on paper and a burst of lines
+  // breaks out from the moment of contact
+  let burst=null;
+  if(impact){const sp=props.find(p=>p.kind==='spark');const c=project(vp,sp?sparkAt(sp,t):ap(P.chest,[0,0.3,0]));burst=c;
+    for(let i=0;i<64;i++){const a=i/64*2*Math.PI+hash(i+boil)*0.08,r0=0.12+hash(i*3+boil)*0.25,r1=r0+0.5+hash(i*5)*1.4;sseg([c[0]+Math.cos(a)*r0*H/W,c[1]+Math.sin(a)*r0],[c[0]+Math.cos(a)*r1*H/W,c[1]+Math.sin(a)*r1],2+hash(i+9)*5,1,0)}}
   // ---- render
-  gl.viewport(0,0,W,H); gl.clearColor(BOARD[0],BOARD[1],BOARD[2],1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.viewport(0,0,W,H); gl.clearColor(L.board[0],L.board[1],L.board[2],1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const cell=Math.max(4,7*sc);
+  // sky
+  if(comic||impact){gl.disable(gl.DEPTH_TEST);gl.useProgram(sky);gl.bindVertexArray(skyVAO);
+    const fw=V.norm([cam.look[0]-cam.eye[0],0,cam.look[2]-cam.eye[2]]),hz=project(vp,V.add(cam.eye,V.mul(fw,500)));
+    const S=impact?[L.light,L.light,L.light]:L.sky;gl.uniform3fv(U(sky,'c0'),S[0]);gl.uniform3fv(U(sky,'c1'),S[1]);gl.uniform3fv(U(sky,'c2'),S[2]);
+    gl.uniform1f(U(sky,'horizon'),Math.max(-1,Math.min(0.95,hz[1])));gl.uniform1f(U(sky,'cell'),cell*1.4);gl.uniform1f(U(sky,'flat_'),impact?1:0);gl.drawArrays(gl.TRIANGLES,0,6)}
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.useProgram(solid); gl.bindVertexArray(solidVAO); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tris),gl.DYNAMIC_DRAW);
-  gl.uniformMatrix4fv(gl.getUniformLocation(solid,'vp'),false,vp); gl.uniform3fv(gl.getUniformLocation(solid,'col'),BOARD);
-  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/3); gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.uniformMatrix4fv(U(solid,'vp'),false,vp); gl.uniform3fv(U(solid,'board'),L.board); gl.uniform1f(U(solid,'comic'),comic?1:0); gl.uniform1f(U(solid,'impact'),impact?1:0);
+  gl.uniform3fv(U(solid,'dark'),L.dark); gl.uniform3fv(U(solid,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(solid,'eye'),cam.eye); gl.uniform1f(U(solid,'cell'),cell);
+  gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/10); gl.disable(gl.POLYGON_OFFSET_FILL);
   // line widths are in pixels of a 1280-wide frame; scale them to this canvas
-  const sc=W/1280; for(let i=6;i<segs.length;i+=9) segs[i]*=sc;
+  for(let i=6;i<segs.length;i+=9) segs[i]*=sc; for(let i=6;i<flat.length;i+=9) flat[i]*=sc;
   gl.useProgram(line); gl.bindVertexArray(lineVAO); gl.bindBuffer(gl.ARRAY_BUFFER,instBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(segs),gl.DYNAMIC_DRAW);
-  gl.uniformMatrix4fv(gl.getUniformLocation(line,'vp'),false,vp); gl.uniform2f(gl.getUniformLocation(line,'res'),W/2,H/2); gl.uniform3fv(gl.getUniformLocation(line,'eye'),cam.eye);
-  gl.uniform3fv(gl.getUniformLocation(line,'ink'),CHALK); gl.uniform3fv(gl.getUniformLocation(line,'accent'),AMBER); gl.uniform1f(gl.getUniformLocation(line,'seed'),boil%7);
+  gl.uniformMatrix4fv(U(line,'vp'),false,vp); gl.uniform2f(U(line,'res'),W/2,H/2); gl.uniform3fv(U(line,'eye'),cam.eye);
+  const ink=impact?L.dark:L.ink;
+  gl.uniform3fv(U(line,'ink'),ink); gl.uniform3fv(U(line,'accent'),impact?L.dark:L.accent); gl.uniform3fv(U(line,'paper'),impact?L.dark:L.paper); gl.uniform1f(U(line,'seed'),boil%7);
+  gl.uniform1f(U(line,'screen'),0);
   gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  gl.uniform2f(gl.getUniformLocation(line,'res'),W/2,H/2);
+  // ink printed out of register: a magenta and a cyan pass, shifted a little, under the black
+  if(L.offset&&!impact){const o=L.offset*sc;gl.uniform1f(U(line,'tint'),1);
+    gl.uniform3fv(U(line,'tintC'),hex('#ff2d7a'));gl.uniform2f(U(line,'shift'),o,-o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
+    gl.uniform3fv(U(line,'tintC'),hex('#1fd6ff'));gl.uniform2f(U(line,'shift'),-o,o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9)}
+  gl.uniform1f(U(line,'tint'),0); gl.uniform2f(U(line,'shift'),0,0);
   gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
+  if(flat.length){gl.disable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),1);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.uniform1f(U(line,'screen'),0);gl.enable(gl.DEPTH_TEST)}
   gl.depthMask(true); gl.disable(gl.BLEND);
   // the beat that is happening now
   let beat=''; for(const b of scene.beats||[]) if(b.t<=t) beat=b.what;
   document.getElementById('beat').textContent=beat;
-  return {segments:segs.length/9, triangles:tris.length/9};
+  return {segments:segs.length/9, triangles:tris.length/30};
 }
 
 // ------------------------------------------------------------ time

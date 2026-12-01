@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -36,11 +36,20 @@ record SwKey { t: Number v: Number }
 // axis: "x", "y" or "z" for a joint's turn; "px", "py", "pz" for root place.
 record SwTrack { part: Text axis: Text keys: SwKey[] }
 record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
-// kind: "floor", "moon", "stars", "comet", "scarf". at: where; size: how big;
-// t0..t1: when it is there (comet: when it crosses the sky).
+// kind: one of sw_kinds(). at: where; size: how big; t0..t1: when it is there
+// (comet: when it crosses the sky; spark: falls from `at` into the left hand
+// by t1 and stays there; speed: speed lines; impact: an impact frame;
+// skyline: a row of far buildings).
 record SwProp { kind: Text at: Number[] size: Number t0: Number t1: Number }
 record SwBeat { t: Number what: Text }
 record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPart[] tracks: SwTrack[] camera: SwCamKey[] props: SwProp[] beats: SwBeat[] }
+
+// The looks the viewport can draw. "chalkboard" is the default: white ink on
+// near-black. "comic" is colour with toon light bands, halftone dots and
+// hatching in the shadows, and ink printed slightly out of register.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic"] }
+
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline"] }
 
 // ---------------------------------------------------------------- the figure
 
@@ -157,6 +166,28 @@ fn sw_point(side: Text, t0: Number, t1: Number) -> SwTrack[] {
   ]
 }
 
+// One move laid over others: keys of the same part and axis that fall inside
+// the new track's time are dropped, so the new move wins there and the old
+// one plays on either side. This is how a held arm rides over a jump.
+fn sw_over(tracks: SwTrack[], top: SwTrack[]) -> SwTrack[] {
+  var out: SwTrack[] = []
+  for tr in tracks {
+    var keys = tr.keys
+    for up in top where up.part == tr.part and up.axis == tr.axis and not up.keys.is_empty() {
+      let a = up.keys[0].t
+      let b = up.keys[up.keys.length() - 1].t
+      keys = for k in keys where k.t < a or k.t > b { k }
+    }
+    out = out.append(sw_track(tr.part, tr.axis, keys))
+  }
+  return out.concat(top)
+}
+
+// A joint goes to `v` by t1 from wherever it was at t0, and holds until t2.
+fn sw_hold(part: Text, axis: Text, from: Number, t0: Number, t1: Number, v: Number, t2: Number) -> SwTrack {
+  return sw_track(part, axis, [sw_key(t0, from), sw_key(t1, v), sw_key(t2, v)])
+}
+
 fn sw_camera(t: Number, eye: Number[], look: Number[], fov: Number) -> SwCamKey { return {t: t, eye: eye, look: look, fov: fov} }
 
 // Tracks for the same part and axis are joined into one, keys in time order.
@@ -176,6 +207,8 @@ fn sw_join(tracks: SwTrack[]) -> SwTrack[] {
   }
   return out
 }
+
+fn sw_with_look(scene: SwScene, look: Text) -> SwScene { return {..scene, look: look} }
 
 fn sw_scene(title: Text, seconds: Number, parts: SwPart[], tracks: SwTrack[], camera: SwCamKey[], props: SwProp[], beats: SwBeat[]) -> SwScene {
   return {title: title, seconds: seconds, fps: 24, look: "chalkboard", parts: parts, tracks: sw_join(tracks), camera: camera.sort_by("t"), props: props, beats: beats.sort_by("t")}
@@ -205,11 +238,12 @@ fn sw_at(scene: SwScene, part: Text, axis: Text, t: Number, otherwise: Number) -
 }
 
 // How high the ankle of one leg is at time t, from the hips, thigh and shin
-// turns (forward and back only, which is how legs move in a walk), less
-// the 0.03 m from ankle to sole. 0 is standing on the floor.
+// turns (forward and back only, which is how legs move in a walk or a jump;
+// a tilt of the hips turns both legs with it), less the 0.03 m from ankle
+// to sole. 0 is standing on the floor.
 fn sw_foot_height(scene: SwScene, side: Text, t: Number) -> Number {
   let hips = sw_at(scene, "root", "py", t, 0.95) - 0.02
-  let a = sw_at(scene, "thigh_" + side, "x", t, 0)
+  let a = sw_at(scene, "root", "x", t, 0) + sw_at(scene, "thigh_" + side, "x", t, 0)
   let b = a + sw_at(scene, "shin_" + side, "x", t, 0)
   return hips - 0.45 * a.cos() - 0.45 * b.cos() - 0.03
 }
@@ -254,6 +288,12 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for b in scene.beats where b.t < 0 or b.t > scene.seconds {
     out = out.append("the beat \"" + b.what + "\" is outside the scene")
   }
+  if not sw_looks().contains(scene.look) {
+    out = out.append("the look \"" + scene.look + "\" is not one the viewport draws")
+  }
+  for p in scene.props where not sw_kinds().contains(p.kind) {
+    out = out.append("the viewport does not know how to draw a " + p.kind)
+  }
   if not names.is_empty() and sw_foot_lowest(scene, 6) < -0.02 {
     out = out.append("a foot goes through the floor")
   }
@@ -289,6 +329,16 @@ test "values hold outside the keys and blend between them" {
 test "a whole scene has no problems and feet stay out of the floor" {
   expect sw_problems(sw_t_scene()) == []
   expect sw_foot_lowest(sw_t_scene(), 6) > -0.02
+}
+
+test "a move laid over another wins only where it plays" {
+  expect sw_over([sw_track("arm_l", "x", [sw_key(0, 0), sw_key(1, -40), sw_key(2, 0), sw_key(3, 0)])], [sw_hold("arm_l", "x", -40, 1, 1.5, -150, 2.5)])[0].keys.length() == 2
+  expect sw_value(sw_join(sw_over([sw_track("arm_l", "x", [sw_key(0, 0), sw_key(1, -40), sw_key(2, 0), sw_key(3, 0)])], [sw_hold("arm_l", "x", -40, 1, 1.5, -150, 2.5)]))[0], 2) == -150
+}
+
+test "a scene's look and props are ones the viewport draws" {
+  expect sw_problems(sw_with_look(sw_t_scene(), "comic")) == []
+  expect sw_problems(sw_with_look(sw_t_scene(), "oil paint")).contains("the look \"oil paint\" is not one the viewport draws")
 }
 
 test "problems are said in plain words" {
