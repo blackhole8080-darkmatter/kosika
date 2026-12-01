@@ -1,0 +1,53 @@
+// Kosika Software, milestone 1: "Kiran looks up", a 10-second original
+// short in the Kosika chalkboard look.
+//
+// Kiran (Sanskrit: a ray of light) walks in out of the dark, stops, and
+// looks up as a comet crosses the sky, then points at it. This file is the
+// whole shot: Kosika writes the keys and checks them, and
+// software/player.html draws it on the GPU.
+//
+//   kosika-native run examples/software/first_short.kos --json > scene.json
+
+import "std/software.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn kiran() -> SwScene {
+  let tracks = sw_walk(0.4, 4.8, -5, 0)
+    .concat(sw_stop(4.8, 10))
+    .concat(sw_look_up(5.3, 6.9, 34))
+    .concat(sw_point("l", 7.0, 8.2))
+  let camera = [
+    sw_camera(0, [3.6, 1.6, 4.4], [0, 1.0, -3.2], 38),
+    sw_camera(4.8, [2.6, 1.3, 3.1], [0, 1.1, -0.3], 36),
+    sw_camera(6.6, [1.5, 0.45, 2.3], [0, 1.6, -1.2], 42),
+    sw_camera(10, [1.15, 0.32, 1.95], [-0.6, 2.7, -3.2], 46)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, -2], size: 9, t0: 0, t1: 10},
+    {kind: "stars", at: [0, 12, -30], size: 40, t0: 0, t1: 10},
+    {kind: "moon", at: [3, 19, -30], size: 3, t0: 0, t1: 10},
+    {kind: "comet", at: [-15, 15, -18, 6, 11, -18], size: 0.3, t0: 5.0, t1: 11},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: 10}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.4, what: "Kiran walks in out of the dark"},
+    {t: 4.8, what: "stops and breathes"},
+    {t: 5.0, what: "a comet appears"},
+    {t: 5.3, what: "looks up"},
+    {t: 7.0, what: "points at the comet"}
+  ]
+  return sw_scene("Kiran looks up", 10, sw_figure(), tracks, camera, props, beats)
+}
+
+fn shot() -> Shot {
+  let s = kiran()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
