@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -49,7 +49,7 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // hatching in the shadows, and ink printed slightly out of register.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern"] }
 
 // ---------------------------------------------------------------- the figure
 
@@ -273,7 +273,12 @@ fn sw_problems(scene: SwScene) -> Text[] {
   }
   for tr in scene.tracks {
     if not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
-    if not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
+    if not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    if face and tr.part != "head" { out = out.append(tr.part + " has a face track " + tr.axis + "; only the head has a face") }
+    for k in tr.keys where face and (k.v < -1 or k.v > 1) {
+      out = out.append("the face's " + tr.axis + " goes to " + k.v.to_text() + "; keep it from -1 to 1")
+    }
     if tr.axis.starts_with("p") and tr.part != "root" { out = out.append(tr.part + " is moved by place; only root can be") }
     for k in tr.keys where k.t < 0 or k.t > scene.seconds {
       out = out.append(tr.part + "." + tr.axis + " has a key at " + k.t.to_text() + " s, outside the scene")

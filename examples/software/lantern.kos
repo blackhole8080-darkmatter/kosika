@@ -1,0 +1,95 @@
+// Kosika Software, characters: "Kiran finds a lantern", an 8-second
+// original short in the comic look.
+//
+// Kiran walks across a rooftop at night and sees a small paper lantern
+// glowing on the floor. Curious, Kiran crouches with both feet planted,
+// reaches down, picks it up, gasps as it brightens, and stands to look at
+// it with a big smile. The feet stay on the roof and the hand finds the
+// lantern by themselves: std/software_ik.kos works out the knees and the arm
+// (inverse kinematics), and the face changes with sw_face.
+//
+//   kosika-native run examples/software/lantern.kos --json > scene.json
+
+import "std/software.kos"
+import "std/software_ik.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn lantern_at() -> Number[] { return [-0.16, 0, -0.08] }
+fn lantern_size() -> Number { return 0.11 }
+
+fn lantern() -> SwScene {
+  let walk = sw_walk(0.3, 3.0, -3, -0.62)
+  // after the walk: the crouch (hips down, body over the knees), then up
+  let crouch = [
+    sw_track("root", "py", [sw_key(3.0, 0.95), sw_key(3.5, 0.95), sw_key(4.3, 0.62), sw_key(4.9, 0.62), sw_key(5.8, 0.95), sw_key(8, 0.955)]),
+    sw_track("root", "x", [sw_key(3.5, 0), sw_key(4.3, 24), sw_key(4.9, 24), sw_key(5.8, 0)]),
+    sw_track("chest", "x", [sw_key(3.5, 0), sw_key(4.3, 34), sw_key(4.9, 30), sw_key(5.8, -4), sw_key(8, -3)]),
+    sw_track("head", "x", [sw_key(2.7, 0), sw_key(3.2, 20), sw_key(4.3, 8), sw_key(5.2, 4), sw_key(6.4, 14), sw_key(8, 16)]),
+    sw_track("head", "y", [sw_key(5.6, 0), sw_key(6.4, -12), sw_key(8, -14)]),
+    // the free hand comes to rest on the knee in the crouch
+    sw_track("arm_l", "x", [sw_key(3.5, 0), sw_key(4.3, -38), sw_key(4.9, -38), sw_key(5.8, 0)]),
+    sw_track("fore_l", "x", [sw_key(3.5, -10), sw_key(4.3, -30), sw_key(4.9, -30), sw_key(5.8, -10)]),
+    // the lantern is brought up in front of the face
+    sw_track("arm_r", "x", [sw_key(5.0, 0), sw_key(5.7, -38), sw_key(6.4, -46), sw_key(8, -48)]),
+    sw_track("arm_r", "z", [sw_key(5.0, 0), sw_key(5.7, -18), sw_key(6.4, -34), sw_key(8, -36)]),
+    sw_track("fore_r", "x", [sw_key(5.0, -10), sw_key(5.7, -48), sw_key(6.4, -72), sw_key(8, -74)])
+  ]
+  let face = sw_over(sw_face([
+    {t: 0, what: "calm"},
+    {t: 2.8, what: "curious"},
+    {t: 4.6, what: "surprised"},
+    {t: 5.4, what: "joy"},
+    {t: 6.8, what: "happy"}
+  ]), [sw_blinks(0, 4.4, 2.4)])
+  let start = sw_scene("Kiran finds a lantern", 8, sw_figure(), sw_over(walk, crouch).concat(face), camera(), props(), beats())
+  // both feet stay on the roof through the crouch; the right hand finds the
+  // lantern's handle, and lets go of the solver once it is lifted
+  let handle = [lantern_at()[0], lantern_size() * 2.25, lantern_at()[2]]
+  let planted = sw_plant(sw_plant(start, "l", 3.1, 6.0, 0.25), "r", 3.1, 6.0, 0.25)
+  return sw_with_look(sw_reach_for(planted, "r", 3.7, 5.0, handle, 0.5), "comic")
+}
+
+fn camera() -> SwCamKey[] {
+  return [
+    sw_camera(0, [-3.4, 1.25, -1.6], [0, 0.95, -1.9], 42),
+    sw_camera(3.0, [-2.6, 1.15, 1.0], [0, 0.85, -0.45], 40),
+    sw_camera(4.6, [-1.35, 0.6, 1.0], [-0.1, 0.55, -0.25], 40),
+    sw_camera(5.8, [-1.5, 1.3, 1.45], [-0.1, 1.1, -0.4], 38),
+    sw_camera(8, [-0.55, 1.4, 1.3], [-0.2, 1.25, -0.5], 34)
+  ]
+}
+
+fn props() -> SwProp[] {
+  return [
+    {kind: "floor", at: [0, 0, -1.5], size: 9, t0: 0, t1: 8},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: 8},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: 8},
+    {kind: "moon", at: [9, 15, -34], size: 2.2, t0: 0, t1: 8},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: 8},
+    {kind: "lantern", at: lantern_at(), size: lantern_size(), t0: 0, t1: 4.6}
+  ]
+}
+
+fn beats() -> SwBeat[] {
+  return [
+    {t: 0.3, what: "Kiran walks across the roof"},
+    {t: 2.8, what: "sees a lantern glowing on the floor"},
+    {t: 3.5, what: "crouches, feet planted"},
+    {t: 4.6, what: "picks it up, and it brightens"},
+    {t: 5.4, what: "stands, delighted"},
+    {t: 6.4, what: "looks at it closely"}
+  ]
+}
+
+fn shot() -> Shot {
+  let s = lantern()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}

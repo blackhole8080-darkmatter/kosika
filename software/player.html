@@ -34,7 +34,7 @@ body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edi
 body.edit .inspector{grid-column:2;grid-row:3/span 4}
 @media (max-width:900px){body.edit main{grid-template-columns:1fr}body.edit .inspector{grid-column:1;grid-row:auto}}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.toolbar select,.toolbar input,.inspector input[type=text]{font:inherit;color:var(--chalk);background:#121318;border:1px solid #3a3b42;border-radius:8px;padding:6px 8px}
+.toolbar select,.toolbar input,.inspector select,.inspector input[type=text]{font:inherit;color:var(--chalk);background:#121318;border:1px solid #3a3b42;border-radius:8px;padding:6px 8px}
 .toolbar input[type=number]{width:70px}
 button.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:600}
 button.on{border-color:var(--amber);color:var(--amber)}
@@ -368,11 +368,30 @@ function drawFrame(t){
   }
   const head=scene.parts.find(p=>p.name==='head');
   if(head&&hair&&comic) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
-  // the face: two eye strokes on the front of the head
-  if(head){const m=P.head;for(const sx of [-1,1]){const c=V.add(head.centre,[0.04*sx,0.01,0.104]);let prev=null;for(let i=0;i<=6;i++){const a=(200+140*i/6)*D;const q=ap(m,V.add(c,[Math.cos(a)*0.02,Math.sin(a)*0.012+0.012,0.004]));if(prev)seg(prev,q,2.4,1);prev=q}}}
+  // the face, drawn on the front of the head from four tracks: blink, smile, brow, open
+  if(head){const m=P.head,c=head.centre,R=head.radii;
+    const fb=tv('head','blink',tp,0),sm=tv('head','smile',tp,0),br=tv('head','brow',tp,0),op=tv('head','open',tp,0);
+    const on=(x,y)=>ap(m,[c[0]+x,c[1]+y,c[2]+R[2]*Math.sqrt(Math.max(0,1-(x/R[0])**2-(y/R[1])**2))+0.004]);
+    const line=(pts,w,al)=>{for(let i=1;i<pts.length;i++)seg(on(...pts[i-1]),on(...pts[i]),w,al)};
+    const N=8;
+    for(const sx of [-1,1]){const ex=0.04*sx,ey=0.01;
+      // eyes: an almond that opens and shuts; a smile squints it, raised brows widen it
+      const h=0.016*(1-Math.min(1,Math.max(0,fb)))*(1+0.35*Math.max(0,br))*(1-0.45*Math.max(0,sm));
+      if(h>0.003){const up=[],lo=[];for(let i=0;i<=N;i++){const a=Math.PI*i/N,x=ex-Math.cos(a)*0.021;up.push([x,ey+Math.sin(a)*h]);lo.push([x,ey-Math.sin(a)*h*0.55])}
+        line(up,2.6,1);line(lo,1.6,0.8);
+        const r=Math.min(0.009,h*0.7),pc=[ex+0.002*sx,ey-h*0.1],ring=[];for(let i=0;i<=10;i++){const a=2*Math.PI*i/10;ring.push([pc[0]+Math.cos(a)*r,pc[1]+Math.sin(a)*r])}line(ring,2.2,1);
+        seg(on(pc[0]-r*0.4,pc[1]),on(pc[0]+r*0.4,pc[1]),3.2,1)}
+      else{const cl=[];for(let i=0;i<=N;i++){const u=i/N*2-1;cl.push([ex+u*0.021,ey-(sm>0.3?0.008*(1-u*u):0.002*u*u)])}line(cl,2.6,1)}
+      // brows: raised, or drawn down at the inner end; a frown lifts the inner end (worry)
+      const lift=0.034+0.012*br,inner=(br<0?0.012*br:0)+(sm<0?-0.009*sm:0);
+      line([[ex-0.022*sx,ey+lift+inner],[ex,ey+lift+0.003+inner*0.5],[ex+0.022*sx,ey+lift]],2.2,1)}
+    // the mouth: corners lift with a smile and drop with a frown; it opens as an oval
+    const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op),my=-0.052,top=[],bot=[];
+    for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
+    line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
   let shadowAt=[0,0,0,1];
   for(const pr of props){
-    if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark')) continue; // a caught spark stays in the hand
+    if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark'&&pr.kind!=='lantern')) continue; // a caught spark or a picked-up lantern stays in the hand
     if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;
       if(comic){quad([c[0]-s,0,c[2]+s],[c[0]+s,0,c[2]+s],[c[0]+s,0,c[2]-s],[c[0]-s,0,c[2]-s],[0,1,0],L.floor,2);
         for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1.2,0.22);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1.2,0.22)}
@@ -416,6 +435,17 @@ function drawFrame(t){
       circle(at,u,v,r*1.8,30,1.4,0.7,1);
       if(held){for(let k=0;k<10;k++){const a=(k*36+boil*11)*D,r0=r*2.2,r1=r*(2.8+hash(k+boil)*1.2);seg(V.add(at,V.add(V.mul(u,Math.cos(a)*r0),V.mul(v,Math.sin(a)*r0))),V.add(at,V.add(V.mul(u,Math.cos(a)*r1),V.mul(v,Math.sin(a)*r1))),1.6,0.9,1)}}
       else{let prev=at;for(let i=1;i<=12;i++){const q=sparkAt(pr,Math.max(pr.t0,t-i*0.04));seg(prev,q,2.6*(1-i/13)+0.5,(1-i/13),1);prev=q}}}
+    if(pr.kind==='lantern'){ // a paper lantern: it sits at `at` until t1, then hangs from the right hand
+      const r=pr.size,held=t>=pr.t1,hand=ap(P.fore_r,[0,-0.33,0]);
+      const c=held?V.add(hand,[0,-r*1.25,0]):V.add(pr.at,[0,r*1.1,0]);
+      const toCam=V.norm(V.sub(cam.eye,c)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u),glow=0.85+0.15*Math.sin(t*6.3)+(held?0.1:0);
+      const shape=[];for(let i=0;i<=28;i++){const a=2*Math.PI*i/28;shape.push(V.add(c,V.add(V.mul(u,Math.cos(a)*r*0.82),V.mul(v,Math.sin(a)*r))))}
+      for(let i=0;i<28;i++){vtx(c,toCam,L.accent,5);vtx(shape[i],toCam,L.accent,5);vtx(shape[i+1],toCam,L.accent,5);seg(shape[i],shape[i+1],2.2,1,comic?0:1)}
+      for(const k of [-0.5,0,0.5]){let prev=null;for(let i=0;i<=16;i++){const a=Math.PI*i/16,w=Math.sqrt(1-k*k)*r*0.82;const q=V.add(c,V.add(V.mul(u,-Math.cos(a)*w),V.mul(v,k*r-Math.sin(a)*r*0.12)));if(prev)seg(prev,q,1.2,0.7,comic?0:1);prev=q}}
+      const topC=V.add(c,V.mul(v,r)),botC=V.add(c,V.mul(v,-r));seg(V.add(topC,V.mul(u,-r*0.3)),V.add(topC,V.mul(u,r*0.3)),3,1);seg(V.add(botC,V.mul(u,-r*0.3)),V.add(botC,V.mul(u,r*0.3)),3,1);
+      // the handle: a loop over the top, up to the hand once it is held
+      const grip=held?hand:V.add(topC,V.mul(v,r*0.9));let prev=V.add(topC,V.mul(u,-r*0.25));for(let i=1;i<=8;i++){const f=i/8;const q=V.add(V.lerp(V.add(topC,V.mul(u,-r*0.25)),V.add(topC,V.mul(u,r*0.25)),f),V.mul(V.sub(grip,topC),Math.sin(f*Math.PI)));seg(prev,q,1.4,0.9);prev=q}
+      for(let k=0;k<12;k++){const a=(k*30+boil*9)*D,r0=r*1.35,r1=r*(1.7+0.6*hash(k+boil))*glow;seg(V.add(c,V.add(V.mul(u,Math.cos(a)*r0),V.mul(v,Math.sin(a)*r0))),V.add(c,V.add(V.mul(u,Math.cos(a)*r1),V.mul(v,Math.sin(a)*r1))),1.3,0.55*glow,1)}}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
       const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
       let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
@@ -526,7 +556,9 @@ const api=async(path,body)=>{
   if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
   return j;
 };
-const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'};
+// the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink
+const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1]};
 let selected='', free=false, fcam=null, undo=[], shotName='';
 const snap=v=>Math.round(v*12)/12;
 const now=()=>snap(t);
@@ -542,7 +574,7 @@ function setKey(part,axis,v){
   const k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);
   if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}
 }
-function axesOf(part){return part==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:Object.keys(AXES)}
+function axesOf(part){return part==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:part==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:Object.keys(AXES)}
 function defaultOf(part,axis){const p=scene.parts.find(p=>p.name===part);return axis==='px'?p.joint[0]:axis==='py'?p.joint[1]:axis==='pz'?p.joint[2]:0}
 function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
 
@@ -556,19 +588,24 @@ function drawDials(){
   if(!selected){$('partName').textContent='Pick a part';return}
   $('partName').textContent=selected==='root'?'Hips (moves the whole body)':selected;
   for(const axis of axesOf(selected)){
-    const place=axis.startsWith('p'), v=valueOf(selected,axis);
+    const place=axis.startsWith('p'), face=axis in FACE, v=valueOf(selected,axis);
     const row=document.createElement('label');row.className='dial';
-    const name=document.createElement('span');name.textContent=place?PLACE[axis]:AXES[axis];
+    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:AXES[axis];
     const r=document.createElement('input');r.type='range';
-    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else{r.min=-170;r.max=170;r.step=1}
+    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else{r.min=-170;r.max=170;r.step=1}
     r.value=v;
-    const out=document.createElement('output');out.textContent=place?v.toFixed(2)+' m':Math.round(v)+'°';
+    const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';
+    const out=document.createElement('output');out.textContent=fmt(v);
     const has=!!tracksBy[selected+'.'+axis]&&tracksBy[selected+'.'+axis].keys.some(k=>Math.abs(k.t-now())<1e-3);
     if(has)name.style.color='var(--amber)';
     r.addEventListener('pointerdown',remember);r.addEventListener('keydown',remember);
-    r.oninput=()=>{const x=+r.value;setKey(selected,axis,x);out.textContent=place?x.toFixed(2)+' m':Math.round(x)+'°';name.style.color='var(--amber)';paint()};
+    r.oninput=()=>{const x=+r.value;setKey(selected,axis,x);out.textContent=fmt(x);name.style.color='var(--amber)';paint()};
     row.append(name,r,out);box.append(row);
   }
+  if(selected==='head'){const row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent='Expression';
+    const pick=document.createElement('select');pick.id='exprPick';pick.append(new Option('Set a face...',''),...Object.keys(EXPR).map(k=>new Option(k,k)));
+    pick.onchange=()=>{if(!pick.value)return;remember();const v=EXPR[pick.value];['smile','brow','open','blink'].forEach((a,i)=>setKey('head',a,v[i]));refresh();show();status('Face: '+pick.value+' at '+now().toFixed(2)+' s.')};
+    row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 function refresh(){drawParts();drawDials();paint()}
 
