@@ -1,0 +1,523 @@
+// Kosika Designs: the models, moving.
+//
+// The still figures in designs_plot.kos show how something behaves; these
+// show it happening, frame by frame, every coordinate computed by Kosika
+// itself:
+//
+//   planets   Mercury, Venus, Earth and Mars orbit the Sun, distances and
+//             years to scale (Kepler's third law: T^2 = a^3)
+//   dna       the double helix unzips base pair by base pair, A with T by
+//             two hydrogen bonds, G with C by three, 10.5 pairs per turn
+//   neural    a small network learns XOR live: real backpropagation, the
+//             weights, the falling loss and the four answers, every epoch
+//             recomputed
+//
+// A frame is one still picture; an outside tool only stitches the frames
+// into a video, the same way a drawing is saved as a picture.
+//
+//   kosika run kosika/std/designs_moving.kos --workflow draw --input ask.json
+//   where ask.json holds {"ask": {"text": "planets", "frame": 12, "frames": 90}}
+//
+// Every name starts with mv_ or Mv, because all Kosika modules share one
+// namespace.
+
+export [MvAsk, MvFrame, MvCheck, MvNet, mv_for, mv_tanh, mv_xor_train, mv_xor_forward, mv_complement, mv_planets_frame, mv_dna_frame, mv_neural_frame, mv_check, mv_problems]
+
+record MvAsk { text: Text frame: Number frames: Number }
+record MvFrame { kind: Text title: Text svg: Text notes: Text[] problems: Text[] }
+record MvCheck { checks: Number passed: Number problems: Text[] notes: Text[] }
+record MvNet { wih: Number[] bh: Number[] who: Number[] bo: Number loss0: Number hist: Number[] outs: Number[] }
+
+// ---------------------------------------------------------------- the look
+
+fn mv_num(v: Number) -> Text {
+  let r = (v * 100 + 0.5).floor() / 100
+  return if r.abs() < 0.005 { "0" } else { r.to_text() }
+}
+
+fn mv_t2(v: Number) -> Text { return v.to_fixed(2) }
+fn mv_t4(v: Number) -> Text { return v.to_fixed(4) }
+
+fn mv_tone(tone: Text) -> Text {
+  if tone == "amber" { return "#f5b942" }
+  if tone == "indigo" { return "#8b8cff" }
+  if tone == "teal" { return "#2dd4bf" }
+  if tone == "rose" { return "#fb7185" }
+  if tone == "sky" { return "#6fb7ff" }
+  if tone == "sand" { return "#e8c07a" }
+  if tone == "rust" { return "#e07a5f" }
+  if tone == "dim" { return "#8a8578" }
+  return "#f4f1ea"
+}
+
+fn mv_text(x: Number, y: Number, size: Number, anchor: Text, tone: Text, t: Text) -> Text {
+  return f"<text x=\"{mv_t2(x)}\" y=\"{mv_t2(y)}\" font-size=\"{size}\" font-family=\"Avenir Next, Segoe UI, sans-serif\" text-anchor=\"{anchor}\" fill=\"{mv_tone(tone)}\">{t}</text>"
+}
+
+fn mv_dot(x: Number, y: Number, r: Number, tone: Text) -> Text {
+  return f"<circle cx=\"{mv_t2(x)}\" cy=\"{mv_t2(y)}\" r=\"{mv_t2(r)}\" fill=\"{mv_tone(tone)}\"/>"
+}
+
+fn mv_line(x1: Number, y1: Number, x2: Number, y2: Number, w: Number, tone: Text, opacity: Number) -> Text {
+  return f"<line x1=\"{mv_t2(x1)}\" y1=\"{mv_t2(y1)}\" x2=\"{mv_t2(x2)}\" y2=\"{mv_t2(y2)}\" stroke=\"{mv_tone(tone)}\" stroke-width=\"{mv_t2(w)}\" stroke-opacity=\"{mv_t2(opacity)}\" stroke-linecap=\"round\"/>"
+}
+
+fn mv_poly(pts: Number[], w: Number, tone: Text, opacity: Number) -> Text {
+  var d = ""
+  for k in 0 until pts.length() {
+    if k % 2 == 0 {
+      let m = if k == 0 { "M" } else { " L" }
+      d = d + m
+    } else {
+      d = d + mv_t2(pts[k - 1]) + "," + mv_t2(pts[k])
+    }
+  }
+  return f"<path d=\"{d}\" fill=\"none\" stroke=\"{mv_tone(tone)}\" stroke-width=\"{mv_t2(w)}\" stroke-opacity=\"{mv_t2(opacity)}\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>"
+}
+
+fn mv_circle(x: Number, y: Number, r: Number, w: Number, tone: Text, opacity: Number) -> Text {
+  return f"<circle cx=\"{mv_t2(x)}\" cy=\"{mv_t2(y)}\" r=\"{mv_t2(r)}\" fill=\"none\" stroke=\"{mv_tone(tone)}\" stroke-width=\"{mv_t2(w)}\" stroke-opacity=\"{mv_t2(opacity)}\"/>"
+}
+
+fn mv_page(w: Number, h: Number, body: Text) -> Text {
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role=\"img\"><rect width=\"{w}\" height=\"{h}\" fill=\"#07080d\"/>{body}</svg>"
+}
+
+fn mv_clamp(u: Number) -> Number { return if u < 0 { 0 } else if u > 1 { 1 } else { u } }
+fn mv_smooth(u: Number) -> Number {
+  let t = mv_clamp(u)
+  return t * t * (3 - 2 * t)
+}
+
+// ---------------------------------------------------------------- planets
+
+// name, distance in AU, year in days, draw colour, draw radius, start angle.
+fn mv_planet_data() -> Number[][] {
+  return [
+    [0.387, 87.97, 5, 0],
+    [0.723, 224.7, 6.5, 100],
+    [1, 365.25, 7, 185],
+    [1.524, 686.98, 6, 295]
+  ]
+}
+
+fn mv_planet_names() -> Text[] { return ["Mercury", "Venus", "Earth", "Mars"] }
+fn mv_planet_tones() -> Text[] { return ["dim", "sand", "sky", "rust"] }
+
+fn mv_orbit_r(a: Number) -> Number { return a / 1.524 * 205 }
+
+fn mv_planet_xy(cx: Number, cy: Number, a: Number, days: Number, t: Number, phase: Number) -> Number[] {
+  let ang = 360 * t / days + phase
+  let r = mv_orbit_r(a)
+  return [cx + r * ang.cos(), cy + r * ang.sin()]
+}
+
+fn mv_planets_frame(i: Number, n: Number) -> MvFrame {
+  let data = mv_planet_data()
+  let names = mv_planet_names()
+  let tones = mv_planet_tones()
+  let cx = 390
+  let cy = 300
+  let span = 686.98
+  let t = i / (n - 1) * span
+  var body = ""
+  // the orbits
+  for p in 0 until 4 {
+    body = body + mv_circle(cx, cy, mv_orbit_r(data[p][0]), 1, "pearl", 0.18)
+  }
+  // trails: the last 8% of each planet's year behind it
+  for p in 0 until 4 {
+    let a = data[p][0]
+    let days = data[p][1]
+    var pts: Number[] = []
+    for k in 0 until 25 {
+      let tk = t - (24 - k) * days * 0.0033
+      let xy = mv_planet_xy(cx, cy, a, days, tk, data[p][3])
+      pts = pts.append(xy[0]).append(xy[1])
+    }
+    body = body + mv_poly(pts, 1.6, tones[p], 0.45)
+  }
+  // the Sun
+  body = body + mv_dot(cx, cy, 16, "amber")
+  body = body + mv_circle(cx, cy, 22, 1.2, "amber", 0.5)
+  body = body + mv_text(cx, cy + 40, 12, "middle", "amber", "the Sun")
+  // the planets
+  for p in 0 until 4 {
+    let xy = mv_planet_xy(cx, cy, data[p][0], data[p][1], t, data[p][3])
+    body = body + mv_dot(xy[0], xy[1], data[p][2], tones[p])
+    body = body + mv_text(xy[0], xy[1] - data[p][2] - 6, 12, "middle", tones[p], names[p])
+  }
+  // side panel
+  body = body + mv_text(700, 90, 15, "start", "pearl", f"day {t.floor()} of 687")
+  body = body + mv_text(700, 112, 12, "start", "dim", "one Mars year, to scale")
+  for p in 0 until 4 {
+    let y = 160 + p * 40
+    let years = t / data[p][1]
+    body = body + mv_dot(712, y - 4, 5, tones[p])
+    body = body + mv_text(728, y, 13, "start", "pearl", f"{names[p]}: year {mv_num(data[p][1])} days")
+    body = body + mv_text(728, y + 16, 11, "start", "dim", f"{mv_t2(years)} of its years gone")
+  }
+  body = body + mv_text(700, 350, 12, "start", "dim", "1 AU = Earth's distance")
+  body = body + mv_text(700, 368, 12, "start", "dim", "from the Sun")
+  body = body + mv_text(700, 400, 12, "start", "amber", "year^2 = distance^3")
+  body = body + mv_text(700, 418, 11, "start", "dim", "Kepler's third law")
+  // title and footer
+  body = body + mv_text(480, 42, 20, "middle", "pearl", "The inner planets orbit the Sun")
+  body = body + mv_text(480, 524, 12, "middle", "dim", "real distances and real years; every position computed from the period")
+  return {kind: "planets", title: "The inner planets orbit the Sun", svg: mv_page(960, 540, body), notes: ["Distances and years are real: Mercury 0.387 AU and 88 days, Venus 0.723 and 225, Earth 1 and 365.25, Mars 1.524 and 687.", "mv_check verifies Kepler's third law: for each planet year^2 / distance^3 is 1 to within half a percent."], problems: []}
+}
+
+// ---------------------------------------------------------------- dna
+
+fn mv_dna_seq() -> Text[] {
+  return ["A", "T", "G", "C", "C", "G", "T", "T", "A", "A", "C", "G", "G", "T", "A", "G", "C", "T", "A", "A", "C", "G", "T", "A"]
+}
+
+fn mv_complement(b: Text) -> Text {
+  if b == "A" { return "T" }
+  if b == "T" { return "A" }
+  if b == "G" { return "C" }
+  return "G"
+}
+
+fn mv_base_tone(b: Text) -> Text {
+  if b == "A" { return "amber" }
+  if b == "T" { return "teal" }
+  if b == "G" { return "indigo" }
+  return "rose"
+}
+
+fn mv_dna_x(k: Number) -> Number { return 70 + k * 35.65 }
+
+// Where a strand sits at base pair k: helix ahead of the fork, parted behind
+// it. which is 1 for the top strand, -1 for the bottom.
+fn mv_strand_y(k: Number, which: Number, fork: Number) -> Number {
+  let cy = 290
+  let phase = 360 * k / 10.5
+  let helix = cy - which * 68 * phase.sin()
+  let open = cy - which * 110
+  let s = mv_smooth((k - fork) / 3.5)
+  return open + (helix - open) * s
+}
+
+fn mv_dna_frame(i: Number, n: Number) -> MvFrame {
+  let seq = mv_dna_seq()
+  let fork = i / (n - 1) * 26 - 1
+  var body = ""
+  // the two strands, sampled along their length
+  var top: Number[] = []
+  var bot: Number[] = []
+  for s in 0 until 145 {
+    let k = s / 6
+    top = top.append(mv_dna_x(k)).append(mv_strand_y(k, 1, fork))
+    bot = bot.append(mv_dna_x(k)).append(mv_strand_y(k, 0 - 1, fork))
+  }
+  body = body + mv_poly(top, 2.4, "pearl", 0.9)
+  body = body + mv_poly(bot, 2.4, "pearl", 0.9)
+  // base pairs: rungs where the helix is still closed, letters once open
+  for k in 0 until 24 {
+    let b = seq[k]
+    let c = mv_complement(b)
+    let x = mv_dna_x(k)
+    let yt = mv_strand_y(k, 1, fork)
+    let yb = mv_strand_y(k, 0 - 1, fork)
+    if k > fork + 0.4 {
+      // still zipped: the rung, with 2 bonds for A-T and 3 for G-C
+      body = body + mv_line(x, yt, x, yb, 1.4, "pearl", 0.55)
+      let bonds = if b == "A" or b == "T" { 2 } else { 3 }
+      for d in 0 until bonds {
+        let y = 290 + (d - (bonds - 1) / 2) * 8
+        body = body + mv_line(x - 6, y, x + 6, y, 1, mv_base_tone(b), 0.8)
+      }
+    }
+    if k < fork - 0.4 {
+      // unzipped: each base rides its own strand
+      body = body + mv_text(x, yt + 4, 13, "middle", mv_base_tone(b), b)
+      body = body + mv_text(x, yb + 4, 13, "middle", mv_base_tone(c), c)
+    }
+  }
+  // the fork and the enzyme
+  let fx = mv_dna_x(fork.max(0).min(23))
+  if fork > 0 and fork < 23 {
+    body = body + mv_dot(fx, 290, 17, "amber")
+    body = body + mv_circle(fx, 290, 23, 1.2, "amber", 0.5)
+    body = body + mv_text(fx, 294, 10, "middle", "ink", "")
+    body = body + mv_text(fx, 258, 12, "middle", "amber", "helicase")
+  }
+  // labels for the two strands once they part
+  if fork > 4 {
+    body = body + mv_text(96, mv_strand_y(1, 1, fork) - 18, 12, "start", "dim", "one strand")
+    body = body + mv_text(96, mv_strand_y(1, 0 - 1, fork) + 26, 12, "start", "dim", "its partner")
+  }
+  // panel
+  body = body + mv_text(480, 42, 20, "middle", "pearl", "DNA unzips: the double helix opens")
+  body = body + mv_text(700, 90, 13, "start", "amber", "A pairs with T")
+  body = body + mv_text(700, 108, 11, "start", "dim", "2 hydrogen bonds")
+  body = body + mv_text(700, 136, 13, "start", "indigo", "G pairs with C")
+  body = body + mv_text(700, 154, 11, "start", "dim", "3 hydrogen bonds")
+  body = body + mv_text(700, 470, 12, "start", "pearl", "10.5 base pairs")
+  body = body + mv_text(700, 486, 11, "start", "dim", "in every turn, 3.4 nm")
+  body = body + mv_text(480, 524, 12, "middle", "dim", "the rungs break one pair at a time; each strand keeps the letters to rebuild the other")
+  return {kind: "dna", title: "DNA unzips", svg: mv_page(960, 540, body), notes: ["Base pairing is by rule: A with T (2 hydrogen bonds), G with C (3). The sequence's complement is derived, not written out.", "One turn of the helix is 10.5 base pairs and 3.4 nm; mv_check verifies the complement and the pitch."], problems: []}
+}
+
+// ---------------------------------------------------------------- neural
+
+fn mv_tanh(x: Number) -> Number {
+  let e = (2 * x).exp()
+  return (e - 1) / (e + 1)
+}
+
+fn mv_sig(x: Number) -> Number { return 1 / (1 + (0 - x).exp()) }
+
+fn mv_xor_data() -> Number[][] {
+  return [[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 0]]
+}
+
+// Forward pass for one input; returns [h1, h2, out].
+fn mv_xor_forward(net: MvNet, x1: Number, x2: Number) -> Number[] {
+  let h1 = mv_tanh(net.wih[0] * x1 + net.wih[1] * x2 + net.bh[0])
+  let h2 = mv_tanh(net.wih[2] * x1 + net.wih[3] * x2 + net.bh[1])
+  let o = mv_sig(net.who[0] * h1 + net.who[1] * h2 + net.bo)
+  return [h1, h2, o]
+}
+
+// Real backpropagation on XOR, full batch, learning rate 0.1, from a fixed
+// start so every run and every frame agrees. Loss (mean squared) is noted
+// every 10 epochs.
+fn mv_xor_train(epochs: Number) -> MvNet {
+  var wih = [0.8, 0 - 0.6, 0 - 0.7, 0.9]
+  var bh = [0.1, 0 - 0.1]
+  var who = [0.6, 0 - 0.8]
+  var bo = 0.1
+  let data = mv_xor_data()
+  var hist: Number[] = []
+  var loss0 = 0
+  for e in 0 until epochs {
+    var g_wih = [0, 0, 0, 0]
+    var g_bh = [0, 0]
+    var g_who = [0, 0]
+    var g_bo = 0
+    var loss = 0
+    for s in 0 until 4 {
+      let x1 = data[s][0]
+      let x2 = data[s][1]
+      let y = data[s][2]
+      // tanh and the sigmoid are written out here: the interpreter counts
+      // function calls, and a training run makes tens of thousands.
+      let q1 = (2 * (wih[0] * x1 + wih[1] * x2 + bh[0])).exp()
+      let h1 = (q1 - 1) / (q1 + 1)
+      let q2 = (2 * (wih[2] * x1 + wih[3] * x2 + bh[1])).exp()
+      let h2 = (q2 - 1) / (q2 + 1)
+      let o = 1 / (1 + (0 - (who[0] * h1 + who[1] * h2 + bo)).exp())
+      loss = loss + (o - y) * (o - y)
+      let d = (o - y) * 2 * o * (1 - o)
+      g_who = [g_who[0] + d * h1, g_who[1] + d * h2]
+      g_bo = g_bo + d
+      let d1 = d * who[0] * (1 - h1 * h1)
+      let d2 = d * who[1] * (1 - h2 * h2)
+      g_wih = [g_wih[0] + d1 * x1, g_wih[1] + d1 * x2, g_wih[2] + d2 * x1, g_wih[3] + d2 * x2]
+      g_bh = [g_bh[0] + d1, g_bh[1] + d2]
+    }
+    if e == 0 { loss0 = loss / 4 }
+    if e % 10 == 0 { hist = hist.append(loss / 4) }
+    wih = [wih[0] - 0.1 * g_wih[0], wih[1] - 0.1 * g_wih[1], wih[2] - 0.1 * g_wih[2], wih[3] - 0.1 * g_wih[3]]
+    bh = [bh[0] - 0.1 * g_bh[0], bh[1] - 0.1 * g_bh[1]]
+    who = [who[0] - 0.1 * g_who[0], who[1] - 0.1 * g_who[1]]
+    bo = bo - 0.1 * g_bo
+  }
+  let outs = for s in 0 until 4 { mv_xor_forward({wih: wih, bh: bh, who: who, bo: bo, loss0: loss0, hist: hist, outs: []}, data[s][0], data[s][1])[2] }
+  return {wih: wih, bh: bh, who: who, bo: bo, loss0: loss0, hist: hist, outs: outs}
+}
+
+fn mv_edge(x1: Number, y1: Number, x2: Number, y2: Number, w: Number) -> Text {
+  let tone = if w > 0 { "amber" } else { "indigo" }
+  let width = 0.7 + w.abs() * 1.5
+  let op = 0.25 + (w.abs() / 4).min(0.75)
+  var out = mv_line(x1, y1, x2, y2, width, tone, op)
+  out = out + mv_text((x1 + x2) / 2 + 6, (y1 + y2) / 2 - 4, 10, "start", tone, mv_t2(w))
+  return out
+}
+
+fn mv_neural_frame(i: Number, n: Number) -> MvFrame {
+  let total = 2400
+  let e = (i / (n - 1) * total).floor()
+  let net = mv_xor_train(e)
+  let data = mv_xor_data()
+  let ix = [110, 110]
+  let iy = [210, 370]
+  let hx = [350, 350]
+  let hy = [170, 410]
+  let ox = 590
+  let oy = 290
+  var body = ""
+  // edges input -> hidden
+  for h in 0 until 2 {
+    for x in 0 until 2 {
+      body = body + mv_edge(ix[x], iy[x], hx[h], hy[h], net.wih[h * 2 + x])
+    }
+  }
+  // edges hidden -> out
+  for h in 0 until 2 {
+    body = body + mv_edge(hx[h], hy[h], ox, oy, net.who[h])
+  }
+  // nodes, lit by their activation on the current input (cycling the cases)
+  let s = (i / 8).floor() % 4
+  let x1 = data[s][0]
+  let x2 = data[s][1]
+  let fw = mv_xor_forward(net, x1, x2)
+  body = body + mv_dot(ix[0], iy[0], 16, if x1 == 1 { "amber" } else { "dim" })
+  body = body + mv_dot(ix[1], iy[1], 16, if x2 == 1 { "amber" } else { "dim" })
+  body = body + mv_text(ix[0], iy[0] + 4, 13, "middle", "pearl", mv_t2(x1).replace(".00", ""))
+  body = body + mv_text(ix[1], iy[1] + 4, 13, "middle", "pearl", mv_t2(x2).replace(".00", ""))
+  body = body + mv_text(ix[0] - 34, iy[0] + 4, 12, "middle", "dim", "x1")
+  body = body + mv_text(ix[1] - 34, iy[1] + 4, 12, "middle", "dim", "x2")
+  for h in 0 until 2 {
+    body = body + mv_dot(hx[h], hy[h], 18, "teal")
+    body = body + mv_text(hx[h], hy[h] + 4, 12, "middle", "pearl", mv_t2(fw[h]))
+    body = body + mv_text(hx[h], hy[h] + 36, 11, "middle", "dim", f"bias {mv_t2(net.bh[h])}")
+  }
+  body = body + mv_dot(ox, oy, 20, "rose")
+  body = body + mv_text(ox, oy + 4, 13, "middle", "pearl", mv_t2(fw[2]))
+  body = body + mv_text(ox, oy + 40, 11, "middle", "dim", f"bias {mv_t2(net.bo)}")
+  // the loss curve so far
+  body = body + mv_text(790, 120, 13, "middle", "pearl", "the loss, falling")
+  body = body + mv_line(660, 140, 660, 320, 1, "dim", 0.5)
+  body = body + mv_line(660, 320, 920, 320, 1, "dim", 0.5)
+  body = body + mv_text(660, 336, 10, "start", "dim", "0 epochs")
+  body = body + mv_text(920, 336, 10, "end", "dim", f"{e}")
+  body = body + mv_text(650, 146, 10, "end", "dim", mv_t4(net.loss0))
+  if net.hist.length() > 1 {
+    var pts: Number[] = []
+    for k in 0 until net.hist.length() {
+      let px = 660 + k / (net.hist.length() - 1) * 260
+      let py = 320 - (net.hist[k] / net.loss0).min(1) * 175
+      pts = pts.append(px).append(py)
+    }
+    body = body + mv_poly(pts, 2, "rose", 0.9)
+    body = body + mv_dot(pts[pts.length() - 2], pts[pts.length() - 1], 4, "amber")
+  }
+  // the four answers at this epoch
+  let want = [0, 1, 1, 0]
+  for c in 0 until 4 {
+    let bx = 110 + c * 130
+    let got = net.outs[c]
+    let ok = (got - want[c]).abs() < 0.5
+    body = body + mv_text(bx, 486, 12, "middle", "dim", f"{data[c][0]} xor {data[c][1]}")
+    body = body + mv_text(bx, 506, 15, "middle", if ok { "teal" } else { "rose" }, f"{mv_t4(got)}  want {want[c]}")
+  }
+  // titles
+  body = body + mv_text(480, 42, 20, "middle", "pearl", "A neural network learns XOR, live")
+  body = body + mv_text(480, 66, 12, "middle", "dim", f"epoch {e} of {total} · real backpropagation, every weight computed")
+  return {kind: "neural", title: "A neural network learns XOR", svg: mv_page(960, 540, body), notes: ["A 2-2-1 network trained by real backpropagation on the four XOR cases, from a fixed start so every run agrees.", "mv_check trains the full 2400 epochs and expects the answers 0, 1, 1, 0 to within 0.05 and the loss down by a hundred times."], problems: []}
+}
+
+// ---------------------------------------------------------------- the door
+
+fn mv_for(ask: MvAsk) -> MvFrame {
+  let t = ask.text.lower()
+  if t.contains("planet") or t.contains("orbit") { return mv_planets_frame(ask.frame, ask.frames) }
+  if t.contains("dna") or t.contains("helix") or t.contains("unzip") { return mv_dna_frame(ask.frame, ask.frames) }
+  if t.contains("neural") or t.contains("xor") or t.contains("network") { return mv_neural_frame(ask.frame, ask.frames) }
+  return {kind: "unknown", title: "?", svg: mv_page(960, 540, mv_text(480, 270, 16, "middle", "rose", "ask for planets, dna or neural")), notes: [], problems: [f"no moving model named {ask.text}"]}
+}
+
+fn mv_problems(ask: MvAsk) -> Text[] { return mv_for(ask).problems }
+
+workflow draw(ask: MvAsk) -> MvFrame {
+  out = mv_for(ask)
+}
+
+// ---------------------------------------------------------------- the check
+
+fn mv_check(ask: MvAsk) -> MvCheck {
+  var checks = 0
+  var passed = 0
+  var problems: Text[] = []
+  // Kepler: year^2 / distance^3 is 1 for each planet (year in Earth years,
+  // distance in AU).
+  let data = mv_planet_data()
+  let names = mv_planet_names()
+  for p in 0 until 4 {
+    let a = data[p][0]
+    let ty = data[p][1] / 365.25
+    let ratio = ty * ty / (a * a * a)
+    checks = checks + 1
+    if (ratio - 1).abs() < 0.005 { passed = passed + 1 } else { problems = problems.append(f"Kepler fails for {names[p]}: year^2/distance^3 = {mv_t4(ratio)}") }
+  }
+  // DNA: the complement of the sequence is derived by the pairing rule.
+  let seq = mv_dna_seq()
+  let comp = for k in 0 until seq.length() { mv_complement(seq[k]) }
+  checks = checks + 1
+  if comp.join("") == "TACGGCAATTGCCATCGATTGCAT" { passed = passed + 1 } else { problems = problems.append("the DNA complement is wrong: " + comp.join("")) }
+  // one turn is 10.5 base pairs over 3.4 nm.
+  checks = checks + 1
+  let per_bp = 3.4 / 10.5
+  if (per_bp - 0.3238).abs() < 0.0005 { passed = passed + 1 } else { problems = problems.append(f"the helix pitch is wrong: {mv_t4(per_bp)} nm per base pair") }
+  // the network really learns XOR.
+  let net = mv_xor_train(2400)
+  let want = [0, 1, 1, 0]
+  for c in 0 until 4 {
+    checks = checks + 1
+    if (net.outs[c] - want[c]).abs() < 0.05 { passed = passed + 1 } else { problems = problems.append(f"XOR case {c}: got {mv_t4(net.outs[c])}, want {want[c]}") }
+  }
+  checks = checks + 1
+  if net.hist[net.hist.length() - 1] < net.loss0 / 100 { passed = passed + 1 } else { problems = problems.append("the loss did not fall a hundredfold") }
+  // every model draws without problems, first and last frame.
+  for m in ["planets", "dna", "neural"] {
+    checks = checks + 1
+    let f0 = mv_for({text: m, frame: 0, frames: 90})
+    let f1 = mv_for({text: m, frame: 89, frames: 90})
+    if f0.problems.is_empty() and f1.problems.is_empty() { passed = passed + 1 } else { problems = problems.append(m + " reported a problem") }
+  }
+  return {checks: checks, passed: passed, problems: problems, notes: [f"{passed} of {checks} checks pass"]}
+}
+
+workflow check(ask: MvAsk) -> MvCheck {
+  out = mv_check(ask)
+}
+
+// ---------------------------------------------------------------- tests
+
+test "kepler's third law holds for the drawn planets" {
+  c = mv_check({text: "x", frame: 0, frames: 90})
+  expect c.problems.is_empty()
+  expect c.passed == c.checks
+}
+
+test "the complement follows the pairing rule" {
+  expect mv_complement("A") == "T"
+  expect mv_complement("T") == "A"
+  expect mv_complement("G") == "C"
+  expect mv_complement("C") == "G"
+}
+
+test "the network learns XOR for real" {
+  net = mv_xor_train(2400)
+  expect net.outs[0] < 0.05 and net.outs[3] < 0.05
+  expect net.outs[1] > 0.95 and net.outs[2] > 0.95
+  expect net.hist[net.hist.length() - 1] < net.loss0 / 100
+}
+
+test "every model draws its first and last frame whole" {
+  f1 = mv_for({text: "planets", frame: 0, frames: 90})
+  f2 = mv_for({text: "dna", frame: 0, frames: 90})
+  f3 = mv_for({text: "neural", frame: 0, frames: 90})
+  g1 = mv_for({text: "planets", frame: 89, frames: 90})
+  g2 = mv_for({text: "dna", frame: 89, frames: 90})
+  g3 = mv_for({text: "neural", frame: 89, frames: 90})
+  expect f1.problems.is_empty() and f2.problems.is_empty() and f3.problems.is_empty()
+  expect g1.problems.is_empty() and g2.problems.is_empty() and g3.problems.is_empty()
+  expect f1.svg.contains("<svg") and f2.svg.contains("</svg>") and f3.svg.contains("<svg")
+}
+
+test "tanh is the hyperbolic tangent" {
+  expect (mv_tanh(0)).abs() < 0.0000001
+  expect (mv_tanh(1) - 0.7615941559).abs() < 0.0000001
+  expect (mv_tanh(0 - 1) + 0.7615941559).abs() < 0.0000001
+}
+
+test "an unknown ask says so" {
+  f = mv_for({text: "teapot", frame: 0, frames: 90})
+  expect f.problems.length() == 1
+}

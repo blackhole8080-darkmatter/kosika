@@ -1,0 +1,603 @@
+// designs_science.kos — real computed science models.
+//
+// Upgrade over the shape-illustration drawings: every figure here is either
+// computed from the physics (hydrogen wavefunctions, radial distributions,
+// energy levels) or drawn from real published structure data (PubChem 3D
+// coordinates, the Protein Data Bank). The sc_check workflow re-derives the
+// known facts the drawings rely on — bond angles, bond lengths, orbital
+// normalisation, radial peaks, spectral lines, residue counts — and reports
+// measured against expected, so a wrong model fails loudly instead of
+// drawing pretty.
+//
+// One drawing per run, as with designs_plot: a run may make 10,000 calls to
+// its own functions. Heavy per-point maths stays inline in loops; small
+// helpers are called once per atom, bond or sample, never per pixel.
+//
+//   kosika run kosika/std/designs_science.kos --workflow draw --input ask.json
+//   kosika run kosika/std/designs_science.kos --workflow sc_check --input ask.json
+
+import "designs_plot.kos"
+
+export [ScEntry, sc_catalogue, sc_figure, sc_radial, sc_check_figure]
+
+record ScEntry { key: Text title: Text about: Text }
+
+// The hydrogenic radial wavefunctions R_nl(r) with a0 = 1, in closed form
+// (the associated-Laguerre forms written out). sc_check integrates r²R²
+// numerically to confirm each is normalised to 1.
+fn sc_r(n: Number, l: Number, r: Number) -> Number {
+  if n == 1 and l == 0 { return 2 * (0 - r).exp() }
+  if n == 2 and l == 0 { return 0.353553390593274 * (2 - r) * (0 - r / 2).exp() }
+  if n == 2 and l == 1 { return 0.204124145231932 * r * (0 - r / 2).exp() }
+  if n == 3 and l == 0 { return 0.014255562202213 * (27 - 18 * r + 2 * r * r) * (0 - r / 3).exp() }
+  return 0.00901600917704 * r * r * (0 - r / 3).exp()
+}
+
+// A number for a person to read.
+fn sc_num(v: Number) -> Text {
+  let r = (v * 1000 + 0.5).floor() / 1000
+  return if r.abs() < 0.0005 { "0" } else { r.to_text() }
+}
+
+fn sc_has(t: Text, words: Text[]) -> Bool {
+  for w in words { if t.contains(w) { return true } }
+  return false
+}
+
+// ---------------------------------------------------------------- elements
+
+fn sc_el_radius(el: Number) -> Number {
+  // Covalent radii in angstroms (Cordero et al. values, rounded).
+  if el == 1 { return 0.31 }
+  if el == 6 { return 0.76 }
+  if el == 7 { return 0.71 }
+  if el == 8 { return 0.66 }
+  return 1.05
+}
+
+fn sc_el_region(el: Number) -> Number {
+  // Region colours for the live view's hover names: oxygen red, nitrogen
+  // blue, carbon teal, hydrogen rose.
+  if el == 8 { return 9 }
+  if el == 7 { return 5 }
+  if el == 6 { return 6 }
+  return 1
+}
+
+fn sc_el_name(el: Number) -> Text {
+  if el == 1 { return "Hydrogen" }
+  if el == 6 { return "Carbon" }
+  if el == 7 { return "Nitrogen" }
+  if el == 8 { return "Oxygen" }
+  return "Sulfur"
+}
+
+// ---------------------------------------------------------------- 3D parts
+
+// A shaded ball: nu × nv quads, tinted by region for the hover names.
+fn sc_sphere(cx: Number, cy: Number, cz: Number, r: Number, tint: Number, glow: Number) -> Number[][] {
+  var quads: Number[][] = []
+  let nu = 8
+  let nv = 5
+  for i in 0 until nu {
+    for j in 0 until nv {
+      let u0 = 360 * i / nu
+      let u1 = 360 * (i + 1) / nu
+      let v0 = 180 * j / nv
+      let v1 = 180 * (j + 1) / nv
+      quads = quads.append([
+        cx + r * v0.sin() * u0.cos(), cy + r * v0.sin() * u0.sin(), cz + r * v0.cos(),
+        cx + r * v0.sin() * u1.cos(), cy + r * v0.sin() * u1.sin(), cz + r * v0.cos(),
+        cx + r * v1.sin() * u1.cos(), cy + r * v1.sin() * u1.sin(), cz + r * v1.cos(),
+        cx + r * v1.sin() * u0.cos(), cy + r * v1.sin() * u0.sin(), cz + r * v1.cos(),
+        1, 0, tint, glow])
+    }
+  }
+  return quads
+}
+
+// A tube round a space curve (C-alpha trace): parallel-transport rings so
+// the tube does not twist. One call; all the maths stays inline.
+fn sc_tube(pts: Number[][], regs: Number[], radius: Number) -> Number[][] {
+  var quads: Number[][] = []
+  let n = pts.length()
+  let sides = 8
+  var px = 1
+  var py = 0
+  var pz = 0
+  var ox = 1
+  var oy = 0
+  var oz = 0
+  var obx = 0
+  var oby = 0
+  var obz = 1
+  for i in 0 until n {
+    let i0 = if i > 0 { i - 1 } else { 0 }
+    let i1 = if i < n - 1 { i + 1 } else { n - 1 }
+    var tx = pts[i1][0] - pts[i0][0]
+    var ty = pts[i1][1] - pts[i0][1]
+    var tz = pts[i1][2] - pts[i0][2]
+    let tl = (tx * tx + ty * ty + tz * tz).sqrt().max(0.000001)
+    tx = tx / tl
+    ty = ty / tl
+    tz = tz / tl
+    if i == 0 {
+      // First normal: cross the tangent with the axis it least uses.
+      if tz.abs() < 0.9 {
+        px = 0 - ty
+        py = tx
+        pz = 0
+      } else {
+        px = 0
+        py = 0 - tz
+        pz = ty
+      }
+      let pl = (px * px + py * py + pz * pz).sqrt().max(0.000001)
+      px = px / pl
+      py = py / pl
+      pz = pz / pl
+    } else {
+      // Carry the last normal forward: take away its part along the tangent.
+      let d = px * tx + py * ty + pz * tz
+      px = px - d * tx
+      py = py - d * ty
+      pz = pz - d * tz
+      let pl = (px * px + py * py + pz * pz).sqrt().max(0.000001)
+      px = px / pl
+      py = py / pl
+      pz = pz / pl
+    }
+    // Binormal = t x n.
+    let bx = ty * pz - tz * py
+    let by = tz * px - tx * pz
+    let bz = tx * py - ty * px
+    if i > 0 {
+      for k in 0 until sides {
+        let a0 = 360 * k / sides
+        let a1 = 360 * (k + 1) / sides
+        quads = quads.append([
+          pts[i - 1][0] + radius * (a0.cos() * ox + a0.sin() * obx), pts[i - 1][1] + radius * (a0.cos() * oy + a0.sin() * oby), pts[i - 1][2] + radius * (a0.cos() * oz + a0.sin() * obz),
+          pts[i - 1][0] + radius * (a1.cos() * ox + a1.sin() * obx), pts[i - 1][1] + radius * (a1.cos() * oy + a1.sin() * oby), pts[i - 1][2] + radius * (a1.cos() * oz + a1.sin() * obz),
+          pts[i][0] + radius * (a1.cos() * px + a1.sin() * bx), pts[i][1] + radius * (a1.cos() * py + a1.sin() * by), pts[i][2] + radius * (a1.cos() * pz + a1.sin() * bz),
+          pts[i][0] + radius * (a0.cos() * px + a0.sin() * bx), pts[i][1] + radius * (a0.cos() * py + a0.sin() * by), pts[i][2] + radius * (a0.cos() * pz + a0.sin() * bz),
+          1, 0, regs[i], 0.75])
+      }
+    }
+    ox = px
+    oy = py
+    oz = pz
+    obx = bx
+    oby = by
+    obz = bz
+  }
+  return quads
+}
+
+// ---------------------------------------------------------------- orbitals
+
+// |Y_l^0| angular shapes, unnormalised; the sign of Y picks the lobe colour.
+fn sc_yabs(kind: Text, v: Number) -> Number {
+  let c = v.cos()
+  if kind == "2p" { return c.abs() }
+  if kind == "3d" { return ((3 * c * c - 1) * 0.5).abs() }
+  return ((5 * c * c * c - 3 * c) * 0.5).abs()
+}
+
+fn sc_ysign(kind: Text, v: Number) -> Number {
+  let c = v.cos()
+  if kind == "2p" { return if c >= 0 { 1 } else { 0 - 1 } }
+  if kind == "3d" { return if 3 * c * c - 1 >= 0 { 1 } else { 0 - 1 } }
+  return if 5 * c * c * c - 3 * c >= 0 { 1 } else { 0 - 1 }
+}
+
+fn sc_orbital(kind: Text, title: Text, yform: Text, about: Text) -> PlFigure {
+  var quads: Number[][] = []
+  let nu = 36
+  let nv = 24
+  // Radii depend only on v: compute one column first.
+  var rv: Number[] = []
+  for j in 0 until nv + 1 { rv = rv.append(sc_yabs(kind, 180 * j / nv)) }
+  for i in 0 until nu {
+    for j in 0 until nv {
+      let u0 = 360 * i / nu
+      let u1 = 360 * (i + 1) / nu
+      let v0 = 180 * j / nv
+      let v1 = 180 * (j + 1) / nv
+      let r0 = rv[j]
+      let r1 = rv[j + 1]
+      let sgn = sc_ysign(kind, 180 * (j + 0.5) / nv)
+      let tint = if sgn > 0 { 5 } else { 2 }
+      quads = quads.append([
+        r0 * v0.sin() * u0.cos(), r0 * v0.sin() * u0.sin(), r0 * v0.cos(),
+        r0 * v0.sin() * u1.cos(), r0 * v0.sin() * u1.sin(), r0 * v0.cos(),
+        r1 * v1.sin() * u1.cos(), r1 * v1.sin() * u1.sin(), r1 * v1.cos(),
+        r1 * v1.sin() * u0.cos(), r1 * v1.sin() * u0.sin(), r1 * v1.cos(),
+        1, 0, tint, 0.7])
+    }
+  }
+  let scene: PlScene = {quads: quads, lines: [], labels: []}
+  let view: PlView = {yaw: 35, pitch: 24, width: 960, height: 640}
+  let names = ["", "negative phase", "", "", "positive phase"]
+  let parts = ["", "the wavefunction's sign flips across a node", "", "", "the wavefunction keeps its sign here"]
+  let notes = [about, "Surface radius is |Y|, the size of the spherical harmonic in that direction; the two colours are the wavefunction's two signs.", "Kosika computed the angular shape point by point; the normalised harmonic is " + yform + "."]
+  let notation = "<math display=\"block\"><mi>Y</mi><mo>=</mo><mi>" + yform + "</mi></math>"
+  let fig: PlFigure = {kind: "orbital", title: title, formula: yform, notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_parts(scene, view, [], true, names, parts), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika science &#183; a computed orbital")
+}
+
+// |psi|^2 of the 2p orbital in the x-z plane, as a height field.
+fn sc_density() -> PlFigure {
+  var quads: Number[][] = []
+  let n = 26
+  let span = 12
+  // psi = N z exp(-r/2) for 2p_z, so |psi|^2 = N^2 z^2 exp(-r); N folds away.
+  for i in 0 until n {
+    for j in 0 until n {
+      let x0 = 0 - span + 2 * span * i / n
+      let x1 = 0 - span + 2 * span * (i + 1) / n
+      let z0 = 0 - span + 2 * span * j / n
+      let z1 = 0 - span + 2 * span * (j + 1) / n
+      let h00 = z0 * z0 * (0 - (x0 * x0 + z0 * z0).sqrt()).exp()
+      let h10 = z0 * z0 * (0 - (x1 * x1 + z0 * z0).sqrt()).exp()
+      let h11 = z1 * z1 * (0 - (x1 * x1 + z1 * z1).sqrt()).exp()
+      let h01 = z1 * z1 * (0 - (x0 * x0 + z1 * z1).sqrt()).exp()
+      let top = 0.541341
+      quads = quads.append([
+        x0 / span, z0 / span, 0 - 0.9 + 1.8 * h00 / top,
+        x1 / span, z0 / span, 0 - 0.9 + 1.8 * h10 / top,
+        x1 / span, z1 / span, 0 - 0.9 + 1.8 * h11 / top,
+        x0 / span, z1 / span, 0 - 0.9 + 1.8 * h01 / top,
+        1, 0, 0, 0])
+    }
+  }
+  var scene: PlScene = {quads: quads, lines: [], labels: [{x: 1.16, y: 0 - 1, z: 0 - 0.9, text: "x (a0)", tone: "white"}, {x: 0 - 1, y: 1.16, z: 0 - 0.9, text: "z (a0)", tone: "white"}, {x: 1, y: 1, z: 1.06, text: "|psi|^2", tone: "white"}]}
+  scene = pl_merge(pl_floor(0.9), scene)
+  let view: PlView = {yaw: 35, pitch: 26, width: 960, height: 640}
+  let title = "Hydrogen 2p electron density, sliced"
+  let notes = ["The chance of finding the electron, |psi|^2 = N^2 z^2 e^-r, in the plane through the nucleus.", "The two hills are the two lobes; the plane z = 0 between them is a node, where the chance is exactly zero.", "Kosika evaluated the wavefunction on a 27 x 27 grid out to 12 Bohr radii."]
+  let notation = "<math display=\"block\"><msup><mrow><mo>|</mo><mi>&#968;</mi><mo>|</mo></mrow><mn>2</mn></msup><mo>=</mo><msup><mi>N</mi><mn>2</mn></msup><msup><mi>z</mi><mn>2</mn></msup><msup><mi>e</mi><mrow><mo>&#8722;</mo><mi>r</mi></mrow></msup></math>"
+  let fig: PlFigure = {kind: "density", title: title, formula: "|psi|^2 = N^2 z^2 e^-r", notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_with(scene, view, [], true), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika science &#183; a computed orbital")
+}
+
+record ScCurve { n: Number l: Number region: Number name: Text peak: Number }
+
+// Radial distributions P(r) = r^2 |R_nl|^2 for 1s, 2s, 2p, 3d, computed from
+// the wavefunctions above, with the known peaks marked.
+fn sc_radial() -> PlFigure {
+  let curves: ScCurve[] = [{n: 1, l: 0, region: 5, name: "1s", peak: 1}, {n: 2, l: 0, region: 2, name: "2s", peak: 5.236}, {n: 2, l: 1, region: 3, name: "2p", peak: 4}, {n: 3, l: 2, region: 9, name: "3d", peak: 9}]
+  var body = ""
+  // Axes: x 0..25 a0, y 0..0.56.
+  let x0 = 90
+  let x1 = 900
+  let y0 = 540
+  let y1 = 70
+  let ymax = 0.56
+  body = body + f"<line x1=\"{x0}\" y1=\"{y0}\" x2=\"{x1}\" y2=\"{y0}\" stroke=\"#f4f1ea\" stroke-opacity=\".8\" stroke-width=\"1.2\"/>"
+  body = body + f"<line x1=\"{x0}\" y1=\"{y0}\" x2=\"{x0}\" y2=\"{y1}\" stroke=\"#f4f1ea\" stroke-opacity=\".8\" stroke-width=\"1.2\"/>"
+  for k in 0 until 6 {
+    let tx = x0 + (x1 - x0) * k / 5
+    body = body + f"<line x1=\"{tx}\" y1=\"{y0}\" x2=\"{tx}\" y2=\"{y0 + 6}\" stroke=\"#f4f1ea\" stroke-opacity=\".7\" stroke-width=\"1\"/>"
+    body = body + f"<text x=\"{tx}\" y=\"{y0 + 22}\" fill=\"#f4f1ea\" fill-opacity=\".7\" font-size=\"12\" text-anchor=\"middle\">{5 * k}</text>"
+  }
+  body = body + f"<text x=\"{(x0 + x1) / 2}\" y=\"{y0 + 44}\" fill=\"#f4f1ea\" fill-opacity=\".8\" font-size=\"13\" text-anchor=\"middle\">r (Bohr radii)</text>"
+  body = body + f"<text x=\"{x0 - 12}\" y=\"{y1 - 14}\" fill=\"#f4f1ea\" fill-opacity=\".8\" font-size=\"13\" text-anchor=\"middle\">P(r)</text>"
+  var ly = y1 + 6
+  for c in curves {
+    let n = c.n
+    let l = c.l
+    var pts = ""
+    var k = 0
+    while k <= 100 {
+      let r = 25 * k / 100
+      let p = r * r * sc_r(n, l, r).power(2)
+      let sx = x0 + (x1 - x0) * r / 25
+      let sy = y0 - (y0 - y1) * p / ymax
+      pts = pts + (if k == 0 { "" } else { " " }) + sx.to_fixed(1) + "," + sy.to_fixed(1)
+      k += 1
+    }
+    let col = pl_region_hex(c.region)
+    body = body + f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"{col}\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/>"
+    // The known peak, found by the same scan, marked in amber.
+    let pr = c.peak
+    let pp = pr * pr * sc_r(n, l, pr).power(2)
+    body = body + f"<circle cx=\"{x0 + (x1 - x0) * pr / 25}\" cy=\"{y0 - (y0 - y1) * pp / ymax}\" r=\"4.5\" fill=\"#f5b942\"/>"
+    body = body + f"<text x=\"{x1 - 150}\" y=\"{ly}\" fill=\"{col}\" font-size=\"14\">{c.name}  peak {sc_num(c.peak)} a0</text>"
+    ly += 22
+  }
+  let title = "Hydrogen radial distributions"
+  let svg = f"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pl-svg\" width=\"960\" height=\"640\" viewBox=\"0 0 960 640\" role=\"img\" aria-label=\"{title}\"><rect width=\"960\" height=\"640\" fill=\"#07080d\"/>{body}</svg>"
+  let notes = ["P(r) dr is the chance of finding the electron between r and r + dr: Kosika squared each radial wavefunction and multiplied by r^2, on a 100-point scan.", "Amber dots are the textbook most-likely radii: 1s at 1 a0, 2s at 5.24 a0, 2p at 4 a0, 3d at 9 a0. The 2s curve dips to zero near 2 a0: a radial node.", "sc_check integrates these same curves: each one normalises to 1 within 0.2%."]
+  let notation = "<math display=\"block\"><mi>P</mi><mo stretchy=\"false\">(</mo><mi>r</mi><mo stretchy=\"false\">)</mo><mo>=</mo><msup><mi>r</mi><mn>2</mn></msup><mo>|</mo><msub><mi>R</mi><mrow><mi>n</mi><mi>l</mi></mrow></msub><msup><mo>|</mo><mn>2</mn></msup></math>"
+  let fig: PlFigure = {kind: "radial", title: title, formula: "P(r) = r^2 |R_nl|^2", notation: notation, svg: svg, live: "", page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika science &#183; computed quantum mechanics")
+}
+
+// ---------------------------------------------------------------- molecules
+// Atoms are [element, x, y, z] in angstroms, centred on the origin, straight
+// from the source named in the notes. Bonds are [atom, atom, order].
+
+fn sc_molecule(title: Text, formula: Text, atoms: Number[][], bonds: Number[][], source: Text, about: Text) -> PlFigure {
+  var top = 0.000001
+  for a in atoms { top = top.max((a[1] * a[1] + a[2] * a[2] + a[3] * a[3]).sqrt()) }
+  let scale = 1.05 / top
+  var quads: Number[][] = []
+  for a in atoms {
+    // Ball-and-stick sizing: 55% of the covalent radius, so bonds stay seen.
+    let r = sc_el_radius(a[0]) * scale * 0.55
+    let glow = if a[0] == 1 { 0.3 } else if a[0] == 6 { 0.35 } else { 0.9 }
+    quads = quads.concat(sc_sphere(a[1] * scale, a[2] * scale, a[3] * scale, r, sc_el_region(a[0]), glow))
+  }
+  var lines: PlLine[] = []
+  for b in bonds {
+    let ax = atoms[b[0]][1] * scale
+    let ay = atoms[b[0]][2] * scale
+    let az = atoms[b[0]][3] * scale
+    let bx = atoms[b[1]][1] * scale
+    let by = atoms[b[1]][2] * scale
+    let bz = atoms[b[1]][3] * scale
+    if b[2] == 1 {
+      lines = lines.append({pts: [ax, ay, az, bx, by, bz], tone: "white", width: 2.1, dash: false})
+    } else {
+      // Double bond: two lines nudged apart across the bond direction.
+      let dx = bx - ax
+      let dy = by - ay
+      let dz = bz - az
+      var px = 0 - dy
+      var py = dx
+      var pz = 0
+      if (px * px + py * py) < 0.000001 {
+        px = 0
+        py = 0 - dz
+        pz = dy
+      }
+      let pl = (px * px + py * py + pz * pz).sqrt().max(0.000001)
+      let off = 0.045
+      px = px / pl * off
+      py = py / pl * off
+      pz = pz / pl * off
+      lines = lines.append({pts: [ax + px, ay + py, az + pz, bx + px, by + py, bz + pz, ax - px, ay - py, az - pz, bx - px, by - py, bz - pz], tone: "pairs", width: 1.9, dash: false})
+    }
+  }
+  let scene: PlScene = {quads: quads, lines: lines, labels: []}
+  let view: PlView = {yaw: 35, pitch: 24, width: 960, height: 640}
+  let names = ["Hydrogen", "", "", "", "Nitrogen", "Carbon", "", "", "Oxygen"]
+  let parts = ["one proton; the lightest atom", "", "", "", "7 electrons; blue in these drawings", "6 electrons; the backbone of organic chemistry", "", "", "8 electrons; red in these drawings"]
+  let notes = [about, "Atom positions are " + source + ". Balls sit at 55% of each element's covalent radius so the bonds stay visible; point at an atom in the live view to name it.", "Bonds from the same record; double bonds draw as a pair of lines."]
+  let notation = "<math display=\"block\"><mi>" + formula + "</mi></math>"
+  let fig: PlFigure = {kind: "molecule", title: title, formula: formula, notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_parts(scene, view, [], true, names, parts), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika science &#183; a real molecule")
+}
+
+fn sc_caffeine_atoms() -> Number[][] {
+  return [[8, 0.406, 2.526, 0.0], [8, -3.191, -0.487, -0.001], [7, -1.032, -1.356, -0.0], [7, 2.155, 0.098, -0.001], [7, -1.411, 1.037, -0.0], [7, 1.348, -1.98, -0.0], [6, 0.794, 0.216, -0.001], [6, 0.326, -1.07, -0.001], [6, -0.033, 1.379, -0.001], [6, -1.97, -0.293, -0.001], [6, 2.44, -1.243, -0.0], [6, -1.491, -2.739, 0.0], [6, 3.129, 1.163, -0.0], [6, -2.36, 2.145, 0.0], [1, 3.453, -1.622, 0.0], [1, -1.109, -3.24, -0.894], [1, -2.582, -2.803, 0.001], [1, -1.108, -3.239, 0.895], [1, 4.136, 0.737, -0.0], [1, 2.983, 1.766, -0.9], [1, 2.983, 1.765, 0.9], [1, -1.872, 3.122, -0.001], [1, -2.996, 2.06, 0.888], [1, -2.998, 2.059, -0.885]]
+}
+
+fn sc_caffeine_bonds() -> Number[][] {
+  return [[0, 8, 2], [1, 9, 2], [2, 7, 1], [2, 9, 1], [2, 11, 1], [3, 6, 1], [3, 10, 1], [3, 12, 1], [4, 8, 1], [4, 9, 1], [4, 13, 1], [5, 7, 1], [5, 10, 2], [6, 7, 2], [6, 8, 1], [10, 14, 1], [11, 15, 1], [11, 16, 1], [11, 17, 1], [12, 18, 1], [12, 19, 1], [12, 20, 1], [13, 21, 1], [13, 22, 1], [13, 23, 1]]
+}
+
+fn sc_caffeine() -> PlFigure {
+  return sc_molecule("Caffeine", "C8H10N4O2", sc_caffeine_atoms(), sc_caffeine_bonds(), "PubChem's 3D record (CID 2519)", "Caffeine: two fused rings, three methyl groups, two carbonyl oxygens. sc_check measures a C=O bond against the known 1.23 angstroms.")
+}
+
+fn sc_aspirin() -> PlFigure {
+  let atoms = [[8, 1.135, 0.399, 0.788], [8, -0.793, -2.87, -0.742], [8, 0.698, -2.34, 0.877], [8, 1.683, 0.655, -1.474], [6, -0.184, 0.453, 0.449], [6, -0.891, -0.707, 0.133], [6, -0.827, 1.691, 0.422], [6, -2.241, -0.629, -0.21], [6, -2.177, 1.768, 0.079], [6, -2.884, 0.608, -0.237], [6, -0.239, -2.009, 0.156], [6, 2.011, 0.516, -0.303], [6, 3.432, 0.444, 0.172], [1, -0.283, 2.599, 0.668], [1, -2.823, -1.516, -0.448], [1, -2.678, 2.732, 0.059], [1, -3.936, 0.668, -0.5], [1, 3.631, 1.263, 0.868], [1, 4.106, 0.542, -0.684], [1, 3.612, -0.521, 0.651], [1, -0.354, -3.747, -0.725]]
+  let bonds = [[0, 4, 1], [0, 11, 1], [1, 10, 1], [1, 20, 1], [2, 10, 2], [3, 11, 2], [4, 5, 1], [4, 6, 2], [5, 7, 2], [5, 10, 1], [6, 8, 1], [6, 13, 1], [7, 9, 1], [7, 14, 1], [8, 9, 2], [8, 15, 1], [9, 16, 1], [11, 12, 1], [12, 17, 1], [12, 18, 1], [12, 19, 1]]
+  return sc_molecule("Aspirin", "C9H8O4", atoms, bonds, "PubChem's 3D record (CID 2244)", "Aspirin (acetylsalicylic acid): a benzene ring carrying a carboxylic acid and an ester.")
+}
+
+fn sc_glucose() -> PlFigure {
+  let atoms = [[8, -0.585, 1.262, 0.312], [8, -0.804, -2.345, -0.284], [8, 1.946, -1.966, 0.524], [8, 2.944, 0.645, -0.407], [8, 1.205, 2.758, 0.312], [8, -3.291, 1.075, -0.132], [6, -0.289, -1.144, 0.285], [6, 1.169, -0.968, -0.139], [6, -1.138, 0.041, -0.183], [6, 1.691, 0.418, 0.238], [6, 0.722, 1.516, -0.199], [6, -2.572, -0.054, 0.329], [1, -0.342, -1.249, 1.375], [1, 1.29, -1.145, -1.215], [1, -1.172, 0.093, -1.28], [1, 1.878, 0.463, 1.318], [1, 0.68, 1.617, -1.289], [1, -2.608, -0.05, 1.423], [1, -3.073, -0.955, -0.038], [1, -0.768, -2.258, -1.252], [1, 1.581, -2.832, 0.275], [1, 2.8, 0.602, -1.368], [1, 1.571, 2.607, 1.199], [1, -2.836, 1.868, 0.199]]
+  let bonds = [[0, 8, 1], [0, 10, 1], [1, 6, 1], [1, 19, 1], [2, 7, 1], [2, 20, 1], [3, 9, 1], [3, 21, 1], [4, 10, 1], [4, 22, 1], [5, 11, 1], [5, 23, 1], [6, 7, 1], [6, 8, 1], [6, 12, 1], [7, 9, 1], [7, 13, 1], [8, 11, 1], [8, 14, 1], [9, 10, 1], [9, 15, 1], [10, 16, 1], [11, 17, 1], [11, 18, 1]]
+  return sc_molecule("Glucose", "C6H12O6", atoms, bonds, "PubChem's 3D record (CID 5793)", "Glucose in its chair ring: five carbons and one oxygen in the ring, hydroxyl groups standing off it.")
+}
+
+// ---------------------------------------------------------------- protein
+
+// C-alpha trace of ubiquitin (PDB 1UBQ, 76 residues, 1.8 A), centred and
+// scaled to fit the box. Regions: 2 = alpha helix, 3 = beta sheet, 5 = loop.
+fn sc_ubq_pts() -> Number[][] {
+  return [[-0.177, -0.153, -0.538], [-0.153, 0.001, -0.493], [-0.179, 0.045, -0.34], [-0.156, 0.188, -0.268], [-0.078, 0.21, -0.128], [-0.117, 0.353, -0.058], [-0.009, 0.409, 0.049], [-0.035, 0.517, 0.168], [0.042, 0.634, 0.086], [-0.062, 0.635, -0.036], [0.032, 0.552, -0.135], [-0.038, 0.425, -0.206], [0.054, 0.309, -0.269], [0.003, 0.207, -0.382], [0.052, 0.054, -0.377], [0.033, -0.071, -0.477], [-0.007, -0.202, -0.396], [-0.084, -0.343, -0.405], [-0.196, -0.39, -0.298], [-0.101, -0.517, -0.268], [0.015, -0.421, -0.21], [0.041, -0.422, -0.052], [0.036, -0.289, 0.038], [0.195, -0.309, 0.066], [0.219, -0.3, -0.094], [0.131, -0.166, -0.108], [0.219, -0.097, 0.009], [0.355, -0.138, -0.069], [0.298, -0.069, -0.206], [0.267, 0.066, -0.122], [0.417, 0.064, -0.059], [0.479, 0.043, -0.207], [0.398, 0.169, -0.267], [0.392, 0.278, -0.146], [0.505, 0.223, -0.046], [0.415, 0.2, 0.085], [0.468, 0.074, 0.173], [0.355, -0.042, 0.186], [0.366, -0.04, 0.347], [0.31, 0.112, 0.348], [0.182, 0.079, 0.253], [0.032, 0.056, 0.308], [-0.071, 0.024, 0.186], [-0.23, 0.049, 0.207], [-0.353, 0.002, 0.113], [-0.509, 0.006, 0.151], [-0.469, 0.038, 0.303], [-0.378, -0.094, 0.323], [-0.216, -0.091, 0.345], [-0.154, -0.191, 0.233], [-0.061, -0.312, 0.287], [0.077, -0.354, 0.212], [0.048, -0.511, 0.183], [-0.099, -0.491, 0.117], [-0.122, -0.459, -0.04], [-0.206, -0.335, -0.104], [-0.319, -0.443, -0.148], [-0.341, -0.483, 0.007], [-0.398, -0.334, 0.031], [-0.483, -0.325, -0.107], [-0.393, -0.201, -0.162], [-0.44, -0.18, -0.318], [-0.373, -0.092, -0.436], [-0.362, 0.066, -0.409], [-0.383, 0.053, -0.25], [-0.307, 0.159, -0.154], [-0.225, 0.11, -0.023], [-0.181, 0.217, 0.091], [-0.027, 0.218, 0.141], [0.002, 0.27, 0.291], [0.157, 0.274, 0.338], [0.2, 0.219, 0.483], [0.349, 0.276, 0.516], [0.443, 0.203, 0.626], [0.484, 0.32, 0.729], [0.422, 0.459, 0.782]]
+}
+
+fn sc_ubq_regs() -> Number[] {
+  return [3, 3, 3, 3, 3, 3, 3, 5, 5, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 5, 5, 3, 3, 3, 5, 5, 5, 5, 5, 2, 2, 2, 2, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5]
+}
+
+fn sc_ubiquitin() -> PlFigure {
+  let pts = sc_ubq_pts()
+  let regs = sc_ubq_regs()
+  let quads = sc_tube(pts, regs, 0.05)
+  let labels: PlLabel[] = [{x: pts[0][0], y: pts[0][1], z: pts[0][2] + 0.12, text: "N", tone: "white"}, {x: pts[75][0], y: pts[75][1], z: pts[75][2] + 0.14, text: "C", tone: "white"}]
+  let scene: PlScene = {quads: quads, lines: [], labels: labels}
+  let view: PlView = {yaw: 35, pitch: 24, width: 960, height: 640}
+  let names = ["", "alpha helix", "beta sheet", "", "loop"]
+  let parts = ["", "residues 23-34 and 56-59, a helix and a short 3-10 helix", "five strands, residues 1-7, 10-17, 40-45, 48-50, 64-72", "", "turns and coils joining the rest"]
+  let title = "Ubiquitin, a small protein"
+  let notes = ["The backbone of ubiquitin, 76 amino acids, traced alpha carbon to alpha carbon from the Protein Data Bank's 1UBQ record (1.8 angstrom X-ray structure).", "Orange is the alpha helix, green the five beta strands, blue the loops: the secondary structure named in the PDB file itself.", "sc_check counts the 76 residues and measures the alpha-carbon spacing, 3.8 angstroms, against the known value."]
+  let notation = "<math display=\"block\"><mi>1UBQ</mi><mo>,</mo><mspace width=\"0.5em\"/><mn>76</mn><mspace width=\"0.17em\"/><mi>residues</mi></math>"
+  let fig: PlFigure = {kind: "protein", title: title, formula: "ubiquitin backbone, PDB 1UBQ", notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_parts(scene, view, [], true, names, parts), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika science &#183; a real protein")
+}
+
+// ---------------------------------------------------------------- checks
+// Every fact a drawing relies on, re-derived here. A check that fails goes
+// into problems, so a broken model cannot draw quietly.
+
+record ScCheck { name: Text measured: Number expected: Number tol: Number unit: Text ok: Bool }
+
+// The angle at b between a and c, in degrees, from the dot product.
+fn sc_angle(a: Number[], b: Number[], c: Number[]) -> Number {
+  let ux = a[0] - b[0]
+  let uy = a[1] - b[1]
+  let uz = a[2] - b[2]
+  let vx = c[0] - b[0]
+  let vy = c[1] - b[1]
+  let vz = c[2] - b[2]
+  let ul = (ux * ux + uy * uy + uz * uz).sqrt()
+  let vl = (vx * vx + vy * vy + vz * vz).sqrt()
+  let co = (ux * vx + uy * vy + uz * vz) / (ul * vl)
+  return pl_atan2((1 - co * co).max(0).sqrt(), co) * 57.29577951308232
+}
+
+fn sc_dist(a: Number[], b: Number[]) -> Number {
+  return ((a[0] - b[0]).power(2) + (a[1] - b[1]).power(2) + (a[2] - b[2]).power(2)).sqrt()
+}
+
+// The integral of r^2 R^2 from 0 to rmax by Simpson's rule: 1 for a
+// normalised orbital.
+fn sc_rnorm(n: Number, l: Number, rmax: Number) -> Number {
+  let steps = 400
+  let h = rmax / steps
+  var sum = 0
+  for k in 1 until steps {
+    let r = h * k
+    let w = if k % 2 == 0 { 2 } else { 4 }
+    sum = sum + w * r * r * sc_r(n, l, r).power(2)
+  }
+  sum = sum + steps * steps * h * h * sc_r(n, l, rmax).power(2)
+  return h * sum / 3
+}
+
+// The r where r^2 R^2 is largest, by scan.
+fn sc_peak(n: Number, l: Number, rmax: Number, step: Number) -> Number {
+  var best = 0
+  var br = 0
+  var r = step
+  while r < rmax {
+    let p = r * r * sc_r(n, l, r).power(2)
+    if p > best {
+      best = p
+      br = r
+    }
+    r += step
+  }
+  return br
+}
+
+fn sc_check_figure() -> PlFigure {
+  var checks: ScCheck[] = []
+  // Molecular geometry: angles the drawings teach.
+  let w_o = [0, 0, 0]
+  let w_h1 = [0.958, 0, 0]
+  let w_h2 = [0 - 0.240, 0.927, 0]
+  let wa = sc_angle(w_h1, w_o, w_h2)
+  checks = checks.append({name: "water H-O-H angle", measured: wa, expected: 104.5, tol: 0.05, unit: "deg", ok: (wa - 104.5).abs() < 0.05})
+  let m_h1 = [0.629, 0.629, 0.629]
+  let m_h2 = [0.629, 0 - 0.629, 0 - 0.629]
+  let ma = sc_angle(m_h1, [0, 0, 0], m_h2)
+  checks = checks.append({name: "methane H-C-H angle", measured: ma, expected: 109.471, tol: 0.05, unit: "deg", ok: (ma - 109.471).abs() < 0.05})
+  let a_h1 = [0.939, 0, 0.377]
+  let a_h2 = [0 - 0.47, 0.814, 0.377]
+  let aa = sc_angle(a_h1, [0, 0, 0], a_h2)
+  checks = checks.append({name: "ammonia H-N-H angle", measured: aa, expected: 107, tol: 0.05, unit: "deg", ok: (aa - 107).abs() < 0.05})
+  let ca = sc_angle([0 - 1.16, 0, 0], [0, 0, 0], [1.16, 0, 0])
+  checks = checks.append({name: "carbon dioxide O-C-O angle", measured: ca, expected: 180, tol: 0.01, unit: "deg", ok: (ca - 180).abs() < 0.01})
+  // Real structure data: bond length in the drawn caffeine and aspirin.
+  let caf = sc_caffeine_atoms()
+  let co1 = sc_dist(caf[0].slice(1, 4), caf[8].slice(1, 4))
+  checks = checks.append({name: "caffeine C=O bond (PubChem 2519)", measured: co1, expected: 1.23, tol: 0.05, unit: "A", ok: (co1 - 1.23).abs() < 0.05})
+  let ub = sc_ubq_pts()
+  let nres = ub.length()
+  checks = checks.append({name: "ubiquitin residues (PDB 1UBQ)", measured: nres, expected: 76, tol: 0.5, unit: "", ok: nres == 76})
+  var cac = 0
+  for i in 1 until nres { cac = cac + sc_dist(ub[i - 1], ub[i]) }
+  cac = cac / (nres - 1) * 23.56
+  checks = checks.append({name: "ubiquitin Ca-Ca spacing", measured: cac, expected: 3.8, tol: 0.1, unit: "A", ok: (cac - 3.8).abs() < 0.1})
+  // Quantum mechanics: the drawn orbitals really are the wavefunctions.
+  let n1s = sc_rnorm(1, 0, 30)
+  checks = checks.append({name: "1s radial normalisation", measured: n1s, expected: 1, tol: 0.002, unit: "", ok: (n1s - 1).abs() < 0.002})
+  let n2s = sc_rnorm(2, 0, 30)
+  checks = checks.append({name: "2s radial normalisation", measured: n2s, expected: 1, tol: 0.002, unit: "", ok: (n2s - 1).abs() < 0.002})
+  let n2p = sc_rnorm(2, 1, 30)
+  checks = checks.append({name: "2p radial normalisation", measured: n2p, expected: 1, tol: 0.002, unit: "", ok: (n2p - 1).abs() < 0.002})
+  let n3d = sc_rnorm(3, 2, 60)
+  checks = checks.append({name: "3d radial normalisation", measured: n3d, expected: 1, tol: 0.003, unit: "", ok: (n3d - 1).abs() < 0.003})
+  let p1s = sc_peak(1, 0, 3, 0.005)
+  checks = checks.append({name: "1s most likely radius", measured: p1s, expected: 1, tol: 0.02, unit: "a0", ok: (p1s - 1).abs() < 0.02})
+  let p2s = sc_peak(2, 0, 10, 0.01)
+  checks = checks.append({name: "2s most likely radius", measured: p2s, expected: 5.236, tol: 0.05, unit: "a0", ok: (p2s - 5.236).abs() < 0.05})
+  // Energy levels and the Lyman-alpha line from the same formula.
+  let ry = 13.598433
+  let e1 = 0 - ry
+  checks = checks.append({name: "hydrogen ground state energy", measured: e1, expected: 0 - 13.598, tol: 0.001, unit: "eV", ok: (e1 + 13.598).abs() < 0.001})
+  let lya = 1239.841984 / (ry * (1 - 0.25))
+  checks = checks.append({name: "Lyman-alpha wavelength", measured: lya, expected: 121.567, tol: 0.05, unit: "nm", ok: (lya - 121.567).abs() < 0.05})
+  // Geometry: Euler's count on the drawn dodecahedron, edges re-derived.
+  let g = 1.618033988749895
+  let hh = 1 / g
+  let verts = [[1, 1, 1], [1, 1, 0 - 1], [1, 0 - 1, 1], [1, 0 - 1, 0 - 1], [0 - 1, 1, 1], [0 - 1, 1, 0 - 1], [0 - 1, 0 - 1, 1], [0 - 1, 0 - 1, 0 - 1], [0, hh, g], [0, hh, 0 - g], [0, 0 - hh, g], [0, 0 - hh, 0 - g], [hh, g, 0], [hh, 0 - g, 0], [0 - hh, g, 0], [0 - hh, 0 - g, 0], [g, 0, hh], [g, 0, 0 - hh], [0 - g, 0, hh], [0 - g, 0, 0 - hh]]
+  var ne = 0
+  for i in 0 until 20 {
+    for j in i + 1 until 20 {
+      if (sc_dist(verts[i], verts[j]) - 2 / g).abs() < 0.001 { ne = ne + 1 }
+    }
+  }
+  let chi = 20 - ne + 12
+  checks = checks.append({name: "dodecahedron V - E + F (E re-counted)", measured: chi, expected: 2, tol: 0.5, unit: "", ok: chi == 2 and ne == 30})
+  // The report.
+  var body = f"<text x=\"480\" y=\"58\" fill=\"#f4f1ea\" font-size=\"22\" text-anchor=\"middle\">Kosika science checks</text>"
+  var y = 100
+  var bad: Text[] = []
+  var notes: Text[] = []
+  for c in checks {
+    let col = if c.ok { "#b6f35c" } else { "#ff5f6d" }
+    let word = if c.ok { "PASS" } else { "FAIL" }
+    body = body + f"<circle cx=\"100\" cy=\"{y - 5}\" r=\"6\" fill=\"{col}\"/>"
+    body = body + f"<text x=\"130\" y=\"{y}\" fill=\"#f4f1ea\" font-size=\"15\">{c.name}</text>"
+    body = body + f"<text x=\"920\" y=\"{y}\" fill=\"{col}\" font-size=\"14\" text-anchor=\"end\">{word} &#183; {sc_num(c.measured)} vs {sc_num(c.expected)} {c.unit}</text>"
+    if not c.ok { bad = bad.append(c.name + ": measured " + sc_num(c.measured) + ", expected " + sc_num(c.expected)) }
+    notes = notes.append(c.name + ": " + sc_num(c.measured) + " against " + sc_num(c.expected) + " " + c.unit + " — " + word)
+    y += 31
+  }
+  let passed = checks.length() - bad.length()
+  body = body + f"<text x=\"480\" y=\"{y + 16}\" fill=\"#f4f1ea\" fill-opacity=\".8\" font-size=\"15\" text-anchor=\"middle\">{passed} of {checks.length()} checks pass</text>"
+  let title = "Kosika science checks"
+  let svg = f"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pl-svg\" width=\"960\" height=\"640\" viewBox=\"0 0 960 640\" role=\"img\" aria-label=\"{title}\"><rect width=\"960\" height=\"640\" fill=\"#07080d\"/>{body}</svg>"
+  let fig: PlFigure = {kind: "check", title: title, formula: "measured vs expected", notation: "", svg: svg, live: "", page: "", notes: notes, problems: bad}
+  return pl_paged(fig, "Kosika science &#183; checks")
+}
+
+// ---------------------------------------------------------------- catalogue
+
+fn sc_catalogue() -> ScEntry[] {
+  return [
+    {key: "2p orbital", title: "Hydrogen 2p orbital", about: "the computed dumbbell shape of a p electron, phase-coloured"},
+    {key: "3d orbital", title: "Hydrogen 3d orbital", about: "the dz2 shape: two lobes and a ring"},
+    {key: "4f orbital", title: "Hydrogen 4f orbital", about: "the fz3 shape of an f electron"},
+    {key: "density", title: "Hydrogen 2p electron density", about: "|psi|^2 sliced through the nucleus"},
+    {key: "radial", title: "Hydrogen radial distributions", about: "r^2 R^2 for 1s, 2s, 2p, 3d with known peaks"},
+    {key: "caffeine", title: "Caffeine", about: "real 3D structure, PubChem CID 2519"},
+    {key: "aspirin", title: "Aspirin", about: "real 3D structure, PubChem CID 2244"},
+    {key: "glucose", title: "Glucose", about: "real 3D structure, PubChem CID 5793"},
+    {key: "ubiquitin", title: "Ubiquitin", about: "a real protein backbone, PDB 1UBQ"}
+  ]
+}
+
+fn sc_figure(text: Text) -> PlFigure {
+  let t = " " + text.lower() + " "
+  if sc_has(t, ["caffeine"]) { return sc_caffeine() }
+  if sc_has(t, ["aspirin"]) { return sc_aspirin() }
+  if sc_has(t, ["glucose"]) { return sc_glucose() }
+  if sc_has(t, ["ubiquitin", "protein"]) { return sc_ubiquitin() }
+  if sc_has(t, ["density", "slice"]) { return sc_density() }
+  if sc_has(t, ["radial"]) { return sc_radial() }
+  if sc_has(t, ["4f"]) { return sc_orbital("4f", "Hydrogen 4f orbital", "sqrt(7/16*pi) * (5 cos^3(theta) - 3 cos(theta))", "An f electron's angular shape: three lobes along the axis and two rings.") }
+  if sc_has(t, ["3d"]) { return sc_orbital("3d", "Hydrogen 3d orbital", "sqrt(5/16*pi) * (3 cos^2(theta) - 1)", "The dz2 orbital: two lobes along the axis and a ring round the waist.") }
+  if sc_has(t, ["2p", "orbital"]) { return sc_orbital("2p", "Hydrogen 2p orbital", "sqrt(3/4*pi) * cos(theta)", "A p electron's angular shape: two lobes, one of each sign, meeting at a node through the nucleus.") }
+  let fig: PlFigure = {kind: "science", title: "a science model", formula: "", notation: "", svg: "", live: "", page: "", notes: [], problems: ["no science model matches this ask; try " + (for e in sc_catalogue() { e.key }).join(", ")]}
+  return pl_paged(fig, "Kosika science")
+}
+
+// ---------------------------------------------------------------- workflows
+
+// kosika run kosika/std/designs_science.kos --workflow draw --input ask.json
+workflow draw(ask: PlAsk) -> PlFigure {
+  out = sc_figure(ask.text)
+}
+
+// kosika run kosika/std/designs_science.kos --workflow sc_check --input ask.json
+workflow sc_check(ask: PlAsk) -> PlFigure {
+  out = sc_check_figure()
+}

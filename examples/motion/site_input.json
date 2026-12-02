@@ -1,0 +1,36 @@
+{
+  "ask": {
+    "lines": [
+      {
+        "speaker": "Scout",
+        "hearer": "Forge",
+        "says": "Scout: I found three papers on small models. Two measured real tasks."
+      },
+      {
+        "speaker": "Forge",
+        "hearer": "Judge",
+        "says": "Forge: I can test the strongest idea on our benchmark. Draft ready."
+      },
+      {
+        "speaker": "Judge",
+        "hearer": "Forge",
+        "says": "Judge: Check the quote first. A claim without its source does not ship."
+      },
+      {
+        "speaker": "Forge",
+        "hearer": "Quill",
+        "says": "Forge: Verified. 39 of 40 right, no false answers. Writing it up?"
+      },
+      {
+        "speaker": "Quill",
+        "hearer": "Scout",
+        "says": "Quill: Yes. Which paper should I credit for the method?"
+      },
+      {
+        "speaker": "Scout",
+        "hearer": "Quill",
+        "says": "Scout: The second one. I will send the exact line and page."
+      }
+    ]
+  }
+}

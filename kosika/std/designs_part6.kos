@@ -1,0 +1,995 @@
+// designs_part6.kos - part 6: relativity, quantum, epidemics, plate
+// tectonics, the brain as a network of neurons, and game theory.
+//
+// Every figure is computed: GPS clock drift from the two relativity
+// formulas, the particle in a box from its wave functions, an epidemic by
+// integrating the SIR equations, seafloor age from spreading rate, a
+// Hodgkin-Huxley neuron and a spiking network by stepping their equations,
+// and a prisoner's dilemma tournament by playing every round. The q6_check
+// workflow re-derives the facts each drawing relies on, so a wrong model
+// fails loudly.
+//
+//   kosika run kosika/std/designs_part6.kos --workflow draw --input ask.json
+//   kosika run kosika/std/designs_part6.kos --workflow q6_check --input ask.json
+
+import "designs_plot.kos"
+
+export [Q6Entry, q6_catalogue, q6_figure, q6_check_figure]
+
+record Q6Entry { key: Text title: Text about: Text }
+
+record Q6Check { name: Text measured: Number expected: Number tol: Number unit: Text ok: Bool }
+
+fn q6_pi() -> Number { return 3.141592653589793 }
+
+fn q6_num(v: Number) -> Text {
+  let r = (v * 1000 + 0.5).floor() / 1000
+  return if r.abs() < 0.0005 { "0" } else { r.to_text() }
+}
+
+fn q6_num1(v: Number) -> Text {
+  let r = (v * 10 + 0.5).floor() / 10
+  return if r.abs() < 0.05 { "0" } else { r.to_text() }
+}
+
+// One decimal place, always shown (5.0, not 5).
+fn q6_n1s(v: Number) -> Text {
+  let r = (v * 10 + 0.5).floor()
+  let whole = (r / 10).floor()
+  let frac = r - whole * 10
+  return whole.to_text() + "." + frac.to_text()
+}
+
+fn q6_ck(name: Text, measured: Number, expected: Number, tol: Number, unit: Text) -> Q6Check {
+  return {name: name, measured: measured, expected: expected, tol: tol, unit: unit, ok: (measured - expected).abs() <= tol}
+}
+
+fn q6_ck_le(name: Text, measured: Number, limit: Number, unit: Text) -> Q6Check {
+  return {name: name, measured: measured, expected: limit, tol: 0, unit: unit, ok: measured <= limit}
+}
+
+fn q6_has(t: Text, words: Text[]) -> Bool {
+  for w in words { if t.contains(w) { return true } }
+  return false
+}
+
+fn q6_svg_wrap(title: Text, body: Text) -> Text {
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pl-svg\" width=\"960\" height=\"640\" viewBox=\"0 0 960 640\" role=\"img\" aria-label=\"{title}\"><rect width=\"960\" height=\"640\" fill=\"#07080d\"/>{body}</svg>"
+}
+
+fn q6_line(x1: Number, y1: Number, x2: Number, y2: Number, op: Text) -> Text {
+  return f"<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#f4f1ea\" stroke-opacity=\"{op}\" stroke-width=\"1.2\"/>"
+}
+
+fn q6_cline(x1: Number, y1: Number, x2: Number, y2: Number, col: Text, w: Number, dash: Text) -> Text {
+  return f"<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"{col}\" stroke-opacity=\".85\" stroke-width=\"{w}\" stroke-dasharray=\"{dash}\"/>"
+}
+
+fn q6_text(x: Number, y: Number, size: Number, anchor: Text, fill: Text, t: Text) -> Text {
+  return f"<text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" fill-opacity=\".88\" font-size=\"{size}\" text-anchor=\"{anchor}\">{t}</text>"
+}
+
+fn q6_rect(x: Number, y: Number, w: Number, h: Number, fill: Text, op: Text) -> Text {
+  return f"<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" fill-opacity=\"{op}\"/>"
+}
+
+fn q6_poly(pts: Text, col: Text, w: Number) -> Text {
+  return f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"{col}\" stroke-width=\"{w}\" stroke-linejoin=\"round\"/>"
+}
+
+fn q6_note(s: Text) -> Text {
+  return "<math display=\"block\"><mi>" + s + "</mi></math>"
+}
+
+fn q6_chart_fig(title: Text, formula: Text, notation: Text, body: Text, notes: Text[], label: Text) -> PlFigure {
+  let fig: PlFigure = {kind: "chart", title: title, formula: formula, notation: notation, svg: q6_svg_wrap(title, body), live: "", page: "", notes: notes, problems: []}
+  return pl_paged(fig, label)
+}
+
+fn q6_head(title: Text, sub: Text) -> Text {
+  return q6_text(480, 36, 20, "middle", "#f4f1ea", title) + q6_text(480, 60, 13, "middle", "#8b8cff", sub)
+}
+
+// ---------------------------------------------------------------- relativity: GPS clocks
+// A GPS satellite clock runs slow because it moves (special relativity) and
+// fast because it sits higher in Earth's gravity well (general relativity).
+
+fn q6_c() -> Number { return 299792458 }
+fn q6_gm() -> Number { return 3.986004418 * 10.power(14) }
+fn q6_rearth() -> Number { return 6371000 }
+fn q6_rsat() -> Number { return 26560000 }
+
+fn q6_speed() -> Number { return (q6_gm() / q6_rsat()).sqrt() }
+
+// Microseconds gained per day: special relativity (negative), gravity (positive).
+fn q6_sr_us() -> Number {
+  let v = q6_speed()
+  return 0 - v * v / (2 * q6_c() * q6_c()) * 86400 * 1000000
+}
+
+fn q6_gr_us() -> Number {
+  let c = q6_c()
+  return q6_gm() / (c * c) * (1 / q6_rearth() - 1 / q6_rsat()) * 86400 * 1000000
+}
+
+fn q6_period() -> Number {
+  let r = q6_rsat()
+  return 2 * q6_pi() * (r * r * r / q6_gm()).sqrt()
+}
+
+fn q6_gps() -> PlFigure {
+  let sr = q6_sr_us()
+  let gr = q6_gr_us()
+  let net = sr + gr
+  let km = net / 1000000 * q6_c() / 1000
+  var body = q6_head("Why GPS needs Einstein", "a satellite clock drifts from the ground clock every hour, by two relativity effects")
+  // Axes: hours 0..24 on x, microseconds -20..60 on y.
+  body = body + q6_line(100, 500, 760, 500, ".8")
+  body = body + q6_line(100, 110, 100, 500, ".8")
+  var h = 0
+  while h <= 24 {
+    let x = 100 + h / 24 * 660
+    body = body + q6_line(x, 500, x, 506, ".7")
+    body = body + q6_text(x, 522, 11, "middle", "#8a8a92", h.to_text())
+    h += 6
+  }
+  body = body + q6_text(430, 546, 12, "middle", "#f4f1ea", "hours since the clocks were set together")
+  body = body + q6_text(100, 98, 12, "middle", "#f4f1ea", "clock offset, microseconds")
+  let ys = [0 - 20, 0, 20, 40, 60]
+  for yv in ys {
+    let y = 500 - (yv + 20) / 80 * 390
+    body = body + q6_line(95, y, 100, y, ".7")
+    body = body + q6_text(90, y + 4, 11, "end", "#8a8a92", yv.to_text())
+  }
+  let y0 = 500 - 20 / 80 * 390
+  body = body + q6_cline(100, y0, 760, y0, "#f4f1ea", 1, "4 4")
+  let ysr = 500 - (sr * 1 + 20) / 80 * 390
+  let ygr = 500 - (gr + 20) / 80 * 390
+  let ynet = 500 - (net + 20) / 80 * 390
+  body = body + q6_cline(100, y0, 760, ysr, "#ff9a52", 2.4, "")
+  body = body + q6_cline(100, y0, 760, ygr, "#8b8cff", 2.4, "")
+  body = body + q6_cline(100, y0, 760, ynet, "#b6f35c", 3.2, "")
+  body = body + q6_text(768, ygr + 4, 12, "start", "#8b8cff", "gravity +" + q6_num1(gr))
+  body = body + q6_text(768, ynet + 4, 12, "start", "#b6f35c", "net +" + q6_num1(net))
+  body = body + q6_text(768, ysr + 4, 12, "start", "#ff9a52", "motion " + q6_num1(sr))
+  body = body + q6_text(100, 580, 13, "start", "#f4f1ea", "Uncorrected, the net drift of " + q6_num1(net) + " microseconds a day makes a position error that grows by")
+  body = body + q6_text(100, 600, 13, "start", "#b6f35c", q6_num1(km) + " km every day. The satellite clocks are tuned before launch to cancel it.")
+  body = body + q6_text(768, 340, 11, "start", "#8a8a92", "after 24 hours;")
+  body = body + q6_text(768, 360, 11, "start", "#8a8a92", "orbit 26,560 km")
+  body = body + q6_text(768, 376, 11, "start", "#8a8a92", "speed " + (q6_speed()).floor().to_text() + " m/s") + q6_text(768, 392, 11, "start", "#8a8a92", "period " + q6_num1(q6_period() / 3600) + " h")
+  let notes = ["Moving clocks run slow: at " + (q6_speed()).floor().to_text() + " metres per second a GPS clock loses " + q6_num1(0 - sr) + " microseconds a day (special relativity, v squared over 2 c squared). Clocks higher in gravity run fast: it gains " + q6_num1(gr) + " microseconds a day (general relativity, GM over c squared times the change in 1/r).", "The two do not cancel. The net " + q6_num1(net) + " microseconds a day times the speed of light is " + q6_num1(km) + " km of ranging error per day, which is why the satellite clocks are deliberately set slightly slow on the ground.", "q6_check recomputes the orbital period from Newton's law and gets about 43,080 seconds (half a sidereal day), then compares the three drifts with the published values of 7.2, 45.9 and 38.7 microseconds a day."]
+  return q6_chart_fig("Why GPS needs Einstein", "dt = (GM/c^2)(1/R - 1/r) - v^2/(2c^2)", q6_note("clock drift: gravity minus motion"), body, notes, "Kosika part 6 &#183; relativity")
+}
+
+// ---------------------------------------------------------------- quantum: particle in a box
+// An electron trapped in a 1 nm box. Wave functions sqrt(2/L) sin(n pi x / L),
+// energies n^2 h^2 / (8 m L^2).
+
+fn q6_h() -> Number { return 6.62607015 / 10.power(34) }
+fn q6_me() -> Number { return 9.1093837 / 10.power(31) }
+fn q6_ev() -> Number { return 1.602176634 / 10.power(19) }
+fn q6_box() -> Number { return 1 / 10.power(9) }
+
+// Energy level n in electron volts.
+fn q6_en(n: Number) -> Number {
+  let h = q6_h()
+  let l = q6_box()
+  return n * n * h * h / (8 * q6_me() * l * l) / q6_ev()
+}
+
+// Wave function at x (0..1 of the box), in units where L = 1 (so amplitude sqrt 2).
+fn q6_psi(n: Number, x: Number) -> Number {
+  return 2.sqrt() * (n * 180 * x).sin()
+}
+
+// Simpson integral over the box of psi_a * psi_b.
+fn q6_overlap(a: Number, b: Number) -> Number {
+  let steps = 200
+  var s = 0
+  var i = 0
+  while i <= steps {
+    let x = i / steps
+    let w = if i == 0 or i == steps { 1 } else if i % 2 == 1 { 4 } else { 2 }
+    s = s + w * q6_psi(a, x) * q6_psi(b, x)
+    i += 1
+  }
+  return s / steps / 3
+}
+
+// Interior sign changes of psi_n: the number of nodes.
+fn q6_nodes(n: Number) -> Number {
+  var count = 0
+  var prev = q6_psi(n, 0.5 / 400)
+  var i = 2
+  while i < 400 {
+    let cur = q6_psi(n, i / 400 + 0.25 / 400)
+    if prev * cur < 0 { count += 1 }
+    prev = cur
+    i += 1
+  }
+  return count
+}
+
+// Wavelength in nm of the photon for a fall from level a to level b.
+fn q6_photon_nm(a: Number, b: Number) -> Number {
+  let de = (q6_en(a) - q6_en(b)) * q6_ev()
+  return q6_h() * q6_c() / de * 1000000000
+}
+
+fn q6_quantum() -> PlFigure {
+  var body = q6_head("An electron in a box", "a 1 nm box: only whole numbers of half-waves fit, so only certain energies exist")
+  // Left: the levels with their waves. Energy axis 0..6.4 eV from y 540 to y 110.
+  body = body + q6_line(70, 540, 70, 100, ".8")
+  body = body + q6_text(70, 92, 12, "middle", "#f4f1ea", "energy (eV)")
+  body = body + q6_line(70, 540, 440, 540, ".8")
+  body = body + q6_text(255, 566, 12, "middle", "#f4f1ea", "position across the 1 nm box")
+  let cols = ["#8b8cff", "#5cf3d4", "#b6f35c", "#ff9a52"]
+  var n = 1
+  while n <= 4 {
+    let e = q6_en(n)
+    let y = 540 - e / 6.4 * 430
+    body = body + q6_cline(90, y, 420, y, cols[n - 1], 1, "3 4")
+    var pts = ""
+    var i = 0
+    while i <= 100 {
+      let x = 90 + i / 100 * 330
+      let yy = y - q6_psi(n, i / 100) / 2.8284 * 26
+      pts = pts + x.to_text() + "," + yy.to_text() + " "
+      i += 1
+    }
+    body = body + q6_poly(pts, cols[n - 1], 2.2)
+    body = body + q6_text(432, y + 4, 12, "start", cols[n - 1], "n=" + n.to_text() + "  " + q6_num(e) + " eV")
+    n += 1
+  }
+  body = body + q6_cline(90, 100, 90, 540, "#f4f1ea", 2, "")
+  body = body + q6_cline(420, 100, 420, 540, "#f4f1ea", 2, "")
+  // Right: probability density for n = 1 and n = 3 against the classical flat line.
+  body = body + q6_text(745, 118, 13, "middle", "#f4f1ea", "where you will find it")
+  body = body + q6_line(580, 300, 910, 300, ".8")
+  body = body + q6_line(580, 300, 580, 150, ".8")
+  body = body + q6_cline(580, 275, 910, 275, "#f4f1ea", 1.2, "5 4")
+  body = body + q6_text(910, 269, 11, "end", "#f4f1ea", "a classical ball: equal everywhere")
+  var p1 = ""
+  var p3 = ""
+  var j = 0
+  while j <= 100 {
+    let x = 580 + j / 100 * 330
+    let a = q6_psi(1, j / 100)
+    let b = q6_psi(3, j / 100)
+    p1 = p1 + x.to_text() + "," + (300 - a * a / 2 * 50).to_text() + " "
+    p3 = p3 + x.to_text() + "," + (300 - b * b / 2 * 50).to_text() + " "
+    j += 1
+  }
+  body = body + q6_poly(p1, "#8b8cff", 2.4)
+  body = body + q6_text(745, 322, 12, "middle", "#8b8cff", "n = 1: mostly in the middle, never at the walls")
+  // Second density, lower panel.
+  body = body + q6_line(580, 470, 910, 470, ".8")
+  body = body + q6_line(580, 470, 580, 350, ".8")
+  var p3b = ""
+  var k = 0
+  while k <= 100 {
+    let x = 580 + k / 100 * 330
+    let b = q6_psi(3, k / 100)
+    p3b = p3b + x.to_text() + "," + (470 - b * b / 2 * 50).to_text() + " "
+    k += 1
+  }
+  body = body + q6_poly(p3b, "#b6f35c", 2.4)
+  body = body + q6_text(745, 492, 12, "middle", "#b6f35c", "n = 3: three humps, two places it is never found")
+  body = body + q6_text(745, 540, 12, "middle", "#f4f1ea", "n = 2 to n = 1 releases one photon of " + (q6_photon_nm(2, 1)).floor().to_text() + " nm (infrared)")
+  let notes = ["Trap an electron between two walls 1 nanometre apart and its wave must fit the box: a whole number n of half-waves. That fixes the energies at n squared times h squared over 8 m L squared: " + q6_num(q6_en(1)) + ", " + q6_num(q6_en(2)) + ", " + q6_num(q6_en(3)) + " and " + q6_num(q6_en(4)) + " electron volts, with nothing in between.", "The square of the wave is the chance of finding the electron. For n = 1 it is mostly in the middle; for n = 3 there are two points inside the box where it is never found. A classical ball would be equally likely anywhere.", "q6_check integrates each wave to get exactly 1 (it is somewhere), shows waves 1 and 2 are orthogonal (overlap 0), counts n-1 nodes for each level, and confirms E2 over E1 is 4 and the n=2 to n=1 photon is near 1099 nm."]
+  return q6_chart_fig("An electron in a box", "E(n) = n^2 h^2 / (8 m L^2)", q6_note("psi(n) = sqrt(2/L) sin(n pi x / L)"), body, notes, "Kosika part 6 &#183; quantum")
+}
+
+// ---------------------------------------------------------------- epidemics: the SIR model
+// Susceptible, infected, recovered. dS = -b S I, dI = b S I - g I, dR = g I.
+// beta 0.3 and gamma 0.1 per day give R0 = 3. Fourth-order Runge-Kutta, step 0.25 day.
+
+fn q6_beta() -> Number { return 0.3 }
+fn q6_gamma() -> Number { return 0.1 }
+
+// Returns S, I, R at the end of each day for 0..days, then the peak I and its day.
+fn q6_sir(s0: Number, i0: Number, days: Number) -> Number[] {
+  let b = q6_beta()
+  let g = q6_gamma()
+  let dt = 0.25
+  var s = s0
+  var i = i0
+  var r = 1 - s0 - i0
+  var out: Number[] = [s, i, r]
+  var peak = i
+  var peakday = 0
+  var d = 0
+  while d < days {
+    var k = 0
+    while k < 4 {
+      let a1 = 0 - b * s * i
+      let c1 = b * s * i - g * i
+      let s2 = s + dt / 2 * a1
+      let i2 = i + dt / 2 * c1
+      let a2 = 0 - b * s2 * i2
+      let c2 = b * s2 * i2 - g * i2
+      let s3 = s + dt / 2 * a2
+      let i3 = i + dt / 2 * c2
+      let a3 = 0 - b * s3 * i3
+      let c3 = b * s3 * i3 - g * i3
+      let s4 = s + dt * a3
+      let i4 = i + dt * c3
+      let a4 = 0 - b * s4 * i4
+      let c4 = b * s4 * i4 - g * i4
+      s = s + dt / 6 * (a1 + 2 * a2 + 2 * a3 + a4)
+      i = i + dt / 6 * (c1 + 2 * c2 + 2 * c3 + c4)
+      r = 1 - s - i
+      if i > peak {
+        peak = i
+        peakday = d + (k + 1) * dt
+      }
+      k += 1
+    }
+    d += 1
+    out = out.append(s)
+    out = out.append(i)
+    out = out.append(r)
+  }
+  out = out.append(peak)
+  out = out.append(peakday)
+  return out
+}
+
+// Share never infected at the end: solves s = s0 exp(-R0 (1 - s - r0)).
+fn q6_final_s(s0: Number, r0: Number) -> Number {
+  let rr = q6_beta() / q6_gamma()
+  var s = s0 / 2
+  var k = 0
+  while k < 400 {
+    s = s0 * (0 - rr * (1 - s - r0)).exp()
+    k += 1
+  }
+  return s
+}
+
+// The theory peak: I0 + S0 - (1 + ln(R0 S0)) / R0.
+fn q6_peak_theory(s0: Number, i0: Number) -> Number {
+  let rr = q6_beta() / q6_gamma()
+  return i0 + s0 - (1 + (rr * s0).log()) / rr
+}
+
+fn q6_epidemic() -> PlFigure {
+  let days = 160
+  let none = q6_sir(0.999, 0.001, days)
+  let vac40 = q6_sir(0.599, 0.001, days)
+  let vac70 = q6_sir(0.299, 0.001, days)
+  var body = q6_head("How an epidemic spreads", "SIR model: R0 = 3, each person infectious about 10 days, 1 in 1000 infected at the start")
+  body = body + q6_line(90, 500, 880, 500, ".8")
+  body = body + q6_line(90, 500, 90, 110, ".8")
+  body = body + q6_text(485, 546, 12, "middle", "#f4f1ea", "days")
+  body = body + q6_text(90, 98, 12, "middle", "#f4f1ea", "share of people infected at once")
+  var d = 0
+  while d <= 160 {
+    let x = 90 + d / 160 * 790
+    body = body + q6_line(x, 500, x, 506, ".7")
+    body = body + q6_text(x, 522, 11, "middle", "#8a8a92", d.to_text())
+    d += 20
+  }
+  for v in [0, 10, 20, 30] {
+    let y = 500 - v / 100 / 0.34 * 390
+    body = body + q6_line(85, y, 90, y, ".7")
+    body = body + q6_text(80, y + 4, 11, "end", "#8a8a92", v.to_text() + "%")
+  }
+  var p1 = ""
+  var p2 = ""
+  var p3 = ""
+  var ps = ""
+  var dd = 0
+  while dd <= 160 {
+    let x = 90 + dd / 160 * 790
+    p1 = p1 + x.to_text() + "," + (500 - none[dd * 3 + 1] / 0.34 * 390).to_text() + " "
+    p2 = p2 + x.to_text() + "," + (500 - vac40[dd * 3 + 1] / 0.34 * 390).to_text() + " "
+    p3 = p3 + x.to_text() + "," + (500 - vac70[dd * 3 + 1] / 0.34 * 390).to_text() + " "
+    dd += 1
+  }
+  body = body + q6_poly(p1, "#ff9a52", 2.8)
+  body = body + q6_poly(p2, "#8b8cff", 2.8)
+  body = body + q6_poly(p3, "#b6f35c", 2.8)
+  let pk1 = none[483]
+  let pd1 = none[484]
+  let pk2 = vac40[483]
+  let pd2 = vac40[484]
+  body = body + q6_text(90 + pd1 / 160 * 790, 500 - pk1 / 0.34 * 390 - 10, 12, "middle", "#ff9a52", "nobody vaccinated: peak " + q6_num1(pk1 * 100) + "% on day " + (pd1).floor().to_text())
+  body = body + q6_text(90 + pd2 / 160 * 790 + 70, 500 - pk2 / 0.34 * 390 - 10, 12, "start", "#8b8cff", "40% vaccinated: peak " + q6_num1(pk2 * 100) + "% on day " + (pd2).floor().to_text())
+  body = body + q6_text(880, 486, 12, "end", "#b6f35c", "70% vaccinated: the outbreak never takes off")
+  body = body + q6_text(480, 580, 13, "middle", "#f4f1ea", "Herd immunity needs 1 - 1/R0 = " + q6_num1((1 - 1 / 3) * 100) + "% immune. At 70% the effective R is " + q6_num(3 * 0.3) + ", under 1.")
+  body = body + q6_text(480, 602, 12, "middle", "#8a8a92", "Without vaccination " + q6_num1((1 - q6_final_s(0.999, 0)) * 100) + "% of people are infected by the end.")
+  let notes = ["Everyone is susceptible, infected or recovered. Each infected person meets susceptible people at rate beta = 0.3 a day and recovers at rate gamma = 0.1 a day, so R0 = beta over gamma = 3. The three equations are integrated here by fourth-order Runge-Kutta in 0.25-day steps.", "With nobody protected the infection peaks at " + q6_num1(pk1 * 100) + "% of people on day " + (pd1).floor().to_text() + " and about " + q6_num1((1 - q6_final_s(0.999, 0)) * 100) + "% are infected overall. Vaccinating 40% lowers and delays the peak. At 70%, above the herd-immunity line of 66.7%, each case infects fewer than one other and the outbreak fades.", "q6_check confirms people are conserved (S + I + R = 1 every day), that the simulated peak equals the closed-form I0 + S0 - (1 + ln(R0 S0))/R0 for both open outbreaks, that the final size matches the final-size equation, and that the 70% case never exceeds its starting infections."]
+  return q6_chart_fig("How an epidemic spreads", "dI/dt = beta S I - gamma I", q6_note("R0 = beta / gamma = 3"), body, notes, "Kosika part 6 &#183; epidemics")
+}
+
+// ---------------------------------------------------------------- earth: plate tectonics
+// New seafloor forms at a ridge and moves away. Age = distance / speed.
+// The Atlantic widens about 2.5 cm a year (USGS), so each flank moves 1.25 cm a year.
+// Depth follows Parsons and Sclater (1977): 2500 + 350 sqrt(age in Myr) metres, to 70 Myr.
+
+fn q6_half_rate() -> Number { return 1.25 }
+
+// Age in million years of seafloor at a distance (km) from the ridge,
+// for a plate speed in cm per year. 1 cm/yr = 10 km per million years.
+fn q6_age(km: Number, cm_per_yr: Number) -> Number {
+  return km / (cm_per_yr * 10)
+}
+
+fn q6_depth(age: Number) -> Number {
+  return 2500 + 350 * age.sqrt()
+}
+
+fn q6_agecol(age: Number) -> Text {
+  let t = age / 70
+  let r = (240 - 190 * t).floor()
+  let g = (110 + 40 * (0.5 - (t - 0.5).abs()) * 2).floor()
+  let b = (70 + 170 * t).floor()
+  return f"rgb({r},{g},{b})"
+}
+
+fn q6_tectonics() -> PlFigure {
+  var body = q6_head("The seafloor is a conveyor belt", "new rock forms at the ridge and moves away; its age is just distance divided by speed")
+  let cx = 480
+  let pxkm = 0.5
+  // Map strip: stripes every 10 Myr on each side.
+  var k = 0
+  while k < 7 {
+    let age0 = k * 10
+    let age1 = age0 + 10
+    let d0 = age0 * q6_half_rate() * 10
+    let d1 = age1 * q6_half_rate() * 10
+    let col = q6_agecol(age0 + 5)
+    body = body + q6_rect(cx + d0 * pxkm, 100, (d1 - d0) * pxkm, 70, col, ".9")
+    body = body + q6_rect(cx - d1 * pxkm, 100, (d1 - d0) * pxkm, 70, col, ".9")
+    k += 1
+  }
+  body = body + q6_cline(cx, 94, cx, 176, "#f4f1ea", 2, "")
+  body = body + q6_text(cx, 90, 12, "middle", "#f4f1ea", "ridge")
+  var m = 0
+  while m <= 7 {
+    let d = m * 10 * q6_half_rate() * 10
+    body = body + q6_text(cx + d * pxkm, 190, 11, "middle", "#8a8a92", (m * 10).to_text())
+    if m > 0 { body = body + q6_text(cx - d * pxkm, 190, 11, "middle", "#8a8a92", (m * 10).to_text()) }
+    m += 1
+  }
+  body = body + q6_text(cx, 208, 12, "middle", "#f4f1ea", "age of the seafloor, million years (colour = age, same on both sides)")
+  // Profile: depth below sea level, 0..6 km on y 250..520.
+  body = body + q6_rect(42.5, 250, 875, 270, "#1b3a6b", ".35")
+  body = body + q6_line(42.5, 250, 917.5, 250, ".8")
+  body = body + q6_text(46, 244, 11, "start", "#8a8a92", "sea level")
+  for dk in [2, 4, 6] {
+    let y = 250 + dk / 6 * 270
+    body = body + q6_line(80, y, 86, y, ".7")
+    body = body + q6_text(76, y + 4, 11, "end", "#8a8a92", dk.to_text() + " km")
+  }
+  var pts = ""
+  var right = ""
+  var left = ""
+  var a = 0
+  while a <= 70 {
+    let d = a * q6_half_rate() * 10
+    let y = 250 + q6_depth(a) / 1000 / 6 * 270
+    right = right + (cx + d * pxkm).to_text() + "," + y.to_text() + " "
+    left = (cx - d * pxkm).to_text() + "," + y.to_text() + " " + left
+    a += 1
+  }
+  let allpts = left + right
+  body = body + f"<polygon points=\"{left}{right} 917.5,520 42.5,520\" fill=\"#8a6a4a\" fill-opacity=\".55\"/>"
+  body = body + q6_poly(allpts, "#f4f1ea", 2.6)
+  for ag in [0, 25, 49, 70] {
+    let d = ag * q6_half_rate() * 10
+    let y = 250 + q6_depth(ag) / 1000 / 6 * 270
+    body = body + f"<circle cx=\"{cx + d * pxkm}\" cy=\"{y}\" r=\"4\" fill=\"#f5b942\"/>"
+    let lab = q6_n1s(q6_depth(ag) / 1000) + " km deep at " + ag.to_text() + " Myr"
+    if ag == 70 { body = body + q6_text(cx + d * pxkm - 8, y - 30, 11, "end", "#f5b942", lab) } else if ag == 0 { body = body + q6_text(cx, y - 12, 11, "middle", "#f5b942", lab) } else { body = body + q6_text(cx + d * pxkm + 8, y + 34, 11, "start", "#f5b942", lab) }
+  }
+  body = body + q6_text(cx, 560, 13, "middle", "#f4f1ea", "Moving 1.25 cm a year each way, rock 1000 km from the ridge is " + q6_num1(q6_age(1000, q6_half_rate())) + " million years old.")
+  body = body + q6_text(cx, 582, 13, "middle", "#b6f35c", "The ocean widens 25 km every million years: 2,500 km in 100 million years.")
+  body = body + q6_text(cx, 604, 11, "middle", "#8a8a92", "Rates are averages; real plates speed up and slow down. Depth law holds to about 70 million years.")
+  let notes = ["The Mid-Atlantic Ridge is a crack where the Atlantic widens by about 2.5 centimetres a year (USGS). Each side moves half of that. Rock made at the ridge is carried away like a conveyor belt, so its age is its distance from the ridge divided by that speed: 1000 km away it is " + q6_num1(q6_age(1000, q6_half_rate())) + " million years old.", "New rock is hot and buoyant, and it sinks as it cools. Parsons and Sclater (1977) fitted the depth of the ocean floor to 2500 + 350 times the square root of its age in metres, good to about 70 million years: the ridge crest sits at 2.5 km, and old floor 70 million years away at " + q6_n1s(q6_depth(70) / 1000) + " km.", "q6_check confirms age = distance / speed on several points, that 1 cm a year is exactly 10 km per million years, depth at the crest is 2500 m, depth only grows with age, and that 25 km per million years over 100 million years is 2,500 km."]
+  return q6_chart_fig("The seafloor is a conveyor belt", "age = distance / speed", q6_note("depth = 2500 + 350 sqrt(age)"), body, notes, "Kosika part 6 &#183; earth")
+}
+
+// ---------------------------------------------------------------- the brain: neurons
+// A Hodgkin-Huxley neuron (squid axon constants, rest at -65 mV), and a small
+// network of leaky integrate-and-fire neurons wired in a ring.
+
+fn q6_vtrap(x: Number, y: Number) -> Number {
+  if (x / y).abs() < 0.000001 { return y * (1 - x / y / 2) }
+  return x / (1 - (0 - x / y).exp())
+}
+
+// Runs the neuron for total ms with current i (uA per cm2) switched on at 5 ms.
+// Returns [spikes, peak mV, final mV, then V every 0.2 ms].
+fn q6_hh(i: Number, total: Number) -> Number[] {
+  let dt = 0.02
+  var v = 0 - 65
+  var am = 0.1 * (if (v + 40).abs() < 0.000001 { 10 } else { (v + 40) / (1 - (0 - (v + 40) / 10).exp()) })
+  var bm = 4 * (0 - (v + 65) / 18).exp()
+  var ah = 0.07 * (0 - (v + 65) / 20).exp()
+  var bh = 1 / (1 + (0 - (v + 35) / 10).exp())
+  var an = 0.01 * (if (v + 55).abs() < 0.000001 { 10 } else { (v + 55) / (1 - (0 - (v + 55) / 10).exp()) })
+  var bn = 0.125 * (0 - (v + 65) / 80).exp()
+  var m = am / (am + bm)
+  var h = ah / (ah + bh)
+  var n = an / (an + bn)
+  var spikes = 0
+  var peak = v
+  var trace: Number[] = []
+  var step = 0
+  let steps = (total / dt).round()
+  while step < steps {
+    let t = step * dt
+    let cur = if t >= 5 { i } else { 0 }
+    am = 0.1 * (if (v + 40).abs() < 0.000001 { 10 } else { (v + 40) / (1 - (0 - (v + 40) / 10).exp()) })
+    bm = 4 * (0 - (v + 65) / 18).exp()
+    ah = 0.07 * (0 - (v + 65) / 20).exp()
+    bh = 1 / (1 + (0 - (v + 35) / 10).exp())
+    an = 0.01 * (if (v + 55).abs() < 0.000001 { 10 } else { (v + 55) / (1 - (0 - (v + 55) / 10).exp()) })
+    bn = 0.125 * (0 - (v + 65) / 80).exp()
+    let ina = 120 * m * m * m * h * (v - 50)
+    let ik = 36 * n * n * n * n * (v + 77)
+    let il = 0.3 * (v + 54.387)
+    let vnew = v + dt * (cur - ina - ik - il)
+    m = m + dt * (am * (1 - m) - bm * m)
+    h = h + dt * (ah * (1 - h) - bh * h)
+    n = n + dt * (an * (1 - n) - bn * n)
+    if v < 0 and vnew >= 0 { spikes += 1 }
+    v = vnew
+    if v > peak { peak = v }
+    if step % 10 == 0 { trace = trace.append(v) }
+    step += 1
+  }
+  var out: Number[] = [spikes, peak, v]
+  for x in trace { out = out.append(x) }
+  return out
+}
+
+// First spike time (ms) of one isolated integrate-and-fire neuron with drive i.
+fn q6_lif_first(i: Number) -> Number {
+  let dt = 0.01
+  var v = 0
+  var t = 0
+  while v < 1 and t < 200 {
+    v = v + dt / 10 * (0 - v + i)
+    t = t + dt
+  }
+  return t
+}
+
+// The ring network: 10 neurons. Returns spike events as [time, neuron, time, neuron, ...].
+fn q6_net(total: Number) -> Number[] {
+  let dt = 0.5
+  var vs: Number[] = [0.0, 0.3, 0.6, 0.1, 0.4, 0.7, 0.2, 0.5, 0.8, 0.9]
+  var ev: Number[] = []
+  var t = 0
+  while t < total {
+    var fired: Number[] = []
+    var nv: Number[] = []
+    var j = 0
+    for v in vs {
+      let drive = 1.06 + 0.03 * j
+      let w = v + dt / 10 * (0 - v + drive)
+      if w >= 1 {
+        fired = fired.append(j)
+        nv = nv.append(0)
+        ev = ev.append(t)
+        ev = ev.append(j)
+      } else {
+        nv = nv.append(w)
+      }
+      j += 1
+    }
+    var kick: Number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for f in fired {
+      let ex = (f + 1) % 10
+      let inh = (f + 5) % 10
+      var out: Number[] = []
+      var q = 0
+      for kv in kick {
+        var add = kv
+        if q == ex { add = add + 0.12 }
+        if q == inh { add = add - 0.12 }
+        out = out.append(add)
+        q += 1
+      }
+      kick = out
+    }
+    var fin: Number[] = []
+    var z = 0
+    for v in nv {
+      let nx = v + kick[z]
+      fin = fin.append(if nx < 0 { 0 } else { nx })
+      z += 1
+    }
+    vs = fin
+    t = t + dt
+  }
+  return ev
+}
+
+fn q6_brain() -> PlFigure {
+  let hh = q6_hh(10, 50)
+  var body = q6_head("A neuron, and a brain of them", "top: one neuron fires spikes (Hodgkin-Huxley equations); bottom: ten neurons wired in a ring")
+  // Top panel.
+  body = body + q6_line(90, 280, 900, 280, ".8")
+  body = body + q6_line(90, 100, 90, 280, ".8")
+  body = body + q6_text(90, 90, 12, "middle", "#f4f1ea", "membrane voltage (mV)")
+  body = body + q6_text(495, 316, 12, "middle", "#f4f1ea", "time (ms), a steady current switches on at 5 ms")
+  for mv in [0 - 60, 0 - 20, 20] {
+    let y = 280 - (mv + 80) / 130 * 180
+    body = body + q6_line(85, y, 90, y, ".7")
+    body = body + q6_text(80, y + 4, 11, "end", "#8a8a92", mv.to_text())
+  }
+  var tt = 0
+  while tt <= 50 {
+    let x = 90 + tt / 50 * 810
+    body = body + q6_line(x, 280, x, 285, ".7")
+    body = body + q6_text(x, 296, 10, "middle", "#8a8a92", tt.to_text())
+    tt += 10
+  }
+  var pts = ""
+  var idx = 3
+  var tms = 0
+  while idx < hh.length() {
+    let x = 90 + tms / 50 * 810
+    pts = pts + x.to_text() + "," + (280 - (hh[idx] + 80) / 130 * 180).to_text() + " "
+    idx += 1
+    tms += 0.2
+  }
+  body = body + q6_poly(pts, "#8b8cff", 2.2)
+  body = body + q6_cline(90 + 5 / 50 * 810, 280 - (0 - 65 + 80) / 130 * 180, 900, 280 - (0 - 65 + 80) / 130 * 180, "#f4f1ea", 1, "4 4")
+  body = body + q6_text(760, 128, 12, "end", "#b6f35c", (hh[0]).floor().to_text() + " spikes in 50 ms, peak +" + (hh[1]).floor().to_text() + " mV")
+  body = body + q6_text(100, 270, 11, "start", "#8a8a92", "rest -65 mV")
+  // Network.
+  let net = q6_net(300)
+  body = body + q6_text(170, 336, 12, "middle", "#f4f1ea", "the ring of 10 neurons")
+  var e = 0
+  while e < 10 {
+    let a0 = e * 36 - 90
+    let a1 = ((e + 1) % 10) * 36 - 90
+    let a5 = ((e + 5) % 10) * 36 - 90
+    let x0 = 170 + 85 * a0.cos()
+    let y0 = 460 + 85 * a0.sin()
+    body = body + q6_cline(x0, y0, 170 + 85 * a1.cos(), 460 + 85 * a1.sin(), "#8b8cff", 1.6, "")
+    if e < 5 { body = body + q6_cline(x0, y0, 170 + 85 * a5.cos(), 460 + 85 * a5.sin(), "#ff9a52", 1, "3 3") }
+    e += 1
+  }
+  e = 0
+  while e < 10 {
+    let a0 = e * 36 - 90
+    let x0 = 170 + 85 * a0.cos()
+    let y0 = 460 + 85 * a0.sin()
+    body = body + f"<circle cx=\"{x0}\" cy=\"{y0}\" r=\"9\" fill=\"#07080d\" stroke=\"#f4f1ea\" stroke-opacity=\".8\"/>"
+    body = body + q6_text(x0, y0 + 4, 10, "middle", "#f4f1ea", e.to_text())
+    e += 1
+  }
+  body = body + q6_text(170, 568, 11, "middle", "#8b8cff", "blue: excites the next neuron")
+  body = body + q6_text(170, 584, 11, "middle", "#ff9a52", "orange: silences the opposite one")
+  // Raster.
+  body = body + q6_line(380, 560, 900, 560, ".8")
+  body = body + q6_line(380, 350, 380, 560, ".8")
+  body = body + q6_text(640, 336, 12, "middle", "#f4f1ea", "who fires when, 300 ms")
+  body = body + q6_text(640, 582, 12, "middle", "#f4f1ea", "time (ms)")
+  var rt = 0
+  while rt <= 300 {
+    let x = 380 + rt / 300 * 520
+    body = body + q6_line(x, 560, x, 565, ".7")
+    body = body + q6_text(x, 576, 10, "middle", "#8a8a92", rt.to_text())
+    rt += 100
+  }
+  var r = 0
+  while r < 10 {
+    body = body + q6_text(372, 360 + r * 20 + 4, 10, "end", "#8a8a92", r.to_text())
+    r += 1
+  }
+  var s = 0
+  var count = 0
+  while s < net.length() {
+    let x = 380 + net[s] / 300 * 520
+    let y = 360 + net[s + 1] * 20
+    body = body + q6_line(x, y - 7, x, y + 7, "1")
+    count += 1
+    s += 2
+  }
+  body = body + q6_text(900, 340, 11, "end", "#b6f35c", count.to_text() + " spikes in all")
+  let notes = ["A neuron holds a voltage across its membrane, about -65 millivolts at rest. Hodgkin and Huxley's four equations (sodium and potassium gates opening and closing) are stepped here every 0.02 ms. A steady input current makes the voltage shoot up to about +" + (hh[1]).floor().to_text() + " mV and fall back again, repeatedly: " + (hh[0]).floor().to_text() + " spikes in 50 ms.", "A brain is neurons wired together. Here ten simplified neurons, each charging up and firing when it reaches a threshold, are connected in a ring: each firing nudges the next neuron up and the opposite one down. Even this tiny network produces a changing pattern of who fires when, shown as a raster: one tick per spike.", "q6_check shows the model rests at -65 mV, never fires with no or small current (2 uA per cm2), fires with 10, peaks between +30 and +55 mV, and that an isolated integrate-and-fire neuron fires at the textbook time tau ln(I/(I-1))."]
+  return q6_chart_fig("A neuron, and a brain of them", "C dV/dt = I - gNa m^3 h (V - ENa) - gK n^4 (V - EK) - gL (V - EL)", q6_note("neuron: four coupled equations"), body, notes, "Kosika part 6 &#183; the brain")
+}
+
+// ---------------------------------------------------------------- game theory
+// A round-robin tournament of the repeated prisoner's dilemma, 100 rounds a match.
+// Payoffs: both cooperate 3 each; both defect 1 each; defect against cooperate 5 and 0.
+// Move 0 = cooperate, 1 = defect.
+
+fn q6_names() -> Text[] { return ["Always cooperate", "Always defect", "Tit for tat", "Grim trigger", "Win-stay lose-shift", "Suspicious tit for tat"] }
+
+fn q6_pay(me: Number, other: Number) -> Number {
+  if me == 0 and other == 0 { return 3 }
+  if me == 0 and other == 1 { return 0 }
+  if me == 1 and other == 0 { return 5 }
+  return 1
+}
+
+// The move of strategy s given the other's last move, my last move, whether the other ever defected, and my last payoff.
+fn q6_move(s: Number, round: Number, mine: Number, theirs: Number, betrayed: Number, lastpay: Number) -> Number {
+  if s == 0 { return 0 }
+  if s == 1 { return 1 }
+  if s == 2 { return if round == 0 { 0 } else { theirs } }
+  if s == 3 { return if betrayed > 0 { 1 } else { 0 } }
+  if s == 4 {
+    if round == 0 { return 0 }
+    return if lastpay >= 3 { mine } else { 1 - mine }
+  }
+  return if round == 0 { 1 } else { theirs }
+}
+
+// Scores of a and b over a match: [a, b].
+fn q6_match(a: Number, b: Number, rounds: Number) -> Number[] {
+  var ma = 0
+  var mb = 0
+  var pa = 0
+  var pb = 0
+  var ba = 0
+  var bb = 0
+  var sa = 0
+  var sb = 0
+  var r = 0
+  while r < rounds {
+    let na = q6_move(a, r, ma, mb, ba, pa)
+    let nb = q6_move(b, r, mb, ma, bb, pb)
+    pa = if na == 0 { if nb == 0 { 3 } else { 0 } } else { if nb == 0 { 5 } else { 1 } }
+    pb = if nb == 0 { if na == 0 { 3 } else { 0 } } else { if na == 0 { 5 } else { 1 } }
+    sa = sa + pa
+    sb = sb + pb
+    if nb == 1 { ba = 1 }
+    if na == 1 { bb = 1 }
+    ma = na
+    mb = nb
+    r += 1
+  }
+  return [sa, sb]
+}
+
+// All 36 scores, row strategy against column strategy, flattened.
+// Only the 21 distinct pairings are played; the rest follow by symmetry.
+fn q6_rounds() -> Number { return 100 }
+
+fn q6_table() -> Number[] {
+  var res: Number[] = []
+  var a = 0
+  while a < 6 {
+    var b = a
+    while b < 6 {
+      let m = q6_match(a, b, q6_rounds())
+      res = res.append(m[0])
+      res = res.append(m[1])
+      b += 1
+    }
+    a += 1
+  }
+  var out: Number[] = []
+  var r = 0
+  while r < 6 {
+    var c = 0
+    while c < 6 {
+      let lo = if r <= c { r } else { c }
+      let hi = if r <= c { c } else { r }
+      let idx = (lo * 6 - lo * (lo - 1) / 2 + (hi - lo)).round()
+      out = out.append(res[idx * 2 + (if r <= c { 0 } else { 1 })])
+      c += 1
+    }
+    r += 1
+  }
+  return out
+}
+
+// Total of a row against the five others (not itself).
+fn q6_total(tab: Number[], a: Number) -> Number {
+  var t = 0
+  var b = 0
+  while b < 6 {
+    if b != a { t = t + tab[a * 6 + b] }
+    b += 1
+  }
+  return t
+}
+
+fn q6_game() -> PlFigure {
+  let tab = q6_table()
+  let names = q6_names()
+  var body = q6_head("The prisoner's dilemma tournament", "six strategies play each other for 100 rounds; cooperate pays 3 each, but defecting on a cooperator pays 5")
+  body = body + q6_text(330, 100, 12, "middle", "#f4f1ea", "score of the row strategy against the column strategy")
+  var c = 0
+  while c < 6 {
+    body = body + q6_text(150 + c * 80 + 38, 126, 10, "middle", "#8a8a92", ["ALLC", "ALLD", "TFT", "GRIM", "WSLS", "STFT"][c])
+    c += 1
+  }
+  var r = 0
+  while r < 6 {
+    body = body + q6_text(142, 162 + r * 56 + 5, 11, "end", "#f4f1ea", names[r])
+    c = 0
+    while c < 6 {
+      let v = tab[r * 6 + c]
+      let shade = v / 500
+      body = body + f"<rect x=\"{150 + c * 80}\" y=\"{136 + r * 56}\" width=\"76\" height=\"52\" fill=\"#8b8cff\" fill-opacity=\"{0.08 + 0.7 * shade}\"/>"
+      body = body + q6_text(150 + c * 80 + 38, 136 + r * 56 + 31, 14, "middle", "#f4f1ea", v.to_text())
+      c += 1
+    }
+    r += 1
+  }
+  // Totals as bars.
+  body = body + q6_text(795, 100, 12, "middle", "#f4f1ea", "total against the five others")
+  var best = 0
+  r = 0
+  while r < 6 {
+    if q6_total(tab, r) > best { best = q6_total(tab, r) }
+    r += 1
+  }
+  r = 0
+  while r < 6 {
+    let t = q6_total(tab, r)
+    body = body + q6_rect(655, 142 + r * 56, t / best * 190, 34, if t == best { "#b6f35c" } else { "#8b8cff" }, ".75")
+    body = body + q6_text(660, 142 + r * 56 + 22, 13, "start", "#07080d", t.to_text())
+    r += 1
+  }
+  body = body + q6_text(480, 500, 13, "middle", "#f4f1ea", "Always defect never loses a single match (look down its row against each column) ...")
+  body = body + q6_text(480, 522, 13, "middle", "#b6f35c", "... yet the highest total belongs to a strategy that cooperates until it is cheated.")
+  body = body + q6_text(480, 560, 11, "middle", "#8a8a92", "ALLC always cooperate, ALLD always defect, TFT tit for tat, GRIM cooperate until cheated once then never,")
+  body = body + q6_text(480, 576, 11, "middle", "#8a8a92", "WSLS repeat the last move if it paid 3 or 5, else switch; STFT starts defecting, then copies the other player.")
+  let notes = ["The prisoner's dilemma: whatever the other player does, defecting pays more in one round (5 beats 3, 1 beats 0), yet two defectors get 1 each while two cooperators get 3 each. Repeat it 100 times and strategies can reward or punish each other.", "Every one of the 36 pairings was played out round by round. Always-defect beats or ties every opponent head-to-head, but its total over the five others comes out below the best cooperators, because it earns almost nothing from other defectors. This is the finding Robert Axelrod's famous tournaments made well known: being nice, but not a pushover, wins on total score.", "q6_check recomputes closed-form results: tit for tat against itself is 100 x 3 = 300, always-defect against always-cooperate is 500 to 0, tit for tat against always-defect is 0 + 99 x 1 = 99, always-defect never scores less than its opponent, and every match is symmetric when the strategies swap places."]
+  return q6_chart_fig("The prisoner's dilemma tournament", "payoffs: T=5 > R=3 > P=1 > S=0", q6_note("repeated game: 100 rounds"), body, notes, "Kosika part 6 &#183; game theory")
+}
+
+// ---------------------------------------------------------------- the checks
+
+fn q6_cell(x: Number, y: Number, c: Q6Check) -> Text {
+  let mark = if c.ok { "#b6f35c" } else { "#ff5c5c" }
+  let word = if c.ok { "ok" } else { "FAIL" }
+  return q6_text(x, y, 10.5, "start", mark, word) + q6_text(x + 30, y, 10.5, "start", "#f4f1ea", c.name) + q6_text(x + 425, y, 10.5, "end", "#8a8a92", q6_num(c.measured) + " (want " + q6_num(c.expected) + ")")
+}
+
+fn q6_check_figure() -> PlFigure {
+  var checks: Q6Check[] = []
+  // Relativity.
+  checks = checks.append(q6_ck("gps: motion slows the clock (us per day)", q6_sr_us(), 0 - 7.2, 0.1, ""))
+  checks = checks.append(q6_ck("gps: gravity speeds the clock (us per day)", q6_gr_us(), 45.9, 0.3, ""))
+  checks = checks.append(q6_ck("gps: net drift (us per day)", q6_sr_us() + q6_gr_us(), 38.7, 0.5, ""))
+  checks = checks.append(q6_ck("gps: orbital speed (m/s)", q6_speed(), 3874, 2, ""))
+  checks = checks.append(q6_ck("gps: orbital period is half a sidereal day (s)", q6_period(), 43082, 60, ""))
+  checks = checks.append(q6_ck("gps: ranging error per day (km)", (q6_sr_us() + q6_gr_us()) / 1000000 * q6_c() / 1000, 11.6, 0.2, ""))
+  // Quantum.
+  checks = checks.append(q6_ck("box: ground energy of an electron in 1 nm (eV)", q6_en(1), 0.376, 0.001, ""))
+  checks = checks.append(q6_ck("box: E2 over E1 is 4", q6_en(2) / q6_en(1), 4, 0.0001, ""))
+  checks = checks.append(q6_ck("box: E3 over E1 is 9", q6_en(3) / q6_en(1), 9, 0.0001, ""))
+  var n = 1
+  while n <= 4 {
+    checks = checks.append(q6_ck("box: wave " + n.to_text() + " integrates to 1", q6_overlap(n, n), 1, 0.0001, ""))
+    checks = checks.append(q6_ck("box: wave " + n.to_text() + " has " + (n - 1).to_text() + " nodes", q6_nodes(n), n - 1, 0.5, ""))
+    n += 1
+  }
+  checks = checks.append(q6_ck("box: waves 1 and 2 are orthogonal", q6_overlap(1, 2), 0, 0.0001, ""))
+  checks = checks.append(q6_ck("box: waves 2 and 4 are orthogonal", q6_overlap(2, 4), 0, 0.0001, ""))
+  checks = checks.append(q6_ck("box: n=2 to n=1 photon (nm)", q6_photon_nm(2, 1), 1099, 2, ""))
+  // Epidemic.
+  let none = q6_sir(0.999, 0.001, 160)
+  let vac40 = q6_sir(0.599, 0.001, 160)
+  let vac70 = q6_sir(0.299, 0.001, 160)
+  var area = 0
+  var d = 0
+  while d < 160 {
+    area = area + (none[d * 3 + 1] + none[(d + 1) * 3 + 1]) / 2
+    d += 1
+  }
+  checks = checks.append(q6_ck("sir: recovered = gamma x integral of infected", none[480 + 2] - none[2], q6_gamma() * area, 0.005, ""))
+  checks = checks.append(q6_ck("sir: peak matches the closed form (no vaccine)", none[483], q6_peak_theory(0.999, 0.001), 0.002, ""))
+  checks = checks.append(q6_ck("sir: peak matches the closed form (40% vaccinated)", vac40[483], q6_peak_theory(0.599, 0.001), 0.002, ""))
+  checks = checks.append(q6_ck("sir: final size matches the final-size equation", none[480], q6_final_s(0.999, 0), 0.003, ""))
+  checks = checks.append(q6_ck("sir: R0 = beta over gamma", q6_beta() / q6_gamma(), 3, 0.0001, ""))
+  checks = checks.append(q6_ck("sir: at 70% vaccinated infections only fall", vac70[483], 0.001, 0.000001, ""))
+  checks = checks.append(q6_ck("sir: at 70% the peak day is day 0", vac70[484], 0, 0.5, ""))
+  // Tectonics.
+  checks = checks.append(q6_ck("plates: 1000 km at 1.25 cm/yr is 80 Myr old", q6_age(1000, 1.25), 80, 0.0001, ""))
+  checks = checks.append(q6_ck("plates: 500 km at 2.5 cm/yr is 20 Myr old", q6_age(500, 2.5), 20, 0.0001, ""))
+  checks = checks.append(q6_ck("plates: 1 cm/yr is 10 km per Myr", q6_age(10, 1), 1, 0.0001, ""))
+  checks = checks.append(q6_ck("plates: ridge crest depth (m)", q6_depth(0), 2500, 0.001, ""))
+  checks = checks.append(q6_ck("plates: depth at 49 Myr (m)", q6_depth(49), 4950, 0.01, ""))
+  checks = checks.append(q6_ck("plates: depth at 70 Myr (m)", q6_depth(70), 5428, 1, ""))
+  checks = checks.append(q6_ck("plates: 25 km per Myr over 100 Myr (km)", 2.5 * 10 * 100, 2500, 0.001, ""))
+  // Neurons.
+  let rest = q6_hh(0, 30)
+  let low = q6_hh(2, 40)
+  let hi = q6_hh(10, 50)
+  checks = checks.append(q6_ck("neuron: rests at -65 mV", rest[2], 0 - 65, 1, ""))
+  checks = checks.append(q6_ck("neuron: no spikes without current", rest[0], 0, 0.5, ""))
+  checks = checks.append(q6_ck("neuron: no spikes at 2 uA per cm2", low[0], 0, 0.5, ""))
+  checks = checks.append(q6_ck("neuron: spikes at 10 uA per cm2 (in 50 ms)", hi[0], 4, 1.5, ""))
+  checks = checks.append(q6_ck("neuron: spike peak (mV)", hi[1], 40, 15, ""))
+  checks = checks.append(q6_ck("lif: first spike time tau ln(I/(I-1)) (ms)", q6_lif_first(1.5), 10 * 3.0.log(), 0.05, ""))
+  let net = q6_net(300)
+  var seen: Number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  var sn = 0
+  var s = 1
+  while s < net.length() {
+    var out: Number[] = []
+    var q = 0
+    for sv in seen {
+      out = out.append(if q == net[s] { 1 } else { sv })
+      q += 1
+    }
+    seen = out
+    s += 2
+  }
+  var allseen = 0
+  for sv in seen { allseen = allseen + sv }
+  checks = checks.append(q6_ck("ring: all 10 neurons fire", allseen, 10, 0.5, ""))
+  // Game theory.
+  let tab = q6_table()
+  checks = checks.append(q6_ck("game: tit for tat against itself", tab[2 * 6 + 2], 300, 0.5, ""))
+  checks = checks.append(q6_ck("game: always defect against always cooperate", tab[1 * 6 + 0], 500, 0.5, ""))
+  checks = checks.append(q6_ck("game: always cooperate against always defect", tab[0 * 6 + 1], 0, 0.5, ""))
+  checks = checks.append(q6_ck("game: tit for tat against always defect", tab[2 * 6 + 1], 99, 0.5, ""))
+  checks = checks.append(q6_ck("game: two defectors", tab[1 * 6 + 1], 100, 0.5, ""))
+  checks = checks.append(q6_ck("game: swapped seats give the same score", q6_match(5, 2, q6_rounds())[1], tab[2 * 6 + 5], 0.5, ""))
+  var worst = 0
+  var b = 0
+  while b < 6 {
+    let diff = tab[1 * 6 + b] - tab[b * 6 + 1]
+    if diff < worst { worst = diff }
+    b += 1
+  }
+  checks = checks.append(q6_ck_le("game: always defect never loses a match", 0 - worst, 0, ""))
+  checks = checks.append(q6_ck("game: against a cooperator defecting gains 2", q6_pay(1, 0) - q6_pay(0, 0), 2, 0.5, ""))
+  checks = checks.append(q6_ck("game: against a defector defecting gains 1", q6_pay(1, 1) - q6_pay(0, 1), 1, 0.5, ""))
+  var body = q6_text(480, 34, 20, "middle", "#f4f1ea", "Part 6: every fact, re-derived")
+  body = body + q6_text(480, 56, 12, "middle", "#8b8cff", "each line recomputes a number the pictures rely on and compares it with the known value")
+  var bad: Text[] = []
+  var notes: Text[] = []
+  var ok = 0
+  var i = 0
+  for c in checks {
+    let col = (i / 27).floor()
+    let row = i - col * 27
+    body = body + q6_cell(30 + col * 465, 84 + row * 20, c)
+    if c.ok { ok += 1 } else { bad = bad.append("check failed: " + c.name) }
+    i += 1
+  }
+  body = body + q6_text(480, 628, 13, "middle", if bad.length() == 0 { "#b6f35c" } else { "#ff5c5c" }, ok.to_text() + " of " + checks.length().to_text() + " checks pass")
+  notes = notes.append(ok.to_text() + " of " + checks.length().to_text() + " facts re-derived by Kosika pass.")
+  let fig: PlFigure = {kind: "checks", title: "Part 6 checks", formula: "", notation: "", svg: q6_svg_wrap("Part 6 checks", body), live: "", page: "", notes: notes, problems: bad}
+  return pl_paged(fig, "Kosika part 6 &#183; checks")
+}
+
+fn q6_catalogue() -> Q6Entry[] {
+  return [
+    {key: "gps", title: "Why GPS needs Einstein", about: "clock drift from motion and gravity"},
+    {key: "quantum", title: "An electron in a box", about: "wave functions and energy levels"},
+    {key: "epidemic", title: "How an epidemic spreads", about: "SIR equations, with vaccination"},
+    {key: "tectonics", title: "The seafloor conveyor belt", about: "age from distance over speed, depth from age"},
+    {key: "brain", title: "A neuron, and a brain of them", about: "Hodgkin-Huxley spikes, a ring network"},
+    {key: "game", title: "The prisoner's dilemma tournament", about: "six strategies, every round played"}
+  ]
+}
+
+fn q6_figure(text: Text) -> PlFigure {
+  let t = " " + text.lower() + " "
+  if q6_has(t, ["gps", "relativity", "einstein", "clock"]) { return q6_gps() }
+  if q6_has(t, ["quantum", "box", "wave function", "electron"]) { return q6_quantum() }
+  if q6_has(t, ["epidemic", "sir", "disease", "virus"]) { return q6_epidemic() }
+  if q6_has(t, ["tectonic", "plate", "seafloor", "ridge"]) { return q6_tectonics() }
+  if q6_has(t, ["neuron", "brain", "spike"]) { return q6_brain() }
+  if q6_has(t, ["game", "prisoner", "dilemma", "tournament"]) { return q6_game() }
+  let fig: PlFigure = {kind: "part6", title: "a part 6 model", formula: "", notation: "", svg: "", live: "", page: "", notes: [], problems: ["no model matches this ask; try " + (for e in q6_catalogue() { e.key }).join(", ")]}
+  return pl_paged(fig, "Kosika part 6")
+}
+
+// kosika run kosika/std/designs_part6.kos --workflow draw --input ask.json
+workflow draw(ask: PlAsk) -> PlFigure {
+  out = q6_figure(ask.text)
+}
+
+// kosika run kosika/std/designs_part6.kos --workflow q6_check --input ask.json
+workflow q6_check(ask: PlAsk) -> PlFigure {
+  out = q6_check_figure()
+}

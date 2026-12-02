@@ -1812,8 +1812,27 @@ fn smoke_request(kind: Text) -> Request {
   return {ask: "draw a " + kind, structure: smoke(kind), picture: {title: "", author: "", license: "", license_url: "", page_url: "", image: ""}, palette: "dark_matter", photos: [], backdrop: ""}
 }
 
-test "every kind Kosika can draw draws a page" {
-  expect (for k in kinds() where not smoke_draws(k) { k }).is_empty()
+// One test a kind: drawing every kind in one test spends more than the
+// 10,000 pure function calls a test is allowed, and a failure should name
+// the kind that cannot draw.
+test "a flow draws a page" { expect smoke_draws("flow") }
+test "a cycle draws a page" { expect smoke_draws("cycle") }
+test "a layer stack draws a page" { expect smoke_draws("layers") }
+test "a hub draws a page" { expect smoke_draws("hub") }
+test "nested parts draw a page" { expect smoke_draws("nested") }
+test "a tree draws a page" { expect smoke_draws("tree") }
+test "a mindmap draws a page" { expect smoke_draws("mindmap") }
+test "a graph draws a page" { expect smoke_draws("graph") }
+test "a timeline draws a page" { expect smoke_draws("timeline") }
+test "a comparison draws a page" { expect smoke_draws("compare") }
+test "a sketch draws a page" { expect smoke_draws("sketch") }
+test "a sequence draws a page" { expect smoke_draws("sequence") }
+test "an orbit draws a page" { expect smoke_draws("orbit") }
+test "containers draw a page" { expect smoke_draws("containers") }
+
+// kinds() is exactly the set the smoke tests above cover.
+test "every kind Kosika can draw has a smoke test" {
+  expect kinds() == ["flow", "cycle", "layers", "hub", "nested", "tree", "mindmap", "graph", "timeline", "compare", "sketch", "sequence", "orbit", "containers"]
 }
 
 // A kind passes when its description has nothing wrong with it and the page

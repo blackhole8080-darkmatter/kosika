@@ -2388,6 +2388,20 @@ def build_parser() -> argparse.ArgumentParser:
     motion_parser.add_argument(
         "--input", type=Path, help="A JSON file of the workflow's inputs."
     )
+    page_parser = subparsers.add_parser(
+        "page",
+        help=(
+            "An experiment: run a program whose workflow returns a page "
+            "(a hero and sections, one of them a motion scene), check it, "
+            "and write one web file that plays it."
+        ),
+    )
+    page_parser.add_argument("source", type=Path)
+    page_parser.add_argument("--out", type=Path, required=True)
+    page_parser.add_argument("--workflow", default="main")
+    page_parser.add_argument(
+        "--input", type=Path, help="A JSON file of the workflow's inputs."
+    )
     measure_parser.add_argument("source", type=Path)
     measure_parser.add_argument(
         "--model",
@@ -5198,6 +5212,39 @@ def main() -> int:
         print(
             f"Wrote {args.out}: {len(scene['shapes'])} shape(s), "
             f"{len(scene['moves'])} move(s), {scene['seconds']:g} seconds. "
+            "Open it in a browser."
+        )
+        return 0
+
+    if args.command == "page":
+        from .page import check_page, to_html
+
+        try:
+            page_program = load_program(args.source)
+            given = (
+                json.loads(args.input.read_text(encoding="utf-8"))
+                if args.input is not None
+                else {}
+            )
+            with tempfile.TemporaryDirectory(prefix="kosika-page-") as scratch:
+                page = run(
+                    page_program,
+                    args.workflow,
+                    Path(scratch) / "run.jsonl",
+                    inputs=given,
+                )
+        except (ValueError, RuntimeError, OSError) as exc:
+            print(f"Page failed: {exc}", file=sys.stderr)
+            return 2
+        problems = check_page(page)
+        if problems:
+            print("The page cannot be played:", file=sys.stderr)
+            for problem in problems[:20]:
+                print(f"  {problem}", file=sys.stderr)
+            return 1
+        args.out.write_text(to_html(page), encoding="utf-8", newline="\n")
+        print(
+            f"Wrote {args.out}: {len(page.get('sections', []))} section(s). "
             "Open it in a browser."
         )
         return 0
