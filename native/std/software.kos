@@ -37,6 +37,8 @@ record SwKey { t: Number v: Number }
 record SwTrack { part: Text axis: Text keys: SwKey[] }
 record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
 // kind: one of sw_kinds(). at: where; size: how big; t0..t1: when it is there
+// A kind "kit: <words>" names a sculpted character by the character kit's
+// words (software/sculpt.js): "kit: topknot, handlebar moustache, earrings".
 // (comet: when it crosses the sky; spark: falls from `at` into the left hand
 // by t1 and stays there; speed: speed lines; impact: an impact frame;
 // skyline: a row of far buildings; orb: a glowing orb of `size` held in the
@@ -300,7 +302,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
   if not sw_looks().contains(scene.look) {
     out = out.append("the look \"" + scene.look + "\" is not one the viewport draws")
   }
-  for p in scene.props where not sw_kinds().contains(p.kind) {
+  for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
   if not names.is_empty() and sw_foot_lowest(scene, 6) < -0.02 {

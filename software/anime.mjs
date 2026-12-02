@@ -86,7 +86,7 @@ for (const i of chosen) {
 // 4. paint every frame, all shots in one numbered sequence, then one film
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const player = readFileSync(join(here, 'player.html'), 'utf8');
-writeFileSync(join(work, 'painted.js'), readFileSync(join(here, 'painted.js')));
+for (const f of ['painted.js', 'sculpt.js']) writeFileSync(join(work, f), readFileSync(join(here, f)));
 let frame = 0;
 const fps = takes[0]?.scene.fps || 24;
 for (const [n, take] of takes.entries()) {

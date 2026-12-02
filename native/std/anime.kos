@@ -39,7 +39,8 @@ import "software_moves.kos"
 import "designs_draw.kos"
 export [AnCharacter, AnShot, AnRequest, AnEpisode, AnPlan, AnPick, AnTake, an_plan, an_take, an_props, an_seconds, an_actions, an_frames, an_moods, an_looks, an_problems, an_shot, an_episode, an_board, an_board_request, an_clock, make, storyboard]
 
-// look: "warrior" or "traveller".
+// look: "warrior" or "traveller", then optionally the character kit's words
+// after a comma: "warrior, topknot, handlebar moustache, earrings".
 record AnCharacter { name: Text look: Text }
 // name: a short title for the shot (up to 28 characters), shown on the board.
 // say: one sentence of story for the storyboard.
@@ -72,7 +73,8 @@ fn an_problems(r: AnRequest) -> Text[] {
   if not sw_looks().contains(r.look) { out = out.append(f"look {r.look} is not one of {sw_looks().join(\", \")}") }
   if r.cast.is_empty() { out = out.append("the cast is empty; name at least one character") }
   for c in r.cast {
-    if not an_looks().contains(c.look) { out = out.append(f"{c.name} wears {c.look}, which is not one of {an_looks().join(\", \")}") }
+    if not an_looks().contains(an_dress(c.look)) { out = out.append(f"{c.name} wears {an_dress(c.look)}, which is not one of {an_looks().join(\", \")}") }
+    if c.look.length() > 160 { out = out.append(f"{c.name}'s look is over 160 characters") }
   }
   if r.shots.length() < 1 or r.shots.length() > 14 { out = out.append(f"{r.shots.length()} shots; an episode has 1 to 14") }
   let names = an_cast_names(r)
@@ -247,14 +249,27 @@ fn an_shot_camera(s: AnShot) -> SwCamKey[] {
 // The world for the mood, the character's dress, and what the action brings.
 fn an_props(r: AnRequest, s: AnShot) -> SwProp[] {
   let dress: SwProp[] = if an_look_of(r, s.who) == "warrior" { [{kind: "warrior", at: [0, 0, 0], size: 1, t0: 0, t1: s.seconds}] } else { [] }
-  return an_world(r.mood, s.seconds).concat(dress).concat(an_action_props(s))
+  // the character kit's words, when the cast gives them: the player sculpts
+  // this exact person (face, haircut, beard, jewellery)
+  let words = an_kit(an_full_look(r, s.who))
+  let kit: SwProp[] = if words.is_empty() { [] } else { [{kind: "kit: " + words, at: [0, 0, 0], size: 1, t0: 0, t1: s.seconds}] }
+  return an_world(r.mood, s.seconds).concat(dress).concat(kit).concat(an_action_props(s))
 }
 
 fn an_seconds(r: AnRequest) -> Number { return (for s in r.shots { s.seconds }).sum() }
 
-fn an_look_of(r: AnRequest, who: Text) -> Text {
+fn an_full_look(r: AnRequest, who: Text) -> Text {
   let found = for c in r.cast where c.name == who { c.look }
   return if found.is_empty() { "traveller" } else { found[0] }
+}
+fn an_look_of(r: AnRequest, who: Text) -> Text { return an_dress(an_full_look(r, who)) }
+
+// A look is the dress, then (after a comma) the character kit's words:
+// "warrior, topknot, handlebar moustache, earrings, square jaw".
+fn an_dress(look: Text) -> Text { return look.split(",")[0].trim() }
+fn an_kit(look: Text) -> Text {
+  let parts = look.split(",")
+  return if parts.length() < 2 { "" } else { (for i in 1 until parts.length() { parts[i].trim() }).join(", ") }
 }
 
 // One shot of the request, as a scene the player can play.
@@ -368,6 +383,12 @@ fn an_sample() -> AnRequest {
     {name: "Word comes", who: "Kiran", action: "run", frame: "tracking", seconds: 3, feel: "surprised", say: "Kiran runs to him."},
     {name: "The orb", who: "Veer", action: "raise_orb", frame: "low_hero", seconds: 6, feel: "determined", say: "He raises the orb."}
   ]}
+}
+
+test "a look can name the character kit after the dress" {
+  expect an_dress("warrior, topknot, earrings") == "warrior"
+  expect an_kit("warrior, topknot, earrings") == "topknot, earrings"
+  expect an_kit("traveller") == ""
 }
 
 test "a good request has nothing wrong with it" {

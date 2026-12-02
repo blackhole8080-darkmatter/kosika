@@ -374,8 +374,10 @@ function drawPainted(t,tp,P,cam,props,W,H){
   const scale=window.__still?1:Math.min(1,(playing?820:1400)/W);
   // sculpted (a skinned mesh) when the page asks for it: ?sculpt or window.KS_SCULPT
   let sculpt=null;
-  if(window.KosikaSculpt&&(window.KS_SCULPT||/[?&]sculpt/.test(location.search))){
-    const words=typeof window.KS_SCULPT==='string'?window.KS_SCULPT:(new URLSearchParams(location.search).get('sculpt')||'');
+  // a shot that names its character by the kit ("kit: topknot, earrings") is sculpted
+  const kitProp=props.find(p=>p.kind.startsWith('kit:'));
+  if(window.KosikaSculpt&&(kitProp||window.KS_SCULPT||/[?&]sculpt/.test(location.search))){
+    const words=kitProp?kitProp.kind.slice(4).trim():typeof window.KS_SCULPT==='string'?window.KS_SCULPT:(new URLSearchParams(location.search).get('sculpt')||'');
     const key=costume+'|'+words+'|'+scene.parts.map(p=>p.joint.join(',')).join(';');
     if(!sculpted||sculpted.key!==key){sculpted={key,body:window.KosikaSculpt.build(scene.parts,{costume,step:0.006,look:words})}}
     sculpt=sculpted.body}
