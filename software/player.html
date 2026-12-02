@@ -363,7 +363,7 @@ function drawPainted(t,tp,P,cam,props,W,H){
     if(pr.kind==='spark'){glows.push({at:sparkAt(pr,t),r:pr.size*0.6,color:[0.35,1,1.1]})}
     if(pr.kind==='comet'){const a=pr.at.slice(0,3),b=pr.at.slice(3,6);let u=Math.max(0,Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)));u=u*u*(3-2*u)*0.7+u*0.3;
       glows.push({at:V.add(V.lerp(a,b,u),[0,Math.sin(u*Math.PI)*1.2,0]),r:pr.size,color:[0.5,0.9,1.2]})}
-    if(pr.kind==='orb'&&t<=pr.t1){const k=Math.min(1,(t-pr.t0)/0.4)*Math.min(1,(pr.t1-t)/0.3+0.0001),pulse=0.9+0.1*Math.sin(t*7);
+    if(pr.kind==='orb'&&t<=pr.t1){const k=Math.min(1,(t-pr.t0)/0.4)*(scene&&pr.t1>=scene.seconds?1:Math.min(1,(pr.t1-t)/0.3+0.0001)),pulse=0.9+0.1*Math.sin(t*7);
       glows.push({at:ap(P.fore_r,[0,-0.33,0.03]),r:pr.size*(0.4+0.6*k),color:[0.35*k*pulse,1*k*pulse,1.1*k*pulse]});rings=Math.max(rings,Math.min(1,(t-pr.t0-0.2)/1.2))}
     if(pr.kind==='warrior') costume='warrior';
     if(pr.kind==='scarf'){const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;scarf={go:Math.min(1,Math.abs(vz)/2)}}

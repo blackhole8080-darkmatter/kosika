@@ -147,10 +147,12 @@ vec2 head(vec3 q){
   d=smin(d,ell(e-vec3(.085,.12,-.008),vec3(.012,.026,.017)),.008);
   d=max(d,-ell(e-vec3(.036,.127,.098),vec3(.02,.012,.014)));
   // an open mouth is a dark hollow
-  d=max(d,-ell(q-vec3(0,.052,.1),vec3(.016,.002+.012*faceU.z,.02)));
+  // a closed mouth has a fuller lower lip; an open one a dark hollow
+  d=smin(d,ell(q-vec3(0,.046,.09),vec3(.017,.007,.009)),.008);
+  if(faceU.z>.05)d=max(d,-ell(q-vec3(0,.052,.1),vec3(.016,.012*faceU.z,.02)));
   vec2 m=vec2(d,1.);
   float cap=ell(q-vec3(0,.16,-.02),vec3(.095,.11,.112));
-  float cut=sdBox(q-vec3(0,.085,.1),vec3(.12,.085,.1));
+  float cut=min(ell(q-vec3(0,.05,.13),vec3(.105,.135,.11)),sdBox(q-vec3(0,.04,.1),vec3(.12,.06,.1)));
   float hair=max(cap,-cut);
   for(int i=0;i<${N_HR};i++){if(i>=nh)break;hair=smin(hair,rcone(q,ha[i],hb[i],hr[i].x,hr[i].y),.025);}
   if(hair<m.x)m=vec2(hair,5.);
@@ -246,11 +248,13 @@ vec3 farland(vec3 ro,vec3 rd,vec3 c){
   return c;
 }
 // light from the glows (orb, lantern, spark): strong close up, a painted edge
+float skinT=0.;
 vec3 glowLight(vec3 p,vec3 n,vec3 base,out float oc){
   vec3 c=vec3(0);oc=0.;
   for(int i=0;i<${N_GL};i++){if(i>=ng)break;vec3 Lo=glowP[i].xyz-p;float d=length(Lo);Lo/=d;
-    float k=max(dot(n,Lo),0.)/(1.+d*d*5.);oc=max(oc,k);
-    c+=base*glowC[i]*smoothstep(.01,.3,k)*2.+glowC[i]*.15*smoothstep(.25,.5,k);}
+    float k=max(dot(n,Lo),0.)/(1.+d*d*3.);oc=max(oc,k);
+    float soft=smoothstep(0.,.45,k)*.75+k*.9;vec3 lc=mix(glowC[i],vec3(dot(glowC[i],vec3(.33))),skinT*.22)*(1.-.18*skinT);
+    c+=base*lc*soft*1.6+lc*.1*smoothstep(.3,.6,k);}
   return c;
 }
 vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
@@ -266,21 +270,21 @@ vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
     float beard=.75*smoothstep(.07,.06,hq.y)*smoothstep(.02,.05,hq.z)*(1.-smoothstep(.07,.098,abs(hq.x))*step(.06,hq.y));
     float strand=noise(vec2(hq.x*400.,hq.y*90.));
     base=mix(base,vec3(.09,.05,.05)*(.8+.4*strand),beard*smoothstep(.1,.4,strand+.3));
-    base=mix(base,vec3(.08,.05,.05),step(abs(hq.y-.068),.005+.004*(1.-abs(hq.x)/.03))*step(abs(hq.x),.032)*step(.06,hq.z));
+    base=mix(base,vec3(.08,.05,.05)*(.8+.4*strand),smoothstep(.006,.002,abs(hq.y-.069+.012*pow(abs(hq.x)/.032,2.)))*smoothstep(.034,.026,abs(hq.x))*step(.06,hq.z)*smoothstep(.1,.5,strand+.25));
   }
   vec3 Lf=normalize(vec3(.4,.35,1.));
   float wrap=max(dot(n,Lf)*.5+.5,0.);
   float ao=clamp(.45+map(p+n*.06).x*9.,0.,1.);
   vec3 shadowC=night>.5?vec3(.05,.07,.16):vec3(.07,.1,.16), litC=night>.5?vec3(.2,.24,.4):vec3(.45,.32,.34);
   vec3 c=base*mix(shadowC,litC,smoothstep(.2,1.,wrap))*ao;
-  float oc;c+=glowLight(p,n,base,oc);
+  skinT=mat<1.5?1.:0.;float oc;c+=glowLight(p,n,base,oc);skinT=0.;
   // the sun or the moon behind: a rim of light round every edge facing it
   float rim=pow(1.-max(dot(n,-rd),0.),2.)*max(dot(n,sunDir)+.35,0.);
   vec3 rimC=night>.5?vec3(.55,.68,1.):vec3(1.,.55,.22);
   c+=rimC*smoothstep(.12,.38,rim)*(night>.5?.8:1.5)*(mat>3.5&&mat<4.5?1.4:1.);
   if(mat>3.5&&mat<4.5){vec3 h=normalize(Lf-rd);c+=vec3(1.,.85,.5)*pow(max(dot(n,h),0.),30.)*.8;}
   if(mat<1.5){c+=vec3(.35,.18,.12)*pow(max(dot(n,normalize(Lf-rd)),0.),18.)*.25;}
-  if(mat>4.5&&mat<5.5){float an=atan(hq.x,hq.z);float strand=abs(fract(an*9.+hq.y*14.+n3(hq*40.)*.6)-.5);c*=.7+.6*smoothstep(.0,.3,strand);c=mix(c,c*.45,smoothstep(.0,.3,oc));}
+  if(mat>4.5&&mat<5.5){float an=atan(hq.x,hq.z);float strand=abs(fract(an*26.+hq.y*10.+n3(hq*60.)*1.4)-.5);float clump=n3(hq*18.);c*=.6+.5*smoothstep(.0,.35,strand)*(.6+.6*clump);c+=vec3(.35,.25,.2)*pow(max(dot(n,normalize(normalize(vec3(.4,.35,1.))-rd)),0.),24.)*.25*clump;c=mix(c,c*.45,smoothstep(.0,.3,oc));}
   return c;
 }
 // the face: eyes with lids that blink and squint, brows that lift, a mouth
@@ -290,26 +294,31 @@ vec3 face(vec3 q,vec3 c){
   float sm=faceU.x,br=faceU.y,op=faceU.z,bl=faceU.w;
   vec3 e=vec3(abs(q.x),q.y,q.z);
   float openK=(1.-clamp(bl,0.,1.))*(1.+.35*max(br,0.))*(1.-.45*max(sm,0.));
-  vec2 ey=vec2(e.x-.036,q.y-.127)/vec2(.017,.0075*max(openK,.05));
-  float lid=ey.y-(.35-.4*ey.x*ey.x);
+  vec2 ey=vec2(e.x-.036,q.y-.127)/vec2(.0175,.0095*max(openK,.05));
+  float lid=ey.y-(.62-.5*ey.x*ey.x);
   float inEye=step(length(ey),1.)*step(lid,0.)*step(-.9,ey.y)*step(.12,openK);
   vec3 eyeC=vec3(.85,.8,.78);
   vec2 ic=ey-vec2(-.15,.0);
-  eyeC=mix(eyeC,mix(vec3(.25,.12,.06),vec3(.55,.32,.14),smoothstep(.6,-.6,ic.y)),step(length(ic/vec2(.5,1.1)),1.));
+  float ir=length(ic/vec2(.52,1.15));eyeC=mix(eyeC,mix(vec3(.22,.1,.05),vec3(.62,.38,.16),smoothstep(.7,-.7,ic.y)),smoothstep(1.,.9,ir));eyeC=mix(eyeC,vec3(.08,.04,.03),smoothstep(.82,1.,ir)*step(ir,1.));
   eyeC=mix(eyeC,vec3(.03,.02,.02),step(length(ic/vec2(.2,.45)),1.));
-  eyeC+=vec3(1.,.95,.85)*step(length(ic-vec2(-.15,.35)),.14)*.8;
+  eyeC+=vec3(1.,.97,.9)*smoothstep(.16,.1,length((ic-vec2(-.18,.38))*vec2(1.,.8)))*1.1;
+  eyeC*=mix(.55,1.,smoothstep(.35,-.3,ey.y));
   c=mix(c,eyeC,inEye);
   // the lid line (a closed eye is just this line, curved down)
   float ly=openK<.12?(q.y-.125+.004*(1.-pow((e.x-.036)/.017,2.))):0.;
-  c=mix(c,vec3(.12,.05,.04),openK<.12?step(abs(ly),.0012)*step(abs(e.x-.036),.018):step(abs(lid),.16)*step(length(ey),1.12)*step(-.3,ey.y));
+  c=mix(c,vec3(.12,.05,.04),openK<.12?step(abs(ly),.0012)*step(abs(e.x-.036),.018):smoothstep(.26,.12,abs(lid))*step(length(ey),1.15)*step(-.2,ey.y));
+  // the lower lid: a faint warm line
+  c=mix(c,c*vec3(.7,.5,.45),openK<.12?0.:step(abs(length(ey)-1.02),.07)*step(ey.y,-.35));
   // brows: thick and low, lifted by surprise, pulled down by anger
   vec2 b=vec2(e.x-.037,q.y-.147-.006*br-(br<0.?.004*br*(1.-(e.x-.012)/.05):0.));
   float brow=step(abs(b.y-.1*b.x),.0042-.0018*abs(b.x)/.024)*step(abs(b.x),.026);
   c=mix(c,war>.5?vec3(.07,.04,.04):vec3(.1,.06,.05),brow*.95);
-  c=mix(c,c*vec3(.75,.6,.65),smoothstep(.022,.012,length(vec2(e.x-.034,(q.y-.132)*1.4)))*.5);
+  c=mix(c,c*vec3(.62,.48,.55),smoothstep(.028,.012,length(vec2(e.x-.035,(q.y-.13)*1.3)))*.6*(1.-inEye));
   // the mouth line, its corners lifted by a smile
   float my=.058+.001*abs(q.x)/.02+sm*.006*pow(abs(q.x)/.02,2.);
-  c=mix(c,vec3(.25,.08,.07),step(abs(q.y-my),.0012)*step(abs(q.x),.019+.004*max(sm,0.))*step(.08,q.z));
+  float mo=clamp(op,0.,1.);
+  c=mix(c,vec3(.25,.08,.07),step(abs(q.y-my-.004*mo),.0012+.001*mo)*step(abs(q.x),.019+.004*max(sm,0.))*step(.08,q.z)*(1.-step(.15,mo)));
+  c=mix(c,c*vec3(1.05,.72,.68),smoothstep(.007,.0,abs(q.y-.05+.008*mo))*smoothstep(.016,.01,abs(q.x))*step(.08,q.z)*.5);
   return c;
 }
 void main(){
@@ -360,6 +369,7 @@ const FS2=`#version 300 es
 precision highp float;
 in vec2 uv; out vec4 o;
 uniform sampler2D colT,infoT; uniform vec2 res; uniform vec3 sunS; uniform float night; uniform float time;
+uniform vec2 dof; uniform float embers; uniform float grain;
 uniform vec3 glowS[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -386,6 +396,12 @@ void main(){
     if(abs(dj-d0)/max(min(dj,d0),.1)>.08&&min(dj,d0)<20.)edge+=1.;if(abs(j.w-i0.w)>.01&&min(dj,d0)<20.)edge+=.5;}
   edge=clamp(edge/3.,0.,1.)*(.55+.45*noise(uv*res*.3/sc));
   c=mix(c,c*(night>.5?vec3(.2,.2,.35):vec3(.35,.2,.3)),edge*.7);
+  // depth of field: whatever is far from the focus goes soft, like a long lens
+  if(dof.y>0.){float coc=min(dof.y*abs(1.-dof.x/max(d0,.05))/max(dof.x,.3)*40.,9.)*sc;
+    if(coc>.8){vec3 bl=vec3(0);float wsum=0.;
+      for(int k=0;k<24;k++){float fk=float(k)+.5;float rr=sqrt(fk/24.)*coc;float an=fk*2.39996;
+        vec2 o2=uv+vec2(cos(an),sin(an))*rr*px;vec4 jj=texture(infoT,o2);float w=jj.z*100.>dof.x*.7?1.:.15;bl+=texture(colT,o2).rgb*w;wsum+=w;}
+      c=mix(c,bl/wsum,smoothstep(.8,3.,coc));}}
   // light rays from the sun (or the moon), through the gaps round the figure
   if(sunS.z>0.){vec2 dv=(sunS.xy-uv)/40.;vec2 sp=uv;float rays=0.;
     for(int k=0;k<40;k++){sp+=dv;float dk=texture(infoT,sp).z;rays+=step(.99,dk)*(1.-float(k)/40.);}
@@ -397,12 +413,21 @@ void main(){
     for(int k=0;k<14;k++){float fk=float(k)+float(i)*20.;float an=fk*2.4+time*.7,rr=R*(.8+2.2*h2(vec2(fk,3.)));vec2 e=glowS[i].xy+vec2(cos(an),sin(an)*1.6)*rr*vec2(res.y/res.x,1.)+vec2(0.,fract(h2(vec2(fk,5.))+time*.1)*R*1.5);vec2 de=(uv-e)*vec2(res.x/res.y,1.)*res.y;c+=glowC[i]*.8*exp(-dot(de,de)/(2.2*sc*sc));}}
   // dust in the air
   float dust=step(.9985,h2(floor(uv*res/(2.*sc))))*.5;c+=(night>.5?vec3(.6,.7,1.):vec3(1.,.85,.6))*dust*smoothstep(.3,1.,uv.y);
+  // embers: hot sparks rising and drifting through the frame, near ones big and soft
+  if(embers>0.)for(int k=0;k<3;k++){float fk=float(k);float N=7.+fk*6.;
+    vec2 a=uv*vec2(res.x/res.y,1.)*N;a.y-=time*(.35+.25*fk)*N*.12;a.x+=sin(a.y*.4+fk*3.+time*.6)*.6;
+    vec2 cell=floor(a),f=fract(a)-.5;float hh=h2(cell+fk*17.);
+    if(hh>.82){vec2 e=vec2(h2(cell+3.)-.5,h2(cell+5.)-.5)*.6;vec2 de=(f-e)*vec2(1.,.55);
+      float sz=(.05-.012*fk)*(.6+.8*h2(cell+9.));float fl=.55+.45*sin(time*(6.+hh*9.)+hh*40.);
+      float g=exp(-dot(de,de)/(sz*sz));c+=mix(vec3(1.,.42,.1),vec3(1.,.8,.45),g)*g*fl*embers*(1.2-.3*fk);}}
   // grade: warm highlights, violet or blue shadows, a touch of film
   float lum=dot(c,vec3(.3,.55,.15));
   c=mix(c,c*(night>.5?vec3(.75,.8,1.1):vec3(.85,.75,1.))+(night>.5?vec3(.0,.01,.04):vec3(.03,.0,.06)),1.-smoothstep(.0,.45,lum));
   c=c/(1.+c*.18);
   vec2 v=uv-.5;c*=1.-dot(v,v)*.7;
-  c+=(h2(uv*res+time*13.)-.5)*.04;
+  // film grain: clumped, stronger in the shadows
+  float gr=h2(floor(uv*res/(1.3*sc))+fract(time*24.)*vec2(37.,91.))+h2(floor(uv*res/(2.6*sc))+fract(time*24.)*vec2(13.,57.));
+  c+=(gr-1.)*grain*(.06-.035*clamp(lum,0.,1.));
   o=vec4(c,1.);
 }`;
 
@@ -467,7 +492,9 @@ window.KosikaPainted=function(gl){
     const U2=n=>gl.getUniformLocation(P2,n);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cT);gl.uniform1i(U2('colT'),0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,iT);gl.uniform1i(U2('infoT'),1);
-    gl.uniform2f(U2('res'),w,h);gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
+    gl.uniform2f(U2('res'),w,h);
+    {const fd=o.focus!=null?o.focus:(hasBody?V.len(V.sub(ap(P.head,[0,0.11,0]),cam.eye)):5);gl.uniform2f(U2('dof'),fd,o.dof===false?0:(o.dof!=null?+o.dof:0.12));
+     gl.uniform1f(U2('embers'),o.embers!=null?+o.embers:(night?0.25:0.7));gl.uniform1f(U2('grain'),o.grain!=null?+o.grain:1);}gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
     const GS=[],GC2=[];let ngv=0;for(const g of glows){const s=toS(g.at);if(s[2]<=0.05)continue;GS.push(s[0],s[1],Math.min(0.25,g.r/s[2]/Math.tan(cam.fov*D/2)*1.6));GC2.push(...g.color);ngv++}
     for(let i=ngv;i<N_GL;i++){GS.push(0,0,0);GC2.push(0,0,0)}
     gl.uniform3fv(U2('glowS'),GS);gl.uniform3fv(U2('glowC'),GC2);gl.uniform1i(U2('ng'),ngv);
