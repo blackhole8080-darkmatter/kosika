@@ -27,11 +27,46 @@ input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
 .note{font-size:13px;color:var(--dust)}
 .problems{color:#ff6b6b;font-size:13px}
 .drop{border:1px dashed #3a3b42;border-radius:10px;padding:14px;color:var(--dust);text-align:center}
+/* ---- the editor (Studio's Software page, or ?edit=1) ---- */
+body.edit main{max-width:1500px;grid-template-columns:minmax(0,1fr) 300px;align-items:start}
+body.edit main>header,body.edit main>.toolbar{grid-column:1/-1}
+body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edit .drop{grid-column:1}
+body.edit .inspector{grid-column:2;grid-row:3/span 4}
+@media (max-width:900px){body.edit main{grid-template-columns:1fr}body.edit .inspector{grid-column:1;grid-row:auto}}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar select,.toolbar input,.inspector input[type=text]{font:inherit;color:var(--chalk);background:#121318;border:1px solid #3a3b42;border-radius:8px;padding:6px 8px}
+.toolbar input[type=number]{width:70px}
+button.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:600}
+button.on{border-color:var(--amber);color:var(--amber)}
+#timeline{width:100%;height:76px;display:block;border:1px solid var(--faint);border-radius:10px;background:#0b0c11;cursor:pointer}
+.inspector{border:1px solid var(--faint);border-radius:10px;padding:12px;display:grid;gap:10px;background:#0b0c11}
+.inspector h2{font-size:1rem;font-weight:500;margin:0}
+.partlist{display:flex;flex-wrap:wrap;gap:4px}
+.partlist button{padding:3px 8px;font-size:12px}
+.dial{display:grid;grid-template-columns:74px 1fr 52px;gap:6px;align-items:center;font-size:13px;color:var(--dust)}
+.dial output{font:12px ui-monospace,Menlo,Consolas,monospace;text-align:right;color:var(--chalk)}
+.dial input{min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.status{font-size:13px;color:var(--dust)}
+.status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
+.hint{font-size:12px;color:var(--dust);margin:0}
+kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;border-radius:4px;padding:0 4px}
 </style>
 </head>
 <body>
 <main>
   <header><span class="kicker">Kosika Software</span><h1 id="title">Viewport</h1><span class="note" id="info"></span></header>
+  <div class="toolbar" id="toolbar" hidden>
+    <label class="note">Shot <select id="shotPick" aria-label="Open a shot"></select></label>
+    <button id="newShot" type="button">New shot</button>
+    <input id="shotName" type="text" placeholder="name to save as" aria-label="Name to save as" size="16">
+    <button id="save" class="primary" type="button">Save as Kosika</button>
+    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option></select></label>
+    <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
+    <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
+    <span class="status" id="status"></span>
+  </div>
   <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div></div>
   <div class="bar">
     <button id="play" type="button">Pause</button>
@@ -39,8 +74,27 @@ input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
     <span class="time" id="time">0.00 s</span>
     <button id="record" type="button">Record video</button>
   </div>
+  <canvas id="timeline" hidden aria-label="Timeline: click to move in time"></canvas>
   <div class="problems" id="problems"></div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
+  <aside class="inspector" id="inspector" hidden>
+    <h2 id="partName">Pick a part</h2>
+    <p class="hint">Click the figure in the viewport, or a name below.</p>
+    <div class="partlist" id="partList"></div>
+    <div id="dials"></div>
+    <div class="row">
+      <button id="keyAll" type="button" title="Key every axis of this part here (K)">Key here</button>
+      <button id="delKey" type="button" title="Remove this part's keys at this moment (Delete)">Delete keys here</button>
+      <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+    </div>
+    <div class="row">
+      <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
+      <button id="delCam" type="button">Delete camera key</button>
+    </div>
+    <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
+    <p class="hint"><kbd>Space</kbd> play, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> one drawing, <kbd>K</kbd> key, <kbd>Delete</kbd> remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo. In free view drag to turn, Shift-drag to pan, wheel to zoom.</p>
+    <details><summary class="note">The shot as Kosika code</summary><pre class="code" id="code">Save to see the Kosika file.</pre></details>
+  </aside>
 </main>
 
 <script id="scene" type="application/json"></script>
@@ -280,12 +334,12 @@ function box(c,s,col,k){const [x,y,z]=c,[w,h,d]=s;const P=(i,j,l)=>[x+i*w/2,y+j*
   quad(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),[0,0,1],col,k); quad(P(1,-1,-1),P(-1,-1,-1),P(-1,1,-1),P(1,1,-1),[0,0,-1],col,k);
   quad(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),[1,0,0],col,k); quad(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),[-1,0,0],col,k);
   quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,k);}
-function body(mesh,m,cen,col,w,guides,jit){
+function body(mesh,m,cen,col,w,guides,jit,acc=0){
   const wv=mesh.verts.map(v=>ap(m,V.add(v,cen))), rot={r:m.r,t:[0,0,0]};
   const wn=mesh.norms.map(n=>ap(rot,n));
   const facing=mesh.tris.map(tr=>{const a=wv[tr[0]],b=wv[tr[1]],c=wv[tr[2]];const n=V.cross(V.sub(b,a),V.sub(c,a));return V.dot(n,V.sub(camNow.eye,a))>0});
   for(const tr of mesh.tris) for(const i of tr) vtx(wv[i],wn[i],col,0);
-  for(const [a,b,t1,t2] of mesh.pairs){ if(facing[t1]!==facing[t2]) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),w,1); }
+  for(const [a,b,t1,t2] of mesh.pairs){ if(facing[t1]!==facing[t2]) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),acc?w*1.3:w,1,acc); }
   if(guides) for(const [a,b] of mesh.guides) seg(wv[a],wv[b],1.1,guides);
   if(mesh.rim) for(const [a,b] of mesh.rim) seg(V.add(wv[a],jit(a)),V.add(wv[b],jit(b)),w*0.8,1);
 }
@@ -294,7 +348,8 @@ let camNow=null;
 function drawFrame(t){
   const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
   const comic=scene.look==='comic', L=look;
-  let cam=cameraAt(scene.camera,t);
+  // the editor can look through its own free camera instead of the shot's
+  let cam=window.__camOverride?window.__camOverride(t):cameraAt(scene.camera,t);
   const props=scene.props||[];
   const impact=props.some(p=>p.kind==='impact'&&t>=p.t0&&t<=p.t1);
   // after an impact the camera shakes for a moment, on twos
@@ -304,11 +359,12 @@ function drawFrame(t){
   const boil=Math.floor(t*12); // lines are redrawn on twos: 12 drawings a second
   const tp=Math.floor(t*12+1e-6)/12; // the figure is drawn on twos (12 poses a second); the camera moves on ones
   const P=pose(tp);
+  window.__last={vp,P,W,H,cam};
   const sc=W/1280;
   // bodies: silhouettes from faces that turn away from the camera
   for(const p of scene.parts){
     const jit=(i)=>{const h1=hash(i*3.1+boil*17.3+p.name.length),h2=hash(i*7.7+boil*5.1);return V.mul([h1-.5,h2-.5,0],0.0035)};
-    body(meshes[p.name],P[p.name],p.centre,comic?(L.parts[p.name]||L.parts.chest):L.board,L.width,L.guides,jit);
+    body(meshes[p.name],P[p.name],p.centre,comic?(L.parts[p.name]||L.parts.chest):L.board,L.width,L.guides,jit,window.__selected===p.name?1:0);
   }
   const head=scene.parts.find(p=>p.name==='head');
   if(head&&hair&&comic) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
@@ -451,6 +507,151 @@ function accept(data){
 })();
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)accept(JSON.parse(await f.text()))});
+
+// ------------------------------------------------------------ the editor
+// Studio's Software page opens this page with window.KS_EDIT = {token, shot}.
+// Every change is a key in the scene; Save sends the scene to Studio, which
+// writes it as a Kosika file, runs it, and answers with what Kosika found.
+(function(){
+const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:null);
+if(!EDIT) return;
+document.body.classList.add('edit');
+for(const id of ['toolbar','timeline','inspector']) document.getElementById(id).hidden=false;
+const $=id=>document.getElementById(id);
+const status=(text,kind='')=>{const s=$('status');s.textContent=text;s.className='status '+kind};
+const api=async(path,body)=>{
+  if(!EDIT.token) throw new Error('Open this editor from Kosika Studio to open and save shots.');
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Kosika-Token':EDIT.token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({error:'Studio gave no answer'}));
+  if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
+  return j;
+};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'};
+let selected='', free=false, fcam=null, undo=[], shotName='';
+const snap=v=>Math.round(v*12)/12;
+const now=()=>snap(t);
+function remember(){undo.push(JSON.stringify(scene));if(undo.length>60)undo.shift()}
+function reload(){const keep=t;load(scene);t=keep;refresh()}
+function trackFor(part,axis,make){
+  let tr=scene.tracks.find(x=>x.part===part&&x.axis===axis);
+  if(!tr&&make){tr={part,axis,keys:[]};scene.tracks.push(tr);tracksBy[part+'.'+axis]=tr}
+  return tr;
+}
+function setKey(part,axis,v){
+  const tr=trackFor(part,axis,true), at=now();
+  const k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);
+  if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}
+}
+function axesOf(part){return part==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:Object.keys(AXES)}
+function defaultOf(part,axis){const p=scene.parts.find(p=>p.name===part);return axis==='px'?p.joint[0]:axis==='py'?p.joint[1]:axis==='pz'?p.joint[2]:0}
+function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
+
+// ---- parts and dials
+function select(name){selected=name;window.__selected=name;refresh()}
+function drawParts(){
+  $('partList').replaceChildren(...scene.parts.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=p.name.replace('_l',' left').replace('_r',' right').replace('fore','forearm').replace('root','hips');b.className=p.name===selected?'on':'';b.onclick=()=>select(p.name);return b}));
+}
+function drawDials(){
+  const box=$('dials'); box.replaceChildren();
+  if(!selected){$('partName').textContent='Pick a part';return}
+  $('partName').textContent=selected==='root'?'Hips (moves the whole body)':selected;
+  for(const axis of axesOf(selected)){
+    const place=axis.startsWith('p'), v=valueOf(selected,axis);
+    const row=document.createElement('label');row.className='dial';
+    const name=document.createElement('span');name.textContent=place?PLACE[axis]:AXES[axis];
+    const r=document.createElement('input');r.type='range';
+    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else{r.min=-170;r.max=170;r.step=1}
+    r.value=v;
+    const out=document.createElement('output');out.textContent=place?v.toFixed(2)+' m':Math.round(v)+'°';
+    const has=!!tracksBy[selected+'.'+axis]&&tracksBy[selected+'.'+axis].keys.some(k=>Math.abs(k.t-now())<1e-3);
+    if(has)name.style.color='var(--amber)';
+    r.addEventListener('pointerdown',remember);r.addEventListener('keydown',remember);
+    r.oninput=()=>{const x=+r.value;setKey(selected,axis,x);out.textContent=place?x.toFixed(2)+' m':Math.round(x)+'°';name.style.color='var(--amber)';paint()};
+    row.append(name,r,out);box.append(row);
+  }
+}
+function refresh(){drawParts();drawDials();paint()}
+
+// ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
+const tl=$('timeline');
+function paint(){
+  if(!scene)return;
+  const dpr=Math.min(2,window.devicePixelRatio||1),W=Math.round(tl.clientWidth*dpr),H=Math.round(76*dpr);
+  if(tl.width!==W||tl.height!==H){tl.width=W;tl.height=H}
+  const g=tl.getContext('2d'),S=scene.seconds,x=s=>12*dpr+(W-24*dpr)*s/S;
+  g.clearRect(0,0,W,H);g.font=(10*dpr)+'px ui-monospace,monospace';g.textBaseline='top';
+  for(let s=0;s<=S+1e-6;s+=0.5){const whole=Math.abs(s-Math.round(s))<1e-6;g.fillStyle=whole?'#55565f':'#2a2b31';g.fillRect(x(s),0,1,whole?10*dpr:6*dpr);if(whole){g.fillStyle='#77787f';g.fillText(s+'s',x(s)+2*dpr,1*dpr)}}
+  // every part's keys, faint, so the busy places show
+  g.fillStyle='rgba(241,238,230,.18)';for(const tr of scene.tracks)for(const k of tr.keys)g.fillRect(x(k.t),24*dpr,1*dpr,6*dpr);
+  // the chosen part's keys as diamonds
+  if(selected){g.fillStyle='#f5b13d';const seen=new Set();for(const tr of scene.tracks)if(tr.part===selected)for(const k of tr.keys){const key=k.t.toFixed(3);if(seen.has(key))continue;seen.add(key);const cx=x(k.t),cy=42*dpr,r=4.5*dpr;g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r,cy);g.fill()}}
+  // camera keys as squares, beats as words
+  g.fillStyle='#9ad1ff';for(const c of scene.camera)g.fillRect(x(c.t)-3*dpr,56*dpr,6*dpr,6*dpr);
+  g.fillStyle='#9a98a2';const bs=scene.beats||[];bs.forEach((b,i)=>{g.fillRect(x(b.t),64*dpr,1*dpr,10*dpr);const room=(i+1<bs.length?x(bs[i+1].t):W)-x(b.t)-8*dpr;let w=b.what;while(w.length>1&&g.measureText(w).width>room)w=w.slice(0,-2)+'\u2026';if(room>12*dpr)g.fillText(w,x(b.t)+3*dpr,64*dpr)})
+  g.fillStyle='#f5b13d';g.fillRect(x(t)-1*dpr,0,2*dpr,H);
+}
+function seek(s){playing=false;playBtn.textContent='Play';t=Math.max(0,Math.min(scene.seconds,s));refresh();show()}
+tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();const go=ev=>seek(snap((ev.clientX-r.left-12)/(r.width-24)*scene.seconds));go(e);tl.setPointerCapture(e.pointerId);tl.onpointermove=ev=>{if(ev.buttons)go(ev)}});
+setInterval(()=>{if(playing)paint()},100);
+scrub.addEventListener('input',()=>refresh());
+
+// ---- picking a part, and the free camera
+canvas.addEventListener('pointerdown',e=>{
+  const r=canvas.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;let moved=false;
+  const start=fcam&&{...fcam};
+  canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=ev=>{if(!ev.buttons||!free)return;const dx=ev.clientX-x0,dy=ev.clientY-y0;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;
+    if(ev.shiftKey){const fw=V.norm(V.sub(start.look,camEye(start))),side=V.norm(V.cross(fw,[0,1,0])),up=V.cross(side,fw),k=start.dist/500;fcam.look=V.add(start.look,V.add(V.mul(side,-dx*k),V.mul(up,dy*k)))}
+    else{fcam.yaw=start.yaw-dx*0.4;fcam.pitch=Math.max(-80,Math.min(80,start.pitch+dy*0.3))}show()};
+  canvas.onpointerup=ev=>{canvas.onpointermove=null;if(moved)return;
+    const L=window.__last;if(!L)return;const px=(ev.clientX-r.left)/r.width*2-1,py=1-(ev.clientY-r.top)/r.height*2;let best='',bd=0.12;
+    for(const p of scene.parts){const c=project(L.vp,ap(L.P[p.name],p.centre));if(c[2]<0)continue;const d=Math.hypot((c[0]-px)*r.width/r.height,c[1]-py);if(d<bd){bd=d;best=p.name}}
+    if(best)select(best)};
+});
+canvas.addEventListener('wheel',e=>{if(!free)return;e.preventDefault();fcam.dist=Math.max(0.6,Math.min(60,fcam.dist*Math.exp(e.deltaY*0.001)));show()},{passive:false});
+function camEye(c){const y=c.yaw*D,p=c.pitch*D;return V.add(c.look,[Math.sin(y)*Math.cos(p)*c.dist,Math.sin(p)*c.dist,Math.cos(y)*Math.cos(p)*c.dist])}
+function freeFromShot(){const c=cameraAt(scene.camera,t),d=V.sub(c.eye,c.look),dist=V.len(d)||3;fcam={look:c.look.slice(),dist,yaw:Math.atan2(d[0],d[2])/D,pitch:Math.asin(Math.max(-1,Math.min(1,d[1]/dist)))/D,fov:c.fov}}
+$('viewBtn').onclick=()=>{free=!free;if(free){freeFromShot();window.__camOverride=()=>({eye:camEye(fcam),look:fcam.look,fov:fcam.fov})}else window.__camOverride=null;$('viewBtn').textContent=free?'Shot camera':'Free view';$('viewBtn').className=free?'on':'';show()};
+$('keyCam').onclick=()=>{if(!free){status('Switch to Free view, frame the shot, then key the camera here.','bad');return}remember();const at=now(),c={t:at,eye:camEye(fcam).map(v=>+v.toFixed(3)),look:fcam.look.map(v=>+v.toFixed(3)),fov:Math.round(fcam.fov)};const i=scene.camera.findIndex(k=>Math.abs(k.t-at)<1e-3);if(i>=0)scene.camera[i]=c;else{scene.camera.push(c);scene.camera.sort((a,b)=>a.t-b.t)}status('Camera keyed at '+at.toFixed(2)+' s.','ok');paint()};
+$('delCam').onclick=()=>{const at=now(),i=scene.camera.findIndex(k=>Math.abs(k.t-at)<1e-3);if(i<0){status('No camera key at '+at.toFixed(2)+' s.','bad');return}if(scene.camera.length===1){status('A shot needs at least one camera key.','bad');return}remember();scene.camera.splice(i,1);paint();show()};
+
+// ---- keys
+function keyAll(){if(!selected)return;remember();for(const a of axesOf(selected))setKey(selected,a,valueOf(selected,a));refresh()}
+function delKeys(){if(!selected)return;remember();const at=now();for(const tr of scene.tracks)if(tr.part===selected)tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
+function back(){const last=undo.pop();if(!last)return;scene=JSON.parse(last);reload();status('Undone.')}
+$('keyAll').onclick=keyAll;$('delKey').onclick=delKeys;$('undo').onclick=back;
+$('addBeat').onclick=()=>{const what=$('beatText').value.trim();if(!what)return;remember();scene.beats=(scene.beats||[]).filter(b=>Math.abs(b.t-now())>=1e-3);scene.beats.push({t:now(),what});scene.beats.sort((a,b)=>a.t-b.t);$('beatText').value='';paint();show()};
+window.addEventListener('keydown',e=>{
+  if(e.target.matches('input[type=text],input[type=number],select'))return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();seek(snap(t)+(e.key==='ArrowRight'?1:-1)/12)}
+  else if(e.key==='k'||e.key==='K')keyAll();
+  else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delKeys()}
+  else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();back()}
+});
+
+// ---- the shot: look, length, open, new, save
+$('lookPick').onchange=()=>{remember();scene.look=$('lookPick').value;reload()};
+$('secs').onchange=()=>{const s=+$('secs').value;if(!(s>=1&&s<=120))return;remember();scene.seconds=s;for(const p of scene.props||[])if(p.kind!=='spark'&&p.kind!=='impact'&&p.kind!=='speed'&&p.t1>=s-1e-6)p.t1=s;reload()};
+function adopt(made,name){window.__problems=made.problems||[];accept({scene:made.scene,problems:made.problems});shotName=name;$('shotName').value=made.example?name+'_mine':name;
+  $('lookPick').value=scene.look==='comic'?'comic':'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
+async function list(pick){const got=await api('/api/software/shots');$('shotPick').replaceChildren(...got.shots.map(s=>{const o=document.createElement('option');o.value=s.name;o.textContent=(s.example?'Example: ':'')+s.title;return o}));if(pick)$('shotPick').value=pick;return got}
+async function open(name){status('Kosika is building '+name+'...');try{const made=await api('/api/software/shot?name='+encodeURIComponent(name));adopt(made,made.name);status(made.problems.length?'Kosika found: '+made.problems.join('; '):'Opened. Kosika found no problems.',made.problems.length?'bad':'ok')}catch(err){status(err.message,'bad')}}
+$('shotPick').onchange=()=>open($('shotPick').value);
+$('newShot').onclick=()=>{remember();const parts=scene?scene.parts:[];const look=$('lookPick').value||'chalkboard';
+  adopt({scene:{title:'New shot',seconds:6,fps:24,look,parts,tracks:[],camera:[{t:0,eye:[2.6,1.4,3.2],look:[0,1,0],fov:38}],props:[{kind:'floor',at:[0,0,-2],size:9,t0:0,t1:6},{kind:'stars',at:[0,12,-30],size:40,t0:0,t1:6},{kind:'scarf',at:[0,1.52,-0.07],size:1,t0:0,t1:6}],beats:[]},problems:[],source:''},'new_shot');
+  $('shotName').value='new_shot';status('A new shot: pick a part and pose it, then Save.')};
+$('save').onclick=async()=>{const name=$('shotName').value.trim();if(!name){$('shotName').focus();status('Name the shot first.','bad');return}
+  $('save').disabled=true;status('Writing the shot as Kosika and building it...');
+  try{const t0=t;const made=await api('/api/software/save',{name,scene});const keep=undo;adopt({...made,example:false},made.name);undo=keep;t=t0;refresh();show();await list(made.name);
+    status((made.problems.length?'Saved, but Kosika found: '+made.problems.join('; '):'Saved and checked by Kosika: no problems.')+' '+made.path,made.problems.length?'bad':'ok')}
+  catch(err){status(err.message,'bad')}finally{$('save').disabled=false}};
+// starting: the shot Studio asked for, else the scene this page already has
+(async()=>{
+  if(EDIT.token){try{await list(EDIT.shot||'spark');await open(EDIT.shot||$('shotPick').value)}catch(err){status(err.message,'bad')}}
+  else{const wait=setInterval(()=>{if(scene){clearInterval(wait);$('lookPick').value=scene.look;$('secs').value=scene.seconds;refresh()}},200);status('Opened outside Studio: you can pose and key, but saving needs Studio.')}
+})();
+window.addEventListener('resize',paint);
+})();
 </script>
 </body>
 </html>

@@ -1,0 +1,274 @@
+"""Kosika Software in Studio: open, edit and save shots as Kosika code.
+
+A shot is a Kosika file whose `main` workflow returns `{scene, problems}`
+(see examples/software/). Studio's editor (software/player.html?edit=1)
+opens one by running it, lets a person pose the figure, move the camera and
+set keys, and saves the result as a new Kosika file built only from
+std/software.kos. Saving runs the file again, so what is kept is what
+Kosika itself checks: the problems shown are `sw_problems`, not the page's.
+
+Examples in the repository are read only; your shots live in
+`~/Kosika Software/shots` (or KOSIKA_SOFTWARE_HOME).
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parent.parent
+PLAYER = REPO / "software" / "player.html"
+EXAMPLES = REPO / "examples" / "software"
+# Examples that are not shots (the all-Kosika renderer benchmark).
+NOT_SHOTS = {"rig.kos"}
+
+
+class SoftwareError(Exception):
+    """A shot could not be opened or saved, in words a person can act on."""
+
+
+def home() -> Path:
+    named = os.environ.get("KOSIKA_SOFTWARE_HOME", "")
+    return Path(named) if named else Path.home() / "Kosika Software" / "shots"
+
+
+def _engine() -> list[str]:
+    from .designs import _engine as engine
+
+    return engine()
+
+
+def shots() -> dict[str, Any]:
+    """Every shot Studio can open: the examples, then your own."""
+
+    found: list[dict[str, Any]] = []
+    for path in sorted(EXAMPLES.glob("*.kos")):
+        if path.name not in NOT_SHOTS:
+            found.append({"name": path.stem, "example": True, "title": _title_of(path)})
+    folder = home()
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.kos")):
+            found.append({"name": path.stem, "example": False, "title": _title_of(path)})
+    return {"shots": found, "folder": str(folder)}
+
+
+def _title_of(path: Path) -> str:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return path.stem
+    said = re.search(r'sw_scene\(\s*"((?:[^"\\]|\\.)*)"', text)
+    return said.group(1) if said else path.stem
+
+
+def _clean_name(name: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9_]+", "_", name.strip().lower()).strip("_")
+    if not cleaned:
+        raise SoftwareError("Give the shot a name, in letters and numbers.")
+    return cleaned[:60]
+
+
+def _find(name: str) -> Path:
+    cleaned = _clean_name(name)
+    mine = home() / (cleaned + ".kos")
+    if mine.is_file():
+        return mine
+    example = EXAMPLES / (cleaned + ".kos")
+    if example.is_file() and example.name not in NOT_SHOTS:
+        return example
+    raise SoftwareError(f"There is no shot called {name}.")
+
+
+def run_shot(path: Path, timeout: float = 120) -> dict[str, Any]:
+    """Run a shot's Kosika file and return {scene, problems}."""
+
+    engine = _engine()
+    json_flag = ["--json"] if "kosika-native" in Path(engine[0]).name else []
+    with tempfile.TemporaryDirectory() as work:
+        try:
+            done = subprocess.run(  # noqa: S603 - our own engine and a shot file
+                engine + ["run", str(path)] + json_flag,
+                cwd=work,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise SoftwareError("Kosika took too long to build the shot.") from exc
+    printed = done.stdout.split("\nTrace:")[0].strip()
+    if done.returncode or not printed:
+        said = (done.stdout + "\n" + done.stderr).strip()
+        raise SoftwareError("Kosika could not build the shot: " + (said[-600:] or "no answer"))
+    start = printed.find("{")
+    try:
+        made = json.loads(printed[start:]) if json_flag else ast.literal_eval(printed[start:])
+    except (ValueError, SyntaxError) as exc:
+        raise SoftwareError("Kosika's answer was not a shot.") from exc
+    if not isinstance(made, dict) or "scene" not in made:
+        raise SoftwareError("That file is not a shot: its main workflow must return {scene, problems}.")
+    made.setdefault("problems", [])
+    return made
+
+
+def open_shot(name: str) -> dict[str, Any]:
+    path = _find(name)
+    made = run_shot(path)
+    return {
+        "name": path.stem,
+        "example": path.parent == EXAMPLES,
+        "scene": made["scene"],
+        "problems": made["problems"],
+        "source": path.read_text(encoding="utf-8"),
+    }
+
+
+# ------------------------------------------------------------ writing Kosika
+
+
+def _num(value: Any) -> str:
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        raise SoftwareError("A key has a value that is not a number.")
+    text = f"{round(number, 4):.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def _text(value: Any) -> str:
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+
+
+def _nums(values: Any) -> str:
+    return "[" + ", ".join(_num(v) for v in values) + "]"
+
+
+def kosika_source(scene: dict[str, Any], name: str) -> str:
+    """The Kosika file for a scene edited in Studio. Keys are written as
+    record literals rather than calls, so a long shot stays inside the
+    default call limit."""
+
+    try:
+        title = str(scene["title"])
+        seconds = float(scene["seconds"])
+        look = str(scene.get("look", "chalkboard"))
+        tracks = scene["tracks"]
+        camera = scene["camera"]
+        props = scene.get("props", [])
+        beats = scene.get("beats", [])
+        parts = scene["parts"]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SoftwareError("The scene is missing a part Kosika needs: " + str(exc)) from exc
+    lines = [
+        f"// {title}: a shot made in the Kosika Software editor in Studio.",
+        "// Open it in Studio's Software page to keep editing, or build it with",
+        f"//   kosika-native run {name}.kos --json > scene.json",
+        "",
+        'import "std/software.kos"',
+        "",
+        "record Shot { scene: SwScene problems: Text[] }",
+        "",
+    ]
+    lines.append("fn parts() -> SwPart[] {")
+    lines.append("  return [")
+    lines.append(",\n".join(
+        f"    {{name: {_text(p['name'])}, parent: {_text(p['parent'])}, joint: {_nums(p['joint'])}, centre: {_nums(p['centre'])}, radii: {_nums(p['radii'])}}}"
+        for p in parts
+    ))
+    lines.append("  ]")
+    lines.append("}")
+    lines.append("")
+    lines.append("fn tracks() -> SwTrack[] {")
+    lines.append("  return [")
+    rows = []
+    for tr in tracks:
+        keys = ", ".join(f"{{t: {_num(k['t'])}, v: {_num(k['v'])}}}" for k in tr["keys"])
+        rows.append(f"    {{part: {_text(tr['part'])}, axis: {_text(tr['axis'])}, keys: [{keys}]}}")
+    lines.append(",\n".join(rows))
+    lines.append("  ]")
+    lines.append("}")
+    lines.append("")
+    lines.append("fn camera() -> SwCamKey[] {")
+    lines.append("  return [")
+    lines.append(",\n".join(
+        f"    {{t: {_num(c['t'])}, eye: {_nums(c['eye'])}, look: {_nums(c['look'])}, fov: {_num(c['fov'])}}}"
+        for c in camera
+    ))
+    lines.append("  ]")
+    lines.append("}")
+    lines.append("")
+    lines.append("fn props() -> SwProp[] {")
+    if props:
+        lines.append("  return [")
+        lines.append(",\n".join(
+            f"    {{kind: {_text(p['kind'])}, at: {_nums(p['at'])}, size: {_num(p['size'])}, t0: {_num(p['t0'])}, t1: {_num(p['t1'])}}}"
+            for p in props
+        ))
+        lines.append("  ]")
+    else:
+        lines.append("  let none: SwProp[] = []")
+        lines.append("  return none")
+    lines.append("}")
+    lines.append("")
+    lines.append("fn beats() -> SwBeat[] {")
+    if beats:
+        lines.append("  return [")
+        lines.append(",\n".join(f"    {{t: {_num(b['t'])}, what: {_text(b['what'])}}}" for b in beats))
+        lines.append("  ]")
+    else:
+        lines.append("  let none: SwBeat[] = []")
+        lines.append("  return none")
+    lines.append("}")
+    lines.append("")
+    lines += [
+        "fn shot() -> Shot {",
+        f"  let s = sw_with_look(sw_scene({_text(title)}, {_num(seconds)}, parts(), tracks(), camera(), props(), beats()), {_text(look)})",
+        "  return {scene: s, problems: sw_problems(s)}",
+        "}",
+        "",
+        "workflow main() -> Shot {",
+        "  step make {",
+        "    let out: Shot = shot()",
+        "    return out",
+        "  }",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def save_shot(name: str, scene: dict[str, Any]) -> dict[str, Any]:
+    """Write the scene as Kosika, build it, and keep it only if it builds."""
+
+    cleaned = _clean_name(name)
+    if not isinstance(scene, dict):
+        raise SoftwareError("Nothing to save.")
+    source = kosika_source(scene, cleaned)
+    folder = home()
+    folder.mkdir(parents=True, exist_ok=True)
+    final = folder / (cleaned + ".kos")
+    trial = folder / (cleaned + ".trying.kos")
+    trial.write_text(source, encoding="utf-8")
+    try:
+        made = run_shot(trial)
+    except SoftwareError:
+        trial.unlink(missing_ok=True)
+        raise
+    trial.replace(final)
+    return {
+        "name": cleaned,
+        "path": str(final),
+        "scene": made["scene"],
+        "problems": made["problems"],
+        "source": source,
+    }
+
+
+def player() -> bytes:
+    return PLAYER.read_bytes()
