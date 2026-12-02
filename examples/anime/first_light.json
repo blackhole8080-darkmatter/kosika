@@ -1,0 +1,92 @@
+{
+ "episode": {
+  "title": "Veer and the First Light",
+  "logline": "On the last night before the riders come, a warrior on an old fort wakes the orb of first light, and leaps to meet them.",
+  "mood": "dusk",
+  "look": "painted",
+  "cast": [
+   {
+    "name": "Veer",
+    "look": "warrior"
+   },
+   {
+    "name": "Kiran",
+    "look": "traveller"
+   }
+  ],
+  "shots": [
+   {
+    "name": "The fort at dusk",
+    "who": "Veer",
+    "action": "stand",
+    "frame": "wide",
+    "seconds": 7,
+    "feel": "calm",
+    "say": "Dusk on the old fort. Veer keeps watch alone on the wall."
+   },
+   {
+    "name": "Kiran brings word",
+    "who": "Kiran",
+    "action": "run",
+    "frame": "tracking",
+    "seconds": 5,
+    "feel": "surprised",
+    "say": "Kiran runs the length of the rampart."
+   },
+   {
+    "name": "The warning",
+    "who": "Kiran",
+    "action": "point",
+    "frame": "medium",
+    "seconds": 5,
+    "feel": "determined",
+    "say": "Riders, he says, and points to the west."
+   },
+   {
+    "name": "Veer looks up",
+    "who": "Veer",
+    "action": "look_up",
+    "frame": "close",
+    "seconds": 5,
+    "feel": "calm",
+    "say": "Veer looks up to the first star."
+   },
+   {
+    "name": "The orb wakes",
+    "who": "Veer",
+    "action": "raise_orb",
+    "frame": "low_hero",
+    "seconds": 8,
+    "feel": "determined",
+    "say": "He raises his hand, and the orb of first light wakes in it."
+   },
+   {
+    "name": "Rings of light",
+    "who": "Veer",
+    "action": "hold_orb",
+    "frame": "orbit",
+    "seconds": 7,
+    "feel": "determined",
+    "say": "Rings of light open round him: the fort's signal."
+   },
+   {
+    "name": "Eyes on the dark",
+    "who": "Veer",
+    "action": "hold_orb",
+    "frame": "push_in",
+    "seconds": 6,
+    "feel": "determined",
+    "say": "The light in his eyes. He is ready."
+   },
+   {
+    "name": "The leap",
+    "who": "Veer",
+    "action": "leap",
+    "frame": "tracking",
+    "seconds": 5,
+    "feel": "determined",
+    "say": "Veer runs to the edge of the wall and leaps."
+   }
+  ]
+ }
+}
