@@ -84,6 +84,7 @@ fn correlation(xs: Number[], ys: Number[]) -> Number? {
 }
 
 fn mean(numbers: Number[]) -> Number {
+  if numbers.is_empty() { return 0 }
   return std_round9(numbers.sum() / numbers.length())
 }
 
