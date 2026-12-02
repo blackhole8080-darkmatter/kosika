@@ -2289,6 +2289,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="A .kos file, or a folder containing main.kos.",
     )
     test_parser.add_argument("--only", help="Run only the test with this name.")
+    test_parser.add_argument(
+        "--with-imports",
+        action="store_true",
+        help=(
+            "Also run the tests written in the files it imports. Without it, "
+            "only the file's own tests run."
+        ),
+    )
     test_parser.add_argument("--json", action="store_true")
     measure_parser = subparsers.add_parser(
         "measure",
@@ -5304,8 +5312,16 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
+        skipped = 0
         try:
-            results = run_tests(load_program(source), only=args.only)
+            program = load_program(source)
+            if not args.with_imports:
+                from .testing import own_tests
+
+                program, skipped = own_tests(
+                    program, source.read_text(encoding="utf-8")
+                )
+            results = run_tests(program, only=args.only)
         except (ValueError, OSError) as exc:
             print(f"Check failed: {exc}", file=sys.stderr)
             return 2
@@ -5313,6 +5329,11 @@ def main() -> int:
             print(json.dumps([result.to_dict() for result in results], indent=2))
         else:
             print(tests_to_text(results))
+            if skipped:
+                print(
+                    f"({skipped} test(s) in imported files not run: "
+                    "add --with-imports to run them too)"
+                )
         return 0 if all(result.passed for result in results) else 1
 
     if args.command == "replay":

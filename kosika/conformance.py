@@ -129,7 +129,7 @@ def check_engine(engine: list[str]) -> int:
             print(f"SKIPPED {program.relative_to(ROOT)} (needs {', '.join(sorted(missing))})")
             continue
         ran = subprocess.run(
-            [*engine, "test", str(program)], capture_output=True, check=False
+            [*engine, "test", "--with-imports", str(program)], capture_output=True, check=False
         )
         printed = unplaced(
             (ran.stdout + ran.stderr).decode("utf-8").replace("\r\n", "\n"), program
@@ -235,8 +235,8 @@ def agreement(engine: list[str], program: Path, gap: str | None) -> str | None:
         return None
     if 'test "' not in program.read_text(encoding="utf-8", errors="replace"):
         return None
-    ours, our_words = _ran([*reference, "test", str(program)])
-    theirs, their_words = _ran([*engine, "test", str(program)])
+    ours, our_words = _ran([*reference, "test", "--with-imports", str(program)])
+    theirs, their_words = _ran([*engine, "test", "--with-imports", str(program)])
     if "timeout" in (ours, theirs):
         # Too slow to compare here, not a disagreement; the slow engine is
         # named so that it is seen.
