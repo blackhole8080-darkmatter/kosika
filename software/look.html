@@ -40,6 +40,8 @@ function shapes(P,t){
   c(2,ap(C,[0,0.16,0]),ap(C,[0,0.33,0.0]),0.115,0.122);                        // chest
   c(2,ap(C,[-0.16,0.385,-0.01]),ap(C,[0.16,0.385,-0.01]),0.06,0.06);          // shoulders
   c(1,ap(C,[0,0.4,0.0]),ap(C,[0,0.52,0.01]),0.04,0.037);                      // neck
+  for(const sx of [-1,1])c(2,ap(C,[0.055*sx,0.43,0.045]),ap(C,[0.022*sx,0.3,0.112]),0.022,0.012); // lapels
+  c(2,ap(C,[-0.095,0.42,-0.075]),ap(C,[0.095,0.42,-0.075]),0.05,0.05);            // the hood, bunched behind
   for(const s of ['l','r']){
     const A=P['arm_'+s],F=P['fore_'+s],T=P['thigh_'+s],N=P['shin_'+s],Ft=P['foot_'+s];
     c(2,ap(A,[0,-0.02,0]),ap(A,[0,-0.3,0]),0.047,0.04);                          // upper arm (sleeve)
@@ -56,12 +58,13 @@ function shapes(P,t){
     c(3,ap(N,[0,0,0]),ap(N,[0,-0.41,0]),0.054,0.05);                          // shin
     c(4,ap(Ft,[0,-0.015,-0.035]),ap(Ft,[0,-0.035,0.13]),0.048,0.04);          // shoe
   }
-  // the scarf: a band round the neck and a tail that streams behind
-  const n0=ap(C,[0,0.45,0.0]);
-  c(6,ap(C,[-0.06,0.455,0.03]),ap(C,[0.06,0.455,0.03]),0.034,0.034);
-  c(6,ap(C,[-0.065,0.45,-0.03]),ap(C,[0.065,0.45,-0.03]),0.034,0.034);
-  let prev=ap(C,[0.04,0.44,-0.07]);
-  for(let i=1;i<=6;i++){const f=i/6;const q=V.add(ap(C,[0.04,0.44,-0.07]),[0.05*f+Math.sin(t*5-i*0.9)*0.035*f,-0.05*f-Math.sin(t*3-i*0.6)*0.02*f,-0.13*i]);c(6,prev,q,0.03*(1-0.4*f)+0.006,0.03*(1-0.4*(i+1)/6)+0.006);prev=q}
+  // the scarf: a loop wound round the neck, one tail over the chest and one streaming behind
+  let first=null,last=null;
+  for(let i=0;i<=10;i++){const a=i/10*2*Math.PI;const q=ap(C,[Math.sin(a)*0.078,0.445+0.012*Math.sin(a*3),Math.cos(a)*0.07]);if(last)c(6,last,q,0.034,0.034);last=q}
+  let prev=ap(C,[0.045,0.43,0.07]);
+  for(let i=1;i<=4;i++){const f=i/4;const q=ap(C,[0.06+0.01*Math.sin(t*4+i),0.43-0.075*i,0.1+0.012*i]);c(6,prev,q,0.03-0.004*f,0.03-0.004*(i+1)/4);prev=q}
+  prev=ap(C,[-0.05,0.44,-0.07]);
+  for(let i=1;i<=6;i++){const f=i/6;const q=V.add(ap(C,[-0.05,0.44,-0.07]),[-0.06*f+Math.sin(t*5-i*0.9)*0.03*f,-0.04*f+Math.sin(t*3-i*0.6)*0.03*f,-0.12*i]);c(6,prev,q,0.03*(1-0.3*f)+0.004,0.03*(1-0.3*(i+1)/6)+0.004);prev=q}
   return S;
 }
 
@@ -71,7 +74,7 @@ const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true});
 gl.getExtension('EXT_color_buffer_float');
 const VS=`#version 300 es
 in vec2 p; out vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
-const N_SH=64, N_SP=26;
+const N_SH=72, N_SP=40;
 const FS1=`#version 300 es
 precision highp float;
 in vec2 uv;
@@ -198,10 +201,12 @@ vec3 shadeBody(vec3 p,vec3 n,vec3 rd,float mat,out float edgeTone){
   else if(mat<2.5){lit=vec3(.16,.55,.62);dark=vec3(.1,.17,.36);}
   else if(mat<3.5){lit=vec3(.23,.23,.36);dark=vec3(.1,.09,.2);}
   else if(mat<4.5){lit=vec3(.95,.93,.9);dark=vec3(.55,.5,.66);}
-  else if(mat<5.5){lit=vec3(.14,.14,.3);dark=vec3(.05,.05,.13);}
+  else if(mat<5.5){lit=vec3(.2,.21,.45);dark=vec3(.06,.06,.17);}
   else {lit=vec3(.92,.16,.24);dark=vec3(.45,.05,.2);}
-  float ndk=dot(n,K);
-  float tone=smoothstep(-.05,.05,ndk*.8+.25);
+  // light comes from the lantern side and a soft front fill, so one side of each form falls into shadow
+  vec3 Ld=normalize(mix(K,normalize(lamp-p),.55));
+  float ndk=dot(n,Ld);
+  float tone=smoothstep(-.04,.04,ndk+.12);
   vec3 c=mix(dark,lit,tone);
   // the lantern's warm light: a hard-edged pool of orange on what faces it
   vec3 tl=lamp-p;float dl=length(tl);
@@ -211,7 +216,12 @@ vec3 shadeBody(vec3 p,vec3 n,vec3 rd,float mat,out float edgeTone){
   float fr=pow(1.-max(dot(n,-rd),0.),2.5);
   c+=vec3(.55,.7,1.)*smoothstep(.35,.4,fr*max(dot(n,L)+.3,0.))*.55;
   // anime hair shine: a band that follows the curve of the head
-  if(mat>4.5&&mat<5.5){vec3 q=transpose(hR)*(p-hC)/HS;float an=atan(q.x,q.z);float band=abs(q.y-.205-.01*abs(sin(an*4.)));c+=vec3(.32,.38,.8)*smoothstep(.007,.003,band)*step(.3,fract(an*1.6+.2))*step(-.2,q.z)*tone;}
+  if(mat>4.5&&mat<5.5){vec3 q=transpose(hR)*(p-hC)/HS;float an=atan(q.x,q.z);
+    c*=mix(.7,1.,smoothstep(.05,.25,q.y));
+    float strand=abs(fract(an*4.5+q.y*9.)-.5);c=mix(c,c*.55,smoothstep(.06,.02,strand)*.8);
+    float band=abs(q.y-.21-.012*abs(sin(an*5.)));c+=vec3(.35,.45,.95)*smoothstep(.008,.003,band)*step(.35,fract(an*2.2+.1))*step(-.25,q.z)*(.4+.6*tone);}
+  // the neck sits in the shadow of the chin
+  if(mat<1.5){vec3 hq=transpose(hR)*(p-hC)/HS;if(hq.y<.045&&length(hq.xz)<.08)c=mix(c,dark,.85);}
   edgeTone=tone;
   return c;
 }
@@ -219,6 +229,8 @@ vec3 shadeBody(vec3 p,vec3 n,vec3 rd,float mat,out float edgeTone){
 vec3 face(vec3 q,vec3 c){
   if(q.z<.03)return c;
   vec3 ink=vec3(.09,.05,.12);
+  float hs=.158-.012*abs(sin(q.x*95.))-.006*abs(sin(q.x*210.+1.));
+  c=mix(c,c*vec3(.78,.62,.75),step(hs,q.y));
   float sx=sign(q.x);vec2 e=vec2(abs(q.x)-.039,q.y-.118)/vec2(.029,.034);
   // white of the eye under a heavy upper lid
   float top=.75-.25*e.x*e.x+.12*e.x;
@@ -331,7 +343,11 @@ void main(){
     vec2 nd=(j.xy-i0.xy);if(dot(nd,nd)>.06&&d0<20.)edge=max(edge,.6);}
   float sky=step(99.,d0);
   vec3 c=texture(colT,uv).rgb;
-  vec3 ink=vec3(.07,.04,.12);
+  // the city behind is a little out of focus
+  if(d0>12.){vec3 acc=c;for(int k=0;k<12;k++){float a=float(k)*.5236;acc+=texture(colT,uv+vec2(cos(a),sin(a))*px*(2.5+1.5*float(k%2))).rgb;}c=acc/13.;}
+  // line art takes the colour of what it draws: warm brown on skin, deep navy elsewhere
+  float mt=i0.w*16.;
+  vec3 ink=mt<1.5&&mt>.5?vec3(.36,.13,.14):(mt>4.5&&mt<5.5?vec3(.04,.03,.14):vec3(.07,.04,.12));
   // the ink is printed a touch out of register on the outline, as in print
   float mis=0.;for(int k=0;k<4;k++){vec4 j=texture(infoT,uv+vec2(1.5,-.8)*px+vec2(cos(float(k)*1.57),sin(float(k)*1.57))*px*r);if(abs(j.z*100.-d0)/max(d0,.1)>.06&&d0<20.)mis=1.;}
   c=mix(c,c*vec3(.75,.55,1.)+vec3(.04,0,.08),mis*(1.-outline)*.5);
@@ -363,11 +379,12 @@ function spikes(){
   const S=[];
   const add=(a,b,r1,r2)=>S.push([a,b,r1,r2]);
   // bangs over the forehead, falling to the brows
-  for(const [x,dx,l] of [[-.055,-.025,.075],[-.02,-.008,.09],[.02,.012,.085],[.055,.03,.07],[0,.002,.07]]) add([x,.235,.06],[x+dx,.235-l,.112],.03,.004);
+  for(const [x,dx,l,r] of [[-.07,-.03,.08,.026],[-.045,-.018,.1,.028],[-.018,-.004,.112,.03],[.01,.006,.1,.028],[.035,.016,.115,.03],[.06,.026,.09,.026],[.078,.03,.07,.022]]) add([x,.24,.055],[x+dx,.24-l,.113+.01*Math.abs(x)],r,.003);
   // spikes swept back and up, the shape of the silhouette
   for(const [x,y,z,ex,ey,ez] of [[0,.26,-.02,0,.33,-.16],[.06,.24,-.05,.12,.29,-.2],[-.06,.24,-.05,-.12,.29,-.2],[0,.2,-.09,0,.21,-.25],[.08,.18,-.08,.17,.16,-.22],[-.08,.18,-.08,-.17,.16,-.22],[0,.12,-.1,0,.04,-.2],[.07,.11,-.09,.12,.03,-.17],[-.07,.11,-.09,-.12,.03,-.17],[.03,.28,.02,.06,.36,-.04]]) add([x,y,z],[ex,ey,ez],.045,.004);
   // locks at the sides, over the ears
-  for(const sx of [-1,1]){add([.085*sx,.17,.03],[.11*sx,.07,.05],.03,.004);add([.095*sx,.15,-.02],[.13*sx,.06,-.04],.03,.004)}
+  for(const sx of [-1,1]){add([.088*sx,.18,.035],[.108*sx,.055,.06],.032,.003);add([.098*sx,.16,-.01],[.13*sx,.05,-.03],.034,.003);add([.09*sx,.13,-.06],[.13*sx,.03,-.1],.034,.003)}
+  for(const [x,y,z,ex,ey,ez] of [[.04,.27,-.06,.09,.33,-.15],[-.04,.27,-.06,-.09,.33,-.15],[.05,.15,-.1,.1,.08,-.22],[-.05,.15,-.1,-.1,.08,-.22]]) add([x,y,z],[ex,ey,ez],.04,.003);
   return S;
 }
 
@@ -407,7 +424,8 @@ window.onerror=(m)=>{window.LOOK.error=String(m)};
 fetch(q.get('scene')||'lantern.json').then(r=>r.json()).then(d=>{try{scene=d.scene||d;for(const tr of scene.tracks)by[tr.part+'.'+tr.axis]=tr;
   const t=+(q.get('t')||7.4);
   if(!q.has('plain'))HERO={'head.z':-9,'head.y':10,'head.x':-4,'chest.y':-12,'chest.z':3,'arm_l.x':-12,'arm_l.z':10,'fore_l.x':-28,'root.z':2};
-  render(t,[-1.0,1.12,1.3],[-0.12,1.36,-0.25],40,-5);window.LOOK.ready=true}catch(e){window.LOOK.error=String(e)}});
+  const cv=(q.get('cam')||'-1.0,1.12,1.3,-0.12,1.36,-0.25,40,-5').split(',').map(Number);
+  render(t,cv.slice(0,3),cv.slice(3,6),cv[6],cv[7]);window.LOOK.ready=true}catch(e){window.LOOK.error=String(e)}});
 </script>
 </body>
 </html>
