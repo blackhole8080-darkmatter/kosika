@@ -494,6 +494,139 @@ class StudioSceneTests(unittest.TestCase):
                     ET.fromstring(to_svg(scene))
 
 
+ORB_SCENE: dict[str, Any] = {
+    "width": 400,
+    "height": 300,
+    "seconds": 6,
+    "background": "#05030a",
+    "shapes": [
+        {
+            "id": "scout",
+            "kind": "orb",
+            "x": 200,
+            "y": 150,
+            "size": 140,
+            "color": "#7c5cff",
+            "color2": "#22d3ee",
+            "orbstyle": "dots",
+            "text": "",
+        }
+    ],
+    "moves": [
+        {
+            "shape": "scout",
+            "what": "pulse",
+            "to": 0.8,
+            "start": 1,
+            "seconds": 1.2,
+            "ease": "both",
+            "repeat": 2,
+        }
+    ],
+}
+
+
+class OrbTests(unittest.TestCase):
+    def test_an_orb_scene_checks_and_plays(self) -> None:
+        self.assertEqual(check_scene(ORB_SCENE), [])
+        svg = to_svg(copy.deepcopy(ORB_SCENE))
+        root = ET.fromstring(svg)
+        self.assertEqual(root.tag, f"{SVG}svg")
+        self.assertIn("scout-glow", svg)
+        self.assertIn("stroke-dasharray", svg)
+
+    def test_every_orb_style_draws(self) -> None:
+        for style in ("dots", "ring", "mesh", "core", "bloom"):
+            with self.subTest(style=style):
+                scene = copy.deepcopy(ORB_SCENE)
+                scene["shapes"][0]["orbstyle"] = style
+                self.assertEqual(check_scene(scene), [])
+                ET.fromstring(to_svg(scene))
+
+    def test_an_orb_without_color2_or_orbstyle_still_checks(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        del scene["shapes"][0]["color2"]
+        del scene["shapes"][0]["orbstyle"]
+        self.assertEqual(check_scene(scene), [])
+
+    def test_a_bad_orbstyle_is_named(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        scene["shapes"][0]["orbstyle"] = "lava"
+        problems = check_scene(scene)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("lava", problems[0])
+
+    def test_a_bad_color2_is_named(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        scene["shapes"][0]["color2"] = "blue"
+        problems = check_scene(scene)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("color2", problems[0])
+
+    def test_only_orbs_pulse(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        scene["shapes"].append(
+            {
+                "id": "ball",
+                "kind": "circle",
+                "x": 40,
+                "y": 40,
+                "size": 20,
+                "color": "#ffffff",
+                "text": "",
+            }
+        )
+        scene["moves"] = [
+            {
+                "shape": "ball",
+                "what": "pulse",
+                "to": 0.5,
+                "start": 0,
+                "seconds": 1,
+                "ease": "both",
+            }
+        ]
+        problems = check_scene(scene)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("only orbs pulse", problems[0])
+
+    def test_a_pulse_strength_stays_between_0_and_1(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        scene["moves"][0]["to"] = 1.4
+        problems = check_scene(scene)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("strength", problems[0])
+
+    def test_an_orb_keeps_its_own_colours(self) -> None:
+        scene = copy.deepcopy(ORB_SCENE)
+        scene["moves"] = [
+            {
+                "shape": "scout",
+                "what": "color",
+                "to": 0,
+                "start": 0,
+                "seconds": 1,
+                "ease": "both",
+                "color": "#ffffff",
+            }
+        ]
+        problems = check_scene(scene)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("keeps its own", problems[0])
+
+    def test_the_council_example_checks_and_plays(self) -> None:
+        council = Path(__file__).resolve().parent.parent / "examples" / "motion" / "council.kos"
+        program = load_program(council)
+        lines = [
+            {"speaker": "Scout", "hearer": "Forge", "says": "one"},
+            {"speaker": "Forge", "hearer": "Judge", "says": "two"},
+        ]
+        scene = run(program, "main", None, inputs={"ask": {"lines": lines}})
+        self.assertEqual(check_scene(scene), [])
+        ET.fromstring(to_svg(scene))
+
+
+
 class TrigTests(unittest.TestCase):
     def test_angles_are_in_degrees_and_give_clean_numbers(self) -> None:
         source = (
