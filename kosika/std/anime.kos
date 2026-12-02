@@ -143,6 +143,37 @@ fn an_held(T: Number) -> SwTrack[] {
   ]
 }
 
+// Pointing far off to the right: the arm comes up level, the hand out, the
+// head and chest turn to follow it, and it is held.
+fn an_point(T: Number) -> SwTrack[] {
+  let up = (1.4).min(T * 0.4)
+  return [
+    sw_track("arm_r", "x", [sw_key(0, 4), sw_key(0.3, 2), sw_key(0.3 + up * 0.7, -92), sw_key(0.3 + up, -86), sw_key(T, -88)]),
+    sw_track("arm_r", "z", [sw_key(0, -8), sw_key(0.3, -8), sw_key(0.3 + up, -40), sw_key(T, -42)]),
+    sw_track("fore_r", "x", [sw_key(0, -14), sw_key(0.3 + up * 0.5, -40), sw_key(0.3 + up, -6), sw_key(T, -4)]),
+    sw_track("head", "y", [sw_key(0, 0), sw_key(0.3 + up, -28), sw_key(T, -30)]),
+    sw_track("chest", "y", [sw_key(0, 0), sw_key(0.3 + up, -12), sw_key(T, -12)])
+  ]
+}
+
+// Where the character is along the shot: [time, z] points the body passes,
+// so a following camera keeps them in frame when the speed changes.
+fn an_path(s: AnShot) -> Number[][] {
+  let T = s.seconds
+  if s.action == "leap" { return [[0, -5], [1.6, -1.4], [2.15, -0.2], [2.7, 1], [T, 1]] }
+  return [[0, an_from(s)], [T, an_to(s)]]
+}
+
+// The tracking camera along a path: alongside, a little behind on fast parts,
+// and lifting with a leap.
+fn an_follow(s: AnShot) -> SwCamKey[] {
+  let lift = if s.action == "leap" { 0.5 } else { 0 }
+  return for p in an_path(s) {
+    let mid = if p[0] > 1.7 and p[0] < 2.6 { lift } else { 0 }
+    sw_camera(p[0], [3.0, 1.1 + mid, p[1] + 1.2], [0, 1.1 + mid, p[1]], 40)
+  }
+}
+
 // The moves for one action, over the whole shot.
 fn an_moves(s: AnShot) -> SwTrack[] {
   let T = s.seconds
@@ -151,7 +182,7 @@ fn an_moves(s: AnShot) -> SwTrack[] {
   if s.action == "look_up" { return sw_stop(0, T).concat(sw_look_up(0.4, (0.4 + 2.2).min(T), 28)) }
   if s.action == "walk" or s.action == "hold_lantern" { return sw_walk(0, T, z0, z1) }
   if s.action == "run" { return sw_run(0, (T * 24).round(), z0, z1) }
-  if s.action == "point" { return sw_stop(0, T).concat(sw_point("r", 0.4, (0.4 + 1.6).min(T))) }
+  if s.action == "point" { return sw_stop(0, T).concat(an_point(T)) }
   if s.action == "raise_orb" { return an_stance(T).concat(an_raise(T)) }
   if s.action == "hold_orb" { return an_stance(T).concat(an_held(T)) }
   if s.action == "leap" {
@@ -206,6 +237,13 @@ fn an_camera(frame: Text, T: Number, a: Number, b: Number) -> SwCamKey[] {
 
 // ---------------------------------------------------------------- shots
 
+// The camera for a shot: a tracking frame follows the path; the others frame
+// where the character starts and ends.
+fn an_shot_camera(s: AnShot) -> SwCamKey[] {
+  if s.frame == "tracking" { return an_follow(s) }
+  return an_camera(s.frame, s.seconds, an_from(s), an_to(s))
+}
+
 // The world for the mood, the character's dress, and what the action brings.
 fn an_props(r: AnRequest, s: AnShot) -> SwProp[] {
   let dress: SwProp[] = if an_look_of(r, s.who) == "warrior" { [{kind: "warrior", at: [0, 0, 0], size: 1, t0: 0, t1: s.seconds}] } else { [] }
@@ -224,7 +262,7 @@ fn an_shot(r: AnRequest, s: AnShot) -> SwScene {
   let T = s.seconds
   let face = sw_over(sw_face([{t: 0, what: s.feel}]), [sw_blinks(0.6, T - 0.3, 2.1)])
   let beats: SwBeat[] = if s.say.is_empty() { [{t: 0, what: s.name}] } else { [{t: 0, what: s.say}] }
-  let scene = sw_scene(s.name, T, sw_figure(), an_moves(s).concat(face), an_camera(s.frame, T, an_from(s), an_to(s)), an_props(r, s), beats)
+  let scene = sw_scene(s.name, T, sw_figure(), an_moves(s).concat(face), an_shot_camera(s), an_props(r, s), beats)
   // feet that stand still stay planted, whatever the body does above them
   let still = ["stand", "look_up", "point", "raise_orb", "hold_orb"].contains(s.action)
   let planted = if still { sw_plant(sw_plant(scene, "l", 0, T, 0.2), "r", 0, T, 0.2) } else { scene }
@@ -380,6 +418,7 @@ test "the camera starts and ends where the frame says" {
   expect an_camera("close", 5, 0, 0)[1].fov == 28
   expect an_camera("orbit", 6, 0, 0).length() == 3
   expect an_camera("tracking", 4, -3, 3)[1].eye[2] == 4.2
+  expect an_path({name: "Up", who: "Veer", action: "leap", frame: "tracking", seconds: 5, feel: "calm", say: ""}).length() == 5
 }
 
 test "the storyboard is a Designs timeline with a card per shot" {
