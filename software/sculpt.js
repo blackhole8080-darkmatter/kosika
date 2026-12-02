@@ -60,7 +60,7 @@ function head(x,y,z,war,hairC,look){
   d=smin(d,ell(x,y-.046,z-.09,.017,.007,.009),.008);
   const cap=ell(x,y-.16,z+.02,.095,.11,.112);
   const cut=Math.min(ell(x,y-.05,z-.13,.105,.135,.11),sdBox(x,y-.04,z-.1,.12,.06,.1));
-  let hr=Math.max(cap,-cut);
+  let hr=look.hair==='none'?1e9:Math.max(cap,-cut);
   // a full beard and moustache, as form (not only paint): the jaw grown
   // outward, cut away round the lips
   if(war&&(look.beard==null||look.beard>0)){const b=look.beard==null?1:look.beard;
@@ -124,13 +124,38 @@ function owners(parts,P,costume,shapes){
   return own.map(o=>[o[0]||o[1]||'chest',o[1]||o[0]||'chest']);
 }
 
+// A character from plain words: "broad warrior, long hair, full beard,
+// dark skin", "lean young scout, short hair, clean-shaven". Every word is a
+// dial; anything not said keeps the hero's default.
+const SKIN={fair:[.78,.56,.42],wheat:[.7,.47,.33],brown:[.62,.38,.26],dark:[.44,.27,.18],deep:[.34,.2,.14]};
+const CLOTH={red:[.55,.08,.12],saffron:[.85,.42,.08],indigo:[.14,.16,.42],white:[.8,.78,.72],black:[.08,.07,.08],green:[.12,.32,.18],gold:[.75,.55,.18]};
+function words(text){
+  const w=' '+String(text||'').toLowerCase().replace(/[^a-z ]/g,' ')+' ',has=k=>w.includes(' '+k+' ');
+  const L={muscle:.8,bulk:0,beard:1,hair:'long',skin:SKIN.brown,cloth:CLOTH.red,trousers:[.16,.14,.2],hairC:[.08,.05,.06]};
+  if(has('broad')||has('mighty')||has('giant')||has('huge')){L.muscle=1.15;L.bulk=1}
+  if(has('strong')||has('warrior'))L.muscle=Math.max(L.muscle,.9);
+  if(has('lean')||has('slim')||has('young')||has('scout')){L.muscle=.45;L.bulk=-.6}
+  if(has('old')||has('elder')||has('grey')||has('gray')){L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
+  if(has('clean')||has('shaven')||has('beardless'))L.beard=0;
+  if(has('stubble')||has('trimmed'))L.beard=.35;
+  if(has('beard')&&!has('beardless')&&!has('clean'))L.beard=has('short')&&!has('hair')?.5:1;
+  if(has('bald'))L.hair='none';else if(w.includes('short hair'))L.hair='short';else if(w.includes('long hair'))L.hair='long';
+  for(const k in SKIN)if(has(k)&&(w.includes(k+' skin')||w.includes(k+'-skinned')||w.includes(k+' skinned')))L.skin=SKIN[k];
+  for(const k in CLOTH)if(w.includes(k+' cloth')||w.includes(k+' sash')||w.includes(k+' robe')||w.includes(k+' scarf'))L.cloth=CLOTH[k];
+  return L;
+}
+
 function build(parts,opt={}){
   const costume=opt.costume||'warrior',war=costume==='warrior',step=opt.step||0.006;
   const KP=window.KosikaPainted;if(!KP||!KP.shapes)throw new Error('KosikaSculpt needs software/painted.js first');
-  const look=opt.look||{};
-  const all=Q=>KP.shapes(Q,0,costume,null).concat(anatomy(Q,costume,look));
+  const look=typeof opt.look==='string'?words(opt.look):Object.assign(words(''),opt.look||{});
+  const grow=s=>s[0]===1&&!s[5]?[s[0],s[1],s[2],s[3]*(1+.12*look.bulk),s[4]*(1+.12*look.bulk),s[5]]:s;
+  // cloth that streams in the wind is left out: it needs to move on its own
+  // (cloth comes in week 4), and frozen it reads as a stiff tube
+  const loose=(s,Q)=>{const c=Q.chest.t;return s[0]===2&&(s[1][2]<c[2]-0.07||s[2][2]<c[2]-0.07)};
+  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)).map(grow).concat(anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
-  const hairC=KP.hair(costume).map(h=>cone(h[0],h[1],h[2],h[3]));
+  const hairC=look.hair==='none'?[]:KP.hair(look.hair==='short'?'jacket':'warrior').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
   const C=S.map((s,i)=>{const c=cone(s[1],s[2],s[3],s[4]);c.mat=s[0];c.k=s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
@@ -216,7 +241,10 @@ function build(parts,opt={}){
     const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/.06));
     bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;
   }
-  return {pos:new Float32Array(pos),nrm,ao,mat,bone,wgt,index:nv>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nv,restPose:P,parts:names,costume};
+  // every vertex's own colour: this character's skin, cloth and hair
+  const col=new Float32Array(nv*3);
+  for(let v=0;v<nv;v++){const m=mat[v],c=m===1?look.skin:m===2?look.cloth:m===3?look.trousers:m===4?[.95,.7,.25]:m===5?look.hairC:[.1,.08,.08];col.set(c,v*3)}
+  return {pos:new Float32Array(pos),nrm,ao,mat,bone,wgt,col,look,index:nv>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nv,restPose:P,parts:names,costume};
 }
 
 // Per-part matrices for a pose: x' = R_p R_rest^T (x - t_rest) + t_p, as
@@ -228,5 +256,5 @@ function skin(body,P){
   return out;
 }
 
-window.KosikaSculpt={build,skin,restPose};
+window.KosikaSculpt={build,skin,restPose,words};
 })();

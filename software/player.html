@@ -375,8 +375,9 @@ function drawPainted(t,tp,P,cam,props,W,H){
   // sculpted (a skinned mesh) when the page asks for it: ?sculpt or window.KS_SCULPT
   let sculpt=null;
   if(window.KosikaSculpt&&(window.KS_SCULPT||/[?&]sculpt/.test(location.search))){
-    const key=costume+'|'+scene.parts.map(p=>p.joint.join(',')).join(';');
-    if(!sculpted||sculpted.key!==key){sculpted={key,body:window.KosikaSculpt.build(scene.parts,{costume,step:0.006})}}
+    const words=typeof window.KS_SCULPT==='string'?window.KS_SCULPT:(new URLSearchParams(location.search).get('sculpt')||'');
+    const key=costume+'|'+words+'|'+scene.parts.map(p=>p.joint.join(',')).join(';');
+    if(!sculpted||sculpted.key!==key){sculpted={key,body:window.KosikaSculpt.build(scene.parts,{costume,step:0.006,look:words})}}
     sculpt=sculpted.body}
   painter.draw({P,t,W,H,cam,props:active,glows,face,scarf,costume,rings:Math.max(0,rings),scale,sculpt});
 }
