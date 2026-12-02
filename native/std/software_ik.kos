@@ -1,0 +1,321 @@
+// Kosika Software characters: feet that stay planted, hands that reach, faces.
+//
+// A figure is posed by turning joints (forward kinematics). Often the shot
+// wants the other way round: this foot stays on that spot while the body
+// crouches, that hand goes to the lantern. This module works out the turns
+// that put the end of a limb where it is wanted (inverse kinematics), for
+// the two-bone limbs of the figure: thigh and shin, upper arm and forearm.
+// It writes them as ordinary keys, twelve a second, so the shot stays plain
+// data and the viewport, the editor and the checks read it as before.
+//
+//   s = sw_plant(s, "l", 2.0, 4.0, 0.2)                 the left foot stays put
+//   s = sw_reach_for(s, "l", 3.0, 4.5, [0.3, 0.2, 0.5], 0.4)   the left hand reaches
+//   tracks = sw_face([{t: 0, what: "calm"}, {t: 2, what: "surprised"}])
+//
+// Faces are four head tracks the viewport draws: blink (0 open, 1 shut),
+// smile (-1 frown to 1 smile), brow (-1 drawn down to 1 raised) and open
+// (how far the mouth opens, 0 to 1). sw_expressions() names the ready ones.
+
+import "std/software.kos"
+
+export [SwFrame, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
+
+// Where a part's joint is in the world, and how it is turned (a 3x3 matrix,
+// row by row).
+record SwFrame { r: Number[] at: Number[] }
+
+// ---------------------------------------------------------------- maths
+
+// The angle of the point (x, y), in degrees, from -180 to 180. A short
+// series after halving the angle twice, so both engines give the same digits.
+fn sw_atan2(y: Number, x: Number) -> Number {
+  if x == 0 and y == 0 { return 0 }
+  let a = y.abs().max(x.abs())
+  let b = y.abs().min(x.abs())
+  var t = b / a
+  t = t / (1 + (1 + t * t).sqrt())
+  t = t / (1 + (1 + t * t).sqrt())
+  let t2 = t * t
+  let s = t * (1 - t2 * (1 / 3 - t2 * (1 / 5 - t2 * (1 / 7 - t2 / 9))))
+  var deg = 4 * s * 57.29577951308232
+  if y.abs() > x.abs() { deg = 90 - deg }
+  if x < 0 { deg = 180 - deg }
+  return if y < 0 { 0 - deg } else { deg }
+}
+
+// A joint's turn as a matrix: x first, then y, then z (as the viewport does).
+fn sw_rot(x: Number, y: Number, z: Number) -> Number[] {
+  let cx = x.cos()
+  let sx = x.sin()
+  let cy = y.cos()
+  let sy = y.sin()
+  let cz = z.cos()
+  let sz = z.sin()
+  return [
+    cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+    sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+    0 - sy, cy * sx, cy * cx
+  ]
+}
+
+fn sw_mul(a: Number[], b: Number[]) -> Number[] {
+  return [
+    a[0] * b[0] + a[1] * b[3] + a[2] * b[6], a[0] * b[1] + a[1] * b[4] + a[2] * b[7], a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+    a[3] * b[0] + a[4] * b[3] + a[5] * b[6], a[3] * b[1] + a[4] * b[4] + a[5] * b[7], a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+    a[6] * b[0] + a[7] * b[3] + a[8] * b[6], a[6] * b[1] + a[7] * b[4] + a[8] * b[7], a[6] * b[2] + a[7] * b[5] + a[8] * b[8]
+  ]
+}
+
+fn sw_apply(m: Number[], v: Number[]) -> Number[] {
+  return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]
+}
+
+// The turned-back vector: a world direction seen from inside a frame.
+fn sw_unapply(m: Number[], v: Number[]) -> Number[] {
+  return [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]]
+}
+
+// ---------------------------------------------------------------- posing
+
+// The frame of a part at time t, found by walking down from the root.
+fn sw_frame(scene: SwScene, part: Text, t: Number) -> SwFrame {
+  var chain: SwPart[] = []
+  var name = part
+  while not name.is_empty() {
+    var next = ""
+    for p in scene.parts where p.name == name {
+      chain = [p].concat(chain)
+      next = p.parent
+    }
+    if next == name { next = "" }
+    name = next
+  }
+  var r = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  var at = [0, 0, 0]
+  for p in chain {
+    var joint = p.joint
+    if p.name == "root" {
+      joint = [sw_at(scene, "root", "px", t, p.joint[0]), sw_at(scene, "root", "py", t, p.joint[1]), sw_at(scene, "root", "pz", t, p.joint[2])]
+    }
+    let moved = sw_apply(r, joint)
+    at = [at[0] + moved[0], at[1] + moved[1], at[2] + moved[2]]
+    r = sw_mul(r, sw_rot(sw_at(scene, p.name, "x", t, 0), sw_at(scene, p.name, "y", t, 0), sw_at(scene, p.name, "z", t, 0)))
+  }
+  return {r: r, at: at}
+}
+
+// A point given in a part's own coordinates, in the world at time t.
+fn sw_point_of(scene: SwScene, part: Text, local: Number[], t: Number) -> Number[] {
+  let f = sw_frame(scene, part, t)
+  let moved = sw_apply(f.r, local)
+  return [f.at[0] + moved[0], f.at[1] + moved[1], f.at[2] + moved[2]]
+}
+
+// The ankle of a leg and the fingertips of a hand, in the world.
+fn sw_ankle(scene: SwScene, side: Text, t: Number) -> Number[] { return sw_point_of(scene, "foot_" + side, [0, 0, 0], t) }
+fn sw_hand(scene: SwScene, side: Text, t: Number) -> Number[] { return sw_point_of(scene, "fore_" + side, [0, -0.33, 0], t) }
+
+// Two bones hanging straight down from a joint, `upper` then `lower` long,
+// reach `d` (seen from the joint's parent). Returns the upper bone's x and z
+// turns and the middle joint's x turn, in degrees. `bend` is 1 for a knee
+// (it folds backward) and -1 for an elbow (it folds forward). A spot too far
+// away is reached for as far as the limb goes.
+fn sw_solve_limb(d: Number[], upper: Number, lower: Number, bend: Number) -> Number[] {
+  let far = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+  let reach = far.max((upper - lower).abs() + 0.01).min((upper + lower) * 0.999)
+  let c = ((reach * reach - upper * upper - lower * lower) / (2 * upper * lower)).max(-1).min(1)
+  let e = sw_atan2((1 - c * c).sqrt(), c) * bend
+  let phi = sw_atan2(0 - lower * e.sin(), 0 - upper - lower * e.cos())
+  let u = if far > 0 { [d[0] / far, d[1] / far, d[2] / far] } else { [0, -1, 0] }
+  let h = (u[0] * u[0] + u[1] * u[1]).sqrt()
+  let z = if h < 0.000001 { 0 } else { sw_atan2(u[0], 0 - u[1]) }
+  var x = sw_atan2(u[2], 0 - h) - phi
+  while x > 180 { x = x - 360 }
+  while x <= -180 { x = x + 360 }
+  return [x, z, e]
+}
+
+// Turns that bring a limb's end to `spot` (in the world) at time t.
+fn sw_limb_at(scene: SwScene, top: Text, spot: Number[], upper: Number, lower: Number, bend: Number, t: Number) -> Number[] {
+  var parent = ""
+  var joint = [0, 0, 0]
+  for p in scene.parts where p.name == top {
+    parent = p.parent
+    joint = p.joint
+  }
+  let f = sw_frame(scene, parent, t)
+  let j = sw_apply(f.r, joint)
+  let d = sw_unapply(f.r, [spot[0] - f.at[0] - j[0], spot[1] - f.at[1] - j[1], spot[2] - f.at[2] - j[2]])
+  return sw_solve_limb(d, upper, lower, bend)
+}
+
+// How much of the solved pose to use at time t: it fades in over `ease`
+// seconds after t0 and out before t1.
+fn sw_weight(t: Number, t0: Number, t1: Number, ease: Number) -> Number {
+  if ease <= 0 { return 1 }
+  return sw_smooth(((t - t0) / ease).min((t1 - t) / ease).min(1).max(0))
+}
+
+// Keys every twelfth of a second from t0 to t1.
+fn sw_times(t0: Number, t1: Number) -> Number[] {
+  let n = ((t1 - t0) * 12).round().max(1)
+  return for i in 0 until n + 1 { t0 + (t1 - t0) * i / n }
+}
+
+fn sw_mix(a: Number, b: Number, w: Number) -> Number { return a + (b - a) * w }
+
+// The foot on one side stays where it is at t0 until t1, whatever the hips
+// do; it lets go over `ease` seconds at the end. The sole is kept flat.
+fn sw_plant(scene: SwScene, side: Text, t0: Number, t1: Number, ease: Number) -> SwScene {
+  let spot = sw_ankle(scene, side, t0)
+  var tx: SwKey[] = []
+  var tz: SwKey[] = []
+  var ty: SwKey[] = []
+  var sx: SwKey[] = []
+  var fx: SwKey[] = []
+  var fz: SwKey[] = []
+  for t in sw_times(t0, t1) {
+    let w = sw_weight(t, t0 - ease, t1, ease)
+    let s = sw_limb_at(scene, "thigh_" + side, spot, 0.45, 0.45, 1, t)
+    let thx = sw_mix(sw_at(scene, "thigh_" + side, "x", t, 0), s[0], w)
+    let thz = sw_mix(sw_at(scene, "thigh_" + side, "z", t, 0), s[1], w)
+    let shx = sw_mix(sw_at(scene, "shin_" + side, "x", t, 0), s[2], w)
+    let rx = sw_at(scene, "root", "x", t, 0)
+    let rz = sw_at(scene, "root", "z", t, 0)
+    tx = tx.append({t: t, v: thx})
+    tz = tz.append({t: t, v: thz})
+    ty = ty.append({t: t, v: sw_mix(sw_at(scene, "thigh_" + side, "y", t, 0), 0, w)})
+    sx = sx.append({t: t, v: shx})
+    fx = fx.append({t: t, v: sw_mix(sw_at(scene, "foot_" + side, "x", t, 0), 0 - rx - thx - shx, w)})
+    fz = fz.append({t: t, v: sw_mix(sw_at(scene, "foot_" + side, "z", t, 0), 0 - rz - thz, w)})
+  }
+  let top = [
+    sw_track("thigh_" + side, "x", tx), sw_track("thigh_" + side, "y", ty), sw_track("thigh_" + side, "z", tz),
+    sw_track("shin_" + side, "x", sx), sw_track("foot_" + side, "x", fx), sw_track("foot_" + side, "z", fz)
+  ]
+  return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
+}
+
+// The hand on one side reaches `spot` (in the world) from t0 to t1, easing
+// in and out over `ease` seconds; between, it stays on the spot however the
+// body moves.
+fn sw_reach_for(scene: SwScene, side: Text, t0: Number, t1: Number, spot: Number[], ease: Number) -> SwScene {
+  var ax: SwKey[] = []
+  var ay: SwKey[] = []
+  var az: SwKey[] = []
+  var fx: SwKey[] = []
+  for t in sw_times(t0, t1) {
+    let w = sw_weight(t, t0, t1, ease)
+    let s = sw_limb_at(scene, "arm_" + side, spot, 0.31, 0.33, -1, t)
+    ax = ax.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "x", t, 0), s[0], w)})
+    ay = ay.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "y", t, 0), 0, w)})
+    az = az.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "z", t, 0), s[1], w)})
+    fx = fx.append({t: t, v: sw_mix(sw_at(scene, "fore_" + side, "x", t, 0), s[2], w)})
+  }
+  let top = [sw_track("arm_" + side, "x", ax), sw_track("arm_" + side, "y", ay), sw_track("arm_" + side, "z", az), sw_track("fore_" + side, "x", fx)]
+  return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
+}
+
+// ---------------------------------------------------------------- faces
+
+fn sw_face_axes() -> Text[] { return ["blink", "smile", "brow", "open"] }
+
+fn sw_expressions() -> Text[] { return ["calm", "happy", "joy", "surprised", "curious", "determined", "angry", "sad", "asleep"] }
+
+// smile, brow, open and blink for a named expression.
+fn sw_expression(name: Text) -> Number[] {
+  if name == "happy" { return [0.7, 0.2, 0.1, 0] }
+  if name == "joy" { return [1, 0.5, 0.6, 0] }
+  if name == "surprised" { return [0, 1, 0.7, 0] }
+  if name == "curious" { return [0.2, 0.6, 0.05, 0] }
+  if name == "determined" { return [-0.15, -0.6, 0, 0] }
+  if name == "angry" { return [-0.5, -1, 0.15, 0] }
+  if name == "sad" { return [-0.7, 0.35, 0, 0.2] }
+  if name == "asleep" { return [0.1, 0, 0, 1] }
+  return [0, 0, 0, 0]
+}
+
+// Face tracks from a list of moments, each an expression by name. Each one
+// is reached a fifth of a second after its moment, and held to the next.
+fn sw_face(moments: SwBeat[]) -> SwTrack[] {
+  let ms = moments.sort_by("t")
+  var keys: SwKey[][] = [[], [], [], []]
+  var i = 0
+  for m in ms {
+    let v = sw_expression(m.what)
+    let reach = if i == 0 { m.t } else { m.t + 0.2 }
+    var k = 0
+    for axis in ["smile", "brow", "open", "blink"] {
+      if i > 0 {
+        let before = sw_expression(ms[i - 1].what)
+        keys[k] = keys[k].append({t: m.t, v: before[k]})
+      }
+      keys[k] = keys[k].append({t: reach, v: v[k]})
+      k = k + 1
+    }
+    i = i + 1
+  }
+  return [sw_track("head", "smile", keys[0]), sw_track("head", "brow", keys[1]), sw_track("head", "open", keys[2]), sw_track("head", "blink", keys[3])]
+}
+
+// Blinks every few seconds from t0 to t1: shut for a tenth of a second.
+fn sw_blinks(t0: Number, t1: Number, every: Number) -> SwTrack {
+  var keys: SwKey[] = [{t: t0, v: 0}]
+  var t = t0 + every * 0.6
+  var n = 0
+  while t + 0.15 < t1 {
+    keys = keys.concat([{t: t - 0.06, v: 0}, {t: t, v: 1}, {t: t + 0.08, v: 1}, {t: t + 0.15, v: 0}])
+    n = n + 1
+    let gap = if n % 2 == 0 { 1.1 } else { 0.8 }
+    t = t + every * gap
+  }
+  return sw_track("head", "blink", keys)
+}
+
+// Small shots the tests below use.
+fn sw_t_crouch() -> SwScene {
+  let tracks = [sw_track("root", "py", [sw_key(0, 0.95), sw_key(1, 0.7)]), sw_track("root", "pz", [sw_key(0, 0), sw_key(1, 0.1)]), sw_track("root", "x", [sw_key(0, 0), sw_key(1, 20)])]
+  let s = sw_scene("crouch", 1, sw_figure(), tracks, [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  return sw_plant(sw_plant(s, "l", 0, 1, 0), "r", 0, 1, 0)
+}
+
+fn sw_t_gap(a: Number[], b: Number[]) -> Number { return (a[0] - b[0]).abs() + (a[1] - b[1]).abs() + (a[2] - b[2]).abs() }
+
+fn sw_t_reach() -> SwScene {
+  let s = sw_scene("reach", 2, sw_figure(), [sw_track("root", "x", [sw_key(0, 0), sw_key(2, 25)])], [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  return sw_reach_for(s, "r", 0, 2, [-0.3, 1.1, 0.45], 0.3)
+}
+
+test "the angle of a point" {
+  expect (sw_atan2(1, 1) - 45).abs() < 0.0001
+  expect (sw_atan2(1, -1) - 135).abs() < 0.0001
+  expect (sw_atan2(-1, -1) + 135).abs() < 0.0001
+  expect (sw_atan2(0, -1) - 180).abs() < 0.0001
+  expect (sw_atan2(3, 0.2) - 86.18592516570965).abs() < 0.0001
+}
+
+test "a straight-down spot needs no turn, a forward one swings the limb forward" {
+  expect sw_solve_limb([0, -0.9, 0], 0.45, 0.45, 1)[0].abs() < 3
+  expect sw_solve_limb([0, -0.9, 0], 0.45, 0.45, 1)[2].abs() < 6
+  expect (sw_solve_limb([0, 0, 0.6], 0.31, 0.33, -1)[0] + 75).abs() < 15
+  expect sw_solve_limb([0, 0, 0.6], 0.31, 0.33, -1)[2] < -20
+  expect (sw_solve_limb([0.6, 0, 0], 0.31, 0.33, -1)[1] - 90).abs() < 0.5
+}
+
+test "a crouch with a planted foot keeps the ankle on its spot" {
+  expect sw_t_gap(sw_ankle(sw_t_crouch(), "l", 0), sw_ankle(sw_t_crouch(), "l", 1)) < 0.01
+  expect sw_t_gap(sw_ankle(sw_t_crouch(), "l", 0), sw_ankle(sw_t_crouch(), "l", 0.5)) < 0.01
+  expect sw_problems(sw_t_crouch()) == []
+}
+
+test "a hand reaches the spot it is sent to, while the body leans" {
+  expect sw_t_gap(sw_hand(sw_t_reach(), "r", 1), [-0.3, 1.1, 0.45]) < 0.01
+  expect sw_t_gap(sw_hand(sw_t_reach(), "r", 1.5), [-0.3, 1.1, 0.45]) < 0.01
+}
+
+test "faces have names and stay in range" {
+  expect sw_face([{t: 0, what: "calm"}, {t: 1, what: "surprised"}]).length() == 4
+  expect sw_expression("joy")[0] == 1
+  expect sw_blinks(0, 10, 3).keys.length() > 4
+  expect sw_problems(sw_scene("face", 2, sw_figure(), sw_face([{t: 0, what: "calm"}, {t: 1, what: "angry"}]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])) == []
+}

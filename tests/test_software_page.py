@@ -64,6 +64,20 @@ class SoftwarePageTest(unittest.TestCase):
         saved = sp.save_shot("sinking", scene)
         self.assertIn("a foot goes through the floor", saved["problems"])
 
+    def test_a_face_and_a_lantern_save_and_kosika_checks_the_face(self) -> None:
+        scene = sp.open_shot("first_short")["scene"]
+        scene["tracks"].append({"part": "head", "axis": "smile", "keys": [{"t": 1, "v": 0.8}, {"t": 2, "v": -0.4}]})
+        scene["props"].append({"kind": "lantern", "at": [0.3, 0, 0.4], "size": 0.1, "t0": 0, "t1": 3})
+        saved = sp.save_shot("smiling", scene)
+        self.assertEqual(saved["problems"], [])
+        smile = [t for t in saved["scene"]["tracks"] if t["part"] == "head" and t["axis"] == "smile"]
+        self.assertEqual([(k["t"], k["v"]) for k in smile[0]["keys"]], [(1, 0.8), (2, -0.4)])
+        self.assertIn("lantern", [p["kind"] for p in saved["scene"]["props"]])
+        scene["tracks"].append({"part": "chest", "axis": "blink", "keys": [{"t": 1, "v": 2}]})
+        said = sp.save_shot("odd face", scene)["problems"]
+        self.assertIn("chest has a face track blink; only the head has a face", said)
+        self.assertIn("the face's blink goes to 2; keep it from -1 to 1", said)
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]

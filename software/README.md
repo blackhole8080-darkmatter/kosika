@@ -20,6 +20,15 @@ frame. The run and the jump come from the anime library
 [std/software_moves.kos](../kosika/std/software_moves.kos)
 ([examples/software/spark.kos](../examples/software/spark.kos)).*
 
+![Kiran finds a lantern](../docs/images/software/kiran-finds-a-lantern.gif)
+
+*"Kiran finds a lantern", characters: Kiran crouches with both feet planted,
+reaches down for a lantern and lifts it, and the face goes from curious to
+surprised to delighted. Nobody keyed the knees or the reaching arm: Kosika
+worked them out from "keep this foot here" and "put this hand there"
+([std/software_ik.kos](../kosika/std/software_ik.kos),
+[examples/software/lantern.kos](../examples/software/lantern.kos)).*
+
 ## How it fits together
 
 | piece | what it does |
@@ -27,7 +36,9 @@ frame. The run and the jump come from the anime library
 | [`kosika/std/software.kos`](../kosika/std/software.kos) | The scene format: parts on a skeleton, keyed tracks, camera keys, props, beats. Ready-made moves (`sw_walk`, `sw_stop`, `sw_look_up`, `sw_point`) and checks (`sw_problems`: unknown parts, keys outside the shot, impossible joint turns, a foot through the floor). |
 | [`kosika/std/software_moves.kos`](../kosika/std/software_moves.kos) | Moves from the anime library on this figure: `sw_run`, `sw_jump`, `sw_kick`, or any move with `sw_from_move`. Bones are mapped to parts, and the hips are set by the legs so no foot goes through the floor. |
 | [`examples/software/first_short.kos`](../examples/software/first_short.kos) | The first short, as one Kosika file (chalkboard look). |
+| [`kosika/std/software_ik.kos`](../kosika/std/software_ik.kos) | Characters. `sw_plant` keeps a foot on its spot while the body moves, and `sw_reach_for` sends a hand to a point, by working out the two-bone turns of the leg or arm (inverse kinematics). The answer is written as ordinary keys, so the viewport, the editor and the checks read it as before. Faces: `sw_face` turns named expressions (calm, happy, joy, surprised, curious, determined, angry, sad, asleep) into four head tracks (smile, brow, open, blink), and `sw_blinks` adds blinking. |
 | [`examples/software/spark.kos`](../examples/software/spark.kos) | The second short (comic look): a run, a jump, a catch, and an arm laid over the jump with `sw_over`. |
+| [`examples/software/lantern.kos`](../examples/software/lantern.kos) | The third short (comic look): planted feet, a reaching hand, and a face that changes. |
 | [`software/player.html`](player.html) | The viewport. WebGL2, no libraries, works offline. Two looks, chosen by the scene (`sw_with_look`). **Chalkboard** (the default): white ink, silhouettes found every frame, hidden lines removed with a depth pass, faint guide rings. **Comic**: colour bodies in three light bands, halftone dots in the half-shadow and hatching in the deep shadow, a cool rim light, a halftone sky, ink with magenta and cyan passes out of register, speed lines along the body's motion on screen, impact frames (ink on paper with a burst), and a camera shake after them. Both draw the figure on twos (12 poses a second) while the camera moves on ones. Play, scrub, and record a WebM. |
 | [`software/export.mjs`](export.mjs) | Exact frame-by-frame export to MP4 (Node, Playwright, ffmpeg). |
 
@@ -36,6 +47,7 @@ frame. The run and the jump come from the anime library
 ```
 kosika-native run examples/software/first_short.kos --json > software/scene.json
 kosika-native run examples/software/spark.kos --json > software/spark.json
+kosika-native run examples/software/lantern.kos --json > software/lantern.json
 ```
 
 Open `player.html?scene=spark.json` for the second one.
@@ -66,7 +78,9 @@ running its Kosika file, so what you see is what Kosika built.
 - **Camera**: **Free view** lets you drag to orbit, Shift-drag to pan and
   scroll to zoom. **Key camera** keeps that view at the playhead.
 - **Save** writes the shot as a new Kosika file made only from
-  `std/software.kos`, runs it, and keeps it only if it builds. The problems
+  `std/software.kos`, runs it, and keeps it only if it builds.
+- **Faces**: pick the head to get Smile, Brows, Mouth and Blink dials, and an
+  Expression list that keys a whole named face at the playhead. The problems
   shown are Kosika's own (`sw_problems`). The Kosika source is under
   **Kosika code**.
 
@@ -95,6 +109,6 @@ kosika-native run "~/Kosika Software/shots/my_shot.kos" --json
 
 ## Next
 
-Inverse kinematics (feet that plant, hands that reach), the anime library's
-32-joint body and painted faces in the viewport, glTF in and out, and the agent film crew (Writer, Storyboard, Modeller,
+Planting and reaching from the editor (drag a hand to a spot), the anime
+library's 32-joint body in the viewport, glTF in and out, and the agent film crew (Writer, Storyboard, Modeller,
 Rigger, Animator, Critic).
