@@ -1,0 +1,139 @@
+// A whole glass page with a council of agent orbs, described in Kosika.
+//
+//   kosika test examples/motion/site.kos
+//   kosika page examples/motion/site.kos --input examples/motion/site_input.json --out site.html
+//
+// The program does not draw. It builds a page: a hero, some sections, and
+// one section that holds a motion scene - the council of agent orbs.
+// `kosika page` checks the page and writes one web file.
+
+record Shape { id: Text kind: Text x: Number y: Number size: Number color: Text color2: Text orbstyle: Text text: Text }
+record Move { shape: Text what: Text to: Number start: Number seconds: Number ease: Text repeat: Number color: Text }
+record Scene { width: Number height: Number seconds: Number background: Text shapes: Shape[] moves: Move[] }
+record Agent { name: Text role: Text x: Number y: Number size: Number color: Text color2: Text orbstyle: Text tagdy: Number }
+record Line { speaker: Text hearer: Text says: Text }
+record Card { title: Text text: Text }
+record Section { kind: Text heading: Text text: Text items: Card[] scene: Scene }
+record Page { title: Text brand: Text kicker: Text heading: Text sub: Text background: Text ink: Text accent: Text accent2: Text sections: Section[] }
+record Ask { lines: Line[] }
+
+fn orb(a: Agent) -> Shape {
+  return {id: a.name, kind: "orb", x: a.x, y: a.y, size: a.size, color: a.color, color2: a.color2, orbstyle: a.orbstyle, text: ""}
+}
+
+fn name_tag(a: Agent) -> Shape {
+  return {id: f"tag{a.name}", kind: "text", x: a.x, y: a.y + a.size * a.tagdy, size: 19, color: "#b8b0d9", color2: "", orbstyle: "", text: f"{a.name} · {a.role}"}
+}
+
+fn move(shape: Text, what: Text, to: Number, start: Number, seconds: Number) -> Move {
+  return {shape: shape, what: what, to: to, start: start, seconds: seconds, ease: "out", repeat: 1, color: ""}
+}
+
+fn hidden(shape: Text) -> Move {
+  return {shape: shape, what: "fade", to: 0, start: 0, seconds: 0, ease: "linear", repeat: 1, color: ""}
+}
+
+// One beat of the discussion: the speaker swells, the spark carries the
+// work to the hearer, the line is shown and then taken away.
+fn beat(i: Number, line: Line, agents: Agent[], start: Number) -> Move[] {
+  var sx = 0
+  var sy = 0
+  var hx = 0
+  var hy = 0
+  for a in agents {
+    if a.name == line.speaker {
+      sx = a.x
+      sy = a.y
+    }
+    if a.name == line.hearer {
+      hx = a.x
+      hy = a.y
+    }
+  }
+  return [
+    {shape: line.speaker, what: "pulse", to: 0.85, start: start, seconds: 1.2, ease: "both", repeat: 2, color: ""},
+    {shape: line.hearer, what: "pulse", to: 0.4, start: start + 2.0, seconds: 0.9, ease: "both", repeat: 1, color: ""},
+    hidden(f"spark{i}"),
+    move(f"spark{i}", "fade", 1, start + 0.3, 0.15),
+    move(f"spark{i}", "x", hx, start + 0.45, 0.8),
+    move(f"spark{i}", "y", hy, start + 0.45, 0.8),
+    move(f"spark{i}", "fade", 0, start + 1.3, 0.3),
+    hidden(f"line{i}"),
+    move(f"line{i}", "fade", 1, start + 0.25, 0.3),
+    move(f"line{i}", "fade", 0, start + 2.7, 0.4)
+  ]
+}
+
+fn council(lines: Line[]) -> Scene {
+  let agents = [
+    {name: "Scout", role: "researcher", x: 205, y: 215, size: 150, color: "#7c5cff", color2: "#22d3ee", orbstyle: "dots", tagdy: 0.74},
+    {name: "Forge", role: "coder", x: 400, y: 158, size: 138, color: "#3b82f6", color2: "#a5f3fc", orbstyle: "mesh", tagdy: -0.85},
+    {name: "Judge", role: "critic", x: 595, y: 215, size: 138, color: "#ff4d6d", color2: "#ffb86b", orbstyle: "ring", tagdy: 0.74},
+    {name: "Quill", role: "writer", x: 400, y: 316, size: 138, color: "#c084fc", color2: "#ff7ad9", orbstyle: "bloom", tagdy: 0.8}
+  ]
+  var shapes: Shape[] = []
+  var moves: Move[] = []
+  for i in 0 until agents.length() {
+    shapes = shapes.append(orb(agents[i]))
+    shapes = shapes.append(name_tag(agents[i]))
+    moves = moves.append(hidden(agents[i].name))
+    moves = moves.append(move(agents[i].name, "fade", 1, 0.3 + i * 0.25, 0.8))
+    moves = moves.append(hidden(f"tag{agents[i].name}"))
+    moves = moves.append(move(f"tag{agents[i].name}", "fade", 1, 0.7 + i * 0.25, 0.8))
+  }
+  for i in 0 until lines.length() {
+    shapes = shapes.append({id: f"spark{i}", kind: "circle", x: 0, y: 0, size: 12, color: "#ffffff", color2: "", orbstyle: "", text: ""})
+    shapes = shapes.append({id: f"line{i}", kind: "text", x: 400, y: 472, size: 16, color: "#ece7ff", color2: "", orbstyle: "", text: lines[i].says})
+    moves = moves.concat(beat(i, lines[i], agents, 2.2 + i * 3.3))
+  }
+  return {width: 800, height: 500, seconds: 2.2 + lines.length() * 3.3 + 0.8, background: "#05030a", shapes: shapes, moves: moves}
+}
+
+fn empty_scene() -> Scene {
+  return {width: 1, height: 1, seconds: 1, background: "#000000", shapes: [{id: "dot", kind: "circle", x: 0, y: 0, size: 1, color: "#000000", color2: "", orbstyle: "", text: ""}], moves: []}
+}
+
+fn build(ask: Ask) -> Page {
+  let features = [
+    {title: "Describe, don't draw", text: "A page is plain data: a hero, sections, a scene. The runtime turns it into one file."},
+    {title: "Orbs that speak", text: "Each agent is a living sphere. A pulse move swells it while it says its line."},
+    {title: "No script shipped", text: "The motion is SVG's own and the reveals are CSS. Nothing runs but the page."},
+    {title: "Checked before played", text: "A page that cannot play says exactly why, in words, before any file is written."}
+  ]
+  return {
+    title: "Kosika - pages that move",
+    brand: "Kosika",
+    kicker: "described in kosika",
+    heading: "Pages that move, written in Kosika.",
+    sub: "This whole site is one .kos program: the hero, these cards, and the council of agent orbs below. kosika page checked it and wrote this file.",
+    background: "#05030a",
+    ink: "#f4f1ff",
+    accent: "#8ab6ff",
+    accent2: "#e18cff",
+    sections: [
+      {kind: "cards", heading: "What a page can hold", text: "Four small promises.", items: features, scene: empty_scene()},
+      {kind: "scene", heading: "The council, alive", text: "Four agents handing work to each other, described as a scene inside this page.", items: [], scene: council(ask.lines)},
+      {kind: "words", heading: "One file, anywhere", text: "What you are looking at is a single web file with nothing fetched and no script: the orbs are SVG, the glass is CSS, the words are Kosika records.", items: [], scene: empty_scene()}
+    ]
+  }
+}
+
+workflow main(ask: Ask) -> Page {
+  page = build(ask)
+}
+
+test "the page has a hero and three sections, the middle one the council" {
+  a = main({lines: [{speaker: "Scout", hearer: "Forge", says: "hello"}]})
+  expect a.sections.length() == 3
+  expect a.sections[0].kind == "cards"
+  expect a.sections[1].kind == "scene"
+  expect a.sections[2].kind == "words"
+  expect a.sections[0].items.length() == 4
+}
+
+test "the council scene inside the page holds an orb per agent" {
+  a = main({lines: [{speaker: "Scout", hearer: "Forge", says: "hello"}]})
+  expect a.sections[1].scene.shapes.length() == 4 * 2 + 2
+  expect a.sections[1].scene.shapes[0].kind == "orb"
+  expect a.sections[1].scene.moves.length() == 4 * 4 + 10
+}
