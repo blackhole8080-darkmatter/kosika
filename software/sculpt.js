@@ -46,36 +46,65 @@ function cone(a,b,r1,r2){const ba=V.sub(b,a);return {a,b,ba,l2:V.dot(ba,ba),r1,r
 function ell(x,y,z,rx,ry,rz){const k0=Math.hypot(x/rx,y/ry,z/rz),k1=Math.hypot(x/(rx*rx),y/(ry*ry),z/(rz*rz));return k0*(k0-1)/k1}
 function sdBox(x,y,z,bx,by,bz){const qx=Math.abs(x)-bx,qy=Math.abs(y)-by,qz=Math.abs(z)-bz;return Math.hypot(Math.max(qx,0),Math.max(qy,0),Math.max(qz,0))+Math.min(Math.max(qx,Math.max(qy,qz)),0)}
 // the head in its own frame: [distance, material] (1 skin, 5 hair)
+function sdTorus(x,y,z,R,r){const q=Math.hypot(x,z)-R;return Math.hypot(q,y)-r}
+// the head in its own frame: [distance, material] (1 skin, 4 gold, 5 hair).
+// Face structure, haircut, beard, moustache and jewellery are named styles
+// from the character kit (see KIT below).
 function head(x,y,z,war,hairC,look){
+  const F=look.face||{};const ex=Math.abs(x);
   const skull=ell(x,y-.15,z+.012,.086,.103,.1);
-  const jaw=rcone(x,y,z,JAW[war?1:0]);
-  let d=smin(skull,jaw,.045);const ex=Math.abs(x);
-  d=smin(d,rcone(ex,y,z,BROW),.02);
-  d=smin(d,ell(ex-.048,y-.1,z-.06,.028,.02,.024),.025);
-  d=smin(d,rcone(x,y,z,NOSE),.012);
-  d=smin(d,ell(ex-.009,y-.091,z-.103,.009,.007,.008),.008);
+  let d=smin(skull,rcone(x,y,z,JAW[war?1:0]),.045);
+  // jaw: a square jaw grows its corners, a narrow one is pared, a round one softened
+  if(F.jaw==='square')d=smin(d,ell(ex-.052,y-.045,z-.03,.026,.03,.04),.02);
+  if(F.jaw==='narrow')d=smax(d,ex-.062+.25*(.1-y),.02);
+  if(F.jaw==='round')d=smin(d,ell(x,y-.05,z-.03,.07,.05,.055),.03);
+  const brow=F.brow==='heavy'?BROW_H:BROW;
+  d=smin(d,rcone(ex,y,z,brow),.02);
+  const ck=F.cheekbones==='high'?[.05,.108,.062,.03,.017,.022,.018]:[.048,.1,.06,.028,.02,.024,.025];
+  d=smin(d,ell(ex-ck[0],y-ck[1],z-ck[2],ck[3],ck[4],ck[5]),ck[6]);
+  d=smin(d,rcone(x,y,z,NOSES[F.nose]||NOSES.straight),.012);
+  d=smin(d,ell(ex-.009,y-.091,z-.103-(F.nose==='big'?.004:0),.009*(F.nose==='big'?1.3:F.nose==='small'?.8:1),.007,.008),.008);
   d=smin(d,ell(x,y-.058,z-.093,.021,.008,.01),.01);
   d=smin(d,ell(ex-.085,y-.12,z+.008,.012,.026,.017),.008);
   d=Math.max(d,-ell(ex-.036,y-.127,z-.098,.02,.012,.014));
   d=smin(d,ell(x,y-.046,z-.09,.017,.007,.009),.008);
+  // hair: the cap (cut round the face), then the cut's own locks
   const cap=ell(x,y-.16,z+.02,.095,.11,.112);
   const cut=Math.min(ell(x,y-.05,z-.13,.105,.135,.11),sdBox(x,y-.04,z-.1,.12,.06,.1));
   let hr=look.hair==='none'?1e9:Math.max(cap,-cut);
-  // a full beard and moustache, as form (not only paint): the jaw grown
-  // outward, cut away round the lips
-  if(war&&(look.beard==null||look.beard>0)){const b=look.beard==null?1:look.beard;
-    let bd=rcone(x,y,z,JAW[1])-0.004-0.006*b;
+  if(look.hair==='topknot'){hr=smin(hr,ell(x,y-.262,z+.035,.038,.034,.038),.02);hr=smin(hr,sdTorus(x,y-.245,z+.035,.032,.008),.01)}
+  if(look.hair==='braid'){let px=0,py=.15,pz=-.1;for(let i=0;i<7;i++){const ny=.12-i*.045,nz=-.115-i*.004;hr=smin(hr,ell(x-px*0,y-ny,z-nz,.022-.0015*i,.026,.02-.0012*i),.008)}}
+  for(const c of hairC)hr=smin(hr,rcone(x,y,z,c),.025);
+  // facial hair: a beard is the jaw grown outward, cut away round the lips
+  const fh=look.facial_hair;
+  if(fh==='full_beard'||fh==='short_beard'){const g=fh==='full_beard'?.01:.0045;
+    let bd=rcone(x,y,z,JAW[1])-g;
     bd=smax(bd,y-0.098,0.012);bd=smax(bd,-z-0.015,0.015);
     bd=smax(bd,-ell(x,y-0.051,z-0.1,0.02,0.011,0.03),0.006);
-    const mo=rcone(ex,y,z,MOUS)-0.002;
-    hr=smin(hr,Math.min(bd,mo),0.012)}
-  for(const c of hairC)hr=smin(hr,rcone(x,y,z,c),.025);
-  return hr<d?[hr,5]:[d,1];
+    hr=smin(hr,bd,0.012)}
+  if(fh==='goatee'){let g=ell(x,y-.03,z-.078,.024,.03,.022);g=smax(g,-ell(x,y-0.051,z-0.1,0.02,0.011,0.03),0.006);hr=smin(hr,g,.01)}
+  const mo=MOUS[look.moustache];
+  if(mo)for(const c of mo)hr=smin(hr,rcone(ex,y,z,c)-.0015,.006);
+  let m=hr<d?[hr,5]:[d,1];
+  // jewellery in gold
+  const J=look.jewellery||[];let gd=1e9;
+  if(J.includes('earrings'))gd=Math.min(gd,sdTorus(ex-.09,z+.004,y-.082,.011,.0028));
+  if(J.includes('nose_ring'))gd=Math.min(gd,sdTorus(x-.012,z-.1,y-.088,.008,.0018));
+  if(J.includes('headband')||J.includes('crown')){
+    // a band round the head, tilted to sit on the brow in front
+    const yy=y-.19-(z*.25),band=Math.max(Math.abs(yy)-.012,Math.abs(ell(x,0,z+.012,.099,1,.113))-.004);
+    gd=Math.min(gd,band);
+    if(J.includes('crown'))for(let i=-2;i<=2;i++){const a=i*.42,cx=Math.sin(a)*.1,cz=Math.cos(a)*.108-.012;gd=Math.min(gd,rcone(x,y,z,cone([cx,.2+cz*.25,cz],[cx*1.02,.25+cz*.25+(i===0?.02:0),cz*1.02],.012,.002)))}
+  }
+  if(gd<m[0])m=[gd,4];
+  return m;
 }
 const JAW=[cone([0,.11,0],[0,.025,.06],.078,.026),cone([0,.11,0],[0,.025,.06],.078,.03)];
-const BROW=cone([0,.152,.083],[.045,.152,.078],.014,.011);
-const MOUS=cone([0.004,0.066,0.1],[0.03,0.055,0.088],0.008,0.005);
-const NOSE=cone([0,.142,.092],[0,.093,.112],.008,.013);
+const BROW=cone([0,.152,.083],[.045,.152,.078],.014,.011),BROW_H=cone([0,.154,.086],[.047,.153,.08],.018,.014);
+const MOUS={thick:[cone([0.004,0.066,0.1],[0.03,0.055,0.088],0.008,0.005)],thin:[cone([0.004,0.067,0.101],[0.026,0.06,0.092],0.004,0.003)],
+  handlebar:[cone([0.004,0.066,0.1],[0.034,0.06,0.086],0.007,0.005),cone([0.034,0.06,0.086],[0.046,0.074,0.07],0.005,0.003)]};
+const NOSES={straight:cone([0,.142,.092],[0,.093,.112],.008,.013),small:cone([0,.138,.092],[0,.097,.107],.007,.011),
+  big:cone([0,.144,.093],[0,.09,.118],.009,.016),hooked:cone([0,.145,.094],[0,.096,.118],.009,.012)};
 
 // The hero's anatomy, added to the painted body: the muscles a sculptor
 // would carve (traps, collarbones, chest, serratus, obliques, lats, the
@@ -129,17 +158,35 @@ function owners(parts,P,costume,shapes){
 // dial; anything not said keeps the hero's default.
 const SKIN={fair:[.78,.56,.42],wheat:[.7,.47,.33],brown:[.62,.38,.26],dark:[.44,.27,.18],deep:[.34,.2,.14]};
 const CLOTH={red:[.55,.08,.12],saffron:[.85,.42,.08],indigo:[.14,.16,.42],white:[.8,.78,.72],black:[.08,.07,.08],green:[.12,.32,.18],gold:[.75,.55,.18]};
+// The character kit: every choice by name. KIT lists what each slot takes.
+const KIT={jaw:['narrow','square','round'],cheekbones:['low','high'],nose:['small','straight','big','hooked'],brow:['soft','heavy'],
+  hair:['long','short','topknot','braid','none'],facial_hair:['none','stubble','goatee','short_beard','full_beard'],
+  moustache:['none','thin','thick','handlebar'],jewellery:['earrings','necklace','armbands','headband','crown','nose_ring']};
 function words(text){
-  const w=' '+String(text||'').toLowerCase().replace(/[^a-z ]/g,' ')+' ',has=k=>w.includes(' '+k+' ');
-  const L={muscle:.8,bulk:0,beard:1,hair:'long',skin:SKIN.brown,cloth:CLOTH.red,trousers:[.16,.14,.2],hairC:[.08,.05,.06]};
+  const w=' '+String(text||'').toLowerCase().replace(/[^a-z ]/g,' ').replace(/mustache/g,'moustache')+' ',has=k=>w.includes(' '+k+' ');
+  const L={muscle:.8,bulk:0,hair:'long',facial_hair:'full_beard',moustache:'thick',face:{},jewellery:['necklace','armbands'],skin:SKIN.brown,cloth:CLOTH.red,trousers:[.16,.14,.2],hairC:[.08,.05,.06]};
   if(has('broad')||has('mighty')||has('giant')||has('huge')){L.muscle=1.15;L.bulk=1}
   if(has('strong')||has('warrior'))L.muscle=Math.max(L.muscle,.9);
   if(has('lean')||has('slim')||has('young')||has('scout')){L.muscle=.45;L.bulk=-.6}
   if(has('old')||has('elder')||has('grey')||has('gray')){L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
-  if(has('clean')||has('shaven')||has('beardless'))L.beard=0;
-  if(has('stubble')||has('trimmed'))L.beard=.35;
-  if(has('beard')&&!has('beardless')&&!has('clean'))L.beard=has('short')&&!has('hair')?.5:1;
-  if(has('bald'))L.hair='none';else if(w.includes('short hair'))L.hair='short';else if(w.includes('long hair'))L.hair='long';
+  // facial hair
+  if(has('clean')||has('shaven')||has('beardless')){L.facial_hair='none';L.moustache='none'}
+  if(has('stubble'))L.facial_hair='stubble';
+  if(has('goatee'))L.facial_hair='goatee';
+  if(w.includes('short beard')||w.includes('trimmed beard'))L.facial_hair='short_beard';
+  if(w.includes('full beard')||w.includes('long beard'))L.facial_hair='full_beard';
+  if(w.includes('no moustache'))L.moustache='none';else if(has('handlebar'))L.moustache='handlebar';else if(w.includes('thin moustache'))L.moustache='thin';else if(has('moustache'))L.moustache='thick';
+  // hair
+  if(has('bald'))L.hair='none';else if(has('topknot')||has('bun'))L.hair='topknot';else if(has('braid')||has('braided'))L.hair='braid';else if(w.includes('short hair'))L.hair='short';else if(w.includes('long hair'))L.hair='long';
+  // face
+  if(w.includes('square jaw')||w.includes('strong jaw'))L.face.jaw='square';if(w.includes('narrow jaw')||w.includes('thin face'))L.face.jaw='narrow';if(w.includes('round face')||w.includes('round jaw'))L.face.jaw='round';
+  if(w.includes('high cheekbones'))L.face.cheekbones='high';
+  for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
+  if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
+  // jewellery: named pieces are added; "no jewellery" takes all off
+  if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
+  for(const j of ['earrings','necklace','armbands','headband','crown'])if(has(j)||has(j.replace(/s$/,'')))if(!L.jewellery.includes(j))L.jewellery.push(j);
+  if(w.includes('nose ring'))L.jewellery.push('nose_ring');
   for(const k in SKIN)if(has(k)&&(w.includes(k+' skin')||w.includes(k+'-skinned')||w.includes(k+' skinned')))L.skin=SKIN[k];
   for(const k in CLOTH)if(w.includes(k+' cloth')||w.includes(k+' sash')||w.includes(k+' robe')||w.includes(k+' scarf'))L.cloth=CLOTH[k];
   return L;
@@ -153,9 +200,15 @@ function build(parts,opt={}){
   // cloth that streams in the wind is left out: it needs to move on its own
   // (cloth comes in week 4), and frozen it reads as a stiff tube
   const loose=(s,Q)=>{const c=Q.chest.t;return s[0]===2&&(s[1][2]<c[2]-0.07||s[2][2]<c[2]-0.07)};
-  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)).map(grow).concat(anatomy(Q,costume,look));
+  // gold the kit leaves off: the necklace (on the chest, near the neck) and
+  // the arm bands and wrist cuffs (on the arms)
+  const J=look.jewellery||[],local=(m,p)=>{const d=V.sub(p,m.t),r=m.r;return [r[0]*d[0]+r[3]*d[1]+r[6]*d[2],r[1]*d[0]+r[4]*d[1]+r[7]*d[2],r[2]*d[0]+r[5]*d[1]+r[8]*d[2]]};
+  const offGold=(s,Q)=>{if(s[0]!==4)return false;const q=local(Q.chest,s[1]);
+    if(!J.includes('necklace')&&q[1]>0.36&&Math.abs(q[0])<0.12)return true;
+    if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
+  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
-  const hairC=look.hair==='none'?[]:KP.hair(look.hair==='short'?'jacket':'warrior').map(h=>cone(h[0],h[1],h[2],h[3]));
+  const hairC=look.hair==='none'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
   const C=S.map((s,i)=>{const c=cone(s[1],s[2],s[3],s[4]);c.mat=s[0];c.k=s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
@@ -256,5 +309,5 @@ function skin(body,P){
   return out;
 }
 
-window.KosikaSculpt={build,skin,restPose,words};
+window.KosikaSculpt={build,skin,restPose,words,KIT};
 })();

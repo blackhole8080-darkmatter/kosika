@@ -298,7 +298,7 @@ vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
   // the sun or the moon behind: a rim of light round every edge facing it
   float rim=pow(1.-max(dot(n,-rd),0.),2.)*max(dot(n,sunDir)+.35,0.);
   vec3 rimC=night>.5?vec3(.55,.68,1.):vec3(1.,.55,.22);
-  c+=rimC*smoothstep(.12,.38,rim)*(night>.5?.8:1.5)*(mat>3.5&&mat<4.5?1.4:1.);
+  c+=rimC*(epic>.5?smoothstep(.04,.6,rim)*.9:smoothstep(.12,.38,rim))*(night>.5?.8:1.5)*(mat>3.5&&mat<4.5?1.4:1.);
   if(mat>3.5&&mat<4.5){vec3 h=normalize(Lf-rd);c+=vec3(1.,.85,.5)*pow(max(dot(n,h),0.),30.)*.8;}
   if(mat<1.5){c+=vec3(.35,.18,.12)*pow(max(dot(n,normalize(Lf-rd)),0.),18.)*.25;}
   if(mat>4.5&&mat<5.5){float an=atan(hq.x,hq.z);float strand=abs(fract(an*26.+hq.y*10.+n3(hq*60.)*1.4)-.5);float clump=n3(hq*18.);c*=.6+.5*smoothstep(.0,.35,strand)*(.6+.6*clump);c+=vec3(.35,.25,.2)*pow(max(dot(n,normalize(normalize(vec3(.4,.35,1.))-rd)),0.),24.)*.25*clump;c=mix(c,c*.45,smoothstep(.0,.3,oc));}
@@ -552,7 +552,7 @@ window.KosikaPainted=function(gl){
     gl.uniform4f(U('ground'),floor?floor.at[0]:0,floor?floor.at[2]:0,floor?floor.size/2:0,floor?1:0);
     gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);gl.uniform1f(U('rocks'),o.rocks?1:0);
     gl.uniform4f(U('moon'),sunDir[0],sunDir[1],sunDir[2],moon?Math.atan2(moon.size,V.len(V.sub(moon.at,cam.eye))):0);
-    gl.uniform1f(U('epic'),sculpt?1:0);gl.uniform1f(U('beardP'),sculpt?(sculpt.look&&sculpt.look.beard>0?1:0):1);gl.uniform1f(U('zn'),ZN);gl.uniform1f(U('zf'),ZF);gl.uniform1f(U('useSM'),sculpt?1:0);gl.uniformMatrix4fv(U('lightVP'),false,lightVP||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    gl.uniform1f(U('epic'),sculpt?1:0);gl.uniform1f(U('beardP'),sculpt?(sculpt.look&&sculpt.look.facial_hair!=='none'?1:0):1);gl.uniform1f(U('zn'),ZN);gl.uniform1f(U('zf'),ZF);gl.uniform1f(U('useSM'),sculpt?1:0);gl.uniformMatrix4fv(U('lightVP'),false,lightVP||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
     if(sculpt){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smT);gl.activeTexture(gl.TEXTURE0)}gl.uniform1i(U('smT'),2);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     // the sculpted figure, lit like the rest, hidden where the world is in front
