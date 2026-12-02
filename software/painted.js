@@ -121,7 +121,7 @@ uniform mat3 hR; uniform vec3 hC; uniform vec4 faceU; uniform float war;
 uniform vec3 ha[${N_HR}]; uniform vec3 hb[${N_HR}]; uniform vec2 hr[${N_HR}]; uniform int nh;
 uniform vec4 glowP[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 uniform vec3 bodyC; uniform float bodyR; uniform float hasBody;
-uniform vec3 sunDir; uniform float night; uniform vec4 ground; uniform float rings; uniform float skyline; uniform vec4 moon;
+uniform vec3 sunDir; uniform float night; uniform vec4 ground; uniform float rings; uniform float skyline; uniform float rocks; uniform vec4 moon;
 float h1(float n){return fract(sin(n*127.1+311.7)*43758.5453);}
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -213,7 +213,7 @@ vec3 sky(vec3 rd){
   }
   return c;
 }
-// far fort walls and towers in haze, and floating rock (dusk) or a city of
+// far fort walls and towers in haze, floating rock (dusk, only with o.rocks) or a city of
 // lit windows (night)
 vec3 farland(vec3 ro,vec3 rd,vec3 c){
   if(skyline<.5)return c;
@@ -238,7 +238,7 @@ vec3 farland(vec3 ro,vec3 rd,vec3 c){
       return mix(rock,c,.45+fade*.35);
     }
   }
-  if(night<.5)for(int k=0;k<3;k++){
+  if(night<.5&&rocks>.5)for(int k=0;k<3;k++){
     vec3 cen=vec3(k==0?-9.:(k==1?7.:-3.),k==0?6.:(k==1?9.:12.),k==0?-30.:(k==1?-45.:-70.));
     float s=(ro.z-cen.z)/max(-rd.z,1e-3);vec3 p=ro+rd*s;
     vec2 d=(p.xy-cen.xy)/vec2(k==0?2.4:(k==1?3.:2.),1.);
@@ -482,7 +482,7 @@ window.KosikaPainted=function(gl){
     gl.uniform4fv(U('glowP'),GP);gl.uniform3fv(U('glowC'),GC);gl.uniform1i(U('ng'),glows.length);
     gl.uniform3fv(U('sunDir'),sunDir);gl.uniform1f(U('night'),night);
     gl.uniform4f(U('ground'),floor?floor.at[0]:0,floor?floor.at[2]:0,floor?floor.size/2:0,floor?1:0);
-    gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);
+    gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);gl.uniform1f(U('rocks'),o.rocks?1:0);
     gl.uniform4f(U('moon'),sunDir[0],sunDir[1],sunDir[2],moon?Math.atan2(moon.size,V.len(V.sub(moon.at,cam.eye))):0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     // to the screen: the painterly pass
