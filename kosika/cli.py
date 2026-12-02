@@ -1546,6 +1546,14 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = subparsers.add_parser("run")
     run_parser.add_argument("source", type=Path)
     run_parser.add_argument(
+        "--json",
+        action="store_true",
+        help=(
+            "Print only the answer, as JSON; where the trace went is said on "
+            "the error output."
+        ),
+    )
+    run_parser.add_argument(
         "--require-qualified",
         action="store_true",
         help=(
@@ -5826,8 +5834,15 @@ def main() -> int:
         # approvals' ledger stays, so an approval is never used twice.
         Path(args.journal).unlink(missing_ok=True)
         Path(str(args.journal) + ".lock.sqlite").unlink(missing_ok=True)
-    print(run_result)
-    print(f"Trace: {args.trace}")
+    # With --json the answer is the only thing on the output, as JSON, for a
+    # program or agent that reads it; the rest goes to the error output, as
+    # the Go engine does.
+    said = sys.stderr if args.json else sys.stdout
+    if args.json:
+        print(json.dumps(run_result))
+    else:
+        print(run_result)
+    print(f"Trace: {args.trace}", file=said)
     census = lesson_census(args.trace)
     if census is not None:
         print(
@@ -5840,7 +5855,8 @@ def main() -> int:
                 + ", ".join(f"{k}={v}" for k, v in sorted(census["how"].items()))
                 if census["how"]
                 else ""
-            )
+            ),
+            file=said,
         )
     return 0
 
