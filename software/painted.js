@@ -407,7 +407,10 @@ void main(){
 }`;
 
 window.KosikaPainted=function(gl){
-  gl.getExtension('EXT_color_buffer_float');
+  // Float targets keep depth and light precise. Without EXT_color_buffer_float
+  // (some phones and older GPUs) it falls back to 8-bit targets: coarser
+  // contours, but the frame still draws.
+  let float=!!gl.getExtension('EXT_color_buffer_float');
   function sh(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
   function prog(fs){const p=gl.createProgram();gl.attachShader(p,sh(VS,gl.VERTEX_SHADER));gl.attachShader(p,sh(fs,gl.FRAGMENT_SHADER));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
   const P1=prog(FS1),P2=prog(FS2);
@@ -415,8 +418,10 @@ window.KosikaPainted=function(gl){
   const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindVertexArray(null);
   let fb=null,cT,iT,W=0,H=0;
-  function tex(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t}
-  function targets(w,h){if(w===W&&h===H)return;if(fb){gl.deleteFramebuffer(fb);gl.deleteTexture(cT);gl.deleteTexture(iT)}W=w;H=h;cT=tex(w,h);iT=tex(w,h);fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,cT,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,iT,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+  function tex(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);if(float)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t}
+  function targets(w,h){if(w===W&&h===H)return;if(fb){gl.deleteFramebuffer(fb);gl.deleteTexture(cT);gl.deleteTexture(iT)}W=w;H=h;cT=tex(w,h);iT=tex(w,h);fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,cT,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,iT,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+    const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(!ok){if(float){float=false;W=H=0;return targets(w,h)}throw new Error('this GPU cannot draw the painted look')}}
   // o: {P, scale (render inside at this fraction of W x H; the brush pass fills the screen), cam:{eye,look,fov,roll}, t, W, H, props, glows:[{at,r,color}], face:[smile,brow,open,blink], costume, rings, scarf:{go}}
   function draw(o){
     const ow=o.W,oh=o.H,sc=o.scale||1,w=Math.max(16,Math.round(ow*sc)),h=Math.max(16,Math.round(oh*sc)),P=o.P,t=o.t,cam=o.cam,costume=o.costume||'jacket',props=o.props||[];

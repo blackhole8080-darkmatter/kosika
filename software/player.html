@@ -351,7 +351,7 @@ let camNow=null;
 // drawn as a lit, brush-painted film still. Glows (a lantern, a spark, a
 // comet) are its lights. While playing it renders smaller, then the brush
 // pass scales it up; a still or an exported frame is full size.
-let painter=null;
+let painter=null, paintedFailed='';
 function drawPainted(t,tp,P,cam,props,W,H){
   if(!painter) painter=window.KosikaPainted(gl);
   const glows=[],active=props.filter(p=>t>=p.t0&&(t<=p.t1||p.kind==='spark'||p.kind==='lantern'));
@@ -384,8 +384,9 @@ function drawFrame(t){
   const tp=Math.floor(t*12+1e-6)/12; // the figure is drawn on twos (12 poses a second); the camera moves on ones
   const P=pose(tp);
   window.__last={vp,P,W,H,cam};
-  if(scene.look==='painted'&&!impact&&window.KosikaPainted){
-    drawPainted(t,tp,P,cam,props,W,H);
+  if(scene.look==='painted'&&!impact&&window.KosikaPainted&&!paintedFailed){
+    // if this GPU cannot draw the painted look, say so once and draw the chalkboard instead
+    try{drawPainted(t,tp,P,cam,props,W,H)}catch(e){paintedFailed=String(e.message||e);document.getElementById('problems').textContent='Painted look unavailable here ('+paintedFailed+'); showing the chalkboard look.';return drawFrame(t)}
     let beat=''; for(const b of scene.beats||[]) if(b.t<=t) beat=b.what;
     document.getElementById('beat').textContent=beat;
     return {segments:0,triangles:0,painted:true};
