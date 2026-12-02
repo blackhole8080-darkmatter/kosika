@@ -2646,6 +2646,31 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._json(200, app.scene(agent_id, body["inputs"]))
                     else:
                         raise AppError("Send inputs to run, or a scene to draw")
+                elif method == "GET" and url.path == "/api/software/shots":
+                    # Kosika Software: the shots the editor can open.
+                    from .software_page import shots
+
+                    self._json(200, shots())
+                elif method == "GET" and url.path == "/api/software/player":
+                    from .software_page import player
+
+                    self._json(200, {"page": player().decode("utf-8")})
+                elif method == "GET" and url.path == "/api/software/shot":
+                    from .software_page import SoftwareError, open_shot
+
+                    try:
+                        self._json(200, open_shot((query.get("name") or [""])[0]))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path == "/api/software/save":
+                    # A shot is a few thousand keys: more than an ordinary ask.
+                    from .software_page import SoftwareError, save_shot
+
+                    body = self._body(4 * 1024 * 1024)
+                    try:
+                        self._json(200, save_shot(str(body.get("name", "")), body.get("scene")))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
                 elif method == "POST" and url.path == "/api/design":
                     # Kosika Designs: the same front door Chat and the agents use.
                     from .designs import DesignsError, design

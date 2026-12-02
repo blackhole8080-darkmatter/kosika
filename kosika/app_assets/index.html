@@ -1260,6 +1260,7 @@ pre.diff .hunk { color: var(--faint); }
 <template id="icon-ai"><svg viewBox="0 0 24 24"><path d="M12 3l1.800 4.700L18.500 9.500l-4.700 1.800L12 16l-1.800-4.700L5.500 9.500l4.700-1.800z"/><path d="M18 15l.9 2.100 2.100.9-2.100.9L18 21l-.9-2.100-2.100-.9 2.100-.9z"/></svg></template>
 <template id="icon-brain"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.400"/><circle cx="5" cy="6" r="1.600"/><circle cx="19" cy="6" r="1.600"/><circle cx="5" cy="18" r="1.600"/><circle cx="19" cy="18" r="1.600"/><path d="M6.300 7.100l3.900 3.300M17.700 7.100l-3.900 3.300M6.300 16.900l3.900-3.300M17.700 16.900l-3.900-3.300M6.600 6h10.800" fill="none" stroke="currentColor" stroke-width="1.300"/></svg></template>
 <template id="icon-designs"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.300-.3-.4-.5-.8-.5-1.300 0-1.100.9-2 2-2h2.400A4.600 4.600 0 0 0 22 9.800C22 6 17.500 3 12 3z"/><circle cx="7.500" cy="11" r="1.200"/><circle cx="10.500" cy="7" r="1.200"/><circle cx="15.500" cy="7.500" r="1.200"/></svg></template>
+<template id="icon-software"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.5v6.5M12 9.5l-4 3M12 9.5l4-2.5M12 14l-3 6M12 14l3 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 21h18" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></template>
 <template id="icon-mayaos"><svg viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M8 15V9.5l4 3 4-3V15"/></svg></template>
 <template id="icon-services"><svg viewBox="0 0 24 24"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M4.2 7.5l2.6 1.5"/><path d="M17.2 15l2.6 1.5"/><path d="M4.2 16.5l2.6-1.5"/><path d="M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="4"/></svg></template>
 <template id="icon-coders"><svg viewBox="0 0 24 24"><circle cx="6" cy="9" r="2.5"/><circle cx="12" cy="7" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M2.5 18c.6-2.6 2-4 3.5-4s2.9 1.4 3.5 4"/><path d="M8.5 16c.6-2.6 2-4 3.5-4s2.9 1.4 3.5 4"/><path d="M14.5 18c.6-2.6 2-4 3.5-4s2.9 1.4 3.5 4"/></svg></template>
@@ -1473,7 +1474,7 @@ new MutationObserver(() => {
 }).observe(main, {childList: true});
 function drawRail(active) {
   const on = sectionOf(active);
-  const top = [["home", "Home"], ["assistant", "Kosi"], ["coders", "Coders"], ["ai", "Kosika AI"], ["study", "Study"], ["designs", "Designs"], ["brain", "Brain"]];
+  const top = [["home", "Home"], ["assistant", "Kosi"], ["coders", "Coders"], ["ai", "Kosika AI"], ["study", "Study"], ["designs", "Designs"], ["software", "Software"], ["brain", "Brain"]];
   const bottom = [["agents", "Agents"], ["settings", "Settings"]];
   const item = ([key, label]) => h("div", {class: "nav" + (key === on ? " on" : ""), title: label, onclick: () => go(key === "settings" ? "models" : key)}, icon(key), h("span", null, label));
   document.getElementById("nav").replaceChildren(...top.map(item), h("div", {class: "nav-gap"}), ...bottom.map(item));
@@ -1514,6 +1515,7 @@ async function route() {
     else if (active === "tools") await showTools();
     else if (active === "skills") await showSkills();
     else if (active === "designs") showDesigns();
+    else if (active === "software") await showSoftware(id);
     else if (active === "ai") await showAI();
     else if (active === "study") showStudy();
     else if (active === "brain") await showBrain();
@@ -2335,6 +2337,20 @@ async function openMaya() {
 // and the agents use (std/designs.kos). The answer's
 // embed is shown in a frame of its own, so its script runs and its colours
 // stay inside it.
+// Kosika Software: the 3D animation editor. The viewport page itself
+// (software/player.html) runs in a frame and talks to Studio with this page's
+// token: it opens a shot by running its Kosika file, and saves by writing a
+// new Kosika file that Studio runs and checks before keeping it.
+async function showSoftware(shot) {
+  const got = await api("/api/software/player");
+  const frame = h("iframe", {title: "Kosika Software editor", style: "width:100%;height:max(760px,calc(100vh - 150px));border:0;border-radius:14px;background:#07080c"});
+  const setup = "<script>window.KS_EDIT=" + JSON.stringify({token, shot: shot || "spark"}).replace(/</g, "\\u003c") + "<\/script>";
+  frame.srcdoc = got.page.replace("<script id=\"scene\"", setup + "<script id=\"scene\"");
+  main.replaceChildren(titled("Software"),
+    h("p", {class: "lead"}, "Pose the figure, frame the camera and set keys on the timeline. Save writes the shot as a Kosika file and Kosika checks it; your shots are kept in your Kosika Software folder."),
+    frame);
+}
+
 function showDesigns() {
   const ask = h("input", {type: "text", placeholder: "how does a rainbow form, compare solar and wind power, a calm background about the sea…", style: "flex:1;min-width:220px"});
   const kind = h("select", null, [["", "Kosika chooses"], ["diagram", "Diagram"], ["illustration", "Illustration"], ["art", "Moving art"]].map(([value, label]) => h("option", {value}, label)));

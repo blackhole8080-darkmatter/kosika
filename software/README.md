@@ -49,6 +49,35 @@ page. **Record video** saves a WebM. For an MP4 with every frame exact:
 node software/export.mjs software/scene.json kiran.mp4 1920 1080
 ```
 
+## Edit a shot in Studio
+
+Open Studio and choose **Software** in the menu. The editor opens a shot by
+running its Kosika file, so what you see is what Kosika built.
+
+- **Pick a part** by clicking it in the viewport or choosing it in the list.
+  The dials turn it: Bend, Twist and Lean. The root also has Place dials that
+  move the whole body.
+- **Autokey**: moving a dial sets a key at the playhead (snapped to 1/12 s).
+  `K` keys every axis of the part, `Delete` removes its key, `Ctrl+Z` undoes,
+  and the arrow keys step a frame.
+- **Timeline**: amber diamonds are the selected part's keys, blue squares are
+  camera keys, and beats are written along the top. Click or drag to move the
+  playhead.
+- **Camera**: **Free view** lets you drag to orbit, Shift-drag to pan and
+  scroll to zoom. **Key camera** keeps that view at the playhead.
+- **Save** writes the shot as a new Kosika file made only from
+  `std/software.kos`, runs it, and keeps it only if it builds. The problems
+  shown are Kosika's own (`sw_problems`). The Kosika source is under
+  **Kosika code**.
+
+The examples are read only. Your shots are saved in
+`~/Kosika Software/shots` (or the folder named by `KOSIKA_SOFTWARE_HOME`),
+and each one runs on its own:
+
+```
+kosika-native run "~/Kosika Software/shots/my_shot.kos" --json
+```
+
 ## Measured (2026-12-01)
 
 - Kosika writes the whole shot (16 tracks, 726 keys, all checks) in about 0.8 s
@@ -67,6 +96,5 @@ node software/export.mjs software/scene.json kiran.mp4 1920 1080
 ## Next
 
 Inverse kinematics (feet that plant, hands that reach), the anime library's
-32-joint body and painted faces in the viewport, glTF in and out, a timeline
-editor in Studio, and the agent film crew (Writer, Storyboard, Modeller,
+32-joint body and painted faces in the viewport, glTF in and out, and the agent film crew (Writer, Storyboard, Modeller,
 Rigger, Animator, Critic).
