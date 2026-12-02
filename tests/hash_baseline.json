@@ -579,9 +579,17 @@
   "e78c0a17ed23d651be4f293cbfb7284178c00e4af19b7ec9cba49cd29f2a467e",
   "45ba5367f26baa0790bdbc76b2f149eaf3574e90de8d89e96f87f4dd29cb8391"
  ],
+ "kosika/std/designs_bio.kos": [
+  "559c12ebbfb311bd974dfce37a1e732d739db5d3bec5366b4bf31e946df60e26",
+  "fbd89e0737291ea7411a300b9af60ca357ff1ca03658fd950b0bf1d39252d96d"
+ ],
  "kosika/std/designs_brain.kos": [
   "607c1f02a498f17c69f2a060c6b86356b9dcbd944d5b9d6ba97d2decfa22a428",
   "00cfff3772fafb59b94e6f85e310edae92d2a7dfe80c5aeb34ed4b0f223dd72a"
+ ],
+ "kosika/std/designs_deep.kos": [
+  "040931f7441a8aed6d08bbff8844f1292456dde40cae7fa437319159b2a3e4b4",
+  "ec04cf77321f884c73744ce3e7352f16981010d7feed1226b4b338b0387c1f62"
  ],
  "kosika/std/designs_draw.kos": [
   "e80e8106ee762309fff093ae238de30149bb1e15c1d8e182baab10010764a0da",
@@ -595,6 +603,10 @@
   "f50c5e6a9657b2c96cf22100c1fda6a9491bd139b92e83f1319b1d2ff163d52e",
   "a0c7737d7f0c4b420b1809d0040f6e7dbe49aacb8c71b41d9c81f5e611b7c801"
  ],
+ "kosika/std/designs_life.kos": [
+  "3bca3779ec1be066a7595db2a8f1a96eec0e73dc1fa20575fc3146ff7f8024bc",
+  "af808f8cce4d2e57ffda29a01534aa49119a55ea0b8f43b58792820d71d1e946"
+ ],
  "kosika/std/designs_line.kos": [
   "b639e7694af8bff64e8fd6fde2e7a0ca93fe0bfbc70c94c6fa11f75cf7c96fd4",
   "a3461e57c45b80a0e981e51a86f9a80ebf70ec9774b2a9b8001cfc1313baddc5"
@@ -606,6 +618,10 @@
  "kosika/std/designs_motion.kos": [
   "36686eecbee25a5cb6a78498918eda240939ff4828dca0711cd8d3dbd9c80847",
   "4b5818c2ff571ed7c70a728b04397f06f8943ba7e764660b62574c2ff1e21f6c"
+ ],
+ "kosika/std/designs_moving.kos": [
+  "e307fc06f10253f25e498aac6871633ef4d6b10e0f7fea4614cbaaf74fcbb5b4",
+  "c4bc2539cf20839095aa4a672533cf32bcdf80781496e7713f6b24c7f2924121"
  ],
  "kosika/std/designs_network.kos": [
   "5e895605401d3f3219b18a38361effddaf9840ed6650e7ff110541f47ca95720",
@@ -623,6 +639,14 @@
   "dda3ed52cab0c1c5a3f7a48cb3e04d07ff51d55f0f0f422dd41a5340e06cd46c",
   "8349cc232b3a14708b8172845cece1139717c59942c5989f30943178a0eeb11e"
  ],
+ "kosika/std/designs_part5.kos": [
+  "3cad14f3d135f94043e7703af8c0c0974aa04f2086b6419aca04b3c97a0370cb",
+  "34fbb4fed5f9540d612bb82a5bc7e9c55c7bb905a5465bc9e0418cfca2347d96"
+ ],
+ "kosika/std/designs_part6.kos": [
+  "859fbbe5a3bfad437fbfabd212f975ea08bd9a552734e6c0197409a025b5f69d",
+  "5147173de4b928e3ecd88016b15cf6238feb4acc082fc8b7b060638a0ccd174c"
+ ],
  "kosika/std/designs_plot.kos": [
   "6875beff2168fca495384e41ff5920ca7d7b250f009446c390be34225eeb3ef1",
   "63248bb57aaa45acca28c0732e632d7c8c8b338bf5ab03d5babf95ac0008250a"
@@ -634,6 +658,10 @@
  "kosika/std/designs_scene.kos": [
   "3252b9e70a63f84925991ebae80007c5fcb65543694a1243563bc907f0a9f6c4",
   "ecac23a54cd1186c26a837aa1247034c19e043be2e5d91085d8fb018aacc1a12"
+ ],
+ "kosika/std/designs_science.kos": [
+  "a03c4e90e0aa6e94751f5a883303808bf6491d34f982331857d7539d1a32d3e1",
+  "f91e6b0405d1a44258c2533d601481945470f348771c6df3eb8170fceb0d99e0"
  ],
  "kosika/std/designs_swarm.kos": [
   "24cea66029b5199b6773e031977b0cad88c597d277f96bc9b9b62e6c62d48e5e",
