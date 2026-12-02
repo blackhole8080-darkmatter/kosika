@@ -174,7 +174,7 @@ footer{{padding:30px 0 80px;text-align:center;color:var(--soft);font-size:14px;p
 @supports (animation-timeline: view()){{
 .rev{{animation:rise .9s cubic-bezier(.16,1,.3,1) both;animation-timeline:view();animation-range:entry 0% entry 60%}}
 }}
-@media (prefers-reduced-motion: reduce){{.rev,.sky{{animation:none}}}}
+@media (prefers-reduced-motion: reduce){{.rev,.sky{{animation:none}}.rev{{opacity:1;transform:none}}}}
 """
 
 

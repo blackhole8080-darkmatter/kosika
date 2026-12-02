@@ -63,6 +63,13 @@ class PageTests(unittest.TestCase):
         self.assertIn("<svg", html)
         self.assertIn("The first card.", html)
 
+    def test_reduced_motion_still_shows_every_section(self) -> None:
+        # A reader who turns motion off must still see the words: the reveal
+        # starts hidden, so switching its animation off must also unhide it.
+        html = to_html(copy.deepcopy(PAGE))
+        reduced = html.split("prefers-reduced-motion: reduce", 1)[1]
+        self.assertIn(".rev{opacity:1;transform:none}", reduced)
+
     def test_a_page_needs_a_heading(self) -> None:
         page = copy.deepcopy(PAGE)
         page["heading"] = ""
