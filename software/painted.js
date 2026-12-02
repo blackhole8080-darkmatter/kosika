@@ -339,18 +339,18 @@ void main(){
     }
   }
   // the energy rings: thin ribbons of cyan fire round the body
-  if(rings>.5)for(int k=0;k<3;k++){
+  if(rings>.01)for(int k=0;k<3;k++){
     float y0=bodyC.y-.25+float(k)*.26;
     float s=(y0-ro.y)/rd.y;
     if(s>0.&&(mat==0.||s<t)){
       vec3 q=ro+rd*s;vec2 d=q.xz-bodyC.xz;float r=length(d);float an=atan(d.y,d.x);
-      float wob=.75+.07*sin(an*3.+time*2.+float(k)*2.)+.05*fbm(vec2(an*4.,time+float(k)));
+      float wob=(.3+.45*rings)+.07*sin(an*3.+time*2.+float(k)*2.)+.05*fbm(vec2(an*4.,time+float(k)));
       float dr=abs(r-wob-.04*sin(an*5.+float(k)));
       float core=exp(-dr*dr*9000.),glow=exp(-dr*dr*300.);
       float flick=.35+.65*smoothstep(.25,.6,fbm(vec2(an*5.-time*3.,float(k)*5.)));
       float fade=smoothstep(-3.14,3.14,mod(an+time+float(k)*2.1,6.283)-3.14);
       vec3 ec=mix(vec3(.1,.95,.8),vec3(.35,.75,1.),.5+.5*sin(an*2.));
-      c+=(ec*glow*.35+vec3(.85,1.,1.)*core*1.2)*flick*fade;
+      c+=(ec*glow*.35+vec3(.85,1.,1.)*core*1.2)*flick*fade*rings;
     }
   }
   col=vec4(c,1.);
@@ -457,7 +457,7 @@ window.KosikaPainted=function(gl){
     gl.uniform4fv(U('glowP'),GP);gl.uniform3fv(U('glowC'),GC);gl.uniform1i(U('ng'),glows.length);
     gl.uniform3fv(U('sunDir'),sunDir);gl.uniform1f(U('night'),night);
     gl.uniform4f(U('ground'),floor?floor.at[0]:0,floor?floor.at[2]:0,floor?floor.size/2:0,floor?1:0);
-    gl.uniform1f(U('rings'),o.rings?1:0);gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);
+    gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);
     gl.uniform4f(U('moon'),sunDir[0],sunDir[1],sunDir[2],moon?Math.atan2(moon.size,V.len(V.sub(moon.at,cam.eye))):0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     // to the screen: the painterly pass
