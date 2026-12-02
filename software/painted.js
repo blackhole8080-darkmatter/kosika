@@ -121,7 +121,7 @@ uniform mat3 hR; uniform vec3 hC; uniform vec4 faceU; uniform float war;
 uniform vec3 ha[${N_HR}]; uniform vec3 hb[${N_HR}]; uniform vec2 hr[${N_HR}]; uniform int nh;
 uniform vec4 glowP[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 uniform vec3 bodyC; uniform float bodyR; uniform float hasBody;
-uniform float zn; uniform float zf; uniform sampler2D smT; uniform mat4 lightVP; uniform float useSM;
+uniform float epic; uniform float zn; uniform float zf; uniform sampler2D smT; uniform mat4 lightVP; uniform float useSM;
 uniform vec3 sunDir; uniform float night; uniform vec4 ground; uniform float rings; uniform float skyline; uniform float rocks; uniform vec4 moon;
 float h1(float n){return fract(sin(n*127.1+311.7)*43758.5453);}
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -254,7 +254,7 @@ vec3 glowLight(vec3 p,vec3 n,vec3 base,out float oc){
   vec3 c=vec3(0);oc=0.;
   for(int i=0;i<${N_GL};i++){if(i>=ng)break;vec3 Lo=glowP[i].xyz-p;float d=length(Lo);Lo/=d;
     float k=max(dot(n,Lo),0.)/(1.+d*d*3.);oc=max(oc,k);
-    float soft=smoothstep(0.,.45,k)*.75+k*.9;vec3 lc=mix(glowC[i],vec3(dot(glowC[i],vec3(.33))),skinT*.22)*(1.-.18*skinT);
+    float soft=smoothstep(0.,.45,k)*.75+k*.9;vec3 lc=mix(glowC[i],vec3(dot(glowC[i],vec3(.33))),min(skinT*.22,.6))*(1.-.18*min(skinT,1.));
     c+=base*lc*soft*1.6+lc*.1*smoothstep(.3,.6,k);}
   return c;
 }
@@ -282,7 +282,18 @@ vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
   float ao=aoBake>=0.?aoBake:clamp(.45+map(p+n*.06).x*9.,0.,1.);
   vec3 shadowC=night>.5?vec3(.05,.07,.16):vec3(.07,.1,.16), litC=night>.5?vec3(.2,.24,.4):vec3(.45,.32,.34);
   vec3 c=base*mix(shadowC,litC,smoothstep(.2,1.,wrap))*ao;
-  skinT=mat<1.5?1.:0.;float oc;c+=glowLight(p,n,base,oc);skinT=0.;
+  if(epic>.5){
+    // the sculpted look: a film key light from the front side with a soft
+    // terminator, light bleeding warm under the skin at that edge, a cool
+    // bounce from the sky below the chin, and a sheen at grazing angles
+    vec3 Lk=normalize(vec3(.55,.5,.75));float kd=dot(n,Lk);
+    vec3 keyC=night>.5?vec3(.35,.42,.7):vec3(1.,.66,.42);
+    c+=base*keyC*smoothstep(-.05,.45,kd)*(night>.5?.55:.85)*ao;
+    if(mat<1.5){c+=base*vec3(.9,.25,.12)*smoothstep(-.25,.05,kd)*smoothstep(.35,.0,kd)*.35*ao;
+      c+=vec3(1.,.75,.6)*pow(max(dot(n,normalize(Lk-rd)),0.),40.)*.18*ao;}
+    c+=base*(night>.5?vec3(.1,.12,.25):vec3(.12,.12,.2))*max(-n.y,0.)*.6;
+  }
+  skinT=mat<1.5?(epic>.5?2.2:1.):0.;float oc;c+=glowLight(p,n,base,oc);skinT=0.;
   // the sun or the moon behind: a rim of light round every edge facing it
   float rim=pow(1.-max(dot(n,-rd),0.),2.)*max(dot(n,sunDir)+.35,0.);
   vec3 rimC=night>.5?vec3(.55,.68,1.):vec3(1.,.55,.22);
@@ -539,7 +550,7 @@ window.KosikaPainted=function(gl){
     gl.uniform4f(U('ground'),floor?floor.at[0]:0,floor?floor.at[2]:0,floor?floor.size/2:0,floor?1:0);
     gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);gl.uniform1f(U('rocks'),o.rocks?1:0);
     gl.uniform4f(U('moon'),sunDir[0],sunDir[1],sunDir[2],moon?Math.atan2(moon.size,V.len(V.sub(moon.at,cam.eye))):0);
-    gl.uniform1f(U('zn'),ZN);gl.uniform1f(U('zf'),ZF);gl.uniform1f(U('useSM'),sculpt?1:0);gl.uniformMatrix4fv(U('lightVP'),false,lightVP||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    gl.uniform1f(U('epic'),sculpt?1:0);gl.uniform1f(U('zn'),ZN);gl.uniform1f(U('zf'),ZF);gl.uniform1f(U('useSM'),sculpt?1:0);gl.uniformMatrix4fv(U('lightVP'),false,lightVP||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
     if(sculpt){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smT);gl.activeTexture(gl.TEXTURE0)}gl.uniform1i(U('smT'),2);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     // the sculpted figure, lit like the rest, hidden where the world is in front
