@@ -32,7 +32,7 @@ kosika test examples/motion/logo.kos
 ```kosika
 record Shape {
   id: Text        // Unique identifier
-  kind: Text      // "circle", "square", "ring", "text"
+  kind: Text      // "circle", "square", "ring", "text", "orb"
   x: Number       // X position
   y: Number       // Y position
   size: Number    // Size (radius, width, font size)
@@ -41,12 +41,31 @@ record Shape {
 }
 ```
 
+An orb adds two fields of its own:
+
+```kosika
+  color2: Text    // Second gradient colour (defaults to color)
+  orbstyle: Text  // "dots", "ring", "mesh", "core" or "bloom" (default "dots")
+```
+
+An orb is a living particle sphere, drawn the SVG way: tilted dotted rings
+that orbit at their own speeds over a soft glow, with no script in the page.
+The styles:
+
+- `dots` - a full shell of orbiting particles, like a planet of sparks
+- `ring` - a dim shell with a bright band on the silhouette and a fuzzy halo
+- `mesh` - a wireframe globe of latitude and longitude lines, slowly turning
+- `core` - a particle shell with a flame of light pulsing inside
+- `bloom` - a dense glitter sphere with a soft bright rim
+
+Orbs keep their own colours: a `color` move does not recolour them.
+
 ### Move Record
 
 ```kosika
 record Move {
   shape: Text     // Shape ID to animate
-  what: Text      // Property to animate: "x", "y", "size", "fade", "turn", "color"
+  what: Text      // Property to animate: "x", "y", "size", "fade", "turn", "color", "pulse"
   to: Number      // Target value
   start: Number   // Start time in seconds
   seconds: Number // Duration in seconds
@@ -67,6 +86,16 @@ record Scene {
   shapes: Shape[]    // All shapes in the scene
   moves: Move[]      // All moves to animate
 }
+```
+
+## Example: A Council of Agent Orbs
+
+`examples/motion/council.kos` places four orbs - one per agent - that take
+turns to speak: the speaker swells with a `pulse` move, a spark travels to
+the agent it hands work to, and the line being said fades in underneath.
+
+```bash
+kosika motion examples/motion/council.kos --input examples/motion/council_input.json --out council.html
 ```
 
 ## Example: Logo Animation
@@ -124,6 +153,7 @@ fn flash(shape: Text, color: Text, start: Number) -> Move {
 
 ### Transform
 - `turn` - rotation in degrees
+- `pulse` - swell by a strength from 0 to 1 and settle (orbs only; no keys)
 
 ## Easing Functions
 

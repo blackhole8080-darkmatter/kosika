@@ -11,10 +11,13 @@ its records as it likes; only the fields matter.
 
     scene:  width, height, seconds, background, shapes, moves
     shape:  id, kind, x, y, size, color, text
-            kind is circle, square, ring or text
+            kind is circle, square, ring, text or orb
+            an orb also takes color2 and orbstyle:
+            orbstyle is dots, ring, mesh, core or bloom
     move:   shape, what, to, start, seconds, ease
             and, if wanted, repeat and color
-            what is x, y, size, turn, fade or color
+            what is x, y, size, turn, fade, color or pulse
+            pulse swells an orb by its strength in `to` (0 to 1) and settles
             ease is linear, in, out, both, bounce or back
 
 `x` and `y` are the centre of a shape. `turn` is in degrees. `fade` goes
@@ -37,8 +40,9 @@ import re
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
-KINDS = ("circle", "square", "ring", "text", "link")
-WHATS = ("x", "y", "size", "turn", "fade", "color", "path", "draw", "text")
+KINDS = ("circle", "square", "ring", "text", "link", "orb")
+WHATS = ("x", "y", "size", "turn", "fade", "color", "path", "draw", "text", "pulse")
+ORB_STYLES = ("dots", "ring", "mesh", "core", "bloom")
 LINK_STYLES = ("straight", "curved", "orthogonal")
 LINK_COLOR = "#7d8a78"
 _SMOOTH = "0.42 0 0.58 1"
@@ -186,6 +190,17 @@ def check_scene(scene: Any) -> list[str]:
                 )
             elif kind == "text" and not text:
                 problems.append(f"{label} is of kind text and has no text.")
+            if kind == "orb":
+                color2 = shape.get("color2")
+                if color2 is not None and not _is_color(color2):
+                    problems.append(
+                        f"{label} has a color2 that is not a colour written like #22d3ee."
+                    )
+                orbstyle = shape.get("orbstyle", "dots")
+                if orbstyle not in ORB_STYLES:
+                    problems.append(
+                        f"{label} has orbstyle {orbstyle!r}; use one of: {', '.join(ORB_STYLES)}."
+                    )
 
         # Optional gradient and filter references (validated against scene-level collections).
         gradient = shape.get("gradient")
@@ -227,6 +242,10 @@ def check_scene(scene: Any) -> list[str]:
                 problems.append(
                     f"{label} changes colour and needs a color written like #e8813a."
                 )
+            elif shape_map.get(move.get("shape", ""), {}).get("kind") == "orb":
+                problems.append(
+                    f"{label} recolours an orb; an orb keeps its own color and color2."
+                )
         elif what == "path":
             path_id = move.get("path", "")
             if not isinstance(path_id, str) or not path_id:
@@ -241,6 +260,15 @@ def check_scene(scene: Any) -> list[str]:
             problems.append(f"{label} fades to {move['to']}; a fade is from 0 to 1.")
         elif not move.get("keys") and what == "size" and move["to"] < 0:
             problems.append(f"{label} shrinks below 0.")
+        elif what == "pulse":
+            if move.get("keys"):
+                problems.append(f"{label} pulses; a pulse has no keys, only a strength.")
+            elif shape_map.get(move.get("shape", ""), {}).get("kind") != "orb":
+                problems.append(f"{label} pulses, but only orbs pulse.")
+            elif not _number(move.get("to")) or not 0 < move["to"] <= 1:
+                problems.append(
+                    f"{label} needs a pulse strength above 0 and at most 1."
+                )
         elif what == "draw":
             shp = shape_map.get(move.get("shape", ""))
             if shp is None or shp.get("kind") != "link":
@@ -348,6 +376,24 @@ def _animate(shape: dict[str, Any], state: dict[str, Any], move: dict[str, Any])
 
     what, ease = move["what"], move.get("ease", "both")
     keys = move.get("keys") or []
+    if what == "pulse":
+        # A swell and settle about the shape's own centre; to is the strength.
+        swell = 1 + 0.35 * float(move["to"])
+        times = _times(move)
+        again = (
+            ""
+            if times == 1
+            else f' repeatCount="{"indefinite" if times == 0 else _n(times)}"'
+        )
+        timing = (
+            f'begin="{_n(move["start"])}s" dur="{_n(max(move["seconds"], 0.001))}s" '
+            f'fill="freeze" calcMode="spline" keyTimes="0;0.5;1" '
+            f'keySplines="{_SMOOTH};{_SMOOTH}"{again}'
+        )
+        return (
+            f'<animateTransform attributeName="transform" type="scale" '
+            f'values="1;{_n(swell)};1" {timing}/>'
+        )
     if keys:
         values, key_times, splines = _keyed_steps(keys, ease)
         state[what] = values[-1]
@@ -424,6 +470,144 @@ def _animate_path(shape: dict[str, Any], move: dict[str, Any], paths: dict[str, 
     )
 
 
+
+
+def _hex_mix(color1: str, color2: str, k: float) -> str:
+    """A colour part way between two #rgb or #rrggbb colours."""
+
+    def parts(color: str) -> list[int]:
+        if len(color) == 4:
+            return [int(color[i] * 2, 16) for i in (1, 2, 3)]
+        return [int(color[i : i + 2], 16) for i in (1, 3, 5)]
+
+    a, b = parts(color1), parts(color2)
+    return "#" + "".join(f"{round(a[i] + (b[i] - a[i]) * k):02x}" for i in range(3))
+
+
+def _orb_ring(
+    radius: float,
+    y: float,
+    squash: float,
+    color: str,
+    width: float,
+    dash: str,
+    seconds: float,
+    direction: int,
+    opacity: float,
+) -> str:
+    """One tilted dotted or solid ring of an orb, its particles orbiting forever."""
+
+    dash_attr = f' stroke-dasharray="{dash}" stroke-linecap="round"' if dash else ""
+    return (
+        f'<g transform="translate(0 {_n(y)}) scale(1 {_n(squash)})" opacity="{_n(opacity)}">'
+        f'<circle r="{_n(radius)}" fill="none" stroke="{color}" '
+        f'stroke-width="{_n(width)}"{dash_attr}>'
+        f'<animateTransform attributeName="transform" type="rotate" '
+        f'values="0;{360 * direction}" dur="{_n(seconds)}s" repeatCount="indefinite"/>'
+        f"</circle></g>"
+    )
+
+
+def _orb_rim(radius: float, color: str, width: float, dash: str, seconds: float, opacity: float) -> str:
+    """The bright silhouette rim, a slow-turning ring of sparks in screen space."""
+
+    return (
+        f'<circle r="{_n(radius)}" fill="none" stroke="{color}" '
+        f'stroke-width="{_n(width)}" stroke-dasharray="{dash}" stroke-linecap="round" '
+        f'opacity="{_n(opacity)}">'
+        f'<animateTransform attributeName="transform" type="rotate" '
+        f'values="0;360" dur="{_n(seconds)}s" repeatCount="indefinite"/>'
+        f"</circle>"
+    )
+
+
+def _draw_orb(shape: dict[str, Any], inside: str) -> str:
+    """A living particle sphere, drawn the SVG way: tilted dotted rings that
+    orbit at their own speeds over a soft glow. `orbstyle` picks the skin:
+    dots, ring, mesh, core or bloom. `color2` is the second gradient colour."""
+
+    size = float(shape["size"])
+    r = size / 2
+    c1 = shape["color"]
+    c2 = shape.get("color2") or c1
+    style = shape.get("orbstyle", "dots")
+    oid = shape["id"]
+    parts = [
+        "<defs>"
+        f'<radialGradient id="{oid}-glow">'
+        f'<stop offset="0%" stop-color="{c2}" stop-opacity="0.5"/>'
+        f'<stop offset="55%" stop-color="{c1}" stop-opacity="0.12"/>'
+        f'<stop offset="72%" stop-color="{c1}" stop-opacity="0.22"/>'
+        f'<stop offset="100%" stop-color="{c1}" stop-opacity="0"/>'
+        f"</radialGradient>"
+        f'<radialGradient id="{oid}-core">'
+        f'<stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>'
+        f'<stop offset="40%" stop-color="{c2}" stop-opacity="0.55"/>'
+        f'<stop offset="100%" stop-color="{c1}" stop-opacity="0"/>'
+        f"</radialGradient>"
+        "</defs>",
+        f'<circle r="{_n(r * 1.45)}" fill="url(#{oid}-glow)"/>',
+    ]
+    if style == "mesh":
+        # Wireframe: solid latitude and longitude lines, the globe slowly turning.
+        lines = ["<g>"]
+        for j in range(7):
+            f = -0.85 + j * (1.7 / 6)
+            rr = r * math.sqrt(max(1 - f * f * 0.98, 0.02))
+            lines.append(
+                _orb_ring(rr, -r * f * 0.96, 0.32, _hex_mix(c1, c2, j / 6), 1.0, "", 26 + j * 4, 1 if j % 2 else -1, 0.5)
+            )
+        for j in range(6):
+            lines.append(
+                f'<g transform="rotate({j * 30}) scale(0.3 1)">'
+                f'<circle r="{_n(r)}" fill="none" stroke="{_hex_mix(c1, c2, j / 5)}" '
+                f'stroke-width="1.4" opacity="0.35"/></g>'
+            )
+        lines.append(
+            f'<animateTransform attributeName="transform" type="rotate" '
+            f'values="0;360" dur="90s" repeatCount="indefinite"/></g>'
+        )
+        parts.append("".join(lines))
+    else:
+        if style == "ring":
+            rings = [(-0.7, 0.22), (-0.4, 0.22), (-0.1, 0.26), (0.25, 0.22), (0.6, 0.22), (0.85, 0.2)]
+            band = True
+        elif style == "core":
+            rings = [(-0.7, 0.85), (-0.4, 0.85), (-0.1, 0.9), (0.25, 0.85), (0.6, 0.85), (0.85, 0.8)]
+            band = False
+        elif style == "bloom":
+            rings = [(-0.9 + j * (1.8 / 9), 0.85) for j in range(10)]
+            band = False
+        else:  # dots
+            rings = [(-0.85 + j * (1.7 / 6), 0.9) for j in range(7)]
+            band = False
+        width = 3.0 if style == "bloom" else 2.6
+        dash = "0.1 4.2" if style == "bloom" else "0.1 7"
+        for j, (f, opacity) in enumerate(rings):
+            rr = r * math.sqrt(max(1 - f * f * 0.98, 0.02))
+            parts.append(
+                _orb_ring(rr, -r * f * 0.96, 0.32, _hex_mix(c1, c2, j / max(len(rings) - 1, 1)), width, dash, 9 + j * 2.5, 1 if j % 2 else -1, opacity)
+            )
+        if style == "ring":
+            # The bright band lives on the silhouette, with a soft fuzzy halo.
+            parts.append(_orb_rim(r, c2, 4.2, "0.1 4.5", 14, 0.95))
+            parts.append(_orb_rim(r * 0.98, _hex_mix(c1, c2, 0.5), 2.6, "0.1 6", 18, 0.55))
+            parts.append(_orb_rim(r * 1.09, c2, 2.0, "0.1 9", 22, 0.3))
+            parts.append(_orb_rim(r * 1.19, c2, 1.6, "0.1 11", 27, 0.15))
+        if style in ("dots", "bloom", "core"):
+            parts.append(_orb_rim(r, c2, 2.4 if style == "bloom" else 2.0, "0.1 6" if style != "bloom" else "0.1 4.5", 34, 0.85))
+        if style == "core":
+            # The flame inside: a pulsing smaller orb of light.
+            parts.append(
+                f'<circle r="{_n(r * 0.3)}" fill="url(#{oid}-core)">'
+                f'<animate attributeName="r" values="{_n(r * 0.26)};{_n(r * 0.36)};{_n(r * 0.26)}" '
+                f'dur="2.6s" repeatCount="indefinite" calcMode="spline" '
+                f'keyTimes="0;0.5;1" keySplines="{_SMOOTH};{_SMOOTH}"/>'
+                f"</circle>"
+            )
+    return f"<g>{''.join(parts)}{inside}</g>"
+
+
 def _draw(shape: dict[str, Any], inside: str, fill: str | None = None, filter_str: str = "") -> str:
     size, color = float(shape["size"]), shape["color"]
     half = _n(size / 2)
@@ -444,6 +628,8 @@ def _draw(shape: dict[str, Any], inside: str, fill: str | None = None, filter_st
         )
     if shape["kind"] == "link":
         return _draw_link(shape)
+    if shape["kind"] == "orb":
+        return _draw_orb(shape, inside)
     return (
         f'<text font-family="system-ui, sans-serif" font-weight="700" '
         f'font-size="{_n(size)}" text-anchor="middle" dominant-baseline="central" '
@@ -759,9 +945,9 @@ def to_svg(scene: dict[str, Any], *, backdrop: bool = True) -> str:
             f"{path_anims}"
             f"{made['x']}"
             f'<g transform="translate(0 {_n(shape["y"])})">{made["y"]}'
-            f"<g>{made['turn']}<g>{made['size']}<g>{made['fade']}"
+            f"<g>{made['turn']}<g>{made['size']}<g>{made['fade']}<g>{made['pulse']}"
             f"{_draw(shape, made['color'], fill=fill, filter_str=filter_str)}"
-            "</g></g></g></g></g>"
+            "</g></g></g></g></g></g>"
         )
     if cam_close:
         parts.append(cam_close)

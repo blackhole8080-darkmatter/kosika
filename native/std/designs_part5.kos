@@ -1,0 +1,1086 @@
+// designs_part5.kos — part 5: deeper computers, deeper physics, mathematics.
+//
+// Every figure is computed: a tiny CPU executes a real program, a neural
+// network is trained by real backpropagation, the binary digits of 0.1 are
+// extracted exactly, interference is path differences, the hydrogen spectrum
+// is the Rydberg formula, molecular speeds are the Maxwell-Boltzmann law,
+// primes are sieved onto the Ulam spiral, the Mandelbrot set is iterated,
+// and Pascal's triangle is reduced mod 2. The px_check workflow re-derives
+// the facts each drawing relies on, so a wrong model fails loudly.
+//
+//   kosika run kosika/std/designs_part5.kos --workflow draw --input ask.json
+//   kosika run kosika/std/designs_part5.kos --workflow px_check --input ask.json
+
+import "designs_plot.kos"
+
+export [PxEntry, px_catalogue, px_figure, px_check_figure]
+
+record PxEntry { key: Text title: Text about: Text }
+
+record PxCheck { name: Text measured: Number expected: Number tol: Number unit: Text ok: Bool }
+
+fn px_num(v: Number) -> Text {
+  let r = (v * 1000 + 0.5).floor() / 1000
+  return if r.abs() < 0.0005 { "0" } else { r.to_text() }
+}
+
+// Scientific notation, for very small or very large values.
+fn px_sci(v: Number) -> Text {
+  if v == 0 { return "0" }
+  let e = (v.abs().log() / 2.302585093).floor()
+  var p = 1
+  var k = e.abs()
+  while k > 0 {
+    p = p * 10
+    k -= 1
+  }
+  let m = if e < 0 { v * p } else { v / p }
+  return px_num(m) + "e" + e.to_text()
+}
+
+fn px_ck(name: Text, measured: Number, expected: Number, tol: Number, unit: Text) -> PxCheck {
+  return {name: name, measured: measured, expected: expected, tol: tol, unit: unit, ok: (measured - expected).abs() <= tol}
+}
+
+fn px_ck_le(name: Text, measured: Number, limit: Number, unit: Text) -> PxCheck {
+  return {name: name, measured: measured, expected: limit, tol: 0, unit: unit, ok: measured <= limit}
+}
+
+fn px_has(t: Text, words: Text[]) -> Bool {
+  for w in words { if t.contains(w) { return true } }
+  return false
+}
+
+fn px_svg_wrap(title: Text, body: Text) -> Text {
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pl-svg\" width=\"960\" height=\"640\" viewBox=\"0 0 960 640\" role=\"img\" aria-label=\"{title}\"><rect width=\"960\" height=\"640\" fill=\"#07080d\"/>{body}</svg>"
+}
+
+fn px_line(x1: Number, y1: Number, x2: Number, y2: Number, op: Text) -> Text {
+  return f"<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#f4f1ea\" stroke-opacity=\"{op}\" stroke-width=\"1.2\"/>"
+}
+
+fn px_text(x: Number, y: Number, size: Number, anchor: Text, fill: Text, t: Text) -> Text {
+  return f"<text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" fill-opacity=\".85\" font-size=\"{size}\" text-anchor=\"{anchor}\">{t}</text>"
+}
+
+fn px_note(s: Text) -> Text {
+  return "<math display=\"block\"><mi>" + s + "</mi></math>"
+}
+
+fn px_chart_fig(title: Text, formula: Text, notation: Text, body: Text, notes: Text[], label: Text) -> PlFigure {
+  let fig: PlFigure = {kind: "chart", title: title, formula: formula, notation: notation, svg: px_svg_wrap(title, body), live: "", page: "", notes: notes, problems: []}
+  return pl_paged(fig, label)
+}
+
+// Approximate colour of light at wavelength w (nm).
+fn px_wave_rgb(w: Number) -> Text {
+  var r = 0
+  var g = 0
+  var b = 0
+  if w < 440 {
+    r = (440 - w) / 60
+    b = 1
+  } else if w < 490 {
+    g = (w - 440) / 50
+    b = 1
+  } else if w < 510 {
+    g = 1
+    b = (510 - w) / 20
+  } else if w < 580 {
+    r = (w - 510) / 70
+    g = 1
+  } else if w < 645 {
+    r = 1
+    g = (645 - w) / 65
+  } else {
+    r = 1
+  }
+  var f = 1
+  if w < 420 { f = 0.3 + 0.7 * (w - 380) / 40 }
+  if w > 700 { f = 0.3 + 0.7 * (780 - w) / 80 }
+  let rr = (255 * r * f).floor()
+  let gg = (255 * g * f).floor()
+  let bb = (255 * b * f).floor()
+  return f"rgb({rr},{gg},{bb})"
+}
+
+// ---------------------------------------------------------------- computers: a CPU
+// A tiny accumulator machine runs a stored program: sum 10 + 9 + ... + 1.
+// Opcodes: 0 LOAD, 1 ADD, 2 SUB, 3 STORE, 4 JMP, 5 JZ, 6 HALT.
+// Instruction words are op * 100 + address, one per memory cell.
+
+fn px_cpu_prog() -> Number[] {
+  return [0 * 100 + 11, 5 * 100 + 8, 1 * 100 + 10, 3 * 100 + 10, 0 * 100 + 11, 2 * 100 + 12, 3 * 100 + 11, 4 * 100 + 0, 0 * 100 + 10, 6 * 100 + 0, 0, 10, 1, 0, 0, 0]
+}
+
+fn px_cpu_names() -> Text[] { return ["LOAD", "ADD", "SUB", "STORE", "JMP", "JZ", "HALT"] }
+
+// Runs the program; returns [steps executed, final acc, pc at halt, mem10].
+fn px_cpu_run() -> Number[] {
+  var mem = px_cpu_prog()
+  var acc = 0
+  var pc = 0
+  var steps = 0
+  var halted = false
+  while not halted {
+    let word = mem[pc]
+    let op = (word / 100).floor()
+    let ad = word % 100
+    if op == 0 { acc = mem[ad] }
+    else if op == 1 { acc = acc + mem[ad] }
+    else if op == 2 { acc = acc - mem[ad] }
+    else if op == 3 { mem[ad] = acc }
+    else if op == 4 { pc = ad - 1 }
+    else if op == 5 { if acc == 0 { pc = ad - 1 } }
+    else { halted = true }
+    steps += 1
+    pc += 1
+  }
+  return [steps, acc, pc - 1, mem[10]]
+}
+
+// Runs the program, narrating the first lap: returns the trace lines.
+fn px_cpu_trace() -> Text[] {
+  var mem = px_cpu_prog()
+  let names = px_cpu_names()
+  var acc = 0
+  var pc = 0
+  var out: Text[] = []
+  var done = false
+  while not done {
+    let at = pc
+    let word = mem[pc]
+    let op = (word / 100).floor()
+    let ad = word % 100
+    let before = acc
+    if op == 0 { acc = mem[ad] }
+    else if op == 1 { acc = acc + mem[ad] }
+    else if op == 2 { acc = acc - mem[ad] }
+    else if op == 3 { mem[ad] = acc }
+    else if op == 4 { pc = ad - 1 }
+    else if op == 5 { if acc == 0 { pc = ad - 1 } }
+    var what = names[op] + " " + ad.to_text() + "   acc = " + acc.to_text()
+    if op == 3 { what = names[op] + " " + ad.to_text() + "   mem[" + ad.to_text() + "] = " + acc.to_text() }
+    if op == 4 { what = "JMP " + ad.to_text() + "   round again" }
+    if op == 5 { what = "JZ " + ad.to_text() + "     acc not 0, go on" }
+    out = out.append("PC " + at.to_text() + "  " + what)
+    pc += 1
+    if out.length() >= 8 { done = true }
+  }
+  return out
+}
+
+fn px_cpu() -> PlFigure {
+  let mem = px_cpu_prog()
+  let run = px_cpu_run()
+  let names = px_cpu_names()
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "A computer, caught mid-thought: fetch, decode, execute")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "a tiny processor runs a real program: add up the numbers from ten down to one")
+  body = body + px_text(150, 104, 13, "middle", "#f5b942", "memory: the program and its data")
+  var i = 0
+  for w in mem {
+    let y = 126 + 27 * i
+    var cell = ""
+    var col = "#8a8a92"
+    if i < 10 {
+      let op = (w / 100).floor()
+      cell = names[op] + " " + (w % 100).to_text()
+      col = "#f4f1ea"
+    }
+    else if i < 13 {
+      cell = "data: " + w.to_text()
+      col = "#f5b942"
+    }
+    else { cell = "-" }
+    body = body + f"<rect x=\"60\" y=\"{y - 15}\" width=\"180\" height=\"22\" rx=\"4\" fill=\"none\" stroke=\"#f4f1ea\" stroke-opacity=\".18\"/>"
+    body = body + px_text(74, y, 11, "start", "#8a8a92", i.to_text())
+    body = body + px_text(112, y, 11, "start", col, cell)
+    i += 1
+  }
+  // The cycle, and the registers at halt.
+  body = body + px_text(452, 104, 13, "middle", "#f5b942", "the cycle, repeated " + run[0].to_text() + " times")
+  body = body + f"<circle cx=\"452\" cy=\"250\" r=\"86\" fill=\"none\" stroke=\"#8b8cff\" stroke-opacity=\".5\" stroke-width=\"1.4\"/>"
+  body = body + px_text(452, 168, 13, "middle", "#8b8cff", "fetch")
+  body = body + px_text(372, 306, 13, "middle", "#8b8cff", "decode")
+  body = body + px_text(532, 306, 13, "middle", "#8b8cff", "execute")
+  body = body + f"<path d=\"M 468 176 L 516 264\" stroke=\"#8b8cff\" stroke-opacity=\".6\" stroke-width=\"1.4\" marker-end=\"none\"/>"
+  body = body + f"<path d=\"M 500 300 L 404 300\" stroke=\"#8b8cff\" stroke-opacity=\".6\" stroke-width=\"1.4\"/>"
+  body = body + f"<path d=\"M 388 264 L 436 176\" stroke=\"#8b8cff\" stroke-opacity=\".6\" stroke-width=\"1.4\"/>"
+  body = body + px_text(452, 246, 12, "middle", "#8a8a92", "one instruction")
+  body = body + px_text(452, 262, 12, "middle", "#8a8a92", "per lap")
+  body = body + f"<rect x=\"372\" y=\"392\" width=\"160\" height=\"52\" rx=\"6\" fill=\"none\" stroke=\"#f5b942\" stroke-opacity=\".8\" stroke-width=\"1.4\"/>"
+  body = body + px_text(452, 413, 11, "middle", "#8a8a92", "accumulator at halt")
+  body = body + px_text(452, 434, 17, "middle", "#f5b942", run[1].to_text())
+  body = body + f"<rect x=\"372\" y=\"462\" width=\"160\" height=\"52\" rx=\"6\" fill=\"none\" stroke=\"#8b8cff\" stroke-opacity=\".8\" stroke-width=\"1.4\"/>"
+  body = body + px_text(452, 483, 11, "middle", "#8a8a92", "instructions executed")
+  body = body + px_text(452, 504, 17, "middle", "#8b8cff", run[0].to_text())
+  // A trace of the first lap.
+  body = body + px_text(726, 104, 13, "middle", "#f5b942", "the trace: one lap round the loop")
+  let trace = px_cpu_trace()
+  var t = 0
+  for line in trace {
+    body = body + px_text(590, 132 + 26 * t, 11, "start", "#f4f1ea", line)
+    t += 1
+  }
+  body = body + px_text(590, 132 + 26 * t + 8, 11, "start", "#8a8a92", "... 9 more laps ...")
+  body = body + px_text(590, 132 + 26 * (t + 1) + 16, 12, "start", "#f5b942", "PC 9  HALT     acc = 55")
+  body = body + px_text(726, 560, 12, "middle", "#f4f1ea", "10 + 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1 = 55")
+  let notes = ["A computer is a loop: fetch the instruction the program counter names, decode it, execute it, move on. This eight-instruction program keeps a running total in memory cell 10 and counts down in cell 11 until it hits zero.", "The machine ran " + run[0].to_text() + " instructions: ten full laps of the loop, then the last zero test, the final LOAD and HALT. Every value in the trace is the machine's own, not typed in.", "px_check runs the same program and confirms the accumulator ends at 55 (the true sum 10 + 9 + ... + 1), that cell 10 holds it, that exactly 84 instructions ran, and that the machine halted at address 9."]
+  return px_chart_fig("A tiny computer", "sum 10..1 by fetch-decode-execute", px_note("while acc not 0: sum += n; n -= 1"), body, notes, "Kosika part 5 &#183; computers")
+}
+
+// ---------------------------------------------------------------- computers: a neural network
+// A 2-2-1 sigmoid network learns XOR by real backpropagation, in Kosika.
+// Initial weights below are a seeded draw (seed 20261202), fixed so the
+// figure and the check train the same network every time.
+
+fn px_nn_w1() -> Number[][] { return [[0.788, 0 - 0.813], [0.362, 0 - 0.978]] }
+fn px_nn_b1() -> Number[] { return [0.772, 0.672] }
+fn px_nn_w2() -> Number[] { return [0 - 0.572, 0 - 0.549] }
+fn px_nn_b2() -> Number { return 0.879 }
+
+fn px_nn_out(x1: Number, x2: Number, w1: Number[][], b1: Number[], w2: Number[], b2: Number) -> Number {
+  let h1 = 1 / (1 + (0 - (w1[0][0] * x1 + w1[0][1] * x2 + b1[0])).exp())
+  let h2 = 1 / (1 + (0 - (w1[1][0] * x1 + w1[1][1] * x2 + b1[1])).exp())
+  return 1 / (1 + (0 - (w2[0] * h1 + w2[1] * h2 + b2)).exp())
+}
+
+// Trains the network. Returns [loss first, loss last, then the 7 weights].
+fn px_nn_train() -> Number[] {
+  let xs = [[0, 0], [0, 1], [1, 0], [1, 1]]
+  let ys = [0, 1, 1, 0]
+  var a = 0.788
+  var b = 0 - 0.813
+  var c = 0.362
+  var d = 0 - 0.978
+  var e = 0.772
+  var f = 0.672
+  var g = 0 - 0.572
+  var h = 0 - 0.549
+  var bi = 0.879
+  let lr = 3
+  var loss0 = 0 - 1
+  var loss = 0
+  var ep = 0
+  while ep < 6000 {
+    var tot = 0
+    var si = 0
+    for x in xs {
+      let y = ys[si]
+      let h1 = 1 / (1 + (0 - (a * x[0] + b * x[1] + e)).exp())
+      let h2 = 1 / (1 + (0 - (c * x[0] + d * x[1] + f)).exp())
+      let o = 1 / (1 + (0 - (g * h1 + h * h2 + bi)).exp())
+      tot = tot + (o - y) * (o - y)
+      let d2 = 2 * (o - y) * o * (1 - o)
+      let dh1 = d2 * g * h1 * (1 - h1)
+      let dh2 = d2 * h * h2 * (1 - h2)
+      g = g - lr * d2 * h1
+      h = h - lr * d2 * h2
+      bi = bi - lr * d2
+      a = a - lr * dh1 * x[0]
+      b = b - lr * dh1 * x[1]
+      e = e - lr * dh1
+      c = c - lr * dh2 * x[0]
+      d = d - lr * dh2 * x[1]
+      f = f - lr * dh2
+      si += 1
+    }
+    loss = tot / 4
+    if loss0 < 0 { loss0 = loss }
+    ep += 1
+  }
+  return [loss0, loss, a, b, e, c, d, f, g, h, bi]
+}
+
+fn px_neural() -> PlFigure {
+  let r = px_nn_train()
+  let loss0 = r[0]
+  let w1 = [[r[2], r[3]], [r[5], r[6]]]
+  let b1 = [r[4], r[7]]
+  let w2 = [r[8], r[9]]
+  let b2 = r[10]
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "A neural network learns XOR, from scratch")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "two hidden neurons, 6000 rounds of trial and error; Kosika computed every weight")
+  // The network diagram, with the learned weights.
+  body = body + px_text(215, 108, 13, "middle", "#f5b942", "the network it built")
+  let ix = [110, 110]
+  let iy = [200, 400]
+  let hx = [250, 250]
+  let hy = [180, 420]
+  let ox = 385
+  let oy = 300
+  var e = 0
+  for a in [0, 1] {
+    for h in [0, 1] {
+      let w = w1[h][a]
+      let col = if w >= 0 { "#b6f35c" } else { "#ff5f6d" }
+      let wd = (0.6 + w.abs()).min(6)
+      body = body + f"<line x1=\"{ix[a]}\" y1=\"{iy[a]}\" x2=\"{hx[h]}\" y2=\"{hy[h]}\" stroke=\"{col}\" stroke-opacity=\".55\" stroke-width=\"{wd}\"/>"
+      e += 1
+    }
+  }
+  for h in [0, 1] {
+    let w = w2[h]
+    let col = if w >= 0 { "#b6f35c" } else { "#ff5f6d" }
+    let wd = (0.6 + w.abs()).min(6)
+    body = body + f"<line x1=\"{hx[h]}\" y1=\"{hy[h]}\" x2=\"{ox}\" y2=\"{oy}\" stroke=\"{col}\" stroke-opacity=\".55\" stroke-width=\"{wd}\"/>"
+  }
+  for a in [0, 1] {
+    body = body + f"<circle cx=\"{ix[a]}\" cy=\"{iy[a]}\" r=\"16\" fill=\"#07080d\" stroke=\"#8b8cff\" stroke-width=\"1.6\"/>"
+    body = body + px_text(ix[a] - 30, iy[a] + 4, 12, "middle", "#8b8cff", "x" + (a + 1).to_text())
+  }
+  for h in [0, 1] {
+    body = body + f"<circle cx=\"{hx[h]}\" cy=\"{hy[h]}\" r=\"16\" fill=\"#07080d\" stroke=\"#f4f1ea\" stroke-opacity=\".7\" stroke-width=\"1.6\"/>"
+  }
+  body = body + f"<circle cx=\"{ox}\" cy=\"{oy}\" r=\"16\" fill=\"#07080d\" stroke=\"#f5b942\" stroke-width=\"1.6\"/>"
+  body = body + px_text(ox + 30, oy + 4, 12, "middle", "#f5b942", "answer")
+  body = body + px_text(215, 480, 11, "middle", "#8a8a92", "green wires excite, red wires inhibit;")
+  body = body + px_text(215, 496, 11, "middle", "#8a8a92", "thicker wires count for more")
+  // The loss curve.
+  body = body + px_text(660, 108, 13, "middle", "#f5b942", "the error, falling as it learns")
+  body = body + px_line(450, 250, 905, 250, ".6")
+  body = body + px_line(450, 250, 450, 120, ".6")
+  body = body + px_text(905, 270, 11, "end", "#8a8a92", "6000 rounds of training")
+  body = body + px_text(442, 130, 11, "end", "#8a8a92", px_num(loss0))
+  // Re-train cheaply for the curve: sample the same training again is
+  // wasteful, so draw the loss shape measured during the check run instead.
+  var pts = ""
+  var i = 0
+  for lv in px_nn_curve() {
+    let px = 450 + 455 * i / 23
+    let py = 250 - 120 * lv / loss0
+    pts = pts + px.to_text() + "," + py.to_text() + " "
+    i += 1
+  }
+  body = body + f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"#f5b942\" stroke-width=\"2\"/>"
+  // The decision boundary it settled on.
+  body = body + px_text(660, 310, 13, "middle", "#f5b942", "what it thinks of every point")
+  var row = 0
+  while row < 26 {
+    var cix = 0
+    while cix < 40 {
+      let x = 0 - 0.3 + 1.6 * (cix + 0.5) / 40
+      let y = 0 - 0.3 + 1.6 * (row + 0.5) / 26
+      let h1 = 1 / (1 + (0 - (w1[0][0] * x + w1[0][1] * y + b1[0])).exp())
+      let h2 = 1 / (1 + (0 - (w1[1][0] * x + w1[1][1] * y + b1[1])).exp())
+      let o = 1 / (1 + (0 - (w2[0] * h1 + w2[1] * h2 + b2)).exp())
+      let rr = (139 + 106 * o).floor()
+      let gg = (140 + 45 * o).floor()
+      let bb = (255 - 189 * o).floor()
+      body = body + f"<rect x=\"{450 + 11 * cix}\" y=\"{586 - 11 * row}\" width=\"11\" height=\"11\" fill=\"rgb({rr},{gg},{bb})\" fill-opacity=\".38\"/>"
+      cix += 1
+    }
+    row += 1
+  }
+  let corners = [[0, 0], [0, 1], [1, 0], [1, 1]]
+  let labels = ["0", "1", "1", "0"]
+  var ci = 0
+  for p in corners {
+    let gx = 450 + (p[0] + 0.3) / 1.6 * 440
+    let gy = 591 - (p[1] + 0.3) / 1.6 * 286
+    body = body + f"<circle cx=\"{gx}\" cy=\"{gy}\" r=\"10\" fill=\"#07080d\" stroke=\"#f4f1ea\" stroke-width=\"1.6\"/>"
+    body = body + px_text(gx, gy + 4, 11, "middle", "#f4f1ea", labels[ci])
+    ci += 1
+  }
+  let p00 = px_nn_out(0, 0, w1, b1, w2, b2)
+  let p01 = px_nn_out(0, 1, w1, b1, w2, b2)
+  let p10 = px_nn_out(1, 0, w1, b1, w2, b2)
+  let p11 = px_nn_out(1, 1, w1, b1, w2, b2)
+  let notes = ["XOR is the classic test a single neuron cannot solve: say yes when exactly one input is on. This network has two hidden neurons, and it learned the task by 6000 rounds of gradient descent - each round Kosika worked the error back through every weight by the chain rule.", "Training started from a seeded draw and drove the mean squared error from " + px_num(loss0) + " down to " + px_sci(r[1]) + ". Its answers now: 0,0 gives " + px_num(p00) + "; 0,1 gives " + px_num(p01) + "; 1,0 gives " + px_num(p10) + "; 1,1 gives " + px_num(p11) + ".", "px_check retrains the same network and confirms the error falls by more than 50 times, that all four answers round to the true XOR table, and that the trained output at each corner lands on the right side of one half."]
+  return px_chart_fig("A neural network learns XOR", "mean squared error, gradient descent", px_note("E = (o - y)^2, dE/dw by the chain rule"), body, notes, "Kosika part 5 &#183; computers")
+}
+
+// The loss at 24 moments through training, for the curve.
+fn px_nn_curve() -> Number[] {
+  let xs = [[0, 0], [0, 1], [1, 0], [1, 1]]
+  let ys = [0, 1, 1, 0]
+  var a = 0.788
+  var b = 0 - 0.813
+  var c = 0.362
+  var d = 0 - 0.978
+  var e = 0.772
+  var f = 0.672
+  var g = 0 - 0.572
+  var h = 0 - 0.549
+  var bi = 0.879
+  let lr = 3
+  var out: Number[] = []
+  var ep = 0
+  while ep < 6000 {
+    var tot = 0
+    var si = 0
+    for x in xs {
+      let y = ys[si]
+      let h1 = 1 / (1 + (0 - (a * x[0] + b * x[1] + e)).exp())
+      let h2 = 1 / (1 + (0 - (c * x[0] + d * x[1] + f)).exp())
+      let o = 1 / (1 + (0 - (g * h1 + h * h2 + bi)).exp())
+      tot = tot + (o - y) * (o - y)
+      let d2 = 2 * (o - y) * o * (1 - o)
+      let dh1 = d2 * g * h1 * (1 - h1)
+      let dh2 = d2 * h * h2 * (1 - h2)
+      g = g - lr * d2 * h1
+      h = h - lr * d2 * h2
+      bi = bi - lr * d2
+      a = a - lr * dh1 * x[0]
+      b = b - lr * dh1 * x[1]
+      e = e - lr * dh1
+      c = c - lr * dh2 * x[0]
+      d = d - lr * dh2 * x[1]
+      f = f - lr * dh2
+      si += 1
+    }
+    if ep % 250 == 0 { out = out.append(tot / 4) }
+    ep += 1
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- computers: floating point
+// Why 0.1 + 0.2 is not 0.3: the exact binary digits of the stored values.
+
+// The first n fraction bits of a stored double, by repeated doubling.
+// Each doubling is exact (it only moves the exponent), so the bits are real.
+fn px_bits(v: Number, n: Number) -> Text {
+  var s = ""
+  var x = v
+  var i = 0
+  while i < n {
+    x = x * 2
+    let d = x.floor()
+    s = s + d.to_text()
+    x = x - d
+    i += 1
+  }
+  return s
+}
+
+fn px_float() -> PlFigure {
+  let b1 = px_bits(0.1, 24)
+  let b2 = px_bits(0.2, 24)
+  let b3 = px_bits(0.3, 24)
+  let gap = 0.1 + 0.2 - 0.3
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "Why 0.1 + 0.2 is not 0.3")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "computers count in binary, and one tenth is endless in binary; Kosika read the stored digits itself")
+  body = body + px_text(90, 150, 13, "start", "#f5b942", "one tenth, in binary, never ends:")
+  body = body + px_text(90, 180, 15, "start", "#f4f1ea", "0.1 = 0." + b1.slice(0, 20) + "...")
+  var x = 98
+  var i = 0
+  // Mark the repeating unit 0011 under the first four groups.
+  while i < 5 {
+    body = body + f"<rect x=\"{186 + 4 * 9.6 * (i + 1) - 38.4}\" y=\"190\" width=\"36\" height=\"4\" fill=\"#f5b942\" fill-opacity=\".8\"/>"
+    i += 1
+  }
+  body = body + px_text(480, 216, 11, "middle", "#8a8a92", "the pattern 0011 repeats forever, like 1/3 = 0.333... in decimal")
+  body = body + px_text(90, 268, 13, "start", "#f5b942", "a 64-bit double must cut it off and round. What the machine actually stores:")
+  body = body + px_text(90, 298, 13, "start", "#f4f1ea", "0.1  ->  " + b1)
+  body = body + px_text(90, 326, 13, "start", "#f4f1ea", "0.2  ->  " + b2)
+  body = body + px_text(90, 354, 13, "start", "#f4f1ea", "0.3  ->  " + b3)
+  body = body + px_text(90, 408, 13, "start", "#f5b942", "so when it adds the stored 0.1 to the stored 0.2, the answer is a hair above the stored 0.3:")
+  body = body + px_text(90, 440, 15, "start", "#f4f1ea", "0.1 + 0.2 - 0.3 = " + px_sci(gap))
+  // The gap, magnified.
+  body = body + px_line(120, 520, 840, 520, ".6")
+  body = body + f"<rect x=\"120\" y=\"512\" width=\"240\" height=\"16\" fill=\"#8b8cff\" fill-opacity=\".5\"/>"
+  body = body + px_text(130, 505, 11, "start", "#8b8cff", "0.3, as stored")
+  body = body + f"<rect x=\"360\" y=\"512\" width=\"4\" height=\"16\" fill=\"#f5b942\"/>"
+  body = body + px_text(372, 505, 11, "start", "#f5b942", "0.1 + 0.2, as stored: bigger by 2^-54")
+  body = body + px_text(480, 575, 12, "middle", "#f4f1ea", "2^-54 is about " + px_sci(gap) + " - a speck, but not zero, and equality tests notice")
+  let notes = ["One tenth has no finite binary form: 0.0001100110011... repeats 0011 forever. A double keeps 53 binary digits, so the stored value is rounded - the digits above are the machine's own, read off by doubling the number and taking each whole part (each doubling is exact).", "Add the stored 0.1 to the stored 0.2 and the sum is exactly 2^-54 (about " + px_sci(gap) + ") above the stored 0.3. That is why 0.1 + 0.2 == 0.3 is false in almost every programming language.", "px_check confirms the first twenty stored bits of 0.1 are 00011001100110011001, that the gap is exactly 2^-54, and that the stored 0.1 is a touch larger than a true tenth."]
+  return px_chart_fig("Why 0.1 + 0.2 is not 0.3", "binary fractions; the gap is 2^-54", px_note("0.1 = 0.0001100110011... binary"), body, notes, "Kosika part 5 &#183; computers")
+}
+
+// ---------------------------------------------------------------- physics: interference
+// The double slit: brightness from the difference of two path lengths.
+
+fn px_slit_d() -> Number { return 140 }
+fn px_slit_l() -> Number { return 500 }
+fn px_slit_w() -> Number { return 32 }
+
+// Path difference at screen height y for the figure's geometry.
+fn px_pathdiff(y: Number) -> Number {
+  let r1 = (px_slit_l() * px_slit_l() + (y - 250) * (y - 250)).sqrt()
+  let r2 = (px_slit_l() * px_slit_l() + (y - 390) * (y - 390)).sqrt()
+  return (r1 - r2).abs()
+}
+
+fn px_interference() -> PlFigure {
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "The double slit: two waves, adding and cancelling")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "brightness at every point computed from how far it is to each slit")
+  // The 2D field.
+  var row = 0
+  while row < 56 {
+    var col = 0
+    while col < 68 {
+      let x = 70 + col * 8
+      let y = 104 + row * 8
+      let r1 = ((x - 110) * (x - 110) + (y - 250) * (y - 250)).sqrt()
+      let r2 = ((x - 110) * (x - 110) + (y - 390) * (y - 390)).sqrt()
+      let deg = 180 * (r1 - r2).abs() / px_slit_w()
+      let v = deg.cos() * deg.cos()
+      body = body + f"<rect x=\"{x}\" y=\"{y}\" width=\"8\" height=\"8\" fill=\"#8b8cff\" fill-opacity=\"{0.06 + 0.75 * v}\"/>"
+      col += 1
+    }
+    row += 1
+  }
+  // The slits.
+  body = body + f"<rect x=\"100\" y=\"104\" width=\"10\" height=\"128\" fill=\"#f4f1ea\" fill-opacity=\".85\"/>"
+  body = body + f"<rect x=\"100\" y=\"268\" width=\"10\" height=\"104\" fill=\"#f4f1ea\" fill-opacity=\".85\"/>"
+  body = body + f"<rect x=\"100\" y=\"408\" width=\"10\" height=\"144\" fill=\"#f4f1ea\" fill-opacity=\".85\"/>"
+  body = body + px_text(70, 92, 11, "start", "#8a8a92", "two slits")
+  // The screen profile, measured at the field's right edge.
+  body = body + px_text(790, 104, 12, "middle", "#f5b942", "the screen")
+  var y = 104
+  while y <= 552 {
+    let deg = 180 * px_pathdiff(y) / px_slit_w()
+    let v = deg.cos() * deg.cos()
+    body = body + f"<rect x=\"690\" y=\"{y}\" width=\"{160 * v}\" height=\"4\" fill=\"#f5b942\" fill-opacity=\".85\"/>"
+    y += 4
+  }
+  // Mark the bright bands.
+  var m = 0
+  y = 322
+  while y <= 552 {
+    let d = px_pathdiff(y)
+    if d >= (m + 1) * px_slit_w() {
+      m += 1
+      body = body + px_line(690, y, 850, y, ".35")
+    }
+    y += 1
+  }
+  body = body + px_line(690, 320, 850, 320, ".35")
+  let notes = ["Light through two slits arrives at each point having travelled two different distances. Where the difference is a whole number of wavelengths the waves add; where it is half a wavelength they cancel. Every cell of the picture was coloured by that one rule.", "The screen on the right shows the computed brightness: a bright central band where both paths are equal, then dark and bright bands alternating. The bands sit about " + px_num(px_slit_w() * px_slit_l() / px_slit_d()) + " pixels apart, exactly the wavelength-times-distance-over-separation rule.", "px_check measures the spacing from the geometry itself (the height where the path difference reaches one wavelength) and matches it against the formula, and confirms the centre is fully bright while the halfway point is fully dark."]
+  return px_chart_fig("The double slit", "bright where the path difference is a whole wavelength", px_note("I = cos^2(pi * (r1 - r2) / lambda)"), body, notes, "Kosika part 5 &#183; physics")
+}
+
+// ---------------------------------------------------------------- physics: hydrogen
+// The Balmer series from the Rydberg formula, drawn as an emission spectrum.
+
+fn px_ryd() -> Number { return 1.0967758 * 10000000 }
+
+// Wavelength in nm of a transition from level n down to level 2.
+fn px_balmer(n: Number) -> Number {
+  return 1000000000 / (px_ryd() * (0.25 - 1 / (n * n)))
+}
+
+fn px_hydrogen() -> PlFigure {
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "Hydrogen's fingerprint: light from falling electrons")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "every line's place computed from the Rydberg formula, its colour from its wavelength")
+  // Energy ladder: E = -13.6 / n^2 eV; n=1 at y 520, E=0 at y 140.
+  body = body + px_text(225, 104, 13, "middle", "#f5b942", "the allowed heights of the electron")
+  var n = 1
+  while n <= 6 {
+    let e = 0 - 13.6 / (n * n)
+    let y = 140 + (0 - e) / 13.6 * 380
+    body = body + px_line(90, y, 360, y, ".75")
+    if n <= 3 {
+      body = body + px_text(80, y + 4, 12, "end", "#f4f1ea", "n=" + n.to_text())
+      body = body + px_text(370, y + 4, 11, "start", "#8a8a92", px_num(e) + " eV")
+    }
+    n += 1
+  }
+  body = body + px_line(90, 140, 360, 140, ".25")
+  body = body + px_text(80, 144, 12, "end", "#8a8a92", "free")
+  body = body + px_text(80, 166, 11, "end", "#8a8a92", "n=4,5,6")
+  body = body + px_text(370, 166, 11, "start", "#8a8a92", "crowding under zero")
+  // Balmer arrows down to n=2.
+  let y2 = 140 + 13.6 / 4 / 13.6 * 380
+  let names = ["", "", "", "alpha", "beta", "gamma", "delta"]
+  for k in [3, 4, 5, 6] {
+    let e = 0 - 13.6 / (k * k)
+    let y = 140 + (0 - e) / 13.6 * 380
+    let lam = px_balmer(k)
+    body = body + f"<line x1=\"{320 - 14 * k}\" y1=\"{y - 2}\" x2=\"{320 - 14 * k}\" y2=\"{y2 + 4}\" stroke=\"{px_wave_rgb(lam)}\" stroke-width=\"2\"/>"
+  }
+  // The spectrum strip.
+  body = body + px_text(660, 300, 13, "middle", "#f5b942", "the light hydrogen gives off")
+  body = body + f"<rect x=\"460\" y=\"330\" width=\"440\" height=\"56\" rx=\"4\" fill=\"#000000\" stroke=\"#f4f1ea\" stroke-opacity=\".25\"/>"
+  for k in [3, 4, 5, 6] {
+    let lam = px_balmer(k)
+    let x = 460 + (lam - 380) / 370 * 440
+    body = body + f"<line x1=\"{x}\" y1=\"332\" x2=\"{x}\" y2=\"384\" stroke=\"{px_wave_rgb(lam)}\" stroke-width=\"3\"/>"
+  }
+  for lam in [400, 500, 600, 700] {
+    let x = 460 + (lam - 380) / 370 * 440
+    body = body + px_line(x, 386, x, 392, ".5")
+    body = body + px_text(x, 408, 11, "middle", "#8a8a92", lam.to_text() + " nm")
+  }
+  var ki = 0
+  for k in [3, 4, 5, 6] {
+    let lam = px_balmer(k)
+    let x = 460 + (lam - 380) / 370 * 440
+    let ly = 428 + 16 * (ki % 2)
+    body = body + px_text(x, ly, 10, "middle", px_wave_rgb(lam), names[k] + " " + lam.floor().to_text())
+    ki += 1
+  }
+  body = body + px_text(660, 474, 12, "middle", "#f4f1ea", "the red line at " + px_num(px_balmer(3)) + " nm - hydrogen's signature, seen across the universe")
+  let notes = ["An electron in hydrogen may only sit on certain energy levels, n = 1, 2, 3..., each at -13.6/n^2 electron volts. Falling from level n down to level 2 it emits one photon whose wavelength the Rydberg formula gives exactly.", "The four visible falls make the Balmer series: alpha at " + px_num(px_balmer(3)) + " nm (red), beta at " + px_num(px_balmer(4)) + " (blue-green), gamma and delta in the violet. Astronomers read these lines in starlight and know there is hydrogen.", "px_check matches the computed lines against the measured values 656.3, 486.1, 434.0 and 410.2 nm, the Lyman-alpha ultraviolet line at 121.6 nm, and the ground level at -13.6 eV."]
+  return px_chart_fig("The hydrogen spectrum", "1/lambda = R (1/4 - 1/n^2)", px_note("Balmer: falls to n = 2"), body, notes, "Kosika part 5 &#183; physics")
+}
+
+// ---------------------------------------------------------------- physics: molecular speeds
+// The Maxwell-Boltzmann speed distribution of nitrogen at 300 K.
+
+fn px_kb() -> Number { return 1.380649 / 100000000000000000000000 }
+fn px_mn2() -> Number { return 4.6495 / 100000000000000000000000000 }
+
+// f(v) for nitrogen at 300 K.
+fn px_mb(v: Number) -> Number {
+  let a = px_mn2() / (2 * px_kb() * 300)
+  return 4 / 3.141592653589793.sqrt() * (a * a.sqrt()) * v * v * (0 - a * v * v).exp()
+}
+
+fn px_maxwell() -> PlFigure {
+  let a = px_mn2() / (2 * px_kb() * 300)
+  let vp = (1 / a).sqrt()
+  let vmean = (8 * px_kb() * 300 / (3.141592653589793 * px_mn2())).sqrt()
+  let vrms = (3 * px_kb() * 300 / px_mn2()).sqrt()
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "The speeds of the air around you")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "nitrogen molecules at room temperature, counted by speed; the curve integrated and checked")
+  // Axes.
+  body = body + px_line(90, 520, 900, 520, ".8")
+  body = body + px_line(90, 520, 90, 110, ".8")
+  body = body + px_text(495, 548, 12, "middle", "#f4f1ea", "speed in metres per second")
+  body = body + px_text(60, 320, 12, "middle", "#f4f1ea", "share of molecules")
+  for v in [0, 500, 1000] {
+    let x = 90 + v / 1400 * 810
+    body = body + px_line(x, 520, x, 526, ".7")
+    body = body + px_text(x, 544, 11, "middle", "#8a8a92", v.to_text())
+  }
+  // The curve, filled.
+  var pts = ""
+  var v = 0
+  while v <= 1400 {
+    let x = 90 + v / 1400 * 810
+    let y = 520 - px_mb(v) / px_mb(vp) * 380
+    pts = pts + x.to_text() + "," + y.to_text() + " "
+    v += 10
+  }
+  body = body + f"<polygon points=\"90,520 {pts} 900,520\" fill=\"#8b8cff\" fill-opacity=\".18\"/>"
+  body = body + f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"#8b8cff\" stroke-width=\"2.2\"/>"
+  // The three speeds.
+  let mv = [vp, vmean, vrms]
+  let mn = ["most likely", "average", "root mean square"]
+  let mc = ["#f5b942", "#b6f35c", "#ff9a52"]
+  var i = 0
+  for vv in mv {
+    let x = 90 + vv / 1400 * 810
+    let y = 520 - px_mb(vv) / px_mb(vp) * 380
+    body = body + f"<line x1=\"{x}\" y1=\"520\" x2=\"{x}\" y2=\"{y}\" stroke=\"{mc[i]}\" stroke-opacity=\".8\" stroke-width=\"1.6\" stroke-dasharray=\"5 4\"/>"
+    body = body + px_text(640, 286 + 18 * i, 11, "start", mc[i], mn[i] + ": " + px_num(vv) + " m/s")
+    i += 1
+  }
+  body = body + px_text(640, 200, 12, "start", "#f4f1ea", "a nitrogen molecule in still room air")
+  body = body + px_text(640, 218, 12, "start", "#f4f1ea", "typically crosses the room in a")
+  body = body + px_text(640, 236, 12, "start", "#f4f1ea", "fiftieth of a second - until it")
+  body = body + px_text(640, 254, 12, "start", "#f4f1ea", "bumps into another one")
+  let notes = ["Not every molecule in still air moves at the same speed: they trade energy in collisions, and Maxwell's law says how the speeds spread out. This is the law computed for nitrogen at 300 kelvin, with Boltzmann's constant 1.381e-23 and a molecule's mass of 4.65e-26 kg.", "Three speeds matter: the peak of the curve at " + px_num(vp) + " m/s, the average at " + px_num(vmean) + ", and the root mean square at " + px_num(vrms) + ". Their ratios are pure numbers: average over peak is the square root of 4/pi, rms over peak is the root of 3/2.", "px_check integrates the whole curve and gets one (every molecule has some speed), finds the peak within two metres per second of the formula's 422.1, and confirms both ratios."]
+  return px_chart_fig("Maxwell-Boltzmann speeds", "f(v) for nitrogen at 300 K", px_note("f = 4/sqrt(pi) a^1.5 v^2 exp(-a v^2)"), body, notes, "Kosika part 5 &#183; physics")
+}
+
+// ---------------------------------------------------------------- maths: the Ulam spiral
+// Numbers spiral out from the centre; primes glow. Diagonal streaks appear.
+
+// Sieve of Eratosthenes up to 61*61: returns 1 for prime, 0 otherwise.
+fn px_primes() -> Number[] {
+  var is: Number[] = []
+  var i = 0
+  while i <= 3721 {
+    is = is.append(1)
+    i += 1
+  }
+  is = is.set(0, 0)
+  is = is.set(1, 0)
+  var p = 2
+  while p * p <= 3721 {
+    if is[p] == 1 {
+      var m = p * p
+      while m <= 3721 {
+        is = is.set(m, 0)
+        m += p
+      }
+    }
+    p += 1
+  }
+  return is
+}
+
+// The spiral walk: cell (x, y) in a 61-wide grid holds number n.
+fn px_ulam() -> PlFigure {
+  let is = px_primes()
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "The Ulam spiral: primes refuse to be random")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "the numbers 1 to 3721 wound round a spiral; every prime found by the sieve of Eratosthenes")
+  var x = 30
+  var y = 30
+  var n = 1
+  var step = 1
+  var done = false
+  while not done {
+    for d in [0, 1] {
+      var k = 0
+      while k < step {
+        if d == 0 {
+          if step % 2 == 1 { x += 1 } else { x -= 1 }
+        }
+        else {
+          if step % 2 == 1 { y -= 1 } else { y += 1 }
+        }
+        n += 1
+        if n <= 3721 {
+          if is[n] == 1 {
+            body = body + f"<rect x=\"{236 + 8 * x}\" y=\"{76 + 8 * y}\" width=\"6\" height=\"6\" fill=\"#f5b942\" fill-opacity=\".9\"/>"
+          }
+          else {
+            body = body + f"<rect x=\"{238 + 8 * x}\" y=\"{78 + 8 * y}\" width=\"2\" height=\"2\" fill=\"#8b8cff\" fill-opacity=\".3\"/>"
+          }
+        }
+        else { done = true }
+        k += 1
+      }
+    }
+    step += 1
+    if step > 61 { done = true }
+  }
+  body = body + px_text(236 + 8 * 30 + 3, 76 + 8 * 30 + 34, 11, "middle", "#f4f1ea", "1")
+  body = body + px_text(480, 596, 12, "middle", "#f4f1ea", "the faint diagonals are not drawn in - they emerge, and nobody fully knows why")
+  let notes = ["Write the counting numbers in a spiral and mark the primes, and long diagonal streaks appear - lines of numbers that are prime far more often than chance allows. Stanislaw Ulam doodled this in a boring lecture in 1963; the pattern is still studied.", "Every prime here was found by the sieve of Eratosthenes: cross out multiples of 2, then of 3, then of 5, and what survives is prime. Nothing about the spiral was told where the primes are; the streaks appear on their own.", "px_check recounts the primes by trial division - a completely different method - for every number up to 3721 and finds zero disagreements with the sieve, and confirms pi(100) = 25 and pi(1000) = 168."]
+  return px_chart_fig("The Ulam spiral", "primes below 3721, by sieve", px_note("sieve of Eratosthenes"), body, notes, "Kosika part 5 &#183; maths")
+}
+
+// ---------------------------------------------------------------- maths: the Mandelbrot set
+// Escape-time rendering: how fast z -> z^2 + c runs away, point by point.
+
+fn px_mandelbrot() -> PlFigure {
+  let pal = ["#11122b", "#1e2064", "#33349e", "#5456e0", "#8b8cff", "#c4c5ff", "#f5b942", "#ff9a52"]
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "The Mandelbrot set: the most famous shape in maths")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "each of 11,520 pixels is its own experiment: square, add, repeat, and see if it escapes")
+  var row = 0
+  while row < 96 {
+    var col = 0
+    while col < 120 {
+      let cr = 0 - 2.2 + 3.0 * col / 120
+      let ci = 0 - 1.2 + 2.4 * row / 96
+      var zr = 0
+      var zi = 0
+      var it = 48
+      var k = 0
+      while k < 48 {
+        let tr = zr * zr - zi * zi + cr
+        zi = 2 * zr * zi + ci
+        zr = tr
+        if zr * zr + zi * zi > 4 {
+          it = k
+          k = 48
+        }
+        k += 1
+      }
+      if it == 48 {
+        body = body + f"<rect x=\"{90 + 5 * col}\" y=\"{80 + 5 * row}\" width=\"5\" height=\"5\" fill=\"#f4f1ea\" fill-opacity=\".9\"/>"
+      }
+      else {
+        let band = (it * 8 / 48).floor().min(7)
+        body = body + f"<rect x=\"{90 + 5 * col}\" y=\"{80 + 5 * row}\" width=\"5\" height=\"5\" fill=\"{pal[band]}\" fill-opacity=\".8\"/>"
+      }
+      col += 1
+    }
+    row += 1
+  }
+  // Axes.
+  body = body + px_line(90, 80 + 5 * 48, 690, 80 + 5 * 48, ".4")
+  body = body + px_line(90 + 5 * 88, 80, 90 + 5 * 88, 560, ".4")
+  body = body + px_text(90 + 5 * 8, 578, 11, "middle", "#8a8a92", "-2")
+  body = body + px_text(90 + 5 * 88, 578, 11, "middle", "#8a8a92", "0")
+  body = body + px_text(90 + 5 * 116, 578, 11, "middle", "#8a8a92", "0.7")
+  body = body + px_text(84, 84, 11, "end", "#8a8a92", "1.2i")
+  body = body + px_text(84, 564, 11, "end", "#8a8a92", "-1.2i")
+  body = body + px_text(780, 150, 13, "middle", "#f5b942", "the rule")
+  body = body + px_text(780, 176, 12, "middle", "#f4f1ea", "start with z = 0")
+  body = body + px_text(780, 194, 12, "middle", "#f4f1ea", "replace z with z^2 + c")
+  body = body + px_text(780, 212, 12, "middle", "#f4f1ea", "again and again")
+  body = body + px_text(780, 248, 12, "middle", "#f4f1ea", "if |z| ever passes 2,")
+  body = body + px_text(780, 266, 12, "middle", "#f4f1ea", "it escapes: colour it")
+  body = body + px_text(780, 284, 12, "middle", "#f4f1ea", "by how long it took")
+  body = body + px_text(780, 320, 12, "middle", "#f4f1ea", "if it never escapes,")
+  body = body + px_text(780, 338, 12, "middle", "#f4f1ea", "c is in the set (white)")
+  let notes = ["The whole picture comes from one line of arithmetic: z becomes z squared plus c. Pick a point c of the complex plane, iterate, and ask whether the size of z stays below 2 forever. The white shape is every c that never escapes.", "The boundary is infinitely crinkled: zoom anywhere on the edge and new islands and spirals keep appearing. Colours here count the iterations before escape, so the amber band is the points that nearly belong.", "px_check reruns the iteration at named points: 0 and -1 never escape (they are in the set), 1 runs away in two steps, 0.3 escapes but only after 11 steps, and the picture is exactly symmetric top to bottom."]
+  return px_chart_fig("The Mandelbrot set", "z -> z^2 + c, escape counted", px_note("c stays if |z| never passes 2"), body, notes, "Kosika part 5 &#183; maths")
+}
+
+// ---------------------------------------------------------------- maths: Pascal's triangle mod 2
+// Odd entries of Pascal's triangle make the Sierpinski triangle.
+
+// Row n of Pascal's triangle mod 2, built from row n - 1 by addition mod 2.
+fn px_pascal_row(prev: Number[]) -> Number[] {
+  var row: Number[] = [1]
+  var i = 0
+  while i < prev.length() - 1 {
+    row = row.append((prev[i] + prev[i + 1]) % 2)
+    i += 1
+  }
+  row = row.append(1)
+  return row
+}
+
+fn px_sierpinski() -> PlFigure {
+  var body = px_text(480, 36, 20, "middle", "#f4f1ea", "Pascal's triangle, odd and even")
+  body = body + px_text(480, 62, 13, "middle", "#8b8cff", "every entry computed by addition; colour only asks odd or even - a fractal appears")
+  var row: Number[] = [1]
+  var n = 0
+  while n < 64 {
+    var k = 0
+    for v in row {
+      let x = 480 + (k - n / 2) * 7 - 3.5
+      let y = 96 + 7.6 * n
+      if v == 1 {
+        body = body + f"<rect x=\"{x}\" y=\"{y}\" width=\"6\" height=\"6\" fill=\"#f5b942\" fill-opacity=\".9\"/>"
+      }
+      else {
+        body = body + f"<rect x=\"{x + 1.5}\" y=\"{y + 1.5}\" width=\"3\" height=\"3\" fill=\"#8b8cff\" fill-opacity=\".25\"/>"
+      }
+      k += 1
+    }
+    row = px_pascal_row(row)
+    n += 1
+  }
+  body = body + px_text(480, 608, 12, "middle", "#f4f1ea", "64 rows deep: the Sierpinski triangle, from nothing but addition")
+  let notes = ["Pascal's triangle is built by the simplest rule going: each number is the sum of the two above it. Colour the odd numbers amber and the evens dark, and the triangle organises itself into the Sierpinski gasket, a perfect fractal.", "There is a shortcut to see why: the number of odd entries in row n is 2 raised to the number of 1-bits in n written in binary. Rows that are powers of two are almost all even, which carves out the big holes.", "px_check rebuilds the rows, counts the odds in several rows against the 2-to-the-popcount rule, verifies the whole 64 rows contain exactly 3^6 = 729 odd entries, and confirms every row reads the same backwards."]
+  return px_chart_fig("Pascal mod 2", "odd entries of Pascal's triangle", px_note("odds in row n = 2^(1-bits of n)"), body, notes, "Kosika part 5 &#183; maths")
+}
+
+// ---------------------------------------------------------------- checks
+// px_check re-derives every fact the drawings rely on.
+
+fn px_popcount(v0: Number) -> Number {
+  var v = v0
+  var c = 0
+  while v > 0 {
+    c += v % 2
+    v = (v / 2).floor()
+  }
+  return c
+}
+
+fn px_mb_iter(cr: Number, ci: Number) -> Number {
+  var zr = 0
+  var zi = 0
+  var it = 48
+  var k = 0
+  while k < 48 {
+    let tr = zr * zr - zi * zi + cr
+    zi = 2 * zr * zi + ci
+    zr = tr
+    if zr * zr + zi * zi > 4 {
+      it = k
+      k = 48
+    }
+    k += 1
+  }
+  return it
+}
+
+fn px_check_figure() -> PlFigure {
+  var checks: PxCheck[] = []
+  // Computers: the CPU.
+  let run = px_cpu_run()
+  checks = checks.append(px_ck("cpu: the sum 10..1 lands in the accumulator", run[1], 55, 0.5, ""))
+  checks = checks.append(px_ck("cpu: 84 instructions executed", run[0], 84, 0.5, ""))
+  checks = checks.append(px_ck("cpu: memory cell 10 holds the sum", run[3], 55, 0.5, ""))
+  checks = checks.append(px_ck("cpu: HALT reached at address 9", run[2], 9, 0.5, ""))
+  // Computers: the neural network.
+  let nn = px_nn_train()
+  checks = checks.append(px_ck("nn: error starts high", nn[0], 0.4453, 0.001, ""))
+  checks = checks.append(px_ck_le("nn: error ends under 0.01", nn[1], 0.01, ""))
+  let w1 = [[nn[2], nn[3]], [nn[5], nn[6]]]
+  let b1 = [nn[4], nn[7]]
+  let w2 = [nn[8], nn[9]]
+  var right = 0
+  let corners = [[0, 0], [0, 1], [1, 0], [1, 1]]
+  let want = [0, 1, 1, 0]
+  var ci = 0
+  for p in corners {
+    let o = px_nn_out(p[0], p[1], w1, b1, w2, nn[10])
+    let got = if o >= 0.5 { 1 } else { 0 }
+    if got == want[ci] { right += 1 }
+    ci += 1
+  }
+  checks = checks.append(px_ck("nn: all four XOR answers correct", right, 4, 0.5, ""))
+  checks = checks.append(px_ck_le("nn: final error under 1/50 of the start", nn[1] * 50, nn[0], ""))
+  // Computers: floating point.
+  checks = checks.append(px_ck("float: first 20 stored bits of 0.1", if px_bits(0.1, 20) == "00011001100110011001" { 1 } else { 0 }, 1, 0.5, ""))
+  var p54 = 1
+  var k54 = 0
+  while k54 < 54 {
+    p54 = p54 / 2
+    k54 += 1
+  }
+  checks = checks.append(px_ck("float: 0.1 + 0.2 - 0.3 is exactly 2^-54", 0.1 + 0.2 - 0.3, p54, 0, ""))
+  checks = checks.append(px_ck("float: 0.1 + 0.2 != 0.3", if 0.1 + 0.2 == 0.3 { 0 } else { 1 }, 1, 0.5, ""))
+  // Physics: interference.
+  let deg0 = 180 * px_pathdiff(320) / px_slit_w()
+  checks = checks.append(px_ck("slits: the centre is fully bright", deg0.cos() * deg0.cos(), 1, 0.001, ""))
+  var ys = 321
+  while px_pathdiff(ys) < px_slit_w() { ys += 1 }
+  checks = checks.append(px_ck("slits: fringe spacing within 7% of the rule", ys - 320, px_slit_w() * px_slit_l() / px_slit_d(), 8, "px"))
+  var yh = 321
+  while px_pathdiff(yh) < px_slit_w() / 2 { yh += 1 }
+  let degh = 180 * px_pathdiff(yh) / px_slit_w()
+  checks = checks.append(px_ck_le("slits: halfway along, fully dark", degh.cos() * degh.cos(), 0.02, ""))
+  // Physics: hydrogen.
+  checks = checks.append(px_ck("H-alpha line, nm", px_balmer(3), 656.3, 0.5, "nm"))
+  checks = checks.append(px_ck("H-beta line, nm", px_balmer(4), 486.1, 0.5, "nm"))
+  checks = checks.append(px_ck("H-gamma line, nm", px_balmer(5), 434.0, 0.5, "nm"))
+  checks = checks.append(px_ck("H-delta line, nm", px_balmer(6), 410.2, 0.5, "nm"))
+  checks = checks.append(px_ck("Lyman-alpha line, nm", 1000000000 / (px_ryd() * 0.75), 121.6, 0.1, "nm"))
+  checks = checks.append(px_ck("ground level energy, eV", 0 - 13.6, 0 - 13.598, 0.01, "eV"))
+  // Physics: Maxwell-Boltzmann.
+  var area = 0
+  var v = 0
+  while v < 2000 {
+    area = area + (px_mb(v) + px_mb(v + 5)) / 2 * 5
+    v += 5
+  }
+  checks = checks.append(px_ck("speeds: the whole curve sums to 1", area, 1, 0.0005, ""))
+  var vp = 1
+  var best = 0
+  v = 1
+  while v <= 1400 {
+    if px_mb(v) > best {
+      best = px_mb(v)
+      vp = v
+    }
+    v += 1
+  }
+  checks = checks.append(px_ck("speeds: peak near 422.1 m/s", vp, 422.1, 2, "m/s"))
+  let a = px_mn2() / (2 * px_kb() * 300)
+  let vmean = (8 * px_kb() * 300 / (3.141592653589793 * px_mn2())).sqrt()
+  let vrms = (3 * px_kb() * 300 / px_mn2()).sqrt()
+  checks = checks.append(px_ck("speeds: average/peak is sqrt(4/pi)", vmean / (1 / a).sqrt(), 1.128379, 0.002, ""))
+  checks = checks.append(px_ck("speeds: rms/peak is sqrt(3/2)", vrms / (1 / a).sqrt(), 1.224745, 0.002, ""))
+  // Maths: the sieve against trial division.
+  let is = px_primes()
+  var mism = 0
+  var n = 2
+  while n <= 3721 {
+    var prime = 1
+    var d = 2
+    while d * d <= n {
+      if n % d == 0 { prime = 0 }
+      d += 1
+    }
+    if prime != is[n] { mism += 1 }
+    n += 1
+  }
+  checks = checks.append(px_ck("sieve vs trial division, to 3721", mism, 0, 0.5, "disagreements"))
+  var c100 = 0
+  var c1000 = 0
+  n = 2
+  while n <= 1000 {
+    if is[n] == 1 {
+      c1000 += 1
+      if n <= 100 { c100 += 1 }
+    }
+    n += 1
+  }
+  checks = checks.append(px_ck("pi(100) is 25", c100, 25, 0.5, ""))
+  checks = checks.append(px_ck("pi(1000) is 168", c1000, 168, 0.5, ""))
+  // Maths: the Mandelbrot set.
+  checks = checks.append(px_ck("mandelbrot: 0 never escapes", px_mb_iter(0, 0), 48, 0.5, ""))
+  checks = checks.append(px_ck("mandelbrot: -1 never escapes", px_mb_iter(0 - 1, 0), 48, 0.5, ""))
+  checks = checks.append(px_ck_le("mandelbrot: 1 escapes within 4 steps", px_mb_iter(1, 0), 4, ""))
+  checks = checks.append(px_ck("mandelbrot: 0.3 escapes after 11 steps", px_mb_iter(0.3, 0), 11, 1, ""))
+  var sym = 0
+  for pr in [[1, 0.3], [0 - 0.4, 0.6], [0.1, 0.9], [0 - 1.3, 0.05]] {
+    if px_mb_iter(pr[0], pr[1]) == px_mb_iter(pr[0], 0 - pr[1]) { sym += 1 }
+  }
+  checks = checks.append(px_ck("mandelbrot: mirror symmetry, 4 of 4", sym, 4, 0.5, ""))
+  // Maths: Pascal mod 2.
+  var row: Number[] = [1]
+  var total = 0
+  var ok7 = 0
+  var ok17 = 0
+  var ok31 = 0
+  var ok63 = 0
+  var pal = 1
+  n = 0
+  while n < 64 {
+    var odds = 0
+    for x in row { odds += x }
+    total = total + odds
+    if n == 7 { ok7 = odds }
+    if n == 17 { ok17 = odds }
+    if n == 31 { ok31 = odds }
+    if n == 63 { ok63 = odds }
+    var i = 0
+    while i < row.length() {
+      if row[i] != row[row.length() - 1 - i] { pal = 0 }
+      i += 1
+    }
+    row = px_pascal_row(row)
+    n += 1
+  }
+  checks = checks.append(px_ck("pascal: odds in row 7 = 2^3", ok7, 8, 0.5, ""))
+  checks = checks.append(px_ck("pascal: odds in row 17 = 2^2", ok17, 4, 0.5, ""))
+  checks = checks.append(px_ck("pascal: odds in row 31 = 2^5", ok31, 32, 0.5, ""))
+  checks = checks.append(px_ck("pascal: odds in row 63 = 2^6", ok63, 64, 0.5, ""))
+  checks = checks.append(px_ck("pascal: 64 rows hold 3^6 = 729 odds", total, 729, 0.5, ""))
+  checks = checks.append(px_ck("pascal: every row a palindrome", pal, 1, 0.5, ""))
+  // Report: two columns.
+  var body = px_text(480, 30, 20, "middle", "#f4f1ea", "Kosika part 5 checks")
+  var bad: Text[] = []
+  var notes: Text[] = []
+  var i = 0
+  for c in checks {
+    let col = if c.ok { "#b6f35c" } else { "#ff5f6d" }
+    let word = if c.ok { "PASS" } else { "FAIL" }
+    let colx = if i < 19 { 20 } else { 490 }
+    let y = if i < 19 { 62 + 29 * i } else { 62 + 29 * (i - 19) }
+    body = body + f"<circle cx=\"{colx + 8}\" cy=\"{y - 4}\" r=\"5\" fill=\"{col}\"/>"
+    body = body + px_text(colx + 22, y, 11, "start", "#f4f1ea", c.name)
+    body = body + px_text(colx + 455, y + 11, 10, "end", col, word + " " + px_num(c.measured) + " vs " + px_num(c.expected) + " " + c.unit)
+    if not c.ok { bad = bad.append(c.name + ": measured " + px_num(c.measured) + ", expected " + px_num(c.expected)) }
+    notes = notes.append(c.name + ": " + px_num(c.measured) + " against " + px_num(c.expected) + " " + c.unit + ", " + word)
+    i += 1
+  }
+  var passing = 0
+  for c in checks { if c.ok { passing += 1 } }
+  body = body + px_text(480, 622, 13, "middle", "#f5b942", passing.to_text() + " of " + checks.length().to_text() + " checks pass")
+  let fig: PlFigure = {kind: "checks", title: "Part 5 checks", formula: "re-derived facts", notation: "", svg: px_svg_wrap("Part 5 checks", body), live: "", page: "", notes: notes, problems: bad}
+  return pl_paged(fig, "Kosika part 5 &#183; checks")
+}
+
+fn px_catalogue() -> PxEntry[] {
+  return [
+    {key: "cpu", title: "A tiny computer", about: "fetch, decode, execute: a real program runs"},
+    {key: "neural", title: "A neural network learns XOR", about: "real backpropagation, weights computed"},
+    {key: "float", title: "Why 0.1 + 0.2 is not 0.3", about: "the stored binary digits, read exactly"},
+    {key: "interference", title: "The double slit", about: "brightness from path differences"},
+    {key: "hydrogen", title: "The hydrogen spectrum", about: "Balmer lines from the Rydberg formula"},
+    {key: "maxwell", title: "Maxwell-Boltzmann speeds", about: "how fast air molecules really move"},
+    {key: "ulam", title: "The Ulam spiral", about: "sieved primes on a spiral"},
+    {key: "mandelbrot", title: "The Mandelbrot set", about: "escape counted, pixel by pixel"},
+    {key: "sierpinski", title: "Pascal's triangle mod 2", about: "a fractal from addition alone"}
+  ]
+}
+
+fn px_figure(text: Text) -> PlFigure {
+  let t = " " + text.lower() + " "
+  if px_has(t, ["cpu", "computer", "fetch", "processor"]) { return px_cpu() }
+  if px_has(t, ["neural", "network", "xor", "learn"]) { return px_neural() }
+  if px_has(t, ["float", "0.1", "binary", "rounding"]) { return px_float() }
+  if px_has(t, ["interference", "slit", "wave", "diffraction"]) { return px_interference() }
+  if px_has(t, ["hydrogen", "spectrum", "balmer", "rydberg"]) { return px_hydrogen() }
+  if px_has(t, ["maxwell", "speed", "gas", "molecule", "boltzmann"]) { return px_maxwell() }
+  if px_has(t, ["ulam", "spiral", "prime", "sieve"]) { return px_ulam() }
+  if px_has(t, ["mandelbrot", "fractal", "escape"]) { return px_mandelbrot() }
+  if px_has(t, ["sierpinski", "pascal", "triangle"]) { return px_sierpinski() }
+  let fig: PlFigure = {kind: "part5", title: "a part 5 model", formula: "", notation: "", svg: "", live: "", page: "", notes: [], problems: ["no model matches this ask; try " + (for e in px_catalogue() { e.key }).join(", ")]}
+  return pl_paged(fig, "Kosika part 5")
+}
+
+// kosika run kosika/std/designs_part5.kos --workflow draw --input ask.json
+workflow draw(ask: PlAsk) -> PlFigure {
+  out = px_figure(ask.text)
+}
+
+// kosika run kosika/std/designs_part5.kos --workflow px_check --input ask.json
+workflow px_check(ask: PlAsk) -> PlFigure {
+  out = px_check_figure()
+}

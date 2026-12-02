@@ -152,12 +152,26 @@ func main() {
 		_ = encoder.Encode(result)
 		return
 	}
-	asJSON := false
-	if len(args) == 3 && args[1] == "--json" {
+	asJSON, withImports := false, false
+	if len(args) > 2 && args[0] == "test" {
+		// `test [--json] [--with-imports] FILE`, flags in either order.
+		rest := []string{}
+		for _, arg := range args[1:] {
+			switch arg {
+			case "--json":
+				asJSON = true
+			case "--with-imports":
+				withImports = true
+			default:
+				rest = append(rest, arg)
+			}
+		}
+		args = append([]string{args[0]}, rest...)
+	} else if len(args) == 3 && args[1] == "--json" {
 		asJSON, args = true, []string{args[0], args[2]}
 	}
 	if len(args) != 2 {
-		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test [--json] FILE.kos | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native hash FILE.kos | kosika-native capabilities")
+		fail("usage: kosika-native check FILE.kos | kosika-native tokens FILE.kos | kosika-native test [--json] [--with-imports] FILE.kos | kosika-native run FILE.kos [options] | kosika-native serve FILE.kos [--port N] [run options] | kosika-native hash FILE.kos | kosika-native capabilities")
 	}
 	switch args[0] {
 	case "tokens":
@@ -175,7 +189,12 @@ func main() {
 			fail("%v", lexErr)
 		}
 	case "test":
-		results := RunTests(load(args[1]))
+		program := load(args[1])
+		skipped := 0
+		if !withImports {
+			program, skipped = ownTests(program, read(args[1]))
+		}
+		results := RunTests(program)
 		failed := 0
 		for _, result := range results {
 			if !result.Passed {
@@ -188,6 +207,9 @@ func main() {
 			_ = encoder.Encode(results)
 		} else {
 			fmt.Println(TestsText(results))
+			if skipped > 0 {
+				fmt.Printf("(%d test(s) in imported files not run: add --with-imports to run them too)\n", skipped)
+			}
 		}
 		if failed > 0 {
 			os.Exit(1)

@@ -213,6 +213,7 @@ prints what the suite says is a Kosika engine. Two are built here.
 ```
 kosika engines                  both engines, and whether each is built
 kosika run FILE --engine go     the same command, in the Go engine
+kosika run FILE --json          only the answer, as JSON (trace line on stderr)
 KOSIKA_ENGINE=go kosika test FILE
 ```
 
@@ -375,8 +376,8 @@ Each post is `{author: Text, body: Remark}`.
 
 ## Tests
 
-Put tests in the same file. They run with `kosika test FILE` and call no real
-model: `answers` lists what a declared model returns, in order.
+Put tests in the same file. They run with `kosika test FILE` (add
+`--with-imports` to run imported files' tests too) and call no real model: `answers` lists what a declared model returns, in order.
 
 ```kosika
 test "a double charge goes to billing" {

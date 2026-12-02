@@ -1546,6 +1546,14 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = subparsers.add_parser("run")
     run_parser.add_argument("source", type=Path)
     run_parser.add_argument(
+        "--json",
+        action="store_true",
+        help=(
+            "Print only the answer, as JSON; where the trace went is said on "
+            "the error output."
+        ),
+    )
+    run_parser.add_argument(
         "--require-qualified",
         action="store_true",
         help=(
@@ -2289,6 +2297,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="A .kos file, or a folder containing main.kos.",
     )
     test_parser.add_argument("--only", help="Run only the test with this name.")
+    test_parser.add_argument(
+        "--with-imports",
+        action="store_true",
+        help=(
+            "Also run the tests written in the files it imports. Without it, "
+            "only the file's own tests run."
+        ),
+    )
     test_parser.add_argument("--json", action="store_true")
     measure_parser = subparsers.add_parser(
         "measure",
@@ -2386,6 +2402,20 @@ def build_parser() -> argparse.ArgumentParser:
     motion_parser.add_argument("--out", type=Path, required=True)
     motion_parser.add_argument("--workflow", default="main")
     motion_parser.add_argument(
+        "--input", type=Path, help="A JSON file of the workflow's inputs."
+    )
+    page_parser = subparsers.add_parser(
+        "page",
+        help=(
+            "An experiment: run a program whose workflow returns a page "
+            "(a hero and sections, one of them a motion scene), check it, "
+            "and write one web file that plays it."
+        ),
+    )
+    page_parser.add_argument("source", type=Path)
+    page_parser.add_argument("--out", type=Path, required=True)
+    page_parser.add_argument("--workflow", default="main")
+    page_parser.add_argument(
         "--input", type=Path, help="A JSON file of the workflow's inputs."
     )
     measure_parser.add_argument("source", type=Path)
@@ -5202,6 +5232,39 @@ def main() -> int:
         )
         return 0
 
+    if args.command == "page":
+        from .page import check_page, to_html
+
+        try:
+            page_program = load_program(args.source)
+            given = (
+                json.loads(args.input.read_text(encoding="utf-8"))
+                if args.input is not None
+                else {}
+            )
+            with tempfile.TemporaryDirectory(prefix="kosika-page-") as scratch:
+                page = run(
+                    page_program,
+                    args.workflow,
+                    Path(scratch) / "run.jsonl",
+                    inputs=given,
+                )
+        except (ValueError, RuntimeError, OSError) as exc:
+            print(f"Page failed: {exc}", file=sys.stderr)
+            return 2
+        problems = check_page(page)
+        if problems:
+            print("The page cannot be played:", file=sys.stderr)
+            for problem in problems[:20]:
+                print(f"  {problem}", file=sys.stderr)
+            return 1
+        args.out.write_text(to_html(page), encoding="utf-8", newline="\n")
+        print(
+            f"Wrote {args.out}: {len(page.get('sections', []))} section(s). "
+            "Open it in a browser."
+        )
+        return 0
+
     if args.command == "learn-calibrate":
         from .recall_calibration import CalibrationError, calibrate, report_to_text
 
@@ -5257,8 +5320,16 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
+        skipped = 0
         try:
-            results = run_tests(load_program(source), only=args.only)
+            program = load_program(source)
+            if not args.with_imports:
+                from .testing import own_tests
+
+                program, skipped = own_tests(
+                    program, source.read_text(encoding="utf-8")
+                )
+            results = run_tests(program, only=args.only)
         except (ValueError, OSError) as exc:
             print(f"Check failed: {exc}", file=sys.stderr)
             return 2
@@ -5266,6 +5337,11 @@ def main() -> int:
             print(json.dumps([result.to_dict() for result in results], indent=2))
         else:
             print(tests_to_text(results))
+            if skipped:
+                print(
+                    f"({skipped} test(s) in imported files not run: "
+                    "add --with-imports to run them too)"
+                )
         return 0 if all(result.passed for result in results) else 1
 
     if args.command == "replay":
@@ -5758,8 +5834,15 @@ def main() -> int:
         # approvals' ledger stays, so an approval is never used twice.
         Path(args.journal).unlink(missing_ok=True)
         Path(str(args.journal) + ".lock.sqlite").unlink(missing_ok=True)
-    print(run_result)
-    print(f"Trace: {args.trace}")
+    # With --json the answer is the only thing on the output, as JSON, for a
+    # program or agent that reads it; the rest goes to the error output, as
+    # the Go engine does.
+    said = sys.stderr if args.json else sys.stdout
+    if args.json:
+        print(json.dumps(run_result))
+    else:
+        print(run_result)
+    print(f"Trace: {args.trace}", file=said)
     census = lesson_census(args.trace)
     if census is not None:
         print(
@@ -5772,7 +5855,8 @@ def main() -> int:
                 + ", ".join(f"{k}={v}" for k, v in sorted(census["how"].items()))
                 if census["how"]
                 else ""
-            )
+            ),
+            file=said,
         )
     return 0
 

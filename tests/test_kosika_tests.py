@@ -177,6 +177,33 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("Check failed", output)
 
+    def test_imported_files_tests_run_only_when_asked(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "lib.kos").write_text(
+                'fn double(n: Number) -> Number {\n  return n * 2\n}\n\n'
+                'test "lib doubles" {\n  expect double(2) == 4\n}\n',
+                encoding="utf-8",
+            )
+            source = folder / "main.kos"
+            source.write_text(
+                'import "lib.kos"\n\ntest "main doubles" {\n  expect double(3) == 6\n}\n',
+                encoding="utf-8",
+            )
+            code, output = self.invoke("test", str(source))
+            self.assertEqual(code, 0)
+            self.assertIn("1 passed, 0 failed", output)
+            self.assertNotIn("lib doubles", output)
+            self.assertIn("1 test(s) in imported files not run", output)
+
+            code, output = self.invoke("test", "--with-imports", str(source))
+            self.assertEqual(code, 0)
+            self.assertIn("2 passed, 0 failed", output)
+            self.assertNotIn("not run", output)
+
+            code, output = self.invoke("test", str(source), "--json")
+            self.assertEqual([r["name"] for r in json.loads(output)], ["main doubles"])
+
 
 TOOLS = """
 record City { name: Text }

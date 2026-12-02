@@ -1,0 +1,130 @@
+// A council of agent orbs, described in Kosika and played by any browser.
+//
+//   kosika test examples/motion/council.kos
+//   kosika motion examples/motion/council.kos --out council.html
+//
+// The program does not draw. It builds a scene: four orbs, one per agent,
+// and the moves each one makes. `kosika motion` checks the scene and
+// writes one web file.
+//
+// What happens: the four orbs fade up, then take turns to speak. The
+// speaker swells (a pulse move), a spark travels to the agent it hands
+// the work to, and the line being said appears underneath.
+
+record Shape { id: Text kind: Text x: Number y: Number size: Number color: Text color2: Text orbstyle: Text text: Text }
+record Move { shape: Text what: Text to: Number start: Number seconds: Number ease: Text repeat: Number color: Text }
+record Scene { width: Number height: Number seconds: Number background: Text shapes: Shape[] moves: Move[] }
+record Agent { name: Text role: Text x: Number y: Number size: Number color: Text color2: Text orbstyle: Text tagdy: Number }
+record Line { speaker: Text hearer: Text says: Text }
+record Ask { lines: Line[] }
+
+fn orb(a: Agent) -> Shape {
+  return {id: a.name, kind: "orb", x: a.x, y: a.y, size: a.size, color: a.color, color2: a.color2, orbstyle: a.orbstyle, text: ""}
+}
+
+fn name_tag(a: Agent) -> Shape {
+  return {id: f"tag{a.name}", kind: "text", x: a.x, y: a.y + a.size * a.tagdy, size: 19, color: "#b8b0d9", color2: "", orbstyle: "", text: f"{a.name} · {a.role}"}
+}
+
+fn caption(i: Number, says: Text) -> Shape {
+  return {id: f"line{i}", kind: "text", x: 400, y: 472, size: 16, color: "#ece7ff", color2: "", orbstyle: "", text: says}
+}
+
+fn spark(i: Number) -> Shape {
+  return {id: f"spark{i}", kind: "circle", x: 0, y: 0, size: 12, color: "#ffffff", color2: "", orbstyle: "", text: ""}
+}
+
+fn move(shape: Text, what: Text, to: Number, start: Number, seconds: Number) -> Move {
+  return {shape: shape, what: what, to: to, start: start, seconds: seconds, ease: "out", repeat: 1, color: ""}
+}
+
+fn hidden(shape: Text) -> Move {
+  return {shape: shape, what: "fade", to: 0, start: 0, seconds: 0, ease: "linear", repeat: 1, color: ""}
+}
+
+// One beat of the discussion: the speaker swells, the spark carries the
+// work to the hearer, the line is shown and then taken away.
+fn beat(i: Number, line: Line, agents: Agent[], start: Number) -> Move[] {
+  var sx = 0
+  var sy = 0
+  var hx = 0
+  var hy = 0
+  for a in agents {
+    if a.name == line.speaker {
+      sx = a.x
+      sy = a.y
+    }
+    if a.name == line.hearer {
+      hx = a.x
+      hy = a.y
+    }
+  }
+  return [
+    // Two swells while the words are being said.
+    {shape: line.speaker, what: "pulse", to: 0.85, start: start, seconds: 1.2, ease: "both", repeat: 2, color: ""},
+    // A smaller answering swell from the agent about to pick up.
+    {shape: line.hearer, what: "pulse", to: 0.4, start: start + 2.0, seconds: 0.9, ease: "both", repeat: 1, color: ""},
+    hidden(f"spark{i}"),
+    move(f"spark{i}", "fade", 1, start + 0.3, 0.15),
+    move(f"spark{i}", "x", hx, start + 0.45, 0.8),
+    move(f"spark{i}", "y", hy, start + 0.45, 0.8),
+    move(f"spark{i}", "fade", 0, start + 1.3, 0.3),
+    hidden(f"line{i}"),
+    move(f"line{i}", "fade", 1, start + 0.25, 0.3),
+    move(f"line{i}", "fade", 0, start + 2.7, 0.4)
+  ]
+}
+
+fn build(lines: Line[]) -> Scene {
+  let agents = [
+    {name: "Scout", role: "researcher", x: 205, y: 215, size: 150, color: "#7c5cff", color2: "#22d3ee", orbstyle: "dots", tagdy: 0.74},
+    {name: "Forge", role: "coder", x: 400, y: 158, size: 138, color: "#3b82f6", color2: "#a5f3fc", orbstyle: "mesh", tagdy: -0.85},
+    {name: "Judge", role: "critic", x: 595, y: 215, size: 138, color: "#ff4d6d", color2: "#ffb86b", orbstyle: "ring", tagdy: 0.74},
+    {name: "Quill", role: "writer", x: 400, y: 316, size: 138, color: "#c084fc", color2: "#ff7ad9", orbstyle: "bloom", tagdy: 0.8}
+  ]
+  var shapes: Shape[] = []
+  var moves: Move[] = []
+  for i in 0 until agents.length() {
+    shapes = shapes.append(orb(agents[i]))
+    shapes = shapes.append(name_tag(agents[i]))
+    moves = moves.append(hidden(agents[i].name))
+    moves = moves.append(move(agents[i].name, "fade", 1, 0.3 + i * 0.25, 0.8))
+    moves = moves.append(hidden(f"tag{agents[i].name}"))
+    moves = moves.append(move(f"tag{agents[i].name}", "fade", 1, 0.7 + i * 0.25, 0.8))
+  }
+  shapes = shapes.append({id: "title", kind: "text", x: 100, y: 32, size: 17, color: "#8f86b8", color2: "", orbstyle: "", text: "the kosika council"})
+  moves = moves.concat([hidden("title"), move("title", "fade", 1, 0.1, 0.9)])
+  for i in 0 until lines.length() {
+    shapes = shapes.append(spark(i))
+    shapes = shapes.append(caption(i, lines[i].says))
+    moves = moves.concat(beat(i, lines[i], agents, 2.2 + i * 3.3))
+  }
+  return {width: 800, height: 500, seconds: 2.2 + lines.length() * 3.3 + 0.8, background: "#05030a", shapes: shapes, moves: moves}
+}
+
+workflow main(ask: Ask) -> Scene {
+  scene = build(ask.lines)
+}
+
+test "each agent brings an orb and a name tag, each line a spark and a caption" {
+  a = main({lines: [{speaker: "Scout", hearer: "Forge", says: "hello"}]})
+  expect a.shapes.length() == 4 * 2 + 1 + 2
+  expect a.shapes[0].kind == "orb"
+  expect a.shapes[0].orbstyle == "dots"
+  expect a.shapes[2].kind == "orb"
+  expect a.shapes[2].orbstyle == "mesh"
+}
+
+test "a beat is ten moves and the speaker pulses twice" {
+  a = main({lines: [{speaker: "Scout", hearer: "Forge", says: "hello"}]})
+  expect a.moves.length() == 4 * 4 + 2 + 10
+  expect a.moves[18].what == "pulse"
+  expect a.moves[18].shape == "Scout"
+  expect a.moves[18].repeat == 2
+  expect a.moves[19].shape == "Forge"
+}
+
+test "the scene ends after the last line is taken away" {
+  a = main({lines: [{speaker: "Scout", hearer: "Forge", says: "hi"}, {speaker: "Forge", hearer: "Judge", says: "yo"}]})
+  expect a.seconds == 2.2 + 2 * 3.3 + 0.8
+}
