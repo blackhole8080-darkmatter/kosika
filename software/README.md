@@ -133,6 +133,12 @@ kosika-native run "~/Kosika Software/shots/my_shot.kos" --json
   engine inside the default limits of 10,000 calls, and exports 192 frames
   at 1920x1080 in about a minute on the same cloud machine.
 
+## Kosika Anime
+
+Whole episodes from a plain-words request: `node software/anime.mjs
+examples/anime/first_light.json first_light.mp4` checks the request, draws a
+storyboard with Kosika Designs and films every shot. See `ANIME_GUIDE.md`.
+
 ## Next
 
 Planting and reaching from the editor (drag a hand to a spot), the anime
