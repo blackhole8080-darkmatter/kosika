@@ -148,23 +148,34 @@ def _brain_memory() -> list[str]:
 
 def _brain_meaning() -> list[str]:
     # Recall by meaning, with an embedding model on this computer: Ollama's
-    # nomic-embed-text when Ollama answers, unless KOSIKA_BRAIN_EMBED names
-    # another (or is empty, to recall by words alone).
+    # nomic-embed-text when Ollama has it, unless KOSIKA_BRAIN_EMBED names
+    # another (or is empty, to recall by words alone). Ollama answering is not
+    # enough: without the model every drawing failed with "embedding model
+    # 'nomic-embed-text' gave no answer: status 404", so a missing model now
+    # means recall by words alone.
     model = os.environ.get("KOSIKA_BRAIN_EMBED", "nomic-embed-text")
     url = os.environ.get("KOSIKA_BRAIN_EMBED_URL", "http://127.0.0.1:11434")
-    if not model or not _answers(url):
+    if not model or not _has_model(url, model):
         return []
     return ["--embed-model", model, "--embed-url", url]
 
 
-def _answers(url: str) -> bool:
+def _has_model(url: str, model: str) -> bool:
+    """Whether the Ollama at URL answers and has MODEL (with or without a tag)."""
+
+    import json
     import urllib.request
 
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=2) as reply:  # noqa: S310 - the local embedding server
-            return reply.status == 200
-    except OSError:
+            if reply.status != 200:
+                return False
+            listed = json.loads(reply.read().decode("utf-8")).get("models") or []
+    except (OSError, ValueError):
         return False
+    wanted = model if ":" in model else model + ":latest"
+    names = {str(m.get("name", "")) for m in listed if isinstance(m, dict)}
+    return model in names or wanted in names
 
 
 def rate(text: str, liked: bool, *, timeout: float = 120) -> dict[str, Any]:

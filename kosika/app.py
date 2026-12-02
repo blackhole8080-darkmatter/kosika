@@ -2482,7 +2482,9 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                 "script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; "
                 # Kosi's voice comes back as audio in the answer itself and is
                 # played from there; nothing is played from anywhere else.
-                "img-src 'self'; media-src data:",
+                # The window's icon is an inline SVG (data:), which the page
+                # could not show while images were 'self' only.
+                "img-src 'self' data:; media-src data:",
             )
             self.end_headers()
             self.wfile.write(body)
