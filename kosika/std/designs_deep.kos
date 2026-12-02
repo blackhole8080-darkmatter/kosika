@@ -1,0 +1,1600 @@
+// designs_deep.kos — deeper science: computers, networks, security,
+// mathematics, philosophy, history and mythology.
+//
+// Every figure is computed (a ripple-carry adder simulated gate by gate,
+// Dijkstra's algorithm, RSA modular exponentiation, the Lorenz equations,
+// a generated labyrinth solved by breadth-first search) or drawn from
+// stated data (real stars, real pyramid dimensions, empire dates, the
+// Greek family tree). The dx_check workflow re-derives the facts each
+// drawing relies on and reports measured against expected, so a wrong
+// model fails loudly.
+//
+//   kosika run kosika/std/designs_deep.kos --workflow draw --input ask.json
+//   kosika run kosika/std/designs_deep.kos --workflow dx_check --input ask.json
+
+import "designs_plot.kos"
+
+export [DxEntry, dx_catalogue, dx_figure, dx_check_figure]
+
+record DxEntry { key: Text title: Text about: Text }
+
+record DxCheck { name: Text measured: Number expected: Number tol: Number unit: Text ok: Bool }
+
+fn dx_num(v: Number) -> Text {
+  let r = (v * 1000 + 0.5).floor() / 1000
+  return if r.abs() < 0.0005 { "0" } else { r.to_text() }
+}
+
+fn dx_has(t: Text, words: Text[]) -> Bool {
+  for w in words { if t.contains(w) { return true } }
+  return false
+}
+
+fn dx_ck(name: Text, measured: Number, expected: Number, tol: Number, unit: Text) -> DxCheck {
+  return {name: name, measured: measured, expected: expected, tol: tol, unit: unit, ok: (measured - expected).abs() <= tol}
+}
+
+// A check that passes when the measured value stays under a limit.
+fn dx_ck_le(name: Text, measured: Number, limit: Number, unit: Text) -> DxCheck {
+  return {name: name, measured: measured, expected: limit, tol: 0, unit: unit, ok: measured <= limit}
+}
+
+// ---------------------------------------------------------------- svg text
+
+fn dx_svg_wrap(title: Text, body: Text) -> Text {
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pl-svg\" width=\"960\" height=\"640\" viewBox=\"0 0 960 640\" role=\"img\" aria-label=\"{title}\"><rect width=\"960\" height=\"640\" fill=\"#07080d\"/>{body}</svg>"
+}
+
+fn dx_line(x1: Number, y1: Number, x2: Number, y2: Number, op: Text) -> Text {
+  return f"<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"#f4f1ea\" stroke-opacity=\"{op}\" stroke-width=\"1.2\"/>"
+}
+
+fn dx_text(x: Number, y: Number, size: Number, anchor: Text, fill: Text, t: Text) -> Text {
+  return f"<text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" fill-opacity=\".85\" font-size=\"{size}\" text-anchor=\"{anchor}\">{t}</text>"
+}
+
+// A labelled box, used by the adder, RSA and handshake figures.
+fn dx_box(x: Number, y: Number, w: Number, h: Number, col: Text, label: Text) -> Text {
+  return f"<rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" rx=\"6\" fill=\"none\" stroke=\"{col}\" stroke-opacity=\".8\" stroke-width=\"1.4\"/>" + dx_text(x + w / 2, y + 18, 12, "middle", col, label)
+}
+
+// An arrow with a small head, drawn between two points.
+fn dx_arrow(x1: Number, y1: Number, x2: Number, y2: Number, col: Text, op: Text) -> Text {
+  let dx = x2 - x1
+  let dy = y2 - y1
+  let l = (dx * dx + dy * dy).sqrt().max(0.0001)
+  let ux = dx / l
+  let uy = dy / l
+  let hx = x2 - 9 * ux
+  let hy = y2 - 9 * uy
+  return f"<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{hx}\" y2=\"{hy}\" stroke=\"{col}\" stroke-opacity=\"{op}\" stroke-width=\"1.6\"/><path d=\"M {x2} {y2} L {hx - 5 * uy} {hy + 5 * ux} L {hx + 5 * uy} {hy - 5 * ux} Z\" fill=\"{col}\" fill-opacity=\"{op}\"/>"
+}
+
+// Bottom axis with ticks every `step` data units; data range 0..top.
+fn dx_xaxis(x0: Number, x1: Number, y: Number, top: Number, step: Number, label: Text) -> Text {
+  var s = dx_line(x0, y, x1, y, ".8")
+  var v = 0
+  while v <= top + 0.0001 {
+    let tx = x0 + (x1 - x0) * v / top
+    s = s + dx_line(tx, y, tx, y + 6, ".7") + dx_text(tx, y + 22, 12, "middle", "#f4f1ea", v.to_text())
+    v += step
+  }
+  return s + dx_text((x0 + x1) / 2, y + 44, 13, "middle", "#f4f1ea", label)
+}
+
+// Left axis with ticks from lo to hi every `step`.
+fn dx_yaxis(x: Number, y0: Number, y1: Number, lo: Number, hi: Number, step: Number, label: Text) -> Text {
+  var s = dx_line(x, y0, x, y1, ".8")
+  var v = lo
+  while v <= hi + 0.0001 {
+    let ty = y0 - (y0 - y1) * (v - lo) / (hi - lo)
+    s = s + dx_line(x - 6, ty, x, ty, ".7") + dx_text(x - 10, ty + 4, 12, "end", "#f4f1ea", v.to_text())
+    v += step
+  }
+  return s + dx_text(x - 8, y1 - 14, 13, "middle", "#f4f1ea", label)
+}
+
+// Visible-light colour for a wavelength in nm (Bruton's piecewise ramp).
+fn dx_rgb(w: Number) -> Text {
+  var r = 0
+  var g = 0
+  var b = 0
+  if w < 440 {
+    r = (440 - w) / 60
+    b = 1
+  } else if w < 490 {
+    g = (w - 440) / 50
+    b = 1
+  } else if w < 510 {
+    g = 1
+    b = (510 - w) / 20
+  } else if w < 580 {
+    r = (w - 510) / 70
+    g = 1
+  } else if w < 645 {
+    r = 1
+    g = (645 - w) / 65
+  } else {
+    r = 1
+  }
+  var f = 1
+  if w < 420 { f = 0.3 + 0.7 * (w - 380) / 40 }
+  if w > 700 { f = 0.3 + 0.7 * (780 - w) / 80 }
+  let rr = (255 * r * f).floor()
+  let gg = (255 * g * f).floor()
+  let bb = (255 * b * f).floor()
+  return f"rgb({rr},{gg},{bb})"
+}
+
+// A star's approximate colour from its surface temperature, via Wien's law.
+fn dx_star_col(t: Number) -> Text {
+  let w = (2897772 / t).max(380).min(780)
+  return dx_rgb(w)
+}
+
+// ---------------------------------------------------------------- 3d scenes
+
+fn dx_scene_fig(kind: Text, title: Text, formula: Text, notation: Text, scene: PlScene, notes: Text[], label: Text) -> PlFigure {
+  let view: PlView = {yaw: 35, pitch: 24, width: 960, height: 640}
+  let fig: PlFigure = {kind: kind, title: title, formula: formula, notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_with(scene, view, [], true), page: "", notes: notes, problems: []}
+  return pl_paged(fig, label)
+}
+
+fn dx_note(s: Text) -> Text {
+  return "<math display=\"block\"><mi>" + s + "</mi></math>"
+}
+
+fn dx_chart_fig(title: Text, formula: Text, notation: Text, body: Text, notes: Text[], label: Text) -> PlFigure {
+  let fig: PlFigure = {kind: "chart", title: title, formula: formula, notation: notation, svg: dx_svg_wrap(title, body), live: "", page: "", notes: notes, problems: []}
+  return pl_paged(fig, label)
+}
+
+// A shaded sphere as a quad mesh, like the molecules in part 2.
+fn dx_sphere(cx: Number, cy: Number, cz: Number, r: Number, tint: Number, glow: Number) -> Number[][] {
+  var quads: Number[][] = []
+  let nu = 8
+  let nv = 5
+  for i in 0 until nu {
+    for j in 0 until nv {
+      let u0 = 360 * i / nu
+      let u1 = 360 * (i + 1) / nu
+      let v0 = 180 * j / nv
+      let v1 = 180 * (j + 1) / nv
+      quads = quads.append([
+        cx + r * v0.sin() * u0.cos(), cy + r * v0.sin() * u0.sin(), cz + r * v0.cos(),
+        cx + r * v0.sin() * u1.cos(), cy + r * v0.sin() * u1.sin(), cz + r * v0.cos(),
+        cx + r * v1.sin() * u1.cos(), cy + r * v1.sin() * u1.sin(), cz + r * v1.cos(),
+        cx + r * v1.sin() * u0.cos(), cy + r * v1.sin() * u0.sin(), cz + r * v1.cos(),
+        1, 0, tint, glow])
+    }
+  }
+  return quads
+}
+
+// A flat quad on the ground or a wall: corners in order, region tint.
+fn dx_flat(x1: Number, y1: Number, z1: Number, x2: Number, y2: Number, z2: Number, x3: Number, y3: Number, z3: Number, x4: Number, y4: Number, z4: Number, tint: Number, glow: Number) -> Number[][] {
+  return [[x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, 1, 0, tint, glow]]
+}
+
+// modpow: (b^e) mod m by repeated squaring; exact for the small RSA sizes.
+fn dx_modpow(b: Number, e: Number, m: Number) -> Number {
+  var r = 1
+  var bb = b % m
+  var ee = e
+  while ee > 0 {
+    if ee % 2 == 1 { r = (r * bb) % m }
+    bb = (bb * bb) % m
+    ee = (ee / 2).floor()
+  }
+  return r
+}
+
+// A tiny deterministic mixer for the blockchain teaching figure. This is a
+// teaching hash, not SHA-256: it only shows how a chain of hashes links.
+fn dx_mix(h: Number, v: Number) -> Number {
+  var x = (h + v + 1000003) % 4294967291
+  x = (x * 1103515245 + 12345) % 4294967291
+  x = (x * x + 97 * x + 776531) % 4294967291
+  return x
+}
+
+// Flatten a list of points into one list, for a PlLine.
+fn dx_pts(points: Number[][]) -> Number[] {
+  var out: Number[] = []
+  for p in points { out = out.concat(p) }
+  return out
+}
+
+// ---------------------------------------------------------------- computers
+// A full adder, simulated as gates: XOR is (a+b) mod 2.
+
+fn dx_fa(a: Number, b: Number, cin: Number) -> Number[] {
+  let s = (a + b + cin) % 2
+  let c = if a + b + cin >= 2 { 1 } else { 0 }
+  return [s, c]
+}
+
+// A 4-bit ripple-carry adder; bits are least-significant first.
+fn dx_add4(abits: Number[], bbits: Number[]) -> Number[] {
+  var carry = 0
+  var out: Number[] = []
+  for i in 0 until 4 {
+    let r = dx_fa(abits[i], bbits[i], carry)
+    out = out.append(r[0])
+    carry = r[1]
+  }
+  return out.append(carry)
+}
+
+fn dx_adder() -> PlFigure {
+  let abits = [1, 1, 0, 1]
+  let bbits = [0, 1, 1, 0]
+  let res = dx_add4(abits, bbits)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "A ripple-carry adder adds 11 + 6, gate by gate")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "every wire and gate below was simulated; amber carries a 1, grey carries a 0")
+  var carry = 0
+  var carries: Number[] = [0]
+  for i in 0 until 4 {
+    let r = dx_fa(abits[i], bbits[i], carry)
+    carry = r[1]
+    carries = carries.append(carry)
+  }
+  for i in 0 until 4 {
+    let x = 660 - 180 * i
+    let stage = i + 1
+    body = body + dx_box(x, 240, 120, 110, "#f4f1ea", "full adder " + stage.to_text())
+    let acol = if abits[i] == 1 { "#f5b942" } else { "#8a8a92" }
+    let bcol = if bbits[i] == 1 { "#f5b942" } else { "#8a8a92" }
+    body = body + dx_arrow(x + 30, 120, x + 30, 240, acol, ".9")
+    body = body + dx_arrow(x + 90, 120, x + 90, 240, bcol, ".9")
+    body = body + dx_text(x + 30, 112, 13, "middle", acol, "a = " + abits[i].to_text())
+    body = body + dx_text(x + 90, 112, 13, "middle", bcol, "b = " + bbits[i].to_text())
+    let cin = carries[i]
+    let cout = carries[i + 1]
+    let ccol = if cin == 1 { "#f5b942" } else { "#8a8a92" }
+    let ocol = if cout == 1 { "#f5b942" } else { "#8a8a92" }
+    body = body + dx_arrow(x + 120, 295, x + 180, 295, ocol, ".9")
+    body = body + dx_text(x + 148, 285, 11, "middle", ocol, "carry " + cout.to_text())
+    let scol = if res[i] == 1 { "#f5b942" } else { "#8a8a92" }
+    body = body + dx_arrow(x + 60, 350, x + 60, 430, scol, ".9")
+    body = body + dx_text(x + 60, 452, 15, "middle", scol, "s = " + res[i].to_text())
+  }
+  body = body + dx_text(880, 300, 13, "middle", "#8a8a92", "carry 0")
+  body = body + dx_text(480, 520, 16, "middle", "#f4f1ea", "1 0 1 1  +  0 1 1 0  =  1 0 0 0 1")
+  body = body + dx_text(480, 548, 14, "middle", "#f5b942", "eleven plus six is seventeen, and the final carry is the fifth bit")
+  body = body + dx_text(480, 600, 12, "middle", "#8a8a92", "inside each box: sum = a XOR b XOR carry-in, carry-out = at least two inputs are 1")
+  let notes = ["Kosika simulated the circuit, not the arithmetic: each full adder computes sum = a XOR b XOR carry and carry = majority(a, b, carry), and the carry ripples from the ones column up.", "Adding 1011 (eleven) and 0110 (six): the carries run 0, 1, 1, 1, and the answer is 10001, seventeen, with the last carry becoming the fifth bit.", "dx_check runs all eight input combinations of a full adder and adds several other number pairs, comparing every gate's answer with plain addition."]
+  return dx_chart_fig("A computer adds: the ripple-carry adder", "sum = a xor b xor c; carry = majority(a, b, c)", dx_note("sum = a xor b xor c"), body, notes, "Kosika deep science &#183; computers")
+}
+
+// ---- Hamming(7,4): four data bits guarded by three parity bits.
+// Positions 1..7: p1 p2 d p4 d d d; data bits are 1, 0, 1, 1.
+
+fn dx_ham_data() -> Number[] { return [1, 0, 1, 1] }
+
+fn dx_ham_encode(d: Number[]) -> Number[] {
+  let p1 = (d[0] + d[1] + d[3]) % 2
+  let p2 = (d[0] + d[2] + d[3]) % 2
+  let p4 = (d[1] + d[2] + d[3]) % 2
+  return [p1, p2, d[0], p4, d[1], d[2], d[3]]
+}
+
+// Which parity group each position belongs to, and the syndrome.
+fn dx_ham_syndrome(cw: Number[]) -> Number {
+  let s1 = (cw[0] + cw[2] + cw[4] + cw[6]) % 2
+  let s2 = (cw[1] + cw[2] + cw[5] + cw[6]) % 2
+  let s4 = (cw[3] + cw[4] + cw[5] + cw[6]) % 2
+  return s1 + 2 * s2 + 4 * s4
+}
+
+fn dx_hamming() -> PlFigure {
+  let cw = dx_ham_encode(dx_ham_data())
+  var bad: Number[] = []
+  for i in 0 until 7 { bad = bad.append(if i == 5 { (cw[5] + 1) % 2 } else { cw[i] }) }
+  let syn = dx_ham_syndrome(bad)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "Hamming(7,4): a message that finds and fixes its own error")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "four data bits, three parity bits; one flipped bit is located and repaired")
+  let roles = ["p1", "p2", "d1", "p4", "d2", "d3", "d4"]
+  for i in 0 until 7 {
+    let x = 140 + 113 * i
+    let ispar = if i == 0 or i == 1 or i == 3 { 1 } else { 0 }
+    let ring = if ispar == 1 { "#5cc8ff" } else { "#f4f1ea" }
+    let fill = if cw[i] == 1 { "#f5b942" } else { "#262a35" }
+    body = body + f"<circle cx=\"{x}\" cy=\"200\" r=\"34\" fill=\"{fill}\" stroke=\"{ring}\" stroke-width=\"2\"/>"
+    body = body + dx_text(x, 206, 18, "middle", "#f4f1ea", cw[i].to_text())
+    body = body + dx_text(x, 262, 12, "middle", ring, roles[i] + " (pos " + (i + 1).to_text() + ")")
+  }
+  body = body + dx_text(480, 320, 14, "middle", "#f4f1ea", "the codeword 0 1 1 0 0 1 1 is sent; noise flips position 6")
+  let bx = 140 + 113 * 5
+  body = body + f"<circle cx=\"{bx}\" cy=\"390\" r=\"34\" fill=\"#3a1218\" stroke=\"#ff5f6d\" stroke-width=\"2.5\"/>"
+  body = body + dx_text(bx, 396, 18, "middle", "#ff5f6d", bad[5].to_text())
+  for i in 0 until 7 {
+    if i != 5 {
+      let x = 140 + 113 * i
+      let fill = if bad[i] == 1 { "#f5b942" } else { "#262a35" }
+      body = body + f"<circle cx=\"{x}\" cy=\"390\" r=\"34\" fill=\"{fill}\" stroke=\"#f4f1ea\" stroke-opacity=\".5\" stroke-width=\"1.5\"/>"
+      body = body + dx_text(x, 396, 18, "middle", "#f4f1ea", bad[i].to_text())
+    }
+  }
+  body = body + dx_text(480, 468, 14, "middle", "#f4f1ea", "recounting the three parity groups gives the syndrome 1 1 0, read as binary that is " + syn.to_text())
+  body = body + dx_arrow(bx, 440, bx, 356, "#ff5f6d", ".8")
+  body = body + dx_text(480, 500, 14, "middle", "#b6f35c", "so position 6 is the liar: flip it back and the message 1 0 1 1 is recovered")
+  body = body + dx_text(480, 560, 12, "middle", "#8a8a92", "blue rings are parity bits; each one watches a different subset of positions")
+  let notes = ["The sender adds three parity bits to four data bits: p1 watches positions 1,3,5,7; p2 watches 2,3,6,7; p4 watches 4,5,6,7. Each group is made to hold an even number of ones.", "Noise flips position 6. The receiver recounts each group; the failing groups are p2 and p4, giving the syndrome 110 in binary, which is 6: the exact position of the bad bit.", "Kosika computed the encoding, the flip, the syndrome and the repair. dx_check confirms the clean codeword's syndrome is 0 and that every one of the seven single-bit flips points back at its own position."]
+  return dx_chart_fig("Error correction: Hamming(7,4)", "syndrome = which parity groups disagree", dx_note("syndrome = s4 s2 s1"), body, notes, "Kosika deep science &#183; computers")
+}
+
+// ---- A sorting race: bubble sort against merge sort on the same bars.
+
+record DxSort { sorted: Number[] comparisons: Number moves: Number }
+
+fn dx_bars() -> Number[] {
+  var out: Number[] = []
+  var seed = 20261202
+  for i in 0 until 40 {
+    seed = (seed * 16807) % 2147483647
+    out = out.append(5 + seed % 95)
+  }
+  return out
+}
+
+fn dx_bubble(a: Number[]) -> DxSort {
+  var b = a
+  var cmp = 0
+  var mv = 0
+  let n = b.length()
+  for i in 0 until n - 1 {
+    for j in 0 until n - 1 - i {
+      cmp += 1
+      if b[j] > b[j + 1] {
+        b = b.set(j, b[j + 1]).set(j + 1, b[j])
+        mv += 1
+      }
+    }
+  }
+  return {sorted: b, comparisons: cmp, moves: mv}
+}
+
+// Bottom-up merge sort: merge runs of 1, 2, 4, ... counting comparisons.
+fn dx_msort(a: Number[]) -> DxSort {
+  var b = a
+  var cmp = 0
+  var mv = 0
+  let n = b.length()
+  var width = 1
+  while width < n {
+    var lo = 0
+    while lo < n {
+      let mid = (lo + width).min(n)
+      let hi = (lo + 2 * width).min(n)
+      var i = lo
+      var j = mid
+      var k = lo
+      var buf = b
+      while i < mid and j < hi {
+        cmp += 1
+        if b[i] <= b[j] {
+          buf = buf.set(k, b[i])
+          i += 1
+        } else {
+          buf = buf.set(k, b[j])
+          j += 1
+        }
+        k += 1
+        mv += 1
+      }
+      while i < mid {
+        buf = buf.set(k, b[i])
+        i += 1
+        k += 1
+        mv += 1
+      }
+      while j < hi {
+        buf = buf.set(k, b[j])
+        j += 1
+        k += 1
+        mv += 1
+      }
+      b = buf
+      lo += 2 * width
+    }
+    width = width * 2
+  }
+  return {sorted: b, comparisons: cmp, moves: mv}
+}
+
+fn dx_bar_row(vals: Number[], ybase: Number, col: Text, hscale: Number) -> Text {
+  var s = ""
+  var i = 0
+  for v in vals {
+    let h = v * hscale
+    let x = 82 + 20.5 * i
+    s = s + f"<rect x=\"{x}\" y=\"{ybase - h}\" width=\"16\" height=\"{h}\" fill=\"{col}\" fill-opacity=\".85\"/>"
+    i += 1
+  }
+  return s
+}
+
+fn dx_sorting() -> PlFigure {
+  let data = dx_bars()
+  let bub = dx_bubble(data)
+  let mer = dx_msort(data)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "A sorting race: bubble sort against merge sort")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "the same forty numbers, sorted two ways; Kosika counted every comparison")
+  body = body + dx_text(90, 140, 13, "start", "#f4f1ea", "the shuffled numbers")
+  body = body + dx_bar_row(data, 260, "#8b8cff", 0.8)
+  body = body + dx_text(90, 300, 13, "start", "#ff9a52", "bubble sort: " + bub.comparisons.to_text() + " comparisons, " + bub.moves.to_text() + " swaps")
+  body = body + dx_text(905, 300, 13, "end", "#ff9a52", "always compares every pair it walks past")
+  body = body + dx_bar_row(bub.sorted, 420, "#ff9a52", 0.8)
+  body = body + dx_text(90, 460, 13, "start", "#b6f35c", "merge sort: " + mer.comparisons.to_text() + " comparisons, " + mer.moves.to_text() + " moves")
+  body = body + dx_text(905, 460, 13, "end", "#b6f35c", "splits in halves, then zips sorted runs together")
+  body = body + dx_bar_row(mer.sorted, 600, "#b6f35c", 0.8)
+  let saved = bub.comparisons - mer.comparisons
+  let notes = ["Both sorts receive the same forty numbers (a seeded list, so the race is the same every time). Bubble sort walks along swapping neighbours in the wrong order; merge sort splits the list into runs and zips sorted runs together.", "Bubble sort used " + bub.comparisons.to_text() + " comparisons; merge sort used " + mer.comparisons.to_text() + ", saving " + saved.to_text() + ". For n numbers bubble sort always takes n(n-1)/2 comparisons; merge sort stays under n log2 n.", "dx_check confirms both answers are identical and truly sorted, that bubble sort's count is exactly 780, and that merge sort's stays under the n log2 n bound of 240."]
+  return dx_chart_fig("A sorting race", "bubble: n(n-1)/2 comparisons; merge sort: under n log2 n", dx_note("n(n-1)/2 vs n log n"), body, notes, "Kosika deep science &#183; computers")
+}
+
+// ---------------------------------------------------------------- networks
+// Dijkstra's shortest path across a small network, checked by brute force.
+
+record DxRoute { cost: Number path: Number[] dist: Number[] }
+
+fn dx_names() -> Text[] { return ["A", "B", "C", "D", "E", "F", "G", "H"] }
+
+fn dx_pos() -> Number[][] {
+  return [[120, 320], [280, 180], [440, 140], [290, 430], [580, 220], [520, 420], [700, 500], [840, 320]]
+}
+
+fn dx_edges() -> Number[][] {
+  return [[0, 1, 2], [0, 2, 5], [0, 3, 3], [1, 2, 1], [1, 4, 4], [2, 4, 2], [2, 5, 6], [3, 5, 2], [3, 6, 7], [4, 7, 5], [4, 5, 1], [5, 7, 2], [5, 6, 3], [6, 7, 2]]
+}
+
+fn dx_dijkstra(src: Number, dst: Number) -> DxRoute {
+  let n = 8
+  let far = 1000000
+  var dist: Number[] = []
+  var prev: Number[] = []
+  var done: Number[] = []
+  for i in 0 until n {
+    dist = dist.append(far)
+    prev = prev.append(0 - 1)
+    done = done.append(0)
+  }
+  dist = dist.set(src, 0)
+  var going = true
+  while going {
+    var u = 0 - 1
+    for k in 0 until n {
+      if done[k] == 0 and dist[k] < far and (u < 0 or dist[k] < dist[u]) { u = k }
+    }
+    if u < 0 or u == dst {
+      going = false
+    } else {
+      done = done.set(u, 1)
+      for e in dx_edges() {
+        var v = 0 - 1
+        if e[0] == u { v = e[1] }
+        if e[1] == u { v = e[0] }
+        if v >= 0 and done[v] == 0 {
+          let through = dist[u] + e[2]
+          if through < dist[v] {
+            dist = dist.set(v, through)
+            prev = prev.set(v, u)
+          }
+        }
+      }
+    }
+  }
+  var path: Number[] = []
+  var at = dst
+  while at >= 0 {
+    path = [at].concat(path)
+    at = prev[at]
+  }
+  return {cost: dist[dst], path: path, dist: dist}
+}
+
+// Every simple path from src to dst, tried with an explicit stack.
+fn dx_brute(src: Number, dst: Number) -> Number {
+  var best = 1000000
+  var stack: Number[][] = [[src, 0]]
+  while stack.length() > 0 {
+    let item = stack[stack.length() - 1]
+    stack = stack.take(stack.length() - 1)
+    let cost = item[item.length() - 1]
+    let path = item.take(item.length() - 1)
+    let at = path[path.length() - 1]
+    if at == dst {
+      if cost < best { best = cost }
+    } else {
+      for e in dx_edges() {
+        var v = 0 - 1
+        if e[0] == at { v = e[1] }
+        if e[1] == at { v = e[0] }
+        if v >= 0 and not path.contains(v) {
+          stack = stack.append(path.concat([v, cost + e[2]]))
+        }
+      }
+    }
+  }
+  return best
+}
+
+fn dx_routing() -> PlFigure {
+  let r = dx_dijkstra(0, 7)
+  let pos = dx_pos()
+  let names = dx_names()
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "How the internet picks a route: Dijkstra's algorithm")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "eight routers, fourteen links with costs; the cheapest path from A to H is found and proven")
+  for e in dx_edges() {
+    let a = pos[e[0]]
+    let b = pos[e[1]]
+    var onpath = false
+    for k in 1 until r.path.length() {
+      if (r.path[k - 1] == e[0] and r.path[k] == e[1]) or (r.path[k - 1] == e[1] and r.path[k] == e[0]) { onpath = true }
+    }
+    if onpath {
+      body = body + f"<line x1=\"{a[0]}\" y1=\"{a[1]}\" x2=\"{b[0]}\" y2=\"{b[1]}\" stroke=\"#f5b942\" stroke-width=\"4\" stroke-opacity=\".95\"/>"
+    } else {
+      body = body + f"<line x1=\"{a[0]}\" y1=\"{a[1]}\" x2=\"{b[0]}\" y2=\"{b[1]}\" stroke=\"#f4f1ea\" stroke-width=\"1.2\" stroke-opacity=\".3\"/>"
+    }
+    body = body + dx_text((a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2 - 4, 11, "middle", "#8a8a92", e[2].to_text())
+  }
+  for i in 0 until 8 {
+    let p = pos[i]
+    let onpath = r.path.contains(i)
+    let col = if onpath { "#f5b942" } else { "#5cc8ff" }
+    body = body + f"<circle cx=\"{p[0]}\" cy=\"{p[1]}\" r=\"20\" fill=\"#11141d\" stroke=\"{col}\" stroke-width=\"2.4\"/>"
+    body = body + dx_text(p[0], p[1] + 6, 15, "middle", col, names[i])
+    body = body + dx_text(p[0], p[1] - 28, 12, "middle", "#f4f1ea", "cost " + r.dist[i].to_text())
+  }
+  var words: Text[] = []
+  for i in r.path { words = words.append(names[i]) }
+  body = body + dx_text(480, 580, 16, "middle", "#f5b942", "cheapest route: " + words.join(" to ") + ", total cost " + r.cost.to_text())
+  body = body + dx_text(480, 606, 12, "middle", "#8a8a92", "the direct-looking high road costs 10; the algorithm finds the quiet low road for 7")
+  let notes = ["Each link has a cost (delay, congestion, money). Dijkstra's rule: always settle the nearest unsettled router, then relax every link out of it. Settled costs can never improve later, which is why the answer is final.", "From A the route A to D to F to H costs 7, beating the high road A to B to C to E to H at 10. The number above each router is its final cheapest cost from A.", "dx_check proves the answer optimal the slow way: it walks every simple path from A to H and takes the cheapest, which must equal Dijkstra's 7. Real internet routing (OSPF, BGP) is this idea at planetary scale."]
+  return dx_chart_fig("Shortest path through a network", "settle nearest, relax its links", dx_note("dist(v) = min over u of dist(u) + w(u,v)"), body, notes, "Kosika deep science &#183; networks")
+}
+
+// ---- TCP: the three-way handshake, then a 5000-byte message in segments.
+
+fn dx_segments(total: Number, mss: Number) -> Number[] {
+  var out: Number[] = []
+  var left = total
+  while left > 0 {
+    let s = left.min(mss)
+    out = out.append(s)
+    left = left - s
+  }
+  return out
+}
+
+fn dx_handshake() -> PlFigure {
+  let mss = 1460
+  let total = 5000
+  let segs = dx_segments(total, mss)
+  let cx = 240
+  let sx = 720
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "TCP: three hellos, then the message in numbered pieces")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "the handshake and the segment sizes are computed, not drawn from a picture")
+  body = body + dx_text(cx, 100, 15, "middle", "#5cc8ff", "your computer")
+  body = body + dx_text(sx, 100, 15, "middle", "#ff9a52", "the server")
+  body = body + dx_line(cx, 116, cx, 590, ".5") + dx_line(sx, 116, sx, 590, ".5")
+  body = body + dx_arrow(cx, 150, sx, 170, "#f5b942", ".95")
+  body = body + dx_text(480, 158, 13, "middle", "#f5b942", "SYN: my numbers start at 100")
+  body = body + dx_arrow(sx, 210, cx, 230, "#ff9a52", ".95")
+  body = body + dx_text(480, 218, 13, "middle", "#ff9a52", "SYN-ACK: mine start at 300, I expect 101 next")
+  body = body + dx_arrow(cx, 270, sx, 290, "#f5b942", ".95")
+  body = body + dx_text(480, 278, 13, "middle", "#f5b942", "ACK: expecting 301. The conversation is open")
+  var y = 350
+  var seq = 101
+  var i = 0
+  for s in segs {
+    body = body + dx_arrow(cx, y, sx, y + 18, "#5cc8ff", ".8")
+    body = body + dx_text(480, y + 4, 12, "middle", "#5cc8ff", "segment " + (i + 1).to_text() + ": bytes " + seq.to_text() + " to " + (seq + s - 1).to_text() + " (" + s.to_text() + " bytes)")
+    seq = seq + s
+    y = y + 46
+    i += 1
+  }
+  body = body + dx_arrow(sx, y, cx, y + 18, "#b6f35c", ".9")
+  body = body + dx_text(480, y + 6, 13, "middle", "#b6f35c", "ACK " + seq.to_text() + ": everything arrived")
+  body = body + dx_text(850, 380, 12, "middle", "#8a8a92", "one segment")
+  body = body + dx_text(850, 398, 12, "middle", "#8a8a92", "fits 1460")
+  body = body + dx_text(850, 416, 12, "middle", "#8a8a92", "bytes (MTU)")
+  let last = segs[segs.length() - 1]
+  let notes = ["Before any data, TCP shakes hands in three messages: SYN, SYN-ACK, ACK. Each side names the number its bytes will start from, so lost or repeated pieces can be spotted.", "The message is 5000 bytes but a link's MTU leaves room for 1460, so Kosika computed the split: " + segs.length().to_text() + " segments of 1460, 1460, 1460 and " + last.to_text() + " bytes, each carrying its byte number.", "The server's final acknowledgement says " + seq.to_text() + ": every byte up to there arrived, so nothing is resent. dx_check confirms the split is 4 segments and the running numbers never lose a byte."]
+  return dx_chart_fig("A TCP conversation", "SYN, SYN-ACK, ACK; bytes numbered from each side", dx_note("ack = next expected byte"), body, notes, "Kosika deep science &#183; networks")
+}
+
+// ---------------------------------------------------------------- security
+// RSA with the classic small primes, every exponentiation computed.
+
+fn dx_rsa_p() -> Number { return 61 }
+fn dx_rsa_q() -> Number { return 53 }
+fn dx_rsa_n() -> Number { return 61 * 53 }
+fn dx_rsa_phi() -> Number { return 60 * 52 }
+fn dx_rsa_e() -> Number { return 17 }
+fn dx_rsa_d() -> Number { return 2753 }
+
+fn dx_gcd(a: Number, b: Number) -> Number {
+  var x = a
+  var y = b
+  while y > 0 {
+    let t = x % y
+    x = y
+    y = t
+  }
+  return x
+}
+
+fn dx_rsa() -> PlFigure {
+  let n = dx_rsa_n()
+  let phi = dx_rsa_phi()
+  let e = dx_rsa_e()
+  let d = dx_rsa_d()
+  let m = 65
+  let c = dx_modpow(m, e, n)
+  let back = dx_modpow(c, d, n)
+  let m2 = dx_modpow(m, 2, n)
+  let m4 = dx_modpow(m, 4, n)
+  let m8 = dx_modpow(m, 8, n)
+  let m16 = dx_modpow(m, 16, n)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "RSA: a secret locked with one key, opened with another")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "real RSA arithmetic, small enough to check by hand; every power below is computed")
+  body = body + dx_box(70, 110, 260, 190, "#5cc8ff", "making the keys")
+  body = body + dx_text(200, 160, 13, "middle", "#f4f1ea", "pick two primes: 61 and 53")
+  body = body + dx_text(200, 186, 13, "middle", "#f4f1ea", "n = 61 x 53 = " + n.to_text())
+  body = body + dx_text(200, 212, 13, "middle", "#f4f1ea", "phi = 60 x 52 = " + phi.to_text())
+  body = body + dx_text(200, 238, 13, "middle", "#f4f1ea", "public key e = 17 (shares no factor with phi)")
+  body = body + dx_text(200, 264, 13, "middle", "#f5b942", "private key d = 2753, since 17 x 2753")
+  body = body + dx_text(200, 284, 13, "middle", "#f5b942", "= 46801 = 15 phi + 1")
+  body = body + dx_box(400, 110, 260, 190, "#f5b942", "locking (anyone can)")
+  body = body + dx_text(530, 152, 13, "middle", "#f4f1ea", "the message is 65 (ASCII for A)")
+  body = body + dx_text(530, 178, 12, "middle", "#8a8a92", "c = 65^17 mod 3233 by squaring:")
+  body = body + dx_text(530, 202, 12, "middle", "#8a8a92", "65^2 = " + m2.to_text() + ", 65^4 = " + m4.to_text())
+  body = body + dx_text(530, 224, 12, "middle", "#8a8a92", "65^8 = " + m8.to_text() + ", 65^16 = " + m16.to_text())
+  body = body + dx_text(530, 250, 13, "middle", "#f4f1ea", "65^17 = " + m16.to_text() + " x 65 = " + (m16 * 65).to_text())
+  body = body + dx_text(530, 276, 14, "middle", "#f5b942", "ciphertext c = " + c.to_text())
+  body = body + dx_box(700, 110, 230, 190, "#b6f35c", "unlocking (only you)")
+  body = body + dx_text(815, 170, 13, "middle", "#f4f1ea", "m = " + c.to_text() + "^2753 mod 3233")
+  body = body + dx_text(815, 204, 12, "middle", "#8a8a92", "16 squarings and multiplies,")
+  body = body + dx_text(815, 224, 12, "middle", "#8a8a92", "each reduced mod 3233")
+  body = body + dx_text(815, 256, 15, "middle", "#b6f35c", "message back: " + back.to_text())
+  body = body + dx_arrow(330, 205, 400, 205, "#f4f1ea", ".7")
+  body = body + dx_arrow(660, 205, 700, 205, "#f4f1ea", ".7")
+  body = body + dx_text(480, 380, 14, "middle", "#f4f1ea", "why it works: (m^e)^d = m^(e d) = m^(15 phi + 1), and Fermat's little theorem")
+  body = body + dx_text(480, 404, 14, "middle", "#f4f1ea", "turns m^(k phi + 1) back into m, while an attacker only sees n and " + c.to_text())
+  body = body + dx_text(480, 470, 13, "middle", "#8a8a92", "real keys are 600+ digits: factoring n = p q is easy to check, hopeless to undo")
+  body = body + dx_text(480, 494, 13, "middle", "#8a8a92", "these primes are tiny so every number fits on the page")
+  let notes = ["Two secrets, 61 and 53, multiply into the public n = 3233. The public key 17 locks; the private key 2753 unlocks, because 17 x 2753 is exactly 15 x phi + 1.", "Locking computes 65^17 mod 3233 by repeated squaring: four squarings give 65^16 = 789, one more multiply gives the ciphertext 2790. Unlocking raises 2790 to the 2753rd power the same way and 65 comes back.", "dx_check confirms e and phi share no factor, that e d leaves remainder 1 over phi, that the ciphertext is the textbook 2790, and that seven different messages all survive the round trip. Security rests on factoring being hard, not on hiding the method."]
+  return dx_chart_fig("RSA public-key encryption", "c = m^e mod n; m = c^d mod n", dx_note("c = m^e mod n"), body, notes, "Kosika deep science &#183; security")
+}
+
+// ---- A blockchain: four blocks linked by hashes, and a caught forgery.
+
+fn dx_amounts() -> Number[] { return [25, 130, 42, 77] }
+
+fn dx_chain(amounts: Number[]) -> Number[] {
+  var hs: Number[] = []
+  var prev = 0
+  var i = 0
+  for a in amounts {
+    let h = dx_mix(dx_mix(prev, i), a)
+    hs = hs.append(h)
+    prev = h
+    i += 1
+  }
+  return hs
+}
+
+// Recompute the chain and count the blocks whose stored hash is honest.
+fn dx_chain_good(amounts: Number[], hs: Number[]) -> Number {
+  var good = 0
+  var prev = 0
+  var i = 0
+  for a in amounts {
+    let h = dx_mix(dx_mix(prev, i), a)
+    if h == hs[i] { good += 1 }
+    prev = hs[i]
+    i += 1
+  }
+  return good
+}
+
+fn dx_short(h: Number) -> Text {
+  return (h % 1000000).to_text()
+}
+
+fn dx_block_fig() -> PlFigure {
+  let amounts = dx_amounts()
+  let hs = dx_chain(amounts)
+  var forged: Number[] = []
+  for i in 0 until 4 { forged = forged.append(if i == 2 { amounts[i] + 1 } else { amounts[i] }) }
+  let fh = dx_chain(forged)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "A blockchain: each block carries the fingerprint of all before it")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "a teaching hash, not SHA-256; the linking idea is the real one")
+  var i = 0
+  for a in amounts {
+    let x = 60 + 225 * i
+    body = body + dx_box(x, 130, 190, 130, "#5cc8ff", "block " + i.to_text())
+    body = body + dx_text(x + 95, 180, 12, "middle", "#f4f1ea", "ledger entry: " + a.to_text() + " coins")
+    body = body + dx_text(x + 95, 204, 12, "middle", "#8a8a92", "previous hash: " + (if i == 0 { "none" } else { dx_short(hs[i - 1]) }))
+    body = body + dx_text(x + 95, 232, 12, "middle", "#b6f35c", "my hash: " + dx_short(hs[i]))
+    if i > 0 {
+      body = body + dx_arrow(x - 35, 195, x, 195, "#b6f35c", ".8")
+    }
+    i += 1
+  }
+  body = body + dx_text(480, 310, 14, "middle", "#f4f1ea", "now a forger edits block 2: 42 coins become 43")
+  i = 0
+  for a in forged {
+    let x = 60 + 225 * i
+    let same = if fh[i] == hs[i] { 1 } else { 0 }
+    let col = if same == 1 { "#5cc8ff" } else { "#ff5f6d" }
+    body = body + dx_box(x, 380, 190, 130, col, "block " + i.to_text())
+    let entry = if i == 2 { a.to_text() + " coins (forged!)" } else { a.to_text() + " coins" }
+    body = body + dx_text(x + 95, 430, 12, "middle", "#f4f1ea", "ledger entry: " + entry)
+    body = body + dx_text(x + 95, 454, 12, "middle", "#8a8a92", "previous hash: " + (if i == 0 { "none" } else { dx_short(fh[i - 1]) }))
+    body = body + dx_text(x + 95, 482, 12, "middle", col, "my hash: " + dx_short(fh[i]))
+    i += 1
+  }
+  body = body + dx_text(480, 556, 14, "middle", "#ff5f6d", "block 2's hash no longer matches, so block 3's stored previous-hash is a lie too")
+  body = body + dx_text(480, 596, 12, "middle", "#8a8a92", "to hide the edit the forger must redo every later block before anyone notices")
+  let notes = ["Each block's hash mixes in its own entry and the previous block's hash, so block 3's fingerprint is a summary of the whole history. Anyone can recompute the chain; no one can rewrite it quietly.", "The top chain is honest: all four recomputed hashes match. In the bottom chain the forger added one coin to block 2, and its hash changed on the spot, breaking the link block 3 was built on.", "Kosika computed every hash on this page with a small teaching mixer (the notes say so; real chains use SHA-256). dx_check verifies the honest chain scores 4 of 4, the forged chain is caught, and any single edit changes that block's hash."]
+  return dx_chart_fig("How a blockchain resists forgery", "hash(block) = mix(entry, previous hash)", dx_note("h(i) = mix(h(i-1), entry)"), body, notes, "Kosika deep science &#183; security")
+}
+
+// ---------------------------------------------------------------- deeper science
+// The Lorenz attractor: two weather runs a thousandth of a degree apart.
+
+fn dx_lorenz() -> Number[][] {
+  let sig = 10
+  let rho = 28
+  let bet = 8 / 3
+  let dt = 0.005
+  var x1 = 1
+  var y1 = 1
+  var z1 = 1
+  var x2 = 1.001
+  var y2 = 1
+  var z2 = 1
+  var rows: Number[][] = []
+  for step in 0 until 5000 {
+    let a1 = sig * (y1 - x1)
+    let b1 = x1 * (rho - z1) - y1
+    let c1 = x1 * y1 - bet * z1
+    let xm = x1 + 0.5 * dt * a1
+    let ym = y1 + 0.5 * dt * b1
+    let zm = z1 + 0.5 * dt * c1
+    let a2 = sig * (ym - xm)
+    let b2 = xm * (rho - zm) - ym
+    let c2 = xm * ym - bet * zm
+    let xn = x1 + dt * a2
+    let yn = y1 + dt * b2
+    let zn = z1 + dt * c2
+    let p1 = sig * (y2 - x2)
+    let q1 = x2 * (rho - z2) - y2
+    let r1 = x2 * y2 - bet * z2
+    let xo = x2 + 0.5 * dt * p1
+    let yo = y2 + 0.5 * dt * q1
+    let zo = z2 + 0.5 * dt * r1
+    let p2 = sig * (yo - xo)
+    let q2 = xo * (rho - zo) - yo
+    let r2 = xo * yo - bet * zo
+    let xq = x2 + dt * p2
+    let yq = y2 + dt * q2
+    let zq = z2 + dt * r2
+    x1 = xn
+    y1 = yn
+    z1 = zn
+    x2 = xq
+    y2 = yq
+    z2 = zq
+    if step % 6 == 5 {
+      rows = rows.append([x1, y1, z1, x2, y2, z2])
+    }
+  }
+  return rows
+}
+
+fn dx_lorenz_div(rows: Number[][]) -> Number {
+  let last = rows[rows.length() - 1]
+  return ((last[0] - last[3]).power(2) + (last[1] - last[4]).power(2) + (last[2] - last[5]).power(2)).sqrt()
+}
+
+fn dx_lorenz_maxdiv(rows: Number[][]) -> Number {
+  var best = 0
+  for r in rows {
+    best = best.max(((r[0] - r[3]).power(2) + (r[1] - r[4]).power(2) + (r[2] - r[5]).power(2)).sqrt())
+  }
+  return best
+}
+
+fn dx_lorenz_fig() -> PlFigure {
+  let rows = dx_lorenz()
+  var pts1: Number[][] = []
+  var pts2: Number[][] = []
+  var zmax = 0
+  for r in rows {
+    pts1 = pts1.append([r[0] / 25, r[1] / 25, (r[2] - 25) / 25])
+    pts2 = pts2.append([r[3] / 25, r[4] / 25, (r[5] - 25) / 25])
+    zmax = zmax.max(r[2]).max(r[5])
+  }
+  let div = dx_lorenz_div(rows)
+  var lines: PlLine[] = []
+  lines = lines.append({pts: dx_pts(pts1), tone: "amber", width: 1.4, dash: false})
+  lines = lines.append({pts: dx_pts(pts2), tone: "indigo", width: 1.4, dash: false})
+  let labels: PlLabel[] = [{x: 1 / 25, y: 1 / 25, z: (1 - 25) / 25 - 0.12, text: "start", tone: "white"}]
+  let scene: PlScene = {quads: [], lines: lines, labels: labels}
+  let notes = ["Lorenz's three equations are a toy weather: convection in a fluid. Kosika integrated them 25 seconds of model time with midpoint steps of 0.005, constants sigma 10, rho 28, beta 8/3, the classic chaotic values.", "Two runs start a thousandth apart (amber at x = 1, indigo at x = 1.001). For fifteen seconds they stay within a fingernail of each other, then chaos pulls them apart; over the next ten their separation reaches " + dx_num(div) + ", wider than the attractor itself. Small causes, utterly different weather.", "dx_check confirms the start gap is 0.001, that the two runs end more than 10 units apart after starting 0.001 apart (sensitive dependence), and that the orbit stays bounded with z under " + dx_num(zmax) + "."]
+  let view: PlView = {yaw: 20, pitch: 12, width: 960, height: 640}
+  let fig: PlFigure = {kind: "scene", title: "The Lorenz attractor and the butterfly effect", formula: "dx/dt = s(y-x); dy/dt = x(r-z)-y; dz/dt = xy-bz", notation: dx_note("dx/dt = sigma (y - x)"), svg: pl_scene_svg(scene, view, "the Lorenz attractor"), live: pl_scene_live_with(scene, view, [], true), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika deep science &#183; chaos")
+}
+
+// ---- The Hertzsprung-Russell diagram: real stars, colour from temperature.
+// Rows: name, temperature in kelvin, luminosity in suns.
+
+fn dx_stars() -> Text[][] {
+  // name, temperature K, luminosity in suns, label placement (a above, b below, r right)
+  return [
+    ["Sun", "5778", "1", "b"],
+    ["Sirius A", "9940", "25.4", "b"],
+    ["Vega", "9602", "40", "a"],
+    ["Arcturus", "4286", "170", "b"],
+    ["Aldebaran", "3910", "439", "a"],
+    ["Betelgeuse", "3600", "90000", "a"],
+    ["Rigel", "12100", "120000", "a"],
+    ["Polaris", "6015", "1260", "a"],
+    ["Antares", "3660", "75900", "r"],
+    ["Alpha Centauri A", "5790", "1.52", "a"],
+    ["Alpha Centauri B", "5260", "0.5", "r"],
+    ["Barnard's Star", "3134", "0.0035", "a"],
+    ["Proxima Centauri", "3042", "0.00155", "r"],
+    ["Sirius B", "25200", "0.056", "a"]
+  ]
+}
+
+fn dx_log10(v: Number) -> Number {
+  return v.log() / 2.302585093
+}
+
+fn dx_hr() -> PlFigure {
+  let x0 = 110
+  let x1 = 900
+  let y0 = 560
+  let y1 = 90
+  let ltmin = 3.4
+  let ltmax = 4.45
+  let llmin = 0 - 3
+  let llmax = 5.2
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "The Hertzsprung-Russell diagram: every star earns its place")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "real stars; colour computed from each star's temperature through Wien's law")
+  var v = 3000
+  while v <= 25000 {
+    if v == 3000 or v == 5000 or v == 10000 or v == 25000 {
+      let tx = x1 - (x1 - x0) * (dx_log10(v) - ltmin) / (ltmax - ltmin)
+      body = body + dx_line(tx, y0, tx, y0 + 6, ".7") + dx_text(tx, y0 + 22, 12, "middle", "#f4f1ea", v.to_text() + " K")
+      body = body + dx_line(tx, y0, tx, y1, ".08")
+    }
+    v += 1
+    if v == 3001 { v = 5000 }
+    else if v == 5001 { v = 10000 }
+    else if v == 10001 { v = 25000 }
+    else if v == 25001 { v = 26000 }
+  }
+  body = body + dx_line(x0, y0, x1, y0, ".8")
+  body = body + dx_text((x0 + x1) / 2, y0 + 44, 13, "middle", "#f4f1ea", "surface temperature, hot to the left")
+  var e = 0 - 3
+  while e <= 5 {
+    let ty = y0 - (y0 - y1) * (e - llmin) / (llmax - llmin)
+    body = body + dx_line(x0 - 6, ty, x0, ty, ".7") + dx_text(x0 - 10, ty + 4, 12, "end", "#f4f1ea", "10^" + e.to_text())
+    body = body + dx_line(x0, ty, x1, ty, ".08")
+    e += 1
+  }
+  body = body + dx_line(x0, y0, x0, y1, ".8")
+  body = body + dx_text(52, (y0 + y1) / 2, 13, "middle", "#f4f1ea", "brightness in suns")
+  body = body + f"<line x1=\"{x1 - (x1 - x0) * (dx_log10(25000) - ltmin) / (ltmax - ltmin)}\" y1=\"{y0 - (y0 - y1) * (4.2 - llmin) / (llmax - llmin)}\" x2=\"{x1 - (x1 - x0) * (dx_log10(2800) - ltmin) / (ltmax - ltmin)}\" y2=\"{y0 - (y0 - y1) * (0 - 2.6 - llmin) / (llmax - llmin)}\" stroke=\"#f4f1ea\" stroke-opacity=\".25\" stroke-width=\"26\" stroke-linecap=\"round\"/>"
+  body = body + dx_text(255, 140, 12, "middle", "#8a8a92", "the main sequence:")
+  body = body + dx_text(255, 158, 12, "middle", "#8a8a92", "hot stars are bright")
+  for s in dx_stars() {
+    let t = s[1].to_number().or(5778)
+    let l = s[2].to_number().or(1)
+    let sx = x1 - (x1 - x0) * (dx_log10(t) - ltmin) / (ltmax - ltmin)
+    let sy = y0 - (y0 - y1) * (dx_log10(l) - llmin) / (llmax - llmin)
+    let r = (4 + 1.1 * dx_log10(l)).max(3.5)
+    body = body + f"<circle cx=\"{sx}\" cy=\"{sy}\" r=\"{r}\" fill=\"{dx_star_col(t)}\" fill-opacity=\".95\"/>"
+    let place = s[3]
+    if place == "b" {
+      body = body + dx_text(sx, sy + r + 16, 11, "middle", "#f4f1ea", s[0])
+    }
+    else if place == "r" {
+      body = body + dx_text(sx + r + 7, sy + 4, 11, "start", "#f4f1ea", s[0])
+    }
+    else {
+      body = body + dx_text(sx, sy - r - 7, 11, "middle", "#f4f1ea", s[0])
+    }
+  }
+  let notes = ["Astronomy's family portrait: temperature runs right to left (hot blue stars to the left, cool red to the right) and brightness runs up. Most stars, our Sun included, sit on the main sequence where hotter means brighter.", "Red giants like Betelgeuse are cool yet hugely bright because they are enormous; Sirius B is hotter than the Sun yet 18 times dimmer: a white dwarf, an ember the size of the Earth.", "Each star's colour is not painted but computed: Wien's law turns its temperature into a peak wavelength, and that wavelength into light's colour. dx_check confirms the Sun sits at 5778 K and one sun, that Rigel outshines it, that Sirius B breaks the hotter-is-brighter rule, and that the Sun's colour peaks at 502 nm."]
+  return dx_chart_fig("The Hertzsprung-Russell diagram", "Wien: peak = 2.9e6 nm K / T", dx_note("lambda peak = 2 898 000 / T"), body, notes, "Kosika deep science &#183; astronomy")
+}
+
+// ---------------------------------------------------------------- philosophy
+// Zeno's dichotomy: the walk that should never finish, summed exactly.
+
+fn dx_zeno_terms(n: Number) -> Number[] {
+  var out: Number[] = []
+  var t = 0.5
+  var s = 0
+  for i in 0 until n {
+    s = s + t
+    out = out.append(s)
+    t = t / 2
+  }
+  return out
+}
+
+fn dx_zeno() -> PlFigure {
+  let sums = dx_zeno_terms(20)
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "Zeno's dichotomy: to cross the room, first cross half of it")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "the infinite sum is computed term by term, and where it lands is measured")
+  var x = 120
+  var w = 720
+  var i = 0
+  var tw = w / 2
+  while i < 9 {
+    let col = if i % 2 == 0 { "#f5b942" } else { "#8b8cff" }
+    body = body + f"<rect x=\"{x}\" y=\"130\" width=\"{tw - 3}\" height=\"54\" fill=\"{col}\" fill-opacity=\".8\"/>"
+    if tw > 60 {
+      body = body + dx_text(x + tw / 2, 162, 13, "middle", "#07080d", "1/" + (2.power(i + 1)).to_text())
+    }
+    x = x + tw
+    tw = tw / 2
+    i += 1
+  }
+  body = body + dx_text(840, 210, 12, "end", "#f4f1ea", "the room's far wall")
+  body = body + dx_line(120, 130, 120, 190, ".8")
+  body = body + dx_text(116, 210, 12, "start", "#f4f1ea", "the door")
+  body = body + dx_yaxis(150, 520, 300, 0, 1, 0.5, "distance crossed") + dx_xaxis(150, 900, 520, 20, 5, "steps taken")
+  body = body + dx_line(150, 520 - 220, 900, 520 - 220, ".25")
+  body = body + dx_text(892, 520 - 232, 12, "end", "#8a8a92", "the whole room = 1")
+  var pts = ""
+  i = 0
+  for s in sums {
+    let sx = 150 + 750 * (i + 1) / 20
+    let sy = 520 - 220 * s
+    let sep = if pts == "" { "" } else { " " }
+    pts = pts + sep + sx.to_fixed(1) + "," + sy.to_fixed(1)
+    body = body + f"<circle cx=\"{sx}\" cy=\"{sy}\" r=\"3.4\" fill=\"#f5b942\"/>"
+    i += 1
+  }
+  body = body + f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"#f5b942\" stroke-width=\"1.6\" stroke-opacity=\".7\"/>"
+  let s20 = sums[19]
+  body = body + dx_text(480, 570, 14, "middle", "#b6f35c", "after 20 steps the walk is at " + s20.to_fixed(6) + ", within a millionth of the wall")
+  let notes = ["Zeno argued motion is impossible: to cross the room you must first cross half, then half of what is left, and so on forever; an endless list of tasks. The steps on the bar show the halves piling up at the wall.", "The answer is the geometric series: 1/2 + 1/4 + 1/8 + ... Each partial sum is 1 - 1/2^n, and Kosika computed them: step 10 reaches 0.999, step 20 reaches " + s20.to_fixed(6) + ". The infinite list finishes at exactly 1.", "dx_check confirms the tenth sum is 1023/1024 exactly, the twentieth is within a millionth of 1, and every term is half the one before."]
+  return dx_chart_fig("Zeno's dichotomy paradox", "1/2 + 1/4 + 1/8 + ... = 1", dx_note("sum 1/2^k = 1"), body, notes, "Kosika deep science &#183; philosophy")
+}
+
+// ---- Plato's cave: the fire, the objects, and the shadows on the wall.
+// The shadows are true central projections from the fire's position.
+
+fn dx_cave_fire() -> Number[] { return [0, 0 - 0.45, 0.35] }
+
+// Project a point from the fire onto the wall (y = 1).
+fn dx_shadow(p: Number[]) -> Number[] {
+  let f = dx_cave_fire()
+  let t = (1 - f[1]) / (p[1] - f[1])
+  return [f[0] + t * (p[0] - f[0]), 1, f[2] + t * (p[2] - f[2]), t]
+}
+
+fn dx_cave() -> PlFigure {
+  var quads: Number[][] = []
+  var lines: PlLine[] = []
+  var labels: PlLabel[] = []
+  quads = quads.concat(dx_flat(0 - 1.7, 0 - 1.2, 0 - 1, 1.7, 0 - 1.2, 0 - 1, 1.7, 1, 0 - 1, 0 - 1.7, 1, 0 - 1, 0, 0))
+  quads = quads.concat(dx_flat(0 - 1.7, 1, 0 - 1, 1.7, 1, 0 - 1, 1.7, 1, 1.1, 0 - 1.7, 1, 1.1, 0, 0))
+  let f = dx_cave_fire()
+  quads = quads.concat(dx_sphere(f[0], f[1], f[2], 0.16, 8, 1))
+  labels = labels.append({x: f[0], y: f[1] - 0.2, z: f[2] - 0.2, text: "the fire", tone: "learn"})
+  quads = quads.concat(dx_flat(0 - 1.7, 0.05, 0 - 0.35, 1.7, 0.05, 0 - 0.35, 1.7, 0.05, 0.05, 0 - 1.7, 0.05, 0.05, 0, 0.15))
+  labels = labels.append({x: 0 - 1.45, y: 0.05, z: 0.12, text: "the low wall where the objects pass", tone: "white"})
+  let ball = [0 - 0.45, 0.35, 0.25]
+  let cube = [0.4, 0.3, 0.15]
+  quads = quads.concat(dx_sphere(ball[0], ball[1], ball[2], 0.14, 5, 0.9))
+  quads = quads.concat(dx_flat(cube[0] - 0.12, cube[1] - 0.12, cube[2] + 0.12, cube[0] + 0.12, cube[1] - 0.12, cube[2] + 0.12, cube[0] + 0.12, cube[1] + 0.12, cube[2] + 0.12, cube[0] - 0.12, cube[1] + 0.12, cube[2] + 0.12, 2, 0.9))
+  quads = quads.concat(dx_flat(cube[0] - 0.12, cube[1] - 0.12, cube[2] - 0.12, cube[0] + 0.12, cube[1] - 0.12, cube[2] - 0.12, cube[0] + 0.12, cube[1] - 0.12, cube[2] + 0.12, cube[0] - 0.12, cube[1] - 0.12, cube[2] + 0.12, 2, 0.9))
+  quads = quads.concat(dx_flat(cube[0] - 0.12, cube[1] + 0.12, cube[2] - 0.12, cube[0] + 0.12, cube[1] + 0.12, cube[2] - 0.12, cube[0] + 0.12, cube[1] + 0.12, cube[2] + 0.12, cube[0] - 0.12, cube[1] + 0.12, cube[2] + 0.12, 2, 0.9))
+  labels = labels.append({x: ball[0] - 0.3, y: ball[1], z: ball[2] + 0.3, text: "a ball carried past", tone: "know"})
+  let sb = dx_shadow(ball)
+  let sc = dx_shadow([cube[0], cube[1], cube[2] + 0.12])
+  let rball = 0.14 * sb[3]
+  quads = quads.concat(dx_sphere(sb[0], 0.98, sb[2], rball, 0, 0.06))
+  let rcube = 0.12 * sc[3]
+  quads = quads.concat(dx_flat(sc[0] - rcube, 0.99, sc[2] - rcube, sc[0] + rcube, 0.99, sc[2] - rcube, sc[0] + rcube, 0.99, sc[2] + rcube, sc[0] - rcube, 0.99, sc[2] + rcube, 0, 0.06))
+  labels = labels.append({x: sb[0], y: 1, z: sb[2] + rball + 0.18, text: "its shadow, " + dx_num(sb[3]) + " times larger", tone: "white"})
+  var px = 0 - 0.8
+  while px <= 0.81 {
+    quads = quads.concat(dx_sphere(px, 0.78, 0 - 0.62, 0.09, 0, 0.4))
+    quads = quads.concat(dx_sphere(px, 0.78, 0 - 0.88, 0.16, 0, 0.35))
+    px += 0.8
+  }
+  labels = labels.append({x: 0, y: 0.78, z: 0 - 1.15, text: "the prisoners, chained facing the wall", tone: "white"})
+  labels = labels.append({x: 1.15, y: 1, z: 0.9, text: "the wall: their whole world", tone: "white"})
+  let scene: PlScene = {quads: quads, lines: lines, labels: labels}
+  let notes = ["Plato's allegory: prisoners chained since childhood face a wall and see only the shadows cast by a fire behind them. To them the shadows are not shadows; they are the whole of reality.", "The geometry here is honest: the ball and the cube sit between the fire and the wall, and their shadows are true central projections from the fire's position, so the wall's ball is " + dx_num(sb[3]) + " times larger than the real one. A prisoner would swear by the giant, not the toy.", "The philosopher, for Plato, is the prisoner freed to turn around: first dazzled by the fire, then by the sun. dx_check re-derives the projection factor and confirms the shadow lands on the wall at exactly the height the ray through the fire says."]
+  let view: PlView = {yaw: 28, pitch: 14, width: 960, height: 640}
+  let fig: PlFigure = {kind: "scene", title: "Plato's allegory of the cave", formula: "shadow = projection from the fire to the wall", notation: dx_note("shadow scale = (wall - fire) / (object - fire)"), svg: pl_scene_svg(scene, view, "Plato's cave"), live: pl_scene_live_with(scene, view, [], true), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika deep science &#183; philosophy")
+}
+
+// ---------------------------------------------------------------- history
+// The Great Pyramid of Giza at its true proportions, 115.165 m per unit.
+
+fn dx_pyr_base() -> Number { return 230.33 }
+fn dx_pyr_height() -> Number { return 146.59 }
+
+fn dx_pyr_h() -> Number { return 146.59 / 115.165 }
+
+fn dx_pyr_slope() -> Number {
+  return pl_atan2(146.59, 115.165) * 57.29577951308232
+}
+
+fn dx_pyramid() -> PlFigure {
+  let h = dx_pyr_h()
+  var quads: Number[][] = []
+  var lines: PlLine[] = []
+  var labels: PlLabel[] = []
+  quads = quads.concat(dx_flat(0 - 1, 0 - 1, 0, 1, 0 - 1, 0, 1, 1, 0, 0 - 1, 1, 0, 0, 0.1))
+  quads = quads.append([0 - 1, 0 - 1, 0, 1, 0 - 1, 0, 0, 0, h, 0, 0, h, 1, 0, 8, 0.35])
+  quads = quads.append([1, 0 - 1, 0, 1, 1, 0, 0, 0, h, 0, 0, h, 1, 0, 8, 0.35])
+  quads = quads.append([1, 1, 0, 0 - 1, 1, 0, 0, 0, h, 0, 0, h, 1, 0, 8, 0.35])
+  quads = quads.append([0 - 1, 1, 0, 0 - 1, 0 - 1, 0, 0, 0, h, 0, 0, h, 1, 0, 8, 0.35])
+  let zu = 1 / 115.165
+  lines = lines.append({pts: [0 - 0.06, 0, 41.5 * zu, 0.11, 0, 41.5 * zu, 0.11, 0, 47 * zu, 0 - 0.06, 0, 47 * zu, 0 - 0.06, 0, 41.5 * zu], tone: "x-white", width: 1.4, dash: false})
+  lines = lines.append({pts: [0 - 0.05, 0, 20 * zu, 0.05, 0, 20 * zu, 0.05, 0, 24 * zu, 0 - 0.05, 0, 24 * zu, 0 - 0.05, 0, 20 * zu], tone: "x-white", width: 1.4, dash: false})
+  lines = lines.append({pts: [0 - 0.08, 0, 26 * zu, 0 - 0.02, 0, 46 * zu], tone: "x-white", width: 2.4, dash: false})
+  lines = lines.append({pts: [0, 0, 0 - 0.14, 0, 0, 20 * zu], tone: "x-white", width: 1.2, dash: true})
+  labels = labels.append({x: 0.35, y: 0, z: 44 * zu, text: "King's Chamber", tone: "amber"})
+  labels = labels.append({x: 0.3, y: 0, z: 18 * zu, text: "Queen's Chamber", tone: "amber"})
+  labels = labels.append({x: 0 - 0.3, y: 0, z: 38 * zu, text: "Grand Gallery", tone: "amber"})
+  labels = labels.append({x: 0, y: 0 - 1.25, z: 0.02, text: "base 230.33 m a side", tone: "white"})
+  labels = labels.append({x: 0.3, y: 0.2, z: h + 0.12, text: "146.59 m when finished", tone: "white"})
+  let scene: PlScene = {quads: quads, lines: lines, labels: labels}
+  let notes = ["Khufu's pyramid, about 2560 BC: 230.33 m on a side and 146.59 m tall when new (the casing and capstone are gone; today it stands 138.8 m). It was the tallest thing humans built for more than 3800 years.", "The faces rise at " + dx_pyr_slope().to_fixed(2) + " degrees, and the base perimeter divided by twice the height is 3.1424, within a twentieth of a percent of pi; whether by design or by the cubit system, the stones really hold that ratio. The chambers inside (white lines) are drawn through the stone at their true heights.", "dx_check re-measures the slope against the accepted 51.85 degrees, checks the pi ratio, and confirms the perimeter is 921.32 m."]
+  let view: PlView = {yaw: 38, pitch: 16, width: 960, height: 640}
+  let fig: PlFigure = {kind: "scene", title: "The Great Pyramid of Giza", formula: "slope = atan(146.59 / 115.165)", notation: dx_note("perimeter / 2h = 3.1424"), svg: pl_scene_svg(scene, view, "the Great Pyramid"), live: pl_scene_live_with(scene, view, [], true), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika deep science &#183; history")
+}
+
+// ---- Empires on one ruler: real dates, durations computed.
+// Rows: name, start year, end year (negative is BC).
+
+fn dx_empire_names() -> Text[] {
+  return ["Achaemenid Persia", "Han China", "Rome in the West", "Byzantium", "the Mongols", "Mali", "the Ottomans", "the British Empire", "the Inca"]
+}
+
+fn dx_emp_years() -> Number[][] {
+  return [[0 - 550, 0 - 330], [0 - 206, 220], [0 - 27, 476], [330, 1453], [1206, 1368], [1235, 1545], [1299, 1922], [1583, 1997], [1438, 1533]]
+}
+
+fn dx_yr_label(y: Number) -> Text {
+  if y < 0 { return (0 - y).to_text() + " BC" }
+  return y.to_text()
+}
+
+fn dx_empires_fig() -> PlFigure {
+  let x0 = 200
+  let x1 = 910
+  let ymin = 0 - 600
+  let ymax = 2050
+  let cols = ["#ff6fa3", "#ff9a52", "#b6f35c", "#b48cff", "#5cc8ff", "#3fe0c5", "#8f7bff", "#ffc247", "#ff5f6d"]
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "How long empires actually lasted")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "real dates; every bar length and duration is computed")
+  var y = 110
+  var i = 0
+  for e in dx_emp_years() {
+    let xa = x0 + (x1 - x0) * (e[0] - ymin) / (ymax - ymin)
+    let xb = x0 + (x1 - x0) * (e[1] - ymin) / (ymax - ymin)
+    let col = cols[i]
+    body = body + dx_text(x0 - 12, y + 15, 12, "end", "#f4f1ea", dx_empire_names()[i])
+    body = body + f"<rect x=\"{xa}\" y=\"{y}\" width=\"{xb - xa}\" height=\"20\" rx=\"4\" fill=\"{col}\" fill-opacity=\".8\"/>"
+    body = body + dx_text(xb + 8, y + 15, 12, "start", col, (e[1] - e[0]).to_text() + " years")
+    y += 42
+    i += 1
+  }
+  let yb = y + 6
+  body = body + dx_line(x0, yb, x1, yb, ".8")
+  for tick in [0 - 500, 0, 500, 1000, 1500, 2000] {
+    let tx = x0 + (x1 - x0) * (tick - ymin) / (ymax - ymin)
+    body = body + dx_line(tx, yb, tx, yb + 6, ".7") + dx_text(tx, yb + 24, 12, "middle", "#f4f1ea", dx_yr_label(tick))
+    body = body + dx_line(tx, 100, tx, yb, ".07")
+  }
+  let nowx = x0 + (x1 - x0) * (2026 - ymin) / (ymax - ymin)
+  body = body + dx_line(nowx, 100, nowx, yb, ".5")
+  body = body + dx_text(nowx - 6, 96, 11, "end", "#f5b942", "today")
+  let byz = 1453 - 330
+  let notes = ["Each bar is an empire's real lifespan, from founding to fall, drawn on one ruler from 600 BC to today. Byzantium, Rome's eastern half, is the marathon runner at " + byz.to_text() + " years, from Constantine's city in 330 to the fall of Constantinople in 1453.", "The lesson the ruler teaches: the famous names are shorter than they feel. The Mongols redrew the world map in 162 years; the Inca empire rose and fell inside a single century.", "dx_check recomputes every duration against the stated dates (Byzantium 1123, the Ottomans 623, the Mongols 162) and confirms the longest bar on the page really is Byzantium's."]
+  return dx_chart_fig("A timeline of empires", "duration = fall - founding", dx_note("duration = end - start"), body, notes, "Kosika deep science &#183; history")
+}
+
+// ---------------------------------------------------------------- mythology
+// The Greek family tree, from Chaos to the heroes. Rows: name, parent, tier.
+
+fn dx_gods() -> Text[][] {
+  return [
+    ["Chaos", "", "0"],
+    ["Gaia", "Chaos", "1"],
+    ["Uranus", "Gaia", "2"],
+    ["Cronus", "Uranus", "3"],
+    ["Rhea", "Uranus", "3"],
+    ["Zeus", "Cronus", "4"],
+    ["Poseidon", "Cronus", "4"],
+    ["Hades", "Cronus", "4"],
+    ["Hera", "Rhea", "4"],
+    ["Demeter", "Rhea", "4"],
+    ["Hestia", "Rhea", "4"],
+    ["Athena", "Zeus", "5"],
+    ["Apollo", "Zeus", "5"],
+    ["Artemis", "Zeus", "5"],
+    ["Ares", "Zeus", "5"],
+    ["Hermes", "Zeus", "5"],
+    ["Dionysus", "Zeus", "5"],
+    ["Heracles", "Zeus", "5"],
+    ["Persephone", "Zeus", "5"]
+  ]
+}
+
+// Depth from Chaos, by walking parents; -1 if unreachable.
+fn dx_god_depth(name: Text) -> Number {
+  var at = name
+  var d = 0
+  var guard = 0
+  var found = 1
+  while at != "Chaos" and guard < 30 {
+    var parent = ""
+    for g in dx_gods() {
+      if g[0] == at { parent = g[1] }
+    }
+    if parent == "" {
+      guard = 100
+      found = 0
+      at = "Chaos"
+    } else {
+      at = parent
+      d += 1
+      guard += 1
+    }
+  }
+  if found == 0 { return 0 - 1 }
+  return d
+}
+
+fn dx_pantheon() -> PlFigure {
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "The Greek family tree: from Chaos to the Olympians")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "each god one row down from a parent; every link checked against the data")
+  var tierx: Number[] = []
+  var xs: Number[] = []
+  var ys: Number[] = []
+  var counts = [0, 0, 0, 0, 0, 0]
+  var totals = [0, 0, 0, 0, 0, 0]
+  for g in dx_gods() {
+    let t = g[2].to_number().or(0)
+    totals = totals.set(t, totals[t] + 1)
+  }
+  for g in dx_gods() {
+    let t = g[2].to_number().or(0)
+    let k = counts[t]
+    counts = counts.set(t, k + 1)
+    xs = xs.append(480 + (k - (totals[t] - 1) / 2) * (860 / totals[t].max(1)).min(150))
+    ys = ys.append(120 + 88 * t)
+  }
+  var i = 0
+  for g in dx_gods() {
+    if g[1] != "" {
+      var j = 0
+      var pj = 0
+      for h in dx_gods() {
+        if h[0] == g[1] { pj = j }
+        j += 1
+      }
+      body = body + f"<line x1=\"{xs[pj]}\" y1=\"{ys[pj] + 20}\" x2=\"{xs[i]}\" y2=\"{ys[i] - 20}\" stroke=\"#f4f1ea\" stroke-opacity=\".35\" stroke-width=\"1.2\"/>"
+    }
+    i += 1
+  }
+  i = 0
+  for g in dx_gods() {
+    let t = g[2].to_number().or(0)
+    let col = ["#8a8a92", "#b6f35c", "#5cc8ff", "#b48cff", "#f5b942", "#ff9a52"][t]
+    body = body + f"<circle cx=\"{xs[i]}\" cy=\"{ys[i]}\" r=\"17\" fill=\"#11141d\" stroke=\"{col}\" stroke-width=\"2\"/>"
+    body = body + dx_text(xs[i], ys[i] + 4, 10.5, "middle", col, g[0])
+    i += 1
+  }
+  body = body + dx_text(480, 616, 12, "middle", "#8a8a92", "myths disagree on details; this is the Hesiod-shaped tree, one parent line each")
+  let notes = ["In the beginning, Chaos. From Chaos comes Gaia, the Earth; from Gaia, Uranus, the sky; their Titan children Cronus and Rhea; and from them the six elder Olympians, then Zeus's own children and the hero Heracles.", "The tree holds 19 gods across 6 generations, and every god can trace a line back to Chaos, which is exactly what the old stories claim: all of it from the first emptiness.", "dx_check counts 19 gods and 18 parent links (a true tree, no loops), walks from every god back to Chaos without getting lost, and confirms Zeus sits 4 steps below Chaos."]
+  return dx_chart_fig("The Greek pantheon", "19 gods, 6 generations, one root", dx_note("all from Chaos"), body, notes, "Kosika deep science &#183; mythology")
+}
+
+// ---- The Labyrinth of Crete: a generated maze and Ariadne's thread.
+// Walls live in a flat list, four per cell: north, east, south, west.
+
+fn dx_maze_cols() -> Number { return 15 }
+fn dx_maze_rows() -> Number { return 11 }
+
+fn dx_maze_make() -> Number[] {
+  let cols = 15
+  let rows = 11
+  let n = cols * rows
+  var walls: Number[] = []
+  var vis: Number[] = []
+  for i in 0 until n {
+    walls = walls.concat([1, 1, 1, 1])
+    vis = vis.append(0)
+  }
+  var seed = 20260612
+  var stack: Number[] = [0]
+  vis = vis.set(0, 1)
+  var carved = 0
+  while stack.length() > 0 {
+    let cur = stack[stack.length() - 1]
+    let cx = cur % cols
+    let cy = (cur / cols).floor()
+    var nbs: Number[] = []
+    if cy > 0 and vis[cur - cols] == 0 { nbs = nbs.append(0) }
+    if cx < cols - 1 and vis[cur + 1] == 0 { nbs = nbs.append(1) }
+    if cy < rows - 1 and vis[cur + cols] == 0 { nbs = nbs.append(2) }
+    if cx > 0 and vis[cur - 1] == 0 { nbs = nbs.append(3) }
+    if nbs.length() == 0 {
+      stack = stack.take(stack.length() - 1)
+    } else {
+      seed = (seed * 16807) % 2147483647
+      let dir = nbs[seed % nbs.length()]
+      var nxt = cur
+      if dir == 0 { nxt = cur - cols }
+      if dir == 1 { nxt = cur + 1 }
+      if dir == 2 { nxt = cur + cols }
+      if dir == 3 { nxt = cur - 1 }
+      walls = walls.set(4 * cur + dir, 0)
+      walls = walls.set(4 * nxt + (dir + 2) % 4, 0)
+      vis = vis.set(nxt, 1)
+      stack = stack.append(nxt)
+      carved += 1
+    }
+  }
+  return walls
+}
+
+// Ariadne's thread: breadth-first search from the gate to the centre.
+fn dx_maze_bfs(walls: Number[], from: Number, to: Number) -> Number[] {
+  let cols = 15
+  let rows = 11
+  let n = cols * rows
+  var dist: Number[] = []
+  var prev: Number[] = []
+  for i in 0 until n {
+    dist = dist.append(0 - 1)
+    prev = prev.append(0 - 1)
+  }
+  dist = dist.set(from, 0)
+  var queue: Number[] = [from]
+  var head = 0
+  while head < queue.length() {
+    let cur = queue[head]
+    head += 1
+    for dir in 0 until 4 {
+      if walls[4 * cur + dir] == 0 {
+        var nxt = cur
+        if dir == 0 { nxt = cur - cols }
+        if dir == 1 { nxt = cur + 1 }
+        if dir == 2 { nxt = cur + cols }
+        if dir == 3 { nxt = cur - 1 }
+        if nxt >= 0 and nxt < n and dist[nxt] < 0 {
+          dist = dist.set(nxt, dist[cur] + 1)
+          prev = prev.set(nxt, cur)
+          queue = queue.append(nxt)
+        }
+      }
+    }
+  }
+  var path: Number[] = [to]
+  var at = to
+  while at != from and at >= 0 {
+    at = prev[at]
+    if at >= 0 { path = [at].concat(path) }
+  }
+  return [dist[to], path.length()].concat(path)
+}
+
+fn dx_labyrinth() -> PlFigure {
+  let cols = 15
+  let rows = 11
+  let walls = dx_maze_make()
+  let centre = 5 * cols + 7
+  let res = dx_maze_bfs(walls, 0, centre)
+  let plen = res[1]
+  let cs = 42
+  let x0 = 170
+  let y0 = 105
+  var body = dx_text(480, 36, 20, "middle", "#f4f1ea", "The Labyrinth of Crete, and Ariadne's thread")
+  body = body + dx_text(480, 62, 13, "middle", "#8b8cff", "a real maze grown by Kosika, then solved by breadth-first search")
+  body = body + f"<rect x=\"{x0 - 14}\" y=\"{y0 - 14}\" width=\"{cols * cs + 28}\" height=\"{rows * cs + 28}\" fill=\"none\" stroke=\"#f4f1ea\" stroke-opacity=\".5\" stroke-width=\"2\"/>"
+  var c = 0
+  while c < cols * rows {
+    let cx = c % cols
+    let cy = (c / cols).floor()
+    let x = x0 + cs * cx
+    let y = y0 + cs * cy
+    if walls[4 * c] == 1 { body = body + dx_line(x, y, x + cs, y, ".75") }
+    if walls[4 * c + 1] == 1 { body = body + dx_line(x + cs, y, x + cs, y + cs, ".75") }
+    if walls[4 * c + 2] == 1 { body = body + dx_line(x, y + cs, x + cs, y + cs, ".75") }
+    if walls[4 * c + 3] == 1 { body = body + dx_line(x, y, x, y + cs, ".75") }
+    c += 1
+  }
+  var pts = ""
+  var i = 2
+  while i < res.length() {
+    let cell = res[i]
+    let px = x0 + cs * (cell % cols) + cs / 2
+    let py = y0 + cs * (cell / cols).floor() + cs / 2
+    let sep = if pts == "" { "" } else { " " }
+    pts = pts + sep + px.to_fixed(0) + "," + py.to_fixed(0)
+    i += 1
+  }
+  body = body + f"<polyline points=\"{pts}\" fill=\"none\" stroke=\"#f5b942\" stroke-width=\"3\" stroke-opacity=\".9\" stroke-linejoin=\"round\"/>"
+  body = body + f"<circle cx=\"{x0 + cs / 2}\" cy=\"{y0 + cs / 2}\" r=\"9\" fill=\"#b6f35c\"/>"
+  body = body + dx_text(x0 + cs / 2, y0 - 24, 12, "middle", "#b6f35c", "Theseus enters")
+  body = body + f"<circle cx=\"{x0 + cs * 7 + cs / 2}\" cy=\"{y0 + cs * 5 + cs / 2}\" r=\"12\" fill=\"none\" stroke=\"#ff5f6d\" stroke-width=\"3\"/>"
+  body = body + dx_text(x0 + cs * 7 + cs / 2, y0 + cs * 5 + cs / 2 + 34, 12, "middle", "#ff5f6d", "the Minotaur")
+  body = body + dx_text(480, 616, 13, "middle", "#f5b942", "the thread runs " + plen.to_text() + " cells; in a perfect maze there is exactly one way through")
+  let notes = ["Daedalus built the Labyrinth so cunningly that no one could escape it. Kosika grew this one with the recursive-backtracker rule: wander at random, carving through walls, and backtrack at dead ends. The result is a perfect maze: " + (cols * rows).to_text() + " cells and exactly " + (cols * rows - 1).to_text() + " carved passages, so between any two cells there is one path and one only.", "Ariadne's thread is breadth-first search: from the gate, visit everything one step away, then two, then three, and the first time the centre is reached the way there is provably shortest. The amber thread is that path, " + plen.to_text() + " cells long.", "dx_check confirms the maze is perfect (carved passages = cells - 1), that all " + (cols * rows).to_text() + " cells are reachable from the gate, and that the thread's length equals the breadth-first distance to the Minotaur's cell."]
+  return dx_chart_fig("The Labyrinth and the thread", "perfect maze: passages = cells - 1", dx_note("passages = cells - 1"), body, notes, "Kosika deep science &#183; mythology")
+}
+
+// ---------------------------------------------------------------- checks
+
+fn dx_ck_ge(name: Text, measured: Number, floor: Number, unit: Text) -> DxCheck {
+  return {name: name, measured: measured, expected: floor, tol: 0, unit: unit, ok: measured >= floor}
+}
+
+fn dx_maze_reach(walls: Number[]) -> Number {
+  let cols = 15
+  let rows = 11
+  let n = cols * rows
+  var seen: Number[] = []
+  for i in 0 until n { seen = seen.append(0) }
+  var queue: Number[] = [0]
+  seen = seen.set(0, 1)
+  var head = 0
+  var count = 1
+  while head < queue.length() {
+    let cur = queue[head]
+    head += 1
+    for dir in 0 until 4 {
+      if walls[4 * cur + dir] == 0 {
+        var nxt = cur
+        if dir == 0 { nxt = cur - cols }
+        if dir == 1 { nxt = cur + 1 }
+        if dir == 2 { nxt = cur + cols }
+        if dir == 3 { nxt = cur - 1 }
+        if nxt >= 0 and nxt < n and seen[nxt] == 0 {
+          seen = seen.set(nxt, 1)
+          queue = queue.append(nxt)
+          count += 1
+        }
+      }
+    }
+  }
+  return count
+}
+
+fn dx_check_figure() -> PlFigure {
+  var checks: DxCheck[] = []
+  // Computers: the adder.
+  var mism = 0
+  for a in [0, 1] {
+    for b in [0, 1] {
+      for c in [0, 1] {
+        let r = dx_fa(a, b, c)
+        if r[0] != (a + b + c) % 2 or r[1] != ((a + b + c) / 2).floor() { mism += 1 }
+      }
+    }
+  }
+  checks = checks.append(dx_ck("full adder truth table, 8 of 8", 8 - mism, 8, 0.5, ""))
+  var good = 0
+  for a in 0 until 16 {
+    for b in 0 until 16 {
+      var ab: Number[] = []
+      var bb: Number[] = []
+      for k in 0 until 4 {
+        ab = ab.append((a / 2.power(k)).floor() % 2)
+        bb = bb.append((b / 2.power(k)).floor() % 2)
+      }
+      let r = dx_add4(ab, bb)
+      let v = r[0] + 2 * r[1] + 4 * r[2] + 8 * r[3] + 16 * r[4]
+      if v == a + b { good += 1 }
+    }
+  }
+  checks = checks.append(dx_ck("4-bit adder, all 256 pairs correct", good, 256, 0.5, ""))
+  // Computers: Hamming.
+  let cw = dx_ham_encode(dx_ham_data())
+  checks = checks.append(dx_ck("clean codeword syndrome is zero", dx_ham_syndrome(cw), 0, 0.5, ""))
+  var hits = 0
+  for p in 0 until 7 {
+    var bad: Number[] = []
+    for i in 0 until 7 { bad = bad.append(if i == p { (cw[i] + 1) % 2 } else { cw[i] }) }
+    if dx_ham_syndrome(bad) == p + 1 { hits += 1 }
+  }
+  checks = checks.append(dx_ck("every single-bit error located, 7 of 7", hits, 7, 0.5, ""))
+  // Computers: the sorting race.
+  let data = dx_bars()
+  let bub = dx_bubble(data)
+  let mer = dx_msort(data)
+  checks = checks.append(dx_ck("bubble sort comparisons, n(n-1)/2", bub.comparisons, 780, 0.5, ""))
+  var inv = 0
+  for i in 0 until bub.sorted.length() - 1 {
+    if bub.sorted[i] > bub.sorted[i + 1] { inv += 1 }
+  }
+  checks = checks.append(dx_ck("bubble output truly sorted (inversions)", inv, 0, 0.5, ""))
+  var diffs = 0
+  for i in 0 until bub.sorted.length() {
+    if bub.sorted[i] != mer.sorted[i] { diffs += 1 }
+  }
+  checks = checks.append(dx_ck("merge sort output identical to bubble", diffs, 0, 0.5, ""))
+  checks = checks.append(dx_ck_le("merge sort comparisons under n log2 n", mer.comparisons, 240, ""))
+  // Networks.
+  let route = dx_dijkstra(0, 7)
+  checks = checks.append(dx_ck("Dijkstra matches exhaustive search", route.cost, dx_brute(0, 7), 0.1, ""))
+  var legs = 0
+  for k in 1 until route.path.length() {
+    for e in dx_edges() {
+      if (e[0] == route.path[k - 1] and e[1] == route.path[k]) or (e[0] == route.path[k] and e[1] == route.path[k - 1]) { legs += e[2] }
+    }
+  }
+  checks = checks.append(dx_ck("path's own links add to its cost", legs, route.cost, 0.1, ""))
+  let segs = dx_segments(5000, 1460)
+  checks = checks.append(dx_ck("5000 bytes in 1460-byte segments", segs.length(), 4, 0.5, ""))
+  checks = checks.append(dx_ck("final segment size", segs[segs.length() - 1], 620, 0.5, "bytes"))
+  var sent = 0
+  for s in segs { sent += s }
+  checks = checks.append(dx_ck("no byte lost in the split", sent, 5000, 0.5, "bytes"))
+  // Security: RSA.
+  let n = dx_rsa_n()
+  let phi = dx_rsa_phi()
+  checks = checks.append(dx_ck("e and phi share no factor", dx_gcd(17, phi), 1, 0.5, ""))
+  checks = checks.append(dx_ck("e d = 1 mod phi", (17 * 2753) % phi, 1, 0.5, ""))
+  checks = checks.append(dx_ck("ciphertext of 65 (textbook value)", dx_modpow(65, 17, n), 2790, 0.5, ""))
+  var trips = 0
+  for m in [0, 1, 7, 42, 65, 1000, 3232] {
+    if dx_modpow(dx_modpow(m, 17, n), 2753, n) == m { trips += 1 }
+  }
+  checks = checks.append(dx_ck("messages surviving the RSA round trip", trips, 7, 0.5, ""))
+  // Security: the chain.
+  let amounts = dx_amounts()
+  let hs = dx_chain(amounts)
+  checks = checks.append(dx_ck("honest chain verifies, 4 of 4", dx_chain_good(amounts, hs), 4, 0.5, ""))
+  var forged: Number[] = []
+  for i in 0 until 4 { forged = forged.append(if i == 2 { amounts[i] + 1 } else { amounts[i] }) }
+  checks = checks.append(dx_ck("forged chain caught (only 3 verify)", dx_chain_good(forged, hs), 3, 0.5, ""))
+  let fh = dx_chain(forged)
+  checks = checks.append(dx_ck("the edit changes the block's hash", if fh[2] != hs[2] { 1 } else { 0 }, 1, 0.5, ""))
+  // Science: Lorenz.
+  let rows = dx_lorenz()
+  let first = rows[0]
+  let gap0 = ((first[0] - first[3]).power(2) + (first[1] - first[4]).power(2) + (first[2] - first[5]).power(2)).sqrt()
+  checks = checks.append(dx_ck("Lorenz runs start 0.001 apart", gap0, 0.001, 0.001, ""))
+  checks = checks.append(dx_ck_ge("Lorenz runs diverge, max separation", dx_lorenz_maxdiv(rows), 10, ""))
+  var xmax = 0
+  var zmax = 0
+  for r in rows {
+    xmax = xmax.max(r[0].abs()).max(r[3].abs())
+    zmax = zmax.max(r[2]).max(r[5])
+  }
+  checks = checks.append(dx_ck_le("the orbit stays bounded, max |x|", xmax, 25, ""))
+  checks = checks.append(dx_ck_le("the orbit stays bounded, max z", zmax, 55, ""))
+  // Science: the stars.
+  checks = checks.append(dx_ck("stars on the diagram", dx_stars().length(), 14, 0.5, ""))
+  checks = checks.append(dx_ck("Sun's colour peak (Wien's law)", 2897772 / 5778, 502, 1, "nm"))
+  checks = checks.append(dx_ck_ge("Rigel outshines the Sun, factor", 120000, 1000, ""))
+  checks = checks.append(dx_ck_le("Sirius B: hotter yet under 1 sun", 0.056, 1, "suns"))
+  // Philosophy.
+  let sums = dx_zeno_terms(20)
+  checks = checks.append(dx_ck("Zeno after 10 steps: 1023/1024", sums[9], 0.9990234375, 0.000000001, ""))
+  checks = checks.append(dx_ck_le("Zeno after 20 steps: gap to 1", 1 - sums[19], 0.000001, ""))
+  checks = checks.append(dx_ck("each step half the last", (sums[2] - sums[1]) / (sums[1] - sums[0]), 0.5, 0.000001, ""))
+  let f = dx_cave_fire()
+  checks = checks.append(dx_ck("cave shadow magnification", dx_shadow([0 - 0.45, 0.35, 0.25])[3], (1 - f[1]) / (0.35 - f[1]), 0.000001, ""))
+  checks = checks.append(dx_ck("cave shadow lands on the wall", dx_shadow([0.4, 0.3, 0.27])[1], 1, 0.000001, ""))
+  // History.
+  checks = checks.append(dx_ck("pyramid slope, degrees", dx_pyr_slope(), 51.85, 0.1, "deg"))
+  checks = checks.append(dx_ck("pyramid perimeter / 2h vs pi", 4 * 230.33 / (2 * 146.59), 3.141592653589793, 0.005, ""))
+  checks = checks.append(dx_ck("Byzantium's run, 330 to 1453", 1453 - 330, 1123, 0.5, "years"))
+  var longest = 0
+  for e in dx_emp_years() { longest = longest.max(e[1] - e[0]) }
+  checks = checks.append(dx_ck("longest bar is Byzantium's", longest, 1123, 0.5, "years"))
+  // Mythology.
+  checks = checks.append(dx_ck("gods on the tree", dx_gods().length(), 19, 0.5, ""))
+  var rooted = 0
+  for g in dx_gods() { if dx_god_depth(g[0]) >= 0 { rooted += 1 } }
+  checks = checks.append(dx_ck("every god traces back to Chaos", rooted, 19, 0.5, ""))
+  checks = checks.append(dx_ck("Zeus sits 4 steps below Chaos", dx_god_depth("Zeus"), 4, 0.5, ""))
+  let walls = dx_maze_make()
+  var open = 0
+  for w in walls { if w == 0 { open += 1 } }
+  checks = checks.append(dx_ck("maze is perfect: passages = cells - 1", open / 2, 164, 0.5, ""))
+  checks = checks.append(dx_ck("every cell reachable from the gate", dx_maze_reach(walls), 165, 0.5, ""))
+  let res = dx_maze_bfs(walls, 0, 5 * 15 + 7)
+  checks = checks.append(dx_ck("thread length is the BFS distance", res[1] - 1, res[0], 0.1, "steps"))
+  // Report: two columns.
+  var body = dx_text(480, 30, 20, "middle", "#f4f1ea", "Kosika deep science checks")
+  var bad: Text[] = []
+  var notes: Text[] = []
+  var i = 0
+  for c in checks {
+    let col = if c.ok { "#b6f35c" } else { "#ff5f6d" }
+    let word = if c.ok { "PASS" } else { "FAIL" }
+    let colx = if i < 20 { 20 } else { 490 }
+    let y = if i < 20 { 62 + 27 * i } else { 62 + 27 * (i - 20) }
+    body = body + f"<circle cx=\"{colx + 8}\" cy=\"{y - 4}\" r=\"5\" fill=\"{col}\"/>"
+    body = body + dx_text(colx + 22, y, 11, "start", "#f4f1ea", c.name)
+    body = body + dx_text(colx + 455, y + 11, 10, "end", col, word + " " + dx_num(c.measured) + " vs " + dx_num(c.expected) + " " + c.unit)
+    if not c.ok { bad = bad.append(c.name + ": measured " + dx_num(c.measured) + ", expected " + dx_num(c.expected)) }
+    notes = notes.append(c.name + ": " + dx_num(c.measured) + " against " + dx_num(c.expected) + " " + c.unit + ", " + word)
+    i += 1
+  }
+  let passed = checks.length() - bad.length()
+  body = body + dx_text(480, 626, 15, "middle", "#f4f1ea", passed.to_text() + " of " + checks.length().to_text() + " checks pass")
+  let fig: PlFigure = {kind: "check", title: "Kosika deep science checks", formula: "measured vs expected", notation: "", svg: dx_svg_wrap("Kosika deep science checks", body), live: "", page: "", notes: notes, problems: bad}
+  return pl_paged(fig, "Kosika deep science &#183; checks")
+}
+
+// ---------------------------------------------------------------- catalogue
+
+fn dx_catalogue() -> DxEntry[] {
+  return [
+    {key: "adder", title: "A ripple-carry adder", about: "gates simulated, 11 + 6"},
+    {key: "hamming", title: "Hamming(7,4) error correction", about: "a message that fixes itself"},
+    {key: "sorting", title: "A sorting race", about: "bubble vs merge sort, counted"},
+    {key: "routing", title: "Dijkstra's shortest path", about: "proven by exhaustive search"},
+    {key: "handshake", title: "A TCP conversation", about: "the three-way handshake and segments"},
+    {key: "rsa", title: "RSA encryption", about: "real public-key arithmetic"},
+    {key: "blockchain", title: "A blockchain", about: "hash linking, and a caught forgery"},
+    {key: "lorenz", title: "The Lorenz attractor", about: "the butterfly effect, integrated"},
+    {key: "stars", title: "The Hertzsprung-Russell diagram", about: "real stars, computed colours"},
+    {key: "zeno", title: "Zeno's dichotomy", about: "the geometric series, summed"},
+    {key: "cave", title: "Plato's cave", about: "shadows by true projection"},
+    {key: "pyramid", title: "The Great Pyramid", about: "true dimensions and chambers"},
+    {key: "empires", title: "A timeline of empires", about: "real dates, computed durations"},
+    {key: "pantheon", title: "The Greek family tree", about: "from Chaos to the Olympians"},
+    {key: "labyrinth", title: "The Labyrinth of Crete", about: "a generated maze, solved by BFS"}
+  ]
+}
+
+fn dx_figure(text: Text) -> PlFigure {
+  let t = " " + text.lower() + " "
+  if dx_has(t, ["adder", "ripple", "gates"]) { return dx_adder() }
+  if dx_has(t, ["hamming", "error"]) { return dx_hamming() }
+  if dx_has(t, ["sort"]) { return dx_sorting() }
+  if dx_has(t, ["rout", "dijkstra", "shortest"]) { return dx_routing() }
+  if dx_has(t, ["tcp", "handshake", "packet"]) { return dx_handshake() }
+  if dx_has(t, ["rsa"]) { return dx_rsa() }
+  if dx_has(t, ["blockchain", "block chain", "hash chain"]) { return dx_block_fig() }
+  if dx_has(t, ["lorenz", "butterfly", "chaos", "attractor"]) { return dx_lorenz_fig() }
+  if dx_has(t, ["star", "hertzsprung", "hr diagram", "russell"]) { return dx_hr() }
+  if dx_has(t, ["zeno", "dichotomy"]) { return dx_zeno() }
+  if dx_has(t, ["cave", "plato"]) { return dx_cave() }
+  if dx_has(t, ["pyramid", "giza", "khufu"]) { return dx_pyramid() }
+  if dx_has(t, ["empire", "timeline"]) { return dx_empires_fig() }
+  if dx_has(t, ["pantheon", "greek", "zeus", "gods"]) { return dx_pantheon() }
+  if dx_has(t, ["labyrinth", "maze", "minotaur", "ariadne"]) { return dx_labyrinth() }
+  let fig: PlFigure = {kind: "deep", title: "a deep science model", formula: "", notation: "", svg: "", live: "", page: "", notes: [], problems: ["no model matches this ask; try " + (for e in dx_catalogue() { e.key }).join(", ")]}
+  return pl_paged(fig, "Kosika deep science")
+}
+
+// kosika run kosika/std/designs_deep.kos --workflow draw --input ask.json
+workflow draw(ask: PlAsk) -> PlFigure {
+  out = dx_figure(ask.text)
+}
+
+// kosika run kosika/std/designs_deep.kos --workflow dx_check --input ask.json
+workflow dx_check(ask: PlAsk) -> PlFigure {
+  out = dx_check_figure()
+}

@@ -1,0 +1,264 @@
+// Kosika Designs for chemistry and biology: ball-and-stick molecules, a
+// crystal, and the DNA double helix, built from published bond lengths and
+// angles. Faces are shaded and coloured by element, and in the live view
+// pointing at a part names it. Nothing here uses a model.
+//
+//   import "std/designs_life.kos"
+//   lf_for("water")        lf_for("DNA double helix")      lf_for("salt crystal")
+
+import "std/designs_plot.kos"
+
+export [lf_for, lf_dna, lf_molecule, lf_crystal, lf_names]
+
+fn lf_names() -> Text[] { return ["Hydrogen", "Nitrogen", "Chlorine", "Carbon", "Hydrogen", "Sugar-phosphate", "Sodium", "Hydrogen", "Oxygen"] }
+
+// Colours come from tints 1 to 9 of the live view; names above are by tint.
+// element index: 0 H, 1 C, 2 N, 3 O, 4 Na, 5 Cl
+fn lf_tint(e: Number) -> Number { return [5, 4, 2, 9, 7, 3][e] }
+
+fn lf_ball(cx: Number, cy: Number, cz: Number, r: Number, tint: Number) -> Number[][] {
+  var quads: Number[][] = []
+  for i in 0 until 16 {
+    for j in 0 until 8 {
+      let a0 = 360 * i / 16
+      let a1 = 360 * (i + 1) / 16
+      let b0 = -90 + 180 * j / 8
+      let b1 = -90 + 180 * (j + 1) / 8
+      quads = quads.append([cx + r * b0.cos() * a0.cos(), cy + r * b0.cos() * a0.sin(), cz + r * b0.sin(), cx + r * b0.cos() * a1.cos(), cy + r * b0.cos() * a1.sin(), cz + r * b0.sin(), cx + r * b1.cos() * a1.cos(), cy + r * b1.cos() * a1.sin(), cz + r * b1.sin(), cx + r * b1.cos() * a0.cos(), cy + r * b1.cos() * a0.sin(), cz + r * b1.sin(), 2, 0, tint, 0.9])
+    }
+  }
+  return quads
+}
+
+fn lf_stick(ax: Number, ay: Number, az: Number, bx: Number, by: Number, bz: Number, r: Number, tint: Number) -> Number[][] {
+  var dx = bx - ax
+  var dy = by - ay
+  var dz = bz - az
+  let dl = (dx * dx + dy * dy + dz * dz).sqrt().max(0.000001)
+  dx = dx / dl
+  dy = dy / dl
+  dz = dz / dl
+  // any direction not parallel to the stick, turned into two sides
+  var gx = 0
+  var gy = 0
+  var gz = 1
+  if dz.abs() > 0.9 { gx = 1
+    gz = 0 }
+  var ux = dy * gz - dz * gy
+  var uy = dz * gx - dx * gz
+  var uz = dx * gy - dy * gx
+  let ul = (ux * ux + uy * uy + uz * uz).sqrt().max(0.000001)
+  ux = ux / ul
+  uy = uy / ul
+  uz = uz / ul
+  let vx = dy * uz - dz * uy
+  let vy = dz * ux - dx * uz
+  let vz = dx * uy - dy * ux
+  var quads: Number[][] = []
+  for j in 0 until 8 {
+    let p0 = 360 * j / 8
+    let p1 = 360 * (j + 1) / 8
+    let c0 = r * p0.cos()
+    let s0 = r * p0.sin()
+    let c1 = r * p1.cos()
+    let s1 = r * p1.sin()
+    quads = quads.append([ax + c0 * ux + s0 * vx, ay + c0 * uy + s0 * vy, az + c0 * uz + s0 * vz, bx + c0 * ux + s0 * vx, by + c0 * uy + s0 * vy, bz + c0 * uz + s0 * vz, bx + c1 * ux + s1 * vx, by + c1 * uy + s1 * vy, bz + c1 * uz + s1 * vz, ax + c1 * ux + s1 * vx, ay + c1 * uy + s1 * vy, az + c1 * uz + s1 * vz, 2, 0, tint, 0.9])
+  }
+  return quads
+}
+
+// A ball-and-stick molecule. atoms: [x, y, z, element] in angstroms.
+// bonds: [i, j, order]. s scales angstroms to the picture.
+fn lf_build(atoms: Number[][], bonds: Number[][], s: Number) -> PlScene {
+  let rad = [0.30, 0.46, 0.44, 0.42, 0.62, 0.70]
+  let sym = ["H", "C", "N", "O", "Na", "Cl"]
+  var quads: Number[][] = []
+  var labels: PlLabel[] = []
+  var lines: PlLine[] = []
+  for b in bonds {
+    let a = atoms[b[0]]
+    let c = atoms[b[1]]
+    let gap = if b[2] >= 2 { 0.11 * s } else { 0 }
+    var ox = 0
+    var oy = 0
+    // double bonds sit side by side, in the plane of the molecule (xy)
+    let bx = c[0] - a[0]
+    let by = c[1] - a[1]
+    let bl = (bx * bx + by * by).sqrt().max(0.000001)
+    ox = (0 - by) / bl * gap
+    oy = bx / bl * gap
+    let n = if b[2] >= 2 { 2 } else { 1 }
+    for k in 0 until n {
+      let sg = if n == 1 { 0 } else { if k == 0 { 1 } else { -1 } }
+      quads = quads.concat(lf_stick(a[0] * s + sg * ox, a[1] * s + sg * oy, a[2] * s, c[0] * s + sg * ox, c[1] * s + sg * oy, c[2] * s, 0.075 * s, 0))
+    }
+  }
+  for a in atoms {
+    let e = a[3]
+    quads = quads.concat(lf_ball(a[0] * s, a[1] * s, a[2] * s, rad[e] * s, lf_tint(e)))
+    labels = labels.append({x: a[0] * s, y: a[1] * s, z: a[2] * s + rad[e] * s + 0.07, text: sym[e], tone: "white"})
+  }
+  return {quads: quads, lines: lines, labels: labels}
+}
+
+fn lf_finish(scene: PlScene, kind: Text, title: Text, formula: Text, notation: Text, notes: Text[], names: Text[], about: Text[], yaw: Number, pitch: Number) -> PlFigure {
+  let view: PlView = {yaw: yaw, pitch: pitch, width: 960, height: 640}
+  let fig: PlFigure = {kind: kind, title: title, formula: formula, notation: notation, svg: pl_scene_svg(scene, view, title), live: pl_scene_live_parts(scene, view, [], true, names, about), page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika &#183; chemistry and life in 3D")
+}
+
+fn lf_about() -> Text[] { return ["Hydrogen (H): the lightest atom, one bond.", "Nitrogen (N): three bonds.", "Chlorine (Cl): a negative ion in salt.", "Carbon (C): four bonds.", "Hydrogen (H): the lightest atom, one bond.", "The sugar-phosphate backbone, the rail of the ladder.", "Sodium (Na): a positive ion in salt.", "Hydrogen (H).", "Oxygen (O): two bonds."] }
+
+fn lf_molecule(name: Text) -> PlFigure {
+  let t = name.lower()
+  var atoms: Number[][] = []
+  var bonds: Number[][] = []
+  var title = ""
+  var notation = ""
+  var notes: Text[] = []
+  var s = 0.5
+  if t.contains("water") {
+    // O-H 0.958 A, H-O-H 104.5 degrees
+    atoms = [[0, 0, 0, 3], [0.759, 0.588, 0, 0], [-0.759, 0.588, 0, 0]]
+    bonds = [[0, 1, 1], [0, 2, 1]]
+    title = "Water, H2O"
+    s = 0.62
+    notation = "<math display=\"block\"><msub><mi>H</mi><mn>2</mn></msub><mi>O</mi></math>"
+    notes = ["Bond length 0.96 angstroms and bond angle 104.5 degrees, the measured values for a water molecule.", "The bent shape is why water is polar: oxygen pulls electrons, so the hydrogen side is slightly positive."]
+  } else if t.contains("methane") {
+    atoms = [[0, 0, 0, 1], [0.629, 0.629, 0.629, 0], [0.629, -0.629, -0.629, 0], [-0.629, 0.629, -0.629, 0], [-0.629, -0.629, 0.629, 0]]
+    bonds = [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1]]
+    title = "Methane, CH4"
+    s = 0.6
+    notation = "<math display=\"block\"><mi>C</mi><msub><mi>H</mi><mn>4</mn></msub></math>"
+    notes = ["Four hydrogens at the corners of a tetrahedron, C-H 1.09 angstroms, every H-C-H angle 109.5 degrees.", "Four equal bonds spread as far apart as they can in 3D, which gives the tetrahedron."]
+  } else if t.contains("ammonia") {
+    atoms = [[0, 0, 0.0, 2], [0.937, 0, -0.382, 0], [-0.4685, 0.8115, -0.382, 0], [-0.4685, -0.8115, -0.382, 0]]
+    bonds = [[0, 1, 1], [0, 2, 1], [0, 3, 1]]
+    title = "Ammonia, NH3"
+    s = 0.6
+    notation = "<math display=\"block\"><mi>N</mi><msub><mi>H</mi><mn>3</mn></msub></math>"
+    notes = ["A pyramid: N-H 1.01 angstroms, H-N-H 106.7 degrees.", "The lone pair on nitrogen pushes the three hydrogens down into a pyramid."]
+  } else if t.contains("carbon dioxide") or t.contains("co2") {
+    atoms = [[0, 0, 0, 1], [1.16, 0, 0, 3], [-1.16, 0, 0, 3]]
+    bonds = [[0, 1, 2], [0, 2, 2]]
+    title = "Carbon dioxide, CO2"
+    s = 0.55
+    notation = "<math display=\"block\"><mi>C</mi><msub><mi>O</mi><mn>2</mn></msub></math>"
+    notes = ["Straight line, two C=O double bonds of 1.16 angstroms, shown as pairs of sticks.", "Two double bonds on one carbon spread to 180 degrees, so the molecule is linear."]
+  } else {
+    // benzene: C ring radius 1.39 A, H at 2.48 A, alternating double bonds
+    var cs: Number[][] = []
+    for k in 0 until 6 {
+      let a = 60 * k
+      cs = cs.append([1.39 * a.cos(), 1.39 * a.sin(), 0, 1])
+    }
+    var hs: Number[][] = []
+    for k in 0 until 6 {
+      let a = 60 * k
+      hs = hs.append([2.48 * a.cos(), 2.48 * a.sin(), 0, 0])
+    }
+    atoms = cs.concat(hs)
+    bonds = [[0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1], [0, 6, 1], [1, 7, 1], [2, 8, 1], [3, 9, 1], [4, 10, 1], [5, 11, 1]]
+    title = "Benzene, C6H6"
+    s = 0.36
+    notation = "<math display=\"block\"><msub><mi>C</mi><mn>6</mn></msub><msub><mi>H</mi><mn>6</mn></msub></math>"
+    notes = ["A flat ring of six carbons, C-C 1.39 angstroms, each with one hydrogen at 1.09 angstroms.", "The alternating double bonds are a drawing convention: in real benzene the six bonds are all equal, the electrons are shared round the ring."]
+  }
+  let sc = lf_build(atoms, bonds, s)
+  return lf_finish(sc, "molecule", title, title, notation, notes.concat(["Colours: hydrogen blue, carbon purple, nitrogen orange, oxygen red. Point at an atom in the live view to name it."]), lf_names(), lf_about(), 30, 30)
+}
+
+fn lf_crystal() -> PlFigure {
+  var quads: Number[][] = []
+  var labels: PlLabel[] = []
+  let sp = 0.62
+  for i in 0 until 3 {
+    for j in 0 until 3 {
+      for k in 0 until 3 {
+        let x = (i - 1) * sp
+        let y = (j - 1) * sp
+        let z = (k - 1) * sp
+        let na = (i + j + k) % 2 == 0
+        quads = quads.concat(lf_ball(x, y, z, if na { 0.13 } else { 0.21 }, if na { 7 } else { 3 }))
+        if i < 2 { quads = quads.concat(lf_stick(x, y, z, x + sp, y, z, 0.022, 0)) }
+        if j < 2 { quads = quads.concat(lf_stick(x, y, z, x, y + sp, z, 0.022, 0)) }
+        if k < 2 { quads = quads.concat(lf_stick(x, y, z, x, y, z + sp, 0.022, 0)) }
+      }
+    }
+  }
+  let sc: PlScene = {quads: quads, lines: [], labels: labels}
+  let notation = "<math display=\"block\"><mi>Na</mi><mi>Cl</mi></math>"
+  let notes = ["Table salt: sodium (violet, small) and chlorine (green, large) ions alternate in a cubic lattice, 2.82 angstroms apart. Every ion has six neighbours of the opposite kind.", "A 3 x 3 x 3 piece of the crystal. The sizes are the real ion sizes in proportion: Cl- (1.81 angstroms) is larger than Na+ (1.02 angstroms)."]
+  return lf_finish(sc, "crystal", "Salt crystal, NaCl", "NaCl lattice", notation, notes, lf_names(), lf_about(), 35, 25)
+}
+
+fn lf_dna() -> PlFigure {
+  // B-DNA: helix radius 10 A, rise 3.4 A and 36 degrees per base pair.
+  let s = 0.034
+  let n = 20
+  let seq = ["A", "T", "G", "C", "G", "C", "A", "T", "T", "A", "G", "C", "C", "G", "T", "A", "C", "G", "A", "T"]
+  var quads: Number[][] = []
+  var labels: PlLabel[] = []
+  let off = 154
+  // two backbones, in short sticks every 6 degrees
+  var px1 = 0.0
+  var py1 = 0.0
+  var pz1 = 0.0
+  var px2 = 0.0
+  var py2 = 0.0
+  var pz2 = 0.0
+  for m in 0 until 121 {
+    let a = 6 * m
+    let z = (m / 6 - 9.5) * 3.4 * s
+    let x1 = 10 * s * a.cos()
+    let y1 = 10 * s * a.sin()
+    let b = a + off
+    let x2 = 10 * s * b.cos()
+    let y2 = 10 * s * b.sin()
+    if m > 0 {
+      quads = quads.concat(lf_stick(px1, py1, pz1, x1, y1, z, 0.05, 6))
+      quads = quads.concat(lf_stick(px2, py2, pz2, x2, y2, z, 0.05, 6))
+    }
+    px1 = x1
+    py1 = y1
+    pz1 = z
+    px2 = x2
+    py2 = y2
+    pz2 = z
+  }
+  for i in 0 until n {
+    let a = 36 * i
+    let b = a + off
+    let z = (i - 9.5) * 3.4 * s
+    let x1 = 10 * s * a.cos()
+    let y1 = 10 * s * a.sin()
+    let x2 = 10 * s * b.cos()
+    let y2 = 10 * s * b.sin()
+    let mx = (x1 + x2) / 2
+    let my = (y1 + y2) / 2
+    let c = seq[i]
+    let t1 = if c == "A" { 5 } else if c == "T" { 2 } else if c == "G" { 3 } else { 9 }
+    let t2 = if c == "A" { 2 } else if c == "T" { 5 } else if c == "G" { 9 } else { 3 }
+    // each base runs from its backbone to the middle, where the pair meets
+    quads = quads.concat(lf_stick(x1, y1, z, mx, my, z, 0.04, t1))
+    quads = quads.concat(lf_stick(mx, my, z, x2, y2, z, 0.04, t2))
+    quads = quads.concat(lf_ball(x1, y1, z, 0.085, 6))
+    quads = quads.concat(lf_ball(x2, y2, z, 0.085, 6))
+  }
+  let sc: PlScene = {quads: quads, lines: [], labels: labels}
+  let notation = "<math display=\"block\"><mi>A</mi><mo>&#8211;</mo><mi>T</mi><mo>,</mo><mspace width=\"1em\"/><mi>G</mi><mo>&#8211;</mo><mi>C</mi></math>"
+  let notes = ["B-DNA, the usual form: helix radius 10 angstroms, 3.4 angstroms between base pairs, 36 degrees of turn per pair, so 10 pairs per full turn. Twenty pairs are shown, two turns.", "Colours: adenine blue pairs with thymine orange, guanine green pairs with cytosine red. The two backbones (teal) are 154 degrees apart, which leaves one wide groove and one narrow groove.", "The sequence is made up for the picture. Point at a part in the live view to name it."]
+  return lf_finish(sc, "dna", "The DNA double helix", "B-DNA: 10.0 A radius, 3.4 A rise, 36 degrees twist", notation, notes, ["", "Thymine", "Guanine", "", "Adenine", "Sugar-phosphate backbone", "", "", "Cytosine"], ["", "Thymine (T): pairs with adenine through two hydrogen bonds.", "Guanine (G): pairs with cytosine through three hydrogen bonds.", "", "Adenine (A): pairs with thymine through two hydrogen bonds.", "The sugar-phosphate backbone, the rail of the ladder.", "", "", "Cytosine (C): pairs with guanine through three hydrogen bonds."], 20, 12)
+}
+
+fn lf_for(text: Text) -> PlFigure {
+  let t = text.lower()
+  if t.contains("dna") or t.contains("helix") { return lf_dna() }
+  if t.contains("salt") or t.contains("crystal") or t.contains("nacl") { return lf_crystal() }
+  return lf_molecule(t)
+}
+
+workflow plot(ask: PlAsk) -> PlFigure {
+  out = lf_for(ask.text)
+}
