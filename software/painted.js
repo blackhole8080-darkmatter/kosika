@@ -376,7 +376,7 @@ const FS2=`#version 300 es
 precision highp float;
 in vec2 uv; out vec4 o;
 uniform sampler2D colT,infoT; uniform vec2 res; uniform vec3 sunS; uniform float night; uniform float time;
-uniform vec2 dof; uniform float embers; uniform float grain;
+uniform vec2 dof; uniform float embers; uniform float grain; uniform float brush;
 uniform vec3 glowS[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -395,7 +395,7 @@ void main(){
   vec2 px=1./res;float sc=res.y/720.;
   vec4 i0=texture(infoT,uv);float d0=i0.z*100.;float mt=i0.w*16.;
   // brush size: bigger in the background, smaller on skin (faces, hands)
-  float r=(d0>20.?4.5:(mt>.5&&mt<1.5?1.6:2.6))*sc;
+  float r=(d0>20.?4.5:(mt>.5&&mt<1.5?1.6:2.6))*sc*brush;
   vec3 c=paint(uv+vec2(noise(uv*res*.05/sc)-.5,noise(uv*res*.05/sc+7.)-.5)*px*1.5*sc,r);
   // a soft, broken contour where depth or material changes
   float edge=0.;
@@ -567,7 +567,7 @@ window.KosikaPainted=function(gl){
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,iT);gl.uniform1i(U2('infoT'),1);
     gl.uniform2f(U2('res'),w,h);
     {const fd=o.focus!=null?o.focus:(hasBody?V.len(V.sub(ap(P.head,[0,0.11,0]),cam.eye)):5);gl.uniform2f(U2('dof'),fd,o.dof===false?0:(o.dof!=null?+o.dof:0.12));
-     gl.uniform1f(U2('embers'),o.embers!=null?+o.embers:(night?0.25:0.7));gl.uniform1f(U2('grain'),o.grain!=null?+o.grain:1);}gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
+     gl.uniform1f(U2('embers'),o.embers!=null?+o.embers:(night?0.25:0.7));gl.uniform1f(U2('grain'),o.grain!=null?+o.grain:1);gl.uniform1f(U2('brush'),o.brush!=null?+o.brush:(sculpt?0.55:1));}gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
     const GS=[],GC2=[];let ngv=0;for(const g of glows){const s=toS(g.at);if(s[2]<=0.05)continue;GS.push(s[0],s[1],Math.min(0.25,g.r/s[2]/Math.tan(cam.fov*D/2)*1.6));GC2.push(...g.color);ngv++}
     for(let i=ngv;i<N_GL;i++){GS.push(0,0,0);GC2.push(0,0,0)}
     gl.uniform3fv(U2('glowS'),GS);gl.uniform3fv(U2('glowC'),GC2);gl.uniform1i(U2('ng'),ngv);
