@@ -33,7 +33,7 @@ function pose(t){const out={};for(const p of scene.parts){const r=rotXYZ(tv(p.na
 // [material, a, b, ra, rb]: a round cone from a to b. Materials:
 // 1 skin, 2 jacket, 3 trousers, 4 shoes, 6 scarf
 function shapes(P,t){
-  const S=[],c=(m,a,b,ra,rb)=>S.push([m,a,b,ra,rb]);
+  const S=[],c=(m,a,b,ra,rb)=>S.push([m,a,b,ra,rb]),fine=(m,a,b,ra,rb)=>S.push([m+0.5,a,b,ra,rb]);
   const R=P.root,C=P.chest;
   c(3,ap(R,[-0.075,-0.01,0]),ap(R,[0.075,-0.01,0]),0.085,0.085);              // hips
   c(2,ap(C,[0,-0.03,0.005]),ap(C,[0,0.16,0.0]),0.105,0.112);                  // waist
@@ -44,7 +44,14 @@ function shapes(P,t){
     const A=P['arm_'+s],F=P['fore_'+s],T=P['thigh_'+s],N=P['shin_'+s],Ft=P['foot_'+s];
     c(2,ap(A,[0,-0.02,0]),ap(A,[0,-0.3,0]),0.047,0.04);                          // upper arm (sleeve)
     c(2,ap(F,[0,0,0]),ap(F,[0,-0.235,0]),0.04,0.046);                         // forearm, the cuff flares
-    c(1,ap(F,[0,-0.255,0]),ap(F,[0,-0.335,0.012]),0.031,0.027);               // hand
+    // the hand: a palm, four fingers and a thumb. The right hand is closed
+    // round the lantern's handle, the left one relaxed and half curled.
+    const fist=s==='r'?1:0.35, side=s==='l'?1:-1;
+    c(1,ap(F,[0,-0.245,0]),ap(F,[0,-0.3,0.008]),0.026,0.024);                  // palm
+    for(let i=0;i<4;i++){const x=(i-1.5)*0.0125*side,len=[0.042,0.048,0.045,0.036][i];
+      const k1=ap(F,[x,-0.312,0.01]),k2=ap(F,[x,-0.312-len*(1-0.55*fist),0.01+len*0.75*fist]),k3=ap(F,[x*0.9,-0.312-len*(1-0.9*fist)-0.006,0.01+len*(1.05*fist)+0.004*(1-fist)]);
+      fine(1,k1,k2,0.0072,0.0064);fine(1,k2,k3,0.0064,0.0055)}
+    fine(1,ap(F,[0.022*side,-0.255,0.012]),ap(F,[0.026*side,-0.29,0.035+0.01*fist]),0.0085,0.0068); // thumb
     c(3,ap(T,[0,0.01,0]),ap(T,[0,-0.44,0]),0.082,0.056);                      // thigh
     c(3,ap(N,[0,0,0]),ap(N,[0,-0.41,0]),0.054,0.05);                          // shin
     c(4,ap(Ft,[0,-0.015,-0.035]),ap(Ft,[0,-0.035,0.13]),0.048,0.04);          // shoe
@@ -64,7 +71,7 @@ const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true});
 gl.getExtension('EXT_color_buffer_float');
 const VS=`#version 300 es
 in vec2 p; out vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
-const N_SH=32, N_SP=26;
+const N_SH=64, N_SP=26;
 const FS1=`#version 300 es
 precision highp float;
 in vec2 uv;
@@ -117,7 +124,7 @@ vec2 map(vec3 p){
   float body=length(p-vec3(hC.x,hC.y-.75,hC.z))-1.15;
   if(body<.05){
     float best[7];for(int k=0;k<7;k++)best[k]=1e9;
-    for(int i=0;i<${N_SH};i++){if(i>=ns)break;int mt=int(sr[i].z);float d=rcone(p,sa[i],sb[i],sr[i].x,sr[i].y);best[mt]=smin(best[mt],d,mt==6?.02:(mt==2?.025:.04));}
+    for(int i=0;i<${N_SH};i++){if(i>=ns)break;int mt=int(sr[i].z);float d=rcone(p,sa[i],sb[i],sr[i].x,sr[i].y);float kk=fract(sr[i].z)>.25?.005:(mt==6?.02:(mt==2?.025:.04));best[mt]=smin(best[mt],d,kk);}
     for(int k=1;k<7;k++)if(best[k]<m.x)m=vec2(best[k],float(k));
     // the jacket hugs the skin and trousers softly
     vec2 hd=head(transpose(hR)*(p-hC)/HS);hd.x*=HS;
