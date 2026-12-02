@@ -39,7 +39,9 @@ record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
 // kind: one of sw_kinds(). at: where; size: how big; t0..t1: when it is there
 // (comet: when it crosses the sky; spark: falls from `at` into the left hand
 // by t1 and stays there; speed: speed lines; impact: an impact frame;
-// skyline: a row of far buildings).
+// skyline: a row of far buildings; orb: a glowing orb of `size` held in the
+// right hand from t0 to t1, ringed by energy in the painted look; warrior:
+// the figure wears a warrior's dress, bare-chested with a sash and gold).
 record SwProp { kind: Text at: Number[] size: Number t0: Number t1: Number }
 record SwBeat { t: Number what: Text }
 record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPart[] tracks: SwTrack[] camera: SwCamKey[] props: SwProp[] beats: SwBeat[] }
@@ -47,9 +49,11 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // The looks the viewport can draw. "chalkboard" is the default: white ink on
 // near-black. "comic" is colour with toon light bands, halftone dots and
 // hatching in the shadows, and ink printed slightly out of register.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic"] }
+// "painted" is a lit, brush-painted film still: real proportions, a hard
+// rim light from the sun or the moon, glowing props as lights, haze.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior"] }
 
 // ---------------------------------------------------------------- the figure
 
@@ -343,6 +347,7 @@ test "a move laid over another wins only where it plays" {
 
 test "a scene's look and props are ones the viewport draws" {
   expect sw_problems(sw_with_look(sw_t_scene(), "comic")) == []
+  expect sw_problems(sw_with_look(sw_t_scene(), "painted")) == []
   expect sw_problems(sw_with_look(sw_t_scene(), "oil paint")).contains("the look \"oil paint\" is not one the viewport draws")
 }
 

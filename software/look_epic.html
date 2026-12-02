@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kosika Software · Epic painted look</title>
+<style>
+html,body{margin:0;background:#120a12;color:#eee;font:14px ui-sans-serif,system-ui,sans-serif}
+canvas{display:block;width:100%;max-width:1280px;aspect-ratio:16/9;margin:0 auto}
+</style>
+</head>
+<body>
+<canvas id="view" width="1280" height="720"></canvas>
+<script src="painted.js"></script>
+<script>
+// Kosika Software, epic painted look (a target frame). An original hero,
+// Veer, on an ancient rampart at dusk, raising a cyan orb while its energy
+// rings him. Real proportions and anatomy built from smooth shapes on the
+// standard 13-part skeleton; soft painted light (a sunset behind, a cool
+// sky fill, the orb's glow); a painterly filter that turns the render into
+// brush strokes; haze, god rays and floating stone.
+const D=Math.PI/180;
+const V={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l]}};
+function m3(a,b){const o=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return o}
+function rotXYZ(x,y,z){const cx=Math.cos(x*D),sx=Math.sin(x*D),cy=Math.cos(y*D),sy=Math.sin(y*D),cz=Math.cos(z*D),sz=Math.sin(z*D);return m3([cz,-sz,0,sz,cz,0,0,0,1],m3([cy,0,sy,0,1,0,-sy,0,cy],[1,0,0,0,cx,-sx,0,sx,cx]))}
+function ap(m,p){return [m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0],m.r[3]*p[0]+m.r[4]*p[1]+m.r[5]*p[2]+m.t[1],m.r[6]*p[0]+m.r[7]*p[1]+m.r[8]*p[2]+m.t[2]]}
+// the standard figure (sw_figure in std/software.kos)
+const PARTS=[["root","",[0,0.95,0]],["chest","root",[0,0.1,0]],["head","chest",[0,0.5,0]],["arm_l","chest",[0.235,0.42,0]],["fore_l","arm_l",[0,-0.31,0]],["arm_r","chest",[-0.235,0.42,0]],["fore_r","arm_r",[0,-0.31,0]],["thigh_l","root",[0.095,-0.02,0]],["shin_l","thigh_l",[0,-0.45,0]],["foot_l","shin_l",[0,-0.45,0]],["thigh_r","root",[-0.095,-0.02,0]],["shin_r","thigh_r",[0,-0.45,0]],["foot_r","shin_r",[0,-0.45,0]]];
+// the pose: joint turns in degrees, as a shot's tracks would give them
+const POSE={'root.py':0.91,'root.y':-12,'chest.x':-10,'chest.y':8,'head.x':-30,'head.y':14,'head.z':-4,
+  'arm_r.x':-158,'arm_r.z':-24,'fore_r.x':-18,'arm_l.x':12,'arm_l.z':22,'fore_l.x':-30,
+  'thigh_l.x':-22,'thigh_l.z':9,'shin_l.x':26,'foot_l.x':-4,'thigh_r.x':14,'thigh_r.z':-10,'shin_r.x':12,'foot_r.x':-24};
+function pose(){const out={};for(const [n,par,j0] of PARTS){const g=(a)=>POSE[n+'.'+a]||0;const r=rotXYZ(g('x'),g('y'),g('z'));const j=n==='root'?[0,POSE['root.py']||0.95,0]:j0;out[n]=par?{r:m3(out[par].r,r),t:ap(out[par],j)}:{r,t:j}}return out}
+
+const canvas=document.getElementById('view');
+const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true});
+function render(t,eye,look,fov,roll=0){
+  const P=pose(),painter=window.__painter||(window.__painter=KosikaPainted(gl));
+  const orb=ap(P.fore_r,[0,-0.33,0.03]);
+  painter.draw({P,t,W:canvas.width,H:canvas.height,cam:{eye,look,fov,roll},costume:'warrior',rings:true,
+    props:[{kind:'floor',at:[0,0,-1],size:9},{kind:'skyline',at:[0,0,-80],size:120}],
+    glows:[{at:orb,r:0.055,color:[0.35,1,1.1]}]});
+}
+const q=new URLSearchParams(location.search);
+window.LOOK={ready:false,render};
+window.onerror=(m)=>{window.LOOK.error=String(m)};
+try{const cv=(q.get('cam')||'1.15,0.45,3.1,-0.12,1.18,0,40,5').split(',').map(Number);render(+(q.get('t')||1),cv.slice(0,3),cv.slice(3,6),cv[6],cv[7]);window.LOOK.ready=true}catch(e){window.LOOK.error=String(e)}
+</script>
+</body>
+</html>

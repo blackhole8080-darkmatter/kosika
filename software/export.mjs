@@ -24,6 +24,7 @@ const page = readFileSync(join(here, 'player.html'), 'utf8')
   .replace('<script id="scene" type="application/json"></script>', `<script id="scene" type="application/json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
 const dir = mkdtempSync(join(tmpdir(), 'kosika-export-'));
 writeFileSync(join(dir, 'player.html'), page);
+writeFileSync(join(dir, 'painted.js'), readFileSync(join(here, 'painted.js')));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await tab.goto(pathToFileURL(join(dir, 'player.html')).href);

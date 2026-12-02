@@ -29,6 +29,26 @@ worked them out from "keep this foot here" and "put this hand there"
 ([std/software_ik.kos](../kosika/std/software_ik.kos),
 [examples/software/lantern.kos](../examples/software/lantern.kos)).*
 
+![Kiran finds a lantern, painted](../docs/images/software/kiran-finds-a-lantern-painted.gif)
+
+*The same shot in the **painted** look: semi-realistic bodies with real
+proportions, a face that blinks, squints and smiles, lit like a film still
+(a cold rim from the moon, the lantern as the warm key light, deep cool
+shadows), then painted over with brush strokes, bloom and haze. A floor
+becomes a stone roof, a skyline becomes a city of lit windows round the
+shot, and stars make it night. Same Kosika file, one word changed: the look.
+[`software/look_epic.html`](look_epic.html) is the target frame this look
+grew from: an original hero, Veer, raising an orb on a rampart at dusk.*
+
+![Veer, the painted target frame](../docs/images/software/veer-painted-frame.jpg)
+
+![Veer raises the orb](../docs/images/software/veer-raises-the-orb.gif)
+
+*"Veer raises the orb", the first short made for the painted look
+([examples/software/veer.kos](../examples/software/veer.kos)): dusk, a
+planted stance, the head comes up, the arm lifts, the orb lights and its
+rings open while the camera circles low.*
+
 ## How it fits together
 
 | piece | what it does |
@@ -39,7 +59,10 @@ worked them out from "keep this foot here" and "put this hand there"
 | [`kosika/std/software_ik.kos`](../kosika/std/software_ik.kos) | Characters. `sw_plant` keeps a foot on its spot while the body moves, and `sw_reach_for` sends a hand to a point, by working out the two-bone turns of the leg or arm (inverse kinematics). The answer is written as ordinary keys, so the viewport, the editor and the checks read it as before. Faces: `sw_face` turns named expressions (calm, happy, joy, surprised, curious, determined, angry, sad, asleep) into four head tracks (smile, brow, open, blink), and `sw_blinks` adds blinking. |
 | [`examples/software/spark.kos`](../examples/software/spark.kos) | The second short (comic look): a run, a jump, a catch, and an arm laid over the jump with `sw_over`. |
 | [`examples/software/lantern.kos`](../examples/software/lantern.kos) | The third short (comic look): planted feet, a reaching hand, and a face that changes. |
-| [`software/player.html`](player.html) | The viewport. WebGL2, no libraries, works offline. Two looks, chosen by the scene (`sw_with_look`). **Chalkboard** (the default): white ink, silhouettes found every frame, hidden lines removed with a depth pass, faint guide rings. **Comic**: colour bodies in three light bands, halftone dots in the half-shadow and hatching in the deep shadow, a cool rim light, a halftone sky, ink with magenta and cyan passes out of register, speed lines along the body's motion on screen, impact frames (ink on paper with a burst), and a camera shake after them. Both draw the figure on twos (12 poses a second) while the camera moves on ones. Play, scrub, and record a WebM. |
+| [`examples/software/veer.kos`](../examples/software/veer.kos) | The fourth short (painted look): Veer at dusk on a rampart, head bowed, then looks up and raises a cyan orb while rings of energy open round him and the camera circles in. Props `warrior` (the bare-chested costume) and `orb` (a glow held in the right hand that also opens the rings). |
+| [`software/player.html`](player.html) | The viewport. WebGL2, no libraries, works offline. Three looks (the third, painted, is below), chosen by the scene (`sw_with_look`). **Chalkboard** (the default): white ink, silhouettes found every frame, hidden lines removed with a depth pass, faint guide rings. **Comic**: colour bodies in three light bands, halftone dots in the half-shadow and hatching in the deep shadow, a cool rim light, a halftone sky, ink with magenta and cyan passes out of register, speed lines along the body's motion on screen, impact frames (ink on paper with a burst), and a camera shake after them. Both draw the figure on twos (12 poses a second) while the camera moves on ones. Play, scrub, and record a WebM. |
+| [`software/painted.js`](painted.js) | The **painted** look (`sw_with_look(scene, "painted")`). The body is drawn from smooth shapes (round cones blended together) on the same skeleton, by ray marching on the GPU: muscles or a long coat, hands with fingers, a real head with a painted face driven by the face tracks. Lights come from the world: the sun or the moon behind (a hard rim), and every glowing prop (lantern, spark, comet) as a key light. A second pass paints it: a Kuwahara brush filter, broken contours, light rays, bloom with drifting sparks, dust, a film grade. While playing it renders at a lower size and the brush pass scales it up; exports are full size. Studio inlines it into the player page. |
+| [`software/look_epic.html`](look_epic.html) | The painted target frame (Veer, dusk, an orb and energy rings), drawn with `painted.js`. `?cam=ex,ey,ez,lx,ly,lz,fov,roll` moves the camera. |
 | [`software/export.mjs`](export.mjs) | Exact frame-by-frame export to MP4 (Node, Playwright, ffmpeg). |
 
 ## Make the short

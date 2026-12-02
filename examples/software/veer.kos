@@ -1,0 +1,100 @@
+// Kosika Software, the painted look: "Veer raises the orb", an 8-second
+// original short in the style of an epic film still.
+//
+// Dusk on an old fort's rampart. Veer, a warrior, stands in the wind with
+// his head bowed. He looks up, lifts his right arm, and a cyan orb lights in
+// his hand; rings of energy open round him while the camera circles low and
+// comes in to his face, lit cold by the orb against the setting sun. Both
+// feet stay planted (std/software_ik.kos), and the face goes from calm to
+// determined with sw_face.
+//
+//   kosika-native run examples/software/veer.kos --json > scene.json
+
+import "std/software.kos"
+import "std/software_ik.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+// a wide, set stance; held for the whole shot
+fn stance() -> SwTrack[] {
+  return [
+    sw_track("root", "py", [sw_key(0, 0.91), sw_key(8, 0.91)]),
+    sw_track("root", "y", [sw_key(0, -12), sw_key(8, -12)]),
+    sw_track("chest", "y", [sw_key(0, 8), sw_key(8, 8)]),
+    sw_track("thigh_l", "x", [sw_key(0, -22), sw_key(8, -22)]),
+    sw_track("thigh_l", "z", [sw_key(0, 9), sw_key(8, 9)]),
+    sw_track("shin_l", "x", [sw_key(0, 26), sw_key(8, 26)]),
+    sw_track("foot_l", "x", [sw_key(0, -4), sw_key(8, -4)]),
+    sw_track("thigh_r", "x", [sw_key(0, 14), sw_key(8, 14)]),
+    sw_track("thigh_r", "z", [sw_key(0, -10), sw_key(8, -10)]),
+    sw_track("shin_r", "x", [sw_key(0, 12), sw_key(8, 12)]),
+    sw_track("foot_r", "x", [sw_key(0, -24), sw_key(8, -24)])
+  ]
+}
+
+// the head bowed, then up to the sky; the right arm rises and holds the orb high
+fn rise() -> SwTrack[] {
+  return [
+    sw_track("head", "x", [sw_key(0, 14), sw_key(1.6, 12), sw_key(2.6, -18), sw_key(3.6, -30), sw_key(8, -32)]),
+    sw_track("head", "y", [sw_key(0, 0), sw_key(2.6, 10), sw_key(8, 14)]),
+    sw_track("head", "z", [sw_key(0, 0), sw_key(8, -4)]),
+    sw_track("chest", "x", [sw_key(0, 4), sw_key(1.6, 3), sw_key(3.4, -10), sw_key(8, -12)]),
+    sw_track("arm_r", "x", [sw_key(0, 4), sw_key(2.2, 2), sw_key(3.2, -158), sw_key(8, -160)]),
+    sw_track("arm_r", "z", [sw_key(0, -8), sw_key(2.2, -8), sw_key(3.2, -24), sw_key(8, -24)]),
+    sw_track("fore_r", "x", [sw_key(0, -12), sw_key(2.2, -14), sw_key(2.8, -50), sw_key(3.2, -18), sw_key(8, -16)]),
+    sw_track("arm_l", "x", [sw_key(0, 6), sw_key(3.2, 12), sw_key(8, 14)]),
+    sw_track("arm_l", "z", [sw_key(0, 10), sw_key(3.2, 22), sw_key(8, 24)]),
+    sw_track("fore_l", "x", [sw_key(0, -16), sw_key(3.2, -30), sw_key(8, -32)])
+  ]
+}
+
+fn veer() -> SwScene {
+  let face = sw_over(sw_face([
+    {t: 0, what: "calm"},
+    {t: 2.4, what: "determined"}
+  ]), [sw_blinks(0.6, 2.2, 1.6)])
+  let start = sw_scene("Veer raises the orb", 8, sw_figure(), stance().concat(rise()).concat(face), camera(), props(), beats())
+  let planted = sw_plant(sw_plant(start, "l", 0, 8, 0.2), "r", 0, 8, 0.2)
+  return sw_with_look(planted, "painted")
+}
+
+fn camera() -> SwCamKey[] {
+  return [
+    sw_camera(0, [2.2, 0.75, 5.4], [0, 1.15, -1], 38),
+    sw_camera(2.2, [1.4, 0.55, 3.9], [-0.1, 1.25, 0], 40),
+    sw_camera(3.4, [1.15, 0.45, 3.1], [-0.12, 1.18, 0], 40),
+    sw_camera(5.6, [-1.3, 0.5, 2.7], [-0.1, 1.35, 0], 38),
+    sw_camera(8, [-0.85, 1.05, 1.9], [-0.08, 1.45, 0], 34)
+  ]
+}
+
+fn props() -> SwProp[] {
+  return [
+    {kind: "warrior", at: [0, 0, 0], size: 1, t0: 0, t1: 8},
+    {kind: "floor", at: [0, 0, 0], size: 14, t0: 0, t1: 8},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: 8},
+    {kind: "orb", at: [0, 0, 0], size: 0.055, t0: 3.1, t1: 8}
+  ]
+}
+
+fn beats() -> SwBeat[] {
+  return [
+    {t: 0, what: "dusk on the rampart; Veer stands with his head bowed"},
+    {t: 2.4, what: "he looks up and lifts his arm"},
+    {t: 3.1, what: "the orb lights in his hand"},
+    {t: 3.6, what: "rings of energy open round him"},
+    {t: 6.2, what: "he faces what is coming"}
+  ]
+}
+
+fn shot() -> Shot {
+  let s = veer()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
