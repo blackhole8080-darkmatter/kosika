@@ -213,6 +213,7 @@ prints what the suite says is a Kosika engine. Two are built here.
 ```
 kosika engines                  both engines, and whether each is built
 kosika run FILE --engine go     the same command, in the Go engine
+kosika run FILE --json          only the answer, as JSON (trace line on stderr)
 KOSIKA_ENGINE=go kosika test FILE
 ```
 

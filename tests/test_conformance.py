@@ -809,6 +809,39 @@ workflow main(plan: Plan) -> Report {
             (ran.stdout + ran.stderr).decode("utf-8"),
         )
 
+    def test_run_json_prints_the_answer_as_the_reference_does(self) -> None:
+        # `run FILE --json`: only the answer on the output, as JSON, the
+        # same bytes from both engines; where the trace went is on the error
+        # output.
+        source = (
+            "record Out { name: Text n: Number half: Number }\n"
+            "workflow main() -> Out {\n  out = make()\n}\n"
+            'fn make() -> Out {\n  return {name: "\u0950 caf\u00e9 \\"q\\"", n: 2, half: 0.5}\n}\n'
+        )
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            program = folder / "p.kos"
+            program.write_text(source, encoding="utf-8")
+            reference = subprocess.run(
+                [sys.executable, "-m", "kosika.cli", "run", str(program), "--json",
+                 "--trace", str(folder / "reference.jsonl")],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            native = self.run_engine(
+                "run", str(program), "--json", "--trace", str(folder / "native.jsonl")
+            )
+        self.assertEqual(reference.returncode, 0, reference.stderr)
+        self.assertEqual(native.returncode, 0, native.stderr.decode("utf-8", "replace"))
+        self.assertEqual(
+            json.loads(reference.stdout),
+            {"name": "\u0950 caf\u00e9 \"q\"", "n": 2, "half": 0.5},
+        )
+        self.assertEqual(native.stdout.decode("utf-8"), reference.stdout)
+        self.assertIn("Trace: ", reference.stderr)
+        self.assertNotIn("Trace: ", reference.stdout)
+
     def test_imported_files_tests_run_only_when_asked(self) -> None:
         # As the reference: a file's own tests by default, every imported
         # file's tests too with --with-imports.
