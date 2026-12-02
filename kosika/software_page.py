@@ -271,4 +271,9 @@ def save_shot(name: str, scene: dict[str, Any]) -> dict[str, Any]:
 
 
 def player() -> bytes:
-    return PLAYER.read_bytes()
+    """The player page with its painted-look renderer inlined, so Studio can
+    serve it as one self-contained page."""
+    page = PLAYER.read_text(encoding="utf-8")
+    painted = (PLAYER.parent / "painted.js").read_text(encoding="utf-8")
+    tag = '<script src="painted.js"></script>'
+    return page.replace(tag, "<script>\n" + painted.replace("</script", "<\\/script") + "\n</script>").encode("utf-8")

@@ -62,7 +62,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="newShot" type="button">New shot</button>
     <input id="shotName" type="text" placeholder="name to save as" aria-label="Name to save as" size="16">
     <button id="save" class="primary" type="button">Save as Kosika</button>
-    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option></select></label>
+    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option></select></label>
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
@@ -98,6 +98,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 </main>
 
 <script id="scene" type="application/json"></script>
+<script src="painted.js"></script>
 <script>
 "use strict";
 // ------------------------------------------------------------ small maths
@@ -176,6 +177,7 @@ const hex=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseI
 // dark ink printed a little out of register in magenta and cyan.
 const LOOKS={
   chalkboard:{board:hex('#07080c'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0.3,offset:0},
+  painted:{board:hex('#0b0a12'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0,offset:0},
   comic:{board:hex('#140f2e'),ink:hex('#140d1f'),accent:hex('#ffc83d'),paper:hex('#fff1d0'),light:hex('#fff1d0'),dark:hex('#140d1f'),width:3.2,guides:0,offset:2.2,
     sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
     parts:{root:hex('#2c2f72'),thigh_l:hex('#2c2f72'),thigh_r:hex('#2c2f72'),shin_l:hex('#2c2f72'),shin_r:hex('#2c2f72'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
@@ -294,7 +296,7 @@ function load(s){
   const head=s.parts.find(p=>p.name==='head'); hair=head?hairMesh(head.radii):null;
   for(const tr of s.tracks) tracksBy[tr.part+'.'+tr.axis]=tr;
   document.getElementById('title').textContent=s.title;
-  document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · ${s.look==='comic'?'comic look':'Kosika chalkboard'} · written in Kosika`;
+  document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · ${s.look==='comic'?'comic look':s.look==='painted'?'painted look':'Kosika chalkboard'} · written in Kosika`;
   document.title=s.title+' · Kosika Software';
   document.documentElement.style.setProperty('--board','#'+look.board.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''));
   const probs=window.__problems||[]; document.getElementById('problems').textContent=probs.length?'Kosika found problems: '+probs.join('; '):'';
@@ -345,6 +347,28 @@ function body(mesh,m,cen,col,w,guides,jit,acc=0){
 }
 let camNow=null;
 
+// The painted look (software/painted.js): the same pose, camera and props,
+// drawn as a lit, brush-painted film still. Glows (a lantern, a spark, a
+// comet) are its lights. While playing it renders smaller, then the brush
+// pass scales it up; a still or an exported frame is full size.
+let painter=null;
+function drawPainted(t,tp,P,cam,props,W,H){
+  if(!painter) painter=window.KosikaPainted(gl);
+  const glows=[],active=props.filter(p=>t>=p.t0&&(t<=p.t1||p.kind==='spark'||p.kind==='lantern'));
+  let scarf=null;
+  for(const pr of active){
+    if(pr.kind==='lantern'){const r=pr.size,held=t>=pr.t1,hand=ap(P.fore_r,[0,-0.33,0]);
+      const c=held?V.add(hand,[0,-r*1.25,0]):V.add(pr.at,[0,r*1.1,0]),k=(held?1.3:0.95)*(0.92+0.08*Math.sin(t*6.3));
+      glows.push({at:c,r:r*0.8,color:[1.25*k,0.62*k,0.26*k]})}
+    if(pr.kind==='spark'){glows.push({at:sparkAt(pr,t),r:pr.size*0.6,color:[0.35,1,1.1]})}
+    if(pr.kind==='comet'){const a=pr.at.slice(0,3),b=pr.at.slice(3,6);let u=Math.max(0,Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)));u=u*u*(3-2*u)*0.7+u*0.3;
+      glows.push({at:V.add(V.lerp(a,b,u),[0,Math.sin(u*Math.PI)*1.2,0]),r:pr.size,color:[0.5,0.9,1.2]})}
+    if(pr.kind==='scarf'){const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;scarf={go:Math.min(1,Math.abs(vz)/2)}}
+  }
+  const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),tv('head','open',tp,0),tv('head','blink',tp,0)];
+  const scale=window.__still?1:Math.min(1,(playing?820:1400)/W);
+  painter.draw({P,t,W,H,cam,props:active,glows,face,scarf,costume:'jacket',scale});
+}
 function drawFrame(t){
   const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
   const comic=scene.look==='comic', L=look;
@@ -360,6 +384,12 @@ function drawFrame(t){
   const tp=Math.floor(t*12+1e-6)/12; // the figure is drawn on twos (12 poses a second); the camera moves on ones
   const P=pose(tp);
   window.__last={vp,P,W,H,cam};
+  if(scene.look==='painted'&&!impact&&window.KosikaPainted){
+    drawPainted(t,tp,P,cam,props,W,H);
+    let beat=''; for(const b of scene.beats||[]) if(b.t<=t) beat=b.what;
+    document.getElementById('beat').textContent=beat;
+    return {segments:0,triangles:0,painted:true};
+  }
   const sc=W/1280;
   // bodies: silhouettes from faces that turn away from the camera
   for(const p of scene.parts){
@@ -670,7 +700,7 @@ window.addEventListener('keydown',e=>{
 $('lookPick').onchange=()=>{remember();scene.look=$('lookPick').value;reload()};
 $('secs').onchange=()=>{const s=+$('secs').value;if(!(s>=1&&s<=120))return;remember();scene.seconds=s;for(const p of scene.props||[])if(p.kind!=='spark'&&p.kind!=='impact'&&p.kind!=='speed'&&p.t1>=s-1e-6)p.t1=s;reload()};
 function adopt(made,name){window.__problems=made.problems||[];accept({scene:made.scene,problems:made.problems});shotName=name;$('shotName').value=made.example?name+'_mine':name;
-  $('lookPick').value=scene.look==='comic'?'comic':'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
+  $('lookPick').value=['comic','painted'].includes(scene.look)?scene.look:'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
 async function list(pick){const got=await api('/api/software/shots');$('shotPick').replaceChildren(...got.shots.map(s=>{const o=document.createElement('option');o.value=s.name;o.textContent=(s.example?'Example: ':'')+s.title;return o}));if(pick)$('shotPick').value=pick;return got}
 async function open(name){status('Kosika is building '+name+'...');try{const made=await api('/api/software/shot?name='+encodeURIComponent(name));adopt(made,made.name);status(made.problems.length?'Kosika found: '+made.problems.join('; '):'Opened. Kosika found no problems.',made.problems.length?'bad':'ok')}catch(err){status(err.message,'bad')}}
 $('shotPick').onchange=()=>open($('shotPick').value);

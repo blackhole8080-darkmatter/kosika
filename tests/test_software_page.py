@@ -78,6 +78,17 @@ class SoftwarePageTest(unittest.TestCase):
         self.assertIn("chest has a face track blink; only the head has a face", said)
         self.assertIn("the face's blink goes to 2; keep it from -1 to 1", said)
 
+    def test_a_painted_shot_saves_and_the_player_carries_its_renderer(self) -> None:
+        scene = sp.open_shot("first_short")["scene"]
+        scene["look"] = "painted"
+        saved = sp.save_shot("painted", scene)
+        self.assertEqual(saved["problems"], [])
+        self.assertEqual(saved["scene"]["look"], "painted")
+        page = sp.player().decode("utf-8")
+        self.assertNotIn('<script src="painted.js">', page)
+        self.assertIn("window.KosikaPainted=function(gl)", page)
+        self.assertIn('<option value="painted">Painted</option>', page)
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]
