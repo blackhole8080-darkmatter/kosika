@@ -47,7 +47,10 @@ grew from: an original hero, Veer, raising an orb on a rampart at dusk.*
 *"Veer raises the orb", the first short made for the painted look
 ([examples/software/veer.kos](../examples/software/veer.kos)): dusk, a
 planted stance, the head comes up, the arm lifts, the orb lights and its
-rings open while the camera circles low.*
+rings open while the camera circles low, then pushes in to his face.
+The painted look also has a depth of field (the focus follows the head, so
+the background goes soft in a close-up), drifting embers and film grain;
+`draw()` takes `focus`, `dof`, `embers` and `grain` to change them.*
 
 ## How it fits together
 
