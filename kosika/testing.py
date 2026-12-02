@@ -471,6 +471,30 @@ def run_tests(program: Program, *, only: str | None = None) -> list[TestResult]:
     return results
 
 
+def own_tests(program: Program, source: str) -> tuple[Program, int]:
+    """The program with only the tests written in its own file.
+
+    `source` is the text of the file `kosika test` was given. A test is the
+    file's own when its name and line match one written there, so the tests
+    of imported files (std/designs_plot.kos alone holds 53) are left out.
+    Returns the narrowed program and how many imported tests were left out.
+    """
+
+    from dataclasses import replace
+
+    from .parser import parse
+
+    written = {
+        (test.name, test.line)
+        for test in parse(source, lower_thinking_steps=False).tests
+    }
+    kept = [test for test in program.tests if (test.name, test.line) in written]
+    skipped = sum(1 for test in program.tests if not test.live) - sum(
+        1 for test in kept if not test.live
+    )
+    return replace(program, tests=kept), skipped
+
+
 def to_text(results: list[TestResult]) -> str:
     lines = []
     for result in results:

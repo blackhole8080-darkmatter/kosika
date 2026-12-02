@@ -133,7 +133,7 @@ class NativeTests(unittest.TestCase):
                     self.skipTest(
                         "the native engine does not claim " + ", ".join(sorted(missing))
                     )
-                ran = self.run_engine("test", str(program))
+                ran = self.run_engine("test", "--with-imports", str(program))
                 printed = conformance.unplaced(
                     ran.stdout.decode("utf-8").replace("\r\n", "\n"), program
                 )
@@ -807,6 +807,34 @@ workflow main(plan: Plan) -> Report {
         self.assertIn(
             "Expected expression at 3:1, got '}'",
             (ran.stdout + ran.stderr).decode("utf-8"),
+        )
+
+    def test_imported_files_tests_run_only_when_asked(self) -> None:
+        # As the reference: a file's own tests by default, every imported
+        # file's tests too with --with-imports.
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            (folder / "lib.kos").write_text(
+                'fn double(n: Number) -> Number {\n  return n * 2\n}\n\n'
+                'test "lib doubles" {\n  expect double(2) == 4\n}\n',
+                encoding="utf-8",
+            )
+            main = folder / "main.kos"
+            main.write_text(
+                'import "lib.kos"\n\ntest "main doubles" {\n  expect double(3) == 6\n}\n',
+                encoding="utf-8",
+            )
+            own = self.run_engine("test", "--json", str(main))
+            every = self.run_engine("test", "--with-imports", "--json", str(main))
+            hint = self.run_engine("test", str(main))
+        self.assertEqual(own.returncode, 0, own.stderr.decode("utf-8", "replace"))
+        self.assertEqual([r["name"] for r in json.loads(own.stdout)], ["main doubles"])
+        self.assertEqual(
+            sorted(r["name"] for r in json.loads(every.stdout)),
+            ["lib doubles", "main doubles"],
+        )
+        self.assertIn(
+            "1 test(s) in imported files not run", hint.stdout.decode("utf-8")
         )
 
     def test_it_asks_a_model_server_as_the_reference_does(self) -> None:

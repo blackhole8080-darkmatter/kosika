@@ -375,8 +375,8 @@ Each post is `{author: Text, body: Remark}`.
 
 ## Tests
 
-Put tests in the same file. They run with `kosika test FILE` and call no real
-model: `answers` lists what a declared model returns, in order.
+Put tests in the same file. They run with `kosika test FILE` (add
+`--with-imports` to run imported files' tests too) and call no real model: `answers` lists what a declared model returns, in order.
 
 ```kosika
 test "a double charge goes to billing" {

@@ -1219,6 +1219,10 @@ test "a double charge goes to billing" {
   a check error (`check/test`).
 - `kosika test FILE` prints one line per test and exits 0 only if all pass;
   `--only NAME` runs one test and `--json` prints the results as JSON.
+- `kosika test FILE` runs the tests written in FILE. Tests in the files it
+  imports run only with `--with-imports`; without it, the report ends with
+  how many were left out. Both engines do the same, and the conformance
+  suite runs with `--with-imports`.
 
 ## Tools and capabilities
 

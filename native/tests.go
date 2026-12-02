@@ -122,6 +122,37 @@ func runStep(machine *Machine, step TestStep, at frame, tools, models map[string
 	return "expected " + step.Text + detail
 }
 
+// ownTests keeps only the tests written in the program's own file, as the
+// reference's own_tests does: tests of imported modules are merged into a
+// program when it loads, and `test` runs them only with --with-imports. It
+// says how many runnable tests it left out.
+func ownTests(program *Program, source string) (*Program, int) {
+	parsed, err := Parse(source)
+	if err != nil {
+		return program, 0
+	}
+	type place struct {
+		name string
+		line int
+	}
+	written := map[place]bool{}
+	for _, test := range parsed.Tests {
+		written[place{test.Name, test.Line}] = true
+	}
+	kept := []*TestDecl{}
+	skipped := 0
+	for _, test := range program.Tests {
+		if written[place{test.Name, test.Line}] {
+			kept = append(kept, test)
+		} else if !test.Live {
+			skipped++
+		}
+	}
+	copied := *program
+	copied.Tests = kept
+	return &copied, skipped
+}
+
 // RunTests runs every test of a program that asks no real model.
 func RunTests(program *Program) []TestResult {
 	results := []TestResult{}
