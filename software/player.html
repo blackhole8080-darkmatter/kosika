@@ -99,6 +99,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 
 <script id="scene" type="application/json"></script>
 <script src="painted.js"></script>
+<script src="sculpt.js"></script>
 <script>
 "use strict";
 // ------------------------------------------------------------ small maths
@@ -352,6 +353,7 @@ let camNow=null;
 // comet) are its lights. While playing it renders smaller, then the brush
 // pass scales it up; a still or an exported frame is full size.
 let painter=null, paintedFailed='';
+let sculpted=null;
 function drawPainted(t,tp,P,cam,props,W,H){
   if(!painter) painter=window.KosikaPainted(gl);
   const glows=[],active=props.filter(p=>t>=p.t0&&(t<=p.t1||p.kind==='spark'||p.kind==='lantern'));
@@ -370,7 +372,13 @@ function drawPainted(t,tp,P,cam,props,W,H){
   }
   const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),tv('head','open',tp,0),tv('head','blink',tp,0)];
   const scale=window.__still?1:Math.min(1,(playing?820:1400)/W);
-  painter.draw({P,t,W,H,cam,props:active,glows,face,scarf,costume,rings:Math.max(0,rings),scale});
+  // sculpted (a skinned mesh) when the page asks for it: ?sculpt or window.KS_SCULPT
+  let sculpt=null;
+  if(window.KosikaSculpt&&(window.KS_SCULPT||/[?&]sculpt/.test(location.search))){
+    const key=costume+'|'+scene.parts.map(p=>p.joint.join(',')).join(';');
+    if(!sculpted||sculpted.key!==key){sculpted={key,body:window.KosikaSculpt.build(scene.parts,{costume,step:0.006})}}
+    sculpt=sculpted.body}
+  painter.draw({P,t,W,H,cam,props:active,glows,face,scarf,costume,rings:Math.max(0,rings),scale,sculpt});
 }
 function drawFrame(t){
   const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
