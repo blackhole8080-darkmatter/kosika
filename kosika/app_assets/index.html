@@ -2022,11 +2022,12 @@ let brainShown = -1;
 // Studio and the swarm, and how they connect).
 let brainView = "timeline";
 function brainTabs() {
-  const tab = (name, label) => h("button", {class: brainView === name ? null : "quiet", onclick: () => {
+  // The same tabs as Agents and Settings, so the one in view reads as chosen.
+  const tab = (name, label) => h("div", {class: "tab" + (brainView === name ? " on" : ""), role: "tab", onclick: () => {
     if (brainView === name) return;
     brainView = name; brainShown = null; showBrain();
   }}, label);
-  return h("div", {class: "chips", style: "margin:-6px 0 12px"}, tab("timeline", "Timeline"), tab("platform", "Platform"));
+  return h("div", {class: "tabs", role: "tablist", style: "margin:-4px 0 12px"}, tab("timeline", "Timeline"), tab("platform", "Platform"));
 }
 async function showPlatform() {
   clearTimeout(brainTimer);

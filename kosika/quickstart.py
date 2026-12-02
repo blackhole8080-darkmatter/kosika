@@ -89,8 +89,12 @@ def wake_ollama(wait_seconds: float = 15.0) -> str:
         return "Ollama is not installed, so only cloud models can answer."
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
+        # Ollama outlives the request that started it, so it must not work
+        # inside Studio's own folder: a process sitting in the installed
+        # app\ keeps Windows from swapping that folder for an update.
         subprocess.Popen(
             [program, "serve"],
+            cwd=str(Path.home()),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=flags,
