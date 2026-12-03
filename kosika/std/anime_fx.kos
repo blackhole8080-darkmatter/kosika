@@ -31,7 +31,7 @@
 // sound_word uses the browser's own bold sans font for the letters, with a drawn
 // burst and ink outline around them.
 
-export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_layer_svg, afx_sheet_page]
+export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_layer_svg, afx_problems_in, afx_sheet_page]
 
 record AfxElement { kind: Text x: Number y: Number size: Number angle: Number hue: Text t0: Number t1: Number }
 
@@ -579,7 +579,12 @@ fn afx_colour_ok(c: Text) -> Bool {
 }
 
 // What is wrong with a list of elements, in plain words. Empty means fine.
-fn afx_problems(e: AfxElement[]) -> Text[] {
+fn afx_problems(e: AfxElement[]) -> Text[] { return afx_problems_in(e, 100) }
+
+fn afx_wtext(w: Number) -> Text { return if w == w.round() { f"{w.round()}" } else { afx_n(w) } }
+
+// The same checks for a layer `wide` units across and 100 tall.
+fn afx_problems_in(e: AfxElement[], wide: Number) -> Text[] {
   var out: Text[] = []
   let kinds = afx_kinds()
   for i in 0 until e.length() {
@@ -588,8 +593,8 @@ fn afx_problems(e: AfxElement[]) -> Text[] {
     if kinds.contains(el.kind) == false {
       out = out.append(f"{tag}: {el.kind} is not a kind Kosika knows")
     } else {
-      if el.x < 0 or el.x > 100 or el.y < 0 or el.y > 100 {
-        out = out.append(f"{tag} ({el.kind}): the centre ({afx_n(el.x)}, {afx_n(el.y)}) is outside the 100 by 100 grid")
+      if el.x < 0 or el.x > wide or el.y < 0 or el.y > 100 {
+        out = out.append(f"{tag} ({el.kind}): the centre ({afx_n(el.x)}, {afx_n(el.y)}) is outside the {afx_wtext(wide)} by 100 grid")
       }
       if el.size <= 0 {
         out = out.append(f"{tag} ({el.kind}): the size must be more than 0")
@@ -668,7 +673,7 @@ fn afx_sheet_page() -> Text {
 
 workflow afx_layer(layer: AfxLayer) -> AfxLayerOut {
   step page {
-    let out: AfxLayerOut = {svg: afx_layer_svg(layer.elements, layer.width, layer.height), problems: afx_problems(layer.elements)}
+    let out: AfxLayerOut = {svg: afx_layer_svg(layer.elements, layer.width, layer.height), problems: afx_problems_in(layer.elements, 100 * layer.width / layer.height)}
     return out
   }
 }
@@ -746,6 +751,8 @@ test "afx_problems catches an unknown kind" {
 
 test "afx_problems catches a centre outside the grid" {
   expect afx_problems(afx_one("slash", 120, 50, 10, 0, 1))[0].contains("outside the 100 by 100 grid")
+  expect afx_problems_in(afx_one("slash", 120, 50, 10, 0, 1), 150).length() == 0
+  expect afx_problems_in(afx_one("slash", 160, 50, 10, 0, 1), 150)[0].contains("outside the 150 by 100 grid")
   expect afx_problems(afx_one("slash", 50, -5, 10, 0, 1))[0].contains("outside")
 }
 
