@@ -55,7 +55,7 @@ fn fp_pick(words: Text, choices: Text[], fallback: Text) -> Text {
 // The words a face understands, slot by slot (the same words as the sculpted
 // character kit in software/sculpt.js).
 fn fp_dials(words: Text) -> FpDials {
-  let female = if fp_has(words, "woman") or fp_has(words, "female") or fp_has(words, "girl") or fp_has(words, "queen") { 1 } else { 0 }
+  let female = if fp_is_female(words) { 1 } else { 0 }
   let mass = if fp_has(words, "mighty") { 0.95 } else { if fp_has(words, "broad") or fp_has(words, "strong") { 0.8 } else { if fp_has(words, "lean") or fp_has(words, "slim") { 0.3 } else { 0.55 } } }
   let jaw = if fp_has(words, "square jaw") { 0.9 } else { if fp_has(words, "narrow jaw") { 0.15 } else { if fp_has(words, "round face") { 0.55 } else { if female == 1 { 0.3 } else { 0.6 } } } }
   let square = if fp_has(words, "square jaw") { 1 } else { if fp_has(words, "round face") or fp_has(words, "narrow jaw") { 0 } else { 0.4 - female * 0.3 } }
@@ -180,7 +180,13 @@ fn fp_ratios(rows: Number[][], d: FpDials, e: FpExpression) -> FpRatio[] {
 }
 
 fn fp_skin_of(words: Text) -> Text { return fp_pick(words, ["fair", "wheat", "brown", "dark", "deep"], "brown") }
-fn fp_hair_of(words: Text) -> Text { return fp_pick(words, ["long_hair", "short_hair", "topknot", "braid", "bald"], "short_hair") }
+fn fp_is_female(words: Text) -> Bool { return fp_has(words, "woman") or fp_has(words, "female") or fp_has(words, "girl") or fp_has(words, "queen") }
+
+// Hair the words name; a woman's hair is long unless the words say otherwise.
+fn fp_hair_of(words: Text) -> Text {
+  let fallback = if fp_is_female(words) { "long_hair" } else { "short_hair" }
+  return fp_pick(words, ["long_hair", "short_hair", "topknot", "braid", "bald"], fallback)
+}
 fn fp_beard_of(words: Text) -> Text {
   let b = fp_pick(words, ["full_beard", "short_beard", "goatee", "stubble", "clean-shaven"], "none")
   return if b == "clean-shaven" { "none" } else { b }
@@ -239,6 +245,7 @@ fn fp_samples() -> FpFace[] {
     {name: "Veer", words: "broad warrior, square jaw, heavy brow, high cheekbones, long hair, full beard, thick moustache, brown skin, earrings, necklace", expression: "resolve", yaw: 35, pitch: -4, light: "dusk"},
     {name: "Kiran", words: "lean young, high cheekbones, short hair, clean-shaven, wheat skin, saffron", expression: "calm", yaw: -30, pitch: 0, light: "dusk"},
     {name: "Mira", words: "young woman, high cheekbones, small nose, full lips, braid, fair skin, earrings, nose ring, indigo", expression: "calm", yaw: 25, pitch: 0, light: "dusk"},
+    {name: "Tara", words: "young woman, soft brow, big eyes, full lips, long hair, wheat skin, red, earrings, necklace", expression: "resolve", yaw: -20, pitch: 0, light: "dusk"},
     {name: "Rudra", words: "mighty old, square jaw, hooked nose, heavy brow, bald, short beard, handlebar, dark skin, crown, gold", expression: "rage", yaw: 0, pitch: 0, light: "night"}
   ]
 }
@@ -261,12 +268,16 @@ workflow sheet() -> FpSheet {
 test "the sample faces keep the canon" {
   expect fp_spec(fp_samples()[0]).problems == []
   expect fp_spec(fp_samples()[3]).problems == []
+  expect fp_spec(fp_samples()[4]).problems == []
 }
 
 test "the words pick the structure" {
   expect fp_dials("square jaw").jaw > fp_dials("narrow jaw").jaw
   expect fp_dials("hooked nose").hook == 1
   expect fp_dials("young woman").female == 1
+  expect fp_hair_of("young woman") == "long_hair"
+  expect fp_hair_of("young woman, short hair") == "short_hair"
+  expect fp_hair_of("old man") == "short_hair"
   expect fp_beard_of("clean-shaven") == "none"
   expect fp_moustache_of("handlebar", "none") == "handlebar"
   expect fp_jewellery_of("earrings, crown") == ["earrings", "crown"]
