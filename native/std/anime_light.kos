@@ -1,0 +1,186 @@
+// Kosika Anime Light: the cinematic pass for one shot.
+//
+// A frame looks flat when its effects glow but nothing they touch is lit by
+// them. This module reads the effect layers of a shot (std/anime_fx.kos) and
+// decides how they light it:
+//
+//   lights     each effect that gives light (a glow, a blade-light, lightning,
+//              fire, sparks, water catching the light) becomes a coloured light
+//              with a place, a depth (behind the figure or in front of it), a
+//              strength and a reach. A renderer lights the figure with them in
+//              hard cel bands, so the light reads as anime, not as airbrush.
+//   rays       god rays from the strongest light behind the figure
+//   haze       how thick the air is, and its colour
+//   blur       depth of field: the back layer softer, the near foreground softer,
+//              the figure sharp
+//
+// Places are on the effect grid: 100 units tall, (100 * width / height) wide.
+// Kosika only decides and checks; software/hero.mjs paints.
+//
+// Every name starts with al_ or Al, because all Kosika modules share one
+// namespace. Honest limits: lights are points with a soft reach, not area
+// lights, and nothing casts shadows from them.
+
+import "std/anime_fx.kos"
+
+export [AlLight, AlShot, AlGrade, al_lights, al_light_base, al_grade_of, al_problems, al_strength]
+
+record AlLight { x: Number y: Number depth: Number hue: Text strength: Number reach: Number }
+record AlShot { width: Number height: Number back: AfxElement[] front: AfxElement[] haze: Number }
+record AlGrade { lights: AlLight[] rays_x: Number rays_y: Number rays_hue: Text rays: Number haze: Number haze_hue: Text back_blur: Number front_blur: Number problems: Text[] }
+
+// How much light one kind gives at size 60. Zero means it gives none.
+fn al_light_base(kind: Text) -> Number {
+  if kind == "glow" { return 1.0 }
+  if kind == "lightning" { return 0.9 }
+  if kind == "slash" { return 0.7 }
+  if kind == "flame_ribbon" { return 0.75 }
+  if kind == "shockwave_ring" { return 0.35 }
+  if kind == "sparks" { return 0.3 }
+  if kind == "water_ribbon" { return 0.3 }
+  if kind == "embers" { return 0.12 }
+  return 0
+}
+
+fn al_clamp(v: Number, a: Number, b: Number) -> Number {
+  if v < a { return a }
+  if v > b { return b }
+  return v
+}
+
+// A ribbon is one light at the middle of its path, so five points of water
+// do not light the figure five times over.
+fn al_ribbon_light(e: AfxElement[], k: Text, depth: Number) -> AlLight[] {
+  var n = 0
+  var sx = 0
+  var sy = 0
+  var size = 0
+  var hue = afx_colour(afx_hue(k))
+  for el in e {
+    if el.kind == k {
+      n = n + 1
+      sx = sx + el.x
+      sy = sy + el.y
+      if el.size > size { size = el.size }
+      hue = afx_colour(el.hue)
+    }
+  }
+  if n == 0 { return [] }
+  let l: AlLight = {x: sx / n, y: sy / n, depth: depth, hue: hue, strength: al_light_base(k) * al_clamp(size / 60, 0.4, 1.3), reach: size * 2}
+  return [l]
+}
+
+// The lights one layer gives. depth: -1 behind the figure, 1 in front of it.
+fn al_lights(e: AfxElement[], depth: Number) -> AlLight[] {
+  var out: AlLight[] = []
+  for el in e {
+    let b = al_light_base(el.kind)
+    if b > 0 and afx_is_ribbon(el.kind) == false {
+      let l: AlLight = {x: el.x, y: el.y, depth: depth, hue: afx_colour(el.hue), strength: b * al_clamp(el.size / 60, 0.4, 1.3), reach: el.size * 1.2}
+      out = out.append(l)
+    }
+  }
+  for k in ["water_ribbon", "flame_ribbon"] {
+    for l in al_ribbon_light(e, k, depth) { out = out.append(l) }
+  }
+  return out
+}
+
+fn al_strength(ls: AlLight[]) -> Number {
+  var s = 0
+  for l in ls { s = s + l.strength }
+  return s
+}
+
+// What is wrong with a shot's light, in plain words. Empty means fine.
+fn al_problems(shot: AlShot, ls: AlLight[]) -> Text[] {
+  let wide = 100 * shot.width / shot.height
+  var out: Text[] = []
+  for p in afx_problems_in(shot.back, wide) { out = out.append(f"back layer, {p}") }
+  for p in afx_problems_in(shot.front, wide) { out = out.append(f"front layer, {p}") }
+  if shot.haze < 0 or shot.haze > 0.8 {
+    out = out.append(f"the haze is {afx_n(shot.haze)}; keep it from 0 to 0.8, or the figure disappears in fog")
+  }
+  if ls.length() == 0 {
+    out = out.append("nothing in the shot gives light, so the effects cannot light the figure. Add a glow, a slash, lightning, fire, sparks or water")
+  }
+  let s = al_strength(ls)
+  if s > 3 {
+    out = out.append(f"the effects add up to {afx_n(s)} of light and the most is 3, or the figure burns out to white")
+  }
+  return out
+}
+
+fn al_grade_of(shot: AlShot) -> AlGrade {
+  let back = al_lights(shot.back, -1)
+  let front = al_lights(shot.front, 1)
+  var all: AlLight[] = []
+  for l in back { all = all.append(l) }
+  for l in front { all = all.append(l) }
+  // god rays come from the strongest light behind the figure
+  var rx = 50 * shot.width / shot.height
+  var ry = 30
+  var rh = "#ffffff"
+  var rs = 0
+  for l in back {
+    if l.strength > rs {
+      rs = l.strength
+      rx = l.x
+      ry = l.y
+      rh = l.hue
+    }
+  }
+  let g: AlGrade = {lights: all, rays_x: rx, rays_y: ry, rays_hue: rh, rays: al_clamp(rs * 0.8, 0, 1), haze: shot.haze, haze_hue: rh, back_blur: 0.25 + shot.haze * 0.5, front_blur: 0.6, problems: al_problems(shot, all)}
+  return g
+}
+
+workflow al_grade(shot: AlShot) -> AlGrade {
+  step grade {
+    let g: AlGrade = al_grade_of(shot)
+    return g
+  }
+}
+
+// -------------------------------------------------------------------- tests
+
+fn al_test_shot(haze: Number) -> AlShot {
+  let s: AlShot = {width: 1600, height: 900, back: [afx_el("glow", 90, 36, 110, 0, 1.6), afx_el("embers", 40, 70, 70, 0, 1.6)], front: [afx_el("water_ribbon", 10, 90, 34, 0, 1.6), afx_el("water_ribbon", 60, 74, 34, 0, 1.6), afx_el("water_ribbon", 120, 88, 34, 0, 1.6), afx_el("slash", 130, 40, 56, 0.05, 1.5)], haze: haze}
+  return s
+}
+
+test "glows, blades and water give light; dust and words do not" {
+  expect al_light_base("glow") == 1
+  expect al_light_base("water_ribbon") > 0
+  expect al_light_base("dust_puff") == 0
+  expect al_light_base("sound_word") == 0
+}
+
+fn al_test_front() -> AlLight[] { return al_lights(al_test_shot(0.3).front, 1) }
+fn al_test_dark() -> AlShot {
+  let s: AlShot = {width: 1600, height: 900, back: [afx_el("dust_puff", 50, 50, 40, 0, 1)], front: [], haze: 0.2}
+  return s
+}
+fn al_test_hot() -> AlShot {
+  let s: AlShot = {width: 1600, height: 900, back: [afx_el("glow", 50, 40, 90, 0, 1), afx_el("glow", 60, 40, 90, 0, 1), afx_el("glow", 70, 40, 90, 0, 1)], front: [], haze: 0.2}
+  return s
+}
+
+test "a ribbon is one light at the middle of its path" {
+  expect al_test_front().length() == 2
+  expect al_test_front()[1].x == (10 + 60 + 120) / 3
+  expect al_test_front()[1].depth == 1
+}
+
+test "god rays come from the strongest light behind the figure" {
+  expect al_grade_of(al_test_shot(0.3)).rays_x == 90
+  expect al_grade_of(al_test_shot(0.3)).rays_y == 36
+  expect al_grade_of(al_test_shot(0.3)).rays > 0.5
+  expect al_grade_of(al_test_shot(0.3)).problems.length() == 0
+  expect al_grade_of(al_test_shot(0.3)).back_blur > 0.25
+}
+
+test "too much haze, no light and too much light are each caught" {
+  expect al_grade_of(al_test_shot(0.95)).problems[0].contains("haze")
+  expect al_grade_of(al_test_dark()).problems[0].contains("nothing in the shot gives light")
+  expect al_grade_of(al_test_hot()).problems[0].contains("burns out")
+}

@@ -39,6 +39,8 @@
   const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
   const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
   const mix = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + [0, 1, 2].map(i => Math.round(lerp(x[i], y[i], clamp(t, 0, 1))).toString(16).padStart(2, '0')).join(''); };
+  // colour c with light h screened over it at strength a
+  const screenMix = (c, h, a) => { const x = hex(c), y = hex(h); return '#' + [0, 1, 2].map(i => Math.round(lerp(x[i], 255 - (255 - x[i]) * (255 - y[i]) / 255, a)).toString(16).padStart(2, '0')).join(''); };
   const rgba = (c, a) => { const x = hex(c); return `rgba(${x[0]},${x[1]},${x[2]},${a})`; };
   function hash(i) { const n = Math.sin(i * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); }
   function interp(table, x) { // [[x, y]...] ascending x
@@ -163,7 +165,7 @@
       const y = v[1] * cp + v[2] * sp, z = -v[1] * sp + v[2] * cp;
       return [v[0] * cy - z * sy, y, v[0] * sy + z * cy];
     }
-    return { rot, unrot, screen, S, project: (p) => screen(rot(p)) };
+    return { rot, unrot, screen, S, ox, oy, project: (p) => screen(rot(p)) };
   }
 
   // ---------- polygons cut into bands by a value at each corner ----------
@@ -214,6 +216,9 @@
 
   // ---------- one portrait ----------
   // hooks.under(ctx, box): paint between the backdrop and the figure (glows, rings behind the head).
+  // hooks.lights: coloured lights from effects, [{x, y, depth, hue, strength, reach}] with x, y and
+  //   reach in canvas pixels and depth -1 (behind the figure) to 1 (in front). Each lights the
+  //   figure in hard cel bands on top of the sky's key and rim light.
   function draw(ctx, spec, box, hooks = {}) {
     const L = LIGHTS[spec.light] || LIGHTS.dusk;
     const sk0 = SKIN[spec.skin] || SKIN.brown;
@@ -240,6 +245,8 @@
     if (hooks.under) { ctx.save(); hooks.under(ctx, box); ctx.restore(); }
     const items = []; // {z, paint()}
     const keyHead = norm(V.unrot(key));
+    const FX = (hooks.lights || []).map(l => ({ pos: [(l.x - V.ox) / V.S, -(l.y - V.oy) / V.S, (l.depth || 0) * ((l.depth || 0) < 0 ? 2.4 : 1.1)], hue: l.hue, k: l.strength, reach: Math.max(l.reach / V.S, 0.2) }));
+    const fxNames = FX.map((_, i) => 'f' + i);
     function vert(p, n, extra = {}) {
       const v = V.rot(p), nv = V.rot(n), s = V.screen(v);
       const facing = nv[2];
@@ -247,7 +254,19 @@
       const rn = extra.rn ? V.rot(extra.rn) : nv;
       const rim = Math.pow(clamp(1 - Math.max(rn[2], 0), 0, 1), 1.8) * clamp(dot(rn, rimL) * 1.5 + 0.1, 0, 1);
       const spec = Math.pow(Math.max(0, dot(nv, half)), 22);
-      return { p: [s[0], s[1]], z: v[2], facing, lam, rim, spec, nv, ...extra };
+      const out = { p: [s[0], s[1]], z: v[2], facing, lam, rim, spec, nv, ...extra };
+      for (let i = 0; i < FX.length; i++) { // light from the effects: its angle, its distance
+        const f = FX[i], dv = [f.pos[0] - v[0], f.pos[1] - v[1], f.pos[2] - v[2]], dist = Math.hypot(dv[0], dv[1], dv[2]) || 1;
+        let along = dot(rn, [dv[0] / dist, dv[1] / dist, dv[2] / dist]);
+        if (f.pos[2] < 0) { // a light behind wraps round the silhouette as a rim
+          // brightest on the side the light leans toward, seen from the head's centre
+          const lx = f.pos[0], ly = f.pos[1], ll = Math.hypot(lx, ly), nl = Math.hypot(rn[0], rn[1]) || 1;
+          const side = ll > 0.05 ? (rn[0] * lx + rn[1] * ly) / (nl * ll) : 0;
+          along = Math.max(along, Math.pow(1 - Math.max(rn[2], 0), 2.2) * clamp(0.75 + 0.35 * side, 0, 1));
+        }
+        out[fxNames[i]] = f.k * clamp(along * 1.3 + 0.05, 0, 1) / (1 + (dist / f.reach) ** 2);
+      }
+      return out;
     }
 
     // a grid of surface points, painted as cel-banded quads
@@ -266,8 +285,20 @@
         if (segs) items.push({ z: z + 0.003, paint: () => paintContour(segs, q, opts) });
       }
     }
+    // a cel band, split again where the effects' light falls on it: a coloured
+    // wash, then a hot edge, each a flat colour so the light reads as anime
+    function bandFill(poly, color, i = 0) {
+      if (poly.length < 3) return;
+      if (i >= FX.length) { fillPoly(ctx, poly, color); return; }
+      const [lo, hi] = cut(poly, 0.3, fxNames[i]);
+      bandFill(lo, color, i + 1);
+      if (hi.length < 3) return;
+      const [wash, hot] = cut(hi, 0.62, fxNames[i]);
+      bandFill(wash, screenMix(color, FX[i].hue, 0.34), i + 1);
+      bandFill(hot, screenMix(color, mix(FX[i].hue, '#ffffff', 0.3), 0.5), i + 1);
+    }
     function paintTri(tri, c, opts) {
-      let base = tri.map(v => ({ p: v.p, v: v.sh, r: v.rim, s: v.spec, m: v.m ?? 1, k: v.k ?? -1 }));
+      let base = tri.map(v => { const b = { p: v.p, v: v.sh, r: v.rim, s: v.spec, m: v.m ?? 1, k: v.k ?? -1 }; for (const n of fxNames) b[n] = v[n]; return b; });
       if (opts.mask) base = cut(base, 0, 'm')[1];
       if (base.length < 3) return;
       // a second material where k > 0 (a sash, a shirt)
@@ -276,13 +307,13 @@
         if (poly.length < 3) continue;
         const [deepPart, rest] = cut(poly, -0.42);
         const [shadow, lit] = cut(rest, opts.terminator ?? 0.06);
-        fillPoly(ctx, deepPart, cc.d);
+        bandFill(deepPart, cc.d);
         const avg = (tri[0].sh + tri[1].sh + tri[2].sh) / 3;
-        fillPoly(ctx, shadow, mix(cc.s, cc.d, clamp(-avg * 0.35, 0, 0.3)));
+        bandFill(shadow, mix(cc.s, cc.d, clamp(-avg * 0.35, 0, 0.3)));
         if (lit.length) {
           const [mid, hi] = cut(lit, 0.9);
-          fillPoly(ctx, mid, mix(cc.l, cc.s, clamp((0.7 - avg) * 0.32, 0, 0.28)));
-          fillPoly(ctx, hi, cc.h || cc.l);
+          bandFill(mid, mix(cc.l, cc.s, clamp((0.7 - avg) * 0.32, 0, 0.28)));
+          bandFill(hi, cc.h || cc.l);
         }
         if (cc.sheen) { const [, sh] = cut(poly, 0.62, 's'); fillPoly(ctx, sh, cc.sheen); }
       }
