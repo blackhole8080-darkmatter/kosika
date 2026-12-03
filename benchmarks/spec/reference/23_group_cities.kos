@@ -1,0 +1,15 @@
+record Person { name: Text city: Text }
+record People { people: Person[] }
+record CityCount { city: Text count: Number }
+record Census { cities: CityCount[] }
+
+fn census(people: People) -> Census {
+  let groups: Person[]{} = people.people.group_by(field: "city")
+  let names: Text[] = groups.keys().sort()
+  let cities: CityCount[] = for city in names { {city: city, count: groups.get(key: city).or(default: []).length()} }
+  return {cities: cities}
+}
+
+workflow main(people: People) -> Census {
+  result = census(people)
+}

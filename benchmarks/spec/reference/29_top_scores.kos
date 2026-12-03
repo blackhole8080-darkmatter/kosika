@@ -1,0 +1,14 @@
+record Player { name: Text score: Number }
+record Board { players: Player[] }
+record Podium { names: Text[] best: Number average: Number }
+
+fn podium(board: Board) -> Podium {
+  let ranked: Player[] = board.players.sort_by(field: "score").reverse()
+  let names: Text[] = for p in ranked.slice(start: 0, end: 3) { p.name }
+  let scores: Number[] = for p in board.players { p.score }
+  return {names: names, best: scores.max().or(default: 0), average: scores.average().or(default: 0).round()}
+}
+
+workflow main(board: Board) -> Podium {
+  result = podium(board)
+}

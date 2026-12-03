@@ -56,8 +56,8 @@ record AnPick { request: AnRequest shot: Number }
 // One shot, ready for the player and software/export.mjs.
 record AnTake { scene: SwScene problems: Text[] }
 
-fn an_actions() -> Text[] { return ["stand", "look_up", "walk", "run", "point", "hold_lantern", "raise_orb", "hold_orb", "leap"] }
-fn an_frames() -> Text[] { return ["wide", "medium", "close", "low_hero", "over_shoulder", "push_in", "orbit", "tracking"] }
+fn an_actions() -> Text[] { return ["stand", "look_up", "walk", "run", "point", "hold_lantern", "raise_orb", "hold_orb", "leap", "kneel", "bow", "arms_crossed"] }
+fn an_frames() -> Text[] { return ["wide", "medium", "close", "low_hero", "over_shoulder", "push_in", "orbit", "tracking", "high_wide"] }
 fn an_moods() -> Text[] { return ["dusk", "night"] }
 fn an_looks() -> Text[] { return ["warrior", "traveller"] }
 
@@ -187,6 +187,18 @@ fn an_moves(s: AnShot) -> SwTrack[] {
   if s.action == "point" { return sw_stop(0, T).concat(an_point(T)) }
   if s.action == "raise_orb" { return an_stance(T).concat(an_raise(T)) }
   if s.action == "hold_orb" { return an_stance(T).concat(an_held(T)) }
+  if s.action == "kneel" {
+    // right knee on the floor (thigh down, shin back), left foot forward (thigh level, shin
+    // straight down); the hips sit at the front shin's height. Thigh turns are positive backwards.
+    return [an_hold("thigh_r", "x", 5, T), an_hold("shin_r", "x", 85, T), an_hold("foot_r", "x", -60, T), an_hold("thigh_l", "x", -88, T), an_hold("shin_l", "x", 88, T), an_hold("root", "py", 0.52, T)]
+  }
+  if s.action == "bow" {
+    let d = (1.2).min(T)
+    return sw_stop(0, T).concat([sw_track("chest", "x", [sw_key(0, 0), sw_key(d, 35), sw_key(T, 35)]), sw_track("head", "x", [sw_key(0, 0), sw_key(d, 15), sw_key(T, 15)])])
+  }
+  if s.action == "arms_crossed" {
+    return sw_stop(0, T).concat([an_hold("arm_l", "x", -30, T), an_hold("arm_l", "z", -12, T), an_hold("arm_l", "y", 70, T), an_hold("arm_r", "x", -30, T), an_hold("arm_r", "z", 12, T), an_hold("arm_r", "y", 70, T), an_hold("fore_l", "x", -100, T), an_hold("fore_r", "x", -100, T)])
+  }
   if s.action == "leap" {
     // a short run to the edge, the jump, and the landing held
     return sw_run(0, 38, z0, -1.4).concat(sw_jump(1.6, 26, -1.4, z1)).concat(sw_stop(2.7, T))
@@ -233,6 +245,7 @@ fn an_camera(frame: Text, T: Number, a: Number, b: Number) -> SwCamKey[] {
     let m = (a + b) / 2
     return [sw_camera(0, [2.6, 0.8, a + 4.2], [0, 1.2, a], 38), sw_camera(T / 2, [0.2, 0.7, m + 4.6], [0, 1.25, m], 38), sw_camera(T, [-2.6, 0.8, b + 4.2], [0, 1.3, b], 38)]
   }
+  if frame == "high_wide" { return [sw_camera(0, [2.0, 6.0, a + 9.0], [0, 1.0, a], 40), sw_camera(T, [1.6, 5.6, b + 8.4], [0, 1.0, b], 40)] }
   // tracking: alongside, moving with the character
   return [sw_camera(0, [3.0, 1.1, a + 1.2], [0, 1.1, a], 40), sw_camera(T, [3.0, 1.1, b + 1.2], [0, 1.1, b], 40)]
 }
@@ -279,7 +292,7 @@ fn an_shot(r: AnRequest, s: AnShot) -> SwScene {
   let beats: SwBeat[] = if s.say.is_empty() { [{t: 0, what: s.name}] } else { [{t: 0, what: s.say}] }
   let scene = sw_scene(s.name, T, sw_figure(), an_moves(s).concat(face), an_shot_camera(s), an_props(r, s), beats)
   // feet that stand still stay planted, whatever the body does above them
-  let still = ["stand", "look_up", "point", "raise_orb", "hold_orb"].contains(s.action)
+  let still = ["stand", "look_up", "point", "raise_orb", "hold_orb", "bow", "arms_crossed"].contains(s.action)
   let planted = if still { sw_plant(sw_plant(scene, "l", 0, T, 0.2), "r", 0, T, 0.2) } else { scene }
   return sw_with_look(planted, r.look)
 }
@@ -447,4 +460,39 @@ test "the storyboard is a Designs timeline with a card per shot" {
   expect an_board(an_sample()).parts.length() == 3
   expect an_board(an_sample()).parts[2].note == "0:07 low hero"
   expect an_clock(75) == "1:15"
+}
+
+// The keys of one track in the moves of a four-second, medium shot of an action.
+fn an_keys_of(action: Text, part: Text, axis: Text) -> SwKey[] {
+  let m = an_moves({name: "Try", who: "Veer", action: action, frame: "medium", seconds: 4, feel: "calm", say: ""})
+  let found = for t in m where t.part == part and t.axis == axis { t.keys }
+  return if found.is_empty() { [] } else { found[0] }
+}
+
+// What Kosika's scene checks say about a kneel shot (feet in the floor, joints too far).
+fn an_problems_of_kneel() -> Text[] {
+  return sw_problems(an_shot(an_sample(), {name: "Kneel", who: "Veer", action: "kneel", frame: "medium", seconds: 2, feel: "fierce", say: ""}))
+}
+
+test "a kneel holds the right knee down and the hips low" {
+  expect an_keys_of("kneel", "shin_r", "x")[1].v == 85
+  expect an_keys_of("kneel", "root", "py")[1].v == 0.52
+  expect an_problems_of_kneel().is_empty()
+}
+
+test "a bow leans the chest to 35 and holds it" {
+  expect an_keys_of("bow", "chest", "x")[0].v == 0
+  expect an_keys_of("bow", "chest", "x")[2].v == 35
+  expect an_keys_of("bow", "head", "x")[2].v == 15
+}
+
+test "crossed arms fold the forearms across the chest" {
+  expect an_keys_of("arms_crossed", "fore_r", "x")[0].v == -100
+  expect an_keys_of("arms_crossed", "fore_r", "x")[1].v == -100
+}
+
+test "the high wide frame looks down from six metres" {
+  expect an_camera("high_wide", 5, 0, 0).length() == 2
+  expect an_camera("high_wide", 5, 0, 0)[0].fov == 40
+  expect an_camera("high_wide", 5, 0, 0)[0].eye[1] == 6
 }

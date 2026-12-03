@@ -1,0 +1,19 @@
+record Goal { text: Text }
+record Plan { steps: Text[] }
+
+model planner {
+  input: Goal
+  output: Plan
+}
+
+agent architect {
+  model: planner
+  can: []
+  cannot: [shell, write_files]
+  max_steps: 3
+}
+
+workflow main(goal: Goal) -> Plan {
+  plan = ask architect(text: goal.text)
+  budget 2 model calls
+}

@@ -1,0 +1,19 @@
+record Move { item: Text change: Number }
+record Moves { moves: Move[] }
+record StockLevel { item: Text quantity: Number }
+record Stock { levels: StockLevel[] negative: Text[] }
+
+fn stock(moves: Moves) -> Stock {
+  var totals: Number{} = {}
+  for move in moves.moves {
+    totals = totals.set(key: move.item, value: totals.get(key: move.item).or(default: 0) + move.change)
+  }
+  let names: Text[] = totals.keys().sort()
+  let levels: StockLevel[] = for name in names { {item: name, quantity: totals.get(key: name).or(default: 0)} }
+  let negative: Text[] = for name in names where totals.get(key: name).or(default: 0) < 0 { name }
+  return {levels: levels, negative: negative}
+}
+
+workflow main(moves: Moves) -> Stock {
+  result = stock(moves)
+}

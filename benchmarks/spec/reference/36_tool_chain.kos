@@ -1,0 +1,25 @@
+record Repo { name: Text }
+record Issues { titles: Text[] }
+record Summary { count: Number first: Text }
+
+tool list_issues {
+  source mcp "github"
+  operation: "issues"
+  access: observe
+  input: Repo
+  output: Issues
+}
+
+agent scout {
+  can: [list_issues]
+  cannot: []
+}
+
+fn summarize_issues(issues: Issues) -> Summary {
+  return {count: issues.titles.length(), first: issues.titles.sort().first().or(default: "none")}
+}
+
+workflow main(repo: Repo) -> Summary {
+  issues = execute scout.list_issues(name: repo.name)
+  summary = summarize_issues(issues)
+}

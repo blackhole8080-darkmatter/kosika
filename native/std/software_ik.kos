@@ -220,7 +220,7 @@ fn sw_reach_for(scene: SwScene, side: Text, t0: Number, t1: Number, spot: Number
 
 fn sw_face_axes() -> Text[] { return ["blink", "smile", "brow", "open"] }
 
-fn sw_expressions() -> Text[] { return ["calm", "happy", "joy", "surprised", "curious", "determined", "angry", "sad", "asleep"] }
+fn sw_expressions() -> Text[] { return ["calm", "happy", "joy", "surprised", "curious", "determined", "angry", "sad", "asleep", "fierce", "proud"] }
 
 // smile, brow, open and blink for a named expression.
 fn sw_expression(name: Text) -> Number[] {
@@ -232,6 +232,8 @@ fn sw_expression(name: Text) -> Number[] {
   if name == "angry" { return [-0.5, -1, 0.15, 0] }
   if name == "sad" { return [-0.7, 0.35, 0, 0.2] }
   if name == "asleep" { return [0.1, 0, 0, 1] }
+  if name == "fierce" { return [-0.3, -0.8, 0.25, 0] }
+  if name == "proud" { return [0.35, 0.3, 0, 0.15] }
   return [0, 0, 0, 0]
 }
 
@@ -318,4 +320,11 @@ test "faces have names and stay in range" {
   expect sw_expression("joy")[0] == 1
   expect sw_blinks(0, 10, 3).keys.length() > 4
   expect sw_problems(sw_scene("face", 2, sw_figure(), sw_face([{t: 0, what: "calm"}, {t: 1, what: "angry"}]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])) == []
+}
+
+test "fierce and proud are named faces" {
+  expect sw_expressions().contains("fierce")
+  expect sw_expressions().contains("proud")
+  expect sw_expression("fierce") != [0, 0, 0, 0]
+  expect sw_expression("proud") != [0, 0, 0, 0]
 }

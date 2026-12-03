@@ -190,6 +190,153 @@
       "structure": [
         {"in": "swarms", "name": "Panel", "has": {"workflow": "refine", "max_rounds": 2, "approval_required": true}, "contains": {"agents": ["writer"]}}
       ]
+    },
+    {
+      "id": "21_word_count",
+      "level": "project",
+      "spec": "Records: Document {text: Text}, Counts {words: Number, longest: Text}. Workflow main(document: Document) -> Counts splits the text on single spaces, ignores empty pieces, and returns how many words there are and the longest word (the first one when two are equally long).",
+      "inputs": {"document": {"text": "I  like Kosika and Go"}},
+      "expected": {"words": 5, "longest": "Kosika"}
+    },
+    {
+      "id": "22_cart_total",
+      "level": "project",
+      "spec": "Records: Item {name: Text, price: Number, quantity: Number}, Cart {items: Item[], coupon: Text?}, Bill {subtotal: Number, discount: Number, total: Number}. Workflow main(cart: Cart) -> Bill adds price times quantity for every item into subtotal. When the coupon is \"SAVE10\" the discount is 10 percent of the subtotal, otherwise 0. total is subtotal minus discount.",
+      "inputs": {"cart": {"items": [{"name": "pen", "price": 5, "quantity": 4}, {"name": "book", "price": 30, "quantity": 1}], "coupon": "SAVE10"}},
+      "expected": {"subtotal": 50, "discount": 5, "total": 45}
+    },
+    {
+      "id": "23_group_cities",
+      "level": "project",
+      "spec": "Records: Person {name: Text, city: Text}, People {people: Person[]}, CityCount {city: Text, count: Number}, Census {cities: CityCount[]}. Workflow main(people: People) -> Census returns one CityCount per distinct city with how many people live there, sorted by city name A to Z.",
+      "inputs": {"people": {"people": [{"name": "A", "city": "Pune"}, {"name": "B", "city": "Delhi"}, {"name": "C", "city": "Delhi"}]}},
+      "expected": {"cities": [{"city": "Delhi", "count": 2}, {"city": "Pune", "count": 1}]}
+    },
+    {
+      "id": "24_fizzbuzz",
+      "level": "project",
+      "spec": "Records: Limit {n: Number}, Lines {lines: Text[]}. Workflow main(limit: Limit) -> Lines returns, for each number from 1 to n inclusive, \"FizzBuzz\" when it divides by 15, \"Fizz\" when by 3, \"Buzz\" when by 5, otherwise the number as text.",
+      "inputs": {"limit": {"n": 15}},
+      "expected": {"lines": ["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"]}
+    },
+    {
+      "id": "25_gcd",
+      "level": "project",
+      "spec": "Records: Pair {a: Number, b: Number}, Fraction {numerator: Number, denominator: Number}. Workflow main(pair: Pair) -> Fraction reduces the fraction a over b to lowest terms using the greatest common divisor (Euclid's algorithm with a while loop).",
+      "inputs": {"pair": {"a": 18, "b": 24}},
+      "expected": {"numerator": 3, "denominator": 4}
+    },
+    {
+      "id": "26_fibonacci",
+      "level": "project",
+      "spec": "Records: Count {n: Number}, Series {values: Number[]}. Workflow main(count: Count) -> Series returns the first n Fibonacci numbers starting 0, 1.",
+      "inputs": {"count": {"n": 8}},
+      "expected": {"values": [0, 1, 1, 2, 3, 5, 8, 13]}
+    },
+    {
+      "id": "27_inventory_map",
+      "level": "project",
+      "spec": "Records: Move {item: Text, change: Number}, Moves {moves: Move[]}, StockLevel {item: Text, quantity: Number}, Stock {levels: StockLevel[], negative: Text[]}. Workflow main(moves: Moves) -> Stock adds up each item's changes using a map from item name to number, returns one StockLevel per item sorted by item name, and lists (sorted) the items whose final quantity is below 0.",
+      "inputs": {"moves": {"moves": [{"item": "apple", "change": 5}, {"item": "pear", "change": 2}, {"item": "apple", "change": -2}, {"item": "pear", "change": -3}]}},
+      "expected": {"levels": [{"item": "apple", "quantity": 3}, {"item": "pear", "quantity": -1}], "negative": ["pear"]}
+    },
+    {
+      "id": "28_palindrome",
+      "level": "project",
+      "spec": "Records: Phrase {text: Text}, Check {clean: Text, palindrome: Bool}. Workflow main(phrase: Phrase) -> Check lowercases the text, keeps only the letters a to z, and reports the cleaned text and whether it reads the same backwards.",
+      "inputs": {"phrase": {"text": "Nurses, run!"}},
+      "expected": {"clean": "nursesrun", "palindrome": true}
+    },
+    {
+      "id": "29_top_scores",
+      "level": "project",
+      "spec": "Records: Player {name: Text, score: Number}, Board {players: Player[]}, Podium {names: Text[], best: Number, average: Number}. Workflow main(board: Board) -> Podium returns the names of the three highest scorers from highest to lowest, the best score, and the average score rounded to the nearest whole number.",
+      "inputs": {"board": {"players": [{"name": "Ada", "score": 88}, {"name": "Bo", "score": 51}, {"name": "Lin", "score": 95}, {"name": "Raj", "score": 74}]}},
+      "expected": {"names": ["Lin", "Ada", "Raj"], "best": 95, "average": 77}
+    },
+    {
+      "id": "30_csv_parse",
+      "level": "project",
+      "spec": "Records: Csv {text: Text}, Row {name: Text, age: Number}, Table {rows: Row[], skipped: Number}. Workflow main(csv: Csv) -> Table reads lines separated by \"\\n\" in the form name,age (skip the first header line). A line whose age is not a number, or that does not have exactly two parts, is skipped and counted in skipped. Trim spaces around both parts.",
+      "inputs": {"csv": {"text": "name,age\nAda, 36\nBo,old\nLin ,29\nbroken"}},
+      "expected": {"rows": [{"name": "Ada", "age": 36}, {"name": "Lin", "age": 29}], "skipped": 2}
+    },
+    {
+      "id": "31_tree_sum",
+      "level": "project",
+      "spec": "Define a recursive choice type Expr with cases num(value: Number), add(left: Expr, right: Expr) and mul(left: Expr, right: Expr). Records: Problem {expr: Expr}, Result {value: Number}. Workflow main(problem: Problem) -> Result evaluates the expression with a recursive function bounded to depth 32.",
+      "inputs": {"problem": {"expr": {"$case": "add", "left": {"$case": "num", "value": 2}, "right": {"$case": "mul", "left": {"$case": "num", "value": 3}, "right": {"$case": "num", "value": 4}}}}},
+      "expected": {"value": 14}
+    },
+    {
+      "id": "32_triage_model",
+      "level": "project",
+      "spec": "Records: Bug {title: Text, body: Text}, Triage {severity: Text, area: Text}, Ticket {queue: Text, page_oncall: Bool, title: Text}. Declare a model named triager (Bug in, Triage out). Workflow main(bug: Bug) -> Ticket asks triager with the bug title and body, then returns queue equal to \"team-\" followed by the area, page_oncall true only when severity is \"critical\", and the bug title.",
+      "inputs": {"bug": {"title": "Checkout down", "body": "500 on pay"}},
+      "model_fixture": {"triager": [{"severity": "critical", "area": "payments"}]},
+      "expected": {"queue": "team-payments", "page_oncall": true, "title": "Checkout down"}
+    },
+    {
+      "id": "33_match_step",
+      "level": "project",
+      "spec": "Records: Message {text: Text, kind: Text}, Reply {text: Text}. Declare a model named helper (Message in, Reply out). Workflow greet(message: Message) -> Reply returns a Reply whose text is \"Hi!\" without asking any model. Workflow main(message: Message) -> Reply uses one step that chooses by message.kind: for \"hello\" it calls the greet workflow, otherwise it asks helper with the message text and kind.",
+      "inputs": {"message": {"text": "How do I reset?", "kind": "question"}},
+      "model_fixture": {"helper": [{"text": "Reset it from settings."}]},
+      "expected": {"text": "Reset it from settings."}
+    },
+    {
+      "id": "34_fallback",
+      "level": "project",
+      "spec": "Records: Review {text: Text}, Sentiment {label: Text}. Declare a model named judge (Review in, Sentiment out). Write a function keyword_sentiment(review: Review) -> Sentiment returning \"positive\" when the lowercased text contains \"good\", otherwise \"negative\". Workflow main(review: Review) -> Sentiment asks judge with the review text and, if that step fails, falls back to keyword_sentiment.",
+      "inputs": {"review": {"text": "Really GOOD tea"}},
+      "model_fixture": {"judge": [{"wrong_field": 1}]},
+      "expected": {"label": "positive"}
+    },
+    {
+      "id": "35_budgeted_agent",
+      "level": "project",
+      "spec": "Records: Goal {text: Text}, Plan {steps: Text[]}. Declare a model named planner (Goal in, Plan out). Declare an agent named architect that uses planner, is denied shell and write_files, and is limited to 3 steps. Workflow main(goal: Goal) -> Plan asks architect with the goal text and caps its own run at 2 model calls.",
+      "inputs": {"goal": {"text": "Ship a CLI"}},
+      "model_fixture": {"planner": [{"steps": ["design", "build", "test"]}]},
+      "expected": {"steps": ["design", "build", "test"]},
+      "structure": [{"in": "agents", "name": "architect", "contains": {"cannot": ["shell", "write_files"]}}]
+    },
+    {
+      "id": "36_tool_chain",
+      "level": "project",
+      "spec": "Records: Repo {name: Text}, Issues {titles: Text[]}, Summary {count: Number, first: Text}. Declare a read-only tool named list_issues from MCP source \"github\" with operation \"issues\", taking a Repo and returning Issues. Declare an agent named scout that may use list_issues. Workflow main(repo: Repo) -> Summary has scout list the issues for the repo name, then returns how many there are and the first title sorted A to Z (\"none\" when there are no issues).",
+      "inputs": {"repo": {"name": "kosika"}},
+      "tool_fixture": {"list_issues": {"titles": ["Fix crash", "Add docs", "Speed up"]}},
+      "expected": {"count": 3, "first": "Add docs"}
+    },
+    {
+      "id": "37_write_file",
+      "level": "project",
+      "spec": "Records: Note {path: Text, text: Text}, Written {bytes: Number}. Declare a tool named save_note from system \"files\" with operation \"write\" (it changes the world), with input record FileWrite {path: Text, text: Text} and output record Written. Declare an agent named scribe that may use save_note and is denied shell. Workflow main(note: Note) -> Written has the scribe save the note. The program must pass the checker; it will not be run.",
+      "check_only": true,
+      "structure": [{"in": "tools", "name": "save_note", "has": {"access": "execute"}}, {"in": "workflows", "name": "main", "has": {"approval_required": true}}]
+    },
+    {
+      "id": "38_thinking_steps",
+      "level": "project",
+      "spec": "Records: Email {text: Text}, Route {queue: Text, urgent: Bool}. Declare a model named assistant by name only. Workflow main(email: Email) -> Route uses a thinking step to classify the email text into \"billing\", \"bug\" or \"other\", a thinking step to decide \"Is this urgent?\" given the email text, then returns queue equal to the label and urgent equal to the decision's answer.",
+      "inputs": {"email": {"text": "App crashes on login!"}},
+      "model_fixture": {"assistant": [{"label": "bug", "confidence": 0.9}, {"answer": true, "confidence": 0.8, "reason": "crash"}]},
+      "expected": {"queue": "bug", "urgent": true}
+    },
+    {
+      "id": "39_pipeline",
+      "level": "project",
+      "spec": "Records: Order {id: Text, amount: Number, country: Text}, Orders {orders: Order[]}, Taxed {id: Text, total: Number}, Invoice {lines: Taxed[], grand_total: Number}. Workflow tax(orders: Orders) -> Invoice adds 18 percent tax to orders from \"IN\" and 0 percent to all others, rounding each total to 2 decimal places (multiply by 100, round, divide by 100). Workflow main(orders: Orders) -> Invoice first keeps only orders with amount above 0 (in a function), then calls the tax workflow on them.",
+      "inputs": {"orders": {"orders": [{"id": "a", "amount": 10, "country": "IN"}, {"id": "b", "amount": 0, "country": "US"}, {"id": "c", "amount": 5.5, "country": "US"}]}},
+      "expected": {"lines": [{"id": "a", "total": 11.8}, {"id": "c", "total": 5.5}], "grand_total": 17.3}
+    },
+    {
+      "id": "40_kosika_test",
+      "level": "project",
+      "spec": "Records: Temp {celsius: Number}, Label {text: Text}. Write a function describe(temp: Temp) -> Label returning \"freezing\" below 0, \"cold\" below 15, \"warm\" below 30, otherwise \"hot\". Add a Kosika test block named \"describe edges\" that expects describe of 0 to be \"cold\" and describe of 30 to be \"hot\". Workflow main(temp: Temp) -> Label calls describe.",
+      "inputs": {"temp": {"celsius": 22}},
+      "expected": {"text": "warm"}
     }
   ]
 }

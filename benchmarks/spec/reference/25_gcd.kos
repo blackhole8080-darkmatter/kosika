@@ -1,0 +1,22 @@
+record Pair { a: Number b: Number }
+record Fraction { numerator: Number denominator: Number }
+
+fn gcd(a: Number, b: Number) -> Number {
+  var x = a
+  var y = b
+  while y != 0 {
+    let t = y
+    y = x % y
+    x = t
+  }
+  return x
+}
+
+fn reduce(pair: Pair) -> Fraction {
+  let g: Number = gcd(a: pair.a, b: pair.b)
+  return {numerator: pair.a / g, denominator: pair.b / g}
+}
+
+workflow main(pair: Pair) -> Fraction {
+  result = reduce(pair)
+}

@@ -1,0 +1,19 @@
+record Count { n: Number }
+record Series { values: Number[] }
+
+fn fib(count: Count) -> Series {
+  var values: Number[] = []
+  var a = 0
+  var b = 1
+  repeat count.n times {
+    values = values.append(item: a)
+    let next = a + b
+    a = b
+    b = next
+  }
+  return {values: values}
+}
+
+workflow main(count: Count) -> Series {
+  result = fib(count)
+}
