@@ -31,11 +31,13 @@
 // sound_word uses the browser's own bold sans font for the letters, with a drawn
 // burst and ink outline around them.
 
-export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_sheet_page]
+export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_layer_svg, afx_sheet_page]
 
 record AfxElement { kind: Text x: Number y: Number size: Number angle: Number hue: Text t0: Number t1: Number }
 
 record AfxSheet { html: Text }
+record AfxLayer { elements: AfxElement[] width: Number height: Number }
+record AfxLayerOut { svg: Text problems: Text[] }
 
 fn afx_kinds() -> Text[] {
   return ["slash", "water_ribbon", "flame_ribbon", "lightning", "impact_frame", "speed_lines", "smear", "sparks", "embers", "dust_puff", "shockwave_ring", "glow", "halftone", "colour_offset", "sound_word"]
@@ -555,6 +557,14 @@ fn afx_svg(e: AfxElement[], width: Number, height: Number) -> Text {
   return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{afx_n(width)}\" height=\"{afx_n(height)}\" viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"anime effects\"><rect width=\"100\" height=\"100\" fill=\"#0b0d14\"/>{defs}<g style=\"isolation:isolate\">{afx_draw(e)}</g></svg>"
 }
 
+// A see-through layer of effects to lay over (or under) other art. The
+// picture is 100 units tall and as wide as the frame's shape asks.
+fn afx_layer_svg(e: AfxElement[], width: Number, height: Number) -> Text {
+  let vw = 100 * width / height
+  let defs = "<defs><filter id=\"afxb1\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"0.7\"/></filter><filter id=\"afxb2\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"1.8\"/></filter></defs>"
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{afx_n(width)}\" height=\"{afx_n(height)}\" viewBox=\"0 0 {afx_n(vw)} 100\" role=\"img\" aria-label=\"anime effects layer\">{defs}<g style=\"isolation:isolate\">{afx_draw(e)}</g></svg>"
+}
+
 // ----------------------------------------------------------------- the checks
 
 fn afx_colour_ok(c: Text) -> Bool {
@@ -656,6 +666,13 @@ fn afx_sheet_page() -> Text {
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Kosika Anime FX</title><style>body{margin:0;background:#06070b;color:#e7eaf2;font:14px system-ui,sans-serif;padding:28px}h1{font-size:20px;margin:0 0 4px}p{color:#8d93a8;margin:0 0 22px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}figure{margin:0}.c{border:1px solid #1a2030;border-radius:10px;overflow:hidden;line-height:0}figcaption{margin-top:6px;letter-spacing:.06em;color:#aab1c7}svg{width:100%;height:auto}</style></head><body><h1>Kosika Anime FX</h1><p>Fifteen effect kinds, looping. Drawn by code. All designs original.</p><div class=\"g\">" + cards + "</div></body></html>"
 }
 
+workflow afx_layer(layer: AfxLayer) -> AfxLayerOut {
+  step page {
+    let out: AfxLayerOut = {svg: afx_layer_svg(layer.elements, layer.width, layer.height), problems: afx_problems(layer.elements)}
+    return out
+  }
+}
+
 workflow afx_sheet() -> AfxSheet {
   step page {
     let out: AfxSheet = {html: afx_sheet_page()}
@@ -664,6 +681,11 @@ workflow afx_sheet() -> AfxSheet {
 }
 
 // -------------------------------------------------------------------- tests
+
+test "a layer is see-through and keeps the frame's shape" {
+  expect afx_layer_svg(afx_demo("slash"), 1200, 800).contains("viewBox=\"0 0 150.00 100\"")
+  expect afx_layer_svg(afx_demo("slash"), 1200, 800).contains("#0b0d14") == false
+}
 
 test "slash, lightning and smear each draw something" {
   expect afx_draw(afx_demo("slash")).length() > 400
