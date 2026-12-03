@@ -338,7 +338,7 @@
       let l = mix(skin.l, skin.b, bl * 0.55), s = mix(skin.s, skin.b, bl * 0.25);
       if (stubble && beardMask(th, y) > 0) { l = mix(l, '#4a3d46', 0.3); s = mix(s, '#2e242c', 0.3); }
       return { l, s, d: skin.d };
-    });
+    }, { line: 1.7 - d.female * 0.45 });
 
     // ---- beard and hair as shells over the head ----
     // a shell over the head where mask(th, y) > 0, cut smoothly along mask = 0
@@ -358,8 +358,9 @@
     }
     const hairC = { l: HAIR.l, s: HAIR.m, d: HAIR.s, sheen: 'rgba(150,118,100,0.55)' };
     if (spec.hair !== 'bald') {
-      const vol = spec.hair === 'topknot' ? 0.03 : spec.hair === 'short_hair' ? 0.05 : 0.065;
-      const locks = (th) => { const a = Math.abs(th); if (a > 80 || spec.hair === 'topknot') return 0; const u = (th + 200) / 10.5, f = u - Math.floor(u), j = hash(Math.floor(u)); return (1 - Math.abs(2 * f - 1)) ** 1.6 * (0.07 + j * 0.07) * smooth(80, 55, a); };
+      const vol = spec.hair === 'topknot' ? 0.03 : spec.hair === 'short_hair' ? 0.05 : spec.hair === 'long_hair' ? 0.085 : 0.065;
+      const smoothLine = spec.hair === 'long_hair' || (spec.hair === 'braid' && d.female > 0.5);
+      const locks = (th) => { const a = Math.abs(th); if (a > 80 || spec.hair === 'topknot') return 0; if (smoothLine) return 0.05 * smooth(10, 60, a) + 0.15 * Math.exp(-(((th + 22) / 20) ** 2)) - 0.04 * Math.exp(-(((th - 16) / 4) ** 2)); const u = (th + 200) / 10.5, f = u - Math.floor(u), j = hash(Math.floor(u)); return (1 - Math.abs(2 * f - 1)) ** 1.6 * (0.07 + j * 0.07) * smooth(80, 55, a); };
       shell((th, y) => y - hairline(th) + locks(th), (th, y) => vol * (0.55 + 0.45 * smooth(-0.6, 0.9, y)) + 0.012 * Math.sin(th * 0.5) * smooth(0.3, 0.9, y), hairC);
     }
 
@@ -374,22 +375,30 @@
         const flare = smooth(-1.05, -1.32, y) * 0.06;
         const p = [s * (neckR + flare * 1.2), y, -0.2 + c * (neckR * 1.12 + flare * 0.3)];
         const n = norm([s, -flare * 0.6, c]);
-        const v = vert(p, n, { th, y }); v.sh = v.lam > 0.06 && H.shadowed(p, keyHead) ? -0.15 : v.lam; row.push(v);
+        const v = vert(p, n, { th, y }); v.cast = v.lam > 0.06 && H.shadowed(p, keyHead) ? 1 : 0; row.push(v);
       }
       neckGrid.push(row);
+    }
+    for (let i = 0; i < neckGrid.length; i++) for (let j = 0; j < neckGrid[0].length; j++) { // soft-edged shadow under the jaw
+      let c = 0, n = 0;
+      for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) { const r = neckGrid[i + di]; if (r && r[j + dj]) { c += r[j + dj].cast; n++; } }
+      const v = neckGrid[i][j]; v.sh = lerp(v.lam, Math.min(v.lam, -0.15), smooth(0.25, 0.75, c / n));
     }
     addMesh(neckGrid, () => ({ l: skin.l, s: skin.s, d: skin.d }));
     // the shoulders and chest, as a broad slab
     const chest = [];
     const dressed = !/warrior/.test(spec.words || '') && !/bare/.test(spec.words || '');
     const sw = 1.35 + mass * 0.55 - d.female * 0.35;
+    const drop = 0.36 + d.female * 0.1;
+    const chestAt = (th, y, W, D, lift = 0) => { const s = Math.sin(th * R), c = Math.cos(th * R); return [W * spow(s, 0.8) * (1 + lift), y - Math.abs(s) ** 1.6 * drop * smooth(-2.2, -1.3, y), -0.2 + D * spow(c, 0.8) * (1 + lift)]; };
+    const chestW = (y) => [interp([[-2.6, sw * 0.93], [-1.8, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y), interp([[-2.6, 0.6], [-1.9, 0.62], [-1.25, neckR * 1.12]], y)];
     for (let y = -1.25; y >= -2.6; y -= 0.06) {
       const row = [];
-      const W = interp([[-2.6, sw], [-1.9, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y);
+      const W = interp([[-2.6, sw * 0.93], [-1.8, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y);
       const D = interp([[-2.6, 0.6], [-1.9, 0.62], [-1.25, neckR * 1.12]], y);
       for (const th of TH) {
         const s = Math.sin(th * R), c = Math.cos(th * R);
-        const p = [W * spow(s, 0.8), y - Math.abs(s) ** 1.6 * 0.36 * smooth(-2.2, -1.3, y), -0.2 + D * spow(c, 0.8)];
+        const p = chestAt(th, y, W, D);
         const n = norm([spow(s, 0.8) / W, 0.45 * smooth(-2.0, -1.45, y) + 0.12, spow(c, 0.8) / D]);
         const k = dressed ? Math.max(-1.52 - y, (Math.abs(th) - 28) * 0.01, (-1.6 - y) * 1) : 0.16 - Math.abs(y - (-1.5 - (th + 60) * 0.0105));
         const v = vert(p, n, { th, y, k: Math.abs(th) > 95 && !dressed ? -1 : k }); v.sh = v.lam; row.push(v);
@@ -397,6 +406,26 @@
       chest.push(row);
     }
     addMesh(chest, () => ({ l: skin.l, s: skin.s, d: skin.d, other: { l: cloth[0], s: cloth[1], d: mix(cloth[1], '#000000', 0.4) } }));
+    // the upper arms, round at the shoulder, so the torso does not end in a box
+    const armR = 0.3 + mass * 0.1 - d.female * 0.07, capY = -1.66 - armR * 0.5 - d.female * 0.06;
+    for (const side of [-1, 1]) {
+      const cx = side * (sw - armR * 0.8), cz = -0.24;
+      const arm = [];
+      for (let y = capY + armR * 0.98; y >= -2.85; y -= 0.05) {
+        const top = clamp((y - capY) / armR, -1, 1);
+        const r = y > capY ? armR * Math.sqrt(Math.max(0, 1 - top * top)) : armR * (1 - 0.06 * smooth(capY, -2.8, y));
+        const row = [];
+        for (let a = 0; a <= 360; a += 15) {
+          const sa = Math.sin(a * R), ca = Math.cos(a * R);
+          const p = [cx + sa * r * 0.92, y - side * 0.0, cz + ca * r];
+          const ny = y > capY ? top : 0.05;
+          const n = norm([sa * Math.sqrt(1 - ny * ny), ny, ca * Math.sqrt(1 - ny * ny)]);
+          const v = vert(p, n, { k: dressed ? 1 : -1 }); v.sh = v.lam; row.push(v);
+        }
+        arm.push(row);
+      }
+      addMesh(arm, () => ({ l: skin.l, s: skin.s, d: skin.d, other: { l: cloth[0], s: cloth[1], d: mix(cloth[1], '#000000', 0.4) } }));
+    }
 
     // ---- features, on the face ----
     const P = (th, y, lift = 0.006) => { const p = H.surf(th, y, lift); const v = V.rot(p); const s = V.screen(v); return [s[0], s[1], v[2]]; };
@@ -420,6 +449,26 @@
     const curve = (pts) => pts.map(q => P(q[0], q[1], q[2] ?? 0.006));
     const zOf = (pts) => pts.reduce((a, q) => a + q[2], 0) / pts.length + 0.02;
     const scr = (pts) => pts.map(q => [q[0], q[1]]);
+
+    // the neck's long muscles and the collarbones
+    {
+      const toS = (p) => { const v = V.rot(p), sc = V.screen(v); return [sc[0], sc[1], v[2]]; };
+      const neckPt = (th, y) => { const s = Math.sin(th * R), c = Math.cos(th * R); return [s * neckR * 1.01, y, -0.2 + c * neckR * 1.13]; };
+      for (const s of [-1, 1]) {
+        const fa = V.rot([Math.sin(s * 40 * R), 0, Math.cos(s * 40 * R)])[2];
+        if (fa < 0.05) continue;
+        const scm = [0, 0.25, 0.5, 0.75, 1].map(t => toS(neckPt(s * lerp(70, 12, t), lerp(-0.66, -1.2, t))));
+        items.push({ z: zOf(scm) + 0.01, paint: () => inkStroke(ctx, scr(scm), unit * (1.7 - d.female * 0.6), rgba(skin.d, 0.6 - d.female * 0.25), { head: 0.5, tail: 0.25 }) });
+        const reach = dressed ? 26 : 58;
+        const cl = [0, 0.2, 0.4, 0.6, 0.8, 1].map(t => { const y = -1.37 - 0.05 * Math.sin(t * Math.PI) + 0.03 * t; const [W, D] = chestW(y); return toS(chestAt(s * lerp(8, reach, t), y, W, D, 0.01)); });
+        items.push({ z: zOf(cl) + 0.02, paint: () => {
+          inkStroke(ctx, scr(cl), unit * (1.9 - d.female * 0.5), rgba(skin.d, 0.75), { head: 0.35, tail: 0.6 });
+          inkStroke(ctx, scr(cl).map(q => [q[0], q[1] - unit * 3]), unit * 1.6, 'rgba(255,238,220,0.28)', { head: 0.4, tail: 0.6 });
+        } });
+      }
+      const notch = toS(neckPt(0, -1.24));
+      if (V.rot([0, 0, 1])[2] > 0.3) items.push({ z: notch[2] + 0.02, paint: () => { ctx.fillStyle = rgba(skin.d, 0.45); ctx.beginPath(); ctx.ellipse(notch[0], notch[1] + unit * 3, unit * 5, unit * 3, 0, 0, Math.PI); ctx.fill(); } });
+    }
 
     for (const s of [-1, 1]) {
       // ears
@@ -477,6 +526,12 @@
           const end = upper[upper.length - 1], prev = upper[upper.length - 3];
           upper.push([end[0] + (end[0] - prev[0]) * 0.9, end[1] + (end[1] - prev[1]) * 0.9 - unit * 1.2]);
           inkStroke(ctx, upper, unit * (3.3 + d.female * 0.8), ink, { head: 0.25, tail: 0.18, width: (t) => 0.75 + 0.35 * Math.sin(t * Math.PI * 0.9) });
+          if (d.female > 0.5) for (const k of [5, 7, 9, 10, 11, 12]) { // lashes, longer toward the outer corner
+            const a = upper[k - 1], b = upper[Math.min(k + 1, upper.length - 1)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
+            let nx = ty / tl, ny = -tx / tl; if (ny > 0) { nx = -nx; ny = -ny; }
+            const L0 = unit * (2.5 + k * 0.45), q = upper[k];
+            inkStroke(ctx, [[q[0], q[1]], [q[0] + nx * L0 * 0.6 + tx / tl * L0 * 0.25, q[1] + ny * L0 * 0.6 + ty / tl * L0 * 0.2], [q[0] + nx * L0 + tx / tl * L0 * 0.7, q[1] + ny * L0 * 0.9 + ty / tl * L0 * 0.5]], unit * 1.3, ink, { head: 0.1, tail: 0.9 });
+          }
           inkStroke(ctx, scr(lowS).slice(4), unit * 1.3, rgba('#3b1a1d', 0.75), { head: 0.5, tail: 0.3 });
           inkStroke(ctx, scr(crease), unit * 1.2, rgba('#3b1a1d', 0.55), { head: 0.4, tail: 0.4 });
           if (d.age > 0.6 || e.name === 'pain') inkStroke(ctx, curve(through([s * 12, -0.075], [s * 22, -0.1], [s * 32, -0.065], 8)).map(q => [q[0], q[1]]), unit * 1.1, rgba(skin.d, 0.6));
@@ -538,9 +593,9 @@
     const mouthItem = {
       z: zOf(curve(midLine)) + 0.05, paint: () => {
         const midS = scr(curve(midLine)), topS = scr(curve(upTop)), botS = scr(curve(lowBot));
-        const lipC = mix(skin.lip, skin.s, 0.25);
-        path(ctx, topS.concat(midS.slice(1, -1).reverse())); ctx.fillStyle = rgba(mix(lipC, '#000000', 0.15), 0.8); ctx.fill();
-        path(ctx, midS.slice(2, -2).concat(botS.reverse())); ctx.fillStyle = rgba(lipC, 0.55); ctx.fill();
+        const lipC = d.female > 0.5 ? mix(skin.lip, '#b33a4c', 0.35) : mix(skin.lip, skin.s, 0.25);
+        path(ctx, topS.concat(midS.slice(1, -1).reverse())); ctx.fillStyle = rgba(mix(lipC, '#000000', 0.15), 0.8 + d.female * 0.15); ctx.fill();
+        path(ctx, midS.slice(2, -2).concat(botS.slice().reverse())); ctx.fillStyle = rgba(lipC, 0.55 + d.female * 0.3); ctx.fill();
         if (e.open > 0.05) {
           const inS = scr(curve(openIn));
           const hole = midS.slice(1, -1).concat(inS.slice(1, -1).reverse());
@@ -593,23 +648,73 @@
           inkStroke(ctx, scr(lock), unit * 1.5, HAIR.s, { head: 0.1, tail: 0.6 });
         } });
       }
+      // long hair: a curtain that falls from the crown, behind the shoulders,
+      // cut into pointed locks at the ends, shaded both sides
       if (long) {
-        for (let th = 96; th <= 176; th += 10) for (const s of [-1, 1]) {
-          const a = s * th, j = hash(a);
-          const root = P(a, 0.05, 0.06);
-          const p = H.surf(a, 0.05, 0.06), len = 1.3 + j * 0.5;
-          const pts = [];
-          for (let k = 0; k <= 8; k++) { const t = k / 8; const q = [p[0] * (1 + t * 0.35) + s * Math.sin(t * 3 + j * 6) * 0.04, p[1] - t * len, p[2] - t * 0.1 - 0.05]; const v = V.rot(q); const sc = V.screen(v); pts.push([sc[0], sc[1], v[2]]); }
-          items.push({ z: root[2] - 0.1, paint: () => { inkStroke(ctx, scr(pts), unit * (44 + j * 20), j > 0.5 ? HAIR.m : HAIR.l, { head: 0.05, tail: 0.75 }); inkStroke(ctx, scr(pts).slice(1), unit * 1.2, HAIR.s, { head: 0.2, tail: 0.5 }); } });
+        const yA = 0.42, len = 2.15, U = 20;
+        const cols = []; for (let a0 = 80; a0 <= 280; a0 += 5) cols.push(a0 > 180 ? a0 - 360 : a0);
+        const tipU = (a) => { const t = (a + 400) / 8.5, f = t - Math.floor(t); return 0.8 + 0.2 * (1 - Math.abs(2 * f - 1)) * (0.55 + 0.45 * hash(Math.floor(t))); };
+        const at = (a, u, inward) => {
+          const base = H.surf(a, yA, 0.075), r = [Math.sin(a * R), 0, Math.cos(a * R)];
+          const out = 0.04 * u + 0.12 * smooth(0, 0.45, u) + 0.025 * Math.sin(u * 7 + a * 0.15) * u - inward;
+          const front = Math.abs(a) < 100 ? smooth(100, 80, Math.abs(a)) * 0.06 * u : 0; // locks by the face fall a little forward
+          return [base[0] + r[0] * out, yA - u * len, base[2] + r[2] * out + front];
+        };
+        for (const side of [1, -1]) {
+          const g = [];
+          for (let i = 0; i <= U; i++) {
+            const u = i / U, row = [];
+            for (const a of cols) {
+              const p = at(a, u, side > 0 ? 0 : 0.012), r = [Math.sin(a * R), 0, Math.cos(a * R)];
+              const n = norm([r[0] * side, (0.3 * (1 - u) + 0.08) * side, r[2] * side]);
+              const v = vert(p, n, { m: tipU(a) - u });
+              v.sh = side > 0 ? v.lam : v.lam * 0.4 - 0.25;
+              v.rim = side > 0 ? v.rim * 0.45 : 0;
+              v.spec = side > 0 && v.lam > 0 ? Math.exp(-(((u - 0.2 - 0.04 * Math.sin(a * 0.2)) / 0.04) ** 2)) * (0.35 + 0.65 * Math.max(0, Math.sin(a * 0.9))) : 0;
+              row.push(v);
+            }
+            g.push(row);
+          }
+          addMesh(g, () => side > 0 ? { l: HAIR.l, s: HAIR.m, d: HAIR.s, sheen: 'rgba(170,138,118,0.6)' } : { l: HAIR.m, s: HAIR.s, d: '#080505' }, { mask: true, line: 1.6, terminator: 0.12 });
+        }
+        // strands down the curtain
+        for (let c = 1; c < cols.length - 1; c += 2) {
+          const a = cols[c], j = hash(a * 3.1), um = tipU(a) - 0.04;
+          const pts = []; for (let k = 0; k <= 10; k++) pts.push(at(a + (j - 0.5) * 2, 0.08 + (um - 0.08) * k / 10, -0.004));
+          const sp = pts.map(q => { const v = V.rot(q), sc = V.screen(v); return [sc[0], sc[1], v[2]]; });
+          const mid = sp[5];
+          const nrm = V.rot(norm([Math.sin(a * R), 0.15, Math.cos(a * R)]))[2];
+          if (nrm < 0.08) continue;
+          items.push({ z: mid[2] + 0.004, paint: () => inkStroke(ctx, scr(sp), unit * (1.1 + j * 0.8), j > 0.6 ? rgba(HAIR.spec, 0.5) : rgba(HAIR.s, 0.7), { head: 0.3, tail: 0.5 }) });
         }
       }
+      // a braid: the hair drawn back, then plaited and laid over one shoulder
       if (spec.hair === 'braid') {
-        const p0 = H.surf(150, -0.3, 0.06);
-        for (let k = 0; k < 9; k++) {
-          const q = [p0[0] - 0.55 - k * 0.05, -0.3 - k * 0.18, p0[2] + 0.45 + k * 0.05];
-          const v = V.rot(q), sc = V.screen(v);
-          items.push({ z: v[2], paint: () => { ctx.fillStyle = k % 2 ? HAIR.m : HAIR.l; ctx.strokeStyle = HAIR.s; ctx.lineWidth = unit * 1.3; ctx.beginPath(); ctx.ellipse(sc[0], sc[1], unit * (11 - k * 0.6), unit * 9, 0.3, 0, 7); ctx.fill(); ctx.stroke(); } });
+        const st = H.surf(-104, -0.05, 0.08);
+        const N = 13, segs = [];
+        for (let k = 0; k <= N; k++) {
+          const t = k / N;
+          const q = [lerp(st[0], -0.58, smooth(0, 0.5, t)) + 0.04 * Math.sin(t * 3), lerp(-0.05, -2.25, t), lerp(st[2], 0.5, smooth(0, 0.42, t))];
+          const v = V.rot(q), sc = V.screen(v); segs.push([sc[0], sc[1], v[2]]);
         }
+        for (let k = 0; k < N; k++) {
+          const a = segs[k], b = segs[k + 1], w = unit * (15 - k * 0.55);
+          const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          for (const side of [-1, 1]) items.push({ z: Math.max(a[2], b[2]) + 0.02 + (k % 2 ? 0.001 : 0), paint: () => {
+            ctx.save(); ctx.translate((a[0] + b[0]) / 2 + Math.cos(ang + Math.PI / 2) * side * w * 0.28, (a[1] + b[1]) / 2 + Math.sin(ang + Math.PI / 2) * side * w * 0.28); ctx.rotate(ang + side * 0.55);
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.85;
+            ctx.beginPath(); ctx.ellipse(0, 0, len, w * 0.42, 0, 0, 7);
+            const gg = ctx.createLinearGradient(0, -w * 0.4, 0, w * 0.4); gg.addColorStop(0, HAIR.l); gg.addColorStop(0.6, HAIR.m); gg.addColorStop(1, HAIR.s);
+            ctx.fillStyle = gg; ctx.fill(); ctx.strokeStyle = HAIR.s; ctx.lineWidth = unit * 1.3; ctx.stroke();
+            ctx.strokeStyle = rgba(HAIR.spec, 0.45); ctx.lineWidth = unit * 0.9; ctx.beginPath(); ctx.moveTo(-len * 0.6, -w * 0.12); ctx.lineTo(len * 0.5, -w * 0.18); ctx.stroke();
+            ctx.restore();
+          } });
+        }
+        const tie = segs[N - 1], tail = segs[N];
+        items.push({ z: tie[2] + 0.05, paint: () => {
+          ctx.fillStyle = GOLD[1]; ctx.beginPath(); ctx.ellipse(tie[0], tie[1], unit * 7, unit * 4, 0.2, 0, 7); ctx.fill(); ctx.strokeStyle = GOLD[2]; ctx.lineWidth = unit; ctx.stroke();
+          for (let f = -3; f <= 3; f++) inkStroke(ctx, [[tie[0] + f * unit * 1.6, tie[1] + unit * 3], [tail[0] + f * unit * 2.8, tail[1] + unit * 14]], unit * 2.4, f % 2 ? HAIR.m : HAIR.l, { head: 0.1, tail: 0.8 });
+        } });
       }
     }
     if (spec.hair === 'topknot') {
