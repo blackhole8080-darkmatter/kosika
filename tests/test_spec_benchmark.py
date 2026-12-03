@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -221,6 +222,24 @@ class CommandSolverTests(unittest.TestCase):
         result = run_task(task, command_solver(command, "GUIDE TEXT"))
         self.assertTrue(result.first_try, result.attempts[0].verdict.feedback)
         self.assertEqual(result.attempts[0].source, reference(task.id))
+
+    def test_a_script_named_relative_to_the_current_folder_still_runs(self) -> None:
+        task = task_named("01_greeting")
+        answer = Path(self.directory.name) / "answer.kos"
+        answer.write_text(reference(task.id), encoding="utf-8")
+        self.command(
+            "import pathlib, sys\n"
+            "sys.stdin.read()\n"
+            f"print(pathlib.Path({str(answer)!r}).read_text(encoding='utf-8'))\n"
+        )
+        started = Path.cwd()
+        os.chdir(self.directory.name)
+        try:
+            solver = command_solver([sys.executable, "author.py", ""], "g")
+        finally:
+            os.chdir(started)
+        result = run_task(task, solver)
+        self.assertTrue(result.first_try, result.attempts[0].verdict.feedback)
 
     def test_a_failing_command_is_a_solver_failure(self) -> None:
         command = self.command("import sys\nsys.exit('boom')\n")
