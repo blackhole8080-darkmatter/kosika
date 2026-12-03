@@ -18,10 +18,15 @@
 // Every public name starts with pp_ or Pp, because all Kosika modules share one
 // namespace. Parts must be listed parents first.
 //
+// Every pose stands on the ground: pp_grounded lifts or lowers the figure so
+// its lowest point touches the ground line, 48 units below the hips. The look
+// checks (pp_look_problems) catch a front arm drawn over the face and a pose
+// that does not fit its picture.
+//
 // Honest limits: flat shapes and ink edges, not drawn art. There is no weapon
 // part: the guard and swings show the weapon arm only.
 
-export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip]
+export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems]
 
 record PpPart { name: Text parent: Text pivot: Number[] at: Number[] size: Number[] layer: Number shape: Text hue: Text }
 record PpPuppet { name: Text parts: PpPart[] }
@@ -76,8 +81,8 @@ fn pp_pose(name: Text) -> PpPose {
     return {name: name, angles: [pp_a("torso", -8), pp_a("head", 6), pp_a("upper_arm_r", 85), pp_a("fore_arm_r", 55), pp_a("hand_r", 10), pp_a("upper_arm_l", 40), pp_a("fore_arm_l", 115), pp_a("thigh_l", 28), pp_a("shin_l", -35), pp_a("thigh_r", -22), pp_a("shin_r", -28)]}
   }
   if name == "swing_up" {
-    // wound up: the arm high over and back, the chest opened, weight on the back foot
-    return {name: name, angles: [pp_a("torso", 14), pp_a("neck", 6), pp_a("head", 8), pp_a("upper_arm_r", 165), pp_a("fore_arm_r", 35), pp_a("hand_r", -15), pp_a("upper_arm_l", 55), pp_a("fore_arm_l", 70), pp_a("thigh_l", 20), pp_a("shin_l", -25), pp_a("thigh_r", -18), pp_a("shin_r", -22)]}
+    // wound up: the arm raised high above the head, clear of the face, the chest opened, weight on the back foot
+    return {name: name, angles: [pp_a("torso", 14), pp_a("neck", 6), pp_a("head", 8), pp_a("upper_arm_r", 130), pp_a("fore_arm_r", 25), pp_a("hand_r", -15), pp_a("upper_arm_l", 55), pp_a("fore_arm_l", 70), pp_a("thigh_l", 20), pp_a("shin_l", -25), pp_a("thigh_r", -18), pp_a("shin_r", -22)]}
   }
   if name == "swing_down" {
     // the cut: the body folded forward, the arm thrown down and ahead, the front knee bent
@@ -88,8 +93,8 @@ fn pp_pose(name: Text) -> PpPose {
     return {name: name, angles: [pp_a("hips", 8), pp_a("torso", 22), pp_a("neck", 14), pp_a("head", 18), pp_a("upper_arm_r", -55), pp_a("fore_arm_r", 40), pp_a("upper_arm_l", -70), pp_a("fore_arm_l", 30), pp_a("thigh_l", -10), pp_a("shin_l", -20), pp_a("thigh_r", 18), pp_a("shin_r", -45)]}
   }
   if name == "fall" {
-    // on the way down: the whole body tipped over backward, knees up, arms out
-    return {name: name, angles: [pp_a("hips", 82), pp_a("torso", 8), pp_a("head", 14), pp_a("upper_arm_r", 125), pp_a("fore_arm_r", 25), pp_a("upper_arm_l", 100), pp_a("fore_arm_l", 35), pp_a("thigh_l", -20), pp_a("shin_l", -55), pp_a("thigh_r", 15), pp_a("shin_r", -75)]}
+    // down: flat on the back on the ground, head lifted, one knee up, arms thrown out
+    return {name: name, angles: [pp_a("hips", 90), pp_a("torso", 0), pp_a("neck", -20), pp_a("head", -10), pp_a("upper_arm_r", 60), pp_a("fore_arm_r", 30), pp_a("upper_arm_l", 120), pp_a("fore_arm_l", 20), pp_a("thigh_l", 5), pp_a("shin_l", -5), pp_a("thigh_r", 40), pp_a("shin_r", -85)]}
   }
   return {name: name, angles: []}
 }
@@ -266,7 +271,11 @@ fn pp_clip_problems(puppet: PpPuppet, clip: PpClip) -> Text[] {
 }
 
 fn pp_problems(puppet: PpPuppet, clip: PpClip) -> Text[] {
-  return pp_puppet_problems(puppet).concat(pp_clip_problems(puppet, clip))
+  var out = pp_puppet_problems(puppet).concat(pp_clip_problems(puppet, clip))
+  if out.is_empty() {
+    for key in clip.keys { out = out.concat(pp_look_problems(puppet, pp_pose(key.pose))) }
+  }
+  return out
 }
 
 // The same, and the clip must be at least as long as its last key.
@@ -276,6 +285,101 @@ fn pp_problems_for(puppet: PpPuppet, clip: PpClip, seconds: Number) -> Text[] {
     let last = clip.keys[clip.keys.length() - 1].t
     if seconds < last { out = out.append(f"the clip is {seconds} s long but its last key is at {last} s") }
   }
+  return out
+}
+
+// ------------------------------------------------------------------ ground and look
+
+fn pp_ground() -> Number { return -48 }
+
+fn pp_part_of(puppet: PpPuppet, name: Text) -> PpPart {
+  return (for p in puppet.parts where p.name == name { p })[0]
+}
+
+// The four corners of every placed part's shape, as x, y, x, y, ...
+fn pp_corners(puppet: PpPuppet, placed: PpPlaced[]) -> Number[] {
+  var out: Number[] = []
+  for q in placed {
+    let p = pp_part_of(puppet, q.part)
+    let c = q.deg.cos()
+    let sn = q.deg.sin()
+    for k in 0 until 4 {
+      let lx = p.at[0] + (if k == 0 or k == 3 { -1 } else { 1 }) * p.size[0] / 2
+      let ly = p.at[1] + (if k < 2 { -1 } else { 1 }) * p.size[1] / 2
+      out = out.concat([q.x + lx * c - ly * sn, q.y + lx * sn + ly * c])
+    }
+  }
+  return out
+}
+
+// [left, bottom, right, top] around every part.
+fn pp_box_of(puppet: PpPuppet, placed: PpPlaced[]) -> Number[] {
+  let c = pp_corners(puppet, placed)
+  var b: Number[] = [100000, 100000, -100000, -100000]
+  for i in 0 until c.length() / 2 {
+    b = [b[0].min(c[i * 2]), b[1].min(c[i * 2 + 1]), b[2].max(c[i * 2]), b[3].max(c[i * 2 + 1])]
+  }
+  return b
+}
+
+fn pp_box(puppet: PpPuppet, pose: PpPose) -> Number[] {
+  return pp_box_of(puppet, pp_place(puppet, pose))
+}
+
+// The pose placed so its lowest point touches the ground line.
+fn pp_grounded(puppet: PpPuppet, pose: PpPose) -> PpPlaced[] {
+  let placed = pp_place(puppet, pose)
+  let lift = pp_ground() - pp_box_of(puppet, placed)[1]
+  return for q in placed { {part: q.part, x: q.x, y: q.y + lift, deg: q.deg, layer: q.layer} }
+}
+
+// The middle of a part's shape and its long half-axis, in the world.
+fn pp_axis(puppet: PpPuppet, q: PpPlaced) -> Number[] {
+  let p = pp_part_of(puppet, q.part)
+  let c = q.deg.cos()
+  let sn = q.deg.sin()
+  let mx = q.x + p.at[0] * c - p.at[1] * sn
+  let my = q.y + p.at[0] * sn + p.at[1] * c
+  let half = (p.size[1] - p.size[0]).max(0) / 2
+  return [mx, my, -sn * half, c * half, p.size[0] / 2]
+}
+
+// How far point (px, py) is from the segment through (mx, my) +- (dx, dy).
+fn pp_seg_dist(px: Number, py: Number, a: Number[]) -> Number {
+  let len2 = a[2] * a[2] + a[3] * a[3]
+  let t = if len2 <= 0 { 0 } else { (((px - a[0]) * a[2] + (py - a[1]) * a[3]) / len2).max(-1).min(1) }
+  let x = a[0] + a[2] * t - px
+  let y = a[1] + a[3] * t - py
+  return (x * x + y * y).sqrt()
+}
+
+// A part drawn in front of the head that lies across the face hides it.
+fn pp_look_problems(puppet: PpPuppet, pose: PpPose) -> Text[] {
+  var out: Text[] = []
+  if not pp_has(puppet, "head") { return out }
+  let placed = pp_place(puppet, pose)
+  let h = (for q in placed where q.part == "head" { q })[0]
+  let hp = pp_part_of(puppet, "head")
+  let ha = pp_axis(puppet, h)
+  let rad = hp.size[0].min(hp.size[1]) / 2
+  for q in placed {
+    if q.layer > h.layer {
+      let a = pp_axis(puppet, q)
+      if pp_seg_dist(ha[0], ha[1], a) < a[4] + rad + 1 {
+        out = out.append(f"in {pose.name}, the {q.part} is drawn across the face")
+      }
+    }
+  }
+  return out
+}
+
+// Does the grounded pose fit a picture width x height drawn as pp_svg draws it?
+fn pp_frame_problems(puppet: PpPuppet, pose: PpPose, width: Number, height: Number) -> Text[] {
+  var out: Text[] = []
+  let b = pp_box_of(puppet, pp_grounded(puppet, pose))
+  let s = width.min(height) / 125
+  if (b[2] - b[0]) * s > width - 8 { out = out.append(f"in {pose.name}, the figure is {pp_n((b[2] - b[0]) * s)} wide and does not fit the {width} wide picture") }
+  if (b[3] - pp_ground()) * s > height * 0.55 + 48 * s - 4 { out = out.append(f"in {pose.name}, the figure reaches above the top of the picture") }
   return out
 }
 
@@ -297,9 +401,10 @@ fn pp_shape(p: PpPart) -> Text {
 
 // One SVG: every part as its shape at its placed position, in layer order, inked.
 fn pp_svg(puppet: PpPuppet, pose: PpPose, width: Number, height: Number) -> Text {
-  let placed = pp_place(puppet, pose)
+  let placed = pp_grounded(puppet, pose)
   let s = width.min(height) / 125
-  let ox = width / 2
+  let bx = pp_box_of(puppet, placed)
+  let ox = width / 2 - (bx[0] + bx[2]) / 2 * s
   let oy = height * 0.55
   var o = f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\"><line x1=\"0\" y1=\"{pp_n(oy + 48 * s)}\" x2=\"{width}\" y2=\"{pp_n(oy + 48 * s)}\" stroke=\"#3a3f55\" stroke-width=\"1\"/>"
   var order = placed
@@ -459,6 +564,34 @@ test "the picture has one shape per part and is inked" {
   expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).split("<g data-part").length() == 15
   expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).contains("data-part=\"head\"")
   expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).contains("#0d0a14")
+}
+
+fn pp_look_all() -> Text[] {
+  var out: Text[] = []
+  for n in pp_poses() { out = out.concat(pp_look_problems(pp_standard(), pp_pose(n))).concat(pp_frame_problems(pp_standard(), pp_pose(n), 220, 260)) }
+  return out
+}
+
+fn pp_low(name: Text) -> Number {
+  return pp_box_of(pp_standard(), pp_grounded(pp_standard(), pp_pose(name)))[1]
+}
+
+test "every pose stands on the ground line, even lying down" {
+  expect (pp_low("idle") - pp_ground()).abs() < 0.001
+  expect (pp_low("fall") - pp_ground()).abs() < 0.001
+  expect (pp_low("swing_down") - pp_ground()).abs() < 0.001
+}
+
+test "no pose draws an arm across the face or spills out of its picture" {
+  expect pp_look_all() == []
+}
+
+test "the old wind-up, arm straight up past the head, is caught" {
+  expect pp_look_problems(pp_standard(), {name: "old", angles: [pp_a("torso", 14), pp_a("neck", 6), pp_a("head", 8), pp_a("upper_arm_r", 165), pp_a("fore_arm_r", 35)]})[0] == "in old, the upper_arm_r is drawn across the face"
+}
+
+test "a figure too wide for its picture is caught" {
+  expect pp_frame_problems(pp_with_part(pp_part("spear", "hand_r", [0, -4], [0, -70], [2, 140], 15, "box", "#cccccc")), {name: "reach", angles: [pp_a("upper_arm_r", 90)]}, 220, 260)[0] == "in reach, the figure is 321.20 wide and does not fit the 220 wide picture"
 }
 
 test "the sheet names all six poses" {
