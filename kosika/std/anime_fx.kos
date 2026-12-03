@@ -31,7 +31,7 @@
 // sound_word uses the browser's own bold sans font for the letters, with a drawn
 // burst and ink outline around them.
 
-export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_layer_svg, afx_problems_in, afx_sheet_page]
+export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_layer_svg, afx_problems_in, afx_sheet_page, afx_colour, afx_hue, afx_is_ribbon, afx_n]
 
 record AfxElement { kind: Text x: Number y: Number size: Number angle: Number hue: Text t0: Number t1: Number }
 
