@@ -41,8 +41,20 @@ fn afx_kinds() -> Text[] {
   return ["slash", "water_ribbon", "flame_ribbon", "lightning", "impact_frame", "speed_lines", "smear", "sparks", "embers", "dust_puff", "shockwave_ring", "glow", "halftone", "colour_offset", "sound_word"]
 }
 
+// Each kind starts in its own colour, so water reads as water and fire as fire.
+fn afx_hue(kind: Text) -> Text {
+  if kind == "water_ribbon" { return "#3fb8ff" }
+  if kind == "lightning" { return "#8f7bff" }
+  if kind == "slash" { return "#35d6ff" }
+  if kind == "glow" { return "#ff5ec8" }
+  if kind == "smear" { return "#ffd166" }
+  if kind == "speed_lines" { return "#ffffff" }
+  if kind == "dust_puff" { return "#d8bfa0" }
+  return "#ff8a3d"
+}
+
 fn afx_el(kind: Text, x: Number, y: Number, size: Number, t0: Number, t1: Number) -> AfxElement {
-  return {kind: kind, x: x, y: y, size: size, angle: 0, hue: "#ff8a3d", t0: t0, t1: t1}
+  return {kind: kind, x: x, y: y, size: size, angle: 0, hue: afx_hue(kind), t0: t0, t1: t1}
 }
 
 fn afx_one(kind: Text, x: Number, y: Number, size: Number, t0: Number, t1: Number) -> AfxElement[] {
@@ -653,6 +665,8 @@ test "slash, lightning and smear each draw something" {
 
 test "both ribbons draw one band through their path" {
   expect afx_draw(afx_demo("water_ribbon")).length() > 800
+  expect afx_el("water_ribbon", 0, 0, 10, 0, 1).hue == "#3fb8ff"
+  expect afx_el("flame_ribbon", 0, 0, 10, 0, 1).hue == "#ff8a3d"
   expect afx_draw(afx_demo("flame_ribbon")).length() > 800
   expect afx_draw(afx_demo("water_ribbon")).contains("afxb2")
 }
