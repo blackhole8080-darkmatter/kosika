@@ -213,7 +213,8 @@
   function through(a, m, b, n) { return quad(a, [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2], b, n); }
 
   // ---------- one portrait ----------
-  function draw(ctx, spec, box) {
+  // hooks.under(ctx, box): paint between the backdrop and the figure (glows, rings behind the head).
+  function draw(ctx, spec, box, hooks = {}) {
     const L = LIGHTS[spec.light] || LIGHTS.dusk;
     const sk0 = SKIN[spec.skin] || SKIN.brown;
     const skin = { ...sk0, s: mix(sk0.s, L.amb, 0.22), d: mix(sk0.d, L.amb, 0.3) };
@@ -236,6 +237,7 @@
       ctx.fillStyle = rgba(L.rimC, 0.12 + hash(i * 11) * 0.3); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     }
 
+    if (hooks.under) { ctx.save(); hooks.under(ctx, box); ctx.restore(); }
     const items = []; // {z, paint()}
     const keyHead = norm(V.unrot(key));
     function vert(p, n, extra = {}) {
