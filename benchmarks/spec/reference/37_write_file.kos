@@ -1,0 +1,21 @@
+record Note { path: Text text: Text }
+record FileWrite { path: Text text: Text }
+record Written { bytes: Number }
+
+tool save_note {
+  source system "files"
+  operation: "write"
+  access: execute
+  input: FileWrite
+  output: Written
+}
+
+agent scribe {
+  can: [save_note]
+  cannot: [shell]
+}
+
+workflow main(note: Note) -> Written {
+  written = execute scribe.save_note(path: note.path, text: note.text)
+  require approval
+}

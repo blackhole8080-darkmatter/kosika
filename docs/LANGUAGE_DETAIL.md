@@ -10,7 +10,7 @@ The comparison with Python, the benchmark and the spec-eval stay in the README.
 ## Can a model write Kosika?
 
 [AGENT_GUIDE.md](../AGENT_GUIDE.md) is the language guide written for AI authors.
-`spec-eval` measures whether a model can write whole programs from it: 20
+`spec-eval` measures whether a model can write whole programs from it: 40
 plain-language specs in `benchmarks/spec`, each judged by Kosika itself (the
 checker, required declarations, and an exact result from a fixture-backed run).
 

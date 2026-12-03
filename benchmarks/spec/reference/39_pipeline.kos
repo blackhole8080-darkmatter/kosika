@@ -1,0 +1,24 @@
+record Order { id: Text amount: Number country: Text }
+record Orders { orders: Order[] }
+record Taxed { id: Text total: Number }
+record Invoice { lines: Taxed[] grand_total: Number }
+
+fn positive(orders: Orders) -> Orders {
+  return {orders: for o in orders.orders where o.amount > 0 { o }}
+}
+
+fn taxed(orders: Orders) -> Invoice {
+  let lines: Taxed[] = for o in orders.orders {
+    {id: o.id, total: (o.amount * (if o.country == "IN" { 1.18 } else { 1 }) * 100).round() / 100}
+  }
+  return {lines: lines, grand_total: lines.sum_by(field: "total")}
+}
+
+workflow tax(orders: Orders) -> Invoice {
+  invoice = taxed(orders)
+}
+
+workflow main(orders: Orders) -> Invoice {
+  kept = positive(orders)
+  invoice = call tax(orders: kept)
+}

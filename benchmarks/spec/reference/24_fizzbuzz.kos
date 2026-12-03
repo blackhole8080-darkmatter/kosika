@@ -1,0 +1,16 @@
+record Limit { n: Number }
+record Lines { lines: Text[] }
+
+fn say(i: Number) -> Text {
+  return if i % 15 == 0 { "FizzBuzz" } else if i % 3 == 0 { "Fizz" } else if i % 5 == 0 { "Buzz" } else { i.to_text() }
+}
+
+fn lines(limit: Limit) -> Lines {
+  var out: Text[] = []
+  for i in 1 to limit.n { out = out.append(item: say(i: i)) }
+  return {lines: out}
+}
+
+workflow main(limit: Limit) -> Lines {
+  result = lines(limit)
+}

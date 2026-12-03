@@ -1,0 +1,27 @@
+record Csv { text: Text }
+record Row { name: Text age: Number }
+record Table { rows: Row[] skipped: Number }
+
+fn parse(csv: Csv) -> Table {
+  let lines: Text[] = csv.text.split(separator: "\n")
+  var rows: Row[] = []
+  var skipped = 0
+  for i in 1 until lines.length() {
+    let parts: Text[] = lines[i].split(separator: ",")
+    if parts.length() != 2 {
+      skipped += 1
+      continue
+    }
+    let age: Number? = parts[1].trim().to_number()
+    if not age.exists() {
+      skipped += 1
+      continue
+    }
+    rows = rows.append(item: {name: parts[0].trim(), age: age})
+  }
+  return {rows: rows, skipped: skipped}
+}
+
+workflow main(csv: Csv) -> Table {
+  result = parse(csv)
+}

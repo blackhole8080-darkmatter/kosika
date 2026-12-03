@@ -1,0 +1,15 @@
+record Temp { celsius: Number }
+record Label { text: Text }
+
+fn describe(temp: Temp) -> Label {
+  return {text: if temp.celsius < 0 { "freezing" } else if temp.celsius < 15 { "cold" } else if temp.celsius < 30 { "warm" } else { "hot" }}
+}
+
+test "describe edges" {
+  expect describe(temp: {celsius: 0}).text == "cold"
+  expect describe(temp: {celsius: 30}).text == "hot"
+}
+
+workflow main(temp: Temp) -> Label {
+  label = describe(temp)
+}

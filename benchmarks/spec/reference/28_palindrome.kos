@@ -1,0 +1,21 @@
+record Phrase { text: Text }
+record Check { clean: Text palindrome: Bool }
+
+fn check(phrase: Phrase) -> Check {
+  let letters: Text = "abcdefghijklmnopqrstuvwxyz"
+  let lower: Text = phrase.text.lower()
+  var clean = ""
+  var backwards = ""
+  for i in 0 until lower.length() {
+    let c: Text = lower.slice(start: i, end: i + 1)
+    if letters.contains(part: c) {
+      clean = clean + c
+      backwards = c + backwards
+    }
+  }
+  return {clean: clean, palindrome: clean == backwards}
+}
+
+workflow main(phrase: Phrase) -> Check {
+  result = check(phrase)
+}

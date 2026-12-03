@@ -1,0 +1,14 @@
+record Email { text: Text }
+record Route { queue: Text urgent: Bool }
+
+model assistant
+
+fn route(label: Choice, urgent: Decision) -> Route {
+  return {queue: label.label, urgent: urgent.answer}
+}
+
+workflow main(email: Email) -> Route {
+  label = classify email.text into ["billing", "bug", "other"]
+  urgent = decide "Is this urgent?" given email.text
+  result = route(label, urgent)
+}

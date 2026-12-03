@@ -1,0 +1,17 @@
+record Document { text: Text }
+record Counts { words: Number longest: Text }
+
+fn count(document: Document) -> Counts {
+  var words = 0
+  var longest = ""
+  for word in document.text.split(separator: " ") {
+    if word.length() == 0 { continue }
+    words += 1
+    if word.length() > longest.length() { longest = word }
+  }
+  return {words: words, longest: longest}
+}
+
+workflow main(document: Document) -> Counts {
+  counts = count(document)
+}

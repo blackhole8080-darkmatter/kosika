@@ -1,0 +1,15 @@
+record Review { text: Text }
+record Sentiment { label: Text }
+
+model judge {
+  input: Review
+  output: Sentiment
+}
+
+fn keyword_sentiment(review: Review) -> Sentiment {
+  return {label: if review.text.lower().contains(part: "good") { "positive" } else { "negative" }}
+}
+
+workflow main(review: Review) -> Sentiment {
+  sentiment = use_model judge(text: review.text) otherwise keyword_sentiment(review)
+}

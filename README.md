@@ -167,7 +167,7 @@ python ../kosika-agents/benchmarks/researcher/run.py --model qwen2.5:7b --embed-
 ```
 
 `spec-eval` asks whether a model can write Kosika from
-[AGENT_GUIDE.md](AGENT_GUIDE.md) alone: 20 specs, each judged by the checker, its
+[AGENT_GUIDE.md](AGENT_GUIDE.md) alone: 40 specs (20 short, 20 project-sized), each judged by the checker, its
 required declarations and an exact fixture-backed result.
 
 ```text

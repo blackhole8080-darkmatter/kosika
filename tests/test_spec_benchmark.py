@@ -50,12 +50,14 @@ def reference(task_id: str) -> str:
 class ReferenceTests(unittest.TestCase):
     def test_every_task_has_a_reference_that_passes_first_try(self) -> None:
         tasks = load_tasks(TASKS)
-        self.assertEqual(len(tasks), 20)
+        self.assertEqual(len(tasks), 40)
         payload = run_benchmark(tasks, reference_solver(REFERENCES))
         self.assertEqual(payload["schema"], SPEC_REPORT_SCHEMA)
-        self.assertEqual(payload["passed_first_try"], 20, to_text(payload))
+        self.assertEqual(payload["passed_first_try"], 40, to_text(payload))
         self.assertEqual(payload["failure_codes"], {})
-        self.assertEqual(sorted(payload["levels"]), ["agent", "basic", "model", "tool"])
+        self.assertEqual(
+            sorted(payload["levels"]), ["agent", "basic", "model", "project", "tool"]
+        )
 
     def test_guide_examples_that_are_whole_programs_check(self) -> None:
         guide = GUIDE.read_text(encoding="utf-8")
