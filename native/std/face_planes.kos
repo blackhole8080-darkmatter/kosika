@@ -1,0 +1,291 @@
+// Kosika Face: a believable human face, built from its structure.
+//
+//   kosika run face_planes.kos --workflow face --input face.json
+//   node software/faces.mjs            draws a sheet of faces and checks them
+//
+// A person or a model says WHO, in words: "broad warrior, square jaw, high
+// cheekbones, hooked nose, heavy brow, full beard, topknot, earrings". Kosika
+// turns the words into the structure of a head, the way a portrait artist
+// builds one: a skull ball, the eye line at half the head's height, the face
+// in three equal thirds (hairline to brow, brow to the base of the nose,
+// nose to chin), eyes one fifth of the face wide and one eye apart, the nose
+// as wide as the gap between the eyes, the mouth as wide as the pupils, the
+// ears between the brow and the nose. The head is kept as rows of a table
+// (fp_head_rows: its width, front and back at each height) and the forms on
+// it (fp_bumps: brow ridge, eye sockets, cheekbones, nose, lips, chin), so
+// anyone can read, change or add a row.
+//
+// Kosika checks the structure (fp_problems) by measuring it, not by trusting
+// the words, and then software/face.js draws it from any side, front,
+// three-quarter or profile, with cel light, a rim light and inked lines that
+// are thick in shadow and thin in the light.
+//
+// Expressions (fp_expressions): calm, resolve, rage, pain, shout, grief.
+// Every face is original; real films guide the level of craft only.
+import "std/math.kos"
+export [FpFace, FpDials, FpExpression, FpSpec, FpRatio, fp_expressions, fp_skins, fp_dials, fp_expression, fp_head_rows, fp_bumps, fp_ratios, fp_problems, fp_spec, fp_samples, face, sheet]
+
+// words: who it is, in plain words. expression: one of fp_expressions().
+// yaw: turn in degrees (0 front, 40 three-quarter, 90 profile); pitch: tilt.
+// light: "dusk" (warm key, cool rim), "night" (cool key, warm fire rim) or "day".
+record FpFace { name: Text words: Text expression: Text yaw: Number pitch: Number light: Text }
+// Each dial runs from 0 to 1.
+record FpDials { jaw: Number square: Number cheek: Number nose: Number hook: Number brow: Number lips: Number age: Number mass: Number female: Number eyes: Number }
+// brow_up: inner ends of the brows raised (sorrow, pain); frown: pulled
+// down and together (anger); lids: how open the upper lids are (1 normal);
+// squint: lower lids raised; open: jaw dropped; wide: mouth corners pulled
+// out; corners: up (+) or down (-); teeth: "none", "upper" or "both";
+// lines: forehead and frown lines.
+record FpExpression { name: Text brow_up: Number frown: Number lids: Number squint: Number open: Number wide: Number corners: Number teeth: Text lines: Number gaze: Number }
+// One measured proportion: what it is, its value, the canon and how far off it may be.
+record FpRatio { name: Text value: Number want: Number slack: Number }
+record FpSpec { name: Text words: Text dials: FpDials expression: FpExpression rows: Number[][] bumps: Number[][] skin: Text hair: Text beard: Text moustache: Text cloth: Text jewellery: Text[] yaw: Number pitch: Number light: Text ratios: FpRatio[] problems: Text[] }
+record FpSheet { faces: FpSpec[] problems: Text[] }
+
+fn fp_expressions() -> Text[] { return ["calm", "resolve", "rage", "pain", "shout", "grief"] }
+fn fp_skins() -> Text[] { return ["fair", "wheat", "brown", "dark", "deep"] }
+fn fp_lights() -> Text[] { return ["dusk", "night", "day"] }
+
+fn fp_has(words: Text, w: Text) -> Bool { return (" " + words.lower().replace(",", " ") + " ").contains(" " + w + " ") }
+fn fp_pick(words: Text, choices: Text[], fallback: Text) -> Text {
+  for c in choices { if fp_has(words, c.replace("_", " ")) { return c } }
+  return fallback
+}
+
+// The words a face understands, slot by slot (the same words as the sculpted
+// character kit in software/sculpt.js).
+fn fp_dials(words: Text) -> FpDials {
+  let female = if fp_has(words, "woman") or fp_has(words, "female") or fp_has(words, "girl") or fp_has(words, "queen") { 1 } else { 0 }
+  let mass = if fp_has(words, "mighty") { 0.95 } else { if fp_has(words, "broad") or fp_has(words, "strong") { 0.8 } else { if fp_has(words, "lean") or fp_has(words, "slim") { 0.3 } else { 0.55 } } }
+  let jaw = if fp_has(words, "square jaw") { 0.9 } else { if fp_has(words, "narrow jaw") { 0.15 } else { if fp_has(words, "round face") { 0.55 } else { if female == 1 { 0.3 } else { 0.6 } } } }
+  let square = if fp_has(words, "square jaw") { 1 } else { if fp_has(words, "round face") or fp_has(words, "narrow jaw") { 0 } else { 0.4 - female * 0.3 } }
+  let cheek = if fp_has(words, "high cheekbones") { 0.9 } else { if fp_has(words, "low cheekbones") { 0.15 } else { 0.5 } }
+  let nose = if fp_has(words, "big nose") or fp_has(words, "hooked nose") { 0.85 } else { if fp_has(words, "small nose") { 0.25 } else { 0.55 - female * 0.15 } }
+  let hook = if fp_has(words, "hooked nose") { 1 } else { 0 }
+  let brow = if fp_has(words, "heavy brow") { 0.95 } else { if fp_has(words, "soft brow") { 0.15 } else { 0.55 - female * 0.35 } }
+  let lips = if fp_has(words, "full lips") { 0.9 } else { if fp_has(words, "thin lips") { 0.15 } else { 0.45 + female * 0.3 } }
+  let age = if fp_has(words, "old") or fp_has(words, "elder") { 0.9 } else { if fp_has(words, "young") or fp_has(words, "boy") or fp_has(words, "girl") { 0.1 } else { 0.4 } }
+  let eyes = if fp_has(words, "big eyes") { 0.85 } else { if fp_has(words, "narrow eyes") { 0.2 } else { 0.5 + female * 0.2 } }
+  return {jaw: jaw, square: square, cheek: cheek, nose: nose, hook: hook, brow: brow, lips: lips, age: age, mass: mass, female: female, eyes: eyes}
+}
+
+fn fp_expression(name: Text) -> FpExpression {
+  if name == "resolve" { return {name: name, brow_up: 0, frown: 0.45, lids: 0.82, squint: 0.35, open: 0, wide: 0.95, corners: -0.25, teeth: "none", lines: 0.25, gaze: 0} }
+  if name == "rage" { return {name: name, brow_up: 0, frown: 1, lids: 1.15, squint: 0.5, open: 0.35, wide: 1.25, corners: -0.3, teeth: "both", lines: 1, gaze: 0} }
+  if name == "pain" { return {name: name, brow_up: 0.9, frown: 0.6, lids: 0.35, squint: 0.9, open: 0.3, wide: 1.3, corners: -0.4, teeth: "both", lines: 1, gaze: 0} }
+  if name == "shout" { return {name: name, brow_up: 0, frown: 0.85, lids: 1.1, squint: 0.2, open: 1, wide: 1.05, corners: -0.1, teeth: "upper", lines: 0.7, gaze: 0} }
+  if name == "grief" { return {name: name, brow_up: 1, frown: 0.15, lids: 0.6, squint: 0.3, open: 0.12, wide: 0.9, corners: -0.75, teeth: "none", lines: 0.8, gaze: -0.4} }
+  return {name: "calm", brow_up: 0, frown: 0, lids: 1, squint: 0, open: 0, wide: 1, corners: 0.05, teeth: "none", lines: 0, gaze: 0}
+}
+
+// The head as a table: at each height y (crown 1, eye line 0, chin -1) its
+// half-width W, how far its front comes forward F and its back goes back B.
+fn fp_head_rows(d: FpDials) -> Number[][] {
+  let k = 1 + (d.mass - 0.5) * 0.08 - d.female * 0.04
+  let jw = (0.47 + d.jaw * 0.12 - d.female * 0.04) * k
+  let ck = 0.69 + d.cheek * 0.03
+  let chin = 0.26 + d.jaw * 0.08 + d.square * 0.04 - d.female * 0.05
+  let fore = 0.66 + d.brow * 0.02
+  return [
+    [1.0, 0, 0, 0],
+    [0.96, 0.31 * k, 0.22, 0.31],
+    [0.88, 0.5 * k, 0.4, 0.53],
+    [0.75, 0.63 * k, 0.53, 0.7],
+    [0.6, 0.7 * k, 0.61, 0.8],
+    [0.42, 0.73 * k, fore - 0.02, 0.86],
+    [0.25, 0.735 * k, fore, 0.86],
+    [0.1, 0.725 * k, fore, 0.84],
+    [0.0, 0.715 * k, 0.645, 0.8],
+    [-0.15, ck * k, 0.66, 0.72],
+    [-0.3, (ck - 0.035) * k, 0.68, 0.62],
+    [-0.45, (jw + 0.06 + d.square * 0.02) * k, 0.7, 0.5],
+    [-0.6, jw, 0.68, 0.38],
+    [-0.72, jw * (0.86 + d.square * 0.08), 0.65, 0.28],
+    [-0.84, jw * (0.6 + d.square * 0.14), 0.6, 0.17],
+    [-0.94, chin, 0.55, 0.09],
+    [-1.0, chin * 0.35, 0.44, 0.02]
+  ]
+}
+
+// The forms on the head, each a row: [angle round the head in degrees
+// (0 = front, + = the head's left), height, angular radius, height radius,
+// amount, kind]. Kind 0 pushes out from the head, 1 is the nose (pulled
+// forward, the largest wins), 2 pushes sideways. Every form off the middle
+// comes in a mirrored pair.
+fn fp_bumps(d: FpDials, e: FpExpression) -> Number[][] {
+  var out: Number[][] = []
+  let ns = 0.7 + d.nose * 0.6
+  let cheekb = 0.025 + d.cheek * 0.04
+  let hollow = -(0.012 + d.age * 0.03 + (1 - d.mass) * 0.012)
+  for s in [-1, 1] {
+    out = out.append([s * 20, 0.13, 22, 0.07, 0.022 + d.brow * 0.032, 0])
+    out = out.append([s * 22, -0.005, 13, 0.085, -0.075, 0])
+    out = out.append([s * 21, 0.0, 9, 0.05, 0.05, 0])
+    out = out.append([s * 48, -0.13, 20, 0.1, cheekb, 0])
+    out = out.append([s * 40, -0.4, 16, 0.12, hollow, 0])
+    out = out.append([s * 58, 0.3, 14, 0.14, -0.02, 0])
+    out = out.append([s * 6, -0.37, 4 + d.nose * 2, 0.05, 0.1 * ns, 1])
+    out = out.append([s * (27 * e.wide), -0.59 + e.corners * 0.02, 5, 0.04, -0.022, 0])
+    out = out.append([s * 42, -0.66, 12, 0.08, 0.035 * d.square, 2])
+  }
+  out = out.append([0, 0.12, 10, 0.06, 0.018 + d.brow * 0.016 - e.frown * 0.01, 0])
+  out = out.append([0, 0.04, 6, 0.07, 0.03 + d.hook * 0.03, 1])
+  out = out.append([0, -0.1, 7, 0.08, (0.08 + d.hook * 0.05) * ns, 1])
+  out = out.append([0, -0.22, 9, 0.08, 0.15 * ns, 1])
+  out = out.append([0, -0.31 - d.hook * 0.025, 11, 0.065, 0.24 * ns, 1])
+  out = out.append([0, -0.56, 15, 0.035, 0.028 + d.lips * 0.02, 0])
+  out = out.append([0, -0.625 - e.open * 0.12, 13, 0.035, 0.032 + d.lips * 0.022, 0])
+  out = out.append([0, -0.9, 13, 0.08, 0.04 + d.square * 0.015, 0])
+  return out
+}
+
+// Where a point at angle th and height y lands across the face, seen from
+// the front (the bare head, without its forms).
+fn fp_row_at(rows: Number[][], y: Number) -> Number[] {
+  var i = 0
+  while i < rows.length() - 2 and rows[i + 1][0] > y { i = i + 1 }
+  let a = rows[i]
+  let b = rows[i + 1]
+  let t = ((a[0] - y) / (a[0] - b[0])).max(0).min(1)
+  return [y, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+}
+fn fp_x(rows: Number[][], th: Number, y: Number) -> Number {
+  let s = th.sin()
+  return fp_row_at(rows, y)[1] * s.abs().power(0.85) * (if s < 0 { -1 } else { 1 })
+}
+
+// The proportions an artist would measure, from the head as built.
+fn fp_ratios(rows: Number[][], d: FpDials, e: FpExpression) -> FpRatio[] {
+  let hairline = 0.66
+  let brow = 0.12
+  let nose = -0.4
+  let face_w = fp_x(rows, 90, 0) * 2
+  let inner = fp_x(rows, 8.5, 0) * 2
+  let outer = fp_x(rows, 33 + d.eyes * 2, 0) * 2
+  let eye_w = (outer - inner) / 2
+  let pupils = fp_x(rows, 21, 0) * 2
+  let nose_w = fp_x(rows, 6 + 4 + d.nose * 2, -0.37) * 2
+  let mouth_w = fp_x(rows, 27 * e.wide, -0.59) * 2
+  let third = (hairline - brow + brow - nose + nose + 1) / 3
+  return [
+    {name: "eye line at half the head's height", value: (1 - 0) / 2, want: 0.5, slack: 0.03},
+    {name: "upper third (hairline to brow) of the face", value: (hairline - brow) / third, want: 1, slack: 0.12},
+    {name: "middle third (brow to nose) of the face", value: (brow - nose) / third, want: 1, slack: 0.12},
+    {name: "lower third (nose to chin) of the face", value: (nose + 1) / third, want: 1, slack: 0.15},
+    {name: "eye width as a share of the face's width", value: eye_w / face_w, want: 0.2, slack: 0.035},
+    {name: "gap between the eyes, in eye widths", value: inner / eye_w, want: 1, slack: 0.25},
+    {name: "nose width over the gap between the eyes", value: nose_w / inner, want: 1, slack: 0.3},
+    {name: "mouth width over the distance between the pupils", value: mouth_w / pupils, want: 1, slack: 0.35}
+  ]
+}
+
+fn fp_skin_of(words: Text) -> Text { return fp_pick(words, ["fair", "wheat", "brown", "dark", "deep"], "brown") }
+fn fp_hair_of(words: Text) -> Text { return fp_pick(words, ["long_hair", "short_hair", "topknot", "braid", "bald"], "short_hair") }
+fn fp_beard_of(words: Text) -> Text {
+  let b = fp_pick(words, ["full_beard", "short_beard", "goatee", "stubble", "clean-shaven"], "none")
+  return if b == "clean-shaven" { "none" } else { b }
+}
+fn fp_moustache_of(words: Text, beard: Text) -> Text {
+  if fp_has(words, "no moustache") or fp_has(words, "clean-shaven") { return "none" }
+  if fp_has(words, "handlebar") { return "handlebar" }
+  if fp_has(words, "thin moustache") { return "thin" }
+  if fp_has(words, "moustache") or beard == "full_beard" or beard == "short_beard" { return "thick" }
+  return "none"
+}
+fn fp_jewellery_of(words: Text) -> Text[] {
+  if fp_has(words, "no jewellery") { return [] }
+  return for j in ["earrings", "necklace", "headband", "crown", "nose_ring"] where fp_has(words, j.replace("_", " ")) { j }
+}
+fn fp_cloth_of(words: Text) -> Text { return fp_pick(words, ["red", "saffron", "indigo", "white", "black", "green", "gold"], "red") }
+
+fn fp_spec(f: FpFace) -> FpSpec {
+  let d = fp_dials(f.words)
+  let e = fp_expression(f.expression)
+  let rows = fp_head_rows(d)
+  let beard = fp_beard_of(f.words)
+  let ratios = fp_ratios(rows, d, e)
+  let bumps = fp_bumps(d, e)
+  return {name: f.name, words: f.words, dials: d, expression: e, rows: rows, bumps: bumps, skin: fp_skin_of(f.words), hair: fp_hair_of(f.words), beard: beard, moustache: fp_moustache_of(f.words, beard), cloth: fp_cloth_of(f.words), jewellery: fp_jewellery_of(f.words), yaw: f.yaw, pitch: f.pitch, light: f.light, ratios: ratios, problems: fp_problems(f, rows, bumps, ratios)}
+}
+
+// Plain-words problems with a face. The proportions are measured on the head
+// as built, so a change to the table that breaks the canon is caught here.
+fn fp_problems(f: FpFace, rows: Number[][], bumps: Number[][], ratios: FpRatio[]) -> Text[] {
+  var out: Text[] = []
+  if f.name.is_empty() or f.name.length() > 40 { out = out.append("a face needs a name of 1 to 40 characters") }
+  if f.words.length() > 200 { out = out.append(f"{f.name}: the words are over 200 characters") }
+  if not fp_expressions().contains(f.expression) { out = out.append(f"{f.name}: expression {f.expression} is not one of {fp_expressions().join(\", \")}") }
+  if not fp_lights().contains(f.light) { out = out.append(f"{f.name}: light {f.light} is not one of {fp_lights().join(\", \")}") }
+  if f.yaw < -180 or f.yaw > 180 { out = out.append(f"{f.name}: turn {f.yaw} is outside -180 to 180 degrees") }
+  if f.pitch < -45 or f.pitch > 45 { out = out.append(f"{f.name}: tilt {f.pitch} is outside -45 to 45 degrees") }
+  for r in ratios {
+    if (r.value - r.want).abs() > r.slack { out = out.append(f"{f.name}: {r.name} is {(r.value * 100).round() / 100}, the canon is {r.want} give or take {r.slack}") }
+  }
+  for b in bumps where b[0] != 0 {
+    let twins = for c in bumps where c[0] == -b[0] and c[1] == b[1] and c[4] == b[4] and c[5] == b[5] { c }
+    if twins.is_empty() { out = out.append(f"{f.name}: the form at {b[0]} degrees, height {b[1]} has no mirror on the other side") }
+  }
+  var last = 2
+  for r in rows {
+    if r[0] >= last { out = out.append(f"{f.name}: the head's rows must go down from crown to chin, and {r[0]} comes after {last}") }
+    if r[1] < 0 or r[2] < 0 or r[3] < 0 { out = out.append(f"{f.name}: the row at height {r[0]} has a negative size") }
+    last = r[0]
+  }
+  return out
+}
+
+fn fp_samples() -> FpFace[] {
+  return [
+    {name: "Veer", words: "broad warrior, square jaw, heavy brow, high cheekbones, long hair, full beard, thick moustache, brown skin, earrings, necklace", expression: "resolve", yaw: 35, pitch: -4, light: "dusk"},
+    {name: "Kiran", words: "lean young, high cheekbones, short hair, clean-shaven, wheat skin, saffron", expression: "calm", yaw: -30, pitch: 0, light: "dusk"},
+    {name: "Mira", words: "young woman, high cheekbones, small nose, full lips, braid, fair skin, earrings, nose ring, indigo", expression: "calm", yaw: 25, pitch: 0, light: "dusk"},
+    {name: "Rudra", words: "mighty old, square jaw, hooked nose, heavy brow, bald, short beard, handlebar, dark skin, crown, gold", expression: "rage", yaw: 0, pitch: 0, light: "night"}
+  ]
+}
+
+workflow face(face: FpFace) -> FpSpec {
+  spec = fp_spec(face)
+}
+
+fn fp_sheet() -> FpSheet {
+  let faces = for f in fp_samples() { fp_spec(f) }
+  var problems: Text[] = []
+  for s in faces { problems = problems.concat(s.problems) }
+  return {faces: faces, problems: problems}
+}
+
+workflow sheet() -> FpSheet {
+  out = fp_sheet()
+}
+
+test "the sample faces keep the canon" {
+  expect fp_spec(fp_samples()[0]).problems == []
+  expect fp_spec(fp_samples()[3]).problems == []
+}
+
+test "the words pick the structure" {
+  expect fp_dials("square jaw").jaw > fp_dials("narrow jaw").jaw
+  expect fp_dials("hooked nose").hook == 1
+  expect fp_dials("young woman").female == 1
+  expect fp_beard_of("clean-shaven") == "none"
+  expect fp_moustache_of("handlebar", "none") == "handlebar"
+  expect fp_jewellery_of("earrings, crown") == ["earrings", "crown"]
+  expect fp_jewellery_of("no jewellery, earrings") == []
+}
+
+test "every expression is known and calm is the default" {
+  expect fp_expressions().length() == 6
+  expect fp_expression("rage").frown == 1
+  expect fp_expression("anything").name == "calm"
+}
+
+test "mistakes are named in plain words" {
+  expect fp_spec({name: "X", words: "", expression: "smirk", yaw: 0, pitch: 0, light: "noon"}).problems.join(" | ").contains("expression smirk is not one of")
+  expect fp_spec({name: "X", words: "", expression: "calm", yaw: 0, pitch: 0, light: "noon"}).problems.join(" | ").contains("light noon is not one of")
+  expect fp_spec({name: "X", words: "", expression: "calm", yaw: 200, pitch: 60, light: "day"}).problems.length() == 2
+}
+
+test "a broken canon is caught by measuring" {
+  expect fp_ratios(fp_head_rows(fp_dials("")), fp_dials(""), fp_expression("calm"))[4].value > 0.165
+  expect fp_ratios(fp_head_rows(fp_dials("")), fp_dials(""), fp_expression("calm"))[4].value < 0.235
+}

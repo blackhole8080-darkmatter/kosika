@@ -139,6 +139,27 @@ Whole episodes from a plain-words request: `node software/anime.mjs
 examples/anime/first_light.json first_light.mp4` checks the request, draws a
 storyboard with Kosika Designs and films every shot. See `ANIME_GUIDE.md`.
 
+## Kosika Face
+
+`std/face_planes.kos` builds a face from words ("broad warrior, square jaw,
+heavy brow, hooked nose, full beard, topknot, earrings") the way a portrait
+artist builds one: the eye line at half the head, three equal thirds, eyes a
+fifth of the face wide and one eye apart, the nose as wide as that gap, the
+mouth as wide as the pupils. The head is a table of rows and forms anyone can
+read or extend, with six expressions (calm, resolve, rage, pain, shout,
+grief). `fp_problems` measures the proportions and refuses a face that breaks
+the canon.
+
+`software/face.js` draws it from any turn: cel light with cast shadows from
+the nose, brow and jaw, a rim light, ink that is thick in shadow and thin in
+the light, eyes, lips, beard and hair strands, jewellery.
+
+```
+node software/faces.mjs faces.png          # the sample cast, three turns, six expressions
+node software/faces.mjs --check            # measure every head as drawn; fails if off the canon
+node software/faces.mjs out.png --words "young woman, braid, full lips, nose ring"
+```
+
 ## Next
 
 Planting and reaching from the editor (drag a hand to a spot), the anime
