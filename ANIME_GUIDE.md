@@ -51,10 +51,27 @@ The same request can be written in Kosika (see `examples/anime/first_light.kos`)
 |---|---|
 | mood | `dusk`, `night` |
 | look (episode) | `painted`, `comic`, `chalkboard` |
-| look (character) | `warrior`, `traveller` |
+| look (character) | `warrior` or `traveller`, then optional character-kit words after a comma (below) |
 | action | `stand`, `look_up`, `walk`, `run`, `point`, `hold_lantern`, `raise_orb`, `hold_orb`, `leap` |
 | frame | `wide`, `medium`, `close`, `low_hero`, `over_shoulder`, `push_in`, `orbit`, `tracking` |
 | feel | `calm`, `happy`, `joy`, `surprised`, `curious`, `determined`, `angry`, `sad`, `asleep` |
+
+## The character kit
+
+After the dress, a character's look can name the person, in words:
+`"look": "warrior, broad, topknot, handlebar moustache, earrings, square jaw"`.
+Kosika then sculpts that exact person as a mesh (`software/sculpt.js`) and
+films them with the sculpted look's light and shadows.
+
+| Slot | Words |
+|---|---|
+| build | broad, mighty, strong, lean, young, old |
+| face | square jaw, narrow jaw, round face, high cheekbones, small/big/hooked nose, heavy brow |
+| hair | long hair, short hair, topknot, braid, bald |
+| beard | full beard, short beard, goatee, stubble, clean-shaven |
+| moustache | thick (moustache), thin moustache, handlebar, no moustache |
+| jewellery | earrings, necklace, armbands, headband, crown, nose ring, no jewellery |
+| colours | fair/wheat/brown/dark/deep skin; red/saffron/indigo/white/black/green/gold sash |
 
 ## Checks (in plain words, before anything is drawn)
 

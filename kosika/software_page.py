@@ -271,9 +271,11 @@ def save_shot(name: str, scene: dict[str, Any]) -> dict[str, Any]:
 
 
 def player() -> bytes:
-    """The player page with its painted-look renderer inlined, so Studio can
+    """The player page with its painted-look renderer and sculptor inlined, so Studio can
     serve it as one self-contained page."""
     page = PLAYER.read_text(encoding="utf-8")
-    painted = (PLAYER.parent / "painted.js").read_text(encoding="utf-8")
-    tag = '<script src="painted.js"></script>'
-    return page.replace(tag, "<script>\n" + painted.replace("</script", "<\\/script") + "\n</script>").encode("utf-8")
+    for name in ("painted.js", "sculpt.js"):
+        code = (PLAYER.parent / name).read_text(encoding="utf-8")
+        tag = f'<script src="{name}"></script>'
+        page = page.replace(tag, "<script>\n" + code.replace("</script", "<\\/script") + "\n</script>")
+    return page.encode("utf-8")
