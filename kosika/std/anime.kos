@@ -186,14 +186,16 @@ fn an_moves(s: AnShot) -> SwTrack[] {
   if s.action == "raise_orb" { return an_stance(T).concat(an_raise(T)) }
   if s.action == "hold_orb" { return an_stance(T).concat(an_held(T)) }
   if s.action == "kneel" {
-    return [an_hold("thigh_r", "x", 80, T), an_hold("shin_r", "x", 95, T), an_hold("thigh_l", "x", -70, T), an_hold("shin_l", "x", 75, T), an_hold("root", "py", 0.55, T)]
+    // right knee on the floor (thigh down, shin back), left foot forward (thigh level, shin
+    // straight down); the hips sit at the front shin's height. Thigh turns are positive backwards.
+    return [an_hold("thigh_r", "x", 5, T), an_hold("shin_r", "x", 85, T), an_hold("foot_r", "x", -60, T), an_hold("thigh_l", "x", -88, T), an_hold("shin_l", "x", 88, T), an_hold("root", "py", 0.52, T)]
   }
   if s.action == "bow" {
     let d = (1.2).min(T)
     return sw_stop(0, T).concat([sw_track("chest", "x", [sw_key(0, 0), sw_key(d, 35), sw_key(T, 35)]), sw_track("head", "x", [sw_key(0, 0), sw_key(d, 15), sw_key(T, 15)])])
   }
   if s.action == "arms_crossed" {
-    return sw_stop(0, T).concat([an_hold("arm_l", "x", -40, T), an_hold("arm_l", "z", 50, T), an_hold("arm_r", "x", -40, T), an_hold("arm_r", "z", -50, T), an_hold("fore_l", "x", -110, T), an_hold("fore_r", "x", -110, T)])
+    return sw_stop(0, T).concat([an_hold("arm_l", "x", -30, T), an_hold("arm_l", "z", -12, T), an_hold("arm_l", "y", 70, T), an_hold("arm_r", "x", -30, T), an_hold("arm_r", "z", 12, T), an_hold("arm_r", "y", 70, T), an_hold("fore_l", "x", -100, T), an_hold("fore_r", "x", -100, T)])
   }
   if s.action == "leap" {
     // a short run to the edge, the jump, and the landing held
@@ -275,7 +277,7 @@ fn an_shot(r: AnRequest, s: AnShot) -> SwScene {
   let beats: SwBeat[] = if s.say.is_empty() { [{t: 0, what: s.name}] } else { [{t: 0, what: s.say}] }
   let scene = sw_scene(s.name, T, sw_figure(), an_moves(s).concat(face), an_shot_camera(s), an_props(r, s), beats)
   // feet that stand still stay planted, whatever the body does above them
-  let still = ["stand", "look_up", "point", "raise_orb", "hold_orb", "kneel", "bow", "arms_crossed"].contains(s.action)
+  let still = ["stand", "look_up", "point", "raise_orb", "hold_orb", "bow", "arms_crossed"].contains(s.action)
   let planted = if still { sw_plant(sw_plant(scene, "l", 0, T, 0.2), "r", 0, T, 0.2) } else { scene }
   return sw_with_look(planted, r.look)
 }
@@ -446,9 +448,15 @@ fn an_keys_of(action: Text, part: Text, axis: Text) -> SwKey[] {
   return if found.is_empty() { [] } else { found[0] }
 }
 
+// What Kosika's scene checks say about a kneel shot (feet in the floor, joints too far).
+fn an_problems_of_kneel() -> Text[] {
+  return sw_problems(an_shot(an_sample(), {name: "Kneel", who: "Veer", action: "kneel", frame: "medium", seconds: 2, feel: "fierce", say: ""}))
+}
+
 test "a kneel holds the right knee down and the hips low" {
-  expect an_keys_of("kneel", "shin_r", "x")[1].v == 95
-  expect an_keys_of("kneel", "root", "py")[1].v == 0.55
+  expect an_keys_of("kneel", "shin_r", "x")[1].v == 85
+  expect an_keys_of("kneel", "root", "py")[1].v == 0.52
+  expect an_problems_of_kneel().is_empty()
 }
 
 test "a bow leans the chest to 35 and holds it" {
@@ -457,9 +465,9 @@ test "a bow leans the chest to 35 and holds it" {
   expect an_keys_of("bow", "head", "x")[2].v == 15
 }
 
-test "crossed arms hold the forearms at -110" {
-  expect an_keys_of("arms_crossed", "fore_r", "x")[0].v == -110
-  expect an_keys_of("arms_crossed", "fore_r", "x")[1].v == -110
+test "crossed arms fold the forearms across the chest" {
+  expect an_keys_of("arms_crossed", "fore_r", "x")[0].v == -100
+  expect an_keys_of("arms_crossed", "fore_r", "x")[1].v == -100
 }
 
 test "the high wide frame looks down from six metres" {
