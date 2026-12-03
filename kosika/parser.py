@@ -149,16 +149,13 @@ _WORKFLOW_ITEM_HINTS["if"] = _WORKFLOW_ITEM_HINTS["for"]
 _WORKFLOW_ITEM_HINTS["while"] = _WORKFLOW_ITEM_HINTS["for"]
 
 
-def _workflow_item_error(token: Token) -> str:
-    hint = _WORKFLOW_ITEM_HINTS.get(
-        token.value,
+def _workflow_item_hint(word: str) -> str:
+    return _WORKFLOW_ITEM_HINTS.get(
+        word,
         "a workflow step is one line `name = <one call>`, and the last"
         " step's value is the result, so put logic in a fn",
     )
-    return (
-        f"Unexpected workflow item {token.value!r} at "
-        f"{token.line}:{token.column}; {hint}"
-    )
+
 
 class Parser:
     def __init__(self, tokens: list[Token]):
@@ -1405,7 +1402,11 @@ class Parser:
                 while not self.accept("}"):
                     if not self.at_assignment():
                         token = self.current
-                        raise ParseError(_workflow_item_error(token))
+                        raise ParseError(
+                            f"Unexpected workflow item {token.value!r} at "
+                            f"{token.line}:{token.column}; "
+                            f"{_workflow_item_hint(token.value)}"
+                        )
                     steps.append(replace(self.parse_short_step(), group=groups))
             elif self.accept("require"):
                 self.expect("approval")
@@ -1414,7 +1415,11 @@ class Parser:
                 budget.extend(self.parse_budget())
             else:
                 token = self.current
-                raise ParseError(_workflow_item_error(token))
+                raise ParseError(
+                    f"Unexpected workflow item {token.value!r} at "
+                    f"{token.line}:{token.column}; "
+                    f"{_workflow_item_hint(token.value)}"
+                )
         return WorkflowDecl(
             name,
             output_type,
