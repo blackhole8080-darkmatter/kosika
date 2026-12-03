@@ -216,6 +216,7 @@
 
   // ---------- one portrait ----------
   // hooks.under(ctx, box): paint between the backdrop and the figure (glows, rings behind the head).
+  // hooks.vignette: how dark the frame's edge gets, 0 to 1 (0.55 if not given).
   // hooks.lights: coloured lights from effects, [{x, y, depth, hue, strength, reach}] with x, y and
   //   reach in canvas pixels and depth -1 (behind the figure) to 1 (in front). Each lights the
   //   figure in hard cel bands on top of the sky's key and rim light.
@@ -792,7 +793,7 @@
     // grade: a warm or cool wash, and a vignette
     ctx.fillStyle = L.tint; ctx.fillRect(box.x, box.y, box.w, box.h);
     const vg = ctx.createRadialGradient(box.x + box.w / 2, box.y + box.h * 0.42, box.h * 0.35, box.x + box.w / 2, box.y + box.h / 2, box.h * 0.85);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${hooks.vignette ?? 0.55})`);
     ctx.fillStyle = vg; ctx.fillRect(box.x, box.y, box.w, box.h);
     for (let i = 0; i < 2600; i++) { // paper grain
       const x = box.x + hash(i * 1.37 + 0.5) * box.w, y = box.y + hash(i * 2.11 + 9.1) * box.h;

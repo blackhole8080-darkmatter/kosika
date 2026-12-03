@@ -9,7 +9,10 @@
 // how, god rays, haze and depth blur. It checks all of it; this script only
 // paints: the backdrop, the softened back layer and rays, the figure lit by the
 // effects, haze, the front layer with its near part out of focus, bloom, grade.
-// --flat paints without the cinematic pass, for a before/after.
+// Behind it all Kosika paints a world (std/anime_world.kos, workflow aw_world):
+// sky, sun, mountain ranges, a fort with banners, mist and ground, painted by
+// software/world.js. --flat paints without the cinematic pass and --no-world
+// without the painted world, for before/afters.
 // Needs KOSIKA_NATIVE (or kosika-native on PATH) and Playwright.
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -22,6 +25,7 @@ const root = join(here, '..');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const flat = args.includes('--flat');
+const noWorld = args.includes('--no-world');
 const out = args.find(a => a.endsWith('.png')) || join(root, 'hero.png');
 const kos = process.env.KOSIKA_NATIVE || 'kosika-native';
 const work = mkdtempSync(join(tmpdir(), 'kosika-hero-'));
@@ -39,7 +43,7 @@ const el = (kind, x, y, size, angle, hue, t0, t1) => ({ kind, x, y, size, angle,
 const face = run('kosika/std/face_planes.kos', 'face', { face: { name: 'Veer', words: 'broad warrior, square jaw, heavy brow, high cheekbones, long hair, full beard, thick moustache, brown skin, earrings, necklace', expression: 'resolve', yaw: 25, pitch: -4, light: 'dusk' } });
 const cx = 100 * W / H / 2;
 const backEls = [
-  el('glow', cx + 4, 36, 110, 0, '#ff9a3c', 0, 1.6),
+  el('glow', cx + 4, 36, noWorld ? 110 : 62, 0, '#ff9a3c', 0, 1.6), // with a painted world, the sky carries most of the light
   el('shockwave_ring', cx + 2, 38, 84, 0, '#ffb15c', 0.1, 1.5),
   el('embers', cx - 46, 70, 70, 0, '#ffb347', 0, 1.6),
 ];
@@ -56,7 +60,9 @@ const back = run('kosika/std/anime_fx.kos', 'afx_layer', { layer: { width: W, he
 const front = run('kosika/std/anime_fx.kos', 'afx_layer', { layer: { width: W, height: H, elements: frontEls } });
 const grade = run('kosika/std/anime_light.kos', 'al_grade', { shot: { width: W, height: H, back: backEls, front: frontEls, haze: 0.35 } });
 
-const problems = [...face.problems, ...back.problems, ...front.problems, ...grade.problems];
+const world = noWorld ? null : run('kosika/std/anime_world.kos', 'aw_world', { ask: { words: 'dusk mountains fort banners', width: W, height: H, sun_x: cx + 4 } });
+
+const problems = [...(world ? world.problems : []), ...face.problems, ...back.problems, ...front.problems, ...grade.problems];
 if (problems.length) { console.error('Kosika found problems:\n  ' + problems.join('\n  ')); process.exit(1); }
 
 const { chromium } = await import('playwright');
@@ -71,8 +77,8 @@ async function still(svg) {
   return 'data:image/png;base64,' + (await page.screenshot({ omitBackground: true })).toString('base64');
 }
 const backPng = await still(back.svg), frontPng = await still(front.svg);
-await page.setContent(`<body style="margin:0;background:#000"><canvas id=c width=${W} height=${H}></canvas><script>${readFileSync(join(here, 'face.js'), 'utf8')}</script></body>`);
-const result = await page.evaluate(async ({ spec, backPng, frontPng, W, H, g, flat }) => {
+await page.setContent(`<body style="margin:0;background:#000"><canvas id=c width=${W} height=${H}></canvas><script>${readFileSync(join(here, 'face.js'), 'utf8')}</script><script>${readFileSync(join(here, 'world.js'), 'utf8')}</script></body>`);
+const result = await page.evaluate(async ({ spec, backPng, frontPng, W, H, g, flat, world }) => {
   const load = (src) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; });
   const [b, f] = await Promise.all([load(backPng), load(frontPng)]);
   const u = H / 100, box = { x: 0, y: 0, w: W, h: H };
@@ -89,7 +95,8 @@ const result = await page.evaluate(async ({ spec, backPng, frontPng, W, H, g, fl
   const lights = g.lights.map(l => ({ ...l, x: l.x * u, y: l.y * u, reach: l.reach * u }));
   function figure(withLight) {
     const c = layer(), x = c.getContext('2d');
-    KosikaFace.draw(x, spec, box, { lights: withLight ? lights : [], under: (cc) => {
+    KosikaFace.draw(x, spec, box, { lights: withLight ? lights : [], vignette: world ? 0.2 : 0.55, under: (cc) => {
+      if (world) KosikaWorld.paint(cc, world, W, H);
       cc.globalCompositeOperation = 'screen';
       if (withLight) { cc.filter = `blur(${g.back_blur * u}px)`; cc.drawImage(b, 0, 0, W, H); cc.filter = 'blur(4px)'; cc.globalAlpha = g.rays * 0.8; cc.drawImage(rays, 0, 0); }
       else cc.drawImage(b, 0, 0, W, H);
@@ -122,7 +129,8 @@ const result = await page.evaluate(async ({ spec, backPng, frontPng, W, H, g, fl
     // grade: cool shadows, a dark frame edge, film grain
     ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(30,70,110,0.22)'; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'multiply';
-    const vg = ctx.createRadialGradient(W * 0.5, H * 0.45, H * 0.35, W * 0.5, H * 0.5, W * 0.62); vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#3a2a3a');
+    // a painted world is part of the picture, so its frame edge is darkened less
+    const vg = ctx.createRadialGradient(W * 0.5, H * 0.45, H * (world ? 0.5 : 0.35), W * 0.5, H * 0.5, W * 0.62); vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, world ? '#8a6a72' : '#3a2a3a');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); ctx.restore();
     const im = ctx.getImageData(0, 0, W, H), d = im.data;
     for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
@@ -138,8 +146,11 @@ const result = await page.evaluate(async ({ spec, backPng, frontPng, W, H, g, fl
     const l = Math.round(0.2126 * o[i] + 0.7152 * o[i + 1] + 0.0722 * o[i + 2]); hist[Math.min(255, l)]++; if (l > 250) burnt++;
   }
   const total = a.length / 16, at = (q) => { let s = 0; for (let k = 0; k < 256; k++) { s += hist[k]; if (s >= q * total) return k; } return 255; };
-  return { png: out.toDataURL('image/png'), back: cover(b), front: cover(f), litBy: changed / total, burnt: burnt / total, spread: at(0.95) - at(0.05) };
-}, { spec: face, backPng, frontPng, W, H, g: grade, flat });
+  // depth in the world: the air at the horizon against the ground near us, in the strip left of the figure
+  const band = (y0, y1) => { const d = ctx.getImageData(0, y0 * H / 100, W * 0.14, (y1 - y0) * H / 100).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (d.length / 4); };
+  const depth = band(52, 58) - band(94, 99);
+  return { png: out.toDataURL('image/png'), depth, back: cover(b), front: cover(f), litBy: changed / total, burnt: burnt / total, spread: at(0.95) - at(0.05) };
+}, { spec: face, backPng, frontPng, W, H, g: grade, flat, world });
 await browser.close();
 
 // The checks: each layer shows, and the front layer leaves the face clear.
@@ -152,6 +163,8 @@ if (!flat) {
   if (result.burnt > 0.06) fails.push(`${(result.burnt * 100).toFixed(1)}% of the frame is burnt to white; the most is 6%`);
   if (result.spread < 110) fails.push(`the frame's light-to-dark spread is only ${result.spread} of 255, so the haze has washed it out`);
 }
+if (world && result.depth < 50) fails.push(`the horizon is only ${result.depth.toFixed(0)} of 255 brighter than the ground, so the world reads flat`);
+if (fails.length && process.env.KOSIKA_KEEP_FAILED) writeFileSync(out, Buffer.from(result.png.split(',')[1], 'base64'));
 if (fails.length) { console.error('hero shot problems:\n  ' + fails.join('\n  ')); process.exit(1); }
 if (!check) { writeFileSync(out, Buffer.from(result.png.split(',')[1], 'base64')); console.log('wrote ' + out); }
-console.log(`hero shot ok: back layer ${(result.back * 100).toFixed(1)}%, front layer ${(result.front * 100).toFixed(1)}% of the frame` + (flat ? '' : `; effects light ${(result.litBy * 100).toFixed(1)}% of it, ${(result.burnt * 100).toFixed(1)}% burnt, spread ${result.spread}`));
+console.log(`hero shot ok: back layer ${(result.back * 100).toFixed(1)}%, front layer ${(result.front * 100).toFixed(1)}% of the frame` + (world ? `; horizon ${result.depth.toFixed(0)} brighter than the ground` : '') + (flat ? '' : `; effects light ${(result.litBy * 100).toFixed(1)}% of it, ${(result.burnt * 100).toFixed(1)}% burnt, spread ${result.spread}`));
