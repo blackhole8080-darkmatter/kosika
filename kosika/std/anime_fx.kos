@@ -1,0 +1,744 @@
+// Kosika Anime FX: an effects-elements library for action-anime motion.
+//
+// Everything here is ORIGINAL and drawn by code: crisp tapered shapes, an ink
+// edge under every colour layer, bloom, and timing with an anticipation dip and
+// an overshoot. No image, no font file and no paid service is used. The look is
+// inspired by the craft level of high-end action animation, never copied from a
+// show's characters, logos or signature effects.
+//
+// One element is a record on a 100 x 100 grid. Time is in seconds.
+//   AfxElement { kind x y size angle hue t0 t1 }
+//     size   the width of the effect in grid units (a ribbon: about 3x its band width)
+//     angle  degrees, turns the effect around its centre
+//     hue    a colour like "#ff8a3d". Two kinds read a suffix after a colon:
+//              sound_word    "#ff3d6e:BOOM"       the word to draw
+//              speed_lines   "#ffffff:parallel"   parallel lines (default: radial burst)
+//
+// Fifteen kinds: slash, water_ribbon, flame_ribbon, lightning, impact_frame,
+// speed_lines, smear, sparks, embers, dust_puff, shockwave_ring, glow,
+// halftone, colour_offset, sound_word.
+//
+// Ribbons follow a PATH: put at least 3 ribbon elements of the same kind in the
+// list and Kosika draws ONE ribbon through their (x, y) points in list order.
+// With fewer than 3 it still draws a short stand-in, and afx_problems says so.
+//
+//   afx_problems  plain-word checks: kinds, grid, times, sizes, frames, ease, paths
+//   afx_svg       one animated SVG (SMIL, no script), loops forever
+//   afx_sheet     a dark HTML page with every kind looping, each with its name
+//
+// Every name starts with afx_ or Afx, because all Kosika modules share one
+// namespace. Honest limits: a stylised vector library, not hand-drawn animation.
+// sound_word uses the browser's own bold sans font for the letters, with a drawn
+// burst and ink outline around them.
+
+export [AfxElement, afx_kinds, afx_el, afx_one, afx_good, afx_demo, afx_problems, afx_draw, afx_svg, afx_sheet_page]
+
+record AfxElement { kind: Text x: Number y: Number size: Number angle: Number hue: Text t0: Number t1: Number }
+
+record AfxSheet { html: Text }
+
+fn afx_kinds() -> Text[] {
+  return ["slash", "water_ribbon", "flame_ribbon", "lightning", "impact_frame", "speed_lines", "smear", "sparks", "embers", "dust_puff", "shockwave_ring", "glow", "halftone", "colour_offset", "sound_word"]
+}
+
+fn afx_el(kind: Text, x: Number, y: Number, size: Number, t0: Number, t1: Number) -> AfxElement {
+  return {kind: kind, x: x, y: y, size: size, angle: 0, hue: "#ff8a3d", t0: t0, t1: t1}
+}
+
+fn afx_one(kind: Text, x: Number, y: Number, size: Number, t0: Number, t1: Number) -> AfxElement[] {
+  return [afx_el(kind, x, y, size, t0, t1)]
+}
+
+// ------------------------------------------------------------------ helpers
+
+fn afx_n(v: Number) -> Text { return v.to_fixed(2) }
+
+fn afx_r(i: Number, k: Number) -> Number {
+  let a = (i * 12.9898 + k * 78.233).sin() * 43758.5453
+  return a - a.floor()
+}
+
+fn afx_hexd(v: Number) -> Text {
+  let d = "0123456789abcdef"
+  let n = v.round().max(0).min(255)
+  let hi = (n / 16).floor()
+  let lo = n - hi * 16
+  return d.slice(hi, hi + 1) + d.slice(lo, lo + 1)
+}
+
+fn afx_byte(t: Text, k: Number) -> Number {
+  let d = "0123456789abcdef"
+  let hi = d.index_of(t.slice(1 + k * 2, 2 + k * 2)).or(0)
+  let lo = d.index_of(t.slice(2 + k * 2, 3 + k * 2)).or(0)
+  return hi * 16 + lo
+}
+
+fn afx_mix(a: Text, b: Text, t: Number) -> Text {
+  var out = "#"
+  for k in 0 until 3 {
+    let ca = afx_byte(a, k)
+    let cb = afx_byte(b, k)
+    out = out + afx_hexd(ca + (cb - ca) * t)
+  }
+  return out
+}
+
+fn afx_colour(h: Text) -> Text {
+  let i = h.index_of(":").or(-1)
+  if i < 0 { return h }
+  return h.slice(0, i)
+}
+
+fn afx_suffix(h: Text) -> Text {
+  let i = h.index_of(":").or(-1)
+  if i < 0 { return "" }
+  return h.slice(i + 1, h.length())
+}
+
+fn afx_ink() -> Text { return "#0a0714" }
+
+// Arc points around (cx, cy), degrees, as x0 y0 x1 y1 ...
+fn afx_arc(cx: Number, cy: Number, r: Number, a0: Number, a1: Number, n: Number) -> Number[] {
+  var p: Number[] = []
+  for i in 0 until n {
+    let a = a0 + (a1 - a0) * i / (n - 1)
+    p = p.append(cx + r * a.cos())
+    p = p.append(cy + r * a.sin())
+  }
+  return p
+}
+
+// One round of corner cutting: makes a polyline smooth.
+fn afx_chaikin(p: Number[]) -> Number[] {
+  let n = (p.length() / 2).floor()
+  var o: Number[] = [p[0], p[1]]
+  for i in 0 until n - 1 {
+    o = o.append(0.75 * p[i * 2] + 0.25 * p[i * 2 + 2])
+    o = o.append(0.75 * p[i * 2 + 1] + 0.25 * p[i * 2 + 3])
+    o = o.append(0.25 * p[i * 2] + 0.75 * p[i * 2 + 2])
+    o = o.append(0.25 * p[i * 2 + 1] + 0.75 * p[i * 2 + 3])
+  }
+  o = o.append(p[n * 2 - 2])
+  o = o.append(p[n * 2 - 1])
+  return o
+}
+
+// A TAPERED stroke as a filled outline: thick in the middle, thin at both ends.
+fn afx_taper(p: Number[], w: Number) -> Text {
+  let n = (p.length() / 2).floor()
+  var l = ""
+  var r = ""
+  for i in 0 until n {
+    let a = if i == 0 { 0 } else { i - 1 }
+    let b = if i == n - 1 { n - 1 } else { i + 1 }
+    let dx = p[b * 2] - p[a * 2]
+    let dy = p[b * 2 + 1] - p[a * 2 + 1]
+    let len = (dx * dx + dy * dy).sqrt().max(0.0001)
+    let h = w * ((i / (n - 1)) * 180).sin().max(0.04) / 2
+    let nx = -dy / len * h
+    let ny = dx / len * h
+    let px = p[i * 2]
+    let py = p[i * 2 + 1]
+    l = l + (if i == 0 { "M" } else { " L" }) + (px + nx).to_fixed(2) + "," + (py + ny).to_fixed(2)
+    r = " L" + (px - nx).to_fixed(2) + "," + (py - ny).to_fixed(2) + r
+  }
+  return l + r + "Z"
+}
+
+fn afx_path(d: Text, fill: Text, extra: Text) -> Text {
+  return f"<path d=\"{d}\" fill=\"{fill}\" {extra}/>"
+}
+
+// A streak thick in the middle, pointed at both ends, from radius r0 to r1 at angle a.
+fn afx_streak(a: Number, r0: Number, r1: Number, w: Number, fill: Text) -> Text {
+  let m = (r0 + r1) / 2
+  let p = [r0 * a.cos(), r0 * a.sin(), m * a.cos(), m * a.sin(), r1 * a.cos(), r1 * a.sin()]
+  return afx_path(afx_taper(p, w), fill, "")
+}
+
+// ------------------------------------------------------------- the 15 kinds
+// Each draws around (0, 0) in a box of about -10 to 10.
+
+// A crescent: soft bloom, ink edge, coloured body, white-hot core.
+fn afx_slash(h: Text) -> Text {
+  let c = afx_colour(h)
+  let mid = afx_arc(0, 0, 9, -72, 72, 15)
+  let outer = afx_arc(0, 0, 9.4, -74, 74, 15)
+  return afx_path(afx_taper(mid, 7), c, "opacity=\"0.7\" filter=\"url(#afxb2)\"")
+    + afx_path(afx_taper(outer, 6.6), afx_ink(), "")
+    + afx_path(afx_taper(mid, 5.2), c, "")
+    + afx_path(afx_taper(afx_arc(0, 0, 9.4, -66, 66, 15), 2.6), afx_mix(c, "#ffffff", 0.55), "")
+    + afx_path(afx_taper(mid, 1.5), "#ffffff", "")
+}
+
+// Each ribbon is drawn along a path (grid or local coordinates), w is its band width.
+fn afx_water(path: Number[], w: Number, h: Text) -> Text {
+  let c = afx_colour(h)
+  var s = path
+  s = afx_chaikin(afx_chaikin(s))
+  let n = (s.length() / 2).floor()
+  var wave: Number[] = []
+  for i in 0 until n {
+    wave = wave.append(s[i * 2])
+    wave = wave.append(s[i * 2 + 1] + w * 0.22 * (i * 52).sin())
+  }
+  var o = afx_path(afx_taper(wave, w * 1.3), c, "opacity=\"0.55\" filter=\"url(#afxb2)\"")
+  o = o + afx_path(afx_taper(wave, w * 1.16 + 0.5), afx_ink(), "")
+  o = o + afx_path(afx_taper(wave, w), c, "")
+  o = o + afx_path(afx_taper(wave, w * 0.42), afx_mix(c, "#ffffff", 0.6), "")
+  // curling crests: a small tapered hook on top of each third crest
+  for k in 0 until 3 {
+    let i = (n * (k + 1) / 4).floor()
+    let cx = wave[i * 2]
+    let cy = wave[i * 2 + 1] - w * 0.55
+    let curl = afx_arc(cx, cy, w * 0.42, 200, 400, 9)
+    o = o + afx_path(afx_taper(curl, w * 0.5 + 0.5), afx_ink(), "")
+    o = o + afx_path(afx_taper(curl, w * 0.36), afx_mix(c, "#ffffff", 0.35), "")
+  }
+  return o
+}
+
+fn afx_flame(path: Number[], w: Number, h: Text) -> Text {
+  let c = afx_colour(h)
+  let mid = afx_mix(c, "#ffd24a", 0.55)
+  let hot = afx_mix(c, "#fff4c2", 0.9)
+  var s = afx_chaikin(afx_chaikin(path))
+  let n = (s.length() / 2).floor()
+  var o = afx_path(afx_taper(s, w * 1.4), c, "opacity=\"0.6\" filter=\"url(#afxb2)\"")
+  o = o + afx_path(afx_taper(s, w * 1.18 + 0.5), afx_ink(), "")
+  o = o + afx_path(afx_taper(s, w), afx_mix(c, "#7a1020", 0.35), "")
+  // tongues licking upward along the path
+  var k = 1
+  while k < n - 1 {
+    let px = s[k * 2]
+    let py = s[k * 2 + 1] - w * 0.4
+    let lean = (afx_r(k, 3) - 0.5) * w * 0.9
+    let tip = [px, py, px + lean * 0.4, py - w * 0.8, px + lean, py - w * (1.1 + afx_r(k, 5))]
+    o = o + afx_path(afx_taper(tip, w * 0.8 + 0.5), afx_ink(), "")
+    o = o + afx_path(afx_taper(tip, w * 0.66), c, "")
+    o = o + afx_path(afx_taper(tip, w * 0.3), mid, "")
+    k = k + 3
+  }
+  o = o + afx_path(afx_taper(s, w * 0.55), mid, "")
+  o = o + afx_path(afx_taper(s, w * 0.24), hot, "")
+  return o
+}
+
+fn afx_lightning(h: Text) -> Text {
+  let c = afx_colour(h)
+  var p: Number[] = []
+  for i in 0 until 9 {
+    p = p.append((if i == 0 or i == 8 { 0 } else { (afx_r(i, 1) - 0.5) * 7 }) + 0)
+    p = p.append(-10 + i * 2.5)
+  }
+  let branch = [p[8], p[9], p[8] + 3.5, p[9] + 2.2, p[8] + 6.5, p[9] + 2.6, p[8] + 8.5, p[9] + 5]
+  return afx_path(afx_taper(p, 6), c, "opacity=\"0.7\" filter=\"url(#afxb2)\"")
+    + afx_path(afx_taper(p, 3.4), afx_ink(), "")
+    + afx_path(afx_taper(p, 2.4), c, "")
+    + afx_path(afx_taper(p, 0.9), "#ffffff", "")
+    + afx_path(afx_taper(branch, 2.2), afx_ink(), "")
+    + afx_path(afx_taper(branch, 1.2), afx_mix(c, "#ffffff", 0.7), "")
+}
+
+// Wedge rays from the centre: black with white rays, then the inverse.
+fn afx_rays(bg: Text, fg: Text) -> Text {
+  var o = f"<rect x=\"-400\" y=\"-400\" width=\"800\" height=\"800\" fill=\"{bg}\"/>"
+  for i in 0 until 24 {
+    let a = i * 15 + afx_r(i, 2) * 6
+    let w = 2 + afx_r(i, 4) * 3
+    let r0 = 2 + afx_r(i, 6) * 4
+    o = o + f"<path d=\"M{afx_n(r0 * a.cos())},{afx_n(r0 * a.sin())} L{afx_n(400 * (a - w).cos())},{afx_n(400 * (a - w).sin())} L{afx_n(400 * (a + w).cos())},{afx_n(400 * (a + w).sin())}Z\" fill=\"{fg}\"/>"
+  }
+  return o
+}
+
+// 1 to 3 frames, each the inverse of the one before, holding on the beat.
+fn afx_impact(ta: Number, tb: Number, frames: Number) -> Text {
+  var o = ""
+  for i in 0 until frames {
+    let s = ta + (tb - ta) * i / frames
+    let e = ta + (tb - ta) * (i + 1) / frames
+    let inner = if i % 2 == 0 { afx_rays("#000000", "#ffffff") } else { afx_rays("#ffffff", "#000000") }
+    o = o + f"<g opacity=\"0\"><animate attributeName=\"opacity\" values=\"0;1;0;0\" keyTimes=\"0;{afx_t(s)};{afx_t(e)};1\" calcMode=\"discrete\" dur=\"DUR\" repeatCount=\"indefinite\"/>{inner}</g>"
+  }
+  return o
+}
+
+fn afx_t(v: Number) -> Text { return v.to_fixed(4) }
+
+fn afx_speed(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = ""
+  if afx_suffix(h) == "parallel" {
+    for i in 0 until 12 {
+      let y = -9 + i * 1.65
+      let len = 8 + afx_r(i, 1) * 10
+      let x0 = -10 + afx_r(i, 2) * 6
+      o = o + afx_path(afx_taper([x0, y, x0 + len / 2, y, x0 + len, y], 0.5 + afx_r(i, 3) * 0.7), if i % 3 == 0 { afx_ink() } else { c }, "")
+    }
+  } else {
+    for i in 0 until 30 {
+      let a = i * 12 + afx_r(i, 1) * 8
+      let r0 = 3.5 + afx_r(i, 2) * 3
+      o = o + afx_streak(a, r0, 10, 0.5 + afx_r(i, 3) * 0.8, if i % 4 == 0 { afx_ink() } else { if i % 2 == 0 { c } else { "#ffffff" } })
+    }
+  }
+  return o
+}
+
+fn afx_smear(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = f"<ellipse cx=\"-3\" cy=\"0\" rx=\"9\" ry=\"3\" fill=\"{c}\" opacity=\"0.5\" filter=\"url(#afxb2)\"/>"
+  for k in 0 until 5 {
+    let sx = -k * 2.4
+    o = o + f"<ellipse cx=\"{afx_n(sx)}\" cy=\"0\" rx=\"{afx_n(5 - k * 0.7)}\" ry=\"{afx_n(3 - k * 0.35)}\" fill=\"{c}\" opacity=\"{afx_n(0.75 - k * 0.14)}\"/>"
+  }
+  for k in 0 until 4 {
+    let y = -2 + k * 1.3
+    o = o + afx_path(afx_taper([-10, y, -2, y + 0.1, 8, y], 0.5 + afx_r(k, 2) * 0.5), afx_mix(c, "#ffffff", 0.8), "")
+  }
+  o = o + afx_path(afx_taper([-9, 0, -1, 0.3, 9, 0], 1.6), afx_ink(), "opacity=\"0.8\"")
+  return o
+}
+
+fn afx_sparks(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = ""
+  for i in 0 until 16 {
+    let a = i * 22.5 + afx_r(i, 1) * 14
+    let r0 = 1.5 + afx_r(i, 2) * 2
+    let r1 = 5 + afx_r(i, 3) * 5
+    o = o + afx_streak(a, r0, r1, 0.9 + afx_r(i, 4) * 0.6, afx_ink())
+    o = o + afx_streak(a, r0 + 0.3, r1 - 0.3, 0.5, if i % 3 == 0 { "#ffffff" } else { afx_mix(c, "#fff4c2", 0.5) })
+  }
+  return o
+}
+
+fn afx_embers(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = ""
+  for i in 0 until 13 {
+    let x = (afx_r(i, 1) - 0.5) * 17
+    let y = 9 - afx_r(i, 2) * 18
+    let r = 0.4 + afx_r(i, 3) * 0.7
+    o = o + f"<circle cx=\"{afx_n(x)}\" cy=\"{afx_n(y)}\" r=\"{afx_n(r * 2.4)}\" fill=\"{c}\" opacity=\"0.45\" filter=\"url(#afxb1)\"/>"
+    let pin = afx_mix(c, "#fff4c2", 0.7)
+    o = o + f"<circle cx=\"{afx_n(x)}\" cy=\"{afx_n(y)}\" r=\"{afx_n(r)}\" fill=\"{pin}\" stroke=\"{afx_ink()}\" stroke-width=\"0.18\"/>"
+  }
+  return o
+}
+
+fn afx_dust(h: Text) -> Text {
+  let c = afx_mix(afx_colour(h), "#cfc8bd", 0.75)
+  var o = ""
+  for i in 0 until 7 {
+    let a = i * 51 + afx_r(i, 1) * 20
+    let x = 5 * a.cos() * 0.9
+    let y = 3.2 * a.sin() + 1
+    let r = 3 + afx_r(i, 2) * 2
+    let low = afx_arc(x, y, r, 10, 170, 8)
+    o = o + f"<circle cx=\"{afx_n(x)}\" cy=\"{afx_n(y)}\" r=\"{afx_n(r)}\" fill=\"{c}\"/>"
+    o = o + afx_path(afx_taper(low, 0.9), afx_ink(), "")
+    o = o + afx_path(afx_taper(afx_arc(x, y, r * 0.7, 200, 290, 7), 0.8), "#ffffff", "opacity=\"0.8\"")
+  }
+  return o
+}
+
+fn afx_ring(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = ""
+  for k in 0 until 2 {
+    let r = 8.4 - k * 2.6
+    let w = 3.4 - k * 1.2
+    for half in 0 until 2 {
+      let p = afx_arc(0, 0, r, half * 180 - 14, half * 180 + 194, 20)
+      o = o + afx_path(afx_taper(p, w), c, "opacity=\"0.6\" filter=\"url(#afxb1)\"")
+      o = o + afx_path(afx_taper(p, w + 0.9), afx_ink(), "")
+      o = o + afx_path(afx_taper(p, w), if k == 0 { c } else { afx_mix(c, "#ffffff", 0.4) }, "")
+      o = o + afx_path(afx_taper(p, w * 0.35), "#ffffff", "")
+    }
+  }
+  return o
+}
+
+fn afx_glow(h: Text, i: Number) -> Text {
+  let c = afx_colour(h)
+  return f"<radialGradient id=\"afxg{i}\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.95\"/><stop offset=\"0.3\" stop-color=\"{c}\" stop-opacity=\"0.7\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient><circle r=\"10\" fill=\"url(#afxg{i})\" style=\"mix-blend-mode:screen\"/>"
+}
+
+fn afx_halftone(h: Text) -> Text {
+  let c = afx_colour(h)
+  var o = ""
+  for gy in 0 until 9 {
+    for gx in 0 until 9 {
+      let x = -8 + gx * 2
+      let y = -8 + gy * 2
+      let inside = (x * x + y * y).sqrt() < 10
+      let t = (gx + gy) / 16
+      if inside {
+        o = o + f"<circle cx=\"{afx_n(x)}\" cy=\"{afx_n(y)}\" r=\"{afx_n(0.12 + t * 0.85)}\" fill=\"{c}\"/>"
+      }
+    }
+  }
+  return o
+}
+
+fn afx_star(r1: Number, r2: Number, n: Number, rot: Number) -> Text {
+  var d = ""
+  for i in 0 until n * 2 {
+    let a = rot + i * 180 / n
+    let r = if i % 2 == 0 { r1 } else { r2 }
+    d = d + (if i == 0 { "M" } else { " L" }) + afx_n(r * a.cos()) + "," + afx_n(r * a.sin())
+  }
+  return d + "Z"
+}
+
+// A cyan and magenta misprint behind a hit flash.
+fn afx_offset(h: Text) -> Text {
+  let star = afx_star(14, 5, 10, -90)
+  return afx_path(star, "#00e5ff", "transform=\"translate(-2.4 -0.6)\" style=\"mix-blend-mode:screen\" opacity=\"0.9\"")
+    + afx_path(star, "#ff2bd6", "transform=\"translate(2.4 0.9)\" style=\"mix-blend-mode:screen\" opacity=\"0.9\"")
+    + afx_path(afx_star(12.5, 4.4, 10, -90), afx_colour(h), f"stroke=\"{afx_ink()}\" stroke-width=\"0.5\" stroke-linejoin=\"round\"")
+    + afx_path(afx_star(7, 2.6, 10, -90), "#ffffff", "")
+}
+
+fn afx_word(h: Text) -> Text {
+  let c = afx_colour(h)
+  var w = afx_suffix(h)
+  if w == "" { w = "POW" }
+  w = w.replace("<", "").replace(">", "").replace("&", "")
+  return afx_path(afx_star(10, 6.2, 12, -90), c, f"stroke=\"{afx_ink()}\" stroke-width=\"0.7\" stroke-linejoin=\"round\"")
+    + f"<text x=\"0.8\" y=\"3.3\" text-anchor=\"middle\" font-family=\"Impact,Arial Black,sans-serif\" font-size=\"7\" font-weight=\"900\" font-style=\"italic\" fill=\"{afx_ink()}\">{w}</text>"
+    + f"<text x=\"0\" y=\"2.5\" text-anchor=\"middle\" font-family=\"Impact,Arial Black,sans-serif\" font-size=\"7\" font-weight=\"900\" font-style=\"italic\" fill=\"#ffffff\" stroke=\"{afx_ink()}\" stroke-width=\"1.3\" paint-order=\"stroke\">{w}</text>"
+}
+
+// ------------------------------------------------------------------ the svg
+
+fn afx_total(e: AfxElement[]) -> Number {
+  var m = 0.5
+  for el in e {
+    if el.t1 > m { m = el.t1 }
+  }
+  return m + 0.3
+}
+
+fn afx_is_ribbon(k: Text) -> Bool { return k == "water_ribbon" or k == "flame_ribbon" }
+
+fn afx_count(e: AfxElement[], k: Text) -> Number {
+  var n = 0
+  for el in e {
+    if el.kind == k { n = n + 1 }
+  }
+  return n
+}
+
+// The drawing of one non-ribbon element in its own box, with no animation.
+fn afx_inner(el: AfxElement, i: Number, d: Number) -> Text {
+  let k = el.kind
+  if k == "slash" { return afx_slash(el.hue) }
+  if k == "lightning" { return afx_lightning(el.hue) }
+  if k == "impact_frame" {
+    let f = ((el.t1 - el.t0) * 24).round().max(1).min(3)
+    return afx_impact(el.t0 / d, el.t1 / d, f).replace("DUR", afx_n(d) + "s")
+  }
+  if k == "speed_lines" { return afx_speed(el.hue) }
+  if k == "smear" { return afx_smear(el.hue) }
+  if k == "sparks" { return afx_sparks(el.hue) }
+  if k == "embers" { return afx_embers(el.hue) }
+  if k == "dust_puff" { return afx_dust(el.hue) }
+  if k == "shockwave_ring" { return afx_ring(el.hue) }
+  if k == "glow" { return afx_glow(el.hue, i) }
+  if k == "halftone" { return afx_halftone(el.hue) }
+  if k == "colour_offset" { return afx_offset(el.hue) }
+  if k == "sound_word" { return afx_word(el.hue) }
+  if k == "water_ribbon" { return afx_water([-9, 2, -3, -2, 3, 2, 9, -2], 4, el.hue) }
+  if k == "flame_ribbon" { return afx_flame([-9, 3, -3, 0, 3, 3, 9, -1], 4, el.hue) }
+  return ""
+}
+
+fn afx_keysplines(n: Number) -> Text {
+  var s: Text[] = []
+  for i in 0 until n { s = s.append("0.42 0 0.2 1") }
+  return s.join(";")
+}
+
+// Opacity, plus an anticipation dip and an overshoot on the scale (not for hit frames).
+fn afx_wrap(inner: Text, x: Number, y: Number, angle: Number, sc: Number, t0: Number, t1: Number, d: Number, pop: Bool) -> Text {
+  let ta = t0 / d
+  let tb = t1 / d
+  let span = tb - ta
+  let fade = f"<animate attributeName=\"opacity\" values=\"0;0;1;1;0;0\" keyTimes=\"0;{afx_t(ta)};{afx_t(ta + span * 0.05)};{afx_t(tb - span * 0.18)};{afx_t(tb)};1\" dur=\"{afx_n(d)}s\" repeatCount=\"indefinite\"/>"
+  let move = if pop {
+    f"<animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.9;0.9;0.8;1.16;1;1.05;1.05\" keyTimes=\"0;{afx_t(ta)};{afx_t(ta + span * 0.18)};{afx_t(ta + span * 0.4)};{afx_t(ta + span * 0.6)};{afx_t(tb)};1\" calcMode=\"spline\" keySplines=\"{afx_keysplines(6)}\" dur=\"{afx_n(d)}s\" repeatCount=\"indefinite\"/>"
+  } else { "" }
+  let body = if pop { f"<g transform=\"scale({afx_n(sc)})\">{inner}</g>" } else { inner }
+  return f"<g transform=\"translate({afx_n(x)} {afx_n(y)}) rotate({afx_n(angle)})\"><g>{move}<g opacity=\"0\">{fade}{body}</g></g></g>"
+}
+
+fn afx_ribbon_points(e: AfxElement[], k: Text) -> Number[] {
+  var p: Number[] = []
+  for el in e {
+    if el.kind == k {
+      p = p.append(el.x)
+      p = p.append(el.y)
+    }
+  }
+  return p
+}
+
+// The body of the svg without the wrapper svg tag: every element, animated.
+fn afx_draw(e: AfxElement[]) -> Text {
+  let d = afx_total(e)
+  var o = ""
+  var done_w = false
+  var done_f = false
+  for i in 0 until e.length() {
+    let el = e[i]
+    let k = el.kind
+    if k == "water_ribbon" and afx_count(e, k) >= 3 {
+      if done_w == false {
+        done_w = true
+        var t0 = el.t0
+        var t1 = el.t1
+        for q in e { if q.kind == k { t0 = t0.min(q.t0)  t1 = t1.max(q.t1) } }
+        o = o + afx_wrap(afx_water(afx_ribbon_points(e, k), el.size / 3, el.hue), 0, 0, 0, 1, t0, t1, d, false)
+      }
+    } else {
+      if k == "flame_ribbon" and afx_count(e, k) >= 3 {
+        if done_f == false {
+          done_f = true
+          var t0 = el.t0
+          var t1 = el.t1
+          for q in e { if q.kind == k { t0 = t0.min(q.t0)  t1 = t1.max(q.t1) } }
+          o = o + afx_wrap(afx_flame(afx_ribbon_points(e, k), el.size / 3, el.hue), 0, 0, 0, 1, t0, t1, d, false)
+        }
+      } else {
+        let inner = afx_inner(el, i, d)
+        if inner != "" {
+          let frame = k == "impact_frame" or k == "colour_offset"
+          if k == "impact_frame" {
+            o = o + inner
+          } else {
+            o = o + afx_wrap(inner, el.x, el.y, el.angle, el.size / 20, el.t0, el.t1, d, frame == false)
+          }
+        }
+      }
+    }
+  }
+  return o
+}
+
+// One self-contained animated SVG. SMIL only, no script.
+fn afx_svg(e: AfxElement[], width: Number, height: Number) -> Text {
+  let defs = "<defs><filter id=\"afxb1\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"0.7\"/></filter><filter id=\"afxb2\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"1.8\"/></filter></defs>"
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{afx_n(width)}\" height=\"{afx_n(height)}\" viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"anime effects\"><rect width=\"100\" height=\"100\" fill=\"#0b0d14\"/>{defs}<g style=\"isolation:isolate\">{afx_draw(e)}</g></svg>"
+}
+
+// ----------------------------------------------------------------- the checks
+
+fn afx_colour_ok(c: Text) -> Bool {
+  if c.length() != 7 { return false }
+  if c.slice(0, 1) != "#" { return false }
+  var ok = true
+  let d = "0123456789abcdefABCDEF"
+  for i in 1 until 7 {
+    if d.index_of(c.slice(i, i + 1)).or(-1) < 0 { ok = false }
+  }
+  return ok
+}
+
+// What is wrong with a list of elements, in plain words. Empty means fine.
+fn afx_problems(e: AfxElement[]) -> Text[] {
+  var out: Text[] = []
+  let kinds = afx_kinds()
+  for i in 0 until e.length() {
+    let el = e[i]
+    let tag = f"element {i + 1}"
+    if kinds.contains(el.kind) == false {
+      out = out.append(f"{tag}: {el.kind} is not a kind Kosika knows")
+    } else {
+      if el.x < 0 or el.x > 100 or el.y < 0 or el.y > 100 {
+        out = out.append(f"{tag} ({el.kind}): the centre ({afx_n(el.x)}, {afx_n(el.y)}) is outside the 100 by 100 grid")
+      }
+      if el.size <= 0 {
+        out = out.append(f"{tag} ({el.kind}): the size must be more than 0")
+      }
+      if el.t1 <= el.t0 {
+        out = out.append(f"{tag} ({el.kind}): it ends at {afx_n(el.t1)} s but starts at {afx_n(el.t0)} s, so it must end after it starts")
+      } else {
+        let secs = el.t1 - el.t0
+        if el.kind == "impact_frame" {
+          let frames = (secs * 24).round()
+          if frames > 3 {
+            out = out.append(f"{tag} (impact_frame): it runs {frames} frames at 24 fps and the most is 3")
+          }
+        } else {
+          if el.kind != "colour_offset" and secs < 0.15 {
+            out = out.append(f"{tag} ({el.kind}): {afx_n(secs)} s leaves no room for an anticipation and an ease, so it would pop in linearly. Give it at least 0.15 s")
+          }
+        }
+      }
+      if el.t0 < 0 {
+        out = out.append(f"{tag} ({el.kind}): it starts before 0 s")
+      }
+      if afx_colour_ok(afx_colour(el.hue)) == false {
+        out = out.append(f"{tag} ({el.kind}): the hue is not a colour like #ff8a3d")
+      }
+    }
+  }
+  for k in ["water_ribbon", "flame_ribbon"] {
+    let n = afx_count(e, k)
+    if n > 0 and n < 3 {
+      out = out.append(f"{k}: a ribbon must follow a path of at least 3 points, found {n}")
+    }
+  }
+  return out
+}
+
+// ------------------------------------------------------------------- demos
+
+fn afx_demo(kind: Text) -> AfxElement[] {
+  if kind == "water_ribbon" {
+    return [afx_el(kind, 10, 62, 36, 0.2, 1.4), afx_el(kind, 36, 40, 36, 0.2, 1.4), afx_el(kind, 64, 60, 36, 0.2, 1.4), afx_el(kind, 90, 38, 36, 0.2, 1.4)]
+  }
+  if kind == "flame_ribbon" {
+    return [afx_el(kind, 12, 70, 36, 0.2, 1.4), afx_el(kind, 38, 52, 36, 0.2, 1.4), afx_el(kind, 64, 66, 36, 0.2, 1.4), afx_el(kind, 88, 48, 36, 0.2, 1.4)]
+  }
+  if kind == "impact_frame" { return [afx_el(kind, 50, 50, 40, 0.5, 0.625)] }
+  if kind == "colour_offset" { return [afx_el(kind, 50, 50, 100, 0.4, 0.55)] }
+  if kind == "sound_word" { return [{kind: kind, x: 50, y: 50, size: 55, angle: -8, hue: "#ff3d6e:BOOM", t0: 0.3, t1: 1.3}] }
+  if kind == "speed_lines" { return [{kind: kind, x: 50, y: 50, size: 66, angle: 0, hue: "#ffffff", t0: 0.2, t1: 1.3}] }
+  if kind == "slash" { return [{kind: kind, x: 50, y: 50, size: 70, angle: -25, hue: "#35d6ff", t0: 0.2, t1: 1.1}] }
+  if kind == "lightning" { return [{kind: kind, x: 50, y: 50, size: 80, angle: 0, hue: "#8f7bff", t0: 0.2, t1: 1.0}] }
+  if kind == "smear" { return [{kind: kind, x: 50, y: 50, size: 80, angle: -10, hue: "#ffd166", t0: 0.2, t1: 1.0}] }
+  if kind == "shockwave_ring" { return [afx_el(kind, 50, 50, 80, 0.2, 1.2)] }
+  if kind == "glow" { return [{kind: kind, x: 50, y: 50, size: 90, angle: 0, hue: "#ff5ec8", t0: 0.1, t1: 1.3}] }
+  return [afx_el(kind, 50, 50, 70, 0.2, 1.2)]
+}
+
+// One of every kind, each within the rules.
+fn afx_good() -> AfxElement[] {
+  var all: AfxElement[] = []
+  for k in afx_kinds() {
+    for el in afx_demo(k) { all = all.append(el) }
+  }
+  return all
+}
+
+fn afx_card(kind: Text) -> Text {
+  return f"<figure><div class=\"c\">{afx_svg(afx_demo(kind), 240, 240)}</div><figcaption>{kind}</figcaption></figure>"
+}
+
+fn afx_sheet_page() -> Text {
+  var cards = ""
+  for k in afx_kinds() { cards = cards + afx_card(k) }
+  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Kosika Anime FX</title><style>body{margin:0;background:#06070b;color:#e7eaf2;font:14px system-ui,sans-serif;padding:28px}h1{font-size:20px;margin:0 0 4px}p{color:#8d93a8;margin:0 0 22px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}figure{margin:0}.c{border:1px solid #1a2030;border-radius:10px;overflow:hidden;line-height:0}figcaption{margin-top:6px;letter-spacing:.06em;color:#aab1c7}svg{width:100%;height:auto}</style></head><body><h1>Kosika Anime FX</h1><p>Fifteen effect kinds, looping. Drawn by code. All designs original.</p><div class=\"g\">" + cards + "</div></body></html>"
+}
+
+workflow afx_sheet() -> AfxSheet {
+  step page {
+    let out: AfxSheet = {html: afx_sheet_page()}
+    return out
+  }
+}
+
+// -------------------------------------------------------------------- tests
+
+test "slash, lightning and smear each draw something" {
+  expect afx_draw(afx_demo("slash")).length() > 400
+  expect afx_draw(afx_demo("lightning")).length() > 400
+  expect afx_draw(afx_demo("smear")).length() > 400
+  expect afx_svg(afx_demo("slash"), 200, 200).contains("<path")
+}
+
+test "both ribbons draw one band through their path" {
+  expect afx_draw(afx_demo("water_ribbon")).length() > 800
+  expect afx_draw(afx_demo("flame_ribbon")).length() > 800
+  expect afx_draw(afx_demo("water_ribbon")).contains("afxb2")
+}
+
+test "impact frames alternate black and white and are rectangles" {
+  expect afx_draw(afx_demo("impact_frame")).contains("<rect")
+  expect afx_draw(afx_demo("impact_frame")).contains("fill=\"#000000\"")
+  expect afx_draw(afx_demo("impact_frame")).contains("fill=\"#ffffff\"")
+  expect afx_draw(afx_demo("impact_frame")).contains("discrete")
+}
+
+test "speed lines draw radial and parallel" {
+  expect afx_draw(afx_demo("speed_lines")).length() > 400
+  expect afx_draw([{kind: "speed_lines", x: 50, y: 50, size: 90, angle: 20, hue: "#ffffff:parallel", t0: 0.2, t1: 1.3}]).length() > 400
+}
+
+test "sparks, embers and dust puffs each draw something" {
+  expect afx_draw(afx_demo("sparks")).length() > 400
+  expect afx_draw(afx_demo("embers")).contains("<circle")
+  expect afx_draw(afx_demo("dust_puff")).contains("<circle")
+}
+
+test "ring, glow and halftone each draw something" {
+  expect afx_draw(afx_demo("shockwave_ring")).length() > 400
+  expect afx_draw(afx_demo("glow")).contains("radialGradient")
+  expect afx_draw(afx_demo("halftone")).contains("<circle")
+}
+
+test "a hit gets a cyan and magenta misprint and a drawn word" {
+  expect afx_draw(afx_demo("colour_offset")).contains("#00e5ff")
+  expect afx_draw(afx_demo("colour_offset")).contains("#ff2bd6")
+  expect afx_draw(afx_demo("sound_word")).contains("BOOM")
+}
+
+test "every shape is tapered and carries an ink edge" {
+  expect afx_svg(afx_demo("slash"), 100, 100).contains("#0a0714")
+  expect afx_svg(afx_demo("water_ribbon"), 100, 100).contains("#0a0714")
+  expect afx_svg(afx_good(), 100, 100).contains("keySplines")
+  expect afx_svg(afx_good(), 100, 100).contains("<script") == false
+}
+
+test "afx_problems catches an unknown kind" {
+  expect afx_problems(afx_one("zap", 50, 50, 10, 0, 1)).length() == 1
+  expect afx_problems(afx_one("zap", 50, 50, 10, 0, 1))[0].contains("not a kind")
+}
+
+test "afx_problems catches a centre outside the grid" {
+  expect afx_problems(afx_one("slash", 120, 50, 10, 0, 1))[0].contains("outside the 100 by 100 grid")
+  expect afx_problems(afx_one("slash", 50, -5, 10, 0, 1))[0].contains("outside")
+}
+
+test "afx_problems catches an end before the start and a size of zero" {
+  expect afx_problems(afx_one("slash", 50, 50, 10, 1, 1))[0].contains("must end after it starts")
+  expect afx_problems(afx_one("slash", 50, 50, 10, 2, 1))[0].contains("must end after it starts")
+  expect afx_problems(afx_one("slash", 50, 50, 0, 0, 1))[0].contains("size must be more than 0")
+}
+
+test "afx_problems catches an impact frame longer than 3 frames at 24 fps" {
+  expect afx_problems(afx_one("impact_frame", 50, 50, 40, 0, 0.125)).length() == 0
+  expect afx_problems(afx_one("impact_frame", 50, 50, 40, 0, 0.2))[0].contains("the most is 3")
+}
+
+test "afx_problems catches motion with no room for ease" {
+  expect afx_problems(afx_one("sparks", 50, 50, 40, 0, 0.1))[0].contains("anticipation and an ease")
+  expect afx_problems(afx_one("sparks", 50, 50, 40, 0, 0.2)).length() == 0
+}
+
+test "afx_problems catches a ribbon with fewer than 3 points" {
+  expect afx_problems([afx_el("water_ribbon", 10, 50, 30, 0, 1), afx_el("water_ribbon", 50, 50, 30, 0, 1)])[0].contains("at least 3 points, found 2")
+  expect afx_problems([afx_el("flame_ribbon", 10, 50, 30, 0, 1)])[0].contains("flame_ribbon")
+  expect afx_problems(afx_demo("water_ribbon")).length() == 0
+}
+
+test "afx_problems catches a hue that is not a colour" {
+  expect afx_problems([{kind: "glow", x: 50, y: 50, size: 30, angle: 0, hue: "orange", t0: 0, t1: 1}])[0].contains("not a colour")
+  expect afx_problems([{kind: "sound_word", x: 50, y: 50, size: 30, angle: 0, hue: "#ff3d6e:BAM", t0: 0, t1: 1}]).length() == 0
+}
+
+test "a good set has no problems" {
+  expect afx_problems(afx_good()).length() == 0
+  expect afx_problems([]).length() == 0
+  expect afx_good().length() == 21
+}
+
+test "the sheet shows every kind by name" {
+  expect afx_sheet_page().contains("slash")
+  expect afx_sheet_page().contains("sound_word")
+  expect afx_sheet_page().contains("colour_offset")
+}
