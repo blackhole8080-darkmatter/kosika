@@ -1,0 +1,17 @@
+record Bug { title: Text body: Text }
+record Triage { severity: Text area: Text }
+record Ticket { queue: Text page_oncall: Bool title: Text }
+
+model triager {
+  input: Bug
+  output: Triage
+}
+
+fn ticket(bug: Bug, triage: Triage) -> Ticket {
+  return {queue: "team-" + triage.area, page_oncall: triage.severity == "critical", title: bug.title}
+}
+
+workflow main(bug: Bug) -> Ticket {
+  triage = use_model triager(title: bug.title, body: bug.body)
+  result = ticket(bug, triage)
+}

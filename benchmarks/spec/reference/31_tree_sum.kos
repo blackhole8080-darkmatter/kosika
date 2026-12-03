@@ -1,0 +1,23 @@
+choice Expr {
+  num(value: Number)
+  add(left: Expr, right: Expr)
+  mul(left: Expr, right: Expr)
+}
+record Problem { expr: Expr }
+record Result { value: Number }
+
+fn eval(expr: Expr) -> Number recurse 32 {
+  return match expr {
+    case num(value) { value }
+    case add(left, right) { eval(expr: left) + eval(expr: right) }
+    case mul(left, right) { eval(expr: left) * eval(expr: right) }
+  }
+}
+
+fn solve(problem: Problem) -> Result {
+  return {value: eval(expr: problem.expr)}
+}
+
+workflow main(problem: Problem) -> Result {
+  result = solve(problem)
+}

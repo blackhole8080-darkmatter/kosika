@@ -1,0 +1,14 @@
+record Item { name: Text price: Number quantity: Number }
+record Cart { items: Item[] coupon: Text? }
+record Bill { subtotal: Number discount: Number total: Number }
+
+fn bill(cart: Cart) -> Bill {
+  var subtotal = 0
+  for item in cart.items { subtotal += item.price * item.quantity }
+  let discount: Number = if cart.coupon.or(default: "") == "SAVE10" { subtotal / 10 } else { 0 }
+  return {subtotal: subtotal, discount: discount, total: subtotal - discount}
+}
+
+workflow main(cart: Cart) -> Bill {
+  result = bill(cart)
+}

@@ -1,0 +1,22 @@
+record Message { text: Text kind: Text }
+record Reply { text: Text }
+
+model helper {
+  input: Message
+  output: Reply
+}
+
+fn hi(message: Message) -> Reply {
+  return {text: "Hi!"}
+}
+
+workflow greet(message: Message) -> Reply {
+  reply = hi(message)
+}
+
+workflow main(message: Message) -> Reply {
+  reply = match message.kind {
+    case "hello" { call greet(message: message) }
+    case _ { use_model helper(text: message.text, kind: message.kind) }
+  }
+}
