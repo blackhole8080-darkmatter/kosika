@@ -1,0 +1,1259 @@
+{
+  "checked_first_try": 6,
+  "checked_first_try_rate": 0.15,
+  "failure_codes": {
+    "check/assignment-to-immutable": 1,
+    "check/iteration-type": 1,
+    "check/return-type-mismatch": 2,
+    "check/unknown-model": 1,
+    "check/unknown-tool": 2,
+    "module/private-symbol": 2,
+    "parse/expected-identifier": 2,
+    "parse/expected-token": 6,
+    "parse/invalid-declaration": 1,
+    "parse/invalid-match-pattern": 2,
+    "parse/invalid-model": 1,
+    "parse/workflow-item": 47
+  },
+  "failure_stages": {
+    "check": 68
+  },
+  "levels": {
+    "agent": {
+      "first_try": 0,
+      "passed": 0,
+      "tasks": 2
+    },
+    "basic": {
+      "first_try": 2,
+      "passed": 2,
+      "tasks": 10
+    },
+    "model": {
+      "first_try": 3,
+      "passed": 3,
+      "tasks": 4
+    },
+    "project": {
+      "first_try": 1,
+      "passed": 1,
+      "tasks": 20
+    },
+    "tool": {
+      "first_try": 0,
+      "passed": 0,
+      "tasks": 4
+    }
+  },
+  "max_attempts": 2,
+  "passed": 6,
+  "passed_first_try": 6,
+  "passed_first_try_rate": 0.15,
+  "passed_rate": 0.15,
+  "results": [
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 49,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5036,
+          "seconds": 188.313,
+          "source": "record Person { name: Text }\nrecord Greeting { text: Text }\n\nworkflow main(person: Person) -> Greeting {\n  greeting = {text: \"Hello, \" + person.name + \"!\"}\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "01_greeting",
+      "level": "basic",
+      "passed": true
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 71,
+          "feedback": "parse/workflow-item (line 8): Unexpected workflow item 'return' at 8:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5032,
+          "seconds": 12.703,
+          "source": "record Rect { width: Number, height: Number }\n\nrecord Shape { area: Number, perimeter: Number }\n\nworkflow main(rect: Rect) -> Shape {\n  area = rect.width * rect.height\n  perimeter = 2 * (rect.width + rect.height)\n  return {area: area, perimeter: perimeter}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 99,
+          "feedback": "parse/workflow-item (line 13): Unexpected workflow item 'return' at 13:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5187,
+          "seconds": 18.0,
+          "source": "record Rect { width: Number, height: Number }\n\nrecord Shape { area: Number, perimeter: Number }\n\nfn calculate_area_and_perimeter(rect: Rect) -> Shape {\n  area = rect.width * rect.height\n  perimeter = 2 * (rect.width + rect.height)\n  return {area: area, perimeter: perimeter}\n}\n\nworkflow main(rect: Rect) -> Shape {\n  result = calculate_area_and_perimeter(rect)\n  return result\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "02_rectangle",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "check/return-type-mismatch"
+          ],
+          "completion_tokens": 92,
+          "feedback": "check/return-type-mismatch (line 4): Workflow 'main' returns 'Grade', but final call returns 'Bool'",
+          "index": 1,
+          "prompt_tokens": 5074,
+          "seconds": 19.328,
+          "source": "record Exam { score: Number }\nrecord Grade { letter: Text, passed: Bool }\n\nworkflow main(exam: Exam) -> Grade {\n  letter = if exam.score >= 90 { \"A\" } else if exam.score >= 75 { \"B\" } else if exam.score >= 50 { \"C\" } else { \"F\" }\n  passed = exam.score >= 50\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/invalid-declaration"
+          ],
+          "completion_tokens": 104,
+          "feedback": "parse/invalid-declaration (line 5): Unexpected declaration 'else' at 5:42",
+          "index": 2,
+          "prompt_tokens": 5224,
+          "seconds": 26.469,
+          "source": "record Exam { score: Number }\nrecord Grade { letter: Text, passed: Bool }\n\nworkflow main(exam: Exam) -> Grade {\n  letter = if exam.score >= 90 { \"A\" } } else if exam.score >= 75 { \"B\" } else if exam.score >= 50 { \"C\" } else { \"F\" }\n  passed = exam.score >= 50\n  return { letter: letter, passed: passed }\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "03_grade",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 101,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5034,
+          "seconds": 26.203,
+          "source": "record Numbers { values: Number[] }\nrecord Total { sum: Number, count: Number }\n\nfn total(numbers: Numbers) -> Total {\n  var sum = 0\n  var count = 0\n  for value in numbers.values {\n    sum = sum + value\n    count = count + 1\n  }\n  return {sum: sum, count: count}\n}\n\nworkflow main(numbers: Numbers) -> Total {\n  total_result = total(numbers)\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "04_sum_list",
+      "level": "basic",
+      "passed": true
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 82,
+          "feedback": "parse/workflow-item (line 10): Unexpected workflow item 'return' at 10:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5035,
+          "seconds": 15.469,
+          "source": "record Request { n: Number }\nrecord Result { value: Number }\n\nfn factorial(n: Number) -> Number recurse 16 {\n  return if n <= 1 { 1 } else { n * factorial(n: n - 1) }\n}\n\nworkflow main(request: Request) -> Result {\n  result = factorial(request.n)\n  return {value: result}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 82,
+          "feedback": "parse/workflow-item (line 10): Unexpected workflow item 'return' at 10:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5203,
+          "seconds": 14.078,
+          "source": "record Request { n: Number }\nrecord Result { value: Number }\n\nfn factorial(n: Number) -> Number recurse 16 {\n  return if n <= 1 { 1 } else { n * factorial(n: n - 1) }\n}\n\nworkflow main(request: Request) -> Result {\n  result = factorial(request.n)\n  return {value: result}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "05_factorial",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 45,
+          "feedback": "parse/workflow-item (line 5): Unexpected workflow item 'return' at 5:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5030,
+          "seconds": 10.344,
+          "source": "record Numbers { values: Number[] }\n\nworkflow main(numbers: Numbers) -> Numbers {\n  doubled = for value in numbers.values { value * 2 }\n  return { values: doubled }\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 61,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'return' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5159,
+          "seconds": 12.078,
+          "source": "record Numbers { values: Number[] }\n\nfn double(value: Number) -> Number {\n  return value * 2\n}\n\nworkflow main(numbers: Numbers) -> Numbers {\n  doubled = for value in numbers.values { double(value) }\n  return { values: doubled }\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "06_double_list",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 79,
+          "feedback": "parse/workflow-item (line 5): Unexpected workflow item 'let' at 5:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5046,
+          "seconds": 14.203,
+          "source": "record Command { name: Text }\nrecord Reply { text: Text }\n\nworkflow main(command: Command) -> Reply {\n  let reply = if command.name == \"start\" { {text: \"Starting\"} } else if command.name == \"stop\" { {text: \"Stopping\"} } else { {text: \"Unknown command\"} }\n  return reply\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 94,
+          "feedback": "parse/workflow-item (line 5): Unexpected workflow item 'let' at 5:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5209,
+          "seconds": 15.906,
+          "source": "record Command { name: Text }\nrecord Reply { text: Text }\n\nworkflow main(command: Command) -> Reply {\n  let reply = fn() {\n    if command.name == \"start\" {\n      return {text: \"Starting\"}\n    } else if command.name == \"stop\" {\n      return {text: \"Stopping\"}\n    } else {\n      return {text: \"Unknown command\"}\n    }\n  }()\n  return reply\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "07_command",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 134,
+          "feedback": "parse/workflow-item (line 8): Unexpected workflow item 'for' at 8:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5092,
+          "seconds": 19.828,
+          "source": "record Customer { name: Text, vip: Bool }\nrecord Item { name: Text, price: Number, quantity: Number }\nrecord Order { customer: Customer, items: Item[] }\nrecord Invoice { customer: Text, total: Number, discount: Number }\n\nworkflow main(order: Order) -> Invoice {\n  total = 0\n  for item in order.items.values {\n    total = total + item.price * item.quantity\n  }\n  discount = if order.customer.vip { total / 10 } else { 0 }\n  invoice = {customer: order.customer.name, total: total, discount: discount}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 140,
+          "feedback": "parse/workflow-item (line 8): Unexpected workflow item 'let' at 8:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5310,
+          "seconds": 25.485,
+          "source": "record Customer { name: Text, vip: Bool }\nrecord Item { name: Text, price: Number, quantity: Number }\nrecord Order { customer: Customer, items: Item[] }\nrecord Invoice { customer: Text, total: Number, discount: Number }\n\nworkflow main(order: Order) -> Invoice {\n  total = 0\n  let items = order.items.values\n  for item in items {\n    total = total + item.price * item.quantity\n  }\n  discount = if order.customer.vip { total / 10 } else { 0 }\n  invoice = {customer: order.customer.name, total: total, discount: discount}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "08_invoice",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "check/return-type-mismatch"
+          ],
+          "completion_tokens": 57,
+          "feedback": "check/return-type-mismatch (line 4): Workflow 'main' returns 'Decision', but final call returns 'Bool'",
+          "index": 1,
+          "prompt_tokens": 5048,
+          "seconds": 12.703,
+          "source": "record Access { age: Number, member: Bool, banned: Bool }\nrecord Decision { allowed: Bool }\n\nworkflow main(access: Access) -> Decision {\n  allowed = not access.banned and (access.age >= 18 or access.member)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 64,
+          "feedback": "parse/workflow-item (line 6): Unexpected workflow item 'return' at 6:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5163,
+          "seconds": 15.64,
+          "source": "record Access { age: Number, member: Bool, banned: Bool }\nrecord Decision { allowed: Bool }\n\nworkflow main(access: Access) -> Decision {\n  allowed = not access.banned and (access.age >= 18 or access.member)\n  return {allowed: allowed}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "09_access",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 115,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'return' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5082,
+          "seconds": 20.719,
+          "source": "record Reading { celsius: Number }\nrecord Temperature { fahrenheit: Number }\nrecord Report { fahrenheit: Number, hot: Bool }\n\nworkflow convert(reading: Reading) -> Temperature {\n  fahrenheit = reading.celsius * 9 / 5 + 32\n  return {fahrenheit: fahrenheit}\n}\n\nworkflow main(reading: Reading) -> Report {\n  temperature = convert(reading)\n  hot = temperature.fahrenheit > 86\n  return {fahrenheit: temperature.fahrenheit, hot: hot}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 117,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'return' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5281,
+          "seconds": 26.0,
+          "source": "record Reading { celsius: Number }\nrecord Temperature { fahrenheit: Number }\nrecord Report { fahrenheit: Number, hot: Bool }\n\nworkflow convert(reading: Reading) -> Temperature {\n  fahrenheit = reading.celsius * 9 / 5 + 32\n  return {fahrenheit: fahrenheit}\n}\n\nworkflow main(reading: Reading) -> Report {\n  let temperature = convert(reading)\n  let hot = temperature.fahrenheit > 86\n  return {fahrenheit: temperature.fahrenheit, hot: hot}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "10_two_workflows",
+      "level": "basic",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 53,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5043,
+          "seconds": 18.422,
+          "source": "record Question { text: Text }\nrecord Answer { text: Text }\n\nmodel assistant {\n  input: Question\n  output: Answer\n}\n\nworkflow main(question: Question) -> Answer {\n  answer = use_model assistant(question.text)\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "11_ask_model",
+      "level": "model",
+      "passed": true
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/expected-identifier"
+          ],
+          "completion_tokens": 114,
+          "feedback": "parse/expected-identifier (line 9): Expected identifier at 9:33",
+          "index": 1,
+          "prompt_tokens": 5067,
+          "seconds": 24.516,
+          "source": "record Ticket { text: Text }\nrecord Label { category: Text, confidence: Number }\nrecord Routing { queue: Text, escalate: Bool }\n\nmodel classifier {\n  input: Ticket\n  output: Label\n  deployment: \"local-model\"\n  parameters: { temperature: 0.2, max_output_tokens: 200 }\n}\n\nworkflow main(ticket: Ticket) -> Routing {\n  label = use_model classifier(ticket.text)\n  return {queue: label.category, escalate: label.confidence < 0.6}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/expected-identifier"
+          ],
+          "completion_tokens": 114,
+          "feedback": "parse/expected-identifier (line 9): Expected identifier at 9:33",
+          "index": 2,
+          "prompt_tokens": 5232,
+          "seconds": 22.437,
+          "source": "record Ticket { text: Text }\nrecord Label { category: Text, confidence: Number }\nrecord Routing { queue: Text, escalate: Bool }\n\nmodel classifier {\n  input: Ticket\n  output: Label\n  deployment: \"local-model\"\n  parameters: { temperature: 0.2, max_output_tokens: 200 }\n}\n\nworkflow main(ticket: Ticket) -> Routing {\n  label = use_model classifier(ticket.text)\n  return {queue: label.category, escalate: label.confidence < 0.6}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "12_classify_route",
+      "level": "model",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 90,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5073,
+          "seconds": 17.25,
+          "source": "record Topic { title: Text }\nrecord Draft { text: Text }\nrecord Final { text: Text, approved: Bool }\n\nmodel drafter {\n  input: Topic\n  output: Draft\n}\n\nmodel editor {\n  input: Draft\n  output: Final\n}\n\nworkflow main(topic: Topic) -> Final {\n  draft = use_model drafter(topic.title)\n  final = use_model editor(draft.text)\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "13_draft_edit",
+      "level": "model",
+      "passed": true
+    },
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 88,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5066,
+          "seconds": 23.453,
+          "source": "record Document { body: Text }\nrecord Summary { text: Text }\n\nmodel summarizer {\n  input: Document\n  output: Summary\n  deployment: \"local-summarizer\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nworkflow main(document: Document) -> Summary {\n  summary = use_model summarizer(document.body)\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "14_model_settings",
+      "level": "model",
+      "passed": true
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 95,
+          "feedback": "parse/workflow-item (line 18): Unexpected workflow item 'return' at 18:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5075,
+          "seconds": 21.828,
+          "source": "record City { name: Text }\nrecord Weather { celsius: Number, conditions: Text }\n\ntool get_weather {\n  source mcp \"weather\"\n  operation: \"current\"\n  access: observe\n  input: City\n  output: Weather\n}\n\nagent forecaster {\n  can: [get_weather]\n}\n\nworkflow main(city: City) -> Weather {\n  weather = execute forecaster.get_weather(city.name)\n  return weather\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 118,
+          "feedback": "parse/workflow-item (line 17): Unexpected workflow item 'fn' at 17:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5256,
+          "seconds": 26.907,
+          "source": "record City { name: Text }\nrecord Weather { celsius: Number, conditions: Text }\n\ntool get_weather {\n  source mcp \"weather\"\n  operation: \"current\"\n  access: observe\n  input: City\n  output: Weather\n}\n\nagent forecaster {\n  can: [get_weather]\n}\n\nworkflow main(city: City) -> Weather {\n  fn get_weather_for_city(city: City) -> Weather {\n    return execute forecaster.get_weather(city.name)\n  }\n\n  weather = get_weather_for_city(city)\n  return weather\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "15_weather_tool",
+      "level": "tool",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 118,
+          "feedback": "parse/workflow-item (line 19): Unexpected workflow item 'return' at 19:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5096,
+          "seconds": 25.625,
+          "source": "record Sku { code: Text }\nrecord Stock { quantity: Number }\nrecord Availability { in_stock: Bool, quantity: Number }\n\ntool lookup_stock {\n  source mcp \"inventory\"\n  operation: \"lookup\"\n  access: observe\n  input: Sku\n  output: Stock\n}\n\nagent clerk {\n  can: [lookup_stock]\n}\n\nworkflow main(sku: Sku) -> Availability {\n  stock = use_model lookup_stock(sku.code)\n  return {in_stock: stock.quantity > 0, quantity: stock.quantity}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 118,
+          "feedback": "parse/workflow-item (line 19): Unexpected workflow item 'return' at 19:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5300,
+          "seconds": 34.312,
+          "source": "record Sku { code: Text }\nrecord Stock { quantity: Number }\nrecord Availability { in_stock: Bool, quantity: Number }\n\ntool lookup_stock {\n  source mcp \"inventory\"\n  operation: \"lookup\"\n  access: observe\n  input: Sku\n  output: Stock\n}\n\nagent clerk {\n  can: [lookup_stock]\n}\n\nworkflow main(sku: Sku) -> Availability {\n  stock = use_model lookup_stock(sku.code)\n  return {in_stock: stock.quantity > 0, quantity: stock.quantity}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "16_stock_check",
+      "level": "tool",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 86,
+          "feedback": "parse/workflow-item (line 18): Unexpected workflow item 'return' at 18:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5064,
+          "seconds": 18.719,
+          "source": "record Log { lines: Text[] }\n\ntool read_log {\n  source mcp \"logs\"\n  operation: \"read\"\n  access: observe\n  input: Null\n  output: Log\n}\n\nagent auditor {\n  can: [read_log]\n  cannot: [delete_log, shell]\n}\n\nworkflow main() -> Log {\n  log = execute auditor.read_log()\n  return log\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 86,
+          "feedback": "parse/workflow-item (line 18): Unexpected workflow item 'return' at 18:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5236,
+          "seconds": 17.812,
+          "source": "record Log { lines: Text[] }\n\ntool read_log {\n  source mcp \"logs\"\n  operation: \"read\"\n  access: observe\n  input: Null\n  output: Log\n}\n\nagent auditor {\n  can: [read_log]\n  cannot: [delete_log, shell]\n}\n\nworkflow main() -> Log {\n  log = execute auditor.read_log()\n  return log\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "17_least_privilege",
+      "level": "tool",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 88,
+          "feedback": "parse/expected-token (line 17): Expected '(' at 17:32, got '.'",
+          "index": 1,
+          "prompt_tokens": 5088,
+          "seconds": 16.86,
+          "source": "record Email { to: Text, subject: Text }\nrecord Receipt { sent: Bool }\n\ntool send_email {\n  source mcp \"mail\"\n  operation: \"send\"\n  access: execute\n  input: Email\n  output: Receipt\n}\n\nagent messenger {\n  can: [send_email]\n}\n\nworkflow main(email: Email) -> Receipt {\n  receipt = use_model messenger.send_email(email)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 88,
+          "feedback": "parse/expected-token (line 17): Expected '(' at 17:32, got '.'",
+          "index": 2,
+          "prompt_tokens": 5231,
+          "seconds": 19.828,
+          "source": "record Email { to: Text, subject: Text }\nrecord Receipt { sent: Bool }\n\ntool send_email {\n  source mcp \"mail\"\n  operation: \"send\"\n  access: execute\n  input: Email\n  output: Receipt\n}\n\nagent messenger {\n  can: [send_email]\n}\n\nworkflow main(email: Email) -> Receipt {\n  receipt = use_model messenger.send_email(email)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "18_approval_gate",
+      "level": "tool",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/invalid-model"
+          ],
+          "completion_tokens": 181,
+          "feedback": "parse/invalid-model: Unknown model parameter 'max_results'",
+          "index": 1,
+          "prompt_tokens": 5130,
+          "seconds": 37.031,
+          "source": "record Question { text: Text }\nrecord SearchRequest { query: Text }\nrecord SearchHit { source: Text, excerpt: Text }\nrecord SearchResults { hits: SearchHit[] }\nrecord Answer { text: Text, sources: Text[] }\n\nmodel reader {\n  input: Question\n  output: Answer\n  deployment: \"local-model\"\n  parameters: {\n    max_results: 10\n  }\n}\n\ntool search_docs {\n  source mcp \"documents\"\n  operation: \"search\"\n  access: observe\n  input: SearchRequest\n  output: SearchResults\n}\n\nagent researcher {\n  model: reader\n  instructions: \"Be brief.\"\n  can: [search_docs]\n  cannot: [write_files]\n  max_steps: 4\n}\n\nworkflow main(question: Question) -> Answer {\n  answer = use_model researcher(question.text)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "check/unknown-model"
+          ],
+          "completion_tokens": 167,
+          "feedback": "check/unknown-model (line 30): Step 'answer' uses unknown model 'researcher'",
+          "index": 2,
+          "prompt_tokens": 5355,
+          "seconds": 39.5,
+          "source": "record Question { text: Text }\nrecord SearchRequest { query: Text }\nrecord SearchHit { source: Text, excerpt: Text }\nrecord SearchResults { hits: SearchHit[] }\nrecord Answer { text: Text, sources: Text[] }\n\nmodel reader {\n  input: Question\n  output: Answer\n  deployment: \"local-model\"\n}\n\ntool search_docs {\n  source mcp \"documents\"\n  operation: \"search\"\n  access: observe\n  input: SearchRequest\n  output: SearchResults\n}\n\nagent researcher {\n  model: reader\n  instructions: \"Be brief.\"\n  can: [search_docs]\n  cannot: [write_files]\n  max_steps: 4\n}\n\nworkflow main(question: Question) -> Answer {\n  answer = use_model researcher(question.text)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "19_research_agent",
+      "level": "agent",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 127,
+          "feedback": "parse/workflow-item (line 19): Unexpected workflow item 'return' at 19:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5084,
+          "seconds": 26.547,
+          "source": "record Brief { text: Text }\n\nmodel writer_model {\n  input: Brief\n  output: Brief\n  deployment: \"local-model\"\n}\n\nagent writer {\n  model: writer_model\n  instructions: \"Be brief.\"\n  can: [writer_model]\n  cannot: [shell, delete_files]\n  max_steps: 4\n}\n\nworkflow refine(brief: Brief) -> Brief {\n  improved = ask writer(brief.text)\n  return improved\n}\n\nswarm Panel {\n  agents: [writer]\n  workflow: refine\n  max_rounds: 2\n  require approval\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 127,
+          "feedback": "parse/workflow-item (line 19): Unexpected workflow item 'return' at 19:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5297,
+          "seconds": 27.109,
+          "source": "record Brief { text: Text }\n\nmodel writer_model {\n  input: Brief\n  output: Brief\n  deployment: \"local-model\"\n}\n\nagent writer {\n  model: writer_model\n  instructions: \"Be brief.\"\n  can: [writer_model]\n  cannot: [shell, delete_files]\n  max_steps: 4\n}\n\nworkflow refine(brief: Brief) -> Brief {\n  improved = ask writer(brief.text)\n  return improved\n}\n\nswarm Panel {\n  agents: [writer]\n  workflow: refine\n  max_rounds: 2\n  require approval\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "20_swarm",
+      "level": "agent",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 84,
+          "feedback": "parse/workflow-item (line 6): Unexpected workflow item 'var' at 6:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5052,
+          "seconds": 21.938,
+          "source": "record Document { text: Text }\nrecord Counts { words: Number, longest: Text }\n\nworkflow main(document: Document) -> Counts {\n  words = document.text.split(\" \")\n  var longest = \"\"\n  for word in words {\n    if word.length() > longest.length() {\n      longest = word\n    }\n  }\n  return {words: words.length(), longest: longest}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 83,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'for' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5220,
+          "seconds": 20.25,
+          "source": "record Document { text: Text }\nrecord Counts { words: Number, longest: Text }\n\nworkflow main(document: Document) -> Counts {\n  words = document.text.split(\" \")\n  longest = \"\"\n  for word in words {\n    if word.length() > longest.length() {\n      longest = word\n    }\n  }\n  return {words: words.length(), longest: longest}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "21_word_count",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 117,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'for' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5083,
+          "seconds": 26.875,
+          "source": "record Item { name: Text, price: Number, quantity: Number }\nrecord Cart { items: Item[], coupon: Text? }\nrecord Bill { subtotal: Number, discount: Number, total: Number }\n\nworkflow main(cart: Cart) -> Bill {\n  subtotal = 0\n  for item in cart.items {\n    subtotal = subtotal + item.price * item.quantity\n  }\n  discount = if cart.coupon == \"SAVE10\" { subtotal * 0.1 } else { 0 }\n  total = subtotal - discount\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 220,
+          "feedback": "parse/workflow-item (line 25): Unexpected workflow item 'let' at 25:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5284,
+          "seconds": 56.547,
+          "source": "record Item { name: Text, price: Number, quantity: Number }\nrecord Cart { items: Item[], coupon: Text? }\nrecord Bill { subtotal: Number, discount: Number, total: Number }\n\nfn calculate_subtotal(cart: Cart) -> Number {\n  var subtotal = 0\n  for item in cart.items {\n    subtotal = subtotal + item.price * item.quantity\n  }\n  return subtotal\n}\n\nfn calculate_discount(cart: Cart) -> Number {\n  let subtotal = calculate_subtotal(cart)\n  return if cart.coupon == \"SAVE10\" { subtotal * 0.1 } else { 0 }\n}\n\nfn calculate_total(cart: Cart) -> Number {\n  let subtotal = calculate_subtotal(cart)\n  let discount = calculate_discount(cart)\n  return subtotal - discount\n}\n\nworkflow main(cart: Cart) -> Bill {\n  let subtotal = calculate_subtotal(cart)\n  let discount = calculate_discount(cart)\n  let total = calculate_total(cart)\n  return {subtotal: subtotal, discount: discount, total: total}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "22_cart_total",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 114,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'for' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5063,
+          "seconds": 28.031,
+          "source": "record Person { name: Text, city: Text }\nrecord People { people: Person[] }\nrecord CityCount { city: Text, count: Number }\nrecord Census { cities: CityCount[] }\n\nworkflow main(people: People) -> Census {\n  counts = group_by(people.people, field: \"city\")\n  census = []\n  for city in counts.keys() {\n    census.append({city: city, count: counts[city].length()})\n  }\n  census.sort_by(field: \"city\")\n  return census\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 136,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'fn' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5261,
+          "seconds": 36.516,
+          "source": "record Person { name: Text, city: Text }\nrecord People { people: Person[] }\nrecord CityCount { city: Text, count: Number }\nrecord Census { cities: CityCount[] }\n\nworkflow main(people: People) -> Census {\n  counts = group_by(people.people, field: \"city\")\n  census = []\n  fn add_count(city: Text, count: Number) {\n    census.append({city: city, count: count})\n  }\n  for city in counts.keys() {\n    add_count(city, counts[city].length())\n  }\n  census.sort_by(field: \"city\")\n  return census\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "23_group_cities",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 105,
+          "feedback": "parse/workflow-item (line 5): Unexpected workflow item 'for' at 5:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5063,
+          "seconds": 26.64,
+          "source": "record Limit { n: Number }\n\nworkflow main(limit: Limit) -> Lines {\n  lines = []\n  for i in 1 to limit.n {\n    if i % 15 == 0 { lines.append(\"FizzBuzz\") }\n    else if i % 3 == 0 { lines.append(\"Fizz\") }\n    else if i % 5 == 0 { lines.append(\"Buzz\") }\n    else { lines.append(i.to_text()) }\n  }\n  return lines\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 124,
+          "feedback": "parse/workflow-item (line 5): Unexpected workflow item 'fn' at 5:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5252,
+          "seconds": 35.125,
+          "source": "record Limit { n: Number }\n\nworkflow main(limit: Limit) -> Lines {\n  lines = []\n  fn fizz_buzz(i: Number) -> Text {\n    if i % 15 == 0 { return \"FizzBuzz\" }\n    else if i % 3 == 0 { return \"Fizz\" }\n    else if i % 5 == 0 { return \"Buzz\" }\n    else { return i.to_text() }\n  }\n  for i in 1 to limit.n {\n    lines.append(fizz_buzz(i))\n  }\n  return lines\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "24_fizzbuzz",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "check/assignment-to-immutable"
+          ],
+          "completion_tokens": 139,
+          "feedback": "check/assignment-to-immutable (line 4): Step 'function gcd statement' cannot assign to 'b': declare it with 'var' to make it assignable",
+          "index": 1,
+          "prompt_tokens": 5049,
+          "seconds": 31.0,
+          "source": "record Pair { a: Number, b: Number }\nrecord Fraction { numerator: Number, denominator: Number }\n\nfn gcd(a: Number, b: Number) -> Number {\n  while b != 0 {\n    let t = b\n    b = a % b\n    a = t\n  }\n  return a\n}\n\nfn reduce(pair: Pair) -> Fraction {\n  let numerator = pair.a\n  let denominator = pair.b\n  let divisor = gcd(numerator, denominator)\n  return {numerator: numerator / divisor, denominator: denominator / divisor}\n}\n\nworkflow main(pair: Pair) -> Fraction {\n  fraction = reduce(pair)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 150,
+          "feedback": "parse/expected-token (line 6): Expected '=' at 6:3, got 'while'",
+          "index": 2,
+          "prompt_tokens": 5254,
+          "seconds": 31.375,
+          "source": "record Pair { a: Number, b: Number }\nrecord Fraction { numerator: Number, denominator: Number }\n\nfn gcd(a: Number, b: Number) -> Number {\n  var t: Number\n  while b != 0 {\n    t = b\n    b = a % b\n    a = t\n  }\n  return a\n}\n\nfn reduce(pair: Pair) -> Fraction {\n  var numerator: Number = pair.a\n  var denominator: Number = pair.b\n  var divisor: Number = gcd(numerator, denominator)\n  return {numerator: numerator / divisor, denominator: denominator / divisor}\n}\n\nworkflow main(pair: Pair) -> Fraction {\n  fraction = reduce(pair)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "25_gcd",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 107,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'var' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5030,
+          "seconds": 25.203,
+          "source": "record Count { n: Number }\nrecord Series { values: Number[] }\n\nfn fibonacci(n: Number) -> Number recurse 16 {\n  return if n <= 1 { n } else { fibonacci(n: n - 1) + fibonacci(n: n - 2) }\n}\n\nworkflow main(count: Count) -> Series {\n  var series = []\n  for i in 0 to count.n {\n    series.append(value: fibonacci(i))\n  }\n  return {values: series}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 107,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'var' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5221,
+          "seconds": 28.375,
+          "source": "record Count { n: Number }\nrecord Series { values: Number[] }\n\nfn fibonacci(n: Number) -> Number recurse 16 {\n  return if n <= 1 { n } else { fibonacci(n: n - 1) + fibonacci(n: n - 2) }\n}\n\nworkflow main(count: Count) -> Series {\n  var series = []\n  for i in 0 to count.n {\n    series.append(value: fibonacci(i))\n  }\n  return {values: series}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "26_fibonacci",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 227,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'var' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5086,
+          "seconds": 47.016,
+          "source": "record Move { item: Text, change: Number }\nrecord Moves { moves: Move[] }\nrecord StockLevel { item: Text, quantity: Number }\nrecord Stock { levels: StockLevel[], negative: Text[] }\n\nworkflow main(moves: Moves) -> Stock {\n  var stock: Stock = {levels: [], negative: []}\n  var item_map: Text{} = {}\n\n  for move in moves.moves {\n    var item = move.item\n    var change = move.change\n    if item_map.has(item) {\n      item_map[item] = item_map[item] + change\n    } else {\n      item_map[item] = change\n    }\n  }\n\n  for item, change in item_map.items {\n    var level = {item: item, quantity: change}\n    stock.levels.append(level)\n  }\n\n  stock.levels.sort_by(item: \"item\")\n\n  var negative_items: Text[] = []\n  for level in stock.levels {\n    if level.quantity < 0 {\n      negative_items.append(level.item)\n    }\n  }\n\n  negative_items.sort()\n\n  return stock\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 282,
+          "feedback": "parse/workflow-item (line 7): Unexpected workflow item 'var' at 7:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5397,
+          "seconds": 66.797,
+          "source": "record Move { item: Text, change: Number }\nrecord Moves { moves: Move[] }\nrecord StockLevel { item: Text, quantity: Number }\nrecord Stock { levels: StockLevel[], negative: Text[] }\n\nworkflow main(moves: Moves) -> Stock {\n  var stock: Stock = {levels: [], negative: []}\n  var item_map: Text{} = {}\n\n  fn update_stock_level(item: Text, change: Number) {\n    if item_map.has(item) {\n      item_map[item] = item_map[item] + change\n    } else {\n      item_map[item] = change\n    }\n  }\n\n  fn add_stock_level(item: Text, quantity: Number) {\n    var level = {item: item, quantity: quantity}\n    stock.levels.append(level)\n  }\n\n  fn sort_stock_levels() {\n    stock.levels.sort_by(item: \"item\")\n  }\n\n  fn find_negative_items() {\n    for level in stock.levels {\n      if level.quantity < 0 {\n        negative_items.append(level.item)\n      }\n    }\n    negative_items.sort()\n  }\n\n  for move in moves.moves {\n    update_stock_level(move.item, move.change)\n  }\n\n  for item, change in item_map.items {\n    add_stock_level(item, change)\n  }\n\n  sort_stock_levels()\n\n  find_negative_items()\n\n  return stock\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "27_inventory_map",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 154,
+          "feedback": "parse/workflow-item (line 25): Unexpected workflow item 'return' at 25:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5047,
+          "seconds": 37.14,
+          "source": "record Phrase { text: Text }\nrecord Check { clean: Text, palindrome: Bool }\n\nfn clean_text(text: Text) -> Text {\n  var cleaned = \"\"\n  for char in text.lower() {\n    if char >= \"a\" and char <= \"z\" {\n      cleaned = cleaned + char\n    }\n  }\n  return cleaned\n}\n\nfn is_palindrome(text: Text) -> Bool {\n  var reversed = \"\"\n  for char in text {\n    reversed = char + reversed\n  }\n  return text == reversed\n}\n\nworkflow main(phrase: Phrase) -> Check {\n  clean = clean_text(phrase.text)\n  palindrome = is_palindrome(clean)\n  return {clean: clean, palindrome: palindrome}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "check/iteration-type"
+          ],
+          "completion_tokens": 156,
+          "feedback": "check/iteration-type (line 4): Step 'function clean_text statement' for loop requires an array, got 'Text'",
+          "index": 2,
+          "prompt_tokens": 5287,
+          "seconds": 38.36,
+          "source": "record Phrase { text: Text }\nrecord Check { clean: Text, palindrome: Bool }\n\nfn clean_text(text: Text) -> Text {\n  var cleaned = \"\"\n  for char in text.lower() {\n    if char >= \"a\" and char <= \"z\" {\n      cleaned = cleaned + char\n    }\n  }\n  return cleaned\n}\n\nfn is_palindrome(text: Text) -> Bool {\n  var reversed = \"\"\n  for char in text {\n    reversed = char + reversed\n  }\n  return text == reversed\n}\n\nfn main(phrase: Phrase) -> Check {\n  let clean = clean_text(phrase.text)\n  let palindrome = is_palindrome(clean)\n  return {clean: clean, palindrome: palindrome}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "28_palindrome",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 133,
+          "feedback": "parse/workflow-item (line 12): Unexpected workflow item 'return' at 12:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5066,
+          "seconds": 29.734,
+          "source": "record Player { name: Text, score: Number }\nrecord Board { players: Player[] }\nrecord Podium { names: Text[], best: Number, average: Number }\n\nworkflow main(board: Board) -> Podium {\n  scores = board.players.map(player: player.score)\n  best = scores.max()\n  average = scores.sum() / scores.length()\n  top_three = scores.sort().reverse().take(3)\n  names = top_three.map(score: board.players.find(player: player.score == score).name)\n  podium = {names: names, best: best, average: average.round()}\n  return podium\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 133,
+          "feedback": "parse/workflow-item (line 12): Unexpected workflow item 'return' at 12:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5285,
+          "seconds": 35.422,
+          "source": "record Player { name: Text, score: Number }\nrecord Board { players: Player[] }\nrecord Podium { names: Text[], best: Number, average: Number }\n\nworkflow main(board: Board) -> Podium {\n  scores = board.players.map(player: player.score)\n  best = scores.max()\n  average = scores.sum() / scores.length()\n  top_three = scores.sort().reverse().take(3)\n  names = top_three.map(score: board.players.find(player: player.score == score).name)\n  podium = {names: names, best: best, average: average.round()}\n  return podium\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "29_top_scores",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 183,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'for' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5081,
+          "seconds": 52.75,
+          "source": "record Csv { text: Text }\nrecord Row { name: Text, age: Number }\nrecord Table { rows: Row[], skipped: Number }\n\nworkflow main(csv: Csv) -> Table {\n  lines = csv.text.split(\"\\n\")\n  skipped = 0\n  rows = []\n  for line in lines {\n    parts = line.split(\",\")\n    if parts.length() != 2 {\n      skipped = skipped + 1\n      continue\n    }\n    name = parts[0].trim()\n    age_str = parts[1].trim()\n    if age_str.exists() and age_str.to_number().exists() {\n      age = age_str.to_number().value()\n      rows = rows.append({name: name, age: age})\n    } else {\n      skipped = skipped + 1\n    }\n  }\n  return {rows: rows, skipped: skipped}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 236,
+          "feedback": "parse/expected-token (line 10): Expected '}' at 10:11, got '='",
+          "index": 2,
+          "prompt_tokens": 5348,
+          "seconds": 83.547,
+          "source": "record Csv { text: Text }\nrecord Row { name: Text, age: Number }\nrecord Table { rows: Row[], skipped: Number }\n\nworkflow main(csv: Csv) -> Table {\n  lines = csv.text.split(\"\\n\")\n  skipped = 0\n  rows = []\n  process_line = fn(line: Text) -> Row {\n    parts = line.split(\",\")\n    if parts.length() != 2 {\n      skipped = skipped + 1\n      return {name: \"\", age: 0}\n    }\n    name = parts[0].trim()\n    age_str = parts[1].trim()\n    if age_str.exists() and age_str.to_number().exists() {\n      age = age_str.to_number().value()\n      return {name: name, age: age}\n    } else {\n      skipped = skipped + 1\n      return {name: \"\", age: 0}\n    }\n  }\n  for line in lines {\n    row = process_line(line)\n    if row.name != \"\" {\n      rows = rows.append(row)\n    }\n  }\n  return {rows: rows, skipped: skipped}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "30_csv_parse",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/invalid-match-pattern"
+          ],
+          "completion_tokens": 185,
+          "feedback": "parse/invalid-match-pattern: Match patterns must be scalar literals, a choice alternative, or _",
+          "index": 1,
+          "prompt_tokens": 5062,
+          "seconds": 48.516,
+          "source": "record Expr { num: Number, add: Expr, mul: Expr }\n\nrecord Problem { expr: Expr }\n\nrecord Result { value: Number }\n\nfn eval(expr: Expr, depth: Number) -> Result recurse 32 {\n  return if depth <= 0 { {value: 0} } else {\n    match expr {\n      case {num: n} { {value: n} }\n      case {add: l, right: r} { {value: eval(l, depth - 1).value + eval(r, depth - 1).value} }\n      case {mul: l, right: r} { {value: eval(l, depth - 1).value * eval(r, depth - 1).value} }\n    }\n  }\n}\n\nworkflow main(problem: Problem) -> Result {\n  result = eval(problem.expr, 32)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/invalid-match-pattern"
+          ],
+          "completion_tokens": 185,
+          "feedback": "parse/invalid-match-pattern: Match patterns must be scalar literals, a choice alternative, or _",
+          "index": 2,
+          "prompt_tokens": 5298,
+          "seconds": 44.015,
+          "source": "record Expr { num: Number, add: Expr, mul: Expr }\n\nrecord Problem { expr: Expr }\n\nrecord Result { value: Number }\n\nfn eval(expr: Expr, depth: Number) -> Result recurse 32 {\n  return if depth <= 0 { {value: 0} } else {\n    match expr {\n      case {num: n} { {value: n} }\n      case {add: l, right: r} { {value: eval(l, depth - 1).value + eval(r, depth - 1).value} }\n      case {mul: l, right: r} { {value: eval(l, depth - 1).value * eval(r, depth - 1).value} }\n    }\n  }\n}\n\nworkflow main(problem: Problem) -> Result {\n  result = eval(problem.expr, 32)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "31_tree_sum",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 176,
+          "feedback": "parse/workflow-item (line 21): Unexpected workflow item 'return' at 21:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5095,
+          "seconds": 41.547,
+          "source": "record Bug { title: Text, body: Text }\nrecord Triage { severity: Text, area: Text }\nrecord Ticket { queue: Text, page_oncall: Bool, title: Text }\n\nmodel triager {\n  input: Bug\n  output: Triage\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nworkflow main(bug: Bug) -> Ticket {\n  triage_result = use_model triager(bug.title, bug.body)\n  severity = triage_result.severity\n  area = triage_result.area\n  queue = \"team-\" + area\n  page_oncall = severity == \"critical\"\n  return {queue: queue, page_oncall: page_oncall, title: bug.title}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 176,
+          "feedback": "parse/workflow-item (line 21): Unexpected workflow item 'return' at 21:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5357,
+          "seconds": 49.078,
+          "source": "record Bug { title: Text, body: Text }\nrecord Triage { severity: Text, area: Text }\nrecord Ticket { queue: Text, page_oncall: Bool, title: Text }\n\nmodel triager {\n  input: Bug\n  output: Triage\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nworkflow main(bug: Bug) -> Ticket {\n  triage_result = use_model triager(bug.title, bug.body)\n  severity = triage_result.severity\n  area = triage_result.area\n  queue = \"team-\" + area\n  page_oncall = severity == \"critical\"\n  return {queue: queue, page_oncall: page_oncall, title: bug.title}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "32_triage_model",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 135,
+          "feedback": "parse/workflow-item (line 15): Unexpected workflow item 'return' at 15:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5084,
+          "seconds": 38.75,
+          "source": "record Message { text: Text, kind: Text }\nrecord Reply { text: Text }\n\nmodel helper {\n  input: Message\n  output: Reply\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nworkflow greet(message: Message) -> Reply {\n  return {text: \"Hi!\"}\n}\n\nworkflow main(message: Message) -> Reply {\n  if message.kind == \"hello\" {\n    reply = greet(message)\n  } else {\n    reply = use_model helper(message.text, message.kind)\n  }\n  return reply\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 135,
+          "feedback": "parse/workflow-item (line 15): Unexpected workflow item 'return' at 15:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5305,
+          "seconds": 50.0,
+          "source": "record Message { text: Text, kind: Text }\nrecord Reply { text: Text }\n\nmodel helper {\n  input: Message\n  output: Reply\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nworkflow greet(message: Message) -> Reply {\n  return {text: \"Hi!\"}\n}\n\nworkflow main(message: Message) -> Reply {\n  if message.kind == \"hello\" {\n    reply = greet(message)\n  } else {\n    reply = use_model helper(message.text, message.kind)\n  }\n  return reply\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "33_match_step",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 121,
+          "feedback": "parse/expected-token (line 17): Expected 'return' at 17:1, got '}'",
+          "index": 1,
+          "prompt_tokens": 5081,
+          "seconds": 35.063,
+          "source": "record Review { text: Text }\nrecord Sentiment { label: Text }\n\nmodel judge {\n  input: Review\n  output: Sentiment\n  deployment: \"local-model\"\n}\n\nfn keyword_sentiment(review: Review) -> Sentiment {\n  let text = review.text.lower()\n  if text.contains(\"good\") {\n    return {label: \"positive\"}\n  } else {\n    return {label: \"negative\"}\n  }\n}\n\nworkflow main(review: Review) -> Sentiment {\n  sentiment = use_model judge(review.text) otherwise keyword_sentiment(review.text)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/expected-token"
+          ],
+          "completion_tokens": 121,
+          "feedback": "parse/expected-token (line 17): Expected 'return' at 17:1, got '}'",
+          "index": 2,
+          "prompt_tokens": 5258,
+          "seconds": 46.312,
+          "source": "record Review { text: Text }\nrecord Sentiment { label: Text }\n\nmodel judge {\n  input: Review\n  output: Sentiment\n  deployment: \"local-model\"\n}\n\nfn keyword_sentiment(review: Review) -> Sentiment {\n  let text = review.text.lower()\n  if text.contains(\"good\") {\n    return {label: \"positive\"}\n  } else {\n    return {label: \"negative\"}\n  }\n}\n\nworkflow main(review: Review) -> Sentiment {\n  sentiment = use_model judge(review.text) otherwise keyword_sentiment(review.text)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "34_fallback",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "check/unknown-tool"
+          ],
+          "completion_tokens": 130,
+          "feedback": "check/unknown-tool (line 14): Agent 'architect' can use unknown tool 'planner'",
+          "index": 1,
+          "prompt_tokens": 5070,
+          "seconds": 35.172,
+          "source": "record Goal { text: Text }\nrecord Plan { steps: Text[] }\n\nmodel planner {\n  input: Goal\n  output: Plan\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nagent architect {\n  model: planner\n  instructions: \"Be brief.\"\n  can: [planner]\n  cannot: [shell, write_files]\n  max_steps: 3\n}\n\nworkflow main(goal: Goal) -> Plan {\n  plan = ask architect(goal.text)\n  budget 2 model calls\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "check/unknown-tool"
+          ],
+          "completion_tokens": 130,
+          "feedback": "check/unknown-tool (line 14): Agent 'architect' can use unknown tool 'planner'",
+          "index": 2,
+          "prompt_tokens": 5255,
+          "seconds": 52.688,
+          "source": "record Goal { text: Text }\nrecord Plan { steps: Text[] }\n\nmodel planner {\n  input: Goal\n  output: Plan\n  deployment: \"local-model\"\n  parameters: {\n    temperature: 0.2\n    max_output_tokens: 200\n  }\n}\n\nagent architect {\n  model: planner\n  instructions: \"Be brief.\"\n  can: [planner]\n  cannot: [shell, write_files]\n  max_steps: 3\n}\n\nworkflow main(goal: Goal) -> Plan {\n  plan = ask architect(goal.text)\n  budget 2 model calls\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "35_budgeted_agent",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 137,
+          "feedback": "parse/workflow-item (line 21): Unexpected workflow item 'return' at 21:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5097,
+          "seconds": 33.953,
+          "source": "record Repo { name: Text }\nrecord Issues { titles: Text[] }\nrecord Summary { count: Number, first: Text }\n\ntool list_issues {\n  source mcp \"github\"\n  operation: \"issues\"\n  access: observe\n  input: Repo\n  output: Issues\n}\n\nagent scout {\n  can: [list_issues]\n}\n\nworkflow main(repo: Repo) -> Summary {\n  issues = use_model list_issues(repo.name)\n  count = issues.titles.length()\n  first = if count > 0 { issues.titles[0] } else { \"none\" }\n  return {count: count, first: first}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 137,
+          "feedback": "parse/workflow-item (line 21): Unexpected workflow item 'return' at 21:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5320,
+          "seconds": 36.812,
+          "source": "record Repo { name: Text }\nrecord Issues { titles: Text[] }\nrecord Summary { count: Number, first: Text }\n\ntool list_issues {\n  source mcp \"github\"\n  operation: \"issues\"\n  access: observe\n  input: Repo\n  output: Issues\n}\n\nagent scout {\n  can: [list_issues]\n}\n\nworkflow main(repo: Repo) -> Summary {\n  issues = use_model list_issues(repo.name)\n  count = issues.titles.length()\n  first = if count > 0 { issues.titles[0] } else { \"none\" }\n  return {count: count, first: first}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "36_tool_chain",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "module/private-symbol"
+          ],
+          "completion_tokens": 103,
+          "feedback": "module/private-symbol (line 5): unknown names, not declared here and not exported by an import (unavailable or private symbols ['FileWrite', 'Note', 'Written', 'assistant']). FileWrite is not declared here: declare it first, as `record FileWrite { ... }` for a record.",
+          "index": 1,
+          "prompt_tokens": 5098,
+          "seconds": 31.031,
+          "source": "tool save_note {\n  source system \"files\"\n  operation: \"write\"\n  access: execute\n  input: FileWrite\n  output: Written\n}\n\nagent scribe {\n  model: assistant\n  instructions: \"Be brief.\"\n  can: [save_note]\n  cannot: [shell]\n  max_steps: 4\n}\n\nworkflow main(note: Note) -> Written {\n  written = use_model save_note(path: note.path, text: note.text)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "module/private-symbol"
+          ],
+          "completion_tokens": 133,
+          "feedback": "module/private-symbol (line 14): unknown names, not declared here and not exported by an import (unavailable or private symbols ['assistant']).",
+          "index": 2,
+          "prompt_tokens": 5296,
+          "seconds": 30.938,
+          "source": "record FileWrite { path: Text, text: Text }\nrecord Note { path: Text, text: Text }\nrecord Written { bytes: Number }\n\ntool save_note {\n  source system \"files\"\n  operation: \"write\"\n  access: execute\n  input: FileWrite\n  output: Written\n}\n\nagent scribe {\n  model: assistant\n  instructions: \"Be brief.\"\n  can: [save_note]\n  cannot: [shell]\n  max_steps: 4\n}\n\nworkflow main(note: Note) -> Written {\n  written = use_model save_note(path: note.path, text: note.text)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "37_write_file",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 80,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'return' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5080,
+          "seconds": 18.125,
+          "source": "record Email { text: Text }\nrecord Route { queue: Text, urgent: Bool }\n\nmodel assistant\n\nworkflow main(email: Email) -> Route {\n  label   = classify email.text into [\"billing\", \"bug\", \"other\"]\n  urgent  = decide \"Is this urgent?\" given email.text\n  return {queue: label, urgent: urgent.answer}\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 80,
+          "feedback": "parse/workflow-item (line 9): Unexpected workflow item 'return' at 9:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5244,
+          "seconds": 20.984,
+          "source": "record Email { text: Text }\nrecord Route { queue: Text, urgent: Bool }\n\nmodel assistant\n\nworkflow main(email: Email) -> Route {\n  label   = classify email.text into [\"billing\", \"bug\", \"other\"]\n  urgent  = decide \"Is this urgent?\" given email.text\n  return {queue: label, urgent: urgent.answer}\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "38_thinking_steps",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 235,
+          "feedback": "parse/workflow-item (line 17): Unexpected workflow item 'var' at 17:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 1,
+          "prompt_tokens": 5125,
+          "seconds": 51.219,
+          "source": "record Order { id: Text, amount: Number, country: Text }\nrecord Orders { orders: Order[] }\nrecord Taxed { id: Text, total: Number }\nrecord Invoice { lines: Taxed[], grand_total: Number }\n\nfn keep_positive_orders(orders: Orders) -> Orders {\n  var filtered: Order[] = []\n  for order in orders.orders {\n    if order.amount > 0 {\n      filtered.append(order)\n    }\n  }\n  return {orders: filtered}\n}\n\nworkflow tax(orders: Orders) -> Invoice {\n  var taxed: Taxed[] = []\n  for order in orders.orders {\n    var total = order.amount\n    if order.country == \"IN\" {\n      total = total * 1.18\n    }\n    taxed.append({id: order.id, total: total.round()})\n  }\n  var grand_total = taxed.sum_by(field: \"total\")\n  return {lines: taxed, grand_total: grand_total}\n}\n\nworkflow main(orders: Orders) -> Invoice {\n  var positive_orders = keep_positive_orders(orders)\n  var invoice = tax(positive_orders)\n}\n",
+          "stage": "check"
+        },
+        {
+          "codes": [
+            "parse/workflow-item"
+          ],
+          "completion_tokens": 235,
+          "feedback": "parse/workflow-item (line 30): Unexpected workflow item 'var' at 30:3; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn",
+          "index": 2,
+          "prompt_tokens": 5446,
+          "seconds": 46.844,
+          "source": "record Order { id: Text, amount: Number, country: Text }\nrecord Orders { orders: Order[] }\nrecord Taxed { id: Text, total: Number }\nrecord Invoice { lines: Taxed[], grand_total: Number }\n\nfn keep_positive_orders(orders: Orders) -> Orders {\n  var filtered: Order[] = []\n  for order in orders.orders {\n    if order.amount > 0 {\n      filtered.append(order)\n    }\n  }\n  return {orders: filtered}\n}\n\nfn tax(orders: Orders) -> Invoice {\n  var taxed: Taxed[] = []\n  for order in orders.orders {\n    var total = order.amount\n    if order.country == \"IN\" {\n      total = total * 1.18\n    }\n    taxed.append({id: order.id, total: total.round()})\n  }\n  var grand_total = taxed.sum_by(field: \"total\")\n  return {lines: taxed, grand_total: grand_total}\n}\n\nworkflow main(orders: Orders) -> Invoice {\n  var positive_orders = keep_positive_orders(orders)\n  var invoice = tax(positive_orders)\n}\n",
+          "stage": "check"
+        }
+      ],
+      "first_try": false,
+      "id": "39_pipeline",
+      "level": "project",
+      "passed": false
+    },
+    {
+      "attempts": [
+        {
+          "codes": [],
+          "completion_tokens": 151,
+          "feedback": "",
+          "index": 1,
+          "prompt_tokens": 5092,
+          "seconds": 30.078,
+          "source": "record Temp { celsius: Number }\nrecord Label { text: Text }\n\nfn describe(temp: Temp) -> Label {\n  if temp.celsius < 0 { return {text: \"freezing\"} }\n  if temp.celsius < 15 { return {text: \"cold\"} }\n  if temp.celsius < 30 { return {text: \"warm\"} }\n  return {text: \"hot\"}\n}\n\nworkflow main(temp: Temp) -> Label {\n  label = describe(temp)\n}\n\ntest \"describe edges\" {\n  expect describe({celsius: 0}) == {text: \"cold\"}\n  expect describe({celsius: 30}) == {text: \"hot\"}\n}\n",
+          "stage": "passed"
+        }
+      ],
+      "first_try": true,
+      "id": "40_kosika_test",
+      "level": "project",
+      "passed": true
+    }
+  ],
+  "schema": "kosika.spec-benchmark/v1",
+  "tasks": 40,
+  "usage": {
+    "attempts": 74,
+    "completion_tokens": 9219,
+    "prompt_tokens": 382030,
+    "seconds": 2411.391
+  }
+}
