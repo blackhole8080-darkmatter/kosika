@@ -373,9 +373,18 @@ fn afx_ring(h: Text) -> Text {
   return o
 }
 
+// A wide soft halo, a hot core, and thin light streaks that cross it.
 fn afx_glow(h: Text, i: Number) -> Text {
   let c = afx_colour(h)
-  return f"<radialGradient id=\"afxg{i}\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.95\"/><stop offset=\"0.3\" stop-color=\"{c}\" stop-opacity=\"0.7\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient><circle r=\"10\" fill=\"url(#afxg{i})\" style=\"mix-blend-mode:screen\"/>"
+  var streaks = ""
+  for k in 0 until 8 {
+    let a = k * 45 + 12
+    let len = if k % 2 == 0 { 11 } else { 6.5 }
+    streaks = streaks + afx_path(afx_taper([-len * a.cos(), -len * a.sin(), 0, 0, len * a.cos(), len * a.sin()], if k % 2 == 0 { 0.55 } else { 0.35 }), "#ffffff", "opacity=\"0.8\"")
+  }
+  let halo = f"<radialGradient id=\"afxg{i}\"><stop offset=\"0\" stop-color=\"{c}\" stop-opacity=\"0.75\"/><stop offset=\"0.45\" stop-color=\"{c}\" stop-opacity=\"0.28\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient><circle r=\"11\" fill=\"url(#afxg{i})\" style=\"mix-blend-mode:screen\"/>"
+  let core = f"<radialGradient id=\"afxc{i}\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"1\"/><stop offset=\"0.5\" stop-color=\"#ffffff\" stop-opacity=\"0.85\"/><stop offset=\"1\" stop-color=\"{c}\" stop-opacity=\"0\"/></radialGradient><circle r=\"3.2\" fill=\"url(#afxc{i})\"><animate attributeName=\"r\" values=\"2.8;3.6;2.8\" dur=\"0.5s\" repeatCount=\"indefinite\"/></circle>"
+  return halo + f"<g style=\"mix-blend-mode:screen\">{streaks}</g>" + core
 }
 
 fn afx_halftone(h: Text) -> Text {
@@ -483,7 +492,7 @@ fn afx_wrap(inner: Text, x: Number, y: Number, angle: Number, sc: Number, t0: Nu
   let move = if pop {
     f"<animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.9;0.9;0.8;1.16;1;1.05;1.05\" keyTimes=\"0;{afx_t(ta)};{afx_t(ta + span * 0.18)};{afx_t(ta + span * 0.4)};{afx_t(ta + span * 0.6)};{afx_t(tb)};1\" calcMode=\"spline\" keySplines=\"{afx_keysplines(6)}\" dur=\"{afx_n(d)}s\" repeatCount=\"indefinite\"/>"
   } else { "" }
-  let body = if pop { f"<g transform=\"scale({afx_n(sc)})\">{inner}</g>" } else { inner }
+  let body = f"<g transform=\"scale({afx_n(sc)})\">{inner}</g>"
   return f"<g transform=\"translate({afx_n(x)} {afx_n(y)}) rotate({afx_n(angle)})\"><g>{move}<g opacity=\"0\">{fade}{body}</g></g></g>"
 }
 
@@ -529,7 +538,7 @@ fn afx_draw(e: AfxElement[]) -> Text {
         if inner != "" {
           let frame = k == "impact_frame" or k == "colour_offset"
           if k == "impact_frame" {
-            o = o + inner
+            o = o + f"<g transform=\"translate({afx_n(el.x)} {afx_n(el.y)})\">{inner}</g>"
           } else {
             o = o + afx_wrap(inner, el.x, el.y, el.angle, el.size / 20, el.t0, el.t1, d, frame == false)
           }
@@ -617,7 +626,7 @@ fn afx_demo(kind: Text) -> AfxElement[] {
     return [afx_el(kind, 12, 70, 36, 0.2, 1.4), afx_el(kind, 38, 52, 36, 0.2, 1.4), afx_el(kind, 64, 66, 36, 0.2, 1.4), afx_el(kind, 88, 48, 36, 0.2, 1.4)]
   }
   if kind == "impact_frame" { return [afx_el(kind, 50, 50, 40, 0.5, 0.625)] }
-  if kind == "colour_offset" { return [afx_el(kind, 50, 50, 100, 0.4, 0.55)] }
+  if kind == "colour_offset" { return [afx_el(kind, 50, 50, 44, 0.4, 0.55)] }
   if kind == "sound_word" { return [{kind: kind, x: 50, y: 50, size: 55, angle: -8, hue: "#ff3d6e:BOOM", t0: 0.3, t1: 1.3}] }
   if kind == "speed_lines" { return [{kind: kind, x: 50, y: 50, size: 66, angle: 0, hue: "#ffffff", t0: 0.2, t1: 1.3}] }
   if kind == "slash" { return [{kind: kind, x: 50, y: 50, size: 70, angle: -25, hue: "#35d6ff", t0: 0.2, t1: 1.1}] }
