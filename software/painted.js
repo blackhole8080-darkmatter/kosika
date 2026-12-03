@@ -121,6 +121,7 @@ uniform mat3 hR; uniform vec3 hC; uniform vec4 faceU; uniform float war;
 uniform vec3 ha[${N_HR}]; uniform vec3 hb[${N_HR}]; uniform vec2 hr[${N_HR}]; uniform int nh;
 uniform vec4 glowP[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 uniform vec3 bodyC; uniform float bodyR; uniform float hasBody;
+uniform float epic; uniform float zn; uniform float zf; uniform sampler2D smT; uniform mat4 lightVP; uniform float useSM;
 uniform vec3 sunDir; uniform float night; uniform vec4 ground; uniform float rings; uniform float skyline; uniform float rocks; uniform vec4 moon;
 float h1(float n){return fract(sin(n*127.1+311.7)*43758.5453);}
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -253,10 +254,14 @@ vec3 glowLight(vec3 p,vec3 n,vec3 base,out float oc){
   vec3 c=vec3(0);oc=0.;
   for(int i=0;i<${N_GL};i++){if(i>=ng)break;vec3 Lo=glowP[i].xyz-p;float d=length(Lo);Lo/=d;
     float k=max(dot(n,Lo),0.)/(1.+d*d*3.);oc=max(oc,k);
-    float soft=smoothstep(0.,.45,k)*.75+k*.9;vec3 lc=mix(glowC[i],vec3(dot(glowC[i],vec3(.33))),skinT*.22)*(1.-.18*skinT);
+    float soft=smoothstep(0.,.45,k)*.75+k*.9;vec3 lc=mix(glowC[i],vec3(dot(glowC[i],vec3(.33))),min(skinT*.22,.6))*(1.-.18*min(skinT,1.));
     c+=base*lc*soft*1.6+lc*.1*smoothstep(.3,.6,k);}
   return c;
 }
+float aoBake=-1.;vec3 baseOv=vec3(-1);uniform float beardP;
+// the sculpted figure's shadow, from the shadow map (1 lit, 0 in shadow)
+float smShadow(vec3 p){vec4 q=lightVP*vec4(p,1.);vec3 s=q.xyz/q.w*.5+.5;if(s.x<0.||s.x>1.||s.y<0.||s.y>1.||s.z>1.)return 1.;
+  float l=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){float d=texture(smT,s.xy+vec2(i,j)/1024.).r;l+=s.z-.002>d?0.:1.;}return l/9.;}
 vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
   vec3 base;vec3 hq=transpose(hR)*(p-hC);
   if(mat<1.5)base=war>.5?vec3(.62,.38,.26):vec3(.7,.46,.34);
@@ -266,7 +271,8 @@ vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
   else if(mat<5.5)base=vec3(.08,.05,.06);
   else if(mat<6.5){base=vec3(.07,.22,.27);float fold=noise(vec2(atan(p.x-bodyC.x,p.z-bodyC.z)*5.,p.y*4.));base*=.8+.4*fold;}
   else base=vec3(.1,.08,.08);
-  if(mat<1.5&&length(hq)<.2&&war>.5){
+  if(baseOv.x>=0.){float fold=mat>2.5&&mat<3.5?.7+.6*noise(vec2(atan(p.x-bodyC.x,p.z-bodyC.z)*7.,p.y*3.)):1.;base=baseOv*fold;}
+  if(mat<1.5&&length(hq)<.2&&war>.5&&beardP>0.){
     float beard=.75*smoothstep(.07,.06,hq.y)*smoothstep(.02,.05,hq.z)*(1.-smoothstep(.07,.098,abs(hq.x))*step(.06,hq.y));
     float strand=noise(vec2(hq.x*400.,hq.y*90.));
     base=mix(base,vec3(.09,.05,.05)*(.8+.4*strand),beard*smoothstep(.1,.4,strand+.3));
@@ -274,14 +280,25 @@ vec3 shade(vec3 p,vec3 n,vec3 rd,float mat){
   }
   vec3 Lf=normalize(vec3(.4,.35,1.));
   float wrap=max(dot(n,Lf)*.5+.5,0.);
-  float ao=clamp(.45+map(p+n*.06).x*9.,0.,1.);
+  float ao=aoBake>=0.?aoBake:clamp(.45+map(p+n*.06).x*9.,0.,1.);
   vec3 shadowC=night>.5?vec3(.05,.07,.16):vec3(.07,.1,.16), litC=night>.5?vec3(.2,.24,.4):vec3(.45,.32,.34);
   vec3 c=base*mix(shadowC,litC,smoothstep(.2,1.,wrap))*ao;
-  skinT=mat<1.5?1.:0.;float oc;c+=glowLight(p,n,base,oc);skinT=0.;
+  if(epic>.5){
+    // the sculpted look: a film key light from the front side with a soft
+    // terminator, light bleeding warm under the skin at that edge, a cool
+    // bounce from the sky below the chin, and a sheen at grazing angles
+    vec3 Lk=normalize(vec3(.55,.5,.75));float kd=dot(n,Lk);
+    vec3 keyC=night>.5?vec3(.35,.42,.7):vec3(1.,.66,.42);
+    c+=base*keyC*smoothstep(-.05,.45,kd)*(night>.5?.55:.85)*ao;
+    if(mat<1.5){c+=base*vec3(.9,.25,.12)*smoothstep(-.25,.05,kd)*smoothstep(.35,.0,kd)*.35*ao;
+      c+=vec3(1.,.75,.6)*pow(max(dot(n,normalize(Lk-rd)),0.),40.)*.18*ao;}
+    c+=base*(night>.5?vec3(.1,.12,.25):vec3(.12,.12,.2))*max(-n.y,0.)*.6;
+  }
+  skinT=mat<1.5?(epic>.5?2.2:1.):0.;float oc;c+=glowLight(p,n,base,oc);skinT=0.;
   // the sun or the moon behind: a rim of light round every edge facing it
   float rim=pow(1.-max(dot(n,-rd),0.),2.)*max(dot(n,sunDir)+.35,0.);
   vec3 rimC=night>.5?vec3(.55,.68,1.):vec3(1.,.55,.22);
-  c+=rimC*smoothstep(.12,.38,rim)*(night>.5?.8:1.5)*(mat>3.5&&mat<4.5?1.4:1.);
+  c+=rimC*(epic>.5?smoothstep(.04,.6,rim)*.9:smoothstep(.12,.38,rim))*(night>.5?.8:1.5)*(mat>3.5&&mat<4.5?1.4:1.);
   if(mat>3.5&&mat<4.5){vec3 h=normalize(Lf-rd);c+=vec3(1.,.85,.5)*pow(max(dot(n,h),0.),30.)*.8;}
   if(mat<1.5){c+=vec3(.35,.18,.12)*pow(max(dot(n,normalize(Lf-rd)),0.),18.)*.25;}
   if(mat>4.5&&mat<5.5){float an=atan(hq.x,hq.z);float strand=abs(fract(an*26.+hq.y*10.+n3(hq*60.)*1.4)-.5);float clump=n3(hq*18.);c*=.6+.5*smoothstep(.0,.35,strand)*(.6+.6*clump);c+=vec3(.35,.25,.2)*pow(max(dot(n,normalize(normalize(vec3(.4,.35,1.))-rd)),0.),24.)*.25*clump;c=mix(c,c*.45,smoothstep(.0,.3,oc));}
@@ -342,7 +359,7 @@ void main(){
       c=base*(night>.5?mix(vec3(.03,.04,.09),vec3(.18,.2,.32),wrap*wrap):mix(vec3(.08,.08,.13),vec3(.6,.38,.3),wrap*wrap));
       float oc;c+=glowLight(q,n,base*1.2,oc);
       // the figure's shadow from the sun or the moon
-      float sh=1.,s=.03;vec3 sdl=normalize(sunDir+vec3(0,.25,0));for(int k=0;k<28;k++){float d=map(q+sdl*s).x;if(d<.002){sh=0.;break;}sh=min(sh,10.*d/s);s+=max(d,.02);if(s>3.)break;}
+      float sh=1.,s=.03;vec3 sdl=normalize(sunDir+vec3(0,.25,0));if(useSM>.5){sh=smShadow(q);s=9.;}for(int k=0;k<28;k++){if(s>3.)break;{float d=map(q+sdl*s).x;if(d<.002){sh=0.;break;}sh=min(sh,10.*d/s);s+=max(d,.02);if(s>3.)break;}}
       c*=mix(.55,1.,sh);
       c=mix(c,night>.5?vec3(.1,.08,.18):vec3(.8,.42,.25),smoothstep(2.,14.,t)*.6);
     }
@@ -364,12 +381,14 @@ void main(){
   }
   col=vec4(c,1.);
   info=vec4(n.xy*.5+.5,depth/100.,mat/16.);
+  float zv=mat==0.?zf:max(t*dot(rd,-cam[2]),zn);
+  gl_FragDepth=mat==0.?1.:((zf+zn)/(zf-zn)-2.*zf*zn/((zf-zn)*zv))*.5+.5;
 }`;
 const FS2=`#version 300 es
 precision highp float;
 in vec2 uv; out vec4 o;
 uniform sampler2D colT,infoT; uniform vec2 res; uniform vec3 sunS; uniform float night; uniform float time;
-uniform vec2 dof; uniform float embers; uniform float grain;
+uniform vec2 dof; uniform float embers; uniform float grain; uniform float brush;
 uniform vec3 glowS[${N_GL}]; uniform vec3 glowC[${N_GL}]; uniform int ng;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -388,7 +407,7 @@ void main(){
   vec2 px=1./res;float sc=res.y/720.;
   vec4 i0=texture(infoT,uv);float d0=i0.z*100.;float mt=i0.w*16.;
   // brush size: bigger in the background, smaller on skin (faces, hands)
-  float r=(d0>20.?4.5:(mt>.5&&mt<1.5?1.6:2.6))*sc;
+  float r=(d0>20.?4.5:(mt>.5&&mt<1.5?1.6:2.6))*sc*brush;
   vec3 c=paint(uv+vec2(noise(uv*res*.05/sc)-.5,noise(uv*res*.05/sc+7.)-.5)*px*1.5*sc,r);
   // a soft, broken contour where depth or material changes
   float edge=0.;
@@ -431,6 +450,36 @@ void main(){
   o=vec4(c,1.);
 }`;
 
+// Sculpted figures (software/sculpt.js) are meshes: skinned on the GPU,
+// lit by the very same shade() and face() as the ray-marched body.
+const MVS=`#version 300 es
+in vec3 aP; in vec3 aN; in float aAO; in float aM; in vec2 aB; in float aW; in vec3 aC;
+uniform vec4 bones[48]; uniform mat4 VP;
+out vec3 vP; out vec3 vN; out float vAO; out float vMat; out vec2 uv; out vec3 vCol;
+vec3 xf(int b,vec3 p,float w){vec4 q=vec4(p,w);return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
+void main(){int b0=int(aB.x+.5),b1=int(aB.y+.5);
+  vP=xf(b0,aP,1.)*aW+xf(b1,aP,1.)*(1.-aW);vN=xf(b0,aN,0.)*aW+xf(b1,aN,0.)*(1.-aW);
+  vAO=aAO;vMat=aM;vCol=aC;uv=vec2(0);gl_Position=VP*vec4(vP,1.);}`;
+const MFS=FS1.slice(0,FS1.lastIndexOf('void main(){'))+`
+in vec3 vP; in vec3 vN; in float vAO; in float vMat; in vec3 vCol;
+void main(){
+  baseOv=vCol;
+  vec3 n=normalize(vN),rd=normalize(vP-eye);
+  float mat=floor(vMat+.5);aoBake=vAO;
+  vec3 c=shade(vP,n,rd,mat);
+  if(mat<1.5){vec3 hq=transpose(hR)*(vP-hC);if(length(hq-vec3(0,.11,0))<.16)c=face(hq,c);}
+  // the body shades itself from the low sun: its own arms and cloth cast shadow
+  c*=mix(.82,1.,smShadow(vP+n*.012));
+  col=vec4(c,1.);
+  info=vec4(n.xy*.5+.5,length(vP-eye)/100.,mat/16.);
+}`;
+const SFS=`#version 300 es
+precision highp float; out vec4 o; void main(){o=vec4(1);}`;
+function persp(fov,asp,n,f){const k=1/Math.tan(fov/2);return [k/asp,0,0,0,0,k,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0]}
+function ortho(h,n,f){return [1/h,0,0,0,0,1/h,0,0,0,0,-2/(f-n),0,0,0,-(f+n)/(f-n),1]}
+function view(r,u,f,e){return [r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-V.dot(r,e),-V.dot(u,e),V.dot(f,e),1]}
+function mm(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+
 window.KosikaPainted=function(gl){
   // Float targets keep depth and light precise. Without EXT_color_buffer_float
   // (some phones and older GPUs) it falls back to 8-bit targets: coarser
@@ -439,19 +488,31 @@ window.KosikaPainted=function(gl){
   function sh(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
   function prog(fs){const p=gl.createProgram();gl.attachShader(p,sh(VS,gl.VERTEX_SHADER));gl.attachShader(p,sh(fs,gl.FRAGMENT_SHADER));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
   const P1=prog(FS1),P2=prog(FS2);
+  let PM=null,PS=null,smFb=null,smT=null;const meshes=new WeakMap();
+  function mprog(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(vs,gl.VERTEX_SHADER));gl.attachShader(p,sh(fs,gl.FRAGMENT_SHADER));
+    ['aP','aN','aAO','aM','aB','aW','aC'].forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
+  function meshOf(body){let m=meshes.get(body);if(m)return m;
+    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    [[body.pos,3],[body.nrm,3],[body.ao,1],[body.mat,1],[body.bone,2],[body.wgt,1],[body.col,3]].forEach(([a,n],i)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,0,0)});
+    const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);
+    gl.bindVertexArray(null);m={vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};meshes.set(body,m);return m}
+  function shadowTarget(){if(smFb)return;smT=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,smT);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,1024,1024,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    smFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,smFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,smT,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
   const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindVertexArray(null);
-  let fb=null,cT,iT,W=0,H=0;
+  let fb=null,cT,iT,dT,W=0,H=0;
   function tex(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);if(float)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t}
-  function targets(w,h){if(w===W&&h===H)return;if(fb){gl.deleteFramebuffer(fb);gl.deleteTexture(cT);gl.deleteTexture(iT)}W=w;H=h;cT=tex(w,h);iT=tex(w,h);fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,cT,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,iT,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  function targets(w,h){if(w===W&&h===H)return;if(fb){gl.deleteFramebuffer(fb);gl.deleteTexture(cT);gl.deleteTexture(iT);gl.deleteTexture(dT)}W=w;H=h;cT=tex(w,h);iT=tex(w,h);dT=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,dT);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,cT,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,iT,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,dT,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
     const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(!ok){if(float){float=false;W=H=0;return targets(w,h)}throw new Error('this GPU cannot draw the painted look')}}
   // o: {P, scale (render inside at this fraction of W x H; the brush pass fills the screen), cam:{eye,look,fov,roll}, t, W, H, props, glows:[{at,r,color}], face:[smile,brow,open,blink], costume, rings, scarf:{go}}
   function draw(o){
     const ow=o.W,oh=o.H,sc=o.scale||1,w=Math.max(16,Math.round(ow*sc)),h=Math.max(16,Math.round(oh*sc)),P=o.P,t=o.t,cam=o.cam,costume=o.costume||'jacket',props=o.props||[];
     targets(w,h);
-    const S=P&&P.root?shapes(P,t,costume,o.scarf):[],HR=hair(costume);
+    const sculpt=o.sculpt&&P&&P.root&&window.KosikaSculpt?o.sculpt:null;
+    const S=P&&P.root&&!sculpt?shapes(P,t,costume,o.scarf):[],HR=hair(costume);
     const f=V.norm(V.sub(cam.look,cam.eye)),r0=V.norm(V.cross(f,[0,1,0])),u0=V.cross(r0,f),roll=(cam.roll||0)*D,cr=Math.cos(roll),sr=Math.sin(roll);
     const r=V.add(V.mul(r0,cr),V.mul(u0,sr)),u=V.add(V.mul(u0,cr),V.mul(r0,-sr));
     const has=k=>props.find(p=>p.kind===k);
@@ -461,13 +522,20 @@ window.KosikaPainted=function(gl){
     let sunDir=V.norm([-.32,.13,-1]);
     if(moon) sunDir=V.norm(V.sub(moon.at,cam.eye));
     const glows=(o.glows||[]).slice(0,N_GL);
+    const ZN=0.05,ZF=200;let lightVP=null,mesh=null,bones=null;
+    if(sculpt){if(!PM){PM=mprog(MVS,MFS);PS=mprog(MVS,SFS)}mesh=meshOf(sculpt);bones=window.KosikaSculpt.skin(sculpt,P);shadowTarget();
+      const L=V.norm(V.add(sunDir,[0,0.25,0])),cen=ap(P.chest,[0,0.05,0]),lz=L,lx=V.norm(V.cross([0,1,0],lz)),ly=V.cross(lz,lx);
+      lightVP=mm(ortho(1.3,0.1,12),view(lx,ly,V.mul(lz,-1),V.add(cen,V.mul(L,6))));
+      gl.bindFramebuffer(gl.FRAMEBUFFER,smFb);gl.viewport(0,0,1024,1024);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(PS);gl.uniform4fv(gl.getUniformLocation(PS,'bones'),bones);gl.uniformMatrix4fv(gl.getUniformLocation(PS,'VP'),false,lightVP);
+      gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,mesh.type,0);gl.bindVertexArray(null)}
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.useProgram(P1);gl.bindVertexArray(vao);
-    gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.depthMask(true);gl.disable(gl.BLEND);
     const U=n=>gl.getUniformLocation(P1,n);
     gl.uniform2f(U('res'),w,h);gl.uniform3fv(U('eye'),cam.eye);gl.uniformMatrix3fv(U('cam'),false,[...r,...u,...V.mul(f,-1)]);gl.uniform1f(U('fov'),cam.fov*D);gl.uniform1f(U('time'),t);
     const A=[],B=[],R=[];for(const s of S){A.push(...s[1]);B.push(...s[2]);R.push(s[3],s[4],s[0],s[5])}
     if(S.length){gl.uniform3fv(U('sa'),A);gl.uniform3fv(U('sb'),B);gl.uniform4fv(U('sr'),R)}gl.uniform1i(U('ns'),S.length);
-    const hasBody=!!(P&&P.head);gl.uniform1f(U('hasBody'),hasBody?1:0);
+    const hasBody=!!(P&&P.head);gl.uniform1f(U('hasBody'),hasBody&&!sculpt?1:0);
     if(hasBody){const m=P.head.r;gl.uniformMatrix3fv(U('hR'),false,[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]]);gl.uniform3fv(U('hC'),ap(P.head,[0,0,0]));
       // a sphere round the whole body, so rays far from it skip the body's shapes
       const cen=ap(P.chest,[0,0.05,0]);let rad=0;for(const s of S)for(const q of [s[1],s[2]])rad=Math.max(rad,V.len(V.sub(q,cen))+Math.max(s[3],s[4]));
@@ -484,7 +552,25 @@ window.KosikaPainted=function(gl){
     gl.uniform4f(U('ground'),floor?floor.at[0]:0,floor?floor.at[2]:0,floor?floor.size/2:0,floor?1:0);
     gl.uniform1f(U('rings'),o.rings===true?1:(+o.rings||0));gl.uniform1f(U('skyline'),has('skyline')||o.skyline?1:0);gl.uniform1f(U('rocks'),o.rocks?1:0);
     gl.uniform4f(U('moon'),sunDir[0],sunDir[1],sunDir[2],moon?Math.atan2(moon.size,V.len(V.sub(moon.at,cam.eye))):0);
+    gl.uniform1f(U('epic'),sculpt?1:0);gl.uniform1f(U('beardP'),sculpt?(sculpt.look&&sculpt.look.facial_hair!=='none'?1:0):1);gl.uniform1f(U('zn'),ZN);gl.uniform1f(U('zf'),ZF);gl.uniform1f(U('useSM'),sculpt?1:0);gl.uniformMatrix4fv(U('lightVP'),false,lightVP||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    if(sculpt){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smT);gl.activeTexture(gl.TEXTURE0)}gl.uniform1i(U('smT'),2);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    // the sculpted figure, lit like the rest, hidden where the world is in front
+    if(sculpt){gl.depthFunc(gl.LESS);gl.useProgram(PM);
+      const UM=n=>gl.getUniformLocation(PM,n);
+      // copy every uniform the lighting needs from the world pass
+      const n=gl.getProgramParameter(P1,gl.ACTIVE_UNIFORMS);
+      for(let i=0;i<n;i++){const info=gl.getActiveUniform(P1,i),loc1=gl.getUniformLocation(P1,info.name),locM=UM(info.name);if(!locM)continue;
+        const v=gl.getUniform(P1,loc1),ty=info.type;
+        if(ty===gl.FLOAT)gl.uniform1f(locM,v);else if(ty===gl.FLOAT_VEC2)gl.uniform2fv(locM,v);else if(ty===gl.FLOAT_VEC3)gl.uniform3fv(locM,v);else if(ty===gl.FLOAT_VEC4)gl.uniform4fv(locM,v);
+        else if(ty===gl.INT||ty===gl.SAMPLER_2D)gl.uniform1i(locM,v);else if(ty===gl.FLOAT_MAT3)gl.uniformMatrix3fv(locM,false,v);else if(ty===gl.FLOAT_MAT4)gl.uniformMatrix4fv(locM,false,v);
+        if(info.size>1){const base=info.name.replace(/\[0\]$/,'');for(let k=1;k<info.size;k++){const l1=gl.getUniformLocation(P1,base+'['+k+']'),lm=UM(base+'['+k+']');if(!lm)continue;const vk=gl.getUniform(P1,l1);
+          if(ty===gl.FLOAT_VEC3)gl.uniform3fv(lm,vk);else if(ty===gl.FLOAT_VEC4)gl.uniform4fv(lm,vk);else if(ty===gl.FLOAT_VEC2)gl.uniform2fv(lm,vk);}}}
+      gl.uniform4fv(UM('bones'),bones);
+      gl.uniformMatrix4fv(UM('VP'),false,mm(persp(cam.fov*D,w/h,ZN,ZF),view(r,u,f,cam.eye)));
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,smT);gl.activeTexture(gl.TEXTURE0);
+      gl.bindVertexArray(mesh.vao);gl.drawElements(gl.TRIANGLES,mesh.count,mesh.type,0);gl.bindVertexArray(vao)}
+    gl.disable(gl.DEPTH_TEST);
     // to the screen: the painterly pass
     const toS=(pt)=>{const rel=V.sub(pt,cam.eye),z=V.dot(rel,f),k=1/Math.tan(cam.fov*D/2);return [(V.dot(rel,r)/z*k)/(w/h)*.5+.5,(V.dot(rel,u)/z*k)*.5+.5,z]};
     const sunP=toS(V.add(cam.eye,V.mul(sunDir,50)));
@@ -494,7 +580,7 @@ window.KosikaPainted=function(gl){
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,iT);gl.uniform1i(U2('infoT'),1);
     gl.uniform2f(U2('res'),w,h);
     {const fd=o.focus!=null?o.focus:(hasBody?V.len(V.sub(ap(P.head,[0,0.11,0]),cam.eye)):5);gl.uniform2f(U2('dof'),fd,o.dof===false?0:(o.dof!=null?+o.dof:0.12));
-     gl.uniform1f(U2('embers'),o.embers!=null?+o.embers:(night?0.25:0.7));gl.uniform1f(U2('grain'),o.grain!=null?+o.grain:1);}gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
+     gl.uniform1f(U2('embers'),o.embers!=null?+o.embers:(night?0.25:0.7));gl.uniform1f(U2('grain'),o.grain!=null?+o.grain:1);gl.uniform1f(U2('brush'),o.brush!=null?+o.brush:(sculpt?0.55:1));}gl.uniform3f(U2('sunS'),sunP[0],sunP[1],sunP[2]>0?1:0);gl.uniform1f(U2('night'),night);gl.uniform1f(U2('time'),t);
     const GS=[],GC2=[];let ngv=0;for(const g of glows){const s=toS(g.at);if(s[2]<=0.05)continue;GS.push(s[0],s[1],Math.min(0.25,g.r/s[2]/Math.tan(cam.fov*D/2)*1.6));GC2.push(...g.color);ngv++}
     for(let i=ngv;i<N_GL;i++){GS.push(0,0,0);GC2.push(0,0,0)}
     gl.uniform3fv(U2('glowS'),GS);gl.uniform3fv(U2('glowC'),GC2);gl.uniform1i(U2('ng'),ngv);
@@ -503,4 +589,5 @@ window.KosikaPainted=function(gl){
   }
   return {draw};
 };
+window.KosikaPainted.shapes=shapes;window.KosikaPainted.hair=hair;
 })();

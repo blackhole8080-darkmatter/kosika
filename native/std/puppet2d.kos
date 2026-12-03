@@ -1,0 +1,604 @@
+// Kosika Puppet 2D: the cut-out puppet rig of TV anime action.
+//
+// A character is flat parts, each turning about a pivot on its parent. A pose
+// is a set of angles. A clip is poses at key times, eased between, and shown
+// "on 2s or 3s": a new drawing every 2 or 3 frames, each one held.
+//
+// The figure is seen from the side, facing +x, 100 units tall, y UP, and the
+// hips are the root at (0, 0): the feet are about 48 units below it.
+//   Angles are in degrees, positive = counter-clockwise (as the picture shows).
+//   Limbs hang DOWN at 0, so positive swings an arm or a thigh FORWARD and
+//   raises it; a knee bends with a negative shin angle and an elbow with a
+//   positive fore_arm angle. Torso, neck and head stand UP at 0, so positive
+//   leans them BACK and negative leans them forward.
+//   PpPart.pivot is where the part joins its parent, in the parent's frame.
+//   PpPart.at is the middle of the part's own shape, measured from its pivot in
+//   its own frame (a hanging arm has at = [0, -half its length]).
+//
+// Every public name starts with pp_ or Pp, because all Kosika modules share one
+// namespace. Parts must be listed parents first.
+//
+// Every pose stands on the ground: pp_grounded lifts or lowers the figure so
+// its lowest point touches the ground line, 48 units below the hips. The look
+// checks (pp_look_problems) catch a front arm drawn over the face and a pose
+// that does not fit its picture.
+//
+// Honest limits: flat shapes and ink edges, not drawn art. There is no weapon
+// part: the guard and swings show the weapon arm only.
+
+export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems]
+
+record PpPart { name: Text parent: Text pivot: Number[] at: Number[] size: Number[] layer: Number shape: Text hue: Text }
+record PpPuppet { name: Text parts: PpPart[] }
+record PpAngle { part: Text deg: Number }
+record PpPose { name: Text angles: PpAngle[] }
+record PpKey { t: Number pose: Text ease: Text }
+record PpClip { name: Text keys: PpKey[] fps: Number on: Number }
+record PpPlaced { part: Text x: Number y: Number deg: Number layer: Number }
+
+fn pp_part(name: Text, parent: Text, pivot: Number[], at: Number[], size: Number[], layer: Number, shape: Text, hue: Text) -> PpPart {
+  return {name: name, parent: parent, pivot: pivot, at: at, size: size, layer: layer, shape: shape, hue: hue}
+}
+
+fn pp_a(part: Text, deg: Number) -> PpAngle { return {part: part, deg: deg} }
+
+// ------------------------------------------------------------------ the figure
+
+// One ready human figure: 14 parts, about 7.5 heads tall (head 13.3 of 100).
+fn pp_standard() -> PpPuppet {
+  let skin = "#f2c9a0"
+  let cloth = "#3d5a9e"
+  let dark = "#2c4275"
+  let skin2 = "#d9ae86"
+  let ink = "#26324f"
+  return {name: "Veer", parts: [
+    pp_part("hips", "", [0, 0], [0, 1], [14, 10], 6, "box", ink),
+    pp_part("torso", "hips", [0, 3], [0, 14], [15, 30], 7, "capsule", cloth),
+    pp_part("neck", "torso", [0, 29], [0, 3], [5, 8], 8, "box", skin),
+    pp_part("head", "neck", [0, 6], [1, 6.6], [11, 13.3], 9, "circle", skin),
+    pp_part("upper_arm_l", "torso", [-1, 27], [0, -8], [5, 17], 1, "capsule", dark),
+    pp_part("fore_arm_l", "upper_arm_l", [0, -16], [0, -7], [4.4, 15], 2, "capsule", skin2),
+    pp_part("hand_l", "fore_arm_l", [0, -14], [0, -3.5], [5, 8], 3, "capsule", skin2),
+    pp_part("upper_arm_r", "torso", [1, 27], [0, -8], [5, 17], 12, "capsule", cloth),
+    pp_part("fore_arm_r", "upper_arm_r", [0, -16], [0, -7], [4.4, 15], 13, "capsule", skin),
+    pp_part("hand_r", "fore_arm_r", [0, -14], [0, -3.5], [5, 8], 14, "capsule", skin),
+    pp_part("thigh_l", "hips", [-2, -3], [0, -12], [8, 25], 4, "capsule", dark),
+    pp_part("shin_l", "thigh_l", [0, -24], [0, -12], [6, 25], 5, "capsule", ink),
+    pp_part("thigh_r", "hips", [2, -3], [0, -12], [8, 25], 10, "capsule", cloth),
+    pp_part("shin_r", "thigh_r", [0, -24], [0, -12], [6, 25], 11, "capsule", ink)
+  ]}
+}
+
+fn pp_poses() -> Text[] { return ["idle", "guard", "swing_up", "swing_down", "hit", "fall"] }
+
+// The angles of a named pose; a part not named stays at 0.
+fn pp_pose(name: Text) -> PpPose {
+  if name == "idle" {
+    return {name: name, angles: [pp_a("torso", 0), pp_a("head", 2), pp_a("upper_arm_r", 6), pp_a("fore_arm_r", 14), pp_a("upper_arm_l", -6), pp_a("fore_arm_l", 10), pp_a("thigh_r", -3), pp_a("thigh_l", 3)]}
+  }
+  if name == "guard" {
+    // the weapon arm (right) forward and up, the other hand tucked in, knees soft
+    return {name: name, angles: [pp_a("torso", -8), pp_a("head", 6), pp_a("upper_arm_r", 85), pp_a("fore_arm_r", 55), pp_a("hand_r", 10), pp_a("upper_arm_l", 40), pp_a("fore_arm_l", 115), pp_a("thigh_l", 28), pp_a("shin_l", -35), pp_a("thigh_r", -22), pp_a("shin_r", -28)]}
+  }
+  if name == "swing_up" {
+    // wound up: the arm raised high above the head, clear of the face, the chest opened, weight on the back foot
+    return {name: name, angles: [pp_a("torso", 14), pp_a("neck", 6), pp_a("head", 8), pp_a("upper_arm_r", 130), pp_a("fore_arm_r", 25), pp_a("hand_r", -15), pp_a("upper_arm_l", 55), pp_a("fore_arm_l", 70), pp_a("thigh_l", 20), pp_a("shin_l", -25), pp_a("thigh_r", -18), pp_a("shin_r", -22)]}
+  }
+  if name == "swing_down" {
+    // the cut: the body folded forward, the arm thrown down and ahead, the front knee bent
+    return {name: name, angles: [pp_a("torso", -28), pp_a("neck", -8), pp_a("head", -10), pp_a("upper_arm_r", 38), pp_a("fore_arm_r", 8), pp_a("hand_r", 12), pp_a("upper_arm_l", -45), pp_a("fore_arm_l", 95), pp_a("thigh_l", 50), pp_a("shin_l", -55), pp_a("thigh_r", -28), pp_a("shin_r", -10)]}
+  }
+  if name == "hit" {
+    // struck: the head and chest snapped back, arms flung, one knee buckling
+    return {name: name, angles: [pp_a("hips", 8), pp_a("torso", 22), pp_a("neck", 14), pp_a("head", 18), pp_a("upper_arm_r", -55), pp_a("fore_arm_r", 40), pp_a("upper_arm_l", -70), pp_a("fore_arm_l", 30), pp_a("thigh_l", -10), pp_a("shin_l", -20), pp_a("thigh_r", 18), pp_a("shin_r", -45)]}
+  }
+  if name == "fall" {
+    // down: flat on the back on the ground, head lifted, one knee up, arms thrown out
+    return {name: name, angles: [pp_a("hips", 90), pp_a("torso", 0), pp_a("neck", -20), pp_a("head", -10), pp_a("upper_arm_r", 60), pp_a("fore_arm_r", 30), pp_a("upper_arm_l", 120), pp_a("fore_arm_l", 20), pp_a("thigh_l", 5), pp_a("shin_l", -5), pp_a("thigh_r", 40), pp_a("shin_r", -85)]}
+  }
+  return {name: name, angles: []}
+}
+
+// ------------------------------------------------------------------ limits
+
+// A part without a side suffix is itself; arm_l and arm_r share a limit.
+fn pp_base(part: Text) -> Text {
+  let n = part.length()
+  if n > 2 {
+    let s = part.slice(n - 2, n)
+    if s == "_l" or s == "_r" { return part.slice(0, n - 2) }
+  }
+  return part
+}
+
+// (min, max) degrees: an elbow bends 0 to 150, a knee -150 to 0.
+fn pp_limits(part: Text) -> Number[] {
+  let b = pp_base(part)
+  if b == "fore_arm" { return [0, 150] }
+  if b == "shin" { return [-150, 0] }
+  if b == "neck" { return [-40, 40] }
+  if b == "head" { return [-45, 45] }
+  if b == "torso" { return [-45, 45] }
+  if b == "hand" { return [-60, 60] }
+  if b == "upper_arm" { return [-180, 180] }
+  if b == "thigh" { return [-120, 120] }
+  return [-180, 180]
+}
+
+fn pp_clamp(pose: PpPose) -> PpPose {
+  let out = for a in pose.angles { pp_a(a.part, a.deg.max(pp_limits(a.part)[0]).min(pp_limits(a.part)[1])) }
+  return {name: pose.name, angles: out}
+}
+
+// ------------------------------------------------------------------ forward kinematics
+
+fn pp_angle(pose: PpPose, part: Text) -> Number {
+  let found = for a in pose.angles where a.part == part { a.deg }
+  return if found.is_empty() { 0 } else { found[0] }
+}
+
+// Where each part's joint is in the world, and how far it is turned.
+// World angle = parent's + own. Position = parent's + the parent's turn applied to the pivot.
+fn pp_place(puppet: PpPuppet, pose: PpPose) -> PpPlaced[] {
+  var out: PpPlaced[] = []
+  for p in puppet.parts {
+    let own = pp_angle(pose, p.name)
+    let up = for q in out where q.part == p.parent { q }
+    if up.is_empty() {
+      out = out.append({part: p.name, x: p.pivot[0], y: p.pivot[1], deg: own, layer: p.layer})
+    } else {
+      let u = up[0]
+      let c = u.deg.cos()
+      let s = u.deg.sin()
+      out = out.append({part: p.name, x: u.x + p.pivot[0] * c - p.pivot[1] * s, y: u.y + p.pivot[0] * s + p.pivot[1] * c, deg: u.deg + own, layer: p.layer})
+    }
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ time
+
+fn pp_ease(kind: Text, w: Number) -> Number {
+  let x = w.max(0).min(1)
+  if kind == "in" { return x * x }
+  if kind == "out" { return 1 - (1 - x) * (1 - x) }
+  if kind == "inout" { return x * x * (3 - 2 * x) }
+  if kind == "hold" { return if x >= 1 { 1 } else { 0 } }
+  return x
+}
+
+fn pp_eases() -> Text[] { return ["linear", "in", "out", "inout", "hold"] }
+
+fn pp_blend(a: PpPose, b: PpPose, e: Number) -> PpPose {
+  var names: Text[] = for x in a.angles { x.part }
+  for y in b.angles {
+    if not names.contains(y.part) { names = names.append(y.part) }
+  }
+  let out = for n in names { pp_a(n, pp_angle(a, n) + (pp_angle(b, n) - pp_angle(a, n)) * e) }
+  return {name: a.name, angles: out}
+}
+
+// The pose at time t: between the two surrounding keys, eased by the earlier key's ease.
+fn pp_at(clip: PpClip, t: Number) -> PpPose {
+  let k = clip.keys
+  let n = k.length()
+  if n == 0 { return {name: "none", angles: []} }
+  if t <= k[0].t or n == 1 { return pp_pose(k[0].pose) }
+  if t >= k[n - 1].t { return pp_pose(k[n - 1].pose) }
+  var i = 0
+  for j in 0 until n - 1 {
+    if k[j].t <= t { i = j }
+  }
+  let span = k[i + 1].t - k[i].t
+  let w = if span <= 0 { 1 } else { (t - k[i].t) / span }
+  return pp_blend(pp_pose(k[i].pose), pp_pose(k[i + 1].pose), pp_ease(k[i].ease, w))
+}
+
+// The times a drawing is made: on 2s at 24 fps, a new one every 2/24 s.
+fn pp_frames(clip: PpClip, seconds: Number) -> Number[] {
+  let step = clip.on / clip.fps
+  let n = (seconds / step - 0.000001).floor() + 1
+  return for i in 0 until n.max(0) { i * step }
+}
+
+fn pp_clip(name: Text, poses: Text[], gap: Number, ease: Text, fps: Number, on: Number) -> PpClip {
+  let keys = for i in 0 until poses.length() { {t: i * gap, pose: poses[i], ease: ease} }
+  return {name: name, keys: keys, fps: fps, on: on}
+}
+
+// ------------------------------------------------------------------ plain-word checks
+
+fn pp_has(puppet: PpPuppet, name: Text) -> Bool {
+  return not (for p in puppet.parts where p.name == name { p }).is_empty()
+}
+
+fn pp_up(puppet: PpPuppet, name: Text) -> Text {
+  let f = for p in puppet.parts where p.name == name { p.parent }
+  return if f.is_empty() { "" } else { f[0] }
+}
+
+// Does following the parents from a part ever end at a root?
+fn pp_reaches_root(puppet: PpPuppet, name: Text) -> Bool {
+  var cur = name
+  for i in 0 until 40 {
+    if cur != "" {
+      if not pp_has(puppet, cur) { return true }
+      cur = pp_up(puppet, cur)
+    }
+  }
+  return cur == ""
+}
+
+fn pp_puppet_problems(puppet: PpPuppet) -> Text[] {
+  var out: Text[] = []
+  let roots = for p in puppet.parts where p.parent == "" { p.name }
+  if roots.length() == 0 { out = out.append("the puppet has no root part, one part must have no parent") }
+  if roots.length() > 1 { out = out.append(f"the puppet has {roots.length()} roots ({roots.join(\", \")}), it needs exactly one") }
+  for p in puppet.parts {
+    if p.parent != "" and not pp_has(puppet, p.parent) { out = out.append(f"{p.name} hangs off {p.parent}, which is not in the puppet") }
+    if p.parent != "" and pp_has(puppet, p.parent) and not pp_reaches_root(puppet, p.name) { out = out.append(f"{p.name} is in a loop of parents and never reaches the root") }
+  }
+  return out
+}
+
+fn pp_pose_problems(puppet: PpPuppet, pose: PpPose) -> Text[] {
+  var out: Text[] = []
+  for a in pose.angles {
+    if not pp_has(puppet, a.part) {
+      out = out.append(f"pose {pose.name} names {a.part}, which the puppet does not have")
+    } else {
+      let lim = pp_limits(a.part)
+      if a.deg > lim[1] { out = out.append(f"{a.part} bends {a.deg.round()}°, past its {lim[1]}° limit") }
+      if a.deg < lim[0] { out = out.append(f"{a.part} bends {a.deg.round()}°, past its {lim[0]}° limit") }
+    }
+  }
+  return out
+}
+
+fn pp_clip_problems(puppet: PpPuppet, clip: PpClip) -> Text[] {
+  var out: Text[] = []
+  if clip.keys.is_empty() { out = out.append(f"clip {clip.name} has no keys") }
+  if not [1, 2, 3].contains(clip.on) { out = out.append(f"clip {clip.name} is shown on {clip.on}s, it must be on 1s, 2s or 3s") }
+  if not [12, 24, 30].contains(clip.fps) { out = out.append(f"clip {clip.name} runs at {clip.fps} fps, it must be 12, 24 or 30") }
+  for i in 0 until clip.keys.length() {
+    let key = clip.keys[i]
+    if i > 0 and key.t < clip.keys[i - 1].t { out = out.append(f"key {i + 1} ({key.pose} at {key.t} s) comes before key {i} at {clip.keys[i - 1].t} s, keys must be in time order") }
+    if not pp_eases().contains(key.ease) { out = out.append(f"key {i + 1} ({key.pose}) has the ease {key.ease}, it must be one of {pp_eases().join(\", \")}") }
+    if not pp_poses().contains(key.pose) { out = out.append(f"key {i + 1} names the pose {key.pose}, which is not one of {pp_poses().join(\", \")}") }
+    if pp_poses().contains(key.pose) { out = out.concat(pp_pose_problems(puppet, pp_pose(key.pose))) }
+  }
+  return out
+}
+
+fn pp_problems(puppet: PpPuppet, clip: PpClip) -> Text[] {
+  var out = pp_puppet_problems(puppet).concat(pp_clip_problems(puppet, clip))
+  if out.is_empty() {
+    for key in clip.keys { out = out.concat(pp_look_problems(puppet, pp_pose(key.pose))) }
+  }
+  return out
+}
+
+// The same, and the clip must be at least as long as its last key.
+fn pp_problems_for(puppet: PpPuppet, clip: PpClip, seconds: Number) -> Text[] {
+  var out = pp_problems(puppet, clip)
+  if not clip.keys.is_empty() {
+    let last = clip.keys[clip.keys.length() - 1].t
+    if seconds < last { out = out.append(f"the clip is {seconds} s long but its last key is at {last} s") }
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ ground and look
+
+fn pp_ground() -> Number { return -48 }
+
+fn pp_part_of(puppet: PpPuppet, name: Text) -> PpPart {
+  return (for p in puppet.parts where p.name == name { p })[0]
+}
+
+// The four corners of every placed part's shape, as x, y, x, y, ...
+fn pp_corners(puppet: PpPuppet, placed: PpPlaced[]) -> Number[] {
+  var out: Number[] = []
+  for q in placed {
+    let p = pp_part_of(puppet, q.part)
+    let c = q.deg.cos()
+    let sn = q.deg.sin()
+    for k in 0 until 4 {
+      let lx = p.at[0] + (if k == 0 or k == 3 { -1 } else { 1 }) * p.size[0] / 2
+      let ly = p.at[1] + (if k < 2 { -1 } else { 1 }) * p.size[1] / 2
+      out = out.concat([q.x + lx * c - ly * sn, q.y + lx * sn + ly * c])
+    }
+  }
+  return out
+}
+
+// [left, bottom, right, top] around every part.
+fn pp_box_of(puppet: PpPuppet, placed: PpPlaced[]) -> Number[] {
+  let c = pp_corners(puppet, placed)
+  var b: Number[] = [100000, 100000, -100000, -100000]
+  for i in 0 until c.length() / 2 {
+    b = [b[0].min(c[i * 2]), b[1].min(c[i * 2 + 1]), b[2].max(c[i * 2]), b[3].max(c[i * 2 + 1])]
+  }
+  return b
+}
+
+fn pp_box(puppet: PpPuppet, pose: PpPose) -> Number[] {
+  return pp_box_of(puppet, pp_place(puppet, pose))
+}
+
+// The pose placed so its lowest point touches the ground line.
+fn pp_grounded(puppet: PpPuppet, pose: PpPose) -> PpPlaced[] {
+  let placed = pp_place(puppet, pose)
+  let lift = pp_ground() - pp_box_of(puppet, placed)[1]
+  return for q in placed { {part: q.part, x: q.x, y: q.y + lift, deg: q.deg, layer: q.layer} }
+}
+
+// The middle of a part's shape and its long half-axis, in the world.
+fn pp_axis(puppet: PpPuppet, q: PpPlaced) -> Number[] {
+  let p = pp_part_of(puppet, q.part)
+  let c = q.deg.cos()
+  let sn = q.deg.sin()
+  let mx = q.x + p.at[0] * c - p.at[1] * sn
+  let my = q.y + p.at[0] * sn + p.at[1] * c
+  let half = (p.size[1] - p.size[0]).max(0) / 2
+  return [mx, my, -sn * half, c * half, p.size[0] / 2]
+}
+
+// How far point (px, py) is from the segment through (mx, my) +- (dx, dy).
+fn pp_seg_dist(px: Number, py: Number, a: Number[]) -> Number {
+  let len2 = a[2] * a[2] + a[3] * a[3]
+  let t = if len2 <= 0 { 0 } else { (((px - a[0]) * a[2] + (py - a[1]) * a[3]) / len2).max(-1).min(1) }
+  let x = a[0] + a[2] * t - px
+  let y = a[1] + a[3] * t - py
+  return (x * x + y * y).sqrt()
+}
+
+// A part drawn in front of the head that lies across the face hides it.
+fn pp_look_problems(puppet: PpPuppet, pose: PpPose) -> Text[] {
+  var out: Text[] = []
+  if not pp_has(puppet, "head") { return out }
+  let placed = pp_place(puppet, pose)
+  let h = (for q in placed where q.part == "head" { q })[0]
+  let hp = pp_part_of(puppet, "head")
+  let ha = pp_axis(puppet, h)
+  let rad = hp.size[0].min(hp.size[1]) / 2
+  for q in placed {
+    if q.layer > h.layer {
+      let a = pp_axis(puppet, q)
+      if pp_seg_dist(ha[0], ha[1], a) < a[4] + rad + 1 {
+        out = out.append(f"in {pose.name}, the {q.part} is drawn across the face")
+      }
+    }
+  }
+  return out
+}
+
+// Does the grounded pose fit a picture width x height drawn as pp_svg draws it?
+fn pp_frame_problems(puppet: PpPuppet, pose: PpPose, width: Number, height: Number) -> Text[] {
+  var out: Text[] = []
+  let b = pp_box_of(puppet, pp_grounded(puppet, pose))
+  let s = width.min(height) / 125
+  if (b[2] - b[0]) * s > width - 8 { out = out.append(f"in {pose.name}, the figure is {pp_n((b[2] - b[0]) * s)} wide and does not fit the {width} wide picture") }
+  if (b[3] - pp_ground()) * s > height * 0.55 + 48 * s - 4 { out = out.append(f"in {pose.name}, the figure reaches above the top of the picture") }
+  return out
+}
+
+// ------------------------------------------------------------------ the picture
+
+fn pp_n(v: Number) -> Text { return v.to_fixed(2) }
+
+fn pp_shape(p: PpPart) -> Text {
+  let w = p.size[0]
+  let h = p.size[1]
+  let cx = p.at[0]
+  let cy = -p.at[1]
+  let paint = f"fill=\"{p.hue}\" stroke=\"#0d0a14\" stroke-width=\"0.9\" stroke-linejoin=\"round\""
+  if p.shape == "circle" { return f"<ellipse cx=\"{pp_n(cx)}\" cy=\"{pp_n(cy)}\" rx=\"{pp_n(w / 2)}\" ry=\"{pp_n(h / 2)}\" {paint}/>" }
+  if p.shape == "tri" { return f"<polygon points=\"{pp_n(cx)},{pp_n(cy - h / 2)} {pp_n(cx + w / 2)},{pp_n(cy + h / 2)} {pp_n(cx - w / 2)},{pp_n(cy + h / 2)}\" {paint}/>" }
+  let r = if p.shape == "capsule" { w.min(h) / 2 } else { 0.6 }
+  return f"<rect x=\"{pp_n(cx - w / 2)}\" y=\"{pp_n(cy - h / 2)}\" width=\"{pp_n(w)}\" height=\"{pp_n(h)}\" rx=\"{pp_n(r)}\" {paint}/>"
+}
+
+// One SVG: every part as its shape at its placed position, in layer order, inked.
+fn pp_svg(puppet: PpPuppet, pose: PpPose, width: Number, height: Number) -> Text {
+  let placed = pp_grounded(puppet, pose)
+  let s = width.min(height) / 125
+  let bx = pp_box_of(puppet, placed)
+  let ox = width / 2 - (bx[0] + bx[2]) / 2 * s
+  let oy = height * 0.55
+  var o = f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\"><line x1=\"0\" y1=\"{pp_n(oy + 48 * s)}\" x2=\"{width}\" y2=\"{pp_n(oy + 48 * s)}\" stroke=\"#3a3f55\" stroke-width=\"1\"/>"
+  var order = placed
+  for i in 0 until order.length() {
+    for j in 0 until order.length() - 1 {
+      if order[j].layer > order[j + 1].layer {
+        let a = order[j]
+        let b = order[j + 1]
+        order = order.set(j, b).set(j + 1, a)
+      }
+    }
+  }
+  for q in order {
+    let part = (for p in puppet.parts where p.name == q.part { p })[0]
+    o = o + f"<g data-part=\"{q.part}\" transform=\"translate({pp_n(ox + q.x * s)} {pp_n(oy - q.y * s)}) rotate({pp_n(-q.deg)}) scale({pp_n(s)})\">{pp_shape(part)}</g>"
+  }
+  return o + "</svg>"
+}
+
+// A dark page with all six poses side by side, each named.
+fn pp_sheet(puppet: PpPuppet) -> Text {
+  var cards = ""
+  for name in pp_poses() {
+    cards = cards + f"<figure>{pp_svg(puppet, pp_pose(name), 220, 260)}<figcaption>{name}</figcaption></figure>"
+  }
+  return f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Kosika Puppet 2D</title><style>body{{margin:0;background:#06070b;color:#e7eaf2;font:14px system-ui,sans-serif;padding:24px}}h1{{font-size:20px;margin:0 0 4px}}p{{color:#8d93a8;margin:0 0 18px}}.g{{display:flex;flex-wrap:wrap;gap:14px}}figure{{margin:0;background:#0b0d16;border:1px solid #1c2033;border-radius:10px;overflow:hidden}}figcaption{{padding:6px 10px;color:#aab0c8}}</style></head><body><h1>Kosika Puppet 2D</h1><p>One cut-out figure, six poses. Original design, drawn by code.</p><div class=\"g\">{cards}</div></body></html>"
+}
+
+// ------------------------------------------------------------------ tests
+
+fn pp_demo_clip() -> PpClip {
+  return pp_clip("cut", ["idle", "guard", "swing_up", "swing_down"], 0.5, "inout", 24, 2)
+}
+
+fn pp_all_pose_problems() -> Text[] {
+  var out: Text[] = []
+  for n in pp_poses() { out = out.concat(pp_pose_problems(pp_standard(), pp_pose(n))) }
+  return out
+}
+
+fn pp_at_part(pose: PpPose, part: Text) -> PpPlaced {
+  return (for q in pp_place(pp_standard(), pose) where q.part == part { q })[0]
+}
+
+fn pp_with_part(p: PpPart) -> PpPuppet {
+  return {name: "odd", parts: pp_standard().parts.append(p)}
+}
+
+fn pp_with_clip(keys: PpKey[], fps: Number, on: Number) -> PpClip {
+  return {name: "odd", keys: keys, fps: fps, on: on}
+}
+
+test "the standard figure has 14 parts and one root" {
+  expect pp_standard().parts.length() == 14
+  expect (for p in pp_standard().parts where p.parent == "" { p.name }) == ["hips"]
+}
+
+test "every parent exists and there are no loops" {
+  expect pp_puppet_problems(pp_standard()) == []
+  expect pp_problems(pp_standard(), pp_demo_clip()) == []
+}
+
+test "every named pose is whole and inside the joint limits" {
+  expect pp_poses().length() == 6
+  expect pp_all_pose_problems() == []
+  expect pp_clamp(pp_pose("guard")).angles.length() == pp_pose("guard").angles.length()
+}
+
+test "joint limits and clamping" {
+  expect pp_limits("fore_arm_r") == [0, 150]
+  expect pp_limits("shin_l") == [-150, 0]
+  expect pp_limits("neck") == [-40, 40]
+  expect pp_clamp({name: "x", angles: [pp_a("fore_arm_r", 170), pp_a("shin_l", 20), pp_a("neck", -10)]}).angles[0].deg == 150
+  expect pp_clamp({name: "x", angles: [pp_a("fore_arm_r", 170), pp_a("shin_l", 20), pp_a("neck", -10)]}).angles[1].deg == 0
+  expect pp_clamp({name: "x", angles: [pp_a("fore_arm_r", 170), pp_a("shin_l", 20), pp_a("neck", -10)]}).angles[2].deg == -10
+}
+
+test "at rest the hand hangs below the shoulder" {
+  expect pp_at_part({name: "rest", angles: []}, "hand_r").y < pp_at_part({name: "rest", angles: []}, "upper_arm_r").y
+  expect (pp_at_part({name: "rest", angles: []}, "hand_r").x - 1).abs() < 0.001
+  expect pp_at_part({name: "rest", angles: []}, "hips").x == 0
+  expect pp_at_part({name: "rest", angles: []}, "hips").y == 0
+}
+
+test "turning the arm 90 degrees puts the hand out to the side" {
+  expect (pp_at_part({name: "t", angles: [pp_a("upper_arm_r", 90)]}, "hand_r").x - 31).abs() < 0.001
+  expect (pp_at_part({name: "t", angles: [pp_a("upper_arm_r", 90)]}, "hand_r").y - 30).abs() < 0.001
+  expect pp_at_part({name: "t", angles: [pp_a("upper_arm_r", 90)]}, "hand_r").deg == 90
+}
+
+test "a child turns with its parent" {
+  expect pp_at_part({name: "t", angles: [pp_a("upper_arm_r", 60), pp_a("fore_arm_r", 30)]}, "hand_r").deg == 90
+  expect pp_at_part({name: "t", angles: [pp_a("torso", 90)]}, "head").deg == 90
+}
+
+test "the easing curves" {
+  expect pp_ease("linear", 0) == 0
+  expect pp_ease("inout", 0) == 0
+  expect pp_ease("out", 1) == 1
+  expect pp_ease("inout", 1) == 1
+  expect pp_ease("inout", 0.5) == 0.5
+  expect pp_ease("in", 0.5) == 0.25
+  expect pp_ease("hold", 0.99) == 0
+  expect pp_ease("hold", 1) == 1
+}
+
+test "halfway between two poses with a linear ease gives the halfway angles" {
+  expect pp_at(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 0.5).angles.length() >= 11
+  expect (pp_angle(pp_at(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 0.5), "upper_arm_r") - 45.5).abs() < 0.001
+  expect (pp_angle(pp_at(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 0.5), "shin_l") + 17.5).abs() < 0.001
+  expect pp_angle(pp_at(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 0), "upper_arm_r") == 6
+  expect pp_angle(pp_at(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 5), "upper_arm_r") == 85
+}
+
+test "a hold ease keeps the first pose until the next key" {
+  expect pp_angle(pp_at(pp_clip("a", ["idle", "guard"], 1, "hold", 24, 1), 0.9), "upper_arm_r") == 6
+}
+
+test "on 2s or 3s the drawings are held" {
+  expect pp_frames(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 2), 1).length() == 12
+  expect pp_frames(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 3), 1).length() == 8
+  expect pp_frames(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 1), 1).length() == 24
+  expect (pp_frames(pp_clip("a", ["idle", "guard"], 1, "linear", 24, 2), 1)[1] - 1 / 12).abs() < 0.000001
+}
+
+test "a part with no parent in the puppet is named" {
+  expect pp_problems(pp_with_part(pp_part("tail", "wing", [0, 0], [0, 0], [2, 2], 1, "tri", "#fff")), pp_demo_clip())[0] == "tail hangs off wing, which is not in the puppet"
+}
+
+test "two roots and a loop of parents are caught" {
+  expect pp_problems(pp_with_part(pp_part("ghost", "", [0, 0], [0, 0], [2, 2], 1, "box", "#fff")), pp_demo_clip())[0].contains("2 roots")
+  expect pp_puppet_problems({name: "loop", parts: [pp_part("a", "", [0, 0], [0, 0], [1, 1], 1, "box", "#fff"), pp_part("b", "c", [0, 0], [0, 0], [1, 1], 1, "box", "#fff"), pp_part("c", "b", [0, 0], [0, 0], [1, 1], 1, "box", "#fff")]})[0].contains("loop of parents")
+}
+
+test "a pose that names a missing part is caught" {
+  expect pp_pose_problems(pp_standard(), {name: "odd", angles: [pp_a("wing_l", 10)]})[0] == "pose odd names wing_l, which the puppet does not have"
+}
+
+test "an angle past its joint limit is caught in plain words" {
+  expect pp_pose_problems(pp_standard(), {name: "odd", angles: [pp_a("fore_arm_r", 170)]})[0] == "fore_arm_r bends 170°, past its 150° limit"
+  expect pp_pose_problems(pp_standard(), {name: "odd", angles: [pp_a("shin_l", -160)]})[0] == "shin_l bends -160°, past its -150° limit"
+}
+
+test "keys out of order, a bad ease, a bad on and a bad fps are caught" {
+  expect pp_problems(pp_standard(), pp_with_clip([{t: 1, pose: "idle", ease: "linear"}, {t: 0.5, pose: "guard", ease: "linear"}], 24, 2))[0].contains("time order")
+  expect pp_problems(pp_standard(), pp_with_clip([{t: 0, pose: "idle", ease: "bounce"}], 24, 2))[0].contains("the ease bounce")
+  expect pp_problems(pp_standard(), pp_with_clip([{t: 0, pose: "idle", ease: "linear"}], 24, 4))[0] == "clip odd is shown on 4s, it must be on 1s, 2s or 3s"
+  expect pp_problems(pp_standard(), pp_with_clip([{t: 0, pose: "idle", ease: "linear"}], 25, 2))[0] == "clip odd runs at 25 fps, it must be 12, 24 or 30"
+}
+
+test "a clip shorter than its last key is caught, a long enough one is not" {
+  expect pp_problems_for(pp_standard(), pp_demo_clip(), 1)[0] == "the clip is 1 s long but its last key is at 1.5 s"
+  expect pp_problems_for(pp_standard(), pp_demo_clip(), 2) == []
+}
+
+test "the picture has one shape per part and is inked" {
+  expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).split("<g data-part").length() == 15
+  expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).contains("data-part=\"head\"")
+  expect pp_svg(pp_standard(), pp_pose("guard"), 220, 260).contains("#0d0a14")
+}
+
+fn pp_look_all() -> Text[] {
+  var out: Text[] = []
+  for n in pp_poses() { out = out.concat(pp_look_problems(pp_standard(), pp_pose(n))).concat(pp_frame_problems(pp_standard(), pp_pose(n), 220, 260)) }
+  return out
+}
+
+fn pp_low(name: Text) -> Number {
+  return pp_box_of(pp_standard(), pp_grounded(pp_standard(), pp_pose(name)))[1]
+}
+
+test "every pose stands on the ground line, even lying down" {
+  expect (pp_low("idle") - pp_ground()).abs() < 0.001
+  expect (pp_low("fall") - pp_ground()).abs() < 0.001
+  expect (pp_low("swing_down") - pp_ground()).abs() < 0.001
+}
+
+test "no pose draws an arm across the face or spills out of its picture" {
+  expect pp_look_all() == []
+}
+
+test "the old wind-up, arm straight up past the head, is caught" {
+  expect pp_look_problems(pp_standard(), {name: "old", angles: [pp_a("torso", 14), pp_a("neck", 6), pp_a("head", 8), pp_a("upper_arm_r", 165), pp_a("fore_arm_r", 35)]})[0] == "in old, the upper_arm_r is drawn across the face"
+}
+
+test "a figure too wide for its picture is caught" {
+  expect pp_frame_problems(pp_with_part(pp_part("spear", "hand_r", [0, -4], [0, -70], [2, 140], 15, "box", "#cccccc")), {name: "reach", angles: [pp_a("upper_arm_r", 90)]}, 220, 260)[0] == "in reach, the figure is 321.20 wide and does not fit the 220 wide picture"
+}
+
+test "the sheet names all six poses" {
+  expect pp_sheet(pp_standard()).contains(">idle<")
+  expect pp_sheet(pp_standard()).contains(">guard<")
+  expect pp_sheet(pp_standard()).contains(">swing_up<")
+  expect pp_sheet(pp_standard()).contains(">swing_down<")
+  expect pp_sheet(pp_standard()).contains(">hit<")
+  expect pp_sheet(pp_standard()).contains(">fall<")
+}

@@ -16,7 +16,7 @@ import "std/anime.kos"
 
 fn first_light() -> AnRequest {
   return {title: "Veer and the First Light", logline: "On the last night before the riders come, a warrior on an old fort wakes the orb of first light, and leaps to meet them.", mood: "dusk", look: "painted",
-    cast: [{name: "Veer", look: "warrior"}, {name: "Kiran", look: "traveller"}],
+    cast: [{name: "Veer", look: "warrior, broad, long hair, full beard, thick moustache, earrings, necklace, armbands, square jaw, heavy brow"}, {name: "Kiran", look: "traveller, lean young, short hair, clean-shaven, high cheekbones"}],
     shots: [
       {name: "The fort at dusk", who: "Veer", action: "stand", frame: "wide", seconds: 7, feel: "calm", say: "Dusk on the old fort. Veer keeps watch alone on the wall."},
       {name: "Kiran brings word", who: "Kiran", action: "run", frame: "tracking", seconds: 5, feel: "surprised", say: "Kiran runs the length of the rampart."},
