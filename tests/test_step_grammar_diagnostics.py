@@ -78,11 +78,27 @@ class StepGrammarDiagnosticTests(unittest.TestCase):
         self.assertEqual(diagnostic.data["expected"], "execute")
         self.assertEqual(diagnostic.data["actual"], "1")
 
-    def test_a_return_in_a_workflow_body_names_the_one_line_rule(self) -> None:
+    def test_a_return_in_a_workflow_body_says_to_delete_it(self) -> None:
         diagnostic = only(RETURN_IN_WORKFLOW)
         self.assertEqual(diagnostic.code, "parse/workflow-item")
-        self.assertIn("a workflow step is one line", diagnostic.message)
-        self.assertIn("the last step's value is the result", diagnostic.message)
+        self.assertIn("a workflow has no `return`: delete this line", diagnostic.message)
+        self.assertIn("the last step's value is already", diagnostic.message)
+
+    def test_other_common_workflow_items_say_what_to_write_instead(self) -> None:
+        cases = {
+            "var n = 1": "has no `let` or `var`",
+            "let n = 1": "has no `let` or `var`",
+            "for x in [1] { }": "has no loops or `if`",
+            "if true { }": "has no loops or `if`",
+            "fn helper() -> Out { return {text: \"x\"} }": "declare a fn at the top level",
+            "print(1)": "a workflow step is one line",
+        }
+        for line, hint in cases.items():
+            with self.subTest(line=line):
+                source = RETURN_IN_WORKFLOW.replace("return out", line)
+                diagnostic = only(source)
+                self.assertEqual(diagnostic.code, "parse/workflow-item")
+                self.assertIn(hint, diagnostic.message)
 
     def test_a_wrong_return_name_states_the_rule_too(self) -> None:
         diagnostic = only(WRONG_RETURN_NAME)

@@ -119,6 +119,47 @@ _STEP_WORDS = frozenset(
 )
 
 
+
+# What to do instead, for the words authors most often put inside a
+# workflow. Measured on a small model's 40-spec run: `return` alone was 27
+# of the 47 workflow-item failures. native/parse_workflows.go keeps the same
+# text so both engines give one message.
+_WORKFLOW_ITEM_HINTS = {
+    "return": (
+        "a workflow has no `return`: delete this line, because the last"
+        " step's value is already the workflow's result (to build the result"
+        " record, write a fn that returns it and make calling that fn the"
+        " last step)"
+    ),
+    "let": (
+        "a workflow step has no `let` or `var`: write `name = <one call>`,"
+        " and do any computing inside a fn that the step calls"
+    ),
+    "for": (
+        "a workflow has no loops or `if`: put that logic in a fn and call it"
+        " from a step such as `result = my_fn(input)`"
+    ),
+    "fn": (
+        "declare a fn at the top level, outside the workflow, and call it"
+        " from a step such as `result = my_fn(input)`"
+    ),
+}
+_WORKFLOW_ITEM_HINTS["var"] = _WORKFLOW_ITEM_HINTS["let"]
+_WORKFLOW_ITEM_HINTS["if"] = _WORKFLOW_ITEM_HINTS["for"]
+_WORKFLOW_ITEM_HINTS["while"] = _WORKFLOW_ITEM_HINTS["for"]
+
+
+def _workflow_item_error(token: Token) -> str:
+    hint = _WORKFLOW_ITEM_HINTS.get(
+        token.value,
+        "a workflow step is one line `name = <one call>`, and the last"
+        " step's value is the result, so put logic in a fn",
+    )
+    return (
+        f"Unexpected workflow item {token.value!r} at "
+        f"{token.line}:{token.column}; {hint}"
+    )
+
 class Parser:
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
@@ -1364,13 +1405,7 @@ class Parser:
                 while not self.accept("}"):
                     if not self.at_assignment():
                         token = self.current
-                        raise ParseError(
-                            f"Unexpected workflow item {token.value!r} at "
-                            f"{token.line}:{token.column}"
-                            "; a workflow step is one line `name = <one call>`,"
-                            " and the last step's value is the result, so put"
-                            " logic in a fn"
-                        )
+                        raise ParseError(_workflow_item_error(token))
                     steps.append(replace(self.parse_short_step(), group=groups))
             elif self.accept("require"):
                 self.expect("approval")
@@ -1379,12 +1414,7 @@ class Parser:
                 budget.extend(self.parse_budget())
             else:
                 token = self.current
-                raise ParseError(
-                    f"Unexpected workflow item {token.value!r} at "
-                    f"{token.line}:{token.column}"
-                    "; a workflow step is one line `name = <one call>`, and"
-                    " the last step's value is the result, so put logic in a fn"
-                )
+                raise ParseError(_workflow_item_error(token))
         return WorkflowDecl(
             name,
             output_type,
