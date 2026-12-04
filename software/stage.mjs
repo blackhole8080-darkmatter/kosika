@@ -21,7 +21,7 @@ const root = join(here, '..');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const wi = args.indexOf('--words');
-const words = wi >= 0 ? args[wi + 1] : 'dusk mountains fort banners cliff';
+const words = wi >= 0 ? args[wi + 1] : 'dusk mountains fort banners cliff clash';
 const out = args.find(a => a.endsWith('.png')) || join(root, 'stage.png');
 const kos = process.env.KOSIKA_NATIVE || 'kosika-native';
 const work = mkdtempSync(join(tmpdir(), 'kosika-stage-'));
@@ -30,7 +30,7 @@ const W = 1600, H = 900;
 // The first milestone's frame: a duel on a cliff at dusk, two original fighters.
 const actors = [
   { pose: 'guard', x: 70, height: 34, facing: 1, armed: true },
-  { pose: 'swing_up', x: 104, height: 34, facing: -1, armed: true },
+  { pose: 'swing_up', x: words.includes('clash') ? 96 : 104, height: 34, facing: -1, armed: true },
 ];
 const f = join(work, 'ask.json');
 writeFileSync(f, JSON.stringify({ ask: { words, width: W, height: H, actors } }));
@@ -124,6 +124,20 @@ const result = await page.evaluate(({ st, W, H }) => {
     ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.35; ctx.drawImage(glow, 0, 0); ctx.restore();
     ctx.drawImage(fig, 0, 0);
     masks.push(fig.getContext('2d').getImageData(0, 0, W, H).data);
+    // each story light lights the side of the figure that faces it, fading with distance
+    for (const L of st.lights) {
+      const lx = L.x * u, ly = L.y * u, lit = layer(), lc = lit.getContext('2d');
+      lc.fillStyle = L.hue; parts.forEach(s => shape(lc, s)); dress(lc, parts, a, k * 2.3);
+      const ddx = lx - a.x * u, ddy = ly - (fy - a.height * u * 0.6), dd = Math.hypot(ddx, ddy) || 1;
+      lc.globalCompositeOperation = 'destination-out'; lc.save(); lc.translate(-ddx / dd * u * 2.2, -ddy / dd * u * 2.2);
+      parts.forEach(s => shape(lc, s)); dress(lc, parts, a, k * 2.3); lc.restore();
+      lc.globalCompositeOperation = 'destination-in';
+      const fall = lc.createRadialGradient(lx, ly, 0, lx, ly, L.reach * u);
+      fall.addColorStop(0, `rgba(0,0,0,${L.strength})`); fall.addColorStop(1, 'rgba(0,0,0,0)');
+      lc.fillStyle = fall; lc.fillRect(0, 0, W, H);
+      ctx.drawImage(lit, 0, 0);
+      ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.filter = `blur(${u * 0.6}px)`; ctx.globalAlpha = 0.35; ctx.drawImage(lit, 0, 0); ctx.restore();
+    }
     // the sword's edge catches the sun: a hot line down the blade and a glint at its point
     for (const b of parts.filter(s => s.part === 'blade')) {
       const t = -b.deg * Math.PI / 180, ax = -Math.sin(t), ay = Math.cos(t); // the blade's long axis on screen
@@ -137,13 +151,46 @@ const result = await page.evaluate(({ st, W, H }) => {
       ctx.restore();
     }
   });
+  // the flash where the blades meet: a soft bloom, a hot core, a star of light and flying sparks
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const hx = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  for (const L of st.lights) {
+    const lx = L.x * u, ly = L.y * u, [r, g, b] = hx(L.hue);
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    for (const [rad, al] of [[L.reach * u * 0.9, 0.35], [L.reach * u * 0.28, 0.6], [u * 1.6, 1]]) {
+      const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad); gr.addColorStop(0, `rgba(${r},${g},${b},${al})`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { // the star
+      const an = i * Math.PI / 3 + 0.3, len = u * (i % 3 === 0 ? 9 : 4.5);
+      const gr = ctx.createLinearGradient(lx, ly, lx + Math.cos(an) * len, ly + Math.sin(an) * len); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.strokeStyle = gr; ctx.lineWidth = u * 0.3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.cos(an) * len, ly + Math.sin(an) * len); ctx.stroke();
+    }
+    for (let i = 0; i < 40; i++) { // sparks thrown out and falling
+      const an = rnd() * Math.PI * 2, d = u * (2 + rnd() * 12), x0 = lx + Math.cos(an) * d, y0 = ly + Math.sin(an) * d + d * d / (u * 40), tl = u * (0.5 + rnd() * 1.5);
+      ctx.strokeStyle = `rgba(255,${200 + rnd() * 55 | 0},${160 + rnd() * 95 | 0},${0.5 + rnd() * 0.5})`; ctx.lineWidth = u * (0.1 + rnd() * 0.15);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 - Math.cos(an) * tl, y0 - Math.sin(an) * tl); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // the grade: shadows lean to one colour, lights to another, and the frame's edge darkens
+  if (st.lights.length) {
+    const G = st.grade;
+    ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = G.amount * 1.6; ctx.fillStyle = G.shadow; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = G.amount * 0.5;
+    const hl = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.45); hl.addColorStop(0, G.highlight); hl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = hl; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 1;
+    const vg = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.45, W / 2, H * 0.5, W * 0.62); vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#6a5070'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
   // measures: each figure against the world behind it, and how much rim shows
   const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
   const fin = ctx.getImageData(0, 0, W, H).data;
   const measures = masks.map(m => {
-    let n = 0, fig = 0, back = 0, rim = 0;
-    for (let i = 0; i < m.length; i += 8) if (m[i + 3] > 200) { n++; fig += lum(fin, i); back += lum(worldOnly, i); if (lum(m, i) > 150) rim++; }
-    return { contrast: n ? (back - fig) / n : 0, rim: n ? rim / n : 0, size: n };
+    let n = 0, fig = 0, back = 0, rim = 0, cold = 0;
+    for (let i = 0; i < m.length; i += 8) if (m[i + 3] > 200) { n++; fig += lum(fin, i); back += lum(worldOnly, i); if (lum(m, i) > 150) rim++; if (fin[i + 2] > fin[i] + 25 && lum(fin, i) > 60) cold++; }
+    return { contrast: n ? (back - fig) / n : 0, rim: n ? rim / n : 0, size: n, clashLit: n ? cold / n : 0 };
   });
   return { png: out.toDataURL('image/png'), measures };
 }, { st: stage, W, H });
@@ -154,9 +201,10 @@ result.measures.forEach((m, k) => {
   const who = `actor ${k + 1} (${actors[k].pose})`;
   if (m.contrast < 60) fails.push(`${who} is only ${m.contrast.toFixed(0)} of 255 darker than the world behind it, so it does not read as a silhouette`);
   if (m.rim < 0.03) fails.push(`${who} shows rim light on only ${(m.rim * 100).toFixed(1)}% of its body; at least 3% keeps the edge alive`);
+  if (stage.lights.length && m.clashLit < 0.03) fails.push(`${who} catches the clash light on only ${(m.clashLit * 100).toFixed(1)}% of its body; the flash between the blades must light both fighters`);
   if (m.rim > 0.35) fails.push(`${who} is ${(m.rim * 100).toFixed(1)}% rim light, so it reads lit from the front, not backlit`);
 });
 if (fails.length && process.env.KOSIKA_KEEP_FAILED) writeFileSync(out, Buffer.from(result.png.split(',')[1], 'base64'));
 if (fails.length) { console.error('stage problems:\n  ' + fails.join('\n  ')); process.exit(1); }
 if (!check) { writeFileSync(out, Buffer.from(result.png.split(',')[1], 'base64')); console.log('wrote ' + out); }
-console.log('stage ok: ' + result.measures.map((m, k) => `${actors[k].pose} ${m.contrast.toFixed(0)} darker than the world, ${(m.rim * 100).toFixed(1)}% rim`).join('; '));
+console.log('stage ok: ' + result.measures.map((m, k) => `${actors[k].pose} ${m.contrast.toFixed(0)} darker than the world, ${(m.rim * 100).toFixed(1)}% rim` + (stage.lights.length ? `, ${(m.clashLit * 100).toFixed(1)}% lit by the clash` : '')).join('; '));
