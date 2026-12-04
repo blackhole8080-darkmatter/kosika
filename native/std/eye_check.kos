@@ -1,0 +1,400 @@
+// Kosika's eye judge: does a drawn or animated human eye match a real one?
+//
+// A model can draw an eye that looks right and is wrong inside: a lens that
+// could never focus on the retina, a pupil wider than the iris, an eye that
+// darts faster than any eye can. This module does not draw. It holds the
+// numbers of a real eye and works its optics, so any eye that Kosika (or a
+// tool working for Kosika) builds can be checked before anyone calls it real.
+//
+//   import "std/eye_check.kos"
+//   oc_power(oc_le_grand())                 59.94 dioptres
+//   oc_focus_gap(oc_le_grand(), 0)          0.00 mm: a far object lands on the retina
+//   oc_near_point(oc_le_grand_near())       about 142 mm: the near eye reads at 14 cm
+//   oc_problems(my_eye)                     [] when every part is a real size
+//   oc_motion_problems(keys)                [] when no move is faster than an eye
+//   oc_score(my_eye, keys)                  checks passed, with one line each
+//
+// Sizes are millimetres, along the eye's axis from the front of the cornea.
+// The reference is Le Grand's full theoretical eye (relaxed and accommodated,
+// as tabled in Atchison and Smith, Optics of the Human Eye), and the ranges are
+// the usual adult ones. Light is traced two ways: paraxially (thin rays near
+// the axis, for power and focus) and exactly, by Snell's law at every sphere,
+// for rays across the pupil. All angles here are degrees, like the language.
+//
+// Names start with oc_ or Oc, because all Kosika modules share one namespace.
+
+export [OcEye, OcKey, OcScore, oc_le_grand, oc_le_grand_near, oc_between, oc_power, oc_image, oc_focus_gap, oc_near_point, oc_trace, oc_spot, oc_nodal, oc_disc_distance, oc_problems, oc_motion_problems, oc_score]
+
+// One eye, as the numbers that decide whether it can see.
+//   cornea_front, cornea_back   radii of the cornea's two faces
+//   lens_front, lens_back       radii of the lens's faces (back is negative:
+//                               its centre lies in front of it)
+//   chamber                     from the cornea's back face to the lens
+//   axial                       from the front of the cornea to the retina
+//   retina_r                    radius of the retina's bowl
+//   inserts                     where the medial, inferior, lateral and
+//                               superior muscles join the eye, measured back
+//                               from the cornea's edge (the spiral of Tillaux)
+record OcEye { name: Text cornea_front: Number cornea_back: Number cornea_thick: Number cornea_wide: Number chamber: Number lens_front: Number lens_back: Number lens_thick: Number lens_wide: Number lens_index: Number axial: Number retina_r: Number pupil: Number disc_from_fovea: Number inserts: Number[] }
+
+// A moment of an eye in a film: where it looks (degrees; yaw to the side,
+// pitch up), how wide the pupil is (mm), how far it has focused (0 far, 1 near).
+record OcKey { t: Number yaw: Number pitch: Number pupil: Number focus: Number }
+
+record OcScore { passed: Number total: Number lines: Text[] }
+
+// ---------------------------------------------------------------- reference eyes
+
+fn oc_le_grand() -> OcEye {
+  return {name: "Le Grand eye, relaxed", cornea_front: 7.8, cornea_back: 6.5, cornea_thick: 0.55, cornea_wide: 11.7, chamber: 3.05, lens_front: 10.2, lens_back: -6.0, lens_thick: 4.0, lens_wide: 9.6, lens_index: 1.42, axial: 24.197, retina_r: 11.0, pupil: 4, disc_from_fovea: 4.4, inserts: [5.5, 6.5, 6.9, 7.7]}
+}
+
+// The same eye focused near: the lens bulges and moves forward, the chamber
+// gets shallower. Nothing else changes.
+fn oc_le_grand_near() -> OcEye {
+  return {..oc_le_grand(), name: "Le Grand eye, accommodated", chamber: 2.65, lens_front: 6.0, lens_back: -5.5, lens_thick: 4.5, lens_wide: 8.8, lens_index: 1.427, pupil: 3}
+}
+
+// An eye part way between far (a = 0) and near (a = 1) focus, for a film.
+fn oc_between(far: OcEye, near: OcEye, a: Number) -> OcEye {
+  let k = a.max(0).min(1)
+  return {..far, chamber: far.chamber + (near.chamber - far.chamber) * k, lens_front: far.lens_front + (near.lens_front - far.lens_front) * k, lens_back: far.lens_back + (near.lens_back - far.lens_back) * k, lens_thick: far.lens_thick + (near.lens_thick - far.lens_thick) * k, lens_wide: far.lens_wide + (near.lens_wide - far.lens_wide) * k, lens_index: far.lens_index + (near.lens_index - far.lens_index) * k}
+}
+
+// ---------------------------------------------------------------- paraxial optics
+
+// Refractive indices of air, cornea, aqueous, lens and vitreous.
+fn oc_indices(e: OcEye) -> Number[] { return [1.0, 1.3771, 1.3374, e.lens_index, 1.336] }
+
+// The four refracting spheres, front to back: [radius, vertex], vertices
+// measured back from the cornea's front (so they grow into the eye).
+fn oc_spheres(e: OcEye) -> Number[][] {
+  let v2 = e.cornea_thick
+  let v3 = v2 + e.chamber
+  let v4 = v3 + e.lens_thick
+  return [[e.cornea_front, 0], [e.cornea_back, v2], [e.lens_front, v3], [e.lens_back, v4]]
+}
+
+// Follows one thin ray through the four faces: returns [height, n * slope]
+// just after the lens. obj is how far in front of the cornea the object is;
+// 0 means very far away.
+fn oc_paraxial(e: OcEye, obj: Number) -> Number[] {
+  let n = oc_indices(e)
+  let s = oc_spheres(e)
+  var y = 1
+  var u = if obj > 0 { 1 / obj } else { 0 }
+  for i in 0 until 4 {
+    u = u - y * (n[i + 1] - n[i]) / s[i][0]
+    if i < 3 { y = y + (s[i + 1][1] - s[i][1]) * u / n[i + 1] }
+  }
+  return [y, u]
+}
+
+// The eye's power in dioptres (1 / focal length in metres).
+fn oc_power(e: OcEye) -> Number {
+  let n = oc_indices(e)
+  let s = oc_spheres(e)
+  // a ray coming in at height 1, parallel, and one at height 0, slope 1:
+  // the system matrix's C term is the power.
+  var y1 = 1
+  var u1 = 0
+  var y2 = 0
+  var u2 = 1
+  for i in 0 until 4 {
+    let p = (n[i + 1] - n[i]) / s[i][0]
+    u1 = u1 - y1 * p
+    u2 = u2 - y2 * p
+    if i < 3 {
+      let t = (s[i + 1][1] - s[i][1]) / n[i + 1]
+      y1 = y1 + t * u1
+      y2 = y2 + t * u2
+    }
+  }
+  return 0 - u1 * 1000
+}
+
+// Where the image of an object forms: millimetres behind the lens's back face.
+fn oc_image(e: OcEye, obj: Number) -> Number {
+  let r = oc_paraxial(e, obj)
+  return if r[1] < 0 { 0 - r[0] * 1.336 / r[1] } else { 1000000 }
+}
+
+// How far the image lands from the retina: 0 is sharp, a positive gap means
+// the light would focus behind the retina (the eye is too short for it).
+fn oc_focus_gap(e: OcEye, obj: Number) -> Number {
+  let vitreous = e.axial - e.cornea_thick - e.chamber - e.lens_thick
+  return oc_image(e, obj) - vitreous
+}
+
+// The nearest object this eye sees sharply, in millimetres in front of the
+// cornea, found by halving. 0 means it cannot even focus a far object (the
+// gap is already behind the retina).
+fn oc_near_point(e: OcEye) -> Number {
+  if oc_focus_gap(e, 0) > 0.05 { return 0 }
+  var near = 30
+  var far = 100000
+  for k in 0 until 40 {
+    let mid = (near * far).sqrt()
+    if oc_focus_gap(e, mid) > 0 { near = mid } else { far = mid }
+  }
+  return (near * far).sqrt()
+}
+
+// The second nodal point, measured back from the cornea's front: the point a
+// ray aims through without bending. It sits one focal length (1000 / power,
+// in air) in front of where far light focuses.
+fn oc_nodal(e: OcEye) -> Number {
+  let focus = e.cornea_thick + e.chamber + e.lens_thick + oc_image(e, 0)
+  return focus - 1000 / oc_power(e)
+}
+
+// ---------------------------------------------------------------- exact rays
+
+// One ray, traced exactly by Snell's law in the eye's middle plane. x runs
+// along the axis (0 at the cornea's front, negative into the eye), y is
+// height. The ray starts at height h, coming from an object obj in front
+// (0: from far away), and ends on the retina. Returns its points [x, y].
+fn oc_trace(e: OcEye, h: Number, obj: Number) -> Number[][] {
+  let n = oc_indices(e)
+  let s = oc_spheres(e)
+  var px = 5
+  var py = h
+  var dx = -1
+  var dy = 0
+  if obj > 0 {
+    let l = (obj * obj + h * h).sqrt()
+    px = obj
+    py = 0
+    dx = 0 - obj / l
+    dy = h / l
+  }
+  var pts: Number[][] = [[px, py]]
+  for i in 0 until 4 {
+    let r = s[i][0]
+    let cx = 0 - s[i][1] - r
+    let rr = r.abs()
+    let ox = px - cx
+    let b = ox * dx + py * dy
+    let disc = b * b - (ox * ox + py * py - rr * rr)
+    if disc < 0 { return pts }
+    let step = if r > 0 { 0 - b - disc.sqrt() } else { 0 - b + disc.sqrt() }
+    px = px + step * dx
+    py = py + step * dy
+    pts = pts.append([px, py])
+    var nx = (px - cx) / rr
+    var ny = py / rr
+    if nx * dx + ny * dy > 0 {
+      nx = 0 - nx
+      ny = 0 - ny
+    }
+    let eta = n[i] / n[i + 1]
+    let ci = 0 - (nx * dx + ny * dy)
+    let k = 1 - eta * eta * (1 - ci * ci)
+    if k < 0 { return pts }
+    let t = eta * ci - k.sqrt()
+    dx = eta * dx + t * nx
+    dy = eta * dy + t * ny
+  }
+  // on to the retina, a bowl of radius retina_r whose deepest point is axial back
+  let cx = e.retina_r - e.axial
+  let ox = px - cx
+  let b = ox * dx + py * dy
+  let disc = b * b - (ox * ox + py * py - e.retina_r * e.retina_r)
+  if disc < 0 { return pts }
+  let step = 0 - b + disc.sqrt()
+  return pts.append([px + step * dx, py + step * dy])
+}
+
+// How blurred a point is on the retina, in mm: the widest landing of rays
+// across a pupil of this width, from an object obj mm away (0: far away).
+// A real eye, focused on that object, gets a few hundredths.
+fn oc_spot(e: OcEye, pupil: Number, obj: Number) -> Number {
+  var worst = 0
+  for k in 1 until 5 {
+    let h = pupil / 2 * k / 4
+    let pts = oc_trace(e, h, obj)
+    let last = pts[pts.length() - 1]
+    worst = if pts.length() == 6 { worst.max(last[1].abs()) } else { 100 }
+  }
+  return worst
+}
+
+// Where the optic disc (the blind spot) must sit: 15 degrees to the nose side
+// of the fovea, seen from the nodal point. Returns its distance from the
+// fovea along the retina, in mm.
+fn oc_disc_distance(e: OcEye) -> Number {
+  let nx = 0 - oc_nodal(e)
+  let cx = e.retina_r - e.axial
+  let dx = 0 - 15.cos()
+  let dy = 15.sin()
+  let ox = nx - cx
+  let b = ox * dx
+  let step = 0 - b + (b * b - (ox * ox - e.retina_r * e.retina_r)).sqrt()
+  let x = nx + step * dx
+  let y = step * dy
+  // the chord from the fovea (the deepest point) to the disc, then the arc
+  let chord = ((x + e.axial) * (x + e.axial) + y * y).sqrt()
+  let half = chord / 2 / e.retina_r
+  // arcsin by a series is enough here: half stays under 0.3
+  let arc = half + half * half * half / 6 + 3 * half * half * half * half * half / 40
+  return 2 * e.retina_r * arc
+}
+
+// ---------------------------------------------------------------- checks
+
+fn oc_range(what: Text, v: Number, lo: Number, hi: Number, unit: Text) -> Text {
+  if v >= lo and v <= hi { return "" }
+  return f"{what} is {v.to_fixed(2)} {unit}; a real adult eye has {lo} to {hi} {unit}"
+}
+
+// Every part a real size, and the parts fitting together so the eye can see.
+fn oc_problems(e: OcEye) -> Text[] {
+  var out: Text[] = [
+    oc_range("the cornea's front radius", e.cornea_front, 7.0, 8.6, "mm"),
+    oc_range("the cornea's back radius", e.cornea_back, 6.0, 7.0, "mm"),
+    oc_range("the cornea's thickness at the centre", e.cornea_thick, 0.45, 0.65, "mm"),
+    oc_range("the cornea's width", e.cornea_wide, 10.5, 12.5, "mm"),
+    oc_range("the chamber in front of the lens", e.chamber, 2.2, 3.8, "mm"),
+    oc_range("the lens's thickness", e.lens_thick, 3.4, 5.2, "mm"),
+    oc_range("the lens's width", e.lens_wide, 8.0, 10.5, "mm"),
+    oc_range("the lens's refractive index", e.lens_index, 1.38, 1.44, ""),
+    oc_range("the eye's length", e.axial, 21.5, 27, "mm"),
+    oc_range("the retina's radius", e.retina_r, 10, 13, "mm"),
+    oc_range("the pupil", e.pupil, 1.5, 8, "mm"),
+    oc_range("the blind spot's distance from the fovea", e.disc_from_fovea, 3.5, 5.2, "mm")
+  ]
+  if e.pupil >= e.cornea_wide - 2 { out = out.append(f"the pupil ({e.pupil} mm) leaves no iris round it inside a {e.cornea_wide} mm cornea") }
+  if e.lens_back >= 0 { out = out.append("the lens's back face must curve the other way (a negative radius)") }
+  // the lens must fit its own faces: each face's sphere must be wider than the lens
+  if e.lens_wide / 2 > e.lens_front.abs() or e.lens_wide / 2 > e.lens_back.abs() { out = out.append("the lens is wider than its own curved faces allow") }
+  if e.cornea_wide / 2 > e.cornea_front { out = out.append("the cornea is wider than its own curve allows") }
+  // the eye must see: far light may not focus behind the retina (by more
+  // than a quarter millimetre, about 0.7 dioptres), and whatever the eye is
+  // focused on, near or far, must make a sharp spot across the pupil. An eye
+  // focused near (its lens bulging) is allowed to blur far away, but no eye
+  // focuses closer than about 7 cm.
+  let gap = oc_focus_gap(e, 0)
+  if gap > 0.25 { out = out.append(f"far light focuses {gap.to_fixed(2)} mm behind the retina, so this eye sees nothing sharp") }
+  let sharp = if gap < -0.25 { oc_near_point(e) } else { 0 }
+  // A lens this flat is relaxed, so it should not be focused near: the eye
+  // is too long for its optics (short-sighted).
+  if gap < -0.25 and e.lens_front >= 8.5 { out = out.append(f"the lens is relaxed, yet far light focuses {gap.abs().to_fixed(2)} mm in front of the retina: this eye is short-sighted, too long for its optics") }
+  if gap < -0.25 and sharp < 70 { out = out.append(f"this eye is focused {(sharp / 10).to_fixed(1)} cm away; no eye focuses closer than about 7 cm") }
+  let power = oc_power(e)
+  if power < 52 or power > 72 { out = out.append(f"the eye's power is {power.to_fixed(1)} dioptres; real eyes have about 55 to 70") }
+  // Spherical faces bend the edge of a wide beam more than its middle, and
+  // the blur grows with the cube of the pupil: about 0.05 mm at 4 mm.
+  let p = e.pupil.min(6)
+  let spot = oc_spot(e, p, sharp)
+  let allowed = (0.08 * (p / 4) * (p / 4) * (p / 4)).max(0.04)
+  if spot > allowed { out = out.append(f"rays across a {p} mm pupil land {spot.to_fixed(3)} mm from the centre of the image; a real eye keeps them within about {allowed.to_fixed(2)}") }
+  if e.axial - e.cornea_thick - e.chamber - e.lens_thick < 13 { out = out.append("the lens sits too far back: less than 13 mm of vitreous is left") }
+  // the blind spot where the optics put it
+  let disc = oc_disc_distance(e)
+  if (disc - e.disc_from_fovea).abs() > 0.8 { out = out.append(f"the blind spot is drawn {e.disc_from_fovea} mm from the fovea, but at 15 degrees from the nodal point it falls {disc.to_fixed(1)} mm away") }
+  // the four straight muscles join in a spiral: medial nearest the cornea, then inferior, lateral, superior
+  if e.inserts.length() != 4 {
+    out = out.append("give four muscle insertions: medial, inferior, lateral, superior")
+  } else {
+    let real = [5.5, 6.5, 6.9, 7.7]
+    let names = ["medial", "inferior", "lateral", "superior"]
+    for k in 0 until 4 {
+      if (e.inserts[k] - real[k]).abs() > 1.0 { out = out.append(f"the {names[k]} muscle joins {e.inserts[k]} mm behind the cornea's edge; the real one joins about {real[k]} mm") }
+    }
+    if not (e.inserts[0] < e.inserts[1] and e.inserts[1] < e.inserts[2] and e.inserts[2] < e.inserts[3]) { out = out.append("the muscles must join in the spiral of Tillaux: medial nearest the cornea, then inferior, lateral, superior") }
+  }
+  return for p in out where not p.is_empty() { p }
+}
+
+// A film of an eye moving: nothing faster or wider than a real eye.
+//   - a saccade (a jump of gaze) of A degrees takes at least about
+//     21 + 2.2 A milliseconds and never tops 700 degrees a second
+//   - gaze stays within 50 degrees to the side and 45 up or down
+//   - the pupil stays 1.5 to 8 mm and changes by at most 6 mm a second
+//   - focus goes from far to near in no less than a third of a second
+fn oc_motion_problems(keys: OcKey[]) -> Text[] {
+  var out: Text[] = []
+  for k in 0 until keys.length() {
+    let a = keys[k]
+    if a.yaw.abs() > 50 { out = out.append(f"at {a.t} s the eye turns {a.yaw} degrees to the side; an eye stops at about 50") }
+    if a.pitch.abs() > 45 { out = out.append(f"at {a.t} s the eye turns {a.pitch} degrees up or down; an eye stops at about 45") }
+    if a.pupil < 1.5 or a.pupil > 8 { out = out.append(f"at {a.t} s the pupil is {a.pupil} mm; a real one stays 1.5 to 8") }
+    if a.focus < 0 or a.focus > 1 { out = out.append(f"at {a.t} s focus is {a.focus}; use 0 (far) to 1 (near)") }
+    if k > 0 {
+      let b = keys[k - 1]
+      let dt = a.t - b.t
+      if dt <= 0 {
+        out = out.append(f"the key at {a.t} s does not come after the one at {b.t} s")
+      } else {
+        let amp = ((a.yaw - b.yaw) * (a.yaw - b.yaw) + (a.pitch - b.pitch) * (a.pitch - b.pitch)).sqrt()
+        let least = (21 + 2.2 * amp) / 1000
+        if amp > 0.5 and dt < least * 0.8 { out = out.append(f"the gaze jumps {amp.to_fixed(1)} degrees in {(dt * 1000).to_fixed(0)} ms ({b.t} to {a.t} s); a real eye needs about {(least * 1000).to_fixed(0)} ms") }
+        if amp / dt > 700 { out = out.append(f"the gaze moves {(amp / dt).to_fixed(0)} degrees a second ({b.t} to {a.t} s); no eye tops 700") }
+        if (a.pupil - b.pupil).abs() / dt > 6 { out = out.append(f"the pupil changes {(a.pupil - b.pupil).abs()} mm in {dt} s ({b.t} to {a.t} s); a pupil moves at most about 6 mm a second") }
+        if (a.focus - b.focus).abs() / dt > 3 { out = out.append(f"focus changes too fast between {b.t} and {a.t} s; far to near takes at least a third of a second") }
+      }
+    }
+  }
+  return out
+}
+
+// One line per check, for a report: what was checked and whether it held.
+fn oc_score(e: OcEye, keys: OcKey[]) -> OcScore {
+  let found = oc_problems(e)
+  let moves = oc_motion_problems(keys)
+  let gap = oc_focus_gap(e, 0)
+  let near = oc_near_point(e)
+  let sharp = if gap < -0.25 { near } else { 0 }
+  let seen = if near > 20000 { "far away (the lens is relaxed)" } else { f"{(near / 10).to_fixed(1)} cm away" }
+  let lands = if gap.abs() < 0.0005 { "on" } else if gap > 0 { f"{gap.to_fixed(3)} mm behind" } else { f"{(0 - gap).to_fixed(3)} mm in front of" }
+  var lines: Text[] = [
+    f"power {oc_power(e).to_fixed(2)} dioptres; far light lands {lands} the retina",
+    f"focused {seen}; a {e.pupil.min(6)} mm pupil blurs a point there by {oc_spot(e, e.pupil.min(6), sharp).to_fixed(3)} mm",
+    f"blind spot {oc_disc_distance(e).to_fixed(2)} mm from the fovea by the optics"
+  ]
+  lines = lines.concat(for p in found { "problem: " + p })
+  lines = lines.concat(for p in moves { "motion: " + p })
+  let total = 21 + keys.length()
+  let failed = (found.length() + moves.length()).min(total)
+  return {passed: total - failed, total: total, lines: lines}
+}
+
+// ---------------------------------------------------------------- tests
+
+test "the Le Grand eye has its published power and sees far things sharp" {
+  expect (oc_power(oc_le_grand()) - 59.94).abs() < 0.01
+  expect oc_focus_gap(oc_le_grand(), 0).abs() < 0.01
+  expect (oc_power(oc_le_grand_near()) - 67.68).abs() < 0.05
+}
+
+test "focused near, the eye reads at about 14 cm and blurs far away" {
+  expect (oc_near_point(oc_le_grand_near()) - 142).abs() < 3
+  expect oc_focus_gap(oc_le_grand_near(), 0) < -1
+  expect oc_near_point(oc_le_grand()) > 50000
+}
+
+test "exact rays across a 4 mm pupil meet on the retina" {
+  expect oc_trace(oc_le_grand(), 1, 0).length() == 6
+  expect oc_spot(oc_le_grand(), 4, 0) < 0.06
+  expect oc_spot(oc_le_grand_near(), 3, 142) < 0.06
+  expect (oc_trace(oc_le_grand(), 1, 0)[5][0] + 24.197).abs() < 0.01
+}
+
+test "the blind spot falls where it is found in real eyes" {
+  expect (oc_disc_distance(oc_le_grand()) - 4.4).abs() < 0.4
+  expect (oc_nodal(oc_le_grand()) - 7.5).abs() < 0.6
+}
+
+test "a real eye passes and a wrong one is caught" {
+  expect oc_problems(oc_le_grand()) == []
+  expect oc_problems(oc_le_grand_near()) == []
+  expect oc_problems({..oc_le_grand(), axial: 26}).length() == 1
+  expect oc_problems({..oc_le_grand(), pupil: 11}).length() == 2
+  expect oc_problems({..oc_le_grand(), inserts: [7.7, 6.9, 6.5, 5.5]}).length() == 3
+}
+
+test "an eye cannot dart faster than a real one" {
+  expect oc_motion_problems([{t: 0, yaw: 0, pitch: 0, pupil: 4, focus: 0}, {t: 0.12, yaw: 30, pitch: 0, pupil: 4, focus: 0}]) == []
+  expect oc_motion_problems([{t: 0, yaw: 0, pitch: 0, pupil: 4, focus: 0}, {t: 0.03, yaw: 30, pitch: 0, pupil: 4, focus: 0}]).length() == 2
+  expect oc_motion_problems([{t: 0, yaw: 0, pitch: 0, pupil: 7, focus: 0}, {t: 0.2, yaw: 0, pitch: 0, pupil: 2, focus: 0}]).length() == 1
+}
