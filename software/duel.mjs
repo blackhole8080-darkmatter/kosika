@@ -62,7 +62,7 @@ const frames = film.frames.length, measures = [], pngs = [];
 for (let i = 0; i < frames; i++) {
   const r = await page.evaluate((i) => {
     const { film, world, frame, W, H } = window.duel, f = film.frames[i], u = H / 100;
-    const st = { world: film.world, grade: film.grade, actors: f.actors, shapes: f.shapes, feet: f.feet, lights: f.lights };
+    const st = { world: film.world, grade: film.grade, actors: f.actors, shapes: f.shapes, feet: f.feet, lights: f.lights, trails: f.trails };
     const fx = frame.getContext('2d'); fx.setTransform(1, 0, 0, 1, 0, 0);
     const { worldOnly, masks } = KosikaStage.paint(fx, st, W, H, { world, t: f.t, grade: true });
     const m = KosikaStage.measure(fx, worldOnly, masks, W, H);
@@ -125,4 +125,4 @@ if (!check) {
 }
 rmSync(work, { recursive: true, force: true });
 const low = (f) => Math.min(...measures.map(r => Math.min(...r.m.map(f))));
-console.log(`duel ok: ${frames} drawings over ${SECONDS} s, all checked; darkest-against-world at least ${low(m => m.contrast).toFixed(0)}, rim at least ${(low(m => m.rim) * 100).toFixed(1)}%, clash flashing in ${flashes} drawings`);
+console.log(`duel ok: ${frames} drawings over ${SECONDS} s, all checked; darkest-against-world at least ${low(m => m.contrast).toFixed(0)}, rim at least ${(low(m => m.rim) * 100).toFixed(1)}%, clash flashing in ${flashes} drawings, smears on ${film.frames.filter(f => f.trails.length).length} fast drawings`);

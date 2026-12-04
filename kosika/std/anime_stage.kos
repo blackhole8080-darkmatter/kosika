@@ -19,7 +19,7 @@ import "std/anime_world.kos"
 import "std/puppet2d.kos"
 import "std/anime_fx.kos"
 
-export [AsActor, AsShape, AsStage, AsAsk, AsLight, AsGrade, AsMove, AsStrike, AsPlayer, AsFrame, AsFilm, AsFilmAsk, AsDuelAsk, as_ground_y, as_stage_of, as_actor, as_fighter, as_tips, as_grade_of, as_move, as_film_of, as_duel_players]
+export [AsActor, AsShape, AsStage, AsAsk, AsLight, AsGrade, AsMove, AsStrike, AsPlayer, AsTrail, AsFrame, AsFilm, AsFilmAsk, AsDuelAsk, as_ground_y, as_stage_of, as_actor, as_fighter, as_tips, as_grade_of, as_move, as_film_of, as_duel_players]
 
 record AsActor { pose: Text x: Number height: Number facing: Number armed: Bool }
 record AsShape { actor: Number part: Text x: Number y: Number deg: Number w: Number h: Number shape: Text layer: Number }
@@ -231,12 +231,14 @@ workflow as_stage(ask: AsAsk) -> AsStage {
 // the two sword points within 14 of each other. There the clash flashes, and
 // the light dies away over half a second. At each strike, the striker's sword
 // point must reach the other's body, and flashes there for a moment; at any
-// other time a sword point inside a body is a mistake.
+// other time a sword point inside a body is a mistake. A sword point that moves
+// more than 6 between drawings leaves a trail (as_trails) for the painter's smear.
 
 record AsMove { t: Number pose: Text x: Number ease: Text }
 record AsStrike { t: Number by: Number on: Number }
 record AsPlayer { height: Number facing: Number armed: Bool moves: AsMove[] }
-record AsFrame { t: Number actors: AsActor[] shapes: AsShape[] feet: Number[] lights: AsLight[] }
+record AsTrail { actor: Number base: Number[] tip: Number[] speed: Number }
+record AsFrame { t: Number actors: AsActor[] shapes: AsShape[] feet: Number[] lights: AsLight[] trails: AsTrail[] }
 record AsFilm { world: AwWorld grade: AsGrade players: AsPlayer[] fps: Number on: Number frames: AsFrame[] problems: Text[] }
 record AsFilmAsk { words: Text width: Number height: Number seconds: Number fps: Number on: Number players: AsPlayer[] clashes: Number[] strikes: AsStrike[] start: Number stop: Number }
 
@@ -367,7 +369,7 @@ fn as_frame_at(w: AwWorld, ask: AsFilmAsk, t: Number) -> AsFrame {
       lights = lights.append({kind: "strike", x: tip[0], y: tip[1], hue: as_clash_hue(w.mood), strength: 0.7 * (1 - age.max(0) / 0.3), reach: 24})
     }
   }
-  return {t: t, actors: actors, shapes: shapes, feet: feet, lights: lights}
+  return {t: t, actors: actors, shapes: shapes, feet: feet, lights: lights, trails: []}
 }
 
 // A body part that moves more than 8 of the frame's 100 between two drawings
@@ -380,6 +382,27 @@ fn as_jumps(a: AsFrame, b: AsFrame) -> Text[] {
     if p.part == "blade" or p.part == "hilt" { continue }
     let d = ((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y)).sqrt()
     if d > 8 { out = out.append(f"player {p.actor + 1}'s {p.part} jumps {afx_n(d)} in one drawing: add a key between, or give the move more time") }
+  }
+  return out
+}
+
+// A sword's base (where it leaves the hilt) and point.
+fn as_blade_ends(s: AsShape) -> Number[] {
+  return [s.x - s.deg.sin() * s.h / 2, s.y - s.deg.cos() * s.h / 2, s.x + s.deg.sin() * s.h / 2, s.y + s.deg.cos() * s.h / 2]
+}
+
+// The smear of a fast cut: where a sword point moves more than 6 of the
+// frame's 100 between two drawings, the eye cannot follow it, so anime draws
+// the sweep itself. Each trail is where the blade was one drawing ago.
+fn as_trails(a: AsFrame, b: AsFrame) -> AsTrail[] {
+  var out: AsTrail[] = []
+  for i in 0 until a.shapes.length().min(b.shapes.length()) {
+    let p = a.shapes[i]
+    if p.part != "blade" { continue }
+    let e0 = as_blade_ends(p)
+    let e1 = as_blade_ends(b.shapes[i])
+    let d = ((e1[2] - e0[2]) * (e1[2] - e0[2]) + (e1[3] - e0[3]) * (e1[3] - e0[3])).sqrt()
+    if d > 6 { out = out.append({actor: p.actor, base: [e0[0], e0[1]], tip: [e0[2], e0[3]], speed: d}) }
   }
   return out
 }
@@ -410,9 +433,12 @@ fn as_film_of(ask: AsFilmAsk) -> AsFilm {
   for i in 0 until n {
     let t = i * step
     if t < ask.start - 0.000001 or t >= ask.stop - 0.000001 { continue }
-    let f = as_frame_at(w, ask, t)
-    frames = frames.append(f)
+    let drawn = as_frame_at(w, ask, t)
     if prev.is_empty() and i > 0 { prev = [as_frame_at(w, ask, t - step)] }
+    var trails: AsTrail[] = []
+    if not prev.is_empty() { trails = as_trails(prev[0], drawn) }
+    let f: AsFrame = {t: t, actors: drawn.actors, shapes: drawn.shapes, feet: drawn.feet, lights: drawn.lights, trails: trails}
+    frames = frames.append(f)
     if not prev.is_empty() { problems = as_once(problems, as_jumps(prev[0], f), t) }
     prev = [f]
     let poses = for k in 0 until ask.players.length() { pp_at(as_clip_of(ask.players[k], ask.fps, ask.on), t) }
@@ -580,4 +606,16 @@ test "a move too fast pops, and bad moves are caught before drawing" {
   expect as_pair([as_move(0, "idle", 60, "linear"), as_move(0.1, "swing_up", 60, "linear")], [as_move(0, "idle", 110, "linear")], [], 0, 0.2).problems[0].contains("in one drawing")
   expect as_pair([as_move(0, "idle", 60, "linear"), as_move(1, "swing_up", 60, "linear")], [as_move(0, "idle", 110, "linear")], [], 0, 0.2).problems == []
   expect as_pair([as_move(1, "dance", 60, "linear"), as_move(0.5, "idle", 60, "wobble")], [], [{t: 9, by: 0, on: 0}], 0, 2).problems == ["a strike at 9.00 s falls outside the film's 2.00 s", "the strike at 9.00 s must be by one player on another (players 0 to 1)", "player 1's move 1 has no such pose dance: use one of idle, guard, swing_up, swing_down, hit, fall", "player 1's move 2 eases wobble: use one of linear, in, out, inout, hold", "player 1's move 2 at 0.50 s does not come after the one before it", "player 2 has no moves"]
+}
+
+fn as_trail_count(a: AsMove[]) -> Number {
+  let f = as_pair(a, [as_move(0, "idle", 130, "linear")], [], 0, 0.3)
+  var n = 0
+  for d in f.frames { n = n + d.trails.length() }
+  return n
+}
+
+test "a fast cut leaves a trail to smear, a slow move does not" {
+  expect as_trail_count([as_move(0, "swing_up", 60, "linear"), as_move(0.3, "swing_down", 60, "linear")]) > 0
+  expect as_trail_count([as_move(0, "idle", 60, "linear"), as_move(3, "guard", 60, "linear")]) == 0
 }
