@@ -1,0 +1,261 @@
+// Kosika Anime World: painted 2D backgrounds in layers, from words.
+//
+// An epic frame gets most of its size from its world: a huge sky, ranges of
+// mountains fading into the air, a fort on a ridge, mist between the layers,
+// and dark ground close to us. This module turns a few words into that world
+// as data, and checks it the way a background painter would:
+//
+//   sky      three colours (top, middle, horizon) and a sun or moon
+//   shapes   closed outlines, back to front: far range, near range, the fort
+//            and its towers and banners, the ground we stand on. Each has a
+//            depth from 1 (at the horizon) to 0 (right in front of us) and a
+//            colour already mixed toward the sky by that depth, so far things
+//            are pale and near things are dark (aerial perspective).
+//   mist     heights where a band of mist lies between two layers
+//
+// Words it knows: dusk, night, dawn (the mood); mountains, fort, banners,
+// cliff (what stands in the world). Places are on a grid 100 tall and
+// (100 * width / height) wide; y grows downwards.
+// software/world.js paints it; Kosika only decides and checks.
+//
+// Every name starts with aw_ or Aw, because all Kosika modules share one
+// namespace. Honest limits: silhouettes and painted light, no buildings in
+// perspective, no water, no crowds yet.
+
+import "std/anime_fx.kos"
+
+export [AwShape, AwSky, AwWorld, AwAsk, aw_world_of, aw_moods, aw_things, aw_lum, aw_ridge, aw_fort]
+
+record AwShape { kind: Text points: Number[] hue: Text depth: Number }
+record AwSky { top: Text mid: Text horizon: Text sun_x: Number sun_y: Number sun_r: Number sun_hue: Text moon: Bool }
+record AwWorld { width: Number height: Number horizon: Number mood: Text sky: AwSky shapes: AwShape[] mist: Number[] problems: Text[] }
+record AwAsk { words: Text width: Number height: Number sun_x: Number }
+
+fn aw_moods() -> Text[] { return ["dusk", "night", "dawn"] }
+fn aw_things() -> Text[] { return ["mountains", "fort", "banners", "cliff"] }
+
+fn aw_has(words: Text, w: Text) -> Bool { return words.lower().contains(w) }
+
+fn aw_mood(words: Text) -> Text {
+  for m in aw_moods() {
+    if aw_has(words, m) { return m }
+  }
+  return "dusk"
+}
+
+// How bright a colour is, 0 to 1.
+fn aw_lum(c: Text) -> Number {
+  return (0.2126 * afx_byte(c, 0) + 0.7152 * afx_byte(c, 1) + 0.0722 * afx_byte(c, 2)) / 255
+}
+
+fn aw_sky(mood: Text, sun_x: Number) -> AwSky {
+  if mood == "night" {
+    let s: AwSky = {top: "#05060f", mid: "#141c3c", horizon: "#4c5e96", sun_x: sun_x, sun_y: 30, sun_r: 9, sun_hue: "#dfe8ff", moon: true}
+    return s
+  }
+  if mood == "dawn" {
+    let s: AwSky = {top: "#1d2a4a", mid: "#b8708a", horizon: "#ffd2a0", sun_x: sun_x, sun_y: 55, sun_r: 11, sun_hue: "#fff1d0", moon: false}
+    return s
+  }
+  let s: AwSky = {top: "#1a0f2a", mid: "#8a2f3a", horizon: "#ffb25a", sun_x: sun_x, sun_y: 50, sun_r: 13, sun_hue: "#fff0c0", moon: false}
+  return s
+}
+
+// The ink a mood's nearest shapes are painted in.
+fn aw_ink(mood: Text) -> Text {
+  if mood == "night" { return "#04050c" }
+  if mood == "dawn" { return "#1a1426" }
+  return "#140812"
+}
+
+// A shape's colour: its ink mixed toward the horizon by its depth.
+fn aw_tone(mood: Text, sky: AwSky, depth: Number) -> Text {
+  return afx_mix(aw_ink(mood), sky.horizon, depth * 0.82)
+}
+
+// A mountain range: a ridged line across the frame at height `base`, peaks up
+// to `amp` high, closed down to the bottom of the frame. Seeded, so the same
+// words give the same world.
+fn aw_ridge(wide: Number, base: Number, amp: Number, seed: Number, n: Number) -> Number[] {
+  var p: Number[] = []
+  let ph1 = afx_r(seed, 1) * 360
+  let ph2 = afx_r(seed, 2) * 360
+  let ph3 = afx_r(seed, 3) * 360
+  for i in 0 until n + 1 {
+    let x = wide * i / n
+    let u = 360 * x / wide
+    let r1 = 1 - (u * 1.3 + ph1).sin().abs()
+    let r2 = 1 - (u * 3.1 + ph2).sin().abs()
+    let r3 = 1 - (u * 7.3 + ph3).sin().abs()
+    let h = 0.55 * r1 * r1 + 0.3 * r2 * r2 + 0.15 * r3 + (afx_r(seed + i, 4) - 0.5) * 0.06
+    p = p.append(x)
+    p = p.append(base - amp * h)
+  }
+  p = p.append(wide)
+  p = p.append(100)
+  p = p.append(0)
+  p = p.append(100)
+  return p
+}
+
+// A fort along a ridge: a wall from x0 to x1 with its top at y, merlons along
+// the top, and round towers with domed pavilions on them.
+fn aw_fort(x0: Number, x1: Number, y: Number, h: Number) -> Number[] {
+  var p: Number[] = [x0, 100, x0, y]
+  let towers = 4
+  let span = (x1 - x0) / towers
+  for t in 0 until towers {
+    let a = x0 + span * t
+    // merlons along this stretch of wall
+    let m = (span * 0.55 / 1.4).floor()
+    for k in 0 until m {
+      let mx = a + 1.4 * k
+      p = p.concat([mx, y, mx, y - 0.9, mx + 0.7, y - 0.9, mx + 0.7, y])
+    }
+    // a tower with a dome on it
+    let tx = a + span * 0.62
+    let tw = 2.6
+    let top = y - h
+    p = p.concat([tx, y, tx, top])
+    p = p.concat(afx_arc(tx + tw / 2, top, tw * 0.62, 180, 360, 9))
+    p = p.concat([tx + tw / 2, top - tw * 0.62 - 1.2, tx + tw, top])
+    p = p.concat([tx + tw, top, tx + tw, y])
+  }
+  p = p.concat([x1, y, x1, 100])
+  return p
+}
+
+// A pole with a pennant streaming in the wind.
+fn aw_banner(x: Number, y: Number, h: Number, seed: Number) -> Number[] {
+  let f = 2.2 + afx_r(seed, 9) * 1.2
+  return [x, y, x, y - h, x + f * 2.2, y - h + 0.6 + f * 0.2, x + 0.5, y - h + 1.6, x + 0.3, y]
+}
+
+fn aw_shape(kind: Text, points: Number[], hue: Text, depth: Number) -> AwShape {
+  let s: AwShape = {kind: kind, points: points, hue: hue, depth: depth}
+  return s
+}
+
+fn aw_world_of(ask: AwAsk) -> AwWorld {
+  let wide = 100 * ask.width / ask.height
+  let mood = aw_mood(ask.words)
+  let sx = if ask.sun_x > 0 { ask.sun_x } else { wide * 0.5 }
+  let sky = aw_sky(mood, sx)
+  let horizon = 62
+  var shapes: AwShape[] = []
+  var mist: Number[] = []
+  if aw_has(ask.words, "mountains") {
+    shapes = shapes.append(aw_shape("far_range", aw_ridge(wide, horizon - 2, 22, 11, 64), aw_tone(mood, sky, 0.86), 0.86))
+    mist = mist.append(horizon - 4)
+    shapes = shapes.append(aw_shape("range", aw_ridge(wide, horizon + 6, 18, 23, 56), aw_tone(mood, sky, 0.62), 0.62))
+    mist = mist.append(horizon + 5)
+  }
+  if aw_has(ask.words, "fort") {
+    // the fort stands behind a low hill, which hides its foot
+    let fy = horizon + 7
+    let f0 = wide * 0.1
+    let f1 = wide * 0.38
+    let span = (f1 - f0) / 4
+    shapes = shapes.append(aw_shape("fort", aw_fort(f0, f1, fy, 5), aw_tone(mood, sky, 0.34), 0.34))
+    if aw_has(ask.words, "banners") {
+      for b in 0 until 4 {
+        let bx = f0 + span * b + span * 0.62 + 1.3
+        shapes = shapes.append(aw_shape("banner", aw_banner(bx, fy - 5 - 2.2, 4.2, b), aw_tone(mood, sky, 0.34), 0.34))
+      }
+    }
+    mist = mist.append(horizon + 11)
+    shapes = shapes.append(aw_shape("hill", aw_ridge(wide, horizon + 13, 4, 37, 40), aw_tone(mood, sky, 0.3), 0.3))
+  }
+  // the ground we stand on: a dark rocky edge across the bottom
+  let edge = if aw_has(ask.words, "cliff") { 84 } else { 90 }
+  shapes = shapes.append(aw_shape("ground", aw_ridge(wide, edge, 6, 51, 36), aw_tone(mood, sky, 0.08), 0.08))
+  let w: AwWorld = {width: ask.width, height: ask.height, horizon: horizon, mood: mood, sky: sky, shapes: shapes, mist: mist, problems: []}
+  let out: AwWorld = {width: w.width, height: w.height, horizon: w.horizon, mood: w.mood, sky: w.sky, shapes: w.shapes, mist: w.mist, problems: aw_problems(w, ask.words)}
+  return out
+}
+
+// What a background painter would say is wrong, in plain words.
+fn aw_problems(w: AwWorld, words: Text) -> Text[] {
+  var out: Text[] = []
+  let wide = 100 * w.width / w.height
+  if w.width <= 0 or w.height <= 0 { out = out.append("the frame needs a width and a height") }
+  var known = false
+  for t in aw_things() {
+    if aw_has(words, t) { known = true }
+  }
+  if known == false {
+    out = out.append("nothing to paint: say mountains, fort, banners or cliff")
+  }
+  if w.sky.sun_x < 0 or w.sky.sun_x > wide {
+    out = out.append(f"the sun at x {afx_n(w.sky.sun_x)} is outside the {afx_n(wide)} wide frame")
+  }
+  // aerial perspective: each layer must be darker than the one behind it
+  var last = 2
+  var lastKind = "the sky"
+  for s in w.shapes {
+    if s.depth >= 0.3 or s.kind == "ground" {
+      let l = aw_lum(s.hue)
+      if l >= last and s.kind != "fort" and s.kind != "banner" {
+        out = out.append(f"the {s.kind} is not darker than {lastKind} behind it, so the depth reads flat")
+      }
+      if s.kind != "fort" and s.kind != "banner" {
+        last = l
+        lastKind = f"the {s.kind}"
+      }
+    }
+    for i in 0 until s.points.length() / 2 {
+      let x = s.points[i * 2]
+      let y = s.points[i * 2 + 1]
+      if x < -0.01 or x > wide + 0.01 or y < -5 or y > 100.01 {
+        out = out.append(f"the {s.kind} has a point at ({afx_n(x)}, {afx_n(y)}) outside the frame")
+      }
+    }
+  }
+  if aw_lum(w.sky.horizon) <= aw_lum(w.sky.top) {
+    out = out.append("the sky is not brighter at the horizon than at the top, so it won't glow behind the figures")
+  }
+  return out
+}
+
+workflow aw_world(ask: AwAsk) -> AwWorld {
+  step paint {
+    let w: AwWorld = aw_world_of(ask)
+    return w
+  }
+}
+
+// -------------------------------------------------------------------- tests
+
+fn aw_test(words: Text) -> AwWorld {
+  let a: AwAsk = {words: words, width: 1600, height: 900, sun_x: 0}
+  return aw_world_of(a)
+}
+
+test "a dusk fort in the mountains has every layer, back to front" {
+  expect aw_test("dusk fort mountains banners").problems.length() == 0
+  expect aw_test("dusk fort mountains banners").shapes[0].kind == "far_range"
+  expect aw_test("dusk fort mountains banners").shapes[aw_test("dusk fort mountains banners").shapes.length() - 1].kind == "ground"
+  expect aw_test("dusk fort mountains banners").mist.length() == 3
+  expect aw_test("dusk fort mountains banners").shapes[aw_test("dusk fort mountains banners").shapes.length() - 2].kind == "hill"
+}
+
+test "far layers are paler than near ones" {
+  expect aw_lum(aw_test("mountains").shapes[0].hue) > aw_lum(aw_test("mountains").shapes[1].hue)
+  expect aw_lum(aw_test("mountains").shapes[1].hue) > aw_lum(aw_test("mountains").shapes[2].hue)
+}
+
+test "the mood picks the sky; night has a moon" {
+  expect aw_test("night mountains").sky.moon
+  expect aw_test("dawn mountains").mood == "dawn"
+  expect aw_test("mountains").mood == "dusk"
+}
+
+test "an empty world and a sun outside the frame are caught" {
+  expect aw_test("dusk").problems[0].contains("nothing to paint")
+  expect aw_world_of({words: "mountains", width: 1600, height: 900, sun_x: 400}).problems[0].contains("outside")
+}
+
+test "a ridge stays inside the frame and is closed at the bottom" {
+  expect aw_ridge(160, 60, 20, 3, 10).length() == 26
+  expect aw_ridge(160, 60, 20, 3, 10)[25] == 100
+}

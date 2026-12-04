@@ -23,6 +23,12 @@ class HeroCheck(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("hero shot ok", out.stdout)
 
+    def test_painted_worlds_keep_their_depth_in_every_mood(self) -> None:
+        for mood in ("dusk", "night", "dawn"):
+            out = subprocess.run(["node", str(ROOT / "software" / "world.mjs"), f"{mood} mountains fort banners", "--check"], cwd=ROOT, capture_output=True, text=True, timeout=600)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("world ok", out.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
