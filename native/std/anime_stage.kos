@@ -1,0 +1,176 @@
+// Kosika Anime Stage: cut-out puppets standing in a painted world.
+//
+// std/anime_world.kos decides the world (sky, ranges, fort, ground) and
+// std/puppet2d.kos the figures (parts, poses). This module puts the figures
+// into the world: each actor stands on the ground line of the world at its x,
+// at a height in frame units, facing left or right. It turns every part into
+// a placed shape in the frame (centre, size, turn), and checks the staging
+// the way a layout artist would:
+//   - each actor's feet are on the ground at its x (the ground is not flat)
+//   - each actor is inside the frame
+//   - two actors don't stand on top of each other
+//   - no pose draws a front arm across the face
+//   - the sun is behind them, so they read as silhouettes with a rim of light
+//     (a figure lit from the front loses the drama of the shot)
+// Places are on the world's grid: 100 tall, (100 * width / height) wide, y down.
+// software/stage.mjs paints it. Every name starts with as_ or As.
+
+import "std/anime_world.kos"
+import "std/puppet2d.kos"
+import "std/anime_fx.kos"
+
+export [AsActor, AsShape, AsStage, AsAsk, as_ground_y, as_stage_of, as_actor]
+
+record AsActor { pose: Text x: Number height: Number facing: Number }
+record AsShape { actor: Number part: Text x: Number y: Number deg: Number w: Number h: Number shape: Text layer: Number }
+record AsStage { world: AwWorld actors: AsActor[] shapes: AsShape[] feet: Number[] problems: Text[] }
+record AsAsk { words: Text width: Number height: Number actors: AsActor[] }
+
+fn as_actor(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
+  return {pose: pose, x: x, height: height, facing: facing}
+}
+
+// The height of the world's ground at x: the top edge of its "ground" shape,
+// between the two points either side of x. 100 (the frame's foot) if none.
+fn as_ground_y(w: AwWorld, x: Number) -> Number {
+  let found = for s in w.shapes where s.kind == "ground" { s }
+  if found.is_empty() { return 100 }
+  let p = found[0].points
+  let n = p.length() / 2 - 4
+  for i in 0 until n {
+    let x0 = p[i * 2]
+    let x1 = p[i * 2 + 2]
+    if x >= x0 and x <= x1 {
+      let t = if x1 - x0 <= 0 { 0 } else { (x - x0) / (x1 - x0) }
+      return p[i * 2 + 1] + (p[i * 2 + 3] - p[i * 2 + 1]) * t
+    }
+  }
+  return 100
+}
+
+// One actor's parts as shapes in the frame. Puppet units are 100 tall with the
+// ground at -48 and y up; the frame is y down, so y flips and, facing left,
+// so does x and every turn.
+fn as_shapes_of(k: Number, a: AsActor, gy: Number) -> AsShape[] {
+  let puppet = pp_standard()
+  let placed = pp_grounded(puppet, pp_pose(a.pose))
+  let s = a.height / 100
+  var out: AsShape[] = []
+  for q in placed {
+    let p = (for x in puppet.parts where x.name == q.part { x })[0]
+    let c = q.deg.cos()
+    let sn = q.deg.sin()
+    let mx = q.x + p.at[0] * c - p.at[1] * sn
+    let my = q.y + p.at[0] * sn + p.at[1] * c
+    out = out.append({actor: k, part: q.part, x: a.x + a.facing * mx * s, y: gy - (my - pp_ground()) * s, deg: a.facing * q.deg, w: p.size[0] * s, h: p.size[1] * s, shape: p.shape, layer: q.layer})
+  }
+  return out
+}
+
+// Left and right edges of an actor as staged.
+fn as_span(shapes: AsShape[], k: Number) -> Number[] {
+  var lo = 100000
+  var hi = -100000
+  for s in shapes {
+    if s.actor == k {
+      let r = s.w.max(s.h) / 2
+      lo = lo.min(s.x - r)
+      hi = hi.max(s.x + r)
+    }
+  }
+  return [lo, hi]
+}
+
+fn as_stage_of(ask: AsAsk) -> AsStage {
+  let wa: AwAsk = {words: ask.words, width: ask.width, height: ask.height, sun_x: 0}
+  let w = aw_world_of(wa)
+  var shapes: AsShape[] = []
+  var feet: Number[] = []
+  for k in 0 until ask.actors.length() {
+    let a = ask.actors[k]
+    let gy = as_ground_y(w, a.x)
+    feet = feet.append(gy)
+    shapes = shapes.concat(as_shapes_of(k, a, gy))
+  }
+  let st: AsStage = {world: w, actors: ask.actors, shapes: shapes, feet: feet, problems: []}
+  return {world: w, actors: ask.actors, shapes: shapes, feet: feet, problems: w.problems.concat(as_problems(st))}
+}
+
+fn as_problems(st: AsStage) -> Text[] {
+  var out: Text[] = []
+  let wide = 100 * st.world.width / st.world.height
+  if st.actors.is_empty() { out = out.append("the stage has no actors: give it at least one") }
+  for k in 0 until st.actors.length() {
+    let a = st.actors[k]
+    let who = f"actor {k + 1} ({a.pose})"
+    if not pp_poses().contains(a.pose) { out = out.append(f"{who} has no such pose: use one of {pp_poses().join(\", \")}") }
+    if a.facing != 1 and a.facing != -1 { out = out.append(f"{who} faces {a.facing}: it must be 1 (right) or -1 (left)") }
+    if a.height < 8 or a.height > 95 { out = out.append(f"{who} is {afx_n(a.height)} tall: between 8 and 95 of the frame's 100 reads as a figure") }
+    let sp = as_span(st.shapes, k)
+    if sp[0] < 0 or sp[1] > wide { out = out.append(f"{who} spills out of the frame ({afx_n(sp[0])} to {afx_n(sp[1])} of {afx_n(wide)})") }
+    if st.feet[k] >= 99.9 { out = out.append(f"{who} at x {afx_n(a.x)} has no ground under it") }
+    if pp_poses().contains(a.pose) { out = out.concat(for t in pp_look_problems(pp_standard(), pp_pose(a.pose)) { f"{who}: {t}" }) }
+    for j in 0 until k {
+      let o = as_span(st.shapes, j)
+      let overlap = sp[1].min(o[1]) - sp[0].max(o[0])
+      if overlap > (sp[1] - sp[0]).min(o[1] - o[0]) * 0.6 {
+        out = out.append(f"actors {j + 1} and {k + 1} stand on top of each other: move them apart")
+      }
+    }
+    // backlight: the sun should be behind the actors, above the ground they stand on
+    if st.world.sky.sun_y > st.feet[k] { out = out.append(f"{who} stands below the sun's height, so it cannot be backlit") }
+  }
+  return out
+}
+
+workflow as_stage(ask: AsAsk) -> AsStage {
+  step stage {
+    let s: AsStage = as_stage_of(ask)
+    return s
+  }
+}
+
+// -------------------------------------------------------------------- tests
+
+fn as_duel() -> AsStage {
+  let a: AsAsk = {words: "dusk mountains fort banners cliff", width: 1600, height: 900, actors: [as_actor("guard", 70, 34, 1), as_actor("swing_up", 104, 34, -1)]}
+  return as_stage_of(a)
+}
+
+fn as_feet_low(st: AsStage, k: Number) -> Number {
+  var y = -1000
+  for s in st.shapes {
+    if s.actor == k { y = y.max(s.y + s.w.max(s.h) / 2) }
+  }
+  return y
+}
+
+fn as_with(actors: AsActor[]) -> AsStage {
+  let a: AsAsk = {words: "dusk mountains cliff", width: 1600, height: 900, actors: actors}
+  return as_stage_of(a)
+}
+
+test "a dusk duel on a cliff stages cleanly" {
+  expect as_duel().problems == []
+  expect as_duel().shapes.length() == 28
+  expect as_duel().feet.length() == 2
+}
+
+test "each actor stands on the ground at its own x" {
+  expect (as_duel().feet[0] - as_ground_y(as_duel().world, 70)).abs() < 0.001
+  expect as_duel().feet[0] > 80
+  expect as_feet_low(as_duel(), 0) - as_duel().feet[0] < 2
+  expect as_feet_low(as_duel(), 0) - as_duel().feet[0] > -0.5
+}
+
+test "facing left mirrors the actor" {
+  expect as_duel().shapes[14].deg == -as_stage_of({words: "dusk cliff", width: 1600, height: 900, actors: [as_actor("swing_up", 104, 34, 1)]}).shapes[0].deg
+}
+
+test "bad staging is caught in plain words" {
+  expect as_with([as_actor("guard", 2, 34, 1)]).problems[0].contains("spills out of the frame")
+  expect as_with([as_actor("guard", 80, 34, 1), as_actor("idle", 81, 34, -1)]).problems[0] == "actors 1 and 2 stand on top of each other: move them apart"
+  expect as_with([as_actor("dance", 80, 34, 1)]).problems[0].contains("no such pose")
+  expect as_with([as_actor("guard", 80, 34, 0)]).problems[0].contains("must be 1 (right) or -1 (left)")
+  expect as_with([]).problems[0] == "the stage has no actors: give it at least one"
+}

@@ -29,6 +29,11 @@ class HeroCheck(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("world ok", out.stdout)
 
+    def test_duel_stage_reads_as_backlit_silhouettes(self) -> None:
+        out = subprocess.run(["node", str(ROOT / "software" / "stage.mjs"), "--check"], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("stage ok", out.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
