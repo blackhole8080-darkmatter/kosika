@@ -407,7 +407,20 @@ def command_solver(
     executable = shutil.which(command[0])
     if executable is None:
         raise SpecBenchmarkError(f"Solver command {command[0]!r} was not found")
-    argv = [executable, *command[1:]]
+    # The command runs in an empty temporary directory, so a program or a file
+    # argument named relative to where spec-eval was started (`./solver.sh`,
+    # `sh solver.sh`) is made absolute here, while it still means that file.
+    argv = [str(Path(executable).resolve())]
+    for argument in command[1:]:
+        candidate = Path(argument)
+        argv.append(
+            str(candidate.resolve())
+            if argument
+            and not argument.startswith("-")
+            and not candidate.is_absolute()
+            and candidate.is_file()
+            else argument
+        )
 
     def solve(
         task: SpecTask, history: Sequence[tuple[str, Verdict]]

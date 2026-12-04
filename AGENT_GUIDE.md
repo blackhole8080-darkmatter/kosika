@@ -23,6 +23,32 @@ workflow main(person: Person) -> Greeting {
 }
 ```
 
+**The rule most often broken:** a workflow holds only one-call steps. It has
+no `return`, no `let`/`var`, no arithmetic, no `for` or `if`. All computing
+goes in a `fn`; the workflow calls it, and its last step is the result.
+
+Wrong (rejected by the checker):
+
+```kosika
+workflow main(rect: Rect) -> Shape {
+  area = rect.width * rect.height
+  return {area: area, perimeter: 2 * (rect.width + rect.height)}
+}
+```
+
+Right:
+
+```kosika
+fn measure(rect: Rect) -> Shape {
+  let area = rect.width * rect.height
+  return {area: area, perimeter: 2 * (rect.width + rect.height)}
+}
+
+workflow main(rect: Rect) -> Shape {
+  shape = measure(rect)
+}
+```
+
 ## Types
 
 - Primitives: `Text`, `Number`, `Bool`, `Null`. There is no `String`, `Int`,

@@ -119,6 +119,44 @@ _STEP_WORDS = frozenset(
 )
 
 
+
+# What to do instead, for the words authors most often put inside a
+# workflow. Measured on a small model's 40-spec run: `return` alone was 27
+# of the 47 workflow-item failures. native/parse_workflows.go keeps the same
+# text so both engines give one message.
+_WORKFLOW_ITEM_HINTS = {
+    "return": (
+        "a workflow has no `return`: delete this line, because the last"
+        " step's value is already the workflow's result (to build the result"
+        " record, write a fn that returns it and make calling that fn the"
+        " last step)"
+    ),
+    "let": (
+        "a workflow step has no `let` or `var`: write `name = <one call>`,"
+        " and do any computing inside a fn that the step calls"
+    ),
+    "for": (
+        "a workflow has no loops or `if`: put that logic in a fn and call it"
+        " from a step such as `result = my_fn(input)`"
+    ),
+    "fn": (
+        "declare a fn at the top level, outside the workflow, and call it"
+        " from a step such as `result = my_fn(input)`"
+    ),
+}
+_WORKFLOW_ITEM_HINTS["var"] = _WORKFLOW_ITEM_HINTS["let"]
+_WORKFLOW_ITEM_HINTS["if"] = _WORKFLOW_ITEM_HINTS["for"]
+_WORKFLOW_ITEM_HINTS["while"] = _WORKFLOW_ITEM_HINTS["for"]
+
+
+def _workflow_item_hint(word: str) -> str:
+    return _WORKFLOW_ITEM_HINTS.get(
+        word,
+        "a workflow step is one line `name = <one call>`, and the last"
+        " step's value is the result, so put logic in a fn",
+    )
+
+
 class Parser:
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
@@ -1366,10 +1404,8 @@ class Parser:
                         token = self.current
                         raise ParseError(
                             f"Unexpected workflow item {token.value!r} at "
-                            f"{token.line}:{token.column}"
-                            "; a workflow step is one line `name = <one call>`,"
-                            " and the last step's value is the result, so put"
-                            " logic in a fn"
+                            f"{token.line}:{token.column}; "
+                            f"{_workflow_item_hint(token.value)}"
                         )
                     steps.append(replace(self.parse_short_step(), group=groups))
             elif self.accept("require"):
@@ -1381,9 +1417,8 @@ class Parser:
                 token = self.current
                 raise ParseError(
                     f"Unexpected workflow item {token.value!r} at "
-                    f"{token.line}:{token.column}"
-                    "; a workflow step is one line `name = <one call>`, and"
-                    " the last step's value is the result, so put logic in a fn"
+                    f"{token.line}:{token.column}; "
+                    f"{_workflow_item_hint(token.value)}"
                 )
         return WorkflowDecl(
             name,

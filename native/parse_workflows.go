@@ -163,7 +163,7 @@ func (p *Parser) parseWorkflow() *WorkflowDecl {
 			for !p.accept("}") {
 				if !p.atAssignment() && !p.atTypedStep() {
 					inner := p.current()
-					parseFail("Unexpected workflow item %s at %d:%d; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn", quoted(inner.Value), inner.Line, inner.Column)
+					parseFail("%s", workflowItemError(inner))
 				}
 				step := p.parseShortStep()
 				step.Group = groups
@@ -175,7 +175,7 @@ func (p *Parser) parseWorkflow() *WorkflowDecl {
 		case p.accept("budget"):
 			workflow.Budget = append(workflow.Budget, p.parseBudget()...)
 		default:
-			parseFail("Unexpected workflow item %s at %d:%d; a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn", quoted(token.Value), token.Line, token.Column)
+			parseFail("%s", workflowItemError(token))
 		}
 	}
 	return workflow
@@ -710,4 +710,28 @@ func (p *Parser) parseThinkCall() *StepCall {
 		}
 	}
 	return call
+}
+
+// workflowItemHints says what to do instead, for the words authors most
+// often put inside a workflow (a small model's 40-spec run: `return` alone
+// was 27 of 47 workflow-item failures). kosika/parser.py keeps the same text.
+var workflowItemHints = func() map[string]string {
+	noReturn := "a workflow has no `return`: delete this line, because the last step's value is already the workflow's result (to build the result record, write a fn that returns it and make calling that fn the last step)"
+	noLet := "a workflow step has no `let` or `var`: write `name = <one call>`, and do any computing inside a fn that the step calls"
+	noLoop := "a workflow has no loops or `if`: put that logic in a fn and call it from a step such as `result = my_fn(input)`"
+	noFn := "declare a fn at the top level, outside the workflow, and call it from a step such as `result = my_fn(input)`"
+	return map[string]string{
+		"return": noReturn,
+		"let":    noLet, "var": noLet,
+		"for": noLoop, "if": noLoop, "while": noLoop,
+		"fn": noFn,
+	}
+}()
+
+func workflowItemError(token Token) string {
+	hint, ok := workflowItemHints[token.Value]
+	if !ok {
+		hint = "a workflow step is one line `name = <one call>`, and the last step's value is the result, so put logic in a fn"
+	}
+	return fmt.Sprintf("Unexpected workflow item %s at %d:%d; %s", quoted(token.Value), token.Line, token.Column, hint)
 }
