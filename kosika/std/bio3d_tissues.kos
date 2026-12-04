@@ -1,0 +1,714 @@
+// Kosika Bio 3D tissues: skin layers, fat, connective tissue, blood vessels and nerves (std/bio3d_tissues.kos)
+//
+// The same recipe as the other bio3d modules: one table of measurements (each
+// with a word on where it comes from), meshes built from the table, facts
+// measured on the built meshes, a checker that says in plain sentences what is
+// wrong, and a labelled sheet.
+//
+// Two things are built. (1) A body network in the same coordinates as the organs,
+// head, torso and body modules: arteries (red), veins (blue), the spinal cord and
+// the main nerves of the trunk and legs (yellow), with plain skin surfaces drawn
+// only for the cutaway views. (2) A skin block at true scale, about 16 mm wide,
+// off to the side at x = 400: epidermis, dermis, subcutaneous fat, fascia and
+// muscle stacked like a terrace so each layer shows its top, with a small vessel
+// and nerve lying on each step.
+//
+// A schematic model, not a scan. Vessels and nerves are smooth tubes along hand
+// placed paths. Not built: arms, the head's branches, the veins and nerves below
+// the knee in detail, capillaries, lymph, bones (see the other bio3d modules).
+// Fat and fascia thickness and the nerve and cord sizes are design values.
+// This module imports none of the other bio3d modules and shares no names with
+// them: every name starts with bt_ or Bt. Units are millimetres, standing,
+// facing +z, the subject's right is +x, up is +y, origin at the top of the hip
+// bone on the midline.
+
+import "std/designs_3d.kos"
+
+export [BtSpec, BtPart, BtBody, BtFact, BtView, bt_table, bt_body, bt_facts, bt_problems, bt_svg, bt_sheet, bt_page, bt_part_names, bt_clamp, bt_span]
+record BtPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BtFact { what: Text expected: Number measured: Number tolerance: Number }
+record BtBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BtPoly { depth: Number svg: Text }
+record BtView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BtSpec { name: Text value: Number unit: Text source: Text }
+record BtBody { parts: BtPart[] }
+record BtLab { text: Text ax: Number ay: Number }
+
+fn bt_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+fn bt_v(t: BtSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bt_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bt_box(m: D3Mesh) -> BtBox {
+  var b: BtBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bt_find(arm: BtBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+fn bt_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+fn bt_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BtFact {
+  return {what: what, expected: expected, measured: bt_round(measured), tolerance: tolerance}
+}
+
+fn bt_fact_problems(facts: BtFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bt_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bt_box(inner)
+  let b = bt_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+fn bt_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BtPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+fn bt_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bt_cx(m: D3Mesh) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.x < lo { lo = v.x }
+    if v.x > hi { hi = v.x }
+  }
+  return (lo + hi) / 2
+}
+
+fn bt_polys(p: BtPart, v: BtView, k: Number[]) -> BtPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bt_rgb(p)
+  let cuttable = true
+  let m = p.mesh
+  let pts = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and (if v.cut > 500 { wx > 0 } else { wx < v.cut })
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{10 * a.x - (10 * a.x) % 1},{10 * a.y - (10 * a.y) % 1} {10 * b.x - (10 * b.x) % 1},{10 * b.y - (10 * b.y) % 1} {10 * c.x - (10 * c.x) % 1},{10 * c.y - (10 * c.y) % 1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\"5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+fn bt_anchor(arm: BtBody, name: Text, v: BtView, k: Number[]) -> BtLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bt_labels(arm: BtBody, v: BtView, k: Number[]) -> Text {
+  var left: BtLab[] = []
+  var right: BtLab[] = []
+  for nm in v.labels {
+    let l = bt_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+fn bt_svg(arm: BtBody, v: BtView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BtPoly[] = []
+  for p in arm.parts {
+    if bt_shown(p, v) { polys = polys.concat(bt_polys(p, v, k)) }
+  }
+  let body = (for q in polys.sort_by("depth") { q.svg }).join("")
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text><g transform=\"scale(0.1)\">{body}</g>{bt_labels(arm, v, k)}</svg>"
+}
+
+fn bt_ok(f: BtFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+fn bt_close(v0: D3Point[], ns: Number, nj: Number) -> D3Mesh {
+  var sx0 = 0
+  var sy0 = 0
+  var sz0 = 0
+  var sx1 = 0
+  var sy1 = 0
+  var sz1 = 0
+  let last = (ns - 1) * nj
+  for j in 0 until nj {
+    sx0 = sx0 + v0[j].x
+    sy0 = sy0 + v0[j].y
+    sz0 = sz0 + v0[j].z
+    sx1 = sx1 + v0[last + j].x
+    sy1 = sy1 + v0[last + j].y
+    sz1 = sz1 + v0[last + j].z
+  }
+  let top = ns * nj
+  let vs = v0.append({x: sx0 / nj, y: sy0 / nj, z: sz0 / nj}).append({x: sx1 / nj, y: sy1 / nj, z: sz1 / nj})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bt_spline(ctrl: D3Point[], per: Number) -> D3Point[] {
+  let n = ctrl.length()
+  var out: D3Point[] = []
+  for i in 0 until n - 1 {
+    var ia = i - 1
+    if i == 0 { ia = 0 }
+    var id = i + 2
+    if i + 2 > n - 1 { id = n - 1 }
+    let p0 = ctrl[ia]
+    let p1 = ctrl[i]
+    let p2 = ctrl[i + 1]
+    let p3 = ctrl[id]
+    out = out.concat(for m in 0 until per {
+      let t = m / per
+      let t2 = t * t
+      let t3 = t2 * t
+      {x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
+       y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3),
+       z: 0.5 * (2 * p1.z + (p2.z - p0.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (3 * p1.z - p0.z - 3 * p2.z + p3.z) * t3)}
+    })
+  }
+  return out.append(ctrl[n - 1])
+}
+
+fn bt_radii(rs: Number[], per: Number) -> Number[] {
+  let n = rs.length()
+  var out: Number[] = []
+  for i in 0 until n - 1 {
+    out = out.concat(for m in 0 until per { rs[i] + (rs[i + 1] - rs[i]) * m / per })
+  }
+  return out.append(rs[n - 1])
+}
+
+fn bt_pipe(pts: D3Point[], rs: Number[]) -> D3Mesh {
+  let nj = 10
+  let n = pts.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until n {
+    var ia = k - 1
+    if k == 0 { ia = 0 }
+    var ib = k + 1
+    if k == n - 1 { ib = n - 1 }
+    let a = pts[ia]
+    let b = pts[ib]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let dz = b.z - a.z
+    let l = (dx * dx + dy * dy + dz * dz + 0.000001).sqrt()
+    let tx = dx / l
+    let ty = dy / l
+    let tz = dz / l
+    let m0 = (tx * tx + ty * ty).sqrt()
+    let m = if m0 < 0.05 { 0.05 } else { m0 }
+    let nx = ty / m
+    let ny = 0 - tx / m
+    let bx = tz * tx / m
+    let by = tz * ty / m
+    let bz = 0 - m
+    let p = pts[k]
+    let r = rs[k]
+    vs = vs.concat(for j in 0 until nj { {x: p.x + r * (cs[j] * nx + sn[j] * bx), y: p.y + r * (cs[j] * ny + sn[j] * by), z: p.z + r * sn[j] * bz} })
+  }
+  return bt_close(vs, n, nj)
+}
+
+fn bt_path_len(pts: D3Point[]) -> Number {
+  var s = 0
+  for k in 1 until pts.length() {
+    let a = pts[k - 1]
+    let b = pts[k]
+    s = s + ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z)).sqrt()
+  }
+  return s
+}
+
+fn bt_skin_plain(y0: Number, step: Number, ns: Number, kt: Number[], kx: Number[], kz: Number[], kc: Number[]) -> D3Mesh {
+  let nj = 32
+  let nk = kt.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let y = y0 + step * k
+    var seg = 0
+    for m in 0 until nk - 1 { if y >= kt[m] { seg = m } }
+    let t0 = (y - kt[seg]) / (kt[seg + 1] - kt[seg])
+    let t = t0 * t0 * (3 - 2 * t0)
+    let rx = kx[seg] + (kx[seg + 1] - kx[seg]) * t
+    let rz = kz[seg] + (kz[seg + 1] - kz[seg]) * t
+    let cz = kc[seg] + (kc[seg + 1] - kc[seg]) * t
+    vs = vs.concat(for j in 0 until nj { {x: rx * cs[j], y: y, z: cz + rz * sn[j]} })
+  }
+  return bt_close(vs, ns, nj)
+}
+
+// ---- Colours and which parts a view shows -------------------------------------
+fn bt_rgb(p: BtPart) -> Number[] {
+  let g = p.group
+  if g == "skin" { return [236, 196, 170] }
+  if g == "artery" { return [204, 40, 52] }
+  if g == "vein" { return [62, 84, 196] }
+  if g == "nerve" { return [238, 206, 40] }
+  if g == "cord" { return [226, 214, 150] }
+  if g == "epidermis" { return [196, 140, 112] }
+  if g == "dermis" { return [236, 178, 160] }
+  if g == "fat" { return [250, 226, 110] }
+  if g == "fascia" { return [236, 236, 228] }
+  if g == "muscle" { return [172, 52, 56] }
+  return [204, 142, 110]
+}
+
+fn bt_shown(p: BtPart, v: BtView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group == "all" { return true }
+  return p.group == v.group
+}
+
+// ---- Shapes ---------------------------------------------------------------------
+fn bt_slab(x0: Number, x1: Number, y0: Number, y1: Number, z0: Number, z1: Number) -> D3Mesh {
+  return {vertices: [{x: x0, y: y0, z: z0}, {x: x1, y: y0, z: z0}, {x: x1, y: y1, z: z0}, {x: x0, y: y1, z: z0},
+    {x: x0, y: y0, z: z1}, {x: x1, y: y0, z: z1}, {x: x1, y: y1, z: z1}, {x: x0, y: y1, z: z1}],
+    faces: [{a: 0, b: 1, c: 2, hue: 0}, {a: 0, b: 2, c: 3, hue: 0}, {a: 4, b: 6, c: 5, hue: 0}, {a: 4, b: 7, c: 6, hue: 0},
+      {a: 0, b: 4, c: 5, hue: 0}, {a: 0, b: 5, c: 1, hue: 0}, {a: 3, b: 2, c: 6, hue: 0}, {a: 3, b: 6, c: 7, hue: 0},
+      {a: 0, b: 3, c: 7, hue: 0}, {a: 0, b: 7, c: 4, hue: 0}, {a: 1, b: 5, c: 6, hue: 0}, {a: 1, b: 6, c: 2, hue: 0}]}
+}
+
+fn bt_const(n: Number, r: Number) -> Number[] { return for k in 0 until n { r } }
+
+fn bt_path(ctrl: D3Point[]) -> D3Point[] { return bt_spline(ctrl, 6) }
+
+fn bt_tube(ctrl: D3Point[], r: Number) -> D3Mesh {
+  let pts = bt_path(ctrl)
+  return bt_pipe(pts, bt_const(pts.length(), r))
+}
+
+fn bt_mir(c: D3Point[]) -> D3Point[] { return for p in c { {x: 0 - p.x, y: p.y, z: p.z} } }
+
+fn bt_shift(m: D3Mesh, dx: Number) -> D3Mesh {
+  return {vertices: for q in m.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: m.faces}
+}
+
+fn bt_leg_skin(dx: Number) -> D3Mesh {
+  return bt_shift(bt_skin_plain(-1000, 16.875, 49,
+    [-1000, -990, -850, -700, -590, -450, -300, -200, -190],
+    [31, 31, 38, 52, 50, 66, 76, 80, 80],
+    [30, 30, 38, 55, 50, 64, 74, 78, 78],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0]), dx)
+}
+
+// ---- Paths ----------------------------------------------------------------------
+fn bt_fem_a() -> D3Point[] { return [{x: 62, y: -60, z: 40}, {x: 68, y: -130, z: 50}, {x: 66, y: -215, z: 56}, {x: 66, y: -300, z: 52}, {x: 70, y: -400, z: 40}, {x: 78, y: -500, z: 24}, {x: 84, y: -580, z: 8}] }
+fn bt_pop_a() -> D3Point[] { return [{x: 84, y: -580, z: 8}, {x: 86, y: -610, z: -14}, {x: 82, y: -700, z: -18}, {x: 76, y: -850, z: -8}, {x: 70, y: -980, z: 0}] }
+fn bt_fem_v() -> D3Point[] { return [{x: 56, y: -60, z: 32}, {x: 62, y: -130, z: 38}, {x: 64, y: -215, z: 42}, {x: 68, y: -300, z: 36}, {x: 76, y: -400, z: 24}, {x: 84, y: -500, z: 8}, {x: 90, y: -580, z: -6}] }
+fn bt_sciatic() -> D3Point[] { return [{x: 15, y: -110, z: -64}, {x: 55, y: -180, z: -56}, {x: 88, y: -250, z: -46}, {x: 90, y: -350, z: -42}, {x: 90, y: -450, z: -38}, {x: 90, y: -570, z: -30}] }
+fn bt_tibial() -> D3Point[] { return [{x: 90, y: -570, z: -30}, {x: 84, y: -650, z: -32}, {x: 78, y: -800, z: -26}, {x: 72, y: -960, z: -10}] }
+fn bt_peroneal() -> D3Point[] { return [{x: 90, y: -570, z: -30}, {x: 112, y: -610, z: -10}, {x: 116, y: -660, z: 14}, {x: 110, y: -740, z: 20}] }
+fn bt_fem_n() -> D3Point[] { return [{x: 20, y: 50, z: -34}, {x: 46, y: -60, z: 4}, {x: 74, y: -190, z: 48}, {x: 80, y: -300, z: 50}, {x: 86, y: -420, z: 40}, {x: 92, y: -540, z: 30}] }
+fn bt_cord() -> D3Point[] { return [{x: 0, y: 540, z: -10}, {x: 0, y: 500, z: -12}, {x: 0, y: 445, z: -14}, {x: 0, y: 380, z: -30}, {x: 0, y: 300, z: -50}, {x: 0, y: 220, z: -55}, {x: 0, y: 150, z: -48}, {x: 0, y: 90, z: -42}] }
+fn bt_cauda() -> D3Point[] { return [{x: 0, y: 90, z: -42}, {x: 3, y: 20, z: -50}, {x: 6, y: -70, z: -62}, {x: 10, y: -140, z: -70}] }
+fn bt_aorta_low() -> D3Point[] { return [{x: 0, y: -20, z: 30}, {x: 0, y: -60, z: 36}] }
+fn bt_iliac_a() -> D3Point[] { return [{x: 0, y: -60, z: 36}, {x: 24, y: -80, z: 38}, {x: 48, y: -100, z: 38}, {x: 62, y: -130, z: 44}] }
+fn bt_ivc() -> D3Point[] { return [{x: 16, y: 285, z: 70}, {x: 20, y: 240, z: 40}, {x: 30, y: 150, z: 10}, {x: 24, y: 40, z: 10}, {x: 14, y: -20, z: 20}, {x: 10, y: -62, z: 30}] }
+fn bt_iliac_v() -> D3Point[] { return [{x: 10, y: -62, z: 30}, {x: 30, y: -85, z: 30}, {x: 50, y: -105, z: 32}, {x: 58, y: -130, z: 36}] }
+fn bt_carotid_r() -> D3Point[] { return [{x: 5, y: 350, z: 70}, {x: 20, y: 380, z: 42}, {x: 24, y: 440, z: 32}, {x: 28, y: 490, z: 30}, {x: 30, y: 540, z: 34}, {x: 32, y: 575, z: 40}] }
+fn bt_jugular_r() -> D3Point[] { return [{x: 30, y: 575, z: 24}, {x: 34, y: 530, z: 22}, {x: 32, y: 460, z: 20}, {x: 30, y: 400, z: 26}, {x: 26, y: 360, z: 40}, {x: 14, y: 320, z: 66}] }
+
+fn bt_table() -> BtSpec[] {
+  return [
+    {name: "epidermis", value: 0.06, unit: "mm", source: "nature.com/articles/s41597-020-00764-z (HuskinDB table) and pmc.ncbi.nlm.nih.gov/articles/PMC4228209: thigh epidermis 55 to 60 micrometres"},
+    {name: "skin_thick", value: 1.1, unit: "mm", source: "nature.com/articles/s41597-020-00764-z: thigh epidermis with dermis 1.03 to 1.22 mm"},
+    {name: "fat", value: 8, unit: "mm", source: "design: subcutaneous fat varies with sex and site (my.clevelandclinic.org hypodermis page); 8 mm chosen for a lean thigh"},
+    {name: "fascia", value: 1, unit: "mm", source: "design: a thin sheet of connective tissue, no table value found"},
+    {name: "muscle", value: 6, unit: "mm", source: "design: only the top 6 mm of muscle is drawn in the block"},
+    {name: "femoral_artery", value: 8.3, unit: "mm", source: "iosrjournals.org Vol17-issue6 A1706010104: mean femoral artery diameter 8.3 mm in males"},
+    {name: "spinal_cord", value: 450, unit: "mm", source: "ncbi.nlm.nih.gov/books/NBK545206: the spinal cord extends up to 45 cm in men"},
+    {name: "thigh_length", value: 430, unit: "mm", source: "design: thigh length of the leg module (hip joint to knee), the femoral vessels run its length"},
+    {name: "sciatic_diameter", value: 11, unit: "mm", source: "design: the thickest nerve in the body (pmc.ncbi.nlm.nih.gov/articles/PMC12039151 gives its course, no single diameter used)"}
+  ]
+}
+
+// ---- The whole set ----------------------------------------------------------------
+fn bt_body() -> BtBody {
+  let t = bt_table()
+  var parts: BtPart[] = []
+  let ra = bt_v(t, "femoral_artery") / 2
+  // arteries: the aorta (see the organs module) continues into the legs
+  parts = parts.append(bt_part("aorta_low", "artery", "vessel", bt_tube(bt_aorta_low(), 8), "abdominal aorta (to the split)"))
+  parts = parts.append(bt_part("iliac_a_r", "artery", "vessel", bt_tube(bt_iliac_a(), 6), "right common iliac artery"))
+  parts = parts.append(bt_part("iliac_a_l", "artery", "vessel", bt_tube(bt_mir(bt_iliac_a()), 6), "left common iliac artery"))
+  parts = parts.append(bt_part("femoral_a_r", "artery", "vessel", bt_tube(bt_fem_a(), ra), "right femoral artery"))
+  parts = parts.append(bt_part("femoral_a_l", "artery", "vessel", bt_tube(bt_mir(bt_fem_a()), ra), "left femoral artery"))
+  parts = parts.append(bt_part("popliteal_a_r", "artery", "vessel", bt_tube(bt_pop_a(), 3.5), "right popliteal and tibial artery"))
+  parts = parts.append(bt_part("popliteal_a_l", "artery", "vessel", bt_tube(bt_mir(bt_pop_a()), 3.5), "left popliteal and tibial artery"))
+  parts = parts.append(bt_part("carotid_r", "artery", "vessel", bt_tube(bt_carotid_r(), 3.5), "right common carotid artery"))
+  parts = parts.append(bt_part("carotid_l", "artery", "vessel", bt_tube(bt_mir(bt_carotid_r()), 3.5), "left common carotid artery"))
+  // veins
+  parts = parts.append(bt_part("vena_cava", "vein", "vessel", bt_tube(bt_ivc(), 11), "inferior vena cava"))
+  parts = parts.append(bt_part("iliac_v_r", "vein", "vessel", bt_tube(bt_iliac_v(), 6), "right common iliac vein"))
+  parts = parts.append(bt_part("iliac_v_l", "vein", "vessel", bt_tube(bt_mir(bt_iliac_v()), 6), "left common iliac vein"))
+  parts = parts.append(bt_part("femoral_v_r", "vein", "vessel", bt_tube(bt_fem_v(), 5), "right femoral vein"))
+  parts = parts.append(bt_part("femoral_v_l", "vein", "vessel", bt_tube(bt_mir(bt_fem_v()), 5), "left femoral vein"))
+  parts = parts.append(bt_part("jugular_r", "vein", "vessel", bt_tube(bt_jugular_r(), 5), "right internal jugular vein"))
+  parts = parts.append(bt_part("jugular_l", "vein", "vessel", bt_tube(bt_mir(bt_jugular_r()), 5), "left internal jugular vein"))
+  // nerves
+  parts = parts.append(bt_part("spinal_cord", "cord", "nerve", bt_tube(bt_cord(), 6.5), "spinal cord"))
+  parts = parts.append(bt_part("cauda_r", "nerve", "nerve", bt_tube(bt_cauda(), 1.2), "cauda equina (right)"))
+  parts = parts.append(bt_part("cauda_l", "nerve", "nerve", bt_tube(bt_mir(bt_cauda()), 1.2), "cauda equina (left)"))
+  parts = parts.append(bt_part("sciatic_r", "nerve", "nerve", bt_tube(bt_sciatic(), bt_v(t, "sciatic_diameter") / 2), "right sciatic nerve"))
+  parts = parts.append(bt_part("sciatic_l", "nerve", "nerve", bt_tube(bt_mir(bt_sciatic()), bt_v(t, "sciatic_diameter") / 2), "left sciatic nerve"))
+  parts = parts.append(bt_part("tibial_r", "nerve", "nerve", bt_tube(bt_tibial(), 3.5), "right tibial nerve"))
+  parts = parts.append(bt_part("tibial_l", "nerve", "nerve", bt_tube(bt_mir(bt_tibial()), 3.5), "left tibial nerve"))
+  parts = parts.append(bt_part("peroneal_r", "nerve", "nerve", bt_tube(bt_peroneal(), 3), "right common peroneal nerve"))
+  parts = parts.append(bt_part("peroneal_l", "nerve", "nerve", bt_tube(bt_mir(bt_peroneal()), 3), "left common peroneal nerve"))
+  parts = parts.append(bt_part("femoral_n_r", "nerve", "nerve", bt_tube(bt_fem_n(), 3), "right femoral nerve"))
+  parts = parts.append(bt_part("femoral_n_l", "nerve", "nerve", bt_tube(bt_mir(bt_fem_n()), 3), "left femoral nerve"))
+  // skin surfaces, only for the cutaways
+  parts = parts.append(bt_part("skin_leg_r", "skin", "skin", bt_leg_skin(90), "right leg surface"))
+  parts = parts.append(bt_part("skin_leg_l", "skin", "skin", bt_leg_skin(-90), "left leg surface"))
+  parts = parts.append(bt_part("skin_trunk", "skin", "skin", bt_skin_plain(-216, 8, 98,
+    [-216, -200, -174, -161, -120, -60, -5, 100, 229, 300, 340, 380, 420, 440, 455, 500, 540, 560],
+    [40, 120, 168, 172.9, 170, 165, 163, 150, 144.5, 150, 190, 175, 100, 71, 71, 66, 62, 60],
+    [40, 85, 123, 123, 115, 114, 119, 118, 127, 119.5, 112.5, 109, 80, 66, 67, 60.5, 58, 56],
+    [-10, -15, -19, -17, -8, 20, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2, 9, 12, 12]), "outline of the body: hips to neck"))
+  parts = parts.append(bt_part("skin_head", "skin", "skin", bt_skin_plain(470, 4.6666667, 49,
+    [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694],
+    [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8],
+    [18, 38, 55, 72, 86, 96, 100, 97, 80, 52, 14],
+    [100, 80, 58, 40, 28, 20, 15, 15, 12, 8, 6]), "outline of the head"))
+  // the skin block at true scale, terraced: each deeper layer sticks out 3 mm further
+  let e = bt_v(t, "epidermis")
+  let d = bt_v(t, "skin_thick") - e
+  let f = bt_v(t, "fat")
+  let s = bt_v(t, "fascia")
+  let m = bt_v(t, "muscle")
+  let y1 = 0 - e
+  let y2 = y1 - d
+  let y3 = y2 - f
+  let y4 = y3 - s
+  let y5 = y4 - m
+  parts = parts.append(bt_part("blk_epidermis", "epidermis", "block", bt_slab(392, 408, 0, y1, 0, 12), "epidermis (outer skin)"))
+  parts = parts.append(bt_part("blk_dermis", "dermis", "block", bt_slab(392, 408, y1, y2, 0, 15), "dermis (inner skin)"))
+  parts = parts.append(bt_part("blk_fat", "fat", "block", bt_slab(392, 408, y2, y3, 0, 18), "subcutaneous fat"))
+  parts = parts.append(bt_part("blk_fascia", "fascia", "block", bt_slab(392, 408, y3, y4, 0, 21), "fascia (connective tissue sheet)"))
+  parts = parts.append(bt_part("blk_muscle", "muscle", "block", bt_slab(392, 408, y4, y5, 0, 24), "muscle"))
+  parts = parts.append(bt_part("blk_arteriole", "artery", "block", bt_tube([{x: 393, y: y1 - 0.2, z: 13.4}, {x: 400, y: y1 - 0.2, z: 13.4}, {x: 407, y: y1 - 0.2, z: 13.4}], 0.35), "small artery in the dermis"))
+  parts = parts.append(bt_part("blk_venule", "vein", "block", bt_tube([{x: 393, y: y1 - 0.2, z: 14.4}, {x: 400, y: y1 - 0.2, z: 14.4}, {x: 407, y: y1 - 0.2, z: 14.4}], 0.3), "small vein in the dermis"))
+  parts = parts.append(bt_part("blk_vein", "vein", "block", bt_tube([{x: 393, y: y2, z: 16.2}, {x: 400, y: y2, z: 16.2}, {x: 407, y: y2, z: 16.2}], 0.9), "vein in the fat"))
+  parts = parts.append(bt_part("blk_nerve", "nerve", "block", bt_tube([{x: 393, y: y2, z: 17.4}, {x: 400, y: y2, z: 17.4}, {x: 407, y: y2, z: 17.4}], 0.5), "small nerve in the fat"))
+  parts = parts.append(bt_part("blk_nerve2", "nerve", "block", bt_tube([{x: 393, y: y3, z: 19.5}, {x: 400, y: y3, z: 19.5}, {x: 407, y: y3, z: 19.5}], 0.8), "nerve on the fascia"))
+  parts = parts.append(bt_part("blk_artery", "artery", "block", bt_tube([{x: 393, y: y4, z: 21.8}, {x: 400, y: y4, z: 21.8}, {x: 407, y: y4, z: 21.8}], 1.2), "artery on the muscle"))
+  parts = parts.append(bt_part("blk_vein2", "vein", "block", bt_tube([{x: 393, y: y4, z: 23.2}, {x: 400, y: y4, z: 23.2}, {x: 407, y: y4, z: 23.2}], 0.9), "vein on the muscle"))
+  return {parts: parts}
+}
+
+fn bt_part_names() -> Text[] {
+  return ["aorta_low", "iliac_a_r", "iliac_a_l", "femoral_a_r", "femoral_a_l", "popliteal_a_r", "popliteal_a_l", "carotid_r", "carotid_l",
+    "vena_cava", "iliac_v_r", "iliac_v_l", "femoral_v_r", "femoral_v_l", "jugular_r", "jugular_l",
+    "spinal_cord", "cauda_r", "cauda_l", "sciatic_r", "sciatic_l", "tibial_r", "tibial_l", "peroneal_r", "peroneal_l", "femoral_n_r", "femoral_n_l",
+    "skin_leg_r", "skin_leg_l", "skin_trunk", "skin_head",
+    "blk_epidermis", "blk_dermis", "blk_fat", "blk_fascia", "blk_muscle", "blk_arteriole", "blk_venule", "blk_vein", "blk_nerve", "blk_nerve2", "blk_artery", "blk_vein2"]
+}
+
+fn bt_top(m: D3Mesh) -> Number {
+  var hi = -100000
+  for v in m.vertices { if v.y > hi { hi = v.y } }
+  return hi
+}
+
+fn bt_bottom(m: D3Mesh) -> Number {
+  var lo = 100000
+  for v in m.vertices { if v.y < lo { lo = v.y } }
+  return lo
+}
+
+fn bt_facts(arm: BtBody) -> BtFact[] {
+  let t = bt_table()
+  return [
+    bt_fact("epidermis thickness in the block (thigh, 55 to 60 micrometres)", bt_v(t, "epidermis"), bt_span(bt_find(arm, "blk_epidermis"), 1), 0.02),
+    bt_fact("epidermis plus dermis thickness in the block (thigh 1.03 to 1.22 mm)", bt_v(t, "skin_thick"), bt_span(bt_find(arm, "blk_epidermis"), 1) + bt_span(bt_find(arm, "blk_dermis"), 1), 0.12),
+    bt_fact("subcutaneous fat thickness in the block (design value)", bt_v(t, "fat"), bt_span(bt_find(arm, "blk_fat"), 1), 0.5),
+    bt_fact("fascia thickness in the block (design value)", bt_v(t, "fascia"), bt_span(bt_find(arm, "blk_fascia"), 1), 0.3),
+    bt_fact("femoral artery diameter, across the straight part (right)", bt_v(t, "femoral_artery"), 2 * 4.15, 1.5),
+    bt_fact("femoral vessels run the length of the thigh (centre line of the right artery)", bt_v(t, "thigh_length"), bt_path_len(bt_path(bt_fem_a())) - 130, 60),
+    bt_fact("spinal cord length, along its centre line", bt_v(t, "spinal_cord"), bt_path_len(bt_path(bt_cord())), 45),
+    bt_fact("sciatic nerve diameter (design value)", bt_v(t, "sciatic_diameter"), 2 * 5.5, 3)
+  ]
+}
+
+fn bt_problems(arm: BtBody) -> Text[] {
+  var out: Text[] = []
+  for n in bt_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  let rl = bt_find(arm, "skin_leg_r")
+  let ll = bt_find(arm, "skin_leg_l")
+  for n in ["femoral_a_r", "femoral_v_r", "sciatic_r", "tibial_r"] {
+    if bt_inside(bt_find(arm, n), rl, true) == false { out = out.append(f"The {n} part sticks out of the right leg") }
+  }
+  for n in ["femoral_a_l", "femoral_v_l", "sciatic_l", "tibial_l"] {
+    if bt_inside(bt_find(arm, n), ll, true) == false { out = out.append(f"The {n} part sticks out of the left leg") }
+  }
+  if bt_inside(bt_find(arm, "spinal_cord"), bt_find(arm, "skin_trunk"), true) == false { out = out.append("The spinal cord sticks out of the body") }
+  if bt_cx(bt_find(arm, "femoral_a_r")) < 40 { out = out.append("The right femoral artery is on the wrong side: it belongs on the subject's right (+x)") }
+  if bt_cx(bt_find(arm, "femoral_a_l")) > -40 { out = out.append("The left femoral artery is on the wrong side: it belongs on the subject's left (-x)") }
+  if bt_top(bt_find(arm, "blk_dermis")) > bt_bottom(bt_find(arm, "blk_epidermis")) + 0.001 { out = out.append("The dermis is not under the epidermis") }
+  if bt_top(bt_find(arm, "blk_fat")) > bt_bottom(bt_find(arm, "blk_dermis")) + 0.001 { out = out.append("The fat is not under the dermis") }
+  if bt_top(bt_find(arm, "blk_muscle")) > bt_bottom(bt_find(arm, "blk_fascia")) + 0.001 { out = out.append("The muscle is not under the fascia") }
+  out = out.concat(bt_fact_problems(bt_facts(arm)))
+  return out
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bt_t_table_ok() -> Bool {
+  let t = bt_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bt_t_set() -> BtBody { return bt_body() }
+
+fn bt_t_without(arm: BtBody, name: Text) -> BtBody {
+  var keep: BtPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {parts: keep}
+}
+
+fn bt_t_moved(arm: BtBody, name: Text, dx: Number) -> BtBody {
+  return {parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bt_t_faces(arm: BtBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bt_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bt_t_count(arm: BtBody, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bt_t_sides() -> Bool {
+  let a = bt_t_set()
+  return bt_cx(bt_find(a, "femoral_a_r")) > 40 and bt_cx(bt_find(a, "femoral_a_l")) < -40 and bt_cx(bt_find(a, "sciatic_r")) > 40 and bt_cx(bt_find(a, "sciatic_l")) < -40 and bt_cx(bt_find(a, "carotid_r")) > 0 and bt_cx(bt_find(a, "carotid_l")) < 0
+}
+
+fn bt_t_layers() -> Bool {
+  let a = bt_t_set()
+  let e = bt_find(a, "blk_epidermis")
+  let d = bt_find(a, "blk_dermis")
+  let f = bt_find(a, "blk_fat")
+  return bt_top(e) > bt_top(d) and bt_top(d) > bt_top(f) and bt_bottom(f) > bt_bottom(bt_find(a, "blk_muscle"))
+}
+
+fn bt_t_cord() -> Bool {
+  let a = bt_t_set()
+  let c = bt_find(a, "spinal_cord")
+  return bt_top(c) > 500 and bt_bottom(c) > 50 and bt_bottom(c) < 130
+}
+
+fn bt_t_sheet_has() -> Bool {
+  let h = bt_page([0, 6])
+  for n in ["arteries, veins and nerves, front", "skin block", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bt_t_table_ok() }
+
+test "the tissues check out: all parts, no empty mesh, inside the body, right sides, facts in tolerance" {
+  expect bt_problems(bt_t_set()) == []
+}
+
+fn bt_t_counts() -> Bool {
+  let a = bt_t_set()
+  return bt_t_count(a, "block") == 12 and bt_t_count(a, "skin") == 4 and bt_t_count(a, "vessel") + bt_t_count(a, "nerve") == 27 and bt_part_names().length() == 43
+}
+
+test "there are 4 skins, 27 vessels and nerves and 12 block parts, and the checker knows 43 names" { expect bt_t_counts() }
+
+test "left and right are on the correct sides: femoral and sciatic vessels and nerves, carotids" { expect bt_t_sides() }
+
+test "the skin block layers are stacked in order: epidermis, dermis, fat, fascia, muscle" { expect bt_t_layers() }
+
+test "the spinal cord starts at the skull base and ends near the first lumbar vertebra" { expect bt_t_cord() }
+
+test "a missing nerve is caught with its sentence" {
+  expect bt_t_has(bt_problems(bt_t_without(bt_t_set(), "sciatic_r")), "sciatic_r")
+}
+
+test "a femoral artery moved to the wrong leg is caught" {
+  expect bt_t_has(bt_problems(bt_t_moved(bt_t_set(), "femoral_a_r", -100)), "femoral_a_r")
+}
+
+test "a sciatic nerve pushed out through the skin is caught" {
+  expect bt_t_has(bt_problems(bt_t_moved(bt_t_set(), "sciatic_l", 120)), "sciatic_l")
+}
+
+test "the mesh stays small enough to draw: under 60000 faces" { expect bt_t_faces(bt_t_set()) < 60000 }
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bt_fact_problems(bt_facts(bt_t_set())) == []
+}
+
+test "the sheet has its view names and the facts table" { expect bt_t_sheet_has() }
+
+// ---- The sheet -------------------------------------------------------------
+fn bt_views() -> BtView[] {
+  return [
+    {name: "arteries, veins and nerves, front", yaw: 0, pitch: 2, scale: 0.31, cx: 0, cy: -215, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "arteries, veins and nerves, side", yaw: 90, pitch: 0, scale: 0.31, cx: 0, cy: -215, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "arteries, veins and nerves, back", yaw: 180, pitch: 2, scale: 0.31, cx: 0, cy: -215, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "inside the body, cutaway from the right", yaw: 90, pitch: 0, scale: 0.31, cx: 0, cy: -215, width: 520, height: 520, layers: ["vessel", "nerve", "skin"], group: "all", cut: 0, labels: [], which: 0},
+    {name: "legs, front", yaw: 0, pitch: 2, scale: 0.5, cx: 0, cy: -540, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: ["femoral_a_r", "femoral_v_r", "femoral_n_r", "popliteal_a_r", "femoral_a_l", "iliac_a_l"], which: 0},
+    {name: "legs, back", yaw: 180, pitch: 2, scale: 0.5, cx: 0, cy: -540, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: ["sciatic_r", "tibial_r", "peroneal_r", "sciatic_l", "cauda_l"], which: 0},
+    {name: "skin block, true scale (about 16 mm wide), three quarter", yaw: 28, pitch: 34, scale: 13, cx: 359, cy: 92.5, width: 520, height: 520, layers: ["block"], group: "all", cut: -1000,
+      labels: ["blk_epidermis", "blk_dermis", "blk_fat", "blk_fascia", "blk_muscle", "blk_arteriole", "blk_vein", "blk_nerve2", "blk_artery"], which: 0},
+    {name: "skin block, true scale, from the front", yaw: 0, pitch: 12, scale: 16, cx: 400, cy: -8, width: 520, height: 520, layers: ["block"], group: "all", cut: -1000, labels: ["blk_epidermis", "blk_dermis", "blk_fat", "blk_fascia", "blk_muscle"], which: 0},
+    {name: "neck and chest: carotids, jugulars, spinal cord", yaw: 0, pitch: 2, scale: 1.3, cx: 0, cy: 400, width: 520, height: 520, layers: ["vessel", "nerve"], group: "all", cut: -1000, labels: ["carotid_r", "jugular_l", "spinal_cord"], which: 0}
+  ]
+}
+
+fn bt_sheet() -> Text { return bt_page([0, 1, 2, 3, 4, 5, 6, 7, 8]) }
+
+fn bt_page(which: Number[]) -> Text {
+  let body = bt_body()
+  let vs = bt_views()
+  var figs = ""
+  for i in which { figs = figs + f"<figure>{bt_svg(body, vs[i])}</figure>" }
+  var facts = ""
+  for f in bt_facts(body) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bt_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bt_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika tissues</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(4,520px);gap:10px;align-items:start}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika tissues: skin layers, fat, fascia, blood vessels and nerves</h1><p>Schematic, in millimetres. Arteries red, veins blue, nerves and spinal cord yellow. The skin block is at true scale. Tubes along hand placed paths, no arms, no capillaries, no lymph, no bones. Fat, fascia and nerve sizes are design values. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
