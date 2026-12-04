@@ -467,6 +467,8 @@ fn pp_sheet(puppet: PpPuppet) -> Text {
 
 // ------------------------------------------------------------------ tests
 
+fn pp_attack() -> PpClip { return pp_clip("attack", ["guard", "swing_up", "swing_down", "guard"], 0.25, "inout", 24, 2) }
+
 fn pp_demo_clip() -> PpClip {
   return pp_clip("cut", ["idle", "guard", "swing_up", "swing_down"], 0.5, "inout", 24, 2)
 }
@@ -664,4 +666,10 @@ test "the sheet names all six poses" {
   expect pp_sheet(pp_standard()).contains(">swing_down<")
   expect pp_sheet(pp_standard()).contains(">hit<")
   expect pp_sheet(pp_standard()).contains(">fall<")
+}
+
+test "the attack clip is guard, wind-up, cut, guard on 2s" {
+  expect pp_problems_for(pp_standard(), pp_attack(), 1) == []
+  expect pp_attack().keys.length() == 4
+  expect pp_frames(pp_attack(), 1).length() == 12
 }
