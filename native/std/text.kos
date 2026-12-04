@@ -12,7 +12,7 @@
 // clean_answer(text)        a model's answer without code fences around it
 // title_case(text)          each word capitalized (first letter upper, rest unchanged)
 
-export [words_of, chunks, keywords, likeness, sentences, shorten, clean_answer, title_case, slug]
+export [words_of, chunks, keywords, likeness, sentences, shorten, clean_answer, title_case, slug, initials]
 
 record StdWordCount { word: Text count: Number first: Number }
 
@@ -126,8 +126,15 @@ fn slug(text: Text) -> Text {
   return ws.join("-")
 }
 
+fn initials(name: Text) -> Text { var out = "" for w in name.split(" ") { if not w.trim().is_empty() { out = out + w.trim().take(1).upper() } } return out }
+
 test "slug gives what its request's examples say" {
   expect slug("Hello, World!") == "hello-world"
   expect slug("  Kosika 2 Studio ") == "kosika-2-studio"
   expect slug("") == ""
+}
+
+test "initials gives the first letters in capitals" {
+  expect initials("aryan k sagar") == "AKS"
+  expect initials("") == ""
 }
