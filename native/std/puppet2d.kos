@@ -110,8 +110,9 @@ fn pp_pose(name: Text) -> PpPose {
     return {name: name, angles: [pp_a("hips", 8), pp_a("torso", 22), pp_a("neck", 14), pp_a("head", 18), pp_a("upper_arm_r", -55), pp_a("fore_arm_r", 40), pp_a("upper_arm_l", -70), pp_a("fore_arm_l", 30), pp_a("thigh_l", -10), pp_a("shin_l", -20), pp_a("thigh_r", 18), pp_a("shin_r", -45)]}
   }
   if name == "fall" {
-    // down: flat on the back on the ground, head lifted, one knee up, arms thrown out
-    return {name: name, angles: [pp_a("hips", 90), pp_a("torso", 0), pp_a("neck", -20), pp_a("head", -10), pp_a("upper_arm_r", 60), pp_a("fore_arm_r", 30), pp_a("upper_arm_l", 120), pp_a("fore_arm_l", 20), pp_a("thigh_l", 5), pp_a("shin_l", -5), pp_a("thigh_r", 40), pp_a("shin_r", -85)]}
+    // down: flat on the back on the ground, head lifted, one knee up, one arm thrown out,
+    // the sword arm along the side so a blade lies flat beside the body
+    return {name: name, angles: [pp_a("hips", 90), pp_a("torso", 0), pp_a("neck", -20), pp_a("head", -10), pp_a("upper_arm_r", 10), pp_a("fore_arm_r", 0), pp_a("hand_r", -10), pp_a("upper_arm_l", 120), pp_a("fore_arm_l", 20), pp_a("thigh_l", 5), pp_a("shin_l", -5), pp_a("thigh_r", 40), pp_a("shin_r", -85)]}
   }
   return {name: name, angles: []}
 }
@@ -191,8 +192,21 @@ fn pp_blend(a: PpPose, b: PpPose, e: Number) -> PpPose {
   for y in b.angles {
     if not names.contains(y.part) { names = names.append(y.part) }
   }
-  let out = for n in names { pp_a(n, pp_angle(a, n) + (pp_angle(b, n) - pp_angle(a, n)) * e) }
+  let out = for n in names { pp_a(n, pp_angle(a, n) + pp_turn(n, pp_angle(a, n), pp_angle(b, n)) * e) }
   return {name: a.name, angles: out}
+}
+
+// How far a part turns from a to b. A joint that can turn all the way round (a
+// shoulder, the hips) takes the shorter way, so an arm raised high and then
+// flung back goes over the head, not sweeping forward through the space in
+// front. A joint with stops (an elbow, a knee) turns between its stops.
+fn pp_turn(part: Text, a: Number, b: Number) -> Number {
+  let d = b - a
+  let lim = pp_limits(part)
+  if lim[1] - lim[0] < 360 { return d }
+  if d > 180 { return d - 360 }
+  if d < -180 { return d + 360 }
+  return d
 }
 
 // The pose at time t: between the two surrounding keys, eased by the earlier key's ease.
@@ -473,6 +487,12 @@ fn pp_with_part(p: PpPart) -> PpPuppet {
 
 fn pp_with_clip(keys: PpKey[], fps: Number, on: Number) -> PpClip {
   return {name: "odd", keys: keys, fps: fps, on: on}
+}
+
+test "a shoulder turns the short way round, a knee between its stops" {
+  expect pp_turn("upper_arm_r", 130, -55) == 175
+  expect pp_turn("upper_arm_r", 10, 60) == 50
+  expect pp_turn("shin_l", -10, -150) == -140
 }
 
 test "the standard figure has 14 parts and one root" {
