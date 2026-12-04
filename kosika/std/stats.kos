@@ -9,10 +9,12 @@
 // normalized(xs)          each value scaled to 0 to 1
 // zscores(xs)             how many deviations each is from the mean
 // correlation(xs, ys)     how two lists move together, -1 to 1
+// cumulative(numbers)    running total at each position
+// mean(xs)                average of numbers
 //
 // Every result is rounded to nine places, as the built-in methods are.
 
-export [median, variance, deviation, percentile, normalized, zscores, correlation, mean]
+export [median, variance, deviation, percentile, normalized, zscores, correlation, cumulative, mean]
 
 fn std_round9(x: Number) -> Number {
   return (x * 1000000000).round() / 1000000000
@@ -88,7 +90,21 @@ fn mean(numbers: Number[]) -> Number {
   return std_round9(numbers.sum() / numbers.length())
 }
 
+// cumulative: running total at each position
+fn cumulative(numbers: Number[]) -> Number[] {
+  var total = 0
+  return for n in numbers {
+    total += n
+    total
+  }
+}
+
 test "mean gives what its request's examples say" {
   expect mean([1,2,3]) == 2
   expect mean([]) == 0
+}
+
+test "cumulative computes running totals" {
+  expect cumulative([1,2,3]) == [1,3,6]
+  expect cumulative([]) == []
 }
