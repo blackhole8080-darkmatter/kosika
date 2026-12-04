@@ -6,6 +6,7 @@
 //   each figure    a backlit silhouette: dark against the glowing sky, a rim of
 //                  sunlight on the edges facing the sun, a contact shadow, feet,
 //                  a topknot and a sash streaming in the wind
+//   smears        a fast blade's sweep since the last drawing (Kosika's trails)
 //   story lights   the clash lights the side of each figure facing it, then
 //                  flashes: bloom, a star and sparks that fly out as it ages
 //   the grade      shadows lean to one colour, lights to another
@@ -64,7 +65,7 @@
       const t = -s.deg * Math.PI / 180, ax = -Math.sin(t), ay = Math.cos(t), half = s.h * u / 2, up = ['torso', 'neck', 'head'].includes(s.part) ? 1 : -1;
       return { a: [s.x * u + ax * half * up, s.y * u + ay * half * up], b: [s.x * u - ax * half * up, s.y * u - ay * half * up], ax: -ax * up, ay: -ay * up };
     }
-    // drawing on top of the puppet: feet, a topknot and a sash streaming in the wind
+    // drawing on top of the puppet: feet, clothes, a face, a topknot and a sash streaming in the wind
     function dress(x, parts, a, t) {
       const by = (n) => parts.find(s => s.part === n), wind = a.facing; // hair and cloth stream behind, the way the figure moves
       for (const n of ['shin_l', 'shin_r']) {
@@ -73,13 +74,57 @@
         const fx = -e.ay * a.facing, fy = e.ax * a.facing, sgn = Math.sign(fx * a.facing) || 1;
         x.beginPath(); x.ellipse(e.b[0] + fx * L * 0.35 * sgn, e.b[1] + fy * L * 0.35 * sgn, L * 0.62, s.w * u * 0.42, Math.atan2(fy, fx), 0, 7); x.fill();
       }
+      // clothes over the rig, so the cut-out reads as a person: a tunic skirt
+      // flaring over the thighs, a broad chest, shoulder guards, wrist wraps,
+      // and a face in profile
+      const at = (e, k) => [e.a[0] + (e.b[0] - e.a[0]) * k, e.a[1] + (e.b[1] - e.a[1]) * k];
+      const oval = (c, e, along, across) => { x.beginPath(); x.ellipse(c[0], c[1], along, across, Math.atan2(e.ay, e.ax), 0, 7); x.fill(); };
+      const tor = by('torso');
+      if (tor) {
+        const e = ends(tor), w = tor.w * u, px = -e.ay, py = e.ax, pts = [];
+        const waist = at(e, 0.1);
+        pts.push([waist[0] + px * w * 0.62, waist[1] + py * w * 0.62], [waist[0] - px * w * 0.62, waist[1] - py * w * 0.62]);
+        const hem = [];
+        for (const n of ['thigh_l', 'thigh_r']) {
+          const th = by(n); if (!th) continue; const f = ends(th), c = at(f, 0.66), tw = th.w * u * 1.05;
+          pts.push([c[0] - f.ay * tw, c[1] + f.ax * tw], [c[0] + f.ay * tw, c[1] - f.ax * tw]); hem.push(c);
+        }
+        if (hem.length === 2) { // the hem trails behind in the wind
+          const m = [(hem[0][0] + hem[1][0]) / 2, (hem[0][1] + hem[1][1]) / 2];
+          pts.push([m[0] - a.facing * u * (1.6 + 0.5 * Math.sin(t * 1.3)), m[1] + u * 0.6]);
+        }
+        hull(x, pts);
+        oval(at(e, 0.72), e, w * 0.62, w * 0.78); // the chest
+      }
+      for (const n of ['upper_arm_l', 'upper_arm_r']) { const s = by(n); if (s) oval(at(ends(s), 0.14), ends(s), s.w * u * 1.25, s.w * u * 0.95); }
+      for (const n of ['fore_arm_l', 'fore_arm_r']) { const s = by(n); if (s) oval(at(ends(s), 0.74), ends(s), s.w * u * 0.95, s.w * u * 0.68); }
       const h = by('head'), hip = by('hips');
+      if (h) { // a nose and brow to the front, a mass of hair behind
+        const e = ends(h), r = h.w * u / 2, fx = -e.ay * a.facing, fy = e.ax * a.facing, cx = h.x * u, cy = h.y * u;
+        x.beginPath(); x.moveTo(cx + fx * r * 0.7 + e.ax * r * 0.35, cy + fy * r * 0.7 + e.ay * r * 0.35);
+        x.lineTo(cx + fx * r * 1.28 - e.ax * r * 0.05, cy + fy * r * 1.28 - e.ay * r * 0.05);
+        x.lineTo(cx + fx * r * 0.8 - e.ax * r * 0.3, cy + fy * r * 0.8 - e.ay * r * 0.3); x.closePath(); x.fill();
+        x.beginPath(); x.ellipse(cx - fx * r * 0.3 + e.ax * r * 0.2, cy - fy * r * 0.3 + e.ay * r * 0.2, r * 0.95, r * 0.8, Math.atan2(e.ay, e.ax), 0, 7); x.fill();
+      }
       if (h) { // a topknot and a tail of hair
         const r = h.w * u / 2, cx = h.x * u, cy = h.y * u;
         x.beginPath(); x.arc(cx - a.facing * r * 0.25, cy - r * 1.05, r * 0.42, 0, 7); x.fill();
         ribbon(x, cx - a.facing * r * 0.3, cy - r * 1.05, -wind, r * 3.4, r * 0.55, t, 1.0);
       }
       if (hip) ribbon(x, hip.x * u, hip.y * u, -wind, hip.w * u * 3.2, hip.h * u * 0.6, t + 1.7, 1.6);
+    }
+    // fill the outline round a set of points, rounded: cloth stretched over them
+    function hull(x, pts) {
+      const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]), cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+      const lo = [], hi = [];
+      for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+      for (const p of P.slice().reverse()) { while (hi.length > 1 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+      const H = lo.slice(0, -1).concat(hi.slice(0, -1));
+      // through the middle of each side, curving at the corners: cloth, not a box
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], n = H.length, m0 = mid(H[n - 1], H[0]);
+      x.beginPath(); x.moveTo(m0[0], m0[1]);
+      for (let i = 0; i < n; i++) { const m = mid(H[i], H[(i + 1) % n]); x.quadraticCurveTo(H[i][0], H[i][1], m[0], m[1]); }
+      x.closePath(); x.fill();
     }
     // a cloth tail from (x0, y0) streaming dir (+1 right, -1 left), waving with phase t
     function ribbon(x, x0, y0, dir, len, wide, t, droop) {
@@ -144,6 +189,31 @@
         ctx.restore();
       }
     });
+    // the smear of a fast cut (Kosika's trails): the sweep the blade made since
+    // the last drawing, fading out toward where it was, bright along the edge
+    for (const tr of (st.trails || [])) {
+      const b = st.shapes.find(s => s.actor === tr.actor && s.part === 'blade'); if (!b) continue;
+      const r = b.deg * Math.PI / 180, bx = (b.x - Math.sin(r) * b.h / 2) * u, by = (b.y - Math.cos(r) * b.h / 2) * u, tx = (b.x + Math.sin(r) * b.h / 2) * u, ty = (b.y + Math.cos(r) * b.h / 2) * u;
+      const ox = tr.tip[0] * u, oy = tr.tip[1] * u, obx = tr.base[0] * u, oby = tr.base[1] * u;
+      // backlit, the sweep is a dark veil of the blade's silhouette, edged with light
+      const k = Math.min(1, (tr.speed - 6) / 8), g = ctx.createLinearGradient(ox, oy, tx, ty), veil = ctx.createLinearGradient(ox, oy, tx, ty);
+      g.addColorStop(0, 'rgba(255,236,210,0.06)'); g.addColorStop(0.7, `rgba(255,236,210,${0.3 + 0.3 * k})`); g.addColorStop(1, `rgba(255,248,236,${0.6 + 0.3 * k})`);
+      veil.addColorStop(0, 'rgba(20,8,18,0)'); veil.addColorStop(1, `rgba(20,8,18,${0.45 + 0.3 * k})`);
+      ctx.save(); ctx.fillStyle = veil;
+      // the far edge bows outward, the way a swung point travels on an arc
+      const cx = (ox + tx) / 2 + ((ox + tx) / 2 - (obx + bx) / 2) * 0.25, cy = (oy + ty) / 2 + ((oy + ty) / 2 - (oby + by) / 2) * 0.25;
+      ctx.beginPath(); ctx.moveTo(obx, oby); ctx.lineTo(ox, oy); ctx.quadraticCurveTo(cx, cy, tx, ty); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+      ctx.globalCompositeOperation = 'screen';
+      // ghosts of the blade on its way, fainter the further back
+      ctx.lineCap = 'round';
+      for (const q of [0.25, 0.5, 0.75]) {
+        ctx.strokeStyle = `rgba(255,236,210,${(0.1 + 0.25 * q) * (0.6 + 0.4 * k)})`; ctx.lineWidth = u * 0.5;
+        ctx.beginPath(); ctx.moveTo(obx + (bx - obx) * q, oby + (by - oby) * q); ctx.lineTo(ox + (tx - ox) * q, oy + (ty - oy) * q); ctx.stroke();
+      }
+      ctx.strokeStyle = g; ctx.lineWidth = u * 0.45;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.quadraticCurveTo(cx, cy, tx, ty); ctx.stroke();
+      ctx.restore();
+    }
     // the flash where the blades meet: a soft bloom, a hot core, a star of light and flying sparks
     let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const hx = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
