@@ -19,11 +19,13 @@ import "std/anime_world.kos"
 import "std/puppet2d.kos"
 import "std/anime_fx.kos"
 
-export [AsActor, AsShape, AsStage, AsAsk, as_ground_y, as_stage_of, as_actor, as_fighter]
+export [AsActor, AsShape, AsStage, AsAsk, AsLight, AsGrade, as_ground_y, as_stage_of, as_actor, as_fighter, as_tips, as_grade_of]
 
 record AsActor { pose: Text x: Number height: Number facing: Number armed: Bool }
 record AsShape { actor: Number part: Text x: Number y: Number deg: Number w: Number h: Number shape: Text layer: Number }
-record AsStage { world: AwWorld actors: AsActor[] shapes: AsShape[] feet: Number[] problems: Text[] }
+record AsLight { kind: Text x: Number y: Number hue: Text strength: Number reach: Number }
+record AsGrade { shadow: Text highlight: Text amount: Number }
+record AsStage { world: AwWorld actors: AsActor[] shapes: AsShape[] feet: Number[] lights: AsLight[] grade: AsGrade problems: Text[] }
 record AsAsk { words: Text width: Number height: Number actors: AsActor[] }
 
 fn as_actor(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
@@ -101,8 +103,66 @@ fn as_stage_of(ask: AsAsk) -> AsStage {
     feet = feet.append(gy)
     shapes = shapes.concat(as_shapes_of(k, a, gy))
   }
-  let st: AsStage = {world: w, actors: ask.actors, shapes: shapes, feet: feet, problems: []}
-  return {world: w, actors: ask.actors, shapes: shapes, feet: feet, problems: w.problems.concat(as_problems(st))}
+  var lights: AsLight[] = []
+  let tips = as_tips(shapes)
+  if ask.words.lower().contains("clash") and tips.length() >= 4 {
+    // the blades meet: a cold flash of steel halfway between the two points
+    lights = lights.append({kind: "clash", x: (tips[0] + tips[2]) / 2, y: (tips[1] + tips[3]) / 2, hue: as_clash_hue(w.mood), strength: 1, reach: 42})
+  }
+  let st: AsStage = {world: w, actors: ask.actors, shapes: shapes, feet: feet, lights: lights, grade: as_grade_of(w.mood), problems: []}
+  return {world: w, actors: ask.actors, shapes: shapes, feet: feet, lights: lights, grade: st.grade, problems: w.problems.concat(as_problems(st)).concat(as_light_problems(st, ask.words))}
+}
+
+// The points of every sword on stage, as x, y, x, y, ... in frame units.
+// A blade hangs from its hilt, so its point is half its length along its axis.
+fn as_tips(shapes: AsShape[]) -> Number[] {
+  var out: Number[] = []
+  for s in shapes {
+    if s.part == "blade" { out = out.concat([s.x + s.deg.sin() * s.h / 2, s.y + s.deg.cos() * s.h / 2]) }
+  }
+  return out
+}
+
+// The story colours: the clash is cold steel against the warm sky at dusk and
+// dawn, and a hot spark against the cold night.
+fn as_clash_hue(mood: Text) -> Text {
+  return if mood == "night" { "#ffb04a" } else { "#8fe6ff" }
+}
+
+// The grade: what colour the shadows lean to and what colour the lights lean to.
+fn as_grade_of(mood: Text) -> AsGrade {
+  if mood == "night" { return {shadow: "#08142e", highlight: "#a8c8ff", amount: 0.3} }
+  if mood == "dawn" { return {shadow: "#2e2448", highlight: "#ffd6a8", amount: 0.25} }
+  return {shadow: "#241238", highlight: "#ffb468", amount: 0.3}
+}
+
+fn as_colour_gap(a: Text, b: Text) -> Number {
+  let dr = afx_byte(a, 0) - afx_byte(b, 0)
+  let dg = afx_byte(a, 1) - afx_byte(b, 1)
+  let db = afx_byte(a, 2) - afx_byte(b, 2)
+  return (dr * dr + dg * dg + db * db).sqrt()
+}
+
+// What a lighting artist would say is wrong with the story the light tells.
+fn as_light_problems(st: AsStage, words: Text) -> Text[] {
+  var out: Text[] = []
+  let tips = as_tips(st.shapes)
+  if words.lower().contains("clash") {
+    if tips.length() < 4 {
+      out = out.append("a clash needs two fighters with swords: use as_fighter for both")
+    } else {
+      let gap = ((tips[0] - tips[2]) * (tips[0] - tips[2]) + (tips[1] - tips[3]) * (tips[1] - tips[3])).sqrt()
+      if gap > 14 { out = out.append(f"the two sword points are {afx_n(gap)} apart, too far to clash: bring the fighters or their blades closer") }
+    }
+    for l in st.lights {
+      if as_colour_gap(l.hue, st.world.sky.sun_hue) < 120 { out = out.append(f"the clash light {l.hue} is too close in colour to the sun {st.world.sky.sun_hue}, so it does not stand out") }
+      let left = as_span(st.shapes, 0)
+      let right = as_span(st.shapes, st.actors.length() - 1)
+      if l.x < left[0].min(right[0]) or l.x > left[1].max(right[1]) { out = out.append("the clash light is outside the fighters, so it lights neither of them") }
+    }
+  }
+  if as_colour_gap(st.grade.shadow, st.grade.highlight) < 150 { out = out.append("the grade's shadow and highlight colours are too alike to split the tones") }
+  return out
 }
 
 fn as_problems(st: AsStage) -> Text[] {
@@ -175,6 +235,30 @@ test "each actor stands on the ground at its own x" {
 
 test "an armed figure at rest stages cleanly" {
   expect as_stage_of({words: "dusk cliff", width: 1600, height: 900, actors: [{pose: "idle", x: 90, height: 34, facing: 1, armed: true}]}).problems == []
+}
+
+fn as_clash(x2: Number) -> AsStage {
+  let a: AsAsk = {words: "dusk mountains fort banners cliff clash", width: 1600, height: 900, actors: [as_fighter("guard", 70, 34, 1), as_fighter("swing_up", x2, 34, -1)]}
+  return as_stage_of(a)
+}
+
+test "the clash lights the duel from where the blades meet" {
+  expect as_clash(96).problems == []
+  expect as_clash(96).lights.length() == 1
+  expect as_clash(96).lights[0].hue == "#8fe6ff"
+  expect as_clash(96).lights[0].x > 70
+  expect as_clash(96).lights[0].x < 96
+}
+
+test "blades too far apart cannot clash, and a clash needs swords" {
+  expect as_clash(130).problems[0].contains("too far to clash")
+  expect as_stage_of({words: "dusk cliff clash", width: 1600, height: 900, actors: [as_actor("guard", 70, 34, 1), as_actor("idle", 100, 34, -1)]}).problems[0] == "a clash needs two fighters with swords: use as_fighter for both"
+}
+
+test "the grade splits shadows and lights by mood" {
+  expect as_grade_of("night").shadow == "#08142e"
+  expect as_colour_gap(as_grade_of("dusk").shadow, as_grade_of("dusk").highlight) > 150
+  expect as_clash_hue("night") == "#ffb04a"
 }
 
 test "facing left mirrors the actor" {
