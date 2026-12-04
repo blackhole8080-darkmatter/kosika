@@ -19,7 +19,7 @@ import "std/anime_world.kos"
 import "std/puppet2d.kos"
 import "std/anime_fx.kos"
 
-export [AsActor, AsShape, AsStage, AsAsk, AsLight, AsGrade, AsMove, AsStrike, AsPlayer, AsTrail, AsFrame, AsFilm, AsFilmAsk, AsDuelAsk, as_ground_y, as_stage_of, as_actor, as_fighter, as_tips, as_grade_of, as_move, as_film_of, as_duel_players]
+export [AsActor, AsShape, AsStage, AsAsk, AsLight, AsGrade, AsMove, AsStrike, AsPlayer, AsTrail, AsShot, AsCamera, AsFrame, AsFilm, AsFilmAsk, AsDuelAsk, as_ground_y, as_stage_of, as_actor, as_fighter, as_tips, as_grade_of, as_move, as_film_of, as_duel_players]
 
 record AsActor { pose: Text x: Number height: Number facing: Number armed: Bool }
 record AsShape { actor: Number part: Text x: Number y: Number deg: Number w: Number h: Number shape: Text layer: Number }
@@ -238,9 +238,11 @@ record AsMove { t: Number pose: Text x: Number ease: Text }
 record AsStrike { t: Number by: Number on: Number }
 record AsPlayer { height: Number facing: Number armed: Bool moves: AsMove[] }
 record AsTrail { actor: Number base: Number[] tip: Number[] speed: Number }
-record AsFrame { t: Number actors: AsActor[] shapes: AsShape[] feet: Number[] lights: AsLight[] trails: AsTrail[] }
+record AsShot { start: Number size: Text on: Text }
+record AsCamera { x: Number y: Number w: Number h: Number shot: Number }
+record AsFrame { t: Number actors: AsActor[] shapes: AsShape[] feet: Number[] lights: AsLight[] trails: AsTrail[] camera: AsCamera }
 record AsFilm { world: AwWorld grade: AsGrade players: AsPlayer[] fps: Number on: Number frames: AsFrame[] problems: Text[] }
-record AsFilmAsk { words: Text width: Number height: Number seconds: Number fps: Number on: Number players: AsPlayer[] clashes: Number[] strikes: AsStrike[] start: Number stop: Number }
+record AsFilmAsk { words: Text width: Number height: Number seconds: Number fps: Number on: Number players: AsPlayer[] clashes: Number[] strikes: AsStrike[] shots: AsShot[] start: Number stop: Number }
 
 fn as_eases() -> Text[] { return ["linear", "in", "out", "inout", "hold"] }
 
@@ -324,6 +326,7 @@ fn as_move_problems(ask: AsFilmAsk) -> Text[] {
   for c in ask.clashes {
     if c < 0 or c > ask.seconds { out = out.append(f"a clash at {afx_n(c)} s falls outside the film's {afx_n(ask.seconds)} s") }
   }
+  out = out.concat(as_shot_problems(ask))
   for st in ask.strikes {
     if st.t < 0 or st.t > ask.seconds { out = out.append(f"a strike at {afx_n(st.t)} s falls outside the film's {afx_n(ask.seconds)} s") }
     if st.by == st.on or st.by < 0 or st.on < 0 or st.by >= ask.players.length() or st.on >= ask.players.length() { out = out.append(f"the strike at {afx_n(st.t)} s must be by one player on another (players 0 to {ask.players.length() - 1})") }
@@ -369,7 +372,7 @@ fn as_frame_at(w: AwWorld, ask: AsFilmAsk, t: Number) -> AsFrame {
       lights = lights.append({kind: "strike", x: tip[0], y: tip[1], hue: as_clash_hue(w.mood), strength: 0.7 * (1 - age.max(0) / 0.3), reach: 24})
     }
   }
-  return {t: t, actors: actors, shapes: shapes, feet: feet, lights: lights, trails: []}
+  return {t: t, actors: actors, shapes: shapes, feet: feet, lights: lights, trails: [], camera: {x: 0, y: 0, w: 100 * w.width / w.height, h: 100, shot: -1}}
 }
 
 // A body part that moves more than 8 of the frame's 100 between two drawings
@@ -429,6 +432,7 @@ fn as_film_of(ask: AsFilmAsk) -> AsFilm {
   let n = (ask.seconds / step - 0.000001).floor() + 1
   var frames: AsFrame[] = []
   var problems: Text[] = []
+  let locks = as_shot_locks(w, ask)
   var prev: AsFrame[] = []
   for i in 0 until n {
     let t = i * step
@@ -437,7 +441,9 @@ fn as_film_of(ask: AsFilmAsk) -> AsFilm {
     if prev.is_empty() and i > 0 { prev = [as_frame_at(w, ask, t - step)] }
     var trails: AsTrail[] = []
     if not prev.is_empty() { trails = as_trails(prev[0], drawn) }
-    let f: AsFrame = {t: t, actors: drawn.actors, shapes: drawn.shapes, feet: drawn.feet, lights: drawn.lights, trails: trails}
+    let cam = as_camera(w, ask, drawn, locks)
+    let f: AsFrame = {t: t, actors: drawn.actors, shapes: drawn.shapes, feet: drawn.feet, lights: drawn.lights, trails: trails, camera: cam}
+    problems = as_once(problems, as_camera_problems(ask, f), t)
     frames = frames.append(f)
     if not prev.is_empty() { problems = as_once(problems, as_jumps(prev[0], f), t) }
     prev = [f]
@@ -485,7 +491,7 @@ record AsDuelAsk { words: Text width: Number height: Number start: Number stop: 
 
 workflow as_duel_film(ask: AsDuelAsk) -> AsFilm {
   step film {
-    let f: AsFilm = as_film_of({words: ask.words, width: ask.width, height: ask.height, seconds: 12, fps: 24, on: 2, players: as_duel_players(), clashes: [4.5], strikes: [{t: 7.33, by: 1, on: 0}], start: ask.start, stop: ask.stop})
+    let f: AsFilm = as_film_of({words: ask.words, width: ask.width, height: ask.height, seconds: 12, fps: 24, on: 2, players: as_duel_players(), clashes: [4.5], strikes: [{t: 7.33, by: 1, on: 0}], shots: as_duel_shots(), start: ask.start, stop: ask.stop})
     return f
   }
 }
@@ -502,6 +508,186 @@ fn as_duel_players() -> AsPlayer[] {
     as_move(4.5, "swing_up", 96, "out"), as_move(5.5, "guard", 102, "inout"), as_move(6.5, "guard", 105, "out"), as_move(6.9, "swing_up", 100, "in"),
     as_move(7.5, "swing_down", 89, "out"), as_move(9.5, "swing_down", 89, "inout"), as_move(11, "idle", 90, "hold")]}
   return [a, b]
+}
+
+// -------------------------------------------------------------------- shots
+//
+// A director's shot list: from each start time, a size (wide: the whole
+// world; medium: the fighters, 1.7 times closer; close: 2.6 times closer) on
+// a subject ("both", "player 1", "player 2", "clash" or "strike"). A wide or
+// medium shot follows its subject as it moves; a close shot on a clash or a
+// strike is locked on where it happens. Kosika checks the shot list the way an
+// editor would: every shot long enough to read, no cut between two shots of
+// the same framing (a jump cut), the clash and the strike on screen when they
+// happen, no face cut by the frame in a close-up, no fighter cut by the side.
+
+fn as_zoom(size: Text) -> Number {
+  if size == "medium" { return 1.7 }
+  if size == "close" { return 2.6 }
+  return 1
+}
+
+fn as_shot_at(shots: AsShot[], t: Number) -> Number {
+  var i = -1
+  for j in 0 until shots.length() {
+    if shots[j].start <= t + 0.000001 { i = j }
+  }
+  return i
+}
+
+fn as_shot_end(ask: AsFilmAsk, i: Number) -> Number {
+  return if i + 1 < ask.shots.length() { ask.shots[i + 1].start } else { ask.seconds }
+}
+
+// The box round a player's body, or every body (k = -1), without the swords: x0, y0, x1, y1.
+fn as_body_box(shapes: AsShape[], k: Number) -> Number[] {
+  var b = [100000, 100000, -100000, -100000]
+  for s in shapes {
+    if (k < 0 or s.actor == k) and s.part != "blade" and s.part != "hilt" {
+      let r = s.w.max(s.h) / 2
+      b = [b[0].min(s.x - r), b[1].min(s.y - r), b[2].max(s.x + r), b[3].max(s.y + r)]
+    }
+  }
+  return b
+}
+
+fn as_part_of(shapes: AsShape[], k: Number, part: Text) -> AsShape[] {
+  return for s in shapes where s.actor == k and s.part == part { s }
+}
+
+fn as_player_of(on: Text) -> Number {
+  if on == "player 1" { return 0 }
+  if on == "player 2" { return 1 }
+  if on == "player 3" { return 2 }
+  return -1
+}
+
+// Where each close shot on a clash or a strike is locked: the point where it
+// happens, at the time it happens ([] for other shots).
+fn as_shot_locks(w: AwWorld, ask: AsFilmAsk) -> Number[][] {
+  var out: Number[][] = []
+  for i in 0 until ask.shots.length() {
+    let sh = ask.shots[i]
+    var lock: Number[] = []
+    if sh.on == "clash" {
+      for c in ask.clashes {
+        if lock.is_empty() and c >= sh.start and c < as_shot_end(ask, i) {
+          let tips = as_tips(as_frame_at(w, ask, c).shapes)
+          if tips.length() >= 4 { lock = [(tips[0] + tips[2]) / 2, (tips[1] + tips[3]) / 2] }
+        }
+      }
+    }
+    if sh.on == "strike" {
+      for st in ask.strikes {
+        if lock.is_empty() and st.t >= sh.start and st.t < as_shot_end(ask, i) {
+          let tip = as_tip_of(as_frame_at(w, ask, st.t).shapes, st.by)
+          if not tip.is_empty() { lock = tip }
+        }
+      }
+    }
+    out = out.append(lock)
+  }
+  return out
+}
+
+fn as_camera(w: AwWorld, ask: AsFilmAsk, f: AsFrame, locks: Number[][]) -> AsCamera {
+  let wide = 100 * w.width / w.height
+  let i = as_shot_at(ask.shots, f.t)
+  if i < 0 { return {x: 0, y: 0, w: wide, h: 100, shot: -1} }
+  let sh = ask.shots[i]
+  let z = as_zoom(sh.size)
+  if z <= 1 { return {x: 0, y: 0, w: wide, h: 100, shot: i} }
+  let cw = wide / z
+  let ch = 100 / z
+  var c = [wide / 2, 50]
+  let k = as_player_of(sh.on)
+  if sh.on == "both" or (k >= 0 and sh.size != "close") {
+    let b = as_body_box(f.shapes, if sh.on == "both" { -1 } else { k })
+    c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+  }
+  if k >= 0 and sh.size == "close" {
+    let head = as_part_of(f.shapes, k, "head")
+    // the face in the upper third, the shoulders below it
+    if not head.is_empty() { c = [head[0].x, head[0].y + ch * 0.17] }
+  }
+  if not locks[i].is_empty() { c = locks[i] }
+  return {x: (c[0] - cw / 2).max(0).min(wide - cw), y: (c[1] - ch / 2).max(0).min(100 - ch), w: cw, h: ch, shot: i}
+}
+
+fn as_inside(cam: AsCamera, x: Number, y: Number, margin: Number) -> Bool {
+  return x >= cam.x + margin and x <= cam.x + cam.w - margin and y >= cam.y + margin and y <= cam.y + cam.h - margin
+}
+
+fn as_shot_name(ask: AsFilmAsk, i: Number) -> Text {
+  return f"shot {i + 1} ({ask.shots[i].size} on {ask.shots[i].on})"
+}
+
+// What an editor would say about one drawing as framed.
+fn as_camera_problems(ask: AsFilmAsk, f: AsFrame) -> Text[] {
+  var out: Text[] = []
+  let cam = f.camera
+  if cam.shot < 0 { return out }
+  let sh = ask.shots[cam.shot]
+  let name = as_shot_name(ask, cam.shot)
+  let m = cam.h * 0.03
+  let k = as_player_of(sh.on)
+  if sh.on == "both" or (k >= 0 and sh.size != "close") {
+    for j in 0 until f.actors.length() {
+      if sh.on == "both" or j == k {
+        let b = as_body_box(f.shapes, j)
+        if b[0] < cam.x or b[2] > cam.x + cam.w { out = out.append(f"{name} cuts player {j + 1}'s body at the side of the frame: frame wider") }
+      }
+    }
+  }
+  if k >= 0 and sh.size == "close" {
+    let head = as_part_of(f.shapes, k, "head")
+    if not head.is_empty() {
+      let r = head[0].w.max(head[0].h) / 2
+      if not (as_inside(cam, head[0].x - r, head[0].y - r, 0) and as_inside(cam, head[0].x + r, head[0].y + r, 0)) { out = out.append(f"{name} cuts player {k + 1}'s face with the frame") }
+    }
+  }
+  let step = ask.on / ask.fps
+  for c in ask.clashes {
+    if (f.t - c).abs() < step / 2 {
+      let tips = as_tips(f.shapes)
+      if tips.length() >= 4 and not as_inside(cam, (tips[0] + tips[2]) / 2, (tips[1] + tips[3]) / 2, m) { out = out.append(f"the clash at {afx_n(c)} s happens off screen in {name}") }
+    }
+  }
+  for st in ask.strikes {
+    if (f.t - st.t).abs() < step / 2 {
+      let tip = as_tip_of(f.shapes, st.by)
+      if not tip.is_empty() and not as_inside(cam, tip[0], tip[1], m) { out = out.append(f"the strike at {afx_n(st.t)} s lands off screen in {name}") }
+    }
+  }
+  return out
+}
+
+// What is wrong with the shot list itself.
+fn as_shot_problems(ask: AsFilmAsk) -> Text[] {
+  var out: Text[] = []
+  let n = ask.shots.length()
+  if n == 0 { return out }
+  if ask.shots[0].start > 0 { out = out.append(f"the first shot starts at {afx_n(ask.shots[0].start)} s: the film needs a shot from 0 s") }
+  for i in 0 until n {
+    let sh = ask.shots[i]
+    let name = as_shot_name(ask, i)
+    let long = as_shot_end(ask, i) - sh.start
+    if not ["wide", "medium", "close"].contains(sh.size) { out = out.append(f"shot {i + 1} has the size {sh.size}: use wide, medium or close") }
+    if as_player_of(sh.on) >= ask.players.length() or not ["both", "clash", "strike", "player 1", "player 2", "player 3"].contains(sh.on) { out = out.append(f"shot {i + 1} is on {sh.on}: use both, clash, strike or player 1 to {ask.players.length()}") }
+    if long < 0.6 { out = out.append(f"{name} lasts {afx_n(long)} s: under 0.6 s the eye cannot read it") }
+    if i > 0 and ask.shots[i - 1].size == sh.size and ask.shots[i - 1].on == sh.on { out = out.append(f"shots {i} and {i + 1} have the same framing, a jump cut: change the size or the subject") }
+    if sh.on == "clash" and (for c in ask.clashes where c >= sh.start and c < as_shot_end(ask, i) { c }).is_empty() { out = out.append(f"{name} has no clash in it") }
+    if sh.on == "strike" and (for st in ask.strikes where st.t >= sh.start and st.t < as_shot_end(ask, i) { st }).is_empty() { out = out.append(f"{name} has no strike in it") }
+  }
+  return out
+}
+
+// The first duel, directed: the world, the fighters' eyes, the clash up
+// close, the fight, the cut up close, the fall, and the world again.
+fn as_duel_shots() -> AsShot[] {
+  return [{start: 0, size: "wide", on: "both"}, {start: 2.2, size: "close", on: "player 1"}, {start: 3.2, size: "medium", on: "both"},
+    {start: 4.2, size: "close", on: "clash"}, {start: 5.3, size: "wide", on: "both"}, {start: 6.2, size: "medium", on: "both"},
+    {start: 7.05, size: "close", on: "strike"}, {start: 7.9, size: "medium", on: "both"}, {start: 9.6, size: "wide", on: "both"}]
 }
 
 // -------------------------------------------------------------------- tests
@@ -579,11 +765,11 @@ test "bad staging is caught in plain words" {
 }
 
 fn as_duel_window(start: Number, stop: Number, clashes: Number[], strikes: AsStrike[]) -> AsFilm {
-  return as_film_of({words: "dusk mountains fort banners cliff clash", width: 1600, height: 900, seconds: 12, fps: 24, on: 2, players: as_duel_players(), clashes: clashes, strikes: strikes, start: start, stop: stop})
+  return as_film_of({words: "dusk mountains fort banners cliff clash", width: 1600, height: 900, seconds: 12, fps: 24, on: 2, players: as_duel_players(), clashes: clashes, strikes: strikes, shots: [], start: start, stop: stop})
 }
 
 fn as_pair(a: AsMove[], b: AsMove[], strikes: AsStrike[], start: Number, stop: Number) -> AsFilm {
-  return as_film_of({words: "dusk cliff", width: 1600, height: 900, seconds: 2, fps: 24, on: 2, players: [{height: 34, facing: 1, armed: true, moves: a}, {height: 34, facing: -1, armed: true, moves: b}], clashes: [], strikes: strikes, start: start, stop: stop})
+  return as_film_of({words: "dusk cliff", width: 1600, height: 900, seconds: 2, fps: 24, on: 2, players: [{height: 34, facing: 1, armed: true, moves: a}, {height: 34, facing: -1, armed: true, moves: b}], clashes: [], strikes: strikes, shots: [], start: start, stop: stop})
 }
 
 // One look at a short piece of the duel: its problems, then each drawing's lights.
@@ -618,4 +804,18 @@ fn as_trail_count(a: AsMove[]) -> Number {
 test "a fast cut leaves a trail to smear, a slow move does not" {
   expect as_trail_count([as_move(0, "swing_up", 60, "linear"), as_move(0.3, "swing_down", 60, "linear")]) > 0
   expect as_trail_count([as_move(0, "idle", 60, "linear"), as_move(3, "guard", 60, "linear")]) == 0
+}
+
+fn as_shot_check(shots: AsShot[], start: Number, stop: Number) -> Text[] {
+  return as_film_of({words: "dusk mountains fort banners cliff clash", width: 1600, height: 900, seconds: 12, fps: 24, on: 2, players: as_duel_players(), clashes: [4.5], strikes: [{t: 7.33, by: 1, on: 0}], shots: shots, start: start, stop: stop}).problems
+}
+
+test "the directed duel frames the clash and the cut up close" {
+  expect as_shot_check(as_duel_shots(), 4.5, 4.55) == []
+  expect as_shot_check(as_duel_shots(), 7.3, 7.35) == []
+}
+
+test "an editor's mistakes in the shot list are caught" {
+  expect as_shot_check([{start: 0, size: "wide", on: "both"}, {start: 4, size: "close", on: "player 2"}], 4.5, 4.55)[0].contains("the clash at 4.50 s happens off screen in shot 2 (close on player 2)")
+  expect as_shot_check([{start: 0.5, size: "wide", on: "both"}, {start: 0.8, size: "wide", on: "both"}, {start: 3, size: "giant", on: "crowd"}, {start: 8, size: "close", on: "strike"}], 0, 0) == ["the first shot starts at 0.50 s: the film needs a shot from 0 s", "shot 1 (wide on both) lasts 0.30 s: under 0.6 s the eye cannot read it", "shots 1 and 2 have the same framing, a jump cut: change the size or the subject", "shot 3 has the size giant: use wide, medium or close", "shot 3 is on crowd: use both, clash, strike or player 1 to 2", "shot 4 (close on strike) has no strike in it"]
 }
