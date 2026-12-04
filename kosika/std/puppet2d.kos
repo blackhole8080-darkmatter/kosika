@@ -28,7 +28,7 @@
 //
 // Honest limits: flat shapes and ink edges, not drawn art.
 
-export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems, pp_armed, pp_blade_tip]
+export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems, pp_armed, pp_blade_tip, pp_clip_seconds]
 
 record PpPart { name: Text parent: Text pivot: Number[] at: Number[] size: Number[] layer: Number shape: Text hue: Text }
 record PpPuppet { name: Text parts: PpPart[] }
@@ -84,6 +84,19 @@ fn pp_blade_tip(pose: PpPose) -> Number[] {
   let placed = pp_place(pp_armed(), pose)
   let b = (for q in placed where q.part == "blade" { q })[0]
   return [b.x + 42 * b.deg.sin(), b.y - 42 * b.deg.cos()]
+}
+
+fn pp_clip_seconds(clip: PpClip) -> Number {
+  if clip.keys.is_empty() {
+    return 0
+  }
+  var latest = clip.keys[0].t
+  for k in clip.keys {
+    if k.t > latest {
+      latest = k.t
+    }
+  }
+  return latest
 }
 
 fn pp_poses() -> Text[] { return ["idle", "guard", "swing_up", "swing_down", "hit", "fall"] }
@@ -664,4 +677,9 @@ test "the sheet names all six poses" {
   expect pp_sheet(pp_standard()).contains(">swing_down<")
   expect pp_sheet(pp_standard()).contains(">hit<")
   expect pp_sheet(pp_standard()).contains(">fall<")
+}
+
+test "the length of a clip is the time of its latest key" {
+  c = pp_clip("a", ["idle", "guard", "idle"], 0.5, "linear", 24, 2)
+  expect pp_clip_seconds(c) == 1
 }
