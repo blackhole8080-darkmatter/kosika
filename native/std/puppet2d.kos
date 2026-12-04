@@ -23,10 +23,12 @@
 // checks (pp_look_problems) catch a front arm drawn over the face and a pose
 // that does not fit its picture.
 //
-// Honest limits: flat shapes and ink edges, not drawn art. There is no weapon
-// part: the guard and swings show the weapon arm only.
+// pp_armed is the same figure with a sword in the right hand: a straight
+// blade (shape "blade", its point at the far end) and a cross-guard.
+//
+// Honest limits: flat shapes and ink edges, not drawn art.
 
-export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems]
+export [PpPart, PpPuppet, PpAngle, PpPose, PpKey, PpClip, PpPlaced, pp_part, pp_standard, pp_poses, pp_pose, pp_limits, pp_clamp, pp_place, pp_ease, pp_at, pp_frames, pp_problems, pp_problems_for, pp_svg, pp_sheet, pp_clip, pp_box, pp_grounded, pp_ground, pp_look_problems, pp_frame_problems, pp_armed, pp_blade_tip]
 
 record PpPart { name: Text parent: Text pivot: Number[] at: Number[] size: Number[] layer: Number shape: Text hue: Text }
 record PpPuppet { name: Text parts: PpPart[] }
@@ -67,6 +69,21 @@ fn pp_standard() -> PpPuppet {
     pp_part("thigh_r", "hips", [2, -3], [0, -12], [8, 25], 10, "capsule", cloth),
     pp_part("shin_r", "thigh_r", [0, -24], [0, -12], [6, 25], 11, "capsule", ink)
   ]}
+}
+
+// The standard figure holding a sword in the right hand. The blade carries on
+// from the fist the way the hand points, about 0.4 of the figure's height long.
+fn pp_armed() -> PpPuppet {
+  let steel = "#c9d3e0"
+  let base = pp_standard()
+  return {name: "Veer armed", parts: base.parts.append(pp_part("hilt", "hand_r", [0, -5.5], [0, 0], [7, 1.6], 15, "box", "#8a6a3a")).append(pp_part("blade", "hilt", [0, -0.8], [0, -21], [2.4, 42], 16, "blade", steel))}
+}
+
+// Where the sword's point is, in puppet units, for a pose of pp_armed.
+fn pp_blade_tip(pose: PpPose) -> Number[] {
+  let placed = pp_place(pp_armed(), pose)
+  let b = (for q in placed where q.part == "blade" { q })[0]
+  return [b.x + 42 * b.deg.sin(), b.y - 42 * b.deg.cos()]
 }
 
 fn pp_poses() -> Text[] { return ["idle", "guard", "swing_up", "swing_down", "hit", "fall"] }
@@ -394,6 +411,7 @@ fn pp_shape(p: PpPart) -> Text {
   let cy = -p.at[1]
   let paint = f"fill=\"{p.hue}\" stroke=\"#0d0a14\" stroke-width=\"0.9\" stroke-linejoin=\"round\""
   if p.shape == "circle" { return f"<ellipse cx=\"{pp_n(cx)}\" cy=\"{pp_n(cy)}\" rx=\"{pp_n(w / 2)}\" ry=\"{pp_n(h / 2)}\" {paint}/>" }
+  if p.shape == "blade" { return f"<polygon points=\"{pp_n(cx - w / 2)},{pp_n(cy - h / 2)} {pp_n(cx + w / 2)},{pp_n(cy - h / 2)} {pp_n(cx + w / 2)},{pp_n(cy + h / 2 - w * 2)} {pp_n(cx)},{pp_n(cy + h / 2)} {pp_n(cx - w / 2)},{pp_n(cy + h / 2 - w * 2)}\" {paint}/>" }
   if p.shape == "tri" { return f"<polygon points=\"{pp_n(cx)},{pp_n(cy - h / 2)} {pp_n(cx + w / 2)},{pp_n(cy + h / 2)} {pp_n(cx - w / 2)},{pp_n(cy + h / 2)}\" {paint}/>" }
   let r = if p.shape == "capsule" { w.min(h) / 2 } else { 0.6 }
   return f"<rect x=\"{pp_n(cx - w / 2)}\" y=\"{pp_n(cy - h / 2)}\" width=\"{pp_n(w)}\" height=\"{pp_n(h)}\" rx=\"{pp_n(r)}\" {paint}/>"
@@ -572,6 +590,12 @@ fn pp_look_all() -> Text[] {
   return out
 }
 
+fn pp_look_armed() -> Text[] {
+  var out: Text[] = []
+  for n in pp_poses() { out = out.concat(pp_look_problems(pp_armed(), pp_pose(n))) }
+  return out
+}
+
 fn pp_low(name: Text) -> Number {
   return pp_box_of(pp_standard(), pp_grounded(pp_standard(), pp_pose(name)))[1]
 }
@@ -592,6 +616,25 @@ test "the old wind-up, arm straight up past the head, is caught" {
 
 test "a figure too wide for its picture is caught" {
   expect pp_frame_problems(pp_with_part(pp_part("spear", "hand_r", [0, -4], [0, -70], [2, 140], 15, "box", "#cccccc")), {name: "reach", angles: [pp_a("upper_arm_r", 90)]}, 220, 260)[0] == "in reach, the figure is 321.20 wide and does not fit the 220 wide picture"
+}
+
+test "the armed figure holds its sword in the right hand" {
+  expect pp_armed().parts.length() == 16
+  expect pp_puppet_problems(pp_armed()) == []
+  expect (pp_blade_tip({name: "rest", angles: []})[0] - 1).abs() < 0.001
+  expect (pp_blade_tip({name: "rest", angles: []})[1] - (30 - 16 - 14 - 5.5 - 0.8 - 42)).abs() < 0.001
+  expect pp_svg(pp_armed(), pp_pose("guard"), 220, 260).contains("data-part=\"blade\"")
+}
+
+test "in the guard the sword points forward and up, in the wind-up it is raised high" {
+  expect pp_blade_tip(pp_pose("guard"))[0] > 30
+  expect pp_blade_tip(pp_pose("guard"))[1] > 20
+  expect pp_blade_tip(pp_pose("swing_up"))[1] > 60
+}
+
+test "no pose of the armed figure draws the sword across the face" {
+  expect pp_poses().length() == 6
+  expect pp_look_armed() == []
 }
 
 test "the sheet names all six poses" {

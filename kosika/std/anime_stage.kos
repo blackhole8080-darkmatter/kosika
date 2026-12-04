@@ -19,15 +19,24 @@ import "std/anime_world.kos"
 import "std/puppet2d.kos"
 import "std/anime_fx.kos"
 
-export [AsActor, AsShape, AsStage, AsAsk, as_ground_y, as_stage_of, as_actor]
+export [AsActor, AsShape, AsStage, AsAsk, as_ground_y, as_stage_of, as_actor, as_fighter]
 
-record AsActor { pose: Text x: Number height: Number facing: Number }
+record AsActor { pose: Text x: Number height: Number facing: Number armed: Bool }
 record AsShape { actor: Number part: Text x: Number y: Number deg: Number w: Number h: Number shape: Text layer: Number }
 record AsStage { world: AwWorld actors: AsActor[] shapes: AsShape[] feet: Number[] problems: Text[] }
 record AsAsk { words: Text width: Number height: Number actors: AsActor[] }
 
 fn as_actor(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
-  return {pose: pose, x: x, height: height, facing: facing}
+  return {pose: pose, x: x, height: height, facing: facing, armed: false}
+}
+
+// The same, with a sword in the right hand (std/puppet2d.kos pp_armed).
+fn as_fighter(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
+  return {pose: pose, x: x, height: height, facing: facing, armed: true}
+}
+
+fn as_puppet(a: AsActor) -> PpPuppet {
+  return if a.armed { pp_armed() } else { pp_standard() }
 }
 
 // The height of the world's ground at x: the top edge of its "ground" shape,
@@ -52,7 +61,7 @@ fn as_ground_y(w: AwWorld, x: Number) -> Number {
 // ground at -48 and y up; the frame is y down, so y flips and, facing left,
 // so does x and every turn.
 fn as_shapes_of(k: Number, a: AsActor, gy: Number) -> AsShape[] {
-  let puppet = pp_standard()
+  let puppet = as_puppet(a)
   let placed = pp_grounded(puppet, pp_pose(a.pose))
   let s = a.height / 100
   var out: AsShape[] = []
@@ -109,7 +118,7 @@ fn as_problems(st: AsStage) -> Text[] {
     let sp = as_span(st.shapes, k)
     if sp[0] < 0 or sp[1] > wide { out = out.append(f"{who} spills out of the frame ({afx_n(sp[0])} to {afx_n(sp[1])} of {afx_n(wide)})") }
     if st.feet[k] >= 99.9 { out = out.append(f"{who} at x {afx_n(a.x)} has no ground under it") }
-    if pp_poses().contains(a.pose) { out = out.concat(for t in pp_look_problems(pp_standard(), pp_pose(a.pose)) { f"{who}: {t}" }) }
+    if pp_poses().contains(a.pose) { out = out.concat(for t in pp_look_problems(as_puppet(a), pp_pose(a.pose)) { f"{who}: {t}" }) }
     for j in 0 until k {
       let o = as_span(st.shapes, j)
       let overlap = sp[1].min(o[1]) - sp[0].max(o[0])
@@ -133,7 +142,7 @@ workflow as_stage(ask: AsAsk) -> AsStage {
 // -------------------------------------------------------------------- tests
 
 fn as_duel() -> AsStage {
-  let a: AsAsk = {words: "dusk mountains fort banners cliff", width: 1600, height: 900, actors: [as_actor("guard", 70, 34, 1), as_actor("swing_up", 104, 34, -1)]}
+  let a: AsAsk = {words: "dusk mountains fort banners cliff", width: 1600, height: 900, actors: [as_fighter("guard", 70, 34, 1), as_fighter("swing_up", 104, 34, -1)]}
   return as_stage_of(a)
 }
 
@@ -152,7 +161,8 @@ fn as_with(actors: AsActor[]) -> AsStage {
 
 test "a dusk duel on a cliff stages cleanly" {
   expect as_duel().problems == []
-  expect as_duel().shapes.length() == 28
+  expect as_duel().shapes.length() == 32
+  expect (for s in as_duel().shapes where s.part == "blade" { s }).length() == 2
   expect as_duel().feet.length() == 2
 }
 
@@ -163,8 +173,12 @@ test "each actor stands on the ground at its own x" {
   expect as_feet_low(as_duel(), 0) - as_duel().feet[0] > -0.5
 }
 
+test "an armed figure at rest stages cleanly" {
+  expect as_stage_of({words: "dusk cliff", width: 1600, height: 900, actors: [{pose: "idle", x: 90, height: 34, facing: 1, armed: true}]}).problems == []
+}
+
 test "facing left mirrors the actor" {
-  expect as_duel().shapes[14].deg == -as_stage_of({words: "dusk cliff", width: 1600, height: 900, actors: [as_actor("swing_up", 104, 34, 1)]}).shapes[0].deg
+  expect as_duel().shapes[16].deg == -as_stage_of({words: "dusk cliff", width: 1600, height: 900, actors: [as_actor("swing_up", 104, 34, 1)]}).shapes[0].deg
 }
 
 test "bad staging is caught in plain words" {
