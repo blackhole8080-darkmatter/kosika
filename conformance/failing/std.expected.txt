@@ -1,5 +1,7 @@
 PASS  slug gives what its request's examples say
+PASS  initials gives the first letters in capitals
 PASS  mean gives what its request's examples say
+PASS  cumulative computes running totals
 FAIL  chunks of no size
       line 9: chunks needs a size of at least 1 and an overlap below it
 FAIL  an overlap as big as the chunk
@@ -12,4 +14,4 @@ FAIL  a percentile past 100
       line 25: percentile needs p from 0 to 100
 FAIL  lists of different lengths
       line 29: correlation needs two lists of the same length
-2 passed, 6 failed
+4 passed, 6 failed

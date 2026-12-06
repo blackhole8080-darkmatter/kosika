@@ -1,5 +1,7 @@
 PASS  slug gives what its request's examples say
+PASS  initials gives the first letters in capitals
 PASS  mean gives what its request's examples say
+PASS  cumulative computes running totals
 PASS  the standard library
 PASS  text that does not fit the rules
 PASS  numbers that do not fit the rules
@@ -8,4 +10,4 @@ PASS  a quote is proved only by a line that holds it
 PASS  a grid is read by column name
 PASS  a long text, such as a paper, splits whole
 PASS  title_case capitalizes each word
-10 passed, 0 failed
+12 passed, 0 failed
