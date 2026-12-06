@@ -16,7 +16,7 @@ from kosika.modules import load_program
 from kosika.parser import parse
 from kosika.runtime import run
 from kosika.story import build_story, read_trace
-from kosika.testing import measure, measure_to_text, run_tests
+from kosika.testing import measure, measure_to_text, models_below, run_tests
 from kosika.trace_replay import replay_trace
 
 SOURCE = """
@@ -264,6 +264,41 @@ class MeasureTests(Base):
             ["m"],
         )
         self.assertIn("No evals found", measure_to_text(empty))
+
+    def test_a_minimum_pass_rate_names_the_models_that_miss_it(self) -> None:
+        class Wordy:
+            def complete(self, request: Any) -> ModelResponse:
+                return ModelResponse(content=json.dumps({"text": "Hello there, friend!"}))
+
+        models = {"terse": says("Hi."), "wordy": Wordy()}
+        report = measure(
+            self.program(), lambda name: {"writer": models[name]}, ["terse", "wordy"]
+        )
+        # terse passes 2 of 2, wordy 1 of 2.
+        self.assertEqual(models_below(report, 1.0), ["wordy"])
+        self.assertEqual(models_below(report, 0.5), [])
+        self.assertEqual(models_below(report, 0.0), [])
+
+    def test_a_pass_rate_that_was_never_measured_is_not_met(self) -> None:
+        report = {"models": [{"model": "m", "passed": 0, "runs": 0}]}
+        self.assertEqual(models_below(report, 0.1), ["m"])
+
+    def test_the_command_refuses_a_minimum_outside_0_to_1(self) -> None:
+        import subprocess
+        import sys
+
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "p.kos"
+            source.write_text(SOURCE, encoding="utf-8")
+            ran = subprocess.run(
+                [sys.executable, "-m", "kosika.cli", "measure", str(source),
+                 "--model", "m", "--min-rate", "2"],
+                capture_output=True, text=True, cwd=folder,
+                env={**__import__("os").environ, "PYTHONPATH": str(root)},
+            )
+        self.assertEqual(ran.returncode, 2, ran.stderr)
+        self.assertIn("--min-rate must be from 0 to 1", ran.stderr)
 
     def test_an_eval_cannot_script_the_model_it_is_measuring(self) -> None:
         source = SOURCE.replace(

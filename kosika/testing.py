@@ -410,6 +410,20 @@ def measure(
     return report
 
 
+def models_below(report: dict[str, Any], minimum: float) -> list[str]:
+    """The models whose share of passed runs is under `minimum` (0 to 1).
+
+    A model that was given no runs at all is below any minimum above 0: a
+    pass rate that was never measured is not met.
+    """
+
+    return [
+        entry["model"]
+        for entry in report["models"]
+        if (entry["passed"] / entry["runs"] if entry["runs"] else 0.0) < minimum
+    ]
+
+
 def measure_to_text(report: dict[str, Any]) -> str:
     if not report["evals"]:
         return (

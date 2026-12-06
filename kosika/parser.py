@@ -1431,7 +1431,8 @@ class Parser:
         )
 
     def parse_budget(self) -> list[tuple[str, int | float]]:
-        """Parse `<n> model calls, <n> tool calls, <n> seconds` in any order."""
+        """Parse `<n> model calls, <n> tool calls, <n> tokens, <n> seconds` in
+        any order."""
 
         items: list[tuple[str, int | float]] = []
         while True:
@@ -1448,6 +1449,8 @@ class Parser:
             elif self.accept("tool"):
                 self.expect("calls")
                 items.append(("tool_calls", amount))
+            elif self.accept("tokens"):
+                items.append(("tokens", amount))
             else:
                 self.expect("seconds")
                 items.append(("seconds", amount))

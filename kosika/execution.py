@@ -22,6 +22,9 @@ class ExecutionLimits:
     # Passes through `for`, `repeat`, and `while` bodies, counted over the
     # whole run. This is what keeps a loop without its own limit bounded.
     max_loop_iterations: int = 1_000_000
+    # Tokens the models may use in the whole run, as the providers report
+    # them. None means no token limit. Set by a workflow's `budget N tokens`.
+    max_tokens: int | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -34,6 +37,10 @@ class ExecutionLimits:
             value = getattr(self, name)
             if type(value) is not int or not 1 <= value <= 1_000_000:
                 raise ValueError(f"{name} must be an integer from 1 to 1000000")
+        if self.max_tokens is not None and (
+            type(self.max_tokens) is not int or not 1 <= self.max_tokens <= 100_000_000
+        ):
+            raise ValueError("max_tokens must be an integer from 1 to 100000000")
         if self.deadline_seconds is not None and (
             type(self.deadline_seconds) not in (int, float)
             or not math.isfinite(self.deadline_seconds)
@@ -57,6 +64,11 @@ def within_budget(
             current = values["deadline_seconds"]
             values["deadline_seconds"] = (
                 float(amount) if current is None else min(current, float(amount))
+            )
+        elif kind == "tokens":
+            current = values["max_tokens"]
+            values["max_tokens"] = (
+                int(amount) if current is None else min(current, int(amount))
             )
         else:
             values[f"max_{kind}"] = min(values[f"max_{kind}"], int(amount))
@@ -84,6 +96,9 @@ class ExecutionControl:
             ),
             0,
         )
+        # Tokens the models have used so far, as their providers report them.
+        # Counted only when the run has a token limit.
+        self.tokens = 0
         self.scope: tuple[str, ...] = ()
         self.failure_stack: list[str] = []
 
@@ -108,6 +123,28 @@ class ExecutionControl:
             raise ExecutionError("budget", f"{label} budget exceeds {maximum}")
         self.counts[kind] += 1
 
+    def count_tokens(self, response: ModelResponse, limit: int) -> None:
+        """Add what one answer cost. A run with a token limit stops when the
+        limit is reached, so it can pass it by at most the one answer that
+        crosses it. An answer that does not say what it cost stops the run:
+        a limit that cannot be counted is not a limit."""
+
+        usage = response.usage
+        total = None if usage is None else usage.total_tokens
+        if total is None and usage is not None:
+            if usage.prompt_tokens is not None and usage.completion_tokens is not None:
+                total = usage.prompt_tokens + usage.completion_tokens
+        if type(total) is not int or total < 0:
+            raise ExecutionError(
+                "usage_unknown",
+                "The model did not say how many tokens it used, so the token budget cannot be kept",
+            )
+        self.tokens += total
+        if self.tokens > limit:
+            raise ExecutionError(
+                "budget", f"token budget of {limit} exceeded: {self.tokens} used"
+            )
+
     def restore(self, used: dict[str, Any]) -> None:
         """Restore counters at a durable checkpoint."""
         for kind in self.counts:
@@ -118,8 +155,13 @@ class ExecutionControl:
             self.counts[kind] = value
 
     def snapshot(self) -> dict[str, Any]:
+        limits = asdict(self.limits)
+        if limits["max_tokens"] is None:
+            # Left out when unset, so a trace that never used a token limit
+            # reads as it always has.
+            del limits["max_tokens"]
         return {
-            "limits": asdict(self.limits),
+            "limits": limits,
             "used": dict(self.counts),
             "function_stack": list(self.failure_stack),
             "elapsed_seconds": max(0.0, time.monotonic() - self.started),
@@ -137,6 +179,11 @@ class _ExecutionProvider:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         self.control.consume("model_calls")
+        limit = self.control.limits.max_tokens
+        if limit is not None and self.control.tokens >= limit:
+            raise ExecutionError("budget", f"token budget of {limit} is used up")
         result = self.provider.complete(request)
         self.control.checkpoint()
+        if limit is not None:
+            self.control.count_tokens(result, limit)
         return result

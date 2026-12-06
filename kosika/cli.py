@@ -2454,6 +2454,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="How many times to run each eval on each model (default 1).",
     )
     measure_parser.add_argument("--only", help="Run only the eval with this name.")
+    measure_parser.add_argument(
+        "--min-rate",
+        type=float,
+        default=None,
+        help=(
+            "The share of runs that must pass, from 0 to 1 (0.8 is 8 of 10). "
+            "Every model must reach it, or the command ends with exit code 1."
+        ),
+    )
     measure_parser.add_argument("--json", action="store_true")
     learn_eval_parser = subparsers.add_parser(
         "learn-eval",
@@ -5154,10 +5163,13 @@ def main() -> int:
         return 0 if all(test["passed"] for test in pack_report.tests) else 1
 
     if args.command == "measure":
-        from .testing import measure, measure_to_text
+        from .testing import measure, measure_to_text, models_below
 
         if not 1 <= args.repeat <= 50:
             print("Measure unavailable: --repeat must be from 1 to 50", file=sys.stderr)
+            return 2
+        if args.min_rate is not None and not 0 <= args.min_rate <= 1:
+            print("Measure unavailable: --min-rate must be from 0 to 1", file=sys.stderr)
             return 2
         try:
             measured_program = load_program(args.source)
@@ -5194,6 +5206,15 @@ def main() -> int:
         print(
             json.dumps(measured, indent=2) if args.json else measure_to_text(measured)
         )
+        if args.min_rate is not None:
+            short = models_below(measured, args.min_rate)
+            if short:
+                print(
+                    f"Below the required pass rate of {args.min_rate:g}: "
+                    + ", ".join(short),
+                    file=sys.stderr,
+                )
+                return 1
         return 0
 
     if args.command == "motion":

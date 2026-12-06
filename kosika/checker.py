@@ -2253,6 +2253,8 @@ def _check(program: Program) -> None:
             whole = type(amount) is int and 1 <= amount <= 1_000_000
             if kind == "seconds":
                 whole = type(amount) in (int, float) and 0 < amount <= 86_400
+            if kind == "tokens":
+                whole = type(amount) is int and 1 <= amount <= 100_000_000
             if not whole:
                 raise CheckError(
                     f"Workflow {workflow.name!r} budget for {label} is out of "
