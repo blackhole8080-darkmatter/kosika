@@ -1850,6 +1850,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    new_parser.add_argument(
+        "--tools",
+        action="store_true",
+        help=(
+            "With --project, also write tools.kos: tools an agent can be given "
+            "(list, read and search files, check a program, create or write a "
+            "file after a yes)."
+        ),
+    )
+
     agent_parser = subparsers.add_parser(
         "agent",
         help="Run a declared Kosika agent against a live or fixture provider.",
@@ -3999,12 +4009,26 @@ def main() -> int:
         except (StarterError, OSError) as exc:
             print(f"Could not create the project: {exc}", file=sys.stderr)
             return 2
+        if args.tools and not args.project:
+            print("Could not create the project: --tools needs --project", file=sys.stderr)
+            return 2
         if args.project:
-            from .project import ProjectError, init_project, write_agent_guide
+            from .project import (
+                ProjectError,
+                init_project,
+                write_agent_guide,
+                write_tools_pack,
+            )
 
             try:
                 started = init_project(args.directory)
-                created = [*created, *started.written, write_agent_guide(started)]
+                created = [
+                    *created,
+                    *started.written,
+                    write_agent_guide(started, tools=args.tools),
+                ]
+                if args.tools:
+                    created.append(write_tools_pack(started))
             except (ProjectError, OSError) as exc:
                 print(f"Could not finish the project: {exc}", file=sys.stderr)
                 return 2
