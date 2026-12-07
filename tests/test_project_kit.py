@@ -93,3 +93,22 @@ class ProjectKitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuideExampleTests(unittest.TestCase):
+    def test_the_worked_example_in_the_note_really_checks_and_passes(self) -> None:
+        note = agent_guide_text("demo", "main.kos", "main")
+        start = note.index("    record Name {")
+        end = note.index("Rules the example shows")
+        code = "\n".join(
+            line[4:] if line.startswith("    ") else line
+            for line in note[start:end].splitlines()
+        )
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            (folder / "main.kos").write_text(code, encoding="utf-8")
+            checked = kosika(folder, "check", "main.kos")
+            self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+            tested = kosika(folder, "test", "main.kos")
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn("1 passed", tested.stdout)

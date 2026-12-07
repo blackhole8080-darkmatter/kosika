@@ -233,7 +233,7 @@ func runTest(program *Program, test *TestDecl) TestResult {
 	}
 	for _, script := range unused {
 		if left := len(script.answers) - script.asked; left > 0 {
-			return failed(fmt.Sprintf("%d answer(s) for %s were never asked for", left, pyRepr(script.name)), test.Line)
+			return failed(fmt.Sprintf("%d answer(s) for %s were never asked for. An `answers` line is for a model or tool that the test's workflow really calls. If the workflow calls no model, delete that `answers` line.", left, pyRepr(script.name)), test.Line)
 		}
 	}
 	return TestResult{Name: test.Name, Passed: true, Line: test.Line}

@@ -79,6 +79,12 @@ func quoted(text string) string {
 func (p *Parser) expect(value string) Token {
 	if !p.check(value) {
 		token := p.current()
+		if value == "{" && token.Value == "then" {
+			parseFail("Expected %s at %d:%d, got %s. Kosika has no `then`: write `if condition { ... }` with braces", quoted(value), token.Line, token.Column, quoted(token.Value))
+		}
+		if value == "return" && token.Value == "}" {
+			parseFail("Expected %s at %d:%d, got %s. A fn must end with a `return` line, not inside an if. Put the if in a value: `let m = if a > b { a } else { b }` then `return {n: m}`", quoted(value), token.Line, token.Column, quoted(token.Value))
+		}
 		parseFail("Expected %s at %d:%d, got %s", quoted(value), token.Line, token.Column, quoted(token.Value))
 	}
 	return p.advance()
@@ -532,6 +538,12 @@ func (p *Parser) parsePrimary() Expr {
 			return &CallExpr{token.Value, p.parseArguments(), token.Line}
 		}
 		return &VarExpr{token.Value}
+	}
+	if token.Value == "+" && plusJustBefore(p.tokens, token) {
+		parseFail("Expected expression at %d:%d, got %s. Kosika has no ++. Join text with a single +, or write f\"HEY {x.text}!\"", token.Line, token.Column, quoted(token.Value))
+	}
+	if token.Value == "+" {
+		parseFail("Expected expression at %d:%d, got %s. A + needs a value on both sides, as in a + b. To put a value inside text, write f\"HEY {x.text}!\"", token.Line, token.Column, quoted(token.Value))
 	}
 	parseFail("Expected expression at %d:%d, got %s", token.Line, token.Column, quoted(token.Value))
 	return nil
@@ -1074,4 +1086,15 @@ func Parse(source string) (program *Program, err error) {
 	}()
 	parser := &Parser{tokens: tokens}
 	return parser.parseProgram(), nil
+}
+
+// plusJustBefore reports whether the token right before this one is a + touching it, as in ++.
+func plusJustBefore(tokens []Token, token Token) bool {
+	for place, other := range tokens {
+		if place > 0 && other.Line == token.Line && other.Column == token.Column && other.Value == token.Value {
+			before := tokens[place-1]
+			return before.Value == "+" && before.Line == token.Line && before.Column+1 == token.Column
+		}
+	}
+	return false
 }

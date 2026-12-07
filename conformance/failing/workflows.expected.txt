@@ -1,5 +1,5 @@
 FAIL  an answer that is never asked for
-      line 43: 1 answer(s) for 'stock_of' were never asked for
+      line 43: 1 answer(s) for 'stock_of' were never asked for. An `answers` line is for a model or tool that the test's workflow really calls. If the workflow calls no model, delete that `answers` line.
 FAIL  a tool with no answer left
       line 52: Scripted tool 'stock_of' has no answer left
 FAIL  an answer without a field the tool gives
