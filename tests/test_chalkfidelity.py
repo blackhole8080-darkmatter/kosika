@@ -124,10 +124,17 @@ def test_the_unseen_set_is_frozen():
 # ---------------------------------------------------------------- real drawings
 
 
+# One engine run draws all 20 structures: a process each would be slow on
+# Windows, where every new process and temp file is scanned.
 def test_every_structure_is_a_valid_diagram():
-    for ask in cf.load(cf.FILES):
-        drawn = cf.line_of(ask["structure"])
+    asks = cf.load(cf.FILES)
+    for ask, drawn in zip(asks, cf.lines_of([a["structure"] for a in asks])):
         assert drawn["problems"] == [] or ask["structure"]["shape"] == "sketch", (ask["id"], drawn["problems"])
+
+
+def test_one_run_draws_what_a_run_each_draws():
+    ask = cf.load(cf.FILES)[-1]
+    assert cf.lines_of([ask["structure"]]) == [cf.line_of(ask["structure"])]
 
 
 def test_both_engines_draw_the_same_lines(tmp_path):
@@ -136,8 +143,8 @@ def test_both_engines_draw_the_same_lines(tmp_path):
     go = native_binary()
     if go is None:
         pytest.skip("the Go engine is not built and cannot be built here")
-    for ask in cf.load(cf.FILES)[:2] + cf.load(cf.FILES)[-1:]:
-        assert cf.line_of(ask["structure"], "python") == cf.line_of(ask["structure"], str(go)), ask["id"]
+    structures = [a["structure"] for a in cf.load(cf.FILES)]
+    assert cf.lines_of(structures, "python") == cf.lines_of(structures, str(go))
 
 
 def test_results_are_never_overwritten(tmp_path, capsys):

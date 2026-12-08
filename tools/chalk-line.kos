@@ -35,3 +35,16 @@ fn chalk_out(c: ChalkIn) -> ChalkOut {
 workflow line(c: ChalkIn) -> ChalkOut {
   out = chalk_out(c)
 }
+
+// Many structures in one run, so a sheet or a test starts one process, not
+// one per diagram.
+record ChalkMany { structures: Structure[] }
+record ChalkOuts { outs: ChalkOut[] }
+
+fn chalk_outs(m: ChalkMany) -> ChalkOuts {
+  return {outs: for s in m.structures { chalk_out({structure: s}) }}
+}
+
+workflow lines(m: ChalkMany) -> ChalkOuts {
+  out = chalk_outs(m)
+}

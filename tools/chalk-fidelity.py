@@ -97,6 +97,12 @@ def line_of(structure: dict, engine: str = "python") -> dict:
     return run_kos(LINE_KOS, "line", {"c": {"structure": full(structure)}}, engine)
 
 
+def lines_of(structures: list[dict], engine: str = "python") -> list[dict]:
+    """Every structure drawn in one run of the engine."""
+    got = run_kos(LINE_KOS, "lines", {"m": {"structures": [full(s) for s in structures]}}, engine)
+    return got["outs"]
+
+
 def colour_page(ask: dict, engine: str = "python") -> str:
     request = {"ask": "draw a " + ask["structure"]["shape"], "structure": full(ask["structure"]),
                "picture": {k: "" for k in ("title", "author", "license", "license_url", "page_url", "image")},
@@ -353,8 +359,7 @@ def measure(label: str, files: list[Path], engine: str, shots: bool, out_root: P
     sheet = _sheet_module() if shots else None
     chrome = sheet.find_chrome() if sheet else None
     rows = []
-    for ask in asks:
-        drawn = line_of(ask["structure"], engine)
+    for ask, drawn in zip(asks, lines_of([a["structure"] for a in asks], engine)):
         got = check(ask["structure"], drawn["line"], drawn["drawn_as"])
         row = {"id": ask["id"], "set": ask["set"], **got, "problems": drawn.get("problems", []),
                "rule": drawn.get("rule", [])}
