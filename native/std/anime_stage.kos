@@ -32,13 +32,13 @@ fn as_actor(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
   return {pose: pose, x: x, height: height, facing: facing, armed: false}
 }
 
-// The same, with a sword in the right hand (std/puppet2d.kos pp_armed).
+// The same, with a sword in the right hand and a hero's build (std/puppet2d.kos pp_hero).
 fn as_fighter(pose: Text, x: Number, height: Number, facing: Number) -> AsActor {
   return {pose: pose, x: x, height: height, facing: facing, armed: true}
 }
 
 fn as_puppet(a: AsActor) -> PpPuppet {
-  return if a.armed { pp_armed() } else { pp_standard() }
+  return if a.armed { pp_hero() } else { pp_standard() }
 }
 
 // The height of the world's ground at x: the top edge of its "ground" shape,
