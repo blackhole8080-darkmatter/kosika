@@ -46,3 +46,10 @@ Does the default line style keep what a diagram says? Measures only.
 - Four checks, each 0 to 1, fidelity = mean x 100: words (labels, notes, link labels, sentences, aspects, mark labels written; links drawn as arrows between the right boxes), apart (no box on box, words on words, words under a box, arrow through a box), frame (inside the picture, words fit their box), form (flow as flow, cycle as loop, tree as tree).
 - `chalk-before.json`: BEFORE, Python engine (Go gives the same 20 of 20).
 - Test: `py -3.12 -m pytest -q tests -k chalkfidelity`
+
+## Chalkboard C1: curves and sentences
+
+    py -3.12 tools/chalk-fidelity.py --label after
+
+- Chalk lines now come from `std/designs_chalk.kos`: curved links, link words beside the curve, sentences under the picture.
+- `chalk-after.json`: AFTER, Python engine (Go gives the same 20 of 20). All 74.4 -> 82.3, passing 0 -> 6 of 20.
