@@ -19,6 +19,11 @@ Run from the kosika-lf folder, with trial-agents.md next to this file:
   py -3.12 scoreboard.py MODEL --set heldout --label held1   run the held-out tasks (never tune hints on them)
   py -3.12 scoreboard.py debug                 why does a run fail: Ollama, timings, real errors
   py -3.12 scoreboard.py table                 rebuild the table from saved results
+  py -3.12 scoreboard.py library build         save the reference of tasks 1 to 10 into scoreboard-library
+  py -3.12 scoreboard.py library check         every library program must check and pass its own test
+  py -3.12 scoreboard.py library show TASKNUM  print which examples a task would be given
+  py -3.12 scoreboard.py MODEL --library       also run +library (notes plus the 3 closest working
+                                               programs, 1 try) and +libfix (that plus skeleton and repair)
 Options: --runs N  --tasks 1-5  --label NAME (default: today's date)
 Results append to scoreboard-results.jsonl; the table goes to scoreboard-table.txt.
 A rerun with the same label skips runs already saved, so Ctrl-C and resume are safe.
@@ -32,6 +37,9 @@ TABLE = os.path.join(ROOT, "scoreboard-table.txt")
 TEMPS = [0.6, 0.8, 0.9, 1.0]
 TRIES = 4
 MODES = ["bare", "notes", "skeleton", "repair"]
+LIB_MODES = ["library", "libskel", "libfix"]
+LIBRARY = os.path.join(ROOT, "scoreboard-library")
+EXAMPLES = 3
 
 
 def read_here(name):
@@ -94,6 +102,8 @@ TASKS = [
       [("{n: 7}", "text", '"7"'), ("{n: 9}", "text", '"Fizz"'), ("{n: 10}", "text", '"Buzz"'), ("{n: 30}", "text", '"FizzBuzz"')]),
 ]
 
+TRAINING = list(TASKS)  # tasks 1 to 10: the only tasks the example library is built from
+
 
 # Held-out set (tasks 11 to 20). Written AFTER the first full run, from different
 # wording and different logic than tasks 1 to 10, and never used to design hints.
@@ -142,6 +152,129 @@ HELDOUT = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# Example library: working Kosika programs, each with the task it solves.
+# Before the model writes, it is shown the EXAMPLES programs whose task text is
+# closest to its own (plain word overlap, no model, no network). A program goes
+# into the library only after it checks and passes its own test. A task never
+# sees its own program: the example with the same name is left out.
+
+STOP = set("a an and the of to is it its that this with by in on for or as be at from then than "
+           "when else each all one two three named workflow takes takes record returns return field "
+           "fields number text list numbers values value equal gives give".split())
+
+
+# Plain programming ideas, so "smallest" finds a "larger" program and "how many"
+# finds a counting one. Each word also stands for its idea.
+IDEAS = {
+    "pick": "larger largest biggest bigger highest smaller smallest least lowest max min maximum minimum top".split(),
+    "sum": "sum total add plus added adding".split(),
+    "count": "count many counting tally".split(),
+    "times": "times multiplied multiply product".split(),
+    "choose": "when otherwise else below above exactly less greater".split(),
+    "words": "word text name line hello quote colon comma space".split(),
+}
+
+
+def words(text):
+    import re
+    found = {w for w in re.findall(r"[a-z]+", text.lower()) if w not in STOP and len(w) > 1}
+    for idea, members in IDEAS.items():
+        if found & set(members):
+            found.add("idea:" + idea)
+    low = text.lower()
+    if "number[]" in low or "list" in low:
+        found.add("shape:list")
+    if "text field" in low:
+        found.add("shape:text")
+    return found
+
+
+def library_items():
+    """(name, task text, program) for every .kos file in scoreboard-library."""
+    items = []
+    if not os.path.isdir(LIBRARY):
+        return items
+    for f in sorted(os.listdir(LIBRARY)):
+        if not f.endswith(".kos"):
+            continue
+        src = open(os.path.join(LIBRARY, f), encoding="utf-8").read()
+        first, _, rest = src.partition("\n")
+        if not first.startswith("// task: "):
+            continue
+        items.append((f[:-4], first[len("// task: "):].strip(), rest))
+    return items
+
+
+def nearest(desc, exclude="", k=EXAMPLES, items=None):
+    """The k library programs whose task shares the most words with desc."""
+    want = words(desc)
+    scored = []
+    for name, task, src in (library_items() if items is None else items):
+        if name == exclude:
+            continue
+        have = words(task)
+        score = len(want & have) / max(1, len(want | have))
+        scored.append((-score, name, task, src))
+    scored.sort()
+    return [(n, t, s) for _, n, t, s in scored[:k]]
+
+
+def examples_block(desc, exclude=""):
+    picks = nearest(desc, exclude)
+    if not picks:
+        return ""
+    parts = ["Working Kosika programs for similar tasks. They all check and pass their tests. Copy their form, not their names:\n"]
+    for name, task, src in picks:
+        parts.append("Task: %s\n```\n%s```\n" % (task, src.strip() + "\n"))
+    return "\n".join(parts) + "\n"
+
+
+def library_save(name, task, src):
+    os.makedirs(LIBRARY, exist_ok=True)
+    open(os.path.join(LIBRARY, name + ".kos"), "w", encoding="utf-8").write("// task: " + task + "\n" + src)
+
+
+def library_ok(src):
+    """A library program must check and pass its own tests."""
+    folder = tempfile.mkdtemp(prefix="kosika-lib-")
+    try:
+        open(os.path.join(folder, "main.kos"), "w", encoding="utf-8").write(src)
+        rc, out = kosika(folder, "check", "main.kos")
+        if rc == 0:
+            rc, out = kosika(folder, "test", "main.kos")
+        return rc == 0, out
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def library_command(rest):
+    what = rest[1] if len(rest) > 1 else ""
+    if what == "build":
+        # Only the training tasks 1 to 10. Never the held-out or fresh tasks.
+        for t in TRAINING:
+            ok, out = library_ok(reference(t))
+            if ok:
+                library_save(t["name"], t["desc"], reference(t))
+            print("%-9s %s" % (t["name"], "saved" if ok else "NOT saved: " + " | ".join(failing_lines(out)[:2])[:200]))
+        return 0
+    if what == "check":
+        bad = 0
+        items = library_items()
+        for name, task, src in items:
+            ok, out = library_ok(src)
+            bad += not ok
+            print("%-12s %s" % (name, "ok" if ok else "FAILS: " + " | ".join(failing_lines(out)[:2])[:200]))
+        print("LIBRARY: %d of %d programs ok" % (len(items) - bad, len(items)))
+        return 1 if bad else 0
+    if what == "show":
+        t = TASKS[int(rest[2]) - 1]
+        for name, task, _ in nearest(t["desc"], t["name"]):
+            print("%-12s %s" % (name, task[:100]))
+        return 0
+    sys.exit("library build | library check | library show TASKNUM")
+
+
 def skeleton(t):
     return (t["records"] + "fn %s(%s: %s) -> %s {\n  return %s\n}\nworkflow %s(%s: %s) -> %s {\n  r = %s(%s)\n}\n"
             % (t["fn"], t["param"], t["rin"], t["rout"], t["stub"], t["wf"], t["param"], t["rin"], t["rout"], t["fn"], t["param"]))
@@ -166,7 +299,7 @@ def ask(model, messages, temp):
     if model == "fake-reference":
         text = messages[-1]["content"] if messages[-1]["role"] == "user" else ""
         for t in TASKS:
-            if "named " + t["wf"] + " " in messages[1]["content"] if len(messages) > 1 else False:
+            if "Task: add a workflow named " + t["wf"] + " " in messages[1]["content"] if len(messages) > 1 else False:
                 return "```\n" + reference(t) + "```"
         return "```\n\n```"
     body = {"model": model, "messages": messages, "stream": False, "options": {"temperature": temp}}
@@ -251,18 +384,23 @@ def error_line(stage, out):
 
 
 def one_run(model, t, mode, agents, errors=None):
-    """mode: bare, notes, or skeleton. Skeleton runs up to TRIES with repair."""
+    """mode: bare, notes, skeleton, library or libfix. Skeleton and libfix run up
+    to TRIES with repair; library and libfix also show the closest examples."""
     folder = tempfile.mkdtemp(prefix="kosika-sb-")
     hidden = grader(t)
     task = "Task: add " + t["desc"]
+    shown = examples_block(t["desc"], t["name"]) if mode in ("library", "libfix") else ""
     if mode == "bare":
         messages = [{"role": "system", "content": BARE_SYSTEM}, {"role": "user", "content": task + SUFFIX_FREE}]
-    elif mode == "notes":
-        messages = [{"role": "system", "content": agents}, {"role": "user", "content": task + SUFFIX_FREE}]
+    elif mode in ("notes", "library"):
+        messages = [{"role": "system", "content": agents}, {"role": "user", "content": shown + task + SUFFIX_FREE}]
+    elif mode == "libfix":
+        messages = [{"role": "system", "content": agents},
+                    {"role": "user", "content": shown + "Current main.kos:\n```\n" + skeleton(t) + "```\n" + task + SUFFIX_FILL}]
     else:
         messages = [{"role": "system", "content": agents},
                     {"role": "user", "content": "Current main.kos:\n```\n" + skeleton(t) + "```\n" + task + SUFFIX_FILL}]
-    tries = 1 if mode != "skeleton" else TRIES
+    tries = TRIES if mode in ("skeleton", "libfix") else 1
     first = None
     lenient = None
     notes = []
@@ -331,6 +469,14 @@ def table(rows):
         for m in ("bare", "notes", "skeleton"):
             vals = [r[m + "_h"] for r in rs if m + "_h" in r]
             lenient.append("%s %d/%d" % (m, sum(vals), len(vals)) if vals else "%s -" % m)
+        if any("library" in r for r in rs):
+            lib = []
+            for m in LIB_MODES:
+                vals = [r[m] for r in rs if m in r]
+                lib.append("%s %d/%d" % ("+" + m, sum(vals), len(vals)))
+            vals = [r["library_h"] for r in rs if "library_h" in r]
+            lib.append("library answer only %d/%d" % (sum(vals), len(vals)))
+            out.append("With the example library: " + ", ".join(lib) + "  (compare +library with +notes, +libskel with +skeleton, +libfix with +repair)")
         out.append("First try, answer only (own test ignored): " + ", ".join(lenient))
         out.append("")
     return "\n".join(out)
@@ -442,13 +588,14 @@ def main():
     global TASKS
     opt = {"runs": 3, "tasks": "", "label": datetime.date.today().isoformat(), "set": "main"}
     quick = "--quick" in args
+    use_library = "--library" in args
     rest = []
     i = 0
     while i < len(args):
         if args[i] in ("--runs", "--tasks", "--label", "--set"):
             opt[args[i][2:]] = args[i + 1]
             i += 2
-        elif args[i] == "--quick":
+        elif args[i] in ("--quick", "--library"):
             i += 1
         else:
             rest.append(args[i])
@@ -458,6 +605,8 @@ def main():
         TASKS = HELDOUT
     elif opt["set"] != "main":
         sys.exit("--set is main or heldout")
+    if what == "library":
+        sys.exit(library_command(rest))
     if what == "table":
         text = table(load())
         open(TABLE, "w", encoding="utf-8").write(text)
@@ -475,6 +624,8 @@ def main():
     runs = 1 if quick else int(opt["runs"])
     picks = parse_tasks("1-5" if quick and not opt["tasks"] else opt["tasks"])
     agents = read_here("trial-agents.md")
+    if use_library and not library_items():
+        sys.exit("the example library is empty: run  py -3.12 scoreboard.py library build  first")
     done = {(r["label"], r["model"], r["task"], r["run"]) for r in load()}
     print("model %s, label %s, %d tasks x %d runs. Slow on a laptop: a 7B can take an hour or more." % (model, opt["label"], len(picks), runs), flush=True)
     errs = 0
@@ -487,6 +638,15 @@ def main():
             b, _, _, nb, bl = one_run(model, t, "bare", agents, errs_all["bare"])
             nt, _, _, nn, nl = one_run(model, t, "notes", agents, errs_all["notes"])
             sk, rp, used, ns, sl = one_run(model, t, "skeleton", agents, errs_all["skeleton"])
+            lib = None
+            if use_library:
+                errs_all["library"], errs_all["libfix"] = [], []
+                lb, _, _, nlb, lbl = one_run(model, t, "library", agents, errs_all["library"])
+                ls, lf, lused, nlf, _ = one_run(model, t, "libfix", agents, errs_all["libfix"])
+                lib = (lb, lbl, ls, lf, lused)
+                nb = nb + nlb + nlf
+                if lb is None or ls is None:
+                    b = None
             if b is None or nt is None or sk is None:
                 errs += 1
                 bad = (nb + nn + ns)[:1]
@@ -498,8 +658,13 @@ def main():
             row = {"label": opt["label"], "model": model, "task": t["name"], "run": run, "when": datetime.datetime.now().isoformat(timespec="seconds"),
                    "bare": int(b), "notes": int(nt), "skeleton": int(sk), "repair": int(rp), "tries": used,
                    "errors": errs_all, "bare_h": int(bl), "notes_h": int(nl), "skeleton_h": int(sl), "notes_text": (nb + nn + ns)[:3]}
+            extra = ""
+            if lib:
+                lb, lbl, ls, lf, lused = lib
+                row.update({"library": int(lb), "library_h": int(lbl), "libskel": int(ls), "libfix": int(lf), "libfix_tries": lused})
+                extra = ", library %s, libskel %s, libfix %s" % tuple("PASS" if v else "fail" for v in (lb, ls, lf))
             open(RESULTS, "a", encoding="utf-8").write(json.dumps(row) + "\n")
-            print("%-9s run %d: bare %s, notes %s, skeleton %s, repair %s (tries %d)" % (t["name"], run, *("PASS" if v else "fail" for v in (b, nt, sk, rp)), used), flush=True)
+            print("%-9s run %d: bare %s, notes %s, skeleton %s, repair %s (tries %d)%s" % (t["name"], run, *("PASS" if v else "fail" for v in (b, nt, sk, rp)), used, extra), flush=True)
     text = table(load())
     open(TABLE, "w", encoding="utf-8").write(text)
     print()
