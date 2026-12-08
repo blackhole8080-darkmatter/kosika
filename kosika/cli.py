@@ -1841,6 +1841,14 @@ def build_parser() -> argparse.ArgumentParser:
             "code organises)."
         ),
     )
+    new_parser.add_argument(
+        "--project",
+        action="store_true",
+        help=(
+            "Also write kosika.toml (so `kosika build` works) and AGENTS.md, "
+            "a note that tells an AI agent the commands that check its work."
+        ),
+    )
 
     agent_parser = subparsers.add_parser(
         "agent",
@@ -4000,6 +4008,15 @@ def main() -> int:
         except (StarterError, OSError) as exc:
             print(f"Could not create the project: {exc}", file=sys.stderr)
             return 2
+        if args.project:
+            from .project import ProjectError, init_project, write_agent_guide
+
+            try:
+                started = init_project(args.directory)
+                created = [*created, *started.written, write_agent_guide(started)]
+            except (ProjectError, OSError) as exc:
+                print(f"Could not finish the project: {exc}", file=sys.stderr)
+                return 2
         print(f"Created a starter project in {args.directory}:")
         for path in created:
             print(f"  {path.name}")

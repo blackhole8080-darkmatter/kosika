@@ -33,6 +33,10 @@ kosika studio . --model qwen2.5:7b    # watch a run, then read what it did
 claims from sources, code verifies every quote, and four tests plus a recorded
 `responses.json` run it without a model.
 
+`kosika new lab --project` also writes `kosika.toml` (so `kosika build` works)
+and `AGENTS.md`, a short note that tells an AI agent which commands check its
+work and which limits it keeps. It grants nothing.
+
 A run needs the model *granted*: `--model` names one, `--model-fixture` answers
 from a file. [GETTING_STARTED.md](GETTING_STARTED.md) is the fifteen-minute
 version; [TUTORIAL.md](TUTORIAL.md) ends with a run you can replay.

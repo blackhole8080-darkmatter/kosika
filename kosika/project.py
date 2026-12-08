@@ -190,6 +190,73 @@ def init_project(folder: str | Path = ".", *, force: bool = False) -> Started:
     )
 
 
+AGENT_GUIDE_FILE = "AGENTS.md"
+
+
+def agent_guide_text(name: str, entry: str, workflow: str) -> str:
+    """The note an AI agent reads first when it is handed this folder.
+
+    It says what the folder is, the commands that check its work, and the
+    limits an agent keeps. It grants nothing: authority stays with whoever
+    runs the commands.
+    """
+
+    return f"""# {name}: notes for an AI agent
+
+This folder is a Kosika project. `{PROJECT_FILE}` names the program to start
+from (`{entry}`) and the workflow it builds (`{workflow}`). Kosika is the
+language the program is written in. Read `{entry}` before you change anything.
+
+## Commands, run from this folder
+
+    kosika check {entry}        does the program hold together
+    kosika test {entry}         run the tests written in the program, no model needed
+    kosika build                build the targets named in {PROJECT_FILE} into build/
+    kosika measure {entry} --model NAME --repeat 5
+                                score the evals on a real model, five times each
+    kosika story TRACE          what happened in a run, in plain words
+    kosika replay TRACE         replay a recorded run without the model
+
+## How to work
+
+1. Make one small change at a time.
+2. After each change run `kosika check {entry}` and `kosika test {entry}`.
+   Read the error text, fix the cause, and run both again.
+3. Say a change works only when both commands pass. Say which command you ran
+   and what it printed.
+4. Add a `test` for each new behaviour. A test gives the model's answers, so it
+   needs no model.
+5. Do not edit a test to make it pass unless the person you work for asked.
+
+## Limits you keep
+
+- Work only inside this folder.
+- `{PROJECT_FILE}` grants nothing. Models, tools, folders, shell and sites are
+  granted by the person who runs the program, on the command line. Do not add
+  grants to get past an error: tell the person what the program needs and ask.
+- A run that needs approval waits for a person. Do not answer it yourself.
+- Do not claim something passes that you did not run.
+"""
+
+
+def write_agent_guide(started: "Started") -> Path:
+    """Write the agent note beside the project file, unless one is there."""
+
+    path = started.folder / AGENT_GUIDE_FILE
+    if path.exists():
+        raise ProjectError(f"{path} is already here")
+    path.write_text(
+        agent_guide_text(
+            started.project.name,
+            started.project.entry,
+            started.workflow,
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    return path
+
+
 def _entry_program(root: Path) -> str | None:
     """The program to start from, or None when the folder holds none."""
 
