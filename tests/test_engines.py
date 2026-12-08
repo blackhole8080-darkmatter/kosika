@@ -159,6 +159,14 @@ class NativeBuildTests(unittest.TestCase):
         self.assertNotEqual(got, self.target)
         self.assertEqual(got.read_text(encoding="utf-8"), "new build")
 
+    def test_a_fresh_build_kept_under_its_own_name_is_not_built_again(self) -> None:
+        with patch.object(engines.subprocess, "run", side_effect=self.fake_go), \
+                patch.object(engines.os, "replace", side_effect=PermissionError(32, "in use")):
+            first = engines.native_binary()
+            second = engines.native_binary()
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.outputs), 1)
+
     def test_a_failed_build_leaves_nothing_behind(self) -> None:
         failed = subprocess.CalledProcessError(1, "go")
         with patch.object(engines.subprocess, "run", side_effect=failed):

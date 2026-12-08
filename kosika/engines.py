@@ -60,6 +60,15 @@ def native_binary(build: bool = True) -> Path | None:
         return None
     if target.is_file() and target.stat().st_mtime >= newest:
         return target
+    # A fresh build kept under its own name, because the old program was
+    # running when it was made (Windows locks it), is used rather than
+    # building again: each call would otherwise start another whole build.
+    for kept in sorted(target.parent.glob(f"{target.stem}-*{target.suffix}"), reverse=True):
+        try:
+            if kept.stat().st_mtime >= newest:
+                return kept
+        except OSError:
+            continue
     if not build:
         return target if target.is_file() else None
     go = shutil.which("go")
