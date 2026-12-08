@@ -1,0 +1,11 @@
+{
+  "about": "The six BEFORE asks Aryan made on 2026-12-08 (go.py). Seen: phase 1 may be tuned on these.",
+  "asks": [
+    {"id": "b1-bloom", "ask": "A calm warm bloom", "maker": "gen", "recipe": {"piece": "bloom", "palette": "ember", "mood": "calm", "seed": 11, "density": 0.6, "title": "A calm warm bloom"}},
+    {"id": "b2-flow", "ask": "Wind and water flow lines", "maker": "gen", "recipe": {"piece": "flow", "palette": "ocean", "mood": "lively", "seed": 23, "density": 0.7, "title": "Wind and water flow lines"}},
+    {"id": "b3-waves", "ask": "Layered waves, quiet night", "maker": "gen", "recipe": {"piece": "waves", "palette": "aurora", "mood": "calm", "seed": 37, "density": 0.5, "title": "Layered waves, quiet night"}},
+    {"id": "b4-tree", "ask": "A tree growing in a forest at dusk", "maker": "gen", "recipe": {"piece": "tree", "palette": "forest", "mood": "calm", "seed": 5, "density": 0.6, "title": "A tree growing at dusk"}},
+    {"id": "b5-orbits", "ask": "Glowing orbits around a centre", "maker": "gen", "recipe": {"piece": "orbits", "palette": "dark_matter", "mood": "lively", "seed": 41, "density": 0.6, "title": "Glowing orbits around a centre"}},
+    {"id": "b6-forms", "ask": "Organic forms: nautilus, jellyfish, spirograph", "maker": "fm", "recipe": {"items": [{"form": "nautilus", "hue": "coral"}, {"form": "jellyfish", "hue": "violet"}, {"form": "spirograph", "hue": "teal"}], "backdrop": "night", "seed": 9, "title": "Organic forms"}}
+  ]
+}
