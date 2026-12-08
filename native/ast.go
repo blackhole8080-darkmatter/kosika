@@ -270,6 +270,9 @@ type Step struct {
 	// a question is known by; nil when it is the text the model is given.
 	Learns  bool
 	LearnBy Expr
+	// LearnNear is `learn near`: a question worded differently may be
+	// answered from what was kept, for the same inputs and the same figures.
+	LearnNear bool
 	// Fallback is the call made instead when Call fails: `otherwise`.
 	Fallback *StepCall
 	// A match step makes one of its Branches' calls, chosen by Subject.

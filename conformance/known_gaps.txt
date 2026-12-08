@@ -13,9 +13,6 @@
 # The list only shrinks. A program listed here that the engines now agree on
 # fails the gate until its line is taken out, so a fix is never forgotten.
 
-# `learn near` (lessons for differently worded questions)
-engine-cannot benchmarks/learning/near.kos
-
 # `swarm` is experimental tooling, read by the reference only
 engine-cannot benchmarks/spec/reference/20_swarm.kos
 engine-cannot examples/city/ai.kos

@@ -199,3 +199,28 @@ Go builds for WebAssembly and Windows; tests/test_token_budget.py and hash
 stability pass.
 
 Not verified: a real Ollama or Groq run with a token budget, and Windows CI.
+
+## 2026-12-08 · Engine gaps 2: `learn near` in the Go engine (patch 0012, after 0011)
+
+Changed: kosika-native now runs `learn near` instead of refusing it. A near
+step first tries the exact question, then the lessons kept for the same
+inputs (the reference's context: the inputs apart from the question text)
+whose question carries the same figures and the same capitals: the same
+words, else the nearest in meaning when an embedding model is granted
+(0.8, as SEMANTIC_ENOUGH), else words close enough (0.88, 3+ words). Go now
+also writes `context` into each lesson as the reference does, so lessons
+kept by one engine are found by the other. benchmarks/learning/near.kos is
+off the known-gaps list (20 -> 19). KOSIKA.md's engine/not-yet example now
+names `swarm`.
+
+Verified (Linux): 5 scenarios (reworded, other input, other sign, capitals,
+too different) x keep-in-Python/Go x ask-in-Python/Go = 20 runs, all the same
+answer as the reference's NearLearnTests; the lesson file each engine writes
+is identical apart from the time. Go unit tests; go test ./... ok; conformance
+154/154 both; agree 218/218 with 19 known gaps; tests/test_lessons.py,
+diagnostics and hash stability pass; Go builds for WebAssembly and Windows.
+
+Not verified: recall by meaning with a real embedding model in Go (same
+code path as `meaning` tools, but not run here). Known difference left as it
+was: with `verify`, Python re-checks a kept answer, while Go skips lessons
+for a verified step and asks the model.

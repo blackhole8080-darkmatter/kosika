@@ -1761,7 +1761,7 @@ an AI writer most often meets, a `help` line with the usual fix.
   declaration or step they name; the Go engine reports `range: null` for
   those for now.
 - `engine/not-yet` means the program is valid Kosika that this engine cannot
-  run yet (for example `learn near` on Go). It is not the program's fault: run
+  run yet (for example `swarm` on Go). It is not the program's fault: run
   it on the reference engine.
 - Exit status is 0 when the program checks and 2 when it does not.
 

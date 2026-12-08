@@ -110,6 +110,7 @@ type learningStep struct {
 	workflow, step string
 	by             Expr
 	at             frame
+	near           bool
 }
 
 type modelPlan struct {
@@ -446,7 +447,7 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 		defer func() { r.check = nil }()
 	}
 	if step.Learns {
-		r.learning = &learningStep{r.stepScope[len(r.stepScope)-2], step.Name, step.LearnBy, at}
+		r.learning = &learningStep{r.stepScope[len(r.stepScope)-2], step.Name, step.LearnBy, at, step.LearnNear}
 		defer func() { r.learning = nil }()
 	}
 	if step.Votes > 0 || step.Escalate != "" {
@@ -779,7 +780,14 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 	r.validate(input, model.Input, "$")
 	if r.lessons != nil && r.check == nil && (r.plan == nil || r.plan.votes == 0) {
 		question := r.question(arguments)
-		known := r.lessons.recallExact(lessonName(learning.workflow, learning.step, model), lessonRequest(question, arguments))
+		lesson := lessonName(learning.workflow, learning.step, model)
+		known := r.lessons.recallExact(lesson, lessonRequest(question, arguments))
+		if known == nil && learning.near {
+			// `learn near`: only what was kept for these inputs, and only a
+			// question carrying the same figures and the same capitals.
+			context := lessonContext(arguments, question)
+			known = r.lessons.recallNear(lesson, question, context, r.meaning)
+		}
 		if known != nil && schemaProblem(known.answer, r.checker.schemaFor(model.Output), "$", r.checker.schemaFor(model.Output)) == "" {
 			how := newRecord()
 			how.set("how", known.how)
@@ -812,7 +820,8 @@ func (r *run) keepLesson(model *ModelDecl, arguments map[string]Value, answer Va
 		return
 	}
 	question := r.question(arguments)
-	r.lessons.keep(lessonName(r.learning.workflow, r.learning.step, model), question, answer, lessonRequest(question, arguments))
+	context := lessonContext(arguments, question)
+	r.lessons.keep(lessonName(r.learning.workflow, r.learning.step, model), question, answer, lessonRequest(question, arguments), &context)
 }
 
 // boundName is the name a model's host binding goes by: a model made for a
