@@ -31,11 +31,11 @@ PROGRAM = """
 record Command { args: Text[] }
 record Ran { exit_code: Number stdout: Text stderr: Text }
 record In { word: Text }
-tool say { source system "shell" operation: "echo" access: execute input: Command output: Ran }
+tool say { source system "shell" operation: "PYEXE" access: execute input: Command output: Ran }
 agent a { can: [say] max_steps: 1 }
 workflow main(i: In) -> Ran {
-  one = execute a.say(args: ["one", i.word])
-  two = execute a.say(args: ["two", one.stdout.trim()])
+  one = execute a.say(args: ["-c", "import sys;print(*sys.argv[1:])", "one", i.word])
+  two = execute a.say(args: ["-c", "import sys;print(*sys.argv[1:])", "two", one.stdout.trim()])
   require approval
 }
 """
@@ -105,7 +105,9 @@ class AskFolderTests(unittest.TestCase):
 
     def test_a_run_waits_in_the_folder_and_runs_once_answered(self) -> None:
         work = self.folder.parent
-        (work / "p.kos").write_text(PROGRAM, encoding="utf-8")
+        (work / "p.kos").write_text(
+            PROGRAM.replace("PYEXE", Path(sys.executable).as_posix()), encoding="utf-8"
+        )
         (work / "in.json").write_text(json.dumps({"i": {"word": "hi"}}), encoding="utf-8")
         root = Path(__file__).resolve().parents[1]
         run = subprocess.Popen(
