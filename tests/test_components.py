@@ -245,6 +245,37 @@ print(json.dumps({
         self.assertEqual(caught.exception.code, "input:invalid")
         self.assertFalse(caught.exception.retryable)
 
+    def test_a_component_that_answers_without_reading_its_request_is_heard(self) -> None:
+        # A request larger than the pipe buffer, to a component that never
+        # reads it: writing hits a broken pipe every time, not only under load.
+        # The component's own answer still decides the call.
+        script = """import json
+print(json.dumps({
+    "schema": "kosika.component-result/v1",
+    "ok": False,
+    "error": {"code": "input:invalid", "message": "bad input"},
+}))
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            contract = _write_contract(root, script)
+            for _ in range(3):
+                with self.assertRaises(ComponentReportedError) as caught:
+                    execute_component(
+                        contract, root, [sys.executable], {"text": "x" * 500_000}
+                    )
+                self.assertEqual(caught.exception.code, "input:invalid")
+
+    def test_a_component_that_fails_without_reading_still_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            contract = _write_contract(root, "import sys\nsys.exit(3)\n")
+            with self.assertRaises(ComponentExecutionError) as caught:
+                execute_component(
+                    contract, root, [sys.executable], {"text": "x" * 500_000}
+                )
+        self.assertEqual(caught.exception.code, "component/process-failed")
+
     def test_undeclared_errors_and_invalid_outputs_fail_closed(self) -> None:
         responses = (
             {
