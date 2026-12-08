@@ -946,7 +946,10 @@ think = "classify"  expression "into" expression [ "using" identifier ]
   `test` blocks. An eval's models are not scripted: it MUST NOT give
   `answers` for a declared model, and MAY give them for read-only tools.
   `kosika test` does not run evals. `kosika measure FILE --model NAME` runs
-  each eval on each named model and reports how many runs passed. Evals,
+  each eval on each named model and reports how many runs passed.
+  `--repeat N` runs each eval N times, and `--min-rate 0.8` makes the command
+  end with exit code 1 when any model passes a smaller share than that, so a
+  pass rate can gate a script. Evals,
   like tests, are not part of the program hash.
 
 - A model step MAY be followed by `vote N`, with N one of 3, 5, 7, or 9,
@@ -1095,7 +1098,17 @@ workflow main(ticket: Ticket) -> Routing {
 ```
 
 - The kinds are `model calls`, `tool calls` (whole numbers from 1 to
-  1,000,000) and `seconds` (above 0, at most 86,400). Each MAY appear once.
+  1,000,000), `tokens` (a whole number from 1 to 100,000,000) and `seconds`
+  (above 0, at most 86,400). Each MAY appear once.
+- `tokens` counts what the models report using, prompt and answer together,
+  over the whole run. The run stops with a `budget` error once the total passes
+  the limit, so it can pass it by at most the one answer that crosses it. A
+  model that does not report its usage stops the run with a `usage_unknown`
+  error, because a limit that cannot be counted is not a limit. Tokens are not
+  money: Kosika does not price them. A run with no `tokens` budget never
+  needs the usage. The count is kept in memory for the run; a run resumed from
+  a journal starts counting again. `kosika-native` does not read `tokens` yet:
+  it refuses a program that uses it.
 - The budget of the workflow being run applies to the whole run, including
   every retry and every workflow it reaches through `call`. A called
   workflow's own budget is not applied.

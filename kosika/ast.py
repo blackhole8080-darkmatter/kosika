@@ -757,7 +757,7 @@ class WorkflowDecl:
     parameters: tuple[Field, ...] = ()
     # `budget 6 model calls, 30 seconds`: ceilings this workflow puts on its
     # own run, as (kind, amount) pairs with kind one of "model_calls",
-    # "tool_calls", or "seconds". A budget only ever tightens the limits of
+    # "tool_calls", "tokens", or "seconds". A budget only ever tightens the limits of
     # whoever runs the program.
     budget: tuple[tuple[str, int | float], ...] = ()
     # Declared `step` rather than `workflow`: a unit whose result is
