@@ -153,3 +153,93 @@ scoreboard.py and give the tested file.
 Not verified: growth with a real model, and whether grown programs raise any
 score. Not yet wired into the Kosika Brain (std brain); the episodes file is
 plain JSON lines for now.
+
+## 2026-12-08 · Task 5: error classes into the Brain (patch 0010)
+
+Changed: `scoreboard.py lessons` reads the saved failures of the TRAINING
+tasks 1 to 10 only (held-out and fresh never feed a lesson), skips kinds that
+already have fix text, and keeps every kind that hit 2 or more different
+tasks. It writes them to scoreboard-library/lessons.json and keeps each one in
+the Kosika Brain as a `fact` note through std/brain.kos `brain_keep`
+(memory folder scoreboard-library/brain, or `--brain FOLDER`). `--lessons`
+puts at most 5 of them in the prompt as short warnings, in every mode but
+bare, and the row records how many were shown. `normalise` now also drops
+Linux and macOS paths, so the same kind groups together on every machine.
+
+Verified (Linux, fake failures): 3 training rows + 2 fresh rows gave exactly
+1 lesson (the workflow `return` kind in 2 training tasks); the fresh-only kind
+and the "Kosika has no" kind (has fix text) were left out; the note was kept
+in the Brain memory (brain.json, key fact:kosik-mista-...). Fake model: with
+--lessons the warnings reach notes, skeleton, library and libfix prompts and
+not bare; without it no prompt changes. selftest 10/10 main and fresh,
+library check 10/10, ruff CI selection clean.
+
+Not verified: real lessons from Aryan's results, and whether --lessons raises
+any score. That needs a run with a new label (fresh2) compared with fresh1.
+
+## 2026-12-08 · Engine gaps 1: `budget N tokens` in the Go engine (patch 0011, after 0010)
+
+Changed: kosika-native now reads `budget N tokens` instead of refusing it with
+a parse error. Same range as the reference (1 to 100,000,000), same counting
+(the provider's reported usage, over the whole run; the answer that crosses
+the limit is the last one), same stop words and codes (`budget`,
+`usage_unknown`), `max_tokens` in the trace limits only when set. Usage is
+read from OpenAI-style `usage` (total, else prompt + completion) and from
+Ollama's prompt_eval_count + eval_count, as the reference does. KOSIKA.md no
+longer says Go refuses it. New conformance test in failing/models.kos (a
+scripted answer has no usage, so a token budget stops the run), hash baseline
+updated for that one file.
+
+Verified (Linux): Go unit tests (7 run cases on a fake server + exact words);
+same fake server, both engines: inside budget both finish, 60+60 both stop
+"token budget of 100 exceeded: 120 used" code budget, missing usage both stop
+usage_unknown, 70+40 split both "110 used"; conformance 154/154 Python and Go
+(the previous Go fails the new case: 153/154); agree 218/218; go test ./... ok;
+Go builds for WebAssembly and Windows; tests/test_token_budget.py and hash
+stability pass.
+
+Not verified: a real Ollama or Groq run with a token budget, and Windows CI.
+
+## 2026-12-08 · Engine gaps 2: `learn near` in the Go engine (patch 0012, after 0011)
+
+Changed: kosika-native now runs `learn near` instead of refusing it. A near
+step first tries the exact question, then the lessons kept for the same
+inputs (the reference's context: the inputs apart from the question text)
+whose question carries the same figures and the same capitals: the same
+words, else the nearest in meaning when an embedding model is granted
+(0.8, as SEMANTIC_ENOUGH), else words close enough (0.88, 3+ words). Go now
+also writes `context` into each lesson as the reference does, so lessons
+kept by one engine are found by the other. benchmarks/learning/near.kos is
+off the known-gaps list (20 -> 19). KOSIKA.md's engine/not-yet example now
+names `swarm`.
+
+Verified (Linux): 5 scenarios (reworded, other input, other sign, capitals,
+too different) x keep-in-Python/Go x ask-in-Python/Go = 20 runs, all the same
+answer as the reference's NearLearnTests; the lesson file each engine writes
+is identical apart from the time. Go unit tests; go test ./... ok; conformance
+154/154 both; agree 218/218 with 19 known gaps; tests/test_lessons.py,
+diagnostics and hash stability pass; Go builds for WebAssembly and Windows.
+
+Not verified: recall by meaning with a real embedding model in Go (same
+code path as `meaning` tools, but not run here). Known difference left as it
+was: with `verify`, Python re-checks a kept answer, while Go skips lessons
+for a verified step and asks the model.
+
+## 2026-12-08 · Designs redesign, phase 0: measure before any change
+
+Changed: no Kosika code. Added `designs/sheets/` (6 seen asks, 6 unseen asks
+written before any phase 1 code, README, scores-before.json, empty
+ratings-before.json), `tools/design-sheet.py` (render the 12 recipes,
+picture each with headless Chrome or Edge, contact sheet, blind sheet) and
+`tools/design_scores.py` (contrast, hues, empty space, focal point,
+balance, repetition, a total out of 100, all from the SVG, standard library
+only), and `tests/test_designsheet.py` (21 tests).
+
+Verified (Linux, Python 3.13, Go 1.24, fresh clone of studio 4bc03de): the
+six BEFORE pages are byte-identical to the ones go.py makes; a clean clone
+with no virtual environment and no installed packages makes the same 12
+SVG hashes and scores; both engines draw the same SVG for the six seen asks.
+Full suite: see the phase 0 report.
+
+Untested: the script on Windows (Chrome or Edge paths, PowerShell); Aryan's
+ratings (none yet); whether the automatic score agrees with Aryan's eye.

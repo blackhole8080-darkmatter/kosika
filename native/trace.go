@@ -161,6 +161,11 @@ func (r *run) execution(started time.Time) *Record {
 	limits.set("max_loop_iterations", bigInt(maxLoopIterations))
 	limits.set("max_model_calls", bigInt(r.maxModels))
 	limits.set("max_steps", bigInt(10_000))
+	if r.maxTokens > 0 {
+		// Left out when unset, as the reference does, so a trace that never
+		// used a token limit reads as it always has.
+		limits.set("max_tokens", bigInt(r.maxTokens))
+	}
 	limits.set("max_tool_calls", bigInt(r.maxTools))
 	used := newRecord()
 	used.set("function_calls", bigInt(r.machine.calls))

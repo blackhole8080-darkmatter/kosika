@@ -8,6 +8,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -311,7 +312,7 @@ func clipped(text string, most int) string {
 }
 
 // keep keeps a model's accepted answer to a question.
-func (s *lessonStore) keep(step, question string, answer Value, request string) {
+func (s *lessonStore) keep(step, question string, answer Value, request string, context *string) {
 	plain := strings.Join(wordsOf(question), " ")
 	digest := sha256.Sum256([]byte(request))
 	key := hex.EncodeToString(digest[:])
@@ -324,6 +325,13 @@ func (s *lessonStore) keep(step, question string, answer Value, request string) 
 	lesson := newRecord()
 	lesson.set("question", clipped(question, 2000))
 	lesson.set("plain", clipped(plain, 2000))
+	// What the answer was computed for, apart from the question, as the
+	// reference keeps it: a near recall only reuses a lesson for the same.
+	if context == nil {
+		lesson.set("context", nil)
+	} else {
+		lesson.set("context", *context)
+	}
 	lesson.set("request_hash", key)
 	lesson.set("answer", answer)
 	lesson.set("at", bigInt(int(math.Round(float64(time.Now().UnixNano())/1e9))))
@@ -432,4 +440,151 @@ func questionOf(arguments map[string]Value) string {
 		collect(arguments[name])
 	}
 	return strings.Join(found, "\n")
+}
+
+// semanticEnough is how near in meaning a kept question must be, as the
+// reference's SEMANTIC_ENOUGH.
+const semanticEnough = 0.8
+
+var (
+	lessonNumber_ = regexp.MustCompile(`[+-]?\p{Nd}+(?:[.,]\p{Nd}+)?`)
+	lessonWord    = regexp.MustCompile(`[\p{L}\p{N}]+`)
+)
+
+// figuresOf is the figures a question carries, signs and decimal marks
+// kept: words may be said another way, a figure may not.
+func figuresOf(text string) string {
+	found := lessonNumber_.FindAllString(text, -1)
+	for i, number := range found {
+		found[i] = strings.ReplaceAll(number, ",", ".")
+	}
+	return strings.Join(found, "\x00")
+}
+
+// capsOf is where a question writes words in capitals, such as `US`, and
+// which: a near question may not move that case onto another word.
+func capsOf(text string) string {
+	var out []string
+	for position, word := range lessonWord.FindAllString(text, -1) {
+		upper, lower := false, false
+		for _, r := range word {
+			upper = upper || unicode.IsUpper(r) || unicode.IsTitle(r)
+			lower = lower || unicode.IsLower(r)
+		}
+		if utf8.RuneCountInString(word) > 1 && upper && !lower {
+			out = append(out, fmt.Sprintf("%d:%s", position, strings.ToLower(word)))
+		}
+	}
+	return strings.Join(out, "\x00")
+}
+
+// lessonContext is the inputs a question was asked about, apart from the
+// question itself, as the reference's _context_of: text that holds the
+// question is dropped, and amounts, flags, lists and choices are kept, so a
+// lesson never crosses to other inputs.
+func lessonContext(arguments map[string]Value, question string) string {
+	var without func(value Value) (Value, bool)
+	without = func(value Value) (Value, bool) {
+		switch v := value.(type) {
+		case string:
+			if question != "" && strings.Contains(v, question) {
+				return nil, false
+			}
+			return v, true
+		case *Record:
+			kept := newRecord()
+			for _, key := range v.Keys {
+				if item, ok := without(v.Fields[key]); ok {
+					kept.set(key, item)
+				}
+			}
+			return kept, true
+		case []Value:
+			items := make([]Value, len(v))
+			for i, item := range v {
+				items[i], _ = without(item)
+			}
+			return items, true
+		}
+		return value, value != nil
+	}
+	kept := newRecord()
+	for name, value := range arguments {
+		if item, ok := without(value); ok {
+			kept.set(name, item)
+		}
+	}
+	return lessonRequestJSON(kept)
+}
+
+// recallNear is `learn near`'s recall: among the lessons kept for this
+// context whose question carries the same figures and capitals, the same
+// words, else the nearest in meaning when an embedding model is granted,
+// else words close enough. Nil when the model must be asked.
+func (s *lessonStore) recallNear(step, question, context string, near *meaning) *recalled {
+	asked := wordsOf(question)
+	plain := strings.Join(asked, " ")
+	figures, caps := figuresOf(question), capsOf(question)
+	var book []*Record
+	for _, item := range s.book(step) {
+		kept, _ := item.Fields["context"].(string)
+		said, _ := item.Fields["question"].(string)
+		if item.Fields["context"] != nil && kept == context && figuresOf(said) == figures && capsOf(said) == caps {
+			book = append(book, item)
+		}
+	}
+	if len(book) == 0 {
+		return nil
+	}
+	for i := len(book) - 1; i >= 0; i-- {
+		if book[i].Fields["plain"] == plain {
+			return &recalled{book[i].Fields["answer"], "same", 1.0, len(book)}
+		}
+	}
+	if found := byMeaning(near, question, book); found != nil {
+		return found
+	}
+	mine := map[string]bool{}
+	for _, word := range asked {
+		mine[word] = true
+	}
+	best, bestIndex := -1.0, -1
+	for index, item := range book {
+		text, _ := item.Fields["plain"].(string)
+		theirs := map[string]bool{}
+		for _, word := range strings.Fields(text) {
+			theirs[word] = true
+		}
+		// Of two as alike, the later kept, as the reference's sort.
+		if score := likeness(mine, theirs); score >= best {
+			best, bestIndex = score, index
+		}
+	}
+	if best >= closeEnough && len(mine) >= 3 {
+		return &recalled{book[bestIndex].Fields["answer"], "close", round3(best), len(book)}
+	}
+	return nil
+}
+
+// byMeaning is the kept question nearest in meaning, or nil when none is
+// near enough or no embedding model is granted. A model that cannot be
+// reached is not a failure: the words are compared instead.
+func byMeaning(near *meaning, question string, book []*Record) (found *recalled) {
+	if near == nil || len(book) == 0 {
+		return nil
+	}
+	defer func() {
+		if recover() != nil {
+			found = nil
+		}
+	}()
+	texts := make([]string, len(book))
+	for i, item := range book {
+		texts[i], _ = item.Fields["question"].(string)
+	}
+	scored := near.nearest(question, texts, 0)
+	if len(scored) == 0 || scored[0].score < semanticEnough || scored[0].position >= len(book) {
+		return nil
+	}
+	return &recalled{book[scored[0].position].Fields["answer"], "meaning", round3(scored[0].score), len(book)}
 }

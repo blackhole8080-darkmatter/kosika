@@ -1,0 +1,17 @@
+{
+ "how": "Open designs/sheets/out/before/blind.png (or blind.html). Rate each letter 1 (poor) to 5 (great). Leave null if unsure. The key is in out/before/blind-key.json; do not open it before rating.",
+ "ratings": {
+  "A": null,
+  "B": null,
+  "C": null,
+  "D": null,
+  "E": null,
+  "F": null,
+  "G": null,
+  "H": null,
+  "I": null,
+  "J": null,
+  "K": null,
+  "L": null
+ }
+}

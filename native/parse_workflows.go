@@ -196,6 +196,8 @@ func (p *Parser) parseBudget() []Budget {
 		case p.accept("tool"):
 			p.expect("calls")
 			items = append(items, Budget{"tool_calls", amount})
+		case p.accept("tokens"):
+			items = append(items, Budget{"tokens", amount})
 		default:
 			p.expect("seconds")
 			items = append(items, Budget{"seconds", amount})
@@ -221,12 +223,12 @@ func (p *Parser) stepEnding(step *Step) {
 	if p.check("learn") && p.peek().Value != "=" && p.peek().Value != ":" {
 		learned := p.advance()
 		step.Learns = true
-		// `learn near` (lessons for questions worded differently) is the
-		// reference's alone for now: refused here by name, not as a syntax
-		// error. A step named `near` on the next line is a step.
+		// `learn near` (lessons for questions worded differently) only when
+		// `near` is on the same line: a step named `near` on the next line
+		// is a step.
 		if p.check("near") && p.current().Line == learned.Line {
-			token := p.current()
-			parseFail("kosika-native cannot run `learn near` yet (at %d:%d); it learns exact questions: write `learn`, or run this on the reference engine", token.Line, token.Column)
+			p.advance()
+			step.LearnNear = true
 		}
 		if p.accept("by") {
 			step.LearnBy = p.expression()

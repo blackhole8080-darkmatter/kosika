@@ -61,6 +61,9 @@ type modelResponse struct {
 	Content   string
 	Finish    string
 	ToolCalls []toolCall
+	// Tokens is what the answer cost, prompt and answer together, as the
+	// provider reported it; nil when it did not say.
+	Tokens *int
 }
 
 // A modelProvider answers requests, or fails the step with runFail.
@@ -323,7 +326,7 @@ func (h *httpProvider) complete(request *modelRequest) *modelResponse {
 			finish = reason
 		}
 	}
-	response := &modelResponse{Finish: finish}
+	response := &modelResponse{Finish: finish, Tokens: reportedTokens(decoded, h.protocol)}
 	if content, ok := message["content"].(string); ok {
 		response.Content = content
 	} else if message["content"] != nil {
@@ -734,4 +737,41 @@ func ollamaContext(request *modelRequest, answer int) int {
 		}
 	}
 	return ollamaContexts[len(ollamaContexts)-1]
+}
+
+// reportedTokens reads what an answer cost, as the reference does: Ollama's
+// prompt_eval_count and eval_count added, or an OpenAI-style usage's
+// total_tokens, else its prompt_tokens and completion_tokens added. Nil when
+// the answer did not say.
+func reportedTokens(decoded map[string]any, protocol string) *int {
+	whole := func(value any) (int, bool) {
+		number, ok := value.(float64)
+		if !ok || number < 0 || number != float64(int(number)) {
+			return 0, false
+		}
+		return int(number), true
+	}
+	if protocol == "ollama" {
+		prompt, hasPrompt := whole(decoded["prompt_eval_count"])
+		answer, hasAnswer := whole(decoded["eval_count"])
+		if !hasPrompt && !hasAnswer {
+			return nil
+		}
+		total := prompt + answer
+		return &total
+	}
+	usage, _ := decoded["usage"].(map[string]any)
+	if usage == nil {
+		return nil
+	}
+	if total, ok := whole(usage["total_tokens"]); ok {
+		return &total
+	}
+	prompt, hasPrompt := whole(usage["prompt_tokens"])
+	answer, hasAnswer := whole(usage["completion_tokens"])
+	if !hasPrompt || !hasAnswer {
+		return nil
+	}
+	total := prompt + answer
+	return &total
 }

@@ -58,6 +58,10 @@ type run struct {
 	maxTools   int
 	modelCalls int
 	maxModels  int
+	// tokens is what the models have used so far in the run, counted only
+	// when maxTokens, a workflow's `budget N tokens`, is above 0.
+	tokens    int
+	maxTokens int
 	// deadline, when a run has one, is how many seconds it may take from
 	// started; it is looked at before each step and each call.
 	deadline float64
@@ -106,6 +110,7 @@ type learningStep struct {
 	workflow, step string
 	by             Expr
 	at             frame
+	near           bool
 }
 
 type modelPlan struct {
@@ -146,8 +151,14 @@ func newRunWithin(program *Program, tools map[string]*scriptedTool, providers ma
 			}
 		}
 	}
+	maxTokens := 0
+	for _, item := range workflow.Budget {
+		if whole, ok := item.Amount.(*big.Int); ok && whole.IsInt64() && item.Kind == "tokens" {
+			maxTokens = int(whole.Int64())
+		}
+	}
 	return &run{machine: newMachine(program), checker: newChecker(program), tools: tools, providers: providers,
-		maxTools: limits["tool_calls"], maxModels: limits["model_calls"], boards: &boardStore{posts: map[string][]Value{}}}
+		maxTools: limits["tool_calls"], maxModels: limits["model_calls"], maxTokens: maxTokens, boards: &boardStore{posts: map[string][]Value{}}}
 }
 
 // preflight refuses, before any step runs, a workflow that would ask a
@@ -436,7 +447,7 @@ func (r *run) attempt(step *Step, call *StepCall, environment *Scope, at frame, 
 		defer func() { r.check = nil }()
 	}
 	if step.Learns {
-		r.learning = &learningStep{r.stepScope[len(r.stepScope)-2], step.Name, step.LearnBy, at}
+		r.learning = &learningStep{r.stepScope[len(r.stepScope)-2], step.Name, step.LearnBy, at, step.LearnNear}
 		defer func() { r.learning = nil }()
 	}
 	if step.Votes > 0 || step.Escalate != "" {
@@ -769,7 +780,14 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 	r.validate(input, model.Input, "$")
 	if r.lessons != nil && r.check == nil && (r.plan == nil || r.plan.votes == 0) {
 		question := r.question(arguments)
-		known := r.lessons.recallExact(lessonName(learning.workflow, learning.step, model), lessonRequest(question, arguments))
+		lesson := lessonName(learning.workflow, learning.step, model)
+		known := r.lessons.recallExact(lesson, lessonRequest(question, arguments))
+		if known == nil && learning.near {
+			// `learn near`: only what was kept for these inputs, and only a
+			// question carrying the same figures and the same capitals.
+			context := lessonContext(arguments, question)
+			known = r.lessons.recallNear(lesson, question, context, r.meaning)
+		}
 		if known != nil && schemaProblem(known.answer, r.checker.schemaFor(model.Output), "$", r.checker.schemaFor(model.Output)) == "" {
 			how := newRecord()
 			how.set("how", known.how)
@@ -802,7 +820,8 @@ func (r *run) keepLesson(model *ModelDecl, arguments map[string]Value, answer Va
 		return
 	}
 	question := r.question(arguments)
-	r.lessons.keep(lessonName(r.learning.workflow, r.learning.step, model), question, answer, lessonRequest(question, arguments))
+	context := lessonContext(arguments, question)
+	r.lessons.keep(lessonName(r.learning.workflow, r.learning.step, model), question, answer, lessonRequest(question, arguments), &context)
 }
 
 // boundName is the name a model's host binding goes by: a model made for a
@@ -1165,7 +1184,34 @@ func (r *run) ask(model *ModelDecl, request *modelRequest) *modelResponse {
 		panic(&budgetError{Message: fmt.Sprintf("model calls budget exceeds %d", r.maxModels)})
 	}
 	r.modelCalls++
-	return r.providers[model.Name].complete(request)
+	r.tokensLeft()
+	return r.countTokens(r.providers[model.Name].complete(request))
+}
+
+// tokensLeft stops the run before a model is asked once its token budget is
+// used up, as the reference does.
+func (r *run) tokensLeft() {
+	if r.maxTokens > 0 && r.tokens >= r.maxTokens {
+		panic(&budgetError{Message: fmt.Sprintf("token budget of %d is used up", r.maxTokens), Code: "budget"})
+	}
+}
+
+// countTokens adds what one answer cost. A run can pass its token budget by
+// at most the one answer that crosses it. An answer that does not say what it
+// cost stops a run that has a token budget: a limit that cannot be counted is
+// not a limit. A run without one never needs the usage.
+func (r *run) countTokens(response *modelResponse) *modelResponse {
+	if r.maxTokens <= 0 {
+		return response
+	}
+	if response == nil || response.Tokens == nil {
+		panic(&budgetError{Message: "The model did not say how many tokens it used, so the token budget cannot be kept", Code: "usage_unknown"})
+	}
+	r.tokens += *response.Tokens
+	if r.tokens > r.maxTokens {
+		panic(&budgetError{Message: fmt.Sprintf("token budget of %d exceeded: %d used", r.maxTokens, r.tokens), Code: "budget"})
+	}
+	return response
 }
 
 // askBound is ask, put to the host binding of that name. A request a
@@ -1176,6 +1222,7 @@ func (r *run) askBound(bound string, request *modelRequest) *modelResponse {
 		panic(&budgetError{Message: fmt.Sprintf("model calls budget exceeds %d", r.maxModels)})
 	}
 	r.modelCalls++
+	r.tokensLeft()
 	key := aheadKey(bound, request)
 	if early := r.ahead[key]; early != nil {
 		delete(r.ahead, key)
@@ -1183,9 +1230,9 @@ func (r *run) askBound(bound string, request *modelRequest) *modelResponse {
 		if early.failure != nil {
 			panic(early.failure)
 		}
-		return early.response
+		return r.countTokens(early.response)
 	}
-	return r.providers[bound].complete(request)
+	return r.countTokens(r.providers[bound].complete(request))
 }
 
 // An early is a model call a `parallel` block began before its step's
