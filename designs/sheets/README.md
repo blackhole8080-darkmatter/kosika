@@ -8,7 +8,7 @@ a before and an after on the same pictures.
   code. Do not edit it, and do not change code to make these asks look
   better. Phase 1 is measured on them once; after that they count as seen,
   and phase 2 gets six new ones.
-- `scores-LABEL.json`: automatic scores, written by `tools/design_sheet.py`.
+- `scores-LABEL.json`: automatic scores, written by `tools/design-sheet.py`.
 - `ratings-LABEL.json`: Aryan's 1 to 5 ratings of the blind sheet. Written
   empty once, never overwritten by the script.
 - `out/LABEL/`: pages, SVGs, pictures, `contact.png`, `blind.png` and
@@ -16,7 +16,7 @@ a before and an after on the same pictures.
 
 Make a sheet (from the repository folder):
 
-    python tools/design_sheet.py --label before
+    python tools/design-sheet.py --label before
 
 The scores are worked out from each SVG alone (`tools/design_scores.py`),
 on a 96 by 60 grid, with no model and no network. Out of 100:

@@ -1,4 +1,4 @@
-"""The Designs test sheet (tools/design_sheet.py) and its scores (tools/design_scores.py).
+"""The Designs test sheet (tools/design-sheet.py) and its scores (tools/design_scores.py).
 
 Each score is tried on a hand-made SVG whose answer is known in advance.
 """
@@ -17,8 +17,13 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import importlib.util  # noqa: E402
+
 import design_scores as ds  # noqa: E402
-import design_sheet as sheet  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("design_sheet", ROOT / "tools" / "design-sheet.py")
+sheet = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sheet)
 
 
 def svg(inner: str, w: int = 960, h: int = 600) -> str:
@@ -195,7 +200,7 @@ def test_the_sheet_script_runs_with_only_the_repository(tmp_path):
     out = tmp_path / "out"
     env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(ROOT), "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
     p = subprocess.run(
-        [sys.executable, "-I", str(ROOT / "tools" / "design_sheet.py"), "--label", "t", "--no-shots", "--out", str(out), "--sheet", str(_two_asks(tmp_path))],
+        [sys.executable, "-I", str(ROOT / "tools" / "design-sheet.py"), "--label", "t", "--no-shots", "--out", str(out), "--sheet", str(_two_asks(tmp_path))],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
     )
     assert p.returncode == 0, p.stdout + p.stderr

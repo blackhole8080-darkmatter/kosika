@@ -1,7 +1,7 @@
 """The Kosika Designs test sheet: render the fixed asks, picture them, score them.
 
-    python tools/design_sheet.py --label before
-    python tools/design_sheet.py --label before --no-shots
+    python tools/design-sheet.py --label before
+    python tools/design-sheet.py --label before --no-shots
 
 Standard library only. Each ask in designs/sheets/phase0-seen.json and
 designs/sheets/phase1-unseen.json carries its own recipe, so the sheet is

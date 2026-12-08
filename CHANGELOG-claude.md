@@ -229,11 +229,11 @@ for a verified step and asks the model.
 
 Changed: no Kosika code. Added `designs/sheets/` (6 seen asks, 6 unseen asks
 written before any phase 1 code, README, scores-before.json, empty
-ratings-before.json), `tools/design_sheet.py` (render the 12 recipes,
+ratings-before.json), `tools/design-sheet.py` (render the 12 recipes,
 picture each with headless Chrome or Edge, contact sheet, blind sheet) and
 `tools/design_scores.py` (contrast, hues, empty space, focal point,
 balance, repetition, a total out of 100, all from the SVG, standard library
-only), and `tests/test_design_sheet.py` (21 tests).
+only), and `tests/test_designsheet.py` (21 tests).
 
 Verified (Linux, Python 3.13, Go 1.24, fresh clone of studio 4bc03de): the
 six BEFORE pages are byte-identical to the ones go.py makes; a clean clone
