@@ -17,6 +17,7 @@ Run from the kosika-lf folder, with trial-agents.md next to this file:
   py -3.12 scoreboard.py classes [--label NAME]   group saved failures by kind, say which have no fix text
   py -3.12 scoreboard.py selftest --set heldout   same for the held-out tasks 11 to 20
   py -3.12 scoreboard.py MODEL --set heldout --label held1   run the held-out tasks (never tune hints on them)
+  py -3.12 scoreboard.py selftest --set fresh     the fresh tasks 21 to 30 (written Dec 8, never tuned on)
   py -3.12 scoreboard.py debug                 why does a run fail: Ollama, timings, real errors
   py -3.12 scoreboard.py table                 rebuild the table from saved results
   py -3.12 scoreboard.py library build         save the reference of tasks 1 to 10 into scoreboard-library
@@ -275,6 +276,53 @@ def library_command(rest):
     sys.exit("library build | library check | library show TASKNUM")
 
 
+# Fresh set (tasks 21 to 30). Written on Dec 8 by Claude, after held2 and after
+# the example library, without looking at any model failure. No hint and no
+# library program was made from them. They are the fair test for the library.
+FRESH = [
+    T("average", "mean_of_two", "average", "q", "Pair", "Mean", PAIR + "record Mean { n: Number }\n", "{n: 0}",
+      "  return {n: (q.a + q.b) / 2}",
+      "a workflow named mean_of_two that takes a record Pair with Number fields a and b and returns a record Mean with Number field n: the average of a and b.",
+      [("{a: 4, b: 8}", "n", "6"), ("{a: 1, b: 2}", "n", "1.5"), ("{a: -6, b: 2}", "n", "-2")]),
+    T("gap", "distance", "gap", "q", "Pair", "Gap", PAIR + "record Gap { n: Number }\n", "{n: 0}",
+      "  return {n: (q.a - q.b).abs()}",
+      "a workflow named distance that takes a record Pair with Number fields a and b and returns a record Gap with Number field n: how far apart a and b are, never negative.",
+      [("{a: 3, b: 10}", "n", "7"), ("{a: 10, b: 3}", "n", "7"), ("{a: -2, b: -2}", "n", "0")]),
+    T("parity", "odd_or_even", "parity", "q", "Whole", "Kind", "record Whole { n: Number }\nrecord Kind { text: Text }\n", '{text: ""}',
+      '  let w = if q.n % 2 == 0 { "even" } else { "odd" }\n  return {text: w}',
+      'a workflow named odd_or_even that takes a record Whole with Number field n (a whole number) and returns a record Kind with Text field text: "even" or "odd".',
+      [("{n: 4}", "text", '"even"'), ("{n: 7}", "text", '"odd"'), ("{n: 0}", "text", '"even"')]),
+    T("spread", "spread_of", "spread", "q", "Bag", "Spread", "record Bag { values: Number[] }\nrecord Spread { n: Number }\n", "{n: 0}",
+      "  var hi = q.values[0]\n  var lo = q.values[0]\n  for v in q.values {\n    if v > hi { hi = v }\n    if v < lo { lo = v }\n  }\n  return {n: hi - lo}",
+      "a workflow named spread_of that takes a record Bag with a list field values (Number[], never empty) and returns a record Spread with Number field n: the largest value minus the smallest value.",
+      [("{values: [3, 9, 1]}", "n", "8"), ("{values: [5]}", "n", "0"), ("{values: [-4, 6]}", "n", "10")]),
+    T("matches", "count_target", "matches", "q", "Search", "Hits", "record Search { values: Number[] target: Number }\nrecord Hits { n: Number }\n", "{n: 0}",
+      "  var c = 0\n  for v in q.values {\n    if v == q.target { c = c + 1 }\n  }\n  return {n: c}",
+      "a workflow named count_target that takes a record Search with a list field values (Number[]) and a Number field target, and returns a record Hits with Number field n: how many values are equal to target.",
+      [("{values: [1, 2, 1, 1], target: 1}", "n", "3"), ("{values: [], target: 5}", "n", "0"), ("{values: [4, 5], target: 6}", "n", "0")]),
+    T("doubled", "double_each", "doubled", "q", "Bag", "List", "record Bag { values: Number[] }\nrecord List { items: Number[] }\n", "{items: []}",
+      "  var out: Number[] = []\n  for v in q.values {\n    out = out.append(v * 2)\n  }\n  return {items: out}",
+      "a workflow named double_each that takes a record Bag with a list field values (Number[]) and returns a record List with a list field items (Number[]): every value times 2, in the same order.",
+      [("{values: [1, 2, 3]}", "items", "[2, 4, 6]"), ("{values: []}", "items", "[]"), ("{values: [-5]}", "items", "[-10]")]),
+    T("inside", "in_range", "inside", "q", "Check", "Answer", "record Check { value: Number low: Number high: Number }\nrecord Answer { text: Text }\n", '{text: ""}',
+      '  let w = if q.value >= q.low and q.value <= q.high { "inside" } else { "outside" }\n  return {text: w}',
+      'a workflow named in_range that takes a record Check with Number fields value, low and high and returns a record Answer with Text field text: "inside" when value is between low and high (low and high count as inside), otherwise "outside".',
+      [("{value: 5, low: 1, high: 9}", "text", '"inside"'), ("{value: 9, low: 1, high: 9}", "text", '"inside"'), ("{value: 0, low: 1, high: 9}", "text", '"outside"')]),
+    T("loud", "loud_name", "loud", "q", "Person", "Banner", "record Person { name: Text }\nrecord Banner { text: Text }\n", '{text: ""}',
+      '  return {text: q.name.upper()}',
+      "a workflow named loud_name that takes a record Person with Text field name and returns a record Banner with Text field text: the name in capital letters. Example: Ada gives ADA.",
+      [('{name: "Ada"}', "text", '"ADA"'), ('{name: "bo"}', "text", '"BO"')]),
+    T("positive_sum", "sum_positive", "positive_sum", "q", "Bag", "Total", "record Bag { values: Number[] }\nrecord Total { n: Number }\n", "{n: 0}",
+      "  var s = 0\n  for v in q.values {\n    if v > 0 { s = s + v }\n  }\n  return {n: s}",
+      "a workflow named sum_positive that takes a record Bag with a list field values (Number[]) and returns a record Total with Number field n: the sum of only the values above 0. An empty list gives 0.",
+      [("{values: [3, -2, 5]}", "n", "8"), ("{values: []}", "n", "0"), ("{values: [-1, -7]}", "n", "0")]),
+    T("final", "last_value", "final", "q", "Bag", "Last", "record Bag { values: Number[] }\nrecord Last { n: Number }\n", "{n: 0}",
+      "  return {n: q.values[q.values.length() - 1]}",
+      "a workflow named last_value that takes a record Bag with a list field values (Number[], never empty) and returns a record Last with Number field n: the last value in the list.",
+      [("{values: [4, 1, 8]}", "n", "8"), ("{values: [6]}", "n", "6"), ("{values: [0, -3]}", "n", "-3")]),
+]
+
+
 def skeleton(t):
     return (t["records"] + "fn %s(%s: %s) -> %s {\n  return %s\n}\nworkflow %s(%s: %s) -> %s {\n  r = %s(%s)\n}\n"
             % (t["fn"], t["param"], t["rin"], t["rout"], t["stub"], t["wf"], t["param"], t["rin"], t["rout"], t["fn"], t["param"]))
@@ -448,7 +496,7 @@ def table(rows):
         out.append("%-9s %-7s %-7s %-9s %-7s" % ("task", "bare", "+notes", "+skeleton", "+repair"))
         tot = {m: [0, 0] for m in MODES}
         seen = {r["task"] for r in rs}
-        for t in [x for x in {y["name"]: y for y in TASKS + HELDOUT}.values() if x["name"] in seen]:
+        for t in [x for x in {y["name"]: y for y in TRAINING + HELDOUT + FRESH}.values() if x["name"] in seen]:
             cells = []
             for m in MODES:
                 sel = [r for r in rs if r["task"] == t["name"]]
@@ -603,8 +651,10 @@ def main():
     what = rest[0] if rest else ""
     if opt["set"] == "heldout":
         TASKS = HELDOUT
+    elif opt["set"] == "fresh":
+        TASKS = FRESH
     elif opt["set"] != "main":
-        sys.exit("--set is main or heldout")
+        sys.exit("--set is main, heldout or fresh")
     if what == "library":
         sys.exit(library_command(rest))
     if what == "table":
