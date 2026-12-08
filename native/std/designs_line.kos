@@ -36,7 +36,7 @@
 
 import "designs_palette.kos"
 
-export [ln_default, ln_title, LnLook, LnNode, LnEdge, LnFigure, LnPoint, LnSlide, ln_step, ln_part, ln_to, ln_back, ln_figure, ln_looks, ln_look, ln_look_for, ln_look_in, ln_wants, ln_readable, ln_tone, ln_rule, ln_svg, ln_page, ln_slide_svg, ln_slide_page, ln_colours, ln_esc, ln_shapes, ln_catalogue]
+export [ln_default, ln_title, LnLook, LnNode, LnEdge, LnFigure, LnPoint, LnSlide, ln_step, ln_part, ln_to, ln_back, ln_figure, ln_looks, ln_look, ln_look_for, ln_look_in, ln_wants, ln_readable, ln_tone, ln_rule, ln_svg, ln_page, ln_slide_svg, ln_slide_page, ln_colours, ln_esc, ln_shapes, ln_catalogue, LnBox, LnLaid, ln_lay, ln_open, ln_head, ln_text, ln_path, ln_n, ln_node, ln_exit, ln_find, ln_arrow, ln_sans, ln_serif, ln_mono, ln_key, ln_edges_of, ln_edge_meaning, ln_wrap_page]
 
 record LnLook { name: Text bg: Text ink: Text dim: Text faint: Text accent: Text ok: Text bad: Text }
 // state: "" (nothing known yet), "ok" (passed) or "bad" (failed).

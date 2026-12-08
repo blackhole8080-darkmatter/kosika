@@ -1,0 +1,398 @@
+// Kosika chalkboard diagrams: a Designs structure drawn in the line style
+// without losing what it says. Phase C1 of the chalkboard plan.
+//
+// The line style (designs_line.kos) lays parts out as boxes; this module
+// draws what joins them and what is said about them:
+//   - links are curves, not straight rules: a gentle arch between
+//     neighbours, an arc over the row for a link that skips parts, an arc
+//     under it for a link that goes back, and a fan of arcs when two parts
+//     are joined more than once, so no two links lie on one line
+//   - a link's words sit beside its curve, moved along it until they touch
+//     no box and no other words
+//   - a tree's joints are smooth S-curves from parent to child
+//   - the sentences of the structure are written under the figure, numbered
+//   - a sketch's free marks (shapes, arrows, curves, dots, words) are drawn
+//     in chalk on a 100 by 100 grid
+// Colour follows the line style's rule: ink and dim only; the accent stays
+// for the one part a picture is about.
+//
+//   lc_svg(s, look)    the figure, one look ("white", "black", ...)
+//   lc_page(s, look)   a whole page; look "" = chalkboard, "auto" = theme
+//   lc_figure(s)       the LnFigure the boxes come from
+import "designs_draw.kos"
+import "designs_line.kos"
+
+export [lc_figure, lc_shape, lc_svg, lc_page, lc_curve_d, LcLink, lc_links]
+
+// One drawn link: its curve's four points as x0 y0 x1 y1 x2 y2 x3 y3, the
+// spot its words sit at, and whether it is a way back.
+record LcLink { from: Text to: Text label: Text pts: Number[] at: Number[] back: Bool }
+
+// ---------------------------------------------------------------- figure
+
+fn lc_shape(s: Structure) -> Text {
+  if s.parts.length() > 1 and not (for p in s.parts where not p.parent.is_empty() { p }).is_empty() { return "tree" }
+  return if ["cycle", "orbit", "hub", "loop"].contains(s.shape) { "loop" } else { "flow" }
+}
+
+fn lc_figure(s: Structure) -> LnFigure {
+  let nodes = for p in s.parts { ln_part(p.id, p.label, p.note, p.parent) }
+  let edges = for l in s.links { ln_to(l.from, l.to, l.label) }
+  let f = ln_figure(s.title, lc_shape(s), nodes, edges, "")
+  return {..f, kicker: "Kosika Designs", sub: if s.summary.length() > 90 { s.summary.take(87) + "..." } else { s.summary }}
+}
+
+// ---------------------------------------------------------------- curves
+
+fn lc_curve_d(p: Number[]) -> Text {
+  return "M" + ln_n(p[0]) + "," + ln_n(p[1]) + " C" + ln_n(p[2]) + "," + ln_n(p[3]) + " " + ln_n(p[4]) + "," + ln_n(p[5]) + " " + ln_n(p[6]) + "," + ln_n(p[7])
+}
+
+// The point at t along a cubic curve.
+fn lc_point(p: Number[], t: Number) -> Number[] {
+  let u = 1 - t
+  let a = u * u * u
+  let b = 3 * u * u * t
+  let c = 3 * u * t * t
+  let d = t * t * t
+  return [a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]]
+}
+
+// A curve from box a to box b that bows sideways by `bend` at its middle
+// (positive = to the left of the way it runs). Its ends leave each box
+// towards the curve's own handles, so arcs start on the side they bow to.
+fn lc_bow(a: LnBox, b: LnBox, bend: Number) -> Number[] {
+  let dx = b.x - a.x
+  let dy = b.y - a.y
+  let len = (dx * dx + dy * dy).sqrt().max(1)
+  let nx = dy / len
+  let ny = 0 - dx / len
+  let h = bend / 0.75
+  let c1 = [a.x + dx / 3 + nx * h, a.y + dy / 3 + ny * h]
+  let c2 = [a.x + dx * 2 / 3 + nx * h, a.y + dy * 2 / 3 + ny * h]
+  let p = ln_exit(a, c1[0], c1[1], 4)
+  let q = ln_exit(b, c2[0], c2[1], 8)
+  let ex = q[0] - p[0]
+  let ey = q[1] - p[1]
+  let el = (ex * ex + ey * ey).sqrt().max(1)
+  let mx = ey / el
+  let my = 0 - ex / el
+  return [p[0], p[1], p[0] + ex / 3 + mx * h, p[1] + ey / 3 + my * h, p[0] + ex * 2 / 3 + mx * h, p[1] + ey * 2 / 3 + my * h, q[0], q[1]]
+}
+
+// An arc over (up = true) or under a row of boxes, from the top or bottom
+// of one box to the same side of the other, peaking at `peak`.
+fn lc_arc(a: LnBox, b: LnBox, up: Bool, peak: Number) -> Number[] {
+  let side = if up { -1 } else { 1 }
+  let toward = if b.x > a.x { 1 } else { -1 }
+  let x0 = a.x + toward * (a.w / 4).min(28)
+  let y0 = a.y + side * (a.h / 2 + 4)
+  let x3 = b.x - toward * (b.w / 4).min(28)
+  let y3 = b.y + side * (b.h / 2 + 8)
+  let hold = (peak - 0.25 * (y0 + y3) / 2) / 0.75
+  return [x0, y0, x0 + (x3 - x0) * 0.12, hold, x3 - (x3 - x0) * 0.12, hold, x3, y3]
+}
+
+// A tree joint: down from the parent, an S-curve, into the child's top.
+fn lc_joint_pts(p: LnBox, c: LnBox) -> Number[] {
+  let top = p.y + p.h / 2
+  let bottom = c.y - c.h / 2
+  let mid = (top + bottom) / 2
+  return [p.x, top, p.x, mid, c.x, mid, c.x, bottom]
+}
+
+// ---------------------------------------------------------------- links
+
+fn lc_index(f: LnFigure, id: Text) -> Number { return ln_find(f, id) }
+
+// How many links before link k join the same two parts, either way round.
+fn lc_lane(edges: LnEdge[], k: Number) -> Number {
+  let e = edges[k]
+  return (for j in 0 until k where (edges[j].from == e.from and edges[j].to == e.to) or (edges[j].from == e.to and edges[j].to == e.from) { j }).length()
+}
+
+// Whether a box sits on the same row strictly between a and b.
+fn lc_between(boxes: LnBox[], a: LnBox, b: LnBox) -> Bool {
+  let lo = a.x.min(b.x)
+  let hi = a.x.max(b.x)
+  return not (for c in boxes where (c.y - a.y).abs() < 1 and c.x > lo + 1 and c.x < hi - 1 { c }).is_empty()
+}
+
+fn lc_route(f: LnFigure, boxes: LnBox[], edges: LnEdge[], k: Number, top: Number, low: Number, cx: Number, cy: Number) -> Number[] {
+  let e = edges[k]
+  let a = boxes[lc_index(f, e.from)]
+  let b = boxes[lc_index(f, e.to)]
+  let lane = lc_lane(edges, k)
+  if f.shape == "flow" and (a.y - b.y).abs() < 1 {
+    let forward = b.x > a.x
+    let skips = lc_between(boxes, a, b)
+    if forward and not skips and lane == 0 { return lc_bow(a, b, 12) }
+    // over the row going forward, under it going back; each extra link
+    // between the same two parts takes the next lane out
+    if forward { return lc_arc(a, b, true, top - 34 - lane * 26) }
+    return lc_arc(a, b, false, low + 30 + lane * 26)
+  }
+  if f.shape == "loop" {
+    // bow away from the middle of the ring, further for each extra link
+    let mx = (a.x + b.x) / 2
+    let my = (a.y + b.y) / 2
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let outward = (dy * (mx - cx) - dx * (my - cy)) >= 0
+    let size = 22 + lane * 30
+    return lc_bow(a, b, if outward { size } else { 0 - size })
+  }
+  let sign = if lane % 2 == 0 { 1 } else { -1 }
+  return lc_bow(a, b, sign * (18 + lane * 26))
+}
+
+// Every link drawn: its curve and where its words go.
+fn lc_links(f: LnFigure, boxes: LnBox[], top: Number, low: Number, cx: Number, cy: Number) -> LcLink[] {
+  let edges = ln_edges_of(f)
+  var placed: Number[][] = for b in boxes { [b.x - b.w / 2 - 4, b.y - b.h / 2 - 4, b.x + b.w / 2 + 4, b.y + b.h / 2 + 4] }
+  var out: LcLink[] = []
+  for k in 0 until edges.length() {
+    let e = edges[k]
+    if lc_index(f, e.from) >= 0 and lc_index(f, e.to) >= 0 {
+      let pts = lc_route(f, boxes, edges, k, top, low, cx, cy)
+      let at = lc_label_spot(pts, e.label, placed)
+      if not e.label.is_empty() { placed = placed.append(lc_label_rect(at, e.label)) }
+      let back = e.back or (f.shape == "flow" and boxes[lc_index(f, e.to)].x < boxes[lc_index(f, e.from)].x and (boxes[lc_index(f, e.to)].y - boxes[lc_index(f, e.from)].y).abs() < 1)
+      out = out.append({from: e.from, to: e.to, label: e.label, pts: pts, at: at, back: back})
+    }
+  }
+  return out
+}
+
+fn lc_label_w(label: Text) -> Number { return label.length() * 12.5 * 0.56 + 8 }
+
+fn lc_label_rect(at: Number[], label: Text) -> Number[] {
+  let w = lc_label_w(label)
+  return [at[0] - w / 2, at[1] - 12, at[0] + w / 2, at[1] + 4]
+}
+
+fn lc_hits(r: Number[], placed: Number[][]) -> Bool {
+  return not (for q in placed where r[0] < q[2] and q[0] < r[2] and r[1] < q[3] and q[1] < r[3] { q }).is_empty()
+}
+
+// The first spot along the curve, a little to one side of it or the other,
+// where the words touch no box and no other link's words. "To the side"
+// follows the curve: above a level curve, beside a steep one, far enough
+// that the words clear the line.
+fn lc_label_spot(pts: Number[], label: Text, placed: Number[][]) -> Number[] {
+  let w = lc_label_w(label)
+  let tries = [[0.5, -1, 0], [0.5, 1, 0], [0.4, -1, 0], [0.6, -1, 0], [0.4, 1, 0], [0.6, 1, 0], [0.5, -1, 16], [0.5, 1, 16], [0.3, -1, 0], [0.7, -1, 0]]
+  for t in tries {
+    let at = lc_beside(pts, t[0], t[1], w, t[2])
+    if not lc_hits(lc_label_rect(at, label), placed) { return at }
+  }
+  return lc_beside(pts, 0.5, -1, w, 0)
+}
+
+fn lc_beside(pts: Number[], t: Number, side: Number, w: Number, extra: Number) -> Number[] {
+  let p = lc_point(pts, t)
+  let a = lc_point(pts, (t - 0.02).max(0))
+  let b = lc_point(pts, (t + 0.02).min(1))
+  let tx = b[0] - a[0]
+  let ty = b[1] - a[1]
+  let len = (tx * tx + ty * ty).sqrt().max(0.001)
+  // the normal that points up (or right, on a vertical curve) is side -1
+  var nx = ty / len
+  var ny = 0 - tx / len
+  if ny > 0.001 or (ny.abs() <= 0.001 and nx < 0) {
+    nx = 0 - nx
+    ny = 0 - ny
+  }
+  let dist = 9 + nx.abs() * (w / 2) + extra
+  return [p[0] - side * nx * dist, p[1] - side * ny * dist + (if side < 0 { 0 } else { 8 })]
+}
+
+// ---------------------------------------------------------------- sketch marks
+
+// A smooth path through points (Catmull-Rom turned into cubic pieces),
+// closed or open, on the 100 by 100 grid mapped into the box at x0, y0.
+fn lc_smooth(points: Number[], closed: Bool, x0: Number, y0: Number, w: Number, h: Number) -> Text {
+  let n = (points.length() / 2).floor()
+  if n < 2 { return "" }
+  let xs = for i in 0 until n { x0 + points[i * 2] * w / 100 }
+  let ys = for i in 0 until n { y0 + points[i * 2 + 1] * h / 100 }
+  var d = "M" + ln_n(xs[0]) + "," + ln_n(ys[0])
+  let last = if closed { n } else { n - 1 }
+  for i in 0 until last {
+    let i0 = if closed { (i - 1 + n) % n } else { (i - 1).max(0) }
+    let i2 = if closed { (i + 1) % n } else { i + 1 }
+    let i3 = if closed { (i + 2) % n } else { (i + 2).min(n - 1) }
+    let c1x = xs[i] + (xs[i2] - xs[i0]) / 6
+    let c1y = ys[i] + (ys[i2] - ys[i0]) / 6
+    let c2x = xs[i2] - (xs[i3] - xs[i]) / 6
+    let c2y = ys[i2] - (ys[i3] - ys[i]) / 6
+    d = d + " C" + ln_n(c1x) + "," + ln_n(c1y) + " " + ln_n(c2x) + "," + ln_n(c2y) + " " + ln_n(xs[i2]) + "," + ln_n(ys[i2])
+  }
+  return if closed { d + " Z" } else { d }
+}
+
+fn lc_mark(k: LnLook, m: Mark, x0: Number, y0: Number, w: Number, h: Number) -> Text {
+  let n = (m.points.length() / 2).floor()
+  if n < 1 { return "" }
+  let cx = x0 + lc_sum_at(m.points, 0) / n * w / 100
+  let cy = y0 + lc_sum_at(m.points, 1) / n * h / 100
+  let ex = x0 + m.points[(n - 1) * 2] * w / 100
+  let ey = y0 + m.points[(n - 1) * 2 + 1] * h / 100
+  let words = if m.label.is_empty() { "" } else { ln_text(if m.kind == "arrow" or m.kind == "curve" { ex } else { cx }, if m.kind == "arrow" or m.kind == "curve" { ey - 12 } else { cy + 6 }, 15, k.ink, ln_sans(), "middle", "", m.label) }
+  if m.kind == "shape" { return "<g data-mark=\"" + ln_esc(m.id) + "\">" + ln_path(lc_smooth(m.points, true, x0, y0, w, h), k.ink, 1.6, false, "") + words + "</g>" }
+  if m.kind == "arrow" { return "<g data-mark=\"" + ln_esc(m.id) + "\">" + ln_path(lc_smooth(m.points, false, x0, y0, w, h), k.ink, 1.4, false, ln_arrow(k, "line")) + words + "</g>" }
+  if m.kind == "curve" { return "<g data-mark=\"" + ln_esc(m.id) + "\">" + ln_path(lc_smooth(m.points, false, x0, y0, w, h), k.ink, 1.4, false, "") + words + "</g>" }
+  if m.kind == "dot" { return "<g data-mark=\"" + ln_esc(m.id) + "\"><circle cx=\"" + ln_n(cx) + "\" cy=\"" + ln_n(cy) + "\" r=\"4\" fill=\"" + k.ink + "\"/>" + (if m.label.is_empty() { "" } else { ln_text(cx, cy - 12, 15, k.ink, ln_sans(), "middle", "", m.label) }) + "</g>" }
+  return "<g data-mark=\"" + ln_esc(m.id) + "\">" + ln_text(cx, cy, 15, k.ink, ln_sans(), "middle", "", if m.label.is_empty() { m.id } else { m.label }) + "</g>"
+}
+
+// The sum of every second number from `from`: the x or the y coordinates.
+fn lc_sum_at(points: Number[], from: Number) -> Number {
+  var total = 0
+  for i in 0 until (points.length() / 2).floor() { total = total + points[i * 2 + from] }
+  return total
+}
+
+fn lc_most(xs: Number[]) -> Number {
+  var m = 0
+  for x in xs { m = m.max(x) }
+  return m
+}
+
+fn lc_least(xs: Number[]) -> Number {
+  if xs.is_empty() { return 0 }
+  var m = xs[0]
+  for x in xs { m = m.min(x) }
+  return m
+}
+
+// ---------------------------------------------------------------- sentences
+
+fn lc_sentence_w(text: Text) -> Number { return 84 + text.length() * 15 * 0.56 + 56 }
+
+fn lc_sentences(k: LnLook, s: Structure, y0: Number) -> Text {
+  if s.steps.is_empty() { return "" }
+  let head = ln_text(56, y0, 10.5, k.dim, ln_mono(), "start", " letter-spacing=\"2\"", "IN WORDS")
+  let lines = (for i in 0 until s.steps.length() {
+    let y = y0 + 34 + i * 30
+    ln_text(56, y, 13, k.dim, ln_mono(), "start", "", (i + 1).to_text()) + ln_text(84, y, 15, k.ink, ln_sans(), "start", "", s.steps[i].text)
+  }).join("")
+  return "<g data-part=\"sentences\">" + head + lines + "</g>"
+}
+
+fn lc_sentences_h(s: Structure) -> Number { return if s.steps.is_empty() { 0 } else { 34 + s.steps.length() * 30 + 30 } }
+
+// ---------------------------------------------------------------- the figure
+
+fn lc_link_svg(k: LnLook, f: LnFigure, l: LcLink) -> Text {
+  let from = f.nodes[lc_index(f, l.from)]
+  let e: LnEdge = {from: l.from, to: l.to, label: l.label, back: l.back}
+  let m = ln_edge_meaning(f, e, from)
+  let c = ln_tone(k, m)
+  let wide = if m == "focus" { 2 } else { 1.3 }
+  let words = if l.label.is_empty() { "" } else { ln_text(l.at[0], l.at[1], 12.5, if m == "line" { k.dim } else { c }, ln_sans(), "middle", "", l.label) }
+  return ln_path(lc_curve_d(l.pts), c, wide, l.back, ln_arrow(k, m)) + words
+}
+
+fn lc_joints(k: LnLook, f: LnFigure, boxes: LnBox[]) -> Text {
+  let ids = for n in f.nodes { n.id }
+  return (for c in 0 until f.nodes.length() where ids.contains(f.nodes[c].parent) {
+    let child = f.nodes[c]
+    let m = if child.id == f.focus { "focus" } else { if child.state == "bad" { "bad" } else { "line" } }
+    ln_path(lc_curve_d(lc_joint_pts(boxes[ids.index_of(child.parent).or(0)], boxes[c])), ln_tone(k, m), if m == "line" { 1.3 } else { 2 }, false, "")
+  }).join("")
+}
+
+// The lowest point any curve reaches, so what comes after sits below it.
+fn lc_lowest(links: LcLink[], low: Number) -> Number {
+  var y = low
+  for l in links {
+    for t in [0.25, 0.5, 0.75] { y = y.max(lc_point(l.pts, t)[1]) }
+    y = y.max(l.at[1] + 6)
+  }
+  return y
+}
+
+fn lc_svg(s: Structure, k: LnLook) -> Text {
+  let f = lc_figure(s)
+  let sketch = s.parts.is_empty() and not s.marks.is_empty()
+  let laid = ln_lay(f)
+  // room above the row for arcs that skip parts
+  let shift = if f.shape == "flow" { 40 } else { 0 }
+  let boxes: LnBox[] = for b in laid.boxes { {..b, y: b.y + shift} }
+  let top = if boxes.is_empty() { 250 } else { lc_least(for b in boxes { b.y - b.h / 2 }) }
+  let low = laid.low + shift
+  let cx = laid.w / 2
+  let cy = if boxes.is_empty() { 300 } else { lc_most(for b in boxes { b.y }) / 2 + lc_least(for b in boxes { b.y }) / 2 }
+  let none: LcLink[] = []
+  let links = if sketch { none } else { lc_links(f, boxes, top, low, cx, cy) }
+  let marks = if sketch { (for m in s.marks { lc_mark(k, m, 120, 200, laid.w - 240, 360) }).join("") } else { "" }
+  let bottom = if sketch { 200 + 360 + 20 } else { lc_lowest(links, low) + 30 }
+  let words_h = lc_sentences_h(s)
+  let wide = lc_most(for st in s.steps { lc_sentence_w(st.text) }).max(laid.w)
+  let h = bottom + words_h + 30
+  let joints = if f.shape == "tree" { lc_joints(k, f, boxes) } else { "" }
+  let drawn = (for l in links { lc_link_svg(k, f, l) }).join("")
+  let nodes = (for i in 0 until f.nodes.length() { ln_node(k, f, f.nodes[i], boxes[i]) }).join("")
+  return ln_open(k, wide, h, f.title) + ln_head(k, f.kicker, f.title, f.sub) + joints + drawn + marks + nodes + lc_sentences(k, s, bottom + 10) + ln_key(k, f, wide - 236, 60) + "</svg>"
+}
+
+// A whole page, like ln_page: "" is the chalkboard, "auto" follows the
+// theme, a named look draws only that look.
+fn lc_page(s: Structure, look: Text) -> Text {
+  let named = look.trim().lower()
+  if named == "auto" { return ln_wrap_page(s.title, lc_svg(s, ln_look("white")), lc_svg(s, ln_look("black")), "", "") }
+  let k = ln_look(if named.is_empty() { ln_default() } else { named })
+  return ln_wrap_page(s.title, "", "", lc_svg(s, k), k.bg)
+}
+
+// ---------------------------------------------------------------- tests
+
+fn lc_t_flow() -> Structure {
+  return {title: "Expense", summary: "s", shape: "flow", figure: "", photo: "", parts: [
+    {id: "a", label: "Send", note: "", parent: ""}, {id: "b", label: "Check", note: "", parent: ""},
+    {id: "c", label: "Pay", note: "", parent: ""}, {id: "d", label: "Fix", note: "", parent: ""}
+  ], links: [{from: "a", to: "b", label: "claim"}, {from: "b", to: "c", label: "ok"}, {from: "b", to: "d", label: "refused"}, {from: "d", to: "b", label: "resent"}],
+  steps: [{text: "You send it.", parts: ["a"]}, {text: "It is checked.", parts: ["b"]}], marks: [], looks: [], aspects: []}
+}
+
+test "neighbours in a row are joined by a gentle curve" {
+  f = lc_figure(lc_t_flow())
+  laid = ln_lay(f)
+  links = lc_links(f, laid.boxes, 217, laid.low, 380, 250)
+  expect links.length() == 4
+  expect links[0].pts.length() == 8
+  expect (links[0].pts[3] - links[0].pts[1]).abs() > 0
+}
+
+test "a link that skips parts arcs over the row and one going back arcs under it" {
+  f = lc_figure(lc_t_flow())
+  laid = ln_lay(f)
+  links = lc_links(f, laid.boxes, 217, laid.low, 380, 250)
+  expect links[2].pts[3] < 217
+  expect links[3].pts[3] > laid.low
+  expect links[3].back
+}
+
+test "two links' words never sit on each other" {
+  f = lc_figure(lc_t_flow())
+  laid = ln_lay(f)
+  links = lc_links(f, laid.boxes, 217, laid.low, 380, 250)
+  rects = for l in links where not l.label.is_empty() { lc_label_rect(l.at, l.label) }
+  expect not lc_hits(rects[2], [rects[0], rects[1], rects[3]])
+}
+
+test "the sentences are written under the figure" {
+  svg = lc_svg(lc_t_flow(), ln_look("white"))
+  expect svg.contains(">You send it.</text>")
+  expect svg.contains(">It is checked.</text>")
+  expect svg.contains("IN WORDS")
+}
+
+test "a sketch draws its marks" {
+  s = {..lc_t_flow(), shape: "sketch", parts: [], links: [], marks: [{id: "cell", kind: "shape", points: [20, 20, 80, 25, 70, 80, 25, 70], label: "Cell"}, {id: "way", kind: "arrow", points: [10, 90, 50, 60, 90, 90], label: ""}], steps: [{text: "This is the shape.", parts: ["cell"]}]}
+  svg = lc_svg(s, ln_look("white"))
+  expect svg.contains("data-mark=\"cell\"")
+  expect svg.contains(">Cell</text>")
+  expect lc_smooth([0, 0, 50, 50, 100, 0], false, 0, 0, 100, 100).starts_with("M0,0 C")
+}

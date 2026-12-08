@@ -346,7 +346,7 @@ def contact(title: str, rows: list[dict]) -> str:
             "h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#8f8c85}"
             "main{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}figure{margin:0}"
             "figure div{display:grid;grid-template-columns:1fr 1fr;gap:6px}"
-            "img{width:100%;display:block;border-radius:6px;object-fit:cover;aspect-ratio:1000/720;background:#000}"
+            "img{width:100%;display:block;border-radius:6px;object-fit:cover;aspect-ratio:1000/900;background:#000}"
             "figcaption{padding:6px 2px;color:#b9b6ad}figcaption b{color:#f5b13d}</style>"
             f"<h1>{html.escape(title)}</h1><p>Left: the colour drawing. Right: the chalkboard line drawing.</p>"
             f"<main>{''.join(cells)}</main>")
@@ -369,7 +369,8 @@ def measure(label: str, files: list[Path], engine: str, shots: bool, out_root: P
         if chrome:
             (out / f"{ask['id']}.colour.html").write_text(colour_page(ask, engine), encoding="utf-8")
             for form in ("line", "colour"):
-                sheet.shoot(chrome, out / f"{ask['id']}.{form}.html", out / f"{ask['id']}.{form}.png")
+                # tall enough for a deep tree and its sentences
+                sheet.shoot(chrome, out / f"{ask['id']}.{form}.html", out / f"{ask['id']}.{form}.png", size="1000,900")
         row["line_img"] = f"{ask['id']}.line.png"
         row["colour_img"] = f"{ask['id']}.colour.png"
         rows.append(row)

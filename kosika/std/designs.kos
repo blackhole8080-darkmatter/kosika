@@ -48,6 +48,7 @@ import "designs_palette.kos"
 import "designs_3d.kos"
 import "designs_draw.kos"
 import "designs_line.kos"
+import "designs_chalk.kos"
 import "designs_main.kos"
 import "designs_art.kos"
 import "designs_generative.kos"
@@ -431,7 +432,7 @@ fn dz_from_canvas(ask: DzAsk, palette: Text, r: Request, d: Design, m: ArtPage, 
   let lead = dz_canvas_lead(ask)
   let step = if has_diagram and has_moving { dz_step_shown(r.structure, m.art) } else { -1 }
   let moving_label = if step >= 0 { f"Moving picture &#183; <b>step {step + 1}</b> of the diagram" } else { "Moving picture" }
-  let diagram_card = if not has_diagram { "" } else if lined { dz_card("The structure", dz_line_frame(line_figure, line)) } else { dz_card("The structure", dz_diagram_frame(r, d)) }
+  let diagram_card = if not has_diagram { "" } else if lined { dz_card("The structure", dz_line_frame(r.structure, line)) } else { dz_card("The structure", dz_diagram_frame(r, d)) }
   let moving_card = if has_moving { dz_card(moving_label, m.svg + dz_beats(m.art) + "<script>" + art_script() + "</script>") } else { "" }
   let first = if lead == "illustration" { moving_card } else { diagram_card }
   let second = if lead == "illustration" { diagram_card } else { moving_card }
@@ -2032,24 +2033,17 @@ fn dz_wants_colour(text: Text) -> Bool {
   return dz_has(dz_padded(text), [" colourful", " colorful", " in colour", " in color", " in colours", " in colors", " full colour", " full color", " vivid", " vibrant", " bright colours", " bright colors", " rainbow"])
 }
 
-fn dz_line_shape(s: Structure) -> Text {
-  if s.parts.length() > 1 and not (for p in s.parts where not p.parent.is_empty() { p }).is_empty() { return "tree" }
-  return if ["cycle", "orbit", "hub", "loop"].contains(s.shape) { "loop" } else { "flow" }
-}
+fn dz_line_shape(s: Structure) -> Text { return lc_shape(s) }
 
-fn dz_line_figure(r: Request) -> LnFigure {
-  let s = r.structure
-  let nodes = for p in s.parts { ln_part(p.id, p.label, p.note, p.parent) }
-  let edges = for l in s.links { ln_to(l.from, l.to, l.label) }
-  let f = ln_figure(s.title, dz_line_shape(s), nodes, edges, "")
-  return {..f, kicker: "Kosika Designs", sub: if s.summary.length() > 90 { s.summary.take(87) + "..." } else { s.summary }}
-}
+// Boxes from the line style, curves, link words and sentences from the
+// chalkboard module (designs_chalk.kos).
+fn dz_line_figure(r: Request) -> LnFigure { return lc_figure(r.structure) }
 
 // The structure drawn inline, so it is as wide as the canvas. With "auto"
 // both looks are drawn and the theme shows one.
-fn dz_line_frame(f: LnFigure, look: Text) -> Text {
-  if look == "auto" { return "<div class=\"kl-fig kl-white\">" + ln_svg(f, ln_look("white")) + "</div><div class=\"kl-fig kl-black\">" + ln_svg(f, ln_look("black")) + "</div>" }
-  return "<div class=\"kl-fig\">" + ln_svg(f, ln_look(look)) + "</div>"
+fn dz_line_frame(s: Structure, look: Text) -> Text {
+  if look == "auto" { return "<div class=\"kl-fig kl-white\">" + lc_svg(s, ln_look("white")) + "</div><div class=\"kl-fig kl-black\">" + lc_svg(s, ln_look("black")) + "</div>" }
+  return "<div class=\"kl-fig\">" + lc_svg(s, ln_look(look)) + "</div>"
 }
 
 // The canvas in lines: the look's colours become the canvas's own, every
@@ -2074,8 +2068,8 @@ fn dz_from_line(ask: DzAsk, r: Request) -> DzResult {
   let place = dz_place(ask)
   let f = dz_line_figure(r)
   let look = dz_line_look(ask)
-  let page = ln_page(f, look)
-  let shown = ln_svg(f, if look == "auto" { ln_look("white") } else { ln_look(look) })
+  let page = lc_page(r.structure, look)
+  let shown = lc_svg(r.structure, if look == "auto" { ln_look("white") } else { ln_look(look) })
   let problems = ln_rule(f)
   let frame = f"<iframe class=\"kd-frame\" title=\"{art_esc(f.title)}\" srcdoc=\"{art_esc(page)}\"></iframe>"
   let embed = if problems.is_empty() { dz_wrap("line", place, "dark_matter", "", frame, "") } else { "" }
