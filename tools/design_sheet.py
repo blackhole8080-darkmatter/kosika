@@ -133,7 +133,7 @@ def find_chrome() -> str | None:
 
 def shoot(chrome: str, page: Path, png: Path, size: str = "1000,720", budget: int = 30000) -> bool:
     with tempfile.TemporaryDirectory() as profile:
-        cmd = [chrome, "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={profile}",
+        cmd = [chrome, "--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--run-all-compositor-stages-before-draw", f"--user-data-dir={profile}",
                f"--window-size={size}", f"--virtual-time-budget={budget}", f"--screenshot={png}", page.resolve().as_uri()]
         subprocess.run(cmd, capture_output=True, timeout=240)
     return png.exists()
@@ -210,9 +210,15 @@ def make_sheet(label: str, files: list[Path], engine: str, shots: bool, out_root
     if chrome:
         for pid in order:
             shoot(chrome, out / f"{pid}.html", out / f"{pid}.png")
+            # the blind picture: the same page with its label, title and
+            # caption hidden, so nothing says what was asked
+            page = (out / f"{pid}.html").read_text(encoding="utf-8")
+            hide = "<style>main>.lab,main>h1,main>.how,main>p{display:none!important}</style>"
+            (out / f"{pid}.blind.html").write_text(page.replace("</head>", hide + "</head>", 1), encoding="utf-8")
+            shoot(chrome, out / f"{pid}.blind.html", out / f"{pid}.blind.png")
         cells = [{"id": pid, "ask": meta[pid]["ask"], "img": f"{pid}.png", "points": pieces[pid]["total"]["points"], "letter": ""} for pid in order]
         (out / "contact.html").write_text(contact_page(f"Kosika Designs sheet, {label}", cells, False), encoding="utf-8")
-        blind = [{"id": pid, "ask": "", "img": f"{pid}.png", "points": 0, "letter": letters[i]} for i, pid in enumerate(shuffled)]
+        blind = [{"id": pid, "ask": "", "img": f"{pid}.blind.png", "points": 0, "letter": letters[i]} for i, pid in enumerate(shuffled)]
         (out / "blind.html").write_text(contact_page("Rate each piece 1 to 5", blind, True), encoding="utf-8")
         shoot(chrome, out / "contact.html", out / "contact.png", "1600,1100", 4000)
         shoot(chrome, out / "blind.html", out / "blind.png", "1600,1000", 4000)

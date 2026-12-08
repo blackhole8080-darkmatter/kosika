@@ -224,3 +224,22 @@ Not verified: recall by meaning with a real embedding model in Go (same
 code path as `meaning` tools, but not run here). Known difference left as it
 was: with `verify`, Python re-checks a kept answer, while Go skips lessons
 for a verified step and asks the model.
+
+## 2026-12-08 · Designs redesign, phase 0: measure before any change
+
+Changed: no Kosika code. Added `designs/sheets/` (6 seen asks, 6 unseen asks
+written before any phase 1 code, README, scores-before.json, empty
+ratings-before.json), `tools/design_sheet.py` (render the 12 recipes,
+picture each with headless Chrome or Edge, contact sheet, blind sheet) and
+`tools/design_scores.py` (contrast, hues, empty space, focal point,
+balance, repetition, a total out of 100, all from the SVG, standard library
+only), and `tests/test_design_sheet.py` (21 tests).
+
+Verified (Linux, Python 3.13, Go 1.24, fresh clone of studio 4bc03de): the
+six BEFORE pages are byte-identical to the ones go.py makes; a clean clone
+with no virtual environment and no installed packages makes the same 12
+SVG hashes and scores; both engines draw the same SVG for the six seen asks.
+Full suite: see the phase 0 report.
+
+Untested: the script on Windows (Chrome or Edge paths, PowerShell); Aryan's
+ratings (none yet); whether the automatic score agrees with Aryan's eye.
