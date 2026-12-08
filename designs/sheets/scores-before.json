@@ -1,0 +1,1521 @@
+{
+ "label": "before",
+ "engine": "python",
+ "grid": [
+  96,
+  60
+ ],
+ "repeat_at": 0.85,
+ "pieces": {
+  "b1-bloom": {
+   "ask": "A calm warm bloom",
+   "sheet": "phase0-seen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "bloom",
+    "palette": "ember",
+    "mood": "calm",
+    "seed": 11,
+    "density": 0.6,
+    "title": "A calm warm bloom"
+   },
+   "problems": [],
+   "svg_sha256": "471fbdab0fcb33726d2a3eb87bb3f0244ad53fe9771892fb3e0e3fa262c579b3",
+   "scores": {
+    "contrast": {
+     "layer_median": 6.71,
+     "layer_upper": 10.0,
+     "layer_faint_share": 0.0,
+     "text_min": 17.38,
+     "page_text": 17.38
+    },
+    "hues": {
+     "distinct": 2,
+     "neutral_share": 0.0,
+     "bins": [
+      0.325,
+      0.336,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.166,
+      0.0,
+      0.173
+     ]
+    },
+    "empty": {
+     "empty_share": 0.625
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 1.85,
+     "centre": [
+      0.361,
+      0.531
+     ],
+     "to_thirds": 0.098,
+     "to_golden": 0.063,
+     "to_guide": 0.063
+    },
+    "balance": {
+     "left_right": 0.983,
+     "top_bottom": 0.999
+    },
+    "fingerprint": {
+     "shape": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.325,
+      0.336,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.166,
+      0.0,
+      0.173
+     ],
+     "weight": [
+      0.0,
+      0.0874,
+      0.0818,
+      0.0,
+      0.0,
+      0.1641,
+      0.1673,
+      0.0,
+      0.0019,
+      0.1718,
+      0.1632,
+      0.0,
+      0.0,
+      0.0834,
+      0.079,
+      0.0
+     ]
+    },
+    "marks": 432,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.763,
+     "with": "u1-grid",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 85.9,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 15.0,
+      "focal": 15.8,
+      "balance": 14.9,
+      "repetition": 5.2
+     }
+    }
+   }
+  },
+  "b2-flow": {
+   "ask": "Wind and water flow lines",
+   "sheet": "phase0-seen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "flow",
+    "palette": "ocean",
+    "mood": "lively",
+    "seed": 23,
+    "density": 0.7,
+    "title": "Wind and water flow lines"
+   },
+   "problems": [],
+   "svg_sha256": "1eee42786171a9a8cdb6b0abf4282f8c147c3f9014b273f33827db31943dbebc",
+   "scores": {
+    "contrast": {
+     "layer_median": 2.31,
+     "layer_upper": 3.73,
+     "layer_faint_share": 0.212,
+     "text_min": 16.73,
+     "page_text": 16.73
+    },
+    "hues": {
+     "distinct": 2,
+     "neutral_share": 0.0,
+     "bins": [
+      0.192,
+      0.173,
+      0.0,
+      0.0,
+      0.0,
+      0.133,
+      0.332,
+      0.171,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.308
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 2.72,
+     "centre": [
+      0.467,
+      0.504
+     ],
+     "to_thirds": 0.149,
+     "to_golden": 0.101,
+     "to_guide": 0.101
+    },
+    "balance": {
+     "left_right": 0.985,
+     "top_bottom": 0.824
+    },
+    "fingerprint": {
+     "shape": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     "hue": [
+      0.192,
+      0.173,
+      0.0,
+      0.0,
+      0.0,
+      0.133,
+      0.332,
+      0.171,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0323,
+      0.0268,
+      0.094,
+      0.0656,
+      0.0818,
+      0.1102,
+      0.1146,
+      0.0628,
+      0.0668,
+      0.1253,
+      0.0708,
+      0.0235,
+      0.0198,
+      0.0445,
+      0.0291,
+      0.0323
+     ]
+    },
+    "marks": 96,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.82,
+     "with": "u2-texture",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 78.6,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 15.0,
+      "focal": 13.3,
+      "balance": 13.6,
+      "repetition": 1.8
+     }
+    }
+   }
+  },
+  "b3-waves": {
+   "ask": "Layered waves, quiet night",
+   "sheet": "phase0-seen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "waves",
+    "palette": "aurora",
+    "mood": "calm",
+    "seed": 37,
+    "density": 0.5,
+    "title": "Layered waves, quiet night"
+   },
+   "problems": [],
+   "svg_sha256": "d2427259661196b76a4c5fc58c3c94a9c8bd21f449e0343dd95308203e6fbd4f",
+   "scores": {
+    "contrast": {
+     "layer_median": 1.4,
+     "layer_upper": 1.6,
+     "layer_faint_share": 0.586,
+     "text_min": 17.59,
+     "page_text": 17.59
+    },
+    "hues": {
+     "distinct": 3,
+     "neutral_share": 0.0,
+     "bins": [
+      0.0,
+      0.0,
+      0.115,
+      0.0,
+      0.0,
+      0.291,
+      0.136,
+      0.19,
+      0.164,
+      0.0,
+      0.103,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.156
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 2.27,
+     "centre": [
+      0.79,
+      0.767
+     ],
+     "to_thirds": 0.113,
+     "to_golden": 0.161,
+     "to_guide": 0.113
+    },
+    "balance": {
+     "left_right": 0.998,
+     "top_bottom": 0.383
+    },
+    "fingerprint": {
+     "shape": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.0,
+      0.0,
+      0.115,
+      0.0,
+      0.0,
+      0.291,
+      0.136,
+      0.19,
+      0.164,
+      0.0,
+      0.103,
+      0.0
+     ],
+     "weight": [
+      0.0055,
+      0.0045,
+      0.0069,
+      0.0082,
+      0.0424,
+      0.0421,
+      0.0408,
+      0.0414,
+      0.0881,
+      0.0888,
+      0.0887,
+      0.0872,
+      0.1139,
+      0.1139,
+      0.1138,
+      0.1138
+     ]
+    },
+    "marks": 7,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.758,
+     "with": "u3-glass",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 57.1,
+     "parts": {
+      "contrast": 6.0,
+      "hues": 15.0,
+      "empty": 7.8,
+      "focal": 12.5,
+      "balance": 10.4,
+      "repetition": 5.5
+     }
+    }
+   }
+  },
+  "b4-tree": {
+   "ask": "A tree growing in a forest at dusk",
+   "sheet": "phase0-seen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "tree",
+    "palette": "forest",
+    "mood": "calm",
+    "seed": 5,
+    "density": 0.6,
+    "title": "A tree growing at dusk"
+   },
+   "problems": [],
+   "svg_sha256": "e5ed9cecee16fcbfecdbc635ecd9afeb039c0931e03f47426d010142d805fe74",
+   "scores": {
+    "contrast": {
+     "layer_median": 4.19,
+     "layer_upper": 5.83,
+     "layer_faint_share": 0.203,
+     "text_min": 17.41,
+     "page_text": 17.41
+    },
+    "hues": {
+     "distinct": 3,
+     "neutral_share": 0.832,
+     "bins": [
+      0.028,
+      0.027,
+      0.033,
+      0.025,
+      0.0,
+      0.055,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.875
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 3.29,
+     "centre": [
+      0.467,
+      0.489
+     ],
+     "to_thirds": 0.145,
+     "to_golden": 0.096,
+     "to_guide": 0.096
+    },
+    "balance": {
+     "left_right": 0.982,
+     "top_bottom": 0.944
+    },
+    "fingerprint": {
+     "shape": [
+      0.1829,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.8171,
+      0.0
+     ],
+     "hue": [
+      0.028,
+      0.027,
+      0.033,
+      0.025,
+      0.0,
+      0.055,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.2775,
+      0.2508,
+      0.0,
+      0.0,
+      0.2251,
+      0.1952,
+      0.0,
+      0.0,
+      0.0064,
+      0.045,
+      0.0
+     ]
+    },
+    "marks": 191,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.6,
+     "with": "b2-flow",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 86.8,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 8.7,
+      "focal": 13.6,
+      "balance": 14.4,
+      "repetition": 15.0
+     }
+    }
+   }
+  },
+  "b5-orbits": {
+   "ask": "Glowing orbits around a centre",
+   "sheet": "phase0-seen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "orbits",
+    "palette": "dark_matter",
+    "mood": "lively",
+    "seed": 41,
+    "density": 0.6,
+    "title": "Glowing orbits around a centre"
+   },
+   "problems": [],
+   "svg_sha256": "1dc3b3ea3247456a168e446da8e2a2f1d06cc12f29d27c2fcac69ee61be73cf4",
+   "scores": {
+    "contrast": {
+     "layer_median": 1.02,
+     "layer_upper": 1.02,
+     "layer_faint_share": 0.978,
+     "text_min": 17.57,
+     "page_text": 17.57
+    },
+    "hues": {
+     "distinct": 2,
+     "neutral_share": 0.862,
+     "bins": [
+      0.024,
+      0.073,
+      0.0,
+      0.0,
+      0.0,
+      0.008,
+      0.008,
+      0.0,
+      0.016,
+      0.0,
+      0.0,
+      0.008
+     ]
+    },
+    "empty": {
+     "empty_share": 0.622
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 3.52,
+     "centre": [
+      0.523,
+      0.438
+     ],
+     "to_thirds": 0.125,
+     "to_golden": 0.078,
+     "to_guide": 0.078
+    },
+    "balance": {
+     "left_right": 0.952,
+     "top_bottom": 0.958
+    },
+    "fingerprint": {
+     "shape": [
+      0.0103,
+      0.0116,
+      0.9781,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.024,
+      0.073,
+      0.0,
+      0.0,
+      0.0,
+      0.008,
+      0.008,
+      0.0,
+      0.016,
+      0.0,
+      0.0,
+      0.008
+     ],
+     "weight": [
+      0.0,
+      0.0111,
+      0.0111,
+      0.0,
+      0.035,
+      0.2334,
+      0.1955,
+      0.035,
+      0.0665,
+      0.167,
+      0.1874,
+      0.0359,
+      0.0,
+      0.0111,
+      0.0111,
+      0.0
+     ]
+    },
+    "marks": 15,
+    "not_seen": [
+     "filter"
+    ],
+    "repeat": {
+     "closest": 0.955,
+     "with": "u6-two-colour",
+     "is_repeat": true
+    },
+    "total": {
+     "points": 59.2,
+     "parts": {
+      "contrast": 0.1,
+      "hues": 15.0,
+      "empty": 15.0,
+      "focal": 14.8,
+      "balance": 14.3,
+      "repetition": 0.0
+     }
+    }
+   }
+  },
+  "b6-forms": {
+   "ask": "Organic forms: nautilus, jellyfish, spirograph",
+   "sheet": "phase0-seen.json",
+   "maker": "fm",
+   "recipe": {
+    "items": [
+     {
+      "form": "nautilus",
+      "hue": "coral"
+     },
+     {
+      "form": "jellyfish",
+      "hue": "violet"
+     },
+     {
+      "form": "spirograph",
+      "hue": "teal"
+     }
+    ],
+    "backdrop": "night",
+    "seed": 9,
+    "title": "Organic forms"
+   },
+   "problems": [],
+   "svg_sha256": "de3f97417085e6fcbbe2d4373b6753995067d292166bcef99a18def4447bd3a5",
+   "scores": {
+    "contrast": {
+     "layer_median": 6.14,
+     "layer_upper": 8.73,
+     "layer_faint_share": 0.039,
+     "text_min": 16.83,
+     "page_text": 16.83
+    },
+    "hues": {
+     "distinct": 4,
+     "neutral_share": 0.19,
+     "bins": [
+      0.256,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.319,
+      0.0,
+      0.0,
+      0.235,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.575
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 4.99,
+     "centre": [
+      0.813,
+      0.436
+     ],
+     "to_thirds": 0.126,
+     "to_golden": 0.143,
+     "to_guide": 0.126
+    },
+    "balance": {
+     "left_right": 0.696,
+     "top_bottom": 0.799
+    },
+    "fingerprint": {
+     "shape": [
+      0.0785,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.2972,
+      0.6244,
+      0.0
+     ],
+     "hue": [
+      0.256,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.319,
+      0.0,
+      0.0,
+      0.235,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0173,
+      0.0097,
+      0.0075,
+      0.0105,
+      0.1137,
+      0.0813,
+      0.0658,
+      0.2946,
+      0.0116,
+      0.0776,
+      0.0889,
+      0.1476,
+      0.0105,
+      0.0263,
+      0.0312,
+      0.006
+     ]
+    },
+    "marks": 133,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.615,
+     "with": "u2-texture",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 86.9,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 15.0,
+      "focal": 11.6,
+      "balance": 11.2,
+      "repetition": 14.1
+     }
+    }
+   }
+  },
+  "u1-grid": {
+   "ask": "A minimal grid composition: a few quiet marks and a lot of empty space",
+   "sheet": "phase1-unseen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "bloom",
+    "palette": "signal",
+    "mood": "calm",
+    "seed": 3,
+    "density": 0.1,
+    "title": "Minimal grid"
+   },
+   "problems": [],
+   "svg_sha256": "1ea8a36eeceab3d4d58c7935dc3391d3a2ae5e83e0726bec82c3712f8dcfce52",
+   "scores": {
+    "contrast": {
+     "layer_median": 4.45,
+     "layer_upper": 5.05,
+     "layer_faint_share": 0.0,
+     "text_min": 16.07,
+     "page_text": 16.07
+    },
+    "hues": {
+     "distinct": 2,
+     "neutral_share": 0.0,
+     "bins": [
+      0.164,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.161,
+      0.173,
+      0.161,
+      0.179,
+      0.0,
+      0.0,
+      0.161
+     ]
+    },
+    "empty": {
+     "empty_share": 0.642
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 1.92,
+     "centre": [
+      0.542,
+      0.279
+     ],
+     "to_thirds": 0.096,
+     "to_golden": 0.091,
+     "to_guide": 0.091
+    },
+    "balance": {
+     "left_right": 0.979,
+     "top_bottom": 0.998
+    },
+    "fingerprint": {
+     "shape": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.164,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.161,
+      0.173,
+      0.161,
+      0.179,
+      0.0,
+      0.0,
+      0.161
+     ],
+     "weight": [
+      0.0,
+      0.0833,
+      0.0958,
+      0.0,
+      0.0031,
+      0.1734,
+      0.1433,
+      0.0,
+      0.0,
+      0.1673,
+      0.1611,
+      0.0,
+      0.0,
+      0.0835,
+      0.0891,
+      0.0
+     ]
+    },
+    "marks": 222,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.763,
+     "with": "b1-bloom",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 84.0,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 15.0,
+      "focal": 13.9,
+      "balance": 14.8,
+      "repetition": 5.2
+     }
+    }
+   }
+  },
+  "u2-texture": {
+   "ask": "A dense texture field that fills the whole frame",
+   "sheet": "phase1-unseen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "flow",
+    "palette": "chalk",
+    "mood": "lively",
+    "seed": 61,
+    "density": 1.0,
+    "title": "Dense texture field"
+   },
+   "problems": [],
+   "svg_sha256": "d9645302d450d79639fd3a2a5889cc64698a35aae1ab751b8bab3fdc2f1d6c32",
+   "scores": {
+    "contrast": {
+     "layer_median": 2.32,
+     "layer_upper": 4.49,
+     "layer_faint_share": 0.283,
+     "text_min": 18.67,
+     "page_text": 18.67
+    },
+    "hues": {
+     "distinct": 4,
+     "neutral_share": 0.0,
+     "bins": [
+      0.163,
+      0.169,
+      0.0,
+      0.15,
+      0.0,
+      0.171,
+      0.157,
+      0.0,
+      0.191,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.211
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 2.22,
+     "centre": [
+      0.46,
+      0.519
+     ],
+     "to_thirds": 0.138,
+     "to_golden": 0.09,
+     "to_guide": 0.09
+    },
+    "balance": {
+     "left_right": 0.946,
+     "top_bottom": 0.946
+    },
+    "fingerprint": {
+     "shape": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     "hue": [
+      0.163,
+      0.169,
+      0.0,
+      0.15,
+      0.0,
+      0.171,
+      0.157,
+      0.0,
+      0.191,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0425,
+      0.0291,
+      0.033,
+      0.0776,
+      0.0572,
+      0.0672,
+      0.1128,
+      0.1074,
+      0.0968,
+      0.1306,
+      0.0581,
+      0.0399,
+      0.0337,
+      0.0701,
+      0.0284,
+      0.0157
+     ]
+    },
+    "marks": 120,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.82,
+     "with": "b2-flow",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 75.5,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 10.6,
+      "focal": 14.0,
+      "balance": 14.2,
+      "repetition": 1.8
+     }
+    }
+   }
+  },
+  "u3-glass": {
+   "ask": "A layered glass poster: translucent panes stacked over each other",
+   "sheet": "phase1-unseen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "waves",
+    "palette": "clear",
+    "mood": "lively",
+    "seed": 17,
+    "density": 0.9,
+    "title": "Layered glass"
+   },
+   "problems": [],
+   "svg_sha256": "0b8c5870f0046df5e4e2d1caff86d660ba4e31ef1694d6fe7c6b7fb0184fdf54",
+   "scores": {
+    "contrast": {
+     "layer_median": 1.22,
+     "layer_upper": 1.63,
+     "layer_faint_share": 0.535,
+     "text_min": 17.55,
+     "page_text": 17.55
+    },
+    "hues": {
+     "distinct": 2,
+     "neutral_share": 0.0,
+     "bins": [
+      0.089,
+      0.373,
+      0.0,
+      0.0,
+      0.0,
+      0.188,
+      0.35,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.194
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 2.1,
+     "centre": [
+      0.375,
+      0.762
+     ],
+     "to_thirds": 0.074,
+     "to_golden": 0.102,
+     "to_guide": 0.074
+    },
+    "balance": {
+     "left_right": 0.999,
+     "top_bottom": 0.443
+    },
+    "fingerprint": {
+     "shape": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.089,
+      0.373,
+      0.0,
+      0.0,
+      0.0,
+      0.188,
+      0.35,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0017,
+      0.0101,
+      0.0069,
+      0.0045,
+      0.0461,
+      0.0515,
+      0.0502,
+      0.0506,
+      0.0868,
+      0.0952,
+      0.0865,
+      0.0947,
+      0.1041,
+      0.104,
+      0.1036,
+      0.1035
+     ]
+    },
+    "marks": 9,
+    "not_seen": [],
+    "repeat": {
+     "closest": 0.758,
+     "with": "b3-waves",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 62.4,
+     "parts": {
+      "contrast": 6.3,
+      "hues": 15.0,
+      "empty": 9.7,
+      "focal": 15.1,
+      "balance": 10.8,
+      "repetition": 5.5
+     }
+    }
+   }
+  },
+  "u4-organic": {
+   "ask": "An irregular organic mass, grown rather than drawn",
+   "sheet": "phase1-unseen.json",
+   "maker": "fm",
+   "recipe": {
+    "items": [
+     {
+      "form": "fern",
+      "hue": "leaf"
+     },
+     {
+      "form": "cell",
+      "hue": "sky"
+     },
+     {
+      "form": "leaf",
+      "hue": "gold"
+     }
+    ],
+    "backdrop": "meadow",
+    "seed": 29,
+    "title": "Organic mass"
+   },
+   "problems": [],
+   "svg_sha256": "1e5c078cc5c46fded24777c27700435bbec1c35ca0b667aa6333c31951293312",
+   "scores": {
+    "contrast": {
+     "layer_median": 1.34,
+     "layer_upper": 1.35,
+     "layer_faint_share": 0.838,
+     "text_min": 16.83,
+     "page_text": 16.83
+    },
+    "hues": {
+     "distinct": 4,
+     "neutral_share": 0.098,
+     "bins": [
+      0.0,
+      0.198,
+      0.0,
+      0.392,
+      0.0,
+      0.0,
+      0.312,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.775
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 3.88,
+     "centre": [
+      0.51,
+      0.634
+     ],
+     "to_thirds": 0.113,
+     "to_golden": 0.077,
+     "to_guide": 0.077
+    },
+    "balance": {
+     "left_right": 0.815,
+     "top_bottom": 0.844
+    },
+    "fingerprint": {
+     "shape": [
+      0.0039,
+      0.0489,
+      0.0181,
+      0.0,
+      0.0,
+      0.4614,
+      0.4677,
+      0.0
+     ],
+     "hue": [
+      0.0,
+      0.198,
+      0.0,
+      0.392,
+      0.0,
+      0.0,
+      0.312,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0184,
+      0.0,
+      0.0,
+      0.0,
+      0.0772,
+      0.0523,
+      0.0357,
+      0.2383,
+      0.0355,
+      0.192,
+      0.255,
+      0.0487,
+      0.0,
+      0.032,
+      0.0151,
+      0.0
+     ]
+    },
+    "marks": 158,
+    "not_seen": [
+     "filter"
+    ],
+    "repeat": {
+     "closest": 0.534,
+     "with": "b6-forms",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 72.8,
+     "parts": {
+      "contrast": 1.8,
+      "hues": 15.0,
+      "empty": 13.8,
+      "focal": 14.9,
+      "balance": 12.4,
+      "repetition": 15.0
+     }
+    }
+   }
+  },
+  "u5-rhythm": {
+   "ask": "A rhythmic repeating pattern with a clear beat",
+   "sheet": "phase1-unseen.json",
+   "maker": "fm",
+   "recipe": {
+    "items": [
+     {
+      "form": "snowflake",
+      "hue": "pearl"
+     },
+     {
+      "form": "starfish",
+      "hue": "rose"
+     },
+     {
+      "form": "snowflake",
+      "hue": "pearl"
+     },
+     {
+      "form": "starfish",
+      "hue": "rose"
+     }
+    ],
+    "backdrop": "studio",
+    "seed": 13,
+    "title": "Rhythm"
+   },
+   "problems": [],
+   "svg_sha256": "6f21380c3b35dd0bcae9e4311a30858910a73a55ccc397323534dd5188b6a423",
+   "scores": {
+    "contrast": {
+     "layer_median": 6.35,
+     "layer_upper": 6.77,
+     "layer_faint_share": 0.062,
+     "text_min": 16.83,
+     "page_text": 16.83
+    },
+    "hues": {
+     "distinct": 3,
+     "neutral_share": 0.043,
+     "bins": [
+      0.0,
+      0.612,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.345
+     ]
+    },
+    "empty": {
+     "empty_share": 0.764
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 3.0,
+     "centre": [
+      0.15,
+      0.429
+     ],
+     "to_thirds": 0.146,
+     "to_golden": 0.168,
+     "to_guide": 0.146
+    },
+    "balance": {
+     "left_right": 0.945,
+     "top_bottom": 0.97
+    },
+    "fingerprint": {
+     "shape": [
+      0.0675,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.3431,
+      0.5894,
+      0.0
+     ],
+     "hue": [
+      0.0,
+      0.612,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.345
+     ],
+     "weight": [
+      0.0021,
+      0.0,
+      0.0,
+      0.0,
+      0.2679,
+      0.0085,
+      0.1991,
+      0.0075,
+      0.0918,
+      0.1503,
+      0.1126,
+      0.1444,
+      0.0,
+      0.0069,
+      0.0,
+      0.0089
+     ]
+    },
+    "marks": 210,
+    "not_seen": [
+     "filter"
+    ],
+    "repeat": {
+     "closest": 0.535,
+     "with": "b6-forms",
+     "is_repeat": false
+    },
+    "total": {
+     "points": 88.9,
+     "parts": {
+      "contrast": 20.0,
+      "hues": 15.0,
+      "empty": 14.3,
+      "focal": 10.3,
+      "balance": 14.4,
+      "repetition": 15.0
+     }
+    }
+   }
+  },
+  "u6-two-colour": {
+   "ask": "A high-contrast piece in exactly two colours",
+   "sheet": "phase1-unseen.json",
+   "maker": "gen",
+   "recipe": {
+    "piece": "orbits",
+    "palette": "print",
+    "mood": "calm",
+    "seed": 7,
+    "density": 0.4,
+    "title": "Two colours"
+   },
+   "problems": [],
+   "svg_sha256": "d69e99aed6dd00db2660897bf992d3cd5363d4c785c222af0cd2c0b3c833d37d",
+   "scores": {
+    "contrast": {
+     "layer_median": 1.38,
+     "layer_upper": 1.38,
+     "layer_faint_share": 0.966,
+     "text_min": 21.0,
+     "page_text": 21.0
+    },
+    "hues": {
+     "distinct": 1,
+     "neutral_share": 1.0,
+     "bins": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "empty": {
+     "empty_share": 0.639
+    },
+    "focal": {
+     "exists": true,
+     "prominence": 2.79,
+     "centre": [
+      0.533,
+      0.419
+     ],
+     "to_thirds": 0.112,
+     "to_golden": 0.066,
+     "to_guide": 0.066
+    },
+    "balance": {
+     "left_right": 0.994,
+     "top_bottom": 0.966
+    },
+    "fingerprint": {
+     "shape": [
+      0.0185,
+      0.0154,
+      0.9662,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "hue": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "weight": [
+      0.0,
+      0.013,
+      0.013,
+      0.0,
+      0.0404,
+      0.1894,
+      0.1868,
+      0.0404,
+      0.0639,
+      0.1832,
+      0.2035,
+      0.0404,
+      0.0,
+      0.013,
+      0.013,
+      0.0
+     ]
+    },
+    "marks": 13,
+    "not_seen": [
+     "filter"
+    ],
+    "repeat": {
+     "closest": 0.955,
+     "with": "b5-orbits",
+     "is_repeat": true
+    },
+    "total": {
+     "points": 55.2,
+     "parts": {
+      "contrast": 1.9,
+      "hues": 8.0,
+      "empty": 15.0,
+      "focal": 15.6,
+      "balance": 14.7,
+      "repetition": 0.0
+     }
+    }
+   }
+  }
+ },
+ "mean_points": 74.4
+}
