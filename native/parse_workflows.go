@@ -196,6 +196,8 @@ func (p *Parser) parseBudget() []Budget {
 		case p.accept("tool"):
 			p.expect("calls")
 			items = append(items, Budget{"tool_calls", amount})
+		case p.accept("tokens"):
+			items = append(items, Budget{"tokens", amount})
 		default:
 			p.expect("seconds")
 			items = append(items, Budget{"seconds", amount})

@@ -1,13 +1,15 @@
 FAIL  an answer of the wrong shape
-      line 27: Invalid structured model output: $.count: expected number, got str
+      line 32: Invalid structured model output: $.count: expected number, got str
 FAIL  an answer with a field the record does not have
-      line 33: Invalid structured model output: $: unknown properties ['extra']
+      line 38: Invalid structured model output: $: unknown properties ['extra']
 FAIL  a model with no answer left
-      line 38: Scripted model provider has no response left
+      line 43: Scripted model provider has no response left
 FAIL  a model answer that is never asked for
-      line 42: 1 answer(s) for 'writer' were never asked for. An `answers` line is for a model or tool that the test's workflow really calls. If the workflow calls no model, delete that `answers` line.
+      line 47: 1 answer(s) for 'writer' were never asked for. An `answers` line is for a model or tool that the test's workflow really calls. If the workflow calls no model, delete that `answers` line.
 FAIL  the model calls a workflow may make
-      line 50: model calls budget exceeds 1
+      line 55: model calls budget exceeds 1
 FAIL  every retry refused
-      line 56: Invalid structured model output: $: missing required property 'text'
-0 passed, 6 failed
+      line 61: Invalid structured model output: $: missing required property 'text'
+FAIL  a token budget needs the model to say what it used
+      line 67: The model did not say how many tokens it used, so the token budget cannot be kept
+0 passed, 7 failed

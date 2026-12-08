@@ -176,3 +176,26 @@ library check 10/10, ruff CI selection clean.
 
 Not verified: real lessons from Aryan's results, and whether --lessons raises
 any score. That needs a run with a new label (fresh2) compared with fresh1.
+
+## 2026-12-08 · Engine gaps 1: `budget N tokens` in the Go engine (patch 0011, after 0010)
+
+Changed: kosika-native now reads `budget N tokens` instead of refusing it with
+a parse error. Same range as the reference (1 to 100,000,000), same counting
+(the provider's reported usage, over the whole run; the answer that crosses
+the limit is the last one), same stop words and codes (`budget`,
+`usage_unknown`), `max_tokens` in the trace limits only when set. Usage is
+read from OpenAI-style `usage` (total, else prompt + completion) and from
+Ollama's prompt_eval_count + eval_count, as the reference does. KOSIKA.md no
+longer says Go refuses it. New conformance test in failing/models.kos (a
+scripted answer has no usage, so a token budget stops the run), hash baseline
+updated for that one file.
+
+Verified (Linux): Go unit tests (7 run cases on a fake server + exact words);
+same fake server, both engines: inside budget both finish, 60+60 both stop
+"token budget of 100 exceeded: 120 used" code budget, missing usage both stop
+usage_unknown, 70+40 split both "110 used"; conformance 154/154 Python and Go
+(the previous Go fails the new case: 153/154); agree 218/218; go test ./... ok;
+Go builds for WebAssembly and Windows; tests/test_token_budget.py and hash
+stability pass.
+
+Not verified: a real Ollama or Groq run with a token budget, and Windows CI.

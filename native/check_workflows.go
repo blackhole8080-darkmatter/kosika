@@ -184,7 +184,11 @@ func (c *checker) checkBudgets() {
 			if item.Kind == "seconds" {
 				ok = toFloat(item.Amount) > 0 && toFloat(item.Amount) <= 86_400
 			} else if whole, isWhole := item.Amount.(*big.Int); isWhole {
-				ok = whole.Sign() > 0 && whole.Cmp(big.NewInt(1_000_000)) <= 0
+				most := int64(1_000_000)
+				if item.Kind == "tokens" {
+					most = 100_000_000
+				}
+				ok = whole.Sign() > 0 && whole.Cmp(big.NewInt(most)) <= 0
 			}
 			if !ok {
 				checkFail("Workflow %s budget for %s is out of range, got %s", pyRepr(workflow.Name), label, pyNumber(item.Amount))

@@ -1107,8 +1107,9 @@ workflow main(ticket: Ticket) -> Routing {
   error, because a limit that cannot be counted is not a limit. Tokens are not
   money: Kosika does not price them. A run with no `tokens` budget never
   needs the usage. The count is kept in memory for the run; a run resumed from
-  a journal starts counting again. `kosika-native` does not read `tokens` yet:
-  it refuses a program that uses it.
+  a journal starts counting again. Both engines read the usage the same way:
+  an OpenAI-style `usage` (`total_tokens`, else `prompt_tokens` plus
+  `completion_tokens`) or Ollama's `prompt_eval_count` plus `eval_count`.
 - The budget of the workflow being run applies to the whole run, including
   every retry and every workflow it reaches through `call`. A called
   workflow's own budget is not applied.

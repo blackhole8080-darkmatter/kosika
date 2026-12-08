@@ -18,6 +18,11 @@ workflow twice(question: Question) -> Answer {
   second = use_model writer(text: question.text)
 }
 
+workflow counted(question: Question) -> Answer {
+  budget 500 tokens
+  answer = use_model writer(text: question.text)
+}
+
 workflow patient(question: Question) -> Answer {
   answer = use_model writer(text: question.text) retry 2
 }
@@ -55,4 +60,10 @@ test "every retry refused" {
   answers writer: [{text: "a"}, {text: "b"}, {count: 3}]
   r = patient({text: "q"})
   expect r.count == 3
+}
+
+test "a token budget needs the model to say what it used" {
+  answers writer: [{text: "x", count: 1}]
+  r = counted({text: "q"})
+  expect r.count == 1
 }
