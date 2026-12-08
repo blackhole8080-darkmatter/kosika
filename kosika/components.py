@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import re
@@ -433,10 +434,22 @@ def _run_bounded_process(
         try:
             stdin.write(request)
             stdin.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            # The component stopped reading: it may answer without needing the
+            # whole request. Its exit status and its answer decide the call,
+            # so a closed pipe alone is not an error.
+            pass
+        except OSError as exc:
+            # Windows reports a pipe the reader closed as EINVAL.
+            if getattr(exc, "errno", None) != errno.EINVAL:
+                writer_error = exc
         except BaseException as exc:  # pragma: no cover - defensive thread boundary
             writer_error = exc
         finally:
-            stdin.close()
+            try:
+                stdin.close()
+            except OSError:
+                pass
 
     reader = threading.Thread(
         target=read_stdout, name="kosika-component-stdout", daemon=True

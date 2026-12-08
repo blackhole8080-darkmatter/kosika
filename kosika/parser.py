@@ -74,6 +74,12 @@ from .thinking import GENERAL_INPUT, GENERAL_OUTPUT
 from .thinking import VERBS as THINKING_VERBS
 
 
+_ASSIGN_HINTS = {
+    ":": " A local variable starts with `let` or `var`: `var total = 0`, or with a type `let total: Number = 0`. `name: Type = value` is not Kosika.",
+    None: " To change a variable write `name = value`; to make a new one write `let name = value` or `var name = value`.",
+}
+
+
 class ParseError(ValueError):
     pass
 
@@ -194,13 +200,34 @@ class Parser:
             token = self.current
             hint = ""
             if value == "{" and token.value == "then":
-                hint = ". Kosika has no `then`: write `if condition { ... }` with braces"
+                hint = (
+                    ". Kosika has no `then`: write `if condition { ... }` with braces."
+                    " To pick between three values, put the ifs in a value:"
+                    " `let m = if x < lo { lo } else if x > hi { hi } else { x }`"
+                    " then `return {n: m}`"
+                )
             elif value == "return" and token.value == "}":
                 hint = (
                     ". A fn must end with a `return` line, not inside an if. Put"
                     " the if in a value: `let m = if a > b { a } else { b }`"
                     " then `return {n: m}`"
                 )
+            if hint:
+                pass
+            elif value == "," and token.value == "for":
+                hint = ". Kosika has no list comprehension. Loop instead: `var out: Number[] = []`, then `for v in xs { out = out.append(v * 2) }`. For a total use `xs.sum()`."
+            elif value == "," and token.value in ("=", "=>"):
+                hint = ". Arguments are written `name: value`, not `name = value`, and there are no `=>` functions."
+            elif value == "," and token.kind in ("IDENT", "NUMBER", "STRING"):
+                hint = ". Put a comma between the fields of a record value and between arguments: `{a: 1, b: 2}`."
+            elif value == ")" and token.value == ",":
+                hint = ". Parentheses hold one value: Kosika has no tuples and no comma lists. Chain methods instead: `a.min(b).min(c)`, `a.max(b)`."
+            elif value == "->" and token.value == ":":
+                hint = ". The result type goes after an arrow, not a colon: `fn name(x: Type) -> Type {`."
+            elif value == ":" and token.kind == "IDENT":
+                hint = ". Each field is written `name: Type`, for example `record Score { points: Number }`."
+            elif value == ":" and token.value == ",":
+                hint = ". Each parameter is written `name: Type`, for example `fn f(x: Num) -> Num {`."
             raise ParseError(
                 f"Expected {value!r} at {token.line}:{token.column}, got {token.value!r}{hint}"
             )
@@ -302,7 +329,8 @@ class Parser:
         if operator.value not in ("=", *_COMPOUND):
             raise ParseError(
                 f"Expected '=' at {operator.line}:{operator.column}, "
-                f"got {operator.value!r}"
+                f"got {operator.value!r}."
+                f"{_ASSIGN_HINTS.get(operator.value, _ASSIGN_HINTS[None])}"
             )
         value = self.expression()
         current: Expression = VariableExpr(target)
@@ -871,7 +899,8 @@ class Parser:
             else:
                 token = self.current
                 raise ParseError(
-                    f"Unexpected declaration {token.value!r} at {token.line}:{token.column}"
+                    f"Unexpected declaration {token.value!r} at {token.line}:{token.column}."
+                " Reply in Kosika only, no other language and no code fence label. The file starts with `record`, `fn`, `workflow` or `test`. The keyword is `record`, singular, one per record."
                 )
         program.functions.extend(self.record_methods)
         return program

@@ -179,6 +179,13 @@ func scripted(models map[string]*scriptedTool, program *Program) map[string]mode
 }
 
 func runTest(program *Program, test *TestDecl) TestResult {
+	// A test may draw a whole picture, so it gets the budget Studio gives a
+	// run, not the 10,000 a plain run starts with.
+	if maxFunctionCalls < testFunctionCalls {
+		before := maxFunctionCalls
+		maxFunctionCalls = testFunctionCalls
+		defer func() { maxFunctionCalls = before }()
+	}
 	machine := newMachine(program)
 	machine.testMemory = newMemoryStore("")
 	at := frame{newScope(nil), nil, 0}

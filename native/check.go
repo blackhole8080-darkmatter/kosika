@@ -343,7 +343,7 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 	case *Assign:
 		target, known := env.types[e.Target]
 		if !known {
-			checkFail("Step %s assigns to unknown variable %s", pyRepr(step), pyRepr(e.Target))
+			checkFail("Step %s assigns to unknown variable %s."+" Declare it first with `var total = 0`, then assign with `total = total + v`. Use `var`, not `let`, for a value that changes.", pyRepr(step), pyRepr(e.Target))
 		}
 		if !env.mutable[e.Target] {
 			checkFail("Step %s cannot assign to %s: declare it with 'var' to make it assignable", pyRepr(step), pyRepr(e.Target))
@@ -561,7 +561,11 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 					checkFail("Step %s: a function written as a value sees only its parameters, not %s from around it. Pass it in as a parameter, or write a named fn here, which may use %s", pyRepr(step), pyRepr(e.Name), pyRepr(e.Name))
 				}
 			}
-			checkFail("Step %s references unknown variable %s.%s", pyRepr(step), pyRepr(e.Name), didYouMean(e.Name, env.names()))
+			testHint := ""
+			if strings.HasPrefix(step, "test ") {
+				testHint = " In a test, run the workflow first and bind its result: `r = my_workflow({...})`, then `expect r.text == ...`. A name binds once, so write one test for each input"
+			}
+			checkFail("Step %s references unknown variable %s.%s%s", pyRepr(step), pyRepr(e.Name), didYouMean(e.Name, env.names()), testHint)
 		}
 		return t
 	case *BreakExpr, *ContinueExpr:
@@ -980,7 +984,7 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		for _, field := range e.Fields {
 			given := c.typeOf(field.Value, env, step, valueType)
 			if !assignable(given, valueType) {
-				checkFail("Step %s record field %s expects %s, got %s", pyRepr(step), pyRepr(field.Name), pyRepr(valueType), pyRepr(given))
+				checkFail("Step %s record field %s expects %s, got %s%s", pyRepr(step), pyRepr(field.Name), pyRepr(valueType), pyRepr(given), optionalHint(valueType, given))
 			}
 		}
 		return expected
@@ -1015,7 +1019,7 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		wanted, _ := fieldType(fields, field.Name)
 		given := c.typeOf(field.Value, env, step, wanted)
 		if !assignable(given, wanted) {
-			checkFail("Step %s record field %s expects %s, got %s", pyRepr(step), pyRepr(field.Name), pyRepr(wanted), pyRepr(given))
+			checkFail("Step %s record field %s expects %s, got %s%s", pyRepr(step), pyRepr(field.Name), pyRepr(wanted), pyRepr(given), optionalHint(wanted, given))
 		}
 	}
 	return expected
@@ -1108,7 +1112,7 @@ func (c *checker) binaryType(e *BinaryExpr, env *Env, step string) string {
 		if left == "Text" && (right == "Text" || right == "Number") && e.Op == "+" {
 			return "Text"
 		}
-		checkFail("Step %s operator %s expects Number operands, got %s and %s", pyRepr(step), pyRepr(e.Op), pyRepr(left), pyRepr(right))
+		checkFail("Step %s operator %s expects Number operands, got %s and %s%s", pyRepr(step), pyRepr(e.Op), pyRepr(left), pyRepr(right), optionalHint("Number", left, right))
 	case e.Op == "and" || e.Op == "or":
 		if left != "Bool" || right != "Bool" {
 			checkFail("Step %s operator %s expects Bool operands, got %s and %s", pyRepr(step), pyRepr(e.Op), pyRepr(left), pyRepr(right))
@@ -1538,7 +1542,40 @@ func ModuleProblem(program *Program, path string, visible map[string]bool) strin
 			break
 		}
 	}
+	for _, name := range hidden {
+		if name == "max" || name == "min" {
+			hint += " Kosika has no max or min function. Put an if in a value: `let m = if a > b { a } else { b }` gives the larger, and with `<` the smaller. Or use the method form: `a.max(b)`, `a.min(b)`, `x.clamp(lo, hi)`. Then `return {n: m}`."
+			break
+		}
+	}
+	for _, pair := range foreignNames {
+		for _, name := range hidden {
+			if name == pair[0] {
+				hint += pair[1]
+			}
+		}
+	}
 	return fmt.Sprintf("%s: unknown names, not declared here and not exported by an import (unavailable or private symbols %s).%s", path, pyList(hidden), hint)
+}
+
+func optionalHint(wanted string, given ...string) string {
+	if strings.HasSuffix(wanted, "?") {
+		return ""
+	}
+	for _, one := range given {
+		if one == wanted+"?" {
+			return " A Number? may be empty. Use `x.or(default: 0)` for a Number with a fallback, or `x.value()` when it must be there. `if`, `or` and `??` do not narrow it, and `list.first()` gives a Number?."
+		}
+	}
+	return ""
+}
+
+var foreignNames = [][2]string{
+	{"len", " Kosika has no len. Use `xs.length()`."},
+	{"str", " Kosika has no str. Use `x.to_text()` or f\"{x}\"."},
+	{"abs", " Kosika has no abs function. Use `x.abs()`."},
+	{"round", " Kosika has no round function. Use `x.round()`."},
+	{"sum", " Kosika has no sum. Add up in a loop: `var s = 0`, then `for v in xs { s = s + v }`."},
 }
 
 func newChecker(program *Program) *checker {

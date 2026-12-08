@@ -1,0 +1,155 @@
+# Claude changelog
+
+One entry per task: date, what changed, tests run with counts, what is untested.
+
+## 2026-12-08 · Task 1: stacked branches checked against studio
+
+Changed: nothing in the code. This entry only records the check.
+
+Found: the five branches `windows-fixes`, `token-budget`, `project-kit`,
+`tool-packs`, `fix-hints` are on GitHub but none has a pull request yet and
+none is in `studio` (studio head bc678de, PR #93). `windows-fixes` and
+`token-budget` each start from f796f4f; `tool-packs` contains `project-kit`,
+and `fix-hints` contains both. `windows-fixes` changes the same two
+conformance std expected files as PR #93 in the same way, so git merges it
+with no conflict.
+
+Verified (Linux, Python 3.13, Go 1.24, fresh clone of studio bc678de, each
+branch merged in order with `git merge --no-ff`, no conflicts at any step):
+
+| after merging   | pytest (-n 4)              |
+|-----------------|----------------------------|
+| windows-fixes   | 2601 passed, 0 failed      |
+| token-budget    | 2613 passed, 0 failed      |
+| project-kit     | 2619 passed, 0 failed      |
+| tool-packs      | 2625 passed, 0 failed      |
+| fix-hints (all) | 2629 passed, 71 skipped, 0 failed |
+
+With all five: `go test ./...` in native ok; `python -m kosika.conformance
+check` 154/154; `engine ./kosika-native` 154/154; `agree ./kosika-native`
+218/218 (20 known gaps, unchanged); kosika/std and native/std identical.
+
+Not verified: Windows (CI will run it on the pull requests); the
+general-hints, more-hints and test-budget patches (they are not on GitHub).
+Note: the `tokens` budget is Python only; kosika-native refuses it with a
+plain parse error ("Expected 'seconds' ... got 'tokens'"), as KOSIKA.md says.
+
+## 2026-12-08 · Task 2: Brain suite green in both engines
+
+Changed (patch 0002, goes after the five branches, i.e. after fix-hints):
+- `kosika test` gives each test, and any workflow a test runs, 200,000
+  function calls instead of a run's 10,000. Python: `TEST_FUNCTION_CALLS` in
+  kosika/testing.py. Go: `testFunctionCalls` in native/eval.go, set in
+  native/tests.go. A run keeps its default of 10,000.
+- One stale expectation in std/designs.kos (both copies): the canvas line
+  look is `ln_default()` (white, the chalkboard default since #57), not
+  `auto`.
+- New tests/test_test_budget.py (4 tests: the number, Python, Go, a run
+  still stops at 10,000).
+- tests/hash_baseline.json: new hashes for the three programs whose test
+  blocks changed (std brain, std designs, examples/apps/chat/chat_service).
+
+Before (studio plus the five branches): `kosika test std/designs.kos
+--with-imports` 249 passed, 3 failed in Python; brain.kos 260 passed,
+3 failed in both engines (the same three designs tests).
+
+Verified after (Linux, `kosika test FILE --with-imports`, Python and Go):
+
+| std file   | Python             | Go                 |
+|------------|--------------------|--------------------|
+| brain      | 263 passed, 0 failed | 263 passed, 0 failed |
+| brain_core | 23 passed, 0 failed  | 23 passed, 0 failed  |
+| brain_net  | 88 passed, 0 failed  | 88 passed, 0 failed  |
+| brain_view | 84 passed, 0 failed  | 84 passed, 0 failed  |
+| designs    | 252 passed, 0 failed | 252 passed, 0 failed |
+
+Full pytest: 2636 passed, 68 skipped, 0 failed. go test ok. Conformance
+154/154 in both engines, agree 218/218 (20 known gaps). std folders identical.
+
+Not verified: Windows. Outcome: Aryan's own kosika-test-budget change (in
+kosika-lf, same 200,000 number) is the one kept; patch 0002 is not used.
+It also needs tests/hash_baseline.json updated for std brain, std designs
+and examples/apps/chat/chat_service.kos, or test_hash_stability fails.
+Live model through brain-think, recall by meaning, ratings and the Studio
+Brain page in a browser are still untested (no model here).
+
+## 2026-12-08 · Task 3a: example library mode in the scoreboard (not measured yet)
+
+Changed (patch 0004, goes on the scoreboard.py Aryan sent on Dec 8):
+- `library build` saves the reference programs of training tasks 1 to 10 into
+  scoreboard-library/, each with its task text, only if it checks and passes
+  its own test. Held-out tasks 11 to 20 and fresh tasks 21 to 30 are never
+  put in.
+- Before writing, the model is shown the 3 library programs whose task text
+  is closest (word overlap plus six plain idea groups such as pick largest or
+  smallest, sum, count, multiply). A task never sees its own program.
+- `--library` adds two modes to a run: +library (notes plus examples, 1 try,
+  compare with +notes) and +libfix (skeleton plus examples with up to 4
+  repairs; its first try is +libskel). Without the flag nothing changes.
+
+Verified (Linux, Python 3.13, studio 5c49503 plus Aryan's kosika-lf diff):
+- `library build`: 10 of 10 saved. `library check`: 10 of 10 ok. The same
+  10 programs pass `kosika-native test` too.
+- `selftest`: 10 of 10 (main), 10 of 10 (heldout).
+- `fake-reference --library --runs 1 --tasks 1-3`: every mode 3/3 (this only
+  proves the wiring; the fake model always answers correctly).
+- Full pytest with Aryan's diff applied: 2644 passed, 1 failed
+  (test_hash_stability: the designs test change needs the baseline update
+  noted above). The scoreboard itself has no pytest.
+
+Not verified: any real model run. The idea groups were written after reading
+the wording of tasks 1 to 20, so only tasks 21 to 30 are a fair test. Task
+retrieval quality is judged by eye from `library show`.
+
+## 2026-12-08 · Task 3b: fresh tasks 21 to 30 (patch 0006, after 0004)
+
+Changed: `--set fresh` runs ten new tasks written by Claude after held2 and
+after the library, without looking at any model failure (average, distance,
+odd or even, spread, count a target, double each with a list result, in
+range, capital letters, sum of positives, last value).
+
+Verified: `selftest --set fresh` 10 of 10 (each reference passes its hidden
+tests, each stub fails them). 0004 then 0006 apply cleanly to the
+scoreboard.py Aryan sent and give the tested file.
+
+Not verified: no real model run yet. Task wording was checked against the
+hidden tests by hand only.
+
+## 2026-12-08 · Task 6: test noise (patches 0007 and 0008)
+
+0007 (after Aryan's kosika-lf hint and test-budget change): tests/hash_baseline.json
+gets new hashes for std brain, std designs and examples/apps/chat/chat_service.kos,
+whose payload moved with the designs test edit. test_hash_stability,
+test_fix_hints and test_code_checks: 38 passed.
+
+0008 (on studio; also applies on the kosika-lf state): the flaky component test.
+Cause: a component that answers without reading its whole request made the
+writer thread hit a broken pipe, and the call failed as component/protocol.
+It only happened when the writer lost the race, so under heavy parallel load.
+Now a closed pipe on write is not an error; the exit status and the answer
+decide. New test with a 500 kB request to a component that never reads:
+1 failed before the fix, 13 of 13 pass after; 3 parallel runs of the three
+component test files 39 of 39 each; full pytest 2634 passed, 0 failed.
+
+The stale conformance std file was already fixed by PR #93 / #94.
+
+Not verified: Windows (the EINVAL branch is there for Windows pipes but was
+not run on Windows here).
+
+## 2026-12-08 · Task 4: self-growing library (patch 0009, after 0006)
+
+Changed: `--grow` saves every program that passes its hidden tests into
+scoreboard-library/grown/SET-TASK-HASH.kos with its task text, and appends an
+episode line (set, task, model, mode, label) to grown/episodes.jsonl. Free and
+local, no model. A grown program is never offered while its own set is being
+measured. Off by default.
+
+Verified (fake model, Linux): `fake-reference --set fresh --grow --tasks 1-2`
+saved 2 programs and 2 episodes; `library show 1 --set fresh` does not list
+them; `library show 1` (main set) lists fresh-average for the add task;
+`library check` 12 of 12; 0004, 0006, 0009 apply in order to Aryan's
+scoreboard.py and give the tested file.
+
+Not verified: growth with a real model, and whether grown programs raise any
+score. Not yet wired into the Kosika Brain (std brain); the episodes file is
+plain JSON lines for now.

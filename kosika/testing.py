@@ -57,6 +57,10 @@ from .sugar import resolve_unnamed
 
 _COMPARISONS = ("==", "!=", "<", "<=", ">", ">=")
 
+#: A test may draw a whole picture, so it gets the budget Studio gives a run
+#: (brain_page.py), not the 10,000 a plain run starts with.
+TEST_FUNCTION_CALLS = 200_000
+
 
 @dataclass(frozen=True)
 class TestResult:
@@ -241,7 +245,7 @@ def _run_one(
     tools an eval may also use, where it scripts no answers for them."""
 
     _check_one(program, test)
-    registry = _FunctionRegistry(program.functions, ExecutionControl(ExecutionLimits()))
+    registry = _FunctionRegistry(program.functions, ExecutionControl(ExecutionLimits(max_function_calls=TEST_FUNCTION_CALLS)))
     values: dict[str, Any] = {}
 
     def evaluate(expression: Any, scope: dict[str, Any] | None = None) -> Any:
@@ -317,6 +321,7 @@ def _run_one(
                 None,
                 inputs={name: evaluate(value) for name, value in arguments.items()},
                 model_bindings=providers,
+                limits=ExecutionLimits(max_function_calls=TEST_FUNCTION_CALLS),
                 # Each test starts with empty memories of its own, kept only
                 # for the test, so tests never read or write a real store.
                 tool_bindings={**memory_tools, **(live_tools or {}), **tools},

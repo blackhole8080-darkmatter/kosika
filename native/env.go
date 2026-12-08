@@ -143,7 +143,7 @@ func readEnvironments(path string) (found map[string]*environment, problem strin
 	tokens, lexErr := Lex(string(raw))
 	if lexErr != nil {
 		if stopped, ok := lexErr.(*LexError); ok {
-			return nil, fmt.Sprintf("%s: Unexpected character at %d:%d: %s", path, stopped.Line, stopped.Column, pyRepr(stopped.Excerpt))
+			return nil, fmt.Sprintf("%s: Unexpected character at %d:%d: %s.%s", path, stopped.Line, stopped.Column, pyRepr(stopped.Excerpt), characterHints[firstRune(stopped.Excerpt)])
 		}
 		return nil, fmt.Sprintf("%s: %v", path, lexErr)
 	}

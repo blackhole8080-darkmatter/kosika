@@ -498,6 +498,9 @@ func resolveMethod(receiverType, name string) (methodType, string) {
 	if strings.HasSuffix(receiverType, "?") {
 		hint += " The value may be absent, so reach its own methods through .or(default: ...) or .value() first."
 	}
+	if foreignMethods[strings.ToLower(name)] {
+		hint += " To turn a Number into Text use `x.to_text()` or write f\"{x}\". A list length is `xs.length()`."
+	}
 	return methodType{}, fmt.Sprintf("%s has no method %s; available: %s.%s", pyRepr(receiverType), pyRepr(name), strings.Join(available, ", "), hint)
 }
 
@@ -554,3 +557,5 @@ func pyJSONString(text string) string {
 	out.WriteByte('"')
 	return out.String()
 }
+
+var foreignMethods = map[string]bool{"tostring": true, "to_string": true, "tostr": true, "str": true, "text": true, "totext": true, "len": true, "size": true, "count": true, "tonumber": true, "parseint": true}

@@ -29,8 +29,25 @@ type LexError struct {
 	Excerpt      string
 }
 
+var characterHints = map[string]string{
+	"'": " Text is written in double quotes: \"like this\".",
+	";": " Kosika has no semicolons. One statement per line.",
+	"#": " A comment starts with //, not #.",
+	"!": " Write `not x` for no, and `a != b` for not equal.",
+	"&": " Write `and`, not &&.",
+	"|": " Write `or`, not ||.",
+	"`": " Kosika has no backtick text. Write f\"...{x}...\" for a template.",
+}
+
 func (e *LexError) Error() string {
-	return fmt.Sprintf("Unexpected character at %d:%d: %s", e.Line, e.Column, pyRepr(e.Excerpt))
+	return fmt.Sprintf("Unexpected character at %d:%d: %s.%s", e.Line, e.Column, pyRepr(e.Excerpt), characterHints[firstRune(e.Excerpt)])
+}
+
+func firstRune(s string) string {
+	for _, r := range s {
+		return string(r)
+	}
+	return ""
 }
 
 func isDigit(r rune) bool  { return r >= '0' && r <= '9' }
