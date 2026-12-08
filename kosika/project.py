@@ -191,9 +191,88 @@ def init_project(folder: str | Path = ".", *, force: bool = False) -> Started:
 
 
 AGENT_GUIDE_FILE = "AGENTS.md"
+TOOLS_FILE = "tools.kos"
+
+#: The tool pack an agent can be given: declarations only. A tool that looks
+#: needs the folder granted. A tool that writes is `access: execute`, so every
+#: workflow that uses it must say `require approval`, and each call waits for
+#: a yes. Checking a program reaches nothing, so it needs no grant.
+TOOLS_PACK = """// Tool pack for an AI agent. Import it with: import "tools.kos"
+// It only declares tools. Whoever runs the program grants the folder, and
+// every tool that writes asks for a yes first.
+
+record PackPath { path: Text }
+record PackText { text: Text }
+record PackNames { names: Text[] }
+record PackSearch { path: Text query: Text }
+record PackMatches { matches: Text[] }
+record PackCode { source: Text }
+record PackChecked { ok: Bool problem: Text tests: Number passed: Number }
+record PackFile { path: Text text: Text }
+record PackSaved { bytes: Number }
+
+// Look (no approval, needs the folder granted).
+tool list_files {
+  source system "files"
+  operation: "list"
+  access: observe
+  input: PackPath
+  output: PackNames
+}
+
+tool read_file {
+  source system "files"
+  operation: "read"
+  access: observe
+  input: PackPath
+  output: PackText
+}
+
+tool search_files {
+  source system "files"
+  operation: "search"
+  access: observe
+  input: PackSearch
+  output: PackMatches
+}
+
+// Check a Kosika program given as text and run its tests. Reaches nothing.
+tool check_program {
+  source system "kosika"
+  operation: "check"
+  access: observe
+  input: PackCode
+  output: PackChecked
+}
+
+// Change (each call asks a person first).
+tool create_file {
+  source system "files"
+  operation: "create"
+  access: execute
+  input: PackFile
+  output: PackSaved
+}
+
+tool write_file {
+  source system "files"
+  operation: "write"
+  access: execute
+  input: PackFile
+  output: PackSaved
+}
+
+export [
+  PackPath, PackText, PackNames, PackSearch, PackMatches, PackCode,
+  PackChecked, PackFile, PackSaved,
+  list_files, read_file, search_files, check_program, create_file, write_file
+]
+"""
 
 
-def agent_guide_text(name: str, entry: str, workflow: str) -> str:
+def agent_guide_text(
+    name: str, entry: str, workflow: str, *, tools: bool = False
+) -> str:
     """The note an AI agent reads first when it is handed this folder.
 
     It says what the folder is, the commands that check its work, and the
@@ -201,6 +280,21 @@ def agent_guide_text(name: str, entry: str, workflow: str) -> str:
     runs the commands.
     """
 
+    pack = ""
+    if tools:
+        pack = f"""
+## The tool pack
+
+`{TOOLS_FILE}` declares tools you may be given. Import it with
+`import "{TOOLS_FILE}"` and list the ones you need in an agent's `can`.
+
+- Look, no approval: `list_files`, `read_file`, `search_files`.
+- Check a program given as text and run its tests: `check_program`. It
+  reaches nothing.
+- Change, each call waits for a person to say yes: `create_file` (refuses to
+  overwrite) and `write_file`. A workflow that uses them says `require approval`.
+  Prefer `create_file`.
+"""
     return f"""# {name}: notes for an AI agent
 
 This folder is a Kosika project. `{PROJECT_FILE}` names the program to start
@@ -236,10 +330,10 @@ language the program is written in. Read `{entry}` before you change anything.
   grants to get past an error: tell the person what the program needs and ask.
 - A run that needs approval waits for a person. Do not answer it yourself.
 - Do not claim something passes that you did not run.
-"""
+{pack}"""
 
 
-def write_agent_guide(started: "Started") -> Path:
+def write_agent_guide(started: "Started", *, tools: bool = False) -> Path:
     """Write the agent note beside the project file, unless one is there."""
 
     path = started.folder / AGENT_GUIDE_FILE
@@ -250,10 +344,21 @@ def write_agent_guide(started: "Started") -> Path:
             started.project.name,
             started.project.entry,
             started.workflow,
+            tools=tools,
         ),
         encoding="utf-8",
         newline="\n",
     )
+    return path
+
+
+def write_tools_pack(started: "Started") -> Path:
+    """Write the tool pack beside the project file, unless one is there."""
+
+    path = started.folder / TOOLS_FILE
+    if path.exists():
+        raise ProjectError(f"{path} is already here")
+    path.write_text(TOOLS_PACK, encoding="utf-8", newline="\n")
     return path
 
 
