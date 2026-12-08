@@ -53,3 +53,10 @@ Does the default line style keep what a diagram says? Measures only.
 
 - Chalk lines now come from `std/designs_chalk.kos`: curved links, link words beside the curve, sentences under the picture.
 - `chalk-after.json`: AFTER, Python engine (Go gives the same 20 of 20). All 74.4 -> 82.3, passing 0 -> 6 of 20.
+
+## Chalkboard C2: rows and lanes
+
+    py -3.12 tools/chalk-fidelity.py --label c2-after
+
+- Layers, timeline, sequence and compare are drawn in their own chalk form, and the checker judges these four by their geometry, not only by name.
+- `chalk-c2-after.json`: all 82.3 -> 88.8, passing 6 -> 11 of 20 (Go gives the same 20 of 20).

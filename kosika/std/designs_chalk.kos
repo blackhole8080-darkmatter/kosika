@@ -30,15 +30,34 @@ record LcLink { from: Text to: Text label: Text pts: Number[] at: Number[] back:
 
 // ---------------------------------------------------------------- figure
 
+// The form a structure is drawn in: flow, loop or tree (C1), or one of the
+// rows and lanes forms (C2): layers, timeline, sequence, compare.
 fn lc_shape(s: Structure) -> Text {
+  if s.shape == "compare" and lc_is_compare(s) { return "compare" }
   if s.parts.length() > 1 and not (for p in s.parts where not p.parent.is_empty() { p }).is_empty() { return "tree" }
+  if ["layers", "timeline", "sequence"].contains(s.shape) and not s.parts.is_empty() { return s.shape }
   return if ["cycle", "orbit", "hub", "loop"].contains(s.shape) { "loop" } else { "flow" }
+}
+
+// Two or more things side by side, each with its own rows under it (a
+// part under a part under a thing is not a comparison any more).
+fn lc_is_compare(s: Structure) -> Bool {
+  let tops = for p in s.parts where p.parent.is_empty() { p.id }
+  if tops.length() < 2 { return false }
+  return (for p in s.parts where not p.parent.is_empty() and not tops.contains(p.parent) { p }).is_empty()
+}
+
+// The line style knows only flow, loop and tree, so a figure keeps the
+// nearest of those; the chalk form is drawn here.
+fn lc_base(form: Text) -> Text {
+  if ["loop", "tree"].contains(form) { return form }
+  return if form == "compare" { "tree" } else { "flow" }
 }
 
 fn lc_figure(s: Structure) -> LnFigure {
   let nodes = for p in s.parts { ln_part(p.id, p.label, p.note, p.parent) }
   let edges = for l in s.links { ln_to(l.from, l.to, l.label) }
-  let f = ln_figure(s.title, lc_shape(s), nodes, edges, "")
+  let f = ln_figure(s.title, lc_base(lc_shape(s)), nodes, edges, "")
   return {..f, kicker: "Kosika Designs", sub: if s.summary.length() > 90 { s.summary.take(87) + "..." } else { s.summary }}
 }
 
@@ -314,6 +333,8 @@ fn lc_lowest(links: LcLink[], low: Number) -> Number {
 }
 
 fn lc_svg(s: Structure, k: LnLook) -> Text {
+  let form = lc_shape(s)
+  if lc_row_forms().contains(form) { return lc_rows_svg(s, k, form) }
   let f = lc_figure(s)
   let sketch = s.parts.is_empty() and not s.marks.is_empty()
   let laid = ln_lay(f)
@@ -335,6 +356,205 @@ fn lc_svg(s: Structure, k: LnLook) -> Text {
   let drawn = (for l in links { lc_link_svg(k, f, l) }).join("")
   let nodes = (for i in 0 until f.nodes.length() { ln_node(k, f, f.nodes[i], boxes[i]) }).join("")
   return ln_open(k, wide, h, f.title) + ln_head(k, f.kicker, f.title, f.sub) + joints + drawn + marks + nodes + lc_sentences(k, s, bottom + 10) + ln_key(k, f, wide - 236, 60) + "</svg>"
+}
+
+// ---------------------------------------------------------------- rows and lanes (C2)
+//
+//   layers     bands of one width stacked top to bottom, the first on top;
+//              links run as bows down the right-hand margin
+//   timeline   a time axis with a tick per part in order, the time over the
+//              tick and the part's box hanging under it
+//   sequence   the parts in a row, a dashed lifeline down from each, and
+//              each link a level message from lifeline to lifeline, in
+//              order down the page; an answer to an earlier message is dashed
+//   compare    the things compared side by side, their rows under them,
+//              the aspects written at the left of each row
+
+fn lc_row_forms() -> Text[] { return ["layers", "timeline", "sequence", "compare"] }
+
+// A straight link as a curve's four points, so it is drawn and measured
+// like every other link.
+fn lc_straight(x0: Number, y0: Number, x3: Number, y3: Number) -> Number[] {
+  return [x0, y0, x0 + (x3 - x0) / 3, y0 + (y3 - y0) / 3, x0 + (x3 - x0) * 2 / 3, y0 + (y3 - y0) * 2 / 3, x3, y3]
+}
+
+fn lc_widest(f: LnFigure) -> Number { return lc_most(for n in f.nodes { ln_node_w(n) }) }
+
+fn lc_lay_layers(f: LnFigure) -> LnLaid {
+  let band = (lc_widest(f) + 160).max(480)
+  let links = if f.edges.is_empty() { 0 } else { 120 + f.edges.length() * 22 }
+  let w = (band + 224 + links).max(760)
+  let cx = 112 + band / 2
+  var y = 226
+  var boxes: LnBox[] = []
+  for n in f.nodes {
+    let h = ln_node_h(n)
+    boxes = boxes.append({x: cx, y: y + h / 2, w: band, h: h})
+    y = y + h + 16
+  }
+  return {boxes: boxes, w: w, h: y + 80, low: y + 14}
+}
+
+fn lc_axis_y() -> Number { return 236 }
+
+fn lc_lay_timeline(f: LnFigure) -> LnLaid {
+  let n = f.nodes.length().max(1)
+  let step = (lc_widest(f) + 36).max(150)
+  let w = (n * step + 160).max(760)
+  let left = (w - n * step) / 2 + step / 2
+  let top = lc_axis_y() + 52
+  let boxes: LnBox[] = for i in 0 until f.nodes.length() { {x: left + i * step, y: top + 26, w: ln_node_w({..f.nodes[i], note: ""}), h: 52} }
+  return {boxes: boxes, w: w, h: top + 140, low: top + 52 + 14}
+}
+
+// Messages, top to bottom: the y of each, and where the lifelines end.
+fn lc_message_ys(s: Structure, first: Number) -> Number[] {
+  var y = first
+  var out: Number[] = []
+  for l in s.links {
+    out = out.append(y)
+    let more = if l.from == l.to { 80 } else { 56 }
+    y = y + more
+  }
+  return out.append(y)
+}
+
+fn lc_lay_sequence(f: LnFigure, s: Structure) -> LnLaid {
+  let n = f.nodes.length().max(1)
+  let said = lc_most(for l in s.links { lc_label_w(l.label) })
+  let step = (lc_widest(f) + 60).max(said + 48).max(170)
+  let w = (n * step + 160).max(760)
+  let left = (w - n * step) / 2 + step / 2
+  let h = lc_most(for x in f.nodes { ln_node_h(x) })
+  let boxes: LnBox[] = for i in 0 until f.nodes.length() { {x: left + i * step, y: 220 + h / 2, w: ln_node_w(f.nodes[i]), h: ln_node_h(f.nodes[i])} }
+  let ys = lc_message_ys(s, 220 + h + 56)
+  let end = ys[ys.length() - 1]
+  return {boxes: boxes, w: w, h: end + 80, low: end}
+}
+
+fn lc_tops(s: Structure) -> Part[] { return for p in s.parts where p.parent.is_empty() { p } }
+
+fn lc_kids(s: Structure, id: Text) -> Part[] { return for p in s.parts where p.parent == id { p } }
+
+fn lc_aspect_w(s: Structure) -> Number { return if s.aspects.is_empty() { 0 } else { lc_most(for a in s.aspects { a.length() * 14 * 0.56 }) + 40 } }
+
+fn lc_row_gap(f: LnFigure) -> Number { return lc_most(for n in f.nodes { ln_node_h(n) }) + 30 }
+
+fn lc_lay_compare(f: LnFigure, s: Structure) -> LnLaid {
+  let tops = lc_tops(s)
+  let col = lc_widest(f) + 56
+  let left = 56 + lc_aspect_w(s)
+  let w = (left + tops.length() * col + 56).max(760)
+  let x0 = left + (w - 56 - left - tops.length() * col) / 2 + col / 2
+  let gap = lc_row_gap(f)
+  let rows = lc_most(for t in tops { lc_kids(s, t.id).length() })
+  var boxes: LnBox[] = []
+  for n in f.nodes {
+    let p = s.parts[ln_find(f, n.id)]
+    let j = (for t in tops { t.id }).index_of(if p.parent.is_empty() { p.id } else { p.parent }).or(0)
+    let i = if p.parent.is_empty() { -1 } else { (for c in lc_kids(s, p.parent) { c.id }).index_of(p.id).or(0) }
+    boxes = boxes.append({x: x0 + j * col, y: 250 + (i + 1) * gap, w: col - 40, h: ln_node_h(n)})
+  }
+  let low = 250 + rows * gap + gap / 2
+  return {boxes: boxes, w: w, h: low + 80, low: low}
+}
+
+fn lc_lay_rows(f: LnFigure, s: Structure, form: Text) -> LnLaid {
+  if form == "layers" { return lc_lay_layers(f) }
+  if form == "timeline" { return lc_lay_timeline(f) }
+  if form == "sequence" { return lc_lay_sequence(f, s) }
+  return lc_lay_compare(f, s)
+}
+
+// What each form draws under its boxes: the axis and ticks, the lifelines,
+// the rows and aspects.
+fn lc_rows_under(k: LnLook, f: LnFigure, s: Structure, form: Text, laid: LnLaid) -> Text {
+  let bs = laid.boxes
+  if form == "timeline" and not bs.is_empty() {
+    let ay = lc_axis_y()
+    let x0 = bs[0].x - 70
+    let x1 = bs[bs.length() - 1].x + 70
+    let axis = ln_line(x0, ay, x1, ay, k.ink, 1.3, false, ln_arrow(k, "line"))
+    let ticks = (for i in 0 until bs.length() {
+      let b = bs[i]
+      let when = f.nodes[i].note
+      let words = if when.is_empty() { "" } else { ln_text(b.x, ay - 16, 13, k.dim, ln_mono(), "middle", "", when) }
+      "<circle cx=\"" + ln_n(b.x) + "\" cy=\"" + ln_n(ay) + "\" r=\"4\" fill=\"" + k.ink + "\"/>" + ln_line(b.x, ay + 6, b.x, b.y - b.h / 2 - 2, k.dim, 1, false, "") + words
+    }).join("")
+    return "<g data-part=\"axis\">" + axis + ticks + "</g>"
+  }
+  if form == "sequence" {
+    return "<g data-part=\"lifelines\">" + (for b in bs { ln_line(b.x, b.y + b.h / 2 + 2, b.x, laid.low, k.dim, 1, true, "") }).join("") + "</g>"
+  }
+  if form == "compare" {
+    let tops = lc_tops(s)
+    let gap = lc_row_gap(f)
+    let rows = lc_most(for t in tops { lc_kids(s, t.id).length() })
+    let head_line = ln_line(56, 250 + gap / 2, laid.w - 56, 250 + gap / 2, k.faint, 1, false, "")
+    let rules = (for i in 1 until rows { ln_line(56, 250 + i * gap + gap / 2, laid.w - 56, 250 + i * gap + gap / 2, k.faint, 1, false, "") }).join("")
+    let aspects = (for i in 0 until s.aspects.length().min(rows) { ln_text(56, 250 + (i + 1) * gap + 5, 14, k.dim, ln_sans(), "start", "", s.aspects[i]) }).join("")
+    let first = bs[ln_find(f, tops[0].id)]
+    let vs = if tops.length() == 2 { ln_text((first.x + bs[ln_find(f, tops[1].id)].x) / 2, 256, 17, k.dim, ln_serif(), "middle", " font-style=\"italic\"", "vs") } else { "" }
+    return "<g data-part=\"rows\">" + head_line + rules + aspects + vs + "</g>"
+  }
+  return ""
+}
+
+// Down the right-hand margin from one layer to another, out to x.
+fn lc_margin(a: LnBox, b: LnBox, x: Number) -> Number[] { return [a.x + a.w / 2 + 4, a.y, x, a.y, x, b.y, b.x + b.w / 2 + 8, b.y] }
+
+// The links of a row form, drawn and placed like any other link.
+fn lc_rows_links(f: LnFigure, s: Structure, form: Text, laid: LnLaid) -> LcLink[] {
+  let bs = laid.boxes
+  var placed: Number[][] = for b in bs { [b.x - b.w / 2 - 4, b.y - b.h / 2 - 4, b.x + b.w / 2 + 4, b.y + b.h / 2 + 4] }
+  var out: LcLink[] = []
+  if form == "sequence" {
+    let h = lc_most(for x in f.nodes { ln_node_h(x) })
+    let ys = lc_message_ys(s, 220 + h + 56)
+    for k in 0 until s.links.length() {
+      let l = s.links[k]
+      let ia = ln_find(f, l.from)
+      let ib = ln_find(f, l.to)
+      if ia >= 0 and ib >= 0 {
+        let a = bs[ia]
+        let b = bs[ib]
+        let y = ys[k]
+        let answer = not (for j in 0 until k where s.links[j].from == l.to and s.links[j].to == l.from { j }).is_empty()
+        let pts = if ia == ib { [a.x, y, a.x + 70, y, a.x + 70, y + 30, a.x + 3, y + 30] } else { lc_straight(a.x, y, if b.x > a.x { b.x - 2 } else { b.x + 2 }, y) }
+        let at = if ia == ib { [a.x + 78 + lc_label_w(l.label) / 2, y + 19] } else { [(a.x + b.x) / 2, y - 9] }
+        out = out.append({from: l.from, to: l.to, label: l.label, pts: pts, at: at, back: answer})
+      }
+    }
+    return out
+  }
+  for k in 0 until f.edges.length() {
+    let e = f.edges[k]
+    let ia = ln_find(f, e.from)
+    let ib = ln_find(f, e.to)
+    if ia >= 0 and ib >= 0 and ia != ib {
+      let a = bs[ia]
+      let b = bs[ib]
+      let pts = if form == "layers" { lc_margin(a, b, a.x + a.w / 2 + 40 + k * 22) } else if form == "timeline" { lc_arc(a, b, false, laid.low + 24 + k * 26) } else { lc_bow(a, b, 18) }
+      let at = lc_label_spot(pts, e.label, placed)
+      if not e.label.is_empty() { placed = placed.append(lc_label_rect(at, e.label)) }
+      out = out.append({from: e.from, to: e.to, label: e.label, pts: pts, at: at, back: b.x < a.x and form == "timeline"})
+    }
+  }
+  return out
+}
+
+fn lc_rows_svg(s: Structure, k: LnLook, form: Text) -> Text {
+  let f = lc_figure(s)
+  let laid = lc_lay_rows(f, s, form)
+  let links = lc_rows_links(f, s, form, laid)
+  let bottom = lc_lowest(links, laid.low) + 30
+  let wide = lc_most(for st in s.steps { lc_sentence_w(st.text) }).max(laid.w)
+  let h = bottom + lc_sentences_h(s) + 30
+  let under = lc_rows_under(k, f, s, form, laid)
+  let drawn = (for l in links { lc_link_svg(k, f, l) }).join("")
+  // a timeline writes each part's time at its tick, not in its box
+  let nodes = (for i in 0 until f.nodes.length() { ln_node(k, f, if form == "timeline" { {..f.nodes[i], note: ""} } else { f.nodes[i] }, laid.boxes[i]) }).join("")
+  return ln_open(k, wide, h, f.title) + ln_head(k, f.kicker, f.title, f.sub) + under + drawn + nodes + lc_sentences(k, s, bottom + 10) + ln_key(k, f, wide - 236, 60) + "</svg>"
 }
 
 // A whole page, like ln_page: "" is the chalkboard, "auto" follows the
@@ -395,4 +615,61 @@ test "a sketch draws its marks" {
   expect svg.contains("data-mark=\"cell\"")
   expect svg.contains(">Cell</text>")
   expect lc_smooth([0, 0, 50, 50, 100, 0], false, 0, 0, 100, 100).starts_with("M0,0 C")
+}
+
+fn lc_t_rows(shape: Text) -> Structure {
+  return {..lc_t_flow(), shape: shape, links: [], parts: [
+    {id: "a", label: "Alpha", note: "1990", parent: ""}, {id: "b", label: "Beta", note: "1994", parent: ""}, {id: "c", label: "Gamma", note: "", parent: ""}
+  ]}
+}
+
+test "layers, timeline and sequence are drawn in their own form" {
+  expect lc_shape(lc_t_rows("layers")) == "layers"
+  expect lc_shape(lc_t_rows("timeline")) == "timeline"
+  expect lc_shape(lc_t_rows("sequence")) == "sequence"
+  expect lc_figure(lc_t_rows("timeline")).shape == "flow"
+  expect ln_rule(lc_figure(lc_t_rows("layers"))) == []
+}
+
+test "layers stack top to bottom at one width" {
+  f = lc_figure(lc_t_rows("layers"))
+  laid = lc_lay_layers(f)
+  expect laid.boxes[1].y > laid.boxes[0].y + laid.boxes[0].h / 2
+  expect laid.boxes[2].w == laid.boxes[0].w
+  expect laid.boxes[2].x == laid.boxes[0].x
+}
+
+test "a timeline writes each time at its tick, not in the box" {
+  svg = lc_svg(lc_t_rows("timeline"), ln_look("white"))
+  expect svg.contains("data-part=\"axis\"")
+  expect svg.contains(">1990</text>")
+}
+
+test "a sequence has a lifeline per part and an answer is dashed" {
+  s = {..lc_t_rows("sequence"), links: [{from: "a", to: "b", label: "ask"}, {from: "b", to: "a", label: "answer"}, {from: "b", to: "b", label: "think"}]}
+  f = lc_figure(s)
+  laid = lc_lay_sequence(f, s)
+  links = lc_rows_links(f, s, "sequence", laid)
+  expect links.length() == 3
+  expect not links[0].back
+  expect links[1].back
+  expect links[1].pts[1] > links[0].pts[1]
+  expect links[2].pts[1] > links[1].pts[1]
+  expect lc_svg(s, ln_look("white")).contains("data-part=\"lifelines\"")
+}
+
+test "a comparison puts each row under its thing and the aspect at the left" {
+  s = {..lc_t_flow(), shape: "compare", links: [], aspects: ["Speed"], parts: [
+    {id: "x", label: "Rust", note: "", parent: ""}, {id: "y", label: "Go", note: "", parent: ""},
+    {id: "x1", label: "Very fast", note: "", parent: "x"}, {id: "y1", label: "Fast enough", note: "", parent: "y"}
+  ]}
+  expect lc_shape(s) == "compare"
+  f = lc_figure(s)
+  laid = lc_lay_compare(f, s)
+  expect laid.boxes[2].x == laid.boxes[0].x
+  expect laid.boxes[3].y == laid.boxes[2].y
+  expect laid.boxes[2].y > laid.boxes[0].y
+  expect lc_svg(s, ln_look("white")).contains(">Speed</text>")
+  deeper = {..s, parts: s.parts.append({id: "x1a", label: "Deeper", note: "", parent: "x1"})}
+  expect lc_shape(deeper) == "tree"
 }
