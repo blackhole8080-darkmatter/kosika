@@ -23,6 +23,8 @@ Run from the kosika-lf folder, with trial-agents.md next to this file:
   py -3.12 scoreboard.py library build         save the reference of tasks 1 to 10 into scoreboard-library
   py -3.12 scoreboard.py library check         every library program must check and pass its own test
   py -3.12 scoreboard.py library show TASKNUM  print which examples a task would be given
+  py -3.12 scoreboard.py MODEL --grow          save every program that passes into scoreboard-library/grown
+                                               (with its task); later runs of OTHER sets may be shown it
   py -3.12 scoreboard.py MODEL --library       also run +library (notes plus the 3 closest working
                                                programs, 1 try) and +libfix (that plus skeleton and repair)
 Options: --runs N  --tasks 1-5  --label NAME (default: today's date)
@@ -191,20 +193,52 @@ def words(text):
     return found
 
 
-def library_items():
-    """(name, task text, program) for every .kos file in scoreboard-library."""
+GROWN = os.path.join(LIBRARY, "grown")
+CURRENT_SET = "main"
+
+
+def library_items(include_set=None):
+    """(name, task text, program) for every .kos file in scoreboard-library and
+    scoreboard-library/grown. A grown program is never shown while its own task
+    set is being measured, so a set is never helped by its own earlier answers."""
+    skip_set = CURRENT_SET if include_set is None else None
     items = []
-    if not os.path.isdir(LIBRARY):
-        return items
-    for f in sorted(os.listdir(LIBRARY)):
-        if not f.endswith(".kos"):
+    for folder in (LIBRARY, GROWN):
+        if not os.path.isdir(folder):
             continue
-        src = open(os.path.join(LIBRARY, f), encoding="utf-8").read()
-        first, _, rest = src.partition("\n")
-        if not first.startswith("// task: "):
-            continue
-        items.append((f[:-4], first[len("// task: "):].strip(), rest))
+        for f in sorted(os.listdir(folder)):
+            if not f.endswith(".kos"):
+                continue
+            src = open(os.path.join(folder, f), encoding="utf-8").read()
+            first, _, rest = src.partition("\n")
+            if not first.startswith("// task: "):
+                continue
+            if folder == GROWN:
+                second, _, rest = rest.partition("\n")
+                if not second.startswith("// set: "):
+                    continue
+                if second[len("// set: "):].split(",")[0].strip() == skip_set:
+                    continue
+            items.append((f[:-4], first[len("// task: "):].strip(), rest))
     return items
+
+
+def grow(t, mode, model, label, src):
+    """Keep a program that passed its hidden tests, with the task it solved.
+    Same program twice is kept once. The hidden tests are never saved."""
+    import hashlib
+    os.makedirs(GROWN, exist_ok=True)
+    digest = hashlib.sha256(src.encode("utf-8")).hexdigest()[:10]
+    name = "%s-%s-%s" % (CURRENT_SET, t["name"], digest)
+    path = os.path.join(GROWN, name + ".kos")
+    if os.path.exists(path):
+        return False
+    open(path, "w", encoding="utf-8").write(
+        "// task: %s\n// set: %s, task %s, model %s, mode %s, label %s\n%s" % (t["desc"], CURRENT_SET, t["name"], model, mode, label, src))
+    episode = {"when": datetime.datetime.now().isoformat(timespec="seconds"), "set": CURRENT_SET, "task": t["name"],
+               "model": model, "mode": mode, "label": label, "passed": True, "program": name + ".kos"}
+    open(os.path.join(GROWN, "episodes.jsonl"), "a", encoding="utf-8").write(json.dumps(episode) + "\n")
+    return True
 
 
 def nearest(desc, exclude="", k=EXAMPLES, items=None):
@@ -212,7 +246,7 @@ def nearest(desc, exclude="", k=EXAMPLES, items=None):
     want = words(desc)
     scored = []
     for name, task, src in (library_items() if items is None else items):
-        if name == exclude:
+        if name == exclude or name.endswith("-" + exclude) or ("-" + exclude + "-") in name:
             continue
         have = words(task)
         score = len(want & have) / max(1, len(want | have))
@@ -261,7 +295,7 @@ def library_command(rest):
         return 0
     if what == "check":
         bad = 0
-        items = library_items()
+        items = library_items(include_set="all")
         for name, task, src in items:
             ok, out = library_ok(src)
             bad += not ok
@@ -431,6 +465,9 @@ def error_line(stage, out):
     return ("%s: %s" % (stage, lines[0]))[:300]
 
 
+GROW = None  # (model, label) when --grow is on
+
+
 def one_run(model, t, mode, agents, errors=None):
     """mode: bare, notes, skeleton, library or libfix. Skeleton and libfix run up
     to TRIES with repair; library and libfix also show the closest examples."""
@@ -466,6 +503,8 @@ def one_run(model, t, mode, agents, errors=None):
                 if not ok:
                     notes.append("%s: %s | reply began: %s" % (stage, " | ".join(l.strip() for l in failing_lines(out)[:2])[:200], reply.strip()[:120].replace("\n", " ")))
             if ok:
+                if GROW is not None:
+                    grow(t, mode, GROW[0], GROW[1], code_of(reply))
                 return first, True, n, notes, lenient
             messages += [{"role": "assistant", "content": reply},
                          {"role": "user", "content": "kosika said at the %s step:\n%s\nFix the cause. Reply with the whole main.kos again." % (stage, "\n".join(failing_lines(out))[:1200])}]
@@ -637,13 +676,14 @@ def main():
     opt = {"runs": 3, "tasks": "", "label": datetime.date.today().isoformat(), "set": "main"}
     quick = "--quick" in args
     use_library = "--library" in args
+    global GROW, CURRENT_SET
     rest = []
     i = 0
     while i < len(args):
         if args[i] in ("--runs", "--tasks", "--label", "--set"):
             opt[args[i][2:]] = args[i + 1]
             i += 2
-        elif args[i] in ("--quick", "--library"):
+        elif args[i] in ("--quick", "--library", "--grow"):
             i += 1
         else:
             rest.append(args[i])
@@ -655,6 +695,7 @@ def main():
         TASKS = FRESH
     elif opt["set"] != "main":
         sys.exit("--set is main, heldout or fresh")
+    CURRENT_SET = opt["set"]
     if what == "library":
         sys.exit(library_command(rest))
     if what == "table":
@@ -672,6 +713,8 @@ def main():
         sys.exit(1 if selftest() else 0)
     model = what
     runs = 1 if quick else int(opt["runs"])
+    if "--grow" in args:
+        GROW = (model, opt["label"])
     picks = parse_tasks("1-5" if quick and not opt["tasks"] else opt["tasks"])
     agents = read_here("trial-agents.md")
     if use_library and not library_items():
