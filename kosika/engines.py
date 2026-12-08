@@ -19,6 +19,8 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,27 +60,81 @@ def native_binary(build: bool = True) -> Path | None:
         )
     except ValueError:
         return None
-    if target.is_file() and target.stat().st_mtime >= newest:
-        return target
-    # A fresh build kept under its own name, because the old program was
-    # running when it was made (Windows locks it), is used rather than
-    # building again: each call would otherwise start another whole build.
-    for kept in sorted(target.parent.glob(f"{target.stem}-*{target.suffix}"), reverse=True):
-        try:
-            if kept.stat().st_mtime >= newest:
-                return kept
-        except OSError:
-            continue
+    found = _fresh_build(target, newest)
+    if found is not None:
+        return found
     if not build:
         return target if target.is_file() else None
     go = shutil.which("go")
     if not go:
         return target if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
+    # One build at a time: test workers or Studio windows that find the
+    # program stale together wait for the first build instead of each
+    # running a whole one, which starves everything else on the machine.
+    with _build_lock(target):
+        found = _fresh_build(target, newest)
+        if found is not None:
+            return found
+        return _build(go, target)
+
+
+#: Longest a build may hold the lock before others stop waiting for it.
+BUILD_WAIT = 300.0
+
+
+def _fresh_build(target: Path, newest: float) -> Path | None:
+    """The program when it is newer than the source, or a fresh build kept
+    under its own name because the old program was running when it was made
+    (Windows locks it)."""
+
+    try:
+        if target.is_file() and target.stat().st_mtime >= newest:
+            return target
+    except OSError:
+        pass
+    for kept in sorted(target.parent.glob(f"{target.stem}-*{target.suffix}"), reverse=True):
+        try:
+            if kept.stat().st_mtime >= newest:
+                return kept
+        except OSError:
+            continue
+    return None
+
+
+@contextmanager
+def _build_lock(target: Path):
+    lock = target.with_name(target.name + ".building")
+    waited = 0.0
+    held = False
+    while not held:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            held = True
+        except FileExistsError:
+            try:
+                stale = time.time() - lock.stat().st_mtime > BUILD_WAIT
+            except OSError:
+                continue
+            if stale or waited >= BUILD_WAIT:
+                # The builder died or hangs: build without it.
+                lock.unlink(missing_ok=True)
+                continue
+            time.sleep(0.5)
+            waited += 0.5
+        except OSError:
+            break  # no lock possible here (read-only folder): build anyway
+    try:
+        yield
+    finally:
+        if held:
+            lock.unlink(missing_ok=True)
+
+
+def _build(go: str, target: Path) -> Path | None:
     # Built under a name of its own, then swapped in whole: two runs that
-    # build at once (test workers, two Studio windows) must never start the
-    # program while the other is still writing it. Windows refuses that with
-    # "being used by another process".
+    # build at once must never start the program while the other is still
+    # writing it. Windows refuses that with "being used by another process".
     fresh = target.with_name(f"{target.stem}-{os.getpid()}-{os.urandom(4).hex()}{target.suffix}")
     try:
         subprocess.run(  # noqa: S603 - our own source, our own compiler
@@ -95,7 +151,7 @@ def native_binary(build: bool = True) -> Path | None:
         os.replace(fresh, target)
     except OSError:
         # The old program is running (Windows keeps it locked): use the new
-        # build from its own name this time; a later run swaps it in.
+        # build from its own name; a later build swaps it in.
         return fresh
     return target
 
