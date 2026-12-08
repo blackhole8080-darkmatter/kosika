@@ -153,3 +153,26 @@ scoreboard.py and give the tested file.
 Not verified: growth with a real model, and whether grown programs raise any
 score. Not yet wired into the Kosika Brain (std brain); the episodes file is
 plain JSON lines for now.
+
+## 2026-12-08 · Task 5: error classes into the Brain (patch 0010)
+
+Changed: `scoreboard.py lessons` reads the saved failures of the TRAINING
+tasks 1 to 10 only (held-out and fresh never feed a lesson), skips kinds that
+already have fix text, and keeps every kind that hit 2 or more different
+tasks. It writes them to scoreboard-library/lessons.json and keeps each one in
+the Kosika Brain as a `fact` note through std/brain.kos `brain_keep`
+(memory folder scoreboard-library/brain, or `--brain FOLDER`). `--lessons`
+puts at most 5 of them in the prompt as short warnings, in every mode but
+bare, and the row records how many were shown. `normalise` now also drops
+Linux and macOS paths, so the same kind groups together on every machine.
+
+Verified (Linux, fake failures): 3 training rows + 2 fresh rows gave exactly
+1 lesson (the workflow `return` kind in 2 training tasks); the fresh-only kind
+and the "Kosika has no" kind (has fix text) were left out; the note was kept
+in the Brain memory (brain.json, key fact:kosik-mista-...). Fake model: with
+--lessons the warnings reach notes, skeleton, library and libfix prompts and
+not bare; without it no prompt changes. selftest 10/10 main and fresh,
+library check 10/10, ruff CI selection clean.
+
+Not verified: real lessons from Aryan's results, and whether --lessons raises
+any score. That needs a run with a new label (fresh2) compared with fresh1.

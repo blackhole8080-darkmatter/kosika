@@ -15,6 +15,13 @@ Run from the kosika-lf folder, with trial-agents.md next to this file:
   py -3.12 scoreboard.py qwen2.5-coder:3b      full run (3 runs per task)
   py -3.12 scoreboard.py qwen2.5-coder:3b --quick     1 run, tasks 1 to 5
   py -3.12 scoreboard.py classes [--label NAME]   group saved failures by kind, say which have no fix text
+  py -3.12 scoreboard.py lessons [--label NAME] [--brain FOLDER]
+                                               from failures on the TRAINING tasks 1 to 10 only: kinds with
+                                               no fix text that hit 2 or more tasks go to
+                                               scoreboard-library/lessons.json and into the Kosika Brain
+                                               (memory folder, default scoreboard-library/brain)
+  py -3.12 scoreboard.py MODEL --lessons       put those lessons in the prompt as short warnings
+                                               (every mode but bare); compare with a run without it
   py -3.12 scoreboard.py selftest --set heldout   same for the held-out tasks 11 to 20
   py -3.12 scoreboard.py MODEL --set heldout --label held1   run the held-out tasks (never tune hints on them)
   py -3.12 scoreboard.py selftest --set fresh     the fresh tasks 21 to 30 (written Dec 8, never tuned on)
@@ -475,6 +482,8 @@ def one_run(model, t, mode, agents, errors=None):
     hidden = grader(t)
     task = "Task: add " + t["desc"]
     shown = examples_block(t["desc"], t["name"]) if mode in ("library", "libfix") else ""
+    if mode != "bare":
+        shown = lessons_block() + shown
     if mode == "bare":
         messages = [{"role": "system", "content": BARE_SYSTEM}, {"role": "user", "content": task + SUFFIX_FREE}]
     elif mode in ("notes", "library"):
@@ -484,7 +493,7 @@ def one_run(model, t, mode, agents, errors=None):
                     {"role": "user", "content": shown + "Current main.kos:\n```\n" + skeleton(t) + "```\n" + task + SUFFIX_FILL}]
     else:
         messages = [{"role": "system", "content": agents},
-                    {"role": "user", "content": "Current main.kos:\n```\n" + skeleton(t) + "```\n" + task + SUFFIX_FILL}]
+                    {"role": "user", "content": shown + "Current main.kos:\n```\n" + skeleton(t) + "```\n" + task + SUFFIX_FILL}]
     tries = TRIES if mode in ("skeleton", "libfix") else 1
     first = None
     lenient = None
@@ -630,6 +639,7 @@ def normalise(message):
     """Make two messages of the same kind look the same: drop paths, quoted names, numbers."""
     import re
     m = re.sub(r"[A-Za-z]:\\[^ ]*main\.kos:?", "", message)
+    m = re.sub(r"/[^ ]*main\.kos:?", "", m)  # the same on Linux and macOS
     sym = re.search(r"symbols (\[[^\]]*\])", m)
     m = re.sub(r"'[^']*'", "'_'", m)
     if sym:
@@ -661,6 +671,93 @@ def classes(label=None):
         print("(no saved errors yet: rows from before this version have none)")
 
 
+LESSONS = os.path.join(ROOT, "scoreboard-library", "lessons.json")
+LESSONS_SHOWN = 5   # at most this many warnings go in a prompt
+LESSONS_ON = False
+
+
+def plain(message):
+    """The checker's words without the file path, so a warning reads as advice."""
+    import re
+    m = re.sub(r"[A-Za-z]:\\[^ ]*main\.kos:?", "", message)
+    m = re.sub(r"/[^ ]*main\.kos:?", "", m)
+    m = re.sub(r"^(\w[\w ]*: )\d+(:\d+)?: ", r"\1", m)  # "check: 4:3: x" -> "check: x"
+    return " ".join(m.split())[:220]
+
+
+def find_lessons(rows):
+    """Kinds of failure, from the training tasks only, that have no fix text yet and hit
+    two or more different tasks. Held-out and fresh tasks never feed a lesson."""
+    training = {t["name"] for t in TRAINING}
+    kinds = {}
+    for r in rows:
+        if r["task"] not in training:
+            continue
+        for mode, msgs in r.get("errors", {}).items():
+            for msg in msgs:
+                if any(h in msg for h in HAS_FIX_TEXT):
+                    continue
+                key = normalise(msg)
+                k = kinds.setdefault(key, {"kind": key, "seen": 0, "tasks": set(), "example": msg})
+                k["seen"] += 1
+                k["tasks"].add(r["task"])
+    out = [dict(k, tasks=sorted(k["tasks"])) for k in kinds.values() if len(k["tasks"]) >= 2]
+    out.sort(key=lambda k: (-len(k["tasks"]), -k["seen"], k["kind"]))
+    for k in out:
+        k["warning"] = "Seen in %d tasks: %s" % (len(k["tasks"]), plain(k["example"]))
+    return out
+
+
+def lesson_note(k):
+    """One lesson as a BrainNote (std/brain.kos), kept as a fact about Kosika mistakes."""
+    return {"kind": "fact", "topic": "kosika mistake: " + k["kind"][:80], "words": "kosika mistake " + k["kind"],
+            "text": k["warning"], "source": "scoreboard, training tasks " + ", ".join(k["tasks"]),
+            "score": len(k["tasks"]), "times": k["seen"]}
+
+
+def brain_keep(note, memory):
+    """Keep one note in the Brain memory folder, through std/brain.kos brain_keep."""
+    folder = tempfile.mkdtemp(prefix="kosika-lesson-")
+    try:
+        path = os.path.join(folder, "in.json")
+        json.dump({"note": note}, open(path, "w", encoding="utf-8"))
+        return kosika(folder, "run", os.path.join(ROOT_KOSIKA, "kosika", "std", "brain.kos"), "--workflow", "brain_keep",
+                      "--input", path, "--memory", os.path.abspath(memory), "--json")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def lessons_command(label=None, brain=None):
+    rows = [r for r in load() if not label or r["label"] == label]
+    found = find_lessons(rows)
+    os.makedirs(os.path.dirname(LESSONS), exist_ok=True)
+    json.dump(found, open(LESSONS, "w", encoding="utf-8"), indent=1)
+    if not found:
+        print("no lesson: no kind without fix text hit 2 or more of the training tasks 1 to 10%s." % (" in label " + label if label else ""))
+        print("(lessons only come from the main set; a --set heldout or fresh label gives none, on purpose)")
+        return 0
+    memory = brain or os.path.join(ROOT, "scoreboard-library", "brain")
+    kept = 0
+    for k in found:
+        rc, out = brain_keep(lesson_note(k), memory)
+        kept += rc == 0
+        print("%-3d tasks  %s" % (len(k["tasks"]), k["warning"]))
+        if rc != 0:
+            print("    NOT kept in the Brain: " + out[-300:])
+    print("\n%d lessons in %s; %d kept in the Brain at %s" % (len(found), LESSONS, kept, memory))
+    return 0 if kept == len(found) else 1
+
+
+def lessons_block():
+    """The warnings a prompt carries with --lessons."""
+    if not LESSONS_ON or not os.path.exists(LESSONS):
+        return ""
+    found = json.load(open(LESSONS, encoding="utf-8"))[:LESSONS_SHOWN]
+    if not found:
+        return ""
+    return "Mistakes small models often make in Kosika. Do not make them:\n" + "".join("- %s\n" % k["warning"] for k in found) + "\n"
+
+
 def parse_tasks(spec):
     if not spec:
         return list(range(len(TASKS)))
@@ -673,17 +770,17 @@ def main():
     if not args:
         sys.exit(__doc__)
     global TASKS
-    opt = {"runs": 3, "tasks": "", "label": datetime.date.today().isoformat(), "set": "main"}
+    opt = {"runs": 3, "tasks": "", "label": datetime.date.today().isoformat(), "set": "main", "brain": None}
     quick = "--quick" in args
     use_library = "--library" in args
-    global GROW, CURRENT_SET
+    global GROW, CURRENT_SET, LESSONS_ON
     rest = []
     i = 0
     while i < len(args):
-        if args[i] in ("--runs", "--tasks", "--label", "--set"):
+        if args[i] in ("--runs", "--tasks", "--label", "--set", "--brain"):
             opt[args[i][2:]] = args[i + 1]
             i += 2
-        elif args[i] in ("--quick", "--library", "--grow"):
+        elif args[i] in ("--quick", "--library", "--grow", "--lessons"):
             i += 1
         else:
             rest.append(args[i])
@@ -706,6 +803,8 @@ def main():
     if what == "classes":
         classes(opt["label"] if "--label" in args else None)
         return
+    if what == "lessons":
+        sys.exit(lessons_command(opt["label"] if "--label" in args else None, opt["brain"]))
     if what == "debug":
         debug()
         return
@@ -717,6 +816,9 @@ def main():
         GROW = (model, opt["label"])
     picks = parse_tasks("1-5" if quick and not opt["tasks"] else opt["tasks"])
     agents = read_here("trial-agents.md")
+    LESSONS_ON = "--lessons" in args
+    if LESSONS_ON and not lessons_block():
+        sys.exit("no lessons yet: run  py -3.12 scoreboard.py lessons  first")
     if use_library and not library_items():
         sys.exit("the example library is empty: run  py -3.12 scoreboard.py library build  first")
     done = {(r["label"], r["model"], r["task"], r["run"]) for r in load()}
@@ -751,6 +853,8 @@ def main():
             row = {"label": opt["label"], "model": model, "task": t["name"], "run": run, "when": datetime.datetime.now().isoformat(timespec="seconds"),
                    "bare": int(b), "notes": int(nt), "skeleton": int(sk), "repair": int(rp), "tries": used,
                    "errors": errs_all, "bare_h": int(bl), "notes_h": int(nl), "skeleton_h": int(sl), "notes_text": (nb + nn + ns)[:3]}
+            if LESSONS_ON:
+                row["lessons"] = len(json.load(open(LESSONS, encoding="utf-8"))[:LESSONS_SHOWN])
             extra = ""
             if lib:
                 lb, lbl, ls, lf, lused = lib
