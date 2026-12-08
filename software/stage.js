@@ -48,6 +48,16 @@
       if (s.shape === 'circle') x.ellipse(0, 0, w / 2, h / 2, 0, 0, 7);
       else if (s.shape === 'blade') { x.moveTo(-w / 2, -h / 2); x.lineTo(w / 2, -h / 2); x.lineTo(w / 2, h / 2 - w * 2); x.lineTo(0, h / 2); x.lineTo(-w / 2, h / 2 - w * 2); x.closePath(); }
       else if (s.shape === 'tri') { x.moveTo(0, -h / 2); x.lineTo(w / 2, h / 2); x.lineTo(-w / 2, h / 2); x.closePath(); }
+      else if (s.part === 'torso') {
+        // a drawn chest: narrow at the waist (local +y), widening through the ribs
+        // to broad, rounded shoulders, with the neck rising from the top
+        const P = [[0.3, 0.5], [0.33, 0.25], [0.44, 0.02], [0.56, -0.2], [0.62, -0.36], [0.5, -0.48], [0.2, -0.5]];
+        const pts = P.map(([k, y]) => [k * w, y * h]).concat(P.slice().reverse().map(([k, y]) => [-k * w, y * h]));
+        const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], n = pts.length, m0 = mid(pts[n - 1], pts[0]);
+        x.moveTo(m0[0], m0[1]);
+        for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); x.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
+        x.closePath();
+      }
       else if (s.shape === 'capsule' && TAPER[base(s.part)]) {
         // a drawn limb: wide at the joint it hangs from, narrower at the far end
         const [t0, t1] = TAPER[base(s.part)], up = base(s.part) === 'torso' ? 1 : -1;
@@ -83,10 +93,10 @@
       if (tor) {
         const e = ends(tor), w = tor.w * u, px = -e.ay, py = e.ax, pts = [];
         const waist = at(e, 0.1);
-        pts.push([waist[0] + px * w * 0.62, waist[1] + py * w * 0.62], [waist[0] - px * w * 0.62, waist[1] - py * w * 0.62]);
+        pts.push([waist[0] + px * w * 0.31, waist[1] + py * w * 0.31], [waist[0] - px * w * 0.31, waist[1] - py * w * 0.31]);
         const hem = [];
         for (const n of ['thigh_l', 'thigh_r']) {
-          const th = by(n); if (!th) continue; const f = ends(th), c = at(f, 0.66), tw = th.w * u * 1.05;
+          const th = by(n); if (!th) continue; const f = ends(th), c = at(f, 0.55), tw = th.w * u * 0.6;
           pts.push([c[0] - f.ay * tw, c[1] + f.ax * tw], [c[0] + f.ay * tw, c[1] - f.ax * tw]); hem.push(c);
         }
         if (hem.length === 2) { // the hem trails behind in the wind
@@ -94,7 +104,16 @@
           pts.push([m[0] - a.facing * u * (1.6 + 0.5 * Math.sin(t * 1.3)), m[1] + u * 0.6]);
         }
         hull(x, pts);
-        oval(at(e, 0.72), e, w * 0.62, w * 0.78); // the chest
+        // the trapezius: the slope from the neck down to the shoulders
+        const nk = by('neck');
+        if (nk) { const f = ends(nk), m = at(f, 0.55), top = at(e, 0.93), nw = nk.w * u * 0.5;
+          hull(x, [[m[0] - f.ay * nw, m[1] + f.ax * nw], [m[0] + f.ay * nw, m[1] - f.ax * nw], [top[0] + px * w * 0.66, top[1] + py * w * 0.66], [top[0] - px * w * 0.66, top[1] - py * w * 0.66]]); }
+      }
+      // muscle on the limbs: biceps, forearm, thigh and calf bulges break the straight edges
+      const bulge = (n, k, along, across, back) => { const s = by(n); if (!s) return; const e = ends(s), c = at(e, k), o = -a.facing * s.w * u * back; oval([c[0] + o, c[1]], e, s.h * u * along, s.w * u * across); };
+      for (const sd of ['l', 'r']) {
+        bulge('upper_arm_' + sd, 0.45, 0.3, 0.64, 0); bulge('fore_arm_' + sd, 0.3, 0.27, 0.62, 0);
+        bulge('thigh_' + sd, 0.4, 0.3, 0.6, -0.08); bulge('shin_' + sd, 0.3, 0.24, 0.62, 0.2);
       }
       for (const n of ['upper_arm_l', 'upper_arm_r']) { const s = by(n); if (s) oval(at(ends(s), 0.14), ends(s), s.w * u * 1.25, s.w * u * 0.95); }
       for (const n of ['fore_arm_l', 'fore_arm_r']) { const s = by(n); if (s) oval(at(ends(s), 0.74), ends(s), s.w * u * 0.95, s.w * u * 0.68); }
@@ -137,7 +156,7 @@
       x.beginPath(); x.moveTo(...top[0]); top.forEach(p => x.lineTo(...p)); bot.reverse().forEach(p => x.lineTo(...p)); x.closePath(); x.fill();
     }
     const base = (n) => n.replace(/_[lr]$/, '');
-    const TAPER = { torso: [0.9, 1.3], upper_arm: [1.35, 0.95], fore_arm: [1.15, 0.8], thigh: [1.4, 0.9], shin: [1.1, 0.65] };
+    const TAPER = { torso: [0.72, 1.4], upper_arm: [1.35, 0.95], fore_arm: [1.15, 0.8], thigh: [1.4, 0.9], shin: [1.1, 0.65] };
     const masks = [];
     st.actors.forEach((a, k) => {
       const parts = st.shapes.filter(s => s.actor === k).sort((p, q) => p.layer - q.layer);
