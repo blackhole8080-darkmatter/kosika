@@ -5,7 +5,7 @@ FAIL  an answer with a field the record does not have
 FAIL  a model with no answer left
       line 38: Scripted model provider has no response left
 FAIL  a model answer that is never asked for
-      line 42: 1 answer(s) for 'writer' were never asked for
+      line 42: 1 answer(s) for 'writer' were never asked for. An `answers` line is for a model or tool that the test's workflow really calls. If the workflow calls no model, delete that `answers` line.
 FAIL  the model calls a workflow may make
       line 50: model calls budget exceeds 1
 FAIL  every retry refused

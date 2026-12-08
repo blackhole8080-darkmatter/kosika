@@ -340,7 +340,11 @@ def _run_one(
     for name, count in unused.items():
         if count > 0:
             raise _Failure(
-                f"{count} answer(s) for {name!r} were never asked for", test.line
+                f"{count} answer(s) for {name!r} were never asked for. "
+                "An `answers` line is for a model or tool that the test's "
+                "workflow really calls. If the workflow calls no model, "
+                "delete that `answers` line.",
+                test.line,
             )
 
 

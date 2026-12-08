@@ -171,6 +171,12 @@ class Parser:
         self.index += 1
         return token
 
+    def _token_before(self, token: Token) -> Token | None:
+        for place, other in enumerate(self.tokens):
+            if other is token:
+                return self.tokens[place - 1] if place else None
+        return None
+
     def check(self, value: str) -> bool:
         return (
             self.current.kind in {"IDENT", "SYMBOL", "OP", "ARROW"}
@@ -186,8 +192,17 @@ class Parser:
     def expect(self, value: str) -> Token:
         if not self.check(value):
             token = self.current
+            hint = ""
+            if value == "{" and token.value == "then":
+                hint = ". Kosika has no `then`: write `if condition { ... }` with braces"
+            elif value == "return" and token.value == "}":
+                hint = (
+                    ". A fn must end with a `return` line, not inside an if. Put"
+                    " the if in a value: `let m = if a > b { a } else { b }`"
+                    " then `return {n: m}`"
+                )
             raise ParseError(
-                f"Expected {value!r} at {token.line}:{token.column}, got {token.value!r}"
+                f"Expected {value!r} at {token.line}:{token.column}, got {token.value!r}{hint}"
             )
         return self.advance()
 
@@ -613,9 +628,27 @@ class Parser:
                 else:
                     value = VariableExpr(token.value)
             else:
+                hint = ""
+                before = self._token_before(token)
+                if (
+                    token.value == "+"
+                    and before is not None
+                    and before.value == "+"
+                    and before.line == token.line
+                    and before.column + 1 == token.column
+                ):
+                    hint = (
+                        ". Kosika has no ++. Join text with a single +,"
+                        ' or write f"HEY {x.text}!"'
+                    )
+                elif token.value == "+":
+                    hint = (
+                        ". A + needs a value on both sides, as in a + b."
+                        ' To put a value inside text, write f"HEY {x.text}!"'
+                    )
                 raise ParseError(
                     f"Expected expression at {token.line}:{token.column}, "
-                    f"got {token.value!r}"
+                    f"got {token.value!r}{hint}"
                 )
         return value
 

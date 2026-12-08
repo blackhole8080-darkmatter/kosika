@@ -322,6 +322,44 @@ language the program is written in. Read `{entry}` before you change anything.
    needs no model.
 5. Do not edit a test to make it pass unless the person you work for asked.
 
+## A complete small program to copy the shape of
+
+This program checks and its test passes. Copy its shape, not its words.
+
+    record Name {{
+      text: Text
+    }}
+
+    record Greeting {{
+      text: Text
+    }}
+
+    // Logic goes in a fn. A fn returns a record literal.
+    fn greet(who: Name) -> Greeting {{
+      return {{text: f"Hello {{who.text}}"}}
+    }}
+
+    // A workflow has no return. Each step is one line: name = call.
+    // The last step is the result.
+    workflow hello(who: Name) -> Greeting {{
+      g = greet(who)
+    }}
+
+    test "greets by name" {{
+      r = hello({{text: "Ada"}})
+      expect r.text == "Hello Ada"
+    }}
+
+Rules the example shows:
+
+- Declare each record once, with its own plain fields (`n: Number`, never a
+  field whose type is the record itself).
+- Put arithmetic and text building in a fn, never in a workflow step.
+- The workflow calls the fn on its own line and has no return.
+- `answers NAME: [...]` is only for a declared model or tool. A test of a
+  workflow that calls no model has no `answers` line at all.
+- If the starter file has a model and a test you do not need, delete both.
+
 ## Limits you keep
 
 - Work only inside this folder.
