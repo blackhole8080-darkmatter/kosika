@@ -248,3 +248,8 @@ ratings (none yet); whether the automatic score agrees with Aryan's eye.
 - Done: `native_binary()` builds into a private file name and swaps it in with `os.replace`; if Windows has the old program locked, the new build is used from its own name. Three tests in tests/test_engines.py (NativeBuildTests).
 - Why: parallel test workers each ran `go build -o ~/.kosika/bin/kosika-native.exe` into the same path, so one started the program while another was still writing it (WinError 32 in test_brain_page on Windows, twice).
 - Verified: the new tests fail on the old code (2 of 3) and pass on the new; full pytest on Linux passes apart from 3 tests that also fail here without this change (rust adapter, services replay; environment). Windows: not run here.
+
+## 2026-12-08: Chalkboard C0, fidelity measure (no drawing change)
+- Done: tools/chalk-fidelity.py + tools/chalk-line.kos, designs/sheets/chalk-smoke.json (14), designs/sheets/chalk-unseen.json (6, frozen), chalk-before.json, tests/test_chalkfidelity.py (14 tests).
+- BEFORE: smoke 72.6, unseen 78.4, all 74.4 of 100; 0 of 20 pass. Sentences are never written in lines; only 3 asked shapes (flow, cycle, tree) have their own form; link labels collide in sequence and back-edge flows.
+- Verified: both engines give the same results (20 of 20); new tests pass. Not verified: Windows.

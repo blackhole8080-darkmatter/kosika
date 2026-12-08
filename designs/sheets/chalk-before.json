@@ -1,0 +1,529 @@
+{
+ "label": "before",
+ "engine": "python",
+ "summary": {
+  "smoke": {
+   "structures": 14,
+   "mean_fidelity": 72.6,
+   "pass": 0,
+   "words": 0.709,
+   "apart": 0.982,
+   "frame": 1.0,
+   "form": 0.214
+  },
+  "unseen": {
+   "structures": 6,
+   "mean_fidelity": 78.4,
+   "pass": 0,
+   "words": 0.842,
+   "apart": 0.794,
+   "frame": 1.0,
+   "form": 0.5
+  },
+  "all": {
+   "structures": 20,
+   "mean_fidelity": 74.4,
+   "pass": 0,
+   "words": 0.749,
+   "apart": 0.926,
+   "frame": 1.0,
+   "form": 0.3
+  }
+ },
+ "structures": [
+  {
+   "id": "s01-flow",
+   "set": "smoke",
+   "scores": {
+    "words": 0.8,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 95.0,
+   "passes": false,
+   "asked": "flow",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s02-cycle",
+   "set": "smoke",
+   "scores": {
+    "words": 0.818,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 95.5,
+   "passes": false,
+   "asked": "cycle",
+   "drawn_as": "loop",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s03-layers",
+   "set": "smoke",
+   "scores": {
+    "words": 0.714,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 67.8,
+   "passes": false,
+   "asked": "layers",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s04-hub",
+   "set": "smoke",
+   "scores": {
+    "words": 0.8,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 70.0,
+   "passes": false,
+   "asked": "hub",
+   "drawn_as": "loop",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s05-nested",
+   "set": "smoke",
+   "scores": {
+    "words": 0.714,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 67.8,
+   "passes": false,
+   "asked": "nested",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s06-tree",
+   "set": "smoke",
+   "scores": {
+    "words": 0.75,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 93.8,
+   "passes": false,
+   "asked": "tree",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'one'",
+    "sentence 'two'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s07-mindmap",
+   "set": "smoke",
+   "scores": {
+    "words": 0.75,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 68.8,
+   "passes": false,
+   "asked": "mindmap",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'one'",
+    "sentence 'two'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s08-graph",
+   "set": "smoke",
+   "scores": {
+    "words": 0.833,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 70.8,
+   "passes": false,
+   "asked": "graph",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'one'",
+    "sentence 'two'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s09-timeline",
+   "set": "smoke",
+   "scores": {
+    "words": 0.8,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 70.0,
+   "passes": false,
+   "asked": "timeline",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s10-compare",
+   "set": "smoke",
+   "scores": {
+    "words": 0.714,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 67.8,
+   "passes": false,
+   "asked": "compare",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'Rust is fastest.'",
+    "sentence 'Go is quicker to learn.'",
+    "aspect 'Speed'",
+    "aspect 'Learning curve'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s11-sketch",
+   "set": "smoke",
+   "scores": {
+    "words": 0.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 50.0,
+   "passes": false,
+   "asked": "sketch",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'This is the shape.'",
+    "sentence 'This is the way in.'",
+    "mark 'Cell'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 0,
+   "problems": [],
+   "rule": [
+    "nothing to draw"
+   ]
+  },
+  {
+   "id": "s12-sequence",
+   "set": "smoke",
+   "scores": {
+    "words": 0.818,
+    "apart": 0.75,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 64.2,
+   "passes": false,
+   "asked": "sequence",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'You type a URL.'",
+    "sentence 'The browser asks the server.'"
+   ],
+   "overlapping": [
+    "'GET /' over '200 OK'",
+    "'type a URL' is under box you",
+    "'type a URL' is under box browser"
+   ],
+   "outside": [],
+   "boxes": 3,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s13-orbit",
+   "set": "smoke",
+   "scores": {
+    "words": 0.667,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 66.7,
+   "passes": false,
+   "asked": "orbit",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s14-containers",
+   "set": "smoke",
+   "scores": {
+    "words": 0.75,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 68.8,
+   "passes": false,
+   "asked": "containers",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'One thing happens.'",
+    "sentence 'Then another thing happens.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c1-approval",
+   "set": "unseen",
+   "scores": {
+    "words": 0.824,
+    "apart": 0.588,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 85.3,
+   "passes": false,
+   "asked": "flow",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'You send the claim with its receipt.'",
+    "sentence 'Your manager approves it or sends it back.'",
+    "sentence 'Finance pays an approved claim.'"
+   ],
+   "overlapping": [
+    "'refused' over 'resent'",
+    "'refused' over 'Finance pays'",
+    "'resent' over 'Finance pays'",
+    "'refused' is under box finance",
+    "'resent' is under box finance",
+    "an arrow runs through finance",
+    "an arrow runs through finance"
+   ],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c2-water",
+   "set": "unseen",
+   "scores": {
+    "words": 0.812,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 95.3,
+   "passes": false,
+   "asked": "cycle",
+   "drawn_as": "loop",
+   "missing": [
+    "sentence 'The Sun warms the ocean and water rises as vapour.'",
+    "sentence 'Vapour cools into clouds and falls as rain.'",
+    "sentence 'Rivers carry it back to the sea.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 5,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c3-files",
+   "set": "unseen",
+   "scores": {
+    "words": 0.8,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 95.0,
+   "passes": false,
+   "asked": "tree",
+   "drawn_as": "tree",
+   "missing": [
+    "sentence 'Everything starts at home.'",
+    "sentence 'Code holds two projects, and kosika holds std.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 8,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c4-web",
+   "set": "unseen",
+   "scores": {
+    "words": 0.833,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 70.8,
+   "passes": false,
+   "asked": "timeline",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'The web starts as linked pages.'",
+    "sentence 'Scripts turn pages into apps.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 5,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c5-teams",
+   "set": "unseen",
+   "scores": {
+    "words": 0.895,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 72.4,
+   "passes": false,
+   "asked": "hub",
+   "drawn_as": "loop",
+   "missing": [
+    "sentence 'The product team is the hub.'",
+    "sentence 'Support brings the customer's voice back.'"
+   ],
+   "overlapping": [],
+   "outside": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c6-login",
+   "set": "unseen",
+   "scores": {
+    "words": 0.889,
+    "apart": 0.176,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 51.6,
+   "passes": false,
+   "asked": "sequence",
+   "drawn_as": "flow",
+   "missing": [
+    "sentence 'You give your email and the server texts a code.'",
+    "sentence 'You type the code and the server lets you in.'"
+   ],
+   "overlapping": [
+    "'enter email' over 'type code'",
+    "'ask for code' over 'check code'",
+    "'ask for code' over 'signed in'",
+    "'check code' over 'signed in'",
+    "'enter email' is under box you",
+    "'enter email' is under box app",
+    "'ask for code' is under box app",
+    "'ask for code' is under box srv",
+    "'text 6 digits' is under box srv",
+    "'text 6 digits' is under box sms",
+    "'type code' is under box you",
+    "'check code' is under box app",
+    "'check code' is under box srv",
+    "'signed in' is under box srv"
+   ],
+   "outside": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  }
+ ]
+}

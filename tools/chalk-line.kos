@@ -1,0 +1,37 @@
+// Draw one diagram structure the way Designs draws it today, in both forms,
+// for the chalkboard fidelity sheet (tools/chalk-fidelity.py).
+//
+//   kosika run tools/chalk-line.kos --workflow line --input in.json
+//
+// The line form copies dz_line_figure in std/designs.kos (private there):
+// parts become boxes, links become arrows, the shape is tree when any part
+// has a parent, loop for cycle/orbit/hub, flow for everything else. It is a
+// measuring copy only: if designs.kos changes how a structure becomes lines,
+// change this file in the same commit (tests/test_chalkfidelity.py runs it).
+import "std/designs_draw.kos"
+import "std/designs_line.kos"
+
+record ChalkIn { structure: Structure }
+record ChalkOut { line: Text colour: Text drawn_as: Text problems: Text[] rule: Text[] }
+
+fn chalk_shape(s: Structure) -> Text {
+  if s.parts.length() > 1 and not (for p in s.parts where not p.parent.is_empty() { p }).is_empty() { return "tree" }
+  return if ["cycle", "orbit", "hub", "loop"].contains(s.shape) { "loop" } else { "flow" }
+}
+
+fn chalk_figure(s: Structure) -> LnFigure {
+  let nodes = for p in s.parts { ln_part(p.id, p.label, p.note, p.parent) }
+  let edges = for l in s.links { ln_to(l.from, l.to, l.label) }
+  let f = ln_figure(s.title, chalk_shape(s), nodes, edges, "")
+  return {..f, kicker: "Kosika Designs", sub: if s.summary.length() > 90 { s.summary.take(87) + "..." } else { s.summary }}
+}
+
+fn chalk_out(c: ChalkIn) -> ChalkOut {
+  let s = c.structure
+  let f = chalk_figure(s)
+  return {line: ln_svg(f, ln_look(ln_default())), colour: "", drawn_as: chalk_shape(s), problems: problems(s), rule: ln_rule(f)}
+}
+
+workflow line(c: ChalkIn) -> ChalkOut {
+  out = chalk_out(c)
+}

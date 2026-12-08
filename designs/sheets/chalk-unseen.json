@@ -1,0 +1,504 @@
+{
+ "_note": "FROZEN 2026-12-08 (chalkboard phase C0). Six diagram structures never used for tuning. Never edit this file and never change code for these asks. Measured at C0 and after each phase.",
+ "asks": [
+  {
+   "id": "c1-approval",
+   "structure": {
+    "title": "How an expense gets approved",
+    "summary": "A claim goes to a manager, then finance; a refused claim goes back to the person who sent it.",
+    "shape": "flow",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "send",
+      "label": "Send claim",
+      "note": "receipt attached",
+      "parent": ""
+     },
+     {
+      "id": "check",
+      "label": "Manager checks",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "finance",
+      "label": "Finance pays",
+      "note": "within 5 days",
+      "parent": ""
+     },
+     {
+      "id": "fix",
+      "label": "Fix and resend",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "send",
+      "to": "check",
+      "label": "claim"
+     },
+     {
+      "from": "check",
+      "to": "finance",
+      "label": "approved"
+     },
+     {
+      "from": "check",
+      "to": "fix",
+      "label": "refused"
+     },
+     {
+      "from": "fix",
+      "to": "check",
+      "label": "resent"
+     }
+    ],
+    "steps": [
+     {
+      "text": "You send the claim with its receipt.",
+      "parts": [
+       "send"
+      ]
+     },
+     {
+      "text": "Your manager approves it or sends it back.",
+      "parts": [
+       "check",
+       "fix"
+      ]
+     },
+     {
+      "text": "Finance pays an approved claim.",
+      "parts": [
+       "finance"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "c2-water",
+   "structure": {
+    "title": "The water cycle",
+    "summary": "Water moves between sea, sky and land, driven by the Sun.",
+    "shape": "cycle",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "sea",
+      "label": "Ocean",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "vapour",
+      "label": "Evaporation",
+      "note": "sun warms water",
+      "parent": ""
+     },
+     {
+      "id": "cloud",
+      "label": "Clouds",
+      "note": "vapour cools",
+      "parent": ""
+     },
+     {
+      "id": "rain",
+      "label": "Rain and snow",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "river",
+      "label": "Rivers",
+      "note": "back to sea",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "sea",
+      "to": "vapour",
+      "label": ""
+     },
+     {
+      "from": "vapour",
+      "to": "cloud",
+      "label": ""
+     },
+     {
+      "from": "cloud",
+      "to": "rain",
+      "label": ""
+     },
+     {
+      "from": "rain",
+      "to": "river",
+      "label": ""
+     },
+     {
+      "from": "river",
+      "to": "sea",
+      "label": ""
+     }
+    ],
+    "steps": [
+     {
+      "text": "The Sun warms the ocean and water rises as vapour.",
+      "parts": [
+       "sea",
+       "vapour"
+      ]
+     },
+     {
+      "text": "Vapour cools into clouds and falls as rain.",
+      "parts": [
+       "cloud",
+       "rain"
+      ]
+     },
+     {
+      "text": "Rivers carry it back to the sea.",
+      "parts": [
+       "river"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "c3-files",
+   "structure": {
+    "title": "Folders on a laptop",
+    "summary": "One home folder holds everything, three levels deep.",
+    "shape": "tree",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "home",
+      "label": "Home",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "docs",
+      "label": "Documents",
+      "note": "",
+      "parent": "home"
+     },
+     {
+      "id": "code",
+      "label": "Code",
+      "note": "",
+      "parent": "home"
+     },
+     {
+      "id": "pics",
+      "label": "Pictures",
+      "note": "",
+      "parent": "home"
+     },
+     {
+      "id": "tax",
+      "label": "Taxes 2026",
+      "note": "",
+      "parent": "docs"
+     },
+     {
+      "id": "kos",
+      "label": "kosika",
+      "note": "",
+      "parent": "code"
+     },
+     {
+      "id": "site",
+      "label": "site",
+      "note": "",
+      "parent": "code"
+     },
+     {
+      "id": "std",
+      "label": "std",
+      "note": "",
+      "parent": "kos"
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "Everything starts at home.",
+      "parts": [
+       "home"
+      ]
+     },
+     {
+      "text": "Code holds two projects, and kosika holds std.",
+      "parts": [
+       "code",
+       "kos",
+       "std"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "c4-web",
+   "structure": {
+    "title": "A short history of the web",
+    "summary": "Five steps from one page to apps in the browser.",
+    "shape": "timeline",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "First web page",
+      "note": "1991",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Mosaic browser",
+      "note": "1993",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "JavaScript",
+      "note": "1995",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Ajax apps",
+      "note": "2005",
+      "parent": ""
+     },
+     {
+      "id": "e",
+      "label": "WebAssembly",
+      "note": "2017",
+      "parent": ""
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "The web starts as linked pages.",
+      "parts": [
+       "a",
+       "b"
+      ]
+     },
+     {
+      "text": "Scripts turn pages into apps.",
+      "parts": [
+       "c",
+       "d",
+       "e"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "c5-teams",
+   "structure": {
+    "title": "Who a product team talks to",
+    "summary": "The product team sits in the middle and works with five groups.",
+    "shape": "hub",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "pt",
+      "label": "Product team",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "des",
+      "label": "Design",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "eng",
+      "label": "Engineering",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "sup",
+      "label": "Support",
+      "note": "customer voice",
+      "parent": ""
+     },
+     {
+      "id": "sal",
+      "label": "Sales",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "leg",
+      "label": "Legal",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "pt",
+      "to": "des",
+      "label": "sketches"
+     },
+     {
+      "from": "pt",
+      "to": "eng",
+      "label": "specs"
+     },
+     {
+      "from": "pt",
+      "to": "sup",
+      "label": "feedback"
+     },
+     {
+      "from": "pt",
+      "to": "sal",
+      "label": "pricing"
+     },
+     {
+      "from": "pt",
+      "to": "leg",
+      "label": "terms"
+     }
+    ],
+    "steps": [
+     {
+      "text": "The product team is the hub.",
+      "parts": [
+       "pt"
+      ]
+     },
+     {
+      "text": "Support brings the customer's voice back.",
+      "parts": [
+       "sup"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "c6-login",
+   "structure": {
+    "title": "Signing in with a one-time code",
+    "summary": "The app asks the server, the server texts a code, you type it back.",
+    "shape": "sequence",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "you",
+      "label": "You",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "app",
+      "label": "App",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "srv",
+      "label": "Server",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "sms",
+      "label": "Phone",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "you",
+      "to": "app",
+      "label": "enter email"
+     },
+     {
+      "from": "app",
+      "to": "srv",
+      "label": "ask for code"
+     },
+     {
+      "from": "srv",
+      "to": "sms",
+      "label": "text 6 digits"
+     },
+     {
+      "from": "you",
+      "to": "app",
+      "label": "type code"
+     },
+     {
+      "from": "app",
+      "to": "srv",
+      "label": "check code"
+     },
+     {
+      "from": "srv",
+      "to": "app",
+      "label": "signed in"
+     }
+    ],
+    "steps": [
+     {
+      "text": "You give your email and the server texts a code.",
+      "parts": [
+       "you",
+       "srv",
+       "sms"
+      ]
+     },
+     {
+      "text": "You type the code and the server lets you in.",
+      "parts": [
+       "app",
+       "srv"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  }
+ ]
+}

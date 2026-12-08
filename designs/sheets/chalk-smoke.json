@@ -1,0 +1,910 @@
+{
+ "_note": "The 14 smoke structures of std/designs_draw.kos smoke() on studio 4bc03de, copied as data (smoke() is private). Seen: they may be used while building.",
+ "asks": [
+  {
+   "id": "s01-flow",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "flow",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Tokenizer",
+      "note": "text to ids",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Embeddings",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Attention",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Next token",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "a",
+      "to": "b",
+      "label": ""
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "label": ""
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "label": ""
+     }
+    ],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s02-cycle",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "cycle",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Tokenizer",
+      "note": "text to ids",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Embeddings",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Attention",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Next token",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "a",
+      "to": "b",
+      "label": ""
+     },
+     {
+      "from": "b",
+      "to": "c",
+      "label": ""
+     },
+     {
+      "from": "c",
+      "to": "d",
+      "label": ""
+     },
+     {
+      "from": "d",
+      "to": "a",
+      "label": ""
+     }
+    ],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s03-layers",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "layers",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Tokenizer",
+      "note": "text to ids",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Embeddings",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Attention",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Next token",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s04-hub",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "hub",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Tokenizer",
+      "note": "text to ids",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Embeddings",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Attention",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Next token",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "a",
+      "to": "b",
+      "label": ""
+     },
+     {
+      "from": "a",
+      "to": "c",
+      "label": ""
+     },
+     {
+      "from": "a",
+      "to": "d",
+      "label": ""
+     }
+    ],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s05-nested",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "nested",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Tokenizer",
+      "note": "text to ids",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Embeddings",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Attention",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Next token",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s06-tree",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "tree",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "root",
+      "label": "Animals",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "a",
+      "label": "Birds",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "b",
+      "label": "Mammals",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "c",
+      "label": "Owls",
+      "note": "",
+      "parent": "a"
+     },
+     {
+      "id": "d",
+      "label": "Whales",
+      "note": "",
+      "parent": "b"
+     },
+     {
+      "id": "e",
+      "label": "Bats",
+      "note": "",
+      "parent": "b"
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "one",
+      "parts": [
+       "root"
+      ]
+     },
+     {
+      "text": "two",
+      "parts": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s07-mindmap",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "mindmap",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "root",
+      "label": "Animals",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "a",
+      "label": "Birds",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "b",
+      "label": "Mammals",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "c",
+      "label": "Owls",
+      "note": "",
+      "parent": "a"
+     },
+     {
+      "id": "d",
+      "label": "Whales",
+      "note": "",
+      "parent": "b"
+     },
+     {
+      "id": "e",
+      "label": "Bats",
+      "note": "",
+      "parent": "b"
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "one",
+      "parts": [
+       "root"
+      ]
+     },
+     {
+      "text": "two",
+      "parts": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s08-graph",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "graph",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "root",
+      "label": "Animals",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "a",
+      "label": "Birds",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "b",
+      "label": "Mammals",
+      "note": "",
+      "parent": "root"
+     },
+     {
+      "id": "c",
+      "label": "Owls",
+      "note": "",
+      "parent": "a"
+     },
+     {
+      "id": "d",
+      "label": "Whales",
+      "note": "",
+      "parent": "b"
+     },
+     {
+      "id": "e",
+      "label": "Bats",
+      "note": "",
+      "parent": "b"
+     }
+    ],
+    "links": [
+     {
+      "from": "root",
+      "to": "a",
+      "label": ""
+     },
+     {
+      "from": "root",
+      "to": "b",
+      "label": ""
+     },
+     {
+      "from": "a",
+      "to": "c",
+      "label": ""
+     },
+     {
+      "from": "b",
+      "to": "e",
+      "label": ""
+     }
+    ],
+    "steps": [
+     {
+      "text": "one",
+      "parts": [
+       "root"
+      ]
+     },
+     {
+      "text": "two",
+      "parts": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s09-timeline",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "timeline",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Alpha",
+      "note": "1990",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Beta",
+      "note": "1994",
+      "parent": ""
+     },
+     {
+      "id": "c",
+      "label": "Gamma",
+      "note": "2001",
+      "parent": ""
+     },
+     {
+      "id": "d",
+      "label": "Delta",
+      "note": "2010",
+      "parent": ""
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s10-compare",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "compare",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "x",
+      "label": "Rust",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "y",
+      "label": "Go",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "x1",
+      "label": "Very fast",
+      "note": "no collector",
+      "parent": "x"
+     },
+     {
+      "id": "y1",
+      "label": "Fast enough",
+      "note": "simple collector",
+      "parent": "y"
+     },
+     {
+      "id": "x2",
+      "label": "Steep",
+      "note": "the borrow checker",
+      "parent": "x"
+     },
+     {
+      "id": "y2",
+      "label": "Gentle",
+      "note": "a small language",
+      "parent": "y"
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "Rust is fastest.",
+      "parts": [
+       "x"
+      ]
+     },
+     {
+      "text": "Go is quicker to learn.",
+      "parts": [
+       "y"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": [
+     "Speed",
+     "Learning curve"
+    ]
+   }
+  },
+  {
+   "id": "s11-sketch",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "sketch",
+    "figure": "",
+    "photo": "",
+    "parts": [],
+    "links": [],
+    "steps": [
+     {
+      "text": "This is the shape.",
+      "parts": [
+       "cell"
+      ]
+     },
+     {
+      "text": "This is the way in.",
+      "parts": [
+       "way"
+      ]
+     }
+    ],
+    "marks": [
+     {
+      "id": "cell",
+      "kind": "shape",
+      "points": [
+       20,
+       20,
+       80,
+       25,
+       70,
+       80,
+       25,
+       70
+      ],
+      "label": "Cell"
+     },
+     {
+      "id": "way",
+      "kind": "arrow",
+      "points": [
+       10,
+       90,
+       50,
+       60,
+       90,
+       90
+      ],
+      "label": ""
+     }
+    ],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s12-sequence",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "sequence",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "you",
+      "label": "You",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "browser",
+      "label": "Browser",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "server",
+      "label": "Server",
+      "note": "",
+      "parent": ""
+     }
+    ],
+    "links": [
+     {
+      "from": "you",
+      "to": "browser",
+      "label": "type a URL"
+     },
+     {
+      "from": "browser",
+      "to": "server",
+      "label": "GET /"
+     },
+     {
+      "from": "server",
+      "to": "browser",
+      "label": "200 OK"
+     }
+    ],
+    "steps": [
+     {
+      "text": "You type a URL.",
+      "parts": [
+       "you"
+      ]
+     },
+     {
+      "text": "The browser asks the server.",
+      "parts": [
+       "browser",
+       "server"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s13-orbit",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "orbit",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "a",
+      "label": "Sun",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "b",
+      "label": "Mercury",
+      "note": "",
+      "parent": "a"
+     },
+     {
+      "id": "c",
+      "label": "Earth",
+      "note": "",
+      "parent": "a"
+     },
+     {
+      "id": "d",
+      "label": "Mars",
+      "note": "",
+      "parent": "a"
+     }
+    ],
+    "links": [],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  },
+  {
+   "id": "s14-containers",
+   "structure": {
+    "title": "t",
+    "summary": "s",
+    "shape": "containers",
+    "figure": "",
+    "photo": "",
+    "parts": [
+     {
+      "id": "web",
+      "label": "Web tier",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "data",
+      "label": "Data tier",
+      "note": "",
+      "parent": ""
+     },
+     {
+      "id": "a",
+      "label": "Server",
+      "note": "",
+      "parent": "web"
+     },
+     {
+      "id": "b",
+      "label": "Database",
+      "note": "",
+      "parent": "data"
+     }
+    ],
+    "links": [
+     {
+      "from": "a",
+      "to": "b",
+      "label": "queries"
+     }
+    ],
+    "steps": [
+     {
+      "text": "One thing happens.",
+      "parts": [
+       "a"
+      ]
+     },
+     {
+      "text": "Then another thing happens.",
+      "parts": [
+       "b"
+      ]
+     }
+    ],
+    "marks": [],
+    "looks": [],
+    "aspects": []
+   }
+  }
+ ]
+}

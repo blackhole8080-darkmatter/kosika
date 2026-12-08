@@ -33,3 +33,16 @@ on a 96 by 60 grid, with no model and no network. Out of 100:
 The scorer does not see CSS animation (a piece is scored as its SVG is
 written), filters, blur, masks or clip paths, and reads a gradient as the
 average of its stops.
+
+## Chalkboard fidelity (phase C0)
+
+Does the default line style keep what a diagram says? Measures only.
+
+    py -3.12 tools/chalk-fidelity.py --label before
+
+- `chalk-smoke.json`: the 14 smoke structures from `std/designs_draw.kos` (seen).
+- `chalk-unseen.json`: 6 diagram structures, FROZEN 2026-12-08. Never edit, never tune on them.
+- `tools/chalk-line.kos` draws a structure in lines the way `designs.kos` does today.
+- Four checks, each 0 to 1, fidelity = mean x 100: words (labels, notes, link labels, sentences, aspects, mark labels written; links drawn as arrows between the right boxes), apart (no box on box, words on words, words under a box, arrow through a box), frame (inside the picture, words fit their box), form (flow as flow, cycle as loop, tree as tree).
+- `chalk-before.json`: BEFORE, Python engine (Go gives the same 20 of 20).
+- Test: `py -3.12 -m pytest -q tests -k chalkfidelity`
