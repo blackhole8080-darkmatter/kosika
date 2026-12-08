@@ -122,6 +122,50 @@ class DelegateTests(unittest.TestCase):
             self.assertFalse(engine.available())
 
 
+class NativeBuildTests(unittest.TestCase):
+    """The Go build never writes the program another run may be starting."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.target = Path(folder.name) / "bin" / engines.NATIVE_NAME
+        for patcher in (
+            patch.object(engines, "native_build_path", return_value=self.target),
+            patch.object(engines.shutil, "which", return_value="go"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.outputs: list[Path] = []
+
+    def fake_go(self, command, **_):
+        out = Path(command[command.index("-o") + 1])
+        self.outputs.append(out)
+        out.write_text("new build", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0)
+
+    def test_the_build_goes_to_its_own_name_and_is_swapped_in(self) -> None:
+        with patch.object(engines.subprocess, "run", side_effect=self.fake_go):
+            got = engines.native_binary()
+        self.assertEqual(got, self.target)
+        self.assertNotEqual(self.outputs, [self.target])
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "new build")
+        self.assertEqual(sorted(p.name for p in self.target.parent.iterdir()), [self.target.name])
+
+    def test_a_locked_old_program_leaves_the_new_build_usable(self) -> None:
+        with patch.object(engines.subprocess, "run", side_effect=self.fake_go), \
+                patch.object(engines.os, "replace", side_effect=PermissionError(32, "in use")):
+            got = engines.native_binary()
+        self.assertEqual(got, self.outputs[0])
+        self.assertNotEqual(got, self.target)
+        self.assertEqual(got.read_text(encoding="utf-8"), "new build")
+
+    def test_a_failed_build_leaves_nothing_behind(self) -> None:
+        failed = subprocess.CalledProcessError(1, "go")
+        with patch.object(engines.subprocess, "run", side_effect=failed):
+            self.assertIsNone(engines.native_binary())
+        self.assertEqual(list(self.target.parent.iterdir()), [])
+
+
 class DescribeTests(unittest.TestCase):
     def test_both_engines_are_described(self) -> None:
         text = "\n".join(engines.describe())

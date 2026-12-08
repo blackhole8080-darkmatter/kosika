@@ -243,3 +243,8 @@ Full suite: see the phase 0 report.
 
 Untested: the script on Windows (Chrome or Edge paths, PowerShell); Aryan's
 ratings (none yet); whether the automatic score agrees with Aryan's eye.
+
+## 2026-12-08: Go engine build no longer races (PR #100 Windows CI)
+- Done: `native_binary()` builds into a private file name and swaps it in with `os.replace`; if Windows has the old program locked, the new build is used from its own name. Three tests in tests/test_engines.py (NativeBuildTests).
+- Why: parallel test workers each ran `go build -o ~/.kosika/bin/kosika-native.exe` into the same path, so one started the program while another was still writing it (WinError 32 in test_brain_page on Windows, twice).
+- Verified: the new tests fail on the old code (2 of 3) and pass on the new; full pytest on Linux passes apart from 3 tests that also fail here without this change (rust adapter, services replay; environment). Windows: not run here.

@@ -66,16 +66,28 @@ def native_binary(build: bool = True) -> Path | None:
     if not go:
         return target if target.is_file() else None
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Built under a name of its own, then swapped in whole: two runs that
+    # build at once (test workers, two Studio windows) must never start the
+    # program while the other is still writing it. Windows refuses that with
+    # "being used by another process".
+    fresh = target.with_name(f"{target.stem}-{os.getpid()}-{os.urandom(4).hex()}{target.suffix}")
     try:
         subprocess.run(  # noqa: S603 - our own source, our own compiler
-            [go, "build", "-o", str(target), "."],
+            [go, "build", "-o", str(fresh), "."],
             cwd=NATIVE_SOURCE,
             capture_output=True,
             timeout=300,
             check=True,
         )
     except (OSError, subprocess.SubprocessError):
+        fresh.unlink(missing_ok=True)
         return target if target.is_file() else None
+    try:
+        os.replace(fresh, target)
+    except OSError:
+        # The old program is running (Windows keeps it locked): use the new
+        # build from its own name this time; a later run swaps it in.
+        return fresh
     return target
 
 
