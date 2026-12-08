@@ -850,6 +850,9 @@ def _value_type(value: Any) -> str:
     return "Record"
 
 
+_FOREIGN_METHODS = set(["tostring", "to_string", "tostr", "str", "text", "totext", "len", "size", "count", "tonumber", "parseint"])
+
+
 def resolve(receiver_type: str, name: str) -> Method:
     """Find the method for a receiver type, or explain what exists instead."""
 
@@ -878,6 +881,8 @@ def resolve(receiver_type: str, name: str) -> Method:
             " The value may be absent, so reach its own methods through "
             ".or(default: ...) or .value() first."
         )
+    if name.lower() in _FOREIGN_METHODS:
+        hint += " To turn a Number into Text use `x.to_text()` or write f\"{x}\". A list length is `xs.length()`."
     raise MethodError(
         f"{receiver_type!r} has no method {name!r}; available: {available}.{hint}"
     )

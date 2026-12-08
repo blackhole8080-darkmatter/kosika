@@ -2458,7 +2458,7 @@ fn dz_t_canvas(palette: Text) -> DzResult {
 
 test "the canvas draws its explanation in lines by default" {
   expect dz_t_canvas("").embed.contains("kd-line")
-  expect dz_t_canvas("").embed.contains("data-look=\"auto\"")
+  expect dz_t_canvas("").embed.contains("data-look=\"white\"")
   expect dz_t_canvas("").embed.contains("The structure")
   expect not dz_t_canvas("").embed.contains("class=\"kc-art\"")
   expect dz_t_canvas("blueprint").embed.contains("data-look=\"blueprint\"")

@@ -181,9 +181,12 @@ class KosikaTests(unittest.TestCase):
         python = check({"lib/a.kos": "def f(n):\n    return n\n"})
         self.assertTrue(habit[0].startswith("a.kos: it is not valid Kosika:"), habit[0])
         self.assertIn("len", habit[0])
-        self.assertEqual(
-            python,
-            ["lib/a.kos: it is not valid Kosika: Unexpected declaration 'def' at 1:1"],
+        self.assertEqual(len(python), 1)
+        self.assertTrue(
+            python[0].startswith(
+                "lib/a.kos: it is not valid Kosika: Unexpected declaration 'def' at 1:1"
+            ),
+            python[0],
         )
 
     def test_one_planned_file_may_import_another(self) -> None:

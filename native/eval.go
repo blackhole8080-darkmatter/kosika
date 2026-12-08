@@ -26,6 +26,8 @@ const (
 // says otherwise with --max-function-calls, as the reference engine allows.
 var maxFunctionCalls = 10_000
 
+const testFunctionCalls = 200_000
+
 // runEnds is when the run must stop, from --deadline-seconds or an
 // environment's budget; the zero time when nothing limits it. A model call
 // waits no later than this, and a long computation looks at it now and then,

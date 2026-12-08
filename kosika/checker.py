@@ -75,6 +75,19 @@ class CheckError(ValueError):
     pass
 
 
+OPTIONAL_HINT = " A Number? may be empty. Use `x.or(default: 0)` for a Number with a fallback, or `x.value()` when it must be there. `if`, `or` and `??` do not narrow it, and `list.first()` gives a Number?."
+
+
+def optional_hint(wanted: str, *given: str) -> str:
+    """What to do when a Number? is used where a Number is needed."""
+
+    if wanted.endswith("?"):
+        return ""
+    if any(one == wanted + "?" for one in given):
+        return OPTIONAL_HINT
+    return ""
+
+
 _ALLOWED_ACCESS = {"observe", "analyze", "prepare", "execute"}
 _PRIMITIVE_TYPES = {"Text", "Number", "Bool", "Null"}
 
@@ -688,7 +701,8 @@ def _expression_type(
         target_type = bindings.get(expression.target)
         if target_type is None:
             raise CheckError(
-                f"Step {step_name!r} assigns to unknown variable {expression.target!r}"
+                f"Step {step_name!r} assigns to unknown variable {expression.target!r}."
+                " Declare it first with `var total = 0`, then assign with `total = total + v`. Use `var`, not `let`, for a value that changes."
             )
         if expression.target not in bindings.mutable:
             raise CheckError(
@@ -907,9 +921,16 @@ def _expression_type(
                     f"it in as a parameter, or write a named fn here, which may "
                     f"use {expression.name!r}"
                 )
+            test_hint = ""
+            if str(step_name).startswith("test "):
+                test_hint = (
+                    " In a test, run the workflow first and bind its result:"
+                    " `r = my_workflow({...})`, then `expect r.text == ...`."
+                    " A name binds once, so write one test for each input"
+                )
             raise CheckError(
                 f"Step {step_name!r} references unknown variable {expression.name!r}."
-                f"{did_you_mean(expression.name, bindings)}"
+                f"{did_you_mean(expression.name, bindings)}{test_hint}"
             )
         return value_type
     if isinstance(expression, ModelVarExpr):
@@ -1370,6 +1391,7 @@ def _expression_type(
                     raise CheckError(
                         f"Step {step_name!r} record field {name!r} expects "
                         f"{value_type!r}, got {actual_type!r}"
+                        f"{optional_hint(value_type, actual_type)}"
                     )
             return expected_type
         if expected_type.endswith(("[]", "{}")):
@@ -1403,6 +1425,7 @@ def _expression_type(
                 raise CheckError(
                     f"Step {step_name!r} record field {name!r} expects "
                     f"{fields[name]!r}, got {actual_type!r}"
+                    f"{optional_hint(fields[name], actual_type)}"
                 )
         return expected_type
     if isinstance(expression, UnaryExpr):
@@ -1453,6 +1476,7 @@ def _expression_type(
             raise CheckError(
                 f"Step {step_name!r} operator {operator!r} expects "
                 f"Number operands, got {left_type!r} and {right_type!r}"
+                f"{optional_hint('Number', left_type, right_type)}"
             )
         if operator in {"and", "or"}:
             if left_type != "Bool" or right_type != "Bool":

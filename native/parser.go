@@ -80,10 +80,31 @@ func (p *Parser) expect(value string) Token {
 	if !p.check(value) {
 		token := p.current()
 		if value == "{" && token.Value == "then" {
-			parseFail("Expected %s at %d:%d, got %s. Kosika has no `then`: write `if condition { ... }` with braces", quoted(value), token.Line, token.Column, quoted(token.Value))
+			parseFail("Expected %s at %d:%d, got %s. Kosika has no `then`: write `if condition { ... }` with braces. To pick between three values, put the ifs in a value: `let m = if x < lo { lo } else if x > hi { hi } else { x }` then `return {n: m}`", quoted(value), token.Line, token.Column, quoted(token.Value))
 		}
 		if value == "return" && token.Value == "}" {
 			parseFail("Expected %s at %d:%d, got %s. A fn must end with a `return` line, not inside an if. Put the if in a value: `let m = if a > b { a } else { b }` then `return {n: m}`", quoted(value), token.Line, token.Column, quoted(token.Value))
+		}
+		if value == "," && token.Value == "for" {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Kosika has no list comprehension. Loop instead: `var out: Number[] = []`, then `for v in xs { out = out.append(v * 2) }`. For a total use `xs.sum()`.")
+		}
+		if value == "," && (token.Value == "=" || token.Value == "=>") {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Arguments are written `name: value`, not `name = value`, and there are no `=>` functions.")
+		}
+		if value == "," && (token.Kind == "IDENT" || token.Kind == "NUMBER" || token.Kind == "STRING") {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Put a comma between the fields of a record value and between arguments: `{a: 1, b: 2}`.")
+		}
+		if value == ")" && token.Value == "," {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Parentheses hold one value: Kosika has no tuples and no comma lists. Chain methods instead: `a.min(b).min(c)`, `a.max(b)`.")
+		}
+		if value == "->" && token.Value == ":" {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " The result type goes after an arrow, not a colon: `fn name(x: Type) -> Type {`.")
+		}
+		if value == ":" && token.Kind == "IDENT" {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Each field is written `name: Type`, for example `record Score { points: Number }`.")
+		}
+		if value == ":" && token.Value == "," {
+			parseFail("Expected %s at %d:%d, got %s.%s", quoted(value), token.Line, token.Column, quoted(token.Value), " Each parameter is written `name: Type`, for example `fn f(x: Num) -> Num {`.")
 		}
 		parseFail("Expected %s at %d:%d, got %s", quoted(value), token.Line, token.Column, quoted(token.Value))
 	}
@@ -205,7 +226,11 @@ func (p *Parser) parseStatement() Expr {
 	}
 	operator := p.advance()
 	if operator.Value != "=" && !isCompound(operator.Value) {
-		parseFail("Expected '=' at %d:%d, got %s", operator.Line, operator.Column, quoted(operator.Value))
+		said := " To change a variable write `name = value`; to make a new one write `let name = value` or `var name = value`."
+		if operator.Value == ":" {
+			said = " A local variable starts with `let` or `var`: `var total = 0`, or with a type `let total: Number = 0`. `name: Type = value` is not Kosika."
+		}
+		parseFail("Expected '=' at %d:%d, got %s.%s", operator.Line, operator.Column, quoted(operator.Value), said)
 	}
 	value := p.expression()
 	var current Expr = &VarExpr{target}
@@ -1059,7 +1084,7 @@ func (p *Parser) parseProgram() *Program {
 			}
 			parseFail("kosika-native cannot read %s %s yet (at %d:%d); it has models, records, functions, tools, agents, workflows, memories, boards, imports and tests", article, keyword, token.Line, token.Column)
 		default:
-			parseFail("Unexpected declaration %s at %d:%d", quoted(token.Value), token.Line, token.Column)
+			parseFail("Unexpected declaration %s at %d:%d."+" Reply in Kosika only, no other language and no code fence label. The file starts with `record`, `fn`, `workflow` or `test`. The keyword is `record`, singular, one per record.", quoted(token.Value), token.Line, token.Column)
 		}
 	}
 	program.Functions = append(program.Functions, p.recordMethods...)

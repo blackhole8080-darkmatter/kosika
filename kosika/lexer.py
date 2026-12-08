@@ -85,6 +85,9 @@ def _decode_string(raw: str) -> str:
     return "".join(pieces)
 
 
+_CHARACTER_HINTS = {"'": " Text is written in double quotes: \"like this\".", ";": " Kosika has no semicolons. One statement per line.", "#": " A comment starts with //, not #.", "!": " Write `not x` for no, and `a != b` for not equal.", "&": " Write `and`, not &&.", "|": " Write `or`, not ||.", "`": " Kosika has no backtick text. Write f\"...{x}...\" for a template."}
+
+
 def lex(source: str) -> list[Token]:
     tokens: list[Token] = []
     position = 0
@@ -94,7 +97,10 @@ def lex(source: str) -> list[Token]:
         match = _TOKEN_RE.match(source, position)
         if not match:
             excerpt = source[position : position + 20]
-            raise LexError(f"Unexpected character at {line}:{column}: {excerpt!r}")
+            raise LexError(
+                f"Unexpected character at {line}:{column}: {excerpt!r}."
+                f"{_CHARACTER_HINTS.get(excerpt[:1], '')}"
+            )
         kind = match.lastgroup or ""
         value = match.group(0)
         if kind == "NEWLINE":

@@ -80,6 +80,15 @@ class ModuleLoadContext:
         return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+_FOREIGN_NAMES = (
+    ("len", " Kosika has no len. Use `xs.length()`."),
+    ("str", " Kosika has no str. Use `x.to_text()` or f\"{x}\"."),
+    ("abs", " Kosika has no abs function. Use `x.abs()`."),
+    ("round", " Kosika has no round function. Use `x.round()`."),
+    ("sum", " Kosika has no sum. Add up in a loop: `var s = 0`, then `for v in xs { s = s + v }`."),
+)
+
+
 def _references(program: Program) -> set[str]:
     names: set[str] = set()
     for record in program.records:
@@ -455,6 +464,11 @@ def load_program(
                     f" {unwritten[0]} is not declared here: declare it first, "
                     f"as `record {unwritten[0]} {{ ... }}` for a record."
                 )
+            if any(name in ("max", "min") for name in hidden):
+                hint += " Kosika has no max or min function. Put an if in a value: `let m = if a > b { a } else { b }` gives the larger, and with `<` the smaller. Or use the method form: `a.max(b)`, `a.min(b)`, `x.clamp(lo, hi)`. Then `return {n: m}`."
+            for foreign, said in _FOREIGN_NAMES:
+                if foreign in hidden:
+                    hint += said
             recalled = [name for name in sorted(hidden) if name.endswith("Recalled")]
             if recalled and module.memories:
                 # The type of what `recall` gives is named after the memory,

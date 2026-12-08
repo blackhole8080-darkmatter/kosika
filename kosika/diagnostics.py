@@ -284,7 +284,7 @@ _EXPECT_GOT_RE = re.compile(
 )
 _PARSE_EXPECTED_RE = re.compile(
     r"^Expected (?P<expected>.+?) at \d+:\d+"
-    r"(?:, got (?P<actual>[^;]*?))?(?:; .*)?$"
+    r"(?:, got (?P<actual>'[^']*'|[^;]*?))?(?:[.;] .*)?$"
 )
 _OPERATOR_RE = re.compile(
     r"operator '(?P<operator>[^']+)' expects [^,]+, "
