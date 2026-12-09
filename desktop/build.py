@@ -127,7 +127,7 @@ def icon_resources() -> None:
     (winres / "winres.json").write_text(json.dumps({
         "RT_GROUP_ICON": {"#1": {"0000": "icon.ico"}},
         "RT_MANIFEST": {"#1": {"0409": {
-            "identity": {"name": "Kosika.Studio", "version": "0.1.0.0"},
+            "identity": {"name": "Kosika.Studio", "version": "1.0.0.0"},
             "description": "Kosika Studio",
             "minimum-os": "win10",
             "execution-level": "as invoker",
@@ -135,7 +135,7 @@ def icon_resources() -> None:
             "use-common-controls-v6": True,
         }}},
         "RT_VERSION": {"#1": {"0000": {
-            "fixed": {"file_version": "0.1.0.0", "product_version": "0.1.0.0"},
+            "fixed": {"file_version": "1.0.0.0", "product_version": "1.0.0.0"},
             "info": {"0409": {"FileDescription": "Kosika Studio", "ProductName": "Kosika Studio",
                               "CompanyName": "Kosika", "ProductVersion": "0.1"}},
         }}},

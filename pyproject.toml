@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kosika-language-v0-1"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local-first, capability-secure AI systems language prototype"
 readme = "README.md"
 license = "MIT"

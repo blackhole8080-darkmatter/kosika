@@ -93,7 +93,7 @@ class MCPStdioClient:
             {
                 "protocolVersion": self.protocol_version,
                 "capabilities": {},
-                "clientInfo": {"name": "kosika", "version": "0.1.0"},
+                "clientInfo": {"name": "kosika", "version": "1.0.0"},
             },
         )
         result = response.get("result")

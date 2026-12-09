@@ -340,7 +340,7 @@ The agents, the coder swarm and the virtual models now live in [kosika-agents](h
 ## Troubleshooting
 
 **Check failed:**
-- Verify syntax matches Kosika v0.1.0 contract (see KOSIKA.md)
+- Verify syntax matches Kosika v1.0.0 contract (see KOSIKA.md)
 - Check all imported files exist
 - Ensure record names match declarations
 

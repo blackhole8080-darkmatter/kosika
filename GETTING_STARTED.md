@@ -22,7 +22,7 @@ and change them.
 If you were given one file ending in `.whl`:
 
 ```
-python -m pip install kosika_language_v0_1-0.1.0-py3-none-any.whl
+python -m pip install kosika_language_v0_1-1.0.0-py3-none-any.whl
 ```
 
 If you have the Kosika folder instead, open a terminal in it and type:
