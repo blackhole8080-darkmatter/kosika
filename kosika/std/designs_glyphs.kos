@@ -4,7 +4,7 @@
 // letter in a reel or page is computed by Kosika itself. Uppercase only,
 // plus digits and a few signs. Round caps, glows well with an SVG blur.
 
-export [kg_width, kg_text, KG_Glyph]
+export [kg_width, kg_text, kg_font, KG_Glyph]
 
 record KG_Glyph { strokes: Number[][][] }
 
@@ -83,4 +83,11 @@ fn kg_text(txt: Text, cx: Number, y: Number, size: Number, color: Text, width_ra
     }
   }
   return "<path d=\"" + d + "\" fill=\"none\" stroke=\"" + color + "\" stroke-width=\"" + (size * width_ratio - size * width_ratio % 0.1).to_text() + "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+}
+
+// The Kosi interface font (Figtree, a Google font) for reel body text.
+// y is the TOP of the text line, matching kg_text; the baseline is computed.
+fn kg_font(txt: Text, cx: Number, y: Number, size: Number, color: Text, weight: Number) -> Text {
+  let base = y + size * 0.72
+  return "<text x=\"" + (cx - cx % 0.1).to_text() + "\" y=\"" + (base - base % 0.1).to_text() + "\" text-anchor=\"middle\" font-family=\"Figtree\" font-size=\"" + (size - size % 0.1).to_text() + "\" font-weight=\"" + weight.to_text() + "\" fill=\"" + color + "\">" + txt + "</text>"
 }
