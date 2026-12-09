@@ -2,6 +2,32 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-09 · Engine step 1: short prompts for small models
+
+Changed: new `kosika/guide_focus.py`. `kosika spec-eval --focus` shows the
+model the guide's six core parts (the same for every task, first, so Ollama
+can keep them between tasks), only the other parts the spec's own words ask
+for (models, tools and agents, tests, memory ...), and the two closest of 22
+short programs in examples/. `benchmarks/scorecard.py run --focus` passes it
+on. Without --focus nothing changes.
+
+Measured offline (all 40 spec prompts): median prompt 19,010 -> 11,284
+characters (-41%); the shared start is 9,100 characters. Checked against the
+reference answers afterwards: no spec lost a part its answer uses (3 hits
+were function names like `decide`, not thinking steps). The references are
+never read when choosing.
+
+Verified: tests/test_guide_focus.py 5 passed (one prompt start for all 40
+specs, median under 70% of the whole guide, parts only when asked, all 22
+examples pass `kosika check`, no reference file opened); test_scorecard 2
+passed; full pytest 2729 passed, 3 failed (rust adapter x2, services replay:
+the same 3 fail on studio without this change).
+
+Not verified: whether a real small model scores better or worse with it.
+Run on the laptop and compare:
+`py -3.12 benchmarks/scorecard.py run qwen2.5-coder:3b --suites builder --label full`
+then the same with `--focus --label focus`, then `compare full focus`.
+
 ## 2026-12-09 · Engine step 0: one scorecard for a free model
 
 Changed: new `benchmarks/scorecard.py` (run / show / compare) runs the three

@@ -22,6 +22,8 @@ work for a small model on a laptop CPU, so it is measured on its own.
 The model is reached through Ollama on this computer (--url). Results go to
 benchmarks/scorecard/results/LABEL.json; nothing is sent anywhere else.
 A suite that fails to run is recorded as not run, with the reason, never as 0.
+--focus gives builder the short prompt (spec-eval --focus) so the same model
+can be compared on the whole guide and on the focused one.
 --quick runs a small slice of each suite (5 specs, fresh tasks 21-25, 1 Kosi
 conversation) to check the set-up before a long run.
 
@@ -56,7 +58,7 @@ def _run(cmd: list[str], env: dict[str, str] | None = None) -> tuple[int, str, f
     return proc.returncode, (proc.stdout + proc.stderr)[-2000:], time.time() - started
 
 
-def builder(model: str, url: str, quick: bool) -> dict:
+def builder(model: str, url: str, quick: bool, focus: bool = False) -> dict:
     out = Path(tempfile.mkdtemp(prefix="scorecard-")) / "builder.json"
     cmd = [
         sys.executable, "-m", "kosika.cli", "spec-eval", "--solver", "model",
@@ -65,6 +67,8 @@ def builder(model: str, url: str, quick: bool) -> dict:
     ]
     if quick:
         cmd += ["--limit", "5"]
+    if focus:
+        cmd += ["--focus"]
     code, tail, seconds = _run(cmd)
     if not out.exists():
         return {"ran": False, "why": tail.strip().splitlines()[-1:] or ["no output"]}
@@ -169,6 +173,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "label": label,
         "model": args.model,
         "quick": args.quick,
+        "focus": args.focus,
         "when": datetime.datetime.now().isoformat(timespec="seconds"),
         "commit": _commit(),
         "suites": {},
@@ -178,7 +183,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for name in suites:
         print(f"{name}: running on {args.model} ...", flush=True)
         if name == "builder":
-            result = builder(args.model, args.url, args.quick)
+            result = builder(args.model, args.url, args.quick, args.focus)
         elif name == "fresh":
             result = fresh(args.model, label, args.quick)
         else:
@@ -263,6 +268,10 @@ def main() -> int:
     run.add_argument("--suites", default=",".join(SUITES))
     run.add_argument("--url", default="http://127.0.0.1:11434")
     run.add_argument("--quick", action="store_true")
+    run.add_argument(
+        "--focus", action="store_true",
+        help="builder shows only the guide parts each spec needs (spec-eval --focus)",
+    )
     run.add_argument(
         "--agents", default="",
         help="the kosika-agents folder, where Kosi lives (else Studio's setting)",
