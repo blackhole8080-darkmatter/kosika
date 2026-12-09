@@ -98,26 +98,28 @@ class Handler(BaseHTTPRequestHandler):
             text = q.get("q", [""])[0]
             steps = []
             t0 = time.time()
-            ans = kosika("front_route", {"ask": {"text": text}})
-            steps.append({"label": "router (front_door.kos): word rules picked " + str(ans.get("tool", "?")) + " - " + str(ans.get("why", "")), "ms": int((time.time() - t0) * 1000), "bars": [ans.get("designs", 0), ans.get("research", 0), ans.get("code", 0)]})
-            if ans.get("tool") == "Designs":
-                t0 = time.time()
-                ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
-                steps.append({"label": "front_designs.kos placed every point of the " + str(ans["design"].get("name", "?")) + " pattern", "ms": int((time.time() - t0) * 1000), "graph": "Designs"})
-            if ans.get("tool") == "Code helper":
-                t0 = time.time()
-                ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
-                steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
-            if ans.get("tool") == "Capabilities":
-                t0 = time.time()
-                ans["caps"] = kosika("front_caps", {"c": {"text": text}}, CAPS)
-                steps.append({"label": "front_caps.kos read the real capability catalog (" + str(ans["caps"].get("on_count", "?")) + " of " + str(ans["caps"].get("total", "?")) + " connected)", "ms": int((time.time() - t0) * 1000), "graph": "Capabilities"})
-            if ans.get("tool") == "Research":
-                t0 = time.time()
-                ans["research"] = research(text)
-                r = ans["research"]
-                if "error" not in r:
-                    steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000), "graph": "Research"})
+            plan = kosika("front_plan", {"ask": {"text": text}})
+            steps.append({"label": "front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", "ms": int((time.time() - t0) * 1000), "bars": [0, 0, 0]})
+            ans = {"plan": plan, "tool": (plan.get("tools") or ["Research"])[0]}
+            for tool in (plan.get("tools") or ["Research"])[:3]:
+                if tool == "Designs":
+                    t0 = time.time()
+                    ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
+                    steps.append({"label": "front_designs.kos placed every point of the " + str(ans["design"].get("name", "?")) + " pattern", "ms": int((time.time() - t0) * 1000), "graph": "Designs"})
+                elif tool == "Code helper":
+                    t0 = time.time()
+                    ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
+                    steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
+                elif tool == "Capabilities":
+                    t0 = time.time()
+                    ans["caps"] = kosika("front_caps", {"c": {"text": text}}, CAPS)
+                    steps.append({"label": "front_caps.kos read the real capability catalog (" + str(ans["caps"].get("on_count", "?")) + " of " + str(ans["caps"].get("total", "?")) + " connected)", "ms": int((time.time() - t0) * 1000), "graph": "Capabilities"})
+                else:
+                    t0 = time.time()
+                    ans["research"] = research(text)
+                    r = ans["research"]
+                    if "error" not in r:
+                        steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000), "graph": "Research"})
             ans["steps"] = steps
             self.send(json.dumps(ans))
         elif u.path == "/kosika.wasm":

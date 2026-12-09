@@ -1,0 +1,340 @@
+"""Kosi inside Kosika Studio: the front door's answers, run in process.
+
+Studio's home is Kosi (examples/front_door/kosi_kosika.html). When you ask,
+this module runs the same Kosika programs the stand-alone front door runs
+(examples/front_door/*.kos), but inside Studio, as app_assets/home.kos is
+run: no command line, no second server.
+
+* front_plan (front_door.kos) asks the Brain, splits the ask and names the
+  tools; Designs, Code helper and the capability list then run in process.
+* kosi_studio.kos (app_assets) decides when an ask is about a part of
+  Studio ("show what waits for Keep") and how the live capability list,
+  built from what exists on this computer, is said.
+* Research is the one step run as its own process: research_mode lives in
+  kosika-agents and needs the allowed web sites, which the command line
+  grants (--allow-site). Without kosika-agents it is marked not connected.
+
+Kosi's body (162 cells, 7 shapes, the forms) is computed once by
+kosi_orb.kos and kept in ~/.kosika/kosi, so later starts are instant.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from .agents_home import KOSIKA_HOME, agents_home
+
+FRONT = KOSIKA_HOME / "examples" / "front_door"
+PAGE = FRONT / "kosi_kosika.html"
+WASM_EXEC = FRONT / "wasm_exec.js"
+WASM = KOSIKA_HOME / "kosika.wasm"
+STUDIO_KOS = Path(__file__).parent / "app_assets" / "kosi_studio.kos"
+RESEARCH_SITES = ("www.bing.com", "en.wikipedia.org", "export.arxiv.org", "news.google.com")
+#: Kosi's body computes every cell of seven shapes in one run.
+BODY_CALLS = 1_000_000
+
+
+def kosi_home() -> Path:
+    return Path(os.environ.get("KOSIKA_KOSI_HOME") or (Path.home() / ".kosika" / "kosi"))
+
+
+_programs: dict[Path, Any] = {}
+_lock = threading.Lock()
+
+
+def _program(path: Path) -> Any:
+    from .modules import load_program
+
+    with _lock:
+        if path not in _programs:
+            _programs[path] = load_program(path)
+        return _programs[path]
+
+
+def run_kos(path: Path, workflow: str, inputs: dict[str, Any], *, memory: Path | None = None,
+            calls: int | None = None) -> dict[str, Any]:
+    """One workflow of one Kosika program, in this process. A refusal or a
+    failure comes back as {"error": ...}, as the front door page expects."""
+
+    from .execution import ExecutionLimits
+    from .memory import bind_memory_tools
+    from .runtime import run
+
+    try:
+        program = _program(path)
+        tools = bind_memory_tools(program, memory) if memory is not None else {}
+        limits = ExecutionLimits(max_function_calls=calls, max_steps=calls) if calls else None
+        with tempfile.TemporaryDirectory(prefix="kosika-kosi-") as scratch:
+            made = run(program, workflow, Path(scratch) / "run.jsonl", inputs=inputs,
+                       tool_bindings=tools or None, limits=limits)
+    except Exception as exc:  # the page shows it; Studio keeps running
+        return {"error": str(exc)[-400:]}
+    return made if isinstance(made, dict) else {"value": made}
+
+
+# ---------------------------------------------------------------- the body
+
+def _body_file() -> Path:
+    digest = hashlib.sha256((FRONT / "kosi_orb.kos").read_bytes()).hexdigest()[:16]
+    return kosi_home() / f"body-{digest}.json"
+
+
+_body: dict[str, Any] | None = None
+
+
+def body() -> dict[str, Any]:
+    """Kosi's body as kosi_orb.kos computes it: kept on disk after the first
+    time, so the window opens on it at once."""
+
+    with _body_lock:
+        return _make_body()
+
+
+_body_lock = threading.Lock()
+
+
+def _make_body() -> dict[str, Any]:
+    global _body
+    if _body is not None:
+        return _body
+    kept = _body_file()
+    if kept.is_file():
+        try:
+            _body = json.loads(kept.read_text(encoding="utf-8"))
+            return _body
+        except (OSError, ValueError):
+            pass
+    orb = FRONT / "kosi_orb.kos"
+    model = run_kos(orb, "kosi_model", {"o": {"n": 4}}, calls=BODY_CALLS)
+    forms = run_kos(orb, "kosi_forms", {"o": {"n": 4}}, calls=BODY_CALLS)
+    if "error" not in forms:
+        model.update(forms)
+    if "error" not in model:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(model), encoding="utf-8")
+        _body = model
+    return model
+
+
+def warm() -> None:
+    """Compute Kosi's body in the background, once, if it is not kept yet."""
+
+    if _body is None and PAGE.is_file() and not _body_file().is_file():
+        threading.Thread(target=body, name="kosi-body", daemon=True).start()
+
+
+# ---------------------------------------------------------- what Kosi can do
+
+def research_program() -> Path:
+    return agents_home() / "agents" / "research_mode" / "main.kos"
+
+
+def live_caps() -> list[dict[str, Any]]:
+    """What exists on this computer, checked now. kosi_studio.kos says it."""
+
+    research = research_program().is_file()
+    return [
+        {"name": "Designs", "what": "draws SVG pictures from your words; Kosika places every point", "on": (FRONT / "front_designs.kos").is_file(), "view": ""},
+        {"name": "Research", "what": "reads allowed web sites, tags each claim by how many sources back it, keeps notes; offline it answers from them"
+         if research else "needs kosika-agents (agents/research_mode) beside kosika or KOSIKA_AGENTS_HOME", "on": research, "view": ""},
+        {"name": "Code helper", "what": "writes small Kosika programs from templates; each compiles and passes its own test", "on": (FRONT / "front_code.kos").is_file(), "view": ""},
+        {"name": "The Kosika Brain", "what": "keeps the lessons Kosi plans with; its network and timeline are on the Brain page", "on": True, "view": "brain"},
+        {"name": "Coders", "what": "the coder swarm's runs, and the changes waiting for your Keep", "on": True, "view": "coders"},
+        {"name": "Agents", "what": "every agent on this computer, its tests and its runs", "on": agents_home().is_dir(), "view": "agents"},
+        {"name": "Models", "what": "the free models Studio's router can use, and their health", "on": True, "view": "models"},
+        {"name": "Services", "what": "the background helpers Studio starts and can pause", "on": True, "view": "services"},
+        {"name": "Software", "what": "the 3D and anime player", "on": (KOSIKA_HOME / "software").is_dir(), "view": "software"},
+        {"name": "Kosi's body in the window", "what": "computed by Kosika's own engine as WebAssembly" if WASM.is_file()
+         else "computed by Kosika once and kept; the WebAssembly engine (kosika.wasm) is not built here", "on": True, "view": ""},
+        {"name": "Voice", "what": "your window's own speech features, outside Kosika; not yet tried in the Studio window", "on": False, "view": ""},
+    ]
+
+
+# ------------------------------------------------------------------ asking
+
+def _step(label: str, began: float, **more: Any) -> dict[str, Any]:
+    return {"label": label, "ms": int((time.time() - began) * 1000), **more}
+
+
+def research(text: str) -> dict[str, Any]:
+    program = research_program()
+    if not program.is_file():
+        return {"error": "research_mode is not connected: kosika-agents was not found at " + str(agents_home())}
+    notes = kosi_home() / "research_notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    sites = [flag for site in RESEARCH_SITES for flag in ("--allow-site", site)]
+    for extra in (["--memory", str(notes)] + sites, ["--memory", str(notes), "--allow-folder", str(notes)]):
+        answer = _cli(program, "main", {"msg": {"text": text}}, extra)
+        if "error" not in answer:
+            return answer
+    return answer
+
+
+def _cli(program: Path, workflow: str, payload: dict[str, Any], extra: list[str]) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(prefix="kosika-kosi-") as scratch:
+        given = Path(scratch) / "in.json"
+        given.write_text(json.dumps(payload), encoding="utf-8")
+        try:
+            ran = subprocess.run(
+                [sys.executable, "-m", "kosika.cli", "run", str(program), "--workflow", workflow,
+                 "--input", str(given), "--json", "--max-function-calls", "1000000", *extra],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                cwd=str(KOSIKA_HOME), timeout=90,
+                env=dict(os.environ, PYTHONPATH=str(KOSIKA_HOME)),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"error": str(exc)}
+    for line in ran.stdout.splitlines():
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+    return {"error": (ran.stderr or ran.stdout)[-400:] or "research gave no answer"}
+
+
+def ask(text: str) -> dict[str, Any]:
+    """Plan first, then do it: what the page shows and the dive replays."""
+
+    text = text.strip()[:500]
+    steps: list[dict[str, Any]] = []
+    began = time.time()
+    link = run_kos(STUDIO_KOS, "studio_link", {"a": {"text": text}})
+    if link.get("found"):
+        steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, graph="Studio"))
+        plan = {"tools": ["Studio"], "steps": ["1. Studio: open " + str(link["name"])], "on": [True], "by": "word rules", "why": str(link["why"])}
+        return {"plan": plan, "tool": "Studio", "studio": link, "steps": steps}
+    memory = kosi_home() / "memory"
+    plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
+    steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, bars=[0, 0, 0]))
+    tools = plan.get("tools") or ["Research"]
+    answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}
+    for tool in tools[:3]:
+        began = time.time()
+        if tool == "Designs":
+            answer["design"] = run_kos(FRONT / "front_designs.kos", "front_design", {"d": {"text": text}})
+            steps.append(_step("front_designs.kos placed every point of the " + str(answer["design"].get("name", "?")) + " pattern", began, graph="Designs"))
+        elif tool == "Code helper":
+            answer["code"] = run_kos(FRONT / "front_code.kos", "front_code", {"c": {"text": text}})
+            steps.append(_step("front_code.kos assembled the " + str(answer["code"].get("name", "?")) + " program (compiles, passes its test)", began, graph="Code helper"))
+        elif tool == "Capabilities":
+            caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
+            answer["caps"] = caps
+            steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, graph="Capabilities"))
+        else:
+            answer["research"] = research(text)
+            found = answer["research"]
+            if "error" not in found:
+                steps.append(_step("research_mode read " + str(found.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(found.get("mode", "?")) + ")", began, graph="Research"))
+    answer["steps"] = steps
+    return answer
+
+
+def teach(text: str, tool: str) -> dict[str, Any]:
+    """A lesson for the Brain: this kind of ask goes to that tool."""
+
+    return run_kos(FRONT / "front_door.kos", "front_teach", {"l": {"text": text.strip()[:300], "tool": tool.strip()[:40]}},
+                   memory=kosi_home() / "memory")
+
+
+# ------------------------------------------------------------------- page
+
+SHIM = r"""<script>
+// Kosi inside Kosika Studio (kosika/kosi_door.py). The page is the front
+// door's own; Studio adds its key to every request, asks through POST, and
+// opens Studio's parts when Kosi's answer is about one of them.
+(function(){
+  const TOKEN = new URLSearchParams(location.search).get('token') || '';
+  const plain = window.fetch.bind(window);
+  window.fetch = function(url, options){
+    let u = String(url); const o = Object.assign({}, options || {});
+    o.headers = Object.assign({}, o.headers || {}, {'X-Kosika-Token': TOKEN});
+    if (u.startsWith('/ask?q=')){
+      const q = decodeURIComponent(u.slice(7).replace(/\+/g, ' '));
+      u = '/api/kosi/ask'; o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify({text: q});
+    } else if (u.startsWith('/teach?')){
+      const p = new URLSearchParams(u.slice(7));
+      u = '/api/kosi/teach'; o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify({text: p.get('q') || '', tool: p.get('tool') || ''});
+    } else if (u === '/kosi.json') u = '/api/kosi/body';
+    else if (u === '/kosika.wasm') u = '/api/kosi/wasm';
+    return plain(u, o);
+  };
+  window.KOSI_STUDIO = function(view){ location.href = '/studio?token=' + encodeURIComponent(TOKEN) + '#' + view; };
+})();
+</script>"""
+
+TAIL = r"""<style>
+#kosi-all{position:fixed;right:18px;bottom:16px;z-index:50;font:12px/1 system-ui,sans-serif;letter-spacing:.08em;
+  text-transform:uppercase;color:rgba(255,255,255,.62);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);
+  border-radius:999px;padding:9px 14px;cursor:pointer}
+#kosi-all:hover{color:#fff;border-color:#ffb000}
+.kosi-open{display:block;margin:14px auto 0;font:14px system-ui,sans-serif;color:#000;background:#fff;border:0;border-radius:999px;padding:10px 18px;cursor:pointer}
+.kosi-links{margin:12px auto 0;max-width:520px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.kosi-links button{font:13px system-ui,sans-serif;color:#e8e4da;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 12px;cursor:pointer}
+</style>
+<button id="kosi-all" title="Every Studio page, as before">All pages</button>
+<script>
+document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
+(function(){
+  const shown = window.show;
+  if (typeof shown !== 'function') return;
+  window.show = function(d){
+    shown(d);
+    const out = document.getElementById('out');
+    if (!out || !d) return;
+    if (d.studio && d.studio.found){
+      const b = document.createElement('button'); b.className = 'kosi-open';
+      b.textContent = 'Open ' + d.studio.name + ' in Studio';
+      b.onclick = () => KOSI_STUDIO(d.studio.view);
+      setTimeout(() => out.appendChild(b), 900);
+    }
+    if (d.caps && d.caps.links && d.caps.links.length){
+      const row = document.createElement('div'); row.className = 'kosi-links';
+      d.caps.links.forEach(c => { const b = document.createElement('button'); b.textContent = c.name; b.onclick = () => KOSI_STUDIO(c.view); row.appendChild(b); });
+      setTimeout(() => out.appendChild(row), 900);
+    }
+  };
+})();
+</script>"""
+
+
+def page() -> bytes:
+    """The front door's Kosi page, fitted into Studio: Go's WebAssembly
+    runner put inline (Studio serves no script files), Studio's key added
+    to every request, and a small All pages button."""
+
+    html = PAGE.read_text(encoding="utf-8")
+    runner = WASM_EXEC.read_text(encoding="utf-8").replace("</script", "<\\/script")
+    html = html.replace('<script src="/wasm_exec.js"></script>', "<script>\n" + runner + "\n</script>", 1)
+    # After the charset and title, before the page's own scripts.
+    html = html.replace("</title>", "</title>\n" + SHIM, 1) if "</title>" in html else SHIM + html
+    at = html.rfind("</body>")
+    html = html[:at] + TAIL + "\n" + html[at:] if at >= 0 else html + TAIL
+    return html.encode("utf-8")
+
+
+BACK = r"""<a id="kosi-back" title="Back to Kosi, Studio's home" style="position:fixed;right:18px;bottom:16px;z-index:9999;
+font:12px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;color:inherit;opacity:.7;
+border:1px solid currentColor;border-radius:999px;padding:9px 14px">Kosi</a>
+<script>document.getElementById('kosi-back').href = '/?token=' + encodeURIComponent(new URLSearchParams(location.search).get('token') || '');</script>"""
+
+
+def with_way_back(studio_page: bytes) -> bytes:
+    """Studio's pages, as before, with a small way back to Kosi."""
+
+    html = studio_page.decode("utf-8")
+    at = html.rfind("</body>")  # the page's own; earlier ones sit inside its scripts
+    return (html[:at] + BACK + "\n" + html[at:] if at >= 0 else html + BACK).encode("utf-8")
+
+
+def wasm() -> bytes | None:
+    return WASM.read_bytes() if WASM.is_file() else None

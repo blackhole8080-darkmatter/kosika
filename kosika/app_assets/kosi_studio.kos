@@ -1,0 +1,103 @@
+// Kosi inside Kosika Studio: which part of Studio an ask is about, and the
+// live list of what Kosi can do. Studio gathers the facts (which parts exist,
+// what is reachable on this computer); this program decides what they mean
+// and how Kosi says them. No model.
+//
+// Run from the repo root:
+//   py -3.12 -m kosika.cli test kosika/app_assets/kosi_studio.kos
+
+record StudioPart { view: Text name: Text words: Text[] }
+record StudioAsk { text: Text }
+record StudioLink { found: Bool view: Text name: Text why: Text }
+
+record LiveCap { name: Text what: Text on: Bool view: Text }
+record LiveAsk { caps: LiveCap[] }
+record LiveCaps { caps_text: Text on_count: Number total: Number links: LiveCap[] }
+
+// Studio's parts as the side bar names them, and the words that point at each.
+fn ks_parts() -> StudioPart[] {
+  return [
+    {view: "coders", name: "Coders", words: ["coders", "coder", "keep", "waiting", "swarm", "kept"]},
+    {view: "agents", name: "Agents", words: ["agents", "agent list", "my agents"]},
+    {view: "brain", name: "Brain", words: ["brain page", "brain network", "timeline", "lessons"]},
+    {view: "models", name: "Models and settings", words: ["models", "model", "settings", "router", "keys"]},
+    {view: "services", name: "Services", words: ["services", "service"]},
+    {view: "software", name: "Software", words: ["software", "3d", "anime", "film"]},
+    {view: "study", name: "Study", words: ["study", "notes", "book"]},
+    {view: "ai", name: "Kosika AI", words: ["kosika ai page"]},
+    {view: "tools", name: "Tools", words: ["tools", "mcp"]},
+    {view: "skills", name: "Skills", words: ["skills"]},
+    {view: "runs", name: "Runs", words: ["runs", "run history", "traces"]},
+    {view: "home", name: "Studio home", words: ["studio home", "dashboard", "today"]}
+  ]
+}
+
+fn ks_asks_to_open(text: Text) -> Bool {
+  let t = text.lower()
+  return t.contains("open") or t.contains("show") or t.contains("go to") or t.contains("take me") or t.contains("where is") or t.contains("page")
+}
+
+// The first part whose words the ask uses, but only when the ask is about
+// opening or showing something: "draw a coder fox" stays with Designs.
+fn ks_link(text: Text) -> StudioLink {
+  let t = " " + text.lower() + " "
+  if not ks_asks_to_open(text) {
+    return {found: false, view: "", name: "", why: "the ask does not ask to open or show a part of Studio"}
+  }
+  let parts = ks_parts()
+  for i in 0 until parts.length() {
+    let words = parts[i].words
+    for j in 0 until words.length() {
+      if t.contains(" " + words[j] + " ") or t.contains(" " + words[j] + "?") or t.contains(" " + words[j] + ".") {
+        return {found: true, view: parts[i].view, name: parts[i].name, why: "the ask names '" + words[j] + "'"}
+      }
+    }
+  }
+  return {found: false, view: "", name: "", why: "no part of Studio is named"}
+}
+
+fn ks_line(c: LiveCap) -> Text {
+  return (if c.on { "- [on] " } else { "- [not connected] " }) + c.name + ": " + c.what
+}
+
+fn ks_caps(caps: LiveCap[]) -> LiveCaps {
+  var lines = ""
+  var on = 0
+  var links: LiveCap[] = []
+  for i in 0 until caps.length() {
+    if caps[i].on { on = on + 1 }
+    if i > 0 { lines = lines + "\n" }
+    lines = lines + ks_line(caps[i])
+    if caps[i].on and not caps[i].view.is_empty() { links = links.append(caps[i]) }
+  }
+  let head = "What Kosika can do on this computer (" + on.to_text() + " of " + caps.length().to_text() + " connected):"
+  return {caps_text: head + "\n" + lines, on_count: on, total: caps.length(), links: links}
+}
+
+fn ks_sample() -> LiveCaps {
+  return ks_caps([{name: "Coders", what: "w", on: true, view: "coders"}, {name: "Research", what: "r", on: false, view: ""}, {name: "Designs", what: "d", on: true, view: ""}])
+}
+
+workflow studio_link(a: StudioAsk) -> StudioLink {
+  out = ks_link(a.text)
+}
+
+workflow studio_caps(l: LiveAsk) -> LiveCaps {
+  out = ks_caps(l.caps)
+}
+
+test "opening the coders page finds Coders" {
+  expect ks_link("show me what is waiting for keep").view == "coders"
+}
+test "a drawing ask is not a page" {
+  expect not ks_link("draw a coder fox").found
+}
+test "settings go to Models" {
+  expect ks_link("open settings").view == "models"
+}
+test "nothing named, nothing found" {
+  expect not ks_link("show me the weather").found
+}
+test "the live list counts and links only what is on" {
+  expect ks_sample().on_count == 2 and ks_sample().total == 3 and ks_sample().links.length() == 1 and ks_sample().caps_text.count("[not connected]") == 1
+}

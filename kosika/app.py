@@ -58,6 +58,7 @@ from .diagnostics import anchors_for, diagnostic_from_exception
 from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
+from . import kosi_door
 from .identity import program_identity
 from .lessons import Lessons
 from .lexer import lex
@@ -2470,7 +2471,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
         def log_message(self, *_: Any) -> None:  # quiet
             return
 
-        def _send(self, status: int, body: bytes, kind: str) -> None:
+        def _send(self, status: int, body: bytes, kind: str, *, wasm: bool = False) -> None:
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
@@ -2479,7 +2480,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; style-src 'unsafe-inline'; "
-                "script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; "
+                # Kosi's page (wasm=True) runs Kosika's own engine compiled
+                # to WebAssembly, fetched from this server; nothing else may.
+                "script-src 'unsafe-inline'" + (" 'wasm-unsafe-eval'" if wasm else "") + "; "
+                "connect-src 'self'; font-src 'self'; "
                 # Kosi's voice comes back as audio in the answer itself and is
                 # played from there; nothing is played from anywhere else.
                 # The window's icon is an inline SVG (data:), which the page
@@ -2571,7 +2575,33 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
             agent_id = (query.get("id") or [""])[0]
             try:
                 if method == "GET" and url.path == "/":
-                    self._send(200, app.page(), "text/html; charset=utf-8")
+                    # Kosi is Studio's home: one box to ask. Every other page
+                    # is reached from Kosi's answers, or All pages (/studio).
+                    if kosi_door.PAGE.is_file():
+                        self._send(200, kosi_door.page(), "text/html; charset=utf-8", wasm=True)
+                    else:
+                        self._send(200, app.page(), "text/html; charset=utf-8")
+                elif method == "GET" and url.path == "/studio":
+                    self._send(200, kosi_door.with_way_back(app.page()), "text/html; charset=utf-8")
+                elif method == "POST" and url.path == "/api/kosi/ask":
+                    text = self._body().get("text")
+                    if not isinstance(text, str) or not text.strip():
+                        raise AppError("Send what you want to ask as text")
+                    self._json(200, kosi_door.ask(text))
+                elif method == "POST" and url.path == "/api/kosi/teach":
+                    body = self._body()
+                    text, tool = body.get("text"), body.get("tool")
+                    if not isinstance(text, str) or not isinstance(tool, str) or not text.strip():
+                        raise AppError("Send the ask and the tool it belongs to as text")
+                    self._json(200, kosi_door.teach(text, tool))
+                elif method == "GET" and url.path == "/api/kosi/body":
+                    self._json(200, kosi_door.body())
+                elif method == "GET" and url.path == "/api/kosi/wasm":
+                    engine = kosi_door.wasm()
+                    if engine is None:
+                        self._json(404, {"error": "kosika.wasm is not built here; Kosi's body comes from /api/kosi/body"})
+                    else:
+                        self._send(200, engine, "application/wasm")
                 elif method == "GET" and url.path == "/api/agents":
                     self._json(200, app.overview())
                 elif method == "GET" and url.path == "/api/agent":

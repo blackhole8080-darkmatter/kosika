@@ -474,7 +474,7 @@ class ServerTests(Fixture):
             return status, raw.decode("utf-8")
 
     def test_the_page_and_the_data_are_served(self) -> None:
-        status, page = self.ask("/?token=" + self.studio.token, token=None)
+        status, page = self.ask("/studio?token=" + self.studio.token, token=None)
         self.assertEqual(status, 200)
         self.assertIn("<title>Kosika Studio</title>", page)
         status, data = self.ask("/api/agents")

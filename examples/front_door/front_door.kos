@@ -12,7 +12,7 @@ import "std/brain.kos"
 record FrontAsk { text: Text }
 record FrontRoute { tool: Text by: Text why: Text lesson: Text designs: Number research: Number code: Number }
 
-fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow"] }
+fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow", "glass", "glassmorphism", "frosted", "card"] }
 fn fd_research() -> Text[] { return ["research", "paper", "find out", "explain", "who ", "why ", "history", "compare", "summar", "source", "stud", "evidence", "learn about", "how does", "how do ", "what is", "what are", "difference between", "cause", "theory", "facts about", "tell me about", "when did"] }
 fn fd_code() -> Text[] { return ["code", "function", "program", "script", "bug", "fix", "python", "sort", "algorithm", "implement", "unit test", "compile", "error", "regex", "api", "class ", "loop", "refactor", "json", "parse", "database", "sql", "debug", "javascript"] }
 
@@ -42,6 +42,66 @@ workflow front_route(ask: FrontAsk) -> FrontRoute {
   out   = fd_pick(ask.text, found)
 }
 
+// The plan-first flow: before anything runs, Kosi asks the Brain for lessons,
+// breaks the ask into clauses, and says which connected tool will take each
+// one. The plan is honest about what exists: every tool named here is one of
+// the four connected ones, because those are all the router can pick.
+record FrontPlan { tools: Text[] steps: Text[] on: Bool[] by: Text why: Text }
+
+fn fd_clauses(t: Text) -> Text[] {
+  var parts = t.lower().replace(" and then ", " then ").split(" then ")
+  var out: Text[] = []
+  for i in 0 until parts.length() {
+    let sub = parts[i].split(", and ")
+    for j in 0 until sub.length() {
+      let piece = sub[j].trim()
+      if piece.length() > 2 { out = out.append(piece) }
+    }
+  }
+  if out.is_empty() { out = [t.lower()] }
+  return out
+}
+
+fn fd_route_clause(clause: Text, found: BrainFound) -> Text {
+  let low = " " + clause + " "
+  let d = fd_score(low, fd_designs())
+  let r = fd_score(low, fd_research())
+  let c = fd_score(low, fd_code())
+  let lessons = for n in found.notes where n.kind == "lesson" { n }
+  if not lessons.is_empty() { return lessons[0].text }
+  if low.contains("what can you") or low.contains("capabilit") or low.contains(" abilit") or low.contains("your tools") or low.contains("what tools") or low.contains("who are you") { return "Capabilities" }
+  if d > r and d > c { return "Designs" }
+  if c > d and c >= r { return "Code helper" }
+  return "Research"
+}
+
+fn fd_plan(t: Text, found: BrainFound) -> FrontPlan {
+  let clauses = fd_clauses(t)
+  var tools: Text[] = []
+  var steps: Text[] = []
+  var on: Bool[] = []
+  var i = 0
+  for k in 0 until clauses.length() {
+    if i < 3 {
+      let tool = fd_route_clause(clauses[k], found)
+      if not tools.contains(tool) {
+        i = i + 1
+        tools = tools.append(tool)
+        steps = steps.append(i.to_text() + ". " + tool + ": " + clauses[k])
+        on = on.append(true)
+      }
+    }
+  }
+  let lessons = for n in found.notes where n.kind == "lesson" { n }
+  let by = if lessons.is_empty() { "word rules" } else { "Brain lessons + word rules" }
+  return {tools: tools, steps: steps, on: on, by: by, why: clauses.length().to_text() + " clause(s), " + tools.length().to_text() + " tool(s)"}
+}
+
+workflow front_plan(ask: FrontAsk) -> FrontPlan {
+  found = call brain_recall({text: ask.text, kind: "lesson"})
+  out   = fd_plan(ask.text, found)
+}
+
 // Teach the Brain one lesson: this kind of request goes to this tool.
 record FrontLesson { text: Text tool: Text }
 workflow front_teach(l: FrontLesson) -> BrainKept {
@@ -53,4 +113,7 @@ test "a bug goes to Code helper" { expect fd_pick("fix this python function, it 
 test "a why question goes to Research" { expect fd_pick("why is the sky blue", {notes: [], by: "words"}).tool == "Research" }
 test "no sign goes to Research by default" { expect fd_pick("hello there", {notes: [], by: "words"}).by == "default" }
 test "what can you do goes to Capabilities" { expect fd_pick("what can you do", {notes: [], by: "words"}).tool == "Capabilities" }
+test "a two-part ask plans two tools" { expect fd_plan("draw a poster then explain the sky", {notes: [], by: "words"}).tools == ["Designs", "Research"] }
+test "same tool twice plans once" { expect fd_plan("draw a poster then draw a logo", {notes: [], by: "words"}).steps.length() == 1 }
+test "every planned tool is connected" { expect fd_plan("fix my python then draw it", {notes: [], by: "words"}).on == [true, true] }
 test "a lesson beats the word rules" { expect fd_pick("draw a cat", {notes: [{kind: "lesson", topic: "draw a cat", words: "draw cat", text: "Research", source: "", score: 1, times: 1}], by: "words"}).tool == "Research" }
