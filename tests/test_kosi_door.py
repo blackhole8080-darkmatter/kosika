@@ -121,6 +121,55 @@ class KosiWasmTests(unittest.TestCase):
                 self.assertIsNone(kosi_door.wasm())
 
 
+class KosiWasmBuildTests(unittest.TestCase):
+    """Studio builds the in-page engine itself when its copy has none."""
+
+    def test_a_missing_engine_is_built_once_and_stamped(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            wasm = Path(folder) / "kosika.wasm"
+            calls = []
+
+            def fake_build(command, **kw):
+                calls.append((command, kw["env"]["GOOS"], kw["env"]["GOARCH"]))
+                Path(command[command.index("-o") + 1]).write_bytes(b"\0asm")
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(kosi_door, "WASM", wasm), \
+                    mock.patch.object(kosi_door, "_version", return_value="v2"), \
+                    mock.patch.object(kosi_door, "_go", return_value="go"), \
+                    mock.patch.object(kosi_door.subprocess, "run", side_effect=fake_build):
+                self.assertTrue(kosi_door._wasm_wanted())
+                self.assertTrue(kosi_door.build_wasm())
+                self.assertEqual(wasm.read_bytes(), b"\0asm")
+                self.assertFalse(kosi_door._wasm_wanted())
+                self.assertTrue(kosi_door.build_wasm())  # nothing to do
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0][1:], ("js", "wasm"))
+            with mock.patch.object(kosi_door, "WASM", wasm), \
+                    mock.patch.object(kosi_door, "_version", return_value="v3"):
+                self.assertTrue(kosi_door._wasm_wanted())  # an update came
+
+    def test_without_go_nothing_is_built(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            wasm = Path(folder) / "kosika.wasm"
+            with mock.patch.object(kosi_door, "WASM", wasm), mock.patch.object(kosi_door, "_go", return_value=None):
+                self.assertFalse(kosi_door.build_wasm())
+                self.assertFalse(wasm.exists())
+
+    def test_a_failed_build_leaves_nothing_half_built(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            wasm = Path(folder) / "kosika.wasm"
+
+            def broken(command, **kw):
+                Path(command[command.index("-o") + 1]).write_bytes(b"half")
+                return mock.Mock(returncode=1)
+
+            with mock.patch.object(kosi_door, "WASM", wasm), mock.patch.object(kosi_door, "_go", return_value="go"), \
+                    mock.patch.object(kosi_door.subprocess, "run", side_effect=broken):
+                self.assertFalse(kosi_door.build_wasm())
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+
 class KosiServerTests(ServerTests):
     def test_kosi_is_home_and_studio_is_one_step_away(self) -> None:
         status, page = self.ask("/?token=" + self.studio.token, token=None)

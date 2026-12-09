@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -128,10 +129,86 @@ def _make_body() -> dict[str, Any]:
 
 
 def warm() -> None:
-    """Compute Kosi's body in the background, once, if it is not kept yet."""
+    """Get Kosi ready in the background: build the in-page engine if this
+    copy of Kosika has none (or an old one), and compute Kosi's body once."""
 
+    if PAGE.is_file() and _wasm_wanted():
+        threading.Thread(target=build_wasm, name="kosi-wasm", daemon=True).start()
     if _body is None and PAGE.is_file() and not _body_file().is_file():
         threading.Thread(target=body, name="kosi-body", daemon=True).start()
+
+
+# ------------------------------------------------------- the in-page engine
+
+_wasm_lock = threading.Lock()
+
+
+def _version() -> str:
+    """The installed app stamps its code with VERSION; a clone has none."""
+
+    try:
+        return (KOSIKA_HOME / "VERSION").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def _wasm_stamp() -> Path:
+    return WASM.with_name(WASM.name + ".from")
+
+
+def _wasm_wanted() -> bool:
+    if not (KOSIKA_HOME / "native" / "go.mod").is_file():
+        return False
+    if not WASM.is_file():
+        return True
+    version = _version()
+    try:
+        return bool(version) and _wasm_stamp().read_text(encoding="utf-8") != version
+    except OSError:
+        return True
+
+
+def _go() -> str | None:
+    found = shutil.which("go")
+    if found:
+        return found
+    for guess in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Go" / "bin" / "go.exe",
+                  Path.home() / "go" / "bin" / "go.exe", Path("/usr/local/go/bin/go")):
+        if guess.is_file():
+            return str(guess)
+    return None
+
+
+def build_wasm() -> bool:
+    """Build Kosika's engine for the page (GOOS=js) into KOSIKA_HOME, the way
+    the updater does. Needs Go; without it Kosi keeps computing its body in
+    Python. Written to a side file first, so a half-built engine is never served."""
+
+    with _wasm_lock:
+        if not _wasm_wanted():
+            return WASM.is_file()
+        go = _go()
+        if go is None:
+            return False
+        part = WASM.with_name(WASM.name + ".part")
+        extra: dict[str, Any] = {}
+        if os.name == "nt":
+            extra["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            done = subprocess.run(
+                [go, "build", "-trimpath", "-ldflags=-s -w", "-o", str(part), "."],
+                cwd=str(KOSIKA_HOME / "native"), capture_output=True, text=True, timeout=900,
+                env=dict(os.environ, GOOS="js", GOARCH="wasm", CGO_ENABLED="0"), **extra,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            part.unlink(missing_ok=True)
+            return False
+        if done.returncode != 0 or not part.is_file():
+            part.unlink(missing_ok=True)
+            return False
+        os.replace(part, WASM)
+        _wasm_stamp().write_text(_version(), encoding="utf-8")
+        return True
 
 
 # ---------------------------------------------------------- what Kosi can do

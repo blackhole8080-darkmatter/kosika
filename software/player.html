@@ -573,7 +573,9 @@ function accept(data){
 (async()=>{
   const embedded=document.getElementById('scene').textContent.trim();
   if(embedded){accept(JSON.parse(embedded))}
-  else{
+  else if(!window.KS_EDIT){
+    // Inside Studio the editor opens its shot itself (window.KS_EDIT), and a
+    // srcdoc page has no folder to find a scene.json in.
     const name=new URLSearchParams(location.search).get('scene')||'scene.json';
     try{const r=await fetch(name);if(r.ok)accept(await r.json())}catch(e){}
     if(!scene)document.getElementById('drop').hidden=false;
