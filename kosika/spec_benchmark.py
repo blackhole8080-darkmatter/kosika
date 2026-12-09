@@ -35,6 +35,7 @@ from typing import Any, Callable, Mapping, Sequence
 from .ast import Program, ToolDecl
 from .development import check_project
 from .execution import ExecutionLimits
+from . import shape_fix
 from .guide_focus import GuideFocus
 from .model import (
     ChatMessage,
@@ -97,6 +98,16 @@ class Attempt:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     source: str = ""
+    #: Shape fixes Kosika made to the model's program (kosika.shape_fix)
+    #: before this verdict; empty when the program was judged as written.
+    mended: tuple[str, ...] = ()
+
+
+_STAGE_RANK = {"empty": 0, "check": 1, "structure": 2, "run": 3, "passed": 4}
+
+
+def _rank(verdict: Verdict) -> int:
+    return 4 if verdict.passed else _STAGE_RANK.get(verdict.stage, 2)
 
 
 @dataclass
@@ -466,7 +477,16 @@ def command_solver(
     return solve
 
 
-def run_task(task: SpecTask, solver: Solver, *, max_attempts: int = 2) -> TaskResult:
+def run_task(
+    task: SpecTask, solver: Solver, *, max_attempts: int = 2, mend: bool = False
+) -> TaskResult:
+    """Ask, judge, and feed the verdict back, up to max_attempts times.
+
+    With mend, a program that fails is also judged after Kosika's own shape
+    fixes (kosika.shape_fix), and the mended one is kept only when it gets
+    further: past the checker, or all the way to passing.
+    """
+
     if not 1 <= max_attempts <= 8:
         raise SpecBenchmarkError("max_attempts must be from 1 through 8")
     history: list[tuple[str, Verdict]] = []
@@ -476,10 +496,17 @@ def run_task(task: SpecTask, solver: Solver, *, max_attempts: int = 2) -> TaskRe
         try:
             source, usage = solver(task, tuple(history))
             verdict = judge(task, source)
+            fixes: tuple[str, ...] = ()
+            if mend and not verdict.passed:
+                mended = shape_fix.mend(source)
+                if mended.fixes:
+                    better = judge(task, mended.source)
+                    if _rank(better) > _rank(verdict):
+                        source, verdict, fixes = mended.source, better, mended.fixes
         except SpecBenchmarkError:
             raise
         except Exception as exc:  # a provider failure ends this task, not the run
-            source, usage = "", {}
+            source, usage, fixes = "", {}, ()
             verdict = Verdict(
                 False, False, "solver", (f"solver/{type(exc).__name__}",), str(exc)
             )
@@ -491,6 +518,7 @@ def run_task(task: SpecTask, solver: Solver, *, max_attempts: int = 2) -> TaskRe
                 usage.get("prompt_tokens", 0),
                 usage.get("completion_tokens", 0),
                 source,
+                fixes,
             )
         )
         if verdict.passed or verdict.stage == "solver":
@@ -505,10 +533,11 @@ def run_benchmark(
     *,
     max_attempts: int = 2,
     progress: Callable[[TaskResult], None] | None = None,
+    mend: bool = False,
 ) -> dict[str, Any]:
     results = []
     for task in tasks:
-        result = run_task(task, solver, max_attempts=max_attempts)
+        result = run_task(task, solver, max_attempts=max_attempts, mend=mend)
         results.append(result)
         if progress is not None:
             progress(result)
@@ -549,6 +578,10 @@ def report(results: Sequence[TaskResult], *, max_attempts: int) -> dict[str, Any
         "checked_first_try": checked_first,
         "passed_first_try": first_try,
         "passed": passed,
+        # passes whose program Kosika mended (shape fixes) before judging it
+        "passed_mended": sum(
+            result.passed and bool(result.attempts[-1].mended) for result in results
+        ),
         "checked_first_try_rate": _rate(checked_first, total),
         "passed_first_try_rate": _rate(first_try, total),
         "passed_rate": _rate(passed, total),
@@ -577,6 +610,7 @@ def report(results: Sequence[TaskResult], *, max_attempts: int) -> dict[str, Any
                         "prompt_tokens": attempt.prompt_tokens,
                         "completion_tokens": attempt.completion_tokens,
                         "source": attempt.source,
+                        "mended": list(attempt.mended),
                     }
                     for attempt in result.attempts
                 ],
@@ -596,6 +630,10 @@ def to_text(payload: Mapping[str, Any]) -> str:
         f"passed in {payload['max_attempts']} attempt(s): {payload['passed']} "
         f"({payload['passed_rate']:.3f})",
     ]
+    if payload.get("passed_mended"):
+        lines.append(
+            f"  of which mended by Kosika: {payload['passed_mended']}"
+        )
     for level, counts in payload["levels"].items():
         lines.append(
             f"  {level:<6} {counts['passed']}/{counts['tasks']} passed, "
