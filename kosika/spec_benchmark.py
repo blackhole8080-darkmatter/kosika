@@ -35,6 +35,7 @@ from typing import Any, Callable, Mapping, Sequence
 from .ast import Program, ToolDecl
 from .development import check_project
 from .execution import ExecutionLimits
+from .guide_focus import GuideFocus
 from .model import (
     ChatMessage,
     ModelProvider,
@@ -328,22 +329,34 @@ def reference_solver(directory: str | Path) -> Solver:
 
 
 def build_messages(
-    guide: str, task: SpecTask, history: Sequence[tuple[str, Verdict]]
+    guide: str,
+    task: SpecTask,
+    history: Sequence[tuple[str, Verdict]],
+    focus: GuideFocus | None = None,
 ) -> tuple[ChatMessage, ...]:
-    """The whole conversation a model solver sees for one attempt."""
+    """The whole conversation a model solver sees for one attempt.
 
+    With a focus, the system message holds only the guide's core parts, the
+    same for every task, and the parts this task asks for come with the spec.
+    """
+
+    ask = (
+        "Write one complete Kosika program for this spec. Use the exact "
+        "names given. Reply with the program in a single ```kosika code "
+        "block and nothing else.\n\nSpec: " + task.spec
+    )
+    if focus is not None:
+        focused = focus.focus(task.spec)
+        guide = focused.core
+        if focused.extra:
+            ask = "More of the guide, for this spec:\n" + focused.extra + "\n" + ask
     messages = [
         ChatMessage(
             "system",
             "You write programs in the Kosika language. Follow the language "
             "guide exactly; Kosika is not Python, JavaScript, or Rust.\n\n" + guide,
         ),
-        ChatMessage(
-            "user",
-            "Write one complete Kosika program for this spec. Use the exact "
-            "names given. Reply with the program in a single ```kosika code "
-            "block and nothing else.\n\nSpec: " + task.spec,
-        ),
+        ChatMessage("user", ask),
     ]
     for source, verdict in history:
         messages.append(ChatMessage("assistant", f"```kosika\n{source}```"))
@@ -365,6 +378,7 @@ def model_solver(
     *,
     model: str | None = None,
     max_output_tokens: int = 1200,
+    focus: GuideFocus | None = None,
 ) -> Solver:
     """Ask a model for a whole program, showing it earlier rejections."""
 
@@ -373,7 +387,7 @@ def model_solver(
     ) -> tuple[str, dict[str, int]]:
         response = provider.complete(
             ModelRequest(
-                messages=build_messages(guide, task, history),
+                messages=build_messages(guide, task, history, focus),
                 model=model,
                 temperature=0.0,
                 max_output_tokens=max_output_tokens,
@@ -393,6 +407,7 @@ def command_solver(
     guide: str,
     *,
     timeout: float = 600.0,
+    focus: GuideFocus | None = None,
 ) -> Solver:
     """Ask an external command-line model for a whole program.
 
@@ -427,7 +442,7 @@ def command_solver(
     ) -> tuple[str, dict[str, int]]:
         prompt = "\n\n".join(
             f"[{message.role}]\n{message.content}"
-            for message in build_messages(guide, task, history)
+            for message in build_messages(guide, task, history, focus)
         )
         with tempfile.TemporaryDirectory(prefix="kosika-solver-") as directory:
             completed = subprocess.run(
