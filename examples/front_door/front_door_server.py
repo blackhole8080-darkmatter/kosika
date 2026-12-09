@@ -95,13 +95,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send(json.dumps(kosika("front_teach", {"l": {"text": q.get("q", [""])[0], "tool": q.get("tool", [""])[0]}})))
         elif u.path == "/ask":
             text = q.get("q", [""])[0]
+            steps = []
+            t0 = time.time()
             ans = kosika("front_route", {"ask": {"text": text}})
+            steps.append({"label": "router (front_door.kos): word rules picked " + str(ans.get("tool", "?")) + " - " + str(ans.get("why", "")), "ms": int((time.time() - t0) * 1000)})
             if ans.get("tool") == "Designs":
+                t0 = time.time()
                 ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
+                steps.append({"label": "front_designs.kos placed every point of the " + str(ans["design"].get("name", "?")) + " pattern", "ms": int((time.time() - t0) * 1000)})
             if ans.get("tool") == "Code helper":
+                t0 = time.time()
                 ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
+                steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000)})
             if ans.get("tool") == "Research":
+                t0 = time.time()
                 ans["research"] = research(text)
+                r = ans["research"]
+                if "error" not in r:
+                    steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000)})
+            ans["steps"] = steps
             self.send(json.dumps(ans))
         elif u.path == "/kosi.json":
             while not _kosi_cache:

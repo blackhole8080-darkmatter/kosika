@@ -21,6 +21,14 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 #spk.off{opacity:.35}
 @keyframes micpulse{50%{box-shadow:0 0 4px #f5b13d}}
 #vnote{font-size:11px;color:#8a8578;margin-top:6px;min-height:14px}
+
+#orb{transition:transform 1.2s ease}
+#orb.zoomed{transform:scale(2.4)}
+#cellpanel{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(8,8,10,.88);border:1px solid rgba(245,177,61,.4);border-radius:14px;padding:14px 18px;max-width:560px;z-index:50;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;text-align:left;box-shadow:0 0 40px #000}
+#cellpanel .cpt{color:#f5b13d;font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px}
+#cellpanel .cstep{opacity:0;animation:cin .4s forwards}
+#cellpanel .cfoot{color:#8a8578;font-size:10px;margin-top:8px}
+@keyframes cin{to{opacity:1}}
 </style></head><body>
 <h1>KOSIKA AI</h1><div id="made">Kosi's body built by Kosika</div><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button></div><div id="vnote"></div>
@@ -365,7 +373,7 @@ function show(d){
 function route(){
   const q = ask.value.trim(); if (!q) return;
   setState('thinking'); lights(''); out.textContent = 'Asking the Kosika Brain for lessons, then the word rules...';
-  fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(show).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
+  fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { if (ZOOM && d.steps && d.steps.length) playZoom(d, () => show(d)); else show(d); }).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
 }
 document.getElementById('go').onclick = route;
 ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });
@@ -417,4 +425,39 @@ function speakLine(t){
 }
 if (new URLSearchParams(location.search).get('voice') === 'listening'){ mic.classList.add('on'); setState('listening'); vmsg('Listening (browser speech, outside Kosika)...'); }
 </script>
-</body></html>
+<script>
+/* Upgrade 7: watch the brain work inside a cell. The steps and timings are
+   real, measured by the server during THIS run; the zoom and the panel are a
+   visualisation (JavaScript). ?zoom=0 turns it off. */
+const ZOOM = new URLSearchParams(location.search).get('zoom') !== '0';
+function playZoom(d, done){
+  const orb = document.getElementById('orb');
+  orb.classList.add('zoomed');
+  const p = document.createElement('div');
+  p.id = 'cellpanel';
+  p.innerHTML = '<div class="cpt">inside one cell: the Kosika brain at work</div>';
+  document.body.appendChild(p);
+  let i = 0;
+  function step(){
+    if (i < d.steps.length){
+      const s = d.steps[i++];
+      const row = document.createElement('div');
+      row.className = 'cstep';
+      row.textContent = '- ' + s.label + ' (' + s.ms + ' ms)';
+      p.appendChild(row);
+      setTimeout(step, Math.min(Math.max(s.ms, 600), 1500));
+    } else {
+      const fin = document.createElement('div');
+      fin.className = 'cstep';
+      fin.textContent = '- answer ready, zooming back out';
+      p.appendChild(fin);
+      const foot = document.createElement('div');
+      foot.className = 'cfoot';
+      foot.textContent = 'Real steps and timings from this run; the zoom is a visualisation (JavaScript).';
+      p.appendChild(foot);
+      setTimeout(() => { orb.classList.remove('zoomed'); p.remove(); done(); }, 1100);
+    }
+  }
+  setTimeout(step, 1300);
+}
+</script></body></html>
