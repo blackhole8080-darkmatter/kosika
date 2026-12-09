@@ -180,7 +180,7 @@ func startMCP(command []string) *mcpClient {
 	params.set("capabilities", newRecord())
 	info := newRecord()
 	info.set("name", "kosika")
-	info.set("version", "0.1.0")
+	info.set("version", "1.0.0")
 	params.set("clientInfo", info)
 	result, ok := client.request("initialize", params).Fields["result"].(*Record)
 	if !ok {

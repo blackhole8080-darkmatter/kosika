@@ -30,7 +30,7 @@ __all__ = [
 ]
 
 SERVER_NAME = "kosika-lsp"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "1.0.0"
 
 
 class _StderrLog(io.TextIOBase):

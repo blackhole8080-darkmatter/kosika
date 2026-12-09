@@ -34,7 +34,7 @@ class DevelopmentInterfaceTests(unittest.TestCase):
         self.assertEqual(response["schema"], DEVELOPMENT_SCHEMA)
         self.assertEqual(response["operation"], "inspect")
         inventory = response["result"]
-        self.assertEqual(inventory["language_contract"], "kosika-language/0.1.0")
+        self.assertEqual(inventory["language_contract"], "kosika-language/1.0.0")
         self.assertEqual(
             [module["path"] for module in inventory["modules"]],
             ["main.kos", "research.kos", "types.kos"],

@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Contract identifier | `kosika-language/0.1.0` |
-| Package version | `0.1.0` |
+| Contract identifier | `kosika-language/1.0.0` |
+| Package version | `1.0.0` |
 | Source suffix | `.kos` |
 | Emitted trace version | `5` |
 | Stability | Prototype; incompatible changes are allowed before `1.0` |
@@ -29,7 +29,7 @@ change is incomplete until this identifier, this document, and
 - **Planned:** design intent only. It MUST NOT be presented as implemented.
 
 Only behavior labeled **Supported** below belongs to
-`kosika-language/0.1.0`.
+`kosika-language/1.0.0`.
 
 ## Lexical grammar
 

@@ -1,0 +1,911 @@
+// Kosika Bio 3D arm: a real human right arm and hand, in 3D, measured (std/bio3d_arm.kos)
+//
+// Same recipe as the eye: one table of real measurements (each with a word on
+// where it comes from), meshes built from the table, facts measured on the
+// built meshes, a checker that says in plain sentences what is wrong, and a
+// labelled sheet a person can look at. The arm is drawn in three layers (skin,
+// muscle, bone) so it can be shown closed, opened or as a skeleton, and it can
+// be posed within real joint limits (elbow, wrist, finger curl).
+//
+// A schematic model, not a scan. Muscle shapes are simplified spindles, the
+// forearm bones do not cross (no pronation), and several hand sizes are
+// rounded typical values: the table says which ones.
+//
+// Builds on std/designs_3d.kos (D3Point, D3Mesh, D3Face). Every name here
+// starts with ba_ or Ba because all Kosika modules share one namespace.
+// Units are millimetres. The right arm hangs along -y, the palm faces +z
+// (anatomical position), the thumb side is +x, the shoulder joint is the origin.
+
+import "std/designs_3d.kos"
+
+export [BaSpec, BaJoint, BaPose, ba_pose_t, BaPart, BaArm, BaFact, BaView, ba_table, ba_joints, ba_pose, ba_arm, ba_facts, ba_bent_facts, ba_problems, ba_svg, ba_sheet, ba_part_names, ba_clamp, ba_span]
+
+record BaSpec { name: Text value: Number unit: Text source: Text }
+record BaJoint { name: Text motion: Text low: Number high: Number source: Text }
+record BaPose { elbow: Number wrist: Number curl: Number twist: Number = 0 }
+record BaPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BaArm { pose: BaPose parts: BaPart[] }
+record BaFact { what: Text expected: Number measured: Number tolerance: Number }
+record BaBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BaFr { x: Number y: Number z: Number c: Number s: Number }
+record BaPoly { depth: Number svg: Text }
+record BaView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+
+// ---- The table: every number the arm is built from ----------------------
+// ANSUR II = US Army anthropometric survey 2012, men's means (as listed on
+// tentcheck.com/specs/people). "typical" = rounded textbook-style value that
+// was not checked against a table in this build.
+fn ba_table() -> BaSpec[] {
+  return [
+    {name: "height", value: 1756, unit: "mm", source: "ANSUR II men mean"},
+    {name: "acromion_elbow", value: 335, unit: "mm", source: "ANSUR II men mean, acromion to radiale"},
+    {name: "elbow_wrist", value: 268, unit: "mm", source: "ANSUR II men mean, radiale to stylion"},
+    {name: "hand_length", value: 193, unit: "mm", source: "ANSUR II men mean"},
+    {name: "acromion_above_joint", value: 29, unit: "mm", source: "typical, acromion sits above the shoulder joint centre"},
+    {name: "humerus", value: 306, unit: "mm", source: "male mean, CT study, Symmetry 2021 (305.7)"},
+    {name: "radius", value: 255, unit: "mm", source: "typical, rounded"},
+    {name: "ulna", value: 275, unit: "mm", source: "typical, rounded"},
+    {name: "clavicle", value: 150, unit: "mm", source: "typical, rounded"},
+    {name: "scapula", value: 150, unit: "mm", source: "typical, rounded"},
+    {name: "carpals", value: 28, unit: "mm", source: "typical, wrist crease to metacarpal bases"},
+    {name: "metacarpal_1", value: 46, unit: "mm", source: "typical, rounded"},
+    {name: "metacarpal_2", value: 68, unit: "mm", source: "typical, rounded"},
+    {name: "metacarpal_3", value: 64, unit: "mm", source: "typical, rounded"},
+    {name: "metacarpal_4", value: 57, unit: "mm", source: "typical, rounded"},
+    {name: "metacarpal_5", value: 52, unit: "mm", source: "typical, rounded"},
+    {name: "index_prox", value: 40, unit: "mm", source: "typical, rounded"},
+    {name: "index_mid", value: 23, unit: "mm", source: "typical, rounded"},
+    {name: "index_dist", value: 18, unit: "mm", source: "typical, rounded"},
+    {name: "middle_prox", value: 44, unit: "mm", source: "typical, rounded"},
+    {name: "middle_mid", value: 27, unit: "mm", source: "typical, rounded"},
+    {name: "middle_dist", value: 20, unit: "mm", source: "typical, rounded"},
+    {name: "ring_prox", value: 41, unit: "mm", source: "typical, rounded"},
+    {name: "ring_mid", value: 26, unit: "mm", source: "typical, rounded"},
+    {name: "ring_dist", value: 19, unit: "mm", source: "typical, rounded"},
+    {name: "little_prox", value: 33, unit: "mm", source: "typical, rounded"},
+    {name: "little_mid", value: 19, unit: "mm", source: "typical, rounded"},
+    {name: "little_dist", value: 17, unit: "mm", source: "typical, rounded"},
+    {name: "thumb_prox", value: 33, unit: "mm", source: "typical, rounded"},
+    {name: "thumb_dist", value: 26, unit: "mm", source: "typical, rounded"},
+    {name: "fingertip_pad", value: 10, unit: "mm", source: "typical, soft tissue past the last bone"},
+    {name: "upper_arm_width", value: 95, unit: "mm", source: "typical, relaxed, at the deltoid"},
+    {name: "forearm_width", value: 80, unit: "mm", source: "typical, widest point"},
+    {name: "wrist_width", value: 58, unit: "mm", source: "typical"},
+    {name: "hand_breadth", value: 85, unit: "mm", source: "typical, across the knuckles"}
+  ]
+}
+
+// Joint ranges, degrees from the neutral position. Elbow, forearm and wrist
+// are the AAOS values (goniometer.io/range-of-motion); the finger values are
+// typical textbook numbers, not checked against a table in this build.
+fn ba_joints() -> BaJoint[] {
+  return [
+    {name: "shoulder", motion: "flexion", low: 0, high: 180, source: "AAOS"},
+    {name: "shoulder", motion: "extension", low: 0, high: 60, source: "AAOS"},
+    {name: "elbow", motion: "flexion", low: 0, high: 150, source: "AAOS"},
+    {name: "forearm", motion: "pronation", low: 0, high: 80, source: "AAOS, from the handshake position"},
+    {name: "forearm", motion: "supination", low: 0, high: 80, source: "AAOS, from the handshake position"},
+    {name: "wrist", motion: "flexion", low: 0, high: 80, source: "AAOS"},
+    {name: "wrist", motion: "extension", low: 0, high: 70, source: "AAOS"},
+    {name: "finger knuckle", motion: "flexion", low: 0, high: 90, source: "typical"},
+    {name: "finger middle joint", motion: "flexion", low: 0, high: 100, source: "typical"},
+    {name: "finger end joint", motion: "flexion", low: 0, high: 70, source: "typical"}
+  ]
+}
+
+fn ba_v(t: BaSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn ba_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+// A pose, held inside the real joint limits. wrist: + bends the palm forward, - back.
+fn ba_pose(elbow: Number, wrist: Number, curl: Number) -> BaPose {
+  return {elbow: ba_clamp(elbow, 0, 150), wrist: ba_clamp(wrist, -70, 80), curl: ba_clamp(curl, 0, 1), twist: 0}
+}
+
+// The same, with the forearm turned. twist is degrees of pronation counted from
+// the anatomical position (palm forward, which is full supination): 0 palm
+// forward, 80 thumb forward (handshake), 160 palm backward. AAOS gives 80 of
+// supination and 80 of pronation from the handshake position, so 160 in all.
+fn ba_pose_t(elbow: Number, wrist: Number, curl: Number, twist: Number) -> BaPose {
+  return {elbow: ba_clamp(elbow, 0, 150), wrist: ba_clamp(wrist, -70, 80), curl: ba_clamp(curl, 0, 1), twist: ba_clamp(twist, 0, 160)}
+}
+
+// ---- Tubes: the one shape everything is built from ----------------------
+fn ba_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn ba_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+// The same stations with k - 1 straight in-between stations in each gap, so a
+// twist can bend the tube smoothly. k = 1 changes nothing.
+fn ba_dense(v: Number[], k: Number) -> Number[] {
+  if k <= 1 { return v }
+  var out: Number[] = []
+  for i in 0 until v.length() - 1 {
+    for j in 0 until k { out = out.append(v[i] + (v[i + 1] - v[i]) * j / k) }
+  }
+  return out.append(v[v.length() - 1])
+}
+
+fn ba_tubek(k: Number, p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  return ba_tube(p, d0, len, ba_dense(ts, k), ba_dense(rxs, k), ba_dense(rzs, k))
+}
+
+fn ba_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = ba_cos()
+  let sn = ba_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn ba_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn ba_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return ba_bonek(1, p, d, len, rx, rz, e0, e1)
+}
+
+fn ba_bonek(k: Number, p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return ba_tubek(k, p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn ba_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return ba_spink(1, p, d, len, rx, rz)
+}
+
+fn ba_spink(k: Number, p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return ba_tubek(k, p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn ba_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return ba_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn ba_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  return ba_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.067, 0.25, 0.5, 0.75, 0.933, 1],
+    [rx * 0.02, rx * 0.5, rx * 0.866, rx, rx * 0.866, rx * 0.5, rx * 0.02],
+    [rz * 0.02, rz * 0.5, rz * 0.866, rz, rz * 0.866, rz * 0.5, rz * 0.02])
+}
+
+fn ba_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn ba_fr(p: D3Point, deg: Number) -> BaFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn ba_pt(f: BaFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn ba_dr(f: BaFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+
+fn ba_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BaPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// One finger: three bones and its skin, curled by `curl` (0 straight, 1 fist).
+fn ba_finger(name: Text, base: D3Point, dx: Number, curl: Number, th: Number, lp: Number, lm: Number, ld: Number, pad: Number, rs: Number) -> BaPart[] {
+  let f1 = ba_fr(base, th + 90 * curl)
+  let d1 = ba_dr(f1, dx, -1, 0)
+  let e1 = ba_end(base, d1, lp)
+  let f2 = ba_fr(e1, th + 190 * curl)
+  let d2 = ba_dr(f2, dx * 0.5, -1, 0)
+  let e2 = ba_end(e1, d2, lm)
+  let f3 = ba_fr(e2, th + 260 * curl)
+  let d3 = ba_dr(f3, 0, -1, 0)
+  let rb = rs * 0.5
+  let skin = ba_join(ba_join(ba_join(ba_seg(base, d1, lp, rs, rs * 0.9), ba_ball(base, rs, rs, rs * 0.9)), ba_join(ba_seg(e1, d2, lm, rs * 0.9, rs * 0.82), ba_ball(e1, rs * 0.9, rs * 0.9, rs * 0.82))), ba_join(ba_seg(e2, d3, ld + pad, rs * 0.82, rs * 0.7), ba_ball(e2, rs * 0.82, rs * 0.82, rs * 0.75)))
+  return [
+    ba_part(name + "_prox", "hand", "bone", ba_bone(base, d1, lp, rb, rb, 1.3, 1.2), name + " proximal phalanx"),
+    ba_part(name + "_mid", "hand", "bone", ba_bone(e1, d2, lm, rb * 0.9, rb * 0.9, 1.2, 1.15), name + " middle phalanx"),
+    ba_part(name + "_dist", "hand", "bone", ba_bone(e2, d3, ld, rb * 0.8, rb * 0.8, 1.2, 0.9), name + " distal phalanx"),
+    ba_part("skin_" + name, "hand", "skin", skin, name + " finger")
+  ]
+}
+
+fn ba_thumb(fh: BaFr, curl: Number, lm: Number, lp: Number, ld: Number, pad: Number) -> BaPart[] {
+  let base = ba_pt(fh, 14, -12, 7)
+  let c0 = 0.4 * curl
+  let c1 = 0.8 * curl
+  let c2 = curl
+  let d0 = ba_dr(fh, 0.45 - 0.95 * c0, -0.85 + 0.15 * c0, 0.27 + 0.75 * c0)
+  let e0 = ba_end(base, d0, lm)
+  let d1 = ba_dr(fh, 0.45 - 0.95 * c1, -0.85 + 0.15 * c1, 0.27 + 0.75 * c1)
+  let e1 = ba_end(e0, d1, lp)
+  let d2 = ba_dr(fh, 0.45 - 0.95 * c2, -0.85 + 0.15 * c2, 0.27 + 0.75 * c2)
+  let skin = ba_join(ba_join(ba_join(ba_seg(base, d0, lm, 12, 11), ba_ball(e0, 11, 11, 10)), ba_seg(e0, d1, lp, 11, 10)), ba_join(ba_ball(e1, 10, 10, 9), ba_seg(e1, d2, ld + pad, 10, 8)))
+  return [
+    ba_part("metacarpal_1", "hand", "bone", ba_bone(base, d0, lm, 6, 5, 1.3, 1.3), "thumb metacarpal"),
+    ba_part("thumb_prox", "hand", "bone", ba_bone(e0, d1, lp, 5.5, 5, 1.3, 1.2), "thumb proximal phalanx"),
+    ba_part("thumb_dist", "hand", "bone", ba_bone(e1, d2, ld, 5, 4.5, 1.2, 0.9), "thumb distal phalanx"),
+    ba_part("skin_thumb", "hand", "skin", skin, "thumb")
+  ]
+}
+
+// The whole right arm, built from the table, in a pose.
+fn ba_arm_base(pose: BaPose, k: Number) -> BaArm {
+  let t = ba_table()
+  let down: D3Point = {x: 0, y: -1, z: 0}
+  let top = ba_v(t, "acromion_above_joint")
+  let elbow: D3Point = {x: 0, y: -(ba_v(t, "acromion_elbow") - top), z: 0}
+  let f1 = ba_fr(elbow, pose.elbow)
+  let wrist = ba_pt(f1, 0, -ba_v(t, "elbow_wrist"), 0)
+  let th = pose.elbow + pose.wrist
+  let fh = ba_fr(wrist, th)
+  let dh = ba_dr(fh, 0, -1, 0)
+  let df = ba_dr(f1, 0, -1, 0)
+  let cu = pose.curl
+  var parts: BaPart[] = [
+    ba_part("clavicle", "shoulder", "bone", ba_bone({x: 4, y: 27, z: 6}, {x: -0.98, y: -0.13, z: 0.08}, ba_v(t, "clavicle"), 6, 6, 1.5, 1.4), "clavicle"),
+    ba_part("scapula", "shoulder", "bone", ba_tube({x: 0, y: 6, z: -24}, {x: -0.5, y: -0.85, z: -0.15}, ba_v(t, "scapula"), [0, 0.1, 0.4, 0.8, 1], [14, 20, 40, 28, 6], [5, 6, 5, 4, 3]), "scapula"),
+    ba_part("humerus", "arm", "bone", ba_bone({x: 0, y: 0, z: 0}, down, ba_v(t, "humerus"), 9, 9, 1.9, 1.7), "humerus"),
+    ba_part("ulna", "forearm", "bone", ba_bone(ba_pt(f1, -8, 20, -3), df, ba_v(t, "ulna"), 6, 5, 1.6, 1.0), "ulna"),
+    ba_part("radius", "forearm", "bone", ba_bonek(k, ba_pt(f1, 9, -6, 2), df, ba_v(t, "radius"), 5.5, 5, 1.2, 1.7), "radius"),
+    ba_part("carpals", "hand", "bone", ba_tube(ba_pt(fh, 0, 6, 0), dh, ba_v(t, "carpals") + 8, [0, 0.5, 1], [24, 28, 26], [9, 10, 9]), "carpals (wrist bones)"),
+    ba_part("skin_upper_arm", "arm", "skin", ba_tube({x: 0, y: top, z: 0}, down, ba_v(t, "acromion_elbow"), [0, 0.1, 0.3, 0.6, 0.85, 1], [26, 44, 47.5, 41, 36, 34], [26, 38, 41, 38, 32, 29]), "upper arm skin"),
+    ba_part("skin_elbow", "arm", "skin", ba_ball(elbow, 34, 30, 30), "elbow"),
+    ba_part("skin_forearm", "forearm", "skin", ba_tubek(k, elbow, df, ba_v(t, "elbow_wrist"), [0, 0.12, 0.35, 0.7, 1], [35, 39, 40, 30, 29], [31, 34, 32, 22, 17]), "forearm skin"),
+    ba_part("skin_wrist", "forearm", "skin", ba_ball(wrist, 29, 14, 15), "wrist"),
+    ba_part("skin_palm", "hand", "skin", ba_tube(ba_pt(fh, 0, 0, 0), dh, 92, [0, 0.25, 0.6, 1], [29, 36, 41, 42.5], [13, 14, 15, 12]), "palm"),
+    ba_part("deltoid", "arm", "muscle", ba_spin({x: 6, y: 24, z: 0}, down, 150, 38, 34), "deltoid"),
+    ba_part("biceps", "arm", "muscle", ba_spin({x: 0, y: -28, z: 14}, down, 270, 22, 17), "biceps brachii"),
+    ba_part("triceps", "arm", "muscle", ba_spin({x: 0, y: -25, z: -12}, down, 262, 28, 20), "triceps brachii"),
+    ba_part("brachioradialis", "forearm", "muscle", ba_spink(k, ba_pt(f1, 24, -4, 8), df, 170, 10, 9), "brachioradialis"),
+    ba_part("flexors", "forearm", "muscle", ba_spink(k, ba_pt(f1, -4, -6, 15), df, 190, 24, 13), "wrist and finger flexors"),
+    ba_part("extensors", "forearm", "muscle", ba_spink(k, ba_pt(f1, 4, -6, -14), df, 185, 26, 12), "wrist and finger extensors"),
+    ba_part("thenar", "hand", "muscle", ba_ball(ba_pt(fh, 19, -32, 6), 14, 24, 8), "thenar (thumb ball)"),
+    ba_part("hypothenar", "hand", "muscle", ba_ball(ba_pt(fh, -21, -40, 5), 10, 20, 7), "hypothenar")
+  ]
+  // metacarpals 2 to 5, then the fingers that sit on their heads
+  let bxs = [14, 4, -6, -16]
+  let dxs = [0.26, 0.08, -0.1, -0.26]
+  let names = ["index", "middle", "ring", "little"]
+  let fan = [0.1, 0.02, -0.04, -0.1]
+  let rss = [9.5, 9.8, 9.2, 8.2]
+  for i in 0 until 4 {
+    let nm = names[i]
+    let base = ba_pt(fh, bxs[i], -28, 0)
+    let md = ba_dr(fh, dxs[i], -1, 0)
+    let ml = ba_v(t, "metacarpal_" + (i + 2).to_text())
+    parts = parts.append(ba_part("metacarpal_" + (i + 2).to_text(), "hand", "bone", ba_bone(base, md, ml, 5, 4.5, 1.3, 1.4), nm + " metacarpal"))
+    parts = parts.concat(ba_finger(nm, ba_end(base, md, ml), fan[i], cu, th, ba_v(t, nm + "_prox"), ba_v(t, nm + "_mid"), ba_v(t, nm + "_dist"), ba_v(t, "fingertip_pad"), rss[i]))
+  }
+  parts = parts.concat(ba_thumb(fh, cu, ba_v(t, "metacarpal_1"), ba_v(t, "thumb_prox"), ba_v(t, "thumb_dist"), ba_v(t, "fingertip_pad")))
+  return {pose: pose, parts: parts}
+}
+
+// Turn a mesh about the forearm axis (the vertical line through ax, az; the
+// forearm uses a line between the ulna and the middle of the wrist). The
+// turn grows from nothing at y_top (the elbow) to the full angle at y_bot (the
+// wrist) and stays full below it, so the hand turns as one piece.
+fn ba_twist(m: D3Mesh, ax: Number, az: Number, y_top: Number, y_bot: Number, deg: Number) -> D3Mesh {
+  return {vertices: for v in m.vertices {
+    let s = ba_clamp((y_top - v.y) / (y_top - y_bot), 0, 1)
+    let c = (deg * s).cos()
+    let n = (deg * s).sin()
+    let dx = v.x - ax
+    let dz = v.z - az
+    {x: ax + dx * c - dz * n, y: v.y, z: az + dx * n + dz * c}
+  }, faces: m.faces}
+}
+
+// Bend a mesh about the x axis through the elbow, as ba_pt does.
+fn ba_bend(m: D3Mesh, e: D3Point, deg: Number) -> D3Mesh {
+  let c = deg.cos()
+  let n = deg.sin()
+  return {vertices: for v in m.vertices {
+    let ly = v.y - e.y
+    let lz = v.z - e.z
+    {x: v.x, y: e.y + ly * c + lz * n, z: e.z + lz * c - ly * n}
+  }, faces: m.faces}
+}
+
+// The whole right arm in a pose. With no twist it is the plain arm. With a
+// twist the arm is built straight (elbow at 0) on finer tubes, the forearm
+// parts and the hand are turned about the forearm axis (the ulna stays put, the
+// radius swings over it), then the elbow is bent.
+fn ba_arm(pose: BaPose) -> BaArm {
+  if pose.twist == 0 { return ba_arm_base(pose, 1) }
+  let t = ba_table()
+  let top = ba_v(t, "acromion_above_joint")
+  let ey = -(ba_v(t, "acromion_elbow") - top)
+  let wy = ey - ba_v(t, "elbow_wrist")
+  let flat = ba_arm_base({elbow: 0, wrist: pose.wrist, curl: pose.curl, twist: 0}, 6)
+  let e: D3Point = {x: 0, y: ey, z: 0}
+  var parts: BaPart[] = []
+  for p in flat.parts {
+    let turns = (p.group == "forearm" and p.name != "ulna") or p.group == "hand"
+    let bends = p.group == "forearm" or p.group == "hand"
+    let m1 = if turns { ba_twist(p.mesh, -4, -1.5, ey, wy, pose.twist) } else { p.mesh }
+    let m2 = if bends and pose.elbow != 0 { ba_bend(m1, e, pose.elbow) } else { m1 }
+    parts = parts.append({..p, mesh: m2})
+  }
+  return {pose: pose, parts: parts}
+}
+
+fn ba_part_names() -> Text[] {
+  return ["clavicle", "scapula", "humerus", "ulna", "radius", "carpals", "metacarpal_1", "metacarpal_2", "metacarpal_3", "metacarpal_4", "metacarpal_5",
+    "index_prox", "index_mid", "index_dist", "middle_prox", "middle_mid", "middle_dist", "ring_prox", "ring_mid", "ring_dist",
+    "little_prox", "little_mid", "little_dist", "thumb_prox", "thumb_dist",
+    "skin_upper_arm", "skin_elbow", "skin_forearm", "skin_wrist", "skin_palm", "skin_index", "skin_middle", "skin_ring", "skin_little", "skin_thumb",
+    "deltoid", "biceps", "triceps", "brachioradialis", "flexors", "extensors", "thenar", "hypothenar"]
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn ba_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn ba_box(m: D3Mesh) -> BaBox {
+  var b: BaBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn ba_find(arm: BaArm, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn ba_group_span(arm: BaArm, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn ba_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn ba_layer_span(arm: BaArm, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn ba_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BaFact {
+  return {what: what, expected: expected, measured: ba_round(measured), tolerance: tolerance}
+}
+
+// Facts measured on the meshes of the straight arm (not read from the table).
+fn ba_facts(arm: BaArm) -> BaFact[] {
+  let t = ba_table()
+  let md = ba_find(arm, "middle_prox")
+  let finger = ba_span(md, 1) + ba_span(ba_find(arm, "middle_mid"), 1) + ba_span(ba_find(arm, "middle_dist"), 1)
+  let reach = ba_layer_span(arm, "skin", 1)
+  return [
+    ba_fact("humerus length", ba_v(t, "humerus"), ba_span(ba_find(arm, "humerus"), 1), 3),
+    ba_fact("radius length", ba_v(t, "radius"), ba_span(ba_find(arm, "radius"), 1), 3),
+    ba_fact("ulna length", ba_v(t, "ulna"), ba_span(ba_find(arm, "ulna"), 1), 3),
+    ba_fact("acromion to elbow (skin)", ba_v(t, "acromion_elbow"), ba_span(ba_find(arm, "skin_upper_arm"), 1), 3),
+    ba_fact("elbow to wrist (skin)", ba_v(t, "elbow_wrist"), ba_span(ba_find(arm, "skin_forearm"), 1), 3),
+    ba_fact("hand length, wrist to middle fingertip", ba_v(t, "hand_length"), ba_group_span(arm, "hand", "skin", 1), 5),
+    ba_fact("hand breadth across the knuckles", ba_v(t, "hand_breadth"), ba_span(ba_find(arm, "skin_palm"), 0), 3),
+    ba_fact("upper arm width at the deltoid", ba_v(t, "upper_arm_width"), ba_span(ba_find(arm, "skin_upper_arm"), 0), 2),
+    ba_fact("forearm width, widest", ba_v(t, "forearm_width"), ba_span(ba_find(arm, "skin_forearm"), 0), 2),
+    ba_fact("metacarpal 3 length", ba_v(t, "metacarpal_3"), ba_span(ba_find(arm, "metacarpal_3"), 1), 2),
+    ba_fact("middle finger bones, three together", ba_v(t, "middle_prox") + ba_v(t, "middle_mid") + ba_v(t, "middle_dist"), finger, 2),
+    ba_fact("reach, acromion to fingertip", ba_v(t, "acromion_elbow") + ba_v(t, "elbow_wrist") + ba_v(t, "hand_length"), reach, 6),
+    ba_fact("elbow flexion limit", 150, ba_pose(999, 0, 0).elbow, 0),
+    ba_fact("wrist flexion limit", 80, ba_pose(0, 999, 0).wrist, 0),
+    ba_fact("wrist extension limit", 70, -ba_pose(0, -999, 0).wrist, 0)
+  ]
+}
+
+// Facts that only make sense with the elbow bent to 90 degrees.
+fn ba_bent_facts(arm: BaArm) -> BaFact[] {
+  return [
+    ba_fact("elbow 90: radius points forward, front-to-back length", 255, ba_span(ba_find(arm, "radius"), 2), 3),
+    ba_fact("elbow 90: upper arm still hangs, humerus length", 306, ba_span(ba_find(arm, "humerus"), 1), 3)
+  ]
+}
+
+fn ba_fact_problems(facts: BaFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn ba_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = ba_box(inner)
+  let b = ba_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+// One plain sentence per thing wrong. An empty list means the arm checks out.
+fn ba_problems(arm: BaArm) -> Text[] {
+  var out: Text[] = []
+  let names = ba_part_names()
+  for n in names {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  if ba_inside(ba_find(arm, "humerus"), ba_find(arm, "skin_upper_arm"), true) == false { out = out.append("The humerus sticks out of the skin") }
+  if ba_inside(ba_find(arm, "radius"), ba_find(arm, "skin_forearm"), false) == false { out = out.append("The radius sticks out of the skin") }
+  if ba_inside(ba_find(arm, "ulna"), ba_find(arm, "skin_forearm"), false) == false { out = out.append("The ulna sticks out of the skin") }
+  if arm.pose.elbow < 0 or arm.pose.elbow > 150 { out = out.append("The elbow is bent past its real range (0 to 150 degrees)") }
+  if arm.pose.wrist < -70 or arm.pose.wrist > 80 { out = out.append("The wrist is bent past its real range (70 back, 80 forward)") }
+  if arm.pose.curl < 0 or arm.pose.curl > 1 { out = out.append("The finger curl is outside 0 to 1") }
+  if arm.pose.twist < 0 or arm.pose.twist > 160 { out = out.append("The forearm is turned past its real range (0 to 160 degrees from palm forward)") }
+  if arm.pose.elbow == 0 and arm.pose.wrist == 0 and arm.pose.curl == 0 and arm.pose.twist == 0 {
+    out = out.concat(ba_fact_problems(ba_facts(arm)))
+  }
+  return out
+}
+
+// ---- Pictures -----------------------------------------------------------
+fn ba_rgb(layer: Text) -> Number[] {
+  if layer == "skin" { return [236, 190, 160] }
+  if layer == "muscle" { return [184, 62, 56] }
+  return [238, 230, 210]
+}
+
+fn ba_shown(p: BaPart, v: BaView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group != "all" and p.group != v.group { return false }
+  return true
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn ba_polys(p: BaPart, v: BaView, k: Number[]) -> BaPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = ba_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  let pts = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BaLab { text: Text ax: Number ay: Number }
+
+fn ba_anchor(arm: BaArm, name: Text, v: BaView, k: Number[]) -> BaLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn ba_labels(arm: BaArm, v: BaView, k: Number[]) -> Text {
+  var left: BaLab[] = []
+  var right: BaLab[] = []
+  for nm in v.labels {
+    let l = ba_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn ba_svg(arm: BaArm, v: BaView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BaPoly[] = []
+  for p in arm.parts {
+    if ba_shown(p, v) { polys = polys.concat(ba_polys(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{ba_labels(arm, v, k)}</svg>"
+}
+
+fn ba_views() -> BaView[] {
+  return [
+    {name: "front, skin", yaw: 0, pitch: 6, scale: 0.52, cx: 0, cy: -370, width: 520, height: 470, layers: ["skin"], group: "all", cut: -1000,
+      labels: ["skin_upper_arm", "skin_elbow", "skin_forearm", "skin_wrist", "skin_palm", "skin_index", "skin_thumb"], which: 0},
+    {name: "front, muscle and bone", yaw: 0, pitch: 6, scale: 0.52, cx: 0, cy: -370, width: 520, height: 470, layers: ["muscle", "bone"], group: "all", cut: -1000,
+      labels: ["deltoid", "biceps", "humerus", "brachioradialis", "flexors", "radius", "thenar", "hypothenar", "clavicle"], which: 0},
+    {name: "side, elbow bent 90, cutaway", yaw: 90, pitch: 6, scale: 0.55, cx: 220, cy: -160, width: 520, height: 470, layers: ["skin", "muscle", "bone"], group: "all", cut: 0,
+      labels: ["triceps", "biceps", "humerus", "ulna", "radius", "extensors", "flexors", "skin_elbow"], which: 1},
+    {name: "skeleton, front", yaw: 0, pitch: 6, scale: 0.52, cx: 0, cy: -370, width: 520, height: 470, layers: ["bone"], group: "all", cut: -1000,
+      labels: ["clavicle", "scapula", "humerus", "ulna", "radius", "carpals", "metacarpal_3", "middle_prox", "thumb_prox"], which: 0},
+    {name: "hand bones, palm side", yaw: 0, pitch: 0, scale: 1.7, cx: 0, cy: -670, width: 520, height: 470, layers: ["bone"], group: "hand", cut: -1000,
+      labels: ["carpals", "metacarpal_1", "metacarpal_3", "index_prox", "index_mid", "index_dist", "middle_dist", "little_prox", "thumb_dist"], which: 0},
+    {name: "hand, closing into a fist", yaw: 50, pitch: 14, scale: 2.1, cx: 10, cy: -650, width: 520, height: 470, layers: ["skin"], group: "hand", cut: -1000,
+      labels: ["skin_palm", "skin_index", "skin_thumb", "skin_little"], which: 2}
+  ]
+}
+
+fn ba_arms() -> BaArm[] {
+  return [ba_arm(ba_pose(0, 0, 0)), ba_arm(ba_pose(90, 0, 0.25)), ba_arm(ba_pose(0, 0, 0.85))]
+}
+
+fn ba_ok(f: BaFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+fn ba_sheet() -> Text {
+  let arms = ba_arms()
+  var figs = ""
+  for v in ba_views() { figs = figs + f"<figure>{ba_svg(arms[v.which], v)}</figure>" }
+  var facts = ""
+  for f in ba_facts(arms[0]).concat(ba_bent_facts(arms[1])) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{ba_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in ba_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  var joints = ""
+  for j in ba_joints() { joints = joints + f"<tr><td>{j.name}</td><td>{j.motion}</td><td>{j.low} to {j.high}</td><td>{j.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika arm and hand</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(3,520px);gap:10px}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika arm and hand (right arm)</h1><p>A schematic right arm and hand in millimetres, built from one table of measurements and checked by Kosika. Skin, muscle and bone are separate layers. Muscle shapes are simplified; the forearm bones do not cross. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>Joint limits</h2><table><tr><th>joint</th><th>motion</th><th>degrees</th><th>source</th></tr>{joints}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
+
+fn ba_t_table_ok() -> Bool {
+  let t = ba_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value <= 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn ba_t_without(arm: BaArm, name: Text) -> BaArm {
+  var keep: BaPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {pose: arm.pose, parts: keep}
+}
+
+fn ba_t_moved(arm: BaArm, name: Text, dx: Number) -> BaArm {
+  return {pose: arm.pose, parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn ba_t_count(arm: BaArm, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn ba_t_phalanges(arm: BaArm) -> Number {
+  var n = 0
+  for p in arm.parts {
+    if p.layer == "bone" and (p.name.ends_with("_prox") or p.name.ends_with("_mid") or p.name.ends_with("_dist")) { n = n + 1 }
+  }
+  return n
+}
+
+fn ba_t_faces(arm: BaArm) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn ba_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn ba_t_hand_view(cut: Number) -> BaView {
+  return {name: "t", yaw: 90, pitch: 10, scale: 1.7, cx: 25, cy: -670, width: 520, height: 470, layers: ["skin", "bone"], group: "hand", cut: cut, labels: ["carpals"], which: 0}
+}
+
+fn ba_t_counts() -> Number[] {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  return [a.parts.length(), ba_t_count(a, "bone"), ba_t_count(a, "muscle"), ba_t_count(a, "skin"), ba_t_phalanges(a)]
+}
+
+fn ba_t_missing_radius() -> Text[] { return ba_problems(ba_t_without(ba_arm(ba_pose(0, 0, 0)), "radius")) }
+fn ba_t_far_ulna() -> Text[] { return ba_problems(ba_t_moved(ba_arm(ba_pose(0, 0, 0)), "ulna", 90)) }
+fn ba_t_bad_elbow() -> Text[] {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  return ba_problems({pose: {elbow: 170, wrist: 0, curl: 0, twist: 0}, parts: a.parts})
+}
+fn ba_t_bent_ok() -> Text[] {
+  let a = ba_arm(ba_pose(90, 0, 0))
+  return ba_problems(a).concat(ba_fact_problems(ba_bent_facts(a)))
+}
+fn ba_t_prone() -> BaArm { return ba_arm(ba_pose_t(0, 0, 0, 160)) }
+// The y length of a part does not change when it is turned about the vertical axis.
+fn ba_t_lengths_kept() -> Bool {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  let b = ba_t_prone()
+  for n in ["radius", "ulna", "humerus", "skin_forearm", "skin_middle"] {
+    if ba_span(ba_find(a, n), 1) - ba_span(ba_find(b, n), 1) > 0.01 or ba_span(ba_find(b, n), 1) - ba_span(ba_find(a, n), 1) > 0.01 { return false }
+  }
+  return true
+}
+// The hand turns about the forearm axis: palm skin that was thin front to back (z) is now thin side to side (x).
+fn ba_t_palm_turned() -> Bool {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  let b = ba_arm(ba_pose_t(0, 0, 0, 80))
+  return ba_span(ba_find(a, "skin_palm"), 2) < 40 and ba_span(ba_find(b, "skin_palm"), 0) < 40 and ba_span(ba_find(b, "skin_palm"), 2) > 70
+}
+fn ba_t_ulna_still() -> Bool {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  let b = ba_t_prone()
+  return ba_box(ba_find(a, "ulna")).x0 == ba_box(ba_find(b, "ulna")).x0 and ba_box(ba_find(a, "ulna")).z1 == ba_box(ba_find(b, "ulna")).z1
+}
+fn ba_t_fist_shorter() -> Bool {
+  let open = ba_arm(ba_pose(0, 0, 0))
+  let fist = ba_arm(ba_pose(0, 0, 1))
+  return ba_span(ba_find(fist, "skin_middle"), 1) < ba_span(ba_find(open, "skin_middle"), 1) - 40
+}
+fn ba_t_cut_shorter() -> Bool {
+  let a = ba_arm(ba_pose(0, 0, 0))
+  return ba_svg(a, ba_t_hand_view(0)).length() < ba_svg(a, ba_t_hand_view(-1000)).length()
+}
+fn ba_t_sheet_has() -> Bool {
+  let h = ba_sheet()
+  for n in ["front, skin", "front, muscle and bone", "side, elbow bent 90, cutaway", "skeleton, front", "hand bones, palm side", "hand, closing into a fist", "humerus", "deltoid", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+// ---- Tests --------------------------------------------------------------
+test "the table has unique names and a source for every number" { expect ba_t_table_ok() }
+
+test "the straight arm checks out: all parts, no empty mesh, all facts in tolerance" {
+  expect ba_problems(ba_arm(ba_pose(0, 0, 0))) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect ba_fact_problems(ba_facts(ba_arm(ba_pose(0, 0, 0)))) == []
+}
+
+test "the arm has 43 parts: 25 bones, 8 muscles, 10 skin parts" {
+  expect ba_t_counts()[0] == 43
+  expect ba_t_counts()[1] == 25
+  expect ba_t_counts()[2] == 8
+  expect ba_t_counts()[3] == 10
+}
+
+test "the hand has 14 finger bones and the checker knows 43 part names" {
+  expect ba_t_counts()[4] == 14
+  expect ba_part_names().length() == 43
+}
+
+test "bent to 90 degrees the arm still checks out and the forearm points forward" {
+  expect ba_t_bent_ok() == []
+}
+
+test "a posed arm with bent wrist and curled fingers has no problems" {
+  expect ba_problems(ba_arm(ba_pose(120, -40, 0.7))) == []
+}
+
+test "joint limits clamp: elbow 150, wrist 80 forward and 70 back, curl 0 to 1" {
+  expect ba_pose(200, 0, 0).elbow == 150
+  expect ba_pose(-20, 0, 0).elbow == 0
+  expect ba_pose(0, 120, 0).wrist == 80
+  expect ba_pose(0, -120, 0).wrist == -70
+  expect ba_pose(0, 0, 3).curl == 1
+}
+
+test "a missing radius is caught with its sentence" {
+  expect ba_t_has(ba_t_missing_radius(), "The radius part is missing")
+}
+
+test "an ulna pushed out of the forearm is caught" {
+  expect ba_t_has(ba_t_far_ulna(), "The ulna sticks out of the skin")
+}
+
+test "a pose past the real range is caught" {
+  expect ba_t_has(ba_t_bad_elbow(), "The elbow is bent past its real range")
+}
+
+test "closing the hand shortens the middle finger" {
+  expect ba_t_fist_shorter()
+}
+
+test "bending the elbow carries the hand forward" {
+  expect ba_group_span(ba_arm(ba_pose(90, 0, 0)), "hand", "skin", 2) > 150
+}
+
+test "the joint table has the elbow, wrist and finger ranges" {
+  expect ba_joints()[2].name == "elbow"
+  expect ba_joints()[2].high == 150
+  expect ba_joints()[5].high == 80
+  expect ba_joints()[6].high == 70
+  expect ba_joints().length() == 10
+}
+
+test "forearm twist: a full turn (160) checks out" {
+  expect ba_problems(ba_t_prone()) == []
+}
+
+fn ba_t_crossed() -> Bool {
+  let a = ba_arm(ba_pose_t(0, 0, 0, 120))
+  return ba_box(ba_find(a, "radius")).z1 > ba_box(ba_find(a, "ulna")).z1 + 6
+}
+
+test "forearm twist: at 120 the radius is in front of the ulna" {
+  expect ba_t_crossed()
+}
+
+test "forearm twist: bones and skin keep their length" {
+  expect ba_t_lengths_kept()
+}
+
+test "forearm twist: the ulna stays put" {
+  expect ba_t_ulna_still()
+}
+
+test "forearm twist: at 80 the hand has turned a quarter turn about the forearm axis" {
+  expect ba_t_palm_turned()
+}
+
+test "forearm twist: a turn past the range is clamped and a hand-set one is caught" {
+  expect ba_pose_t(0, 0, 0, 200).twist == 160
+  expect ba_pose_t(0, 0, 0, -20).twist == 0
+  expect ba_problems({pose: {elbow: 0, wrist: 0, curl: 0, twist: 170}, parts: ba_arm(ba_pose(0, 0, 0)).parts}) == ["The forearm is turned past its real range (0 to 160 degrees from palm forward)"]
+}
+
+test "forearm twist: pronated and bent at the elbow still checks out" {
+  expect ba_problems(ba_arm(ba_pose_t(90, 20, 0.5, 70))) == []
+}
+
+test "the cut view draws fewer faces than the whole view" {
+  expect ba_t_cut_shorter()
+}
+
+test "the mesh stays small enough to draw: under 10000 faces" {
+  expect ba_t_faces(ba_arm(ba_pose(0, 0, 0))) < 10000
+}
+
+test "the sheet has all six view names, labels and the facts table" {
+  expect ba_t_sheet_has()
+}

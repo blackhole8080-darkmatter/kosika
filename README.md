@@ -276,10 +276,10 @@ No power of its own: programs arrive as text and are checked in a temporary
 folder, no tool takes a file path, address or command, and `kosika_run`,
 `kosika_test` and `kosika_repair` never call a real model or tool.
 
-## Status: a prototype, not a released language
+## Status: version 1.0.0, a young language
 
-Version `0.1.0`, API unstable, published so the design can be reviewed and
-argued with.
+Version `1.0.0` is the first numbered release line. The design is still young
+and the API can change, so every change is listed in `CHANGELOG.md`.
 
 - **Works today.** A parser, checker and runtime; typed records, functions,
   bounded loops, modules and workflows; declared models, bounded agents, tools

@@ -37,6 +37,8 @@ FRONT = KOSIKA_HOME / "examples" / "front_door"
 PAGE = FRONT / "kosi_kosika.html"
 WASM_EXEC = FRONT / "wasm_exec.js"
 WASM = KOSIKA_HOME / "kosika.wasm"
+#: The installed app keeps a copy beside its native engine (app/../engine).
+WASM_INSTALLED = KOSIKA_HOME.parent / "engine" / "kosika.wasm"
 STUDIO_KOS = Path(__file__).parent / "app_assets" / "kosi_studio.kos"
 RESEARCH_SITES = ("www.bing.com", "en.wikipedia.org", "export.arxiv.org", "news.google.com")
 #: Kosi's body computes every cell of seven shapes in one run.
@@ -202,12 +204,79 @@ def _cli(program: Path, workflow: str, payload: dict[str, Any], extra: list[str]
     return {"error": (ran.stderr or ran.stdout)[-400:] or "research gave no answer"}
 
 
-def ask(text: str) -> dict[str, Any]:
-    """Plan first, then do it: what the page shows and the dive replays."""
+def _flat(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A story's steps with any workflow's inner steps laid out after it."""
+
+    flat: list[dict[str, Any]] = []
+    for step in steps:
+        flat.append(step)
+        flat.extend(_flat(step.get("inside") or []))
+    return flat
+
+
+def dive(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """The newest real run Studio knows, read from its trace and told by
+    kosi_studio.kos. runs: [{"path": Path, "agent": str}], any order."""
+
+    from .story import StoryError, build_story, read_trace
+
+    found = [r for r in runs if Path(r["path"]).is_file()]
+    if not found:
+        return {"error": "no run has been recorded yet: run an agent in Studio first, then ask again"}
+    newest = max(found, key=lambda r: Path(r["path"]).stat().st_mtime)
+    try:
+        story = build_story(read_trace(newest["path"]))
+    except StoryError as exc:
+        return {"error": str(exc)}
+    steps = [
+        {
+            "name": str(s.get("name") or "step"),
+            "kind": str(s.get("kind") or ""),
+            "did": str(s.get("did") or "")[:160],
+            "ms": int(round(float(s.get("seconds") or 0) * 1000)),
+            "done": not s.get("unfinished"),
+        }
+        for s in _flat(story.get("steps") or [])
+    ][:40]
+    seconds = story.get("seconds")
+    told = run_kos(STUDIO_KOS, "studio_dive", {"d": {
+        "run": Path(newest["path"]).name,
+        "agent": str(newest.get("agent") or "an agent"),
+        "workflow": str(story.get("workflow") or "?"),
+        "steps": steps,
+        "finished": bool(story.get("finished")),
+        "seconds": float(seconds) if isinstance(seconds, (int, float)) else 0.0,
+        "error": str(story.get("error") or ""),
+    }})
+    if "error" not in told:
+        told["agent"] = newest.get("agent")
+        told["replays"] = bool(story.get("replays"))
+    return told
+
+
+def ask(text: str, runs: Any = None) -> dict[str, Any]:
+    """Plan first, then do it: what the page shows and the dive replays.
+    runs, when given, is a function that lists Studio's recorded runs."""
 
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = []
     began = time.time()
+    wanted = run_kos(STUDIO_KOS, "studio_dive_wanted", {"a": {"text": text}})
+    if wanted.get("found"):
+        steps.append(_step("kosi_studio.kos: you asked to dive (" + str(wanted["why"]) + ")", began, graph="Studio"))
+        began = time.time()
+        told = dive(runs() if callable(runs) else [])
+        plan = {"tools": ["Dive"], "steps": ["1. Dive: read the newest run's trace and replay its real steps"], "on": [True], "by": "word rules", "why": str(wanted["why"])}
+        if "error" in told:
+            return {"plan": plan, "tool": "Dive", "dive": told, "steps": steps}
+        steps.append(_step("story.py read the trace, kosi_studio.kos told " + str(len(told.get("steps", []))) + " real step(s)", began, graph="Studio"))
+        # The real steps themselves, with the times the run recorded.
+        # The page adds each step's time itself, so the label goes without it.
+        steps.extend(
+            {"label": s["label"] if s["label"].endswith("(did not finish)") else s["label"].rsplit(" (", 1)[0], "ms": s["ms"]}
+            for s in told.get("steps", [])[:12]
+        )
+        return {"plan": plan, "tool": "Dive", "dive": told, "studio": {"found": True, "view": "runs", "name": "Runs", "why": "the run's own page"}, "steps": steps}
     link = run_kos(STUDIO_KOS, "studio_link", {"a": {"text": text}})
     if link.get("found"):
         steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, graph="Studio"))
@@ -278,6 +347,7 @@ TAIL = r"""<style>
   border-radius:999px;padding:9px 14px;cursor:pointer}
 #kosi-all:hover{color:#fff;border-color:#ffb000}
 .kosi-open{display:block;margin:14px auto 0;font:14px system-ui,sans-serif;color:#000;background:#fff;border:0;border-radius:999px;padding:10px 18px;cursor:pointer}
+.kosi-dive{text-align:left;max-width:560px;margin:12px auto 0;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;white-space:pre-wrap}
 .kosi-links{margin:12px auto 0;max-width:520px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .kosi-links button{font:13px system-ui,sans-serif;color:#e8e4da;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 12px;cursor:pointer}
 </style>
@@ -287,6 +357,14 @@ document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
 (function(){
   const shown = window.show;
   if (typeof shown !== 'function') return;
+  // Kosi types its answer first; these go below it once it is written.
+  function later(out, el){
+    let waited = 0;
+    const t = setInterval(() => {
+      waited += 150;
+      if (out.querySelector('small') || waited > 9000){ clearInterval(t); out.appendChild(el); }
+    }, 150);
+  }
   window.show = function(d){
     shown(d);
     const out = document.getElementById('out');
@@ -295,12 +373,17 @@ document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
       const b = document.createElement('button'); b.className = 'kosi-open';
       b.textContent = 'Open ' + d.studio.name + ' in Studio';
       b.onclick = () => KOSI_STUDIO(d.studio.view);
-      setTimeout(() => out.appendChild(b), 900);
+      later(out, b);
+    }
+    if (d.dive && (d.dive.text || d.dive.error)){
+      const dv = document.createElement('div'); dv.className = 'kosi-dive';
+      dv.textContent = d.dive.error ? ('Nothing to dive into: ' + d.dive.error) : d.dive.text + (d.dive.replays === false ? '\n(This trace does not replay, so treat it as a partial record.)' : '');
+      later(out, dv);
     }
     if (d.caps && d.caps.links && d.caps.links.length){
       const row = document.createElement('div'); row.className = 'kosi-links';
       d.caps.links.forEach(c => { const b = document.createElement('button'); b.textContent = c.name; b.onclick = () => KOSI_STUDIO(c.view); row.appendChild(b); });
-      setTimeout(() => out.appendChild(row), 900);
+      later(out, row);
     }
   };
 })();
@@ -337,4 +420,7 @@ def with_way_back(studio_page: bytes) -> bytes:
 
 
 def wasm() -> bytes | None:
-    return WASM.read_bytes() if WASM.is_file() else None
+    for path in (WASM, WASM_INSTALLED):
+        if path.is_file():
+            return path.read_bytes()
+    return None

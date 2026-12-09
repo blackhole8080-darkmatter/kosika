@@ -57,6 +57,70 @@ class KosiDoorTests(unittest.TestCase):
         self.assertIn("globalThis.Go = class", page)
 
 
+DIVE_SOURCE = """
+record In { n: Number }
+record Out { n: Number }
+fn double(x: In) -> Out { return {n: x.n * 2} }
+fn more(x: Out) -> Out { return {n: x.n + 1} }
+workflow main(i: In) -> Out {
+  a = double(i)
+  out = more(a)
+}
+"""
+
+
+class KosiDiveTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.root = Path(self._dir.name)
+
+    def record(self, name: str) -> Path:
+        from kosika.parser import parse
+        from kosika.checker import check
+        from kosika.runtime import run
+
+        program = parse(DIVE_SOURCE)
+        check(program)
+        trace = self.root / name
+        run(program, "main", trace, inputs={"i": {"n": 3}})
+        return trace
+
+    def test_the_dive_replays_the_newest_real_run(self) -> None:
+        old = self.record("old.jsonl")
+        new = self.record("new.jsonl")
+        os.utime(old, (1, 1))
+        told = kosi_door.ask("dive into the last run", runs=lambda: [{"path": old, "agent": "a"}, {"path": new, "agent": "helper"}])
+        self.assertEqual(told["tool"], "Dive")
+        dive = told["dive"]
+        self.assertNotIn("error", dive)
+        self.assertEqual(dive["agent"], "helper")
+        self.assertIn("run new.jsonl", dive["text"])
+        self.assertEqual([s["label"].split(":")[0] for s in dive["steps"]], ["1. a", "2. out"])
+        self.assertEqual(dive["failed"], 0)
+        self.assertTrue(any(s["label"].startswith("1. a") for s in told["steps"]))
+
+    def test_no_run_yet_says_so(self) -> None:
+        told = kosi_door.ask("what did the agents do in the last run?", runs=lambda: [])
+        self.assertIn("no run has been recorded", told["dive"]["error"])
+
+    def test_opening_a_page_is_not_a_dive(self) -> None:
+        self.assertNotEqual(kosi_door.ask("open the coders page")["tool"], "Dive")
+
+
+class KosiWasmTests(unittest.TestCase):
+    def test_the_installed_copy_is_used_when_the_app_has_none(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            installed = Path(folder) / "kosika.wasm"
+            installed.write_bytes(b"\0asm-installed")
+            with mock.patch.object(kosi_door, "WASM", Path(folder) / "missing.wasm"), \
+                    mock.patch.object(kosi_door, "WASM_INSTALLED", installed):
+                self.assertEqual(kosi_door.wasm(), b"\0asm-installed")
+            with mock.patch.object(kosi_door, "WASM", Path(folder) / "missing.wasm"), \
+                    mock.patch.object(kosi_door, "WASM_INSTALLED", Path(folder) / "gone.wasm"):
+                self.assertIsNone(kosi_door.wasm())
+
+
 class KosiServerTests(ServerTests):
     def test_kosi_is_home_and_studio_is_one_step_away(self) -> None:
         status, page = self.ask("/?token=" + self.studio.token, token=None)

@@ -961,6 +961,16 @@ class App:
             "sessions": sessions,
         }
 
+    def kosi_runs(self) -> list[dict[str, Any]]:
+        """Every recorded run of every agent, for Kosi's dive."""
+
+        runs: list[dict[str, Any]] = []
+        for agent in self.agents().values():
+            folder = agent.path.parent
+            for trace in _traces(folder):
+                runs.append({"path": folder / trace["name"], "agent": agent.id})
+        return runs
+
     def agents(self) -> dict[str, Agent]:
         return {
             agent.id: agent
@@ -2587,7 +2597,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
-                    self._json(200, kosi_door.ask(text))
+                    self._json(200, kosi_door.ask(text, runs=app.kosi_runs))
                 elif method == "POST" and url.path == "/api/kosi/teach":
                     body = self._body()
                     text, tool = body.get("text"), body.get("tool")
