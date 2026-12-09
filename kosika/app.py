@@ -2597,7 +2597,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
-                    self._json(200, kosi_door.ask(text, runs=app.kosi_runs))
+                    self._json(200, kosi_door.ask(text, runs=app.kosi_runs, think=kosi_door.thinker(app)))
                 elif method == "POST" and url.path == "/api/kosi/ask/live":
                     # The same ask, told as it happens: one JSON object per
                     # line, {"plan": ...} once Kosi has planned, {"step": ...}
@@ -2618,7 +2618,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self.wfile.flush()
 
                     try:
-                        tell({"answer": kosi_door.ask(text, runs=app.kosi_runs, emit=tell)})
+                        tell({"answer": kosi_door.ask(text, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app))})
                     except (BrokenPipeError, ConnectionResetError):
                         pass  # the window went away; the ask still ran
                     except Exception as exc:  # the headers are sent: say it in the stream

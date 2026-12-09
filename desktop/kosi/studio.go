@@ -193,6 +193,26 @@ func readLive(r io.Reader, status int, told func(p *plan, s *step)) (*answer, er
 	return nil, fmt.Errorf("Studio stopped before the answer (HTTP %d)", status)
 }
 
+// teach keeps a lesson in Kosi's Brain: asks like text go to tool.
+func (st *studio) teach(text, tool string) error {
+	data, _ := json.Marshal(map[string]string{"text": text, "tool": tool})
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/teach", bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var kept struct {
+		Error string `json:"error"`
+	}
+	if err := st.do(req, time.Minute, &kept); err != nil {
+		return err
+	}
+	if kept.Error != "" {
+		return fmt.Errorf("%s", kept.Error)
+	}
+	return nil
+}
+
 func (st *studio) part(view string) (*part, error) {
 	req, err := http.NewRequest("GET", st.base+"/api/kosi/part?view="+url.QueryEscape(view), nil)
 	if err != nil {

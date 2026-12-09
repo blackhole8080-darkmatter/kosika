@@ -130,6 +130,8 @@ type Window struct {
 	parts    [12]widget.Clickable
 	toolBtns [8]widget.Clickable
 	closeBtn widget.Clickable
+	teachBtn widget.Clickable
+	taught   string // what the Brain said after Remember
 	list     widget.List
 
 	began       time.Time
@@ -372,6 +374,21 @@ func (w *Window) events(gtx layout.Context) {
 			}
 		}
 	}
+	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
+		st, asked, tool := w.studio, w.asked, w.ans.Plan.Tools[0]
+		w.taught = "Keeping it in the Brain…"
+		go func() {
+			err := st.teach(asked, tool)
+			w.mu.Lock()
+			if err != nil {
+				w.taught = "Not kept: " + err.Error()
+			} else {
+				w.taught = "Kept in the Brain: asks like this go to " + tool
+			}
+			w.mu.Unlock()
+			w.invalidate()
+		}()
+	}
 	if w.closeBtn.Clicked(gtx) {
 		w.panel, w.loading = nil, ""
 		gtx.Execute(key.FocusCmd{Tag: &w.ed})
@@ -521,7 +538,7 @@ func (w *Window) ask(q string) {
 		return
 	}
 	w.asked, w.ans, w.errLine = q, nil, ""
-	w.livePlan, w.liveSteps, w.stepAt = nil, nil, nil
+	w.livePlan, w.liveSteps, w.stepAt, w.taught = nil, nil, nil, ""
 	if w.studio == nil {
 		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
 		return
@@ -818,6 +835,15 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 		on := i >= len(p.On) || p.On[i]
 		cw := w.chip(gtx, &w.toolBtns[i], cx, y, tool, toolColour(tool), on, dp)
 		cx += cw + dp(8)
+	}
+	// teach the Brain: next time an ask like this goes straight to this tool
+	if len(p.Tools) == 1 && !strings.Contains(p.By, "Brain") {
+		switch {
+		case w.taught != "":
+			w.label(gtx, w.taught, cx+dp(6), y+dp(5), width-(cx-x), 12, fade(white, 0.6), text.Start, 1)
+		case t > w.revealEnd():
+			w.chip(gtx, &w.teachBtn, cx+dp(6), y, "Remember: "+p.Tools[0]+" for asks like this", white, true, dp)
+		}
 	}
 	y += dp(34)
 	for _, s := range p.Steps {

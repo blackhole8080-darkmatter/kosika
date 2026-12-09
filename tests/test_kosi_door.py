@@ -61,6 +61,27 @@ class KosiDoorTests(unittest.TestCase):
         self.assertNotIn("ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);", page)
         self.assertIn("height:100vh!important", page)
 
+    def test_a_free_model_picks_when_no_word_gives_a_sign(self) -> None:
+        from kosika.model import ModelResponse, ScriptedModelProvider
+
+        think = ScriptedModelProvider([ModelResponse(content=json.dumps({"tool": "designs", "why": "it wants a picture"}))])
+        told = kosi_door.ask("my little brother's birthday is on friday", think=think)
+        self.assertEqual(told["plan"]["tools"], ["Designs"])
+        self.assertEqual(told["plan"]["by"], "a free model, checked")
+        self.assertIn("design", told)
+        self.assertTrue(any("free model which tool fits: Designs" in s["label"] for s in told["steps"]))
+
+        # a tool Kosi does not have is not used: the plan stays Research
+        think = ScriptedModelProvider([ModelResponse(content=json.dumps({"tool": "Photoshop", "why": "x"}))])
+        told = kosi_door.ask("my little brother's birthday is on friday", think=think)
+        self.assertEqual(told["plan"]["tools"], ["Research"])
+        self.assertTrue(any("did not use its answer" in s["label"] for s in told["steps"]))
+
+        # words that give a sign never wait for a model
+        think = ScriptedModelProvider([])
+        self.assertEqual(kosi_door.ask("draw a water cycle", think=think)["plan"]["tools"], ["Designs"])
+        self.assertEqual(think.requests, [])
+
     def test_research_without_kosika_agents_says_so(self) -> None:
         with mock.patch.object(kosi_door, "research_program", return_value=Path("/nowhere/main.kos")):
             self.assertIn("not connected", kosi_door.research("why is the sky blue")["error"])

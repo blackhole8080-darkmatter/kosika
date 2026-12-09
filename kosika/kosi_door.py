@@ -64,7 +64,7 @@ def _program(path: Path) -> Any:
 
 
 def run_kos(path: Path, workflow: str, inputs: dict[str, Any], *, memory: Path | None = None,
-            calls: int | None = None) -> dict[str, Any]:
+            calls: int | None = None, models: dict[str, Any] | None = None) -> dict[str, Any]:
     """One workflow of one Kosika program, in this process. A refusal or a
     failure comes back as {"error": ...}, as the front door page expects."""
 
@@ -78,7 +78,7 @@ def run_kos(path: Path, workflow: str, inputs: dict[str, Any], *, memory: Path |
         limits = ExecutionLimits(max_function_calls=calls, max_steps=calls) if calls else None
         with tempfile.TemporaryDirectory(prefix="kosika-kosi-") as scratch:
             made = run(program, workflow, Path(scratch) / "run.jsonl", inputs=inputs,
-                       tool_bindings=tools or None, limits=limits)
+                       tool_bindings=tools or None, limits=limits, model_bindings=models or None)
     except Exception as exc:  # the page shows it; Studio keeps running
         return {"error": str(exc)[-400:]}
     return made if isinstance(made, dict) else {"value": made}
@@ -354,11 +354,60 @@ def _say_plan(emit: Callable[[dict[str, Any]], None] | None, plan: dict[str, Any
         emit({"plan": plan})
 
 
-def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+THINK_KOS = Path(__file__).parent / "app_assets" / "kosi_think.kos"
+#: The tools Kosi's plan can name (front_door.kos: the connected ones).
+PLAN_TOOLS = ["Designs", "Research", "Code helper", "Capabilities"]
+
+
+def thinker(app: Any = None) -> Any:
+    """The model that helps Kosi plan when the word rules cannot tell: the one
+    Studio was started with, or Kosika's model router (free cloud models
+    first, then this computer's) when it is running; None when neither is."""
+
+    bind = getattr(app, "bind_models", None)
+    if callable(bind):
+        try:
+            bound = bind(_program(THINK_KOS))
+        except Exception:
+            bound = {}
+        if bound.get("kosi_picker") is not None:
+            return bound["kosi_picker"]
+    from . import ai_page
+    from .model import OpenAICompatibleProvider
+
+    if not ai_page.router_up():
+        return None
+    return OpenAICompatibleProvider(f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1", ai_page.MODEL, timeout=30.0)
+
+
+def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """When the plan only fell back to Research because no word or lesson
+    gave a sign, ask the model which tool fits, and use its pick only if the
+    check in kosi_think.kos passes."""
+
+    if think is None or len(plan.get("tools") or []) != 1:
+        return plan
+    route = run_kos(FRONT / "front_door.kos", "front_route", {"ask": {"text": text}}, memory=kosi_home() / "memory")
+    if route.get("by") != "default":
+        return plan
+    began = time.time()
+    pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": PLAN_TOOLS}}, models={"kosi_picker": think})
+    if not pick.get("ok"):
+        steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, graph="Brain"))
+        return plan
+    tool = str(pick["tool"])
+    steps.append(_step("kosi_think.kos asked a free model which tool fits: " + tool + " (checked: one of Kosi's tools)", began, graph="Brain"))
+    return {**plan, "tools": [tool], "steps": ["1. " + tool + ": " + text.strip()[:120]], "on": [True],
+            "by": "a free model, checked", "why": str(pick.get("why") or "")}
+
+
+def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
+        think: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
     runs, when given, is a function that lists Studio's recorded runs.
     emit, when given, hears the plan once it is made ({"plan": ...}) and each
-    step as it is done ({"step": ...}); the answer is the same either way."""
+    step as it is done ({"step": ...}); the answer is the same either way.
+    think, when given, is a model asked when no word or lesson gives a sign."""
 
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
@@ -398,6 +447,7 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, bars=[0, 0, 0]))
+    plan = _think(text, plan, think, steps)
     _say_plan(emit, plan)
     tools = plan.get("tools") or ["Research"]
     answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}
