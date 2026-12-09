@@ -76,3 +76,4 @@ Thumbs.db
 .kosika-agents/
 examples/front_door/research_notes/
 examples/front_door/front_door_memory/
+kosika.wasm

@@ -115,6 +115,21 @@ class Handler(BaseHTTPRequestHandler):
                     steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000)})
             ans["steps"] = steps
             self.send(json.dumps(ans))
+        elif u.path == "/kosika.wasm":
+            wf = os.path.join(ROOT, "kosika.wasm")
+            if os.path.exists(wf):
+                with open(wf, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/wasm")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self.send_error(404)
+        elif u.path == "/wasm_exec.js":
+            with open(os.path.join(HERE, "wasm_exec.js"), encoding="utf-8") as f:
+                self.send(f.read(), "text/javascript")
         elif u.path == "/kosi.json":
             while not _kosi_cache:
                 time.sleep(0.5)

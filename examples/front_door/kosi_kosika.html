@@ -43,6 +43,7 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 <div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div><div id="trail"></div>
 <div id="out"></div>
 <div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes). Voice (mic and speaker) is your browser's speech feature, outside Kosika.</div>
+<script src="/wasm_exec.js"></script>
 <script>
 /* Kosi, painted from Kosika's own model. kosi_orb.kos computes the Goldberg
    membrane (162 cells: 12 pentagons, 150 hexagons), each cell's wall ring,
@@ -414,8 +415,26 @@ function route(){
 document.getElementById('go').onclick = route;
 ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });
 
-out.textContent = 'Kosika is building the orb (about 20 seconds the first time)...';
-fetch('/kosi.json').then(r => r.json()).then(d => {
+out.textContent = 'Kosika is building the orb...';
+async function loadModel(){
+  try {
+    const go = new Go();
+    const r = await WebAssembly.instantiateStreaming(fetch('/kosika.wasm'), go.importObject);
+    go.run(r.instance);
+    if (window.kosikaKosiProblem) throw 'wasm: ' + window.kosikaKosiProblem;
+    const t0 = performance.now();
+    const raw = kosikaKosi(4);
+    const ms = Math.round(performance.now() - t0);
+    const m = JSON.parse(raw);
+    if (!m.shapes) throw String(raw).slice(0, 120);
+    document.getElementById('made').textContent = "Kosi's body computed by Kosika in YOUR browser (wasm, " + ms + " ms)";
+    return m;
+  } catch (e) {
+    document.getElementById('made').textContent = "Kosi's body built by Kosika (server-side; wasm unavailable: " + e + ")";
+    return fetch('/kosi.json').then(r => r.json());
+  }
+}
+loadModel().then(d => {
   M = d; out.textContent = '';
   const u = PAGE_Q;
   if (u.get('instant')) shapeK = 1;
