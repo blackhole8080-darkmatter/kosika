@@ -97,6 +97,7 @@ const tgt = [1, 0, 0, 0], w = [1, 0, 0, 0];
 let shown = 0; const bands = [], shownB = new Float32Array(16);
 for (let i = 0; i < 16; i++) bands.push(0.3 + 0.5 * Math.abs(Math.sin(i * 1.1)));
 let shapeA = 0, shapeB = 0, shapeK = 1;
+var DANCE = null, danceBeat = -1, danceT0 = 0;
 let yaw = .4, pitch = .36, vy = 0, vp = 0, view = null;
 const ease = x => x * x * (3 - 2 * x);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -213,6 +214,11 @@ function draw(t, dt){
   yaw += vy * dt + dt * (.12 + .3 * w[2]); pitch += vp * dt; pitch = Math.max(-.2, Math.min(1.1, pitch));
   vy *= Math.exp(-dt * 2); vp *= Math.exp(-dt * 2);
   shapeK = Math.min(1, shapeK + dt * .7);
+  if (DANCE){
+    const bt = Math.floor((performance.now() / 1000 - danceT0) / DANCE.seconds);
+    if (bt >= DANCE.beats){ DANCE = null; danceBeat = -1; setShapeName('sphere'); setState('idle'); }
+    else if (bt !== danceBeat){ danceBeat = bt; setShapeName(DANCE.shapes[bt]); vy = DANCE.spin[bt] * 1.5; }
+  }
   const m = Math.min(W, H);
   const solidK = Math.max(0, Math.min(1, fK - 2));
   dive += (diveTarget - dive) * (1 - Math.exp(-dt * 1.7));
@@ -265,7 +271,9 @@ function draw(t, dt){
     }
     const glow = .5 + .5 * Math.sin(t * (2 + 3 * w[3]) + seed * 40);
     const active = w[1] * .25 + w[2] * .35 + w[3] * (.3 + .6 * shown);
-    fire[i] = seed < active * glow * .55; glowA[i] = glow;
+    if (DANCE && danceBeat >= 0){ const u = i / N, pos = DANCE.fire_pos[danceBeat], wd = DANCE.fire_width[danceBeat]; const dd = Math.min(Math.abs(u - pos), 1 - Math.abs(u - pos)); fire[i] = dd < wd; }
+    else fire[i] = seed < active * glow * .55;
+    glowA[i] = glow;
   }
   flush(INK, .06, .8 * Math.max(0, Math.min(1, (fK - 1.2) / .8)), 1);
   // the beam itself: a soft column of light while fK is near 1
@@ -502,7 +510,15 @@ function show(d){
       out.appendChild(pd);
     }
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : (d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') : (d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' : (d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))))));
+    s.textContent = d.error ? '' :
+      d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') :
+      d.dance ? 'Choreographed by Kosika (front_dance.kos): shape order, sixteen beats, the golden-ratio fire wave and the spin are Kosika numbers; morph easing and glow are JavaScript on them. No model.' :
+      d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' :
+      d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' :
+      d.design ? 'Drawn by Kosika (front_designs.kos), no model.' :
+      d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' :
+      (d.research && !d.research.error) ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' :
+      'Research had nothing for that.';
     out.appendChild(s);
     if (d.research && !d.research.error){
       const rt = document.createElement('div');
@@ -529,6 +545,7 @@ function show(d){
       out.appendChild(ct);
     }
     if (d.perform && d.perform.frames && d.perform.frames.length){ performStart(d.perform); }
+    if (d.dance && d.dance.shapes){ danceStart(d.dance); }
     if (d.design && d.design.svg){
       const dv = document.createElement('div');
       dv.style.cssText = 'width:230px;margin:12px auto 0';
@@ -545,6 +562,14 @@ function route(){
 }
 // ---- the Performer: every joint, pixel and shade computed by Kosika, JS only paints
 var PERF = null, perfFrame = 0, perfLast = 0;
+function danceStart(d){
+  DANCE = d; danceBeat = -1; danceT0 = performance.now() / 1000;
+  setState('answering');
+  const c = document.createElement('div');
+  c.style.cssText = 'font-size:13px;color:#b9b3a4;margin-top:10px';
+  c.textContent = 'Kosi dances: sixteen beats through its seven shapes, the amber fire wave stepping by the golden ratio, spin rising and falling with the beat.';
+  out.appendChild(c);
+}
 function performStart(d){
   PERF = d; perfFrame = 0; perfLast = 0;
   let stage = document.getElementById('perfstage');
@@ -619,6 +644,7 @@ loadModel().then(d => {
   }
   if (u.get('shape')) setShapeName(u.get('shape'));
   if (u.get('auto')){ ask.value = u.get('auto'); route(); }
+  if (u.get('dance')){ ask.value = 'make kosi dance'; route(); }
 }).catch(() => { out.textContent = 'The orb body comes from Kosika through the local server. Start it with: py -3.12 examples/front_door/front_door_server.py'; });
 </script>
 <script>
