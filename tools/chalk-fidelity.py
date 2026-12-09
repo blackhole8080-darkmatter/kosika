@@ -36,6 +36,7 @@ import argparse
 import html
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
@@ -51,10 +52,12 @@ DRAW_KOS = ROOT / "kosika" / "std" / "designs_draw.kos"
 # The one asked shape each line form stands for. Anything else is drawn in
 # a form that is not what was asked.
 FORM_OF = {"flow": "flow", "cycle": "loop", "tree": "tree", "layers": "layers",
-           "timeline": "timeline", "sequence": "sequence", "compare": "compare"}
+           "timeline": "timeline", "sequence": "sequence", "compare": "compare",
+           "hub": "hub", "orbit": "orbit", "nested": "nested", "containers": "containers"}
 # Forms whose geometry is checked in the SVG too, not only by the name the
 # drawing gives itself (phase C2). flow, loop and tree are judged by name.
-GEOMETRY = {"layers", "timeline", "sequence", "compare"}
+GEOMETRY = {"layers", "timeline", "sequence", "compare", "hub", "orbit", "nested", "containers"}
+INSIDE = {"nested", "containers"}  # forms where a box may sit inside the box it belongs to
 ALIGN = 4  # px: how far two things may be apart and still count as lined up
 LETTER = 0.56  # average sans letter width, in font sizes
 EDGE_NEAR = 14  # px: how close an arrow end must be to its box
@@ -206,6 +209,54 @@ def rules(svg: str) -> list[dict]:
     return out
 
 
+def rings(svg: str) -> list[dict]:
+    """Every ellipse or circle at least 40 px across: centre and radii."""
+    out = []
+    for m in re.finditer(r"<(circle|ellipse)([^>]*)/?>", svg):
+        a = attrs(m.group(2))
+        rx = num(a.get("r")) if m.group(1) == "circle" else num(a.get("rx"))
+        ry = num(a.get("r")) if m.group(1) == "circle" else num(a.get("ry"))
+        if rx >= 20:
+            out.append({"cx": num(a.get("cx")), "cy": num(a.get("cy")), "rx": rx, "ry": ry})
+    return out
+
+
+def holder(s: dict, pid: str) -> str:
+    """The part a part sits inside, in a nested form: its parent, or, when
+    no part has a parent, the part before it (each inside the one before)."""
+    parts = s["parts"]
+    if any(p.get("parent") for p in parts):
+        return next((p.get("parent", "") for p in parts if p["id"] == pid), "")
+    ids = [p["id"] for p in parts]
+    i = ids.index(pid)
+    return ids[i - 1] if i > 0 else ""
+
+
+def holders(s: dict, pid: str) -> list[str]:
+    """Every part a part sits inside, nearest first."""
+    out: list[str] = []
+    h = holder(s, pid)
+    while h and h not in out:
+        out.append(h)
+        h = holder(s, h)
+    return out
+
+
+def inside(a: dict, b: dict, margin: float = 4) -> bool:
+    return a["x"] >= b["x"] + margin and a["y"] >= b["y"] + margin and a["x"] + a["w"] <= b["x"] + b["w"] - margin \
+        and a["y"] + a["h"] <= b["y"] + b["h"] - margin
+
+
+def joined(a: dict, b: dict, svg: str) -> bool:
+    """Whether any drawn line or path runs from box a to box b, either way."""
+    ends = [((r["x1"], r["y1"]), (r["x2"], r["y2"])) for r in rules(svg)]
+    for m in re.finditer(r"<path([^>]*)/?>", svg):
+        pts = path_points(attrs(m.group(1)).get("d", ""))
+        if len(pts) >= 2:
+            ends.append((pts[0], pts[-1]))
+    return any((near_box(p, a) and near_box(q, b)) or (near_box(p, b) and near_box(q, a)) for p, q in ends)
+
+
 def centre(b: dict) -> tuple[float, float]:
     return b["x"] + b["w"] / 2, b["y"] + b["h"] / 2
 
@@ -298,6 +349,47 @@ def form_problems(s: dict, svg: str, form: str) -> list[str]:
             row = rows.get(i)
             if row and not any(t["words"] == a and abs(t["y"] - row[0]) <= 12 and text_span(t)[1] <= left for t in written):
                 out.append(f"the aspect '{a}' is not at the left of its row")
+    elif form == "hub":
+        degree = {p["id"]: sum(1 for l in s["links"] if p["id"] in (l["from"], l["to"])) for p in parts}
+        hub = max(parts, key=lambda p: degree[p["id"]])["id"] if parts else ""
+        hc = centre(bx[hub]) if hub else (0, 0)
+        outer = [p for p in parts if p["id"] != hub]
+        dist = [((centre(bx[p["id"]])[0] - hc[0]) ** 2 + (centre(bx[p["id"]])[1] - hc[1]) ** 2) ** 0.5 for p in outer]
+        # round the centre on a circle or an oval: none inside the hub's own
+        # box, and the farthest no more than 2.2 times as far as the nearest
+        if dist and (any(near_box(centre(bx[p["id"]]), bx[hub], 0) for p in outer) or max(dist) > 2.2 * min(dist)):
+            out.append("the parts are not around the centre")
+        if len(outer) >= 3:
+
+            angles = sorted(math.degrees(math.atan2(centre(bx[p["id"]])[1] - hc[1], centre(bx[p["id"]])[0] - hc[0])) % 360 for p in outer)
+            gaps = [b - a for a, b in zip(angles, angles[1:])] + [angles[0] + 360 - angles[-1]]
+            if max(gaps) > 180:
+                out.append("the parts are all on one side of the centre")
+        for p in outer:
+            if not joined(bx[hub], bx[p["id"]], svg):
+                out.append(f"no spoke joins {p['id']} to the centre")
+    elif form == "orbit":
+        tops = [p for p in parts if not p.get("parent")]
+        sun = tops[0]["id"] if tops else ""
+        sc = centre(bx[sun]) if sun else (0, 0)
+        around = [r for r in rings(svg) if abs(r["cx"] - sc[0]) <= ALIGN and abs(r["cy"] - sc[1]) <= ALIGN]
+        radii = []
+        for p in parts:
+            if p["id"] == sun:
+                continue
+            c = centre(bx[p["id"]])
+            on = [r for r in around if abs(((c[0] - r["cx"]) / r["rx"]) ** 2 + ((c[1] - r["cy"]) / r["ry"]) ** 2 - 1) <= 0.1]
+            if not on:
+                out.append(f"{p['id']} is not on a ring round {sun}")
+            else:
+                radii.append(on[0]["rx"])
+        if any(b <= a for a, b in zip(radii, radii[1:])):
+            out.append("the rings do not grow outwards in order")
+    elif form in INSIDE:
+        for p in parts:
+            h = holder(s, p["id"])
+            if h and h in bx and not inside(bx[p["id"]], bx[h]):
+                out.append(f"{p['id']} is not inside {h}")
     return out
 
 
@@ -368,6 +460,9 @@ def check(s: dict, svg: str, drawn_as: str) -> dict:
         for j in range(i + 1, len(ids)):
             a, b = bx[ids[i]], bx[ids[j]]
             pairs += 1
+            # in a nested form a box sits inside the one it belongs to
+            if drawn_as in INSIDE and ((ids[j] in holders(s, ids[i]) and inside(a, b)) or (ids[i] in holders(s, ids[j]) and inside(b, a))):
+                continue
             if a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]:
                 overlaps += 1
                 overlapping.append(f"{ids[i]} and {ids[j]}")

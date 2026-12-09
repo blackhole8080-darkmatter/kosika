@@ -34,6 +34,9 @@ record LcLink { from: Text to: Text label: Text pts: Number[] at: Number[] back:
 // rows and lanes forms (C2): layers, timeline, sequence, compare.
 fn lc_shape(s: Structure) -> Text {
   if s.shape == "compare" and lc_is_compare(s) { return "compare" }
+  if s.shape == "hub" and s.parts.length() >= 3 and lc_flat(s) { return "hub" }
+  if s.shape == "orbit" and s.parts.length() >= 2 and (lc_flat(s) or lc_is_orbit(s)) { return "orbit" }
+  if ["nested", "containers"].contains(s.shape) and s.parts.length() >= 2 and lc_two_deep(s) { return s.shape }
   if s.parts.length() > 1 and not (for p in s.parts where not p.parent.is_empty() { p }).is_empty() { return "tree" }
   if ["layers", "timeline", "sequence"].contains(s.shape) and not s.parts.is_empty() { return s.shape }
   return if ["cycle", "orbit", "hub", "loop"].contains(s.shape) { "loop" } else { "flow" }
@@ -50,8 +53,22 @@ fn lc_is_compare(s: Structure) -> Bool {
 // The line style knows only flow, loop and tree, so a figure keeps the
 // nearest of those; the chalk form is drawn here.
 fn lc_base(form: Text) -> Text {
-  if ["loop", "tree"].contains(form) { return form }
-  return if form == "compare" { "tree" } else { "flow" }
+  if ["loop", "hub", "orbit"].contains(form) { return "loop" }
+  return if ["tree", "compare", "nested", "containers"].contains(form) { "tree" } else { "flow" }
+}
+
+fn lc_flat(s: Structure) -> Bool { return (for p in s.parts where not p.parent.is_empty() { p }).is_empty() }
+
+// One part in the middle and every other part going round it.
+fn lc_is_orbit(s: Structure) -> Bool {
+  let tops = for p in s.parts where p.parent.is_empty() { p.id }
+  return tops.length() == 1 and (for p in s.parts where not p.parent.is_empty() and p.parent != tops[0] { p }).is_empty()
+}
+
+// Boxes inside boxes, at most two deep: every parent is a top part.
+fn lc_two_deep(s: Structure) -> Bool {
+  let tops = for p in s.parts where p.parent.is_empty() { p.id }
+  return not tops.is_empty() and (for p in s.parts where not p.parent.is_empty() and not tops.contains(p.parent) { p }).is_empty()
 }
 
 fn lc_figure(s: Structure) -> LnFigure {
@@ -335,6 +352,7 @@ fn lc_lowest(links: LcLink[], low: Number) -> Number {
 fn lc_svg(s: Structure, k: LnLook) -> Text {
   let form = lc_shape(s)
   if lc_row_forms().contains(form) { return lc_rows_svg(s, k, form) }
+  if lc_ring_forms().contains(form) { return lc_rings_svg(s, k, form) }
   let f = lc_figure(s)
   let sketch = s.parts.is_empty() and not s.marks.is_empty()
   let laid = ln_lay(f)
@@ -557,6 +575,233 @@ fn lc_rows_svg(s: Structure, k: LnLook, form: Text) -> Text {
   return ln_open(k, wide, h, f.title) + ln_head(k, f.kicker, f.title, f.sub) + under + drawn + nodes + lc_sentences(k, s, bottom + 10) + ln_key(k, f, wide - 236, 60) + "</svg>"
 }
 
+// ---------------------------------------------------------------- hubs, rings and boxes in boxes (C3)
+//
+//   hub          the most joined part in the middle, the others round it on
+//                an oval, a curved spoke to each (an arrow where a link says
+//                which way), links between outer parts bowing past the hub
+//   orbit        the centre part with each other part on its own ring, the
+//                rings growing outwards in order, drawn as flat ovals
+//   nested       each part a frame inside the part before it (or inside its
+//                parent), the innermost a plain box
+//   containers   the top parts as frames side by side, their parts in a row
+//                inside them; links run between the inner boxes
+
+fn lc_ring_forms() -> Text[] { return ["hub", "orbit", "nested", "containers"] }
+
+// The part most links touch; the first part when none do.
+fn lc_hub(s: Structure) -> Number {
+  var best = 0
+  var most = -1
+  for i in 0 until s.parts.length() {
+    let id = s.parts[i].id
+    let n = (for l in s.links where l.from == id or l.to == id { l }).length()
+    if n > most { best = i
+      most = n }
+  }
+  return best
+}
+
+fn lc_tallest(f: LnFigure) -> Number { return lc_most(for n in f.nodes { ln_node_h(n) }) }
+
+fn lc_lay_hub(f: LnFigure, s: Structure) -> LnLaid {
+  let hub = lc_hub(s)
+  let n = f.nodes.length() - 1
+  let rx = (lc_widest(f) * 0.9 + 120).max(240)
+  let ry = (lc_tallest(f) + 64).max(n * 24)
+  let w = (2 * rx + lc_widest(f) + 120).max(760)
+  let cx = w / 2
+  let cy = 210 + ry + lc_tallest(f) / 2
+  var k = 0
+  var boxes: LnBox[] = []
+  for i in 0 until f.nodes.length() {
+    let node = f.nodes[i]
+    if i == hub {
+      boxes = boxes.append({x: cx, y: cy, w: ln_node_w(node), h: ln_node_h(node)})
+    } else {
+      let a = -90 + k * 360 / n
+      boxes = boxes.append({x: cx + rx * a.cos(), y: cy + ry * a.sin(), w: ln_node_w(node), h: ln_node_h(node)})
+      k = k + 1
+    }
+  }
+  return {boxes: boxes, w: w, h: cy + ry + 120, low: cy + ry + lc_tallest(f) / 2 + 10}
+}
+
+// The part in the middle of an orbit: the first with no parent.
+fn lc_sun(f: LnFigure) -> Number { return (for n in f.nodes { n.parent.is_empty() }).index_of(true).or(0) }
+
+// The orbit rings: x and y radius of ring i.
+fn lc_ring_rx(f: LnFigure, i: Number) -> Number { return lc_widest(f) + 50 + i * (lc_widest(f) * 0.6 + 40) }
+fn lc_ring_ry(f: LnFigure, i: Number) -> Number { return lc_tallest(f) + 30 + i * 58 }
+
+fn lc_lay_orbit(f: LnFigure, s: Structure) -> LnLaid {
+  let n = f.nodes.length() - 1
+  let last = lc_ring_rx(f, n - 1)
+  let lry = lc_ring_ry(f, n - 1)
+  let w = (2 * last + lc_widest(f) + 80).max(760)
+  let cx = w / 2
+  let cy = 216 + lry + lc_tallest(f) / 2
+  let sun = lc_sun(f)
+  var k = 0
+  var boxes: LnBox[] = []
+  for i in 0 until f.nodes.length() {
+    let node = f.nodes[i]
+    if i == sun {
+      boxes = boxes.append({x: cx, y: cy, w: ln_node_w(node), h: ln_node_h(node)})
+    } else {
+      let a = -40 + k * 130
+      boxes = boxes.append({x: cx + lc_ring_rx(f, k) * a.cos(), y: cy + lc_ring_ry(f, k) * a.sin(), w: ln_node_w(node), h: ln_node_h(node)})
+      k = k + 1
+    }
+  }
+  return {boxes: boxes, w: w, h: cy + lry + 120, low: cy + lry + lc_tallest(f) / 2 + 10}
+}
+
+// A frame's width for its own words: the label, and the note after it.
+fn lc_frame_words(n: LnNode) -> Number { return n.label.length() * 15 * 0.6 + (if n.note.is_empty() { 0 } else { n.note.length() * 12.5 * 0.56 + 14 }) + 40 }
+
+// Each part inside the one before: sizes from the inside out.
+fn lc_lay_nested(f: LnFigure) -> LnLaid {
+  let n = f.nodes.length()
+  var ws: Number[] = []
+  var hs: Number[] = []
+  var w = ln_node_w(f.nodes[n - 1])
+  var h = ln_node_h(f.nodes[n - 1])
+  for j in 0 until n {
+    let i = n - 1 - j
+    if j > 0 {
+      w = (w + 56).max(lc_frame_words(f.nodes[i]))
+      h = h + 44 + 22
+    }
+    ws = [w].concat(ws)
+    hs = [h].concat(hs)
+  }
+  let wide = (ws[0] + 160).max(760)
+  let cx = wide / 2
+  var top = 210
+  var boxes: LnBox[] = []
+  for i in 0 until n {
+    boxes = boxes.append({x: cx, y: top + hs[i] / 2, w: ws[i], h: hs[i]})
+    top = top + 44
+  }
+  return {boxes: boxes, w: wide, h: 210 + hs[0] + 100, low: 210 + hs[0] + 10}
+}
+
+// Frames side by side, each with its own parts in a row inside.
+fn lc_lay_containers(f: LnFigure, s: Structure) -> LnLaid {
+  let tops = for i in 0 until f.nodes.length() where f.nodes[i].parent.is_empty() { i }
+  let inner = lc_tallest(f)
+  var frame_w: Number[] = []
+  for t in tops {
+    let kids = for c in f.nodes where c.parent == f.nodes[t].id { ln_node_w(c) + 24 }
+    let room = if kids.is_empty() { ln_node_w(f.nodes[t]) } else { lc_sum(kids) + 24 }
+    frame_w = frame_w.append(room.max(lc_frame_words(f.nodes[t])))
+  }
+  let total = lc_sum(frame_w) + (tops.length() - 1) * 110
+  let w = (total + 160).max(760)
+  let fh = 48 + inner + 24
+  var boxes: LnBox[] = for n in f.nodes { {x: 0, y: 0, w: 0, h: 0} }
+  var x = (w - total) / 2
+  for j in 0 until tops.length() {
+    let t = tops[j]
+    let kids = for i in 0 until f.nodes.length() where f.nodes[i].parent == f.nodes[t].id { i }
+    let is_frame = not kids.is_empty()
+    boxes = boxes.set(t, if is_frame { {x: x + frame_w[j] / 2, y: 210 + fh / 2, w: frame_w[j], h: fh} } else { {x: x + frame_w[j] / 2, y: 210 + fh / 2, w: ln_node_w(f.nodes[t]), h: ln_node_h(f.nodes[t])} })
+    let used = lc_sum(for i in kids { ln_node_w(f.nodes[i]) + 24 }) - 24
+    var cx = x + (frame_w[j] - used) / 2
+    for i in kids {
+      let cw = ln_node_w(f.nodes[i])
+      boxes = boxes.set(i, {x: cx + cw / 2, y: 210 + 48 + inner / 2, w: cw, h: ln_node_h(f.nodes[i])})
+      cx = cx + cw + 24
+    }
+    x = x + frame_w[j] + 110
+  }
+  return {boxes: boxes, w: w, h: 210 + fh + 100, low: 210 + fh + 10}
+}
+
+fn lc_sum(xs: Number[]) -> Number {
+  var t = 0
+  for x in xs { t = t + x }
+  return t
+}
+
+// Whether part i is drawn as a frame round other parts.
+fn lc_is_frame(f: LnFigure, form: Text, i: Number) -> Bool {
+  if form == "nested" and (for n in f.nodes where not n.parent.is_empty() { n }).is_empty() { return i < f.nodes.length() - 1 }
+  if not ["nested", "containers"].contains(form) { return false }
+  return not (for n in f.nodes where n.parent == f.nodes[i].id { n }).is_empty()
+}
+
+fn lc_frame(k: LnLook, f: LnFigure, n: LnNode, b: LnBox) -> Text {
+  let m = if n.id == f.focus { "focus" } else { "line" }
+  let c = ln_tone(k, m)
+  let x = b.x - b.w / 2
+  let y = b.y - b.h / 2
+  let label = ln_text(x + 18, y + 28, 15, c, ln_sans(), "start", " font-weight=\"500\"", n.label)
+  let note = if n.note.is_empty() { "" } else { ln_text(x + 18 + n.label.length() * 15 * 0.6 + 14, y + 28, 12.5, k.dim, ln_sans(), "start", "", n.note) }
+  return "<g data-node=\"" + ln_esc(n.id) + "\" data-meaning=\"" + m + "\"><rect x=\"" + ln_n(x) + "\" y=\"" + ln_n(y) + "\" width=\"" + ln_n(b.w) + "\" height=\"" + ln_n(b.h) + "\" rx=\"16\" fill=\"" + k.bg + "\" stroke=\"" + c + "\" stroke-width=\"1.3\" stroke-dasharray=\"2 5\" stroke-linecap=\"round\"/>" + label + note + "</g>"
+}
+
+fn lc_lay_rings(f: LnFigure, s: Structure, form: Text) -> LnLaid {
+  if form == "hub" { return lc_lay_hub(f, s) }
+  if form == "orbit" { return lc_lay_orbit(f, s) }
+  if form == "nested" and lc_flat(s) { return lc_lay_nested(f) }
+  return lc_lay_containers(f, s)
+}
+
+fn lc_rings_under(k: LnLook, f: LnFigure, s: Structure, form: Text, laid: LnLaid) -> Text {
+  if form != "orbit" { return "" }
+  let c = laid.boxes[lc_sun(f)]
+  return "<g data-part=\"rings\">" + (for i in 0 until f.nodes.length() - 1 {
+    "<ellipse cx=\"" + ln_n(c.x) + "\" cy=\"" + ln_n(c.y) + "\" rx=\"" + ln_n(lc_ring_rx(f, i)) + "\" ry=\"" + ln_n(lc_ring_ry(f, i)) + "\" fill=\"none\" stroke=\"" + k.dim + "\" stroke-width=\"1\" stroke-dasharray=\"3 6\"/>"
+  }).join("") + "</g>"
+}
+
+fn lc_rings_links(f: LnFigure, s: Structure, form: Text, laid: LnLaid) -> LcLink[] {
+  let bs = laid.boxes
+  var placed: Number[][] = for i in 0 until bs.length() where not lc_is_frame(f, form, i) { [bs[i].x - bs[i].w / 2 - 4, bs[i].y - bs[i].h / 2 - 4, bs[i].x + bs[i].w / 2 + 4, bs[i].y + bs[i].h / 2 + 4] }
+  var out: LcLink[] = []
+  let hub = if form == "hub" { f.nodes[lc_hub(s)].id } else { "" }
+  for k in 0 until f.edges.length() {
+    let e = f.edges[k]
+    let ia = ln_find(f, e.from)
+    let ib = ln_find(f, e.to)
+    if ia >= 0 and ib >= 0 and ia != ib {
+      let spoke = e.from == hub or e.to == hub
+      // between frames: a low bow under the frames' names
+      let bend = if form == "containers" or form == "nested" { -10 } else { if spoke { 10 } else { if k % 2 == 0 { 34 } else { -34 } } }
+      let pts = lc_bow(bs[ia], bs[ib], bend)
+      let at = lc_label_spot(pts, e.label, placed)
+      if not e.label.is_empty() { placed = placed.append(lc_label_rect(at, e.label)) }
+      out = out.append({from: e.from, to: e.to, label: e.label, pts: pts, at: at, back: e.back})
+    }
+  }
+  return out
+}
+
+// A hub's spokes to parts no link joins it to: plain curves, no arrow.
+fn lc_spokes(k: LnLook, f: LnFigure, s: Structure, laid: LnLaid) -> Text {
+  let h = lc_hub(s)
+  let id = f.nodes[h].id
+  return (for i in 0 until f.nodes.length() where i != h and (for l in s.links where (l.from == id and l.to == f.nodes[i].id) or (l.to == id and l.from == f.nodes[i].id) { l }).is_empty() {
+    ln_path(lc_curve_d(lc_bow(laid.boxes[h], laid.boxes[i], 10)), k.dim, 1.1, false, "")
+  }).join("")
+}
+
+fn lc_rings_svg(s: Structure, k: LnLook, form: Text) -> Text {
+  let f = lc_figure(s)
+  let laid = lc_lay_rings(f, s, form)
+  let links = lc_rings_links(f, s, form, laid)
+  let bottom = lc_lowest(links, laid.low) + 30
+  let wide = lc_most(for st in s.steps { lc_sentence_w(st.text) }).max(laid.w)
+  let h = bottom + lc_sentences_h(s) + 30
+  let under = lc_rings_under(k, f, s, form, laid) + (if form == "hub" { lc_spokes(k, f, s, laid) } else { "" })
+  let frames = (for i in 0 until f.nodes.length() where lc_is_frame(f, form, i) { lc_frame(k, f, f.nodes[i], laid.boxes[i]) }).join("")
+  let drawn = (for l in links { lc_link_svg(k, f, l) }).join("")
+  let nodes = (for i in 0 until f.nodes.length() where not lc_is_frame(f, form, i) { ln_node(k, f, f.nodes[i], laid.boxes[i]) }).join("")
+  return ln_open(k, wide, h, f.title) + ln_head(k, f.kicker, f.title, f.sub) + under + frames + drawn + nodes + lc_sentences(k, s, bottom + 10) + ln_key(k, f, wide - 236, 60) + "</svg>"
+}
+
 // A whole page, like ln_page: "" is the chalkboard, "auto" follows the
 // theme, a named look draws only that look.
 fn lc_page(s: Structure, look: Text) -> Text {
@@ -671,5 +916,49 @@ test "a comparison puts each row under its thing and the aspect at the left" {
   expect laid.boxes[2].y > laid.boxes[0].y
   expect lc_svg(s, ln_look("white")).contains(">Speed</text>")
   deeper = {..s, parts: s.parts.append({id: "x1a", label: "Deeper", note: "", parent: "x1"})}
+  expect lc_shape(deeper) == "tree"
+}
+
+test "a hub puts the most joined part in the middle with the rest round it" {
+  s = {..lc_t_rows("hub"), parts: lc_t_rows("hub").parts.append({id: "d", label: "Delta", note: "", parent: ""}), links: [{from: "b", to: "a", label: ""}, {from: "b", to: "c", label: ""}]}
+  expect lc_shape(s) == "hub"
+  expect lc_hub(s) == 1
+  f = lc_figure(s)
+  laid = lc_lay_hub(f, s)
+  expect laid.boxes[0].y < laid.boxes[1].y
+  expect lc_spokes(ln_look("white"), f, s, laid).contains("<path")
+}
+
+test "an orbit puts each part on its own ring, growing outwards" {
+  s = {..lc_t_rows("orbit"), parts: [{id: "m", label: "Moon", note: "", parent: "e"}, {id: "e", label: "Earth", note: "", parent: ""}, {id: "s", label: "Satellite", note: "", parent: "e"}]}
+  expect lc_shape(s) == "orbit"
+  f = lc_figure(s)
+  laid = lc_lay_orbit(f, s)
+  expect lc_sun(f) == 1
+  expect laid.boxes[1].x == laid.w / 2
+  expect lc_ring_rx(f, 1) > lc_ring_rx(f, 0)
+  expect lc_svg(s, ln_look("white")).contains("<ellipse")
+}
+
+test "nested parts sit inside the part before them" {
+  s = lc_t_rows("nested")
+  expect lc_shape(s) == "nested"
+  f = lc_figure(s)
+  laid = lc_lay_nested(f)
+  expect laid.boxes[1].w < laid.boxes[0].w
+  expect laid.boxes[2].y - laid.boxes[2].h / 2 > laid.boxes[1].y - laid.boxes[1].h / 2
+  expect lc_is_frame(f, "nested", 0)
+  expect not lc_is_frame(f, "nested", 2)
+}
+
+test "containers hold their parts in a row inside a frame" {
+  s = {..lc_t_rows("containers"), parts: [{id: "w", label: "Web", note: "", parent: ""}, {id: "d", label: "Data", note: "", parent: ""}, {id: "a", label: "Server", note: "", parent: "w"}, {id: "b", label: "Database", note: "", parent: "d"}]}
+  expect lc_shape(s) == "containers"
+  f = lc_figure(s)
+  laid = lc_lay_containers(f, s)
+  expect laid.boxes[2].x - laid.boxes[2].w / 2 > laid.boxes[0].x - laid.boxes[0].w / 2
+  expect laid.boxes[2].x + laid.boxes[2].w / 2 < laid.boxes[0].x + laid.boxes[0].w / 2
+  expect laid.boxes[3].x > laid.boxes[2].x
+  deeper = {..s, parts: s.parts.append({id: "c", label: "Cache", note: "", parent: "a"})}
   expect lc_shape(deeper) == "tree"
 }

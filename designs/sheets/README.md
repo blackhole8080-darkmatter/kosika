@@ -60,3 +60,10 @@ Does the default line style keep what a diagram says? Measures only.
 
 - Layers, timeline, sequence and compare are drawn in their own chalk form, and the checker judges these four by their geometry, not only by name.
 - `chalk-c2-after.json`: all 82.3 -> 88.8, passing 6 -> 11 of 20 (Go gives the same 20 of 20).
+
+## Chalkboard C3: hubs, rings and boxes in boxes
+
+    py -3.12 tools/chalk-fidelity.py --label c3-after
+
+- Hub, orbit, nested and containers are drawn in their own chalk form and judged by their geometry.
+- `chalk-c3-after.json`: all 88.8 -> 95.0, passing 11 -> 16 of 20 (Go gives the same 20 of 20).

@@ -157,6 +157,41 @@ def test_a_comparison_needs_columns_level_rows_and_aspects_at_the_left():
     assert "the aspect 'Speed' is not at the left of its row" in cf.check(s, picture(cells), "compare")["shape_wrong"]
 
 
+# ---------------------------------------------------------------- C3 forms
+
+def test_a_hub_needs_parts_all_round_and_a_spoke_to_each():
+    s = structure(shape="hub", parts=[{"id": i, "label": i.title()} for i in "hnesw"],
+                  links=[{"from": "h", "to": i, "label": ""} for i in "nesw"])
+    spots = {"h": (340, 170), "n": (340, 40), "e": (560, 170), "s": (340, 300), "w": (120, 170)}
+    boxes_ = "".join(box(i, x, y) for i, (x, y) in spots.items())
+    spokes = "".join(f'<line x1="{400}" y1="{200}" x2="{x + 60}" y2="{y + 30}" marker-end="url(#m)"/>' for i, (x, y) in spots.items() if i != "h")
+    assert cf.form_problems(s, picture(boxes_ + spokes, h=420), "hub") == []
+    one_side = {"h": (100, 170), "n": (400, 40), "e": (560, 170), "s": (400, 300), "w": (300, 170)}
+    lopsided = "".join(box(i, x, y) for i, (x, y) in one_side.items())
+    assert "the parts are all on one side of the centre" in cf.form_problems(s, picture(lopsided, h=420), "hub")
+    assert "no spoke joins n to the centre" in cf.form_problems(s, picture(boxes_, h=420), "hub")
+
+
+def test_an_orbit_needs_each_part_on_a_ring_round_the_centre():
+    s = structure(shape="orbit", links=[], parts=[{"id": "s", "label": "S"}, {"id": "a", "label": "A", "parent": "s"}, {"id": "b", "label": "B", "parent": "s"}])
+    sun = box("s", 340, 170)  # centre 400, 200
+    ring = '<ellipse cx="400" cy="200" rx="150" ry="80"/><ellipse cx="400" cy="200" rx="250" ry="130"/>'
+    on = box("a", 490, 170) + box("b", 90, 170)  # centres 550,200 and 150,200
+    assert cf.form_problems(s, picture(sun + ring + on, h=420), "orbit") == []
+    off = box("a", 490, 40) + box("b", 90, 170)
+    assert "a is not on a ring round s" in cf.form_problems(s, picture(sun + ring + off, h=420), "orbit")
+
+
+def test_nested_boxes_must_sit_inside_their_holder_and_are_not_overlaps():
+    s = structure(shape="nested", links=[], parts=[{"id": i, "label": i.title()} for i in "abc"])
+    frames = box("a", 100, 100, 400, 300) + box("b", 130, 130, 340, 160) + box("c", 160, 170, 120, 60)
+    got = cf.check(s, picture(frames, h=420), "nested")
+    assert got["scores"]["form"] == 1.0 and got["scores"]["apart"] == 1.0
+    out = box("a", 100, 100, 400, 300) + box("b", 130, 130, 340, 160) + box("c", 600, 170, 120, 60)
+    assert "c is not inside b" in cf.form_problems(s, picture(out, h=420), "nested")
+    assert cf.check(s, picture(frames, h=420), "flow")["scores"]["apart"] < 1
+
+
 # ---------------------------------------------------------------- the data files
 
 
