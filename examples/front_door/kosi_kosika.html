@@ -35,6 +35,8 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 #trail .trow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .tnode{width:10px;height:10px;border-radius:50%;background:#f5b13d;box-shadow:0 0 8px #f5b13d;cursor:pointer;transition:transform .15s}
 .tnode:hover{transform:scale(1.6)}
+#state{color:var(--mood,#f5b13d)}
+.t.on{box-shadow:0 0 16px var(--mood,#f5b13d)}
 </style></head><body>
 <h1>KOSIKA AI</h1><div id="made">Kosi's body built by Kosika</div><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button></div><div id="vnote"></div>
@@ -48,7 +50,10 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
    over every point. This file fetches that model and only animates it:
    spin, breathing, glow and camera. No geometry is invented here. */
 const cv = document.getElementById('orb'), ctx = cv.getContext('2d');
-const TAU = Math.PI * 2, INK = '#f1eee6', GOLD = '#f5b13d', GROUND = '#000';
+let dive = 0, diveTarget = 0;
+let STEP_MARKS = [];
+const TAU = Math.PI * 2, INK = '#f1eee6', GROUND = '#000';
+let GOLD = '#f5b13d';
 const PAGE_Q = new URLSearchParams(location.search);
 const SHOW = PAGE_Q.get('show') || '';
 const SWA = parseFloat(PAGE_Q.get('swa') || 'NaN');
@@ -109,11 +114,19 @@ function cellPoint(i, q, t){
   return divide(p, side, ease(Math.min(1, w[2] * 1.1)));
 }
 
+let INSIDE = false;
 function project(p){
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const x = p[0] * cy - p[2] * sy, z = p[0] * sy + p[2] * cy, y = p[1];
-  const y2 = y * cp - z * sp, z2 = y * sp + z * cp, s = view.f / (view.D - z2);
-  return [view.cx + x * s * view.k, view.cy - y2 * s * view.k, z2];
+  const y2 = y * cp - z * sp, z2 = y * sp + z * cp;
+  if (INSIDE){
+    // sitting at the core, looking outward: the shell wraps around you
+    const az = Math.atan2(x, z2), el = Math.atan2(y2, Math.hypot(x, z2));
+    const m2 = Math.min(cv.width, cv.height);
+    return [view.cx + az * m2 / Math.PI * 1.05, view.cy - el * m2 / Math.PI * 1.05, 0.5];
+  }
+  const sc = view.f / (view.D - z2);
+  return [view.cx + x * sc * view.k, view.cy - y2 * sc * view.k, z2];
 }
 const BUCKETS = 6, paths = Array.from({ length: BUCKETS }, () => []);
 function addSeg(a, b){
@@ -149,7 +162,10 @@ function draw(t, dt){
   vy *= Math.exp(-dt * 2); vp *= Math.exp(-dt * 2);
   shapeK = Math.min(1, shapeK + dt * .7);
   const m = Math.min(W, H);
-  view = { f: 2.4, D: 5, cx: W / 2, cy: H * .45, k: m * .2 / (2.4 / 5) };
+  dive += (diveTarget - dive) * (1 - Math.exp(-dt * 1.7));
+  const dd = Math.max(0, Math.min(1, dive * 1.45));
+  INSIDE = dive > 0.86;
+  view = { f: 2.4, D: 5 - 3.85 * dd * dd, cx: W / 2, cy: H * .45, k: m * .2 / (2.4 / 5) };
   ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
 
   const fy = -1.3;
@@ -206,6 +222,19 @@ function draw(t, dt){
     const d = (node[i][2] + 1) / 2;
     dot(node[i], 1.4 + 1.8 * d, INK, .35 + .45 * d);
     if (fire[i]) dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
+  }
+
+  // upgrade 7: the dive - passing through the skin dims the world, then each
+  // real step of the run lights one cell on the wall around you with its label
+  if (dive > 0.45 && dive < 0.97){ ctx.fillStyle = '#000'; ctx.globalAlpha = Math.sin((dive - 0.45) / 0.52 * Math.PI) * 0.85; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  for (const mk of STEP_MARKS){
+    if (!mk.on) continue;
+    const r2 = cellRing2D(mk.cell, t);
+    strokeRing(r2.pts, GOLD, .95, 2.4);
+    dot(r2.c, 4, GOLD);
+    ctx.fillStyle = '#f1eee6'; ctx.font = '13px ui-monospace,monospace'; ctx.globalAlpha = 1;
+    const short = mk.label.length > 64 ? mk.label.slice(0, 61) + '...' : mk.label;
+    ctx.fillText(short, Math.max(8, Math.min(r2.c[0] + 12, W - 470)), Math.max(16, r2.c[1] - 10));
   }
 
   // ---- annotation overlays: labels and choreography are JavaScript on Kosika's body ----
@@ -329,7 +358,8 @@ ask.addEventListener('input', () => {
   if (ask.value){ setState('listening'); clearTimeout(idleT); idleT = setTimeout(() => { if (S === 'listening') setState('idle'); }, 2500); }
   else setState('idle');
 });
-function lights(t){ document.querySelectorAll('.t').forEach(e => e.classList.toggle('on', e.dataset.t === t)); }
+function moodColor(t){ return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : '#f5b13d'); }
+function lights(t){ GOLD = moodColor(t); document.documentElement.style.setProperty('--mood', GOLD); document.querySelectorAll('.t').forEach(e => e.classList.toggle('on', e.dataset.t === t)); }
 function type(el, txt, done){ let i = 0; (function n(){ el.textContent = txt.slice(0, i); i += 2; voiceLevel = .55; if (i <= txt.length + 1) setTimeout(n, 18); else { voiceLevel = .15; if (done) done(); } })(); }
 
 const TOPIC = [[/math|equation|algebra|geometry|topolog|number|proof|calcul/i, 'torus'], [/cell|biolog|life|grow|body|organ/i, 'amoeba'],
@@ -437,36 +467,21 @@ if (new URLSearchParams(location.search).get('voice') === 'listening'){ mic.clas
    visualisation (JavaScript). ?zoom=0 turns it off. */
 const ZOOM = new URLSearchParams(location.search).get('zoom') !== '0';
 function playZoom(d, done){
-  const orb = document.getElementById('orb');
-  orb.classList.add('zoomed');
-  const p = document.createElement('div');
-  p.id = 'cellpanel';
-  p.innerHTML = '<div class="cpt">inside one cell: the Kosika brain at work</div>';
-  document.body.appendChild(p);
+  diveTarget = 1;
+  const marks = d.steps.map((st, i) => ({ cell: (i * 97 + 20) % 162, label: st.label + ' (' + st.ms + ' ms)', on: false }));
+  STEP_MARKS = marks;
   let i = 0;
   function step(){
-    if (i < d.steps.length){
-      const s = d.steps[i++];
-      const row = document.createElement('div');
-      row.className = 'cstep';
-      row.textContent = '- ' + s.label + ' (' + s.ms + ' ms)';
-      p.appendChild(row);
-      setTimeout(step, Math.min(Math.max(s.ms, 600), 1500));
+    if (i < marks.length){
+      marks[i].on = true;
+      yaw += 1.05; i++;
+      setTimeout(step, Math.min(Math.max(marks[i - 1].ms || 800, 900), 1700));
     } else {
-      const fin = document.createElement('div');
-      fin.className = 'cstep';
-      fin.textContent = '- answer ready, zooming back out';
-      p.appendChild(fin);
-      const foot = document.createElement('div');
-      foot.className = 'cfoot';
-      foot.textContent = 'Real steps and timings from this run; the zoom is a visualisation (JavaScript).';
-      p.appendChild(foot);
-      setTimeout(() => { orb.classList.remove('zoomed'); p.remove(); done(); }, 1100);
+      setTimeout(() => { diveTarget = 0; setTimeout(() => { STEP_MARKS = []; done(); }, 1500); }, 1100);
     }
   }
-  setTimeout(step, 1300);
-}
-</script><script>
+  setTimeout(step, 3000);
+}</script><script>
 /* Memory trail: past questions as glowing nodes, newest brightest. Kept in
    this browser's localStorage only - JavaScript, outside Kosika. Click a node
    to ask again. */

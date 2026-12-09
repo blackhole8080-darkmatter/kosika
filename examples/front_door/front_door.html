@@ -34,6 +34,8 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 #trail .trow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .tnode{width:10px;height:10px;border-radius:50%;background:#f5b13d;box-shadow:0 0 8px #f5b13d;cursor:pointer;transition:transform .15s}
 .tnode:hover{transform:scale(1.6)}
+#state{color:var(--mood,#f5b13d)}
+.t.on{box-shadow:0 0 16px var(--mood,#f5b13d)}
 </style></head><body>
 <h1>KOSIKA AI</h1><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button></div><div id="vnote"></div>
@@ -61,7 +63,8 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
      API: setState(name|0-3), setForm(name), setVoice(level, bands[16]), spin(dx, dy), draw(t, dt). */
   function KosiLines(canvas, opts) {
     opts = opts || {};
-    const INK = opts.ink || "#f1eee6", GOLD = opts.accent || "#f5b13d", GROUND = opts.ground === undefined ? "#07080c" : opts.ground;
+    let GOLD = opts.accent || "#f5b13d";
+    const INK = opts.ink || "#f1eee6", GROUND = opts.ground === undefined ? "#07080c" : opts.ground;
     const FLOOR = opts.floor !== false, CY = opts.cy || .45, SIZE = opts.size || .2;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
@@ -369,6 +372,7 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
       get form() { return nextForm || form; },
       setState(s) { const i = typeof s === "number" ? s : names.indexOf(s); for (let j = 0; j < 4; j++) tgt[j] = j === i ? 1 : 0; },
       setVoice(lv, b) { level = Math.max(0, Math.min(1, lv)); if (b) for (let i = 0; i < 16; i++) bands[i] = b[i] || 0; },
+      setAccent(c) { GOLD = c; },
       spin(dx, dy) { vy += dx; vp += dy; },
       get level() { return shown; }
     };
@@ -420,7 +424,8 @@ ask.addEventListener('input', () => {
   if (ask.value){ setState('listening'); clearTimeout(idleT); idleT = setTimeout(() => { if (S === 'listening') setState('idle'); }, 2500); }
   else setState('idle');
 });
-function lights(t){ document.querySelectorAll('.t').forEach(e => e.classList.toggle('on', e.dataset.t === t)); }
+function moodColor(t){ return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : '#f5b13d'); }
+function lights(t){ const c = moodColor(t); kosi.setAccent(c); document.documentElement.style.setProperty('--mood', c); document.querySelectorAll('.t').forEach(e => e.classList.toggle('on', e.dataset.t === t)); }
 function type(el, txt, done){ let i = 0; (function n(){ el.textContent = txt.slice(0, i); i += 2; voiceLevel = .55; if (i <= txt.length + 1) setTimeout(n, 18); else { voiceLevel = .15; if (done) done(); } })(); }
 function show(d){
   lights(d.tool); setState('answering');
