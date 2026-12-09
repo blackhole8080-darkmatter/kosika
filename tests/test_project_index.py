@@ -154,6 +154,24 @@ class ProjectIndexTests(unittest.TestCase):
         self.assertTrue(only["must"])
         self.assertEqual(only["rule"], "does-not-check")
 
+    def test_a_memory_of_an_imported_record_does_not_break_the_index(self) -> None:
+        # Studio's Project page failed for the whole folder on one such file.
+        folder = self.write("team", """// keeps snapshots
+import "shared.kos"
+record In { text: Text }
+memory projects of Snapshot
+workflow main(i: In) -> Snapshot {
+  out = keep(i.text)
+}
+""")
+        (folder / "shared.kos").write_text(
+            "record Snapshot { text: Text }\nfn keep(t: Text) -> Snapshot { return {text: t} }\nexport [Snapshot, keep]\n",
+            encoding="utf-8",
+        )
+        view = index_of(self.root)
+        self.assertNotIn("does-not-check", {s["rule"] for s in view["suggestions"]})
+        self.assertEqual(view["counts"].get("agent"), 1)
+
     def test_a_choice_is_listed_with_its_alternatives(self) -> None:
         self.write(
             "chosen",

@@ -190,8 +190,9 @@ def _suggestions(program: Program, source: str, folder: Path) -> list[dict[str, 
     }
     called.update(swarm.workflow for swarm in program.swarms)
     # The loaded program is the whole import tree; what this file exports is
-    # read from the file itself.
-    exported = set(parse(source).exports)
+    # read from the file itself, unlowered: lowering it alone would miss the
+    # records its imports declare (a memory of an imported record).
+    exported = set(parse(source, lower_thinking_steps=False).exports)
     for workflow in program.workflows:
         # An exported workflow is there for others to run, and an imported one
         # is its own file's business.
