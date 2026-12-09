@@ -15,12 +15,18 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 #out{width:min(640px,92vw);margin-top:16px;line-height:1.5;font-size:15px;min-height:90px}
 #out small{display:block;color:#888;margin-top:8px;font-size:12px}
 #foot{margin:auto 0 14px;font-size:11px;color:#6a6a6a;text-align:center;max-width:680px;padding-top:14px}
+
+#mic,#spk{border:1px solid #3a3a40;background:#121214;color:#e8e4da;border-radius:999px;width:44px;height:44px;font-size:17px;cursor:pointer}
+#mic.on{background:#f5b13d;color:#111;box-shadow:0 0 18px #f5b13d;animation:micpulse 1s infinite}
+#spk.off{opacity:.35}
+@keyframes micpulse{50%{box-shadow:0 0 4px #f5b13d}}
+#vnote{font-size:11px;color:#8a8578;margin-top:6px;min-height:14px}
 </style></head><body>
 <h1>KOSIKA AI</h1><div id="made">Kosi's body built by Kosika</div><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
-<div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button></div>
+<div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button></div><div id="vnote"></div>
 <div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div>
 <div id="out"></div>
-<div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes).</div>
+<div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes). Voice (mic and speaker) is your browser's speech feature, outside Kosika.</div>
 <script>
 /* Kosi, painted from Kosika's own model. kosi_orb.kos computes the Goldberg
    membrane (162 cells: 12 pentagons, 150 hexagons), each cell's wall ring,
@@ -324,6 +330,7 @@ function show(d){
   if (shape) setShapeName(shape);
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
   const line = d.error ? ('Kosika could not route that: ' + d.error) : ((d.design || d.code || (d.research && !d.research.error) ? d.tool + ' took this one. ' : 'I would send this to ' + d.tool + '. ') + 'Decided by: ' + d.by + '. ' + d.why + '.');
+  speakLine(line);
   type(m, line, () => {
     const s = document.createElement('small');
     s.textContent = d.error ? '' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.')));
@@ -379,4 +386,35 @@ fetch('/kosi.json').then(r => r.json()).then(d => {
   if (u.get('shape')) setShapeName(u.get('shape'));
   if (u.get('auto')){ ask.value = u.get('auto'); route(); }
 }).catch(() => { out.textContent = 'The orb body comes from Kosika through the local server. Start it with: py -3.12 examples/front_door/front_door_server.py'; });
-</script></body></html>
+</script>
+<script>
+/* Voice: the browser's own speech features, outside Kosika. Recognition puts
+   your words in the box and asks; the speaker reads the answer line aloud.
+   Kosika itself hears and says nothing. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, micOn = false, speakOn = true;
+const mic = document.getElementById('mic'), spk = document.getElementById('spk'), vnote = document.getElementById('vnote');
+function vmsg(t){ vnote.textContent = t; }
+mic.onclick = () => {
+  if (!SR){ vmsg('Voice needs Chrome or Edge: it is the browser\'s speech feature, outside Kosika.'); return; }
+  if (micOn){ rec.stop(); return; }
+  rec = new SR();
+  rec.lang = 'en-US';
+  rec.interimResults = false;
+  rec.onstart = () => { micOn = true; mic.classList.add('on'); setState('listening'); vmsg('Listening (browser speech, outside Kosika)...'); };
+  rec.onend = () => { micOn = false; mic.classList.remove('on'); if (S === 'listening') setState('idle'); };
+  rec.onerror = rec.onend;
+  rec.onresult = e => { ask.value = e.results[0][0].transcript; vmsg(''); go(); };
+  rec.start();
+};
+spk.onclick = () => { speakOn = !speakOn; spk.classList.toggle('off', !speakOn); if (!speakOn && window.speechSynthesis) speechSynthesis.cancel(); };
+function speakLine(t){
+  if (!speakOn || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t);
+  u.rate = 1.02;
+  speechSynthesis.speak(u);
+}
+if (new URLSearchParams(location.search).get('voice') === 'listening'){ mic.classList.add('on'); setState('listening'); vmsg('Listening (browser speech, outside Kosika)...'); }
+</script>
+</body></html>
