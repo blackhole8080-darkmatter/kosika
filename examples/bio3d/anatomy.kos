@@ -1,0 +1,46 @@
+// Kosika anatomy: the assembled person, checked and corrected, as one scene
+// for the live viewer (software/anatomy.html).
+//
+//   kosika-native run examples/bio3d/anatomy.kos --json --max-function-calls 1000000 > anatomy.json
+//   node software/anatomy.mjs anatomy.json software/anatomy-live.html
+//
+// Kosika builds and checks every mesh: Instinct's assembly (std/bio3d_assembly.kos)
+// as it is, and the same body after std/bio3d_anatomy.kos has placed the
+// organs, put in the diaphragm and added the spleen, pancreas and bladder.
+// The scene carries both judges' findings, so the viewer can say which
+// version passes. The GPU only draws.
+
+import "std/designs_3d.kos"
+import "std/bio3d_body.kos"
+import "std/bio3d_assembly.kos"
+import "std/bio3d_anatomy.kos"
+
+record Piece { name: Text group: Text layer: Text system: Text label: Text v: Number[] f: Number[] }
+record Scene { title: Text units: Text pieces: Piece[] before: Text[] after: Text[] beforeOrgans: Piece[] }
+
+fn piece(p: BfPart) -> Piece {
+  var v: Number[] = []
+  for q in p.mesh.vertices { v = v.concat([(q.x * 10).round() / 10, (q.y * 10).round() / 10, (q.z * 10).round() / 10]) }
+  var f: Number[] = []
+  for t in p.mesh.faces { f = f.concat([t.a, t.b, t.c]) }
+  return {name: p.name, group: p.group, layer: p.layer, system: ana_system(p), label: p.label, v: v, f: f}
+}
+
+fn organs(b: BfBody) -> Piece[] {
+  var out: Piece[] = []
+  for p in b.parts { if p.layer == "organ" { out = out.append(piece(p)) } }
+  return out
+}
+
+fn scene() -> Scene {
+  let base = asm_body(true)
+  let fixed = ana_fixed(base)
+  return {title: "Kosika anatomy", units: "mm", pieces: for p in fixed.parts { piece(p) }, before: ana_problems(base), after: ana_problems(fixed), beforeOrgans: organs(base)}
+}
+
+workflow main() -> Scene {
+  step make {
+    let out: Scene = scene()
+    return out
+  }
+}
