@@ -1,0 +1,94 @@
+// The Performer: Kosi plays an animated take on the front door.
+//
+// Everything moving in the take is computed by Kosika and nothing else: the
+// rig (motion3d), the walk and the dance (anatomy3d), the keyframe curves
+// (animate), the camera dolly, the skinning, the projection and the shade on
+// every triangle of every frame (designs_3d). The browser receives finished
+// frames and only paints them. No model, no image generator, no paid piece.
+//
+// Words choose the performance: "dance" gets the dance, anything else the
+// walk. Both play over a slow orbiting dolly so the take reads as a shot,
+// in the chalk palette: white line on black with one amber accent.
+
+import "std/motion3d.kos"
+import "std/animate.kos"
+import "std/designs_palette.kos"
+
+export [PerfAsk, PerfOut, fp_shot, fp_out]
+
+record PerfAsk { text: Text }
+record PerfOut { name: Text fps: Number width: Number height: Number bg: Text hues: Text[] frames: Text[] problems: Text[] }
+
+fn fp_frames() -> Number { return 48 }
+
+// The dance, choreographed for the front door's own eight-bone figure as
+// animate.kos knots: hips sway with a smooth inout, arms swing wide with a
+// back overshoot, legs step with a snap, and the whole body turns once.
+fn fp_dance_tracks() -> M3Track[] {
+  return [
+    an_track(1, [{frame: 0, yaw: -12, pitch: 0, roll: 8, ease: "inout"}, {frame: 8, yaw: 12, pitch: 0, roll: -8, ease: "inout"}, {frame: 16, yaw: -12, pitch: 0, roll: 8, ease: "inout"}, {frame: 24, yaw: 12, pitch: 0, roll: -8, ease: "inout"}, {frame: 32, yaw: -12, pitch: 0, roll: 8, ease: "inout"}, {frame: 40, yaw: 12, pitch: 0, roll: -8, ease: "inout"}, {frame: 48, yaw: -12, pitch: 0, roll: 8, ease: "inout"}]),
+    an_track(2, [{frame: 0, yaw: 6, pitch: -4, roll: 0, ease: "inout"}, {frame: 8, yaw: -6, pitch: 4, roll: 0, ease: "inout"}, {frame: 16, yaw: 6, pitch: -4, roll: 0, ease: "inout"}, {frame: 24, yaw: -6, pitch: 4, roll: 0, ease: "inout"}, {frame: 32, yaw: 6, pitch: -4, roll: 0, ease: "inout"}, {frame: 40, yaw: -6, pitch: 4, roll: 0, ease: "inout"}, {frame: 48, yaw: 6, pitch: -4, roll: 0, ease: "inout"}]),
+    an_track(3, [{frame: 0, yaw: -8, pitch: 2, roll: 0, ease: "inout"}, {frame: 12, yaw: 8, pitch: -2, roll: 0, ease: "inout"}, {frame: 24, yaw: -8, pitch: 2, roll: 0, ease: "inout"}, {frame: 36, yaw: 8, pitch: -2, roll: 0, ease: "inout"}, {frame: 48, yaw: -8, pitch: 2, roll: 0, ease: "inout"}]),
+    an_track(4, [{frame: 0, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 8, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 16, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 24, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 32, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 40, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 48, yaw: 0, pitch: 55, roll: 20, ease: "back"}]),
+    an_track(5, [{frame: 0, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 8, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 16, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 24, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 32, yaw: 0, pitch: -25, roll: -10, ease: "back"}, {frame: 40, yaw: 0, pitch: 55, roll: 20, ease: "back"}, {frame: 48, yaw: 0, pitch: -25, roll: -10, ease: "back"}]),
+    an_track(6, [{frame: 0, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 8, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 16, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 24, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 32, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 40, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 48, yaw: 0, pitch: -22, roll: 0, ease: "snap"}]),
+    an_track(7, [{frame: 0, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 8, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 16, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 24, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 32, yaw: 0, pitch: 14, roll: 0, ease: "snap"}, {frame: 40, yaw: 0, pitch: -22, roll: 0, ease: "snap"}, {frame: 48, yaw: 0, pitch: 14, roll: 0, ease: "snap"}])
+  ]
+}
+
+fn fp_shot(words: Text) -> M3Shot {
+  let actor = m3_stage(m3_figure())
+  let low = words.lower()
+  let tracks = if low.contains("dance") { fp_dance_tracks() } else { m3_walk_tracks() }
+  // A dolly tuned for the 640 by 480 stage: the stock dolly starts close for a
+  // cinema frame and crops the figure here, so the same orbit pulled back.
+  let camera: M3CamKey[] = [{frame: 0, yaw: -28, pitch: 8, distance: 7.6}, {frame: fp_frames() / 2, yaw: 0, pitch: 4, distance: 9.0}, {frame: fp_frames(), yaw: 26, pitch: 6, distance: 10.2}]
+  return {actor: actor, tracks: tracks, camera: camera, frames: fp_frames(), fps: 12, palette: "chalk", width: 640, height: 480}
+}
+
+fn fp_name(words: Text) -> Text {
+  return if words.lower().contains("dance") { "the dance" } else { "the walk" }
+}
+
+fn fp_out(ask: PerfAsk) -> PerfOut {
+  let shot = fp_shot(ask.text)
+  var frames: Text[] = []
+  for f in 0 until shot.frames { frames = frames.append(m3_frame_polys(shot, f)) }
+    // His palette only - white, black and amber - painted over the chalk geometry.
+  let hues = ["#f5f7fa", "#f5b13d", "#e8e4da", "#f0c052", "#f5f7fa", "#f5b13d"]
+  return {name: fp_name(ask.text), fps: shot.fps, width: shot.width, height: shot.height, bg: "#07080a", hues: hues, frames: frames, problems: m3_shot_problems(shot)}
+}
+
+workflow performer(ask: PerfAsk) -> PerfOut {
+  out = fp_out(ask)
+}
+
+// --------------------------------------------------------------- tests
+
+test "the shot is valid and chalk" {
+  shot = fp_shot("dance")
+  expect m3_shot_problems(shot).is_empty()
+  expect shot.palette == "chalk"
+  expect shot.frames == 48
+}
+
+test "the figure moves: frame four differs from frame zero" {
+  shot = fp_shot("walk")
+  expect m3_frame_polys(shot, 0) != m3_frame_polys(shot, 4)
+}
+
+test "every frame has triangles to paint" {
+  shot = fp_shot("walk")
+  expect m3_frame_polys(shot, 0).length() > 200
+}
+
+test "asking for a dance names the dance" {
+  expect fp_name("make kosi dance") == "the dance"
+  expect fp_name("a short walk") == "the walk"
+}
+
+test "the camera really dollies" {
+  shot = fp_shot("dance")
+  expect shot.camera[0].distance < shot.camera[2].distance
+  expect shot.camera[0].yaw != shot.camera[2].yaw
+}

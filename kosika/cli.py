@@ -1422,6 +1422,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language guide shown to the model.",
     )
     spec_eval_parser.add_argument(
+        "--mend",
+        action="store_true",
+        help=(
+            "When a program fails, also judge it after Kosika's own shape "
+            "fixes (kosika.shape_fix) and keep whichever gets further."
+        ),
+    )
+    spec_eval_parser.add_argument(
+        "--focus",
+        action="store_true",
+        help=(
+            "Show the model only the guide's core parts, the parts the spec "
+            "asks for, and two near example programs, not the whole guide."
+        ),
+    )
+    spec_eval_parser.add_argument(
         "--base-url", help="Model endpoint for --solver model."
     )
     spec_eval_parser.add_argument("--model", help="Model name for --solver model.")
@@ -4060,6 +4076,7 @@ def main() -> int:
         return 0
 
     if args.command == "spec-eval":
+        from .guide_focus import GuideFocus, example_pool
         from .spec_benchmark import (
             SpecBenchmarkError,
             TaskResult,
@@ -4086,6 +4103,14 @@ def main() -> int:
                 if args.limit < 1:
                     raise SpecBenchmarkError("--limit must be at least 1")
                 spec_tasks = spec_tasks[: args.limit]
+            spec_focus = (
+                GuideFocus(
+                    args.guide.read_text(encoding="utf-8"),
+                    example_pool(Path.cwd()),
+                )
+                if args.focus
+                else None
+            )
             if args.solver == "model":
                 if not args.base_url or not args.model:
                     raise SpecBenchmarkError(
@@ -4103,6 +4128,7 @@ def main() -> int:
                     args.guide.read_text(encoding="utf-8"),
                     model=args.model,
                     max_output_tokens=args.max_tokens,
+                    focus=spec_focus,
                 )
             elif args.solver == "command":
                 if not args.solver_command:
@@ -4113,6 +4139,7 @@ def main() -> int:
                     args.solver_command,
                     args.guide.read_text(encoding="utf-8"),
                     timeout=args.timeout,
+                    focus=spec_focus,
                 )
             else:
                 spec_solver = reference_solver(args.reference_dir)
@@ -4132,6 +4159,7 @@ def main() -> int:
                 spec_solver,
                 max_attempts=args.attempts,
                 progress=spec_progress,
+                mend=args.mend,
             )
         except (SpecBenchmarkError, OSError, ValueError) as exc:
             print(f"Spec evaluation failed safely: {exc}", file=sys.stderr)

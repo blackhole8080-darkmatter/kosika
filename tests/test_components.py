@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import dataclasses
 import hashlib
 import io
 import json
@@ -318,6 +319,13 @@ print(json.dumps({
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for the JS smoke")
     def test_javascript_example_uses_the_language_neutral_protocol(self) -> None:
         contract = load_component_contract(EXAMPLE_CONTRACT)
+        # This test is about the protocol, not speed: Node's cold start on a
+        # busy Windows runner (four test workers) can pass the example's 5 s
+        # deadline. The deadline itself has its own test with a slow component.
+        contract = dataclasses.replace(
+            contract,
+            cancellation=dataclasses.replace(contract.cancellation, timeout_ms=60_000),
+        )
 
         result = execute_component(
             contract,

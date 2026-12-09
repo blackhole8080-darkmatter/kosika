@@ -2,6 +2,76 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
+
+Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the
+shape Kosika needs, without a model: a workflow's last `return X` becomes the
+step `answer = X` (or is dropped when X is the step above), and a workflow
+doing plain computing with let/var/for/if/while has its body moved into a new
+`fn NAME_work`, with inner fns hoisted. `kosika spec-eval --mend` judges a
+failed program again after mending and keeps the mended one only when it gets
+further (past the checker, or to a pass); each attempt records its fixes and
+the report counts `passed_mended`. `scorecard.py run --mend` passes it on.
+
+Measured offline, replaying the Dec 3 qwen2.5-coder:3b answers (same answers,
+no new model calls): 6/40 passed as written, 14/40 after mending; first try
+6 -> 12. Rescued: 02, 05, 06, 07, 09, 15, 22, 32 (6 by return-step, 2 by lift).
+
+Verified: tests/test_shape_fix.py 6 passed (incl. the replay, and every
+reference answer still passes if mend touches it); full pytest 2738 passed,
+3 failed (the same rust adapter x2 + services replay that fail on studio here).
+
+Not verified: a live run with --mend, where the model's second attempt sees
+the mended program's feedback. Python only: the Go engine and kosika-agents'
+coder do not call it yet (a `kosika mend FILE` command would let them).
+
+## 2026-12-09 · Engine step 1: short prompts for small models
+
+Changed: new `kosika/guide_focus.py`. `kosika spec-eval --focus` shows the
+model the guide's six core parts (the same for every task, first, so Ollama
+can keep them between tasks), only the other parts the spec's own words ask
+for (models, tools and agents, tests, memory ...), and the two closest of 22
+short programs in examples/. `benchmarks/scorecard.py run --focus` passes it
+on. Without --focus nothing changes.
+
+Measured offline (all 40 spec prompts): median prompt 19,010 -> 11,284
+characters (-41%); the shared start is 9,100 characters. Checked against the
+reference answers afterwards: no spec lost a part its answer uses (3 hits
+were function names like `decide`, not thinking steps). The references are
+never read when choosing.
+
+Verified: tests/test_guide_focus.py 5 passed (one prompt start for all 40
+specs, median under 70% of the whole guide, parts only when asked, all 22
+examples pass `kosika check`, no reference file opened); test_scorecard 2
+passed; full pytest 2729 passed, 3 failed (rust adapter x2, services replay:
+the same 3 fail on studio without this change).
+
+Not verified: whether a real small model scores better or worse with it.
+Run on the laptop and compare:
+`py -3.12 benchmarks/scorecard.py run qwen2.5-coder:3b --suites builder --label full`
+then the same with `--focus --label focus`, then `compare full focus`.
+
+## 2026-12-09 · Engine step 0: one scorecard for a free model
+
+Changed: new `benchmarks/scorecard.py` (run / show / compare) runs the three
+existing suites on one Ollama model the same way each time: builder
+(`kosika spec-eval`, 40 specs), fresh (scoreboard.py tasks 21-30 with
+`--library`), kosi (benchmarks/kosi/run.py). It keeps passes, seconds and,
+for builder, tokens read and written per attempt, in
+benchmarks/scorecard/results/LABEL.json. A suite that cannot run is saved
+as "not run" with the reason, never as 0. New tests/test_scorecard.py.
+
+Found: every spec-eval prompt resends the whole language guide, about 4,770
+tokens (measured offline on all 40 prompts). The Dec 3 qwen2.5-coder:3b run
+read 382,030 tokens and wrote 9,219 (6/40 passed, ~33 s per attempt).
+
+Verified: tests/test_scorecard.py 2 passed (fake Ollama server); a quick
+scorecard against a fake server ran builder 5 specs end to end; ruff clean.
+
+Not verified: no real model run (this cloud machine cannot reach Ollama).
+fresh needs trial-agents.md next to scoreboard.py, which is only on the
+laptop; kosi needs the kosika-agents folder (`--agents`).
+
 ## 2026-12-08 · Task 1: stacked branches checked against studio
 
 Changed: nothing in the code. This entry only records the check.
