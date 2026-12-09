@@ -1,0 +1,1031 @@
+// Package kosi is Kosika Studio's window: Kosi, drawn by Go on the GPU, with
+// no web view.
+//
+// Gio (gioui.org) draws it straight on the GPU (Direct3D 11 on Windows), and
+// it builds into the Studio launcher with no C compiler. Kosika still does
+// the thinking:
+//
+//   - Kosi's body (162 cells, 7 shapes, nucleus) comes from
+//     examples/front_door/kosi_orb.kos, run by Kosika's Go engine (or from
+//     Studio's /api/kosi/body);
+//   - every ask goes to Studio's /api/kosi/ask, which plans and answers with
+//     Kosika's own programs (front_door.kos, the Brain, the tools);
+//   - Studio's parts (Coders, Agents, Models...) are read through
+//     /api/kosi/part and shown inside this window: Studio has no other pages.
+//
+// The window shows how Kosi plans: the tools it picked, whether each is
+// connected, the plan's steps, then each step as it was done, with its time.
+//
+// Keys: Enter asks, F11 full screen, scroll (or Ctrl+Up/Down) dives into Kosi
+// and back, a click on Kosi or Ctrl+1..7 changes shape, Esc closes a part,
+// comes out of a dive, then leaves full screen.
+package kosi
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"gioui.org/app"
+	"gioui.org/f32"
+	"gioui.org/font"
+	"gioui.org/font/gofont"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+)
+
+var (
+	white = color.NRGBA{R: 240, G: 238, B: 232, A: 255}
+	amber = color.NRGBA{R: 255, G: 176, B: 59, A: 255}
+	ink   = color.NRGBA{R: 7, G: 7, B: 10, A: 255}
+	green = color.NRGBA{R: 120, G: 214, B: 140, A: 255}
+	red   = color.NRGBA{R: 240, G: 110, B: 96, A: 255}
+)
+
+// toolColour is each tool's own accent; Kosi itself stays white and amber.
+func toolColour(tool string) color.NRGBA {
+	switch tool {
+	case "Designs":
+		return color.NRGBA{R: 96, G: 214, B: 230, A: 255}
+	case "Research":
+		return amber
+	case "Code helper":
+		return green
+	case "Studio", "Dive":
+		return color.NRGBA{R: 190, G: 170, B: 255, A: 255}
+	}
+	return white
+}
+
+func fade(c color.NRGBA, a float64) color.NRGBA {
+	c.A = uint8(math.Max(0, math.Min(255, float64(c.A)*a)))
+	return c
+}
+
+// Options set up a window.
+type Options struct {
+	Title      string
+	Width      int // in dp; 0 for 1180
+	Height     int // in dp; 0 for 800
+	Fullscreen bool
+	Engine     string // kosika-native; found beside an install or a checkout when ""
+	Orb        string // kosi_orb.kos; found likewise when ""
+}
+
+// Action is a button on a notice.
+type Action struct {
+	Label string
+	Do    func()
+	btn   widget.Clickable
+}
+
+// Notice is a small card in the corner, such as an offer to update.
+type Notice struct {
+	Text    string
+	Actions []*Action
+}
+
+// Window is Kosi's window. Its methods may be called from any goroutine.
+type Window struct {
+	opts Options
+	win  *app.Window
+	th   *material.Theme
+
+	mu      sync.Mutex
+	body    *body
+	waiting string // shown while Studio is not ready
+	problem string // why the body could not be built
+	studio  *studio
+	notice  *Notice
+	asking  bool
+	asked   string
+	ans     *answer
+	ansAt   float64 // when the answer came, in window seconds
+	errLine string
+	panel   *part
+	loading string // the part being read
+
+	ed       widget.Editor
+	orbTag   bool
+	parts    [12]widget.Clickable
+	toolBtns [8]widget.Clickable
+	closeBtn widget.Clickable
+	list     widget.List
+
+	began      time.Time
+	from, to   int
+	morphBegan float64
+	zoom, dive float64
+	think      float64
+	focus      float64 // 0 = Kosi alone, 1 = an answer is showing
+	panelOpen  float64
+	last       float64
+	fullscreen bool
+	focused    bool
+	bodyAsked  bool
+}
+
+// New makes a window; Run shows it.
+func New(o Options) *Window {
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+	th.Palette.Fg = white
+	th.Palette.Bg = ink
+	th.Palette.ContrastBg = amber
+	th.Palette.ContrastFg = ink
+	w := &Window{opts: o, th: th, began: time.Now()}
+	w.ed.SingleLine = true
+	w.ed.Submit = true
+	w.list.Axis = layout.Vertical
+	return w
+}
+
+func (w *Window) invalidate() {
+	if w.win != nil {
+		w.win.Invalidate()
+	}
+}
+
+// Waiting shows a message instead of the ask box, such as "Starting...".
+func (w *Window) Waiting(message string) {
+	w.mu.Lock()
+	w.waiting = message
+	w.mu.Unlock()
+	w.invalidate()
+}
+
+// SetStudio connects the window to Studio at addr (http://127.0.0.1:PORT/?token=...).
+func (w *Window) SetStudio(addr string) error {
+	st, err := parseStudio(addr)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	w.studio = st
+	w.waiting = ""
+	needBody := w.body == nil
+	w.mu.Unlock()
+	if needBody {
+		go w.loadBody()
+	}
+	w.invalidate()
+	return nil
+}
+
+// Notify shows a notice card, or takes it away when n is nil.
+func (w *Window) Notify(n *Notice) {
+	w.mu.Lock()
+	w.notice = n
+	w.mu.Unlock()
+	w.invalidate()
+}
+
+// Close closes the window.
+func (w *Window) Close() {
+	if w.win != nil {
+		w.win.Perform(system.ActionClose)
+	}
+}
+
+func (w *Window) title() string {
+	if w.opts.Title != "" {
+		return w.opts.Title
+	}
+	return "Kosi"
+}
+
+// Main hands the main thread to the windows; call it last in main.
+func Main() { app.Main() }
+
+// Run shows the window and returns when it is closed. Call it from its own
+// goroutine, with Main on the main one.
+func (w *Window) Run() error {
+	width, height := w.opts.Width, w.opts.Height
+	if width == 0 {
+		width = 1180
+	}
+	if height == 0 {
+		height = 800
+	}
+	w.win = new(app.Window)
+	w.win.Option(app.Title(w.title()), app.Size(unit.Dp(width), unit.Dp(height)), app.MinSize(unit.Dp(480), unit.Dp(480)))
+	if w.opts.Fullscreen {
+		w.win.Option(app.Fullscreen.Option())
+	}
+	w.mu.Lock()
+	if !w.bodyAsked {
+		w.bodyAsked = true
+		go w.loadBody()
+	}
+	w.mu.Unlock()
+	var ops op.Ops
+	for {
+		switch e := w.win.Event().(type) {
+		case app.DestroyEvent:
+			return e.Err
+		case app.ConfigEvent:
+			w.fullscreen = e.Config.Mode == app.Fullscreen
+		case app.FrameEvent:
+			gtx := app.NewContext(&ops, e)
+			w.mu.Lock()
+			w.events(gtx)
+			w.layout(gtx, time.Since(w.began).Seconds())
+			w.mu.Unlock()
+			gtx.Execute(op.InvalidateCmd{})
+			e.Frame(gtx.Ops)
+		}
+	}
+}
+
+// loadBody gets Kosi's body from Studio when it is connected, or by running
+// Kosika's engine here.
+func (w *Window) loadBody() {
+	w.mu.Lock()
+	st := w.studio
+	have := w.body != nil
+	w.mu.Unlock()
+	if have {
+		return
+	}
+	var b *body
+	var err error
+	if st != nil {
+		b, err = bodyFromStudio(st)
+		if err == nil {
+			if p := b.check(); p != "" {
+				err = fmt.Errorf("%s", p)
+			}
+		}
+	}
+	if b == nil || err != nil {
+		e, o := findEngine(w.opts.Engine), findOrb(w.opts.Orb)
+		switch {
+		case e == "":
+			err = fmt.Errorf("Kosika's engine (kosika-native) was not found")
+		case o == "":
+			err = fmt.Errorf("kosi_orb.kos was not found")
+		default:
+			b, err = bodyFromEngine(e, o, dataDir())
+		}
+	}
+	w.mu.Lock()
+	if w.body == nil {
+		if err != nil {
+			w.problem = "Kosi's body could not be built: " + err.Error()
+			w.bodyAsked = false // try again when Studio connects
+		} else {
+			w.body, w.problem = b, ""
+		}
+	}
+	w.mu.Unlock()
+	w.invalidate()
+}
+
+// ------------------------------------------------------------------ input
+
+func (w *Window) events(gtx layout.Context) {
+	if !w.focused {
+		gtx.Execute(key.FocusCmd{Tag: &w.ed})
+		w.focused = true
+	}
+	for {
+		ev, ok := w.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		if s, ok := ev.(widget.SubmitEvent); ok {
+			w.ask(strings.TrimSpace(s.Text))
+		}
+	}
+	for i := range w.parts {
+		if w.parts[i].Clicked(gtx) {
+			w.openPart(partNames[i].View, partNames[i].Name)
+			gtx.Execute(key.FocusCmd{Tag: &w.ed})
+		}
+	}
+	if w.ans != nil && w.ans.Plan != nil {
+		for i := range w.toolBtns {
+			if i < len(w.ans.Plan.Tools) && w.toolBtns[i].Clicked(gtx) {
+				w.openTool(w.ans.Plan.Tools[i])
+			}
+		}
+	}
+	if w.closeBtn.Clicked(gtx) {
+		w.panel, w.loading = nil, ""
+		gtx.Execute(key.FocusCmd{Tag: &w.ed})
+	}
+	if w.notice != nil {
+		for _, a := range w.notice.Actions {
+			if a.btn.Clicked(gtx) && a.Do != nil {
+				go a.Do()
+			}
+		}
+	}
+	filters := []event.Filter{
+		key.Filter{Name: key.NameF11},
+		key.Filter{Name: key.NameEscape},
+		key.Filter{Name: key.NameUpArrow, Required: key.ModShortcut},
+		key.Filter{Name: key.NameDownArrow, Required: key.ModShortcut},
+		pointer.Filter{Target: &w.orbTag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1000, Max: 1000}},
+	}
+	for i := 1; i <= 7; i++ {
+		filters = append(filters, key.Filter{Name: key.Name(fmt.Sprint(i)), Required: key.ModShortcut})
+	}
+	for {
+		ev, ok := gtx.Event(filters...)
+		if !ok {
+			break
+		}
+		switch e := ev.(type) {
+		case key.Event:
+			if e.State != key.Press {
+				continue
+			}
+			switch e.Name {
+			case key.NameF11:
+				w.toggleFullscreen()
+			case key.NameEscape:
+				switch {
+				case w.panel != nil || w.loading != "":
+					w.panel, w.loading = nil, ""
+				case w.dive > 0:
+					w.dive = 0
+				case w.fullscreen:
+					w.toggleFullscreen()
+				}
+			case key.NameUpArrow:
+				w.dive = math.Min(1, w.dive+0.25)
+			case key.NameDownArrow:
+				w.dive = math.Max(0, w.dive-0.25)
+			default:
+				if n := int(e.Name[0] - '1'); len(e.Name) == 1 && n >= 0 && n < 7 {
+					w.shape(n)
+				}
+			}
+		case pointer.Event:
+			switch e.Kind {
+			case pointer.Press:
+				w.shape((w.to + 1) % 7)
+				gtx.Execute(key.FocusCmd{Tag: &w.ed})
+			case pointer.Scroll:
+				// one wheel notch is 120 on Windows and 10 on X11; each
+				// notch dives a sixth of the way
+				notch := 10.0
+				if runtime.GOOS == "windows" {
+					notch = 120
+				}
+				w.dive = math.Max(0, math.Min(1, w.dive-float64(e.Scroll.Y)/notch/6))
+			}
+		}
+	}
+}
+
+func (w *Window) toggleFullscreen() {
+	if w.win == nil {
+		return
+	}
+	if w.fullscreen {
+		w.win.Option(app.Windowed.Option())
+	} else {
+		w.win.Option(app.Fullscreen.Option())
+	}
+}
+
+func (w *Window) shape(n int) {
+	if w.body == nil || n >= len(w.body.Shapes) || n == w.to {
+		return
+	}
+	w.from, w.to = w.to, n
+	w.morphBegan = w.last
+}
+
+// ask sends the ask to Studio. Called with w.mu held.
+func (w *Window) ask(q string) {
+	if q == "" || w.asking {
+		return
+	}
+	w.ed.SetText("")
+	w.asked, w.ans, w.errLine = q, nil, ""
+	if w.studio == nil {
+		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
+		return
+	}
+	w.asking = true
+	st := w.studio
+	go func() {
+		a, err := st.ask(q)
+		w.mu.Lock()
+		w.asking = false
+		if err != nil {
+			w.errLine = err.Error()
+		} else {
+			w.ans, w.ansAt = a, w.last
+			switch {
+			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
+				w.openPartLocked(a.Studio.View, a.Studio.Name)
+			case a.Caps != nil:
+				w.panel, w.loading = capsPart(a.Caps), ""
+			case a.Design != nil:
+				w.panel, w.loading = designPart(a.Design), ""
+			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// openTool opens what a plan's tool chip stands for.
+func (w *Window) openTool(tool string) {
+	switch {
+	case tool == "Capabilities" && w.ans != nil && w.ans.Caps != nil:
+		w.panel, w.loading = capsPart(w.ans.Caps), ""
+	case tool == "Designs" && w.ans != nil && w.ans.Design != nil:
+		w.panel, w.loading = designPart(w.ans.Design), ""
+	case (tool == "Studio" || tool == "Dive") && w.ans != nil && w.ans.Studio != nil && w.ans.Studio.Found:
+		w.openPartLocked(w.ans.Studio.View, w.ans.Studio.Name)
+	}
+}
+
+func (w *Window) openPart(view, name string) { w.openPartLocked(view, name) }
+
+// openPartLocked reads one of Studio's parts into the side panel. Called
+// with w.mu held.
+func (w *Window) openPartLocked(view, name string) {
+	if w.studio == nil {
+		w.panel = &part{View: view, Name: name, Told: "Studio is not running yet, so " + name + " cannot be read."}
+		return
+	}
+	w.loading, w.panel = name, nil
+	st := w.studio
+	go func() {
+		p, err := st.part(view)
+		if err != nil {
+			p = &part{View: view, Name: name, Told: err.Error(), Error: err.Error()}
+		}
+		w.mu.Lock()
+		if w.loading == name {
+			w.panel, w.loading = p, ""
+			w.list.Position = layout.Position{}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// ------------------------------------------------------------------ drawing
+
+func (w *Window) layout(gtx layout.Context, t float64) {
+	dt := math.Min(0.1, math.Max(0, t-w.last))
+	w.last = t
+	revealed := w.ans == nil || t-w.ansAt > revealTime(w.ans)
+	want := 0.0
+	if w.asking || !revealed {
+		want = 1
+	}
+	w.think += (want - w.think) * math.Min(1, dt*3)
+	w.zoom += (w.dive - w.zoom) * math.Min(1, dt*4)
+	wantFocus := 0.0
+	if w.asking || w.ans != nil || w.errLine != "" {
+		wantFocus = 1
+	}
+	w.focus += (wantFocus - w.focus) * math.Min(1, dt*4)
+	wantPanel := 0.0
+	if w.panel != nil || w.loading != "" {
+		wantPanel = 1
+	}
+	w.panelOpen += (wantPanel - w.panelOpen) * math.Min(1, dt*6)
+
+	dp := func(v float64) int { return gtx.Dp(unit.Dp(float32(v))) }
+	size := gtx.Constraints.Max
+	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: size}.Op())
+	W, H := float64(size.X), float64(size.Y)
+
+	// the side panel takes the right of a wide window, the lower half of a narrow one
+	wide := W >= float64(dp(860))
+	panelW := 0.0
+	if wide {
+		panelW = math.Min(float64(dp(470)), W*0.42) * ease(w.panelOpen)
+	}
+	areaW := W - panelW
+
+	// Kosi: big and centred alone, smaller and higher while an answer shows
+	f := ease(w.focus)
+	scale := lerp(1, 0.62, f)
+	cy := lerp(0.42, 0.25, f)
+	if w.zoom > 0 {
+		cy = lerp(cy, 0.5, ease(w.zoom))
+		scale = lerp(scale, 1, ease(w.zoom))
+	}
+	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: w.zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale}
+
+	switch {
+	case w.body != nil:
+		fr := build(w.body, v)
+		// Kosi takes clicks and scrolls over its own round body
+		r := int(fr.Radius)
+		cx, cyp := int(fr.Center.X), int(fr.Center.Y)
+		area := clip.Ellipse(image.Rect(cx-r, cyp-r, cx+r, cyp+r)).Push(gtx.Ops)
+		event.Op(gtx.Ops, &w.orbTag)
+		area.Pop()
+		paintFrame(gtx.Ops, fr, w.think)
+	case w.problem != "":
+		w.label(gtx, w.problem, 0, int(H*0.4), int(areaW), 14, fade(red, 0.9), text.Middle, 3)
+	default:
+		w.spinner(gtx, areaW/2, H*0.4, t)
+	}
+
+	if w.waiting != "" {
+		w.label(gtx, w.waiting, 0, int(H*0.72), int(areaW), 16, white, text.Middle, 3)
+		w.spinner(gtx, areaW/2, H*0.72-float64(dp(36)), t)
+	} else {
+		w.drawAsk(gtx, t, areaW, H, dp)
+	}
+
+	if w.panelOpen > 0.01 {
+		if wide {
+			w.drawPanel(gtx, int(areaW), 0, size.X-int(areaW), size.Y, dp)
+		} else {
+			top := int(lerp(H, H*0.45, ease(w.panelOpen)))
+			w.drawPanel(gtx, 0, top, size.X, size.Y-top, dp)
+		}
+	}
+	if w.notice != nil {
+		w.drawNotice(gtx, int(areaW), dp)
+	}
+	name := "Kosi"
+	if w.body != nil {
+		name += " · " + w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
+	}
+	w.label(gtx, name, dp(20), dp(14), int(areaW), 12, fade(white, 0.45), text.Start, 1)
+}
+
+// revealTime is how long the window takes to show an answer's steps one by one.
+func revealTime(a *answer) float64 {
+	if a == nil {
+		return 0
+	}
+	return 0.5 + 0.45*float64(len(a.Steps))
+}
+
+// drawAsk draws the box, the plan, the steps and what the tools said.
+func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float64) int) {
+	boxW := int(math.Min(float64(dp(640)), areaW-float64(dp(48))))
+	boxH := dp(52)
+	boxX := (int(areaW) - boxW) / 2
+	boxY := int(lerp(H*0.70, H*0.47, ease(w.focus)))
+	if w.zoom > 0.6 {
+		boxY = int(H) - boxH - dp(90)
+	}
+	r := image.Rect(boxX, boxY, boxX+boxW, boxY+boxH)
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 16, G: 16, B: 22, A: 235}, clip.UniformRRect(r, boxH/2).Op(gtx.Ops))
+	edge := mix(fade(white, 0.35), fade(amber, 0.8), w.think)
+	paint.FillShape(gtx.Ops, edge, clip.Stroke{Path: clip.UniformRRect(r, boxH/2).Path(gtx.Ops), Width: float32(dp(1.5))}.Op())
+	{
+		pad := dp(22)
+		off := op.Offset(image.Pt(boxX+pad, boxY+(boxH-dp(22))/2)).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(boxW-2*pad, dp(22)))
+		ed := material.Editor(w.th, &w.ed, "Ask Kosi anything, or open a part below")
+		ed.TextSize = unit.Sp(17)
+		ed.Color = white
+		ed.HintColor = fade(white, 0.42)
+		ed.SelectionColor = fade(amber, 0.35)
+		ed.Layout(g)
+		off.Pop()
+	}
+
+	y := boxY + boxH + dp(16)
+	x := boxX
+	switch {
+	case w.asking:
+		w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
+		w.label(gtx, "Kosi is planning: asking the Brain which tools fit, and whether each is connected…", x, y+dp(22), boxW, 13, amber, text.Start, 2)
+	case w.errLine != "":
+		if w.asked != "" {
+			w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
+			y += dp(22)
+		}
+		w.label(gtx, w.errLine, x, y, boxW, 13, red, text.Start, 3)
+	case w.ans != nil:
+		w.drawPlan(gtx, t, x, y, boxW, int(H)-dp(78), dp)
+	}
+
+	// the parts Kosi can open, along the bottom
+	if w.zoom < 0.6 {
+		w.drawParts(gtx, areaW, H, dp)
+	}
+}
+
+// drawPlan shows how Kosi planned and then did the ask.
+func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) {
+	a := w.ans
+	w.label(gtx, "“"+w.asked+"”", x, y, width, 13, fade(white, 0.5), text.Start, 1)
+	y += dp(24)
+	if a.Error != "" || a.Plan == nil {
+		for _, l := range a.said() {
+			w.label(gtx, l, x, y, width, 13, red, text.Start, 2)
+			y += dp(20)
+		}
+		return
+	}
+	p := a.Plan
+	// 1. the plan: which tools, and is each connected
+	by := "word rules"
+	if p.By != "" {
+		by = p.By
+	}
+	w.label(gtx, "PLAN  ·  by "+by+"  ·  "+p.Why, x, y, width, 11, fade(amber, 0.9), text.Start, 1)
+	y += dp(20)
+	cx := x
+	for i, tool := range p.Tools {
+		if i >= len(w.toolBtns) {
+			break
+		}
+		on := i >= len(p.On) || p.On[i]
+		cw := w.chip(gtx, &w.toolBtns[i], cx, y, tool, toolColour(tool), on, dp)
+		cx += cw + dp(8)
+	}
+	y += dp(34)
+	for _, s := range p.Steps {
+		w.label(gtx, s, x+dp(4), y, width, 13, fade(white, 0.85), text.Start, 1)
+		y += dp(20)
+	}
+	y += dp(8)
+	// 2. what was done, one step at a time, each with its time
+	if len(a.Steps) > 0 && y < bottom-dp(30) {
+		w.label(gtx, "DONE", x, y, width, 11, fade(white, 0.5), text.Start, 1)
+		y += dp(20)
+		most := 1.0
+		for _, s := range a.Steps {
+			most = math.Max(most, s.Ms)
+		}
+		for i, s := range a.Steps {
+			if y > bottom-dp(20) {
+				break
+			}
+			shown := (t - w.ansAt - 0.4 - 0.45*float64(i)) / 0.4
+			if shown <= 0 {
+				break
+			}
+			al := math.Min(1, shown)
+			c := toolColour(s.Graph)
+			barW := float64(dp(70)) * math.Max(0.04, s.Ms/most) * ease(al)
+			bar := image.Rect(x, y+dp(6), x+int(barW), y+dp(11))
+			paint.FillShape(gtx.Ops, fade(c, 0.85*al), clip.UniformRRect(bar, dp(2)).Op(gtx.Ops))
+			label := fmt.Sprintf("%s  ·  %d ms", s.Label, int(s.Ms))
+			w.label(gtx, label, x+dp(80), y, width-dp(80), 12, fade(white, 0.8*al), text.Start, 1)
+			y += dp(22)
+		}
+	}
+	// 3. what the tools said
+	if t-w.ansAt > revealTime(a) {
+		for _, l := range a.said() {
+			if y > bottom-dp(20) {
+				break
+			}
+			w.label(gtx, l, x, y, width, 13, white, text.Start, 2)
+			y += dp(22)
+		}
+	}
+}
+
+// chip draws a tool: its colour, a filled dot when connected, a hollow one
+// when not. It returns the chip's width.
+func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name string, c color.NRGBA, on bool, dp func(float64) int) int {
+	label := name
+	if !on {
+		label += "  not connected"
+	}
+	width := dp(30) + int(float64(len(label))*7.2*float64(dp(1)))
+	h := dp(26)
+	r := image.Rect(x, y, x+width, y+h)
+	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(width, h))
+	btn.Layout(g, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(width, h)} })
+	off.Pop()
+	bg := fade(c, 0.12)
+	if btn.Hovered() {
+		bg = fade(c, 0.24)
+	}
+	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(r, h/2).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fade(c, 0.6), clip.Stroke{Path: clip.UniformRRect(r, h/2).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	dx, dy := float64(x+dp(14)), float64(y+h/2)
+	if on {
+		dot(gtx.Ops, dx, dy, float64(dp(4)), c)
+	} else {
+		ring := image.Rect(int(dx)-dp(4), int(dy)-dp(4), int(dx)+dp(4), int(dy)+dp(4))
+		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: clip.Ellipse(ring).Path(gtx.Ops), Width: float32(dp(1.2))}.Op())
+	}
+	w.label(gtx, label, x+dp(24), y+dp(5), width-dp(26), 12, fade(white, 0.92), text.Start, 1)
+	return width
+}
+
+// drawParts is the row of Studio's parts Kosi can open.
+func (w *Window) drawParts(gtx layout.Context, areaW, H float64, dp func(float64) int) {
+	y := int(H) - dp(44)
+	h := dp(24)
+	widths := make([]int, len(partNames))
+	total := 0
+	for i, p := range partNames {
+		widths[i] = dp(22) + int(float64(len(p.Name))*6.6*float64(dp(1)))
+		total += widths[i] + dp(6)
+	}
+	x := (int(areaW) - total) / 2
+	if x < dp(12) {
+		x = dp(12)
+	}
+	for i, p := range partNames {
+		if x+widths[i] > int(areaW)-dp(8) {
+			break
+		}
+		r := image.Rect(x, y, x+widths[i], y+h)
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(widths[i], h))
+		w.parts[i].Layout(g, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(widths[i], h)} })
+		off.Pop()
+		open := w.panel != nil && w.panel.View == p.View
+		a := 0.3
+		if w.parts[i].Hovered() || open {
+			a = 0.75
+		}
+		paint.FillShape(gtx.Ops, fade(white, a*0.15), clip.UniformRRect(r, h/2).Op(gtx.Ops))
+		paint.FillShape(gtx.Ops, fade(white, a), clip.Stroke{Path: clip.UniformRRect(r, h/2).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+		w.label(gtx, p.Name, x, y+dp(4), widths[i], 11, fade(white, 0.4+a*0.6), text.Middle, 1)
+		x += widths[i] + dp(6)
+	}
+}
+
+// drawPanel shows one of Studio's parts, read by Kosi.
+func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(float64) int) {
+	a := ease(w.panelOpen)
+	r := image.Rect(x, y, x+width, y+height)
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 13, G: 13, B: 18, A: uint8(250 * a)}, clip.Rect(r).Op())
+	paint.FillShape(gtx.Ops, fade(white, 0.12*a), clip.Rect(image.Rect(x, y, x+dp(1), y+height)).Op())
+	pad := dp(24)
+	cy := y + dp(20)
+	name, told := w.loading, "Kosi is reading it…"
+	var items []partRow
+	if w.panel != nil {
+		name, told, items = w.panel.Name, w.panel.Told, w.panel.Items
+	}
+	w.label(gtx, "KOSI OPENED", x+pad, cy, width-2*pad, 10, fade(amber, a), text.Start, 1)
+	// the close button
+	{
+		bs := dp(28)
+		off := op.Offset(image.Pt(x+width-pad-bs, cy-dp(6))).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(bs, bs))
+		w.closeBtn.Layout(g, func(gtx layout.Context) layout.Dimensions {
+			c := fade(white, 0.5)
+			if w.closeBtn.Hovered() {
+				c = white
+			}
+			m := float64(bs) / 2
+			s := float64(dp(6))
+			segment(gtx.Ops, point2{m - s, m - s}, point2{m + s, m + s}, float32(dp(1.5)), c)
+			segment(gtx.Ops, point2{m + s, m - s}, point2{m - s, m + s}, float32(dp(1.5)), c)
+			return layout.Dimensions{Size: image.Pt(bs, bs)}
+		})
+		off.Pop()
+	}
+	cy += dp(18)
+	w.label(gtx, name, x+pad, cy, width-2*pad, 22, fade(white, a), text.Start, 1)
+	cy += dp(36)
+	tc := fade(white, 0.65*a)
+	if w.panel != nil && w.panel.Error != "" {
+		tc = fade(red, a)
+	}
+	w.label(gtx, told, x+pad, cy, width-2*pad, 13, tc, text.Start, 3)
+	cy += dp(58)
+	if w.panel != nil && w.panel.drawing != nil {
+		side := width - 2*pad
+		if room := y + height - cy - dp(16); room < side {
+			side = room
+		}
+		if side > dp(40) {
+			bg := image.Rect(x+pad, cy, x+pad+side, cy+side)
+			paint.FillShape(gtx.Ops, color.NRGBA{R: 5, G: 5, B: 7, A: 255}, clip.UniformRRect(bg, dp(10)).Op(gtx.Ops))
+			w.panel.drawing.paint(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA) {
+				w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, text.Start, 1)
+			}, x+pad, cy, side)
+		}
+		return
+	}
+	if len(items) == 0 {
+		return
+	}
+	// the rows, scrolling
+	off := op.Offset(image.Pt(x+pad, cy)).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(width-2*pad, y+height-cy-dp(12)))
+	list := material.List(w.th, &w.list)
+	list.AnchorStrategy = material.Overlay
+	list.Layout(g, len(items), func(gtx layout.Context, i int) layout.Dimensions {
+		it := items[i]
+		return layout.Inset{Bottom: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					sz := gtx.Dp(14)
+					c := stateColour(it.State)
+					if c.A > 0 {
+						dot(gtx.Ops, float64(sz)/2-2, float64(gtx.Dp(8)), float64(gtx.Dp(3.5)), c)
+					}
+					return layout.Dimensions{Size: image.Pt(sz, sz)}
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							l := material.Label(w.th, unit.Sp(14), it.Title)
+							l.Color = fade(white, a)
+							l.Font.Weight = font.Medium
+							l.MaxLines = 2
+							return l.Layout(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if it.Detail == "" {
+								return layout.Dimensions{}
+							}
+							l := material.Label(w.th, unit.Sp(12), it.Detail)
+							l.Color = fade(white, 0.55*a)
+							l.MaxLines = 3
+							return l.Layout(gtx)
+						}),
+					)
+				}),
+			)
+		})
+	})
+	off.Pop()
+}
+
+func stateColour(s string) color.NRGBA {
+	switch s {
+	case "on", "passed":
+		return green
+	case "failed":
+		return red
+	case "working":
+		return amber
+	case "off":
+		return fade(white, 0.35)
+	}
+	return color.NRGBA{}
+}
+
+// drawNotice draws a notice card at the top right of Kosi's side.
+func (w *Window) drawNotice(gtx layout.Context, areaW int, dp func(float64) int) {
+	n := w.notice
+	width := dp(340)
+	x, y := areaW-width-dp(18), dp(18)
+	h := dp(110)
+	r := image.Rect(x, y, x+width, y+h)
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 22, G: 22, B: 30, A: 245}, clip.UniformRRect(r, dp(12)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fade(amber, 0.6), clip.Stroke{Path: clip.UniformRRect(r, dp(12)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	w.label(gtx, n.Text, x+dp(16), y+dp(14), width-dp(32), 13, white, text.Start, 3)
+	bx := x + width - dp(16)
+	for i := len(n.Actions) - 1; i >= 0; i-- {
+		act := n.Actions[i]
+		bw := dp(24) + int(float64(len(act.Label))*7.4*float64(dp(1)))
+		bx -= bw
+		off := op.Offset(image.Pt(bx, y+h-dp(40))).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(bw, dp(28)))
+		b := material.Button(w.th, &act.btn, act.Label)
+		b.TextSize = unit.Sp(12)
+		b.Inset = layout.UniformInset(unit.Dp(5))
+		b.CornerRadius = unit.Dp(14)
+		if i < len(n.Actions)-1 {
+			b.Background = fade(white, 0.12)
+			b.Color = white
+		}
+		b.Layout(g)
+		off.Pop()
+		bx -= dp(8)
+	}
+}
+
+func (w *Window) label(gtx layout.Context, s string, x, y, width int, sp float32, c color.NRGBA, align text.Alignment, lines int) {
+	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Constraints.Max.Y)}
+	l := material.Label(w.th, unit.Sp(sp), s)
+	l.Color = c
+	l.Alignment = align
+	l.MaxLines = lines
+	l.Layout(g)
+	off.Pop()
+}
+
+func (w *Window) spinner(gtx layout.Context, x, y, t float64) {
+	for i := 0; i < 12; i++ {
+		a := t*2 + float64(i)*math.Pi/6
+		alpha := uint8(40 + 200*math.Pow(0.5+0.5*math.Cos(float64(i)*math.Pi/6), 4))
+		dot(gtx.Ops, x+math.Cos(a)*18, y+math.Sin(a)*18, 2.5, color.NRGBA{R: 240, G: 238, B: 232, A: alpha})
+	}
+}
+
+// paintFrame draws Kosi: glow, far walls, nucleus, near walls, sparks.
+func paintFrame(ops *op.Ops, f frame, think float64) {
+	glow := mix(white, amber, think)
+	for i := 8; i >= 1; i-- {
+		r := f.Radius * (1 + float64(i)*0.035)
+		c := glow
+		c.A = uint8(1 + 3*think)
+		dot(ops, f.Center.X, f.Center.Y, r, c)
+	}
+	for _, fc := range f.Faces {
+		if fc.Front {
+			continue
+		}
+		c := white
+		c.A = uint8(28 * fc.Fade)
+		stroke(ops, fc.Pts, 1, c)
+	}
+	for _, l := range f.Nucleus {
+		c := mix(color.NRGBA{R: 240, G: 238, B: 232, A: 70}, color.NRGBA{R: 255, G: 176, B: 59, A: 170}, think)
+		segment(ops, l.A, l.B, 1.2, c)
+	}
+	for _, fc := range f.Faces {
+		if !fc.Front {
+			continue
+		}
+		body := color.NRGBA{R: uint8(10 + 26*fc.Shade), G: uint8(10 + 26*fc.Shade), B: uint8(13 + 28*fc.Shade), A: uint8(225 * fc.Fade)}
+		fill(ops, fc.Pts, body)
+		if fc.Fire > 0.02 {
+			a := amber
+			a.A = uint8(math.Min(255, 200*fc.Fire*fc.Fade))
+			fill(ops, fc.Pts, a)
+		}
+		line := mix(white, amber, fc.Fire)
+		line.A = uint8((90 + 150*fc.Shade) * fc.Fade)
+		stroke(ops, fc.Pts, 1.3, line)
+		node := white
+		node.A = uint8(120 * fc.Shade * fc.Fade)
+		dot(ops, fc.Node.X, fc.Node.Y, 1.4, node)
+	}
+}
+
+func mix(a, b color.NRGBA, t float64) color.NRGBA {
+	t = math.Max(0, math.Min(1, t))
+	return color.NRGBA{
+		R: uint8(lerp(float64(a.R), float64(b.R), t)),
+		G: uint8(lerp(float64(a.G), float64(b.G), t)),
+		B: uint8(lerp(float64(a.B), float64(b.B), t)),
+		A: uint8(lerp(float64(a.A), float64(b.A), t)),
+	}
+}
+
+func polyPath(ops *op.Ops, pts []point2) clip.PathSpec {
+	var p clip.Path
+	p.Begin(ops)
+	p.MoveTo(f32.Pt(float32(pts[0].X), float32(pts[0].Y)))
+	for _, q := range pts[1:] {
+		p.LineTo(f32.Pt(float32(q.X), float32(q.Y)))
+	}
+	p.Close()
+	return p.End()
+}
+
+func fill(ops *op.Ops, pts []point2, c color.NRGBA) {
+	if len(pts) < 3 {
+		return
+	}
+	paint.FillShape(ops, c, clip.Outline{Path: polyPath(ops, pts)}.Op())
+}
+
+func stroke(ops *op.Ops, pts []point2, width float32, c color.NRGBA) {
+	if len(pts) < 2 || c.A == 0 {
+		return
+	}
+	paint.FillShape(ops, c, clip.Stroke{Path: polyPath(ops, pts), Width: width}.Op())
+}
+
+func segment(ops *op.Ops, a, b point2, width float32, c color.NRGBA) {
+	var p clip.Path
+	p.Begin(ops)
+	p.MoveTo(f32.Pt(float32(a.X), float32(a.Y)))
+	p.LineTo(f32.Pt(float32(b.X), float32(b.Y)))
+	paint.FillShape(ops, c, clip.Stroke{Path: p.End(), Width: width}.Op())
+}
+
+func dot(ops *op.Ops, x, y, r float64, c color.NRGBA) {
+	rect := image.Rect(int(x-r), int(y-r), int(x+r), int(y+r))
+	paint.FillShape(ops, c, clip.Ellipse(rect).Op(ops))
+}

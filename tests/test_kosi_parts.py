@@ -1,0 +1,71 @@
+"""Kosi reads Studio's parts (kosika/kosi_parts.py) in one shape."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from kosika import kosi_parts
+
+
+class FakeApp:
+    def home(self):
+        return {"look": {"greeting": "Good evening", "line": "The swarm is resting.", "cards": [{"title": "At work now", "line": "No agent is working."}]}}
+
+    def coders(self):
+        return {"told": "2 runs today", "runs": [{"agent": "Shilpi", "request": "add Text.initials", "result": "passed", "why": "", "seconds": 40}, {"agent": "Setu", "request": "add mean", "result": "", "seconds": 5}], "todo": {"items": [{"text": "add median", "state": "open"}]}}
+
+    def overview(self):
+        return {"root": "/r", "can_run": False, "agents": [{"id": "a.kos", "title": "a", "about": "does a"}]}
+
+    def kosi_runs(self):
+        return [{"agent": "a.kos", "path": Path("/r/runs/1.jsonl")}]
+
+    def brain_page(self):
+        raise RuntimeError("brain store locked")
+
+    def services(self):
+        return {"file": "", "services": [{"name": "router", "state": "running"}, {"name": "digest", "state": "paused"}]}
+
+    def morning(self):
+        return {"summary": "A plan.", "steps": [{"title": "Study", "detail": "20 min"}]}
+
+    def mcp_tools(self):
+        return {"servers": []}
+
+    def skills(self):
+        return {"places": [{"id": "x", "title": "examples", "agents": ["a", "b"], "skills": []}]}
+
+
+def test_every_part_has_one_shape():
+    app = FakeApp()
+    for view in ("home", "coders", "agents", "runs", "services", "study", "tools", "skills"):
+        got = kosi_parts.part(app, view)
+        assert set(got) >= {"view", "name", "told", "items", "count"}, view
+        assert got["count"] == len(got["items"])
+        for row in got["items"]:
+            assert set(row) == {"title", "detail", "state"}, (view, row)
+
+
+def test_rows_carry_state():
+    coders = kosi_parts.part(FakeApp(), "coders")
+    assert [r["state"] for r in coders["items"]] == ["passed", "working", ""]
+    assert coders["items"][0]["title"] == "Shilpi: add Text.initials"
+    services = kosi_parts.part(FakeApp(), "services")
+    assert [r["state"] for r in services["items"]] == ["on", "off"]
+
+
+def test_a_part_that_fails_says_why():
+    got = kosi_parts.part(FakeApp(), "brain")
+    assert got["items"] == [] and "brain store locked" in got["told"] and got["error"]
+
+
+def test_unknown_part():
+    got = kosi_parts.part(FakeApp(), "nope")
+    assert got["error"] == "unknown part" and got["count"] == 0
+
+
+def test_parts_match_kosi_studio_kos():
+    src = (Path(kosi_parts.__file__).parent / "app_assets" / "kosi_studio.kos").read_text(encoding="utf-8")
+    views = set(re.findall(r'view: "([a-z]+)", name:', src))
+    assert views == {v for v, _ in kosi_parts.PARTS}

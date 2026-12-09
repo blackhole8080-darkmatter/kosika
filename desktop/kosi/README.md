@@ -1,47 +1,46 @@
-# Kosi, native (test)
+# Kosi: Kosika Studio's window
 
-Kosi drawn by Go on the GPU, with no web view. A first test of a Kosi window
-that does not use WebView2, HTML or JavaScript. It uses
-[Gio](https://gioui.org): pure Go, Direct3D 11 on Windows, one `.exe`, no C
-compiler needed.
+Studio's only interface is Kosi, drawn by Go on the GPU with
+[Gio](https://gioui.org) (Direct3D 11 on Windows). No WebView2, no HTML, no
+JavaScript. The launcher (`desktop/app`) opens this window; there are no
+other pages.
 
-**Kosika still does the thinking.** The window computes no point of Kosi:
+**Kosika does the thinking; the window only paints.**
 
-- Kosi's body (162 cells, 7 shapes, nucleus) comes from
-  `examples/front_door/kosi_orb.kos`, run by Kosika's Go engine, or from
-  Studio's `GET /api/kosi/body`. Kept on disk after the first time.
-- Every ask goes to Studio's `POST /api/kosi/ask`, which plans and answers
-  with Kosika's own programs.
+- Kosi's body (162 cells, 7 shapes, nucleus): `examples/front_door/kosi_orb.kos`,
+  run by Kosika's Go engine beside the launcher (kept on disk after the first
+  time), or Studio's `GET /api/kosi/body`.
+- Asks: Studio's `POST /api/kosi/ask`. The window shows **how Kosi planned**
+  (the tools it picked, each connected or not, by the Brain or word rules, and
+  why), then **each step as it was done**, with its time, then what the tools said.
+- Studio's parts (Home, Coders, Agents, Runs, Brain, Models, Services,
+  Software, Study, Kosika AI, Tools, Skills): `GET /api/kosi/part?view=...`
+  (`kosika/kosi_parts.py`). An ask about a part opens it in Kosi's side panel;
+  the row of parts along the bottom opens them directly.
+- Designs answers are drawn in the panel from the points Kosika placed (`svg.go`
+  paints lines, circles, rects, polylines, paths and text; blur and clip are
+  left out).
 
-The window only turns, breathes, glows, melts between shapes, dives in and
-paints, and takes the typing.
+## Keys
 
-## Build (from this folder)
+Enter asks · F11 full screen · scroll (or Ctrl+Up/Down) dives into Kosi ·
+click Kosi or Ctrl+1..7 changes shape · Esc closes a part, then the dive,
+then full screen.
 
-    go build -ldflags "-H=windowsgui -s -w" -o kosi.exe .
+## Build
 
-From Linux or macOS: `GOOS=windows CGO_ENABLED=0 go build ...` works too.
+The launcher builds it in (`python desktop/build.py`). On its own:
 
-## Run
+    cd desktop
+    go build -ldflags "-H=windowsgui -s -w" -o kosi.exe ./kosi/cmd/kosi
+    kosi.exe -studio "http://127.0.0.1:PORT/?token=..."   # the address Studio prints
+    kosi.exe -shot kosi.png                               # one frame to a picture
 
-    kosi.exe                                  body from the engine; asks need -studio
-    kosi.exe -studio "http://127.0.0.1:PORT/?token=..."   Studio's address, as it prints it
-    kosi.exe -fullscreen
-    kosi.exe -shot kosi.png                   draw one frame to a picture and stop
-
-It finds `kosika-native(.exe)` and `kosi_orb.kos` beside an install
-(`engine\`, `app\examples\front_door\`) or in a checkout; `-engine` and `-orb`
-say where they are otherwise.
-
-Keys: **Enter** asks, **F11** full screen, **scroll** (or Ctrl+Up/Down) dives
-into Kosi and back, **click Kosi** or Ctrl+1..7 changes shape, **Esc** comes
-back out.
+`Kosika Studio.exe --web` still opens the old WebView2 window on Studio's
+pages, as a way back while the native window is new.
 
 ## Not yet
 
-This is a test, not Studio's interface yet. Not built here: voice (WebView2
-gave speech for free; native needs Windows speech), the dive panels, plan
-cards, Designs drawings, swarm overlays and glass. Studio's launcher
-(`desktop/app`) still opens the web Kosi page; the next step is a setting
-that opens this window instead. The web Kosi page stays for the phone and
-the website.
+Voice (WebView2 gave speech for free; native needs Windows speech), actions
+from a part's panel (Keep, run an agent: ask Kosi or use `--web` for now),
+the dive's inner-wall panels, swarm overlays, glass.

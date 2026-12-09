@@ -1,4 +1,4 @@
-package main
+package kosi
 
 // Kosi's body, as Kosika computes it.
 //

@@ -1,4 +1,4 @@
-package main
+package kosi
 
 // The scene: Kosika's points, turned, breathed and seen from a camera. All
 // plain arithmetic, no drawing, so it can be tested anywhere. The window
@@ -39,6 +39,14 @@ type view struct {
 	Thinking float64 // 0..1, amber while Kosi works on an ask
 	W, H     float64 // window size in pixels
 	CenterY  float64 // where the orb's centre sits, as a share of H
+	Scale    float64 // the orb's size, 1 = full; 0 counts as 1
+}
+
+func (v view) size() float64 {
+	if v.Scale <= 0 {
+		return 1
+	}
+	return v.Scale
 }
 
 type point2 struct{ X, Y float64 }
@@ -94,7 +102,7 @@ func (v view) project(p vec3) (point2, bool) {
 	if d < 0.05 {
 		return point2{}, false
 	}
-	scale := math.Min(v.W, v.H) * 0.27 * 3.4 / d
+	scale := math.Min(v.W, v.H) * 0.27 * v.size() * 3.4 / d
 	cy := v.H * v.CenterY
 	return point2{v.W/2 + p[0]*scale, cy - p[1]*scale}, true
 }
@@ -121,7 +129,7 @@ func build(b *body, v view) frame {
 	to := b.Shapes[clampIndex(v.To, len(b.Shapes))]
 	m := ease(v.Morph)
 	f.Center = point2{v.W / 2, v.H * v.CenterY}
-	f.Radius = math.Min(v.W, v.H) * 0.27 * 3.4 / v.camera()
+	f.Radius = math.Min(v.W, v.H) * 0.27 * v.size() * 3.4 / v.camera()
 	cam := v.camera()
 	for i := range from.Cells {
 		a, c := from.Cells[i], to.Cells[i]
