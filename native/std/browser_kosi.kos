@@ -266,6 +266,41 @@ workflow kosi_model(input: KosiAsk) -> KosiModel {
   out = ko_model(input.n)
 }
 
+// Kosi's forms, as their own cheap workflow: the full model maps all seven
+// shapes over every point and lives near the pure-function budget, so the
+// dust field, the beam of light and the solid shading are computed here from
+// the Goldberg cells alone. Kosika's numbers, so the page can say so.
+record KosiForms { dust: Number[][] beam: Number[][] shade: Number[] }
+
+fn ko_forms(n: Number) -> KosiForms {
+  let cells = ko_goldberg(ko_isphere(n))
+  var dust: Number[][] = []
+  var beam: Number[][] = []
+  var shade: Number[] = []
+  for i in 0 until cells.length() {
+    let sd = cells[i].seed
+    // method calls only, so the 10000 pure-function budget survives
+    var h1 = (sd * 381.3 + 127.1).sin() * 43758.5453
+    h1 = h1 - h1.floor()
+    var h2 = (sd * 509.7 + 311.7).sin() * 28001.8384
+    h2 = h2 - h2.floor()
+    var h3 = (sd * 733.9 + 74.7).sin() * 19341.1189
+    h3 = h3 - h3.floor()
+    dust = dust.append([(((h1 - 0.5) * 4.6) * 10000).round() / 10000, (((h2 - 0.5) * 4.6) * 10000).round() / 10000, (((h3 - 0.5) * 4.6) * 10000).round() / 10000])
+    beam = beam.append([(((h1 - 0.5) * 0.07) * 10000).round() / 10000, (((h2 - 0.5) * 2.7) * 10000).round() / 10000, (((h3 - 0.5) * 0.07) * 10000).round() / 10000])
+    let cc = cells[i].c
+    let cl = (cc[0] * cc[0] + cc[1] * cc[1] + cc[2] * cc[2]).sqrt()
+    var d = (cc[0] * (0 - 0.4969) + cc[1] * 0.795 + cc[2] * 0.3478) / cl
+    if d < 0 { d = 0 }
+    shade = shade.append((((0.35 + 0.65 * d) * 10000).round() / 10000))
+  }
+  return {dust: dust, beam: beam, shade: shade}
+}
+
+workflow kosi_forms(input: KosiAsk) -> KosiForms {
+  out = ko_forms(input.n)
+}
+
 fn ko_pents(cells: KosiCellG[]) -> Number {
   var n = 0
   for i in 0 until cells.length() {
@@ -284,6 +319,13 @@ fn ko_t2() -> Bool {
   return cells.length() == 12 and ko_pents(cells) == 12
 }
 test "goldberg n=1: twelve pentagon cells" { expect ko_t2() }
+fn ko_tforms() -> Bool {
+  let m = ko_forms(1)
+  var ok = m.dust.length() == 12 and m.beam.length() == 12 and m.shade.length() == 12
+  for i in 0 until m.shade.length() { if m.shade[i] < 0.349 or m.shade[i] > 1 { ok = false } }
+  return ok
+}
+test "forms: a dust point, a beam point and a shade for every cell" { expect ko_tforms() }
 fn ko_t3() -> Bool {
   let g = ko_isphere(2)
   return g.verts.length() == 42 and g.faces.length() == 80 and ko_edges(g.faces).length() == 120

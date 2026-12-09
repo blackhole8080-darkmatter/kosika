@@ -150,5 +150,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print("Kosika AI front door on http://127.0.0.1:8765  (Ctrl+C to stop)")
     print("Kosika is building Kosi's body for http://127.0.0.1:8765/kosi (about 20 seconds, once)")
-    threading.Thread(target=lambda: _kosi_cache.append(kosika("kosi_model", {"o": {"n": 4}}, KOSI_ORB, timeout=600)), daemon=True).start()
+    def _build_kosi():
+        model = kosika("kosi_model", {"o": {"n": 4}}, KOSI_ORB, timeout=600)
+        try:
+            forms = kosika("kosi_forms", {"o": {"n": 4}}, KOSI_ORB, timeout=600)
+            if isinstance(model, dict) and isinstance(forms, dict):
+                model.update(forms)  # dust, beam, shade: Kosika's numbers for the forms
+        except Exception:
+            pass
+        _kosi_cache.append(model)
+    threading.Thread(target=_build_kosi, daemon=True).start()
     HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()

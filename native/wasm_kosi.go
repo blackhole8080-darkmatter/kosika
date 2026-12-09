@@ -95,7 +95,21 @@ func kosikaKosi(this js.Value, args []js.Value) (result any) {
 	input.set("n", big.NewInt(int64(n)))
 	running := newRunWithin(kosiProgram, map[string]*scriptedTool{}, map[string]modelProvider{}, kosiWorkflow, 0, 0)
 	value, _ := running.workflowEvents(kosiWorkflow, map[string]Value{"input": input}, 0)
-	data, err := json.Marshal(valueToJSON(value))
+	out := valueToJSON(value)
+	// Kosi's forms (dust, beam, shade) live in their own cheap workflow; merge
+	// them into the model JSON so the page gets one object.
+	if m, ok := out.(map[string]any); ok {
+		if formsWf := newChecker(kosiProgram).workflows["kosi_forms"]; formsWf != nil {
+			frun := newRunWithin(kosiProgram, map[string]*scriptedTool{}, map[string]modelProvider{}, formsWf, 0, 0)
+			fval, _ := frun.workflowEvents(formsWf, map[string]Value{"input": input}, 0)
+			if fm, ok := valueToJSON(fval).(map[string]any); ok {
+				for k, v := range fm {
+					m[k] = v
+				}
+			}
+		}
+	}
+	data, err := json.Marshal(out)
 	if err != nil {
 		return "marshal failed: " + err.Error()
 	}

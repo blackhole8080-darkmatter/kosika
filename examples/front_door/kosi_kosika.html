@@ -154,8 +154,13 @@ function hashN(a, b){ const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; re
 function formPoint(p, i, q, t){
   if (fK >= 2) return p;
   const h1 = hashN(i + 1, q + 2), h2 = hashN(i + 9, q + 5), h3 = hashN(i + 31, q + 11);
-  const du = [(h1 - .5) * 4.6, (h2 - .5) * 4.6 + Math.sin(t * .7 + h3 * 9) * .14, (h3 - .5) * 4.6];
-  const be = [(h1 - .5) * .07, (h2 - .5) * 2.7, (h3 - .5) * .07];
+  // Kosika computes each cell's dust and beam position (kosi_forms); the
+  // per-corner jitter around it is small and stays JavaScript.
+  const kd = M.dust && M.dust[i], kb = M.beam && M.beam[i];
+  const du = kd ? [kd[0] + (h1 - .5) * .6, kd[1] + (h2 - .5) * .6 + Math.sin(t * .7 + h3 * 9) * .14, kd[2] + (h3 - .5) * .6]
+                : [(h1 - .5) * 4.6, (h2 - .5) * 4.6 + Math.sin(t * .7 + h3 * 9) * .14, (h3 - .5) * 4.6];
+  const be = kb ? [kb[0] + (h1 - .5) * .02, kb[1] + (h2 - .5) * .35, kb[2] + (h3 - .5) * .02]
+                : [(h1 - .5) * .07, (h2 - .5) * 2.7, (h3 - .5) * .07];
   if (fK < 1){ const k = ease(Math.max(0, fK)); return [lerp(du[0], be[0], k), lerp(du[1], be[1], k), lerp(du[2], be[2], k)]; }
   const k = ease(fK - 1);
   return [lerp(be[0], p[0], k), lerp(be[1], p[1], k), lerp(be[2], p[2], k)];
@@ -280,7 +285,8 @@ function draw(t, dt){
       ctx.beginPath();
       for (let q = 0; q < ring; q++){ const pp = project(cellPoint(i, q, t)); q ? ctx.lineTo(pp[0], pp[1]) : ctx.moveTo(pp[0], pp[1]); }
       ctx.closePath();
-      ctx.fillStyle = 'rgba(214,208,196,' + (.16 * solidK) + ')'; ctx.fill();
+      const sh = M.shade && M.shade[i] != null ? M.shade[i] : .6;
+      ctx.fillStyle = 'rgba(214,208,196,' + (.26 * solidK * sh) + ')'; ctx.fill();
     }
   }
   // amber links between firing neighbours (Kosika's link list)
@@ -621,7 +627,7 @@ function formDriver(now){
   }
   fK = v;
   formLbl.style.display = 'block';
-  formLbl.textContent = 'form: ' + FORM_NAMES[Math.floor(Math.max(0, Math.min(2.999, fK)))] + '  (morph is JavaScript, cell positions are Kosika' + "'" + 's)';
+  formLbl.textContent = 'form: ' + FORM_NAMES[Math.floor(Math.max(0, Math.min(2.999, fK)))] + '  (dust, beam and shading computed by Kosika; jitter and easing are JavaScript)';
 }
 if (FORMS){ fK = 0; }
 /* small data panels on the inner wall: the router's real word counts as bars,
