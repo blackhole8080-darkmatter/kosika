@@ -486,9 +486,20 @@ function show(d){
   const shape = topicShape(ask.value) || TOOLSHAPE[d.tool];
   if (shape) setShapeName(shape);
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
-  const line = d.error ? ('Kosika could not route that: ' + d.error) : ((d.design || d.code || (d.research && !d.research.error) ? d.tool + ' took this one. ' : 'I would send this to ' + d.tool + '. ') + 'Decided by: ' + d.by + '. ' + d.why + '.');
+  const plan = d.plan && d.plan.steps && d.plan.steps.length ? d.plan : null;
+  const line = d.error ? ('Kosika could not route that: ' + d.error) : (plan ? ('Plan first, then do it: ' + plan.steps.length + ' step(s) with ' + plan.tools.join(' and ') + ', all connected. Decided by: ' + plan.by + '.') : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.'));
   speakLine(line);
   type(m, line, () => {
+    if (plan){
+      const pd = document.createElement('div');
+      pd.style.cssText = 'text-align:left;max-width:520px;margin:10px auto 0;font-size:14px;line-height:1.6;color:#e8e4da';
+      plan.steps.forEach((st, i) => {
+        const row = document.createElement('div');
+        row.textContent = st + '  [' + (plan.on && plan.on[i] ? 'connected' : 'not connected') + ']';
+        pd.appendChild(row);
+      });
+      out.appendChild(pd);
+    }
     const s = document.createElement('small');
     s.textContent = d.error ? '' : (d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))));
     out.appendChild(s);
@@ -527,7 +538,7 @@ function show(d){
 }
 function route(){
   const q = ask.value.trim(); if (!q) return;
-  setState('thinking'); lights(''); out.textContent = 'Asking the Kosika Brain for lessons, then the word rules...';
+  setState('thinking'); lights(''); out.textContent = 'Asking the Brain for lessons, splitting the ask, planning the tools...';
   fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { if (ZOOM && d.steps && d.steps.length) playZoom(d, () => show(d)); else show(d); if (!d.error) trailAdd(q, d.tool); }).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
 }
 document.getElementById('go').onclick = route;
