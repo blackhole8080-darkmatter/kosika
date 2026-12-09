@@ -112,7 +112,22 @@ function cellPoint(i, q, t){
   const r = radius(norm3(sd), t);
   p = [p[0] * r, p[1] * r, p[2] * r];
   const side = M.shapes[0].cells[i].c[0] >= 0 ? 1 : -1;
-  return divide(p, side, ease(Math.min(1, w[2] * 1.1)));
+  return formPoint(divide(p, side, ease(Math.min(1, w[2] * 1.1))), i, q, t);
+}
+
+/* Forms: Kosi does not have one form. fK 0 = dust, 1 = a beam of light,
+   2 = the cell, 3 = solid. Cell positions are always Kosika's numbers; the
+   scatter, the beam and the easing between them are JavaScript illustration. */
+let fK = 3;
+function hashN(a, b){ const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); }
+function formPoint(p, i, q, t){
+  if (fK >= 2) return p;
+  const h1 = hashN(i + 1, q + 2), h2 = hashN(i + 9, q + 5), h3 = hashN(i + 31, q + 11);
+  const du = [(h1 - .5) * 4.6, (h2 - .5) * 4.6 + Math.sin(t * .7 + h3 * 9) * .14, (h3 - .5) * 4.6];
+  const be = [(h1 - .5) * .07, (h2 - .5) * 2.7, (h3 - .5) * .07];
+  if (fK < 1){ const k = ease(Math.max(0, fK)); return [lerp(du[0], be[0], k), lerp(du[1], be[1], k), lerp(du[2], be[2], k)]; }
+  const k = ease(fK - 1);
+  return [lerp(be[0], p[0], k), lerp(be[1], p[1], k), lerp(be[2], p[2], k)];
 }
 
 let INSIDE = false;
@@ -163,6 +178,7 @@ function draw(t, dt){
   vy *= Math.exp(-dt * 2); vp *= Math.exp(-dt * 2);
   shapeK = Math.min(1, shapeK + dt * .7);
   const m = Math.min(W, H);
+  const solidK = Math.max(0, Math.min(1, fK - 2));
   dive += (diveTarget - dive) * (1 - Math.exp(-dt * 1.7));
   const dd = Math.max(0, Math.min(1, dive * 1.45));
   INSIDE = dive > 0.86;
@@ -190,7 +206,7 @@ function draw(t, dt){
       addSeg(project(qa), project(qb));
     }
   }
-  flush(GOLD, .08, .5 + .3 * w[3] * shown, .8, .9);
+  flush(GOLD, .08, (.5 + .3 * w[3] * shown + .5 * solidK) * Math.max(0, Math.min(1, (fK - 1.4) / .6)), .8, .9);
 
   // the membrane: Kosika's cells, walls, nodes and links
   const N = M.seeds.length, node = new Array(N), fire = new Array(N), glowA = new Array(N);
@@ -204,11 +220,38 @@ function draw(t, dt){
       addSeg(prev, cur); prev = cur;
     }
     node[i] = project(cellPoint(i, -1, t));
+    if (fK < 1.9){ // dust and beam: every corner is a particle
+      for (let q = 0; q < ring; q += 2){
+        const pp = project(cellPoint(i, q, t));
+        const dep = Math.max(0, Math.min(1, (pp[2] + 1) / 2));
+        dot(pp, .8 + 1.6 * dep, fK < 1.2 ? '#e8e4da' : GOLD, .25 + .5 * dep);
+      }
+    }
     const glow = .5 + .5 * Math.sin(t * (2 + 3 * w[3]) + seed * 40);
     const active = w[1] * .25 + w[2] * .35 + w[3] * (.3 + .6 * shown);
     fire[i] = seed < active * glow * .55; glowA[i] = glow;
   }
-  flush(INK, .06, .8, 1);
+  flush(INK, .06, .8 * Math.max(0, Math.min(1, (fK - 1.2) / .8)), 1);
+  // the beam itself: a soft column of light while fK is near 1
+  if (fK > .25 && fK < 1.75){
+    const ba = Math.sin(Math.max(0, Math.min(1, (fK - .25) / 1.5)) * Math.PI);
+    const g = ctx.createRadialGradient(view.cx, view.cy, 0, view.cx, view.cy, m * .55);
+    g.addColorStop(0, 'rgba(255,244,214,' + (.5 * ba) + ')');
+    g.addColorStop(.12, 'rgba(245,177,61,' + (.28 * ba) + ')');
+    g.addColorStop(1, 'rgba(245,177,61,0)');
+    ctx.save(); ctx.translate(view.cx, view.cy); ctx.scale(.16, 1); ctx.translate(-view.cx, -view.cy);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  // solid: the cells fill in, membrane goes moonstone, nucleus burns brighter
+  if (solidK > 0.01){
+    for (let i = 0; i < N; i++){
+      const cell = M.shapes[0].cells[i], ring = cell.ring.length;
+      ctx.beginPath();
+      for (let q = 0; q < ring; q++){ const pp = project(cellPoint(i, q, t)); q ? ctx.lineTo(pp[0], pp[1]) : ctx.moveTo(pp[0], pp[1]); }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(214,208,196,' + (.16 * solidK) + ')'; ctx.fill();
+    }
+  }
   // amber links between firing neighbours (Kosika's link list)
   for (const [a, b] of M.links){
     if (fire[a] && fire[b]){
@@ -220,7 +263,7 @@ function draw(t, dt){
   ctx.globalAlpha = 1;
   // calm white node at every cell centre, amber where a cell fires
   for (let i = 0; i < N; i++){
-    const d = (node[i][2] + 1) / 2;
+    const d = Math.max(0, Math.min(1, (node[i][2] + 1) / 2));
     dot(node[i], 1.4 + 1.8 * d, INK, .35 + .45 * d);
     if (fire[i]) dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
   }
@@ -342,6 +385,7 @@ function draw(t, dt){
 
 let last = performance.now();
 function frame(now){
+  if (typeof formDriver === 'function') formDriver(now);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (M) draw(now / 1000, dt);
   requestAnimationFrame(frame);
@@ -492,6 +536,33 @@ if (new URLSearchParams(location.search).get('voice') === 'listening'){ mic.clas
    real, measured by the server during THIS run; the zoom and the panel are a
    visualisation (JavaScript). ?zoom=0 turns it off. */
 const ZOOM = new URLSearchParams(location.search).get('zoom') !== '0';
+const FORMS = new URLSearchParams(location.search).get('forms');
+const FORM_NAMES = ['dust', 'a beam of light', 'the cell', 'solid'];
+const formLbl = document.createElement('div');
+formLbl.style.cssText = 'position:fixed;top:68px;left:0;right:0;text-align:center;font:12px system-ui;letter-spacing:.22em;color:#8a93a6;text-transform:uppercase;pointer-events:none;display:none';
+document.body.appendChild(formLbl);
+let formT0 = 0;
+function formDriver(now){
+  if (!FORMS || !M) return;
+  if (!formT0) formT0 = now;
+  const el = (now - formT0) / 1000;
+  // hold dust 2.5s, gather to beam 1.8s, hold 1.2s, condense to cell 2.2s, hold .8s, fill to solid 1.6s
+  const seq = [[0, 0], [2.5, 0], [4.3, 1], [5.5, 1], [7.7, 2], [8.5, 2], [10.1, 3]];
+  let v = 3;
+  if (el < seq[seq.length - 1][0]){
+    v = seq[0][1];
+    for (let i = 0; i + 1 < seq.length; i++){
+      if (el >= seq[i][0] && el < seq[i + 1][0]){
+        v = seq[i][1] + (seq[i + 1][1] - seq[i][1]) * (el - seq[i][0]) / Math.max(.001, seq[i + 1][0] - seq[i][0]);
+        break;
+      }
+    }
+  }
+  fK = v;
+  formLbl.style.display = 'block';
+  formLbl.textContent = 'form: ' + FORM_NAMES[Math.floor(Math.max(0, Math.min(2.999, fK)))] + '  (morph is JavaScript, cell positions are Kosika' + "'" + 's)';
+}
+if (FORMS){ fK = 0; }
 /* small data panels on the inner wall: the router's real word counts as bars,
    and a mini workflow graph (brain -> router -> tool -> answer, layout
    illustrative, names real) for the tool step. */
