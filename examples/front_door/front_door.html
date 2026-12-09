@@ -28,10 +28,16 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 #cellpanel .cstep{opacity:0;animation:cin .4s forwards}
 #cellpanel .cfoot{color:#8a8578;font-size:10px;margin-top:8px}
 @keyframes cin{to{opacity:1}}
+
+#trail{margin-top:10px}
+#trail .tcap{font-size:10px;color:#8a8578;letter-spacing:1px;margin-bottom:6px}
+#trail .trow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tnode{width:10px;height:10px;border-radius:50%;background:#f5b13d;box-shadow:0 0 8px #f5b13d;cursor:pointer;transition:transform .15s}
+.tnode:hover{transform:scale(1.6)}
 </style></head><body>
 <h1>KOSIKA AI</h1><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button></div><div id="vnote"></div>
-<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div>
+<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div><div id="trail"></div>
 <div id="out"></div>
 <div id="foot">The face is Kosi, the living cell from the Kosika gallery: 162 cells, white lines, amber where a cell fires, with the new nodes and links. The tool pick is made by Kosika (front_door.kos), asked live through the local server; it asks the Kosika Brain for lessons first. The orb drawing and this page are JavaScript, outside Kosika. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes). Voice (mic and speaker) is your browser's speech feature, outside Kosika.</div>
 <script>
@@ -457,7 +463,7 @@ function show(d){
 function route(){
   const q = ask.value.trim(); if (!q) return;
   setState('thinking'); lights(''); out.textContent = 'Asking the Kosika Brain for lessons, then the word rules...';
-  fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { if (ZOOM && d.steps && d.steps.length) playZoom(d, () => show(d)); else show(d); }).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
+  fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { if (ZOOM && d.steps && d.steps.length) playZoom(d, () => show(d)); else show(d); if (!d.error) trailAdd(q, d.tool); }).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
 }
 document.getElementById('go').onclick = route;
 ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });
@@ -491,7 +497,7 @@ mic.onclick = () => {
   rec.onstart = () => { micOn = true; mic.classList.add('on'); setState('listening'); vmsg('Listening (browser speech, outside Kosika)...'); };
   rec.onend = () => { micOn = false; mic.classList.remove('on'); if (S === 'listening') setState('idle'); };
   rec.onerror = rec.onend;
-  rec.onresult = e => { ask.value = e.results[0][0].transcript; vmsg(''); go(); };
+  rec.onresult = e => { ask.value = e.results[0][0].transcript; vmsg(''); route(); };
   rec.start();
 };
 spk.onclick = () => { speakOn = !speakOn; spk.classList.toggle('off', !speakOn); if (!speakOn && window.speechSynthesis) speechSynthesis.cancel(); };
@@ -539,4 +545,40 @@ function playZoom(d, done){
   }
   setTimeout(step, 1300);
 }
+</script><script>
+/* Memory trail: past questions as glowing nodes, newest brightest. Kept in
+   this browser's localStorage only - JavaScript, outside Kosika. Click a node
+   to ask again. */
+const TRAIL_KEY = 'kosi_trail';
+function trailGet(){ try { return JSON.parse(localStorage.getItem(TRAIL_KEY) || '[]'); } catch(e){ return []; } }
+function trailAdd(q, tool){
+  const t = trailGet().filter(x => x.q !== q);
+  t.unshift({q: q, tool: tool, t: Date.now()});
+  localStorage.setItem(TRAIL_KEY, JSON.stringify(t.slice(0, 24)));
+  trailDraw();
+}
+function trailDraw(){
+  const el = document.getElementById('trail');
+  if (!el) return;
+  el.innerHTML = '';
+  const t = trailGet();
+  if (!t.length){ el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  const cap = document.createElement('div');
+  cap.className = 'tcap';
+  cap.textContent = 'memory trail: your past questions, this browser only (outside Kosika)';
+  el.appendChild(cap);
+  const row = document.createElement('div');
+  row.className = 'trow';
+  t.forEach((x, i) => {
+    const d = document.createElement('div');
+    d.className = 'tnode';
+    d.style.opacity = String(1 - i / (t.length + 2));
+    d.title = x.q;
+    d.onclick = () => { ask.value = x.q; route(); };
+    row.appendChild(d);
+  });
+  el.appendChild(row);
+}
+trailDraw();
 </script></body></html>
