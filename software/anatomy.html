@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosika Anatomy</title>
+<meta name="claude:search" content="A live 3D model of the human body you can turn, zoom and look inside: skin, glass skin, muscles, bones and colour-coded organs with labels. Switch between the organs as first assembled and as corrected by an anatomy check, and filter by body system. An interactive anatomy viewer, like a digital anatomy atlas.">
+<style>
+:root{--bg:#0b0e17;--panel:rgba(16,20,32,.86);--line:rgba(230,226,214,.16);--ink:#ece8de;--dim:#9a9fb0;--amber:#f5b942;--ok:#7fd6a4;--bad:#ff8a7a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#gl{cursor:grab;touch-action:none}
+#gl.drag{cursor:grabbing}
+#ink{pointer-events:none}
+.head{position:fixed;left:16px;top:14px;max-width:min(420px,calc(100% - 32px));pointer-events:none}
+.head h1{margin:0;font-size:18px;font-weight:650;letter-spacing:.2px}
+.head p{margin:2px 0 0;color:var(--dim);font-size:12.5px}
+.verdict{margin-top:8px;display:inline-flex;gap:8px;align-items:center;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:12.5px;pointer-events:auto;cursor:pointer}
+.verdict b{color:var(--ok)} .verdict.bad b{color:var(--bad)}
+.panel{position:fixed;right:16px;top:14px;width:248px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;backdrop-filter:blur(8px)}
+.panel h2{margin:10px 0 6px;font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--dim)}
+.panel h2:first-child{margin-top:0}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:12.5px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.1)}
+button[aria-pressed=true]{background:rgba(245,185,66,.18);border-color:rgba(245,185,66,.6);color:#ffe3a6}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.chip{border-radius:999px;padding:4px 10px}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0}
+#tip{position:fixed;display:none;pointer-events:none;max-width:260px;padding:8px 11px;border-radius:10px;background:rgba(10,12,20,.94);border:1px solid var(--line);font-size:12.5px}
+#tip b{display:block;font-size:13px}
+#tip span{color:var(--dim)}
+#notes{position:fixed;left:16px;bottom:14px;max-width:min(460px,calc(100% - 300px));display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px;max-height:40vh;overflow:auto}
+#notes h3{margin:0 0 4px;font-size:12.5px}
+#notes ul{margin:0 0 8px;padding-left:18px;color:var(--dim)}
+.hint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:var(--dim);font-size:12px;pointer-events:none;white-space:nowrap}
+#toggle{display:none}
+@media (max-width:720px){
+  .panel{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:14px 14px 0 0;max-height:48vh;overflow:auto}
+  .panel.closed>:not(#toggle){display:none}
+  #toggle{display:block;width:100%;margin-bottom:6px}
+  .hint{display:none}
+  #notes{max-width:calc(100% - 32px);bottom:auto;top:110px}
+}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="gl" aria-label="Live 3D anatomy. Drag to turn, scroll to zoom, point at a part to name it." tabindex="0"></canvas><canvas id="ink"></canvas></div>
+<div class="head">
+  <h1>Kosika Anatomy</h1>
+  <p>Built and checked by Kosika, drawn by your graphics card.</p>
+  <div class="verdict" id="verdict" role="button" tabindex="0" title="Show Kosika's placement checks"></div>
+</div>
+<div class="panel" id="panel">
+  <button id="toggle" type="button">Controls</button>
+  <h2>View</h2>
+  <div class="row" id="views"></div>
+  <h2>Layers</h2>
+  <div class="row" id="skin"></div>
+  <div class="row" style="margin-top:6px" id="layers"></div>
+  <h2>Systems</h2>
+  <div class="row" id="systems"></div>
+  <h2>Organ placement</h2>
+  <div class="row" id="version"></div>
+  <h2>Show</h2>
+  <div class="row" id="extras"></div>
+</div>
+<div id="tip"></div>
+<div id="notes"></div>
+<div class="hint">Drag to turn · scroll to zoom · point at a part · tap to focus it</div>
+<script id="anatomy" type="application/json"></script>
+<script>
+(() => {
+const DATA = JSON.parse(document.getElementById('anatomy').textContent || '{"pieces":[],"before":[],"after":[]}');
+const glc = document.getElementById('gl'), ink = document.getElementById('ink'), g2 = ink.getContext('2d');
+const gl = glc.getContext('webgl2', {antialias: true, preserveDrawingBuffer: true});
+if (!gl) { document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;top:45%;width:100%;text-align:center">This viewer needs WebGL2.</p>'); return; }
+
+// ------------------------------------------------------------ colours and names
+const RGB = {
+  skin:[232,188,160], muscle:[172,50,48], bone:[236,228,206],
+  brain:[226,178,182], heart:[176,36,46], vessel:[204,46,58], lung:[234,152,164], airway:[230,224,206],
+  liver:[132,52,40], gall:[86,140,66], stomach:[224,142,116], kidney:[134,42,58], small_int:[238,184,142],
+  large_int:[204,148,104], diaphragm:[170,70,62], spleen:[116,36,72], pancreas:[236,198,118], bladder:[230,206,148]
+};
+const NAME = {brain:'Brain', heart:'Heart', vessel:'Aorta', lung:'Lungs', airway:'Windpipe', liver:'Liver', gall:'Gallbladder',
+  stomach:'Stomach', kidney:'Kidneys', small_int:'Small intestine', large_int:'Large intestine', diaphragm:'Diaphragm',
+  spleen:'Spleen', pancreas:'Pancreas', bladder:'Bladder'};
+const SYSTEMS = [['all','All'],['digestive','Digestive'],['respiratory','Breathing'],['circulatory','Heart & blood'],['nervous','Nervous'],['urinary','Urinary'],['immune','Immune'],['skeletal','Bones'],['muscular','Muscles']];
+const SYSRGB = {digestive:'#eab088',respiratory:'#ea98a4',circulatory:'#c43040',nervous:'#e2b2b6',urinary:'#a0405a',immune:'#7a2a50',skeletal:'#ece4ce',muscular:'#b03432'};
+const colourOf = p => RGB[p.layer === 'organ' ? p.group : p.layer] || [200,200,200];
+
+// ------------------------------------------------------------ geometry
+// The bio3d frame puts the subject's right at +x while facing +z, a mirror of
+// a right-handed world; x is flipped here so a front view shows the subject's
+// right on the viewer's left, as when you face a person.
+function build(p, idx) {
+  const n = p.v.length / 3, pos = new Float32Array(p.v.length), nrm = new Float32Array(p.v.length);
+  for (let i = 0; i < n; i++) { pos[i*3] = -p.v[i*3]; pos[i*3+1] = p.v[i*3+1]; pos[i*3+2] = p.v[i*3+2]; }
+  for (let t = 0; t < p.f.length; t += 3) {
+    const a = p.f[t]*3, b = p.f[t+1]*3, c = p.f[t+2]*3;
+    const ux = pos[b]-pos[a], uy = pos[b+1]-pos[a+1], uz = pos[b+2]-pos[a+2];
+    const vx = pos[c]-pos[a], vy = pos[c+1]-pos[a+1], vz = pos[c+2]-pos[a+2];
+    const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+    for (const k of [a,b,c]) { nrm[k]+=nx; nrm[k+1]+=ny; nrm[k+2]+=nz; }
+  }
+  // Each mesh's normals point outward on average: flip a mesh whose faces wind inward.
+  let cx=0,cy=0,cz=0; for (let i=0;i<n;i++){cx+=pos[i*3];cy+=pos[i*3+1];cz+=pos[i*3+2];} cx/=n;cy/=n;cz/=n;
+  let out=0; for (let i=0;i<n;i++){out+=(pos[i*3]-cx)*nrm[i*3]+(pos[i*3+1]-cy)*nrm[i*3+1]+(pos[i*3+2]-cz)*nrm[i*3+2];}
+  const s = out < 0 ? -1 : 1;
+  // A label points at the surface point nearest the middle; the biggest part names its group.
+  let lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9], anchor=[cx,cy,cz], near=1e18;
+  for (let i=0;i<n;i++){ for (let d=0;d<3;d++){ lo[d]=Math.min(lo[d],pos[i*3+d]); hi[d]=Math.max(hi[d],pos[i*3+d]); }
+    const e=(pos[i*3]-cx)**2+(pos[i*3+1]-cy)**2+(pos[i*3+2]-cz)**2; if (e<near){near=e; anchor=[pos[i*3],pos[i*3+1],pos[i*3+2]];} }
+  const size = (hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2]);
+  for (let i = 0; i < n; i++) { const l = Math.hypot(nrm[i*3],nrm[i*3+1],nrm[i*3+2]) || 1; nrm[i*3]*=s/l; nrm[i*3+1]*=s/l; nrm[i*3+2]*=s/l; }
+  const ix = n > 65535 ? new Uint32Array(p.f) : new Uint16Array(p.f);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const b0 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b0); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const b1 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+  const eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return {...p, idx, vao, count: p.f.length, type: n > 65535 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, rgb: colourOf(p).map(c => c/255), centre: [cx,cy,cz], anchor, size, before: !!p.before};
+}
+const parts = [];
+for (const p of DATA.pieces) parts.push(build(p, parts.length));
+for (const p of (DATA.beforeOrgans || [])) parts.push(build({...p, before: true}, parts.length));
+
+// ------------------------------------------------------------ shaders
+function prog(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.bindAttribLocation(p, 0, 'aP'); gl.bindAttribLocation(p, 1, 'aN'); gl.linkProgram(p);
+  return p;
+}
+const VS = `#version 300 es
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
+uniform mat4 uVP; out vec3 vP; out vec3 vN;
+void main(){ vP=aP; vN=aN; gl_Position=uVP*vec4(aP,1.0); }`;
+const FS = `#version 300 es
+precision highp float;
+in vec3 vP; in vec3 vN; out vec4 o;
+uniform vec3 uEye, uRGB; uniform float uAlpha, uGhost, uWet, uDim, uGlow;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+void main(){
+  vec3 V=normalize(uEye-vP), N=normalize(vN); if(dot(N,V)<0.0) N=-N;
+  vec3 base=pow(uRGB,vec3(2.2));
+  vec3 K=normalize(vec3(-0.45,0.65,0.62)), F=normalize(vec3(0.7,0.15,0.5)), R=normalize(vec3(0.2,0.35,-0.9));
+  float wrap=0.35;
+  float dk=max((dot(N,K)+wrap)/(1.0+wrap),0.0), df=max((dot(N,F)+wrap)/(1.0+wrap),0.0);
+  float sky=0.5+0.5*N.y;
+  vec3 c=base*(vec3(1.05,1.0,0.94)*dk*1.25 + vec3(0.55,0.62,0.8)*df*0.45 + mix(vec3(0.10,0.09,0.11),vec3(0.24,0.26,0.32),sky));
+  float fr=pow(1.0-max(dot(N,V),0.0),3.0);
+  c+=vec3(0.55,0.62,0.85)*fr*0.35 + vec3(1.0,0.92,0.8)*pow(max(dot(N,R),0.0),2.0)*0.25*fr;
+  vec3 H=normalize(K+V); c+=vec3(1.0)*pow(max(dot(N,H),0.0),mix(24.0,70.0,uWet))*mix(0.04,0.32,uWet);
+  c=mix(c, vec3(0.06,0.07,0.1), uDim);
+  c+=base*uGlow*0.35;
+  c=aces(c*1.15); c=pow(c,vec3(1.0/2.2));
+  float a=uAlpha;
+  if(uGhost>0.5){ a=clamp(uAlpha+0.55*fr,0.0,0.85); c=mix(c,vec3(0.75,0.85,1.0),0.35*fr); }
+  o=vec4(c,a);
+}`;
+const PFS = `#version 300 es
+precision highp float; uniform vec3 uID; out vec4 o; in vec3 vP; in vec3 vN; void main(){ o=vec4(uID,1.0); }`;
+const P = prog(VS, FS), PP = prog(VS, PFS);
+const U = n => gl.getUniformLocation(P, n), UP = n => gl.getUniformLocation(PP, n);
+const u = {VP:U('uVP'), eye:U('uEye'), rgb:U('uRGB'), alpha:U('uAlpha'), ghost:U('uGhost'), wet:U('uWet'), dim:U('uDim'), glow:U('uGlow')};
+const up = {VP:UP('uVP'), id:UP('uID')};
+
+// ------------------------------------------------------------ camera
+const VIEWS = {
+  front:{yaw:0,pitch:3,dist:4300,ty:-180}, side:{yaw:-90,pitch:2,dist:4300,ty:-180},
+  back:{yaw:180,pitch:3,dist:4300,ty:-180}, three:{yaw:-38,pitch:8,dist:4300,ty:-180},
+  torso:{yaw:-28,pitch:6,dist:1900,ty:190}
+};
+const VIEWNAME = {front:'Front', side:'Side', back:'Back', three:'¾', torso:'Torso'};
+let cam = {...VIEWS.three}, aim = null;
+function mats() {
+  const W = glc.width, H = glc.height, a = cam.yaw*Math.PI/180, b = cam.pitch*Math.PI/180;
+  const eye = [Math.sin(a)*Math.cos(b)*cam.dist, cam.ty + Math.sin(b)*cam.dist, Math.cos(a)*Math.cos(b)*cam.dist];
+  const t = [0, cam.ty, 0];
+  let f = [t[0]-eye[0], t[1]-eye[1], t[2]-eye[2]]; let l = Math.hypot(...f); f = f.map(x => x/l);
+  let r = [f[1]*0-f[2]*1, f[2]*0-f[0]*0, f[0]*1-f[1]*0]; l = Math.hypot(...r); r = r.map(x => x/l);
+  const uu = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  const view = [r[0],uu[0],-f[0],0, r[1],uu[1],-f[1],0, r[2],uu[2],-f[2],0, -(r[0]*eye[0]+r[1]*eye[1]+r[2]*eye[2]), -(uu[0]*eye[0]+uu[1]*eye[1]+uu[2]*eye[2]), (f[0]*eye[0]+f[1]*eye[1]+f[2]*eye[2]), 1];
+  const fov = 30*Math.PI/180, asp = W/H, n = 100, fa = 12000, k = 1/Math.tan(fov/2);
+  // keep the whole body in a tall narrow window: widen when the page is narrower than tall
+  const sx = asp < 0.75 ? k/0.75 : k/asp, sy = asp < 0.75 ? k*asp/0.75 : k;
+  const proj = [sx,0,0,0, 0,sy,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0];
+  const vp = new Array(16).fill(0);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k2 = 0; k2 < 4; k2++) vp[j*4+i] += proj[k2*4+i]*view[j*4+k2];
+  return {vp, eye};
+}
+function project(vp, p) {
+  const x = vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12], y = vp[1]*p[0]+vp[5]*p[1]+vp[9]*p[2]+vp[13], w = vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];
+  return [(x/w*0.5+0.5)*ink.width, (1-(y/w*0.5+0.5))*ink.height, w];
+}
+
+// ------------------------------------------------------------ state
+const S = {skin:'ghost', muscle:true, bone:true, organs:true, system:'all', labels:true, version:'after', focus:-1, hover:-1};
+const shown = p => {
+  if (p.layer === 'organ') { if (!S.organs) return false; if (S.version === 'after' ? p.before : !p.before && DATA.beforeOrgans && DATA.beforeOrgans.some(q => q.name === p.name)) return false;
+    if (S.version === 'before' && !p.before && ['diaphragm','spleen','pancreas','bladder'].includes(p.name)) return false; return true; }
+  if (p.layer === 'skin') return S.skin !== 'off';
+  return S[p.layer] !== false;
+};
+const inSystem = p => S.system === 'all' || p.system === S.system;
+
+// ------------------------------------------------------------ drawing
+let pick = null;
+function resize() {
+  const r = window.devicePixelRatio || 1, W = Math.round(innerWidth*r), H = Math.round(innerHeight*r);
+  if (glc.width !== W || glc.height !== H) { glc.width = ink.width = W; glc.height = ink.height = H; pick = null; }
+}
+function draw() {
+  resize();
+  const {vp, eye} = mats();
+  gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(0.043, 0.055, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.useProgram(P);
+  gl.uniformMatrix4fv(u.VP, false, vp); gl.uniform3fv(u.eye, eye);
+  const solid = [], glass = [];
+  for (const p of parts) { if (!shown(p)) continue; (p.layer === 'skin' && S.skin === 'ghost' ? glass : solid).push(p); }
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  for (const p of solid) one(p, 1, 0);
+  if (glass.length) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    for (const p of glass) one(p, 0.07, 1);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  labels(vp);
+}
+function one(p, alpha, ghost) {
+  const dimmed = (!inSystem(p) && p.layer !== 'skin') || (S.focus >= 0 && S.focus !== p.idx && p.layer !== 'skin');
+  gl.uniform3fv(u.rgb, p.rgb); gl.uniform1f(u.alpha, alpha); gl.uniform1f(u.ghost, ghost);
+  gl.uniform1f(u.wet, p.layer === 'organ' || p.layer === 'muscle' ? 1 : p.layer === 'bone' ? 0.4 : 0.15);
+  gl.uniform1f(u.dim, dimmed ? 0.78 : 0); gl.uniform1f(u.glow, p.idx === S.hover ? 1 : 0);
+  gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.count, p.type, 0);
+}
+
+// One label per organ group, in two columns beside the body, with a leader line.
+function labels(vp) {
+  g2.setTransform(1,0,0,1,0,0); g2.clearRect(0, 0, ink.width, ink.height);
+  if (!S.labels || !S.organs) return;
+  const r = window.devicePixelRatio || 1, groups = new Map();
+  for (const p of parts) {
+    if (p.layer !== 'organ' || !shown(p) || !NAME[p.group] || !inSystem(p)) continue;
+    if (!groups.has(p.group)) groups.set(p.group, []);
+    groups.get(p.group).push(p);
+  }
+  const items = [];
+  for (const [gname, ps] of groups) {
+    let best = ps[0]; for (const p of ps) if (p.size > best.size) best = p;
+    const s = project(vp, best.anchor); if (s[2] <= 0) continue;
+    items.push({name: NAME[gname], x: s[0], y: s[1], rgb: best.rgb});
+  }
+  const cx = ink.width/2, side = Math.min(ink.width*0.22, 260*r);
+  for (const sideLeft of [true, false]) {
+    const col = items.filter(i => (i.x < cx) === sideLeft).sort((a, b) => a.y - b.y);
+    let last = -1e9;
+    const lx = sideLeft ? Math.max(14*r, cx - side - 150*r) : Math.min(ink.width - 14*r, cx + side + 150*r);
+    for (const it of col) {
+      const y = Math.max(it.y, last + 20*r); last = y;
+      g2.strokeStyle = 'rgba(236,232,222,.55)'; g2.lineWidth = 1*r;
+      g2.beginPath(); g2.moveTo(it.x, it.y); g2.lineTo(sideLeft ? lx + 8*r : lx - 8*r, y); g2.stroke();
+      g2.fillStyle = `rgb(${it.rgb.map(v => Math.round(v*255)).join(',')})`;
+      g2.beginPath(); g2.arc(it.x, it.y, 2.6*r, 0, 7); g2.fill();
+      g2.font = `${13*r}px system-ui,sans-serif`; g2.textBaseline = 'middle'; g2.textAlign = sideLeft ? 'right' : 'left';
+      g2.fillStyle = '#ece8de'; g2.fillText(it.name, sideLeft ? lx : lx, y);
+    }
+  }
+}
+
+// ------------------------------------------------------------ picking
+function pickAt(mx, my) {
+  const r = window.devicePixelRatio || 1, x = Math.round(mx*r), y = glc.height - Math.round(my*r);
+  if (!pick) {
+    const fb = gl.createFramebuffer(), tex = gl.createRenderbuffer(), dep = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, tex); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, glc.width, glc.height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, dep); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, glc.width, glc.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, tex);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dep);
+    pick = fb;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, pick); gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.useProgram(PP); gl.uniformMatrix4fv(up.VP, false, mats().vp);
+  for (const p of parts) {
+    if (!shown(p) || (p.layer === 'skin' && S.skin === 'ghost')) continue;
+    const id = p.idx + 1; gl.uniform3f(up.id, (id & 255)/255, ((id >> 8) & 255)/255, 0);
+    gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.count, p.type, 0);
+  }
+  const px = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return px[3] ? px[0] + px[1]*256 - 1 : -1;
+}
+const tip = document.getElementById('tip');
+function showTip(i, mx, my) {
+  if (i < 0) { tip.style.display = 'none'; return; }
+  const p = parts[i], sys = p.system[0].toUpperCase() + p.system.slice(1);
+  tip.innerHTML = `<b>${p.label.replace(/</g,'&lt;')}</b><span>${sys} system${S.focus === i ? ' · tap again to show all' : ''}</span>`;
+  tip.style.display = 'block'; tip.style.left = Math.min(mx + 14, innerWidth - 270) + 'px'; tip.style.top = (my + 14) + 'px';
+}
+
+// ------------------------------------------------------------ input
+let drag = null, moved = 0, pinch = 0, queued = false;
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+glc.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; moved = 0; glc.setPointerCapture(e.pointerId); glc.classList.add('drag'); aim = null; });
+glc.addEventListener('pointermove', e => {
+  if (!drag) { if (e.pointerType === 'mouse') { const i = pickAt(e.clientX, e.clientY); if (i !== S.hover) { S.hover = i; redraw(); } showTip(i, e.clientX, e.clientY); } return; }
+  moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]);
+  cam.yaw -= (e.clientX - drag[0])*0.4; cam.pitch = Math.max(-60, Math.min(70, cam.pitch + (e.clientY - drag[1])*0.3));
+  drag = [e.clientX, e.clientY]; redraw();
+});
+glc.addEventListener('pointerup', e => {
+  drag = null; glc.classList.remove('drag');
+  if (moved < 5) { const i = pickAt(e.clientX, e.clientY); S.focus = i >= 0 && i !== S.focus ? i : -1; showTip(i, e.clientX, e.clientY); redraw(); }
+});
+glc.addEventListener('pointerleave', () => { S.hover = -1; tip.style.display = 'none'; redraw(); });
+glc.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(700, Math.min(7000, cam.dist*(e.deltaY > 0 ? 1.08 : 0.92))); redraw(); }, {passive: false});
+glc.addEventListener('touchmove', e => { if (e.touches.length !== 2) return; const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) cam.dist = Math.max(700, Math.min(7000, cam.dist*pinch/d)); pinch = d; redraw(); }, {passive: true});
+glc.addEventListener('touchend', () => pinch = 0);
+glc.addEventListener('keydown', e => {
+  const k = {ArrowLeft:[-6,0], ArrowRight:[6,0], ArrowUp:[0,5], ArrowDown:[0,-5]}[e.key]; if (!k) return;
+  e.preventDefault(); cam.yaw += k[0]; cam.pitch = Math.max(-60, Math.min(70, cam.pitch + k[1])); redraw();
+});
+addEventListener('resize', redraw);
+
+// ------------------------------------------------------------ controls
+function group(id, items, get, set) {
+  const box = document.getElementById(id); box.innerHTML = '';
+  for (const [key, text, dot] of items) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = dot ? 'chip' : '';
+    b.innerHTML = (dot ? `<i style="background:${dot}"></i>` : '') + text;
+    b.setAttribute('aria-pressed', String(get(key))); b.onclick = () => { set(key); ui(); redraw(); };
+    box.appendChild(b);
+  }
+}
+function fly(v) { aim = {...VIEWS[v]}; const t0 = performance.now(), from = {...cam};
+  const step = now => { if (!aim) return; const k = Math.min(1, (now - t0)/650), e = k < .5 ? 2*k*k : 1 - (-2*k + 2)**2/2;
+    let dy = aim.yaw - from.yaw; dy = ((dy + 540) % 360) - 180;
+    cam = {yaw: from.yaw + dy*e, pitch: from.pitch + (aim.pitch - from.pitch)*e, dist: from.dist + (aim.dist - from.dist)*e, ty: from.ty + (aim.ty - from.ty)*e};
+    draw(); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step); }
+function ui() {
+  group('views', Object.keys(VIEWS).map(k => [k, VIEWNAME[k]]), () => false, fly);
+  group('skin', [['solid','Skin'],['ghost','Glass skin'],['off','No skin']], k => S.skin === k, k => S.skin = k);
+  group('layers', [['muscle','Muscle'],['bone','Bone'],['organs','Organs']], k => S[k], k => S[k] = !S[k]);
+  group('systems', SYSTEMS.map(([k, t]) => [k, t, SYSRGB[k]]), k => S.system === k, k => { S.system = k; S.focus = -1; });
+  const vb = [['after','Checked by Kosika']]; if ((DATA.beforeOrgans || []).length) vb.unshift(['before','As assembled']);
+  group('version', vb, k => S.version === k, k => S.version = k);
+  group('extras', [['labels','Labels']], k => S[k], k => S[k] = !S[k]);
+  const bad = (S.version === 'before' ? DATA.before : DATA.after) || [], v = document.getElementById('verdict');
+  v.className = 'verdict' + (bad.length ? ' bad' : '');
+  v.innerHTML = bad.length ? `<b>${bad.length}</b> placement problems found by Kosika` : `<b>✓</b> every organ where Kosika's checks expect it`;
+}
+const notes = document.getElementById('notes');
+function toggleNotes() {
+  if (notes.style.display === 'block') { notes.style.display = 'none'; return; }
+  const li = a => a.length ? '<ul>' + a.map(t => `<li>${t.replace(/</g,'&lt;')}</li>`).join('') + '</ul>' : '<ul><li>none</li></ul>';
+  notes.innerHTML = `<h3>As assembled: ${DATA.before.length} problems</h3>${li(DATA.before)}<h3>Checked by Kosika: ${DATA.after.length} problems</h3>${li(DATA.after)}`;
+  notes.style.display = 'block';
+}
+document.getElementById('verdict').onclick = toggleNotes;
+document.getElementById('verdict').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleNotes(); } };
+const panel = document.getElementById('panel');
+document.getElementById('toggle').onclick = () => panel.classList.toggle('closed');
+if (matchMedia('(max-width:720px)').matches) panel.classList.add('closed');
+ui(); draw();
+
+// For exports and tests: set a view and state, then read the frame.
+window.ANA = {ready: true, parts: parts.length,
+  set(o) { Object.assign(S, o); if (o.view) cam = {...VIEWS[o.view]}; aim = null; ui(); draw(); },
+  png() { draw(); const c = document.createElement('canvas'); c.width = glc.width; c.height = glc.height; const x = c.getContext('2d'); x.drawImage(glc, 0, 0); x.drawImage(ink, 0, 0); return c.toDataURL('image/png'); }};
+})();
+</script>
+</body>
+</html>

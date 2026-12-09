@@ -323,6 +323,10 @@
   "8abe7892c04a48d5241b59afe3187c1fd54a660f509201beced16cfd8b00c64d",
   "84ffe2a4c3f3375196b4a9ea1f5f43a15352e4d0125effe74aad8adef587ce93"
  ],
+ "examples/bio3d/anatomy.kos": [
+  "828d03589ebccdde0af1c5b98d03190ab9ef58d11d8c3146ace7a174a7bd5ba5",
+  "03d193a49c3da994a04a654f6ff42802374bd393eea6f97d0dbc1207f03d1787"
+ ],
  "examples/choices.kos": [
   "2674152d0e3590628072e840419b1e7f78cbb8ec6f3493b6f8cfacd04f62e982",
   "c2a700e6a84181a13141c88c932aaf2bcc9b2cf44e820c901cf4aa0d27f30d2c"
@@ -587,9 +591,25 @@
   "357580d2d23aca6ba111a2b17e482891a56cf9d55b0f84cc9cf77fdae95b8c60",
   "30df4f6e1623ccddd2b2b557b074cbae68238aa120d95f31e1be20ef0c7274b3"
  ],
+ "kosika/std/bio3d_anatomy.kos": [
+  "e4328412296ae03e79b7f4bc3f2ad85f1aedd68a048d92fb88ef7dee621a3024",
+  "4ed64de9d269ba6acbbbb0a68855ee2d7f6b5dea7a43f6d9e09c048baf24aa0d"
+ ],
  "kosika/std/bio3d_arm.kos": [
   "2b00570ea8f72514fb3c40099501218c7949e0ce4c844d3ed155d9e7d85864c8",
   "3dd745300f07559b91148ad94fdde3b477b63d4ce29d0a7abfdc3bcc0f136cdb"
+ ],
+ "kosika/std/bio3d_assembly.kos": [
+  "4fa427dd409cc377543e1f6bfc5b15a34dac0d6f35827e540d91f186af8af9d8",
+  "f08b85700273e12bed572f81a408d87bf47ab1b2a549b27ea668b9f8fd84dc2a"
+ ],
+ "kosika/std/bio3d_body.kos": [
+  "7688aa31afc704ff7be21a07cc6e694208fb0a3f85512ee9a00edbf6c5558a98",
+  "40adedf71cd104f906c8549fe8e1d8fd3ee52e46df853bbf4c1824531d3e33a7"
+ ],
+ "kosika/std/bio3d_organs.kos": [
+  "b2e61135d6bc11700c24c2ca003d02b2dff34cdb65d3839e2cae3a0b8a0bf079",
+  "7e7fc9dfb01a54a2c7faa95c01dc07472b1fa32d514021da7d1dbd8b1efee802"
  ],
  "kosika/std/brain.kos": [
   "88f24bd5680b598447d1e2efd8836ed0d3b2860c29fe6ad23417a5c43f116133",

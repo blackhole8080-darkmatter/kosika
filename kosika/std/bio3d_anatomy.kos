@@ -1,0 +1,465 @@
+// Kosika Bio 3D anatomy: the assembled person, checked and corrected
+// (std/bio3d_anatomy.kos)
+//
+// std/bio3d_assembly.kos puts the body skin, both arms and the organs in one
+// frame. This module does two things on top of it.
+//
+// 1. It JUDGES where the organs sit, the way a teacher marks a drawing:
+//    ana_problems says in plain sentences what is out of place, using
+//    textbook positions (Gray's Anatomy; Moore, Clinically Oriented Anatomy):
+//    the heart left of the midline with its tip in the fifth rib space, the
+//    liver under the right ribs, the stomach top on the left under the
+//    diaphragm, the kidneys behind everything at the last rib to the third
+//    lumbar bone with the right one lower, the lung tops above the
+//    collarbones, no belly organ inside a lung, and the organs a body cannot
+//    do without. It works on any assembled body, so it marks Instinct's
+//    assembly and this one by the same rules.
+//
+// 2. It CORRECTS the assembly without rebuilding it. Every mesh is still the
+//    one its own module made; this module only moves its points:
+//    - a diaphragm, two domes (the right one higher, over the liver) with a
+//      flat middle the heart rests on. Lung points below it are lifted onto
+//      it, belly organ points above it are pressed under it, so the stomach
+//      and liver no longer sit inside the lungs
+//    - the lung tops raised above the collarbones, where real ones are
+//    - the organs that were missing: spleen, pancreas and bladder
+//    - each part tagged with its body system (ana_system) for the viewer
+//
+// Frame (the same as every bio3d module): millimetres, the subject standing,
+// facing +z, right side +x, up +y, origin at the top of the hip bone on the
+// midline, which is the level of the fourth lumbar vertebra. Vertebral levels
+// used below: L3 about 40 mm above it, L1 about 110, T12 about 150, T10 about
+// 210, T8 about 260.
+//
+// Honest limits: organs are still the smooth blobs and tubes of
+// bio3d_organs; the overlap test fits an ellipsoid to each lung lobe's box,
+// which is close for these blobs but would not be for a scanned lung.
+//
+// Every name starts with ana_ or Ana, because all Kosika modules share one
+// namespace.
+
+import "std/designs_3d.kos"
+import "std/bio3d_body.kos"
+import "std/bio3d_assembly.kos"
+
+export [AnaBox, ana_dome, ana_body, ana_fixed, ana_extra, ana_system, ana_box, ana_problems, ana_score, ana_placed]
+
+record AnaBox { name: Text x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number cx: Number cy: Number cz: Number n: Number }
+
+// ---------------------------------------------------------------- the diaphragm
+
+// The height of the diaphragm's upper face above the point (x, z): a dome
+// over each side, the right one higher (it sits on the liver), and the flat
+// central tendon under the heart. Real domes: right at the fifth rib in
+// front, left a little lower, the middle at the eighth thoracic vertebra.
+fn ana_dome(x: Number, z: Number) -> Number {
+  let r = 246 - 78 * ((x - 70) * (x - 70) / 12100 + (z - 10) * (z - 10) / 12100)
+  let l = 234 - 78 * ((x + 72) * (x + 72) / 12100 + (z - 10) * (z - 10) / 12100)
+  let c = 219 - 40 * (x * x / 4900 + (z - 40) * (z - 40) / 16900)
+  return r.max(l).max(c).max(140)
+}
+
+// The diaphragm as a sheet over the trunk's floor of the chest.
+fn ana_diaphragm() -> D3Mesh {
+  // rings out from the middle to the trunk's oval (half-widths 150 and 108
+  // mm), so the rim is smooth: a centre point, then nr rings of na points
+  let nr = 9
+  let na = 36
+  var vs: D3Point[] = [{x: 0, y: ana_dome(0, 12) - 1, z: 12}]
+  for j in 1 until nr + 1 {
+    for i in 0 until na {
+      let a = 360 * i / na
+      let x = 150 * j / nr * a.cos()
+      let z = 12 + 108 * j / nr * a.sin()
+      vs = vs.append({x: x, y: ana_dome(x, z) - 1, z: z})
+    }
+  }
+  var fs: D3Face[] = []
+  for i in 0 until na {
+    fs = fs.append({a: 0, b: 1 + (i + 1) % na, c: 1 + i, hue: 0})
+  }
+  for j in 1 until nr {
+    for i in 0 until na {
+      let p = 1 + (j - 1) * na + i
+      let q = 1 + (j - 1) * na + (i + 1) % na
+      fs = fs.append({a: p, b: q, c: q + na, hue: 0})
+      fs = fs.append({a: p, b: q + na, c: p + na, hue: 0})
+    }
+  }
+  return {vertices: vs, faces: fs}
+}
+
+// ---------------------------------------------------------------- new organs
+
+// An ellipsoid of half-sizes (rx, ry, rz) at c, turned by deg about z.
+fn ana_ellipsoid(c: D3Point, rx: Number, ry: Number, rz: Number, deg: Number) -> D3Mesh {
+  let nu = 16
+  let nv = 10
+  let cs = deg.cos()
+  let sn = deg.sin()
+  var vs: D3Point[] = []
+  for j in 0 until nv + 1 {
+    let b = -90 + 180 * j / nv
+    for i in 0 until nu {
+      let a = 360 * i / nu
+      let x = rx * b.cos() * a.cos()
+      let y = ry * b.sin()
+      let z = rz * b.cos() * a.sin()
+      vs = vs.append({x: c.x + x * cs - y * sn, y: c.y + x * sn + y * cs, z: c.z + z})
+    }
+  }
+  var fs: D3Face[] = []
+  for j in 0 until nv {
+    for i in 0 until nu {
+      let a = j * nu + i
+      let b = j * nu + (i + 1) % nu
+      fs = fs.append({a: a, b: b, c: b + nu, hue: 0})
+      fs = fs.append({a: a, b: b + nu, c: a + nu, hue: 0})
+    }
+  }
+  return {vertices: vs, faces: fs}
+}
+
+// A tube through points with a radius at each, rings of 10.
+fn ana_tube(pts: D3Point[], rs: Number[]) -> D3Mesh {
+  let n = pts.length()
+  let sides = 10
+  var vs: D3Point[] = []
+  for k in 0 until n {
+    let p = pts[k]
+    let q = pts[(k + 1).min(n - 1)]
+    let o = pts[(k - 1).max(0)]
+    var tx = q.x - o.x
+    var ty = q.y - o.y
+    var tz = q.z - o.z
+    let tl = (tx * tx + ty * ty + tz * tz).sqrt().max(0.000001)
+    tx = tx / tl
+    ty = ty / tl
+    tz = tz / tl
+    // a side direction: up crossed with the tangent, or forward if the tube runs up
+    var ux = 0 - tz
+    var uy = 0
+    var uz = tx
+    if ux * ux + uz * uz < 0.01 {
+      ux = 1
+      uz = 0
+    }
+    let ul = (ux * ux + uy * uy + uz * uz).sqrt()
+    ux = ux / ul
+    uz = uz / ul
+    let wx = ty * uz - tz * uy
+    let wy = tz * ux - tx * uz
+    let wz = tx * uy - ty * ux
+    for s in 0 until sides {
+      let a = 360 * s / sides
+      vs = vs.append({x: p.x + rs[k] * (a.cos() * ux + a.sin() * wx), y: p.y + rs[k] * (a.cos() * uy + a.sin() * wy), z: p.z + rs[k] * (a.cos() * uz + a.sin() * wz)})
+    }
+  }
+  var fs: D3Face[] = []
+  for k in 0 until n - 1 {
+    for s in 0 until sides {
+      let a = k * sides + s
+      let b = k * sides + (s + 1) % sides
+      fs = fs.append({a: a, b: b, c: b + sides, hue: 0})
+      fs = fs.append({a: a, b: b + sides, c: a + sides, hue: 0})
+    }
+  }
+  return {vertices: vs, faces: fs}
+}
+
+// The organs the assembly did not have.
+//   spleen    behind the stomach on the left, along ribs 9 to 11, about
+//             12 x 7 x 4 cm, its long axis along the ribs
+//   pancreas  across the back of the belly at L1 to L2, head in the curve of
+//             the duodenum on the right, tail at the spleen, about 15 cm long
+//   bladder   behind the pubic bone in the pelvis, about 6 to 7 cm when part full
+fn ana_extra() -> BfPart[] {
+  let pan = [{x: 38, y: 108, z: 28}, {x: 14, y: 116, z: 22}, {x: -14, y: 124, z: 12}, {x: -42, y: 134, z: 2}, {x: -70, y: 146, z: -8}, {x: -92, y: 158, z: -16}]
+  return [
+    {name: "diaphragm", group: "diaphragm", layer: "organ", mesh: ana_diaphragm(), label: "diaphragm (two domes, the breathing muscle)"},
+    {name: "spleen", group: "spleen", layer: "organ", mesh: ana_ellipsoid({x: -112, y: 172, z: -34}, 22, 58, 34, -35), label: "spleen"},
+    {name: "pancreas", group: "pancreas", layer: "organ", mesh: ana_tube(pan, [17, 14, 12, 11, 10, 8]), label: "pancreas"},
+    {name: "bladder", group: "bladder", layer: "organ", mesh: ana_ellipsoid({x: 0, y: -158, z: 70}, 34, 28, 30, 0), label: "urinary bladder"}
+  ]
+}
+
+// ---------------------------------------------------------------- the corrections
+
+fn ana_is_lung(name: Text) -> Bool { return name.starts_with("lung_") }
+
+// Organs that live below the diaphragm and must stay under it.
+fn ana_is_belly(name: Text) -> Bool {
+  return ["liver_right", "liver_left", "gallbladder", "stomach_fundus", "stomach_body", "spleen"].contains(name)
+}
+
+fn ana_fix(p: BfPart) -> BfPart {
+  if ana_is_lung(p.name) {
+    // the bases rest on the diaphragm; the tops of the upper lobes rise
+    // above the collarbones (real apices stand about 2.5 cm above them)
+    let up = p.name.ends_with("_upper")
+    let moved = for v in p.mesh.vertices {
+      let r = 246 - 78 * ((v.x - 70) * (v.x - 70) / 12100 + (v.z - 10) * (v.z - 10) / 12100)
+      let l = 234 - 78 * ((v.x + 72) * (v.x + 72) / 12100 + (v.z - 10) * (v.z - 10) / 12100)
+      let c = 219 - 40 * (v.x * v.x / 4900 + (v.z - 40) * (v.z - 40) / 16900)
+      let floor = r.max(l).max(c).max(140) + 2
+      let lift = if up and v.y > 330 { (v.y - 330) * 0.62 } else { 0 }
+      {x: v.x, y: v.y.max(floor) + lift, z: v.z}
+    }
+    return {..p, mesh: {vertices: moved, faces: p.mesh.faces}}
+  }
+  if ana_is_belly(p.name) {
+    // the liver sits a little further right: most of it is under the right ribs
+    let dx = if p.name.starts_with("liver") or p.name == "gallbladder" { 14 } else { 0 }
+    let moved = for v in p.mesh.vertices {
+      let x = v.x + dx
+      let r2 = 246 - 78 * ((x - 70) * (x - 70) / 12100 + (v.z - 10) * (v.z - 10) / 12100)
+      let l2 = 234 - 78 * ((x + 72) * (x + 72) / 12100 + (v.z - 10) * (v.z - 10) / 12100)
+      let c2 = 219 - 40 * (x * x / 4900 + (v.z - 40) * (v.z - 40) / 16900)
+      {x: x, y: v.y.min(r2.max(l2).max(c2).max(140) - 3), z: v.z}
+    }
+    return {..p, mesh: {vertices: moved, faces: p.mesh.faces}}
+  }
+  return p
+}
+
+
+// ---------------------------------------------------------------- inside the skin
+
+// The trunk skin as rings 8 mm apart: at each height, how far it reaches to
+// the side (a) and front to back (z from zc - b to zc + b). An organ point
+// outside that oval shows through the skin.
+record AnaRings { y0: Number step: Number a: Number[] zlo: Number[] zhi: Number[] }
+
+fn ana_rings(b: BfBody) -> AnaRings {
+  var skin: D3Point[] = []
+  for p in b.parts { if p.name == "skin_trunk" { skin = p.mesh.vertices } }
+  if skin.length() == 0 { return {y0: 0, step: 8, a: [], zlo: [], zhi: []} }
+  let ys = for v in skin { v.y }
+  let y0 = ys.sort()[0]
+  let n = ((ys.sort()[ys.length() - 1] - y0) / 8).round() + 1
+  var a: Number[] = []
+  var lo: Number[] = []
+  var hi: Number[] = []
+  for i in 0 until n {
+    a = a.append(0)
+    lo = lo.append(1000000)
+    hi = hi.append(-1000000)
+  }
+  for v in skin {
+    let k = ((v.y - y0) / 8).round()
+    a = a.set(k, a[k].max(v.x.abs()))
+    lo = lo.set(k, lo[k].min(v.z))
+    hi = hi.set(k, hi[k].max(v.z))
+  }
+  return {y0: y0, step: 8, a: a, zlo: lo, zhi: hi}
+}
+
+// How far out a point is: under 1 inside the skin's oval, over 1 outside it.
+fn ana_reach(r: AnaRings, v: D3Point) -> Number {
+  let k = ((v.y - r.y0) / r.step).round()
+  if k < 0 or k >= r.a.length() { return 0 }
+  let zc = (r.zlo[k] + r.zhi[k]) / 2
+  let hz = (r.zhi[k] - r.zlo[k]) / 2
+  if r.a[k] <= 0 or hz <= 0 { return 0 }
+  let ex = v.x / r.a[k]
+  let ez = (v.z - zc) / hz
+  return ex * ex + ez * ez
+}
+
+// Pull a point that pokes out back in, to 94% of the way to the skin.
+fn ana_tuck(r: AnaRings, v: D3Point) -> D3Point {
+  let e = ana_reach(r, v)
+  if e <= 0.8836 { return v }
+  let k = ((v.y - r.y0) / r.step).round()
+  let zc = (r.zlo[k] + r.zhi[k]) / 2
+  let s = 0.94 / e.sqrt()
+  return {x: v.x * s, y: v.y, z: zc + (v.z - zc) * s}
+}
+
+// The brain and the windpipe's top sit in the head and neck, not the trunk.
+fn ana_in_trunk(p: BfPart) -> Bool { return p.layer == "organ" and p.group != "brain" and p.name != "trachea" and p.name != "esophagus" }
+
+// The corrected person: Instinct's assembly with the organs placed, the
+// diaphragm in, and the missing organs added.
+fn ana_body() -> BfBody { return ana_fixed(asm_body(true)) }
+
+// The same corrections on an assembly already built (build it once, mark
+// both).
+fn ana_fixed(base: BfBody) -> BfBody {
+  let r = ana_rings(base)
+  let placed = (for p in base.parts { ana_fix(p) }).concat(ana_extra())
+  let fixed = for p in placed {
+    if ana_in_trunk(p) { {..p, mesh: {vertices: for v in p.mesh.vertices { ana_tuck(r, v) }, faces: p.mesh.faces}} } else { p }
+  }
+  return {parts: fixed}
+}
+
+// The body system a part belongs to, for the viewer's switches.
+fn ana_system(p: BfPart) -> Text {
+  if p.layer == "skin" { return "skin" }
+  if p.layer == "bone" { return "skeletal" }
+  if p.layer == "muscle" { return "muscular" }
+  let g = p.group
+  if g == "brain" { return "nervous" }
+  if ["heart", "vessel"].contains(g) { return "circulatory" }
+  if ["lung", "airway", "diaphragm"].contains(g) { return "respiratory" }
+  if ["kidney", "bladder"].contains(g) { return "urinary" }
+  if g == "spleen" { return "immune" }
+  return "digestive"
+}
+
+// ---------------------------------------------------------------- measuring
+
+fn ana_box(p: BfPart) -> AnaBox {
+  let xs = for v in p.mesh.vertices { v.x }
+  let ys = for v in p.mesh.vertices { v.y }
+  let zs = for v in p.mesh.vertices { v.z }
+  let n = xs.length()
+  if n == 0 { return {name: p.name, x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, cx: 0, cy: 0, cz: 0, n: 0} }
+  return {name: p.name, x0: xs.sort()[0], x1: xs.sort()[n - 1], y0: ys.sort()[0], y1: ys.sort()[n - 1], z0: zs.sort()[0], z1: zs.sort()[n - 1], cx: xs.sum() / n, cy: ys.sum() / n, cz: zs.sum() / n, n: n}
+}
+
+fn ana_find(boxes: AnaBox[], name: Text) -> AnaBox {
+  for b in boxes { if b.name == name { return b } }
+  return {name: "", x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, cx: 0, cy: 0, cz: 0, n: 0}
+}
+
+// How much of a part lies inside a lung lobe: the share of its points
+// inside the ellipsoid that fills the lobe's box (shrunk a little, so
+// touching does not count). When the body has a diaphragm, a point below it
+// is in the belly, whatever the box says: the lung's back edge dips low
+// behind the dome, which a box cannot see.
+fn ana_inside_share(p: BfPart, lobe: AnaBox, sheet: Bool) -> Number {
+  let hx = ((lobe.x1 - lobe.x0) / 2).max(1)
+  let hy = ((lobe.y1 - lobe.y0) / 2).max(1)
+  let hz = ((lobe.z1 - lobe.z0) / 2).max(1)
+  let mx = (lobe.x0 + lobe.x1) / 2
+  let my = (lobe.y0 + lobe.y1) / 2
+  let mz = (lobe.z0 + lobe.z1) / 2
+  let inside = for v in p.mesh.vertices where (v.x - mx) * (v.x - mx) / (hx * hx) + (v.y - my) * (v.y - my) / (hy * hy) + (v.z - mz) * (v.z - mz) / (hz * hz) < 0.8 and (not sheet or v.y > ana_dome(v.x, v.z)) { 1 }
+  return inside.length() / p.mesh.vertices.length().max(1)
+}
+
+fn ana_mm(v: Number) -> Text { return v.round().to_text() + " mm" }
+
+// ---------------------------------------------------------------- the judge
+
+// Where the organs sit, marked against the textbook. One sentence per
+// problem; an empty list means every placement rule holds.
+fn ana_problems(b: BfBody) -> Text[] {
+  let boxes = for p in b.parts where p.layer == "organ" or p.name.starts_with("clavicle") { ana_box(p) }
+  let has = for x in boxes { x.name }
+  var out: Text[] = []
+  // organs the body cannot be drawn without
+  for need in ["diaphragm", "spleen", "pancreas", "bladder"] {
+    if not has.contains(need) { out = out.append(f"there is no {need}") }
+  }
+  // the heart: left of the midline, tip in the fifth rib space about 7 to 10 cm left, on the diaphragm
+  let hearts = for x in boxes where x.name.starts_with("heart_") { x }
+  if hearts.length() > 0 {
+    let hc = (for x in hearts { x.cx }).sum() / hearts.length()
+    if hc > -5 or hc < -45 { out = out.append(f"the heart's middle is {ana_mm(hc)} from the midline; it should sit 5 to 45 mm to the left") }
+    let lv = ana_find(boxes, "heart_lv")
+    if lv.x0 > -55 or lv.x0 < -100 { out = out.append(f"the heart's tip is {ana_mm(0 - lv.x0)} left of the midline; in the fifth rib space it is 55 to 100 mm") }
+    if has.contains("diaphragm") {
+      let base = (for x in hearts { x.y0 }).sort()[0]
+      let floor = ana_dome((lv.x0 + lv.x1) / 2, (lv.z0 + lv.z1) / 2)
+      if (base - floor).abs() > 20 { out = out.append(f"the heart's base is {ana_mm(base - floor)} from the diaphragm; it should rest on it") }
+    }
+  }
+  // the liver, mostly on the right, under the right dome
+  let lr = ana_find(boxes, "liver_right")
+  let ll = ana_find(boxes, "liver_left")
+  if lr.n > 0 {
+    let lx = (lr.cx * lr.n + ll.cx * ll.n) / (lr.n + ll.n)
+    if lx < 15 { out = out.append(f"the liver's middle is {ana_mm(lx)} from the midline; most of it should be on the right") }
+  }
+  // the stomach's top on the left
+  let sf = ana_find(boxes, "stomach_fundus")
+  if sf.n > 0 and sf.cx > -40 { out = out.append("the top of the stomach should be well to the left") }
+  // the kidneys: behind, from the last rib to L3, the right one lower
+  let kr = ana_find(boxes, "kidney_r")
+  let kl = ana_find(boxes, "kidney_l")
+  if kr.n > 0 and kl.n > 0 {
+    let drop = kl.y1 - kr.y1
+    if drop < 5 or drop > 40 { out = out.append(f"the right kidney sits {ana_mm(drop)} lower than the left; the liver pushes it 5 to 40 mm down") }
+    for k in [kr, kl] {
+      if k.y1 < 135 or k.y1 > 205 { out = out.append(f"the top of {k.name} is at {ana_mm(k.y1)}; it should reach the last rib (T12, about 150 to 200)") }
+      if k.y0 < 15 or k.y0 > 85 { out = out.append(f"the bottom of {k.name} is at {ana_mm(k.y0)}; it should end near L3 (about 20 to 80)") }
+      if k.cz > 0 { out = out.append(f"{k.name} should lie at the back of the belly, behind its middle") }
+    }
+  }
+  // the lungs: tops above the collarbones, nothing from the belly inside them
+  let cl = ana_find(boxes, "clavicle_r")
+  for lobe in ["lung_r_upper", "lung_l_upper"] {
+    let lu = ana_find(boxes, lobe)
+    if lu.n > 0 and cl.n > 0 and lu.y1 < cl.y1 + 5 { out = out.append(f"the top of {lobe} is {ana_mm(cl.y1 - lu.y1)} below the top of the collarbone; a lung's tip rises 20 to 30 mm above it") }
+  }
+  let lobes = for x in boxes where ana_is_lung(x.name) { x }
+  for p in b.parts where ana_is_belly(p.name) {
+    for lb in lobes {
+      let share = ana_inside_share(p, lb, has.contains("diaphragm"))
+      if share > 0.05 { out = out.append(f"{(share * 100).round()}% of the {p.name} lies inside the {lb.name}; a diaphragm separates them") }
+    }
+  }
+  // nothing in the chest or belly shows through the skin
+  let rings = ana_rings(b)
+  for p in b.parts where ana_in_trunk(p) {
+    let n = p.mesh.vertices.length()
+    let outside = (for v in p.mesh.vertices where ana_reach(rings, v) > 1 { 1 }).length()
+    if n > 0 and outside > n * 0.02 { out = out.append(f"{(outside * 100 / n).round()}% of the {p.name} pokes out through the skin") }
+  }
+  // the windpipe splits above the heart (at T4 to T5, the heart's top is below)
+  let tr = ana_find(boxes, "trachea")
+  if tr.n > 0 and hearts.length() > 0 {
+    let top = (for x in hearts { x.y1 }).sort()[hearts.length() - 1]
+    if tr.y0 < top { out = out.append("the windpipe should split above the top of the heart") }
+  }
+  return out
+}
+
+// The rules counted, for a side-by-side mark: [held, asked].
+fn ana_score(b: BfBody) -> Number[] {
+  let asked = 25
+  return [(asked - ana_problems(b).length()).max(0), asked]
+}
+
+// The placement facts a page shows, in words.
+fn ana_placed(b: BfBody) -> Text[] {
+  let boxes = for p in b.parts where p.layer == "organ" { ana_box(p) }
+  let kr = ana_find(boxes, "kidney_r")
+  let kl = ana_find(boxes, "kidney_l")
+  let lv = ana_find(boxes, "heart_lv")
+  return [f"heart tip {ana_mm(0 - lv.x0)} left of the midline", f"kidneys: right {ana_mm(kr.y0)} to {ana_mm(kr.y1)}, left {ana_mm(kl.y0)} to {ana_mm(kl.y1)} above the hip bone", f"{boxes.length()} organ parts"]
+}
+
+// ---------------------------------------------------------------- tests
+
+fn ana_t_instinct_wrong() -> Bool {
+  let p = ana_problems(asm_body(true))
+  return p.length() >= 6 and p.contains("there is no diaphragm") and p.contains("there is no spleen") and p.join(" ").contains("stomach_fundus lies inside the lung_l_lower")
+}
+
+fn ana_t_mine() -> Text[] { return ana_problems(ana_body()) }
+
+test "the dome is highest over the liver and lowest at the back edge" {
+  expect ana_dome(70, 10) > ana_dome(-72, 10)
+  expect ana_dome(70, 10) == 246
+  expect ana_dome(0, 40) >= 219
+  expect ana_dome(150, -95) < 150
+  expect ana_dome(-150, -95) == 140
+}
+
+test "the judge finds what is wrong with the plain assembly, the stomach inside the left lung among it" {
+  expect ana_t_instinct_wrong()
+}
+
+test "the corrected body passes every placement rule" {
+  expect ana_t_mine() == []
+}
+
+test "every part has a body system" {
+  expect ana_system({name: "x", group: "heart", layer: "organ", mesh: {vertices: [], faces: []}, label: ""}) == "circulatory"
+  expect ana_system({name: "x", group: "kidney", layer: "organ", mesh: {vertices: [], faces: []}, label: ""}) == "urinary"
+  expect ana_system({name: "x", group: "arm", layer: "bone", mesh: {vertices: [], faces: []}, label: ""}) == "skeletal"
+}
