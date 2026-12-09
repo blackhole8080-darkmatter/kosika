@@ -310,7 +310,10 @@ function draw(t, dt){
   for (let i = 0; i < N; i++){
     const d = Math.max(0, Math.min(1, (node[i][2] + 1) / 2));
     dot(node[i], 1.4 + 1.8 * d, INK, .35 + .45 * d);
-    if (fire[i]) dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
+    if (fire[i]){
+      if (DANCE){ dot(node[i], 3.4 + 2.2 * d, '#f5b13d', .95); dot(node[i], 6 + 2.5 * d, '#f5b13d', .20); }
+      else dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
+    }
   }
 
   // upgrade 7: the dive - passing through the skin dims the world, then each
@@ -552,7 +555,7 @@ function show(d){
       dv.innerHTML = d.design.svg;
       out.appendChild(dv);
     }
-    setTimeout(() => { if (S === 'answering') setState('idle'); }, 6000);
+    setTimeout(() => { if (S === 'answering' && !DANCE && !PERF) setState('idle'); }, 6000);
   });
 }
 function route(){
