@@ -4,9 +4,11 @@ package kosi
 // Kosika's own programs) plans and answers, and reads Studio's parts.
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -133,6 +135,62 @@ func (st *studio) ask(text string) (*answer, error) {
 		return nil, err
 	}
 	return &a, nil
+}
+
+// askLive asks like ask, but hears the plan and each step as Studio works
+// (POST /api/kosi/ask/live, one JSON object per line). told is called from
+// this goroutine. A Studio without the live route is asked the old way.
+func (st *studio) askLive(text string, told func(p *plan, s *step)) (*answer, error) {
+	data, _ := json.Marshal(map[string]string{"text": text})
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/ask/live", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Kosika-Token", st.token)
+	resp, err := (&http.Client{Timeout: 3 * time.Minute}).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Studio did not answer: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return st.ask(text)
+	}
+	return readLive(resp.Body, resp.StatusCode, told)
+}
+
+// readLive reads Studio's told lines until the answer.
+func readLive(r io.Reader, status int, told func(p *plan, s *step)) (*answer, error) {
+	lines := bufio.NewScanner(r)
+	lines.Buffer(make([]byte, 64*1024), 32*1024*1024)
+	for lines.Scan() {
+		var ev struct {
+			Plan   *plan   `json:"plan"`
+			Step   *step   `json:"step"`
+			Answer *answer `json:"answer"`
+			Error  string  `json:"error"`
+		}
+		if len(bytes.TrimSpace(lines.Bytes())) == 0 {
+			continue
+		}
+		if err := json.Unmarshal(lines.Bytes(), &ev); err != nil {
+			return nil, fmt.Errorf("Studio's answer was not readable (HTTP %d)", status)
+		}
+		switch {
+		case ev.Answer != nil:
+			return ev.Answer, nil
+		case ev.Error != "":
+			return nil, fmt.Errorf("%s", ev.Error)
+		case ev.Plan != nil || ev.Step != nil:
+			if told != nil {
+				told(ev.Plan, ev.Step)
+			}
+		}
+	}
+	if err := lines.Err(); err != nil {
+		return nil, fmt.Errorf("Studio stopped telling: %v", err)
+	}
+	return nil, fmt.Errorf("Studio stopped before the answer (HTTP %d)", status)
 }
 
 func (st *studio) part(view string) (*part, error) {

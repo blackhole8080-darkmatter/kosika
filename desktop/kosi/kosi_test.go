@@ -257,3 +257,43 @@ func TestCameraGoesInside(t *testing.T) {
 		t.Fatalf("inside %.2f core %.0f radius %.0f", f.Inside, f.Core, f.Radius)
 	}
 }
+
+func TestReadLive(t *testing.T) {
+	src := `{"step": {"label": "front_plan asked the Brain", "ms": 10}}
+{"plan": {"tools": ["Designs"], "on": [true], "by": "word rules"}}
+{"step": {"label": "front_designs placed every point", "ms": 3}}
+
+{"answer": {"tool": "Designs", "steps": [{"label": "a", "ms": 10}, {"label": "b", "ms": 3}]}}
+`
+	var plans, steps int
+	a, err := readLive(strings.NewReader(src), 200, func(p *plan, s *step) {
+		if p != nil {
+			plans++
+		}
+		if s != nil {
+			steps++
+		}
+	})
+	if err != nil || a.Tool != "Designs" || plans != 1 || steps != 2 {
+		t.Fatalf("answer %+v err %v plans %d steps %d", a, err, plans, steps)
+	}
+	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil); err == nil || err.Error() != "boom" {
+		t.Fatalf("error line: %v", err)
+	}
+	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil); err == nil {
+		t.Fatal("a stream that stops before the answer passed")
+	}
+}
+
+func TestStepsLightInOrder(t *testing.T) {
+	w := &Window{ans: &answer{Steps: []step{{Label: "a"}, {Label: "b"}, {Label: "c"}}}, ansAt: 10, stepAt: []float64{4, 4.45}}
+	if w.stepShownAt(0) != 4 || w.stepShownAt(1) != 4.45 {
+		t.Fatal("told steps keep the time they lit")
+	}
+	if got := w.stepShownAt(2); got < 10 {
+		t.Fatalf("a step only in the answer lit at %.2f, before the answer", got)
+	}
+	if w.revealEnd() < w.stepShownAt(2) {
+		t.Fatal("the reveal ends before the last step")
+	}
+}

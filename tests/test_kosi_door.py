@@ -3,6 +3,7 @@ serves at /, the ask and teach routes, and the live list of what exists."""
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -209,6 +210,20 @@ class KosiServerTests(ServerTests):
         self.assertEqual(status, 200)
         self.assertEqual(answer["studio"]["view"], "models")
         self.assertEqual(self.ask("/api/kosi/ask", body={"text": "  "})[0], 400)
+
+    def test_asking_live_tells_the_plan_then_each_step_then_the_answer(self) -> None:
+        status, raw = self.ask("/api/kosi/ask/live", body={"text": "draw a water cycle"})
+        self.assertEqual(status, 200)
+        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        kinds = [next(iter(e)) for e in events]
+        self.assertEqual(kinds[-1], "answer")
+        self.assertIn("plan", kinds)
+        # the planning step, then the plan, then the tools' own steps
+        self.assertEqual(kinds[:3], ["step", "plan", "step"])
+        told = [e["step"] for e in events if "step" in e]
+        self.assertEqual(told, events[-1]["answer"]["steps"])
+        self.assertEqual(self.ask("/api/kosi/ask/live", token="wrong", body={"text": "hi"})[0], 403)
+        self.assertEqual(self.ask("/api/kosi/ask/live", body={"text": " "})[0], 400)
 
 
 del ServerTests  # its own tests run in test_app.py, not twice here

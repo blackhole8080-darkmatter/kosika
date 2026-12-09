@@ -116,9 +116,14 @@ type Window struct {
 	asked   string
 	ans     *answer
 	ansAt   float64 // when the answer came, in window seconds
-	errLine string
-	panel   *part
-	loading string // the part being read
+	// what Studio told while it worked on the ask, before the answer
+	livePlan  *plan
+	planAt    float64
+	liveSteps []step
+	stepAt    []float64 // when each step lit, in window seconds
+	errLine   string
+	panel     *part
+	loading   string // the part being read
 
 	ed       widget.Editor
 	orbTag   bool
@@ -516,6 +521,7 @@ func (w *Window) ask(q string) {
 		return
 	}
 	w.asked, w.ans, w.errLine = q, nil, ""
+	w.livePlan, w.liveSteps, w.stepAt = nil, nil, nil
 	if w.studio == nil {
 		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
 		return
@@ -523,7 +529,23 @@ func (w *Window) ask(q string) {
 	w.asking, w.askAt = true, w.last
 	st := w.studio
 	go func() {
-		a, err := st.ask(q)
+		a, err := st.askLive(q, func(p *plan, s *step) {
+			w.mu.Lock()
+			// nothing lights before the camera is inside; then one by one
+			at := math.Max(w.last, w.askAt+flyIn*0.7)
+			if p != nil {
+				w.livePlan, w.planAt = p, at
+			}
+			if s != nil {
+				if n := len(w.stepAt); n > 0 {
+					at = math.Max(at, w.stepAt[n-1]+0.45)
+				}
+				w.liveSteps = append(w.liveSteps, *s)
+				w.stepAt = append(w.stepAt, at)
+			}
+			w.mu.Unlock()
+			w.invalidate()
+		})
 		w.mu.Lock()
 		w.asking = false
 		if err != nil {
@@ -531,6 +553,9 @@ func (w *Window) ask(q string) {
 		} else {
 			// the steps start showing once Kosi steps back from thinking
 			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+flyIn)
+			if w.livePlan == nil {
+				w.planAt = w.ansAt
+			}
 			// what the answer opens waits until the camera is back out
 			switch {
 			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
@@ -590,7 +615,7 @@ func (w *Window) openPartLocked(view, name string) {
 func (w *Window) layout(gtx layout.Context, t float64) {
 	dt := math.Min(0.1, math.Max(0, t-w.last))
 	w.last = t
-	revealed := w.ans == nil || t-w.ansAt > revealTime(w.ans)
+	revealed := w.ans == nil || t > w.revealEnd()
 	want := 0.0
 	if w.asking || !revealed {
 		want = 1
@@ -601,7 +626,7 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	// while Kosi works on an ask the camera goes inside it, the plan and
 	// its steps light up around the nucleus, then the camera comes back out
 	hold := w.asking || (w.asked != "" && t-w.askAt < flyIn)
-	if w.ans != nil && t < w.ansAt+revealTime(w.ans)+stayInside {
+	if w.ans != nil && t < w.revealEnd()+stayInside {
 		hold = true
 	}
 	if !hold && (w.ans != nil || w.errLine != "") {
@@ -714,14 +739,6 @@ const (
 	insideZoom = 1.6 // past 1 the camera is through the membrane
 )
 
-// revealTime is how long the window takes to show an answer's steps one by one.
-func revealTime(a *answer) float64 {
-	if a == nil {
-		return 0
-	}
-	return 0.5 + 0.45*float64(len(a.Steps))
-}
-
 // drawAsk draws the box, the plan, the steps and what the tools said.
 func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float64) int) {
 	boxW := int(math.Min(float64(dp(640)), areaW-float64(dp(48))))
@@ -820,7 +837,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			if y > bottom-dp(20) {
 				break
 			}
-			shown := (t - w.ansAt - 0.4 - 0.45*float64(i)) / 0.4
+			shown := (t - w.stepShownAt(i)) / 0.4
 			if shown <= 0 {
 				break
 			}
@@ -835,7 +852,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 		}
 	}
 	// 3. what the tools said
-	if t-w.ansAt > revealTime(a) {
+	if t > w.revealEnd() {
 		for _, l := range a.said() {
 			if y > bottom-dp(20) {
 				break
@@ -1312,8 +1329,8 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 	if w.asked != "" {
 		w.label(gtx, "“"+w.asked+"”", int(cx)-dp(300), int(top), dp(600), 16, fade(white, 0.9*in), text.Middle, 1)
 	}
-	a := w.ans
-	if a == nil || t < w.ansAt {
+	p, steps := w.planNow(), w.stepsNow()
+	if p == nil && len(steps) == 0 {
 		if w.errLine != "" {
 			w.label(gtx, w.errLine, int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(red, in), text.Middle, 3)
 			return
@@ -1322,8 +1339,8 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 		w.label(gtx, "asking the Brain which tools fit, and whether each is connected", int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(amber, in*pulse), text.Middle, 2)
 		return
 	}
-	since := t - w.ansAt
-	if p := a.Plan; p != nil {
+	if p != nil {
+		since := t - w.planAt
 		head := "PLAN"
 		if p.By != "" {
 			head += " · by " + p.By
@@ -1348,11 +1365,14 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 			c := toolColour(tool)
 			w.thought(gtx, cx, cy, core, ring, ang, tool, onWord(on), c, on, in*show, labelW, dp)
 		}
+	} else if w.asking {
+		pulse := 0.55 + 0.45*math.Sin(t*4)
+		w.label(gtx, "planning…", int(cx)-dp(200), int(top)+dp(26), dp(400), 12, fade(amber, in*pulse), text.Middle, 1)
 	}
-	// the steps, lit one by one over the lower arc, as drawPlan times them
-	n := len(a.Steps)
-	for i, s := range a.Steps {
-		show := ease((since - 0.4 - 0.45*float64(i)) / 0.4)
+	// the steps, lit over the lower arc as each one is done
+	n := len(steps)
+	for i, st := range steps {
+		show := ease((t - w.stepShownAt(i)) / 0.4)
 		if show <= 0 {
 			continue
 		}
@@ -1360,8 +1380,49 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 		if n > 1 {
 			ang = math.Pi*0.15 + math.Pi*0.7*float64(n-1-i)/float64(n-1)
 		}
-		w.thought(gtx, cx, cy, core, ring, ang, oneLine(s.Label), fmt.Sprintf("%.0f ms", s.Ms), amber, true, in*show, labelW, dp)
+		w.thought(gtx, cx, cy, core, ring, ang, oneLine(st.Label), fmt.Sprintf("%.0f ms", st.Ms), amber, true, in*show, labelW, dp)
 	}
+}
+
+// planNow is the answer's plan, or the plan Studio told while it works.
+func (w *Window) planNow() *plan {
+	if w.ans != nil && w.ans.Plan != nil {
+		return w.ans.Plan
+	}
+	return w.livePlan
+}
+
+// stepsNow is the answer's steps, or the steps done so far.
+func (w *Window) stepsNow() []step {
+	if w.ans != nil {
+		return w.ans.Steps
+	}
+	return w.liveSteps
+}
+
+// stepShownAt is when step i lights: when Studio told it, or, for a step
+// that only came with the answer, one after another from the answer.
+func (w *Window) stepShownAt(i int) float64 {
+	if i < len(w.stepAt) {
+		return w.stepAt[i]
+	}
+	last := w.ansAt + 0.4 - 0.45
+	if len(w.stepAt) > 0 {
+		last = math.Max(last, w.stepAt[len(w.stepAt)-1])
+	}
+	return last + 0.45*float64(i-len(w.stepAt)+1)
+}
+
+// revealEnd is when the last step of the answer has lit.
+func (w *Window) revealEnd() float64 {
+	if w.ans == nil {
+		return 0
+	}
+	end := w.ansAt + 0.5
+	if n := len(w.ans.Steps); n > 0 {
+		end = math.Max(end, w.stepShownAt(n-1)+0.4)
+	}
+	return end
 }
 
 func onWord(on bool) string {

@@ -2598,6 +2598,34 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
                     self._json(200, kosi_door.ask(text, runs=app.kosi_runs))
+                elif method == "POST" and url.path == "/api/kosi/ask/live":
+                    # The same ask, told as it happens: one JSON object per
+                    # line, {"plan": ...} once Kosi has planned, {"step": ...}
+                    # as each step is done, and last {"answer": ...}.
+                    text = self._body().get("text")
+                    if not isinstance(text, str) or not text.strip():
+                        raise AppError("Send what you want to ask as text")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.close_connection = True
+
+                    def tell(event: dict[str, Any]) -> None:
+                        self.wfile.write(json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n")
+                        self.wfile.flush()
+
+                    try:
+                        tell({"answer": kosi_door.ask(text, runs=app.kosi_runs, emit=tell)})
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass  # the window went away; the ask still ran
+                    except Exception as exc:  # the headers are sent: say it in the stream
+                        try:
+                            tell({"error": str(exc)[-400:]})
+                        except OSError:
+                            pass
                 elif method == "POST" and url.path == "/api/kosi/teach":
                     body = self._body()
                     text, tool = body.get("text"), body.get("tool")

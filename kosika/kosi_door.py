@@ -30,7 +30,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .agents_home import KOSIKA_HOME, agents_home
 
@@ -331,12 +331,37 @@ def dive(runs: list[dict[str, Any]]) -> dict[str, Any]:
     return told
 
 
-def ask(text: str, runs: Any = None) -> dict[str, Any]:
+class _LiveSteps(list):
+    """The steps of one ask, told to emit as each one is done, so Kosi's
+    window can show the work while it happens."""
+
+    def __init__(self, emit: Callable[[dict[str, Any]], None] | None) -> None:
+        super().__init__()
+        self._emit = emit
+
+    def append(self, item: Any) -> None:
+        super().append(item)
+        if self._emit is not None:
+            self._emit({"step": item})
+
+    def extend(self, items: Any) -> None:
+        for item in items:
+            self.append(item)
+
+
+def _say_plan(emit: Callable[[dict[str, Any]], None] | None, plan: dict[str, Any]) -> None:
+    if emit is not None:
+        emit({"plan": plan})
+
+
+def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
-    runs, when given, is a function that lists Studio's recorded runs."""
+    runs, when given, is a function that lists Studio's recorded runs.
+    emit, when given, hears the plan once it is made ({"plan": ...}) and each
+    step as it is done ({"step": ...}); the answer is the same either way."""
 
     text = text.strip()[:500]
-    steps: list[dict[str, Any]] = []
+    steps: list[dict[str, Any]] = _LiveSteps(emit)
     began = time.time()
     wanted = run_kos(STUDIO_KOS, "studio_dive_wanted", {"a": {"text": text}})
     if wanted.get("found"):
@@ -344,6 +369,7 @@ def ask(text: str, runs: Any = None) -> dict[str, Any]:
         began = time.time()
         told = dive(runs() if callable(runs) else [])
         plan = {"tools": ["Dive"], "steps": ["1. Dive: read the newest run's trace and replay its real steps"], "on": [True], "by": "word rules", "why": str(wanted["why"])}
+        _say_plan(emit, plan)
         if "error" in told:
             return {"plan": plan, "tool": "Dive", "dive": told, "steps": steps}
         steps.append(_step("story.py read the trace, kosi_studio.kos told " + str(len(told.get("steps", []))) + " real step(s)", began, graph="Studio"))
@@ -358,9 +384,11 @@ def ask(text: str, runs: Any = None) -> dict[str, Any]:
     if link.get("found"):
         steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, graph="Studio"))
         plan = {"tools": ["Studio"], "steps": ["1. Studio: open " + str(link["name"])], "on": [True], "by": "word rules", "why": str(link["why"])}
+        _say_plan(emit, plan)
         return {"plan": plan, "tool": "Studio", "studio": link, "steps": steps}
     wants = run_kos(STUDIO_KOS, "studio_caps_wanted", {"a": {"text": text}})
     if wants.get("found"):
+        _say_plan(emit, {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])})
         steps.append(_step("kosi_studio.kos: you asked what Kosi can do (" + str(wants["why"]) + ")", began, graph="Capabilities"))
         began = time.time()
         caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
@@ -370,6 +398,7 @@ def ask(text: str, runs: Any = None) -> dict[str, Any]:
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, bars=[0, 0, 0]))
+    _say_plan(emit, plan)
     tools = plan.get("tools") or ["Research"]
     answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}
     for tool in tools[:3]:
