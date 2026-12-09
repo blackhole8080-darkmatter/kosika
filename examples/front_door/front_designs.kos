@@ -37,11 +37,13 @@ fn fd_pick(words: Text[]) -> Text {
   let spiral = fd_hits(words, ["spiral", "galaxy", "wave", "sea", "ocean", "shell", "swirl", "storm"])
   let stars = fd_hits(words, ["star", "stars", "sky", "space", "constellation", "cosmos", "planet"])
   let circuit = fd_hits(words, ["circuit", "grid", "code", "chip", "block", "robot", "tech", "machine"])
-  let best = nature.max(spiral).max(stars).max(circuit)
+  let glass = fd_hits(words, ["glass", "glassmorphism", "frosted", "frost", "translucent", "blur", "panel", "card", "morphism"])
+  let best = nature.max(spiral).max(stars).max(circuit).max(glass)
   if best == 0 { return "orbits" }
   if best == nature { return "petals" }
   if best == spiral { return "spiral" }
   if best == stars { return "constellation" }
+  if best == glass { return "glass" }
   return "circuit"
 }
 
@@ -120,8 +122,56 @@ fn fd_orbits() -> Text {
   return s
 }
 
+// glassmorphism: frosted panels over glowing blobs. Kosika computes every
+// position, radius, blur strength and opacity and writes the SVG filters and
+// clip paths itself; the browser's SVG engine is what actually blurs.
+fn fd_glass_back() -> Text {
+  var s = "<rect width='440' height='440' fill='#050507'/>"
+  s = s + "<circle cx='140' cy='150' r='120' fill='url(#kga)'/>"
+  s = s + "<circle cx='330' cy='310' r='95' fill='url(#kgw)'/>"
+  s = s + "<circle cx='255' cy='115' r='70' fill='url(#kgd)'/>"
+  for k in 0 until 26 {
+    s = s + fd_dot(20 + 400 * fd_hash(k + 3), 20 + 400 * fd_hash(k + 41), 0.7 + 1.1 * fd_hash(k + 77), "#f1eee6", 0.25 + 0.4 * fd_hash(k + 101))
+  }
+  // crisp shapes, so the frost is visible: sharp where uncovered, blurred
+  // only inside the panels
+  for k in 0 until 9 {
+    s = s + fd_dot(60 + 330 * fd_hash(k + 201), 90 + 280 * fd_hash(k + 301), 4 + 5 * fd_hash(k + 401), "#f5b13d", 0.9)
+  }
+  s = s + fd_circle(150, 200, 52, "#f1eee6", 1.6, 0.85)
+  s = s + fd_circle(340, 300, 38, "#f5b13d", 1.4, 0.8)
+  return s
+}
+
+fn fd_glass_panel(x: Number, y: Number, w: Number, h: Number, id: Number, blur: Number, op: Number) -> Text {
+  var s = "<clipPath id='cp" + id.to_text() + "'><rect x='" + fd_n(x) + "' y='" + fd_n(y) + "' width='" + fd_n(w) + "' height='" + fd_n(h) + "' rx='18'/></clipPath>"
+  s = s + "<g clip-path='url(#cp" + id.to_text() + ")'><g filter='url(#kgf" + id.to_text() + ")'><use href='#kgback'/></g></g>"
+  s = s + "<rect x='" + fd_n(x) + "' y='" + fd_n(y) + "' width='" + fd_n(w) + "' height='" + fd_n(h) + "' rx='18' fill='#ffffff' fill-opacity='" + fd_n(op) + "' stroke='#ffffff' stroke-opacity='0.18' stroke-width='1'/>"
+  s = s + "<line x1='" + fd_n(x + 14) + "' y1='" + fd_n(y + 1.5) + "' x2='" + fd_n(x + w - 14) + "' y2='" + fd_n(y + 1.5) + "' stroke='#ffffff' stroke-opacity='0.55' stroke-width='1.4'/>"
+  return s
+}
+
+fn fd_glass() -> Text {
+  var s = "<defs>"
+  s = s + "<radialGradient id='kga'><stop offset='0%' stop-color='#f5b13d' stop-opacity='0.85'/><stop offset='100%' stop-color='#f5b13d' stop-opacity='0'/></radialGradient>"
+  s = s + "<radialGradient id='kgw'><stop offset='0%' stop-color='#f1eee6' stop-opacity='0.5'/><stop offset='100%' stop-color='#f1eee6' stop-opacity='0'/></radialGradient>"
+  s = s + "<radialGradient id='kgd'><stop offset='0%' stop-color='#b8770e' stop-opacity='0.7'/><stop offset='100%' stop-color='#b8770e' stop-opacity='0'/></radialGradient>"
+  for id in 1 until 4 {
+    let blur = 9 + id * 4
+    s = s + "<filter id='kgf" + id.to_text() + "'><feGaussianBlur stdDeviation='" + blur.to_text() + "'/></filter>"
+  }
+  s = s + "</defs>"
+  s = s + "<g id='kgback'>" + fd_glass_back() + "</g>"
+  s = s + fd_glass_panel(60, 120, 200, 240, 1, 13, 0.07)
+  s = s + fd_glass_panel(280, 90, 120, 110, 2, 17, 0.09)
+  s = s + fd_glass_panel(280, 220, 120, 150, 3, 21, 0.11)
+  s = s + "<text x='84' y='245' fill='#f1eee6' fill-opacity='0.9' font-family='system-ui' font-size='17' letter-spacing='4'>KOSIKA</text>"
+  s = s + "<text x='84' y='268' fill='#f5b13d' fill-opacity='0.9' font-family='system-ui' font-size='9' letter-spacing='2'>FROSTED BY NUMBERS</text>"
+  return s
+}
+
 fn fd_draw(name: Text) -> Text {
-  return if name == "petals" { fd_petals() } else { if name == "spiral" { fd_spiral() } else { if name == "constellation" { fd_constellation() } else { if name == "circuit" { fd_circuit() } else { fd_orbits() } } } }
+  return if name == "petals" { fd_petals() } else { if name == "spiral" { fd_spiral() } else { if name == "constellation" { fd_constellation() } else { if name == "circuit" { fd_circuit() } else { if name == "glass" { fd_glass() } else { fd_orbits() } } } } }
 }
 
 fn fd_design(text: Text) -> DesignOut {
@@ -133,6 +183,10 @@ fn fd_design(text: Text) -> DesignOut {
 
 workflow front_design(d: DesignAsk) -> DesignOut {
   out = fd_design(d.text)
+}
+
+test "glass words draw glassmorphism" {
+  expect fd_design("can you do glassmorphism panels").name == "glass" and fd_design("frosted glass cards").svg.count("feGaussianBlur") == 3 and fd_design("frosted glass cards").svg.count("clip-path") == 3
 }
 
 test "flower words draw petals" {
