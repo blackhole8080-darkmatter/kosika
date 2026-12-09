@@ -11,6 +11,9 @@ What it puts together (in desktop/build/stage, then zipped into the setup):
     runtime/python/           Python's embeddable build, with tkinter (for the
                               folder picker), tree-sitter and pytest
     engine/kosika-native.exe  the Go engine (native/)
+    engine/kosika.wasm        the same engine for Kosi's page (GOOS=js), kept
+                              beside the native one so app updates without Go
+                              still have it
 
 Needs: Go, git, and a Python of the same minor version as PYTHON_VERSION
 (its tkinter is copied in). Downloads Python's embeddable zip once, into
@@ -115,6 +118,11 @@ def go_build(package: str, out: Path, cwd: Path, gui: bool = False, tags: str = 
     run([*command, package], cwd, env={**os.environ, "GOOS": "windows", "GOARCH": "amd64", "CGO_ENABLED": "0"})
 
 
+def wasm_build(out: Path, cwd: Path) -> None:
+    run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(out), "."], cwd,
+        env={**os.environ, "GOOS": "js", "GOARCH": "wasm", "CGO_ENABLED": "0"})
+
+
 def icon_resources() -> None:
     """The launcher's icon and manifest, as a .syso the Go linker picks up."""
 
@@ -168,6 +176,8 @@ def main() -> int:
     stage_python()
     print("engine: the Go engine")
     go_build(".", STAGE / "engine" / "kosika-native.exe", REPO / "native")
+    print("engine: the same engine for Kosi's page")
+    wasm_build(STAGE / "engine" / "kosika.wasm", REPO / "native")
     print("launcher and uninstaller")
     icon_resources()
     go_build("./app", STAGE / "Kosika Studio.exe", HERE, gui=True)

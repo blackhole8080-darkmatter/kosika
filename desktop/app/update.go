@@ -265,6 +265,18 @@ func (u *updater) prepare(target version) (string, string, error) {
 		} else {
 			engine = out
 		}
+		// Kosi's page runs the same engine in the browser: build it into the
+		// fresh app folder, where Studio serves it from. Without it Kosi
+		// falls back to the copy beside the installed engine, then to Python.
+		u.show("Building Kosi's in-page engine for " + target.short() + "…")
+		page := exec.Command(goTool, "build", "-trimpath", "-o", filepath.Join(code, "kosika.wasm"), ".")
+		page.Dir = filepath.Join(code, "native")
+		page.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+		page.Stdout, page.Stderr = u.log, u.log
+		page.Env = append(os.Environ(), "GOTMPDIR="+work, "CGO_ENABLED=0", "GOOS=js", "GOARCH=wasm")
+		if err := page.Run(); err != nil {
+			fmt.Fprintln(u.log, "in-page engine build failed, Kosi keeps the installed one:", err)
+		}
 	} else {
 		fmt.Fprintln(u.log, "Go is not on this computer; keeping the installed engine")
 	}

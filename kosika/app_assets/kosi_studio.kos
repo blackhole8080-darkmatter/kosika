@@ -14,6 +14,12 @@ record LiveCap { name: Text what: Text on: Bool view: Text }
 record LiveAsk { caps: LiveCap[] }
 record LiveCaps { caps_text: Text on_count: Number total: Number links: LiveCap[] }
 
+// The dive: a real run, read from its trace by Studio, told step by step.
+record RunStep { name: Text kind: Text did: Text ms: Number done: Bool }
+record DiveIn { run: Text agent: Text workflow: Text steps: RunStep[] finished: Bool seconds: Number error: Text }
+record DiveStep { label: Text ms: Number }
+record DiveOut { steps: DiveStep[] text: Text failed: Number total_ms: Number }
+
 // Studio's parts as the side bar names them, and the words that point at each.
 fn ks_parts() -> StudioPart[] {
   return [
@@ -78,6 +84,63 @@ fn ks_sample() -> LiveCaps {
   return ks_caps([{name: "Coders", what: "w", on: true, view: "coders"}, {name: "Research", what: "r", on: false, view: ""}, {name: "Designs", what: "d", on: true, view: ""}])
 }
 
+// "dive into the last run", "what did the agents do": a wish to see a real
+// run from inside, not to open a page.
+fn ks_wants_dive(text: Text) -> StudioLink {
+  let t = " " + text.lower() + " "
+  let words = [" dive ", " dive?", " dive.", "last run", "latest run", "recent run", "inside the run", "what did the agent", "what did my agent", "what did the coder", "replay"]
+  for i in 0 until words.length() {
+    if t.contains(words[i]) {
+      return {found: true, view: "runs", name: "the last run", why: "the ask says '" + words[i].trim() + "'"}
+    }
+  }
+  return {found: false, view: "", name: "", why: "no wish to dive"}
+}
+
+fn ks_seconds(ms: Number) -> Text {
+  if ms < 1000 { return ms.round().to_text() + " ms" }
+  return ((ms / 100).round() / 10).to_text() + " s"
+}
+
+fn ks_step_label(i: Number, s: RunStep) -> Text {
+  let what = if s.did.is_empty() { s.kind } else { s.did }
+  let end = if s.done { ks_seconds(s.ms) } else { "did not finish" }
+  return (i + 1).to_text() + ". " + s.name + ": " + what + " (" + end + ")"
+}
+
+// Every label comes from the trace; nothing is filled in. A step that did not
+// finish is counted and said so.
+fn ks_dive(d: DiveIn) -> DiveOut {
+  var steps: DiveStep[] = []
+  var lines = ""
+  var failed = 0
+  var total = 0
+  for i in 0 until d.steps.length() {
+    let s = d.steps[i]
+    if not s.done { failed = failed + 1 }
+    total = total + s.ms
+    let label = ks_step_label(i, s)
+    steps = steps.append({label: label, ms: s.ms})
+    lines = lines + "\n" + label
+  }
+  let ended = if d.finished { "finished in " + ks_seconds(d.seconds * 1000) } else { "did not finish" + (if d.error.is_empty() { "" } else { ": " + d.error }) }
+  let head = "Inside " + d.agent + " (" + d.workflow + "), run " + d.run + ". " + d.steps.length().to_text() + " step(s), " + ended + "."
+  return {steps: steps, text: head + lines, failed: failed, total_ms: total}
+}
+
+fn ks_dive_sample() -> DiveOut {
+  return ks_dive({run: "runs/a.jsonl", agent: "helper", workflow: "main", finished: false, seconds: 2.5, error: "model timed out",
+    steps: [{name: "plan", kind: "model", did: "asked the model", ms: 1200, done: true}, {name: "write", kind: "tool", did: "", ms: 40, done: false}]})
+}
+
+workflow studio_dive_wanted(a: StudioAsk) -> StudioLink {
+  out = ks_wants_dive(a.text)
+}
+
+workflow studio_dive(d: DiveIn) -> DiveOut {
+  out = ks_dive(d)
+}
+
 workflow studio_link(a: StudioAsk) -> StudioLink {
   out = ks_link(a.text)
 }
@@ -100,4 +163,10 @@ test "nothing named, nothing found" {
 }
 test "the live list counts and links only what is on" {
   expect ks_sample().on_count == 2 and ks_sample().total == 3 and ks_sample().links.length() == 1 and ks_sample().caps_text.count("[not connected]") == 1
+}
+test "a dive is asked for in words" {
+  expect ks_wants_dive("dive into the last run").found and ks_wants_dive("what did the coder do?").found and not ks_wants_dive("draw a diver").found
+}
+test "the dive tells every real step and the unfinished one" {
+  expect ks_dive_sample().steps.length() == 2 and ks_dive_sample().failed == 1 and ks_dive_sample().steps[0].label == "1. plan: asked the model (1.2 s)" and ks_dive_sample().steps[1].label.contains("did not finish") and ks_dive_sample().text.contains("model timed out")
 }

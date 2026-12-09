@@ -501,7 +501,7 @@ function show(d){
       out.appendChild(pd);
     }
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : (d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))));
+    s.textContent = d.error ? '' : (d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') : d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))));
     out.appendChild(s);
     if (d.research && !d.research.error){
       const rt = document.createElement('div');
