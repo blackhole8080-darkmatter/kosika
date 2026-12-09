@@ -415,6 +415,10 @@
   "e71e92da05b78a1a25e447597f028eb3e788b2aa3a5ab3931dc0a12ad3c58526",
   "768d6f2ba95c361c2b19cad2a95293b529c21fa1b9ae081dc336ccf5f3494733"
  ],
+ "examples/front_door/kosi_morph.kos": [
+  "a18172936aa626648239dde0b6cc8dadab22f0d4fddff0ede8c6e6eea228c33c",
+  "6d2abf5ca4b3f1ee7201a1f638b197d0d7f07e1a219b87efc9c8daed9d0d2b9c"
+ ],
  "examples/front_door/kosi_orb.kos": [
   "4a3b8daf6d2c2c4216333e4ff3afd3b29bce2759538e3f569295cec57cf212c2",
   "2c89255372d01b2fe7a3e62c920b5bd1a909f1aba6a11df2a4673e69a8187b91"
