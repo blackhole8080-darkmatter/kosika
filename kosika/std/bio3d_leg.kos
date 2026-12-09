@@ -461,7 +461,7 @@ fn bl_leg(pose: BlPose) -> BlLeg {
   let ds = bl_dr(f1, 0, -1, 0)
   let cu = pose.curl
   var parts: BlPart[] = [
-    bl_part("pelvis", "hip", "bone", bl_tube({x: 90, y: 190, z: -20}, {x: -0.4, y: -0.9, z: 0.05}, bl_v(t, "pelvis"), [0, 0.2, 0.6, 1], [70, 80, 40, 26], [10, 12, 14, 20]), "pelvis (hip bone)"),
+    bl_part("pelvis", "hip", "bone", bl_tube({x: 84, y: 186, z: -20}, {x: -0.28, y: -0.95, z: 0.05}, bl_v(t, "pelvis"), [0, 0.2, 0.6, 1], [36, 43, 22, 14], [9, 11, 12, 15]), "pelvis (hip bone)"),
     bl_part("femur", "thigh", "bone", bl_bone(bl_pt(f0, 38, 20, -4), bl_dr(f0, -0.087, -1, 0), bl_v(t, "femur"), 15, 15, 1.9, 1.8), "femur"),
     bl_part("patella", "shank", "bone", bl_ball(bl_pt(f1, 0, 10, 26), 22, 22, 9), "kneecap (patella)"),
     bl_part("tibia", "shank", "bone", bl_bone(bl_pt(f1, -8, -8, 2), bl_dr(f1, 0.01, -1, 0), bl_v(t, "tibia"), 14, 12, 1.9, 1.5), "tibia"),
