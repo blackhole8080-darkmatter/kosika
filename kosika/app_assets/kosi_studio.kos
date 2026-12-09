@@ -12,7 +12,7 @@ record StudioLink { found: Bool view: Text name: Text why: Text }
 
 record LiveCap { name: Text what: Text on: Bool view: Text }
 record LiveAsk { caps: LiveCap[] }
-record LiveCaps { caps_text: Text on_count: Number total: Number links: LiveCap[] }
+record LiveCaps { caps_text: Text on_count: Number total: Number links: LiveCap[] say: Text }
 
 // The dive: a real run, read from its trace by Studio, told step by step.
 record RunStep { name: Text kind: Text did: Text ms: Number done: Bool }
@@ -77,7 +77,46 @@ fn ks_caps(caps: LiveCap[]) -> LiveCaps {
     if caps[i].on and not caps[i].view.is_empty() { links = links.append(caps[i]) }
   }
   let head = "What Kosika can do on this computer (" + on.to_text() + " of " + caps.length().to_text() + " connected):"
-  return {caps_text: head + "\n" + lines, on_count: on, total: caps.length(), links: links}
+  return {caps_text: head + "\n" + lines, on_count: on, total: caps.length(), links: links, say: ks_say(caps, on)}
+}
+
+// One ask to try for each part, said the way you would type it.
+fn ks_try(name: Text) -> Text {
+  if name == "Designs" { return "\"draw a mind map of my week\"" }
+  if name == "Code helper" { return "\"write a program that adds up a list\"" }
+  if name == "Research" { return "\"find out how WebAssembly works\"" }
+  if name == "Coders" { return "\"show me what is waiting for Keep\"" }
+  if name == "The Kosika Brain" { return "\"open the Brain page\"" }
+  return ""
+}
+
+// Kosi's own first line: what it can help with now, asks to try, and what is
+// not connected yet. Nothing here guesses about your day.
+fn ks_say(caps: LiveCap[], on: Number) -> Text {
+  var tries: Text[] = []
+  var off: Text[] = []
+  for i in 0 until caps.length() {
+    let tried = ks_try(caps[i].name)
+    if caps[i].on and not tried.is_empty() { tries = tries.append(tried) }
+    if not caps[i].on { off = off.append(caps[i].name) }
+  }
+  tries = tries.append("\"dive into the last run\"")
+  var say = "Here is what I can help with today: " + on.to_text() + " of " + caps.length().to_text() + " parts are connected. Try " + tries.join(", ") + ", or open a Studio page below."
+  if off.length() > 0 { say = say + " Not connected yet: " + off.join(", ") + "." }
+  return say
+}
+
+// "what can you help me with", "what can I do today": a wish to hear what
+// Kosi can do, answered from the live list rather than planned as research.
+fn ks_wants_caps(text: Text) -> StudioLink {
+  let t = " " + text.lower().trim() + " "
+  let words = ["what can you", "what can i do", "what should i do", "help me with", "can you help", "how can you help", "what do you do", "what are you able", "what can kosi", "what can kosika", " help ", " help? "]
+  for i in 0 until words.length() {
+    if t.contains(words[i]) {
+      return {found: true, view: "", name: "what Kosi can do", why: "the ask says '" + words[i].trim() + "'"}
+    }
+  }
+  return {found: false, view: "", name: "", why: "not a question about what Kosi can do"}
 }
 
 fn ks_sample() -> LiveCaps {
@@ -145,6 +184,10 @@ workflow studio_link(a: StudioAsk) -> StudioLink {
   out = ks_link(a.text)
 }
 
+workflow studio_caps_wanted(a: StudioAsk) -> StudioLink {
+  out = ks_wants_caps(a.text)
+}
+
 workflow studio_caps(l: LiveAsk) -> LiveCaps {
   out = ks_caps(l.caps)
 }
@@ -169,4 +212,10 @@ test "a dive is asked for in words" {
 }
 test "the dive tells every real step and the unfinished one" {
   expect ks_dive_sample().steps.length() == 2 and ks_dive_sample().failed == 1 and ks_dive_sample().steps[0].label == "1. plan: asked the model (1.2 s)" and ks_dive_sample().steps[1].label.contains("did not finish") and ks_dive_sample().text.contains("model timed out")
+}
+test "asking what Kosi can help with is a question about what exists" {
+  expect ks_wants_caps("What can I do for today? What can you help me with?").found and ks_wants_caps("help").found and not ks_wants_caps("draw a helper robot").found
+}
+test "Kosi says what to try and what is not connected" {
+  expect ks_sample().say.contains("2 of 3 parts") and ks_sample().say.contains("mind map") and ks_sample().say.contains("Not connected yet: Research.") and not ks_sample().say.contains("find out how")
 }
