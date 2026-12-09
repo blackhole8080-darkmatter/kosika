@@ -133,6 +133,8 @@ type Window struct {
 	zoom, dive float64
 	think      float64
 	focus      float64 // 0 = Kosi alone, 1 = an answer is showing
+	peek       float64 // 0..1, Kosi close up while it thinks
+	askAt      float64 // when the last ask went, in window seconds
 	panelOpen  float64
 	last       float64
 	fullscreen bool
@@ -516,7 +518,7 @@ func (w *Window) ask(q string) {
 		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
 		return
 	}
-	w.asking = true
+	w.asking, w.askAt = true, w.last
 	st := w.studio
 	go func() {
 		a, err := st.ask(q)
@@ -525,7 +527,8 @@ func (w *Window) ask(q string) {
 		if err != nil {
 			w.errLine = err.Error()
 		} else {
-			w.ans, w.ansAt = a, w.last
+			// the steps start showing once Kosi steps back from thinking
+			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+peekHold)
 			switch {
 			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
 				w.openPartLocked(a.Studio.View, a.Studio.Name)
@@ -591,10 +594,19 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	w.think += (want - w.think) * math.Min(1, dt*3)
 	w.zoom += (w.dive - w.zoom) * math.Min(1, dt*4)
 	wantFocus := 0.0
-	if w.asking || w.ans != nil || w.errLine != "" {
+	// a quick answer still lets Kosi be seen thinking for a moment
+	hold := w.asking || (w.asked != "" && t-w.askAt < peekHold)
+	if !hold && (w.ans != nil || w.errLine != "") {
 		wantFocus = 1
 	}
 	w.focus += (wantFocus - w.focus) * math.Min(1, dt*4)
+	// while Kosi works on an ask it comes close, big and centred, so its
+	// thinking shows: the amber wave through the cells and the nucleus
+	wantPeek := 0.0
+	if hold {
+		wantPeek = 1
+	}
+	w.peek += (wantPeek - w.peek) * math.Min(1, dt*3)
 	wantPanel := 0.0
 	if w.panel != nil || w.loading != "" {
 		wantPanel = 1
@@ -624,11 +636,17 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	f := ease(w.focus)
 	scale := lerp(1, 0.62, f)
 	cy := lerp(0.42, 0.25, f)
+	zoom := w.zoom
+	if p := ease(w.peek); p > 0 {
+		cy = lerp(cy, 0.36, p)
+		scale = lerp(scale, 1, p)
+		zoom = math.Max(zoom, 0.35*p)
+	}
 	if w.zoom > 0 {
 		cy = lerp(cy, 0.5, ease(w.zoom))
 		scale = lerp(scale, 1, ease(w.zoom))
 	}
-	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: w.zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
+	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
 	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
 
 	switch {
@@ -679,6 +697,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	w.label(gtx, name, dp(20), dp(14), int(areaW), 12, fade(white, 0.45), text.Start, 1)
 }
 
+// peekHold is the least time Kosi stays close up after an ask.
+const peekHold = 2.2
+
 // revealTime is how long the window takes to show an answer's steps one by one.
 func revealTime(a *answer) float64 {
 	if a == nil {
@@ -717,7 +738,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	y := boxY + boxH + dp(16)
 	x := boxX
 	switch {
-	case w.asking:
+	case w.asking || (w.ans != nil && t < w.ansAt):
 		w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
 		w.label(gtx, "Kosi is planning: asking the Brain which tools fit, and whether each is connected…", x, y+dp(22), boxW, 13, amber, text.Start, 2)
 	case w.errLine != "":
