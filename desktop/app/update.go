@@ -23,7 +23,6 @@ import (
 	"syscall"
 	"time"
 
-	webview2 "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
 )
 
@@ -78,7 +77,7 @@ type updater struct {
 	dismissed bool
 	busy      bool
 
-	w   webview2.WebView
+	ui  shell
 	srv *server
 }
 
@@ -149,39 +148,37 @@ func (u *updater) check() {
 	u.push()
 }
 
-// push tells the page what is known, for when the check ends after it loaded.
+// push tells the window what is known, for when the check ends after it opened.
 func (u *updater) push() {
-	state, _ := json.Marshal(u.state())
-	u.w.Dispatch(func() {
-		u.w.Eval("window.__kosikaOffer && window.__kosikaOffer(" + string(state) + ")")
-	})
+	u.ui.Offer(u.state())
 }
 
-func (u *updater) bind(w webview2.WebView, srv *server) {
-	u.w, u.srv = w, srv
-	_ = w.Bind("kosikaUpdateInfo", func() offer { return u.state() })
-	_ = w.Bind("kosikaUpdateLater", func() offer {
-		u.mu.Lock()
-		u.dismissed = true
-		u.mu.Unlock()
-		return u.state()
-	})
-	_ = w.Bind("kosikaUpdateNow", func() offer {
-		u.mu.Lock()
-		if u.busy || u.latest.SHA == "" {
-			u.mu.Unlock()
-			return u.state()
-		}
-		u.busy = true
-		target := u.latest
-		u.mu.Unlock()
-		go u.apply(target)
-		return u.state()
-	})
+// later puts the offer away until Studio opens again.
+func (u *updater) later() offer {
+	u.mu.Lock()
+	u.dismissed = true
+	u.mu.Unlock()
+	return u.state()
 }
 
-func (u *updater) show(message string) {
-	u.w.Dispatch(func() { u.w.SetHtml(waitingPage(message)) })
+// now starts the update, unless one is running.
+func (u *updater) now() offer {
+	u.mu.Lock()
+	if u.busy || u.latest.SHA == "" {
+		u.mu.Unlock()
+		return u.state()
+	}
+	u.busy = true
+	target := u.latest
+	u.mu.Unlock()
+	go u.apply(target)
+	return u.state()
+}
+
+// show puts a message in the window in place of Studio: MESSAGE, and a
+// smaller DETAIL under it ("" for none).
+func (u *updater) show(message, detail string) {
+	u.ui.Waiting(message, detail)
 }
 
 // apply downloads TARGET, swaps it in and restarts Studio.
@@ -191,24 +188,23 @@ func (u *updater) apply(target version) {
 		u.busy = false
 		u.mu.Unlock()
 	}()
-	u.show("Downloading Kosika Studio " + target.short() + "…")
+	u.show("Downloading Kosika Studio "+target.short()+"…", "")
 	fresh, engine, err := u.prepare(target)
 	if err != nil {
 		fmt.Fprintln(u.log, "update:", err)
-		u.show("The update did not finish: " + htmlEscape(err.Error()) + "<br><small>Restarting the version you had…</small>")
+		u.show("The update did not finish: "+err.Error(), "Restarting the version you had…")
 		time.Sleep(2 * time.Second)
 		u.restart()
 		return
 	}
-	u.show("Installing " + target.short() + "…")
+	u.show("Installing "+target.short()+"…", "")
 	u.srv.stop()
 	if err := u.swapPatiently(fresh, engine); err != nil {
 		fmt.Fprintln(u.log, "update swap:", err)
 		// Something outside Studio still has a file of app\ open. The new
 		// code waits beside it and goes in the next time Studio opens.
 		u.savePending(target, fresh, engine)
-		u.show("The update is ready, and goes in the next time you open Kosika Studio." +
-			"<br><small>" + htmlEscape(err.Error()) + "</small>")
+		u.show("The update is ready, and goes in the next time you open Kosika Studio.", err.Error())
 		time.Sleep(3 * time.Second)
 	} else {
 		fmt.Fprintln(u.log, "updated to", target.short())
@@ -217,13 +213,13 @@ func (u *updater) apply(target version) {
 }
 
 func (u *updater) restart() {
-	u.show("Starting Kosika Studio…")
+	u.show("Starting Kosika Studio…", "")
 	url, err := u.srv.start(u.dir, *u.settings, u.log)
 	if err != nil {
-		u.show("Kosika Studio could not start: " + htmlEscape(err.Error()))
+		u.show("Kosika Studio could not start: "+err.Error(), "")
 		return
 	}
-	u.w.Dispatch(func() { u.w.Navigate(url) })
+	u.ui.Ready(url)
 }
 
 // prepare downloads and unpacks TARGET and builds its engine. It returns the
@@ -252,7 +248,7 @@ func (u *updater) prepare(target version) (string, string, error) {
 	}
 	engine := ""
 	if goTool, err := exec.LookPath("go"); err == nil && fileExists(filepath.Join(code, "native", "go.mod")) {
-		u.show("Building the Go engine for " + target.short() + "…")
+		u.show("Building the Go engine for "+target.short()+"…", "")
 		out := filepath.Join(work, "kosika-native.exe")
 		build := exec.Command(goTool, "build", "-trimpath", "-o", out, ".")
 		build.Dir = filepath.Join(code, "native")
@@ -268,7 +264,7 @@ func (u *updater) prepare(target version) (string, string, error) {
 		// Kosi's page runs the same engine in the browser: build it into the
 		// fresh app folder, where Studio serves it from. Without it Kosi
 		// falls back to the copy beside the installed engine, then to Python.
-		u.show("Building Kosi's in-page engine for " + target.short() + "…")
+		u.show("Building Kosi's in-page engine for "+target.short()+"…", "")
 		page := exec.Command(goTool, "build", "-trimpath", "-o", filepath.Join(code, "kosika.wasm"), ".")
 		page.Dir = filepath.Join(code, "native")
 		page.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
@@ -426,41 +422,3 @@ func unzipStripped(archive, dest string) error {
 	}
 	return nil
 }
-
-// updateBarScript runs in every page the window shows. On Studio's page it
-// puts a small card in the corner when a newer studio is ready.
-const updateBarScript = `(function(){
-  if (location.protocol !== 'http:') return;
-  function card(info){
-    var old = document.getElementById('kosika-update'); if (old) old.remove();
-    if (!info || !info.available) return;
-    var box = document.createElement('div');
-    box.id = 'kosika-update';
-    box.setAttribute('role','status');
-    box.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:360px;' +
-      'background:var(--bg,#f6f4ef);color:var(--ink,#1d1b18);border:1px solid var(--line,#e3dfd6);' +
-      'border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:14px 16px;font:13px/1.45 "Segoe UI",system-ui,sans-serif';
-    var head = document.createElement('div');
-    head.style.cssText = 'font-weight:600;margin-bottom:4px';
-    head.textContent = 'A newer Kosika Studio is ready';
-    var body = document.createElement('div');
-    body.style.cssText = 'color:var(--soft,#6c675f);margin-bottom:12px';
-    body.textContent = info.current + ' → ' + info.latest + (info.message ? ': ' + info.message : '');
-    var row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-    var later = document.createElement('button');
-    later.textContent = 'Not now';
-    later.style.cssText = 'border:1px solid var(--line,#e3dfd6);background:transparent;color:inherit;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit';
-    later.onclick = function(){ window.kosikaUpdateLater().then(card); };
-    var go = document.createElement('button');
-    go.textContent = 'Update to the latest';
-    go.style.cssText = 'border:0;background:var(--accent,#b4532a);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit;font-weight:600';
-    go.onclick = function(){ go.disabled = later.disabled = true; go.textContent = 'Updating…'; window.kosikaUpdateNow(); };
-    row.appendChild(later); row.appendChild(go);
-    box.appendChild(head); box.appendChild(body); box.appendChild(row);
-    document.body.appendChild(box);
-  }
-  window.__kosikaOffer = card;
-  function ask(){ if (window.kosikaUpdateInfo) window.kosikaUpdateInfo().then(card); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ask); else ask();
-})();`

@@ -1,4 +1,4 @@
-package main
+package kosi
 
 import (
 	"os"
@@ -26,14 +26,45 @@ func TestParseStudio(t *testing.T) {
 	}
 }
 
-func TestAnswerLines(t *testing.T) {
-	a := &answer{Plan: map[string]any{"tools": []any{"Designs"}, "why": "draw"}, Design: map[string]any{"name": "water cycle"}, Steps: []map[string]any{{"label": "front_plan", "ms": 12.0}}}
-	got := strings.Join(a.lines(), "|")
-	if got != "Plan: Designs (draw)|Designs: water cycle|· front_plan (12 ms)" {
+func TestAnswerReading(t *testing.T) {
+	var a answer
+	raw := `{"plan": {"tools": ["Studio"], "steps": ["1. Studio: open Models and settings"], "on": [true], "by": "word rules", "why": "the ask names 'models'"},
+	 "studio": {"found": true, "view": "models", "name": "Models and settings", "why": "the ask names 'models'"},
+	 "steps": [{"label": "kosi_studio.kos: the ask is about Studio's Models", "ms": 12, "graph": "Studio"}]}`
+	if err := jsonUnmarshal([]byte(raw), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Plan == nil || a.Plan.Tools[0] != "Studio" || !a.Plan.On[0] || a.Studio.View != "models" || a.Steps[0].Ms != 12 {
+		t.Fatalf("%+v", a)
+	}
+	if got := strings.Join(a.said(), "|"); got != "Opened Models and settings (the ask names 'models')" {
 		t.Fatal(got)
 	}
-	if l := (&answer{Error: "no"}).lines(); len(l) != 1 || !strings.Contains(l[0], "no") {
+	r := answer{Research: map[string]any{"error": "not connected"}}
+	if got := r.said(); len(got) != 1 || !strings.Contains(got[0], "did not run") {
+		t.Fatal(got)
+	}
+	if l := (&answer{Error: "no"}).said(); len(l) != 1 || !strings.Contains(l[0], "no") {
 		t.Fatal(l)
+	}
+}
+
+func TestCapsPart(t *testing.T) {
+	p := capsPart(&caps{Text: "What Kosika can do (1 of 2 connected):\n- [on] Designs: draws SVG pictures\n- [not connected] Research: needs kosika-agents", OnCount: 1, Total: 2})
+	if len(p.Items) != 2 || p.Items[0].State != "on" || p.Items[1].State != "off" || p.Items[1].Title != "Research" || p.Told != "1 of 2 connected" {
+		t.Fatalf("%+v", p)
+	}
+}
+
+func TestPartNamesMatchStudio(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "kosika", "kosi_parts.py"))
+	if err != nil {
+		t.Skip("kosi_parts.py not beside this checkout")
+	}
+	for _, p := range partNames {
+		if !strings.Contains(string(src), `("`+p.View+`", `) {
+			t.Errorf("Studio has no part %q", p.View)
+		}
 	}
 }
 
@@ -112,6 +143,72 @@ func TestRealBody(t *testing.T) {
 	if len(f.Faces) != 162 {
 		t.Fatalf("drew %d walls, want 162", len(f.Faces))
 	}
+
+	// the sky, from kosi_cosmos.kos with the same engine
+	c, err := cosmosFromEngine(engine, filepath.Join("..", "..", "kosika", "app_assets", "kosi_cosmos.kos"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Stars) != 2400 || len(c.Web) == 0 || len(c.Galaxies) == 0 {
+		t.Fatalf("stars %d web %d galaxies %d", len(c.Stars), len(c.Web), len(c.Galaxies))
+	}
+	v := view{Time: 2, W: 1100, H: 760, CenterY: 0.42}
+	sky := buildSky(c, v)
+	// about a sixth of the dome faces the camera
+	if n := len(sky.Stars); n < 150 || n > 1200 {
+		t.Fatalf("%d stars on screen", n)
+	}
+	for _, st := range sky.Stars {
+		if st.Streak != st.P {
+			t.Fatal("a star streaks while Kosi is not flying")
+		}
+	}
+	if ship := buildShip(c, v); len(ship.Ring) != 0 {
+		t.Fatal("a ring shows while Kosi is not a ship")
+	}
+	v.Ship, v.Travel = 1, 0.3
+	ship := buildShip(c, v)
+	if len(ship.Ring) == 0 || len(ship.Trail) == 0 || len(ship.Band) == 0 {
+		t.Fatalf("ship ring %d trail %d band %d", len(ship.Ring), len(ship.Trail), len(ship.Band))
+	}
+	streaks := 0
+	for _, st := range buildSky(c, v).Stars {
+		if st.Streak != st.P {
+			streaks++
+		}
+	}
+	if streaks == 0 {
+		t.Fatal("no star streaks while Kosi flies")
+	}
+}
+
+func TestCosmosCheck(t *testing.T) {
+	c := &cosmos{Stars: [][]float64{{0, 0, -1, 0, 1, 1, 0, 0}}, Web: [][]float64{{0, 0, -1, 0}}}
+	if c.check() == "" {
+		t.Fatal("a web point with 4 numbers passed")
+	}
+	c.Web = nil
+	if p := c.check(); p != "" {
+		t.Fatal(p)
+	}
+}
+
+func TestFormsFromWords(t *testing.T) {
+	w := &Window{body: &body{Shapes: []gshape{{Name: "sphere"}, {Name: "torus"}}}}
+	for _, q := range []string{"become a ship", "Fly!", "ship"} {
+		w.shipOn = false
+		if !w.formFromWords(q) || !w.shipOn {
+			t.Fatalf("%q did not make the ship", q)
+		}
+	}
+	if !w.formFromWords("turn into a torus") || w.shipOn || w.to != 1 {
+		t.Fatal("torus")
+	}
+	for _, q := range []string{"open my models", "what is a ship", "draw a torus"} {
+		if w.formFromWords(q) {
+			t.Fatalf("%q was taken as a form", q)
+		}
+	}
 }
 
 func BenchmarkBuild(b *testing.B) {
@@ -125,5 +222,38 @@ func BenchmarkBuild(b *testing.B) {
 	}
 	for i := 0; i < b.N; i++ {
 		build(&bd, view{Time: float64(i) / 60, To: 3, Morph: 0.5, W: 1920, H: 1080, CenterY: 0.42})
+	}
+}
+
+func TestSVGReadsDesigns(t *testing.T) {
+	d, err := parseSVG(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 440'><defs><clipPath id='c'><rect width='1' height='1'/></clipPath></defs><rect width='440' height='440' fill='#050507'/><circle cx='220' cy='220' r='60' fill='none' stroke='#f1eee6' stroke-width='1.0' opacity='0.7'/><line x1='0' y1='0' x2='10' y2='10' stroke='#fff'/><polyline points='1,2 3,4 5,6' fill='none' stroke='#f1eee6'/><path d='M 60,100 L 80,100 L 80,120' fill='none' stroke='#f1eee6'/><text x='84' y='245' fill='#f5b13d' font-size='17'>KOSIKA</text></svg>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.shapes) != 6 {
+		t.Fatalf("read %d shapes, want 6 (the clip path's rect left out)", len(d.shapes))
+	}
+	if d.shapes[1].fill.A != 0 || d.shapes[1].stroke.A != 178 {
+		t.Fatalf("circle paints %+v", d.shapes[1])
+	}
+	if len(d.shapes[4].pts) != 3 || d.shapes[4].pts[2].Y != 120 {
+		t.Fatalf("path %+v", d.shapes[4].pts)
+	}
+	if d.shapes[5].text != "KOSIKA" || d.shapes[5].fill.R != 0xf5 {
+		t.Fatalf("text %+v", d.shapes[5])
+	}
+}
+
+func TestCameraGoesInside(t *testing.T) {
+	if c := (view{Zoom: 1}).camera(); c < 1.3 {
+		t.Fatalf("a full dive stays outside, camera %.2f", c)
+	}
+	if c := (view{Zoom: insideZoom}).camera(); c >= 1 {
+		t.Fatalf("thinking zoom does not pass the membrane, camera %.2f", c)
+	}
+	b := &body{Shapes: []gshape{{Name: "sphere", Cells: []gcell{{C: []float64{0, 0, -1}, Ring: [][]float64{{0.1, 0, -1}, {0, 0.1, -1}, {-0.1, 0, -1}}}}}}, NucVerts: [][]float64{{1, 0, 0}, {-1, 0, 0}}, NucEdges: [][]float64{{0, 1}}}
+	f := build(b, view{Zoom: insideZoom, W: 1000, H: 800, CenterY: 0.5})
+	if f.Inside < 0.99 || f.Core <= 0 || f.Core > f.Radius*0.2 {
+		t.Fatalf("inside %.2f core %.0f radius %.0f", f.Inside, f.Core, f.Radius)
 	}
 }

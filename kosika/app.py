@@ -2604,6 +2604,20 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     if not isinstance(text, str) or not isinstance(tool, str) or not text.strip():
                         raise AppError("Send the ask and the tool it belongs to as text")
                     self._json(200, kosi_door.teach(text, tool))
+                elif method == "GET" and url.path == "/api/kosi/part":
+                    # One part of Studio (Coders, Agents, Models...) as Kosi
+                    # shows it in its own window: the old pages are not opened.
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.part(app, (query.get("view") or [""])[0]))
+                elif method == "GET" and url.path == "/api/kosi/parts":
+                    from . import kosi_parts
+
+                    self._json(200, {"parts": kosi_parts.parts()})
+                elif method == "GET" and url.path == "/api/kosi/cosmos":
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.cosmos())
                 elif method == "GET" and url.path == "/api/kosi/body":
                     self._json(200, kosi_door.body())
                 elif method == "GET" and url.path == "/api/kosi/wasm":

@@ -32,6 +32,8 @@ import (
 
 	webview2 "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
+
+	"kosika/desktop/kosi"
 )
 
 const title = "Kosika Studio"
@@ -267,6 +269,54 @@ func main() {
 	fmt.Fprintf(logFile, "Kosika Studio %s, installed in %s\n", installedVersion(dir).short(), dir)
 
 	set := loadSettings()
+	srv := &server{}
+	up := &updater{dir: dir, data: data, log: logFile, settings: &set, srv: srv}
+	// An update that could not be put in place last time is put in place
+	// now, before anything runs from app\.
+	up.finishPending()
+
+	if len(os.Args) > 1 && os.Args[1] == "--web" {
+		runWeb(dir, data, set, srv, up, logFile)
+		return
+	}
+
+	// Kosi is Studio's window. Its body is built by Kosika's engine beside
+	// this program while Studio's server starts.
+	w := kosi.New(kosi.Options{
+		Title:  title,
+		Width:  1280,
+		Height: 860,
+		Engine: filepath.Join(dir, "engine", "kosika-native.exe"),
+		Orb:    filepath.Join(dir, "app", "examples", "front_door", "kosi_orb.kos"),
+	})
+	native := &nativeShell{w: w, up: up}
+	up.ui = native
+	native.Waiting("Starting Kosika Studio…", "")
+
+	go up.check()
+	go func() {
+		url, err := srv.start(dir, set, logFile)
+		if err != nil {
+			fmt.Fprintln(logFile, "start:", err)
+			native.Waiting("Kosika Studio could not start: "+err.Error(), "The details are in "+filepath.Join(data, "studio.log"))
+			return
+		}
+		fmt.Fprintln(logFile, "Studio is at", strings.SplitN(url, "?", 2)[0])
+		native.Ready(url)
+	}()
+	go func() {
+		if err := w.Run(); err != nil {
+			fmt.Fprintln(logFile, "window:", err)
+		}
+		srv.stop()
+		os.Exit(0)
+	}()
+	kosi.Main()
+}
+
+// runWeb is the old WebView2 window, kept behind --web as a way back to
+// Studio's pages while the native Kosi window is new.
+func runWeb(dir, data string, set settings, srv *server, up *updater, logFile *os.File) {
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus: true,
 		DataPath:  filepath.Join(data, "window"),
@@ -279,37 +329,24 @@ func main() {
 		},
 	})
 	if w == nil {
-		messageBox("Kosika Studio needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally have.\n\nInstall it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and open Kosika Studio again.")
+		messageBox("Kosika Studio --web needs the Microsoft Edge WebView2 Runtime. Open Kosika Studio without --web to use Kosi.")
 		os.Exit(1)
 	}
 	defer w.Destroy()
 	w.SetSize(960, 640, webview2.HintMin)
 	w.SetSize(1280, 860, webview2.HintNone)
-	w.SetHtml(waitingPage("Starting Kosika Studio…"))
-
-	srv := &server{}
-	up := &updater{dir: dir, data: data, log: logFile, settings: &set}
-	// An update that could not be put in place last time is put in place
-	// now, before anything runs from app\.
-	up.finishPending()
-	up.bind(w, srv)
-	w.Init(updateBarScript)
-
-	go up.check()
+	web := &webShell{w: w}
+	up.ui = web
+	web.Waiting("Starting Kosika Studio…", "")
 	go func() {
 		url, err := srv.start(dir, set, logFile)
 		if err != nil {
 			fmt.Fprintln(logFile, "start:", err)
-			w.Dispatch(func() {
-				w.SetHtml(waitingPage("Kosika Studio could not start: " + htmlEscape(err.Error()) +
-					"<br><small>The details are in " + htmlEscape(filepath.Join(data, "studio.log")) + "</small>"))
-			})
+			web.Waiting("Kosika Studio could not start: "+err.Error(), "The details are in "+filepath.Join(data, "studio.log"))
 			return
 		}
-		fmt.Fprintln(logFile, "Studio is at", strings.SplitN(url, "?", 2)[0])
-		w.Dispatch(func() { w.Navigate(url) })
+		web.Ready(url)
 	}()
-
 	w.Run()
 	srv.stop()
 }
