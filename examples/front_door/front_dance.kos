@@ -1,0 +1,77 @@
+// The Kosi dance: the cell itself performs.
+//
+// Not a human figure - Kosi's own body does the dancing: it morphs through its
+// seven Kosika-computed shapes, a wave of amber cells travels round the
+// membrane, and the spin rises and falls with the beat. Kosika (this file)
+// computes the whole choreography: the shape order, the beat count, the wave
+// position and width per beat (advancing by the golden ratio so the wave never
+// repeats its path), the spin per beat and the easing curve per change. The
+// page only eases between Kosika's numbers and paints them.
+
+record DanceAsk { text: Text }
+record DanceOut { beats: Number shapes: Text[] fire_pos: Number[] fire_width: Number[] spin: Number[] ease: Text[] seconds: Number }
+
+export [DanceAsk, DanceOut, fd_dance]
+
+fn fd_fractd(x: Number) -> Number { return x - x.floor() }
+
+fn fd_shapes() -> Text[] { return ["sphere", "sphere", "amoeba", "amoeba", "virus", "virus", "torus", "torus", "cube", "cube", "twist", "twist", "seed", "seed", "sphere", "sphere"] }
+
+fn fd_eases() -> Text[] { return ["inout", "back", "snap", "out"] }
+
+fn fd_dance(text: Text) -> DanceOut {
+  let shapes = fd_shapes()
+  var fire_pos: Number[] = []
+  var fire_width: Number[] = []
+  var spin: Number[] = []
+  var ease: Text[] = []
+  for b in 0 until shapes.length() {
+    fire_pos = fire_pos.append(fd_fractd(0.382 * b))
+    fire_width = fire_width.append(0.10 + 0.06 * (b * 47).sin().abs())
+    let dir = if b - (b / 2) * 2 == 0 { 1.0 } else { -1.0 }
+    spin = spin.append(dir * (0.5 + 0.5 * (b * 31).sin().abs()))
+    ease = ease.append(fd_eases()[b - ((b / 4).floor()) * 4])
+  }
+  return {beats: shapes.length(), shapes: shapes, fire_pos: fire_pos, fire_width: fire_width, spin: spin, ease: ease, seconds: 1.6}
+}
+
+workflow kosi_dance(d: DanceAsk) -> DanceOut {
+  out = fd_dance(d.text)
+}
+
+// --------------------------------------------------------------- tests
+
+test "the dance has sixteen beats and ends where it began" {
+  d = fd_dance("dance")
+  expect d.beats == 16 and d.shapes[0] == "sphere" and d.shapes[15] == "sphere"
+}
+
+test "the fire wave advances by the golden ratio" {
+  d = fd_dance("dance")
+  expect (d.fire_pos[1] - d.fire_pos[0] - 0.382).abs() < 0.001
+}
+
+fn fd_on_membrane(d: DanceOut) -> Bool {
+  var ok = true
+  for b in 0 until d.beats { if d.fire_pos[b] < 0.0 or d.fire_pos[b] >= 1.0 { ok = false } }
+  return ok
+}
+
+fn fd_real_shapes(d: DanceOut) -> Bool {
+  let known = ["sphere", "amoeba", "virus", "torus", "cube", "twist", "seed"]
+  var ok = true
+  for b in 0 until d.beats { if not known.contains(d.shapes[b]) { ok = false } }
+  return ok
+}
+
+test "every wave position stays on the membrane" {
+  expect fd_on_membrane(fd_dance("dance"))
+}
+
+test "every beat names a real shape" {
+  expect fd_real_shapes(fd_dance("dance"))
+}
+
+test "the dance is deterministic" {
+  expect fd_dance("go").fire_pos == fd_dance("go").fire_pos and fd_dance("go").spin == fd_dance("go").spin
+}

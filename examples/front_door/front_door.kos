@@ -12,9 +12,16 @@ import "std/brain.kos"
 record FrontAsk { text: Text }
 record FrontRoute { tool: Text by: Text why: Text lesson: Text designs: Number research: Number code: Number }
 
-fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow", "glass", "glassmorphism", "frosted", "card"] }
+fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow", "glass", "glassmorphism", "frosted", "card", "god", "goddess", "deity", "divine", "temple", "sacred", "halo", "myth", "mountain", "forest", "river", "lake", "valley", "landscape", "scenery", "waterfall", "pine"] }
 fn fd_research() -> Text[] { return ["research", "paper", "find out", "explain", "who ", "why ", "history", "compare", "summar", "source", "stud", "evidence", "learn about", "how does", "how do ", "what is", "what are", "difference between", "cause", "theory", "facts about", "tell me about", "when did"] }
 fn fd_code() -> Text[] { return ["code", "function", "program", "script", "bug", "fix", "python", "sort", "algorithm", "implement", "unit test", "compile", "error", "regex", "api", "class ", "loop", "refactor", "json", "parse", "database", "sql", "debug", "javascript"] }
+
+fn fd_perform() -> Text[] { return ["dance", "dancing", "perform", "animate", "animation", "film", "movie", "reel", "walk cycle", "choreograph", "stretch", "stretching", "yoga", "asana", "vinyasa", "raise", "walk"] }
+
+fn fd_about_kosika(low: Text) -> Bool {
+  if not low.contains(" kosika") { return false }
+  return low.contains("what") or low.contains("how") or low.contains("who") or low.contains("develop") or low.contains("improve") or low.contains("made") or low.contains("built") or low.contains("work")
+}
 
 fn fd_score(t: Text, vocab: Text[]) -> Number { return (for v in vocab where t.contains(v) { v }).length() }
 
@@ -28,9 +35,11 @@ fn fd_pick(t: Text, found: BrainFound) -> FrontRoute {
     let n = lessons[0]
     return {tool: n.text, by: "Brain lesson", why: "The Brain kept a lesson for a request like this: " + n.topic, lesson: n.topic, designs: d, research: r, code: c}
   }
-  if low.contains("what can you") or low.contains("capabilit") or low.contains(" abilit") or low.contains("your tools") or low.contains("what tools") or low.contains("who are you") {
+  if low.contains("what can you") or low.contains("what can i do") or low.contains("capabilit") or low.contains(" abilit") or low.contains("your tools") or low.contains("what tools") or low.contains("who are you") or fd_about_kosika(low) {
     return {tool: "Capabilities", by: "word rules", why: "a question about Kosika itself", lesson: "", designs: d, research: r, code: c}
   }
+  let p = fd_score(low, fd_perform())
+  if p > 0 and p >= d and p >= r and p >= c { return {tool: "Performer", by: "word rules", why: f"{p} performance words against {d} design, {r} research and {c} code", lesson: "", designs: d, research: r, code: c} }
   if d > r and d > c { return {tool: "Designs", by: "word rules", why: f"{d} design words against {r} research and {c} code", lesson: "", designs: d, research: r, code: c} }
   if c > d and c >= r { return {tool: "Code helper", by: "word rules", why: f"{c} code words against {d} design and {r} research", lesson: "", designs: d, research: r, code: c} }
   if r > 0 and r >= d { return {tool: "Research", by: "word rules", why: f"{r} research words against {d} design and {c} code", lesson: "", designs: d, research: r, code: c} }
@@ -69,7 +78,9 @@ fn fd_route_clause(clause: Text, found: BrainFound) -> Text {
   let c = fd_score(low, fd_code())
   let lessons = for n in found.notes where n.kind == "lesson" { n }
   if not lessons.is_empty() { return lessons[0].text }
-  if low.contains("what can you") or low.contains("capabilit") or low.contains(" abilit") or low.contains("your tools") or low.contains("what tools") or low.contains("who are you") { return "Capabilities" }
+  if low.contains("what can you") or low.contains("what can i do") or low.contains("capabilit") or low.contains(" abilit") or low.contains("your tools") or low.contains("what tools") or low.contains("who are you") or fd_about_kosika(low) { return "Capabilities" }
+  let p = fd_score(low, fd_perform())
+  if p > 0 and p >= d and p >= r and p >= c { return "Performer" }
   if d > r and d > c { return "Designs" }
   if c > d and c >= r { return "Code helper" }
   return "Research"
@@ -113,7 +124,15 @@ test "a bug goes to Code helper" { expect fd_pick("fix this python function, it 
 test "a why question goes to Research" { expect fd_pick("why is the sky blue", {notes: [], by: "words"}).tool == "Research" }
 test "no sign goes to Research by default" { expect fd_pick("hello there", {notes: [], by: "words"}).by == "default" }
 test "what can you do goes to Capabilities" { expect fd_pick("what can you do", {notes: [], by: "words"}).tool == "Capabilities" }
+test "make kosi dance goes to the Performer" { expect fd_pick("make kosi dance", {notes: [], by: "words"}).tool == "Performer" }
+test "an animation ask goes to the Performer" { expect fd_pick("animate my logo", {notes: [], by: "words"}).tool == "Performer" }
+test "a dancing poster still draws" { expect fd_pick("draw a poster", {notes: [], by: "words"}).tool == "Designs" }
+test "the plan routes a dance clause to the Performer" { expect fd_plan("make kosi dance", {notes: [], by: "words"}).tools == ["Performer"] }
 test "a two-part ask plans two tools" { expect fd_plan("draw a poster then explain the sky", {notes: [], by: "words"}).tools == ["Designs", "Research"] }
 test "same tool twice plans once" { expect fd_plan("draw a poster then draw a logo", {notes: [], by: "words"}).steps.length() == 1 }
 test "every planned tool is connected" { expect fd_plan("fix my python then draw it", {notes: [], by: "words"}).on == [true, true] }
 test "a lesson beats the word rules" { expect fd_pick("draw a cat", {notes: [{kind: "lesson", topic: "draw a cat", words: "draw cat", text: "Research", source: "", score: 1, times: 1}], by: "words"}).tool == "Research" }
+
+test "asking what can I do goes to Capabilities" { expect fd_pick("what can I do for today, what can you help me with", {notes: [], by: "words"}).tool == "Capabilities" }
+test "developing Kosika goes to Capabilities" { expect fd_pick("how can we develop kosika", {notes: [], by: "words"}).tool == "Capabilities" }
+test "a kosika drawing still goes to Designs" { expect fd_pick("draw the kosika orb as a poster", {notes: [], by: "words"}).tool == "Designs" }

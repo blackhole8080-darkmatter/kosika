@@ -1,0 +1,771 @@
+// Kosika Bio 3D micro scale: a human cell, a membrane, DNA and a water molecule (std/bio3d_micro.kos)
+//
+// The same recipe as the other bio3d modules: one table of measurements (each
+// with a word on where it comes from), meshes built from the table, facts
+// measured on the built meshes, a checker that says in plain sentences what is
+// wrong, and a labelled sheet. Here every length is in NANOMETRES, and every
+// view has its own zoom so the shapes show: the cell fills one picture, a
+// mitochondrion cut open another, a patch of membrane (5 nm wide) another, a
+// stretch of DNA (14 nm) and a single water molecule (0.4 nm) each their own.
+// A scale ladder at the end puts the body, the cell, the membrane, DNA and water
+// on one log scale so you can see how far each zoom goes.
+//
+// Built: an animal cell (membrane, nucleus with nucleolus, five mitochondria one
+// of them with inner membrane and cristae, rough ER sheets, a Golgi stack,
+// lysosomes); a patch of lipid bilayer (72 lipids: heads and tails); 40 base
+// pairs of B-DNA (two backbones and the base pair rungs); one water molecule as
+// space-filling spheres. Not built: ribosomes, proteins in the membrane,
+// microtubules, the nuclear pores, single atoms inside the molecules, any
+// motion. Atoms are van der Waals spheres, the molecule drawings are not
+// quantum maps. The cell is one cell drawn as an ellipsoid, not a particular type.
+// Membranes in the cell views are single surfaces (a real one is 4 nm thick, see the
+// membrane patch). Organelle thicknesses such as the Golgi plates are exaggerated.
+// This module imports none of the other bio3d modules and shares no names with them:
+// every name starts with bm_ or Bm. Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BmSpec, BmPart, BmBody, BmFact, BmView, bm_table, bm_body, bm_facts, bm_problems, bm_svg, bm_sheet, bm_page, bm_part_names, bm_clamp, bm_span]
+record BmPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BmFact { what: Text expected: Number measured: Number tolerance: Number }
+record BmBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BmPoly { depth: Number svg: Text }
+record BmView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BmSpec { name: Text value: Number unit: Text source: Text }
+record BmBody { parts: BmPart[] }
+record BmLab { text: Text ax: Number ay: Number }
+record BmRung { size: Number exp: Number name: Text note: Text }
+
+fn bm_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+fn bm_v(t: BmSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bm_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bm_box(m: D3Mesh) -> BmBox {
+  var b: BmBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bm_find(arm: BmBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+fn bm_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+fn bm_fact_problems(facts: BmFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bm_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bm_box(inner)
+  let b = bm_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+fn bm_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BmPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+fn bm_cx(m: D3Mesh) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.x < lo { lo = v.x }
+    if v.x > hi { hi = v.x }
+  }
+  return (lo + hi) / 2
+}
+
+fn bm_polys(p: BmPart, v: BmView, k: Number[]) -> BmPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bm_rgb(p)
+  let cuttable = true
+  let m = p.mesh
+  let pts: D3Point[] = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and (wx < v.cut)
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{10 * a.x - (10 * a.x) % 1},{10 * a.y - (10 * a.y) % 1} {10 * b.x - (10 * b.x) % 1},{10 * b.y - (10 * b.y) % 1} {10 * c.x - (10 * c.x) % 1},{10 * c.y - (10 * c.y) % 1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\"5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+fn bm_anchor(arm: BmBody, name: Text, v: BmView, k: Number[]) -> BmLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bm_labels(arm: BmBody, v: BmView, k: Number[]) -> Text {
+  var left: BmLab[] = []
+  var right: BmLab[] = []
+  for nm in v.labels {
+    let l = bm_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+fn bm_svg(arm: BmBody, v: BmView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BmPoly[] = []
+  for p in arm.parts {
+    if bm_shown(p, v) { polys = polys.concat(bm_polys(p, v, k)) }
+  }
+  let body = (for q in polys.sort_by("depth") { q.svg }).join("")
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text><g transform=\"scale(0.1)\">{body}</g>{bm_labels(arm, v, k)}</svg>"
+}
+
+fn bm_ok(f: BmFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+fn bm_close(v0: D3Point[], ns: Number, nj: Number) -> D3Mesh {
+  var sx0 = 0
+  var sy0 = 0
+  var sz0 = 0
+  var sx1 = 0
+  var sy1 = 0
+  var sz1 = 0
+  let last = (ns - 1) * nj
+  for j in 0 until nj {
+    sx0 = sx0 + v0[j].x
+    sy0 = sy0 + v0[j].y
+    sz0 = sz0 + v0[j].z
+    sx1 = sx1 + v0[last + j].x
+    sy1 = sy1 + v0[last + j].y
+    sz1 = sz1 + v0[last + j].z
+  }
+  let top = ns * nj
+  let vs = v0.append({x: sx0 / nj, y: sy0 / nj, z: sz0 / nj}).append({x: sx1 / nj, y: sy1 / nj, z: sz1 / nj})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bm_spline(ctrl: D3Point[], per: Number) -> D3Point[] {
+  let n = ctrl.length()
+  var out: D3Point[] = []
+  for i in 0 until n - 1 {
+    var ia = i - 1
+    if i == 0 { ia = 0 }
+    var id = i + 2
+    if i + 2 > n - 1 { id = n - 1 }
+    let p0 = ctrl[ia]
+    let p1 = ctrl[i]
+    let p2 = ctrl[i + 1]
+    let p3 = ctrl[id]
+    out = out.concat(for m in 0 until per {
+      let t = m / per
+      let t2 = t * t
+      let t3 = t2 * t
+      {x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
+       y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3),
+       z: 0.5 * (2 * p1.z + (p2.z - p0.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (3 * p1.z - p0.z - 3 * p2.z + p3.z) * t3)}
+    })
+  }
+  return out.append(ctrl[n - 1])
+}
+
+fn bm_radii(rs: Number[], per: Number) -> Number[] {
+  let n = rs.length()
+  var out: Number[] = []
+  for i in 0 until n - 1 {
+    out = out.concat(for m in 0 until per { rs[i] + (rs[i + 1] - rs[i]) * m / per })
+  }
+  return out.append(rs[n - 1])
+}
+
+fn bm_pipe(pts: D3Point[], rs: Number[]) -> D3Mesh {
+  let nj = 10
+  let n = pts.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until n {
+    var ia = k - 1
+    if k == 0 { ia = 0 }
+    var ib = k + 1
+    if k == n - 1 { ib = n - 1 }
+    let a = pts[ia]
+    let b = pts[ib]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let dz = b.z - a.z
+    let l = (dx * dx + dy * dy + dz * dz + 0.000001).sqrt()
+    let tx = dx / l
+    let ty = dy / l
+    let tz = dz / l
+    let m0 = (tx * tx + ty * ty).sqrt()
+    let m = if m0 < 0.05 { 0.05 } else { m0 }
+    let nx = ty / m
+    let ny = 0 - tx / m
+    let bx = tz * tx / m
+    let by = tz * ty / m
+    let bz = 0 - m
+    let p = pts[k]
+    let r = rs[k]
+    vs = vs.concat(for j in 0 until nj { {x: p.x + r * (cs[j] * nx + sn[j] * bx), y: p.y + r * (cs[j] * ny + sn[j] * by), z: p.z + r * sn[j] * bz} })
+  }
+  return bm_close(vs, n, nj)
+}
+
+fn bm_blob(c: D3Point, rx: Number, ry: Number, rz: Number, lx: Number, lz: Number, prof: Number[], fold: Number) -> D3Mesh {
+  let nj = 20
+  let ns = 13
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  let fw = for j in 0 until nj { (1800 * j / nj + 20).sin() }
+  let fk = for k in 0 until ns { (47 * k + 10).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let u = -0.95 + 1.9 * k / (ns - 1)
+    let q = (1 - u * u).sqrt() * prof[k]
+    let y = c.y + ry * u
+    let cx = c.x + lx * u
+    let cz = c.z + lz * u
+    vs = vs.concat(for j in 0 until nj {
+      let f = q * (1 + fold * fw[j] * fk[k])
+      {x: cx + rx * f * cs[j], y: y, z: cz + rz * f * sn[j]}
+    })
+  }
+  return bm_close(vs, ns, nj)
+}
+
+fn bm_flat() -> Number[] { return [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }
+
+fn bm_path_len(pts: D3Point[]) -> Number {
+  var s = 0
+  for k in 1 until pts.length() {
+    let a = pts[k - 1]
+    let b = pts[k]
+    s = s + ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z)).sqrt()
+  }
+  return s
+}
+
+// ---- Colours and which parts a view shows -------------------------------------
+fn bm_rgb(p: BmPart) -> Number[] {
+  let g = p.group
+  if g == "membrane" { return [232, 176, 164] }
+  if g == "nucleus" { return [150, 122, 204] }
+  if g == "nucleolus" { return [92, 62, 144] }
+  if g == "mito" { return [230, 130, 60] }
+  if g == "mito_in" { return [240, 172, 104] }
+  if g == "crista" { return [250, 204, 124] }
+  if g == "er" { return [110, 170, 204] }
+  if g == "golgi" { return [228, 200, 70] }
+  if g == "lyso" { return [90, 182, 112] }
+  if g == "heads" { return [240, 182, 60] }
+  if g == "tails" { return [250, 236, 190] }
+  if g == "strand_a" { return [70, 110, 212] }
+  if g == "strand_b" { return [232, 112, 70] }
+  if g == "rung" { return [100, 192, 112] }
+  if g == "water_o" { return [222, 52, 52] }
+  if g == "water_h" { return [236, 236, 236] }
+  return [204, 142, 110]
+}
+
+fn bm_shown(p: BmPart, v: BmView) -> Bool {
+  for l in v.layers { if l == p.layer { return true } }
+  return false
+}
+
+// ---- Shapes -----------------------------------------------------------------------
+fn bm_const(n: Number, r: Number) -> Number[] { return for k in 0 until n { r } }
+
+fn bm_ball_t(r: Number, nj: Number, ns: Number) -> D3Mesh {
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let u = -0.985 + 1.97 * k / (ns - 1)
+    let q = (1 - u * u).sqrt() * r
+    vs = vs.concat(for j in 0 until nj { {x: q * cs[j], y: r * u, z: q * sn[j]} })
+  }
+  return bm_close(vs, ns, nj)
+}
+
+fn bm_place(m: D3Mesh, x: Number, y: Number, z: Number) -> D3Mesh {
+  return {vertices: for q in m.vertices { {x: q.x + x, y: q.y + y, z: q.z + z} }, faces: m.faces}
+}
+
+fn bm_merge(ms: D3Mesh[]) -> D3Mesh {
+  var vs: D3Point[] = []
+  var fs: D3Face[] = []
+  for m in ms {
+    let o = vs.length()
+    vs = vs.concat(m.vertices)
+    fs = fs.concat(for f in m.faces { {a: f.a + o, b: f.b + o, c: f.c + o, hue: 0} })
+  }
+  return {vertices: vs, faces: fs}
+}
+
+fn bm_mid(m: D3Mesh) -> D3Point {
+  var sx = 0
+  var sy = 0
+  var sz = 0
+  for v in m.vertices {
+    sx = sx + v.x
+    sy = sy + v.y
+    sz = sz + v.z
+  }
+  let n = m.vertices.length()
+  return {x: sx / n, y: sy / n, z: sz / n}
+}
+
+fn bm_dist(a: D3Point, b: D3Point) -> Number {
+  return ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)).sqrt()
+}
+
+fn bm_capsule(c: D3Point, a: D3Point, bend: D3Point, r: Number) -> D3Mesh {
+  let ctrl = for t in [-1, -0.3333, 0.3333, 1] { {x: c.x + a.x * t + bend.x * (1 - t * t), y: c.y + a.y * t + bend.y * (1 - t * t), z: c.z + a.z * t + bend.z * (1 - t * t)} }
+  return bm_pipe(bm_spline(ctrl, 4), bm_radii([r * 0.6, r, r, r * 0.6], 4))
+}
+
+fn bm_blobc(x: Number, y: Number, z: Number, rx: Number, ry: Number, rz: Number) -> D3Mesh {
+  return bm_blob({x: x, y: y, z: z}, rx, ry, rz, 0, 0, bm_flat(), 0.01)
+}
+
+// ---- Molecules -------------------------------------------------------------------
+fn bm_lip_heads(sign: Number) -> D3Mesh {
+  let t = bm_ball_t(0.38, 10, 7)
+  let jx = for i in 0 until 36 { 0.07 * (i * 137 + 40).sin() }
+  let jz = for i in 0 until 36 { 0.07 * (i * 211 + 10).sin() }
+  var ms: D3Mesh[] = []
+  for i in 0 until 36 {
+    let gx = i % 6
+    let gz = (i - gx) / 6
+    ms = ms.append(bm_place(t, 60000 + (gx - 2.5) * 0.85 + jx[i], sign * 1.62, (gz - 2.5) * 0.85 + jz[i]))
+  }
+  return bm_merge(ms)
+}
+
+fn bm_lip_tails(sign: Number) -> D3Mesh {
+  let t = bm_pipe([{x: 0, y: 0, z: 0}, {x: 0, y: 0 - sign * 1.55, z: 0}], [0.1, 0.1])
+  let jx = for i in 0 until 36 { 0.07 * (i * 137 + 40).sin() }
+  let jz = for i in 0 until 36 { 0.07 * (i * 211 + 10).sin() }
+  var ms: D3Mesh[] = []
+  for i in 0 until 36 {
+    let gx = i % 6
+    let gz = (i - gx) / 6
+    let x = 60000 + (gx - 2.5) * 0.85 + jx[i]
+    let z = (gz - 2.5) * 0.85 + jz[i]
+    ms = ms.append(bm_place(t, x - 0.2, sign * 1.62, z))
+    ms = ms.append(bm_place(t, x + 0.2, sign * 1.62, z))
+  }
+  return bm_merge(ms)
+}
+
+fn bm_dna_pts(phase: Number) -> D3Point[] {
+  return for i in 0 until 161 {
+    let t = i / 4
+    let a = 36 * t + phase
+    {x: 45000 + 0.985 * a.cos(), y: -6.8 + 0.34 * t, z: 0.985 * a.sin()}
+  }
+}
+
+fn bm_dna_rungs() -> D3Mesh {
+  let pa = bm_dna_pts(0)
+  let pb = bm_dna_pts(150)
+  var ms: D3Mesh[] = []
+  for k in 0 until 40 {
+    ms = ms.append(bm_pipe([pa[4 * k], pb[4 * k]], [0.12, 0.12]))
+  }
+  return bm_merge(ms)
+}
+
+fn bm_ring_y(m: D3Mesh, k: Number) -> Number {
+  var s = 0
+  for j in 0 until 10 { s = s + m.vertices[k * 10 + j].y }
+  return s / 10
+}
+
+// ---- The table ----------------------------------------------------------------------
+fn bm_table() -> BmSpec[] {
+  return [
+    {name: "cell_diameter", value: 15000, unit: "nm", source: "ncbi.nlm.nih.gov/sites/books/NBK26880 (Alberts): a typical animal cell is 10 to 20 micrometres across; 15 micrometres chosen"},
+    {name: "nucleus_diameter", value: 6000, unit: "nm", source: "design: a nucleus a few micrometres wide (see nigms.nih.gov/biobeat tour of organelles); not checked against a table"},
+    {name: "mito_width", value: 700, unit: "nm", source: "design: textbook range about 0.5 to 1 micrometre wide, not checked against a fetched source"},
+    {name: "mito_length", value: 2000, unit: "nm", source: "design: textbook range a few micrometres long, not checked against a fetched source"},
+    {name: "bilayer_thickness", value: 4, unit: "nm", source: "book.bionumbers.org/what-is-the-thickness-of-the-cell-membrane: bilayer about 4 nm, 3 nm of it water-hating tails, the rest polar heads"},
+    {name: "bilayer_core", value: 3, unit: "nm", source: "book.bionumbers.org/what-is-the-thickness-of-the-cell-membrane: 3 nm hydrophobic part"},
+    {name: "dna_diameter", value: 2.37, unit: "nm", source: "ncbi.nlm.nih.gov/books/NBK21134 table 1.1: B-DNA helical diameter 2.37 nm"},
+    {name: "dna_rise", value: 0.34, unit: "nm", source: "ncbi.nlm.nih.gov/books/NBK21134 table 1.1: rise per base pair 0.34 nm"},
+    {name: "dna_pitch", value: 3.4, unit: "nm", source: "ncbi.nlm.nih.gov/books/NBK21134 table 1.1: pitch (one full turn) 3.4 nm, 10 base pairs per turn"},
+    {name: "water_oh", value: 0.0958, unit: "nm", source: "lbam.pwr.edu.pl Lecture_2_Water and virtualdialog.de water page: O-H distance 95.8 pm"},
+    {name: "water_hh", value: 0.1514, unit: "nm", source: "derived from the O-H distance 95.8 pm and the H-O-H angle 104.5 degrees (same two sources)"},
+    {name: "oxygen_radius", value: 0.152, unit: "nm", source: "design: van der Waals radius of oxygen (Bondi value, quoted from memory, not fetched)"},
+    {name: "hydrogen_radius", value: 0.12, unit: "nm", source: "design: van der Waals radius of hydrogen (Bondi value, quoted from memory, not fetched)"}
+  ]
+}
+
+fn bm_ladder_rows() -> BmRung[] {
+  return [
+    {size: 1756000000, exp: 9.24, name: "the whole body", note: "1756 mm, the body module"},
+    {size: 15000, exp: 4.18, name: "an animal cell", note: "15 micrometres (10 to 20, Alberts)"},
+    {size: 6000, exp: 3.78, name: "its nucleus", note: "6 micrometres (design)"},
+    {size: 2000, exp: 3.3, name: "a mitochondrion, long way", note: "2 micrometres (design)"},
+    {size: 4, exp: 0.6, name: "a lipid bilayer, thickness", note: "4 nm (bionumbers)"},
+    {size: 2.37, exp: 0.37, name: "the DNA double helix, width", note: "2.37 nm (NCBI books)"},
+    {size: 0.304, exp: -0.52, name: "one oxygen atom, across", note: "0.304 nm (van der Waals, design)"}
+  ]
+}
+
+// ---- The whole set -----------------------------------------------------------------
+fn bm_body() -> BmBody {
+  let t = bm_table()
+  var parts: BmPart[] = []
+  parts = parts.append(bm_part("cell_membrane", "membrane", "shell", bm_blobc(0, 0, 0, bm_v(t, "cell_diameter") / 2, 6500, bm_v(t, "cell_diameter") / 2), "cell membrane"))
+  parts = parts.append(bm_part("nucleus", "nucleus", "cell", bm_blobc(-1000, 500, 0, bm_v(t, "nucleus_diameter") / 2, bm_v(t, "nucleus_diameter") / 2, bm_v(t, "nucleus_diameter") / 2), "nucleus"))
+  parts = parts.append(bm_part("nucleolus", "nucleolus", "cell", bm_blobc(-1500, 800, 1500, 700, 700, 700), "nucleolus"))
+  for i in 0 until 4 {
+    parts = parts.append(bm_part(f"er_{i + 1}", "er", "cell", bm_blobc(2600 + 200 * i, 500, 0, 40, 1800, 1500), "rough endoplasmic reticulum sheet"))
+  }
+  for i in 0 until 5 {
+    parts = parts.append(bm_part(f"golgi_{i + 1}", "golgi", "cell", bm_blobc(-3500, -3900 + 110 * i, -2500, 1000, 35, 700), "Golgi stack plate (thickness exaggerated)"))
+  }
+  let ly = [{x: 1500, y: -3000, z: -3500}, {x: 4500, y: 2500, z: -1500}, {x: -5500, y: 0, z: 0}, {x: 0, y: 4800, z: 1500}, {x: -2000, y: -1000, z: 5500}, {x: 3500, y: -4500, z: -2000}]
+  for i in 0 until 6 {
+    parts = parts.append(bm_part(f"lyso_{i + 1}", "lyso", "cell", bm_blobc(ly[i].x, ly[i].y, ly[i].z, 250, 250, 250), "lysosome"))
+  }
+  let w = bm_v(t, "mito_width") / 2
+  let hc: D3Point = {x: 4800, y: -2500, z: 2000}
+  parts = parts.append(bm_part("mito_1", "mito", "mito", bm_capsule(hc, {x: 0, y: bm_v(t, "mito_length") / 2, z: 0}, {x: 150, y: 0, z: 0}, w), "mitochondrion, outer membrane"))
+  parts = parts.append(bm_part("mito_1_inner", "mito_in", "mito", bm_capsule(hc, {x: 0, y: bm_v(t, "mito_length") / 2 * 0.92, z: 0}, {x: 150, y: 0, z: 0}, w * 0.88), "inner membrane"))
+  let cr = [170, 230, 250, 250, 230, 170]
+  for k in 0 until 6 {
+    parts = parts.append(bm_part(f"crista_{k + 1}", "crista", "mito", bm_blobc(hc.x + 150 * (1 - ((k - 2.5) / 3.3) * ((k - 2.5) / 3.3)), hc.y + (k - 2.5) * 300, hc.z, cr[k], 22, cr[k]), "crista (inner membrane fold)"))
+  }
+  parts = parts.append(bm_part("mito_2", "mito", "cell", bm_capsule({x: -4200, y: -2200, z: 2200}, {x: 500, y: 0, z: 700}, {x: 0, y: 150, z: 0}, 300), "mitochondrion"))
+  parts = parts.append(bm_part("mito_3", "mito", "cell", bm_capsule({x: 0, y: -4000, z: 3500}, {x: 900, y: 0, z: 0}, {x: 0, y: 0, z: 150}, 320), "mitochondrion"))
+  parts = parts.append(bm_part("mito_4", "mito", "cell", bm_capsule({x: 1500, y: 3800, z: -3000}, {x: 0, y: 500, z: 800}, {x: 150, y: 0, z: 0}, 340), "mitochondrion"))
+  parts = parts.append(bm_part("mito_5", "mito", "cell", bm_capsule({x: -4500, y: 2500, z: -3000}, {x: 700, y: 300, z: 600}, {x: 0, y: 0, z: 150}, 300), "mitochondrion"))
+  // a patch of lipid bilayer, 36 lipids a side
+  parts = parts.append(bm_part("heads_top", "heads", "bilayer", bm_lip_heads(1), "lipid heads, upper layer"))
+  parts = parts.append(bm_part("tails_top", "tails", "bilayer", bm_lip_tails(1), "lipid tails, upper layer"))
+  parts = parts.append(bm_part("heads_bot", "heads", "bilayer", bm_lip_heads(-1), "lipid heads, lower layer"))
+  parts = parts.append(bm_part("tails_bot", "tails", "bilayer", bm_lip_tails(-1), "lipid tails, lower layer"))
+  // 40 base pairs of DNA
+  parts = parts.append(bm_part("dna_a", "strand_a", "dna", bm_pipe(bm_dna_pts(0), bm_const(161, 0.2)), "sugar-phosphate backbone, strand 1"))
+  parts = parts.append(bm_part("dna_b", "strand_b", "dna", bm_pipe(bm_dna_pts(150), bm_const(161, 0.2)), "sugar-phosphate backbone, strand 2"))
+  parts = parts.append(bm_part("dna_rungs", "rung", "dna", bm_dna_rungs(), "base pairs (the rungs)"))
+  // one water molecule, space filling
+  let hx = bm_v(t, "water_oh") * (52.25).sin()
+  let hy = 0 - bm_v(t, "water_oh") * (52.25).cos()
+  let bo = bm_ball_t(bm_v(t, "oxygen_radius"), 28, 21)
+  let bh = bm_ball_t(bm_v(t, "hydrogen_radius"), 28, 21)
+  parts = parts.append(bm_part("water_o", "water_o", "water", bm_place(bo, 30000, 0, 0), "oxygen"))
+  parts = parts.append(bm_part("water_h1", "water_h", "water", bm_place(bh, 30000 + hx, hy, 0), "hydrogen"))
+  parts = parts.append(bm_part("water_h2", "water_h", "water", bm_place(bh, 30000 - hx, hy, 0), "hydrogen"))
+  return {parts: parts}
+}
+
+fn bm_part_names() -> Text[] {
+  return ["cell_membrane", "nucleus", "nucleolus", "er_1", "er_2", "er_3", "er_4", "golgi_1", "golgi_2", "golgi_3", "golgi_4", "golgi_5",
+    "lyso_1", "lyso_2", "lyso_3", "lyso_4", "lyso_5", "lyso_6", "mito_1", "mito_1_inner", "crista_1", "crista_2", "crista_3", "crista_4", "crista_5", "crista_6",
+    "mito_2", "mito_3", "mito_4", "mito_5", "heads_top", "tails_top", "heads_bot", "tails_bot", "dna_a", "dna_b", "dna_rungs", "water_o", "water_h1", "water_h2"]
+}
+
+fn bm_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BmFact {
+  let r = measured * 10000 + 0.5
+  return {what: what, expected: expected, measured: (r - r % 1) / 10000, tolerance: tolerance}
+}
+
+fn bm_two(a: D3Mesh, b: D3Mesh) -> D3Mesh { return bm_merge([a, b]) }
+
+fn bm_facts(arm: BmBody) -> BmFact[] {
+  let t = bm_table()
+  let bil = bm_merge([bm_find(arm, "heads_top"), bm_find(arm, "tails_top"), bm_find(arm, "heads_bot"), bm_find(arm, "tails_bot")])
+  let tails = bm_two(bm_find(arm, "tails_top"), bm_find(arm, "tails_bot"))
+  let dna = bm_two(bm_find(arm, "dna_a"), bm_find(arm, "dna_b"))
+  let a = bm_find(arm, "dna_a")
+  let o = bm_mid(bm_find(arm, "water_o"))
+  let h1 = bm_mid(bm_find(arm, "water_h1"))
+  let h2 = bm_mid(bm_find(arm, "water_h2"))
+  return [
+    bm_fact("cell diameter, side to side (nm)", bm_v(t, "cell_diameter"), bm_span(bm_find(arm, "cell_membrane"), 0), 5000),
+    bm_fact("nucleus diameter (nm, design value)", bm_v(t, "nucleus_diameter"), bm_span(bm_find(arm, "nucleus"), 0), 1000),
+    bm_fact("mitochondrion width (nm, design value)", bm_v(t, "mito_width"), bm_span(bm_find(arm, "mito_1"), 0), 250),
+    bm_fact("mitochondrion length (nm, design value)", bm_v(t, "mito_length"), bm_span(bm_find(arm, "mito_1"), 1), 400),
+    bm_fact("lipid bilayer thickness, outside of head to outside of head (nm)", bm_v(t, "bilayer_thickness"), bm_span(bil, 1), 0.3),
+    bm_fact("lipid tails, water-hating core (nm)", bm_v(t, "bilayer_core"), bm_span(tails, 1), 0.3),
+    bm_fact("DNA width, outside of one backbone to outside of the other (nm)", bm_v(t, "dna_diameter"), bm_span(dna, 0), 0.1),
+    bm_fact("DNA length of 40 base pairs at 0.34 nm each (nm)", 40 * bm_v(t, "dna_rise"), bm_span(a, 1), 0.8),
+    bm_fact("DNA pitch: one full turn, 40 slices of the backbone (nm)", bm_v(t, "dna_pitch"), bm_ring_y(a, 40) - bm_ring_y(a, 0), 0.1),
+    bm_fact("water O-H distance, from the centres of the spheres (nm)", bm_v(t, "water_oh"), bm_dist(o, h1), 0.003),
+    bm_fact("water H-H distance, which fixes the 104.5 degree angle (nm)", bm_v(t, "water_hh"), bm_dist(h1, h2), 0.003),
+    bm_fact("oxygen radius, half the width of its sphere (nm, design value)", bm_v(t, "oxygen_radius"), bm_span(bm_find(arm, "water_o"), 0) / 2, 0.01)
+  ]
+}
+
+fn bm_problems(arm: BmBody) -> Text[] {
+  var out: Text[] = []
+  for n in bm_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  let cell = bm_find(arm, "cell_membrane")
+  for n in ["nucleus", "mito_1", "mito_2", "mito_3", "mito_4", "mito_5", "er_4", "golgi_1", "lyso_5"] {
+    if bm_inside(bm_find(arm, n), cell, true) == false { out = out.append(f"The {n} part sticks out of the cell") }
+  }
+  if bm_inside(bm_find(arm, "nucleolus"), bm_find(arm, "nucleus"), true) == false { out = out.append("The nucleolus sticks out of the nucleus") }
+  if bm_inside(bm_find(arm, "mito_1_inner"), bm_find(arm, "mito_1"), true) == false { out = out.append("The inner membrane sticks out of the mitochondrion") }
+  if bm_mid(bm_find(arm, "heads_top")).y < bm_mid(bm_find(arm, "heads_bot")).y { out = out.append("The upper lipid layer is below the lower one") }
+  if bm_mid(bm_find(arm, "water_o")).y < bm_mid(bm_find(arm, "water_h1")).y { out = out.append("The water oxygen should be above its two hydrogens in this drawing") }
+  out = out.concat(bm_fact_problems(bm_facts(arm)))
+  return out
+}
+
+// ---- The scale ladder --------------------------------------------------------------
+fn bm_ladder() -> Text {
+  let rows = bm_ladder_rows()
+  var o = ""
+  for i in 0 until rows.length() {
+    let r = rows[i]
+    let y = 70 + 62 * i
+    let len = (r.exp + 0.7) * 70
+    var zoom = ""
+    if i > 0 {
+      let z = rows[i - 1].size / r.size
+      zoom = if z >= 100 { f"about {z - z % 1} times smaller than the row above" } else { f"about {bm_round(z)} times smaller than the row above" }
+    }
+    o = o + f"<text x=\"12\" y=\"{y}\" font-size=\"14\" font-weight=\"600\" fill=\"#1b2236\">{r.name}</text><rect x=\"12\" y=\"{y + 8}\" width=\"{len}\" height=\"16\" fill=\"#5a79c8\"/><text x=\"{len + 22}\" y=\"{y + 21}\" font-size=\"12\" fill=\"#1b2236\">{r.note}</text><text x=\"12\" y=\"{y + 40}\" font-size=\"11\" fill=\"#6a7184\">{zoom}</text>"
+  }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1050\" height=\"548\" viewBox=\"0 0 1050 548\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"1050\" height=\"548\" fill=\"#fbf8f2\"/><text x=\"525\" y=\"28\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">scale ladder: bar length is the size on a log scale, each bar is about ten times shorter every 70 pixels</text>{o}</svg>"
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bm_t_table_ok() -> Bool {
+  let t = bm_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bm_t_set() -> BmBody { return bm_body() }
+
+fn bm_t_without(arm: BmBody, name: Text) -> BmBody {
+  var keep: BmPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {parts: keep}
+}
+
+fn bm_t_moved(arm: BmBody, name: Text, dx: Number) -> BmBody {
+  return {parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bm_t_faces(arm: BmBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bm_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bm_t_count(arm: BmBody, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bm_t_counts() -> Bool {
+  let a = bm_t_set()
+  return bm_t_count(a, "shell") == 1 and bm_t_count(a, "cell") == 21 and bm_t_count(a, "mito") == 8 and bm_t_count(a, "bilayer") == 4 and bm_t_count(a, "dna") == 3 and bm_t_count(a, "water") == 3 and bm_part_names().length() == 40
+}
+
+fn bm_t_ladder() -> Bool {
+  let r = bm_ladder_rows()
+  for i in 1 until r.length() {
+    if r[i].size >= r[i - 1].size or r[i].exp >= r[i - 1].exp { return false }
+  }
+  return true
+}
+
+fn bm_t_zoom() -> Bool {
+  let a = bm_t_set()
+  let cell = bm_span(bm_find(a, "cell_membrane"), 0)
+  let bil = bm_span(bm_find(a, "heads_top"), 0)
+  let water = bm_span(bm_find(a, "water_o"), 0)
+  return cell > 10000 and bil > 3 and bil < 10 and water < 1 and cell / water > 40000
+}
+
+fn bm_t_sheet_has() -> Bool {
+  let h = bm_page([4, 9])
+  for n in ["lipid bilayer", "scale ladder", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bm_t_table_ok() }
+
+test "the micro scale set checks out: all parts, no empty mesh, inside the cell, facts in tolerance" { expect bm_problems(bm_t_set()) == [] }
+
+test "there are 40 parts: 1 shell, 21 cell, 8 mitochondrion, 4 membrane patch, 3 DNA, 3 water" { expect bm_t_counts() }
+
+test "every measured fact is inside its tolerance, on the built meshes" { expect bm_fact_problems(bm_facts(bm_t_set())) == [] }
+
+test "the scale ladder gets smaller every row" { expect bm_t_ladder() }
+
+test "the zooms differ by more than forty thousand times: cell wider than 10000 nm, water narrower than 1 nm" { expect bm_t_zoom() }
+
+test "a missing organelle is caught with its sentence" { expect bm_t_has(bm_problems(bm_t_without(bm_t_set(), "nucleus")), "nucleus") }
+
+test "a nucleolus pushed out of the nucleus is caught" { expect bm_t_has(bm_problems(bm_t_moved(bm_t_set(), "nucleolus", 6000)), "nucleolus") }
+
+test "a mitochondrion pushed through the cell wall is caught" { expect bm_t_has(bm_problems(bm_t_moved(bm_t_set(), "mito_3", 9000)), "mito_3") }
+
+test "a water hydrogen pulled away from the oxygen is caught" { expect bm_t_has(bm_problems(bm_t_moved(bm_t_set(), "water_h1", 0.1)), "O-H distance") }
+
+test "the mesh stays small enough to draw: under 60000 faces" { expect bm_t_faces(bm_t_set()) < 60000 }
+
+test "the sheet has its view names, the scale ladder and the facts table" { expect bm_t_sheet_has() }
+
+// ---- The sheet -------------------------------------------------------------
+fn bm_views() -> BmView[] {
+  return [
+    {name: "a human cell, cut open (right half removed)", yaw: 90, pitch: 6, scale: 0.032, cx: 0, cy: 0, width: 520, height: 520, layers: ["shell", "cell", "mito"], group: "all", cut: 0, labels: ["nucleus", "nucleolus", "mito_1", "golgi_3", "er_2", "lyso_6"], which: 0},
+    {name: "the same cell without its membrane, three quarter", yaw: 35, pitch: 22, scale: 0.032, cx: 0, cy: 0, width: 520, height: 520, layers: ["cell", "mito"], group: "all", cut: -100000, labels: ["nucleus", "mito_3", "golgi_3", "er_2", "lyso_1"], which: 0},
+    {name: "one mitochondrion, cut open: inner membrane and cristae (about 2 micrometres long)", yaw: 90, pitch: 0, scale: 0.2, cx: 2000, cy: -2500, width: 520, height: 520, layers: ["mito"], group: "all", cut: 4800, labels: ["mito_1", "mito_1_inner", "crista_3"], which: 0},
+    {name: "the same mitochondrion from outside", yaw: 20, pitch: 10, scale: 0.2, cx: 5194, cy: -2504, width: 520, height: 520, layers: ["mito"], group: "all", cut: -100000, labels: [], which: 0},
+    {name: "membrane patch, 5 nm across: 36 lipids a side, heads out, tails in (side)", yaw: 0, pitch: 0, scale: 80, cx: 60000, cy: 0, width: 520, height: 520, layers: ["bilayer"], group: "all", cut: -100000, labels: ["heads_top", "tails_top", "tails_bot"], which: 0},
+    {name: "membrane patch seen from above", yaw: 0, pitch: 90, scale: 80, cx: 60000, cy: 0, width: 520, height: 520, layers: ["bilayer"], group: "all", cut: -100000, labels: [], which: 0},
+    {name: "DNA: 40 base pairs, 13.6 nm long, from the side", yaw: 0, pitch: 0, scale: 34, cx: 45000, cy: 0, width: 520, height: 520, layers: ["dna"], group: "all", cut: -100000, labels: ["dna_a", "dna_b", "dna_rungs"], which: 0},
+    {name: "DNA looking down its axis", yaw: 0, pitch: 90, scale: 150, cx: 45000, cy: 0, width: 520, height: 520, layers: ["dna"], group: "all", cut: -100000, labels: [], which: 0},
+    {name: "one water molecule, 0.4 nm across, space filling", yaw: 0, pitch: 0, scale: 1100, cx: 30000, cy: -0.014, width: 520, height: 520, layers: ["water"], group: "all", cut: -100000, labels: ["water_o", "water_h1"], which: 0}
+  ]
+}
+
+fn bm_sheet() -> Text { return bm_page([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) }
+
+fn bm_page(which: Number[]) -> Text {
+  let body = bm_body()
+  let vs = bm_views()
+  var figs = ""
+  for i in which {
+    if i == 9 { figs = figs + f"<figure style=\"grid-column:span 2\">{bm_ladder()}</figure>" } else { figs = figs + f"<figure>{bm_svg(body, vs[i])}</figure>" }
+  }
+  var facts = ""
+  for f in bm_facts(body) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bm_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bm_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika micro scale</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(4,520px);gap:10px;align-items:start}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika at cell and atom scale: a cell, a membrane, DNA, a water molecule</h1><p>Every length is in nanometres and every picture has its own zoom, so the shapes show. The cell is 15,000 nm across; the water molecule is 0.4 nm. Atoms are van der Waals spheres. One cell drawn as an ellipsoid, not a particular cell type; no ribosomes, membrane proteins or microtubules. Not a micrograph.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected</th><th>measured</th><th>tolerance</th><th></th></tr>{facts}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
