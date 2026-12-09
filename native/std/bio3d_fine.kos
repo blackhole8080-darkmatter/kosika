@@ -209,7 +209,7 @@ fn bn_polys(s: BnSurf, v: BnView, k: Number[]) -> BnPoly[] {
   let col = s.rgb
   let m = s.mesh
   let smooth = v.smooth
-  let pts = for q in m.vertices {
+  let pts: D3Point[] = for q in m.vertices {
     let z1 = -q.x * sy + q.z * cy
     {x: ox + (q.x * cy + q.z * sy - v.cx) * sc, y: oy - (q.y * cp - z1 * sp - v.cy) * sc, z: q.y * sp + z1 * cp}
   }

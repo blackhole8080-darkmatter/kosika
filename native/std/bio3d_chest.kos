@@ -259,7 +259,7 @@ fn bc_polys(p: BcPart, v: BcView, k: Number[]) -> BcPoly[] {
   let col = bc_rgb(p.layer)
   let cuttable = p.layer != "bone"
   let m = p.mesh
-  let pts = for q in m.vertices {
+  let pts: D3Point[] = for q in m.vertices {
     let z1 = -q.x * sy + q.z * cy
     {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
   }
