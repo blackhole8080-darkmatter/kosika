@@ -6,25 +6,27 @@ Then open http://127.0.0.1:8765 in Chrome. Nothing leaves your computer.
 Every request you type is routed by examples/front_door/front_door.kos, run by
 the Kosika CLI. This file only passes text in and the answer back.
 """
-import ast, json, os, subprocess, sys, tempfile
+import ast, json, os, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PROGRAM = os.path.join(HERE, "front_door.kos")
+KOSI_ORB = os.path.join(HERE, "kosi_orb.kos")
+_kosi_cache = []
 MEMORY = os.path.join(ROOT, "front_door_memory")
 os.makedirs(MEMORY, exist_ok=True)
 
 
-def kosika(workflow, payload):
+def kosika(workflow, payload, program=None, timeout=120):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(payload, f)
         path = f.name
     try:
         env = dict(os.environ, PYTHONPATH=ROOT)
-        out = subprocess.run([sys.executable, "-m", "kosika.cli", "run", PROGRAM, "--workflow", workflow,
-                              "--input", path, "--memory", MEMORY], capture_output=True, text=True, env=env, cwd=ROOT, timeout=120)
+        out = subprocess.run([sys.executable, "-m", "kosika.cli", "run", program or PROGRAM, "--workflow", workflow,
+                              "--input", path, "--memory", MEMORY, "--max-function-calls", "1000000"], capture_output=True, text=True, env=env, cwd=ROOT, timeout=timeout)
     finally:
         os.unlink(path)
     for line in out.stdout.splitlines():
@@ -52,6 +54,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send(json.dumps(kosika("front_route", {"ask": {"text": q.get("q", [""])[0]}})))
         elif u.path == "/teach":
             self.send(json.dumps(kosika("front_teach", {"l": {"text": q.get("q", [""])[0], "tool": q.get("tool", [""])[0]}})))
+        elif u.path == "/kosi.json":
+            while not _kosi_cache:
+                time.sleep(0.5)
+            self.send(json.dumps(_kosi_cache[0]))
+        elif u.path == "/kosi":
+            with open(os.path.join(HERE, "kosi_kosika.html"), encoding="utf-8") as f:
+                self.send(f.read(), "text/html")
         else:
             with open(os.path.join(HERE, "front_door.html"), encoding="utf-8") as f:
                 self.send(f.read(), "text/html")
@@ -59,4 +68,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print("Kosika AI front door on http://127.0.0.1:8765  (Ctrl+C to stop)")
+    print("Kosika is building Kosi's body for http://127.0.0.1:8765/kosi (about 20 seconds, once)")
+    threading.Thread(target=lambda: _kosi_cache.append(kosika("kosi_model", {"o": {"n": 4}}, KOSI_ORB, timeout=600)), daemon=True).start()
     HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
