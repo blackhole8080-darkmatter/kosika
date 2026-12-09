@@ -28,7 +28,7 @@ import "std/bio3d_torso3.kos"
 import "std/bio3d_head.kos"
 import "std/bio3d_organs.kos"
 
-export [asm_shoulder, asm_hip, asm_move, asm_mirror, asm_arm_parts, asm_leg_parts, asm_inner_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs]
+export [asm_shoulder, asm_hip, asm_move, asm_mirror, asm_arm_parts, asm_leg_parts, asm_inner_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs, asm_posed, AsmPoses]
 
 // The shoulder joint in the body frame: the body table's bideltoid breadth
 // (510 mm, ANSUR II) spans skin to skin across the deltoids, and the joint sits
@@ -43,11 +43,15 @@ fn asm_mirror(m: D3Mesh) -> D3Mesh {
   return {vertices: for v in m.vertices { {x: -v.x, y: v.y, z: v.z} }, faces: m.faces}
 }
 
-// One side's arm as body parts, hanging from the shoulder in anatomical pose.
+// One side's arm as body parts, posed at the shoulder and elbow.
 fn asm_arm_parts(side: Number) -> BfPart[] {
+  return asm_arm_posed(side, ba_pose(0, 0, 0))
+}
+
+fn asm_arm_posed(side: Number, pose: BaPose) -> BfPart[] {
   let s = asm_shoulder()
   let sd = if side > 0 { "r" } else { "l" }
-  let arm = ba_arm(ba_pose(0, 0, 0))
+  let arm = ba_arm(pose)
   var out: BfPart[] = []
   for p in arm.parts {
     let moved = asm_move(p.mesh, s[0], s[1], s[2])
@@ -66,12 +70,18 @@ fn asm_hip() -> Number[] { return [96, 0 - 164, 0] }
 // One side's leg as body parts: muscle and bone only (the body skin already
 // covers the leg), hung from the hip joint, mirrored for the left.
 fn asm_leg_parts(side: Number, pose: BlPose) -> BfPart[] {
+  return asm_leg_layer(side, pose, false)
+}
+
+// The same leg, with its own skin when asked (for posed builds, where the
+// moving leg needs its own surface).
+fn asm_leg_layer(side: Number, pose: BlPose, skin: Bool) -> BfPart[] {
   let h = asm_hip()
   let sd = if side > 0 { "r" } else { "l" }
   let leg = bl_leg(pose)
   var out: BfPart[] = []
   for p in leg.parts {
-    if p.layer != "skin" {
+    if skin or p.layer != "skin" {
       let moved = asm_move(p.mesh, h[0], h[1], h[2])
       out = out.append({name: p.name + "_" + sd, group: "leg", layer: p.layer, mesh: if side > 0 { moved } else { asm_mirror(moved) }, label: p.label})
     }
@@ -94,6 +104,26 @@ fn asm_inner_parts() -> BfPart[] {
   out = out.concat(asm_leg_parts(1, bl_pose(0, 0, 0, 0)))
   out = out.concat(asm_leg_parts(0 - 1, bl_pose(0, 0, 0, 0)))
   return out
+}
+
+// The poses for one animated frame: arms, legs, trunk, head.
+record AsmPoses { arm_r: BaPose arm_l: BaPose leg_r: BlPose leg_l: BlPose trunk: BuPose head: BhPose }
+
+// One posed frame of the whole person, skin only (fast enough to bake a
+// cycle): the body's own trunk and head skin stays, its leg skins step aside
+// for the leg module's posed skins, and the arms and legs take their poses.
+fn asm_posed(poses: AsmPoses) -> BfBody {
+  var parts: BfPart[] = []
+  for p in bf_body().parts {
+    if p.group != "leg" { parts = parts.append(p) }
+  }
+  parts = parts.concat(asm_arm_posed(1, poses.arm_r))
+  parts = parts.concat(asm_arm_posed(0 - 1, poses.arm_l))
+  parts = parts.concat(asm_leg_layer(1, poses.leg_r, true))
+  parts = parts.concat(asm_leg_layer(0 - 1, poses.leg_l, true))
+  parts = parts.append(asm_cap(1))
+  parts = parts.append(asm_cap(0 - 1))
+  return {parts: parts}
 }
 
 // A soft cap over each shoulder joint so the arm skin and the trunk skin meet
