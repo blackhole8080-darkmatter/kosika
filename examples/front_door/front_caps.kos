@@ -1,0 +1,61 @@
+// Kosika AI front door: the capability catalog. "What can you do?" is
+// answered from a list that lives here, in Kosika, matching what really
+// exists today - every entry marked on or not connected. No model.
+//
+// Run from the repo root:
+//   py -3.12 -m kosika.cli run examples/front_door/front_caps.kos --workflow front_caps --input in.json
+// with in.json = {"c":{"text":"what can you do"}}
+
+record CapsAsk { text: Text }
+record Cap { name: Text what: Text on: Bool }
+record CapsOut { caps_text: Text on_count: Number total: Number }
+
+fn fc_catalog() -> Cap[] {
+  return [
+    {name: "Designs", what: "draws SVG pictures from your words - Kosika places every point", on: true},
+    {name: "Research", what: "reads the web, tags each claim by how many sources back it, saves notes; offline it answers from saved notes", on: true},
+    {name: "Code helper", what: "writes small Kosika programs from templates; each one compiles and passes its own test", on: true},
+    {name: "The Kosika Brain", what: "keeps lessons and notes, used by the router and by Research", on: true},
+    {name: "Voice", what: "you speak, it types and asks; answers read aloud (your browser's speech, outside Kosika)", on: true},
+    {name: "Memory trail", what: "your past questions as clickable glowing nodes, kept only in your browser", on: true},
+    {name: "The dive", what: "watch a run from inside the shell: real steps light the wall around you with real times", on: true},
+    {name: "Kosi's body in your browser", what: "the 162 cells and 7 shapes computed by Kosika wasm on your machine in about 2 seconds", on: true},
+    {name: "Swarm and agent birth", what: "cells fire as a circling wave; a cell splits when an agent is born (illustrative)", on: true},
+    {name: "Designs libraries", what: "std designs_*.kos modules (ui, motion, palette) exist but are not wired to the front door", on: false},
+    {name: "More agents", what: "kosika-agents and hive hold agent files; only research_mode is connected", on: false},
+    {name: "A real model", what: "summaries written by a model (write_up.kos) need a model key; never run yet", on: false},
+    {name: "Studio integration", what: "Kosika Studio (desktop + web) is its own app; Kosi is not its interface yet", on: false},
+    {name: "Studio components", what: "command palette, agents panel, run timeline: roadmap, not built", on: false}
+  ]
+}
+
+fn fc_line(c: Cap) -> Text {
+  return (if c.on { "- [on] " } else { "- [not connected] " }) + c.name + ": " + c.what
+}
+
+fn fc_build(text: Text) -> CapsOut {
+  let caps = fc_catalog()
+  var lines = ""
+  var on = 0
+  for i in 0 until caps.length() {
+    if caps[i].on { on = on + 1 }
+    if i > 0 { lines = lines + "\n" }
+    lines = lines + fc_line(caps[i])
+  }
+  let head = "What Kosika can do today (" + on.to_text() + " of " + caps.length().to_text() + " connected):"
+  return {caps_text: head + "\n" + lines, on_count: on, total: caps.length()}
+}
+
+workflow front_caps(c: CapsAsk) -> CapsOut {
+  out = fc_build(c.text)
+}
+
+test "the catalog counts the connected ones" {
+  expect fc_build("what can you do").on_count == 9 and fc_build("what can you do").total == 14
+}
+test "every entry is labelled on or not connected" {
+  expect fc_build("x").caps_text.count("[on]") + fc_build("x").caps_text.count("[not connected]") == 14
+}
+test "honest about the model" {
+  expect fc_build("x").caps_text.count("never run yet") == 1
+}

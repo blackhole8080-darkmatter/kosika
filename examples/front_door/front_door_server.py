@@ -16,6 +16,7 @@ PROGRAM = os.path.join(HERE, "front_door.kos")
 KOSI_ORB = os.path.join(HERE, "kosi_orb.kos")
 DESIGNS = os.path.join(HERE, "front_designs.kos")
 CODE = os.path.join(HERE, "front_code.kos")
+CAPS = os.path.join(HERE, "front_caps.kos")
 # Research lives in the sibling kosika-agents repo (agents/research_mode/main.kos).
 # Override with KOSIKA_AGENTS if it sits somewhere else.
 AGENTS = os.environ.get("KOSIKA_AGENTS", os.path.join(os.path.dirname(ROOT), "kosika-agents"))
@@ -98,21 +99,25 @@ class Handler(BaseHTTPRequestHandler):
             steps = []
             t0 = time.time()
             ans = kosika("front_route", {"ask": {"text": text}})
-            steps.append({"label": "router (front_door.kos): word rules picked " + str(ans.get("tool", "?")) + " - " + str(ans.get("why", "")), "ms": int((time.time() - t0) * 1000)})
+            steps.append({"label": "router (front_door.kos): word rules picked " + str(ans.get("tool", "?")) + " - " + str(ans.get("why", "")), "ms": int((time.time() - t0) * 1000), "bars": [ans.get("designs", 0), ans.get("research", 0), ans.get("code", 0)]})
             if ans.get("tool") == "Designs":
                 t0 = time.time()
                 ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
-                steps.append({"label": "front_designs.kos placed every point of the " + str(ans["design"].get("name", "?")) + " pattern", "ms": int((time.time() - t0) * 1000)})
+                steps.append({"label": "front_designs.kos placed every point of the " + str(ans["design"].get("name", "?")) + " pattern", "ms": int((time.time() - t0) * 1000), "graph": "Designs"})
             if ans.get("tool") == "Code helper":
                 t0 = time.time()
                 ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
-                steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000)})
+                steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
+            if ans.get("tool") == "Capabilities":
+                t0 = time.time()
+                ans["caps"] = kosika("front_caps", {"c": {"text": text}}, CAPS)
+                steps.append({"label": "front_caps.kos read the real capability catalog (" + str(ans["caps"].get("on_count", "?")) + " of " + str(ans["caps"].get("total", "?")) + " connected)", "ms": int((time.time() - t0) * 1000), "graph": "Capabilities"})
             if ans.get("tool") == "Research":
                 t0 = time.time()
                 ans["research"] = research(text)
                 r = ans["research"]
                 if "error" not in r:
-                    steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000)})
+                    steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000), "graph": "Research"})
             ans["steps"] = steps
             self.send(json.dumps(ans))
         elif u.path == "/kosika.wasm":
