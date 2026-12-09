@@ -57,7 +57,7 @@ body.light{--mood:#b8770e}
 <canvas id="space"></canvas>
 <h1>KOSIKA AI</h1><div id="made">Kosi's body built by Kosika</div><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button><button id="themebtn" title="Dark or light theme">&#9789;</button></div><div id="vnote"></div>
-<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div><div id="trail"></div>
+<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div><div class="t" data-t="Performer">Performer</div></div><div id="trail"></div>
 <div id="out"></div>
 <div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes). Voice (mic and speaker) is your browser's speech feature, outside Kosika.</div>
 <script src="/wasm_exec.js"></script>
@@ -77,8 +77,8 @@ let GOLD = '#f5b13d';
    (#b8770e) so the gold still reads on white. */
 let THEME = localStorage.getItem('kosi_theme') || 'dark';
 function themeMood(t){
-  if (THEME === 'light') return t === 'Designs' ? '#0f8fa5' : (t === 'Code helper' ? '#1d8a4a' : '#b8770e');
-  return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : '#f5b13d');
+  if (THEME === 'light') return t === 'Designs' ? '#0f8fa5' : (t === 'Code helper' ? '#1d8a4a' : (t === 'Performer' ? '#26262c' : '#b8770e'));
+  return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : (t === 'Performer' ? '#f5f7fa' : '#f5b13d'));
 }
 function applyTheme(){
   document.body.classList.toggle('light', THEME === 'light');
@@ -480,7 +480,7 @@ const TOPIC = [[/math|equation|algebra|geometry|topolog|number|proof|calcul/i, '
   [/idea|spark|energy|virus|attack|danger|bug|error/i, 'virus'], [/code|program|build|compile|kosika|block|struct/i, 'cube'],
   [/dna|twist|spiral|helix|time|music|dance/i, 'twist'], [/nature|sea|shell|fibonacci|golden|art|beaut|seed|plant/i, 'seed']];
 function topicShape(text){ for (const [re, n] of TOPIC) if (re.test(text || '')) return n; return null; }
-const TOOLSHAPE = { 'Designs': 'seed', 'Research': 'torus', 'Code helper': 'cube' };
+const TOOLSHAPE = { 'Designs': 'seed', 'Research': 'torus', 'Code helper': 'cube', 'Performer': 'twist' };
 
 function show(d){
   lights(d.tool); setState('answering');
@@ -502,7 +502,7 @@ function show(d){
       out.appendChild(pd);
     }
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : (d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') : d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))));
+    s.textContent = d.error ? '' : (d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') : (d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' : (d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))))));
     out.appendChild(s);
     if (d.research && !d.research.error){
       const rt = document.createElement('div');
@@ -528,6 +528,7 @@ function show(d){
       ct.textContent = d.caps.caps_text;
       out.appendChild(ct);
     }
+    if (d.perform && d.perform.frames && d.perform.frames.length){ performStart(d.perform); }
     if (d.design && d.design.svg){
       const dv = document.createElement('div');
       dv.style.cssText = 'width:230px;margin:12px auto 0';
@@ -544,20 +545,25 @@ function route(){
 }
 // ---- the Performer: every joint, pixel and shade computed by Kosika, JS only paints
 var PERF = null, perfFrame = 0, perfLast = 0;
+function performStart(d){
+  PERF = d; perfFrame = 0; perfLast = 0;
+  let stage = document.getElementById('perfstage');
+  if (!stage){ stage = document.createElement('canvas'); stage.id = 'perfstage'; stage.width = d.width; stage.height = d.height;
+    stage.style.cssText = 'width:min(92vw,560px);border:1px solid #26262c;border-radius:12px;margin:14px auto 0;display:block';
+    out.appendChild(stage);
+    const cap = document.createElement('small'); cap.id = 'perfcap'; out.appendChild(cap); }
+  else { out.appendChild(stage); out.appendChild(document.getElementById('perfcap')); }
+  document.getElementById('perfcap').textContent = 'Kosi performs ' + d.name + ': ' + d.frames.length + ' frames at ' + d.fps + ' fps. Every joint, camera step and triangle shade computed by Kosika (motion3d + animate + designs_3d). JavaScript only paints.';
+  setState('speaking');
+}
 async function perform(q){
   out.textContent = 'Kosika is choreographing and rendering every frame (motion3d + designs_3d, no model)...';
   setState('thinking');
   try {
     const d = await (await fetch('/perform?q=' + encodeURIComponent(q || 'dance'))).json();
     if (d.error || (d.problems && d.problems.length)){ out.textContent = 'The take could not be staged: ' + (d.error || d.problems.join('; ')); setState('idle'); return; }
-    PERF = d; perfFrame = 0; perfLast = 0;
-    let stage = document.getElementById('perfstage');
-    if (!stage){ stage = document.createElement('canvas'); stage.id = 'perfstage'; stage.width = d.width; stage.height = d.height;
-      stage.style.cssText = 'width:min(92vw,560px);border:1px solid #26262c;border-radius:12px;margin:14px auto 0;display:block';
-      out.textContent = ''; out.appendChild(stage);
-      const cap = document.createElement('small'); cap.id = 'perfcap'; out.appendChild(cap); }
-    document.getElementById('perfcap').textContent = 'Kosi performs ' + d.name + ': ' + d.frames.length + ' frames at ' + d.fps + ' fps. Every joint, camera step and triangle shade computed by Kosika (motion3d + animate + designs_3d). JavaScript only paints.';
-    setState('speaking');
+    out.textContent = '';
+    performStart(d);
   } catch(e){ out.textContent = 'The performer did not answer - is the server running?'; setState('idle'); }
 }
 function paintPerf(now){

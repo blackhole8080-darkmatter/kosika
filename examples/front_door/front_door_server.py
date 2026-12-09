@@ -111,6 +111,12 @@ class Handler(BaseHTTPRequestHandler):
                     t0 = time.time()
                     ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
                     steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
+                elif tool == "Performer":
+                    t0 = time.time()
+                    ans["perform"] = kosika("performer", {"ask": {"text": text}}, PERFORMER, timeout=180)
+                    pf = ans["perform"]
+                    if "error" not in pf:
+                        steps.append({"label": "front_performer.kos choreographed and rendered " + str(len(pf.get("frames", []))) + " frames (motion3d + animate + designs_3d, no model)", "ms": int((time.time() - t0) * 1000), "graph": "Performer"})
                 elif tool == "Capabilities":
                     t0 = time.time()
                     ans["caps"] = kosika("front_caps", {"c": {"text": text}}, CAPS)
