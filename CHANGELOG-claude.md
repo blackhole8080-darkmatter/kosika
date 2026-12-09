@@ -2,6 +2,29 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
+
+Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the
+shape Kosika needs, without a model: a workflow's last `return X` becomes the
+step `answer = X` (or is dropped when X is the step above), and a workflow
+doing plain computing with let/var/for/if/while has its body moved into a new
+`fn NAME_work`, with inner fns hoisted. `kosika spec-eval --mend` judges a
+failed program again after mending and keeps the mended one only when it gets
+further (past the checker, or to a pass); each attempt records its fixes and
+the report counts `passed_mended`. `scorecard.py run --mend` passes it on.
+
+Measured offline, replaying the Dec 3 qwen2.5-coder:3b answers (same answers,
+no new model calls): 6/40 passed as written, 14/40 after mending; first try
+6 -> 12. Rescued: 02, 05, 06, 07, 09, 15, 22, 32 (6 by return-step, 2 by lift).
+
+Verified: tests/test_shape_fix.py 6 passed (incl. the replay, and every
+reference answer still passes if mend touches it); full pytest 2738 passed,
+3 failed (the same rust adapter x2 + services replay that fail on studio here).
+
+Not verified: a live run with --mend, where the model's second attempt sees
+the mended program's feedback. Python only: the Go engine and kosika-agents'
+coder do not call it yet (a `kosika mend FILE` command would let them).
+
 ## 2026-12-09 · Engine step 1: short prompts for small models
 
 Changed: new `kosika/guide_focus.py`. `kosika spec-eval --focus` shows the

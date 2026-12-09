@@ -1422,6 +1422,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language guide shown to the model.",
     )
     spec_eval_parser.add_argument(
+        "--mend",
+        action="store_true",
+        help=(
+            "When a program fails, also judge it after Kosika's own shape "
+            "fixes (kosika.shape_fix) and keep whichever gets further."
+        ),
+    )
+    spec_eval_parser.add_argument(
         "--focus",
         action="store_true",
         help=(
@@ -4151,6 +4159,7 @@ def main() -> int:
                 spec_solver,
                 max_attempts=args.attempts,
                 progress=spec_progress,
+                mend=args.mend,
             )
         except (SpecBenchmarkError, OSError, ValueError) as exc:
             print(f"Spec evaluation failed safely: {exc}", file=sys.stderr)

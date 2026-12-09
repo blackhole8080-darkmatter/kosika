@@ -24,6 +24,8 @@ benchmarks/scorecard/results/LABEL.json; nothing is sent anywhere else.
 A suite that fails to run is recorded as not run, with the reason, never as 0.
 --focus gives builder the short prompt (spec-eval --focus) so the same model
 can be compared on the whole guide and on the focused one.
+--mend lets Kosika fix the shape mistakes small models make (kosika.shape_fix)
+before a program is judged; mended passes are counted on their own.
 --quick runs a small slice of each suite (5 specs, fresh tasks 21-25, 1 Kosi
 conversation) to check the set-up before a long run.
 
@@ -58,7 +60,9 @@ def _run(cmd: list[str], env: dict[str, str] | None = None) -> tuple[int, str, f
     return proc.returncode, (proc.stdout + proc.stderr)[-2000:], time.time() - started
 
 
-def builder(model: str, url: str, quick: bool, focus: bool = False) -> dict:
+def builder(
+    model: str, url: str, quick: bool, focus: bool = False, mend: bool = False
+) -> dict:
     out = Path(tempfile.mkdtemp(prefix="scorecard-")) / "builder.json"
     cmd = [
         sys.executable, "-m", "kosika.cli", "spec-eval", "--solver", "model",
@@ -69,6 +73,8 @@ def builder(model: str, url: str, quick: bool, focus: bool = False) -> dict:
         cmd += ["--limit", "5"]
     if focus:
         cmd += ["--focus"]
+    if mend:
+        cmd += ["--mend"]
     code, tail, seconds = _run(cmd)
     if not out.exists():
         return {"ran": False, "why": tail.strip().splitlines()[-1:] or ["no output"]}
@@ -80,6 +86,7 @@ def builder(model: str, url: str, quick: bool, focus: bool = False) -> dict:
         "passed": data["passed"],
         "tasks": data["tasks"],
         "first_try": data["passed_first_try"],
+        "mended": data.get("passed_mended", 0),
         "seconds": round(seconds, 1),
         "attempts": attempts,
         "read_tokens": usage.get("prompt_tokens", 0),
@@ -174,6 +181,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "model": args.model,
         "quick": args.quick,
         "focus": args.focus,
+        "mend": args.mend,
         "when": datetime.datetime.now().isoformat(timespec="seconds"),
         "commit": _commit(),
         "suites": {},
@@ -183,7 +191,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for name in suites:
         print(f"{name}: running on {args.model} ...", flush=True)
         if name == "builder":
-            result = builder(args.model, args.url, args.quick, args.focus)
+            result = builder(args.model, args.url, args.quick, args.focus, args.mend)
         elif name == "fresh":
             result = fresh(args.model, label, args.quick)
         else:
@@ -211,7 +219,8 @@ def line(name: str, r: dict) -> str:
     text = f"{name:8} {r['passed']}/{r['tasks']} passed in {r['seconds']} s"
     if name == "builder":
         text += (
-            f", {r['first_try']} first try; {r['seconds_per_attempt']} s and "
+            f", {r['first_try']} first try, {r.get('mended', 0)} mended by Kosika; "
+            f"{r['seconds_per_attempt']} s and "
             f"{r['read_per_attempt']} tokens read per attempt"
         )
     if name == "fresh":
@@ -271,6 +280,10 @@ def main() -> int:
     run.add_argument(
         "--focus", action="store_true",
         help="builder shows only the guide parts each spec needs (spec-eval --focus)",
+    )
+    run.add_argument(
+        "--mend", action="store_true",
+        help="builder lets Kosika mend shape mistakes before judging (spec-eval --mend)",
     )
     run.add_argument(
         "--agents", default="",
