@@ -404,8 +404,8 @@
   "a96020bb88cbadcdedced21f7d596b1054755f6798d1b3f5a620c5acab0cc7fb"
  ],
  "examples/front_door/kosi_orb.kos": [
-  "9dbe05258c1704886eeae5da80ee912760a78a576f61d968f179836c65febc93",
-  "591c0e044d871a44916ae1e4e339494ab6e65d68906898083c5acf2f4a7c7fb0"
+  "4a3b8daf6d2c2c4216333e4ff3afd3b29bce2759538e3f569295cec57cf212c2",
+  "2c89255372d01b2fe7a3e62c920b5bd1a909f1aba6a11df2a4673e69a8187b91"
  ],
  "examples/hello_world.kos": [
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
@@ -598,6 +598,10 @@
  "kosika/std/brain_view.kos": [
   "359111b4a342afe1398ba88e3e689664952e56209a39a9d81e87e23033eaced1",
   "bba67cb52c290f412769b9fdd483ab8487e18fcc20ead97c1ba99d9332162fd4"
+ ],
+ "kosika/std/browser_kosi.kos": [
+  "c0dba67b0e98f39c963bb2a485ac97cf1033d376d9eeaff75323bc6c870746ea",
+  "04a5e0f83be47daa660e42c4cce72ada7a53e1536ea2b971b0c9781601a60a8e"
  ],
  "kosika/std/character3d.kos": [
   "a4791dece75d93c5048266d4c26459960d656f6d6c951a39fbaaefde62440796",
