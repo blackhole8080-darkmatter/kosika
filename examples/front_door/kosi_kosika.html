@@ -453,6 +453,7 @@ function frame(now){
   drawSpace(now / 1000);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (M) draw(now / 1000, dt);
+  paintPerf(now);
   requestAnimationFrame(frame);
 }
 frame(last);
@@ -541,8 +542,43 @@ function route(){
   setState('thinking'); lights(''); out.textContent = 'Asking the Brain for lessons, splitting the ask, planning the tools...';
   fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => { if (ZOOM && d.steps && d.steps.length) playZoom(d, () => show(d)); else show(d); if (!d.error) trailAdd(q, d.tool); }).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
 }
+// ---- the Performer: every joint, pixel and shade computed by Kosika, JS only paints
+var PERF = null, perfFrame = 0, perfLast = 0;
+async function perform(q){
+  out.textContent = 'Kosika is choreographing and rendering every frame (motion3d + designs_3d, no model)...';
+  setState('thinking');
+  try {
+    const d = await (await fetch('/perform?q=' + encodeURIComponent(q || 'dance'))).json();
+    if (d.error || (d.problems && d.problems.length)){ out.textContent = 'The take could not be staged: ' + (d.error || d.problems.join('; ')); setState('idle'); return; }
+    PERF = d; perfFrame = 0; perfLast = 0;
+    let stage = document.getElementById('perfstage');
+    if (!stage){ stage = document.createElement('canvas'); stage.id = 'perfstage'; stage.width = d.width; stage.height = d.height;
+      stage.style.cssText = 'width:min(92vw,560px);border:1px solid #26262c;border-radius:12px;margin:14px auto 0;display:block';
+      out.textContent = ''; out.appendChild(stage);
+      const cap = document.createElement('small'); cap.id = 'perfcap'; out.appendChild(cap); }
+    document.getElementById('perfcap').textContent = 'Kosi performs ' + d.name + ': ' + d.frames.length + ' frames at ' + d.fps + ' fps. Every joint, camera step and triangle shade computed by Kosika (motion3d + animate + designs_3d). JavaScript only paints.';
+    setState('speaking');
+  } catch(e){ out.textContent = 'The performer did not answer - is the server running?'; setState('idle'); }
+}
+function paintPerf(now){
+  if (!PERF) return;
+  const stage = document.getElementById('perfstage'); if (!stage) return;
+  if (now - perfLast < 1000 / PERF.fps) return; perfLast = now;
+  const ctx = stage.getContext('2d');
+  ctx.fillStyle = PERF.bg; ctx.fillRect(0, 0, stage.width, stage.height);
+  const polys = JSON.parse(PERF.frames[perfFrame]);
+  for (const p of polys){
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]); ctx.lineTo(p[4], p[5]); ctx.closePath();
+    ctx.fillStyle = PERF.hues[p[7] % PERF.hues.length];
+    ctx.globalAlpha = 0.25 + 0.75 * (p[6] / 100);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  perfFrame = (perfFrame + 1) % PERF.frames.length;
+}
 document.getElementById('go').onclick = route;
 ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });
+if (PAGE_Q.get('perform')){ perform(PAGE_Q.get('perform') === '1' ? 'dance' : PAGE_Q.get('perform')); }
 
 out.textContent = 'Kosika is building the orb...';
 async function loadModel(){
