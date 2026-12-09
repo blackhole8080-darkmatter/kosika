@@ -2,6 +2,27 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-09 · Engine step 0: one scorecard for a free model
+
+Changed: new `benchmarks/scorecard.py` (run / show / compare) runs the three
+existing suites on one Ollama model the same way each time: builder
+(`kosika spec-eval`, 40 specs), fresh (scoreboard.py tasks 21-30 with
+`--library`), kosi (benchmarks/kosi/run.py). It keeps passes, seconds and,
+for builder, tokens read and written per attempt, in
+benchmarks/scorecard/results/LABEL.json. A suite that cannot run is saved
+as "not run" with the reason, never as 0. New tests/test_scorecard.py.
+
+Found: every spec-eval prompt resends the whole language guide, about 4,770
+tokens (measured offline on all 40 prompts). The Dec 3 qwen2.5-coder:3b run
+read 382,030 tokens and wrote 9,219 (6/40 passed, ~33 s per attempt).
+
+Verified: tests/test_scorecard.py 2 passed (fake Ollama server); a quick
+scorecard against a fake server ran builder 5 specs end to end; ruff clean.
+
+Not verified: no real model run (this cloud machine cannot reach Ollama).
+fresh needs trial-agents.md next to scoreboard.py, which is only on the
+laptop; kosi needs the kosika-agents folder (`--agents`).
+
 ## 2026-12-08 · Task 1: stacked branches checked against studio
 
 Changed: nothing in the code. This entry only records the check.
