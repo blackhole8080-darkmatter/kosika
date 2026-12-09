@@ -379,7 +379,7 @@ ui(); draw();
 
 // For exports and tests: set a view and state, then read the frame.
 window.ANA = {ready: true, parts: parts.length,
-  set(o) { Object.assign(S, o); if (o.view) cam = {...VIEWS[o.view]}; aim = null; ui(); draw(); },
+  set(o) { Object.assign(S, o); if (o.view) cam = {...VIEWS[o.view]}; if (o.cam) cam = {...cam, ...o.cam}; aim = null; ui(); draw(); },
   png() { draw(); const c = document.createElement('canvas'); c.width = glc.width; c.height = glc.height; const x = c.getContext('2d'); x.drawImage(glc, 0, 0); x.drawImage(ink, 0, 0); return c.toDataURL('image/png'); }};
 })();
 </script>
