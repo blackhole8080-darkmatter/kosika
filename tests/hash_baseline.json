@@ -587,6 +587,18 @@
   "2b00570ea8f72514fb3c40099501218c7949e0ce4c844d3ed155d9e7d85864c8",
   "3dd745300f07559b91148ad94fdde3b477b63d4ce29d0a7abfdc3bcc0f136cdb"
  ],
+ "kosika/std/bio3d_assembly.kos": [
+  "4fa427dd409cc377543e1f6bfc5b15a34dac0d6f35827e540d91f186af8af9d8",
+  "f08b85700273e12bed572f81a408d87bf47ab1b2a549b27ea668b9f8fd84dc2a"
+ ],
+ "kosika/std/bio3d_body.kos": [
+  "7688aa31afc704ff7be21a07cc6e694208fb0a3f85512ee9a00edbf6c5558a98",
+  "40adedf71cd104f906c8549fe8e1d8fd3ee52e46df853bbf4c1824531d3e33a7"
+ ],
+ "kosika/std/bio3d_organs.kos": [
+  "b2e61135d6bc11700c24c2ca003d02b2dff34cdb65d3839e2cae3a0b8a0bf079",
+  "7e7fc9dfb01a54a2c7faa95c01dc07472b1fa32d514021da7d1dbd8b1efee802"
+ ],
  "kosika/std/brain.kos": [
   "88f24bd5680b598447d1e2efd8836ed0d3b2860c29fe6ad23417a5c43f116133",
   "c12ffb252a71cdbfbcdfaeb065b2d66ba8db18b5c0f0889b62eb58df543361de"
