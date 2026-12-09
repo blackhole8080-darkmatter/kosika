@@ -1,0 +1,922 @@
+// Kosika Bio 3D organs: brain, heart, lungs, liver, stomach, kidneys and intestines (std/bio3d_organs.kos)
+//
+// The same recipe as the eye, the arm, the leg, the torso, the head and the
+// body skin: one table of measurements (each with a word on where it comes
+// from), meshes built from the table, facts measured on the built meshes, a
+// checker that says in plain sentences what is wrong, and a labelled sheet.
+//
+// Organs: the brain (two hemispheres with folds, cerebellum, brainstem and
+// spinal cord to C7), the heart (four chambers, aorta, pulmonary trunk), the
+// lungs (three lobes right, two left) with windpipe and main bronchi, the liver
+// (two lobes) and gallbladder, the gullet and stomach, both kidneys, a small
+// intestine coil and the large intestine from the blind gut to the rectum.
+// Two plain skin surfaces (trunk and head, no muscle relief) are drawn only so
+// the cutaway views show where the organs sit.
+//
+// A schematic model, not a scan. Organs are smooth blobs and tubes, placed by
+// hand from textbook positions. There is no diaphragm, so the lung bases and
+// the top of the liver overlap. No spleen, pancreas, bladder, adrenals, vessels
+// other than the aorta and the pulmonary trunk, and no bones (see
+// std/bio3d_torso3.kos and std/bio3d_head.kos). This module imports none of the
+// other bio3d modules and shares no names with them: every name starts with bo_
+// or Bo because all Kosika modules share one namespace. Units are millimetres.
+// Standing, facing +z, the subject's right side is +x, up is +y, and the origin
+// is the top of the hip bone (iliac crest) on the midline, the same as the
+// torso, head and body modules, so they line up. Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BoSpec, BoPart, BoBody, BoFact, BoView, bo_table, bo_body, bo_facts, bo_problems, bo_svg, bo_sheet, bo_page, bo_part_names, bo_clamp, bo_span]
+record BoPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BoFact { what: Text expected: Number measured: Number tolerance: Number }
+record BoBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BoFr { x: Number y: Number z: Number c: Number s: Number }
+record BoPoly { depth: Number svg: Text }
+record BoView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BoSpec { name: Text value: Number unit: Text source: Text }
+record BoBody { parts: BoPart[] }
+
+fn bo_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+fn bo_v(t: BoSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bo_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn bo_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+fn bo_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = bo_cos()
+  let sn = bo_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bo_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn bo_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return bo_tube(p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn bo_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return bo_tube(p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn bo_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return bo_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn bo_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  return bo_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.067, 0.25, 0.5, 0.75, 0.933, 1],
+    [rx * 0.02, rx * 0.5, rx * 0.866, rx, rx * 0.866, rx * 0.5, rx * 0.02],
+    [rz * 0.02, rz * 0.5, rz * 0.866, rz, rz * 0.866, rz * 0.5, rz * 0.02])
+}
+
+fn bo_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bo_fr(p: D3Point, deg: Number) -> BoFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn bo_pt(f: BoFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn bo_dr(f: BoFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+fn bo_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BoPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn bo_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bo_box(m: D3Mesh) -> BoBox {
+  var b: BoBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bo_find(arm: BoBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn bo_group_span(arm: BoBody, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bo_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn bo_layer_span(arm: BoBody, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bo_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BoFact {
+  return {what: what, expected: expected, measured: bo_round(measured), tolerance: tolerance}
+}
+
+fn bo_fact_problems(facts: BoFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bo_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bo_box(inner)
+  let b = bo_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+
+// ---- Pictures -----------------------------------------------------------
+fn bo_rgb(p: BoPart) -> Number[] {
+  let g = p.group
+  if g == "skin" { return [236, 196, 170] }
+  if g == "brain" { return [214, 170, 172] }
+  if g == "heart" { return [176, 44, 52] }
+  if g == "vessel" { return [196, 60, 66] }
+  if g == "lung" { return [226, 150, 152] }
+  if g == "airway" { return [226, 226, 214] }
+  if g == "liver" { return [146, 76, 54] }
+  if g == "gall" { return [96, 140, 70] }
+  if g == "stomach" { return [214, 132, 112] }
+  if g == "kidney" { return [150, 62, 72] }
+  if g == "small_int" { return [228, 172, 132] }
+  return [204, 142, 110]
+}
+
+fn bo_in(g: Text, vg: Text) -> Bool {
+  if vg == "all" { return true }
+  if vg == "chest" { return g == "heart" or g == "lung" or g == "airway" or g == "vessel" }
+  if vg == "abdomen" { return g == "liver" or g == "gall" or g == "stomach" or g == "kidney" or g == "small_int" or g == "large_int" or g == "vessel" }
+  if vg == "gut" { return g == "stomach" or g == "small_int" or g == "large_int" }
+  return g == vg
+}
+
+fn bo_shown(p: BoPart, v: BoView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if p.group == "skin" { return v.group == "all" }
+  return bo_in(p.group, v.group)
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn bo_polys(p: BoPart, v: BoView, k: Number[]) -> BoPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bo_rgb(p)
+  let cuttable = true
+  let m = p.mesh
+  let pts = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and (if v.cut > 500 { wx > 0 } else { wx < v.cut })
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{10 * a.x - (10 * a.x) % 1},{10 * a.y - (10 * a.y) % 1} {10 * b.x - (10 * b.x) % 1},{10 * b.y - (10 * b.y) % 1} {10 * c.x - (10 * c.x) % 1},{10 * c.y - (10 * c.y) % 1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\"5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BoLab { text: Text ax: Number ay: Number }
+
+fn bo_anchor(arm: BoBody, name: Text, v: BoView, k: Number[]) -> BoLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bo_labels(arm: BoBody, v: BoView, k: Number[]) -> Text {
+  var left: BoLab[] = []
+  var right: BoLab[] = []
+  for nm in v.labels {
+    let l = bo_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn bo_svg(arm: BoBody, v: BoView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BoPoly[] = []
+  for p in arm.parts {
+    if bo_shown(p, v) { polys = polys.concat(bo_polys(p, v, k)) }
+  }
+  let body = (for q in polys.sort_by("depth") { q.svg }).join("")
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text><g transform=\"scale(0.1)\">{body}</g>{bo_labels(arm, v, k)}</svg>"
+}
+
+fn bo_ok(f: BoFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+
+// One vertebra: a body (short elliptical drum) and its spinous process.
+// yc = body centre, zc = body centre z, rx rz = body half widths, h = body height, sl = spinous length, sdn = how steeply it slopes down.
+fn bo_vertebra(yc: Number, zc: Number, rx: Number, rz: Number, h: Number, sl: Number, sdn: Number) -> D3Mesh {
+  let body = bo_tube({x: 0, y: yc + h / 2, z: zc}, {x: 0, y: -1, z: 0}, h, [0, 0.12, 0.5, 0.88, 1], [rx * 0.8, rx, rx * 0.88, rx, rx * 0.8], [rz * 0.8, rz, rz * 0.88, rz, rz * 0.8])
+  let sp = bo_tube({x: 0, y: yc + h * 0.1, z: zc - rz * 0.8}, {x: 0, y: -sdn, z: -1}, sl, [0, 0.5, 1], [5, 4, 3.5], [h * 0.35, h * 0.3, h * 0.2])
+  return bo_join(body, sp)
+}
+
+// ---- The skin: one smooth surface -------------------------------------------
+// ---- Shapes ---------------------------------------------------------------
+// Faces for a stack of rings of nj points, closed at both ends by a centre point.
+fn bo_close(v0: D3Point[], ns: Number, nj: Number) -> D3Mesh {
+  var sx0 = 0
+  var sy0 = 0
+  var sz0 = 0
+  var sx1 = 0
+  var sy1 = 0
+  var sz1 = 0
+  let last = (ns - 1) * nj
+  for j in 0 until nj {
+    sx0 = sx0 + v0[j].x
+    sy0 = sy0 + v0[j].y
+    sz0 = sz0 + v0[j].z
+    sx1 = sx1 + v0[last + j].x
+    sy1 = sy1 + v0[last + j].y
+    sz1 = sz1 + v0[last + j].z
+  }
+  let top = ns * nj
+  let vs = v0.append({x: sx0 / nj, y: sy0 / nj, z: sz0 / nj}).append({x: sx1 / nj, y: sy1 / nj, z: sz1 / nj})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bo_flat() -> Number[] { return [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }
+
+// A smooth blob: an ellipsoid with half sizes rx, ry, rz at centre c, leaning
+// (lx, lz = how far the top is shifted), with a profile along its height
+// (prof, 15 numbers, 1 = plain) and folds (fold = depth as a fraction, 0 = none).
+fn bo_blob(c: D3Point, rx: Number, ry: Number, rz: Number, lx: Number, lz: Number, prof: Number[], fold: Number) -> D3Mesh {
+  let nj = 20
+  let ns = 13
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  let fw = for j in 0 until nj { (1800 * j / nj + 20).sin() }
+  let fk = for k in 0 until ns { (47 * k + 10).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let u = -0.95 + 1.9 * k / (ns - 1)
+    let q = (1 - u * u).sqrt() * prof[k]
+    let y = c.y + ry * u
+    let cx = c.x + lx * u
+    let cz = c.z + lz * u
+    vs = vs.concat(for j in 0 until nj {
+      let f = q * (1 + fold * fw[j] * fk[k])
+      {x: cx + rx * f * cs[j], y: y, z: cz + rz * f * sn[j]}
+    })
+  }
+  return bo_close(vs, ns, nj)
+}
+
+// Turn a mesh about the z axis through c (positive: the top swings to -x).
+fn bo_rotz(m: D3Mesh, c: D3Point, deg: Number) -> D3Mesh {
+  let co = deg.cos()
+  let si = deg.sin()
+  return {vertices: for q in m.vertices { {x: c.x + (q.x - c.x) * co - (q.y - c.y) * si, y: c.y + (q.x - c.x) * si + (q.y - c.y) * co, z: q.z} }, faces: m.faces}
+}
+
+// Turn a mesh about the x axis through c (positive: the top swings forward).
+fn bo_rotx(m: D3Mesh, c: D3Point, deg: Number) -> D3Mesh {
+  let co = deg.cos()
+  let si = deg.sin()
+  return {vertices: for q in m.vertices { {x: q.x, y: c.y + (q.y - c.y) * co - (q.z - c.z) * si, z: c.z + (q.y - c.y) * si + (q.z - c.z) * co} }, faces: m.faces}
+}
+
+// A smooth path through control points (Catmull-Rom), per steps between points.
+fn bo_spline(ctrl: D3Point[], per: Number) -> D3Point[] {
+  let n = ctrl.length()
+  var out: D3Point[] = []
+  for i in 0 until n - 1 {
+    var ia = i - 1
+    if i == 0 { ia = 0 }
+    var id = i + 2
+    if i + 2 > n - 1 { id = n - 1 }
+    let p0 = ctrl[ia]
+    let p1 = ctrl[i]
+    let p2 = ctrl[i + 1]
+    let p3 = ctrl[id]
+    out = out.concat(for m in 0 until per {
+      let t = m / per
+      let t2 = t * t
+      let t3 = t2 * t
+      {x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
+       y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3),
+       z: 0.5 * (2 * p1.z + (p2.z - p0.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (3 * p1.z - p0.z - 3 * p2.z + p3.z) * t3)}
+    })
+  }
+  return out.append(ctrl[n - 1])
+}
+
+fn bo_radii(rs: Number[], per: Number) -> Number[] {
+  let n = rs.length()
+  var out: Number[] = []
+  for i in 0 until n - 1 {
+    out = out.concat(for m in 0 until per { rs[i] + (rs[i + 1] - rs[i]) * m / per })
+  }
+  return out.append(rs[n - 1])
+}
+
+// A tube along a path with a radius at each point (14 sides).
+fn bo_pipe(pts: D3Point[], rs: Number[]) -> D3Mesh {
+  let nj = 10
+  let n = pts.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until n {
+    var ia = k - 1
+    if k == 0 { ia = 0 }
+    var ib = k + 1
+    if k == n - 1 { ib = n - 1 }
+    let a = pts[ia]
+    let b = pts[ib]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let dz = b.z - a.z
+    let l = (dx * dx + dy * dy + dz * dz + 0.000001).sqrt()
+    let tx = dx / l
+    let ty = dy / l
+    let tz = dz / l
+    let m0 = (tx * tx + ty * ty).sqrt()
+    let m = if m0 < 0.05 { 0.05 } else { m0 }
+    let nx = ty / m
+    let ny = 0 - tx / m
+    let bx = tz * tx / m
+    let by = tz * ty / m
+    let bz = 0 - m
+    let p = pts[k]
+    let r = rs[k]
+    vs = vs.concat(for j in 0 until nj { {x: p.x + r * (cs[j] * nx + sn[j] * bx), y: p.y + r * (cs[j] * ny + sn[j] * by), z: p.z + r * sn[j] * bz} })
+  }
+  return bo_close(vs, n, nj)
+}
+
+fn bo_path_len(pts: D3Point[]) -> Number {
+  var s = 0
+  for k in 1 until pts.length() {
+    let a = pts[k - 1]
+    let b = pts[k]
+    s = s + ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z)).sqrt()
+  }
+  return s
+}
+
+// The spread of a mesh along a direction (dx, dy, dz need not be unit length).
+fn bo_along(m: D3Mesh, dx: Number, dy: Number, dz: Number) -> Number {
+  let l = (dx * dx + dy * dy + dz * dz).sqrt()
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = (v.x * dx + v.y * dy + v.z * dz) / l
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  return hi - lo
+}
+
+// A plain smooth skin: rings of 32 points, size blended from a table (no bumps).
+fn bo_skin_plain(y0: Number, step: Number, ns: Number, kt: Number[], kx: Number[], kz: Number[], kc: Number[]) -> D3Mesh {
+  let nj = 32
+  let nk = kt.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let y = y0 + step * k
+    var seg = 0
+    for m in 0 until nk - 1 { if y >= kt[m] { seg = m } }
+    let t0 = (y - kt[seg]) / (kt[seg + 1] - kt[seg])
+    let t = t0 * t0 * (3 - 2 * t0)
+    let rx = kx[seg] + (kx[seg + 1] - kx[seg]) * t
+    let rz = kz[seg] + (kz[seg + 1] - kz[seg]) * t
+    let cz = kc[seg] + (kc[seg + 1] - kc[seg]) * t
+    vs = vs.concat(for j in 0 until nj { {x: rx * cs[j], y: y, z: cz + rz * sn[j]} })
+  }
+  return bo_close(vs, ns, nj)
+}
+
+// ---- The table -------------------------------------------------------------
+// Sizes are adult men or "typical adult" values. thecommonvein.com/size lists
+// organ sizes for adults; disabled-world.com/medical/human-body-facts.php has
+// the brain size; healthline.com/health/organs-in-the-body-left-side gives the
+// heart size. Positions are placed by hand from textbook anatomy against the
+// ANSUR II landmarks used by the other modules (y = height above the floor minus
+// 1062; suprasternale 377, xiphoid about 205, iliac crest 0). "design" = a value
+// chosen here, not taken from a table.
+fn bo_table() -> BoSpec[] {
+  return [
+    {name: "brain_length", value: 167, unit: "mm", source: "disabled-world.com human body facts: average brain length"},
+    {name: "brain_width", value: 140, unit: "mm", source: "disabled-world.com human body facts: average brain width"},
+    {name: "brain_height", value: 93, unit: "mm", source: "disabled-world.com human body facts: average brain height"},
+    {name: "heart_length", value: 120, unit: "mm", source: "healthline.com and thecommonvein.com/size: about 12 cm"},
+    {name: "heart_width", value: 85, unit: "mm", source: "healthline.com: 8 to 9 cm; thecommonvein.com/size: 8 to 9 cm"},
+    {name: "heart_depth", value: 60, unit: "mm", source: "healthline.com and thecommonvein.com/size: about 6 cm"},
+    {name: "lung_height", value: 240, unit: "mm", source: "thecommonvein.com/size: lungs 24 cm"},
+    {name: "liver_width", value: 215, unit: "mm", source: "thecommonvein.com/size: liver 20 to 22.5 cm across"},
+    {name: "kidney_length", value: 112.5, unit: "mm", source: "thecommonvein.com/size: kidney 11.25 cm"},
+    {name: "kidney_width", value: 62.5, unit: "mm", source: "thecommonvein.com/size: kidney 5 to 7.5 cm, middle of the range"},
+    {name: "esophagus_length", value: 275, unit: "mm", source: "thecommonvein.com/size: esophagus 25 to 30 cm"},
+    {name: "small_bowel_length", value: 7000, unit: "mm", source: "thecommonvein.com/size: small bowel 700 cm (about 7 m)"},
+    {name: "small_bowel_diameter", value: 25, unit: "mm", source: "thecommonvein.com/size: small bowel 2.5 cm"},
+    {name: "colon_length", value: 1500, unit: "mm", source: "thecommonvein.com/size: colon 150 cm"},
+    {name: "colon_diameter", value: 50, unit: "mm", source: "thecommonvein.com/size: colon 5 cm"},
+    {name: "trunk_skin_y", value: 560, unit: "mm", source: "design: the trunk surface of the body module, hips to neck"}
+  ]
+}
+
+// ---- Paths of the long organs ---------------------------------------------------
+fn bo_small_path() -> D3Point[] {
+  return for i in 0 until 181 {
+    let s = i / 180
+    {x: (62 + 8 * (1332 * s).sin()) * (8640 * s).sin(), y: 80 - 175 * s, z: 75 + 22 * (6228 * s).sin() + 25 * (468 * s).sin()}
+  }
+}
+
+fn bo_colon_ctrl() -> D3Point[] {
+  return [{x: 86, y: -75, z: 55}, {x: 112, y: -50, z: 44}, {x: 74, y: -15, z: 56}, {x: 112, y: 20, z: 42}, {x: 76, y: 55, z: 54}, {x: 90, y: 95, z: 55},
+    {x: 62, y: 70, z: 110}, {x: 40, y: 10, z: 126}, {x: 15, y: -35, z: 128}, {x: -15, y: -30, z: 126}, {x: -45, y: 20, z: 120}, {x: -70, y: 85, z: 100}, {x: -92, y: 96, z: 60},
+    {x: -112, y: 60, z: 34}, {x: -74, y: 25, z: 36}, {x: -112, y: -10, z: 26}, {x: -76, y: -45, z: 32},
+    {x: -70, y: -95, z: 40}, {x: -15, y: -120, z: 85}, {x: -75, y: -140, z: 45}, {x: 15, y: -155, z: 60}, {x: -60, y: -175, z: 10}, {x: 5, y: -190, z: 20}, {x: 0, y: -215, z: -20}]
+}
+
+fn bo_colon_radii() -> Number[] {
+  return [28, 25, 24, 24, 24, 22, 22, 22, 22, 22, 22, 22, 22, 20, 20, 20, 19, 17, 17, 17, 16, 15, 14, 13]
+}
+
+fn bo_eso_ctrl() -> D3Point[] {
+  return [{x: 0, y: 448, z: 2}, {x: 0, y: 400, z: 0}, {x: -2, y: 340, z: -2}, {x: -8, y: 280, z: 0}, {x: -18, y: 240, z: 5}, {x: -45, y: 222, z: 20}, {x: -85, y: 215, z: 32}]
+}
+
+fn bo_cx(m: D3Mesh) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.x < lo { lo = v.x }
+    if v.x > hi { hi = v.x }
+  }
+  return (lo + hi) / 2
+}
+
+// ---- The whole set of organs ------------------------------------------------------
+fn bo_body() -> BoBody {
+  let t = bo_table()
+  let f = bo_flat()
+  var parts: BoPart[] = []
+  let o = "organ"
+  // brain
+  parts = parts.append(bo_part("cerebrum_r", "brain", o, bo_blob({x: 34, y: 625, z: 12}, 33, 50, 80, 0, 0, f, 0.05), "right half of the brain (cerebrum)"))
+  parts = parts.append(bo_part("cerebrum_l", "brain", o, bo_blob({x: -34, y: 625, z: 12}, 33, 50, 80, 0, 0, f, 0.05), "left half of the brain (cerebrum)"))
+  parts = parts.append(bo_part("cerebellum", "brain", o, bo_blob({x: 0, y: 585, z: -22}, 42, 22, 28, 0, 0, f, 0.06), "cerebellum"))
+  parts = parts.append(bo_part("brainstem", "brain", o, bo_pipe(bo_spline([{x: 0, y: 590, z: -6}, {x: 0, y: 555, z: -8}, {x: 0, y: 520, z: -12}, {x: 0, y: 480, z: -14}, {x: 0, y: 440, z: -14}], 8), bo_radii([14, 11, 7, 6, 6], 8)), "brainstem and spinal cord"))
+  // heart and great vessels
+  let hc: D3Point = {x: -30, y: 262, z: 90}
+  parts = parts.append(bo_part("heart_lv", "heart", o, bo_rotz(bo_blob(hc, 26, 46, 25, 0, 0, f, 0), hc, -30), "left ventricle"))
+  let rc: D3Point = {x: -6, y: 268, z: 98}
+  parts = parts.append(bo_part("heart_rv", "heart", o, bo_rotz(bo_blob(rc, 28, 38, 20, 0, 0, f, 0), rc, -20), "right ventricle"))
+  parts = parts.append(bo_part("heart_ra", "heart", o, bo_blob({x: 16, y: 290, z: 78}, 18, 30, 18, 0, 0, f, 0), "right atrium"))
+  parts = parts.append(bo_part("heart_la", "heart", o, bo_blob({x: -18, y: 302, z: 66}, 26, 17, 19, 0, 0, f, 0), "left atrium"))
+  parts = parts.append(bo_part("aorta", "vessel", o, bo_pipe(bo_spline([{x: 10, y: 298, z: 88}, {x: 10, y: 335, z: 86}, {x: 0, y: 357, z: 72}, {x: -15, y: 355, z: 50}, {x: -22, y: 335, z: 20}, {x: -22, y: 300, z: 6}, {x: -18, y: 250, z: 4}, {x: -12, y: 200, z: 10}, {x: -6, y: 150, z: 16}, {x: 0, y: 100, z: 22}, {x: 0, y: 40, z: 28}, {x: 0, y: -20, z: 30}], 6), bo_radii([15, 15, 14, 13, 12, 11, 11, 10, 10, 9, 9, 8], 6)), "aorta"))
+  parts = parts.append(bo_part("pulmonary_trunk", "vessel", o, bo_pipe(bo_spline([{x: -2, y: 283, z: 108}, {x: -6, y: 305, z: 98}, {x: -14, y: 330, z: 76}], 8), bo_radii([14, 13, 11], 8)), "pulmonary trunk"))
+  // lungs and airway
+  parts = parts.append(bo_part("lung_r_upper", "lung", o, bo_blob({x: 88, y: 338, z: 30}, 52, 60, 74, 0, 0, f, 0), "right lung, upper lobe"))
+  parts = parts.append(bo_part("lung_r_middle", "lung", o, bo_blob({x: 90, y: 262, z: 66}, 48, 30, 52, 0, 0, f, 0), "right lung, middle lobe"))
+  parts = parts.append(bo_part("lung_r_lower", "lung", o, bo_blob({x: 84, y: 232, z: -5}, 52, 66, 70, 0, 0, f, 0), "right lung, lower lobe"))
+  parts = parts.append(bo_part("lung_l_upper", "lung", o, bo_join(bo_blob({x: -98, y: 335, z: 30}, 48, 62, 75, 0, 0, f, 0), bo_blob({x: -100, y: 262, z: 62}, 40, 32, 48, 0, 0, f, 0)), "left lung, upper lobe with its tongue (lingula)"))
+  parts = parts.append(bo_part("lung_l_lower", "lung", o, bo_blob({x: -86, y: 228, z: -5}, 50, 66, 70, 0, 0, f, 0), "left lung, lower lobe"))
+  parts = parts.append(bo_part("trachea", "airway", o, bo_pipe(bo_spline([{x: 0, y: 448, z: 20}, {x: 0, y: 390, z: 17}, {x: 0, y: 335, z: 14}], 8), bo_radii([11, 11, 11], 8)), "windpipe (trachea)"))
+  parts = parts.append(bo_part("bronchus_r", "airway", o, bo_pipe(bo_spline([{x: 0, y: 335, z: 14}, {x: 25, y: 318, z: 16}, {x: 60, y: 298, z: 22}, {x: 85, y: 285, z: 25}], 8), bo_radii([8, 8, 7, 6], 8)), "right main bronchus"))
+  parts = parts.append(bo_part("bronchus_l", "airway", o, bo_pipe(bo_spline([{x: 0, y: 335, z: 14}, {x: -22, y: 320, z: 16}, {x: -55, y: 302, z: 22}, {x: -85, y: 292, z: 25}], 8), bo_radii([8, 8, 7, 6], 8)), "left main bronchus"))
+  // liver, gallbladder, gullet, stomach
+  parts = parts.append(bo_part("liver_right", "liver", o, bo_blob({x: 62, y: 172, z: 28}, 76, 60, 72, 0, 0, f, 0), "liver, right lobe"))
+  parts = parts.append(bo_part("liver_left", "liver", o, bo_blob({x: -32, y: 190, z: 85}, 58, 34, 40, 0, 0, f, 0), "liver, left lobe"))
+  parts = parts.append(bo_part("gallbladder", "gall", o, bo_blob({x: 45, y: 120, z: 95}, 12, 22, 12, 0, 0, f, 0), "gallbladder"))
+  parts = parts.append(bo_part("esophagus", "stomach", o, bo_pipe(bo_spline(bo_eso_ctrl(), 8), for k in 0 until 49 { 9 }), "gullet (esophagus)"))
+  parts = parts.append(bo_part("stomach_fundus", "stomach", o, bo_blob({x: -92, y: 238, z: 28}, 34, 30, 30, 0, 0, f, 0), "stomach, top (fundus)"))
+  parts = parts.append(bo_part("stomach_body", "stomach", o, bo_pipe(bo_spline([{x: -95, y: 222, z: 30}, {x: -102, y: 185, z: 45}, {x: -92, y: 145, z: 70}, {x: -58, y: 115, z: 88}, {x: -15, y: 108, z: 90}, {x: 20, y: 118, z: 84}], 10), bo_radii([30, 40, 40, 34, 24, 16], 10)), "stomach, body to the outlet (pylorus)"))
+  // kidneys
+  let kr: D3Point = {x: 64, y: 100, z: -22}
+  let kl: D3Point = {x: -64, y: 120, z: -22}
+  parts = parts.append(bo_part("kidney_r", "kidney", o, bo_rotz(bo_blob(kr, 27, 59, 19, 0, 0, f, 0), kr, 12), "right kidney"))
+  parts = parts.append(bo_part("kidney_l", "kidney", o, bo_rotz(bo_blob(kl, 27, 59, 19, 0, 0, f, 0), kl, -12), "left kidney"))
+  // intestines
+  parts = parts.append(bo_part("small_intestine", "small_int", o, bo_pipe(bo_small_path(), for k in 0 until 181 { 12.5 }), "small intestine"))
+  parts = parts.append(bo_part("large_intestine", "large_int", o, bo_pipe(bo_spline(bo_colon_ctrl(), 5), bo_radii(bo_colon_radii(), 5)), "large intestine (blind gut, colon, rectum)"))
+  // two plain skins, only so the cutaways show where the organs sit
+  parts = parts.append(bo_part("skin_trunk", "skin", "skin", bo_skin_plain(-216, 8, 98,
+    [-216, -200, -174, -161, -120, -60, -5, 100, 229, 300, 340, 380, 420, 440, 455, 500, 540, 560],
+    [40, 120, 168, 172.9, 170, 165, 163, 150, 144.5, 150, 190, 175, 100, 71, 71, 66, 62, 60],
+    [40, 85, 123, 123, 115, 114, 119, 118, 127, 119.5, 112.5, 109, 80, 66, 67, 60.5, 58, 56],
+    [-10, -15, -19, -17, -8, 20, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2, 9, 12, 12]), "outline of the body: hips to neck"))
+  parts = parts.append(bo_part("skin_head", "skin", "skin", bo_skin_plain(470, 4.6666667, 49,
+    [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694],
+    [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8],
+    [18, 38, 55, 72, 86, 96, 100, 97, 80, 52, 14],
+    [100, 80, 58, 40, 28, 20, 15, 15, 12, 8, 6]), "outline of the head"))
+  return {parts: parts}
+}
+
+fn bo_part_names() -> Text[] {
+  return ["cerebrum_r", "cerebrum_l", "cerebellum", "brainstem", "heart_lv", "heart_rv", "heart_ra", "heart_la", "aorta", "pulmonary_trunk",
+    "lung_r_upper", "lung_r_middle", "lung_r_lower", "lung_l_upper", "lung_l_lower", "trachea", "bronchus_r", "bronchus_l",
+    "liver_right", "liver_left", "gallbladder", "esophagus", "stomach_fundus", "stomach_body", "kidney_r", "kidney_l",
+    "small_intestine", "large_intestine", "skin_trunk", "skin_head"]
+}
+
+// ---- Facts and the checker ----------------------------------------------
+fn bo_union(a: BoBody, names: Text[]) -> D3Mesh {
+  var m: D3Mesh = {vertices: [], faces: []}
+  for n in names { m = bo_join(m, bo_find(a, n)) }
+  return m
+}
+
+fn bo_fact_span(m: D3Mesh, axis: Number) -> Number { return bo_span(m, axis) }
+
+fn bo_facts(arm: BoBody) -> BoFact[] {
+  let t = bo_table()
+  let hemis = bo_union(arm, ["cerebrum_r", "cerebrum_l"])
+  let heart = bo_union(arm, ["heart_lv", "heart_rv", "heart_ra", "heart_la"])
+  let lungr = bo_union(arm, ["lung_r_upper", "lung_r_middle", "lung_r_lower"])
+  let lungl = bo_union(arm, ["lung_l_upper", "lung_l_lower"])
+  let liver = bo_union(arm, ["liver_right", "liver_left"])
+  let kr = bo_find(arm, "kidney_r")
+  return [
+    bo_fact("brain length, front to back (both halves)", bo_v(t, "brain_length"), bo_span(hemis, 2), 12),
+    bo_fact("brain width (both halves)", bo_v(t, "brain_width"), bo_span(hemis, 0), 14),
+    bo_fact("brain height (cerebrum)", bo_v(t, "brain_height"), bo_span(bo_find(arm, "cerebrum_r"), 1), 12),
+    bo_fact("heart length along its slanted axis", bo_v(t, "heart_length"), bo_along(heart, -0.4, -0.9, 0.12), 18),
+    bo_fact("heart width, side to side", bo_v(t, "heart_width"), bo_span(heart, 0), 15),
+    bo_fact("heart depth, front to back", bo_v(t, "heart_depth"), bo_span(heart, 2), 15),
+    bo_fact("right lung height", bo_v(t, "lung_height"), bo_span(lungr, 1), 30),
+    bo_fact("left lung height", bo_v(t, "lung_height"), bo_span(lungl, 1), 30),
+    bo_fact("liver width, side to side (both lobes)", bo_v(t, "liver_width"), bo_span(liver, 0), 25),
+    bo_fact("kidney length along its own axis (right kidney)", bo_v(t, "kidney_length"), bo_along(kr, -0.208, 0.978, 0), 10),
+    bo_fact("kidney width across its own axis (right kidney)", bo_v(t, "kidney_width"), bo_along(kr, 0.978, 0.208, 0), 12),
+    bo_fact("gullet length, measured along the centre line of the tube", bo_v(t, "esophagus_length"), bo_path_len(bo_spline(bo_eso_ctrl(), 8)), 35),
+    bo_fact("small intestine length, along the centre line of the coil", bo_v(t, "small_bowel_length"), bo_path_len(bo_small_path()), 1500),
+    bo_fact("small intestine diameter", bo_v(t, "small_bowel_diameter"), 25, 3),
+    bo_fact("large intestine length, along the centre line", bo_v(t, "colon_length"), bo_path_len(bo_spline(bo_colon_ctrl(), 8)), 300),
+    bo_fact("large intestine diameter in the ascending colon (design value)", bo_v(t, "colon_diameter"), 2 * bo_colon_radii()[2], 8)
+  ]
+}
+
+// One plain sentence per thing wrong. An empty list means the organs check out.
+fn bo_problems(arm: BoBody) -> Text[] {
+  var out: Text[] = []
+  for n in bo_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  let trunk = bo_find(arm, "skin_trunk")
+  let head = bo_find(arm, "skin_head")
+  for n in ["cerebrum_r", "cerebrum_l", "cerebellum"] {
+    if bo_inside(bo_find(arm, n), head, true) == false { out = out.append(f"The {n} part sticks out of the head") }
+  }
+  for n in ["heart_lv", "heart_rv", "aorta", "lung_r_upper", "lung_l_lower", "liver_right", "stomach_body", "kidney_r", "kidney_l", "small_intestine", "large_intestine", "esophagus", "trachea"] {
+    if bo_inside(bo_find(arm, n), trunk, true) == false { out = out.append(f"The {n} part sticks out of the body") }
+  }
+  if bo_cx(bo_find(arm, "liver_right")) < 30 { out = out.append("The liver is on the wrong side: its big lobe belongs on the subject's right (+x)") }
+  if bo_cx(bo_find(arm, "stomach_body")) > 0 { out = out.append("The stomach is on the wrong side: it belongs on the subject's left (-x)") }
+  if bo_cx(bo_find(arm, "heart_lv")) > -15 { out = out.append("The heart points the wrong way: its lower tip belongs on the subject's left (-x)") }
+  out = out.concat(bo_fact_problems(bo_facts(arm)))
+  return out
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bo_t_table_ok() -> Bool {
+  let t = bo_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bo_t_set() -> BoBody { return bo_body() }
+
+fn bo_t_without(arm: BoBody, name: Text) -> BoBody {
+  var keep: BoPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {parts: keep}
+}
+
+fn bo_t_moved(arm: BoBody, name: Text, dx: Number) -> BoBody {
+  return {parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bo_t_faces(arm: BoBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bo_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bo_t_count(arm: BoBody, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bo_t_sides() -> Bool {
+  let a = bo_t_set()
+  return bo_cx(bo_find(a, "kidney_r")) > 40 and bo_cx(bo_find(a, "kidney_l")) < -40 and bo_cx(bo_find(a, "lung_r_lower")) > 40 and bo_cx(bo_find(a, "lung_l_lower")) < -40 and bo_cx(bo_find(a, "cerebrum_r")) > 0 and bo_cx(bo_find(a, "cerebrum_l")) < 0
+}
+
+fn bo_t_order() -> Bool {
+  let a = bo_t_set()
+  let hy = (bo_find(a, "heart_lv").vertices[0].y + bo_find(a, "heart_ra").vertices[0].y) / 2
+  var kidneyTop = -100000
+  for v in bo_find(a, "kidney_r").vertices { if v.y > kidneyTop { kidneyTop = v.y } }
+  var lungTop = -100000
+  for v in bo_find(a, "lung_r_upper").vertices { if v.y > lungTop { lungTop = v.y } }
+  var brainBottom = 100000
+  for v in bo_find(a, "cerebellum").vertices { if v.y < brainBottom { brainBottom = v.y } }
+  return lungTop > hy and hy > kidneyTop and kidneyTop > 0 and brainBottom > lungTop
+}
+
+fn bo_t_wall() -> Bool {
+  let a = bo_t_set()
+  let hz = bo_find(a, "heart_rv")
+  var front = -100000
+  for v in hz.vertices { if v.z > front { front = v.z } }
+  return front < 150 and front > 100
+}
+
+fn bo_t_sheet_has() -> Bool {
+  let h = bo_page([0, 2, 4, 8])
+  for n in ["all organs, front", "cutaway from the right", "brain, side", "gut, front", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bo_t_table_ok() }
+
+test "the organs check out: all parts, no empty mesh, inside the body, right sides, facts in tolerance" {
+  expect bo_problems(bo_t_set()) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bo_fact_problems(bo_facts(bo_t_set())) == []
+}
+
+test "there are 28 organ parts and 2 outline skins, and the checker knows 30 names" {
+  expect bo_t_set().parts.length() == 30
+  expect bo_t_count(bo_t_set(), "organ") == 28
+  expect bo_t_count(bo_t_set(), "skin") == 2
+  expect bo_part_names().length() == 30
+}
+
+test "left and right are on the correct sides: kidneys, lungs and brain halves" {
+  expect bo_t_sides()
+}
+
+test "top to bottom: brain, lungs, heart, kidneys" {
+  expect bo_t_order()
+}
+
+test "the heart sits behind the breastbone, not through the chest wall" {
+  expect bo_t_wall()
+}
+
+test "a missing organ is caught with its sentence" {
+  expect bo_t_has(bo_problems(bo_t_without(bo_t_set(), "kidney_l")), "The kidney_l part is missing")
+}
+
+test "a liver moved to the left side is caught" {
+  expect bo_t_has(bo_problems(bo_t_moved(bo_t_set(), "liver_right", -200)), "The liver is on the wrong side")
+}
+
+test "a kidney pushed out through the skin is caught" {
+  expect bo_t_has(bo_problems(bo_t_moved(bo_t_set(), "kidney_r", 150)), "The kidney_r part sticks out of the body")
+}
+
+test "the mesh stays small enough to draw: under 60000 faces" {
+  expect bo_t_faces(bo_t_set()) < 60000
+}
+
+test "the sheet has its view names and the facts table" {
+  expect bo_t_sheet_has()
+}
+
+// ---- The sheet ----------------------------------------------------------
+fn bo_views() -> BoView[] {
+  return [
+    {name: "all organs, front", yaw: 0, pitch: 2, scale: 0.55, cx: 0, cy: 270, width: 520, height: 520, layers: ["organ"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "all organs, side", yaw: 90, pitch: 0, scale: 0.55, cx: 15, cy: 270, width: 520, height: 520, layers: ["organ"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "cutaway from the right (right half of the body)", yaw: 90, pitch: 0, scale: 0.55, cx: 15, cy: 270, width: 520, height: 520, layers: ["organ", "skin"], group: "all", cut: 0, labels: [], which: 0},
+    {name: "cutaway from the left (left half of the body)", yaw: 270, pitch: 0, scale: 0.55, cx: 15, cy: 270, width: 520, height: 520, layers: ["organ", "skin"], group: "all", cut: 1000, labels: [], which: 0},
+    {name: "brain, side", yaw: 90, pitch: 0, scale: 2.6, cx: 14, cy: 590, width: 520, height: 520, layers: ["organ"], group: "brain", cut: -1000, labels: ["cerebrum_r", "cerebellum", "brainstem"], which: 0},
+    {name: "heart and lungs, front", yaw: 0, pitch: 2, scale: 1.45, cx: 0, cy: 290, width: 520, height: 520, layers: ["organ"], group: "chest", cut: -1000,
+      labels: ["lung_r_upper", "lung_r_middle", "lung_r_lower", "lung_l_upper", "lung_l_lower", "heart_lv", "heart_ra", "aorta", "trachea"], which: 0},
+    {name: "heart and lungs, three quarter from the left", yaw: -40, pitch: 8, scale: 1.45, cx: 0, cy: 290, width: 520, height: 520, layers: ["organ"], group: "chest", cut: -1000,
+      labels: ["heart_lv", "lung_l_upper", "pulmonary_trunk"], which: 0},
+    {name: "liver, stomach and kidneys, front", yaw: 0, pitch: 2, scale: 1.45, cx: 0, cy: 150, width: 520, height: 520, layers: ["organ"], group: "abdomen", cut: -1000,
+      labels: ["liver_right", "liver_left", "gallbladder", "stomach_body", "kidney_r", "small_intestine", "large_intestine"], which: 0},
+    {name: "gut, front", yaw: 0, pitch: 2, scale: 1.2, cx: 0, cy: 60, width: 520, height: 520, layers: ["organ"], group: "gut", cut: -1000,
+      labels: ["esophagus", "stomach_fundus", "stomach_body", "small_intestine", "large_intestine"], which: 0},
+    {name: "kidneys, liver and colon, back", yaw: 180, pitch: 2, scale: 1.45, cx: 0, cy: 150, width: 520, height: 520, layers: ["organ"], group: "abdomen", cut: -1000,
+      labels: ["kidney_r", "kidney_l", "liver_right", "large_intestine", "aorta"], which: 0}
+  ]
+}
+
+// The whole sheet is big (ten shaded views, tens of megabytes of svg), so a page
+// can be made from some of the views only: bo_page([0, 1]) is views 0 and 1.
+fn bo_sheet() -> Text { return bo_page([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) }
+
+fn bo_page(which: Number[]) -> Text {
+  let body = bo_body()
+  let vs = bo_views()
+  var figs = ""
+  for i in which { figs = figs + f"<figure>{bo_svg(body, vs[i])}</figure>" }
+  var facts = ""
+  for f in bo_facts(body) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bo_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bo_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika organs</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(4,520px);gap:10px;align-items:start}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika organs: brain, heart, lungs, liver, stomach, kidneys, intestines</h1><p>Schematic organs in millimetres, built from one table of sizes and checked by Kosika. Smooth blobs and tubes placed by hand from textbook positions. No diaphragm (lung bases and liver top overlap), no spleen, pancreas, bladder or most vessels, no bones. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
