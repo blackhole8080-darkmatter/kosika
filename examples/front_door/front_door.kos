@@ -16,7 +16,7 @@ fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo
 fn fd_research() -> Text[] { return ["research", "paper", "find out", "explain", "who ", "why ", "history", "compare", "summar", "source", "stud", "evidence", "learn about", "how does", "how do ", "what is", "what are", "difference between", "cause", "theory", "facts about", "tell me about", "when did"] }
 fn fd_code() -> Text[] { return ["code", "function", "program", "script", "bug", "fix", "python", "sort", "algorithm", "implement", "unit test", "compile", "error", "regex", "api", "class ", "loop", "refactor", "json", "parse", "database", "sql", "debug", "javascript"] }
 
-fn fd_perform() -> Text[] { return ["dance", "dancing", "perform", "animate", "animation", "film", "movie", "reel", "walk cycle", "choreograph"] }
+fn fd_perform() -> Text[] { return ["dance", "dancing", "perform", "animate", "animation", "film", "movie", "reel", "walk cycle", "choreograph", "stretch", "stretching", "yoga", "asana", "vinyasa", "raise", "walk"] }
 
 fn fd_score(t: Text, vocab: Text[]) -> Number { return (for v in vocab where t.contains(v) { v }).length() }
 

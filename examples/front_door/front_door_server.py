@@ -19,6 +19,7 @@ CODE = os.path.join(HERE, "front_code.kos")
 CAPS = os.path.join(HERE, "front_caps.kos")
 PERFORMER = os.path.join(HERE, "front_performer.kos")
 DANCE = os.path.join(HERE, "front_dance.kos")
+ANATOMY = os.path.join(HERE, "front_anatomy.kos")
 # Research lives in the sibling kosika-agents repo (agents/research_mode/main.kos).
 # Override with KOSIKA_AGENTS if it sits somewhere else.
 AGENTS = os.environ.get("KOSIKA_AGENTS", os.path.join(os.path.dirname(ROOT), "kosika-agents"))
@@ -116,10 +117,12 @@ class Handler(BaseHTTPRequestHandler):
                     low = text.lower()
                     if any(w in low for w in ("character", "human", "figure", "person", " man", "woman")):
                         t0 = time.time()
-                        ans["perform"] = kosika("performer", {"ask": {"text": text}}, PERFORMER, timeout=180)
+                        mod, wf = (ANATOMY, "kosi_anatomy") if any(m in low for m in ("stretch", "yoga", "vinyasa", "asana", "walk", "raise", "reach", "hand", "wave")) else (PERFORMER, "performer")
+                        ans["perform"] = kosika(wf, {"ask": {"text": text}}, mod, timeout=300)
                         pf = ans["perform"]
                         if "error" not in pf:
-                            steps.append({"label": "front_performer.kos choreographed and rendered " + str(len(pf.get("frames", []))) + " frames (motion3d + animate + designs_3d, no model)", "ms": int((time.time() - t0) * 1000), "graph": "Performer"})
+                            who = "front_anatomy.kos assembled the 32-bone body (anatomy3d) and rendered " if mod == ANATOMY else "front_performer.kos choreographed and rendered "
+                            steps.append({"label": who + str(len(pf.get("frames", []))) + " frames (motion3d + designs_3d, no model)", "ms": int((time.time() - t0) * 1000), "graph": "Performer"})
                     else:
                         t0 = time.time()
                         ans["dance"] = kosika("kosi_dance", {"d": {"text": text}}, DANCE)
