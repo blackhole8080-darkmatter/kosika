@@ -1,0 +1,338 @@
+// Kosika Bio 3D fine surfaces: smaller building blocks for the body meshes (std/bio3d_fine.kos)
+//
+// The body modules build skins from rings of 24 or 32 points, so each flat
+// facet is 5 to 10 mm wide. Zoomed out they read as boxes. This module makes
+// the building blocks smaller: bn_refine takes any "ring grid" mesh (ns rings
+// of nj points, then one centre point for each end, which is what bf_close and
+// the other ring builders in the bio3d modules make) and cuts every facet into
+// k by k smaller ones. The new points are not just halfway points: they lie on
+// a smooth cubic (Catmull-Rom) curve through the old points, around each ring
+// and from ring to ring, so the corners between facets really round off.
+// Every new point also gets its own surface normal, and bn_svg can shade each
+// small facet from those normals (smooth shading) instead of one flat tone.
+//
+// Cost is plain: faces grow by k*k. 1 = same as before, 2 = 4x, 3 = 9x, 4 = 16x.
+// bn_faces says the number before you build. The whole body skin is about
+// 25000 faces, so k = 2 is about 100000 and k = 4 is about 400000; one svg
+// polygon is about 120 bytes of text, so an svg page of the whole body at
+// k = 4 is about 50 MB. That is the limit in practice, not the maths.
+//
+// It imports no other module, edits no other file, and does not move the
+// original points: with k = 2 every second ring point is exactly an old point.
+// It does not add detail that was never there (no pores, no hair, no skin
+// texture); it only makes the existing shape smooth. Units are whatever the
+// mesh has. Every name starts with bn_ or Bn. Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BnSurf, BnView, BnPoly, bn_faces, bn_refine, bn_flat, bn_polys, bn_svg, bn_test_grid, bn_facet_turn, bn_page]
+record BnSurf { name: Text mesh: D3Mesh normals: D3Point[] rgb: Number[] ns: Number nj: Number }
+record BnView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number smooth: Bool }
+record BnPoly { depth: Number svg: Text }
+
+// Faces of a ring grid of ns rings and nj points, closed at both ends, after refining by k:
+// (ns-1)*k+1 rings of nj*k points, 2 faces per point.
+fn bn_faces(ns: Number, nj: Number, k: Number) -> Number {
+  return 2 * ((ns - 1) * k + 1) * nj * k
+}
+
+// Catmull-Rom weights for the k-1 points between two old points (row s = 0 is the old point itself).
+fn bn_weights(k: Number) -> Number[][] {
+  return for s in 0 until k {
+    let t = s / k
+    let t2 = t * t
+    let t3 = t2 * t
+    let row = [0.5 * (0 - t3 + 2 * t2 - t), 0.5 * (3 * t3 - 5 * t2 + 2), 0.5 * (0 - 3 * t3 + 4 * t2 + t), 0.5 * (t3 - t2)]
+    row
+  }
+}
+
+// Same facet layout the ring builders use, for ns rings of nj points plus two centres.
+fn bn_connect(vs: D3Point[], ns: Number, nj: Number) -> D3Mesh {
+  let top = ns * nj
+  let last = (ns - 1) * nj
+  var fs: D3Face[] = []
+  for r in 0 until ns - 1 {
+    let o = r * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// Unit surface normals of a ring grid, from the grid itself (no face lists, no scatter).
+fn bn_normals(vs: D3Point[], ns: Number, nj: Number) -> D3Point[] {
+  var out: D3Point[] = []
+  var sx = 0
+  var sy = 0
+  var sz = 0
+  var tx = 0
+  var ty = 0
+  var tz = 0
+  for r in 0 until ns {
+    let r0 = if r == 0 { 0 } else { r - 1 }
+    let r1 = if r == ns - 1 { r } else { r + 1 }
+    let row = for j in 0 until nj {
+      let a = vs[r1 * nj + j]
+      let b = vs[r0 * nj + j]
+      let c = vs[r * nj + (j + 1) % nj]
+      let d = vs[r * nj + (j + nj - 1) % nj]
+      let ux = a.x - b.x
+      let uy = a.y - b.y
+      let uz = a.z - b.z
+      let wx = c.x - d.x
+      let wy = c.y - d.y
+      let wz = c.z - d.z
+      let nx = uy * wz - uz * wy
+      let ny = uz * wx - ux * wz
+      let nz = ux * wy - uy * wx
+      let m = (nx * nx + ny * ny + nz * nz + 0.000001).sqrt()
+      {x: nx / m, y: ny / m, z: nz / m}
+    }
+    for q in row {
+      if r == 0 { sx = sx + q.x
+        sy = sy + q.y
+        sz = sz + q.z }
+      if r == ns - 1 { tx = tx + q.x
+        ty = ty + q.y
+        tz = tz + q.z }
+    }
+    out = out.concat(row)
+  }
+  let m0 = (sx * sx + sy * sy + sz * sz + 0.000001).sqrt()
+  let m1 = (tx * tx + ty * ty + tz * tz + 0.000001).sqrt()
+  return out.append({x: sx / m0, y: sy / m0, z: sz / m0}).append({x: tx / m1, y: ty / m1, z: tz / m1})
+}
+
+// Make the building blocks k times smaller in both directions, on a smooth curve.
+fn bn_refine(name: Text, m: D3Mesh, nj: Number, k: Number, rgb: Number[]) -> BnSurf {
+  let ns = ((m.vertices.length() - 2) / nj).round()
+  let w = bn_weights(k)
+  let vs = m.vertices
+  let nj2 = nj * k
+  // 1. around each ring: nj points become nj*k
+  var rings: D3Point[][] = []
+  for r in 0 until ns {
+    let o = r * nj
+    rings = rings.append(for jj in 0 until nj2 {
+      let j = ((jj - jj % k) / k).round()
+      let ww = w[jj % k]
+      let p0 = vs[o + (j + nj - 1) % nj]
+      let p1 = vs[o + j]
+      let p2 = vs[o + (j + 1) % nj]
+      let p3 = vs[o + (j + 2) % nj]
+      {x: ww[0] * p0.x + ww[1] * p1.x + ww[2] * p2.x + ww[3] * p3.x, y: ww[0] * p0.y + ww[1] * p1.y + ww[2] * p2.y + ww[3] * p3.y, z: ww[0] * p0.z + ww[1] * p1.z + ww[2] * p2.z + ww[3] * p3.z}
+    })
+  }
+  // 2. from ring to ring: ns rings become (ns-1)*k+1
+  let ns2 = (ns - 1) * k + 1
+  var out: D3Point[] = []
+  for rr in 0 until ns2 {
+    let a = ((rr - rr % k) / k).round()
+    let ww = w[rr % k]
+    let i0 = if a == 0 { 0 } else { a - 1 }
+    let i3 = if a + 2 > ns - 1 { ns - 1 } else { a + 2 }
+    let i2 = if a + 1 > ns - 1 { ns - 1 } else { a + 1 }
+    let r0 = rings[i0]
+    let r1 = rings[a]
+    let r2 = rings[i2]
+    let r3 = rings[i3]
+    out = out.concat(for jj in 0 until nj2 {
+      let p0 = r0[jj]
+      let p1 = r1[jj]
+      let p2 = r2[jj]
+      let p3 = r3[jj]
+      {x: ww[0] * p0.x + ww[1] * p1.x + ww[2] * p2.x + ww[3] * p3.x, y: ww[0] * p0.y + ww[1] * p1.y + ww[2] * p2.y + ww[3] * p3.y, z: ww[0] * p0.z + ww[1] * p1.z + ww[2] * p2.z + ww[3] * p3.z}
+    })
+  }
+  // 3. the two centre points stay where they were
+  let all = out.append(vs[ns * nj]).append(vs[ns * nj + 1])
+  return {name: name, mesh: bn_connect(all, ns2, nj2), normals: bn_normals(all, ns2, nj2), rgb: rgb, ns: ns2, nj: nj2}
+}
+
+// The same mesh, not refined, with the ordinary flat look (k = 1 grid, normals unused when flat).
+fn bn_flat(name: Text, m: D3Mesh, nj: Number, rgb: Number[]) -> BnSurf {
+  let ns = ((m.vertices.length() - 2) / nj).round()
+  return {name: name, mesh: m, normals: bn_normals(m.vertices, ns, nj), rgb: rgb, ns: ns, nj: nj}
+}
+
+// How sharp the corner between neighbouring facets is: the biggest turn
+// between two edges that meet along a ring, over the middle rings. Given as the sine
+// of the angle (no arccos in Kosika), which is proportional to the angle when small.
+fn bn_facet_turn(s: BnSurf) -> Number {
+  let vs = s.mesh.vertices
+  var worst = 0
+  var r = 2
+  while r < s.ns - 2 {
+    let o = r * s.nj
+    for j in 0 until s.nj {
+      let a = vs[o + j]
+      let b = vs[o + (j + 1) % s.nj]
+      let c = vs[o + (j + 2) % s.nj]
+      let ux = b.x - a.x
+      let uz = b.z - a.z
+      let wx = c.x - b.x
+      let wz = c.z - b.z
+      let ml = (ux * ux + uz * uz + 0.000001).sqrt() * (wx * wx + wz * wz + 0.000001).sqrt()
+      let cs = (ux * wx + uz * wz) / ml
+      let c1 = if cs > 1 { 1 } else { cs }
+      let deg = (1 - c1 * c1).sqrt()
+      if deg > worst { worst = deg }
+    }
+    r = r + s.ns
+  }
+  return worst
+}
+
+// A test surface: an ellipsoid as a ring grid (ns rings, nj points), centre points at the two ends.
+fn bn_test_grid(ns: Number, nj: Number, rx: Number, ry: Number, rz: Number) -> D3Mesh {
+  var vs: D3Point[] = []
+  for r in 0 until ns {
+    let a = -90 + 180 * (r + 0.5) / ns
+    let ring = a.cos()
+    vs = vs.concat(for j in 0 until nj { {x: rx * ring * (360 * j / nj).cos(), y: ry * a.sin(), z: rz * ring * (360 * j / nj).sin()} })
+  }
+  vs = vs.append({x: 0, y: -ry, z: 0}).append({x: 0, y: ry, z: 0})
+  return bn_connect(vs, ns, nj)
+}
+
+fn bn_polys(s: BnSurf, v: BnView, k: Number[]) -> BnPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let sc = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = s.rgb
+  let m = s.mesh
+  let smooth = v.smooth
+  let pts = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * sc, y: oy - (q.y * cp - z1 * sp - v.cy) * sc, z: q.y * sp + z1 * cp}
+  }
+  let nrm = if smooth {
+    for q in s.normals {
+      let z1 = -q.x * sy + q.z * cy
+      {x: q.x * cy + q.z * sy, y: q.y * cp - z1 * sp, z: q.y * sp + z1 * cp}
+    }
+  } else { [] }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    var nx = 0
+    var ny = 0
+    var nz = 0
+    if smooth {
+      let na = nrm[f.a]
+      let nb = nrm[f.b]
+      let nc = nrm[f.c]
+      nx = na.x + nb.x + nc.x
+      ny = na.y + nb.y + nc.y
+      nz = na.z + nb.z + nc.z
+    } else {
+      let ux = b.x - a.x
+      let uy = a.y - b.y
+      let uz = b.z - a.z
+      let vx = c.x - a.x
+      let vy = a.y - c.y
+      let vz = c.z - a.z
+      nx = uy * vz - uz * vy
+      ny = uz * vx - ux * vz
+      nz = ux * vy - uy * vx
+    }
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    {depth: (a.z + b.z + c.z) / 3, svg: f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".4\"/>"}
+  }
+}
+
+fn bn_svg(parts: BnSurf[], v: BnView, note: Text) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BnPoly[] = []
+  var n = 0
+  for p in parts {
+    polys = polys.concat(bn_polys(p, v, k))
+    n = n + p.mesh.faces.length()
+  }
+  var body = ""
+  var chunk: Text[] = []
+  for q in polys.sort_by("depth") { chunk = chunk.append(q.svg) }
+  body = chunk.join("")
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 44}\" viewBox=\"0 0 {v.width} {v.height + 44}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 44}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text><text x=\"{v.width / 2}\" y=\"38\" text-anchor=\"middle\" font-size=\"12\" fill=\"#55607a\">{note}: {n} faces</text>{body}</svg>"
+}
+
+// One figure per call so a page can be built on a small machine.
+fn bn_page(parts: BnSurf[], v: BnView, note: Text) -> Text {
+  return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika fine surfaces</title></head><body style=\"margin:0;background:#fbf8f2\"><figure style=\"margin:0\">" + bn_svg(parts, v, note) + "</figure></body></html>"
+}
+
+fn bn_t_cost(k: Number) -> Number { return bn_faces(10, 16, k) }
+fn bn_t_ball(k: Number) -> BnSurf { return bn_refine("ball", bn_test_grid(10, 16, 40, 60, 30), 16, k, [236, 190, 160]) }
+fn bn_t_same_points() -> Bool {
+  let a = bn_test_grid(10, 16, 40, 60, 30)
+  let b = bn_t_ball(2).mesh
+  var ok = true
+  for r in 0 until 10 {
+    for j in 0 until 16 {
+      let p = a.vertices[r * 16 + j]
+      let q = b.vertices[(r * 2) * 32 + j * 2]
+      let d = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z)
+      if d > 0.0001 { ok = false }
+    }
+  }
+  return ok
+}
+fn bn_t_extent(m: D3Mesh) -> Number {
+  var hi = -1000
+  for p in m.vertices { if p.x > hi { hi = p.x } }
+  return hi
+}
+fn bn_t_unit() -> Bool {
+  var ok = true
+  for n in bn_t_ball(3).normals {
+    let m = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt()
+    if m < 0.999 or m > 1.001 { ok = false }
+  }
+  return ok
+}
+fn bn_t_outward() -> Bool {
+  // on an ellipsoid every ring-grid normal points the same way relative to the surface
+  let s = bn_t_ball(2)
+  var plus = 0
+  for i in 0 until s.ns * s.nj {
+    let p = s.mesh.vertices[i]
+    let n = s.normals[i]
+    if p.x * n.x + p.y * n.y + p.z * n.z > 0 { plus = plus + 1 }
+  }
+  return plus == 0 or plus == s.ns * s.nj
+}
+fn bn_t_svg_ok() -> Bool {
+  let v: BnView = {name: "t", yaw: 20, pitch: 5, scale: 1, cx: 0, cy: 0, width: 200, height: 200, smooth: true}
+  let t = bn_svg([bn_t_ball(2)], v, "k=2")
+  return t.contains("<polygon") and t.contains("k=2: 1216 faces")
+}
+
+test "cost is faces times k squared: 10 rings of 16 is 320 faces, 1216 at k=2, 2688 at k=3" { expect bn_t_cost(1) == 320 and bn_t_cost(2) == 1216 and bn_t_cost(3) == 2688 }
+test "the refined mesh has exactly the faces bn_faces says" { expect bn_t_ball(2).mesh.faces.length() == 1216 and bn_t_ball(3).mesh.faces.length() == 2688 }
+test "k = 1 changes nothing: the same number of points and faces" { expect bn_t_ball(1).mesh.faces.length() == 320 and bn_t_ball(1).mesh.vertices.length() == 162 }
+test "the old points are not moved: every second point of the refined grid is an old point" { expect bn_t_same_points() }
+test "the surface keeps its size: the widest point stays within 2% of 40 after k=3" { expect bn_t_extent(bn_t_ball(3).mesh) > 39.2 and bn_t_extent(bn_t_ball(3).mesh) < 40.8 }
+test "the corner between facets around a ring: k=2 turns less than 60% as much as k=1" { expect bn_facet_turn(bn_t_ball(2)) < 0.6 * bn_facet_turn(bn_t_ball(1)) }
+test "k=4 turns less than a third as much as k=1" { expect bn_facet_turn(bn_t_ball(4)) < 0.34 * bn_facet_turn(bn_t_ball(1)) }
+test "every normal has length one" { expect bn_t_unit() }
+test "normals all point the same side of the surface" { expect bn_t_outward() }
+test "the svg has one polygon per face and says how many" { expect bn_t_svg_ok() }

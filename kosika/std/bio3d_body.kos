@@ -1,0 +1,850 @@
+// Kosika Bio 3D full-body skin: head, neck, torso, pelvis and legs as one figure (std/bio3d_body.kos)
+//
+// The same recipe as the eye, the arm, the leg, the torso and the head: one table
+// of real measurements (each with a word on where it comes from), meshes built
+// from the table, facts measured on the built meshes, a checker that says in
+// plain sentences what is wrong, and a labelled sheet.
+//
+// This module is the skin only. One smooth surface runs from the hips up through
+// the waist, ribs, shoulders and neck (a single stack of rings, so there is no
+// seam between pelvis, torso and neck). The head, the two legs and the two feet
+// are separate smooth surfaces that overlap that one, so from outside they read
+// as one figure. Soft bumps (a quartic falloff in 3D) give the six-pack, pecs,
+// back, glutes, quads, knees and calves, and on the head the nose, brow,
+// cheeks, chin, lips and ears.
+//
+// A schematic model, not a scan. There are no arms (the shoulders end at the
+// deltoids), no hands, no hair, and the toes are one block with no gaps. The
+// legs and the head are not welded to the trunk: they overlap it. Bones and
+// muscles live in the part modules (bio3d_torso3, bio3d_head, bio3d_leg); this
+// module imports none of them and shares no names with them. Every name starts
+// with bf_ or Bf because all Kosika modules share one namespace. Units are
+// millimetres. Standing, facing +z, the subject's right side is +x, up is +y,
+// and the origin is the top of the hip bone (iliac crest) on the midline, so
+// the floor is at y = -1062. Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BfSpec, BfPart, BfBody, BfFact, BfView, bf_table, bf_body, bf_facts, bf_problems, bf_svg, bf_sheet, bf_part_names, bf_clamp, bf_span]
+record BfPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BfFact { what: Text expected: Number measured: Number tolerance: Number }
+record BfBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BfFr { x: Number y: Number z: Number c: Number s: Number }
+record BfPoly { depth: Number svg: Text }
+record BfView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BfSpec { name: Text value: Number unit: Text source: Text }
+record BfBody { parts: BfPart[] }
+record BfBump { x: Number y: Number z: Number hx: Number hy: Number hz: Number a: Number }
+
+fn bf_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+fn bf_v(t: BfSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bf_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn bf_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+fn bf_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = bf_cos()
+  let sn = bf_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bf_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn bf_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return bf_tube(p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn bf_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return bf_tube(p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn bf_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return bf_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn bf_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  return bf_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.067, 0.25, 0.5, 0.75, 0.933, 1],
+    [rx * 0.02, rx * 0.5, rx * 0.866, rx, rx * 0.866, rx * 0.5, rx * 0.02],
+    [rz * 0.02, rz * 0.5, rz * 0.866, rz, rz * 0.866, rz * 0.5, rz * 0.02])
+}
+
+fn bf_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bf_fr(p: D3Point, deg: Number) -> BfFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn bf_pt(f: BfFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn bf_dr(f: BfFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+fn bf_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BfPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn bf_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bf_box(m: D3Mesh) -> BfBox {
+  var b: BfBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bf_find(arm: BfBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn bf_group_span(arm: BfBody, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bf_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn bf_layer_span(arm: BfBody, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bf_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BfFact {
+  return {what: what, expected: expected, measured: bf_round(measured), tolerance: tolerance}
+}
+
+fn bf_fact_problems(facts: BfFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bf_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bf_box(inner)
+  let b = bf_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+
+// ---- Pictures -----------------------------------------------------------
+fn bf_rgb(layer: Text) -> Number[] {
+  if layer == "skin" { return [236, 190, 160] }
+  if layer == "muscle" { return [184, 62, 56] }
+  return [238, 230, 210]
+}
+
+fn bf_shown(p: BfPart, v: BfView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group == "upper" { return p.group == "head" or p.group == "neck" }
+  if v.group != "all" and p.group != v.group { return false }
+  return true
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn bf_polys(p: BfPart, v: BfView, k: Number[]) -> BfPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bf_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  let pts = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BfLab { text: Text ax: Number ay: Number }
+
+fn bf_anchor(arm: BfBody, name: Text, v: BfView, k: Number[]) -> BfLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bf_labels(arm: BfBody, v: BfView, k: Number[]) -> Text {
+  var left: BfLab[] = []
+  var right: BfLab[] = []
+  for nm in v.labels {
+    let l = bf_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn bf_svg(arm: BfBody, v: BfView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BfPoly[] = []
+  for p in arm.parts {
+    if bf_shown(p, v) { polys = polys.concat(bf_polys(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{bf_labels(arm, v, k)}</svg>"
+}
+
+fn bf_ok(f: BfFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+
+// One vertebra: a body (short elliptical drum) and its spinous process.
+// yc = body centre, zc = body centre z, rx rz = body half widths, h = body height, sl = spinous length, sdn = how steeply it slopes down.
+fn bf_vertebra(yc: Number, zc: Number, rx: Number, rz: Number, h: Number, sl: Number, sdn: Number) -> D3Mesh {
+  let body = bf_tube({x: 0, y: yc + h / 2, z: zc}, {x: 0, y: -1, z: 0}, h, [0, 0.12, 0.5, 0.88, 1], [rx * 0.8, rx, rx * 0.88, rx, rx * 0.8], [rz * 0.8, rz, rz * 0.88, rz, rz * 0.8])
+  let sp = bf_tube({x: 0, y: yc + h * 0.1, z: zc - rz * 0.8}, {x: 0, y: -sdn, z: -1}, sl, [0, 0.5, 1], [5, 4, 3.5], [h * 0.35, h * 0.3, h * 0.2])
+  return bf_join(body, sp)
+}
+
+// ---- The skin: one smooth surface -------------------------------------------
+// ---- Smooth surfaces -----------------------------------------------------
+// Rings stacked along y (head, trunk, legs). Each ring is an ellipse blended
+// smoothly from a short table: kt = heights, kx and kz = half width and half
+// depth, kcx and kcz = centre. Soft bumps push the surface out or in.
+fn bf_ring_y(y0: Number, step: Number, ns: Number, kt: Number[], kx: Number[], kz: Number[], kcx: Number[], kcz: Number[], bumps: BfBump[]) -> D3Mesh {
+  let nj = 32
+  let nk = kt.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var cy: Number[] = []
+  var cz: Number[] = []
+  var cx: Number[] = []
+  var rx: Number[] = []
+  var rz: Number[] = []
+  for k in 0 until ns {
+    let y = y0 + step * k
+    var seg = 0
+    for m in 0 until nk - 1 { if y >= kt[m] { seg = m } }
+    let t0 = (y - kt[seg]) / (kt[seg + 1] - kt[seg])
+    let t = t0 * t0 * (3 - 2 * t0)
+    cy = cy.append(y)
+    rx = rx.append(kx[seg] + (kx[seg + 1] - kx[seg]) * t)
+    rz = rz.append(kz[seg] + (kz[seg + 1] - kz[seg]) * t)
+    cx = cx.append(kcx[seg] + (kcx[seg + 1] - kcx[seg]) * t)
+    cz = cz.append(kcz[seg] + (kcz[seg + 1] - kcz[seg]) * t)
+  }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let y = cy[k]
+    for j in 0 until nj {
+      let x0 = cx[k] + rx[k] * cs[j]
+      let z0 = cz[k] + rz[k] * sn[j]
+      var d = 0
+      for b in bumps {
+        let ex = (x0 - b.x) / b.hx
+        let ey = (y - b.y) / b.hy
+        let ez = (z0 - b.z) / b.hz
+        let q = ex * ex + ey * ey + ez * ez
+        if q < 1 {
+          let w = 1 - q
+          d = d + b.a * w * w
+        }
+      }
+      vs = vs.append({x: cx[k] + (rx[k] + d) * cs[j], y: y, z: cz[k] + (rz[k] + d) * sn[j]})
+    }
+  }
+  return bf_close(vs, ns, nj)
+}
+
+// Faces for a stack of rings of nj points, closed at both ends by a centre point.
+fn bf_close(v0: D3Point[], ns: Number, nj: Number) -> D3Mesh {
+  var sx0 = 0
+  var sy0 = 0
+  var sz0 = 0
+  var sx1 = 0
+  var sy1 = 0
+  var sz1 = 0
+  let last = (ns - 1) * nj
+  for j in 0 until nj {
+    sx0 = sx0 + v0[j].x
+    sy0 = sy0 + v0[j].y
+    sz0 = sz0 + v0[j].z
+    sx1 = sx1 + v0[last + j].x
+    sy1 = sy1 + v0[last + j].y
+    sz1 = sz1 + v0[last + j].z
+  }
+  let top = ns * nj
+  let vs = v0.append({x: sx0 / nj, y: sy0 / nj, z: sz0 / nj}).append({x: sx1 / nj, y: sy1 / nj, z: sz1 / nj})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// Rings stacked along z (the foot): kx = half width, ky = half height, kc = centre height.
+fn bf_ring_z(cxm: Number, z0: Number, kt: Number[], kx: Number[], ky: Number[], kc: Number[]) -> D3Mesh {
+  let nj = 24
+  let ns = kt.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    vs = vs.concat(for j in 0 until nj { {x: cxm + kx[k] * cs[j], y: kc[k] + ky[k] * sn[j], z: z0 + kt[k]} })
+  }
+  return bf_close(vs, ns, nj)
+}
+
+// ---- The table -------------------------------------------------------------
+// ANSUR II = US Army 2012 survey, men means (tentcheck.com/specs/people lists
+// them). Heights there are above the floor; here y is measured from the iliac
+// crest, so y = height - 1062 mm (iliocristale height). D&C = Drillis and
+// Contini body segment proportions (as used in the leg module). "typical" =
+// rounded textbook-style value that was not checked against a table here.
+fn bf_table() -> BfSpec[] {
+  return [
+    {name: "height", value: 1756, unit: "mm", source: "ANSUR II men mean, stature"},
+    {name: "iliac_crest_height", value: 1062, unit: "mm", source: "ANSUR II men, iliocristale height; the floor is this far below the origin"},
+    {name: "top_of_head_y", value: 694, unit: "mm", source: "ANSUR II men, stature 1756 minus 1062"},
+    {name: "tragion_to_top", value: 131, unit: "mm", source: "ANSUR II men, tragion to top of head"},
+    {name: "head_length", value: 199.5, unit: "mm", source: "ANSUR II men, head length"},
+    {name: "head_breadth", value: 154.3, unit: "mm", source: "ANSUR II men, head breadth"},
+    {name: "head_circumference", value: 574, unit: "mm", source: "ANSUR II men, head circumference"},
+    {name: "bizygomatic", value: 142.6, unit: "mm", source: "ANSUR II men, face width at the cheekbones"},
+    {name: "neck_circumference", value: 397.6, unit: "mm", source: "ANSUR II men, neck circumference"},
+    {name: "neck_base_circumference", value: 435, unit: "mm", source: "ANSUR II men, neck circumference at the base"},
+    {name: "bideltoid", value: 510, unit: "mm", source: "ANSUR II men, bideltoid breadth"},
+    {name: "chest_y", value: 229, unit: "mm", source: "ANSUR II men, chest height 1291 minus 1062"},
+    {name: "chest_breadth", value: 289, unit: "mm", source: "ANSUR II men, chest breadth"},
+    {name: "chest_depth", value: 254, unit: "mm", source: "ANSUR II men, chest depth"},
+    {name: "navel_y", value: -5, unit: "mm", source: "ANSUR II men, waist height at the navel 1057 minus 1062"},
+    {name: "waist_breadth", value: 326, unit: "mm", source: "ANSUR II men, waist breadth"},
+    {name: "waist_depth", value: 238, unit: "mm", source: "ANSUR II men, waist depth"},
+    {name: "hip_breadth", value: 345.8, unit: "mm", source: "ANSUR II men, hip breadth"},
+    {name: "buttock_depth", value: 245.8, unit: "mm", source: "ANSUR II men, buttock depth"},
+    {name: "crotch_height", value: 846, unit: "mm", source: "ANSUR II men, crotch height"},
+    {name: "hip_joint_y", value: -161, unit: "mm", source: "ANSUR II men, trochanterion height 901 minus 1062"},
+    {name: "thigh", value: 430, unit: "mm", source: "D&C 0.245 of height, hip joint to knee"},
+    {name: "shank", value: 400, unit: "mm", source: "typical, knee to ankle joint"},
+    {name: "ankle_height", value: 68, unit: "mm", source: "D&C 0.039 of height, ankle joint above the sole"},
+    {name: "foot_length", value: 267, unit: "mm", source: "D&C 0.152 of height"},
+    {name: "foot_breadth", value: 97, unit: "mm", source: "D&C 0.055 of height"},
+    {name: "thigh_width", value: 176, unit: "mm", source: "typical, at the top of the thigh (as in the leg module)"},
+    {name: "calf_width", value: 120, unit: "mm", source: "typical, widest point (as in the leg module)"}
+  ]
+}
+
+// ---- Bumps -------------------------------------------------------------------
+fn bf_head_bumps(tragion: Number) -> BfBump[] {
+  var b: BfBump[] = [
+    {x: 0, y: 582, z: 120, hx: 11, hy: 28, hz: 22, a: 20},
+    {x: 0, y: 517, z: 112, hx: 18, hy: 8, hz: 14, a: 3},
+    {x: 0, y: 524, z: 114, hx: 14, hy: 3, hz: 12, a: -3},
+    {x: 0, y: 475, z: 105, hx: 20, hy: 12, hz: 22, a: 5}
+  ]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 31, y: 600, z: 112, hx: 14, hy: 9, hz: 18, a: -4})
+    b = b.append({x: sg * 28, y: 613, z: 110, hx: 30, hy: 7, hz: 16, a: 3})
+    b = b.append({x: sg * 48, y: 565, z: 100, hx: 24, hy: 22, hz: 34, a: 6})
+    b = b.append({x: sg * 52, y: 505, z: 25, hx: 14, hy: 18, hz: 24, a: 4})
+    b = b.append({x: sg * 77, y: tragion, z: -4, hx: 11, hy: 26, hz: 18, a: 10})
+  }
+  return b
+}
+
+// Trunk bumps: the six-pack (with a groove down the middle), pecs, obliques,
+// serratus, back muscles, deltoids; then the neck and the glutes and hips.
+fn bf_torso_bumps() -> BfBump[] {
+  var b: BfBump[] = [
+    {x: 0, y: 112, z: 178, hx: 7, hy: 135, hz: 40, a: -5},
+    {x: 0, y: 200, z: -70, hx: 7, hy: 190, hz: 40, a: -5}
+  ]
+  let rows = [175, 112, 49]
+  let sery = [260, 232, 204, 176]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 70, y: 296, z: 165, hx: 62, hy: 50, hz: 55, a: 24})
+    b = b.append({x: sg * 100, y: 312, z: 130, hx: 55, hy: 40, hz: 70, a: 12})
+    for r in 0 until 3 { b = b.append({x: sg * 38, y: rows[r], z: 175, hx: 30, hy: 33, hz: 45, a: 13}) }
+    b = b.append({x: sg * 115, y: 110, z: 100, hx: 38, hy: 95, hz: 70, a: 12})
+    for k in 0 until 4 { b = b.append({x: sg * 128, y: sery[k], z: 70, hx: 20, hy: 14, hz: 45, a: 6}) }
+    b = b.append({x: sg * 78, y: 140, z: -66, hx: 68, hy: 120, hz: 50, a: 15})
+    b = b.append({x: sg * 55, y: 372, z: -62, hx: 85, hy: 62, hz: 50, a: 15})
+    b = b.append({x: sg * 30, y: 270, z: -66, hx: 38, hy: 90, hz: 50, a: 9})
+    b = b.append({x: sg * 98, y: 320, z: -68, hx: 42, hy: 30, hz: 50, a: 12})
+    b = b.append({x: sg * 38, y: 130, z: -64, hx: 26, hy: 130, hz: 50, a: 11})
+    b = b.append({x: sg * 195, y: 355, z: 30, hx: 70, hy: 75, hz: 75, a: 76})
+  }
+  return b
+}
+
+
+fn bf_trunk_bumps() -> BfBump[] {
+  var b = bf_torso_bumps()
+  b = b.append({x: 0, y: 500, z: 64, hx: 10, hy: 14, hz: 12, a: 4})
+  b = b.append({x: 0, y: -150, z: -112, hx: 9, hy: 80, hz: 40, a: -7})
+  b = b.append({x: 0, y: -150, z: 98, hx: 40, hy: 30, hz: 25, a: 5})
+  for sg in [1, -1] {
+    b = b.append({x: sg * 28, y: 495, z: 42, hx: 16, hy: 55, hz: 22, a: 4})
+    b = b.append({x: sg * 65, y: -150, z: -105, hx: 62, hy: 62, hz: 38, a: 14})
+    b = b.append({x: sg * 80, y: -90, z: -95, hx: 55, hy: 40, hz: 35, a: 8})
+    b = b.append({x: sg * 155, y: -30, z: 10, hx: 30, hy: 45, hz: 70, a: 5})
+  }
+  return b
+}
+
+fn bf_leg_bumps(sg: Number) -> BfBump[] {
+  return [
+    {x: sg * 75, y: -710, z: -45, hx: 38, hy: 75, hz: 30, a: 10},
+    {x: sg * 92, y: -340, z: 45, hx: 45, hy: 140, hz: 30, a: 6},
+    {x: sg * 66, y: -500, z: 40, hx: 26, hy: 55, hz: 28, a: 5},
+    {x: sg * 78, y: -591, z: 52, hx: 28, hy: 22, hz: 22, a: 5},
+    {x: sg * 95, y: -330, z: -48, hx: 42, hy: 100, hz: 30, a: 4}
+  ]
+}
+
+fn bf_foot(sg: Number) -> D3Mesh {
+  return bf_ring_z(sg * 70, -55, [0, 15, 55, 115, 175, 225, 260, 270], [26, 31, 36, 42, 48, 48, 36, 16], [26, 38, 38, 24, 16, 11.5, 8, 6], [-1036, -1024, -1024, -1038, -1046, -1050.5, -1054, -1056])
+}
+
+// ---- The whole figure ----------------------------------------------------------
+fn bf_body() -> BfBody {
+  let t = bf_table()
+  let tr = bf_v(t, "top_of_head_y") - bf_v(t, "tragion_to_top")
+  let zero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  var parts: BfPart[] = []
+  parts = parts.append(bf_part("skin_trunk", "trunk", "skin", bf_ring_y(-216, 8, 98,
+    [-216, -200, -174, -161, -120, -60, -5, 100, 229, 300, 340, 380, 420, 440, 455, 500, 540, 560],
+    [40, 120, 168, 172.9, 170, 165, 163, 150, 144.5, 150, 190, 175, 100, 71, 71, 66, 62, 60],
+    [40, 85, 123, 123, 115, 114, 119, 118, 127, 119.5, 112.5, 109, 80, 66, 67, 60.5, 58, 56],
+    zero,
+    [-10, -15, -19, -17, -8, 20, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2, 9, 12, 12], bf_trunk_bumps()), "body skin: hips, waist, chest, shoulders and neck in one surface"))
+  parts = parts.append(bf_part("skin_head", "head", "skin", bf_ring_y(470, 4.6666667, 49,
+    [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694],
+    [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8],
+    [18, 38, 55, 72, 86, 96, 100, 97, 80, 52, 14],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [100, 80, 58, 40, 28, 20, 15, 15, 12, 8, 6], bf_head_bumps(tr)), "head skin"))
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd = if q == 0 { "r" } else { "l" }
+    parts = parts.append(bf_part("skin_leg_" + sd, "leg", "skin", bf_ring_y(-1005, 9.05, 101,
+      [-1005, -960, -850, -720, -640, -591, -450, -330, -216, -161, -100],
+      [33, 30, 38, 60, 56, 55, 68, 76, 86, 85, 80],
+      [36, 31, 40, 58, 56, 56, 68, 78, 84, 86, 90],
+      [sg * 70, sg * 70, sg * 72, sg * 75, sg * 76, sg * 78, sg * 82, sg * 86, sg * 90, sg * 91, sg * 90],
+      [0, 0, -2, -5, 0, 6, 4, 0, -2, -3, -5], bf_leg_bumps(sg)), "leg skin: thigh, knee and calf " + sd))
+    parts = parts.append(bf_part("skin_foot_" + sd, "leg", "skin", bf_foot(sg), "foot skin " + sd))
+  }
+  return {parts: parts}
+}
+
+fn bf_part_names() -> Text[] {
+  return ["skin_trunk", "skin_head", "skin_leg_r", "skin_leg_l", "skin_foot_r", "skin_foot_l"]
+}
+
+// ---- Facts and the checker ----------------------------------------------
+fn bf_slice(m: D3Mesh, y: Number, tol: Number, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.y > y - tol and v.y < y + tol {
+      let c = if axis == 0 { v.x } else { v.z }
+      if c < lo { lo = c }
+      if c > hi { hi = c }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bf_top(m: D3Mesh) -> Number {
+  var hi = -100000
+  for v in m.vertices { if v.y > hi { hi = v.y } }
+  return hi
+}
+
+fn bf_bottom(m: D3Mesh) -> Number {
+  var lo = 100000
+  for v in m.vertices { if v.y < lo { lo = v.y } }
+  return lo
+}
+
+fn bf_ellipse(a: Number, b: Number) -> Number {
+  let h = (a - b) * (a - b) / ((a + b) * (a + b))
+  return 3.14159265 * (a + b) * (1 + 3 * h / (10 + (4 - 3 * h).sqrt()))
+}
+
+fn bf_facts(arm: BfBody) -> BfFact[] {
+  let t = bf_table()
+  let tk = bf_find(arm, "skin_trunk")
+  let hd = bf_find(arm, "skin_head")
+  let lr = bf_find(arm, "skin_leg_r")
+  let ll = bf_find(arm, "skin_leg_l")
+  let fr = bf_find(arm, "skin_foot_r")
+  let fl = bf_find(arm, "skin_foot_l")
+  let floor = bf_bottom(fr)
+  return [
+    bf_fact("standing height: top of the head to the soles", bf_v(t, "height"), bf_top(hd) - floor, 4),
+    bf_fact("crotch height: the bottom of the hip surface above the soles", bf_v(t, "crotch_height"), bf_bottom(tk) - floor, 3),
+    bf_fact("shoulder width outside the arms (skin at the deltoids)", bf_v(t, "bideltoid"), bf_slice(tk, 355, 5, 0), 12),
+    bf_fact("chest breadth at chest height", bf_v(t, "chest_breadth"), bf_slice(tk, 229, 5, 0), 8),
+    bf_fact("chest depth at chest height", bf_v(t, "chest_depth"), bf_slice(tk, 229, 5, 1), 8),
+    bf_fact("waist breadth at the navel", bf_v(t, "waist_breadth"), bf_slice(tk, -5, 5, 0), 8),
+    bf_fact("waist depth at the navel", bf_v(t, "waist_depth"), bf_slice(tk, -5, 5, 1), 8),
+    bf_fact("hip breadth at the hip joints", bf_v(t, "hip_breadth"), bf_slice(tk, -162, 5, 0), 8),
+    bf_fact("buttock depth at buttock height", bf_v(t, "buttock_depth"), bf_slice(tk, -174, 5, 1), 10),
+    bf_fact("neck circumference at the base, from an ellipse", bf_v(t, "neck_base_circumference"), bf_ellipse(bf_slice(tk, 455, 5, 0) / 2, bf_slice(tk, 455, 5, 1) / 2), 8),
+    bf_fact("neck circumference, from an ellipse", bf_v(t, "neck_circumference"), bf_ellipse(bf_slice(tk, 501, 5, 0) / 2, bf_slice(tk, 501, 5, 1) / 2), 10),
+    bf_fact("head length, brow to back of the skull", bf_v(t, "head_length"), bf_slice(hd, 612, 3, 1), 6),
+    bf_fact("head breadth above the ears", bf_v(t, "head_breadth"), bf_slice(hd, 610, 3, 0), 6),
+    bf_fact("head circumference above the brow, from an ellipse", bf_v(t, "head_circumference"), bf_ellipse(bf_slice(hd, 617, 3, 0) / 2, bf_slice(hd, 617, 3, 1) / 2), 20),
+    bf_fact("face width at the cheekbones", bf_v(t, "bizygomatic"), bf_slice(hd, 568, 3, 0), 8),
+    bf_fact("thigh width at the top of the thigh (one leg)", bf_v(t, "thigh_width"), bf_slice(lr, -216, 5, 0), 12),
+    bf_fact("calf width at its widest (one leg)", bf_v(t, "calf_width"), bf_slice(lr, -720, 5, 0), 10),
+    bf_fact("foot length, heel to toe (one foot)", bf_v(t, "foot_length"), bf_box(fr).z1 - bf_box(fr).z0, 6),
+    bf_fact("foot breadth at the ball of the foot (one foot)", bf_v(t, "foot_breadth"), bf_box(fr).x1 - bf_box(fr).x0, 5),
+    bf_fact("the left leg mirrors the right leg (difference in x of the outer edges)", 0, bf_box(lr).x1 + bf_box(ll).x0, 0.01),
+    bf_fact("the left foot mirrors the right foot (difference in x of the outer edges)", 0, bf_box(fr).x1 + bf_box(fl).x0, 0.01)
+  ]
+}
+
+// One plain sentence per thing wrong. An empty list means the figure checks out.
+fn bf_problems(arm: BfBody) -> Text[] {
+  var out: Text[] = []
+  for n in bf_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  let tk = bf_find(arm, "skin_trunk")
+  let hd = bf_find(arm, "skin_head")
+  let lr = bf_find(arm, "skin_leg_r")
+  let fr = bf_find(arm, "skin_foot_r")
+  if bf_top(lr) < bf_bottom(tk) + 60 { out = out.append("The leg does not reach up into the hips: the surfaces do not overlap") }
+  if bf_bottom(hd) > bf_top(tk) - 40 { out = out.append("The head does not reach down into the neck: the surfaces do not overlap") }
+  if bf_bottom(lr) > bf_top(fr) - 5 { out = out.append("The leg does not reach down into the foot: the surfaces do not overlap") }
+  out = out.concat(bf_fact_problems(bf_facts(arm)))
+  return out
+}
+
+fn bf_layer_dummy() -> Number { return 0 }
+
+// ---- Tests --------------------------------------------------------------
+fn bf_t_table_ok() -> Bool {
+  let t = bf_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 and t[i].name != "navel_y" { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bf_t_fig() -> BfBody { return bf_body() }
+
+fn bf_t_without(arm: BfBody, name: Text) -> BfBody {
+  var keep: BfPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {parts: keep}
+}
+
+fn bf_t_lifted(arm: BfBody, name: Text, dy: Number) -> BfBody {
+  return {parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x, y: q.y + dy, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bf_t_faces(arm: BfBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bf_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bf_t_floor() -> Bool {
+  let a = bf_t_fig()
+  let r = bf_bottom(bf_find(a, "skin_foot_r"))
+  let l = bf_bottom(bf_find(a, "skin_foot_l"))
+  return r == l and r < -1061 and r > -1063
+}
+
+fn bf_t_lobes() -> Bool {
+  let a = bf_t_fig()
+  let nose = bf_find(a, "skin_head")
+  var front = -100000
+  var side = -100000
+  for v in nose.vertices {
+    if v.y > 579 and v.y < 585 {
+      if v.x > -2 and v.x < 2 and v.z > front { front = v.z }
+      if v.x > 30 and v.x < 40 and v.z > side { side = v.z }
+    }
+  }
+  return front - side > 15
+}
+
+fn bf_t_groove() -> Bool {
+  let tk = bf_find(bf_t_fig(), "skin_trunk")
+  var mid = -100000
+  var side = -100000
+  for v in tk.vertices {
+    if v.y > 100 and v.y < 126 {
+      if v.x > -3 and v.x < 3 and v.z > mid { mid = v.z }
+      if v.x > 30 and v.x < 48 and v.z > side { side = v.z }
+    }
+  }
+  return side - mid > 2
+}
+
+fn bf_t_sheet_has() -> Bool {
+  let h = bf_sheet()
+  for n in ["whole figure, front", "whole figure, back", "whole figure, side", "head and shoulders", "hips and thighs", "knees and feet", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bf_t_table_ok() }
+
+test "the figure checks out: all parts, no empty mesh, surfaces overlap, all facts in tolerance" {
+  expect bf_problems(bf_t_fig()) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bf_fact_problems(bf_facts(bf_t_fig())) == []
+}
+
+test "the figure has 6 skin parts: one trunk surface, the head, two legs and two feet" {
+  expect bf_t_fig().parts.length() == 6
+  expect bf_part_names().length() == 6
+}
+
+test "both feet stand on the same floor, 1062 mm below the top of the hip bone" {
+  expect bf_t_floor()
+}
+
+test "the nose sticks out of the face" {
+  expect bf_t_lobes()
+}
+
+test "the six-pack groove runs down the middle of the belly" {
+  expect bf_t_groove()
+}
+
+test "a missing leg is caught with its sentence" {
+  expect bf_t_has(bf_problems(bf_t_without(bf_t_fig(), "skin_leg_l")), "The skin_leg_l part is missing")
+}
+
+test "a head floating above the neck is caught" {
+  expect bf_t_has(bf_problems(bf_t_lifted(bf_t_fig(), "skin_head", 120)), "The head does not reach down into the neck")
+}
+
+test "a leg lowered away from the hips is caught" {
+  expect bf_t_has(bf_problems(bf_t_lifted(bf_t_fig(), "skin_leg_r", -200)), "The leg does not reach up into the hips")
+}
+
+test "the mesh stays small enough to draw: under 40000 faces" {
+  expect bf_t_faces(bf_t_fig()) < 40000
+}
+
+test "the sheet has its view names and the facts table" {
+  expect bf_t_sheet_has()
+}
+
+// ---- The sheet ----------------------------------------------------------
+fn bf_views() -> BfView[] {
+  return [
+    {name: "whole figure, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 520, height: 760, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "whole figure, three quarter", yaw: 35, pitch: 3, scale: 0.4, cx: 0, cy: -184, width: 520, height: 760, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "whole figure, side", yaw: 90, pitch: 0, scale: 0.4, cx: 15, cy: -184, width: 520, height: 760, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "whole figure, back", yaw: 180, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 520, height: 760, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "head and shoulders, three quarter", yaw: 30, pitch: 4, scale: 1.2, cx: 0, cy: 480, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "chest and belly, front", yaw: 0, pitch: 2, scale: 0.95, cx: 0, cy: 200, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "hips and thighs, front", yaw: 0, pitch: 2, scale: 0.95, cx: 0, cy: -230, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "hips and thighs, back three quarter", yaw: 145, pitch: 3, scale: 0.95, cx: 0, cy: -230, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "knees and feet, three quarter", yaw: 30, pitch: 8, scale: 0.9, cx: 0, cy: -800, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0}
+  ]
+}
+
+fn bf_sheet() -> Text {
+  let body = bf_body()
+  var figs = ""
+  for v in bf_views() { figs = figs + f"<figure>{bf_svg(body, v)}</figure>" }
+  var facts = ""
+  for f in bf_facts(body) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bf_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bf_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika full-body skin</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(4,520px);gap:10px;align-items:start}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika full-body skin: one natural figure</h1><p>A schematic standing man in millimetres, skin only, built from one table of measurements and checked by Kosika. One smooth surface runs from the hips to the neck; the head, legs and feet are smooth surfaces that overlap it. No arms, hands or hair, and the toes are one block. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
