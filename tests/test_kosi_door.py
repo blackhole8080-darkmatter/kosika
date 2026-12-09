@@ -41,6 +41,25 @@ class KosiDoorTests(unittest.TestCase):
         self.assertEqual(caps["total"], len(kosi_door.live_caps()))
         self.assertIn("coders", [link["view"] for link in caps["links"]])
 
+    def test_what_kosi_can_help_with_today_is_answered_in_words(self) -> None:
+        with mock.patch.object(kosi_door, "research_program", return_value=Path("/nowhere/main.kos")):
+            answer = kosi_door.ask("What can I do for today? What can you help me with?")
+        self.assertEqual(answer["tool"], "Capabilities")
+        say = answer["caps"]["say"]
+        self.assertTrue(say.startswith("Here is what I can help with today"))
+        self.assertIn("draw a mind map", say)
+        self.assertIn("Not connected yet: Research", say)
+        self.assertNotIn("find out how", say)
+
+    def test_the_orb_fills_the_window_and_every_fit_still_applies(self) -> None:
+        _, missed = kosi_door.fit(kosi_door.PAGE.read_text(encoding="utf-8"))
+        self.assertEqual(missed, [])
+        page = kosi_door.page().decode("utf-8")
+        self.assertIn("KOSI_FIT.m(W, H", page)
+        self.assertIn("ctx.clearRect(0, 0, W, H);", page)
+        self.assertNotIn("ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);", page)
+        self.assertIn("height:100vh!important", page)
+
     def test_research_without_kosika_agents_says_so(self) -> None:
         with mock.patch.object(kosi_door, "research_program", return_value=Path("/nowhere/main.kos")):
             self.assertIn("not connected", kosi_door.research("why is the sky blue")["error"])

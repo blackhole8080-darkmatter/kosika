@@ -359,6 +359,14 @@ def ask(text: str, runs: Any = None) -> dict[str, Any]:
         steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, graph="Studio"))
         plan = {"tools": ["Studio"], "steps": ["1. Studio: open " + str(link["name"])], "on": [True], "by": "word rules", "why": str(link["why"])}
         return {"plan": plan, "tool": "Studio", "studio": link, "steps": steps}
+    wants = run_kos(STUDIO_KOS, "studio_caps_wanted", {"a": {"text": text}})
+    if wants.get("found"):
+        steps.append(_step("kosi_studio.kos: you asked what Kosi can do (" + str(wants["why"]) + ")", began, graph="Capabilities"))
+        began = time.time()
+        caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
+        steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, graph="Capabilities"))
+        plan = {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])}
+        return {"plan": plan, "tool": "Capabilities", "caps": caps, "steps": steps}
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, bars=[0, 0, 0]))
@@ -414,6 +422,17 @@ SHIM = r"""<script>
     else if (u === '/kosika.wasm') u = '/api/kosi/wasm';
     return plain(u, o);
   };
+  // The orb fills the window (kosi_door.py FIT): at rest it keeps its old
+  // size and place, given by the #kosi-orbspace box; diving, it grows to
+  // the whole window, centred. Camera numbers only, JavaScript.
+  window.KOSI_FIT = {
+    scale(px, css){ const c = document.getElementById('orb'); return px / Math.max(1, c ? c[css] : innerWidth); },
+    box(){ const b = document.getElementById('kosi-orbspace'); return b ? b.getBoundingClientRect() : null; },
+    m(W, H, dd){ const b = this.box(), full = Math.min(W, H); if (!b) return full;
+      const rest = Math.min(b.height, b.width) * this.scale(W, 'clientWidth'); return rest + (full - rest) * dd; },
+    cy(H, dd){ const b = this.box(); if (!b) return H * .45;
+      const rest = (b.top + b.height * .45) * this.scale(H, 'clientHeight'); return rest + (H * .5 - rest) * dd; }
+  };
   window.KOSI_STUDIO = function(view){ location.href = '/studio?token=' + encodeURIComponent(TOKEN) + '#' + view; };
 })();
 </script>"""
@@ -427,10 +446,39 @@ TAIL = r"""<style>
 .kosi-dive{text-align:left;max-width:560px;margin:12px auto 0;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;white-space:pre-wrap}
 .kosi-links{margin:12px auto 0;max-width:520px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .kosi-links button{font:13px system-ui,sans-serif;color:#e8e4da;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 12px;cursor:pointer}
+#orb{position:fixed!important;left:0;top:0;width:100vw!important;height:100vh!important;margin:0!important;z-index:0;transform:none!important}
+#kosi-orbspace{width:min(440px,92vw,50vh);height:min(440px,92vw,50vh);margin-top:4px;flex:none}
+body>h1,#made,#state,#bar,#vnote,#tools,#trail,#out,#foot{position:relative;z-index:1}
+#tools,#trail,#out,#foot,body>h1,#made{transition:opacity .6s}
+body{padding-bottom:60px}
+@media (max-width:640px){#bar{flex-wrap:wrap;justify-content:center}#ask{flex:1 1 100%}#go{padding:12px 26px}}
+body.kosi-diving #tools,body.kosi-diving #trail,body.kosi-diving #out,body.kosi-diving #foot,body.kosi-diving>h1,body.kosi-diving #made{opacity:0;pointer-events:none}
 </style>
 <button id="kosi-all" title="Every Studio page, as before">All pages</button>
 <script>
 document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
+(function(){
+  // The orb's old place, kept as an empty box so the page below stays put.
+  const orb = document.getElementById('orb');
+  if (orb && !document.getElementById('kosi-orbspace')){
+    const sp = document.createElement('div'); sp.id = 'kosi-orbspace'; orb.parentNode.insertBefore(sp, orb);
+  }
+  // While Kosi dives, the words step aside; the ask box stays.
+  (function watch(){
+    document.body.classList.toggle('kosi-diving', typeof dive === 'number' && dive > .04);
+    requestAnimationFrame(watch);
+  })();
+})();
+(function(){
+  // When Kosika wrote Kosi's own first line (what it can help with), say
+  // that instead of the plan line.
+  if (typeof window.type !== 'function') return;
+  const plainType = window.type, plainSpeak = window.speakLine;
+  let said = null;
+  window.KOSI_SAY = function(t){ said = t; };
+  window.type = function(el, txt, done){ if (said){ txt = said; said = null; } return plainType(el, txt, done); };
+  if (typeof plainSpeak === 'function') window.speakLine = function(t){ return plainSpeak(said || t); };
+})();
 (function(){
   const shown = window.show;
   if (typeof shown !== 'function') return;
@@ -443,9 +491,15 @@ document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
     }, 150);
   }
   window.show = function(d){
+    const says = !!(d && d.caps && d.caps.say && window.KOSI_SAY);
+    if (says){ d = Object.assign({}, d, {plan: null}); KOSI_SAY(d.caps.say); }
     shown(d);
     const out = document.getElementById('out');
     if (!out || !d) return;
+    if (says){
+      const t = setInterval(() => { const s = out.querySelector('small'); if (s){ clearInterval(t); s.textContent = 'Answered by Kosika (kosi_studio.kos) from the live list of what exists on this computer. No model.'; } }, 150);
+      setTimeout(() => clearInterval(t), 9000);
+    }
     if (d.studio && d.studio.found){
       const b = document.createElement('button'); b.className = 'kosi-open';
       b.textContent = 'Open ' + d.studio.name + ' in Studio';
@@ -467,6 +521,30 @@ document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
 </script>"""
 
 
+# The orb fills the window: fitted camera, no square ground behind it, no
+# floor grid (it read as a measuring line in the dive), and the dive's step
+# labels kept inside the window. Each is skipped if the front door's
+# page no longer has the line (tests/test_kosi_door.py checks none is missed).
+FIT = [
+    ("const m = Math.min(W, H);",
+     "const m = KOSI_FIT.m(W, H, Math.max(0, Math.min(1, dive * 1.45)));"),
+    ("cy: H * .45,", "cy: KOSI_FIT.cy(H, dd),"),
+    ("ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);", "ctx.clearRect(0, 0, W, H);"),
+    ("flush(INK, .05, .16, .8);", "paths.forEach(p => { p.length = 0; });"),
+    ("Math.min(r2.c[0] + 12, W - 470)", "Math.min(r2.c[0] + 12, W - ctx.measureText(short).width - 12)"),
+]
+
+
+def fit(html: str) -> tuple[str, list[str]]:
+    missed = []
+    for old, new in FIT:
+        if html.count(old) == 1:
+            html = html.replace(old, new)
+        else:
+            missed.append(old)
+    return html, missed
+
+
 def page() -> bytes:
     """The front door's Kosi page, fitted into Studio: Go's WebAssembly
     runner put inline (Studio serves no script files), Studio's key added
@@ -477,6 +555,7 @@ def page() -> bytes:
     html = html.replace('<script src="/wasm_exec.js"></script>', "<script>\n" + runner + "\n</script>", 1)
     # After the charset and title, before the page's own scripts.
     html = html.replace("</title>", "</title>\n" + SHIM, 1) if "</title>" in html else SHIM + html
+    html, _ = fit(html)
     at = html.rfind("</body>")
     html = html[:at] + TAIL + "\n" + html[at:] if at >= 0 else html + TAIL
     return html.encode("utf-8")
