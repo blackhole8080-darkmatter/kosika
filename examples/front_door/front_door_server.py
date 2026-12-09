@@ -15,6 +15,14 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 PROGRAM = os.path.join(HERE, "front_door.kos")
 KOSI_ORB = os.path.join(HERE, "kosi_orb.kos")
 DESIGNS = os.path.join(HERE, "front_designs.kos")
+CODE = os.path.join(HERE, "front_code.kos")
+# Research lives in the sibling kosika-agents repo (agents/research_mode/main.kos).
+# Override with KOSIKA_AGENTS if it sits somewhere else.
+AGENTS = os.environ.get("KOSIKA_AGENTS", os.path.join(os.path.dirname(ROOT), "kosika-agents"))
+RESEARCH = os.path.join(AGENTS, "agents", "research_mode", "main.kos")
+RESEARCH_NOTES = os.path.join(HERE, "research_notes")
+os.makedirs(RESEARCH_NOTES, exist_ok=True)
+RESEARCH_SITES = ["www.bing.com", "en.wikipedia.org", "export.arxiv.org", "news.google.com"]
 _kosi_cache = []
 MEMORY = os.path.join(ROOT, "front_door_memory")
 os.makedirs(MEMORY, exist_ok=True)
@@ -34,6 +42,36 @@ def kosika(workflow, payload, program=None, timeout=120):
         if line.startswith("{"):
             return ast.literal_eval(line)
     return {"error": (out.stderr or out.stdout)[-400:]}
+
+
+def kosika_args(workflow, payload, program, extra, timeout=120):
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(payload, f)
+        path = f.name
+    try:
+        env = dict(os.environ, PYTHONPATH=ROOT)
+        out = subprocess.run([sys.executable, "-m", "kosika.cli", "run", program, "--workflow", workflow,
+                              "--input", path, "--max-function-calls", "1000000"] + extra,
+                             capture_output=True, text=True, env=env, cwd=ROOT, timeout=timeout)
+    finally:
+        os.unlink(path)
+    for line in out.stdout.splitlines():
+        if line.startswith("{"):
+            return ast.literal_eval(line)
+    return {"error": (out.stderr or out.stdout)[-400:]}
+
+
+def research(text):
+    payload = {"msg": {"text": text}}
+    if not os.path.exists(RESEARCH):
+        return {"error": "research_mode not found at " + RESEARCH}
+    ans = kosika_args("main", payload, RESEARCH,
+                      ["--memory", RESEARCH_NOTES] + [f for site in RESEARCH_SITES for f in ("--allow-site", site)],
+                      timeout=60)
+    if "error" in ans:
+        ans = kosika_args("main", payload, RESEARCH,
+                          ["--memory", RESEARCH_NOTES, "--allow-folder", RESEARCH_NOTES], timeout=60)
+    return ans
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -60,6 +98,10 @@ class Handler(BaseHTTPRequestHandler):
             ans = kosika("front_route", {"ask": {"text": text}})
             if ans.get("tool") == "Designs":
                 ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
+            if ans.get("tool") == "Code helper":
+                ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
+            if ans.get("tool") == "Research":
+                ans["research"] = research(text)
             self.send(json.dumps(ans))
         elif u.path == "/kosi.json":
             while not _kosi_cache:

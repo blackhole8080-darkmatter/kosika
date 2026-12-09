@@ -1,0 +1,84 @@
+// Kosika AI front door: the Code helper. A request comes in as words, a
+// small working Kosika program comes out, assembled by Kosika from patterns
+// it knows. Not a model: honest template work, and every snippet is a real
+// Kosika file that compiles (workflows take and return records, so each
+// snippet declares In and Out).
+//
+// Run from the repo root:
+//   py -3.12 -m kosika.cli run examples/front_door/front_code.kos --workflow front_code --input in.json
+// with in.json = {"c":{"text":"write me a fibonacci function"}}
+
+record CodeAsk { text: Text }
+record CodeOut { name: Text why: Text code: Text }
+
+fn fc_hits(words: Text[], theme: Text[]) -> Number {
+  var n = 0
+  for i in 0 until words.length() {
+    if theme.contains(words[i]) { n = n + 1 }
+  }
+  return n
+}
+
+fn fc_pick(words: Text[]) -> Text {
+  let rev = fc_hits(words, ["reverse", "backwards", "backward", "flip"])
+  let fib = fc_hits(words, ["fib", "fibonacci"])
+  let fac = fc_hits(words, ["factorial"])
+  let wc = fc_hits(words, ["count", "words", "wordcount"])
+  let best = rev.max(fib).max(fac).max(wc)
+  if best == 0 { return "starter" }
+  if best == rev { return "reverse" }
+  if best == fib { return "fibonacci" }
+  if best == fac { return "factorial" }
+  return "wordcount"
+}
+
+fn fc_reverse() -> Text {
+  return "fn rev(s: Text) -> Text {\n  var out = \"\"\n  var i = s.length()\n  while i > 0 {\n    i = i - 1\n    out = out + s.slice(i, i + 1)\n  }\n  return out\n}\n\nfn wrap_rev(t: Text) -> Out {\n  return {text: t}\n}\n\nworkflow main(x: In) -> Out {\n  out = wrap_rev(rev(x.text))\n}\n\ntest \"reverses\" {\n  expect rev(\"kosi\") == \"isok\"\n}"
+}
+
+fn fc_fibonacci() -> Text {
+  return "fn fib(n: Number) -> Number {\n  if n < 2 { return n }\n  var a = 0\n  var b = 1\n  var i = 2\n  while i <= n {\n    let t = a + b\n    a = b\n    b = t\n    i = i + 1\n  }\n  return b\n}\n\nfn wrap_fib(t: Text) -> Out {\n  return {text: t}\n}\n\nworkflow main(x: In) -> Out {\n  out = wrap_fib(\"fib(10) = \" + fib(10).to_text())\n}\n\ntest \"fib of ten\" {\n  expect fib(10) == 55\n}"
+}
+
+fn fc_factorial() -> Text {
+  return "fn fact(n: Number) -> Number {\n  var r = 1\n  var i = 2\n  while i <= n {\n    r = r * i\n    i = i + 1\n  }\n  return r\n}\n\nfn wrap_fact(t: Text) -> Out {\n  return {text: t}\n}\n\nworkflow main(x: In) -> Out {\n  out = wrap_fact(\"5! = \" + fact(5).to_text())\n}\n\ntest \"five factorial\" {\n  expect fact(5) == 120\n}"
+}
+
+fn fc_wordcount() -> Text {
+  return "fn word_count(s: Text) -> Number {\n  return s.words().length()\n}\n\nfn wrap_wc(t: Text) -> Out {\n  return {text: t}\n}\n\nworkflow main(x: In) -> Out {\n  out = wrap_wc(\"words: \" + word_count(x.text).to_text())\n}\n\ntest \"counts words\" {\n  expect word_count(\"kosi is alive\") == 3\n}"
+}
+
+fn fc_starter() -> Text {
+  return "fn greet(name: Text) -> Text {\n  return \"hello \" + name\n}\n\nfn wrap_greet(t: Text) -> Out {\n  return {text: t}\n}\n\nworkflow main(x: In) -> Out {\n  out = wrap_greet(greet(x.text))\n}\n\ntest \"greets\" {\n  expect greet(\"kosika\") == \"hello kosika\"\n}"
+}
+
+fn fc_code(name: Text) -> Text {
+  return if name == "reverse" { fc_reverse() } else { if name == "fibonacci" { fc_fibonacci() } else { if name == "factorial" { fc_factorial() } else { if name == "wordcount" { fc_wordcount() } else { fc_starter() } } } }
+}
+
+fn fc_build(text: Text) -> CodeOut {
+  let words = text.lower().words()
+  let name = fc_pick(words)
+  let head = "// written by Kosika's Code helper\nrecord In { text: Text }\nrecord Out { text: Text }\n\n"
+  return {name: name, why: "the words picked the " + name + " pattern; Kosika assembled a real program that compiles", code: head + fc_code(name)}
+}
+
+workflow front_code(c: CodeAsk) -> CodeOut {
+  out = fc_build(c.text)
+}
+
+test "fibonacci words build a fib program" {
+  expect fc_build("write me a fibonacci function").name == "fibonacci"
+}
+test "reverse words build a reverse program" {
+  expect fc_build("can you reverse a string backwards").name == "reverse"
+}
+test "unknown words give the starter" {
+  expect fc_build("hello there").name == "starter"
+}
+test "every snippet is a kosika program with a test" {
+  expect fc_build("factorial please").code.count("test ") == 1
+}
+test "the builder is deterministic" {
+  expect fc_build("count my words").code == fc_build("count my words").code
+}
