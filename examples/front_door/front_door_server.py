@@ -7,7 +7,7 @@ Every request you type is routed by examples/front_door/front_door.kos, run by
 the Kosika CLI. This file only passes text in and the answer back.
 """
 import ast, json, os, subprocess, sys, tempfile, threading, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +17,7 @@ KOSI_ORB = os.path.join(HERE, "kosi_orb.kos")
 DESIGNS = os.path.join(HERE, "front_designs.kos")
 CODE = os.path.join(HERE, "front_code.kos")
 CAPS = os.path.join(HERE, "front_caps.kos")
+PERFORMER = os.path.join(HERE, "front_performer.kos")
 # Research lives in the sibling kosika-agents repo (agents/research_mode/main.kos).
 # Override with KOSIKA_AGENTS if it sits somewhere else.
 AGENTS = os.environ.get("KOSIKA_AGENTS", os.path.join(os.path.dirname(ROOT), "kosika-agents"))
@@ -122,6 +123,8 @@ class Handler(BaseHTTPRequestHandler):
                         steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000), "graph": "Research"})
             ans["steps"] = steps
             self.send(json.dumps(ans))
+        elif u.path == "/perform":
+            self.send(json.dumps(kosika("performer", {"ask": {"text": q.get("q", ["dance"])[0]}}, PERFORMER, timeout=180)))
         elif u.path == "/kosika.wasm":
             wf = os.path.join(ROOT, "kosika.wasm")
             if os.path.exists(wf):
@@ -162,4 +165,4 @@ if __name__ == "__main__":
             pass
         _kosi_cache.append(model)
     threading.Thread(target=_build_kosi, daemon=True).start()
-    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
