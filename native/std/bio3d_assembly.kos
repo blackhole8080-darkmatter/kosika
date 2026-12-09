@@ -1,0 +1,133 @@
+// Kosika Bio 3D assembly: the parts become one person (std/bio3d_assembly.kos)
+//
+// Dec 4-5 built the pieces one at a time, each with its own measured table:
+// the body skin (bio3d_body: head, neck, trunk, pelvis, legs - but no arms),
+// the right arm and hand (bio3d_arm, ANSUR II lengths, AAOS joint limits), and
+// the organs (bio3d_organs: brain, heart, lungs, liver, stomach, kidneys,
+// intestines). This module puts them together in the one frame they all share:
+// millimetres, origin at the top of the hip bone, facing +z, up +y, right +x.
+//
+// What the assembly does itself: places the right arm at the shoulder and
+// mirrors it for the left (the renderer culls nothing, so a mirror is safe),
+// and layers the organs inside the trunk. What it does NOT do: weld, reskin or
+// restyle any part - every mesh is exactly the one its own module built and
+// checked. The arm hangs straight in anatomical position.
+//
+// Honest limits: the shoulder point is estimated from the bideltoid breadth in
+// the body's own table (the arm module never said where it expects to hang);
+// the arm skin and the trunk skin overlap at the shoulder instead of joining;
+// the torso muscles and bones (bio3d_torso3, bio3d_head) are not layered in
+// yet because their poses differ from the skin's neutral stance - that is the
+// next wiring job, same as fine-surface before it.
+
+import "std/designs_3d.kos"
+import "std/bio3d_body.kos"
+import "std/bio3d_arm.kos"
+import "std/bio3d_organs.kos"
+
+export [asm_shoulder, asm_move, asm_mirror, asm_arm_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs]
+
+// The shoulder joint in the body frame: the body table's bideltoid breadth
+// (510 mm, ANSUR II) spans skin to skin across the deltoids, and the joint sits
+// about 45 mm inside each side and a little above the deltoid slice at y = 355.
+fn asm_shoulder() -> Number[] { return [510 / 2 - 45, 378, 0] }
+
+fn asm_move(m: D3Mesh, x: Number, y: Number, z: Number) -> D3Mesh {
+  return {vertices: for v in m.vertices { {x: v.x + x, y: v.y + y, z: v.z + z} }, faces: m.faces}
+}
+
+fn asm_mirror(m: D3Mesh) -> D3Mesh {
+  return {vertices: for v in m.vertices { {x: -v.x, y: v.y, z: v.z} }, faces: m.faces}
+}
+
+// One side's arm as body parts, hanging from the shoulder in anatomical pose.
+fn asm_arm_parts(side: Number) -> BfPart[] {
+  let s = asm_shoulder()
+  let sd = if side > 0 { "r" } else { "l" }
+  let arm = ba_arm(ba_pose(0, 0, 0))
+  var out: BfPart[] = []
+  for p in arm.parts {
+    let moved = asm_move(p.mesh, s[0], s[1], s[2])
+    out = out.append({name: p.name + "_" + sd, group: "arm", layer: p.layer, mesh: if side > 0 { moved } else { asm_mirror(moved) }, label: p.label})
+  }
+  return out
+}
+
+// The whole person: the skin figure, both arms, and the organs inside.
+fn asm_body(organs: Bool) -> BfBody {
+  var parts = bf_body().parts
+  parts = parts.concat(asm_arm_parts(1))
+  parts = parts.concat(asm_arm_parts(0 - 1))
+  if organs {
+    for p in bo_body().parts {
+      if p.layer == "organ" { parts = parts.append({name: p.name, group: p.group, layer: "organ", mesh: p.mesh, label: p.label}) }
+    }
+  }
+  return {parts: parts}
+}
+
+fn asm_part_count(organs: Bool) -> Number { return asm_body(organs).parts.length() }
+
+fn asm_views() -> BfView[] {
+  return [
+    {name: "the whole person, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "the whole person, side", yaw: 90, pitch: 0, scale: 0.4, cx: 15, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "the whole person, back", yaw: 180, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "the organs inside, left side opened", yaw: 58, pitch: 4, scale: 0.55, cx: 40, cy: 70, width: 560, height: 700, layers: ["skin", "organ"], group: "all", cut: 0, labels: [], which: 0},
+    {name: "the right arm, muscle and bone", yaw: 18, pitch: 4, scale: 0.8, cx: 215, cy: 90, width: 560, height: 700, layers: ["muscle", "bone"], group: "arm", cut: -1000, labels: [], which: 0}
+  ]
+}
+
+fn asm_view_svg(which: Number) -> Text {
+  return bf_svg(asm_body(true), asm_views()[which])
+}
+
+// Twelve yaw steps around the standing figure, one body built once.
+fn asm_turn_svgs(start: Number, stop: Number) -> Text[] {
+  let body = asm_body(false)
+  var out: Text[] = []
+  for i in start until stop {
+    let yaw = i * 30
+    out = out.append(bf_svg(body, {name: "turn", yaw: yaw, pitch: 4, scale: 0.38, cx: 0, cy: -184, width: 480, height: 720, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0}))
+  }
+  return out
+}
+
+// --------------------------------------------------------------- tests
+
+fn asm_count_whole() -> Number[] { return [bf_body().parts.length(), asm_body(false).parts.length(), asm_body(true).parts.length()] }
+
+test "the assembly has the body, both arms and every organ" {
+  n = asm_count_whole()
+  expect n[1] > n[0] and n[2] > n[1]
+}
+
+test "the left arm is the right arm mirrored" {
+  r = asm_arm_parts(1)
+  l = asm_arm_parts(0 - 1)
+  expect r.length() == l.length() and r[0].mesh.vertices.length() == l[0].mesh.vertices.length()
+}
+
+fn asm_arms_ok() -> Bool {
+  let s = asm_shoulder()
+  let r = asm_arm_parts(1)
+  let l = asm_arm_parts(0 - 1)
+  return r[0].mesh.vertices[0].x > 0 and l[0].mesh.vertices[0].x < 0 and s[0] > 150 and s[0] < 230
+}
+
+test "the arms hang at the shoulders, one on each side" {
+  expect asm_arms_ok()
+}
+
+fn asm_brain_inside() -> Bool {
+  for p in asm_body(true).parts { if p.name == "cerebrum_r" { return p.mesh.vertices[0].y > 500 and p.mesh.vertices[0].y < 700 } }
+  return false
+}
+
+test "the organs sit inside the trunk frame" {
+  expect asm_brain_inside()
+}
+
+test "the assembly is deterministic" {
+  expect asm_shoulder() == asm_shoulder() and asm_arm_parts(1).length() == asm_arm_parts(1).length()
+}

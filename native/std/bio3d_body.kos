@@ -235,6 +235,9 @@ fn bf_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
 fn bf_rgb(layer: Text) -> Number[] {
   if layer == "skin" { return [236, 190, 160] }
   if layer == "muscle" { return [184, 62, 56] }
+  // added by the assembly pass: the organs get their own amber so they read
+  // against the skin and the muscle red (bio3d_organs only knew grey)
+  if layer == "organ" { return [222, 150, 64] }
   return [238, 230, 210]
 }
 
