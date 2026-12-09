@@ -29,6 +29,10 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
    spin, breathing, glow and camera. No geometry is invented here. */
 const cv = document.getElementById('orb'), ctx = cv.getContext('2d');
 const TAU = Math.PI * 2, INK = '#f1eee6', GOLD = '#f5b13d', GROUND = '#000';
+const PAGE_Q = new URLSearchParams(location.search);
+const SHOW = PAGE_Q.get('show') || '';
+const SWA = parseFloat(PAGE_Q.get('swa') || 'NaN');
+const BP = parseFloat(PAGE_Q.get('bp') || 'NaN');
 let M = null;
 const names = ['idle', 'listening', 'thinking', 'speaking'];
 let S = 'idle', voiceLevel = 0;
@@ -184,6 +188,91 @@ function draw(t, dt){
     if (fire[i]) dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
   }
 
+  // ---- annotation overlays: labels and choreography are JavaScript on Kosika's body ----
+  function leader(x, y, p, txt){
+    ctx.globalAlpha = 1; ctx.strokeStyle = GOLD; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(p[0], p[1]); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '13px system-ui,sans-serif'; ctx.fillText(txt, x + 6, y - 6);
+  }
+  function cellRing2D(i, t, off, sc){
+    const cell = M.shapes[0].cells[i], pts = [], ring = cell.ring.length;
+    const c3 = cellPoint(i, -1, t);
+    for (let q = 0; q < ring; q++){
+      let p = cellPoint(i, q, t);
+      if (off){ p = [c3[0] + (p[0] - c3[0]) * sc + off[0], c3[1] + (p[1] - c3[1]) * sc + off[1], c3[2] + (p[2] - c3[2]) * sc + off[2]]; }
+      pts.push(project(p));
+    }
+    return { pts: pts, c: project(c3) };
+  }
+  function strokeRing(pts, color, alpha, width){
+    ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+    for (let q = 0; q < pts.length; q++){ const a = pts[q], b = pts[(q + 1) % pts.length]; ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (SHOW === 'cell'){
+    let bi = 0, bz = -9; for (let i = 0; i < N; i++){ if (node[i][2] > bz){ bz = node[i][2]; bi = i; } }
+    const r = cellRing2D(bi, t);
+    strokeRing(r.pts, GOLD, .95, 2.2);
+    dot(r.c, 3.4, GOLD);
+    leader(60, 120, r.pts[0], 'one cell (162 make the body)');
+    leader(60, 150, r.c, 'node at the cell centre');
+    for (const [a, b] of M.links){ if (a === bi || b === bi){ const o = a === bi ? b : a;
+      leader(60, 180, [(node[bi][0] + node[o][0]) / 2, (node[bi][1] + node[o][1]) / 2], 'link to a neighbour'); break; } }
+    const np = project(M.nuc_verts[0]);
+    leader(60, 210, np, 'the nucleus');
+    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui,sans-serif';
+    ctx.fillText('What a cell is', 60, 90);
+  }
+  if (SHOW === 'swarm'){
+    const wa = isNaN(SWA) ? t * 1.2 : SWA;
+    const inten = new Array(N);
+    for (let i = 0; i < N; i++){
+      const c = M.shapes[0].cells[i].c, U = Math.atan2(c[2], c[0]);
+      let d = Math.abs(U - wa) % TAU; if (d > Math.PI) d = TAU - d;
+      inten[i] = Math.max(0, 1 - d / .55);
+    }
+    let lit = 0;
+    for (let i = 0; i < N; i++){ if (inten[i] > .25) lit++; }
+    for (const [a, b] of M.links){
+      const g = Math.min(inten[a], inten[b]); if (g > .2){
+        ctx.globalAlpha = .15 + .75 * g; ctx.strokeStyle = GOLD; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(node[a][0], node[a][1]); ctx.lineTo(node[b][0], node[b][1]); ctx.stroke();
+      }
+    }
+    for (let i = 0; i < N; i++){ if (inten[i] > .08){
+      strokeRing(cellRing2D(i, t).pts, GOLD, .5 * inten[i], 1.6);
+      dot(node[i], 2 + 3.2 * inten[i], GOLD, .3 + .7 * inten[i]);
+    } }
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.font = '14px system-ui,sans-serif';
+    ctx.fillText(lit + ' cells fire as one wave round the swarm', 40, 60);
+  }
+  if (SHOW === 'birth'){
+    const p = isNaN(BP) ? ((t % 6) / 6) : BP;
+    let bi = 0, bd = -9; const want = norm3([0.45, 0.25, 0.86]);
+    for (let i = 0; i < N; i++){ const c = norm3(M.shapes[0].cells[i].c); const d = c[0] * want[0] + c[1] * want[1] + c[2] * want[2]; if (d > bd){ bd = d; bi = i; } }
+    const c3 = norm3(M.shapes[0].cells[i = bi].c);
+    let dir = [c3[2], 0, -c3[0]]; dir = norm3(dir);
+    const g0 = Math.min(1, p / .2);
+    const s = ease(Math.max(0, Math.min(1, (p - .2) / .45)));
+    const born = Math.max(0, Math.min(1, (p - .68) / .3));
+    const sep = .62 * s, sc = 1 - .32 * s;
+    strokeRing(cellRing2D(bi, t, [dir[0] * sep, dir[1] * sep, dir[2] * sep], sc).pts, GOLD, .55 + .45 * g0, 2.4);
+    if (s > 0) strokeRing(cellRing2D(bi, t, [-dir[0] * sep, -dir[1] * sep, -dir[2] * sep], sc).pts, GOLD, .55 + .45 * g0, 2.4);
+    const pc = project(cellPoint(bi, -1, t));
+    const pA = project([cellPoint(bi, -1, t)[0] + dir[0] * sep, cellPoint(bi, -1, t)[1] + dir[1] * sep, cellPoint(bi, -1, t)[2] + dir[2] * sep]);
+    const pB = project([cellPoint(bi, -1, t)[0] - dir[0] * sep, cellPoint(bi, -1, t)[1] - dir[1] * sep, cellPoint(bi, -1, t)[2] - dir[2] * sep]);
+    dot(pA, 3 + 2 * born, GOLD, .9);
+    if (s > 0) dot(pB, 3 * born + 1.2, GOLD, .3 + .7 * born);
+    if (born > 0){
+      ctx.globalAlpha = born; ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(pA[0], pA[1]); ctx.lineTo(pB[0], pB[1]); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = '#fff'; ctx.font = '14px system-ui,sans-serif';
+    if (p < .25) ctx.fillText('one cell decides to split...', 40, 60);
+    else if (p < .68) ctx.fillText('the AI grows a new agent when it needs one', 40, 60);
+    else ctx.fillText('a new agent is born, linked to its parent', 40, 60);
+  }
+
   // amber: orbit at rest, ripples while listening, a voice ring while speaking
   if (w[0] > .02){
     const tilt = .35, orbit = s => { const a = s * TAU; return [Math.cos(a) * 1.38, Math.sin(a) * 1.38 * Math.sin(tilt) * .4, Math.sin(a) * 1.38]; };
@@ -253,7 +342,7 @@ ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });
 out.textContent = 'Kosika is building the orb (about 20 seconds the first time)...';
 fetch('/kosi.json').then(r => r.json()).then(d => {
   M = d; out.textContent = '';
-  const u = new URLSearchParams(location.search);
+  const u = PAGE_Q;
   if (u.get('instant')) shapeK = 1;
   if (u.get('demo')){
     const dm = u.get('demo');
