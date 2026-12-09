@@ -41,6 +41,7 @@
 import "std/designs_3d.kos"
 import "std/bio3d_body.kos"
 import "std/bio3d_assembly.kos"
+import "std/bio3d_skin.kos"
 
 export [AnaBox, ana_dome, ana_body, ana_fixed, ana_extra, ana_system, ana_box, ana_problems, ana_score, ana_placed]
 
@@ -61,16 +62,16 @@ fn ana_dome(x: Number, z: Number) -> Number {
 
 // The diaphragm as a sheet over the trunk's floor of the chest.
 fn ana_diaphragm() -> D3Mesh {
-  // rings out from the middle to the trunk's oval (half-widths 150 and 108
+  // rings out from the middle to the inside of the ribs (half-widths 138 and 80
   // mm), so the rim is smooth: a centre point, then nr rings of na points
   let nr = 9
   let na = 36
-  var vs: D3Point[] = [{x: 0, y: ana_dome(0, 12) - 1, z: 12}]
+  var vs: D3Point[] = [{x: 0, y: ana_dome(0, 22) - 1, z: 22}]
   for j in 1 until nr + 1 {
     for i in 0 until na {
       let a = 360 * i / na
-      let x = 150 * j / nr * a.cos()
-      let z = 12 + 108 * j / nr * a.sin()
+      let x = 138 * j / nr * a.cos()
+      let z = 22 + 80 * j / nr * a.sin()
       vs = vs.append({x: x, y: ana_dome(x, z) - 1, z: z})
     }
   }
@@ -228,12 +229,12 @@ fn ana_fix(p: BfPart) -> BfPart {
 // The trunk skin as rings 8 mm apart: at each height, how far it reaches to
 // the side (a) and front to back (z from zc - b to zc + b). An organ point
 // outside that oval shows through the skin.
-record AnaRings { y0: Number step: Number a: Number[] zlo: Number[] zhi: Number[] }
+record AnaRings { y0: Number step: Number a: Number[] zlo: Number[] zhi: Number[] q: Number[] }
 
 fn ana_rings(b: BfBody) -> AnaRings {
   var skin: D3Point[] = []
   for p in b.parts { if p.name == "skin_trunk" { skin = p.mesh.vertices } }
-  if skin.length() == 0 { return {y0: 0, step: 8, a: [], zlo: [], zhi: []} }
+  if skin.length() == 0 { return {y0: 0, step: 8, a: [], zlo: [], zhi: [], q: []} }
   let ys = for v in skin { v.y }
   let y0 = ys.sort()[0]
   let n = ((ys.sort()[ys.length() - 1] - y0) / 8).round() + 1
@@ -251,10 +252,32 @@ fn ana_rings(b: BfBody) -> AnaRings {
     lo = lo.set(k, lo[k].min(v.z))
     hi = hi.set(k, hi[k].max(v.z))
   }
-  return {y0: y0, step: 8, a: a, zlo: lo, zhi: hi}
+  // then, in each eighth of the way round, how far the skin reaches
+  // (a squared-off chest reaches further at the corners than an oval)
+  var q: Number[] = []
+  for i in 0 until n * 8 { q = q.append(0) }
+  for v in skin {
+    let k = ((v.y - y0) / 8).round()
+    let hz = (hi[k] - lo[k]) / 2
+    if a[k] > 0 and hz > 0 {
+      let ex = v.x / a[k]
+      let ez = (v.z - (lo[k] + hi[k]) / 2) / hz
+      let i = k * 8 + ana_oct(ex, ez)
+      q = q.set(i, q[i].max(ex * ex + ez * ez))
+    }
+  }
+  return {y0: y0, step: 8, a: a, zlo: lo, zhi: hi, q: q}
 }
 
-// How far out a point is: under 1 inside the skin's oval, over 1 outside it.
+// Which eighth of the way round a point is, from its scaled x and z.
+fn ana_oct(ex: Number, ez: Number) -> Number {
+  let side = if ex >= 0 { 0 } else { 4 }
+  let half = if ez >= 0 { 0 } else { 2 }
+  let steep = if ez.abs() > ex.abs() { 1 } else { 0 }
+  return side + half + steep
+}
+
+// How far out a point is: under 1 inside the skin, over 1 outside it.
 fn ana_reach(r: AnaRings, v: D3Point) -> Number {
   let k = ((v.y - r.y0) / r.step).round()
   if k < 0 or k >= r.a.length() { return 0 }
@@ -263,25 +286,42 @@ fn ana_reach(r: AnaRings, v: D3Point) -> Number {
   if r.a[k] <= 0 or hz <= 0 { return 0 }
   let ex = v.x / r.a[k]
   let ez = (v.z - zc) / hz
-  return ex * ex + ez * ez
+  let edge = r.q[k * 8 + ana_oct(ex, ez)]
+  return (ex * ex + ez * ez) / (if edge > 0 { edge } else { 1 })
 }
 
-// Pull a point that pokes out back in, to 94% of the way to the skin.
+// Pull a point that pokes out back in, to 90% of the way to the skin.
 fn ana_tuck(r: AnaRings, v: D3Point) -> D3Point {
   let e = ana_reach(r, v)
-  if e <= 0.8836 { return v }
+  if e <= 0.81 { return v }
   let k = ((v.y - r.y0) / r.step).round()
   let zc = (r.zlo[k] + r.zhi[k]) / 2
-  let s = 0.94 / e.sqrt()
+  let s = 0.9 / e.sqrt()
   return {x: v.x * s, y: v.y, z: zc + (v.z - zc) * s}
+}
+
+// The shoulder blade lies flat on the back of the ribcage, under the skin.
+// Slide it towards the spine and a little forward onto the ribs (4 mm in for
+// each 1.6 mm forward) until no point of it is outside the trunk's skin, at
+// most 64 mm in; the bone keeps its shape.
+fn ana_blade(r: AnaRings, p: BfPart) -> BfPart {
+  let sg = if p.name.ends_with("_r") { 1 } else { 0 - 1 }
+  var dx = 0
+  var out = 1
+  while out > 0 and dx < 64 {
+    out = (for v in p.mesh.vertices where ana_reach(r, {x: v.x - sg * dx, y: v.y, z: v.z + dx * 0.4}) > 0.95 { 1 }).length()
+    if out > 0 { dx = dx + 4 }
+  }
+  return {..p, mesh: {vertices: for v in p.mesh.vertices { {x: v.x - sg * dx, y: v.y, z: v.z + dx * 0.4} }, faces: p.mesh.faces}}
 }
 
 // The brain and the windpipe's top sit in the head and neck, not the trunk.
 fn ana_in_trunk(p: BfPart) -> Bool { return p.layer == "organ" and p.group != "brain" and p.name != "trachea" and p.name != "esophagus" }
 
 // The corrected person: Instinct's assembly with the organs placed, the
-// diaphragm in, and the missing organs added.
-fn ana_body() -> BfBody { return ana_fixed(asm_body(true)) }
+// diaphragm in, the missing organs added, and the smoother skin of
+// std/bio3d_skin.kos.
+fn ana_body() -> BfBody { return ana_fixed(sk_reskin(asm_body(true))) }
 
 // The same corrections on an assembly already built (build it once, mark
 // both).
@@ -291,7 +331,7 @@ fn ana_fixed(base: BfBody) -> BfBody {
   let fixed = for p in placed {
     if ana_in_trunk(p) { {..p, mesh: {vertices: for v in p.mesh.vertices { ana_tuck(r, v) }, faces: p.mesh.faces}} } else { p }
   }
-  return {parts: fixed}
+  return {parts: for p in fixed { if p.name.starts_with("scapula") { ana_blade(r, p) } else { p } }}
 }
 
 // The body system a part belongs to, for the viewer's switches.
@@ -405,6 +445,12 @@ fn ana_problems(b: BfBody) -> Text[] {
   // nothing in the chest or belly shows through the skin
   let rings = ana_rings(b)
   for p in b.parts where ana_in_trunk(p) {
+    let n = p.mesh.vertices.length()
+    let outside = (for v in p.mesh.vertices where ana_reach(rings, v) > 1 { 1 }).length()
+    if n > 0 and outside > n * 0.02 { out = out.append(f"{(outside * 100 / n).round()}% of the {p.name} pokes out through the skin") }
+  }
+  // the shoulder blades lie under the skin
+  for p in b.parts where p.name.starts_with("scapula") {
     let n = p.mesh.vertices.length()
     let outside = (for v in p.mesh.vertices where ana_reach(rings, v) > 1 { 1 }).length()
     if n > 0 and outside > n * 0.02 { out = out.append(f"{(outside * 100 / n).round()}% of the {p.name} pokes out through the skin") }

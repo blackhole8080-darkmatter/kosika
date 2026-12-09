@@ -1,0 +1,354 @@
+// Kosika Bio 3D skin: a smoother, finer skin for the assembled person (std/bio3d_skin.kos)
+//
+// Instinct's body (std/bio3d_body.kos) builds the skin as stacks of ellipse
+// rings, blended between a short table of measured heights with a smoothstep.
+// A smoothstep stops dead at every table row, so the body shows flat shelves
+// and creases there (a belt at the waist, a box at the shoulders), and the
+// rings have only 32 points around. The arms are four separate low tubes
+// (upper arm, elbow, forearm, wrist) of 62 to 86 points each.
+//
+// This module keeps Instinct's measurements and muscle bumps (copied below as
+// sk_ tables, with the source named) and rebuilds the skin:
+//   - the table is followed by a monotone cubic (no shelves, no overshoot),
+//   - rings are finer (every 6 mm on the trunk) with 48 points around, and
+//     the trunk's cross-section is a slightly squared oval, as a real chest is,
+//   - the shoulders slope from the neck to the shoulder tip instead of
+//     stepping out,
+//   - each arm is one continuous sleeve from the shoulder to the wrist.
+// sk_bends measures the sharpest bend along the body, so the change is a
+// number, not only a picture.
+
+import "std/designs_3d.kos"
+import "std/bio3d_body.kos"
+import "std/bio3d_assembly.kos"
+
+export [SkBump, SkLoft, sk_slopes, sk_at, sk_loft, sk_trunk, sk_head, sk_leg, sk_arm, sk_reskin, sk_body, sk_bends, sk_problems]
+
+record SkBump { x: Number y: Number z: Number hx: Number hy: Number hz: Number a: Number }
+
+// A body profile: heights kt and, for each, half width kx, half depth kz and
+// centre kcx, kcz. n = how square the cross-section is (2 = an ellipse).
+record SkLoft { kt: Number[] kx: Number[] kz: Number[] kcx: Number[] kcz: Number[] n: Number }
+
+// ---------------------------------------------------------------- the curve
+
+// Slopes for a monotone cubic through (kt, kv) (Fritsch and Carlson): where
+// the values turn, the slope is 0, so the curve never overshoots the table.
+fn sk_slopes(kt: Number[], kv: Number[]) -> Number[] {
+  let n = kt.length()
+  let d = for i in 0 until n - 1 { (kv[i + 1] - kv[i]) / (kt[i + 1] - kt[i]) }
+  var m: Number[] = [d[0]]
+  for i in 1 until n - 1 {
+    if d[i - 1] * d[i] <= 0 { m = m.append(0) } else {
+      let w1 = 2 * (kt[i + 1] - kt[i]) + (kt[i] - kt[i - 1])
+      let w2 = (kt[i + 1] - kt[i]) + 2 * (kt[i] - kt[i - 1])
+      m = m.append((w1 + w2) / (w1 / d[i - 1] + w2 / d[i]))
+    }
+  }
+  return m.append(d[n - 2])
+}
+
+// The curve's value at t.
+fn sk_at(kt: Number[], kv: Number[], m: Number[], t: Number) -> Number {
+  let n = kt.length()
+  if t <= kt[0] { return kv[0] }
+  if t >= kt[n - 1] { return kv[n - 1] }
+  var i = 0
+  for k in 0 until n - 1 { if t >= kt[k] { i = k } }
+  let h = kt[i + 1] - kt[i]
+  let s = (t - kt[i]) / h
+  let s2 = s * s
+  let s3 = s2 * s
+  return (2 * s3 - 3 * s2 + 1) * kv[i] + (s3 - 2 * s2 + s) * h * m[i] + (3 * s2 - 2 * s3) * kv[i + 1] + (s3 - s2) * h * m[i + 1]
+}
+
+// ---------------------------------------------------------------- the surface
+
+// Rings from y0 every step (ns rings, nj points round), following the loft,
+// pushed out by the bumps. Caps close the ends when asked.
+fn sk_loft(f: SkLoft, y0: Number, step: Number, ns: Number, nj: Number, bumps: SkBump[], caps: Bool) -> D3Mesh {
+  let mx = sk_slopes(f.kt, f.kx)
+  let mz = sk_slopes(f.kt, f.kz)
+  let mcx = sk_slopes(f.kt, f.kcx)
+  let mcz = sk_slopes(f.kt, f.kcz)
+  let e = 2 / f.n
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  let ux = for j in 0 until nj { cs[j].sign() * cs[j].abs().power(e) }
+  let uz = for j in 0 until nj { sn[j].sign() * sn[j].abs().power(e) }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let y = y0 + step * k
+    let rx = sk_at(f.kt, f.kx, mx, y)
+    let rz = sk_at(f.kt, f.kz, mz, y)
+    let cx = sk_at(f.kt, f.kcx, mcx, y)
+    let cz = sk_at(f.kt, f.kcz, mcz, y)
+    let near = for b in bumps where (y - b.y).abs() < b.hy { b }
+    for j in 0 until nj {
+      let x0 = cx + rx * ux[j]
+      let z0 = cz + rz * uz[j]
+      var d = 0
+      for b in near {
+        let ex = (x0 - b.x) / b.hx
+        let ey = (y - b.y) / b.hy
+        let ez = (z0 - b.z) / b.hz
+        let q = ex * ex + ey * ey + ez * ez
+        if q < 1 {
+          let w = 1 - q
+          d = d + b.a * w * w
+        }
+      }
+      vs = vs.append({x: cx + (rx + d) * ux[j], y: y, z: cz + (rz + d) * uz[j]})
+    }
+  }
+  return sk_faces(vs, ns, nj, caps)
+}
+
+// Faces for ns rings of nj points; with caps, a centre point closes each end.
+fn sk_faces(v0: D3Point[], ns: Number, nj: Number, caps: Bool) -> D3Mesh {
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  if not caps { return {vertices: v0, faces: fs} }
+  let last = (ns - 1) * nj
+  var a = {x: 0, y: 0, z: 0}
+  var b = {x: 0, y: 0, z: 0}
+  for j in 0 until nj {
+    a = {x: a.x + v0[j].x / nj, y: a.y + v0[j].y / nj, z: a.z + v0[j].z / nj}
+    b = {x: b.x + v0[last + j].x / nj, y: b.y + v0[last + j].y / nj, z: b.z + v0[last + j].z / nj}
+  }
+  let top = ns * nj
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: v0.append(a).append(b), faces: fs}
+}
+
+// ---------------------------------------------------------------- the parts
+
+// The trunk: Instinct's table (bio3d_body, bf_body) up to the chest, then a
+// shoulder that slopes from the neck to the shoulder tip: at each height the
+// cross-section gets wider and flatter towards the shoulder, the way the
+// trapezius runs (shoulder tip, acromion, at about y 405, neck base at 450).
+fn sk_trunk() -> D3Mesh {
+  let f: SkLoft = {
+    kt: [-216, -200, -174, -161, -120, -60, -5, 100, 229, 300, 340, 380, 400, 415, 430, 445, 460, 500, 540, 560],
+    kx: [40, 120, 168, 172.9, 170, 165, 163, 150, 144.5, 152, 186, 176, 156, 130, 102, 78, 70, 66, 62, 60],
+    kz: [40, 85, 123, 123, 115, 114, 119, 118, 127, 119.5, 112.5, 106, 90, 76, 67, 64, 64, 60.5, 58, 56],
+    kcx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    kcz: [-10, -15, -19, -17, -8, 20, 56, 56, 56, 48.5, 42.5, 39, 30, 19, 9, 3, 0, 9, 12, 12],
+    n: 2.25}
+  return sk_loft(f, -216, 6, 130, 48, sk_trunk_bumps(), true)
+}
+
+fn sk_head() -> D3Mesh {
+  let tr = 694 - 131
+  let f: SkLoft = {
+    kt: [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694],
+    kx: [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8],
+    kz: [18, 38, 55, 72, 86, 96, 100, 97, 80, 52, 14],
+    kcx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    kcz: [100, 80, 58, 40, 28, 20, 15, 15, 12, 8, 6],
+    n: 2}
+  return sk_loft(f, 470, 3.5, 65, 48, sk_head_bumps(tr), true)
+}
+
+fn sk_leg(sg: Number) -> D3Mesh {
+  let f: SkLoft = {
+    kt: [-1005, -960, -850, -720, -640, -591, -450, -330, -216, -161, -100],
+    kx: [33, 30, 38, 60, 56, 55, 68, 76, 86, 85, 80],
+    kz: [36, 31, 40, 58, 56, 56, 68, 78, 84, 86, 90],
+    kcx: [sg * 70, sg * 70, sg * 72, sg * 75, sg * 76, sg * 78, sg * 82, sg * 86, sg * 90, sg * 91, sg * 90],
+    kcz: [0, 0, -2, -5, 0, 6, 4, 0, -2, -3, -5],
+    n: 2}
+  return sk_loft(f, -1005, 7, 130, 40, sk_leg_bumps(sg), true)
+}
+
+// One arm sleeve from the round top of the shoulder (the deltoid's cap,
+// over the end of the collarbone) to the wrist, on the line the arm
+// module hangs it (x = 210 for the right arm in the assembly). Widths are the
+// arm module's own skin tables (bio3d_arm: upper arm, elbow, forearm, wrist),
+// joined into one curve: the deltoid at the top, the elbow, the forearm
+// muscles, the slim wrist that meets the palm.
+fn sk_arm(sg: Number) -> D3Mesh {
+  let s = asm_shoulder()
+  let f: SkLoft = {
+    kt: [-198, -185, -116, -22, 40, 72, 88, 122, 205, 306, 360, 392, 410, 422, 428],
+    kx: [28, 29, 30, 40, 39, 35, 34, 36, 41, 47.5, 50, 46, 36, 20, 4],
+    kz: [14, 17, 22, 32, 34, 31, 30, 32, 38, 41, 46, 46, 40, 24, 5],
+    kcx: [sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * s[0], sg * (s[0] - 2), sg * (s[0] - 6), sg * (s[0] - 12), sg * (s[0] - 18), sg * (s[0] - 20)],
+    kcz: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    n: 2}
+  let bumps: SkBump[] = [
+    {x: sg * (s[0] - 8), y: 250, z: 36, hx: 30, hy: 70, hz: 24, a: 6},
+    {x: sg * (s[0] + 6), y: 240, z: -36, hx: 32, hy: 90, hz: 24, a: 5},
+    {x: sg * (s[0] + 18), y: 10, z: 22, hx: 26, hy: 70, hz: 22, a: 4}
+  ]
+  return sk_loft(f, -198, 5, 126, 32, bumps, false)
+}
+
+// Instinct's assembly with the skin rebuilt: the same parts, the trunk, head
+// and legs reskinned, and each arm's four skin pieces replaced by one sleeve.
+// Every other part (bones, muscles, hands, feet, organs) is left as it was.
+fn sk_reskin(base: BfBody) -> BfBody {
+  var out: BfPart[] = []
+  for p in base.parts {
+    if p.name == "skin_trunk" { out = out.append({..p, mesh: sk_trunk(), label: p.label + " (smooth)"}) }
+    else if p.name == "skin_head" { out = out.append({..p, mesh: sk_head()}) }
+    else if p.name == "skin_leg_r" { out = out.append({..p, mesh: sk_leg(1)}) }
+    else if p.name == "skin_leg_l" { out = out.append({..p, mesh: sk_leg(0 - 1)}) }
+    else if p.name == "skin_upper_arm_r" { out = out.append({..p, name: "skin_arm_r", mesh: sk_arm(1), label: "arm skin: shoulder to wrist in one sleeve"}) }
+    else if p.name == "skin_upper_arm_l" { out = out.append({..p, name: "skin_arm_l", mesh: sk_arm(0 - 1), label: "arm skin: shoulder to wrist in one sleeve"}) }
+    else if not ["skin_elbow_r", "skin_forearm_r", "skin_wrist_r", "skin_elbow_l", "skin_forearm_l", "skin_wrist_l"].contains(p.name) { out = out.append(p) }
+  }
+  return {parts: out}
+}
+
+fn sk_body(organs: Bool) -> BfBody { return sk_reskin(asm_body(organs)) }
+
+// ---------------------------------------------------------------- the measure
+
+// The sharpest bend down the body's front (as the sine of the angle): walk the front line of a ring
+// stack (the point of each ring nearest the front, +z) and find the biggest
+// change of direction, in degrees, between one step and the next. A shelf or
+// crease is a big bend; a smooth body bends a little at each ring.
+fn sk_bends(m: D3Mesh, x: Number) -> Number {
+  var line: D3Point[] = []
+  var y = -1000000
+  var best = {x: 0, y: 0, z: -1000000}
+  for v in m.vertices {
+    if (v.x - x).abs() < 30 {
+      if v.y != y {
+        if y > -1000000 and best.z > -1000000 { line = line.append(best) }
+        y = v.y
+        best = v
+      } else if v.z > best.z { best = v }
+    }
+  }
+  var worst = 0
+  for i in 1 until line.length() - 1 {
+    let ax = line[i].y - line[i - 1].y
+    let az = line[i].z - line[i - 1].z
+    let bx = line[i + 1].y - line[i].y
+    let bz = line[i + 1].z - line[i].z
+    let la = (ax * ax + az * az).sqrt()
+    let lb = (bx * bx + bz * bz).sqrt()
+    if la > 0 and lb > 0 {
+      let c = ((ax * bx + az * bz) / (la * lb)).max(-1).min(1)
+      let deg = (1 - c * c).sqrt()
+      worst = worst.max(deg)
+    }
+  }
+  return worst
+}
+
+// What is wrong with a body's skin: missing pieces, too few points round,
+// or a crease down the front of the trunk.
+fn sk_problems(b: BfBody) -> Text[] {
+  var out: Text[] = []
+  for p in b.parts where p.name == "skin_trunk" {
+    let n = p.mesh.vertices.length()
+    if n < 5000 { out = out.append(f"the trunk skin has {n} points; a smooth trunk needs 5,000 or more") }
+    let bend = sk_bends(p.mesh, 0)
+    if bend > 0.42 { out = out.append(f"the front of the trunk has a crease: it turns about {(bend * 57.3).round()} degrees at one ring") }
+  }
+  for p in b.parts where p.name.starts_with("skin_forearm") or p.name.starts_with("skin_elbow") {
+    out = out.append(f"{p.name} is a separate piece: the arm skin should be one sleeve")
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- Instinct's muscle bumps (copied from std/bio3d_body.kos)
+
+fn sk_head_bumps(tragion: Number) -> SkBump[] {
+  var b: SkBump[] = [
+    {x: 0, y: 582, z: 120, hx: 11, hy: 28, hz: 22, a: 20},
+    {x: 0, y: 517, z: 112, hx: 18, hy: 8, hz: 14, a: 3},
+    {x: 0, y: 524, z: 114, hx: 14, hy: 3, hz: 12, a: -3},
+    {x: 0, y: 475, z: 105, hx: 20, hy: 12, hz: 22, a: 5}
+  ]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 31, y: 600, z: 112, hx: 14, hy: 9, hz: 18, a: -4})
+    b = b.append({x: sg * 28, y: 613, z: 110, hx: 30, hy: 7, hz: 16, a: 3})
+    b = b.append({x: sg * 48, y: 565, z: 100, hx: 24, hy: 22, hz: 34, a: 6})
+    b = b.append({x: sg * 52, y: 505, z: 25, hx: 14, hy: 18, hz: 24, a: 4})
+    b = b.append({x: sg * 77, y: tragion, z: -4, hx: 11, hy: 26, hz: 18, a: 10})
+  }
+  return b
+}
+
+fn sk_torso_bumps() -> SkBump[] {
+  var b: SkBump[] = [
+    {x: 0, y: 112, z: 178, hx: 7, hy: 135, hz: 40, a: -5},
+    {x: 0, y: 200, z: -70, hx: 7, hy: 190, hz: 40, a: -5}
+  ]
+  let rows = [175, 112, 49]
+  let sery = [260, 232, 204, 176]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 70, y: 296, z: 165, hx: 62, hy: 50, hz: 55, a: 24})
+    b = b.append({x: sg * 100, y: 312, z: 130, hx: 55, hy: 40, hz: 70, a: 12})
+    for r in 0 until 3 { b = b.append({x: sg * 38, y: rows[r], z: 175, hx: 30, hy: 33, hz: 45, a: 13}) }
+    b = b.append({x: sg * 115, y: 110, z: 100, hx: 38, hy: 95, hz: 70, a: 12})
+    for k in 0 until 4 { b = b.append({x: sg * 128, y: sery[k], z: 70, hx: 20, hy: 14, hz: 45, a: 6}) }
+    b = b.append({x: sg * 78, y: 140, z: -66, hx: 68, hy: 120, hz: 50, a: 15})
+    b = b.append({x: sg * 55, y: 372, z: -62, hx: 85, hy: 62, hz: 50, a: 15})
+    b = b.append({x: sg * 30, y: 270, z: -66, hx: 38, hy: 90, hz: 50, a: 9})
+    b = b.append({x: sg * 98, y: 320, z: -68, hx: 42, hy: 30, hz: 50, a: 12})
+    b = b.append({x: sg * 38, y: 130, z: -64, hx: 26, hy: 130, hz: 50, a: 11})
+    // Changed from Instinct's: the deltoid here was one push of 76 mm, which
+    // made the shoulder a flat shelf; the arm sleeve now carries the deltoid's
+    // round cap, so the trunk only fills in under it, and the lats widen the
+    // back under the armpit so the shoulder blade stays inside.
+    b = b.append({x: sg * 190, y: 365, z: 20, hx: 60, hy: 60, hz: 70, a: 34})
+    b = b.append({x: sg * 150, y: 310, z: -45, hx: 60, hy: 85, hz: 60, a: 26})
+  }
+  return b
+}
+
+fn sk_trunk_bumps() -> SkBump[] {
+  var b = sk_torso_bumps()
+  b = b.append({x: 0, y: 500, z: 64, hx: 10, hy: 14, hz: 12, a: 4})
+  b = b.append({x: 0, y: -150, z: -112, hx: 9, hy: 80, hz: 40, a: -7})
+  b = b.append({x: 0, y: -150, z: 98, hx: 40, hy: 30, hz: 25, a: 5})
+  for sg in [1, -1] {
+    b = b.append({x: sg * 28, y: 495, z: 42, hx: 16, hy: 55, hz: 22, a: 4})
+    b = b.append({x: sg * 65, y: -150, z: -105, hx: 62, hy: 62, hz: 38, a: 14})
+    b = b.append({x: sg * 80, y: -90, z: -95, hx: 55, hy: 40, hz: 35, a: 8})
+    b = b.append({x: sg * 155, y: -30, z: 10, hx: 30, hy: 45, hz: 70, a: 5})
+  }
+  return b
+}
+
+fn sk_leg_bumps(sg: Number) -> SkBump[] {
+  return [
+    {x: sg * 75, y: -710, z: -45, hx: 38, hy: 75, hz: 30, a: 10},
+    {x: sg * 92, y: -340, z: 45, hx: 45, hy: 140, hz: 30, a: 6},
+    {x: sg * 66, y: -500, z: 40, hx: 26, hy: 55, hz: 28, a: 5},
+    {x: sg * 78, y: -591, z: 52, hx: 28, hy: 22, hz: 22, a: 5},
+    {x: sg * 95, y: -330, z: -48, hx: 42, hy: 100, hz: 30, a: 4}
+  ]
+}
+
+
+// ---------------------------------------------------------------- tests
+
+test "the curve goes through the table and never overshoots it" {
+  expect sk_at([0, 10, 20], [5, 9, 9], sk_slopes([0, 10, 20], [5, 9, 9]), 10) == 9
+  expect sk_at([0, 10, 20], [5, 9, 9], sk_slopes([0, 10, 20], [5, 9, 9]), 15) == 9
+  expect sk_at([0, 10, 20], [0, 10, 20], sk_slopes([0, 10, 20], [0, 10, 20]), 5) == 5
+}
+
+test "the new trunk is finer and has no crease down the front" {
+  expect sk_trunk().vertices.length() >= 5000
+  expect sk_bends(sk_trunk(), 0) < 0.42
+}
+
+test "Instinct's trunk has a crease that the new one does not" {
+  expect sk_bends(bf_body().parts[0].mesh, 0) > 0.42
+}
+
+test "the arm is one sleeve from the shoulder to the wrist" {
+  expect sk_arm(1).vertices.length() == 126 * 32
+}

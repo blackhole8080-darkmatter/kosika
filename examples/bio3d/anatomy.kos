@@ -6,7 +6,8 @@
 //
 // Kosika builds and checks every mesh: Instinct's assembly (std/bio3d_assembly.kos)
 // as it is, and the same body after std/bio3d_anatomy.kos has placed the
-// organs, put in the diaphragm and added the spleen, pancreas and bladder.
+// organs, put in the diaphragm and added the spleen, pancreas and bladder,
+// with the smoother skin of std/bio3d_skin.kos.
 // The scene carries both judges' findings, so the viewer can say which
 // version passes. The GPU only draws.
 
@@ -14,6 +15,7 @@ import "std/designs_3d.kos"
 import "std/bio3d_body.kos"
 import "std/bio3d_assembly.kos"
 import "std/bio3d_anatomy.kos"
+import "std/bio3d_skin.kos"
 
 record Piece { name: Text group: Text layer: Text system: Text label: Text v: Number[] f: Number[] }
 record Scene { title: Text units: Text pieces: Piece[] before: Text[] after: Text[] beforeOrgans: Piece[] }
@@ -34,7 +36,7 @@ fn organs(b: BfBody) -> Piece[] {
 
 fn scene() -> Scene {
   let base = asm_body(true)
-  let fixed = ana_fixed(base)
+  let fixed = ana_fixed(sk_reskin(base))
   return {title: "Kosika anatomy", units: "mm", pieces: for p in fixed.parts { piece(p) }, before: ana_problems(base), after: ana_problems(fixed), beforeOrgans: organs(base)}
 }
 
