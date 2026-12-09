@@ -12,7 +12,7 @@ import "std/brain.kos"
 record FrontAsk { text: Text }
 record FrontRoute { tool: Text by: Text why: Text lesson: Text designs: Number research: Number code: Number }
 
-fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow", "glass", "glassmorphism", "frosted", "card"] }
+fn fd_designs() -> Text[] { return ["draw", "design", "poster", "diagram", "logo", "chart", "picture", "slide", "layout", "mindmap", "mind map", "infographic", "illustrat", "banner", "flowchart", "timeline", "sketch", "visual", "icon", "canvas", "wireframe", "mockup", "colour", "color", "poster", "brochure", "orb", "glow", "glass", "glassmorphism", "frosted", "card", "god", "goddess", "deity", "divine", "temple", "sacred", "halo", "myth", "mountain", "forest", "river", "lake", "valley", "landscape", "scenery", "waterfall", "pine"] }
 fn fd_research() -> Text[] { return ["research", "paper", "find out", "explain", "who ", "why ", "history", "compare", "summar", "source", "stud", "evidence", "learn about", "how does", "how do ", "what is", "what are", "difference between", "cause", "theory", "facts about", "tell me about", "when did"] }
 fn fd_code() -> Text[] { return ["code", "function", "program", "script", "bug", "fix", "python", "sort", "algorithm", "implement", "unit test", "compile", "error", "regex", "api", "class ", "loop", "refactor", "json", "parse", "database", "sql", "debug", "javascript"] }
 
