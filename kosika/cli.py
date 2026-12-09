@@ -4876,6 +4876,11 @@ def main() -> int:
             print(f"App unavailable: {exc}", file=sys.stderr)
             return 2
         url = address(studio, server)
+        # Kosi, Studio's home, shows its body at once when it has been
+        # computed before; the first time, it is computed now, beside.
+        from . import kosi_door
+
+        kosi_door.warm()
         print(f"Kosika Studio for {studio.root}")
         print(f"  {url}")
         print(

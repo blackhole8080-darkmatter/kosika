@@ -76,7 +76,8 @@ class StudioPageTests(unittest.TestCase):
         cls.server = studio.make_server(cls.application, 0)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
-        cls.url = studio.address(cls.application, cls.server)
+        # Kosi is home at /; Studio's pages, as before, are at /studio.
+        cls.url = studio.address(cls.application, cls.server).replace("/?token=", "/studio?token=", 1)
         cls.dom = render(cls.executable, cls.url)
         cls.server.shutdown()
         cls.server.server_close()
