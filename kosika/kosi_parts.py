@@ -88,19 +88,47 @@ def _home(app: Any) -> dict[str, Any]:
     return {"told": told, "items": [{"title": c.get("title", ""), "detail": c.get("line", ""), "state": ""} for c in look.get("cards", [])]}
 
 
+KEEP_ASK = "Keep pushes this change to its own branch and opens a pull request into studio for your review. Nothing is merged."
+KEEP_ALL_ASK = "Keep all puts every change that passed on one branch and opens one pull request into studio for your review. Nothing is merged."
+START_ASK = "Start sends coders to work on the open requests in the to-do list, using your models. They change nothing in Kosika until you Keep."
+
+
+def _waiting_runs() -> set[str]:
+    from . import coders
+
+    try:
+        return {run["run"] for run in coders.waiting()}
+    except Exception:  # no work folder yet: nothing waits
+        return set()
+
+
 def _coders(app: Any) -> dict[str, Any]:
+    """The coder swarm, with what Kosi can do for you here: Keep a change that
+    passed (one at a time or all), or start the coders. Every action carries
+    the question Kosi asks before it runs it."""
+
     view = app.coders()
+    waits = _waiting_runs()
     items = []
     for run in view.get("runs", []):
         result = run.get("result") or ""
-        items.append({
+        item = {
             "title": f"{run.get('agent', '?')}: {_text(run.get('request', ''), 120)}",
             "detail": (result or "working") + (f", {run['why']}" if run.get("why") else "") + f" ({run.get('seconds', 0)} s)",
             "state": _state({"result": result}),
-        })
-    for todo in (view.get("todo") or {}).get("items", []):
-        items.append({"title": "To do: " + _text(todo.get("text", ""), 120), "detail": str(todo.get("state", "")), "state": ""})
-    return {"told": view.get("told", ""), "items": items[:MOST]}
+        }
+        if run.get("run") in waits:
+            item["action"] = {"label": "Keep", "path": "/api/coders/keep", "body": {"run": run["run"]}, "ask": f"Keep {run.get('agent', 'the coder')}'s change ({_text(run.get('request', ''), 80)})? " + KEEP_ASK}
+        items.append(item)
+    todo = (view.get("todo") or {}).get("items", [])
+    for item in todo:
+        items.append({"title": "To do: " + _text(item.get("text", ""), 120), "detail": str(item.get("state", "")), "state": ""})
+    actions = []
+    if len(waits) > 1:
+        actions.append({"label": f"Keep all {len(waits)} that passed", "path": "/api/coders/keep-all", "body": {}, "ask": KEEP_ALL_ASK})
+    if view.get("can_start") and any(t.get("state") == "open" for t in todo):
+        actions.append({"label": "Start coders", "path": "/api/coders/start", "body": {"size": 4}, "ask": START_ASK})
+    return {"told": view.get("told", ""), "items": items[:MOST], "actions": actions}
 
 
 def _agents(app: Any) -> dict[str, Any]:
@@ -210,7 +238,10 @@ def part(app: Any, view: str) -> dict[str, Any]:
     except Exception as exc:  # a part's own error, said plainly
         got = {"told": f"{names[view]} could not be read: {exc}", "items": [], "error": str(exc)}
     items = got.get("items", [])
-    return {"view": view, "name": names[view], "told": got.get("told", ""), "items": items, "count": len(items), **({"error": got["error"]} if "error" in got else {})}
+    out = {"view": view, "name": names[view], "told": got.get("told", ""), "items": items, "count": len(items), "actions": got.get("actions", [])}
+    if "error" in got:
+        out["error"] = got["error"]
+    return out
 
 
 def parts() -> list[dict[str, str]]:

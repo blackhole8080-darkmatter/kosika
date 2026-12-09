@@ -232,8 +232,9 @@ def live_caps() -> list[dict[str, Any]]:
         {"name": "Models", "what": "the free models Studio's router can use, and their health", "on": True, "view": "models"},
         {"name": "Services", "what": "the background helpers Studio starts and can pause", "on": True, "view": "services"},
         {"name": "Software", "what": "the 3D and anime player", "on": (KOSIKA_HOME / "software").is_dir(), "view": "software"},
-        {"name": "Kosi's body in the window", "what": "computed by Kosika's own engine as WebAssembly" if WASM.is_file()
-         else "computed by Kosika once and kept; the WebAssembly engine (kosika.wasm) is not built here", "on": True, "view": ""},
+        {"name": "Kosi's body in the window", "what": "computed by Kosika's own engine: kosika-native in the Kosi window, "
+         + ("WebAssembly (kosika.wasm) in the web page" if WASM.is_file() else "computed once and kept for the web page (kosika.wasm is not built here)"),
+         "on": True, "view": ""},
         {"name": "Voice", "what": "your window's own speech features, outside Kosika; not yet tried in the Studio window", "on": False, "view": ""},
     ]
 
@@ -401,6 +402,23 @@ def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, An
             "by": "a free model, checked", "why": str(pick.get("why") or "")}
 
 
+FORM_LEAD = {"become", "be", "turn", "into", "a", "an", "the", "kosi", "now", "please", "shape", "form", "go", "fly"}
+FORMS = ["sphere", "amoeba", "virus", "torus", "cube", "twist", "seed", "ship"]  # kosi_orb.kos ko_shape_names + the ship
+
+
+def form_wanted(text: str) -> str:
+    """The form an ask only asks for ("become a ship", "torus"), or "".
+    The same rule as the Kosi window's formFromWords."""
+
+    words = text.lower().strip(" .!?").split()
+    if not words or len(words) > 4 or any(w not in FORM_LEAD for w in words[:-1]):
+        return ""
+    last = words[-1]
+    if last in ("spaceship", "fly"):
+        return "ship"
+    return last if last in FORMS else ""
+
+
 def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
         think: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
@@ -412,6 +430,12 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
     began = time.time()
+    form = form_wanted(text)
+    if form:
+        steps.append(_step("Kosi: you asked for a form (" + form + "), nothing else to do", began))
+        plan = {"tools": ["Kosi"], "steps": ["1. Kosi: become " + ("a ship" if form == "ship" else form)], "on": [True], "by": "word rules", "why": "you asked for a form"}
+        _say_plan(emit, plan)
+        return {"plan": plan, "tool": "Kosi", "form": {"name": form}, "steps": steps}
     wanted = run_kos(STUDIO_KOS, "studio_dive_wanted", {"a": {"text": text}})
     if wanted.get("found"):
         steps.append(_step("kosi_studio.kos: you asked to dive (" + str(wanted["why"]) + ")", began, graph="Studio"))

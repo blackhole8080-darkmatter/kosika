@@ -264,8 +264,16 @@ func findEngine(told string) string {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	for _, dir := range nearDirs() {
-		for _, p := range []string{filepath.Join(dir, "engine", name), filepath.Join(dir, name), filepath.Join(dir, "native", name)} {
+	dirs := nearDirs()
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		dirs = append(dirs, filepath.Join(local, "Programs", "Kosika Studio")) // the installed Studio
+	}
+	for _, dir := range dirs {
+		for _, p := range []string{
+			filepath.Join(dir, "engine", name), filepath.Join(dir, name), filepath.Join(dir, "native", name),
+			// a checkout where desktop\build.py staged the engine
+			filepath.Join(dir, "desktop", "build", "stage", "engine", name), filepath.Join(dir, "build", "stage", "engine", name),
+		} {
 			if st, err := os.Stat(p); err == nil && !st.IsDir() {
 				return p
 			}

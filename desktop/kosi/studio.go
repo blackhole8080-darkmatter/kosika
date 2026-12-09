@@ -88,17 +88,37 @@ type answer struct {
 
 // partRow and part are one part of Studio as /api/kosi/part gives it.
 type partRow struct {
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
-	State  string `json:"state"`
+	Title  string      `json:"title"`
+	Detail string      `json:"detail"`
+	State  string      `json:"state"`
+	Action *partAction `json:"action"`
+}
+
+// partAction is something Kosi can do in a part, such as Keep a change that
+// passed. Ask is the question Kosi puts to you before it does it: nothing
+// runs without your Yes.
+type partAction struct {
+	Label string         `json:"label"`
+	Path  string         `json:"path"`
+	Body  map[string]any `json:"body"`
+	Ask   string         `json:"ask"`
+}
+
+// actPaths are the only Studio routes an action may call, whatever a part
+// says: Keep (one or all) and starting the coders.
+var actPaths = map[string]bool{
+	"/api/coders/keep":     true,
+	"/api/coders/keep-all": true,
+	"/api/coders/start":    true,
 }
 
 type part struct {
-	View  string    `json:"view"`
-	Name  string    `json:"name"`
-	Told  string    `json:"told"`
-	Items []partRow `json:"items"`
-	Error string    `json:"error"`
+	View    string       `json:"view"`
+	Name    string       `json:"name"`
+	Told    string       `json:"told"`
+	Items   []partRow    `json:"items"`
+	Actions []partAction `json:"actions"`
+	Error   string       `json:"error"`
 
 	drawing *svgDrawing // a Designs answer's drawing, painted in the panel
 }
@@ -211,6 +231,49 @@ func (st *studio) teach(text, tool string) error {
 		return fmt.Errorf("%s", kept.Error)
 	}
 	return nil
+}
+
+// act does one action you said Yes to and tells what came of it in words.
+func (st *studio) act(a partAction) (string, error) {
+	if !actPaths[a.Path] {
+		return "", fmt.Errorf("Kosi will not call %s from a panel", a.Path)
+	}
+	body := a.Body
+	if body == nil {
+		body = map[string]any{}
+	}
+	data, _ := json.Marshal(body)
+	req, err := http.NewRequest("POST", st.base+a.Path, bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var got map[string]any
+	if err := st.do(req, 5*time.Minute, &got); err != nil {
+		return "", err
+	}
+	return actTold(a, got)
+}
+
+// actTold says in words what Studio answered to an action.
+func actTold(a partAction, got map[string]any) (string, error) {
+	if e, _ := got["error"].(string); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	if u, _ := got["url"].(string); u != "" {
+		line := "Done: pull request " + u
+		if kept, ok := got["kept"].([]any); ok {
+			line = fmt.Sprintf("Kept %d: pull request %s", len(kept), u)
+		}
+		if skipped, ok := got["skipped"].([]any); ok && len(skipped) > 0 {
+			line += fmt.Sprintf(" (%d no longer applied and still wait)", len(skipped))
+		}
+		return line, nil
+	}
+	if n, ok := got["started"].(float64); ok {
+		return fmt.Sprintf("Started %d coders on the open requests.", int(n)), nil
+	}
+	return a.Label + ": done.", nil
 }
 
 func (st *studio) part(view string) (*part, error) {

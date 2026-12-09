@@ -1,6 +1,8 @@
 package kosi
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -295,5 +297,65 @@ func TestStepsLightInOrder(t *testing.T) {
 	}
 	if w.revealEnd() < w.stepShownAt(2) {
 		t.Fatal("the reveal ends before the last step")
+	}
+}
+
+func TestActOnlyCallsKnownRoutesAndSaysWhatHappened(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Kosika-Token"))
+		switch r.URL.Path {
+		case "/api/coders/keep":
+			w.Write([]byte(`{"run":"r1","url":"https://github.com/x/pull/9"}`))
+		case "/api/coders/keep-all":
+			w.Write([]byte(`{"url":"https://github.com/x/pull/10","kept":["a","b"],"skipped":[{"run":"c"}]}`))
+		default:
+			w.WriteHeader(422)
+			w.Write([]byte(`{"error":"Nothing is waiting in the to-do list: add a request first"}`))
+		}
+	}))
+	defer srv.Close()
+	st := &studio{base: srv.URL, token: "tok"}
+	if told, err := st.act(partAction{Label: "Keep", Path: "/api/coders/keep", Body: map[string]any{"run": "r1"}}); err != nil || told != "Done: pull request https://github.com/x/pull/9" {
+		t.Fatalf("keep: %q %v", told, err)
+	}
+	if told, err := st.act(partAction{Label: "Keep all", Path: "/api/coders/keep-all"}); err != nil || !strings.Contains(told, "Kept 2") || !strings.Contains(told, "1 no longer applied") {
+		t.Fatalf("keep all: %q %v", told, err)
+	}
+	if _, err := st.act(partAction{Label: "Start coders", Path: "/api/coders/start"}); err == nil || !strings.Contains(err.Error(), "Nothing is waiting") {
+		t.Fatalf("start error not said: %v", err)
+	}
+	if _, err := st.act(partAction{Label: "Shut down", Path: "/api/services/stop"}); err == nil {
+		t.Fatal("an unknown route was called")
+	}
+	if len(got) != 3 || got[0] != "POST /api/coders/keep tok" {
+		t.Fatalf("calls: %v", got)
+	}
+}
+
+func TestEveryPartChipStaysReachable(t *testing.T) {
+	widths := []int{50, 60, 60, 45, 50, 60, 70, 70, 50, 80, 50, 50}
+	for _, room := range []int{2000, 700, 500, 300, 120} {
+		lines := partLines(widths, 6, room)
+		seen := 0
+		for _, line := range lines {
+			used := 0
+			for _, i := range line {
+				if i != seen {
+					t.Fatalf("room %d: order broken: %v", room, lines)
+				}
+				seen++
+				used += widths[i] + 6
+			}
+			if used-6 > room && len(line) > 1 {
+				t.Fatalf("room %d: a row is too wide: %v", room, lines)
+			}
+		}
+		if seen != len(widths) {
+			t.Fatalf("room %d: %d of %d chips shown", room, seen, len(widths))
+		}
+	}
+	if got := partLines(widths, 6, 2000); len(got) != 1 {
+		t.Fatalf("a wide window should keep one row: %v", got)
 	}
 }

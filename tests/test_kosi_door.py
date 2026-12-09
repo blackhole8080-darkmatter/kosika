@@ -61,6 +61,14 @@ class KosiDoorTests(unittest.TestCase):
         self.assertNotIn("ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);", page)
         self.assertIn("height:100vh!important", page)
 
+    def test_asking_for_a_form_is_not_research(self) -> None:
+        for asked, form in (("become a ship", "ship"), ("Fly!", "ship"), ("turn into a torus", "torus"), ("seed", "seed")):
+            got = kosi_door.ask(asked)
+            self.assertEqual((got["tool"], got["form"]["name"]), ("Kosi", form), asked)
+            self.assertNotIn("research", got)
+        for asked in ("what is a ship", "build me a ship engine", "become"):
+            self.assertEqual(kosi_door.form_wanted(asked), "", asked)
+
     def test_a_free_model_picks_when_no_word_gives_a_sign(self) -> None:
         from kosika.model import ModelResponse, ScriptedModelProvider
 
