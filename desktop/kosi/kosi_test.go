@@ -243,3 +243,17 @@ func TestSVGReadsDesigns(t *testing.T) {
 		t.Fatalf("text %+v", d.shapes[5])
 	}
 }
+
+func TestCameraGoesInside(t *testing.T) {
+	if c := (view{Zoom: 1}).camera(); c < 1.3 {
+		t.Fatalf("a full dive stays outside, camera %.2f", c)
+	}
+	if c := (view{Zoom: insideZoom}).camera(); c >= 1 {
+		t.Fatalf("thinking zoom does not pass the membrane, camera %.2f", c)
+	}
+	b := &body{Shapes: []gshape{{Name: "sphere", Cells: []gcell{{C: []float64{0, 0, -1}, Ring: [][]float64{{0.1, 0, -1}, {0, 0.1, -1}, {-0.1, 0, -1}}}}}}, NucVerts: [][]float64{{1, 0, 0}, {-1, 0, 0}}, NucEdges: [][]float64{{0, 1}}}
+	f := build(b, view{Zoom: insideZoom, W: 1000, H: 800, CenterY: 0.5})
+	if f.Inside < 0.99 || f.Core <= 0 || f.Core > f.Radius*0.2 {
+		t.Fatalf("inside %.2f core %.0f radius %.0f", f.Inside, f.Core, f.Radius)
+	}
+}

@@ -127,23 +127,25 @@ type Window struct {
 	closeBtn widget.Clickable
 	list     widget.List
 
-	began      time.Time
-	from, to   int
-	morphBegan float64
-	zoom, dive float64
-	think      float64
-	focus      float64 // 0 = Kosi alone, 1 = an answer is showing
-	peek       float64 // 0..1, Kosi close up while it thinks
-	askAt      float64 // when the last ask went, in window seconds
-	panelOpen  float64
-	last       float64
-	fullscreen bool
-	focused    bool
-	bodyAsked  bool
-	sky        *cosmos
-	shipOn     bool    // Kosi's form is the ship
-	ship       float64 // eases toward shipOn
-	travel     float64 // how far the ship has flown
+	began       time.Time
+	from, to    int
+	morphBegan  float64
+	zoom, dive  float64
+	think       float64
+	focus       float64 // 0 = Kosi alone, 1 = an answer is showing
+	peek        float64 // 0..1, inside Kosi while it thinks
+	seenZoom    float64 // the zoom drawn last frame, dive and thinking together
+	afterInside func()  // opens what an answer opens, once the camera is out
+	askAt       float64 // when the last ask went, in window seconds
+	panelOpen   float64
+	last        float64
+	fullscreen  bool
+	focused     bool
+	bodyAsked   bool
+	sky         *cosmos
+	shipOn      bool    // Kosi's form is the ship
+	ship        float64 // eases toward shipOn
+	travel      float64 // how far the ship has flown
 }
 
 // New makes a window; Run shows it.
@@ -528,14 +530,16 @@ func (w *Window) ask(q string) {
 			w.errLine = err.Error()
 		} else {
 			// the steps start showing once Kosi steps back from thinking
-			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+peekHold)
+			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+flyIn)
+			// what the answer opens waits until the camera is back out
 			switch {
 			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
-				w.openPartLocked(a.Studio.View, a.Studio.Name)
+				view, name := a.Studio.View, a.Studio.Name
+				w.afterInside = func() { w.openPartLocked(view, name) }
 			case a.Caps != nil:
-				w.panel, w.loading = capsPart(a.Caps), ""
+				w.afterInside = func() { w.panel, w.loading = capsPart(a.Caps), "" }
 			case a.Design != nil:
-				w.panel, w.loading = designPart(a.Design), ""
+				w.afterInside = func() { w.panel, w.loading = designPart(a.Design), "" }
 			}
 		}
 		w.mu.Unlock()
@@ -594,19 +598,25 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	w.think += (want - w.think) * math.Min(1, dt*3)
 	w.zoom += (w.dive - w.zoom) * math.Min(1, dt*4)
 	wantFocus := 0.0
-	// a quick answer still lets Kosi be seen thinking for a moment
-	hold := w.asking || (w.asked != "" && t-w.askAt < peekHold)
+	// while Kosi works on an ask the camera goes inside it, the plan and
+	// its steps light up around the nucleus, then the camera comes back out
+	hold := w.asking || (w.asked != "" && t-w.askAt < flyIn)
+	if w.ans != nil && t < w.ansAt+revealTime(w.ans)+stayInside {
+		hold = true
+	}
 	if !hold && (w.ans != nil || w.errLine != "") {
 		wantFocus = 1
 	}
+	if !hold && w.afterInside != nil {
+		w.afterInside()
+		w.afterInside = nil
+	}
 	w.focus += (wantFocus - w.focus) * math.Min(1, dt*4)
-	// while Kosi works on an ask it comes close, big and centred, so its
-	// thinking shows: the amber wave through the cells and the nucleus
 	wantPeek := 0.0
 	if hold {
 		wantPeek = 1
 	}
-	w.peek += (wantPeek - w.peek) * math.Min(1, dt*3)
+	w.peek += (wantPeek - w.peek) * math.Min(1, dt*2.2)
 	wantPanel := 0.0
 	if w.panel != nil || w.loading != "" {
 		wantPanel = 1
@@ -636,15 +646,11 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	f := ease(w.focus)
 	scale := lerp(1, 0.62, f)
 	cy := lerp(0.42, 0.25, f)
-	zoom := w.zoom
-	if p := ease(w.peek); p > 0 {
-		cy = lerp(cy, 0.36, p)
-		scale = lerp(scale, 1, p)
-		zoom = math.Max(zoom, 0.35*p)
-	}
-	if w.zoom > 0 {
-		cy = lerp(cy, 0.5, ease(w.zoom))
-		scale = lerp(scale, 1, ease(w.zoom))
+	zoom := lerp(w.zoom, insideZoom, ease(w.peek))
+	w.seenZoom = zoom
+	if zoom > 0 {
+		cy = lerp(cy, 0.5, ease(zoom))
+		scale = lerp(scale, 1, ease(zoom))
 	}
 	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
 	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
@@ -662,6 +668,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		paintShip(gtx.Ops, sh, false, w.think)
 		paintFrame(gtx.Ops, fr, w.think)
 		paintShip(gtx.Ops, sh, true, w.think)
+		if fr.Inside > 0.05 {
+			w.drawThoughts(gtx, fr, t, dp)
+		}
 	case w.problem != "":
 		w.label(gtx, w.problem, 0, int(H*0.4), int(areaW), 14, fade(red, 0.9), text.Middle, 3)
 	default:
@@ -697,8 +706,13 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	w.label(gtx, name, dp(20), dp(14), int(areaW), 12, fade(white, 0.45), text.Start, 1)
 }
 
-// peekHold is the least time Kosi stays close up after an ask.
-const peekHold = 2.2
+// An ask flies the camera inside Kosi (flyIn seconds at least), shows the
+// plan and steps there, stays stayInside seconds more, then comes out.
+const (
+	flyIn      = 1.2
+	stayInside = 2.6
+	insideZoom = 1.6 // past 1 the camera is through the membrane
+)
 
 // revealTime is how long the window takes to show an answer's steps one by one.
 func revealTime(a *answer) float64 {
@@ -714,8 +728,8 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	boxH := dp(52)
 	boxX := (int(areaW) - boxW) / 2
 	boxY := int(lerp(H*0.70, H*0.47, ease(w.focus)))
-	if w.zoom > 0.6 {
-		boxY = int(H) - boxH - dp(90)
+	if w.seenZoom > 0.6 {
+		boxY = int(H) - boxH - dp(40)
 	}
 	r := image.Rect(boxX, boxY, boxX+boxW, boxY+boxH)
 	paint.FillShape(gtx.Ops, color.NRGBA{R: 16, G: 16, B: 22, A: 235}, clip.UniformRRect(r, boxH/2).Op(gtx.Ops))
@@ -738,6 +752,8 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	y := boxY + boxH + dp(16)
 	x := boxX
 	switch {
+	case w.peek > 0.3:
+		// the thinking is shown inside Kosi
 	case w.asking || (w.ans != nil && t < w.ansAt):
 		w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
 		w.label(gtx, "Kosi is planning: asking the Brain which tools fit, and whether each is connected…", x, y+dp(22), boxW, 13, amber, text.Start, 2)
@@ -752,7 +768,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	}
 
 	// the parts Kosi can open, along the bottom
-	if w.zoom < 0.6 {
+	if w.seenZoom < 0.6 {
 		w.drawParts(gtx, areaW, H, dp)
 	}
 }
@@ -1070,19 +1086,40 @@ func (w *Window) spinner(gtx layout.Context, x, y, t float64) {
 // paintFrame draws Kosi: glow, far walls, nucleus, near walls, sparks.
 func paintFrame(ops *op.Ops, f frame, think float64) {
 	glow := mix(white, amber, think)
-	for i := 8; i >= 1; i-- {
-		r := f.Radius * (1 + float64(i)*0.035)
-		c := glow
-		c.A = uint8(1 + 3*think)
-		dot(ops, f.Center.X, f.Center.Y, r, c)
+	if f.Inside < 1 {
+		for i := 8; i >= 1; i-- {
+			r := f.Radius * (1 + float64(i)*0.035)
+			c := glow
+			c.A = uint8((1 + 3*think) * (1 - f.Inside))
+			dot(ops, f.Center.X, f.Center.Y, r, c)
+		}
 	}
+	in := f.Inside
 	for _, fc := range f.Faces {
 		if fc.Front {
 			continue
 		}
-		c := white
-		c.A = uint8(28 * fc.Fade)
+		// from inside, the far walls are the cell's inner wall: lit, firing
+		if in > 0 {
+			wall := color.NRGBA{R: uint8(12 + 14*fc.Shade), G: uint8(11 + 12*fc.Shade), B: uint8(18 + 20*fc.Shade), A: uint8(200 * in * fc.Fade)}
+			fill(ops, fc.Pts, wall)
+			if fc.Fire > 0.02 {
+				a := amber
+				a.A = uint8(math.Min(255, 80*fc.Fire*fc.Fade*in))
+				fill(ops, fc.Pts, a)
+			}
+		}
+		c := mix(white, amber, fc.Fire*in)
+		c.A = uint8((28 + 50*in) * fc.Fade)
 		stroke(ops, fc.Pts, 1, c)
+	}
+	if in > 0 {
+		// the nucleus' own light
+		for i := 6; i >= 1; i-- {
+			c := mix(white, amber, think)
+			c.A = uint8((3 + 5*think) * in)
+			dot(ops, f.Center.X, f.Center.Y, f.Core*(1+float64(i)*0.18), c)
+		}
 	}
 	for _, l := range f.Nucleus {
 		c := mix(color.NRGBA{R: 240, G: 238, B: 232, A: 70}, color.NRGBA{R: 255, G: 176, B: 59, A: 170}, think)
@@ -1254,4 +1291,115 @@ func strokeOpen(ops *op.Ops, pts []point2, width float32, c color.NRGBA) {
 		p.LineTo(f32.Pt(float32(q.X), float32(q.Y)))
 	}
 	paint.FillShape(ops, c, clip.Stroke{Path: p.End(), Width: width}.Op())
+}
+
+// drawThoughts shows, inside Kosi, what it is thinking about the ask: the
+// tools it picked around the top of the nucleus (each connected or not), the
+// steps it took around the bottom as they are done, with their times.
+func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(float64) int) {
+	in := ease(fr.Inside)
+	cx, cy := fr.Center.X, fr.Center.Y
+	// the thoughts sit on a ring around the nucleus that fits the window
+	room := math.Min(math.Min(cx, cy), float64(gtx.Constraints.Max.Y)-cy-float64(dp(90))) // above the ask box
+	core := math.Min(math.Max(fr.Core, float64(dp(50))), room*0.45)
+	ring := math.Min(core+float64(dp(60)), float64(room)-float64(dp(30)))
+	labelW := int(math.Max(float64(dp(120)), math.Min(float64(dp(240)), cx-ring*0.55-float64(dp(30)))))
+	// a dark veil behind the thoughts, so the words read over the wall
+	for i := 5; i >= 1; i-- {
+		dot(gtx.Ops, cx, cy, ring+float64(dp(40))*float64(i)/5+float64(dp(40)), color.NRGBA{R: 5, G: 5, B: 9, A: uint8(55 * in)})
+	}
+	top := math.Max(float64(dp(36)), cy-ring-float64(dp(130)))
+	if w.asked != "" {
+		w.label(gtx, "“"+w.asked+"”", int(cx)-dp(300), int(top), dp(600), 16, fade(white, 0.9*in), text.Middle, 1)
+	}
+	a := w.ans
+	if a == nil || t < w.ansAt {
+		if w.errLine != "" {
+			w.label(gtx, w.errLine, int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(red, in), text.Middle, 3)
+			return
+		}
+		pulse := 0.55 + 0.45*math.Sin(t*4)
+		w.label(gtx, "asking the Brain which tools fit, and whether each is connected", int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(amber, in*pulse), text.Middle, 2)
+		return
+	}
+	since := t - w.ansAt
+	if p := a.Plan; p != nil {
+		head := "PLAN"
+		if p.By != "" {
+			head += " · by " + p.By
+		}
+		below := int(top) + dp(26)
+		w.label(gtx, head, int(cx)-dp(200), below, dp(400), 12, fade(amber, in*ease(since/0.4)), text.Middle, 1)
+		if p.Why != "" {
+			w.label(gtx, p.Why, int(cx)-dp(200), below+dp(17), dp(400), 11, fade(white, 0.7*in*ease(since/0.4)), text.Middle, 2)
+		}
+		// the tools, spread over the upper arc
+		n := len(p.Tools)
+		for i, tool := range p.Tools {
+			show := ease((since - 0.15*float64(i)) / 0.35)
+			if show <= 0 {
+				continue
+			}
+			ang := -math.Pi / 2
+			if n > 1 {
+				ang = -math.Pi*0.85 + math.Pi*0.7*float64(i)/float64(n-1)
+			}
+			on := i < len(p.On) && p.On[i]
+			c := toolColour(tool)
+			w.thought(gtx, cx, cy, core, ring, ang, tool, onWord(on), c, on, in*show, labelW, dp)
+		}
+	}
+	// the steps, lit one by one over the lower arc, as drawPlan times them
+	n := len(a.Steps)
+	for i, s := range a.Steps {
+		show := ease((since - 0.4 - 0.45*float64(i)) / 0.4)
+		if show <= 0 {
+			continue
+		}
+		ang := math.Pi / 2
+		if n > 1 {
+			ang = math.Pi*0.15 + math.Pi*0.7*float64(n-1-i)/float64(n-1)
+		}
+		w.thought(gtx, cx, cy, core, ring, ang, oneLine(s.Label), fmt.Sprintf("%.0f ms", s.Ms), amber, true, in*show, labelW, dp)
+	}
+}
+
+func onWord(on bool) string {
+	if on {
+		return "connected"
+	}
+	return "not connected"
+}
+
+// thought is one lit point on the inner wall: a thread from the nucleus,
+// a node, and its words beside it.
+func (w *Window) thought(gtx layout.Context, cx, cy, core, ring, ang float64, title, detail string, c color.NRGBA, filled bool, a float64, labelW int, dp func(float64) int) {
+	ca, sa := math.Cos(ang), math.Sin(ang)
+	from := point2{cx + ca*core*0.9, cy + sa*core*0.9}
+	to := point2{cx + ca*ring, cy + sa*ring}
+	segment(gtx.Ops, from, to, float32(dp(1)), fade(c, 0.55*a))
+	r := float64(dp(5))
+	dot(gtx.Ops, to.X, to.Y, r*2.2, fade(c, 0.15*a))
+	if filled {
+		dot(gtx.Ops, to.X, to.Y, r, fade(c, a))
+	} else {
+		paint.FillShape(gtx.Ops, fade(c, a), clip.Stroke{Path: clip.Ellipse(image.Rect(int(to.X-r), int(to.Y-r), int(to.X+r), int(to.Y+r))).Path(gtx.Ops), Width: float32(dp(1.2))}.Op())
+	}
+	gap := dp(12)
+	x, align := int(to.X)+gap, text.Start
+	if ca < -0.2 {
+		x, align = int(to.X)-gap-labelW, text.End
+	} else if ca <= 0.2 {
+		x, align = int(to.X)-labelW/2, text.Middle
+	}
+	y := int(to.Y) - dp(9)
+	if ca > -0.2 && ca < 0.2 {
+		if sa < 0 {
+			y = int(to.Y) - dp(42)
+		} else {
+			y = int(to.Y) + dp(10)
+		}
+	}
+	w.label(gtx, detail, x, y-dp(15), labelW, 11, fade(c, 0.85*a), align, 1)
+	w.label(gtx, title, x, y, labelW, 13, fade(white, a), align, 2)
 }

@@ -75,13 +75,20 @@ type frame struct {
 	Nucleus []line2
 	Radius  float64 // the orb's size on screen, for the glow behind it
 	Center  point2
+	Inside  float64 // 0..1, how far the camera is inside the membrane
+	Core    float64 // the nucleus' size on screen
 }
 
 // light is the direction the light comes from (the same as kosi_forms).
 var light = vec3{-0.4969, 0.795, 0.3478}
 
 func (v view) camera() float64 {
-	// 3.4 shows the whole orb; a dive brings the camera to just outside it.
+	// 3.4 shows the whole orb; a dive brings the camera to just outside it
+	// (zoom 1); past 1 the camera goes through the membrane, to 0.98 from
+	// the centre at zoom 1.6, looking at the nucleus.
+	if v.Zoom > 1 {
+		return lerp(1.32, 0.98, ease((v.Zoom-1)/0.6))
+	}
 	return lerp(3.4, 1.32, ease(v.Zoom))
 }
 
@@ -134,6 +141,7 @@ func build(b *body, v view) frame {
 	f.Center = point2{v.W / 2, v.H * v.CenterY}
 	f.Radius = math.Min(v.W, v.H) * 0.27 * v.size() * 3.4 / v.camera()
 	cam := v.camera()
+	f.Inside = math.Max(0, math.Min(1, (1.25-cam)/0.25))
 	for i := range from.Cells {
 		a, c := from.Cells[i], to.Cells[i]
 		centre := v.turn(lerpVec(toVec(a.C), toVec(c.C), m))
@@ -177,9 +185,12 @@ func build(b *body, v view) frame {
 	// the nucleus: a small geodesic ball inside, turning the other way
 	inner := v
 	inner.Time = -v.Time * 0.7
+	// from inside, the nucleus draws back so the thoughts fit around it
+	nuc := lerp(0.34, 0.12, f.Inside)
+	f.Core = f.Radius * nuc
 	for _, e := range b.NucEdges {
-		p := v.turn(inner.turn(scaleVec(toVec(b.NucVerts[int(e[0])]), 0.34)))
-		q := v.turn(inner.turn(scaleVec(toVec(b.NucVerts[int(e[1])]), 0.34)))
+		p := v.turn(inner.turn(scaleVec(toVec(b.NucVerts[int(e[0])]), nuc)))
+		q := v.turn(inner.turn(scaleVec(toVec(b.NucVerts[int(e[1])]), nuc)))
 		pa, ok1 := v.project(p)
 		pb, ok2 := v.project(q)
 		if ok1 && ok2 {
