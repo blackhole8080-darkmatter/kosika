@@ -1,0 +1,20 @@
+{"s": {
+  "router": "ASUS-RT-AX55", "ssid": "Kosika-Home", "channel": 6, "rssi": -38,
+  "devices": [
+    {"name": "Aryans-iPhone", "kind": "phone", "rssi": -44},
+    {"name": "DESKTOP-KSGR", "kind": "pc", "rssi": -41},
+    {"name": "TV-Samsung", "kind": "tv", "rssi": -57},
+    {"name": "iPad-Kista", "kind": "tablet", "rssi": -62},
+    {"name": "HP-LaserJet", "kind": "printer", "rssi": -68},
+    {"name": "ESP32-lamp", "kind": "iot", "rssi": -74}
+  ],
+  "nearby": [
+    {"ssid": "Telia-9F3A21", "channel": 1, "rssi": -78, "own": false},
+    {"ssid": "Tele2-Home-8811", "channel": 3, "rssi": -83, "own": false},
+    {"ssid": "eduroam", "channel": 6, "rssi": -90, "own": false},
+    {"ssid": "Comhem-5C2A", "channel": 11, "rssi": -72, "own": false},
+    {"ssid": "NETGEAR24", "channel": 11, "rssi": -85, "own": false},
+    {"ssid": "Bredband2-Elin", "channel": 13, "rssi": -81, "own": false},
+    {"ssid": "TP-Link_F2C8", "channel": 9, "rssi": -88, "own": false}
+  ]
+}}
