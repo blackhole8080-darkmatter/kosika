@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 PROGRAM = os.path.join(HERE, "front_door.kos")
 KOSI_ORB = os.path.join(HERE, "kosi_orb.kos")
+DESIGNS = os.path.join(HERE, "front_designs.kos")
 _kosi_cache = []
 MEMORY = os.path.join(ROOT, "front_door_memory")
 os.makedirs(MEMORY, exist_ok=True)
@@ -54,6 +55,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send(json.dumps(kosika("front_route", {"ask": {"text": q.get("q", [""])[0]}})))
         elif u.path == "/teach":
             self.send(json.dumps(kosika("front_teach", {"l": {"text": q.get("q", [""])[0], "tool": q.get("tool", [""])[0]}})))
+        elif u.path == "/ask":
+            text = q.get("q", [""])[0]
+            ans = kosika("front_route", {"ask": {"text": text}})
+            if ans.get("tool") == "Designs":
+                ans["design"] = kosika("front_design", {"d": {"text": text}}, DESIGNS)
+            self.send(json.dumps(ans))
         elif u.path == "/kosi.json":
             while not _kosi_cache:
                 time.sleep(0.5)

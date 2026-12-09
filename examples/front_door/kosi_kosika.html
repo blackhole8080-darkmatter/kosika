@@ -20,7 +20,7 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button></div>
 <div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div>
 <div id="out"></div>
-<div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. The three tools are not connected yet.</div>
+<div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. Designs draws for real; Research and Code helper are not connected yet.</div>
 <script>
 /* Kosi, painted from Kosika's own model. kosi_orb.kos computes the Goldberg
    membrane (162 cells: 12 pentagons, 150 hexagons), each cell's wall ring,
@@ -323,18 +323,24 @@ function show(d){
   const shape = topicShape(ask.value) || TOOLSHAPE[d.tool];
   if (shape) setShapeName(shape);
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
-  const line = d.error ? ('Kosika could not route that: ' + d.error) : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.');
+  const line = d.error ? ('Kosika could not route that: ' + d.error) : ((d.design ? d.tool + ' took this one. ' : 'I would send this to ' + d.tool + '. ') + 'Decided by: ' + d.by + '. ' + d.why + '.');
   type(m, line, () => {
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : 'Tool not connected yet: this prototype only picks. Routing and orb body by Kosika, asked live.';
+    s.textContent = d.error ? '' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model. Research and Code helper are not connected yet.' : 'Designs draws for real now. Research and Code helper are not connected yet.');
     out.appendChild(s);
+    if (d.design && d.design.svg){
+      const dv = document.createElement('div');
+      dv.style.cssText = 'width:230px;margin:12px auto 0';
+      dv.innerHTML = d.design.svg;
+      out.appendChild(dv);
+    }
     setTimeout(() => { if (S === 'answering') setState('idle'); }, 6000);
   });
 }
 function route(){
   const q = ask.value.trim(); if (!q) return;
   setState('thinking'); lights(''); out.textContent = 'Asking the Kosika Brain for lessons, then the word rules...';
-  fetch('/route?q=' + encodeURIComponent(q)).then(r => r.json()).then(show).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
+  fetch('/ask?q=' + encodeURIComponent(q)).then(r => r.json()).then(show).catch(() => show({ error: 'is the server running? py -3.12 examples/front_door/front_door_server.py' }));
 }
 document.getElementById('go').onclick = route;
 ask.addEventListener('keydown', e => { if (e.key === 'Enter') route(); });

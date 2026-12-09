@@ -1,0 +1,149 @@
+// Kosika AI front door: the Designs tool. A request comes in as words, a
+// small SVG drawing comes out, computed by Kosika. No model, no libraries:
+// the words pick a pattern, Kosika works out every point and writes the SVG
+// text itself. Amber accents on white lines, Kosi's colours.
+//
+// Run from the repo root:
+//   py -3.12 -m kosika.cli run examples/front_door/front_designs.kos --workflow front_design --input in.json
+// with in.json = {"d":{"text":"draw me a flower mandala"}}
+
+record DesignAsk { text: Text }
+record DesignOut { name: Text why: Text svg: Text }
+
+fn fd_n(v: Number) -> Text { return v.to_fixed(1) }
+fn fd_pt(x: Number, y: Number) -> Text { return fd_n(x) + "," + fd_n(y) }
+fn fd_circle(cx: Number, cy: Number, r: Number, color: Text, wdt: Number, op: Number) -> Text {
+  return "<circle cx='" + fd_n(cx) + "' cy='" + fd_n(cy) + "' r='" + fd_n(r) + "' fill='none' stroke='" + color + "' stroke-width='" + fd_n(wdt) + "' opacity='" + fd_n(op) + "'/>"
+}
+fn fd_dot(cx: Number, cy: Number, r: Number, color: Text, op: Number) -> Text {
+  return "<circle cx='" + fd_n(cx) + "' cy='" + fd_n(cy) + "' r='" + fd_n(r) + "' fill='" + color + "' opacity='" + fd_n(op) + "'/>"
+}
+fn fd_line(x1: Number, y1: Number, x2: Number, y2: Number, color: Text, wdt: Number, op: Number) -> Text {
+  return "<line x1='" + fd_n(x1) + "' y1='" + fd_n(y1) + "' x2='" + fd_n(x2) + "' y2='" + fd_n(y2) + "' stroke='" + color + "' stroke-width='" + fd_n(wdt) + "' opacity='" + fd_n(op) + "'/>"
+}
+fn fd_fract(x: Number) -> Number { return x - x.floor() }
+fn fd_hash(n: Number) -> Number { return fd_fract((n * 127.1).sin() * 43758.5453) }
+
+fn fd_hits(words: Text[], theme: Text[]) -> Number {
+  var n = 0
+  for i in 0 until words.length() {
+    if theme.contains(words[i]) { n = n + 1 }
+  }
+  return n
+}
+
+fn fd_pick(words: Text[]) -> Text {
+  let nature = fd_hits(words, ["flower", "plant", "mandala", "seed", "tree", "leaf", "nature", "garden", "bloom", "petal"])
+  let spiral = fd_hits(words, ["spiral", "galaxy", "wave", "sea", "ocean", "shell", "swirl", "storm"])
+  let stars = fd_hits(words, ["star", "stars", "sky", "space", "constellation", "cosmos", "planet"])
+  let circuit = fd_hits(words, ["circuit", "grid", "code", "chip", "block", "robot", "tech", "machine"])
+  let best = nature.max(spiral).max(stars).max(circuit)
+  if best == 0 { return "orbits" }
+  if best == nature { return "petals" }
+  if best == spiral { return "spiral" }
+  if best == stars { return "constellation" }
+  return "circuit"
+}
+
+// petals: rings of circles around the centre, seed-of-life style
+fn fd_petals() -> Text {
+  var s = fd_circle(220, 220, 60, "#f1eee6", 1.2, 0.9)
+  for k in 0 until 6 {
+    let a = k * 60
+    s = s + fd_circle(220 + 60 * a.cos(), 220 + 60 * a.sin(), 60, "#f1eee6", 1.1, 0.65)
+  }
+  for k in 0 until 12 {
+    let a = k * 30 + 15
+    s = s + fd_circle(220 + 120 * a.cos(), 220 + 120 * a.sin(), 60, "#f1eee6", 0.9, 0.4)
+    s = s + fd_dot(220 + 150 * a.cos(), 220 + 150 * a.sin(), 3, "#f5b13d", 0.9)
+  }
+  s = s + fd_dot(220, 220, 5, "#f5b13d", 1)
+  return s
+}
+
+// spiral: one long polyline winding out, amber markers on the way
+fn fd_spiral() -> Text {
+  var pts = ""
+  for k in 0 until 140 {
+    let a = k * 12
+    let r = 3 + k * 1.35
+    if k > 0 { pts = pts + " " }
+    pts = pts + fd_pt(220 + r * a.cos(), 220 + r * a.sin())
+  }
+  var s = "<polyline points='" + pts + "' fill='none' stroke='#f1eee6' stroke-width='1.3' opacity='0.9'/>"
+  for k in 0 until 10 {
+    let a = k * 168
+    let r = 3 + k * 14 * 1.35
+    s = s + fd_dot(220 + r * a.cos(), 220 + r * a.sin(), 3.2, "#f5b13d", 0.95)
+  }
+  return s
+}
+
+// constellation: pseudo-random stars from the hash, joined in order
+fn fd_constellation() -> Text {
+  var s = ""
+  var px = 0 - 1
+  var py = 0 - 1
+  for k in 0 until 12 {
+    let x = 60 + 320 * fd_hash(k + 3)
+    let y = 60 + 320 * fd_hash(k + 41)
+    if px > 0 { s = s + fd_line(px, py, x, y, "#f1eee6", 0.8, 0.45) }
+    s = s + fd_dot(x, y, 1.8 + 2 * fd_hash(k + 77), "#f1eee6", 0.95)
+    px = x
+    py = y
+  }
+  s = s + fd_dot(60 + 320 * fd_hash(9), 60 + 320 * fd_hash(47), 4, "#f5b13d", 1)
+  return s
+}
+
+// circuit: right-angle traces from a spine, amber pads at the ends
+fn fd_circuit() -> Text {
+  var s = fd_line(60, 60, 60, 380, "#f1eee6", 1.4, 0.8)
+  for k in 0 until 8 {
+    let y = 70 + k * 42
+    let x2 = 150 + 220 * fd_hash(k + 11)
+    s = s + "<path d='M 60," + fd_n(y) + " L " + fd_n(x2) + "," + fd_n(y) + " L " + fd_n(x2) + "," + fd_n(y + 20) + "' fill='none' stroke='#f1eee6' stroke-width='1' opacity='0.6'/>"
+    s = s + fd_dot(x2, y + 20, 3, "#f5b13d", 0.9)
+  }
+  return s
+}
+
+// orbits: the default, three rings with travelling dots
+fn fd_orbits() -> Text {
+  var s = fd_circle(220, 220, 60, "#f1eee6", 1, 0.7)
+  s = s + fd_circle(220, 220, 110, "#f1eee6", 1, 0.5)
+  s = s + fd_circle(220, 220, 160, "#f1eee6", 1, 0.3)
+  s = s + fd_dot(220 + 60 * (40).cos(), 220 + 60 * (40).sin(), 4, "#f5b13d", 1)
+  s = s + fd_dot(220 + 110 * (190).cos(), 220 + 110 * (190).sin(), 3.4, "#f1eee6", 0.9)
+  s = s + fd_dot(220 + 160 * (300).cos(), 220 + 160 * (300).sin(), 3, "#f1eee6", 0.8)
+  s = s + fd_dot(220, 220, 5, "#f5b13d", 1)
+  return s
+}
+
+fn fd_draw(name: Text) -> Text {
+  return if name == "petals" { fd_petals() } else { if name == "spiral" { fd_spiral() } else { if name == "constellation" { fd_constellation() } else { if name == "circuit" { fd_circuit() } else { fd_orbits() } } } }
+}
+
+fn fd_design(text: Text) -> DesignOut {
+  let words = text.lower().words()
+  let name = fd_pick(words)
+  let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 440'>" + fd_draw(name) + "</svg>"
+  return {name: name, why: "the words picked the " + name + " pattern; Kosika placed every point", svg: svg}
+}
+
+workflow front_design(d: DesignAsk) -> DesignOut {
+  out = fd_design(d.text)
+}
+
+test "flower words draw petals" {
+  expect fd_design("draw me a flower mandala").name == "petals"
+}
+test "galaxy words draw a spiral with a polyline" {
+  expect fd_design("a spiral galaxy").name == "spiral" and fd_design("a spiral galaxy").svg.count("<polyline") == 1
+}
+test "unknown words fall back to orbits" {
+  expect fd_design("hello there").name == "orbits"
+}
+test "the drawing is deterministic" {
+  expect fd_design("night sky full of stars").svg == fd_design("night sky full of stars").svg
+}
