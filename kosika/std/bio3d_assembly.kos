@@ -23,9 +23,12 @@
 import "std/designs_3d.kos"
 import "std/bio3d_body.kos"
 import "std/bio3d_arm.kos"
+import "std/bio3d_leg.kos"
+import "std/bio3d_torso3.kos"
+import "std/bio3d_head.kos"
 import "std/bio3d_organs.kos"
 
-export [asm_shoulder, asm_move, asm_mirror, asm_arm_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs]
+export [asm_shoulder, asm_hip, asm_move, asm_mirror, asm_arm_parts, asm_leg_parts, asm_inner_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs]
 
 // The shoulder joint in the body frame: the body table's bideltoid breadth
 // (510 mm, ANSUR II) spans skin to skin across the deltoids, and the joint sits
@@ -53,16 +56,69 @@ fn asm_arm_parts(side: Number) -> BfPart[] {
   return out
 }
 
+// The hip joint in the body frame: the leg module hangs 898 mm below its hip
+// origin and the body's floor is y = -1062, so the joint sits at y = -164 to
+// put the foot flat on the floor. x = 96 mm is the usual hip-joint offset
+// (inside the 345.8 mm hip breadth of the body table). Estimated, like the
+// shoulder.
+fn asm_hip() -> Number[] { return [96, 0 - 164, 0] }
+
+// One side's leg as body parts: muscle and bone only (the body skin already
+// covers the leg), hung from the hip joint, mirrored for the left.
+fn asm_leg_parts(side: Number, pose: BlPose) -> BfPart[] {
+  let h = asm_hip()
+  let sd = if side > 0 { "r" } else { "l" }
+  let leg = bl_leg(pose)
+  var out: BfPart[] = []
+  for p in leg.parts {
+    if p.layer != "skin" {
+      let moved = asm_move(p.mesh, h[0], h[1], h[2])
+      out = out.append({name: p.name + "_" + sd, group: "leg", layer: p.layer, mesh: if side > 0 { moved } else { asm_mirror(moved) }, label: p.label})
+    }
+  }
+  return out
+}
+
+// The muscle and bone layers the skin hides: trunk from the measured torso
+// (ribs, spine, six-pack, back), head and neck from the head module, legs from
+// the leg module. The arm already carries its own muscle and bone. Skin layers
+// of these modules are left out - the body skin is the better surface.
+fn asm_inner_parts() -> BfPart[] {
+  var out: BfPart[] = []
+  for p in bu_body(bu_pose(0, 0, 0)).parts {
+    if p.layer != "skin" { out = out.append({name: p.name, group: "torso", layer: p.layer, mesh: p.mesh, label: p.label}) }
+  }
+  for p in bh_body(bh_pose(0, 0)).parts {
+    if p.layer != "skin" { out = out.append({name: p.name, group: "head", layer: p.layer, mesh: p.mesh, label: p.label}) }
+  }
+  out = out.concat(asm_leg_parts(1, bl_pose(0, 0, 0, 0)))
+  out = out.concat(asm_leg_parts(0 - 1, bl_pose(0, 0, 0, 0)))
+  return out
+}
+
+// A soft cap over each shoulder joint so the arm skin and the trunk skin meet
+// under a rounded deltoid instead of showing a seam. Cosmetic, estimated.
+fn asm_cap(side: Number) -> BfPart {
+  let s = asm_shoulder()
+  let sd = if side > 0 { "r" } else { "l" }
+  var cap = d3_sphere_mesh(56, 8, 12, 0)
+  cap = asm_move(cap, (s[0] - 22) * side, s[1] + 2, s[2])
+  return {name: "deltoid_cap_" + sd, group: "arm", layer: "skin", mesh: if side > 0 { cap } else { asm_mirror(cap) }, label: "shoulder cap (cosmetic, estimated)"}
+}
+
 // The whole person: the skin figure, both arms, and the organs inside.
 fn asm_body(organs: Bool) -> BfBody {
   var parts = bf_body().parts
   parts = parts.concat(asm_arm_parts(1))
   parts = parts.concat(asm_arm_parts(0 - 1))
+  parts = parts.append(asm_cap(1))
+  parts = parts.append(asm_cap(0 - 1))
   if organs {
     for p in bo_body().parts {
       if p.layer == "organ" { parts = parts.append({name: p.name, group: p.group, layer: "organ", mesh: p.mesh, label: p.label}) }
     }
   }
+  parts = parts.concat(asm_inner_parts())
   return {parts: parts}
 }
 
@@ -74,7 +130,9 @@ fn asm_views() -> BfView[] {
     {name: "the whole person, side", yaw: 90, pitch: 0, scale: 0.4, cx: 15, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
     {name: "the whole person, back", yaw: 180, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
     {name: "the organs inside, left side opened", yaw: 58, pitch: 4, scale: 0.55, cx: 40, cy: 70, width: 560, height: 700, layers: ["skin", "organ"], group: "all", cut: 0, labels: [], which: 0},
-    {name: "the right arm, muscle and bone", yaw: 18, pitch: 4, scale: 0.8, cx: 215, cy: 90, width: 560, height: 700, layers: ["muscle", "bone"], group: "arm", cut: -1000, labels: [], which: 0}
+    {name: "the right arm, muscle and bone", yaw: 18, pitch: 4, scale: 0.8, cx: 215, cy: 90, width: 560, height: 700, layers: ["muscle", "bone"], group: "arm", cut: -1000, labels: [], which: 0},
+    {name: "the muscles under the skin, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["muscle"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "the skeleton, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["bone"], group: "all", cut: -1000, labels: [], which: 0}
   ]
 }
 
@@ -95,11 +153,28 @@ fn asm_turn_svgs(start: Number, stop: Number) -> Text[] {
 
 // --------------------------------------------------------------- tests
 
-fn asm_count_whole() -> Number[] { return [bf_body().parts.length(), asm_body(false).parts.length(), asm_body(true).parts.length()] }
+fn asm_layer_seen(parts: BfPart[], layer: Text) -> Bool {
+  for p in parts { if p.layer == layer { return true } }
+  return false
+}
 
-test "the assembly has the body, both arms and every organ" {
-  n = asm_count_whole()
-  expect n[1] > n[0] and n[2] > n[1]
+fn asm_whole_ok() -> Bool {
+  let n0 = bf_body().parts.length()
+  let b = asm_body(false)
+  return b.parts.length() > n0 and asm_layer_seen(b.parts, "muscle") and asm_layer_seen(b.parts, "bone") and asm_layer_seen(b.parts, "skin")
+}
+
+test "the assembly has the body, both arms and the inner layers" {
+  expect asm_whole_ok()
+}
+
+fn asm_organs_ok() -> Bool {
+  let b = asm_body(true)
+  return asm_layer_seen(b.parts, "organ")
+}
+
+test "the organs join when asked" {
+  expect asm_organs_ok()
 }
 
 test "the left arm is the right arm mirrored" {
