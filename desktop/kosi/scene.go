@@ -40,6 +40,9 @@ type view struct {
 	W, H     float64 // window size in pixels
 	CenterY  float64 // where the orb's centre sits, as a share of H
 	Scale    float64 // the orb's size, 1 = full; 0 counts as 1
+	Ship     float64 // 0..1, Kosi flying as a ship
+	Travel   float64 // how far the ship has flown, turns the sky
+	FullW    float64 // the whole window's width, for the sky; 0 = W
 }
 
 func (v view) size() float64 {

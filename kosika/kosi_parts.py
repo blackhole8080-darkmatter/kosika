@@ -215,3 +215,39 @@ def part(app: Any, view: str) -> dict[str, Any]:
 
 def parts() -> list[dict[str, str]]:
     return [{"view": v, "name": n} for v, n in PARTS]
+
+
+# ---------------------------------------------------------------- the sky
+
+COSMOS_ASK = {"o": {"stars": 2400, "seed": 7}}  # the same ask as Kosi's window
+_cosmos: dict[str, Any] | None = None
+
+
+def cosmos() -> dict[str, Any]:
+    """The universe behind Kosi, as app_assets/kosi_cosmos.kos works it out:
+    kept on disk after the first time, like Kosi's body."""
+
+    global _cosmos
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from . import kosi_door
+
+    if _cosmos is not None:
+        return _cosmos
+    program = Path(__file__).parent / "app_assets" / "kosi_cosmos.kos"
+    digest = hashlib.sha256(program.read_bytes() + json.dumps(COSMOS_ASK).encode()).hexdigest()[:16]
+    kept = kosi_door.kosi_home() / f"cosmos-{digest}.json"
+    if kept.is_file():
+        try:
+            _cosmos = json.loads(kept.read_text(encoding="utf-8"))
+            return _cosmos
+        except (OSError, ValueError):
+            pass
+    made = kosi_door.run_kos(program, "kosi_cosmos", COSMOS_ASK, calls=kosi_door.BODY_CALLS)
+    if "error" not in made:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(made), encoding="utf-8")
+        _cosmos = made
+    return made

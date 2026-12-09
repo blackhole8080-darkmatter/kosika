@@ -2614,6 +2614,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     from . import kosi_parts
 
                     self._json(200, {"parts": kosi_parts.parts()})
+                elif method == "GET" and url.path == "/api/kosi/cosmos":
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.cosmos())
                 elif method == "GET" and url.path == "/api/kosi/body":
                     self._json(200, kosi_door.body())
                 elif method == "GET" and url.path == "/api/kosi/wasm":

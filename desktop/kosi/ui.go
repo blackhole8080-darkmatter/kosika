@@ -138,6 +138,10 @@ type Window struct {
 	fullscreen bool
 	focused    bool
 	bodyAsked  bool
+	sky        *cosmos
+	shipOn     bool    // Kosi's form is the ship
+	ship       float64 // eases toward shipOn
+	travel     float64 // how far the ship has flown
 }
 
 // New makes a window; Run shows it.
@@ -294,6 +298,40 @@ func (w *Window) loadBody() {
 	}
 	w.mu.Unlock()
 	w.invalidate()
+	w.loadSky(st)
+}
+
+// loadSky gets the universe behind Kosi, as kosi_cosmos.kos works it out.
+// Without it Kosi simply floats on black.
+func (w *Window) loadSky(st *studio) {
+	w.mu.Lock()
+	have := w.sky != nil
+	w.mu.Unlock()
+	if have {
+		return
+	}
+	var c *cosmos
+	var err error
+	if st != nil {
+		if c, err = cosmosFromStudio(st); err == nil && c.check() != "" {
+			err = fmt.Errorf("%s", c.check())
+		}
+	}
+	if c == nil || err != nil {
+		e, f := findEngine(w.opts.Engine), findCosmos(findOrb(w.opts.Orb))
+		if e == "" || f == "" {
+			return
+		}
+		if c, err = cosmosFromEngine(e, f, dataDir()); err != nil {
+			return
+		}
+	}
+	w.mu.Lock()
+	if w.sky == nil {
+		w.sky = c
+	}
+	w.mu.Unlock()
+	w.invalidate()
 }
 
 // ------------------------------------------------------------------ input
@@ -343,7 +381,7 @@ func (w *Window) events(gtx layout.Context) {
 		key.Filter{Name: key.NameDownArrow, Required: key.ModShortcut},
 		pointer.Filter{Target: &w.orbTag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1000, Max: 1000}},
 	}
-	for i := 1; i <= 7; i++ {
+	for i := 1; i <= 8; i++ {
 		filters = append(filters, key.Filter{Name: key.Name(fmt.Sprint(i)), Required: key.ModShortcut})
 	}
 	for {
@@ -373,14 +411,14 @@ func (w *Window) events(gtx layout.Context) {
 			case key.NameDownArrow:
 				w.dive = math.Max(0, w.dive-0.25)
 			default:
-				if n := int(e.Name[0] - '1'); len(e.Name) == 1 && n >= 0 && n < 7 {
-					w.shape(n)
+				if n := int(e.Name[0] - '1'); len(e.Name) == 1 && n >= 0 && n < formCount {
+					w.form(n)
 				}
 			}
 		case pointer.Event:
 			switch e.Kind {
 			case pointer.Press:
-				w.shape((w.to + 1) % 7)
+				w.form((w.formNow() + 1) % formCount)
 				gtx.Execute(key.FocusCmd{Tag: &w.ed})
 			case pointer.Scroll:
 				// one wheel notch is 120 on Windows and 10 on X11; each
@@ -406,6 +444,56 @@ func (w *Window) toggleFullscreen() {
 	}
 }
 
+// Kosi's forms: the seven shapes of its body, then the ship.
+const formCount = 8
+
+func (w *Window) formNow() int {
+	if w.shipOn {
+		return 7
+	}
+	return w.to
+}
+
+// form turns Kosi into form n: a shape of its body, or the ship.
+func (w *Window) form(n int) {
+	if n == 7 {
+		w.shipOn = true
+		return
+	}
+	w.shipOn = false
+	w.shape(n)
+}
+
+// formFromWords turns Kosi when an ask only asks for a form, such as
+// "become a ship" or "torus", so it needs no trip to Studio.
+func (w *Window) formFromWords(q string) bool {
+	words := strings.Fields(strings.ToLower(strings.Trim(q, " .!?")))
+	if len(words) == 0 || len(words) > 4 {
+		return false
+	}
+	lead := map[string]bool{"become": true, "be": true, "turn": true, "into": true, "a": true, "an": true, "the": true, "kosi": true, "now": true, "please": true, "shape": true, "form": true, "go": true, "fly": true}
+	last := words[len(words)-1]
+	for _, wd := range words[:len(words)-1] {
+		if !lead[wd] {
+			return false
+		}
+	}
+	if last == "ship" || last == "spaceship" || last == "fly" {
+		w.form(7)
+		return true
+	}
+	if w.body == nil {
+		return false
+	}
+	for i, sh := range w.body.Shapes {
+		if sh.Name == last {
+			w.form(i)
+			return true
+		}
+	}
+	return false
+}
+
 func (w *Window) shape(n int) {
 	if w.body == nil || n >= len(w.body.Shapes) || n == w.to {
 		return
@@ -420,6 +508,9 @@ func (w *Window) ask(q string) {
 		return
 	}
 	w.ed.SetText("")
+	if w.formFromWords(q) {
+		return
+	}
 	w.asked, w.ans, w.errLine = q, nil, ""
 	if w.studio == nil {
 		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
@@ -509,6 +600,12 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		wantPanel = 1
 	}
 	w.panelOpen += (wantPanel - w.panelOpen) * math.Min(1, dt*6)
+	wantShip := 0.0
+	if w.shipOn {
+		wantShip = 1
+	}
+	w.ship += (wantShip - w.ship) * math.Min(1, dt*1.6)
+	w.travel += dt * ease(w.ship) * 0.12
 
 	dp := func(v float64) int { return gtx.Dp(unit.Dp(float32(v))) }
 	size := gtx.Constraints.Max
@@ -531,7 +628,8 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		cy = lerp(cy, 0.5, ease(w.zoom))
 		scale = lerp(scale, 1, ease(w.zoom))
 	}
-	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: w.zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale}
+	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: w.zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
+	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
 
 	switch {
 	case w.body != nil:
@@ -542,7 +640,10 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		area := clip.Ellipse(image.Rect(cx-r, cyp-r, cx+r, cyp+r)).Push(gtx.Ops)
 		event.Op(gtx.Ops, &w.orbTag)
 		area.Pop()
+		sh := buildShip(w.sky, v)
+		paintShip(gtx.Ops, sh, false, w.think)
 		paintFrame(gtx.Ops, fr, w.think)
+		paintShip(gtx.Ops, sh, true, w.think)
 	case w.problem != "":
 		w.label(gtx, w.problem, 0, int(H*0.4), int(areaW), 14, fade(red, 0.9), text.Middle, 3)
 	default:
@@ -569,7 +670,11 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	}
 	name := "Kosi"
 	if w.body != nil {
-		name += " · " + w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
+		if w.shipOn {
+			name += " · ship"
+		} else {
+			name += " · " + w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
+		}
 	}
 	w.label(gtx, name, dp(20), dp(14), int(areaW), 12, fade(white, 0.45), text.Start, 1)
 }
@@ -1028,4 +1133,104 @@ func segment(ops *op.Ops, a, b point2, width float32, c color.NRGBA) {
 func dot(ops *op.Ops, x, y, r float64, c color.NRGBA) {
 	rect := image.Rect(int(x-r), int(y-r), int(x+r), int(y+r))
 	paint.FillShape(ops, c, clip.Ellipse(rect).Op(ops))
+}
+
+// paintSky draws the universe behind Kosi: the web's threads, the galaxies,
+// then the stars, which streak when Kosi flies.
+func paintSky(ops *op.Ops, s skyFrame, think float64) {
+	web := color.NRGBA{R: 120, G: 110, B: 220}
+	for _, n := range s.Nodes {
+		for i := 3; i >= 1; i-- {
+			c := web
+			c.A = uint8(2 + 2*n.Bright)
+			dot(ops, n.P.X, n.P.Y, n.R*float64(i)/3, c)
+		}
+	}
+	for _, t := range s.Web {
+		c := web
+		c.A = uint8(12 + 30*t.Bright)
+		strokeOpen(ops, t.Pts, 0.8, c)
+		c.A = uint8(3 + 6*t.Bright)
+		strokeOpen(ops, t.Pts, 6, c)
+	}
+	gal := color.NRGBA{R: 214, G: 204, B: 255}
+	for _, g := range s.Galaxies {
+		c := gal
+		c.A = uint8(math.Min(255, 60+190*g.Bright))
+		if g.Bright > 0.85 {
+			// the core
+			glow := gal
+			glow.A = 18
+			dot(ops, g.P.X, g.P.Y, 9, glow)
+			dot(ops, g.P.X, g.P.Y, 4, fade(gal, 0.35))
+		}
+		dot(ops, g.P.X, g.P.Y, math.Max(1, g.R), c)
+	}
+	warm := mix(amber, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)
+	for _, st := range s.Stars {
+		c := mix(white, warm, st.Warm)
+		c.A = uint8(math.Min(255, 255*st.Bright))
+		if st.Streak != st.P {
+			segment(ops, st.Streak, st.P, float32(math.Max(1, st.R)), fade(c, 0.55))
+		}
+		if st.R > 1.4 {
+			halo := c
+			halo.A = uint8(float64(c.A) * 0.18)
+			dot(ops, st.P.X, st.P.Y, st.R*2.4, halo)
+		}
+		dot(ops, st.P.X, st.P.Y, math.Max(0.8, st.R), c)
+	}
+}
+
+// paintShip draws the ship's trail and the half of its ring behind Kosi
+// (front false), or the half in front (front true).
+func paintShip(ops *op.Ops, s shipFrame, front bool, think float64) {
+	glow := mix(amber, white, 0.25)
+	if !front {
+		for _, t := range s.Trail {
+			c := glow
+			c.A = uint8(math.Min(255, 190*t.Bright))
+			dot(ops, t.P.X, t.P.Y, t.R, c)
+			c.A = uint8(math.Min(255, 22*t.Bright))
+			dot(ops, t.P.X, t.P.Y, t.R*2, c)
+		}
+	}
+	ring := mix(white, amber, 0.35+0.5*think)
+	// the band itself, then its sparks
+	var band []point2
+	for _, r := range s.Band {
+		if (r.Warm > 0.5) == front {
+			band = append(band, r.P)
+		} else if len(band) > 1 {
+			strokeOpen(ops, band, 3, fade(ring, 0.18*s.Amount))
+			strokeOpen(ops, band, 1, fade(ring, 0.45*s.Amount))
+			band = band[:0]
+		}
+	}
+	if len(band) > 1 {
+		strokeOpen(ops, band, 3, fade(ring, 0.18*s.Amount))
+		strokeOpen(ops, band, 1, fade(ring, 0.45*s.Amount))
+	}
+	for _, r := range s.Ring {
+		if (r.Warm > 0.5) != front {
+			continue
+		}
+		c := ring
+		c.A = uint8(math.Min(255, 230*r.Bright))
+		dot(ops, r.P.X, r.P.Y, r.R, c)
+	}
+}
+
+// strokeOpen draws a line through the points without closing it.
+func strokeOpen(ops *op.Ops, pts []point2, width float32, c color.NRGBA) {
+	if len(pts) < 2 || c.A == 0 {
+		return
+	}
+	var p clip.Path
+	p.Begin(ops)
+	p.MoveTo(f32.Pt(float32(pts[0].X), float32(pts[0].Y)))
+	for _, q := range pts[1:] {
+		p.LineTo(f32.Pt(float32(q.X), float32(q.Y)))
+	}
+	paint.FillShape(ops, c, clip.Stroke{Path: p.End(), Width: width}.Op())
 }

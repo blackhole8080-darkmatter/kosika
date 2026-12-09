@@ -25,7 +25,7 @@ func main() {
 	flag.StringVar(&s.Asked, "shot-asked", "", "with -shot: the ask the answer is for")
 	flag.StringVar(&s.AnswerFile, "shot-answer", "", "with -shot: an answer from /api/kosi/ask, as JSON")
 	flag.StringVar(&s.PartFile, "shot-part", "", "with -shot: a part from /api/kosi/part, as JSON")
-	flag.IntVar(&s.Shape, "shot-shape", 0, "with -shot: shape 0..6")
+	flag.IntVar(&s.Shape, "shot-shape", 0, "with -shot: form 0..6 (a shape), 7 (the ship)")
 	flag.Float64Var(&s.Zoom, "shot-zoom", 0, "with -shot: dive 0..1")
 	flag.Float64Var(&s.Think, "shot-think", 0, "with -shot: amber 0..1")
 	flag.Parse()

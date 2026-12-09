@@ -143,6 +143,72 @@ func TestRealBody(t *testing.T) {
 	if len(f.Faces) != 162 {
 		t.Fatalf("drew %d walls, want 162", len(f.Faces))
 	}
+
+	// the sky, from kosi_cosmos.kos with the same engine
+	c, err := cosmosFromEngine(engine, filepath.Join("..", "..", "kosika", "app_assets", "kosi_cosmos.kos"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Stars) != 2400 || len(c.Web) == 0 || len(c.Galaxies) == 0 {
+		t.Fatalf("stars %d web %d galaxies %d", len(c.Stars), len(c.Web), len(c.Galaxies))
+	}
+	v := view{Time: 2, W: 1100, H: 760, CenterY: 0.42}
+	sky := buildSky(c, v)
+	// about a sixth of the dome faces the camera
+	if n := len(sky.Stars); n < 150 || n > 1200 {
+		t.Fatalf("%d stars on screen", n)
+	}
+	for _, st := range sky.Stars {
+		if st.Streak != st.P {
+			t.Fatal("a star streaks while Kosi is not flying")
+		}
+	}
+	if ship := buildShip(c, v); len(ship.Ring) != 0 {
+		t.Fatal("a ring shows while Kosi is not a ship")
+	}
+	v.Ship, v.Travel = 1, 0.3
+	ship := buildShip(c, v)
+	if len(ship.Ring) == 0 || len(ship.Trail) == 0 || len(ship.Band) == 0 {
+		t.Fatalf("ship ring %d trail %d band %d", len(ship.Ring), len(ship.Trail), len(ship.Band))
+	}
+	streaks := 0
+	for _, st := range buildSky(c, v).Stars {
+		if st.Streak != st.P {
+			streaks++
+		}
+	}
+	if streaks == 0 {
+		t.Fatal("no star streaks while Kosi flies")
+	}
+}
+
+func TestCosmosCheck(t *testing.T) {
+	c := &cosmos{Stars: [][]float64{{0, 0, -1, 0, 1, 1, 0, 0}}, Web: [][]float64{{0, 0, -1, 0}}}
+	if c.check() == "" {
+		t.Fatal("a web point with 4 numbers passed")
+	}
+	c.Web = nil
+	if p := c.check(); p != "" {
+		t.Fatal(p)
+	}
+}
+
+func TestFormsFromWords(t *testing.T) {
+	w := &Window{body: &body{Shapes: []gshape{{Name: "sphere"}, {Name: "torus"}}}}
+	for _, q := range []string{"become a ship", "Fly!", "ship"} {
+		w.shipOn = false
+		if !w.formFromWords(q) || !w.shipOn {
+			t.Fatalf("%q did not make the ship", q)
+		}
+	}
+	if !w.formFromWords("turn into a torus") || w.shipOn || w.to != 1 {
+		t.Fatal("torus")
+	}
+	for _, q := range []string{"open my models", "what is a ship", "draw a torus"} {
+		if w.formFromWords(q) {
+			t.Fatalf("%q was taken as a form", q)
+		}
+	}
 }
 
 func BenchmarkBuild(b *testing.B) {

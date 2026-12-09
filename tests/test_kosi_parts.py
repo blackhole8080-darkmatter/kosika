@@ -69,3 +69,19 @@ def test_parts_match_kosi_studio_kos():
     src = (Path(kosi_parts.__file__).parent / "app_assets" / "kosi_studio.kos").read_text(encoding="utf-8")
     views = set(re.findall(r'view: "([a-z]+)", name:', src))
     assert views == {v for v, _ in kosi_parts.PARTS}
+
+
+def test_cosmos_is_worked_out_by_kosika_and_kept(tmp_path, monkeypatch):
+    from kosika import kosi_door, kosi_parts
+
+    monkeypatch.setattr(kosi_door, "kosi_home", lambda: tmp_path)
+    monkeypatch.setattr(kosi_parts, "_cosmos", None)
+    sky = kosi_parts.cosmos()
+    assert "error" not in sky, sky
+    assert len(sky["stars"]) == 2400 and all(len(s) == 8 for s in sky["stars"])
+    assert sky["web"] and sky["galaxies"] and sky["ring"] and sky["trail"]
+    assert list(tmp_path.glob("cosmos-*.json"))
+    # kept: a second call reads the copy, not Kosika
+    monkeypatch.setattr(kosi_parts, "_cosmos", None)
+    monkeypatch.setattr(kosi_door, "run_kos", lambda *a, **k: {"error": "should not run"})
+    assert kosi_parts.cosmos()["stars"] == sky["stars"]

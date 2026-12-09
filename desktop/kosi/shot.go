@@ -37,6 +37,10 @@ func Shot(o Options, s ShotSpec) error {
 		return fmt.Errorf("%s", w.problem)
 	}
 	w.from, w.to, w.morphBegan = s.Shape, s.Shape, -10
+	if s.Shape == 7 {
+		// the ship: the sphere, flying
+		w.from, w.to, w.shipOn, w.ship = 0, 0, true, 1
+	}
 	w.zoom, w.dive, w.think = s.Zoom, s.Zoom, s.Think
 	w.ed.SetText(s.Text)
 	if s.AnswerFile != "" {
@@ -70,6 +74,7 @@ func Shot(o Options, s ShotSpec) error {
 	defer win.Release()
 	var ops op.Ops
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(s.W, s.H)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	w.travel = at * 0.12 * w.ship
 	w.last = at - 0.05
 	w.layout(gtx, at)
 	ops.Reset()
