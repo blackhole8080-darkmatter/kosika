@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Kosika AI</title>
+<style>
+:root{--c:90,170,255}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 35%,#0d1b33 0%,#050810 70%);color:#dbe8ff;font:16px system-ui,Segoe UI,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+h1{font-weight:300;letter-spacing:.35em;font-size:15px;margin:22px 0 0;color:#8fb4e8}
+canvas{width:420px;height:420px;margin-top:6px}
+#state{letter-spacing:.3em;font-size:12px;text-transform:uppercase;color:rgb(var(--c));margin-top:-10px;height:16px}
+#bar{margin-top:18px;width:min(640px,92vw);display:flex;gap:8px}
+#ask{flex:1;padding:14px 18px;border-radius:30px;border:1px solid #27406b;background:#0a1224cc;color:#eaf2ff;font-size:16px;outline:none}
+#ask:focus{border-color:rgb(var(--c));box-shadow:0 0 18px rgba(var(--c),.35)}
+button{border:0;border-radius:30px;padding:0 24px;background:rgb(var(--c));color:#04101f;font-weight:600;cursor:pointer}
+#tools{display:flex;gap:10px;margin-top:22px}
+.t{padding:10px 20px;border:1px solid #27406b;border-radius:14px;color:#7f98c4;font-size:14px;transition:.4s}
+.t.on{border-color:#7dffb0;color:#7dffb0;box-shadow:0 0 22px #7dffb066;background:#0b2a1f}
+#out{width:min(640px,92vw);margin-top:18px;line-height:1.5;font-size:15px;min-height:90px}
+#out small{display:block;color:#6f88b3;margin-top:8px;font-size:12px}
+#foot{margin:auto 0 14px;font-size:11px;color:#556a90;text-align:center;max-width:640px;padding-top:14px}
+</style></head><body>
+<h1>KOSIKA AI</h1><canvas id="orb" width="840" height="840"></canvas><div id="state">idle</div>
+<div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button></div>
+<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div>
+<div id="out"></div>
+<div id="foot">The routing is done by Kosika (front_door.kos), asked through the local server. The orb and this page are plain HTML and JavaScript, outside Kosika. The three tools are not connected yet: Kosika AI only picks one.</div>
+<script>
+var cv=document.getElementById('orb'),cx=cv.getContext('2d'),S='idle',pts=[],N=900,t0=0,amp=0,spin=0.12,hue='90,170,255',tgt={spin:.12,amp:.02,hue:[90,170,255],ring:0};
+var cur={spin:.12,amp:.02,hue:[90,170,255],ring:0};
+for(var i=0;i<N;i++){var y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.399963;pts.push([Math.cos(a)*r,y,Math.sin(a)*r,Math.random()])}
+var P={idle:{spin:.12,amp:.02,hue:[90,170,255],ring:0},listening:{spin:.35,amp:.07,hue:[110,230,255],ring:1},thinking:{spin:1.6,amp:.05,hue:[255,190,90],ring:2},answering:{spin:.5,amp:.09,hue:[125,255,176],ring:0}};
+function setState(s){S=s;document.getElementById('state').textContent=s;tgt=P[s];}
+function lerp(a,b,k){return a+(b-a)*k}
+function frame(ts){var t=ts/1000;
+ cur.spin=lerp(cur.spin,tgt.spin,.05);cur.amp=lerp(cur.amp,tgt.amp,.05);cur.ring=lerp(cur.ring,tgt.ring,.05);
+ for(var k=0;k<3;k++)cur.hue[k]=lerp(cur.hue[k],tgt.hue[k],.05);
+ var h=cur.hue.map(Math.round).join(',');document.documentElement.style.setProperty('--c',h);
+ t0+=cur.spin/60;var W=840,c=W/2;cx.clearRect(0,0,W,W);
+ var R=210*(1+cur.amp*Math.sin(t*(S=='answering'?5:S=='thinking'?9:2.2)));
+ var g=cx.createRadialGradient(c,c,R*.2,c,c,R*1.7);g.addColorStop(0,'rgba('+h+',.28)');g.addColorStop(1,'rgba('+h+',0)');cx.fillStyle=g;cx.fillRect(0,0,W,W);
+ var ca=Math.cos(t0),sa=Math.sin(t0),tilt=.35,ct=Math.cos(tilt),st=Math.sin(tilt),out=[];
+ for(var i=0;i<N;i++){var p=pts[i],x=p[0]*ca+p[2]*sa,z=-p[0]*sa+p[2]*ca,y=p[1];
+  var wob=1+.06*cur.ring*Math.sin(5*p[1]+t*6+p[3]*3)+(S=='thinking'?.05*Math.sin(t*14+p[3]*40):0);
+  var y2=y*ct-z*st,z2=y*st+z*ct;out.push([c+x*R*wob,c+y2*R*wob,z2,p[3]])}
+ out.sort(function(a,b){return a[2]-b[2]});
+ for(var i=0;i<N;i++){var o=out[i],d=(o[2]+1)/2,al=.12+.8*d;cx.fillStyle='rgba('+h+','+al.toFixed(2)+')';var s=1.2+2.6*d*(0.6+o[3]*.6);cx.beginPath();cx.arc(o[0],o[1],s,0,6.2832);cx.fill()}
+ var core=cx.createRadialGradient(c,c,0,c,c,R*.55);core.addColorStop(0,'rgba(255,255,255,'+(.25+cur.amp*2)+')');core.addColorStop(1,'rgba('+h+',0)');cx.fillStyle=core;cx.beginPath();cx.arc(c,c,R*.55,0,6.2832);cx.fill();
+ if(cur.ring>.02){for(var k=0;k<3;k++){var ph=((t*(S=='thinking'?1.2:.6)+k/3)%1);cx.strokeStyle='rgba('+h+','+(.5*(1-ph)*Math.min(1,cur.ring)).toFixed(2)+')';cx.lineWidth=3;cx.beginPath();cx.arc(c,c,R*(1.05+ph*.45),0,6.2832);cx.stroke()}}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+var ask=document.getElementById('ask'),out=document.getElementById('out'),idle;
+ask.addEventListener('input',function(){if(ask.value){setState('listening');clearTimeout(idle);idle=setTimeout(function(){if(S=='listening')setState('idle')},2500)}else setState('idle')});
+function lights(t){document.querySelectorAll('.t').forEach(function(e){e.classList.toggle('on',e.dataset.t==t)})}
+function type(el,txt,done){var i=0;(function n(){el.textContent=txt.slice(0,i);i+=2;if(i<=txt.length+1)setTimeout(n,18);else if(done)done()})()}
+function show(d){lights(d.tool);setState('answering');
+ var m=document.createElement('div');out.innerHTML='';out.appendChild(m);
+ var line=d.error?('Kosika could not route that: '+d.error):('I would send this to '+d.tool+'. Decided by: '+d.by+'. '+d.why+'.');
+ type(m,line,function(){var s=document.createElement('small');s.textContent=d.error?'':'Tool not connected yet: this prototype only picks. Routing by Kosika, asked live.';out.appendChild(s);setTimeout(function(){if(S=='answering')setState('idle')},4000)})}
+function route(){var q=ask.value.trim();if(!q)return;setState('thinking');lights('');out.textContent='Asking the Kosika Brain for lessons, then the word rules...';
+ fetch('/route?q='+encodeURIComponent(q)).then(function(r){return r.json()}).then(show).catch(function(e){show({error:'is the server running? py -3.12 examples/front_door/front_door_server.py'})})}
+document.getElementById('go').onclick=route;ask.addEventListener('keydown',function(e){if(e.key=='Enter')route()});
+var u=new URLSearchParams(location.search);if(u.get('auto')){ask.value=u.get('auto');route()}
+if(u.get('demo')){setState(u.get('demo'));if(u.get('demo')=='answering'){show({tool:u.get('tool')||'Designs',by:'word rules',why:'3 design words against 0 research and 0 code'})}}
+</script></body></html>
