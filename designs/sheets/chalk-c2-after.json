@@ -1,0 +1,459 @@
+{
+ "label": "c2-after",
+ "engine": "python",
+ "summary": {
+  "smoke": {
+   "structures": 14,
+   "mean_fidelity": 87.5,
+   "pass": 7,
+   "words": 1.0,
+   "apart": 1.0,
+   "frame": 1.0,
+   "form": 0.5
+  },
+  "unseen": {
+   "structures": 6,
+   "mean_fidelity": 91.7,
+   "pass": 4,
+   "words": 1.0,
+   "apart": 1.0,
+   "frame": 1.0,
+   "form": 0.667
+  },
+  "all": {
+   "structures": 20,
+   "mean_fidelity": 88.8,
+   "pass": 11,
+   "words": 1.0,
+   "apart": 1.0,
+   "frame": 1.0,
+   "form": 0.55
+  }
+ },
+ "structures": [
+  {
+   "id": "s01-flow",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "flow",
+   "drawn_as": "flow",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s02-cycle",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "cycle",
+   "drawn_as": "loop",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s03-layers",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "layers",
+   "drawn_as": "layers",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s04-hub",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "hub",
+   "drawn_as": "loop",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s05-nested",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "nested",
+   "drawn_as": "flow",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s06-tree",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "tree",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s07-mindmap",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "mindmap",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s08-graph",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "graph",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s09-timeline",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "timeline",
+   "drawn_as": "timeline",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s10-compare",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "compare",
+   "drawn_as": "compare",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s11-sketch",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "sketch",
+   "drawn_as": "flow",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 0,
+   "problems": [],
+   "rule": [
+    "nothing to draw"
+   ]
+  },
+  {
+   "id": "s12-sequence",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "sequence",
+   "drawn_as": "sequence",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 3,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s13-orbit",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "orbit",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "s14-containers",
+   "set": "smoke",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "containers",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c1-approval",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "flow",
+   "drawn_as": "flow",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c2-water",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "cycle",
+   "drawn_as": "loop",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 5,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c3-files",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "tree",
+   "drawn_as": "tree",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 8,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c4-web",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 1.0
+   },
+   "fidelity": 100.0,
+   "passes": true,
+   "asked": "timeline",
+   "drawn_as": "timeline",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 5,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c5-teams",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "hub",
+   "drawn_as": "loop",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [],
+   "boxes": 6,
+   "problems": [],
+   "rule": []
+  },
+  {
+   "id": "c6-login",
+   "set": "unseen",
+   "scores": {
+    "words": 1.0,
+    "apart": 1.0,
+    "frame": 1.0,
+    "form": 0.0
+   },
+   "fidelity": 75.0,
+   "passes": false,
+   "asked": "sequence",
+   "drawn_as": "sequence",
+   "missing": [],
+   "overlapping": [],
+   "outside": [],
+   "shape_wrong": [
+    "the messages are not in order top to bottom"
+   ],
+   "boxes": 4,
+   "problems": [],
+   "rule": []
+  }
+ ]
+}

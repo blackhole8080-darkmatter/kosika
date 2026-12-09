@@ -50,7 +50,12 @@ LINE_KOS = ROOT / "tools" / "chalk-line.kos"
 DRAW_KOS = ROOT / "kosika" / "std" / "designs_draw.kos"
 # The one asked shape each line form stands for. Anything else is drawn in
 # a form that is not what was asked.
-FORM_OF = {"flow": "flow", "cycle": "loop", "tree": "tree"}
+FORM_OF = {"flow": "flow", "cycle": "loop", "tree": "tree", "layers": "layers",
+           "timeline": "timeline", "sequence": "sequence", "compare": "compare"}
+# Forms whose geometry is checked in the SVG too, not only by the name the
+# drawing gives itself (phase C2). flow, loop and tree are judged by name.
+GEOMETRY = {"layers", "timeline", "sequence", "compare"}
+ALIGN = 4  # px: how far two things may be apart and still count as lined up
 LETTER = 0.56  # average sans letter width, in font sizes
 EDGE_NEAR = 14  # px: how close an arrow end must be to its box
 
@@ -191,6 +196,111 @@ def path_points(d: str) -> list[tuple[float, float]]:
     return pts
 
 
+def rules(svg: str) -> list[dict]:
+    """Every straight <line>: its ends, whether it is dashed, whether it has an arrow head."""
+    out = []
+    for m in re.finditer(r"<line([^>]*)/?>", svg):
+        a = attrs(m.group(1))
+        out.append({"x1": num(a.get("x1")), "y1": num(a.get("y1")), "x2": num(a.get("x2")), "y2": num(a.get("y2")),
+                    "dashed": "stroke-dasharray" in a, "arrow": "marker-end" in a})
+    return out
+
+
+def centre(b: dict) -> tuple[float, float]:
+    return b["x"] + b["w"] / 2, b["y"] + b["h"] / 2
+
+
+def lifeline(b: dict, lines: list[dict]) -> dict | None:
+    """The dashed vertical line running down from under a box's centre."""
+    cx = centre(b)[0]
+    for r in lines:
+        if r["dashed"] and abs(r["x1"] - r["x2"]) < 0.5 and abs(r["x1"] - cx) <= ALIGN \
+                and min(r["y1"], r["y2"]) >= b["y"] + b["h"] - ALIGN:
+            return r
+    return None
+
+
+def joins(p: tuple[float, float], q: tuple[float, float], a: dict, b: dict, form: str) -> bool:
+    """Whether an arrow from p to q joins box a to box b. In a sequence a
+    message joins two parts through their lifelines: it runs level, below
+    both boxes, from one box's centre line to the other's."""
+    if form != "sequence":
+        return near_box(p, a) and near_box(q, b)
+    under = p[1] > a["y"] + a["h"] and q[1] > b["y"] + b["h"]
+    level = abs(p[1] - q[1]) <= ALIGN or a is b
+    return under and level and abs(p[0] - centre(a)[0]) <= EDGE_NEAR and abs(q[0] - centre(b)[0]) <= EDGE_NEAR
+
+
+def form_problems(s: dict, svg: str, form: str) -> list[str]:
+    """What the drawing's geometry gets wrong for the form it says it is.
+    Only the C2 forms are measured; the others are taken at their word."""
+    if form not in GEOMETRY:
+        return []
+    bx = boxes(svg)
+    parts = [p for p in s["parts"] if p["id"] in bx]
+    out: list[str] = []
+    if len(parts) < len(s["parts"]):
+        out.append("a part has no box")
+    if form == "layers":
+        bs = [bx[p["id"]] for p in parts]
+        for a, b in zip(bs, bs[1:]):
+            if b["y"] < a["y"] + a["h"]:
+                out.append("layers are not stacked top to bottom in order")
+                break
+        if bs and (max(b["x"] for b in bs) - min(b["x"] for b in bs) > ALIGN or max(b["w"] for b in bs) - min(b["w"] for b in bs) > ALIGN):
+            out.append("layers are not the same width, one above the other")
+    elif form == "timeline":
+        bs = [bx[p["id"]] for p in parts]
+        xs = [centre(b)[0] for b in bs]
+        if any(b <= a for a, b in zip(xs, xs[1:])):
+            out.append("the parts are not in order left to right")
+        axis = [r for r in rules(svg) if abs(r["y1"] - r["y2"]) < 0.5 and xs
+                and min(r["x1"], r["x2"]) <= min(xs) and max(r["x1"], r["x2"]) >= max(xs)]
+        if not axis:
+            out.append("no time axis runs under every part")
+        written = texts(svg)
+        for p, x in zip(parts, xs):
+            if p.get("note") and not any(t["words"] == p["note"] and abs(t["x"] - x) <= EDGE_NEAR for t in written):
+                out.append(f"the time '{p['note']}' is not at its part")
+    elif form == "sequence":
+        lines = rules(svg)
+        heads = [bx[p["id"]] for p in parts]
+        if any(abs(b["y"] - heads[0]["y"]) > ALIGN for b in heads):
+            out.append("the parts are not in one row")
+        if any(lifeline(b, lines) is None for b in heads):
+            out.append("a part has no lifeline")
+        ys = []
+        for l in s["links"]:
+            a, b = bx.get(l["from"]), bx.get(l["to"])
+            hit = [p for p, q in arrows(svg) if a and b and joins(p, q, a, b, "sequence")]
+            ys.append(min(p[1] for p in hit) if hit else None)
+        got = [y for y in ys if y is not None]
+        if any(b <= a for a, b in zip(got, got[1:])):
+            out.append("the messages are not in order top to bottom")
+    elif form == "compare":
+        tops = [p for p in parts if not p.get("parent")]
+        if len(tops) < 2 or any(abs(bx[p["id"]]["y"] - bx[tops[0]["id"]]["y"]) > ALIGN for p in tops):
+            out.append("the things compared are not side by side")
+        rows: dict[int, list[float]] = {}
+        for t in tops:
+            kids = [p for p in parts if p.get("parent") == t["id"]]
+            tc = centre(bx[t["id"]])
+            for i, k in enumerate(kids):
+                c = centre(bx[k["id"]])
+                if abs(c[0] - tc[0]) > ALIGN or c[1] <= tc[1]:
+                    out.append(f"{k['id']} is not under {t['id']}")
+                rows.setdefault(i, []).append(c[1])
+        if any(max(v) - min(v) > ALIGN for v in rows.values()):
+            out.append("a row is not level across the columns")
+        written = texts(svg)
+        left = min((bx[p["id"]]["x"] for p in parts), default=0)
+        for i, a in enumerate(s.get("aspects", [])):
+            row = rows.get(i)
+            if row and not any(t["words"] == a and abs(t["y"] - row[0]) <= 12 and text_span(t)[1] <= left for t in written):
+                out.append(f"the aspect '{a}' is not at the left of its row")
+    return out
+
+
 def near_box(p: tuple[float, float], b: dict, gap: float = EDGE_NEAR) -> bool:
     return b["x"] - gap <= p[0] <= b["x"] + b["w"] + gap and b["y"] - gap <= p[1] <= b["y"] + b["h"] + gap
 
@@ -244,7 +354,7 @@ def check(s: dict, svg: str, drawn_as: str) -> dict:
     links_drawn = 0
     for l in s["links"]:
         a, b = bx.get(l["from"]), bx.get(l["to"])
-        if a and b and any(near_box(p, a) and near_box(q, b) for p, q in heads):
+        if a and b and any(joins(p, q, a, b, drawn_as) for p, q in heads):
             links_drawn += 1
         else:
             missing.append(f"link {l['from']} -> {l['to']}")
@@ -315,7 +425,8 @@ def check(s: dict, svg: str, drawn_as: str) -> dict:
     frame_score = 1 - len(outside) / things if things else 1.0
 
     asked = s["shape"]
-    form_ok = FORM_OF.get(asked) == drawn_as
+    shape_wrong = form_problems(s, svg, drawn_as)
+    form_ok = FORM_OF.get(asked) == drawn_as and not shape_wrong
     form_score = 1.0 if form_ok else 0.0
 
     scores = {"words": round(words_score, 3), "apart": round(apart_score, 3), "frame": round(max(frame_score, 0.0), 3), "form": form_score}
@@ -328,6 +439,7 @@ def check(s: dict, svg: str, drawn_as: str) -> dict:
         "missing": missing,
         "overlapping": overlapping,
         "outside": outside,
+        "shape_wrong": shape_wrong,
         "boxes": len(bx),
     }
 
@@ -407,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{part}: fidelity {s['mean_fidelity']} / 100, {s['pass']} of {s['structures']} pass "
               f"(words {s['words']}, apart {s['apart']}, frame {s['frame']}, form {s['form']})")
     for r in result["structures"]:
-        print(f"  {r['id']:<16} {r['fidelity']:>5}  asked {r['asked']:<10} drawn {r['drawn_as']:<5} "
+        print(f"  {r['id']:<16} {r['fidelity']:>5}  asked {r['asked']:<10} drawn {r['drawn_as']:<8} "
               f"words {r['scores']['words']} apart {r['scores']['apart']} frame {r['scores']['frame']} form {r['scores']['form']:.0f}")
     print(f"wrote {keep}")
     return 0

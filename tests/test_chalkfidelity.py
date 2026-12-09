@@ -105,6 +105,58 @@ def test_path_arrows_are_read_from_their_ends():
     assert cf.path_points("M10,20 V80 H200 V30") == [(10, 20), (10, 80), (200, 80), (200, 30)]
 
 
+# ---------------------------------------------------------------- C2 forms, judged by their geometry
+
+def three(shape, notes=("", "", ""), **more):
+    return structure(shape=shape, links=[], parts=[{"id": i, "label": i.title(), "note": n} for i, n in zip("abc", notes)], **more)
+
+
+def test_layers_must_stack_at_one_width():
+    good = picture(box("a", 100, 100, 400) + box("b", 100, 170, 400) + box("c", 100, 240, 400), h=400)
+    assert cf.check(three("layers"), good, "layers")["scores"]["form"] == 1.0
+    side = picture(box("a", 100, 100) + box("b", 300, 100) + box("c", 500, 100))
+    got = cf.check(three("layers"), side, "layers")
+    assert got["scores"]["form"] == 0.0 and got["shape_wrong"]
+
+
+def test_a_timeline_needs_order_an_axis_and_its_times():
+    axis = '<line x1="50" y1="80" x2="700" y2="80" marker-end="url(#m)"/>'
+    times = "".join(f'<text x="{x + 60}" y="64" font-size="13" text-anchor="middle">{t}</text>' for x, t in ((100, "1990"), (300, "1994"), (500, "2001")))
+    boxes = box("a", 100, 120) + box("b", 300, 120) + box("c", 500, 120)
+    s = three("timeline", ("1990", "1994", "2001"))
+    assert cf.check(s, picture(axis + times + boxes), "timeline")["scores"]["form"] == 1.0
+    assert "no time axis runs under every part" in cf.check(s, picture(times + boxes), "timeline")["shape_wrong"]
+    backwards = box("a", 500, 120) + box("b", 300, 120) + box("c", 100, 120)
+    assert "the parts are not in order left to right" in cf.check(s, picture(axis + times + backwards), "timeline")["shape_wrong"]
+
+
+def lifelines(xs, y0=160, y1=380):
+    return "".join(f'<line x1="{x}" y1="{y0}" x2="{x}" y2="{y1}" stroke-dasharray="5 5"/>' for x in xs)
+
+
+def test_a_sequence_joins_parts_through_their_lifelines_in_order():
+    s = three("sequence")
+    s["links"] = [{"from": "a", "to": "b", "label": ""}, {"from": "b", "to": "c", "label": ""}]
+    heads = box("a", 100, 100) + box("b", 300, 100) + box("c", 500, 100)
+    msgs = '<line x1="160" y1="220" x2="358" y2="220" marker-end="url(#m)"/><line x1="360" y1="280" x2="558" y2="280" marker-end="url(#m)"/>'
+    got = cf.check(s, picture(heads + lifelines([160, 360, 560]) + msgs), "sequence")
+    assert got["scores"]["words"] == 1.0 and got["scores"]["form"] == 1.0
+    up = msgs.replace('y1="280"', 'y1="190"').replace('y2="280"', 'y2="190"')
+    assert "the messages are not in order top to bottom" in cf.check(s, picture(heads + lifelines([160, 360, 560]) + up), "sequence")["shape_wrong"]
+    assert "a part has no lifeline" in cf.check(s, picture(heads + lifelines([160, 360]) + msgs), "sequence")["shape_wrong"]
+
+
+def test_a_comparison_needs_columns_level_rows_and_aspects_at_the_left():
+    parts = [{"id": "x", "label": "X"}, {"id": "y", "label": "Y"}, {"id": "x1", "label": "X1", "parent": "x"}, {"id": "y1", "label": "Y1", "parent": "y"}]
+    s = structure(shape="compare", links=[], parts=parts, aspects=["Speed"])
+    cells = box("x", 200, 100, words="X") + box("y", 400, 100, words="Y") + box("x1", 200, 200, words="X1") + box("y1", 400, 200, words="Y1")
+    speed = '<text x="40" y="235" font-size="14">Speed</text>'
+    assert cf.check(s, picture(cells + speed), "compare")["scores"]["form"] == 1.0
+    crooked = cells.replace('<rect x="400" y="200"', '<rect x="400" y="260"').replace('x="460.0" y="230.0"', 'x="460.0" y="290.0"')
+    assert "a row is not level across the columns" in cf.check(s, picture(crooked + speed), "compare")["shape_wrong"]
+    assert "the aspect 'Speed' is not at the left of its row" in cf.check(s, picture(cells), "compare")["shape_wrong"]
+
+
 # ---------------------------------------------------------------- the data files
 
 
