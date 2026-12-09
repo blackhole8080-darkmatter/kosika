@@ -387,6 +387,26 @@
   "1e30c6f2439d23a9d39fc95a0e33f05153ca74c70362c2a3b0e811f8e79389fa",
   "b94bde8b18166c766e62ca1ba6a257ca30219bb5f20e30fe0bfa8ae7977738a1"
  ],
+ "examples/front_door/front_caps.kos": [
+  "e3706f7e3c40d578b7f01110b90a932158719f0c59c8b035567bb0cba6012165",
+  "ca73c3b73ee1972e5b1d0e6fe2ccf4a6dab3028735142dbc8eddff257afa32c5"
+ ],
+ "examples/front_door/front_code.kos": [
+  "098ad1dd4459036798675bdc37d5af2bb26fd233df2609a409518a763d7f7efe",
+  "374244d1216446c318a33022fd5737f22d77e44fa017fa74ff51b1f5afe42709"
+ ],
+ "examples/front_door/front_designs.kos": [
+  "f4eb5a4c3a49e5c593c7a9a76d88fad61522776af5163790d910e6fe521105be",
+  "64f69f6a6af2152099338ea20b8e411767a8f241f21820ebd6d27356dc2ff325"
+ ],
+ "examples/front_door/front_door.kos": [
+  "10ddc20c8346dd42c9e15d3a1308ceb3219e3ad7507f9bf402299cfd8eac5069",
+  "a96020bb88cbadcdedced21f7d596b1054755f6798d1b3f5a620c5acab0cc7fb"
+ ],
+ "examples/front_door/kosi_orb.kos": [
+  "4a3b8daf6d2c2c4216333e4ff3afd3b29bce2759538e3f569295cec57cf212c2",
+  "2c89255372d01b2fe7a3e62c920b5bd1a909f1aba6a11df2a4673e69a8187b91"
+ ],
  "examples/hello_world.kos": [
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
   "f2755df280ceca4570aa5079a14ac8cca78e36c74309f270ae2c3164bd385668"
@@ -578,6 +598,10 @@
  "kosika/std/brain_view.kos": [
   "359111b4a342afe1398ba88e3e689664952e56209a39a9d81e87e23033eaced1",
   "bba67cb52c290f412769b9fdd483ab8487e18fcc20ead97c1ba99d9332162fd4"
+ ],
+ "kosika/std/browser_kosi.kos": [
+  "c0dba67b0e98f39c963bb2a485ac97cf1033d376d9eeaff75323bc6c870746ea",
+  "04a5e0f83be47daa660e42c4cce72ada7a53e1536ea2b971b0c9781601a60a8e"
  ],
  "kosika/std/character3d.kos": [
   "a4791dece75d93c5048266d4c26459960d656f6d6c951a39fbaaefde62440796",

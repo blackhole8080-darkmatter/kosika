@@ -89,6 +89,9 @@ func loadTo(path string, refusals *os.File) *Program {
 var capabilities = []string{"choice"}
 
 func main() {
+	if enterBrowser() {
+		return
+	}
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == "capabilities" {
 		for _, capability := range capabilities {
