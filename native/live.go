@@ -511,7 +511,7 @@ func pyJSONWith(v Value, sortKeys, compact bool) string {
 		case float64:
 			out.WriteString(pyNumber(x))
 		case string:
-			out.WriteString(pyJSONString(x))
+			writeJSONString(&out, x)
 		case []Value:
 			out.WriteString("[")
 			for i, item := range x {
@@ -522,8 +522,9 @@ func pyJSONWith(v Value, sortKeys, compact bool) string {
 			}
 			out.WriteString("]")
 		case *Record:
-			keys := append([]string{}, x.Keys...)
-			if sortKeys {
+			keys := x.Keys
+			if sortKeys && !sort.StringsAreSorted(keys) {
+				keys = append([]string{}, x.Keys...)
 				sort.Strings(keys)
 			}
 			out.WriteString("{")
@@ -531,7 +532,7 @@ func pyJSONWith(v Value, sortKeys, compact bool) string {
 				if i > 0 {
 					out.WriteString(comma)
 				}
-				out.WriteString(pyJSONString(key))
+				writeJSONString(&out, key)
 				out.WriteString(colon)
 				write(x.Fields[key])
 			}

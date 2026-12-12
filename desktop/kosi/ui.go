@@ -143,21 +143,21 @@ type Window struct {
 	traceClose widget.Clickable
 	traceWant  string // the run whose trace was asked for last
 	traceList  widget.List
-	actBtns  [4]widget.Clickable  // a panel's own actions
-	yesBtn   widget.Clickable
-	noBtn    widget.Clickable
-	pending  *gateCard    // Studio's card waiting for your Yes
-	queue    []partAction // the actions an ask named, still to ask about, in order
-	queueGo  bool         // the next one may be asked: the last card got a yes
-	acting   bool
-	acted    string // what came of the last action, in words
-	list     widget.List
-	health   health // what the status bar shows, as last checked
-	need     int    // what Kosi's briefing says needs you, as last read
-	thinkArt *svgDrawing // how Kosi is thinking, drawn by Kosika Designs, shown inside the orb
-	artSeq   int         // the newest drawing asked for; an older one never replaces it
-	artShown int
-	briefBtn widget.Clickable
+	actBtns    [4]widget.Clickable // a panel's own actions
+	yesBtn     widget.Clickable
+	noBtn      widget.Clickable
+	pending    *gateCard    // Studio's card waiting for your Yes
+	queue      []partAction // the actions an ask named, still to ask about, in order
+	queueGo    bool         // the next one may be asked: the last card got a yes
+	acting     bool
+	acted      string // what came of the last action, in words
+	list       widget.List
+	health     health      // what the status bar shows, as last checked
+	need       int         // what Kosi's briefing says needs you, as last read
+	thinkArt   *svgDrawing // how Kosi is thinking, drawn by Kosika Designs, shown inside the orb
+	artSeq     int         // the newest drawing asked for; an older one never replaces it
+	artShown   int
+	briefBtn   widget.Clickable
 
 	began       time.Time
 	from, to    int
@@ -173,6 +173,7 @@ type Window struct {
 	last        float64
 	fullscreen  bool
 	focused     bool
+	away        bool // the window is in the background: draw slowly
 	bodyAsked   bool
 	sky         *cosmos
 	shipOn      bool    // Kosi's form is the ship
@@ -321,15 +322,62 @@ func (w *Window) Run() error {
 			return e.Err
 		case app.ConfigEvent:
 			w.fullscreen = e.Config.Mode == app.Fullscreen
+			w.mu.Lock()
+			w.away = !e.Config.Focused
+			w.mu.Unlock()
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			w.mu.Lock()
 			w.events(gtx)
+			before := w.motion()
 			w.layout(gtx, time.Since(w.began).Seconds())
+			next := w.pace(before)
 			w.mu.Unlock()
-			gtx.Execute(op.InvalidateCmd{})
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(next)})
 			e.Frame(gtx.Ops)
 		}
+	}
+}
+
+// Frame pacing. Kosi always drifts a little, but redrawing the whole sky at
+// the screen's full rate while nothing changes kept the GPU busy on a laptop
+// and made other apps stutter. While something moves (an ask, a camera
+// flight, a change of form, a panel opening) Kosi draws every frame; at rest
+// it draws 30 frames a second, and 10 when its window is in the background.
+// Typing, clicks and Studio's answers still draw at once: Gio wakes the
+// window for each of them.
+const (
+	restFrame = time.Second / 30
+	awayFrame = time.Second / 10
+)
+
+// motion is every value that eases toward a target, so a frame can tell
+// whether anything is still on its way.
+func (w *Window) motion() [9]float64 {
+	return [9]float64{w.zoom, w.dive, w.think, w.focus, w.peek, w.panelOpen, w.ship, w.seenZoom, float64(len(w.liveSteps))}
+}
+
+// pace is how long to wait before the next frame. Call with w.mu held, after
+// layout, with what motion said before it.
+func (w *Window) pace(before [9]float64) time.Duration {
+	moving := w.asking || w.acting || w.afterInside != nil || w.last-w.morphBegan < 1.2 ||
+		w.last-w.ansAt < 2 || w.last-w.planAt < 2 || w.last-w.askAt < 2
+	if !moving {
+		after := w.motion()
+		for i := range after {
+			if math.Abs(after[i]-before[i]) > 1e-4 {
+				moving = true
+				break
+			}
+		}
+	}
+	switch {
+	case moving:
+		return 0
+	case w.away:
+		return awayFrame
+	default:
+		return restFrame
 	}
 }
 
