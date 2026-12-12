@@ -136,6 +136,21 @@ def warm() -> None:
         threading.Thread(target=build_wasm, name="kosi-wasm", daemon=True).start()
     if _body is None and PAGE.is_file() and not _body_file().is_file():
         threading.Thread(target=body, name="kosi-body", daemon=True).start()
+    threading.Thread(target=load_programs, name="kosi-programs", daemon=True).start()
+
+
+def load_programs() -> None:
+    """Read and check the programs Kosi answers with, once, before the first
+    ask: loading them on demand made the first ask of each kind wait seconds
+    (a first drawing took over 2 s, the next one 40 ms)."""
+
+    for path in (STUDIO_KOS, THINK_ART_KOS, FRONT / "front_door.kos", FRONT / "front_designs.kos",
+                 FRONT / "front_code.kos"):
+        if path.is_file():
+            try:
+                _program(path)
+            except Exception:  # an ask reports it; warming never stops Studio
+                pass
 
 
 # ------------------------------------------------------- the in-page engine
