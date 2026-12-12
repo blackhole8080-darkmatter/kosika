@@ -20,7 +20,12 @@ other pages.
 - Studio's parts (Home, Coders, Agents, Runs, Brain, Models, Services,
   Software, Study, Kosika AI, Tools, Skills): `GET /api/kosi/part?view=...`
   (`kosika/kosi_parts.py`). An ask about a part opens it in Kosi's side panel;
-  the row of parts along the bottom opens them directly.
+  the row of parts along the bottom opens them directly (two rows when the
+  window is narrow).
+- Kosi does things from a panel: a part may offer actions (the Coders part
+  offers Keep on each change that passed, Keep all, and Start coders). A click
+  only shows Kosi's question, what will happen; nothing runs until you press
+  Yes. The window calls only the routes in `actPaths` (studio.go).
 - Designs answers are drawn in the panel from the points Kosika placed (`svg.go`
   paints lines, circles, rects, polylines, paths and text; blur and clip are
   left out).
@@ -48,7 +53,7 @@ pages, as a way back while the native window is new.
 ## Not yet
 
 Voice (WebView2 gave speech for free; native needs Windows speech), actions
-from a part's panel (Keep, run an agent: ask Kosi or use `--web` for now),
+in parts other than Coders (run an agent: ask Kosi or use `--web` for now),
 the dive's inner-wall panels, swarm overlays, glass. Instinct's solid forms
 and dust pour (chain 38, `kosi_morph.kos`) are painted here once that file is
 in Studio.

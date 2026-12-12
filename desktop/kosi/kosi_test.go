@@ -1,6 +1,9 @@
 package kosi
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -255,5 +258,160 @@ func TestCameraGoesInside(t *testing.T) {
 	f := build(b, view{Zoom: insideZoom, W: 1000, H: 800, CenterY: 0.5})
 	if f.Inside < 0.99 || f.Core <= 0 || f.Core > f.Radius*0.2 {
 		t.Fatalf("inside %.2f core %.0f radius %.0f", f.Inside, f.Core, f.Radius)
+	}
+}
+
+func TestReadLive(t *testing.T) {
+	src := `{"step": {"label": "front_plan asked the Brain", "ms": 10}}
+{"plan": {"tools": ["Designs"], "on": [true], "by": "word rules"}}
+{"step": {"label": "front_designs placed every point", "ms": 3}}
+
+{"answer": {"tool": "Designs", "steps": [{"label": "a", "ms": 10}, {"label": "b", "ms": 3}]}}
+`
+	var plans, steps int
+	a, err := readLive(strings.NewReader(src), 200, func(p *plan, s *step) {
+		if p != nil {
+			plans++
+		}
+		if s != nil {
+			steps++
+		}
+	})
+	if err != nil || a.Tool != "Designs" || plans != 1 || steps != 2 {
+		t.Fatalf("answer %+v err %v plans %d steps %d", a, err, plans, steps)
+	}
+	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil); err == nil || err.Error() != "boom" {
+		t.Fatalf("error line: %v", err)
+	}
+	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil); err == nil {
+		t.Fatal("a stream that stops before the answer passed")
+	}
+}
+
+func TestStepsLightInOrder(t *testing.T) {
+	w := &Window{ans: &answer{Steps: []step{{Label: "a"}, {Label: "b"}, {Label: "c"}}}, ansAt: 10, stepAt: []float64{4, 4.45}}
+	if w.stepShownAt(0) != 4 || w.stepShownAt(1) != 4.45 {
+		t.Fatal("told steps keep the time they lit")
+	}
+	if got := w.stepShownAt(2); got < 10 {
+		t.Fatalf("a step only in the answer lit at %.2f, before the answer", got)
+	}
+	if w.revealEnd() < w.stepShownAt(2) {
+		t.Fatal("the reveal ends before the last step")
+	}
+}
+
+func TestActionsOnlyGoThroughStudiosGate(t *testing.T) {
+	var got []string
+	var answered []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Kosika-Token"))
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		switch r.URL.Path {
+		case "/api/kosi/propose":
+			if body["action"] == "shell.run" {
+				w.WriteHeader(422)
+				w.Write([]byte(`{"error":"Kosi cannot do 'shell.run'"}`))
+				return
+			}
+			out, _ := json.Marshal(map[string]any{"id": "c1", "action": body["action"], "label": "Keep", "params": body["params"],
+				"ask": "Keep run r1? Nothing is merged.", "touches": []string{"github.com"}, "expires_in": 600})
+			w.Write(out)
+		case "/api/kosi/answer":
+			answered = append(answered, body)
+			if body["yes"] == false {
+				w.Write([]byte(`{"ran":false,"state":"denied","result":{}}`))
+			} else if len(answered) > 2 {
+				w.WriteHeader(409)
+				w.Write([]byte(`{"error":"That card was already answered (done). A yes is used once."}`))
+			} else {
+				w.Write([]byte(`{"ran":true,"state":"done","result":{"run":"r1","url":"https://github.com/x/pull/9"}}`))
+			}
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	st := &studio{base: srv.URL, token: "tok"}
+	card, err := st.propose(partAction{Label: "Keep", Action: "coders.keep", Params: map[string]any{"run": "r1"}})
+	if err != nil || card.ID != "c1" || card.Params["run"] != "r1" || !strings.Contains(card.Ask, "Nothing is merged") {
+		t.Fatalf("propose: %+v %v", card, err)
+	}
+	if told, err := st.answer(*card, false); err != nil || told != "Keep: not done." {
+		t.Fatalf("no: %q %v", told, err)
+	}
+	if told, err := st.answer(*card, true); err != nil || told != "Done: pull request https://github.com/x/pull/9" {
+		t.Fatalf("yes: %q %v", told, err)
+	}
+	if _, err := st.answer(*card, true); err == nil || !strings.Contains(err.Error(), "used once") {
+		t.Fatalf("a replayed yes was not refused: %v", err)
+	}
+	if _, err := st.propose(partAction{Label: "Shut down", Action: "shell.run"}); err == nil {
+		t.Fatal("an action off the list got a card")
+	}
+	// The answer sends back exactly the card it was shown.
+	if a := answered[1]; a["id"] != "c1" || a["action"] != "coders.keep" || a["params"].(map[string]any)["run"] != "r1" || a["yes"] != true {
+		t.Fatalf("answer sent: %v", a)
+	}
+	for _, call := range got {
+		if !strings.HasPrefix(call, "POST /api/kosi/propose tok") && !strings.HasPrefix(call, "POST /api/kosi/answer tok") {
+			t.Fatalf("the window called something other than the gate: %v", got)
+		}
+	}
+	if line := paramsLine(map[string]any{"size": 4, "runs": []string{"a", "b"}}); line != `runs = ["a","b"], size = 4` {
+		t.Fatalf("params line: %q", line)
+	}
+}
+
+func TestEveryPartChipStaysReachable(t *testing.T) {
+	widths := []int{50, 60, 60, 45, 50, 60, 70, 70, 50, 80, 50, 50}
+	for _, room := range []int{2000, 700, 500, 300, 120} {
+		lines := partLines(widths, 6, room)
+		seen := 0
+		for _, line := range lines {
+			used := 0
+			for _, i := range line {
+				if i != seen {
+					t.Fatalf("room %d: order broken: %v", room, lines)
+				}
+				seen++
+				used += widths[i] + 6
+			}
+			if used-6 > room && len(line) > 1 {
+				t.Fatalf("room %d: a row is too wide: %v", room, lines)
+			}
+		}
+		if seen != len(widths) {
+			t.Fatalf("room %d: %d of %d chips shown", room, seen, len(widths))
+		}
+	}
+	if got := partLines(widths, 6, 2000); len(got) != 1 {
+		t.Fatalf("a wide window should keep one row: %v", got)
+	}
+}
+
+func TestQuickPartsOpensAPartByTypingItsName(t *testing.T) {
+	names := func(typed string) []string {
+		var out []string
+		for _, i := range quickParts(typed) {
+			out = append(out, partNames[i].Name)
+		}
+		return out
+	}
+	if got := names("cod"); len(got) != 1 || got[0] != "Coders" {
+		t.Fatalf("cod: %v", got)
+	}
+	if got := names("Mem"); len(got) != 1 || got[0] != "Memory" {
+		t.Fatalf("Mem: %v", got)
+	}
+	if got := names("s"); got != nil {
+		t.Fatalf("one letter opens nothing: %v", got)
+	}
+	if got := names("o"); got != nil {
+		t.Fatalf("one letter opens nothing: %v", got)
+	}
+	if got := names("draw a spiral"); got != nil {
+		t.Fatalf("an ask is not a part: %v", got)
 	}
 }

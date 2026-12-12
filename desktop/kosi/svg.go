@@ -18,6 +18,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 )
 
 type svgShape struct {
@@ -28,6 +29,7 @@ type svgShape struct {
 	fill, stroke            color.NRGBA
 	width                   float32
 	text                    string
+	anchor                  string // text-anchor: start, middle or end
 }
 
 type svgDrawing struct {
@@ -92,6 +94,7 @@ func parseSVG(src string) (*svgDrawing, error) {
 				s.x, s.y, s.w, s.h, s.rx = num(a["x"], 0), num(a["y"], 0), num(a["width"], 0), num(a["height"], 0), num(a["rx"], 0)
 			case "text":
 				s.x, s.y, s.size = num(a["x"], 0), num(a["y"], 0), num(a["font-size"], 12)
+				s.anchor = a["text-anchor"]
 			default:
 				continue
 			}
@@ -219,9 +222,15 @@ func clamp01(v float32) float32 {
 }
 
 // paint draws the drawing into the square at (x, y) of side size.
-func (d *svgDrawing) paint(ops *op.Ops, gtxLabel func(s string, x, y, width int, sp float32, c color.NRGBA), x, y, size int) {
-	sx := float32(size) / d.box[2]
-	sy := float32(size) / d.box[3]
+func (d *svgDrawing) paint(ops *op.Ops, gtxLabel func(s string, x, y, width int, sp float32, c color.NRGBA, align text.Alignment), x, y, size int) {
+	d.paintIn(ops, gtxLabel, x, y, size, size)
+}
+
+// paintIn fits the drawing in a width by height box, its shape kept, at the
+// box's top left.
+func (d *svgDrawing) paintIn(ops *op.Ops, gtxLabel func(s string, x, y, width int, sp float32, c color.NRGBA, align text.Alignment), x, y, width, height int) {
+	sx := float32(width) / d.box[2]
+	sy := float32(height) / d.box[3]
 	k := sx
 	if sy < k {
 		k = sy
@@ -273,7 +282,15 @@ func (d *svgDrawing) paint(ops *op.Ops, gtxLabel func(s string, x, y, width int,
 		case "text":
 			c := at(f32.Pt(s.x, s.y))
 			size := s.size * k
-			gtxLabel(strings.TrimSpace(s.text), int(c.X), int(c.Y-size), int(d.box[2]*k), size, s.fill)
+			wide := int(d.box[2] * k)
+			switch s.anchor {
+			case "middle":
+				gtxLabel(strings.TrimSpace(s.text), int(c.X)-wide/2, int(c.Y-size), wide, size, s.fill, text.Middle)
+			case "end":
+				gtxLabel(strings.TrimSpace(s.text), int(c.X)-wide, int(c.Y-size), wide, size, s.fill, text.End)
+			default:
+				gtxLabel(strings.TrimSpace(s.text), int(c.X), int(c.Y-size), wide, size, s.fill, text.Start)
+			}
 		}
 	}
 }

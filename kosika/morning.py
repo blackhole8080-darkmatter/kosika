@@ -22,7 +22,7 @@ import re
 import tempfile
 import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import coders, home
 
@@ -114,22 +114,27 @@ def plan(work: Path | None = None, now: datetime.datetime | None = None) -> dict
     return {**shown, "ok": ok, "error": error, "approved": approved(day), "date": day.isoformat()}
 
 
-def approve(body: dict[str, Any], work: Path | None = None) -> dict[str, Any]:
-    """'Looks good': kept for the day, and the swarm started if the plan says so."""
+def approve(body: dict[str, Any], work: Path | None = None,
+            start: Callable[[int], dict[str, Any]] | None = None) -> dict[str, Any]:
+    """'Looks good': kept for the day. 'Looks good' never starts coders
+    itself: when the plan says to start the swarm, start (Studio gives Kosi's
+    gate) makes a card asking you first, and the swarm starts only on your
+    yes to that card. Without start, nothing is started."""
 
     today = datetime.date.today()
     shown = plan(work)
-    started = 0
-    if any(step.get("go") == "start" for step in shown.get("steps", [])):
+    card: dict[str, Any] | None = None
+    if start is not None and any(step.get("go") == "start" for step in shown.get("steps", [])):
         try:
-            started = int(coders.start(int(body.get("size") or 3), work).get("started", 0))
+            size = body.get("size") or 3
+            card = start(size if isinstance(size, int) and not isinstance(size, bool) else 3)
         except (OSError, ValueError, RuntimeError):
-            started = 0
+            card = None
     record = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "by": str(body.get("by") or "studio"),
-              "started": started}
+              "started": 0}
     approvals().mkdir(parents=True, exist_ok=True)
     (approvals() / f"{today.isoformat()}.json").write_text(json.dumps(record), encoding="utf-8")
-    return record
+    return {**record, "card": card} if card is not None else record
 
 
 # ------------------------------------------------------------- the phone

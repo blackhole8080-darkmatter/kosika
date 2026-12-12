@@ -30,10 +30,16 @@ record BrainViewAsk { about: Text }
 record BrainView { title: Text page: Text svg: Text episodes: Number }
 
 // The links an episode fires, in order, as (from, to) neuron numbers:
-// 0 sense, 1 think, 2 check, 3 act, 4 memory, 5 know.
+// 0 sense, 1 think, 2 check, 3 act, 4 memory, 5 know. Know fires when
+// what the part did was decided by something the Brain knew: a lesson it
+// was taught, or a past ask it remembered (Kosi keeps "by Brain lesson" or
+// "by Brain memory" in what it did).
+fn bv_knew(e: BrainEpisode) -> Bool { return e.did.contains("by Brain lesson") or e.did.contains("by Brain memory") }
+
 fn bv_path(e: BrainEpisode) -> Number[][] {
   var path: Number[][] = []
   if e.seq > 1 { path = path.append([4, 1]) }
+  if bv_knew(e) { path = path.append([5, 1]) }
   path = path.concat([[0, 1], [1, 2]])
   if e.outcome != "failed" { path = path.concat([[2, 3], [3, 4]]) }
   return path
@@ -146,10 +152,16 @@ fn bv_test_episode(seq: Number, outcome: Text) -> BrainEpisode {
   return {part: "kosi", session: "s1", seq: seq, at: "2026-11-18", ask: "add two numbers", did: "wrote add", outcome: outcome, checked_by: if outcome == "unchecked" { "" } else { "tests" }, words: "add two numbers"}
 }
 
+// An ask Kosi planned from a past ask it remembered: know fires.
+fn bv_test_knew() -> BrainEpisode {
+  return {part: "kosi", session: "s1", seq: 1, at: "2026-12-10", ask: "volcano eruption layers", did: "planned Designs by Brain memory (a past ask); 3 steps ran", outcome: "unchecked", checked_by: "none", words: "volcano eruption layers"}
+}
+
 test "an episode fires its path through the network by outcome" {
   expect bv_path(bv_test_episode(1, "passed")) == [[0, 1], [1, 2], [2, 3], [3, 4]]
   expect bv_path(bv_test_episode(1, "failed")) == [[0, 1], [1, 2]]
   expect bv_path(bv_test_episode(2, "unchecked")) == [[4, 1], [0, 1], [1, 2], [2, 3], [3, 4]]
+  expect bv_path(bv_test_knew()) == [[5, 1], [0, 1], [1, 2], [2, 3], [3, 4]]
   expect bv_colour("failed") == "#ff5f6d"
 }
 

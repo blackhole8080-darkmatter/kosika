@@ -1,0 +1,220 @@
+package kosi
+
+// Kosi's look: Kosika's white-line style. A white-line orb on near-black,
+// quiet dark panels with a hairline edge, one typeface (Figtree) in a fixed
+// scale, and a thin status bar that shows only what was really checked.
+// Colour only where it means something: amber while Kosi thinks or asks
+// first, green for passed, red for failed or off.
+
+import (
+	_ "embed"
+	"image"
+	"image/color"
+	"math"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/font"
+	"gioui.org/font/gofont"
+	"gioui.org/font/opentype"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/text"
+)
+
+//go:embed fonts/Figtree.ttf
+var figtreeTTF []byte
+
+// The palette: white lines on black. The names stay from the golden look;
+// "gold" is now Kosi's line colour, and amber (ui.go) is kept for meaning.
+var (
+	gold      = color.NRGBA{R: 236, G: 237, B: 242, A: 255} // Kosi's lines and marks
+	goldPale  = color.NRGBA{R: 248, G: 248, B: 252, A: 255} // the orb's lines at rest
+	goldDeep  = color.NRGBA{R: 120, G: 122, B: 132, A: 255} // shadows, pressed
+	glassFill = color.NRGBA{R: 11, G: 11, B: 13, A: 228}    // quiet panels
+	cardFill  = color.NRGBA{R: 255, G: 255, B: 255, A: 7}   // a row inside a panel
+	muted     = color.NRGBA{R: 232, G: 233, B: 238, A: 130} // secondary text
+)
+
+// Type scale, in sp: one face, five sizes.
+const (
+	typeLabel   = 10.5 // small caps labels: KOSI OPENED, PLAN
+	typeSmall   = 12
+	typeBody    = 14
+	typeTitle   = 22
+	typeDisplay = 34
+)
+
+// fonts is Figtree first, then the Go fonts as a fallback for any letter
+// Figtree lacks.
+func fonts() []font.FontFace {
+	faces := []font.FontFace{}
+	if f, err := opentype.ParseCollection(figtreeTTF); err == nil {
+		for i := range f {
+			f[i].Font.Typeface = "Figtree"
+		}
+		faces = append(faces, f...)
+	}
+	return append(faces, gofont.Collection()...)
+}
+
+// paintBackdrop lights the dark stage from behind Kosi: one faint cool
+// pool of light at rest (a dithered picture, so it has no rings), and an
+// amber one that rises only while Kosi thinks.
+func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
+	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: image.Pt(int(W), int(H))}.Op())
+	reach := math.Min(W, H) * (0.75 + 0.1*think)
+	pool(gtx, coolPool(), cx, cy, reach)
+	if think > 0.02 {
+		// the thinking light: the same pool in amber, faded in with think
+		defer paint.PushOpacity(gtx.Ops, float32(math.Min(1, think))).Pop()
+		pool(gtx, warmPool(), cx, cy, reach)
+	}
+}
+
+func pool(gtx layout.Context, img *image.NRGBA, cx, cy, reach float64) {
+	defer op.Offset(image.Pt(int(cx-reach), int(cy-reach))).Push(gtx.Ops).Pop()
+	s := float32(2*reach) / float32(img.Bounds().Dx())
+	defer op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(s, s))).Push(gtx.Ops).Pop()
+	defer clip.Rect(img.Bounds()).Push(gtx.Ops).Pop()
+	paint.NewImageOp(img).Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+}
+
+var coolImg *image.NRGBA
+
+// coolPool is warmPool's quiet twin: a faint white-blue glow for Kosi at rest.
+func coolPool() *image.NRGBA {
+	if coolImg == nil {
+		coolImg = glowPicture(color.NRGBA{R: 200, G: 210, B: 235}, 12)
+	}
+	return coolImg
+}
+
+var poolImg *image.NRGBA
+
+// warmPool is a 256x256 golden glow fading to nothing at its edge, with a
+// little noise so 8-bit colour shows no bands.
+func warmPool() *image.NRGBA {
+	if poolImg == nil {
+		poolImg = glowPicture(color.NRGBA{R: 255, G: 178, B: 60}, 46)
+	}
+	return poolImg
+}
+
+// glowPicture is a 256x256 glow of one colour, strongest (alpha peak) in
+// the middle and gone at the edge.
+func glowPicture(c color.NRGBA, peak float64) *image.NRGBA {
+	const n = 256
+	img := image.NewNRGBA(image.Rect(0, 0, n, n))
+	seed := uint32(7)
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; x++ {
+			dx, dy := (float64(x)+0.5)/n*2-1, (float64(y)+0.5)/n*2-1
+			d := math.Sqrt(dx*dx + dy*dy)
+			v := math.Max(0, 1-d)
+			v = v * v * (3 - 2*v) // smooth fall-off
+			seed = seed*1664525 + 1013904223
+			noise := float64(seed>>24)/255 - 0.5
+			a := math.Max(0, math.Min(255, v*peak+noise))
+			img.SetNRGBA(x, y, color.NRGBA{R: c.R, G: c.G, B: c.B, A: uint8(a)})
+		}
+	}
+	return img
+}
+
+// glass draws a quiet panel: a dark translucent fill and a hairline edge.
+func glass(gtx layout.Context, r image.Rectangle, radius int, edge float64) {
+	paint.FillShape(gtx.Ops, glassFill, clip.UniformRRect(r, radius).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fade(gold, edge), clip.Stroke{Path: clip.UniformRRect(r, radius).Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+}
+
+// glow draws a soft halo around a rounded rectangle.
+func glow(gtx layout.Context, r image.Rectangle, radius int, strength float64) {
+	for i := 1; i <= 4; i++ {
+		g := r.Inset(-gtx.Dp(2) * i)
+		c := gold
+		c.A = uint8(18 * strength / float64(i))
+		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: clip.UniformRRect(g, radius+gtx.Dp(2)*i).Path(gtx.Ops), Width: float32(gtx.Dp(2))}.Op())
+	}
+}
+
+// greeting is said by the hour on this computer's clock.
+func greeting(now time.Time) string {
+	switch h := now.Hour(); {
+	case h < 5:
+		return "Working late."
+	case h < 12:
+		return "Good morning."
+	case h < 18:
+		return "Good afternoon."
+	default:
+		return "Good evening."
+	}
+}
+
+// health is what the status bar shows, each one checked, never assumed:
+// Studio answered our last call; Ollama and Kosika's model router answered
+// Studio's GET /api/health. Unknown until the first check.
+type health struct {
+	checked bool
+	studio  bool
+	ollama  bool
+	router  bool
+	models  int
+	at      time.Time
+}
+
+// statusPill draws one status: a dot (gold when on, hollow when off, faint
+// when not checked yet) and its name. It returns its width.
+func (w *Window) statusPill(gtx layout.Context, x, y int, name string, on, checked bool, dp func(float64) int) int {
+	width := dp(26) + int(float64(len(name))*6.4*float64(dp(1)))
+	h := dp(22)
+	r := image.Rect(x, y, x+width, y+h)
+	_ = r // no pill: a dot and a name, nothing around them
+	dx, dy := float64(x+dp(12)), float64(y+h/2)
+	switch {
+	case !checked:
+		dot(gtx.Ops, dx, dy, float64(dp(3)), fade(white, 0.25))
+	case on:
+		dot(gtx.Ops, dx, dy, float64(dp(6)), fade(green, 0.16))
+		dot(gtx.Ops, dx, dy, float64(dp(3.2)), green)
+	default:
+		ring := image.Rect(int(dx)-dp(3), int(dy)-dp(3), int(dx)+dp(3), int(dy)+dp(3))
+		paint.FillShape(gtx.Ops, fade(red, 0.9), clip.Stroke{Path: clip.Ellipse(ring).Path(gtx.Ops), Width: float32(dp(1.2))}.Op())
+	}
+	w.label(gtx, name, x+dp(20), y+dp(4), width-dp(22), typeSmall-1, fade(white, 0.75), text.Start, 1)
+	return width
+}
+
+// drawStatus is the bar along the top: Kosi's mark and form on the left,
+// what was really checked on the right.
+func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int) {
+	y := dp(14)
+	w.label(gtx, "K O S I", dp(22), y+dp(3), dp(80), typeLabel+1, gold, text.Start, 1)
+	form := ""
+	if w.body != nil {
+		if w.shipOn {
+			form = "ship"
+		} else {
+			form = w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
+		}
+	}
+	if form != "" {
+		w.label(gtx, "·  "+form, dp(78), y+dp(3), dp(160), typeLabel+1, fade(white, 0.4), text.Start, 1)
+	}
+	h := w.health
+	names := []struct {
+		name string
+		on   bool
+	}{{"Studio", h.studio}, {"Ollama", h.ollama}, {"Model router", h.router}}
+	x := areaW - dp(22)
+	for i := len(names) - 1; i >= 0; i-- {
+		width := dp(26) + int(float64(len(names[i].name))*6.4*float64(dp(1)))
+		x -= width
+		w.statusPill(gtx, x, y, names[i].name, names[i].on, h.checked, dp)
+		x -= dp(8)
+	}
+}
