@@ -1,0 +1,256 @@
+// Network map: Kosika draws your own network from one passive scan.
+//
+//   python -m kosika.cli run examples/netmap/netmap.kos --workflow netmap --input examples/netmap/netmap_sample.json --max-function-calls 300000
+//
+// The scan is a snapshot of what the air already says: your router, the
+// devices joined to it, and the nearby networks your computer can hear,
+// each with its channel and signal (RSSI, dBm). Nothing is probed or
+// asked; a scan like this is what `netsh wlan show networks mode=bssid`
+// or a phone's Wi-Fi list already sees.
+//
+// The map has two views, both drawn by Kosika as SVG:
+//   left   your network: router in the middle, each device on a ring by
+//          how strong its signal is (nearer is stronger), the link line
+//          thicker and brighter the stronger the link
+//   right  the 2.4 GHz band: channels 1 to 13 along the bottom, every
+//          network as a hill over its channel, taller the stronger it is;
+//          yours is filled amber, the rest are outlines
+//
+// Colours are the house palette only: black, white, amber.
+
+export [Scan, Device, WifiNet, netmap_svg, netmap_page, device_radius, signal_part, channel_x, rssi_y, netmap_problems]
+
+record Device { name: Text kind: Text rssi: Number }
+record WifiNet { ssid: Text channel: Number rssi: Number own: Bool }
+record Scan { router: Text ssid: Text channel: Number rssi: Number devices: Device[] nearby: WifiNet[] }
+record MapPicture { html: Text }
+
+// ---- The numbers behind the drawing ---------------------------------------
+
+// Share of full signal: -30 dBm is 1 (excellent), -90 dBm is 0 (nothing).
+fn signal_part(rssi: Number) -> Number {
+  if rssi >= -30 { return 1 }
+  if rssi <= -90 { return 0 }
+  return (rssi + 90) / 60
+}
+
+// Ring radius for a device: strong signals sit close, weak ones far out.
+fn device_radius(rssi: Number) -> Number {
+  return 320 - signal_part(rssi) * 250
+}
+
+// Channel 1..13 to an x on the chart (chart is 560 wide, margins 40).
+fn channel_x(channel: Number) -> Number {
+  return 40 + (channel - 1) * 40
+}
+
+// RSSI -30..-95 to a y on the chart (baseline 300, top 40).
+fn rssi_y(rssi: Number) -> Number {
+  if rssi >= -30 { return 40 }
+  if rssi <= -95 { return 300 }
+  return 300 - (rssi + 95) * 4
+}
+
+// What is wrong with a scan, if anything.
+fn netmap_problems(s: Scan) -> Text[] {
+  var problems: Text[] = []
+  if s.channel < 1 or s.channel > 13 { problems = problems.append("your 2.4 GHz channel must be 1 to 13") }
+  if s.devices.length() == 0 { problems = problems.append("no devices in the scan") }
+  for d in s.devices {
+    if d.rssi < -95 or d.rssi > -20 { problems = problems.append(f"{d.name}: signal {d.rssi.to_text()} dBm is outside what a scan reports") }
+  }
+  for n in s.nearby {
+    if n.channel < 1 or n.channel > 13 { problems = problems.append(f"{n.ssid}: channel {n.channel.to_text()} is outside 1 to 13") }
+  }
+  return problems
+}
+
+// ---- House palette ----------------------------------------------------------
+
+fn bg() -> Text { return "#0a0a0c" }
+fn ink() -> Text { return "#f5f2ea" }
+fn amber() -> Text { return "#f5b13d" }
+fn faint() -> Text { return "#8a8578" }
+
+// ---- The radial map of your own network -------------------------------------
+
+// Golden-angle spread so devices never stack: 137.5 degrees apart.
+fn device_angle(i: Number) -> Number {
+  return (i * 137.5) % 360
+}
+
+fn device_node(d: Device, i: Number, cx: Number, cy: Number) -> Text {
+  let a = device_angle(i)
+  let r = device_radius(d.rssi)
+  let x = (cx + r * a.cos()).round()
+  let y = (cy + r * a.sin()).round()
+  let part = signal_part(d.rssi)
+  let w = (1 + part * 3).round()
+  let op = (0.25 + part * 0.75)
+  let ops = (op * 100).round().to_text()
+  let dot = (5 + part * 4).round()
+  return f"<line x1=\"{cx.to_text()}\" y1=\"{cy.to_text()}\" x2=\"{x.to_text()}\" y2=\"{y.to_text()}\" stroke=\"{amber()}\" stroke-width=\"{w.to_text()}\" opacity=\"0.{ops}\"/>"
+    + f"<circle cx=\"{x.to_text()}\" cy=\"{y.to_text()}\" r=\"{dot.to_text()}\" fill=\"{ink()}\"/>"
+    + f"<text x=\"{x.to_text()}\" y=\"{(y - dot - 6).to_text()}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{ink()}\">{d.name}</text>"
+    + f"<text x=\"{x.to_text()}\" y=\"{(y + dot + 14).to_text()}\" text-anchor=\"middle\" font-size=\"10\" fill=\"{faint()}\">{d.kind} {d.rssi.to_text()} dBm</text>"
+}
+
+fn radial_map(s: Scan, cx: Number, cy: Number) -> Text {
+  var rings = ""
+  for rr in [70, 153.33, 236.67, 320] {
+    let pct = ((320 - rr) / 250 * 100).round().to_text()
+    rings = rings + f"<circle cx=\"{cx.to_text()}\" cy=\"{cy.to_text()}\" r=\"{rr.round().to_text()}\" fill=\"none\" stroke=\"{ink()}\" stroke-width=\"1\" opacity=\"0.10\"/>"
+      + f"<text x=\"{(cx + 4).to_text()}\" y=\"{(cy - rr + 14).round().to_text()}\" font-size=\"9\" fill=\"{faint()}\" opacity=\"0.7\">{pct}%</text>"
+  }
+  var nodes = ""
+  var i = 0
+  for d in s.devices {
+    nodes = nodes + device_node(d, i, cx, cy)
+    i += 1
+  }
+  return rings + nodes
+    + f"<circle cx=\"{cx.to_text()}\" cy=\"{cy.to_text()}\" r=\"16\" fill=\"{amber()}\"/>"
+    + f"<circle cx=\"{cx.to_text()}\" cy=\"{cy.to_text()}\" r=\"26\" fill=\"none\" stroke=\"{amber()}\" stroke-width=\"1.5\" opacity=\"0.5\"/>"
+    + f"<text x=\"{cx.to_text()}\" y=\"{(cy - 36).to_text()}\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"{amber()}\">{s.router}</text>"
+    + f"<text x=\"{cx.to_text()}\" y=\"{(cy + 46).to_text()}\" text-anchor=\"middle\" font-size=\"11\" fill=\"{faint()}\">{s.ssid} - channel {s.channel.to_text()}, {s.rssi.to_text()} dBm</text>"
+}
+
+// ---- The 2.4 GHz band chart ---------------------------------------------------
+
+// A hill over a channel: a smooth curve 2.4 channels wide each side,
+// peak at the network's own channel and signal.
+fn hill(n: WifiNet, ox: Number, oy: Number) -> Text {
+  let peak = rssi_y(n.rssi)
+  let cx = channel_x(n.channel)
+  var pts = ""
+  var step = -6
+  for k in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] {
+    let off = (k - 6) * 0.4
+    let ch = n.channel + off
+    if ch >= 1 and ch <= 13.6 {
+      let bell = 1 / (1 + off * off * 1.4)
+      let y = oy - (oy - peak) * bell
+      pts = pts + f"L{channel_x(ch).round().to_text()} {y.round().to_text()} "
+    }
+    step += 1
+  }
+  let sx = channel_x(1).round().to_text()
+  return f"<path d=\"M{sx} {oy.to_text()} {pts}L{channel_x(13.6).round().to_text()} {oy.to_text()}\" />"
+}
+
+fn band_chart(s: Scan, ox: Number, oy: Number) -> Text {
+  var grid = ""
+  for db in [-30, -50, -70, -90] {
+    let y = rssi_y(db).round().to_text()
+    grid = grid + f"<line x1=\"{channel_x(1).round().to_text()}\" y1=\"{y}\" x2=\"{channel_x(13).round().to_text()}\" y2=\"{y}\" stroke=\"{ink()}\" stroke-width=\"1\" opacity=\"0.08\"/>"
+      + f"<text x=\"{(channel_x(13) + 10).round().to_text()}\" y=\"{(rssi_y(db) + 4).round().to_text()}\" font-size=\"10\" fill=\"{faint()}\">{db.to_text()}</text>"
+  }
+  var ticks = ""
+  for ch in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] {
+    ticks = ticks + f"<text x=\"{channel_x(ch).round().to_text()}\" y=\"{(oy + 18).to_text()}\" text-anchor=\"middle\" font-size=\"10\" fill=\"{faint()}\">{ch.to_text()}</text>"
+  }
+  var hills = ""
+  var last_channel = -10
+  for n in s.nearby {
+    if not n.own {
+      let close = if n.channel - last_channel < 1.5 { true } else { false }
+      let lift = if close { 26 } else { 8 }
+      hills = hills + hill(n, ox, oy).replace("/>", f" fill=\"none\" stroke=\"{ink()}\" stroke-width=\"1.5\" opacity=\"0.55\"/>")
+        + f"<text x=\"{channel_x(n.channel).round().to_text()}\" y=\"{(rssi_y(n.rssi) - lift).round().to_text()}\" text-anchor=\"middle\" font-size=\"9\" fill=\"{faint()}\">{n.ssid}</text>"
+      last_channel = n.channel
+    }
+  }
+  let mine = {ssid: s.ssid, channel: s.channel, rssi: s.rssi, own: true}
+  return grid + ticks + hills
+    + hill(mine, ox, oy).replace("/>", f" fill=\"{amber()}\" fill-opacity=\"0.30\" stroke=\"{amber()}\" stroke-width=\"2\"/>")
+    + f"<text x=\"{channel_x(s.channel).round().to_text()}\" y=\"{(rssi_y(s.rssi) - 10).round().to_text()}\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"700\" fill=\"{amber()}\">{s.ssid} (yours)</text>"
+    + f"<text x=\"{channel_x(1).round().to_text()}\" y=\"{(oy + 36).to_text()}\" font-size=\"11\" fill=\"{faint()}\">2.4 GHz channel</text>"
+}
+
+// ---- The whole map --------------------------------------------------------------
+
+fn netmap_svg(s: Scan) -> Text {
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1240\" height=\"720\" viewBox=\"0 0 1240 720\" font-family=\"Segoe UI, Inter, system-ui, sans-serif\">"
+    + f"<rect width=\"1240\" height=\"720\" fill=\"{bg()}\"/>"
+    + f"<text x=\"40\" y=\"52\" font-size=\"22\" font-weight=\"700\" fill=\"{ink()}\">Your network, from one passive scan</text>"
+    + f"<text x=\"40\" y=\"76\" font-size=\"12\" fill=\"{faint()}\">Nothing was probed: this is what the air already says. Drawn by Kosika (netmap.kos), every position from the scan's own numbers.</text>"
+    + f"<text x=\"330\" y=\"112\" text-anchor=\"middle\" font-size=\"13\" letter-spacing=\"2\" fill=\"{faint()}\">WHO IS ON IT</text>"
+    + f"<text x=\"880\" y=\"112\" text-anchor=\"middle\" font-size=\"13\" letter-spacing=\"2\" fill=\"{faint()}\">WHO ELSE IS ON THE AIR - 2.4 GHz</text>"
+    + radial_map(s, 330, 420)
+    + "<g transform=\"translate(600,40)\">" + band_chart(s, 0, 340) + "</g>"
+    + "</svg>"
+}
+
+fn netmap_page(s: Scan) -> Text {
+  return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Network map</title></head>"
+    + f"<body style=\"margin:0;background:{bg()};display:flex;justify-content:center\">"
+    + netmap_svg(s) + "</body></html>"
+}
+
+workflow netmap(s: Scan) -> MapPicture {
+  result = {html: netmap_page(s)}
+}
+
+// ---- Tests ---------------------------------------------------------------------
+
+fn sample() -> Scan {
+  return {
+    router: "ASUS-RT-AX55", ssid: "Kosika-Home", channel: 6, rssi: -38,
+    devices: [
+      {name: "Aryans-iPhone", kind: "phone", rssi: -44},
+      {name: "DESKTOP-KSGR", kind: "pc", rssi: -41},
+      {name: "TV-Samsung", kind: "tv", rssi: -57},
+      {name: "iPad-Kista", kind: "tablet", rssi: -62},
+      {name: "ESP32-lamp", kind: "iot", rssi: -74}
+    ],
+    nearby: [
+      {ssid: "Telia-9F3A21", channel: 1, rssi: -78, own: false},
+      {ssid: "Tele2-Home-8811", channel: 3, rssi: -83, own: false},
+      {ssid: "eduroam", channel: 6, rssi: -90, own: false},
+      {ssid: "Comhem-5C2A", channel: 11, rssi: -72, own: false},
+      {ssid: "NETGEAR24", channel: 11, rssi: -85, own: false},
+      {ssid: "Bredband2-Elin", channel: 13, rssi: -81, own: false}
+    ]
+  }
+}
+
+test "a good scan has no problems" {
+  expect netmap_problems(sample()) == []
+  expect netmap_problems({router: "R", ssid: "S", channel: 15, rssi: -40, devices: [], nearby: []}).length() == 2
+}
+
+test "stronger signal sits nearer and reads brighter" {
+  expect device_radius(-35) < device_radius(-80)
+  expect signal_part(-30) == 1
+  expect signal_part(-90) == 0
+  expect signal_part(-60) == 0.5
+  expect device_radius(-30) == 70
+  expect device_radius(-90) == 320
+}
+
+test "the chart maps channels and signal to the picture" {
+  expect channel_x(1) == 40
+  expect channel_x(13) == 520
+  expect rssi_y(-30) == 40
+  expect rssi_y(-95) == 300
+  expect rssi_y(-55) == 140
+}
+
+test "the map names the router, every device and every neighbour" {
+  svg = netmap_svg(sample())
+  expect svg.contains("ASUS-RT-AX55")
+  expect svg.contains("Kosika-Home")
+  expect svg.contains("Aryans-iPhone")
+  expect svg.contains("ESP32-lamp")
+  expect svg.contains("Telia-9F3A21")
+  expect svg.contains("eduroam")
+  expect svg.contains("(yours)")
+  expect svg.contains("2.4 GHz channel")
+}
+
+test "your own network is the only filled hill" {
+  svg = netmap_svg(sample())
+  expect svg.contains("fill=\"#f5b13d\"")
+  expect not svg.contains("fill=\"#ff3ea5\"")
+  expect not svg.contains("fill=\"#55d6ff\"")
+}

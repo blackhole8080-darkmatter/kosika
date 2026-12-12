@@ -6,7 +6,7 @@ h1{font-weight:300;letter-spacing:.4em;font-size:14px;margin:22px 0 0;color:#bdb
 canvas{width:440px;height:440px;margin-top:4px;cursor:grab}
 #state{letter-spacing:.3em;font-size:12px;text-transform:uppercase;color:#fff;margin-top:2px;height:16px}
 #bar{margin-top:16px;width:min(640px,92vw);display:flex;gap:8px}
-#ask{flex:1;padding:14px 18px;border-radius:30px;border:1px solid #444;background:#000;color:#fff;font-size:16px;outline:none}
+#ask{flex:1;min-width:0;padding:14px 18px;border-radius:30px;border:1px solid #444;background:#000;color:#fff;font-size:16px;outline:none}
 #ask:focus{border-color:#fff;box-shadow:0 0 16px #ffffff40}
 button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;font-weight:600;cursor:pointer}
 #tools{display:flex;gap:10px;margin-top:20px}
@@ -24,6 +24,10 @@ button{border:0;border-radius:30px;padding:0 26px;background:#fff;color:#000;fon
 
 #orb{transition:transform 1.2s ease}
 #orb.zoomed{transform:scale(2.4)}
+body.diving #orb{position:fixed;left:0;top:0;width:100vw;height:100vh;margin:0;z-index:40}
+body.diving #bar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:45;width:min(640px,92vw)}
+body.diving #state{position:fixed;left:50%;top:calc(50% + 50px);transform:translateX(-50%);z-index:45}
+body.diving h1,body.diving #made,body.diving #tools,body.diving #trail,body.diving #out,body.diving #foot,body.diving #vnote{opacity:0;pointer-events:none;transition:opacity .6s}
 #cellpanel{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(8,8,10,.88);border:1px solid rgba(245,177,61,.4);border-radius:14px;padding:14px 18px;max-width:560px;z-index:50;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;text-align:left;box-shadow:0 0 40px #000}
 #cellpanel .cpt{color:#f5b13d;font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px}
 #cellpanel .cstep{opacity:0;animation:cin .4s forwards}
@@ -57,7 +61,7 @@ body.light{--mood:#b8770e}
 <canvas id="space"></canvas>
 <h1>KOSIKA AI</h1><div id="made">Kosi's body built by Kosika</div><canvas id="orb" width="880" height="880"></canvas><div id="state">idle</div>
 <div id="bar"><input id="ask" placeholder="Ask Kosika AI anything: draw it, find out, or build it" autofocus><button id="go">Ask</button><button id="mic" title="Speak to Kosika (browser speech, outside Kosika)">&#127897;</button><button id="spk" title="Kosi speaks answers (browser speech, outside Kosika)">&#128266;</button><button id="themebtn" title="Dark or light theme">&#9789;</button></div><div id="vnote"></div>
-<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div></div><div id="trail"></div>
+<div id="tools"><div class="t" data-t="Designs">Designs</div><div class="t" data-t="Research">Research</div><div class="t" data-t="Code helper">Code helper</div><div class="t" data-t="Performer">Performer</div></div><div id="trail"></div>
 <div id="out"></div>
 <div id="foot">Everything with a body here is Kosika: kosi_orb.kos works out the 162 cells and their walls, the node at every cell centre, the links between neighbours, the nucleus, and all seven shapes, once, through the local server. This page only spins, breathes, glows and paints Kosika's numbers: spin, glow timing and the camera are JavaScript. The tool pick is made by Kosika (front_door.kos), asked live. All three tools run for real: Designs and Code helper offline, Research from labelled web sources (offline it reads your saved notes). Voice (mic and speaker) is your browser's speech feature, outside Kosika.</div>
 <script src="/wasm_exec.js"></script>
@@ -77,8 +81,8 @@ let GOLD = '#f5b13d';
    (#b8770e) so the gold still reads on white. */
 let THEME = localStorage.getItem('kosi_theme') || 'dark';
 function themeMood(t){
-  if (THEME === 'light') return t === 'Designs' ? '#0f8fa5' : (t === 'Code helper' ? '#1d8a4a' : '#b8770e');
-  return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : '#f5b13d');
+  if (THEME === 'light') return t === 'Designs' ? '#0f8fa5' : (t === 'Code helper' ? '#1d8a4a' : (t === 'Performer' ? '#26262c' : '#b8770e'));
+  return t === 'Designs' ? '#3fd2e0' : (t === 'Code helper' ? '#46d17d' : (t === 'Performer' ? '#f5f7fa' : '#f5b13d'));
 }
 function applyTheme(){
   document.body.classList.toggle('light', THEME === 'light');
@@ -97,6 +101,7 @@ const tgt = [1, 0, 0, 0], w = [1, 0, 0, 0];
 let shown = 0; const bands = [], shownB = new Float32Array(16);
 for (let i = 0; i < 16; i++) bands.push(0.3 + 0.5 * Math.abs(Math.sin(i * 1.1)));
 let shapeA = 0, shapeB = 0, shapeK = 1;
+var DANCE = null, danceBeat = -1, danceT0 = 0;
 let yaw = .4, pitch = .36, vy = 0, vp = 0, view = null;
 const ease = x => x * x * (3 - 2 * x);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -213,6 +218,11 @@ function draw(t, dt){
   yaw += vy * dt + dt * (.12 + .3 * w[2]); pitch += vp * dt; pitch = Math.max(-.2, Math.min(1.1, pitch));
   vy *= Math.exp(-dt * 2); vp *= Math.exp(-dt * 2);
   shapeK = Math.min(1, shapeK + dt * .7);
+  if (DANCE){
+    const bt = Math.floor((performance.now() / 1000 - danceT0) / DANCE.seconds);
+    if (bt >= DANCE.beats){ DANCE = null; danceBeat = -1; setShapeName('sphere'); setState('idle'); }
+    else if (bt !== danceBeat){ danceBeat = bt; setShapeName(DANCE.shapes[bt]); vy = DANCE.spin[bt] * 1.5; }
+  }
   const m = Math.min(W, H);
   const solidK = Math.max(0, Math.min(1, fK - 2));
   dive += (diveTarget - dive) * (1 - Math.exp(-dt * 1.7));
@@ -226,7 +236,7 @@ function draw(t, dt){
     addSeg(project([i * .2, fy, -1.6]), project([i * .2, fy, 1.6]));
     addSeg(project([-1.6, fy, i * .2]), project([1.6, fy, i * .2]));
   }
-  flush(INK, .05, .16, .8);
+  flush(INK, .05, .16 * Math.max(0, 1 - dd * 2.5), .8);
 
   // the nucleus: Kosika's icosphere(2) edges, turning the other way, splitting in thinking
   const m2 = ease(Math.min(1, w[2] * 1.1));
@@ -265,7 +275,9 @@ function draw(t, dt){
     }
     const glow = .5 + .5 * Math.sin(t * (2 + 3 * w[3]) + seed * 40);
     const active = w[1] * .25 + w[2] * .35 + w[3] * (.3 + .6 * shown);
-    fire[i] = seed < active * glow * .55; glowA[i] = glow;
+    if (DANCE && danceBeat >= 0){ const u = i / N, pos = DANCE.fire_pos[danceBeat], wd = DANCE.fire_width[danceBeat]; const dd = Math.min(Math.abs(u - pos), 1 - Math.abs(u - pos)); fire[i] = dd < wd; }
+    else fire[i] = seed < active * glow * .55;
+    glowA[i] = glow;
   }
   flush(INK, .06, .8 * Math.max(0, Math.min(1, (fK - 1.2) / .8)), 1);
   // the beam itself: a soft column of light while fK is near 1
@@ -302,7 +314,10 @@ function draw(t, dt){
   for (let i = 0; i < N; i++){
     const d = Math.max(0, Math.min(1, (node[i][2] + 1) / 2));
     dot(node[i], 1.4 + 1.8 * d, INK, .35 + .45 * d);
-    if (fire[i]) dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
+    if (fire[i]){
+      if (DANCE){ dot(node[i], 3.4 + 2.2 * d, '#f5b13d', .95); dot(node[i], 6 + 2.5 * d, '#f5b13d', .20); }
+      else dot(node[i], 2 + 2.2 * glowA[i], GOLD, .25 + .75 * glowA[i]);
+    }
   }
 
   // upgrade 7: the dive - passing through the skin dims the world, then each
@@ -480,7 +495,7 @@ const TOPIC = [[/math|equation|algebra|geometry|topolog|number|proof|calcul/i, '
   [/idea|spark|energy|virus|attack|danger|bug|error/i, 'virus'], [/code|program|build|compile|kosika|block|struct/i, 'cube'],
   [/dna|twist|spiral|helix|time|music|dance/i, 'twist'], [/nature|sea|shell|fibonacci|golden|art|beaut|seed|plant/i, 'seed']];
 function topicShape(text){ for (const [re, n] of TOPIC) if (re.test(text || '')) return n; return null; }
-const TOOLSHAPE = { 'Designs': 'seed', 'Research': 'torus', 'Code helper': 'cube' };
+const TOOLSHAPE = { 'Designs': 'seed', 'Research': 'torus', 'Code helper': 'cube', 'Performer': 'twist' };
 
 function show(d){
   lights(d.tool); setState('answering');
@@ -488,7 +503,11 @@ function show(d){
   if (shape) setShapeName(shape);
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
   const plan = d.plan && d.plan.steps && d.plan.steps.length ? d.plan : null;
-  const line = d.error ? ('Kosika could not route that: ' + d.error) : (plan ? ('Plan first, then do it: ' + plan.steps.length + ' step(s) with ' + plan.tools.join(' and ') + ', all connected. Decided by: ' + plan.by + '.') : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.'));
+  const planline = plan ? ('Plan first, then do it: ' + plan.steps.length + ' step(s) with ' + plan.tools.join(' and ') + ', all connected. Decided by: ' + plan.by + '.') : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.');
+  const lead = (d.caps && d.caps.caps_text) ? 'Here is what I can do, from the real list of what exists:' :
+    ((d.research && !d.research.error && d.research.text) ? 'Here is what I found:' :
+    ((d.code && d.code.code) ? 'Here is a program that does it. It compiles and passes its own test:' : null));
+  const line = d.error ? ('Kosika could not route that: ' + d.error) : (lead || planline);
   speakLine(line);
   type(m, line, () => {
     if (plan){
@@ -502,7 +521,15 @@ function show(d){
       out.appendChild(pd);
     }
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : (d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') : d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.'))));
+    s.textContent = d.error ? '' : ((lead ? planline + ' ' : '') + (
+      d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') :
+      d.dance ? 'Choreographed by Kosika (front_dance.kos): shape order, sixteen beats, the golden-ratio fire wave and the spin are Kosika numbers; morph easing and glow are JavaScript on them. No model.' :
+      d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' :
+      d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' :
+      d.design ? 'Drawn by Kosika (front_designs.kos), no model.' :
+      d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' :
+      (d.research && !d.research.error) ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' :
+      'Research had nothing for that.'));
     out.appendChild(s);
     if (d.research && !d.research.error){
       const rt = document.createElement('div');
@@ -528,13 +555,15 @@ function show(d){
       ct.textContent = d.caps.caps_text;
       out.appendChild(ct);
     }
+    if (d.perform && d.perform.frames && d.perform.frames.length){ performStart(d.perform); }
+    if (d.dance && d.dance.shapes){ danceStart(d.dance); }
     if (d.design && d.design.svg){
       const dv = document.createElement('div');
       dv.style.cssText = 'width:230px;margin:12px auto 0';
       dv.innerHTML = d.design.svg;
       out.appendChild(dv);
     }
-    setTimeout(() => { if (S === 'answering') setState('idle'); }, 6000);
+    setTimeout(() => { if (S === 'answering' && !DANCE && !PERF) setState('idle'); }, 6000);
   });
 }
 function route(){
@@ -544,20 +573,33 @@ function route(){
 }
 // ---- the Performer: every joint, pixel and shade computed by Kosika, JS only paints
 var PERF = null, perfFrame = 0, perfLast = 0;
+function danceStart(d){
+  DANCE = d; danceBeat = -1; danceT0 = performance.now() / 1000;
+  setState('answering');
+  const c = document.createElement('div');
+  c.style.cssText = 'font-size:13px;color:#b9b3a4;margin-top:10px';
+  c.textContent = 'Kosi dances: sixteen beats through its seven shapes, the amber fire wave stepping by the golden ratio, spin rising and falling with the beat.';
+  out.appendChild(c);
+}
+function performStart(d){
+  PERF = d; perfFrame = 0; perfLast = 0;
+  let stage = document.getElementById('perfstage');
+  if (!stage){ stage = document.createElement('canvas'); stage.id = 'perfstage'; stage.width = d.width; stage.height = d.height;
+    stage.style.cssText = 'width:min(92vw,560px);border:1px solid #26262c;border-radius:12px;margin:14px auto 0;display:block';
+    out.appendChild(stage);
+    const cap = document.createElement('small'); cap.id = 'perfcap'; out.appendChild(cap); }
+  else { out.appendChild(stage); out.appendChild(document.getElementById('perfcap')); }
+  document.getElementById('perfcap').textContent = 'Kosi performs ' + d.name + ': ' + d.frames.length + ' frames at ' + d.fps + ' fps. Every joint, camera step and triangle shade computed by Kosika (motion3d + animate + designs_3d). JavaScript only paints.';
+  setState('speaking');
+}
 async function perform(q){
   out.textContent = 'Kosika is choreographing and rendering every frame (motion3d + designs_3d, no model)...';
   setState('thinking');
   try {
     const d = await (await fetch('/perform?q=' + encodeURIComponent(q || 'dance'))).json();
     if (d.error || (d.problems && d.problems.length)){ out.textContent = 'The take could not be staged: ' + (d.error || d.problems.join('; ')); setState('idle'); return; }
-    PERF = d; perfFrame = 0; perfLast = 0;
-    let stage = document.getElementById('perfstage');
-    if (!stage){ stage = document.createElement('canvas'); stage.id = 'perfstage'; stage.width = d.width; stage.height = d.height;
-      stage.style.cssText = 'width:min(92vw,560px);border:1px solid #26262c;border-radius:12px;margin:14px auto 0;display:block';
-      out.textContent = ''; out.appendChild(stage);
-      const cap = document.createElement('small'); cap.id = 'perfcap'; out.appendChild(cap); }
-    document.getElementById('perfcap').textContent = 'Kosi performs ' + d.name + ': ' + d.frames.length + ' frames at ' + d.fps + ' fps. Every joint, camera step and triangle shade computed by Kosika (motion3d + animate + designs_3d). JavaScript only paints.';
-    setState('speaking');
+    out.textContent = '';
+    performStart(d);
   } catch(e){ out.textContent = 'The performer did not answer - is the server running?'; setState('idle'); }
 }
 function paintPerf(now){
@@ -613,6 +655,7 @@ loadModel().then(d => {
   }
   if (u.get('shape')) setShapeName(u.get('shape'));
   if (u.get('auto')){ ask.value = u.get('auto'); route(); }
+  if (u.get('dance')){ ask.value = 'make kosi dance'; route(); }
 }).catch(() => { out.textContent = 'The orb body comes from Kosika through the local server. Start it with: py -3.12 examples/front_door/front_door_server.py'; });
 </script>
 <script>
@@ -712,6 +755,7 @@ function drawStepPanel(c, dd, W, H, ctx){
 }
 function playZoom(d, done){
   diveTarget = 1;
+  document.body.classList.add('diving');
   const marks = d.steps.map((st, i) => ({ cell: (i * 97 + 20) % 162, label: st.label + ' (' + st.ms + ' ms)', on: false, d: st.bars ? { bars: st.bars } : (st.graph ? { graph: st.graph } : null) }));
   STEP_MARKS = marks;
   let i = 0;
@@ -721,7 +765,7 @@ function playZoom(d, done){
       yaw += 1.05; i++;
       setTimeout(step, Math.min(Math.max(marks[i - 1].ms || 800, 900), 1700));
     } else {
-      setTimeout(() => { diveTarget = 0; setTimeout(() => { STEP_MARKS = []; done(); }, 1500); }, 1100);
+      setTimeout(() => { diveTarget = 0; document.body.classList.remove('diving'); setTimeout(() => { STEP_MARKS = []; done(); }, 1500); }, 1100);
     }
   }
   setTimeout(step, 3000);

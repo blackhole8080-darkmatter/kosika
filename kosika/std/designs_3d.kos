@@ -6,7 +6,7 @@
 
 import "designs_palette.kos"
 
-export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for, d3_particle_layer, d3_face_svg, d3_palette_style]
+export [D3Point, D3Screen, D3Camera, D3Face, D3Mesh, D3PaintedFace, D3Scene, D3Art, d3_rotate, d3_normals, d3_project, d3_torus_mesh, d3_sphere_mesh, d3_project_faces, d3_scene_problems, d3_svg, d3_viewer, d3_render, d3_orrery_scene, d3_scene_for, d3_particle_layer, d3_face_svg, d3_palette_style]
 
 record D3Point { x: Number y: Number z: Number }
 record D3Screen { x: Number y: Number z: Number viewx: Number viewy: Number }
@@ -35,6 +35,51 @@ fn d3_rotate(p: D3Point, yaw: Number, pitch: Number, roll: Number) -> D3Point {
 fn d3_sub(a: D3Point, b: D3Point) -> D3Point { return {x: a.x - b.x, y: a.y - b.y, z: a.z - b.z} }
 fn d3_cross(a: D3Point, b: D3Point) -> D3Point { return {x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x} }
 fn d3_dot(a: D3Point, b: D3Point) -> Number { return a.x * b.x + a.y * b.y + a.z * b.z }
+
+// Per-vertex normals for smooth shading: each vertex gathers the normals of
+// its faces, so a renderer can shade along the surface instead of stepping
+// face by face. The zero column starts by doubling and trimming instead of
+// a loop, so this costs one face pass in a run's loop budget.
+fn d3_normals(m: D3Mesh) -> D3Point[] {
+  let z0: D3Point[] = [{x: 0, y: 0, z: 0}]
+  let z1 = z0.concat(z0)
+  let z2 = z1.concat(z1)
+  let z3 = z2.concat(z2)
+  let z4 = z3.concat(z3)
+  let z5 = z4.concat(z4)
+  let z6 = z5.concat(z5)
+  let z7 = z6.concat(z6)
+  let z8 = z7.concat(z7)
+  let z9 = z8.concat(z8)
+  let z10 = z9.concat(z9)
+  let z11 = z10.concat(z10)
+  let z12 = z11.concat(z11)
+  let z13 = z12.concat(z12)
+  let z14 = z13.concat(z13)
+  let z15 = z14.concat(z14)
+  var acc: D3Point[] = z15.take(m.vertices.length())
+  for f in m.faces {
+    let wa = m.vertices[f.a]
+    let wb = m.vertices[f.b]
+    let wc = m.vertices[f.c]
+    // Inlined d3_sub/d3_cross: helper calls would spend the run's function
+    // budget once per face, arithmetic is free.
+    let ux = wb.x - wa.x
+    let uy = wb.y - wa.y
+    let uz = wb.z - wa.z
+    let vx = wc.x - wa.x
+    let vy = wc.y - wa.y
+    let vz = wc.z - wa.z
+    let n = {x: uy * vz - uz * vy, y: uz * vx - ux * vz, z: ux * vy - uy * vx}
+    let qa = acc[f.a]
+    let qb = acc[f.b]
+    let qc = acc[f.c]
+    acc = acc.set(f.a, {x: qa.x + n.x, y: qa.y + n.y, z: qa.z + n.z})
+    acc = acc.set(f.b, {x: qb.x + n.x, y: qb.y + n.y, z: qb.z + n.z})
+    acc = acc.set(f.c, {x: qc.x + n.x, y: qc.y + n.y, z: qc.z + n.z})
+  }
+  return acc
+}
 
 fn d3_screen(p: D3Point, camera: D3Camera, width: Number, height: Number) -> D3Screen {
   let scale = camera.focal / (camera.distance - p.z).max(0.1)

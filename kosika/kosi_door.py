@@ -757,16 +757,15 @@ document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
 </script>"""
 
 
-# The orb fills the window: fitted camera, no square ground behind it, no
-# floor grid (it read as a measuring line in the dive), and the dive's step
-# labels kept inside the window. Each is skipped if the front door's
+# The orb fills the window: fitted camera, no square ground behind it, and
+# the dive's step labels kept inside the window. The floor grid fading out in
+# the dive is the front door's own (chain 35). Each is skipped if the front door's
 # page no longer has the line (tests/test_kosi_door.py checks none is missed).
 FIT = [
     ("const m = Math.min(W, H);",
      "const m = KOSI_FIT.m(W, H, Math.max(0, Math.min(1, dive * 1.45)));"),
     ("cy: H * .45,", "cy: KOSI_FIT.cy(H, dd),"),
     ("ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);", "ctx.clearRect(0, 0, W, H);"),
-    ("flush(INK, .05, .16, .8);", "paths.forEach(p => { p.length = 0; });"),
     ("Math.min(r2.c[0] + 12, W - 470)", "Math.min(r2.c[0] + 12, W - ctx.measureText(short).width - 12)"),
 ]
 
