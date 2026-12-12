@@ -1,6 +1,7 @@
 package kosi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -300,36 +301,66 @@ func TestStepsLightInOrder(t *testing.T) {
 	}
 }
 
-func TestActOnlyCallsKnownRoutesAndSaysWhatHappened(t *testing.T) {
+func TestActionsOnlyGoThroughStudiosGate(t *testing.T) {
 	var got []string
+	var answered []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Kosika-Token"))
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
 		switch r.URL.Path {
-		case "/api/coders/keep":
-			w.Write([]byte(`{"run":"r1","url":"https://github.com/x/pull/9"}`))
-		case "/api/coders/keep-all":
-			w.Write([]byte(`{"url":"https://github.com/x/pull/10","kept":["a","b"],"skipped":[{"run":"c"}]}`))
+		case "/api/kosi/propose":
+			if body["action"] == "shell.run" {
+				w.WriteHeader(422)
+				w.Write([]byte(`{"error":"Kosi cannot do 'shell.run'"}`))
+				return
+			}
+			out, _ := json.Marshal(map[string]any{"id": "c1", "action": body["action"], "label": "Keep", "params": body["params"],
+				"ask": "Keep run r1? Nothing is merged.", "touches": []string{"github.com"}, "expires_in": 600})
+			w.Write(out)
+		case "/api/kosi/answer":
+			answered = append(answered, body)
+			if body["yes"] == false {
+				w.Write([]byte(`{"ran":false,"state":"denied","result":{}}`))
+			} else if len(answered) > 2 {
+				w.WriteHeader(409)
+				w.Write([]byte(`{"error":"That card was already answered (done). A yes is used once."}`))
+			} else {
+				w.Write([]byte(`{"ran":true,"state":"done","result":{"run":"r1","url":"https://github.com/x/pull/9"}}`))
+			}
 		default:
-			w.WriteHeader(422)
-			w.Write([]byte(`{"error":"Nothing is waiting in the to-do list: add a request first"}`))
+			w.WriteHeader(404)
 		}
 	}))
 	defer srv.Close()
 	st := &studio{base: srv.URL, token: "tok"}
-	if told, err := st.act(partAction{Label: "Keep", Path: "/api/coders/keep", Body: map[string]any{"run": "r1"}}); err != nil || told != "Done: pull request https://github.com/x/pull/9" {
-		t.Fatalf("keep: %q %v", told, err)
+	card, err := st.propose(partAction{Label: "Keep", Action: "coders.keep", Params: map[string]any{"run": "r1"}})
+	if err != nil || card.ID != "c1" || card.Params["run"] != "r1" || !strings.Contains(card.Ask, "Nothing is merged") {
+		t.Fatalf("propose: %+v %v", card, err)
 	}
-	if told, err := st.act(partAction{Label: "Keep all", Path: "/api/coders/keep-all"}); err != nil || !strings.Contains(told, "Kept 2") || !strings.Contains(told, "1 no longer applied") {
-		t.Fatalf("keep all: %q %v", told, err)
+	if told, err := st.answer(*card, false); err != nil || told != "Keep: not done." {
+		t.Fatalf("no: %q %v", told, err)
 	}
-	if _, err := st.act(partAction{Label: "Start coders", Path: "/api/coders/start"}); err == nil || !strings.Contains(err.Error(), "Nothing is waiting") {
-		t.Fatalf("start error not said: %v", err)
+	if told, err := st.answer(*card, true); err != nil || told != "Done: pull request https://github.com/x/pull/9" {
+		t.Fatalf("yes: %q %v", told, err)
 	}
-	if _, err := st.act(partAction{Label: "Shut down", Path: "/api/services/stop"}); err == nil {
-		t.Fatal("an unknown route was called")
+	if _, err := st.answer(*card, true); err == nil || !strings.Contains(err.Error(), "used once") {
+		t.Fatalf("a replayed yes was not refused: %v", err)
 	}
-	if len(got) != 3 || got[0] != "POST /api/coders/keep tok" {
-		t.Fatalf("calls: %v", got)
+	if _, err := st.propose(partAction{Label: "Shut down", Action: "shell.run"}); err == nil {
+		t.Fatal("an action off the list got a card")
+	}
+	// The answer sends back exactly the card it was shown.
+	if a := answered[1]; a["id"] != "c1" || a["action"] != "coders.keep" || a["params"].(map[string]any)["run"] != "r1" || a["yes"] != true {
+		t.Fatalf("answer sent: %v", a)
+	}
+	for _, call := range got {
+		if !strings.HasPrefix(call, "POST /api/kosi/propose tok") && !strings.HasPrefix(call, "POST /api/kosi/answer tok") {
+			t.Fatalf("the window called something other than the gate: %v", got)
+		}
+	}
+	if line := paramsLine(map[string]any{"size": 4, "runs": []string{"a", "b"}}); line != `runs = ["a","b"], size = 4` {
+		t.Fatalf("params line: %q", line)
 	}
 }
 
@@ -357,5 +388,30 @@ func TestEveryPartChipStaysReachable(t *testing.T) {
 	}
 	if got := partLines(widths, 6, 2000); len(got) != 1 {
 		t.Fatalf("a wide window should keep one row: %v", got)
+	}
+}
+
+func TestQuickPartsOpensAPartByTypingItsName(t *testing.T) {
+	names := func(typed string) []string {
+		var out []string
+		for _, i := range quickParts(typed) {
+			out = append(out, partNames[i].Name)
+		}
+		return out
+	}
+	if got := names("cod"); len(got) != 1 || got[0] != "Coders" {
+		t.Fatalf("cod: %v", got)
+	}
+	if got := names("Mem"); len(got) != 1 || got[0] != "Memory" {
+		t.Fatalf("Mem: %v", got)
+	}
+	if got := names("s"); got != nil {
+		t.Fatalf("one letter opens nothing: %v", got)
+	}
+	if got := names("o"); got != nil {
+		t.Fatalf("one letter opens nothing: %v", got)
+	}
+	if got := names("draw a spiral"); got != nil {
+		t.Fatalf("an ask is not a part: %v", got)
 	}
 }

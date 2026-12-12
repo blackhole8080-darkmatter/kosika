@@ -22,11 +22,13 @@
 package kosi
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"math"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +36,6 @@ import (
 	"gioui.org/app"
 	"gioui.org/f32"
 	"gioui.org/font"
-	"gioui.org/font/gofont"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -51,7 +52,7 @@ import (
 
 var (
 	white = color.NRGBA{R: 240, G: 238, B: 232, A: 255}
-	amber = color.NRGBA{R: 255, G: 176, B: 59, A: 255}
+	amber = color.NRGBA{R: 255, G: 192, B: 72, A: 255} // Kosi's gold (theme.go)
 	ink   = color.NRGBA{R: 7, G: 7, B: 10, A: 255}
 	green = color.NRGBA{R: 120, G: 214, B: 140, A: 255}
 	red   = color.NRGBA{R: 240, G: 110, B: 96, A: 255}
@@ -127,19 +128,36 @@ type Window struct {
 
 	ed       widget.Editor
 	orbTag   bool
-	parts    [12]widget.Clickable
+	parts    [len(partNames)]widget.Clickable
+	quick    [len(partNames)]widget.Clickable // Ctrl+K: open a part by typing its name
 	toolBtns [8]widget.Clickable
 	closeBtn widget.Clickable
 	teachBtn widget.Clickable
 	taught   string               // what the Brain said after Remember
 	rowBtns  [40]widget.Clickable // a panel row's action (kosi_parts.MOST rows)
+	traceRow [40]widget.Clickable // a panel row's "Trace": opens the run's trace
+
+	trace      *runTrace // the wide run trace, open over everything; read only
+	traceSel   int
+	traceSteps [32]widget.Clickable
+	traceClose widget.Clickable
+	traceWant  string // the run whose trace was asked for last
+	traceList  widget.List
 	actBtns  [4]widget.Clickable  // a panel's own actions
 	yesBtn   widget.Clickable
 	noBtn    widget.Clickable
-	pending  *partAction // the action waiting for your Yes
+	pending  *gateCard    // Studio's card waiting for your Yes
+	queue    []partAction // the actions an ask named, still to ask about, in order
+	queueGo  bool         // the next one may be asked: the last card got a yes
 	acting   bool
 	acted    string // what came of the last action, in words
 	list     widget.List
+	health   health // what the status bar shows, as last checked
+	need     int    // what Kosi's briefing says needs you, as last read
+	thinkArt *svgDrawing // how Kosi is thinking, drawn by Kosika Designs, shown inside the orb
+	artSeq   int         // the newest drawing asked for; an older one never replaces it
+	artShown int
+	briefBtn widget.Clickable
 
 	began       time.Time
 	from, to    int
@@ -165,7 +183,8 @@ type Window struct {
 // New makes a window; Run shows it.
 func New(o Options) *Window {
 	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+	th.Shaper = text.NewShaper(text.WithCollection(fonts()))
+	th.Face = "Figtree"
 	th.Palette.Fg = white
 	th.Palette.Bg = ink
 	th.Palette.ContrastBg = amber
@@ -174,6 +193,7 @@ func New(o Options) *Window {
 	w.ed.SingleLine = true
 	w.ed.Submit = true
 	w.list.Axis = layout.Vertical
+	w.traceList.Axis = layout.Vertical
 	return w
 }
 
@@ -205,8 +225,47 @@ func (w *Window) SetStudio(addr string) error {
 	if needBody {
 		go w.loadBody()
 	}
+	go w.watchHealth(st)
+	go w.watchBriefing(st)
 	w.invalidate()
 	return nil
+}
+
+// watchHealth checks Studio, Ollama and the model router every 20 seconds
+// for the status bar. It only reads; it changes nothing.
+func (w *Window) watchHealth(st *studio) {
+	for {
+		h, _ := st.checkHealth()
+		w.mu.Lock()
+		if w.studio != st {
+			w.mu.Unlock()
+			return
+		}
+		w.health = h
+		w.mu.Unlock()
+		w.invalidate()
+		time.Sleep(20 * time.Second)
+	}
+}
+
+// watchBriefing reads Kosi's briefing (a read-only part) every minute, so
+// the home screen can say how many things need you. Reading it changes
+// nothing; each suggestion in it still asks the gate for a card.
+func (w *Window) watchBriefing(st *studio) {
+	for {
+		p, err := st.part("briefing")
+		w.mu.Lock()
+		if w.studio != st {
+			w.mu.Unlock()
+			return
+		}
+		if err == nil && p.Error == "" {
+			w.need = p.Need
+		}
+		w.mu.Unlock()
+		w.invalidate()
+		time.Sleep(time.Minute)
+	}
 }
 
 // Notify shows a notice card, or takes it away when n is nil.
@@ -368,9 +427,18 @@ func (w *Window) events(gtx layout.Context) {
 			w.ask(strings.TrimSpace(s.Text))
 		}
 	}
+	if w.briefBtn.Clicked(gtx) {
+		w.openPart("briefing", "Briefing")
+		gtx.Execute(key.FocusCmd{Tag: &w.ed})
+	}
 	for i := range w.parts {
 		if w.parts[i].Clicked(gtx) {
 			w.openPart(partNames[i].View, partNames[i].Name)
+			gtx.Execute(key.FocusCmd{Tag: &w.ed})
+		}
+		if w.quick[i].Clicked(gtx) {
+			w.openPart(partNames[i].View, partNames[i].Name)
+			w.ed.SetText("")
 			gtx.Execute(key.FocusCmd{Tag: &w.ed})
 		}
 	}
@@ -398,7 +466,7 @@ func (w *Window) events(gtx layout.Context) {
 	}
 	w.panelActions(gtx)
 	if w.closeBtn.Clicked(gtx) {
-		w.panel, w.loading, w.pending, w.acted = nil, "", nil, ""
+		w.panel, w.loading, w.pending, w.acted, w.queue = nil, "", nil, "", nil
 		gtx.Execute(key.FocusCmd{Tag: &w.ed})
 	}
 	if w.notice != nil {
@@ -411,6 +479,7 @@ func (w *Window) events(gtx layout.Context) {
 	filters := []event.Filter{
 		key.Filter{Name: key.NameF11},
 		key.Filter{Name: key.NameEscape},
+		key.Filter{Name: "K", Required: key.ModShortcut},
 		key.Filter{Name: key.NameUpArrow, Required: key.ModShortcut},
 		key.Filter{Name: key.NameDownArrow, Required: key.ModShortcut},
 		pointer.Filter{Target: &w.orbTag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1000, Max: 1000}},
@@ -431,8 +500,14 @@ func (w *Window) events(gtx layout.Context) {
 			switch e.Name {
 			case key.NameF11:
 				w.toggleFullscreen()
+			case "K":
+				// the ask bar, emptied: type a part's name to open it
+				w.ed.SetText("")
+				gtx.Execute(key.FocusCmd{Tag: &w.ed})
 			case key.NameEscape:
 				switch {
+				case w.trace != nil:
+					w.trace, w.traceWant = nil, ""
 				case w.panel != nil || w.loading != "":
 					w.panel, w.loading = nil, ""
 				case w.dive > 0:
@@ -547,6 +622,9 @@ func (w *Window) ask(q string) {
 	}
 	w.asked, w.ans, w.errLine = q, nil, ""
 	w.livePlan, w.liveSteps, w.stepAt, w.taught = nil, nil, nil, ""
+	w.thinkArt = nil
+	w.artSeq++
+	w.artShown = w.artSeq
 	if w.studio == nil {
 		w.errLine = "Kosi needs Studio to answer, and Studio is not running yet."
 		return
@@ -568,6 +646,7 @@ func (w *Window) ask(q string) {
 				w.liveSteps = append(w.liveSteps, *s)
 				w.stepAt = append(w.stepAt, at)
 			}
+			w.redrawThinking(st, q)
 			w.mu.Unlock()
 			w.invalidate()
 		})
@@ -578,6 +657,11 @@ func (w *Window) ask(q string) {
 		} else {
 			// the steps start showing once Kosi steps back from thinking
 			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+flyIn)
+			w.queue, w.queueGo = a.Actions, len(a.Actions) > 0
+			if d := a.drawing(); d != nil { // the whole thinking, as Designs drew it
+				w.artSeq++
+				w.thinkArt, w.artShown = d, w.artSeq
+			}
 			if w.livePlan == nil {
 				w.planAt = w.ansAt
 			}
@@ -591,6 +675,27 @@ func (w *Window) ask(q string) {
 			case a.Design != nil:
 				w.afterInside = func() { w.panel, w.loading = designPart(a.Design), "" }
 			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// redrawThinking asks Kosika Designs for the figure of the thinking so far
+// (the live plan and steps). Called with w.mu held; the drawing comes later.
+func (w *Window) redrawThinking(st *studio, q string) {
+	w.artSeq++
+	seq := w.artSeq
+	p := w.livePlan
+	steps := append([]step(nil), w.liveSteps...)
+	go func() {
+		d, err := st.thinkArt(q, p, steps, true)
+		if err != nil {
+			return // the plain thoughts round the nucleus still show
+		}
+		w.mu.Lock()
+		if seq > w.artShown {
+			w.thinkArt, w.artShown = d, seq
 		}
 		w.mu.Unlock()
 		w.invalidate()
@@ -612,24 +717,44 @@ func (w *Window) openTool(tool string) {
 func (w *Window) openPart(view, name string) { w.openPartLocked(view, name) }
 
 // panelActions turns clicks in the side panel into Kosi's question first:
-// a click on Keep only asks; Yes does it; Cancel forgets it.
+// a click on Keep asks Studio's gate for a card (nothing runs); Yes sends
+// the card back and Studio runs it once; Cancel tells Studio no.
 func (w *Window) panelActions(gtx layout.Context) {
+	w.traceEvents(gtx)
 	if w.panel != nil {
+		for i := range w.traceRow {
+			if w.traceRow[i].Clicked(gtx) && i < len(w.panel.Items) && w.panel.Items[i].Trace != "" {
+				w.openTrace(w.panel.Items[i].Trace)
+			}
+		}
 		for i := range w.rowBtns {
 			if w.rowBtns[i].Clicked(gtx) && i < len(w.panel.Items) && w.panel.Items[i].Action != nil && !w.acting {
-				a := *w.panel.Items[i].Action
-				w.pending, w.acted = &a, ""
+				w.askFirst(*w.panel.Items[i].Action)
 			}
 		}
 		for i := range w.actBtns {
 			if w.actBtns[i].Clicked(gtx) && i < len(w.panel.Actions) && !w.acting {
-				a := w.panel.Actions[i]
-				w.pending, w.acted = &a, ""
+				w.askFirst(w.panel.Actions[i])
 			}
 		}
 	}
-	if w.noBtn.Clicked(gtx) {
-		w.pending = nil
+	// an ask that named actions: one card at a time, the next only after a yes
+	// (not before the answer's part has opened: opening a part drops its card)
+	if w.queueGo && len(w.queue) > 0 && w.afterInside == nil && w.panel != nil && w.loading == "" && w.pending == nil && !w.acting {
+		next := w.queue[0]
+		w.queue, w.queueGo = w.queue[1:], false
+		w.askFirst(next)
+	}
+	if w.noBtn.Clicked(gtx) && w.pending != nil {
+		c, st := *w.pending, w.studio
+		w.pending, w.acted = nil, c.Label+": not done."
+		if len(w.queue) > 0 {
+			w.acted += fmt.Sprintf(" The %d action(s) after it were not asked.", len(w.queue))
+			w.queue = nil
+		}
+		if st != nil {
+			go st.answer(c, false) // Studio marks the card denied; nothing runs
+		}
 	}
 	if w.yesBtn.Clicked(gtx) && w.pending != nil && w.studio != nil && !w.acting {
 		a, st := *w.pending, w.studio
@@ -639,13 +764,15 @@ func (w *Window) panelActions(gtx layout.Context) {
 		}
 		w.pending, w.acting, w.acted = nil, true, a.Label+": working on it…"
 		go func() {
-			told, err := st.act(a)
+			told, err := st.answer(a, true)
 			w.mu.Lock()
 			w.acting = false
 			if err != nil {
 				w.acted = a.Label + " did not happen: " + err.Error()
+				w.queue = nil // what came after it is not asked
 			} else {
 				w.acted = told
+				w.queueGo = true
 			}
 			if view != "" && w.panel != nil && w.panel.View == view {
 				w.refreshPartLocked(view, name)
@@ -654,6 +781,45 @@ func (w *Window) panelActions(gtx layout.Context) {
 			w.invalidate()
 		}()
 	}
+}
+
+// askFirst asks Studio's gate for the card of one action. Called with w.mu
+// held, from the frame loop; the card arrives later.
+func (w *Window) askFirst(a partAction) {
+	st := w.studio
+	if st == nil {
+		w.acted = a.Label + ": Studio is not connected."
+		return
+	}
+	w.pending, w.acting, w.acted = nil, true, "Kosi asks Studio first…"
+	go func() {
+		card, err := st.propose(a)
+		w.mu.Lock()
+		w.acting = false
+		if err != nil {
+			w.acted = a.Label + " cannot be asked for: " + err.Error()
+			w.queue = nil
+		} else {
+			w.pending, w.acted = card, ""
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// paramsLine writes a card's parameters as one plain line, keys sorted.
+func paramsLine(params map[string]any) string {
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		v, _ := json.Marshal(params[k])
+		parts = append(parts, k+" = "+string(v))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // refreshPartLocked reads a part again in place, keeping it on screen
@@ -744,7 +910,6 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 
 	dp := func(v float64) int { return gtx.Dp(unit.Dp(float32(v))) }
 	size := gtx.Constraints.Max
-	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: size}.Op())
 	W, H := float64(size.X), float64(size.Y)
 
 	// the side panel takes the right of a wide window, the lower half of a narrow one
@@ -757,8 +922,8 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 
 	// Kosi: big and centred alone, smaller and higher while an answer shows
 	f := ease(w.focus)
-	scale := lerp(1, 0.62, f)
-	cy := lerp(0.42, 0.25, f)
+	scale := lerp(0.8, 0.62, f)
+	cy := lerp(0.36, 0.25, f)
 	zoom := lerp(w.zoom, insideZoom, ease(w.peek))
 	w.seenZoom = zoom
 	if zoom > 0 {
@@ -766,6 +931,7 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		scale = lerp(scale, 1, ease(zoom))
 	}
 	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
+	paintBackdrop(gtx, W, H, areaW/2, H*cy, w.think)
 	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
 
 	switch {
@@ -805,18 +971,13 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 			w.drawPanel(gtx, 0, top, size.X, size.Y-top, dp)
 		}
 	}
+	if w.trace != nil {
+		w.drawTrace(gtx, size, dp)
+	}
 	if w.notice != nil {
 		w.drawNotice(gtx, int(areaW), dp)
 	}
-	name := "Kosi"
-	if w.body != nil {
-		if w.shipOn {
-			name += " · ship"
-		} else {
-			name += " · " + w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
-		}
-	}
-	w.label(gtx, name, dp(20), dp(14), int(areaW), 12, fade(white, 0.45), text.Start, 1)
+	w.drawStatus(gtx, int(areaW), dp)
 }
 
 // An ask flies the camera inside Kosi (flyIn seconds at least), shows the
@@ -829,23 +990,41 @@ const (
 
 // drawAsk draws the box, the plan, the steps and what the tools said.
 func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float64) int) {
-	boxW := int(math.Min(float64(dp(640)), areaW-float64(dp(48))))
-	boxH := dp(52)
+	boxW := int(math.Min(float64(dp(660)), areaW-float64(dp(48))))
+	boxH := dp(58)
 	boxX := (int(areaW) - boxW) / 2
-	boxY := int(lerp(H*0.70, H*0.47, ease(w.focus)))
+	boxY := int(lerp(H*0.73, H*0.47, ease(w.focus)))
 	if w.seenZoom > 0.6 {
 		boxY = int(H) - boxH - dp(40)
 	}
 	r := image.Rect(boxX, boxY, boxX+boxW, boxY+boxH)
-	paint.FillShape(gtx.Ops, color.NRGBA{R: 16, G: 16, B: 22, A: 235}, clip.UniformRRect(r, boxH/2).Op(gtx.Ops))
-	edge := mix(fade(white, 0.35), fade(amber, 0.8), w.think)
-	paint.FillShape(gtx.Ops, edge, clip.Stroke{Path: clip.UniformRRect(r, boxH/2).Path(gtx.Ops), Width: float32(dp(1.5))}.Op())
+	// idle: a greeting above the bar, said by the clock
+	if w.ans == nil && !w.asking && w.errLine == "" && w.seenZoom < 0.3 && w.waiting == "" {
+		gy := boxY - dp(92)
+		w.label(gtx, greeting(time.Now()), boxX, gy, boxW, typeDisplay, fade(white, 0.95), text.Middle, 1)
+		if quick := quickParts(w.ed.Text()); len(quick) > 0 {
+			w.drawQuick(gtx, quick, boxX, boxW, boxY-dp(44), dp)
+		} else if w.need > 0 {
+			line := fmt.Sprintf("%d things need you", w.need)
+			if w.need == 1 {
+				line = "1 thing needs you"
+			}
+			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, line, "Briefing  \u2192", dp)
+		} else {
+			w.label(gtx, "Ask me anything, or open a part below.  Ctrl+K", boxX, gy+dp(46), boxW, typeBody, muted, text.Middle, 1)
+		}
+	}
+	glow(gtx, r, boxH/2, 0.12+1.6*w.think)
+	glass(gtx, r, boxH/2, 0.2+0.6*w.think)
+	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(7)), fade(gold, 0.16+0.2*w.think))
+	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(3.6)), gold)
+	w.label(gtx, "Enter \u21b5", boxX+boxW-dp(90), boxY+(boxH-dp(16))/2, dp(70), typeSmall, fade(white, 0.32), text.End, 1)
 	{
 		pad := dp(22)
-		off := op.Offset(image.Pt(boxX+pad, boxY+(boxH-dp(22))/2)).Push(gtx.Ops)
+		off := op.Offset(image.Pt(boxX+dp(46), boxY+(boxH-dp(22))/2)).Push(gtx.Ops)
 		g := gtx
-		g.Constraints = layout.Exact(image.Pt(boxW-2*pad, dp(22)))
-		ed := material.Editor(w.th, &w.ed, "Ask Kosi anything, or open a part below")
+		g.Constraints = layout.Exact(image.Pt(boxW-dp(46)-pad-dp(80), dp(22)))
+		ed := material.Editor(w.th, &w.ed, "Ask Kosi…")
 		ed.TextSize = unit.Sp(17)
 		ed.Color = white
 		ed.HintColor = fade(white, 0.42)
@@ -869,7 +1048,16 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 		}
 		w.label(gtx, w.errLine, x, y, boxW, 13, red, text.Start, 3)
 	case w.ans != nil:
-		w.drawPlan(gtx, t, x, y, boxW, int(H)-dp(78), dp)
+		// the answer sits on its own glass card, so the stars never run
+		// through its words
+		pad := dp(16)
+		rec := op.Record(gtx.Ops)
+		end := w.drawPlan(gtx, t, x+pad, y+pad, boxW-2*pad, int(H)-dp(78)-pad, dp)
+		call := rec.Stop()
+		card := image.Rect(x, y, x+boxW, end+pad-dp(4))
+		paint.FillShape(gtx.Ops, color.NRGBA{R: 12, G: 11, B: 10, A: 226}, clip.UniformRRect(card, dp(16)).Op(gtx.Ops))
+		paint.FillShape(gtx.Ops, fade(gold, 0.18), clip.Stroke{Path: clip.UniformRRect(card, dp(16)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+		call.Add(gtx.Ops)
 	}
 
 	// the parts Kosi can open, along the bottom
@@ -878,8 +1066,39 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	}
 }
 
+// quickParts lists the parts whose name holds what is typed (two letters
+// at least), at most three, so a part opens without leaving the ask bar.
+func quickParts(typed string) []int {
+	t := strings.ToLower(strings.TrimSpace(typed))
+	if len(t) < 2 {
+		return nil
+	}
+	var found []int
+	for i, p := range partNames {
+		if strings.Contains(strings.ToLower(p.Name), t) || strings.HasPrefix(p.View, t) {
+			found = append(found, i)
+			if len(found) == 3 {
+				break
+			}
+		}
+	}
+	return found
+}
+
+// drawQuick shows the parts that match what is typed, as chips to open.
+func (w *Window) drawQuick(gtx layout.Context, found []int, x, width, y int, dp func(float64) int) {
+	total := 0
+	for _, i := range found { // the same width chip() gives each one
+		total += dp(30) + int(float64(len("Open "+partNames[i].Name))*7.2*float64(dp(1))) + dp(8)
+	}
+	cx := x + (width-total+dp(8))/2
+	for _, i := range found {
+		cx += w.chip(gtx, &w.quick[i], cx, y, "Open "+partNames[i].Name, gold, true, dp) + dp(8)
+	}
+}
+
 // drawPlan shows how Kosi planned and then did the ask.
-func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) {
+func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) int {
 	a := w.ans
 	w.label(gtx, "“"+w.asked+"”", x, y, width, 13, fade(white, 0.5), text.Start, 1)
 	y += dp(24)
@@ -888,7 +1107,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			w.label(gtx, l, x, y, width, 13, red, text.Start, 2)
 			y += dp(20)
 		}
-		return
+		return y
 	}
 	p := a.Plan
 	// 1. the plan: which tools, and is each connected
@@ -958,6 +1177,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			y += dp(22)
 		}
 	}
+	return y
 }
 
 // chip draws a tool: its colour, a filled dot when connected, a hollow one
@@ -992,14 +1212,57 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 	return width
 }
 
+// nudge is one quiet line under the greeting: an amber dot (something needs
+// you), the words in white and where it leads, muted. No box; a hairline
+// shows only under the pointer.
+func (w *Window) nudge(gtx layout.Context, btn *widget.Clickable, x, y, width int, said, to string, dp func(float64) int) {
+	sw := int(float64(len(said)) * 6.7 * float64(dp(1)))
+	tw := int(float64(len(to)) * 6.2 * float64(dp(1)))
+	total := dp(16) + sw + dp(14) + tw
+	x0 := x + (width-total)/2
+	h := dp(26)
+	off := op.Offset(image.Pt(x0-dp(10), y)).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(total+dp(20), h))
+	btn.Layout(g, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(total+dp(20), h)} })
+	off.Pop()
+	if btn.Hovered() {
+		r := image.Rect(x0-dp(10), y, x0+total+dp(10), y+h)
+		paint.FillShape(gtx.Ops, fade(white, 0.18), clip.Stroke{Path: clip.UniformRRect(r, h/2).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	}
+	dot(gtx.Ops, float64(x0+dp(4)), float64(y+h/2), float64(dp(7)), fade(amber, 0.18))
+	dot(gtx.Ops, float64(x0+dp(4)), float64(y+h/2), float64(dp(3.2)), amber)
+	w.label(gtx, said, x0+dp(16), y+dp(4), sw+dp(4), 13, fade(white, 0.9), text.Start, 1)
+	w.label(gtx, to, x0+dp(16)+sw+dp(14), y+dp(5), tw+dp(4), 12, muted, text.Start, 1)
+}
+
 // drawParts is the row of Studio's parts Kosi can open.
 func (w *Window) drawParts(gtx layout.Context, areaW, H float64, dp func(float64) int) {
 	h := dp(24)
 	widths := make([]int, len(partNames))
 	for i, p := range partNames {
-		widths[i] = dp(22) + int(float64(len(p.Name))*6.6*float64(dp(1)))
+		widths[i] = dp(24) + int(float64(len(p.Name))*7.0*float64(dp(1)))
 	}
-	lines := partLines(widths, dp(6), int(areaW)-dp(24))
+	lines := partLines(widths, dp(6), int(areaW)-dp(48))
+	// the dock: one frosted bar behind the parts
+	{
+		most := 0
+		for _, line := range lines {
+			total := 0
+			for _, i := range line {
+				total += widths[i] + dp(6)
+			}
+			most = max(most, total)
+		}
+		// no box: one hairline above the parts, fading out at both ends
+		top := int(H) - dp(44) - (len(lines)-1)*(h+dp(8)) - dp(10)
+		half := most / 2
+		for k := 0; k < 24; k++ {
+			a := 0.10 * math.Sin(math.Pi*(float64(k)+0.5)/24)
+			x0 := int(areaW)/2 - half + k*most/24
+			paint.FillShape(gtx.Ops, fade(white, a), clip.Rect{Min: image.Pt(x0, top), Max: image.Pt(x0+most/24+1, top+1)}.Op())
+		}
+	}
 	for li, line := range lines {
 		y := int(H) - dp(44) - (len(lines)-1-li)*(h+dp(8))
 		total := 0
@@ -1016,13 +1279,17 @@ func (w *Window) drawParts(gtx layout.Context, areaW, H float64, dp func(float64
 			w.parts[i].Layout(g, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(widths[i], h)} })
 			off.Pop()
 			open := w.panel != nil && w.panel.View == p.View
-			a := 0.3
-			if w.parts[i].Hovered() || open {
-				a = 0.75
+			tc := fade(white, 0.62)
+			switch {
+			case open:
+				paint.FillShape(gtx.Ops, fade(gold, 0.16), clip.UniformRRect(r, h/2).Op(gtx.Ops))
+				paint.FillShape(gtx.Ops, fade(gold, 0.55), clip.Stroke{Path: clip.UniformRRect(r, h/2).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+				tc = goldPale
+			case w.parts[i].Hovered():
+				paint.FillShape(gtx.Ops, fade(white, 0.07), clip.UniformRRect(r, h/2).Op(gtx.Ops))
+				tc = white
 			}
-			paint.FillShape(gtx.Ops, fade(white, a*0.15), clip.UniformRRect(r, h/2).Op(gtx.Ops))
-			paint.FillShape(gtx.Ops, fade(white, a), clip.Stroke{Path: clip.UniformRRect(r, h/2).Path(gtx.Ops), Width: float32(dp(1))}.Op())
-			w.label(gtx, p.Name, x, y+dp(4), widths[i], 11, fade(white, 0.4+a*0.6), text.Middle, 1)
+			w.label(gtx, p.Name, x, y+dp(4), widths[i], 11, tc, text.Middle, 1)
 			x += widths[i] + dp(6)
 		}
 	}
@@ -1065,8 +1332,11 @@ func partLines(widths []int, gap, room int) [][]int {
 func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(float64) int) {
 	a := ease(w.panelOpen)
 	r := image.Rect(x, y, x+width, y+height)
-	paint.FillShape(gtx.Ops, color.NRGBA{R: 13, G: 13, B: 18, A: uint8(250 * a)}, clip.Rect(r).Op())
-	paint.FillShape(gtx.Ops, fade(white, 0.12*a), clip.Rect(image.Rect(x, y, x+dp(1), y+height)).Op())
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 13, G: 12, B: 11, A: uint8(250 * a)}, clip.Rect(r).Op())
+	for i := 0; i < 6; i++ { // a golden hairline that fades down the edge
+		seg := image.Rect(x, y+height*i/6, x+dp(1), y+height*(i+1)/6)
+		paint.FillShape(gtx.Ops, fade(gold, a*(0.45-0.06*float64(i))), clip.Rect(seg).Op())
+	}
 	pad := dp(24)
 	cy := y + dp(20)
 	name, told := w.loading, "Kosi is reading it…"
@@ -1074,7 +1344,7 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 	if w.panel != nil {
 		name, told, items = w.panel.Name, w.panel.Told, w.panel.Items
 	}
-	w.label(gtx, "KOSI OPENED", x+pad, cy, width-2*pad, 10, fade(amber, a), text.Start, 1)
+	w.label(gtx, "K O S I   O P E N E D", x+pad, cy, width-2*pad, typeLabel, fade(gold, a), text.Start, 1)
 	// the close button
 	{
 		bs := dp(28)
@@ -1095,14 +1365,16 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 		off.Pop()
 	}
 	cy += dp(18)
-	w.label(gtx, name, x+pad, cy, width-2*pad, 22, fade(white, a), text.Start, 1)
-	cy += dp(36)
-	tc := fade(white, 0.65*a)
+	w.label(gtx, name, x+pad, cy, width-2*pad, typeTitle+4, fade(white, a), text.Start, 1)
+	cy += dp(40)
+	tc := fade(white, 0.62*a)
 	if w.panel != nil && w.panel.Error != "" {
 		tc = fade(red, a)
 	}
 	w.label(gtx, told, x+pad, cy, width-2*pad, 13, tc, text.Start, 3)
-	cy += dp(58)
+	cy += dp(46)
+	paint.FillShape(gtx.Ops, fade(gold, 0.16*a), clip.Rect(image.Rect(x+pad, cy, x+width-pad, cy+dp(1))).Op())
+	cy += dp(14)
 	if w.panel != nil && len(w.panel.Actions) > 0 {
 		ax := x + pad
 		for i, act := range w.panel.Actions {
@@ -1133,13 +1405,21 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 		if side > dp(40) {
 			bg := image.Rect(x+pad, cy, x+pad+side, cy+side)
 			paint.FillShape(gtx.Ops, color.NRGBA{R: 5, G: 5, B: 7, A: 255}, clip.UniformRRect(bg, dp(10)).Op(gtx.Ops))
-			w.panel.drawing.paint(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA) {
-				w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, text.Start, 1)
+			w.panel.drawing.paint(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA, al text.Alignment) {
+				w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, al, 1)
 			}, x+pad, cy, side)
 		}
 		return
 	}
 	if len(items) == 0 {
+		// an empty part says what it will hold and how to fill it
+		if w.panel != nil && w.panel.Empty != "" {
+			card := image.Rect(x+pad, cy, x+width-pad, cy+dp(96))
+			paint.FillShape(gtx.Ops, fade(gold, 0.04*a), clip.UniformRRect(card, dp(12)).Op(gtx.Ops))
+			paint.FillShape(gtx.Ops, fade(gold, 0.22*a), clip.Stroke{Path: clip.UniformRRect(card, dp(12)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+			w.label(gtx, "NOTHING HERE YET", x+pad+dp(16), cy+dp(14), width-2*pad-dp(32), typeLabel, fade(gold, a), text.Start, 1)
+			w.label(gtx, w.panel.Empty, x+pad+dp(16), cy+dp(34), width-2*pad-dp(32), 13, fade(white, 0.78*a), text.Start, 3)
+		}
 		return
 	}
 	// the rows, scrolling
@@ -1150,48 +1430,103 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 	list.AnchorStrategy = material.Overlay
 	list.Layout(g, len(items), func(gtx layout.Context, i int) layout.Dimensions {
 		it := items[i]
-		return layout.Inset{Bottom: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					sz := gtx.Dp(14)
-					c := stateColour(it.State)
-					if c.A > 0 {
-						dot(gtx.Ops, float64(sz)/2-2, float64(gtx.Dp(8)), float64(gtx.Dp(3.5)), c)
-					}
-					return layout.Dimensions{Size: image.Pt(sz, sz)}
-				}),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							l := material.Label(w.th, unit.Sp(14), it.Title)
-							l.Color = fade(white, a)
-							l.Font.Weight = font.Medium
-							l.MaxLines = 2
-							return l.Layout(gtx)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if it.Detail == "" {
-								return layout.Dimensions{}
-							}
-							l := material.Label(w.th, unit.Sp(12), it.Detail)
-							l.Color = fade(white, 0.55*a)
-							l.MaxLines = 3
-							return l.Layout(gtx)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if it.Action == nil || i >= len(w.rowBtns) {
-								return layout.Dimensions{}
-							}
-							return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return w.smallButton(gtx, &w.rowBtns[i], it.Action.Label, green, a)
-							})
-						}),
-					)
-				}),
-			)
+		return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return w.card(gtx, a, func(gtx layout.Context) layout.Dimensions {
+				return w.rowBody(gtx, it, i, a)
+			})
 		})
 	})
 	off.Pop()
+}
+
+// card is a row of a panel: a faint warm tile with a fine edge.
+func (w *Window) card(gtx layout.Context, a float64, body layout.Widget) layout.Dimensions {
+	m := layout.Inset{Top: unit.Dp(11), Bottom: unit.Dp(11), Left: unit.Dp(12), Right: unit.Dp(12)}
+	return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		r := image.Rectangle{Max: gtx.Constraints.Min}
+		paint.FillShape(gtx.Ops, fade(cardFill, a), clip.UniformRRect(r, gtx.Dp(12)).Op(gtx.Ops))
+		paint.FillShape(gtx.Ops, fade(white, 0.06*a), clip.Stroke{Path: clip.UniformRRect(r, gtx.Dp(12)).Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+		return layout.Dimensions{Size: gtx.Constraints.Min}
+	}, func(gtx layout.Context) layout.Dimensions { return m.Layout(gtx, body) })
+}
+
+// rowBody is what a panel row says: its state, title, detail and action.
+func (w *Window) rowBody(gtx layout.Context, it partRow, i int, a float64) layout.Dimensions {
+	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			sz := gtx.Dp(14)
+			c := stateColour(it.State)
+			if c.A > 0 {
+				dot(gtx.Ops, float64(sz)/2-2, float64(gtx.Dp(8)), float64(gtx.Dp(3.5)), c)
+			}
+			return layout.Dimensions{Size: image.Pt(sz, sz)}
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					l := material.Label(w.th, unit.Sp(14), it.Title)
+					l.Color = fade(white, a)
+					l.Font.Weight = font.Medium
+					l.MaxLines = 2
+					return l.Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if it.Detail == "" {
+						return layout.Dimensions{}
+					}
+					l := material.Label(w.th, unit.Sp(12), it.Detail)
+					l.Color = fade(white, 0.55*a)
+					l.MaxLines = 3
+					return l.Layout(gtx)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if (it.Action == nil && it.Trace == "") || i >= len(w.rowBtns) {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if it.Action == nil {
+									return layout.Dimensions{}
+								}
+								return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return w.smallButton(gtx, &w.rowBtns[i], it.Action.Label, gold, a)
+								})
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if it.Trace == "" {
+									return layout.Dimensions{}
+								}
+								return w.smallButton(gtx, &w.traceRow[i], "Trace", muted, a)
+							}),
+						)
+					})
+				}),
+			)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return w.statePill(gtx, it.State, a)
+		}),
+	)
+}
+
+// statePill names a row's state in a small coloured pill on the right.
+func (w *Window) statePill(gtx layout.Context, state string, a float64) layout.Dimensions {
+	c := stateColour(state)
+	if c.A == 0 || state == "" {
+		return layout.Dimensions{}
+	}
+	gtx.Constraints.Min = image.Point{}
+	l := material.Label(w.th, unit.Sp(10.5), state)
+	l.Color = fade(c, a)
+	l.MaxLines = 1
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(3), Left: unit.Dp(9), Right: unit.Dp(9)}.Layout(gtx, l.Layout)
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	paint.FillShape(gtx.Ops, fade(c, 0.12*a), clip.UniformRRect(r, dims.Size.Y/2).Op(gtx.Ops))
+	call.Add(gtx.Ops)
+	return dims
 }
 
 // smallButton is a small outlined button laid out in a list row.
@@ -1222,13 +1557,21 @@ func (w *Window) smallButton(gtx layout.Context, btn *widget.Clickable, name str
 // or Cancel. It sits at the panel's foot; it returns the top it used.
 func (w *Window) drawConfirm(gtx layout.Context, x, foot, width int, dp func(float64) int) int {
 	p := w.pending
-	h := dp(118)
+	h := dp(164)
 	top := foot - h
 	r := image.Rect(x, top, x+width, foot)
-	paint.FillShape(gtx.Ops, color.NRGBA{R: 26, G: 22, B: 14, A: 255}, clip.UniformRRect(r, dp(10)).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, fade(amber, 0.7), clip.Stroke{Path: clip.UniformRRect(r, dp(10)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
-	w.label(gtx, "KOSI ASKS FIRST: "+strings.ToUpper(p.Label), x+dp(14), top+dp(10), width-dp(28), 10, amber, text.Start, 1)
+	glow(gtx, r, dp(14), 0.6)
+	glass(gtx, r, dp(14), 0.2)
+	// amber means "waiting for your yes": the one card with colour
+	paint.FillShape(gtx.Ops, fade(amber, 0.7), clip.Stroke{Path: clip.UniformRRect(r, dp(14)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	w.label(gtx, "K O S I   A S K S   F I R S T  ·  "+strings.ToUpper(p.Label), x+dp(14), top+dp(10), width-dp(28), typeLabel, amber, text.Start, 1)
 	w.label(gtx, p.Ask, x+dp(14), top+dp(28), width-dp(28), 12, fade(white, 0.85), text.Start, 3)
+	where := "stays on this computer"
+	if len(p.Touches) > 0 {
+		where = "reaches " + strings.Join(p.Touches, ", ")
+	}
+	w.label(gtx, p.Action+"  ·  "+paramsLine(p.Params), x+dp(14), top+dp(84), width-dp(28), 11, amber, text.Start, 2)
+	w.label(gtx, where+"  ·  runs once  ·  waits "+fmt.Sprint((p.ExpiresIn+59)/60)+" min", x+dp(14), top+dp(106), width-dp(28), 10, fade(white, 0.5), text.Start, 1)
 	by := foot - dp(36)
 	bx := x + dp(14)
 	bx += w.chip(gtx, &w.yesBtn, bx, by, "Yes, "+strings.ToLower(p.Label), green, true, dp) + dp(8)
@@ -1304,12 +1647,12 @@ func (w *Window) spinner(gtx layout.Context, x, y, t float64) {
 
 // paintFrame draws Kosi: glow, far walls, nucleus, near walls, sparks.
 func paintFrame(ops *op.Ops, f frame, think float64) {
-	glow := mix(white, amber, think)
+	glow := mix(goldPale, amber, think)
 	if f.Inside < 1 {
 		for i := 8; i >= 1; i-- {
 			r := f.Radius * (1 + float64(i)*0.035)
 			c := glow
-			c.A = uint8((1 + 3*think) * (1 - f.Inside))
+			c.A = uint8((1.2 + 5.8*think) * (1 - f.Inside))
 			dot(ops, f.Center.X, f.Center.Y, r, c)
 		}
 	}
@@ -1328,8 +1671,8 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 				fill(ops, fc.Pts, a)
 			}
 		}
-		c := mix(white, amber, fc.Fire*in)
-		c.A = uint8((28 + 50*in) * fc.Fade)
+		c := mix(goldPale, amber, fc.Fire*in)
+		c.A = uint8((24 + 50*in) * fc.Fade)
 		stroke(ops, fc.Pts, 1, c)
 	}
 	if in > 0 {
@@ -1341,25 +1684,25 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 		}
 	}
 	for _, l := range f.Nucleus {
-		c := mix(color.NRGBA{R: 240, G: 238, B: 232, A: 70}, color.NRGBA{R: 255, G: 176, B: 59, A: 170}, think)
+		c := mix(color.NRGBA{R: 236, G: 238, B: 245, A: 80}, color.NRGBA{R: 255, G: 192, B: 72, A: 190}, think)
 		segment(ops, l.A, l.B, 1.2, c)
 	}
 	for _, fc := range f.Faces {
 		if !fc.Front {
 			continue
 		}
-		body := color.NRGBA{R: uint8(10 + 26*fc.Shade), G: uint8(10 + 26*fc.Shade), B: uint8(13 + 28*fc.Shade), A: uint8(225 * fc.Fade)}
+		body := color.NRGBA{R: uint8(9 + 22*fc.Shade), G: uint8(9 + 22*fc.Shade), B: uint8(11 + 26*fc.Shade), A: uint8(232 * fc.Fade)}
 		fill(ops, fc.Pts, body)
 		if fc.Fire > 0.02 {
-			a := amber
-			a.A = uint8(math.Min(255, 200*fc.Fire*fc.Fade))
+			a := mix(color.NRGBA{R: 236, G: 238, B: 245, A: 255}, amber, think) // white at rest, amber in thought
+			a.A = uint8(math.Min(255, (60+140*think)*fc.Fire*fc.Fade))
 			fill(ops, fc.Pts, a)
 		}
-		line := mix(white, amber, fc.Fire)
-		line.A = uint8((90 + 150*fc.Shade) * fc.Fade)
+		line := mix(goldPale, amber, fc.Fire*think)
+		line.A = uint8((80 + 160*fc.Shade) * fc.Fade)
 		stroke(ops, fc.Pts, 1.3, line)
-		node := white
-		node.A = uint8(120 * fc.Shade * fc.Fade)
+		node := goldPale
+		node.A = uint8(140 * fc.Shade * fc.Fade)
 		dot(ops, fc.Node.X, fc.Node.Y, 1.4, node)
 	}
 }
@@ -1415,22 +1758,22 @@ func dot(ops *op.Ops, x, y, r float64, c color.NRGBA) {
 // paintSky draws the universe behind Kosi: the web's threads, the galaxies,
 // then the stars, which streak when Kosi flies.
 func paintSky(ops *op.Ops, s skyFrame, think float64) {
-	web := color.NRGBA{R: 120, G: 110, B: 220}
+	web := color.NRGBA{R: 150, G: 156, B: 176} // the cosmic web, cool and faint behind Kosi
 	for _, n := range s.Nodes {
 		for i := 3; i >= 1; i-- {
 			c := web
-			c.A = uint8(2 + 2*n.Bright)
+			c.A = uint8(1 + 1*n.Bright)
 			dot(ops, n.P.X, n.P.Y, n.R*float64(i)/3, c)
 		}
 	}
 	for _, t := range s.Web {
 		c := web
-		c.A = uint8(12 + 30*t.Bright)
+		c.A = uint8(3 + 9*t.Bright)
 		strokeOpen(ops, t.Pts, 0.8, c)
-		c.A = uint8(3 + 6*t.Bright)
+		c.A = uint8(1 + 2*t.Bright)
 		strokeOpen(ops, t.Pts, 6, c)
 	}
-	gal := color.NRGBA{R: 214, G: 204, B: 255}
+	gal := color.NRGBA{R: 226, G: 230, B: 242}
 	for _, g := range s.Galaxies {
 		c := gal
 		c.A = uint8(math.Min(255, 60+190*g.Bright))
@@ -1443,7 +1786,7 @@ func paintSky(ops *op.Ops, s skyFrame, think float64) {
 		}
 		dot(ops, g.P.X, g.P.Y, math.Max(1, g.R), c)
 	}
-	warm := mix(amber, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)
+	warm := color.NRGBA{R: 196, G: 208, B: 240, A: 255} // a cool tint for some stars
 	for _, st := range s.Stars {
 		c := mix(white, warm, st.Warm)
 		c.A = uint8(math.Min(255, 255*st.Bright))
@@ -1529,9 +1872,26 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 	}
 	top := math.Max(float64(dp(36)), cy-ring-float64(dp(130)))
 	if w.asked != "" {
+		plate(gtx, image.Rect(int(cx)-dp(300), int(top)-dp(6), int(cx)+dp(300), int(top)+dp(48)), in)
 		w.label(gtx, "“"+w.asked+"”", int(cx)-dp(300), int(top), dp(600), 16, fade(white, 0.9*in), text.Middle, 1)
 	}
 	p, steps := w.planNow(), w.stepsNow()
+	if d := w.thinkArt; d != nil {
+		// Kosika Designs drew the thinking round an empty middle: the
+		// nucleus shows through it
+		boxW := math.Min(float64(gtx.Constraints.Max.X)-float64(dp(40)), float64(dp(860)))
+		boxH := float64(gtx.Constraints.Max.Y) - (top + float64(dp(62))) - float64(dp(150))
+		k := math.Min(boxW/float64(d.box[2]), boxH/float64(d.box[3]))
+		dw, dh := float64(d.box[2])*k, float64(d.box[3])*k
+		y0 := math.Max(top+float64(dp(60)), cy-dh/2)
+		op := paint.PushOpacity(gtx.Ops, float32(in))
+		d.paintIn(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA, al text.Alignment) {
+			w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, al, 1)
+		}, int(cx-dw/2), int(y0), int(dw), int(dh))
+		op.Pop()
+		w.label(gtx, "drawn by Kosika Designs", int(cx)-dp(200), int(y0+dh)+dp(6), dp(400), 10, fade(white, 0.4*in), text.Middle, 1)
+		return
+	}
 	if p == nil && len(steps) == 0 {
 		if w.errLine != "" {
 			w.label(gtx, w.errLine, int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(red, in), text.Middle, 3)
@@ -1663,6 +2023,13 @@ func (w *Window) thought(gtx layout.Context, cx, cy, core, ring, ang float64, ti
 			y = int(to.Y) + dp(10)
 		}
 	}
-	w.label(gtx, detail, x, y-dp(15), labelW, 11, fade(c, 0.85*a), align, 1)
+	plate(gtx, image.Rect(x-dp(8), y-dp(19), x+labelW+dp(8), y+dp(38)), a)
+	w.label(gtx, detail, x, y-dp(15), labelW, 11, fade(c, 0.95*a), align, 1)
 	w.label(gtx, title, x, y, labelW, 13, fade(white, a), align, 2)
+}
+
+// plate is a dark rounded backing, so words stay readable on Kosi's lit
+// inner wall.
+func plate(gtx layout.Context, r image.Rectangle, a float64) {
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 10, G: 9, B: 8, A: uint8(190 * a)}, clip.UniformRRect(r, gtx.Dp(10)).Op(gtx.Ops))
 }

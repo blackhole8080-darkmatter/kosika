@@ -220,6 +220,15 @@ class KosiWasmBuildTests(unittest.TestCase):
 
 
 class KosiServerTests(ServerTests):
+    def setUp(self) -> None:
+        # Asks are kept on the Brain's timeline: keep it in a folder of its own.
+        brain = tempfile.TemporaryDirectory()
+        self.addCleanup(brain.cleanup)
+        patcher = mock.patch.dict(os.environ, {"KOSIKA_BRAIN_MEMORY": brain.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        super().setUp()
+
     def test_kosi_is_home_and_studio_is_one_step_away(self) -> None:
         status, page = self.ask("/?token=" + self.studio.token, token=None)
         self.assertEqual(status, 200)
@@ -247,8 +256,9 @@ class KosiServerTests(ServerTests):
         kinds = [next(iter(e)) for e in events]
         self.assertEqual(kinds[-1], "answer")
         self.assertIn("plan", kinds)
-        # the planning step, then the plan, then the tools' own steps
-        self.assertEqual(kinds[:3], ["step", "plan", "step"])
+        # the Brain's recall, the planning step, then the plan, then the tools' own steps
+        self.assertEqual(kinds[:4], ["step", "step", "plan", "step"])
+        self.assertTrue(events[0]["step"]["label"].startswith("brain_core.kos: the Brain recalled"))
         told = [e["step"] for e in events if "step" in e]
         self.assertEqual(told, events[-1]["answer"]["steps"])
         self.assertEqual(self.ask("/api/kosi/ask/live", token="wrong", body={"text": "hi"})[0], 403)

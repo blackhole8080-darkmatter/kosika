@@ -59,6 +59,7 @@ from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
 from . import kosi_door
+from . import kosi_memory
 from .identity import program_identity
 from .lessons import Lessons
 from .lexer import lex
@@ -108,6 +109,15 @@ _SKIPPED = {"_trash", "archive", "node_modules", "__pycache__", "runs"}
 
 ModelBinder = Callable[[Program], Mapping[str, ModelProvider]]
 
+
+
+# Studio's old routes that started coders or kept their changes. Each now
+# runs only through Kosi's approval gate (kosika/kosi_gate.py): POST
+# /api/kosi/propose shows the exact action, POST /api/kosi/answer runs it
+# once on your yes.
+GATED_ROUTES = frozenset({"/api/coders/start", "/api/coders/keep", "/api/coders/keep-all"})
+GATED_SAID = ("Kosi asks first: Start, Keep and Keep all run only after you say yes on Kosi's card, "
+              "in the Kosi window (or POST /api/kosi/propose, then /api/kosi/answer).")
 
 class AppError(ValueError):
     """A request the app cannot serve, with a message fit to show."""
@@ -819,6 +829,19 @@ class App:
         self._jobs: dict[str, Job] = {}
         self._jobs_lock = threading.Lock()
         self.approved_by = approved_by
+        self._kosi_gate: Any = None
+        self._kosi_gate_lock = threading.Lock()
+
+    def kosi_gate(self) -> Any:
+        """Kosi's approval gate (kosi_gate.py): one per running Studio, so a
+        restart forgets every waiting yes."""
+
+        with self._kosi_gate_lock:
+            if self._kosi_gate is None:
+                from .kosi_gate import Gate, studio_actions
+
+                self._kosi_gate = Gate(studio_actions(self))
+            return self._kosi_gate
 
     def _purpose(self, card: dict[str, Any]) -> str:
         """What an agent is for: the first paragraph of the comment at the
@@ -2343,11 +2366,13 @@ class App:
         return morning.plan()
 
     def approve_morning(self, body: dict[str, Any]) -> dict[str, Any]:
-        """"Looks good" on the day's plan."""
+        """"Looks good" on the day's plan. When the plan starts the swarm,
+        that start is a card for Kosi's gate, not a start: it runs only on
+        your yes to that card."""
 
         from . import morning
 
-        return morning.approve(body)
+        return morning.approve(body, start=lambda size: self.kosi_gate().propose("coders.start", {"size": size}))
 
     def coders(self) -> dict[str, Any]:
         """The coder swarm: the latest day's runs, who is on what and how
@@ -2374,7 +2399,8 @@ class App:
         return coders.status()
 
     def start_coders(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Start a swarm of 1 to 4 coders on the open requests."""
+        """Start a swarm of 1 to 4 coders on the open requests. Only Kosi's
+        gate calls this, after your yes (tests/test_kosi_gate.py checks)."""
 
         from . import coders
 
@@ -2399,7 +2425,8 @@ class App:
 
     def keep_coder_run(self, body: dict[str, Any]) -> dict[str, Any]:
         """Keep a run that passed: its own branch, pushed, and a pull request
-        into studio for review. Nothing is merged."""
+        into studio for review. Nothing is merged. Only Kosi's gate calls
+        this, after your yes."""
 
         from . import coders
 
@@ -2415,7 +2442,8 @@ class App:
 
     def keep_all_coder_runs(self, body: dict[str, Any]) -> dict[str, Any]:
         """Keep every run that passed and waits: one branch, one pull request
-        into studio for review. Nothing is merged."""
+        into studio for review. Nothing is merged. Only Kosi's gate calls
+        this, after your yes."""
 
         from . import coders
 
@@ -2597,7 +2625,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
-                    self._json(200, kosi_door.ask(text, runs=app.kosi_runs, think=kosi_door.thinker(app)))
+                    self._json(200, kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, think=kosi_door.thinker(app)))
                 elif method == "POST" and url.path == "/api/kosi/ask/live":
                     # The same ask, told as it happens: one JSON object per
                     # line, {"plan": ...} once Kosi has planned, {"step": ...}
@@ -2618,7 +2646,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self.wfile.flush()
 
                     try:
-                        tell({"answer": kosi_door.ask(text, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app))})
+                        tell({"answer": kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app))})
                     except (BrokenPipeError, ConnectionResetError):
                         pass  # the window went away; the ask still ran
                     except Exception as exc:  # the headers are sent: say it in the stream
@@ -2626,18 +2654,57 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                             tell({"error": str(exc)[-400:]})
                         except OSError:
                             pass
+                elif method == "POST" and url.path == "/api/kosi/think-art":
+                    # How Kosi is thinking right now, drawn by Kosika Designs:
+                    # the window sends the plan and the steps it was told so
+                    # far, and paints the figure inside the orb. Reads nothing.
+                    body = self._body()
+                    text = body.get("text")
+                    if not isinstance(text, str):
+                        raise AppError("Send the ask as text")
+                    sofar = {"plan": body.get("plan") if isinstance(body.get("plan"), dict) else {},
+                             "steps": body.get("steps") if isinstance(body.get("steps"), list) else [],
+                             "actions": body.get("actions") if isinstance(body.get("actions"), list) else [],
+                             "error": body.get("error") or ""}
+                    self._json(200, kosi_door.think_art(text[:500], sofar, thinking=bool(body.get("thinking")), form=str(body.get("form") or "ring")))
                 elif method == "POST" and url.path == "/api/kosi/teach":
                     body = self._body()
                     text, tool = body.get("text"), body.get("tool")
                     if not isinstance(text, str) or not isinstance(tool, str) or not text.strip():
                         raise AppError("Send the ask and the tool it belongs to as text")
                     self._json(200, kosi_door.teach(text, tool))
+                elif method == "POST" and url.path == "/api/kosi/propose":
+                    # Kosi asks first: an allowlisted action is frozen with its
+                    # parameters and comes back as a card. Nothing runs here.
+                    from .kosi_gate import GateError
+
+                    body = self._body()
+                    try:
+                        self._json(200, app.kosi_gate().propose(body.get("action"), body.get("params")))
+                    except GateError as exc:
+                        raise AppError(str(exc), 422) from exc
+                elif method == "POST" and url.path == "/api/kosi/answer":
+                    # Your answer to a card. The gate checks it against the
+                    # frozen card and runs the action at most once.
+                    from .kosi_gate import GateError
+
+                    body = self._body()
+                    try:
+                        self._json(200, app.kosi_gate().answer(body.get("id"), body.get("yes"), body.get("action"), body.get("params")))
+                    except GateError as exc:
+                        raise AppError(str(exc), 409) from exc
                 elif method == "GET" and url.path == "/api/kosi/part":
                     # One part of Studio (Coders, Agents, Models...) as Kosi
                     # shows it in its own window: the old pages are not opened.
                     from . import kosi_parts
 
                     self._json(200, kosi_parts.part(app, (query.get("view") or [""])[0]))
+                elif method == "GET" and url.path == "/api/kosi/trace":
+                    # One coder run's trace, read only: each step it took
+                    # and the exact diff or check output it kept.
+                    from . import kosi_trace
+
+                    self._json(200, kosi_trace.trace((query.get("run") or [""])[0]))
                 elif method == "GET" and url.path == "/api/kosi/parts":
                     from . import kosi_parts
 
@@ -2977,14 +3044,13 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     self._json(200, app.coders())
                 elif method == "POST" and url.path == "/api/coders/request":
                     self._json(200, app.add_coder_request(self._body()))
-                elif method == "POST" and url.path == "/api/coders/start":
-                    self._json(200, app.start_coders(self._body()))
+                elif method == "POST" and url.path in GATED_ROUTES:
+                    # Start, Keep and Keep all run only through Kosi's gate:
+                    # a card you answered yes to, used once. These old
+                    # routes ran on the key alone, so they refuse now.
+                    raise AppError(GATED_SAID, 428)
                 elif method == "GET" and url.path == "/api/coders/run":
                     self._json(200, app.coder_run((query.get("run") or [""])[0]))
-                elif method == "POST" and url.path == "/api/coders/keep-all":
-                    self._json(200, app.keep_all_coder_runs(self._body()))
-                elif method == "POST" and url.path == "/api/coders/keep":
-                    self._json(200, app.keep_coder_run(self._body()))
                 elif method == "GET" and url.path == "/api/coders/mascot":
                     self._json(200, app.coder_mascot((query.get("agent") or [""])[0], (query.get("state") or ["idle"])[0]))
                 elif method == "POST" and url.path == "/api/open/mayaos":

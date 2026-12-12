@@ -394,12 +394,101 @@ def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, An
     began = time.time()
     pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": PLAN_TOOLS}}, models={"kosi_picker": think})
     if not pick.get("ok"):
-        steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, graph="Brain"))
+        steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, short="Model answer not used", graph="Brain"))
         return plan
     tool = str(pick["tool"])
-    steps.append(_step("kosi_think.kos asked a free model which tool fits: " + tool + " (checked: one of Kosi's tools)", began, graph="Brain"))
+    steps.append(_step("kosi_think.kos asked a free model which tool fits: " + tool + " (checked: one of Kosi's tools)", began, short="Ask a free model", graph="Brain"))
     return {**plan, "tools": [tool], "steps": ["1. " + tool + ": " + text.strip()[:120]], "on": [True],
             "by": "a free model, checked", "why": str(pick.get("why") or "")}
+
+
+# ------------------------------------------------------- asks to act
+
+NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "a": 1, "an": 1}
+
+
+def _clauses(text: str) -> list[str]:
+    import re
+
+    parts = re.split(r",?\s+(?:and\s+then|then|and)\s+|;\s*", text.lower().strip(" .!?"))
+    return [p.strip() for p in parts if p.strip()]
+
+
+def actions_wanted(text: str, waiting: Callable[[], set[str]] | None = None,
+                   models: Callable[[], set[str]] | None = None) -> list[dict[str, Any]]:
+    """The Studio actions an ask names, in order, each as a card to ask
+    first: "start 2 coders then keep all that passed". Plain word rules. Every
+    clause must be an action Kosi knows, or nothing is: an ask that mixes in
+    something else is planned as before. Nothing runs here; each action runs
+    only on your yes to its card, one card at a time."""
+
+    import re
+
+    from .kosi_gate import _local_models, _waiting_runs
+
+    found: list[dict[str, Any]] = []
+    for clause in _clauses(text):
+        m = re.fullmatch(r"(?:please\s+)?start\s+(?:(\d|one|two|three|four|a|an)\s+)?(?:more\s+)?coders?(?:\s+now)?", clause)
+        if m:
+            n = m.group(1)
+            size = int(n) if n and n.isdigit() else NUMBERS.get(n or "", 4)
+            found.append({"label": "Start coders", "action": "coders.start", "params": {"size": size}})
+            continue
+        if re.fullmatch(r"(?:please\s+)?keep\s+(?:all|everything|every\s+run)(?:\s+(?:that|which)\s+passed)?", clause):
+            runs = sorted((waiting or _waiting_runs)())
+            if not runs:
+                return []
+            found.append({"label": "Keep all", "action": "coders.keep_all", "params": {"runs": runs}})
+            continue
+        m = re.fullmatch(r"(?:please\s+)?run\s+(?:a\s+)?(quick\s+|full\s+)?(?:score\s?card|scoreboard|benchmarks?)(?:\s+on\s+(\S+))?", clause)
+        if m:
+            local = sorted((models or _local_models)())
+            model = m.group(2) or (local[0] if local else "")
+            if not model:
+                return []
+            found.append({"label": "Run a scorecard", "action": "scores.run",
+                          "params": {"model": model, "quick": (m.group(1) or "quick").strip() != "full"}})
+            continue
+        return []
+    return found
+
+
+def tool_of(episode: dict[str, Any]) -> str:
+    """The first tool a kept Kosi episode planned ("planned Designs by ...")."""
+
+    did = str(episode.get("did", ""))
+    if not did.startswith("planned "):
+        return ""
+    return did[len("planned "):].split(" by ")[0].split(";")[0].split(",")[0].strip()
+
+
+def _from_past(text: str, plan: dict[str, Any], past: list[dict[str, Any]] | None,
+               steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """When no word or lesson gave a sign, plan as the nearest past ask like
+    this one was planned, unless that one failed. A past failure with the
+    tool the plan picked is said, so it is not hidden. None: no change."""
+
+    if not past:
+        return None
+    for e in past:
+        if e.get("outcome") == "failed" and tool_of(e) in (plan.get("tools") or []):
+            steps.append(_step("brain_core.kos: careful, " + tool_of(e) + " failed on a past ask like this ('" + str(e.get("ask", ""))[:60] + "')", time.time(), short="Recall a past failure", graph="Brain"))
+            break
+    if len(plan.get("tools") or []) != 1:
+        return None
+    began = time.time()
+    route = run_kos(FRONT / "front_door.kos", "front_route", {"ask": {"text": text}}, memory=kosi_home() / "memory")
+    if route.get("by") != "default":
+        return None
+    for e in past:
+        tool = tool_of(e)
+        if e.get("outcome") == "failed" or tool not in PLAN_TOOLS or tool == "Research":
+            continue
+        asked = str(e.get("ask", ""))[:80]
+        steps.append(_step("brain_core.kos: no word or lesson gave a sign, so Kosi plans like the past ask '" + asked + "' (" + tool + ", " + str(e.get("outcome", "")) + ")", began, short="Plan like a past ask", graph="Brain"))
+        return {**plan, "tools": [tool], "steps": ["1. " + tool + ": " + text.strip()[:120]], "on": [True],
+                "by": "Brain memory", "why": "a past ask like this, '" + asked + "', went to " + tool}
+    return None
 
 
 FORM_LEAD = {"become", "be", "turn", "into", "a", "an", "the", "kosi", "now", "please", "shape", "form", "go", "fly"}
@@ -419,33 +508,77 @@ def form_wanted(text: str) -> str:
     return last if last in FORMS else ""
 
 
+THINK_ART_KOS = Path(__file__).parent / "app_assets" / "kosi_think_art.kos"
+
+
+def think_art(text: str, answer: dict[str, Any], *, thinking: bool = False, form: str = "ring") -> dict[str, Any]:
+    """How Kosi thought, drawn by Kosika Designs (kosi_think_art.kos): the
+    ask, the plan, every step it really ran with its time, and, when it
+    asks you first, that last step in amber. {"svg": ...} or {"error": ...}."""
+
+    plan = answer.get("plan") or {}
+    steps = [{"label": str(s.get("short") or s.get("label", "")), "ms": float(s.get("ms", 0) or 0), "state": "ok"} for s in list(answer.get("steps") or []) if isinstance(s, dict)]
+    if answer.get("error") and steps:
+        steps[-1]["state"] = "bad"
+    if answer.get("actions"):
+        steps.append({"label": "asking you first", "ms": 0, "state": ""})
+    got = run_kos(THINK_ART_KOS, "think_art", {"a": {
+        "asked": text, "by": str(plan.get("by") or "word rules"), "tools": [str(t) for t in plan.get("tools", [])],
+        "on": [bool(o) for o in plan.get("on", [])], "steps": steps[-9:], "thinking": bool(thinking), "form": "row" if form == "row" else "ring"}}, calls=1_000_000)
+    return {"svg": got["svg"]} if isinstance(got, dict) and "svg" in got else {"error": str((got or {}).get("error", "no drawing"))}
+
+
 def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-        think: Any = None) -> dict[str, Any]:
+        think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Kosi's answer (_answer) with how it thought drawn by Kosika Designs."""
+
+    got = _answer(text, runs, emit, think, past)
+    if isinstance(got, dict) and got.get("plan"):
+        try:
+            got["art"] = think_art(text.strip()[:500], got)
+        except Exception as exc:  # the drawing never costs the answer
+            got["art"] = {"error": str(exc)}
+    return got
+
+
+def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
+            think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
     runs, when given, is a function that lists Studio's recorded runs.
     emit, when given, hears the plan once it is made ({"plan": ...}) and each
     step as it is done ({"step": ...}); the answer is the same either way.
-    think, when given, is a model asked when no word or lesson gives a sign."""
+    think, when given, is a model asked when no word or lesson gives a sign.
+    past, when given, is what the Brain recalled of asks like this one
+    (kosi_memory.recall), nearest first: with no sign, it plans as before."""
 
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
     began = time.time()
     form = form_wanted(text)
     if form:
-        steps.append(_step("Kosi: you asked for a form (" + form + "), nothing else to do", began))
+        steps.append(_step("Kosi: you asked for a form (" + form + "), nothing else to do", began, short="Change form"))
         plan = {"tools": ["Kosi"], "steps": ["1. Kosi: become " + ("a ship" if form == "ship" else form)], "on": [True], "by": "word rules", "why": "you asked for a form"}
         _say_plan(emit, plan)
         return {"plan": plan, "tool": "Kosi", "form": {"name": form}, "steps": steps}
+    acts = actions_wanted(text)
+    if acts:
+        listed = ["%d. Ask first: %s %s" % (i + 1, a["label"], json.dumps(a["params"], sort_keys=True)) for i, a in enumerate(acts)]
+        steps.append(_step("Kosi: you asked Studio to act (" + str(len(acts)) + " action(s)); each waits for your yes on its own card", began, short="Route to Studio", graph="Studio"))
+        plan = {"tools": ["Studio"], "steps": listed, "on": [True], "by": "word rules", "why": "the ask names Studio actions"}
+        _say_plan(emit, plan)
+        view, name = ("scores", "Scores") if acts[0]["action"] == "scores.run" else ("coders", "Coders")
+        return {"plan": plan, "tool": "Studio", "studio": {"found": True, "view": view, "name": name, "why": "where these actions show"},
+                "actions": acts, "steps": steps}
     wanted = run_kos(STUDIO_KOS, "studio_dive_wanted", {"a": {"text": text}})
     if wanted.get("found"):
-        steps.append(_step("kosi_studio.kos: you asked to dive (" + str(wanted["why"]) + ")", began, graph="Studio"))
+        steps.append(_step("kosi_studio.kos: you asked to dive (" + str(wanted["why"]) + ")", began, short="Dive into a run", graph="Studio"))
         began = time.time()
         told = dive(runs() if callable(runs) else [])
         plan = {"tools": ["Dive"], "steps": ["1. Dive: read the newest run's trace and replay its real steps"], "on": [True], "by": "word rules", "why": str(wanted["why"])}
         _say_plan(emit, plan)
         if "error" in told:
             return {"plan": plan, "tool": "Dive", "dive": told, "steps": steps}
-        steps.append(_step("story.py read the trace, kosi_studio.kos told " + str(len(told.get("steps", []))) + " real step(s)", began, graph="Studio"))
+        steps.append(_step("story.py read the trace, kosi_studio.kos told " + str(len(told.get("steps", []))) + " real step(s)", began, short="Read the run trace", graph="Studio"))
         # The real steps themselves, with the times the run recorded.
         # The page adds each step's time itself, so the label goes without it.
         steps.extend(
@@ -455,23 +588,23 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
         return {"plan": plan, "tool": "Dive", "dive": told, "studio": {"found": True, "view": "runs", "name": "Runs", "why": "the run's own page"}, "steps": steps}
     link = run_kos(STUDIO_KOS, "studio_link", {"a": {"text": text}})
     if link.get("found"):
-        steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, graph="Studio"))
+        steps.append(_step("kosi_studio.kos: the ask is about Studio's " + str(link["name"]) + " (" + str(link["why"]) + ")", began, short="Open a Studio part", graph="Studio"))
         plan = {"tools": ["Studio"], "steps": ["1. Studio: open " + str(link["name"])], "on": [True], "by": "word rules", "why": str(link["why"])}
         _say_plan(emit, plan)
         return {"plan": plan, "tool": "Studio", "studio": link, "steps": steps}
     wants = run_kos(STUDIO_KOS, "studio_caps_wanted", {"a": {"text": text}})
     if wants.get("found"):
         _say_plan(emit, {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])})
-        steps.append(_step("kosi_studio.kos: you asked what Kosi can do (" + str(wants["why"]) + ")", began, graph="Capabilities"))
+        steps.append(_step("kosi_studio.kos: you asked what Kosi can do (" + str(wants["why"]) + ")", began, short="Find capabilities", graph="Capabilities"))
         began = time.time()
         caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
-        steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, graph="Capabilities"))
+        steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, short="Check this computer", graph="Capabilities"))
         plan = {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])}
         return {"plan": plan, "tool": "Capabilities", "caps": caps, "steps": steps}
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
-    steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, bars=[0, 0, 0]))
-    plan = _think(text, plan, think, steps)
+    steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, short="Plan with the Brain", bars=[0, 0, 0]))
+    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps)
     _say_plan(emit, plan)
     tools = plan.get("tools") or ["Research"]
     answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}
@@ -479,19 +612,19 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
         began = time.time()
         if tool == "Designs":
             answer["design"] = run_kos(FRONT / "front_designs.kos", "front_design", {"d": {"text": text}})
-            steps.append(_step("front_designs.kos placed every point of the " + str(answer["design"].get("name", "?")) + " pattern", began, graph="Designs"))
+            steps.append(_step("front_designs.kos placed every point of the " + str(answer["design"].get("name", "?")) + " pattern", began, short="Draw with Designs", graph="Designs"))
         elif tool == "Code helper":
             answer["code"] = run_kos(FRONT / "front_code.kos", "front_code", {"c": {"text": text}})
-            steps.append(_step("front_code.kos assembled the " + str(answer["code"].get("name", "?")) + " program (compiles, passes its test)", began, graph="Code helper"))
+            steps.append(_step("front_code.kos assembled the " + str(answer["code"].get("name", "?")) + " program (compiles, passes its test)", began, short="Write the program", graph="Code helper"))
         elif tool == "Capabilities":
             caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
             answer["caps"] = caps
-            steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, graph="Capabilities"))
+            steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, short="Check this computer", graph="Capabilities"))
         else:
             answer["research"] = research(text)
             found = answer["research"]
             if "error" not in found:
-                steps.append(_step("research_mode read " + str(found.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(found.get("mode", "?")) + ")", began, graph="Research"))
+                steps.append(_step("research_mode read " + str(found.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(found.get("mode", "?")) + ")", began, short="Research", graph="Research"))
     answer["steps"] = steps
     return answer
 

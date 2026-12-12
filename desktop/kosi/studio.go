@@ -45,6 +45,7 @@ type plan struct {
 
 type step struct {
 	Label string  `json:"label"`
+	Short string  `json:"short,omitempty"` // the step in a few words, for the run trace
 	Ms    float64 `json:"ms"`
 	Graph string  `json:"graph"`
 }
@@ -84,6 +85,23 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
+	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
+	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
+
+	artDrawing *svgDrawing // Art's SVG, read once
+	artRead    bool
+}
+
+// drawing is how Kosi thought as Kosika Designs drew it, or nil when there
+// is no drawing (or it could not be read: then the plain steps show).
+func (a *answer) drawing() *svgDrawing {
+	if !a.artRead {
+		a.artRead = true
+		if src, _ := a.Art["svg"].(string); src != "" {
+			a.artDrawing, _ = parseSVG(src)
+		}
+	}
+	return a.artDrawing
 }
 
 // partRow and part are one part of Studio as /api/kosi/part gives it.
@@ -92,24 +110,50 @@ type partRow struct {
 	Detail string      `json:"detail"`
 	State  string      `json:"state"`
 	Action *partAction `json:"action"`
+	Trace  string      `json:"trace"` // a coder run's name: its trace opens, read only
+}
+
+// runTrace is one coder run's trace (GET /api/kosi/trace): each step it
+// took and exactly what the run kept for it, or "Not run".
+type runTrace struct {
+	Run    string      `json:"run"`
+	Title  string      `json:"title"`
+	Passed *bool       `json:"passed"`
+	Steps  []traceStep `json:"steps"`
+	Error  string      `json:"error"`
+}
+
+type traceStep struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	State string `json:"state"` // ok, bad, or "" (nothing known)
+	Kind  string `json:"kind"`  // text, diff or output
+	Text  string `json:"text"`
 }
 
 // partAction is something Kosi can do in a part, such as Keep a change that
-// passed. Ask is the question Kosi puts to you before it does it: nothing
-// runs without your Yes.
+// passed: an action's name on Studio's allowlist and its parameters. The
+// window never calls a route for it. It proposes it to Studio's approval
+// gate (kosika/kosi_gate.py), which freezes it and writes the question;
+// only your Yes to that card, checked by Studio, runs it, once.
 type partAction struct {
-	Label string         `json:"label"`
-	Path  string         `json:"path"`
-	Body  map[string]any `json:"body"`
-	Ask   string         `json:"ask"`
+	Label  string         `json:"label"`
+	Action string         `json:"action"`
+	Params map[string]any `json:"params"`
 }
 
-// actPaths are the only Studio routes an action may call, whatever a part
-// says: Keep (one or all) and starting the coders.
-var actPaths = map[string]bool{
-	"/api/coders/keep":     true,
-	"/api/coders/keep-all": true,
-	"/api/coders/start":    true,
+// gateCard is Studio's card for one proposed action: exactly what will run,
+// with which parameters, and what it reaches. Answer it with the same
+// action and parameters, or Studio refuses.
+type gateCard struct {
+	ID        string         `json:"id"`
+	Action    string         `json:"action"`
+	Label     string         `json:"label"`
+	Params    map[string]any `json:"params"`
+	Ask       string         `json:"ask"`
+	Touches   []string       `json:"touches"`
+	ExpiresIn int            `json:"expires_in"`
+	Error     string         `json:"error"`
 }
 
 type part struct {
@@ -117,17 +161,19 @@ type part struct {
 	Name    string       `json:"name"`
 	Told    string       `json:"told"`
 	Items   []partRow    `json:"items"`
+	Empty   string       `json:"empty"`
 	Actions []partAction `json:"actions"`
 	Error   string       `json:"error"`
+	Need    int          `json:"need"` // the briefing only: things that need you
 
 	drawing *svgDrawing // a Designs answer's drawing, painted in the panel
 }
 
 // partNames are the parts Kosi can open (kosika/kosi_parts.py PARTS).
-var partNames = []struct{ View, Name string }{
+var partNames = [...]struct{ View, Name string }{
 	{"home", "Home"}, {"coders", "Coders"}, {"agents", "Agents"}, {"runs", "Runs"},
 	{"brain", "Brain"}, {"models", "Models"}, {"services", "Services"}, {"software", "Software"},
-	{"study", "Study"}, {"ai", "Kosika AI"}, {"tools", "Tools"}, {"skills", "Skills"},
+	{"study", "Study"}, {"ai", "Kosika AI"}, {"tools", "Tools"}, {"skills", "Skills"}, {"memory", "Memory"}, {"scores", "Scores"}, {"briefing", "Briefing"},
 }
 
 func (st *studio) do(req *http.Request, wait time.Duration, into any) error {
@@ -233,26 +279,98 @@ func (st *studio) teach(text, tool string) error {
 	return nil
 }
 
-// act does one action you said Yes to and tells what came of it in words.
-func (st *studio) act(a partAction) (string, error) {
-	if !actPaths[a.Path] {
-		return "", fmt.Errorf("Kosi will not call %s from a panel", a.Path)
+// trace reads one coder run's trace. It changes nothing.
+func (st *studio) trace(run string) (*runTrace, error) {
+	req, err := http.NewRequest("GET", st.base+"/api/kosi/trace?run="+url.QueryEscape(run), nil)
+	if err != nil {
+		return nil, err
 	}
-	body := a.Body
-	if body == nil {
-		body = map[string]any{}
+	var t runTrace
+	if err := st.do(req, 30*time.Second, &t); err != nil {
+		return nil, err
 	}
-	data, _ := json.Marshal(body)
-	req, err := http.NewRequest("POST", st.base+a.Path, bytes.NewReader(data))
+	if t.Error != "" {
+		return nil, fmt.Errorf("%s", t.Error)
+	}
+	return &t, nil
+}
+
+// thinkArt asks Studio's Kosika Designs to draw how Kosi is thinking: the
+// plan and the steps told so far, round an empty middle (kosi_think_art.kos).
+func (st *studio) thinkArt(text string, p *plan, steps []step, thinking bool) (*svgDrawing, error) {
+	data, _ := json.Marshal(map[string]any{"text": text, "plan": p, "steps": steps, "thinking": thinking, "form": "ring"})
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/think-art", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var got struct {
+		Svg   string `json:"svg"`
+		Error string `json:"error"`
+	}
+	if err := st.do(req, 20*time.Second, &got); err != nil {
+		return nil, err
+	}
+	if got.Error != "" || got.Svg == "" {
+		return nil, fmt.Errorf("no drawing: %s", got.Error)
+	}
+	return parseSVG(got.Svg)
+}
+
+// propose asks Studio's gate for a card for one action. Nothing runs.
+func (st *studio) propose(a partAction) (*gateCard, error) {
+	params := a.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	data, _ := json.Marshal(map[string]any{"action": a.Action, "params": params})
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/propose", bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var card gateCard
+	if err := st.do(req, 30*time.Second, &card); err != nil {
+		return nil, err
+	}
+	if card.Error != "" {
+		return nil, fmt.Errorf("%s", card.Error)
+	}
+	if card.ID == "" {
+		return nil, fmt.Errorf("Studio gave no card for %s", a.Label)
+	}
+	return &card, nil
+}
+
+// answer gives your Yes or No to a card, sending back exactly what the card
+// showed. Studio runs the action only on a Yes that matches, and only once.
+func (st *studio) answer(c gateCard, yes bool) (string, error) {
+	data, _ := json.Marshal(map[string]any{"id": c.ID, "yes": yes, "action": c.Action, "params": c.Params})
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/answer", bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	var got map[string]any
+	var got struct {
+		Ran    bool           `json:"ran"`
+		State  string         `json:"state"`
+		Result map[string]any `json:"result"`
+		Error  string         `json:"error"`
+	}
 	if err := st.do(req, 5*time.Minute, &got); err != nil {
 		return "", err
 	}
-	return actTold(a, got)
+	if got.Error != "" {
+		return "", fmt.Errorf("%s", got.Error)
+	}
+	if !yes {
+		return c.Label + ": not done.", nil
+	}
+	if got.State == "failed" {
+		e, _ := got.Result["error"].(string)
+		return "", fmt.Errorf("%s", e)
+	}
+	return actTold(partAction{Label: c.Label}, got.Result)
 }
 
 // actTold says in words what Studio answered to an action.
@@ -369,4 +487,22 @@ func oneLine(s string) string {
 		s = s[:219] + "…"
 	}
 	return s
+}
+
+// checkHealth asks Studio whether Ollama and the model router answer
+// (GET /api/health). ok is false when Studio itself did not answer.
+func (st *studio) checkHealth() (h health, ok bool) {
+	req, err := http.NewRequest("GET", st.base+"/api/health", nil)
+	if err != nil {
+		return h, false
+	}
+	var got struct {
+		Router      bool     `json:"router"`
+		Ollama      bool     `json:"ollama"`
+		LocalModels []string `json:"local_models"`
+	}
+	if err := st.do(req, 5*time.Second, &got); err != nil {
+		return health{checked: true, at: time.Now()}, false
+	}
+	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), at: time.Now()}, true
 }

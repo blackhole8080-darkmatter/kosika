@@ -30,9 +30,31 @@ PARTS: list[tuple[str, str]] = [
     ("ai", "Kosika AI"),
     ("tools", "Tools"),
     ("skills", "Skills"),
+    ("memory", "Memory"),
+    ("scores", "Scores"),
+    ("briefing", "Briefing"),
 ]
 
 MOST = 40  # rows a part shows
+
+# What an empty part will hold, and the one thing that fills it.
+EMPTY: dict[str, str] = {
+    "home": "Today's work shows here once the swarm runs. Start coders from Coders, or ask Kosi something.",
+    "coders": "Runs waiting for your Keep show here. Press Start coders, or let the daily coder run at 10:00.",
+    "agents": "Your agents show here once kosika-agents is beside kosika (or KOSIKA_AGENTS_HOME points to it).",
+    "runs": "Every run Studio records shows here, newest first. Ask Kosi something, or start coders.",
+    "brain": "Kept answers and lessons show here. Ask Kosi anything: each ask is kept with how it went.",
+    "models": "The free models show here with their health. Start Ollama and the model router (kosika start).",
+    "services": "Background helpers Studio can start and pause show here once one is set up.",
+    "software": "Shots from the 3D and anime player show here once one is made.",
+    "study": "Your study plan shows here. Ask Kosi \"study\" with a topic to start one.",
+    "ai": "Kosika AI's answers show here. It needs the model router running (kosika start).",
+    "tools": "MCP tool servers you connect show here, each with what it may do.",
+    "skills": "Places with agent skills show here once kosika-agents is found.",
+    "memory": "What Kosi remembers shows here: ask anything and it is kept, with how it went.",
+    "briefing": "Nothing needs you right now. Kosi reads this computer only: changes waiting for Keep, the morning plan, failed asks, scores.",
+    "scores": "Scores show here once a scorecard has run. Start Ollama, then press Run a quick scorecard, or run python benchmarks/scorecard.py run MODEL.",
+}
 
 _TITLE_KEYS = ("title", "name", "agent", "request", "text", "id", "run")
 _DETAIL_KEYS = ("about", "what", "where", "why", "detail", "line", "summary", "state", "result")
@@ -88,9 +110,9 @@ def _home(app: Any) -> dict[str, Any]:
     return {"told": told, "items": [{"title": c.get("title", ""), "detail": c.get("line", ""), "state": ""} for c in look.get("cards", [])]}
 
 
-KEEP_ASK = "Keep pushes this change to its own branch and opens a pull request into studio for your review. Nothing is merged."
-KEEP_ALL_ASK = "Keep all puts every change that passed on one branch and opens one pull request into studio for your review. Nothing is merged."
-START_ASK = "Start sends coders to work on the open requests in the to-do list, using your models. They change nothing in Kosika until you Keep."
+# An action is offered by name and parameters only. The window proposes it
+# to Studio's approval gate (kosi_gate.py), which writes the question, and
+# runs it once after your yes. The window never calls a route itself.
 
 
 def _waiting_runs() -> set[str]:
@@ -104,8 +126,8 @@ def _waiting_runs() -> set[str]:
 
 def _coders(app: Any) -> dict[str, Any]:
     """The coder swarm, with what Kosi can do for you here: Keep a change that
-    passed (one at a time or all), or start the coders. Every action carries
-    the question Kosi asks before it runs it."""
+    passed (one at a time or all), or start the coders. Every action is a
+    name and parameters for the approval gate (kosi_gate.py)."""
 
     view = app.coders()
     waits = _waiting_runs()
@@ -117,17 +139,19 @@ def _coders(app: Any) -> dict[str, Any]:
             "detail": (result or "working") + (f", {run['why']}" if run.get("why") else "") + f" ({run.get('seconds', 0)} s)",
             "state": _state({"result": result}),
         }
+        if run.get("run"):
+            item["trace"] = run["run"]  # opens the run's trace, read only
         if run.get("run") in waits:
-            item["action"] = {"label": "Keep", "path": "/api/coders/keep", "body": {"run": run["run"]}, "ask": f"Keep {run.get('agent', 'the coder')}'s change ({_text(run.get('request', ''), 80)})? " + KEEP_ASK}
+            item["action"] = {"label": "Keep", "action": "coders.keep", "params": {"run": run["run"]}}
         items.append(item)
     todo = (view.get("todo") or {}).get("items", [])
     for item in todo:
         items.append({"title": "To do: " + _text(item.get("text", ""), 120), "detail": str(item.get("state", "")), "state": ""})
     actions = []
     if len(waits) > 1:
-        actions.append({"label": f"Keep all {len(waits)} that passed", "path": "/api/coders/keep-all", "body": {}, "ask": KEEP_ALL_ASK})
+        actions.append({"label": f"Keep all {len(waits)} that passed", "action": "coders.keep_all", "params": {"runs": sorted(waits)}})
     if view.get("can_start") and any(t.get("state") == "open" for t in todo):
-        actions.append({"label": "Start coders", "path": "/api/coders/start", "body": {"size": 4}, "ask": START_ASK})
+        actions.append({"label": "Start coders", "action": "coders.start", "params": {"size": 4}})
     return {"told": view.get("told", ""), "items": items[:MOST], "actions": actions}
 
 
@@ -210,6 +234,26 @@ def _skills(app: Any) -> dict[str, Any]:
     return {"told": f"{len(places)} places with agents and skills", "items": [{"title": p.get("title", p.get("id", "")), "detail": f"{len(p.get('agents', []))} agents, {len(p.get('skills', []))} skills: " + ", ".join(p.get("agents", [])[:6]), "state": ""} for p in places][:MOST]}
 
 
+def _memory(app: Any) -> dict[str, Any]:
+    from . import kosi_memory
+
+    got = kosi_memory.panel()
+    return {"told": got["told"], "items": got["items"]}
+
+
+def _scores(app: Any) -> dict[str, Any]:
+    from . import kosi_scores
+
+    return kosi_scores.panel(app)
+
+
+def _briefing(app: Any) -> dict[str, Any]:
+    from . import kosi_watch
+
+    got = kosi_watch.briefing()
+    return {"told": got["told"], "items": got["items"], "need": got["need"]}
+
+
 READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "home": _home,
     "coders": _coders,
@@ -223,6 +267,9 @@ READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "ai": _ai,
     "tools": _tools,
     "skills": _skills,
+    "memory": _memory,
+    "scores": _scores,
+    "briefing": _briefing,
 }
 
 
@@ -239,6 +286,10 @@ def part(app: Any, view: str) -> dict[str, Any]:
         got = {"told": f"{names[view]} could not be read: {exc}", "items": [], "error": str(exc)}
     items = got.get("items", [])
     out = {"view": view, "name": names[view], "told": got.get("told", ""), "items": items, "count": len(items), "actions": got.get("actions", [])}
+    if not items:
+        out["empty"] = EMPTY.get(view, "")
+    if "need" in got:  # the briefing: how many things need you
+        out["need"] = got["need"]
     if "error" in got:
         out["error"] = got["error"]
     return out
