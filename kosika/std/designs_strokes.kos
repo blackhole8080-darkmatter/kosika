@@ -1,0 +1,114 @@
+// Deterministic graphite and relief-print studies on surfaces of revolution.
+// Profile knots define radius, in SVG units, at successive heights.
+export [DsForm, DsPoint, ds_taper, ds_print]
+record DsForm { radii: Number[] height: Number }
+record DsPoint { x: Number y: Number }
+
+fn ds_xy(x: Number, y: Number) -> Text { return f"{x.to_fixed(2)} {y.to_fixed(2)}" }
+
+// Closed ribbon from sampled centerline. Width varies along the stroke;
+// the same geometry can deposit pigment or remove ink.
+fn ds_taper(points: DsPoint[], width: Number) -> Text {
+  let n = points.length()
+  if n < 2 or width <= 0 { return "" }
+  var left: Text[] = []
+  var right: Text[] = []
+  for k in 0 until n {
+    let p = points[k]
+    let a = points[(k - 1).max(0)]
+    let b = points[(k + 1).min(n - 1)]
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let len = (dx * dx + dy * dy).sqrt().max(0.001)
+    let pressure = width * (0.06 + 0.94 * (180 * k / (n - 1)).sin()) / 2
+    left = left.append(ds_xy(p.x - dy / len * pressure, p.y + dx / len * pressure))
+    right = [ds_xy(p.x + dy / len * pressure, p.y - dx / len * pressure)].concat(right)
+  }
+  return "M" + left.concat(right).join(" L") + " Z"
+}
+
+fn ds_r(f: DsForm, t: Number) -> Number {
+  let u = t.max(0).min(1) * (f.radii.length() - 1)
+  let k = u.floor().min(f.radii.length() - 2)
+  let s = u - k
+  let a = f.radii[k]
+  let b = f.radii[k + 1]
+  let da = (b - f.radii[(k - 1).max(0)]) / 2
+  let db = (f.radii[(k + 2).min(f.radii.length() - 1)] - a) / 2
+  return (a + da * s + (3 * (b - a) - 2 * da - db) * s * s + (2 * (a - b) + da + db) * s * s * s).max(0)
+}
+
+fn ds_point(f: DsForm, t: Number, az: Number) -> DsPoint {
+  let r = ds_r(f, t)
+  return {x: 160 + r * az.sin(), y: 30 + f.height * t + 0.22 * r * az.cos()}
+}
+
+fn ds_light(f: DsForm, t: Number, az: Number) -> Number {
+  let slope = (ds_r(f, t + 0.003) - ds_r(f, t - 0.003)) / (0.006 * f.height)
+  return ((-0.58 * az.sin() + 0.55 * slope + 0.59 * az.cos()) / (1 + slope * slope).sqrt()).max(0).min(1)
+}
+
+fn ds_noise(seed: Number, k: Number) -> Number {
+  let n = ((seed % 301) * 9.71 + k * 71.53).sin() * 724.12
+  return n - n.floor()
+}
+
+fn ds_marks(f: DsForm, wood: Bool, seed: Number) -> Text {
+  let rows = if wood { 37 } else { 64 }
+  let cols = if wood { 17 } else { 22 }
+  var out: Text[] = []
+  for j in 0 until rows {
+    for i in 0 until cols {
+      let k = j * cols + i
+      let q = ds_noise(seed, k)
+      let t = (j + 0.26 + q * 0.48) / rows
+      let az = -86 + 172 * (i + 0.5 + (q - 0.5) * 0.57) / cols
+      let lux = ds_light(f, t, az)
+      let darkness = 1 - lux
+      let cross = not wood and (i + j) % 4 == 0 and darkness > 0.61
+      if (wood and lux > 0.16) or (not wood and ds_noise(seed + 13, k) < 0.11 + 0.87 * darkness) {
+        let reach = if wood { 6 + 10 * lux } else { 7 + 4 * q }
+        let points: DsPoint[] = for n in 0 until 7 {
+          let w = n / 3 - 1
+          let arc = if cross { az + 4 * w } else { az + reach * w }
+          let h = if cross { t + 0.035 * w } else { t + 0.005 * w + 0.003 * (w * 150 + q * 140).sin() }
+          ds_point(f, h.max(0).min(1), arc.max(-90).min(90))
+        }
+        let width = if wood { 0.4 + 4.8 * lux * lux } else { 0.3 + 1.55 * darkness }
+        let ink = if wood { "#f3e5c5" } else { "#302c27" }
+        let opacity = if wood { "1" } else { (0.17 + 0.64 * darkness).to_fixed(2) }
+        out = out.append(f"<path d=\"{ds_taper(points, width)}\" fill=\"{ink}\" opacity=\"{opacity}\"/>")
+      }
+    }
+  }
+  return out.join("")
+}
+
+fn ds_print(f: DsForm, wood: Bool, seed: Number, baseline: Bool) -> Text {
+  if f.radii.length() < 2 or f.height <= 0 { return "" }
+  let edge: Text[] = for k in 0 until 101 {
+    let t = if k <= 50 { k / 50 } else { (100 - k) / 50 }
+    let side = if k <= 50 { -1 } else { 1 }
+    let rough = if wood and not baseline { (ds_noise(seed, k) - 0.5) * 1.5 } else { 0 }
+    ds_xy(160 + side * (ds_r(f, t) + rough).max(0), 30 + f.height * t)
+  }
+  let d = "M" + edge.join(" L") + " Z"
+  let ink = if wood { "#292318" } else { "#a39b8e" }
+  let body = if wood { ink } else { "#f1ebe0" }
+  let paper = if wood { "#f3e5c5" } else { "#f7f1e6" }
+  let baseline_ink = if wood { paper } else { ink }
+  let plain = if baseline { (for k in 0 until 59 { f"<path d=\"M22 {34 + k * 4} H298\" fill=\"none\" stroke=\"{baseline_ink}\" stroke-width=\"0.75\"/>" }).join("") } else { ds_marks(f, wood, seed) }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"300\" viewBox=\"0 0 320 300\"><rect width=\"320\" height=\"300\" fill=\"{paper}\"/><defs><clipPath id=\"plate\"><path d=\"{d}\"/></clipPath></defs><ellipse cx=\"160\" cy=\"{42 + f.height}\" rx=\"{f.radii[f.radii.length() - 2] * 0.74}\" ry=\"5\" fill=\"{ink}\" opacity=\"0.18\"/><path d=\"{d}\" fill=\"{body}\" stroke=\"{ink}\" stroke-width=\"0.7\"/><g clip-path=\"url(#plate)\">{plain}</g></svg>"
+}
+
+test "the graphite stroke is an outlined tapered mark" {
+  expect ds_taper([{x: 0, y: 0}, {x: 10, y: 0}, {x: 20, y: 0}], 4).contains("10.00 2.00")
+  expect ds_taper([], 4) == ""
+}
+test "a rounded surface gets more light on the left" {
+  f = {radii: [0, 20, 25, 20, 0], height: 50}
+  expect ds_light(f, 0.5, -45) > ds_light(f, 0.5, 45)
+}
+test "empty profiles do not emit SVG" {
+  expect ds_print({radii: [], height: 200}, false, 42, false) == ""
+}
