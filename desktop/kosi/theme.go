@@ -11,6 +11,9 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"gioui.org/f32"
@@ -27,16 +30,76 @@ import (
 //go:embed fonts/Figtree.ttf
 var figtreeTTF []byte
 
-// The palette: white lines on black. The names stay from the golden look;
-// "gold" is now Kosi's line colour, and amber (ui.go) is kept for meaning.
+// Kosi has two looks, switched by the "Look" button in the status bar and
+// kept in look.txt beside the window's data. Gold (the default): a warm
+// golden orb, frosted panels with a golden edge, a warm sky. White-line:
+// Kosika's white-line style, with amber only while Kosi thinks or asks
+// first. Green and red mean passed and failed in both.
+type look struct {
+	name                                                 string
+	gold, goldPale, goldDeep, glassFill, cardFill, muted color.NRGBA
+}
+
 var (
-	gold      = color.NRGBA{R: 236, G: 237, B: 242, A: 255} // Kosi's lines and marks
-	goldPale  = color.NRGBA{R: 248, G: 248, B: 252, A: 255} // the orb's lines at rest
-	goldDeep  = color.NRGBA{R: 120, G: 122, B: 132, A: 255} // shadows, pressed
-	glassFill = color.NRGBA{R: 11, G: 11, B: 13, A: 228}    // quiet panels
-	cardFill  = color.NRGBA{R: 255, G: 255, B: 255, A: 7}   // a row inside a panel
-	muted     = color.NRGBA{R: 232, G: 233, B: 238, A: 130} // secondary text
+	goldLook = look{"gold",
+		color.NRGBA{R: 255, G: 192, B: 72, A: 255},  // Kosi
+		color.NRGBA{R: 255, G: 226, B: 160, A: 255}, // the orb's lines at rest
+		color.NRGBA{R: 196, G: 128, B: 32, A: 255},  // shadows, pressed
+		color.NRGBA{R: 20, G: 18, B: 15, A: 214},    // frosted panels
+		color.NRGBA{R: 255, G: 240, B: 210, A: 9},   // a row inside a panel
+		color.NRGBA{R: 240, G: 236, B: 226, A: 140}, // secondary text
+	}
+	whiteLook = look{"white",
+		color.NRGBA{R: 236, G: 237, B: 242, A: 255}, // Kosi's lines and marks
+		color.NRGBA{R: 248, G: 248, B: 252, A: 255}, // the orb's lines at rest
+		color.NRGBA{R: 120, G: 122, B: 132, A: 255}, // shadows, pressed
+		color.NRGBA{R: 11, G: 11, B: 13, A: 228},    // quiet panels
+		color.NRGBA{R: 255, G: 255, B: 255, A: 7},   // a row inside a panel
+		color.NRGBA{R: 232, G: 233, B: 238, A: 130}, // secondary text
+	}
 )
+
+// The palette now in use; useLook sets it.
+var (
+	golden                                               = true
+	gold, goldPale, goldDeep, glassFill, cardFill, muted color.NRGBA
+)
+
+func init() { useLook("gold") }
+
+// useLook switches the palette: "white" for white-line, anything else gold.
+func useLook(name string) {
+	l := goldLook
+	if name == "white" {
+		l = whiteLook
+	}
+	golden = l.name == "gold"
+	gold, goldPale, goldDeep, glassFill, cardFill, muted = l.gold, l.goldPale, l.goldDeep, l.glassFill, l.cardFill, l.muted
+}
+
+// byLook is gold's colour in the gold look, white's in the white-line one.
+func byLook(white, gold color.NRGBA) color.NRGBA {
+	if golden {
+		return gold
+	}
+	return white
+}
+
+func lookFile() string { return filepath.Join(dataDir(), "look.txt") }
+
+// savedLook reads the look chosen last; gold when none was.
+func savedLook() string {
+	b, err := os.ReadFile(lookFile())
+	if err != nil {
+		return "gold"
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func saveLook(name string) {
+	_ = os.MkdirAll(dataDir(), 0o755)
+	_ = os.WriteFile(lookFile(), []byte(name+"\n"), 0o644)
+}
 
 // Type scale, in sp: one face, five sizes.
 const (
@@ -66,6 +129,11 @@ func fonts() []font.FontFace {
 func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
 	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: image.Pt(int(W), int(H))}.Op())
 	reach := math.Min(W, H) * (0.75 + 0.1*think)
+	if golden {
+		// gold: one warm pool, always lit
+		pool(gtx, warmPool(), cx, cy, reach)
+		return
+	}
 	pool(gtx, coolPool(), cx, cy, reach)
 	if think > 0.02 {
 		// the thinking light: the same pool in amber, faded in with think
@@ -205,6 +273,23 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 	if form != "" {
 		w.label(gtx, "·  "+form, dp(78), y+dp(3), dp(160), typeLabel+1, fade(white, 0.4), text.Start, 1)
 	}
+	// the look switch: Gold or White-line, kept for next time
+	if w.lookBtn.Clicked(gtx) {
+		next := "white"
+		if !golden {
+			next = "gold"
+		}
+		useLook(next)
+		saveLook(next)
+	}
+	name := "Look: Gold"
+	if !golden {
+		name = "Look: White-line"
+	}
+	func() {
+		defer op.Offset(image.Pt(dp(200), y-dp(2))).Push(gtx.Ops).Pop()
+		w.smallButton(gtx, &w.lookBtn, name, gold, 1)
+	}()
 	h := w.health
 	names := []struct {
 		name string
