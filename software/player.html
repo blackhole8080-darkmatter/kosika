@@ -93,7 +93,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
     </div>
-    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button></div>
+    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button><button id="addTree" type="button" title="Grow a tree">+ Tree</button></div>
     <div class="partlist" id="setList"></div>
     <div id="setDials"></div>
     <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
@@ -383,13 +383,31 @@ function wedge(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(
   quad(P(-1,0,1),P(1,0,1),P(1,h,-1),P(-1,h,-1),N(0,s[2]/Ls,h/Ls),col,0); quad(P(1,0,-1),P(-1,0,-1),P(-1,h,-1),P(1,h,-1),N(0,0,-1),col,0);
   for(const g of [-1,1]){const nn=N(g,0,0);tri(P(g,0,1),P(g,0,-1),P(g,h,-1),nn,col,0)}
   for(const [a,b2] of [[[-1,0,1],[1,0,1]],[[-1,0,-1],[1,0,-1]],[[-1,h,-1],[1,h,-1]],[[-1,0,1],[-1,0,-1]],[[1,0,1],[1,0,-1]],[[-1,0,-1],[-1,h,-1]],[[1,0,-1],[1,h,-1]],[[-1,0,1],[-1,h,-1]],[[1,0,1],[1,h,-1]]]) seg(P(...a),P(...b2),1.5,al)}
-const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp'], setPiece=p=>SETKINDS.includes(p.kind);
+const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree'], setPiece=p=>SETKINDS.includes(p.kind);
+// a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
+function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
+  for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,n0=V.add(V.mul(u,Math.cos(a0)),V.mul(w,Math.sin(a0))),n1=V.add(V.mul(u,Math.cos(a1)),V.mul(w,Math.sin(a1)));
+    const p0=V.add(a,V.mul(n0,r0)),p1=V.add(a,V.mul(n1,r0)),q0=V.add(b2,V.mul(n0,r1)),q1=V.add(b2,V.mul(n1,r1));vtx(p0,n0,col,0);vtx(p1,n1,col,0);vtx(q1,n1,col,0);vtx(p0,n0,col,0);vtx(q1,n1,col,0);vtx(q0,n0,col,0)}
+  const toC=V.norm(V.sub(camNow.eye,a)),s=V.norm(V.cross(ax,toC));for(const g of [-1,1])seg(V.add(a,V.mul(s,r0*g)),V.add(b2,V.mul(s,r1*g)),1.3,al)}
+// a tree as std/software.kos sw_tree grew it: branches and leaf masses relative to its base; a sway
+// track bends the crown, more the higher a point is
+function treeDraw(a,base,sway,t,col,al,gloss){const h=a[2],nb=a[5],off=6,nl=a[off+nb*7],seed=a[4];
+  const bend=p=>{const k=Math.max(0,p[1]/h)**2;return [base[0]+p[0]+sway*k*Math.sin(t*3.1+seed),base[1]+p[1],base[2]+p[2]+sway*0.4*k*Math.cos(t*2.3+seed)]};
+  for(let i=0;i<nb;i++){const q=a.slice(off+i*7,off+i*7+7);tube(bend([q[0],q[1],q[2]]),bend([q[3],q[4],q[5]]),q[6],q[6]*0.62,col,al)}
+  const lo=off+nb*7+1;for(let i=0;i<nl;i++){const q=a.slice(lo+i*4,lo+i*4+4),r=Math.round(q[3]*100)/100;ballMesh['leaf'+r]=ballMesh['leaf'+r]||ellipsoid([r,r*0.8,r],10,16);
+    body(ballMesh['leaf'+r],{r:rotXYZ(0,0,0),t:bend([q[0],q[1],q[2]])},[0,0,0],col,1.4,gloss,()=>[0,0,0])}}
+// the same growth rule as sw_tree, for + Tree in the editor (Kosika grows it again when the shot is saved and run)
+function growTree(x,z,h,spread,seed){const hash=n=>{const v=Math.sin(n*12.9898)*43758.5453;return v-Math.floor(v)};
+  let br=[0,0,0,0,h*0.42,0,h*0.065],ends=[[0,h*0.42,0,0,h*0.42*0.8,h*0.065*0.62]],lv=[],n=1;
+  for(let level=1;level<4;level++){const kids=level===1?3:2,tilt=level===1?34:level===2?50:62,next=[];ends.forEach((e,i)=>{for(let k=0;k<kids;k++){const r=hash(seed*31+i*7+k*3+level*101),az=e[3]+k*360/kids+40*r+level*23,len=e[4]*(0.85+0.3*hash(seed+i*13+k*5+level*7)),tl=tilt+14*(r-0.5);
+    const bx=e[0]+len*Math.sin(tl*D)*Math.cos(az*D)*spread/h*2.2,by=e[1]+len*Math.cos(tl*D),bz=e[2]+len*Math.sin(tl*D)*Math.sin(az*D)*spread/h*2.2;br.push(e[0],e[1],e[2],bx,by,bz,e[5]);n++;next.push([bx,by,bz,az,len*0.74,e[5]*0.62]);if(level===3)lv.push(bx,by+spread*0.06,bz,spread*(0.15+0.07*r))}});ends=next}
+  lv.push(0,h*0.8,0,spread*0.3);return [x,z,h,spread,seed,n,...br,lv.length/4,...lv]}
 // where a set piece's tracks put it at time t (set1 is the first set piece), as std/software.kos sw_set_moved works it out;
 // a ball rolls toward its own +z, so its turn sets which way it rolls
 function placed(pr,k,t){const id='set'+k,a=pr.at.slice(),tu=tv(id,'turn',t,0),sw=tv(id,'swing',t,0);a[0]+=tv(id,'x',t,0);a[1]+=tv(id,'z',t,0);
   const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
   if(sw&&pr.kind==='block'){const w=a[2]/2,ex=a[0]-w*Math.cos(a[5]*D),ez=a[1]+w*Math.sin(a[5]*D),t2=a[5]+sw;a[0]=ex+w*Math.cos(t2*D);a[1]=ez-w*Math.sin(t2*D);a[5]=t2}
-  return {a,lift:tv(id,'lift',t,0),roll:tv(id,'roll',t,0),turn:tu}}
+  return {a,lift:tv(id,'lift',t,0),roll:tv(id,'roll',t,0),turn:tu,sway:tv(id,'sway',t,0)}}
 function body(mesh,m,cen,col,w,guides,jit,acc=0){
   const wv=mesh.verts.map(v=>ap(m,V.add(v,cen))), rot={r:m.r,t:[0,0,0]};
   const wn=mesh.norms.map(n=>ap(rot,n));
@@ -548,6 +566,7 @@ function drawFrame(t){
       if(pr.kind==='block') obox([a[0],y+a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
       else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),y+h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
       else if(pr.kind==='ramp') wedge([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='tree') treeDraw(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
       else if(pr.kind==='ball'){const r=a[2];ballMesh[r]=ballMesh[r]||ellipsoid([r,r,r],12,20);body(ballMesh[r],{r:rotXYZ(m.roll,m.turn,0),t:[a[0],y+r,a[1]]},[0,0,0],col,1.6,clay?0.5:0.8,()=>[0,0,0])}
       else pillar(a[0],a[1],a[2],a[3],col,al,y)}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
@@ -724,10 +743,10 @@ function drawDials(){
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 // ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.
-const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn']};
+const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn'],tree:['Left-right','Forward']};
 // how a set piece moves over time: keyed at the playhead like a part of the figure
-const MOVES={x:['Slide left-right',-8,8,0.05,'m'],z:['Slide forward',-8,8,0.05,'m'],lift:['Lift',0,6,0.05,'m'],turn:['Turn',-360,360,1,'°'],swing:['Swing (door)',-180,180,1,'°'],roll:['Roll',-2880,2880,5,'°']};
-const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[])];
+const MOVES={x:['Slide left-right',-8,8,0.05,'m'],z:['Slide forward',-8,8,0.05,'m'],lift:['Lift',0,6,0.05,'m'],turn:['Turn',-360,360,1,'°'],swing:['Swing (door)',-180,180,1,'°'],roll:['Roll',-2880,2880,5,'°'],sway:['Sway (wind)',0,1,0.01,'m']};
+const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[]),...(kind==='tree'?['sway']:[])];
 const setIdOf=i=>'set'+(scene.props.filter(isSet).indexOf(scene.props[i])+1);
 const SETR={'Left-right':[-12,12,0.05],'Forward':[-12,12,0.05],'Width':[0.1,12,0.05],'Height':[0.05,12,0.05],'Depth':[0.1,12,0.05],'Turn':[-180,180,1],'Steps':[1,30,1],'Rise':[0.05,0.6,0.01],'Run':[0.1,1.2,0.01],'Radius':[0.05,2,0.01]};
 let setSel=-1;
@@ -753,9 +772,9 @@ function drawSet(){
   const clr=document.createElement('button');clr.type='button';clr.textContent='Clear its moves';clr.onclick=()=>{remember();scene.tracks=scene.tracks.filter(tr=>tr.part!==id);reload();status('Cleared the moves of '+id+'.')};box.append(clr);
   const del=document.createElement('button');del.type='button';del.textContent='Remove '+pr.kind;del.onclick=()=>{remember();scene.props.splice(setSel,1);setSel=-1;drawSet();show()};box.append(del)}
 function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
-  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:[-1.8,-1.4,0.22,2.8];
+  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:kind==='tree'?growTree(-2.4,-2.2,4.2,3.2,Math.floor(Math.random()*90)+1):[-1.8,-1.4,0.22,2.8];
   scene.props=scene.props||[];scene.props.push({kind,at,size:1,t0:0,t1:end});setSel=scene.props.length-1;drawSet();show();status('Added a '+kind+'. Move it with its dials, then Save.')}
-$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');
+$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');
 function refresh(){drawParts();drawDials();drawSet();paint()}
 
 // ---- timeline: seconds, beats, camera keys, and the keys of the chosen part

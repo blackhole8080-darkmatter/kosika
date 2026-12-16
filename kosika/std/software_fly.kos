@@ -1,0 +1,219 @@
+// Kosika Software: flight and cameras that follow, for the grey figure.
+//
+// sw_fly makes a move from a path, the way games do: the hips follow a smooth curve through the
+// points you give, at a steady speed that eases to a stop at the end. The body works itself out
+// from the motion. It faces where it travels, tips over toward level as it gathers speed, stands up
+// as it climbs and goes head first in a dive, and banks into turns by how fast it is turning. Slow
+// at the end, it comes upright for the landing. Before t0 the figure stands where the path starts;
+// after t1 it stays where the path ends. Keys come every twelfth of a second.
+//
+// sw_track_cam is a tripod camera that turns to keep the figure in view; sw_chase_cam rides behind
+// the figure, turning as it turns, like a third-person game camera. sw_wind sways a tree, with
+// gusts at chosen moments (when something flies past, say).
+
+import "std/software.kos"
+import "std/software_ik.kos"
+
+export [sw_fly, sw_spline, sw_root_at, sw_track_cam, sw_chase_cam, sw_wind]
+
+// A Catmull-Rom curve: through p1 and p2, shaped by their neighbours p0 and p3, u from 0 to 1.
+fn sw_spline(p0: Number[], p1: Number[], p2: Number[], p3: Number[], u: Number) -> Number[] {
+  let u2 = u * u
+  let u3 = u2 * u
+  return for i in 0 until 3 {
+    0.5 * (2 * p1[i] + (p2[i] - p0[i]) * u + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * u2 + (3 * p1[i] - p0[i] - 3 * p2[i] + p3[i]) * u3)
+  }
+}
+
+// How far along the path (0 to 1) the figure is at f (0 to 1) of the flight: a steady speed, then
+// the last quarter eases to a stop. Launches start at full speed.
+fn sw_fly_ease(f: Number) -> Number {
+  let a = 0.75
+  let s = 2 / (1 + a)
+  if f < a { return s * f }
+  let g = f - a
+  return s * a + s * g - s * g * g / (2 * (1 - a))
+}
+fn sw_fly_speed(f: Number) -> Number {
+  let a = 0.75
+  let s = 2 / (1 + a)
+  return if f < a { s } else { s * (1 - (f - a) / (1 - a)) }
+}
+
+fn sw_fly(t0: Number, t1: Number, pts: Number[][]) -> SwTrack[] {
+  let n = pts.length()
+  // the curve, sampled finely, and how far along it each sample is
+  var curve: Number[][] = []
+  var along: Number[] = []
+  var total = 0
+  for i in 0 until n - 1 {
+    let p0 = pts[if i == 0 { 0 } else { i - 1 }]
+    let p3 = pts[if i + 2 >= n { n - 1 } else { i + 2 }]
+    for k in 0 until 16 {
+      let p = sw_spline(p0, pts[i], pts[i + 1], p3, k / 16)
+      if not curve.is_empty() {
+        let q = curve[curve.length() - 1]
+        total = total + ((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2])).sqrt()
+      }
+      curve = curve.append(p)
+      along = along.append(total)
+    }
+  }
+  let last = pts[n - 1]
+  let q = curve[curve.length() - 1]
+  total = total + ((last[0] - q[0]) * (last[0] - q[0]) + (last[1] - q[1]) * (last[1] - q[1]) + (last[2] - q[2]) * (last[2] - q[2])).sqrt()
+  curve = curve.append(last)
+  along = along.append(total)
+  let m = curve.length()
+  let dur = t1 - t0
+  let steps = (dur * 12).round()
+  var px: SwKey[] = []
+  var py: SwKey[] = []
+  var pz: SwKey[] = []
+  var heading: SwKey[] = []
+  var cx: SwKey[] = []
+  var cz: SwKey[] = []
+  var hx: SwKey[] = []
+  var tl: SwKey[] = []
+  var tr: SwKey[] = []
+  var tz: SwKey[] = []
+  var sl: SwKey[] = []
+  var sr: SwKey[] = []
+  var ar: SwKey[] = []
+  var arz: SwKey[] = []
+  var fr: SwKey[] = []
+  var al: SwKey[] = []
+  var alz: SwKey[] = []
+  var h = 0 - 999
+  var bank = 0
+  for j in 0 until steps + 1 {
+    let f = j / steps
+    let t = t0 + dur * f
+    // where along the curve: the place, and the way ahead from a little behind to a little ahead
+    let want = [total * sw_fly_ease(f), total * sw_fly_ease(f) - 0.06, total * sw_fly_ease(f) + 0.06]
+    var at: Number[][] = []
+    for w in want {
+      let d = if w < 0 { 0 } else { if w > total { total } else { w } }
+      var i = 1
+      for k in 1 until m { if along[k] < d { i = k + 1 } }
+      let k2 = if i >= m { m - 1 } else { i }
+      let span = along[k2] - along[k2 - 1]
+      let u = if span > 0 { (d - along[k2 - 1]) / span } else { 0 }
+      at = at.append(for c in 0 until 3 { curve[k2 - 1][c] + (curve[k2][c] - curve[k2 - 1][c]) * u })
+    }
+    let p = at[0]
+    let dx = at[2][0] - at[1][0]
+    let dy = at[2][1] - at[1][1]
+    let dz = at[2][2] - at[1][2]
+    let flat = (dx * dx + dz * dz).sqrt()
+    let climb = sw_atan2(dy, flat)
+    // the way it faces, kept turning the short way round
+    var face = if flat > 0.004 { sw_atan2(dx, dz) } else { if h < 0 - 900 { 0 } else { h } }
+    if h > 0 - 900 { face = face + 360 * ((h - face) / 360).round() }
+    let turn = if h > 0 - 900 { (face - h) * 12 } else { 0 }
+    h = face
+    // how much it is flying (0 hovering, 1 at full speed) and how far it tips over
+    let v = total * sw_fly_speed(f) / dur
+    let k = (v / 3).min(1)
+    let pitch = ((85 - climb) * k).max(0 - 10).min(160)
+    let lean = (0 - 0.16 * turn * k).max(0 - 50).min(50)
+    bank = bank * 0.5 + lean * 0.5
+    let a = (2 * k).min(1)
+    px = px.append({t: t, v: p[0]})
+    py = py.append({t: t, v: p[1]})
+    pz = pz.append({t: t, v: p[2]})
+    heading = heading.append({t: t, v: h})
+    cx = cx.append({t: t, v: pitch})
+    cz = cz.append({t: t, v: bank})
+    hx = hx.append({t: t, v: (0 - 0.75 * pitch).max(0 - 75)})
+    tl = tl.append({t: t, v: pitch * 0.95 - 6 * (1 - k)})
+    tr = tr.append({t: t, v: pitch * 0.95 - 14 * k - 2 * (1 - k)})
+    tz = tz.append({t: t, v: bank})
+    sl = sl.append({t: t, v: 8 + 14 * (1 - k)})
+    sr = sr.append({t: t, v: 10 + 22 * k})
+    ar = ar.append({t: t, v: 20 - 185 * a})
+    arz = arz.append({t: t, v: 0 - 8 - 14 * (1 - a)})
+    fr = fr.append({t: t, v: 0 - 20 * (1 - a)})
+    al = al.append({t: t, v: 25 + 5 * a})
+    alz = alz.append({t: t, v: 30 - 20 * a})
+  }
+  return [
+    sw_track("root", "px", px), sw_track("root", "py", py), sw_track("root", "pz", pz), sw_track("root", "y", heading),
+    sw_track("chest", "x", cx), sw_track("chest", "z", cz), sw_track("head", "x", hx),
+    sw_track("thigh_l", "x", tl), sw_track("thigh_r", "x", tr), sw_track("thigh_l", "z", tz), sw_track("thigh_r", "z", tz),
+    sw_track("shin_l", "x", sl), sw_track("shin_r", "x", sr),
+    sw_track("arm_r", "x", ar), sw_track("arm_r", "z", arz), sw_track("fore_r", "x", fr),
+    sw_track("arm_l", "x", al), sw_track("arm_l", "z", alz), sw_track("fore_l", "x", for kk in al { {t: kk.t, v: 0 - 20} })
+  ]
+}
+
+// Where the hips are at time t, from the root's place tracks.
+fn sw_root_at(tracks: SwTrack[], t: Number) -> Number[] {
+  var x = 0
+  var y = 0.95
+  var z = 0
+  for tr in tracks where tr.part == "root" {
+    if tr.axis == "px" { x = sw_value(tr, t) }
+    if tr.axis == "py" { y = sw_value(tr, t) }
+    if tr.axis == "pz" { z = sw_value(tr, t) }
+  }
+  return [x, y, z]
+}
+
+// A tripod camera: it stays at eye and turns to keep the figure (up above the hips) in view.
+fn sw_track_cam(tracks: SwTrack[], t0: Number, t1: Number, eye: Number[], up: Number, fov: Number) -> SwCamKey[] {
+  let steps = ((t1 - t0) * 24).round()
+  return for j in 0 until steps + 1 {
+    let t = t0 + (t1 - t0) * j / steps
+    let p = sw_root_at(tracks, t)
+    sw_camera(t, eye, [p[0], p[1] + up, p[2]], fov)
+  }
+}
+
+// A chase camera: it rides behind the figure and above it, turning as the figure turns, and looks
+// a little ahead of it.
+fn sw_chase_cam(tracks: SwTrack[], t0: Number, t1: Number, back: Number, up: Number, fov: Number) -> SwCamKey[] {
+  let steps = ((t1 - t0) * 24).round()
+  var face: SwTrack = sw_track("root", "y", [])
+  for tr in tracks where tr.part == "root" and tr.axis == "y" { face = tr }
+  return for j in 0 until steps + 1 {
+    let t = t0 + (t1 - t0) * j / steps
+    let p = sw_root_at(tracks, t)
+    let h = sw_value(face, t)
+    sw_camera(t, [p[0] - back * h.sin(), p[1] + up, p[2] - back * h.cos()], [p[0] + 2 * h.sin(), p[1] + 0.2, p[2] + 2 * h.cos()], fov)
+  }
+}
+
+// A tree's sway in the wind (metres at the top): a breeze all along, and a gust that builds and
+// dies away at each moment given.
+fn sw_wind(n: Number, seconds: Number, breeze: Number, gust: Number, at: Number[]) -> SwTrack {
+  var keys: SwKey[] = []
+  for j in 0 until (seconds * 4).floor() + 1 {
+    let t = j / 4
+    var g = 0
+    for a in at {
+      let d = t - a
+      if d > 0 - 0.4 and d < 2.4 { g = g.max(if d < 0 { gust * (d + 0.4) / 0.4 } else { gust * (1 - d / 2.4) }) }
+    }
+    keys = keys.append(sw_key(t, breeze + g))
+  }
+  return sw_track("set" + n.to_text(), "sway", keys)
+}
+
+test "a flight follows its path, faces where it goes and comes upright at the end" {
+  path = [[0, 0.8, 0], [0, 3, 0], [3, 5, -3], [6, 5, 0], [6, 0.95, 3]]
+  fly = sw_fly(1, 5, path)
+  start = sw_root_at(fly, 1)
+  end = sw_root_at(fly, 5)
+  expect (start[1] - 0.8).abs() < 0.01 and (end[0] - 6).abs() < 0.01 and (end[2] - 3).abs() < 0.01
+  // mid flight it is tipped over toward level; at the end it stands up
+  chest = for tr in fly where tr.part == "chest" and tr.axis == "x" { tr }
+  expect sw_value(chest[0], 3) > 40 and sw_value(chest[0], 5).abs() < 5
+}
+
+test "a chase camera stays behind the figure" {
+  fly = sw_fly(0, 4, [[0, 1, 0], [0, 1, 6], [0, 1, 12]])
+  c = sw_chase_cam(fly, 0, 4, 3, 1, 50)
+  p = sw_root_at(fly, 2)
+  expect c[48].eye[2] < p[2] and c[48].look[2] > p[2]
+}

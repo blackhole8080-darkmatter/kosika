@@ -1,0 +1,102 @@
+// Kosika Software: "Kiran takes flight", motion first, in the grey pass.
+//
+// Kiran stands by a tree in an old courtyard, crouches and launches straight up, climbs around the
+// tree, turns hard behind it, comes back over the top and dives toward the camera into a hero
+// landing. The flight is a path of points; std/software_fly.kos works out the rest of the body
+// from the motion (facing, tipping over at speed, banking into turns, standing up to land). The
+// tree is grown from a seed and sways in the wind, with a gust as Kiran takes off and another as he
+// passes over it. The cameras follow him the way game cameras do: a tripod that turns to watch,
+// then a chase camera that rides behind him. Kosika checks that he never flies through the tree or
+// a pillar, that nothing blocks the camera, and how the frame cuts him.
+//
+//   kosika-native run examples/software/flight.kos --json > flight.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fly.kos"
+import "std/software_ik.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn flight_path() -> Number[][] {
+  return [[-3.0, 1.0, 2.6], [-3.2, 3.2, 2.3], [-3.9, 5.0, 0.2], [-2.4, 5.8, -3.0], [0.8, 6.6, -3.9],
+    [2.0, 6.9, -2.0], [0.4, 7.0, 0.6], [0.0, 3.6, 3.6], [0.0, 0.95, 4.8]]
+}
+
+fn flight() -> SwScene {
+  let T = 10.4
+  let up = 1.6
+  let down = 7.6
+  let fly = sw_fly(up, down, flight_path())
+  // key poses around the flight: at rest looking up, the crouch, the landing, the stance
+  let posed = sw_join(sw_over(sw_over(sw_over(sw_over(
+    sw_pose(0, 0.7, sw_neutral()),
+    sw_pose(0.75, 1.5, sw_ready())),
+    fly),
+    sw_pose(down + 0.02, down + 0.8, sw_hero_landing())),
+    sw_pose(down + 1.3, T, sw_hero_stance())))
+  let looking = sw_lean(posed, "head", "x", 0, 1.5, -20)
+  // the body is held on twos; where it is stays on ones while it flies, so the flight runs smooth
+  let place = for tr in looking where tr.part == "root" and ["px", "py", "pz"].contains(tr.axis) { tr }
+  let body = for tr in looking where not (tr.part == "root" and ["px", "py", "pz"].contains(tr.axis)) { tr }
+  let tracks = sw_on_twos(sw_on_twos(place, 0, up), down, T).concat(sw_on_twos(body, 0, T))
+  // a wide look at the courtyard, a tripod that watches the take-off and the climb, a chase camera
+  // behind him over the top, then a cut to the ground for the dive and the landing, and a push in
+  let open = [sw_camera(0, [0.8, 1.3, 9.2], [-1.4, 2.0, 0.6], 52), sw_camera(up - 0.04, [0.8, 1.3, 9.2], [-1.6, 1.8, 1.0], 52)]
+  let watch = sw_track_cam(tracks, up, 3.3, [2.2, 0.8, 9.4], 0.3, 56)
+  let chase = sw_chase_cam(tracks, 3.32, 6.0, 3.6, 1.0, 60)
+  let dive = sw_track_cam(tracks, 6.02, down, [1.2, 0.5, 8.8], 0.2, 48)
+  let land = [sw_camera(down + 0.02, [1.0, 0.6, 8.2], [0, 0.7, 4.8], 40), sw_camera(down + 0.8, [1.0, 0.65, 8.2], [0, 0.75, 4.8], 40),
+    sw_camera(down + 1.6, [0.9, 1.1, 8.6], [0, 1.0, 4.8], 40), sw_camera(down + 1.9, [0.9, 1.1, 8.6], [0, 1.0, 4.8], 40),
+    sw_camera(down + 1.92, [0.7, 1.4, 6.7], [0, 1.35, 4.8], 34), sw_camera(T, [0.5, 1.5, 6.3], [0, 1.45, 4.8], 30)]
+  let camera = sw_shake(open.concat(watch).concat(chase).concat(dive).concat(land), down, 0.45, 0.07)
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 18, t0: 0, t1: T},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: T},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: T},
+    {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: T},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: T},
+    {kind: "speed", at: [0, 0, 0], size: 1, t0: 6.4, t1: down - 0.1},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: down, t1: down + 0.08},
+    sw_tree(0, 0, 4.4, 3.4, 7, 0, T),
+    sw_pillar(-5.6, -2.4, 0.32, 3.4, 0, T),
+    sw_pillar(4.8, -3.6, 0.32, 2.2, 0, T),
+    sw_pillar(5.4, 1.8, 0.32, 1.2, 0, T),
+    sw_block(-5.0, 3.4, 2.2, 0.7, 0.5, 30, 0, T)
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.3, what: "looks up at the tree"},
+    {t: 0.75, what: "crouches"},
+    {t: up, what: "takes off"},
+    {t: 3.0, what: "climbs around the tree"},
+    {t: 4.4, what: "turns hard behind it"},
+    {t: 5.6, what: "comes over the top"},
+    {t: 6.2, what: "dives"},
+    {t: down, what: "hero landing, the shot freezes"},
+    {t: down + 1.3, what: "stands"}
+  ]
+  let wind = sw_wind(1, T, 0.08, 0.45, [up + 0.1, 5.8])
+  let s = sw_scene("Kiran takes flight", T, sw_figure(), tracks.concat([wind]), camera, props, beats)
+  // the feet stay put while the body rises from the landing (foot IK)
+  let held = sw_freeze(s, down, 0.25)
+  let stand = down + 0.25 + 0.8
+  return sw_plant(sw_plant(held, "l", stand - 0.05, stand + 0.5, 0.12), "r", stand - 0.05, stand + 0.5, 0.12)
+}
+
+fn shot() -> Shot {
+  let s = flight()
+  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "Kiran's flight has no problems and ends in the landing" {
+  s = flight()
+  expect sw_problems(s) == [] and sw_path_problems(s) == []
+  expect s.seconds == 10.65
+}
