@@ -5,7 +5,7 @@
 // in head units: legs are solved by two-bone IK from a planted foot, and the hips are moved until the
 // centre of mass sits over that foot. Construction overlays draw the landmarks, guides and balance.
 import "designs_surface.kos"
-export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, FigStride, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_body_s, fig_wear, fig_ik, fig_cog_x, fig_walk_phase, fig_step, fig_hand, fig_limb_m, FigAct, fig_act, fig_head_a, fig_body_a, fig_gaze, fig_blink]
+export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, FigStride, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_body_s, fig_wear, fig_ik, fig_cog_x, fig_walk_phase, fig_step, fig_hand, fig_limb_m, FigAct, fig_act, fig_head_a, fig_body_a, fig_gaze, fig_blink, fig_curve]
 record FigPt { x:Number y:Number z:Number }
 record FigP2 { x:Number y:Number d:Number }
 // yaw: 0 faces the viewer, +90 faces picture-right. pitch: + tips the chin down. h: head height in px.
