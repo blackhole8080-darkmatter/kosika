@@ -1,0 +1,305 @@
+// Poster pieces for anime key visuals. A cel-shaded bust is built from a few numbers: hair spikes,
+// how far the head turns, which side the light comes from, and a mood for eyes, brows and mouth.
+// Around it: a face looming in the sky, a huge moon with a rune ring, swirling ink shards, a
+// silhouette line-up with its reflection, a brushed emblem ring, a blade, stars and mist.
+// Everything is drawn by code; seeds only vary spacing and lengths.
+export [PosterBust, poster_bust, poster_looming, poster_moon, poster_shards, poster_lineup, poster_ring, poster_blade, poster_stars, poster_mist]
+record PosterBust { id:Text hair:Text hairdark:Text skin:Text skindark:Text eye:Text cloth:Text clothdark:Text trim:Text rim:Text ink:Text spikes:Number spike:Number sweep:Number seed:Number turn:Number light:Number mood:Text mark:Text body:Number }
+record PosterShard { body:Text edge:Text }
+fn pr(seed:Number,i:Number,salt:Number) -> Number {
+  return (((seed.abs().floor()%3001+7)*(19+salt*31)+i*(67+salt*13)+i*i*(41+salt*7))%3001)/3001
+}
+fn pn(v:Number) -> Text { return v.to_fixed(1) }
+fn pside(x:Number) -> Number { return if x>=0 {1} else {-1} }
+// A turned head: outline points squeeze on the far side; features also slide toward the turn.
+fn pbo(x:Number,y:Number,t:Number) -> Text { return pn(x*(1-0.28*t*pside(x)))+" "+pn(y) }
+fn pbx(x:Number,t:Number) -> Number { return x*(1-0.3*t*pside(x))+t*10 }
+fn pbf(x:Number,y:Number,t:Number) -> Text { return pn(pbx(x,t))+" "+pn(y) }
+fn pb_back(b:PosterBust,t:Number) -> Text {
+  let n=b.spikes.floor().max(5)
+  let bx=0-t*8
+  let tips=for k in 0 until n {
+    let a0=150+240*k/n
+    let a1=150+240*(k+0.5)/n+b.sweep
+    let r1=64+b.spike*(0.55+0.5*pr(b.seed,k,1))
+    f"L{pn(bx+a0.cos()*62)} {pn(a0.sin()*62-22)}L{pn(bx+a1.cos()*r1)} {pn(a1.sin()*r1-22)}"
+  }
+  let last=390
+  let joined=tips.join("")
+  return f"M{pn(bx)} 30{joined}L{pn(bx+last.cos()*62)} {pn(last.sin()*62-22)}Z"
+}
+fn pb_bangs(b:PosterBust,t:Number) -> Text {
+  let m=6
+  let lean=b.sweep*0.35
+  let step=80/m
+  let teeth=for i in 0 until m {
+    let cx=0-40+step*(i+0.5)+lean
+    let tip=0-28+20*pr(b.seed,i,2)
+    let px=0-40+step*i
+    let nx=px+step
+    let ny=0-48+10*pr(b.seed,i,3)
+    f"Q{pbf(px+step*0.15,(tip-44)/2,t)} {pbf(cx,tip,t)}Q{pbf(cx+step*0.2,(tip+ny)/2,t)} {pbf(nx,ny,t)}"
+  }
+  let joined=teeth.join("")
+  return f"M{pbf(0-60,0-4,t)}L{pbf(0-49,40,t)}L{pbf(0-40,0-6,t)}{joined}L{pbf(40,0-6,t)}L{pbf(49,40,t)}L{pbf(60,0-4,t)}Q{pbf(64,0-80,t)} {pbf(0,0-90,t)}Q{pbf(0-64,0-80,t)} {pbf(0-60,0-4,t)}Z"
+}
+fn pb_face(t:Number) -> Text {
+  let chin=pn(t*13)+" 63"
+  return f"M{pbo(0-46,0-18,t)}Q{pbo(0-48,20,t)} {pbo(0-28,44,t)}Q{pbo(0-12,60,t)} {chin}Q{pbo(12,60,t)} {pbo(28,44,t)}Q{pbo(48,20,t)} {pbo(46,0-18,t)}Q{pn(t*6)} -104 {pbo(0-46,0-18,t)}Z"
+}
+fn pb_face_shade(t:Number,s:Number) -> Text {
+  return f"M{pbo(s*46,0-18,t)}Q{pbo(s*48,20,t)} {pbo(s*28,44,t)}Q{pbo(s*12,60,t)} {pn(t*13)} 63L{pbo(s*10,54,t)}Q{pbo(s*30,40,t)} {pbo(s*35,14,t)}Q{pbo(s*37,0-4,t)} {pbo(s*42,0-18,t)}Z"
+}
+fn pb_low(b:PosterBust) -> Number { return b.body.max(200) }
+fn pb_flare(b:PosterBust) -> Number { return 130+(pb_low(b)-240).max(0)*0.16 }
+fn pb_torso(b:PosterBust,t:Number) -> Text {
+  let low=pn(pb_low(b))
+  let fl=pb_flare(b)
+  let v=pn(t*6)
+  return f"M{pn(0-fl)} {low}L-122 132Q-110 96 -60 86L-20 80L{v} 118L20 80L60 86Q110 96 122 132L{pn(fl)} {low}Z"
+}
+fn pb_torso_shade(b:PosterBust,t:Number,s:Number) -> Text {
+  let low=pn(pb_low(b))
+  let fl=pb_flare(b)
+  return f"M{pn(s*fl)} {low}L{pn(s*122)} 132Q{pn(s*110)} 96 {pn(s*60)} 86L{pn(s*20)} 80L{pn(t*6)} 118L{pn(t*6+s*18)} {low}Z"
+}
+// A zigzag band of shine across the crown, on the lit side.
+fn pb_shine(lt:Number,t:Number) -> Text {
+  let ac=270+lt*28
+  let outer=for k in 0 until 7 {
+    let a=ac-42+14*k
+    let r=if k%2==0 {60} else {53}
+    f"{pn(t*10+a.cos()*r)} {pn(a.sin()*r-26)}"
+  }
+  let inner=for k in 0 until 7 {
+    let a=ac+42-14*k
+    f"{pn(t*10+a.cos()*47)} {pn(a.sin()*47-26)}"
+  }
+  let o=outer.join(" L")
+  let i=inner.join(" L")
+  return f"<path d='M{o} L{i}Z' fill='#ffffff' opacity='.3'/>"
+}
+fn pb_eye(b:PosterBust,s:Number,t:Number,lt:Number) -> Text {
+  let sc=1-0.3*t*s
+  let ex=pbx(s*21,t)
+  let ey=7
+  let w=15*sc
+  let inn=ex-s*w
+  let out=ex+s*w
+  let tilt=if b.mood=="fierce" {4} else {if b.mood=="shout" {5} else {0}}
+  let drop=if b.mood=="calm" {5} else {0}
+  let tag=if s>0 {"r"} else {"l"}
+  let id=b.id
+  let ink=b.ink
+  let white=f"M{pn(inn)} {pn(ey+1)}Q{pn(ex)} {pn(ey-16)} {pn(out)} {pn(ey-5)}Q{pn(ex)} {pn(ey+15)} {pn(inn)} {pn(ey+1)}Z"
+  let lx=inn.min(out)-4
+  let rx=inn.max(out)+4
+  let lidpath=f"<path d='M{pn(lx)} {pn(ey-16)}L{pn(rx)} {pn(ey-16)}L{pn(rx)} {pn(ey-3+drop)}Q{pn(ex)} {pn(ey-12+drop)} {pn(lx)} {pn(ey-3+drop)}Z' fill='{b.skin}'/>"
+  let lid=if drop>0 {lidpath} else {""}
+  let ix=ex+t*2
+  let iris=f"<g clip-path='url(#{id}-e{tag})'><ellipse cx='{pn(ix)}' cy='{pn(ey+3)}' rx='{pn(9.5*sc)}' ry='13' fill='url(#{id}-iris)'/><ellipse cx='{pn(ix)}' cy='{pn(ey+4)}' rx='{pn(4*sc)}' ry='6.5' fill='{ink}'/><circle cx='{pn(ix+lt*3*sc)}' cy='{pn(ey-2)}' r='3.4' fill='#ffffff'/><circle cx='{pn(ix-lt*3*sc)}' cy='{pn(ey+9)}' r='1.7' fill='#ffffff'/>{lid}</g>"
+  let lash=f"<path d='M{pn(inn)} {pn(ey+2+tilt)}Q{pn(ex)} {pn(ey-17+drop)} {pn(out+s*4)} {pn(ey-6+drop*0.6)}L{pn(out+s)} {pn(ey-2+drop*0.6)}Q{pn(ex)} {pn(ey-12+drop)} {pn(inn+s)} {pn(ey+3+tilt)}Z' fill='{ink}'/>"
+  let lower=f"<path d='M{pn(inn+s*3)} {pn(ey+9)}Q{pn(ex)} {pn(ey+14)} {pn(out-s*2)} {pn(ey+7)}' fill='none' stroke='{ink}' stroke-width='1.4' stroke-linecap='round'/>"
+  let raised=if s>0 {ey-31} else {ey-21}
+  let bin=if b.mood=="fierce" {ey-17} else {if b.mood=="shout" {ey-15} else {if b.mood=="smirk" {raised} else {ey-24}}}
+  let brow=f"<path d='M{pn(ex-s*(w-2))} {pn(bin)}Q{pn(ex)} {pn(ey-29)} {pn(ex+s*(w+3))} {pn(ey-25)}' fill='none' stroke='{ink}' stroke-width='3.6' stroke-linecap='round'/>"
+  return f"<defs><clipPath id='{id}-e{tag}'><path d='{white}'/></clipPath></defs><path d='{white}' fill='#f7f3ee'/>{iris}{lash}{lower}{brow}"
+}
+fn pb_mouth(b:PosterBust,t:Number) -> Text {
+  let mx=t*13
+  let ink=b.ink
+  let m=b.mood
+  let open=f"<path d='M{pn(mx-13)} 37Q{pn(mx)} 33 {pn(mx+13)} 37Q{pn(mx+8)} 57 {pn(mx)} 57Q{pn(mx-8)} 57 {pn(mx-13)} 37Z' fill='#4a1420' stroke='{ink}' stroke-width='2'/><path d='M{pn(mx-11)} 37.5Q{pn(mx)} 34.5 {pn(mx+11)} 37.5L{pn(mx+10)} 41Q{pn(mx)} 38.5 {pn(mx-10)} 41Z' fill='#ffffff'/><ellipse cx='{pn(mx)}' cy='51' rx='6' ry='3.5' fill='#c2475a'/>"
+  let calm=f"M{pn(mx-6)} 42Q{pn(mx)} 44 {pn(mx+6)} 42"
+  let smirk=f"M{pn(mx-9)} 43Q{pn(mx+2)} 44 {pn(mx+11)} 37"
+  let firm=f"M{pn(mx-10)} 42Q{pn(mx)} 39 {pn(mx+10)} 43"
+  let line=if m=="calm" {calm} else {if m=="smirk" {smirk} else {firm}}
+  let shut=f"<path d='{line}' fill='none' stroke='{ink}' stroke-width='2.2' stroke-linecap='round'/>"
+  return if m=="shout" {open} else {shut}
+}
+fn poster_bust(b:PosterBust) -> Text {
+  let t=b.turn.clamp(0-1,1)
+  let lt=pside(b.light)
+  let s=0-lt
+  let back=pb_back(b,t)
+  let face=pb_face(t)
+  let bangs=pb_bangs(b,t)
+  let torso=pb_torso(b,t)
+  let low=pn(pb_low(b))
+  let v=pn(t*6)
+  let id=b.id
+  let ink=b.ink
+  let defs=f"<defs><clipPath id='{id}-hb'><path d='{back}'/></clipPath><clipPath id='{id}-fc'><path d='{face}'/></clipPath><clipPath id='{id}-bg'><path d='{bangs}'/></clipPath><linearGradient id='{id}-iris' x2='0' y2='1'><stop offset='0' stop-color='{ink}'/><stop offset='.55' stop-color='{b.eye}'/><stop offset='1' stop-color='{b.eye}' stop-opacity='.7'/></linearGradient></defs>"
+  let rim=f"<g transform='translate({pn(lt*5)} -3)' fill='{b.rim}'><path d='{back}'/><path d='{face}'/><path d='{torso}'/><path d='{bangs}'/></g>"
+  let hairback=f"<path d='{back}' fill='{b.hairdark}'/><g clip-path='url(#{id}-hb)'><path d='{back}' fill='{b.hair}' transform='translate({pn(lt*10)} -8)'/></g><path d='{back}' fill='none' stroke='{ink}' stroke-width='2.4' stroke-linejoin='round'/>"
+  let collar=f"<path d='M-46 94L-38 54L-16 76L{v} 118Z M46 94L38 54L16 76L{v} 118Z' fill='{b.cloth}' stroke='{ink}' stroke-width='2.2' stroke-linejoin='round'/><path d='M{v} 118L{v} {low}' stroke='{b.trim}' stroke-width='5'/>"
+  let shade=pb_torso_shade(b,t,s)
+  let lowv=pb_low(b)
+  let folds=for k in 0 until 4 {
+    let fx=lt*(40+30*k)+(pr(b.seed,k,30)-0.5)*20
+    let top=150+40*pr(b.seed,k,31)
+    f"M{pn(fx)} {pn(top)}Q{pn(fx+lt*8)} {pn((top+lowv)/2)} {pn(fx+lt*(14+10*k))} {pn(lowv)}"
+  }
+  let fd=folds.join("")
+  let lit=f"M{pn(lt*60)} 88Q{pn(lt*110)} 96 {pn(lt*120)} 130L{pn(lt*96)} 128Q{pn(lt*86)} 104 {pn(lt*56)} 98Z"
+  let body=f"<path d='{torso}' fill='{b.cloth}' stroke='{ink}' stroke-width='2.4' stroke-linejoin='round'/><path d='{shade}' fill='{b.clothdark}'/><path d='{lit}' fill='#ffffff' opacity='.16'/><path d='{fd}' fill='none' stroke='{b.clothdark}' stroke-width='3' stroke-linecap='round'/>{collar}"
+  let nk=t*6
+  let neck=f"<path d='M{pn(nk-11)} 40L{pn(nk-12)} 120L{pn(nk+12)} 120L{pn(nk+11)} 40Z' fill='{b.skin}'/><path d='M{pn(nk-12)} 40L{pn(nk+12)} 40L{pn(nk+12)} 64Q{pn(nk)} 78 {pn(nk-12)} 62Z' fill='{b.skindark}'/>"
+  let fshade=pb_face_shade(t,s)
+  let skin=f"<path d='{face}' fill='{b.skin}'/><path d='{fshade}' fill='{b.skindark}'/><g clip-path='url(#{id}-fc)'><path d='{bangs}' fill='{b.skindark}' transform='translate({pn(s*4)} 9)'/></g><path d='{face}' fill='none' stroke='{ink}' stroke-width='2.4'/>"
+  let eyes=pb_eye(b,1,t,lt)+pb_eye(b,0-1,t,lt)
+  let nose=f"<path d='M{pn(t*12)} 16L{pn(t*12+s*4)} 28L{pn(t*12)} 29' fill='none' stroke='{ink}' stroke-width='1.6' stroke-linejoin='round'/>"
+  let mouth=pb_mouth(b,t)
+  let scar=f"<path d='M{pbf(lt*22,18,t)}L{pbf(lt*36,34,t)}M{pbf(lt*25,31,t)}L{pbf(lt*33,23,t)}' stroke='#9a3b3b' stroke-width='2.2' stroke-linecap='round'/>"
+  let mask=f"<path d='M{pbo(0-48,20,t)}Q{pbf(0,12,t)} {pbo(48,20,t)}L{pbo(34,45,t)}Q{pn(t*13)} 68 {pbo(0-34,45,t)}Z' fill='{b.clothdark}' stroke='{ink}' stroke-width='2.2'/><path d='M{pbf(0-20,30,t)}Q{pbf(0,38,t)} {pbf(22,28,t)}M{pbf(0-14,46,t)}Q{pbf(2,52,t)} {pbf(18,44,t)}' fill='none' stroke='{ink}' stroke-width='1.4' opacity='.6'/>"
+  let lowmark=if b.mark=="scar" {scar} else {if b.mark=="mask" {mask} else {""}}
+  let shine=pb_shine(lt,t)
+  let front=f"<path d='{bangs}' fill='{b.hairdark}'/><g clip-path='url(#{id}-bg)'><path d='{bangs}' fill='{b.hair}' transform='translate({pn(lt*9)} -7)'/>{shine}</g><path d='{bangs}' fill='none' stroke='{ink}' stroke-width='2.4' stroke-linejoin='round'/>"
+  let bandpath=f"<path d='M{pbf(s*56,0-42,t)}Q{pbf(s*80,0-30,t)} {pbf(s*98,0-10,t)}L{pbf(s*88,0-6,t)}Q{pbf(s*74,0-24,t)} {pbf(s*54,0-34,t)}Z' fill='{b.trim}' stroke='{ink}' stroke-width='2'/><path d='M{pbf(0-58,0-48,t)}Q{pbf(0,0-58,t)} {pbf(58,0-48,t)}L{pbf(58,0-37,t)}Q{pbf(0,0-47,t)} {pbf(0-58,0-37,t)}Z' fill='{b.trim}' stroke='{ink}' stroke-width='2'/>"
+  let band=if b.mark=="band" {bandpath} else {""}
+  return f"<g class='bust'>{defs}{rim}{hairback}{neck}{body}{skin}{eyes}{nose}{mouth}{lowmark}{front}{band}</g>"
+}
+// A face looming in the sky: a horned dark mask fading downward, slit pupils in glowing eyes.
+fn poster_looming(cx:Number,cy:Number,w:Number,eye:Text,body:Text,id:Text) -> Text {
+  let k=w/1000
+  let head="M-430 200Q-480 -60 -330 -230Q-420 -380 -520 -420Q-330 -420 -230 -300Q-120 -360 0 -470Q120 -360 230 -300Q330 -420 520 -420Q420 -380 330 -230Q480 -60 430 200Q0 380 -430 200Z"
+  let brow="M-310 -130L-50 -40L-64 -6L-300 -86Z M310 -130L50 -40L64 -6L300 -86Z"
+  let eyes="M-290 -54Q-170 -120 -62 -12Q-170 34 -290 -54Z M290 -54Q170 -120 62 -12Q170 34 290 -54Z"
+  let cracks="M0 -440L-14 -330L12 -250L-6 -150 M-200 60L-150 120L-180 180 M210 90L170 150"
+  return f"<g class='foe' transform='translate({pn(cx)} {pn(cy)}) scale({k.to_fixed(3)})'><defs><linearGradient id='{id}-fade' x2='0' y2='1'><stop offset='0' stop-color='{body}'/><stop offset='.6' stop-color='{body}' stop-opacity='.85'/><stop offset='1' stop-color='{body}' stop-opacity='0'/></linearGradient><radialGradient id='{id}-glow'><stop offset='0' stop-color='#ffffff'/><stop offset='.35' stop-color='{eye}'/><stop offset='1' stop-color='{eye}' stop-opacity='0'/></radialGradient></defs><path d='{head}' fill='url(#{id}-fade)'/><path d='{cracks}' stroke='{eye}' stroke-opacity='.18' stroke-width='5' fill='none'/><ellipse cx='-175' cy='-36' rx='200' ry='115' fill='url(#{id}-glow)' opacity='.45'/><ellipse cx='175' cy='-36' rx='200' ry='115' fill='url(#{id}-glow)' opacity='.45'/><path d='{eyes}' fill='#f4f1e8'/><path d='{eyes}' fill='none' stroke='{eye}' stroke-width='10' stroke-opacity='.8'/><ellipse cx='-180' cy='-40' rx='13' ry='40' fill='{body}'/><ellipse cx='180' cy='-40' rx='13' ry='40' fill='{body}'/><path d='{brow}' fill='{body}'/></g>"
+}
+// A huge moon: shaded disc, craters, a halo and a ring of ticks and small glyphs around it.
+fn poster_moon(cx:Number,cy:Number,r:Number,seed:Number,tone:Text,glow:Text,line:Text,id:Text) -> Text {
+  let craters=for i in 0 until 14 {
+    let a=360*pr(seed,i,4)
+    let d=r*0.8*pr(seed,i,5).sqrt()
+    let cr=r*(0.03+0.09*pr(seed,i,6))
+    f"<circle cx='{pn(cx+a.cos()*d)}' cy='{pn(cy+a.sin()*d)}' r='{pn(cr)}'/>"
+  }
+  let ticks=for i in 0 until 96 {
+    let a=3.75*i
+    let r1=r*1.09
+    let r2=if i%8==0 {r*1.17} else {r*1.12}
+    f"M{pn(cx+a.cos()*r1)} {pn(cy+a.sin()*r1)}L{pn(cx+a.cos()*r2)} {pn(cy+a.sin()*r2)}"
+  }
+  let glyphs=for i in 0 until 12 {
+    let a=30*i+15
+    let gx=cx+a.cos()*r*1.25
+    let gy=cy+a.sin()*r*1.25
+    let g=r*0.035
+    let v=pr(seed,i,7)
+    let cross=f"M{pn(gx-g)} {pn(gy-g)}L{pn(gx+g)} {pn(gy+g)}M{pn(gx+g)} {pn(gy-g)}L{pn(gx-g)} {pn(gy+g)}"
+    let tri=f"M{pn(gx)} {pn(gy-g*1.4)}L{pn(gx+g)} {pn(gy+g)}L{pn(gx-g)} {pn(gy+g)}Z"
+    let plus=f"M{pn(gx-g)} {pn(gy)}L{pn(gx+g)} {pn(gy)}M{pn(gx)} {pn(gy-g*1.3)}L{pn(gx)} {pn(gy+g*1.3)}"
+    if v<0.33 {cross} else {if v<0.66 {tri} else {plus}}
+  }
+  let cr=craters.join("")
+  let tk=ticks.join("")
+  let gl=glyphs.join("")
+  return f"<g class='moon'><defs><radialGradient id='{id}-halo'><stop offset='.5' stop-color='{glow}' stop-opacity='.55'/><stop offset='1' stop-color='{glow}' stop-opacity='0'/></radialGradient><radialGradient id='{id}-face' cx='.42' cy='.38'><stop offset='0' stop-color='#ffffff'/><stop offset='.6' stop-color='{tone}'/><stop offset='1' stop-color='{glow}'/></radialGradient></defs><circle cx='{pn(cx)}' cy='{pn(cy)}' r='{pn(r*1.7)}' fill='url(#{id}-halo)'/><circle cx='{pn(cx)}' cy='{pn(cy)}' r='{pn(r)}' fill='url(#{id}-face)'/><g fill='{line}' opacity='.16'>{cr}</g><g fill='none' stroke='{line}' stroke-opacity='.55' stroke-width='{pn(r*0.006)}'><circle cx='{pn(cx)}' cy='{pn(cy)}' r='{pn(r*1.08)}'/><circle cx='{pn(cx)}' cy='{pn(cy)}' r='{pn(r*1.18)}'/><path d='{tk}'/><path d='{gl}' stroke-width='{pn(r*0.009)}'/></g></g>"
+}
+// Ink shards swirling round a centre: each a torn sliver turned along the swirl, one edge lit.
+fn poster_shards(cx:Number,cy:Number,r0:Number,r1:Number,n:Number,seed:Number,spin:Number,ink:Text,edge:Text) -> Text {
+  let parts:PosterShard[]=for i in 0 until n.floor() {
+    let a=360*pr(seed,i,8)+spin
+    let d=r0+(r1-r0)*pr(seed,i,9)
+    let len=28+170*pr(seed,i,10)*(d/r1)
+    let w=4+20*pr(seed,i,11)
+    let h=a+90+(pr(seed,i,12)-0.5)*50
+    let px=cx+a.cos()*d
+    let py=cy+a.sin()*d*0.8
+    let dx=h.cos()
+    let dy=h.sin()
+    let tip=f"{pn(px+dx*len*0.6)} {pn(py+dy*len*0.6)}"
+    let side=f"{pn(px-dy*w)} {pn(py+dx*w)}"
+    {body:f"M{tip}L{side}L{pn(px-dx*len*0.4)} {pn(py-dy*len*0.4)}L{pn(px+dy*w*0.4)} {pn(py-dx*w*0.4)}Z",edge:f"M{tip}L{side}"}
+  }
+  let bodies=for p in parts { p.body }
+  let edges=for p in parts { p.edge }
+  let bd=bodies.join("")
+  let ed=edges.join("")
+  return f"<g class='shards'><path d='{bd}' fill='{ink}'/><path d='{ed}' fill='none' stroke='{edge}' stroke-width='1.6' stroke-linecap='round'/></g>"
+}
+// A line-up of small standing silhouettes on a ground line, with a faint reflection below.
+fn poster_lineup(x0:Number,x1:Number,y:Number,n:Number,seed:Number,ink:Text,mirror:Bool) -> Text {
+  let figs=for i in 0 until n.floor() {
+    let x=x0+(x1-x0)*(i+0.5)/n
+    let h=110+60*pr(seed,i,13)
+    let hr=h*0.075
+    let top=y-h
+    let sh=h*0.13
+    let long=pr(seed,i,14)<0.5
+    let hem=if long {y-h*0.12} else {y-h*0.42}
+    let wide=if long {sh*1.5} else {sh*1.05}
+    let stick=f"M{pn(x-sh*1.3)} {pn(top+h*0.18)}L{pn(x+sh*1.7)} {pn(y-h*0.5)}"
+    let gear=if pr(seed,i,15)<0.45 {stick} else {""}
+    let legs=f"M{pn(x-sh*0.6)} {pn(hem-2)}L{pn(x-sh*0.08)} {pn(hem-2)}L{pn(x-sh*0.12)} {pn(y)}L{pn(x-sh*0.62)} {pn(y)}Z M{pn(x+sh*0.08)} {pn(hem-2)}L{pn(x+sh*0.6)} {pn(hem-2)}L{pn(x+sh*0.62)} {pn(y)}L{pn(x+sh*0.12)} {pn(y)}Z"
+    f"<circle cx='{pn(x)}' cy='{pn(top+hr)}' r='{pn(hr)}'/><path d='M{pn(x-sh)} {pn(top+hr*2.3)}L{pn(x+sh)} {pn(top+hr*2.3)}L{pn(x+wide)} {pn(hem)}L{pn(x-wide)} {pn(hem)}Z {legs}'/><path d='{gear}' stroke='{ink}' stroke-width='3' fill='none'/>"
+  }
+  let all=figs.join("")
+  let mirrored=f"<g transform='translate(0 {pn(2*y)}) scale(1 -1)' opacity='.18'>{all}</g>"
+  let below=if mirror {mirrored} else {""}
+  return f"<g class='lineup' fill='{ink}'>{all}{below}</g>"
+}
+// A brushed ring for a title emblem: ragged outer and inner edges and a few flicks.
+fn poster_ring(cx:Number,cy:Number,r:Number,seed:Number,color:Text,core:Text) -> Text {
+  let outer=for k in 0 until 90 {
+    let a=4*k
+    let ro=r+7*pr(seed,k,16)
+    f"{pn(cx+a.cos()*ro)} {pn(cy+a.sin()*ro)}"
+  }
+  let inner=for k in 0 until 90 {
+    let a=4*k+2
+    let ri=r-18-10*pr(seed,k,17)
+    f"{pn(cx+a.cos()*ri)} {pn(cy+a.sin()*ri)}"
+  }
+  let flicks=for k in 0 until 6 {
+    let a=360*pr(seed,k,18)
+    let len=r*(0.15+0.3*pr(seed,k,19))
+    let b=a+9
+    f"M{pn(cx+a.cos()*r)} {pn(cy+a.sin()*r)}L{pn(cx+(a+3).cos()*(r+len))} {pn(cy+(a+3).sin()*(r+len))}L{pn(cx+b.cos()*(r-4))} {pn(cy+b.sin()*(r-4))}Z"
+  }
+  let o=outer.join(" L")
+  let i=inner.join(" L")
+  let f=flicks.join("")
+  return f"<g class='ring'><circle cx='{pn(cx)}' cy='{pn(cy)}' r='{pn(r-14)}' fill='{core}' opacity='.9'/><path d='M{o}Z M{i}Z {f}' fill='{color}' fill-rule='evenodd'/></g>"
+}
+// A long blade from its hilt (x1, y1) to its tip (x2, y2): steel, lit edge, guard and wrapped grip.
+fn poster_blade(x1:Number,y1:Number,x2:Number,y2:Number,w:Number,steel:Text,edge:Text,ink:Text,wrap:Text) -> Text {
+  let dx=x2-x1
+  let dy=y2-y1
+  let len=(dx*dx+dy*dy).sqrt().max(1)
+  let ux=dx/len
+  let uy=dy/len
+  let nx=0-uy
+  let ny=ux
+  let hx=x1-ux*len*0.2
+  let hy=y1-uy*len*0.2
+  return f"<g class='blade'><path d='M{pn(x1)} {pn(y1)}L{pn(hx)} {pn(hy)}' stroke='{ink}' stroke-width='{pn(w*2.2)}' stroke-linecap='round'/><path d='M{pn(x1)} {pn(y1)}L{pn(hx)} {pn(hy)}' stroke='{wrap}' stroke-width='{pn(w*1.5)}' stroke-dasharray='{pn(w*1.2)} {pn(w*0.8)}'/><path d='M{pn(x1+nx*w)} {pn(y1+ny*w)}L{pn(x2)} {pn(y2)}L{pn(x1-nx*w*0.5)} {pn(y1-ny*w*0.5)}Z' fill='{steel}' stroke='{ink}' stroke-width='2'/><path d='M{pn(x1+nx*w*0.55+ux*8)} {pn(y1+ny*w*0.55+uy*8)}L{pn(x2-ux*6)} {pn(y2-uy*6)}' stroke='{edge}' stroke-width='2.2' stroke-linecap='round'/><path d='M{pn(x1+nx*w*2.6)} {pn(y1+ny*w*2.6)}L{pn(x1+ux*w)} {pn(y1+uy*w)}L{pn(x1-nx*w*2.6)} {pn(y1-ny*w*2.6)}L{pn(x1-ux*w)} {pn(y1-uy*w)}Z' fill='{ink}' stroke='{edge}' stroke-width='1.2'/></g>"
+}
+fn poster_stars(w:Number,h:Number,n:Number,seed:Number,color:Text) -> Text {
+  let dots=for i in 0 until n.floor() {
+    let r=0.5+1.6*pr(seed,i,20)*pr(seed,i,21)
+    f"<circle cx='{pn(w*pr(seed,i,22))}' cy='{pn(h*pr(seed,i,23))}' r='{pn(r)}' opacity='{(0.3+0.7*pr(seed,i,24)).to_fixed(2)}'/>"
+  }
+  let all=dots.join("")
+  return f"<g class='stars' fill='{color}'>{all}</g>"
+}
+fn poster_mist(x0:Number,x1:Number,y:Number,spread:Number,n:Number,seed:Number,color:Text,op:Number) -> Text {
+  let puffs=for i in 0 until n.floor() {
+    let x=x0+(x1-x0)*pr(seed,i,25)
+    let rx=120+220*pr(seed,i,26)
+    f"<ellipse cx='{pn(x)}' cy='{pn(y+(pr(seed,i,27)-0.5)*spread)}' rx='{pn(rx)}' ry='{pn(rx*0.18)}'/>"
+  }
+  let all=puffs.join("")
+  return f"<g class='mist' fill='{color}' opacity='{op.to_fixed(2)}'>{all}</g>"
+}
+test "a bust changes with its turn, light and mood, and its marks are optional" {
+  b:PosterBust={id:"a",hair:"#5fd0c8",hairdark:"#2a6f80",skin:"#f2c6a4",skindark:"#c98f78",eye:"#f2a33a",cloth:"#1d2a4d",clothdark:"#121a33",trim:"#e8b04b",rim:"#ffb07a",ink:"#140f1c",spikes:9,spike:46,sweep:8,seed:3,turn:0.2,light:1,mood:"fierce",mark:"none",body:300}
+  a=poster_bust(b)
+  c=poster_bust({id:"a",hair:"#5fd0c8",hairdark:"#2a6f80",skin:"#f2c6a4",skindark:"#c98f78",eye:"#f2a33a",cloth:"#1d2a4d",clothdark:"#121a33",trim:"#e8b04b",rim:"#ffb07a",ink:"#140f1c",spikes:9,spike:46,sweep:8,seed:3,turn:-0.4,light:-1,mood:"shout",mark:"band",body:300})
+  expect a!=c and a.contains("a-iris") and not a.contains("#4a1420") and c.contains("#4a1420") and c.contains("#e8b04b' stroke")
+}
+test "sky pieces are built from their seeds" {
+  expect poster_moon(500,400,300,3,"#ddd","#88f","#224","m")!=poster_moon(500,400,300,4,"#ddd","#88f","#224","m") and poster_shards(0,0,50,300,20,2,0,"#000","#fff").contains("shards") and poster_lineup(0,900,700,8,5,"#000",true).contains("scale(1 -1)") and poster_ring(300,300,120,4,"#c33","#000").contains("evenodd") and poster_blade(0,0,300,-300,8,"#ddd","#fff","#000","#a22").contains("blade") and poster_mist(0,900,300,80,5,2,"#fff",0.2).contains("mist")
+}

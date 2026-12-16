@@ -1,0 +1,73 @@
+// Original anime key-visual posters for a story, portrait 1000 x 1500. "ensemble": a foe looms in
+// the sky, the cast is stacked on a diagonal behind a blade, a title emblem sits over them and a
+// line-up of small silhouettes stands at the foot. "moon": one figure against a huge moon with ink
+// shards swirling round them. Characters, titles and layouts are original.
+import "std/designs_poster.kos"
+export [PosterAsk, PosterArt, poster_art]
+// turn (0..1) swings every head together; fx off leaves out the foe, glow and shards for a control.
+record PosterAsk { layout:Text seed:Number title:Text tag:Text turn:Number fx:Bool }
+record PosterArt { svg:Text cast:Number }
+fn ink() -> Text { return "#120d1c" }
+fn hero(seed:Number,dt:Number) -> PosterBust {
+  return {id:"hero",hair:"#5fd0c8",hairdark:"#23627a",skin:"#f4c9a6",skindark:"#c98f7a",eye:"#f2a33a",cloth:"#1d2a4d",clothdark:"#111933",trim:"#e8b04b",rim:"#ffb27a",ink:ink(),spikes:9,spike:48,sweep:10,seed:seed,turn:0.25+dt,light:1,mood:"fierce",mark:"none",body:330}
+}
+fn seer(seed:Number,dt:Number) -> PosterBust {
+  return {id:"seer",hair:"#9a7be6",hairdark:"#4b3590",skin:"#f6d2b8",skindark:"#cf9a86",eye:"#5ad68f",cloth:"#ebe6f3",clothdark:"#a59fc2",trim:"#7a5cc9",rim:"#ffc9a0",ink:ink(),spikes:7,spike:26,sweep:-6,seed:seed+11,turn:-0.35+dt,light:-1,mood:"calm",mark:"band",body:300}
+}
+fn brawler(seed:Number,dt:Number) -> PosterBust {
+  return {id:"brawler",hair:"#ff7a3d",hairdark:"#a8381c",skin:"#e8b48e",skindark:"#b97c62",eye:"#46a8ff",cloth:"#4d5c2b",clothdark:"#2e3919",trim:"#d9c27a",rim:"#ffd08a",ink:ink(),spikes:11,spike:44,sweep:14,seed:seed+23,turn:0.45+dt,light:1,mood:"shout",mark:"scar",body:300}
+}
+fn shade(seed:Number,dt:Number) -> PosterBust {
+  return {id:"shade",hair:"#2b3150",hairdark:"#121528",skin:"#efc3a3",skindark:"#bf8771",eye:"#e5446a",cloth:"#6b1f2e",clothdark:"#40111b",trim:"#c9a24b",rim:"#ff9b80",ink:ink(),spikes:8,spike:36,sweep:-12,seed:seed+37,turn:-0.5+dt,light:-1,mood:"smirk",mark:"mask",body:300}
+}
+fn wanderer(seed:Number,dt:Number) -> PosterBust {
+  return {id:"wanderer",hair:"#7f8fd6",hairdark:"#363d78",skin:"#f1cdb4",skindark:"#a88296",eye:"#ff5470",cloth:"#171436",clothdark:"#0a0920",trim:"#6a56e0",rim:"#cfe0ff",ink:ink(),spikes:10,spike:40,sweep:18,seed:seed+5,turn:0.7+dt,light:1,mood:"calm",mark:"none",body:470}
+}
+fn place(x:Number,y:Number,k:Number,art:Text) -> Text {
+  return f"<g transform='translate({x} {y}) scale({k})'>{art}</g>"
+}
+fn ensemble(a:PosterAsk) -> PosterArt {
+  let s=a.seed
+  let dt=(a.turn.clamp(0,1)-0.5)*0.9
+  let sky="<defs><linearGradient id='night' x2='0' y2='1'><stop stop-color='#060915'/><stop offset='.5' stop-color='#17264c'/><stop offset='1' stop-color='#090e20'/></linearGradient><radialGradient id='burst' cx='.5' cy='.5' r='.5'><stop offset='0' stop-color='#ff9a62' stop-opacity='.55'/><stop offset='.5' stop-color='#d8486a' stop-opacity='.18'/><stop offset='1' stop-color='#d8486a' stop-opacity='0'/></radialGradient><linearGradient id='foot' x2='0' y2='1'><stop stop-color='#070a16' stop-opacity='0'/><stop offset='.45' stop-color='#070a16' stop-opacity='.92'/><stop offset='1' stop-color='#05070f'/></linearGradient></defs><rect width='1000' height='1500' fill='url(#night)'/>"
+  let stars=poster_stars(1000,900,150,s,"#dfe7ff")
+  let foe=if a.fx {poster_looming(500,400,1120,"#e2475f","#0c1328","foe")} else {""}
+  let mist=poster_mist(-100,1100,760,180,9,s,"#8ea6da",0.1)
+  let burst=if a.fx {"<ellipse cx='520' cy='860' rx='560' ry='520' fill='url(#burst)'/>"} else {""}
+  let cast=place(790,540,1.55,poster_bust(seer(s,dt)))+place(235,800,1.7,poster_bust(brawler(s,dt)))+place(805,1010,1.6,poster_bust(shade(s,dt)))+place(525,760,2.3,poster_bust(hero(s,dt)))
+  let foot="<rect y='1080' width='1000' height='420' fill='url(#foot)'/>"
+  let line=poster_lineup(470,960,1395,7,s+3,"#1c2546",true)
+  let ring=poster_ring(290,1110,170,s,"#c8323f","#0a0d18")
+  let title=a.title
+  let tag=a.tag
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1500' viewBox='0 0 1000 1500'><g id='background'>{sky}{stars}{foe}{mist}{burst}</g><g id='lead'>{cast}</g><g id='support'>{foot}{line}{ring}</g><g id='lettering'><text x='290' y='1124' text-anchor='middle' fill='#f6ecd8' font-family='DejaVu Serif' font-weight='bold' font-size='38' letter-spacing='2'>{title}</text><text x='500' y='1468' text-anchor='middle' fill='#c3cde6' font-family='DejaVu Sans' font-size='24' letter-spacing='2'>{tag}</text></g></svg>"
+  return {svg:svg,cast:4}
+}
+fn lone(a:PosterAsk) -> PosterArt {
+  let s=a.seed
+  let dt=(a.turn.clamp(0,1)-0.5)*0.9
+  let sky="<defs><linearGradient id='dusk' x2='0' y2='1'><stop stop-color='#07061a'/><stop offset='.55' stop-color='#1a1446'/><stop offset='1' stop-color='#2b1636'/></linearGradient><linearGradient id='floor' x2='0' y2='1'><stop stop-color='#07061a' stop-opacity='0'/><stop offset='1' stop-color='#05040f'/></linearGradient></defs><rect width='1000' height='1500' fill='url(#dusk)'/>"
+  let stars=poster_stars(1000,1500,220,s,"#e6ecff")
+  let moon=poster_moon(600,520,370,s,"#dfe6f6","#8fb0ff","#2b3a6a","moon")
+  let cloud=poster_mist(-100,1100,900,240,10,s+4,"#ff6a5a",0.13)+poster_mist(-100,1100,700,160,7,s+9,"#9fb4ff",0.08)
+  let behind=if a.fx {poster_shards(520,820,160,560,80,s,0,"#120c2a","#9fb8ff")} else {""}
+  let front=if a.fx {poster_shards(520,1150,300,520,50,s+7,25,"#0b0820","#d3ddff")} else {""}
+  let figure=place(470,560,3,poster_bust(wanderer(s,dt)))
+  let floor="<rect y='1200' width='1000' height='300' fill='url(#floor)'/>"
+  let glints=poster_stars(1000,1500,60,s+13,"#ffffff")
+  let title=a.title
+  let tag=a.tag
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1500' viewBox='0 0 1000 1500'><g id='background'>{sky}{stars}{moon}{cloud}{behind}</g><g id='lead'>{figure}{front}</g><g id='support'>{floor}{glints}</g><g id='lettering'><text transform='translate(118 1400) rotate(-90)' fill='#eef1ff' font-family='DejaVu Serif' font-weight='bold' font-size='84' letter-spacing='10'>{title}</text><text x='940' y='1462' text-anchor='end' fill='#c9cff0' font-family='DejaVu Sans' font-size='24' letter-spacing='2'>{tag}</text></g></svg>"
+  return {svg:svg,cast:1}
+}
+fn poster_art(a:PosterAsk) -> PosterArt {
+  return if a.layout=="moon" {lone(a)} else {ensemble(a)}
+}
+workflow story_poster(a:PosterAsk) -> PosterArt {step draw {let out:PosterArt=poster_art(a) return out}}
+
+test "both layouts keep the four editor layers and an editable title" {
+  e=poster_art({layout:"ensemble",seed:4,title:"EMBERFALL",tag:"Four oaths. One night.",turn:0.5,fx:true})
+  c=poster_art({layout:"ensemble",seed:4,title:"EMBERFALL",tag:"Four oaths. One night.",turn:0.5,fx:false})
+  m=poster_art({layout:"moon",seed:4,title:"HOLLOW MOON",tag:"The tide answers to no one.",turn:0.9,fx:true})
+  expect e.cast==4 and m.cast==1 and e.svg.contains("<g id='lettering'><text") and m.svg.contains("HOLLOW MOON") and e.svg.contains("class='foe'") and not c.svg.contains("class='foe'") and m.svg.contains("shards") and e.svg!=m.svg
+}

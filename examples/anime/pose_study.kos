@@ -1,0 +1,44 @@
+// Pose study: the Salt Lantern lead from one rig (std designs_pose). Top row: the whole body turns
+// round, stand pose unchanged. Bottom row: run (two phases), sit on a crate, strike, crouch, fall.
+// Every figure is placed by the rig itself: its lowest point sits on the floor line, or its hips on
+// the crate. guides overlays the bones and joints.
+import "std/designs_figure.kos"
+import "std/designs_pose.kos"
+export [PoseAsk, PoseArt, pose_study]
+record PoseAsk { guides:Bool }
+record PoseArt { svg:Text }
+fn pose_study(a:PoseAsk) -> PoseArt {
+  let lk:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""}
+  let k:FigHead={jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:0-1}
+  let yaws=[0,45,90,135,180,0-90]
+  let ynames=["front","three-quarter","profile","back three-quarter","back","other profile"]
+  let top=for i in 0 until 6 {
+    let x=130+i*230
+    let wr:FigWear={tag:f"t{i}",hood:true,hat:false,cape:false,build:1,hem:0,hold:"lantern"}
+    let art=ps_draw(ps_stand(yaws[i]),x,520,48,k,lk,wr,fig_act(),0-30,25)
+    let gd=if a.guides {art.guides} else {""}
+    let nm=ynames[i]
+    f"{art.svg}{gd}<text x='{x}' y='560' text-anchor='middle'>{nm}</text>"
+  }
+  let rigs=[ps_run(60,0.25),ps_run(60,0.75),ps_sit(60),ps_strike(60),ps_crouch(60),ps_fall(60)]
+  let pnames=["run","run, other foot","sit","strike","crouch","fall"]
+  let acts:FigAct[]=[{lid:0,gx:0.6,gy:0,mouth:"open",brow:0-0.3},{lid:0,gx:0.6,gy:0,mouth:"rest",brow:0-0.3},{lid:0.2,gx:0,gy:0.3,mouth:"smile",brow:0},{lid:0,gx:1,gy:0,mouth:"open",brow:0-1},{lid:0,gx:0.5,gy:0,mouth:"frown",brow:0-0.5},{lid:0.4,gx:0,gy:0-0.5,mouth:"o",brow:1}]
+  let bot=for i in 0 until 6 {
+    let x=(if i==5 {1330} else {120+i*215})
+    let wr:FigWear={tag:f"b{i}",hood:true,hat:false,cape:false,build:1,hem:0,hold:"lantern"}
+    let art=ps_draw(rigs[i],x,1060,48,k,lk,wr,acts[i],0-30,25)
+    let gd=if a.guides {art.guides} else {""}
+    let crate=if i==2 {f"<rect x='{x-90}' y='{1060-90}' width='110' height='90' fill='#6b4a33' stroke='#192338' stroke-width='3'/>"} else {""}
+    let nm=pnames[i]
+    f"{crate}{art.svg}{gd}<text x='{x}' y='1100' text-anchor='middle'>{nm}</text>"
+  }
+  let tj=top.join("")
+  let bj=bot.join("")
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1520' height='1130' viewBox='0 0 1520 1130'><rect width='1520' height='1130' fill='#e9e2d6'/><path d='M0 520H1520M0 1060H1520' stroke='#8a7f70' stroke-width='2'/><g font-family='DejaVu Sans' font-size='17' fill='#1b2230'>{tj}{bj}</g></svg>"
+  return {svg:svg}
+}
+workflow pose_study(a:PoseAsk) -> PoseArt {step draw {let out:PoseArt=pose_study(a) return out}}
+test "the study poses every figure from the same rig" {
+  s=pose_study({guides:true})
+  expect s.svg.contains("crouch") and s.svg.length()>40000
+}

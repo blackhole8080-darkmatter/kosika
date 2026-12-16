@@ -1,0 +1,75 @@
+export [PosterBrief, structure_brief]
+record BriefIn { premise: Text }
+record PosterBrief { lead:Text support:Text mood:Text ratio:Text title:Text titleLines:Number breakAfterWord:Number maxGlyphsPerLine:Number ready:Bool status:Text }
+fn mentions(t:Text, names:Text[]) -> Text {
+  for name in names {
+    if t.contains(" "+name+" ") { return name }
+  }
+  return ""
+}
+fn has_any(t:Text, names:Text[]) -> Bool { return mentions(t,names)!="" }
+fn structure_brief(b:BriefIn) -> PosterBrief {
+  let fields=b.premise.split("|")
+  let raw=fields[0].trim()
+  let lead_clause=" "+raw.lower().split(" with ")[0].replace(","," ").replace("."," ").replace("!"," ")+" "
+  let roles=["cartographer","mechanic","diver","courier","archivist","pilot","gardener","medic","apprentice","astronomer","drummer","guide","translator","climber","sibling","bot"]
+  let lead=mentions(lead_clause,roles)
+  var lead_count=0
+  for r in roles { if lead_clause.contains(" "+r+" ") { lead_count=lead_count+1 } }
+  let mood_text=" "+raw.lower().replace(","," ").replace("."," ").replace("!"," ")+" "
+  let support_clause=if raw.lower().contains(" with ") {" "+mood_text.split(" with ")[1]+" "} else {""}
+  var supports:Text[]=[]
+  for r in roles {
+    if r!=lead and support_clause.contains(" "+r+" ") { supports=supports.append(r) }
+  }
+  let support=if supports.length()==0 {""} else {supports.join(", ")}
+  let mood=if has_any(mood_text,["urgent","tense","frantic","chase","evacuation"]) {"tense"} else if has_any(mood_text,["quiet","lonely","melancholy","grief","still"]) {"quiet"} else if has_any(mood_text,["joyful","hopeful","celebration","wonder","dawn"]) {"hopeful"} else {""}
+  let wide=has_any(mood_text,["wide","landscape","16:9"])
+  let sq=has_any(mood_text,["square","1:1"])
+  let tall=has_any(mood_text,["portrait","vertical","3:4"])
+  let clash=(wide and sq) or (wide and tall) or (sq and tall)
+  let ratio=if clash {""} else if wide {"16:9"} else if sq {"1:1"} else if tall {"3:4"} else {""}
+  let title=if fields.length()==2 {fields[1].trim()} else {""}
+  let cap=if ratio=="16:9" {28} else if ratio=="1:1" {20} else {16}
+  let words=title.words()
+  var split_fits=false
+  var chosen_break=0
+  var imbalance=10000
+  var i=0
+  for word in words {
+    i=i+1
+    let pre=words.take(i).join(" ").length()
+    let post=words.drop(i).join(" ").length()
+    let delta=(pre-post).abs()
+    if i<words.length() and pre<=cap and post<=cap and delta<imbalance {
+      split_fits=true
+      chosen_break=i
+      imbalance=delta
+    }
+  }
+  let fits=title.length()>0 and (title.length()<=cap or split_fits)
+  let lines=if title.length()<=cap {1} else {2}
+  let status=if lead=="" {"needs a supported lead role"} else if lead_count>1 {"needs one clear lead role before with"} else if support=="" {"needs a supported role after 'with'"} else if mood=="" {"needs a mood cue"} else if clash {"needs one aspect ratio"} else if ratio=="" {"needs aspect ratio"} else if not fits {"needs a title that fits, after |"} else {"ready"}
+  return {lead:lead,support:support,mood:mood,ratio:ratio,title:title,titleLines:lines,breakAfterWord:if lines==2 {chosen_break} else {0},maxGlyphsPerLine:cap,ready:status=="ready",status:status}
+}
+workflow poster_brief(b:BriefIn) -> PosterBrief { step plan { let out:PosterBrief=structure_brief(b) return out } }
+test "same premise gives explicit constraints instead of coordinates" {
+  a=structure_brief({premise:"A courier crosses a quiet vertical coast with an archivist. | Lost Signal"})
+  expect a.ready and a.lead=="courier" and a.support=="archivist" and a.mood=="quiet" and a.ratio=="3:4" and a.titleLines==1
+}
+test "withholds unsupported casting" {
+  a=structure_brief({premise:"A courier in a tense wide shot. | Run"})
+  expect not a.ready and a.support==""
+}
+test "unrelated seed premise resolves a second cast and long wide title" {
+  a=structure_brief({premise:"A mechanic teams up with a pilot and a medic for an urgent wide evacuation. | The Wheels Before the Endless Flood"})
+  expect a.ready and a.lead=="mechanic" and a.support=="pilot, medic" and a.ratio=="16:9" and a.mood=="tense" and a.titleLines==2 and a.breakAfterWord==3
+}
+test "title with no usable word break is withheld" {
+  a=structure_brief({premise:"A gardener holds a quiet vertical vigil with a guide. | Small Supercalifragilistic Light"})
+  expect not a.ready and a.status=="needs a title that fits, after |"
+}
+test "conflicting dimensions are not papered over" {
+  a=structure_brief({premise:"A diver waits with a guide on a quiet square vertical poster. | Tide"})
+  expect not a.ready and a.status=="needs one aspect ratio"
+}

@@ -1,0 +1,108 @@
+// Comic-print marks for vector canvases: halftone, hatching, offset print and splatter.
+// Every tone is computed from a form and a key light (degrees; +y down, +z toward the camera).
+import "designs_surface.kos"
+export [comic_tone, comic_halftone, comic_hatch, comic_offset, comic_glow, comic_splatter]
+fn comic_mark(seed:Number,i:Number,salt:Number) -> Number {
+  return (((seed.abs().floor()%4093+3)*(19+salt*31)+i*(97+salt*13)+i*i*(43+salt*7))%4093)/4093
+}
+// Lambert light, 0..1, on the visible front of an ellipsoid at picture point (x, y); -1 outside the form.
+fn comic_tone(f:SurfaceForm,azimuth:Number,elevation:Number,x:Number,y:Number) -> Number {
+  let c=f.tilt.cos()
+  let s=f.tilt.sin()
+  let u=((x-f.cx)*c+(y-f.cy)*s)/f.rx
+  let v=((y-f.cy)*c-(x-f.cx)*s)/f.ry
+  let r=u*u+v*v
+  let l=surface_vector(azimuth,elevation)
+  let lx=l.x*c+l.y*s
+  let ly=l.y*c-l.x*s
+  let w=(1-r).max(0).sqrt()
+  let nx=u/f.rx
+  let ny=v/f.ry
+  let nz=w/f.rz
+  let len=(nx*nx+ny*ny+nz*nz).sqrt().max(0.000001)
+  return if r>1 {-1} else {((nx*lx+ny*ly+nz*l.z)/len).max(0)}
+}
+// Halftone over a form: dots on a grid turned by angle, sized so that ink area grows as light falls.
+// Fully lit points get no dot; the shadow side gets dots of radius 0.56 cell.
+fn comic_halftone(f:SurfaceForm,azimuth:Number,elevation:Number,cell:Number,angle:Number,ink:Text,soft:Number) -> Text {
+  let reach=f.rx.max(f.ry)
+  let n=(reach/cell).ceil()
+  let rows=for i in 0-n until n+1 {
+    let dots=for j in 0-n until n+1 {
+      let x=f.cx+cell*(i*angle.cos()-j*angle.sin())
+      let y=f.cy+cell*(i*angle.sin()+j*angle.cos())
+      let t=comic_tone(f,azimuth,elevation,x,y)
+      let dark=if t<0 {0} else {(1-t/soft.max(0.05)).clamp(0,1)}
+      let r=cell*0.56*dark.sqrt()
+      if r<0.45 {""} else {f"<circle cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' r='{r.to_fixed(1)}'/>"}
+    }
+    dots.join("")
+  }
+  return f"<g fill='{ink}'>"+rows.join("")+"</g>"
+}
+// Parallel hatching clipped to a region path; spacing in px, angle in degrees.
+fn comic_hatch(id:Text,region:Text,x:Number,y:Number,w:Number,h:Number,spacing:Number,angle:Number,ink:Text,width:Number) -> Text {
+  let reach=(w*w+h*h).sqrt()/2
+  let n=(reach/spacing).ceil()
+  let cx=x+w/2
+  let cy=y+h/2
+  let lines=for i in 0-n until n+1 {
+    let ox=cx-angle.sin()*spacing*i
+    let oy=cy+angle.cos()*spacing*i
+    f"M{(ox-angle.cos()*reach).to_fixed(1)} {(oy-angle.sin()*reach).to_fixed(1)}L{(ox+angle.cos()*reach).to_fixed(1)} {(oy+angle.sin()*reach).to_fixed(1)}"
+  }
+  let d=lines.join("")
+  return if region=="" {""} else {f"<clipPath id='{id}'><path d='{region}'/></clipPath><path clip-path='url(#{id})' d='{d}' stroke='{ink}' stroke-width='{width.to_fixed(2)}' fill='none'/>"}
+}
+// Offset print: a flat silhouette of the art in one ink, nudged off register and laid underneath.
+fn comic_offset(id:Text,art:Text,dx:Number,dy:Number,ink:Text,opacity:Number) -> Text {
+  return f"<filter id='{id}' x='-5%' y='-5%' width='110%' height='110%'><feFlood flood-color='{ink}'/><feComposite in2='SourceAlpha' operator='in'/></filter><g filter='url(#{id})' transform='translate({dx.to_fixed(1)} {dy.to_fixed(1)})' opacity='{opacity.to_fixed(2)}'>{art}</g>"
+}
+// A light source drawn as halftone: dots shrink with distance from the centre.
+fn comic_glow(cx:Number,cy:Number,radius:Number,cell:Number,angle:Number,ink:Text,gain:Number) -> Text {
+  let n=(radius/cell).ceil()
+  let rows=for i in 0-n until n+1 {
+    let dots=for j in 0-n until n+1 {
+      let x=cx+cell*(i*angle.cos()-j*angle.sin())
+      let y=cy+cell*(i*angle.sin()+j*angle.cos())
+      let d=(((x-cx)*(x-cx)+(y-cy)*(y-cy)).sqrt()/radius).min(1)
+      let r=cell*0.5*((1-d)*gain.clamp(0,1)).sqrt()
+      if r<0.45 {""} else {f"<circle cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' r='{r.to_fixed(1)}'/>"}
+    }
+    dots.join("")
+  }
+  return f"<g fill='{ink}'>"+rows.join("")+"</g>"
+}
+// Seeded paint splatter: each drop gets a few satellites thrown away from it.
+fn comic_splatter(seed:Number,x:Number,y:Number,w:Number,h:Number,count:Number,inks:Text[],opacity:Number) -> Text {
+  let drops=for i in 0 until count.floor() {
+    let px=x+w*comic_mark(seed,i,1)
+    let py=y+h*comic_mark(seed,i,2)
+    let r=2+15*comic_mark(seed,i,3)*comic_mark(seed,i,4)
+    let ink=inks[(comic_mark(seed,i,5)*inks.length()).floor()%inks.length()]
+    let a=360*comic_mark(seed,i,6)
+    let bits=for k in 0 until 3 {
+      let far=r*(1.8+2.6*comic_mark(seed,i*3+k,7))
+      let b=a+(k-1)*24
+      f"<circle cx='{(px+b.cos()*far).to_fixed(1)}' cy='{(py+b.sin()*far).to_fixed(1)}' r='{(r*(0.18+0.22*comic_mark(seed,i*3+k,8))).to_fixed(1)}'/>"
+    }
+    let spray=bits.join("")
+    f"<g fill='{ink}'><circle cx='{px.to_fixed(1)}' cy='{py.to_fixed(1)}' r='{r.to_fixed(1)}'/>{spray}</g>"
+  }
+  return f"<g opacity='{opacity.to_fixed(2)}'>"+drops.join("")+"</g>"
+}
+test "halftone ink follows the key light" {
+  f:SurfaceForm={cx:400,cy:300,rx:120,ry:150,rz:110,tilt:-12}
+  right=comic_tone(f,0,20,330,300)
+  left=comic_tone(f,180,20,330,300)
+  a=comic_halftone(f,0,20,10,15,"#222",0.8)
+  b=comic_halftone(f,180,20,10,15,"#222",0.8)
+  expect comic_tone(f,0,20,800,300)==-1 and left>right and a!=b and a.contains("<circle")
+}
+test "offset, hatching, glow and splatter are seeded and bounded" {
+  h=comic_hatch("hx","M0 0L100 0L100 100Z",0,0,100,100,8,45,"#000",1)
+  s1=comic_splatter(7,0,0,300,200,12,["#ff3d7f","#ffe14d"],0.8)
+  s2=comic_splatter(7,0,0,300,200,12,["#ff3d7f","#ffe14d"],0.8)
+  s3=comic_splatter(8,0,0,300,200,12,["#ff3d7f","#ffe14d"],0.8)
+  expect h.contains("clip-path='url(#hx)'") and comic_hatch("hx","",0,0,10,10,2,0,"#000",1)=="" and s1==s2 and s1!=s3 and comic_offset("o","<path d='M0 0'/>",3,-2,"#0cf",0.6).contains("translate(3.0 -2.0)") and comic_glow(50,50,40,6,15,"#fc6",1).contains("<circle")
+}

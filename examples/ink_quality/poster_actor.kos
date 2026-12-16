@@ -1,0 +1,72 @@
+// A projected, planted-foot paper figure for poster layout. Units are body heights.
+import "std/designs_depth.kos"
+import "std/designs_print.kos"
+export [ActorSkeleton, actor_skeleton, actor_art, actor_ground]
+record ActorSkeleton { hip:DepthPoint chest:DepthPoint head:DepthPoint leftShoulder:DepthPoint rightShoulder:DepthPoint leftElbow:DepthPoint rightElbow:DepthPoint leftHand:DepthPoint rightHand:DepthPoint leftKnee:DepthPoint rightKnee:DepthPoint leftFoot:DepthPoint rightFoot:DepthPoint }
+fn actor_skeleton(action:Bool, side:Number) -> ActorSkeleton {
+  let d=if action {0.57} else {0.25}
+  let c=if action {0.12*side} else {-0.025*side}
+  return {hip:{x:0,y:0.12,z:4.2},chest:{x:c,y:-0.28,z:4.25},head:{x:c+0.04*side,y:-0.52,z:4.20},leftShoulder:{x:c-0.17,y:-0.30,z:4.40},rightShoulder:{x:c+0.17,y:-0.30,z:4.07},leftElbow:{x:c-0.31,y:-0.13,z:4.43},rightElbow:{x:c+0.26,y:-0.14,z:3.93},leftHand:{x:c-0.24-d*0.17,y:if action {-0.23} else {0.06},z:4.45},rightHand:{x:c+0.33+d*0.18,y:if action {-0.34} else {0.04},z:4.03-d},leftKnee:{x:-d*0.33,y:0.39,z:4.32},rightKnee:{x:d*0.34,y:0.38,z:4.07},leftFoot:{x:-d*0.53,y:0.67,z:4.46},rightFoot:{x:d*0.48,y:0.67,z:3.97}}
+}
+fn xy(x:Number,y:Number) -> Text {return f"{x.to_fixed(2)} {y.to_fixed(2)}"}
+fn pt(c:DepthCamera,p:DepthPoint) -> Text {let q=depth_project(c,p) return xy(q.x,q.y)}
+fn line(c:DepthCamera,a:DepthPoint,b:DepthPoint,d:DepthPoint,w:Number,ink:Text,shade:Text) -> Text {
+  let path="M"+pt(c,a)+"Q"+pt(c,b)+" "+pt(c,d)
+  return f"<path d='{path}' stroke='{ink}' stroke-width='{w+2}' stroke-linecap='round' fill='none'/><path d='{path}' stroke='{shade}' stroke-width='{w}' stroke-linecap='round' fill='none'/>"
+}
+fn boot(c:DepthCamera,p:DepthPoint,sign:Number,palette:Text,w:Number) -> Text {
+  let n=depth_project(c,p) let u=w*n.scale
+  return f"<path d='M{xy(n.x-u*0.48,n.y-u*0.20)}l{xy(u*0.95,0)} {xy(u*0.53*sign,u*0.23)} {xy(-u*0.10*sign,u*0.29)}h{-u*1.16}Z' fill='url(#metal)' stroke='{palette}' stroke-width='1.25'/>"
+}
+fn glove(c:DepthCamera,p:DepthPoint,out:Number,ink:Text,u:Number) -> Text {
+  let q=depth_project(c,p) let s=u*q.scale
+  let palm=f"<ellipse cx='{q.x}' cy='{q.y}' rx='{s*0.52}' ry='{s*0.63}' fill='url(#skin)' stroke='{ink}' stroke-width='1.1'/>"
+  let fingers=for i in 0 until 4 {
+    let y=q.y+s*(i*0.28-0.39)
+    let l=s*(0.73-0.13*(i-1).abs())
+    f"<path d='M{xy(q.x+out*s*0.22,y)}q{xy(out*l*0.63,-s*0.13)} {xy(out*l,s*0.08)}' fill='none' stroke='{ink}' stroke-width='{s*0.12}' stroke-linecap='round'/>"
+  }
+  return palm+fingers.join("")
+}
+fn actor_ground(x:Number,y:Number,u:Number,action:Bool,side:Number,ink:Text) -> Text {
+  let r=actor_skeleton(action,side)
+  let c:DepthCamera={width:0,height:0,horizon:0,focal:u*6.06}
+  let feet=for p in [r.leftFoot,r.rightFoot] {
+    let a=depth_project(c,p)
+    f"<ellipse cx='{x+a.x}' cy='{y+a.y+u*0.026}' rx='{a.scale*0.144}' ry='{u*0.031}' fill='{ink}' opacity='0.87'/>"
+  }
+  return "<g id='actor-ground'>"+feet.join("")+"</g>"
+}
+fn actor_art(u:Number,action:Bool,side:Number,wind:Number,pale:Text,base:Text,thread:Text,seed:Number,grain:Number) -> Text {
+  let r=actor_skeleton(action,side)
+  let c:DepthCamera={width:0,height:0,horizon:0,focal:u*6.06}
+  let hp=depth_project(c,r.hip) let ch=depth_project(c,r.chest)
+  let left=depth_project(c,r.leftShoulder) let right=depth_project(c,r.rightShoulder) let hd=depth_project(c,r.head)
+  let lx=hp.x-u*0.36+wind*u*0.17 let rx=hp.x+u*0.28+wind*u*0.24 let low=hp.y+u*0.47
+  let hems=f"M{xy(left.x,left.y)}Q{xy(ch.x,ch.y-u*0.15)} {xy(right.x,right.y)}Q{xy(hp.x+u*0.20,hp.y-u*0.09)} {xy(rx,low-u*0.11)}Q{xy(hp.x+wind*u*0.35,low+u*0.11)} {xy(lx,low)}Q{xy(hp.x-u*0.25,hp.y-u*0.13)} {xy(left.x,left.y)}Z"
+  let folds=for j in 0 until 5 {
+    let f=(j+1)/6 let start=left.x+(right.x-left.x)*f let end=lx+(rx-lx)*f
+    let dy=if j%2==0 {1} else {-1}
+    f"<path d='M{xy(start,ch.y+u*0.04)}Q{xy(hp.x+u*(f*0.43-0.18)+wind*u*0.23,hp.y+dy*u*0.09)} {xy(end,low-u*(0.07+j*0.007))}' stroke='{thread}' stroke-width='{(u*(0.012+j*0.002)).max(1)}' stroke-opacity='{0.27+0.055*j}' fill='none' stroke-linecap='round'/>"
+  }
+  let field:PrintZone={x:lx-u*0.06,y:ch.y+u*0.17,w:rx-lx+u*0.11,h:low-ch.y-u*0.18,angle:93-wind*32,bend:38}
+  let paint=for q in print_brush(field,seed+87,grain) {f"<path d='M{xy(q.x,q.y)}Q{xy(q.cx,q.cy)} {xy(q.ex,q.ey)}' stroke-width='{q.width*1.2}' opacity='{q.opacity}'/>"}
+  let texture=if grain>0 {f"<defs><clipPath id='actor-coat-edge'><path d='{hems}'/></clipPath></defs><g id='actor-grain' clip-path='url(#actor-coat-edge)' fill='none' stroke='{pale}' stroke-linecap='round'>"+paint.join("")+"</g>"} else {""}
+  let seam=f"<path d='M{xy(left.x+u*0.04,left.y+u*0.035)}Q{xy(hp.x-u*0.21,hp.y-u*0.11)} {xy(lx+u*0.05,low-u*0.035)}M{xy(lx+u*0.025,low-u*0.025)}Q{xy(hp.x+wind*u*0.35,low+u*0.058)} {xy(rx-u*0.04,low-u*0.12)}' fill='none' stroke='{pale}' opacity='0.65' stroke-width='{u*0.010}' stroke-dasharray='{u*0.026} {u*0.029}'/>"
+  let locks=for j in 0 until 3 {
+    let x=hd.x-u*(0.17-j*0.082) let y=hd.y-u*(0.218+j*0.016)
+    let w=wind*u*(0.07+j*0.014)
+    f"<path d='M{xy(x,y)}Q{xy(x+w-u*0.03,y+u*0.12)} {xy(x+w+u*0.073,y+u*0.17)}' fill='none' stroke='{pale}' stroke-width='{u*0.015}' stroke-opacity='0.43' stroke-linecap='round'/>"
+  }
+  let legs=line(c,{x:-0.11,y:0.12,z:4.3},r.leftKnee,r.leftFoot,u*0.15,pale,base)+line(c,{x:0.11,y:0.12,z:4.12},r.rightKnee,r.rightFoot,u*0.19,pale,base)
+  let arms=line(c,r.leftShoulder,r.leftElbow,r.leftHand,u*0.14,pale,"url(#coat)")+line(c,r.rightShoulder,r.rightElbow,r.rightHand,u*0.18,pale,"url(#coat)")
+  let collar=f"<path d='M{xy(left.x+u*0.10,left.y)}L{xy(ch.x,hp.y-u*0.15)} {xy(right.x-u*0.10,right.y)}' stroke='{thread}' fill='none' stroke-width='{u*0.024}' stroke-opacity='0.7'/>"
+  let scarf=f"<path d='M{xy(ch.x,ch.y-u*0.04)}Q{xy(ch.x+wind*u*0.41,ch.y-u*0.12)} {xy(ch.x+wind*u*0.76,ch.y+u*0.16)}q{xy(-wind*u*0.12,u*0.13)} {xy(-wind*u*0.24,u*0.16)}Q{xy(ch.x+wind*u*0.15,ch.y+u*0.03)} {xy(ch.x,ch.y+u*0.08)}Z' fill='url(#metal)' stroke='{thread}' stroke-width='1'/>"
+  let head=f"<ellipse cx='{hd.x}' cy='{hd.y}' rx='{u*0.254}' ry='{u*0.316}' fill='url(#skin)' stroke='{pale}' stroke-width='2'/><path d='M{xy(hd.x-u*0.25,hd.y-u*0.05)}Q{xy(hd.x-u*0.35,hd.y-u*0.42)} {xy(hd.x+u*0.17,hd.y-u*0.28)}L{xy(hd.x+u*0.27,hd.y+u*0.03)} {xy(hd.x+u*0.10,hd.y-u*0.10)} {xy(hd.x-u*0.08,hd.y+u*0.05)}Z' fill='{base}' stroke='{pale}' stroke-width='1.2'/><path d='M{xy(hd.x-u*0.18,hd.y-u*0.03)}Q{xy(hd.x,hd.y-u*0.09)} {xy(hd.x+u*0.2,hd.y-u*0.02)}L{xy(hd.x+u*0.15,hd.y+u*0.11)} {xy(hd.x-u*0.16,hd.y+u*0.095)}Z' fill='url(#visor)' stroke='{pale}' stroke-width='1.5'/><path d='M{xy(hd.x-u*0.03,hd.y+u*0.19)}l{xy(u*0.10,-u*0.018)}' stroke='{base}' stroke-width='1.5' fill='none'/>"
+  return "<g id='pose-actor'>"+legs+boot(c,r.leftFoot,-1,pale,0.17)+boot(c,r.rightFoot,1,pale,0.19)+arms+f"<path d='{hems}' fill='url(#coat)' stroke='{pale}' stroke-width='2.25'/>"+texture+folds.join("")+seam+collar+scarf+head+locks.join("")+glove(c,r.leftHand,-1,thread,0.060)+glove(c,r.rightHand,1,thread,0.071)+"</g>"
+}
+test "both boot anchors share the ground plane while the leading hand reaches toward camera" {
+  a=actor_skeleton(true,1)
+  b=actor_skeleton(false,1)
+  expect a.leftFoot.y==a.rightFoot.y and a.rightHand.z<b.rightHand.z and a.rightKnee.x>b.rightKnee.x
+}

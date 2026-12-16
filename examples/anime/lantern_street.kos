@@ -1,0 +1,150 @@
+// Lantern Street: an original backlit market lane. A child and a goat kid walk toward a low sun.
+// Kosika computes perspective, cast shadows, rim light and haze from the sun; shapes and colours are authored.
+import "std/designs_depth.kos"
+import "std/designs_backlight.kos"
+record MarketAsk { backlit:Bool azimuth:Number elevation:Number }
+record MarketArt { svg:Text rims:Number shadows:Number }
+record Pot { x:Number z:Number s:Number tint:Text }
+fn mk_quad(c:DepthCamera,ps:DepthPoint[]) -> Text {
+ return "M"+(for p in ps { let q=depth_project(c,p) q.x.to_fixed(1)+" "+q.y.to_fixed(1) }).join(" L")+"Z"
+}
+fn mk_scaled(pts:CardPoint[],s:Number) -> CardPoint[] { return for p in pts { {x:p.x*s,h:p.h*s} } }
+fn lantern_street(a:MarketAsk) -> MarketArt {
+ let c:DepthCamera={width:900,height:600,horizon:0.40,focal:560}
+ let g=1.25
+ let on=a.backlit
+ let az=a.azimuth
+ let el=a.elevation.clamp(4,80)
+ let hz=if on {0.82} else {0}
+ let haze="#f8dca2"
+ let dusk="#2a1d2b"
+ let shade=if on {0.36} else {0}
+ let zs=[1.4,2.2,3.2,4.5,6.2,8.4,11,14.5,19,25,33,44,60]
+ let bands=for i in 0 until zs.length()-1 {
+  let z0=zs[i]
+  let z1=zs[i+1]
+  let f=light_haze((z0+z1)/2,2.5,14,hz)
+  let lw=light_mix(light_mix("#9a6a45",dusk,shade),haze,f)
+  let rw=light_mix(light_mix("#875b3f",dusk,shade*0.8),haze,f)
+  let fl=light_mix(light_mix("#b88a5e",dusk,shade*0.5),haze,f)
+  let l=mk_quad(c,[{x:-2.4,y:g,z:z0},{x:-2.4,y:g-7,z:z0},{x:-2.4,y:g-7,z:z1},{x:-2.4,y:g,z:z1}])
+  let r=mk_quad(c,[{x:2.4,y:g,z:z0},{x:2.4,y:g-7,z:z0},{x:2.4,y:g-7,z:z1},{x:2.4,y:g,z:z1}])
+  let fq=mk_quad(c,[{x:-2.4,y:g,z:z0},{x:2.4,y:g,z:z0},{x:2.4,y:g,z:z1},{x:-2.4,y:g,z:z1}])
+  f"<path d='{fq}' fill='{fl}'/><path d='{l}' fill='{lw}'/><path d='{r}' fill='{rw}'/>"
+ }
+ let far=mk_quad(c,[{x:-2.4,y:g,z:60},{x:2.4,y:g,z:60},{x:2.4,y:g-9,z:60},{x:-2.4,y:g-9,z:60}])
+ let door=mk_quad(c,[{x:-0.7,y:g,z:59.9},{x:0.7,y:g,z:59.9},{x:0.7,y:g-3.2,z:59.9},{x:-0.7,y:g-3.2,z:59.9}])
+ let far_col=light_mix(light_mix("#a37452",dusk,shade),haze,light_haze(60,2.5,14,hz))
+ let cloth=["#c9662c","#b13d34","#e0ad45","#5f8466","#9c4f7a"]
+ let stalls=for i in 0 until 6 {
+  let z=[2.6,5.6,9.4,14,20,28][i]
+  let f=light_haze(z+1,2.5,14,hz)
+  let lc=light_mix(light_mix(cloth[i%5],dusk,shade*0.7),haze,f)
+  let rc=light_mix(light_mix(cloth[(i+2)%5],dusk,shade*0.7),haze,f)
+  let rug=light_mix(light_mix(cloth[(i+3)%5],dusk,shade),haze,f)
+  let dark=light_mix(light_mix("#4a2e22",dusk,shade),haze,f*0.9)
+  let la=mk_quad(c,[{x:-2.4,y:g-2.5,z:z},{x:-1.55,y:g-2.1,z:z},{x:-1.55,y:g-2.1,z:z+2.4},{x:-2.4,y:g-2.5,z:z+2.4}])
+  let ra=mk_quad(c,[{x:2.4,y:g-2.5,z:z+0.8},{x:1.55,y:g-2.1,z:z+0.8},{x:1.55,y:g-2.1,z:z+3.2},{x:2.4,y:g-2.5,z:z+3.2}])
+  let ls=mk_quad(c,[{x:-2.4,y:g,z:z+0.2},{x:-2.4,y:g-2.4,z:z+0.2},{x:-2.4,y:g-2.4,z:z+2.2},{x:-2.4,y:g,z:z+2.2}])
+  let rs=mk_quad(c,[{x:2.4,y:g,z:z+1},{x:2.4,y:g-2.4,z:z+1},{x:2.4,y:g-2.4,z:z+3},{x:2.4,y:g,z:z+3}])
+  let lr=mk_quad(c,[{x:-2.39,y:g-4.6,z:z+0.6},{x:-2.39,y:g-2.8,z:z+0.6},{x:-2.39,y:g-2.8,z:z+1.5},{x:-2.39,y:g-4.6,z:z+1.5}])
+  let rr=mk_quad(c,[{x:2.39,y:g-4.4,z:z+1.4},{x:2.39,y:g-2.9,z:z+1.4},{x:2.39,y:g-2.9,z:z+2.2},{x:2.39,y:g-4.4,z:z+2.2}])
+  f"<path d='{ls}' fill='{dark}'/><path d='{rs}' fill='{dark}'/><path d='{lr}' fill='{rug}'/><path d='{rr}' fill='{lc}'/><path d='{la}' fill='{lc}'/><path d='{ra}' fill='{rc}'/>"
+ }
+ let carpet=mk_quad(c,[{x:-0.75,y:g,z:2},{x:0.75,y:g,z:2},{x:0.75,y:g,z:13},{x:-0.75,y:g,z:13}])
+ let stripes=for i in 0 until 9 {
+  let z=2.4+i*1.2
+  let s=mk_quad(c,[{x:-0.75,y:g,z:z},{x:0.75,y:g,z:z},{x:0.75,y:g,z:z+0.14},{x:-0.75,y:g,z:z+0.14}])
+  let sc=light_mix(light_mix("#d9a441",dusk,shade*0.5),haze,light_haze(z,2.5,14,hz))
+  f"<path d='{s}' fill='{sc}'/>"
+ }
+ let rugcol=light_mix(light_mix("#a8392c",dusk,shade*0.5),haze,light_haze(7,2.5,14,hz*0.6))
+ let strings=for i in 0 until 4 {
+  let z=[4.6,8.5,13.5,20][i]
+  let a1=depth_project(c,{x:-2.4,y:g-4.5,z:z})
+  let a2=depth_project(c,{x:2.4,y:g-4.5,z:z})
+  let m=depth_project(c,{x:0,y:g-3.7,z:z})
+  let col=light_mix(light_mix("#3a2620",dusk,shade),haze,light_haze(z,2.5,14,hz))
+  let flags=for k in 0 until 7 {
+   let t=(k+1)/8
+   let px=(1-t)*(1-t)*a1.x+2*(1-t)*t*(2*m.x-(a1.x+a2.x)/2)+t*t*a2.x
+   let py=(1-t)*(1-t)*a1.y+2*(1-t)*t*(2*m.y-(a1.y+a2.y)/2)+t*t*a2.y
+   let w=0.16*m.scale
+   let fc=light_mix(light_mix(cloth[(k+i)%5],dusk,shade*0.6),haze,light_haze(z,2.5,14,hz))
+   f"<path d='M{(px-w).to_fixed(1)} {py.to_fixed(1)}L{(px+w).to_fixed(1)} {py.to_fixed(1)}L{px.to_fixed(1)} {(py+w*1.6).to_fixed(1)}Z' fill='{fc}'/>"
+  }
+  let bend=f"M{a1.x.to_fixed(1)} {a1.y.to_fixed(1)}Q{(2*m.x-(a1.x+a2.x)/2).to_fixed(1)} {(2*m.y-(a1.y+a2.y)/2).to_fixed(1)} {a2.x.to_fixed(1)} {a2.y.to_fixed(1)}"
+  f"<path d='{bend}' fill='none' stroke='{col}' stroke-width='{(0.02*m.scale).max(1).to_fixed(1)}'/>"+flags.join("")
+ }
+ let lamp_at=depth_project(c,{x:1.1,y:g-3.2,z:9})
+ let jar:CardPoint[]=[{x:-0.2,h:0},{x:-0.27,h:0.14},{x:-0.3,h:0.3},{x:-0.24,h:0.45},{x:-0.12,h:0.52},{x:-0.13,h:0.6},{x:0.13,h:0.6},{x:0.12,h:0.52},{x:0.24,h:0.45},{x:0.3,h:0.3},{x:0.27,h:0.14},{x:0.2,h:0}]
+ let pots:Pot[]=[{x:2.0,z:10.5,s:0.9,tint:"#b98a3a"},{x:-1.95,z:7.2,s:1.1,tint:"#8d5a35"},{x:1.85,z:6.4,s:1.2,tint:"#c79a45"},{x:-2.0,z:3.9,s:1.5,tint:"#a8743c"},{x:-1.55,z:3.4,s:1.0,tint:"#7d5232"},{x:1.95,z:3.1,s:1.7,tint:"#b5843e"},{x:1.45,z:2.6,s:1.05,tint:"#9b6a3b"}]
+ let pot_marks=for i in 0 until pots.length() {
+  let p=pots[i]
+  let pts=mk_scaled(jar,p.s)
+  let f=light_haze(p.z,2.5,14,hz)
+  let body=light_mix(light_mix(p.tint,dusk,shade),haze,f)
+  let pc=light_cast(c,p.x,p.z,g,pts,az,el)
+  let cast=if on {f"<path d='{pc}' fill='{dusk}' opacity='{(0.5*(1-f)).to_fixed(2)}'/>"} else {""}
+  let rim=if on {light_rim("pot"+i.to_text(),c,p.x,p.z,g,pts,az,el,light_mix("#ffe6a8",haze,f),3.2)} else {""}
+  let pb=light_card(c,p.x,p.z,g,pts)
+  cast+f"<path d='{pb}' fill='{body}'/>"+rim
+ }
+ let kid:CardPoint[]=[{x:-0.11,h:0},{x:-0.12,h:0.06},{x:-0.1,h:0.31},{x:-0.23,h:0.33},{x:-0.21,h:0.55},{x:-0.25,h:0.47},{x:-0.29,h:0.49},{x:-0.27,h:0.66},{x:-0.22,h:0.8},{x:-0.1,h:0.86},{x:-0.09,h:0.89},{x:-0.15,h:0.93},{x:-0.17,h:1.02},{x:-0.14,h:1.1},{x:-0.06,h:1.15},{x:0.03,h:1.16},{x:0.11,h:1.12},{x:0.16,h:1.04},{x:0.15,h:0.95},{x:0.09,h:0.89},{x:0.1,h:0.86},{x:0.22,h:0.8},{x:0.27,h:0.66},{x:0.29,h:0.49},{x:0.25,h:0.47},{x:0.21,h:0.55},{x:0.23,h:0.33},{x:0.1,h:0.31},{x:0.12,h:0.06},{x:0.11,h:0},{x:0.03,h:0},{x:0.03,h:0.24},{x:-0.03,h:0.24},{x:-0.03,h:0}]
+ let hair:CardPoint[]=[{x:-0.15,h:0.95},{x:-0.18,h:1.0},{x:-0.16,h:1.06},{x:-0.14,h:1.11},{x:-0.08,h:1.14},{x:-0.04,h:1.18},{x:0.03,h:1.17},{x:0.09,h:1.15},{x:0.13,h:1.11},{x:0.17,h:1.05},{x:0.16,h:0.97},{x:0.1,h:0.91},{x:0.03,h:0.93},{x:-0.04,h:0.91},{x:-0.1,h:0.92}]
+ let legs:CardPoint[]=[{x:-0.11,h:0},{x:-0.12,h:0.06},{x:-0.1,h:0.33},{x:0.1,h:0.33},{x:0.12,h:0.06},{x:0.11,h:0},{x:0.03,h:0},{x:0.03,h:0.24},{x:-0.03,h:0.24},{x:-0.03,h:0}]
+ let sash:CardPoint[]=[{x:-0.215,h:0.55},{x:0.215,h:0.55},{x:0.218,h:0.61},{x:0.1,h:0.6},{x:0.06,h:0.46},{x:0.02,h:0.47},{x:0.04,h:0.6},{x:-0.218,h:0.61}]
+ let goat:CardPoint[]=[{x:-0.16,h:0},{x:-0.15,h:0.22},{x:-0.19,h:0.26},{x:-0.2,h:0.36},{x:-0.15,h:0.42},{x:-0.1,h:0.44},{x:-0.09,h:0.5},{x:-0.11,h:0.56},{x:-0.07,h:0.63},{x:-0.04,h:0.6},{x:-0.02,h:0.65},{x:0.02,h:0.65},{x:0.04,h:0.6},{x:0.07,h:0.63},{x:0.11,h:0.56},{x:0.09,h:0.5},{x:0.1,h:0.44},{x:0.15,h:0.42},{x:0.2,h:0.36},{x:0.19,h:0.26},{x:0.15,h:0.22},{x:0.16,h:0},{x:0.11,h:0},{x:0.1,h:0.18},{x:0.04,h:0.2},{x:0.03,h:0},{x:-0.01,h:0},{x:-0.02,h:0.2},{x:-0.1,h:0.18},{x:-0.11,h:0}]
+ let ears:CardPoint[]=[{x:-0.09,h:0.55},{x:-0.2,h:0.47},{x:-0.23,h:0.44},{x:-0.2,h:0.5},{x:-0.08,h:0.59}]
+ let ears2:CardPoint[]=[{x:0.09,h:0.55},{x:0.2,h:0.47},{x:0.23,h:0.44},{x:0.2,h:0.5},{x:0.08,h:0.59}]
+ let kx=0.28
+ let kz=5.0
+ let gx=-0.5
+ let gz=4.6
+ let kid_body=light_mix("#3f6f8c",dusk,shade)
+ let kid_skin=light_mix("#8a5a3c",dusk,shade)
+ let kid_hair=light_mix("#1b1418",dusk,shade*0.5)
+ let kid_sash=light_mix("#e09a3e",dusk,shade)
+ let goat_body=light_mix("#e8dcc6",dusk,shade)
+ let goat_ear=light_mix("#6b4a3a",dusk,shade)
+ let cast_kid=if on {light_cast(c,kx,kz,g,kid,az,el)} else {""}
+ let cast_goat=if on {light_cast(c,gx,gz,g,goat,az,el)} else {""}
+ let shadows=if on {f"<g id='cast-shadow' fill='{dusk}' opacity='.62'><path d='{cast_kid}'/><path d='{cast_goat}'/></g>"} else {""}
+ let rim_ink="#ffe6a8"
+ let rims=if on {light_rim("kid-rim",c,kx,kz,g,kid,az,el,rim_ink,5)+light_rim("hair-rim",c,kx,kz,g,hair,az,el,rim_ink,4.5)+light_rim("goat-rim",c,gx,gz,g,goat,az,el,rim_ink,4.5)} else {""}
+ let bell=depth_project(c,{x:gx,y:g-0.47,z:gz})
+ let card0=light_card(c,gx,gz,g,goat)
+ let card1=light_card(c,gx,gz,g,ears)
+ let card2=light_card(c,gx,gz,g,ears2)
+ let card3=light_card(c,kx,kz,g,kid)
+ let card4=light_card(c,kx,kz,g,legs)
+ let card5=light_card(c,kx,kz,g,sash)
+ let card6=light_card(c,kx,kz,g,hair)
+ let figures=f"<g id='companion'><path d='{card0}' fill='{goat_body}'/><path d='{card1}' fill='{goat_ear}'/><path d='{card2}' fill='{goat_ear}'/><circle cx='{bell.x.to_fixed(1)}' cy='{bell.y.to_fixed(1)}' r='{(0.035*bell.scale).to_fixed(1)}' fill='#d9a441'/></g><g id='child'><path d='{card3}' fill='{kid_body}'/><path d='{card4}' fill='{kid_skin}'/><path d='{card5}' fill='{kid_sash}'/><path d='{card6}' fill='{kid_hair}'/></g><g id='rim-light'>{rims}</g>"
+ let sun=light_sun(c,az,el)
+ let sky=f"<defs><linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='#f3c987'/><stop offset='1' stop-color='#fff0cc'/></linearGradient><radialGradient id='sunglow'><stop stop-color='#fff8e0' stop-opacity='.95'/><stop offset='.25' stop-color='#ffe2a0' stop-opacity='.55'/><stop offset='1' stop-color='#ffd98a' stop-opacity='0'/></radialGradient></defs><rect width='900' height='600' fill='url(#sky)'/>"
+ let glow=if on {f"<circle cx='{sun.x.to_fixed(1)}' cy='{sun.y.to_fixed(1)}' r='300' fill='url(#sunglow)'/><circle cx='{sun.x.to_fixed(1)}' cy='{sun.y.to_fixed(1)}' r='20' fill='#fffbea'/>"} else {""}
+ let lamp=f"<path d='M{lamp_at.x.to_fixed(1)} {(lamp_at.y-30).to_fixed(1)}V{(lamp_at.y-6).to_fixed(1)}' stroke='#3a2620' stroke-width='1.5'/><path d='M{(lamp_at.x-11).to_fixed(1)} {lamp_at.y.to_fixed(1)}l11 -9 11 9 -4 22 -14 0Z' fill='#5b3b2a' stroke='#2b1c17' stroke-width='2'/>"
+ let arch_edge=if on {"<path d='M138 600V262Q138 70 450 52Q762 70 762 262V600' fill='none' stroke='#ffcf86' stroke-width='5' opacity='.55'/>"} else {""}
+ let arch=f"<g id='arch'><path fill-rule='evenodd' d='M0 0H900V600H0ZM138 600V262Q138 70 450 52Q762 70 762 262V600Z' fill='#2b1c17'/>{arch_edge}</g>"
+ let door_col=light_mix(far_col,dusk,0.25)
+ let walls=bands.join("")
+ let stall_marks=stalls.join("")
+ let stripe_marks=stripes.join("")
+ let string_marks=strings.join("")
+ let pot_layer=pot_marks.join("")
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'>{sky}{glow}<path d='{far}' fill='{far_col}'/><path d='{door}' fill='{door_col}'/>{walls}{stall_marks}{string_marks}{lamp}<g id='ground'><path d='{carpet}' fill='{rugcol}'/>{stripe_marks}{pot_layer}{shadows}</g></g><g id='lead'>{figures}</g><g id='support'>{arch}</g><g id='lettering'><text x='450' y='585' text-anchor='middle' fill='#b6bfd1' opacity='0' font-family='DejaVu Sans' font-size='16'>Lantern Street</text></g></svg>"
+ return {svg:svg,rims:if on {10} else {0},shadows:if on {9} else {0}}
+}
+workflow lantern_street(a:MarketAsk) -> MarketArt {step street {let out:MarketArt=lantern_street(a) return out}}
+
+test "the sun moves shadows and rims while camera, pose and palette stay" {
+ c:DepthCamera={width:900,height:600,horizon:0.40,focal:560}
+ kid:CardPoint[]=[{x:-0.2,h:0},{x:-0.2,h:1.1},{x:0.2,h:1.1},{x:0.2,h:0}]
+ flat=lantern_street({backlit:false,azimuth:0,elevation:12})
+ back=lantern_street({backlit:true,azimuth:0,elevation:12})
+ side=lantern_street({backlit:true,azimuth:38,elevation:12})
+ a=light_cast(c,0.28,5,1.25,kid,0,12)
+ b=light_cast(c,0.28,5,1.25,kid,38,12)
+ expect not flat.svg.contains("cast-shadow") and back.svg.contains("cast-shadow") and back.svg.contains("rim-light") and back.svg!=side.svg and a!=b and flat.svg.contains("<g id='child'>") and back.rims>0
+}

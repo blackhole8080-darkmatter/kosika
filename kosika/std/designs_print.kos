@@ -1,0 +1,31 @@
+// Deterministic linegrain for vector canvases. Inputs use document coordinates.
+export [PrintZone, PrintStroke, print_brush]
+record PrintZone { x:Number y:Number w:Number h:Number angle:Number bend:Number }
+record PrintStroke { x:Number y:Number ex:Number ey:Number cx:Number cy:Number width:Number opacity:Number }
+fn stable_mark(seed:Number,i:Number,salt:Number) -> Number {
+  return (((seed.abs().floor()%4093+2)*(17+salt*29)+i*(88+salt*17)+i*i*(41+salt*9))%4093)/4093
+}
+fn print_brush(z:PrintZone,seed:Number,density:Number) -> PrintStroke[] {
+  let n=(density.clamp(0,1)*64).round()
+  return for i in 0 until n {
+    let u=stable_mark(seed,i,2)
+    let v=stable_mark(seed,i,5)
+    let x=z.x+z.w*u
+    let y=z.y+z.h*v
+    let ang=z.angle+(u-0.5)*z.bend+(v-0.5)*9
+    let span=(5+17*stable_mark(seed,i,7)).min((z.w.min(z.h)*0.33).max(0.4))
+    let cx=x+ang.cos()*span*0.45
+    let cy=y+ang.sin()*span*0.45+z.bend*0.008*span
+    let ex=x+ang.cos()*span
+    let ey=y+ang.sin()*span
+    {x:x,y:y,ex:ex,ey:ey,cx:cx,cy:cy,width:0.45+1.12*stable_mark(seed,i,9),opacity:0.08+0.25*stable_mark(seed,i,13)}
+  }
+}
+test "density, seed and path direction are independent" {
+  z:PrintZone={x:0,y:0,w:100,h:90,angle:12,bend:20}
+  a=print_brush(z,2,0.25)
+  b=print_brush(z,2,0.5)
+  c=print_brush(z,3,0.25)
+  d=print_brush({x:0,y:0,w:100,h:90,angle:102,bend:20},2,0.25)
+  expect a.length()==16 and b.length()==32 and a[0]==b[0] and a[0].x!=c[0].x and (a[0].ex-a[0].x).abs()>(a[0].ey-a[0].y).abs() and (d[0].ex-d[0].x).abs()<(d[0].ey-d[0].y).abs()
+}

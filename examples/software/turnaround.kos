@@ -1,0 +1,59 @@
+// Kosika Software: "Kiran, all the way round", a 12-second turnaround to test camera angles.
+//
+// The same character, seen from every side. Kiran stands on a rooftop, looks up and points at the
+// moon while the camera circles: one full turn at eye level, then half a turn rising to a high
+// angle looking down, then half a turn sinking to a low hero angle looking up. Every camera key
+// is written by Kosika (std sw_orbit); the viewport draws it in the grey pass or a styled look.
+//
+//   kosika-native run examples/software/turnaround.kos --json > turnaround.json
+
+import "std/software.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn turnaround() -> SwScene {
+  let tracks = sw_stop(0, 12)
+    .concat(sw_look_up(3.0, 4.6, 30))
+    .concat(sw_point("l", 4.2, 5.6))
+  let at = [0, 1.0, 0]
+  // eye level all the way round, then up to a high angle, then down to a low one
+  let round = sw_orbit(0.3, 6.3, at, 3.0, 3.0, 1.35, 1.35, 30, 390, 40)
+  let high = sw_orbit(6.3, 9.15, at, 3.0, 3.4, 1.35, 3.6, 390, 570, 40)
+  let low = sw_orbit(9.15, 12, at, 3.4, 3.2, 3.6, 0.3, 570, 750, 46)
+  let camera = round.concat(high.slice(1, high.length())).concat(low.slice(1, low.length()))
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 12, t0: 0, t1: 12},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: 12},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: 12},
+    {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: 12},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: 12}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.3, what: "eye level, all the way round"},
+    {t: 3.0, what: "Kiran looks up"},
+    {t: 4.2, what: "and points at the moon"},
+    {t: 6.3, what: "the camera rises to a high angle"},
+    {t: 9.15, what: "and sinks to a low hero angle"}
+  ]
+  return sw_with_look(sw_scene("Kiran, all the way round", 12, sw_figure(), tracks, camera, props, beats), "comic")
+}
+
+fn shot() -> Shot {
+  let s = turnaround()
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "the camera circles the whole way with no problems" {
+  s = turnaround()
+  first = s.camera[0]
+  last = s.camera[s.camera.length() - 1]
+  expect sw_problems(s).concat(sw_frame_problems(s)) == []
+  expect s.camera.length() > 140 and (first.t - 0.3).abs() < 0.001 and (last.t - 12).abs() < 0.001
+}

@@ -1,0 +1,59 @@
+// Meter-scale original assets. Numerical shape parameters are authored, meshes are computed.
+import "std/designs_3d.kos"
+record AssetPart { name:Text profile:Text mesh:D3Mesh }
+record AssetAsk { id:Text }
+record AssetKit { id:Text title:Text parts:AssetPart[] }
+fn asset_box(x:Number,y:Number,z:Number,a:Number,b:Number,c:Number) -> D3Mesh {
+  let v=for i in 0 until 8 { {x:x+(if i%2==0 {-a/2} else {a/2}),y:y+(if (i/2).floor()%2==0 {-b/2} else {b/2}),z:z+(if i<4 {-c/2} else {c/2})} }
+  let inds=[[0,2,1],[1,2,3],[4,5,6],[5,7,6],[0,1,4],[1,5,4],[2,6,3],[3,6,7],[0,4,2],[2,4,6],[1,3,5],[3,7,5]]
+  return {vertices:v,faces:for q in inds {{a:q[0],b:q[1],c:q[2],hue:0}}}
+}
+fn asset_shift(m:D3Mesh,y:Number) -> D3Mesh { return {vertices:for v in m.vertices {{x:v.x,y:v.y+y,z:v.z}},faces:m.faces} }
+fn asset_steps() -> AssetPart[] {
+  return for j in 0 until 8 {
+    let r=2.18+j*0.38
+    let y=j*0.18+0.16
+    let n=48
+    let v=for i in 0 until n*4 {
+      let a=(i%n)*360/n
+      let radius=r+(if (i/n).floor()%2==0 {0} else {0.37})
+      {x:radius*a.cos(),y:if i<n*2 {y-0.17} else {y},z:radius*a.sin()}
+    }
+    let quads=for i in 0 until n*4 {
+      let side=(i/n).floor() let t=i%n let k=(t+1)%n
+      let rows=[[0,2],[3,1],[2,3],[1,0]][side]
+      let face=[rows[0]*n+t,rows[0]*n+k,rows[1]*n+t,rows[1]*n+k]
+      face
+    }
+    let first=for q in quads {{a:q[0],b:q[1],c:q[2],hue:0}}
+    let second=for q in quads {{a:q[2],b:q[1],c:q[3],hue:0}}
+    var f=first
+    for q in second { f=f.append(q) }
+    {name:f"Terrace {j+1}",profile:if j%4==0 {"soft"} else {"matte"},mesh:{vertices:v,faces:f}}
+  }
+}
+fn asset_desk(chair:Bool) -> AssetPart[] {
+  let w=if chair {0.52} else {2.42}
+  let d=if chair {0.52} else {1.14}
+  let h=if chair {0.43} else {0.84}
+  let base:AssetPart={name:if chair {"Seat"} else {"Worktop"},profile:"soft",mesh:asset_box(0,h,0,w,0.09,d)}
+  let x=w/2-0.08 let z=d/2-0.08
+  let positions=[[-x,-z],[x,-z],[-x,z],[x,z]]
+  let legs=for p in positions { {name:"Support",profile:"matte",mesh:asset_box(p[0],h/2,p[1],0.07,h,0.07)} }
+  var pieces=[base]
+  for p in legs { pieces=pieces.append(p) }
+  if chair {pieces=pieces.append({name:"Backrest",profile:"soft",mesh:asset_box(0,0.76,-d/2+0.05,w,0.56,0.075)})}
+  return pieces
+}
+fn asset_kit(id:Text) -> AssetKit {
+  if id=="arena" {return {id:id,title:"Terraced ring",parts:asset_steps()}}
+  if id=="desk" {return {id:id,title:"Workbench desk",parts:asset_desk(false)}}
+  if id=="chair" {return {id:id,title:"Studio chair",parts:asset_desk(true)}}
+  if id=="box" {return {id:id,title:"Block",parts:[{name:"Block",profile:"matte",mesh:asset_box(0,0.4,0,0.8,0.8,0.8)}]}}
+  if id=="sphere" {return {id:id,title:"Orb",parts:[{name:"Orb",profile:"metal",mesh:asset_shift(d3_sphere_mesh(0.48,10,20,0),0.48)}]}}
+  return {id:id,title:"Halo",parts:[{name:"Halo",profile:"metal",mesh:asset_shift(d3_torus_mesh(0.42,0.093,24,10,0,0,0,0),0.52)}]}
+}
+workflow scene_assets(a:AssetAsk) -> AssetKit {step make {let out:AssetKit=asset_kit(a.id) return out}}
+test "desk and chair are assembled; the ring carries eight independent terraces" {
+  expect asset_kit("desk").parts.length()==5 and asset_kit("chair").parts.length()==6 and asset_kit("arena").parts.length()==8
+}

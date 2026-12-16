@@ -1,0 +1,63 @@
+// Kosika Software: "Kiran at the temple steps", a first set built from grey set pieces.
+//
+// Like blocking out a level: a flight of steps up to a platform, four pillars and two crates, all
+// placed by number (std sw_steps, sw_pillar, sw_block), with Kiran standing in front. The camera
+// goes once round Kiran inside the ring of pillars, then pulls back and rises to look down on the
+// whole set. Kosika checks that no piece ever stands between the camera and what it looks at,
+// and that the frame never cuts Kiran badly (sw_frame_problems).
+// Open it in the editor to move, resize, add or remove pieces.
+//
+//   kosika-native run examples/software/temple_steps.kos --json > temple_steps.json
+
+import "std/software.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn temple() -> SwScene {
+  let T = 12
+  let tracks = sw_stop(0, T).concat(sw_look_up(4.0, 5.6, 24))
+  let at = [0, 0.9, -0.3]
+  let round = sw_orbit(0.3, 8.3, at, 2.6, 2.6, 1.6, 1.6, 25, 385, 46)
+  let rise = sw_orbit(8.3, T, at, 2.6, 7.4, 1.6, 5.4, 385, 455, 46)
+  let camera = round.concat(rise.slice(1, rise.length()))
+  let set: SwProp[] = [
+    sw_steps(0, -1.3, 2.4, 6, 0.2, 0.34, 0, 0, T),
+    sw_block(0, -4.4, 4.2, 1.2, 2.2, 0, 0, T),
+    sw_pillar(-2.5, -1.6, 0.22, 3.0, 0, T),
+    sw_pillar(2.5, -1.6, 0.22, 3.0, 0, T),
+    sw_pillar(-2.7, -5.1, 0.24, 4.4, 0, T),
+    sw_pillar(2.7, -5.1, 0.24, 4.4, 0, T),
+    sw_block(2.1, 0.5, 0.6, 0.6, 0.6, 20, 0, T),
+    sw_block(-2.3, 0.1, 0.8, 0.5, 0.8, -15, 0, T)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, -1.5], size: 14, t0: 0, t1: T},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: T},
+    {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: T},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: T}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.3, what: "round the set at eye level"},
+    {t: 4.0, what: "Kiran looks up the steps"},
+    {t: 8.3, what: "the camera rises to look down on the set"}
+  ]
+  return sw_with_look(sw_scene("Kiran at the temple steps", T, sw_figure(), tracks, camera, props.concat(set), beats), "comic")
+}
+
+fn shot() -> Shot {
+  let s = temple()
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "the set is built from pieces Kosika can check, with no problems" {
+  s = temple()
+  pieces = for p in s.props where p.kind == "steps" or p.kind == "block" or p.kind == "pillar" { p }
+  expect sw_problems(s).concat(sw_frame_problems(s)) == [] and pieces.length() == 8
+}

@@ -1,0 +1,83 @@
+// Salt Lantern: an original Kosika Designs study. Authored curves, procedural dry brush and local lamp falloff.
+import "std/designs_palette.kos"
+record LampAsk { seed:Number paint:Bool strength:Number refined:Bool = false }
+record LampArt { svg:Text strokes:Number key:Number }
+fn speck(seed:Number,i:Number,salt:Number) -> Number {
+ return ((seed.abs().floor()%997*31+i*i*19+i*(51+salt*17)+71*salt)%1009)/1009
+}
+fn falloff(x:Number,y:Number,strength:Number) -> Number {
+ let dx=(x-616)/215
+ let dy=(y-527)/215
+ return strength/(1+dx*dx+dy*dy)
+}
+fn drybrush(seed:Number,k:Number,x:Number,y:Number,w:Number,h:Number,n:Number,warm:Text,cold:Text,strength:Number) -> Text {
+ let marks=for i in 0 until n {
+  let px=x+w*speck(seed,i,k+3)
+  let py=y+h*speck(seed,i,k+8)
+  let sz=2+speck(seed,i,k+12)*(if k==1 {42} else {13})
+  let dy=sz*(if k==1 {-0.11} else if k==2 {0.34} else {-0.52})
+  let col=if speck(seed,i,k+22)<falloff(px,py,strength) {warm} else {cold}
+  let opacity=0.07+speck(seed,i,k+34)*0.22
+  f"<path d='M{px.to_fixed(1)} {py.to_fixed(1)}q{(sz*0.38).to_fixed(1)} {(-dy*0.4).to_fixed(1)} {sz.to_fixed(1)} {dy.to_fixed(1)}' stroke='{col}' opacity='{opacity.to_fixed(2)}' stroke-width='{(0.6+speck(seed,i,k+42)*2.9).to_fixed(2)}'/>"
+ }
+ return marks.join("")
+}
+// A graphic reflection, not a ray trace. Seeded wave strips share the lamp's axis.
+fn lantern_reflection(seed:Number,gain:Number) -> Text {
+ let paths=for i in 0 until 31 {
+  let y=576+i*7.4
+  let w=8+i*1.71+speck(seed,i,41)*21
+  let offset=(speck(seed,i,7)-0.5)*(12+i*0.9)
+  let x=616+offset-w/2
+  let alpha=gain*(0.32-i*0.008)*(0.48+speck(seed,i,29)*0.52)
+  f"<path d='M{x.to_fixed(1)} {y.to_fixed(1)}q{(w*0.48).to_fixed(1)} -4 {w.to_fixed(1)} -1' stroke='#ffc187' stroke-width='{(1.2+speck(seed,i,12)*4).to_fixed(1)}' opacity='{alpha.to_fixed(3)}'/>"
+ }
+ return "<g id='water-reflection' fill='none' stroke-linecap='round' clip-path='url(#tide-clip)'><g id='lamp-surface-anchor'>"+paths.join("")+"</g></g>"
+}
+fn refined_figure(gain:Number,face:Text,hand:Text,edge:Text) -> Text {
+ let gold=mix("#718d9b","#ffd4a3",falloff(508,449,gain))
+ let skin_warm=mix(face,"#f3b181",falloff(480,432,gain)*0.73)
+ let shadow=mix("#202b44","#432834",falloff(488,442,gain)*0.7)
+ let lip=mix("#613c57","#a95d64",falloff(481,462,gain))
+ let op=(0.22+gain*0.46).to_fixed(2)
+ return f"<g id='figure-finishing'><path d='M408 449q2 -15 13 -29l14 -10 -4 15 -12 16 -4 22 9 14 -13 -3 -12 -16Z' fill='{shadow}' opacity='.44'/><path d='M430 440q15 -6 27 -13l12 -2 -10 17 -11 9 -11 -2 -10 6Z' fill='{skin_warm}' opacity='.64'/><path d='M477 421l13 14 11 2 -7 3 -15 -5Z' fill='{gold}' opacity='{op}'/><path d='M460 466Q474 461 485 459l-2 6 -10 4 -13 1Z' fill='{lip}' opacity='.75'/><path d='M406 467q-6 -5 -7 1l5 7m37 -69q9 -4 21 -2m-20 16q10 2 19 -2m-24 51 12 12 16 7m10 -15 4 -5' fill='none' stroke='{gold}' stroke-width='1.45' stroke-linecap='round' opacity='{op}'/><path d='M441 400q14 -12 28 -3M439 410q12 -8 24 -4' stroke='{shadow}' fill='none' stroke-width='1.9' stroke-linecap='round'/><path d='M451 450l2 1m4 -5 2 1m5 -5 2 1m4 -4 1 1' stroke='{lip}' stroke-width='1.35' opacity='.82'/><path d='M365 410q16 -38 48 -45m-56 70q18 -31 36 -45m-30 49q12 -19 31 -29' stroke='#617587' fill='none' stroke-width='2.1' opacity='.51'/><path d='M308 530l23 -10m-16 -2 22 -12m-12 21 18 -8m-33 -8 26 -13m-18 33 13 -7m-25 -19 19 -10' stroke='{edge}' fill='none' stroke-width='1.4' opacity='.61'/><path d='M274 915Q287 791 335 701Q329 807 310 876l-13 13 -7 37Z' fill='#0d182a' opacity='.55'/><path d='M339 902Q365 761 405 671l8 3Q376 809 373 897l-15 16Z' fill='#517684' opacity='.38'/><path d='M458 686q11 76 46 154l-24 -24 -21 -61 -9 -45Z' fill='{edge}' opacity='.48'/><path d='M464 665Q475 729 485 754m-117 -26Q340 798 336 852m-37 -234q24 -63 54 -81m-45 137 9 -40m19 -62 14 -23' fill='none' stroke='#a4b8b2' stroke-width='1.7' stroke-dasharray='4 5' opacity='.54'/><path d='M519 557l7 15 7 -6 -6 -14 -8 5Z' fill='#716859' stroke='{edge}' stroke-width='1.6'/><path d='M553 524l5 -10 14 -7 9 -3m-22 24 7 -8 12 -5m-17 16 6 -7 8 -3' stroke='{gold}' fill='none' stroke-width='1.8' opacity='{op}'/><path d='M548 530l8 4 5 -4 4 -7 -6 5Z' fill='{hand}' opacity='.84'/></g>"
+}
+fn salt_lantern(a:LampAsk) -> LampArt {
+ let gain=a.strength.max(0).min(1)
+ let key=(falloff(499,404,gain)*100).floor()
+ let face=mix("#784657","#e9a578",falloff(499,404,gain))
+ let hand=mix("#714655","#f2ae7b",falloff(565,518,gain))
+ let edge=mix("#355079","#e2b383",falloff(522,608,gain))
+ let coat="M216 912Q222 742 248 656Q248 555 320 497L412 451 479 480Q507 519 517 573L494 647 560 899 531 956 408 982 280 973Z"
+ let hood="M278 517Q281 430 313 365Q361 280 435 315Q493 331 502 395L483 403 454 365Q416 341 381 380L343 442 362 488 325 537Z"
+ let rock="M0 848L84 808 127 825 193 787 260 826 336 796 400 826 497 794 596 864 684 844 780 881 840 865V1080H0Z"
+ let cloth=if a.paint {drybrush(a.seed,2,201,442,380,527,515,"#e0a778","#74a5b9",gain)+f"<path d='M239 857Q276 760 281 669Q317 590 366 553M373 968Q403 808 432 650M481 934Q475 846 459 793' stroke='{edge}' stroke-width='3.4' opacity='.72'/>"} else {""}
+ let surf=if a.paint {drybrush(a.seed,1,-20,500,877,430,480,"#dab096","#7ba6a9",gain)} else {""}
+ let hatching=if a.paint {drybrush(a.seed,3,269,303,236,237,145,"#f4c092","#a5c2cb",gain)} else {""}
+ let haze=(gain*0.68).to_fixed(2)
+ let reflection=if a.refined {lantern_reflection(a.seed,gain)} else {""}
+ let finish=if a.refined {refined_figure(gain,face,hand,edge)} else {""}
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='840' height='1080' viewBox='0 0 840 1080'><g id='background'><defs><linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='#10182d'/><stop offset='.6' stop-color='#355970'/><stop offset='.78' stop-color='#7c9894'/><stop offset='1' stop-color='#172941'/></linearGradient><linearGradient id='sea' x2='12%' y2='100%'><stop stop-color='#638d91'/><stop offset='.32' stop-color='#335270'/><stop offset='1' stop-color='#0b192b'/></linearGradient><radialGradient id='glow'><stop stop-color='#ffbc6d' stop-opacity='.62'/><stop offset='.42' stop-color='#ffb36f' stop-opacity='.18'/><stop offset='1' stop-color='#ffb36f' stop-opacity='0'/></radialGradient><linearGradient id='coat' x2='100%' y2='45%'><stop stop-color='#111a2d'/><stop offset='.52' stop-color='#213d53'/><stop offset='.83' stop-color='#34566b'/><stop offset='1' stop-color='{edge}'/></linearGradient><linearGradient id='skin' x2='86%' y2='56%'><stop stop-color='#4f394e'/><stop offset='.47' stop-color='#925763'/><stop offset='1' stop-color='{face}'/></linearGradient><linearGradient id='foot' x2='0%' y2='100%'><stop stop-color='#10182d' stop-opacity='0'/><stop offset='.47' stop-color='#10182d' stop-opacity='.89'/><stop offset='1' stop-color='#0b1425'/></linearGradient><clipPath id='cloak-clip'><path d='{coat}'/></clipPath><clipPath id='hood-clip'><path d='{hood}'/></clipPath><clipPath id='tide-clip'><path d='M0 552Q452 536 840 548V922H0Z'/></clipPath></defs><rect width='840' height='1080' fill='url(#sky)'/><circle cx='591' cy='275' r='67' fill='#d5d8bd' opacity='.73'/><path d='M0 380Q105 355 239 364T560 315Q679 287 840 322M70 218Q225 194 354 218 513 208 752 152' fill='none' stroke='#5c748d' stroke-width='23' opacity='.23'/><path d='M0 545L84 461 160 473 223 507 282 496 339 558 432 569 509 581 16 621ZM840 508l-84 -47 -33 9 -24 43 -66 25 136 47 71 7Z' fill='#223d53'/><path d='M0 552Q452 536 840 548V922H0Z' fill='url(#sea)'/><g id='tidal-streaks' fill='none' clip-path='url(#tide-clip)'>{surf}</g><path d='M0 608q168 -36 299 -26m347 31q85 1 194 -23M0 703q104 -37 184 -30m479 33q83 -6 177 -28M21 769q91 -34 167 -44m473 57q66 2 158 -28' fill='none' stroke='#a6bdab' stroke-width='5' opacity='.29'/>{reflection}<circle id='lamp-halo-anchor' cx='616' cy='527' r='236' fill='url(#glow)' opacity='{haze}'/></g><g id='lead'><path d='{coat}' fill='url(#coat)' stroke='#122637' stroke-width='4'/><path d='M226 890Q263 780 277 660Q292 573 344 518L369 508Q329 589 318 693 322 769 287 920ZM344 902q24 -96 23 -169 34 -86 56 -153 15 49 -18 136l-3 154Z' fill='#111d31' opacity='.72'/><path d='M259 793Q310 749 326 681M272 869Q306 839 340 764M419 893Q435 798 475 732M306 623Q323 567 374 523' fill='none' stroke='#7493a0' stroke-width='3' opacity='.46'/><g id='woven-cloak' clip-path='url(#cloak-clip)' fill='none'>{cloth}</g><path d='M412 485Q435 487 457 505L499 547 546 521 567 541 521 591 486 603 439 573 412 543Z' fill='url(#coat)' stroke='#193347' stroke-width='4'/><path d='M493 550l22 34 25 -21 13 -25 -12 -16Z' fill='#35475b' stroke='{edge}' stroke-width='2'/><path d='M545 525l12 -18 30 -10 13 6 -9 11 -13 3 -8 15 -10 10Z' fill='{hand}' stroke='#513946' stroke-width='2'/><path d='M566 524l10 -13 15 -5m-21 19 14 -11' fill='none' stroke='#f1b587' opacity='.6' stroke-width='1.8'/><path d='{hood}' fill='url(#coat)' stroke='#172637' stroke-width='4'/><g id='hood-strokes' clip-path='url(#hood-clip)' fill='none'>{hatching}</g><path d='M351 446Q362 390 402 359Q426 341 455 366L478 399l10 23 22 13 -6 10 -17 2 -3 25 -17 24 -32 3 -15 24 -46 -20 14 -29Z' fill='url(#skin)' stroke='#352638' stroke-width='3'/><path d='M353 447Q366 384 402 358Q429 343 455 366L472 391Q452 386 441 376L412 391Q400 433 379 460L362 480Z' fill='#1a2338'/><path d='M451 383l18 16 13 22 -9 5 -20 -9 -16 24 -4 24 -17 11 22 24 -18 22 -39 -17 11 -31 -22 -30 23 -32 16 -23Z' fill='#623b53' opacity='.47'/><path d='M441 400q18 -9 31 2M438 411q15 -8 29 -1l-6 7 -11 1Z' fill='#f4c9a3' stroke='#30293a' stroke-width='2' stroke-linejoin='round'/><ellipse cx='456' cy='412' rx='3.8' ry='4.6' fill='#302936'/><circle cx='457' cy='410' r='1.25' fill='#fff4cd'/><path d='M478 416q7 12 10 14l14 6 -9 4m-23 22 16 -3m-24 11 10 4m-45 -33q4 -11 11 -12' fill='none' stroke='#814854' stroke-width='2.7' stroke-linecap='round'/><path d='M442 433l12 -10 15 -2 -9 11 -15 11Z' fill='#ffbe8c' opacity='{haze}'/><path d='M414 462q-13 -11 -18 1-4 13 9 21m-78 -21q10 -53 46 -87m-57 105q-3 -51 32 -106' fill='none' stroke='{edge}' stroke-width='2.2'/><circle cx='407' cy='484' r='8' fill='none' stroke='#dcaf80' stroke-width='2.4'/><path d='M374 504l47 19 17 -33 22 18 -24 58 -64 -34Z' fill='#855765' stroke='#322d43' stroke-width='3'/><path d='M379 517l48 24 18 -32m-72 17 55 31' fill='none' stroke='#c49478' opacity='.7' stroke-width='2'/><path d='M319 771l21 11 10 -18 -21 -13 -10 20m-17 45 22 10 9 -19 -21 -9Z' fill='#586a71' stroke='#c6ad91' stroke-width='1.5'/>{finish}<g id='held-lamp'><path d='M596 502q10 -29 23 0' fill='none' stroke='#ca976b' stroke-width='4'/><path d='M599 506l21 -5 17 16 -4 45 -38 5 -14 -22 6 -31Z' fill='#3c354c' stroke='#98694e' stroke-width='4'/><path d='M608 510l15 0 8 12 -3 34 -21 4 -11 -16 4 -24Z' fill='{hand}'/><path d='M616 549q-11 -8 -1 -27 1 9 6 11 5 -6 7 -9 4 13 -2 22Z' fill='#ffd097' opacity='{gain.to_fixed(2)}'/><path d='M594 519l32 -9m-34 32 39 -5m-21 -24 -2 44' fill='none' stroke='#493747' stroke-width='2.6'/></g></g><g id='support'><path d='{rock}' fill='#162639'/><path d='M0 881l94 -52 34 13 61 -33m339 20 68 54 83 -25 80 36m-703 43 44 -25 40 -3' fill='none' stroke='#486178' opacity='.63' stroke-width='4'/><rect x='0' y='834' width='840' height='246' fill='url(#foot)'/></g><g id='lettering'><text x='420' y='100' text-anchor='middle' fill='#dfd7c2' font-family='DejaVu Sans' font-size='17' letter-spacing='7'>AN ORIGINAL KOSIKA STUDY</text><text x='420' y='978' text-anchor='middle' fill='#ffdfaa' font-family='DejaVu Serif' font-weight='bold' font-size='68' letter-spacing='4'>SALT LANTERN</text><text x='420' y='1026' text-anchor='middle' fill='#d5c8b7' font-family='DejaVu Sans' font-size='17' letter-spacing='4'>A LIGHT FOR THOSE AT SEA</text></g></svg>"
+ return {svg:svg,strokes:if a.paint {1140} else {0},key:key}
+}
+workflow salt_lantern(a:LampAsk) -> LampArt {step draw {let result:LampArt=salt_lantern(a) return result}}
+
+test "lamp distance and gain respond without changing geometry" {
+ a=salt_lantern({seed:23,paint:true,strength:0.92,refined:false})
+ b=salt_lantern({seed:23,paint:true,strength:0,refined:false})
+ expect a.key>b.key and b.key==0 and a.strokes==b.strokes and falloff(616,527,1)>falloff(300,200,1) and a.svg!=b.svg
+}
+test "the paint control and a second seed do not replace the figure" {
+ a=salt_lantern({seed:23,paint:true,strength:0.92,refined:false})
+ b=salt_lantern({seed:23,paint:false,strength:0.92,refined:false})
+ c=salt_lantern({seed:61,paint:true,strength:0.92,refined:false})
+ expect a.strokes==1140 and b.strokes==0 and a.key==b.key and b.svg.contains("cloak-clip") and a.svg.contains("SALT LANTERN") and a.svg!=b.svg and a.svg!=c.svg
+}
+
+
+test "refined figure and water highlight can be compared at identical settings" {
+ a=salt_lantern({seed:23,paint:true,strength:0.92,refined:true})
+ b=salt_lantern({seed:23,paint:true,strength:0.92,refined:false})
+ c=salt_lantern({seed:61,paint:true,strength:0,refined:true})
+ expect a.svg.contains("figure-finishing") and a.svg.contains("water-reflection") and not b.svg.contains("figure-finishing") and not b.svg.contains("water-reflection") and a.key==b.key and a.strokes==b.strokes and c.key==0
+}

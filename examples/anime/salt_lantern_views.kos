@@ -1,0 +1,38 @@
+// The Salt Lantern lead from more than one side. Every view reads the same landmark and proportion
+// set in std/designs_figure.kos: the profile, three-quarter and front heads are the same numbers
+// turned by yaw, and the standing pose solves its legs from a planted foot and balances over it.
+// Authored here: the palette, the proportion dials, the camera numbers and the pose dials.
+// Computed: every landmark position, silhouette, hood opening, terminator, knee, elbow and the
+// balance line. The four layers are the editor's: background, lead, support (construction), lettering.
+import "std/designs_figure.kos"
+export [ViewsAsk, ViewsArt, salt_lantern_views]
+record ViewsAsk { view:Text yaw:Number guides:Bool azimuth:Number elevation:Number }
+record ViewsArt { svg:Text view:Text }
+fn lead_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
+fn lead_look() -> FigLook {
+  return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#efb173",guide:"#4fd1e8",glaze:"",weave:""}
+}
+fn salt_lantern_views(a:ViewsAsk) -> ViewsArt {
+  let k=lead_head()
+  let lk=lead_look()
+  let sky="<defs><linearGradient id='night' x2='0%' y2='100%'><stop stop-color='#121c33'/><stop offset='.72' stop-color='#36566b'/><stop offset='1' stop-color='#1b3047'/></linearGradient></defs><rect width='900' height='600' fill='url(#night)'/><path d='M0 470L130 400l90 14 80 -30 110 66 140 8 150 -80 110 40 90 -30v212H0Z' fill='#203e55'/>"
+  let bust=a.view!="pose"
+  let yaw=a.yaw.max(0-90).min(90)
+  let v:FigView={yaw:yaw,pitch:4,cx:450-yaw*0.35,cy:210,h:150}
+  let head=fig_bust(v,k,lk,a.azimuth,a.elevation)
+  let pose:FigPose={gx:330,gy:560,h:66,yaw:40,lean:5,reach:0.75,azimuth:a.azimuth,elevation:a.elevation}
+  let body=fig_body(pose,k,lk)
+  let art=if bust {head.back+head.front} else {body.svg}
+  let lines=if not a.guides {"<rect width='900' height='600' fill='#0b1322' opacity='0'/>"} else if bust {head.guides} else {body.guides}
+  let floor=if bust {""} else {"<path d='M0 560H900' stroke='#0d1626' stroke-width='3'/>"}
+  let label=if bust {f"HEAD TURN {yaw.round()}°"} else {"STANDING POSE · WEIGHT ON THE NEAR FOOT"}
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'>{sky}{floor}</g><g id='lead'>{art}</g><g id='support' opacity='.9'>{lines}</g><g id='lettering'><text x='24' y='40' font-family='DejaVu Sans' font-size='16' letter-spacing='2' fill='#c9d6e0'>{label}</text></g></svg>"
+  return {svg:svg,view:a.view}
+}
+workflow salt_lantern_views(a:ViewsAsk) -> ViewsArt {step views {let out:ViewsArt=salt_lantern_views(a) return out}}
+test "each view comes from the same landmarks and the overlay is optional" {
+  p=salt_lantern_views({view:"head",yaw:90,guides:true,azimuth:0-14,elevation:15})
+  t=salt_lantern_views({view:"head",yaw:35,guides:false,azimuth:0-14,elevation:15})
+  s=salt_lantern_views({view:"pose",yaw:40,guides:true,azimuth:0-14,elevation:15})
+  expect p.svg!=t.svg and p.svg.contains("class='construction'") and not t.svg.contains("class='construction'") and s.svg.contains("#ffd166") and t.svg.contains("<g id='lettering'><text")
+}

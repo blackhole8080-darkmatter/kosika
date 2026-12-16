@@ -1,0 +1,38 @@
+// Timelines for Kosika motion: a track is a list of keys (a time, a value, and how to cross the
+// segment that starts there), read at any time. The ways to cross a segment are the ones the
+// rest of Kosika already uses, from std/animate.kos (hold, linear, in, out, inout, snap, back).
+// Two pieces of motion that keyframes alone do badly:
+//   tl_spring  a damped spring's step response from 0 to 1: it overshoots and settles, the way a
+//              hand or a cloth arrives; frequency in cycles per second, damping 0 (rings) to 1 (none)
+//   tl_follow  the same track read a little late, for things that trail a lead (a cloak, a lantern)
+export [TlKey, tl_at, tl_spring, tl_follow]
+import "animate.kos"
+record TlKey { t:Number v:Number ease:Text }
+fn tl_at(keys:TlKey[],t:Number) -> Number {
+  let n=keys.length()
+  if t<=keys[0].t { return keys[0].v }
+  if t>=keys[n-1].t { return keys[n-1].v }
+  var i=0
+  while i<n-2 and t>=keys[i+1].t { i=i+1 }
+  let k=keys[i]
+  let j=keys[i+1]
+  let u=if j.t>k.t {(t-k.t)/(j.t-k.t)} else {1}
+  return k.v+(j.v-k.v)*an_ease(k.ease,u)
+}
+fn tl_spring(seconds:Number,freq:Number,damping:Number) -> Number {
+  if seconds<=0 { return 0 }
+  let z=damping.clamp(0,0.999)
+  let w=360*freq
+  let wd=w*(1-z*z).sqrt()
+  let decay=(0-z*w*seconds/57.29577951).exp()
+  return 1-decay*((wd*seconds).cos()+z*w/wd*(wd*seconds).sin())
+}
+fn tl_follow(keys:TlKey[],t:Number,lag:Number) -> Number { return tl_at(keys,t-lag) }
+test "keys interpolate with the existing easing curves and hold at the ends" {
+  ks=[{t:0,v:0,ease:"linear"},{t:1,v:10,ease:"hold"},{t:2,v:20,ease:"linear"}]
+  expect tl_at(ks,0-1)==0 and tl_at(ks,0.5)==5 and tl_at(ks,1.5)==10 and tl_at(ks,3)==20 and tl_follow(ks,0.75,0.25)==5
+}
+test "a spring overshoots, then settles on 1" {
+  peak=for i in 1 until 60 { tl_spring(i/60,1.5,0.35) }
+  expect peak.max().or(0)>1.05 and (tl_spring(4,1.5,0.35)-1).abs()<0.01 and tl_spring(0,1.5,0.35)==0
+}

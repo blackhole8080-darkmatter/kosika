@@ -1,0 +1,236 @@
+// Posed figures: one rig of joint angles drives the whole body, so a character can turn all the
+// way round and take any pose (stand, run, sit, strike, fall) from the same landmarks as
+// designs_figure. Angles are in degrees. yaw turns the whole body: 0 faces the camera, 90 faces
+// screen right, -90 screen left, 180 shows the back. A limb's swing moves it forward (+) or back,
+// spread lifts it out to the side, bend folds the knee back or the elbow forward. roll tips the
+// whole body about the hips (a fall, lying down) and the rig finds the new lowest point. The rig is
+// projected flat (no perspective): a limb swung towards the camera gets shorter on screen.
+import "designs_figure.kos"
+export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ, ps_leg_ik, ps_acos, ps_clay, ps_is_clay, ps_grey_filter]
+record PsLimb { swing:Number spread:Number bend:Number }
+record PsRig { yaw:Number roll:Number lean:Number tilt:Number look:Number arm0:PsLimb arm1:PsLimb leg0:PsLimb leg1:PsLimb hand0:Text hand1:Text seat:Number }
+// svg: the figure; guides: bones and joints; lx, ly: the lowest point (it touches the ground);
+// ex, ey: between the eyes; w0x..: the wrists (0 is the character's left side); f0x..: the ankles.
+// These points are before roll.
+record PsArt { svg:Text guides:Text ex:Number ey:Number w0x:Number w0y:Number w1x:Number w1y:Number f0x:Number f0y:Number f1x:Number f1y:Number }
+record PsJ { x:Number y:Number }
+fn ps_n(v:Number) -> Text { return v.to_fixed(1) }
+fn ps_l(a:PsLimb,b:PsLimb,t:Number) -> PsLimb { return {swing:a.swing+(b.swing-a.swing)*t,spread:a.spread+(b.spread-a.spread)*t,bend:a.bend+(b.bend-a.bend)*t} }
+// Blend two poses: every angle moves the same share of the way, so poses chain into motion.
+fn ps_mix(a:PsRig,b:PsRig,t:Number) -> PsRig {
+  let hs=if t<0.5 {a} else {b}
+  return {yaw:a.yaw+(b.yaw-a.yaw)*t,roll:a.roll+(b.roll-a.roll)*t,lean:a.lean+(b.lean-a.lean)*t,tilt:a.tilt+(b.tilt-a.tilt)*t,look:a.look+(b.look-a.look)*t,arm0:ps_l(a.arm0,b.arm0,t),arm1:ps_l(a.arm1,b.arm1,t),leg0:ps_l(a.leg0,b.leg0,t),leg1:ps_l(a.leg1,b.leg1,t),hand0:hs.hand0,hand1:hs.hand1,seat:a.seat+(b.seat-a.seat)*t}
+}
+fn ps_stand(yaw:Number) -> PsRig { return {yaw:yaw,roll:0,lean:2,tilt:0,look:0,arm0:{swing:4,spread:8,bend:12},arm1:{swing:0-4,spread:8,bend:12},leg0:{swing:3,spread:4,bend:4},leg1:{swing:0-3,spread:4,bend:4},hand0:"relaxed",hand1:"relaxed",seat:0} }
+// A run at phase 0 to 1: legs and arms swing in opposite pairs, the body leans in.
+fn ps_run(yaw:Number,phase:Number) -> PsRig {
+  let s=(phase*360).sin()
+  let c=(phase*360).cos()
+  return {yaw:yaw,roll:0,lean:14,tilt:0,look:0-6,arm0:{swing:0-50*s,spread:10,bend:85},arm1:{swing:50*s,spread:10,bend:85},leg0:{swing:45*s,spread:3,bend:25+55*(0.5+0.5*c)},leg1:{swing:0-45*s,spread:3,bend:25+55*(0.5-0.5*c)},hand0:"fist",hand1:"fist",seat:0}
+}
+fn ps_sit(yaw:Number) -> PsRig { return {yaw:yaw,roll:0,lean:0-4,tilt:0,look:4,arm0:{swing:20,spread:6,bend:60},arm1:{swing:15,spread:6,bend:55},leg0:{swing:90,spread:6,bend:90},leg1:{swing:85,spread:8,bend:85},hand0:"relaxed",hand1:"relaxed",seat:1.95} }
+fn ps_strike(yaw:Number) -> PsRig { return {yaw:yaw,roll:0,lean:18,tilt:0,look:0-10,arm0:{swing:95,spread:0,bend:5},arm1:{swing:0-40,spread:20,bend:70},leg0:{swing:40,spread:6,bend:45},leg1:{swing:0-35,spread:6,bend:5},hand0:"point",hand1:"fist",seat:0} }
+fn ps_crouch(yaw:Number) -> PsRig { return {yaw:yaw,roll:0,lean:30,tilt:0,look:0-20,arm0:{swing:40,spread:15,bend:40},arm1:{swing:10,spread:20,bend:40},leg0:{swing:75,spread:8,bend:130},leg1:{swing:20,spread:8,bend:120},hand0:"open",hand1:"open",seat:0} }
+fn ps_fall(yaw:Number) -> PsRig { return {yaw:yaw,roll:0-72,lean:0-10,tilt:0,look:25,arm0:{swing:150,spread:35,bend:25},arm1:{swing:120,spread:25,bend:45},leg0:{swing:55,spread:10,bend:40},leg1:{swing:15,spread:12,bend:10},hand0:"open",hand1:"open",seat:0} }
+// One limb from its root: (screen right on the body's side axis, body forward on screen, down).
+fn ps_dir(yaw:Number,lean:Number,swing:Number,spread:Number,side:Number) -> PsJ {
+  let a=swing+lean
+  let f=a.sin()*spread.cos()
+  let d=a.cos()*spread.cos()
+  let s=spread.sin()*side
+  return {x:f*yaw.sin()+s*yaw.cos(),y:d}
+}
+fn ps_draw(r:PsRig,gx:Number,gy:Number,h:Number,k:FigHead,lk:FigLook,wr:FigWear,act:FigAct,azimuth:Number,elevation:Number) -> PsArt {
+  let ink=lk.ink
+  let w=0.022*h
+  let sy=r.yaw.sin()
+  let cy=r.yaw.cos()
+  let lit=if azimuth.cos()>=0 {1} else {-1}
+  let near0=sy>=0
+  // spine from the hip centre (at 0, 0 first): leaning forward tips it towards the facing side
+  let ax=r.lean.sin()*sy+r.tilt.sin()*cy
+  let ay=0-r.lean.cos()
+  let px=0-ay
+  let py=ax
+  let neckx=ax*2.5*h
+  let necky=ay*2.5*h
+  let hw=((0.3*cy)*(0.3*cy)+(0.22*sy)*(0.22*sy)).sqrt()*h
+  let sw=((0.55*cy)*(0.55*cy)+(0.26*sy)*(0.26*sy)).sqrt()*h
+  let hip:PsJ[]=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
+  let sho:PsJ[]=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
+  let legs=[r.leg0,r.leg1]
+  let arms=[r.arm0,r.arm1]
+  let knee:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
+  let ankle:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
+  let elbow:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
+  let wrist:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
+  let toe:PsJ[]=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
+  let hx=pitx_of(neckx,ax,h)
+  let hy=necky+ay*0.35*h
+  let hv:FigView={yaw:r.yaw,pitch:r.look,cx:hx,cy:hy-0.6*1.12*h,h:1.12*h}
+  // place the figure: hips on a seat, or the lowest point on the ground
+  let keys:PsJ[]=[{x:ankle[0].x,y:ankle[0].y+0.26*h},{x:ankle[1].x,y:ankle[1].y+0.26*h},{x:toe[0].x,y:toe[0].y+0.1*h},{x:toe[1].x,y:toe[1].y+0.1*h},{x:wrist[0].x,y:wrist[0].y+0.15*h},{x:wrist[1].x,y:wrist[1].y+0.15*h},{x:hv.cx,y:hv.cy+0.62*1.12*h},{x:hv.cx-0.55*h,y:hv.cy},{x:hv.cx+0.55*h,y:hv.cy},{x:hv.cx,y:hv.cy-0.62*1.12*h},{x:neckx,y:necky},{x:0,y:0.3*h},{x:knee[0].x,y:knee[0].y+0.2*h},{x:knee[1].x,y:knee[1].y+0.2*h},{x:elbow[0].x,y:elbow[0].y+0.15*h},{x:elbow[1].x,y:elbow[1].y+0.15*h}]
+  let ry=for q in keys { q.x*r.roll.sin()+q.y*r.roll.cos() }
+  let low=ry.max().or(0)
+  let ox=gx
+  let oy=if r.seat>0 {gy-r.seat*h} else {gy-low}
+  let fr:FigView={yaw:hv.yaw,pitch:hv.pitch,cx:hv.cx+ox,cy:hv.cy+oy,h:hv.h}
+  let head=fig_head_a(fr,k,lk,azimuth,elevation,wr,act)
+  let eye=fig_p(fr,{x:0,y:0,z:0.4})
+  let clay=ps_is_clay(lk)
+  let boot=if clay {"#8c8c8c"} else {"#2a2230"}
+  let sole=if clay {"#7a7a7a"} else {"#1a141f"}
+  let limbs=for i in 0 until 2 {
+    let farside=if near0 {i==1} else {i==0}
+    let cl=if farside {lk.clothdark} else {lk.cloth}
+    let dk=if farside {lk.deep} else {lk.clothdark}
+    let leg=fig_limb_m(hip[i].x+ox,hip[i].y+oy,knee[i].x+ox,knee[i].y+oy,0.31*h,0.21*h,cl,dk,ink,lit,w,0.3,0.35,0-1)+fig_limb_m(knee[i].x+ox,knee[i].y+oy,ankle[i].x+ox,ankle[i].y+oy,0.2*h,0.13*h,boot,sole,ink,lit,w,0.6,0.28,1)+fig_limb_m(ankle[i].x+ox,ankle[i].y+oy,toe[i].x+ox,toe[i].y+oy,0.15*h,0.12*h,boot,sole,ink,lit,w,0,0.5,0)
+    let ux=(wrist[i].x-elbow[i].x)/(1.2*h)
+    let uy=(wrist[i].y-elbow[i].y)/(1.2*h)
+    let hp=if i==0 {r.hand0} else {r.hand1}
+    let arm=fig_limb_m(sho[i].x+ox,sho[i].y+oy,elbow[i].x+ox,elbow[i].y+oy,0.2*h,0.15*h,cl,dk,ink,lit,w,0.5,0.4,0-1)+fig_limb_m(elbow[i].x+ox,elbow[i].y+oy,wrist[i].x+ox,wrist[i].y+oy,0.15*h,0.11*h,cl,dk,ink,lit,w,0.45,0.22,0)+fig_hand(wrist[i].x+ox,wrist[i].y+oy,ux,uy,h,hp,lk.skin,lk.shade,ink,w)
+    let pair=[leg,arm]
+    pair
+  }
+  let fi=if near0 {1} else {0}
+  let ni=1-fi
+  // torso: shoulders taper through the ribcage to a waist, then out to the hips
+  let wx=ax*1.05*h
+  let wyy=ay*1.05*h
+  let sg=if cy>=0 {1} else {0-1}
+  let tp:FigP2[]=[{x:sho[0].x+ox+px*0.12*h*sg,y:sho[0].y+oy-0.05*h,d:0},{x:ax*1.7*h+px*sw*0.92*sg+ox,y:ay*1.7*h+py*sw*0.92*sg+oy,d:0},{x:wx+px*hw*0.85*sg+ox,y:wyy+py*hw*0.85*sg+oy,d:0},{x:px*hw*1.05*sg+ox,y:py*hw*1.05*sg+oy+0.1*h,d:0},{x:0-px*hw*1.05*sg+ox,y:0-py*hw*1.05*sg+oy+0.1*h,d:0},{x:wx-px*hw*0.85*sg+ox,y:wyy-py*hw*0.85*sg+oy,d:0},{x:ax*1.7*h-px*sw*0.92*sg+ox,y:ay*1.7*h-py*sw*0.92*sg+oy,d:0},{x:sho[1].x+ox-px*0.12*h*sg,y:sho[1].y+oy-0.05*h,d:0}]
+  let tc=fig_curve(tp)
+  let neckp=f"<path d='M{ps_n(neckx-0.17*h+ox)} {ps_n(necky+0.1*h+oy)}L{ps_n(hx-0.15*h+ox)} {ps_n(hy-0.4*h+oy)}L{ps_n(hx+0.15*h+ox)} {ps_n(hy-0.4*h+oy)}L{ps_n(neckx+0.17*h+ox)} {ps_n(necky+0.1*h+oy)}Z' fill='{lk.shade}' stroke='{ink}' stroke-width='{ps_n(w)}'/>"
+  let belt=f"<path d='M{ps_n(wx+px*hw*0.86*sg+ox)} {ps_n(wyy+py*hw*0.86*sg+oy)}L{ps_n(wx-px*hw*0.86*sg+ox)} {ps_n(wyy-py*hw*0.86*sg+oy)}' stroke='{lk.metal}' stroke-width='{ps_n(0.07*h)}'/>"
+  let m0x=(hip[0].x+knee[0].x)/2
+  let m1x=(hip[1].x+knee[1].x)/2
+  let m0y=(hip[0].y+knee[0].y)/2
+  let m1y=(hip[1].y+knee[1].y)/2
+  let lx=if m0x<m1x {m0x} else {m1x}
+  let lyy=if m0x<m1x {m0y} else {m1y}
+  let rx=if m0x<m1x {m1x} else {m0x}
+  let ryy=if m0x<m1x {m1y} else {m0y}
+  let wl=(px*hw).abs()
+  let tunic=f"<path d='M{ps_n(0-wl-0.05*h+ox)} {ps_n(0-0.1*h+oy)}L{ps_n(wl+0.05*h+ox)} {ps_n(0-0.1*h+oy)}L{ps_n(rx+0.3*h+ox)} {ps_n(ryy+oy)}L{ps_n(lx-0.3*h+ox)} {ps_n(lyy+oy)}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{ps_n(w)}' stroke-linejoin='round'/>"
+  let torso=f"<path d='{tc}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{ps_n(w)}' stroke-linejoin='round'/>"
+  let shadow=f"<ellipse cx='{ps_n(ox+(neckx*r.roll.cos()-necky*r.roll.sin())*0.5)}' cy='{ps_n(gy+0.02*h)}' rx='{ps_n(1.1*h+r.roll.sin().abs()*1.2*h)}' ry='{ps_n(0.1*h)}' fill='#05080f' opacity='.45'/>"
+  let back=r.yaw.cos()<0-0.2
+  let farl=limbs[fi]
+  let nearl=limbs[ni]
+  let body=f"{farl[1]}{farl[0]}{neckp}{tunic}{torso}{belt}{nearl[0]}{nearl[1]}"
+  let svg=if back {f"{farl[1]}{farl[0]}{nearl[0]}{nearl[1]}{neckp}{tunic}{torso}{belt}{head.back}{head.front}"} else {f"{head.back}{body}{head.front}"}
+  let rot=f"rotate({ps_n(r.roll)} {ps_n(ox)} {ps_n(oy)})"
+  let js=[hip[0],hip[1],knee[0],knee[1],ankle[0],ankle[1],sho[0],sho[1],elbow[0],elbow[1],wrist[0],wrist[1]]
+  let dots=for j in js { f"<circle cx='{ps_n(j.x+ox)}' cy='{ps_n(j.y+oy)}' r='{ps_n(0.07*h)}'/>" }
+  let dj=dots.join("")
+  let bones=f"M{ps_n(hip[0].x+ox)} {ps_n(hip[0].y+oy)}L{ps_n(knee[0].x+ox)} {ps_n(knee[0].y+oy)}L{ps_n(ankle[0].x+ox)} {ps_n(ankle[0].y+oy)}M{ps_n(hip[1].x+ox)} {ps_n(hip[1].y+oy)}L{ps_n(knee[1].x+ox)} {ps_n(knee[1].y+oy)}L{ps_n(ankle[1].x+ox)} {ps_n(ankle[1].y+oy)}M{ps_n(ox)} {ps_n(oy)}L{ps_n(neckx+ox)} {ps_n(necky+oy)}M{ps_n(sho[0].x+ox)} {ps_n(sho[0].y+oy)}L{ps_n(elbow[0].x+ox)} {ps_n(elbow[0].y+oy)}L{ps_n(wrist[0].x+ox)} {ps_n(wrist[0].y+oy)}M{ps_n(sho[1].x+ox)} {ps_n(sho[1].y+oy)}L{ps_n(elbow[1].x+ox)} {ps_n(elbow[1].y+oy)}L{ps_n(wrist[1].x+ox)} {ps_n(wrist[1].y+oy)}M{ps_n(sho[0].x+ox)} {ps_n(sho[0].y+oy)}L{ps_n(sho[1].x+ox)} {ps_n(sho[1].y+oy)}M{ps_n(hip[0].x+ox)} {ps_n(hip[0].y+oy)}L{ps_n(hip[1].x+ox)} {ps_n(hip[1].y+oy)}"
+  let g=lk.guide
+  let guides=f"<g fill='none' stroke='{g}' stroke-width='{ps_n(0.035*h)}'><path d='{bones}'/><g fill='{g}' stroke='none'>{dj}</g></g>"
+  let rs=f"{shadow}<g transform='{rot}'>{svg}</g>"
+  let rg=f"<g transform='{rot}'>{guides}</g>"
+  return {svg:rs,guides:rg,ex:eye.x,ey:eye.y,w0x:wrist[0].x+ox,w0y:wrist[0].y+oy,w1x:wrist[1].x+ox,w1y:wrist[1].y+oy,f0x:ankle[0].x+ox,f0y:ankle[0].y+oy,f1x:ankle[1].x+ox,f1y:ankle[1].y+oy}
+}
+// Where the head sits on screen for this rig, placed and rolled exactly as ps_draw places it, without
+// drawing anything. Cheap enough to sample at past times, which is how follow-through works: a
+// scarf, a lock of hair or a cloak edge can trail through where the head has just been.
+fn ps_pin(r:PsRig,gx:Number,gy:Number,h:Number) -> PsJ {
+  let sy=r.yaw.sin()
+  let cy=r.yaw.cos()
+  let ax=r.lean.sin()*sy+r.tilt.sin()*cy
+  let ay=0-r.lean.cos()
+  let neckx=ax*2.5*h
+  let necky=ay*2.5*h
+  let px=0-ay
+  let py=ax
+  let hip:PsJ[]=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
+  let sho:PsJ[]=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
+  let legs=[r.leg0,r.leg1]
+  let arms=[r.arm0,r.arm1]
+  let knee:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
+  let ankle:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
+  let elbow:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
+  let wrist:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
+  let toe:PsJ[]=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
+  let hx=pitx_of(neckx,ax,h)
+  let hy=necky+ay*0.35*h
+  let hcx=hx
+  let hcy=hy-0.6*1.12*h
+  let keys:PsJ[]=[{x:ankle[0].x,y:ankle[0].y+0.26*h},{x:ankle[1].x,y:ankle[1].y+0.26*h},{x:toe[0].x,y:toe[0].y+0.1*h},{x:toe[1].x,y:toe[1].y+0.1*h},{x:wrist[0].x,y:wrist[0].y+0.15*h},{x:wrist[1].x,y:wrist[1].y+0.15*h},{x:hcx,y:hcy+0.62*1.12*h},{x:hcx-0.55*h,y:hcy},{x:hcx+0.55*h,y:hcy},{x:hcx,y:hcy-0.62*1.12*h},{x:neckx,y:necky},{x:0,y:0.3*h},{x:knee[0].x,y:knee[0].y+0.2*h},{x:knee[1].x,y:knee[1].y+0.2*h},{x:elbow[0].x,y:elbow[0].y+0.15*h},{x:elbow[1].x,y:elbow[1].y+0.15*h}]
+  let ry=for q in keys { q.x*r.roll.sin()+q.y*r.roll.cos() }
+  let low=ry.max().or(0)
+  let oy=if r.seat>0 {gy-r.seat*h} else {gy-low}
+  let nx=neckx+ax*0.2*h
+  let ny=necky+ay*0.2*h
+  return {x:gx+nx*r.roll.cos()-ny*r.roll.sin(),y:oy+nx*r.roll.sin()+ny*r.roll.cos()}
+}
+// A ribbon (scarf, sash, lock of hair) along points, wide at the first and tapering to the last.
+fn ps_ribbon(ps:PsJ[],width:Number,fill:Text,ink:Text,w:Number) -> Text {
+  let n=ps.length()
+  let side:PsJ[]=for i in 0 until n {
+    let a=ps[(i-1).max(0)]
+    let b=ps[(i+1).min(n-1)]
+    let dx=b.x-a.x
+    let dy=b.y-a.y
+    let l=(dx*dx+dy*dy).sqrt().max(0.001)
+    let wd=width*(1-0.75*i/(n-1).max(1))
+    {x:0-dy/l*wd,y:dx/l*wd}
+  }
+  let up:FigP2[]=for i in 0 until n { {x:ps[i].x+side[i].x,y:ps[i].y+side[i].y,d:0} }
+  let dn:FigP2[]=for i in 0 until n { {x:ps[n-1-i].x-side[n-1-i].x,y:ps[n-1-i].y-side[n-1-i].y,d:0} }
+  let c=fig_curve(up.concat(dn))
+  return f"<path d='{c}Z' fill='{fill}' stroke='{ink}' stroke-width='{ps_n(w)}' stroke-linejoin='round'/>"
+}
+// The angle (degrees, 0 to 180) whose cosine is c, found by halving: no inverse trig needed.
+fn ps_acos(c:Number) -> Number {
+  let cc=c.clamp(0-1,1)
+  var lo=0
+  var hi=180
+  var i=0
+  while i<40 {
+    let mid=(lo+hi)/2
+    if mid.cos()>cc { lo=mid } else { hi=mid }
+    i=i+1
+  }
+  return (lo+hi)/2
+}
+// A leg that reaches a foot target: the hip at (hx, hy), the ankle wanted at (tx, ty), seen at yaw.
+// Returns the swing and bend that put the ankle there (the knee bends forward, as knees do); a
+// target out of reach is met as nearly as the leg allows.
+fn ps_leg_ik(hx:Number,hy:Number,tx:Number,ty:Number,yaw:Number,h:Number) -> PsLimb {
+  let sy=yaw.sin()
+  let sg=if sy>=0 {1} else {0-1}
+  let f=(tx-hx)/(sy.abs().max(0.2)*sg)
+  let d=ty-hy
+  let c=(f*f+d*d).sqrt().max(0.001)
+  let a0=ps_acos(d/c)
+  let a=if f>=0 {a0} else {0-a0}
+  let al=ps_acos((c/(3.5*h)).min(0.9999))
+  return {swing:a+al,spread:0,bend:2*al}
+}
+// The grey (clay) pass: the same rig, scene and animation drawn in neutral greys, like a 3D
+// package's solid view, so layout, timing, staging and light can be judged before any styling.
+// The look is marked with an SVG comment in glaze, which draws nothing.
+fn ps_clay() -> FigLook { return {skin:"#c6c6c6",shade:"#9b9b9b",deep:"#808080",hair:"#adadad",hood:"#a3a3a3",hoodlit:"#bdbdbd",cloth:"#bababa",clothdark:"#929292",ink:"#5f5f5f",iris:"#6f6f6f",metal:"#d2d2d2",glass:"#dedede",guide:"#4fd1e8",glaze:"<!--clay-->",weave:""} }
+fn ps_is_clay(lk:FigLook) -> Bool { return lk.glaze=="<!--clay-->" }
+// A filter that drains any fixed colours (eye whites, mouth, scarf) to grey inside the clay pass.
+fn ps_grey_filter() -> Text { return "<filter id='psgrey' color-interpolation-filters='sRGB'><feColorMatrix type='saturate' values='0'/></filter>" }
+fn pitx_of(neckx:Number,ax:Number,h:Number) -> Number { return neckx+ax*0.35*h }
+test "one rig turns all the way round, and every pose stands on the ground" {
+  k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:0-1}
+  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8",glaze:"",weave:""}
+  wr=fig_wear()
+  a0=ps_draw(ps_stand(0),300,600,40,k,lk,wr,fig_act(),0-30,20)
+  a9=ps_draw(ps_stand(90),300,600,40,k,lk,wr,fig_act(),0-30,20)
+  ru=ps_draw(ps_run(60,0.25),300,600,40,k,lk,wr,fig_act(),0-30,20)
+  mid=ps_mix(ps_stand(60),ps_strike(60),0.5)
+  low=[ru.f0y,ru.f1y].max().or(0)+0.26*40
+  expect a0.svg!=a9.svg and (a0.f0x-a0.f1x).abs()>(a9.f0x-a9.f1x).abs() and low<=600.5 and low>585 and mid.arm0.swing==49.5
+}
+test "a leg reaches its foot target" {
+  lg=ps_leg_ik(0,0,30,120,90,40)
+  kx=(lg.swing).sin()*70
+  ky=(lg.swing).cos()*70
+  ax=kx+(lg.swing-lg.bend).sin()*70
+  ay=ky+(lg.swing-lg.bend).cos()*70
+  expect (ax-30).abs()<0.01 and (ay-120).abs()<0.01 and lg.bend>0 and (ps_acos(0.5)-60).abs()<0.0001
+}

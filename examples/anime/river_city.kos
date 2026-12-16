@@ -1,0 +1,29 @@
+// River City: an original dusk city seen from above, built block by block in perspective.
+// Kosika computes every building, street and river face from the camera pitch, seed and sun;
+// the palette, lot grid and river curve are authored.
+import "std/designs_city.kos"
+import "std/designs_comic.kos"
+record CityAsk { pitch:Number seed:Number sun:Number }
+record CityArt { svg:Text faces:Number }
+fn river_city(a:CityAsk) -> CityArt {
+ let c:CityCam={width:900,height:600,focal:640,pitch:a.pitch.clamp(20,75),lift:95}
+ let s:CitySun={azimuth:a.sun,elevation:16}
+ let k:CityLook={lit:"#ffc98e",dark:"#231a3f",roof:"#e9a77f",ground:"#4e3858",road:"#2a1f3a",water:"#7fd0e6",haze:"#f9d3a6",glow:"#fff0b0"}
+ let city=city_svg(c,s,k,a.seed,6,9,32)
+ let horizon=city_project(c,0,0,4000)
+ let sky=f"<defs><linearGradient id='citysky' x2='0%' y2='100%'><stop stop-color='#5a3a78'/><stop offset='.6' stop-color='#e98a7a'/><stop offset='1' stop-color='#f8d6ae'/></linearGradient></defs><rect width='900' height='{horizon.y.clamp(0,600).to_fixed(1)}' fill='url(#citysky)'/><rect y='{(horizon.y-60).clamp(0,600).to_fixed(1)}' width='900' height='{(horizon.y.clamp(0,600)-(horizon.y-60).clamp(0,600)).to_fixed(1)}' fill='#f9d3a6' opacity='.6'/>"
+ let sunx=450+a.sun*6
+ let glow=comic_glow(sunx,horizon.y.clamp(40,560),170,9,20,"#fff1c4",0.7)
+ let sunglow=if horizon.y>20 {glow} else {""}
+ let birds="<g fill='none' stroke='#2b2346' stroke-width='2.4' stroke-linecap='round'><path d='M612 118q10 -9 20 0q10 -9 20 0'/><path d='M664 96q7 -6 14 0q7 -6 14 0'/></g>"
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'>{sky}{sunglow}{city}</g><g id='lead'>{birds}</g><g id='support'><rect y='540' width='900' height='60' fill='#231a3f' opacity='.18'/></g><g id='lettering'><text x='450' y='585' text-anchor='middle' fill='#b6bfd1' opacity='0' font-family='DejaVu Sans' font-size='16'>River City</text></g></svg>"
+ return {svg:svg,faces:svg.split("<path").length()-1}
+}
+workflow river_city(a:CityAsk) -> CityArt {step city {let out:CityArt=river_city(a) return out}}
+
+test "pitch and seed rebuild the city while palette stays" {
+ low=river_city({pitch:30,seed:5,sun:10})
+ high=river_city({pitch:55,seed:5,sun:10})
+ other=river_city({pitch:30,seed:12,sun:10})
+ expect low.svg!=high.svg and low.svg!=other.svg and low.faces>100 and high.svg.contains("#8cc4d6")==low.svg.contains("#8cc4d6")
+}
