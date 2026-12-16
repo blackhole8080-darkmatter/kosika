@@ -1,5 +1,5 @@
 // The Salt Stair: a second location for the Salt Lantern lead, a gorge of tall rock pillars in warm
-// morning haze (the quay was flat, blue and dusky). Two layouts share one rule set, std/designs_depth:
+// morning haze (the quay was flat, blue and dusky). Two layouts share one rule set, std/designs_planes:
 //   stair  - she stands on a terrace landing; a dark rock outcrop in front overlaps her shins
 //   bridge - she crosses a rope bridge between two pillars; a vine hangs in front behind her back
 // Computed: every plane's colour, haze, ink weight, blur and detail from its distance; pillar shapes
@@ -8,7 +8,7 @@
 // a 3:1 contrast with what is behind her, with no bright outline. Authored: the layouts, distances,
 // palette and where she stands. depth:false is the control: the same shapes with flat planes.
 import "std/designs_figure.kos"
-import "std/designs_depth.kos"
+import "std/designs_planes.kos"
 import "std/designs_material.kos"
 export [StairAsk, StairArt, salt_stair]
 record StairAsk { layout:Text depth:Bool look:Text guides:Bool }
