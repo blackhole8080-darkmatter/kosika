@@ -1,0 +1,227 @@
+// The Salt Stair: a second location for the Salt Lantern lead, a gorge of tall rock pillars in warm
+// morning haze (the quay was flat, blue and dusky). Two layouts share one rule set, std/designs_depth:
+//   stair  - she stands on a terrace landing; a dark rock outcrop in front overlaps her shins
+//   bridge - she crosses a rope bridge between two pillars; a vine hangs in front behind her back
+// Computed: every plane's colour, haze, ink weight, blur and detail from its distance; pillar shapes
+// from a seed; the foreground crest near her clamped to her shins (it may rise anywhere else); the
+// vine pushed clear of her head; a mist pocket behind her chest raised until her mid value reaches
+// a 3:1 contrast with what is behind her, with no bright outline. Authored: the layouts, distances,
+// palette and where she stands. depth:false is the control: the same shapes with flat planes.
+import "std/designs_figure.kos"
+import "std/designs_depth.kos"
+import "std/designs_material.kos"
+export [StairAsk, StairArt, salt_stair]
+record StairAsk { layout:Text depth:Bool look:Text guides:Bool }
+record StairArt { svg:Text contrast:Number mist:Number clear:Bool }
+fn st_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
+fn st_look() -> FigLook { return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""} }
+fn st_rnd(i:Number,seed:Number) -> Number {
+  let v=(i*12.9898+seed*78.233).sin()*43758.5453
+  return v-v.floor()
+}
+fn st_pj(xs:Number[]) -> Text {
+  let pairs=for i in 0 until xs.length()/2 { xs[2*i].to_fixed(1)+" "+xs[2*i+1].to_fixed(1) }
+  return "M"+pairs.join(" L")+"Z"
+}
+fn st_col(air:DepthAir,on:Bool,c:Text,d:Number) -> Text { return if on {depth_color(air,c,d)} else {c} }
+// one pillar: tapered sides, a notched top with as many notches as the plane's detail allows,
+// a shaded left face (the sun is to the right) and strata lines on near planes
+fn st_pillar(air:DepthAir,on:Bool,d:Number,x:Number,w:Number,top:Number,seed:Number,rock:Text,ink:Text) -> Text {
+  let n=if on {depth_detail(9,d)} else {6}
+  let xl=x-w/2
+  let xr=x+w/2
+  let topx:Number[]=for j in 0 until 2*(n+1) {
+    let i=(j/2).floor()
+    if j%2==0 {xl+w*i/n} else {top+st_rnd(i,seed)*w*0.22}
+  }
+  let side:Number[]=[xr+w*0.04,top+w*0.5, xr+w*0.1,640, xl-w*0.1,640, xl-w*0.04,top+w*0.45]
+  let body=st_pj(topx.concat(side))
+  let face=st_pj([xl,top+w*0.15, xl+w*0.32,top+w*0.2, xl+w*0.28,640, xl-w*0.1,640])
+  let fill=st_col(air,on,rock,d)
+  let shade=st_col(air,on,mix(rock,"#3b2a30",0.45),d)
+  let ew=if on {depth_edge(2,d)} else {2}
+  let ic=st_col(air,on,ink,d)
+  let lines=if n>5 {
+    let ls=for j in 1 until (n/2).floor() { f"<path d='M{(xl+w*0.05).to_fixed(1)} {(top+w*0.6+j*w*0.55).to_fixed(1)}h{(w*0.6).to_fixed(1)}' stroke='{shade}' stroke-width='{(1+w*0.012).to_fixed(1)}'/>" }
+    ls.join("")
+  } else {""}
+  return f"<path d='{body}' fill='{fill}' stroke='{ic}' stroke-width='{ew.to_fixed(2)}' stroke-linejoin='round'/><path d='{face}' fill='{shade}'/>{lines}"
+}
+fn st_row(air:DepthAir,on:Bool,d:Number,seed:Number,count:Number,x0:Number,x1:Number,tmin:Number,tmax:Number,wid:Number,rock:Text,ink:Text) -> Text {
+  let ps=for i in 0 until count {
+    let x=x0+(x1-x0)*(i+0.5)/count+(st_rnd(i,seed+3)-0.5)*wid*0.6
+    let w=wid*(0.7+0.6*st_rnd(i,seed+7))
+    let top=tmin+(tmax-tmin)*st_rnd(i,seed+11)
+    st_pillar(air,on,d,x,w,top,seed*10+i,rock,ink)
+  }
+  return ps.join("")
+}
+fn st_plane(on:Bool,d:Number,art:Text) -> Text {
+  let soft=depth_soft(d,0.25)
+  let id=(d*100).round()
+  return if on {f"<filter id='soft{id}' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='{soft.to_fixed(2)}'/></filter><g filter='url(#soft{id})'>{art}</g>"} else {f"<g>{art}</g>"}
+}
+fn st_mist(on:Bool,air:DepthAir,foot:Number) -> Text {
+  return if on {f"<rect x='-20' y='{(foot-110).to_fixed(1)}' width='940' height='{(760-foot).to_fixed(1)}' fill='url(#mist)'/>"} else {""}
+}
+// the foreground crest: rises and falls freely away from her, but near her it meets her shins, so
+// it overlaps her without covering her body
+fn st_crest(prof:Number[],x:Number,lx:Number,limit:Number,h:Number) -> Number {
+  var y=prof[1]
+  var i=0
+  while i<prof.length()/2-1 {
+    let ax=prof[2*i]
+    let bx=prof[2*i+2]
+    if x>=ax and x<=bx { y=prof[2*i+1]+(prof[2*i+3]-prof[2*i+1])*(x-ax)/(bx-ax) }
+    i=i+1
+  }
+  // a boulder in front of her: the crest blends to her shins within a figure width of her
+  let w=(1-((x-lx).abs()-1.0*h)/(1.3*h)).clamp(0,1)
+  return y*(1-w)+limit*w
+}
+fn salt_stair(a:StairAsk) -> StairArt {
+  let on=a.depth
+  let air:DepthAir={haze:"#f2d9ac",near:0.04,far:0.86}
+  let rock="#7a5a3e"
+  let ink="#2a1f24"
+  let lk=st_look()
+  let stair=a.layout!="bridge"
+  let h=if stair {31} else {23}
+  // where she stands
+  let lx=if stair {330} else {400}
+  let u=(lx-460)/210
+  let gy=if stair {505} else {362+44*(1-u*u)}
+  let lead=fig_body({gx:lx,gy:gy,h:h,yaw:40,lean:4,reach:0.55,azimuth:30,elevation:25},st_head(),lk)
+  let chest=gy-5.3*h
+  // what sits behind her chest, before any mist: a near pillar face (stair) or a far one (bridge)
+  let bd=if stair {0.45} else {0.7}
+  let behind=st_col(air,on,mix(rock,"#3b2a30",0.2),bd)
+  let mid=mix(lk.cloth,lk.hood,0.5)
+  // raise the mist pocket behind her until her mid value separates 3:1 from what is behind her
+  var m=0
+  while on and m<0.95 and depth_contrast(mid,mix(behind,air.haze,m))<3 { m=m+0.05 }
+  let back=mix(behind,air.haze,m)
+  let contrast=depth_contrast(mid,back)
+  let sky=if on {"<linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='#f7e7c6'/><stop offset='1' stop-color='#f0cf9c'/></linearGradient><linearGradient id='mist' x2='0%' y2='100%'><stop stop-color='#f2d9ac' stop-opacity='0'/><stop offset='.55' stop-color='#f2d9ac' stop-opacity='.8'/><stop offset='1' stop-color='#f2d9ac' stop-opacity='.95'/></linearGradient><radialGradient id='pocket'><stop stop-color='#f4dfb6' stop-opacity='1'/><stop offset='.6' stop-color='#f4dfb6' stop-opacity='.7'/><stop offset='1' stop-color='#f4dfb6' stop-opacity='0'/></radialGradient><rect width='900' height='600' fill='url(#sky)'/><circle cx='700' cy='95' r='120' fill='#fff4dc' opacity='.55'/>"} else {"<rect width='900' height='600' fill='#e9cfa2'/>"}
+  let far=st_plane(on,0.92,st_row(air,on,0.92,if stair {4} else {9},8,-40,940,150,230,70,rock,ink))+st_mist(on,air,470)
+  let dist=st_plane(on,0.7,st_row(air,on,0.7,if stair {5} else {13},5,-60,960,170,280,120,rock,ink))+st_mist(on,air,520)
+  let midrow=if stair {st_row(air,on,0.45,6,3,380,1000,120,200,200,rock,ink)} else {st_pillar(air,on,0.45,150,210,150,61,rock,ink)+st_pillar(air,on,0.45,790,230,170,67,rock,ink)}
+  let middle=st_plane(on,0.45,midrow)+st_mist(on,air,if stair {600} else {560})
+  let pocket=if m>0 {f"<ellipse cx='{lx.to_fixed(1)}' cy='{chest.to_fixed(1)}' rx='{(3.2*h).to_fixed(1)}' ry='{(4.2*h).to_fixed(1)}' fill='url(#pocket)' opacity='{m.to_fixed(2)}'/>"} else {""}
+  // the lead's own plane: a stone terrace with steps, or a rope bridge
+  let ld=if stair {0.22} else {0.3}
+  let stone=st_col(air,on,"#b89366",ld)
+  let face=st_col(air,on,"#7e5f45",ld)
+  let lit=st_col(air,on,"#e4c592",ld)
+  let lic=st_col(air,on,ink,ld)
+  let lew=if on {depth_edge(2,ld)} else {2}
+  let steps:Number[]=for j in 0 until 28 {
+    let i=(j/4).floor()
+    let k=j%4
+    if k==0 or k==2 {420+46*i} else if k==1 {gy-22*i} else {gy-22*(i+1)}
+  }
+  let slab=st_pj([40,640, 60,gy].concat(steps).concat([900,gy-154, 900,640]))
+  let treads=for i in 0 until 7 { f"<path d='M{420+46*i} {(gy-22*(i+1)).to_fixed(1)}h46' stroke='{lit}' stroke-width='3'/>" }
+  let tj=treads.join("")
+  let terrace=f"<path d='{slab}' fill='{stone}' stroke='{lic}' stroke-width='{lew.to_fixed(2)}' stroke-linejoin='round'/><path d='M60 {gy.to_fixed(1)}H420' stroke='{lit}' stroke-width='3'/>{tj}<path d='M50 {(gy+14).to_fixed(1)}H420V640H40Z' fill='{face}'/>"
+  let wood=st_col(air,on,"#6e5238",ld)
+  let rope=st_col(air,on,"#4a3a2c",ld)
+  let deck=for i in 0 until 31 {
+    let x=250+14*i
+    let uu=(x-460)/210
+    let y=362+44*(1-uu*uu)
+    f"<rect x='{x}' y='{y.to_fixed(1)}' width='11' height='6' fill='{wood}'/>"
+  }
+  let dj=deck.join("")
+  let railpts=for i in 0 until 31 {
+    let x=250+14*i
+    let uu=(x-460)/210
+    (x).to_fixed(1)+" "+(362+44*(1-uu*uu)-1.6*h+10*(1-uu*uu)).to_fixed(1)
+  }
+  let rj=railpts.join(" L")
+  let hangers=for i in 0 until 11 {
+    let x=250+42*i
+    let uu=(x-460)/210
+    let y=362+44*(1-uu*uu)
+    f"M{x} {y.to_fixed(1)}V{(y-1.6*h+10*(1-uu*uu)).to_fixed(1)}"
+  }
+  let hj=hangers.join("")
+  let backrope=f"<path d='M{rj}' fill='none' stroke='{rope}' stroke-width='2' transform='translate(6 -6)'/>"
+  let bridge=f"{backrope}{dj}<path d='{hj}' stroke='{rope}' stroke-width='1.5'/>"
+  let frontrope=f"<path d='M{rj}' fill='none' stroke='{rope}' stroke-width='2.4'/>"
+  let ground=if stair {st_plane(on,ld,terrace)} else {st_plane(on,ld,bridge)}
+  // foreground
+  let fgd=0.04
+  let fgrock=st_col(air,on,"#3a2b29",fgd)
+  let fgleaf=st_col(air,on,"#3d5838",fgd)
+  let fgleaf2=st_col(air,on,"#5b7a4c",fgd)
+  let limit=gy-0.95*h
+  let prof:Number[]=[0,290, 100,420, 190,630, 560,640, 760,620, 850,470, 900,390]
+  let crest:Number[]=for j in 0 until 182 {
+    let i=(j/2).floor()
+    if j%2==0 {i*10} else {st_crest(prof,i*10,lx,limit,h)}
+  }
+  let outcrop=st_pj([0,640].concat(crest).concat([900,640]))
+  let tufts=for i in 0 until 30 {
+    let x=15+i*30
+    let y=st_crest(prof,x,lx,limit,h)
+    let rot=(st_rnd(i,5)-0.5)*70
+    if (x-lx).abs()<1.4*h or y>590 {""} else {f"<ellipse cx='{x}' cy='{(y-8).to_fixed(1)}' rx='26' ry='9' fill='{fgleaf}' transform='rotate({rot.to_fixed(1)} {x} {(y-8).to_fixed(1)})'/><ellipse cx='{x+12}' cy='{(y-16).to_fixed(1)}' rx='18' ry='6' fill='{fgleaf2}' transform='rotate({(rot+30).to_fixed(1)} {x+12} {(y-16).to_fixed(1)})'/>"}
+  }
+  let tj2=tufts.join("")
+  let fgstair=f"<path d='{outcrop}' fill='{fgrock}'/>{tj2}"
+  // the vine hangs in front, pushed to clear her head by at least half a head height
+  let vx=lead.ex-1.75*h
+  let vend=chest+1.6*h
+  let leaves=for i in 0 until 9 {
+    let y=10+(vend-10)*i/8
+    let s=if i%2==0 {1} else {0-1}
+    f"<ellipse cx='{(vx+s*9).to_fixed(1)}' cy='{y.to_fixed(1)}' rx='12' ry='5' fill='{fgleaf2}' transform='rotate({s*35} {(vx+s*9).to_fixed(1)} {y.to_fixed(1)})'/>"
+  }
+  let lj=leaves.join("")
+  let branch="<path d='M900 30Q760 60 640 140' stroke='#2e2422' stroke-width='16' fill='none' stroke-linecap='round'/>"
+  let bleaves=for i in 0 until 12 {
+    let t=i/11
+    let x=900-260*t
+    let y=30+110*t*t
+    f"<ellipse cx='{x.to_fixed(1)}' cy='{(y+14).to_fixed(1)}' rx='30' ry='11' fill='{fgleaf}' transform='rotate({(20-40*st_rnd(i,9)).to_fixed(1)} {x.to_fixed(1)} {(y+14).to_fixed(1)})'/>"
+  }
+  let bl=bleaves.join("")
+  let ferns=for i in 0 until 9 {
+    let x=8+i*22
+    let y=540+i*i*1.4
+    let r=(0-55)+i*12
+    f"<ellipse cx='{x}' cy='{y.to_fixed(1)}' rx='34' ry='10' fill='{fgleaf}' transform='rotate({r} {x} {y.to_fixed(1)})'/><ellipse cx='{x+10}' cy='{(y+16).to_fixed(1)}' rx='26' ry='8' fill='{fgleaf2}' transform='rotate({r+25} {x+10} {(y+16).to_fixed(1)})'/>"
+  }
+  let fern=ferns.join("")
+  let fgbridge=f"<path d='M{vx.to_fixed(1)} 0V{vend.to_fixed(1)}' stroke='#3a2b29' stroke-width='3'/>{lj}{branch}{bl}{fern}"
+  let fgart=if stair {fgstair} else {fgbridge}
+  let fg=st_plane(on,fgd,fgart)
+  let headgap=(lead.ex-vx).abs()
+  let clear=if stair {st_crest(prof,lx,lx,limit,h)>=gy-1.0*h} else {headgap>1.2*h}
+  // overlays
+  let gc="#2e6f9e"
+  let lim=if stair {f"<path d='M0 {limit.to_fixed(1)}H900' stroke-dasharray='6 6'/>"} else {f"<path d='M{vx.to_fixed(1)} {lead.ey.to_fixed(1)}H{lead.ex.to_fixed(1)}' stroke-dasharray='4 4'/>"}
+  let guidecol=f"<g stroke='{gc}' stroke-width='2' fill='none'><ellipse cx='{lx.to_fixed(1)}' cy='{chest.to_fixed(1)}' rx='{(1.2*h).to_fixed(1)}' ry='{(1.2*h).to_fixed(1)}'/>{lim}</g>"
+  let guides=if a.guides {guidecol} else {"<rect width='900' height='600' fill='none'/>"}
+  let gray=a.look=="gray"
+  let filt=if gray {"<filter id='gray'><feColorMatrix type='saturate' values='0'/></filter>"} else {""}
+  let gf=if gray {" filter='url(#gray)'"} else {""}
+  let name=if stair {"THE SALT STAIR · TERRACE"} else {"THE SALT STAIR · ROPE BRIDGE"}
+  let tag=if on {"depth rules on"} else {"control: flat planes"}
+  let cr=contrast.to_fixed(1)
+  let gh=(headgap/h).to_fixed(1)
+  let what=if stair {"foreground meets her shins"} else {f"vine clears her eyes by {gh} heads"}
+  let note=if a.guides {f"<text x='24' y='82' font-family='DejaVu Sans' font-size='14' fill='#1b2230'>lead vs backdrop {cr}:1 · mist {m.to_fixed(2)} · {what}</text>"} else {""}
+  let fr=if stair {""} else {frontrope}
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><defs>{filt}</defs><g id='background'{gf}>{sky}{far}{dist}{middle}{pocket}{ground}</g><g id='lead'{gf}><g>{lead.svg}</g></g><g id='support'{gf}>{fr}{fg}{guides}</g><g id='lettering'><text x='24' y='38' font-family='DejaVu Sans' font-size='15' letter-spacing='2' fill='#3a2a24'>{name}</text><text x='24' y='60' font-family='DejaVu Sans' font-size='12' fill='#3a2a24'>{tag}</text>{note}</g></svg>"
+  return {svg:svg,contrast:contrast,mist:m,clear:clear}
+}
+workflow salt_stair(a:StairAsk) -> StairArt {step draw {let out:StairArt=salt_stair(a) return out}}
+test "depth rules separate the lead in both layouts; the control does not; overlaps stay clear" {
+  s=salt_stair({layout:"stair",depth:true,look:"color",guides:false})
+  s0=salt_stair({layout:"stair",depth:false,look:"color",guides:false})
+  b=salt_stair({layout:"bridge",depth:true,look:"color",guides:false})
+  b0=salt_stair({layout:"bridge",depth:false,look:"color",guides:false})
+  expect s.contrast>=3 and b.contrast>=3 and s0.contrast<s.contrast and b0.contrast<b.contrast and s.clear and b.clear and s.svg!=b.svg
+}

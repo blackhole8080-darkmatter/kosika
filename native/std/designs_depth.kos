@@ -1,21 +1,47 @@
-// Perspective helpers for scene canvases. Camera looks down +z.
-export [DepthCamera,DepthPoint,Projected,DepthLayer,depth_project,depth_layers]
-record DepthCamera { width:Number height:Number horizon:Number focal:Number }
-record DepthPoint { x:Number y:Number z:Number }
-record Projected { x:Number y:Number scale:Number }
-record DepthLayer { z:Number y:Number mist:Number parallax:Number }
-fn depth_project(c:DepthCamera,p:DepthPoint) -> Projected {
-  let k=c.focal/p.z.max(0.05)
-  return {x:c.width/2+p.x*k,y:c.height*c.horizon+p.y*k,scale:k}
+// Depth planes for environments. Every element gets one number, its distance d (0 at the camera,
+// 1 at the far sky), and colour value, haze, edge weight, edge softness and detail all come from it:
+//   colour  - mixed toward the air's haze colour, more with distance (values compress toward haze)
+//   edge    - ink line weight thins with distance and is gone by the far plane
+//   soft    - blur grows away from the focus plane: strongly in front of it, gently behind it
+//   detail  - how many notches, ledges or leaves a shape gets; far shapes are simple
+// depth_lum and depth_contrast measure a colour pair, so a picture can check that its subject
+// still separates from what is behind it once the haze is applied.
+import "designs_material.kos"
+export [DepthAir, depth_color, depth_ink, depth_edge, depth_soft, depth_detail, depth_lum, depth_contrast]
+// haze: colour of the air; near and far: how much haze the nearest and the farthest planes take.
+record DepthAir { haze:Text near:Number far:Number }
+fn depth_color(air:DepthAir,base:Text,d:Number) -> Text {
+  let t=d.clamp(0,1)
+  return mix(base,air.haze,air.near+(air.far-air.near)*t*t.sqrt())
 }
-fn depth_layers(c:DepthCamera) -> DepthLayer[] {
-  let seq=[17,10,6,3]
-  return for z in seq {
-    let p=depth_project(c,{x:1,y:3.1,z:z})
-    {z:z,y:p.y,mist:(z/20).clamp(0,1),parallax:(p.x-c.width/2)}
-  }
+fn depth_ink(air:DepthAir,ink:Text,d:Number) -> Text { return depth_color(air,ink,d) }
+fn depth_edge(base:Number,d:Number) -> Number { return base*(1-d.clamp(0,1)/0.85).clamp(0,1) }
+fn depth_soft(d:Number,focus:Number) -> Number {
+  return if d<focus {(focus-d)*10} else {(d-focus)*1.6}
 }
-test "near planes project lower and move farther than distant ones" {
-  a=depth_layers({width:720,height:960,horizon:0.43,focal:340})
-  expect a[0].y<a[1].y and a[1].y<a[2].y and a[0].mist>a[1].mist and a[0].parallax<a[1].parallax and a[3].parallax>a[2].parallax
+fn depth_detail(most:Number,d:Number) -> Number {
+  let k=1-d.clamp(0,1)
+  return (most*k*k).floor()+2
+}
+fn depth_dig(ch:Text) -> Number { return "0123456789abcdef".index_of(ch.lower()).or(0) }
+fn depth_ch(hex:Text,at:Number) -> Number { return (depth_dig(hex.slice(at,at+1))*16+depth_dig(hex.slice(at+1,at+2)))/255 }
+fn depth_lin(c:Number) -> Number { return if c<=0.04045 {c/12.92} else {((c+0.055)/1.055).power(2.4)} }
+// relative luminance (sRGB, linearised), 0 for black and 1 for white
+fn depth_lum(hex:Text) -> Number {
+  return 0.2126*depth_lin(depth_ch(hex,1))+0.7152*depth_lin(depth_ch(hex,3))+0.0722*depth_lin(depth_ch(hex,5))
+}
+// contrast ratio between two colours, 1 (same) to 21 (black on white)
+fn depth_contrast(a:Text,b:Text) -> Number {
+  let la=depth_lum(a)
+  let lb=depth_lum(b)
+  return (la.max(lb)+0.05)/(la.min(lb)+0.05)
+}
+test "haze lifts far values toward the air, and the far plane is simpler and thinner" {
+  air={haze:"#f0d6a8",near:0.05,far:0.85}
+  near=depth_color(air,"#5a4030",0.05)
+  far=depth_color(air,"#5a4030",0.95)
+  expect depth_lum(far)>depth_lum(near)+0.3 and depth_detail(10,0.9)<depth_detail(10,0.1) and depth_edge(2,0.9)<depth_edge(2,0.1) and depth_soft(0.05,0.25)>depth_soft(0.45,0.25)
+}
+test "contrast ratio matches known pairs" {
+  expect depth_contrast("#000000","#ffffff")>20.9 and depth_contrast("#777777","#777777")<1.001
 }

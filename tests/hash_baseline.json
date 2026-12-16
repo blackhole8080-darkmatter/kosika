@@ -311,22 +311,6 @@
   "ed51e209dd7b03e4218e1b3a470910a8553b4cc7b822f3dcc742824a304338dc",
   "f6a6a3f22ef37a5fdc2286a8c36eb51adccefd9a88d36b4971c04e54d94ff4d3"
  ],
- "examples/anime/lantern_street.kos": [
-  "770031d0bf94a7eef3affbbfa81a7a04a221e01f8e67d6510f5f8e3269736738",
-  "d131dbc70c50ed85b48f8155912e689a582fc0369bbe5ad787e78940cad3baf5"
- ],
- "examples/anime/river_city.kos": [
-  "cc96b7c7e3101aa308ed1fd965bb94bf81cffb766b5412d9e10f0faa18b19b66",
-  "1c158dbaa569e94ed44d3c62b320a231ec912fc4884478e6783c20c4824ef79a"
- ],
- "examples/anime/rooftop_clip.kos": [
-  "23eb5da12bf353e2fb38f238ab40bd116b1e67bf57ddc61a0c302c66b12854a3",
-  "5c3483215013b09aff0c80685fdf04f7ce4da5d43b11e2804025f2f86b9435c4"
- ],
- "examples/anime/rooftop_leap.kos": [
-  "b6b91a3e00384d69f2bd507627cb2263d8c0b98356f8949747ab69b58a3d324e",
-  "d466e0febd846745413432bafdd01ba0d430a1a05fa9cf1fcc09f3da7dc09888"
- ],
  "examples/anime/salt_lantern.kos": [
   "25ac063c385d86f1c44929ecdbb48c3c3a1111d4db4b47176e7f9f1f55879a8c",
   "ba096945bbef2741cd1a4f5f08a9ae70373876628bbda966476541ad82384cf3"
@@ -346,6 +330,10 @@
  "examples/anime/salt_lantern_views.kos": [
   "f88f407850d602118cb9c3b25fd134422651dd3973206245076ca82c6c17458b",
   "94715ec94a3010231d64c1bb0b9fcdb8c15e2611af23cb9aba6b5470bcedcd6f"
+ ],
+ "examples/anime/salt_stair.kos": [
+  "27e9a29344b2cede8dae88bad8fd8931743b60faec6ddaba639d9907ba16e506",
+  "354bd3135deb33ba7e94664cd8c70157f804c4fac2186010c662be652e90705e"
  ],
  "examples/anime/story_poster.kos": [
   "83eae365e694c3c8f3d09623818a3fdd6c0d4a4aa5cf5781588bca71666914e3",
@@ -459,10 +447,6 @@
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
   "f2755df280ceca4570aa5079a14ac8cca78e36c74309f270ae2c3164bd385668"
  ],
- "examples/ink_quality/brief_drafts.kos": [
-  "9bf9bee766ae3240e97aed442cae4ffe27fd52d5244da1839d0eb8e33f8e95f0",
-  "69b0471d1f60d3b4d4b1789bce5a7c0387b41c8da15985bbcae0814bf76abc0d"
- ],
  "examples/ink_quality/editor/environment.kos": [
   "f7600fb8a6adea2f5c67d7b051ab7e38d765c1b208ad02255ae6c860777e5474",
   "a2f97dc3bd557d512beb1373b7d8457ba2c1706de6adad0e4183cc9c94cfb277"
@@ -471,10 +455,6 @@
   "76f5d1ec98b892a673db8a436ba88239c0a4e9c4d9ec6b36cf7885f7b1259c37",
   "fcd108921b0841cbd71020882be5c4ea756192fd15d94725d32abea0096c3965"
  ],
- "examples/ink_quality/editor/parallax.kos": [
-  "c216da47788cd467c92b21be9f8551d6f59d8c0197fafb5fa42c4865885455ce",
-  "ff4613c3a8864a830bde9445376a508a66622d9d4f9505259d68ef52cdb77a1d"
- ],
  "examples/ink_quality/editor/scene_assets.kos": [
   "a0949603d398e7f0507a7fc6eaabacf3c7508f1f8302fbec199337acbf5675f8",
   "dbcf57843e0eab27dce257f5fc3db7b6d8493d9c76bc97728d38eb820b558f16"
@@ -482,14 +462,6 @@
  "examples/ink_quality/editor/scene_style.kos": [
   "73fc403f908b2d10e1d3f08ab3c8a9fd5d69e957014afc55536dac98920c5afd",
   "ac820a57ea3513be8f3ecab04340c31994332deb019ff89ce24ada4c757ef091"
- ],
- "examples/ink_quality/epic_study.kos": [
-  "ada2b0ba6f402de4443c2b45f594067d3b3fb35963bde0a3277202001b61dc21",
-  "0b4ebcc2d447907d99ba8724a0b7890b4a08e0b8c38eb47d31eadcd0ed92a332"
- ],
- "examples/ink_quality/gallery/gate_of_the_moon.kos": [
-  "c49d77b091b9c34d8fccb85938a31fc4ac447d8a7dd20db22ddb76e4a643aa9a",
-  "12389d39924db88ce5e30cdfdc4e5e01a86a30dcbcdefbeb2a4f8aa207faca48"
  ],
  "examples/ink_quality/gallery/pears_and_brass.kos": [
   "f984058a351ce48881141329bb65e195b5c33916db8279c668ae12b7adb08a62",
@@ -503,21 +475,9 @@
   "2e0fad496ed8e1a5c4457ab97d6e2d48bb1e960ca82919277b0d167c867bf083",
   "d4dee5b602e6e2b3525b46071ec1467619aa8698bac08aec1c1e06517fcf78ad"
  ],
- "examples/ink_quality/poster_actor.kos": [
-  "6a6df7f473a82a8b18a1ceb80f4048f0bd7840dddcda651a2535c744c27e2789",
-  "6d0f8bfdc546bcce862be3cf4d67cd89c6c93bc06d222dd40d739f04c0644dee"
- ],
  "examples/ink_quality/poster_brief.kos": [
   "bbd5a13f4f64b61e9c0a36905a642da6a0763c652f578ff6d387a6f02ce08097",
   "7daf3f675a17f0bdcfc06cdb42193dc4937858a01f67089f1517cd512cb4cceb"
- ],
- "examples/ink_quality/poster_depth.kos": [
-  "1a59a85164326a846eafdc0814b1aa5f2ad950eb5ae773ccfbd70e4c042c045b",
-  "19eaead342bd11346e936e117601b86506239944bdb4ad6681781c407510c0c9"
- ],
- "examples/ink_quality/poster_setting.kos": [
-  "1206e8e36531a9f64b1650d378aacb3c8018dd652244ba527730d396f882a327",
-  "bda7fda4c39853e85cd1f01c1eea0bdbb7a13614f640521d0d9941f75a3e319d"
  ],
  "examples/ink_quality/surface_canvas.kos": [
   "816453de046671089975f4a9727ffe3e1ea692bd686ca9fb91db2a9596a9655d",
@@ -771,10 +731,6 @@
   "e78c0a17ed23d651be4f293cbfb7284178c00e4af19b7ec9cba49cd29f2a467e",
   "45ba5367f26baa0790bdbc76b2f149eaf3574e90de8d89e96f87f4dd29cb8391"
  ],
- "kosika/std/designs_backlight.kos": [
-  "e3a1a766d7d9b23beaec619fb5f2d0dda7fa4ee338270b8d1be8d15630fdfec4",
-  "a6a01bd304aaff0b072b052a9104f5f11ac5a884029c7ba1ecab20b345b47add"
- ],
  "kosika/std/designs_bio.kos": [
   "559c12ebbfb311bd974dfce37a1e732d739db5d3bec5366b4bf31e946df60e26",
   "fbd89e0737291ea7411a300b9af60ca357ff1ca03658fd950b0bf1d39252d96d"
@@ -786,10 +742,6 @@
  "kosika/std/designs_chalk.kos": [
   "035ef78f79eac79ab91d6ad8adf566a35b0bdcb4091aa83555afb6d7116fe9af",
   "1cf64662bfb509a4fce6d7bb38ae661bd76cfb156dc47e80173e7291516dcc55"
- ],
- "kosika/std/designs_city.kos": [
-  "0bc985390ef3e2f2598fc9e2ff6403f74c66f8d2613c57fece8f061fabb897d6",
-  "09c6fb93312fbdbd3ea4c41157830a499dd085d134eb888b6e7e32bdc5e18d94"
  ],
  "kosika/std/designs_color.kos": [
   "81ba1c91f97b648a95b901ed98e96f8d03b58d12ca03c9ce8f7cbd46c4180f27",
@@ -804,8 +756,8 @@
   "ec04cf77321f884c73744ce3e7352f16981010d7feed1226b4b338b0387c1f62"
  ],
  "kosika/std/designs_depth.kos": [
-  "9fbd674899e7197b8eee17224ed95c82666c19c6b0919bacb0fe91122751f421",
-  "a74fa3f50f2b03fd87feab211bdbe5615a077bdddfdffb51187eb02a1dba88e0"
+  "d0256c86ccd48151e380770d758b9770b50d69e3a995e1a1b3bc3d3f3c228a76",
+  "55460178f30a353b82a3b60c02e81769c110f2c5ae82984a91c00c1199687996"
  ],
  "kosika/std/designs_draw.kos": [
   "e80e8106ee762309fff093ae238de30149bb1e15c1d8e182baab10010764a0da",
