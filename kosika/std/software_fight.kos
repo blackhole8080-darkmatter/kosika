@@ -87,11 +87,12 @@ fn sw_knockdown(tracks: SwTrack[], t0: Number, x: Number, z: Number, back: Numbe
 }
 
 // Getting up from the back at t0, through held poses: sitting, squatting, crouched ready, and
-// standing on guard by t0 + 1.6.
+// standing on guard by t0 + 1.6. It snaps from sitting to squatting to the crouch (blending
+// between poses that low would push the feet through the floor for a drawing or two).
 fn sw_get_up(tracks: SwTrack[], t0: Number) -> SwTrack[] {
   return sw_over(sw_over(sw_over(sw_over(tracks,
-    sw_pose(t0, t0 + 0.4, sw_sitting())),
-    sw_pose(t0 + 0.45, t0 + 0.8, sw_squat())),
+    sw_pose(t0, t0 + 0.446, sw_sitting())),
+    sw_pose(t0 + 0.45, t0 + 0.846, sw_squat())),
     sw_pose(t0 + 0.85, t0 + 1.2, sw_ready())),
     sw_pose(t0 + 1.55, t0 + 1.6, sw_guard()))
 }
