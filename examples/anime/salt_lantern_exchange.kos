@@ -9,7 +9,8 @@
 // tighter (a zoom about the lantern), not a new camera angle.
 import "std/designs_figure.kos"
 export [ExchangeAsk, ExchangeArt, salt_lantern_exchange]
-// offer: how far the keeper's hand has risen toward the lantern, 0 (lowered) to 1 (at the grip).
+// offer: how far the keeper's hand has risen toward the lantern, 0 (lowered) to 1 (at the grip);
+// a little past 1 lifts it past the grip, for a hand that overshoots and settles.
 record ExchangeAsk { shot:Text look:Text guides:Bool offer:Number }
 // fx, fy: the framing point between their eyes and the lantern, for a camera to aim at.
 record ExchangeArt { svg:Text gap:Number fx:Number fy:Number }
@@ -44,7 +45,7 @@ fn salt_lantern_exchange(a:ExchangeAsk) -> ExchangeArt {
   let r4=(r3+(b3.hy-ty)/h2).clamp(0,1.5)
   let b4=keeper_at(0,gy2,h2,r4)
   let gx2=tx+b4.hx
-  let rr=if a.offer>=1 {r4} else {0.05+(r4-0.05)*a.offer.clamp(0,1)}
+  let rr=if a.offer==1 {r4} else {0.05+(r4-0.05)*a.offer.clamp(0,1.25)}
   let keeper=keeper_at(gx2,gy2,h2,rr)
   let mirror=f"translate({(2*gx2).to_fixed(1)} 0) scale(-1 1)"
   let kex=2*gx2-keeper.ex

@@ -7,12 +7,15 @@
 // depth_lum and depth_contrast measure a colour pair, so a picture can check that its subject
 // still separates from what is behind it once the haze is applied.
 import "designs_material.kos"
+import "designs_oklab.kos"
 export [DepthAir, depth_color, depth_ink, depth_edge, depth_soft, depth_detail, depth_lum, depth_contrast]
-// haze: colour of the air; near and far: how much haze the nearest and the farthest planes take.
-record DepthAir { haze:Text near:Number far:Number }
+// haze: colour of the air; near and far: how much haze the nearest and the farthest planes take;
+// space: "oklab" mixes toward the haze in OKLab (keeps colour through the middle), else sRGB.
+record DepthAir { haze:Text near:Number far:Number space:Text }
 fn depth_color(air:DepthAir,base:Text,d:Number) -> Text {
   let t=d.clamp(0,1)
-  return mix(base,air.haze,air.near+(air.far-air.near)*t*t.sqrt())
+  let k=air.near+(air.far-air.near)*t*t.sqrt()
+  return if air.space=="oklab" {ok_mix(base,air.haze,k)} else {mix(base,air.haze,k)}
 }
 fn depth_ink(air:DepthAir,ink:Text,d:Number) -> Text { return depth_color(air,ink,d) }
 fn depth_edge(base:Number,d:Number) -> Number { return base*(1-d.clamp(0,1)/0.85).clamp(0,1) }
@@ -37,7 +40,7 @@ fn depth_contrast(a:Text,b:Text) -> Number {
   return (la.max(lb)+0.05)/(la.min(lb)+0.05)
 }
 test "haze lifts far values toward the air, and the far plane is simpler and thinner" {
-  air={haze:"#f0d6a8",near:0.05,far:0.85}
+  air={haze:"#f0d6a8",near:0.05,far:0.85,space:"srgb"}
   near=depth_color(air,"#5a4030",0.05)
   far=depth_color(air,"#5a4030",0.95)
   expect depth_lum(far)>depth_lum(near)+0.3 and depth_detail(10,0.9)<depth_detail(10,0.1) and depth_edge(2,0.9)<depth_edge(2,0.1) and depth_soft(0.05,0.25)>depth_soft(0.45,0.25)

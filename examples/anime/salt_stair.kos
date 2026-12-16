@@ -11,7 +11,8 @@ import "std/designs_figure.kos"
 import "std/designs_planes.kos"
 import "std/designs_material.kos"
 export [StairAsk, StairArt, salt_stair]
-record StairAsk { layout:Text depth:Bool look:Text guides:Bool }
+// mix: "oklab" or "srgb", the colour space the haze is mixed in.
+record StairAsk { layout:Text depth:Bool look:Text guides:Bool mix:Text }
 // fx, fy: the lead's eye point, for a camera to aim at.
 record StairArt { svg:Text contrast:Number mist:Number clear:Bool fx:Number fy:Number }
 fn st_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
@@ -82,7 +83,7 @@ fn st_crest(prof:Number[],x:Number,lx:Number,limit:Number,h:Number) -> Number {
 }
 fn salt_stair(a:StairAsk) -> StairArt {
   let on=a.depth
-  let air:DepthAir={haze:"#f2d9ac",near:0.04,far:0.86}
+  let air:DepthAir={haze:"#f2d9ac",near:0.04,far:0.86,space:a.mix}
   let rock="#7a5a3e"
   let ink="#2a1f24"
   let lk=st_look()
@@ -220,9 +221,9 @@ fn salt_stair(a:StairAsk) -> StairArt {
 }
 workflow salt_stair(a:StairAsk) -> StairArt {step draw {let out:StairArt=salt_stair(a) return out}}
 test "depth rules separate the lead in both layouts; the control does not; overlaps stay clear" {
-  s=salt_stair({layout:"stair",depth:true,look:"color",guides:false})
-  s0=salt_stair({layout:"stair",depth:false,look:"color",guides:false})
-  b=salt_stair({layout:"bridge",depth:true,look:"color",guides:false})
-  b0=salt_stair({layout:"bridge",depth:false,look:"color",guides:false})
+  s=salt_stair({layout:"stair",depth:true,look:"color",guides:false,mix:"srgb"})
+  s0=salt_stair({layout:"stair",depth:false,look:"color",guides:false,mix:"srgb"})
+  b=salt_stair({layout:"bridge",depth:true,look:"color",guides:false,mix:"srgb"})
+  b0=salt_stair({layout:"bridge",depth:false,look:"color",guides:false,mix:"srgb"})
   expect s.contrast>=3 and b.contrast>=3 and s0.contrast<s.contrast and b0.contrast<b.contrast and s.clear and b.clear and s.svg!=b.svg
 }
