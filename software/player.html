@@ -72,6 +72,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
+    <button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <button id="greyBtn" type="button" title="Switch this shot between the grey (clay) pass and its styled look; the animation stays the same">Grey pass</button>
     <button id="record" type="button">Record video</button>
   </div>
@@ -383,6 +384,7 @@ function wedge(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(
   quad(P(-1,0,1),P(1,0,1),P(1,h,-1),P(-1,h,-1),N(0,s[2]/Ls,h/Ls),col,0); quad(P(1,0,-1),P(-1,0,-1),P(-1,h,-1),P(1,h,-1),N(0,0,-1),col,0);
   for(const g of [-1,1]){const nn=N(g,0,0);tri(P(g,0,1),P(g,0,-1),P(g,h,-1),nn,col,0)}
   for(const [a,b2] of [[[-1,0,1],[1,0,1]],[[-1,0,-1],[1,0,-1]],[[-1,h,-1],[1,h,-1]],[[-1,0,1],[-1,0,-1]],[[1,0,1],[1,0,-1]],[[-1,0,-1],[-1,h,-1]],[[1,0,-1],[1,h,-1]],[[-1,0,1],[-1,h,-1]],[[1,0,1],[1,h,-1]]]) seg(P(...a),P(...b2),1.5,al)}
+let showPath=false;
 const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree'], setPiece=p=>SETKINDS.includes(p.kind);
 // a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
 function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
@@ -506,7 +508,16 @@ function drawFrame(t){
     for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
   let shadowAt=[0,0,0,1];
+  // the motion path, as 3D packages show it: where the hips go over the whole shot, a tick each second
+  if(showPath&&scene.parts.some(q=>q.name==='root')){const j0=scene.parts.find(q=>q.name==='root').joint,at=tt=>[tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])];
+    let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}prev=q}}
   for(const pr of props){
+    if(pr.kind==='sword'&&t>=pr.t0&&t<=pr.t1){ // a sword in the right hand; a fast swing (the tip moving over 13 m a second, not a running arm) leaves a smear, as drawn anime does
+      const bl=Q=>{const h=ap(Q.fore_r,[0,-0.33,0]),d=V.norm(V.sub(ap(Q.fore_r,[0,-0.53,0.98]),h)),g=V.norm(V.sub(ap(Q.fore_r,[1,-0.33,0]),h));return {h,d,g,b0:V.add(h,V.mul(d,0.1)),b1:V.add(h,V.mul(d,pr.size))}};
+      const s=bl(P),was=bl(pose(Math.max(0,tp-1/12))),steel=clay?L.accent:(L.paper||L.accent);
+      if(V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
+        vtx(p0,toC,steel,5);vtx(p1,toC,steel,5);vtx(q1,toC,steel,5);vtx(p0,toC,steel,5);vtx(q1,toC,steel,5);vtx(q0,toC,steel,5)}seg(was.b1,s.b1,1.6,0.8,comic?0:1)}
+      tube(V.sub(s.h,V.mul(s.d,0.09)),s.b0,0.02,0.02,L.dark,0.9);tube(V.add(s.b0,V.mul(s.g,-0.09)),V.add(s.b0,V.mul(s.g,0.09)),0.016,0.016,L.dark,0.9);tube(s.b0,s.b1,0.022,0.006,steel,0.9)}
     if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark'&&pr.kind!=='lantern')) continue; // a caught spark or a picked-up lantern stays in the hand
     if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;
       if(comic){quad([c[0]-s,0,c[2]+s],[c[0]+s,0,c[2]+s],[c[0]+s,0,c[2]-s],[c[0]-s,0,c[2]-s],[0,1,0],L.floor,2);
@@ -641,6 +652,7 @@ document.getElementById('record').onclick=async()=>{
 };
 
 // Grey pass and style pass from one animation: the button flips the look and keeps the time.
+document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';if(scene)paint()};
 document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
   if(scene.look==='clay'){scene.look=scene.styled&&scene.styled!=='clay'?scene.styled:'comic'}else{scene.styled=scene.look;scene.look='clay'}
   const keep=t;load(scene);t=keep;show();

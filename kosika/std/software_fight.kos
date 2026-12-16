@@ -1,0 +1,151 @@
+// Kosika Software: action for the grey figure. A sword swing, being knocked down and getting up,
+// and things thrown with gravity.
+//
+// The swing is key poses timed the way drawn action is: a guard, a wind-up that holds, a strike
+// that arrives in two frames (the viewport draws the blade's smear across them), a follow-through
+// and back to guard. Knocked down, the figure is thrown back off its feet, lands on its back,
+// bounces and lies still; getting up goes through held poses (sitting, squatting, crouched) rather
+// than sliding between them, so the feet never pass through the floor. sw_throw moves a set piece
+// (a ball, say) with gravity, bouncing on the floor and losing speed as it does, and spins it as it
+// rolls. Every pose keeps the feet on or above the floor.
+
+import "std/software.kos"
+import "std/software_anime.kos"
+
+export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw]
+
+fn sw_guard() -> SwJoint[] {
+  return [sw_j("root", "py", 0.9), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -4), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -55), sw_j("arm_r", "z", -12), sw_j("fore_r", "x", -35), sw_j("arm_l", "x", 10), sw_j("arm_l", "z", 18), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -24), sw_j("shin_l", "x", 30), sw_j("thigh_r", "x", 14), sw_j("shin_r", "x", 16)]
+}
+fn sw_windup() -> SwJoint[] {
+  return [sw_j("root", "py", 0.86), sw_j("root", "x", 0), sw_j("chest", "x", 4), sw_j("chest", "y", 40), sw_j("head", "x", -4), sw_j("head", "y", -30),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -45), sw_j("fore_r", "x", -50), sw_j("arm_l", "x", -30), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -28), sw_j("shin_l", "x", 46), sw_j("thigh_r", "x", 18), sw_j("shin_r", "x", 26)]
+}
+fn sw_strike() -> SwJoint[] {
+  return [sw_j("root", "py", 0.82), sw_j("root", "x", 0), sw_j("chest", "x", 22), sw_j("chest", "y", -40), sw_j("head", "x", -10), sw_j("head", "y", 30),
+    sw_j("arm_r", "x", -70), sw_j("arm_r", "z", 15), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", 30), sw_j("arm_l", "z", 50), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -46), sw_j("shin_l", "x", 52), sw_j("thigh_r", "x", 26), sw_j("shin_r", "x", 32)]
+}
+fn sw_follow_through() -> SwJoint[] {
+  return [sw_j("root", "py", 0.82), sw_j("root", "x", 0), sw_j("chest", "x", 26), sw_j("chest", "y", -60), sw_j("head", "x", -10), sw_j("head", "y", 40),
+    sw_j("arm_r", "x", 10), sw_j("arm_r", "z", 25), sw_j("fore_r", "x", -15), sw_j("arm_l", "x", 30), sw_j("arm_l", "z", 50), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -46), sw_j("shin_l", "x", 52), sw_j("thigh_r", "x", 26), sw_j("shin_r", "x", 32)]
+}
+
+// One swing, from t0: guard, wind up and hold, strike (it lands at t0 + 0.42), follow through, and
+// back to guard by t0 + 1. Laid over whatever the figure was doing.
+fn sw_swing(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.1, sw_guard())),
+    sw_pose(t0 + 0.22, t0 + 0.34, sw_windup())),
+    sw_pose(t0 + 0.4, t0 + 0.42, sw_strike())),
+    sw_pose(t0 + 0.5, t0 + 0.72, sw_follow_through())),
+    sw_pose(t0 + 1.0, t0 + 1.02, sw_guard()))
+}
+
+fn sw_knocked() -> SwJoint[] {
+  return [sw_j("root", "py", 0.95), sw_j("root", "x", -15), sw_j("chest", "x", -30), sw_j("chest", "y", 0), sw_j("head", "x", 25), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -70), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 70), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -10), sw_j("shin_l", "x", 20), sw_j("thigh_r", "x", 10), sw_j("shin_r", "x", 10)]
+}
+fn sw_airborne() -> SwJoint[] {
+  return [sw_j("root", "py", 1.0), sw_j("root", "x", -55), sw_j("chest", "x", -10), sw_j("chest", "y", 0), sw_j("head", "x", 10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -70), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 70), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -50), sw_j("shin_l", "x", 40), sw_j("thigh_r", "x", -30), sw_j("shin_r", "x", 20)]
+}
+fn sw_on_back(py: Number, x: Number) -> SwJoint[] {
+  return [sw_j("root", "py", py), sw_j("root", "x", x), sw_j("chest", "x", 12), sw_j("chest", "y", 0), sw_j("head", "x", 0), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -20), sw_j("arm_r", "z", -85), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", -20), sw_j("arm_l", "z", 85), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -35), sw_j("shin_l", "x", 25), sw_j("thigh_r", "x", -20), sw_j("shin_r", "x", 15)]
+}
+fn sw_sitting() -> SwJoint[] {
+  return [sw_j("root", "py", 0.14), sw_j("root", "x", 0), sw_j("chest", "x", 30), sw_j("chest", "y", 0), sw_j("head", "x", -10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", 20), sw_j("arm_r", "z", -20), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 20), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -86), sw_j("shin_l", "x", 0), sw_j("thigh_r", "x", -84), sw_j("shin_r", "x", 0)]
+}
+fn sw_squat() -> SwJoint[] {
+  return [sw_j("root", "py", 0.45), sw_j("root", "x", 0), sw_j("chest", "x", 40), sw_j("chest", "y", 0), sw_j("head", "x", -30), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", -30), sw_j("arm_l", "z", 20), sw_j("fore_l", "x", -40),
+    sw_j("thigh_l", "x", -100), sw_j("shin_l", "x", 120), sw_j("thigh_r", "x", -95), sw_j("shin_r", "x", 120)]
+}
+
+// Knocked back from (x, z) by `back` metres (toward -z) at t0: off the feet, onto the back by
+// t0 + 0.5, a bounce, and still from t0 + 0.8. Laid over whatever the figure was doing.
+fn sw_knockdown(tracks: SwTrack[], t0: Number, x: Number, z: Number, back: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.04, sw_knocked())),
+    sw_pose(t0 + 0.25, t0 + 0.27, sw_airborne())),
+    sw_pose(t0 + 0.5, t0 + 0.52, sw_on_back(0.16, -88))),
+    sw_pose(t0 + 0.62, t0 + 0.64, sw_on_back(0.24, -80))),
+    sw_pose(t0 + 0.8, t0 + 0.82, sw_on_back(0.15, -90)))
+  return sw_over(posed, [
+    sw_track("root", "px", [sw_key(t0, x), sw_key(t0 + 0.8, x)]),
+    sw_track("root", "pz", [sw_key(t0, z), sw_key(t0 + 0.25, z - 0.6 * back), sw_key(t0 + 0.5, z - 0.95 * back), sw_key(t0 + 0.8, z - back)])])
+}
+
+// Getting up from the back at t0, through held poses: sitting, squatting, crouched ready, and
+// standing on guard by t0 + 1.6.
+fn sw_get_up(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.4, sw_sitting())),
+    sw_pose(t0 + 0.45, t0 + 0.8, sw_squat())),
+    sw_pose(t0 + 0.85, t0 + 1.2, sw_ready())),
+    sw_pose(t0 + 1.55, t0 + 1.6, sw_guard()))
+}
+
+// Set piece n thrown at t0 from an offset (x, z, lift) with a velocity (metres a second), under
+// gravity: it bounces off the floor, keeping less than half its speed each time, and rolls (a ball
+// of radius r spins as it travels). Keys every twenty-fourth of a second until t1.
+fn sw_throw(n: Number, t0: Number, t1: Number, from: Number[], v: Number[], r: Number) -> SwTrack[] {
+  let id = "set" + n.to_text()
+  var x = from[0]
+  var z = from[1]
+  var y = from[2]
+  var vx = v[0]
+  var vy = v[1]
+  var vz = v[2]
+  var roll = 0
+  var xs: SwKey[] = []
+  var zs: SwKey[] = []
+  var ys: SwKey[] = []
+  var rs: SwKey[] = []
+  let dt = 1 / 24
+  for j in 0 until ((t1 - t0) * 24).floor() + 1 {
+    let t = t0 + j * dt
+    xs = xs.append({t: t, v: x})
+    zs = zs.append({t: t, v: z})
+    ys = ys.append({t: t, v: y})
+    rs = rs.append({t: t, v: roll})
+    roll = roll + (vx * vx + vz * vz).sqrt() * dt / r * 57.29578
+    x = x + vx * dt
+    z = z + vz * dt
+    vy = vy - 9.8 * dt
+    y = y + vy * dt
+    if y < 0 {
+      y = 0
+      vy = if vy < 0 - 1 { 0 - vy * 0.42 } else { 0 }
+      vx = vx * 0.7
+      vz = vz * 0.7
+    }
+  }
+  return [sw_track(id, "x", xs), sw_track(id, "z", zs), sw_track(id, "lift", ys), sw_track(id, "roll", rs)]
+}
+
+fn sw_pose_low(p: SwJoint[]) -> Number {
+  return sw_foot_lowest(sw_scene("p", 1, sw_figure(), sw_pose(0, 1, p), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], []), 4)
+}
+
+test "every action pose keeps the feet on or above the floor" {
+  poses = [sw_guard(), sw_windup(), sw_strike(), sw_follow_through(), sw_knocked(), sw_airborne(), sw_on_back(0.16, -88), sw_sitting(), sw_squat()]
+  low = for p in poses where sw_pose_low(p) < 0 - 0.02 { p }
+  expect low.is_empty()
+}
+
+test "a thrown ball falls, bounces lower and comes to rest" {
+  b = sw_throw(1, 0, 3, [0, 0, 1], [1, 3, 0], 0.15)
+  lift = b[2]
+  expect sw_value(lift, 0.3) > 1 and sw_value(lift, 3) == 0 and sw_value(b[0], 3) > 1
+}

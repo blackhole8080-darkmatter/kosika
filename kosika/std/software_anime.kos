@@ -23,7 +23,7 @@ fn sw_j(part: Text, axis: Text, v: Number) -> SwJoint { return {part: part, axis
 // A pose held from t0 to t1: each joint it names is keyed at both ends. Laid over a move with
 // sw_over, the body snaps or blends into it from whatever the move was doing just before t0.
 fn sw_pose(t0: Number, t1: Number, joints: SwJoint[]) -> SwTrack[] {
-  return for j in joints { sw_track(j.part, j.axis, [sw_key(t0, j.v), sw_key(t1, j.v)]) }
+  return for j in joints { {part: j.part, axis: j.axis, keys: [{t: t0, v: j.v}, {t: t1, v: j.v}]} }
 }
 
 // Standing at rest: the joints the other poses move, all at zero, hips at standing height.

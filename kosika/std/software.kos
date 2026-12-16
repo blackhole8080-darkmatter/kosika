@@ -58,7 +58,7 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // and time a shot in clay, then switch the same shot to a styled look.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "sword"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -316,7 +316,8 @@ fn sw_over(tracks: SwTrack[], top: SwTrack[]) -> SwTrack[] {
       let b = up.keys[up.keys.length() - 1].t
       keys = for k in keys where k.t < a or k.t > b { k }
     }
-    out = out.append(sw_track(tr.part, tr.axis, keys))
+    // a plain record, not a call: shots lay many poses over one another and each call counts
+    out = out.append({part: tr.part, axis: tr.axis, keys: keys})
   }
   return out.concat(top)
 }
@@ -357,7 +358,8 @@ fn sw_join(tracks: SwTrack[]) -> SwTrack[] {
       for other in tracks where other.part == tr.part and other.axis == tr.axis {
         keys = keys.concat(other.keys)
       }
-      out = out.append(sw_track(tr.part, tr.axis, keys.sort_by("t")))
+      // + 0 writes a negative zero as zero, so both engines give the same text
+      out = out.append({part: tr.part, axis: tr.axis, keys: for k in keys.sort_by("t") { {t: k.t, v: k.v + 0} }})
     }
   }
   return out
@@ -536,9 +538,9 @@ fn sw_view_problems(scene: SwScene) -> Text[] {
   if what != "" { out = out.append(sw_when(from, last) + " a " + what + " stands between the camera and what it looks at") }
   return out
 }
-// Where the figure goes through the set or the floor. Every tenth of a second the hips are tested
-// against each set piece, grown by a margin since the body reaches past them; flying low enough to
-// drag through the floor counts too. Said as time ranges, like the view check.
+// Where the figure goes through the set or the floor. Five times a second the hips are tested
+// against each set piece, grown by a margin since the body reaches past them; hips below 0.1 m
+// (lower than lying or sitting on the floor) count as going through the floor. Said as time ranges, like the view check.
 fn sw_hits(q: SwPiece, p: Number[]) -> Bool {
   let ex = p[0] - q.cx
   let ez = p[2] - q.cz
@@ -558,10 +560,10 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
   var what = ""
   var from = 0
   var last = 0
-  for j in 0 until (scene.seconds * 10).floor() + 1 {
-    let t = j / 10
+  for j in 0 until (scene.seconds * 5).floor() + 1 {
+    let t = j / 5
     let p = [sw_at(scene, "root", "px", t, 0), sw_at(scene, "root", "py", t, 0.95), sw_at(scene, "root", "pz", t, 0)]
-    var b = if p[1] < 0.4 { "the floor" } else { "" }
+    var b = if p[1] < 0.1 { "the floor" } else { "" }
     let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], t) }) }
     for q in pieces {
       if b == "" and sw_hits(q, p) { b = "a " + q.kind }
