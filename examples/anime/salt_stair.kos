@@ -13,8 +13,11 @@ import "std/designs_material.kos"
 export [StairAsk, StairArt, salt_stair]
 // mix: "oklab" or "srgb", the colour space the haze is mixed in.
 record StairAsk { layout:Text depth:Bool look:Text guides:Bool mix:Text }
-// fx, fy: the lead's eye point, for a camera to aim at.
-record StairArt { svg:Text contrast:Number mist:Number clear:Bool fx:Number fy:Number }
+// fx, fy: the lead's eye point, for a camera to aim at. planes: the picture as separate depth
+// layers, back to front (sky, far, distant, middle, ground, lead, foreground), with the depth of
+// each in depths, so a 2.5D camera can move through them with parallax.
+// lx, ly: the middle of her lantern. vx: the hanging vine's x (bridge); hh: her head height.
+record StairArt { svg:Text contrast:Number mist:Number clear:Bool fx:Number fy:Number planes:Text[] depths:Number[] lx:Number ly:Number vx:Number hh:Number }
 fn st_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
 fn st_look() -> FigLook { return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""} }
 fn st_rnd(i:Number,seed:Number) -> Number {
@@ -217,7 +220,9 @@ fn salt_stair(a:StairAsk) -> StairArt {
   let note=if a.guides {f"<text x='24' y='82' font-family='DejaVu Sans' font-size='14' fill='#1b2230'>lead vs backdrop {cr}:1 · mist {m.to_fixed(2)} · {what}</text>"} else {""}
   let fr=if stair {""} else {frontrope}
   let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><defs>{filt}</defs><g id='background'{gf}>{sky}{far}{dist}{middle}{pocket}{ground}</g><g id='lead'{gf}><g>{lead.svg}</g></g><g id='support'{gf}>{fr}{fg}{guides}</g><g id='lettering'><text x='24' y='38' font-family='DejaVu Sans' font-size='15' letter-spacing='2' fill='#3a2a24'>{name}</text><text x='24' y='60' font-family='DejaVu Sans' font-size='12' fill='#3a2a24'>{tag}</text>{note}</g></svg>"
-  return {svg:svg,contrast:contrast,mist:m,clear:clear,fx:lead.ex,fy:lead.ey}
+  let planes:Text[]=[sky,far,dist,middle+pocket,ground,lead.svg,fr+fg]
+  let depths:Number[]=[0.99,0.92,0.7,0.45,ld,ld,fgd]
+  return {svg:svg,contrast:contrast,mist:m,clear:clear,fx:lead.ex,fy:lead.ey,planes:planes,depths:depths,lx:lead.hx,ly:lead.ly,vx:vx,hh:h}
 }
 workflow salt_stair(a:StairAsk) -> StairArt {step draw {let out:StairArt=salt_stair(a) return out}}
 test "depth rules separate the lead in both layouts; the control does not; overlaps stay clear" {

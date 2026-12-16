@@ -1,0 +1,156 @@
+// Reels for Kosika: vertical 9:16 shorts with a 2.5D camera, effects and moving text.
+// A stage is drawn once as flat planes, each at a depth from 0 (at the lens) to 1 (the horizon).
+// The reel camera looks at a 9:16 window of that stage. As it pans, far planes travel with it and
+// near planes slide past (parallax); as it dollies in, near planes grow faster than far ones.
+//   rl_view      the 9:16 window a camera sees on the stage
+//   rl_plane     one plane placed for a camera: parallax shift and dolly scale
+//   rl_mark      where a point on a plane lands on screen, after that plane is moved
+//   rl_covers    whether a plane still covers the window once it has moved
+//   rl_motes     floating light motes, rising and drifting against the pan, in screen space
+//   rl_rays      light rays fanning from a point, slowly breathing
+//   rl_vignette  darkened corners
+//   rl_veil      a full-frame colour for fades and flashes
+//   rl_shake     a camera kick that dies away (impact, cut)
+//   rl_title     a title whose letters spring in one after another
+//   rl_typed     a line typed out at a set speed, with a caret
+//   rl_safe      whether a box sits inside the reel safe area, clear of the app's bar, buttons
+//                and caption
+// Screen space is 1080x1920 pixels; stage space is whatever the planes were drawn in.
+// Every name starts with rl_ or Rl, because all Kosika modules share one namespace.
+export [RlCam, RlView, RlBox, rl_view, rl_plane, rl_mark, rl_covers, rl_hash, rl_motes, rl_rays, rl_vignette, rl_veil, rl_shake, rl_title, rl_typed, rl_safe, rl_line]
+import "designs_timeline.kos"
+record RlCam { x:Number y:Number zoom:Number dolly:Number }
+record RlView { x:Number y:Number w:Number h:Number }
+record RlBox { x:Number y:Number w:Number h:Number }
+fn rl_view(c:RlCam,stageh:Number) -> RlView {
+  let h=stageh/c.zoom
+  let w=h*9/16
+  return {x:c.x-w/2,y:c.y-h/2,w:w,h:h}
+}
+// rest is the camera the stage was drawn for. A plane at depth d shifts by d times the camera's
+// move (the horizon travels with the camera, the lens-side plane not at all), and scales about the
+// camera centre by 1 + dolly*(1-d). x, y: the shift; w: the scale.
+fn rl_shift(c:RlCam,rest:RlCam,d:Number) -> RlBox {
+  let s=1+c.dolly*(1-d)
+  return {x:(c.x-rest.x)*d,y:(c.y-rest.y)*d,w:s,h:s}
+}
+fn rl_plane(svg:Text,d:Number,c:RlCam,rest:RlCam) -> Text {
+  let k=rl_shift(c,rest,d)
+  let nx=0-c.x
+  let ny=0-c.y
+  return f"<g transform='translate({(k.x+c.x).to_fixed(2)} {(k.y+c.y).to_fixed(2)}) scale({k.w.to_fixed(4)}) translate({nx.to_fixed(2)} {ny.to_fixed(2)})'>{svg}</g>"
+}
+fn rl_mark(c:RlCam,rest:RlCam,d:Number,x:Number,y:Number,v:RlView) -> RlBox {
+  let k=rl_shift(c,rest,d)
+  let wx=(x-c.x)*k.w+c.x+k.x
+  let wy=(y-c.y)*k.w+c.y+k.y
+  return {x:(wx-v.x)/v.w*1080,y:(wy-v.y)/v.h*1920,w:0,h:0}
+}
+// box: the plane's extent on the stage before it moves
+fn rl_covers(c:RlCam,rest:RlCam,d:Number,box:RlBox,v:RlView) -> Bool {
+  let k=rl_shift(c,rest,d)
+  let l=(box.x-c.x)*k.w+c.x+k.x
+  let r=(box.x+box.w-c.x)*k.w+c.x+k.x
+  let t=(box.y-c.y)*k.w+c.y+k.y
+  let b=(box.y+box.h-c.y)*k.w+c.y+k.y
+  return l<=v.x and r>=v.x+v.w and t<=v.y and b>=v.y+v.h
+}
+// A repeatable number from 0 up to 1 for item i of a seed; integer steps only, so every engine
+// gives the same bits.
+fn rl_hash(i:Number,seed:Number) -> Number {
+  let a=(i*7919+seed*104729+17)%65536
+  let b=(a*75+74)%65537
+  let c=(b*75+74)%65537
+  return c/65537
+}
+// pan: how far the camera has panned, in screen pixels; nearer motes drift further against it.
+fn rl_motes(n:Number,t:Number,seed:Number,pan:Number,color:Text) -> Text {
+  let ms=for i in 0 until n {
+    let h1=rl_hash(i,seed)
+    let h2=rl_hash(i,seed+1)
+    let h3=rl_hash(i,seed+2)
+    let near=0.3+0.7*rl_hash(i,seed+3)
+    let rise=h2+t*(0.03+0.07*near)
+    let fy=1-(rise-rise.floor())
+    let px=h1*1180-pan*near
+    let wrap=px-(px/1180).floor()*1180-50
+    let x=wrap+(t*90*(0.5+h3)+h3*360).sin()*18*near
+    let y=fy*2000-40
+    let r=3+9*near*near
+    let o=(0.25+0.5*h3)*(0.6+0.4*(t*220*(0.4+h2)+h1*360).sin())
+    f"<circle cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' r='{r.to_fixed(1)}' opacity='{o.to_fixed(2)}'/>"
+  }
+  let mj=ms.join("")
+  return f"<defs><filter id='rlglow' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='5'/></filter></defs><g fill='{color}' style='mix-blend-mode:screen'><g filter='url(#rlglow)'>{mj}</g><g transform='translate(0 0)'>{mj}</g></g>"
+}
+// Rays from (sx, sy), fanned from angle a0 to a1 (degrees, 90 is straight down), reach long.
+fn rl_rays(sx:Number,sy:Number,n:Number,a0:Number,a1:Number,reach:Number,t:Number,color:Text,strength:Number) -> Text {
+  let rs=for i in 0 until n {
+    let a=a0+(a1-a0)*i/(n-1).max(1)+(t*25+i*70).sin()*1.5
+    let w=(1.5+2.5*rl_hash(i,31))*(0.8+0.2*(t*60+i*50).sin())
+    let o=strength*(0.45+0.55*rl_hash(i,37))
+    let x1=sx+(a-w).cos()*reach
+    let y1=sy+(a-w).sin()*reach
+    let x2=sx+(a+w).cos()*reach
+    let y2=sy+(a+w).sin()*reach
+    f"<path d='M{sx} {sy}L{x1.to_fixed(1)} {y1.to_fixed(1)}L{x2.to_fixed(1)} {y2.to_fixed(1)}Z' opacity='{o.to_fixed(3)}'/>"
+  }
+  let rj=rs.join("")
+  return f"<defs><radialGradient id='rlray' cx='{sx}' cy='{sy}' r='{reach}' gradientUnits='userSpaceOnUse'><stop stop-color='{color}' stop-opacity='.95'/><stop offset='1' stop-color='{color}' stop-opacity='0'/></radialGradient></defs><g fill='url(#rlray)' style='mix-blend-mode:screen'>{rj}</g>"
+}
+fn rl_vignette(color:Text,strength:Number) -> Text {
+  return f"<defs><radialGradient id='rlvig' cx='50%' cy='45%' r='75%'><stop offset='.55' stop-color='{color}' stop-opacity='0'/><stop offset='1' stop-color='{color}' stop-opacity='{strength.to_fixed(2)}'/></radialGradient></defs><rect width='1080' height='1920' fill='url(#rlvig)'/>"
+}
+fn rl_veil(color:Text,alpha:Number) -> Text {
+  let a=alpha.clamp(0,1)
+  return if a<=0.001 {""} else {f"<rect width='1080' height='1920' fill='{color}' opacity='{a.to_fixed(3)}'/>"}
+}
+// A kick at t0 seconds, amp pixels, dying away in about half a second. x, y: the offset.
+fn rl_shake(t:Number,t0:Number,amp:Number) -> RlBox {
+  let u=t-t0
+  let k=if u<0 {0} else {amp*(0-u*7).exp()}
+  return {x:k*(u*2900).sin(),y:k*(u*2300+40).cos(),w:0,h:0}
+}
+// Letters on a fixed advance (adv times size), centred on cx; each springs up into place
+// stagger seconds after the one before, with a soft shadow in shade.
+fn rl_title(text:Text,cx:Number,y:Number,size:Number,adv:Number,t:Number,start:Number,stagger:Number,color:Text,shade:Text) -> Text {
+  let n=text.length()
+  let ls=for i in 0 until n {
+    let ch=text.slice(i,i+1)
+    let local=t-start-i*stagger
+    let s=tl_spring(local,1.8,0.5)
+    let o=(local*5).clamp(0,1)
+    let x=cx+(i-(n-1)/2)*size*adv
+    let yy=y+(1-s)*size*0.9
+    let sc=0.55+0.45*s
+    if o<=0 or ch==" " {""} else {f"<g transform='translate({x.to_fixed(1)} {yy.to_fixed(1)}) scale({sc.to_fixed(3)})' opacity='{o.to_fixed(2)}'><text y='5' fill='{shade}' opacity='.45'>{ch}</text><text fill='{color}'>{ch}</text></g>"}
+  }
+  let lj=ls.join("")
+  return f"<g font-family='Georgia, DejaVu Serif, serif' font-weight='700' font-size='{size}' text-anchor='middle'>{lj}</g>"
+}
+fn rl_typed(text:Text,x:Number,y:Number,size:Number,t:Number,start:Number,cps:Number,color:Text) -> Text {
+  let n=((t-start)*cps).floor().clamp(0,text.length())
+  let shown=text.slice(0,n)
+  let blink=((t*2).floor()%2)==0
+  let caret=if n<text.length() or blink {"|"} else {""}
+  return if t<start {""} else {f"<text x='{x}' y='{y}' font-family='Georgia, DejaVu Serif, serif' font-style='italic' font-size='{size}' fill='{color}'>{shown}<tspan opacity='.6'>{caret}</tspan></text>"}
+}
+// Clear of the status bar (top 12%), the side buttons (right 14%), the edge (left 6%) and the
+// caption and controls (bottom 25%).
+fn rl_safe(b:RlBox) -> Bool {
+  return b.x>=0.06*1080 and b.x+b.w<=0.86*1080 and b.y>=0.12*1920 and b.y+b.h<=0.75*1920
+}
+fn rl_line(ok:Bool,what:Text) -> Text { return if ok {"ok   "+what} else {"FIX  "+what} }
+test "a 9:16 window, far planes ride with the camera, near planes grow on a dolly" {
+  c={x:500,y:300,zoom:1,dolly:0.5}
+  r={x:450,y:300,zoom:1,dolly:0}
+  v=rl_view(c,600)
+  far=rl_mark(c,r,1,450,300,v)
+  near=rl_mark(c,r,0,450,300,v)
+  expect (v.w-337.5).abs()<0.001 and (far.x-540).abs()<0.01 and near.x<far.x and rl_covers(c,r,1,{x:0,y:0,w:900,h:600},v) and rl_covers({x:800,y:300,zoom:1,dolly:0},r,0,{x:0,y:0,w:900,h:600},rl_view({x:800,y:300,zoom:1,dolly:0},600))==false
+}
+test "effects and words" {
+  h=for i in 0 until 50 { rl_hash(i,3) }
+  title=rl_title("AB C",540,400,60,0.7,2,0,0.1,"#000","#fff")
+  expect h.max().or(0)<1 and h.min().or(1)>=0 and title.contains(">B<") and title.contains(">C<") and rl_typed("hello",0,0,20,1,0.5,4,"#000").contains(">he<") and rl_safe({x:200,y:400,w:300,h:100}) and rl_safe({x:900,y:400,w:300,h:100})==false and rl_veil("#fff",0)=="" and rl_shake(1,2,10).x==0
+}

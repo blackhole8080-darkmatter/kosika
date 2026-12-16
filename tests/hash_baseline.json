@@ -312,8 +312,8 @@
   "23f268f5740ec5a3819038a4fb149eb3d7a6612831c3a3a7c4097a14331c8211"
  ],
  "examples/anime/film_hand_off.kos": [
-  "2551daf913bc6a3b97d3fb526cf47eeccb2185b9732831686600c3bae77e3b88",
-  "c58ae6e3360f396725b02c9fe6f8d4b47060bf2f73943e77777d0a280fdd8875"
+  "b95566ec29df80a2629a436b5fa2d80c4810737d8a411bdb2ee31a7311be20da",
+  "4315f78f74acfb6e8dfe49518ad7753cd90ba653e6f64729147f3f15285db70e"
  ],
  "examples/anime/first_light.kos": [
   "ed51e209dd7b03e4218e1b3a470910a8553b4cc7b822f3dcc742824a304338dc",
@@ -322,6 +322,10 @@
  "examples/anime/lantern_street.kos": [
   "770031d0bf94a7eef3affbbfa81a7a04a221e01f8e67d6510f5f8e3269736738",
   "d131dbc70c50ed85b48f8155912e689a582fc0369bbe5ad787e78940cad3baf5"
+ ],
+ "examples/anime/reel_salt_stair.kos": [
+  "f3fb7b837c029b444287b1accc9c50965d2b6a468ba8052778ff47faef4e8610",
+  "8fb6d093ff477bf0f19761891201f067bcd331c16d2941262384ae67f03b737b"
  ],
  "examples/anime/river_city.kos": [
   "cc96b7c7e3101aa308ed1fd965bb94bf81cffb766b5412d9e10f0faa18b19b66",
@@ -356,8 +360,8 @@
   "94715ec94a3010231d64c1bb0b9fcdb8c15e2611af23cb9aba6b5470bcedcd6f"
  ],
  "examples/anime/salt_stair.kos": [
-  "12f9a2b5b79b120fac30d3d841a1d1dfd8ac0ed61d34983515569841f89d927e",
-  "a97d36445fa9f078883b8a2bdd162d44b37d2f55004312bfd6415a94a9a8a575"
+  "c54a71e8f9354bf4ccff26ddd9c8766bb69aa593a9ef3b85604a968ee20abae3",
+  "ea3ce9f22395eebdcac3a0e7eb6255cc99e90dbe6200835fdb4b454b02aa80e6"
  ],
  "examples/anime/story_poster.kos": [
   "83eae365e694c3c8f3d09623818a3fdd6c0d4a4aa5cf5781588bca71666914e3",
@@ -906,6 +910,10 @@
  "kosika/std/designs_quiz.kos": [
   "b1149c2697ce831d0c30a8332af7d4ef49c7bbe4d5dbc49f84e7389131ca16f8",
   "321a7ad7e10b71bb81cfc367e3fda38a7414844adfa5b6f214970a68cda2f87c"
+ ],
+ "kosika/std/designs_reel.kos": [
+  "c042535629ab3115c6d38ac4884a1cbcc7d509a8fb4fc855679354c357af059b",
+  "cca661137cbbdca8134992232e9a7988b127ac6a1fb4dba5676994b27455a6ea"
  ],
  "kosika/std/designs_scene.kos": [
   "3252b9e70a63f84925991ebae80007c5fcb65543694a1243563bc907f0a9f6c4",
