@@ -483,6 +483,22 @@
   "ada2b0ba6f402de4443c2b45f594067d3b3fb35963bde0a3277202001b61dc21",
   "0b4ebcc2d447907d99ba8724a0b7890b4a08e0b8c38eb47d31eadcd0ed92a332"
  ],
+ "examples/ink_quality/gallery/gate_of_the_moon.kos": [
+  "c49d77b091b9c34d8fccb85938a31fc4ac447d8a7dd20db22ddb76e4a643aa9a",
+  "12389d39924db88ce5e30cdfdc4e5e01a86a30dcbcdefbeb2a4f8aa207faca48"
+ ],
+ "examples/ink_quality/gallery/pears_and_brass.kos": [
+  "f984058a351ce48881141329bb65e195b5c33916db8279c668ae12b7adb08a62",
+  "7c666d0d640b18f93b0a132bdc4f4d44f703b658a92f64fec32257978431633d"
+ ],
+ "examples/ink_quality/gallery/still_life_scene.kos": [
+  "063630a7ddeaf0c2c4b1d66cfe0bb6c9d237470388de2e9266ceb8d51c06a0f8",
+  "4008b20f7d33f14e3195019f5ea99fca76730367c1b494b981beefc5746ec1d7"
+ ],
+ "examples/ink_quality/gallery/tide_cipher.kos": [
+  "2e0fad496ed8e1a5c4457ab97d6e2d48bb1e960ca82919277b0d167c867bf083",
+  "d4dee5b602e6e2b3525b46071ec1467619aa8698bac08aec1c1e06517fcf78ad"
+ ],
  "examples/ink_quality/poster_actor.kos": [
   "6a6df7f473a82a8b18a1ceb80f4048f0bd7840dddcda651a2535c744c27e2789",
   "6d0f8bfdc546bcce862be3cf4d67cd89c6c93bc06d222dd40d739f04c0644dee"
@@ -874,6 +890,10 @@
  "kosika/std/designs_science.kos": [
   "a03c4e90e0aa6e94751f5a883303808bf6491d34f982331857d7539d1a32d3e1",
   "f91e6b0405d1a44258c2533d601481945470f348771c6df3eb8170fceb0d99e0"
+ ],
+ "kosika/std/designs_set.kos": [
+  "03aa76aa0d2b9f673ede37cf2cf84eccaa3a12707981c443eb5123d72d237a05",
+  "f393ecb23f55120b23ccae3f2952ea0d7bda2493f7cfec6c65e7a3f3c04df538"
  ],
  "kosika/std/designs_surface.kos": [
   "6dbe2d08fb2fdb80548b70df4bcc01828ee31d7c029e56ea8b645d90fd59ac25",
