@@ -6,7 +6,7 @@
 // whole body about the hips (a fall, lying down) and the rig finds the new lowest point. The rig is
 // projected flat (no perspective): a limb swung towards the camera gets shorter on screen.
 import "designs_figure.kos"
-export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch]
+export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ]
 record PsLimb { swing:Number spread:Number bend:Number }
 record PsRig { yaw:Number roll:Number lean:Number tilt:Number look:Number arm0:PsLimb arm1:PsLimb leg0:PsLimb leg1:PsLimb hand0:Text hand1:Text seat:Number }
 // svg: the figure; guides: bones and joints; lx, ly: the lowest point (it touches the ground);
@@ -127,6 +127,56 @@ fn ps_draw(r:PsRig,gx:Number,gy:Number,h:Number,k:FigHead,lk:FigLook,wr:FigWear,
   let rs=f"{shadow}<g transform='{rot}'>{svg}</g>"
   let rg=f"<g transform='{rot}'>{guides}</g>"
   return {svg:rs,guides:rg,ex:eye.x,ey:eye.y,w0x:wrist[0].x+ox,w0y:wrist[0].y+oy,w1x:wrist[1].x+ox,w1y:wrist[1].y+oy,f0x:ankle[0].x+ox,f0y:ankle[0].y+oy,f1x:ankle[1].x+ox,f1y:ankle[1].y+oy}
+}
+// Where the head sits on screen for this rig, placed and rolled exactly as ps_draw places it, without
+// drawing anything. Cheap enough to sample at past times, which is how follow-through works: a
+// scarf, a lock of hair or a cloak edge can trail through where the head has just been.
+fn ps_pin(r:PsRig,gx:Number,gy:Number,h:Number) -> PsJ {
+  let sy=r.yaw.sin()
+  let cy=r.yaw.cos()
+  let ax=r.lean.sin()*sy+r.tilt.sin()*cy
+  let ay=0-r.lean.cos()
+  let neckx=ax*2.5*h
+  let necky=ay*2.5*h
+  let px=0-ay
+  let py=ax
+  let hip=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
+  let sho=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
+  let legs=[r.leg0,r.leg1]
+  let arms=[r.arm0,r.arm1]
+  let knee=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
+  let ankle=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
+  let elbow=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
+  let wrist=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
+  let toe=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
+  let hx=pitx_of(neckx,ax,h)
+  let hy=necky+ay*0.35*h
+  let hcx=hx
+  let hcy=hy-0.6*1.12*h
+  let keys:PsJ[]=[{x:ankle[0].x,y:ankle[0].y+0.26*h},{x:ankle[1].x,y:ankle[1].y+0.26*h},{x:toe[0].x,y:toe[0].y+0.1*h},{x:toe[1].x,y:toe[1].y+0.1*h},{x:wrist[0].x,y:wrist[0].y+0.15*h},{x:wrist[1].x,y:wrist[1].y+0.15*h},{x:hcx,y:hcy+0.62*1.12*h},{x:hcx-0.55*h,y:hcy},{x:hcx+0.55*h,y:hcy},{x:hcx,y:hcy-0.62*1.12*h},{x:neckx,y:necky},{x:0,y:0.3*h},{x:knee[0].x,y:knee[0].y+0.2*h},{x:knee[1].x,y:knee[1].y+0.2*h},{x:elbow[0].x,y:elbow[0].y+0.15*h},{x:elbow[1].x,y:elbow[1].y+0.15*h}]
+  let ry=for q in keys { q.x*r.roll.sin()+q.y*r.roll.cos() }
+  let low=ry.max().or(0)
+  let oy=if r.seat>0 {gy-r.seat*h} else {gy-low}
+  let nx=neckx+ax*0.2*h
+  let ny=necky+ay*0.2*h
+  return {x:gx+nx*r.roll.cos()-ny*r.roll.sin(),y:oy+nx*r.roll.sin()+ny*r.roll.cos()}
+}
+// A ribbon (scarf, sash, lock of hair) along points, wide at the first and tapering to the last.
+fn ps_ribbon(ps:PsJ[],width:Number,fill:Text,ink:Text,w:Number) -> Text {
+  let n=ps.length()
+  let side=for i in 0 until n {
+    let a=ps[(i-1).max(0)]
+    let b=ps[(i+1).min(n-1)]
+    let dx=b.x-a.x
+    let dy=b.y-a.y
+    let l=(dx*dx+dy*dy).sqrt().max(0.001)
+    let wd=width*(1-0.75*i/(n-1).max(1))
+    {x:0-dy/l*wd,y:dx/l*wd}
+  }
+  let up:FigP2[]=for i in 0 until n { {x:ps[i].x+side[i].x,y:ps[i].y+side[i].y,d:0} }
+  let dn:FigP2[]=for i in 0 until n { {x:ps[n-1-i].x-side[n-1-i].x,y:ps[n-1-i].y-side[n-1-i].y,d:0} }
+  let c=fig_curve(up.concat(dn))
+  return f"<path d='{c}Z' fill='{fill}' stroke='{ink}' stroke-width='{ps_n(w)}' stroke-linejoin='round'/>"
 }
 fn pitx_of(neckx:Number,ax:Number,h:Number) -> Number { return neckx+ax*0.35*h }
 test "one rig turns all the way round, and every pose stands on the ground" {
