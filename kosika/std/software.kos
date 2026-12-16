@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -199,6 +199,23 @@ fn sw_hold(part: Text, axis: Text, from: Number, t0: Number, t1: Number, v: Numb
 
 fn sw_camera(t: Number, eye: Number[], look: Number[], fov: Number) -> SwCamKey { return {t: t, eye: eye, look: look, fov: fov} }
 
+// A camera that circles a point, for turnarounds and orbiting shots. From t0 to t1 it goes round
+// `at` from angle a0 to a1 (degrees; 0 is in front of the figure, on +z, and 360 is a full turn),
+// while its distance goes from r0 to r1 and its height from y0 to y1, always aimed at `at`. It
+// writes a key every 5 degrees, eased so the move starts and stops gently; the viewport glides
+// through keys this close together at an even speed, so the circle stays round.
+fn sw_orbit(t0: Number, t1: Number, at: Number[], r0: Number, r1: Number, y0: Number, y1: Number, a0: Number, a1: Number, fov: Number) -> SwCamKey[] {
+  let n = ((a1 - a0).abs() / 5).round().max(2)
+  return for i in 0 until n + 1 {
+    let u = i / n
+    let e = u * u * (3 - 2 * u)
+    let a = a0 + (a1 - a0) * e
+    let r = r0 + (r1 - r0) * e
+    let y = y0 + (y1 - y0) * e
+    sw_camera(t0 + (t1 - t0) * u, [at[0] + r * a.sin(), y, at[2] + r * a.cos()], at, fov)
+  }
+}
+
 // Tracks for the same part and axis are joined into one, keys in time order.
 fn sw_join(tracks: SwTrack[]) -> SwTrack[] {
   var out: SwTrack[] = []
@@ -362,4 +379,14 @@ test "problems are said in plain words" {
   expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("tail", "x", [sw_key(2, 0)])], [], [], [])).contains("a track moves tail, which is not a part")
   expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("head", "x", [sw_key(2, 0)])], [sw_camera(0, [0, 1, 3], [0, 1, 0], 35)], [], [])).contains("head.x has a key at 2 s, outside the scene")
   expect sw_problems(sw_scene("bad", 1, sw_figure(), [sw_track("root", "py", [sw_key(0.5, 0.8)])], [sw_camera(0, [0, 1, 3], [0, 1, 0], 35)], [], [])).contains("a foot goes through the floor")
+}
+
+test "an orbit goes all the way round at its distance, aimed at the figure" {
+  cams = sw_orbit(0, 6, [0, 1, 0], 3, 3, 1.3, 1.3, 0, 360, 40)
+  first = cams[0]
+  half = cams[36]
+  last = cams[cams.length() - 1]
+  expect cams.length() == 73
+  expect (first.eye[2] - 3).abs() < 0.001 and (half.eye[2] + 3).abs() < 0.001 and (last.eye[2] - 3).abs() < 0.001
+  expect (half.t - 3).abs() < 0.001 and half.look == [0, 1, 0]
 }

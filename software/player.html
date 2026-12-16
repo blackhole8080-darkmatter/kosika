@@ -138,7 +138,9 @@ function trackAt(tr,t){
 function cameraAt(cams,t){
   if(t<=cams[0].t) return cams[0]; const last=cams[cams.length-1]; if(t>=last.t) return last;
   let i=1; while(cams[i].t<t) i++;
-  const a=cams[i-1],b=cams[i]; let u=(t-a.t)/((b.t-a.t)||1); u=u*u*(3-2*u);
+  // keys a quarter second or less apart are a path (an orbit, a crane): glide through them at an even
+  // speed; keys further apart are separate moves, each eased in and out
+  const a=cams[i-1],b=cams[i]; let u=(t-a.t)/((b.t-a.t)||1); if(b.t-a.t>0.25+1e-6) u=u*u*(3-2*u);
   return {eye:V.lerp(a.eye,b.eye,u), look:V.lerp(a.look,b.look,u), fov:a.fov+(b.fov-a.fov)*u};
 }
 
