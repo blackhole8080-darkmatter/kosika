@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -58,7 +58,7 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // and time a shot in clay, then switch the same shot to a styled look.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -77,12 +77,70 @@ fn sw_steps(x: Number, z: Number, w: Number, count: Number, rise: Number, run: N
 fn sw_pillar(x: Number, z: Number, r: Number, h: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "pillar", at: [x, z, r, h], size: 1, t0: t0, t1: t1}
 }
+// A ball resting on the floor, radius r; a roll track spins it as it travels, so its seam shows the roll.
+fn sw_ball(x: Number, z: Number, r: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "ball", at: [x, z, r], size: 1, t0: t0, t1: t1}
+}
+// A ramp: a wedge w wide and d deep that rises to h at its back (toward -z before it is turned).
+fn sw_ramp(x: Number, z: Number, w: Number, h: Number, d: Number, turn: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "ramp", at: [x, z, w, h, d, turn], size: 1, t0: t0, t1: t1}
+}
+fn sw_is_set(kind: Text) -> Bool { return ["block", "steps", "pillar", "ball", "ramp"].contains(kind) }
+// The set pieces of a scene, in order. "set1" is the first of them, as the editor lists them.
+fn sw_set_pieces(scene: SwScene) -> SwProp[] { return for p in scene.props where sw_is_set(p.kind) { p } }
+
+// Moving set pieces, keyed like the figure. A track on "set2" moves the second set piece:
+// x and z slide it (metres), lift raises it, turn adds degrees about the vertical, swing turns a
+// block about its left edge like a door, and roll spins a ball (degrees) as it travels.
+fn sw_move(n: Number, axis: Text, keys: SwKey[]) -> SwTrack { return sw_track("set" + n.to_text(), axis, keys) }
+fn sw_set_track_problems(scene: SwScene, tr: SwTrack) -> Text[] {
+  let set = sw_set_pieces(scene)
+  var kind = ""
+  for i in 0 until set.length() {
+    if "set" + (i + 1).to_text() == tr.part { kind = set[i].kind }
+  }
+  if kind == "" { return ["a track moves " + tr.part + ", but the scene has " + set.length().to_text() + " set pieces"] }
+  if not ["x", "z", "lift", "turn", "swing", "roll"].contains(tr.axis) { return [tr.part + " has a track on an unknown axis " + tr.axis] }
+  if tr.axis == "swing" and kind != "block" { return [tr.part + " is a " + kind + "; only a block swings like a door"] }
+  if tr.axis == "roll" and kind != "ball" { return [tr.part + " is a " + kind + "; only a ball rolls"] }
+  var out: Text[] = []
+  for k in tr.keys where tr.axis == "lift" and k.v < 0 {
+    out = out.append(tr.part + " sinks into the floor at " + k.t.to_text() + " s")
+  }
+  return out
+}
+fn sw_set_moves(scene: SwScene, n: Number) -> Bool {
+  let id = "set" + n.to_text()
+  for tr in scene.tracks where tr.part == id { return true }
+  return false
+}
+// Set piece n (from 1) where its tracks put it at time t, as the viewport draws it.
+fn sw_set_moved(scene: SwScene, n: Number, p: SwProp, t: Number) -> SwPiece {
+  let id = "set" + n.to_text()
+  let dx = sw_at(scene, id, "x", t, 0)
+  let dz = sw_at(scene, id, "z", t, 0)
+  let turn = sw_at(scene, id, "turn", t, 0)
+  let ti = if p.kind == "steps" { 6 } else { if p.kind == "block" or p.kind == "ramp" { 5 } else { 0 - 1 } }
+  var at = for j in 0 until p.at.length() { if j == 0 { p.at[0] + dx } else { if j == 1 { p.at[1] + dz } else { if j == ti { p.at[j] + turn } else { p.at[j] } } } }
+  if p.kind == "block" {
+    let swing = sw_at(scene, id, "swing", t, 0)
+    if swing != 0 {
+      let w = at[2] / 2
+      let ex = at[0] - w * at[5].cos()
+      let ez = at[1] + w * at[5].sin()
+      let t2 = at[5] + swing
+      at = [ex + w * t2.cos(), ez - w * t2.sin(), at[2], at[3], at[4], t2]
+    }
+  }
+  let q = sw_piece({kind: p.kind, at: at, size: p.size, t0: p.t0, t1: p.t1})
+  return {kind: q.kind, cx: q.cx, cz: q.cz, hw: q.hw, hd: q.hd, h: q.h, cs: q.cs, sn: q.sn, rise: q.rise, run: q.run, r: q.r, lift: sw_at(scene, id, "lift", t, 0)}
+}
 // What is wrong with one set piece, in plain words: missing numbers or sizes that are not positive.
 fn sw_set_problems(p: SwProp) -> Text[] {
-  let need = if p.kind == "block" { 6 } else { if p.kind == "steps" { 7 } else { if p.kind == "pillar" { 4 } else { 0 } } }
+  let need = if p.kind == "block" or p.kind == "ramp" { 6 } else { if p.kind == "steps" { 7 } else { if p.kind == "pillar" { 4 } else { if p.kind == "ball" { 3 } else { 0 } } } }
   if need == 0 { return [] }
   if p.at.length() < need { return ["the " + p.kind + " needs " + need.to_text() + " numbers in at"] }
-  let sizes = if p.kind == "block" { [p.at[2], p.at[3], p.at[4]] } else { if p.kind == "steps" { [p.at[2], p.at[3], p.at[4], p.at[5]] } else { [p.at[2], p.at[3]] } }
+  let sizes = if p.kind == "block" or p.kind == "ramp" { [p.at[2], p.at[3], p.at[4]] } else { if p.kind == "steps" { [p.at[2], p.at[3], p.at[4], p.at[5]] } else { if p.kind == "ball" { [p.at[2]] } else { [p.at[2], p.at[3]] } } }
   let bad = for s in sizes where s <= 0 { s }
   return if bad.is_empty() { [] } else { ["the " + p.kind + " at " + p.at[0].to_text() + ", " + p.at[1].to_text() + " has a size that is not above zero"] }
 }
@@ -338,12 +396,13 @@ fn sw_inside(p: SwProp, x: Number, y: Number, z: Number) -> Bool {
 }
 
 // A set piece made ready for line-of-sight tests: its centre, half sizes, height and turn.
-record SwPiece { kind: Text cx: Number cz: Number hw: Number hd: Number h: Number cs: Number sn: Number rise: Number run: Number r: Number }
+record SwPiece { kind: Text cx: Number cz: Number hw: Number hd: Number h: Number cs: Number sn: Number rise: Number run: Number r: Number lift: Number }
 fn sw_piece(p: SwProp) -> SwPiece {
-  if p.kind == "pillar" { return {kind: "pillar", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: p.at[3], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[2]} }
-  if p.kind == "block" { return {kind: "block", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: p.at[4] / 2, h: p.at[3], cs: p.at[5].cos(), sn: p.at[5].sin(), rise: 0, run: 0, r: 0} }
+  if p.kind == "pillar" { return {kind: "pillar", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: p.at[3], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[2], lift: 0} }
+  if p.kind == "ball" { return {kind: "ball", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: 2 * p.at[2], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[2], lift: 0} }
+  if p.kind == "block" or p.kind == "ramp" { return {kind: p.kind, cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: p.at[4] / 2, h: p.at[3], cs: p.at[5].cos(), sn: p.at[5].sin(), rise: 0, run: 0, r: 0, lift: 0} }
   let n = p.at[3].round()
-  return {kind: "steps", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: n * p.at[5], h: n * p.at[4], cs: p.at[6].cos(), sn: p.at[6].sin(), rise: p.at[4], run: p.at[5], r: 0}
+  return {kind: "steps", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: n * p.at[5], h: n * p.at[4], cs: p.at[6].cos(), sn: p.at[6].sin(), rise: p.at[4], run: p.at[5], r: 0, lift: 0}
 }
 
 // Does a set piece cut the camera's line of sight? The line runs from the eye toward what it looks
@@ -355,20 +414,21 @@ fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
   let dx = c.look[0] - c.eye[0]
   let dz = c.look[2] - c.eye[2]
   let dy = c.look[1] - c.eye[1]
-  if q.kind == "pillar" {
+  if q.kind == "pillar" or q.kind == "ball" {
     let dd = dx * dx + dz * dz
     let raw = if dd > 0 { 0 - (ex * dx + ez * dz) / dd } else { 0 }
     let t = if raw < 0.05 { 0.05 } else { if raw > 0.85 { 0.85 } else { raw } }
     let px = ex + dx * t
     let pz = ez + dz * t
-    return px * px + pz * pz < q.r * q.r and c.eye[1] + dy * t < q.h
+    let y = c.eye[1] + dy * t
+    return px * px + pz * pz < q.r * q.r and y > q.lift and y < q.lift + q.h
   }
   let lx = ex * q.cs - ez * q.sn
   let lz = ex * q.sn + ez * q.cs
   let ux = dx * q.cs - dz * q.sn
   let uz = dx * q.sn + dz * q.cs
   let zlo = 0 - q.hd
-  let zhi = if q.kind == "block" { q.hd } else { 0 }
+  let zhi = if q.kind == "steps" { 0 } else { q.hd }
   var t0 = 0.05
   var t1 = 0.85
   if ux == 0 {
@@ -389,8 +449,10 @@ fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
   }
   if t0 >= t1 { return false }
   let tm = (t0 + t1) / 2
-  let y = c.eye[1] + dy * tm
+  let y = c.eye[1] + dy * tm - q.lift
+  if y < 0 { return false }
   if q.kind == "block" { return y < q.h }
+  if q.kind == "ramp" { return y < q.h * (q.hd - (lz + uz * tm)) / (2 * q.hd) }
   let up = 0 - (lz + uz * tm)
   return y < (up / q.run).floor() * q.rise + q.rise
 }
@@ -398,8 +460,10 @@ fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
 // Moments when the set hides what the camera looks at (or the body below it), said as time ranges.
 // Keys are checked about five times a second.
 fn sw_view_problems(scene: SwScene) -> Text[] {
-  let pieces = for p in scene.props where p.kind == "block" or p.kind == "steps" or p.kind == "pillar" { sw_piece(p) }
-  if pieces.is_empty() { return [] }
+  let set = sw_set_pieces(scene)
+  if set.is_empty() { return [] }
+  let moving = for i in 0 until set.length() where sw_set_moves(scene, i + 1) { i }
+  let still = for i in 0 until set.length() where not moving.contains(i) { sw_piece(set[i]) }
   var out: Text[] = []
   var what = ""
   var from = 0
@@ -411,6 +475,7 @@ fn sw_view_problems(scene: SwScene) -> Text[] {
       // the line to what it looks at, and a second line nearly a metre lower, toward the legs
       let low: SwCamKey = {t: c.t, eye: c.eye, look: [c.look[0], c.look[1] - 0.9, c.look[2]], fov: c.fov}
       var b = ""
+      let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], c.t) }) }
       for q in pieces {
         if b == "" and (sw_cuts(q, c) or sw_cuts(q, low)) { b = q.kind }
       }
@@ -518,9 +583,11 @@ fn sw_problems(scene: SwScene) -> Text[] {
     out = out.append(p.name + " hangs from " + p.parent + ", which is not a part")
   }
   for tr in scene.tracks {
-    if not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
+    let set = tr.part.starts_with("set") and not names.contains(tr.part)
+    if set { out = out.concat(sw_set_track_problems(scene, tr)) }
+    if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
     let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
-    if not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
     if face and tr.part != "head" { out = out.append(tr.part + " has a face track " + tr.axis + "; only the head has a face") }
     for k in tr.keys where face and (k.v < -1 or k.v > 1) {
       out = out.append("the face's " + tr.axis + " goes to " + k.v.to_text() + "; keep it from -1 to 1")
@@ -529,7 +596,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
     for k in tr.keys where k.t < 0 or k.t > scene.seconds {
       out = out.append(tr.part + "." + tr.axis + " has a key at " + k.t.to_text() + " s, outside the scene")
     }
-    for k in tr.keys where tr.axis.length() == 1 and k.v.abs() > 170 {
+    for k in tr.keys where not set and tr.axis.length() == 1 and k.v.abs() > 170 {
       out = out.append(tr.part + " turns " + k.v.to_text() + " degrees, more than a joint can")
     }
   }
@@ -640,4 +707,30 @@ test "Kosika says when the frame cuts the figure badly" {
   expect sw_frame_problems(full) == []
   expect sw_frame_problems(ankles) == ["from 0.00 s to 2.00 s the frame cuts the figure at the ankles"]
   expect sw_frame_problems(away) == ["from 0.00 s to 2.00 s the figure is out of the frame"]
+}
+
+test "set pieces move on their own tracks, and Kosika checks the moves" {
+  door = sw_block(0, -2, 1.0, 2.0, 0.1, 0, 0, 4)
+  ball = sw_ball(1, -1, 0.2, 0, 4)
+  moves = [sw_move(1, "swing", [sw_key(0, 0), sw_key(2, 0 - 90)]), sw_move(2, "z", [sw_key(0, 0), sw_key(2, 1.5)]), sw_move(2, "roll", [sw_key(0, 0), sw_key(2, 430)])]
+  s = sw_scene("moves", 4, sw_figure(), sw_stop(0, 4).concat(moves), [sw_camera(0, [0, 1.5, 5], [0, 0.9, 0], 40)], [door, ball], [])
+  expect sw_problems(s) == []
+  expect sw_set_moves(s, 1)
+  expect not sw_set_moves(s, 3)
+  // the door turns about its left edge: that edge stays put while the free edge swings toward the camera
+  open = sw_set_moved(s, 1, door, 2)
+  expect (open.cx - (0 - 0.5)).abs() < 0.001
+  expect (open.cz - (0 - 1.5)).abs() < 0.001
+  expect sw_set_moved(s, 2, ball, 1).cz == 0 - 0.25
+  bad = sw_scene("bad", 4, sw_figure(), [sw_move(1, "roll", [sw_key(0, 0)]), sw_move(3, "x", [sw_key(0, 0)]), sw_move(2, "lift", [sw_key(1, 0 - 0.3)])], [sw_camera(0, [0, 1.5, 5], [0, 0.9, 0], 40)], [door, ball], [])
+  expect sw_problems(bad).contains("set1 is a block; only a ball rolls")
+  expect sw_problems(bad).contains("a track moves set3, but the scene has 2 set pieces")
+  expect sw_problems(bad).contains("set2 sinks into the floor at 1 s")
+}
+
+test "a moving piece that comes between the camera and the figure is caught when it does" {
+  wall = sw_block(0, 2, 2.0, 2.4, 0.2, 0, 0, 4)
+  slide = [sw_move(1, "x", [sw_key(0, 3), sw_key(1, 3), sw_key(2, 0), sw_key(4, 0)])]
+  s = sw_scene("slide", 4, sw_figure(), sw_stop(0, 4).concat(slide), for i in 0 until 21 { sw_camera(i * 0.2, [0, 1.4, 5], [0, 0.95, 0], 40) }, [wall], [])
+  expect sw_view_problems(s) == ["from 1.80 s to 4.00 s a block stands between the camera and what it looks at"]
 }

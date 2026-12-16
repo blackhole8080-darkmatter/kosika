@@ -92,7 +92,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
     </div>
-    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button></div>
+    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button></div>
     <div class="partlist" id="setList"></div>
     <div id="setDials"></div>
     <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
@@ -369,13 +369,26 @@ function obox(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x
   quad(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),N(1,0,0),col,0); quad(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),N(-1,0,0),col,0);
   quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,0);
   for(const [a,b2] of [[[-1,-1,1],[1,-1,1]],[[1,-1,1],[1,-1,-1]],[[1,-1,-1],[-1,-1,-1]],[[-1,-1,-1],[-1,-1,1]],[[-1,1,1],[1,1,1]],[[1,1,1],[1,1,-1]],[[1,1,-1],[-1,1,-1]],[[-1,1,-1],[-1,1,1]],[[-1,-1,1],[-1,1,1]],[[1,-1,1],[1,1,1]],[[1,-1,-1],[1,1,-1]],[[-1,-1,-1],[-1,1,-1]]]) seg(P(...a),P(...b2),1.5,al)}
-function pillar(x,z,r,h,col,al){const n=20;
+function pillar(x,z,r,h,col,al,y0=0){const n=20;
   for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,n0=[Math.sin(a0),0,Math.cos(a0)],n1=[Math.sin(a1),0,Math.cos(a1)];
-    const p0=[x+n0[0]*r,0,z+n0[2]*r],p1=[x+n1[0]*r,0,z+n1[2]*r],q0=[p0[0],h,p0[2]],q1=[p1[0],h,p1[2]];
+    const p0=[x+n0[0]*r,y0,z+n0[2]*r],p1=[x+n1[0]*r,y0,z+n1[2]*r],q0=[p0[0],y0+h,p0[2]],q1=[p1[0],y0+h,p1[2]];
     vtx(p0,n0,col,0);vtx(p1,n1,col,0);vtx(q1,n1,col,0);vtx(p0,n0,col,0);vtx(q1,n1,col,0);vtx(q0,n0,col,0)}
   const toC=V.norm([camNow.eye[0]-x,0,camNow.eye[2]-z]),side=[toC[2],0,-toC[0]];
-  for(const sg of [-1,1]){const e=[x+side[0]*r*sg,0,z+side[2]*r*sg];seg(e,[e[0],h,e[2]],1.5,al)}
-  obox([x,0.07,z],[r*2.7,0.14,r*2.7],0,col,al); obox([x,h+0.07,z],[r*2.6,0.14,r*2.6],0,col,al)}
+  for(const sg of [-1,1]){const e=[x+side[0]*r*sg,y0,z+side[2]*r*sg];seg(e,[e[0],y0+h,e[2]],1.5,al)}
+  obox([x,y0+0.07,z],[r*2.7,0.14,r*2.7],0,col,al); obox([x,y0+h+0.07,z],[r*2.6,0.14,r*2.6],0,col,al)}
+// a ramp: a wedge whose slope rises toward its back (-z before it is turned), base at c[1]
+function wedge(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x,z)=>[x*cs+z*sn,-x*sn+z*cs],h=s[1];
+  const P=(i,y,l)=>{const r=R(i*s[0]/2,l*s[2]/2);return [c[0]+r[0],c[1]+y,c[2]+r[1]]},N=(x,y,z)=>{const r=R(x,z);return [r[0],y,r[1]]},Ls=Math.hypot(h,s[2]);
+  quad(P(-1,0,1),P(1,0,1),P(1,h,-1),P(-1,h,-1),N(0,s[2]/Ls,h/Ls),col,0); quad(P(1,0,-1),P(-1,0,-1),P(-1,h,-1),P(1,h,-1),N(0,0,-1),col,0);
+  for(const g of [-1,1]){const nn=N(g,0,0);tri(P(g,0,1),P(g,0,-1),P(g,h,-1),nn,col,0)}
+  for(const [a,b2] of [[[-1,0,1],[1,0,1]],[[-1,0,-1],[1,0,-1]],[[-1,h,-1],[1,h,-1]],[[-1,0,1],[-1,0,-1]],[[1,0,1],[1,0,-1]],[[-1,0,-1],[-1,h,-1]],[[1,0,-1],[1,h,-1]],[[-1,0,1],[-1,h,-1]],[[1,0,1],[1,h,-1]]]) seg(P(...a),P(...b2),1.5,al)}
+const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp'], setPiece=p=>SETKINDS.includes(p.kind);
+// where a set piece's tracks put it at time t (set1 is the first set piece), as std/software.kos sw_set_moved works it out;
+// a ball rolls toward its own +z, so its turn sets which way it rolls
+function placed(pr,k,t){const id='set'+k,a=pr.at.slice(),tu=tv(id,'turn',t,0),sw=tv(id,'swing',t,0);a[0]+=tv(id,'x',t,0);a[1]+=tv(id,'z',t,0);
+  const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
+  if(sw&&pr.kind==='block'){const w=a[2]/2,ex=a[0]-w*Math.cos(a[5]*D),ez=a[1]+w*Math.sin(a[5]*D),t2=a[5]+sw;a[0]=ex+w*Math.cos(t2*D);a[1]=ez-w*Math.sin(t2*D);a[5]=t2}
+  return {a,lift:tv(id,'lift',t,0),roll:tv(id,'roll',t,0),turn:tu}}
 function body(mesh,m,cen,col,w,guides,jit,acc=0){
   const wv=mesh.verts.map(v=>ap(m,V.add(v,cen))), rot={r:m.r,t:[0,0,0]};
   const wn=mesh.norms.map(n=>ap(rot,n));
@@ -530,10 +543,12 @@ function drawFrame(t){
       // the handle: a loop over the top, up to the hand once it is held
       const grip=held?hand:V.add(topC,V.mul(v,r*0.9));let prev=V.add(topC,V.mul(u,-r*0.25));for(let i=1;i<=8;i++){const f=i/8;const q=V.add(V.lerp(V.add(topC,V.mul(u,-r*0.25)),V.add(topC,V.mul(u,r*0.25)),f),V.mul(V.sub(grip,topC),Math.sin(f*Math.PI)));seg(prev,q,1.4,0.9);prev=q}
       for(let k=0;k<12;k++){const a=(k*30+boil*9)*D,r0=r*1.35,r1=r*(1.7+0.6*hash(k+boil))*glow;seg(V.add(c,V.add(V.mul(u,Math.cos(a)*r0),V.mul(v,Math.sin(a)*r0))),V.add(c,V.add(V.mul(u,Math.cos(a)*r1),V.mul(v,Math.sin(a)*r1))),1.3,0.55*glow,1)}}
-    if(pr.kind==='block'||pr.kind==='steps'||pr.kind==='pillar'){const a=pr.at,col=comic?(L.set||L.town):L.board,al=clay?0.45:0.85;
-      if(pr.kind==='block') obox([a[0],a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
-      else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
-      else pillar(a[0],a[1],a[2],a[3],col,al)}
+    if(setPiece(pr)){const m=placed(pr,scene.props.filter(setPiece).indexOf(pr)+1,t),a=m.a,y=m.lift,col=comic?(L.set||L.town):L.board,al=clay?0.45:0.85;
+      if(pr.kind==='block') obox([a[0],y+a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),y+h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
+      else if(pr.kind==='ramp') wedge([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='ball'){const r=a[2];ballMesh[r]=ballMesh[r]||ellipsoid([r,r,r],12,20);body(ballMesh[r],{r:rotXYZ(m.roll,m.turn,0),t:[a[0],y+r,a[1]]},[0,0,0],col,1.6,clay?0.5:0.8,()=>[0,0,0])}
+      else pillar(a[0],a[1],a[2],a[3],col,al,y)}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
       const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
       let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
@@ -708,7 +723,11 @@ function drawDials(){
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 // ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.
-const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height']};
+const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn']};
+// how a set piece moves over time: keyed at the playhead like a part of the figure
+const MOVES={x:['Slide left-right',-8,8,0.05,'m'],z:['Slide forward',-8,8,0.05,'m'],lift:['Lift',0,6,0.05,'m'],turn:['Turn',-360,360,1,'°'],swing:['Swing (door)',-180,180,1,'°'],roll:['Roll',-2880,2880,5,'°']};
+const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[])];
+const setIdOf=i=>'set'+(scene.props.filter(isSet).indexOf(scene.props[i])+1);
 const SETR={'Left-right':[-12,12,0.05],'Forward':[-12,12,0.05],'Width':[0.1,12,0.05],'Height':[0.05,12,0.05],'Depth':[0.1,12,0.05],'Turn':[-180,180,1],'Steps':[1,30,1],'Rise':[0.05,0.6,0.01],'Run':[0.1,1.2,0.01],'Radius':[0.05,2,0.01]};
 let setSel=-1;
 const isSet=p=>p.kind in SETF;
@@ -723,11 +742,19 @@ function drawSet(){
     const out=document.createElement('output');const fmt=v=>name==='Turn'?Math.round(v)+'°':name==='Steps'?String(Math.round(v)):(+v).toFixed(2)+' m';out.textContent=fmt(pr.at[j]);
     r.addEventListener('pointerdown',remember);r.addEventListener('keydown',remember);
     r.oninput=()=>{pr.at[j]=+r.value;out.textContent=fmt(+r.value);show()};row.append(n,r,out);box.append(row)});
+  const id=setIdOf(setSel),head=document.createElement('div');head.className='note';head.textContent='Move it: each dial keys '+id+' at '+now().toFixed(2)+' s';box.append(head);
+  movesOf(pr.kind).forEach(axis=>{const [name,lo,hi,st,u]=MOVES[axis];const row=document.createElement('label');row.className='dial';
+    const n=document.createElement('span');n.textContent=name;const r=document.createElement('input');r.type='range';r.min=lo;r.max=hi;r.step=st;const v0=tv(id,axis,now(),0);r.value=v0;
+    const keyed=!!tracksBy[id+'.'+axis]&&tracksBy[id+'.'+axis].keys.some(k=>Math.abs(k.t-now())<1e-3);
+    const out=document.createElement('output');const fmt=v=>u==='m'?(+v).toFixed(2)+' m':Math.round(v)+'°';out.textContent=fmt(v0)+(keyed?' ◆':'');
+    r.addEventListener('pointerdown',remember);r.addEventListener('keydown',remember);
+    r.oninput=()=>{setKey(id,axis,+r.value);out.textContent=fmt(+r.value)+' ◆';show();paint()};row.append(n,r,out);box.append(row)});
+  const clr=document.createElement('button');clr.type='button';clr.textContent='Clear its moves';clr.onclick=()=>{remember();scene.tracks=scene.tracks.filter(tr=>tr.part!==id);reload();status('Cleared the moves of '+id+'.')};box.append(clr);
   const del=document.createElement('button');del.type='button';del.textContent='Remove '+pr.kind;del.onclick=()=>{remember();scene.props.splice(setSel,1);setSel=-1;drawSet();show()};box.append(del)}
 function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
-  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:[-1.8,-1.4,0.22,2.8];
+  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:[-1.8,-1.4,0.22,2.8];
   scene.props=scene.props||[];scene.props.push({kind,at,size:1,t0:0,t1:end});setSel=scene.props.length-1;drawSet();show();status('Added a '+kind+'. Move it with its dials, then Save.')}
-$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');
+$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');
 function refresh(){drawParts();drawDials();drawSet();paint()}
 
 // ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
@@ -742,7 +769,8 @@ function paint(){
   // every part's keys, faint, so the busy places show
   g.fillStyle='rgba(241,238,230,.18)';for(const tr of scene.tracks)for(const k of tr.keys)g.fillRect(x(k.t),24*dpr,1*dpr,6*dpr);
   // the chosen part's keys as diamonds
-  if(selected){g.fillStyle='#f5b13d';const seen=new Set();for(const tr of scene.tracks)if(tr.part===selected)for(const k of tr.keys){const key=k.t.toFixed(3);if(seen.has(key))continue;seen.add(key);const cx=x(k.t),cy=42*dpr,r=4.5*dpr;g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r,cy);g.fill()}}
+  const who=selected||(setSel>=0?setIdOf(setSel):'');
+  if(who){g.fillStyle='#f5b13d';const seen=new Set();for(const tr of scene.tracks)if(tr.part===who)for(const k of tr.keys){const key=k.t.toFixed(3);if(seen.has(key))continue;seen.add(key);const cx=x(k.t),cy=42*dpr,r=4.5*dpr;g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r,cy);g.fill()}}
   // camera keys as squares, beats as words
   g.fillStyle='#9ad1ff';for(const c of scene.camera)g.fillRect(x(c.t)-3*dpr,56*dpr,6*dpr,6*dpr);
   g.fillStyle='#9a98a2';const bs=scene.beats||[];bs.forEach((b,i)=>{g.fillRect(x(b.t),64*dpr,1*dpr,10*dpr);const room=(i+1<bs.length?x(bs[i+1].t):W)-x(b.t)-8*dpr;let w=b.what;while(w.length>1&&g.measureText(w).width>room)w=w.slice(0,-2)+'\u2026';if(room>12*dpr)g.fillText(w,x(b.t)+3*dpr,64*dpr)})
