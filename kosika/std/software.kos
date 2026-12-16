@@ -53,7 +53,10 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // hatching in the shadows, and ink printed slightly out of register.
 // "painted" is a lit, brush-painted film still: real proportions, a hard
 // rim light from the sun or the moon, glowing props as lights, haze.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted"] }
+// "clay" is the grey pass, like a 3D package's solid view: every body one
+// light grey under smooth studio light on a grid floor, no colour. Block out
+// and time a shot in clay, then switch the same shot to a styled look.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay"] }
 
 fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior"] }
 
@@ -350,6 +353,7 @@ test "a move laid over another wins only where it plays" {
 test "a scene's look and props are ones the viewport draws" {
   expect sw_problems(sw_with_look(sw_t_scene(), "comic")) == []
   expect sw_problems(sw_with_look(sw_t_scene(), "painted")) == []
+  expect sw_problems(sw_with_look(sw_t_scene(), "clay")) == []
   expect sw_problems(sw_with_look(sw_t_scene(), "oil paint")).contains("the look \"oil paint\" is not one the viewport draws")
 }
 
