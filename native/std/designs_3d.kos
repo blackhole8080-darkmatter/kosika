@@ -70,7 +70,7 @@ fn d3_normals(m: D3Mesh) -> D3Point[] {
     let vx = wc.x - wa.x
     let vy = wc.y - wa.y
     let vz = wc.z - wa.z
-    let n = {x: uy * vz - uz * vy, y: uz * vx - ux * vz, z: ux * vy - uy * vx}
+    let n: D3Point = {x: uy * vz - uz * vy, y: uz * vx - ux * vz, z: ux * vy - uy * vx}
     let qa = acc[f.a]
     let qb = acc[f.b]
     let qc = acc[f.c]
