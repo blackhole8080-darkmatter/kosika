@@ -10,7 +10,7 @@ record ViewsAsk { view:Text yaw:Number guides:Bool azimuth:Number elevation:Numb
 record ViewsArt { svg:Text view:Text }
 fn lead_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
 fn lead_look() -> FigLook {
-  return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#efb173",guide:"#4fd1e8"}
+  return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#efb173",guide:"#4fd1e8",glaze:"",weave:""}
 }
 fn salt_lantern_views(a:ViewsAsk) -> ViewsArt {
   let k=lead_head()

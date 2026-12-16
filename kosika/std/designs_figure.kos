@@ -13,7 +13,9 @@ record FigView { yaw:Number pitch:Number cx:Number cy:Number h:Number }
 // Proportion dials (1 = the default build): jaw width, chin depth, nose length, eye spacing, neck
 // thickness, brow weight; earring: -1 left ear, 1 right ear, 0 none.
 record FigHead { jaw:Number chin:Number nose:Number eye:Number neck:Number brow:Number earring:Number }
-record FigLook { skin:Text shade:Text deep:Text hair:Text hood:Text hoodlit:Text cloth:Text clothdark:Text ink:Text iris:Text metal:Text glass:Text guide:Text }
+// glaze and weave are extra layers a material pass can slot in: glaze is drawn on the skin right
+// after its cel shadow (under the features), weave on the tunic after its shadow. "" for none.
+record FigLook { skin:Text shade:Text deep:Text hair:Text hood:Text hoodlit:Text cloth:Text clothdark:Text ink:Text iris:Text metal:Text glass:Text guide:Text glaze:Text weave:Text }
 record FigHeadArt { back:Text front:Text guides:Text }
 // A standing pose: stance -1 plants the near foot, 1 the far one; lean tips the spine (degrees);
 // reach lifts the lantern arm (0 hanging, 1 held out); light azimuth and elevation as in designs_surface.
@@ -202,7 +204,7 @@ fn fig_head(v:FigView,k:FigHead,lk:FigLook,azimuth:Number,elevation:Number) -> F
   let eyes=fig_eye(v,k,lk,n)+fig_eye(v,k,lk,fs)
   let ears=fig_ear(v,k,lk,n)+fig_ear(v,k,lk,fs)
   let pfill=f"<path d='{profile}' fill='{lk.skin}'/>"
-  let front=f"{neck}<clipPath id='headclip'><path d='{outline}'/>{pfill}</clipPath><clipPath id='skinclip'><path d='{mask}'/>{pfill}</clipPath><path d='{outline}' fill='{lk.hair}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#headclip)'><path d='{mask}' fill='{lk.skin}'/></g>{pfill}<g clip-path='url(#skinclip)'><path d='{term.d}' fill='{lk.shade}' opacity='.9'/>{nose_shade}</g>{pl}{ears}{mouth}{eyes}<g clip-path='url(#headclip)'>{lock}</g>{pj2}{rimline}"
+  let front=f"{neck}<clipPath id='headclip'><path d='{outline}'/>{pfill}</clipPath><clipPath id='skinclip'><path d='{mask}'/>{pfill}</clipPath><path d='{outline}' fill='{lk.hair}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#headclip)'><path d='{mask}' fill='{lk.skin}'/></g>{pfill}<g clip-path='url(#skinclip)'><path d='{term.d}' fill='{lk.shade}' opacity='.9'/>{nose_shade}{lk.glaze}</g>{pl}{ears}{mouth}{eyes}<g clip-path='url(#headclip)'>{lock}</g>{pj2}{rimline}"
   // construction: cranium ellipse, midline, eye/nose/mouth lines across the head, neck axis, dots
   let lines=for y in [0.0-0.01,0.21,0.305] {
     let a=fig_at(v,0-0.42,y,0.22)
@@ -262,7 +264,7 @@ fn fig_bust(v:FigView,k:FigHead,lk:FigLook,azimuth:Number,elevation:Number) -> F
     f"<path d='{sj}' fill='none' stroke='#d7a58f' stroke-width='{fn1(0.01*h)}' stroke-linecap='round' opacity='.6'/>"
   }
   let tj=trims.join("")
-  let body=f"<path d='{drape}' fill='{lk.hood}' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}' stroke-linejoin='round'/><clipPath id='tunicclip'><path d='{tunic}'/></clipPath><path d='{tunic}' fill='{lk.cloth}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#tunicclip)'><path d='{term.d}' fill='{lk.clothdark}' opacity='.8'/>{tj}<path d='{collar}' fill='{lk.clothdark}' opacity='.35'/></g>"
+  let body=f"<path d='{drape}' fill='{lk.hood}' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}' stroke-linejoin='round'/><clipPath id='tunicclip'><path d='{tunic}'/></clipPath><path d='{tunic}' fill='{lk.cloth}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#tunicclip)'><path d='{term.d}' fill='{lk.clothdark}' opacity='.8'/>{lk.weave}{tj}<path d='{collar}' fill='{lk.clothdark}' opacity='.35'/></g>"
   let g=f"<path d='{tunic}' fill='none' stroke='{lk.guide}' stroke-width='{fn1(0.008*h)}' stroke-dasharray='{fn1(0.03*h)} {fn1(0.02*h)}'/>"
   return {back:head.back,front:body+head.front,guides:head.guides+g}
 }
@@ -397,7 +399,7 @@ fn fig_body(p:FigPose,k:FigHead,lk:FigLook) -> FigBody {
 }
 test "the same landmarks give a profile, a three-quarter and a front head" {
   k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:-1}
-  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8"}
+  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8",glaze:"",weave:""}
   front=fig_head({yaw:0,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
   three=fig_head({yaw:35,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
   side=fig_head({yaw:90,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
@@ -407,7 +409,7 @@ test "the same landmarks give a profile, a three-quarter and a front head" {
 }
 test "the planted foot carries the weight and the knee bends forward" {
   k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:-1}
-  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8"}
+  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8",glaze:"",weave:""}
   a=fig_body({gx:300,gy:560,h:66,yaw:35,lean:4,reach:0.8,azimuth:0-14,elevation:15},k,lk)
   b=fig_body({gx:300,gy:560,h:66,yaw:35,lean:4,reach:0.1,azimuth:0-14,elevation:15},k,lk)
   kn=fig_ik(0,0,0,300,160,160,1)

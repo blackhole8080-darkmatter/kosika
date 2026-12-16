@@ -47,7 +47,7 @@ async function generateEpic(){
   busy(true);status('Rendering the study…');
   try{const data=await api('/api/epic-study',p);state.project=p;loaded(data);}catch(err){status(err.message,true);}finally{busy(false);}
 }
-const ANIME_SHOTS={close:['Key light','Comic print'],street:['Sun angle','Backlight, rims and shadows'],leap:['Moment','Motion marks'],city:['Camera pitch','Sun behind the city'],poster:['Head turn','Looming foe and glow'],moonposter:['Head turn','Ink shards'],views:['Head turn','Construction overlay'],pose:['Key light','Construction overlay']};
+const ANIME_SHOTS={close:['Key light','Comic print'],street:['Sun angle','Backlight, rims and shadows'],leap:['Moment','Motion marks'],city:['Camera pitch','Sun behind the city'],poster:['Head turn','Looming foe and glow'],moonposter:['Head turn','Ink shards'],views:['Head turn','Construction overlay'],pose:['Key light','Construction overlay'],swatch:['Moon or lantern','Four material rules'],materials:['Moon or lantern','Four material rules']};
 function epicControls(){const shot=$('epic-scene').value,anime=!!ANIME_SHOTS[shot],lantern=shot==='lantern';$('anime-settings').hidden=!anime;$('anime-dial-name').textContent=anime?ANIME_SHOTS[shot][0]:'';$('anime-effects-name').textContent=anime?ANIME_SHOTS[shot][1]:'';$('anime-dial-read').textContent=Math.round($('anime-dial').valueAsNumber*100)+'%';$('lantern-settings').hidden=!lantern;$('standard-settings').hidden=lantern||anime;$('epic-painted').closest('label').style.display=anime?'none':'';$('lantern-gain').textContent=Math.round($('lantern-strength').valueAsNumber*100)+'%';}
 $('epic-scene').addEventListener('change',epicControls);
 $('lantern-strength').addEventListener('input',epicControls);

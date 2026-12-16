@@ -162,6 +162,10 @@ ANIME = {
               lambda d, fx, seed: {'view': 'head', 'yaw': round(d * 180 - 90), 'guides': fx, 'azimuth': -14, 'elevation': 15}),
     'pose': ('salt_lantern_views', 'Salt Lantern pose', 'Key light',
              lambda d, fx, seed: {'view': 'pose', 'yaw': 40, 'guides': fx, 'azimuth': round(d * 360 - 180), 'elevation': 15}),
+    'swatch': ('salt_lantern_materials', 'Material swatch', 'Moon or lantern',
+               lambda d, fx, seed: {'layout': 'swatch', 'light': 'lantern' if d >= 0.5 else 'moon', 'rules': fx}),
+    'materials': ('salt_lantern_materials', 'Salt Lantern materials', 'Moon or lantern',
+                  lambda d, fx, seed: {'layout': 'shot', 'light': 'lantern' if d >= 0.5 else 'moon', 'rules': fx}),
 }
 
 
