@@ -92,6 +92,9 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
     </div>
+    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button></div>
+    <div class="partlist" id="setList"></div>
+    <div id="setDials"></div>
     <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
     <p class="hint"><kbd>Space</kbd> play, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> one drawing, <kbd>K</kbd> key, <kbd>Delete</kbd> remove, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo. In free view drag to turn, Shift-drag to pan, wheel to zoom.</p>
     <details><summary class="note">The shot as Kosika code</summary><pre class="code" id="code">Save to see the Kosika file.</pre></details>
@@ -185,12 +188,12 @@ const LOOKS={
   // light, a grid floor and a soft contact shadow, no colour. Block out and animate here, then
   // switch the same shot to comic or painted to style it.
   clay:{board:hex('#2c2e33'),ink:hex('#1c1e22'),accent:hex('#e4e4e4'),paper:hex('#d6d6d6'),light:hex('#d6d6d6'),dark:hex('#1c1e22'),width:1.6,guides:0,offset:0,
-    sky:[hex('#2c2e33'),hex('#55585f'),hex('#55585f')],floor:hex('#7a7d84'),town:hex('#5d6067'),window:hex('#5d6067'),moon:hex('#c4c4c4'),scarf:hex('#a3a5aa'),
+    sky:[hex('#2c2e33'),hex('#55585f'),hex('#55585f')],floor:hex('#7a7d84'),set:hex('#aeb0b5'),town:hex('#5d6067'),window:hex('#5d6067'),moon:hex('#c4c4c4'),scarf:hex('#a3a5aa'),
     parts:{root:hex('#bdbec2'),thigh_l:hex('#bdbec2'),thigh_r:hex('#bdbec2'),shin_l:hex('#bdbec2'),shin_r:hex('#bdbec2'),foot_l:hex('#bdbec2'),foot_r:hex('#bdbec2'),
       chest:hex('#bdbec2'),arm_l:hex('#bdbec2'),arm_r:hex('#bdbec2'),fore_l:hex('#bdbec2'),fore_r:hex('#bdbec2'),head:hex('#c6c7cb'),hair:hex('#8f9197')}},
   painted:{board:hex('#0b0a12'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0,offset:0},
   comic:{board:hex('#140f2e'),ink:hex('#140d1f'),accent:hex('#ffc83d'),paper:hex('#fff1d0'),light:hex('#fff1d0'),dark:hex('#140d1f'),width:3.2,guides:0,offset:2.2,
-    sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
+    sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),set:hex('#6a5d9e'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
     parts:{root:hex('#2c2f72'),thigh_l:hex('#2c2f72'),thigh_r:hex('#2c2f72'),shin_l:hex('#2c2f72'),shin_r:hex('#2c2f72'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
       chest:hex('#1e9e9a'),arm_l:hex('#1e9e9a'),arm_r:hex('#1e9e9a'),fore_l:hex('#b9784f'),fore_r:hex('#b9784f'),head:hex('#b9784f'),hair:hex('#1c1430')}}
 };
@@ -359,6 +362,20 @@ function box(c,s,col,k){const [x,y,z]=c,[w,h,d]=s;const P=(i,j,l)=>[x+i*w/2,y+j*
   quad(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),[0,0,1],col,k); quad(P(1,-1,-1),P(-1,-1,-1),P(-1,1,-1),P(1,1,-1),[0,0,-1],col,k);
   quad(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),[1,0,0],col,k); quad(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),[-1,0,0],col,k);
   quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,k);}
+// set pieces: a box turned about the vertical, and a round pillar, filled and inked on their edges
+function obox(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x,z)=>[x*cs+z*sn,-x*sn+z*cs];
+  const P=(i,j,l)=>{const r=R(i*s[0]/2,l*s[2]/2);return [c[0]+r[0],c[1]+j*s[1]/2,c[2]+r[1]]},N=(x,y,z)=>{const r=R(x,z);return [r[0],y,r[1]]};
+  quad(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),N(0,0,1),col,0); quad(P(1,-1,-1),P(-1,-1,-1),P(-1,1,-1),P(1,1,-1),N(0,0,-1),col,0);
+  quad(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),N(1,0,0),col,0); quad(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),N(-1,0,0),col,0);
+  quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,0);
+  for(const [a,b2] of [[[-1,-1,1],[1,-1,1]],[[1,-1,1],[1,-1,-1]],[[1,-1,-1],[-1,-1,-1]],[[-1,-1,-1],[-1,-1,1]],[[-1,1,1],[1,1,1]],[[1,1,1],[1,1,-1]],[[1,1,-1],[-1,1,-1]],[[-1,1,-1],[-1,1,1]],[[-1,-1,1],[-1,1,1]],[[1,-1,1],[1,1,1]],[[1,-1,-1],[1,1,-1]],[[-1,-1,-1],[-1,1,-1]]]) seg(P(...a),P(...b2),1.5,al)}
+function pillar(x,z,r,h,col,al){const n=20;
+  for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,n0=[Math.sin(a0),0,Math.cos(a0)],n1=[Math.sin(a1),0,Math.cos(a1)];
+    const p0=[x+n0[0]*r,0,z+n0[2]*r],p1=[x+n1[0]*r,0,z+n1[2]*r],q0=[p0[0],h,p0[2]],q1=[p1[0],h,p1[2]];
+    vtx(p0,n0,col,0);vtx(p1,n1,col,0);vtx(q1,n1,col,0);vtx(p0,n0,col,0);vtx(q1,n1,col,0);vtx(q0,n0,col,0)}
+  const toC=V.norm([camNow.eye[0]-x,0,camNow.eye[2]-z]),side=[toC[2],0,-toC[0]];
+  for(const sg of [-1,1]){const e=[x+side[0]*r*sg,0,z+side[2]*r*sg];seg(e,[e[0],h,e[2]],1.5,al)}
+  obox([x,0.07,z],[r*2.7,0.14,r*2.7],0,col,al); obox([x,h+0.07,z],[r*2.6,0.14,r*2.6],0,col,al)}
 function body(mesh,m,cen,col,w,guides,jit,acc=0){
   const wv=mesh.verts.map(v=>ap(m,V.add(v,cen))), rot={r:m.r,t:[0,0,0]};
   const wn=mesh.norms.map(n=>ap(rot,n));
@@ -513,6 +530,10 @@ function drawFrame(t){
       // the handle: a loop over the top, up to the hand once it is held
       const grip=held?hand:V.add(topC,V.mul(v,r*0.9));let prev=V.add(topC,V.mul(u,-r*0.25));for(let i=1;i<=8;i++){const f=i/8;const q=V.add(V.lerp(V.add(topC,V.mul(u,-r*0.25)),V.add(topC,V.mul(u,r*0.25)),f),V.mul(V.sub(grip,topC),Math.sin(f*Math.PI)));seg(prev,q,1.4,0.9);prev=q}
       for(let k=0;k<12;k++){const a=(k*30+boil*9)*D,r0=r*1.35,r1=r*(1.7+0.6*hash(k+boil))*glow;seg(V.add(c,V.add(V.mul(u,Math.cos(a)*r0),V.mul(v,Math.sin(a)*r0))),V.add(c,V.add(V.mul(u,Math.cos(a)*r1),V.mul(v,Math.sin(a)*r1))),1.3,0.55*glow,1)}}
+    if(pr.kind==='block'||pr.kind==='steps'||pr.kind==='pillar'){const a=pr.at,col=comic?(L.set||L.town):L.board,al=clay?0.45:0.85;
+      if(pr.kind==='block') obox([a[0],a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
+      else pillar(a[0],a[1],a[2],a[3],col,al)}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
       const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
       let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
@@ -600,7 +621,7 @@ function accept(data){
   const s=data.scene||data; window.__problems=data.problems||[];
   const want=new URLSearchParams(location.search).get('look')||window.KS_LOOK; // ?look=clay opens any shot in the grey pass
   if(want&&want!==s.look){s.styled=s.look;s.look=want}
-  load(s); window.KS.ready=true; document.getElementById('drop').hidden=true;
+  load(s); document.getElementById('greyBtn').textContent=s.look==='clay'?'Style pass':'Grey pass'; window.KS.ready=true; document.getElementById('drop').hidden=true;
 }
 (async()=>{
   const embedded=document.getElementById('scene').textContent.trim();
@@ -686,7 +707,28 @@ function drawDials(){
     pick.onchange=()=>{if(!pick.value)return;remember();const v=EXPR[pick.value];['smile','brow','open','blink'].forEach((a,i)=>setKey('head',a,v[i]));refresh();show();status('Face: '+pick.value+' at '+now().toFixed(2)+' s.')};
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
-function refresh(){drawParts();drawDials();paint()}
+// ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.
+const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height']};
+const SETR={'Left-right':[-12,12,0.05],'Forward':[-12,12,0.05],'Width':[0.1,12,0.05],'Height':[0.05,12,0.05],'Depth':[0.1,12,0.05],'Turn':[-180,180,1],'Steps':[1,30,1],'Rise':[0.05,0.6,0.01],'Run':[0.1,1.2,0.01],'Radius':[0.05,2,0.01]};
+let setSel=-1;
+const isSet=p=>p.kind in SETF;
+function drawSet(){
+  const pieces=(scene.props||[]).map((p,i)=>[p,i]).filter(([p])=>isSet(p));
+  if(!pieces.some(([,i])=>i===setSel))setSel=-1;
+  $('setList').replaceChildren(...pieces.map(([p,i],k)=>{const b=document.createElement('button');b.type='button';b.textContent=p.kind+' '+(k+1);b.className=i===setSel?'on':'';b.onclick=()=>{setSel=i===setSel?-1:i;drawSet()};return b}));
+  const box=$('setDials');box.replaceChildren();if(setSel<0)return;
+  const pr=scene.props[setSel];
+  SETF[pr.kind].forEach((name,j)=>{const [lo,hi,st]=SETR[name];const row=document.createElement('label');row.className='dial';
+    const n=document.createElement('span');n.textContent=name;const r=document.createElement('input');r.type='range';r.min=lo;r.max=hi;r.step=st;r.value=pr.at[j];
+    const out=document.createElement('output');const fmt=v=>name==='Turn'?Math.round(v)+'°':name==='Steps'?String(Math.round(v)):(+v).toFixed(2)+' m';out.textContent=fmt(pr.at[j]);
+    r.addEventListener('pointerdown',remember);r.addEventListener('keydown',remember);
+    r.oninput=()=>{pr.at[j]=+r.value;out.textContent=fmt(+r.value);show()};row.append(n,r,out);box.append(row)});
+  const del=document.createElement('button');del.type='button';del.textContent='Remove '+pr.kind;del.onclick=()=>{remember();scene.props.splice(setSel,1);setSel=-1;drawSet();show()};box.append(del)}
+function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
+  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:[-1.8,-1.4,0.22,2.8];
+  scene.props=scene.props||[];scene.props.push({kind,at,size:1,t0:0,t1:end});setSel=scene.props.length-1;drawSet();show();status('Added a '+kind+'. Move it with its dials, then Save.')}
+$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');
+function refresh(){drawParts();drawDials();drawSet();paint()}
 
 // ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
 const tl=$('timeline');

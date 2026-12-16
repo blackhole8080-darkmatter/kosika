@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -58,7 +58,34 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // and time a shot in clay, then switch the same shot to a styled look.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar"] }
+
+// ---------------------------------------------------------------- set pieces
+// Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
+// and a pillar, each standing on the floor. All lengths are metres; `turn` is degrees about the
+// vertical, so a piece can face any way. The viewport draws them in every look: grey in the clay
+// pass, lit and inked in the styled looks.
+//   block:  at = [x, z, width, height, depth, turn]
+//   steps:  at = [x, z, width, count, rise, run, turn]   the first step is at (x, z); they climb toward -z, then turn
+//   pillar: at = [x, z, radius, height]
+fn sw_block(x: Number, z: Number, w: Number, h: Number, d: Number, turn: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "block", at: [x, z, w, h, d, turn], size: 1, t0: t0, t1: t1}
+}
+fn sw_steps(x: Number, z: Number, w: Number, count: Number, rise: Number, run: Number, turn: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "steps", at: [x, z, w, count, rise, run, turn], size: 1, t0: t0, t1: t1}
+}
+fn sw_pillar(x: Number, z: Number, r: Number, h: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "pillar", at: [x, z, r, h], size: 1, t0: t0, t1: t1}
+}
+// What is wrong with one set piece, in plain words: missing numbers or sizes that are not positive.
+fn sw_set_problems(p: SwProp) -> Text[] {
+  let need = if p.kind == "block" { 6 } else { if p.kind == "steps" { 7 } else { if p.kind == "pillar" { 4 } else { 0 } } }
+  if need == 0 { return [] }
+  if p.at.length() < need { return ["the " + p.kind + " needs " + need.to_text() + " numbers in at"] }
+  let sizes = if p.kind == "block" { [p.at[2], p.at[3], p.at[4]] } else { if p.kind == "steps" { [p.at[2], p.at[3], p.at[4], p.at[5]] } else { [p.at[2], p.at[3]] } }
+  let bad = for s in sizes where s <= 0 { s }
+  return if bad.is_empty() { [] } else { ["the " + p.kind + " at " + p.at[0].to_text() + ", " + p.at[1].to_text() + " has a size that is not above zero"] }
+}
 
 // ---------------------------------------------------------------- the figure
 
@@ -289,6 +316,117 @@ fn sw_foot_lowest(scene: SwScene, per_second: Number) -> Number {
 // ---------------------------------------------------------------- checks
 
 // What is wrong with a scene, in plain words; nothing when all is well.
+// Is the point (x, y, z) inside a set piece? Pillars are round; blocks and steps are boxes turned
+// about the vertical, and each step is only as tall as it has climbed.
+fn sw_inside(p: SwProp, x: Number, y: Number, z: Number) -> Bool {
+  if p.kind == "pillar" {
+    let dx = x - p.at[0]
+    let dz = z - p.at[1]
+    return dx * dx + dz * dz < p.at[2] * p.at[2] and y < p.at[3]
+  }
+  if p.kind != "block" and p.kind != "steps" { return false }
+  let turn = if p.kind == "block" { p.at[5] } else { p.at[6] }
+  let ox = x - p.at[0]
+  let oz = z - p.at[1]
+  let lx = ox * turn.cos() - oz * turn.sin()
+  let lz = ox * turn.sin() + oz * turn.cos()
+  if lx.abs() >= p.at[2] / 2 { return false }
+  if p.kind == "block" { return lz.abs() < p.at[4] / 2 and y < p.at[3] }
+  let n = p.at[3].round()
+  if lz > 0 or lz <= 0 - n * p.at[5] { return false }
+  return y < ((0 - lz) / p.at[5]).floor() * p.at[4] + p.at[4]
+}
+
+// A set piece made ready for line-of-sight tests: its centre, half sizes, height and turn.
+record SwPiece { kind: Text cx: Number cz: Number hw: Number hd: Number h: Number cs: Number sn: Number rise: Number run: Number r: Number }
+fn sw_piece(p: SwProp) -> SwPiece {
+  if p.kind == "pillar" { return {kind: "pillar", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: p.at[3], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[2]} }
+  if p.kind == "block" { return {kind: "block", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: p.at[4] / 2, h: p.at[3], cs: p.at[5].cos(), sn: p.at[5].sin(), rise: 0, run: 0, r: 0} }
+  let n = p.at[3].round()
+  return {kind: "steps", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: n * p.at[5], h: n * p.at[4], cs: p.at[6].cos(), sn: p.at[6].sin(), rise: p.at[4], run: p.at[5], r: 0}
+}
+
+// Does a set piece cut the camera's line of sight? The line runs from the eye toward what it looks
+// at; the last part, near the subject, is left out. Worked out exactly, not by sampling, so even a
+// long orbit stays well inside the call limit.
+fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
+  let ex = c.eye[0] - q.cx
+  let ez = c.eye[2] - q.cz
+  let dx = c.look[0] - c.eye[0]
+  let dz = c.look[2] - c.eye[2]
+  let dy = c.look[1] - c.eye[1]
+  if q.kind == "pillar" {
+    let dd = dx * dx + dz * dz
+    let raw = if dd > 0 { 0 - (ex * dx + ez * dz) / dd } else { 0 }
+    let t = if raw < 0.05 { 0.05 } else { if raw > 0.85 { 0.85 } else { raw } }
+    let px = ex + dx * t
+    let pz = ez + dz * t
+    return px * px + pz * pz < q.r * q.r and c.eye[1] + dy * t < q.h
+  }
+  let lx = ex * q.cs - ez * q.sn
+  let lz = ex * q.sn + ez * q.cs
+  let ux = dx * q.cs - dz * q.sn
+  let uz = dx * q.sn + dz * q.cs
+  let zlo = 0 - q.hd
+  let zhi = if q.kind == "block" { q.hd } else { 0 }
+  var t0 = 0.05
+  var t1 = 0.85
+  if ux == 0 {
+    if lx <= 0 - q.hw or lx >= q.hw { return false }
+  } else {
+    let a = (0 - q.hw - lx) / ux
+    let b = (q.hw - lx) / ux
+    if a < b { t0 = if a > t0 { a } else { t0 } } else { t0 = if b > t0 { b } else { t0 } }
+    if a < b { t1 = if b < t1 { b } else { t1 } } else { t1 = if a < t1 { a } else { t1 } }
+  }
+  if uz == 0 {
+    if lz <= zlo or lz >= zhi { return false }
+  } else {
+    let a = (zlo - lz) / uz
+    let b = (zhi - lz) / uz
+    if a < b { t0 = if a > t0 { a } else { t0 } } else { t0 = if b > t0 { b } else { t0 } }
+    if a < b { t1 = if b < t1 { b } else { t1 } } else { t1 = if a < t1 { a } else { t1 } }
+  }
+  if t0 >= t1 { return false }
+  let tm = (t0 + t1) / 2
+  let y = c.eye[1] + dy * tm
+  if q.kind == "block" { return y < q.h }
+  let up = 0 - (lz + uz * tm)
+  return y < (up / q.run).floor() * q.rise + q.rise
+}
+
+// Moments when the set hides what the camera looks at (or the body below it), said as time ranges.
+// Keys are checked about five times a second.
+fn sw_view_problems(scene: SwScene) -> Text[] {
+  let pieces = for p in scene.props where p.kind == "block" or p.kind == "steps" or p.kind == "pillar" { sw_piece(p) }
+  if pieces.is_empty() { return [] }
+  var out: Text[] = []
+  var what = ""
+  var from = 0
+  var last = 0
+  var next = 0 - 1
+  for c in scene.camera {
+    if c.t >= next {
+      next = c.t + 0.2
+      // the line to what it looks at, and a second line nearly a metre lower, toward the legs
+      let low: SwCamKey = {t: c.t, eye: c.eye, look: [c.look[0], c.look[1] - 0.9, c.look[2]], fov: c.fov}
+      var b = ""
+      for q in pieces {
+        if b == "" and (sw_cuts(q, c) or sw_cuts(q, low)) { b = q.kind }
+      }
+      if b != what {
+        if what != "" { out = out.append(sw_when(from, last) + " a " + what + " stands between the camera and what it looks at") }
+        what = b
+        from = c.t
+      }
+      last = c.t
+    }
+  }
+  if what != "" { out = out.append(sw_when(from, last) + " a " + what + " stands between the camera and what it looks at") }
+  return out
+}
+fn sw_when(a: Number, b: Number) -> Text { return if b - a < 0.01 { "at " + a.to_fixed(2) + " s" } else { "from " + a.to_fixed(2) + " s to " + b.to_fixed(2) + " s" } }
+
 fn sw_problems(scene: SwScene) -> Text[] {
   var out: Text[] = []
   let names = sw_part_names(scene.parts)
@@ -322,13 +460,16 @@ fn sw_problems(scene: SwScene) -> Text[] {
   if not sw_looks().contains(scene.look) {
     out = out.append("the look \"" + scene.look + "\" is not one the viewport draws")
   }
+  for p in scene.props {
+    out = out.concat(sw_set_problems(p))
+  }
   for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
   if not names.is_empty() and sw_foot_lowest(scene, 6) < -0.02 {
     out = out.append("a foot goes through the floor")
   }
-  return out
+  return out.concat(sw_view_problems(scene))
 }
 
 // ---------------------------------------------------------------- tests
@@ -389,4 +530,23 @@ test "an orbit goes all the way round at its distance, aimed at the figure" {
   expect cams.length() == 73
   expect (first.eye[2] - 3).abs() < 0.001 and (half.eye[2] + 3).abs() < 0.001 and (last.eye[2] - 3).abs() < 0.001
   expect (half.t - 3).abs() < 0.001 and half.look == [0, 1, 0]
+}
+
+test "set pieces are things the viewport draws, and bad sizes are said plainly" {
+  good = [sw_block(1, -2, 2, 1, 1, 30, 0, 6), sw_steps(0, -3, 2, 5, 0.18, 0.3, 0, 0, 6), sw_pillar(-1.5, -2, 0.25, 3, 0, 6)]
+  s = sw_scene("set", 6, sw_figure(), sw_stop(0, 6), [sw_camera(0, [3, 1.4, 3], [0, 1, 0], 40)], good, [])
+  expect sw_problems(s) == []
+  bad = sw_scene("set", 6, sw_figure(), sw_stop(0, 6), [sw_camera(0, [3, 1.4, 3], [0, 1, 0], 40)], [sw_pillar(0, -2, 0, 3, 0, 6)], [])
+  expect sw_problems(bad).contains("the pillar at 0, -2 has a size that is not above zero")
+}
+
+test "Kosika says when the set hides what the camera looks at" {
+  wall = sw_block(0, 1.5, 3, 3, 0.4, 0, 0, 6)
+  cams = [sw_camera(0, [0, 1.2, 4], [0, 1, 0], 40), sw_camera(3, [4, 1.2, 0], [0, 1, 0], 40)]
+  s = sw_scene("wall", 6, sw_figure(), sw_stop(0, 6), cams, [wall], [])
+  expect sw_inside(wall, 0, 1, 1.5) and not sw_inside(wall, 0, 3.5, 1.5) and not sw_inside(wall, 2, 1, 1.5)
+  expect sw_view_problems(s) == ["at 0.00 s a block stands between the camera and what it looks at"]
+  expect sw_problems(s).contains("at 0.00 s a block stands between the camera and what it looks at")
+  steps = sw_steps(0, 0, 2, 4, 0.2, 0.3, 90, 0, 6)
+  expect sw_inside(steps, -0.1, 0.1, 0) and sw_inside(steps, -1.1, 0.7, 0) and not sw_inside(steps, -0.1, 0.3, 0)
 }
