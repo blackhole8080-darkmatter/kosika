@@ -88,6 +88,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="delKey" type="button" title="Remove this part's keys at this moment (Delete)">Delete keys here</button>
       <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
     </div>
+    <div class="row"><span class="note">Pose</span><select id="poseMenu" title="Key a whole-body pose at the playhead"><option value="">key a pose here…</option><option value="rest">Rest</option><option value="ready">Ready (wind-up crouch)</option><option value="tuck">Tuck (top of a jump)</option><option value="landing">Hero landing</option><option value="stance">Hero stance</option></select></div>
     <div class="row">
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
@@ -806,6 +807,17 @@ function keyAll(){if(!selected)return;remember();for(const a of axesOf(selected)
 function delKeys(){if(!selected)return;remember();const at=now();for(const tr of scene.tracks)if(tr.part===selected)tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
 function back(){const last=undo.pop();if(!last)return;scene=JSON.parse(last);reload();status('Undone.')}
 $('keyAll').onclick=keyAll;$('delKey').onclick=delKeys;$('undo').onclick=back;
+// Key poses, the same joint lists as std/software_anime.kos (sw_ready, sw_tuck, sw_hero_landing,
+// sw_hero_stance; Rest is sw_neutral). Choosing one keys all its joints at the playhead.
+const POSES={
+  ready:{'root.py':0.78,'chest.x':40,'head.x':-30,'thigh_l.x':-50,'shin_l.x':60,'thigh_r.x':5,'shin_r.x':45,'arm_l.x':62,'fore_l.x':-50,'arm_r.x':72,'fore_r.x':-56,'arm_l.z':10,'arm_r.z':-10},
+  tuck:{'chest.x':22,'head.x':-14,'thigh_l.x':-96,'shin_l.x':118,'thigh_r.x':-70,'shin_r.x':124,'arm_l.x':58,'fore_l.x':-40,'arm_r.x':64,'fore_r.x':-46,'arm_l.z':24,'arm_r.z':-24},
+  landing:{'root.py':0.48,'chest.x':48,'head.x':-40,'thigh_l.x':-92,'shin_l.x':92,'thigh_r.x':16,'shin_r.x':100,'arm_r.x':-18,'fore_r.x':-6,'arm_r.z':-8,'arm_l.x':62,'fore_l.x':-20,'arm_l.z':34},
+  stance:{'root.py':0.94,'chest.x':-6,'head.x':-6,'thigh_l.x':-12,'shin_l.x':6,'thigh_r.x':8,'shin_r.x':4,'arm_r.x':6,'fore_r.x':-24,'arm_r.z':-14,'arm_l.x':6,'fore_l.x':-24,'arm_l.z':14}};
+POSES.rest=Object.fromEntries(Object.keys(POSES.ready).map(k=>[k,k==='root.py'?0.95:0]));
+$('poseMenu').onchange=e=>{const name=e.target.value;if(!name||!scene)return;remember();
+  for(const [k,v] of Object.entries(POSES[name])){const [part,axis]=k.split('.');setKey(part,axis,v)}
+  e.target.value='';reload();status('Keyed the '+e.target.options[[...e.target.options].findIndex(o=>o.value===name)].text.toLowerCase()+' pose at '+now().toFixed(2)+' s. Save to keep it.')};
 $('addBeat').onclick=()=>{const what=$('beatText').value.trim();if(!what)return;remember();scene.beats=(scene.beats||[]).filter(b=>Math.abs(b.t-now())>=1e-3);scene.beats.push({t:now(),what});scene.beats.sort((a,b)=>a.t-b.t);$('beatText').value='';paint();show()};
 window.addEventListener('keydown',e=>{
   if(e.target.matches('input[type=text],input[type=number],select'))return;

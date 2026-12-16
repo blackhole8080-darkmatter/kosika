@@ -554,9 +554,11 @@ fn sw_frame_problems(scene: SwScene) -> Text[] {
     let x = sw_at(scene, "root", "px", t, 0)
     let y = sw_at(scene, "root", "py", t, 0.95)
     let z = sw_at(scene, "root", "pz", t, 0)
+    // crouched or kneeling, the feet stay on the floor; in the air they hang below the hips
+    let fy = (y - 0.93).max(0.02)
     let mid = sw_spot(c, [x, y, z])
-    let feet = sw_spot(c, [x, y - 0.93, z])
-    let knee = sw_spot(c, [x, y - 0.45, z])
+    let feet = sw_spot(c, [x, fy, z])
+    let knee = sw_spot(c, [x, (y + fy) / 2, z])
     let top = sw_spot(c, [x, y + 0.87, z])
     let head = sw_spot(c, [x, y + 0.73, z])
     let gone = (mid.z <= 0 or mid.x.abs() > 1 or mid.y.abs() > 1) and (head.z <= 0 or head.x.abs() > 1 or head.y.abs() > 1)
