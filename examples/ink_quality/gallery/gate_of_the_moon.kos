@@ -1,0 +1,49 @@
+// Gate of the Moon: an original invented myth, etched sea and a drawn moon-whale.
+import "std/designs_depth.kos"
+import "std/designs_palette.kos"
+record MoonAsk { seed:Number ochre:Bool }
+record MoonArt { svg:Text currents:Number }
+fn moon_roll(seed:Number,i:Number,k:Number) -> Number {return ((seed.abs().floor()*29+i*i*47+i*(k*61+23)+k*19)%1021)/1021}
+fn sea_lines(a:MoonAsk,bright:Text) -> Text {
+ let cam:DepthCamera={width:1100,height:780,horizon:0.64,focal:510}
+ let lines=for i in 0 until 145 {
+  let z=5+moon_roll(a.seed,i,2)*38
+  let x=(moon_roll(a.seed,i,5)-0.5)*(z*2.4+9)
+  let p=depth_project(cam,{x:x,y:2.65,z:z})
+  let len=(7+moon_roll(a.seed,i,15)*14)*p.scale*0.09
+  let c=if i%7==1 {bright} else {"#6f9199"}
+  f"<path d='M{p.x.to_fixed(1)} {p.y.to_fixed(1)}q{(len*0.45).to_fixed(1)} {(-len*0.053).to_fixed(1)} {len.to_fixed(1)} 0' stroke='{c}' stroke-width='{(0.55+17/z).to_fixed(2)}' opacity='{(0.19+moon_roll(a.seed,i,8)*0.46).to_fixed(2)}'/>"
+ }
+ return lines.join("")
+}
+fn gate_of_the_moon(a:MoonAsk) -> MoonArt {
+ let ink=if a.ochre {"#2b1f32"} else {"#152437"}
+ let sky=if a.ochre {"#332036"} else {"#101930"}
+ let mist=if a.ochre {"#80524e"} else {"#416879"}
+ let bright=if a.ochre {"#ffce94"} else {"#cbe4da"}
+ let glow=if a.ochre {"#e9a260"} else {"#79ada9"}
+ let whale="M92 420Q177 422 225 372Q296 294 401 249Q527 195 688 230Q783 249 818 309Q835 349 771 374Q716 395 652 380Q600 424 526 414Q462 398 429 371Q379 387 325 377Q279 374 245 410Q191 466 103 456Q163 432 112 438Q87 439 69 426Z"
+ let cuts=for i in 0 until 390 {
+  let x=110+718*moon_roll(a.seed,i,3)
+  let y=229+229*moon_roll(a.seed,i,7)
+  let bend=(x-460)*0.001
+  let len=3+23*moon_roll(a.seed,i,12)
+  let alpha=(0.065+moon_roll(a.seed,i,21)*0.25)*(if y>315 {0.82} else {1})
+  f"<path d='M{x.to_fixed(1)} {y.to_fixed(1)}q{(len*0.46).to_fixed(1)} {(len*bend-2).to_fixed(1)} {len.to_fixed(1)} {(len*bend).to_fixed(1)}' stroke='{bright}' stroke-width='{(0.6+moon_roll(a.seed,i,6)*1.5).to_fixed(1)}' opacity='{alpha.to_fixed(2)}'/>"
+ }
+ let stars=for i in 0 until 95 {
+  let x=18+1064*moon_roll(a.seed,i,18)
+  let y=18+467*moon_roll(a.seed,i,6)
+  f"<circle cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' r='{(0.45+moon_roll(a.seed,i,3)*1.15).to_fixed(2)}' fill='{bright}' opacity='{(0.17+moon_roll(a.seed,i,13)*0.56).to_fixed(2)}'/>"
+ }
+ let foam=sea_lines(a,bright)
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1100' height='780' viewBox='0 0 1100 780'><g id='background'><defs><linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='{sky}'/><stop offset='.66' stop-color='{mist}'/><stop offset='1' stop-color='{ink}'/></linearGradient><radialGradient id='air'><stop stop-color='{glow}' stop-opacity='.65'/><stop offset='1' stop-color='{glow}' stop-opacity='0'/></radialGradient><linearGradient id='whale' x2='50%' y2='100%'><stop stop-color='{glow}'/><stop offset='.40' stop-color='{mist}'/><stop offset='.72' stop-color='{ink}'/><stop offset='1' stop-color='{mist}'/></linearGradient><linearGradient id='water' x2='0%' y2='100%'><stop stop-color='{mist}'/><stop offset='.23' stop-color='{ink}'/><stop offset='1' stop-color='{sky}'/></linearGradient><clipPath id='whale-cut'><path d='{whale}'/></clipPath><clipPath id='sea-cut'><rect x='0' y='499' width='1100' height='281'/></clipPath></defs><rect width='1100' height='780' fill='url(#sky)'/>"+stars.join("")+f"<circle cx='630' cy='284' r='298' fill='url(#air)'/><circle cx='630' cy='284' r='151' fill='{bright}' opacity='.91'/><path d='M431 274q72 -16 171 -11 145 9 321 -26M392 386q104 -33 192 -30 180 5 401 -41' stroke='{mist}' opacity='.37' fill='none' stroke-width='12'/><path d='M0 526V483L83 440l107 37 79 -26 111 53 119 2 131 -30 117 23 125 -40 82 -20 146 58v49Z' fill='{mist}'/><path d='M0 516q125 -35 222 -29 87 15 126 8 213 -46 337 12m67 -2 165 -28 183 10' stroke='{bright}' opacity='.19' stroke-width='7' fill='none'/><rect y='509' width='1100' height='271' fill='url(#water)'/><g id='projected-currents' clip-path='url(#sea-cut)' fill='none' stroke-linecap='round'>{foam}</g><path d='M0 617q120 16 264 -13 109 -22 178 -19m210 48q91 -10 143 -27m-690 99q160 -27 341 -17m142 -127q41 -11 114 -2' fill='none' stroke='{bright}' opacity='.26' stroke-width='3.2'/></g><g id='lead'><path d='{whale}' fill='url(#whale)' stroke='{ink}' stroke-width='4.5'/><path d='M287 335Q396 245 521 229Q691 205 778 263Q642 225 551 252Q398 288 292 350Z' fill='{bright}' opacity='.37' clip-path='url(#whale-cut)'/><path d='M405 358Q524 358 637 341Q715 327 801 321L804 345Q745 366 708 370Q663 370 656 374Q583 419 521 403Q445 382 405 358Z' fill='{bright}' opacity='.53' clip-path='url(#whale-cut)'/><g fill='none' clip-path='url(#whale-cut)'>"+cuts.join("")+f"</g><path d='M474 373Q507 389 522 419Q520 445 501 468Q489 422 452 397Z' fill='{mist}' stroke='{ink}' stroke-width='3.3'/><path d='M573 399q52 -11 99 -41m-73 43q48 -9 97 -44m-70 37q54 -16 86 -40' stroke='{bright}' fill='none' stroke-width='2' opacity='.55'/><path d='M734 319q21 -15 45 -7M722 335q48 4 77 -13' fill='none' stroke='{ink}' stroke-width='3' stroke-linecap='round'/><ellipse cx='759' cy='314' rx='5.3' ry='4.1' fill='{ink}'/><circle cx='760' cy='313' r='1.85' fill='{bright}'/><path d='M301 346q65 -49 126 -69m-237 132q27 -16 55 -42' stroke='{bright}' fill='none' stroke-width='2.5' opacity='.73'/></g><g id='support'><path d='M0 780V695L119 644l88 23 64 -39 98 44 109 18 90 90Z' fill='{sky}'/><path d='M685 780l87 -97 89 -1 36 -63 89 -21 114 28v154Z' fill='{sky}'/><path d='M876 638v-103m106 85V482M869 534l10 -13h7l4 11m80 -51 10 -11 11 11' fill='none' stroke='{ink}' stroke-width='13'/><path d='M865 522l117 -61 19 7 -131 69ZM869 546l109 -55 7 6 -114 58Z' fill='{bright}' opacity='.82'/><path d='M881 628v-93m105 83 -3 -131' stroke='{glow}' stroke-width='4' opacity='.67'/><path d='M952 642q32 0 51 -18l25 5m-181 55 23 -29m-727 21 54 11 70 -38 61 25' fill='none' stroke='{mist}' stroke-width='4'/><path d='M840 676l4 -18 -2 -17 9 -3 4 18 11 12 -8 6 -9 -6 -3 9Z' fill='{bright}' opacity='.8'/><circle cx='849' cy='633' r='4.8' fill='{bright}' opacity='.85'/><circle cx='867' cy='652' r='2.6' fill='{glow}'/></g><g id='lettering'><text x='550' y='754' text-anchor='middle' fill='{bright}' opacity='0' font-family='DejaVu Sans' font-size='16'>Gate of the Moon</text></g></svg>"
+ return {svg:svg,currents:145}
+}
+workflow gate_of_the_moon(a:MoonAsk) -> MoonArt {step draw {let out:MoonArt=gate_of_the_moon(a) return out}}
+
+test "a new seed changes the etched currents without dropping the scene" {
+ a=gate_of_the_moon({seed:18,ochre:false})
+ b=gate_of_the_moon({seed:52,ochre:true})
+ expect a.currents==145 and b.currents==a.currents and a.svg!=b.svg and a.svg.contains("projected-currents") and b.svg.contains("whale-cut")
+}
