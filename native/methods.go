@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -43,6 +44,46 @@ func listOf(v Value) []Value {
 		runFail("a list was needed, not " + hostName(v))
 	}
 	return items
+}
+
+// unclaimed fills the spare room at the end of a list that grow made. Lists
+// never change, so xs.append(x) is a new list; copying xs every time made a
+// loop that appends n items cost n*n. grow instead writes into the spare
+// room behind xs when that room is still unclaimed, and only the first list
+// to reach a slot claims it: a second append to the same xs finds the slot
+// taken and copies, so xs and every list made from it keep their items.
+type unclaimedSlot struct{}
+
+var unclaimed Value = &unclaimedSlot{}
+
+var growLock sync.Mutex
+
+func grow(items, more []Value) []Value {
+	if len(more) == 0 {
+		return items
+	}
+	if len(items)+len(more) > maxArrayLength {
+		runFail(fmt.Sprintf("array would exceed %d elements", maxArrayLength))
+	}
+	growLock.Lock()
+	defer growLock.Unlock()
+	if len(items) > 0 && cap(items)-len(items) >= len(more) && items[:len(items)+1][len(items)] == unclaimed {
+		out := items[:len(items)+len(more)]
+		copy(out[len(items):], more)
+		return out
+	}
+	room := 2 * (len(items) + len(more))
+	if room < 8 {
+		room = 8
+	}
+	out := make([]Value, len(items)+len(more), room)
+	copy(out, items)
+	copy(out[len(items):], more)
+	spare := out[len(out):cap(out)]
+	for i := range spare {
+		spare[i] = unclaimed
+	}
+	return out
 }
 
 func bounded(items []Value) []Value {
@@ -243,16 +284,16 @@ var textMethods = map[string]method{
 		most := toFloat(a[0])
 		_ = most
 		if most != math.Trunc(most) || most < 1 {
-		    runFail("invalid most")
-		    return nil
+			runFail("invalid most")
+			return nil
 		}
 		m := int(most)
 		runes := []rune(text)
 		if len(runes) <= m {
-		    return text
+			return text
 		}
 		if m == 1 {
-		    return "…"
+			return "…"
 		}
 		return string(runes[:m-1]) + "…"
 	}},
@@ -430,10 +471,10 @@ func pad(text string, width, fill Value, left bool) Value {
 }
 
 var numberMethods = map[string]method{
-	"floor":   {nil, func(r Value, a []Value) Value { return whole(r, "floor") }},
-	"ceil":    {nil, func(r Value, a []Value) Value { return whole(r, "ceil") }},
-	"round":   {nil, func(r Value, a []Value) Value { return whole(r, "round") }},
-	"sign":    {nil, func(r Value, a []Value) Value {
+	"floor": {nil, func(r Value, a []Value) Value { return whole(r, "floor") }},
+	"ceil":  {nil, func(r Value, a []Value) Value { return whole(r, "ceil") }},
+	"round": {nil, func(r Value, a []Value) Value { return whole(r, "round") }},
+	"sign": {nil, func(r Value, a []Value) Value {
 		if compareNumbers(r, bigInt(0)) > 0 {
 			return bigInt(1)
 		}
@@ -507,10 +548,10 @@ var numberMethods = map[string]method{
 var listMethods = map[string]method{
 	"length": {nil, func(r Value, a []Value) Value { return bigInt(len(listOf(r))) }},
 	"append": {[]string{"item"}, func(r Value, a []Value) Value {
-		return bounded(append(append([]Value{}, listOf(r)...), a[0]))
+		return grow(listOf(r), []Value{a[0]})
 	}},
 	"concat": {[]string{"other"}, func(r Value, a []Value) Value {
-		return bounded(append(append([]Value{}, listOf(r)...), listOf(a[0])...))
+		return grow(listOf(r), listOf(a[0]))
 	}},
 	"reverse": {nil, func(r Value, a []Value) Value {
 		items := listOf(r)

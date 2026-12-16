@@ -1,0 +1,64 @@
+import "std/designs_surface.kos"
+record LightAsk { scene:Text azimuth:Number elevation:Number key:Number fill:Number rim:Number bounce:Number lit:Bool }
+record LightOut { svg:Text title:Text detail:Text near:SurfaceRGB far:SurfaceRGB }
+fn material(i:Number,warm:Bool) -> SurfaceMaterial {
+  if i==0 { return {base:if warm {{r:172,g:96,b:68}} else {{r:195,g:113,b:90}},sheen:{r:213,g:169,b:141},gloss:8,shine:0.24,transmission:0.19} }
+  if i==1 { return {base:if warm {{r:134,g:75,b:124}} else {{r:53,g:133,b:144}},sheen:{r:129,g:148,b:162},gloss:5,shine:0.11,transmission:0} }
+  if i==2 { return {base:if warm {{r:105,g:94,b:190}} else {{r:49,g:149,b:181}},sheen:{r:219,g:247,b:254},gloss:64,shine:0.85,transmission:0.56} }
+  return {base:if warm {{r:183,g:114,b:60}} else {{r:91,g:108,b:135}},sheen:if warm {{r:250,g:207,b:128}} else {{r:194,g:218,b:242}},gloss:30,shine:0.95,transmission:0}
+}
+fn rgb(c:SurfaceRGB) -> Text { return f"rgb({c.r},{c.g},{c.b})" }
+fn local_normal(u:Number,v:Number,fold:Bool) -> SurfaceVector {
+  let x=(u+(if fold {0.27*(u*200+v*76).sin()} else {0})).clamp(-1,1)
+  return {x:x,y:v,z:(1-x*x-v*v).max(0.014).sqrt()}
+}
+fn spot(l:SurfaceRig,m:SurfaceMaterial,u:Number,v:Number,fold:Bool) -> SurfaceRGB {
+  return surface_color(surface_light(local_normal(u,v,fold),l,m),m,l.warmth)
+}
+fn sample_form(i:Number,warm:Bool,l:SurfaceRig,lit:Bool) -> Text {
+  let x=136+i*207
+  let y=247-18*(i%2)
+  let m=material(i,warm)
+  let keydir=surface_vector(l.azimuth,l.elevation)
+  let hx=50+keydir.x*29
+  let hy=50+keydir.y*29
+  let glintx=x+keydir.x*48
+  let glinty=y+keydir.y*48
+  let core=rgb(spot(l,m,keydir.x*0.70,keydir.y*0.70,i==1))
+  let mid=rgb(spot(l,m,0,0,i==1))
+  let edge=rgb(spot(l,m,-keydir.x*0.96,-keydir.y*0.96,i==1))
+  let bounce=rgb(spot(l,m,0,0.94,i==1))
+  let r=if i==1 {88} else {76}
+  let f=if lit {f"url(#shade{i})"} else {rgb(m.base)}
+  let outline=if warm {f"M{x} {y-r}L{x+65} {y-46}L{x+75} {y+35}L{x+30} {y+r}L{x-59} {y+61}L{x-77} {y-20}L{x-54} {y-66}Z"} else if i==1 {f"M{x-r} {y-42}Q{x-10} {y-94} {x+r} {y-45}L{x+r-10} {y+51}Q{x+15} {y+89} {x-r+8} {y+54}Z"} else {f"M{x-r} {y}A{r} {r} 0 1 1 {x+r} {y}A{r} {r} 0 1 1 {x-r} {y}Z"}
+  let edge_stroke=if lit {edge} else {rgb(m.base)}
+  let gx=if i==2 {7} else {19}
+  let gy=if i==2 {16} else {8}
+  let glint=if lit and i>=2 and l.key>0 {f"<ellipse cx='{glintx}' cy='{glinty}' rx='{gx}' ry='{gy}' transform='rotate({l.azimuth+80} {glintx} {glinty})' fill='{rgb(m.sheen)}' opacity='{(0.42*l.key*m.shine).clamp(0,1)}'/>"} else {""}
+  let lower=if lit and l.bounce>0 {f"<path d='M{x-42} {y+55}Q{x+3} {y+78} {x+49} {y+55}' fill='none' stroke='{bounce}' stroke-width='4' opacity='{(l.bounce*0.85).clamp(0,1)}'/>"} else {""}
+  let folds=if lit and i==1 {f"<path d='M{x-60} {y-33}Q{x+6} {y-18} {x+63} {y-31}M{x-60} {y+8}Q{x-9} {y+51} {x+67} {y+11}' fill='none' stroke='{core}' stroke-width='9' opacity='{(l.key*0.55).clamp(0,1)}'/>"} else {""}
+  let shadow=if lit and l.key>0 {f"<ellipse cx='{x-keydir.x*22}' cy='{y+r+8}' rx='59' ry='10' fill='#080c15' opacity='{(l.key*0.56).clamp(0,1)}'/>"} else {""}
+  let label=["SKIN","CLOTH","GLASS","METAL"][i]
+  return f"<g id='sample-{i}'><defs><radialGradient id='shade{i}' cx='{hx}%' cy='{hy}%' r='75%'><stop stop-color='{core}'/><stop offset='.44' stop-color='{mid}'/><stop offset='1' stop-color='{edge}'/></radialGradient></defs>{shadow}<path d='{outline}' fill='{f}' stroke='{edge_stroke}' stroke-width='2'/>{lower}{folds}{glint}<text x='{x}' y='393' fill='#d7cdbd' text-anchor='middle' font-family='DejaVu Sans Mono' font-size='18'>{label}</text></g>"
+}
+fn surface_canvas(a:LightAsk) -> LightOut {
+  let l:SurfaceRig={azimuth:a.azimuth,elevation:a.elevation,key:a.key,fill:a.fill,rim:a.rim,bounce:a.bounce,warmth:0.41}
+  let warm=a.scene=="reliquary"
+  let forms=for i in 0 until 4 { sample_form(i,warm,l,a.lit) }
+  let first=forms.take(2).join("")
+  let last=forms.drop(2).join("")
+  let title=if warm {"RELIQUARY"} else {"TIDE LAB"}
+  let detail=if a.lit {"SHARED KEY / RIM / FILL / BOUNCE"} else {"FLAT ALBEDO CONTROL"}
+  let bg=if warm {"#251d29"} else {"#122331"}
+  let material3=material(3,warm)
+  let near=if a.lit {spot(l,material3,-0.69,-0.23,false)} else {material3.base}
+  let far=if a.lit {spot(l,material3,0.69,-0.23,false)} else {material3.base}
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='444' viewBox='0 0 900 444'><g id='background'><rect width='900' height='444' fill='{bg}'/><path d='M44 103H856M44 357H856M44 411H856' stroke='#988676' opacity='.45'/></g><g id='lead'>{first}</g><g id='support'>{last}</g><g id='lettering'><text x='44' y='72' fill='#f1dfba' font-family='DejaVu Sans Mono' font-size='32' font-weight='bold'>{title}</text><text x='856' y='69' fill='#d5c6ac' text-anchor='end' font-family='DejaVu Sans Mono' font-size='14'>{detail}</text></g></svg>"
+  return {svg:svg,title:title,detail:detail,near:near,far:far}
+}
+workflow surface_canvas(a:LightAsk) -> LightOut {step lighting {let out:LightOut=surface_canvas(a) return out}}
+test "common light direction reverses the colored face" {
+  a=surface_canvas({scene:"tide",azimuth:200,elevation:40,key:0.8,fill:0.21,rim:0.42,bounce:0.29,lit:true})
+  b=surface_canvas({scene:"tide",azimuth:340,elevation:40,key:0.8,fill:0.21,rim:0.42,bounce:0.29,lit:true})
+  expect a.near.r>a.far.r and b.near.r<b.far.r and a.svg!=b.svg
+}

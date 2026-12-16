@@ -1,0 +1,47 @@
+// Rooftop Leap as a clip: 3.2 s at 24 fps. Crouch (anticipation), take-off, a slowed hang at the
+// top of the arc, landing with squash and dust, and a slow camera push. Each frame is one still
+// from rooftop_leap.kos; only time changes between frames.
+import "rooftop_leap.kos"
+import "std/designs_action.kos"
+record ClipAsk { frame:Number fps:Number motion:Bool }
+record ClipTimes { length:Number crouch:Number flight:Number }
+fn clip_times() -> ClipTimes { return {length:3.2,crouch:0.45,flight:1.5} }
+fn clip_arc() -> ActionArc { return {x0:170,y0:378,vx:310,vy:-620,g:760} }
+// Arc time when the figure's feet meet the far roof (feet sit 52 px below the figure origin).
+fn clip_land() -> Number {
+  let a=clip_arc()
+  let c=a.y0-420
+  return ((0-a.vy)+(a.vy*a.vy-2*a.g*c).sqrt())/a.g
+}
+fn clip_ease(u:Number) -> Number { let v=u.clamp(0,1) return v*v*(3-2*v) }
+fn clip_frame(a:ClipAsk) -> LeapArt {
+  let k=clip_times()
+  let arc=clip_arc()
+  let land=clip_land()
+  let c=a.frame/a.fps.max(1)
+  let push=1+0.14*clip_ease(c/k.length)
+  let fly=c-k.crouch
+  let u=(fly/k.flight).clamp(0,1)
+  let ft=land*(u+0.6*(360*u).sin()/6.2832)
+  let since=fly-k.flight
+  let lp=action_at(arc,land)
+  let rest:ActionArc={x0:lp.x,y0:472,vx:0,vy:0,g:0}
+  let start:ActionArc={x0:arc.x0,y0:430,vx:0,vy:0,g:0}
+  let fx=a.motion
+  let crouch:LeapFrame={arc:arc,t:0,on:false,place:action_place(action_at(arc,0),0),squash:1-0.3*(180*c/k.crouch).sin(),dust:"",push:push}
+  let flight:LeapFrame={arc:arc,t:ft.max(0.02),on:fx,place:action_place(action_at(arc,ft.max(0.02)),0.45),squash:1,dust:if fx {action_dust(start,ft,4,"#f2c9b0")} else {""},push:push}
+  let landed:LeapFrame={arc:arc,t:land,on:false,place:action_place(lp,0),squash:if since<0.4 {1-0.3*(180*since/0.4).sin()} else {1},dust:if fx {action_dust(rest,since*0.7,9,"#f2c9b0")} else {""},push:push}
+  return leap_art(if c<k.crouch {crouch} else {if since<0 {flight} else {landed}})
+}
+workflow rooftop_clip(a:ClipAsk) -> LeapArt {step frame {let out:LeapArt=clip_frame(a) return out}}
+
+test "the clip crouches, flies, slows at the top and lands on the far roof" {
+  k=clip_times()
+  land=clip_land()
+  arc=clip_arc()
+  lp=action_at(arc,land)
+  a=clip_frame({frame:5,fps:24,motion:true})
+  b=clip_frame({frame:30,fps:24,motion:true})
+  d=clip_frame({frame:60,fps:24,motion:true})
+  expect (lp.y-420).abs()<0.01 and lp.x>640 and lp.x<900 and not a.svg.contains("speed-lines") and b.svg.contains("speed-lines") and not d.svg.contains("speed-lines") and a.svg!=d.svg
+}

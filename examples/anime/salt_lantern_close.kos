@@ -1,0 +1,85 @@
+// Salt Lantern, close shot. Original drawing paths; no imported frame or artwork.
+import "std/designs_palette.kos"
+import "std/designs_surface.kos"
+import "std/designs_comic.kos"
+record CloseAsk { lamp:Number cleanup:Bool ink_only:Bool computed:Bool azimuth:Number elevation:Number comic:Bool }
+record CloseArt { svg:Text shades:Number }
+fn salt_lantern_close(a:CloseAsk) -> CloseArt {
+ let t=a.lamp.max(0).min(1)
+ let skin=mix("#aa737e","#e6a882",t*0.66)
+ let bright=mix("#ba8796","#ffd0a0",t*0.87)
+ let shade=mix("#634863","#90576a",t*0.47)
+ let deep=mix("#302f4c","#613c54",t*0.56)
+ let ink="#192338"
+ let skin_edge=mix("#3e344e","#6e423d",t*0.68)
+ let light_edge=mix("#92a8b7","#f6b481",t*0.85)
+ let collar=mix("#69465e","#a16a68",t*0.66)
+ let fill=if a.ink_only {"#eee6db"} else {skin}
+ let dark=if a.ink_only {"#eee6db"} else {"#233952"}
+ let line=if a.cleanup {"2.3"} else {"4.1"}
+ let contour=if a.cleanup {"5.6"} else {"4.1"}
+ let outer="M243 527Q187 464 199 345Q210 246 256 159Q303 68 385 55Q473 38 537 104Q589 159 573 247L549 322 557 391Q557 464 490 497L462 545 359 567Z"
+ let head="M291 265Q305 195 371 168Q422 155 470 191L505 236Q516 263 529 284L552 320Q557 335 537 342L529 343 533 373Q525 429 494 459L455 478 428 467Q377 449 348 417L320 372Q284 372 275 345Q263 307 291 265Z"
+ let authored=if not a.ink_only and a.cleanup {f"<g id='cel-shadow' clip-path='url(#head)'><path d='M267 211Q349 139 426 153L471 181 487 209Q460 193 438 200Q400 205 390 244Q378 282 357 308L326 334Q336 373 352 392L374 416 447 466 485 464 482 494 363 484 268 368Z' fill='{shade}'/><path d='M317 318Q319 372 357 397L379 425 350 427 287 387 277 344Z' fill='{deep}'/><path d='M345 318Q352 270 376 236Q375 278 369 307L348 343Z' fill='{deep}' opacity='.67'/><path d='M394 322q17 17 37 19l-11 24 24 43 -4 31 -54 -33 -24 -39 10 -34Z' fill='{shade}' opacity='.34'/><path d='M423 304q23 -16 42 -8l-13 17 -23 10 -15 -7ZM507 274q17 35 35 52l-12 8 -16 -9 -12 -28Z' fill='{bright}'/><path d='M460 356q7 14 10 22l-8 10 -13 1 3 -13Z' fill='{bright}' opacity='.35'/><path d='M480 454l23 -15 13 -21 -8 20 -15 16 -16 10Z' fill='{bright}' opacity='.62'/><path d='M522 335l17 0 -11 11 -14 -3 -33 -12 15 -3Z' fill='{shade}'/><path d='M464 403l23 -4 20 3 -11 15 -28 -3Z' fill='{shade}'/></g>"} else {""}
+ let neck="M366 434l9 84 63 68 66 -48 -30 -113Z"
+ // Computed boundaries: the head and neck are ellipsoids; the key light decides where each terminator falls.
+ let skull=surface_terminator({cx:404,cy:326,rx:136,ry:178,rz:120,tilt:-14},a.azimuth,a.elevation,20)
+ let throat=surface_terminator({cx:438,cy:500,rx:56,ry:104,rz:50,tilt:-24},a.azimuth,a.elevation,12)
+ let computed=not a.ink_only and a.cleanup and (a.computed or a.comic)
+ let comic=computed and a.comic
+ let shade_shapes=if computed {f"<g id='cel-shadow' data-boundary='computed'><path d='{skull.d}' fill='{shade}' clip-path='url(#head)'/><path d='{throat.d}' fill='{deep}' clip-path='url(#neck)'/><g clip-path='url(#head)'><path d='M345 318Q352 270 376 236Q375 278 369 307L348 343Z' fill='{deep}' opacity='.67'/><path d='M522 335l17 0 -11 11 -14 -3 -33 -12 15 -3Z' fill='{shade}'/><path d='M464 403l23 -4 20 3 -11 15 -28 -3Z' fill='{shade}'/></g></g>"} else {authored}
+ // Comic print: computed halftone and hatching on the same forms, offset-print silhouettes, a halftone lamp and splatter.
+ let head_form:SurfaceForm={cx:404,cy:326,rx:136,ry:178,rz:120,tilt:-14}
+ let neck_form:SurfaceForm={cx:438,cy:500,rx:56,ry:104,rz:50,tilt:-24}
+ let dots=if comic {comic_halftone(head_form,a.azimuth,a.elevation,6.5,15,deep,0.62)} else {""}
+ let neck_dots=if comic {comic_halftone(neck_form,a.azimuth,a.elevation,6.5,15,deep,0.62)} else {""}
+ let hatch=if comic {comic_hatch("skull-dark",skull.d,260,140,300,350,4.6,-52,ink,1.05)} else {""}
+ let comic_skin=if comic {f"<g id='comic-tone' opacity='.78'><g clip-path='url(#head)'>{dots}<g opacity='.85'>{hatch}</g></g><g clip-path='url(#neck)'>{neck_dots}</g></g>"} else {""}
+ let silhouette=f"<path d='{outer}'/><path d='{neck}'/><path d='{head}'/>"
+ let comic_under=if comic {comic_offset("print-m",silhouette,6,3,"#ff3d8b",0.85)+comic_offset("print-c",silhouette,-5,-3,"#1ec8e6",0.8)} else {""}
+ let comic_sky=if comic {comic_glow(735,548,190,9,15,"#ffbe6e",t)+comic_splatter(11,20,20,860,330,34,["#ff3d8b","#1ec8e6","#ffe14d"],0.55)} else {""}
+ let neck_clip=if computed {f"<clipPath id='neck'><path d='{neck}'/></clipPath>"} else {""}
+ let finish=if a.ink_only {""} else {f"<path d='M239 344Q255 225 314 147Q361 93 425 95 494 98 540 154Q482 111 424 117 365 119 324 170 271 231 255 347Z' fill='#476679' opacity='.57'/><path d='M222 391Q226 268 273 180Q253 246 248 381L270 481 252 506Z' fill='#172841'/><path d='M542 131Q585 187 562 254L549 290 534 287 543 241Q562 184 542 131Z' fill='{light_edge}' opacity='{(t*0.6).to_fixed(2)}'/><path d='M187 600L261 507 342 493 404 583 367 600Z' fill='#1c2d45'/><path d='M528 506l39 -51 49 32 43 113H517Z' fill='#3f546a'/>"}
+ let fine=if a.cleanup {f"<path d='M402 282Q418 268 442 269L466 276Q437 274 413 286Z' fill='{ink}'/><path d='M498 275q9 -10 22 -8l5 5 -11 2 -13 6Z' fill='{skin_edge}'/><path d='M413 291q24 -15 47 -4-10 12 -29 12Z' fill='#e2c7b1' stroke='{skin_edge}' stroke-width='2.1'/><path d='M505 286q8 -12 18 -9l5 8 -7 5 -13 1Z' fill='#ebc8b7' stroke='{skin_edge}' stroke-width='1.6'/><path d='M414 291q23 -14 44 -6-18 -2 -42 9ZM505 286q9 -12 19 -9l1 3 -12 2Z' fill='{ink}'/><ellipse cx='447' cy='289' rx='6.1' ry='7' fill='#4c3648'/><ellipse cx='521' cy='283.5' rx='3.2' ry='4.6' fill='#4c3648'/><path d='M441 293q6 5 10 -2m67 -5 5 -2' stroke='#c79373' stroke-width='1.4' fill='none'/><circle cx='448' cy='286' r='2' fill='#fff0c7'/><circle cx='522' cy='281' r='1.1' fill='#fff0c7'/><path d='M504 332q13 6 24 5m-61 60q22 -8 41 -2' fill='none' stroke='{skin_edge}' stroke-width='2.4' stroke-linecap='round'/><path d='M481 414q8 1 17 -3' fill='none' stroke='{skin_edge}' stroke-width='1.15'/><path d='M280 332q6 -19 19 -12l15 16m-20 -2 12 14m-13 -80q26 -53 78 -70m-69 64q6 -18 21 -31' fill='none' stroke='{skin_edge}' stroke-width='{line}' stroke-linecap='round'/>"} else {f"<path d='M412 273l48 3m-45 15q23 -13 43 -4m45 -9 23 3m-22 5 21 0m-20 46 22 5m-60 60 41 -2' stroke='{ink}' stroke-width='{line}' fill='none' stroke-linecap='round'/><circle cx='447' cy='291' r='4' fill='{ink}'/>"}
+ let glow=(t*0.76).to_fixed(2)
+ let scene=if a.ink_only {"<rect width='900' height='600' fill='#e6dcce'/>"} else {f"<rect width='900' height='600' fill='url(#night)'/><path d='M0 415L113 329l85 18 77 -35 95 72 133 13 151 -92 103 42 143 -47v300H0Z' fill='#203e55'/><path d='M0 441q95 9 190 -12m392 10q159 -28 318 -8m-68 58 68 -16' fill='none' stroke='#769394' opacity='.27' stroke-width='4'/><ellipse cx='708' cy='454' rx='249' ry='198' fill='url(#glow)' opacity='{glow}'/>"}
+ let lamp_glass=mix("#50384e","#efb173",t)
+ let hair_ink=if a.ink_only {"#ddd1c3"} else {ink}
+ let gold_ink=if a.ink_only {ink} else {light_edge}
+ let collar_ink=if a.ink_only {"#eee6db"} else {collar}
+ let invisible=if a.ink_only {"#e6dcce"} else {"#1b3047"}
+ let lamp=if a.ink_only {""} else {f"<path d='M677 600l10 -97 31 -29 47 11 24 42 -2 73Z' fill='#47384b' stroke='#866151' stroke-width='7'/><path d='M706 501l51 -6 22 45 -7 60h-75l-1 -45Z' fill='{lamp_glass}'/><path d='M727 600V509l-12 -24m47 115 -5 -103m-67 62 94 -18' fill='none' stroke='#5e4647' stroke-width='6'/><path d='M731 583q-17 -16 -7 -36 7 16 12 13 7 -10 10 -16 14 24 -5 41Z' fill='#ffda93' opacity='{t.to_fixed(2)}'/>"}
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'><defs><linearGradient id='night' x2='0%' y2='100%'><stop stop-color='#121c33'/><stop offset='.72' stop-color='#36566b'/><stop offset='1' stop-color='#1b3047'/></linearGradient><radialGradient id='glow'><stop stop-color='#ffb67b' stop-opacity='.75'/><stop offset='.4' stop-color='#ffb67b' stop-opacity='.12'/><stop offset='1' stop-color='#ffb67b' stop-opacity='0'/></radialGradient><clipPath id='head'><path d='{head}'/></clipPath>{neck_clip}</defs>{scene}{comic_sky}</g><g id='lead'>{comic_under}<path d='M140 600Q192 527 247 500L382 455 484 472Q589 480 670 600Z' fill='{dark}' stroke='{ink}' stroke-width='{contour}'/><path d='{outer}' fill='{dark}' stroke='{ink}' stroke-width='{contour}'/>{finish}<path d='{neck}' fill='{fill}' stroke='{skin_edge}' stroke-width='{line}'/><path d='{head}' fill='{fill}' stroke='{skin_edge}' stroke-width='{contour}' stroke-linejoin='round'/>{shade_shapes}{comic_skin}<path d='M286 299q-4 -83 62 -129 68 -45 125 6l27 38 -49 -25 -27 12 -33 -3 -33 34 -33 54 -20 58 -12 -29Z' fill='{hair_ink}' stroke='{ink}' stroke-width='{line}'/>{fine}<ellipse cx='314' cy='373' rx='11' ry='15' fill='none' stroke='{gold_ink}' stroke-width='4'/><path d='M352 479q49 37 90 40l53 -31 37 34 -40 78H348l-23 -75Z' fill='{collar_ink}' stroke='{ink}' stroke-width='{contour}'/><path d='M336 526q48 36 99 42l55 -33 23 -24m-169 30q43 29 85 38' fill='none' stroke='{gold_ink}' stroke-width='{line}' opacity='.67'/></g><g id='support'>{lamp}<path d='M0 600H95' stroke='{invisible}' opacity='0'/></g><g id='lettering'><text x='450' y='585' text-anchor='middle' fill='#b6bfd1' opacity='0' font-family='DejaVu Sans' font-size='16'>Salt Lantern</text></g></svg>"
+ return {svg:svg,shades:if computed {2} else if not a.ink_only and a.cleanup {3} else {0}}
+}
+workflow salt_lantern_close(a:CloseAsk) -> CloseArt {step close {let out:CloseArt=salt_lantern_close(a) return out}}
+
+test "cleanup preserves the shot while separating color and ink" {
+ a=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:false,azimuth:-14,elevation:15,comic:false})
+ b=salt_lantern_close({lamp:0.92,cleanup:false,ink_only:false,computed:false,azimuth:-14,elevation:15,comic:false})
+ c=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:true,computed:false,azimuth:-14,elevation:15,comic:false})
+ d=salt_lantern_close({lamp:0,cleanup:true,ink_only:false,computed:false,azimuth:-14,elevation:15,comic:false})
+ expect a.shades==3 and b.shades==0 and c.shades==0 and a.svg.contains("cel-shadow") and not c.svg.contains("cel-shadow") and a.svg!=d.svg and a.svg.contains("width='900'") and c.svg.contains("width='900'")
+}
+
+test "the computed shadow edge moves with the key while camera, pose and palette stay" {
+ control=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:false,azimuth:-14,elevation:15,comic:false})
+ right=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:true,azimuth:-14,elevation:15,comic:false})
+ left=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:true,azimuth:194,elevation:15,comic:false})
+ a=surface_terminator({cx:404,cy:326,rx:136,ry:178,rz:120,tilt:-14},-14,15,20)
+ b=surface_terminator({cx:404,cy:326,rx:136,ry:178,rz:120,tilt:-14},194,15,20)
+ ta=surface_terminator({cx:438,cy:500,rx:56,ry:104,rz:50,tilt:-24},-14,15,12)
+ tb=surface_terminator({cx:438,cy:500,rx:56,ry:104,rz:50,tilt:-24},194,15,12)
+ same=right.svg.replace(a.d,"HEAD").replace(ta.d,"NECK")==left.svg.replace(b.d,"HEAD").replace(tb.d,"NECK")
+ expect control.shades==3 and right.shades==2 and a.d!=b.d and a.lean<0 and b.lean>0 and right.svg.contains(a.d) and left.svg.contains(b.d) and same
+}
+
+test "comic print tone is computed from the same light and leaves the plain shot alone" {
+ plain=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:true,azimuth:-14,elevation:15,comic:false})
+ right=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:true,azimuth:-14,elevation:15,comic:true})
+ left=salt_lantern_close({lamp:0.92,cleanup:true,ink_only:false,computed:true,azimuth:194,elevation:15,comic:true})
+ f:SurfaceForm={cx:404,cy:326,rx:136,ry:178,rz:120,tilt:-14}
+ a=comic_halftone(f,-14,15,6.5,15,"#4a3550",0.62)
+ b=comic_halftone(f,194,15,6.5,15,"#4a3550",0.62)
+ expect not plain.svg.contains("comic-tone") and right.svg.contains("comic-tone") and right.svg.contains("print-m") and a!=b and right.svg!=left.svg and right.shades==2
+}

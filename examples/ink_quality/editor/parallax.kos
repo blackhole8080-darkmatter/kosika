@@ -1,0 +1,13 @@
+import "std/designs_depth.kos"
+record Plane { id:Text name:Text z:Number locked:Bool }
+record PlanePack { planes:Plane[] focal:Number }
+fn parallax_planes() -> PlanePack {
+  let cam:DepthCamera={width:1,height:1,horizon:0.49,focal:0.39}
+  let terrain=depth_layers(cam)
+  return {focal:11,planes:[{id:"sky",name:"Sky and glow",z:46,locked:false},{id:"distance",name:"Far ridge",z:terrain[0].z,locked:false},{id:"middle",name:"Middle ridge",z:terrain[1].z,locked:false},{id:"near",name:"Near ridge",z:terrain[2].z,locked:false},{id:"support",name:"Supporting cast",z:5.7,locked:false},{id:"lead",name:"Lead subject",z:5,locked:false},{id:"foreground",name:"Foreground reeds",z:terrain[3].z,locked:false},{id:"lettering",name:"Screen title",z:0,locked:true}]}
+}
+workflow parallax() -> PlanePack { step scene { let out:PlanePack=parallax_planes() return out } }
+test "front cards have more parallax while titles stay on the screen" {
+  p=parallax_planes()
+  expect p.focal/p.planes[6].z>5*p.focal/p.planes[1].z and p.planes[7].locked
+}

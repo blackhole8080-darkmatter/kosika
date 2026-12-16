@@ -1,0 +1,56 @@
+// Music for Kosika films and reels: a beat grid, and notes written as a sound that ffmpeg
+// synthesises locally (its aevalsrc source), so the music and the picture come from the same numbers.
+//   mu_beat      the time of beat n at a tempo
+//   mu_on_beat   whether a time lands within tol seconds of a beat
+//   mu_hz        a note name's frequency ("A4" is 440, "C#3", "Bb2")
+//   mu_expr      one note as an ffmpeg expression, by kind:
+//                  pad    a soft chord tone that swells and fades
+//                  pluck  a plucked string, quick decay
+//                  thump  a low drum whose pitch drops as it hits
+//                  knock  a short wooden knock (a footstep on planks)
+//                  hit    a burst of noise (a cut, an impact)
+//                  rise   a tone sweeping up into a moment
+//   mu_graph     every note summed into one ffmpeg filter graph, limited and faded out
+// Every name starts with mu_ or Mu, because all Kosika modules share one namespace.
+export [MuNote, mu_beat, mu_on_beat, mu_hz, mu_expr, mu_graph]
+record MuNote { kind:Text t:Number dur:Number hz:Number gain:Number }
+fn mu_beat(n:Number,bpm:Number) -> Number { return n*60/bpm }
+fn mu_on_beat(t:Number,bpm:Number,tol:Number) -> Bool {
+  let b=t*bpm/60
+  return (b-b.round()).abs()*60/bpm<=tol
+}
+fn mu_hz(name:Text) -> Number {
+  let letter=name.slice(0,1)
+  let base=[0,2,4,5,7,9,11]
+  let idx="CDEFGAB".index_of(letter).or(0)
+  let acc=name.slice(1,2)
+  let shift=if acc=="#" {1} else {if acc=="b" {0-1} else {0}}
+  let oct=if acc=="#" or acc=="b" {name.slice(2,3)} else {name.slice(1,2)}
+  let o="0123456789".index_of(oct).or(4)
+  let midi=12*(o+1)+base[idx]+shift
+  return 440*(2).power((midi-69)/12)
+}
+fn mu_expr(n:MuNote) -> Text {
+  let a=n.t.to_fixed(3)
+  let b=(n.t+n.dur).to_fixed(3)
+  let g=n.gain.to_fixed(3)
+  let f=n.hz.to_fixed(2)
+  let d=n.dur.to_fixed(3)
+  let gate=f"{g}*between(t,{a},{b})"
+  if n.kind=="pad" { return f"{gate}*(1-exp(-3*(t-{a})))*exp(-0.4*(t-{a}))*min(1,({b}-t)*4)*(sin(2*PI*{f}*t)+0.3*sin(4*PI*{f}*t))" }
+  if n.kind=="pluck" { return f"{gate}*exp(-5*(t-{a}))*min(1,({b}-t)*20)*(sin(2*PI*{f}*t)+0.25*sin(6*PI*{f}*t)*exp(-12*(t-{a})))" }
+  if n.kind=="thump" { return f"{gate}*exp(-9*(t-{a}))*sin(2*PI*{f}*(t-{a})*(1+1.5*exp(-25*(t-{a}))))" }
+  if n.kind=="knock" { return f"{gate}*exp(-35*(t-{a}))*(sin(2*PI*{f}*(t-{a}))+0.5*sin(5.4*PI*{f}*(t-{a})))" }
+  if n.kind=="hit" { return f"{gate}*exp(-5*(t-{a}))*(random(1)*2-1)" }
+  return f"{gate}*((t-{a})/{d})*((t-{a})/{d})*sin(2*PI*{f}*(t-{a})*(1+(t-{a})/{d}))"
+}
+fn mu_graph(notes:MuNote[],seconds:Number) -> Text {
+  let terms=for n in notes { mu_expr(n) }
+  let sum=terms.join("+")
+  let st=(seconds-0.6).to_fixed(2)
+  return f"aevalsrc=exprs='{sum}':s=44100:d={seconds},alimiter=limit=0.9,afade=t=out:st={st}:d=0.6,pan=stereo|c0=c0|c1=c0[out]"
+}
+test "notes, beats and the graph" {
+  g=mu_graph([{kind:"pluck",t:1,dur:0.5,hz:440,gain:0.1},{kind:"knock",t:2,dur:0.1,hz:170,gain:0.2}],4)
+  expect (mu_hz("A4")-440).abs()<0.001 and (mu_hz("C4")-261.626).abs()<0.01 and (mu_hz("Bb2")-116.541).abs()<0.01 and mu_on_beat(4.0,90,0.01) and mu_on_beat(4.2,90,0.01)==false and g.contains("aevalsrc=exprs='") and g.contains("between(t,2.000,2.100)")
+}

@@ -1,0 +1,81 @@
+// Backlight for depth scenes: a sun behind the subject, flat cards standing on the ground,
+// their cast shadows, rim light on the edges that face the sun, and haze that grows with distance.
+// Ground is y=ground (camera at y=0, +y down, +z away from the camera). Sun azimuth 0 sits straight
+// down the street (+z), 90 to the right; elevation is above the horizon. Angles in degrees.
+import "designs_depth.kos"
+export [CardPoint, light_mix, light_sun, light_card, light_cast, light_rim, light_haze, light_ground]
+record CardPoint { x:Number h:Number }
+// Colour blend for lit scenes. Exact per channel (designs_palette mix rounds the high hex digit).
+fn light_hex(c:Number) -> Text {
+  let n=c.round().clamp(0,255)
+  let hi=(n/16).floor()
+  let lo=n%16
+  return "0123456789abcdef".slice(hi,hi+1)+"0123456789abcdef".slice(lo,lo+1)
+}
+fn light_digit(t:Text) -> Number { return "0123456789abcdef".index_of(t.lower()).or(0) }
+fn light_channel(h:Text,at:Number) -> Number { return light_digit(h.slice(at,at+1))*16+light_digit(h.slice(at+1,at+2)) }
+fn light_mix(a:Text,b:Text,part:Number) -> Text {
+  let p=part.clamp(0,1)
+  return "#"+(for at in [1,3,5] { light_hex(light_channel(a,at)*(1-p)+light_channel(b,at)*p) }).join("")
+}
+fn light_on(c:DepthCamera,x:Number,y:Number,z:Number) -> Projected { return depth_project(c,{x:x,y:y,z:z}) }
+fn light_poly(ps:Projected[]) -> Text {
+  return "M"+(for p in ps { p.x.to_fixed(1)+" "+p.y.to_fixed(1) }).join(" L")+"Z"
+}
+// Where the sun sits on the picture; off-screen values are fine.
+fn light_sun(c:DepthCamera,azimuth:Number,elevation:Number) -> Projected {
+  let dz=(azimuth.cos()*elevation.cos()).max(0.02)
+  return {x:c.width/2+c.focal*azimuth.sin()*elevation.cos()/dz,y:c.height*c.horizon-c.focal*elevation.sin()/dz,scale:0}
+}
+// A flat upright card (outline in meters: x across, h up) standing on the ground at (gx, gz).
+fn light_card(c:DepthCamera,gx:Number,gz:Number,ground:Number,pts:CardPoint[]) -> Text {
+  return light_poly(for p in pts { light_on(c,gx+p.x,ground-p.h,gz) })
+}
+// Shadow the card throws on the ground: each point slides away from the sun by h / tan(elevation).
+fn light_cast(c:DepthCamera,gx:Number,gz:Number,ground:Number,pts:CardPoint[],azimuth:Number,elevation:Number) -> Text {
+  let run=elevation.cos()/elevation.max(1).sin()
+  return light_poly(for p in pts { light_on(c,gx+p.x-azimuth.sin()*p.h*run,ground,(gz-azimuth.cos()*p.h*run).max(0.3)) })
+}
+// A ground quad from x0..x1 and z0..z1.
+fn light_ground(c:DepthCamera,x0:Number,x1:Number,z0:Number,z1:Number,ground:Number) -> Text {
+  return light_poly([light_on(c,x0,ground,z0),light_on(c,x1,ground,z0),light_on(c,x1,ground,z1),light_on(c,x0,ground,z1)])
+}
+// Rim light: every outline edge whose outward normal faces the sun on the picture gets a stroke,
+// wider as it faces the sun more squarely. Strokes are clipped inside the card, so the rim stays crisp.
+fn light_rim(id:Text,c:DepthCamera,gx:Number,gz:Number,ground:Number,pts:CardPoint[],azimuth:Number,elevation:Number,ink:Text,width:Number) -> Text {
+  let ps=for p in pts { light_on(c,gx+p.x,ground-p.h,gz) }
+  let n=ps.length()
+  let area=(for i in 0 until n { ps[i].x*ps[(i+1)%n].y-ps[(i+1)%n].x*ps[i].y }).sum()
+  let turn=if area<0 {-1} else {1}
+  let sun=light_sun(c,azimuth,elevation)
+  let marks=for i in 0 until n {
+    let a=ps[i]
+    let b=ps[(i+1)%n]
+    let ex=b.x-a.x
+    let ey=b.y-a.y
+    let len=(ex*ex+ey*ey).sqrt().max(0.001)
+    let mx=(a.x+b.x)/2
+    let my=(a.y+b.y)/2
+    let sx=sun.x-mx
+    let sy=sun.y-my
+    let sl=(sx*sx+sy*sy).sqrt().max(0.001)
+    let face=((turn*ey/len)*(sx/sl)+(0-turn*ex/len)*(sy/sl)).clamp(0,1)
+    if face<0.08 {""} else {f"<path d='M{a.x.to_fixed(1)} {a.y.to_fixed(1)}L{b.x.to_fixed(1)} {b.y.to_fixed(1)}' stroke-width='{(width*(0.35+0.65*face)).to_fixed(1)}' opacity='{(0.35+0.65*face).to_fixed(2)}'/>"}
+  }
+  let outline=light_poly(ps)
+  let strokes=marks.join("")
+  return f"<clipPath id='{id}'><path d='{outline}'/></clipPath><g clip-path='url(#{id})' stroke='{ink}' stroke-linecap='round' fill='none'>{strokes}</g>"
+}
+// Share of haze at depth z: 0 at near, approaching strength far away.
+fn light_haze(z:Number,near:Number,span:Number,strength:Number) -> Number {
+  return ((1-(0-(z-near).max(0)/span.max(0.1)).exp())*strength).clamp(0,1)
+}
+test "cast shadows slide away from the sun and rims face it" {
+  c:DepthCamera={width:900,height:600,horizon:0.42,focal:520}
+  kid=[{x:-0.2,h:0},{x:-0.2,h:1},{x:0.2,h:1},{x:0.2,h:0}]
+  behind=light_cast(c,0,6,1.2,kid,0,20)
+  right=light_cast(c,0,6,1.2,kid,40,20)
+  high=light_cast(c,0,6,1.2,kid,0,70)
+  rim=light_rim("r",c,0,6,1.2,kid,0,20,"#fff",4)
+  expect behind!=right and behind!=high and light_sun(c,0,20).y<c.height*c.horizon and light_sun(c,40,20).x>450 and rim.contains("<path d='M") and light_haze(30,2,12,0.8)>light_haze(8,2,12,0.8) and light_haze(1,2,12,0.8)==0 and light_mix("#1b1418","#ffffff",0)=="#1b1418" and light_mix("#f8dca2","#000000",0)=="#f8dca2" and light_mix("#000000","#ffffff",0.5)=="#808080"
+}

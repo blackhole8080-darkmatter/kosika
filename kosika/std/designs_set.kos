@@ -1,0 +1,432 @@
+// A shared scene model for still life and staging: things with a position, a shape and a place on
+// the ground, one sun and one camera. Everything the picture shows is read from that one record:
+//   silhouettes   each thing's outline, projected by the camera (perspective)
+//   form shadow   where the sun's light turns away on each thing (the terminator)
+//   cast shadows  each thing's shadow on the ground, projected along the sun, and its shadow on
+//                 another thing that stands behind it from the sun (onto a proxy plane through that
+//                 thing's centre: an approximation, not a ray-traced shadow)
+//   contact       a soft dark footprint where each thing meets the ground
+//   reflections   metal picks up the colour of its nearest neighbour, and the room facing it
+//   overlap       things are painted far to near (painter's order by camera depth)
+// Change the sun, move one thing or swap the camera, and all of it follows. No ray tracing: shapes
+// are ellipsoids and cylinders, and shading is cel bands, not light transport.
+// World: x right, y up, z away from the default camera. Sun azimuth 0 = light from +x, 90 = from
+// behind the scene (+z), 270 = from the camera's side. Trig in degrees.
+export [SetV, SetP, SetCam, SetSun, SetThing, SetLook, SetScene, SetOut, SetBall, set_sun, set_orbit, set_project, set_frame, set_balls, set_ground_shadow, set_ball_shadow_side, set_render, set_mix]
+record SetV { x:Number y:Number z:Number }
+record SetP { x:Number y:Number k:Number }
+record SetCam { x:Number y:Number z:Number tx:Number ty:Number tz:Number focal:Number cx:Number cy:Number }
+record SetSun { azimuth:Number elevation:Number }
+// kind: "ball" (an ellipsoid r wide, h tall), "pear" (two balls), "can" (closed cylinder) or "cup"
+// (open cylinder). lift raises it off the ground (0 = standing on it). tone is the lit colour,
+// shade the shadow colour, hi the highlight. metal: reflective rules instead of matte ones.
+record SetThing { name:Text kind:Text x:Number z:Number r:Number h:Number lift:Number tone:Text shade:Text hi:Text metal:Bool }
+record SetLook { wall:Text floor:Text shadow:Text ink:Text wallz:Number }
+record SetScene { cam:SetCam sun:SetSun things:SetThing[] look:SetLook width:Number height:Number }
+// background: wall, floor, cast shadows and contact; lead: the things; report: one line per thing
+// with its screen bounds, and a FRAME line for any thing that leaves the picture.
+record SetOut { background:Text lead:Text report:Text[] }
+record SetBall { cx:Number cy:Number cz:Number a:Number b:Number }
+record SetFrame { r:SetV u:SetV f:SetV }
+record SetEll { ox:Number oy:Number ax:Number ay:Number bx:Number by:Number }
+record SetCap { d:Text pts:SetP[] }
+record SetDepth { i:Number depth:Number }
+
+// colour mixing (std designs_palette rounds the high hex digit, so it is redone here)
+fn set_dig(ch:Text) -> Number { return "0123456789abcdef".index_of(ch.lower()).or(0) }
+fn set_ch(hex:Text,at:Number) -> Number { return set_dig(hex.slice(at,at+1))*16+set_dig(hex.slice(at+1,at+2)) }
+fn set_hex(c:Number) -> Text {
+  let n=c.round().clamp(0,255)
+  let hi=(n/16).floor()
+  let lo=n-hi*16
+  return "0123456789abcdef".slice(hi,hi+1)+"0123456789abcdef".slice(lo,lo+1)
+}
+fn set_mix(a:Text,b:Text,part:Number) -> Text {
+  let t=part.clamp(0,1)
+  return "#"+set_hex(set_ch(a,1)*(1-t)+set_ch(b,1)*t)+set_hex(set_ch(a,3)*(1-t)+set_ch(b,3)*t)+set_hex(set_ch(a,5)*(1-t)+set_ch(b,5)*t)
+}
+
+fn set_dot(a:SetV,b:SetV) -> Number { return a.x*b.x+a.y*b.y+a.z*b.z }
+fn set_sub(a:SetV,b:SetV) -> SetV { return {x:a.x-b.x,y:a.y-b.y,z:a.z-b.z} }
+fn set_scale(a:SetV,k:Number) -> SetV { return {x:a.x*k,y:a.y*k,z:a.z*k} }
+fn set_cross(a:SetV,b:SetV) -> SetV { return {x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x} }
+fn set_unit(a:SetV) -> SetV {
+  let n=set_dot(a,a).sqrt().max(0.0000001)
+  return {x:a.x/n,y:a.y/n,z:a.z/n}
+}
+// The direction toward the sun. Elevation is kept between 6 and 85 degrees so shadows stay finite.
+fn set_sun(s:SetSun) -> SetV {
+  let el=s.elevation.max(6).min(85)
+  return {x:el.cos()*s.azimuth.cos(),y:el.sin(),z:el.cos()*s.azimuth.sin()}
+}
+// A camera circling a target: yaw 0 looks along +z, pitch looks down.
+fn set_orbit(tx:Number,ty:Number,tz:Number,yaw:Number,pitch:Number,dist:Number,focal:Number,cx:Number,cy:Number) -> SetCam {
+  return {x:tx-dist*pitch.cos()*yaw.sin(),y:ty+dist*pitch.sin(),z:tz-dist*pitch.cos()*yaw.cos(),tx:tx,ty:ty,tz:tz,focal:focal,cx:cx,cy:cy}
+}
+fn set_frame(c:SetCam) -> SetFrame {
+  let f=set_unit({x:c.tx-c.x,y:c.ty-c.y,z:c.tz-c.z})
+  let up:SetV={x:0,y:1,z:0}
+  let r=set_unit(set_cross(up,f))
+  return {r:r,u:set_cross(f,r),f:f}
+}
+fn set_project(c:SetCam,fr:SetFrame,p:SetV) -> SetP {
+  let rel:SetV={x:p.x-c.x,y:p.y-c.y,z:p.z-c.z}
+  let zc=set_dot(rel,fr.f).max(0.01)
+  let x=c.cx+c.focal*set_dot(rel,fr.r)/zc
+  let y=c.cy-c.focal*set_dot(rel,fr.u)/zc
+  return {x:x,y:y,k:x+y*0.0001}
+}
+fn set_xy(p:SetP) -> Text { return p.x.to_fixed(1)+" "+p.y.to_fixed(1) }
+fn set_turn(a:SetP,b:SetP,c:SetP) -> Number { return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x) }
+// Convex hull (monotone chain); the shadow of a convex thing on a plane is the hull of its points.
+fn set_hull(pts:SetP[]) -> SetP[] {
+  let s=pts.sort_by("k")
+  var lower:SetP[]=[]
+  for p in s {
+    var going=true
+    while going {
+      if lower.length()<2 {going=false} else if set_turn(lower[lower.length()-2],lower[lower.length()-1],p)<=0 {lower=lower.slice(0,lower.length()-1)} else {going=false}
+    }
+    lower=lower.append(p)
+  }
+  var upper:SetP[]=[]
+  for p in s.reverse() {
+    var going=true
+    while going {
+      if upper.length()<2 {going=false} else if set_turn(upper[upper.length()-2],upper[upper.length()-1],p)<=0 {upper=upper.slice(0,upper.length()-1)} else {going=false}
+    }
+    upper=upper.append(p)
+  }
+  return lower.slice(0,lower.length()-1).concat(upper.slice(0,upper.length()-1))
+}
+fn set_poly(pts:SetP[]) -> Text {
+  let j=for p in pts { set_xy(p) }
+  return if pts.length()<3 {""} else {"M"+j.join(" L")+"Z"}
+}
+fn set_path(d:Text,fill:Text,op:Number) -> Text { return if d=="" {""} else {f"<path d='{d}' fill='{fill}' fill-rule='evenodd' opacity='{op.to_fixed(2)}'/>"} }
+
+// A thing's solid parts. A pear is a body and a smaller, leaning neck.
+fn set_balls(t:SetThing) -> SetBall[] {
+  let body:SetBall={cx:t.x,cy:t.lift+t.h*0.5,cz:t.z,a:t.r,b:t.h*0.5}
+  let pbody:SetBall={cx:t.x,cy:t.lift+t.r*0.82,cz:t.z,a:t.r,b:t.r*0.82}
+  let neck:SetBall={cx:t.x-t.r*0.12,cy:t.lift+t.r*1.62,cz:t.z,a:t.r*0.56,b:t.r*0.72}
+  let none:SetBall[]=[]
+  return if t.kind=="ball" {[body]} else if t.kind=="pear" {[pbody,neck]} else {none}
+}
+fn set_ball_pts(b:SetBall) -> SetV[] {
+  var out:SetV[]=[]
+  for i in 0 until 9 {
+    let la=(0-90)+180*i/8
+    for j in 0 until 16 {
+      let lo=22.5*j
+      let p:SetV={x:b.cx+b.a*la.cos()*lo.cos(),y:b.cy+b.b*la.sin(),z:b.cz+b.a*la.cos()*lo.sin()}
+      out=out.append(p)
+    }
+  }
+  return out
+}
+fn set_ring(t:SetThing,y:Number,rr:Number,n:Number) -> SetV[] {
+  let pts:SetV[]=for i in 0 until n { {x:t.x+rr*(360*i/n).cos(),y:y,z:t.z+rr*(360*i/n).sin()} }
+  return pts
+}
+fn set_solid_pts(t:SetThing) -> SetV[] {
+  var out:SetV[]=[]
+  for b in set_balls(t) { out=out.concat(set_ball_pts(b)) }
+  return if t.kind=="can" or t.kind=="cup" {set_ring(t,t.lift,t.r,24).concat(set_ring(t,t.lift+t.h,t.r,24))} else {out}
+}
+// The thing's shadow on the ground (y=0): every point slides down the sun's ray.
+fn set_ground_shadow(t:SetThing,l:SetV) -> SetV[] {
+  let pts:SetV[]=for p in set_solid_pts(t) { {x:p.x-l.x*p.y/l.y,y:0,z:p.z-l.z*p.y/l.y} }
+  return pts
+}
+fn set_center(t:SetThing) -> SetV { return {x:t.x,y:t.lift+t.h*0.5,z:t.z} }
+
+// An ellipsoid seen by the camera: q = q0 + P1 u + P2 v for a point (u,v,w) of the unit sphere in a
+// frame whose third axis faces the camera (weak perspective at the ball's centre).
+record SetBallView { e:SetEll e1:SetV e2:SetV w:SetV a:Number b:Number }
+fn set_ball_view(c:SetCam,fr:SetFrame,b:SetBall) -> SetBallView {
+  let ctr:SetV={x:b.cx,y:b.cy,z:b.cz}
+  let rel=set_sub(ctr,{x:c.x,y:c.y,z:c.z})
+  let zc=set_dot(rel,fr.f).max(0.01)
+  let xc=set_dot(rel,fr.r)
+  let yc=set_dot(rel,fr.u)
+  let jx=set_scale(set_sub(fr.r,set_scale(fr.f,xc/zc)),c.focal/zc)
+  let jy=set_scale(set_sub(fr.u,set_scale(fr.f,yc/zc)),(0-c.focal)/zc)
+  let v=set_unit(set_scale(rel,0-1))
+  let w=set_unit({x:v.x/b.a,y:v.y/b.b,z:v.z/b.a})
+  let up:SetV={x:0,y:1,z:0}
+  let e1=set_unit(set_cross(w,up))
+  let e2=set_cross(w,e1)
+  let q0=set_project(c,fr,ctr)
+  let s1:SetV={x:e1.x*b.a,y:e1.y*b.b,z:e1.z*b.a}
+  let s2:SetV={x:e2.x*b.a,y:e2.y*b.b,z:e2.z*b.a}
+  return {e:{ox:q0.x,oy:q0.y,ax:set_dot(jx,s1),ay:set_dot(jy,s1),bx:set_dot(jx,s2),by:set_dot(jy,s2)},e1:e1,e2:e2,w:w,a:b.a,b:b.b}
+}
+fn set_ep(e:SetEll,u:Number,v:Number) -> SetP {
+  let x=e.ox+e.ax*u+e.bx*v
+  let y=e.oy+e.ay*u+e.by*v
+  return {x:x,y:y,k:x+y*0.0001}
+}
+fn set_ring2(e:SetEll,n:Number) -> SetP[] {
+  let pts:SetP[]=for i in 0 until n { set_ep(e,(360*i/n).cos(),(360*i/n).sin()) }
+  return pts
+}
+fn set_rim(e:SetEll,x0:Number,y0:Number,x1:Number,y1:Number,k:Number) -> SetP[] {
+  let pts:SetP[]=for i in 1 until k {
+    let t=i/k
+    let x=x0+(x1-x0)*t
+    let y=y0+(y1-y0)*t
+    let len=(x*x+y*y).sqrt().max(0.000001)
+    set_ep(e,x/len,y/len)
+  }
+  return pts
+}
+// The visible part of the ball whose surface faces world direction d by at least c (exact at c=0).
+fn set_cap(bv:SetBallView,d:SetV,c:Number,steps:Number) -> SetCap {
+  let ms=set_unit({x:d.x/bv.a,y:d.y/bv.b,z:d.z/bv.a})
+  let m:SetV={x:set_dot(ms,bv.e1),y:set_dot(ms,bv.e2),z:set_dot(ms,bv.w)}
+  let e=bv.e
+  let side=(m.x*m.x+m.y*m.y).sqrt()
+  let flat=side<0.0001
+  let ux=if flat {1} else {(0-m.y)/side}
+  let uy=if flat {0} else {m.x/side}
+  let wx=if flat {1} else {m.x/side}
+  let wy=if flat {0} else {m.y/side}
+  let vx=0-m.z*uy
+  let vy=m.z*ux
+  let vz=m.x*uy-m.y*ux
+  let r=(1-c*c).max(0).sqrt()
+  let n=steps.max(8).floor()
+  let seen=for i in 0 until n { if c*m.z+r*(360*i/n).sin()*vz>=0 {1} else {0} }
+  let shown=seen.sum()
+  let rimok=side>=c
+  let starts=for i in 0 until n { if seen[i]==1 and seen[(i+n-1)%n]==0 {i} else {0-1} }
+  let i0=starts.max().or(0)
+  let run:SetP[]=for k in 0 until shown {
+    let t=360*((i0+k)%n)/n
+    set_ep(e,c*m.x+r*(t.cos()*ux+t.sin()*vx),c*m.y+r*(t.cos()*uy+t.sin()*vy))
+  }
+  let ta=360*i0/n
+  let tb=360*((i0+shown-1)%n)/n
+  let ax=c*m.x+r*(ta.cos()*ux+ta.sin()*vx)
+  let ay=c*m.y+r*(ta.cos()*uy+ta.sin()*vy)
+  let bx=c*m.x+r*(tb.cos()*ux+tb.sin()*vx)
+  let by=c*m.y+r*(tb.cos()*uy+tb.sin()*vy)
+  let rimw:SetP[]=[set_ep(e,wx,wy)]
+  let partial=run.concat(set_rim(e,bx,by,wx,wy,8)).concat(rimw).concat(set_rim(e,wx,wy,ax,ay,8))
+  let whole=set_ring2(e,48)
+  let none:SetP[]=[]
+  let dwhole=set_poly(whole)
+  let dhole=set_poly(run)
+  let dd=if c>=1 {""} else if c<=0-1 {dwhole} else if shown==n {if rimok {dwhole+dhole} else {dhole}} else if shown==0 {if rimok {dwhole} else {""}} else {set_poly(partial)}
+  let pts=if c>=1 {none} else if c<=0-1 {whole} else if shown==n {if rimok {whole} else {run}} else if shown==0 {if rimok {whole} else {none}} else {partial}
+  return {d:dd,pts:pts}
+}
+fn set_mean(pts:SetP[]) -> SetP {
+  let n=pts.length().max(1)
+  var sx=0
+  var sy=0
+  for p in pts {
+    sx=sx+p.x
+    sy=sy+p.y
+  }
+  return {x:sx/n,y:sy/n,k:0}
+}
+// Which way the ball's form shadow sits on screen, from its centre: for checks.
+fn set_ball_shadow_side(s:SetScene,t:SetThing) -> SetP {
+  let fr=set_frame(s.cam)
+  let b=set_balls(t)[0]
+  let bv=set_ball_view(s.cam,fr,b)
+  let l=set_sun(s.sun)
+  let m=set_mean(set_cap(bv,set_scale(l,0-1),0,48).pts)
+  return {x:m.x-bv.e.ox,y:m.y-bv.e.oy,k:0}
+}
+fn set_nearest(s:SetScene,t:SetThing) -> SetThing {
+  var best=t
+  var bd=1000000
+  for o in s.things {
+    let d=(o.x-t.x)*(o.x-t.x)+(o.z-t.z)*(o.z-t.z)
+    if o.name!=t.name and d<bd {
+      bd=d
+      best=o
+    }
+  }
+  return best
+}
+fn set_ball_paint(s:SetScene,fr:SetFrame,t:SetThing,b:SetBall,l:SetV) -> Text {
+  let bv=set_ball_view(s.cam,fr,b)
+  let ctr:SetV={x:b.cx,y:b.cy,z:b.cz}
+  let v=set_unit(set_sub({x:s.cam.x,y:s.cam.y,z:s.cam.z},ctr))
+  let h=set_unit({x:l.x+v.x,y:l.y+v.y,z:l.z+v.z})
+  let down:SetV={x:0,y:0-1,z:0}
+  let up:SetV={x:0,y:1,z:0}
+  let full=set_poly(set_ring2(bv.e,48))
+  let shadow=set_cap(bv,set_scale(l,0-1),if t.metal {0.15} else {0.02},48).d
+  let bounce=set_cap(bv,down,0.55,40).d
+  let nb=set_nearest(s,t)
+  let toward=set_unit({x:nb.x-t.x,y:0,z:nb.z-t.z})
+  let room=set_cap(bv,up,0.05,40).d
+  let mirror=if t.metal and nb.name!=t.name {set_path(set_cap(bv,toward,0.5,40).d,nb.tone,0.5)} else {""}
+  let env=if t.metal {set_path(room,set_mix(s.look.wall,t.tone,0.35),0.85)} else {""}
+  let hi=if t.metal {set_path(set_cap(bv,h,0.955,40).d,set_mix(t.hi,t.tone,0.3),0.8)+set_path(set_cap(bv,h,0.99,40).d,t.hi,1)} else {set_path(set_cap(bv,h,0.86,40).d,t.hi,0.28)+set_path(set_cap(bv,h,0.95,40).d,t.hi,0.3)}
+  return f"<path d='{full}' fill='{t.tone}'/>{env}{mirror}{set_path(shadow,t.shade,0.92)}{set_path(bounce,s.look.floor,0.22)}{hi}"
+}
+fn set_outline(s:SetScene,fr:SetFrame,t:SetThing) -> SetP[] {
+  let pts:SetP[]=for p in set_solid_pts(t) { set_project(s.cam,fr,p) }
+  var out:SetP[]=[]
+  for b in set_balls(t) { out=out.concat(set_ring2(set_ball_view(s.cam,fr,b).e,48)) }
+  return if t.kind=="can" or t.kind=="cup" {set_hull(pts)} else {out}
+}
+// One side band of a cylinder: the run of angles where keep is 1, bottom edge then top edge back.
+fn set_band(s:SetScene,fr:SetFrame,t:SetThing,keep:Number[],y0:Number,y1:Number) -> Text {
+  let n=keep.length()
+  let shown=keep.sum()
+  let starts=for i in 0 until n { if keep[i]==1 and keep[(i+n-1)%n]==0 {i} else {0-1} }
+  let i0=starts.max().or(0)
+  let bot:SetP[]=for k in 0 until shown {
+    let a=360*((i0+k)%n)/n
+    set_project(s.cam,fr,{x:t.x+t.r*a.cos(),y:y0,z:t.z+t.r*a.sin()})
+  }
+  let top:SetP[]=for k in 0 until shown {
+    let a=360*((i0+shown-1-k)%n)/n
+    set_project(s.cam,fr,{x:t.x+t.r*a.cos(),y:y1,z:t.z+t.r*a.sin()})
+  }
+  return if shown==0 {""} else {set_poly(bot.concat(top))}
+}
+fn set_can_paint(s:SetScene,fr:SetFrame,t:SetThing,l:SetV) -> Text {
+  let n=72
+  let ctr=set_center(t)
+  let vv=set_sub({x:s.cam.x,y:s.cam.y,z:s.cam.z},ctr)
+  let vh=set_unit({x:vv.x,y:0,z:vv.z})
+  let lh=set_unit({x:l.x,y:0,z:l.z})
+  let v=set_unit(vv)
+  let hh=set_unit({x:l.x+v.x,y:0,z:l.z+v.z})
+  let nb=set_nearest(s,t)
+  let toward=set_unit({x:nb.x-t.x,y:0,z:nb.z-t.z})
+  let y0=t.lift
+  let y1=t.lift+t.h
+  let shadow=for i in 0 until n { if (360*i/n).cos()*vh.x+(360*i/n).sin()*vh.z>0.01 and (360*i/n).cos()*lh.x+(360*i/n).sin()*lh.z<(if t.metal {0.15} else {0.0}) {1} else {0} }
+  let spec=for i in 0 until n { if (360*i/n).cos()*vh.x+(360*i/n).sin()*vh.z>0 and (360*i/n).cos()*hh.x+(360*i/n).sin()*hh.z>=(if t.metal {0.985} else {0.93}) {1} else {0} }
+  let face=for i in 0 until n { if (360*i/n).cos()*vh.x+(360*i/n).sin()*vh.z>=0.6 {1} else {0} }
+  let mir=for i in 0 until n { if (360*i/n).cos()*vh.x+(360*i/n).sin()*vh.z>0.05 and (360*i/n).cos()*toward.x+(360*i/n).sin()*toward.z>=0.6 {1} else {0} }
+  let body=set_poly(set_outline(s,fr,t))
+  let env=if t.metal {set_path(set_band(s,fr,t,face,y0,y1),set_mix(s.look.wall,t.tone,0.4),0.8)} else {""}
+  let mirror=if t.metal and nb.name!=t.name {set_path(set_band(s,fr,t,mir,y0+t.h*0.06,y1-t.h*0.06),nb.tone,0.5)} else {""}
+  let topring:SetP[]=for i in 0 until 48 { set_project(s.cam,fr,{x:t.x+t.r*(7.5*i).cos(),y:y1,z:t.z+t.r*(7.5*i).sin()}) }
+  let inner:SetP[]=for i in 0 until 48 { set_project(s.cam,fr,{x:t.x+t.r*0.88*(7.5*i).cos(),y:y1-t.h*0.01,z:t.z+t.r*0.88*(7.5*i).sin()}) }
+  let toplit=set_mix(t.tone,t.hi,(l.y*0.6).clamp(0,0.6))
+  let seetop=s.cam.y>y1
+  let top=if not seetop {""} else if t.kind=="cup" {set_path(set_poly(topring),toplit,1)+set_path(set_poly(inner),set_mix(t.shade,"#000000",0.45),1)} else {set_path(set_poly(topring),toplit,1)}
+  let hi=set_path(set_band(s,fr,t,spec,y0+t.h*0.04,y1-t.h*0.04),t.hi,if t.metal {0.95} else {0.3})
+  return f"<path d='{body}' fill='{t.tone}'/>{env}{mirror}{set_path(set_band(s,fr,t,shadow,y0,y1),t.shade,0.92)}{hi}{top}"
+}
+// A caster's shadow on a receiver that stands behind it from the sun: the caster's points slide
+// along the sun's rays onto the upright plane through the receiver's centre that faces the sun.
+fn set_shadow_on(s:SetScene,fr:SetFrame,a:SetThing,b:SetThing,l:SetV) -> Text {
+  let nh=set_unit({x:l.x,y:0,z:l.z})
+  let cb=set_center(b)
+  let ca=set_center(a)
+  let ahead=(ca.x-cb.x)*nh.x+(ca.z-cb.z)*nh.z
+  let ln=l.x*nh.x+l.z*nh.z
+  let pts:SetP[]=for p in set_solid_pts(a) {
+    let k=((p.x-cb.x)*nh.x+(p.z-cb.z)*nh.z)/ln.max(0.05)
+    set_project(s.cam,fr,{x:p.x-l.x*k,y:(p.y-l.y*k).max(0),z:p.z-l.z*k})
+  }
+  return if a.name==b.name or ahead<=0.05 or ln<0.05 {""} else {set_path(set_poly(set_hull(pts)),s.look.shadow,0.5)}
+}
+fn set_render(s:SetScene) -> SetOut {
+  let fr=set_frame(s.cam)
+  let l=set_sun(s.sun)
+  let w=s.width
+  let hgt=s.height
+  let wl=set_project(s.cam,fr,{x:0-60,y:0,z:s.look.wallz})
+  let wr=set_project(s.cam,fr,{x:60,y:0,z:s.look.wallz})
+  let wall=f"<rect width='{w}' height='{hgt}' fill='{s.look.floor}'/><path d='M0 0H{w}V{wr.y.to_fixed(1)}L{wr.x.to_fixed(1)} {wr.y.to_fixed(1)}L{wl.x.to_fixed(1)} {wl.y.to_fixed(1)}L0 {wl.y.to_fixed(1)}Z' fill='{s.look.wall}'/>"
+  let ground=for t in s.things {
+    let g:SetP[]=for p in set_ground_shadow(t,l) { set_project(s.cam,fr,p) }
+    set_path(set_poly(set_hull(g)),s.look.shadow,1)
+  }
+  let contact=for t in s.things {
+    let ring:SetP[]=for i in 0 until 32 { set_project(s.cam,fr,{x:t.x+t.r*0.92*(11.25*i).cos(),y:0,z:t.z+t.r*0.92*(11.25*i).sin()}) }
+    if t.lift>0.02 {""} else {set_path(set_poly(ring),s.look.shadow,0.9)}
+  }
+  let gj=ground.join("")
+  let cj=contact.join("")
+  let order:SetDepth[]=for i in 0 until s.things.length() {
+    let c=set_center(s.things[i])
+    {i:i,depth:0-set_dot(set_sub(c,{x:s.cam.x,y:s.cam.y,z:s.cam.z}),fr.f)}
+  }
+  let drawn=for o in order.sort_by("depth") {
+    let t=s.things[o.i]
+    let outline=set_outline(s,fr,t)
+    let parts=for b in set_balls(t) { set_ball_paint(s,fr,t,b,l) }
+    let pj=parts.join("")
+    let paint=if t.kind=="can" or t.kind=="cup" {set_can_paint(s,fr,t,l)} else {pj}
+    let clips=for b in set_balls(t) { f"<path d='{set_poly(set_ring2(set_ball_view(s.cam,fr,b).e,48))}'/>" }
+    let clipd=if t.kind=="can" or t.kind=="cup" {f"<path d='{set_poly(outline)}'/>"} else {clips.join("")}
+    let onme=for a in s.things { set_shadow_on(s,fr,a,t,l) }
+    let oj=onme.join("")
+    // the outline is stroked under the fills, so a pear's two parts read as one silhouette
+    let edges=for b in set_balls(t) { f"<path d='{set_poly(set_ring2(set_ball_view(s.cam,fr,b).e,48))}' fill='none' stroke='{s.look.ink}' stroke-width='3' opacity='.6'/>" }
+    let edge=if t.kind=="can" or t.kind=="cup" {f"<path d='{set_poly(outline)}' fill='none' stroke='{s.look.ink}' stroke-width='3' opacity='.6'/>"} else {edges.join("")}
+    let st0=set_project(s.cam,fr,{x:t.x-t.r*0.14,y:t.lift+t.r*2.28,z:t.z})
+    let st1=set_project(s.cam,fr,{x:t.x-t.r*0.02,y:t.lift+t.r*2.7,z:t.z})
+    let stem=if t.kind=="pear" {f"<path d='M{set_xy(st0)} Q{(st0.x-3).to_fixed(1)} {((st0.y+st1.y)/2).to_fixed(1)} {set_xy(st1)}' fill='none' stroke='{s.look.ink}' stroke-width='4' stroke-linecap='round'/><path d='M{set_xy(st0)} Q{(st0.x-3).to_fixed(1)} {((st0.y+st1.y)/2).to_fixed(1)} {set_xy(st1)}' fill='none' stroke='{t.shade}' stroke-width='2' stroke-linecap='round'/>"} else {""}
+    f"<g id='set-{t.name}'><clipPath id='clip-{t.name}'>{clipd}</clipPath>{edge}{paint}<g clip-path='url(#clip-{t.name})'>{oj}</g>{stem}</g>"
+  }
+  let report=for t in s.things {
+    let o=set_outline(s,fr,t)
+    let xs=for p in o { p.x }
+    let ys=for p in o { p.y }
+    let x0=xs.min().or(0)
+    let x1=xs.max().or(0)
+    let y0=ys.min().or(0)
+    let y1=ys.max().or(0)
+    let out=x0<0 or y0<0 or x1>w or y1>hgt
+    let flag=if out {"FRAME "} else {""}
+    f"{flag}{t.name} {x0.to_fixed(0)} {y0.to_fixed(0)} {x1.to_fixed(0)} {y1.to_fixed(0)}"
+  }
+  let blur=f"<filter id='set-soft' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='5'/></filter>"
+  return {background:f"<defs>{blur}</defs>{wall}<g id='cast-shadows' opacity='.42'>{gj}</g><g id='contact' filter='url(#set-soft)' opacity='.75'>{cj}</g>",lead:drawn.join(""),report:report}
+}
+fn set_mean_x(pts:SetV[]) -> Number {
+  let xs=for p in pts { p.x }
+  return xs.sum()/pts.length().max(1)
+}
+fn set_test_scene(az:Number,x:Number,yaw:Number) -> SetScene {
+  let ball:SetThing={name:"ball",kind:"ball",x:x,z:0,r:1,h:2,lift:0,tone:"#c08040",shade:"#603020",hi:"#fff0d0",metal:false}
+  let can:SetThing={name:"can",kind:"can",x:2.5,z:1.5,r:0.8,h:2.4,lift:0,tone:"#a0a0a0",shade:"#404040",hi:"#ffffff",metal:true}
+  let look:SetLook={wall:"#303040",floor:"#504040",shadow:"#100810",ink:"#101010",wallz:6}
+  return {cam:set_orbit(1,1,0.5,yaw,15,9,700,450,330),sun:{azimuth:az,elevation:35},things:[ball,can],look:look,width:900,height:660}
+}
+test "the cast shadow falls away from the sun and follows a moved thing" {
+  l0=set_sun({azimuth:0,elevation:35})
+  l1=set_sun({azimuth:180,elevation:35})
+  ball:SetThing={name:"b",kind:"ball",x:0,z:0,r:1,h:2,lift:0,tone:"#808080",shade:"#404040",hi:"#ffffff",metal:false}
+  moved:SetThing={name:"b",kind:"ball",x:3,z:0,r:1,h:2,lift:0,tone:"#808080",shade:"#404040",hi:"#ffffff",metal:false}
+  a=set_ground_shadow(ball,l0)
+  b=set_ground_shadow(ball,l1)
+  c=set_ground_shadow(moved,l0)
+  ax=set_mean_x(a)
+  bx=set_mean_x(b)
+  cx=set_mean_x(c)
+  expect ax<0-0.5 and bx>0.5 and (cx-ax-3).abs()<0.0001
+}
+test "the form shadow sits on the side away from the sun, from either camera" {
+  s0=set_test_scene(0,0,0)
+  s1=set_test_scene(180,0,0)
+  s2=set_test_scene(0,0,35)
+  a=set_ball_shadow_side(s0,s0.things[0])
+  b=set_ball_shadow_side(s1,s1.things[0])
+  c=set_ball_shadow_side(s2,s2.things[0])
+  expect a.x<0-5 and b.x>5 and c.x<0-5
+}
+test "one scene record renders from two cameras and reports its frame" {
+  s0=set_test_scene(200,0,0)
+  s1=set_test_scene(200,0,35)
+  r0=set_render(s0)
+  r1=set_render(s1)
+  far=set_test_scene(200,40,0)
+  rf=set_render(far)
+  expect r0.lead!=r1.lead and r0.background!=r1.background and r0.report.length()==2 and not r0.report[0].starts_with("FRAME") and rf.report[0].starts_with("FRAME") and r0.lead.contains("clip-ball")
+}

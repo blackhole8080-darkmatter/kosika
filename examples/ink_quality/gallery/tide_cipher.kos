@@ -1,0 +1,61 @@
+// Tide Cipher: original abstract print series. The drawing is computed in Kosika.
+import "std/designs_palette.kos"
+record CipherAsk { seed:Number study:Text }
+record CipherArt { svg:Text curves:Number }
+fn cipher_noise(seed:Number,i:Number,v:Number) -> Number {return ((seed.abs().floor()*37+i*i*17+i*(31+v*83)+v*59)%1009)/1009}
+fn cipher_curve(phase:Number,u:Number,side:Number,second:Bool) -> Text {
+ let pts=for k in 0 until 129 {
+  let t=k/128*360
+  let offset=side*(9+(2*t+phase).sin()*7)
+  let x=465+(287+u*125+offset)*(t+phase).cos()+73*(2*t+94).sin()+u*22*(3*t).cos()
+  let y=535+(275+u*133+offset)*(2*t+75+phase).sin()*0.86+74*(t+69).sin()+u*30*(3*t+85).sin()
+  let bx=465+(219+u*115+offset)*(t+phase).cos()+115*(3*t+43).sin()
+  let by=535+(308+u*118+offset)*(t+50).sin()+99*(2*t+phase).cos()
+  let px=if second {bx} else {x}
+  let py=if second {by} else {y}
+  f"{px.to_fixed(2)} {py.to_fixed(2)}"
+ }
+ return "M"+pts.join("L")+"Z"
+}
+fn tide_cipher(a:CipherAsk) -> CipherArt {
+ let second=a.study=="ember"
+ let paper=if second {"#251326"} else {"#121c29"}
+ let shade=if second {"#50263f"} else {"#20384a"}
+ let cold=if second {"#b67ca5"} else {"#91d8c1"}
+ let warm=if second {"#f4ad63"} else {"#f0b878"}
+ let pale=if second {"#ffe0bf"} else {"#caeee5"}
+ let phase=21+cipher_noise(a.seed,4,11)*39
+ let strands=for i in 0 until 78 {
+  let u=i/77*2-1
+  let path=cipher_curve(phase,u,0,second)
+  let ca=mix(cold,warm,(i/77).power(1.8))
+  let stroke=if i%12==0 {pale} else {ca}
+  let alpha=if i%12==0 {0.78} else {0.14+cipher_noise(a.seed,i,2)*0.35}
+  let w=if i%12==0 {1.35} else {0.5+cipher_noise(a.seed,i,11)*1.15}
+  f"<path d='{path}' stroke='{stroke}' stroke-width='{w.to_fixed(2)}' opacity='{alpha.to_fixed(2)}'/>"
+ }
+ let dust=for i in 0 until 850 {
+  let x=25+890*cipher_noise(a.seed,i,4)
+  let y=22+996*cipher_noise(a.seed,i,7)
+  let r=0.2+cipher_noise(a.seed,i,16)*1.15
+  let c=if i%5==0 {warm} else {pale}
+  f"<circle cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' r='{r.to_fixed(2)}' fill='{c}' opacity='{(0.04+cipher_noise(a.seed,i,3)*0.19).to_fixed(2)}'/>"
+ }
+ let rings=for i in 0 until 6 {
+  let r=63+i*17
+  let alpha=0.26-i*0.031
+  f"<circle cx='465' cy='533' r='{r}' fill='none' stroke='{warm}' stroke-width='.8' opacity='{alpha.to_fixed(2)}'/>"
+ }
+ let contour=cipher_curve(phase,0.77,1,second)
+ let title=if second {"Ember Cipher"} else {"Tide Cipher"}
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='940' height='1040' viewBox='0 0 940 1040'><g id='background'><defs><radialGradient id='paper'><stop stop-color='{shade}'/><stop offset='1' stop-color='{paper}'/></radialGradient></defs><rect width='940' height='1040' fill='url(#paper)'/><rect x='35' y='35' width='870' height='970' rx='3' fill='none' stroke='{pale}' opacity='.13'/><g id='seed-dust'>"+dust.join("")+f"</g></g><g id='lead' fill='none' stroke-linejoin='round'><g id='contours'>"+strands.join("")+f"</g><path d='{contour}' stroke='{warm}' stroke-width='4' opacity='.47'/></g><g id='support'>"+rings.join("")+f"<path d='M441 533h48m-24 -24v48M48 72h48m-24 -24v48M844 966h48m-24 -24v48' stroke='{pale}' opacity='.43'/><circle cx='465' cy='533' r='3' fill='{warm}'/></g><g id='lettering'><text x='470' y='964' text-anchor='middle' fill='{pale}' opacity='0' font-family='DejaVu Sans' font-size='16'>{title}</text></g></svg>"
+ return {svg:svg,curves:79}
+}
+workflow tide_cipher(a:CipherAsk) -> CipherArt {step draw {let out:CipherArt=tide_cipher(a) return out}}
+
+test "seed and independent curve family change the print" {
+ a=tide_cipher({seed:22,study:"tide"})
+ b=tide_cipher({seed:29,study:"tide"})
+ c=tide_cipher({seed:22,study:"ember"})
+ expect a.curves==79 and a.svg==tide_cipher({seed:22,study:"tide"}).svg and a.svg!=b.svg and a.svg!=c.svg and c.svg.contains("Ember Cipher")
+}

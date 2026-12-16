@@ -526,7 +526,30 @@ func concrete(typeName, receiverType string) string {
 
 // pyJSONString is Python's json.dumps of a text: every character outside
 // ASCII written as \uXXXX, as the reference writes a failed expectation.
+// writeJSONString writes text as Python's json.dumps does, into out.
+func writeJSONString(out *strings.Builder, text string) {
+	for i := 0; i < len(text); i++ {
+		if c := text[i]; c < 0x20 || c > 0x7e || c == '"' || c == '\\' {
+			out.WriteString(pyJSONString(text))
+			return
+		}
+	}
+	out.WriteByte('"')
+	out.WriteString(text)
+	out.WriteByte('"')
+}
+
 func pyJSONString(text string) string {
+	plain := true
+	for i := 0; i < len(text); i++ {
+		if c := text[i]; c < 0x20 || c > 0x7e || c == '"' || c == '\\' {
+			plain = false
+			break
+		}
+	}
+	if plain { // most keys and texts: nothing to escape
+		return `"` + text + `"`
+	}
 	var out strings.Builder
 	out.WriteByte('"')
 	for _, r := range text {

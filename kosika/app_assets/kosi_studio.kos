@@ -34,7 +34,10 @@ fn ks_parts() -> StudioPart[] {
     {view: "tools", name: "Tools", words: ["tools", "mcp"]},
     {view: "skills", name: "Skills", words: ["skills"]},
     {view: "runs", name: "Runs", words: ["runs", "run history", "traces"]},
-    {view: "home", name: "Studio home", words: ["studio home", "dashboard", "today"]}
+    {view: "home", name: "Studio home", words: ["studio home", "dashboard", "today"]},
+    {view: "memory", name: "Memory", words: ["your memory", "what do you remember", "kosi memory"]},
+    {view: "scores", name: "Scores", words: ["scores", "scoreboard", "scorecard", "benchmarks"]},
+    {view: "briefing", name: "Briefing", words: ["briefing", "what needs me", "what needs my attention", "anything for me", "brief me"]}
   ]
 }
 

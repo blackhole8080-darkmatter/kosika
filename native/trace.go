@@ -8,6 +8,7 @@ package main
 // calls made in its body are its return's events.
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -127,15 +128,27 @@ func (m *Machine) functionEvents(decl *FuncDecl, arguments, captured map[string]
 
 // writeTrace writes a run's events, keys in order, one a line.
 func writeTrace(path string, events []Value) error {
-	var lines []string
-	for _, item := range events {
-		lines = append(lines, pyJSON(item, true))
-	}
 	if dir := filepath.Dir(path); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)
 	}
 	temporary := path + ".kosika-trace"
-	if err := os.WriteFile(temporary, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+	file, err := os.Create(temporary)
+	if err != nil {
+		return err
+	}
+	// Each event goes straight to the file: a long run's trace can be tens
+	// of megabytes, and joining it into one string first held it in memory
+	// three times over.
+	out := bufio.NewWriterSize(file, 1<<16)
+	for _, item := range events {
+		out.WriteString(pyJSON(item, true))
+		out.WriteByte('\n')
+	}
+	if err := out.Flush(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
 		return err
 	}
 	return os.Rename(temporary, path)

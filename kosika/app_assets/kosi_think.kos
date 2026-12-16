@@ -1,0 +1,73 @@
+// Kosi thinks when the word rules cannot tell.
+//
+// Kosi's plan (examples/front_door/front_door.kos) picks a tool by words and
+// by the Brain's lessons. When neither gives a sign, it used to fall back to
+// Research. Now Studio asks a free model here first: which of the connected
+// tools fits this ask, and why, in one line. Code checks the pick: it must be
+// one of the tools Kosi has, or it is not used. The model never decides
+// anything the check cannot see.
+//
+// Studio runs it with its model router (free cloud models first, then the
+// ones on this computer) bound to kosi_picker.
+
+record KosiThinkAsk { text: Text tools: Text[] }
+
+record KosiPickBrief { task: Text ask: Text tools: Text }
+record KosiPicked { tool: Text why: Text }
+
+// ok: the pick passed the check; why says what the model gave and, when it
+// failed, why it was not used.
+record KosiPick { tool: Text why: Text ok: Bool }
+
+model kosi_picker {
+  input: KosiPickBrief
+  output: KosiPicked
+  parameters: {
+    max_output_tokens: 160
+  }
+}
+
+fn kt_task() -> Text {
+  return "You choose which tool should handle a request. Answer with JSON: {\"tool\": one tool name exactly as listed, \"why\": one short sentence}. Choose only from the listed tools."
+}
+
+fn kt_brief(a: KosiThinkAsk) -> KosiPickBrief {
+  return {task: kt_task(), ask: kt_clip(a.text, 400), tools: a.tools.join(", ")}
+}
+
+// slice is strict about length, so a clip for text that may be short
+fn kt_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.slice(0, n) } else { t } }
+
+fn kt_none() -> KosiPicked { return {tool: "", why: "no model answered"} }
+
+// The check: the tool must be one Kosi has, matched without case.
+fn kt_check(said: KosiPicked, tools: Text[]) -> KosiPick {
+  let want = said.tool.trim().lower()
+  for t in tools {
+    if t.lower() == want {
+      return {tool: t, why: kt_clip(said.why.trim(), 200), ok: true}
+    }
+  }
+  if said.tool.trim() == "" { return {tool: "", why: said.why, ok: false} }
+  return {tool: "", why: "the model named " + kt_clip(said.tool.trim(), 40) + ", which Kosi does not have", ok: false}
+}
+
+workflow kosi_pick(a: KosiThinkAsk) -> KosiPick {
+  said = use_model kosi_picker(task: kt_task(), ask: kt_clip(a.text, 400), tools: a.tools.join(", ")) retry 1 otherwise kt_none()
+  out  = kt_check(said, a.tools)
+}
+
+test "a listed tool passes, whatever its case" {
+  expect kt_check({tool: " designs", why: "a picture"}, ["Designs", "Research"]).tool == "Designs"
+}
+test "a tool Kosi does not have is refused" {
+  expect kt_check({tool: "Photoshop", why: "x"}, ["Designs", "Research"]).ok == false
+}
+test "no answer is not a pick" {
+  expect kt_check(kt_none(), ["Designs"]).ok == false
+}
+fn kt_t_brief() -> Bool {
+  let b = kt_brief({text: "x".repeat(900), tools: ["Designs", "Code helper"]})
+  return b.tools == "Designs, Code helper" and b.ask.length() == 400
+}
+test "the brief lists every tool and cuts a long ask" { expect kt_t_brief() }

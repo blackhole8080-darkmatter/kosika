@@ -1,7 +1,10 @@
 // Export a Kosika Software scene to an MP4, frame by frame.
 //
 //   kosika-native run examples/software/first_short.kos --json > scene.json
-//   node software/export.mjs scene.json kiran.mp4 [width] [height]
+//   node software/export.mjs scene.json kiran.mp4 [width] [height] [look]
+//
+// look draws the same animation in another look: clay for the grey pass, or
+// chalkboard, comic or painted for a styled pass.
 //
 // Needs Node, Playwright (with its Chromium) and ffmpeg. Every frame is drawn
 // by software/player.html at an exact time, so the video has no dropped or
@@ -14,11 +17,12 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [sceneFile, outFile = 'shot.mp4', w = '1280', h = '720'] = process.argv.slice(2);
-if (!sceneFile) { console.error('usage: node software/export.mjs scene.json out.mp4 [width] [height]'); process.exit(2); }
+const [sceneFile, outFile = 'shot.mp4', w = '1280', h = '720', look = ''] = process.argv.slice(2);
+if (!sceneFile) { console.error('usage: node software/export.mjs scene.json out.mp4 [width] [height] [look]'); process.exit(2); }
 const here = dirname(fileURLToPath(import.meta.url));
 const data = JSON.parse(readFileSync(sceneFile, 'utf8'));
 const scene = data.scene || data;
+if (look) { scene.styled = scene.look; scene.look = look; }
 if ((data.problems || []).length) console.warn('Kosika found problems:', data.problems.join('; '));
 const page = readFileSync(join(here, 'player.html'), 'utf8')
   .replace('<script id="scene" type="application/json"></script>', `<script id="scene" type="application/json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);

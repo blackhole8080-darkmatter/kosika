@@ -1,4 +1,4 @@
-package main
+package kosi
 
 // Kosi's body, as Kosika computes it.
 //
@@ -200,22 +200,7 @@ func bodyFromEngine(engine, orb, keepDir string) (*body, error) {
 			return &b, nil
 		}
 	}
-	in, err := os.CreateTemp("", "kosi-in-*.json")
-	if err != nil {
-		return nil, err
-	}
-	defer os.Remove(in.Name())
-	_, _ = in.WriteString(`{"o":{"n":4}}`)
-	_ = in.Close()
-	cmd := exec.Command(engine, "run", orb, "--workflow", "kosi_model", "--input", in.Name(), "--max-function-calls", "1000000")
-	hideWindow(cmd)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("Kosika's engine stopped: %s", lastBit(out.String()))
-	}
-	b, err := parseEngineOutput(out.Bytes())
+	b, err := parseEngineLine(engine, orb, "kosi_model")
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +212,44 @@ func bodyFromEngine(engine, orb, keepDir string) (*body, error) {
 		_ = os.WriteFile(kept, data, 0o644)
 	}
 	return b, nil
+}
+
+// runEngine runs one workflow of a Kosika file with the Go engine and gives
+// back the record it printed, as JSON.
+func runEngine(engine, file, workflow, input string) (string, error) {
+	in, err := os.CreateTemp("", "kosi-in-*.json")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(in.Name())
+	_, _ = in.WriteString(input)
+	_ = in.Close()
+	cmd := exec.Command(engine, "run", file, "--workflow", workflow, "--input", in.Name(), "--max-function-calls", "1000000")
+	hideWindow(cmd)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("Kosika's engine stopped: %s", lastBit(out.String()))
+	}
+	for _, line := range strings.Split(out.String(), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "{") {
+			return pyToJSON(line), nil
+		}
+	}
+	return "", fmt.Errorf("Kosika printed nothing to read: %s", lastBit(out.String()))
+}
+
+func parseEngineLine(engine, file, workflow string) (*body, error) {
+	line, err := runEngine(engine, file, workflow, `{"o":{"n":4}}`)
+	if err != nil {
+		return nil, err
+	}
+	var b body
+	if err := json.Unmarshal([]byte(line), &b); err != nil {
+		return nil, fmt.Errorf("could not read Kosika's answer: %v", err)
+	}
+	return &b, nil
 }
 
 // findEngine looks for kosika-native where an install or a checkout keeps it.
@@ -241,8 +264,16 @@ func findEngine(told string) string {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	for _, dir := range nearDirs() {
-		for _, p := range []string{filepath.Join(dir, "engine", name), filepath.Join(dir, name), filepath.Join(dir, "native", name)} {
+	dirs := nearDirs()
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		dirs = append(dirs, filepath.Join(local, "Programs", "Kosika Studio")) // the installed Studio
+	}
+	for _, dir := range dirs {
+		for _, p := range []string{
+			filepath.Join(dir, "engine", name), filepath.Join(dir, name), filepath.Join(dir, "native", name),
+			// a checkout where desktop\build.py staged the engine
+			filepath.Join(dir, "desktop", "build", "stage", "engine", name), filepath.Join(dir, "build", "stage", "engine", name),
+		} {
 			if st, err := os.Stat(p); err == nil && !st.IsDir() {
 				return p
 			}

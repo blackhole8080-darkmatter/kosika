@@ -1,0 +1,21 @@
+// Perspective helpers for scene canvases. Camera looks down +z.
+export [DepthCamera,DepthPoint,Projected,DepthLayer,depth_project,depth_layers]
+record DepthCamera { width:Number height:Number horizon:Number focal:Number }
+record DepthPoint { x:Number y:Number z:Number }
+record Projected { x:Number y:Number scale:Number }
+record DepthLayer { z:Number y:Number mist:Number parallax:Number }
+fn depth_project(c:DepthCamera,p:DepthPoint) -> Projected {
+  let k=c.focal/p.z.max(0.05)
+  return {x:c.width/2+p.x*k,y:c.height*c.horizon+p.y*k,scale:k}
+}
+fn depth_layers(c:DepthCamera) -> DepthLayer[] {
+  let seq=[17,10,6,3]
+  return for z in seq {
+    let p=depth_project(c,{x:1,y:3.1,z:z})
+    {z:z,y:p.y,mist:(z/20).clamp(0,1),parallax:(p.x-c.width/2)}
+  }
+}
+test "near planes project lower and move farther than distant ones" {
+  a=depth_layers({width:720,height:960,horizon:0.43,focal:340})
+  expect a[0].y<a[1].y and a[1].y<a[2].y and a[0].mist>a[1].mist and a[0].parallax<a[1].parallax and a[3].parallax>a[2].parallax
+}

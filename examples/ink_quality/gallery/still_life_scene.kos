@@ -1,0 +1,40 @@
+// Pears and Brass, rebuilt on one scene record (std/designs_set.kos). Authored: what the things
+// are, where they stand, their colours, the camera presets and the sun. Computed from that record:
+// every silhouette, form shadow, ground shadow, contact shadow, shadow on a neighbour, metal
+// reflection and the overlap order. The hand-placed original stays in pears_and_brass.kos as
+// the control. "stones" is a second, different scene through the same rules.
+import "std/designs_set.kos"
+export [StillSceneAsk, StillSceneArt, still_life_scene]
+record StillSceneAsk { scene:Text azimuth:Number elevation:Number move:Number camera:Text }
+record StillSceneArt { svg:Text report:Text[] }
+fn still_things(a:StillSceneAsk) -> SetThing[] {
+  let back:SetThing={name:"amber-pear",kind:"pear",x:0.95,z:1.35,r:0.58,h:1.9,lift:0,tone:"#c98a3a",shade:"#6b3d22",hi:"#ffe2a6",metal:false}
+  let front:SetThing={name:"green-pear",kind:"pear",x:0.0-0.45+a.move,z:0.15,r:0.72,h:2.3,lift:0,tone:"#a8a144",shade:"#4f4a26",hi:"#f4efb4",metal:false}
+  let cup:SetThing={name:"brass-cup",kind:"cup",x:2.15,z:1.75,r:0.78,h:1.95,lift:0,tone:"#a8783c",shade:"#3e2a18",hi:"#fff1c8",metal:true}
+  let fig:SetThing={name:"fig",kind:"ball",x:1.35,z:0.05,r:0.38,h:0.62,lift:0,tone:"#5b3550",shade:"#2a1828",hi:"#e9c0d8",metal:false}
+  let s1:SetThing={name:"slate",kind:"ball",x:0.0-0.6+a.move,z:0.4,r:1.05,h:0.62,lift:0,tone:"#6f7a80",shade:"#2c3236",hi:"#dfe8ee",metal:false}
+  let s2:SetThing={name:"river-stone",kind:"ball",x:0.85,z:1.5,r:0.7,h:0.95,lift:0,tone:"#a89a86",shade:"#4a4036",hi:"#fff4e2",metal:false}
+  let jar:SetThing={name:"clay-jar",kind:"can",x:2.4,z:2.1,r:0.62,h:2.6,lift:0,tone:"#b5643e",shade:"#55261a",hi:"#ffd2b0",metal:false}
+  let orb:SetThing={name:"steel-orb",kind:"ball",x:1.55,z:0.2,r:0.5,h:1.0,lift:0,tone:"#8d98a4",shade:"#2a3038",hi:"#ffffff",metal:true}
+  return if a.scene=="stones" {[s1,s2,jar,orb]} else {[back,front,cup,fig]}
+}
+fn still_life_scene(a:StillSceneAsk) -> StillSceneArt {
+  let stones=a.scene=="stones"
+  let look:SetLook=if stones {{wall:"#2b3138",floor:"#4b4a43",shadow:"#0f1214",ink:"#14181c",wallz:5}} else {{wall:"#272330",floor:"#3d3236",shadow:"#0c080e",ink:"#1a1218",wallz:5}}
+  let cam=if a.camera=="high" {set_orbit(1.0,0.8,1.0,38,32,8.2,1050,480,400)} else {set_orbit(1.0,1.0,1.0,0,9,8.6,1150,480,410)}
+  let s:SetScene={cam:cam,sun:{azimuth:a.azimuth,elevation:a.elevation},things:still_things(a),look:look,width:960,height:720}
+  let r=set_render(s)
+  let title=if stones {"STONES, JAR AND STEEL"} else {"PEARS AND BRASS · SCENE"}
+  let note=f"{title} · SUN {a.azimuth.to_fixed(0)}° / {a.elevation.to_fixed(0)}° · {a.camera.upper()} CAMERA"
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='720' viewBox='0 0 960 720'><g id='background'>{r.background}</g><g id='lead'>{r.lead}</g><g id='support'><rect width='960' height='720' fill='none'/></g><g id='lettering'><text x='24' y='38' font-family='DejaVu Sans' font-size='15' letter-spacing='2' fill='#d8ccc0'>{note}</text></g></svg>"
+  return {svg:svg,report:r.report}
+}
+workflow still_life_scene(a:StillSceneAsk) -> StillSceneArt {step draw {let out:StillSceneArt=still_life_scene(a) return out}}
+test "one field moves the sun, the pear or the camera, and the whole picture follows" {
+  a=still_life_scene({scene:"still",azimuth:205,elevation:35,move:0,camera:"front"})
+  b=still_life_scene({scene:"still",azimuth:330,elevation:35,move:0,camera:"front"})
+  c=still_life_scene({scene:"still",azimuth:205,elevation:35,move:0.9,camera:"front"})
+  d=still_life_scene({scene:"still",azimuth:205,elevation:35,move:0,camera:"high"})
+  e=still_life_scene({scene:"stones",azimuth:205,elevation:35,move:0,camera:"front"})
+  expect a.svg!=b.svg and a.svg!=c.svg and a.svg!=d.svg and a.report[2]==c.report[2] and a.report[1]!=c.report[1] and e.svg.contains("set-clay-jar") and a.report.length()==4
+}

@@ -1,0 +1,41 @@
+// Figure study: the old straight limb against the shaped limb (std fig_limb_m), and the four hand
+// poses (std fig_hand) at three angles. Everything is computed from the same few numbers.
+import "std/designs_figure.kos"
+export [FigStudyAsk, FigStudyArt, figure_study]
+record FigStudyAsk { scale:Number }
+record FigStudyArt { svg:Text }
+fn figure_study(a:FigStudyAsk) -> FigStudyArt {
+  let h=60*a.scale
+  let ink="#2a1f24"
+  let skin="#e0a982"
+  let deep="#a8664a"
+  let cloth="#9c5a5a"
+  let dark="#6e3c44"
+  let pairs=for i in 0 until 2 {
+    let x=110+i*170
+    let arm=if i==0 {fig_limb_m(x,120,x+30,120+1.35*h,0.21*h,0.15*h,cloth,dark,ink,1,2,0,0.4,0)+fig_limb_m(x+30,120+1.35*h,x+20,120+2.55*h,0.15*h,0.11*h,cloth,dark,ink,1,2,0,0.22,0)} else {fig_limb_m(x,120,x+30,120+1.35*h,0.21*h,0.15*h,cloth,dark,ink,1,2,0.5,0.4,0-1)+fig_limb_m(x+30,120+1.35*h,x+20,120+2.55*h,0.15*h,0.11*h,cloth,dark,ink,1,2,0.45,0.22,0)}
+    let leg=if i==0 {fig_limb_m(x+500,120,x+500,120+1.75*h,0.2*h,0.13*h,"#2a2230","#1a141f",ink,1,2,0,0.3,1)} else {fig_limb_m(x+500,120,x+500,120+1.75*h,0.2*h,0.13*h,"#2a2230","#1a141f",ink,1,2,0.6,0.28,1)}
+    arm+leg
+  }
+  let pj=pairs.join("")
+  let poses=["relaxed","fist","point","open"]
+  let angs=[90,45,0]
+  let hands=for r in 0 until 3 {
+    let ang=angs[r]
+    let row=for c in 0 until 4 {
+      let cx=1040+c*150
+      let cy=110+r*150
+      fig_hand(cx,cy,ang.cos(),ang.sin(),h*1.6,poses[c],skin,deep,ink,2)
+    }
+    row.join("")
+  }
+  let hj=hands.join("")
+  let labels="<g font-family='DejaVu Sans' font-size='18' fill='#1b2230'><text x='60' y='50'>arm: straight / shaped</text><text x='560' y='50'>shin: straight / calf</text><text x='1000' y='50'>relaxed · fist · point · open</text></g>"
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='560' viewBox='0 0 1600 560'><rect width='1600' height='560' fill='#f3efe8'/>{labels}{pj}{hj}</svg>"
+  return {svg:svg}
+}
+workflow figure_study(a:FigStudyAsk) -> FigStudyArt {step draw {let out:FigStudyArt=figure_study(a) return out}}
+test "the study draws both limb styles and every hand pose" {
+  s=figure_study({scale:1})
+  expect s.svg.contains("relaxed") and s.svg.length()>2000
+}

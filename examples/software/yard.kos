@@ -1,0 +1,109 @@
+// Kosika Software: "The yard wakes up", the first shot where the set itself moves.
+//
+// Built and animated in the grey pass, the way a 3D layout artist blocks a shot: a door swings
+// open on its hinge, a ball rolls down a ramp and across the yard to Kiran, and a platform rises and
+// turns, while Kiran turns his head to follow each one. Every move is a keyed track on a set
+// piece (std sw_move: slide, lift, turn, swing, roll), so it opens in the editor like the figure:
+// pick a piece, scrub to a moment, and turn its Move dials to key it. Kosika checks the moves
+// (no piece sinks into the floor, only a ball rolls, only a block swings) and that no moving
+// piece ever comes between the camera and Kiran.
+//
+//   kosika-native run examples/software/yard.kos --json > yard.json
+
+import "std/software.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+// The ramp, seen side on: it rises 0.8 m over 2.4 m toward +x, from x = 1.8 to x = 4.2. The ball
+// (radius 0.18) starts near its top, rolls down speeding up, then slows to a stop beside Kiran.
+fn yard_ball_x(t: Number) -> Number {
+  if t <= 2.6 { return 4.1 }
+  if t <= 4.0 {
+    let u = (t - 2.6) / 1.4
+    return 4.1 - 2.3 * u * u
+  }
+  let u = ((t - 4.0) / 1.6).min(1)
+  return 1.8 - 1.1 * (1 - (1 - u) * (1 - u))
+}
+fn yard_ramp_top(x: Number) -> Number { return if x <= 1.8 { 0 } else { 0.8 * (x - 1.8) / 2.4 } }
+// on the slope the ball's centre sits a touch higher than on the flat (0.18 / cos of the slope)
+fn yard_ball_lift(x: Number) -> Number { return if x > 1.8 { yard_ramp_top(x) + 0.01 } else { 0 } }
+// how far the ball has rolled, along the slope and then the floor
+fn yard_ball_path(x: Number) -> Number {
+  let slope = (0.8 * 0.8 + 2.4 * 2.4).sqrt() / 2.4
+  return if x >= 1.8 { (4.1 - x) * slope } else { 2.3 * slope + (1.8 - x) }
+}
+// The ball's tracks, keyed ten times a second: it slides along x, rides the slope with lift, and
+// rolls exactly as far as it travels (turned -90 so it rolls toward -x).
+fn yard_ball_moves(n: Number) -> SwTrack[] {
+  let times = for i in 0 until 31 { 2.6 + i * 0.1 }
+  let xs = for t in times { yard_ball_x(t) }
+  let x = for i in 0 until 31 { sw_key(times[i], xs[i] - 4.1) }
+  let lift = for i in 0 until 31 { sw_key(times[i], yard_ball_lift(xs[i])) }
+  let roll = for i in 0 until 31 { sw_key(times[i], yard_ball_path(xs[i]) / 0.18 * 57.29578) }
+  return [sw_move(n, "x", x), sw_move(n, "lift", [sw_key(0, yard_ball_lift(4.1))].concat(lift)), sw_move(n, "roll", roll), sw_move(n, "turn", [sw_key(0, 0 - 90)])]
+}
+fn yard_ease(t0: Number, t1: Number, v0: Number, v1: Number) -> SwKey[] {
+  return for i in 0 until 9 { sw_key(t0 + (t1 - t0) * i / 8, v0 + (v1 - v0) * sw_smooth(i / 8)) }
+}
+
+fn yard() -> SwScene {
+  let T = 10
+  let look = [sw_track("head", "y", [sw_key(0, 0), sw_key(0.4, 0), sw_key(0.9, 0 - 38), sw_key(2.3, 0 - 38), sw_key(2.9, 40), sw_key(4.2, 30), sw_key(5.6, 18), sw_key(6.2, 40), sw_key(9.4, 40)])]
+  let tracks = sw_stop(0, T).concat(look).concat(sw_look_up(6.2, 8.2, 22))
+  let set: SwProp[] = [
+    sw_block(-3.3, -1.0, 2.0, 2.4, 0.2, 0, 0, T),
+    sw_block(-1.8, -1.0, 1.0, 2.1, 0.08, 0, 0, T),
+    sw_block(-0.8, -1.0, 1.0, 2.4, 0.2, 0, 0, T),
+    sw_ramp(3.0, -0.6, 1.0, 0.8, 2.4, 0 - 90, 0, T),
+    sw_ball(4.1, -0.6, 0.18, 0, T),
+    sw_block(4.0, -2.8, 1.4, 0.2, 1.4, 0, 0, T),
+    sw_pillar(4.9, -3.4, 0.12, 2.2, 0, T)
+  ]
+  let moves = [sw_move(2, "swing", yard_ease(0.5, 1.9, 0, 0 - 100))]
+    .concat(yard_ball_moves(5))
+    .concat([sw_move(6, "lift", yard_ease(6.0, 8.2, 0, 1.6)), sw_move(6, "turn", yard_ease(6.0, 8.2, 0, 90))])
+  let camera = [sw_camera(0, [2.4, 2.6, 7.0], [0.5, 0.9, -0.8], 50), sw_camera(T, [1.4, 2.3, 6.2], [0.6, 1.0, -0.8], 50)]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, -1.5], size: 14, t0: 0, t1: T},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: T},
+    {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: T},
+    {kind: "scarf", at: [0, 1.52, -0.07], size: 1, t0: 0, t1: T}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0.5, what: "the door swings open"},
+    {t: 2.6, what: "the ball rolls down the ramp"},
+    {t: 6.0, what: "the platform rises and turns"}
+  ]
+  return sw_with_look(sw_scene("The yard wakes up", T, sw_figure(), tracks.concat(moves), camera, props.concat(set), beats), "comic")
+}
+
+fn shot() -> Shot {
+  let s = yard()
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "the set moves on keyed tracks Kosika can check, with no problems" {
+  s = yard()
+  expect sw_problems(s).concat(sw_frame_problems(s)) == []
+  expect sw_set_moves(s, 2) and sw_set_moves(s, 5) and sw_set_moves(s, 6) and not sw_set_moves(s, 1)
+}
+
+test "the ball rests on the ramp, rolls without sliding, and stops on the floor" {
+  s = yard()
+  set = sw_set_pieces(s)
+  top = sw_set_moved(s, 5, set[4], 1.0)
+  mid = sw_set_moved(s, 5, set[4], 3.3)
+  end = sw_set_moved(s, 5, set[4], 9.0)
+  expect (top.lift - 0.777).abs() < 0.01 and top.cx == 4.1
+  expect (mid.lift - yard_ramp_top(mid.cx)).abs() < 0.02
+  expect end.lift == 0 and (end.cx - 0.7).abs() < 0.001
+  expect (sw_at(s, "set5", "roll", 9.0, 0) - yard_ball_path(0.7) / 0.18 * 57.29578).abs() < 0.01
+}

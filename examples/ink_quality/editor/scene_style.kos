@@ -1,0 +1,35 @@
+// Sample the same Kosika shader used by Poster and Lighting Lab for the 3D viewport.
+// Samples are a camera-space hemisphere: x right, y down, z toward the camera.
+import "std/designs_surface.kos"
+import "std/designs_color.kos"
+record StyleAsk { palette:Text azimuth:Number elevation:Number key:Number fill:Number rim:Number bounce:Number }
+record StyleRole { name:Text base:SurfaceRGB colors:SurfaceRGB[] }
+record StyleOut { side:Number sky:SurfaceRGB floor:SurfaceRGB roles:StyleRole[] }
+fn scene_material(index:Number,p:CanvasPalette) -> SurfaceMaterial {
+  if index==0 { return {base:p.lead,sheen:p.title,gloss:8,shine:0.23,transmission:0.08} }
+  if index==1 { return {base:p.support,sheen:p.title,gloss:5,shine:0.10,transmission:0} }
+  return {base:p.middle,sheen:p.title,gloss:29,shine:0.91,transmission:0}
+}
+fn scene_normal(i:Number,side:Number) -> SurfaceVector {
+  let x=(i%side)*2/(side-1)-1
+  let y=(i/side).floor()*2/(side-1)-1
+  let l=(x*x+y*y).sqrt().max(1)
+  return {x:x/l,y:y/l,z:(1-(x*x+y*y)/(l*l)).max(0).sqrt()}
+}
+fn style_table(a:StyleAsk) -> StyleOut {
+  let p=canvas_palette(a.palette)
+  let rig:SurfaceRig={azimuth:a.azimuth,elevation:a.elevation,key:a.key,fill:a.fill,rim:a.rim,bounce:a.bounce,warmth:0.41}
+  let side=19
+  let roles=for j in 0 until 3 {
+    let m=scene_material(j,p)
+    let values=for i in 0 until side*side {surface_color(surface_light(scene_normal(i,side),rig,m),m,rig.warmth)}
+    {name:["soft","matte","metal"][j],base:m.base,colors:values}
+  }
+  return {side:side,sky:p.sky,floor:p.front,roles:roles}
+}
+workflow scene_style(a:StyleAsk) -> StyleOut { step shade { let out:StyleOut=style_table(a) return out } }
+fn style_test(a:Number,p:Text) -> StyleOut { return style_table({palette:p,azimuth:a,elevation:28,key:0.8,fill:0.2,rim:0.4,bounce:0.3}) }
+test "3D material table supports axis change and the poster palettes" {
+  expect style_test(15,"tide").roles[2].colors[172] != style_test(195,"tide").roles[2].colors[172]
+  expect style_test(15,"tide").roles[2].base != style_test(15,"ember").roles[2].base
+}

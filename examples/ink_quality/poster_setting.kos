@@ -1,0 +1,91 @@
+import "std/designs_depth.kos"
+export [setting_choice, set_location, setting_edges, StagePlacement, setting_stage]
+fn setting_choice(premise:Text,override:Text) -> Text {
+  if override!="auto" {return override}
+  let t=" "+premise.split("|")[0].lower().replace(","," ").replace("."," ")+" "
+  if t.contains(" station ") or t.contains(" platform ") or t.contains(" terminal ") {return "station"}
+  if t.contains(" forest ") or t.contains(" grove ") or t.contains(" woodland ") {return "forest"}
+  return "coast"
+}
+record StagePlacement { x:Number y:Number sx:Number sy:Number u:Number v:Number }
+fn zpoint(cam:DepthCamera,x:Number,y:Number,z:Number) -> Text {
+  let p=depth_project(cam,{x:x,y:y,z:z})
+  return f"{p.x.to_fixed(1)} {p.y.to_fixed(1)}"
+}
+// Authored safe lanes in the same ground plane as the set, projected for each canvas.
+fn setting_stage(w:Number,h:Number,family:Text,seed:Number,left:Bool,action:Bool,articulated:Bool) -> StagePlacement {
+  let cam:DepthCamera={width:w,height:h,horizon:0.56,focal:h*0.47}
+  let side=if left {-1} else {1}
+  let j=(seed.abs().floor()%7)/7
+  let znear=5.55+j*0.62
+  let zfar=9.65+j*1.1
+  let lane=if family=="station" {3.35} else {1.21}
+  let lead=depth_project(cam,{x:side*lane,y:2.7,z:znear})
+  let cast=depth_project(cam,{x:-side*lane,y:2.7,z:zfar})
+  let u=lead.scale*(if family=="station" {1.35} else {1.79})
+  let v=cast.scale*1.30
+  let heel=if articulated {6.06*(0.67+0.19*0.32)/3.97} else if action {0.86} else {0.89}
+  return {x:lead.x,y:lead.y-u*heel,sx:cast.x,sy:cast.y-v*0.75,u:u,v:v}
+}
+fn set_location(w:Number,h:Number,seed:Number,family:Text,sky:Text,far:Text,mid:Text,base:Text,ink:Text) -> Text {
+  let cam:DepthCamera={width:w,height:h,horizon:0.56,focal:h*0.47}
+  let defs=f"<defs><linearGradient id='setting-floor' x2='0' y2='1'><stop stop-color='{far}'/><stop offset='1' stop-color='{base}'/></linearGradient><radialGradient id='setting-haze'><stop stop-color='{ink}' stop-opacity='.47'/><stop offset='1' stop-color='{ink}' stop-opacity='0'/></radialGradient></defs>"
+  let floor=f"<path d='M0 {h*0.55}H{w}V{h}H0Z' fill='url(#setting-floor)'/><ellipse cx='{w*0.5}' cy='{h*0.53}' rx='{w*0.50}' ry='{h*0.29}' fill='url(#setting-haze)' opacity='.60'/>"
+  let zlist=[22,16,12,9,6,4,3]
+  if family=="station" {
+    let rail=for a in [-2.46,-1.87,1.87,2.46] {f"<path d='M{zpoint(cam,a,2.7,38)}L{zpoint(cam,a,2.7,1.1)}' stroke='{ink}' stroke-width='1.65' opacity='.36'/>"}
+    let gates=for z in zlist {
+      let l=zpoint(cam,-4.4,2.7,z)
+      let lt=zpoint(cam,-4.4,-0.75,z)
+      let ll=zpoint(cam,-3.5,-2,z)
+      let rr=zpoint(cam,3.5,-2,z)
+      let rt=zpoint(cam,4.4,-0.75,z)
+      let r=zpoint(cam,4.4,2.7,z)
+      let lamp=zpoint(cam,0,-1.87,z)
+      let width=(26/z).max(1.2)
+      let cycle=(z+seed.abs().floor())%3
+      f"<g opacity='{(1-z/34).to_fixed(2)}'><path d='M{l}L{lt}Q{lt} {ll}L{rr}Q{rt} {rt}L{r}' fill='none' stroke='{base}' stroke-width='{width*3.8}'/><path d='M{l}L{lt}L{ll}L{rr}L{rt}L{r}' fill='none' stroke='{ink}' stroke-width='{width*0.55}' opacity='.55'/><path d='M{lamp}h{(10+cycle*3)/z}' stroke='{ink}' stroke-width='{width*0.61}' stroke-linecap='round'/></g>"
+    }
+    let strips=for z in zlist { f"<path d='M{zpoint(cam,-2.46,2.7,z)}L{zpoint(cam,2.46,2.7,z)}' stroke='{mid}' opacity='.57' stroke-width='{18/z}'/>" }
+    let platform=f"<path d='M{zpoint(cam,-2.72,2.69,39)}L{zpoint(cam,-2.72,2.69,1.1)}M{zpoint(cam,2.72,2.69,39)}L{zpoint(cam,2.72,2.69,1.1)}' fill='none' stroke='{mid}' stroke-width='9' opacity='.72'/><path d='M{zpoint(cam,-2.72,2.70,25)}L{zpoint(cam,-2.72,2.70,1.1)}M{zpoint(cam,2.72,2.70,25)}L{zpoint(cam,2.72,2.70,1.1)}' fill='none' stroke='{ink}' stroke-width='3' opacity='.40'/>"
+    let kiosk=f"<path d='M{w*0.83} {h*0.53}H{w*0.96}V{h*0.638}H{w*0.829}Z' fill='{base}'/><path d='M{w*0.844} {h*0.547}H{w*0.944}M{w*0.844} {h*0.572}H{w*0.916}M{w*0.844} {h*0.596}H{w*0.925}' stroke='{ink}' stroke-width='2' opacity='.53'/>"
+    return "<g id='setting-station'>"+defs+floor+gates.join("")+rail.join("")+strips.join("")+platform+kiosk+"</g>"
+  }
+  let path=f"<path d='M{w*0.49} {h*0.55}Q{w*0.68} {h*0.71} {w*0.72} {h}H{w*0.25}Q{w*0.33} {h*0.74} {w*0.49} {h*0.55}Z' fill='{far}' opacity='.45'/>"
+  let trees=for z in zlist {
+    let bands=for side in [-1,1] {
+      let j=(seed.abs().floor()*17+z*z*31+(side+1)*53)%73
+      let x=side*(2.25+j*0.060)
+      let tall=2.8+(j%13)*0.34
+      let tilt=side*(0.20+(j%7)*0.095)
+      let trunk=(28+(j%20)*3)/z
+      let root=zpoint(cam,x,2.7,z)
+      let bole=zpoint(cam,x+tilt,tall*(-0.32),z)
+      let top=zpoint(cam,x+tilt*1.50,-tall,z)
+      let branch=zpoint(cam,x-side*0.95,-tall*0.7,z)
+      let crown=depth_project(cam,{x:x+tilt*1.20,y:-tall*0.9,z:z})
+      let spread=h*(1.7+j*0.006)/z
+      let color=if z>12 {far} else if z>6 {mid} else {base}
+      f"<g opacity='{(1-z/45).to_fixed(2)}'><ellipse cx='{crown.x}' cy='{crown.y}' rx='{spread}' ry='{spread*0.42}' fill='{color}' opacity='.61'/><ellipse cx='{crown.x+side*spread*0.68}' cy='{crown.y-spread*0.24}' rx='{spread*0.73}' ry='{spread*0.36}' fill='{color}' opacity='.46'/><path d='M{root}Q{bole} {top}M{bole}Q{bole} {branch}' fill='none' stroke='{color}' stroke-width='{trunk}' stroke-linecap='round'/><path d='M{top}Q{branch} {bole}' fill='none' stroke='{ink}' stroke-width='{(trunk*0.18).max(0.5)}' opacity='.37'/></g>"
+    }
+    bands.join("")
+  }
+  let m=for i in 0 until 3 {
+    let yy=h*(0.54+0.064*i)
+    f"<path d='M0 {yy}Q{w*0.40} {yy-h*0.074} {w} {yy-h*0.025}Q{w*0.61} {yy+h*0.048} 0 {yy+h*0.031}Z' fill='{ink}' opacity='{0.09-i*0.015}'/>"
+  }
+  return "<g id='setting-forest'>"+defs+floor+path+trees.join("")+m.join("")+"</g>"
+}
+fn setting_edges(w:Number,h:Number,family:Text,base:Text,ink:Text) -> Text {
+  if family=="station" {
+    return f"<g id='setting-near'><path d='M0 {h*0.82}L{w*0.055} {h*0.85}L{w*0.16} {h}H0ZM{w} {h*0.78}L{w*0.94} {h*0.80}L{w*0.84} {h}H{w}Z' fill='{base}'/><path d='M0 {h*0.90}L{w*0.074} {h*0.915}M{w} {h*0.877}L{w*0.92} {h*0.91}' stroke='{ink}' opacity='.44' stroke-width='3'/></g>"
+  }
+  return f"<g id='setting-near'><path d='M0 {h*0.66}Q{w*0.045} {h*0.80} {w*0.11} {h*0.92}L{w*0.25} {h}H0ZM{w} {h*0.71}Q{w*0.94} {h*0.86} {w*0.88} {h*0.924}L{w*0.76} {h}H{w}Z' fill='{base}'/><path d='M0 {h*0.889}Q{w*0.04} {h*0.87} {w*0.14} {h*0.96}M{w} {h*0.88}Q{w*0.94} {h*0.88} {w*0.88} {h*0.95}' fill='none' stroke='{ink}' opacity='.34' stroke-width='2'/></g>"
+}
+test "ground staging places station anchors outside rail beds with nearer scale larger" {
+  p=setting_stage(720,960,"station",11,true,false,true)
+  c:DepthCamera={width:720,height:960,horizon:0.56,focal:960*0.47}
+  rail=depth_project(c,{x:-2.72,y:2.7,z:5.55+(11%7)/7*0.62})
+  q=setting_stage(960,540,"forest",25,false,false,true)
+  expect p.x<rail.x and p.x>720*0.1 and p.sx>360 and p.u>p.v and p.y+p.u*6.06*(0.67+0.19*0.32)/3.97>p.sy+p.v*0.75 and q.x>480 and q.sx<480 and q.u>q.v
+}

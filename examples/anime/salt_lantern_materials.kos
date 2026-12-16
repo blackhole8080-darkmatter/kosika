@@ -1,0 +1,100 @@
+// Material response on the Salt Lantern lead. One key light, four material rules from
+// std/designs_material.kos: skin, woven cloth, metal and lantern glass. Two layouts: a labelled
+// swatch of four balls, and the composed shot (the three-quarter bust from pass 2 holding up the
+// lantern, a brass clasp at the collar). rules off is the control: every material gets the same
+// plain rule. Authored: palettes, light presets, the layout. Computed: every band.
+import "std/designs_figure.kos"
+import "std/designs_material.kos"
+import "std/designs_surface.kos"
+export [MaterialsAsk, MaterialsArt, salt_lantern_materials]
+record MaterialsAsk { layout:Text light:Text rules:Bool }
+record MaterialsArt { svg:Text bands:Number }
+fn skin_paint() -> MatPaint { return {lit:"#e0a184",shade:"#8f586a",warm:"#e8735a",deep:"#4a2c3e",hi:"#fff1e0"} }
+fn cloth_paint() -> MatPaint { return {lit:"#a16a68",shade:"#5e3d4c",warm:"#a16a68",deep:"#3a2433",hi:"#e8c0b0"} }
+fn metal_paint() -> MatPaint { return {lit:"#b08a4a",shade:"#5a4426",warm:"#f0d9a0",deep:"#2e2214",hi:"#fff4d6"} }
+fn glass_paint() -> MatPaint { return {lit:"#efb173",shade:"#9a6a40",warm:"#ffcf7a",deep:"#5e4647",hi:"#ffe9c4"} }
+fn ball(kind:Text,f:SurfaceForm,l:MatLight,rules:Bool,id:Text) -> Text {
+  let p=if kind=="skin" {skin_paint()} else if kind=="cloth" {cloth_paint()} else if kind=="metal" {metal_paint()} else {glass_paint()}
+  return if not rules {mat_plain(f,l,p)} else if kind=="skin" {mat_skin(f,l,p,id)} else if kind=="cloth" {mat_cloth(f,l,p,id)} else if kind=="metal" {mat_metal(f,l,p,id)} else {mat_glass(f,l,p,0.7,id)}
+}
+fn sky(warm:Bool) -> Text {
+  let glow=if warm {"<radialGradient id='lamp-glow'><stop stop-color='#ffb67b' stop-opacity='.55'/><stop offset='1' stop-color='#ffb67b' stop-opacity='0'/></radialGradient><ellipse cx='700' cy='380' rx='330' ry='260' fill='url(#lamp-glow)'/>"} else {""}
+  return f"<defs><linearGradient id='night' x2='0%' y2='100%'><stop stop-color='#121c33'/><stop offset='.72' stop-color='#36566b'/><stop offset='1' stop-color='#1b3047'/></linearGradient></defs><rect width='900' height='600' fill='url(#night)'/>{glow}"
+}
+fn swatch(l:MatLight,rules:Bool,warm:Bool) -> Text {
+  let kinds=["skin","cloth","metal","glass"]
+  let titles=["SKIN","WOVEN CLOTH","METAL","LANTERN GLASS"]
+  let notes=if rules {["warm band at the terminator","grazing sheen, no gloss","sky above, ground below","tinted see-through, no refraction"]} else {["one plain rule","one plain rule","one plain rule","one plain rule"]}
+  let notes2=if rules {["broad soft highlight","faint broad highlight","tight hard highlight","bright edge, pin highlight"]} else {["","","",""]}
+  let stripes=for i in 0 until 23 { f"<path d='M{-200+52*i} 120L{40+52*i} 420' stroke='#4f6f83' stroke-width='14' opacity='.55'/>" }
+  let sj=stripes.join("")
+  let balls=for i in 0 until 4 {
+    let f:SurfaceForm={cx:135+210*i,cy:270,rx:88,ry:88,rz:88,tilt:0}
+    ball(kinds[i],f,l,rules,f"b{i}")
+  }
+  let bj=balls.join("")
+  let shadows=for i in 0 until 4 { f"<ellipse cx='{150+210*i}' cy='372' rx='78' ry='12' fill='#05080f' opacity='.45'/>" }
+  let hj=shadows.join("")
+  let labels=for i in 0 until 4 { f"<text x='{135+210*i}' y='408' text-anchor='middle' font-family='DejaVu Sans' font-size='15' font-weight='bold' letter-spacing='2' fill='#e8eef2'>{titles[i]}</text>" }
+  let lj=labels.join("")
+  let lines=for i in 0 until 4 { f"<text x='{135+210*i}' y='430' text-anchor='middle' font-family='DejaVu Sans' font-size='11' fill='#b8c6d0'>{notes[i]}</text>" }
+  let lines2=for i in 0 until 4 { f"<text x='{135+210*i}' y='447' text-anchor='middle' font-family='DejaVu Sans' font-size='11' fill='#b8c6d0'>{notes2[i]}</text>" }
+  let nj=lines.join("")+lines2.join("")
+  let mode=if rules {"FOUR MATERIAL RULES"} else {"CONTROL: ONE RULE FOR ALL"}
+  let lname=if warm {"LANTERN KEY, LOW RIGHT"} else {"MOON KEY, HIGH LEFT"}
+  let note=f"<text x='24' y='40' font-family='DejaVu Sans' font-size='16' letter-spacing='2' fill='#c9d6e0'>{mode} · {lname}</text>"
+  return f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'>{sky(warm)}<rect y='120' width='900' height='300' fill='#1b3047' opacity='.6'/>{sj}</g><g id='lead'>{hj}{bj}</g><g id='support'><path d='M0 462H900' stroke='#4f6f83' stroke-width='1' opacity='.5'/></g><g id='lettering'>{note}{lj}{nj}</g></svg>"
+}
+fn shot(l:MatLight,rules:Bool,warm:Bool) -> Text {
+  let k:FigHead={jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1}
+  let v:FigView={yaw:35,pitch:4,cx:330,cy:210,h:150}
+  let c=fig_p(v,{x:0,y:0-0.1,z:0})
+  let aw=((0.39*v.yaw.cos())*(0.39*v.yaw.cos())+(0.47*v.yaw.sin())*(0.47*v.yaw.sin())).sqrt()*v.h
+  let face:SurfaceForm={cx:c.x,cy:c.y+0.08*v.h,rx:aw*1.04,ry:0.56*v.h,rz:0.45*v.h,tilt:0}
+  let mid=fig_p(v,{x:0,y:1.8,z:0})
+  let tw=((0.88*v.yaw.cos())*(0.88*v.yaw.cos())+(0.44*v.yaw.sin())*(0.44*v.yaw.sin())).sqrt()*v.h
+  let chest:SurfaceForm={cx:mid.x,cy:mid.y,rx:tw,ry:1.4*v.h,rz:0.44*v.h,tilt:0}
+  let skinacc=mat_skin_accents(face,l,skin_paint(),"face")
+  let clothacc=mat_cloth_accents(chest,l,cloth_paint(),"tunic")
+  let glaze=if rules {skinacc} else {""}
+  let weave=if rules {clothacc} else {""}
+  let lk:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#efb173",guide:"#4fd1e8",glaze:glaze,weave:weave}
+  let bust=fig_bust(v,k,lk,l.azimuth,l.elevation)
+  let pit=fig_p(v,{x:0,y:1.0,z:0.27})
+  let clasp:SurfaceForm={cx:pit.x,cy:pit.y+6,rx:15,ry:15,rz:15,tilt:0}
+  // the lantern: brass cap and base, glass body, brass bars, handle
+  let gx=650
+  let gy=360
+  let body:SurfaceForm={cx:gx,cy:gy,rx:62,ry:84,rz:62,tilt:0}
+  let cap:SurfaceForm={cx:gx,cy:gy-92,rx:52,ry:20,rz:52,tilt:0}
+  let base:SurfaceForm={cx:gx,cy:gy+90,rx:56,ry:16,rz:56,tilt:0}
+  let bars=for x in [0-40,0,40] {
+    let bf:SurfaceForm={cx:gx+x,cy:gy,rx:5,ry:84*(1-(x/62)*(x/62)).sqrt(),rz:5,tilt:0}
+    ball("metal",bf,l,rules,f"bar{x+40}")
+  }
+  let barj=bars.join("")
+  let flame=f"<path d='M{gx} {gy+30}q-16 -18 0 -52q16 34 0 52Z' fill='#fff2c4' opacity='.95'/>"
+  let behind=f"<path d='M{gx-120} {gy-40}L{gx+130} {gy+120}' stroke='#4f6f83' stroke-width='16' opacity='.8'/><path d='M{gx-120} {gy+20}L{gx+130} {gy+180}' stroke='#4f6f83' stroke-width='16' opacity='.8'/>"
+  let handle=f"<path d='M{gx-40} {gy-104}Q{gx-30} {gy-170} {gx} {gy-172}Q{gx+30} {gy-170} {gx+40} {gy-104}' fill='none' stroke='#2e2214' stroke-width='9'/><path d='M{gx-40} {gy-104}Q{gx-30} {gy-170} {gx} {gy-172}Q{gx+30} {gy-170} {gx+40} {gy-104}' fill='none' stroke='#b08a4a' stroke-width='5'/><path d='M{gx} {gy-172}V0' stroke='#2e2214' stroke-width='4'/>"
+  let glass=ball("glass",body,l,rules,"glass")
+  let capart=ball("metal",cap,l,rules,"cap")
+  let baseart=ball("metal",base,l,rules,"base")
+  let claspart=ball("metal",clasp,l,rules,"clasp")
+  let lantern=f"{handle}{behind}{flame}{glass}{barj}{capart}{baseart}"
+  let mode=if rules {"FOUR MATERIAL RULES"} else {"CONTROL: ONE RULE FOR ALL"}
+  let lname=if warm {"LANTERN KEY, LOW RIGHT"} else {"MOON KEY, HIGH LEFT"}
+  return f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'>{sky(warm)}<path d='M0 470L130 400l90 14 80 -30 110 66 140 8 150 -80 110 40 90 -30v212H0Z' fill='#203e55'/></g><g id='lead'>{bust.back}{bust.front}{claspart}</g><g id='support'>{lantern}</g><g id='lettering'><text x='24' y='40' font-family='DejaVu Sans' font-size='16' letter-spacing='2' fill='#c9d6e0'>{mode} · {lname}</text></g></svg>"
+}
+fn salt_lantern_materials(a:MaterialsAsk) -> MaterialsArt {
+  let l=mat_light_named(a.light)
+  let warm=a.light=="lantern"
+  let svg=if a.layout=="shot" {shot(l,a.rules,warm)} else {swatch(l,a.rules,warm)}
+  return {svg:svg,bands:svg.split("<path").length()}
+}
+workflow salt_lantern_materials(a:MaterialsAsk) -> MaterialsArt {step materials {let out:MaterialsArt=salt_lantern_materials(a) return out}}
+test "rules change the bands, the light moves them, and the control is plain" {
+  a=salt_lantern_materials({layout:"swatch",light:"moon",rules:true})
+  b=salt_lantern_materials({layout:"swatch",light:"lantern",rules:true})
+  c=salt_lantern_materials({layout:"swatch",light:"moon",rules:false})
+  expect a.svg!=b.svg and a.bands>c.bands and a.svg.contains("mat-glass") and not c.svg.contains("mat-glass") and c.svg.contains("mat-plain")
+}

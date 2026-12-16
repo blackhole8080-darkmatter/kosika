@@ -1,0 +1,153 @@
+// Anime timing and staging for Kosika Software shots.
+//
+// What makes action read as anime rather than as smooth game animation is mostly timing:
+// characters held on twos (each pose for two frames, then a snap to the next) while the camera
+// keeps moving on ones, strong key poses held long enough to read, a freeze on the hit, and a
+// camera that shakes with it. This module adds those to any shot's tracks and camera, plus a few
+// key poses (a ready crouch, a three-point hero landing, a hero stance) as plain joint lists, so a
+// shot can drop one in at any moment.
+//
+//   tracks = sw_on_twos(sw_join(tracks), 0, 6)     // every part held on twos from 0 s to 6 s
+//                                                  // (join first: one track per part and axis)
+//   tracks = sw_over(tracks, sw_pose(3.7, 4.6, sw_hero_landing()))
+//   camera = sw_shake(camera, 3.7, 0.4, 0.05)      // a hit that fades over 0.4 s
+//   scene  = sw_freeze(scene, 3.7, 0.25)           // everything stops for a quarter second
+
+import "std/software.kos"
+
+export [SwJoint, sw_j, sw_pose, sw_neutral, sw_ready, sw_tuck, sw_lean, sw_hero_landing, sw_hero_stance, sw_on_twos, sw_stepped, sw_shake, sw_freeze]
+
+record SwJoint { part: Text axis: Text v: Number }
+fn sw_j(part: Text, axis: Text, v: Number) -> SwJoint { return {part: part, axis: axis, v: v} }
+
+// A pose held from t0 to t1: each joint it names is keyed at both ends. Laid over a move with
+// sw_over, the body snaps or blends into it from whatever the move was doing just before t0.
+fn sw_pose(t0: Number, t1: Number, joints: SwJoint[]) -> SwTrack[] {
+  return for j in joints { sw_track(j.part, j.axis, [sw_key(t0, j.v), sw_key(t1, j.v)]) }
+}
+
+// Standing at rest: the joints the other poses move, all at zero, hips at standing height.
+// Key it before a pose so the body starts upright rather than already in that pose.
+fn sw_neutral() -> SwJoint[] {
+  return for j in sw_ready() { sw_j(j.part, j.axis, if j.part == "root" { 0.95 } else { 0 }) }
+}
+
+// The top of a jump: knees pulled up to the chest, feet tucked under, arms thrown back.
+fn sw_tuck() -> SwJoint[] {
+  return [sw_j("chest", "x", 22), sw_j("head", "x", -14),
+    sw_j("thigh_l", "x", -96), sw_j("shin_l", "x", 118), sw_j("thigh_r", "x", -70), sw_j("shin_r", "x", 124),
+    sw_j("arm_l", "x", 58), sw_j("fore_l", "x", -40), sw_j("arm_r", "x", 64), sw_j("fore_r", "x", -46),
+    sw_j("arm_l", "z", 24), sw_j("arm_r", "z", -24)]
+}
+
+// The wind-up before a run: knees bent, hips low, chest over the knees, arms drawn back.
+fn sw_ready() -> SwJoint[] {
+  return [sw_j("root", "py", 0.78), sw_j("chest", "x", 40), sw_j("head", "x", -30),
+    sw_j("thigh_l", "x", -50), sw_j("shin_l", "x", 60), sw_j("thigh_r", "x", 5), sw_j("shin_r", "x", 45),
+    sw_j("arm_l", "x", 62), sw_j("fore_l", "x", -50), sw_j("arm_r", "x", 72), sw_j("fore_r", "x", -56),
+    sw_j("arm_l", "z", 10), sw_j("arm_r", "z", -10)]
+}
+
+// A three-point landing: the left foot planted ahead, the right knee down, the right fist on the
+// ground, the chest low over the front knee and the head up. Hips 0.48 m above the floor: the
+// front thigh runs nearly level and its shin stands straight, so that foot rests on the floor.
+fn sw_hero_landing() -> SwJoint[] {
+  return [sw_j("root", "py", 0.48), sw_j("chest", "x", 48), sw_j("head", "x", -40),
+    sw_j("thigh_l", "x", -92), sw_j("shin_l", "x", 92), sw_j("thigh_r", "x", 16), sw_j("shin_r", "x", 100),
+    sw_j("arm_r", "x", -18), sw_j("fore_r", "x", -6), sw_j("arm_r", "z", -8),
+    sw_j("arm_l", "x", 62), sw_j("fore_l", "x", -20), sw_j("arm_l", "z", 34)]
+}
+
+// Standing tall after the landing: weight on the back leg, chest open, chin a little up.
+fn sw_hero_stance() -> SwJoint[] {
+  return [sw_j("root", "py", 0.94), sw_j("chest", "x", -6), sw_j("head", "x", -6),
+    sw_j("thigh_l", "x", -12), sw_j("shin_l", "x", 6), sw_j("thigh_r", "x", 8), sw_j("shin_r", "x", 4),
+    sw_j("arm_r", "x", 6), sw_j("fore_r", "x", -24), sw_j("arm_r", "z", -14),
+    sw_j("arm_l", "x", 6), sw_j("fore_l", "x", -24), sw_j("arm_l", "z", 14)]
+}
+
+// Lean a move: add `by` degrees to one joint's keys between t0 and t1, faded in and out over a
+// fifth of a second, so a run that sways upright can drive forward without losing its sway.
+fn sw_lean(tracks: SwTrack[], part: Text, axis: Text, t0: Number, t1: Number, by: Number) -> SwTrack[] {
+  return for tr in tracks {
+    if tr.part == part and tr.axis == axis {
+      {part: tr.part, axis: tr.axis, keys: for k in tr.keys { {t: k.t, v: k.v + by * sw_smooth((k.t - t0) / 0.2) * sw_smooth((t1 - k.t) / 0.2)} }}
+    } else { tr }
+  }
+}
+
+// One track on twos between t0 and t1: sampled every 1/12 s and each sample held until just
+// before the next, so the viewport snaps from pose to pose. Keys outside t0..t1 stay as they are.
+fn sw_stepped(tr: SwTrack, t0: Number, t1: Number) -> SwTrack {
+  let n = ((t1 - t0) * 12).floor()
+  let before = for k in tr.keys where k.t < t0 { k }
+  let after = for k in tr.keys where k.t > t0 + n / 12 { k }
+  var held: SwKey[] = []
+  for i in 0 until n + 1 {
+    let t = t0 + i / 12
+    // + 0 turns a negative zero into zero, so both engines write the same number
+    let v = sw_value(tr, t) + 0
+    held = held.append({t: t, v: v})
+    if i < n { held = held.append({t: t + 1 / 12 - 0.004, v: v}) }
+  }
+  return {part: tr.part, axis: tr.axis, keys: before.concat(held).concat(after)}
+}
+fn sw_on_twos(tracks: SwTrack[], t0: Number, t1: Number) -> SwTrack[] {
+  return for tr in tracks { sw_stepped(tr, t0, t1) }
+}
+
+// A camera hit: from t0 the eye and the aim jolt about, keyed every frame, the jolt shrinking to
+// nothing over dur. Keys of the old camera inside the shake are replaced by the shaken ones.
+fn sw_shake(cams: SwCamKey[], t0: Number, dur: Number, amp: Number) -> SwCamKey[] {
+  let n = (dur * 24).round()
+  let shaken = for i in 0 until n + 1 {
+    let t = t0 + i / 24
+    let c = sw_cam_at(cams, t)
+    let fade = (1 - i / n) * (1 - i / n)
+    let dx = amp * fade * (i * 137).sin()
+    let dy = amp * fade * (i * 211 + 40).sin()
+    {t: t, eye: [c.eye[0] + dx, c.eye[1] + dy, c.eye[2]], look: [c.look[0] + dx * 0.5, c.look[1] + dy * 0.5, c.look[2]], fov: c.fov}
+  }
+  let keep = for c in cams where c.t < t0 or c.t > t0 + dur { c }
+  return keep.concat(shaken).sort_by("t")
+}
+
+// An impact freeze: at t everything stops for dur (the body, the camera, the props), then the
+// shot carries on where it was. The scene grows by dur.
+fn sw_freeze(scene: SwScene, t: Number, dur: Number) -> SwScene {
+  let tracks = for tr in scene.tracks {
+    let v = sw_value(tr, t)
+    let early = for k in tr.keys where k.t <= t { {t: k.t, v: k.v + 0} }
+    let late = for k in tr.keys where k.t > t { {t: k.t + dur, v: k.v + 0} }
+    {part: tr.part, axis: tr.axis, keys: early.concat([{t: t, v: v}, {t: t + dur, v: v}]).concat(late)}
+  }
+  let c = sw_cam_at(scene.camera, t)
+  let early = for k in scene.camera where k.t < t { k }
+  let late = for k in scene.camera where k.t > t { {..k, t: k.t + dur} }
+  let camera = early.concat([{..c, t: t}, {..c, t: t + dur}]).concat(late)
+  let props = for p in scene.props { {..p, t0: if p.t0 > t { p.t0 + dur } else { p.t0 }, t1: if p.t1 > t { p.t1 + dur } else { p.t1 }} }
+  let beats = for b in scene.beats { {..b, t: if b.t > t { b.t + dur } else { b.t }} }
+  return {..scene, seconds: scene.seconds + dur, tracks: tracks, camera: camera, props: props, beats: beats}
+}
+
+test "on twos, a smooth move holds each pose for two frames and then snaps" {
+  tr = sw_track("chest", "x", [sw_key(0, 0), sw_key(1, 12)])
+  s = sw_stepped(tr, 0, 1)
+  expect sw_value(s, 0.05) == 0
+  expect sw_value(s, 1 / 12 + 0.01) == 1
+  expect sw_value(s, 1) == 12
+}
+
+test "a freeze stops everything for its length, then the shot carries on" {
+  base = sw_scene("f", 2, sw_figure(), [sw_track("chest", "x", [sw_key(0, 0), sw_key(2, 20)])], [sw_camera(0, [0, 1, 5], [0, 1, 0], 40), sw_camera(2, [2, 1, 5], [0, 1, 0], 40)], [], [])
+  f = sw_freeze(base, 1, 0.5)
+  expect f.seconds == 2.5
+  expect sw_at(f, "chest", "x", 1.2, 0) == 10 and sw_at(f, "chest", "x", 2.5, 0) == 20
+  expect sw_cam_at(f.camera, 1.3).eye[0] == 1
+}
+
+test "a shake ends where the camera would have been" {
+  cams = [sw_camera(0, [0, 1, 5], [0, 1, 0], 40), sw_camera(2, [2, 1, 5], [0, 1, 0], 40)]
+  s = sw_shake(cams, 0.5, 0.5, 0.1)
+  expect s.length() == 2 + 13 and (sw_cam_at(s, 1.0).eye[0] - 1).abs() < 0.0001
+}

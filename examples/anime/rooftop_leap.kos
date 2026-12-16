@@ -1,0 +1,80 @@
+// Rooftop Leap: an original courier jumps a gap between dusk rooftops, seen from a low camera.
+// One jump arc drives the speed lines, ghost smear, trailing scarf, focus lines and takeoff dust;
+// the body pose, city, palette and print look are authored and stay fixed between moments.
+import "std/designs_action.kos"
+import "std/designs_comic.kos"
+import "std/designs_backlight.kos"
+export [LeapAsk, LeapArt, LeapFrame, leap_art, rooftop_leap]
+record LeapAsk { motion:Bool t:Number }
+record LeapArt { svg:Text marks:Number }
+fn leap_mark(i:Number,salt:Number) -> Number { return ((i*(53+salt*17)+i*i*(29+salt*7)+salt*61)%997)/997 }
+fn leap_city(seed:Number,count:Number,base:Number,lo:Number,hi:Number,ink:Text,lit:Text,lean:Number) -> Text {
+ let blocks=for i in 0 until count {
+  let w=46+70*leap_mark(i+seed,1)
+  let x=-40+i*(980/count)+18*leap_mark(i+seed,2)
+  let h=lo+(hi-lo)*leap_mark(i+seed,3)
+  let top=base-h
+  let pull=(x+w/2-450)*lean
+  let windows=for k in 0 until 7 {
+   let wx=x+8+(w-16)*leap_mark(i*7+k+seed,4)
+   let wy=top+16+(h-30)*leap_mark(i*7+k+seed,5)
+   f"<rect x='{wx.to_fixed(1)}' y='{wy.to_fixed(1)}' width='5' height='8'/>"
+  }
+  let lights=windows.join("")
+  f"<path d='M{x.to_fixed(1)} {base}L{(x+pull).to_fixed(1)} {top.to_fixed(1)}L{(x+w+pull).to_fixed(1)} {top.to_fixed(1)}L{(x+w).to_fixed(1)} {base}Z' fill='{ink}'/><g fill='{lit}' opacity='.8'>{lights}</g>"
+ }
+ return blocks.join("")
+}
+// One frame of the leap: where the figure stands (place), how squashed it is (1 = normal),
+// whether the motion marks are on, extra dust, and a camera push (1 = none).
+record LeapFrame { arc:ActionArc t:Number on:Bool place:Text squash:Number dust:Text push:Number }
+fn rooftop_leap(a:LeapAsk) -> LeapArt {
+ let arc:ActionArc={x0:170,y0:430,vx:420,vy:-620,g:760}
+ let t=a.t.clamp(0.05,1.4)
+ let p=action_at(arc,t)
+ let dust=if a.motion {action_dust(arc,t,4,"#f2c9b0")} else {""}
+ return leap_art({arc:arc,t:t,on:a.motion,place:action_place(p,0.45),squash:1,dust:dust,push:1})
+}
+fn leap_art(fr:LeapFrame) -> LeapArt {
+ let arc=fr.arc
+ let t=fr.t
+ let p=action_at(arc,t)
+ let share=0.45
+ let ink="#0a0714"
+ let body="M6 -40L16 -36L30 -44L46 -54L51 -50L35 -37L22 -27L18 -19L12 -4L24 4L40 16L50 30L45 35L33 23L16 13L4 9L-8 15L-26 11L-40 23L-45 18L-31 2L-12 -2L-8 -18L-18 -26L-36 -22L-41 -27L-22 -34L-6 -37L0 -40Z"
+ let head="M14 -63a12 12 0 1 0 0.1 0Z"
+ let hair="M3 -60L-6 -70L4 -68L2 -78L11 -72L16 -81L19 -71L28 -74L24 -63Q14 -70 3 -60Z"
+ let satchel="M-16 -6L-2 -10L2 4L-12 8Z"
+ let silhouette=f"<g transform='scale(1.5)'><path d='{body}'/><path d='{head}'/><path d='{hair}'/></g>"
+ let figure=f"<path d='{body}' fill='#1d1b3a' stroke='{ink}' stroke-width='2.6' stroke-linejoin='round'/><path d='M18 -19L12 -4L-12 -2L-8 -18Z' fill='#2f6fb3'/><path d='{satchel}' fill='#e0a93a' stroke='{ink}' stroke-width='2'/><path d='{head}' fill='#c98a5c' stroke='{ink}' stroke-width='2.4'/><path d='{hair}' fill='{ink}'/><path d='M20 -62l6 1' stroke='{ink}' stroke-width='2.2' stroke-linecap='round'/>"
+ let place=fr.place
+ let on=fr.on
+ let trail=if on {action_trail(arc,t,6,-60,share,10,0.035,18,"#ff3b4e")} else {""}
+ let ghosts=if on {action_ghosts(arc,t,silhouette,4,0.045,"#ffd8f0",share)} else {""}
+ let lines=if on {action_speed_lines(arc,t,7,22,95,"#fff4d6")+action_speed_lines(arc,t,19,9,80,ink)} else {""}
+ let focus=if on {action_focus(p.x,p.y-30,170,760,5,44,ink)} else {""}
+ let dust=fr.dust
+ let pose=if fr.squash==1 {"scale(1.5)"} else {f"translate(0 52) scale({(1.5*(1+(1-fr.squash)*0.6)).to_fixed(3)} {(1.5*fr.squash).to_fixed(3)}) translate(0 -35)"}
+ let cam=if fr.push==1 {""} else {f" transform='translate(450 300) scale({fr.push.to_fixed(4)}) translate(-450 -300)'"}
+ let print=comic_offset("leap-m",f"<g transform='{place}'>{silhouette}</g>",6,3,"#ff2d8a",0.85)+comic_offset("leap-c",f"<g transform='{place}'>{silhouette}</g>",-5,-2,"#22c3e6",0.8)
+ let sky="<defs><linearGradient id='dusk' x2='0%' y2='100%'><stop stop-color='#4b1d6b'/><stop offset='.45' stop-color='#d8457a'/><stop offset='.8' stop-color='#ff9a4a'/><stop offset='1' stop-color='#ffd36b'/></linearGradient></defs><rect width='900' height='600' fill='url(#dusk)'/>"
+ let sun=comic_glow(610,330,240,10,15,"#ffe58a",0.95)
+ let far=leap_city(3,14,470,150,300,"#8a3f86","#ffcf7a",-0.05)
+ let near=leap_city(11,9,520,110,240,"#3b1f5e","#ffb85c",-0.09)
+ let roofs=f"<path d='M-10 430H205L214 446V610H-10Z' fill='#1a1030' stroke='{ink}' stroke-width='3'/><path d='M-10 430H205' stroke='#ff7a6a' stroke-width='4'/><path d='M640 472H910V610H632Z' fill='#1a1030' stroke='{ink}' stroke-width='3'/><path d='M640 472H910' stroke='#ff7a6a' stroke-width='4'/><path d='M60 430V392H78V430M700 472V438H716V472' fill='#2a1846' stroke='{ink}' stroke-width='2'/>"
+ let splat=comic_splatter(23,10,20,880,260,30,["#ff2d8a","#22c3e6","#ffe14d"],0.6)
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'{cam}>{sky}{sun}{splat}{far}{near}<g opacity='.28'>{focus}</g>{dust}</g><g id='lead'{cam}>{lines}{trail}{ghosts}{print}<g transform='{place}'><g transform='{pose}'>{figure}</g></g></g><g id='support'{cam}>{roofs}</g><g id='lettering'><text x='450' y='585' text-anchor='middle' fill='#b6bfd1' opacity='0' font-family='DejaVu Sans' font-size='16'>Rooftop Leap</text></g></svg>"
+ return {svg:svg,marks:if on {5} else {0}}
+}
+workflow rooftop_leap(a:LeapAsk) -> LeapArt {step leap {let out:LeapArt=rooftop_leap(a) return out}}
+
+test "motion marks come from the arc and change with the moment; the still keeps pose and city" {
+ still=rooftop_leap({motion:false,t:0.35})
+ rise=rooftop_leap({motion:true,t:0.35})
+ fall=rooftop_leap({motion:true,t:1.15})
+ arc:ActionArc={x0:170,y0:430,vx:420,vy:-620,g:760}
+ la=action_speed_lines(arc,0.35,7,22,95,"#fff4d6")
+ lb=action_speed_lines(arc,1.15,7,22,95,"#fff4d6")
+ place=action_place(action_at(arc,0.35),0.45)
+ expect not still.svg.contains("speed-lines") and rise.svg.contains(la) and fall.svg.contains(lb) and la!=lb and still.svg.contains(place) and rise.svg.contains(place) and rise.marks==5 and still.marks==0
+}

@@ -1,0 +1,164 @@
+import "poster_brief.kos"
+import "std/designs_surface.kos"
+import "std/designs_color.kos"
+import "poster_depth.kos"
+import "poster_setting.kos"
+import "poster_actor.kos"
+import "std/designs_print.kos"
+record LayoutAsk { premise:Text seed:Number lit:Bool palette:Text hierarchy:Bool depth:Bool articulated:Bool = false wind:Number = 0.45 grain:Number = 0 setting:Text = "auto" staging:Bool = false }
+record Draft { name:Text x:Number y:Number lx:Number ly:Number r:Number sw:Number score:Number reason:Text }
+record DraftResult { brief:PosterBrief selected:Text svg:Text alternative:Text rejected:Text audit:Draft[] palette:Text titleContrast:Number leadContrast:Number supportContrast:Number }
+fn draft_probe(name:Text,x:Number,y:Number,lx:Number,ly:Number,r:Number,sw:Number,preferred:Number) -> Draft {
+  let collision=((x-lx)*(x-lx)+(y-ly)*(y-ly)).sqrt()<r+sw+0.03
+  let clipping=x-r<0.055 or lx-sw<0.055 or x+r>0.945 or lx+sw>0.945 or y+r>0.95 or y-r<0.055 or ly+sw>0.95 or ly-sw<0.055
+  let title=y-r<0.24 or ly-sw<0.24
+  let weak=r<sw*1.45
+  let reason=if clipping {"clips safe margin"} else if collision {"lead/support overlap"} else if title {"intrudes into title"} else if weak {"weak lead hierarchy"} else {""}
+  let score=(x-preferred).abs()*1.5+(y-0.57).abs()+(0.19-r).abs()
+  return {name:name,x:x,y:y,lx:lx,ly:ly,r:r,sw:sw,score:score,reason:reason}
+}
+fn clean_line(t:Text) -> Text { return t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") }
+fn poster_sample(l:SurfaceRig,m:SurfaceMaterial,x:Number,y:Number,z:Number) -> Text {
+  let color=surface_color(surface_light({x:x,y:y,z:z},l,m),m,l.warmth)
+  return f"rgb({color.r},{color.g},{color.b})"
+}
+fn material_gradient(id:Text,l:SurfaceRig,m:SurfaceMaterial,lit:Bool) -> Text {
+  let bx=50+l.azimuth.cos()*34
+  let by=50+l.azimuth.sin()*34
+  let base=f"rgb({m.base.r},{m.base.g},{m.base.b})"
+  let bright=if lit {poster_sample(l,m,-0.52,-0.33,0.78)} else {base}
+  let mid=if lit {poster_sample(l,m,0,0,1)} else {base}
+  let dark=if lit {poster_sample(l,m,0.88,0.35,0.31)} else {base}
+  let alpha=if lit and m.transmission>0.3 {0.39} else {1}
+  return f"<radialGradient id='{id}' cx='{bx}%' cy='{by}%' r='80%'><stop stop-color='{bright}' stop-opacity='{alpha}'/><stop offset='.45' stop-color='{mid}' stop-opacity='{alpha}'/><stop offset='1' stop-color='{dark}' stop-opacity='{alpha}'/></radialGradient>"
+}
+fn material_defs(l:SurfaceRig,lit:Bool) -> Text {
+  let cloth:SurfaceMaterial={base:{r:67,g:131,b:135},sheen:{r:154,g:176,b:160},gloss:5,shine:0.08,transmission:0}
+  let skin:SurfaceMaterial={base:{r:194,g:121,b:87},sheen:{r:239,g:184,b:144},gloss:8,shine:0.2,transmission:0.11}
+  let glass:SurfaceMaterial={base:{r:37,g:172,b:202},sheen:{r:220,g:248,b:255},gloss:68,shine:0.79,transmission:0.57}
+  let metal:SurfaceMaterial={base:{r:120,g:148,b:173},sheen:{r:223,g:231,b:245},gloss:29,shine:0.91,transmission:0}
+  return "<defs>"+material_gradient("coat",l,cloth,lit)+material_gradient("skin",l,skin,lit)+material_gradient("visor",l,glass,lit)+material_gradient("metal",l,metal,lit)+"</defs>"
+}
+fn color_text(c:SurfaceRGB) -> Text { return f"rgb({c.r},{c.g},{c.b})" }
+fn use_palette(b:PosterBrief,hint:Text) -> Text {
+  return if hint!="auto" {hint} else if b.mood=="tense" {"ember"} else if b.mood=="hopeful" {"garden"} else {"tide"}
+}
+fn brush_paths(zone:PrintZone,seed:Number,density:Number,ink:Text,scale:Number) -> Text {
+  let strokes=print_brush(zone,seed,density)
+  let curves=for q in strokes {f"<path d='M{q.x.to_fixed(1)} {q.y.to_fixed(1)}Q{q.cx.to_fixed(1)} {q.cy.to_fixed(1)} {q.ex.to_fixed(1)} {q.ey.to_fixed(1)}' stroke-width='{(q.width*scale).to_fixed(2)}' opacity='{q.opacity.to_fixed(2)}'/>"}
+  return f"<g fill='none' stroke='{ink}' stroke-linecap='round'>"+curves.join("")+"</g>"
+}
+fn draft_svg(b:PosterBrief,d:Draft,lit:Bool,palette:CanvasPalette,hierarchy:Bool,depth:Bool,seed:Number,articulated:Bool,wind:Number,grain:Number,setting:Text,staging:Bool) -> Text {
+  let w=if b.ratio=="16:9" {960} else if b.ratio=="1:1" {800} else {720}
+  let h=if b.ratio=="16:9" {540} else if b.ratio=="1:1" {800} else {960}
+  let bg=color_text(palette.sky)
+  let pale=color_text(palette.lead)
+  let distance=color_text(if hierarchy {palette.distance} else {palette.lead})
+  let midground=color_text(palette.middle)
+  let front=color_text(palette.front)
+  let chalk=color_text(palette.title)
+  let support_ink=if hierarchy {color_text(palette.support)} else {pale}
+  let mechanic=b.lead=="mechanic"
+  let use_stage=depth and staging and setting!="coast" and d.x>0.18 and d.x<0.82
+  let controls:StagePlacement={x:w*d.x,y:h*d.y,sx:w*d.lx,sy:h*d.ly,u:w.min(h)*d.r,v:w.min(h)*d.sw}
+  let stage=if use_stage {setting_stage(w,h,setting,seed,d.x<0.5,mechanic,articulated)} else {controls}
+  let x=stage.x
+  let y=stage.y
+  let sx=stage.sx
+  let sy=stage.sy
+  let u=stage.u
+  let v=stage.v
+  let words=b.title.words()
+  let first=if b.titleLines==1 {b.title} else {words.take(b.breakAfterWord).join(" ")}
+  let two=if b.titleLines==2 {words.drop(b.breakAfterWord).join(" ")} else {""}
+  let size=(w*0.72/(0.70*first.length().max(two.length()).max(1))).min(h*0.063)
+  let banner=f"<text x='{w*0.10}' y='{h*0.12}' fill='{chalk}' font-size='{size}' font-family='DejaVu Sans Mono' font-weight='bold'>{clean_line(first)}</text><text x='{w*0.10}' y='{h*0.12+size*1.12}' fill='{chalk}' font-size='{size}' font-family='DejaVu Sans Mono' font-weight='bold'>{clean_line(two)}</text>"
+  let place=if depth and setting!="coast" {set_location(w,h,seed,setting,bg,distance,midground,front,pale)} else {poster_scenery(w,h,seed,b.mood,bg,distance,midground,front,pale,x,depth)}
+  let side=if d.x<0.5 {-1} else {1}
+  let lead_contact=if articulated {actor_ground(x,y,u,mechanic,side,front)} else {f"<ellipse cx='{x+u*0.10}' cy='{y+u*0.83}' rx='{u*0.69}' ry='{u*0.088}' fill='{front}' opacity='.72'/>"}
+  let grounding=if depth {lead_contact+f"<ellipse cx='{sx}' cy='{sy+v*0.77}' rx='{v*0.71}' ry='{v*0.095}' fill='{front}' opacity='.50'/>"} else {""}
+  let foreground=if not depth {""} else if setting=="coast" {poster_foreground(w,h,front,support_ink)} else {setting_edges(w,h,setting,front,support_ink)}
+  let rig:SurfaceRig={azimuth:208,elevation:45,key:0.90,fill:0.29,rim:0.78,bounce:0.33,warmth:0.31}
+  let defs=material_defs(rig,lit)
+  let shell=if mechanic {f"M0 {-u}L{u*0.52} {-u*0.64}L{u*0.38} {-u*0.23}L{u*0.91} {u*0.29}L{u*0.47} {u*0.86}L{-u*0.72} {u*0.75}L{-u*0.86} {u*0.18}L{-u*0.42} {-u*0.26}L{-u*0.56} {-u*0.68}Z"} else {f"M0 {-u*0.97}Q{u*0.60} {-u*0.79} {u*0.42} {-u*0.17}L{u*0.87} {u*0.61}L{u*0.37} {u*0.89}L{-u*0.79} {u*0.58}L{-u*0.43} {-u*0.16}Q{-u*0.6} {-u*0.7} 0 {-u*0.97}Z"}
+  let fold_opacity=if lit {0.53} else {0.19}
+  let shine_opacity=if lit {0.72} else {0}
+  let badge=if mechanic {f"M{-u*0.46} {u*0.26}L{-u*0.17} {u*0.30}L{-u*0.22} {u*0.49}L{-u*0.48} {u*0.44}Z"} else {f"M{u*0.13} {u*0.28}L{u*0.42} {u*0.23}L{u*0.49} {u*0.39}L{u*0.17} {u*0.47}Z"}
+  let lead=f"<path d='{shell}' fill='url(#coat)' stroke='{pale}' stroke-width='3'/><path d='M{-u*0.60} {u*0.44}Q{-u*0.20} {u*-0.01} {u*0.61} {u*0.44}M{-u*0.11} {u*0.02}Q{-u*0.27} {u*0.42} {-u*0.21} {u*0.69}' fill='none' stroke='{pale}' opacity='{fold_opacity}' stroke-width='3'/><ellipse cx='0' cy='{-u*0.55}' rx='{u*0.27}' ry='{u*0.23}' fill='url(#skin)'/><path d='M{-u*0.14} {-u*0.55}H{u*0.15}' stroke='#28313a' stroke-width='3'/><path d='M{-u*0.39} {-u*0.67}Q0 {-u*0.74} {u*0.39} {-u*0.66}L{u*0.30} {-u*0.40}Q0 {-u*0.37} {-u*0.30} {-u*0.42}Z' fill='url(#visor)' stroke='{pale}' stroke-width='2'/><path d='M{-u*0.26} {-u*0.63}L{-u*0.06} {-u*0.66}M{-u*0.19} {-u*0.56}L{-u*0.09} {-u*0.58}' stroke='#e1fcff' stroke-width='3' opacity='{shine_opacity}' stroke-linecap='round'/><path d='{badge}' fill='url(#metal)' stroke='{pale}' stroke-width='1.5'/>"
+  let figure=if articulated {actor_art(u,mechanic,side,wind,pale,front,support_ink,seed,grain)} else {lead}
+  let dress=brush_paths({x:-u*0.53,y:u*0.15,w:u*1.06,h:u*0.46,angle:if mechanic {48} else {72},bend:52},seed+87,grain,pale,1.35)
+  let land=brush_paths({x:0,y:h*0.76,w:w,h:h*0.24,angle:-14,bend:26},seed+507,grain,support_ink,1.75)
+  let lead_print=if grain>0 and not articulated {f"<g id='lead-grain'><clipPath id='coat-shadow'><path d='{shell}'/></clipPath><mask id='cloth-no-badge' maskUnits='userSpaceOnUse' x='{-u}' y='{-u}' width='{2*u}' height='{2*u}'><rect x='{-u}' y='{-u}' width='{2*u}' height='{2*u}' fill='white'/><path d='{badge}' fill='black' stroke='black' stroke-width='3'/></mask><g clip-path='url(#coat-shadow)' mask='url(#cloth-no-badge)'>{dress}</g></g>"} else {""}
+  let floor_print=if grain>0 {f"<g id='ground-grain'>{land}</g>"} else {""}
+  let props=if b.support.contains(",") {f"<circle cx='{sx+v*0.57}' cy='{sy+v*0.23}' r='{v*0.31}' fill='{support_ink}' opacity='.7'/>"} else {""}
+  return f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'><g id='background' aria-label='Background'><rect width='{w}' height='{h}' fill='{bg}'/>{place}{floor_print}{grounding}</g><g id='lead' aria-label='Lead' transform='translate({x} {y})'>{defs}{figure}{lead_print}</g><g id='support' aria-label='Supporting cast'><path d='M{sx-v*0.72} {sy+v*0.75}L{sx} {sy-v*0.84}L{sx+v*0.72} {sy+v*0.75}Z' fill='{midground}' stroke='{support_ink}' stroke-width='3'/>{props}{foreground}</g><g id='lettering' aria-label='Lettering'>{banner}</g></svg>"
+}
+fn generate_drafts(a:LayoutAsk) -> DraftResult {
+  let b=structure_brief({premise:a.premise})
+  if not b.ready { return {brief:b,selected:"",svg:"",alternative:"",rejected:"",audit:[],palette:"",titleContrast:0,leadContrast:0,supportContrast:0} }
+  let k=a.seed.abs().floor()%10
+  let jitter=(k-4.5)*0.008
+  let prefer=if k<5 {0.34} else {0.65}
+  let all=[draft_probe("left diagonal",0.34+jitter,0.57,0.73,0.72,0.19,0.085,prefer),draft_probe("right diagonal",0.68+jitter,0.58,0.30,0.70,0.19,0.085,prefer),draft_probe("low central",0.50+jitter,0.68,0.81,0.47,0.18,0.075,prefer),draft_probe("edge spill",0.07,0.59,0.68,0.64,0.19,0.085,prefer),draft_probe("crowded lead",0.52,0.57,0.63,0.60,0.19,0.085,prefer),draft_probe("split lead",0.34,0.56,0.76,0.69,0.11,0.10,prefer),draft_probe("title clash",0.58,0.35,0.23,0.65,0.19,0.085,prefer)]
+  var viable:Draft[]=[]
+  for d in all {
+    if d.reason=="" { viable=viable.append(d) }
+  }
+  let ranked=viable.sort_by(field:"score")
+  let family=use_palette(b,a.palette)
+  let palette=canvas_palette(family)
+  let support_tone=if a.hierarchy {palette.support} else {palette.lead}
+  let family_setting=setting_choice(a.premise,a.setting)
+  return {brief:b,selected:ranked[0].name,svg:draft_svg(b,ranked[0],a.lit,palette,a.hierarchy,a.depth,a.seed,a.articulated,a.wind,a.grain,family_setting,a.staging),alternative:draft_svg(b,ranked[1],a.lit,palette,a.hierarchy,a.depth,a.seed,a.articulated,a.wind,a.grain,family_setting,a.staging),rejected:draft_svg(b,all[4],a.lit,palette,a.hierarchy,a.depth,a.seed,a.articulated,a.wind,a.grain,family_setting,a.staging),audit:all,palette:family,titleContrast:canvas_contrast(palette.title,palette.sky),leadContrast:canvas_contrast(palette.lead,palette.middle),supportContrast:canvas_contrast(support_tone,palette.middle)}
+}
+workflow brief_drafts(a:LayoutAsk) -> DraftResult {step draft {let out:DraftResult=generate_drafts(a) return out}}
+test "valid ideas ranked while three different defects fail" {
+  a=generate_drafts({premise:"A cartographer follows a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.selected=="left diagonal" and a.audit[3].reason=="clips safe margin" and a.audit[4].reason=="lead/support overlap" and a.audit[5].reason=="weak lead hierarchy" and a.audit[6].reason=="intrudes into title"
+}
+test "independent wide premise keeps title wrapping and ranks right" {
+  a=generate_drafts({premise:"A mechanic teams up with a pilot and a medic for an urgent wide evacuation. | The Wheels Before the Endless Flood",seed:8,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.selected=="right diagonal" and a.brief.titleLines==2 and a.svg.contains("The Wheels Before")
+}
+test "unusable premise never generates" {
+  a=generate_drafts({premise:"A diver waits with a guide on a quiet square vertical poster. | Tide",seed:8,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.selected=="" and a.svg==""
+}
+test "role groups are distinct and title stays live text" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.svg.contains("id='background'") and a.svg.contains("id='lead'") and a.svg.contains("id='support'") and a.svg.contains("id='lettering'") and a.svg.contains("<text")
+}
+test "one composition can render with either flat or shared surface treatment" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:false,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.selected==b.selected and a.svg!=b.svg and a.svg.contains("stop-opacity='0.39'") and not b.svg.contains("stop-opacity='0.39'")
+}
+test "contrast hierarchy holds without hue" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"ember",hierarchy:false,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.titleContrast>7 and a.leadContrast>a.supportContrast*2 and b.leadContrast==b.supportContrast and a.selected==b.selected
+}
+test "same brief and seed moves from flat cutout to depth layers" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"auto",hierarchy:true,depth:true,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"auto",hierarchy:true,depth:false,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  expect a.selected==b.selected and a.svg.contains("id='depth-distance'") and a.svg.contains("id='near-silhouettes'") and not b.svg.contains("id='depth-distance'")
+}
+
+test "articulated figure is optional and wind moves cloth without moving the layout" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:true,wind:-0.8,grain:0,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:true,wind:0.8,grain:0,setting:"auto",staging:false})
+  expect a.selected==b.selected and a.svg!=b.svg and a.svg.contains("id='pose-actor'")
+}
+test "print grain is deterministic and reaches costume and ground without changing layout" {
+  a=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:false,wind:0.45,grain:0.35,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:false,wind:0.45,grain:0.35,setting:"auto",staging:false})
+  c=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:false,wind:0.45,grain:0,setting:"auto",staging:false})
+  d=generate_drafts({premise:"A cartographer crosses a quiet portrait coastline with an apprentice. | Salt Letters",seed:2,lit:true,palette:"tide",hierarchy:true,depth:true,articulated:true,wind:0.45,grain:0.35,setting:"auto",staging:false})
+  expect a.svg==b.svg and a.selected==c.selected and a.svg!=c.svg and a.svg.contains("id='lead-grain'") and a.svg.contains("id='ground-grain'") and a.svg.contains("id='cloth-no-badge'") and not c.svg.contains("id='ground-grain'") and d.svg.contains("id='actor-grain'")
+}
+test "brief location or explicit override chooses geometry without replacing the layout" {
+  a=generate_drafts({premise:"A courier reaches a quiet portrait transit station with a guide. | Last Platform",seed:11,lit:true,palette:"auto",hierarchy:true,depth:true,articulated:true,wind:0.45,grain:0.35,setting:"auto",staging:false})
+  b=generate_drafts({premise:"A courier reaches a quiet portrait transit station with a guide. | Last Platform",seed:11,lit:true,palette:"auto",hierarchy:true,depth:true,articulated:true,wind:0.45,grain:0.35,setting:"coast",staging:false})
+  c=generate_drafts({premise:"A gardener enters a hopeful wide woodland grove with a pilot. | Where Trees Begin",seed:25,lit:true,palette:"auto",hierarchy:true,depth:true,articulated:true,wind:0.45,grain:0.35,setting:"auto",staging:false})
+  expect a.selected==b.selected and a.svg.contains("id='setting-station'") and not a.svg.contains("id='far-ridge'") and b.svg.contains("id='far-ridge'") and c.svg.contains("id='setting-forest'") and c.svg.contains("id='setting-near'")
+}

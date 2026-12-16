@@ -1,0 +1,177 @@
+// Kosi's thinking, drawn by Kosika Designs.
+//
+// The native window no longer draws the plan with its own boxes and lines:
+// it asks this program, and paints the SVG it returns (desktop/kosi/svg.go).
+// The figure is a Designs structure drawn in the Kosika chalkboard line
+// style (std/designs_chalk.kos + std/designs_line.kos): white lines on dark,
+// amber only where Kosi is thinking, green for a step that passed and red
+// for one that failed. Nothing here guesses: every box is a tool Kosi chose
+// or a step it really ran, with its real time.
+//
+//   think_art(ask)   the plan and the steps so far, as one SVG figure:
+//                    form "ring" is drawn round an empty middle, where the
+//                    window shows Kosi's nucleus when the camera is inside
+//                    the orb; form "row" is one line of steps
+import "std/designs_line.kos"
+
+// One step Kosi ran: its words, how long it took (ms), and how it went:
+// "" still running, "ok" passed, "bad" failed.
+record ThinkStep { label: Text ms: Number state: Text = "" }
+// tools: the tools Kosi chose, in order; on: whether each is connected.
+// thinking: true while Kosi is still at it (the last box glows amber).
+// form: "ring" (inside Kosi, round the nucleus) or "row" (one line).
+record ThinkAsk { asked: Text by: Text tools: Text[] on: Bool[] steps: ThinkStep[] thinking: Bool form: Text = "ring" }
+record ThinkArt { svg: Text parts: Number problems: Text[] }
+
+// Kosi's own look: the chalkboard's white lines, amber as the one accent:
+// where Kosi is thinking now.
+fn kt_look() -> LnLook {
+  let w: LnLook = ln_look("white")
+  return {..w, name: "kosi", accent: "#f5b544"}
+}
+
+fn kt_short(text: Text, most: Number) -> Text {
+  let t = text.trim()
+  return if t.length() <= most { t } else { t.slice(start: 0, end: most - 1) + "…" }
+}
+
+fn kt_id(i: Number) -> Text { return "s" + i.to_text() }
+
+// "Coders · Brain", each tool that is not connected said so.
+fn kt_tools(a: ThinkAsk) -> Text {
+  let named = for i in 0 until a.tools.length() { if i >= a.on.length() or a.on[i] { a.tools[i] } else { a.tools[i] + " (not connected)" } }
+  return if named.is_empty() { "no tool" } else { named.join(" · ") }
+}
+
+// How it planned, and how many of its tools are not connected, so a cut
+// name never hides that.
+fn kt_plan_note(a: ThinkAsk) -> Text {
+  let off = (for i in 0 until a.tools.length() where i < a.on.length() and not a.on[i] { i }).length()
+  let tail = if off > 0 { " · " + off.to_text() + " not connected" } else { "" }
+  return "by " + kt_short(a.by, 18) + tail
+}
+
+fn kt_nodes(a: ThinkAsk) -> LnNode[] {
+  let ask: LnNode[] = [ln_step("ask", "your ask", kt_short(a.asked, 24), "ok")]
+  let plan: LnNode[] = [ln_step("plan", kt_short(kt_tools(a), 24), kt_plan_note(a), "ok")]
+  let steps: LnNode[] = for i in 0 until a.steps.length() {
+    let s = a.steps[i]
+    ln_step(kt_id(i), kt_short(s.label, 22), if s.state == "" { "now" } else { s.ms.floor().to_text() + " ms" }, s.state)
+  }
+  return ask.concat(plan).concat(steps)
+}
+
+fn kt_edges(a: ThinkAsk) -> LnEdge[] {
+  let first: LnEdge[] = [ln_to("ask", "plan", "")]
+  let into: LnEdge[] = if a.steps.is_empty() { [] } else { [ln_to("plan", kt_id(0), "")] }
+  let chain: LnEdge[] = for i in 1 until a.steps.length() { ln_to(kt_id(i - 1), kt_id(i), "") }
+  return first.concat(into).concat(chain)
+}
+
+// The focus is where Kosi is now: the step still running, else the plan
+// while it thinks, else nothing (it is done).
+fn kt_focus(a: ThinkAsk) -> Text {
+  let running = for i in 0 until a.steps.length() where a.steps[i].state == "" { kt_id(i) }
+  return if not running.is_empty() { running[0] } else if a.thinking { "plan" } else { "" }
+}
+
+fn kt_figure(a: ThinkAsk) -> LnFigure { return ln_figure("Kosi's run trace", "flow", kt_nodes(a), kt_edges(a), kt_focus(a)) }
+
+// A chevron at the end of a line, drawn as lines (the window paints no markers).
+fn kt_head(x: Number, y: Number, dx: Number, dy: Number, c: Text) -> Text {
+  return "<path d=\"M" + ln_n(x - 7 * dx - 4 * dy) + " " + ln_n(y - 7 * dy - 4 * dx) + " L" + ln_n(x) + " " + ln_n(y) + " L" + ln_n(x - 7 * dx + 4 * dy) + " " + ln_n(y - 7 * dy + 4 * dx) + "\" fill=\"none\" stroke=\"" + c + "\" stroke-width=\"1.4\"/>"
+}
+
+// From one step to the next: straight along a row, an elbow down to the
+// next row. Into the focus it is amber, else the dim line.
+fn kt_link(k: LnLook, f: LnFigure, a: LnBox, b: LnBox, to: Text) -> Text {
+  let c = if to == f.focus { k.accent } else { k.dim }
+  if b.y == a.y {
+    let x0 = a.x + a.w / 2 + 8
+    let x1 = b.x - b.w / 2 - 8
+    return ln_line(x0, a.y, x1, b.y, c, 1.3, false, "") + kt_head(x1, b.y, 1, 0, c)
+  }
+  let mid = (a.y + a.h / 2 + b.y - b.h / 2) / 2
+  let d = "M" + ln_n(a.x) + " " + ln_n(a.y + a.h / 2 + 6) + " L" + ln_n(a.x) + " " + ln_n(mid) + " L" + ln_n(b.x) + " " + ln_n(mid) + " L" + ln_n(b.x) + " " + ln_n(b.y - b.h / 2 - 8)
+  return "<path d=\"" + d + "\" fill=\"none\" stroke=\"" + c + "\" stroke-width=\"1.3\"/>" + kt_head(b.x, b.y - b.h / 2 - 8, 0, 1, c)
+}
+
+// Left to right in one row, each box as wide as its words: the answer card
+// under the ask bar is wide and short, so the figure is one line of steps.
+fn kt_lay(f: LnFigure) -> LnBox[] {
+  let ws = for n in f.nodes { ln_node_w(n) }
+  let lefts = for i in 0 until ws.length() { ws.take(i).sum() + i * 52 }
+  return for i in 0 until f.nodes.length() { {x: lefts[i] + ws[i] / 2, y: 0, w: ws[i], h: ln_node_h(f.nodes[i])} }
+}
+
+// Only the figure: no page head, no grid, no key; the window is the page.
+fn kt_svg(f: LnFigure, k: LnLook) -> Text {
+  let bs = kt_lay(f)
+  let top = (for b in bs { b.y - b.h / 2 }).min().or(0) - 16
+  let low = (for b in bs { b.y + b.h / 2 }).max().or(0) + 16
+  let left = (for b in bs { b.x - b.w / 2 }).min().or(0) - 16
+  let right = (for b in bs { b.x + b.w / 2 }).max().or(0) + 16
+  let links = (for i in 1 until bs.length() { kt_link(k, f, bs[i - 1], bs[i], f.nodes[i].id) }).join("")
+  let nodes = (for i in 0 until f.nodes.length() { ln_node(k, f, f.nodes[i], bs[i]) }).join("")
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" + ln_n(left) + " " + ln_n(top) + " " + ln_n(right - left) + " " + ln_n(low - top) + "\" role=\"img\" aria-label=\"" + ln_esc(f.title) + "\">" + links + nodes + "</svg>"
+}
+
+// Round a circle, the ask at the top and on clockwise, the middle left
+// empty for the nucleus. The circle is wide enough that no two boxes touch.
+fn kt_ring(f: LnFigure) -> LnBox[] {
+  let n = f.nodes.length().max(1)
+  let wide = (for x in f.nodes { ln_node_w(x) }).max().or(200)
+  let r = (n * (wide * 0.62 + 30) / 6.2832).max(wide * 0.9).max(250)
+  return for i in 0 until f.nodes.length() { {x: r * (i * 360 / n - 90).cos(), y: r * 0.78 * (i * 360 / n - 90).sin(), w: ln_node_w(f.nodes[i]), h: ln_node_h(f.nodes[i])} }
+}
+
+// Where a line from a box's middle toward (dx, dy) leaves the box.
+fn kt_edge(b: LnBox, dx: Number, dy: Number) -> Number {
+  let ax = (dx / (b.w / 2)).abs()
+  let ay = (dy / (b.h / 2)).abs()
+  return 1 / ax.max(ay).max(0.0001)
+}
+
+// From one box to the next, round the ring: a straight line between their
+// edges, amber into where Kosi is now.
+fn kt_chord(k: LnLook, f: LnFigure, a: LnBox, b: LnBox, to: Text) -> Text {
+  let now = to == f.focus
+  let c = if now { k.accent } else { k.dim }
+  let dx = b.x - a.x
+  let dy = b.y - a.y
+  let len = (dx * dx + dy * dy).sqrt().max(1)
+  let ux = dx / len
+  let uy = dy / len
+  let s0 = kt_edge(a, ux, uy) + 6
+  let s1 = kt_edge(b, ux, uy) + 8
+  let x0 = a.x + ux * s0
+  let y0 = a.y + uy * s0
+  let x1 = b.x - ux * s1
+  let y1 = b.y - uy * s1
+  // where Kosi is now: a wide soft line under a bright one, so it never
+  // sinks into the cell walls
+  let glow = if now { "<line x1=\"" + ln_n(x0) + "\" y1=\"" + ln_n(y0) + "\" x2=\"" + ln_n(x1) + "\" y2=\"" + ln_n(y1) + "\" stroke=\"" + c + "\" stroke-opacity=\"0.28\" stroke-width=\"9\"/>" } else { "" }
+  let wide = if now { 3 } else { 1.6 }
+  return glow + ln_line(x0, y0, x1, y1, c, wide, false, "") + kt_head(x1, y1, ux, uy, c)
+}
+
+fn kt_ring_svg(f: LnFigure, k: LnLook) -> Text {
+  let bs = kt_ring(f)
+  let top = (for b in bs { b.y - b.h / 2 }).min().or(0) - 16
+  let low = (for b in bs { b.y + b.h / 2 }).max().or(0) + 16
+  let left = (for b in bs { b.x - b.w / 2 }).min().or(0) - 16
+  let right = (for b in bs { b.x + b.w / 2 }).max().or(0) + 16
+  let links = (for i in 1 until bs.length() { kt_chord(k, f, bs[i - 1], bs[i], f.nodes[i].id) }).join("")
+  let nodes = (for i in 0 until f.nodes.length() { ln_node(k, f, f.nodes[i], bs[i]) }).join("")
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" + ln_n(left) + " " + ln_n(top) + " " + ln_n(right - left) + " " + ln_n(low - top) + "\" role=\"img\" aria-label=\"" + ln_esc(f.title) + "\">" + links + nodes + "</svg>"
+}
+
+fn kt_art(a: ThinkAsk) -> ThinkArt {
+  let f = kt_figure(a)
+  let svg = if a.form == "row" { kt_svg(f, kt_look()) } else { kt_ring_svg(f, kt_look()) }
+  return {svg: svg, parts: f.nodes.length(), problems: []}
+}
+
+workflow think_art(a: ThinkAsk) -> ThinkArt {
+  art = kt_art(a)
+}

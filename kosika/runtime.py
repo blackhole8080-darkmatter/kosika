@@ -358,133 +358,89 @@ def _evaluate_expression(
 ) -> Any:
     if isinstance(functions, _FunctionRegistry):
         functions.control.checkpoint()
-    if isinstance(expression, MatchExpr):
-        subject = _evaluate_expression(
-            expression.subject,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        for arm in expression.arms:
-            if arm.alternative is not None:
-                if not (
-                    isinstance(subject, dict)
-                    and subject.get("$case") == arm.alternative
-                ):
-                    continue
-                alternative = _choice_alternative(program, arm.alternative)
-                if alternative is None:
-                    continue
-                scope = _child_scope(environment)
-                for field, binding in zip(alternative.fields, arm.bindings):
-                    scope[binding] = subject[field.name]
-                return _evaluate_expression(
-                    arm.value,
-                    scope,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-            if arm.pattern is None or _value_equal(subject, arm.pattern.value):
-                return _evaluate_expression(
-                    arm.value,
-                    environment,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-        raise RuntimeError("Non-exhaustive match reached execution")
-    if isinstance(expression, Assignment):
-        # The checker already proved the target exists, is a `var`, and that the
-        # value matches its type, so this only has to perform the write.
-        if not isinstance(environment, _Scope):
-            raise RuntimeError("Assignment outside a scoped function body")
-        environment.assign(
-            expression.target,
-            _evaluate_expression(
-                expression.value,
-                environment,
-                program,
-                functions,
-                function_events,
-                depth=depth,
-            ),
-        )
-        return None
-    if isinstance(expression, Block):
-        inner = _child_scope(environment)
-        for statement in expression.statements:
-            if isinstance(statement, LocalBinding):
-                value = _evaluate_expression(
-                    statement.value,
-                    inner,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-                if statement.type_name is not None:
-                    validate(value, schema_for_type(program, statement.type_name))
-                inner[statement.name] = value
-            else:
-                _evaluate_expression(
-                    statement,
-                    inner,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-        if expression.result is None:
-            return None
-        return _evaluate_expression(
-            expression.result,
-            inner,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
     if isinstance(expression, LiteralExpr):
         return expression.value
-    if isinstance(expression, FunctionExpr):
-        # Anonymous function literal: evaluate to a closure value. The body
-        # may only reference its own parameters and global functions (the
-        # checker rejects captures for ``FunctionExpr``), so no environment
-        # capture is needed at runtime.
-        output_type = expression.output_type or "Text"
-        synthetic_name = _next_inline_name(functions)
-        inline_fn = FunctionDecl(
-            name=synthetic_name,
-            parameters=expression.parameters,
-            output_type=output_type,
-            return_value=expression.body,
-            bindings=(),
-            nested=(),
-            recursion_limit=1,
-            statements=(),
-            order=(),
-        )
-        functions[synthetic_name] = inline_fn  # type: ignore[index]
-        return {
-            "$function": synthetic_name,
-            "$type": function_type(
-                tuple(Field(p.name, p.type_name) for p in expression.parameters),
-                output_type,
-            ),
-            "$captures": {},
-        }
     if isinstance(expression, VariableExpr):
+        try:
+            return environment[expression.name]
+        except KeyError:
+            pass
         if expression.name not in environment:
             alternative = _choice_alternative(program, expression.name)
             if alternative is not None and not alternative.fields:
                 return {"$case": alternative.name}
             raise RuntimeError(f"Workflow variable {expression.name!r} is unavailable")
         return environment[expression.name]
+    if isinstance(expression, BinaryExpr):
+        operator = expression.operator
+        left = _evaluate_expression(
+            expression.left,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        if operator == "and" and not left:
+            return False
+        if operator == "or" and left:
+            return True
+        right = _evaluate_expression(
+            expression.right,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        if operator == "+":
+            # The checker admits Text+Text and Text+Number as concatenation.
+            # The runtime must honor exactly what the checker allows, so a
+            # Number operand is rendered rather than raising a host TypeError.
+            if isinstance(left, str) and isinstance(right, str):
+                return left + right
+            if (
+                isinstance(left, str)
+                and isinstance(right, (int, float))
+                and not isinstance(right, bool)
+            ):
+                return left + _format_number(right)
+            if (
+                isinstance(left, (int, float))
+                and isinstance(right, str)
+                and not isinstance(left, bool)
+            ):
+                return _format_number(left) + right
+            return left + right
+        if operator == "-":
+            return left - right
+        if operator == "*":
+            return left * right
+        if operator == "/":
+            if right == 0:
+                raise RuntimeError("Division by zero")
+            return left / right
+        if operator == "%":
+            if right == 0:
+                raise RuntimeError("Remainder by zero")
+            # Floored remainder: the result takes the sign of the divisor.
+            return left % right
+        if operator == "<":
+            return left < right
+        if operator == "<=":
+            return left <= right
+        if operator == ">":
+            return left > right
+        if operator == ">=":
+            return left >= right
+        if operator in {"==", "!="}:
+            equal = _value_equal(left, right)
+            return equal if operator == "==" else not equal
+        if operator == "and":
+            return bool(right)
+        if operator == "or":
+            return bool(right)
+        raise RuntimeError(f"Unknown binary operator {expression.operator!r}")
     if isinstance(expression, FieldExpr):
         base = _evaluate_expression(
             expression.base,
@@ -504,71 +460,6 @@ def _evaluate_expression(
                 f"Workflow result has no field {expression.field_name!r}"
             )
         return base[expression.field_name]
-    if isinstance(expression, IndexExpr):
-        base = _evaluate_expression(
-            expression.base,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        index = _evaluate_expression(
-            expression.index,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        if not isinstance(base, list):
-            raise RuntimeError(f"Cannot index non-array value {type(base).__name__}")
-        if not isinstance(index, int) or isinstance(index, bool):
-            raise RuntimeError("Array indexes must be integers")
-        try:
-            return base[index]
-        except IndexError as exc:
-            raise RuntimeError(f"Array index {index} is out of range") from exc
-    if isinstance(expression, ArrayExpr):
-        return [
-            _evaluate_expression(
-                item,
-                environment,
-                program,
-                functions,
-                function_events,
-                depth=depth,
-            )
-            for item in expression.items
-        ]
-    if isinstance(expression, RecordExpr):
-        copied: dict[str, Any] = {}
-        if expression.base is not None:
-            # A copy with some fields changed; the record it copies is not.
-            copied = dict(
-                _evaluate_expression(
-                    expression.base,
-                    environment,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-            )
-        return {
-            **copied,
-            **{
-                name: _evaluate_expression(
-                    value,
-                    environment,
-                    program,
-                    functions,
-                    function_events,
-                    depth=depth,
-                )
-                for name, value in expression.fields
-            },
-        }
     if isinstance(expression, MethodCallExpr):
         receiver = _evaluate_expression(
             expression.target,
@@ -625,115 +516,6 @@ def _evaluate_expression(
             )
         }
         return call_method(method, receiver, method_arguments)
-    if isinstance(expression, UnaryExpr):
-        operand = _evaluate_expression(
-            expression.operand,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        return not operand if expression.operator == "not" else -operand
-    if isinstance(expression, BinaryExpr):
-        left = _evaluate_expression(
-            expression.left,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        if expression.operator == "and" and not left:
-            return False
-        if expression.operator == "or" and left:
-            return True
-        right = _evaluate_expression(
-            expression.right,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        if expression.operator == "+":
-            # The checker admits Text+Text and Text+Number as concatenation.
-            # The runtime must honor exactly what the checker allows, so a
-            # Number operand is rendered rather than raising a host TypeError.
-            if isinstance(left, str) and isinstance(right, str):
-                return left + right
-            if (
-                isinstance(left, str)
-                and isinstance(right, (int, float))
-                and not isinstance(right, bool)
-            ):
-                return left + _format_number(right)
-            if (
-                isinstance(left, (int, float))
-                and isinstance(right, str)
-                and not isinstance(left, bool)
-            ):
-                return _format_number(left) + right
-            return left + right
-        if expression.operator == "-":
-            return left - right
-        if expression.operator == "*":
-            return left * right
-        if expression.operator == "/":
-            if right == 0:
-                raise RuntimeError("Division by zero")
-            return left / right
-        if expression.operator == "%":
-            if right == 0:
-                raise RuntimeError("Remainder by zero")
-            # Floored remainder: the result takes the sign of the divisor.
-            return left % right
-        if expression.operator == "<":
-            return left < right
-        if expression.operator == "<=":
-            return left <= right
-        if expression.operator == ">":
-            return left > right
-        if expression.operator == ">=":
-            return left >= right
-        if expression.operator in {"==", "!="}:
-            equal = _value_equal(left, right)
-            return equal if expression.operator == "==" else not equal
-        if expression.operator == "and":
-            return bool(right)
-        if expression.operator == "or":
-            return bool(right)
-        raise RuntimeError(f"Unknown binary operator {expression.operator!r}")
-    if isinstance(expression, ConditionalExpr):
-        condition = _evaluate_expression(
-            expression.condition,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-        branch = expression.when_true if condition else expression.when_false
-        return _evaluate_expression(
-            branch,
-            environment,
-            program,
-            functions,
-            function_events,
-            depth=depth,
-        )
-    if isinstance(expression, FunctionRefExpr):
-        captures = {
-            name: _evaluate_expression(
-                value, environment, program, functions, function_events, depth=depth
-            )
-            for name, value in expression.captures
-        }
-        return {
-            "$function": expression.function_name,
-            "$type": public_type(functions[expression.function_name]),
-            "$captures": deepcopy(captures),
-        }
     if isinstance(expression, FunctionCallExpr):
         argument_events: list[dict[str, Any]] = []
         alternative = (
@@ -784,6 +566,229 @@ def _evaluate_expression(
         )
         function_events.extend(call_events)
         return call_result
+    if isinstance(expression, ConditionalExpr):
+        condition = _evaluate_expression(
+            expression.condition,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        branch = expression.when_true if condition else expression.when_false
+        return _evaluate_expression(
+            branch,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+    if isinstance(expression, Assignment):
+        # The checker already proved the target exists, is a `var`, and that the
+        # value matches its type, so this only has to perform the write.
+        if not isinstance(environment, _Scope):
+            raise RuntimeError("Assignment outside a scoped function body")
+        environment.assign(
+            expression.target,
+            _evaluate_expression(
+                expression.value,
+                environment,
+                program,
+                functions,
+                function_events,
+                depth=depth,
+            ),
+        )
+        return None
+    if isinstance(expression, Block):
+        inner = _child_scope(environment)
+        for statement in expression.statements:
+            if isinstance(statement, LocalBinding):
+                value = _evaluate_expression(
+                    statement.value,
+                    inner,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+                if statement.type_name is not None:
+                    validate(value, schema_for_type(program, statement.type_name))
+                inner[statement.name] = value
+            else:
+                _evaluate_expression(
+                    statement,
+                    inner,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+        if expression.result is None:
+            return None
+        return _evaluate_expression(
+            expression.result,
+            inner,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+    if isinstance(expression, IndexExpr):
+        base = _evaluate_expression(
+            expression.base,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        index = _evaluate_expression(
+            expression.index,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        if not isinstance(base, list):
+            raise RuntimeError(f"Cannot index non-array value {type(base).__name__}")
+        if not isinstance(index, int) or isinstance(index, bool):
+            raise RuntimeError("Array indexes must be integers")
+        try:
+            return base[index]
+        except IndexError as exc:
+            raise RuntimeError(f"Array index {index} is out of range") from exc
+    if isinstance(expression, UnaryExpr):
+        operand = _evaluate_expression(
+            expression.operand,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        return not operand if expression.operator == "not" else -operand
+    if isinstance(expression, ArrayExpr):
+        return [
+            _evaluate_expression(
+                item,
+                environment,
+                program,
+                functions,
+                function_events,
+                depth=depth,
+            )
+            for item in expression.items
+        ]
+    if isinstance(expression, RecordExpr):
+        copied: dict[str, Any] = {}
+        if expression.base is not None:
+            # A copy with some fields changed; the record it copies is not.
+            copied = dict(
+                _evaluate_expression(
+                    expression.base,
+                    environment,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+            )
+        return {
+            **copied,
+            **{
+                name: _evaluate_expression(
+                    value,
+                    environment,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+                for name, value in expression.fields
+            },
+        }
+    if isinstance(expression, MatchExpr):
+        subject = _evaluate_expression(
+            expression.subject,
+            environment,
+            program,
+            functions,
+            function_events,
+            depth=depth,
+        )
+        for arm in expression.arms:
+            if arm.alternative is not None:
+                if not (
+                    isinstance(subject, dict)
+                    and subject.get("$case") == arm.alternative
+                ):
+                    continue
+                alternative = _choice_alternative(program, arm.alternative)
+                if alternative is None:
+                    continue
+                scope = _child_scope(environment)
+                for field, binding in zip(alternative.fields, arm.bindings):
+                    scope[binding] = subject[field.name]
+                return _evaluate_expression(
+                    arm.value,
+                    scope,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+            if arm.pattern is None or _value_equal(subject, arm.pattern.value):
+                return _evaluate_expression(
+                    arm.value,
+                    environment,
+                    program,
+                    functions,
+                    function_events,
+                    depth=depth,
+                )
+        raise RuntimeError("Non-exhaustive match reached execution")
+    if isinstance(expression, FunctionExpr):
+        # Anonymous function literal: evaluate to a closure value. The body
+        # may only reference its own parameters and global functions (the
+        # checker rejects captures for ``FunctionExpr``), so no environment
+        # capture is needed at runtime.
+        output_type = expression.output_type or "Text"
+        synthetic_name = _next_inline_name(functions)
+        inline_fn = FunctionDecl(
+            name=synthetic_name,
+            parameters=expression.parameters,
+            output_type=output_type,
+            return_value=expression.body,
+            bindings=(),
+            nested=(),
+            recursion_limit=1,
+            statements=(),
+            order=(),
+        )
+        functions[synthetic_name] = inline_fn  # type: ignore[index]
+        return {
+            "$function": synthetic_name,
+            "$type": function_type(
+                tuple(Field(p.name, p.type_name) for p in expression.parameters),
+                output_type,
+            ),
+            "$captures": {},
+        }
+    if isinstance(expression, FunctionRefExpr):
+        captures = {
+            name: _evaluate_expression(
+                value, environment, program, functions, function_events, depth=depth
+            )
+            for name, value in expression.captures
+        }
+        return {
+            "$function": expression.function_name,
+            "$type": public_type(functions[expression.function_name]),
+            "$captures": deepcopy(captures),
+        }
     if isinstance(expression, ForExpr):
         # Functional map: bind item_name per element in a child scope and
         # collect the body results into a new array.

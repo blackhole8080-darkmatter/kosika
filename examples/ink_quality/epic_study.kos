@@ -1,0 +1,127 @@
+// An original poster study. No reference artwork is sampled or traced.
+import "std/designs_depth.kos"
+import "std/designs_print.kos"
+import "std/designs_surface.kos"
+record StudyAsk { seed:Number palette:Text depth:Bool refined:Bool = false painted:Bool = false }
+record StudyOut { svg:Text figures:Number }
+fn noise(seed:Number,i:Number,salt:Number) -> Number {return ((seed.abs().floor()%991*31+i*i*41+i*(67+salt*13)+73*salt)%997)/997}
+fn army(seed:Number,depth:Bool,shade:Text,light:Text,dust:Text,refined:Bool) -> Text {
+  if not depth {return ""}
+  let cam:DepthCamera={width:900,height:1200,horizon:0.52,focal:408}
+  let units=for row in 0 until 8 {
+    let z=29-row*3.05
+    let marks=for i in 0 until 36 {
+      let j=row*36+i
+      let x=(i-17.5)*1.03+(noise(seed,j,3)-0.5)*0.94
+      let p=depth_project(cam,{x:x,y:3.57,z:z})
+      let s=p.scale*(0.63+noise(seed,j,7)*0.33)
+      let flag=if j%19==2 {f"<path d='M0 -0.15V-2.65' stroke='{light}' stroke-width='.045'/><path d='M0 -2.63q.45 -.29 1 -.03l-.15 .46q-.40 -.25 -.85 .01z' fill='{light}'/>"} else {""}
+      let role=if not refined or j%7<3 {"infantry"} else if j%7<5 {"sentinel"} else {"runner"}
+      let shape=if role=="sentinel" {"M-.26 0L-.18 -.66 -.47 -.79 -.44 -1.12 -.04 -1.16 .06 -1.62 .22 -1.54 .43 -.89 .52 -.48 .28 -.42 .28 0 .10 0 .02 -.45 -.08 0Z"} else if role=="runner" {"M-.46 0L-.28 -.14 -.21 -.60 -.53 -.42 -.61 -.50 -.27 -.91 .03 -1.11 .39 -.87 .56 -.92 .64 -.82 .37 -.63 .12 -.76 .05 -.48 .48 -.18 .40 0 .26 -.12 -.09 -.31 -.17 -.03Z"} else {"M-.23 0l.09 -.66 -.14 -.14 .15 -.43 .27 -.02 .24 .46 -.19 .13 .08 .66 -.18 -.02 -.10 -.4 -.08 .4z"}
+      let head=if role=="sentinel" {"<path d='M-.14 -1.21v-.19l.18 -.18 .22 .10 .05 .27Z'/>"} else if role=="runner" {"<ellipse cx='.16' cy='-1.23' rx='.154' ry='.139'/>"} else {"<circle cy='-1.39' r='.145'/>"}
+      f"<g data-formation-role='{role}' transform='translate({p.x.to_fixed(2)} {p.y.to_fixed(2)}) scale({s.to_fixed(3)})' fill='{shade}'><path d='{shape}'/>{head}{flag}</g>"
+    }
+    let fog=depth_project(cam,{x:0,y:3.7,z:z})
+    f"<g opacity='{(0.43+0.075*row).to_fixed(2)}'>"+marks.join("")+f"</g><ellipse cx='450' cy='{fog.y}' rx='490' ry='{5+2*row}' fill='{dust}' opacity='{(0.09-0.007*row).to_fixed(2)}'/>"
+  }
+  return "<g id='projected-formations'>"+units.join("")+"</g>"
+}
+fn clouds(seed:Number,dust:Text,shade:Text) -> Text {
+  let marks=for i in 0 until 72 {
+    let x=noise(seed,i,4)*1100-100
+    let y=268+noise(seed,i,6)*520
+    let rx=18+noise(seed,i,8)*181
+    let c=if i%5==0 {dust} else {shade}
+    f"<ellipse cx='{x.to_fixed(1)}' cy='{y.to_fixed(1)}' rx='{rx.to_fixed(1)}' ry='{(5+noise(seed,i,11)*31).to_fixed(1)}' transform='rotate(-12 {x.to_fixed(1)} {y.to_fixed(1)})' fill='{c}' opacity='{(0.047+noise(seed,i,2)*0.14).to_fixed(2)}'/>"
+  }
+  return marks.join("")
+}
+// Seeded grouped strokes; SVG clips keep the grain on its receiving material.
+fn study_scumble(seed:Number,kind:Number,x:Number,y:Number,w:Number,h:Number,n:Number,highlight:Text,shadow:Text) -> Text {
+  let marks=for i in 0 until n {
+    let px=x+w*noise(seed,i,4+kind)
+    let py=y+h*noise(seed,i,21+kind)
+    let size=2.4+noise(seed,i,5+kind)*(if kind==4 {88} else if kind==1 {21} else {9})
+    let drift=if kind==4 {size*0.16} else if kind==1 {-size*0.39} else {size*0.24}
+    let color=if i%4<2 {highlight} else {shadow}
+    let weight=0.4+noise(seed,i,33+kind)*(if kind==4 {14} else {2.1})
+    let alpha=0.06+noise(seed,i,43+kind)*(if kind==4 {0.18} else {0.29})
+    f"<path d='M{px.to_fixed(2)} {py.to_fixed(2)}q{(size*0.4).to_fixed(2)} {(-drift*0.33).to_fixed(2)} {size.to_fixed(2)} {drift.to_fixed(2)}' stroke='{color}' stroke-width='{weight.to_fixed(2)}' opacity='{alpha.to_fixed(2)}'/>"
+  }
+  return marks.join("")
+}
+fn study_paint(seed:Number,cloak:Text,coat:Text,light:Text,dust:Text,rust:Text,ink:Text,rim:Text) -> Text {
+  let cloth=study_scumble(seed,1,-186,-59,177,183,440,dust,ink)
+  let metal=study_scumble(seed,2,-70,-63,144,202,395,rim,ink)
+  return f"<defs><clipPath id='paint-cloth'><path d='{cloak}'/></clipPath><clipPath id='paint-metal'><path d='{coat}'/></clipPath></defs><g id='cloth-weave' fill='none' clip-path='url(#paint-cloth)'><path d='M-180 -12Q-116 -37 -55 -43Q-93 -16 -114 -6Q-147 -3 -180 -12ZM-172 18Q-114 6 -63 -31Q-97 32 -148 44L-116 23ZM-118 68Q-70 28 -56 -1Q-72 61 -108 100Z' fill='{ink}' opacity='.41'/>{cloth}<path d='M-181 -14Q-117 -16 -50 -53M-157 19Q-98 20 -53 -22M-125 61Q-85 38 -61 6' stroke='{dust}' stroke-width='1.6' opacity='.62'/></g><g id='metal-patina' fill='none' clip-path='url(#paint-metal)'>{metal}<path d='M-46 -45L-44 -39 -51 -35M-53 -27l7 -13 -1 -5M-1 -22l-3 7 8 5 -2 5M-28 43l8 -2 -4 6 5 -1M37 74l-9 4 0 5 -5 2M-32 103l5 5 -6 2' stroke='{ink}' stroke-width='1.7' opacity='.82'/><path d='M-1 -20l-3 5 8 5M-29 45l7 -2M37 76l-8 4M-31 111l5 -3' stroke='{light}' opacity='.72' stroke-width='.85'/><path d='M-64 -16Q-56 -35 -41 -43L-39 -39Q-55 -26 -64 -10ZM-32 -19L1 -24 15 -22 0 -18 -28 -12ZM-41 60L-45 82 -48 86 -47 68Z' fill='{rim}' opacity='.73'/></g>"
+}
+fn study_facial_paint(seed:Number,light:Text,ink:Text) -> Text {
+  let grain=study_scumble(seed,3,-22,-122,54,49,150,light,ink)
+  return f"<defs><clipPath id='paint-face'><path d='M-22 -119Q-9 -136 17 -130L32 -115 30 -98 21 -78 10 -75 -6 -79 -18 -94Z'/></clipPath></defs><g id='face-glaze' clip-path='url(#paint-face)' fill='none'><g opacity='.43'>{grain}</g><path d='M-22 -106L-16 -113 -7 -117 -2 -115 -10 -112 -17 -103ZM6 -104L7 -97 5 -93 2 -94Z' fill='{light}' opacity='.52'/><path d='M-17 -96Q-9 -85 0 -82M-20 -100l-3 -4' stroke='{light}' stroke-width='.8' opacity='.45'/><path d='M-7 -91l2 1M-5 -92l2 1M-4 -93l2 1M19 -83l5 -4' stroke='{ink}' stroke-width='.6' opacity='.55'/><circle cx='-1.6' cy='-106.4' r='.59' fill='#fff5da'/><circle cx='24.7' cy='-110.6' r='.56' fill='#fff5da'/></g>"
+}
+fn epic(a:StudyAsk) -> StudyOut {
+  let neon=a.palette=="neon"
+  let sky=if neon {"#100e22"} else {"#201519"}
+  let rust=if neon {"#5d315f"} else {"#a44e33"}
+  let dust=if neon {"#df7fd2"} else {"#f5b777"}
+  let light=if neon {"#89f8e6"} else {"#ffda97"}
+  let ink=if neon {"#100e1a"} else {"#1d1217"}
+  let rim=if neon {"#84dece"} else {"#eac177"}
+  let metal=if neon {"#3c6e7d"} else {"#7e5c44"}
+  let cape=if neon {"#301d4b"} else {"#6b242e"}
+  let mist=if neon {"#7a4d89"} else {"#c16c49"}
+  let rig:SurfaceRig={azimuth:221,elevation:42,key:0.94,fill:0.28,rim:0.58,bounce:0.26,warmth:if neon {0.23} else {0.61}}
+  let base:SurfaceRGB=if neon {{r:53,g:113,b:134}} else {{r:142,g:100,b:68}}
+  let mat:SurfaceMaterial={base:base,sheen:{r:244,g:226,b:201},gloss:18,shine:0.41,transmission:0}
+  let ember=surface_color(surface_light({x:-0.36,y:-0.44,z:0.82},rig,mat),mat,rig.warmth)
+  let steel=f"rgb({ember.r},{ember.g},{ember.b})"
+  let cheekmat:SurfaceMaterial={base:{r:173,g:101,b:77},sheen:{r:246,g:185,b:131},gloss:11,shine:0.21,transmission:0.13}
+  let cheek=surface_color(surface_light({x:-0.57,y:-0.25,z:0.72},rig,cheekmat),cheekmat,rig.warmth)
+  let jaw=surface_color(surface_light({x:0.71,y:0.53,z:0.31},rig,cheekmat),cheekmat,rig.warmth)
+  let shoulder=surface_color(surface_light({x:-0.71,y:-0.33,z:0.63},rig,mat),mat,rig.warmth)
+  let cheek_color=f"rgb({cheek.r},{cheek.g},{cheek.b})"
+  let jaw_color=f"rgb({jaw.r},{jaw.g},{jaw.b})"
+  let shoulder_color=f"rgb({shoulder.r},{shoulder.g},{shoulder.b})"
+  let defs=f"<defs><linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='{sky}'/><stop offset='.53' stop-color='{rust}'/><stop offset='1' stop-color='{ink}'/></linearGradient><radialGradient id='halo'><stop stop-color='{dust}' stop-opacity='.65'/><stop offset='.56' stop-color='{dust}' stop-opacity='.25'/><stop offset='1' stop-color='{dust}' stop-opacity='0'/></radialGradient><linearGradient id='steel' x1='0%' y1='15%' x2='100%' y2='90%'><stop stop-color='{metal}'/><stop offset='.46' stop-color='{ink}'/><stop offset='.76' stop-color='{steel}'/><stop offset='1' stop-color='{ink}'/></linearGradient><linearGradient id='cloth' x2='85%' y2='90%'><stop stop-color='{mist}'/><stop offset='.45' stop-color='{cape}'/><stop offset='1' stop-color='{ink}'/></linearGradient><linearGradient id='shade-floor' x2='0%' y2='100%'><stop stop-color='{ink}' stop-opacity='0'/><stop offset='1' stop-color='{ink}'/></linearGradient><linearGradient id='skin-study' x2='92%' y2='58%'><stop stop-color='#ebb180'/><stop offset='.53' stop-color='#b16753'/><stop offset='1' stop-color='#5e3841'/></linearGradient></defs>"
+  let scenery=if a.depth {clouds(a.seed,dust,ink)+f"<path d='M0 647L102 503l68 39 115 89 106 10 57 20 62 -43 74 11 107 -58 93 -133 56 60 60 -29V850H0Z' fill='{mist}' opacity='.53'/><path d='M0 675l164 -58 65 69 159 22 117 16 156 -81 51 23 188 -52v303H0z' fill='{rust}' opacity='.67'/>"+army(a.seed,true,ink,light,dust,a.refined)} else {""}
+  let coat="M-63 -54Q-23 -66 12 -53L60 -55L73 -15Q46 12 33 40L37 86L65 113L18 133L-11 123L-53 138L-58 95L-43 39L-69 -12Z"
+  let cloak="M-53 -59Q-113 -39 -166 -48Q-145 -24 -183 -15Q-125 -4 -179 17Q-118 19 -152 44Q-91 23 -117 69Q-73 50 -108 120Q-64 92 -24 133L10 23Z"
+  let flecks=for q in print_brush({x:-184,y:-56,w:255,h:191,angle:25,bend:42},a.seed+37,0.92) {f"<path d='M{q.x.to_fixed(1)} {q.y.to_fixed(1)}Q{q.cx.to_fixed(1)} {q.cy.to_fixed(1)} {q.ex.to_fixed(1)} {q.ey.to_fixed(1)}' stroke='{light}' stroke-width='{(q.width*0.35).to_fixed(2)}' opacity='{(q.opacity*0.62).to_fixed(2)}'/>"}
+  let surface=f"<path d='{cloak}' fill='url(#cloth)' stroke='{rust}' stroke-width='1.3'/><path d='M-58 -51Q-102 -23 -164 -46M-49 -30Q-98 15 -160 13M-51 -7Q-86 57 -115 68M-46 9Q-58 77 -105 116' fill='none' stroke='{dust}' opacity='.49' stroke-width='1.25'/><path d='M-41 104l-18 58 -45 48 24 9 46 -23 32 -46 24 41 -3 42 31 0 12 -49 -16 -70z' fill='url(#steel)' stroke='{metal}' stroke-width='2'/><path d='M-102 208l23 -9 12 12 -49 17 -13 -7zM20 227l31 -4 17 12 -1 8 -52 0z' fill='{ink}' stroke='{rim}' stroke-width='1.15'/><path d='M-50 150l-15 21 -24 21M35 162l13 23 -5 24' fill='none' stroke='{rim}' opacity='.55' stroke-width='3'/><path d='M50 -47Q79 -49 87 -24L92 13 107 28 97 42 71 31 54 9M-54 -46Q-78 -41 -81 -12L-96 20 -118 21 -111 41 -80 39 -65 25 -45 -8' fill='url(#steel)' stroke='{metal}' stroke-width='2.5'/><path d='M92 18l21 5 8 11 -8 15 -13 -4 -7 -10M-114 20l-21 -4 -9 12 10 11 23 3' fill='url(#skin-study)' stroke='{ink}' stroke-width='1.4'/><path d='{coat}' fill='url(#steel)' stroke='{rim}' stroke-width='1.7'/><path d='M-58 -35Q-36 -57 -13 -59L7 -42L28 -56Q59 -54 67 -38Q38 -22 7 -28Q-31 -22 -58 -35Z' fill='{metal}' stroke='{rim}' stroke-width='1.35'/><path d='M-38 -17L4 -25 48 -16 34 7 5 28 -27 13zM-45 38L3 27 38 40 24 53 -33 59z' fill='{metal}' stroke='{rim}' stroke-width='1.25'/><path d='M-26 -8L6 10 37 -10M-30 43L11 38 28 42M-41 75Q-6 80 35 66M-47 101Q-8 111 47 91M-40 112L-43 125M-22 107L-19 125M28 98L39 111' fill='none' stroke='{rim}' opacity='.65' stroke-width='1.1'/>"
+  let face=f"<path d='M-15 -84l-1 25 21 15 19 -15 -4 -27z' fill='url(#skin-study)' stroke='{ink}' stroke-width='2'/><path d='M-23 -122Q-13 -143 13 -137Q37 -128 36 -105L28 -87 15 -70 -3 -72 -17 -88 -26 -107Z' fill='url(#skin-study)' stroke='{ink}' stroke-width='2'/><path d='M-28 -107Q-41 -137 -18 -149Q4 -166 31 -146Q49 -142 48 -124L34 -105 28 -121 11 -127 5 -118 -17 -120 -21 -101Z' fill='{ink}' stroke='{rim}' stroke-width='1.4'/><path d='M-23 -136Q1 -153 33 -143M-20 -131Q3 -140 26 -136' fill='none' stroke='{rim}' opacity='.44' stroke-width='1.35'/><path d='M-13 -108l11 -3 7 2M13 -110l11 -4 7 2M10 -108l3 12 -5 4M1 -84l14 -1 7 -3' stroke='{ink}' stroke-width='2' stroke-linecap='round' fill='none'/><path d='M-12 -104q8 -3 14 0M15 -106q8 -3 13 -2' fill='none' stroke='#f4c39a' stroke-width='1.3'/><path d='M-7 -82l10 9 14 2 10 -14 -13 5 -7 -1z' fill='{ink}' opacity='.76'/>"
+  let plates=if a.refined {f"<g id='local-form-light'><path d='M-65 -42Q-43 -56 -21 -57L-30 -46 -49 -35 -63 -16Z' fill='{shoulder_color}'/><path d='M-38 -16L3 -24 46 -16 38 -11 7 -15 -28 -10Z' fill='{shoulder_color}'/><path d='M7 12l27 -12 -4 10L6 28 -27 12 -24 4Z' fill='{ink}' opacity='.42'/><path d='M-28 0L7 14 31 3M-30 -10L-19 -12M-34 47L-11 44M-41 91L-32 91M-20 100L-11 100M14 97L26 92' fill='none' stroke='{rim}' stroke-width='.85' opacity='.8'/><path d='M46 -31L67 -39 76 -29 88 11 79 9 70 -11Z' fill='{rim}' opacity='.22'/><path d='M-86 16L-72 0 -66 -16M62 -9L75 16 95 29' fill='none' stroke='{rim}' stroke-width='1.4' opacity='.71'/><path d='M-124 22l-10 -3 -6 8 8 7 13 3 5 -4M99 27l11 1 5 7 -3 8 -9 -2 -6 -8Z' fill='{cheek_color}' stroke='{ink}' stroke-width='1.1'/><path d='M-135 23l7 6 9 2M-137 26l7 6 8 2M103 31l8 4M102 34l7 4M101 37l7 4' fill='none' stroke='{jaw_color}' stroke-width='.9'/></g>"} else {""}
+  let expression=if a.refined {f"<g id='intent-gaze'><path d='M-21 -110L-9 -118 1 -115 5 -108 -7 -105 -17 -99Z' fill='{cheek_color}'/><path d='M11 -109l13 -8 9 3 -3 14 -8 6 5 4 -13 13 -16 -3 16 -4 2 -9z' fill='{jaw_color}' opacity='.87'/><path d='M-13 -105q8 -6 16 -2l-3 3 -11 1zM14 -108q8 -6 15 -5l-3 4 -9 3z' fill='#ffe1ba' stroke='{ink}' stroke-width='.85'/><ellipse cx='-1' cy='-105.9' rx='1.65' ry='2.05' fill='{ink}'/><ellipse cx='25' cy='-110.1' rx='1.5' ry='1.75' fill='{ink}'/><path d='M-16 -109l9 -4 10 2M13 -113l10 -6 8 1M10 -107l2 9 5 1 -3 3M0 -85l12 -1 10 -5' stroke='{ink}' stroke-width='1.65' stroke-linecap='round' fill='none'/><path d='M-11 -99l-4 5 7 6M4 -81l9 -1 4 -1' stroke='{rim}' opacity='.56' stroke-width='.8' fill='none'/></g>"} else {""}
+  let foreground=f"<path d='M0 940l102 -82 101 11 60 47 122 -11 80 20 89 -8 96 -60 115 28 135 -73v388H0Z' fill='{ink}'/><path d='M49 911l55 -37 85 10 37 30M636 911l28 -32 110 17 97 -59' fill='none' stroke='{rust}' opacity='.57' stroke-width='3'/><path d='M93 970l13 -322 4 -5 5 6 -5 322M106 652q78 -32 158 30l-57 12 42 42q-100 -44 -143 -16z' fill='{cape}' stroke='{rust}' stroke-width='1.8'/><path d='M810 940l-19 -280 3 -7 6 7 22 279M797 667q-59 -21 -100 16l31 9 -32 30q61 -26 104 -7z' fill='{cape}' stroke='{rust}' stroke-width='1.7'/>"
+  let fx=if a.depth {foreground} else {"<path d='M0 940H900V1200H0Z' fill='url(#shade-floor)'/>"}
+  let paint=if a.painted {study_paint(a.seed,cloak,coat,light,dust,rust,ink,rim)} else {""}
+  let glaze=if a.painted {study_facial_paint(a.seed,light,ink)} else {""}
+  let atmosphere=if a.painted and a.depth {
+    let cloudpaint=study_scumble(a.seed,4,-90,222,1040,553,210,dust,ink)
+    f"<g id='valley-scumble' fill='none' opacity='.74'>{cloudpaint}</g><g id='sunbreak' opacity='.35'><path d='M548 318L0 449V506L558 358Z' fill='{dust}' opacity='.3'/><path d='M572 339L0 694V738L591 378Z' fill='{light}' opacity='.18'/><path d='M584 370L900 421V449L597 395Z' fill='{light}' opacity='.18'/></g>"
+  } else {""}
+  let hero=f"<g transform='translate(457 544) scale(1.62)'><defs><clipPath id='study-grain'><path d='{cloak}'/><path d='{coat}'/></clipPath></defs>{surface}{plates}{paint}<g fill='none' clip-path='url(#study-grain)'>"+flecks.join("")+f"</g>{face}{expression}{glaze}</g>"
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='1200' viewBox='0 0 900 1200'><g id='background'>{defs}<rect width='900' height='1200' fill='url(#sky)'/><ellipse cx='569' cy='401' rx='374' ry='314' fill='url(#halo)'/><circle cx='567' cy='384' r='177' fill='{dust}' opacity='.5'/>{scenery}{atmosphere}<rect x='0' y='830' width='900' height='370' fill='url(#shade-floor)'/></g><g id='lead'>{hero}</g><g id='support'>{fx}</g><g id='lettering'><text x='450' y='122' text-anchor='middle' fill='{light}' font-family='DejaVu Sans' font-weight='bold' font-size='20' letter-spacing='8'>AN ORIGINAL KOSIKA STUDY</text><text x='450' y='1038' text-anchor='middle' fill='{light}' font-family='DejaVu Serif' font-weight='bold' font-size='71' letter-spacing='3'>THE LAST</text><text x='450' y='1115' text-anchor='middle' fill='{light}' font-family='DejaVu Serif' font-weight='bold' font-size='71' letter-spacing='3'>STANDARD</text><text x='450' y='1164' text-anchor='middle' fill='{dust}' font-family='DejaVu Sans' font-size='19' letter-spacing='4'>AT DAWN, THE VALLEY ANSWERS</text></g></svg>"
+  return {svg:svg,figures:if a.depth {288} else {0}}
+}
+workflow epic_study(a:StudyAsk) -> StudyOut {step build {let out:StudyOut=epic(a) return out}}
+test "original scene stages a crowd in depth and keeps an isolated control" {
+ a=epic({seed:23,palette:"dawn",depth:true,refined:false,painted:false})
+ b=epic({seed:23,palette:"dawn",depth:false,refined:false,painted:false})
+ c=epic({seed:23,palette:"neon",depth:true,refined:false,painted:false})
+ expect a.figures==288 and b.figures==0 and a.svg.contains("projected-formations") and not b.svg.contains("projected-formations") and a.svg!=c.svg
+}
+
+test "refined plate light and gaze retain three crowd silhouettes" {
+ a=epic({seed:23,palette:"dawn",depth:true,refined:true,painted:false})
+ b=epic({seed:23,palette:"dawn",depth:true,refined:false,painted:false})
+ expect a.figures==b.figures and a.svg.contains("local-form-light") and a.svg.contains("intent-gaze") and a.svg.contains("data-formation-role='sentinel'") and a.svg.contains("data-formation-role='runner'") and not b.svg.contains("intent-gaze") and not b.svg.contains("data-formation-role='sentinel'")
+}
+
+
+test "painterly treatment adds clipped materials and seeded light without changing staging" {
+ a=epic({seed:23,palette:"dawn",depth:true,refined:true,painted:true})
+ b=epic({seed:23,palette:"dawn",depth:true,refined:true,painted:false})
+ c=epic({seed:61,palette:"neon",depth:true,refined:true,painted:true})
+ d=epic({seed:61,palette:"dawn",depth:false,refined:true,painted:true})
+ expect a.figures==b.figures and a.figures==c.figures and d.figures==0 and a.svg.contains("clip-path='url(#paint-metal)'") and a.svg.contains("cloth-weave") and a.svg.contains("face-glaze") and a.svg.contains("sunbreak") and not b.svg.contains("face-glaze") and not d.svg.contains("sunbreak") and a.svg!=c.svg
+}

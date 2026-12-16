@@ -1,0 +1,61 @@
+// Original still life: authored profiles; computed normal lighting, contact cues and speckle.
+import "std/designs_surface.kos"
+import "std/designs_palette.kos"
+record StillAsk { seed:Number light:Number }
+record StillArt { svg:Text samples:Number }
+fn still_noise(seed:Number,i:Number,k:Number) -> Number {return ((seed.abs().floor()*89+i*i*37+i*(k*49+15)+k*71)%997)/997}
+fn pear_width(t:Number) -> Number {
+ return (4*t*(1-t)).max(0.004).sqrt()*(0.26+0.87*t)+0.14*((t*127-32).sin()+1)/2
+}
+fn pear_image(seed:Number,idx:Number,x:Number,y:Number,scale:Number,rig:SurfaceRig,tone:SurfaceRGB) -> Text {
+ let mat:SurfaceMaterial={base:tone,sheen:{r:245,g:223,b:163},gloss:16,shine:0.22,transmission:0}
+ let steps=for i in 0 until 76 {
+  let t=(i+0.5)/76
+  let w=pear_width(t)*94
+  let cx=-(1-t)*(1-t)*29
+  let cy=208*i/76
+  let dy=(pear_width((t+0.012).min(1))-pear_width((t-0.012).max(0)))*9
+  let stops=for j in 0 until 13 {
+   let nx=(j/12*2-1)*0.99
+   let nz=(1-nx*nx).max(0).sqrt()
+   let c=surface_color(surface_light({x:nx,y:-dy,z:nz},rig,mat),mat,rig.warmth)
+   f"<stop offset='{(j/12).to_fixed(4)}' stop-color='rgb({c.r},{c.g},{c.b})'/>"
+  }
+  f"<linearGradient id='pear-{idx}-{i}' gradientUnits='userSpaceOnUse' x1='{(cx-w).to_fixed(2)}' x2='{(cx+w).to_fixed(2)}' y1='0' y2='0'>"+stops.join("")+f"</linearGradient><rect x='-100' y='{cy.to_fixed(2)}' width='200' height='3.1' fill='url(#pear-{idx}-{i})'/>"
+ }
+ let p="M-29 0C-4 -3 15 13 21 45C28 72 42 85 60 109C92 150 75 188 48 199C15 212 -29 213 -59 190C-88 169 -82 129 -65 103C-48 77 -57 36 -49 17Q-43 5 -29 0Z"
+ let marks=for j in 0 until 550 {
+  let a=still_noise(seed+idx,j,1)
+  let b=still_noise(seed+idx,j,3)
+  let c=if j%7==1 {"#efd099"} else {"#38261f"}
+  f"<circle cx='{(a*174-87).to_fixed(1)}' cy='{(b*212).to_fixed(1)}' r='{(0.2+still_noise(seed+idx,j,4)*1.42).to_fixed(2)}' fill='{c}' opacity='{(0.08+still_noise(seed+idx,j,5)*0.25).to_fixed(2)}'/>"
+ }
+ return f"<g transform='translate({x} {y}) scale({scale})'><defs><clipPath id='pear-cut-{idx}'><path d='{p}'/></clipPath></defs><path d='{p}' fill='#6a5730'/><g clip-path='url(#pear-cut-{idx})'>"+steps.join("")+marks.join("")+f"</g><path d='{p}' fill='none' stroke='#39291c' stroke-width='1.3' opacity='.53'/><path d='M-29 8Q-28 -19 -44 -33L-49 -30Q-37 -11 -40 8Z' fill='#534033' stroke='#b49362' stroke-width='1.2'/><path d='M-52 18Q-37 8 -18 13' fill='none' stroke='#4f4025' stroke-width='2' opacity='.68'/></g>"
+}
+fn pears_and_brass(a:StillAsk) -> StillArt {
+ let rig:SurfaceRig={azimuth:a.light,elevation:42,key:0.89,fill:0.17,rim:0.14,bounce:0.13,warmth:0.39}
+ let dir=surface_vector(a.light,0)
+ let dx=-dir.x*100
+ let mat:SurfaceMaterial={base:{r:120,g:79,b:42},sheen:{r:250,g:216,b:129},gloss:27,shine:0.8,transmission:0}
+ let stops=for i in 0 until 33 {
+  let nx=(i/32*2-1)*0.99
+  let c=surface_color(surface_light({x:nx,y:0,z:(1-nx*nx).sqrt()},rig,mat),mat,0.67)
+  f"<stop offset='{(i/32).to_fixed(4)}' stop-color='rgb({c.r},{c.g},{c.b})'/>"
+ }
+ let linen=for i in 0 until 760 {
+  let y=448+still_noise(a.seed,i,4)*525
+  let x=still_noise(a.seed,i,13)*960
+  f"<path d='M{x.to_fixed(1)} {y.to_fixed(1)}q9 2 {(10+30*still_noise(a.seed,i,5)).to_fixed(1)} 1' stroke='#846b60' stroke-width='.65' opacity='.17'/>"
+ }
+ let back=pear_image(a.seed,2,523,446,0.94,rig,{r:172,g:109,b:37})
+ let front=pear_image(a.seed,1,385,493,1.21,rig,{r:158,g:144,b:51})
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='900' viewBox='0 0 960 900'><g id='background'><defs><linearGradient id='wall' x2='100%' y2='83%'><stop stop-color='#141822'/><stop offset='.54' stop-color='#29272d'/><stop offset='1' stop-color='#483638'/></linearGradient><linearGradient id='linen' x2='72%' y2='100%'><stop stop-color='#4b3f41'/><stop offset='.55' stop-color='#2a252d'/><stop offset='1' stop-color='#110f19'/></linearGradient><radialGradient id='shade'><stop stop-color='#100b12' stop-opacity='.93'/><stop offset='.6' stop-color='#100b12' stop-opacity='.52'/><stop offset='1' stop-color='#100b12' stop-opacity='0'/></radialGradient><linearGradient id='brass'>"+stops.join("")+f"</linearGradient><clipPath id='tabletop'><path d='M0 537Q400 493 960 525V900H0Z'/></clipPath></defs><rect width='960' height='900' fill='url(#wall)'/><path d='M0 88V0H271L661 560H402Z' fill='#b58d6d' opacity='.09'/><path d='M0 537Q400 493 960 525V900H0Z' fill='url(#linen)'/><path d='M0 689Q45 631 331 633Q394 636 447 660Q368 647 300 671Q152 724 38 718ZM564 668q157 -44 396 -23v71q-202 -36 -376 -18Z' fill='#8a6b60' opacity='.18'/><path d='M0 748Q154 681 266 701Q462 739 584 701Q750 661 960 706M0 785Q163 732 278 752Q393 776 447 759M704 618q132 -23 256 -6' fill='none' stroke='#bc9a85' stroke-width='2.7' opacity='.20'/><g fill='none' clip-path='url(#tabletop)'>"+linen.join("")+f"</g><ellipse cx='{(508+dx).to_fixed(1)}' cy='730' rx='242' ry='59' fill='url(#shade)'/><ellipse cx='{(660+dx*0.7).to_fixed(1)}' cy='653' rx='172' ry='45' fill='url(#shade)'/><ellipse cx='524' cy='639' rx='80' ry='25' fill='url(#shade)'/><ellipse cx='688' cy='647' rx='98' ry='21' fill='url(#shade)'/><ellipse cx='392' cy='735' rx='116' ry='30' fill='url(#shade)'/></g><g id='lead'>{back}<g id='brass-cup'><path d='M611 419Q737 397 764 428L744 623Q717 658 636 643L602 431Z' fill='url(#brass)' stroke='#795947' stroke-width='3'/><path d='M758 464q75 -61 101 -12 21 52 -81 103l-17 -13q82 -51 76 -78 -7 -25 -78 21z' fill='url(#brass)' stroke='#947154' stroke-width='2.8'/><ellipse cx='684' cy='420' rx='83' ry='30' fill='url(#brass)' stroke='#d3b385' stroke-width='3'/><ellipse cx='683' cy='420' rx='73' ry='20' fill='#29252a' stroke='#866b51' stroke-width='2'/><path d='M614 423q35 19 80 16 36 -3 58 -18M631 617q43 26 103 5M614 457q63 24 139 -1' fill='none' stroke='#f5d6a6' stroke-width='2.1' opacity='.44'/><path d='M629 480l12 122m4 -71 7 66m67 -107 -7 87m-90 -105 5 24' fill='none' stroke='#ffe1a3' opacity='.32' stroke-width='1.05'/></g>{front}</g><g id='support'><path d='M224 704q44 -9 76 2 30 18 10 34 -57 19 -103 -5 -15 -12 17 -31Z' fill='#524739'/><path d='M213 714q56 -12 90 13m-64 -23q10 13 31 24m-9 -21q5 6 25 11' fill='none' stroke='#a89462' stroke-width='2' opacity='.64'/><path d='M0 805Q119 776 232 796 470 844 608 802 794 754 960 784v116H0Z' fill='#1a1721' opacity='.61'/></g><g id='lettering'><text x='480' y='863' text-anchor='middle' fill='#ded2b9' opacity='0' font-family='DejaVu Sans' font-size='16'>Pears and Brass</text></g></svg>"
+ return {svg:svg,samples:2009}
+}
+workflow pears_and_brass(a:StillAsk) -> StillArt {step draw {let out:StillArt=pears_and_brass(a) return out}}
+
+test "changing the key light changes the same still life" {
+ a=pears_and_brass({seed:51,light:214})
+ b=pears_and_brass({seed:51,light:330})
+ expect a.samples==2009 and a.svg!=b.svg and b.svg.contains("brass-cup") and a.svg.contains("pear-cut-1")
+}
