@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -427,6 +427,88 @@ fn sw_view_problems(scene: SwScene) -> Text[] {
 }
 fn sw_when(a: Number, b: Number) -> Text { return if b - a < 0.01 { "at " + a.to_fixed(2) + " s" } else { "from " + a.to_fixed(2) + " s to " + b.to_fixed(2) + " s" } }
 
+// The camera at time t, the way the viewport moves it: keys a quarter second or less apart are a
+// path it glides along at an even speed; keys further apart are separate moves, eased in and out.
+fn sw_cam_at(cams: SwCamKey[], t: Number) -> SwCamKey {
+  let first = cams[0]
+  if t <= first.t { return first }
+  let end = cams[cams.length() - 1]
+  if t >= end.t { return end }
+  var i = 1
+  while cams[i].t < t { i = i + 1 }
+  let a = cams[i - 1]
+  let b = cams[i]
+  let raw = (t - a.t) / (b.t - a.t)
+  let u = if b.t - a.t > 0.25 { raw * raw * (3 - 2 * raw) } else { raw }
+  let eye = [a.eye[0] + (b.eye[0] - a.eye[0]) * u, a.eye[1] + (b.eye[1] - a.eye[1]) * u, a.eye[2] + (b.eye[2] - a.eye[2]) * u]
+  let look = [a.look[0] + (b.look[0] - a.look[0]) * u, a.look[1] + (b.look[1] - a.look[1]) * u, a.look[2] + (b.look[2] - a.look[2]) * u]
+  return {t: t, eye: eye, look: look, fov: a.fov + (b.fov - a.fov) * u}
+}
+
+// Where a point lands in a 16:9 frame: x and y from -1 to 1 at the edges, and z, its distance in
+// front of the camera (below zero it is behind).
+record SwSpot { x: Number y: Number z: Number }
+fn sw_spot(c: SwCamKey, p: Number[]) -> SwSpot {
+  let fx = c.look[0] - c.eye[0]
+  let fy = c.look[1] - c.eye[1]
+  let fz = c.look[2] - c.eye[2]
+  let fl = (fx * fx + fy * fy + fz * fz).sqrt()
+  let ax = fx / fl
+  let ay = fy / fl
+  let az = fz / fl
+  // right = forward x up, then up = right x forward
+  let rl = (az * az + ax * ax).sqrt()
+  let rx = 0 - az / rl
+  let rz = ax / rl
+  let ux = 0 - rz * ay
+  let uy = rz * ax - rx * az
+  let uz = rx * ay
+  let dx = p[0] - c.eye[0]
+  let dy = p[1] - c.eye[1]
+  let dz = p[2] - c.eye[2]
+  let z = dx * ax + dy * ay + dz * az
+  let half = (c.fov / 2).sin() / (c.fov / 2).cos()
+  let zz = if z.abs() < 0.001 { 0.001 } else { z }
+  return {x: (dx * rx + dz * rz) / zz / (half * 16 / 9), y: (dx * ux + dy * uy + dz * uz) / zz / half, z: z}
+}
+
+// Framing, checked five times a second: the figure out of the frame (neither its hips nor its head
+// in it), the frame cutting it at the ankles (the classic bad crop: show the feet, or cut well above
+// the knees; feet in the bottom 3% of the frame count as cut), and the top of the head cut off in a shot wide enough to show the feet. This is advice
+// for a director, so it is not part of sw_problems: a shot adds it to its problems when it wants it.
+fn sw_frame_problems(scene: SwScene) -> Text[] {
+  if scene.camera.is_empty() or scene.parts.is_empty() { return [] }
+  let n = (scene.seconds * 5).round()
+  var out: Text[] = []
+  var what = ""
+  var from = 0
+  var last = 0
+  for i in 0 until n + 1 {
+    let t = scene.seconds * i / n
+    let c = sw_cam_at(scene.camera, t)
+    let x = sw_at(scene, "root", "px", t, 0)
+    let y = sw_at(scene, "root", "py", t, 0.95)
+    let z = sw_at(scene, "root", "pz", t, 0)
+    let mid = sw_spot(c, [x, y, z])
+    let feet = sw_spot(c, [x, y - 0.93, z])
+    let knee = sw_spot(c, [x, y - 0.45, z])
+    let top = sw_spot(c, [x, y + 0.87, z])
+    let head = sw_spot(c, [x, y + 0.73, z])
+    let gone = (mid.z <= 0 or mid.x.abs() > 1 or mid.y.abs() > 1) and (head.z <= 0 or head.x.abs() > 1 or head.y.abs() > 1)
+    let b = if gone { "the figure is out of the frame" } else {
+      if feet.y < -0.94 and knee.y > -1 { "the frame cuts the figure at the ankles" } else {
+        if top.y > 1 and feet.y > -1 { "the top of the figure's head is cut off" } else { "" } } }
+    if b != what {
+      if what != "" { out = out.append(sw_when(from, last) + " " + what) }
+      what = b
+      from = t
+    }
+    last = t
+  }
+  if what != "" { out = out.append(sw_when(from, last) + " " + what) }
+  return out
+}
+
 fn sw_problems(scene: SwScene) -> Text[] {
   var out: Text[] = []
   let names = sw_part_names(scene.parts)
@@ -549,4 +631,13 @@ test "Kosika says when the set hides what the camera looks at" {
   expect sw_problems(s).contains("at 0.00 s a block stands between the camera and what it looks at")
   steps = sw_steps(0, 0, 2, 4, 0.2, 0.3, 90, 0, 6)
   expect sw_inside(steps, -0.1, 0.1, 0) and sw_inside(steps, -1.1, 0.7, 0) and not sw_inside(steps, -0.1, 0.3, 0)
+}
+
+test "Kosika says when the frame cuts the figure badly" {
+  full = sw_scene("full", 2, sw_figure(), sw_stop(0, 2), [sw_camera(0, [0, 1.0, 5], [0, 0.95, 0], 40)], [], [])
+  ankles = sw_scene("ankles", 2, sw_figure(), sw_stop(0, 2), [sw_camera(0, [0, 1.4, 2.0], [0, 1.1, 0], 40)], [], [])
+  away = sw_scene("away", 2, sw_figure(), sw_stop(0, 2), [sw_camera(0, [0, 1.0, 5], [0, 1.0, 10], 40)], [], [])
+  expect sw_frame_problems(full) == []
+  expect sw_frame_problems(ankles) == ["from 0.00 s to 2.00 s the frame cuts the figure at the ankles"]
+  expect sw_frame_problems(away) == ["from 0.00 s to 2.00 s the figure is out of the frame"]
 }
