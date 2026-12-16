@@ -1,0 +1,18 @@
+import "std/designs_strokes.kos"
+
+record PlatesIn { repeatForm: Bool wood: Bool baseline: Bool }
+fn plates_form(repeat_form: Bool) -> DsForm {
+  if repeat_form { return {radii: [29, 24, 21, 26, 52, 72, 74, 65, 46, 40], height: 222} }
+  return {radii: [0, 58, 76, 89, 96, 98, 96, 89, 76, 58, 0], height: 220}
+}
+record PlatesOut { svg: Text }
+workflow plates_render(r: PlatesIn) -> PlatesOut {
+  result = {svg: ds_print(plates_form(r.repeatForm), r.wood, 31, r.baseline)}
+}
+
+test "the repeat changes the profile rather than the stroke settings" {
+  pod = plates_form(false)
+  vase = plates_form(true)
+  expect pod.radii[0] == 0 and vase.radii[0] == 29
+  expect pod.height != vase.height
+}

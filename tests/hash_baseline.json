@@ -675,6 +675,10 @@
   "74a68b512ba342a3ff7be2aabfcf91925fcc78a70b110c23e01e9df01ef5c8df",
   "e1881b67212d5c2dbd2473dabaf53361760cae7a0ee4530fec4e98eb7f3fc8c4"
  ],
+ "examples/strokes/plates.kos": [
+  "cf99ceb051f71bb9f3980fa5774c92b8077ef3099a309fec967442dcaaaefa18",
+  "50f22308a39f77e0047d972e37debf95161d833e98cfff9dce03bdd5566789cb"
+ ],
  "examples/structured_values.kos": [
   "28c12a0be3ab171951a990e5b807e8a496449f85035af320be2cf871de43ad03",
   "ab390f951a0dfd3ce47afd067e1afc357a75994a0d4295ae37ff5819215517d7"
@@ -970,6 +974,10 @@
  "kosika/std/designs_shots.kos": [
   "fbb7bf46a81e0c1c22107d42ec519857a960a1c225f0a204bf547901bc3e346d",
   "6f59947080b3630f1fc6a6f801f61714794ec7a37a9548e26a1bc988eea292a8"
+ ],
+ "kosika/std/designs_strokes.kos": [
+  "5a1070dd98fc6bb17138d81c2e83898b9a262f1abbfef3bfe2e9715574ac48ea",
+  "c80489f7ed6c7662fd3e2fa8e53677a9b80ded013a580cd7708bbb5c70fd69dd"
  ],
  "kosika/std/designs_surface.kos": [
   "6dbe2d08fb2fdb80548b70df4bcc01828ee31d7c029e56ea8b645d90fd59ac25",

@@ -158,6 +158,7 @@ type Window struct {
 	artSeq     int         // the newest drawing asked for; an older one never replaces it
 	artShown   int
 	briefBtn   widget.Clickable
+	lookBtn    widget.Clickable // Gold or White-line
 
 	began       time.Time
 	from, to    int
@@ -186,6 +187,7 @@ func New(o Options) *Window {
 	th := material.NewTheme()
 	th.Shaper = text.NewShaper(text.WithCollection(fonts()))
 	th.Face = "Figtree"
+	useLook(savedLook())
 	th.Palette.Fg = white
 	th.Palette.Bg = ink
 	th.Palette.ContrastBg = amber
@@ -1732,7 +1734,7 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 		}
 	}
 	for _, l := range f.Nucleus {
-		c := mix(color.NRGBA{R: 236, G: 238, B: 245, A: 80}, color.NRGBA{R: 255, G: 192, B: 72, A: 190}, think)
+		c := mix(byLook(color.NRGBA{R: 236, G: 238, B: 245, A: 80}, color.NRGBA{R: 255, G: 214, B: 140, A: 90}), color.NRGBA{R: 255, G: 192, B: 72, A: 190}, think)
 		segment(ops, l.A, l.B, 1.2, c)
 	}
 	for _, fc := range f.Faces {
@@ -1740,13 +1742,20 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 			continue
 		}
 		body := color.NRGBA{R: uint8(9 + 22*fc.Shade), G: uint8(9 + 22*fc.Shade), B: uint8(11 + 26*fc.Shade), A: uint8(232 * fc.Fade)}
+		if golden {
+			body = color.NRGBA{R: uint8(14 + 34*fc.Shade), G: uint8(11 + 25*fc.Shade), B: uint8(8 + 12*fc.Shade), A: uint8(228 * fc.Fade)}
+		}
 		fill(ops, fc.Pts, body)
 		if fc.Fire > 0.02 {
-			a := mix(color.NRGBA{R: 236, G: 238, B: 245, A: 255}, amber, think) // white at rest, amber in thought
+			a := mix(byLook(color.NRGBA{R: 236, G: 238, B: 245, A: 255}, amber), amber, think) // white (or gold) at rest, amber in thought
 			a.A = uint8(math.Min(255, (60+140*think)*fc.Fire*fc.Fade))
 			fill(ops, fc.Pts, a)
 		}
-		line := mix(goldPale, amber, fc.Fire*think)
+		fire := fc.Fire * think
+		if golden {
+			fire = fc.Fire // gold: the orb's cells glow at rest too
+		}
+		line := mix(goldPale, amber, fire)
 		line.A = uint8((80 + 160*fc.Shade) * fc.Fade)
 		stroke(ops, fc.Pts, 1.3, line)
 		node := goldPale
@@ -1806,7 +1815,7 @@ func dot(ops *op.Ops, x, y, r float64, c color.NRGBA) {
 // paintSky draws the universe behind Kosi: the web's threads, the galaxies,
 // then the stars, which streak when Kosi flies.
 func paintSky(ops *op.Ops, s skyFrame, think float64) {
-	web := color.NRGBA{R: 150, G: 156, B: 176} // the cosmic web, cool and faint behind Kosi
+	web := byLook(color.NRGBA{R: 150, G: 156, B: 176}, color.NRGBA{R: 190, G: 150, B: 90}) // the cosmic web, faint behind Kosi
 	for _, n := range s.Nodes {
 		for i := 3; i >= 1; i-- {
 			c := web
@@ -1821,7 +1830,7 @@ func paintSky(ops *op.Ops, s skyFrame, think float64) {
 		c.A = uint8(1 + 2*t.Bright)
 		strokeOpen(ops, t.Pts, 6, c)
 	}
-	gal := color.NRGBA{R: 226, G: 230, B: 242}
+	gal := byLook(color.NRGBA{R: 226, G: 230, B: 242}, color.NRGBA{R: 255, G: 232, B: 196})
 	for _, g := range s.Galaxies {
 		c := gal
 		c.A = uint8(math.Min(255, 60+190*g.Bright))
@@ -1834,7 +1843,7 @@ func paintSky(ops *op.Ops, s skyFrame, think float64) {
 		}
 		dot(ops, g.P.X, g.P.Y, math.Max(1, g.R), c)
 	}
-	warm := color.NRGBA{R: 196, G: 208, B: 240, A: 255} // a cool tint for some stars
+	warm := byLook(color.NRGBA{R: 196, G: 208, B: 240, A: 255}, mix(amber, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)) // a tint for some stars
 	for _, st := range s.Stars {
 		c := mix(white, warm, st.Warm)
 		c.A = uint8(math.Min(255, 255*st.Bright))
