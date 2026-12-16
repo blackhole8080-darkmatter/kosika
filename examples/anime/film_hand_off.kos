@@ -1,0 +1,80 @@
+// The Hand-off: a three-shot, six-second motion guide (24 fps, 144 frames) made from the shot-list
+// rules in std/designs_shots. The shots aim at points the scenes compute (the lead's eye on the
+// Salt Stair, the gap between the two faces and the lantern on the quay), so a change to a scene
+// moves its camera with it. Each frame renders a stage and frames it through the shot's camera.
+//   1 wide      the Salt Stair at morning, a slow push toward the lead       (2 s)
+//   2 push-in   closer on the lead, easing in to a medium close-up          (2 s)
+//   3 hand-off  the dusk quay; the tide-keeper raises an open hand to her   (2 s)
+//                lantern (a pose change, solved by the scene, not a camera move)
+// pass "styled" is the finished look; pass "grey" is a flat grey timing pass from the same shots,
+// for checking the cut before anything is styled (values lifted, then cut to six grey levels). slate:true burns in the shot name and timecode.
+// Computed: camera framing and eased moves, the keeper's arm at each frame, and the checks
+// (length, bounds, framing, screen direction, jump cuts). Authored: the shot list itself.
+import "std/designs_shots.kos"
+import "salt_stair.kos"
+import "salt_lantern_exchange.kos"
+export [FilmAsk, FilmArt, film_shots, film_frame]
+record FilmAsk { frame:Number pass:Text slate:Bool }
+record FilmArt { svg:Text shot:Text report:Text[] }
+fn film_stair() -> StairArt { return salt_stair({layout:"stair",depth:true,look:"color",guides:false}) }
+fn film_quay(offer:Number) -> ExchangeArt { return salt_lantern_exchange({shot:"wide",look:"color",guides:false,offer:offer}) }
+fn film_shots(st:StairArt,q:ExchangeArt) -> Shot[] {
+  let s1:Shot={name:"wide",stage:"stair",frames:48,from:{x:450,y:300,zoom:1},to:{x:430,y:315,zoom:1.12},facing:1}
+  let s2:Shot={name:"push-in",stage:"stair",frames:48,from:{x:st.fx+30,y:st.fy+60,zoom:1.6},to:{x:st.fx+15,y:st.fy+42,zoom:2.4},facing:1}
+  let s3:Shot={name:"hand-off",stage:"quay",frames:48,from:{x:q.fx,y:q.fy-8,zoom:1.4},to:{x:q.fx+8,y:q.fy-2,zoom:1.6},facing:1}
+  return [s1,s2,s3]
+}
+// a stage without its own lettering, so only the film's slate shows
+fn film_strip(svg:Text) -> Text {
+  let i=svg.index_of("<g id='lettering'>").or(svg.length())
+  return svg.slice(0,i)+"</svg>"
+}
+fn film_tc(frame:Number) -> Text {
+  let s=(frame/24).floor()
+  let f=frame-s*24
+  let ss=if s<10 {f"0{s}"} else {f"{s}"}
+  let ff=if f<10 {f"0{f}"} else {f"{f}"}
+  return f"00:{ss}:{ff}"
+}
+fn film_frame(a:FilmAsk) -> FilmArt {
+  let st=film_stair()
+  let q1=film_quay(1)
+  let ss=film_shots(st,q1)
+  let marks:ShotMark[]=[{x:st.fx,y:st.fy},{x:st.fx,y:st.fy},{x:q1.fx,y:q1.fy}]
+  let report=shot_check(ss,marks,144,900,600,16/9)
+  let at=shot_at(ss,a.frame)
+  let s=ss[at.index]
+  let cam=shot_cam(s,at.t)
+  let v=shot_view(cam,900,16/9)
+  // the keeper's hand rises over the first three quarters of the hand-off and holds
+  let offer=shot_ease((at.t/0.75).clamp(0,1))
+  let stage=if s.stage=="stair" {st.svg} else {film_quay(offer).svg}
+  let inner=film_strip(stage)
+  let grey=a.pass=="grey"
+  let filt="<filter id='previz'><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='gamma' exponent='.55'/><feFuncG type='gamma' exponent='.55'/><feFuncB type='gamma' exponent='.55'/></feComponentTransfer><feComponentTransfer><feFuncR type='discrete' tableValues='.1 .26 .42 .58 .74 .9'/><feFuncG type='discrete' tableValues='.1 .26 .42 .58 .74 .9'/><feFuncB type='discrete' tableValues='.1 .26 .42 .58 .74 .9'/></feComponentTransfer></filter>"
+  let body=if grey {f"<defs>{filt}</defs><g filter='url(#previz)'>{inner}</g>"} else {inner}
+  let fs=v.w*0.018
+  let k=at.index+1
+  let n=s.name
+  let tc=film_tc(a.frame)
+  let fr=a.frame
+  let sx=(v.x+v.w*0.025).to_fixed(1)
+  let sy=(v.y+v.h*0.06).to_fixed(1)
+  let bw=(v.w*0.42).to_fixed(1)
+  let bh=(fs*1.9).to_fixed(1)
+  let by=(v.y+v.h*0.06-fs*1.3).to_fixed(1)
+  let bx=(v.x+v.w*0.015).to_fixed(1)
+  let slate=if a.slate {f"<rect x='{bx}' y='{by}' width='{bw}' height='{bh}' fill='#000' opacity='.55'/><text x='{sx}' y='{sy}' font-family='DejaVu Sans Mono' font-size='{fs.to_fixed(2)}' fill='#fff'>SHOT {k}/3 {n} · {tc} · f{fr}</text>"} else {""}
+  let vb=f"{v.x.to_fixed(2)} {v.y.to_fixed(2)} {v.w.to_fixed(2)} {v.h.to_fixed(2)}"
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080' viewBox='{vb}' preserveAspectRatio='xMidYMid slice'>{body}{slate}</svg>"
+  return {svg:svg,shot:n,report:report}
+}
+workflow film_frame(a:FilmAsk) -> FilmArt {step draw {let out:FilmArt=film_frame(a) return out}}
+test "the shot list passes its checks and the hand-off changes pose" {
+  a=film_frame({frame:0,pass:"styled",slate:false})
+  b=film_frame({frame:100,pass:"styled",slate:false})
+  c=film_frame({frame:140,pass:"styled",slate:false})
+  g=film_frame({frame:140,pass:"grey",slate:true})
+  fails=for l in a.report { if l.starts_with("FIX") {1} else {0} }
+  expect fails.sum()==0 and a.report.length()==11 and a.shot=="wide" and c.shot=="hand-off" and b.svg!=c.svg and g.svg.contains("previz") and g.svg.contains("00:05:20")
+}

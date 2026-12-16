@@ -1,0 +1,98 @@
+// Shot lists for motion guides: a film is a list of shots, each with a stage (the scene it shows),
+// a length in frames, a camera framing at its start and end, and which way its subject faces.
+// The camera is a framing window on the stage: centre x, y and a zoom (1 = the stage's width fills
+// the frame); the move between start and end eases in and out. shot_check reads a shot list and
+// the subject's point on each stage and reports, one line per check:
+//   length     - the shots add up to the requested number of frames
+//   bounds     - every framing stays inside its stage (no empty edges)
+//   framing    - the subject sits inside the safe area at the start, middle and end of each shot
+//   direction  - the subject faces the same way on both sides of every cut
+//   jump cut   - a cut that stays on one stage changes the framing enough to read as a new shot
+// Lines that need a fix start with "FIX"; the rest start with "ok".
+export [ShotCam, Shot, ShotAt, ShotView, ShotMark, shot_total, shot_at, shot_ease, shot_cam, shot_view, shot_inside, shot_check]
+record ShotCam { x:Number y:Number zoom:Number }
+record Shot { name:Text stage:Text frames:Number from:ShotCam to:ShotCam facing:Number }
+// index: which shot; t: 0 to 1 through it; local: the frame number inside the shot.
+record ShotAt { index:Number t:Number local:Number }
+record ShotView { x:Number y:Number w:Number h:Number }
+// the subject's point on a shot's stage
+record ShotMark { x:Number y:Number }
+fn shot_total(ss:Shot[]) -> Number {
+  let fs=for s in ss { s.frames }
+  return fs.sum()
+}
+fn shot_at(ss:Shot[],frame:Number) -> ShotAt {
+  var i=0
+  var start=0
+  while i<ss.length()-1 and frame>=start+ss[i].frames {
+    start=start+ss[i].frames
+    i=i+1
+  }
+  let local=(frame-start).clamp(0,ss[i].frames-1)
+  let t=if ss[i].frames>1 {local/(ss[i].frames-1)} else {0}
+  return {index:i,t:t,local:local}
+}
+fn shot_ease(t:Number) -> Number {
+  let u=t.clamp(0,1)
+  return u*u*(3-2*u)
+}
+fn shot_cam(s:Shot,t:Number) -> ShotCam {
+  let e=shot_ease(t)
+  return {x:s.from.x+(s.to.x-s.from.x)*e,y:s.from.y+(s.to.y-s.from.y)*e,zoom:s.from.zoom*(s.to.zoom/s.from.zoom).power(e)}
+}
+fn shot_view(c:ShotCam,stagew:Number,aspect:Number) -> ShotView {
+  let w=stagew/c.zoom
+  let h=w/aspect
+  return {x:c.x-w/2,y:c.y-h/2,w:w,h:h}
+}
+fn shot_inside(v:ShotView,m:ShotMark,margin:Number) -> Bool {
+  return m.x>=v.x+v.w*margin and m.x<=v.x+v.w*(1-margin) and m.y>=v.y+v.h*margin and m.y<=v.y+v.h*(1-margin)
+}
+fn shot_line(ok:Bool,what:Text) -> Text { return if ok {"ok   "+what} else {"FIX  "+what} }
+fn shot_check(ss:Shot[],marks:ShotMark[],frames:Number,stagew:Number,stageh:Number,aspect:Number) -> Text[] {
+  let total=shot_total(ss)
+  let l0=shot_line(total==frames,f"length: {total} of {frames} frames")
+  let head=[l0]
+  let per=for i in 0 until ss.length() {
+    let s=ss[i]
+    let vs=for t in [0,0.5,1] { shot_view(shot_cam(s,t),stagew,aspect) }
+    let inb=for v in vs { v.x>=0-0.01 and v.y>=0-0.01 and v.x+v.w<=stagew+0.01 and v.y+v.h<=stageh+0.01 }
+    let inf=for v in vs { shot_inside(v,marks[i],0.1) }
+    let b=inb.contains(false)==false
+    let f=inf.contains(false)==false
+    let n=s.name
+    let k=i+1
+    let l1=shot_line(b,f"bounds: shot {k} {n} stays on its stage")
+    let l2=shot_line(f,f"framing: shot {k} {n} keeps the subject in the safe area")
+    let pair:Text[]=[l1,l2]
+    pair
+  }
+  let cuts=for i in 1 until ss.length() {
+    let a=ss[i-1]
+    let b=ss[i]
+    let dir=a.facing==b.facing
+    let ratio=(b.from.zoom/a.to.zoom).max(a.to.zoom/b.from.zoom)
+    let jump=a.stage==b.stage and ratio<1.3
+    let r=ratio.to_fixed(2)
+    let l1=shot_line(dir,f"direction: cut {i} keeps the subject facing the same way")
+    let l2=shot_line(jump==false,f"jump cut: cut {i} changes framing {r}x")
+    let pair:Text[]=[l1,l2]
+    pair
+  }
+  var lines=head
+  for p in per { lines=lines.concat(p) }
+  for c in cuts { lines=lines.concat(c) }
+  return lines
+}
+test "shot lookup, eased camera and the checks" {
+  c0={x:450,y:300,zoom:1}
+  c1={x:400,y:300,zoom:2}
+  ss=[{name:"wide",stage:"a",frames:24,from:c0,to:c0,facing:1},{name:"close",stage:"a",frames:24,from:c1,to:c1,facing:1}]
+  at=shot_at(ss,30)
+  marks=[{x:420,y:300},{x:420,y:300}]
+  good=shot_check(ss,marks,48,900,600,16/9)
+  bad=shot_check([ss[0],{name:"near",stage:"a",frames:20,from:{x:450,y:300,zoom:1.1},to:c0,facing:0-1}],marks,48,900,600,16/9)
+  fails=for l in bad { if l.starts_with("FIX") {1} else {0} }
+  goods=for l in good { if l.starts_with("FIX") {1} else {0} }
+  expect at.index==1 and at.local==6 and shot_ease(0.5)==0.5 and goods.sum()==0 and fails.sum()==3
+}
