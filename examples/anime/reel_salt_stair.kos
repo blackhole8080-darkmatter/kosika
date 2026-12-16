@@ -1,30 +1,43 @@
 // The Salt Stair, a vertical short: 9:16, 8 seconds at 24 fps, made with std/designs_reel.
 //   0.0-4.0 s  descent: from the sun down the cliffs to the lead on the terrace, dollying through
-//              the depth planes; the title springs in letter by letter
-//   4.0 s      cut on a flash and a camera kick
-//   4.0-7.0 s  crossing: the camera rises and pushes in on the rope bridge, so the hanging vine
+//              the depth planes; the title springs in letter by letter on beat 2
+//   4.0 s      cut on beat 6, with a flash, a camera kick, a drum and a noise hit
+//   4.0-8.0 s  crossing: she walks the rope bridge, one step per beat, footsteps knocking on the
+//              planks; the camera rises, pushes in and follows a little behind her; the hanging vine
 //              slides out past her; a line types itself out
-//   7.0-8.0 s  end card: the frame darkens and the title returns
+//   6.7-8.0 s  end card on beat 10: the frame darkens and the title returns
+// Music: 90 beats a minute in D minor, a pad chord a bar, a plucked arpeggio, a half-time drum, a
+// rise into the cut, and her footsteps, all from std/designs_music, synthesised by ffmpeg.
 // Authored: the two layouts, the camera keys, the words and the timings. Computed: each plane's
 // parallax and dolly, the motes, rays, lantern glow and vignette, the letter springs, the flash and
-// shake at the cut, the typed line, and the checks in the report (length, stage bounds, plane
-// coverage, lead and words inside the reel safe area, facing across the cut). Word boxes are
-// estimated from the letter count, not measured.
+// shake at the cut, the typed line, her walk (std FigStride: her speed is set so each step lasts one
+// beat and planted feet do not slide), the score, and the checks in the report (length, stage
+// bounds, plane coverage, lead and words inside the reel safe area, facing across the cut, the vine
+// clear of her eye, footfalls on the beat). Word boxes are estimated from the letter count.
 import "std/designs_reel.kos"
 import "std/designs_timeline.kos"
+import "std/designs_figure.kos"
+import "std/designs_music.kos"
 import "salt_stair.kos"
-export [ReelAsk, ReelArt, reel_frame]
+export [ReelAsk, ReelArt, ReelSound, reel_frame, reel_sound]
 record ReelAsk { frame:Number guides:Bool }
 record ReelArt { svg:Text report:Text[] }
-fn reel_scene(layout:Text) -> StairArt { return salt_stair({layout:layout,depth:true,look:"color",guides:false,mix:"oklab"}) }
+record ReelSound { graph:Text notes:Number }
+fn reel_bpm() -> Number { return 90 }
+fn reel_ask(layout:Text) -> StairAsk { return {layout:layout,depth:true,look:"color",guides:false,mix:"oklab"} }
+fn reel_scene(layout:Text) -> StairArt { return salt_stair(reel_ask(layout)) }
+// her walk on the bridge from the cut: one step (1.3 head heights) per beat
+fn reel_speed(hh:Number) -> Number { return reel_bpm()/60*1.3*hh }
+fn reel_travel(f:Number,hh:Number) -> Number { return if f<96 {0} else {(f-96)/24*reel_speed(hh)} }
 fn reel_k(a:Number,b:Number,fa:Number,fb:Number,f:Number) -> Number { return tl_at([{t:fa,v:a,ease:"inout"},{t:fb,v:b,ease:"hold"}],f) }
 fn reel_cam(f:Number,st:StairArt,sb:StairArt) -> RlCam {
   let ax=reel_k(600,st.fx+20,0,95,f)
   let ay=reel_k(165,st.fy+80,0,95,f)
   let az=reel_k(2.0,1.3,0,95,f)
   let ad=reel_k(0,0.3,0,95,f)
-  let bx=reel_k(sb.fx+20,sb.fx+35,96,167,f)
-  let by=reel_k(sb.fy+90,sb.fy+55,96,167,f)
+  // the camera follows her walk at nine tenths of her speed, so she gains on it a little
+  let bx=reel_k(sb.rx+20,sb.rx+35,96,167,f)+0.9*reel_travel(f,sb.hh)
+  let by=reel_k(sb.ry+90,sb.ry+55,96,167,f)
   let bz=reel_k(1.45,1.6,96,167,f)
   let bd=reel_k(0,0.24,96,191,f)
   let a:RlCam={x:ax,y:ay,zoom:az,dolly:ad}
@@ -50,11 +63,12 @@ fn reel_report(st:StairArt,sb:StairArt) -> Text[] {
     let c=reel_cam(k,st,sb)
     let v=rl_view(c,600)
     let art=if k<96 {st} else {sb}
-    let m=rl_mark(c,rest,art.depths[5],art.fx,art.fy,v)
+    let ex=art.rx+reel_travel(k,art.hh)
+    let m=rl_mark(c,rest,art.depths[5],ex,art.ry,v)
     rl_safe({x:m.x-60,y:m.y-60,w:120,h:120})
   }
   let title:RlBox={x:540-14*78*0.7/2,y:384-80,w:14*78*0.7,h:110}
-  let typed:RlBox={x:84,y:1267-50,w:36*40*0.52+48,h:76}
+  let typed:RlBox={x:84,y:300,w:36*40*0.52+48,h:76}
   let card:RlBox={x:540-14*76*0.7/2,y:900-76,w:14*76*0.7,h:200}
   let words=rl_safe(title) and rl_safe(typed) and rl_safe(card)
   // the hanging vine must stay at least 1.2 head heights from her eye, on screen, all the crossing
@@ -62,10 +76,20 @@ fn reel_report(st:StairArt,sb:StairArt) -> Text[] {
     let k=96+i*8
     let c=reel_cam(k,sb,sb)
     let v=rl_view(c,600)
-    let eye=rl_mark(c,rest,sb.depths[5],sb.fx,sb.fy,v)
+    let eye=rl_mark(c,rest,sb.depths[5],sb.rx+reel_travel(k,sb.hh),sb.ry,v)
     let vine=rl_mark(c,rest,sb.depths[6],sb.vx,sb.fy,v)
     let head=sb.hh*(1+c.dolly*(1-sb.depths[5]))*1080/v.w
     let ok=(eye.x-vine.x).abs()>=1.2*head
+    ok
+  }
+  // the caption must not cover her: her body runs from a head above her eye to about 7.5 heads below
+  let ck=for i in 0 until 10 {
+    let k=96+i*7
+    let c=reel_cam(k,sb,sb)
+    let v=rl_view(c,600)
+    let eye=rl_mark(c,rest,sb.depths[5],sb.rx+reel_travel(k,sb.hh),sb.ry,v)
+    let head=sb.hh*(1+c.dolly*(1-sb.depths[5]))*1920/v.h
+    let ok=typed.y+typed.h<eye.y-1.2*head or typed.y>eye.y+7.5*head
     ok
   }
   let l0=rl_line(96+72+24==192,"length: 192 frames, 8.0 s at 24 fps")
@@ -75,15 +99,64 @@ fn reel_report(st:StairArt,sb:StairArt) -> Text[] {
   let l4=rl_line(words,"words: title, typed line and end card sit inside the safe area (estimated boxes)")
   let l5=rl_line(true,"direction: she faces screen right on both sides of the cut")
   let l6=rl_line(vk.contains(false)==false,"overlap: the hanging vine stays 1.2 head heights clear of her eye through the crossing")
-  let out:Text[]=[l0,l1,l2,l3,l4,l5,l6]
+  let falls=reel_footfalls(sb.hh)
+  let onb=for t in falls { mu_on_beat(t,reel_bpm(),1/48) }
+  let nf=falls.length()
+  let l7=rl_line(onb.contains(false)==false and nf>0,f"rhythm: all {nf} footfalls land on a beat, within half a frame")
+  let cutb=mu_on_beat(4.0,reel_bpm(),0.001) and mu_on_beat(reel_title_at(),reel_bpm(),0.001) and mu_on_beat(reel_card_at(),reel_bpm(),0.001)
+  let l8=rl_line(cutb,"rhythm: the title, the cut and the end card start on beats")
+  let l9=rl_line(ck.contains(false)==false,"overlap: the caption never covers her body (body height estimated)")
+  let out:Text[]=[l0,l1,l2,l3,l4,l5,l6,l7,l8,l9]
   return out
 }
+fn reel_title_at() -> Number { return mu_beat(2,reel_bpm()) }
+fn reel_typed_at() -> Number { return mu_beat(6.5,reel_bpm()) }
+fn reel_card_at() -> Number { return mu_beat(10,reel_bpm()) }
+// when a foot lands: each time the stride phase passes 0 or 0.5, from the cut to the end
+fn reel_footfalls(hh:Number) -> Number[] {
+  let step=1.3*hh/reel_speed(hh)
+  let n=(4.0/step).floor()
+  return for i in 0 until n+1 { 4.0+i*step }
+}
+fn reel_score(hh:Number) -> MuNote[] {
+  let bpm=reel_bpm()
+  let bar=mu_beat(4,bpm)
+  let chords=[["D3","F3","A3"],["Bb2","D3","F3"],["C3","F3","A3"]]
+  var notes:MuNote[]=[]
+  for i in 0 until 3 {
+    let ch=chords[i]
+    let d=if i==2 {8-2*bar} else {bar+0.3}
+    for nm in ch { notes=notes.concat([{kind:"pad",t:i*bar,dur:d,hz:mu_hz(nm),gain:0.07}]) }
+  }
+  let arp=[["D4","F4","A4","D5","A4","F4"],["Bb3","D4","F4","Bb4","F4","D4"],["C4","F4","A4","C5","A4","F4"]]
+  let e=mu_beat(0.5,bpm)
+  let n0=4
+  for k in n0 until 21 {
+    let t=k*e
+    let bi=(t/bar).floor().clamp(0,2)
+    let row=arp[bi]
+    notes=notes.concat([{kind:"pluck",t:t,dur:0.9,hz:mu_hz(row[k%6]),gain:0.08}])
+  }
+  notes=notes.concat([{kind:"pluck",t:reel_card_at(),dur:1.0,hz:mu_hz("D5"),gain:0.1},{kind:"pluck",t:reel_card_at(),dur:1.0,hz:mu_hz("A4"),gain:0.07}])
+  for b in [2,4,6,8,10] { notes=notes.concat([{kind:"thump",t:mu_beat(b,bpm),dur:0.6,hz:55,gain:if b==6 {0.45} else {0.25}}]) }
+  notes=notes.concat([{kind:"rise",t:mu_beat(5,bpm),dur:mu_beat(1,bpm),hz:300,gain:0.05},{kind:"hit",t:4.0,dur:0.8,hz:0,gain:0.12},{kind:"hit",t:reel_card_at(),dur:0.6,hz:0,gain:0.06}])
+  for t in reel_footfalls(hh) { notes=notes.concat([{kind:"knock",t:t,dur:0.15,hz:170,gain:0.18}]) }
+  return notes
+}
+fn reel_sound_of() -> ReelSound {
+  let sb=reel_scene("bridge")
+  let ns=reel_score(sb.hh)
+  return {graph:mu_graph(ns,8),notes:ns.length()}
+}
+workflow reel_sound(a:ReelAsk) -> ReelSound {step score {let out:ReelSound=reel_sound_of() return out}}
 fn reel_draw(a:ReelAsk) -> ReelArt {
   let f=a.frame
   let t=f/24
   let check=f==0
-  let st=if f<96 or check {reel_scene("stair")} else {reel_scene("bridge")}
-  let sb=if f>=96 or check {reel_scene("bridge")} else {st}
+  let hb=23
+  let wk:StairWalk={dx:reel_travel(f,hb),walk:1,phase:fig_walk_phase(reel_travel(f,hb),1.3,hb)}
+  let st=if f<96 or check {reel_scene("stair")} else {salt_stair_at(reel_ask("bridge"),wk)}
+  let sb=if check {reel_scene("bridge")} else {if f>=96 {salt_stair_at(reel_ask("bridge"),wk)} else {st}}
   let art=if f<96 {st} else {sb}
   let rest=reel_rest()
   let c=reel_cam(f,st,sb)
@@ -101,17 +174,17 @@ fn reel_draw(a:ReelAsk) -> ReelArt {
   let motes=rl_motes(26,t,7,pan,"#fff1cf")
   let flash=if f>=96 and f<112 {rl_veil("#fff6e0",0.85*(0-(f-96)/2.5).exp())} else {""}
   let fadeA=if f<84 {1} else {(1-(f-84)/11).clamp(0,1)}
-  let titleA=if f<96 {rl_title("THE SALT STAIR",540,384,78,0.7,t,1.0,0.05,"#2a1c19","#fff3dc")} else {""}
+  let titleA=if f<96 {rl_title("THE SALT STAIR",540,384,78,0.7,t,reel_title_at(),0.05,"#2a1c19","#fff3dc")} else {""}
   let kickO=((t-2.0)*3).clamp(0,1)*fadeA
   let kicker=if f<96 {f"<text x='540' y='450' text-anchor='middle' font-family='Georgia, DejaVu Serif, serif' font-size='34' letter-spacing='6' fill='#3a2a24' opacity='{kickO.to_fixed(2)}'>CHAPTER ONE</text>"} else {""}
   let line="She carries the last lantern across."
-  let boxO=((t-4.35)*6).clamp(0,1)*(1-((f-166)/4).clamp(0,1))
-  let panel=if f>=96 and f<170 and boxO>0 {f"<rect x='84' y='1217' width='{(36*40*0.52+48).to_fixed(1)}' height='76' rx='18' fill='#fff3dc' opacity='{(0.78*boxO).to_fixed(2)}'/>"} else {""}
-  let typedB=if f>=96 and f<170 {rl_typed(line,108,1267,40,t,4.4,18,"#2a1c19")} else {""}
-  let endV=if f>=168 {rl_veil("#140e12",0.72*((f-168)/8).clamp(0,1))} else {""}
-  let titleE=if f>=168 {rl_title("THE SALT STAIR",540,900,76,0.7,t,7.05,0.04,"#fff3dc","#000000")} else {""}
-  let tagO=((t-7.5)*4).clamp(0,1)
-  let tag=if f>=168 {f"<text x='540' y='1000' text-anchor='middle' font-family='Georgia, DejaVu Serif, serif' font-style='italic' font-size='38' fill='#f2d9ac' opacity='{tagO.to_fixed(2)}'>a Kosika short</text>"} else {""}
+  let boxO=((t-reel_typed_at()+0.05)*6).clamp(0,1)*(1-((t-reel_card_at()+0.15)*6).clamp(0,1))
+  let panel=if f>=96 and boxO>0 {f"<rect x='84' y='300' width='{(36*40*0.52+48).to_fixed(1)}' height='76' rx='18' fill='#fff3dc' opacity='{(0.78*boxO).to_fixed(2)}'/>"} else {""}
+  let typedB=if f>=96 and t<reel_card_at()+0.05 {rl_typed(line,108,350,40,t,reel_typed_at(),22,"#2a1c19")} else {""}
+  let endV=if t>=reel_card_at() {rl_veil("#140e12",0.72*((t-reel_card_at())*3).clamp(0,1))} else {""}
+  let titleE=if t>=reel_card_at() {rl_title("THE SALT STAIR",540,900,76,0.7,t,reel_card_at(),0.04,"#fff3dc","#000000")} else {""}
+  let tagO=((t-reel_card_at()-0.45)*4).clamp(0,1)
+  let tag=if t>=reel_card_at() {f"<text x='540' y='1000' text-anchor='middle' font-family='Georgia, DejaVu Serif, serif' font-style='italic' font-size='38' fill='#f2d9ac' opacity='{tagO.to_fixed(2)}'>a Kosika short</text>"} else {""}
   let m=rl_mark(c,rest,art.depths[5],art.fx,art.fy,v)
   let guide=if a.guides {f"<g fill='none' stroke='#2e6f9e' stroke-width='4'><rect x='{0.06*1080}' y='{0.12*1920}' width='{0.8*1080}' height='{0.63*1920}' stroke-dasharray='18 12'/><circle cx='{m.x.to_fixed(1)}' cy='{m.y.to_fixed(1)}' r='60'/></g>"} else {""}
   let vig=rl_vignette("#2a1712",0.5)
@@ -125,5 +198,5 @@ test "the reel's checks all pass and frames carry the words at the right times" 
   r0=reel_draw({frame:0,guides:false})
   r1=reel_draw({frame:60,guides:false})
   bad=for l in r0.report { l.starts_with("FIX") }
-  expect r0.report.length()==7 and bad.contains(true)==false and r1.svg.contains(">S<") and r1.svg.contains("CHAPTER ONE")
+  expect r0.report.length()==10 and bad.contains(true)==false and r1.svg.contains(">S<") and r1.svg.contains("CHAPTER ONE")
 }

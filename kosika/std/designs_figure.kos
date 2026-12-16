@@ -5,7 +5,7 @@
 // in head units: legs are solved by two-bone IK from a planted foot, and the hips are moved until the
 // centre of mass sits over that foot. Construction overlays draw the landmarks, guides and balance.
 import "designs_surface.kos"
-export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_wear, fig_ik, fig_cog_x]
+export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, FigStride, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_body_s, fig_wear, fig_ik, fig_cog_x, fig_walk_phase, fig_step]
 record FigPt { x:Number y:Number z:Number }
 record FigP2 { x:Number y:Number d:Number }
 // yaw: 0 faces the viewer, +90 faces picture-right. pitch: + tips the chin down. h: head height in px.
@@ -27,6 +27,11 @@ record FigBody { svg:Text guides:Text cog:Number foot0:Number foot1:Number hx:Nu
 // come from hood and hoodlit; build widens the shoulders and chest; hem lengthens the coat (in
 // head heights); hold is "lantern" (a gripping hand on a lantern) or "open" (an open, offered hand).
 record FigWear { tag:Text hood:Bool hat:Bool cape:Bool build:Number hem:Number hold:Text }
+// A walk. walk: 0 stands (the authored stance), 1 walks. phase: where in the stride, 0 to 1 (the
+// near foot lands at 0, the far foot at 0.5). length: one step, in head heights. lift: how high a
+// swinging foot rises, in head heights. A planted foot slides back exactly as far as the body moves
+// on, so if the body travels fig_walk_phase's distance the planted foot stays still on the ground.
+record FigStride { walk:Number phase:Number length:Number lift:Number }
 fn fig_wear() -> FigWear { return {tag:"",hood:true,hat:false,cape:true,build:1,hem:0,hold:"lantern"} }
 fn fn1(v:Number) -> Text { return v.to_fixed(1) }
 fn fig_pt(x:Number,y:Number,z:Number) -> FigPt { return {x:x,y:y,z:z} }
@@ -340,7 +345,24 @@ fn fig_pts(xs:Number[]) -> Text {
 // hips slide until the centre of mass is over it; both legs come from IK; the shoulder line tilts
 // against the hips; the lantern hangs plumb from the gripping hand.
 fn fig_body(p:FigPose,k:FigHead,lk:FigLook) -> FigBody { return fig_body_w(p,k,lk,fig_wear()) }
-fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody {
+fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody { return fig_body_s(p,k,lk,wr,{walk:0,phase:0,length:1.3,lift:0.35}) }
+// the stride phase after the body has travelled dist, for steps of length head heights of size h
+fn fig_walk_phase(dist:Number,length:Number,h:Number) -> Number {
+  let q=dist/(2*length*h)
+  return q-q.floor()
+}
+// one foot's offset along the ground (x, head heights, + is forward) and lift (y) at the stride phase
+// plus off: planted for the first half, sliding back; swinging forward and up for the second
+fn fig_step(sd:FigStride,off:Number) -> FigP2 {
+  let q=sd.phase+off
+  let ph=q-q.floor()
+  let half=sd.length/2
+  if ph<0.5 { return {x:half-sd.length*ph*2,y:0,d:0} }
+  let u=(ph-0.5)*2
+  let e=u*u*(3-2*u)
+  return {x:0-half+sd.length*e,y:sd.lift*(u*180).sin(),d:0}
+}
+fn fig_body_s(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear,sd:FigStride) -> FigBody {
   let bd=wr.build
   let h=p.h
   let gy=p.gy
@@ -348,13 +370,19 @@ fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody {
   let lit=if lx>=0 {1} else {-1}
   let ink=lk.ink
   let w=0.022*h
-  let a0x=p.gx
-  let a0y=gy-0.26*h
-  let a1x=p.gx-1.0*h
-  let a1y=gy-0.4*h
+  // feet: the authored stance, or the stride (the far foot sits half a head back, seen three-quarter)
+  let walking=sd.walk>0
+  let n0=fig_step(sd,0)
+  let n1=fig_step(sd,0.5)
+  let a0x=if walking {p.gx+n0.x*h} else {p.gx}
+  let a0y=if walking {gy-0.26*h-n0.y*h} else {gy-0.26*h}
+  let a1x=if walking {p.gx-0.5*h+n1.x*h} else {p.gx-1.0*h}
+  let a1y=if walking {gy-0.4*h-n1.y*h} else {gy-0.4*h}
+  let g0=if walking {gy-n0.y*h} else {gy}
+  let g1=if walking {gy-n1.y*h} else {gy}
   let foot0=a0x-0.25*h
   let foot1=a0x+0.72*h
-  let support=a0x+0.22*h
+  let support=if walking {(a0x+a1x)/2+0.25*h} else {a0x+0.22*h}
   let guess=p.gx+0.1*h
   let c0=fig_cog_x(guess,0,h,p.reach,a0x,a1x)
   let d1=support-c0
@@ -362,7 +390,8 @@ fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody {
   let dx=d1+(support-c1)
   let cog=fig_cog_x(guess,dx,h,p.reach,a0x,a1x)
   let px=guess+dx
-  let py=gy-3.55*h
+  // walking, the hips drop where both feet are down and rise over the planted foot
+  let py=if walking {gy-3.55*h+0.06*h*(sd.phase*720).cos()} else {gy-3.55*h}
   // hips: the side over the planted foot rides higher
   let h0x=px+0.12*h
   let h0y=py-0.08*h
@@ -378,14 +407,15 @@ fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody {
   let s1y=pity-0.04*h
   let k0=fig_ik(h0x,h0y,a0x,a0y,1.75*h,1.75*h,1)
   let k1=fig_ik(h1x,h1y,a1x,a1y,1.75*h,1.75*h,1)
-  let wx=s0x+(0.35+1.5*p.reach)*h
+  let wx=if walking {s0x+(0.35+1.5*p.reach)*h-0.12*h*(sd.phase*360).cos()} else {s0x+(0.35+1.5*p.reach)*h}
   let wy=s0y+(2.2-1.0*p.reach)*h
   let el=fig_ik(s0x,s0y,wx,wy,1.35*h,1.2*h,0-1)
   let ux=(wx-el.x)/(1.2*h)
   let uy=(wy-el.y)/(1.2*h)
   let gx2=wx+ux*0.3*h
   let gy2=wy+uy*0.3*h
-  let fwx=s1x+0.1*h
+  // the free arm swings against the legs
+  let fwx=if walking {s1x+0.1*h+0.45*h*(sd.phase*360).cos()} else {s1x+0.1*h}
   let fwy=s1y+2.35*h
   let fw=fig_ik(s1x,s1y,fwx,fwy,1.35*h,1.2*h,0-1)
   let boot="#2a2230"
@@ -394,9 +424,9 @@ fn fig_body_w(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear) -> FigBody {
   let cloakart=f"<path d='M{fig_pts([s1x-0.1*h,s1y-0.15*h,s0x+0.1*h,s0y-0.2*h,s0x+0.15*h,py-0.6*h,h1x-0.5*h,hem+0.3*h,h1x-1.25*h,hem+0.15*h,s1x-0.75*h,py-1.0*h])}Z' fill='{lk.hood}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   let cloak=if wr.cape {cloakart} else {""}
   let farm=fig_limb(s1x,s1y,fw.x,fw.y,0.19*h,0.15*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(fw.x,fw.y,fwx,fwy,0.15*h,0.11*h,lk.clothdark,lk.deep,ink,lit,w)+f"<ellipse cx='{fn1(fwx+0.03*h)}' cy='{fn1(fwy+0.12*h)}' rx='{fn1(0.1*h)}' ry='{fn1(0.15*h)}' fill='{lk.shade}' stroke='{ink}' stroke-width='{fn1(w)}'/>"
-  let fleg=fig_limb(h1x,h1y,k1.x,k1.y,0.3*h,0.2*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(k1.x,k1.y,a1x,a1y,0.19*h,0.12*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a1x-0.14*h,a1y-0.06*h,a1x+0.12*h,a1y+0.02*h,a1x+0.46*h,gy-0.03*h,a1x+0.44*h,gy,a1x+0.12*h,gy,a1x-0.16*h,a1y+0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  let fleg=fig_limb(h1x,h1y,k1.x,k1.y,0.3*h,0.2*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(k1.x,k1.y,a1x,a1y,0.19*h,0.12*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a1x-0.14*h,a1y-0.06*h,a1x+0.12*h,a1y+0.02*h,a1x+0.46*h,g1-0.03*h,a1x+0.44*h,g1,a1x+0.12*h,g1,a1x-0.16*h,a1y+0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   // near leg: planted, heel and toe on the floor
-  let nleg=fig_limb(h0x,h0y,k0.x,k0.y,0.32*h,0.21*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(k0.x,k0.y,a0x,a0y,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a0x-0.17*h,a0y-0.1*h,a0x+0.14*h,a0y-0.08*h,a0x+0.36*h,gy-0.22*h,foot1,gy-0.08*h,foot1,gy,foot0,gy,foot0,gy-0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  let nleg=fig_limb(h0x,h0y,k0.x,k0.y,0.32*h,0.21*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(k0.x,k0.y,a0x,a0y,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a0x-0.17*h,a0y-0.1*h,a0x+0.14*h,a0y-0.08*h,a0x+0.36*h,g0-0.22*h,foot1,g0-0.08*h,foot1,g0,foot0,g0,foot0,g0-0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   // coat skirt over the thighs, belted at the waist, hem between the knees
   let wy0=py-0.95*h
   let skirt=f"<path d='M{fig_pts([px-0.5*h,wy0,px+0.5*h,wy0,h0x+0.48*h,h0y,k0.x+0.5*h,hem-0.1*h,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y])}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><path d='M{fig_pts([px+0.05*h,wy0,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y,px-0.5*h,wy0])}Z' fill='{lk.clothdark}' opacity='.55'/>"
@@ -461,4 +491,12 @@ test "the planted foot carries the weight and the knee bends forward" {
   b=fig_body({gx:300,gy:560,h:66,yaw:35,lean:4,reach:0.1,azimuth:0-14,elevation:15},k,lk)
   kn=fig_ik(0,0,0,300,160,160,1)
   expect a.cog>a.foot0 and a.cog<a.foot1 and b.cog>b.foot0 and b.cog<b.foot1 and a.svg!=b.svg and kn.x>0
+}
+test "a planted foot stays put while the body walks on, and a swinging foot lifts" {
+  sd={walk:1,phase:0.1,length:1.3,lift:0.35}
+  sd2={walk:1,phase:0.2,length:1.3,lift:0.35}
+  a=0.1*2*1.3*20+fig_step(sd,0).x*20
+  b=0.2*2*1.3*20+fig_step(sd2,0).x*20
+  sw=fig_step({walk:1,phase:0.75,length:1.3,lift:0.35},0)
+  expect (a-b).abs()<0.0001 and fig_step(sd,0).y==0 and sw.y>0.3 and (fig_walk_phase(5.2,1.3,20)-0.1).abs()<0.0001
 }
