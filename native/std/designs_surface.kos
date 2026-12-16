@@ -1,5 +1,5 @@
 // Canvas preview lighting. All angles in degrees; +y is down, +z is camera-facing.
-export [SurfaceVector, SurfaceRig, SurfaceRGB, SurfaceMaterial, SurfaceLight, surface_vector, surface_light, surface_color]
+export [SurfaceVector, SurfaceRig, SurfaceRGB, SurfaceMaterial, SurfaceLight, SurfaceForm, SurfaceShadow, surface_vector, surface_light, surface_color, surface_terminator]
 record SurfaceRGB { r:Number g:Number b:Number }
 record SurfaceVector { x:Number y:Number z:Number }
 record SurfaceRig { azimuth:Number elevation:Number key:Number fill:Number rim:Number bounce:Number warmth:Number }
@@ -20,6 +20,43 @@ fn surface_light(normal:SurfaceVector,l:SurfaceRig,m:SurfaceMaterial) -> Surface
   let spec=(surface_dot(n,half).clamp(0.00001,1).log()*m.gloss.clamp(1,140)).exp()*m.shine*l.key
   let back=(0-n.x*dir.x-n.y*dir.y).max(0)
   return {key:surface_dot(n,dir).max(0)*l.key,fill:l.fill*(0.60+0.40*n.z.max(0)),rim:(1-n.z).max(0)*back*l.rim,bounce:n.y.max(0)*l.bounce,spec:spec}
+}
+record SurfaceForm { cx:Number cy:Number rx:Number ry:Number rz:Number tilt:Number }
+record SurfaceShadow { d:Text lean:Number }
+fn surface_at(f:SurfaceForm,u:Number,v:Number) -> SurfaceVector {
+  let x=f.rx*u
+  let y=f.ry*v
+  return {x:f.cx+x*f.tilt.cos()-y*f.tilt.sin(),y:f.cy+x*f.tilt.sin()+y*f.tilt.cos(),z:0}
+}
+// Hard form shadow of an ellipsoid seen along +z: rx and ry lie in the picture plane, rz faces the
+// camera, and tilt turns the form in the picture plane. The boundary is the terminator, where the
+// surface normal turns away from the key, so it moves when the light moves. d closes the visible
+// shadowed side ("" when none of it is visible); lean is that side's mean x offset from cx.
+fn surface_terminator(f:SurfaceForm,azimuth:Number,elevation:Number,steps:Number) -> SurfaceShadow {
+  let l=surface_vector(azimuth,elevation)
+  let c=f.tilt.cos()
+  let s=f.tilt.sin()
+  let m=surface_unit({x:(l.x*c+l.y*s)/f.rx,y:(l.y*c-l.x*s)/f.ry,z:l.z/f.rz})
+  let side=(m.x*m.x+m.y*m.y).sqrt()
+  let flat=side<0.0001
+  let ex=if flat {1} else {(0-m.y)/side}
+  let ey=if flat {0} else {m.x/side}
+  let kx=if flat {0} else {(0-m.x)/side}
+  let ky=if flat {1} else {(0-m.y)/side}
+  let n=steps.max(4).floor()
+  // The visible half of the terminator runs from e1 over m x e1 to -e1; the rim closes it on the dark side.
+  let front=for i in 0 until n+1 {
+    let a=180*i/n
+    surface_at(f,a.cos()*ex-a.sin()*m.z*ey,a.cos()*ey+a.sin()*m.z*ex)
+  }
+  let rim=for i in 1 until n {
+    let a=180-180*i/n
+    surface_at(f,a.cos()*ex+a.sin()*kx,a.cos()*ey+a.sin()*ky)
+  }
+  let pts=front.concat(rim)
+  let d=if flat and m.z>0 {""} else {"M"+(for p in pts { p.x.to_fixed(1)+" "+p.y.to_fixed(1) }).join(" L")+"Z"}
+  let lean=if d=="" {0} else {(for p in pts { p.x-f.cx }).sum()/pts.length()}
+  return {d:d,lean:lean}
 }
 fn surface_color(q:SurfaceLight,m:SurfaceMaterial,warmth:Number) -> SurfaceRGB {
   let lit=q.key+q.fill+q.bounce*0.52+q.rim*0.31
@@ -42,4 +79,12 @@ test "key, fill, rim, bounce are independently controllable" {
   a=surface_light(n,{azimuth:0,elevation:54,key:0.8,fill:0.23,rim:0.3,bounce:0.26,warmth:0.3},m)
   b=surface_light(n,{azimuth:0,elevation:54,key:0,fill:0,rim:0,bounce:0,warmth:0.3},m)
   expect a.key>0 and a.fill>0 and a.rim>0 and a.bounce>0 and b.key==0 and b.fill==0 and b.rim==0 and b.bounce==0
+}
+test "the terminator follows the key light" {
+  f:SurfaceForm={cx:400,cy:300,rx:120,ry:150,rz:110,tilt:-12}
+  right=surface_terminator(f,-30,25,16)
+  left=surface_terminator(f,210,25,16)
+  front=surface_terminator(f,0,90,16)
+  back=surface_terminator(f,0,-90,16)
+  expect right.d!=left.d and right.lean<-20 and left.lean>20 and front.d=="" and back.d.starts_with("M") and back.lean.abs()<1
 }

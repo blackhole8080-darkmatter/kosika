@@ -140,6 +140,52 @@ def lantern_study(request, folder, engine):
             'refined': request['refined'], 'strength': request['strength']}
 
 
+# Anime shots with computed light and motion. `dial` (0-1) is the one thing each shot varies on
+# the same camera: the key light, the sun, the moment of the jump or the camera pitch.
+ANIME = {
+    'close': ('salt_lantern_close', 'Salt Lantern close', 'Key light',
+              lambda d, fx, seed: {'lamp': 0.92, 'cleanup': True, 'ink_only': False, 'computed': True,
+                                   'azimuth': round(d * 360 - 180), 'elevation': 15, 'comic': fx}),
+    'street': ('lantern_street', 'Lantern Street', 'Sun angle',
+               lambda d, fx, seed: {'backlit': fx, 'azimuth': round(d * 80 - 40), 'elevation': 12}),
+    'leap': ('rooftop_leap', 'Rooftop Leap', 'Moment',
+             lambda d, fx, seed: {'motion': fx, 't': round(0.05 + d * 1.35, 3)}),
+    'city': ('river_city', 'River City', 'Camera pitch',
+             lambda d, fx, seed: {'pitch': round(20 + d * 50), 'seed': seed, 'sun': 10 if fx else 180}),
+    'poster': ('story_poster', 'Emberfall poster', 'Head turn',
+               lambda d, fx, seed: {'layout': 'ensemble', 'seed': seed, 'title': 'EMBERFALL',
+                                    'tag': 'Four oaths. One night that will not end.', 'turn': round(d, 3), 'fx': fx}),
+    'moonposter': ('story_poster', 'Hollow Moon poster', 'Head turn',
+                   lambda d, fx, seed: {'layout': 'moon', 'seed': seed, 'title': 'HOLLOW MOON',
+                                        'tag': 'The tide answers to no one.', 'turn': round(d, 3), 'fx': fx}),
+    'views': ('salt_lantern_views', 'Salt Lantern turnaround', 'Head turn',
+              lambda d, fx, seed: {'view': 'head', 'yaw': round(d * 180 - 90), 'guides': fx, 'azimuth': -14, 'elevation': 15}),
+    'pose': ('salt_lantern_views', 'Salt Lantern pose', 'Key light',
+             lambda d, fx, seed: {'view': 'pose', 'yaw': 40, 'guides': fx, 'azimuth': round(d * 360 - 180), 'elevation': 15}),
+}
+
+
+def anime_shot(request, folder, engine):
+    if (set(request) != {'study', 'seed', 'dial', 'effects'} or request['study'] not in ANIME or
+        type(request['seed']) is not int or not 0 <= request['seed'] <= 2147483647 or
+        type(request['dial']) not in (int, float) or not 0 <= request['dial'] <= 1 or
+        type(request['effects']) is not bool):
+        raise ValueError('Use a known shot, an integer seed, a dial from 0 to 1 and a boolean effects option')
+    name, title, label, ask = ANIME[request['study']]
+    path = folder / 'input.json'
+    path.write_text(json.dumps({'a': ask(request['dial'], request['effects'], request['seed'])}), encoding='utf8')
+    cmd = [str(engine)] if engine else [sys.executable, '-m', 'kosika.cli']
+    raw = subprocess.check_output([*cmd, 'run', str(HERE.parent.parent/'anime'/(name+'.kos')),
+        '--workflow', name, '--input', str(path), '--json', '--max-function-calls', '100000'], cwd=folder, timeout=60,
+        env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}, encoding='utf8')
+    data = json.loads(raw)
+    src = folder / 'shot.svg'
+    src.write_text(data['svg'], encoding='utf8')
+    return {'schema': 'epic-canvas/0.1', 'status': 'rendered', 'files': export(src, folder), 'id': put(folder),
+            'brief': {'title': title, 'ratio': '2:3 poster' if name == 'story_poster' else '3:2 study', 'ready': True}, 'study': request['study'],
+            'note': f"{label.upper()} {round(request['dial'] * 100)}% · {'EFFECTS ON' if request['effects'] else 'CONTROL'}"}
+
+
 def parallax_scene(request, folder, engine):
     if set(request) - {'premise', 'seed', 'palette', 'lit', 'camera', 'planes'}:
         raise ValueError('Use premise, seed, palette, lit and optional camera and planes')
@@ -292,7 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory(prefix='kosika-editor-') as name:
                 folder = Path(name)
                 if self.path == '/api/epic-study':
-                    result = (lantern_study if req.get('study') == 'lantern' else epic_study)(req, folder, self.server.engine)
+                    study = req.get('study')
+                    result = (anime_shot if study in ANIME else lantern_study if study == 'lantern' else epic_study)(req, folder, self.server.engine)
                 elif self.path == '/api/parallax':
                     result = parallax_scene(req, folder, self.server.engine)
                 elif self.path in {'/api/scene-asset', '/api/scene-compose'}:

@@ -1,0 +1,117 @@
+// Aerial city in true perspective from a pitched camera: lots on a street grid, heights rising
+// toward a downtown, a river left open, every face shaded by its normal against the sun and
+// hazed by distance. Change the pitch, height or seed and the whole city is rebuilt.
+import "designs_backlight.kos"
+export [CityCam, CitySun, CityLook, CityPt, city_project, city_height, city_svg]
+record CityCam { width:Number height:Number focal:Number pitch:Number lift:Number }
+record CitySun { azimuth:Number elevation:Number }
+record CityLook { lit:Text dark:Text roof:Text ground:Text road:Text water:Text haze:Text glow:Text }
+record CityPt { x:Number y:Number d:Number }
+fn city_mark(seed:Number,i:Number,j:Number,salt:Number) -> Number {
+  return (((seed.abs().floor()%2003+7)*(31+salt*13)+(i+40)*(97+salt*7)+(j+40)*(53+salt*3)+(i+40)*(j+40)*17)%2003)/2003
+}
+fn city_project(c:CityCam,x:Number,y:Number,z:Number) -> CityPt {
+  let dy=y-c.lift
+  let cz=(0-dy)*c.pitch.sin()+z*c.pitch.cos()
+  let cy=dy*c.pitch.cos()+z*c.pitch.sin()
+  let d=cz.max(0.5)
+  return {x:c.width/2+c.focal*x/d,y:c.height/2-c.focal*cy/d,d:d}
+}
+fn city_n(v:Number) -> Text { return v.to_fixed(1) }
+fn city_quad(c:CityCam,a:Number[],fill:Text) -> Text {
+  let p0=city_project(c,a[0],a[1],a[2])
+  let p1=city_project(c,a[3],a[4],a[5])
+  let p2=city_project(c,a[6],a[7],a[8])
+  let p3=city_project(c,a[9],a[10],a[11])
+  return f"<path d='M{city_n(p0.x)} {city_n(p0.y)}L{city_n(p1.x)} {city_n(p1.y)}L{city_n(p2.x)} {city_n(p2.y)}L{city_n(p3.x)} {city_n(p3.y)}Z' fill='{fill}'/>"
+}
+// River centre line across the grid (x at depth z).
+fn city_river(z:Number) -> Number { return 14+(z*2.2).sin()*16 }
+// Height of the lot at column i, row j: a downtown rise plus jitter; 0 means an open lot.
+fn city_height(seed:Number,i:Number,j:Number) -> Number {
+  let x=i*14
+  let z=20+j*14
+  let down=(0-((x+6)*(x+6)+(z-120)*(z-120))/2600).exp()
+  let open=((x+5)-city_river(z)).abs()<13
+  return if open {0} else {4+6*city_mark(seed,i,j,1)+60*down*(0.45+0.55*city_mark(seed,i,j,2))}
+}
+fn city_face(base:Text,dark:Text,nx:Number,ny:Number,nz:Number,s:CitySun) -> Text {
+  let sx=s.elevation.cos()*s.azimuth.sin()
+  let sy=s.elevation.sin()
+  let sz=s.elevation.cos()*s.azimuth.cos()
+  let lam=((nx*sx+ny*sy+nz*sz).max(0)+0.35*ny.max(0)).min(1)
+  return light_mix(dark,base,0.12+0.88*lam)
+}
+// Face colours for one row depth, two building tones: worked out once per row, not per building.
+record CityTones { front:Text[] left:Text[] right:Text[] top:Text glow:Text }
+fn city_tones(s:CitySun,k:CityLook,z:Number) -> CityTones {
+  let haze=light_haze(z,30,260,0.7)
+  let tones=[k.lit,light_mix(k.lit,k.roof,0.5)]
+  let front=for t in tones { light_mix(city_face(t,k.dark,0,0,-1,s),k.haze,haze) }
+  let left=for t in tones { light_mix(city_face(t,k.dark,-1,0,0,s),k.haze,haze) }
+  let right=for t in tones { light_mix(city_face(t,k.dark,1,0,0,s),k.haze,haze) }
+  return {front:front,left:left,right:right,top:light_mix(city_face(k.roof,k.dark,0,1,0,s),k.haze,haze),glow:light_mix(k.glow,k.haze,haze)}
+}
+fn city_box(c:CityCam,t:CityTones,seed:Number,i:Number,j:Number,far:Bool) -> Text {
+  let h=city_height(seed,i,j)
+  let x0=i*14-5
+  let x1=x0+10
+  let z0=20+j*14-5
+  let z1=z0+10
+  let v=if city_mark(seed,i,j,3)<0.5 {0} else {1}
+  let front=t.front[v]
+  let side=if x0>0 {t.left[v]} else {t.right[v]}
+  let top=t.top
+  let rows=if far {0} else {(h/3.2).floor().min(14)}
+  let lit=t.glow
+  let sx=if x0>0 {x0} else {x1}
+  let wins=for r in 0 until rows {
+    let y=1.6+r*3.2
+    if city_mark(seed,i*7+r,j,4)<0.55 { city_quad(c,[x0+1.2,y,z0,x1-1.2,y,z0,x1-1.2,y+1.1,z0,x0+1.2,y+1.1,z0],lit) } else {""}
+  }
+  let lights=wins.join("")
+  let sideface=if x0>0 or x1<0 {city_quad(c,[sx,0,z0,sx,0,z1,sx,h,z1,sx,h,z0],side)} else {""}
+  let roof=if h<c.lift {city_quad(c,[x0,h,z0,x1,h,z0,x1,h,z1,x0,h,z1],top)} else {""}
+  return if h<=0 {""} else {sideface+city_quad(c,[x0,0,z0,x1,0,z0,x1,h,z0,x0,h,z0],front)+lights+roof}
+}
+// Whole city, far rows first; in each row the outer lots first so nearer side faces overlap.
+// rows near lots get windows and side faces; distant rows (up to deep) are simpler masses.
+fn city_svg(c:CityCam,s:CitySun,k:CityLook,seed:Number,cols:Number,rows:Number,deep:Number) -> Text {
+  let top=city_project(c,0,0,4000).y.clamp(0,c.height)
+  let far=f"<rect y='{city_n(top)}' width='{c.width}' height='{city_n(c.height-top)}' fill='{k.haze}'/>"
+  let ground=city_quad(c,[-3000,0,6,3000,0,6,3000,0,3000,-3000,0,3000],light_mix(k.ground,k.haze,0.2))
+  let water=for j in 0 until deep*2+4 {
+    let za=8+j*7
+    let zb=za+7
+    city_quad(c,[city_river(za)-5-9,0,za,city_river(za)-5+9,0,za,city_river(zb)-5+9,0,zb,city_river(zb)-5-9,0,zb],light_mix(k.water,k.haze,light_haze(za,30,260,0.7)))
+  }
+  let roads=for j in 0 until rows {
+    let z=20+j*14-7
+    city_quad(c,[-cols*14-7,0,z-1.6,cols*14+7,0,z-1.6,cols*14+7,0,z+1.6,-cols*14-7,0,z+1.6],light_mix(k.road,k.haze,light_haze(z,30,260,0.7)))
+  }
+  let blocks=for r in 0 until deep {
+    let j=deep-1-r
+    let distant=j>=rows
+    let wide=if distant {cols+3+((j-rows)/2).floor()} else {cols}
+    let t=city_tones(s,k,20+j*14-5)
+    let left=for i in 0 until wide { city_box(c,t,seed,i-wide,j,distant) }
+    let right=for i in 0 until wide { city_box(c,t,seed,wide-i,j,distant) }
+    left.join("")+right.join("")+city_box(c,t,seed,0,j,distant)
+  }
+  let w=water.join("")
+  let r=roads.join("")
+  let b=blocks.join("")
+  return f"{far}{ground}<g class='river'>{w}</g><g class='roads'>{r}</g><g class='blocks'>{b}</g>"
+}
+test "the city is rebuilt from the camera and seed, and the river stays open" {
+  c:CityCam={width:900,height:600,focal:620,pitch:38,lift:120}
+  c2:CityCam={width:900,height:600,focal:620,pitch:58,lift:120}
+  s:CitySun={azimuth:20,elevation:18}
+  k:CityLook={lit:"#f2c08a",dark:"#2c2448",roof:"#c9a07a",ground:"#5b4a5e",road:"#3a2f45",water:"#7fb3c8",haze:"#f6d7b0",glow:"#ffe9a8"}
+  a=city_svg(c,s,k,3,4,6,8)
+  b=city_svg(c2,s,k,3,4,6,8)
+  d=city_svg(c,s,k,9,4,6,8)
+  far=city_project(c,0,0,200)
+  near=city_project(c,0,0,30)
+  expect a!=b and a!=d and far.y<near.y and city_height(3,0,4)<=0 and city_height(3,-3,8)>0
+}

@@ -1,0 +1,415 @@
+// One character, many views. A head is a set of 3D landmarks (brow, nose, eyes, ears, jaw, chin)
+// in head units around a cranium ellipsoid; a view turns and tilts them and projects them to the
+// picture. Silhouette, profile line, eyes, ears, neck and shoulders are all built from the projected
+// points, so profile, three-quarter and front come from the same numbers. A body is bones measured
+// in head units: legs are solved by two-bone IK from a planted foot, and the hips are moved until the
+// centre of mass sits over that foot. Construction overlays draw the landmarks, guides and balance.
+import "designs_surface.kos"
+export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, fig_p, fig_head, fig_bust, fig_body, fig_ik, fig_cog_x]
+record FigPt { x:Number y:Number z:Number }
+record FigP2 { x:Number y:Number d:Number }
+// yaw: 0 faces the viewer, +90 faces picture-right. pitch: + tips the chin down. h: head height in px.
+record FigView { yaw:Number pitch:Number cx:Number cy:Number h:Number }
+// Proportion dials (1 = the default build): jaw width, chin depth, nose length, eye spacing, neck
+// thickness, brow weight; earring: -1 left ear, 1 right ear, 0 none.
+record FigHead { jaw:Number chin:Number nose:Number eye:Number neck:Number brow:Number earring:Number }
+record FigLook { skin:Text shade:Text deep:Text hair:Text hood:Text hoodlit:Text cloth:Text clothdark:Text ink:Text iris:Text metal:Text glass:Text guide:Text }
+record FigHeadArt { back:Text front:Text guides:Text }
+// A standing pose: stance -1 plants the near foot, 1 the far one; lean tips the spine (degrees);
+// reach lifts the lantern arm (0 hanging, 1 held out); light azimuth and elevation as in designs_surface.
+record FigPose { gx:Number gy:Number h:Number yaw:Number lean:Number reach:Number azimuth:Number elevation:Number }
+record FigBody { svg:Text guides:Text cog:Number foot0:Number foot1:Number }
+fn fn1(v:Number) -> Text { return v.to_fixed(1) }
+fn fig_pt(x:Number,y:Number,z:Number) -> FigPt { return {x:x,y:y,z:z} }
+fn fig_p(v:FigView,p:FigPt) -> FigP2 {
+  let c=v.yaw.cos()
+  let s=v.yaw.sin()
+  let x1=p.x*c+p.z*s
+  let z1=p.z*c-p.x*s
+  let cp=v.pitch.cos()
+  let sp=v.pitch.sin()
+  return {x:v.cx+x1*v.h,y:v.cy+(p.y*cp+z1*sp)*v.h,d:z1*cp-p.y*sp}
+}
+fn fig_at(v:FigView,x:Number,y:Number,z:Number) -> FigP2 { return fig_p(v,fig_pt(x,y,z)) }
+fn fxy(q:FigP2) -> Text { return fn1(q.x)+" "+fn1(q.y) }
+fn fig_xyz(v:FigView,x:Number,y:Number,z:Number) -> Text { return fxy(fig_at(v,x,y,z)) }
+// How squarely a surface with normal (nx, 0, nz) faces the viewer in this view (1 = straight on).
+fn fig_facing(v:FigView,nx:Number,nz:Number) -> Number { return nz*v.yaw.cos()-nx*v.yaw.sin() }
+fn fig_pick(a:FigP2,b:FigP2,ux:Number,uy:Number) -> FigP2 { return if b.x*ux+b.y*uy>a.x*ux+a.y*uy {b} else {a} }
+fn fig_near(v:FigView) -> Number { return if v.yaw>=0 {-1} else {1} }
+// Head outline: the support points of the projected cranium plus the jaw and chin landmarks.
+fn fig_outline(v:FigView,k:FigHead) -> Text {
+  let c=fig_at(v,0,-0.1,0)
+  let aw=((0.39*v.yaw.cos())*(0.39*v.yaw.cos())+(0.47*v.yaw.sin())*(0.47*v.yaw.sin())).sqrt()*v.h
+  let ah=0.44*v.h
+  let j1=fig_at(v,0.29*k.jaw,0.3,0.0)
+  let j2=fig_at(v,0-0.29*k.jaw,0.3,0.0)
+  let j3=fig_at(v,0.2*k.jaw,0.43,0.17)
+  let j4=fig_at(v,0-0.2*k.jaw,0.43,0.17)
+  let j5=fig_at(v,0,0.5,0.25*k.chin)
+  let j6=fig_at(v,0.35,0.08,0.21)
+  let j7=fig_at(v,0-0.35,0.08,0.21)
+  let pts=for i in 0 until 48 {
+    let a=7.5*i
+    let ux=a.cos()
+    let uy=a.sin()
+    let den=(aw*aw*ux*ux+ah*ah*uy*uy).sqrt().max(0.001)
+    let e:FigP2={x:c.x+aw*aw*ux/den,y:c.y+ah*ah*uy/den,d:0}
+    let best=fig_pick(fig_pick(fig_pick(fig_pick(fig_pick(fig_pick(fig_pick(e,j1,ux,uy),j2,ux,uy),j3,ux,uy),j4,ux,uy),j5,ux,uy),j6,ux,uy),j7,ux,uy)
+    fxy(best)
+  }
+  let joined=pts.join(" L")
+  return f"M{joined}Z"
+}
+// The midline from forehead to under the chin: nose, lips and chin stand out from the face here.
+fn fig_profile_pts(v:FigView,k:FigHead) -> Text[] {
+  return [fig_xyz(v,0,-0.34,0.4),fig_xyz(v,0,-0.1,0.465),fig_xyz(v,0,0.0,0.425),fig_xyz(v,0,0.17,0.45+0.1*k.nose),fig_xyz(v,0,0.21,0.44),fig_xyz(v,0,0.27,0.45),fig_xyz(v,0,0.3,0.415),fig_xyz(v,0,0.34,0.435),fig_xyz(v,0,0.39,0.385),fig_xyz(v,0,0.45,0.3+0.08*k.chin),fig_xyz(v,0,0.5,0.25*k.chin)]
+}
+fn fig_eye(v:FigView,k:FigHead,lk:FigLook,side:Number) -> Text {
+  let f=fig_facing(v,side*0.42,0.9)
+  let i=fig_at(v,side*0.07*k.eye,0.0,0.4)
+  let o=fig_at(v,side*0.25*k.eye,-0.02,0.31)
+  let m=fig_at(v,side*0.16*k.eye,-0.01,0.39)
+  let h=v.h
+  let up=m.y-0.065*h
+  let dn=m.y+0.045*h
+  let ix=m.x+v.yaw.sin()*0.012*h
+  let shape=f"M{fxy(i)}Q{fn1(m.x)} {fn1(up)} {fxy(o)}Q{fn1(m.x)} {fn1(dn)} {fxy(i)}Z"
+  let tag=if side>0 {"r"} else {"l"}
+  let rx=0.03*h*f.max(0.2)
+  let bi=fig_at(v,side*0.06,-0.12,0.44)
+  let bm=fig_at(v,side*0.17,-0.165,0.41)
+  let bo=fig_at(v,side*0.3,-0.13,0.29)
+  let bw=0.022*h*k.brow*(0.5+0.5*f.max(0))
+  let brow=f"<path d='M{fxy(bi)}Q{fxy(bm)} {fxy(bo)}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(bw)}' stroke-linecap='round'/>"
+  let eye=f"<clipPath id='eye-{tag}'><path d='{shape}'/></clipPath><path d='{shape}' fill='#ecdccc'/><g clip-path='url(#eye-{tag})'><ellipse cx='{fn1(ix)}' cy='{fn1(m.y+0.005*h)}' rx='{fn1(rx)}' ry='{fn1(0.034*h)}' fill='{lk.iris}'/><circle cx='{fn1(ix+0.01*h)}' cy='{fn1(m.y-0.008*h)}' r='{fn1(0.008*h)}' fill='#ffffff' opacity='.85'/></g><path d='M{fxy(i)}Q{fn1(m.x)} {fn1(up-0.006*h)} {fxy(o)}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linecap='round'/><path d='M{fn1(i.x+(o.x-i.x)*0.25)} {fn1(dn-0.012*h)}Q{fn1(m.x)} {fn1(dn+0.004*h)} {fn1(o.x)} {fn1(o.y+0.01*h)}' fill='none' stroke='{lk.shade}' stroke-width='{fn1(0.007*h)}'/>"
+  return if f>0.12 {eye+brow} else {if f>-0.2 {brow} else {""}}
+}
+fn fig_ear(v:FigView,k:FigHead,lk:FigLook,side:Number) -> Text {
+  let f=fig_facing(v,side,0)
+  let top=fig_at(v,side*0.41,-0.08,-0.02)
+  let back=fig_at(v,side*0.43,0.02,-0.12)
+  let lobe=fig_at(v,side*0.4,0.15,-0.03)
+  let front=fig_at(v,side*0.4,0.08,0.03)
+  let mid=fig_at(v,side*0.415,0.03,-0.04)
+  let h=v.h
+  let ring=f"<circle cx='{fn1(lobe.x)}' cy='{fn1(lobe.y+0.05*h)}' r='{fn1(0.038*h)}' fill='none' stroke='{lk.metal}' stroke-width='{fn1(0.011*h)}'/>"
+  let hoop=if k.earring==side {ring} else {""}
+  let ear=f"<path d='M{fxy(front)}Q{fxy(top)} {fxy(back)}Q{fn1(back.x)} {fn1(lobe.y)} {fxy(lobe)}Q{fxy(mid)} {fxy(front)}Z' fill='{lk.skin}' stroke='{lk.ink}' stroke-width='{fn1(0.011*h)}'/><path d='M{fxy(mid)}Q{fn1((top.x+back.x)/2)} {fn1((top.y+back.y)/2+0.02*h)} {fn1(back.x)} {fn1(mid.y+0.03*h)}' fill='none' stroke='{lk.shade}' stroke-width='{fn1(0.008*h)}'/>{hoop}"
+  return if f>0.2 {ear} else {""}
+}
+// A point on the cranium surface (the ellipsoid the outline is built from), lifted by out.
+fn fig_surf(v:FigView,x:Number,y:Number,out:Number) -> FigP2 {
+  let u=1-(x/0.39)*(x/0.39)-((y+0.1)/0.44)*((y+0.1)/0.44)
+  return fig_at(v,x,y,0.47*u.max(0).sqrt()+out)
+}
+fn fig_sxy(v:FigView,x:Number,y:Number,out:Number) -> Text { return fxy(fig_surf(v,x,y,out)) }
+// Half-width on screen of an upright elliptic section (half-width w, half-depth d) in this view.
+fn fig_half(v:FigView,w:Number,d:Number) -> Number { return ((w*v.yaw.cos())*(w*v.yaw.cos())+(d*v.yaw.sin())*(d*v.yaw.sin())).sqrt()*v.h }
+// The face mask: hairline, sideburns in front of the ears, jaw and chin, both sides.
+fn fig_mask(v:FigView,k:FigHead) -> Text {
+  let one=for i in 0 until 2 {
+    let s=if i==0 {-1} else {1}
+    [fig_sxy(v,s*0.16,0-0.3,0),fig_sxy(v,s*0.3,0-0.22,0),fig_sxy(v,s*0.37,0-0.1,0),fig_xyz(v,s*0.39,0.0,0.06),fig_xyz(v,s*0.37,0.13,0.02),fig_xyz(v,s*0.29*k.jaw,0.3,0.0),fig_xyz(v,s*0.2*k.jaw,0.43,0.17)]
+  }
+  let a=one[0]
+  let b=one[1]
+  let back=for i in 0 until 7 { b[6-i] }
+  let aj=a.join(" L")
+  let bj=back.join(" L")
+  return f"M{fig_sxy(v,0,0-0.32,0)} L{aj} L{fig_xyz(v,0,0.5,0.25*k.chin)} L{bj}Z"
+}
+// The whole head in one view. back = hood shell (behind the head); front = neck, face, features,
+// hair and the hood's side panels; guides = construction lines and landmark dots.
+fn fig_head(v:FigView,k:FigHead,lk:FigLook,azimuth:Number,elevation:Number) -> FigHeadArt {
+  let h=v.h
+  let n=fig_near(v)
+  let fs=0-n
+  let lx=azimuth.cos()*elevation.cos()
+  let lit=if lx>=0 {1} else {-1}
+  let c=fig_at(v,0,-0.1,0)
+  let aw=fig_half(v,0.39,0.47)
+  // hood: a shell around the head; its opening runs over the brow, behind the ears and under the jaw
+  let hc=fig_at(v,0,-0.12,-0.1)
+  let hw=fig_half(v,0.58,0.62)
+  let hr=0.64*h
+  let rimpts=for i in 0 until 31 {
+    let a=0-150+10*i
+    let w=(1-a.cos())/2
+    fig_at(v,0.56*a.sin(),0-0.1-0.56*a.cos(),0.3-0.75*w)
+  }
+  let back=f"<ellipse cx='{fn1(hc.x)}' cy='{fn1(hc.y)}' rx='{fn1(hw)}' ry='{fn1(hr)}' fill='{lk.hood}' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}'/>"
+  // side panels: from each half of the rim round the shell's silhouette on that side
+  let sides=if fig_facing(v,fs,0)>0-0.3 {[n,fs]} else {[n]}
+  let panels=for side in sides {
+    let half=for i in 0 until 16 {
+      let j=if side>0 {15+i} else {15-i}
+      let q=rimpts[j]
+      fxy(q)
+    }
+    let arc=for i in 0 until 13 {
+      let t=90-side*15*i
+      let cx=hc.x+hw*t.cos()
+      let cy=hc.y+hr*t.sin()
+      fn1(cx)+" "+fn1(cy)
+    }
+    let hj=half.join(" L")
+    let aj=arc.join(" L")
+    f"<path d='M{hj} L{aj}Z' fill='{lk.hood}' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}' stroke-linejoin='round'/>"
+  }
+  let pj2=panels.join("")
+  let rims=for side in sides {
+    let half=for i in 0 until 16 {
+      let j=if side>0 {15+i} else {15-i}
+      let q=rimpts[j]
+      fxy(q)
+    }
+    let hj=half.join(" L")
+    f"<path d='M{hj}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(0.06*h)}' stroke-linecap='round' stroke-linejoin='round'/><path d='M{hj}' fill='none' stroke='{lk.hoodlit}' stroke-width='{fn1(0.036*h)}' stroke-linecap='round' stroke-linejoin='round'/>"
+  }
+  let rimline=rims.join("")
+  // neck: a cylinder from under the skull to the pit of the neck, its shaded half away from the key
+  let nt=fig_at(v,0,0.28,0-0.06)
+  let nb=fig_at(v,0,0.92,0.0)
+  let nr=0.19*k.neck*h
+  let chin=fig_at(v,0,0.5,0.25*k.chin)
+  let jl=fig_at(v,0-0.29*k.jaw,0.3,0.0)
+  let jr=fig_at(v,0.29*k.jaw,0.3,0.0)
+  let neck=f"<path d='M{fn1(nt.x-nr)} {fn1(nt.y)}L{fn1(nb.x-nr*1.1)} {fn1(nb.y)}L{fn1(nb.x+nr*1.1)} {fn1(nb.y)}L{fn1(nt.x+nr)} {fn1(nt.y)}Z' fill='{lk.skin}'/><path d='M{fn1(nt.x)} {fn1(nt.y)}L{fn1(nb.x)} {fn1(nb.y)}L{fn1(nb.x-lit*nr*1.1)} {fn1(nb.y)}L{fn1(nt.x-lit*nr)} {fn1(nt.y)}Z' fill='{lk.shade}'/><clipPath id='neckclip'><path d='M{fn1(nt.x-nr)} {fn1(nt.y)}L{fn1(nb.x-nr*1.1)} {fn1(nb.y)}L{fn1(nb.x+nr*1.1)} {fn1(nb.y)}L{fn1(nt.x+nr)} {fn1(nt.y)}Z'/></clipPath><path clip-path='url(#neckclip)' d='M{fxy(jl)}L{fxy(chin)}L{fxy(jr)}L{fn1(jr.x)} {fn1(jr.y+0.12*h)}Q{fn1(chin.x)} {fn1(chin.y+0.12*h)} {fn1(jl.x)} {fn1(jl.y+0.12*h)}Z' fill='{lk.deep}' opacity='.75'/><path d='M{fig_xyz(v,n*0.3,0.18,0-0.1)}L{fig_xyz(v,n*0.04,0.9,0.12)}' stroke='{lk.shade}' stroke-width='{fn1(0.012*h)}' fill='none'/><path d='M{fn1(nt.x-nr)} {fn1(nt.y)}L{fn1(nb.x-nr*1.1)} {fn1(nb.y)}M{fn1(nt.x+nr)} {fn1(nt.y)}L{fn1(nb.x+nr*1.1)} {fn1(nb.y)}' stroke='{lk.ink}' stroke-width='{fn1(0.012*h)}' fill='none'/>"
+  // face: the head silhouette is hair; the face mask and the profile are skin
+  let outline=fig_outline(v,k)
+  let pp=fig_profile_pts(v,k)
+  let pj=pp.join(" L")
+  let profile=f"M{pj} L{fig_xyz(v,0,0.45,0.0)} L{fig_xyz(v,0,0-0.28,0.0)}Z"
+  let side_on=v.yaw.sin().abs()>0.85
+  let pline=f"<path d='M{pj}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}' stroke-linejoin='round'/>"
+  let pl=if side_on {pline} else {""}
+  let mask=fig_mask(v,k)
+  let form:SurfaceForm={cx:c.x,cy:c.y+0.08*h,rx:aw*1.04,ry:0.56*h,rz:0.45*h,tilt:0}
+  let term=surface_terminator(form,azimuth,elevation,20)
+  let tip=fig_at(v,0,0.17,0.45+0.1*k.nose)
+  let bridge=fig_at(v,0,0.0,0.425)
+  let base=fig_at(v,0,0.21,0.44)
+  let nose_shade=f"<path d='M{fxy(bridge)}L{fxy(tip)}L{fxy(base)}L{fn1(base.x-lit*0.05*h)} {fn1(base.y+0.01*h)}L{fn1(bridge.x-lit*0.03*h)} {fn1(bridge.y)}Z' fill='{lk.shade}'/><path d='M{fxy(tip)}Q{fn1(base.x-lit*0.02*h)} {fn1(base.y+0.012*h)} {fig_xyz(v,n*0.06,0.2,0.4)}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(0.009*h)}'/>"
+  let fcn=fig_facing(v,n*0.6,0.8)
+  let fcf=fig_facing(v,fs*0.6,0.8)
+  let mn=if fcn>0 {fig_at(v,n*0.11,0.305,0.37)} else {fig_at(v,n*0.03,0.3,0.41)}
+  let mf=if fcf>0 {fig_at(v,fs*0.11,0.305,0.37)} else {fig_at(v,fs*0.03,0.3,0.41)}
+  let mc=fig_at(v,0,0.295,0.42)
+  let mouth=f"<path d='M{fxy(mn)}Q{fxy(mc)} {fxy(mf)}' fill='none' stroke='{lk.ink}' stroke-width='{fn1(0.012*h)}' stroke-linecap='round'/><path d='M{fig_xyz(v,0-0.05,0.33,0.41)}Q{fig_xyz(v,0,0.35,0.43)} {fig_xyz(v,0.05,0.33,0.41)}' fill='none' stroke='{lk.shade}' stroke-width='{fn1(0.016*h)}' stroke-linecap='round'/>"
+  // hair: a lock swept from the crown across the brow to the near temple, lying on the skull
+  let lock=f"<path d='M{fig_sxy(v,fs*0.1,0-0.44,0.03)}Q{fig_sxy(v,n*0.12,0-0.3,0.04)} {fig_sxy(v,n*0.3,0-0.14,0.03)}L{fig_sxy(v,n*0.385,0.06,0.02)}Q{fig_sxy(v,n*0.27,0-0.02,0.03)} {fig_sxy(v,n*0.18,0-0.1,0.03)}Q{fig_sxy(v,n*0.04,0-0.19,0.03)} {fig_sxy(v,fs*0.16,0-0.23,0.02)}Z' fill='{lk.hair}'/><path d='M{fig_sxy(v,fs*0.02,0-0.4,0.035)}Q{fig_sxy(v,n*0.14,0-0.27,0.04)} {fig_sxy(v,n*0.3,0-0.1,0.035)}' fill='none' stroke='{lk.hoodlit}' stroke-width='{fn1(0.012*h)}' opacity='.7'/>"
+  let eyes=fig_eye(v,k,lk,n)+fig_eye(v,k,lk,fs)
+  let ears=fig_ear(v,k,lk,n)+fig_ear(v,k,lk,fs)
+  let pfill=f"<path d='{profile}' fill='{lk.skin}'/>"
+  let front=f"{neck}<clipPath id='headclip'><path d='{outline}'/>{pfill}</clipPath><clipPath id='skinclip'><path d='{mask}'/>{pfill}</clipPath><path d='{outline}' fill='{lk.hair}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#headclip)'><path d='{mask}' fill='{lk.skin}'/></g>{pfill}<g clip-path='url(#skinclip)'><path d='{term.d}' fill='{lk.shade}' opacity='.9'/>{nose_shade}</g>{pl}{ears}{mouth}{eyes}<g clip-path='url(#headclip)'>{lock}</g>{pj2}{rimline}"
+  // construction: cranium ellipse, midline, eye/nose/mouth lines across the head, neck axis, dots
+  let lines=for y in [0.0-0.01,0.21,0.305] {
+    let a=fig_at(v,0-0.42,y,0.22)
+    let b=fig_at(v,0.42,y,0.22)
+    f"M{fxy(a)}L{fxy(b)}"
+  }
+  let lj=lines.join("")
+  let mid=f"M{fig_xyz(v,0,0-0.54,0)}Q{fig_xyz(v,0,0-0.5,0.32)} {pj}"
+  let dots=for q in [tip,bridge,base,chin,fig_at(v,n*0.16,0-0.01,0.39),fig_at(v,fs*0.16,0-0.01,0.39),fig_at(v,n*0.41,0.03,0-0.04),fig_at(v,n*0.29,0.3,0),fig_at(v,0,0.92,0.1)] {
+    f"<circle cx='{fn1(q.x)}' cy='{fn1(q.y)}' r='{fn1(0.016*h)}'/>"
+  }
+  let dj=dots.join("")
+  let guides=f"<g class='construction' fill='none' stroke='{lk.guide}' stroke-width='{fn1(0.008*h)}'><ellipse cx='{fn1(c.x)}' cy='{fn1(c.y)}' rx='{fn1(aw)}' ry='{fn1(0.44*h)}'/><path d='{mid}'/><path d='{lj}' stroke-dasharray='{fn1(0.03*h)} {fn1(0.02*h)}'/><path d='M{fxy(nt)}L{fxy(nb)}'/><g fill='{lk.guide}' stroke='none'>{dj}</g></g>"
+  return {back:back,front:front,guides:guides}
+}
+// A front-surface point of the torso (an upright elliptic cylinder, half-width w, half-depth d).
+fn fig_tpt(v:FigView,x:Number,y:Number,w:Number,d:Number) -> FigP2 {
+  let u=1-(x/w)*(x/w)
+  return fig_at(v,x,y,d*u.max(0).sqrt())
+}
+// Silhouette of an upright body of elliptic sections: rows of (y, half-width, half-depth, centre z).
+fn fig_column(v:FigView,rows:Number[][]) -> Text {
+  let left=for r in rows {
+    let c=fig_at(v,0,r[0],r[3])
+    fn1(c.x-fig_half(v,r[1],r[2]))+" "+fn1(c.y)
+  }
+  let right=for r in rows.reverse() {
+    let c=fig_at(v,0,r[0],r[3])
+    fn1(c.x+fig_half(v,r[1],r[2]))+" "+fn1(c.y)
+  }
+  let lj=left.join(" L")
+  let rj=right.join(" L")
+  return f"M{lj} L{rj}Z"
+}
+// Head and shoulders: cloak drape, tunic with its collar, and the head on top.
+fn fig_bust(v:FigView,k:FigHead,lk:FigLook,azimuth:Number,elevation:Number) -> FigHeadArt {
+  let h=v.h
+  let head=fig_head(v,k,lk,azimuth,elevation)
+  let drape=fig_column(v,[[0.05,0.56,0.6,0-0.12],[0.55,0.7,0.62,0-0.12],[0.95,1.0,0.66,0-0.12],[1.3,1.12,0.7,0-0.12],[2.8,1.3,0.78,0-0.12]])
+  let tunic=fig_column(v,[[0.78,0.22,0.22,0.0],[0.93,0.27,0.26,0.0],[0.98,0.5,0.31,0.0],[1.04,0.72,0.38,0.0],[1.11,0.84,0.42,0.0],[1.2,0.9,0.44,0.0],[1.38,0.91,0.45,0.0],[2.0,0.84,0.45,0.0],[2.8,0.8,0.44,0.0]])
+  let collar=fig_column(v,[[0.78,0.22,0.22,0.0],[0.93,0.27,0.26,0.0]])
+  let mid=fig_at(v,0,1.8,0.0)
+  let tw=fig_half(v,0.88,0.44)
+  let form:SurfaceForm={cx:mid.x,cy:mid.y,rx:tw,ry:1.4*h,rz:0.44*h,tilt:0}
+  let term=surface_terminator(form,azimuth,elevation,16)
+  let trims=for yy in [1.24,1.44] {
+    let segs=for i in 0 until 12 {
+      let x0=0-0.6+0.1*i
+      let x1=x0+0.1
+      let f0=fig_facing(v,x0/0.7744,(1-(x0/0.88)*(x0/0.88)).max(0).sqrt()/0.44)
+      let f1=fig_facing(v,x1/0.7744,(1-(x1/0.88)*(x1/0.88)).max(0).sqrt()/0.44)
+      let q0=fig_tpt(v,x0,yy+0.12-0.12*(x0/0.6)*(x0/0.6),0.88,0.44)
+      let q1=fig_tpt(v,x1,yy+0.12-0.12*(x1/0.6)*(x1/0.6),0.88,0.44)
+      if f0>0.05 and f1>0.05 {f"M{fxy(q0)}L{fxy(q1)}"} else {""}
+    }
+    let sj=segs.join("")
+    f"<path d='{sj}' fill='none' stroke='#d7a58f' stroke-width='{fn1(0.01*h)}' stroke-linecap='round' opacity='.6'/>"
+  }
+  let tj=trims.join("")
+  let body=f"<path d='{drape}' fill='{lk.hood}' stroke='{lk.ink}' stroke-width='{fn1(0.014*h)}' stroke-linejoin='round'/><clipPath id='tunicclip'><path d='{tunic}'/></clipPath><path d='{tunic}' fill='{lk.cloth}' stroke='{lk.ink}' stroke-width='{fn1(0.016*h)}' stroke-linejoin='round'/><g clip-path='url(#tunicclip)'><path d='{term.d}' fill='{lk.clothdark}' opacity='.8'/>{tj}<path d='{collar}' fill='{lk.clothdark}' opacity='.35'/></g>"
+  let g=f"<path d='{tunic}' fill='none' stroke='{lk.guide}' stroke-width='{fn1(0.008*h)}' stroke-dasharray='{fn1(0.03*h)} {fn1(0.02*h)}'/>"
+  return {back:head.back,front:body+head.front,guides:head.guides+g}
+}
+// Two-bone IK: the knee (or elbow) for a hip at (hx, hy) and an ankle at (ax, ay). bend 1 puts a
+// downward limb's joint toward picture-right (a knee for a figure facing right), -1 toward the left.
+fn fig_ik(hx:Number,hy:Number,ax:Number,ay:Number,l1:Number,l2:Number,bend:Number) -> FigP2 {
+  let dx=ax-hx
+  let dy=ay-hy
+  let d=(dx*dx+dy*dy).sqrt().max(0.001).min(l1+l2-0.001)
+  let a=(l1*l1-l2*l2+d*d)/(2*d)
+  let hh=(l1*l1-a*a).max(0).sqrt()
+  let bx=hx+dx*a/d
+  let by=hy+dy*a/d
+  return {x:bx+bend*dy/d*hh,y:by-bend*dx/d*hh,d:0}
+}
+fn fig_limb(ax:Number,ay:Number,bx:Number,by:Number,ra:Number,rb:Number,fill:Text,shade:Text,ink:Text,lit:Number,w:Number) -> Text {
+  let dx=bx-ax
+  let dy=by-ay
+  let l=(dx*dx+dy*dy).sqrt().max(0.001)
+  let nx=0-dy/l
+  let ny=dx/l
+  let sg=if nx*lit>0 {-1} else {1}
+  let poly=f"M{fn1(ax+nx*ra)} {fn1(ay+ny*ra)}L{fn1(bx+nx*rb)} {fn1(by+ny*rb)}L{fn1(bx-nx*rb)} {fn1(by-ny*rb)}L{fn1(ax-nx*ra)} {fn1(ay-ny*ra)}Z"
+  let caps=f"<circle cx='{fn1(ax)}' cy='{fn1(ay)}' r='{fn1(ra)}'/><circle cx='{fn1(bx)}' cy='{fn1(by)}' r='{fn1(rb)}'/>"
+  return f"<g fill='{fill}' stroke='{ink}' stroke-width='{fn1(w)}'><path d='{poly}'/>{caps}</g><path d='{poly}' fill='{fill}'/><path d='M{fn1(ax+sg*nx*ra*0.15)} {fn1(ay+sg*ny*ra*0.15)}L{fn1(bx+sg*nx*rb*0.15)} {fn1(by+sg*ny*rb*0.15)}L{fn1(bx+sg*nx*rb)} {fn1(by+sg*ny*rb)}L{fn1(ax+sg*nx*ra)} {fn1(ay+sg*ny*ra)}Z' fill='{shade}'/>"
+}
+// Centre of mass along x for a body whose upper half is shifted by dx: head, trunk, arms, the
+// lantern and the legs, weighted roughly as a person carrying a light load.
+fn fig_cog_x(px:Number,dx:Number,h:Number,reach:Number,ax0:Number,ax1:Number) -> Number {
+  let hipx=px+dx
+  let chest=hipx+0.15*h
+  let head=hipx+0.35*h
+  let arm=hipx+(0.2+0.9*reach)*h
+  let lamp=hipx+(0.3+2.1*reach)*h
+  let legs=(hipx*2+ax0+ax1)/4
+  return (head*8+chest*50+arm*5+arm*5+lamp*5+legs*27)/100
+}
+fn fig_pts(xs:Number[]) -> Text {
+  let pairs=for i in 0 until xs.length()/2 { fn1(xs[2*i])+" "+fn1(xs[2*i+1]) }
+  return pairs.join(" L")
+}
+// A standing figure facing picture-right with a lantern held out. The near foot is planted; the
+// hips slide until the centre of mass is over it; both legs come from IK; the shoulder line tilts
+// against the hips; the lantern hangs plumb from the gripping hand.
+fn fig_body(p:FigPose,k:FigHead,lk:FigLook) -> FigBody {
+  let h=p.h
+  let gy=p.gy
+  let lx=p.azimuth.cos()*p.elevation.cos()
+  let lit=if lx>=0 {1} else {-1}
+  let ink=lk.ink
+  let w=0.022*h
+  let a0x=p.gx
+  let a0y=gy-0.26*h
+  let a1x=p.gx-1.0*h
+  let a1y=gy-0.4*h
+  let foot0=a0x-0.25*h
+  let foot1=a0x+0.72*h
+  let support=a0x+0.22*h
+  let guess=p.gx+0.1*h
+  let c0=fig_cog_x(guess,0,h,p.reach,a0x,a1x)
+  let d1=support-c0
+  let c1=fig_cog_x(guess,d1,h,p.reach,a0x,a1x)
+  let dx=d1+(support-c1)
+  let cog=fig_cog_x(guess,dx,h,p.reach,a0x,a1x)
+  let px=guess+dx
+  let py=gy-3.55*h
+  // hips: the side over the planted foot rides higher
+  let h0x=px+0.12*h
+  let h0y=py-0.08*h
+  let h1x=px-0.18*h
+  let h1y=py+0.06*h
+  let lean=p.lean
+  let pitx=px+0.12*h+lean.sin()*2.5*h
+  let pity=py-2.5*h*lean.cos()
+  // shoulders: tilted against the hips; seen three-quarter so the far one sits behind the neck
+  let s0x=pitx+0.12*h
+  let s0y=pity+0.02*h
+  let s1x=pitx-0.55*h
+  let s1y=pity-0.04*h
+  let k0=fig_ik(h0x,h0y,a0x,a0y,1.75*h,1.75*h,1)
+  let k1=fig_ik(h1x,h1y,a1x,a1y,1.75*h,1.75*h,1)
+  let wx=s0x+(0.35+1.5*p.reach)*h
+  let wy=s0y+(2.2-1.0*p.reach)*h
+  let el=fig_ik(s0x,s0y,wx,wy,1.35*h,1.2*h,0-1)
+  let ux=(wx-el.x)/(1.2*h)
+  let uy=(wy-el.y)/(1.2*h)
+  let gx2=wx+ux*0.3*h
+  let gy2=wy+uy*0.3*h
+  let fwx=s1x+0.1*h
+  let fwy=s1y+2.35*h
+  let fw=fig_ik(s1x,s1y,fwx,fwy,1.35*h,1.2*h,0-1)
+  let boot="#2a2230"
+  // far side: cloak behind, far arm, far leg
+  let hem=(k0.y+k1.y)/2+0.12*h
+  let cloak=f"<path d='M{fig_pts([s1x-0.1*h,s1y-0.15*h,s0x+0.1*h,s0y-0.2*h,s0x+0.15*h,py-0.6*h,h1x-0.5*h,hem+0.3*h,h1x-1.25*h,hem+0.15*h,s1x-0.75*h,py-1.0*h])}Z' fill='{lk.hood}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  let farm=fig_limb(s1x,s1y,fw.x,fw.y,0.19*h,0.15*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(fw.x,fw.y,fwx,fwy,0.15*h,0.11*h,lk.clothdark,lk.deep,ink,lit,w)+f"<ellipse cx='{fn1(fwx+0.03*h)}' cy='{fn1(fwy+0.12*h)}' rx='{fn1(0.1*h)}' ry='{fn1(0.15*h)}' fill='{lk.shade}' stroke='{ink}' stroke-width='{fn1(w)}'/>"
+  let fleg=fig_limb(h1x,h1y,k1.x,k1.y,0.3*h,0.2*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(k1.x,k1.y,a1x,a1y,0.19*h,0.12*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a1x-0.14*h,a1y-0.06*h,a1x+0.12*h,a1y+0.02*h,a1x+0.46*h,gy-0.03*h,a1x+0.44*h,gy,a1x+0.12*h,gy,a1x-0.16*h,a1y+0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  // near leg: planted, heel and toe on the floor
+  let nleg=fig_limb(h0x,h0y,k0.x,k0.y,0.32*h,0.21*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(k0.x,k0.y,a0x,a0y,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a0x-0.17*h,a0y-0.1*h,a0x+0.14*h,a0y-0.08*h,a0x+0.36*h,gy-0.22*h,foot1,gy-0.08*h,foot1,gy,foot0,gy,foot0,gy-0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  // coat skirt over the thighs, belted at the waist, hem between the knees
+  let wy0=py-0.95*h
+  let skirt=f"<path d='M{fig_pts([px-0.5*h,wy0,px+0.5*h,wy0,h0x+0.48*h,h0y,k0.x+0.5*h,hem-0.1*h,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y])}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><path d='M{fig_pts([px+0.05*h,wy0,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y,px-0.5*h,wy0])}Z' fill='{lk.clothdark}' opacity='.55'/>"
+  // torso: neck base, trapezius slope into round shoulders, ribcage tapering to the belt
+  let torso=f"<path d='M{fn1(pitx-0.22*h)} {fn1(pity-0.12*h)}Q{fn1(s1x+0.1*h)} {fn1(s1y-0.22*h)} {fn1(s1x-0.2*h)} {fn1(s1y+0.05*h)}Q{fn1(s1x-0.3*h)} {fn1(s1y+0.5*h)} {fn1(px-0.48*h)} {fn1(wy0)}L{fn1(px+0.48*h)} {fn1(wy0)}Q{fn1(s0x+0.35*h)} {fn1(s0y+0.7*h)} {fn1(s0x+0.24*h)} {fn1(s0y+0.05*h)}Q{fn1(s0x+0.1*h)} {fn1(s0y-0.25*h)} {fn1(pitx+0.2*h)} {fn1(pity-0.12*h)}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><path d='M{fn1(pitx-0.22*h)} {fn1(pity-0.12*h)}Q{fn1(s1x+0.1*h)} {fn1(s1y-0.22*h)} {fn1(s1x-0.2*h)} {fn1(s1y+0.05*h)}Q{fn1(s1x-0.3*h)} {fn1(s1y+0.5*h)} {fn1(px-0.48*h)} {fn1(wy0)}L{fn1(px-0.1*h)} {fn1(wy0)}Q{fn1(pitx-0.25*h)} {fn1(pity+1.0*h)} {fn1(pitx-0.05*h)} {fn1(pity)}Z' fill='{lk.clothdark}' opacity='.6'/><path d='M{fn1(px-0.5*h)} {fn1(wy0-0.06*h)}L{fn1(px+0.5*h)} {fn1(wy0-0.06*h)}' stroke='{lk.clothdark}' stroke-width='{fn1(0.14*h)}'/><path d='M{fn1(px-0.5*h)} {fn1(wy0-0.06*h)}L{fn1(px+0.5*h)} {fn1(wy0-0.06*h)}' stroke='{lk.metal}' stroke-width='{fn1(0.03*h)}' opacity='.6'/>"
+  // the near arm: deltoid cap on the shoulder, sleeve to the elbow, forearm to the wrist
+  let narm=f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h)}' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}'/>"+fig_limb(s0x,s0y,el.x,el.y,0.21*h,0.15*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(el.x,el.y,wx,wy,0.15*h,0.11*h,lk.cloth,lk.clothdark,ink,lit,w)+f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h-w/2)}' fill='{lk.cloth}'/>"
+  // gripping hand: back of the hand, fingers wrapped round the handle, thumb over the top
+  let bar=0.055*h
+  let vx=0-uy
+  let vy=ux
+  let palm=f"M{fn1(wx+vx*0.09*h)} {fn1(wy+vy*0.09*h)}L{fn1(gx2-ux*0.05*h+vx*0.1*h)} {fn1(gy2-uy*0.05*h+vy*0.1*h)}L{fn1(gx2-ux*0.05*h-vx*0.08*h)} {fn1(gy2-uy*0.05*h-vy*0.08*h)}L{fn1(wx-vx*0.08*h)} {fn1(wy-vy*0.08*h)}Z"
+  let fa=f"M{fn1(gx2-ux*0.06*h-vx*0.05*h)} {fn1(gy2-uy*0.06*h-vy*0.05*h)}A{fn1(bar+0.03*h)} {fn1(bar+0.03*h)} 0 1 0 {fn1(gx2+ux*0.02*h+vx*0.07*h)} {fn1(gy2+uy*0.02*h+vy*0.07*h)}"
+  let fb=f"M{fn1(gx2-ux*0.06*h+vx*0.02*h)} {fn1(gy2-uy*0.06*h+vy*0.02*h)}A{fn1(bar+0.03*h)} {fn1(bar+0.03*h)} 0 1 0 {fn1(gx2+ux*0.04*h+vx*0.09*h)} {fn1(gy2+uy*0.04*h+vy*0.09*h)}"
+  let thumb=f"M{fn1(wx+ux*0.05*h-vx*0.07*h)} {fn1(wy+uy*0.05*h-vy*0.07*h)}Q{fn1(gx2-vx*0.12*h)} {fn1(gy2-vy*0.12*h)} {fn1(gx2+ux*0.07*h-vx*0.04*h)} {fn1(gy2+uy*0.07*h-vy*0.04*h)}"
+  let fw2=fn1(0.075*h)
+  let fo=fn1(0.075*h+2*w)
+  let hand=f"<path d='{palm}' fill='{lk.skin}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><g fill='none' stroke-linecap='round'><path d='{fb}' stroke='{ink}' stroke-width='{fo}'/><path d='{fb}' stroke='{lk.shade}' stroke-width='{fw2}'/><path d='{fa}' stroke='{ink}' stroke-width='{fo}'/><path d='{fa}' stroke='{lk.skin}' stroke-width='{fw2}'/><path d='{thumb}' stroke='{ink}' stroke-width='{fo}'/><path d='{thumb}' stroke='{lk.skin}' stroke-width='{fw2}'/></g>"
+  let ltop=gy2+0.55*h
+  let handle=f"<path d='M{fn1(gx2-0.22*h)} {fn1(ltop)}Q{fn1(gx2-0.2*h)} {fn1(gy2)} {fn1(gx2)} {fn1(gy2-bar)}Q{fn1(gx2+0.2*h)} {fn1(gy2)} {fn1(gx2+0.22*h)} {fn1(ltop)}' fill='none' stroke='{lk.metal}' stroke-width='{fn1(0.035*h)}'/>"
+  let lamp=f"<path d='M{fn1(gx2-0.3*h)} {fn1(ltop)}H{fn1(gx2+0.3*h)}L{fn1(gx2+0.36*h)} {fn1(ltop+0.25*h)}V{fn1(ltop+0.85*h)}L{fn1(gx2+0.25*h)} {fn1(ltop+1.0*h)}H{fn1(gx2-0.25*h)}L{fn1(gx2-0.36*h)} {fn1(ltop+0.85*h)}V{fn1(ltop+0.25*h)}Z' fill='{lk.glass}' stroke='{lk.metal}' stroke-width='{fn1(0.04*h)}'/><path d='M{fn1(gx2)} {fn1(ltop)}V{fn1(ltop+1.0*h)}M{fn1(gx2-0.36*h)} {fn1(ltop+0.55*h)}H{fn1(gx2+0.36*h)}' stroke='{lk.metal}' stroke-width='{fn1(0.025*h)}'/><path d='M{fn1(gx2)} {fn1(ltop+0.78*h)}q{fn1(0-0.12*h)} {fn1(0-0.12*h)} 0 {fn1(0-0.32*h)}q{fn1(0.12*h)} {fn1(0.2*h)} 0 {fn1(0.32*h)}Z' fill='#fff2c4'/>"
+  let hv:FigView={yaw:p.yaw,pitch:6,cx:pitx+0.05*h,cy:pity-0.92*1.12*h,h:1.12*h}
+  let headart=fig_head(hv,k,lk,p.azimuth,p.elevation)
+  let shadow=f"<ellipse cx='{fn1((foot0+foot1)/2)}' cy='{fn1(gy+0.02*h)}' rx='{fn1(0.75*h)}' ry='{fn1(0.08*h)}' fill='#05080f' opacity='.55'/><ellipse cx='{fn1(a1x+0.2*h)}' cy='{fn1(gy+0.01*h)}' rx='{fn1(0.3*h)}' ry='{fn1(0.04*h)}' fill='#05080f' opacity='.4'/>"
+  let svg=f"{shadow}{headart.back}{cloak}{farm}{fleg}{nleg}{skirt}{torso}{headart.front}{narm}{handle}{lamp}{hand}"
+  let g=lk.guide
+  let joints=for q in [h0x,h0y,h1x,h1y,k0.x,k0.y,k1.x,k1.y,a0x,a0y,a1x,a1y,s0x,s0y,s1x,s1y,el.x,el.y,wx,wy,gx2,gy2,pitx,pity] { fn1(q) }
+  let bones=f"M{joints[0]} {joints[1]}L{joints[4]} {joints[5]}L{joints[8]} {joints[9]}M{joints[2]} {joints[3]}L{joints[6]} {joints[7]}L{joints[10]} {joints[11]}M{joints[0]} {joints[1]}L{joints[2]} {joints[3]}M{joints[12]} {joints[13]}L{joints[14]} {joints[15]}M{joints[12]} {joints[13]}L{joints[16]} {joints[17]}L{joints[18]} {joints[19]}L{joints[20]} {joints[21]}M{fn1(px)} {fn1(py)}L{joints[22]} {joints[23]}"
+  let dots=for i in 0 until 12 { f"<circle cx='{joints[2*i]}' cy='{joints[2*i+1]}' r='{fn1(0.06*h)}'/>" }
+  let dj=dots.join("")
+  let guides=f"<g class='construction' fill='none' stroke='{g}' stroke-width='{fn1(0.03*h)}'><path d='{bones}'/><g fill='{g}' stroke='none'>{dj}</g><path d='M{fn1(cog)} {fn1(pity-1.6*h)}V{fn1(gy)}' stroke='#ffd166' stroke-dasharray='{fn1(0.15*h)} {fn1(0.1*h)}'/><circle cx='{fn1(cog)}' cy='{fn1(py-0.6*h)}' r='{fn1(0.12*h)}' fill='#ffd166' stroke='none'/><path d='M{fn1(foot0)} {fn1(gy+0.12*h)}H{fn1(foot1)}' stroke='#7be495' stroke-width='{fn1(0.08*h)}'/></g>{headart.guides}"
+  return {svg:svg,guides:guides,cog:cog,foot0:foot0,foot1:foot1}
+}
+test "the same landmarks give a profile, a three-quarter and a front head" {
+  k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:-1}
+  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8"}
+  front=fig_head({yaw:0,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
+  three=fig_head({yaw:35,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
+  side=fig_head({yaw:90,pitch:0,cx:0,cy:0,h:200},k,lk,0-14,15)
+  tip0=fig_p({yaw:0,pitch:0,cx:0,cy:0,h:200},{x:0,y:0.17,z:0.55})
+  tip9=fig_p({yaw:90,pitch:0,cx:0,cy:0,h:200},{x:0,y:0.17,z:0.55})
+  expect front.front!=three.front and three.front!=side.front and tip0.x.abs()<0.01 and (tip9.x-110).abs()<0.01 and front.front.contains("eye-r") and not side.front.contains("eye-r") and three.front.contains("stroke='#866151'")
+}
+test "the planted foot carries the weight and the knee bends forward" {
+  k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:-1}
+  lk:FigLook={skin:"#e0a184",shade:"#8f586a",deep:"#5d3a55",hair:"#1a2238",hood:"#22405a",hoodlit:"#47667a",cloth:"#9a6a64",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#866151",glass:"#efb173",guide:"#4fd1e8"}
+  a=fig_body({gx:300,gy:560,h:66,yaw:35,lean:4,reach:0.8,azimuth:0-14,elevation:15},k,lk)
+  b=fig_body({gx:300,gy:560,h:66,yaw:35,lean:4,reach:0.1,azimuth:0-14,elevation:15},k,lk)
+  kn=fig_ik(0,0,0,300,160,160,1)
+  expect a.cog>a.foot0 and a.cog<a.foot1 and b.cog>b.foot0 and b.cog<b.foot1 and a.svg!=b.svg and kn.x>0
+}

@@ -1,0 +1,119 @@
+// Action stills from one motion: a ballistic jump arc in picture pixels (+y down) drives where
+// speed lines, ghost smears, a trailing scarf, focus lines and takeoff dust go. Same arc, same
+// moment: same marks. Seeds only vary the line spacing. Static SVG (no animation), for still frames.
+export [ActionArc, ActionPose, ActionTurn, action_at, action_place, action_heading, action_speed_lines, action_ghosts, action_trail, action_focus, action_dust]
+record ActionArc { x0:Number y0:Number vx:Number vy:Number g:Number }
+record ActionPose { x:Number y:Number vx:Number vy:Number speed:Number }
+record ActionTurn { c:Number s:Number }
+record ActionKnot { x:Number y:Number w:Number }
+fn action_mark(seed:Number,i:Number,salt:Number) -> Number {
+  return (((seed.abs().floor()%3001+5)*(23+salt*29)+i*(71+salt*11)+i*i*(37+salt*5))%3001)/3001
+}
+fn action_at(a:ActionArc,t:Number) -> ActionPose {
+  let vy=a.vy+a.g*t
+  let sp=(a.vx*a.vx+vy*vy).sqrt().max(0.001)
+  return {x:a.x0+a.vx*t,y:a.y0+a.vy*t+a.g*t*t/2,vx:a.vx,vy:vy,speed:sp}
+}
+// Lean of the body: its forward axis turned part way (share 0..1) from level toward the flight
+// direction. Forward is +x for a rightward jump and -x for a leftward one (draw that figure mirrored).
+fn action_heading(p:ActionPose,share:Number) -> ActionTurn {
+  let f=if p.vx>=0 {1} else {-1}
+  let lx=(1-share)*f+share*p.vx/p.speed
+  let ly=share*p.vy/p.speed
+  let len=(lx*lx+ly*ly).sqrt().max(0.0001)
+  return {c:f*lx/len,s:f*ly/len}
+}
+// SVG transform that places a body-space drawing at this moment of the arc.
+fn action_place(p:ActionPose,share:Number) -> Text {
+  let h=action_heading(p,share)
+  return f"matrix({h.c.to_fixed(4)} {h.s.to_fixed(4)} {(0-h.s).to_fixed(4)} {h.c.to_fixed(4)} {p.x.to_fixed(1)} {p.y.to_fixed(1)})"
+}
+fn action_n(v:Number) -> Text { return v.to_fixed(1) }
+// Tapered streaks parallel to the motion, behind the subject, longer when faster.
+fn action_speed_lines(a:ActionArc,t:Number,seed:Number,count:Number,spread:Number,ink:Text) -> Text {
+  let p=action_at(a,t)
+  let dx=p.vx/p.speed
+  let dy=p.vy/p.speed
+  let nx=0-dy
+  let ny=dx
+  let lines=for i in 0 until count.floor() {
+    let off=(action_mark(seed,i,1)-0.5)*2*spread
+    let back=40+action_mark(seed,i,2)*170
+    let len=(0.10+0.22*action_mark(seed,i,3))*p.speed*(0.7+0.3*(1-(off/spread).abs()))
+    let w=1.2+3.2*action_mark(seed,i,4)
+    let hx=p.x-dx*back+nx*off
+    let hy=p.y-dy*back+ny*off
+    let tx=hx-dx*len
+    let ty=hy-dy*len
+    let mx=(hx+tx)/2
+    let my=(hy+ty)/2
+    f"M{action_n(hx)} {action_n(hy)}L{action_n(mx+nx*w)} {action_n(my+ny*w)}L{action_n(tx)} {action_n(ty)}L{action_n(mx-nx*w)} {action_n(my-ny*w)}Z"
+  }
+  let d=lines.join("")
+  return f"<path class='speed-lines' d='{d}' fill='{ink}'/>"
+}
+// Ghost copies of a silhouette at earlier moments on the same arc, fading with age.
+fn action_ghosts(a:ActionArc,t:Number,figure:Text,count:Number,step:Number,ink:Text,share:Number) -> Text {
+  let ghosts=for k in 1 until count.floor()+1 {
+    let q=action_at(a,(t-k*step).max(0))
+    let op=(0.42-k*0.32/count).max(0.04)
+    let place=action_place(q,share)
+    f"<g transform='{place}' opacity='{op.to_fixed(2)}'>{figure}</g>"
+  }
+  let back=ghosts.join("")
+  return f"<g class='ghosts' fill='{ink}'>{back}</g>"
+}
+// A cloth ribbon that follows where an anchor on the body has been: anchor (ax, ay) in body space.
+fn action_trail(a:ActionArc,t:Number,ax:Number,ay:Number,share:Number,steps:Number,step:Number,width:Number,ink:Text) -> Text {
+  let n=steps.floor().max(2)
+  let pts:ActionKnot[]=for k in 0 until n+1 {
+    let q=action_at(a,(t-k*step).max(0))
+    let h=action_heading(q,share)
+    let wave=(k*47+t*360).sin()*k*0.9
+    let px=q.x+ax*h.c-ay*h.s
+    let py=q.y+ax*h.s+ay*h.c+wave
+    {x:px,y:py,w:width*(1-k/(n+1))}
+  }
+  let left=for k in 0 until n+1 { action_n(pts[k].x)+" "+action_n(pts[k].y-pts[k].w/2) }
+  let right=for k in 0 until n+1 { action_n(pts[n-k].x)+" "+action_n(pts[n-k].y+pts[n-k].w/2) }
+  return "<path class='trail' d='M"+left.join(" L")+" L"+right.join(" L")+f"Z' fill='{ink}'/>"
+}
+// Focus lines: wedges from the frame edge toward the subject, leaving a clear ring around it.
+fn action_focus(cx:Number,cy:Number,clear:Number,reach:Number,seed:Number,count:Number,ink:Text) -> Text {
+  let wedges=for i in 0 until count.floor() {
+    let a=360*i/count+action_mark(seed,i,6)*7
+    let r0=clear*(1+0.45*action_mark(seed,i,7))
+    let w=0.4+1.3*action_mark(seed,i,8)
+    let x0=cx+a.cos()*r0
+    let y0=cy+a.sin()*r0
+    f"M{action_n(x0)} {action_n(y0)}L{action_n(cx+(a+w).cos()*reach)} {action_n(cy+(a+w).sin()*reach)}L{action_n(cx+(a-w).cos()*reach)} {action_n(cy+(a-w).sin()*reach)}Z"
+  }
+  let d=wedges.join("")
+  return f"<path class='focus-lines' d='{d}' fill='{ink}'/>"
+}
+// Takeoff dust: puffs at the arc's start that spread and fade as time passes.
+fn action_dust(a:ActionArc,t:Number,seed:Number,ink:Text) -> Text {
+  let age=(t/0.6).clamp(0,1)
+  let puffs=for i in 0 until 9 {
+    let side=if i%2==0 {-1} else {1}
+    let r=(6+10*action_mark(seed,i,9))*(1+age*1.6)
+    let x=a.x0+side*(8+action_mark(seed,i,10)*40)*(0.6+age)
+    let y=a.y0-r*0.5-action_mark(seed,i,11)*10*age
+    f"<circle cx='{action_n(x)}' cy='{action_n(y)}' r='{action_n(r)}'/>"
+  }
+  let d=puffs.join("")
+  return if age>=1 {""} else {f"<g class='dust' fill='{ink}' opacity='{(0.75*(1-age)).to_fixed(2)}'>{d}</g>"}
+}
+test "the marks follow the arc and turn when the motion turns" {
+  a:ActionArc={x0:100,y0:400,vx:500,vy:-550,g:900}
+  up=action_at(a,0.2)
+  down=action_at(a,1.0)
+  la=action_speed_lines(a,0.2,3,10,60,"#fff")
+  lb=action_speed_lines(a,1.0,3,10,60,"#fff")
+  expect up.vy<0 and down.vy>0 and la!=lb and action_dust(a,0.1,3,"#ccc")!="" and action_dust(a,0.9,3,"#ccc")=="" and action_trail(a,0.5,0,0,0.3,6,0.03,10,"#f00").starts_with("<path")
+}
+test "a leftward jump mirrors the heading" {
+  r=action_at({x0:500,y0:400,vx:400,vy:-300,g:900},0.1)
+  l=action_at({x0:500,y0:400,vx:-400,vy:-300,g:900},0.1)
+  expect (action_heading(r,0.5).s+action_heading(l,0.5).s).abs()<0.0001 and (action_heading(r,0.5).c-action_heading(l,0.5).c).abs()<0.0001 and action_focus(300,300,80,600,2,24,"#000").contains("focus-lines")
+}
