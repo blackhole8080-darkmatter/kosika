@@ -5,7 +5,7 @@
 // in head units: legs are solved by two-bone IK from a planted foot, and the hips are moved until the
 // centre of mass sits over that foot. Construction overlays draw the landmarks, guides and balance.
 import "designs_surface.kos"
-export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, FigStride, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_body_s, fig_wear, fig_ik, fig_cog_x, fig_walk_phase, fig_step]
+export [FigPt, FigP2, FigView, FigHead, FigLook, FigPose, FigBody, FigHeadArt, FigWear, FigStride, fig_p, fig_head, fig_head_w, fig_bust, fig_body, fig_body_w, fig_body_s, fig_wear, fig_ik, fig_cog_x, fig_walk_phase, fig_step, fig_hand, fig_limb_m]
 record FigPt { x:Number y:Number z:Number }
 record FigP2 { x:Number y:Number d:Number }
 // yaw: 0 faces the viewer, +90 faces picture-right. pitch: + tips the chin down. h: head height in px.
@@ -326,6 +326,85 @@ fn fig_limb(ax:Number,ay:Number,bx:Number,by:Number,ra:Number,rb:Number,fill:Tex
   let caps=f"<circle cx='{fn1(ax)}' cy='{fn1(ay)}' r='{fn1(ra)}'/><circle cx='{fn1(bx)}' cy='{fn1(by)}' r='{fn1(rb)}'/>"
   return f"<g fill='{fill}' stroke='{ink}' stroke-width='{fn1(w)}'><path d='{poly}'/>{caps}</g><path d='{poly}' fill='{fill}'/><path d='M{fn1(ax+sg*nx*ra*0.15)} {fn1(ay+sg*ny*ra*0.15)}L{fn1(bx+sg*nx*rb*0.15)} {fn1(by+sg*ny*rb*0.15)}L{fn1(bx+sg*nx*rb)} {fn1(by+sg*ny*rb)}L{fn1(ax+sg*nx*ra)} {fn1(ay+sg*ny*ra)}Z' fill='{shade}'/>"
 }
+// A shaped limb: the outline swells with a muscle between the joints instead of running straight.
+// bulge: how much, as a share of the upper radius; peak: where along the bone (0 at a, 1 at b);
+// side: which side swells, +1 the side to the left of the bone's direction, -1 the right, 0 both.
+// Thigh and upper arm swell at the front, the calf at the back, the forearm both ways near the
+// elbow. The outline is a smooth curve through samples on each side; the shade band follows it.
+fn fig_limb_m(ax:Number,ay:Number,bx:Number,by:Number,ra:Number,rb:Number,fill:Text,shade:Text,ink:Text,lit:Number,w:Number,bulge:Number,peak:Number,side:Number) -> Text {
+  let dx=bx-ax
+  let dy=by-ay
+  let l=(dx*dx+dy*dy).sqrt().max(0.001)
+  let nx=0-dy/l
+  let ny=dx/l
+  let sg=if nx*lit>0 {-1} else {1}
+  let n=8
+  let rp=for i in 0 until n+1 {
+    let t=i/n
+    let g=(0-((t-peak)/0.28)*((t-peak)/0.28)).exp()*(t*(1-t)*4).min(1)
+    ra+(rb-ra)*t+bulge*ra*g*(0.5+0.5*side)
+  }
+  let rm=for i in 0 until n+1 {
+    let t=i/n
+    let g=(0-((t-peak)/0.28)*((t-peak)/0.28)).exp()*(t*(1-t)*4).min(1)
+    ra+(rb-ra)*t+bulge*ra*g*(0.5-0.5*side)
+  }
+  let up=for i in 0 until n+1 { fig_lp(ax,ay,dx,dy,nx,ny,i/n,rp[i]) }
+  let dn=for i in 0 until n+1 { fig_lp(ax,ay,dx,dy,nx,ny,(n-i)/n,0-rm[n-i]) }
+  let outline=fig_curve(up.concat(dn))+"Z"
+  let rs=if sg>0 {rp} else {rm}
+  let outer=for i in 0 until n+1 { fig_lp(ax,ay,dx,dy,nx,ny,i/n,sg*rs[i]) }
+  let inner=for i in 0 until n+1 { fig_lp(ax,ay,dx,dy,nx,ny,(n-i)/n,sg*rs[n-i]*0.15) }
+  let band=fig_curve(outer.concat(inner))+"Z"
+  let caps=f"<circle cx='{fn1(ax)}' cy='{fn1(ay)}' r='{fn1(ra)}'/><circle cx='{fn1(bx)}' cy='{fn1(by)}' r='{fn1(rb)}'/>"
+  return f"<g fill='{fill}' stroke='{ink}' stroke-width='{fn1(w)}'><path d='{outline}'/>{caps}</g><path d='{outline}' fill='{fill}'/><path d='{band}' fill='{shade}'/>"
+}
+fn fig_lp(ax:Number,ay:Number,dx:Number,dy:Number,nx:Number,ny:Number,t:Number,r:Number) -> FigP2 { return {x:ax+dx*t+nx*r,y:ay+dy*t+ny*r,d:0} }
+// A smooth path through points (Catmull-Rom turned into cubic curves), starting with M.
+fn fig_curve(ps:FigP2[]) -> Text {
+  let n=ps.length()
+  let segs=for i in 0 until n-1 {
+    let p0=ps[(i-1).max(0)]
+    let p1=ps[i]
+    let p2=ps[i+1]
+    let p3=ps[(i+2).min(n-1)]
+    let c1x=p1.x+(p2.x-p0.x)/6
+    let c1y=p1.y+(p2.y-p0.y)/6
+    let c2x=p2.x-(p3.x-p1.x)/6
+    let c2y=p2.y-(p3.y-p1.y)/6
+    f"C{fn1(c1x)} {fn1(c1y)} {fn1(c2x)} {fn1(c2y)} {fn1(p2.x)} {fn1(p2.y)}"
+  }
+  let sj=segs.join("")
+  return f"M{fn1(ps[0].x)} {fn1(ps[0].y)}{sj}"
+}
+// A hand at the wrist (wx, wy), pointing along the forearm (ux, uy, a unit vector), in one of four
+// poses: relaxed (fingers loosely curled), fist, point (index straight, the rest curled) or open
+// (fingers spread a little). Fingers are inked strokes over a palm, so they read at small sizes.
+fn fig_hand(wx:Number,wy:Number,ux:Number,uy:Number,h:Number,pose:Text,skin:Text,shade:Text,ink:Text,w:Number) -> Text {
+  let vx=0-uy
+  let vy=ux
+  let pp:FigP2[]=[{x:wx+vx*0.07*h,y:wy+vy*0.07*h,d:0},{x:wx+ux*0.1*h+vx*0.1*h,y:wy+uy*0.1*h+vy*0.1*h,d:0},{x:wx+ux*0.21*h+vx*0.09*h,y:wy+uy*0.21*h+vy*0.09*h,d:0},{x:wx+ux*0.23*h,y:wy+uy*0.23*h,d:0},{x:wx+ux*0.21*h-vx*0.08*h,y:wy+uy*0.21*h-vy*0.08*h,d:0},{x:wx+ux*0.08*h-vx*0.09*h,y:wy+uy*0.08*h-vy*0.09*h,d:0},{x:wx-vx*0.06*h,y:wy-vy*0.06*h,d:0}]
+  let palm=fig_curve(pp)
+  let fs=for k in 0 until 4 {
+    let off=0.065-k*0.045
+    let bx=wx+ux*(0.19+0.02*(1-(k-1.5).abs()/1.5))*h+vx*off*h
+    let by=wy+uy*(0.19+0.02*(1-(k-1.5).abs()/1.5))*h+vy*off*h
+    let straight=pose=="open" or (pose=="point" and k==0)
+    let len=(if straight {0.22} else {if pose=="relaxed" {0.17} else {0.08}})*(if k==3 {0.8} else {1})
+    let curl=if straight {0.01} else {if pose=="relaxed" {0.07} else {0.1}}
+    let spread=if pose=="open" {off*0.6} else {0}
+    let mx=bx+ux*len*0.6*h+vx*spread*h
+    let my=by+uy*len*0.6*h+vy*spread*h
+    let tx=bx+ux*len*h-vx*curl*h+vx*spread*1.5*h
+    let ty=by+uy*len*h-vy*curl*h+vy*spread*1.5*h
+    f"M{fn1(bx)} {fn1(by)}Q{fn1(mx)} {fn1(my)} {fn1(tx)} {fn1(ty)}"
+  }
+  let fj=fs.join("")
+  let thumb=f"M{fn1(wx+ux*0.05*h+vx*0.08*h)} {fn1(wy+uy*0.05*h+vy*0.08*h)}Q{fn1(wx+ux*0.12*h+vx*0.19*h)} {fn1(wy+uy*0.12*h+vy*0.19*h)} {fn1(wx+ux*0.22*h+vx*0.15*h)} {fn1(wy+uy*0.22*h+vy*0.15*h)}"
+  let fo=fn1(0.065*h+2*w)
+  let fw=fn1(0.065*h)
+  return f"<path d='{palm}Z' fill='{skin}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><g fill='none' stroke-linecap='round'><path d='{fj}{thumb}' stroke='{ink}' stroke-width='{fo}'/><path d='{fj}{thumb}' stroke='{skin}' stroke-width='{fw}'/></g><path d='{fj}' fill='none' stroke='{shade}' stroke-width='{fn1(0.02*h)}' stroke-linecap='round' opacity='.5'/>"
+}
 // Centre of mass along x for a body whose upper half is shifted by dx: head, trunk, arms, the
 // lantern and the legs, weighted roughly as a person carrying a light load.
 fn fig_cog_x(px:Number,dx:Number,h:Number,reach:Number,ax0:Number,ax1:Number) -> Number {
@@ -423,17 +502,17 @@ fn fig_body_s(p:FigPose,k:FigHead,lk:FigLook,wr:FigWear,sd:FigStride) -> FigBody
   let hem=(k0.y+k1.y)/2+0.12*h+wr.hem*h
   let cloakart=f"<path d='M{fig_pts([s1x-0.1*h,s1y-0.15*h,s0x+0.1*h,s0y-0.2*h,s0x+0.15*h,py-0.6*h,h1x-0.5*h,hem+0.3*h,h1x-1.25*h,hem+0.15*h,s1x-0.75*h,py-1.0*h])}Z' fill='{lk.hood}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   let cloak=if wr.cape {cloakart} else {""}
-  let farm=fig_limb(s1x,s1y,fw.x,fw.y,0.19*h,0.15*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(fw.x,fw.y,fwx,fwy,0.15*h,0.11*h,lk.clothdark,lk.deep,ink,lit,w)+f"<ellipse cx='{fn1(fwx+0.03*h)}' cy='{fn1(fwy+0.12*h)}' rx='{fn1(0.1*h)}' ry='{fn1(0.15*h)}' fill='{lk.shade}' stroke='{ink}' stroke-width='{fn1(w)}'/>"
-  let fleg=fig_limb(h1x,h1y,k1.x,k1.y,0.3*h,0.2*h,lk.clothdark,lk.deep,ink,lit,w)+fig_limb(k1.x,k1.y,a1x,a1y,0.19*h,0.12*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a1x-0.14*h,a1y-0.06*h,a1x+0.12*h,a1y+0.02*h,a1x+0.46*h,g1-0.03*h,a1x+0.44*h,g1,a1x+0.12*h,g1,a1x-0.16*h,a1y+0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  let farm=fig_limb_m(s1x,s1y,fw.x,fw.y,0.19*h,0.15*h,lk.clothdark,lk.deep,ink,lit,w,0.5,0.4,0-1)+fig_limb_m(fw.x,fw.y,fwx,fwy,0.15*h,0.11*h,lk.clothdark,lk.deep,ink,lit,w,0.45,0.22,0)+fig_hand(fwx,fwy,(fwx-fw.x)/(1.2*h),(fwy-fw.y)/(1.2*h),h,"relaxed",lk.shade,lk.deep,ink,w)
+  let fleg=fig_limb_m(h1x,h1y,k1.x,k1.y,0.3*h,0.2*h,lk.clothdark,lk.deep,ink,lit,w,0.3,0.35,0-1)+fig_limb_m(k1.x,k1.y,a1x,a1y,0.19*h,0.12*h,boot,"#1a141f",ink,lit,w,0.6,0.28,1)+f"<path d='M{fig_pts([a1x-0.14*h,a1y-0.06*h,a1x+0.12*h,a1y+0.02*h,a1x+0.46*h,g1-0.03*h,a1x+0.44*h,g1,a1x+0.12*h,g1,a1x-0.16*h,a1y+0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   // near leg: planted, heel and toe on the floor
-  let nleg=fig_limb(h0x,h0y,k0.x,k0.y,0.32*h,0.21*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(k0.x,k0.y,a0x,a0y,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w)+f"<path d='M{fig_pts([a0x-0.17*h,a0y-0.1*h,a0x+0.14*h,a0y-0.08*h,a0x+0.36*h,g0-0.22*h,foot1,g0-0.08*h,foot1,g0,foot0,g0,foot0,g0-0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
+  let nleg=fig_limb_m(h0x,h0y,k0.x,k0.y,0.32*h,0.21*h,lk.cloth,lk.clothdark,ink,lit,w,0.3,0.35,0-1)+fig_limb_m(k0.x,k0.y,a0x,a0y,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w,0.6,0.28,1)+f"<path d='M{fig_pts([a0x-0.17*h,a0y-0.1*h,a0x+0.14*h,a0y-0.08*h,a0x+0.36*h,g0-0.22*h,foot1,g0-0.08*h,foot1,g0,foot0,g0,foot0,g0-0.12*h])}Z' fill='{boot}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/>"
   // coat skirt over the thighs, belted at the waist, hem between the knees
   let wy0=py-0.95*h
   let skirt=f"<path d='M{fig_pts([px-0.5*h,wy0,px+0.5*h,wy0,h0x+0.48*h,h0y,k0.x+0.5*h,hem-0.1*h,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y])}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><path d='M{fig_pts([px+0.05*h,wy0,(k0.x+k1.x)/2,hem+0.12*h,k1.x-0.55*h,hem,h1x-0.5*h,h1y,px-0.5*h,wy0])}Z' fill='{lk.clothdark}' opacity='.55'/>"
   // torso: neck base, trapezius slope into round shoulders, ribcage tapering to the belt
   let torso=f"<path d='M{fn1(pitx-0.22*h)} {fn1(pity-0.12*h)}Q{fn1(s1x+0.1*h)} {fn1(s1y-0.22*h)} {fn1(s1x-0.2*h)} {fn1(s1y+0.05*h)}Q{fn1(s1x-0.3*h)} {fn1(s1y+0.5*h)} {fn1(px-0.48*h*bd)} {fn1(wy0)}L{fn1(px+0.48*h*bd)} {fn1(wy0)}Q{fn1(s0x+0.35*h)} {fn1(s0y+0.7*h)} {fn1(s0x+0.24*h)} {fn1(s0y+0.05*h)}Q{fn1(s0x+0.1*h)} {fn1(s0y-0.25*h)} {fn1(pitx+0.2*h)} {fn1(pity-0.12*h)}Z' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}' stroke-linejoin='round'/><path d='M{fn1(pitx-0.22*h)} {fn1(pity-0.12*h)}Q{fn1(s1x+0.1*h)} {fn1(s1y-0.22*h)} {fn1(s1x-0.2*h)} {fn1(s1y+0.05*h)}Q{fn1(s1x-0.3*h)} {fn1(s1y+0.5*h)} {fn1(px-0.48*h)} {fn1(wy0)}L{fn1(px-0.1*h)} {fn1(wy0)}Q{fn1(pitx-0.25*h)} {fn1(pity+1.0*h)} {fn1(pitx-0.05*h)} {fn1(pity)}Z' fill='{lk.clothdark}' opacity='.6'/><path d='M{fn1(px-0.5*h)} {fn1(wy0-0.06*h)}L{fn1(px+0.5*h)} {fn1(wy0-0.06*h)}' stroke='{lk.clothdark}' stroke-width='{fn1(0.14*h)}'/><path d='M{fn1(px-0.5*h)} {fn1(wy0-0.06*h)}L{fn1(px+0.5*h)} {fn1(wy0-0.06*h)}' stroke='{lk.metal}' stroke-width='{fn1(0.03*h)}' opacity='.6'/>"
   // the near arm: deltoid cap on the shoulder, sleeve to the elbow, forearm to the wrist
-  let narm=f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h)}' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}'/>"+fig_limb(s0x,s0y,el.x,el.y,0.21*h,0.15*h,lk.cloth,lk.clothdark,ink,lit,w)+fig_limb(el.x,el.y,wx,wy,0.15*h,0.11*h,lk.cloth,lk.clothdark,ink,lit,w)+f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h-w/2)}' fill='{lk.cloth}'/>"
+  let narm=f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h)}' fill='{lk.cloth}' stroke='{ink}' stroke-width='{fn1(w)}'/>"+fig_limb_m(s0x,s0y,el.x,el.y,0.21*h,0.15*h,lk.cloth,lk.clothdark,ink,lit,w,0.5,0.4,0-1)+fig_limb_m(el.x,el.y,wx,wy,0.15*h,0.11*h,lk.cloth,lk.clothdark,ink,lit,w,0.45,0.22,0)+f"<circle cx='{fn1(s0x)}' cy='{fn1(s0y)}' r='{fn1(0.24*h-w/2)}' fill='{lk.cloth}'/>"
   // gripping hand: back of the hand, fingers wrapped round the handle, thumb over the top
   let bar=0.055*h
   let vx=0-uy
@@ -499,4 +578,10 @@ test "a planted foot stays put while the body walks on, and a swinging foot lift
   b=0.2*2*1.3*20+fig_step(sd2,0).x*20
   sw=fig_step({walk:1,phase:0.75,length:1.3,lift:0.35},0)
   expect (a-b).abs()<0.0001 and fig_step(sd,0).y==0 and sw.y>0.3 and (fig_walk_phase(5.2,1.3,20)-0.1).abs()<0.0001
+}
+test "shaped limbs swell where asked, and hands take four poses" {
+  flat=fig_limb_m(0,0,0,100,10,7,"#ccc","#999","#000",1,1,0,0.4,0)
+  calf=fig_limb_m(0,0,0,100,10,7,"#ccc","#999","#000",1,1,0.6,0.3,1)
+  hs=for p in ["relaxed","fist","point","open"] { fig_hand(0,0,1,0,20,p,"#e0b090","#a07050","#000",1) }
+  expect flat!=calf and hs[0]!=hs[1] and hs[2]!=hs[3] and hs[2].contains("Q")
 }
