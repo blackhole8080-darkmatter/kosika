@@ -1,0 +1,81 @@
+// A quiet exchange: the Salt Lantern lead hands her lantern to the tide-keeper, an original second
+// character. Both are built by std/designs_figure.kos from the same landmark system; the
+// tide-keeper differs in face proportions, build, palette and costume (a wide straw hat instead of
+// a hood, a long teal coat, no cape) and offers an open hand instead of gripping a lantern.
+// Staging (computed): the tide-keeper stands a little deeper, so it is smaller, higher on the
+// ground and painted first; its open hand is solved to arrive beside the lead's grip; the lantern is the one
+// light, and each figure's key comes from the lantern's side of it; it is also the focal point.
+// Authored: who stands where, poses, palettes, the backdrop. The close shot frames the same staging
+// tighter (a zoom about the lantern), not a new camera angle.
+import "std/designs_figure.kos"
+export [ExchangeAsk, ExchangeArt, salt_lantern_exchange]
+record ExchangeAsk { shot:Text look:Text guides:Bool }
+record ExchangeArt { svg:Text gap:Number }
+fn lead_head() -> FigHead { return {jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:-1} }
+fn keeper_head() -> FigHead { return {jaw:1.2,chin:0.9,nose:1.4,eye:0.8,neck:1.25,brow:1.7,earring:0} }
+fn lead_look() -> FigLook { return {skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""} }
+fn keeper_look() -> FigLook { return {skin:"#a8735a",shade:"#64403e",deep:"#3e2a33",hair:"#8e949c",hood:"#b89a5c",hoodlit:"#e3cb8e",cloth:"#2f6b66",clothdark:"#1d4442",ink:"#192338",iris:"#2a2a33",metal:"#c9b48a",glass:"#ffcf7a",guide:"#ff9fb2",glaze:"",weave:""} }
+fn keeper_wear() -> FigWear { return {tag:"k",hood:false,hat:true,cape:false,build:1.25,hem:1.7,hold:"open"} }
+fn keeper_at(gx:Number,gy:Number,h:Number,reach:Number) -> FigBody {
+  return fig_body_w({gx:gx,gy:gy,h:h,yaw:40,lean:3,reach:reach,azimuth:25,elevation:12},keeper_head(),keeper_look(),keeper_wear())
+}
+fn salt_lantern_exchange(a:ExchangeAsk) -> ExchangeArt {
+  let horizon=330
+  let h=46
+  let gy=560
+  let lead=fig_body({gx:235,gy:gy,h:h,yaw:40,lean:5,reach:0.95,azimuth:25,elevation:12},lead_head(),lead_look())
+  // the tide-keeper stands half a step deeper: smaller and higher on the ground
+  let df=1/(1+0.12*0.5)
+  let h2=h*1.14*df
+  let gy2=horizon+(gy-horizon)*df
+  // solve the offered hand to land beside the grip, palm up under the handle (four corrections of
+  // reach, then place the keeper so the hand arrives there)
+  let tx=lead.hx+0.3*h
+  let ty=lead.hy+0.28*h
+  let b0=keeper_at(0,gy2,h2,0.6)
+  let r1=(0.6+(b0.hy-ty)/h2).clamp(0,1.5)
+  let b1=keeper_at(0,gy2,h2,r1)
+  let r2=(r1+(b1.hy-ty)/h2).clamp(0,1.5)
+  let b2=keeper_at(0,gy2,h2,r2)
+  let r3=(r2+(b2.hy-ty)/h2).clamp(0,1.5)
+  let b3=keeper_at(0,gy2,h2,r3)
+  let r4=(r3+(b3.hy-ty)/h2).clamp(0,1.5)
+  let b4=keeper_at(0,gy2,h2,r4)
+  let gx2=tx+b4.hx
+  let keeper=keeper_at(gx2,gy2,h2,r4)
+  let mirror=f"translate({(2*gx2).to_fixed(1)} 0) scale(-1 1)"
+  let kex=2*gx2-keeper.ex
+  let khx=2*gx2-keeper.hx
+  let gap=((khx-tx)*(khx-tx)+(keeper.hy-ty)*(keeper.hy-ty)).sqrt()
+  let lx=lead.hx
+  let ly=lead.ly
+  let sky="<defs><linearGradient id='dusk' x2='0%' y2='100%'><stop stop-color='#1b2340'/><stop offset='.5' stop-color='#4a4a6a'/><stop offset='.62' stop-color='#9a6f72'/><stop offset='.63' stop-color='#2c4058'/><stop offset='1' stop-color='#1a2436'/></linearGradient></defs><rect width='900' height='600' fill='url(#dusk)'/>"
+  let planks=for i in 0 until 9 { f"<path d='M{-200+i*140} 600L{330+i*30} {horizon+8}' stroke='#3a4a5e' stroke-width='2' opacity='.6'/>" }
+  let pj=planks.join("")
+  let quay=f"<path d='M0 {horizon+8}H900V600H0Z' fill='#2a3646'/>{pj}<path d='M0 {horizon+8}H900' stroke='#6c7f94' stroke-width='3'/>"
+  let glow=f"<radialGradient id='lamp'><stop stop-color='#ffd08a' stop-opacity='.75'/><stop offset='.35' stop-color='#ffb067' stop-opacity='.35'/><stop offset='1' stop-color='#ffb067' stop-opacity='0'/></radialGradient><circle cx='{lx.to_fixed(1)}' cy='{ly.to_fixed(1)}' r='230' fill='url(#lamp)'/>"
+  let spark=f"<circle cx='{lx.to_fixed(1)}' cy='{ly.to_fixed(1)}' r='{(0.32*h).to_fixed(1)}' fill='#fff3cf' opacity='.55'/>"
+  let silh=a.look=="silhouette"
+  let bg=if silh {"<rect width='900' height='600' fill='#ffffff'/>"} else {sky+quay+glow}
+  let figs=f"<g id='tide-keeper' transform='{mirror}'>{keeper.svg}</g><g id='salt-lantern'>{lead.svg}</g>"
+  let ink=if silh {"<filter id='solid'><feColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'/></filter>"} else {""}
+  let body=if silh {f"{ink}<g filter='url(#solid)'>{figs}</g>"} else {figs+spark}
+  let eyeline=f"<path d='M{lead.ex.to_fixed(1)} {lead.ey.to_fixed(1)}L{kex.to_fixed(1)} {keeper.ey.to_fixed(1)}' stroke='#ffe08a' stroke-width='2' stroke-dasharray='8 6'/><path d='M{lead.ex.to_fixed(1)} {lead.ey.to_fixed(1)}L{lx.to_fixed(1)} {ly.to_fixed(1)}M{kex.to_fixed(1)} {keeper.ey.to_fixed(1)}L{lx.to_fixed(1)} {ly.to_fixed(1)}' stroke='#ffe08a' stroke-width='1.2' opacity='.7'/><circle cx='{lx.to_fixed(1)}' cy='{ly.to_fixed(1)}' r='{(0.9*h).to_fixed(1)}' fill='none' stroke='#ffe08a' stroke-width='2'/>"
+  let guides=if a.guides {f"<g transform='{mirror}'>{keeper.guides}</g>{lead.guides}{eyeline}"} else {"<rect width='900' height='600' fill='none'/>"}
+  let close=a.shot=="close"
+  let fx=(lead.ex+kex)/2
+  let fy=(lead.ey+ly)/2-0.5*h
+  let z=1.85
+  let cam=if close {f"translate(450 290) scale({z}) translate({(0-fx).to_fixed(1)} {(0-fy).to_fixed(1)})"} else {"translate(0 0)"}
+  let title=if silh {"SILHOUETTE CHECK"} else if close {"CLOSER · THE HAND-OFF"} else {"WIDE · THE HAND-OFF"}
+  let tcol=if silh {"#333333"} else {"#e8dccb"}
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600'><g id='background'><g transform='{cam}'>{bg}</g></g><g id='lead'><g transform='{cam}'>{body}</g></g><g id='support'><g transform='{cam}'>{guides}</g></g><g id='lettering'><text x='24' y='38' font-family='DejaVu Sans' font-size='15' letter-spacing='2' fill='{tcol}'>{title}</text></g></svg>"
+  return {svg:svg,gap:gap}
+}
+workflow salt_lantern_exchange(a:ExchangeAsk) -> ExchangeArt {step draw {let out:ExchangeArt=salt_lantern_exchange(a) return out}}
+test "the offered hand lands under the lantern, and every view keeps both characters" {
+  w=salt_lantern_exchange({shot:"wide",look:"color",guides:false})
+  c=salt_lantern_exchange({shot:"close",look:"color",guides:true})
+  s=salt_lantern_exchange({shot:"wide",look:"silhouette",guides:false})
+  expect w.gap<1 and w.svg.contains("tide-keeper") and w.svg.contains("headclipk") and c.svg.contains("scale(1.85)") and s.svg.contains("feColorMatrix") and w.svg!=c.svg
+}
