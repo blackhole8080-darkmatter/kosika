@@ -311,6 +311,14 @@
   "ed51e209dd7b03e4218e1b3a470910a8553b4cc7b822f3dcc742824a304338dc",
   "f6a6a3f22ef37a5fdc2286a8c36eb51adccefd9a88d36b4971c04e54d94ff4d3"
  ],
+ "examples/anime/salt_lantern.kos": [
+  "25ac063c385d86f1c44929ecdbb48c3c3a1111d4db4b47176e7f9f1f55879a8c",
+  "ba096945bbef2741cd1a4f5f08a9ae70373876628bbda966476541ad82384cf3"
+ ],
+ "examples/anime/salt_lantern_close.kos": [
+  "4cef0815eefbe7f520412a80021468d99b19b0f5a54c0f5f93410c37d45a96e0",
+  "f5e2fe3287e428eef490d5d89f4b0dc2777b8990a269b3e8a58b393f0bc4cbd4"
+ ],
  "examples/approval_mutation.kos": [
   "ad6c598e90d70e20c8f8293801fcddbdc15943f873933f2c29e7b331a5cd5e64",
   "5fe6e057865fc6b50f0994fe5c5edf45661fc34d4ceb2ea16b423c6da78ec70f"
@@ -418,6 +426,54 @@
  "examples/hello_world.kos": [
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
   "f2755df280ceca4570aa5079a14ac8cca78e36c74309f270ae2c3164bd385668"
+ ],
+ "examples/ink_quality/brief_drafts.kos": [
+  "202cbd816b4243656d3cb75087baca7ce6a5efa80e1174101f9ab2274a5369db",
+  "5eb6e9c62208627f453f3c344f49a25daefe5686315b55c5dd2eb25ab6b7ce88"
+ ],
+ "examples/ink_quality/editor/environment.kos": [
+  "892da21b9519ee6093722696d28408b6b0bcac160243b5c0e414936711b43698",
+  "3c4c9bea726fad501d9afacc3b1e20a6df2b5598a9de9f78b25ddd59e636cc63"
+ ],
+ "examples/ink_quality/editor/geometry.kos": [
+  "76f5d1ec98b892a673db8a436ba88239c0a4e9c4d9ec6b36cf7885f7b1259c37",
+  "fcd108921b0841cbd71020882be5c4ea756192fd15d94725d32abea0096c3965"
+ ],
+ "examples/ink_quality/editor/parallax.kos": [
+  "c216da47788cd467c92b21be9f8551d6f59d8c0197fafb5fa42c4865885455ce",
+  "ff4613c3a8864a830bde9445376a508a66622d9d4f9505259d68ef52cdb77a1d"
+ ],
+ "examples/ink_quality/editor/scene_assets.kos": [
+  "a0949603d398e7f0507a7fc6eaabacf3c7508f1f8302fbec199337acbf5675f8",
+  "dbcf57843e0eab27dce257f5fc3db7b6d8493d9c76bc97728d38eb820b558f16"
+ ],
+ "examples/ink_quality/editor/scene_style.kos": [
+  "2d48c676e645ca2a4b6841475069e0c9618f819103541a463077389e0788b6cf",
+  "65191da8a755c545d3b6f6c986691849d1327479b3170e41200ede5482269ceb"
+ ],
+ "examples/ink_quality/epic_study.kos": [
+  "4e18ba9e2ed9e56bb507d0a881d2730c134e274a7eee4ca3da8efd7ad4bdb97e",
+  "ab295c9a0f25773c4ba61c2549ceac78db2df04242d72fe4255d06a62f689f1e"
+ ],
+ "examples/ink_quality/poster_actor.kos": [
+  "6a6df7f473a82a8b18a1ceb80f4048f0bd7840dddcda651a2535c744c27e2789",
+  "6d0f8bfdc546bcce862be3cf4d67cd89c6c93bc06d222dd40d739f04c0644dee"
+ ],
+ "examples/ink_quality/poster_brief.kos": [
+  "bbd5a13f4f64b61e9c0a36905a642da6a0763c652f578ff6d387a6f02ce08097",
+  "7daf3f675a17f0bdcfc06cdb42193dc4937858a01f67089f1517cd512cb4cceb"
+ ],
+ "examples/ink_quality/poster_depth.kos": [
+  "1a59a85164326a846eafdc0814b1aa5f2ad950eb5ae773ccfbd70e4c042c045b",
+  "19eaead342bd11346e936e117601b86506239944bdb4ad6681781c407510c0c9"
+ ],
+ "examples/ink_quality/poster_setting.kos": [
+  "1206e8e36531a9f64b1650d378aacb3c8018dd652244ba527730d396f882a327",
+  "bda7fda4c39853e85cd1f01c1eea0bdbb7a13614f640521d0d9941f75a3e319d"
+ ],
+ "examples/ink_quality/surface_canvas.kos": [
+  "d0593f086e33c432d89c211c833335841b2e7c6de180843368a7d90505851e54",
+  "b81d241a6be5e5b08378ab66f6f9baa5973967a969888ec793fc9aec33d189bd"
  ],
  "examples/langflow/agent.kos": [
   "67fc883c4b32b4da6e10a6c09e3300cad74567949dd0e3ecd11f668b7261e60e",
@@ -675,9 +731,17 @@
   "035ef78f79eac79ab91d6ad8adf566a35b0bdcb4091aa83555afb6d7116fe9af",
   "1cf64662bfb509a4fce6d7bb38ae661bd76cfb156dc47e80173e7291516dcc55"
  ],
+ "kosika/std/designs_color.kos": [
+  "9f9a77ad94caf089530ebda7d780cfa0fc3a0ee603b1c1ba49f4ce72fffcd5c8",
+  "4f6cf9f29cf494ed96ea649957ed9065101b339880a136bf25803ccbb765c160"
+ ],
  "kosika/std/designs_deep.kos": [
   "040931f7441a8aed6d08bbff8844f1292456dde40cae7fa437319159b2a3e4b4",
   "ec04cf77321f884c73744ce3e7352f16981010d7feed1226b4b338b0387c1f62"
+ ],
+ "kosika/std/designs_depth.kos": [
+  "9fbd674899e7197b8eee17224ed95c82666c19c6b0919bacb0fe91122751f421",
+  "a74fa3f50f2b03fd87feab211bdbe5615a077bdddfdffb51187eb02a1dba88e0"
  ],
  "kosika/std/designs_draw.kos": [
   "e80e8106ee762309fff093ae238de30149bb1e15c1d8e182baab10010764a0da",
@@ -739,6 +803,10 @@
   "6875beff2168fca495384e41ff5920ca7d7b250f009446c390be34225eeb3ef1",
   "63248bb57aaa45acca28c0732e632d7c8c8b338bf5ab03d5babf95ac0008250a"
  ],
+ "kosika/std/designs_print.kos": [
+  "82b0c25303aece0d6db7377e564f35ee715e572634570acd524fad2bc3262bb4",
+  "91a45054a4470dfe174a283d78e34ae5857f6eb1fb69768bdad67f02e55ac33d"
+ ],
  "kosika/std/designs_quiz.kos": [
   "b1149c2697ce831d0c30a8332af7d4ef49c7bbe4d5dbc49f84e7389131ca16f8",
   "321a7ad7e10b71bb81cfc367e3fda38a7414844adfa5b6f214970a68cda2f87c"
@@ -750,6 +818,10 @@
  "kosika/std/designs_science.kos": [
   "a03c4e90e0aa6e94751f5a883303808bf6491d34f982331857d7539d1a32d3e1",
   "f91e6b0405d1a44258c2533d601481945470f348771c6df3eb8170fceb0d99e0"
+ ],
+ "kosika/std/designs_surface.kos": [
+  "b1d02eade20e278bfd29904a0c6f13c14ef9d6a47e8b9d51700657cce15de221",
+  "7a7399ba60dd556d04f99bdbc261c040950717128a24e5990f1512e333a01ec0"
  ],
  "kosika/std/designs_swarm.kos": [
   "24cea66029b5199b6773e031977b0cad88c597d277f96bc9b9b62e6c62d48e5e",

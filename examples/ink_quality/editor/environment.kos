@@ -1,0 +1,25 @@
+import "std/designs_color.kos"
+import "std/designs_surface.kos"
+record EnvAsk { preset:Text palette:Text fog:Number }
+record EnvOut { zenith:SurfaceRGB horizon:SurfaceRGB ground:SurfaceRGB mist:SurfaceRGB attenuation:Number[] }
+fn env_blend(a:SurfaceRGB,b:SurfaceRGB,t:Number) -> SurfaceRGB {
+  return {r:(a.r*(1-t)+b.r*t).round(),g:(a.g*(1-t)+b.g*t).round(),b:(a.b*(1-t)+b.b*t).round()}
+}
+fn env_design(a:EnvAsk) -> EnvOut {
+  let p=canvas_palette(a.palette)
+  let white:SurfaceRGB={r:245,g:225,b:187}
+  let cool:SurfaceRGB={r:169,g:194,b:208}
+  let charcoal:SurfaceRGB={r:36,g:39,b:45}
+  let tone=if a.preset=="studio" {white} else if a.preset=="dusk" {charcoal} else {cool}
+  let zenith=env_blend(p.sky,tone,if a.preset=="dusk" {0.72} else {0.33})
+  let horizon=env_blend(p.distance,tone,if a.preset=="dusk" {0.37} else {0.68})
+  let ground=env_blend(p.front,tone,if a.preset=="studio" {0.43} else {0.20})
+  let steps=for i in 0 until 65 {1-(0-a.fog*3.1*i/64).exp()}
+  return {zenith:zenith,horizon:horizon,ground:ground,mist:env_blend(horizon,tone,0.14),attenuation:steps}
+}
+workflow environment(a:EnvAsk) -> EnvOut {step look {let out:EnvOut=env_design(a) return out}}
+test "fog grows with distance, and zero fog never veils surfaces" {
+ a=env_design({preset:"outdoor",palette:"tide",fog:0.6})
+ b=env_design({preset:"studio",palette:"tide",fog:0})
+ expect a.attenuation[0]==0 and a.attenuation[64]>a.attenuation[16] and a.horizon!=b.horizon and b.attenuation[64]==0
+}

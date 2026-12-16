@@ -1,0 +1,45 @@
+// Canvas preview lighting. All angles in degrees; +y is down, +z is camera-facing.
+export [SurfaceVector, SurfaceRig, SurfaceRGB, SurfaceMaterial, SurfaceLight, surface_vector, surface_light, surface_color]
+record SurfaceRGB { r:Number g:Number b:Number }
+record SurfaceVector { x:Number y:Number z:Number }
+record SurfaceRig { azimuth:Number elevation:Number key:Number fill:Number rim:Number bounce:Number warmth:Number }
+record SurfaceMaterial { base:SurfaceRGB sheen:SurfaceRGB gloss:Number shine:Number transmission:Number }
+record SurfaceLight { key:Number fill:Number rim:Number bounce:Number spec:Number }
+fn surface_vector(a:Number,e:Number) -> SurfaceVector {
+  return {x:a.cos()*e.cos(),y:a.sin()*e.cos(),z:e.sin()}
+}
+fn surface_dot(a:SurfaceVector,b:SurfaceVector) -> Number { return a.x*b.x+a.y*b.y+a.z*b.z }
+fn surface_unit(a:SurfaceVector) -> SurfaceVector {
+  let len=(a.x*a.x+a.y*a.y+a.z*a.z).sqrt().max(0.0001)
+  return {x:a.x/len,y:a.y/len,z:a.z/len}
+}
+fn surface_light(normal:SurfaceVector,l:SurfaceRig,m:SurfaceMaterial) -> SurfaceLight {
+  let n=surface_unit(normal)
+  let dir=surface_vector(l.azimuth,l.elevation)
+  let half=surface_unit({x:dir.x,y:dir.y,z:dir.z+1})
+  let spec=(surface_dot(n,half).clamp(0.00001,1).log()*m.gloss.clamp(1,140)).exp()*m.shine*l.key
+  let back=(0-n.x*dir.x-n.y*dir.y).max(0)
+  return {key:surface_dot(n,dir).max(0)*l.key,fill:l.fill*(0.60+0.40*n.z.max(0)),rim:(1-n.z).max(0)*back*l.rim,bounce:n.y.max(0)*l.bounce,spec:spec}
+}
+fn surface_color(q:SurfaceLight,m:SurfaceMaterial,warmth:Number) -> SurfaceRGB {
+  let lit=q.key+q.fill+q.bounce*0.52+q.rim*0.31
+  let t=m.transmission
+  let r=m.base.r*(lit+t*0.20)+m.sheen.r*(q.spec+q.rim*0.66)+q.key*warmth*38+q.bounce*62
+  let g=m.base.g*(lit+t*0.25)+m.sheen.g*(q.spec+q.rim*0.76)+q.bounce*35
+  let b=m.base.b*(lit+t*0.34)+m.sheen.b*(q.spec+q.rim*0.90)-q.key*warmth*27+q.bounce*18
+  return {r:r.clamp(0,255).round(),g:g.clamp(0,255).round(),b:b.clamp(0,255).round()}
+}
+test "the same rig drives lit side, opposite rim and lower bounce" {
+  n:SurfaceVector={x:0.65,y:0.30,z:0.6982}
+  m:SurfaceMaterial={base:{r:80,g:100,b:130},sheen:{r:220,g:220,b:220},shine:0.5,gloss:14,transmission:0}
+  a=surface_light(n,{azimuth:0,elevation:45,key:0.85,fill:0.2,rim:0.3,bounce:0.25,warmth:0.3},m)
+  b=surface_light(n,{azimuth:180,elevation:45,key:0.85,fill:0.2,rim:0.3,bounce:0.25,warmth:0.3},m)
+  expect a.key>b.key+0.70 and a.bounce>0 and b.rim>a.rim
+}
+test "key, fill, rim, bounce are independently controllable" {
+  n:SurfaceVector={x:-0.6,y:0.6,z:0.53}
+  m:SurfaceMaterial={base:{r:150,g:60,b:88},sheen:{r:210,g:153,b:153},shine:0.33,gloss:10,transmission:0}
+  a=surface_light(n,{azimuth:0,elevation:54,key:0.8,fill:0.23,rim:0.3,bounce:0.26,warmth:0.3},m)
+  b=surface_light(n,{azimuth:0,elevation:54,key:0,fill:0,rim:0,bounce:0,warmth:0.3},m)
+  expect a.key>0 and a.fill>0 and a.rim>0 and a.bounce>0 and b.key==0 and b.fill==0 and b.rim==0 and b.bounce==0
+}

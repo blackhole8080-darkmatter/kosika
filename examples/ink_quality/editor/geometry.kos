@@ -1,0 +1,24 @@
+import "std/designs_3d.kos"
+import "std/bio3d_arm.kos"
+record GeoAsk { elbow:Number wrist:Number }
+record GeoPart { name:Text layer:Text mesh:D3Mesh }
+record GeoOut { title:Text parts:GeoPart[] }
+fn editor_arm(a:GeoAsk) -> GeoOut {
+  let arm=ba_arm(ba_pose(a.elbow,a.wrist,0.18))
+  let all=for p in arm.parts { {name:p.label,layer:p.layer,mesh:p.mesh} }
+  return {title:"Procedural arm",parts:all}
+}
+workflow geometry(a:GeoAsk) -> GeoOut {step mesh {let out:GeoOut=editor_arm(a) return out}}
+
+fn geo_triangles(parts:GeoPart[]) -> Number {
+  var count=0
+  for p in parts { count=count+p.mesh.faces.length() }
+  return count
+}
+test "arm keeps all anatomical layers" {
+  expect editor_arm({elbow:35,wrist:0}).parts.length() == 43
+  expect geo_triangles(editor_arm({elbow:35,wrist:0}).parts) == 9384
+}
+test "joint inputs change the mesh not just the camera" {
+  expect editor_arm({elbow:24,wrist:-20}).parts[4].mesh.vertices[10].y != editor_arm({elbow:104,wrist:25}).parts[4].mesh.vertices[10].y
+}

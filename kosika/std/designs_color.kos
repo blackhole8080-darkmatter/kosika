@@ -1,0 +1,33 @@
+import "std/designs_surface.kos"
+export [CanvasPalette, canvas_palette, canvas_contrast]
+record CanvasPalette { sky:SurfaceRGB distance:SurfaceRGB middle:SurfaceRGB front:SurfaceRGB title:SurfaceRGB lead:SurfaceRGB support:SurfaceRGB }
+fn linear_channel(c:Number) -> Number {
+  let s=c.clamp(0,255)/255
+  return if s<=0.04045 {s/12.92} else {(((s+0.055)/1.055).log()*2.4).exp()}
+}
+fn canvas_luma(c:SurfaceRGB) -> Number { return 0.2126*linear_channel(c.r)+0.7152*linear_channel(c.g)+0.0722*linear_channel(c.b) }
+fn canvas_contrast(a:SurfaceRGB,b:SurfaceRGB) -> Number {
+  let l=canvas_luma(a)
+  let r=canvas_luma(b)
+  return (l.max(r)+0.05)/(l.min(r)+0.05)
+}
+fn hue_mix(base:SurfaceRGB, gray:Number, saturation:Number) -> SurfaceRGB {
+  return {r:(gray+(base.r-gray)*saturation).clamp(0,255).round(),g:(gray+(base.g-gray)*saturation).clamp(0,255).round(),b:(gray+(base.b-gray)*saturation).clamp(0,255).round()}
+}
+fn canvas_palette(kind:Text) -> CanvasPalette {
+  let hue:SurfaceRGB=if kind=="ember" {{r:111,g:46,b:43}} else if kind=="garden" {{r:39,g:94,b:69}} else {{r:34,g:67,b:109}}
+  let lead:SurfaceRGB=if kind=="ember" {{r:255,g:176,b:111}} else if kind=="garden" {{r:224,g:232,b:143}} else {{r:202,g:226,b:243}}
+  let sky:SurfaceRGB=hue_mix(hue,62,0.52)
+  let distance:SurfaceRGB=hue_mix(hue,70,0.20)
+  let middle:SurfaceRGB=hue_mix(hue,44,0.39)
+  let front:SurfaceRGB=hue_mix(hue,20,0.51)
+  let title:SurfaceRGB={r:246,g:237,b:213}
+  let support:SurfaceRGB=hue_mix(lead,89,0.34)
+  return {sky:sky,distance:distance,middle:middle,front:front,title:title,lead:lead,support:support}
+}
+test "all named palettes keep title and lead contrast above their floor" {
+  a=canvas_palette("ember")
+  b=canvas_palette("garden")
+  c=canvas_palette("tide")
+  expect canvas_contrast(a.title,a.sky)>7 and canvas_contrast(b.title,b.sky)>7 and canvas_contrast(c.title,c.sky)>7 and canvas_contrast(a.lead,a.middle)>5 and canvas_contrast(b.lead,b.middle)>5 and canvas_contrast(c.lead,c.middle)>5
+}
