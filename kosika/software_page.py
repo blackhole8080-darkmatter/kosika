@@ -229,7 +229,9 @@ def kosika_source(scene: dict[str, Any], name: str) -> str:
     lines += [
         "fn shot() -> Shot {",
         f"  let s = sw_with_look(sw_scene({_text(title)}, {_num(seconds)}, parts(), tracks(), camera(), props(), beats()), {_text(look)})",
-        "  return {scene: s, problems: sw_problems(s)}",
+        "  // the scene's own checks, then the figure against the set: through a set piece or the floor,",
+        "  // and a set piece hiding it from the camera",
+        "  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s))}",
         "}",
         "",
         "workflow main() -> Shot {",

@@ -15,7 +15,7 @@
 
 import "std/software.kos"
 
-export [SwJoint, sw_j, sw_pose, sw_neutral, sw_ready, sw_tuck, sw_lean, sw_hero_landing, sw_hero_stance, sw_on_twos, sw_stepped, sw_shake, sw_freeze]
+export [SwJoint, sw_j, sw_pose, sw_neutral, sw_ready, sw_tuck, sw_lean, sw_hero_landing, sw_hero_stance, sw_hop, sw_on_twos, sw_stepped, sw_shake, sw_freeze]
 
 record SwJoint { part: Text axis: Text v: Number }
 fn sw_j(part: Text, axis: Text, v: Number) -> SwJoint { return {part: part, axis: axis, v: v} }
@@ -128,6 +128,28 @@ fn sw_freeze(scene: SwScene, t: Number, dur: Number) -> SwScene {
   let props = for p in scene.props { {..p, t0: if p.t0 > t { p.t0 + dur } else { p.t0 }, t1: if p.t1 > t { p.t1 + dur } else { p.t1 }} }
   let beats = for b in scene.beats { {..b, t: if b.t > t { b.t + dur } else { b.t }} }
   return {..scene, seconds: scene.seconds + dur, tracks: tracks, camera: camera, props: props, beats: beats}
+}
+
+// A jump of `dist` metres along +z from (x, z) at t0, told in key poses the way drawn action is:
+// a crouch, the throw, the knees tucked at the top, a low landing held for a beat, then a snap
+// up into the stance at t0 + 1.3 (rising slowly from so low a crouch would push the feet through
+// the floor). The editor's Jump uses the same keys. Laid over whatever the figure was doing.
+fn sw_hop(tracks: SwTrack[], t0: Number, x: Number, z: Number, dist: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.25, sw_ready())),
+    sw_pose(t0 + 0.45, t0 + 0.55, sw_tuck())),
+    sw_pose(t0 + 0.85, t0 + 1.3, sw_hero_landing())),
+    sw_pose(t0 + 1.304, t0 + 1.45, sw_hero_stance()))
+  let high = sw_over(posed, [{part: "root", axis: "py", keys: [{t: t0 + 0.25, v: 0.78}, {t: t0 + 0.35, v: 1.2}, {t: t0 + 0.5, v: 1.5}, {t: t0 + 0.7, v: 1.15}, {t: t0 + 0.85, v: 0.48}]}])
+  let along = [[0.25, 0], [0.35, 0.15], [0.5, 0.5], [0.7, 0.85], [0.85, 1]]
+  return sw_over(high, [{part: "root", axis: "px", keys: for f in along { {t: t0 + f[0], v: x} }}, {part: "root", axis: "pz", keys: for f in along { {t: t0 + f[0], v: z + dist * f[1]} }}])
+}
+
+test "a hop leaves the floor, lands on its feet and travels its distance" {
+  s = sw_scene("hop", 1.6, sw_figure(), sw_hop(sw_pose(0, 0.01, sw_ready()), 0, 0, 0, 1.6), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  expect sw_foot_lowest(s, 24) > 0 - 0.02
+  expect sw_at(s, "root", "pz", 1.6, 0) == 1.6
+  expect sw_at(s, "root", "py", 0.5, 0) == 1.5
 }
 
 test "on twos, a smooth move holds each pose for two frames and then snaps" {

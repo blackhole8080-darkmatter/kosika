@@ -73,6 +73,8 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
     <button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
+    <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="greyBtn" type="button" title="Switch this shot between the grey (clay) pass and its styled look; the animation stays the same">Grey pass</button>
     <button id="record" type="button">Record video</button>
   </div>
@@ -90,6 +92,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
     </div>
     <div class="row"><span class="note">Pose</span><select id="poseMenu" title="Key a whole-body pose at the playhead"><option value="">key a pose here…</option><option value="rest">Rest</option><option value="ready">Ready (wind-up crouch)</option><option value="tuck">Tuck (top of a jump)</option><option value="landing">Hero landing</option><option value="stance">Hero stance</option></select></div>
+    <div class="row"><span class="note">Move</span><select id="moveMenu" title="Add a whole move at the playhead, as keys you can then adjust"><option value="">add a move here…</option><option value="swing">Sword swing (1 s)</option><option value="hop">Jump forward (1.5 s)</option><option value="knockdown">Knocked down (0.8 s)</option><option value="getup">Get up (1.6 s)</option></select></div>
     <div class="row">
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
@@ -106,6 +109,8 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script id="scene" type="application/json"></script>
 <script src="painted.js"></script>
 <script src="sculpt.js"></script>
+<!-- Key poses and moves, from std/software_anime.kos and std/software_fight.kos. tests/test_software_moves.py checks they match. -->
+<script type="application/json" id="moveTable">{"poses":{"rest":{"root.py":0.95,"chest.x":0,"head.x":0,"thigh_l.x":0,"shin_l.x":0,"thigh_r.x":0,"shin_r.x":0,"arm_l.x":0,"fore_l.x":0,"arm_r.x":0,"fore_r.x":0,"arm_l.z":0,"arm_r.z":0},"ready":{"root.py":0.78,"chest.x":40,"head.x":-30,"thigh_l.x":-50,"shin_l.x":60,"thigh_r.x":5,"shin_r.x":45,"arm_l.x":62,"fore_l.x":-50,"arm_r.x":72,"fore_r.x":-56,"arm_l.z":10,"arm_r.z":-10},"tuck":{"chest.x":22,"head.x":-14,"thigh_l.x":-96,"shin_l.x":118,"thigh_r.x":-70,"shin_r.x":124,"arm_l.x":58,"fore_l.x":-40,"arm_r.x":64,"fore_r.x":-46,"arm_l.z":24,"arm_r.z":-24},"landing":{"root.py":0.48,"chest.x":48,"head.x":-40,"thigh_l.x":-92,"shin_l.x":92,"thigh_r.x":16,"shin_r.x":100,"arm_r.x":-18,"fore_r.x":-6,"arm_r.z":-8,"arm_l.x":62,"fore_l.x":-20,"arm_l.z":34},"stance":{"root.py":0.94,"chest.x":-6,"head.x":-6,"thigh_l.x":-12,"shin_l.x":6,"thigh_r.x":8,"shin_r.x":4,"arm_r.x":6,"fore_r.x":-24,"arm_r.z":-14,"arm_l.x":6,"fore_l.x":-24,"arm_l.z":14},"guard":{"root.py":0.9,"root.x":0,"chest.x":8,"chest.y":0,"head.x":-4,"head.y":0,"arm_r.x":-55,"arm_r.z":-12,"fore_r.x":-35,"arm_l.x":10,"arm_l.z":18,"fore_l.x":-30,"thigh_l.x":-24,"shin_l.x":30,"thigh_r.x":14,"shin_r.x":16},"windup":{"root.py":0.86,"root.x":0,"chest.x":4,"chest.y":40,"head.x":-4,"head.y":-30,"arm_r.x":-150,"arm_r.z":-45,"fore_r.x":-50,"arm_l.x":-30,"arm_l.z":40,"fore_l.x":-30,"thigh_l.x":-28,"shin_l.x":46,"thigh_r.x":18,"shin_r.x":26},"strike":{"root.py":0.82,"root.x":0,"chest.x":22,"chest.y":-40,"head.x":-10,"head.y":30,"arm_r.x":-70,"arm_r.z":15,"fore_r.x":-10,"arm_l.x":30,"arm_l.z":50,"fore_l.x":-30,"thigh_l.x":-46,"shin_l.x":52,"thigh_r.x":26,"shin_r.x":32},"follow":{"root.py":0.82,"root.x":0,"chest.x":26,"chest.y":-60,"head.x":-10,"head.y":40,"arm_r.x":10,"arm_r.z":25,"fore_r.x":-15,"arm_l.x":30,"arm_l.z":50,"fore_l.x":-30,"thigh_l.x":-46,"shin_l.x":52,"thigh_r.x":26,"shin_r.x":32},"knocked":{"root.py":0.95,"root.x":-15,"chest.x":-30,"chest.y":0,"head.x":25,"head.y":0,"arm_r.x":-40,"arm_r.z":-70,"fore_r.x":-20,"arm_l.x":-60,"arm_l.z":70,"fore_l.x":-20,"thigh_l.x":-10,"shin_l.x":20,"thigh_r.x":10,"shin_r.x":10},"airborne":{"root.py":1.0,"root.x":-55,"chest.x":-10,"chest.y":0,"head.x":10,"head.y":0,"arm_r.x":-40,"arm_r.z":-70,"fore_r.x":-20,"arm_l.x":-60,"arm_l.z":70,"fore_l.x":-20,"thigh_l.x":-50,"shin_l.x":40,"thigh_r.x":-30,"shin_r.x":20},"back_land":{"root.py":0.16,"root.x":-88,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"back_bounce":{"root.py":0.24,"root.x":-80,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"on_back":{"root.py":0.15,"root.x":-90,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"sitting":{"root.py":0.14,"root.x":0,"chest.x":30,"chest.y":0,"head.x":-10,"head.y":0,"arm_r.x":20,"arm_r.z":-20,"fore_r.x":-10,"arm_l.x":20,"arm_l.z":20,"fore_l.x":-10,"thigh_l.x":-86,"shin_l.x":0,"thigh_r.x":-84,"shin_r.x":0},"squat":{"root.py":0.45,"root.x":0,"chest.x":40,"chest.y":0,"head.x":-30,"head.y":0,"arm_r.x":-40,"arm_r.z":-15,"fore_r.x":-40,"arm_l.x":-30,"arm_l.z":20,"fore_l.x":-40,"thigh_l.x":-100,"shin_l.x":120,"thigh_r.x":-95,"shin_r.x":120}},"moves":{"swing":{"label":"Sword swing","holds":[[0,0.1,"guard"],[0.22,0.34,"windup"],[0.4,0.42,"strike"],[0.5,0.72,"follow"],[1.0,1.02,"guard"]]},"hop":{"label":"Jump forward","holds":[[0,0.25,"ready"],[0.45,0.55,"tuck"],[0.85,1.3,"landing"],[1.304,1.45,"stance"]],"layers":[{"root.py":[[0.25,0.78],[0.35,1.2],[0.5,1.5],[0.7,1.15],[0.85,0.48]]}],"travel":{"dist":1.6,"along":[[0.25,0],[0.35,0.15],[0.5,0.5],[0.7,0.85],[0.85,1]]}},"knockdown":{"label":"Knocked down","holds":[[0,0.04,"knocked"],[0.25,0.27,"airborne"],[0.5,0.52,"back_land"],[0.62,0.64,"back_bounce"],[0.8,0.82,"on_back"]],"travel":{"dist":-1.2,"along":[[0,0],[0.25,0.6],[0.5,0.95],[0.8,1]]}},"getup":{"label":"Get up","holds":[[0,0.4,"sitting"],[0.45,0.8,"squat"],[0.85,1.2,"ready"],[1.55,1.6,"guard"]]}}}</script>
 <script>
 "use strict";
 // ------------------------------------------------------------ small maths
@@ -510,7 +515,7 @@ function drawFrame(t){
   let shadowAt=[0,0,0,1];
   // the motion path, as 3D packages show it: where the hips go over the whole shot, a tick each second
   if(showPath&&scene.parts.some(q=>q.name==='root')){const j0=scene.parts.find(q=>q.name==='root').joint,at=tt=>[tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])];
-    let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}prev=q}}
+    let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){if(window.__editing){const g=window.__grab&&Math.abs(window.__grab.T-tt)<1e-6,r2=g?0.16:0.1,d4=[[r2,0,0],[0,0,r2],[-r2,0,0],[0,0,-r2]];for(let k=0;k<4;k++)seg(V.add(q,d4[k]),V.add(q,d4[(k+1)%4]),g?3.2:2.4,1,1)}else{seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}}prev=q}}
   for(const pr of props){
     if(pr.kind==='sword'&&t>=pr.t0&&t<=pr.t1){ // a sword in the right hand; a fast swing (the tip moving over 13 m a second, not a running arm) leaves a smear, as drawn anime does
       const bl=Q=>{const h=ap(Q.fore_r,[0,-0.33,0]),d=V.norm(V.sub(ap(Q.fore_r,[0,-0.53,0.98]),h)),g=V.norm(V.sub(ap(Q.fore_r,[1,-0.33,0]),h));return {h,d,g,b0:V.add(h,V.mul(d,0.1)),b1:V.add(h,V.mul(d,pr.size))}};
@@ -652,7 +657,7 @@ document.getElementById('record').onclick=async()=>{
 };
 
 // Grey pass and style pass from one animation: the button flips the look and keeps the time.
-document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';if(scene)paint()};
+document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';const ed=!!window.__editing;document.getElementById('reach').hidden=!(showPath&&ed);document.getElementById('faceWrap').hidden=!(showPath&&ed);if(scene)show()};
 document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
   if(scene.look==='clay'){scene.look=scene.styled&&scene.styled!=='clay'?scene.styled:'comic'}else{scene.styled=scene.look;scene.look='clay'}
   const keep=t;load(scene);t=keep;show();
@@ -692,6 +697,7 @@ document.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTran
 (function(){
 const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:null);
 if(!EDIT) return;
+window.__editing=true; // the viewport draws grab handles on the path while editing
 document.body.classList.add('edit');
 for(const id of ['toolbar','timeline','inspector']) document.getElementById(id).hidden=false;
 const $=id=>document.getElementById(id);
@@ -815,6 +821,7 @@ scrub.addEventListener('input',()=>refresh());
 
 // ---- picking a part, and the free camera
 canvas.addEventListener('pointerdown',e=>{
+  if(EDIT&&showPath&&grabPath(e))return;
   const r=canvas.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;let moved=false;
   const start=fcam&&{...fcam};
   canvas.setPointerCapture(e.pointerId);
@@ -838,17 +845,68 @@ function keyAll(){if(!selected)return;remember();for(const a of axesOf(selected)
 function delKeys(){if(!selected)return;remember();const at=now();for(const tr of scene.tracks)if(tr.part===selected)tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
 function back(){const last=undo.pop();if(!last)return;scene=JSON.parse(last);reload();status('Undone.')}
 $('keyAll').onclick=keyAll;$('delKey').onclick=delKeys;$('undo').onclick=back;
-// Key poses, the same joint lists as std/software_anime.kos (sw_ready, sw_tuck, sw_hero_landing,
-// sw_hero_stance; Rest is sw_neutral). Choosing one keys all its joints at the playhead.
-const POSES={
-  ready:{'root.py':0.78,'chest.x':40,'head.x':-30,'thigh_l.x':-50,'shin_l.x':60,'thigh_r.x':5,'shin_r.x':45,'arm_l.x':62,'fore_l.x':-50,'arm_r.x':72,'fore_r.x':-56,'arm_l.z':10,'arm_r.z':-10},
-  tuck:{'chest.x':22,'head.x':-14,'thigh_l.x':-96,'shin_l.x':118,'thigh_r.x':-70,'shin_r.x':124,'arm_l.x':58,'fore_l.x':-40,'arm_r.x':64,'fore_r.x':-46,'arm_l.z':24,'arm_r.z':-24},
-  landing:{'root.py':0.48,'chest.x':48,'head.x':-40,'thigh_l.x':-92,'shin_l.x':92,'thigh_r.x':16,'shin_r.x':100,'arm_r.x':-18,'fore_r.x':-6,'arm_r.z':-8,'arm_l.x':62,'fore_l.x':-20,'arm_l.z':34},
-  stance:{'root.py':0.94,'chest.x':-6,'head.x':-6,'thigh_l.x':-12,'shin_l.x':6,'thigh_r.x':8,'shin_r.x':4,'arm_r.x':6,'fore_r.x':-24,'arm_r.z':-14,'arm_l.x':6,'fore_l.x':-24,'arm_l.z':14}};
-POSES.rest=Object.fromEntries(Object.keys(POSES.ready).map(k=>[k,k==='root.py'?0.95:0]));
+// Key poses and moves, as Kosika makes them (the table above). Choosing a pose keys all its joints
+// at the playhead; choosing a move lays its keys over whatever the figure was doing, the way
+// sw_over does in Kosika: inside the span a move covers, its keys replace the old ones.
+const KT=JSON.parse(document.getElementById('moveTable').textContent),POSES=KT.poses;
 $('poseMenu').onchange=e=>{const name=e.target.value;if(!name||!scene)return;remember();
   for(const [k,v] of Object.entries(POSES[name])){const [part,axis]=k.split('.');setKey(part,axis,v)}
   e.target.value='';reload();status('Keyed the '+e.target.options[[...e.target.options].findIndex(o=>o.value===name)].text.toLowerCase()+' pose at '+now().toFixed(2)+' s. Save to keep it.')};
+function overLayer(layer){
+  for(const [id,ks] of Object.entries(layer)){const [part,axis]=id.split('.'),tr=trackFor(part,axis,true),a=ks[0][0],b=ks[ks.length-1][0];
+    tr.keys=tr.keys.filter(k=>k.t<a||k.t>b).concat(ks.map(([t,v])=>({t,v})));tr.keys.sort((x,y)=>x.t-y.t)}}
+// a move's layers from t0, starting where the figure stands and travelling the way it faces
+function moveLayers(m,t0,x0,z0,h){const out=[];
+  for(const [a,b,name] of m.holds){const L={};for(const [id,v] of Object.entries(POSES[name]))L[id]=[[t0+a,v],[t0+b,v]];out.push(L)}
+  for(const L of m.layers||[]){const o={};for(const [id,ks] of Object.entries(L))o[id]=ks.map(([t,v])=>[t0+t,v]);out.push(o)}
+  if(m.travel){const s=Math.sin(h*D),c=Math.cos(h*D),d=m.travel.dist;out.push({'root.px':m.travel.along.map(([t,f])=>[t0+t,x0+s*d*f]),'root.pz':m.travel.along.map(([t,f])=>[t0+t,z0+c*d*f])})}
+  return out}
+function rootAt(tt){const j0=scene.parts.find(q=>q.name==='root').joint;return [tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])]}
+$('moveMenu').onchange=e=>{const name=e.target.value;e.target.value='';if(!name||!scene)return;const m=KT.moves[name],t0=now();remember();
+  const p=rootAt(t0);for(const L of moveLayers(m,t0,p[0],p[2],tv('root','y',t0,0)))overLayer(L);
+  const end=t0+Math.max(...m.holds.map(h=>h[1]));reload();
+  status(end>scene.seconds+1e-6?m.label+' runs to '+end.toFixed(2)+' s, past the end of the shot ('+scene.seconds+' s). Undo and add it earlier, or lengthen the shot.':'Added '+m.label.toLowerCase()+' from '+t0.toFixed(2)+' to '+end.toFixed(2)+' s. Its keys are on the timeline to adjust; Save to keep it.',end>scene.seconds+1e-6?'bad':'')};
+// ---- dragging the motion path. Each whole second has a handle; dragging it moves the hips' keys
+// near that moment, most at the handle and fading to nothing at the reach (like proportional
+// editing). Shift-drag lifts it instead. With "turn with it", the figure's heading turns by as
+// much as the path's direction did, so it keeps facing the way it was going.
+function keyAt(part,axis,at,v){const tr=trackFor(part,axis,true),k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}return tr}
+function grabPath(e){
+  const L=window.__last;if(!L||!scene.parts.some(q=>q.name==='root'))return false;
+  const r=canvas.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  const scr=p=>{const c=project(L.vp,p);return c[2]>0?[(c[0]+1)/2*r.width,(1-c[1])/2*r.height]:null};
+  let T=-1,bd=14;
+  for(let s=0;s<=Math.floor(scene.seconds+1e-6);s++){const c=scr(rootAt(s));if(!c)continue;const d=Math.hypot(c[0]-mx,c[1]-my);if(d<bd){bd=d;T=s}}
+  if(T<0)return false;
+  const p0=rootAt(T),c0=scr(p0),cx=scr(V.add(p0,[0.1,0,0])),cy=scr(V.add(p0,[0,0.1,0])),cz=scr(V.add(p0,[0,0,0.1]));
+  if(!c0||!cx||!cy||!cz)return false;
+  remember();
+  const R=+$('reach').value,face=$('faceBox').checked,A=R>0?R:0.5,span=Math.max(R,0.25);
+  // keys where the reach ends, at the path's own values, so nothing outside it moves (a track
+  // that had no keys would otherwise take the dragged value for the whole shot)
+  const ends=[T-A,T+A].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),rootAt(at)]);
+  const turnEnds=face?[T-span-1/12,T+span+1/12].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),tv('root','y',at,0)]):[];
+  for(const [a,i] of [['px',0],['py',1],['pz',2]]){for(const [at,p] of ends)keyAt('root',a,at,+p[i].toFixed(4));keyAt('root',a,T,+p0[i].toFixed(4))}
+  for(const [at,v] of turnEnds)keyAt('root','y',at,+v.toFixed(2));
+  const orig={};for(const a of ['px','py','pz','y'])orig[a]=(trackFor('root',a,false)||{keys:[]}).keys.map(k=>({...k}));
+  const w=dt=>R<=0?(Math.abs(dt)<1e-3?1:0):Math.abs(dt)>=R?0:0.5*(1+Math.cos(Math.PI*dt/R));
+  const was=(a,tt)=>orig[a].length?trackAt({keys:orig[a]},tt):0;
+  playing=false;playBtn.textContent='Play';window.__grab={T,move:[0,0,0]};show();
+  canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=ev=>{if(!ev.buttons)return;const dx=ev.clientX-r.left-mx,dy=ev.clientY-r.top-my,move=[0,0,0];
+    if(ev.shiftKey){const u=[cy[0]-c0[0],cy[1]-c0[1]],l2=u[0]*u[0]+u[1]*u[1];if(l2>1e-6)move[1]=(dx*u[0]+dy*u[1])/l2*0.1}
+    else{const a=[cx[0]-c0[0],cx[1]-c0[1]],b=[cz[0]-c0[0],cz[1]-c0[1]],det=a[0]*b[1]-a[1]*b[0];if(Math.abs(det)>1e-6){move[0]=(dx*b[1]-dy*b[0])/det*0.1;move[2]=(a[0]*dy-a[1]*dx)/det*0.1}}
+    for(const [a,i] of [['px',0],['py',1],['pz',2]]){const tr=trackFor('root',a,false);if(tr)tr.keys=orig[a].map(k=>({t:k.t,v:+(k.v+move[i]*w(k.t-T)).toFixed(4)}))}
+    if(face&&(move[0]||move[2])){const y=trackFor('root','y',true);y.keys=orig.y.map(k=>({...k}));
+      for(let n=Math.ceil(Math.max(0,T-span)*12);n<=Math.floor(Math.min(scene.seconds,T+span)*12);n++){const tt=n/12,a0=Math.max(0,tt-1/24),a1=Math.min(scene.seconds,tt+1/24);
+        const od=[was('px',a1)-was('px',a0),was('pz',a1)-was('pz',a0)],p=rootAt(a0),q=rootAt(a1),nd=[q[0]-p[0],q[2]-p[2]];
+        if(Math.hypot(...od)*12<0.4||Math.hypot(...nd)*12<0.4)continue;
+        let turn=(Math.atan2(nd[0],nd[1])-Math.atan2(od[0],od[1]))/D;turn-=360*Math.round(turn/360);
+        if(Math.abs(turn)>0.5)keyAt('root','y',+tt.toFixed(4),+(was('y',tt)+turn).toFixed(2))}}
+    window.__grab.move=move;show()};
+  canvas.onpointerup=()=>{canvas.onpointermove=null;const m=window.__grab.move;window.__grab=null;refresh();
+    const d=Math.hypot(m[0],m[2]);status(m[1]?'Lifted the path at '+T+' s by '+m[1].toFixed(2)+' m. Save to keep it.':d?'Moved the path at '+T+' s by '+d.toFixed(2)+' m'+(R>0?', fading out over '+R+' s either side':'')+'. Save to keep it.':'Drag a handle to reshape the path; Shift-drag lifts it.')};
+  return true}
 $('addBeat').onclick=()=>{const what=$('beatText').value.trim();if(!what)return;remember();scene.beats=(scene.beats||[]).filter(b=>Math.abs(b.t-now())>=1e-3);scene.beats.push({t:now(),what});scene.beats.sort((a,b)=>a.t-b.t);$('beatText').value='';paint();show()};
 window.addEventListener('keydown',e=>{
   if(e.target.matches('input[type=text],input[type=number],select'))return;
