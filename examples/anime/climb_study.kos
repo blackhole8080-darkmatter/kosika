@@ -1,0 +1,77 @@
+// Climb study: the lead walks up a flight of stairs, one stair per beat. Her feet are placed, not
+// guessed: each planted foot sits on its stair's tread and each swinging foot lifts in an arc
+// clear of the nose of the next stair; the legs reach them by inverse kinematics (std ps_leg_ik)
+// and the hips ride between them. Authored: the stair sizes, the pace, the arm swing.
+import "std/designs_figure.kos"
+import "std/designs_pose.kos"
+export [ClAsk, ClArt, ClFoot, climb_frame, cl_foot]
+record ClAsk { frame:Number guides:Bool }
+record ClArt { svg:Text gap:Number }
+record ClFoot { x:Number y:Number }
+fn cl_h() -> Number { return 40 }
+fn cl_x0() -> Number { return 300 }
+fn cl_sw() -> Number { return 1.7*cl_h() }
+fn cl_rise() -> Number { return 0.55*cl_h() }
+fn cl_floor() -> Number { return 660 }
+// The tread under stair j: j below 0 is the floor before the flight.
+fn cl_top(j:Number) -> Number { return if j<0 {cl_floor()} else {cl_floor()-(j+1)*cl_rise()} }
+fn cl_plant(j:Number) -> ClFoot { return {x:cl_x0()+(j+0.4)*cl_sw(),y:cl_top(j)} }
+// Where a foot's ankle is at time t: feet alternate; during step k foot k%2 swings from stair k-2
+// to stair k while the other stays planted on stair k-1.
+fn cl_foot(which:Number,t:Number) -> ClFoot {
+  let h=cl_h()
+  let tt=0.5
+  let k=(t/tt).floor()
+  let u=t/tt-k
+  let mine=k-((k-which)/2).floor()*2==which
+  let s=u*u*(3-2*u)
+  let a=cl_plant(k-2)
+  let b=cl_plant(k)
+  let c=cl_plant(k-1)
+  let lift=0.75*h*(s*180).sin()
+  let sw:ClFoot={x:a.x+(b.x-a.x)*s,y:a.y+(b.y-a.y)*s-lift}
+  let st:ClFoot=if mine {sw} else {c}
+  return {x:st.x-0.15*h,y:st.y-0.26*h}
+}
+fn climb_frame(a:ClAsk) -> ClArt {
+  let t=a.frame/24
+  let h=cl_h()
+  let lk:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""}
+  let k:FigHead={jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:0-1}
+  let wr:FigWear={tag:"c",hood:true,hat:false,cape:false,build:1,hem:0,hold:"lantern"}
+  let f0=cl_foot(0,t)
+  let f1=cl_foot(1,t)
+  let ph=t/0.5
+  let bob=0.07*h*(ph*360).cos()
+  let hx=(f0.x+f1.x)/2+0.2*h
+  let hy=(f0.y+f1.y)/2-2.85*h+bob
+  let yaw=70
+  let l0=ps_leg_ik(hx+0.3*h*yaw.cos(),hy,f0.x,f0.y,yaw,h)
+  let l1=ps_leg_ik(hx-0.3*h*yaw.cos(),hy,f1.x,f1.y,yaw,h)
+  let sw=28*(ph*180).cos()
+  let base=ps_stand(yaw)
+  // the floor under her hips, so her shadow lands on the stair she is over
+  let gyg=cl_top(((hx-cl_x0())/cl_sw()).floor())
+  let r:PsRig={yaw:yaw,roll:0,lean:10,tilt:0,look:8,arm0:{swing:0-sw,spread:8,bend:30},arm1:{swing:sw,spread:8,bend:30},leg0:l0,leg1:l1,hand0:base.hand0,hand1:base.hand1,seat:(gyg-hy)/h}
+  let act:FigAct={lid:fig_blink(t,2.1,0.3),gx:0.5,gy:0-0.4,mouth:"rest",brow:0}
+  let art=ps_draw(r,hx,gyg,h,k,lk,wr,act,0-30,25)
+  let g0=(art.f0x-f0.x).abs()+(art.f0y-f0.y).abs()
+  let g1=(art.f1x-f1.x).abs()+(art.f1y-f1.y).abs()
+  let steps=for j in 0 until 12 {
+    let x=cl_x0()+j*cl_sw()
+    let y=cl_top(j)
+    f"<path d='M{x.to_fixed(1)} {y.to_fixed(1)}h{cl_sw().to_fixed(1)}V720H{x.to_fixed(1)}Z' fill='#9b7a5e' stroke='#4e3a2c' stroke-width='2'/><path d='M{x.to_fixed(1)} {y.to_fixed(1)}h{cl_sw().to_fixed(1)}' stroke='#d9b98f' stroke-width='5'/>"
+  }
+  let sj=steps.join("")
+  let gd=if a.guides {art.guides+f"<g fill='#ff5a5a'><circle cx='{f0.x.to_fixed(1)}' cy='{f0.y.to_fixed(1)}' r='5'/><circle cx='{f1.x.to_fixed(1)}' cy='{f1.y.to_fixed(1)}' r='5'/></g>"} else {""}
+  let label=f"<text x='24' y='40' font-family='DejaVu Sans' font-size='20' fill='#5b4334'>{t.to_fixed(2)} s</text>"
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720' viewBox='0 0 1280 720'><rect width='1280' height='720' fill='#e9d6bb'/><rect y='660' width='1280' height='60' fill='#8d6a52'/>{sj}{art.svg}{gd}{label}</svg>"
+  return {svg:svg,gap:g0+g1}
+}
+workflow climb_frame(a:ClAsk) -> ClArt {step draw {let out:ClArt=climb_frame(a) return out}}
+test "both ankles land where the stairs put them, and a swinging foot clears the stair it passes" {
+  gaps=for f in [0,13,30,47,60,77] { climb_frame({frame:f,guides:false}).gap }
+  worst=gaps.max().or(99)
+  mid=cl_foot(0,1.25)
+  expect worst<0.5 and mid.y<cl_top(2)-0.26*40
+}

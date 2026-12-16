@@ -6,7 +6,7 @@
 // whole body about the hips (a fall, lying down) and the rig finds the new lowest point. The rig is
 // projected flat (no perspective): a limb swung towards the camera gets shorter on screen.
 import "designs_figure.kos"
-export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ]
+export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ, ps_leg_ik, ps_acos]
 record PsLimb { swing:Number spread:Number bend:Number }
 record PsRig { yaw:Number roll:Number lean:Number tilt:Number look:Number arm0:PsLimb arm1:PsLimb leg0:PsLimb leg1:PsLimb hand0:Text hand1:Text seat:Number }
 // svg: the figure; guides: bones and joints; lx, ly: the lowest point (it touches the ground);
@@ -56,15 +56,15 @@ fn ps_draw(r:PsRig,gx:Number,gy:Number,h:Number,k:FigHead,lk:FigLook,wr:FigWear,
   let necky=ay*2.5*h
   let hw=((0.3*cy)*(0.3*cy)+(0.22*sy)*(0.22*sy)).sqrt()*h
   let sw=((0.55*cy)*(0.55*cy)+(0.26*sy)*(0.26*sy)).sqrt()*h
-  let hip=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
-  let sho=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
+  let hip:PsJ[]=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
+  let sho:PsJ[]=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
   let legs=[r.leg0,r.leg1]
   let arms=[r.arm0,r.arm1]
-  let knee=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
-  let ankle=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
-  let elbow=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
-  let wrist=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
-  let toe=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
+  let knee:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
+  let ankle:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
+  let elbow:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
+  let wrist:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
+  let toe:PsJ[]=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
   let hx=pitx_of(neckx,ax,h)
   let hy=necky+ay*0.35*h
   let hv:FigView={yaw:r.yaw,pitch:r.look,cx:hx,cy:hy-0.6*1.12*h,h:1.12*h}
@@ -140,15 +140,15 @@ fn ps_pin(r:PsRig,gx:Number,gy:Number,h:Number) -> PsJ {
   let necky=ay*2.5*h
   let px=0-ay
   let py=ax
-  let hip=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
-  let sho=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
+  let hip:PsJ[]=for sd in [1,0-1] { {x:0.3*h*cy*sd+0.0,y:0.0} }
+  let sho:PsJ[]=for sd in [1,0-1] { {x:neckx+px*0.48*h*cy*sd+ax*0.15*h,y:necky+py*0.48*h*cy*sd-ay*0.15*h} }
   let legs=[r.leg0,r.leg1]
   let arms=[r.arm0,r.arm1]
-  let knee=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
-  let ankle=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
-  let elbow=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
-  let wrist=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
-  let toe=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
+  let knee:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing,legs[i].spread,if i==0 {1} else {0-1}) {x:hip[i].x+d.x*1.75*h,y:hip[i].y+d.y*1.75*h} }
+  let ankle:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,0,legs[i].swing-legs[i].bend,legs[i].spread,if i==0 {1} else {0-1}) {x:knee[i].x+d.x*1.75*h,y:knee[i].y+d.y*1.75*h} }
+  let elbow:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing,arms[i].spread,if i==0 {1} else {0-1}) {x:sho[i].x+d.x*1.35*h,y:sho[i].y+d.y*1.35*h} }
+  let wrist:PsJ[]=for i in 0 until 2 { let d=ps_dir(r.yaw,r.lean,arms[i].swing+arms[i].bend,arms[i].spread,if i==0 {1} else {0-1}) {x:elbow[i].x+d.x*1.2*h,y:elbow[i].y+d.y*1.2*h} }
+  let toe:PsJ[]=for i in 0 until 2 { {x:ankle[i].x+sy*0.5*h,y:ankle[i].y+0.22*h} }
   let hx=pitx_of(neckx,ax,h)
   let hy=necky+ay*0.35*h
   let hcx=hx
@@ -164,7 +164,7 @@ fn ps_pin(r:PsRig,gx:Number,gy:Number,h:Number) -> PsJ {
 // A ribbon (scarf, sash, lock of hair) along points, wide at the first and tapering to the last.
 fn ps_ribbon(ps:PsJ[],width:Number,fill:Text,ink:Text,w:Number) -> Text {
   let n=ps.length()
-  let side=for i in 0 until n {
+  let side:PsJ[]=for i in 0 until n {
     let a=ps[(i-1).max(0)]
     let b=ps[(i+1).min(n-1)]
     let dx=b.x-a.x
@@ -178,6 +178,33 @@ fn ps_ribbon(ps:PsJ[],width:Number,fill:Text,ink:Text,w:Number) -> Text {
   let c=fig_curve(up.concat(dn))
   return f"<path d='{c}Z' fill='{fill}' stroke='{ink}' stroke-width='{ps_n(w)}' stroke-linejoin='round'/>"
 }
+// The angle (degrees, 0 to 180) whose cosine is c, found by halving: no inverse trig needed.
+fn ps_acos(c:Number) -> Number {
+  let cc=c.clamp(0-1,1)
+  var lo=0
+  var hi=180
+  var i=0
+  while i<40 {
+    let mid=(lo+hi)/2
+    if mid.cos()>cc { lo=mid } else { hi=mid }
+    i=i+1
+  }
+  return (lo+hi)/2
+}
+// A leg that reaches a foot target: the hip at (hx, hy), the ankle wanted at (tx, ty), seen at yaw.
+// Returns the swing and bend that put the ankle there (the knee bends forward, as knees do); a
+// target out of reach is met as nearly as the leg allows.
+fn ps_leg_ik(hx:Number,hy:Number,tx:Number,ty:Number,yaw:Number,h:Number) -> PsLimb {
+  let sy=yaw.sin()
+  let sg=if sy>=0 {1} else {0-1}
+  let f=(tx-hx)/(sy.abs().max(0.2)*sg)
+  let d=ty-hy
+  let c=(f*f+d*d).sqrt().max(0.001)
+  let a0=ps_acos(d/c)
+  let a=if f>=0 {a0} else {0-a0}
+  let al=ps_acos((c/(3.5*h)).min(0.9999))
+  return {swing:a+al,spread:0,bend:2*al}
+}
 fn pitx_of(neckx:Number,ax:Number,h:Number) -> Number { return neckx+ax*0.35*h }
 test "one rig turns all the way round, and every pose stands on the ground" {
   k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:0-1}
@@ -189,4 +216,12 @@ test "one rig turns all the way round, and every pose stands on the ground" {
   mid=ps_mix(ps_stand(60),ps_strike(60),0.5)
   low=[ru.f0y,ru.f1y].max().or(0)+0.26*40
   expect a0.svg!=a9.svg and (a0.f0x-a0.f1x).abs()>(a9.f0x-a9.f1x).abs() and low<=600.5 and low>585 and mid.arm0.swing==49.5
+}
+test "a leg reaches its foot target" {
+  lg=ps_leg_ik(0,0,30,120,90,40)
+  kx=(lg.swing).sin()*70
+  ky=(lg.swing).cos()*70
+  ax=kx+(lg.swing-lg.bend).sin()*70
+  ay=ky+(lg.swing-lg.bend).cos()*70
+  expect (ax-30).abs()<0.01 and (ay-120).abs()<0.01 and lg.bend>0 and (ps_acos(0.5)-60).abs()<0.0001
 }
