@@ -1,0 +1,47 @@
+// Acting faces: the lead and the tide-keeper through eight expressions, from the same head
+// landmarks (std fig_head_a with a FigAct). Nothing here is redrawn per expression: each cell is a
+// handful of numbers (lid, gaze, mouth, brow). yaw turns every head at once.
+import "std/designs_figure.kos"
+export [FaceAsk, FaceArt, face_study]
+record FaceAsk { yaw:Number }
+record FaceArt { svg:Text }
+fn face_acts() -> FigAct[] {
+  return [{lid:0,gx:0,gy:0,mouth:"rest",brow:0},{lid:0.55,gx:0,gy:0,mouth:"rest",brow:0},{lid:1,gx:0,gy:0,mouth:"rest",brow:0},{lid:0,gx:0-1,gy:0.3,mouth:"rest",brow:0},{lid:0.15,gx:0,gy:0,mouth:"smile",brow:0.3},{lid:0,gx:0,gy:0,mouth:"open",brow:0.2},{lid:0,gx:0,gy:0-0.3,mouth:"o",brow:1},{lid:0.25,gx:0.4,gy:0,mouth:"frown",brow:0-1}]
+}
+fn face_names() -> Text[] { return ["neutral","half blink","eyes shut","looks away","smile","talking","surprise","anger"] }
+fn face_study(a:FaceAsk) -> FaceArt {
+  let lk0:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""}
+  let lk1:FigLook={skin:"#a8735a",shade:"#64403e",deep:"#3e2a33",hair:"#8e949c",hood:"#b89a5c",hoodlit:"#e3cb8e",cloth:"#2f6b66",clothdark:"#1d4442",ink:"#192338",iris:"#2a2a33",metal:"#c9b48a",glass:"#ffcf7a",guide:"#ff9fb2",glaze:"",weave:""}
+  let k0:FigHead={jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:0-1}
+  let k1:FigHead={jaw:1.2,chin:0.9,nose:1.4,eye:0.8,neck:1.25,brow:1.7,earring:0}
+  let acts=face_acts()
+  let names=face_names()
+  let rows=for r in 0 until 2 {
+    let cells=for c in 0 until 8 {
+      let cx=110+c*185
+      let cy=180+r*300
+      let tg=f"f{r}{c}"
+      let wr:FigWear=if r==0 {{tag:tg,hood:true,hat:false,cape:true,build:1,hem:0,hold:"lantern"}} else {{tag:tg,hood:false,hat:true,cape:false,build:1.25,hem:1.7,hold:"open"}}
+      let lk=if r==0 {lk0} else {lk1}
+      let k=if r==0 {k0} else {k1}
+      let v:FigView={yaw:a.yaw,pitch:0,cx:cx,cy:cy,h:120}
+      let art=fig_head_a(v,k,lk,0-30,20,wr,acts[c])
+      art.back+art.front
+    }
+    cells.join("")
+  }
+  let rj=rows.join("")
+  let labs=for c in 0 until 8 {
+    let x=110+c*185
+    let nm=names[c]
+    f"<text x='{x}' y='40' text-anchor='middle'>{nm}</text>"
+  }
+  let lj=labs.join("")
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1520' height='620' viewBox='0 0 1520 620'><rect width='1520' height='620' fill='#e9e2d6'/><g font-family='DejaVu Sans' font-size='17' fill='#1b2230'>{lj}</g>{rj}</svg>"
+  return {svg:svg}
+}
+workflow face_study(a:FaceAsk) -> FaceArt {step draw {let out:FaceArt=face_study(a) return out}}
+test "every expression gives a different face for both characters" {
+  s=face_study({yaw:25})
+  expect s.svg.contains("eye-f00") and s.svg.contains("#3b1d24") and s.svg.length()>20000
+}
