@@ -4,10 +4,12 @@
 // the ground. Her scarf is follow-through: it trails through where her head has just been
 // (ps_pin sampled at past times), so it streams back as she runs, swings on as she stops and
 // settles while she lies still. Authored: the timing of each beat, speeds, colours.
+// grey renders the same animation as the grey (clay) pass: neutral greys, no colour, for judging
+// timing, staging and light first; the style pass is the same frames in the anime look.
 import "std/designs_figure.kos"
 import "std/designs_pose.kos"
 export [MoAsk, MoArt, motion_frame]
-record MoAsk { frame:Number guides:Bool }
+record MoAsk { frame:Number guides:Bool grey:Bool }
 record MoArt { svg:Text }
 fn mo_h() -> Number { return 44 }
 fn mo_ease(a:Number,b:Number,t:Number) -> Number {
@@ -57,7 +59,8 @@ fn motion_frame(a:MoAsk) -> MoArt {
   let t=a.frame/24
   let h=mo_h()
   let gy=610
-  let lk:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""}
+  let lk0:FigLook={skin:"#df9b80",shade:"#8f586a",deep:"#5d3a55",hair:"#172438",hood:"#22405a",hoodlit:"#4f6f83",cloth:"#a16a68",clothdark:"#6e4650",ink:"#192338",iris:"#4c3648",metal:"#e6c3a8",glass:"#ffcf7a",guide:"#4fd1e8",glaze:"",weave:""}
+  let lk=if a.grey {ps_clay()} else {lk0}
   let k:FigHead={jaw:1.04,chin:1.05,nose:1.2,eye:0.95,neck:1,brow:1.3,earring:0-1}
   let wr:FigWear={tag:"m",hood:true,hat:false,cape:false,build:1,hem:0,hold:"lantern"}
   let r=mo_rig(t)
@@ -72,12 +75,17 @@ fn motion_frame(a:MoAsk) -> MoArt {
     let sy=(pj.y+0.1*h*j*j*0.35+fl+0.15*h).min(gy-0.08*h)
     {x:pj.x-0.15*h*j*(1-mo_ease(0.5,1.0,t)),y:sy}
   }
-  let scarf=ps_ribbon(pts,0.16*h,"#c8423a","#192338",0.022*h)
+  let scarf=ps_ribbon(pts,0.16*h,if a.grey {"#a9a9a9"} else {"#c8423a"},lk.ink,0.022*h)
   let gd=if a.guides {art.guides} else {""}
   let dust=if t>3.9 and t<4.7 {f"<g fill='#bfae95' opacity='{((4.7-t)/0.8).to_fixed(2)}'><ellipse cx='{(x+60).to_fixed(1)}' cy='{gy-6}' rx='{(40+(t-3.9)*90).to_fixed(1)}' ry='{(8+(t-3.9)*14).to_fixed(1)}'/></g>"} else {""}
-  let sky="<defs><linearGradient id='mosky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#f4d9b0'/><stop offset='1' stop-color='#e7b98a'/></linearGradient></defs><rect width='1280' height='720' fill='url(#mosky)'/><rect y='610' width='1280' height='110' fill='#8d6a52'/><path d='M0 610H1280' stroke='#5b4334' stroke-width='3'/>"
-  let label=f"<text x='24' y='40' font-family='DejaVu Sans' font-size='20' fill='#5b4334'>{t.to_fixed(2)} s</text>"
-  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720' viewBox='0 0 1280 720'>{sky}{scarf}{art.svg}{dust}{gd}{label}</svg>"
+  let sky0="<defs><linearGradient id='mosky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#f4d9b0'/><stop offset='1' stop-color='#e7b98a'/></linearGradient></defs><rect width='1280' height='720' fill='url(#mosky)'/><rect y='610' width='1280' height='110' fill='#8d6a52'/><path d='M0 610H1280' stroke='#5b4334' stroke-width='3'/>"
+  let grey=ps_grey_filter()
+  let sky=if a.grey {f"<defs>{grey}</defs><rect width='1280' height='720' fill='#d6d6d6'/><rect y='610' width='1280' height='110' fill='#9e9e9e'/><path d='M0 610H1280' stroke='#6e6e6e' stroke-width='3'/>"} else {sky0}
+  let lab=if a.grey {"GREY PASS - "} else {""}
+  let label=f"<text x='24' y='40' font-family='DejaVu Sans' font-size='20' fill='#5b4334'>{lab}{t.to_fixed(2)} s</text>"
+  let open=if a.grey {"<g filter='url(#psgrey)'>"} else {""}
+  let close=if a.grey {"</g>"} else {""}
+  let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='720' viewBox='0 0 1280 720'>{sky}{open}{scarf}{art.svg}{dust}{close}{gd}{label}</svg>"
   return {svg:svg}
 }
 workflow motion_frame(a:MoAsk) -> MoArt {step draw {let out:MoArt=motion_frame(a) return out}}
@@ -87,6 +95,7 @@ test "she runs forward, stops, is thrown back, and the scarf streams behind whil
   x1=mo_x(2.4)
   x2=mo_x(3.4)
   x3=mo_x(4.8)
-  f=motion_frame({frame:44,guides:false})
-  expect x1>x0+300 and x2>x1 and x3<x2 and f.svg.contains("#c8423a") and run.y<610-5*34
+  f=motion_frame({frame:44,guides:false,grey:false})
+  g=motion_frame({frame:44,guides:false,grey:true})
+  expect x1>x0+300 and x2>x1 and x3<x2 and f.svg.contains("#c8423a") and g.svg.contains("psgrey") and not g.svg.contains("#c8423a") and run.y<610-5*34
 }

@@ -6,7 +6,7 @@
 // whole body about the hips (a fall, lying down) and the rig finds the new lowest point. The rig is
 // projected flat (no perspective): a limb swung towards the camera gets shorter on screen.
 import "designs_figure.kos"
-export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ, ps_leg_ik, ps_acos]
+export [PsLimb, PsRig, PsArt, ps_draw, ps_mix, ps_stand, ps_run, ps_sit, ps_strike, ps_fall, ps_crouch, ps_pin, ps_ribbon, PsJ, ps_leg_ik, ps_acos, ps_clay, ps_is_clay, ps_grey_filter]
 record PsLimb { swing:Number spread:Number bend:Number }
 record PsRig { yaw:Number roll:Number lean:Number tilt:Number look:Number arm0:PsLimb arm1:PsLimb leg0:PsLimb leg1:PsLimb hand0:Text hand1:Text seat:Number }
 // svg: the figure; guides: bones and joints; lx, ly: the lowest point (it touches the ground);
@@ -77,12 +77,14 @@ fn ps_draw(r:PsRig,gx:Number,gy:Number,h:Number,k:FigHead,lk:FigLook,wr:FigWear,
   let fr:FigView={yaw:hv.yaw,pitch:hv.pitch,cx:hv.cx+ox,cy:hv.cy+oy,h:hv.h}
   let head=fig_head_a(fr,k,lk,azimuth,elevation,wr,act)
   let eye=fig_p(fr,{x:0,y:0,z:0.4})
-  let boot="#2a2230"
+  let clay=ps_is_clay(lk)
+  let boot=if clay {"#8c8c8c"} else {"#2a2230"}
+  let sole=if clay {"#7a7a7a"} else {"#1a141f"}
   let limbs=for i in 0 until 2 {
     let farside=if near0 {i==1} else {i==0}
     let cl=if farside {lk.clothdark} else {lk.cloth}
     let dk=if farside {lk.deep} else {lk.clothdark}
-    let leg=fig_limb_m(hip[i].x+ox,hip[i].y+oy,knee[i].x+ox,knee[i].y+oy,0.31*h,0.21*h,cl,dk,ink,lit,w,0.3,0.35,0-1)+fig_limb_m(knee[i].x+ox,knee[i].y+oy,ankle[i].x+ox,ankle[i].y+oy,0.2*h,0.13*h,boot,"#1a141f",ink,lit,w,0.6,0.28,1)+fig_limb_m(ankle[i].x+ox,ankle[i].y+oy,toe[i].x+ox,toe[i].y+oy,0.15*h,0.12*h,boot,"#1a141f",ink,lit,w,0,0.5,0)
+    let leg=fig_limb_m(hip[i].x+ox,hip[i].y+oy,knee[i].x+ox,knee[i].y+oy,0.31*h,0.21*h,cl,dk,ink,lit,w,0.3,0.35,0-1)+fig_limb_m(knee[i].x+ox,knee[i].y+oy,ankle[i].x+ox,ankle[i].y+oy,0.2*h,0.13*h,boot,sole,ink,lit,w,0.6,0.28,1)+fig_limb_m(ankle[i].x+ox,ankle[i].y+oy,toe[i].x+ox,toe[i].y+oy,0.15*h,0.12*h,boot,sole,ink,lit,w,0,0.5,0)
     let ux=(wrist[i].x-elbow[i].x)/(1.2*h)
     let uy=(wrist[i].y-elbow[i].y)/(1.2*h)
     let hp=if i==0 {r.hand0} else {r.hand1}
@@ -205,6 +207,13 @@ fn ps_leg_ik(hx:Number,hy:Number,tx:Number,ty:Number,yaw:Number,h:Number) -> PsL
   let al=ps_acos((c/(3.5*h)).min(0.9999))
   return {swing:a+al,spread:0,bend:2*al}
 }
+// The grey (clay) pass: the same rig, scene and animation drawn in neutral greys, like a 3D
+// package's solid view, so layout, timing, staging and light can be judged before any styling.
+// The look is marked with an SVG comment in glaze, which draws nothing.
+fn ps_clay() -> FigLook { return {skin:"#c6c6c6",shade:"#9b9b9b",deep:"#808080",hair:"#adadad",hood:"#a3a3a3",hoodlit:"#bdbdbd",cloth:"#bababa",clothdark:"#929292",ink:"#5f5f5f",iris:"#6f6f6f",metal:"#d2d2d2",glass:"#dedede",guide:"#4fd1e8",glaze:"<!--clay-->",weave:""} }
+fn ps_is_clay(lk:FigLook) -> Bool { return lk.glaze=="<!--clay-->" }
+// A filter that drains any fixed colours (eye whites, mouth, scarf) to grey inside the clay pass.
+fn ps_grey_filter() -> Text { return "<filter id='psgrey' color-interpolation-filters='sRGB'><feColorMatrix type='saturate' values='0'/></filter>" }
 fn pitx_of(neckx:Number,ax:Number,h:Number) -> Number { return neckx+ax*0.35*h }
 test "one rig turns all the way round, and every pose stands on the ground" {
   k:FigHead={jaw:1,chin:1,nose:1,eye:1,neck:1,brow:1,earring:0-1}
