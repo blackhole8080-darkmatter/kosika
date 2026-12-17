@@ -7,12 +7,16 @@
 // comes from the same library as Kiran's (std/software_fight.kos, std/software_anime.kos) and is
 // handed to the rival with sw_as. Kosika checks both figures' feet, both against the set, and that
 // the two never pass through each other. Built in the grey pass first; the comic look styles it.
+// Weight: feet stay planted and step when the hips travel (sw_feet_of), never gliding; Kosika
+// checks that no planted foot slides; the hit snaps the rival's chest back and whips the head
+// a beat later (sw_hit); both breathe while they stand on guard (sw_breathe).
 //
 //   kosika-native run examples/software/duel.kos --json > duel.json
 
 import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_fight.kos"
+import "std/software_ik.kos"
 
 record Shot { scene: SwScene problems: Text[] }
 
@@ -31,6 +35,7 @@ fn duel() -> SwScene {
   // Kiran: on guard, ducks the rival's cut, steps in and cuts back, then settles into a stance
   var kiran = sw_over(sw_over(sw_pose(0, T, sw_guard()), sw_pose(0, 1.2, sw_guard())), sw_pose(1.28, 1.52, duck()))
   kiran = sw_over(sw_swing(kiran, kiran_swing), sw_pose(5.3, T, sw_hero_stance()))
+  kiran = sw_breathe(sw_breathe(kiran, 0, 1.2, 22), 3.4, T, 18)
   let kiran_place = [
     sw_track("root", "pz", [sw_key(0, -1.2), sw_key(kiran_swing, -1.2), sw_key(hit, -0.55), sw_key(3.2, -0.8), sw_key(T, -0.8)]),
     sw_track("head", "brow", [sw_key(0, -0.6), sw_key(T, -0.6)]),
@@ -40,6 +45,7 @@ fn duel() -> SwScene {
   var rival = sw_swing(sw_over(sw_pose(0, T, sw_guard()), sw_pose(0, 0.9, sw_guard())), rival_swing)
   rival = sw_over(rival, [sw_track("root", "pz", [sw_key(0, 1.2), sw_key(rival_swing, 1.2), sw_key(rival_swing + 0.42, 0.75), sw_key(hit, 0.75)])])
   rival = sw_get_up(sw_knockdown(rival, hit, 0, 0.75, -1.2), up)
+  rival = sw_breathe(sw_breathe(sw_hit(rival, hit, 1.1), 0, 0.9, 24), up + 1.3, T, 30)
   let rival_face = [
     sw_track("root", "y", [sw_key(0, 180), sw_key(T, 180)]),
     sw_track("head", "smile", [sw_key(0, 0.35), sw_key(hit, 0.35), sw_key(hit + 0.08, -0.5), sw_key(T, -0.5)]),
@@ -79,7 +85,9 @@ fn duel() -> SwScene {
     {t: 5.3, what: "back on guard; Kiran settles"}
   ]
   let parts = sw_figure().concat(sw_figure_as("rival", 1.18))
-  return sw_scene("The duel", T, parts, tracks, camera, props, beats)
+  let s = sw_scene("The duel", T, parts, tracks, camera, props, beats)
+  // weight on the feet: Kiran's the whole shot; the rival's until the hit and once he is up again
+  return sw_feet_of(sw_feet_of(sw_feet_of(s, "", 0, T, 0.25), "rival", 0, hit, 0.25), "rival", up + 0.45, T, 0.25)
 }
 
 fn shot() -> Shot {
@@ -97,4 +105,9 @@ workflow main() -> Shot {
 test "the duel has no problems" {
   s = duel()
   expect sw_problems(s) == [] and sw_path_problems(s) == []
+}
+
+test "no planted foot slides in the duel" {
+  s = duel()
+  expect sw_slide_problems(s) == []
 }
