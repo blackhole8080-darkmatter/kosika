@@ -98,7 +98,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
     </div>
-    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button><button id="addTree" type="button" title="Grow a tree">+ Tree</button></div>
+    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button><button id="addTree" type="button" title="Grow a tree">+ Tree</button><button id="addHill" type="button" title="Add a hill: a mountain or raised ground, a block with sloping sides">+ Hill</button><button id="addPlainTree" type="button" title="Add a plain tree: a trunk and a round crown, the stand-in for an ordinary tree">+ Plain tree</button></div>
     <div class="partlist" id="setList"></div>
     <div id="setDials"></div>
     <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
@@ -460,8 +460,20 @@ function wedge(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(
   quad(P(-1,0,1),P(1,0,1),P(1,h,-1),P(-1,h,-1),N(0,s[2]/Ls,h/Ls),col,0); quad(P(1,0,-1),P(-1,0,-1),P(-1,h,-1),P(1,h,-1),N(0,0,-1),col,0);
   for(const g of [-1,1]){const nn=N(g,0,0);tri(P(g,0,1),P(g,0,-1),P(g,h,-1),nn,col,0)}
   for(const [a,b2] of [[[-1,0,1],[1,0,1]],[[-1,0,-1],[1,0,-1]],[[-1,h,-1],[1,h,-1]],[[-1,0,1],[-1,0,-1]],[[1,0,1],[1,0,-1]],[[-1,0,-1],[-1,h,-1]],[[1,0,-1],[1,h,-1]],[[-1,0,1],[-1,h,-1]],[[1,0,1],[1,h,-1]]]) seg(P(...a),P(...b2),1.5,al)}
+// a hill: a block whose top is narrower than its base (55% smaller), so its sides slope; a mountain or raised ground
+function hill(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x,z)=>[x*cs+z*sn,-x*sn+z*cs],k=0.45;
+  const P=(i,top,l)=>{const f=top?k:1,r=R(i*s[0]/2*f,l*s[2]/2*f);return [c[0]+r[0],c[1]+(top?s[1]:0),c[2]+r[1]]};
+  const side=(a,b2,c2,d2)=>{const n=V.norm(V.cross(V.sub(b2,a),V.sub(d2,a)));quad(a,b2,c2,d2,n,col,0)};
+  side(P(-1,0,1),P(1,0,1),P(1,1,1),P(-1,1,1));side(P(1,0,-1),P(-1,0,-1),P(-1,1,-1),P(1,1,-1));side(P(1,0,1),P(1,0,-1),P(1,1,-1),P(1,1,1));side(P(-1,0,-1),P(-1,0,1),P(-1,1,1),P(-1,1,-1));
+  quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,0);
+  for(const [i,l] of [[-1,1],[1,1],[1,-1],[-1,-1]]){seg(P(i,0,l),P(i,1,l),1.5,al)}
+  for(const top of [0,1]) for(const [a,b2] of [[[-1,1],[1,1]],[[1,1],[1,-1]],[[1,-1],[-1,-1]],[[-1,-1],[-1,1]]]) seg(P(a[0],top,a[1]),P(b2[0],top,b2[1]),1.5,al)}
+// a plain tree: a trunk and one round crown, the stand-in for an ordinary tree; the wind sways the crown
+function plainTree(a,base,sway,t,col,al,gloss){const h=a[2],r=a[3],top=V.add(base,[sway*Math.sin(t*3.1+a[0]),h-r*0.6,sway*0.4*Math.cos(t*2.3+a[1])]);
+  tube(base,V.lerp(base,top,0.85),Math.max(0.05,h*0.03),Math.max(0.03,h*0.018),col,al);const q=Math.round(r*100)/100;
+  ballMesh['crown'+q]=ballMesh['crown'+q]||ellipsoid([q,q*0.9,q],10,16);body(ballMesh['crown'+q],{r:rotXYZ(0,0,0),t:top},[0,0,0],col,1.4,gloss,()=>[0,0,0])}
 let showPath=false;
-const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree'], setPiece=p=>SETKINDS.includes(p.kind);
+const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree','hill','plaintree'], setPiece=p=>SETKINDS.includes(p.kind);
 // a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
 function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
   for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,n0=V.add(V.mul(u,Math.cos(a0)),V.mul(w,Math.sin(a0))),n1=V.add(V.mul(u,Math.cos(a1)),V.mul(w,Math.sin(a1)));
@@ -483,7 +495,7 @@ function growTree(x,z,h,spread,seed){const hash=n=>{const v=Math.sin(n*12.9898)*
 // where a set piece's tracks put it at time t (set1 is the first set piece), as std/software.kos sw_set_moved works it out;
 // a ball rolls toward its own +z, so its turn sets which way it rolls
 function placed(pr,k,t){const id='set'+k,a=pr.at.slice(),tu=tv(id,'turn',t,0),sw=tv(id,'swing',t,0);a[0]+=tv(id,'x',t,0);a[1]+=tv(id,'z',t,0);
-  const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
+  const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp'||pr.kind==='hill')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
   if(sw&&pr.kind==='block'){const w=a[2]/2,ex=a[0]-w*Math.cos(a[5]*D),ez=a[1]+w*Math.sin(a[5]*D),t2=a[5]+sw;a[0]=ex+w*Math.cos(t2*D);a[1]=ez-w*Math.sin(t2*D);a[5]=t2}
   return {a,lift:tv(id,'lift',t,0),roll:tv(id,'roll',t,0),turn:tu,sway:tv(id,'sway',t,0)}}
 function body(mesh,m,cen,col,w,guides,jit,acc=0){
@@ -680,6 +692,8 @@ function drawFrame(t){
       else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),y+h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
       else if(pr.kind==='ramp') wedge([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
       else if(pr.kind==='tree') treeDraw(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
+      else if(pr.kind==='hill') hill([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='plaintree') plainTree(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
       else if(pr.kind==='ball'){const r=a[2];ballMesh[r]=ballMesh[r]||ellipsoid([r,r,r],12,20);body(ballMesh[r],{r:rotXYZ(m.roll,m.turn,0),t:[a[0],y+r,a[1]]},[0,0,0],col,1.6,clay?0.5:0.8,()=>[0,0,0])}
       else pillar(a[0],a[1],a[2],a[3],col,al,y)}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
@@ -878,10 +892,10 @@ function drawDials(){
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 // ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.
-const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn'],tree:['Left-right','Forward']};
+const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn'],tree:['Left-right','Forward'],hill:['Left-right','Forward','Width','Height','Depth','Turn'],plaintree:['Left-right','Forward','Height','Radius']};
 // how a set piece moves over time: keyed at the playhead like a part of the figure
 const MOVES={x:['Slide left-right',-8,8,0.05,'m'],z:['Slide forward',-8,8,0.05,'m'],lift:['Lift',0,6,0.05,'m'],turn:['Turn',-360,360,1,'°'],swing:['Swing (door)',-180,180,1,'°'],roll:['Roll',-2880,2880,5,'°'],sway:['Sway (wind)',0,1,0.01,'m']};
-const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[]),...(kind==='tree'?['sway']:[])];
+const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[]),...(kind==='tree'||kind==='plaintree'?['sway']:[])];
 const setIdOf=i=>'set'+(scene.props.filter(isSet).indexOf(scene.props[i])+1);
 const SETR={'Left-right':[-12,12,0.05],'Forward':[-12,12,0.05],'Width':[0.1,12,0.05],'Height':[0.05,12,0.05],'Depth':[0.1,12,0.05],'Turn':[-180,180,1],'Steps':[1,30,1],'Rise':[0.05,0.6,0.01],'Run':[0.1,1.2,0.01],'Radius':[0.05,2,0.01]};
 let setSel=-1;
@@ -907,9 +921,9 @@ function drawSet(){
   const clr=document.createElement('button');clr.type='button';clr.textContent='Clear its moves';clr.onclick=()=>{remember();scene.tracks=scene.tracks.filter(tr=>tr.part!==id);reload();status('Cleared the moves of '+id+'.')};box.append(clr);
   const del=document.createElement('button');del.type='button';del.textContent='Remove '+pr.kind;del.onclick=()=>{remember();scene.props.splice(setSel,1);setSel=-1;drawSet();show()};box.append(del)}
 function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
-  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:kind==='tree'?growTree(-2.4,-2.2,4.2,3.2,Math.floor(Math.random()*90)+1):[-1.8,-1.4,0.22,2.8];
+  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:kind==='tree'?growTree(-2.4,-2.2,4.2,3.2,Math.floor(Math.random()*90)+1):kind==='hill'?[2.6,-5,6,2.6,4.5,0]:kind==='plaintree'?[-2.6,-2.6,3.4,0.9]:[-1.8,-1.4,0.22,2.8];
   scene.props=scene.props||[];scene.props.push({kind,at,size:1,t0:0,t1:end});setSel=scene.props.length-1;drawSet();show();status('Added a '+kind+'. Move it with its dials, then Save.')}
-$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');
+$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');$('addHill').onclick=()=>addSet('hill');$('addPlainTree').onclick=()=>addSet('plaintree');
 function refresh(){drawParts();drawDials();drawSet();paint()}
 
 // ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
