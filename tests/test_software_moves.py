@@ -33,7 +33,8 @@ fn poses() -> Named[] {
     {name: "landing", joints: sw_hero_landing()}, {name: "stance", joints: sw_hero_stance()},
     {name: "guard", joints: sw_guard()}, {name: "windup", joints: sw_windup()}, {name: "strike", joints: sw_strike()}, {name: "follow", joints: sw_follow_through()},
     {name: "knocked", joints: sw_knocked()}, {name: "airborne", joints: sw_airborne()}, {name: "back_land", joints: sw_on_back(0.16, -88)},
-    {name: "back_bounce", joints: sw_on_back(0.24, -80)}, {name: "on_back", joints: sw_on_back(0.15, -90)}, {name: "sitting", joints: sw_sitting()}, {name: "squat", joints: sw_squat()}]
+    {name: "back_bounce", joints: sw_on_back(0.24, -80)}, {name: "on_back", joints: sw_on_back(0.15, -90)}, {name: "sitting", joints: sw_sitting()}, {name: "squat", joints: sw_squat()},
+    {name: "parry", joints: sw_parry()}, {name: "low_draw", joints: sw_low_draw()}, {name: "leap_strike", joints: sw_leap_strike()}, {name: "kneel", joints: sw_kneel()}, {name: "sky_raise", joints: sw_sky_raise()}]
 }
 
 fn moves() -> Move[] {

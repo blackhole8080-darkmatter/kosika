@@ -8,11 +8,16 @@
 // than sliding between them, so the feet never pass through the floor. sw_throw moves a set piece
 // (a ball, say) with gravity, bouncing on the floor and losing speed as it does, and spins it as it
 // rolls. Every pose keeps the feet on or above the floor.
+//
+// Fight moves and poster poses: a parry (the blade held across, above the head, both hands),
+// sw_parry_at to snap into it and back; a low drawn crouch before a lunge; a leaping strike; a
+// kneel with the sword planted; the sword raised to the sky. Each is a key pose for a still or a
+// poster, and a beat in a fight; every grounded one stands on the floor, not above it.
 
 import "std/software.kos"
 import "std/software_anime.kos"
 
-export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw]
+export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise]
 
 fn sw_guard() -> SwJoint[] {
   return [sw_j("root", "py", 0.9), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -4), sw_j("head", "y", 0),
@@ -44,6 +49,42 @@ fn sw_swing(tracks: SwTrack[], t0: Number) -> SwTrack[] {
     sw_pose(t0 + 0.4, t0 + 0.42, sw_strike())),
     sw_pose(t0 + 0.5, t0 + 0.72, sw_follow_through())),
     sw_pose(t0 + 1.0, t0 + 1.02, sw_guard()))
+}
+
+// Parrying: the blade held across above the head in both hands, knees bent to take the blow.
+fn sw_parry() -> SwJoint[] {
+  return [sw_j("root", "py", 0.883), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", -10), sw_j("head", "x", -12), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -25), sw_j("fore_r", "x", -70), sw_j("arm_l", "x", -145), sw_j("arm_l", "z", 25), sw_j("fore_l", "x", -75),
+    sw_j("thigh_l", "x", -30), sw_j("shin_l", "x", 40), sw_j("thigh_r", "x", 15), sw_j("shin_r", "x", 15)]
+}
+// Snapping into a parry at t0 (on twos), holding it while the blow lands, and back to guard.
+fn sw_parry_at(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(tracks, sw_pose(t0, t0 + 0.02, sw_guard())), sw_pose(t0 + 0.08, t0 + 0.42, sw_parry())), sw_pose(t0 + 0.62, t0 + 0.64, sw_guard()))
+}
+// The crouch before a lunge: low, the front knee deep, the blade drawn back low, eyes up.
+fn sw_low_draw() -> SwJoint[] {
+  return [sw_j("root", "py", 0.627), sw_j("root", "x", 0), sw_j("chest", "x", 35), sw_j("chest", "y", 20), sw_j("head", "x", -28), sw_j("head", "y", -15),
+    sw_j("arm_r", "x", 45), sw_j("arm_r", "z", -20), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 10), sw_j("fore_l", "x", -40),
+    sw_j("thigh_l", "x", -70), sw_j("shin_l", "x", 90), sw_j("thigh_r", "x", 40), sw_j("shin_r", "x", 20)]
+}
+// At the top of a leap, the blade brought down over the head, the legs tucked under.
+fn sw_leap_strike() -> SwJoint[] {
+  return [sw_j("root", "py", 1.6), sw_j("root", "x", 10), sw_j("chest", "x", 20), sw_j("chest", "y", 0), sw_j("head", "x", -20), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -168), sw_j("arm_r", "z", -10), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", -165), sw_j("arm_l", "z", 15), sw_j("fore_l", "x", -50),
+    sw_j("thigh_l", "x", -95), sw_j("shin_l", "x", 120), sw_j("thigh_r", "x", -40), sw_j("shin_r", "x", 110)]
+}
+// Kneeling on the back knee, the front foot planted, the sword point down beside the knee.
+fn sw_kneel() -> SwJoint[] {
+  return [sw_j("root", "py", 0.5), sw_j("root", "x", 0), sw_j("chest", "x", 12), sw_j("chest", "y", 0), sw_j("head", "x", 10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -30), sw_j("arm_l", "x", -35), sw_j("arm_l", "z", 10), sw_j("fore_l", "x", -70),
+    sw_j("thigh_l", "x", -90), sw_j("shin_l", "x", 90), sw_j("thigh_r", "x", 0), sw_j("shin_r", "x", 90)]
+}
+// The sword held high overhead in a straight arm, the body arched back, the free hand out, feet
+// apart. (The hand has no wrist yet, so the blade lies level above the head rather than pointing up.)
+fn sw_sky_raise() -> SwJoint[] {
+  return [sw_j("root", "py", 0.915), sw_j("root", "x", 0), sw_j("chest", "x", -10), sw_j("chest", "y", -15), sw_j("head", "x", -24), sw_j("head", "y", 10),
+    sw_j("arm_r", "x", -168), sw_j("arm_r", "z", -8), sw_j("fore_r", "x", 0), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -20), sw_j("shin_l", "x", 10), sw_j("thigh_r", "x", 15), sw_j("shin_r", "x", 5)]
 }
 
 fn sw_knocked() -> SwJoint[] {
@@ -143,6 +184,12 @@ test "every action pose keeps the feet on or above the floor" {
   poses = [sw_guard(), sw_windup(), sw_strike(), sw_follow_through(), sw_knocked(), sw_airborne(), sw_on_back(0.16, -88), sw_sitting(), sw_squat()]
   low = for p in poses where sw_pose_low(p) < 0 - 0.02 { p }
   expect low.is_empty()
+}
+
+test "the fight and poster poses stand on the floor, not in it or above it, and the leap is in the air" {
+  grounded = [sw_parry(), sw_low_draw(), sw_kneel(), sw_sky_raise()]
+  off = for p in grounded where sw_pose_low(p) < 0 - 0.02 or sw_pose_low(p) > 0.04 { p }
+  expect off.is_empty() and sw_pose_low(sw_leap_strike()) > 0.4
 }
 
 test "a thrown ball falls, bounces lower and comes to rest" {
