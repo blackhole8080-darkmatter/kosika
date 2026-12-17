@@ -61,6 +61,9 @@ fn duel() -> SwScene {
     {kind: "moon", at: [-9, 17, -34], size: 2.6, t0: 0, t1: T},
     {kind: "sword", at: [0, 0, 0], size: 0.95, t0: 0, t1: T},
     {kind: "sword", at: [1, 0, 0], size: 1.05, t0: 0, t1: T},
+    // who they are, in words: each figure is sculpted from its description (at[0]: 0 Kiran, 1 the rival)
+    {kind: "kit: anime, lean young, spiky hair, clean-shaven, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, stubble, no moustache, heavy brow, armbands", at: [1, 0, 0], size: 1, t0: 0, t1: T},
     {kind: "impact", at: [0, 0, 0], size: 1, t0: hit, t1: hit + 0.08},
     sw_tree(-5.2, -4.2, 4.2, 3.0, 7, 0, T),
     sw_pillar(-3.0, -3.2, 0.3, 2.2, 0, T),
