@@ -62,7 +62,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="newShot" type="button">New shot</button>
     <input id="shotName" type="text" placeholder="name to save as" aria-label="Name to save as" size="16">
     <button id="save" class="primary" type="button">Save as Kosika</button>
-    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option></select></label>
+    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="xray">X-ray (layout)</option><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option></select></label>
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
@@ -75,6 +75,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
+    <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
     <button id="greyBtn" type="button" title="Switch this shot between the grey (clay) pass and its styled look; the animation stays the same">Grey pass</button>
     <button id="record" type="button">Record video</button>
   </div>
@@ -207,6 +208,16 @@ const LOOKS={
     // a second figure, a shade darker, so two greys read apart
     rival:{root:hex('#97999e'),thigh_l:hex('#97999e'),thigh_r:hex('#97999e'),shin_l:hex('#97999e'),shin_r:hex('#97999e'),foot_l:hex('#97999e'),foot_r:hex('#97999e'),
       chest:hex('#97999e'),arm_l:hex('#97999e'),arm_r:hex('#97999e'),fore_l:hex('#97999e'),fore_r:hex('#97999e'),head:hex('#a3a5a9'),hair:hex('#5f6167')}},
+  // the X-ray (layout) view, like a 3D package's x-ray: every body and set piece see-through, the
+  // skeleton's bones and joints drawn inside the figures and shown through everything, set pieces by
+  // their edges. No characters, no colour: this is where scenes, poses and motion are blocked out; the
+  // characters (kits) and the look go on afterwards, on the same skeletons.
+  xray:{board:hex('#1a1e26'),ink:hex('#6fc8ff'),accent:hex('#ffae42'),paper:hex('#ffe2b0'),light:hex('#d6e4f0'),dark:hex('#0d1016'),width:1.1,guides:0,offset:0,
+    sky:[hex('#14171e'),hex('#262c38'),hex('#262c38')],floor:hex('#3b4352'),set:hex('#7d8aa0'),town:hex('#2c3340'),window:hex('#2c3340'),moon:hex('#9aa6b8'),scarf:hex('#8fb3d0'),
+    parts:{root:hex('#8fb3d0'),thigh_l:hex('#8fb3d0'),thigh_r:hex('#8fb3d0'),shin_l:hex('#8fb3d0'),shin_r:hex('#8fb3d0'),foot_l:hex('#8fb3d0'),foot_r:hex('#8fb3d0'),
+      chest:hex('#8fb3d0'),arm_l:hex('#8fb3d0'),arm_r:hex('#8fb3d0'),fore_l:hex('#8fb3d0'),fore_r:hex('#8fb3d0'),head:hex('#9cc0dc'),hair:hex('#8fb3d0')},
+    rival:{root:hex('#c99a8f'),thigh_l:hex('#c99a8f'),thigh_r:hex('#c99a8f'),shin_l:hex('#c99a8f'),shin_r:hex('#c99a8f'),foot_l:hex('#c99a8f'),foot_r:hex('#c99a8f'),
+      chest:hex('#c99a8f'),arm_l:hex('#c99a8f'),arm_r:hex('#c99a8f'),fore_l:hex('#c99a8f'),fore_r:hex('#c99a8f'),head:hex('#d4a89d'),hair:hex('#c99a8f')}},
   painted:{board:hex('#0b0a12'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0,offset:0},
   comic:{board:hex('#140f2e'),ink:hex('#140d1f'),accent:hex('#ffc83d'),paper:hex('#fff1d0'),light:hex('#fff1d0'),dark:hex('#140d1f'),width:3.2,guides:0,offset:2.2,
     sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),set:hex('#6a5d9e'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
@@ -243,14 +254,14 @@ void main(){
 // so lines behind them are hidden. Comic: toon bands, halftone, hatching.
 const SOLID_FS=`#version 300 es
 precision highp float; in vec3 vN; in vec3 vC; in vec3 vW; in float vK;
-uniform vec3 board; uniform float comic; uniform float clay; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec4 shadows[32]; uniform int nSh; uniform vec3 win; out vec4 o;
+uniform vec3 board; uniform float comic; uniform float clay; uniform float see; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec4 shadows[32]; uniform int nSh; uniform vec3 win; out vec4 o;
 // the contact shadow under the first figure, and under every other (a crowd has many)
 float shd(vec2 p){float s=length((p-shadow.xz)/vec2(.42,.6)*shadow.w);for(int i=0;i<32;i++){if(i>=nSh)break;vec4 q=shadows[i];s=min(s,length((p-q.xz)/vec2(.42,.6)*q.w));}return s;}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float dots(float k,float sc,float ang){ // 1 inside a halftone dot of coverage k
   vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*gl_FragCoord.xy/(cell*sc); vec2 c=fract(g)-.5; float r=.62*sqrt(clamp(k,0.,1.)); float d=length(c); float aa=fwidth(d);
   return 1.-smoothstep(r-aa,r+aa,d);}
-void main(){
+void main0(){
   if(impact>.5){o=vec4(dark,1.);return;}
   if(comic<.5){o=vec4(board,1.);return;}
   vec3 n=normalize(vN); vec3 base=vC; vec3 shade=base*vec3(.38,.36,.62)+vec3(.02,.0,.06); vec3 deep=mix(shade,dark,.55);
@@ -286,7 +297,9 @@ void main(){
   // a cool rim of moonlight on the edge that faces away from the key light
   if(vK<1.5){float rim=1.-max(dot(n,normalize(eye-vW)),0.); if(rim>.72&&dot(n,L)<.1) c=mix(c,vec3(.62,.7,1.),.55);}
   o=vec4(c,1.);
-}`;
+}
+// the X-ray view: every solid at the same low opacity, so what is behind shows through
+void main(){main0(); if(see>0.) o.a=see;}`;
 const solid=program(`#version 300 es
 in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,SOLID_FS);
@@ -357,7 +370,8 @@ function sculptFor(pre,words,parts){
   return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
 }
 // the figures a shot sculpts: [{pre, words}], from its kit props
-function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||scene.look==='comic'))return []; // the chalkboard keeps its line figures; the painted look sculpts its own
+function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||scene.look==='comic'))return []; // the X-ray view shows the stickman, never the character
+  // the chalkboard keeps its line figures; the painted look sculpts its own
   const roots=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
   const kits=props.filter(p=>p.kind.startsWith('kit:')),words=p=>p.kind.slice(4).trim(),idx=p=>Math.round((p.at||[0])[0]||0);
   const named=kits.filter(p=>idx(p)>=0).map(p=>({pre:roots[idx(p)],words:words(p)})).filter(f=>f.pre!==undefined);
@@ -520,7 +534,7 @@ function drawPainted(t,tp,P,cam,props,W,H){
 }
 function drawFrame(t){
   const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
-  const clay=scene.look==='clay', comic=scene.look==='comic'||clay, L=look; // the grey pass fills shapes like comic, in greys
+  const xray=scene.look==='xray', clay=scene.look==='clay'||xray, comic=scene.look==='comic'||clay, L=look; // the grey pass fills shapes like comic, in greys
   // the editor can look through its own free camera instead of the shot's
   let cam=window.__camOverride?window.__camOverride(t):cameraAt(scene.camera,t);
   const props=scene.props||[];
@@ -549,9 +563,17 @@ function drawFrame(t){
     const dot=p.name.indexOf('.'),pal=dot>=0&&L.rival?L.rival:L.parts,base=p.name.slice(dot+1);
     body(meshes[p.name],P[p.name],p.centre,comic?(pal[base]||L.parts.chest):L.board,L.width,L.guides,jit,window.__selected===p.name?1:0);
   }
+  // the X-ray view: the skeleton inside every figure, each bone from its joint to the next, and a
+  // ring at every joint, shown through bodies and set pieces alike
+  if(xray){const fw=V.norm(V.sub(cam.look,cam.eye)),ri=V.norm(V.cross(fw,[0,1,0])),upv=V.cross(ri,fw),kids={};
+    for(const p of scene.parts) if(p.parent) kids[p.parent]=(kids[p.parent]||0)+1;
+    for(const p of scene.parts){const j=ap(P[p.name],[0,0,0]);
+      if(p.parent) seg(ap(P[p.parent],[0,0,0]),j,3.2,0.95,1);
+      if(!kids[p.name]) seg(j,ap(P[p.name],V.mul(p.centre,2)),3.2,0.95,1);
+      circle(j,ri,upv,p.parent?0.022:0.04,10,2,1,2)}}
   const head=scene.parts.find(p=>p.name==='head');
-  if(head&&hair&&comic&&!isSculpted('head')) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
-  for(const [hn,hm] of Object.entries(hairs)){const h=scene.parts.find(q=>q.name===hn);if(h&&comic&&!isSculpted(hn))body(hm,P[hn],V.add(h.centre,[0,0.012,-0.012]),(L.rival||L.parts).hair,L.width,0,()=>[0,0,0])}
+  if(head&&hair&&comic&&!xray&&!isSculpted('head')) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
+  for(const [hn,hm] of Object.entries(hairs)){const h=scene.parts.find(q=>q.name===hn);if(h&&comic&&!xray&&!isSculpted(hn))body(hm,P[hn],V.add(h.centre,[0,0.012,-0.012]),(L.rival||L.parts).hair,L.width,0,()=>[0,0,0])}
   // the face, drawn on the front of the head from four tracks: blink, smile, brow, open
   for(const head of scene.parts.filter(q=>q.name==='head'||q.name.endsWith('.head'))){const hn=head.name,m=P[hn],c=head.centre,R=head.radii;
     const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),op=tv(hn,'open',tp,0);
@@ -687,7 +709,9 @@ function drawFrame(t){
   gl.uniformMatrix4fv(U(solid,'vp'),false,vp); gl.uniform3fv(U(solid,'board'),L.board); gl.uniform1f(U(solid,'comic'),comic?1:0); gl.uniform1f(U(solid,'clay'),clay?1:0); gl.uniform1f(U(solid,'impact'),impact?1:0);
   gl.uniform3fv(U(solid,'dark'),L.dark); gl.uniform3fv(U(solid,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(solid,'eye'),cam.eye); gl.uniform1f(U(solid,'cell'),cell);
   gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform4fv(U(solid,'shadows'),shadowsAt);gl.uniform1i(U(solid,'nSh'),nSh); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
+  gl.uniform1f(U(solid,'see'),xray?0.24:0); if(xray){gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/10); gl.disable(gl.POLYGON_OFFSET_FILL);
+  if(xray){gl.depthMask(true);gl.disable(gl.BLEND)}
   if(sculptedNow.length){gl.useProgram(skinned);
     gl.uniformMatrix4fv(U(skinned,'vp'),false,vp); gl.uniform3fv(U(skinned,'board'),L.board); gl.uniform1f(U(skinned,'comic'),comic?1:0); gl.uniform1f(U(skinned,'clay'),clay?1:0); gl.uniform1f(U(skinned,'impact'),impact?1:0);
     gl.uniform3fv(U(skinned,'dark'),L.dark); gl.uniform3fv(U(skinned,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(skinned,'eye'),cam.eye); gl.uniform1f(U(skinned,'cell'),cell);
@@ -710,7 +734,9 @@ function drawFrame(t){
     gl.uniform3fv(U(line,'tintC'),hex('#ff2d7a'));gl.uniform2f(U(line,'shift'),o,-o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
     gl.uniform3fv(U(line,'tintC'),hex('#1fd6ff'));gl.uniform2f(U(line,'shift'),-o,o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9)}
   gl.uniform1f(U(line,'tint'),0); gl.uniform2f(U(line,'shift'),0,0);
+  if(xray) gl.disable(gl.DEPTH_TEST); // the X-ray view: edges and bones show through everything
   gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
+  if(xray) gl.enable(gl.DEPTH_TEST);
   if(flat.length){gl.disable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),1);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.uniform1f(U(line,'screen'),0);gl.enable(gl.DEPTH_TEST)}
   gl.depthMask(true); gl.disable(gl.BLEND);
   // the beat that is happening now
@@ -742,6 +768,13 @@ document.getElementById('record').onclick=async()=>{
 
 // Grey pass and style pass from one animation: the button flips the look and keeps the time.
 document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';const ed=!!window.__editing;document.getElementById('reach').hidden=!(showPath&&ed);document.getElementById('faceWrap').hidden=!(showPath&&ed);if(scene)show()};
+// X-ray: the stickman layout view; pressing again goes back to the look the shot had
+document.getElementById('xrayBtn').onclick=()=>{if(!scene)return;
+  if(scene.look==='xray'){scene.look=scene.beforeXray&&scene.beforeXray!=='xray'?scene.beforeXray:'clay'}else{scene.beforeXray=scene.look;scene.look='xray'}
+  const keep=t;load(scene);t=keep;show();
+  const pick=document.getElementById('lookPick');if(pick)pick.value=scene.look;
+  document.getElementById('xrayBtn').textContent=scene.look==='xray'?'Characters':'X-ray';
+  document.getElementById('greyBtn').textContent=scene.look==='clay'?'Style pass':'Grey pass'};
 document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
   if(scene.look==='clay'){scene.look=scene.styled&&scene.styled!=='clay'?scene.styled:'comic'}else{scene.styled=scene.look;scene.look='clay'}
   const keep=t;load(scene);t=keep;show();
@@ -1004,7 +1037,7 @@ window.addEventListener('keydown',e=>{
 $('lookPick').onchange=()=>{remember();scene.look=$('lookPick').value;reload()};
 $('secs').onchange=()=>{const s=+$('secs').value;if(!(s>=1&&s<=120))return;remember();scene.seconds=s;for(const p of scene.props||[])if(p.kind!=='spark'&&p.kind!=='impact'&&p.kind!=='speed'&&p.t1>=s-1e-6)p.t1=s;reload()};
 function adopt(made,name){window.__problems=made.problems||[];accept({scene:made.scene,problems:made.problems});shotName=name;$('shotName').value=made.example?name+'_mine':name;
-  $('lookPick').value=['clay','comic','painted'].includes(scene.look)?scene.look:'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
+  $('lookPick').value=['xray','clay','comic','painted'].includes(scene.look)?scene.look:'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
 async function list(pick){const got=await api('/api/software/shots');$('shotPick').replaceChildren(...got.shots.map(s=>{const o=document.createElement('option');o.value=s.name;o.textContent=(s.example?'Example: ':'')+s.title;return o}));if(pick)$('shotPick').value=pick;return got}
 async function open(name){status('Kosika is building '+name+'...');try{const made=await api('/api/software/shot?name='+encodeURIComponent(name));adopt(made,made.name);status(made.problems.length?'Kosika found: '+made.problems.join('; '):'Opened. Kosika found no problems.',made.problems.length?'bad':'ok')}catch(err){status(err.message,'bad')}}
 $('shotPick').onchange=()=>open($('shotPick').value);
