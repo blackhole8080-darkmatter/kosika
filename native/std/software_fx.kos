@@ -1,0 +1,80 @@
+// Kosika Software: effects for a scene - dust, debris, fire and water - declared here as props
+// and drawn by the viewport in every look (see-through in the X-ray view).
+//
+//   sw_dust      a puff of dust at (x, z) at time t: puffs grow, spread and settle in about a second
+//   sw_debris    `count` chunks thrown out from (x, z) at t, falling with gravity and coming to rest;
+//                where each goes comes from the seed, so the same debris every time
+//   sw_fire      a fire `h` high at (x, z): flames flicker on twos, embers rise
+//   sw_water     a stretch of water w by d centred on (x, z), with ripples drifting across it
+//
+// Dust can also be worked out rather than placed: sw_landings finds every moment a figure's foot
+// comes down onto the floor from the air (and how fast), and sw_dust_on_landings puts a puff there,
+// bigger for a harder landing. Move the jump and the dust moves with it.
+
+import "std/software.kos"
+import "std/software_ik.kos"
+
+export [sw_dust, sw_debris, sw_fire, sw_water, SwLanding, sw_landings, sw_dust_on_landings]
+
+fn sw_dust(x: Number, z: Number, t: Number, size: Number) -> SwProp {
+  return {kind: "dust", at: [x, z, size], size: size, t0: t, t1: t + 1.2}
+}
+fn sw_debris(x: Number, z: Number, t: Number, count: Number, seed: Number) -> SwProp {
+  return {kind: "debris", at: [x, z, count, seed], size: 1, t0: t, t1: t + 30}
+}
+fn sw_fire(x: Number, z: Number, h: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "fire", at: [x, z, h], size: h, t0: t0, t1: t1}
+}
+fn sw_water(x: Number, z: Number, w: Number, d: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "water", at: [x, z, w, d], size: 1, t0: t0, t1: t1}
+}
+
+// A foot coming down: when, where over the floor, and how fast it was falling (metres a second).
+record SwLanding { t: Number x: Number z: Number speed: Number }
+
+// Every landing of one figure's feet, read `per_second` times a second: a foot more than 8 cm up
+// at one reading and under 3 cm at the next has come down.
+fn sw_landings(scene: SwScene, who: Text, per_second: Number) -> SwLanding[] {
+  let s = sw_just(scene, who)
+  let n = (scene.seconds * per_second).floor()
+  var out: SwLanding[] = []
+  var was = [sw_foot_height_of(s, who, "l", 0), sw_foot_height_of(s, who, "r", 0)]
+  for i in 1 until n + 1 {
+    let t = i / per_second
+    let now = [sw_foot_height_of(s, who, "l", t), sw_foot_height_of(s, who, "r", t)]
+    let sides = ["l", "r"]
+    for k in 0 until 2 {
+      if was[k] > 0.08 and now[k] < 0.03 {
+        let at = sw_foot_xz_of(s, who, sides[k], t)
+        out = out.append({t: t, x: at[0], z: at[1], speed: (was[k] - now[k]) * per_second})
+      }
+    }
+    was = now
+  }
+  return out
+}
+
+// The scene with a puff of dust at every landing of that figure's feet; a harder landing makes a
+// bigger puff. Two feet landing together make one puff between them.
+fn sw_dust_on_landings(scene: SwScene, who: Text) -> SwScene {
+  let lands = sw_landings(scene, who, 12)
+  var puffs: SwProp[] = []
+  var last = 0 - 1
+  for l in lands where l.t - last > 0.1 {
+    puffs = puffs.append(sw_dust(l.x, l.z, l.t, (0.5 + l.speed * 0.25).min(1.8)))
+    last = l.t
+  }
+  return {..scene, props: scene.props.concat(puffs)}
+}
+
+// ---------------------------------------------------------------- tests
+
+test "a jump lands once, and the dust goes where and when the feet come down" {
+  up = [sw_track("root", "py", [sw_key(0, 0.95), sw_key(0.5, 1.6), sw_key(1.0, 0.95), sw_key(2, 0.95)]), sw_track("root", "pz", [sw_key(0, 0), sw_key(1.0, 1.5), sw_key(2, 1.5)])]
+  s = sw_scene("t", 2, sw_figure(), up, [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)], [], [])
+  lands = sw_landings(s, "", 12)
+  expect lands.length() == 2 and (lands[0].t - 1.0).abs() < 0.1 and (lands[0].z - 1.5).abs() < 0.2 and lands[0].speed > 1
+  dusty = sw_dust_on_landings(s, "")
+  expect dusty.props.length() == 1 and dusty.props[0].kind == "dust" and sw_problems(dusty) == []
+  expect sw_problems(sw_scene("t", 2, sw_figure(), up, [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)], [sw_fire(2, -2, 1, 0, 2), sw_water(0, -4, 6, 2, 0, 2), sw_debris(0, 0, 1, 8, 3)], [])) == []
+}

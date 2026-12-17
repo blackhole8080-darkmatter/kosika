@@ -696,6 +696,26 @@ function drawFrame(t){
       else if(pr.kind==='plaintree') plainTree(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
       else if(pr.kind==='ball'){const r=a[2];ballMesh[r]=ballMesh[r]||ellipsoid([r,r,r],12,20);body(ballMesh[r],{r:rotXYZ(m.roll,m.turn,0),t:[a[0],y+r,a[1]]},[0,0,0],col,1.6,clay?0.5:0.8,()=>[0,0,0])}
       else pillar(a[0],a[1],a[2],a[3],col,al,y)}
+    // effects, declared in Kosika (std/software_fx.kos), drawn here: dust that puffs up and settles,
+    // debris thrown out with gravity, fire that flickers on twos, water with drifting ripples
+    if(pr.kind==='dust'){const a=pr.at,k=Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)),sz=a[2]||1,col=L.dust||L.light||L.paper;
+      for(let i=0;i<16;i++){const ang=hash(i*7.1+a[0])*2*Math.PI,r=sz*(0.25+0.75*(1-Math.pow(1-k,3)))*(0.55+0.45*hash(i+3.3));
+        const rr=Math.round(sz*0.09*(0.6+0.5*hash(i+9.9))*Math.sin(Math.PI*Math.min(1,k*1.15))*50)/50;if(rr<0.02)continue;
+        const c=[a[0]+Math.cos(ang)*r,rr*0.7+k*0.25*sz*hash(i+5.5),a[1]+Math.sin(ang)*r];ballMesh['puff'+rr]=ballMesh['puff'+rr]||ellipsoid([rr,rr*0.8,rr],8,12);
+        body(ballMesh['puff'+rr],{r:rotXYZ(0,0,0),t:c},[0,0,0],col,1.2,0,()=>[0,0,0])}}
+    if(pr.kind==='debris'){const a=pr.at,u=t-pr.t0,n=Math.round(a[2]||8),seed=a[3]||1,col=L.set||L.town;
+      for(let i=0;i<n;i++){const h1=hash(seed*13+i*3.1),h2=hash(seed*7+i*5.7),h3=hash(seed+i*9.3),ang=h1*2*Math.PI,sp=0.8+1.8*h2,vy=1.2+2*h3,s=0.05+0.1*hash(i+seed*2);
+        const land=2*vy/9.8,tt=Math.min(u,land),x=a[0]+Math.cos(ang)*sp*tt,z=a[1]+Math.sin(ang)*sp*tt,y=Math.max(0,vy*tt-4.9*tt*tt);
+        obox([x,y+s/2,z],[s,s*0.8,s*1.2],(u<land?u:land)*400*h2,col,0.9)}}
+    if(pr.kind==='fire'){const a=pr.at,h=a[2]||1,c=[a[0],0,a[1]],outer=L.fire||hex('#ff7a1a'),inner=L.fireCore||hex('#ffd34a'),toC=V.norm(V.sub(cam.eye,c)),side=V.norm(V.cross([0,1,0],toC));
+      for(const [col,sc,n] of [[outer,1,6],[inner,0.55,4]]) for(let i=0;i<n;i++){const off=(i/(n-1)-0.5)*0.36*h*sc,tip=h*sc*(0.55+0.45*hash(i*3.7+boil*1.3+a[0])),sway=(hash(i+boil*2.1)-0.5)*0.12*h;
+        const b0=V.add(c,V.mul(side,off-0.09*h*sc)),b1=V.add(c,V.mul(side,off+0.09*h*sc)),tp=V.add(V.add(c,V.mul(side,off+sway)),[0,tip,0]);const lift=sc<1?[0,0.01,0]:[0,0,0];
+        tri(V.add(b0,V.add(V.mul(toC,sc<1?0.02:0),lift)),V.add(b1,V.add(V.mul(toC,sc<1?0.02:0),lift)),V.add(tp,V.mul(toC,sc<1?0.02:0)),toC,col,5)}
+      for(let i=0;i<6;i++){const ph=(t*0.9+hash(i*5.5+a[1]))%1,e=V.add(c,[(hash(i+2.2)-0.5)*0.5*h,h*(0.4+ph*1.6),(hash(i+4.4)-0.5)*0.5*h]);seg(e,V.add(e,[0,0.05*h,0]),2,1-ph,1)}}
+    if(pr.kind==='water'){const a=pr.at,w=a[2],d=a[3],col=L.water||hex('#2f6f9a'),y=0.015;
+      quad([a[0]-w/2,y,a[1]+d/2],[a[0]+w/2,y,a[1]+d/2],[a[0]+w/2,y,a[1]-d/2],[a[0]-w/2,y,a[1]-d/2],[0,1,0],col,2);
+      for(let j=0;j<10;j++){const f=((j/10)+t*0.06)%1,z=a[1]-d/2+f*d,len=w*(0.15+0.25*hash(j+1.7)),x0=a[0]-w/2+(w-len)*hash(j*3.3);
+        seg([x0,y+0.01,z],[x0+len,y+0.01,z+0.04*Math.sin(t*2+j)],1.4,0.5*Math.sin(Math.PI*f),2)}}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
       const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
       let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
