@@ -417,6 +417,14 @@ fn sw_value(tr: SwTrack, t: Number) -> Number {
   return if span <= 0 { b.v } else { a.v + (b.v - a.v) * (t - a.t) / span }
 }
 
+// One figure's share of a scene: its parts and tracks only, so looking up its joints scans a
+// few dozen tracks rather than a whole crowd's. Every check that walks one figure through time
+// reads it from this; the answers are the same, a crowd just costs what one figure does.
+fn sw_just(scene: SwScene, who: Text) -> SwScene {
+  let pre = who + "."
+  let mine = for tr in scene.tracks where (if who == "" { not tr.part.contains(".") and not tr.part.starts_with("set") } else { tr.part.starts_with(pre) }) { tr }
+  return {title: scene.title, seconds: scene.seconds, fps: scene.fps, look: scene.look, parts: scene.parts, tracks: mine, camera: scene.camera, props: scene.props, beats: scene.beats}
+}
 fn sw_at(scene: SwScene, part: Text, axis: Text, t: Number, otherwise: Number) -> Number {
   for tr in scene.tracks where tr.part == part and tr.axis == axis { return sw_value(tr, t) }
   return otherwise
@@ -439,10 +447,14 @@ fn sw_foot_height_of(scene: SwScene, who: Text, side: Text, t: Number) -> Number
 // Below about -0.02 the foot goes through the floor.
 fn sw_foot_lowest(scene: SwScene, per_second: Number) -> Number { return sw_foot_lowest_of(scene, "", per_second) }
 fn sw_foot_lowest_of(scene: SwScene, who: Text, per_second: Number) -> Number {
-  let n = (scene.seconds * per_second).round()
+  // legs whose every key holds one value (a crowd standing on guard) need reading only once
+  let pre = if who == "" { "" } else { who + "." }
+  let legs = [pre + "thigh_l", pre + "thigh_r", pre + "shin_l", pre + "shin_r"]
+  let moving = for tr in scene.tracks where ((tr.part == pre + "root" and (tr.axis == "py" or tr.axis == "x")) or (legs.contains(tr.part) and tr.axis == "x")) and (for k in tr.keys where k.v != tr.keys[0].v { 1 }).length() > 0 { 1 }
+  let n = if moving.is_empty() { 0 } else { (scene.seconds * per_second).round() }
   var low = 10
   for i in 0 until n + 1 {
-    let t = scene.seconds * i / n
+    let t = if n == 0 { 0 } else { scene.seconds * i / n }
     low = low.min(sw_foot_height_of(scene, who, "l", t)).min(sw_foot_height_of(scene, who, "r", t))
   }
   return low
@@ -588,8 +600,10 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
   let moving = for i in 0 until set.length() where sw_set_moves(scene, i + 1) { i }
   let still = for i in 0 until set.length() where not moving.contains(i) { sw_piece(set[i]) }
   let figures = sw_figures(scene)
+  let subs = for who in figures { sw_just(scene, who) }
   var out: Text[] = []
-  for who in figures {
+  for fi in 0 until figures.length() {
+    let who = figures[fi]
     let pre = if who == "" { "" } else { who + "." }
     let name = if who == "" { "the figure" } else { who }
     var what = ""
@@ -597,7 +611,7 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
     var last = 0
     for j in 0 until (scene.seconds * 5).floor() + 1 {
       let t = j / 5
-      let p = [sw_at(scene, pre + "root", "px", t, 0), sw_at(scene, pre + "root", "py", t, 0.95), sw_at(scene, pre + "root", "pz", t, 0)]
+      let p = [sw_at(subs[fi], pre + "root", "px", t, 0), sw_at(subs[fi], pre + "root", "py", t, 0.95), sw_at(subs[fi], pre + "root", "pz", t, 0)]
       var b = if p[1] < 0.1 { "the floor" } else { "" }
       let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], t) }) }
       for q in pieces {
@@ -622,8 +636,8 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
       var last = 0
       for j in 0 until (scene.seconds * 5).floor() + 1 {
         let t = j / 5
-        let dx = sw_at(scene, a + "root", "px", t, 0) - sw_at(scene, c + "root", "px", t, 0)
-        let dz = sw_at(scene, a + "root", "pz", t, 0) - sw_at(scene, c + "root", "pz", t, 0)
+        let dx = sw_at(subs[i], a + "root", "px", t, 0) - sw_at(subs[k], c + "root", "px", t, 0)
+        let dz = sw_at(subs[i], a + "root", "pz", t, 0) - sw_at(subs[k], c + "root", "pz", t, 0)
         let now = dx * dx + dz * dz < 0.16
         if now and not inside { from = t }
         if inside and not now { out = out.append(sw_when(from, last) + " " + (if figures[i] == "" { "the figure" } else { figures[i] }) + " and " + figures[k] + " pass through each other") }
@@ -764,7 +778,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
-  for who in sw_figures(scene) where sw_foot_lowest_of(scene, who, 6) < -0.02 {
+  for who in sw_figures(scene) where sw_foot_lowest_of(sw_just(scene, who), who, 6) < -0.02 {
     out = out.append(if who == "" { "a foot goes through the floor" } else { who + "'s foot goes through the floor" })
   }
   return out.concat(sw_view_problems(scene))

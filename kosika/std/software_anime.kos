@@ -186,7 +186,7 @@ fn sw_breathe(tracks: SwTrack[], t0: Number, t1: Number, per_minute: Number) -> 
     for tr in out where tr.part == parts[j] and tr.axis == axes[j] { base = tr }
     let n = ((t1 - t0) * 8).round().max(1)
     let keys = for i in 0 until n + 1 {
-      let t = t0 + (t1 - t0) * i / n
+      let t = if i == n { t1 } else { t0 + (t1 - t0) * i / n }
       sw_key(t, sw_value(base, t) + amps[j] * (360 * per_minute / 60 * (t - t0)).sin())
     }
     out = sw_join(sw_over(out, [sw_track(parts[j], axes[j], keys)]))

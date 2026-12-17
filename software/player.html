@@ -202,6 +202,8 @@ const LOOKS={
     // the sculpt's eleven materials: dark, skin, cloth, trousers, gold, hair, jacket, shirt, shoes, glow, stone
     mats:['#55585f','#c6c7cb','#bdbec2','#a9abb0','#e4e4e4','#8f9197','#b3b4b8','#d0d1d4','#6e7076','#f0f0f0','#9a9ca0'].map(h=>hex(h)),
     matsRival:['#45474d','#a3a5a9','#97999e','#86888d','#d0d0d0','#5f6167','#8f9196','#b4b5b9','#55575c','#e6e6e6','#7f8185'].map(h=>hex(h)),
+    matsCrowd:[['#4a4c52','#a8aaae','#8e9095','#7b7d82','#cfcfcf','#55575c','#85878c','#acadb1','#4d4f54','#e0e0e0','#77797d'],['#4a4c52','#b2b4b8','#9a9ca1','#8a8c91','#cfcfcf','#6a6c71','#929499','#b9babe','#55575c','#e0e0e0','#808286'],
+      ['#4a4c52','#9fa1a5','#83858a','#727479','#cfcfcf','#4c4e53','#7c7e83','#a3a4a8','#46484d','#e0e0e0','#6f7175']].map(m=>m.map(h=>hex(h))),
     // a second figure, a shade darker, so two greys read apart
     rival:{root:hex('#97999e'),thigh_l:hex('#97999e'),thigh_r:hex('#97999e'),shin_l:hex('#97999e'),shin_r:hex('#97999e'),foot_l:hex('#97999e'),foot_r:hex('#97999e'),
       chest:hex('#97999e'),arm_l:hex('#97999e'),arm_r:hex('#97999e'),fore_l:hex('#97999e'),fore_r:hex('#97999e'),head:hex('#a3a5a9'),hair:hex('#5f6167')}},
@@ -213,6 +215,8 @@ const LOOKS={
     eyes:{white:hex('#fff6e8'),iris:hex('#c77b1f'),pupil:hex('#1a0f12')},eyesRival:{white:hex('#fff6e8'),iris:hex('#3fb6d9'),pupil:hex('#0d1424')},
     mats:['#140d1f','#b9784f','#e8553d','#2c2f72','#ffc83d','#1c1430','#1e9e9a','#efe7d6','#140d1f','#ffe9a8','#6b6d8a'].map(h=>hex(h)),
     matsRival:['#140d1f','#dcae86','#b8323f','#2a1f33','#ffc83d','#efe9dc','#b8323f','#efe7d6','#140d1f','#ffe9a8','#6b6d8a'].map(h=>hex(h)),
+    matsCrowd:[['#140d1f','#c98d63','#7a1f2e','#231a2b','#e0a52f','#2a1c18','#7a1f2e','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a'],['#140d1f','#a86d46','#5c2a6e','#1f1a33','#e0a52f','#1c1430','#5c2a6e','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a'],
+      ['#140d1f','#e0b48e','#8a3a1c','#2b2230','#e0a52f','#3b2a22','#8a3a1c','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a']].map(m=>m.map(h=>hex(h))),
     // a second figure: crimson coat, dark legs, white hair
     rival:{root:hex('#2a1f33'),thigh_l:hex('#2a1f33'),thigh_r:hex('#2a1f33'),shin_l:hex('#2a1f33'),shin_r:hex('#2a1f33'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
       chest:hex('#b8323f'),arm_l:hex('#b8323f'),arm_r:hex('#b8323f'),fore_l:hex('#dcae86'),fore_r:hex('#dcae86'),head:hex('#dcae86'),hair:hex('#efe9dc')}}
@@ -239,7 +243,9 @@ void main(){
 // so lines behind them are hidden. Comic: toon bands, halftone, hatching.
 const SOLID_FS=`#version 300 es
 precision highp float; in vec3 vN; in vec3 vC; in vec3 vW; in float vK;
-uniform vec3 board; uniform float comic; uniform float clay; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec4 shadow2; uniform vec3 win; out vec4 o;
+uniform vec3 board; uniform float comic; uniform float clay; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec4 shadows[32]; uniform int nSh; uniform vec3 win; out vec4 o;
+// the contact shadow under the first figure, and under every other (a crowd has many)
+float shd(vec2 p){float s=length((p-shadow.xz)/vec2(.42,.6)*shadow.w);for(int i=0;i<32;i++){if(i>=nSh)break;vec4 q=shadows[i];s=min(s,length((p-q.xz)/vec2(.42,.6)*q.w));}return s;}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float dots(float k,float sc,float ang){ // 1 inside a halftone dot of coverage k
   vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*gl_FragCoord.xy/(cell*sc); vec2 c=fract(g)-.5; float r=.62*sqrt(clamp(k,0.,1.)); float d=length(c); float aa=fwidth(d);
@@ -255,7 +261,7 @@ void main(){
     if(vK>1.5){ // the floor: a metre grid and a soft contact shadow, fading into the distance
       vec2 g=abs(fract(vW.xz)-.5); float gw=(fwidth(vW.x)+fwidth(vW.z))*.7;
       float grid=1.-smoothstep(0.,gw,min(.5-g.x,.5-g.y));
-      float s=min(length((vW.xz-shadow.xz)/vec2(.42,.6)*shadow.w),shadow2.w>0.?length((vW.xz-shadow2.xz)/vec2(.42,.6)*shadow2.w):99.); float ao=mix(.5,1.,smoothstep(.25,1.35,s));
+      float s=shd(vW.xz); float ao=mix(.5,1.,smoothstep(.25,1.35,s));
       vec3 c=mix(base*ao,base*.7,grid*.55); o=vec4(mix(c,board,clamp((length(vW-eye)-5.)/28.,0.,.6)),1.);return;}
     float key=max(dot(n,L),0.), fill=max(dot(n,normalize(vec3(.65,.15,.55))),0.), sky=.5+.5*n.y;
     float spec=pow(max(dot(n,normalize(L+E)),0.),36.), rim=pow(1.-max(dot(n,E),0.),3.);
@@ -268,7 +274,7 @@ void main(){
     vec3 c=mix(base,win,w); c=mix(c,base*.6,dots(.35,1.,.5)*(1.-w)*step(abs(n.x),.5));
     o=vec4(c,1.);return;}
   if(vK>1.5){ // the floor: a halftone contact shadow under the body, darker far away
-    float s=min(length((vW.xz-shadow.xz)/vec2(.42,.6)*shadow.w),shadow2.w>0.?length((vW.xz-shadow2.xz)/vec2(.42,.6)*shadow2.w):99.);
+    float s=shd(vW.xz);
     lit=mix(.3,.8,smoothstep(.55,1.25,s))-clamp((length(vW-eye)-4.)/30.,0.,.2);
   } else {
     lit=dot(n,L)*.5+.5;
@@ -336,21 +342,31 @@ const solidBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf);
 // figure as a sculpted body (software/sculpt.js) instead of rounded parts: built once, skinned on
 // the GPU every frame, shaded like everything else, with an ink outline from a slightly grown copy
 // drawn inside out.
-const sculpts={};
+// Figures with the same words and build share one sculpt (a crowd of a hundred is a few meshes,
+// each drawn many times with its own pose). Crowd figures ("crowd...") are sculpted coarser.
+const sculpts={},shapes={};
 function sculptFor(pre,words,parts){
   const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
-  const key=pre+'|'+words+'|'+mine.map(p=>p.joint.join(',')+';'+p.radii.join(',')).join('/');
+  const step=pre.startsWith('crowd')?0.014:0.009,key=step+'|'+words+'|'+mine.map(p=>p.joint.join(',')+';'+p.radii.join(',')).join('/');
   if(sculpts[pre]&&sculpts[pre].key===key)return sculpts[pre];
-  const war=/\bwarrior\b/.test(words),body=window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step:0.009,look:words});
+  if(shapes[key])return sculpts[pre]=shapes[key];
+  const war=/\bwarrior\b/.test(words),body=window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step,look:words});
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
   [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1]].forEach(([n,a,s])=>{const l=gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);gl.bindVertexArray(null);
-  return sculpts[pre]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
+  return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
 }
 // the figures a shot sculpts: [{pre, words}], from its kit props
 function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||scene.look==='comic'))return []; // the chalkboard keeps its line figures; the painted look sculpts its own
   const roots=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
-  return props.filter(p=>p.kind.startsWith('kit:')).map(p=>({pre:roots[Math.round((p.at||[0])[0]||0)],words:p.kind.slice(4).trim()})).filter(f=>f.pre!==undefined)}
+  const kits=props.filter(p=>p.kind.startsWith('kit:')),words=p=>p.kind.slice(4).trim(),idx=p=>Math.round((p.at||[0])[0]||0);
+  const named=kits.filter(p=>idx(p)>=0).map(p=>({pre:roots[idx(p)],words:words(p)})).filter(f=>f.pre!==undefined);
+  // a kit at -1 is for every figure without its own; several such kits take turns, so a crowd varies
+  const any=kits.filter(p=>idx(p)<0),rest=roots.filter(r=>!named.some(f=>f.pre===r));
+  return any.length?named.concat(rest.map((r,i)=>({pre:r,words:words(any[i%any.length])}))):named}
+// each figure's colours: the first its own, the rival his, a crowd member one of the crowd's by its number
+function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
+  const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
 const skyVAO=gl.createVertexArray(); gl.bindVertexArray(skyVAO);
 const skyBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]),gl.STATIC_DRAW);
 const locS=gl.getAttribLocation(sky,'corner'); gl.enableVertexAttribArray(locS); gl.vertexAttribPointer(locS,2,gl.FLOAT,false,0,0);
@@ -554,7 +570,7 @@ function drawFrame(t){
       const h=0.016*ES*(1-Math.min(1,Math.max(0,fb)))*(1+0.35*Math.max(0,br))*(1-0.45*Math.max(0,sm)),ew=0.021*ES;
       if(h>0.003){const up=[],lo=[];for(let i=0;i<=N;i++){const a=Math.PI*i/N,x=ex-Math.cos(a)*ew;up.push([x,ey+Math.sin(a)*h]);lo.push([x,ey-Math.sin(a)*h*0.55])}
         if(sb){ // a sculpted face gets filled eyes: the white, a tall iris, the pupil and a shine
-          const E=(sf.pre?L.eyesRival:L.eyes)||L.eyes||{white:[1,1,1],iris:[.3,.3,.3],pupil:[0,0,0]},al=up.concat(lo.slice(1,-1).reverse());
+          const E=palFor(L,sf.pre).eyes||L.eyes||{white:[1,1,1],iris:[.3,.3,.3],pupil:[0,0,0]},al=up.concat(lo.slice(1,-1).reverse());
           fill(al,E.white,0.0035);const ir=Math.min(ew*0.55,h*0.95),ic=[ex+0.002*sx,ey-h*0.08];
           fill(ell2(ic[0],ic[1],ir*0.85,Math.min(ir*1.15,h*0.98)),E.iris,0.0042);fill(ell2(ic[0],ic[1],ir*0.4,Math.min(ir*0.6,h*0.6)),E.pupil,0.0048);
           fill(ell2(ic[0]-ir*0.35*sx,ic[1]+ir*0.4,ir*0.22,ir*0.22,8),E.white,0.0054)}
@@ -569,7 +585,7 @@ function drawFrame(t){
     const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op),my=-0.052,top=[],bot=[];
     for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
-  let shadowAt=[0,0,0,1],shadow2At=[0,0,0,0];
+  let shadowAt=[0,0,0,1],shadowsAt=new Float32Array(128),nSh=0;
   // the motion path, as 3D packages show it: where the hips go over the whole shot, a tick each second
   if(showPath&&scene.parts.some(q=>q.name==='root')){const j0=scene.parts.find(q=>q.name==='root').joint,at=tt=>[tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])];
     let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){if(window.__editing){const g=window.__grab&&Math.abs(window.__grab.T-tt)<1e-6,r2=g?0.16:0.1,d4=[[r2,0,0],[0,0,r2],[-r2,0,0],[0,0,-r2]];for(let k=0;k<4;k++)seg(V.add(q,d4[k]),V.add(q,d4[(k+1)%4]),g?3.2:2.4,1,1)}else{seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}}prev=q}}
@@ -588,7 +604,7 @@ function drawFrame(t){
         // the roof's edge: a low wall all round
         for(const [a,b] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]]){const A=[c[0]+a[0]*s,0,c[2]+a[1]*s],B=[c[0]+b[0]*s,0,c[2]+b[1]*s];const mid=V.lerp(A,B,.5),len=V.len(V.sub(B,A));box([mid[0],0.25,mid[2]],[Math.abs(B[0]-A[0])+0.3,0.5,Math.abs(B[2]-A[2])+0.3],L.town,0)}
         const hip=ap(P.root,[0,0,0]);const up=Math.max(0,hip[1]-0.9);shadowAt=[hip[0],0,hip[2],1+up*1.6];
-        const r2=scene.parts.find(q=>q.name.endsWith('.root'));if(r2){const h2=ap(P[r2.name],[0,0,0]);shadow2At=[h2[0],0,h2[2],1+Math.max(0,h2[1]-0.9)*1.6]}}
+        for(const r2 of scene.parts.filter(q=>q.name.endsWith('.root')).slice(0,32)){const h2=ap(P[r2.name],[0,0,0]);shadowsAt.set([h2[0],0,h2[2],1+Math.max(0,h2[1]-0.9)*1.6],nSh*4);nSh++}}
       else{for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
       // a hatched contact shadow under the feet
       for(const rt of scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root'))){const hip=ap(P[rt.name],[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}}}
@@ -670,14 +686,14 @@ function drawFrame(t){
   gl.useProgram(solid); gl.bindVertexArray(solidVAO); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tris),gl.DYNAMIC_DRAW);
   gl.uniformMatrix4fv(U(solid,'vp'),false,vp); gl.uniform3fv(U(solid,'board'),L.board); gl.uniform1f(U(solid,'comic'),comic?1:0); gl.uniform1f(U(solid,'clay'),clay?1:0); gl.uniform1f(U(solid,'impact'),impact?1:0);
   gl.uniform3fv(U(solid,'dark'),L.dark); gl.uniform3fv(U(solid,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(solid,'eye'),cam.eye); gl.uniform1f(U(solid,'cell'),cell);
-  gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform4fv(U(solid,'shadow2'),shadow2At); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
+  gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform4fv(U(solid,'shadows'),shadowsAt);gl.uniform1i(U(solid,'nSh'),nSh); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/10); gl.disable(gl.POLYGON_OFFSET_FILL);
   if(sculptedNow.length){gl.useProgram(skinned);
     gl.uniformMatrix4fv(U(skinned,'vp'),false,vp); gl.uniform3fv(U(skinned,'board'),L.board); gl.uniform1f(U(skinned,'comic'),comic?1:0); gl.uniform1f(U(skinned,'clay'),clay?1:0); gl.uniform1f(U(skinned,'impact'),impact?1:0);
     gl.uniform3fv(U(skinned,'dark'),L.dark); gl.uniform3fv(U(skinned,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(skinned,'eye'),cam.eye); gl.uniform1f(U(skinned,'cell'),cell);
-    gl.uniform4fv(U(skinned,'shadow'),shadowAt); gl.uniform4fv(U(skinned,'shadow2'),shadow2At); gl.uniform3fv(U(skinned,'win'),L.window||L.accent);
+    gl.uniform4fv(U(skinned,'shadow'),shadowAt); gl.uniform4fv(U(skinned,'shadows'),shadowsAt);gl.uniform1i(U(skinned,'nSh'),nSh); gl.uniform3fv(U(skinned,'win'),L.window||L.accent);
     for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];
-      gl.uniform4fv(U(skinned,'bones'),window.KosikaSculpt.skin(s.body,Pb));gl.uniform1f(U(skinned,'headBone'),s.body.parts.indexOf('head'));gl.uniform3fv(U(skinned,'matC'),[].concat(...((f.pre?L.matsRival:L.mats)||Array(11).fill(L.board))));
+      gl.uniform4fv(U(skinned,'bones'),window.KosikaSculpt.skin(s.body,Pb));gl.uniform1f(U(skinned,'headBone'),s.body.parts.indexOf('head'));gl.uniform3fv(U(skinned,'matC'),[].concat(...(palFor(L,f.pre).mats||Array(11).fill(L.board))));
       gl.bindVertexArray(s.vao);gl.uniform1f(U(skinned,'grow'),0);gl.uniform1f(U(skinned,'kind'),0);gl.drawElements(gl.TRIANGLES,s.count,s.type,0);
       // the ink outline: a grown copy, inside out, in the ink colour (none in the chalkboard look)
       if(comic&&!impact){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(U(skinned,'grow'),clay?0.006:0.009);gl.uniform1f(U(skinned,'kind'),6);gl.uniform3fv(U(skinned,'matC'),[].concat(...Array(11).fill(L.dark)));gl.drawElements(gl.TRIANGLES,s.count,s.type,0);gl.disable(gl.CULL_FACE)}}}
