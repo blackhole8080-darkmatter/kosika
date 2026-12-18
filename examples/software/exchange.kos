@@ -115,7 +115,7 @@ workflow main() -> ExchangeShot {
   }
 }
 
-test "the exchange has no problems, the parried blades meet, and the sword ends pointing up" {
+test "the exchange has no problems, the parried blades meet, no blade or body passes through the other, and the sword ends pointing up" {
   s = exchange()
-  expect sw_problems(s) == [] and sw_path_problems(s) == [] and sw_blade_gap(s, "", 0.95, "rival", 1.05, 2.72) < 0.12 and sw_at(s, "fore_r", "wrist", 6.5, 0) == 80
+  expect sw_problems(s) == [] and sw_path_problems(s) == [] and sw_blade_gap(s, "", 0.95, "rival", 1.05, 2.72) < 0.12 and sw_at(s, "fore_r", "wrist", 6.5, 0) == 80 and sw_contact_problems(s, "", 0.95, "rival", 1.05, [3.45], 0, 7.1) == []
 }
