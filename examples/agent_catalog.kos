@@ -1,0 +1,76 @@
+// Consumer-owned registry. Only explicit imports and named call sites install
+// code. A card never names an arbitrary workflow, URL, path or credential.
+import "agent_catalog/contract.kos"
+import "agent_catalog/cue_window.kos"
+import "superagent_cues/main.kos"
+export [CatalogQuery, CatalogResult,
+        InstalledCueAsk, InstalledWindowAsk, discover_agents, use_shot_cues, use_cue_window]
+
+record CatalogQuery { id: Text topic: Text }
+record InstalledCard { capability: AgentCard entry: Text input: Text }
+record CatalogResult { cards: InstalledCard[] }
+record InstalledCueAsk { id: Text brief: Text duration_ms: Number }
+record InstalledWindowAsk { id: Text duration_ms: Number }
+
+fn shot_card() -> AgentCard {
+  return {id: "example.shot-cues/v1", title: "Shot Cues", topic: "film",
+          input: "CueTask", output: "CuePlan", access: "none", lessons: "private"}
+}
+fn installed_cards() -> InstalledCard[] {
+  return [
+    {capability: shot_card(), entry: "use_shot_cues", input: "InstalledCueAsk"},
+    {capability: window_card(), entry: "use_cue_window", input: "InstalledWindowAsk"}
+  ]
+}
+fn matching(q: CatalogQuery) -> CatalogResult {
+  let found = for card in installed_cards() where (q.id.is_empty() or q.id == card.capability.id) and (q.topic.is_empty() or q.topic == card.capability.topic) { card }
+  return {cards: found}
+}
+workflow discover_agents(q: CatalogQuery) -> CatalogResult {
+  out = matching(q)
+}
+
+fn installed_cue_task(a: InstalledCueAsk) -> CueTask {
+  return {specialist: "shot-cues/v1", brief: a.brief, duration_ms: a.duration_ms}
+}
+fn no_shot() -> CuePlan {
+  return {state: "unavailable", contact: 0, cut: 0, answer: 0}
+}
+workflow use_shot_cues(a: InstalledCueAsk) -> CuePlan {
+  routed = match a.id == shot_card().id {
+    case true { call dispatch(task: installed_cue_task(a)) }
+    case _ { no_shot() }
+  }
+}
+fn window_task(a: InstalledWindowAsk) -> WindowAsk {
+  return {duration_ms: a.duration_ms}
+}
+fn no_window() -> WindowReply {
+  return {state: "unavailable", first_ms: 0, last_ms: 0}
+}
+workflow use_cue_window(a: InstalledWindowAsk) -> WindowReply {
+  routed = match a.id == window_card().id {
+    case true { call cue_window(a: window_task(a)) }
+    case _ { no_window() }
+  }
+}
+
+test "publisher IDs are distinct and pinned to their exact versions" {
+  expect shot_card().id != window_card().id
+  expect matching({id: "example.shot-cues/v2", topic: ""}).cards.length() == 0
+  expect matching({id: "example.shot-cues", topic: ""}).cards.length() == 0
+}
+test "discovery filters locally with no model or tools" {
+  expect matching({id: "", topic: "film"}).cards.length() == 2
+  expect matching({id: "", topic: "web"}).cards.length() == 0
+  expect matching({id: window_card().id, topic: "film"}).cards[0].capability.title == "Cue Window"
+}
+test "discovery does not authorize permission or lesson export" {
+  expect shot_card().access == "none" and shot_card().lessons == "private"
+  expect window_card().access == "none" and window_card().lessons == "none"
+}
+test "a stale or mismatched ID cannot dispatch either capability" {
+  shot = use_shot_cues({id: "example.shot-cues/v2", brief: "relay", duration_ms: 12000})
+  window = use_cue_window({id: "example.shot-cues/v1", duration_ms: 12000})
+  expect shot.state == "unavailable" and window.state == "unavailable"
+}
