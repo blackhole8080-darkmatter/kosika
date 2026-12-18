@@ -51,6 +51,7 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
 .handles{position:absolute;inset:0;pointer-events:none}.handles[hidden]{display:none}
 .ikh{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #ffb347;border-radius:50%;background:rgba(255,179,71,.18);pointer-events:auto;cursor:grab;touch-action:none}
+.ikh.crowd{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#c792ea;background:rgba(199,146,234,.22);border-style:dashed}
 .ikh.foot{border-color:#6fd3ff;background:rgba(111,211,255,.18)}.ikh:hover,.ikh.on{transform:scale(1.35);background:rgba(255,255,255,.35)}
 .kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
@@ -908,12 +909,48 @@ function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
 
 // ---- parts and dials
 function select(name){selected=name;window.__selected=name;refresh()}
+// A crowd ("crowd0", "crowd1", ... from std/software_crowd.kos) is one item: its members are not
+// listed part by part. Pick "crowd", then a joint, and the dials move that joint on every member at
+// once, each keeping its own lean and timing; the crowd's handle in the view moves them all.
+const CROWD='crowd*';
+const isCrowd=name=>/^crowd\d+\./.test(name);
+function crowdWho(){const out=[];for(const p of scene.parts){const m=/^(crowd\d+)\.root$/.exec(p.name);if(m)out.push(m[1])}return out}
+function partLabel(n){return n.replace('_l',' left').replace('_r',' right').replace('fore','forearm').replace('root','hips')}
 function drawParts(){
-  $('partList').replaceChildren(...scene.parts.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=p.name.replace('_l',' left').replace('_r',' right').replace('fore','forearm').replace('root','hips');b.className=p.name===selected?'on':'';b.onclick=()=>select(p.name);return b}));
+  const who=crowdWho(),chips=[];
+  for(const p of scene.parts){if(isCrowd(p.name))continue;const b=document.createElement('button');b.type='button';b.textContent=partLabel(p.name);b.className=p.name===selected?'on':'';b.onclick=()=>select(p.name);chips.push(b)}
+  if(who.length){const b=document.createElement('button');b.type='button';b.textContent='crowd ('+who.length+')';b.className='crowdchip'+(selected.startsWith(CROWD)?' on':'');b.onclick=()=>select(CROWD+'.root');chips.push(b);
+    if(selected.startsWith(CROWD))for(const p of scene.parts.filter(q=>q.name.startsWith(who[0]+'.'))){const j=p.name.slice(who[0].length+1),c=document.createElement('button');c.type='button';c.textContent='crowd '+partLabel(j);c.className=selected===CROWD+'.'+j?'on':'';c.onclick=()=>select(CROWD+'.'+j);chips.push(c)}}
+  $('partList').replaceChildren(...chips);
 }
+// the crowd's value of a joint: the mean over its members
+function crowdValue(joint,axis){const who=crowdWho();let s=0;for(const w of who)s+=valueOf(w+'.'+joint,axis);return who.length?s/who.length:0}
+// Set a crowd joint to v: every member moves by the same amount, so their differences stay. With
+// ripple on, each member's key lands later the further it stands from Kiran, so it runs through the ranks.
+function setCrowd(joint,axis,v,base){const who=crowdWho(),d=v-base,rip=$('crowdRipple')&&$('crowdRipple').checked,at0=now(),k0=[tv('root','px',at0,0),tv('root','pz',at0,0)];
+  const far=w=>Math.hypot(tv(w+'.root','px',at0,0)-k0[0],tv(w+'.root','pz',at0,0)-k0[1]),near=Math.min(...who.map(far)); // the nearest rank moves now
+  for(const w of who){const own=base0[w+'.'+joint+'.'+axis];const at=rip?Math.min(scene.seconds,+(at0+(far(w)-near)/RIPPLE).toFixed(3)):at0;
+    if(at-0.15>at0+1e-3)keyAt(w+'.'+joint,axis,+(at-0.15).toFixed(3),+own.toFixed(axis.startsWith('p')?3:1)); // it waits for its turn
+    keyAt(w+'.'+joint,axis,at,+(own+d).toFixed(axis.startsWith('p')?3:1))}}
+const RIPPLE=6; // metres a second a ripple runs through a crowd
+let base0={};
+function crowdDials(box){const joint=selected.slice(CROWD.length+1),who=crowdWho();
+  $('partName').textContent='Crowd of '+who.length+': '+(joint==='root'?'hips (moves them all)':partLabel(joint));
+  const rip=document.createElement('label');rip.className='dial';const rn=document.createElement('span');rn.textContent='Ripple';const rc=document.createElement('input');rc.type='checkbox';rc.id='crowdRipple';rc.checked=!!window.__ripple;rc.onchange=()=>{window.__ripple=rc.checked};
+  const ro=document.createElement('output');ro.textContent='from Kiran, '+RIPPLE+' m/s';rip.append(rn,rc,ro);box.append(rip);
+  for(const axis of axesOf(joint)){const place=axis.startsWith('p'),face=axis in FACE,wrist=axis in WRIST;if(axis==='py')continue;
+    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
+    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
+    r.value=v;const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';const out=document.createElement('output');out.textContent=fmt(v);
+    let base=v;const grab=()=>{remember();base=crowdValue(joint,axis);base0={};for(const w of who)base0[w+'.'+joint+'.'+axis]=valueOf(w+'.'+joint,axis)};
+    r.addEventListener('pointerdown',grab);r.addEventListener('keydown',grab);
+    r.oninput=()=>{if(!Object.keys(base0).length)grab();setCrowd(joint,axis,+r.value,base);out.textContent=fmt(+r.value);name.style.color='var(--amber)';show();paint()};
+    r.onchange=()=>{base0={};status('Keyed the crowd'+"'"+'s '+partLabel(joint)+' on all '+who.length+' at '+now().toFixed(2)+' s'+(rc.checked?', rippling back through the ranks':'')+'. Save to keep it.')};
+    row.append(name,r,out);box.append(row)}}
 function drawDials(){
   const box=$('dials'); box.replaceChildren();
   if(!selected){$('partName').textContent='Pick a part';return}
+  if(selected.startsWith(CROWD)){crowdDials(box);return}
   $('partName').textContent=selected==='root'?'Hips (moves the whole body)':selected;
   for(const axis of axesOf(selected)){
     const place=axis.startsWith('p'), face=axis in FACE, wrist=axis in WRIST, v=valueOf(selected,axis);
@@ -1017,8 +1054,8 @@ $('keyCam').onclick=()=>{if(!free){status('Switch to Free view, frame the shot, 
 $('delCam').onclick=()=>{const at=now(),i=scene.camera.findIndex(k=>Math.abs(k.t-at)<1e-3);if(i<0){status('No camera key at '+at.toFixed(2)+' s.','bad');return}if(scene.camera.length===1){status('A shot needs at least one camera key.','bad');return}remember();scene.camera.splice(i,1);paint();show()};
 
 // ---- keys
-function keyAll(){if(!selected)return;remember();for(const a of axesOf(selected))setKey(selected,a,valueOf(selected,a));refresh()}
-function delKeys(){if(!selected)return;remember();const at=now();for(const tr of scene.tracks)if(tr.part===selected)tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
+function keyAll(){if(!selected||selected.startsWith(CROWD))return;remember();for(const a of axesOf(selected))setKey(selected,a,valueOf(selected,a));refresh()}
+function delKeys(){if(!selected)return;remember();const at=now(),crowdJ=selected.startsWith(CROWD)?selected.slice(CROWD.length):'';for(const tr of scene.tracks)if(tr.part===selected||(crowdJ&&isCrowd(tr.part)&&tr.part.endsWith(crowdJ)))tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
 function back(){const last=undo.pop();if(!last)return;scene=JSON.parse(last);reload();status('Undone.')}
 $('keyAll').onclick=keyAll;$('delKey').onclick=delKeys;$('undo').onclick=back;
 // Key poses and moves, as Kosika makes them (the table above). Choosing a pose keys all its joints
@@ -1072,13 +1109,19 @@ function dragMap(p0){const L=window.__last,r=canvas.getBoundingClientRect(),scr=
   return (dx,dy,floor)=>floor?solve(0,2,dx,dy):solve(side,1,dx,dy)}
 function placeHandles(){const box=$('handles');if(!scene||!window.__last||window.__still){box.hidden=true;return}box.hidden=false;
   const L=window.__last,r=canvas.getBoundingClientRect(),P=pose(t),want=[];
-  for(const pre of scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4)))
+  for(const pre of scene.parts.filter(q=>q.name==='root'||(q.name.endsWith('.root')&&!isCrowd(q.name))).map(q=>q.name.slice(0,-4)))
     for(const [end,top,kind] of LIMBS)if(P[pre+end]&&P[pre+top])want.push([pre,end,top,kind,limbEnd(P,pre,end,kind)]);
+  const who=crowdWho();if(who.length){let c=[0,0,0];for(const w of who)c=V.add(c,P[w+'.root'].t);want.push(['crowd','','','crowd',V.mul(c,1/who.length)])}
   while(box.children.length<want.length){const h=document.createElement('div');h.className='ikh';h.addEventListener('pointerdown',grabLimb);box.appendChild(h)}
   [...box.children].forEach((h,i)=>{const w=want[i];if(!w){h.style.display='none';return}const c=project(L.vp,w[4]);
     h.style.display=c[2]>0?'':'none';h.style.left=((c[0]+1)/2*r.width)+'px';h.style.top=((1-c[1])/2*r.height)+'px';
-    h.className='ikh'+(w[3]==='foot'?' foot':'');h.dataset.limb=w.slice(0,4).join('|');h.title=(w[0]||'Kiran ').replace('.',' ')+(w[1].endsWith('_r')?'right ':'left ')+w[3]+': drag to reach, Shift-drag along the floor'})}
-function grabLimb(e){e.preventDefault();e.stopPropagation();if(!scene)return;const [pre,end,top,kind]=e.currentTarget.dataset.limb.split('|');
+    h.className='ikh'+(w[3]==='foot'?' foot':w[3]==='crowd'?' crowd':'');if(w[3]==='crowd'){h.dataset.limb='crowd';h.title='The crowd: drag to move all '+who.length+', Shift-drag to move them nearer or further';return}h.dataset.limb=w.slice(0,4).join('|');h.title=(w[0]||'Kiran ').replace('.',' ')+(w[1].endsWith('_r')?'right ':'left ')+w[3]+': drag to reach, Shift-drag along the floor'})}
+function grabCrowd(e){const who=crowdWho();playing=false;playBtn.textContent='Play';remember();const h=e.currentTarget,at=now(),P=pose(at);
+  let c=[0,0,0];for(const w of who)c=V.add(c,P[w+'.root'].t);c=V.mul(c,1/who.length);const map=dragMap(c),x0=e.clientX,y0=e.clientY,start=who.map(w=>[valueOf(w+'.root','px'),valueOf(w+'.root','pz')]);
+  h.classList.add('on');h.setPointerCapture(e.pointerId);select(CROWD+'.root');
+  h.onpointermove=ev=>{if(!ev.buttons)return;const m=map(ev.clientX-x0,ev.clientY-y0,true);who.forEach((w,i)=>{setKey(w+'.root','px',+(start[i][0]+m[0]).toFixed(3));setKey(w+'.root','pz',+(start[i][1]+m[2]).toFixed(3))});show()};
+  h.onpointerup=()=>{h.onpointermove=null;h.classList.remove('on');refresh();show();status('Moved the crowd of '+who.length+' at '+now().toFixed(2)+' s. Save to keep it.')}}
+function grabLimb(e){e.preventDefault();e.stopPropagation();if(!scene)return;if(e.currentTarget.dataset.limb==='crowd'){grabCrowd(e);return}const [pre,end,top,kind]=e.currentTarget.dataset.limb.split('|');
   playing=false;playBtn.textContent='Play';remember();const h=e.currentTarget,p0=limbEnd(pose(now()),pre,end,kind),map=dragMap(p0),x0=e.clientX,y0=e.clientY;
   h.classList.add('on');h.setPointerCapture(e.pointerId);select(pre+top);
   h.onpointermove=ev=>{if(!ev.buttons)return;reachLimb(pre,end,top,kind,V.add(p0,map(ev.clientX-x0,ev.clientY-y0,ev.shiftKey)));show()};
@@ -1093,6 +1136,7 @@ function grabPart(e){if(!selected||free||!window.__last)return false;const L=win
   canvas.onpointerup=()=>{canvas.onpointermove=null;canvas.onpointerup=null;refresh();show();status('Turned '+selected.replace('.',' ')+' at '+now().toFixed(2)+' s. Save to keep it.')};
   return true}
 window.__grabPart=grabPart;
+window.__edit={crowdWho,valueOf}; // for the editor's own tests
 {const shown=show;show=function(){shown();placeHandles()}}
 // ---- the Kosi bar: a beat in words. Studio hands it to Kosika (std/software_words.kos) with the
 // shot and the playhead; Kosika reads who does what and when, keys each move from the playhead

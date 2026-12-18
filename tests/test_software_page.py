@@ -96,6 +96,15 @@ class SoftwarePageTest(unittest.TestCase):
             sp.save_shot("broken", scene)
         self.assertFalse(any(self.home.glob("broken*")))
 
+    def test_a_crowd_shot_saves_and_kosika_checks_every_member(self) -> None:
+        scene = sp.open_shot("standoff")["scene"]
+        for tr in scene["tracks"]:
+            if tr["part"].startswith("crowd") and tr["part"].endswith(".root") and tr["axis"] == "pz":
+                tr["keys"] = [{"t": k["t"], "v": k["v"] - 0.5} for k in tr["keys"]]
+        saved = sp.save_shot("crowd_moved", scene)
+        self.assertEqual(saved["problems"], [])
+        self.assertEqual(sum(1 for p in saved["scene"]["parts"] if p["name"].endswith(".root")), 17)
+
     def test_the_kosi_bar_keys_a_beat_in_words_and_hands_back_what_it_cannot_read(self) -> None:
         scene = sp.open_shot("exchange")["scene"]
         made = sp.beat("Kiran kneels, and the moon rises", 6.0, scene)

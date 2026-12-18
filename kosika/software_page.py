@@ -93,7 +93,8 @@ def run_shot(path: Path, timeout: float = 120) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as work:
         try:
             done = subprocess.run(  # noqa: S603 - our own engine and a shot file
-                engine + ["run", str(path)] + json_flag,
+                # a crowd of 16 checked frame by frame needs about 40,000 calls; the default is 10,000
+                engine + ["run", str(path), "--max-function-calls", "120000"] + json_flag,
                 cwd=work,
                 capture_output=True,
                 text=True,
