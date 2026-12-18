@@ -29,3 +29,7 @@ The next areas are Vision, Creativity, then Learning. Add each as another named 
 ## Area 2: Vision
 
 Step 4 adds `kosika.brain.vision/v1`, another independently typed demo skill. The same discovery call now lists Logic and Vision; `use_logic` and all Logic fixture outputs stay unchanged. See [Vision from supplied boxes](vision/README.md) for its gate and a readable PowerShell demo.
+
+## Area 3: Creativity
+
+Step 5 adds `kosika.brain.creativity/v1`, with two constraint-checked storyboard structures and no taste rating. See [Creativity from bounded briefs](creativity/README.md). Logic and Vision inputs and answers remain the same. With Step 5 discovery lists all three and the combined gate passes 19 tests.

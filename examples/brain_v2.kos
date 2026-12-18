@@ -2,8 +2,10 @@
 import "agent_catalog/contract.kos"
 import "brain_v2/logic.kos"
 import "brain_v2/vision.kos"
+import "brain_v2/creativity.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
-        BrainVisionAsk, BrainVisionReceipt, use_vision]
+        BrainVisionAsk, BrainVisionReceipt, use_vision,
+        BrainCreativeAsk, BrainCreativeReceipt, use_creativity]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -19,10 +21,15 @@ fn brain_vision_card() -> AgentCard {
   return {id: "kosika.brain.vision/v1", title: "Brain Vision: Box Geometry", topic: "vision",
           input: "BrainVisionAsk", output: "BrainVisionReceipt", access: "none", lessons: "none"}
 }
+fn brain_creative_card() -> AgentCard {
+  return {id: "kosika.brain.creativity/v1", title: "Brain Creativity: Scene Plans", topic: "creativity",
+          input: "BrainCreativeAsk", output: "BrainCreativeReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
-    {capability: brain_vision_card(), entry: "use_vision"}
+    {capability: brain_vision_card(), entry: "use_vision"},
+    {capability: brain_creative_card(), entry: "use_creativity"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -50,8 +57,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the installed Logic and Vision versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 2
+test "Brain lists only the installed Logic, Vision and Creativity versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 3
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -109,4 +116,44 @@ test "the Vision receipt describes what the numbers mean" {
   got = use_vision({id: "kosika.brain.vision/v1", pair: {a: {left: 0, top: 0, right: 5, bottom: 5}, b: {left: 1, top: 2, right: 4, bottom: 4}}})
   expect got.source == "computed" and got.outcome.state == "overlap" and got.outcome.overlap_area == 6
   expect got.summary.contains("Shared area: 6 square units")
+}
+
+record BrainCreativeAsk { id: Text brief: SceneBrief }
+record BrainCreativeReceipt { skill: Text source: Text outcome: SceneOutcome summary: Text }
+
+fn brain_creative_receipt(got: SceneOutcome) -> BrainCreativeReceipt {
+  let start = "Creativity | " + got.state + ": "
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  if got.state != "ready" { return {skill: brain_creative_card().id, source: source, outcome: got, summary: start + got.detail} }
+  let left = got.plans[0].beats[0].end_ms.to_text()
+  let right = got.plans[1].beats[0].end_ms.to_text()
+  let total = got.plans[0].beats[2].end_ms.to_text()
+  let summary = start + "Place first opens wide (" + left + " ms); Person first opens close (" + right + " ms). Both finish at " + total + " ms. Choose by taste."
+  return {skill: brain_creative_card().id, source: source, outcome: got, summary: summary}
+}
+fn brain_no_creativity(a: BrainCreativeAsk) -> BrainCreativeReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", plans: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Creativity | unavailable: " + note}
+}
+workflow brain_run_creativity(brief: SceneBrief) -> BrainCreativeReceipt {
+  checked = call plan_creativity(brief: brief)
+  receipt = brain_creative_receipt(checked)
+}
+workflow use_creativity(a: BrainCreativeAsk) -> BrainCreativeReceipt {
+  receipt = match a.id == brain_creative_card().id {
+    case true { call brain_run_creativity(brief: a.brief) }
+    case _ { brain_no_creativity(a) }
+  }
+}
+
+test "only the exact Creativity version is registered and can run" {
+  expect brain_skill_list({id: "kosika.brain.creativity/v1"}).cards[0].entry == "use_creativity"
+  expect brain_skill_list({id: "kosika.brain.creativity/v2"}).cards.length() == 0
+  got = use_creativity({id: "kosika.brain.creativity/v2", brief: {subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000}})
+  expect got.source == "not_run" and got.outcome.state == "unavailable" and got.outcome.plans.length() == 0
+}
+test "typed Creativity returns two checked alternatives and no taste rating" {
+  got = use_creativity({id: "kosika.brain.creativity/v1", brief: {subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000}})
+  expect got.source == "computed" and got.outcome.plans.length() == 2 and got.summary.contains("Choose by taste.")
 }
