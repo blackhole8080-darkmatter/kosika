@@ -643,9 +643,17 @@
   "d31f6d82e5fd68d9d73249290b107d3e2cf4b7e203908a7a542cd5034e2f9837",
   "0131e6aa90a3398814140e11a5a7c54e7aa1f9bffe3fecfeeff42ed679f6cff0"
  ],
+ "examples/software/bind_person.kos": [
+  "76146e664afa44225227406624710fef7ca749f00ad6e546127ee81c26e8dcd8",
+  "fd883065ee5a2704da16a88dd52fa01ad6d201cca7f305f89a89a8ca265b271c"
+ ],
  "examples/software/clash.kos": [
   "3a8ec9a2bf75f34913243e5e2b31b03bc85c8dd0af9821ee9698d31b0739c2e5",
   "004ca11318e8f34c5db0444a5b652c3fae09e8dda19878559476919b3e4e86a5"
+ ],
+ "examples/software/clash_measured.kos": [
+  "0f8432521b7e55ea5fbc3d81f2f2578d40ee51be829b5d22b5f5412879f6f0cf",
+  "0c9487b54264e1601efb974631a1115b979673a686ba1c14d56b101dbb95fdd4"
  ],
  "examples/software/duel.kos": [
   "38ce4334122429f931de5a69a86843d4323c7b9ad88d79d1a01f785d1b75f624",
@@ -1166,6 +1174,10 @@
  "kosika/std/software_moves.kos": [
   "7595190d7af4a073fa6bf3c12ddcda6d26c0eeabd475cd73374cf014d4b80b0e",
   "f2405af6b3fccca837aea589e694f04ef358b3b39f31af3a1f78694848d79946"
+ ],
+ "kosika/std/software_skin.kos": [
+  "f544376a4c08cad18a45b05b8b22b71f060160705b8765160735e969c8698d1c",
+  "544c8d471d1707492c58b0dcbca5c5fd5b35dba250d048c33d1d075cdda45895"
  ],
  "kosika/std/stats.kos": [
   "538ebb80038d1008e6c0d6a2339315da38e3e47eb4d9a271a61aba3e77fc12fb",
