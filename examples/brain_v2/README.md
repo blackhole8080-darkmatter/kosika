@@ -1,0 +1,27 @@
+# Kosika Brain v2: Logic first
+
+This standalone example tests one skill. It is not AGI, a free-text planner, a new Studio feature or model training. It leaves Studio's Brain and its memories unchanged. The demo uses the developer catalog's shared card type and an exact-ID call with typed inputs and outputs. A card describes the skill, not a permission grant. This one uses no model, tools or lesson storage.
+
+## The Logic skill
+
+A problem is a list of clauses over numbered Boolean variables. Each clause has to contain at least one true literal. `1` means variable 1 must be true for that literal to pass; `-1` means it must be false. The solver tries all assignments if needed, at most 32 for five variables, and checks every clause. It returns a readable receipt: skill, source, result, verifier, number of candidates checked and the assignment if found. Contradiction means **no assignment for the supplied constraints**, not that an arbitrary claim is false. Inputs must use 1–5 variables, 1–12 clauses, and 1–5 valid signed literals per clause. Invalid input and unavailable versions stop with `tried: 0`.
+
+In `plan.json`, four variables represent Open, Wait, Checked and Logged. A plan must open or wait, opening requires checking, waiting is ruled out, and checking requires logging. The inferred answer is Open, not Wait, Checked, Logged. `contradiction.json` also forbids logging: all 16 combinations fail. Both inputs are separate from the in-file unit tests.
+
+From the repo root (run the same `test` with a freshly built `kosika-native` for the other engine):
+
+```text
+kosika test examples/brain_v2.kos --with-imports
+kosika run examples/brain_v2.kos --workflow discover_brain_skills --input examples/brain_v2/discover.json --json
+kosika run examples/brain_v2.kos --workflow use_logic --input examples/brain_v2/plan.json --json
+kosika run examples/brain_v2.kos --workflow use_logic --input examples/brain_v2/contradiction.json --json
+kosika run examples/brain_v2.kos --workflow use_logic --input examples/brain_v2/invalid.json --json
+kosika run examples/brain_v2.kos --workflow use_logic --input examples/brain_v2/stale.json --json
+python -m pytest -q tests/test_brain_v2_logic_example.py
+```
+
+Expected: 7 tests pass per engine; the only card is `kosika.brain.logic/v1`. The plan reports `satisfied`, `[true,false,true,true]`, 14 tried. The second result reports `contradiction`, no assignment and 16 tried. The last two report `invalid_input` and `unavailable` respectively with no assignment and zero tried. The Python integration test checks 60 additional inputs against an independent truth table.
+
+## Design boundary
+
+The next areas are Vision, Creativity, then Learning. Add each as another named card plus a typed entry and its own proof. No arbitrary entry name from chat. Keep Brain episode/working memory (`brain_sense` and `brain_record`) separate from any future verified lesson store. For a learning skill, let the host choose a private owner/project/capability-version and check-policy scope; recheck a stored answer before using it. No automatic sharing, and no lesson path in this Logic example. Test new cross-skill behavior against held-out problems before claiming broader intelligence.

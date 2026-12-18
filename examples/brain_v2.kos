@@ -1,0 +1,60 @@
+// Brain v2 demo. Reuse the developer catalog card type, standalone from Studio.
+import "agent_catalog/contract.kos"
+import "brain_v2/logic.kos"
+export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic]
+
+record BrainSkillQuery { id: Text }
+record BrainSkillCard { capability: AgentCard entry: Text }
+record BrainSkillList { cards: BrainSkillCard[] }
+record BrainLogicAsk { id: Text problem: LogicProblem }
+record BrainLogicReceipt { skill: Text source: Text outcome: LogicOutcome }
+
+fn brain_logic_card() -> AgentCard {
+  return {id: "kosika.brain.logic/v1", title: "Brain Logic", topic: "logic",
+          input: "BrainLogicAsk", output: "BrainLogicReceipt", access: "none", lessons: "none"}
+}
+fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
+  let card = brain_logic_card()
+  if q.id.is_empty() or q.id == card.id {
+    return {cards: [{capability: card, entry: "use_logic"}]}
+  }
+  return {cards: []}
+}
+workflow discover_brain_skills(q: BrainSkillQuery) -> BrainSkillList {
+  out = brain_skill_list(q)
+}
+
+fn brain_logic_receipt(got: LogicOutcome) -> BrainLogicReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_logic_card().id, source: source, outcome: got}
+}
+fn brain_no_skill(a: BrainLogicAsk) -> BrainLogicReceipt {
+  let no = {state: "unavailable", assignment: [], tried: 0, checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return {skill: a.id, source: "not_run", outcome: no}
+}
+workflow brain_run_logic(p: LogicProblem) -> BrainLogicReceipt {
+  checked = call solve_logic(p: p)
+  receipt = brain_logic_receipt(checked)
+}
+workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
+  receipt = match a.id == brain_logic_card().id {
+    case true { call brain_run_logic(p: a.problem) }
+    case _ { brain_no_skill(a) }
+  }
+}
+
+test "Brain lists only its one exact installed skill" {
+  expect brain_skill_list({id: ""}).cards.length() == 1
+  expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
+  expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
+}
+test "wrong version and a different skill do not run" {
+  stale = use_logic({id: "kosika.brain.logic/v2", problem: {variables: 1, clauses: [{any_of: [1]}]}})
+  other = use_logic({id: "kosika.brain.vision/v1", problem: {variables: 1, clauses: [{any_of: [1]}]}})
+  expect stale.source == "not_run" and stale.outcome.tried == 0 and stale.outcome.state == "unavailable"
+  expect other.source == "not_run" and other.outcome.state == "unavailable"
+}
+test "a valid typed request returns a visible computed receipt" {
+  got = use_logic({id: "kosika.brain.logic/v1", problem: {variables: 1, clauses: [{any_of: [-1]}]}})
+  expect got.source == "computed" and got.outcome.state == "satisfied" and not got.outcome.assignment[0]
+}
