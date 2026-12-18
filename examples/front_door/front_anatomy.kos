@@ -1,0 +1,120 @@
+// The Anatomy performer: the real body, moving.
+//
+// Where the stage performer is an eight-bone figure for a crowd shot, this is
+// the thirty-two-bone body from anatomy3d: a waist under a chest, shoulders,
+// elbows, wrists, three two-joint fingers per hand, hips, knees and ankles.
+// Kosika assembles the body (a3_body on rig3d proportions), choreographs the
+// motion as tracks on named bones, skins every vertex and shades every
+// triangle of every frame. The browser only paints finished frames.
+//
+// Motions: walk (a3_walk), reach or raise a hand (a3_reach, fingers and all),
+// dance (a3_dance), stretch and yoga (choreographed here, bone by bone).
+// Yoga is an honest approximation: a reach, a forward fold, a rise - a simple
+// vinyasa, not a teacher's sequence.
+
+import "std/motion3d.kos"
+import "std/rig3d.kos"
+import "std/designs_3d.kos"
+import "std/anatomy3d.kos"
+import "std/designs_palette.kos"
+
+export [AnatAsk, AnatOut, fa_shot, fa_out]
+
+record AnatAsk { text: Text }
+record AnatOut { name: Text fps: Number width: Number height: Number bg: Text hues: Text[] frames: Text[] problems: Text[] }
+
+fn fa_frames() -> Number { return 48 }
+
+fn fa_actor() -> M3Actor { return m3_stage(a3_body(r3_slim())) }
+
+// A slow stretch: both arms rise overhead, the waist leans left then right,
+// the chest opens, and everything comes back down. Loops over 48 frames.
+fn fa_stretch_tracks(rig: M3Rig) -> M3Track[] {
+  let F = fa_frames()
+  return [
+    a3_track(rig, "upperarm_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -150, roll: -12}, {frame: 36, yaw: 0, pitch: -150, roll: -12}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "upperarm_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -150, roll: 12}, {frame: 36, yaw: 0, pitch: -150, roll: 12}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "forearm_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -18, roll: 0}, {frame: 36, yaw: 0, pitch: -18, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "forearm_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -18, roll: 0}, {frame: 36, yaw: 0, pitch: -18, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "waist", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 18, yaw: 0, pitch: -4, roll: 10}, {frame: 30, yaw: 0, pitch: -4, roll: -10}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "chest", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -8, roll: 0}, {frame: 36, yaw: 0, pitch: -8, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "neck", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -12, roll: 0}, {frame: 36, yaw: 0, pitch: -12, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}])
+  ]
+}
+
+// A simple vinyasa, honestly approximate: reach up (0-12), fold forward from
+// the waist with the chest following (12-24), hold with a small sway (24-36),
+// rise and lower the arms (36-48). Loops.
+fn fa_yoga_tracks(rig: M3Rig) -> M3Track[] {
+  let F = fa_frames()
+  return [
+    a3_track(rig, "upperarm_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -155, roll: -10}, {frame: 24, yaw: 0, pitch: -30, roll: 0}, {frame: 36, yaw: 0, pitch: -35, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "upperarm_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -155, roll: 10}, {frame: 24, yaw: 0, pitch: -30, roll: 0}, {frame: 36, yaw: 0, pitch: -35, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "forearm_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -15, roll: 0}, {frame: 24, yaw: 0, pitch: -10, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "forearm_r", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -15, roll: 0}, {frame: 24, yaw: 0, pitch: -10, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "waist", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -6, roll: 0}, {frame: 24, yaw: 0, pitch: 55, roll: 0}, {frame: 30, yaw: 0, pitch: 58, roll: 3}, {frame: 36, yaw: 0, pitch: 55, roll: -3}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "chest", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -8, roll: 0}, {frame: 24, yaw: 0, pitch: 30, roll: 0}, {frame: 36, yaw: 0, pitch: 30, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "neck", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 12, yaw: 0, pitch: -14, roll: 0}, {frame: 24, yaw: 0, pitch: 18, roll: 0}, {frame: 36, yaw: 0, pitch: 18, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "thigh_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 24, yaw: 0, pitch: -8, roll: 0}, {frame: 36, yaw: 0, pitch: -8, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}]),
+    a3_track(rig, "shin_l", [{frame: 0, yaw: 0, pitch: 0, roll: 0}, {frame: 24, yaw: 0, pitch: 10, roll: 0}, {frame: 36, yaw: 0, pitch: 10, roll: 0}, {frame: F, yaw: 0, pitch: 0, roll: 0}])
+  ]
+}
+
+fn fa_tracks(rig: M3Rig, words: Text) -> M3Track[] {
+  let low = words.lower()
+  if low.contains("stretch") { return fa_stretch_tracks(rig) }
+  if low.contains("yoga") or low.contains("vinyasa") or low.contains("asana") { return fa_yoga_tracks(rig) }
+  if low.contains("dance") { return a3_dance(rig, fa_frames()) }
+  if low.contains("raise") or low.contains("reach") or low.contains("hand") or low.contains("wave") { return a3_reach(rig, fa_frames()) }
+  return a3_walk(rig)
+}
+
+fn fa_name(words: Text) -> Text {
+  let low = words.lower()
+  if low.contains("stretch") { return "the stretch" }
+  if low.contains("yoga") or low.contains("vinyasa") or low.contains("asana") { return "the yoga flow" }
+  if low.contains("dance") { return "the dance" }
+  if low.contains("raise") or low.contains("reach") or low.contains("hand") or low.contains("wave") { return "the raised hand" }
+  return "the walk"
+}
+
+fn fa_shot(words: Text) -> M3Shot {
+  let actor = fa_actor()
+  let camera: M3CamKey[] = [{frame: 0, yaw: -18, pitch: 9, distance: 6.2}, {frame: fa_frames() / 2, yaw: -72, pitch: 8, distance: 6.6}, {frame: fa_frames(), yaw: 24, pitch: 9, distance: 7.4}]
+  return {actor: actor, tracks: fa_tracks(actor.rig, words), camera: camera, frames: fa_frames(), fps: 12, palette: "chalk", width: 640, height: 480}
+}
+
+fn fa_out(ask: AnatAsk) -> AnatOut {
+  let shot = fa_shot(ask.text)
+  var frames: Text[] = []
+  for f in 0 until shot.frames { frames = frames.append(m3_frame_polys(shot, f)) }
+    // His palette only - white, black and amber - painted over the chalk geometry.
+  let hues = ["#f5f7fa", "#f5b13d", "#e8e4da", "#f0c052", "#f5f7fa", "#f5b13d"]
+  return {name: fa_name(ask.text), fps: shot.fps, width: shot.width, height: shot.height, bg: "#07080a", hues: hues, frames: frames, problems: m3_shot_problems(shot)}
+}
+
+workflow kosi_anatomy(ask: AnatAsk) -> AnatOut {
+  out = fa_out(ask)
+}
+
+// --------------------------------------------------------------- tests
+
+test "the walk is the default motion" {
+  expect fa_name("make a character move") == "the walk"
+}
+
+test "every motion word picks its own take" {
+  expect fa_name("make a character stretch") == "the stretch" and fa_name("some yoga please") == "the yoga flow" and fa_name("raise its hand") == "the raised hand" and fa_name("dance") == "the dance"
+}
+
+test "the body has all thirty-two bones" {
+  expect fa_actor().rig.bones.length() == 32
+}
+
+test "the shot holds together for every motion" {
+  expect m3_shot_problems(fa_shot("stretch")).length() == 0 and m3_shot_problems(fa_shot("yoga")).length() == 0 and m3_shot_problems(fa_shot("walk")).length() == 0
+}
+
+test "tracks and actor are deterministic" {
+  expect fa_shot("yoga").tracks == fa_shot("yoga").tracks
+}

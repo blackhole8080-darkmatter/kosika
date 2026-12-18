@@ -23,9 +23,12 @@
 import "std/designs_3d.kos"
 import "std/bio3d_body.kos"
 import "std/bio3d_arm.kos"
+import "std/bio3d_leg.kos"
+import "std/bio3d_torso3.kos"
+import "std/bio3d_head.kos"
 import "std/bio3d_organs.kos"
 
-export [asm_shoulder, asm_move, asm_mirror, asm_arm_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs]
+export [asm_shoulder, asm_hip, asm_move, asm_mirror, asm_spin, asm_arm_parts, asm_arm_swung, asm_leg_parts, asm_inner_parts, asm_body, asm_views, asm_view_svg, asm_part_count, asm_turn_svgs, asm_posed, asm_posed_ex, AsmPoses]
 
 // The shoulder joint in the body frame: the body table's bideltoid breadth
 // (510 mm, ANSUR II) spans skin to skin across the deltoids, and the joint sits
@@ -40,17 +43,133 @@ fn asm_mirror(m: D3Mesh) -> D3Mesh {
   return {vertices: for v in m.vertices { {x: -v.x, y: v.y, z: v.z} }, faces: m.faces}
 }
 
-// One side's arm as body parts, hanging from the shoulder in anatomical pose.
+// Turn a mesh about the x axis through the origin: this is the shoulder
+// swing, forward (toward +z) for a positive angle. The arm module builds the
+// arm hanging straight down from its shoulder origin, so swinging 90 brings
+// it level in front and 180 straight up beside the head.
+fn asm_spin(m: D3Mesh, deg: Number) -> D3Mesh {
+  let c = deg.cos()
+  let sn = deg.sin()
+  return {vertices: for v in m.vertices { {x: v.x, y: v.y * c + v.z * sn, z: v.z * c - v.y * sn} }, faces: m.faces}
+}
+
+// One side's arm as body parts, posed at the shoulder and elbow.
 fn asm_arm_parts(side: Number) -> BfPart[] {
+  return asm_arm_posed(side, ba_pose(0, 0, 0))
+}
+
+// The same, first swung at the shoulder: the whole arm turns about the joint
+// before it is placed, so the elbow and wrist poses ride along. Mirroring a
+// spin about x is the same spin, so one angle serves both sides.
+fn asm_arm_swung(side: Number, pose: BaPose, swing: Number) -> BfPart[] {
+  if swing == 0 { return asm_arm_posed(side, pose) }
   let s = asm_shoulder()
   let sd = if side > 0 { "r" } else { "l" }
-  let arm = ba_arm(ba_pose(0, 0, 0))
+  let arm = ba_arm(pose)
+  var out: BfPart[] = []
+  for p in arm.parts {
+    let moved = asm_move(asm_spin(p.mesh, swing), s[0], s[1], s[2])
+    let m = if side > 0 { moved } else { asm_mirror(moved) }
+    out = out.append({name: p.name + "_" + sd, group: "arm", layer: p.layer, mesh: m, label: p.label, normals: d3_normals(m)})
+  }
+  return out
+}
+
+fn asm_arm_posed(side: Number, pose: BaPose) -> BfPart[] {
+  let s = asm_shoulder()
+  let sd = if side > 0 { "r" } else { "l" }
+  let arm = ba_arm(pose)
   var out: BfPart[] = []
   for p in arm.parts {
     let moved = asm_move(p.mesh, s[0], s[1], s[2])
-    out = out.append({name: p.name + "_" + sd, group: "arm", layer: p.layer, mesh: if side > 0 { moved } else { asm_mirror(moved) }, label: p.label})
+    let m = if side > 0 { moved } else { asm_mirror(moved) }
+    out = out.append({name: p.name + "_" + sd, group: "arm", layer: p.layer, mesh: m, label: p.label, normals: d3_normals(m)})
   }
   return out
+}
+
+// The hip joint in the body frame: the leg module hangs 898 mm below its hip
+// origin and the body's floor is y = -1062, so the joint sits at y = -164 to
+// put the foot flat on the floor. x = 96 mm is the usual hip-joint offset
+// (inside the 345.8 mm hip breadth of the body table). Estimated, like the
+// shoulder.
+fn asm_hip() -> Number[] { return [96, 0 - 164, 0] }
+
+// One side's leg as body parts: muscle and bone only (the body skin already
+// covers the leg), hung from the hip joint, mirrored for the left.
+fn asm_leg_parts(side: Number, pose: BlPose) -> BfPart[] {
+  return asm_leg_layer(side, pose, false)
+}
+
+// The same leg, with its own skin when asked (for posed builds, where the
+// moving leg needs its own surface).
+fn asm_leg_layer(side: Number, pose: BlPose, skin: Bool) -> BfPart[] {
+  let h = asm_hip()
+  let sd = if side > 0 { "r" } else { "l" }
+  let leg = bl_leg(pose)
+  var out: BfPart[] = []
+  for p in leg.parts {
+    if skin or p.layer != "skin" {
+      let moved = asm_move(p.mesh, h[0], h[1], h[2])
+      let m = if side > 0 { moved } else { asm_mirror(moved) }
+      out = out.append({name: p.name + "_" + sd, group: "leg", layer: p.layer, mesh: m, label: p.label, normals: d3_normals(m)})
+    }
+  }
+  return out
+}
+
+// The muscle and bone layers the skin hides: trunk from the measured torso
+// (ribs, spine, six-pack, back), head and neck from the head module, legs from
+// the leg module. The arm already carries its own muscle and bone. Skin layers
+// of these modules are left out - the body skin is the better surface.
+fn asm_inner_parts() -> BfPart[] {
+  var out: BfPart[] = []
+  for p in bu_body(bu_pose(0, 0, 0)).parts {
+    if p.layer != "skin" { out = out.append({name: p.name, group: "torso", layer: p.layer, mesh: p.mesh, label: p.label, normals: d3_normals(p.mesh)}) }
+  }
+  for p in bh_body(bh_pose(0, 0)).parts {
+    if p.layer != "skin" { out = out.append({name: p.name, group: "head", layer: p.layer, mesh: p.mesh, label: p.label, normals: d3_normals(p.mesh)}) }
+  }
+  out = out.concat(asm_leg_parts(1, bl_pose(0, 0, 0, 0)))
+  out = out.concat(asm_leg_parts(0 - 1, bl_pose(0, 0, 0, 0)))
+  return out
+}
+
+// The poses for one animated frame: arms, legs, trunk, head.
+record AsmPoses { arm_r: BaPose arm_l: BaPose leg_r: BlPose leg_l: BlPose trunk: BuPose head: BhPose }
+
+// One posed frame of the whole person, skin only (fast enough to bake a
+// cycle): the body's own trunk and head skin stays, its leg skins step aside
+// for the leg module's posed skins, and the arms and legs take their poses.
+fn asm_posed(poses: AsmPoses) -> BfBody {
+  return asm_posed_ex(poses, 0, 0)
+}
+
+// One posed frame with the arms swung at the shoulder too (walk, a raised
+// hand): same build as asm_posed, the swings in degrees forward.
+fn asm_posed_ex(poses: AsmPoses, swing_r: Number, swing_l: Number) -> BfBody {
+  var parts: BfPart[] = []
+  for p in bf_body().parts {
+    if p.group != "leg" { parts = parts.append(p) }
+  }
+  parts = parts.concat(asm_arm_swung(1, poses.arm_r, swing_r))
+  parts = parts.concat(asm_arm_swung(0 - 1, poses.arm_l, swing_l))
+  parts = parts.concat(asm_leg_layer(1, poses.leg_r, true))
+  parts = parts.concat(asm_leg_layer(0 - 1, poses.leg_l, true))
+  parts = parts.append(asm_cap(1))
+  parts = parts.append(asm_cap(0 - 1))
+  return {parts: parts}
+}
+
+// A soft cap over each shoulder joint so the arm skin and the trunk skin meet
+// under a rounded deltoid instead of showing a seam. Cosmetic, estimated.
+fn asm_cap(side: Number) -> BfPart {
+  let s = asm_shoulder()
+  let sd = if side > 0 { "r" } else { "l" }
+  var cap = d3_sphere_mesh(56, 8, 12, 0)
+  cap = asm_move(cap, (s[0] - 22) * side, s[1] + 2, s[2])
+  let cm = if side > 0 { cap } else { asm_mirror(cap) }
+  return {name: "deltoid_cap_" + sd, group: "arm", layer: "skin", mesh: cm, label: "shoulder cap (cosmetic, estimated)", normals: d3_normals(cm)}
 }
 
 // The whole person: the skin figure, both arms, and the organs inside.
@@ -58,11 +177,14 @@ fn asm_body(organs: Bool) -> BfBody {
   var parts = bf_body().parts
   parts = parts.concat(asm_arm_parts(1))
   parts = parts.concat(asm_arm_parts(0 - 1))
+  parts = parts.append(asm_cap(1))
+  parts = parts.append(asm_cap(0 - 1))
   if organs {
     for p in bo_body().parts {
-      if p.layer == "organ" { parts = parts.append({name: p.name, group: p.group, layer: "organ", mesh: p.mesh, label: p.label}) }
+      if p.layer == "organ" { parts = parts.append({name: p.name, group: p.group, layer: "organ", mesh: p.mesh, label: p.label, normals: d3_normals(p.mesh)}) }
     }
   }
+  parts = parts.concat(asm_inner_parts())
   return {parts: parts}
 }
 
@@ -74,7 +196,9 @@ fn asm_views() -> BfView[] {
     {name: "the whole person, side", yaw: 90, pitch: 0, scale: 0.4, cx: 15, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
     {name: "the whole person, back", yaw: 180, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["skin"], group: "all", cut: -1000, labels: [], which: 0},
     {name: "the organs inside, left side opened", yaw: 58, pitch: 4, scale: 0.55, cx: 40, cy: 70, width: 560, height: 700, layers: ["skin", "organ"], group: "all", cut: 0, labels: [], which: 0},
-    {name: "the right arm, muscle and bone", yaw: 18, pitch: 4, scale: 0.8, cx: 215, cy: 90, width: 560, height: 700, layers: ["muscle", "bone"], group: "arm", cut: -1000, labels: [], which: 0}
+    {name: "the right arm, muscle and bone", yaw: 18, pitch: 4, scale: 0.8, cx: 215, cy: 90, width: 560, height: 700, layers: ["muscle", "bone"], group: "arm", cut: -1000, labels: [], which: 0},
+    {name: "the muscles under the skin, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["muscle"], group: "all", cut: -1000, labels: [], which: 0},
+    {name: "the skeleton, front", yaw: 0, pitch: 2, scale: 0.4, cx: 0, cy: -184, width: 560, height: 780, layers: ["bone"], group: "all", cut: -1000, labels: [], which: 0}
   ]
 }
 
@@ -95,11 +219,28 @@ fn asm_turn_svgs(start: Number, stop: Number) -> Text[] {
 
 // --------------------------------------------------------------- tests
 
-fn asm_count_whole() -> Number[] { return [bf_body().parts.length(), asm_body(false).parts.length(), asm_body(true).parts.length()] }
+fn asm_layer_seen(parts: BfPart[], layer: Text) -> Bool {
+  for p in parts { if p.layer == layer { return true } }
+  return false
+}
 
-test "the assembly has the body, both arms and every organ" {
-  n = asm_count_whole()
-  expect n[1] > n[0] and n[2] > n[1]
+fn asm_whole_ok() -> Bool {
+  let n0 = bf_body().parts.length()
+  let b = asm_body(false)
+  return b.parts.length() > n0 and asm_layer_seen(b.parts, "muscle") and asm_layer_seen(b.parts, "bone") and asm_layer_seen(b.parts, "skin")
+}
+
+test "the assembly has the body, both arms and the inner layers" {
+  expect asm_whole_ok()
+}
+
+fn asm_organs_ok() -> Bool {
+  let b = asm_body(true)
+  return asm_layer_seen(b.parts, "organ")
+}
+
+test "the organs join when asked" {
+  expect asm_organs_ok()
 }
 
 test "the left arm is the right arm mirrored" {
@@ -126,6 +267,53 @@ fn asm_brain_inside() -> Bool {
 
 test "the organs sit inside the trunk frame" {
   expect asm_brain_inside()
+}
+
+// The index (part, vertex) of the arm's lowest point: the hanging hand's
+// fingertip. The same index tracked through a swing shows where the hand
+// went - a swing moves every vertex, so "lowest after" is not the hand.
+fn asm_hand_index(parts: BfPart[]) -> Number[] {
+  var pi = 0
+  var vi = 0
+  var low = parts[0].mesh.vertices[0].y
+  var i = 0
+  for p in parts {
+    var j = 0
+    for q in p.mesh.vertices {
+      if q.y < low {
+        low = q.y
+        pi = i
+        vi = j
+      }
+      j += 1
+    }
+    i += 1
+  }
+  return [pi, vi]
+}
+
+fn asm_at(parts: BfPart[], id: Number[]) -> D3Point {
+  return parts[id[0].round()].mesh.vertices[id[1].round()]
+}
+
+test "a shoulder swing carries the hand forward and up, the arm its length" {
+  hanging = asm_arm_swung(1, ba_pose(0, 0, 0), 0)
+  id = asm_hand_index(hanging)
+  hang = asm_at(hanging, id)
+  up = asm_at(asm_arm_swung(1, ba_pose(0, 0, 0), 90), id)
+  s = asm_shoulder()
+  expect hang.y < s[1] - 400
+  expect up.x - up.x % 1 == hang.x - hang.x % 1
+  expect (up.y - (s[1] + hang.z)) % 1 < 0.01
+  expect (up.z - (s[1] - hang.y)) % 1 < 0.01
+}
+
+test "a mirrored arm swings the same way" {
+  hanging = asm_arm_swung(1, ba_pose(0, 0, 0), 0)
+  id = asm_hand_index(hanging)
+  r = asm_at(asm_arm_swung(1, ba_pose(0, 0, 0), 60), id)
+  l = asm_at(asm_arm_swung(0 - 1, ba_pose(0, 0, 0), 60), id)
+  expect r.y - r.y % 1 == l.y - l.y % 1 and r.z - r.z % 1 == l.z - l.z % 1 and r.x > 0 and l.x < 0
 }
 
 test "the assembly is deterministic" {

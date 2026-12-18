@@ -38,8 +38,12 @@ fn fd_pick(words: Text[]) -> Text {
   let stars = fd_hits(words, ["star", "stars", "sky", "space", "constellation", "cosmos", "planet"])
   let circuit = fd_hits(words, ["circuit", "grid", "code", "chip", "block", "robot", "tech", "machine"])
   let glass = fd_hits(words, ["glass", "glassmorphism", "frosted", "frost", "translucent", "blur", "panel", "card", "morphism"])
-  let best = nature.max(spiral).max(stars).max(circuit).max(glass)
+  let gods = fd_hits(words, ["god", "goddess", "gods", "deity", "divine", "temple", "sacred", "halo", "myth", "mythology"])
+  let land = fd_hits(words, ["mountain", "mountains", "forest", "river", "lake", "valley", "hills", "landscape", "scene", "scenery", "waterfall", "pine", "pines"])
+  let best = nature.max(spiral).max(stars).max(circuit).max(glass).max(gods).max(land)
   if best == 0 { return "orbits" }
+  if best == gods { return "deity" }
+  if best == land { return "landscape" }
   if best == nature { return "petals" }
   if best == spiral { return "spiral" }
   if best == stars { return "constellation" }
@@ -170,12 +174,101 @@ fn fd_glass() -> Text {
   return s
 }
 
+// deity: an original stylised radiant figure, built from pure symmetry maths.
+// Not a picture of any god - Kosika's own design: a halo of rays, a crowned
+// head, raised open hands holding light, a lotus base. White line, amber light.
+fn fd_deity() -> Text {
+  var out = ""
+  let cx = 220.0
+  let hy = 150.0
+  for i in 0 until 24 {
+    let a = (i * 15)
+    let r1 = 80.0 + 6.0 * fd_hash(i)
+    let r2 = 104.0 + 14.0 * fd_hash(i + 40)
+    let col = if i - (i / 3) * 3 == 0 { "#f5b13d" } else { "#f5f7fa" }
+    out = out + fd_line(cx + r1 * a.sin(), hy - r1 * a.cos(), cx + r2 * a.sin(), hy - r2 * a.cos(), col, 2.0, 0.4 + 0.5 * fd_hash(i + 7))
+  }
+  out = out + fd_circle(cx, hy, 70.0, "#f5b13d", 2.5, 0.9)
+  out = out + fd_circle(cx, hy, 60.0, "#f5f7fa", 1.5, 0.7)
+  for i in 0 until 7 {
+    let a = ((i - 3) * 16)
+    out = out + fd_line(cx + 24.0 * a.sin(), hy - 24.0 * a.cos(), cx + 42.0 * a.sin(), hy - 42.0 * a.cos(), "#f5b13d", 2.0, 0.9)
+  }
+  out = out + fd_circle(cx, hy, 26.0, "#f5f7fa", 2.5, 0.95)
+  out = out + fd_dot(cx, hy - 4.0, 3.0, "#f5b13d", 1.0)
+  out = out + fd_line(cx - 50.0, hy + 58.0, cx + 50.0, hy + 58.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_line(cx - 50.0, hy + 58.0, cx - 46.0, hy + 150.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_line(cx + 50.0, hy + 58.0, cx + 46.0, hy + 150.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_line(cx - 46.0, hy + 150.0, cx + 46.0, hy + 150.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_line(cx - 48.0, hy + 96.0, cx + 48.0, hy + 96.0, "#f5b13d", 1.5, 0.6)
+  out = out + fd_line(cx, hy + 58.0, cx, hy + 150.0, "#f5b13d", 1.5, 0.6)
+  out = out + fd_line(cx - 48.0, hy + 62.0, cx - 92.0, hy - 18.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_line(cx + 48.0, hy + 62.0, cx + 92.0, hy - 18.0, "#f5f7fa", 2.5, 0.9)
+  out = out + fd_dot(cx - 92.0, hy - 18.0, 7.0, "#f5b13d", 1.0)
+  out = out + fd_dot(cx + 92.0, hy - 18.0, 7.0, "#f5b13d", 1.0)
+  out = out + fd_circle(cx - 92.0, hy - 18.0, 15.0, "#f5b13d", 1.5, 0.35)
+  out = out + fd_circle(cx + 92.0, hy - 18.0, 15.0, "#f5b13d", 1.5, 0.35)
+  let ly = hy + 186.0
+  for i in 0 until 9 {
+    let a = (i - 4) * 13
+    let tx = cx + 74.0 * a.sin()
+    let ty = ly - (20.0 + 24.0 * a.cos())
+    out = out + fd_line(cx, ly, tx, ty, "#f5b13d", 2.0, 0.85)
+    out = out + fd_line(tx, ty, cx + a.sin() * 26.0, ly + 4.0, "#f5b13d", 1.5, 0.6)
+  }
+  for i in 0 until 36 {
+    let a = (i * 10)
+    out = out + fd_dot(cx + 150.0 * a.sin(), hy + 60.0 - 150.0 * a.cos(), 1.5 + 1.5 * fd_hash(i + 90), "#f5b13d", 0.25 + 0.6 * fd_hash(i + 3))
+  }
+  return out
+}
+
+// landscape: an original procedural scene - three mountain ridges, an amber
+// sun, a stand of fractal pines, still water with wave lines. Every ridge
+// point, branch angle and ripple placed by Kosika.
+fn fd_tree(x: Number, y: Number, len: Number, deg: Number, depth: Number) -> Text recurse 8 {
+  if depth == 0 or len < 4.0 { return "" }
+  let x2 = x + len * deg.sin()
+  let y2 = y - len * deg.cos()
+  var out = fd_line(x, y, x2, y2, "#f5f7fa", 1.0 + depth * 0.5, 0.9)
+  out = out + fd_tree(x2, y2, len * 0.62, deg - 26.0, depth - 1)
+  out = out + fd_tree(x2, y2, len * 0.62, deg + 22.0, depth - 1)
+  return out
+}
+
+fn fd_landscape() -> Text {
+  var out = ""
+  out = out + fd_dot(340.0, 92.0, 26.0, "#f5b13d", 1.0)
+  out = out + fd_circle(340.0, 92.0, 40.0, "#f5b13d", 1.5, 0.3)
+  for r in 0 until 3 {
+    let base = 250.0 + r * 40.0
+    let amp = 90.0 - r * 26.0
+    var pts = ""
+    for i in 0 until 23 {
+      let x = i * 20.0
+      let y = base - amp * (0.35 + 0.65 * fd_hash(r * 50 + i)) * (0.55 + 0.45 * (x * 0.9 + r * 40.0).sin())
+      pts = pts + (if i == 0 { "" } else { " " }) + fd_pt(x, y)
+    }
+    let col = if r == 0 { "#f5f7fa" } else { "#f5b13d" }
+    out = out + "<polyline points='" + pts + "' fill='none' stroke='" + col + "' stroke-width='" + fd_n(2.5 - r * 0.6) + "' opacity='" + fd_n(0.95 - r * 0.22) + "'/>"
+  }
+  for i in 0 until 4 {
+    out = out + fd_tree(40.0 + i * 120.0, 384.0, 40.0 + 16.0 * fd_hash(i + 11), 0.0, 5)
+  }
+  for i in 0 until 7 {
+    let y = 388.0 + i * 7.0
+    let w = 120.0 + 160.0 * fd_hash(i + 31)
+    out = out + fd_line(220.0 - w / 2.0 + 40.0 * fd_hash(i), y, 220.0 + w / 2.0, y, "#f5b13d", 1.4, 0.65 - i * 0.06)
+  }
+  return out
+}
+
 fn fd_draw(name: Text) -> Text {
-  return if name == "petals" { fd_petals() } else { if name == "spiral" { fd_spiral() } else { if name == "constellation" { fd_constellation() } else { if name == "circuit" { fd_circuit() } else { if name == "glass" { fd_glass() } else { fd_orbits() } } } } }
+  return if name == "petals" { fd_petals() } else { if name == "spiral" { fd_spiral() } else { if name == "constellation" { fd_constellation() } else { if name == "circuit" { fd_circuit() } else { if name == "glass" { fd_glass() } else { if name == "deity" { fd_deity() } else { if name == "landscape" { fd_landscape() } else { fd_orbits() } } } } } } }
 }
 
 fn fd_design(text: Text) -> DesignOut {
-  let words = text.lower().words()
+  let words = text.lower().replace(",", " ").replace(".", " ").replace("!", " ").replace("?", " ").words()
   let name = fd_pick(words)
   let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 440'>" + fd_draw(name) + "</svg>"
   return {name: name, why: "the words picked the " + name + " pattern; Kosika placed every point", svg: svg}
@@ -189,11 +282,26 @@ test "glass words draw glassmorphism" {
   expect fd_design("can you do glassmorphism panels").name == "glass" and fd_design("frosted glass cards").svg.count("feGaussianBlur") == 3 and fd_design("frosted glass cards").svg.count("clip-path") == 3
 }
 
+test "punctuation does not hide the words" {
+  expect fd_design("draw an original deity, radiant and calm!").name == "deity"
+}
 test "flower words draw petals" {
   expect fd_design("draw me a flower mandala").name == "petals"
 }
 test "galaxy words draw a spiral with a polyline" {
   expect fd_design("a spiral galaxy").name == "spiral" and fd_design("a spiral galaxy").svg.count("<polyline") == 1
+}
+test "god words draw the deity" {
+  expect fd_design("draw an original deity").name == "deity" and fd_design("a goddess with a halo").name == "deity"
+}
+test "the deity has a halo, two raised hands and a lotus" {
+  expect fd_design("draw a god").svg.count("<circle") >= 6
+}
+test "mountain words draw the landscape" {
+  expect fd_design("mountains by a lake").name == "landscape" and fd_design("a pine forest scene").svg.count("<polyline") == 3
+}
+test "the landscape has water ripples" {
+  expect fd_design("a river valley").svg.count("<line") > 40
 }
 test "unknown words fall back to orbits" {
   expect fd_design("hello there").name == "orbits"

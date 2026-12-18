@@ -34,6 +34,9 @@ record SkLoft { kt: Number[] kx: Number[] kz: Number[] kcx: Number[] kcz: Number
 
 // Slopes for a monotone cubic through (kt, kv) (Fritsch and Carlson): where
 // the values turn, the slope is 0, so the curve never overshoots the table.
+// A part with a new shape gets new normals too (bf_polys shades from them).
+fn sk_remesh(p: BfPart, m: D3Mesh) -> BfPart { return {..p, mesh: m, normals: d3_normals(m)} }
+
 fn sk_slopes(kt: Number[], kv: Number[]) -> Number[] {
   let n = kt.length()
   let d = for i in 0 until n - 1 { (kv[i + 1] - kv[i]) / (kt[i + 1] - kt[i]) }
@@ -195,12 +198,12 @@ fn sk_arm(sg: Number) -> D3Mesh {
 fn sk_reskin(base: BfBody) -> BfBody {
   var out: BfPart[] = []
   for p in base.parts {
-    if p.name == "skin_trunk" { out = out.append({..p, mesh: sk_trunk(), label: p.label + " (smooth)"}) }
-    else if p.name == "skin_head" { out = out.append({..p, mesh: sk_head()}) }
-    else if p.name == "skin_leg_r" { out = out.append({..p, mesh: sk_leg(1)}) }
-    else if p.name == "skin_leg_l" { out = out.append({..p, mesh: sk_leg(0 - 1)}) }
-    else if p.name == "skin_upper_arm_r" { out = out.append({..p, name: "skin_arm_r", mesh: sk_arm(1), label: "arm skin: shoulder to wrist in one sleeve"}) }
-    else if p.name == "skin_upper_arm_l" { out = out.append({..p, name: "skin_arm_l", mesh: sk_arm(0 - 1), label: "arm skin: shoulder to wrist in one sleeve"}) }
+    if p.name == "skin_trunk" { out = out.append({..sk_remesh(p, sk_trunk()), label: p.label + " (smooth)"}) }
+    else if p.name == "skin_head" { out = out.append(sk_remesh(p, sk_head())) }
+    else if p.name == "skin_leg_r" { out = out.append(sk_remesh(p, sk_leg(1))) }
+    else if p.name == "skin_leg_l" { out = out.append(sk_remesh(p, sk_leg(0 - 1))) }
+    else if p.name == "skin_upper_arm_r" { out = out.append({..sk_remesh(p, sk_arm(1)), name: "skin_arm_r", label: "arm skin: shoulder to wrist in one sleeve"}) }
+    else if p.name == "skin_upper_arm_l" { out = out.append({..sk_remesh(p, sk_arm(0 - 1)), name: "skin_arm_l", label: "arm skin: shoulder to wrist in one sleeve"}) }
     else if not ["skin_elbow_r", "skin_forearm_r", "skin_wrist_r", "skin_elbow_l", "skin_forearm_l", "skin_wrist_l"].contains(p.name) { out = out.append(p) }
   }
   return {parts: out}

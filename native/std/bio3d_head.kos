@@ -1,0 +1,954 @@
+// Kosika Bio 3D head, neck and pelvis, in 3D, measured (std/bio3d_head.kos)
+//
+// The same recipe as the eye, the arm, the leg and the torso: one table of real
+// measurements (each with a word on where it comes from), meshes built from the
+// table, facts measured on the built meshes, a checker that says in plain
+// sentences what is wrong, and a labelled sheet. Skin, muscle and bone are
+// separate layers. The head can be posed: it nods and turns inside the usual
+// range of the neck.
+//
+// Three groups: the head (skull, face bones, jaw, a smooth skin with a nose,
+// brow, cheeks, chin, ears and lips, chewing and temple muscles), the neck (six
+// neck vertebrae C1 to C6, a smooth neck skin, sternocleidomastoid, splenius and
+// trapezius) and the pelvis (two hip bones, sacrum, tailbone, pubic and sit
+// bones, hip sockets, a smooth skin, and the gluteal and hip muscles).
+//
+// A schematic model, not a scan. Vertebrae are a body plus a spinous process
+// (no side processes). The skull is an egg shape plus simple face bones. The
+// head turns and nods as one rigid piece on a neck that does not bend. The
+// pelvis skin stops at the crotch (no legs here). The torso, with C7 and the
+// lumbar spine, is a separate module (std/bio3d_torso3.kos); this one does not
+// import it. Every name starts with bh_ or Bh because all Kosika modules share
+// one namespace. Units are millimetres. Standing, facing +z, the subject's
+// right side is +x, up is +y, and the origin is the top of the hip bone (iliac
+// crest) on the midline, the same as the torso, so the modules line up.
+// Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BhSpec, BhJoint, BhPose, BhPart, BhBody, BhFact, BhView, bh_table, bh_joints, bh_pose, bh_body, bh_facts, bh_pose_facts, bh_problems, bh_svg, bh_sheet, bh_part_names, bh_clamp, bh_span]
+record BhPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BhFact { what: Text expected: Number measured: Number tolerance: Number }
+record BhBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BhFr { x: Number y: Number z: Number c: Number s: Number }
+record BhPoly { depth: Number svg: Text }
+record BhView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BhSpec { name: Text value: Number unit: Text source: Text }
+record BhJoint { name: Text motion: Text low: Number high: Number source: Text }
+record BhPose { nod: Number turn: Number }
+record BhBody { pose: BhPose parts: BhPart[] }
+record BhBump { x: Number y: Number z: Number hx: Number hy: Number hz: Number a: Number }
+
+
+// ---- Shapes this module adds on top of the tube ---------------------------
+// A smooth skin: a stack of rings of 32 points. Each ring is an ellipse blended
+// smoothly from a short table of heights (kt = heights, kx = half width, kz =
+// half depth, kc = centre in z). Then soft bumps (a quartic falloff in 3D) push
+// the surface out or in: nose, brow, cheeks, glutes and so on.
+fn bh_skin(y0: Number, step: Number, ns: Number, kt: Number[], kx: Number[], kz: Number[], kc: Number[], bumps: BhBump[]) -> D3Mesh {
+  let nj = 32
+  let nk = kt.length()
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  var cy: Number[] = []
+  var cz: Number[] = []
+  var rx: Number[] = []
+  var rz: Number[] = []
+  for k in 0 until ns {
+    let y = y0 + step * k
+    var seg = 0
+    for m in 0 until nk - 1 { if y >= kt[m] { seg = m } }
+    let t0 = (y - kt[seg]) / (kt[seg + 1] - kt[seg])
+    let t = t0 * t0 * (3 - 2 * t0)
+    cy = cy.append(y)
+    rx = rx.append(kx[seg] + (kx[seg + 1] - kx[seg]) * t)
+    rz = rz.append(kz[seg] + (kz[seg + 1] - kz[seg]) * t)
+    cz = cz.append(kc[seg] + (kc[seg + 1] - kc[seg]) * t)
+  }
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let y = cy[k]
+    for j in 0 until nj {
+      let x0 = rx[k] * cs[j]
+      let z0 = cz[k] + rz[k] * sn[j]
+      var d = 0
+      for b in bumps {
+        let ex = (x0 - b.x) / b.hx
+        let ey = (y - b.y) / b.hy
+        let ez = (z0 - b.z) / b.hz
+        let q = ex * ex + ey * ey + ez * ez
+        if q < 1 {
+          let w = 1 - q
+          d = d + b.a * w * w
+        }
+      }
+      vs = vs.append({x: (rx[k] + d) * cs[j], y: y, z: cz[k] + (rz[k] + d) * sn[j]})
+    }
+  }
+  let top = ns * nj
+  vs = vs.append({x: 0, y: cy[0], z: cz[0]}).append({x: 0, y: cy[ns - 1], z: cz[ns - 1]})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  let last = (ns - 1) * nj
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// Turn a mesh about the vertical axis (z = -2 is the neck axis), then nod it
+// forward about the sideways axis through height py.
+fn bh_head_move(m: D3Mesh, py: Number, nod: Number, turn: Number) -> D3Mesh {
+  let ct = turn.cos()
+  let st = turn.sin()
+  let cn = nod.cos()
+  let sn = nod.sin()
+  return {vertices: for q in m.vertices {
+    let zz = q.z + 2
+    let x1 = q.x * ct + zz * st
+    let z1 = zz * ct - q.x * st - 2
+    {x: x1, y: py + (q.y - py) * cn - (z1 + 2) * sn, z: -2 + (z1 + 2) * cn + (q.y - py) * sn}
+  }, faces: m.faces}
+}
+
+fn bh_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn bh_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+fn bh_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = bh_cos()
+  let sn = bh_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bh_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn bh_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return bh_tube(p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn bh_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return bh_tube(p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn bh_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return bh_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn bh_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  // 13-ring half-sine profile: the dome reads as one smooth skull instead of
+  // seven faceted bands (Aryan's review: the skull did not look whole)
+  return bh_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.017, 0.067, 0.146, 0.25, 0.37, 0.5, 0.63, 0.75, 0.854, 0.933, 0.983, 1],
+    [rx * 0.02, rx * 0.13, rx * 0.5, rx * 0.71, rx * 0.866, rx * 0.966, rx, rx * 0.966, rx * 0.866, rx * 0.71, rx * 0.5, rx * 0.13, rx * 0.02],
+    [rz * 0.02, rz * 0.13, rz * 0.5, rz * 0.71, rz * 0.866, rz * 0.966, rz, rz * 0.966, rz * 0.866, rz * 0.71, rz * 0.5, rz * 0.13, rz * 0.02])
+}
+
+fn bh_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bh_fr(p: D3Point, deg: Number) -> BhFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn bh_pt(f: BhFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn bh_dr(f: BhFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+fn bh_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BhPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn bh_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bh_box(m: D3Mesh) -> BhBox {
+  var b: BhBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bh_find(arm: BhBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn bh_group_span(arm: BhBody, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bh_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn bh_layer_span(arm: BhBody, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bh_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BhFact {
+  return {what: what, expected: expected, measured: bh_round(measured), tolerance: tolerance}
+}
+
+fn bh_fact_problems(facts: BhFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bh_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bh_box(inner)
+  let b = bh_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+
+// ---- Pictures -----------------------------------------------------------
+fn bh_rgb(layer: Text) -> Number[] {
+  if layer == "skin" { return [236, 190, 160] }
+  if layer == "muscle" { return [184, 62, 56] }
+  return [238, 230, 210]
+}
+
+fn bh_shown(p: BhPart, v: BhView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group == "upper" { return p.group == "head" or p.group == "neck" }
+  if v.group != "all" and p.group != v.group { return false }
+  return true
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn bh_polys(p: BhPart, v: BhView, k: Number[]) -> BhPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bh_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  let pts: D3Point[] = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BhLab { text: Text ax: Number ay: Number }
+
+fn bh_anchor(arm: BhBody, name: Text, v: BhView, k: Number[]) -> BhLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bh_labels(arm: BhBody, v: BhView, k: Number[]) -> Text {
+  var left: BhLab[] = []
+  var right: BhLab[] = []
+  for nm in v.labels {
+    let l = bh_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn bh_svg(arm: BhBody, v: BhView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BhPoly[] = []
+  for p in arm.parts {
+    if bh_shown(p, v) { polys = polys.concat(bh_polys(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{bh_labels(arm, v, k)}</svg>"
+}
+
+fn bh_ok(f: BhFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+
+// One vertebra: a body (short elliptical drum) and its spinous process.
+// yc = body centre, zc = body centre z, rx rz = body half widths, h = body height, sl = spinous length, sdn = how steeply it slopes down.
+fn bh_vertebra(yc: Number, zc: Number, rx: Number, rz: Number, h: Number, sl: Number, sdn: Number) -> D3Mesh {
+  let body = bh_tube({x: 0, y: yc + h / 2, z: zc}, {x: 0, y: -1, z: 0}, h, [0, 0.12, 0.5, 0.88, 1], [rx * 0.8, rx, rx * 0.88, rx, rx * 0.8], [rz * 0.8, rz, rz * 0.88, rz, rz * 0.8])
+  let sp = bh_tube({x: 0, y: yc + h * 0.1, z: zc - rz * 0.8}, {x: 0, y: -sdn, z: -1}, sl, [0, 0.5, 1], [5, 4, 3.5], [h * 0.35, h * 0.3, h * 0.2])
+  return bh_join(body, sp)
+}
+
+// ---- The skin: one smooth surface -------------------------------------------
+// ---- The table: every number this module is built from -------------------
+// ANSUR II = US Army 2012 survey, men means (tentcheck.com/specs/people lists
+// them). Heights there are above the floor; here y is measured from the iliac
+// crest, so y = height - 1062 mm (iliocristale height). "typical" = rounded
+// textbook-style value that was not checked against a table in this build.
+fn bh_table() -> BhSpec[] {
+  return [
+    {name: "height", value: 1756, unit: "mm", source: "ANSUR II men mean, stature"},
+    {name: "iliac_crest_height", value: 1062, unit: "mm", source: "ANSUR II men, iliocristale height; the origin"},
+    {name: "top_of_head_y", value: 694, unit: "mm", source: "ANSUR II men, stature 1756 minus iliac crest 1062"},
+    {name: "c7_y", value: 455, unit: "mm", source: "ANSUR II men, cervicale height 1517 minus 1062 (C7 belongs to the torso module)"},
+    {name: "tragion_to_top", value: 131, unit: "mm", source: "ANSUR II men, tragion to top of head"},
+    {name: "head_length", value: 199.5, unit: "mm", source: "ANSUR II men, head length"},
+    {name: "head_breadth", value: 154.3, unit: "mm", source: "ANSUR II men, head breadth"},
+    {name: "head_circumference", value: 574, unit: "mm", source: "ANSUR II men, head circumference"},
+    {name: "face_length", value: 122.6, unit: "mm", source: "ANSUR II men, menton to sellion (not measured on the model, see the sheet)"},
+    {name: "bizygomatic", value: 142.6, unit: "mm", source: "ANSUR II men, face width at the cheekbones"},
+    {name: "neck_circumference", value: 397.6, unit: "mm", source: "ANSUR II men, neck circumference"},
+    {name: "neck_base_circumference", value: 435, unit: "mm", source: "ANSUR II men, neck circumference at the base"},
+    {name: "hip_breadth", value: 345.8, unit: "mm", source: "ANSUR II men, hip breadth"},
+    {name: "buttock_depth", value: 245.8, unit: "mm", source: "ANSUR II men, buttock depth"},
+    {name: "buttock_y", value: -174, unit: "mm", source: "ANSUR II men, buttock height 888 minus 1062"},
+    {name: "hip_joint_y", value: -161, unit: "mm", source: "ANSUR II men, trochanterion height 901 minus 1062"},
+    {name: "crotch_y", value: -216, unit: "mm", source: "ANSUR II men, crotch height 846 minus 1062"},
+    {name: "pelvis_breadth", value: 290, unit: "mm", source: "typical, outer breadth of the hip bones across the iliac wings"},
+    {name: "cervical_pitch", value: 16, unit: "mm", source: "typical, centre to centre of neck vertebrae"},
+    {name: "femoral_head", value: 44, unit: "mm", source: "typical adult male, diameter of the ball of the thigh bone"}
+  ]
+}
+
+// Ranges, degrees: typical textbook neck ranges (not checked against a table in this build).
+fn bh_joints() -> BhJoint[] {
+  return [
+    {name: "neck", motion: "flexion (nod forward)", low: 0, high: 50, source: "typical textbook range, not checked in this build"},
+    {name: "neck", motion: "extension (head back)", low: 0, high: 60, source: "typical textbook range, not checked in this build"},
+    {name: "neck", motion: "rotation to each side", low: 0, high: 80, source: "typical textbook range, not checked in this build"}
+  ]
+}
+
+// nod + forward, - back. turn + to the subject's left (the nose swings toward +x).
+fn bh_pose(nod: Number, turn: Number) -> BhPose {
+  return {nod: bh_clamp(nod, -60, 50), turn: bh_clamp(turn, -80, 80)}
+}
+
+fn bh_v(t: BhSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bh_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+// ---- Bumps -----------------------------------------------------------------
+fn bh_head_bumps(tragion: Number) -> BhBump[] {
+  var b: BhBump[] = [
+    {x: 0, y: 582, z: 120, hx: 11, hy: 28, hz: 22, a: 20},
+    {x: 0, y: 517, z: 112, hx: 18, hy: 8, hz: 14, a: 3},
+    {x: 0, y: 524, z: 114, hx: 14, hy: 3, hz: 12, a: -3},
+    {x: 0, y: 475, z: 105, hx: 20, hy: 12, hz: 22, a: 5}
+  ]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 31, y: 600, z: 112, hx: 14, hy: 9, hz: 18, a: -4})
+    b = b.append({x: sg * 28, y: 613, z: 110, hx: 30, hy: 7, hz: 16, a: 3})
+    b = b.append({x: sg * 48, y: 565, z: 100, hx: 24, hy: 22, hz: 34, a: 6})
+    b = b.append({x: sg * 52, y: 505, z: 25, hx: 14, hy: 18, hz: 24, a: 4})
+    b = b.append({x: sg * 77, y: tragion, z: -4, hx: 11, hy: 26, hz: 18, a: 10})
+  }
+  return b
+}
+
+fn bh_neck_bumps() -> BhBump[] {
+  var b: BhBump[] = [{x: 0, y: 500, z: 64, hx: 10, hy: 14, hz: 12, a: 4}]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 28, y: 495, z: 42, hx: 16, hy: 55, hz: 22, a: 4})
+    b = b.append({x: sg * 50, y: 440, z: -5, hx: 40, hy: 20, hz: 55, a: 6})
+  }
+  return b
+}
+
+fn bh_pelvis_bumps() -> BhBump[] {
+  var b: BhBump[] = [
+    {x: 0, y: -150, z: -112, hx: 9, hy: 80, hz: 40, a: -7},
+    {x: 0, y: -150, z: 98, hx: 40, hy: 30, hz: 25, a: 5}
+  ]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 65, y: -150, z: -105, hx: 62, hy: 62, hz: 38, a: 14})
+    b = b.append({x: sg * 80, y: -90, z: -95, hx: 55, hy: 40, hz: 35, a: 8})
+    b = b.append({x: sg * 155, y: -30, z: 10, hx: 30, hy: 45, hz: 70, a: 5})
+  }
+  return b
+}
+
+fn bh_bone_head_move(m: D3Mesh, pose: BhPose) -> D3Mesh {
+  return bh_head_move(m, 552, pose.nod, pose.turn)
+}
+
+// ---- The whole body, built from the table, in a pose ----------------------
+fn bh_body(pose: BhPose) -> BhBody {
+  let t = bh_table()
+  let tr = bh_v(t, "top_of_head_y") - bh_v(t, "tragion_to_top")
+  var parts: BhPart[] = []
+  // neck: C6 down to C1 (C7 belongs to the torso module)
+  let cy = [462, 478, 494, 510, 526, 544]
+  let cz = [0, 3, 5, 6, 5, 0]
+  for k in 0 until 6 {
+    let n = 6 - k
+    let w = if n == 1 { 24 } else { 15 + 0.4 * k }
+    let hh = if n == 1 { 12 } else { 14 }
+    parts = parts.append(bh_part("c" + n.to_text(), "neck", "bone", bh_vertebra(cy[k], cz[k], w, if n == 1 { 18 } else { 12 }, hh, if n == 1 { 18 } else { 24 }, 0.15), "C" + n.to_text() + " vertebra"))
+  }
+  // head bones
+  parts = parts.append(bh_part("skull", "head", "bone", bh_ball({x: 0, y: 626, z: 14}, 70, 64, 90), "skull (cranium)"))
+  parts = parts.append(bh_part("face_bones", "head", "bone", bh_ball({x: 0, y: 563, z: 70}, 40, 28, 35), "upper jaw and face bones"))
+  let jaw = bh_join(
+    bh_join(bh_tube({x: 8, y: 482, z: 96}, {x: 36, y: 18, z: -66}, 77.1, [0, 0.5, 1], [8, 7, 7], [6, 6, 6]),
+      bh_tube({x: -8, y: 482, z: 96}, {x: -36, y: 18, z: -66}, 77.1, [0, 0.5, 1], [8, 7, 7], [6, 6, 6])),
+    bh_join(bh_tube({x: 44, y: 500, z: 30}, {x: 6, y: 52, z: -16}, 54.5, [0, 0.5, 1], [7, 6, 7], [5, 4, 5]),
+      bh_tube({x: -44, y: 500, z: 30}, {x: -6, y: 52, z: -16}, 54.5, [0, 0.5, 1], [7, 6, 7], [5, 4, 5])))
+  parts = parts.append(bh_part("mandible", "head", "bone", jaw, "lower jaw (mandible)"))
+  parts = parts.append(bh_part("nasal", "head", "bone", bh_tube({x: 0, y: 606, z: 112}, {x: 0, y: -1, z: 0.35}, 34, [0, 0.5, 1], [4, 6, 5], [3, 4, 3]), "nasal bone"))
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd = if q == 0 { "r" } else { "l" }
+    parts = parts.append(bh_part("zygoma_" + sd, "head", "bone", bh_tube({x: sg * 62, y: 570, z: 92}, {x: sg * 0.08, y: 0, z: -1}, 85, [0, 0.3, 0.7, 1], [6, 5, 4.5, 6], [6, 5, 4.5, 6]), "cheekbone arch " + sd))
+  }
+  // skins
+  parts = parts.append(bh_part("skin_head", "head", "skin", bh_skin(470, 4.6666667, 49, [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694], [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8], [18, 38, 55, 72, 86, 96, 100, 97, 80, 52, 14], [100, 80, 58, 40, 28, 20, 15, 15, 12, 8, 6], bh_head_bumps(tr)), "head skin"))
+  parts = parts.append(bh_part("skin_neck", "neck", "skin", bh_skin(430, 6.5, 21, [430, 455, 500, 540, 560], [77, 77, 66, 62, 60], [61, 61, 60.5, 58, 56], [6, 6, 9, 12, 12], bh_neck_bumps()), "neck skin"))
+  // pelvis bones
+  parts = parts.append(bh_part("sacrum", "pelvis", "bone", bh_tube({x: 0, y: -35, z: 8}, {x: 0, y: -1, z: -0.55}, 120, [0, 0.25, 0.55, 0.85, 1], [46, 48, 36, 22, 10], [16, 15, 11, 8, 5]), "sacrum"))
+  parts = parts.append(bh_part("coccyx", "pelvis", "bone", bh_tube({x: 0, y: -140, z: -50}, {x: 0, y: -1, z: -0.6}, 40, [0, 0.5, 1], [10, 7, 3], [6, 5, 3]), "tailbone (coccyx)"))
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd = if q == 0 { "r" } else { "l" }
+    parts = parts.append(bh_part("ilium_" + sd, "pelvis", "bone", bh_yaw(bh_ball({x: sg * 102.5, y: -62, z: -10}, 13, 62, 85), sg * 102.5, -10, sg * 30), "hip bone, iliac wing " + sd))
+    parts = parts.append(bh_part("pubic_ramus_" + sd, "pelvis", "bone", bh_tube({x: sg * 58, y: -190, z: -45}, {x: sg * -50, y: 25, z: 137}, 148, [0, 0.4, 0.8, 1], [9, 8, 8, 10], [9, 8, 8, 10]), "pubic bone " + sd))
+    parts = parts.append(bh_part("ischium_" + sd, "pelvis", "bone", bh_ball({x: sg * 58, y: -192, z: -40}, 17, 13, 19), "sit bone " + sd))
+    parts = parts.append(bh_part("hip_socket_" + sd, "pelvis", "bone", bh_ball({x: sg * 88, y: -161, z: 5}, 22, 22, 22), "hip joint ball " + sd))
+  }
+  parts = parts.append(bh_part("skin_pelvis", "pelvis", "skin", bh_skin(-216, 6, 47, [-216, -200, -174, -161, -120, -60, 0, 60], [40, 120, 168, 172.9, 170, 165, 163, 160], [40, 85, 123, 123, 115, 114, 118, 118], [-10, -15, -19, -17, -8, 20, 48, 56], bh_pelvis_bumps()), "pelvis skin"))
+  // muscles, both sides
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd = if q == 0 { "r" } else { "l" }
+    parts = parts.append(bh_part("scm_" + sd, "neck", "muscle", bh_spin({x: sg * 28, y: 432, z: 62}, {x: sg * 30, y: 120, z: -57}, 135, 11, 9), "sternocleidomastoid " + sd))
+    parts = parts.append(bh_part("splenius_" + sd, "neck", "muscle", bh_spin({x: sg * 12, y: 452, z: -48}, {x: sg * 28, y: 103, z: 3}, 107, 18, 10), "splenius " + sd))
+    parts = parts.append(bh_part("trapezius_neck_" + sd, "neck", "muscle", bh_spin({x: sg * 4, y: 556, z: -52}, {x: sg * 66, y: -112, z: 10}, 130, 28, 7), "trapezius (neck part) " + sd))
+    parts = parts.append(bh_part("masseter_" + sd, "head", "muscle", bh_spin({x: sg * 60, y: 545, z: 66}, {x: sg * -4, y: -45, z: -22}, 50, 9, 8), "masseter (chewing muscle) " + sd))
+    parts = parts.append(bh_part("temporalis_" + sd, "head", "muscle", bh_spin({x: sg * 68, y: 612, z: 45}, {x: sg * 0.05, y: -1, z: 0}, 55, 5, 24), "temporalis (temple muscle) " + sd))
+    parts = parts.append(bh_part("gluteus_maximus_" + sd, "pelvis", "muscle", bh_spin({x: sg * 12, y: -85, z: -100}, {x: sg * 108, y: -105, z: 20}, 152, 42, 26), "gluteus maximus " + sd))
+    parts = parts.append(bh_part("gluteus_medius_" + sd, "pelvis", "muscle", bh_spin({x: sg * 100, y: -18, z: -62}, {x: sg * 50, y: -147, z: 54}, 164, 26, 12), "gluteus medius " + sd))
+    parts = parts.append(bh_part("piriformis_" + sd, "pelvis", "muscle", bh_spin({x: sg * 14, y: -98, z: -48}, {x: sg * 66, y: -37, z: 13}, 77, 9, 8), "piriformis " + sd))
+    parts = parts.append(bh_part("iliopsoas_" + sd, "pelvis", "muscle", bh_spin({x: sg * 44, y: -30, z: 40}, {x: sg * 42, y: -170, z: 50}, 183, 17, 14), "iliopsoas (hip flexor) " + sd))
+  }
+  let moved = if pose.nod == 0 and pose.turn == 0 { parts } else { for p in parts { if p.group == "head" { {..p, mesh: bh_bone_head_move(p.mesh, pose)} } else { p } } }
+  return {pose: pose, parts: moved}
+}
+
+fn bh_part_names() -> Text[] {
+  var n: Text[] = ["c1", "c2", "c3", "c4", "c5", "c6", "skull", "face_bones", "mandible", "nasal", "zygoma_r", "zygoma_l", "skin_head", "skin_neck", "sacrum", "coccyx", "skin_pelvis"]
+  for sd in ["r", "l"] {
+    n = n.concat(["ilium_" + sd, "pubic_ramus_" + sd, "ischium_" + sd, "hip_socket_" + sd, "scm_" + sd, "splenius_" + sd, "trapezius_neck_" + sd, "masseter_" + sd, "temporalis_" + sd, "gluteus_maximus_" + sd, "gluteus_medius_" + sd, "piriformis_" + sd, "iliopsoas_" + sd])
+  }
+  return n
+}
+
+// Rotate a mesh about the vertical axis through (cx, cz) by deg.
+fn bh_yaw(m: D3Mesh, cx: Number, cz: Number, deg: Number) -> D3Mesh {
+  let c = deg.cos()
+  let s = deg.sin()
+  return {vertices: for q in m.vertices { {x: cx + (q.x - cx) * c + (q.z - cz) * s, y: q.y, z: cz + (q.z - cz) * c - (q.x - cx) * s} }, faces: m.faces}
+}
+
+// ---- Facts and the checker ----------------------------------------------
+fn bh_slice(m: D3Mesh, y: Number, tol: Number, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.y > y - tol and v.y < y + tol {
+      let c = if axis == 0 { v.x } else { v.z }
+      if c < lo { lo = c }
+      if c > hi { hi = c }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bh_top(m: D3Mesh) -> Number {
+  var hi = -100000
+  for v in m.vertices { if v.y > hi { hi = v.y } }
+  return hi
+}
+
+fn bh_bottom(m: D3Mesh) -> Number {
+  var lo = 100000
+  for v in m.vertices { if v.y < lo { lo = v.y } }
+  return lo
+}
+
+fn bh_ellipse(a: Number, b: Number) -> Number {
+  let h = (a - b) * (a - b) / ((a + b) * (a + b))
+  return 3.14159265 * (a + b) * (1 + 3 * h / (10 + (4 - 3 * h).sqrt()))
+}
+
+// Distance of the nose bone's first vertex from the neck axis (x = 0, z = -2), seen from above.
+fn bh_reach(m: D3Mesh) -> Number {
+  let q = m.vertices[0]
+  return (q.x * q.x + (q.z + 2) * (q.z + 2)).sqrt()
+}
+
+// Distance of the same vertex from the nod pivot (y = 552, z = -2), seen from the side.
+fn bh_reach_side(m: D3Mesh) -> Number {
+  let q = m.vertices[0]
+  return ((q.y - 552) * (q.y - 552) + (q.z + 2) * (q.z + 2)).sqrt()
+}
+
+fn bh_facts(arm: BhBody) -> BhFact[] {
+  let t = bh_table()
+  let head = bh_find(arm, "skin_head")
+  let neck = bh_find(arm, "skin_neck")
+  let pel = bh_find(arm, "skin_pelvis")
+  return [
+    bh_fact("top of the head above the iliac crest (stature minus 1062)", bh_v(t, "top_of_head_y"), bh_top(head), 3),
+    bh_fact("head length, brow to back of the skull (skin)", bh_v(t, "head_length"), bh_slice(head, 612, 3, 1), 6),
+    bh_fact("head breadth above the ears (skin)", bh_v(t, "head_breadth"), bh_slice(head, 610, 3, 0), 6),
+    bh_fact("head circumference above the brow, from an ellipse (skin)", bh_v(t, "head_circumference"), bh_ellipse(bh_slice(head, 617, 3, 0) / 2, bh_slice(head, 617, 3, 1) / 2), 20),
+    bh_fact("face width at the cheekbones (skin)", bh_v(t, "bizygomatic"), bh_slice(head, 568, 3, 0), 8),
+    bh_fact("neck circumference at the base, from an ellipse (skin)", bh_v(t, "neck_base_circumference"), bh_ellipse(bh_slice(neck, 456, 3, 0) / 2, bh_slice(neck, 456, 3, 1) / 2), 6),
+    bh_fact("neck circumference, from an ellipse (skin)", bh_v(t, "neck_circumference"), bh_ellipse(bh_slice(neck, 501, 3, 0) / 2, bh_slice(neck, 501, 3, 1) / 2), 10),
+    bh_fact("hip breadth at the hip joints (skin)", bh_v(t, "hip_breadth"), bh_slice(pel, -162, 3, 0), 8),
+    bh_fact("buttock depth at buttock height (skin)", bh_v(t, "buttock_depth"), bh_slice(pel, -174, 3, 1), 10),
+    bh_fact("crotch height: the pelvis skin ends here", bh_v(t, "crotch_y"), bh_bottom(pel), 2),
+    bh_fact("hip joint height (middle of the hip socket ball)", bh_v(t, "hip_joint_y"), (bh_bottom(bh_find(arm, "hip_socket_r")) + bh_top(bh_find(arm, "hip_socket_r"))) / 2, 2),
+    bh_fact("hip joint ball diameter (typical)", bh_v(t, "femoral_head"), bh_top(bh_find(arm, "hip_socket_r")) - bh_bottom(bh_find(arm, "hip_socket_r")), 3),
+    bh_fact("top of the hip bone is the origin (y = 0)", 0, bh_top(bh_find(arm, "ilium_r")), 2),
+    bh_fact("pelvis bone breadth across both iliac wings (typical)", bh_v(t, "pelvis_breadth"), bh_layer_span_of(arm, "ilium_r", "ilium_l"), 14),
+    bh_fact("neck vertebra pitch, C3 centre to C4 centre (design value)", bh_v(t, "cervical_pitch"), (bh_top(bh_find(arm, "c3")) - bh_top(bh_find(arm, "c4"))), 2),
+    bh_fact("neck extension limit", 60, -bh_pose(-999, 0).nod, 0),
+    bh_fact("neck flexion limit", 50, bh_pose(999, 0).nod, 0),
+    bh_fact("neck rotation limit", 80, bh_pose(0, 999).turn, 0)
+  ]
+}
+
+// Facts about the posed head: turned 60 degrees, and nodded 40 forward.
+fn bh_pose_facts(rest: BhBody, turned: BhBody, nodded: BhBody) -> BhFact[] {
+  return [
+    bh_fact("turned 60: the nose bone keeps its distance from the neck axis (mm)", bh_reach(bh_find(rest, "nasal")), bh_reach(bh_find(turned, "nasal")), 0.5),
+    bh_fact("turned 60: the nose bone swings sideways to x (mm)", bh_reach(bh_find(rest, "nasal")) * 0.866 + 0, bh_find(turned, "nasal").vertices[0].x, 3),
+    bh_fact("nodded 40: the nose bone keeps its distance from the nod pivot (mm)", bh_reach_side(bh_find(rest, "nasal")), bh_reach_side(bh_find(nodded, "nasal")), 0.5),
+    bh_fact("turned 60: the neck bones do not move (C4 first vertex x)", bh_find(rest, "c4").vertices[0].x, bh_find(turned, "c4").vertices[0].x, 0)
+  ]
+}
+
+// One plain sentence per thing wrong. An empty list means the body checks out.
+fn bh_problems(arm: BhBody) -> Text[] {
+  var out: Text[] = []
+  for n in bh_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  if arm.pose.nod < -60 or arm.pose.nod > 50 { out = out.append("The head is nodded past its real range (60 back, 50 forward)") }
+  if arm.pose.turn < -80 or arm.pose.turn > 80 { out = out.append("The head is turned past its real range (80 each side)") }
+  if arm.pose.nod == 0 and arm.pose.turn == 0 {
+    for n in ["skull", "mandible", "c3", "face_bones"] {
+      let sk = if n == "c3" { "skin_neck" } else { "skin_head" }
+      if bh_inside(bh_find(arm, n), bh_find(arm, sk), false) == false { out = out.append(f"The {n} part sticks out of the skin") }
+    }
+    for n in ["ilium_r", "sacrum", "gluteus_maximus_r", "hip_socket_l"] {
+      if bh_inside(bh_find(arm, n), bh_find(arm, "skin_pelvis"), false) == false { out = out.append(f"The {n} part sticks out of the skin") }
+    }
+    out = out.concat(bh_fact_problems(bh_facts(arm)))
+  }
+  return out
+}
+
+fn bh_layer_span_of(arm: BhBody, a: Text, b: Text) -> Number {
+  let ma = bh_box(bh_find(arm, a))
+  let mb = bh_box(bh_find(arm, b))
+  let lo = if ma.x0 < mb.x0 { ma.x0 } else { mb.x0 }
+  let hi = if ma.x1 > mb.x1 { ma.x1 } else { mb.x1 }
+  return hi - lo
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bh_t_table_ok() -> Bool {
+  let t = bh_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bh_t_stand() -> BhBody { return bh_body(bh_pose(0, 0)) }
+
+fn bh_t_without(arm: BhBody, name: Text) -> BhBody {
+  var keep: BhPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {pose: arm.pose, parts: keep}
+}
+
+fn bh_t_moved(arm: BhBody, name: Text, dx: Number) -> BhBody {
+  return {pose: arm.pose, parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bh_t_count(arm: BhBody, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bh_t_group(arm: BhBody, g: Text, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.group == g and p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bh_t_faces(arm: BhBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bh_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bh_t_cervical() -> Bool {
+  let a = bh_t_stand()
+  var prev = 100000
+  for n in ["c1", "c2", "c3", "c4", "c5", "c6"] {
+    let y = bh_top(bh_find(a, n))
+    if y >= prev { return false }
+    prev = y
+  }
+  return true
+}
+
+fn bh_t_nose_out() -> Bool {
+  let sk = bh_find(bh_t_stand(), "skin_head")
+  let nose = bh_slice(sk, 582, 3, 1)
+  let flat = bh_slice(sk, 700, 3, 1)
+  var front = -100000
+  var side = -100000
+  for v in sk.vertices {
+    if v.y > 579 and v.y < 585 {
+      if v.x > -2 and v.x < 2 and v.z > front { front = v.z }
+      if v.x > 30 and v.x < 40 and v.z > side { side = v.z }
+    }
+  }
+  return front - side > 15
+}
+
+fn bh_t_turn_moves() -> Bool {
+  let a = bh_t_stand()
+  let b = bh_body(bh_pose(0, 60))
+  let n = bh_find(b, "nasal").vertices[0].x
+  return n > 90 and bh_find(b, "sacrum").vertices[0].x == bh_find(a, "sacrum").vertices[0].x
+}
+
+fn bh_t_sheet_has() -> Bool {
+  let h = bh_sheet()
+  for n in ["head and neck, front, skin", "pelvis, front, skin", "pelvis, back, muscle and bone", "whole figure", "turned head", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bh_t_table_ok() }
+
+test "the standing body checks out: all parts, no empty mesh, inside the skin, facts in tolerance" {
+  expect bh_problems(bh_t_stand()) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bh_fact_problems(bh_facts(bh_t_stand())) == []
+}
+
+test "the body has 22 bones, 18 muscles and 3 skin parts, and the checker knows 43 names" {
+  expect bh_t_stand().parts.length() == 43
+  expect bh_t_count(bh_t_stand(), "bone") == 22
+  expect bh_t_count(bh_t_stand(), "muscle") == 18
+  expect bh_t_count(bh_t_stand(), "skin") == 3
+  expect bh_part_names().length() == 43
+}
+
+fn bh_t_groups() -> Bool {
+  let a = bh_t_stand()
+  for g in ["head", "neck", "pelvis"] {
+    if bh_t_group(a, g, "skin") != 1 { return false }
+  }
+  return bh_t_group(a, "head", "muscle") == 4 and bh_t_group(a, "neck", "muscle") == 6 and bh_t_group(a, "pelvis", "muscle") == 8 and bh_t_group(a, "neck", "bone") == 6 and bh_t_group(a, "pelvis", "bone") == 10 and bh_t_group(a, "head", "bone") == 6
+}
+
+fn bh_t_posed() -> Bool {
+  let r = bh_t_stand()
+  let tn = bh_body(bh_pose(0, 60))
+  let nd = bh_body(bh_pose(40, 0))
+  if bh_problems(tn) != [] { return false }
+  if bh_problems(nd) != [] { return false }
+  return bh_fact_problems(bh_pose_facts(r, tn, nd)) == []
+}
+
+test "head, neck and pelvis each have bone, muscle and skin, in the counts expected" {
+  expect bh_t_groups()
+}
+
+test "six neck vertebrae C1 to C6 stack from the top down" {
+  expect bh_t_cervical()
+}
+
+test "the nose sticks out of the face" {
+  expect bh_t_nose_out()
+}
+
+test "the posed head checks out: turned 60 and nodded 40, the nose keeps its distances" {
+  expect bh_t_posed()
+}
+
+test "turning the head moves the nose sideways and leaves the pelvis alone" {
+  expect bh_t_turn_moves()
+}
+
+test "limits clamp: nod 50 forward and 60 back, turn 80 each side" {
+  expect bh_pose(200, 0).nod == 50
+  expect bh_pose(-90, 0).nod == -60
+  expect bh_pose(0, 200).turn == 80
+  expect bh_pose(0, -200).turn == -80
+}
+
+test "a missing part is caught with its sentence" {
+  expect bh_t_has(bh_problems(bh_t_without(bh_t_stand(), "mandible")), "The mandible part is missing")
+}
+
+test "a hip bone pushed out of the pelvis is caught" {
+  expect bh_t_has(bh_problems(bh_t_moved(bh_t_stand(), "ilium_r", 150)), "The ilium_r part sticks out of the skin")
+}
+
+test "a head turned past its range is caught" {
+  expect bh_t_has(bh_problems({pose: {nod: 0, turn: 120}, parts: bh_t_stand().parts}), "The head is turned past its real range")
+}
+
+test "the joint table has the neck ranges" {
+  expect bh_joints()[0].high == 50
+  expect bh_joints()[1].high == 60
+  expect bh_joints()[2].high == 80
+}
+
+test "the mesh stays small enough to draw: under 40000 faces" {
+  expect bh_t_faces(bh_t_stand()) < 40000
+}
+
+test "the sheet has its view names, the posed head and the facts table" {
+  expect bh_t_sheet_has()
+}
+
+// ---- The sheet ----------------------------------------------------------
+fn bh_views() -> BhView[] {
+  return [
+    {name: "head and neck, front, skin", yaw: 0, pitch: 2, scale: 1.75, cx: 0, cy: 565, width: 520, height: 520, layers: ["skin"], group: "upper", cut: -1000,
+      labels: ["skin_head", "skin_neck"], which: 0},
+    {name: "head and neck, three quarter, skin", yaw: 35, pitch: 4, scale: 1.75, cx: 0, cy: 565, width: 520, height: 520, layers: ["skin"], group: "upper", cut: -1000,
+      labels: ["skin_head", "skin_neck"], which: 0},
+    {name: "head and neck, side, skin", yaw: 90, pitch: 0, scale: 1.75, cx: 15, cy: 565, width: 520, height: 520, layers: ["skin"], group: "upper", cut: -1000,
+      labels: ["skin_head", "skin_neck"], which: 0},
+    {name: "head and neck, front, muscle and bone", yaw: 0, pitch: 2, scale: 1.75, cx: 0, cy: 565, width: 520, height: 520, layers: ["muscle", "bone"], group: "upper", cut: -1000,
+      labels: ["skull", "mandible", "zygoma_r", "temporalis_r", "masseter_r", "scm_l", "c4"], which: 0},
+    {name: "head and neck, side, cutaway", yaw: 90, pitch: 0, scale: 1.75, cx: 15, cy: 565, width: 520, height: 520, layers: ["skin", "muscle", "bone"], group: "upper", cut: 0,
+      labels: ["skull", "mandible", "nasal", "c2", "c5", "splenius_r", "scm_r"], which: 0},
+    {name: "turned head: 50 degrees to the left, nodded 20, skin", yaw: 20, pitch: 4, scale: 1.75, cx: 0, cy: 565, width: 520, height: 520, layers: ["skin"], group: "upper", cut: -1000,
+      labels: ["skin_head", "skin_neck"], which: 1},
+    {name: "pelvis, front, skin", yaw: 0, pitch: 3, scale: 1.5, cx: 0, cy: -80, width: 520, height: 520, layers: ["skin"], group: "pelvis", cut: -1000,
+      labels: ["skin_pelvis"], which: 0},
+    {name: "pelvis, front, muscle and bone", yaw: 0, pitch: 3, scale: 1.5, cx: 0, cy: -80, width: 520, height: 520, layers: ["muscle", "bone"], group: "pelvis", cut: -1000,
+      labels: ["ilium_r", "pubic_ramus_r", "hip_socket_r", "ischium_l", "iliopsoas_r", "gluteus_medius_l"], which: 0},
+    {name: "pelvis, back, skin", yaw: 180, pitch: 3, scale: 1.5, cx: 0, cy: -80, width: 520, height: 520, layers: ["skin"], group: "pelvis", cut: -1000,
+      labels: ["skin_pelvis"], which: 0},
+    {name: "pelvis, back, muscle and bone", yaw: 180, pitch: 3, scale: 1.5, cx: 0, cy: -80, width: 520, height: 520, layers: ["muscle", "bone"], group: "pelvis", cut: -1000,
+      labels: ["sacrum", "coccyx", "ilium_l", "gluteus_maximus_r", "gluteus_medius_l", "piriformis_r"], which: 0},
+    {name: "whole figure, skin (torso module goes between)", yaw: 0, pitch: 2, scale: 0.52, cx: 0, cy: 240, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000,
+      labels: [], which: 0},
+    {name: "whole figure, muscle and bone (torso not here)", yaw: 0, pitch: 2, scale: 0.52, cx: 0, cy: 240, width: 520, height: 520, layers: ["muscle", "bone"], group: "all", cut: -1000,
+      labels: [], which: 0}
+  ]
+}
+
+fn bh_bodies() -> BhBody[] {
+  return [bh_body(bh_pose(0, 0)), bh_body(bh_pose(20, 50))]
+}
+
+fn bh_sheet() -> Text {
+  let bodies = bh_bodies()
+  var figs = ""
+  for v in bh_views() { figs = figs + f"<figure>{bh_svg(bodies[v.which], v)}</figure>" }
+  var facts = ""
+  for f in bh_facts(bodies[0]).concat(bh_pose_facts(bodies[0], bh_body(bh_pose(0, 60)), bh_body(bh_pose(40, 0)))) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bh_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bh_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  var joints = ""
+  for j in bh_joints() { joints = joints + f"<tr><td>{j.name}</td><td>{j.motion}</td><td>{j.low} to {j.high}</td><td>{j.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika head, neck and pelvis</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(3,520px);gap:10px}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika head, neck and pelvis</h1><p>A schematic head, neck and pelvis in millimetres, built from one table of measurements and checked by Kosika. Skin, muscle and bone are separate layers. Muscle shapes are simplified, vertebrae have no side processes, the skull is an egg shape with simple face bones, the head turns as one rigid piece on a neck that does not bend, and the pelvis skin stops at the crotch. The torso is a separate module. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>Joint limits</h2><table><tr><th>joint</th><th>motion</th><th>range</th><th>source</th></tr>{joints}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}

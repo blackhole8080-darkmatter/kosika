@@ -1,0 +1,97 @@
+// Kosika's own documents: page layout, wrapped paragraphs, code panels, figures.
+// Pages are A4 at 96 dpi (794 x 1123 px), light theme (warm white, deep amber).
+record KdBlock { svg: Text, h: Number }
+
+fn kdf(x: Number) -> Text { return (x - x % 0.1).to_text() }
+
+fn kd_wrap(txt: Text, size: Number, width: Number) -> Text[] {
+  var lines: Text[] = []
+  var line = ""
+  let maxchars = width / (size * 0.52)
+  for w in txt.words() {
+    let cand = if line == "" { w } else { line + " " + w }
+    if cand.chars().length() > maxchars {
+      if line != "" { lines = lines.append(line) }
+      line = w
+    } else { line = cand }
+  }
+  if line != "" { lines = lines.append(line) }
+  return lines
+}
+
+// Wrapped paragraph. Returns its svg and its height so the caller can flow.
+fn kd_para(txt: Text, x: Number, y: Number, width: Number, size: Number, color: Text) -> KdBlock {
+  var s = ""
+  var dy = 0.0
+  for line in kd_wrap(txt, size, width) {
+    s = s + "<text x=\"" + kdf(x) + "\" y=\"" + kdf(y + dy + size) + "\" font-family=\"Figtree\" font-size=\"" + kdf(size) + "\" font-weight=\"400\" fill=\"" + color + "\">" + line + "</text>"
+    dy = dy + size * 1.45
+  }
+  return {svg: s, h: dy}
+}
+
+fn kd_h1(txt: Text, x: Number, y: Number) -> KdBlock {
+  let s = "<text x=\"" + kdf(x) + "\" y=\"" + kdf(y + 40) + "\" font-family=\"Figtree\" font-size=\"34\" font-weight=\"800\" fill=\"#1a1a1c\">" + txt + "</text>" + "<rect x=\"" + kdf(x) + "\" y=\"" + kdf(y + 52) + "\" width=\"54\" height=\"4\" fill=\"#b8770e\"/>"
+  return {svg: s, h: 66}
+}
+
+fn kd_h2(txt: Text, x: Number, y: Number) -> KdBlock {
+  let s = "<text x=\"" + kdf(x) + "\" y=\"" + kdf(y + 26) + "\" font-family=\"Figtree\" font-size=\"23\" font-weight=\"700\" fill=\"#1a1a1c\">" + txt + "</text>"
+  return {svg: s, h: 38}
+}
+
+fn kd_note(txt: Text, x: Number, y: Number, width: Number) -> KdBlock {
+  var s = ""
+  var dy = 0.0
+  for line in kd_wrap(txt, 15, width) {
+    s = s + "<text x=\"" + kdf(x) + "\" y=\"" + kdf(y + dy + 15) + "\" font-family=\"Figtree\" font-size=\"15\" font-weight=\"500\" fill=\"#8a6a20\">" + line + "</text>"
+    dy = dy + 21.75
+  }
+  return {svg: s, h: dy}
+}
+
+// A Kosika workflow listing in the dark editor panel.
+fn kd_code(lines: Text[], x: Number, y: Number, width: Number) -> KdBlock {
+  let lh = 19.5
+  let h = lines.length() * lh + 28
+  var s = "<rect x=\"" + kdf(x) + "\" y=\"" + kdf(y) + "\" width=\"" + kdf(width) + "\" height=\"" + kdf(h) + "\" rx=\"8\" fill=\"#1c1c20\"/>"
+  var i = 0
+  for line in lines {
+    s = s + "<text x=\"" + kdf(x + 16) + "\" y=\"" + kdf(y + 24 + i * lh) + "\" font-family=\"ui-monospace, monospace\" font-size=\"12.5\" fill=\"#cfe0cf\">" + line + "</text>"
+    i = i + 1
+  }
+  return {svg: s, h: h}
+}
+
+// A figure box holding a Kosika-drawn diagram, with a caption.
+fn kd_fig(inner: Text, x: Number, y: Number, w: Number, h: Number, caption: Text) -> KdBlock {
+  var s = "<rect x=\"" + kdf(x) + "\" y=\"" + kdf(y) + "\" width=\"" + kdf(w) + "\" height=\"" + kdf(h) + "\" rx=\"8\" fill=\"#ffffff\" stroke=\"#e3ded2\" stroke-width=\"1.5\"/>"
+  s = s + "<g transform=\"translate(" + kdf(x) + " " + kdf(y) + ")\">" + inner + "</g>"
+  var dy = 0.0
+  for line in kd_wrap(caption, 14, w - 24) {
+    s = s + "<text x=\"" + kdf(x + w / 2) + "\" y=\"" + kdf(y + h + 22 + dy) + "\" text-anchor=\"middle\" font-family=\"Figtree\" font-size=\"14\" font-weight=\"500\" fill=\"#8a8578\">" + line + "</text>"
+    dy = dy + 20.3
+  }
+  return {svg: s, h: h + 12 + dy}
+}
+
+fn kd_rule(x: Number, y: Number, w: Number) -> Text {
+  return "<rect x=\"" + kdf(x) + "\" y=\"" + kdf(y) + "\" width=\"" + kdf(w) + "\" height=\"1.5\" fill=\"#e3ded2\"/>"
+}
+
+// Page furniture: warm white sheet, header, footer with page number.
+fn kd_page(body: Text, page_num: Number, total: Number, title: Text) -> Text {
+  var s = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"794\" height=\"1123\" viewBox=\"0 0 794 1123\">"
+  s = s + "<rect width=\"794\" height=\"1123\" fill=\"#f7f5f0\"/>"
+  s = s + "<text x=\"64\" y=\"52\" font-family=\"Figtree\" font-size=\"13\" font-weight=\"600\" letter-spacing=\"2\" fill=\"#b8770e\">" + title + "</text>"
+  s = s + "<text x=\"730\" y=\"52\" text-anchor=\"end\" font-family=\"Figtree\" font-size=\"13\" font-weight=\"600\" fill=\"#8a8578\">KOSIKA</text>"
+  s = s + kd_rule(64, 66, 666)
+  s = s + body
+  s = s + kd_rule(64, 1052, 666)
+  s = s + "<text x=\"64\" y=\"1076\" font-family=\"Figtree\" font-size=\"12\" fill=\"#8a8578\">Computed and typeset by Kosika</text>"
+  s = s + "<text x=\"730\" y=\"1076\" text-anchor=\"end\" font-family=\"Figtree\" font-size=\"12\" fill=\"#8a8578\">" + page_num.to_text() + " / " + total.to_text() + "</text>"
+  s = s + "</svg>"
+  return s
+}
+
+export [kd_wrap, kd_para, kd_h1, kd_h2, kd_note, kd_code, kd_fig, kd_rule, kd_page, KdBlock]

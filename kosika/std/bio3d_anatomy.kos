@@ -177,14 +177,24 @@ fn ana_tube(pts: D3Point[], rs: Number[]) -> D3Mesh {
 fn ana_extra() -> BfPart[] {
   let pan = [{x: 38, y: 108, z: 28}, {x: 14, y: 116, z: 22}, {x: -14, y: 124, z: 12}, {x: -42, y: 134, z: 2}, {x: -70, y: 146, z: -8}, {x: -92, y: 158, z: -16}]
   return [
-    {name: "diaphragm", group: "diaphragm", layer: "organ", mesh: ana_diaphragm(), label: "diaphragm (two domes, the breathing muscle)"},
-    {name: "spleen", group: "spleen", layer: "organ", mesh: ana_ellipsoid({x: -112, y: 172, z: -34}, 22, 58, 34, -35), label: "spleen"},
-    {name: "pancreas", group: "pancreas", layer: "organ", mesh: ana_tube(pan, [17, 14, 12, 11, 10, 8]), label: "pancreas"},
-    {name: "bladder", group: "bladder", layer: "organ", mesh: ana_ellipsoid({x: 0, y: -158, z: 70}, 34, 28, 30, 0), label: "urinary bladder"}
+    {name: "diaphragm", group: "diaphragm", layer: "organ", mesh: ana_diaphragm(), label: "diaphragm (two domes, the breathing muscle)", normals: d3_normals(ana_diaphragm())},
+    {name: "spleen", group: "spleen", layer: "organ", mesh: ana_ellipsoid({x: -112, y: 172, z: -34}, 22, 58, 34, -35), label: "spleen", normals: d3_normals(ana_ellipsoid({x: -112, y: 172, z: -34}, 22, 58, 34, -35))},
+    {name: "pancreas", group: "pancreas", layer: "organ", mesh: ana_tube(pan, [17, 14, 12, 11, 10, 8]), label: "pancreas", normals: d3_normals(ana_tube(pan, [17, 14, 12, 11, 10, 8]))},
+    {name: "bladder", group: "bladder", layer: "organ", mesh: ana_ellipsoid({x: 0, y: -158, z: 70}, 34, 28, 30, 0), label: "urinary bladder", normals: d3_normals(ana_ellipsoid({x: 0, y: -158, z: 70}, 34, 28, 30, 0))}
   ]
 }
 
 // ---------------------------------------------------------------- the corrections
+
+// A part with a new shape keeps normals bf_polys can shade from. The fixes
+// here only nudge vertices (same vertices, same faces), so the old normals
+// still fit and are kept: gathering them again for every organ would cost
+// more loop steps than a test run has. A part with a different vertex count
+// gets them gathered anew.
+fn ana_remesh(p: BfPart, m: D3Mesh) -> BfPart {
+  if m.vertices.length() == p.normals.length() { return {..p, mesh: m} }
+  return {..p, mesh: m, normals: d3_normals(m)}
+}
 
 fn ana_is_lung(name: Text) -> Bool { return name.starts_with("lung_") }
 
@@ -206,7 +216,7 @@ fn ana_fix(p: BfPart) -> BfPart {
       let lift = if up and v.y > 330 { (v.y - 330) * 0.62 } else { 0 }
       {x: v.x, y: v.y.max(floor) + lift, z: v.z}
     }
-    return {..p, mesh: {vertices: moved, faces: p.mesh.faces}}
+    return ana_remesh(p, {vertices: moved, faces: p.mesh.faces})
   }
   if ana_is_belly(p.name) {
     // the liver sits a little further right: most of it is under the right ribs
@@ -218,7 +228,7 @@ fn ana_fix(p: BfPart) -> BfPart {
       let c2 = 219 - 40 * (x * x / 4900 + (v.z - 40) * (v.z - 40) / 16900)
       {x: x, y: v.y.min(r2.max(l2).max(c2).max(140) - 3), z: v.z}
     }
-    return {..p, mesh: {vertices: moved, faces: p.mesh.faces}}
+    return ana_remesh(p, {vertices: moved, faces: p.mesh.faces})
   }
   return p
 }
@@ -312,7 +322,7 @@ fn ana_blade(r: AnaRings, p: BfPart) -> BfPart {
     out = (for v in p.mesh.vertices where ana_reach(r, {x: v.x - sg * dx, y: v.y, z: v.z + dx * 0.4}) > 0.95 { 1 }).length()
     if out > 0 { dx = dx + 4 }
   }
-  return {..p, mesh: {vertices: for v in p.mesh.vertices { {x: v.x - sg * dx, y: v.y, z: v.z + dx * 0.4} }, faces: p.mesh.faces}}
+  return ana_remesh(p, {vertices: for v in p.mesh.vertices { {x: v.x - sg * dx, y: v.y, z: v.z + dx * 0.4} }, faces: p.mesh.faces})
 }
 
 // The brain and the windpipe's top sit in the head and neck, not the trunk.
@@ -329,7 +339,7 @@ fn ana_fixed(base: BfBody) -> BfBody {
   let r = ana_rings(base)
   let placed = (for p in base.parts { ana_fix(p) }).concat(ana_extra())
   let fixed = for p in placed {
-    if ana_in_trunk(p) { {..p, mesh: {vertices: for v in p.mesh.vertices { ana_tuck(r, v) }, faces: p.mesh.faces}} } else { p }
+    if ana_in_trunk(p) { ana_remesh(p, {vertices: for v in p.mesh.vertices { ana_tuck(r, v) }, faces: p.mesh.faces}) } else { p }
   }
   return {parts: for p in fixed { if p.name.starts_with("scapula") { ana_blade(r, p) } else { p } }}
 }
@@ -505,7 +515,7 @@ test "the corrected body passes every placement rule" {
 }
 
 test "every part has a body system" {
-  expect ana_system({name: "x", group: "heart", layer: "organ", mesh: {vertices: [], faces: []}, label: ""}) == "circulatory"
-  expect ana_system({name: "x", group: "kidney", layer: "organ", mesh: {vertices: [], faces: []}, label: ""}) == "urinary"
-  expect ana_system({name: "x", group: "arm", layer: "bone", mesh: {vertices: [], faces: []}, label: ""}) == "skeletal"
+  expect ana_system({name: "x", group: "heart", layer: "organ", mesh: {vertices: [], faces: []}, label: "", normals: []}) == "circulatory"
+  expect ana_system({name: "x", group: "kidney", layer: "organ", mesh: {vertices: [], faces: []}, label: "", normals: []}) == "urinary"
+  expect ana_system({name: "x", group: "arm", layer: "bone", mesh: {vertices: [], faces: []}, label: "", normals: []}) == "skeletal"
 }

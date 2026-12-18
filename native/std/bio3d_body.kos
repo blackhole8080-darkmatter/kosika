@@ -25,8 +25,8 @@
 
 import "std/designs_3d.kos"
 
-export [BfSpec, BfPart, BfBody, BfFact, BfView, bf_table, bf_body, bf_facts, bf_problems, bf_svg, bf_sheet, bf_part_names, bf_clamp, bf_span]
-record BfPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+export [BfSpec, BfPart, BfBody, BfFact, BfView, bf_table, bf_body, bf_facts, bf_problems, bf_svg, bf_svg_soft, bf_sheet, bf_part_names, bf_clamp, bf_span]
+record BfPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text normals: D3Point[] }
 record BfFact { what: Text expected: Number measured: Number tolerance: Number }
 record BfBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
 record BfFr { x: Number y: Number z: Number c: Number s: Number }
@@ -135,7 +135,7 @@ fn bf_dr(f: BfFr, lx: Number, ly: Number, lz: Number) -> D3Point {
   return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
 }
 fn bf_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BfPart {
-  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label, normals: d3_normals(mesh)}
 }
 
 // ---- Measuring the built meshes ----------------------------------------
@@ -263,32 +263,140 @@ fn bf_polys(p: BfPart, v: BfView, k: Number[]) -> BfPoly[] {
   let col = bf_rgb(p.layer)
   let cuttable = p.layer != "bone"
   let m = p.mesh
-  let pts = for q in m.vertices {
-    let z1 = -q.x * sy + q.z * cy
-    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
-  }
+  // Smooth shading: each vertex carries the mean direction of its faces,
+  // gathered once when the part was built, so the shade follows the surface
+  // instead of stepping band by band (the belly used to show the rings as
+  // stripes). The view's turn applies to a normal as it does to a point; the
+  // screen's y flip only swaps its sign, which the absolute light below
+  // ignores. One face pass per view keeps a whole sheet of views inside a
+  // run's loop budget.
   return for f in m.faces {
-    let a = pts[f.a]
-    let b = pts[f.b]
-    let c = pts[f.c]
-    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
-    let ux = b.x - a.x
-    let uy = a.y - b.y
-    let uz = b.z - a.z
-    let vx = c.x - a.x
-    let vy = a.y - c.y
-    let vz = c.z - a.z
+    let wa = m.vertices[f.a]
+    let wb = m.vertices[f.b]
+    let wc = m.vertices[f.c]
+    let az = wa.y * sp + (-wa.x * sy + wa.z * cy) * cp
+    let bz = wb.y * sp + (-wb.x * sy + wb.z * cy) * cp
+    let cz = wc.y * sp + (-wc.x * sy + wc.z * cy) * cp
+    let a = {x: ox + (wa.x * cy + wa.z * sy - v.cx) * s, y: oy - (wa.y * cp - (-wa.x * sy + wa.z * cy) * sp - v.cy) * s, z: az}
+    let b = {x: ox + (wb.x * cy + wb.z * sy - v.cx) * s, y: oy - (wb.y * cp - (-wb.x * sy + wb.z * cy) * sp - v.cy) * s, z: bz}
+    let c = {x: ox + (wc.x * cy + wc.z * sy - v.cx) * s, y: oy - (wc.y * cp - (-wc.x * sy + wc.z * cy) * sp - v.cy) * s, z: cz}
+    let ta = p.normals[f.a]
+    let tb = p.normals[f.b]
+    let tc = p.normals[f.c]
+    let ma = {x: ta.x * cy + ta.z * sy, y: ta.y * cp - (-ta.x * sy + ta.z * cy) * sp, z: ta.y * sp + (-ta.x * sy + ta.z * cy) * cp}
+    let mb = {x: tb.x * cy + tb.z * sy, y: tb.y * cp - (-tb.x * sy + tb.z * cy) * sp, z: tb.y * sp + (-tb.x * sy + tb.z * cy) * cp}
+    let mc = {x: tc.x * cy + tc.z * sy, y: tc.y * cp - (-tc.x * sy + tc.z * cy) * sp, z: tc.y * sp + (-tc.x * sy + tc.z * cy) * cp}
+    let ga = 0.75 * ((if ma.x < 0 { -ma.x } else { ma.x }) + (if ma.y < 0 { -ma.y } else { ma.y }) + (if ma.z < 0 { -ma.z } else { ma.z })) + 0.0001
+    let gb = 0.75 * ((if mb.x < 0 { -mb.x } else { mb.x }) + (if mb.y < 0 { -mb.y } else { mb.y }) + (if mb.z < 0 { -mb.z } else { mb.z })) + 0.0001
+    let gc = 0.75 * ((if mc.x < 0 { -mc.x } else { mc.x }) + (if mc.y < 0 { -mc.y } else { mc.y }) + (if mc.z < 0 { -mc.z } else { mc.z })) + 0.0001
+    let da = (ma.x * -0.35 + ma.y * -0.55 + ma.z * 0.76) / (0.5 * (ga + (ma.x * ma.x + ma.y * ma.y + ma.z * ma.z) / ga))
+    let db = (mb.x * -0.35 + mb.y * -0.55 + mb.z * 0.76) / (0.5 * (gb + (mb.x * mb.x + mb.y * mb.y + mb.z * mb.z) / gb))
+    let dc = (mc.x * -0.35 + mc.y * -0.55 + mc.z * 0.76) / (0.5 * (gc + (mc.x * mc.x + mc.y * mc.y + mc.z * mc.z) / gc))
+    let la = if da < 0 { -da } else { da }
+    let lb = if db < 0 { -db } else { db }
+    let lc = if dc < 0 { -dc } else { dc }
+    let sh = (0.38 + 0.62 * (if la > 1 { 1 } else { la }) + 0.38 + 0.62 * (if lb > 1 { 1 } else { lb }) + 0.38 + 0.62 * (if lc > 1 { 1 } else { lc })) / 3
+    let wx = (wa.x + wb.x + wc.x) / 3
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+fn bf_polys_soft(p: BfPart, v: BfView, k: Number[]) -> BfPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bf_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  // The pretty path for stills one by one: normals gathered in screen
+  // space for THIS view (two face passes, so a sheet of views would burst
+  // the loop budget - bf_polys is the fast path for that). Each vertex gathers the normals of its faces, so the
+  // shade follows the surface instead of stepping band by band (the belly
+  // used to show the rings as stripes). A face is filled with the mean of
+  // its three vertex shades, so neighbours that share an edge stay close.
+  // Written as one vertex pass and two face passes so a whole sheet of
+  // views stays inside a run's loop budget.
+  // A column of zero vectors built by doubling and trimming, so the
+  // accumulation below does not spend a loop pass on initialisation.
+  let z0 = [{x: 0, y: 0, z: 0}]
+  let z1 = z0.concat(z0)
+  let z2 = z1.concat(z1)
+  let z3 = z2.concat(z2)
+  let z4 = z3.concat(z3)
+  let z5 = z4.concat(z4)
+  let z6 = z5.concat(z5)
+  let z7 = z6.concat(z6)
+  let z8 = z7.concat(z7)
+  let z9 = z8.concat(z8)
+  let z10 = z9.concat(z9)
+  let z11 = z10.concat(z10)
+  let z12 = z11.concat(z11)
+  let z13 = z12.concat(z12)
+  let z14 = z13.concat(z13)
+  let z15 = z14.concat(z14)
+  var acc: D3Point[] = z15.take(m.vertices.length())
+  for f in m.faces {
+    let wa = m.vertices[f.a]
+    let wb = m.vertices[f.b]
+    let wc = m.vertices[f.c]
+    let az = wa.y * sp + (-wa.x * sy + wa.z * cy) * cp
+    let bz = wb.y * sp + (-wb.x * sy + wb.z * cy) * cp
+    let cz = wc.y * sp + (-wc.x * sy + wc.z * cy) * cp
+    let ax = ox + (wa.x * cy + wa.z * sy - v.cx) * s
+    let ay = oy - (wa.y * cp - (-wa.x * sy + wa.z * cy) * sp - v.cy) * s
+    let bx = ox + (wb.x * cy + wb.z * sy - v.cx) * s
+    let by = oy - (wb.y * cp - (-wb.x * sy + wb.z * cy) * sp - v.cy) * s
+    let cx = ox + (wc.x * cy + wc.z * sy - v.cx) * s
+    let cyy = oy - (wc.y * cp - (-wc.x * sy + wc.z * cy) * sp - v.cy) * s
+    let ux = bx - ax
+    let uy = ay - by
+    let uz = bz - az
+    let vx = cx - ax
+    let vy = ay - cyy
+    let vz = cz - az
     let nx = uy * vz - uz * vy
     let ny = uz * vx - ux * vz
     let nz = ux * vy - uy * vx
-    let ax = if nx < 0 { -nx } else { nx }
-    let ay = if ny < 0 { -ny } else { ny }
-    let az = if nz < 0 { -nz } else { nz }
-    let g = 0.75 * (ax + ay + az) + 0.0001
-    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
-    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
-    let lit = if dot < 0 { -dot } else { dot }
-    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let qa = acc[f.a]
+    let qb = acc[f.b]
+    let qc = acc[f.c]
+    acc = acc.set(f.a, {x: qa.x + nx, y: qa.y + ny, z: qa.z + nz})
+    acc = acc.set(f.b, {x: qb.x + nx, y: qb.y + ny, z: qb.z + nz})
+    acc = acc.set(f.c, {x: qc.x + nx, y: qc.y + ny, z: qc.z + nz})
+  }
+  return for f in m.faces {
+    let wa = m.vertices[f.a]
+    let wb = m.vertices[f.b]
+    let wc = m.vertices[f.c]
+    let az = wa.y * sp + (-wa.x * sy + wa.z * cy) * cp
+    let bz = wb.y * sp + (-wb.x * sy + wb.z * cy) * cp
+    let cz = wc.y * sp + (-wc.x * sy + wc.z * cy) * cp
+    let a = {x: ox + (wa.x * cy + wa.z * sy - v.cx) * s, y: oy - (wa.y * cp - (-wa.x * sy + wa.z * cy) * sp - v.cy) * s, z: az}
+    let b = {x: ox + (wb.x * cy + wb.z * sy - v.cx) * s, y: oy - (wb.y * cp - (-wb.x * sy + wb.z * cy) * sp - v.cy) * s, z: bz}
+    let c = {x: ox + (wc.x * cy + wc.z * sy - v.cx) * s, y: oy - (wc.y * cp - (-wc.x * sy + wc.z * cy) * sp - v.cy) * s, z: cz}
+    let na = acc[f.a]
+    let nb = acc[f.b]
+    let nc = acc[f.c]
+    let ga = 0.75 * ((if na.x < 0 { -na.x } else { na.x }) + (if na.y < 0 { -na.y } else { na.y }) + (if na.z < 0 { -na.z } else { na.z })) + 0.0001
+    let gb = 0.75 * ((if nb.x < 0 { -nb.x } else { nb.x }) + (if nb.y < 0 { -nb.y } else { nb.y }) + (if nb.z < 0 { -nb.z } else { nb.z })) + 0.0001
+    let gc = 0.75 * ((if nc.x < 0 { -nc.x } else { nc.x }) + (if nc.y < 0 { -nc.y } else { nc.y }) + (if nc.z < 0 { -nc.z } else { nc.z })) + 0.0001
+    let da = (na.x * -0.35 + na.y * 0.55 + na.z * 0.76) / (0.5 * (ga + (na.x * na.x + na.y * na.y + na.z * na.z) / ga))
+    let db = (nb.x * -0.35 + nb.y * 0.55 + nb.z * 0.76) / (0.5 * (gb + (nb.x * nb.x + nb.y * nb.y + nb.z * nb.z) / gb))
+    let dc = (nc.x * -0.35 + nc.y * 0.55 + nc.z * 0.76) / (0.5 * (gc + (nc.x * nc.x + nc.y * nc.y + nc.z * nc.z) / gc))
+    let la = if da < 0 { -da } else { da }
+    let lb = if db < 0 { -db } else { db }
+    let lc = if dc < 0 { -dc } else { dc }
+    let sh = (0.38 + 0.62 * (if la > 1 { 1 } else { la }) + 0.38 + 0.62 * (if lb > 1 { 1 } else { lb }) + 0.38 + 0.62 * (if lc > 1 { 1 } else { lc })) / 3
+    let wx = (wa.x + wb.x + wc.x) / 3
     let r = col[0] * sh
     let gg = col[1] * sh
     let bb = col[2] * sh
@@ -299,6 +407,19 @@ fn bf_polys(p: BfPart, v: BfView, k: Number[]) -> BfPoly[] {
   }
 }
 
+
+// One posed figure for a performer still, shaded the soft way. Same chrome
+// as bf_svg; only the shading pass differs.
+fn bf_svg_soft(arm: BfBody, v: BfView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BfPoly[] = []
+  for p in arm.parts {
+    if bf_shown(p, v) { polys = polys.concat(bf_polys_soft(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{bf_labels(arm, v, k)}</svg>"
+}
 record BfLab { text: Text ax: Number ay: Number }
 
 fn bf_anchor(arm: BfBody, name: Text, v: BfView, k: Number[]) -> BfLab {
@@ -579,14 +700,14 @@ fn bf_foot(sg: Number) -> D3Mesh {
 fn bf_body() -> BfBody {
   let t = bf_table()
   let tr = bf_v(t, "top_of_head_y") - bf_v(t, "tragion_to_top")
-  let zero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let zero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   var parts: BfPart[] = []
   parts = parts.append(bf_part("skin_trunk", "trunk", "skin", bf_ring_y(-216, 8, 98,
-    [-216, -200, -174, -161, -120, -60, -5, 100, 229, 300, 340, 380, 420, 440, 455, 500, 540, 560],
-    [40, 120, 168, 172.9, 170, 165, 163, 150, 144.5, 150, 190, 175, 100, 71, 71, 66, 62, 60],
-    [40, 85, 123, 123, 115, 114, 119, 118, 127, 119.5, 112.5, 109, 80, 66, 67, 60.5, 58, 56],
+    [-216, -208, -200, -187, -174, -167, -161, -140, -120, -90, -60, -32, -5, 48, 100, 229, 300, 340, 380, 420, 440, 455, 500, 540, 560],
+    [40, 80, 120, 145, 168, 170, 172.9, 171, 170, 168, 165, 164, 163, 157, 150, 144.5, 150, 190, 175, 100, 71, 71, 66, 62, 60],
+    [40, 62, 85, 104, 123, 123, 123, 119, 115, 114, 114, 116, 119, 118.5, 118, 127, 119.5, 112.5, 109, 80, 66, 67, 60.5, 58, 56],
     zero,
-    [-10, -15, -19, -17, -8, 20, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2, 9, 12, 12], bf_trunk_bumps()), "body skin: hips, waist, chest, shoulders and neck in one surface"))
+    [-10, -12, -15, -17, -19, -18, -17, -13, -8, 4, 20, 38, 56, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2, 9, 12, 12], bf_trunk_bumps()), "body skin: hips, waist, chest, shoulders and neck in one surface"))
   parts = parts.append(bf_part("skin_head", "head", "skin", bf_ring_y(470, 4.6666667, 49,
     [470, 485, 505, 530, 555, 580, 610, 640, 665, 685, 694],
     [18, 38, 52, 61, 67, 72, 77.2, 72, 58, 36, 8],
