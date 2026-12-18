@@ -49,6 +49,7 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .status{font-size:13px;color:var(--dust)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+.kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
 .hint{font-size:12px;color:var(--dust);margin:0}
 kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;border-radius:4px;padding:0 4px}
@@ -66,6 +67,11 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
+  </div>
+  <div class="kosibar" id="kosibar" hidden>
+    <span class="note">Kosi</span>
+    <input id="kosiText" type="text" aria-label="Say what happens in the beat" placeholder="Say the beat: the rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls">
+    <button id="kosiGo" class="primary" type="button" title="Kosika reads the beat and keys each move from the playhead">Key it</button>
   </div>
   <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div></div>
   <div class="bar">
@@ -865,7 +871,7 @@ const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:
 if(!EDIT) return;
 window.__editing=true; // the viewport draws grab handles on the path while editing
 document.body.classList.add('edit');
-for(const id of ['toolbar','timeline','inspector']) document.getElementById(id).hidden=false;
+for(const id of ['toolbar','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
 const $=id=>document.getElementById(id);
 const status=(text,kind='')=>{const s=$('status');s.textContent=text;s.className='status '+kind};
 const api=async(path,body)=>{
@@ -1019,7 +1025,7 @@ $('poseMenu').onchange=e=>{const name=e.target.value;if(!name||!scene)return;rem
   for(const [k,v] of Object.entries(POSES[name])){const [part,axis]=k.split('.');setKey(part,axis,v)}
   e.target.value='';reload();status('Keyed the '+e.target.options[[...e.target.options].findIndex(o=>o.value===name)].text.toLowerCase()+' pose at '+now().toFixed(2)+' s. Save to keep it.')};
 function overLayer(layer){
-  for(const [id,ks] of Object.entries(layer)){const [part,axis]=id.split('.'),tr=trackFor(part,axis,true),a=ks[0][0],b=ks[ks.length-1][0];
+  for(const [id,ks] of Object.entries(layer)){const cut=id.lastIndexOf('.'),part=id.slice(0,cut),axis=id.slice(cut+1),tr=trackFor(part,axis,true),a=ks[0][0],b=ks[ks.length-1][0];
     tr.keys=tr.keys.filter(k=>k.t<a||k.t>b).concat(ks.map(([t,v])=>({t,v})));tr.keys.sort((x,y)=>x.t-y.t)}}
 // a move's layers from t0, starting where the figure stands and travelling the way it faces
 function moveLayers(m,t0,x0,z0,h){const out=[];
@@ -1032,6 +1038,22 @@ $('moveMenu').onchange=e=>{const name=e.target.value;e.target.value='';if(!name|
   const p=rootAt(t0);for(const L of moveLayers(m,t0,p[0],p[2],tv('root','y',t0,0)))overLayer(L);
   const end=t0+Math.max(...m.holds.map(h=>h[1]));reload();
   status(end>scene.seconds+1e-6?m.label+' runs to '+end.toFixed(2)+' s, past the end of the shot ('+scene.seconds+' s). Undo and add it earlier, or lengthen the shot.':'Added '+m.label.toLowerCase()+' from '+t0.toFixed(2)+' to '+end.toFixed(2)+' s. Its keys are on the timeline to adjust; Save to keep it.',end>scene.seconds+1e-6?'bad':'')};
+// ---- the Kosi bar: a beat in words. Studio hands it to Kosika (std/software_words.kos) with the
+// shot and the playhead; Kosika reads who does what and when, keys each move from the playhead
+// (its own moves, the same as the Move menu's), lifts the hips wherever a blend would sink a foot,
+// and gives the shot back with what it found. Parts Kosika couldn't read are named, not guessed.
+$('kosiGo').onclick=async()=>{const text=$('kosiText').value.trim();if(!text||!scene)return;
+  const t0=now();$('kosiGo').disabled=true;status('Kosika is reading the beat and keying it...');
+  let made;try{made=await api('/api/software/beat',{text,at:t0,scene})}catch(err){status(err.message,'bad');return}finally{$('kosiGo').disabled=false}
+  const plan=made.plan;
+  if(!plan.steps.length){status('Kosika found no move it knows in that'+(plan.unknown.length?' ("'+plan.unknown.join('", "')+'")':'')+'. Try: the rival attacks, Kiran ducks, then he thrusts.','bad');return}
+  remember();scene.tracks=made.scene.tracks;window.__problems=made.problems||[];
+  const end=t0+plan.seconds;reload();
+  const said=plan.steps.map(s=>(s.who||'Kiran')+' '+s.name.replace('_',' ')+' at '+(t0+s.t0).toFixed(2)+' s').join(', ');
+  const missed=plan.unknown.length?' Kosika could not read: "'+plan.unknown.join('", "')+'".':'';
+  const found=made.problems&&made.problems.length?' Kosika found: '+made.problems.join('; ')+'.':'';
+  status('Keyed '+plan.steps.length+' moves: '+said+'.'+missed+found+(end>scene.seconds+1e-6?' They run past the end of the shot; lengthen it.':' Save to keep them.'),missed||found||end>scene.seconds+1e-6?'bad':'ok')};
+$('kosiText').onkeydown=e=>{if(e.key==='Enter')$('kosiGo').click()};
 // ---- dragging the motion path. Each whole second has a handle; dragging it moves the hips' keys
 // near that moment, most at the handle and fading to nothing at the reach (like proportional
 // editing). Shift-drag lifts it instead. With "turn with it", the figure's heading turns by as

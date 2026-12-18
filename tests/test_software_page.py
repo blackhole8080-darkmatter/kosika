@@ -96,6 +96,17 @@ class SoftwarePageTest(unittest.TestCase):
             sp.save_shot("broken", scene)
         self.assertFalse(any(self.home.glob("broken*")))
 
+    def test_the_kosi_bar_keys_a_beat_in_words_and_hands_back_what_it_cannot_read(self) -> None:
+        scene = sp.open_shot("exchange")["scene"]
+        made = sp.beat("Kiran kneels, and the moon rises", 6.0, scene)
+        steps = made["plan"]["steps"]
+        self.assertEqual([(s["who"], s["name"]) for s in steps], [("", "kneel")])
+        self.assertEqual(made["plan"]["unknown"], ["the moon rises"])
+        self.assertEqual(made["problems"], [])
+        self.assertNotEqual(made["scene"]["tracks"], scene["tracks"])
+        with self.assertRaises(sp.SoftwareError):
+            sp.beat("   ", 0, scene)
+
 
 if __name__ == "__main__":
     unittest.main()

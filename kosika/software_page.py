@@ -272,6 +272,56 @@ def save_shot(name: str, scene: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# ------------------------------------------------------------ the Kosi bar
+
+WORDS = Path(__file__).resolve().parent / "std" / "software_words.kos"
+
+
+def beat(text: str, at: Any, scene: Any) -> dict[str, Any]:
+    """A fight beat in words, read by Kosika (std/software_words.kos) and keyed onto the shot
+    from `at`: {plan: {steps, unknown, seconds}, scene, problems}. Plain rules, no model: the
+    parts it can't read come back in plan.unknown."""
+
+    said = " ".join(str(text or "").split())[:600]
+    if not said:
+        raise SoftwareError("Say what happens in the beat, for example: the rival attacks, Kiran ducks.")
+    if not isinstance(scene, dict):
+        raise SoftwareError("Open a shot first.")
+    try:
+        start_at = max(0.0, float(at))
+    except (TypeError, ValueError):
+        start_at = 0.0
+    engine = _engine()
+    json_flag = ["--json"] if "kosika-native" in Path(engine[0]).name else []
+    with tempfile.TemporaryDirectory() as work:
+        given = Path(work) / "ask.json"
+        given.write_text(json.dumps({"ask": {"text": said, "at": start_at, "scene": scene}}), encoding="utf-8")
+        try:
+            done = subprocess.run(  # noqa: S603 - our own engine and our own file
+                engine + ["run", str(WORDS), "--workflow", "beat", "--input", str(given), "--max-function-calls", "400000"] + json_flag,
+                cwd=work,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise SoftwareError("Kosika took too long to key the beat.") from exc
+    printed = done.stdout.split("\nTrace:")[0].strip()
+    start = printed.find("{")
+    if done.returncode or start < 0:
+        raise SoftwareError("Kosika could not read the beat: " + ((done.stdout + done.stderr).strip()[-400:] or "no answer"))
+    try:
+        plan = json.loads(printed[start:]) if json_flag else ast.literal_eval(printed[start:])
+    except (ValueError, SyntaxError) as exc:
+        raise SoftwareError("Kosika's answer was not a keyed beat.") from exc
+    if not isinstance(plan, dict) or "scene" not in plan:
+        raise SoftwareError("Kosika's answer was not a keyed beat.")
+    return plan
+
+
 def player() -> bytes:
     """The player page with its painted-look renderer and sculptor inlined, so Studio can
     serve it as one self-contained page."""
