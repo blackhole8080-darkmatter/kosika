@@ -20,11 +20,17 @@
 // and sw_side_step (step off the line of a thrust). The hips carry the footwork (sw_shift moves
 // them with a dip as the weight changes feet); sw_feet_of in std/software_ik.kos plants and steps
 // the feet under them.
+//
+// Hits that land: a cut that meets a parry stops dead and bounces off (sw_combo_parried), and
+// Kosika can measure where the two blades are (sw_blade, sw_blade_gap) to check they really
+// meet. A thrust that lands folds the body round it and throws it back (sw_struck); with
+// sw_freeze and sw_shake from std/software_anime.kos the shot stops for the hit and jolts.
 
 import "std/software.kos"
 import "std/software_anime.kos"
+import "std/software_ik.kos"
 
-export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise, sw_backhand, sw_thrust, sw_combo, sw_duck, sw_duck_at, sw_lean_back, sw_sway_back, sw_side_lean, sw_side_step, sw_shift]
+export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise, sw_backhand, sw_thrust, sw_combo, sw_duck, sw_duck_at, sw_lean_back, sw_sway_back, sw_side_lean, sw_side_step, sw_shift, sw_blocked, sw_recoil, sw_combo_parried, sw_doubled, sw_struck, sw_blade, sw_blade_gap]
 
 fn sw_guard() -> SwJoint[] {
   return [sw_j("root", "py", 0.9), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -4), sw_j("head", "y", 0),
@@ -267,6 +273,81 @@ fn sw_shift(t0: Number, t1: Number, axis: Text, from: Number, to: Number, py: Nu
     sw_track("root", "py", [sw_key(t0, py), sw_key(m, py - 0.04), sw_key(t1, py)])]
 }
 
+// ---------------------------------------------------------------- hits that land
+
+// A cut stopped dead against a parry, high in front: the arm out at the shoulder, the wrist
+// turning the blade level so it lies across the parrying blade.
+fn sw_blocked() -> SwJoint[] {
+  return [sw_j("root", "py", 0.88), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -14), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -112), sw_j("arm_r", "z", -14), sw_j("fore_r", "x", -22), sw_j("fore_r", "wrist", 100), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 45), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -30), sw_j("shin_l", "x", 38), sw_j("thigh_r", "x", 18), sw_j("shin_r", "x", 24)]
+}
+// The bounce off a parry: the arm thrown back up, the chest pushed upright.
+fn sw_recoil() -> SwJoint[] {
+  return [sw_j("root", "py", 0.86), sw_j("root", "x", 0), sw_j("chest", "x", 2), sw_j("chest", "y", 10), sw_j("head", "x", -6), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -25), sw_j("fore_r", "x", -45), sw_j("arm_l", "x", 10), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -34), sw_j("shin_l", "x", 44), sw_j("thigh_r", "x", 20), sw_j("shin_r", "x", 28)]
+}
+// sw_combo with the first cut parried: the blade stops dead at t0 + 0.28 (held three drawings
+// while the blades bind), bounces back up, and the backhand and thrust follow on the same beats.
+fn sw_combo_parried(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.02, sw_guard())),
+    sw_pose(t0 + 0.12, t0 + 0.2, sw_windup())),
+    sw_pose(t0 + 0.28, t0 + 0.4, sw_blocked())),
+    sw_pose(t0 + 0.46, t0 + 0.5, sw_recoil())),
+    sw_pose(t0 + 0.63, t0 + 0.65, sw_backhand())),
+    sw_pose(t0 + 0.8, t0 + 0.88, sw_windup())),
+    sw_pose(t0 + 1.03, t0 + 1.2, sw_thrust()))
+  return sw_over(sw_over(posed, sw_pose(t0 + 1.48, t0 + 1.5, sw_guard())),
+    [sw_track("fore_r", "wrist", [sw_key(t0, 0), sw_key(t0 + 0.2, 0), sw_key(t0 + 0.28, 100), sw_key(t0 + 0.4, 100), sw_key(t0 + 0.48, 0), sw_key(t0 + 0.88, 0), sw_key(t0 + 1.03, 76), sw_key(t0 + 1.2, 76), sw_key(t0 + 1.5, 0)])])
+}
+
+// Run through: the body folds round the blade, the chest over, the head down, the arms gone slack
+// forward, the knees giving.
+fn sw_doubled() -> SwJoint[] {
+  return [sw_j("root", "py", 0.912), sw_j("root", "x", 8), sw_j("chest", "x", 38), sw_j("chest", "y", 0), sw_j("head", "x", 22), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -25), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", -40), sw_j("arm_l", "z", 15), sw_j("fore_l", "x", -50),
+    sw_j("thigh_l", "x", -26), sw_j("shin_l", "x", 36), sw_j("thigh_r", "x", 10), sw_j("shin_r", "x", 30)]
+}
+// Struck by a blow that lands at t: the body snaps round it in two drawings and is thrown back
+// `back` metres along z from z (positive for a figure facing -z), most of the way in the first
+// 0.15 s, staggering the rest; it stays doubled over until t + 0.5. A shudder rides on top.
+fn sw_struck(tracks: SwTrack[], t: Number, z: Number, back: Number) -> SwTrack[] {
+  let posed = sw_over(sw_hit(tracks, t, 1.0), sw_pose(t + 0.04, t + 0.5, sw_doubled()))
+  return sw_over(posed, [sw_track("root", "pz", [sw_key(t, z), sw_key(t + 0.15, z + back * 0.65), sw_key(t + 0.32, z + back * 0.9), sw_key(t + 0.5, z + back)])])
+}
+
+// Where a figure's blade is at t: its two ends (from the guard to the tip), for a sword `size`
+// metres long held in the right hand, the wrist pitching it as the viewport draws it.
+fn sw_blade(scene: SwScene, who: Text, size: Number, t: Number) -> Number[][] {
+  let pre = if who == "" { "" } else { who + "." }
+  let a = 11.53 + sw_at(scene, pre + "fore_r", "wrist", t, 0)
+  let h = sw_point_of(scene, pre + "fore_r", [0, -0.33, 0], t)
+  let e = sw_point_of(scene, pre + "fore_r", [0, -0.33 - a.sin(), a.cos()], t)
+  let d = [e[0] - h[0], e[1] - h[1], e[2] - h[2]]
+  return [[h[0] + d[0] * 0.1, h[1] + d[1] * 0.1, h[2] + d[2] * 0.1], [h[0] + d[0] * size, h[1] + d[1] * size, h[2] + d[2] * size]]
+}
+// How close two figures' blades come at t (metres): the least distance between them, read at
+// eleven points along each. Under about 0.1 the blades meet.
+fn sw_blade_gap(scene: SwScene, a: Text, size_a: Number, b: Text, size_b: Number, t: Number) -> Number {
+  let p = sw_blade(scene, a, size_a, t)
+  let q = sw_blade(scene, b, size_b, t)
+  var best = 100.0
+  for i in 0 until 11 {
+    let u = i / 10
+    let x = [p[0][0] + (p[1][0] - p[0][0]) * u, p[0][1] + (p[1][1] - p[0][1]) * u, p[0][2] + (p[1][2] - p[0][2]) * u]
+    for j in 0 until 11 {
+      let w = j / 10
+      let dx = x[0] - q[0][0] - (q[1][0] - q[0][0]) * w
+      let dy = x[1] - q[0][1] - (q[1][1] - q[0][1]) * w
+      let dz = x[2] - q[0][2] - (q[1][2] - q[0][2]) * w
+      best = best.min((dx * dx + dy * dy + dz * dz).sqrt())
+    }
+  }
+  return best
+}
+
 fn sw_pose_low(p: SwJoint[]) -> Number {
   return sw_foot_lowest(sw_scene("p", 1, sw_figure(), sw_pose(0, 1, p), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], []), 4)
 }
@@ -289,6 +370,11 @@ test "the combo and dodge poses stand on the floor, and the thrust holds the bla
   c = sw_join(sw_combo([], 1))
   wrist = for tr in c where tr.part == "fore_r" and tr.axis == "wrist" { tr }
   expect off.is_empty() and sw_value(wrist[0], 2.1) == 76 and sw_value(wrist[0], 2.5) == 0
+}
+
+test "the blocked cut, the recoil and the doubled-over body stand on the floor" {
+  off = for p in [sw_blocked(), sw_recoil(), sw_doubled()] where sw_pose_low(p) < 0 - 0.02 or sw_pose_low(p) > 0.04 { p }
+  expect off.is_empty()
 }
 
 test "a thrown ball falls, bounces lower and comes to rest" {
