@@ -1443,6 +1443,53 @@ class App:
     def _skills_folder(self, agent_id: str) -> Path:
         return self.agent(agent_id).path.parent / SKILLS_FOLDER
 
+    def _sweep_targets(self) -> list[tuple[str, Path]]:
+        from .agents_home import agents_home
+
+        folder = agents_home() / "agents"
+        return [(path.parent.name if path.name == "main.kos" else path.stem, path)
+                for path in (find_agents(folder) if folder.is_dir() else [])]
+
+    def proposals(self) -> dict[str, Any]:
+        """kosika-agents' proposer, fed what Studio sees for real: the last
+        test sweep of every agent, programs that do not check or have no
+        tests, and the parts Kosi lists as not connected. Proposes only."""
+
+        from . import kosi_door, proposals
+
+        described = [{**describe(Agent(id=title, path=path), detail=False), "title": title}
+                     for title, path in self._sweep_targets()]
+        sweep = proposals.last_sweep()
+        lines = proposals.evidence(described, kosi_door.live_caps(), sweep, proposals.skill_untested())
+        try:
+            said = proposals.propose(lines)
+        except Exception as exc:  # noqa: BLE001 - the page says why, in words
+            said = {"said": "", "error": "The proposer did not run: " + str(exc).splitlines()[0]}
+        return {**said, "lines": lines, "sweep": {"last": {k: v for k, v in (sweep or {}).items() if k != "agents"} or None,
+                                                   **proposals.sweep_state()}}
+
+    def start_test_sweep(self) -> dict[str, Any]:
+        from . import proposals
+
+        targets = self._sweep_targets()
+        if not targets:
+            raise AppError("No agents to test: kosika-agents was not found.", 404)
+        return {"started": proposals.start_sweep(targets), **proposals.sweep_state()}
+
+    def agents_skill_pages(self) -> dict[str, Any]:
+        """kosika-agents' own skill pages (skills/index.html, written by its
+        skills/build_index.py from each agent's SKILL.md): plain HTML with
+        no scripts, shown in Studio's Skills tab in a sandboxed frame."""
+
+        from .agents_home import agents_home
+
+        folder = agents_home() / "skills"
+        page = folder / "index.html"
+        if not page.is_file():
+            return {"html": "", "pages": [], "where": str(page)}
+        pages = sorted(p.parent.name for p in folder.glob("*/SKILL.md"))
+        return {"html": page.read_text(encoding="utf-8"), "pages": pages, "where": str(page)}
+
     def skills(self) -> dict[str, Any]:
         """Every skill in the app's folder, gathered by the folder whose
         agents it serves. A skill is a note of know-how beside a program:
@@ -2999,6 +3046,20 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     )
                 elif method == "GET" and url.path == "/api/skills":
                     self._json(200, app.skills())
+                elif method == "GET" and url.path == "/api/skills/agents":
+                    self._json(200, app.agents_skill_pages())
+                elif method == "GET" and url.path == "/api/network":
+                    from . import netmap_page
+
+                    self._json(200, netmap_page.page())
+                elif method == "POST" and url.path == "/api/network/read":
+                    from . import netmap_page
+
+                    self._json(200, netmap_page.read_now())
+                elif method == "GET" and url.path == "/api/proposals":
+                    self._json(200, app.proposals())
+                elif method == "POST" and url.path == "/api/proposals/sweep":
+                    self._json(200, app.start_test_sweep())
                 elif method == "POST" and url.path in (
                     "/api/skills/try",
                     "/api/skills/check",

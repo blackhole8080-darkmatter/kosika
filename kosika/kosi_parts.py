@@ -30,6 +30,8 @@ PARTS: list[tuple[str, str]] = [
     ("ai", "Kosika AI"),
     ("tools", "Tools"),
     ("skills", "Skills"),
+    ("proposals", "Proposals"),
+    ("network", "Network"),
     ("memory", "Memory"),
     ("scores", "Scores"),
     ("briefing", "Briefing"),
@@ -51,6 +53,8 @@ EMPTY: dict[str, str] = {
     "ai": "Kosika AI's answers show here. It needs the model router running (kosika start).",
     "tools": "MCP tool servers you connect show here, each with what it may do.",
     "skills": "Places with agent skills show here once kosika-agents is found.",
+    "proposals": "Nothing failing, untested or missing that Studio can see. Run every agent's tests from the Proposals page to check again.",
+    "network": "No network read yet. On Windows press Read my network now on the Network page (read only, your own network).",
     "memory": "What Kosi remembers shows here: ask anything and it is kept, with how it went.",
     "briefing": "Nothing needs you right now. Kosi reads this computer only: changes waiting for Keep, the morning plan, failed asks, scores.",
     "scores": "Scores show here once a scorecard has run. Start Ollama, then press Run a quick scorecard, or run python benchmarks/scorecard.py run MODEL.",
@@ -234,6 +238,25 @@ def _skills(app: Any) -> dict[str, Any]:
     return {"told": f"{len(places)} places with agents and skills", "items": [{"title": p.get("title", p.get("id", "")), "detail": f"{len(p.get('agents', []))} agents, {len(p.get('skills', []))} skills: " + ", ".join(p.get("agents", [])[:6]), "state": ""} for p in places][:MOST]}
 
 
+def _proposals(app: Any) -> dict[str, Any]:
+    got = app.proposals()
+    if got.get("error"):
+        return {"told": got["error"], "items": [], "error": got["error"]}
+    said = [line for line in got.get("said", "").splitlines()[1:] if line.strip()]
+    rows = [{"title": said[i].strip(), "detail": said[i + 1].strip() if i + 1 < len(said) else "", "state": ""} for i in range(0, len(said), 2)]
+    return {"told": f"{len(rows)} proposals from {len(got.get('lines', []))} findings; the proposer only proposes", "items": rows[:MOST]}
+
+
+def _network(app: Any) -> dict[str, Any]:
+    from . import netmap_page
+
+    got = netmap_page.page()
+    if got["missing"]:
+        return {"told": got["missing"], "items": []}
+    return {"told": f"{got['devices']} devices and {got['nearby']} nearby 2.4 GHz networks, read {got['when'][:16]}",
+            "items": [{"title": note, "detail": "", "state": ""} for note in got["notes"]][:MOST]}
+
+
 def _memory(app: Any) -> dict[str, Any]:
     from . import kosi_memory
 
@@ -267,6 +290,8 @@ READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "ai": _ai,
     "tools": _tools,
     "skills": _skills,
+    "proposals": _proposals,
+    "network": _network,
     "memory": _memory,
     "scores": _scores,
     "briefing": _briefing,
