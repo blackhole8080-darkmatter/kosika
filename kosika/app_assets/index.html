@@ -1196,17 +1196,6 @@ pre.diff .hunk { color: var(--faint); }
 .kosi-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 24px 4px 12px; }
 .kosi-row { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
 .kosi-face { width: 44px; height: 44px; }
-.agent-head { display: flex; align-items: center; gap: 12px; }
-.agent-head h3, .agent-head h1 { margin: 0; }
-.agent-face { width: 48px; height: 48px; flex: none; }
-.agent-head:has(h1) .agent-face { width: 64px; height: 64px; }
-.agent-head:has(h1) .agent-nick { font-size: 14px; }
-.agent-face svg { width: 100%; height: auto; }
-.proposal-read { margin: 0; padding-left: 18px; columns: 2 420px; font-size: 13px; line-height: 1.6; }
-.proposals { white-space: pre-wrap; margin: 0; font: 14px/1.55 ui-monospace, Consolas, monospace; }
-.netmap { width: 100%; height: 72vh; border: 0; border-radius: 12px; background: #0a0a0c; }
-.skill-pages { width: 100%; height: 70vh; border: 0; border-radius: 10px; margin-top: 10px; background: #0b0b0d; }
-.agent-nick { font-size: 12px; color: var(--soft, #9a97a8); min-height: 1em; }
 .kosi-text { padding-top: 9px; line-height: 1.65; white-space: pre-wrap; font-size: 15px; }
 .kosi-you { align-self: flex-end; max-width: 72%; background: var(--hover, rgba(127,127,127,.12)); padding: 10px 16px; border-radius: 18px 18px 4px 18px; font-size: 15px; }
 .kosi-ask { padding: 14px 16px; display: grid; gap: 10px; margin-left: 56px; }
@@ -1407,7 +1396,7 @@ setTheme(theme());
 let jumpItems = null;
 async function openJump() {
   if (document.querySelector(".veil")) return;
-  const pages = [["assistant", "Assistant"], ["project", "Project"], ["agents", "Agents"], ["runs", "Runs"], ["tools", "Tools"], ["skills", "Skills"], ["proposals", "Proposals"], ["coders", "Coders"], ["study", "Study"], ["designs", "Designs"], ["permissions", "Permissions"]].map(([view, name]) => ({kind: "page", name, detail: "", title: "Studio", view}));
+  const pages = [["assistant", "Assistant"], ["project", "Project"], ["agents", "Agents"], ["runs", "Runs"], ["tools", "Tools"], ["skills", "Skills"], ["coders", "Coders"], ["study", "Study"], ["designs", "Designs"], ["permissions", "Permissions"]].map(([view, name]) => ({kind: "page", name, detail: "", title: "Studio", view}));
   const box = h("input", {type: "text", placeholder: "Jump to an agent, workflow, model, tool, memory or record"}), found = h("div", {class: "found"});
   const veil = h("div", {class: "veil", onclick: event => { if (event.target === veil) close(); }}, h("div", {class: "jump"}, box, found, h("div", {class: "keys"}, "↑ ↓ to move · Enter to open · Esc to close")));
   let hits = [], at = 0;
@@ -1462,8 +1451,8 @@ window.addEventListener("hashchange", route);
 // The side bar: seven icons with one word each. Agents and Settings each
 // hold a few pages, shown as tabs on top of them.
 const SECTIONS = {
-  agents: [["agents", "Agents"], ["project", "Project"], ["runs", "Runs"], ["tools", "Tools"], ["skills", "Skills"], ["proposals", "Proposals"]],
-  settings: [["models", "Models"], ["services", "Services"], ["permissions", "Permissions"], ["network", "Network"]]
+  agents: [["agents", "Agents"], ["project", "Project"], ["runs", "Runs"], ["tools", "Tools"], ["skills", "Skills"]],
+  settings: [["models", "Models"], ["services", "Services"], ["permissions", "Permissions"]]
 };
 function sectionOf(view) {
   if (view === "agent") return "agents";
@@ -1525,8 +1514,6 @@ async function route() {
     else if (active === "runs") await showRuns();
     else if (active === "tools") await showTools();
     else if (active === "skills") await showSkills();
-    else if (active === "proposals") await showProposals();
-    else if (active === "network") await showNetwork();
     else if (active === "designs") showDesigns();
     else if (active === "software") await showSoftware(id);
     else if (active === "ai") await showAI();
@@ -1726,7 +1713,7 @@ function showAgents() {
     titled("Agents"),
     h("p", {class: "lead"}, agents.length ? agents.length + " programs in this folder. Open one to watch it work, test it, and see what it is made of." : "No Kosika programs with a main workflow were found in this folder."),
     h("div", {class: "grid"}, agents.map(agent => h("div", {class: "card", onclick: () => go("agent", agent.id)},
-      agentHead(agent.title, "h3"),
+      h("h3", null, agent.title),
       h("div", {class: "about", title: agent.about || ""}, agent.error ? agent.error : (agent.purpose || agent.about || "No description. Add a // comment at the top of the file.")),
       h("div", {class: "chips"}, badges(agent)), h("div", {class: "path"}, agent.path))), newAgentCard()));
 }
@@ -1777,73 +1764,9 @@ async function showTools() {
 // Skills: the know-how kept beside each agent. See what there is, try a
 // request to learn which would be picked, and write or change one.
 const SKILL_START = "# What this skill is, in one line\nWhen: word, another word, a short phrase\nFiles: *.py\nCheck: contains \"def \"\n\nThe know-how itself: how to do this kind of work well. Write it as you\nwould explain it to a careful colleague. Remove the Files and Check lines\nif there is no rule a file must keep.\n";
-// Network: your own network, read by tools/own-network.py (a Python script,
-// read only, Windows) and drawn by Kosika (examples/netmap/netmap.kos).
-async function showNetwork() {
-  main.replaceChildren(h("h1", null, "Network"), h("p", {class: "lead"}, h("span", {class: "spin"}), "Drawing your network"));
-  let got;
-  try { got = await api("/api/network"); } catch (error) { fill(main, h("h1", null, "Network"), h("div", {class: "banner bad"}, error.message)); return; }
-  const out = h("div", {class: "wf-sub"});
-  const read = h("button", {onclick: async () => {
-    read.disabled = true; read.textContent = "Reading…";
-    try { const done = await api("/api/network/read", {method: "POST", body: "{}"}); if (done.ok) return showNetwork(); out.textContent = done.said; }
-    catch (error) { out.textContent = error.message; }
-    read.disabled = false; read.textContent = "Read my network now";
-  }}, "Read my network now");
-  const frame = h("iframe", {class: "netmap", sandbox: "", title: "Network map"});
-  if (got.html) frame.srcdoc = got.html;
-  fill(main, h("h1", null, "Network"),
-    h("p", {class: "lead"}, "Your own network only: your router, the devices this laptop has seen on it, and the Wi-Fi networks Windows already lists nearby. Read by tools/own-network.py (a Python script, outside Kosika; it never probes beyond your own subnet or reads a password). Drawn by Kosika."),
-    h("div", {class: "panel", style: "margin-bottom:14px"},
-      h("div", {class: "card-top"}, h("h4", {style: "margin:0"}, got.when ? "Read " + got.when.replace("T", " ").slice(0, 16) : "Not read yet"), read),
-      h("div", {class: "wf-sub"}, got.missing || (got.devices + " devices, " + got.nearby + " nearby 2.4 GHz networks, from " + got.where)), out),
-    got.html ? frame : null,
-    got.notes.length ? h("div", {class: "panel", style: "margin-top:14px"}, h("h4", null, "What the map guesses"), h("ul", {class: "route-list"}, got.notes.map(note => h("li", null, note)))) : null);
-}
-
-// Proposals: kosika-agents' proposer ranks what Studio sees for real (the
-// last test sweep of every agent, programs with no tests, parts not
-// connected). It only proposes; nothing here changes anything.
-let proposalTimer = null;
-async function showProposals() {
-  clearTimeout(proposalTimer);
-  main.replaceChildren(h("h1", null, "Proposals"), h("p", {class: "lead"}, h("span", {class: "spin"}), "Asking the proposer"));
-  let got;
-  try { got = await api("/api/proposals"); } catch (error) { fill(main, h("h1", null, "Proposals"), h("div", {class: "banner bad"}, error.message)); return; }
-  const sweep = got.sweep;
-  const last = sweep.last ? "Last test sweep " + sweep.last.when + ", " + Math.round(sweep.last.seconds / 60) + " min." : "No test sweep yet: failing tests are not in the list until one runs.";
-  const running = sweep.running ? "Testing " + (sweep.now || "…") + " (" + sweep.done + " of " + sweep.of + " agents)." : "";
-  const start = h("button", {disabled: sweep.running, onclick: async () => { try { await api("/api/proposals/sweep", {method: "POST", body: "{}"}); showProposals(); } catch (error) { alert(error.message); } }},
-    sweep.running ? "Testing…" : "Run every agent's tests");
-  fill(main, h("h1", null, "Proposals"),
-    h("p", {class: "lead"}, "What is worth doing next, ranked by the proposer agent (kosika-agents, plain Kosika code, no model). It reads only what Studio found below. It proposes; you decide, and nothing is changed here."),
-    h("div", {class: "panel", style: "margin-bottom:14px"},
-      h("div", {class: "card-top"}, h("h4", {style: "margin:0"}, "Tests"), start),
-      h("div", {class: "wf-sub"}, last + (running ? " " + running : "") + " The sweep runs in the background, one agent at a time; it takes several minutes.")),
-    h("div", {class: "panel", style: "margin-bottom:14px"}, h("h4", null, "Proposals"),
-      got.error ? h("div", {class: "banner bad", style: "margin:0"}, got.error) : h("pre", {class: "proposals"}, got.said)),
-    h("div", {class: "panel"}, h("h4", null, "What it read (" + got.lines.length + ")"),
-      got.lines.length ? h("ul", {class: "proposal-read"}, got.lines.map(line => h("li", null, line))) : h("div", {class: "wf-sub"}, "Nothing failing, untested or missing that Studio can see.")));
-  if (sweep.running) proposalTimer = setTimeout(() => { if (location.hash.startsWith("#proposals")) showProposals(); }, 8000);
-}
-
-// kosika-agents' skill pages: one card per agent's SKILL.md, made by its
-// skills/build_index.py. Plain HTML, shown in a frame that runs no scripts.
-function agentPagesPanel(found) {
-  if (!found || !found.html) return h("div", {class: "panel", style: "margin-bottom:14px"}, h("h4", null, "Agents' skill pages"),
-    h("div", {class: "wf-sub"}, "Not found: kosika-agents has no skills/index.html" + (found && found.where ? " at " + found.where : "") + ". Run python skills/build_index.py there."));
-  const frame = h("iframe", {class: "skill-pages", sandbox: "", title: "Agents' skill pages"});
-  frame.srcdoc = found.html;
-  const shown = h("div", {hidden: true}, frame);
-  const toggle = h("button", {class: "quiet", onclick: () => { shown.hidden = !shown.hidden; toggle.textContent = shown.hidden ? "Open" : "Close"; }}, "Open");
-  return h("div", {class: "panel", style: "margin-bottom:14px"},
-    h("div", {class: "card-top"}, h("h4", {style: "margin:0"}, "Agents' skill pages"), toggle),
-    h("div", {class: "wf-sub"}, found.pages.length + " agents describe what they can do, from kosika-agents: " + found.pages.join(", ") + "."),
-    shown);
-}
 async function showSkills(open) {
   main.replaceChildren(h("h1", null, "Skills"), h("p", {class: "lead"}, h("span", {class: "spin"}), "Reading the skills"));
-  const [data, agentPages] = await Promise.all([api("/api/skills"), api("/api/skills/agents").catch(() => ({html: "", pages: []}))]);
+  const data = await api("/api/skills");
   // Folders that have skills come first.
   data.places.sort((a, b) => (b.skills.length > 0) - (a.skills.length > 0));
   const editor = h("div");
@@ -1893,7 +1816,6 @@ async function showSkills(open) {
       h("div", {class: "wf-sub"}, "See which skills a request would pick, and the words that pick them."),
       h("div", {class: "row", style: "margin-top:10px;gap:8px"}, where, asked, h("button", {onclick: tryIt}, "Try")), answer),
     editor,
-    agentPagesPanel(agentPages),
     places.length < data.places.length ? h("div", {class: "panel", style: "margin-bottom:14px"},
       h("h4", null, "Agents with no skill yet"), h("div", {class: "wf-sub"}, "Pick one to write its first skill."),
       h("div", {class: "row", style: "margin-top:10px;flex-wrap:wrap;gap:8px"}, data.places.filter(place => !place.skills.length).map(place => h("button", {class: "quiet", onclick: () => edit(place, null)}, "+ " + place.title)))) : null,
@@ -2229,16 +2151,6 @@ async function mascotInto(holder, agent, state) {
     const svg = new DOMParser().parseFromString(mascots[key].svg, "image/svg+xml").documentElement;
     if (svg.nodeName === "svg") { holder.replaceChildren(document.importNode(svg, true)); holder.title = mascots[key].title || agent; }
   } catch (error) { /* the agent is shown by its initial */ }
-}
-// An agent's name with its mascot beside it, and the mascot's own name
-// ("Inky the octopus") under it once kosika-agents has drawn it. An agent
-// with no mascot yet is drawn as a spark and keeps its folder name.
-function agentHead(name, tag) {
-  const face = h("div", {class: "agent-face"});
-  const nick = h("div", {class: "agent-nick"});
-  const row = h("div", {class: "agent-head"}, face, h("div", null, h(tag, null, name), nick));
-  mascotInto(face, name, "idle").then(() => { const t = face.title; if (t && t !== name) nick.textContent = t; });
-  return row;
 }
 function homeCards(view, plan, models) {
   const out = [];
@@ -3763,7 +3675,7 @@ async function showAgent(id, isAssistant) {
   main.replaceChildren(h("p", {class: "lead"}, h("span", {class: "spin"}), "Loading"));
   const agent = await api("/api/agent?id=" + encodeURIComponent(id));
   const head = [isAssistant ? anyoneBox() : h("span", {class: "back", onclick: () => go("agents")}, "← All agents"),
-    isAssistant ? h("h1", null, "Assistant") : agentHead(agent.title, "h1"),
+    h("h1", null, isAssistant ? "Assistant" : agent.title),
     isAssistant ? h("div", {class: "path", style: "margin:-2px 0 8px"}, "answers as " + agent.title + " · " + agent.path) : null,
     h("p", {class: "lead clamp", title: "Click to read all of it", onclick: event => event.currentTarget.classList.toggle("open")}, agent.purpose || agent.about || "No description. Add a // comment at the top of the file.")];
   if (agent.error) { fill(main, head, h("div", {class: "banner bad"}, "This program does not check: " + agent.error), agent.source != null ? codeTab(agent) : null); return; }

@@ -560,30 +560,34 @@ class ServerTests(Fixture):
         self.assertEqual(status, 400)
         self.assertEqual(self.ask("/api/skills", token="wrong")[0], 403)
 
-    def test_the_agents_skill_pages_are_served_from_kosika_agents(self) -> None:
+    def test_kosi_shows_the_agents_skill_pages_from_kosika_agents(self) -> None:
         home = self.root / "agents-home"
         (home / "skills" / "desk").mkdir(parents=True)
-        (home / "skills" / "desk" / "SKILL.md").write_text("# desk\n", encoding="utf-8")
-        (home / "skills" / "index.html").write_text("<h1>skills</h1>", encoding="utf-8")
+        (home / "skills" / "desk" / "SKILL.md").write_text(
+            "---\nname: desk\ndescription: Plans your day.\n---\n## Rating\n6/10. Fine.\nUntested: live calendars.\n",
+            encoding="utf-8")
         with mock.patch.dict(os.environ, {"KOSIKA_AGENTS_HOME": str(home)}):
-            status, data = self.ask("/api/skills/agents")
-        self.assertEqual((status, data["html"], data["pages"]), (200, "<h1>skills</h1>", ["desk"]))
-        with mock.patch.dict(os.environ, {"KOSIKA_AGENTS_HOME": str(self.root / "none")}):
-            status, data = self.ask("/api/skills/agents")
-        self.assertEqual((status, data["html"]), (200, ""))
-        self.assertEqual(self.ask("/api/skills/agents", token="wrong")[0], 403)
-        page = PAGE.read_text(encoding="utf-8")
-        self.assertIn('h("iframe", {class: "skill-pages", sandbox: ""', page)
+            status, data = self.ask("/api/kosi/part?view=skills")
+        self.assertEqual(status, 200)
+        row = next(r for r in data["items"] if r["title"].startswith("desk ·"))
+        self.assertEqual(row["title"], "desk · rated 6/10")
+        self.assertEqual(row["detail"], "Plans your day. Untested: live calendars.")
+        self.assertIn("1 agents' skill pages", data["told"])
+        self.assertEqual(self.ask("/api/kosi/part?view=skills", token="wrong")[0], 403)
 
-    def test_proposals_are_served_and_say_when_the_proposer_is_missing(self) -> None:
+    def test_kosi_proposals_say_when_the_proposer_is_missing_and_offer_the_tests(self) -> None:
         with mock.patch.dict(os.environ, {"KOSIKA_AGENTS_HOME": str(self.root / "none"),
                                           "KOSIKA_PROPOSALS_STORE": str(self.root / "sweep.json")}):
-            status, data = self.ask("/api/proposals")
+            status, data = self.ask("/api/kosi/part?view=proposals")
             self.assertEqual(status, 200)
             self.assertIn("The proposer is not here", data["error"])
-            self.assertIn("untested: Voice is not connected in Studio", data["lines"])
-            self.assertEqual(self.ask("/api/proposals/sweep", body={})[0], 404)
-        self.assertEqual(self.ask("/api/proposals", token="wrong")[0], 403)
+            self.assertIn("no test run yet", data["told"])
+            self.assertEqual(data["actions"], [{"label": "Run every agent's tests", "action": "tests.sweep", "params": {}}])
+
+    def test_the_old_pages_have_no_proposals_or_network(self) -> None:
+        page = PAGE.read_text(encoding="utf-8")
+        for old in ("/api/proposals", "/api/network", "/api/skills/agents", "showProposals", "showNetwork"):
+            self.assertNotIn(old, page)
 
     def test_the_page_has_a_skills_section(self) -> None:
         page = PAGE.read_text(encoding="utf-8")

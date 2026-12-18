@@ -129,6 +129,12 @@ def read_command() -> str:
     return f'py -3.12 "{SCRIPT}"'
 
 
+def can_read() -> bool:
+    """Kosi offers to read the network only where the script can run."""
+
+    return os.name == "nt" and SCRIPT.is_file()
+
+
 def read_now() -> dict[str, Any]:
     """Runs tools/own-network.py once (read only, own subnet), when asked."""
 

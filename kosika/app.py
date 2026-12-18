@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, urlsplit
 
+from . import kosi_door, kosi_memory
 from .agent import ApprovalRecord
 from .ambient import AGENT as WORLD_AGENT
 from .approval_ledger import ApprovalLedger
@@ -58,8 +59,6 @@ from .diagnostics import anchors_for, diagnostic_from_exception
 from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
-from . import kosi_door
-from . import kosi_memory
 from .identity import program_identity
 from .lessons import Lessons
 from .lexer import lex
@@ -1476,19 +1475,26 @@ class App:
             raise AppError("No agents to test: kosika-agents was not found.", 404)
         return {"started": proposals.start_sweep(targets), **proposals.sweep_state()}
 
-    def agents_skill_pages(self) -> dict[str, Any]:
-        """kosika-agents' own skill pages (skills/index.html, written by its
-        skills/build_index.py from each agent's SKILL.md): plain HTML with
-        no scripts, shown in Studio's Skills tab in a sandboxed frame."""
+    def agents_skill_pages(self) -> list[dict[str, str]]:
+        """kosika-agents' skill pages (skills/NAME/SKILL.md): what each agent
+        does, its own rating and what it says is untested, for Kosi's Skills
+        part."""
 
         from .agents_home import agents_home
 
-        folder = agents_home() / "skills"
-        page = folder / "index.html"
-        if not page.is_file():
-            return {"html": "", "pages": [], "where": str(page)}
-        pages = sorted(p.parent.name for p in folder.glob("*/SKILL.md"))
-        return {"html": page.read_text(encoding="utf-8"), "pages": pages, "where": str(page)}
+        pages = []
+        for page in sorted((agents_home() / "skills").glob("*/SKILL.md")):
+            try:
+                text = page.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            said = re.search(r"^description:\s*(.+)$", text, re.M)
+            rating = re.search(r"^## Rating\s*\n\s*(\d+/10)", text, re.M)
+            untested = re.search(r"^Untested:\s*(.+)$", text, re.M)
+            pages.append({"name": page.parent.name, "what": said.group(1).strip() if said else "",
+                          "rating": rating.group(1) if rating else "",
+                          "untested": untested.group(1).strip() if untested else ""})
+        return pages
 
     def skills(self) -> dict[str, Any]:
         """Every skill in the app's folder, gathered by the folder whose
@@ -3046,20 +3052,6 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     )
                 elif method == "GET" and url.path == "/api/skills":
                     self._json(200, app.skills())
-                elif method == "GET" and url.path == "/api/skills/agents":
-                    self._json(200, app.agents_skill_pages())
-                elif method == "GET" and url.path == "/api/network":
-                    from . import netmap_page
-
-                    self._json(200, netmap_page.page())
-                elif method == "POST" and url.path == "/api/network/read":
-                    from . import netmap_page
-
-                    self._json(200, netmap_page.read_now())
-                elif method == "GET" and url.path == "/api/proposals":
-                    self._json(200, app.proposals())
-                elif method == "POST" and url.path == "/api/proposals/sweep":
-                    self._json(200, app.start_test_sweep())
                 elif method == "POST" and url.path in (
                     "/api/skills/try",
                     "/api/skills/check",

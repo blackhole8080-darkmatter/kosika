@@ -173,6 +173,10 @@ class Gate:
 KEEP_ASK = "Keep pushes this change to its own branch and opens a pull request into studio for your review. Nothing is merged."
 KEEP_ALL_ASK = "Keep all puts these changes on one branch and opens one pull request into studio for your review. Nothing is merged."
 START_ASK = "Start sends coders to work on the open requests in the to-do list, using your models. They change nothing in Kosika until you Keep."
+SWEEP_ASK = ("It runs in the background for about 5 minutes and changes nothing; the Proposals "
+             "part then ranks what fails or is untested.")
+NETWORK_ASK = ("It runs tools/own-network.py: ipconfig, arp, a ping of your own subnet and the Wi-Fi "
+               "list, read only. Never other networks, never passwords. Windows only.")
 
 
 def _waiting_runs() -> set[str]:
@@ -255,7 +259,21 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                run=lambda p: (score or _start_scores)(p["model"], p["quick"]),
                describe=lambda p: f"Run a {'quick ' if p['quick'] else 'full '}scorecard on {p['model']}? " + SCORES_ASK,
                touches=("Ollama on this computer",)),
+        Action("tests.sweep", "Run every agent's tests", {},
+               run=lambda p: app.start_test_sweep(),
+               describe=lambda p: "Run every agent's tests in kosika-agents, one program at a time? " + SWEEP_ASK),
+        Action("network.read", "Read my network now", {},
+               run=lambda p: _read_network(),
+               describe=lambda p: "Read your own network now? " + NETWORK_ASK,
+               touches=("your own network (this computer's subnet only)",)),
     ]
+
+
+def _read_network() -> dict[str, Any]:
+    from .netmap_page import read_now
+
+    got = read_now()
+    return got if got.get("ok") else {**got, "error": got.get("said") or "The network could not be read."}
 
 
 def _start_scores(model: str, quick: bool) -> dict[str, Any]:

@@ -4,7 +4,6 @@ the test sweep keeps its result on disk."""
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from kosika import proposals
 
@@ -83,8 +82,25 @@ def test_a_broken_store_is_no_sweep(tmp_path, monkeypatch):
     assert proposals.last_sweep() is None
 
 
-def test_the_page_has_a_proposals_view():
-    page = (Path(__file__).resolve().parent.parent / "kosika" / "app_assets" / "index.html").read_text(encoding="utf-8")
-    assert '["proposals", "Proposals"]' in page
-    assert "async function showProposals(" in page
-    assert '"/api/proposals/sweep"' in page
+def test_kosi_asks_first_before_the_tests_or_the_network():
+    from kosika import kosi_gate
+
+    class Fake:
+        swept = 0
+
+        def start_test_sweep(self):
+            Fake.swept += 1
+            return {"started": True, "of": 2}
+
+    actions = {a.name: a for a in kosi_gate.studio_actions(Fake())}
+    sweep, read = actions["tests.sweep"], actions["network.read"]
+    assert sweep.params == {} and read.params == {}
+    assert "changes nothing" in sweep.describe({})
+    assert "read only" in read.describe({}) and "never passwords" in read.describe({}).lower()
+    assert read.touches == ("your own network (this computer's subnet only)",)
+    assert Fake.swept == 0  # describing runs nothing
+    gate = kosi_gate.Gate(list(actions.values()))
+    card = gate.propose("tests.sweep", {})
+    assert Fake.swept == 0
+    assert gate.answer(card["id"], True, "tests.sweep", {})["result"] == {"started": True, "of": 2}
+    assert Fake.swept == 1
