@@ -82,7 +82,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
-    <button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
@@ -495,7 +495,9 @@ function hill(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x
 function plainTree(a,base,sway,t,col,al,gloss){const h=a[2],r=a[3],top=V.add(base,[sway*Math.sin(t*3.1+a[0]),h-r*0.6,sway*0.4*Math.cos(t*2.3+a[1])]);
   tube(base,V.lerp(base,top,0.85),Math.max(0.05,h*0.03),Math.max(0.03,h*0.018),col,al);const q=Math.round(r*100)/100;
   ballMesh['crown'+q]=ballMesh['crown'+q]||ellipsoid([q,q*0.9,q],10,16);body(ballMesh['crown'+q],{r:rotXYZ(0,0,0),t:top},[0,0,0],col,1.4,gloss,()=>[0,0,0])}
-let showPath=false;
+let showPath=false,showOnion=false;
+// whose path and ghosts the view shows: the figure of the chosen part; the first figure if none
+const pathRoot=()=>{const s=window.__selected||'',m=/^([a-z][a-z0-9_]*)\./.exec(s);return m&&!/^crowd/.test(m[1])&&scene.parts.some(q=>q.name===m[1]+'.root')?m[1]+'.root':'root'};
 const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree','hill','plaintree'], setPiece=p=>SETKINDS.includes(p.kind);
 // a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
 function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
@@ -645,7 +647,13 @@ function drawFrame(t){
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
   let shadowAt=[0,0,0,1],shadowsAt=new Float32Array(128),nSh=0;
   // the motion path, as 3D packages show it: where the hips go over the whole shot, a tick each second
-  if(showPath&&scene.parts.some(q=>q.name==='root')){const j0=scene.parts.find(q=>q.name==='root').joint,at=tt=>[tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])];
+  // onion skin: the same figure's bones a little before (in the ink: dark in grey, white on the chalkboard)
+  // and after (in the accent: light in grey, amber on the chalkboard), as animators flip between drawings
+  if(showOnion&&scene.parts.some(q=>q.name==='root')){const pre=pathRoot().slice(0,-4),mine=scene.parts.filter(q=>pre?q.name.startsWith(pre):!q.name.includes('.'));
+    for(const [dt,al,acc] of [[-1/2,0.3,0],[-1/3,0.45,0],[-1/6,0.65,0],[1/6,0.65,1],[1/3,0.45,1],[1/2,0.3,1]]){const tt=tp+dt;if(tt<0||tt>scene.seconds)continue;const Q=pose(tt);
+      for(const q of mine){if(!q.parent)continue;seg(ap(Q[q.parent],[0,0,0]),ap(Q[q.name],[0,0,0]),2.4,al,acc)}
+      for(const q of mine)if(!mine.some(c=>c.parent===q.name))seg(ap(Q[q.name],[0,0,0]),ap(Q[q.name],V.mul(q.centre,2)),2.4,al,acc)}}
+  if(showPath&&scene.parts.some(q=>q.name==='root')){const RT=pathRoot(),j0=scene.parts.find(q=>q.name===RT).joint,at=tt=>[tv(RT,'px',tt,j0[0]),tv(RT,'py',tt,j0[1]),tv(RT,'pz',tt,j0[2])];
     let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){if(window.__editing){const g=window.__grab&&Math.abs(window.__grab.T-tt)<1e-6,r2=g?0.16:0.1,d4=[[r2,0,0],[0,0,r2],[-r2,0,0],[0,0,-r2]];for(let k=0;k<4;k++)seg(V.add(q,d4[k]),V.add(q,d4[(k+1)%4]),g?3.2:2.4,1,1)}else{seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}}prev=q}}
   for(const pr of props){
     if(pr.kind==='sword'&&t>=pr.t0&&t<=pr.t1){ // a sword in the right hand; a fast swing (the tip moving over 13 m a second, not a running arm) leaves a smear, as drawn anime does
@@ -827,6 +835,7 @@ document.getElementById('record').onclick=async()=>{
 
 // Grey pass and style pass from one animation: the button flips the look and keeps the time.
 document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';const ed=!!window.__editing;document.getElementById('reach').hidden=!(showPath&&ed);document.getElementById('faceWrap').hidden=!(showPath&&ed);if(scene)show()};
+document.getElementById('onionBtn').onclick=()=>{showOnion=!showOnion;const o=document.getElementById('onionBtn');o.textContent=showOnion?'Hide onion skin':'Onion skin';o.className=showOnion?'on':'';if(scene)show()};
 // X-ray: the stickman layout view; pressing again goes back to the look the shot had
 document.getElementById('xrayBtn').onclick=()=>{if(!scene)return;
   if(scene.look==='xray'){scene.look=scene.beforeXray&&scene.beforeXray!=='xray'?scene.beforeXray:'clay'}else{scene.beforeXray=scene.look;scene.look='xray'}
@@ -1074,7 +1083,7 @@ function moveLayers(m,t0,x0,z0,h){const out=[];
   for(const L of m.layers||[]){const o={};for(const [id,ks] of Object.entries(L))o[id]=ks.map(([t,v])=>[t0+t,v]);out.push(o)}
   if(m.travel){const s=Math.sin(h*D),c=Math.cos(h*D),d=m.travel.dist;out.push({'root.px':m.travel.along.map(([t,f])=>[t0+t,x0+s*d*f]),'root.pz':m.travel.along.map(([t,f])=>[t0+t,z0+c*d*f])})}
   return out}
-function rootAt(tt){const j0=scene.parts.find(q=>q.name==='root').joint;return [tv('root','px',tt,j0[0]),tv('root','py',tt,j0[1]),tv('root','pz',tt,j0[2])]}
+function rootAt(tt,RT='root'){const j0=scene.parts.find(q=>q.name===RT).joint;return [tv(RT,'px',tt,j0[0]),tv(RT,'py',tt,j0[1]),tv(RT,'pz',tt,j0[2])]}
 $('moveMenu').onchange=e=>{const name=e.target.value;e.target.value='';if(!name||!scene)return;const m=KT.moves[name],t0=now();remember();
   const p=rootAt(t0);for(const L of moveLayers(m,t0,p[0],p[2],tv('root','y',t0,0)))overLayer(L);
   const end=t0+Math.max(...m.holds.map(h=>h[1]));reload();
@@ -1159,24 +1168,24 @@ $('kosiText').onkeydown=e=>{if(e.key==='Enter')$('kosiGo').click()};
 // editing). Shift-drag lifts it instead. With "turn with it", the figure's heading turns by as
 // much as the path's direction did, so it keeps facing the way it was going.
 function keyAt(part,axis,at,v){const tr=trackFor(part,axis,true),k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}return tr}
-function grabPath(e){
+function grabPath(e){const RT=pathRoot(),atR=tt=>rootAt(tt,RT);
   const L=window.__last;if(!L||!scene.parts.some(q=>q.name==='root'))return false;
   const r=canvas.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
   const scr=p=>{const c=project(L.vp,p);return c[2]>0?[(c[0]+1)/2*r.width,(1-c[1])/2*r.height]:null};
   let T=-1,bd=14;
-  for(let s=0;s<=Math.floor(scene.seconds+1e-6);s++){const c=scr(rootAt(s));if(!c)continue;const d=Math.hypot(c[0]-mx,c[1]-my);if(d<bd){bd=d;T=s}}
+  for(let s=0;s<=Math.floor(scene.seconds+1e-6);s++){const c=scr(atR(s));if(!c)continue;const d=Math.hypot(c[0]-mx,c[1]-my);if(d<bd){bd=d;T=s}}
   if(T<0)return false;
-  const p0=rootAt(T),c0=scr(p0),cx=scr(V.add(p0,[0.1,0,0])),cy=scr(V.add(p0,[0,0.1,0])),cz=scr(V.add(p0,[0,0,0.1]));
+  const p0=atR(T),c0=scr(p0),cx=scr(V.add(p0,[0.1,0,0])),cy=scr(V.add(p0,[0,0.1,0])),cz=scr(V.add(p0,[0,0,0.1]));
   if(!c0||!cx||!cy||!cz)return false;
   remember();
   const R=+$('reach').value,face=$('faceBox').checked,A=R>0?R:0.5,span=Math.max(R,0.25);
   // keys where the reach ends, at the path's own values, so nothing outside it moves (a track
   // that had no keys would otherwise take the dragged value for the whole shot)
-  const ends=[T-A,T+A].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),rootAt(at)]);
-  const turnEnds=face?[T-span-1/12,T+span+1/12].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),tv('root','y',at,0)]):[];
-  for(const [a,i] of [['px',0],['py',1],['pz',2]]){for(const [at,p] of ends)keyAt('root',a,at,+p[i].toFixed(4));keyAt('root',a,T,+p0[i].toFixed(4))}
-  for(const [at,v] of turnEnds)keyAt('root','y',at,+v.toFixed(2));
-  const orig={};for(const a of ['px','py','pz','y'])orig[a]=(trackFor('root',a,false)||{keys:[]}).keys.map(k=>({...k}));
+  const ends=[T-A,T+A].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),atR(at)]);
+  const turnEnds=face?[T-span-1/12,T+span+1/12].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),tv(RT,'y',at,0)]):[];
+  for(const [a,i] of [['px',0],['py',1],['pz',2]]){for(const [at,p] of ends)keyAt(RT,a,at,+p[i].toFixed(4));keyAt(RT,a,T,+p0[i].toFixed(4))}
+  for(const [at,v] of turnEnds)keyAt(RT,'y',at,+v.toFixed(2));
+  const orig={};for(const a of ['px','py','pz','y'])orig[a]=(trackFor(RT,a,false)||{keys:[]}).keys.map(k=>({...k}));
   const w=dt=>R<=0?(Math.abs(dt)<1e-3?1:0):Math.abs(dt)>=R?0:0.5*(1+Math.cos(Math.PI*dt/R));
   const was=(a,tt)=>orig[a].length?trackAt({keys:orig[a]},tt):0;
   playing=false;playBtn.textContent='Play';window.__grab={T,move:[0,0,0]};show();
@@ -1184,13 +1193,13 @@ function grabPath(e){
   canvas.onpointermove=ev=>{if(!ev.buttons)return;const dx=ev.clientX-r.left-mx,dy=ev.clientY-r.top-my,move=[0,0,0];
     if(ev.shiftKey){const u=[cy[0]-c0[0],cy[1]-c0[1]],l2=u[0]*u[0]+u[1]*u[1];if(l2>1e-6)move[1]=(dx*u[0]+dy*u[1])/l2*0.1}
     else{const a=[cx[0]-c0[0],cx[1]-c0[1]],b=[cz[0]-c0[0],cz[1]-c0[1]],det=a[0]*b[1]-a[1]*b[0];if(Math.abs(det)>1e-6){move[0]=(dx*b[1]-dy*b[0])/det*0.1;move[2]=(a[0]*dy-a[1]*dx)/det*0.1}}
-    for(const [a,i] of [['px',0],['py',1],['pz',2]]){const tr=trackFor('root',a,false);if(tr)tr.keys=orig[a].map(k=>({t:k.t,v:+(k.v+move[i]*w(k.t-T)).toFixed(4)}))}
-    if(face&&(move[0]||move[2])){const y=trackFor('root','y',true);y.keys=orig.y.map(k=>({...k}));
+    for(const [a,i] of [['px',0],['py',1],['pz',2]]){const tr=trackFor(RT,a,false);if(tr)tr.keys=orig[a].map(k=>({t:k.t,v:+(k.v+move[i]*w(k.t-T)).toFixed(4)}))}
+    if(face&&(move[0]||move[2])){const y=trackFor(RT,'y',true);y.keys=orig.y.map(k=>({...k}));
       for(let n=Math.ceil(Math.max(0,T-span)*12);n<=Math.floor(Math.min(scene.seconds,T+span)*12);n++){const tt=n/12,a0=Math.max(0,tt-1/24),a1=Math.min(scene.seconds,tt+1/24);
-        const od=[was('px',a1)-was('px',a0),was('pz',a1)-was('pz',a0)],p=rootAt(a0),q=rootAt(a1),nd=[q[0]-p[0],q[2]-p[2]];
+        const od=[was('px',a1)-was('px',a0),was('pz',a1)-was('pz',a0)],p=atR(a0),q=atR(a1),nd=[q[0]-p[0],q[2]-p[2]];
         if(Math.hypot(...od)*12<0.4||Math.hypot(...nd)*12<0.4)continue;
         let turn=(Math.atan2(nd[0],nd[1])-Math.atan2(od[0],od[1]))/D;turn-=360*Math.round(turn/360);
-        if(Math.abs(turn)>0.5)keyAt('root','y',+tt.toFixed(4),+(was('y',tt)+turn).toFixed(2))}}
+        if(Math.abs(turn)>0.5)keyAt(RT,'y',+tt.toFixed(4),+(was('y',tt)+turn).toFixed(2))}}
     window.__grab.move=move;show()};
   canvas.onpointerup=()=>{canvas.onpointermove=null;const m=window.__grab.move;window.__grab=null;refresh();
     const d=Math.hypot(m[0],m[2]);status(m[1]?'Lifted the path at '+T+' s by '+m[1].toFixed(2)+' m. Save to keep it.':d?'Moved the path at '+T+' s by '+d.toFixed(2)+' m'+(R>0?', fading out over '+R+' s either side':'')+'. Save to keep it.':'Drag a handle to reshape the path; Shift-drag lifts it.')};
