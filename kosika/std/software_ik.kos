@@ -18,7 +18,7 @@
 
 import "std/software.kos"
 
-export [SwFrame, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
+export [SwFrame, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
 
 // Where a part's joint is in the world, and how it is turned (a 3x3 matrix,
 // row by row).
@@ -377,6 +377,39 @@ fn sw_feet_of(scene: SwScene, who: Text, t0: Number, t1: Number, step: Number) -
     ])
   }
   return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
+}
+
+// Keeping the feet out of the floor. Blending from one held pose to the next (a duck into a
+// side-step, a lunge while the hips travel) can push a foot a few centimetres under the floor
+// for a drawing or two. sw_keep_up reads the feet 24 times a second from t0 to t1 and, wherever
+// the lower one is under the floor, lifts the hips just enough that it rests on it; elsewhere
+// the hips are left as they were. Run it last, after sw_feet_of.
+fn sw_keep_up(scene: SwScene, who: Text, t0: Number, t1: Number) -> SwScene {
+  let pre = sw_pre(who)
+  let n = ((t1 - t0) * 24).round().max(1)
+  var adds: SwKey[] = []
+  for i in 0 until n + 1 {
+    let t = t0 + (t1 - t0) * i / n
+    let low = sw_foot_height_of(scene, who, "l", t).min(sw_foot_height_of(scene, who, "r", t))
+    if low < 0 { adds = adds.append({t: t, v: sw_at(scene, pre + "root", "py", t, 0.95) - low + 0.004}) }
+  }
+  if adds.is_empty() { return scene }
+  let a = adds[0].t - 0.0001
+  let b = adds[adds.length() - 1].t + 0.0001
+  let tracks = for tr in scene.tracks {
+    if tr.part == pre + "root" and tr.axis == "py" { {part: tr.part, axis: tr.axis, keys: sw_lifted(tr.keys, adds, a, b)} } else { tr }
+  }
+  return {..scene, tracks: tracks}
+}
+// A track's keys with the lifted ones laid in: a key of its own within a drawing of a lifted one
+// gives way to it.
+fn sw_lifted(keys: SwKey[], adds: SwKey[], a: Number, b: Number) -> SwKey[] {
+  var out: SwKey[] = []
+  for k in keys {
+    let near = for d in adds where (d.t - k.t).abs() < 0.03 { 1 }
+    if k.t < a or k.t > b or near.is_empty() { out = out.append(k) }
+  }
+  return out.concat(adds).sort_by("t")
 }
 
 // ---------------------------------------------------------------- faces

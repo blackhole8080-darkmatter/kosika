@@ -771,7 +771,13 @@ fn sw_problems(scene: SwScene) -> Text[] {
     if set { out = out.concat(sw_set_track_problems(scene, tr)) }
     if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
     let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
-    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
+    let wrist = tr.axis == "wrist"
+    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face and not wrist { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    if wrist and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a wrist track; only a forearm has a wrist") }
+    for k in tr.keys where wrist and (k.v < -90 or k.v > 100) {
+      out = out.append("the wrist of " + tr.part + " goes to " + k.v.to_text() + " degrees; keep it from -90 to 100")
+    }
     if face and sw_joint(tr.part) != "head" { out = out.append(tr.part + " has a face track " + tr.axis + "; only the head has a face") }
     for k in tr.keys where face and (k.v < -1 or k.v > 1) {
       out = out.append("the face's " + tr.axis + " goes to " + k.v.to_text() + "; keep it from -1 to 1")

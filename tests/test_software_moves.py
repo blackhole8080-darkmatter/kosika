@@ -34,13 +34,16 @@ fn poses() -> Named[] {
     {name: "guard", joints: sw_guard()}, {name: "windup", joints: sw_windup()}, {name: "strike", joints: sw_strike()}, {name: "follow", joints: sw_follow_through()},
     {name: "knocked", joints: sw_knocked()}, {name: "airborne", joints: sw_airborne()}, {name: "back_land", joints: sw_on_back(0.16, -88)},
     {name: "back_bounce", joints: sw_on_back(0.24, -80)}, {name: "on_back", joints: sw_on_back(0.15, -90)}, {name: "sitting", joints: sw_sitting()}, {name: "squat", joints: sw_squat()},
-    {name: "parry", joints: sw_parry()}, {name: "low_draw", joints: sw_low_draw()}, {name: "leap_strike", joints: sw_leap_strike()}, {name: "kneel", joints: sw_kneel()}, {name: "sky_raise", joints: sw_sky_raise()}]
+    {name: "parry", joints: sw_parry()}, {name: "low_draw", joints: sw_low_draw()}, {name: "leap_strike", joints: sw_leap_strike()}, {name: "kneel", joints: sw_kneel()}, {name: "sky_raise", joints: sw_sky_raise()},
+    {name: "backhand", joints: sw_backhand()}, {name: "thrust", joints: sw_thrust()}, {name: "duck", joints: sw_duck()}, {name: "lean_back", joints: sw_lean_back()},
+    {name: "side_lean", joints: sw_side_lean(1)}, {name: "side_lean_other", joints: sw_side_lean(-1)}]
 }
 
 fn moves() -> Move[] {
   let none: SwTrack[] = []
   return [{name: "swing", tracks: sw_swing(none, 0)}, {name: "hop", tracks: sw_hop(none, 0, 0, 0, 1.6)},
-    {name: "knockdown", tracks: sw_knockdown(none, 0, 0, 0, 1.2)}, {name: "getup", tracks: sw_get_up(none, 0)}]
+    {name: "knockdown", tracks: sw_knockdown(none, 0, 0, 0, 1.2)}, {name: "getup", tracks: sw_get_up(none, 0)},
+    {name: "combo", tracks: sw_combo(none, 0)}]
 }
 
 workflow main() -> Out {
