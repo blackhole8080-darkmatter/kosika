@@ -13,7 +13,10 @@ import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_fx.kos"
 
-record Shot { scene: SwScene problems: Text[] }
+// the scene itself, for an edit that cuts it together with others (examples/software/trailer.kos)
+export [fort]
+
+record FortShot { scene: SwScene problems: Text[] }
 
 fn fort() -> SwScene {
   let T = 7.0
@@ -79,14 +82,14 @@ fn fort() -> SwScene {
   return sw_dust_on_landings(s, "")
 }
 
-fn shot() -> Shot {
+fn shot() -> FortShot {
   let s = fort()
   return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_frame_problems(s))}
 }
 
-workflow main() -> Shot {
+workflow main() -> FortShot {
   step make {
-    let out: Shot = shot()
+    let out: FortShot = shot()
     return out
   }
 }

@@ -12,7 +12,10 @@ import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_ik.kos"
 
-record Shot { scene: SwScene problems: Text[] }
+// the scene itself, for an edit that cuts it together with others (examples/software/trailer.kos)
+export [valley]
+
+record ValleyShot { scene: SwScene problems: Text[] }
 
 fn valley() -> SwScene {
   let T = 6.0
@@ -51,14 +54,14 @@ fn valley() -> SwScene {
   return sw_feet_of(s, "", 0, T, 0.25)
 }
 
-fn shot() -> Shot {
+fn shot() -> ValleyShot {
   let s = valley()
   return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_frame_problems(s))}
 }
 
-workflow main() -> Shot {
+workflow main() -> ValleyShot {
   step make {
-    let out: Shot = shot()
+    let out: ValleyShot = shot()
     return out
   }
 }
