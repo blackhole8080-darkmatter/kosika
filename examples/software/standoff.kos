@@ -1,0 +1,92 @@
+// Kosika Software: "The standoff", a crowd in the grey pass.
+//
+// Kiran stands alone on the roof. Across from him the rival waits at the head of his band, sixteen
+// warriors in staggered ranks. The rival raises his sword, and the gesture runs back through the
+// ranks like a wave: each warrior raises his own as the wave front reaches him. Kiran answers by
+// coming onto guard. The band is a crowd (std/software_crowd.kos): every member is a full figure
+// with its own place, build, heading, breathing rate and timing, all from its index and a seed, so
+// no two move alike and the same crowd comes out the same everywhere. The viewport sculpts all of
+// them from three descriptions, taking turns down the ranks.
+//
+//   kosika-native run examples/software/standoff.kos --json > standoff.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+import "std/software_crowd.kos"
+
+// the scene itself, for an edit that cuts it together with others (examples/software/trailer.kos)
+export [standoff]
+
+record StandoffShot { scene: SwScene problems: Text[] }
+
+fn standoff() -> SwScene {
+  let T = 7.0
+  let raise = 1.8
+  let guard = 4.6
+  // the band: four rows behind the rival, facing Kiran; the wave starts at the rival
+  let band = sw_crowd(16, 5, 0, 3.4, 1.15, 1.25, 0, -2.2, 7)
+  // Kiran: standing at rest, then snaps onto guard
+  var kiran = sw_over(sw_pose(0, guard, sw_neutral()), sw_pose(guard + 0.1, T, sw_guard()))
+  kiran = sw_breathe(kiran, 0, T, 14)
+  let kiran_place = [
+    sw_track("root", "pz", [sw_key(0, -2.2)]),
+    sw_track("head", "brow", [sw_key(0, -0.2), sw_key(guard, -0.2), sw_key(guard + 0.1, -0.8), sw_key(T, -0.8)])
+  ]
+  // the rival: on guard at the front, raises his sword high, holds it, brings it down
+  var rival = sw_pose(0, T, sw_guard())
+  rival = sw_over(rival, [
+    sw_track("arm_r", "x", [sw_key(raise, -55), sw_key(raise + 0.08, -170), sw_key(raise + 1.2, -165), sw_key(raise + 1.5, -55)]),
+    sw_track("fore_r", "x", [sw_key(raise, -35), sw_key(raise + 0.08, -6), sw_key(raise + 1.5, -35)]),
+    sw_track("head", "open", [sw_key(raise, 0), sw_key(raise + 0.1, 0.9), sw_key(raise + 0.8, 0), sw_key(T, 0)])
+  ])
+  rival = sw_breathe(rival, 0, T, 20)
+  let rival_place = [sw_track("root", "pz", [sw_key(0, 1.6)]), sw_track("root", "y", [sw_key(0, 180)])]
+  let tracks = sw_join(kiran.concat(kiran_place)).concat(sw_as("rival", sw_join(rival.concat(rival_place)))).concat(sw_crowd_moves(band, T, 0, 1.6, raise + 0.15, 7, 7))
+  // over Kiran's shoulder at the band; then low behind him, his back filling the near side of the
+  // frame, as the wave runs back through the ranks; then
+  // round to Kiran's face as he comes onto guard
+  let camera = [
+    sw_camera(0, [1.1, 1.75, -4.6], [0, 1.2, 2.4], 40), sw_camera(1.6, [0.9, 1.7, -4.0], [0, 1.2, 2.4], 40),
+    sw_camera(1.62, [-1.3, 0.45, -4.4], [0, 1.45, 2.6], 52), sw_camera(4.0, [-1.0, 0.5, -4.1], [0, 1.5, 2.6], 50),
+    sw_camera(4.02, [1.4, 1.5, 0.4], [0, 1.4, -2.2], 30), sw_camera(T, [1.0, 1.5, -0.2], [0, 1.45, -2.2], 26)
+  ]
+  var props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 16, t0: 0, t1: T},
+    {kind: "skyline", at: [0, 0, -80], size: 120, t0: 0, t1: T},
+    {kind: "stars", at: [0, 14, -34], size: 50, t0: 0, t1: T},
+    {kind: "moon", at: [9, 17, 34], size: 2.6, t0: 0, t1: T},
+    {kind: "sword", at: [0, 0, 0], size: 0.95, t0: 0, t1: T},
+    {kind: "sword", at: [1, 0, 0], size: 1.05, t0: 0, t1: T},
+    {kind: "kit: anime, lean young, spiky hair, clean-shaven, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, stubble, no moustache, heavy brow, armbands", at: [1, 0, 0], size: 1, t0: 0, t1: T}
+  ]
+  props = props.concat(sw_crowd_kits(["broad warrior, topknot, stubble", "warrior, heavy brow, beard", "lean warrior, clean-shaven, armbands"], T))
+  props = props.concat(for m in band { {kind: "sword", at: [m.n + 2, 0, 0], size: 0.9 + sw_jitter(m.n, 9) * 0.2, t0: 0, t1: T} })
+  let beats: SwBeat[] = [
+    {t: 0, what: "Kiran alone; the band across the roof"},
+    {t: raise, what: "the rival raises his sword"},
+    {t: raise + 0.2, what: "the gesture runs back through the ranks"},
+    {t: guard, what: "Kiran comes onto guard"}
+  ]
+  let parts = sw_figure().concat(sw_figure_as("rival", 1.18)).concat(sw_crowd_parts(band, 7))
+  return sw_scene("The standoff", T, parts, tracks, camera, props, beats)
+}
+
+fn shot() -> StandoffShot {
+  let s = standoff()
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> StandoffShot {
+  step make {
+    let out: StandoffShot = shot()
+    return out
+  }
+}
+
+test "the standoff has no problems, and nobody walks through anybody" {
+  s = standoff()
+  expect sw_problems(s) == [] and sw_path_problems(s) == []
+}

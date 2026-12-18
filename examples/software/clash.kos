@@ -1,0 +1,122 @@
+// Kosika Software: "The clash", a sword fight blocked out on the stickman, in the X-ray view.
+//
+// Kiran and the rival trade blows in a valley: the rival attacks and Kiran parries; Kiran attacks
+// and the rival parries; both swing at once and the blades meet (an impact freeze and a shake);
+// they spring apart; Kiran drops into a low crouch, leaps, and brings the blade down; the rival is
+// knocked flat; Kiran stands with his sword held high, the poster frame. Every beat is a pose or a
+// move from std/software_fight.kos (sw_swing, sw_parry_at, sw_low_draw, sw_leap_strike,
+// sw_hero_landing, sw_sky_raise, sw_knockdown); feet plant and step while they move (sw_feet_of).
+// Laid out on see-through stickmen with hills and plain trees; the characters go on afterwards.
+//
+//   kosika-native run examples/software/clash.kos --json > clash.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+
+// the scene itself, for an edit that cuts it together with others (examples/software/trailer.kos)
+export [clash]
+
+record ClashShot { scene: SwScene problems: Text[] }
+
+fn clash() -> SwScene {
+  let T = 8.0
+  let a1 = 1.0
+  let a2 = 2.0
+  let both = 2.9
+  let meet = both + 0.4
+  let apart = 3.5
+  let crouch = 3.9
+  let leap = 4.6
+  let land = 5.1
+  let pose = 5.9
+  // Kiran: parries the first blow, attacks, clashes, springs back, crouches, leaps, lands, poses
+  var kiran = sw_over(sw_pose(0, T, sw_guard()), sw_pose(0, a1, sw_guard()))
+  kiran = sw_parry_at(kiran, a1 + 0.25)
+  kiran = sw_swing(kiran, a2)
+  kiran = sw_swing(kiran, both)
+  kiran = sw_over(kiran, sw_pose(crouch, leap, sw_low_draw()))
+  kiran = sw_over(kiran, sw_pose(leap + 0.25, leap + 0.27, sw_leap_strike()))
+  kiran = sw_over(kiran, sw_pose(land, land + 0.02, sw_strike()))
+  kiran = sw_over(kiran, sw_pose(land + 0.08, pose - 0.02, sw_hero_landing()))
+  kiran = sw_over(kiran, sw_pose(pose, T, sw_sky_raise()))
+  // springing apart is a hop: the hips rise and the feet leave the floor
+  kiran = sw_over(kiran, [sw_track("root", "py", [sw_key(apart, 0.9), sw_key(apart + 0.15, 1.12), sw_key(apart + 0.3, 0.9)])])
+  kiran = sw_breathe(kiran, pose + 0.2, T, 18)
+  let kiran_place = [
+    sw_track("root", "pz", [sw_key(0, -1.6), sw_key(a2, -1.6), sw_key(a2 + 0.4, -1.1), sw_key(both, -1.1), sw_key(meet, -0.9), sw_key(apart, -0.9), sw_key(apart + 0.3, -2.3), sw_key(leap, -2.3), sw_key(land, 1.0), sw_key(T, 1.0)]),
+    sw_track("head", "brow", [sw_key(0, -0.5), sw_key(crouch, -0.5), sw_key(crouch + 0.1, -1), sw_key(T, -1)]),
+    sw_track("head", "open", [sw_key(0, 0), sw_key(leap, 0), sw_key(leap + 0.1, 0.8), sw_key(land + 0.2, 0.1), sw_key(T, 0)])
+  ]
+  // the rival: attacks first, parries, clashes, springs back, is cut down
+  var rival = sw_over(sw_pose(0, T, sw_guard()), sw_pose(0, a1, sw_guard()))
+  rival = sw_swing(rival, a1)
+  rival = sw_parry_at(rival, a2 + 0.25)
+  rival = sw_swing(rival, both)
+  rival = sw_over(rival, [sw_track("root", "pz", [sw_key(0, 1.6), sw_key(a1, 1.6), sw_key(a1 + 0.4, 1.0), sw_key(meet, 0.9), sw_key(apart, 0.9), sw_key(apart + 0.3, 2.2), sw_key(land, 2.2)])])
+  rival = sw_over(rival, [sw_track("root", "py", [sw_key(apart, 0.9), sw_key(apart + 0.15, 1.12), sw_key(apart + 0.3, 0.9)])])
+  rival = sw_knockdown(sw_hit(rival, land, 1.2), land, 0, 2.2, -1.3)
+  // and he stays down
+  rival = sw_over(rival, sw_pose(land + 0.84, T, sw_on_back(0.15, -90)))
+  let rival_face = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("head", "open", [sw_key(0, 0), sw_key(land, 0), sw_key(land + 0.08, 0.8), sw_key(T, 0.3)])]
+  let tracks = sw_join(kiran.concat(kiran_place)).concat(sw_as("rival", sw_join(rival.concat(rival_face))))
+  // wide from the side for the exchange; low in front of Kiran for the crouch; wide for the leap;
+  // a low hero angle for the poster frame
+  let camera = [
+    sw_camera(0, [5.6, 1.5, 0.2], [0, 1.0, 0], 44), sw_camera(apart, [5.0, 1.4, 0.1], [0, 1.0, 0], 42),
+    sw_camera(apart + 0.02, [1.4, 0.45, -5.0], [0, 0.9, -2.3], 40), sw_camera(leap, [1.3, 0.5, -4.8], [0, 0.85, -2.3], 38),
+    sw_camera(leap + 0.02, [6.0, 1.8, -0.6], [0, 1.2, -0.4], 46), sw_camera(pose - 0.4, [6.0, 1.6, 1.2], [0, 0.9, 1.6], 46),
+    sw_camera(pose - 0.38, [1.6, 0.35, -1.3], [0, 1.5, 1.0], 40), sw_camera(T, [1.3, 0.35, -1.1], [0, 1.6, 1.0], 36)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 30, t0: 0, t1: T},
+    {kind: "moon", at: [-8, 15, 28], size: 2.6, t0: 0, t1: T},
+    sw_hill(-9, -14, 12, 7, 8, 10, 0, T),
+    sw_hill(4, -18, 14, 9, 9, -8, 0, T),
+    sw_hill(-10, 14, 12, 6, 8, -12, 0, T),
+    sw_hill(-8, 2, 5, 2.4, 10, 0, 0, T),
+    sw_plain_tree(-4.0, 4.5, 3.2, 0.9, 0, T),
+    sw_plain_tree(-4.6, -3.5, 3.0, 0.9, 0, T),
+    sw_plain_tree(-3.6, 0.5, 2.8, 0.8, 0, T),
+    {kind: "sword", at: [0, 0, 0], size: 0.95, t0: 0, t1: T},
+    {kind: "sword", at: [1, 0, 0], size: 1.05, t0: 0, t1: T},
+    {kind: "kit: anime, lean young, spiky hair, clean-shaven, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, stubble, no moustache, heavy brow, armbands", at: [1, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: meet, t1: meet + 0.08},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: land, t1: land + 0.08}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0, what: "on guard in the valley"},
+    {t: a1, what: "the rival attacks; Kiran parries"},
+    {t: a2, what: "Kiran attacks; the rival parries"},
+    {t: meet, what: "both swing: the blades meet"},
+    {t: apart, what: "they spring apart"},
+    {t: crouch, what: "Kiran drops low"},
+    {t: leap, what: "and leaps"},
+    {t: land, what: "the blade comes down; the rival is cut down"},
+    {t: pose, what: "the poster frame: Kiran, sword held high"}
+  ]
+  let parts = sw_figure().concat(sw_figure_as("rival", 1.18))
+  let s = sw_with_look(sw_scene("The clash", T, parts, tracks, camera, props, beats), "xray")
+  // feet plant and step while they trade blows; not in the air, nor once the rival is down
+  let planted = sw_feet_of(sw_feet_of(s, "", 0, apart, 0.2), "", apart + 0.3, crouch, 0.2)
+  return sw_feet_of(sw_feet_of(planted, "rival", 0, apart, 0.2), "rival", apart + 0.3, land, 0.2)
+}
+
+fn shot() -> ClashShot {
+  let s = clash()
+  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> ClashShot {
+  step make {
+    let out: ClashShot = shot()
+    return out
+  }
+}
+
+test "the clash has no problems" {
+  s = clash()
+  expect sw_problems(s) == [] and sw_path_problems(s) == []
+}

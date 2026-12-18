@@ -1,0 +1,210 @@
+// Kosika Software: the measured person bound to the stickman, the way Blender binds a body.
+//
+// Blender's way to put a character on a skeleton: model the body as one mesh, build an armature
+// (bones), line the bones up inside the body, then "Parent with Automatic Weights": every vertex
+// gets a weight for the bones near it, so it follows them, and blends between two where it sits
+// near a joint. Pose the armature and the body bends with it.
+//
+// This module does the same with Kosika's own pieces:
+//   the mesh       the measured person's skin from std/bio3d_skin.kos (sk_body): trunk, head,
+//                  legs, feet, arms, palms and fingers, ANSUR-measured, about 31,000 points
+//   the armature   the stickman (sw_figure): the bones every scene and move already animates
+//   the fit        the person's own joints (shoulder, elbow, wrist, hip, knee, ankle, neck),
+//                  read from where the bio3d bones sit, are moved onto the stickman's joints;
+//                  each vertex moves with its bones, so the body is fitted, not stretched
+//   the weights    automatic: each vertex is weighed against the bones its part may follow
+//                  (a leg never follows the other leg, a finger only the forearm), by distance
+//                  to each bone, and blends between its nearest two
+//
+// sw_skin_bind does it once; the result (points in millimetres, triangles, two bones and a
+// weight per point, a material per point) is baked to software/skin_person.js, as Blender saves
+// the bound body in the .blend. The viewport poses it on the GPU from the same tracks as the
+// stickman: a kit prop "kit: measured person" asks for it.
+//
+// Units: the bio3d frame is millimetres, origin at the top of the hip bone, facing +z, with the
+// person's right at +x. The stickman faces +z with its right at -x, so x is mirrored (and each
+// triangle's winding flipped to keep it facing out), and the soles are put on the floor.
+
+import "std/designs_3d.kos"
+import "std/bio3d_body.kos"
+import "std/bio3d_skin.kos"
+
+export [SwBone, SwSkin, sw_bones, sw_person_joints, sw_skin_bind, sw_skin_problems]
+
+// A bone as a segment in the rest pose, in the stickman's frame (metres).
+record SwBone { name: Text a: Number[] b: Number[] }
+// A bound body: points (millimetres, stickman frame), triangles, per point two bones and the
+// first one's weight (0.5 to 1), and a material (1 skin, 2 top, 3 trousers).
+record SwSkin { parts: Text[] points: Number[] tris: Number[] bones: Number[] weights: Number[] mats: Number[] low: Number }
+
+// The stickman's bones in the rest pose (sw_figure's joints added up from the root, each bone
+// from its joint to twice its centre). Written out here rather than read from std/software.kos:
+// importing both that and the bio3d modules makes their point records ({x, y, z}) ambiguous to
+// the checker. examples/software/bound.kos checks these match sw_figure.
+fn sw_bones() -> SwBone[] {
+  return [
+    {name: "root", a: [0, 0.95, 0], b: [0, 1.03, 0]},
+    {name: "chest", a: [0, 1.05, 0], b: [0, 1.49, 0]},
+    {name: "head", a: [0, 1.55, 0], b: [0, 1.81, 0.02]},
+    {name: "arm_l", a: [0.235, 1.47, 0], b: [0.235, 1.17, 0]},
+    {name: "fore_l", a: [0.235, 1.16, 0], b: [0.235, 0.88, 0]},
+    {name: "arm_r", a: [-0.235, 1.47, 0], b: [-0.235, 1.17, 0]},
+    {name: "fore_r", a: [-0.235, 1.16, 0], b: [-0.235, 0.88, 0]},
+    {name: "thigh_l", a: [0.095, 0.93, 0], b: [0.095, 0.49, 0]},
+    {name: "shin_l", a: [0.095, 0.48, 0], b: [0.095, 0.04, 0]},
+    {name: "foot_l", a: [0.095, 0.03, 0], b: [0.095, 0.03, 0.12]},
+    {name: "thigh_r", a: [-0.095, 0.93, 0], b: [-0.095, 0.49, 0]},
+    {name: "shin_r", a: [-0.095, 0.48, 0], b: [-0.095, 0.04, 0]},
+    {name: "foot_r", a: [-0.095, 0.03, 0], b: [-0.095, 0.03, 0.12]}
+  ]
+}
+
+// The measured person's joints, in the stickman's frame (metres, soles on the floor), read from
+// the bio3d meshes: the shoulder from asm_shoulder (x 210, y 378 mm), the elbow between the
+// humerus's foot and the ulna's head (y 80), the wrist at the carpals' top (y -190), the hip and
+// knee and ankle along the leg (x 90; y -80, -545, -990), the neck at the head's foot (y 470),
+// the waist at y 40. Bones run from each joint to the next, as the stickman's do. The foot is
+// taken from the stickman's own ankle height (3 cm, lower than a real ankle's 7), so the soles
+// stay on the floor instead of sinking with the ankle.
+fn sw_person_joints() -> SwBone[] {
+  let h = 1.062
+  return [
+    {name: "root", a: [0, h - 0.08, 0], b: [0, h + 0.04, 0]},
+    {name: "chest", a: [0, h + 0.04, 0], b: [0, h + 0.44, 0]},
+    {name: "head", a: [0, h + 0.44, 0], b: [0, h + 0.7, 0]},
+    {name: "arm_l", a: [0.21, h + 0.378, 0], b: [0.21, h + 0.08, 0]},
+    {name: "fore_l", a: [0.21, h + 0.08, 0], b: [0.21, h - 0.19, 0]},
+    {name: "arm_r", a: [-0.21, h + 0.378, 0], b: [-0.21, h + 0.08, 0]},
+    {name: "fore_r", a: [-0.21, h + 0.08, 0], b: [-0.21, h - 0.19, 0]},
+    {name: "thigh_l", a: [0.09, h - 0.08, 0], b: [0.09, h - 0.545, 0]},
+    {name: "shin_l", a: [0.09, h - 0.545, 0], b: [0.09, h - 0.99, 0]},
+    {name: "foot_l", a: [0.09, 0.03, 0], b: [0.09, 0.02, 0.15]},
+    {name: "thigh_r", a: [-0.09, h - 0.08, 0], b: [-0.09, h - 0.545, 0]},
+    {name: "shin_r", a: [-0.09, h - 0.545, 0], b: [-0.09, h - 0.99, 0]},
+    {name: "foot_r", a: [-0.09, 0.03, 0], b: [-0.09, 0.02, 0.15]}
+  ]
+}
+
+// Which bones a skin part may follow (indices into sw_bones), and its material.
+fn sw_part_bones(name: Text) -> Number[] {
+  if name == "skin_trunk" { return [0, 1, 2, 3, 5, 7, 10] }
+  if name == "skin_head" { return [2, 1] }
+  if name == "skin_leg_l" { return [0, 7, 8, 9] }
+  if name == "skin_leg_r" { return [0, 10, 11, 12] }
+  if name == "skin_foot_l" { return [8, 9] }
+  if name == "skin_foot_r" { return [11, 12] }
+  if name == "skin_arm_l" { return [1, 3, 4] }
+  if name == "skin_arm_r" { return [1, 5, 6] }
+  if name.ends_with("_l") { return [4] }
+  return [6]
+}
+
+// Squared distance from a point to a bone segment.
+fn sw_seg_d2(px: Number, py: Number, pz: Number, b: SwBone) -> Number {
+  let dx = b.b[0] - b.a[0]
+  let dy = b.b[1] - b.a[1]
+  let dz = b.b[2] - b.a[2]
+  let l2 = (dx * dx + dy * dy + dz * dz).max(0.000001)
+  let u = (((px - b.a[0]) * dx + (py - b.a[1]) * dy + (pz - b.a[2]) * dz) / l2).max(0).min(1)
+  let qx = px - b.a[0] - u * dx
+  let qy = py - b.a[1] - u * dy
+  let qz = pz - b.a[2] - u * dz
+  return qx * qx + qy * qy + qz * qz
+}
+
+record SwBound { pts: Number[] bones: Number[] weights: Number[] mats: Number[] low: Number }
+
+// One skin part, mirrored into the stickman's frame, weighed and fitted.
+fn sw_bind_part(name: Text, m: D3Mesh, mine: SwBone[], stick: SwBone[]) -> SwBound {
+  let cand = sw_part_bones(name)
+  var pts: Number[] = []
+  var bones: Number[] = []
+  var weights: Number[] = []
+  var mats: Number[] = []
+  var low = 100000.0
+  for v in m.vertices {
+    let x = 0 - v.x / 1000
+    let y = v.y / 1000 + 1.062
+    let z = v.z / 1000
+    var b1 = cand[0]
+    var b2 = cand[0]
+    var d1 = 1000000.0
+    var d2 = 1000000.0
+    // the chest and back do not follow the arms: only the shoulder cap does, outside 15 cm
+    // from the middle (as Blender's heat weights keep a raised arm from dragging the chest)
+    let arms_ok = name != "skin_trunk" or x.abs() > 0.15
+    for c in cand where arms_ok or (c != 3 and c != 5) {
+      let d = sw_seg_d2(x, y, z, mine[c])
+      if d < d1 {
+        b2 = b1
+        d2 = d1
+        b1 = c
+        d1 = d
+      } else {
+        if d < d2 {
+          b2 = c
+          d2 = d
+        }
+      }
+    }
+    // the weight of the nearest bone: one when the other is much further, a half at the joint
+    let w = if b1 == b2 { 1 } else { (d2 * d2 / (d1 * d1 + d2 * d2)).max(0.5).min(1) }
+    // fitted: moved by its bones' joint offsets, the person's joints onto the stickman's
+    let ox = w * (stick[b1].a[0] - mine[b1].a[0]) + (1 - w) * (stick[b2].a[0] - mine[b2].a[0])
+    let oy = w * (stick[b1].a[1] - mine[b1].a[1]) + (1 - w) * (stick[b2].a[1] - mine[b2].a[1])
+    let oz = w * (stick[b1].a[2] - mine[b1].a[2]) + (1 - w) * (stick[b2].a[2] - mine[b2].a[2])
+    pts = pts.concat([((x + ox) * 1000).round(), ((y + oy) * 1000).round(), ((z + oz) * 1000).round()])
+    low = low.min((y + oy) * 1000)
+    bones = bones.concat([b1, b2])
+    weights = weights.append((w * 100).round() / 100)
+    // dressed plainly: a top from the waist to the shoulders and down the upper arm, trousers
+    // below, skin for the head, forearms and hands
+    let top = name == "skin_trunk" and y > 1.0 or (name == "skin_arm_l" or name == "skin_arm_r") and y > 1.2
+    let legs = name == "skin_trunk" and y <= 1.0 or name == "skin_leg_l" or name == "skin_leg_r"
+    let feet = name == "skin_foot_l" or name == "skin_foot_r"
+    mats = mats.append(if top { 2 } else { if legs { 3 } else { if feet { 0 } else { 1 } } })
+  }
+  return {pts: pts, bones: bones, weights: weights, mats: mats, low: low}
+}
+
+fn sw_skin_bind() -> SwSkin {
+  let body = sk_body(false)
+  let mine = sw_person_joints()
+  let stick = sw_bones()
+  var pts: Number[] = []
+  var tris: Number[] = []
+  var bones: Number[] = []
+  var weights: Number[] = []
+  var mats: Number[] = []
+  var low = 100000.0
+  for p in body.parts where p.name.starts_with("skin_") {
+    let base = pts.length() / 3
+    let b = sw_bind_part(p.name, p.mesh, mine, stick)
+    pts = pts.concat(b.pts)
+    bones = bones.concat(b.bones)
+    weights = weights.concat(b.weights)
+    mats = mats.concat(b.mats)
+    low = low.min(b.low)
+    // the mirror turns each triangle inside out: swap two corners to face out again
+    for f in p.mesh.faces { tris = tris.concat([base + f.a, base + f.c, base + f.b]) }
+  }
+  return {parts: for s in stick { s.name }, points: pts, tris: tris, bones: bones, weights: weights, mats: mats, low: low.round()}
+}
+
+// A bound body is sound when every triangle names real points, every point has two bones of
+// the armature and a weight between a half and one, and its soles are on the floor.
+fn sw_skin_problems(s: SwSkin) -> Text[] {
+  var out: Text[] = []
+  let n = s.points.length() / 3
+  if s.bones.length() != n * 2 or s.weights.length() != n or s.mats.length() != n { out = out.append("the points, bones and weights do not line up") }
+  if s.tris.min().or(0) < 0 or s.tris.max().or(0) >= n { out = out.append("a triangle names a point that is not there") }
+  if s.weights.min().or(1) < 0.5 or s.weights.max().or(1) > 1 { out = out.append("a weight is outside a half to one") }
+  if s.bones.min().or(0) < 0 or s.bones.max().or(0) >= s.parts.length() { out = out.append("a point follows a bone the stickman does not have") }
+  if s.low < -15 or s.low > 40 { out = out.append(f"the soles are {s.low} mm from the floor") }
+  return out
+}
+
+test "the stickman's bones run from each joint" {
+  b = sw_bones()
+  expect b.length() == 13 and b[0].name == "root" and (b[3].a[0] - 0.235).abs() < 0.001 and (b[3].a[1] - 1.47).abs() < 0.001 and (b[8].a[1] - 0.48).abs() < 0.001
+}
