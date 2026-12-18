@@ -20,8 +20,12 @@ kosika run examples/brain_v2.kos --workflow use_logic --input examples/brain_v2/
 python -m pytest -q tests/test_brain_v2_logic_example.py
 ```
 
-Expected: 7 tests pass per engine; the only card is `kosika.brain.logic/v1`. The plan reports `satisfied`, `[true,false,true,true]`, 14 tried. The second result reports `contradiction`, no assignment and 16 tried. The last two report `invalid_input` and `unavailable` respectively with no assignment and zero tried. The Python integration test checks 60 additional inputs against an independent truth table.
+Step 3 initially passed 7 tests per engine and listed `kosika.brain.logic/v1`. With Step 4 the combined gate passes 13 tests and discovery also lists Vision. The plan reports `satisfied`, `[true,false,true,true]`, 14 tried. The second result reports `contradiction`, no assignment and 16 tried. The last two report `invalid_input` and `unavailable` respectively with no assignment and zero tried. The Python integration test checks 60 additional inputs against an independent truth table.
 
 ## Design boundary
 
 The next areas are Vision, Creativity, then Learning. Add each as another named card plus a typed entry and its own proof. No arbitrary entry name from chat. Keep Brain episode/working memory (`brain_sense` and `brain_record`) separate from any future verified lesson store. For a learning skill, let the host choose a private owner/project/capability-version and check-policy scope; recheck a stored answer before using it. No automatic sharing, and no lesson path in this Logic example. Test new cross-skill behavior against held-out problems before claiming broader intelligence.
+
+## Area 2: Vision
+
+Step 4 adds `kosika.brain.vision/v1`, another independently typed demo skill. The same discovery call now lists Logic and Vision; `use_logic` and all Logic fixture outputs stay unchanged. See [Vision from supplied boxes](vision/README.md) for its gate and a readable PowerShell demo.

@@ -1,7 +1,9 @@
 // Brain v2 demo. Reuse the developer catalog card type, standalone from Studio.
 import "agent_catalog/contract.kos"
 import "brain_v2/logic.kos"
-export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic]
+import "brain_v2/vision.kos"
+export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
+        BrainVisionAsk, BrainVisionReceipt, use_vision]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -13,12 +15,17 @@ fn brain_logic_card() -> AgentCard {
   return {id: "kosika.brain.logic/v1", title: "Brain Logic", topic: "logic",
           input: "BrainLogicAsk", output: "BrainLogicReceipt", access: "none", lessons: "none"}
 }
+fn brain_vision_card() -> AgentCard {
+  return {id: "kosika.brain.vision/v1", title: "Brain Vision: Box Geometry", topic: "vision",
+          input: "BrainVisionAsk", output: "BrainVisionReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
-  let card = brain_logic_card()
-  if q.id.is_empty() or q.id == card.id {
-    return {cards: [{capability: card, entry: "use_logic"}]}
-  }
-  return {cards: []}
+  let cards = [
+    {capability: brain_logic_card(), entry: "use_logic"},
+    {capability: brain_vision_card(), entry: "use_vision"}
+  ]
+  let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
+  return {cards: found}
 }
 workflow discover_brain_skills(q: BrainSkillQuery) -> BrainSkillList {
   out = brain_skill_list(q)
@@ -43,8 +50,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only its one exact installed skill" {
-  expect brain_skill_list({id: ""}).cards.length() == 1
+test "Brain lists only the installed Logic and Vision versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 2
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -57,4 +64,49 @@ test "wrong version and a different skill do not run" {
 test "a valid typed request returns a visible computed receipt" {
   got = use_logic({id: "kosika.brain.logic/v1", problem: {variables: 1, clauses: [{any_of: [-1]}]}})
   expect got.source == "computed" and got.outcome.state == "satisfied" and not got.outcome.assignment[0]
+}
+
+record BrainVisionAsk { id: Text pair: VisionPair }
+record BrainVisionReceipt { skill: Text source: Text outcome: VisionOutcome summary: Text }
+
+fn brain_vision_receipt(got: VisionOutcome) -> BrainVisionReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  let title = "Vision | " + got.state + ": " + got.detail
+  let dimensions = got.overlap_width.to_text() + " x " + got.overlap_height.to_text()
+  let area = got.overlap_area.to_text()
+  let summary = if src == "computed" { title + " Shared area: " + area + " square units (" + dimensions + ")." } else { title }
+  return {skill: brain_vision_card().id, source: src, outcome: got, summary: summary}
+}
+fn brain_no_vision(a: BrainVisionAsk) -> BrainVisionReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", overlap_width: 0, overlap_height: 0, overlap_area: 0, union_area: 0, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Vision | unavailable: " + note}
+}
+workflow brain_run_vision(pair: VisionPair) -> BrainVisionReceipt {
+  checked = call check_vision_pair(pair: pair)
+  receipt = brain_vision_receipt(checked)
+}
+workflow use_vision(a: BrainVisionAsk) -> BrainVisionReceipt {
+  receipt = match a.id == brain_vision_card().id {
+    case true { call brain_run_vision(pair: a.pair) }
+    case _ { brain_no_vision(a) }
+  }
+}
+
+test "an exact Vision card is discoverable; another version is not" {
+  expect brain_skill_list({id: "kosika.brain.vision/v1"}).cards.length() == 1
+  expect brain_skill_list({id: "kosika.brain.vision/v1"}).cards[0].entry == "use_vision"
+  expect brain_skill_list({id: "kosika.brain.vision/v2"}).cards.length() == 0
+}
+test "a stale version or another skill does not run Vision" {
+  pair = {a: {left: 0, top: 0, right: 3, bottom: 3}, b: {left: 0, top: 0, right: 3, bottom: 3}}
+  stale = use_vision({id: "kosika.brain.vision/v2", pair: pair})
+  wrong = use_vision({id: "kosika.brain.logic/v1", pair: pair})
+  expect stale.source == "not_run" and stale.outcome.state == "unavailable"
+  expect wrong.source == "not_run" and wrong.outcome.state == "unavailable"
+}
+test "the Vision receipt describes what the numbers mean" {
+  got = use_vision({id: "kosika.brain.vision/v1", pair: {a: {left: 0, top: 0, right: 5, bottom: 5}, b: {left: 1, top: 2, right: 4, bottom: 4}}})
+  expect got.source == "computed" and got.outcome.state == "overlap" and got.outcome.overlap_area == 6
+  expect got.summary.contains("Shared area: 6 square units")
 }
