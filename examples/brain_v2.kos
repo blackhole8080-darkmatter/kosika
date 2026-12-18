@@ -3,9 +3,11 @@ import "agent_catalog/contract.kos"
 import "brain_v2/logic.kos"
 import "brain_v2/vision.kos"
 import "brain_v2/creativity.kos"
+import "brain_v2/learning.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
-        BrainCreativeAsk, BrainCreativeReceipt, use_creativity]
+        BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
+        BrainStudyAsk, BrainStudyReceipt, use_learning]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -25,11 +27,16 @@ fn brain_creative_card() -> AgentCard {
   return {id: "kosika.brain.creativity/v1", title: "Brain Creativity: Scene Plans", topic: "creativity",
           input: "BrainCreativeAsk", output: "BrainCreativeReceipt", access: "none", lessons: "none"}
 }
+fn brain_learning_card() -> AgentCard {
+  return {id: "kosika.brain.learning/v1", title: "Brain Learning: Checked Study Answers", topic: "learning",
+          input: "BrainStudyAsk", output: "BrainStudyReceipt", access: "none", lessons: "private"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
     {capability: brain_vision_card(), entry: "use_vision"},
-    {capability: brain_creative_card(), entry: "use_creativity"}
+    {capability: brain_creative_card(), entry: "use_creativity"},
+    {capability: brain_learning_card(), entry: "use_learning"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -57,8 +64,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the installed Logic, Vision and Creativity versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 3
+test "Brain lists only the four installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 4
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -156,4 +163,41 @@ test "only the exact Creativity version is registered and can run" {
 test "typed Creativity returns two checked alternatives and no taste rating" {
   got = use_creativity({id: "kosika.brain.creativity/v1", brief: {subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000}})
   expect got.source == "computed" and got.outcome.plans.length() == 2 and got.summary.contains("Choose by taste.")
+}
+
+record BrainStudyAsk { id: Text problem: StudyProblem }
+record BrainStudyReceipt { skill: Text source: Text outcome: StudyOutcome summary: Text }
+
+fn brain_study_receipt(got: StudyOutcome) -> BrainStudyReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "see_trace" }
+  return {skill: brain_learning_card().id, source: source, outcome: got, summary: "Learning | " + got.state + ": " + got.detail}
+}
+fn brain_no_learning(a: BrainStudyAsk) -> BrainStudyReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", total: 0, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Learning | unavailable: " + note}
+}
+workflow brain_run_learning(problem: StudyProblem) -> BrainStudyReceipt {
+  checked = call solve_study(p: problem)
+  receipt = brain_study_receipt(checked)
+}
+workflow use_learning(a: BrainStudyAsk) -> BrainStudyReceipt {
+  receipt = match a.id == brain_learning_card().id {
+    case true { call brain_run_learning(problem: a.problem) }
+    case _ { brain_no_learning(a) }
+  }
+}
+
+test "Learning is listed at its exact version and advertises private memory only" {
+  expect brain_skill_list({id: "kosika.brain.learning/v1"}).cards[0].capability.lessons == "private"
+  expect brain_skill_list({id: "kosika.brain.learning/v2"}).cards.length() == 0
+}
+test "an uninstalled version and another skill are not sent to the model" {
+  old = use_learning({id: "kosika.brain.learning/v2", problem: {subject: "notebooks", groups: 6, per_group: 7}})
+  wrong = use_learning({id: "kosika.brain.vision/v1", problem: {subject: "notebooks", groups: 6, per_group: 7}})
+  expect old.source == "not_run" and wrong.outcome.state == "unavailable"
+}
+test "an invalid typed brief gets a readable refusal without a model" {
+  got = use_learning({id: "kosika.brain.learning/v1", problem: {subject: "notebooks", groups: 0, per_group: 7}})
+  expect got.source == "not_run" and got.outcome.state == "invalid_input" and got.summary.contains("whole groups")
 }

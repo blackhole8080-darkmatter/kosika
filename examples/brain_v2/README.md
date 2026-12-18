@@ -33,3 +33,7 @@ Step 4 adds `kosika.brain.vision/v1`, another independently typed demo skill. Th
 ## Area 3: Creativity
 
 Step 5 adds `kosika.brain.creativity/v1`, with two constraint-checked storyboard structures and no taste rating. See [Creativity from bounded briefs](creativity/README.md). Logic and Vision inputs and answers remain the same. With Step 5 discovery lists all three and the combined gate passes 19 tests.
+
+## Area 4: Learning
+
+Step 6 adds `kosika.brain.learning/v1`. The catalog now lists all four skill areas and the combined language gate passes 25 tests. The [Learning demo](learning/README.md) tests checked exact recall in a private store on Python, not retraining or experience transfer. Logic, Vision and Creativity remain deterministic and unchanged.

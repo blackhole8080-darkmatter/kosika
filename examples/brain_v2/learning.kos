@@ -1,0 +1,52 @@
+// A checked study answer kept under an exact question key, never model training.
+record StudyProblem { subject: Text groups: Number per_group: Number }
+record StudyAnswer { total: Number }
+record StudyOutcome { state: Text total: Number checked_by: Text detail: Text }
+export [StudyProblem, StudyAnswer, StudyOutcome, solve_study]
+model study_writer { input: StudyProblem output: StudyAnswer }
+
+fn study_problem_ok(p: StudyProblem) -> Bool {
+  return not p.subject.trim().is_empty() and p.subject.length() <= 64 and p.groups >= 1 and p.groups <= 20 and p.groups.floor() == p.groups and p.per_group >= 1 and p.per_group <= 20 and p.per_group.floor() == p.per_group
+}
+fn study_answer_rule(got: StudyAnswer, p: StudyProblem) -> Text {
+  if got.total != p.groups * p.per_group { return "The total must equal groups times items per group." }
+  return ""
+}
+fn study_key(p: StudyProblem) -> Text {
+  return "study-total/v1:" + p.groups.to_text() + ":" + p.per_group.to_text() + ":" + p.subject
+}
+fn study_shape(got: StudyAnswer, p: StudyProblem) -> StudyOutcome {
+  if not study_answer_rule(got, p).is_empty() {
+    return {state: "unavailable", total: 0, checked_by: "arithmetic answer key", detail: "No checked answer is available for this exact question."}
+  }
+  return {state: "checked", total: got.total, checked_by: "arithmetic answer key", detail: "The checked total is " + got.total.to_text() + "."}
+}
+fn study_invalid() -> StudyOutcome {
+  return {state: "invalid_input", total: 0, checked_by: "input validation", detail: "Give a subject and whole groups and items per group from 1 to 20."}
+}
+fn study_none() -> StudyAnswer { return {total: -1} }
+workflow study_checked_answer(p: StudyProblem) -> StudyOutcome {
+  answer = use_model study_writer(subject: p.subject, groups: p.groups, per_group: p.per_group) verify study_answer_rule(answer, p) retry 1 learn by study_key(p) otherwise study_none()
+  out = study_shape(answer, p)
+}
+workflow solve_study(p: StudyProblem) -> StudyOutcome {
+  out = match study_problem_ok(p) {
+    case true { call study_checked_answer(p: p) }
+    case _ { study_invalid() }
+  }
+}
+
+test "the answer key accepts only the matching product" {
+  p = {subject: "bookmarks", groups: 4, per_group: 3}
+  expect study_answer_rule({total: 12}, p) == "" and study_answer_rule({total: 13}, p) != ""
+}
+test "same total is not the same lesson, nor is a renamed subject" {
+  expect study_key({subject: "cards", groups: 4, per_group: 3}) != study_key({subject: "cards", groups: 3, per_group: 4})
+  expect study_key({subject: "cards", groups: 4, per_group: 3}) != study_key({subject: "sheets", groups: 4, per_group: 3})
+}
+test "zero groups, fractional items and a blank subject refuse" {
+  a = solve_study({subject: "books", groups: 0, per_group: 4})
+  b = solve_study({subject: "books", groups: 4, per_group: 3.5})
+  c = solve_study({subject: "  ", groups: 4, per_group: 4})
+  expect a.state == "invalid_input" and b.state == "invalid_input" and c.state == "invalid_input"
+}
