@@ -22,7 +22,7 @@
 
 import "std/designs_3d.kos"
 
-export [BcSpec, BcJoint, BcPose, BcPart, BcBody, BcFact, BcView, bc_table, bc_joints, bc_pose, bc_body, bc_facts, bc_flexed_facts, bc_problems, bc_svg, bc_sheet, bc_part_names, bc_clamp, bc_span]
+export [BcSpec, BcJoint, BcPose, BcPart, BcBody, BcFact, BcView, bc_table, bc_joints, bc_pose, bc_chest_body, bc_facts, bc_flexed_facts, bc_problems, bc_svg, bc_sheet, bc_part_names, bc_clamp, bc_span]
 record BcPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
 record BcFact { what: Text expected: Number measured: Number tolerance: Number }
 record BcBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
@@ -511,7 +511,7 @@ fn bc_vertebra(yc: Number, zc: Number, rx: Number, rz: Number, h: Number, sl: Nu
 }
 
 // ---- The whole chest, built from the table, in a pose -----------------------
-fn bc_body(pose: BcPose) -> BcBody {
+fn bc_chest_body(pose: BcPose) -> BcBody {
   let t = bc_table()
   let tp = bc_v(t, "thoracic_pitch")
   let lp = bc_v(t, "lumbar_pitch")
@@ -776,7 +776,7 @@ fn bc_t_view(cut: Number) -> BcView {
   return {name: "t", yaw: 90, pitch: 0, scale: 0.95, cx: 56, cy: 205, width: 520, height: 520, layers: ["skin", "bone"], group: "all", cut: cut, labels: ["t7"], which: 0}
 }
 
-fn bc_t_stand() -> BcBody { return bc_body(bc_pose(0, 0, 0)) }
+fn bc_t_stand() -> BcBody { return bc_chest_body(bc_pose(0, 0, 0)) }
 
 fn bc_t_missing_rib() -> Text[] { return bc_problems(bc_t_without(bc_t_stand(), "rib_4_l")) }
 fn bc_t_far_rib() -> Text[] { return bc_problems(bc_t_moved(bc_t_stand(), "rib_8_r", 150)) }
@@ -784,7 +784,7 @@ fn bc_t_bad_bend() -> Text[] { return bc_problems({pose: {flex: 90, shrug: 0, br
 
 fn bc_t_shrug_lifts() -> Bool {
   let a = bc_t_stand()
-  let b = bc_body(bc_pose(0, 1, 0))
+  let b = bc_chest_body(bc_pose(0, 1, 0))
   let rise = bc_top(bc_find(b, "clavicle_r")) - bc_top(bc_find(a, "clavicle_r"))
   let still = bc_top(bc_find(b, "t7")) - bc_top(bc_find(a, "t7"))
   return rise > 38 and rise < 42 and still == 0
@@ -792,7 +792,7 @@ fn bc_t_shrug_lifts() -> Bool {
 
 fn bc_t_breath_widens() -> Bool {
   let a = bc_t_stand()
-  let b = bc_body(bc_pose(0, 0, 1))
+  let b = bc_chest_body(bc_pose(0, 0, 1))
   return bc_group_span(b, "ribs", "bone", 0) > bc_group_span(a, "ribs", "bone", 0) + 12 and bc_slice(bc_find(b, "skin_torso"), 229, 2, 0) > 300
 }
 
@@ -833,12 +833,12 @@ test "the body has 49 bones, 12 muscles and 3 skin parts, and the checker knows 
 }
 
 test "bent forward 60 degrees, the body checks out and the facts about the turn hold" {
-  expect bc_problems(bc_body(bc_pose(60, 0, 0))) == []
-  expect bc_fact_problems(bc_flexed_facts(bc_t_stand(), bc_body(bc_pose(60, 0, 0)))) == []
+  expect bc_problems(bc_chest_body(bc_pose(60, 0, 0))) == []
+  expect bc_fact_problems(bc_flexed_facts(bc_t_stand(), bc_chest_body(bc_pose(60, 0, 0)))) == []
 }
 
 test "a posed body with the trunk back, shoulders up and a deep breath has no problems" {
-  expect bc_problems(bc_body(bc_pose(-20, 1, 1))) == []
+  expect bc_problems(bc_chest_body(bc_pose(-20, 1, 1))) == []
 }
 
 test "limits clamp: trunk 60 forward and 25 back, shrug and breath 0 to 1" {
@@ -907,7 +907,7 @@ fn bc_views() -> BcView[] {
 }
 
 fn bc_bodies() -> BcBody[] {
-  return [bc_body(bc_pose(0, 0, 0)), bc_body(bc_pose(45, 0, 0)), bc_body(bc_pose(0, 1, 1))]
+  return [bc_chest_body(bc_pose(0, 0, 0)), bc_chest_body(bc_pose(45, 0, 0)), bc_chest_body(bc_pose(0, 1, 1))]
 }
 
 fn bc_sheet() -> Text {
@@ -915,7 +915,7 @@ fn bc_sheet() -> Text {
   var figs = ""
   for v in bc_views() { figs = figs + f"<figure>{bc_svg(bodies[v.which], v)}</figure>" }
   var facts = ""
-  for f in bc_facts(bodies[0]).concat(bc_flexed_facts(bodies[0], bc_body(bc_pose(60, 0, 0)))).concat(bc_breath_facts(bodies[0], bodies[2])) {
+  for f in bc_facts(bodies[0]).concat(bc_flexed_facts(bodies[0], bc_chest_body(bc_pose(60, 0, 0)))).concat(bc_breath_facts(bodies[0], bodies[2])) {
     facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bc_ok(f)}</td></tr>"
   }
   var rows = ""
