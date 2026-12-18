@@ -1,0 +1,59 @@
+// Superagent first slice: discover and call one bounded, reusable specialist.
+// It proposes shot timing only. It cannot open files, render or publish.
+record CueTask { specialist: Text brief: Text duration_ms: Number }
+record CuePrompt { brief: Text duration_ms: Number }
+record CuePlan { state: Text contact: Number cut: Number answer: Number }
+record CueCapability { id: Text input: Text output: Text access: Text }
+export [CueTask, CuePlan, CueCapability, cue_route_ok, list_specialists, dispatch]
+
+model cue_writer { input: CuePrompt output: CuePlan }
+
+fn no_cues(task: CueTask) -> CuePlan {
+  return {state: "unavailable", contact: 0, cut: 0, answer: 0}
+}
+fn cue_rule(plan: CuePlan, task: CueTask) -> Text {
+  if plan.state != "proposed" { return "The state must be proposed." }
+  if plan.contact.floor() != plan.contact or plan.cut.floor() != plan.cut or plan.answer.floor() != plan.answer { return "Use whole milliseconds." }
+  if plan.contact < 250 { return "Leave at least 250ms for the opening hold." }
+  if plan.cut < plan.contact + 250 or plan.answer < plan.cut + 250 { return "Keep the cues ordered and at least 250ms apart." }
+  if plan.answer > task.duration_ms - 400 { return "Leave at least 400ms after the answer." }
+  return ""
+}
+fn cue_key(task: CueTask) -> Text {
+  // Include policy and every input that changes timing. No near-match reuse.
+  return "cue-specialist/v1:" + task.duration_ms.to_text() + ":" + task.brief
+}
+fn cue_card() -> CueCapability {
+  return {id: "shot-cues/v1", input: "brief and duration_ms", output: "proposed contact, cut and answer in ms", access: "none"}
+}
+fn cue_route_ok(task: CueTask) -> Bool {
+  return task.specialist == "shot-cues/v1" and task.duration_ms >= 1500 and task.duration_ms <= 30000 and task.duration_ms.floor() == task.duration_ms and task.brief.length() > 0 and task.brief.length() <= 280
+}
+workflow list_specialists() -> CueCapability {
+  card = cue_card()
+}
+workflow cue_specialist(task: CueTask) -> CuePlan {
+  plan = use_model cue_writer(brief: task.brief, duration_ms: task.duration_ms) verify cue_rule(plan, task) retry 1 learn by cue_key(task) otherwise no_cues(task)
+}
+workflow dispatch(task: CueTask) -> CuePlan {
+  route = match cue_route_ok(task) {
+    case true { call cue_specialist(task: task) }
+    case _ { no_cues(task) }
+  }
+}
+
+test "capability is discoverable without tools" {
+  expect cue_card().id == "shot-cues/v1" and cue_card().access == "none"
+}
+test "dispatcher refuses unknown ids and oversized plans" {
+  expect not cue_route_ok({specialist: "external", brief: "relay", duration_ms: 12000})
+  expect not cue_route_ok({specialist: "shot-cues/v1", brief: "relay", duration_ms: 120000})
+}
+test "same brief at a different length gets a different lesson key" {
+  expect cue_key({specialist: "shot-cues/v1", brief: "relay", duration_ms: 8000}) != cue_key({specialist: "shot-cues/v1", brief: "relay", duration_ms: 12000})
+}
+test "validator keeps cues ordered and inside the shot" {
+  expect cue_rule({state: "proposed", contact: 3800, cut: 7500, answer: 9300},{specialist: "shot-cues/v1", brief: "relay", duration_ms: 12000}) == ""
+  expect cue_rule({state: "proposed", contact: 3800, cut: 7500, answer: 11900},{specialist: "shot-cues/v1", brief: "relay", duration_ms: 12000}) != ""
+  expect cue_rule({state: "proposed", contact: 4200, cut: 4000, answer: 9300},{specialist: "shot-cues/v1", brief: "relay", duration_ms: 12000}) != ""
+}
