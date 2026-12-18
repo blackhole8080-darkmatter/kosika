@@ -1,0 +1,1095 @@
+// Kosika Bio 3D torso: the chest with a full muscle layer, in 3D, measured (std/bio3d_torso3.kos)
+//
+// The same recipe as the eye, the arm and the leg: one table of real
+// measurements (each with a word on where it comes from), meshes built from the
+// table, facts measured on the built meshes, a checker that says in plain
+// sentences what is wrong, and a labelled sheet. Skin, muscle and bone are
+// separate layers. The body can be posed: the trunk bends at the base of the
+// spine inside the real lumbar range, the shoulders shrug, and the ribs lift
+// and widen with a breath.
+//
+// Version 2 of the chest: the same bones, but a complete muscle layer with a
+// six-pack (six separate blocks), pectorals, obliques, serratus digitations on
+// the front and the trapezius, infraspinatus, latissimus and erector spinae on
+// the back, and two skin relief parts so the shape shows through the skin layer.
+//
+// A schematic model, not a scan. It has the 12 thoracic and 5 lumbar vertebrae
+// and C7, 24 ribs, the breastbone, both collarbones and shoulder blades, and
+// simplified muscles. Vertebrae are a body plus a spinous process (no
+// transverse processes or facets), ribs are curved bands, and the neck and head
+// belong to a later module. The pelvis and sacrum also come later. Bending is
+// rigid: the whole trunk turns about the base of the spine, so no single joint
+// between vertebrae bends. Every name starts with bu_ or Bc because all Kosika
+// modules share one namespace. Units are millimetres. Standing, facing +z, the
+// subject's right side is +x, up is +y, and the origin is the top of the hip bone
+// (iliac crest) on the midline, with the spine at about z = 0. Builds on
+// std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BuSpec, BuJoint, BuPose, BuPart, BuBody, BuFact, BuView, bu_table, bu_joints, bu_pose, bu_body, bu_facts, bu_flexed_facts, bu_problems, bu_svg, bu_sheet, bu_part_names, bu_clamp, bu_span]
+record BuPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BuFact { what: Text expected: Number measured: Number tolerance: Number }
+record BuBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BuFr { x: Number y: Number z: Number c: Number s: Number }
+record BuPoly { depth: Number svg: Text }
+record BuView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BuSpec { name: Text value: Number unit: Text source: Text }
+record BuJoint { name: Text motion: Text low: Number high: Number source: Text }
+record BuPose { flex: Number shrug: Number breath: Number }
+record BuBody { pose: BuPose parts: BuPart[] }
+
+fn bu_v(t: BuSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bu_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+// ---- Tubes: the one shape everything is built from ----------------------
+fn bu_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn bu_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+fn bu_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = bu_cos()
+  let sn = bu_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bu_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn bu_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return bu_tube(p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn bu_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return bu_tube(p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn bu_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return bu_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn bu_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  return bu_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.067, 0.25, 0.5, 0.75, 0.933, 1],
+    [rx * 0.02, rx * 0.5, rx * 0.866, rx, rx * 0.866, rx * 0.5, rx * 0.02],
+    [rz * 0.02, rz * 0.5, rz * 0.866, rz, rz * 0.866, rz * 0.5, rz * 0.02])
+}
+
+fn bu_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bu_fr(p: D3Point, deg: Number) -> BuFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn bu_pt(f: BuFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn bu_dr(f: BuFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+
+fn bu_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BuPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn bu_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bu_box(m: D3Mesh) -> BuBox {
+  var b: BuBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bu_find(arm: BuBody, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn bu_group_span(arm: BuBody, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bu_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn bu_layer_span(arm: BuBody, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bu_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BuFact {
+  return {what: what, expected: expected, measured: bu_round(measured), tolerance: tolerance}
+}
+
+fn bu_fact_problems(facts: BuFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bu_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bu_box(inner)
+  let b = bu_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+
+// ---- Pictures -----------------------------------------------------------
+fn bu_rgb(layer: Text) -> Number[] {
+  if layer == "skin" { return [236, 190, 160] }
+  if layer == "muscle" { return [184, 62, 56] }
+  return [238, 230, 210]
+}
+
+fn bu_shown(p: BuPart, v: BuView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group != "all" and p.group != v.group { return false }
+  return true
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn bu_polys(p: BuPart, v: BuView, k: Number[]) -> BuPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bu_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  let pts: D3Point[] = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BuLab { text: Text ax: Number ay: Number }
+
+fn bu_anchor(arm: BuBody, name: Text, v: BuView, k: Number[]) -> BuLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bu_labels(arm: BuBody, v: BuView, k: Number[]) -> Text {
+  var left: BuLab[] = []
+  var right: BuLab[] = []
+  for nm in v.labels {
+    let l = bu_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn bu_svg(arm: BuBody, v: BuView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BuPoly[] = []
+  for p in arm.parts {
+    if bu_shown(p, v) { polys = polys.concat(bu_polys(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{bu_labels(arm, v, k)}</svg>"
+}
+
+fn bu_ok(f: BuFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+
+// ---- The table: every number the chest is built from --------------------
+// ANSUR II = US Army 2012 survey, men means (tentcheck.com/specs/people lists
+// them). Heights there are above the floor; here y is measured from the iliac
+// crest, so y = height - 1062 mm (iliocristale height). "typical" = rounded
+// textbook-style value that was not checked against a table in this build.
+fn bu_table() -> BuSpec[] {
+  return [
+    {name: "height", value: 1756, unit: "mm", source: "ANSUR II men mean"},
+    {name: "iliac_crest_height", value: 1062, unit: "mm", source: "ANSUR II men, iliocristale height; the origin"},
+    {name: "c7_y", value: 455, unit: "mm", source: "ANSUR II men, cervicale height 1517 minus iliac crest 1062"},
+    {name: "suprasternale_y", value: 377, unit: "mm", source: "ANSUR II men, suprasternale height 1439 minus 1062"},
+    {name: "acromial_y", value: 379, unit: "mm", source: "ANSUR II men, acromial height 1441 minus 1062"},
+    {name: "chest_y", value: 229, unit: "mm", source: "ANSUR II men, chest height 1291 minus 1062"},
+    {name: "navel_y", value: -5, unit: "mm", source: "ANSUR II men, waist height at the navel 1057 minus 1062"},
+    {name: "biacromial", value: 416, unit: "mm", source: "ANSUR II men, biacromial breadth"},
+    {name: "bideltoid", value: 510, unit: "mm", source: "ANSUR II men, bideltoid breadth"},
+    {name: "chest_breadth", value: 289, unit: "mm", source: "ANSUR II men, chest breadth"},
+    {name: "chest_depth", value: 254, unit: "mm", source: "ANSUR II men, chest depth"},
+    {name: "waist_breadth", value: 326, unit: "mm", source: "ANSUR II men, waist breadth"},
+    {name: "waist_depth", value: 238, unit: "mm", source: "ANSUR II men, waist depth"},
+    {name: "neck_base_circumference", value: 435, unit: "mm", source: "ANSUR II men, neck circumference at the base"},
+    {name: "thoracic_pitch", value: 24.5, unit: "mm", source: "typical, centre to centre of thoracic vertebrae (T1 to T12 span about 270 mm)"},
+    {name: "lumbar_pitch", value: 34, unit: "mm", source: "typical, centre to centre of lumbar vertebrae"},
+    {name: "t1_y", value: 413, unit: "mm", source: "typical, T1 centre, 42 mm below C7"},
+    {name: "sternum", value: 172, unit: "mm", source: "typical male: manubrium 50, body 105, xiphoid 17"},
+    {name: "manubrium", value: 50, unit: "mm", source: "typical, rounded"},
+    {name: "sternal_body", value: 105, unit: "mm", source: "typical, rounded"},
+    {name: "clavicle", value: 150, unit: "mm", source: "typical adult male, rounded"},
+    {name: "scapula_height", value: 160, unit: "mm", source: "typical, rounded"},
+    {name: "scapula_width", value: 100, unit: "mm", source: "typical, rounded"},
+    {name: "rib_thickness", value: 7, unit: "mm", source: "typical, rounded"}
+  ]
+}
+
+// Ranges, degrees. Lumbar values are the commonly quoted AAOS reference
+// (rehabsheet.com/blog/lumbar-range-of-motion-norms); the shrug is a typical size.
+fn bu_joints() -> BuJoint[] {
+  return [
+    {name: "lumbar", motion: "flexion", low: 0, high: 60, source: "AAOS reference"},
+    {name: "lumbar", motion: "extension", low: 0, high: 25, source: "AAOS reference"},
+    {name: "shoulder girdle", motion: "shrug (rise, mm)", low: 0, high: 40, source: "typical, rounded"},
+    {name: "ribs", motion: "breath, rib cage breadth gain (mm)", low: 0, high: 15, source: "typical quiet-to-deep range, rounded"}
+  ]
+}
+
+// A pose, held inside the limits. flex + bends forward, - back (extension).
+fn bu_pose(flex: Number, shrug: Number, breath: Number) -> BuPose {
+  return {flex: bu_clamp(flex, -25, 60), shrug: bu_clamp(shrug, 0, 1), breath: bu_clamp(breath, 0, 1)}
+}
+
+// ---- Shapes this module adds on top of the tube ---------------------------
+// Rotate a whole mesh forward by an angle about the x axis through (y = py).
+fn bu_turn(m: D3Mesh, py: Number, c: Number, s: Number) -> D3Mesh {
+  return {vertices: for q in m.vertices { {x: q.x, y: py + (q.y - py) * c - q.z * s, z: q.z * c + (q.y - py) * s} }, faces: m.faces}
+}
+
+fn bu_lift(m: D3Mesh, dy: Number) -> D3Mesh {
+  return {vertices: for q in m.vertices { {x: q.x, y: q.y + dy, z: q.z} }, faces: m.faces}
+}
+
+// A stack of ellipses, one per height, each with its own centre in z: the torso skin.
+fn bu_loft(ys: Number[], rxs: Number[], rzs: Number[], zcs: Number[]) -> D3Mesh {
+  let ns = ys.length()
+  let cs = bu_cos()
+  let sn = bu_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    vs = vs.concat(for j in 0 until 12 { {x: rxs[k] * cs[j], y: ys[k], z: zcs[k] + rzs[k] * sn[j]} })
+  }
+  let top = ns * 12
+  vs = vs.append({x: 0, y: ys[0], z: zcs[0]}).append({x: 0, y: ys[ns - 1], z: zcs[ns - 1]})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// Thoracic (0 = T1 .. 11 = T12) and lumbar (0 = L1 .. 4 = L5) sideways curve: z of the vertebral body centre.
+fn bu_zt() -> Number[] { return [-4, -8, -12, -15, -17, -18, -18, -16, -12, -8, -3, 2] }
+fn bu_zl() -> Number[] { return [6, 12, 15, 14, 8] }
+
+// Rib data, index 0 = rib 1 .. 11 = rib 12. Front height where the cartilage meets the breastbone, half width, front x.
+fn bu_rib_front_y() -> Number[] { return [365, 335, 310, 285, 260, 238, 220, 205, 190, 175, 150, 135] }
+fn bu_rib_half() -> Number[] { return [55, 80, 96, 108, 116, 122, 126, 128, 126, 122, 112, 100] }
+fn bu_rib_front_x() -> Number[] { return [14, 16, 17, 18, 19, 20, 21, 45, 65, 85, 90, 90] }
+fn bu_rib_end() -> Number[] { return [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.62, 0.5] }
+
+// One rib: a six-sided band swept along an arc from the spine round to the front.
+// i = 0..11, sgn = +1 right, -1 left, br = breath 0..1.
+fn bu_rib(i: Number, sgn: Number, br: Number, t1y: Number, tp: Number) -> D3Mesh {
+  let zt = bu_zt()
+  let fy = bu_rib_front_y()
+  let hw = bu_rib_half()
+  let fx = bu_rib_front_x()
+  let en = bu_rib_end()
+  let cs = bu_cos()
+  let sn = bu_sin()
+  let yb = t1y - i * tp
+  let z0 = zt[i] - 12
+  let zs = 135 + (377 - fy[i]) * 0.17
+  let b = (zs - z0) / 2
+  let x0 = 26
+  let a = hw[i] * (1 + 0.06 * br)
+  let amp = a - (x0 + fx[i]) / 2
+  let drop = yb - fy[i]
+  let ru = 6.5 - i * 0.12
+  let rn = 3.5
+  var pts: D3Point[] = []
+  for k in 0 until 7 {
+    let s = en[i] * k / 6
+    let sa = 180 * s
+    pts = pts.append({x: sgn * (x0 + (fx[i] - x0) * s + amp * sa.sin()), y: yb - drop * s + 2 * br * s, z: z0 + b * (1 - sa.cos())})
+  }
+  var vs: D3Point[] = []
+  for k in 0 until 7 {
+    let k0 = if k == 0 { 0 } else { k - 1 }
+    let k1 = if k == 6 { 6 } else { k + 1 }
+    let tx = pts[k1].x - pts[k0].x
+    let tz = pts[k1].z - pts[k0].z
+    let h = (tx * tx + tz * tz).sqrt()
+    let nx = tz / h
+    let nz = -tx / h
+    vs = vs.concat(for j in 0 until 6 { {x: pts[k].x + rn * sn[2 * j] * nx, y: pts[k].y + ru * cs[2 * j], z: pts[k].z + rn * sn[2 * j] * nz} })
+  }
+  let top = 42
+  vs = vs.append(pts[0]).append(pts[6])
+  var fs: D3Face[] = []
+  for k in 0 until 6 {
+    let o = k * 6
+    fs = fs.concat(for j in 0 until 6 { {a: o + j, b: o + 6 + j, c: o + 6 + (j + 1) % 6, hue: 0} })
+    fs = fs.concat(for j in 0 until 6 { {a: o + j, b: o + 6 + (j + 1) % 6, c: o + (j + 1) % 6, hue: 0} })
+  }
+  fs = fs.concat(for j in 0 until 6 { {a: top, b: (j + 1) % 6, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 6 { {a: top + 1, b: 36 + j, c: 36 + (j + 1) % 6, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// One vertebra: a body (short elliptical drum) and its spinous process.
+// yc = body centre, zc = body centre z, rx rz = body half widths, h = body height, sl = spinous length, sdn = how steeply it slopes down.
+fn bu_vertebra(yc: Number, zc: Number, rx: Number, rz: Number, h: Number, sl: Number, sdn: Number) -> D3Mesh {
+  let body = bu_tube({x: 0, y: yc + h / 2, z: zc}, {x: 0, y: -1, z: 0}, h, [0, 0.12, 0.5, 0.88, 1], [rx * 0.8, rx, rx * 0.88, rx, rx * 0.8], [rz * 0.8, rz, rz * 0.88, rz, rz * 0.8])
+  let sp = bu_tube({x: 0, y: yc + h * 0.1, z: zc - rz * 0.8}, {x: 0, y: -sdn, z: -1}, sl, [0, 0.5, 1], [5, 4, 3.5], [h * 0.35, h * 0.3, h * 0.2])
+  return bu_join(body, sp)
+}
+
+// ---- The skin: one smooth surface -------------------------------------------
+// A stack of 46 rings of 32 points. Each ring starts as an ellipse whose size
+// is blended smoothly from a short table of heights. Then muscles push the
+// surface out: each one is a soft bump (a quartic falloff) in 3D, so the
+// six-pack, pecs, obliques, serratus, back muscles and the shoulder all flow
+// into the same skin, with grooves between them where the bumps do not meet.
+record BuBump { x: Number y: Number z: Number hx: Number hy: Number hz: Number a: Number }
+
+fn bu_bumps() -> BuBump[] {
+  var b: BuBump[] = [
+    {x: 0, y: 112, z: 178, hx: 7, hy: 135, hz: 40, a: -5},
+    {x: 0, y: 200, z: -70, hx: 7, hy: 190, hz: 40, a: -5}
+  ]
+  let rows = [175, 112, 49]
+  let sery = [260, 232, 204, 176]
+  for sg in [1, -1] {
+    b = b.append({x: sg * 70, y: 296, z: 165, hx: 62, hy: 50, hz: 55, a: 24})
+    b = b.append({x: sg * 100, y: 312, z: 130, hx: 55, hy: 40, hz: 70, a: 12})
+    for r in 0 until 3 { b = b.append({x: sg * 38, y: rows[r], z: 175, hx: 30, hy: 33, hz: 45, a: 13}) }
+    b = b.append({x: sg * 115, y: 110, z: 100, hx: 38, hy: 95, hz: 70, a: 12})
+    for k in 0 until 4 { b = b.append({x: sg * 128, y: sery[k], z: 70, hx: 20, hy: 14, hz: 45, a: 6}) }
+    b = b.append({x: sg * 78, y: 140, z: -66, hx: 68, hy: 120, hz: 50, a: 15})
+    b = b.append({x: sg * 55, y: 372, z: -62, hx: 85, hy: 62, hz: 50, a: 15})
+    b = b.append({x: sg * 30, y: 270, z: -66, hx: 38, hy: 90, hz: 50, a: 9})
+    b = b.append({x: sg * 98, y: 320, z: -68, hx: 42, hy: 30, hz: 50, a: 12})
+    b = b.append({x: sg * 38, y: 130, z: -64, hx: 26, hy: 130, hz: 50, a: 11})
+    b = b.append({x: sg * 195, y: 355, z: 30, hx: 70, hy: 75, hz: 75, a: 76})
+  }
+  return b
+}
+
+fn bu_skin(br: Number, topy: Number) -> D3Mesh {
+  let kt = [-40, -5, 100, 229, 300, 340, 380, 420, 440, 455]
+  let kx = [163, 163, 150, 144.5 * (1 + 0.05 * br), 150 * (1 + 0.05 * br), 190, 175, 100, 71, 71]
+  let kz = [119, 119, 118, 127 * (1 + 0.05 * br), 119.5, 112.5, 109, 80, 66, 67]
+  let kc = [56, 56, 56, 56, 48.5, 42.5, 41, 20, 2, -2]
+  let ns = 46
+  let nj = 32
+  let cs = for j in 0 until nj { (360 * j / nj).cos() }
+  let sn = for j in 0 until nj { (360 * j / nj).sin() }
+  let bumps = bu_bumps()
+  var vs: D3Point[] = []
+  var cy: Number[] = []
+  var cz: Number[] = []
+  var rx: Number[] = []
+  var rz: Number[] = []
+  for k in 0 until ns {
+    let y = -40 + 11 * k
+    var seg = 0
+    for m in 0 until 9 { if y >= kt[m] { seg = m } }
+    let t0 = (y - kt[seg]) / (kt[seg + 1] - kt[seg])
+    let t = t0 * t0 * (3 - 2 * t0)
+    cy = cy.append(y)
+    rx = rx.append(kx[seg] + (kx[seg + 1] - kx[seg]) * t)
+    rz = rz.append(kz[seg] + (kz[seg + 1] - kz[seg]) * t)
+    cz = cz.append(kc[seg] + (kc[seg + 1] - kc[seg]) * t)
+  }
+  for k in 0 until ns {
+    let y = cy[k]
+    for j in 0 until nj {
+      let x0 = rx[k] * cs[j]
+      let z0 = cz[k] + rz[k] * sn[j]
+      var d = 0
+      for b in bumps {
+        let ex = (x0 - b.x) / b.hx
+        let ey = (y - b.y) / b.hy
+        let ez = (z0 - b.z) / b.hz
+        let q = ex * ex + ey * ey + ez * ez
+        if q < 1 {
+          let w = 1 - q
+          d = d + b.a * w * w
+        }
+      }
+      vs = vs.append({x: (rx[k] + d) * cs[j], y: y, z: cz[k] + (rz[k] + d) * sn[j]})
+    }
+  }
+  let top = ns * nj
+  vs = vs.append({x: 0, y: cy[0], z: cz[0]}).append({x: 0, y: cy[ns - 1], z: cz[ns - 1]})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * nj
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + j, c: o + nj + (j + 1) % nj, hue: 0} })
+    fs = fs.concat(for j in 0 until nj { {a: o + j, b: o + nj + (j + 1) % nj, c: o + (j + 1) % nj, hue: 0} })
+  }
+  let last = (ns - 1) * nj
+  fs = fs.concat(for j in 0 until nj { {a: top, b: (j + 1) % nj, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until nj { {a: top + 1, b: last + j, c: last + (j + 1) % nj, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+// ---- The whole chest, built from the table, in a pose -----------------------
+fn bu_body(pose: BuPose) -> BuBody {
+  let t = bu_table()
+  let tp = bu_v(t, "thoracic_pitch")
+  let lp = bu_v(t, "lumbar_pitch")
+  let t1y = bu_v(t, "t1_y")
+  let zt = bu_zt()
+  let zl = bu_zl()
+  let br = pose.breath
+  let sh = 40 * pose.shrug
+  let cf = pose.flex.cos()
+  let sf = pose.flex.sin()
+  let py = -45
+  let c7y = bu_v(t, "c7_y")
+  let sy = bu_v(t, "suprasternale_y")
+  let ay = bu_v(t, "acromial_y")
+  let man = bu_v(t, "manubrium")
+  let sbd = bu_v(t, "sternal_body")
+  var parts: BuPart[] = []
+  // vertebrae: lumbar L1..L5 then thoracic T1..T12, then C7
+  let l1y = t1y - 11 * tp - 28
+  for k in 0 until 5 {
+    parts = parts.append(bu_part("l" + (k + 1).to_text(), "spine", "bone", bu_vertebra(l1y - k * lp, zl[k], 23, 17, lp * 0.84, 42, 0.3), "L" + (k + 1).to_text() + " vertebra"))
+  }
+  for k in 0 until 12 {
+    let w = 14 + k * 0.5
+    parts = parts.append(bu_part("t" + (k + 1).to_text(), "spine", "bone", bu_vertebra(t1y - k * tp, zt[k], w, 11 + k * 0.4, tp * 0.82, 34, 0.7), "T" + (k + 1).to_text() + " vertebra"))
+  }
+  parts = parts.append(bu_part("c7", "spine", "bone", bu_vertebra(c7y - 9, -2, 13, 10, 18, 30, 0.3), "C7 vertebra"))
+  // ribs, right (_r) then left (_l)
+  for i in 0 until 12 {
+    parts = parts.append(bu_part("rib_" + (i + 1).to_text() + "_r", "ribs", "bone", bu_rib(i, 1, br, t1y, tp), "rib " + (i + 1).to_text() + " right"))
+    parts = parts.append(bu_part("rib_" + (i + 1).to_text() + "_l", "ribs", "bone", bu_rib(i, -1, br, t1y, tp), "rib " + (i + 1).to_text() + " left"))
+  }
+  // breastbone: slopes forward as it goes down
+  let sd: D3Point = {x: 0, y: -1, z: 0.17}
+  let sb = bu_end({x: 0, y: sy, z: 135}, sd, man)
+  let sx = bu_end(sb, sd, sbd)
+  parts = parts.append(bu_part("manubrium", "sternum", "bone", bu_tube({x: 0, y: sy, z: 135}, sd, man, [0, 0.3, 1], [26, 22, 18], [7, 6, 5]), "manubrium"))
+  parts = parts.append(bu_part("sternal_body", "sternum", "bone", bu_tube(sb, sd, sbd, [0, 0.5, 1], [18, 17, 15], [5, 5, 4.5]), "sternal body"))
+  parts = parts.append(bu_part("xiphoid", "sternum", "bone", bu_tube(sx, sd, bu_v(t, "sternum") - man - sbd, [0, 0.5, 1], [10, 6, 2], [3, 3, 2]), "xiphoid process"))
+  // shoulder girdle, both sides: collarbone, shoulder blade
+  let cl = bu_v(t, "clavicle")
+  let sch = bu_v(t, "scapula_height")
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd2 = if q == 0 { "r" } else { "l" }
+    let cp: D3Point = {x: sg * 27, y: sy - 5 + sh, z: 128}
+    let cd: D3Point = {x: sg * 138, y: 8, z: -58}
+    parts = parts.append(bu_part("clavicle_" + sd2, "shoulder", "bone", bu_tube(cp, cd, cl, [0, 0.08, 0.3, 0.7, 0.92, 1], [7, 8, 5.5, 5.5, 8, 6], [7, 8, 5.5, 5.5, 6, 4]), "clavicle " + sd2))
+    let sp0: D3Point = {x: sg * 92, y: sy + 0 + sh, z: -50}
+    parts = parts.append(bu_part("scapula_" + sd2, "shoulder", "bone", bu_join(
+      bu_tube(sp0, {x: sg * 0.05, y: -1, z: 0}, sch - 4, [0, 0.12, 0.4, 0.75, 1], [32, 44, 46, 36, 10], [4, 5, 5, 5, 4]),
+      bu_tube({x: sg * 50, y: sy - 6 + sh, z: -52}, {x: sg * 160, y: 0, z: 108}, 193, [0, 0.5, 1], [4, 5, 6], [7, 6, 10])), "shoulder blade " + sd2))
+  }
+  // skin: one smooth surface for the whole torso, shoulders included (see bu_skin)
+  parts = parts.append(bu_part("skin_torso", "torso", "skin", bu_skin(br, ay + sh), "skin"))
+  // muscles, both sides: spindles that run along the real fibre directions
+  let rows = [175, 112, 49]
+  let sery = [260, 232, 204, 176]
+  let pecy = [338, 312, 286]
+  let pecz = [150, 154, 156]
+  for q in 0 until 2 {
+    let sg = if q == 0 { 1 } else { -1 }
+    let sd2 = if q == 0 { "r" } else { "l" }
+    for k in 0 until 3 {
+      let ps: D3Point = {x: sg * 18, y: pecy[k], z: pecz[k]}
+      let pe: D3Point = {x: sg * 170, y: 330 - k * 4, z: 98}
+      let pl = ((pe.x - ps.x) * (pe.x - ps.x) + (pe.y - ps.y) * (pe.y - ps.y) + (pe.z - ps.z) * (pe.z - ps.z)).sqrt()
+      parts = parts.append(bu_part("pectoralis_" + (k + 1).to_text() + "_" + sd2, "front", "muscle", bu_spin(ps, {x: pe.x - ps.x, y: pe.y - ps.y, z: pe.z - ps.z}, pl, 17, 15), "pectoralis major, fibre fan " + (k + 1).to_text() + " " + sd2))
+    }
+    for r in 0 until 3 {
+      parts = parts.append(bu_part("abs_" + (r + 1).to_text() + "_" + sd2, "front", "muscle", bu_tube({x: sg * 38, y: rows[r] + 28, z: 150 - r * 2}, {x: 0, y: -1, z: 0}, 56, [0, 0.1, 0.3, 0.7, 0.9, 1], [16, 29, 32, 32, 29, 16], [6, 11, 13, 13, 11, 6]), "six-pack block " + (r + 1).to_text() + " " + sd2))
+    }
+    parts = parts.append(bu_part("oblique_" + sd2, "front", "muscle", bu_spin({x: sg * 125, y: 215, z: 85}, {x: 0 - sg * 0.45, y: -1, z: 0.2}, 200, 24, 30), "external oblique " + sd2))
+    for k in 0 until 4 {
+      parts = parts.append(bu_part("serratus_" + (k + 1).to_text() + "_" + sd2, "front", "muscle", bu_spin({x: sg * 133, y: sery[k] + 8, z: 52}, {x: 0 - sg * 0.3, y: -0.3, z: 0.9}, 70, 11, 10), "serratus anterior " + (k + 1).to_text() + " " + sd2))
+    }
+    parts = parts.append(bu_part("latissimus_" + sd2, "back", "muscle", bu_spin({x: sg * 20, y: -10, z: -58}, {x: sg * 0.5, y: 1, z: 0.05}, 270, 45, 9), "latissimus dorsi " + sd2))
+    parts = parts.append(bu_part("trapezius_" + sd2, "back", "muscle", bu_spin({x: sg * 15, y: 445, z: -48}, {x: sg * 0.93, y: -0.37, z: 0.05}, 190, 40, 8), "trapezius upper " + sd2))
+    parts = parts.append(bu_part("trapezius_low_" + sd2, "back", "muscle", bu_spin({x: sg * 8, y: 160, z: -58}, {x: sg * 0.3, y: 1, z: 0}, 215, 32, 8), "trapezius lower " + sd2))
+    parts = parts.append(bu_part("infraspinatus_" + sd2, "back", "muscle", bu_spin({x: sg * 55, y: 312, z: -66}, {x: sg * 0.95, y: 0.2, z: 0}, 85, 24, 8), "infraspinatus " + sd2))
+    parts = parts.append(bu_part("erector_" + sd2, "back", "muscle", bu_spin({x: sg * 36, y: 345, z: -48}, {x: 0, y: -1, z: 0.04}, 380, 22, 18), "erector spinae " + sd2))
+    parts = parts.append(bu_part("deltoid_" + sd2, "shoulder", "muscle", bu_spin({x: sg * 208, y: ay + 26 + sh, z: 32}, {x: sg * 0.15, y: -1, z: 0}, 135, 38, 40), "deltoid " + sd2))
+  }
+  // pose: shift the shoulder parts for the shrug has been done above; turn everything about the base of the spine
+  let posed = if pose.flex == 0 { parts } else { for p in parts { {..p, mesh: bu_turn(p.mesh, py, cf, sf)} } }
+  return {pose: pose, parts: posed}
+}
+
+fn bu_part_names() -> Text[] {
+  var n: Text[] = ["l1", "l2", "l3", "l4", "l5", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "c7"]
+  for i in 1 until 13 { n = n.append("rib_" + i.to_text() + "_r").append("rib_" + i.to_text() + "_l") }
+  var m: Text[] = []
+  for sd in ["r", "l"] {
+    m = m.concat(["pectoralis_1_" + sd, "pectoralis_2_" + sd, "pectoralis_3_" + sd, "abs_1_" + sd, "abs_2_" + sd, "abs_3_" + sd, "oblique_" + sd, "serratus_1_" + sd, "serratus_2_" + sd, "serratus_3_" + sd, "serratus_4_" + sd, "latissimus_" + sd, "trapezius_" + sd, "trapezius_low_" + sd, "infraspinatus_" + sd, "erector_" + sd, "deltoid_" + sd])
+  }
+  return n.concat(["manubrium", "sternal_body", "xiphoid", "clavicle_r", "clavicle_l", "scapula_r", "scapula_l", "skin_torso"]).concat(m)
+}
+
+// ---- Facts and the checker ----------------------------------------------
+// The spread along one axis of a mesh's vertices inside a thin height slice.
+fn bu_slice(m: D3Mesh, y: Number, tol: Number, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    if v.y > y - tol and v.y < y + tol {
+      let c = if axis == 0 { v.x } else { v.z }
+      if c < lo { lo = c }
+      if c > hi { hi = c }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+// How far the skin sticks out in front (max z) at height y, within x of the midline, above the z of its neighbour ring bottom.
+fn bu_slice_z(m: D3Mesh, y: Number, tol: Number, x0: Number) -> Number {
+  var hi = -100000
+  var side = -100000
+  for v in m.vertices {
+    if v.y > y - tol and v.y < y + tol {
+      if v.x > x0 - 1 and v.x < x0 + 1 and v.z > hi { hi = v.z }
+      if v.x > 20 and v.x < 40 and v.z > side { side = v.z }
+    }
+  }
+  return side - hi
+}
+
+fn bu_top(m: D3Mesh) -> Number {
+  var hi = -100000
+  for v in m.vertices { if v.y > hi { hi = v.y } }
+  return hi
+}
+
+// Top and bottom of the vertebral body only (the first 62 vertices), not its spinous process.
+fn bu_body_top(m: D3Mesh) -> Number {
+  var hi = -100000
+  for k in 0 until 62 { if m.vertices[k].y > hi { hi = m.vertices[k].y } }
+  return hi
+}
+
+fn bu_body_bottom(m: D3Mesh) -> Number {
+  var lo = 100000
+  for k in 0 until 62 { if m.vertices[k].y < lo { lo = m.vertices[k].y } }
+  return lo
+}
+
+fn bu_bottom(m: D3Mesh) -> Number {
+  var lo = 100000
+  for v in m.vertices { if v.y < lo { lo = v.y } }
+  return lo
+}
+
+// Distance of a mesh's first vertex from the base of the spine (y = -45, z = 0).
+fn bu_reach(m: D3Mesh) -> Number {
+  let q = m.vertices[0]
+  return ((q.y + 45) * (q.y + 45) + q.z * q.z).sqrt()
+}
+
+// Facts measured on the meshes of the standing body (not read from the table).
+fn bu_facts(arm: BuBody) -> BuFact[] {
+  let t = bu_table()
+  let torso = bu_find(arm, "skin_torso")
+  return [
+    bu_fact("C7 height above the iliac crest", bu_v(t, "c7_y"), bu_top(bu_find(arm, "c7")), 3),
+    bu_fact("top of the breastbone above the iliac crest", bu_v(t, "suprasternale_y"), bu_top(bu_find(arm, "manubrium")), 2),
+    bu_fact("breastbone length, three parts together", bu_v(t, "sternum"), bu_group_span(arm, "sternum", "bone", 1), 4),
+    bu_fact("chest breadth at chest height (skin)", bu_v(t, "chest_breadth"), bu_slice(torso, bu_v(t, "chest_y"), 7, 0), 8),
+    bu_fact("chest depth at chest height (skin)", bu_v(t, "chest_depth"), bu_slice(torso, bu_v(t, "chest_y"), 7, 1), 8),
+    bu_fact("waist breadth at the navel (skin)", bu_v(t, "waist_breadth"), bu_slice(torso, bu_v(t, "navel_y"), 7, 0), 8),
+    bu_fact("waist depth at the navel (skin)", bu_v(t, "waist_depth"), bu_slice(torso, bu_v(t, "navel_y"), 7, 1), 8),
+    bu_fact("six-pack block height (design value)", 56, bu_span(bu_find(arm, "abs_2_r"), 1), 1),
+    bu_fact("six-pack: three rows together, top of row 1 to bottom of row 3", 182, bu_top(bu_find(arm, "abs_1_r")) - bu_bottom(bu_find(arm, "abs_3_r")), 2),
+    bu_fact("gap between the left and right six-pack columns (the linea alba)", 12, bu_box(bu_find(arm, "abs_2_r")).x0 - bu_box(bu_find(arm, "abs_2_l")).x1, 1),
+    bu_fact("shoulder width outside the arms (skin at the deltoids)", bu_v(t, "bideltoid"), bu_slice(torso, 355, 7, 0), 12),
+    bu_fact("shoulder width bone to bone (both shoulder blades)", bu_v(t, "biacromial"), bu_layer_span_of(arm, "scapula_r", "scapula_l"), 12),
+    bu_fact("shoulder blade height", bu_v(t, "scapula_height"), bu_span(bu_find(arm, "scapula_r"), 1), 6),
+    bu_fact("neck base circumference from the top ring (ellipse)", bu_v(t, "neck_base_circumference"), bu_ellipse(bu_slice(torso, 455, 1, 0) / 2, bu_slice(torso, 455, 1, 1) / 2), 6),
+    bu_fact("thoracic column, top of T1 body to bottom of T12 body", 290, bu_body_top(bu_find(arm, "t1")) - bu_body_bottom(bu_find(arm, "t12")), 6),
+    bu_fact("lumbar column, top of L1 body to bottom of L5 body", 165, bu_body_top(bu_find(arm, "l1")) - bu_body_bottom(bu_find(arm, "l5")), 12),
+    bu_fact("rib cage breadth, bone only (design check)", 263, bu_group_span(arm, "ribs", "bone", 0), 6),
+    bu_fact("lumbar flexion limit", 60, bu_pose(999, 0, 0).flex, 0),
+    bu_fact("lumbar extension limit", 25, -bu_pose(-999, 0, 0).flex, 0)
+  ]
+}
+
+fn bu_layer_span_of(arm: BuBody, a: Text, b: Text) -> Number {
+  let ma = bu_box(bu_find(arm, a))
+  let mb = bu_box(bu_find(arm, b))
+  let lo = if ma.x0 < mb.x0 { ma.x0 } else { mb.x0 }
+  let hi = if ma.x1 > mb.x1 { ma.x1 } else { mb.x1 }
+  return hi - lo
+}
+
+// Ramanujan's ellipse circumference from two half-axes.
+fn bu_ellipse(a: Number, b: Number) -> Number {
+  let h = (a - b) * (a - b) / ((a + b) * (a + b))
+  return 3.14159265 * (a + b) * (1 + 3 * h / (10 + (4 - 3 * h).sqrt()))
+}
+
+// Facts that only make sense bent: 60 degrees forward.
+fn bu_flexed_facts(rest: BuBody, bent: BuBody) -> BuFact[] {
+  return [
+    bu_fact("bent 60: a point on C7 keeps its distance from the base of the spine", bu_reach(bu_find(rest, "c7")), bu_reach(bu_find(bent, "c7")), 0.5),
+    bu_fact("bent 60: the top of the breastbone swings forward (z, mm)", 433, bu_find(bent, "manubrium").vertices[0].z, 1),
+    bu_fact("bent 60: and its height above the iliac crest falls to (y, mm)", 49, bu_find(bent, "manubrium").vertices[0].y, 1)
+  ]
+}
+
+// Breath: the rib cage widens.
+fn bu_breath_facts(rest: BuBody, deep: BuBody) -> BuFact[] {
+  return [
+    bu_fact("deep breath: rib cage breadth gain (mm)", 15, bu_group_span(deep, "ribs", "bone", 0) - bu_group_span(rest, "ribs", "bone", 0), 3)
+  ]
+}
+
+// One plain sentence per thing wrong. An empty list means the body checks out.
+fn bu_problems(arm: BuBody) -> Text[] {
+  var out: Text[] = []
+  for n in bu_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  let skin = bu_find(arm, "skin_torso")
+  if arm.pose.flex == 0 {
+    for n in ["rib_8_r", "rib_8_l", "erector_r", "t7", "l3"] {
+      if bu_inside(bu_find(arm, n), skin, true) == false { out = out.append(f"The {n} part sticks out of the skin") }
+    }
+  }
+  if arm.pose.flex < -25 or arm.pose.flex > 60 { out = out.append("The trunk is bent past its real range (25 back, 60 forward)") }
+  if arm.pose.shrug < 0 or arm.pose.shrug > 1 { out = out.append("The shrug is outside 0 to 1") }
+  if arm.pose.breath < 0 or arm.pose.breath > 1 { out = out.append("The breath is outside 0 to 1") }
+  if arm.pose.flex == 0 and arm.pose.shrug == 0 and arm.pose.breath == 0 {
+    out = out.concat(bu_fact_problems(bu_facts(arm)))
+  }
+  return out
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bu_t_table_ok() -> Bool {
+  let t = bu_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value == 0 and t[i].name != "navel_y" { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bu_t_without(arm: BuBody, name: Text) -> BuBody {
+  var keep: BuPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {pose: arm.pose, parts: keep}
+}
+
+fn bu_t_moved(arm: BuBody, name: Text, dx: Number) -> BuBody {
+  return {pose: arm.pose, parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bu_t_count(arm: BuBody, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bu_t_ribs(arm: BuBody) -> Number {
+  var n = 0
+  for p in arm.parts { if p.name.starts_with("rib_") { n = n + 1 } }
+  return n
+}
+
+fn bu_t_vertebrae(arm: BuBody) -> Number {
+  var n = 0
+  for p in arm.parts { if p.group == "spine" { n = n + 1 } }
+  return n
+}
+
+fn bu_t_faces(arm: BuBody) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bu_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bu_t_view(cut: Number) -> BuView {
+  return {name: "t", yaw: 90, pitch: 0, scale: 0.95, cx: 56, cy: 205, width: 520, height: 520, layers: ["skin", "bone"], group: "all", cut: cut, labels: ["t7"], which: 0}
+}
+
+fn bu_t_six() -> Number {
+  var n = 0
+  for p in bu_t_stand().parts { if p.name.starts_with("abs_") { n = n + 1 } }
+  return n
+}
+
+fn bu_t_gaps() -> Bool {
+  let a = bu_t_stand()
+  for r in 1 until 3 {
+    let up = bu_bottom(bu_find(a, "abs_" + r.to_text() + "_r"))
+    let dn = bu_top(bu_find(a, "abs_" + (r + 1).to_text() + "_r"))
+    if dn >= up { return false }
+  }
+  return bu_box(bu_find(a, "abs_1_r")).x0 > bu_box(bu_find(a, "abs_1_l")).x1
+}
+
+fn bu_t_region(g: Text) -> Number {
+  var n = 0
+  for p in bu_t_stand().parts { if p.layer == "muscle" and p.group == g { n = n + 1 } }
+  return n
+}
+
+fn bu_t_relief() -> Bool {
+  let a = bu_t_stand()
+  let sk = bu_find(a, "skin_torso")
+  let front = bu_slice_z(sk, 112, 6, 0)
+  return front > 2
+}
+
+fn bu_t_stand() -> BuBody { return bu_body(bu_pose(0, 0, 0)) }
+
+fn bu_t_missing_rib() -> Text[] { return bu_problems(bu_t_without(bu_t_stand(), "rib_4_l")) }
+fn bu_t_far_rib() -> Text[] { return bu_problems(bu_t_moved(bu_t_stand(), "rib_8_r", 150)) }
+fn bu_t_bad_bend() -> Text[] { return bu_problems({pose: {flex: 90, shrug: 0, breath: 0}, parts: bu_t_stand().parts}) }
+
+fn bu_t_shrug_lifts() -> Bool {
+  let a = bu_t_stand()
+  let b = bu_body(bu_pose(0, 1, 0))
+  let rise = bu_top(bu_find(b, "clavicle_r")) - bu_top(bu_find(a, "clavicle_r"))
+  let still = bu_top(bu_find(b, "t7")) - bu_top(bu_find(a, "t7"))
+  return rise > 38 and rise < 42 and still == 0
+}
+
+fn bu_t_breath_widens() -> Bool {
+  let a = bu_t_stand()
+  let b = bu_body(bu_pose(0, 0, 1))
+  return bu_group_span(b, "ribs", "bone", 0) > bu_group_span(a, "ribs", "bone", 0) + 12 and bu_slice(bu_find(b, "skin_torso"), 229, 7, 0) > bu_slice(bu_find(a, "skin_torso"), 229, 7, 0) + 8
+}
+
+fn bu_t_cut_shorter() -> Bool {
+  let a = bu_t_stand()
+  return bu_svg(a, bu_t_view(0)).length() < bu_svg(a, bu_t_view(-1000)).length()
+}
+
+fn bu_t_sheet_has() -> Bool {
+  let h = bu_sheet()
+  for n in ["front, skin", "front, muscle and bone", "three quarter view from the front, skin", "back, skin", "back, muscle and bone", "side, cutaway", "six-pack block 1", "pectoralis major", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bu_t_table_ok() }
+
+test "the standing body checks out: all parts, no empty mesh, all facts in tolerance" {
+  expect bu_problems(bu_t_stand()) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bu_fact_problems(bu_facts(bu_t_stand())) == []
+}
+
+test "the body has 24 ribs and 18 vertebrae (12 thoracic, 5 lumbar, C7)" {
+  expect bu_t_ribs(bu_t_stand()) == 24
+  expect bu_t_vertebrae(bu_t_stand()) == 18
+}
+
+test "the body has 49 bones, 34 muscles and 1 skin part, and the checker knows 84 names" {
+  expect bu_t_stand().parts.length() == 84
+  expect bu_t_count(bu_t_stand(), "bone") == 49
+  expect bu_t_count(bu_t_stand(), "muscle") == 34
+  expect bu_t_count(bu_t_stand(), "skin") == 1
+  expect bu_part_names().length() == 84
+}
+
+test "bent forward 60 degrees, the body checks out and the facts about the turn hold" {
+  expect bu_problems(bu_body(bu_pose(60, 0, 0))) == []
+  expect bu_fact_problems(bu_flexed_facts(bu_t_stand(), bu_body(bu_pose(60, 0, 0)))) == []
+}
+
+test "a posed body with the trunk back, shoulders up and a deep breath has no problems" {
+  expect bu_problems(bu_body(bu_pose(-20, 1, 1))) == []
+}
+
+test "limits clamp: trunk 60 forward and 25 back, shrug and breath 0 to 1" {
+  expect bu_pose(200, 0, 0).flex == 60
+  expect bu_pose(-90, 0, 0).flex == -25
+  expect bu_pose(0, 3, 0).shrug == 1
+  expect bu_pose(0, -1, 0).shrug == 0
+  expect bu_pose(0, 0, 3).breath == 1
+}
+
+test "a missing rib is caught with its sentence" {
+  expect bu_t_has(bu_t_missing_rib(), "The rib_4_l part is missing")
+}
+
+test "a rib pushed out of the chest is caught" {
+  expect bu_t_has(bu_t_far_rib(), "The rib_8_r part sticks out of the skin")
+}
+
+test "a trunk bent past its range is caught" {
+  expect bu_t_has(bu_t_bad_bend(), "The trunk is bent past its real range")
+}
+
+test "a shrug lifts the collarbone by 40 mm and leaves the spine where it was" {
+  expect bu_t_shrug_lifts()
+}
+
+test "a deep breath widens the rib cage and the chest skin" {
+  expect bu_t_breath_widens()
+}
+
+test "the six-pack is six separate blocks, three rows by two columns, with a gap between them" {
+  expect bu_t_six() == 6
+  expect bu_t_gaps()
+}
+
+test "the front muscle region and the back muscle region are complete" {
+  expect bu_t_region("front") >= 18
+  expect bu_t_region("back") >= 10
+}
+
+test "the skin has a groove down the middle of the abs" {
+  expect bu_t_relief()
+}
+
+test "the joint table has the lumbar ranges" {
+  expect bu_joints()[0].name == "lumbar"
+  expect bu_joints()[0].high == 60
+  expect bu_joints()[1].high == 25
+  expect bu_joints().length() == 4
+}
+
+test "the cut view draws fewer faces than the whole view" {
+  expect bu_t_cut_shorter()
+}
+
+test "the mesh stays small enough to draw: under 40000 faces" {
+  expect bu_t_faces(bu_t_stand()) < 40000
+}
+
+test "the sheet has all six view names, labels and the facts table" {
+  expect bu_t_sheet_has()
+}
+
+// ---- The sheet ----------------------------------------------------------
+fn bu_views() -> BuView[] {
+  return [
+    {name: "front, skin", yaw: 0, pitch: 3, scale: 0.95, cx: 0, cy: 205, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000,
+      labels: ["skin_torso"], which: 0},
+    {name: "front, muscle and bone", yaw: 0, pitch: 3, scale: 0.95, cx: 0, cy: 205, width: 520, height: 520, layers: ["muscle", "bone"], group: "all", cut: -1000,
+      labels: ["pectoralis_2_r", "abs_1_r", "abs_2_r", "abs_3_l", "oblique_r", "serratus_2_r", "deltoid_l", "manubrium"], which: 0},
+    {name: "three quarter view from the front, skin", yaw: 35, pitch: 6, scale: 0.95, cx: 0, cy: 205, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000,
+      labels: ["skin_torso"], which: 0},
+    {name: "back, skin", yaw: 180, pitch: 3, scale: 0.95, cx: 0, cy: 205, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000,
+      labels: ["skin_torso"], which: 0},
+    {name: "back, muscle and bone", yaw: 180, pitch: 3, scale: 0.95, cx: 0, cy: 205, width: 520, height: 520, layers: ["muscle", "bone"], group: "all", cut: -1000,
+      labels: ["trapezius_r", "trapezius_low_r", "infraspinatus_r", "latissimus_r", "erector_r", "scapula_l", "t7"], which: 0},
+    {name: "side, cutaway", yaw: 90, pitch: 0, scale: 0.95, cx: 56, cy: 205, width: 520, height: 520, layers: ["skin", "muscle", "bone"], group: "all", cut: 0,
+      labels: ["abs_2_r", "pectoralis_2_r", "rib_6_r", "t7", "erector_r", "latissimus_r"], which: 0}
+  ]
+}
+
+fn bu_bodies() -> BuBody[] {
+  return [bu_body(bu_pose(0, 0, 0)), bu_body(bu_pose(45, 0, 0)), bu_body(bu_pose(0, 1, 1))]
+}
+
+fn bu_sheet() -> Text {
+  let bodies = bu_bodies()
+  var figs = ""
+  for v in bu_views() { figs = figs + f"<figure>{bu_svg(bodies[v.which], v)}</figure>" }
+  var facts = ""
+  for f in bu_facts(bodies[0]).concat(bu_flexed_facts(bodies[0], bu_body(bu_pose(60, 0, 0)))).concat(bu_breath_facts(bodies[0], bodies[2])) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bu_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bu_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  var joints = ""
+  for j in bu_joints() { joints = joints + f"<tr><td>{j.name}</td><td>{j.motion}</td><td>{j.low} to {j.high}</td><td>{j.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika torso</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(3,520px);gap:10px}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika torso v3: smooth skin, natural muscle shapes</h1><p>A schematic upper body in millimetres, built from one table of measurements and checked by Kosika. Skin, muscle and bone are separate layers. Muscle shapes are simplified, vertebrae have no side processes, the neck, head and pelvis are not here yet. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>Joint limits</h2><table><tr><th>joint</th><th>motion</th><th>range</th><th>source</th></tr>{joints}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}

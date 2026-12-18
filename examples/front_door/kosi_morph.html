@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kosi becomes any shape</title>
+<style>
+html,body{margin:0;height:100%;background:#050505;color:#eee;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#label{position:fixed;left:0;right:0;bottom:7%;text-align:center;letter-spacing:.35em;text-transform:uppercase;font-size:13px;color:#f0b24a;text-shadow:0 0 12px #f0b24a66}
+#sub{position:fixed;left:0;right:0;bottom:3.5%;text-align:center;font-size:11px;color:#8a8a8a;letter-spacing:.08em}
+#ask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,78vw);padding:12px 18px;border-radius:26px;border:1px solid #ffffff44;background:#0008;color:#fff;font:15px system-ui;text-align:center;outline:none;backdrop-filter:blur(6px)}
+</style></head><body>
+<canvas id="c"></canvas>
+<input id="ask" placeholder="ask Kosi, or type a shape: heart, crystal, shell...">
+<div id="label"></div><div id="sub"></div>
+<script src="kosi_morph_data.js"></script>
+<script>
+// Kosika computed every vertex and normal (kosi_morph.kos). This page only
+// projects, lights and animates them: dust, swirl, expansion, contraction.
+const M = window.KOSI_MORPH, NU = M.nu, NV = M.nv, N = NU*NV;
+const S = {}; M.shapes.forEach(s => S[s.name] = s);
+const ACCENT = {orb:[240,178,74],planet:[240,178,74],knot:[120,220,255],helix:[120,230,150],lotus:[255,150,190],shell:[240,178,74],crystal:[170,210,255],heart:[255,90,110]};
+const SEQ = ["orb","planet","knot","helix","lotus","shell","crystal","heart","twin:heart+crystal","twin:planet+helix","orb"];
+const HOLD = 1.7, MOVE = 4.0, STEP = HOLD + MOVE;
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){ DPR = Math.min(2, window.devicePixelRatio||1); W = cv.width = innerWidth*DPR; H = cv.height = innerHeight*DPR; }
+let lastT = 0;
+addEventListener('resize', ()=>{ resize(); if (typeof frame==='function') frame(lastT); }); resize();
+const ease = x => x<0?0:x>1?1:x*x*(3-2*x);
+const clamp01 = x => x<0?0:x>1?1:x;
+
+// quads per shape, from the grid flags Kosika returned
+const QUADS = {};
+M.shapes.forEach(s => {
+  const q = [], rows = NV / s.seg;
+  for (let i=0;i<NU;i++){ const i1 = s.uw ? (i+1)%NU : i+1; if (i1>=NU) continue;
+    for (let j=0;j<NV;j++){ const s0 = Math.floor(j/rows)*rows; let j1 = j+1;
+      if (j1 >= s0+rows){ if (s.vw) j1 = s0; else continue; }
+      q.push([i*NV+j, i1*NV+j, i1*NV+j1, i*NV+j1]); } }
+  QUADS[s.name] = q;
+});
+
+// the target of point k at a step: a shape, or two shapes side by side
+function parse(step){ if (step.startsWith("twin:")){ const [a,b] = step.slice(5).split("+"); return {twin:true,a,b}; } return {twin:false,a:step}; }
+const P = new Float32Array(N*3), NR = new Float32Array(N*3), solidMix = {v:0};
+function target(st, k, out, nout){
+  if (!st.twin){ const s = S[st.a]; for (let c=0;c<3;c++){ out[c]=s.pos[k][c]; nout[c]=s.nrm[k][c]; } return; }
+  const left = (k % 2) === 0, s = S[left?st.a:st.b], sk = k;
+  out[0] = 0.66*s.pos[sk][0] + (left?-0.95:0.95); out[1] = 0.66*s.pos[sk][1]; out[2] = 0.66*s.pos[sk][2];
+  nout[0]=s.nrm[sk][0]; nout[1]=s.nrm[sk][1]; nout[2]=s.nrm[sk][2];
+}
+const ta = [0,0,0], tb = [0,0,0], na = [0,0,0], nb = [0,0,0];
+let curStepIdx = -1, A = null, B = null, accent = [240,178,74], prevAccent = [240,178,74];
+
+function frame(t){
+  lastT = t;
+  const total = SEQ.length-1;
+  const loopT = t % (total*STEP);
+  const si = Math.floor(loopT/STEP), lt = loopT - si*STEP;
+  const stA = parse(SEQ[si]), stB = parse(SEQ[si+1]);
+  const m = clamp01((lt-HOLD)/MOVE);            // move progress 0..1
+  const aa = ACCENT[stA.a], bb = ACCENT[stB.a];
+  const mc = ease(m);
+  accent = [0,1,2].map(c => aa[c]+(bb[c]-aa[c])*mc);
+  // breathing: the whole body swells and shrinks while it holds
+  const holdBreath = 1 + 0.035*Math.sin(t*2.2);
+  // expansion and contraction during the move: out, then in
+  const pulse = 1 + 0.32*Math.sin(Math.PI*clamp01((m-0.12)/0.5)) - 0.18*Math.sin(Math.PI*clamp01((m-0.62)/0.35));
+  const cam = {yaw: t*0.32, pitch: 0.28 + 0.06*Math.sin(t*0.4)};
+  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
+  const FOV = Math.min(W,H)*1.15*(1+0.08*Math.sin(Math.PI*m)), CZ = 4.2;
+  cx.fillStyle = '#050505'; cx.fillRect(0,0,W,H);
+  // amber halo behind the body
+  const g = cx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.min(W,H)*0.55);
+  const halo = 0.10 + 0.14*Math.sin(Math.PI*m);
+  g.addColorStop(0,`rgba(${accent[0]|0},${accent[1]|0},${accent[2]|0},${halo})`); g.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle = g; cx.fillRect(0,0,W,H);
+
+  const sA = S[stA.a], sB = S[stB.a];
+  const Pr = new Float32Array(N*4);   // screen x,y,depth,speed
+  const pos = P, nrm = NR;
+  for (let k=0;k<N;k++){
+    target(stA,k,ta,na); target(stB,k,tb,nb);
+    const d = M.dust[k], dl = M.delay[k];
+    // per-point timing: each grain leaves late or early
+    const mk = clamp01((m - 0.0 - dl*0.18)/0.82);
+    const out = ease(clamp01(mk/0.34));            // 0..1 leave A, go to dust
+    const back = ease(clamp01((mk-0.55)/0.45));    // 0..1 leave dust, land on B
+    let x,y,z;
+    // dust position drifts and swirls around the vertical axis
+    const sw = (0.9 + dl)*Math.PI*1.6*Math.sin(Math.PI*mk) + t*0.5*Math.sin(Math.PI*mk);
+    const dxr = d[0]*Math.cos(sw)-d[2]*Math.sin(sw), dzr = d[0]*Math.sin(sw)+d[2]*Math.cos(sw);
+    const dyr = d[1] + 0.25*Math.sin(t*1.7 + k*0.37)*Math.sin(Math.PI*mk);
+    const ex = Math.max(0.4, pulse);
+    const dx = dxr*ex, dy = dyr*ex, dz = dzr*ex;
+    // A to dust
+    const ax = ta[0]*(1+0.02*Math.sin(t*2+k)), ay = ta[1], az = ta[2];
+    let px = ax+(dx-ax)*out, py = ay+(dy-ay)*out, pz = az+(dz-az)*out;
+    px = px+(tb[0]-px)*back; py = py+(tb[1]-py)*back; pz = pz+(tb[2]-pz)*back;
+    if (m<=0 || m>=1){ const s0 = m<=0?ta:tb; px=s0[0]; py=s0[1]; pz=s0[2]; }
+    px*=holdBreath; py*=holdBreath; pz*=holdBreath;
+    pos[k*3]=px; pos[k*3+1]=py; pos[k*3+2]=pz;
+    // project
+    const x1 = px*cy - pz*sy, z1 = px*sy + pz*cy;
+    const y2 = py*cp - z1*sp, z2 = py*sp + z1*cp;
+    const dep = z2 + CZ, f = FOV/dep;
+    Pr[k*4] = W/2 + x1*f; Pr[k*4+1] = H/2 - y2*f; Pr[k*4+2] = dep; Pr[k*4+3] = Math.sin(Math.PI*mk);
+  }
+  // solid: visible when resting on a single shape, cross-fades near the ends of the move
+  const solidA = (stA.twin ? 0 : 1) * (1 - ease(clamp01(m/0.12)));
+  const solidB = (stB.twin ? 0 : 1) * ease(clamp01((m-0.88)/0.12));
+  const drawSolid = (name, alpha, atB) => {
+    if (alpha < 0.02) return;
+    const Q = QUADS[name], s = S[name], L = [-0.45,0.7,-0.55];
+    const list = [];
+    for (let q=0;q<Q.length;q++){ const v = Q[q];
+      const dd = (Pr[v[0]*4+2]+Pr[v[1]*4+2]+Pr[v[2]*4+2]+Pr[v[3]*4+2]);
+      list.push([dd,q]); }
+    list.sort((a,b)=>b[0]-a[0]);
+    for (const [,q] of list){ const v = Q[q];
+      let nx=0,ny=0,nz=0; for (const vi of v){ const n = s.nrm[vi]; nx+=n[0]; ny+=n[1]; nz+=n[2]; }
+      // rotate the normal with the camera
+      const n1x = nx*cy - nz*sy, n1z = nx*sy + nz*cy, n2y = ny*cp - n1z*sp, n2z = ny*sp + n1z*cp;
+      let l = Math.hypot(n1x,n2y,n2z)||1; let ux=n1x/l, uy=n2y/l, uz=n2z/l;
+      if (uz > 0){ ux=-ux; uy=-uy; uz=-uz; }                       // face the viewer
+      const lam = Math.max(0, ux*L[0]+uy*L[1]+uz*L[2]);
+      const rim = Math.pow(1+uz, 2.2);                              // 0 facing, 1 edge
+      const sh = 0.16 + 0.78*lam;
+      const a = accent;
+      const r = Math.min(255, 235*sh + a[0]*0.30*rim + 12), gg = Math.min(255, 235*sh + a[1]*0.30*rim + 10), b = Math.min(255, 235*sh + a[2]*0.30*rim + 8);
+      cx.fillStyle = cx.strokeStyle = `rgba(${r|0},${gg|0},${b|0},${alpha})`;
+      cx.lineWidth = 0.6*DPR;
+      cx.beginPath(); cx.moveTo(Pr[v[0]*4],Pr[v[0]*4+1]);
+      for (let c=1;c<4;c++) cx.lineTo(Pr[v[c]*4],Pr[v[c]*4+1]);
+      cx.closePath(); cx.fill(); cx.stroke();
+    }
+  };
+  // solid bodies use their own grid positions, not the dust positions
+  const restProject = (name) => {
+    const s = S[name], Qp = new Float32Array(N*4);
+    for (let k=0;k<N;k++){ const p = s.pos[k];
+      const px=p[0]*holdBreath, py=p[1]*holdBreath, pz=p[2]*holdBreath;
+      const x1 = px*cy - pz*sy, z1 = px*sy + pz*cy, y2 = py*cp - z1*sp, z2 = py*sp + z1*cp, dep = z2+CZ, f = FOV/dep;
+      Qp[k*4]=W/2+x1*f; Qp[k*4+1]=H/2-y2*f; Qp[k*4+2]=dep; }
+    return Qp; };
+  const swap = (Qp)=>{ const keep = Pr.slice(); Pr.set(Qp); return keep; };
+  if (solidA > 0.02){ const keep = swap(restProject(stA.a)); drawSolid(stA.a, solidA, false); Pr.set(keep); }
+  if (solidB > 0.02){ const keep = swap(restProject(stB.a)); drawSolid(stB.a, solidB, true); Pr.set(keep); }
+  // dust grains, additive
+  cx.globalCompositeOperation = 'lighter';
+  const grainAlpha = 0.18 + 0.82*Math.max(0, 1 - (solidA*0.0 + (m<=0.02||m>=0.98 ? 1:0))*0.0) * (stA.twin||stB.twin ? 1 : Math.sin(Math.PI*m)**0.6 );
+  for (let k=0;k<N;k++){
+    const dep = Pr[k*4+2], f = FOV/dep, sp2 = Pr[k*4+3];
+    const rad = Math.min(3.4*DPR, (0.9 + 2.2*sp2)*DPR*f/(FOV/CZ));
+    const hot = sp2;
+    const r = accent[0]*(1-hot*0.2)+255*hot*0.2, gg = accent[1]*(1-hot*0.2)+255*hot*0.2, b = accent[2]*(1-hot*0.2)+255*hot*0.2;
+    cx.fillStyle = `rgba(${r|0},${gg|0},${b|0},${Math.min(1,grainAlpha*(0.35+0.65*sp2)+ (stA.twin||stB.twin?0.5:0))})`;
+    cx.beginPath(); cx.arc(Pr[k*4],Pr[k*4+1],Math.max(0.6*DPR,rad),0,6.2832); cx.fill();
+  }
+  cx.globalCompositeOperation = 'source-over';
+  // caption
+  const shown = m < 0.5 ? stA : stB;
+  const nm = shown.twin ? shown.a+" + "+shown.b : shown.a;
+  let phase = m<=0 ? "holding" : m<0.2 ? "dissolving into dust" : m<0.5 ? "expanding" : m<0.8 ? "contracting" : "settling";
+  if (m>=1) phase = "holding";
+  document.getElementById('label').textContent = nm;
+  document.getElementById('sub').textContent = phase + "  /  body computed by Kosika, motion and painting are JavaScript";
+}
+let t0 = performance.now(), tOverride = null;
+const q = new URLSearchParams(location.search);
+if (q.has('t')) tOverride = parseFloat(q.get('t'));
+window.renderAt = (t)=>{ frame(t); };
+window.TOTAL = (SEQ.length-1)*STEP;
+function loop(now){ frame(tOverride!==null ? tOverride : (now-t0)/1000); if (tOverride===null && !q.has('rec')) requestAnimationFrame(loop); }
+if (q.has('hideinput')) document.getElementById('ask').style.display='none';
+document.getElementById('ask').addEventListener('keydown', e=>{ if (e.key==='Enter'){ const w=e.target.value.toLowerCase(); const hit = Object.keys(S).find(n=>w.includes(n)); if (hit){ const i = SEQ.indexOf(hit); if (i>=0){ t0 = performance.now() - (i*STEP+HOLD*0.2)*1000; } } e.target.value=''; } });
+if (!q.has('rec')) requestAnimationFrame(loop);
+</script></body></html>
+<script>
+// recording mode: ?rec=1&fps=20 posts every frame to a local saver (used only to make the clip)
+if (q.has('rec')){ const fps = parseFloat(q.get('fps')||'20'), from = parseFloat(q.get('from')||'0'), to = parseFloat(q.get('to')||String(window.TOTAL));
+  (async()=>{ let n=0; for (let t=from; t<to; t+=1/fps){ frame(t); await fetch('http://127.0.0.1:8799/'+String(n++).padStart(5,'0'),{method:'POST',body:cv.toDataURL('image/png')}); }
+    document.title='DONE '+n; })(); }
+</script>

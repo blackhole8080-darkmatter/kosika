@@ -18,6 +18,8 @@ DESIGNS = os.path.join(HERE, "front_designs.kos")
 CODE = os.path.join(HERE, "front_code.kos")
 CAPS = os.path.join(HERE, "front_caps.kos")
 PERFORMER = os.path.join(HERE, "front_performer.kos")
+DANCE = os.path.join(HERE, "front_dance.kos")
+ANATOMY = os.path.join(HERE, "front_anatomy.kos")
 # Research lives in the sibling kosika-agents repo (agents/research_mode/main.kos).
 # Override with KOSIKA_AGENTS if it sits somewhere else.
 AGENTS = os.environ.get("KOSIKA_AGENTS", os.path.join(os.path.dirname(ROOT), "kosika-agents"))
@@ -111,6 +113,20 @@ class Handler(BaseHTTPRequestHandler):
                     t0 = time.time()
                     ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
                     steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
+                elif tool == "Performer":
+                    low = text.lower()
+                    if any(w in low for w in ("character", "human", "figure", "person", " man", "woman")):
+                        t0 = time.time()
+                        mod, wf = (ANATOMY, "kosi_anatomy") if any(m in low for m in ("stretch", "yoga", "vinyasa", "asana", "walk", "raise", "reach", "hand", "wave")) else (PERFORMER, "performer")
+                        ans["perform"] = kosika(wf, {"ask": {"text": text}}, mod, timeout=300)
+                        pf = ans["perform"]
+                        if "error" not in pf:
+                            who = "front_anatomy.kos assembled the 32-bone body (anatomy3d) and rendered " if mod == ANATOMY else "front_performer.kos choreographed and rendered "
+                            steps.append({"label": who + str(len(pf.get("frames", []))) + " frames (motion3d + designs_3d, no model)", "ms": int((time.time() - t0) * 1000), "graph": "Performer"})
+                    else:
+                        t0 = time.time()
+                        ans["dance"] = kosika("kosi_dance", {"d": {"text": text}}, DANCE)
+                        steps.append({"label": "front_dance.kos choreographed the cell's own dance: shape order, " + str(ans["dance"].get("beats", "?")) + " beats, golden-ratio fire wave, spin profile", "ms": int((time.time() - t0) * 1000), "graph": "Performer"})
                 elif tool == "Capabilities":
                     t0 = time.time()
                     ans["caps"] = kosika("front_caps", {"c": {"text": text}}, CAPS)
@@ -123,6 +139,8 @@ class Handler(BaseHTTPRequestHandler):
                         steps.append({"label": "research_mode read " + str(r.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(r.get("mode", "?")) + ")", "ms": int((time.time() - t0) * 1000), "graph": "Research"})
             ans["steps"] = steps
             self.send(json.dumps(ans))
+        elif u.path == "/dance":
+            self.send(json.dumps(kosika("kosi_dance", {"d": {"text": q.get("q", ["dance"])[0]}}, DANCE)))
         elif u.path == "/perform":
             self.send(json.dumps(kosika("performer", {"ask": {"text": q.get("q", ["dance"])[0]}}, PERFORMER, timeout=180)))
         elif u.path == "/kosika.wasm":

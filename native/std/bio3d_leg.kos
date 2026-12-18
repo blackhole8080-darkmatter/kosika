@@ -1,0 +1,781 @@
+// Kosika Bio 3D leg: a real human right leg and foot, in 3D, measured (std/bio3d_leg.kos)
+//
+// The same recipe as the eye and the arm: one table of real measurements (each
+// with a word on where it comes from), meshes built from the table, facts
+// measured on the built meshes, a checker that says in plain sentences what is
+// wrong, and a labelled sheet. Skin, muscle and bone are separate layers, and
+// the leg can be posed inside real joint limits (hip, knee, ankle, toe curl).
+//
+// A schematic model, not a scan: muscles are simplified spindles, the pelvis is
+// one half bone blade, and most foot and toe sizes are rounded typical values
+// (the table says which). Every name starts with bl_ or Bl because all Kosika
+// modules share one namespace. Units are millimetres. The right leg stands
+// along -y with the toes toward +z, the outer side is +x, the hip joint is the
+// origin. Builds on std/designs_3d.kos.
+
+import "std/designs_3d.kos"
+
+export [BlSpec, BlJoint, BlPose, BlPart, BlLeg, BlFact, BlView, bl_table, bl_joints, bl_pose, bl_leg, bl_facts, bl_bent_facts, bl_problems, bl_svg, bl_sheet, bl_part_names, bl_clamp, bl_span]
+
+record BlPart { name: Text group: Text layer: Text mesh: D3Mesh label: Text }
+record BlFact { what: Text expected: Number measured: Number tolerance: Number }
+record BlBox { x0: Number x1: Number y0: Number y1: Number z0: Number z1: Number }
+record BlFr { x: Number y: Number z: Number c: Number s: Number }
+record BlPoly { depth: Number svg: Text }
+record BlView { name: Text yaw: Number pitch: Number scale: Number cx: Number cy: Number width: Number height: Number layers: Text[] group: Text cut: Number labels: Text[] which: Number }
+record BlSpec { name: Text value: Number unit: Text source: Text }
+record BlJoint { name: Text motion: Text low: Number high: Number source: Text }
+record BlPose { hip: Number knee: Number ankle: Number curl: Number }
+record BlLeg { pose: BlPose parts: BlPart[] }
+
+fn bl_v(t: BlSpec[], name: Text) -> Number {
+  for r in t { if r.name == name { return r.value } }
+  return 0
+}
+
+fn bl_clamp(v: Number, lo: Number, hi: Number) -> Number {
+  if v < lo { return lo }
+  if v > hi { return hi }
+  return v
+}
+
+// ---- Tubes: the one shape everything is built from ----------------------
+fn bl_cos() -> Number[] { return [1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5, 0, 0.5, 0.866025] }
+fn bl_sin() -> Number[] { return [0, 0.5, 0.866025, 1, 0.866025, 0.5, 0, -0.5, -0.866025, -1, -0.866025, -0.5] }
+
+// A tube along direction d from p. At each station t (0..1 of len) the cross
+// section is an ellipse with half-widths rx (sideways, x) and rz (front to back).
+fn bl_tube(p: D3Point, d0: D3Point, len: Number, ts: Number[], rxs: Number[], rzs: Number[]) -> D3Mesh {
+  let m = (d0.x * d0.x + d0.y * d0.y + d0.z * d0.z).sqrt()
+  let d: D3Point = {x: d0.x / m, y: d0.y / m, z: d0.z / m}
+  let n = (1 - d.x * d.x).sqrt()
+  let u: D3Point = {x: n, y: -d.x * d.y / n, z: -d.x * d.z / n}
+  let w: D3Point = {x: d.y * u.z - d.z * u.y, y: d.z * u.x - d.x * u.z, z: d.x * u.y - d.y * u.x}
+  let ns = ts.length()
+  let cs = bl_cos()
+  let sn = bl_sin()
+  var vs: D3Point[] = []
+  for k in 0 until ns {
+    let bx = p.x + d.x * len * ts[k]
+    let by = p.y + d.y * len * ts[k]
+    let bz = p.z + d.z * len * ts[k]
+    let rx = rxs[k]
+    let rz = rzs[k]
+    vs = vs.concat(for j in 0 until 12 {
+      let a = rx * cs[j]
+      let b = rz * sn[j]
+      {x: bx + u.x * a + w.x * b, y: by + u.y * a + w.y * b, z: bz + u.z * a + w.z * b}
+    })
+  }
+  let top = ns * 12
+  vs = vs.append({x: p.x, y: p.y, z: p.z}).append({x: p.x + d.x * len, y: p.y + d.y * len, z: p.z + d.z * len})
+  var fs: D3Face[] = []
+  for k in 0 until ns - 1 {
+    let o = k * 12
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + j, c: o + 12 + (j + 1) % 12, hue: 0} })
+    fs = fs.concat(for j in 0 until 12 { {a: o + j, b: o + 12 + (j + 1) % 12, c: o + (j + 1) % 12, hue: 0} })
+  }
+  let last = (ns - 1) * 12
+  fs = fs.concat(for j in 0 until 12 { {a: top, b: (j + 1) % 12, c: j, hue: 0} })
+  fs = fs.concat(for j in 0 until 12 { {a: top + 1, b: last + j, c: last + (j + 1) % 12, hue: 0} })
+  return {vertices: vs, faces: fs}
+}
+
+fn bl_end(p: D3Point, d: D3Point, len: Number) -> D3Point {
+  let m = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+  return {x: p.x + d.x / m * len, y: p.y + d.y / m * len, z: p.z + d.z / m * len}
+}
+
+// A long bone: a shaft with wider ends.
+fn bl_bone(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number, e0: Number, e1: Number) -> D3Mesh {
+  return bl_tube(p, d, len, [0, 0.07, 0.2, 0.5, 0.8, 0.93, 1],
+    [rx * e0 * 0.55, rx * e0, rx * 0.85, rx * 0.75, rx * 0.85, rx * e1, rx * e1 * 0.55],
+    [rz * e0 * 0.55, rz * e0, rz * 0.85, rz * 0.75, rz * 0.85, rz * e1, rz * e1 * 0.55])
+}
+
+// A muscle belly: thick in the middle, tapering to a tendon at both ends.
+fn bl_spin(p: D3Point, d: D3Point, len: Number, rx: Number, rz: Number) -> D3Mesh {
+  return bl_tube(p, d, len, [0, 0.15, 0.4, 0.65, 0.85, 1],
+    [rx * 0.12, rx * 0.75, rx, rx * 0.9, rx * 0.5, rx * 0.12],
+    [rz * 0.12, rz * 0.75, rz, rz * 0.9, rz * 0.5, rz * 0.12])
+}
+
+// A round tapered segment (finger skin).
+fn bl_seg(p: D3Point, d: D3Point, len: Number, r0: Number, r1: Number) -> D3Mesh {
+  let rm = (r0 + r1) / 2
+  return bl_tube(p, d, len, [0, 0.5, 1], [r0, rm, r1 * 0.8], [r0, rm, r1 * 0.8])
+}
+
+// An ellipsoid with half-height hy, centred at c.
+fn bl_ball(c: D3Point, rx: Number, hy: Number, rz: Number) -> D3Mesh {
+  return bl_tube({x: c.x, y: c.y + hy, z: c.z}, {x: 0, y: -1, z: 0}, hy * 2,
+    [0, 0.067, 0.25, 0.5, 0.75, 0.933, 1],
+    [rx * 0.02, rx * 0.5, rx * 0.866, rx, rx * 0.866, rx * 0.5, rx * 0.02],
+    [rz * 0.02, rz * 0.5, rz * 0.866, rz, rz * 0.866, rz * 0.5, rz * 0.02])
+}
+
+fn bl_join(a: D3Mesh, b: D3Mesh) -> D3Mesh {
+  let off = a.vertices.length()
+  return {vertices: a.vertices.concat(b.vertices), faces: a.faces.concat(for f in b.faces { {a: f.a + off, b: f.b + off, c: f.c + off, hue: 0} })}
+}
+
+fn bl_fr(p: D3Point, deg: Number) -> BlFr { return {x: p.x, y: p.y, z: p.z, c: deg.cos(), s: deg.sin()} }
+// A point given in a joint's own frame (bent forward by deg about the x axis).
+fn bl_pt(f: BlFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: f.x + lx, y: f.y + ly * f.c + lz * f.s, z: f.z + lz * f.c - ly * f.s}
+}
+fn bl_dr(f: BlFr, lx: Number, ly: Number, lz: Number) -> D3Point {
+  return {x: lx, y: ly * f.c + lz * f.s, z: lz * f.c - ly * f.s}
+}
+
+fn bl_part(name: Text, group: Text, layer: Text, mesh: D3Mesh, label: Text) -> BlPart {
+  return {name: name, group: group, layer: layer, mesh: mesh, label: label}
+}
+
+// ---- Measuring the built meshes ----------------------------------------
+// The spread of a mesh along one axis (0 = x, 1 = y, 2 = z), in mm.
+fn bl_span(m: D3Mesh, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for v in m.vertices {
+    let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+    if c < lo { lo = c }
+    if c > hi { hi = c }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bl_box(m: D3Mesh) -> BlBox {
+  var b: BlBox = {x0: 100000, x1: -100000, y0: 100000, y1: -100000, z0: 100000, z1: -100000}
+  for v in m.vertices {
+    if v.x < b.x0 { b = {..b, x0: v.x} }
+    if v.x > b.x1 { b = {..b, x1: v.x} }
+    if v.z < b.z0 { b = {..b, z0: v.z} }
+    if v.z > b.z1 { b = {..b, z1: v.z} }
+  }
+  return b
+}
+
+fn bl_find(arm: BlLeg, name: Text) -> D3Mesh {
+  for p in arm.parts { if p.name == name { return p.mesh } }
+  return {vertices: [], faces: []}
+}
+
+// The spread along one axis of every part in a group and layer.
+fn bl_group_span(arm: BlLeg, group: Text, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.group == group and p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bl_round(x: Number) -> Number {
+  let r = x * 100 + 0.5
+  return (r - r % 1) / 100
+}
+
+// The spread along one axis of every part of one layer, whatever its group.
+fn bl_layer_span(arm: BlLeg, layer: Text, axis: Number) -> Number {
+  var lo = 100000
+  var hi = -100000
+  for p in arm.parts {
+    if p.layer == layer {
+      for v in p.mesh.vertices {
+        let c = if axis == 0 { v.x } else { if axis == 1 { v.y } else { v.z } }
+        if c < lo { lo = c }
+        if c > hi { hi = c }
+      }
+    }
+  }
+  if hi < lo { return 0 }
+  return hi - lo
+}
+
+fn bl_fact(what: Text, expected: Number, measured: Number, tolerance: Number) -> BlFact {
+  return {what: what, expected: expected, measured: bl_round(measured), tolerance: tolerance}
+}
+
+fn bl_fact_problems(facts: BlFact[]) -> Text[] {
+  var out: Text[] = []
+  for f in facts {
+    let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+    if off > f.tolerance {
+      out = out.append(f"{f.what} should be about {f.expected} mm but measures {f.measured} mm")
+    }
+  }
+  return out
+}
+
+fn bl_inside(inner: D3Mesh, outer: D3Mesh, both: Bool) -> Bool {
+  let a = bl_box(inner)
+  let b = bl_box(outer)
+  if a.x0 < b.x0 - 2 or a.x1 > b.x1 + 2 { return false }
+  if both and (a.z0 < b.z0 - 2 or a.z1 > b.z1 + 2) { return false }
+  return true
+}
+
+
+// ---- Pictures -----------------------------------------------------------
+fn bl_rgb(layer: Text) -> Number[] {
+  if layer == "skin" { return [236, 190, 160] }
+  if layer == "muscle" { return [184, 62, 56] }
+  return [238, 230, 210]
+}
+
+fn bl_shown(p: BlPart, v: BlView) -> Bool {
+  var ok = false
+  for l in v.layers { if l == p.layer { ok = true } }
+  if ok == false { return false }
+  if v.group != "all" and p.group != v.group { return false }
+  return true
+}
+
+// Every face of a part as a ready-made svg polygon with its depth. The maths is
+// inline on purpose: no function call per vertex or per face.
+fn bl_polys(p: BlPart, v: BlView, k: Number[]) -> BlPoly[] {
+  let cy = k[0]
+  let sy = k[1]
+  let cp = k[2]
+  let sp = k[3]
+  let s = v.scale
+  let ox = v.width / 2
+  let oy = v.height / 2 + 14
+  let col = bl_rgb(p.layer)
+  let cuttable = p.layer != "bone"
+  let m = p.mesh
+  let pts: D3Point[] = for q in m.vertices {
+    let z1 = -q.x * sy + q.z * cy
+    {x: ox + (q.x * cy + q.z * sy - v.cx) * s, y: oy - (q.y * cp - z1 * sp - v.cy) * s, z: q.y * sp + z1 * cp}
+  }
+  return for f in m.faces {
+    let a = pts[f.a]
+    let b = pts[f.b]
+    let c = pts[f.c]
+    let wx = (m.vertices[f.a].x + m.vertices[f.b].x + m.vertices[f.c].x) / 3
+    let ux = b.x - a.x
+    let uy = a.y - b.y
+    let uz = b.z - a.z
+    let vx = c.x - a.x
+    let vy = a.y - c.y
+    let vz = c.z - a.z
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    let ax = if nx < 0 { -nx } else { nx }
+    let ay = if ny < 0 { -ny } else { ny }
+    let az = if nz < 0 { -nz } else { nz }
+    let g = 0.75 * (ax + ay + az) + 0.0001
+    let size = 0.5 * (g + (nx * nx + ny * ny + nz * nz) / g)
+    let dot = (nx * -0.35 + ny * 0.55 + nz * 0.76) / size
+    let lit = if dot < 0 { -dot } else { dot }
+    let sh = 0.38 + 0.62 * (if lit > 1 { 1 } else { lit })
+    let r = col[0] * sh
+    let gg = col[1] * sh
+    let bb = col[2] * sh
+    let hide = cuttable and wx < v.cut
+    let fill = f"rgb({r - r % 1},{gg - gg % 1},{bb - bb % 1})"
+    let svg = if hide { "" } else { f"<polygon points=\"{a.x - a.x % 0.1},{a.y - a.y % 0.1} {b.x - b.x % 0.1},{b.y - b.y % 0.1} {c.x - c.x % 0.1},{c.y - c.y % 0.1}\" fill=\"{fill}\" stroke=\"{fill}\" stroke-width=\".5\"/>" }
+    {depth: (a.z + b.z + c.z) / 3, svg: svg}
+  }
+}
+
+record BlLab { text: Text ax: Number ay: Number }
+
+fn bl_anchor(arm: BlLeg, name: Text, v: BlView, k: Number[]) -> BlLab {
+  var sx = 0
+  var sy = 0
+  var n = 0
+  var text = name
+  for p in arm.parts {
+    if p.name == name {
+      text = p.label
+      for q in p.mesh.vertices {
+        let z1 = -q.x * k[1] + q.z * k[0]
+        sx = sx + v.width / 2 + (q.x * k[0] + q.z * k[1] - v.cx) * v.scale
+        sy = sy + v.height / 2 + 14 - (q.y * k[2] - z1 * k[3] - v.cy) * v.scale
+        n = n + 1
+      }
+    }
+  }
+  if n == 0 { return {text: text, ax: v.width / 2, ay: v.height / 2} }
+  return {text: text, ax: sx / n, ay: sy / n}
+}
+
+fn bl_labels(arm: BlLeg, v: BlView, k: Number[]) -> Text {
+  var left: BlLab[] = []
+  var right: BlLab[] = []
+  for nm in v.labels {
+    let l = bl_anchor(arm, nm, v, k)
+    if l.ax < v.width / 2 { left = left.append(l) } else { right = right.append(l) }
+  }
+  var o = ""
+  var prev = 0
+  for l in left.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"128\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"6\" y=\"{ly + 4 - (ly + 4) % 0.1}\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  prev = 0
+  for l in right.sort_by("ay") {
+    let ly = if l.ay < prev + 16 { prev + 16 } else { l.ay }
+    prev = ly
+    let rx = v.width - 128
+    o = o + f"<line x1=\"{l.ax - l.ax % 0.1}\" y1=\"{l.ay - l.ay % 0.1}\" x2=\"{rx}\" y2=\"{ly - ly % 0.1}\" stroke=\"#3a4156\" stroke-width=\".8\"/><circle cx=\"{l.ax - l.ax % 0.1}\" cy=\"{l.ay - l.ay % 0.1}\" r=\"2.4\" fill=\"#1b2236\"/><text x=\"{v.width - 6}\" y=\"{ly + 4 - (ly + 4) % 0.1}\" text-anchor=\"end\" font-size=\"11.5\" fill=\"#1b2236\">{l.text}</text>"
+  }
+  return o
+}
+
+// One view of an arm as an svg: shaded faces, then leader lines and labels.
+fn bl_svg(arm: BlLeg, v: BlView) -> Text {
+  let k = [v.yaw.cos(), v.yaw.sin(), v.pitch.cos(), v.pitch.sin()]
+  var polys: BlPoly[] = []
+  for p in arm.parts {
+    if bl_shown(p, v) { polys = polys.concat(bl_polys(p, v, k)) }
+  }
+  var body = ""
+  for q in polys.sort_by("depth") { body = body + q.svg }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{v.width}\" height=\"{v.height + 28}\" viewBox=\"0 0 {v.width} {v.height + 28}\" font-family=\"Helvetica,Arial,sans-serif\"><rect width=\"{v.width}\" height=\"{v.height + 28}\" fill=\"#fbf8f2\"/><text x=\"{v.width / 2}\" y=\"20\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2236\">{v.name}</text>{body}{bl_labels(arm, v, k)}</svg>"
+}
+
+fn bl_ok(f: BlFact) -> Text {
+  let off = if f.measured > f.expected { f.measured - f.expected } else { f.expected - f.measured }
+  return if off <= f.tolerance { "ok" } else { "OFF" }
+}
+
+
+// ---- The table: every number the leg is built from ----------------------
+// D&C = Drillis and Contini 1966 segment fractions of height, as drawn in
+// Winter's biomechanics text (a WPI lecture slide shows the fractions).
+// CT = JBJS-B 1997 CT study of 355 adults (femur 463 mm, tibia 369 mm mean,
+// men and women together). "typical" = rounded textbook-style value that was
+// not checked against a table in this build.
+fn bl_table() -> BlSpec[] {
+  return [
+    {name: "height", value: 1756, unit: "mm", source: "ANSUR II men mean"},
+    {name: "thigh", value: 430, unit: "mm", source: "D&C 0.245 of height, hip joint to knee"},
+    {name: "shank", value: 400, unit: "mm", source: "typical, knee to ankle joint (D&C gives 432, CT tibia is 369)"},
+    {name: "ankle_height", value: 68, unit: "mm", source: "D&C 0.039 of height, ankle joint above the sole"},
+    {name: "hip_height_dc", value: 931, unit: "mm", source: "D&C 0.530 of height, trochanter height"},
+    {name: "foot_length", value: 267, unit: "mm", source: "D&C 0.152 of height"},
+    {name: "foot_breadth", value: 97, unit: "mm", source: "D&C 0.055 of height"},
+    {name: "femur", value: 463, unit: "mm", source: "CT, JBJS-B 1997 mean"},
+    {name: "tibia", value: 369, unit: "mm", source: "CT, JBJS-B 1997 mean"},
+    {name: "fibula", value: 350, unit: "mm", source: "typical, rounded"},
+    {name: "pelvis", value: 210, unit: "mm", source: "typical, hip bone blade, rounded"},
+    {name: "calcaneus", value: 78, unit: "mm", source: "typical, rounded"},
+    {name: "midfoot", value: 56, unit: "mm", source: "typical, rounded"},
+    {name: "metatarsal_1", value: 62, unit: "mm", source: "typical, rounded"},
+    {name: "metatarsal_2", value: 78, unit: "mm", source: "typical, rounded"},
+    {name: "metatarsal_3", value: 74, unit: "mm", source: "typical, rounded"},
+    {name: "metatarsal_4", value: 70, unit: "mm", source: "typical, rounded"},
+    {name: "metatarsal_5", value: 66, unit: "mm", source: "typical, rounded"},
+    {name: "hallux_prox", value: 30, unit: "mm", source: "typical, rounded"},
+    {name: "hallux_dist", value: 22, unit: "mm", source: "typical, rounded"},
+    {name: "toe2_prox", value: 20, unit: "mm", source: "typical, rounded"},
+    {name: "toe2_mid", value: 12, unit: "mm", source: "typical, rounded"},
+    {name: "toe2_dist", value: 10, unit: "mm", source: "typical, rounded"},
+    {name: "toe3_prox", value: 19, unit: "mm", source: "typical, rounded"},
+    {name: "toe3_mid", value: 11, unit: "mm", source: "typical, rounded"},
+    {name: "toe3_dist", value: 9, unit: "mm", source: "typical, rounded"},
+    {name: "toe4_prox", value: 17, unit: "mm", source: "typical, rounded"},
+    {name: "toe4_mid", value: 10, unit: "mm", source: "typical, rounded"},
+    {name: "toe4_dist", value: 8, unit: "mm", source: "typical, rounded"},
+    {name: "toe5_prox", value: 14, unit: "mm", source: "typical, rounded"},
+    {name: "toe5_mid", value: 8, unit: "mm", source: "typical, rounded"},
+    {name: "toe5_dist", value: 8, unit: "mm", source: "typical, rounded"},
+    {name: "toe_pad", value: 8, unit: "mm", source: "typical, soft tissue past the last bone"},
+    {name: "thigh_width", value: 176, unit: "mm", source: "typical, at the top of the thigh"},
+    {name: "calf_width", value: 120, unit: "mm", source: "typical, widest point"}
+  ]
+}
+
+// Joint ranges, degrees from standing. Hip, knee and ankle are the AAOS values
+// (goniometer.io/range-of-motion); the toe curl is a typical number.
+fn bl_joints() -> BlJoint[] {
+  return [
+    {name: "hip", motion: "flexion", low: 0, high: 120, source: "AAOS"},
+    {name: "hip", motion: "extension", low: 0, high: 30, source: "AAOS"},
+    {name: "knee", motion: "flexion", low: 0, high: 135, source: "AAOS"},
+    {name: "ankle", motion: "dorsiflexion", low: 0, high: 20, source: "AAOS"},
+    {name: "ankle", motion: "plantar flexion", low: 0, high: 50, source: "AAOS"},
+    {name: "toes", motion: "curl under", low: 0, high: 50, source: "typical (first joint)"}
+  ]
+}
+
+// A pose, held inside the real joint limits. hip + lifts the thigh forward, - back;
+// ankle + lifts the toes (dorsiflexion), - points them down.
+fn bl_pose(hip: Number, knee: Number, ankle: Number, curl: Number) -> BlPose {
+  return {hip: bl_clamp(hip, -30, 120), knee: bl_clamp(knee, 0, 135), ankle: bl_clamp(ankle, -50, 20), curl: bl_clamp(curl, 0, 1)}
+}
+
+// One toe: its bones and skin. mt = how many bones (2 for the big toe, 3 for the rest).
+fn bl_toe(name: Text, base: D3Point, dx: Number, curl: Number, th: Number, lp: Number, lm: Number, ld: Number, pad: Number, rs: Number) -> BlPart[] {
+  let f1 = bl_fr(base, th - 50 * curl)
+  let d1 = bl_dr(f1, dx, -0.04, 1)
+  let e1 = bl_end(base, d1, lp)
+  let f2 = bl_fr(e1, th - 90 * curl)
+  let d2 = bl_dr(f2, dx * 0.5, -0.04, 1)
+  let e2 = bl_end(e1, d2, lm)
+  let f3 = bl_fr(e2, th - 120 * curl)
+  let d3 = bl_dr(f3, 0, -0.04, 1)
+  let rb = rs * 0.5
+  if lm == 0 {
+    let skin2 = bl_join(bl_join(bl_seg(base, d1, lp, rs, rs * 0.9), bl_ball(e1, rs * 0.9, rs * 0.9, rs * 0.9)), bl_seg(e1, d2, ld + pad, rs * 0.9, rs * 0.7))
+    return [
+      bl_part(name + "_prox", "foot", "bone", bl_bone(base, d1, lp, rb * 1.1, rb, 1.3, 1.2), name + " proximal phalanx"),
+      bl_part(name + "_dist", "foot", "bone", bl_bone(e1, d2, ld, rb, rb * 0.9, 1.2, 0.9), name + " distal phalanx"),
+      bl_part("skin_" + name, "foot", "skin", skin2, name)
+    ]
+  }
+  let skin = bl_join(bl_join(bl_join(bl_seg(base, d1, lp, rs, rs * 0.9), bl_ball(e1, rs * 0.9, rs * 0.9, rs * 0.9)), bl_seg(e1, d2, lm, rs * 0.9, rs * 0.8)), bl_join(bl_ball(e2, rs * 0.8, rs * 0.8, rs * 0.8), bl_seg(e2, d3, ld + pad, rs * 0.8, rs * 0.65)))
+  return [
+    bl_part(name + "_prox", "foot", "bone", bl_bone(base, d1, lp, rb, rb, 1.3, 1.2), name + " proximal phalanx"),
+    bl_part(name + "_mid", "foot", "bone", bl_bone(e1, d2, lm, rb * 0.9, rb * 0.9, 1.2, 1.15), name + " middle phalanx"),
+    bl_part(name + "_dist", "foot", "bone", bl_bone(e2, d3, ld, rb * 0.8, rb * 0.8, 1.2, 0.9), name + " distal phalanx"),
+    bl_part("skin_" + name, "foot", "skin", skin, name)
+  ]
+}
+
+// The whole right leg and foot, built from the table, in a pose.
+fn bl_leg(pose: BlPose) -> BlLeg {
+  let t = bl_table()
+  let down: D3Point = {x: 0, y: -1, z: 0}
+  let f0 = bl_fr({x: 0, y: 0, z: 0}, pose.hip)
+  let knee = bl_pt(f0, 0, -bl_v(t, "thigh"), 0)
+  let ths = pose.hip - pose.knee
+  let f1 = bl_fr(knee, ths)
+  let ankle = bl_pt(f1, 0, -bl_v(t, "shank"), 0)
+  let th = ths + pose.ankle
+  let ff = bl_fr(ankle, th)
+  let dt = bl_dr(f0, 0, -1, 0)
+  let ds = bl_dr(f1, 0, -1, 0)
+  let cu = pose.curl
+  var parts: BlPart[] = [
+    bl_part("pelvis", "hip", "bone", bl_tube({x: 84, y: 186, z: -20}, {x: -0.28, y: -0.95, z: 0.05}, bl_v(t, "pelvis"), [0, 0.2, 0.6, 1], [36, 43, 22, 14], [9, 11, 12, 15]), "pelvis (hip bone)"),
+    bl_part("femur", "thigh", "bone", bl_bone(bl_pt(f0, 38, 20, -4), bl_dr(f0, -0.087, -1, 0), bl_v(t, "femur"), 15, 15, 1.9, 1.8), "femur"),
+    bl_part("patella", "shank", "bone", bl_ball(bl_pt(f1, 0, 10, 26), 22, 22, 9), "kneecap (patella)"),
+    bl_part("tibia", "shank", "bone", bl_bone(bl_pt(f1, -8, -8, 2), bl_dr(f1, 0.01, -1, 0), bl_v(t, "tibia"), 14, 12, 1.9, 1.5), "tibia"),
+    bl_part("fibula", "shank", "bone", bl_bone(bl_pt(f1, 30, -22, -4), bl_dr(f1, -0.02, -1, 0), bl_v(t, "fibula"), 5, 5, 1.5, 1.8), "fibula"),
+    bl_part("talus", "foot", "bone", bl_ball(bl_pt(ff, 0, -8, 6), 20, 14, 22), "talus (ankle bone)"),
+    bl_part("calcaneus", "foot", "bone", bl_tube(bl_pt(ff, 0, -44, -42), bl_dr(ff, 0, 0.05, 1), bl_v(t, "calcaneus"), [0, 0.2, 0.6, 1], [10, 15, 14, 12], [18, 22, 18, 13]), "calcaneus (heel bone)"),
+    bl_part("midfoot", "foot", "bone", bl_tube(bl_pt(ff, 0, -34, 38), bl_dr(ff, 0, -0.08, 1), bl_v(t, "midfoot"), [0, 0.5, 1], [24, 27, 28], [14, 14, 12]), "midfoot bones"),
+    bl_part("skin_hip", "hip", "skin", bl_ball(bl_pt(f0, 30, 0, -25), 95, 100, 90), "hip"),
+    bl_part("skin_thigh", "thigh", "skin", bl_tube(bl_pt(f0, 20, 0, 0), bl_dr(f0, -0.046, -1, 0), bl_v(t, "thigh"), [0, 0.15, 0.4, 0.75, 1], [88, 88, 80, 62, 52], [86, 86, 78, 62, 50]), "thigh skin"),
+    bl_part("skin_knee", "thigh", "skin", bl_ball(knee, 50, 42, 46), "knee"),
+    bl_part("skin_shank", "shank", "skin", bl_tube(bl_pt(f1, 0, 0, -4), ds, bl_v(t, "shank"), [0, 0.15, 0.35, 0.65, 1], [48, 56, 60, 44, 35], [44, 52, 58, 40, 34]), "calf skin"),
+    bl_part("skin_ankle", "shank", "skin", bl_ball(ankle, 36, 36, 36), "ankle"),
+    bl_part("skin_foot", "foot", "skin", bl_tube(bl_pt(ff, 4, -40, -50), bl_dr(ff, 0, -0.09, 1), 217, [0, 0.12, 0.35, 0.6, 0.85, 1], [30, 40, 44, 48.5, 46, 36], [28, 25.7, 21.2, 16.3, 11.4, 8.5]), "foot skin"),
+    bl_part("gluteus", "hip", "muscle", bl_ball(bl_pt(f0, 30, 0, -50), 62, 56, 38), "gluteus maximus"),
+    bl_part("quadriceps", "thigh", "muscle", bl_spin(bl_pt(f0, 18, -30, 22), bl_dr(f0, -0.04, -1, 0), 370, 48, 34), "quadriceps"),
+    bl_part("hamstrings", "thigh", "muscle", bl_spin(bl_pt(f0, 14, -50, -26), bl_dr(f0, -0.04, -1, 0), 360, 44, 28), "hamstrings"),
+    bl_part("adductors", "thigh", "muscle", bl_spin(bl_pt(f0, -18, -30, 0), bl_dr(f0, 0.02, -1, 0), 300, 28, 34), "adductors"),
+    bl_part("gastrocnemius", "shank", "muscle", bl_spin(bl_pt(f1, 0, -22, -26), ds, 300, 52, 30), "calf (gastrocnemius)"),
+    bl_part("tibialis", "shank", "muscle", bl_spin(bl_pt(f1, 8, -30, 30), ds, 280, 17, 14), "tibialis anterior"),
+    bl_part("sole_muscles", "foot", "muscle", bl_ball(bl_pt(ff, 0, -52, 60), 36, 8, 50), "sole muscles")
+  ]
+  // metatarsals 1 to 5 and the toes on their heads (right foot: big toe on the -x side)
+  let bxs = [-22, -10, 2, 14, 26]
+  let dxs = [-0.1, -0.04, 0.02, 0.08, 0.16]
+  for i in 0 until 5 {
+    let base = bl_pt(ff, bxs[i], -44, 92)
+    let md = bl_dr(ff, dxs[i], -0.06, 1)
+    let ml = bl_v(t, "metatarsal_" + (i + 1).to_text())
+    parts = parts.append(bl_part("metatarsal_" + (i + 1).to_text(), "foot", "bone", bl_bone(base, md, ml, 6, 6, 1.4, 1.4), "metatarsal " + (i + 1).to_text()))
+    let head = bl_end(base, md, ml)
+    if i == 0 {
+      parts = parts.concat(bl_toe("hallux", head, -0.05, cu, th, bl_v(t, "hallux_prox"), 0, bl_v(t, "hallux_dist"), bl_v(t, "toe_pad"), 12))
+    } else {
+      let n = (i + 1).to_text()
+      let rs = if i == 4 { 6 } else { 7.5 }
+      parts = parts.concat(bl_toe("toe" + n, head, dxs[i] * 0.6, cu, th, bl_v(t, "toe" + n + "_prox"), bl_v(t, "toe" + n + "_mid"), bl_v(t, "toe" + n + "_dist"), bl_v(t, "toe_pad"), rs))
+    }
+  }
+  return {pose: pose, parts: parts}
+}
+
+fn bl_part_names() -> Text[] {
+  return ["pelvis", "femur", "patella", "tibia", "fibula", "talus", "calcaneus", "midfoot",
+    "metatarsal_1", "metatarsal_2", "metatarsal_3", "metatarsal_4", "metatarsal_5",
+    "hallux_prox", "hallux_dist", "toe2_prox", "toe2_mid", "toe2_dist", "toe3_prox", "toe3_mid", "toe3_dist",
+    "toe4_prox", "toe4_mid", "toe4_dist", "toe5_prox", "toe5_mid", "toe5_dist",
+    "skin_hip", "skin_thigh", "skin_knee", "skin_shank", "skin_ankle", "skin_foot",
+    "skin_hallux", "skin_toe2", "skin_toe3", "skin_toe4", "skin_toe5",
+    "gluteus", "quadriceps", "hamstrings", "adductors", "gastrocnemius", "tibialis", "sole_muscles"]
+}
+
+// ---- Facts and the checker ----------------------------------------------
+fn bl_lowest(arm: BlLeg, layer: Text) -> Number {
+  var lo = 100000
+  for p in arm.parts {
+    if p.layer == layer { for v in p.mesh.vertices { if v.y < lo { lo = v.y } } }
+  }
+  return lo
+}
+
+// Facts measured on the meshes of the standing leg (not read from the table).
+fn bl_facts(arm: BlLeg) -> BlFact[] {
+  let t = bl_table()
+  let hallux = bl_span(bl_find(arm, "hallux_prox"), 2) + bl_span(bl_find(arm, "hallux_dist"), 2)
+  return [
+    bl_fact("femur length", bl_v(t, "femur"), bl_span(bl_find(arm, "femur"), 1), 4),
+    bl_fact("tibia length", bl_v(t, "tibia"), bl_span(bl_find(arm, "tibia"), 1), 3),
+    bl_fact("fibula length", bl_v(t, "fibula"), bl_span(bl_find(arm, "fibula"), 1), 3),
+    bl_fact("hip joint to knee (thigh skin)", bl_v(t, "thigh"), bl_span(bl_find(arm, "skin_thigh"), 1), 8),
+    bl_fact("knee to ankle (calf skin)", bl_v(t, "shank"), bl_span(bl_find(arm, "skin_shank"), 1), 3),
+    bl_fact("hip joint height above the sole", bl_v(t, "thigh") + bl_v(t, "shank") + bl_v(t, "ankle_height"), -bl_lowest(arm, "skin"), 6),
+    bl_fact("hip height against Drillis and Contini trochanter height", bl_v(t, "hip_height_dc"), -bl_lowest(arm, "skin"), 40),
+    bl_fact("foot length, heel to longest toe", bl_v(t, "foot_length"), bl_group_span(arm, "foot", "skin", 2), 8),
+    bl_fact("foot breadth at the ball", bl_v(t, "foot_breadth"), bl_span(bl_find(arm, "skin_foot"), 0), 3),
+    bl_fact("thigh width at the top", bl_v(t, "thigh_width"), bl_span(bl_find(arm, "skin_thigh"), 0), 3),
+    bl_fact("calf width, widest", bl_v(t, "calf_width"), bl_span(bl_find(arm, "skin_shank"), 0), 3),
+    bl_fact("metatarsal 2 length", bl_v(t, "metatarsal_2"), bl_span(bl_find(arm, "metatarsal_2"), 2), 3),
+    bl_fact("big toe bones, two together", bl_v(t, "hallux_prox") + bl_v(t, "hallux_dist"), hallux, 3),
+    bl_fact("hip extension limit", 30, -bl_pose(-999, 0, 0, 0).hip, 0),
+    bl_fact("hip flexion limit", 120, bl_pose(999, 0, 0, 0).hip, 0),
+    bl_fact("knee flexion limit", 135, bl_pose(0, 999, 0, 0).knee, 0),
+    bl_fact("ankle dorsiflexion limit", 20, bl_pose(0, 0, 999, 0).ankle, 0),
+    bl_fact("ankle plantar flexion limit", 50, -bl_pose(0, 0, -999, 0).ankle, 0)
+  ]
+}
+
+// Facts that only make sense sitting: hip and knee both at 90 degrees.
+fn bl_bent_facts(arm: BlLeg) -> BlFact[] {
+  return [
+    bl_fact("hip 90: the thigh points forward, front-to-back length of the femur", 461, bl_span(bl_find(arm, "femur"), 2), 5),
+    bl_fact("hip 90, knee 90: the shin hangs straight, tibia length", 369, bl_span(bl_find(arm, "tibia"), 1), 3)
+  ]
+}
+
+// One plain sentence per thing wrong. An empty list means the leg checks out.
+fn bl_problems(arm: BlLeg) -> Text[] {
+  var out: Text[] = []
+  for n in bl_part_names() {
+    var seen = 0
+    for p in arm.parts { if p.name == n { seen = seen + 1 } }
+    if seen == 0 { out = out.append(f"The {n} part is missing") }
+    if seen > 1 { out = out.append(f"The name {n} is used by {seen} parts") }
+  }
+  for p in arm.parts {
+    if p.mesh.faces.length() == 0 { out = out.append(f"The {p.name} part has no faces") }
+  }
+  if bl_inside(bl_find(arm, "femur"), bl_find(arm, "skin_thigh"), false) == false { out = out.append("The femur sticks out of the skin") }
+  if bl_inside(bl_find(arm, "tibia"), bl_find(arm, "skin_shank"), false) == false { out = out.append("The tibia sticks out of the skin") }
+  if bl_inside(bl_find(arm, "fibula"), bl_find(arm, "skin_shank"), false) == false { out = out.append("The fibula sticks out of the skin") }
+  if arm.pose.hip < -30 or arm.pose.hip > 120 { out = out.append("The hip is bent past its real range (30 back, 120 forward)") }
+  if arm.pose.knee < 0 or arm.pose.knee > 135 { out = out.append("The knee is bent past its real range (0 to 135 degrees)") }
+  if arm.pose.ankle < -50 or arm.pose.ankle > 20 { out = out.append("The ankle is bent past its real range (20 up, 50 down)") }
+  if arm.pose.curl < 0 or arm.pose.curl > 1 { out = out.append("The toe curl is outside 0 to 1") }
+  if arm.pose.hip == 0 and arm.pose.knee == 0 and arm.pose.ankle == 0 and arm.pose.curl == 0 {
+    out = out.concat(bl_fact_problems(bl_facts(arm)))
+  }
+  return out
+}
+
+// ---- The sheet ----------------------------------------------------------
+fn bl_views() -> BlView[] {
+  return [
+    {name: "front, skin", yaw: 0, pitch: 4, scale: 0.42, cx: 0, cy: -340, width: 520, height: 520, layers: ["skin"], group: "all", cut: -1000,
+      labels: ["skin_hip", "skin_thigh", "skin_knee", "skin_shank", "skin_ankle", "skin_foot"], which: 0},
+    {name: "front, muscle and bone", yaw: 0, pitch: 4, scale: 0.42, cx: 0, cy: -340, width: 520, height: 520, layers: ["muscle", "bone"], group: "all", cut: -1000,
+      labels: ["gluteus", "quadriceps", "adductors", "femur", "patella", "tibialis", "tibia", "fibula", "sole_muscles"], which: 0},
+    {name: "side, seated (hip 90, knee 90), cutaway", yaw: 90, pitch: 4, scale: 0.37, cx: 300, cy: -135, width: 520, height: 520, layers: ["skin", "muscle", "bone"], group: "all", cut: 0,
+      labels: ["gluteus", "hamstrings", "quadriceps", "femur", "patella", "tibia", "gastrocnemius", "calcaneus", "metatarsal_2"], which: 1},
+    {name: "skeleton, front", yaw: 0, pitch: 4, scale: 0.42, cx: 0, cy: -340, width: 520, height: 520, layers: ["bone"], group: "all", cut: -1000,
+      labels: ["pelvis", "femur", "patella", "tibia", "fibula", "talus", "calcaneus", "metatarsal_1", "hallux_dist"], which: 0},
+    {name: "foot bones, from above", yaw: 180, pitch: 90, scale: 1.6, cx: -4, cy: 85, width: 520, height: 520, layers: ["bone"], group: "foot", cut: -1000,
+      labels: ["talus", "calcaneus", "midfoot", "metatarsal_1", "metatarsal_5", "hallux_prox", "hallux_dist", "toe2_mid", "toe5_dist"], which: 0},
+    {name: "foot, side, toes curling", yaw: 90, pitch: 8, scale: 1.6, cx: 85, cy: -860, width: 520, height: 520, layers: ["skin", "muscle", "bone"], group: "foot", cut: 0,
+      labels: ["skin_foot", "calcaneus", "midfoot", "sole_muscles", "metatarsal_2", "hallux_prox", "skin_hallux"], which: 2}
+  ]
+}
+
+fn bl_legs() -> BlLeg[] {
+  return [bl_leg(bl_pose(0, 0, 0, 0)), bl_leg(bl_pose(90, 90, 0, 0.2)), bl_leg(bl_pose(0, 0, 0, 0.6))]
+}
+
+fn bl_sheet() -> Text {
+  let legs = bl_legs()
+  var figs = ""
+  for v in bl_views() { figs = figs + f"<figure>{bl_svg(legs[v.which], v)}</figure>" }
+  var facts = ""
+  for f in bl_facts(legs[0]).concat(bl_bent_facts(bl_leg(bl_pose(90, 90, 0, 0)))) {
+    facts = facts + f"<tr><td>{f.what}</td><td>{f.expected}</td><td>{f.measured}</td><td>{f.tolerance}</td><td>{bl_ok(f)}</td></tr>"
+  }
+  var rows = ""
+  for r in bl_table() { rows = rows + f"<tr><td>{r.name}</td><td>{r.value} {r.unit}</td><td>{r.source}</td></tr>" }
+  var joints = ""
+  for j in bl_joints() { joints = joints + f"<tr><td>{j.name}</td><td>{j.motion}</td><td>{j.low} to {j.high}</td><td>{j.source}</td></tr>" }
+  return f"<!doctype html><html><head><meta charset=\"utf-8\"><title>Kosika leg and foot</title><style>body{{font-family:Helvetica,Arial,sans-serif;background:#fbf8f2;color:#1b2236;margin:18px}}h1{{font-size:22px;margin:0 0 4px}}p{{max-width:980px;font-size:13px}}.g{{display:grid;grid-template-columns:repeat(3,520px);gap:10px}}figure{{margin:0;border:1px solid #d8d2c4}}table{{border-collapse:collapse;font-size:12px;margin:10px 0}}td,th{{border:1px solid #d8d2c4;padding:3px 8px;text-align:left}}</style></head><body><h1>Kosika leg and foot (right leg)</h1><p>A schematic right leg and foot in millimetres, built from one table of measurements and checked by Kosika. Skin, muscle and bone are separate layers. Muscle shapes are simplified. Not a scan.</p><div class=\"g\">{figs}</div><h2>Measured facts (on the built meshes)</h2><table><tr><th>fact</th><th>expected mm</th><th>measured mm</th><th>tolerance</th><th></th></tr>{facts}</table><h2>Joint limits</h2><table><tr><th>joint</th><th>motion</th><th>degrees</th><th>source</th></tr>{joints}</table><h2>The table</h2><table><tr><th>name</th><th>value</th><th>source</th></tr>{rows}</table></body></html>"
+}
+
+// ---- Tests --------------------------------------------------------------
+fn bl_t_table_ok() -> Bool {
+  let t = bl_table()
+  for i in 0 until t.length() {
+    if t[i].source == "" or t[i].value <= 0 { return false }
+    for j in 0 until i { if t[j].name == t[i].name { return false } }
+  }
+  return true
+}
+
+fn bl_t_without(arm: BlLeg, name: Text) -> BlLeg {
+  var keep: BlPart[] = []
+  for p in arm.parts { if p.name != name { keep = keep.append(p) } }
+  return {pose: arm.pose, parts: keep}
+}
+
+fn bl_t_moved(arm: BlLeg, name: Text, dx: Number) -> BlLeg {
+  return {pose: arm.pose, parts: for p in arm.parts { if p.name == name { {..p, mesh: {vertices: for q in p.mesh.vertices { {x: q.x + dx, y: q.y, z: q.z} }, faces: p.mesh.faces}} } else { p } }}
+}
+
+fn bl_t_count(arm: BlLeg, layer: Text) -> Number {
+  var n = 0
+  for p in arm.parts { if p.layer == layer { n = n + 1 } }
+  return n
+}
+
+fn bl_t_phalanges(arm: BlLeg) -> Number {
+  var n = 0
+  for p in arm.parts {
+    if p.layer == "bone" and (p.name.ends_with("_prox") or p.name.ends_with("_mid") or p.name.ends_with("_dist")) { n = n + 1 }
+  }
+  return n
+}
+
+fn bl_t_faces(arm: BlLeg) -> Number {
+  var n = 0
+  for p in arm.parts { n = n + p.mesh.faces.length() }
+  return n
+}
+
+fn bl_t_has(items: Text[], part: Text) -> Bool {
+  for s in items { if s.contains(part) { return true } }
+  return false
+}
+
+fn bl_t_foot_view(cut: Number) -> BlView {
+  return {name: "t", yaw: 90, pitch: 8, scale: 1.6, cx: 85, cy: -860, width: 520, height: 520, layers: ["skin", "bone"], group: "foot", cut: cut, labels: ["calcaneus"], which: 0}
+}
+
+fn bl_t_counts() -> Number[] {
+  let a = bl_leg(bl_pose(0, 0, 0, 0))
+  return [a.parts.length(), bl_t_count(a, "bone"), bl_t_count(a, "muscle"), bl_t_count(a, "skin"), bl_t_phalanges(a)]
+}
+
+fn bl_t_missing_tibia() -> Text[] { return bl_problems(bl_t_without(bl_leg(bl_pose(0, 0, 0, 0)), "tibia")) }
+fn bl_t_far_fibula() -> Text[] { return bl_problems(bl_t_moved(bl_leg(bl_pose(0, 0, 0, 0)), "fibula", 120)) }
+fn bl_t_bad_knee() -> Text[] {
+  let a = bl_leg(bl_pose(0, 0, 0, 0))
+  return bl_problems({pose: {hip: 0, knee: 160, ankle: 0, curl: 0}, parts: a.parts})
+}
+fn bl_t_seated_ok() -> Text[] {
+  let a = bl_leg(bl_pose(90, 90, 0, 0))
+  return bl_problems(a).concat(bl_fact_problems(bl_bent_facts(a)))
+}
+fn bl_t_curl_shorter() -> Bool {
+  let open = bl_leg(bl_pose(0, 0, 0, 0))
+  let curled = bl_leg(bl_pose(0, 0, 0, 1))
+  return bl_span(bl_find(curled, "skin_toe3"), 2) < bl_span(bl_find(open, "skin_toe3"), 2) - 15
+}
+fn bl_t_cut_shorter() -> Bool {
+  let a = bl_leg(bl_pose(0, 0, 0, 0))
+  return bl_svg(a, bl_t_foot_view(0)).length() < bl_svg(a, bl_t_foot_view(-1000)).length()
+}
+fn bl_t_sheet_has() -> Bool {
+  let h = bl_sheet()
+  for n in ["front, skin", "front, muscle and bone", "side, seated (hip 90, knee 90), cutaway", "skeleton, front", "foot bones, from above", "foot, side, toes curling", "femur", "quadriceps", "Measured facts"] {
+    if h.contains(n) == false { return false }
+  }
+  return true
+}
+
+test "the table has unique names and a source for every number" { expect bl_t_table_ok() }
+
+test "the standing leg checks out: all parts, no empty mesh, all facts in tolerance" {
+  expect bl_problems(bl_leg(bl_pose(0, 0, 0, 0))) == []
+}
+
+test "every measured fact is inside its tolerance, on the built meshes" {
+  expect bl_fact_problems(bl_facts(bl_leg(bl_pose(0, 0, 0, 0)))) == []
+}
+
+test "the leg has 45 parts: 27 bones, 7 muscles, 11 skin parts" {
+  expect bl_t_counts()[0] == 45
+  expect bl_t_counts()[1] == 27
+  expect bl_t_counts()[2] == 7
+  expect bl_t_counts()[3] == 11
+}
+
+test "the foot has 14 toe bones and the checker knows 45 part names" {
+  expect bl_t_counts()[4] == 14
+  expect bl_part_names().length() == 45
+}
+
+test "seated, hip and knee at 90 degrees, the leg checks out and the thigh points forward" {
+  expect bl_t_seated_ok() == []
+}
+
+test "a posed leg with the hip back, knee bent, toes up and curled has no problems" {
+  expect bl_problems(bl_leg(bl_pose(-20, 110, 15, 0.7))) == []
+}
+
+test "joint limits clamp: hip 120 and 30 back, knee 135, ankle 20 up and 50 down, curl 0 to 1" {
+  expect bl_pose(200, 0, 0, 0).hip == 120
+  expect bl_pose(-90, 0, 0, 0).hip == -30
+  expect bl_pose(0, 200, 0, 0).knee == 135
+  expect bl_pose(0, -5, 0, 0).knee == 0
+  expect bl_pose(0, 0, 90, 0).ankle == 20
+  expect bl_pose(0, 0, -90, 0).ankle == -50
+  expect bl_pose(0, 0, 0, 3).curl == 1
+}
+
+test "a missing tibia is caught with its sentence" {
+  expect bl_t_has(bl_t_missing_tibia(), "The tibia part is missing")
+}
+
+test "a fibula pushed out of the calf is caught" {
+  expect bl_t_has(bl_t_far_fibula(), "The fibula sticks out of the skin")
+}
+
+test "a knee bent past its range is caught" {
+  expect bl_t_has(bl_t_bad_knee(), "The knee is bent past its real range")
+}
+
+test "curling the toes shortens the third toe" {
+  expect bl_t_curl_shorter()
+}
+
+test "bending the hip carries the foot forward" {
+  expect bl_group_span(bl_leg(bl_pose(90, 90, 0, 0)), "foot", "skin", 2) > 200
+  expect bl_span(bl_find(bl_leg(bl_pose(90, 90, 0, 0)), "skin_foot"), 2) > 150
+}
+
+test "the joint table has the hip, knee and ankle ranges" {
+  expect bl_joints()[0].name == "hip"
+  expect bl_joints()[0].high == 120
+  expect bl_joints()[2].high == 135
+  expect bl_joints()[3].high == 20
+  expect bl_joints().length() == 6
+}
+
+test "the cut view draws fewer faces than the whole view" {
+  expect bl_t_cut_shorter()
+}
+
+test "the mesh stays small enough to draw: under 10000 faces" {
+  expect bl_t_faces(bl_leg(bl_pose(0, 0, 0, 0))) < 10000
+}
+
+test "the sheet has all six view names, labels and the facts table" {
+  expect bl_t_sheet_has()
+}
