@@ -15,7 +15,7 @@ record DepthAir { haze:Text near:Number far:Number space:Text }
 fn depth_color(air:DepthAir,base:Text,d:Number) -> Text {
   let t=d.clamp(0,1)
   let k=air.near+(air.far-air.near)*t*t.sqrt()
-  return if air.space=="oklab" {ok_mix(base,air.haze,k)} else {mix(base,air.haze,k)}
+  return if air.space=="oklab" {ok_mix(base,air.haze,k)} else {mat_mix(base,air.haze,k)}
 }
 fn depth_ink(air:DepthAir,ink:Text,d:Number) -> Text { return depth_color(air,ink,d) }
 fn depth_edge(base:Number,d:Number) -> Number { return base*(1-d.clamp(0,1)/0.85).clamp(0,1) }
