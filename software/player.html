@@ -49,6 +49,9 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .status{font-size:13px;color:var(--dust)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+.critic{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;font-size:13.5px;line-height:1.5}.critic[hidden]{display:none}.critic .who{color:var(--dust);font-size:12px}
+.live{position:absolute;right:10px;top:10px;max-width:46%;padding:6px 10px;border-radius:8px;background:rgba(10,11,14,.72);font-size:12.5px;line-height:1.45;color:#9fe0a8;pointer-events:none}.live[hidden]{display:none}.live .bad{color:#ff8a7a}.live .why{color:var(--dust);font-size:11.5px}
+.ikh.bad{border-color:#ff5c4a;background:rgba(255,92,74,.35)}
 .handles{position:absolute;inset:0;pointer-events:none}.handles[hidden]{display:none}
 .ikh{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #ffb347;border-radius:50%;background:rgba(255,179,71,.18);pointer-events:auto;cursor:grab;touch-action:none}
 .ikh.crowd{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#c792ea;background:rgba(199,146,234,.22);border-style:dashed}
@@ -77,12 +80,12 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <input id="kosiText" type="text" aria-label="Say what happens in the beat" placeholder="Say the beat: the rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls">
     <button id="kosiGo" class="primary" type="button" title="Kosika reads the beat and keys each move from the playhead">Key it</button>
   </div>
-  <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div><div class="handles" id="handles" hidden></div></div>
+  <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div><div class="handles" id="handles" hidden></div><div class="live" id="live" hidden></div></div>
   <div class="bar">
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
-    <button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
@@ -91,6 +94,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
   </div>
   <canvas id="timeline" hidden aria-label="Timeline: click to move in time"></canvas>
   <div class="problems" id="problems"></div>
+  <div class="critic" id="critic" hidden></div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
   <aside class="inspector" id="inspector" hidden>
     <h2 id="partName">Pick a part</h2>
@@ -147,13 +151,17 @@ function hash(n){const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(
 
 // ------------------------------------------------------------ reading a scene
 // Tracks ease between keys with Catmull-Rom curves; before and after they hold.
+function keySlope(p0,p1,p2,first,last){const wl=p1.t-p0.t,wr=p2.t-p1.t;if(first)return (p2.v-p1.v)/(wr||1);if(last)return (p1.v-p0.v)/(wl||1);
+  const dl=(p1.v-p0.v)/(wl||1),dr=(p2.v-p1.v)/(wr||1);if(dl*dr<=0)return 0;const s=(p2.v-p0.v)/((p2.t-p0.t)||1),lim=3*Math.min(Math.abs(dl),Math.abs(dr));return s>0?Math.min(s,lim):-Math.min(-s,lim)}
 function trackAt(tr,t){
   const k=tr.keys; if(!k.length) return 0;
   if(t<=k[0].t) return k[0].v; if(t>=k[k.length-1].t) return k[k.length-1].v;
   let i=1; while(k[i].t<t) i++;
   const p0=k[Math.max(0,i-2)],p1=k[i-1],p2=k[i],p3=k[Math.min(k.length-1,i+1)];
   const u=(t-p1.t)/((p2.t-p1.t)||1);
-  const m1=(p2.v-p0.v)/((p2.t-p0.t)||1)*(p2.t-p1.t), m2=(p3.v-p1.v)/((p3.t-p1.t)||1)*(p2.t-p1.t);
+  // sw_slope (std/software.kos): zero where the motion turns or holds, so a hold stays still and
+  // nothing overshoots a key; Kosika's checker reads the same curve
+  const m1=keySlope(p0,p1,p2,i-2<0,false)*(p2.t-p1.t), m2=keySlope(p1,p2,p3,false,i+1>k.length-1)*(p2.t-p1.t);
   const u2=u*u,u3=u2*u;
   return (2*u3-3*u2+1)*p1.v+(u3-2*u2+u)*m1+(-2*u3+3*u2)*p2.v+(u3-u2)*m2;
 }
@@ -1146,7 +1154,44 @@ function grabPart(e){if(!selected||free||!window.__last)return false;const L=win
   return true}
 window.__grabPart=grabPart;
 window.__edit={crowdWho,valueOf}; // for the editor's own tests
-{const shown=show;show=function(){shown();placeHandles()}}
+// ---- live checks: at the playhead, the same rules Kosika's checker uses when the shot is saved
+// (std/software.kos and std/software_fight.kos), read from the pose on screen: a foot below the floor
+// by more than 2 cm, a blade's cutting two thirds within 15 cm of another figure's body line (hips
+// to the top of the head), two bodies within 28 cm, a joint turned past 170 degrees. Kosika's own
+// check over the whole shot still runs on Save; this only says what is wrong in the drawing you see.
+function liveProblems(at){const P=pose(at),out=[],figs=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
+  const nm=pre=>pre?pre.slice(0,-1):'Kiran',bodyLine=pre=>[ap(P[pre+'root'],[0,0,0]),ap(P[pre+'head'],[0,0.12,0])];
+  const off=(p,a,b2)=>{const d=V.sub(b2,a),l2=V.dot(d,d),u=l2?Math.max(0,Math.min(1,V.dot(V.sub(p,a),d)/l2)):0;return V.len(V.sub(p,V.add(a,V.mul(d,u))))};
+  // the foot's height as sw_foot_height_of reads it: the hips' height less the thigh and shin, each 0.45 m, turned by the bends
+  for(const pre of figs)for(const s of ['l','r']){if(!P[pre+'foot_'+s])continue;const a=(tv(pre+'root','x',at,0)+tv(pre+'thigh_'+s,'x',at,0))*D,b2=a+tv(pre+'shin_'+s,'x',at,0)*D;
+    const y=tv(pre+'root','py',at,0.95)-0.02-0.45*Math.cos(a)-0.45*Math.cos(b2)-0.03;if(y<-0.02)out.push({who:pre,what:nm(pre)+"'s "+(s==='l'?'left':'right')+' foot is '+Math.round(-y*100)+' cm into the floor',limb:pre+'|foot_'+s})}
+  for(const pr of scene.props||[]){if(pr.kind!=='sword'||at<pr.t0||at>pr.t1)continue;const pre=figs[Math.round((pr.at||[0])[0]||0)]||'',F=P[pre+'fore_r'];if(!F)continue;
+    const a=(11.53+tv(pre+'fore_r','wrist',at,0))*D,h=ap(F,[0,-0.33,0]),d=V.sub(ap(F,[0,-0.33-Math.sin(a),Math.cos(a)]),h),b0=V.add(h,V.mul(d,0.1)),b1=V.add(h,V.mul(d,pr.size));
+    for(const o of figs){if(o===pre||!P[o+'head'])continue;const L2=bodyLine(o);let best=100;for(let i=0;i<6;i++)best=Math.min(best,off(V.lerp(b0,b1,0.33+i*0.134),L2[0],L2[1]));
+      if(best<0.15)out.push({who:pre,what:nm(pre)+"'s blade is inside "+nm(o)+' (fine if this is a planned hit)'})}}
+  const main=figs.filter(f=>!/^crowd/.test(f));
+  for(let i=0;i<figs.length;i++)for(let j=i+1;j<figs.length;j++){if(!main.includes(figs[i])&&!main.includes(figs[j]))continue;const A=bodyLine(figs[i]),B=bodyLine(figs[j]);let best=100;
+    for(let k=0;k<=4;k++){const p=V.lerp(A[0],A[1],k/4),q=V.lerp(B[0],B[1],k/4);best=Math.min(best,off(p,B[0],B[1]),off(q,A[0],A[1]))}
+    if(best<0.28)out.push({who:figs[i],what:nm(figs[i])+' and '+nm(figs[j])+' pass through each other'})}
+  // as Kosika does, a joint is judged by its keys: one keyed past 170 degrees in this drawing (the curve between keys may swing further)
+  for(const tr of scene.tracks){if(tr.axis.length!==1||(tr.axis==='y'&&/(^|\.)root$/.test(tr.part)))continue;for(const k of tr.keys)if(Math.abs(k.t-at)<1/24&&Math.abs(k.v)>170)out.push({who:'',what:tr.part.replace('.',' ')+' is keyed to '+Math.round(k.v)+'°, past what a joint can'})}
+  return out}
+window.__liveProblems=liveProblems;
+function showLive(){const box=$('live');if(!scene||!window.__editing||window.__still){box.hidden=true;return}const tp=Math.floor(t*12+1e-6)/12,probs=liveProblems(tp);box.hidden=false;
+  box.innerHTML='';const head=document.createElement('div');head.className=probs.length?'bad':'';head.textContent=probs.length?'At '+tp.toFixed(2)+' s:':'Live check at '+tp.toFixed(2)+' s: clear';box.append(head);
+  for(const p of probs.slice(0,5)){const d=document.createElement('div');d.className='bad';d.textContent='• '+p.what;box.append(d)}
+  if(probs.length>5){const d=document.createElement('div');d.className='bad';d.textContent='• and '+(probs.length-5)+' more';box.append(d)}
+  const w=document.createElement('div');w.className='why';w.textContent='Kosika checks the whole shot on Save';box.append(w);
+  for(const h of $('handles').children){const l=h.dataset.limb||'',[pre,end]=l.split('|');h.classList.toggle('bad',probs.some(p=>p.limb===pre+'|'+end))}}
+{const shown=show;show=function(){shown();placeHandles();showLive()}}
+// ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
+$('criticBtn').hidden=false;
+$('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
+  const keep=window.__still;window.__still=false;show();const image=canvas.toDataURL('image/jpeg',0.85);window.__still=keep;
+  box.hidden=false;box.textContent='Asking a free vision model about the frame at '+now().toFixed(2)+' s…';btn.disabled=true;
+  try{const got=await api('/api/software/critic',{image});box.replaceChildren();const who=document.createElement('div');who.className='who';who.textContent='Critic at '+now().toFixed(2)+' s ('+got.model+', a model\'s opinion, not a Kosika check):';box.append(who);
+    for(const n of got.notes){const d=document.createElement('div');d.textContent='• '+n;box.append(d)}}
+  catch(e){box.textContent='Critic: '+(e.message||e)}finally{btn.disabled=false}};
 // ---- the Kosi bar: a beat in words. Studio hands it to Kosika (std/software_words.kos) with the
 // shot and the playhead; Kosika reads who does what and when, keys each move from the playhead
 // (its own moves, the same as the Move menu's), lifts the hips wherever a blend would sink a foot,

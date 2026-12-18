@@ -96,6 +96,28 @@ class SoftwarePageTest(unittest.TestCase):
             sp.save_shot("broken", scene)
         self.assertFalse(any(self.home.glob("broken*")))
 
+    def test_the_critic_asks_free_vision_models_in_turn_and_keeps_their_notes(self) -> None:
+        frame = "data:image/jpeg;base64,AAAA"
+        asked: list[str] = []
+
+        def model(url, body, key, timeout):
+            asked.append(body["model"])
+            if len(asked) == 1:
+                raise OSError("busy")
+            return "Notes:\n- The rival's weight is on his back foot, so the cut has no drive.\n- Kiran's sword reads clearly against the sky."
+
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}), mock.patch.object(sp, "_local_vision_models", return_value=[]):
+            got = sp.critic(frame, model)
+        self.assertEqual(asked, list(sp.CRITIC_MODELS[:2]))
+        self.assertEqual(got["model"], sp.CRITIC_MODELS[1])
+        self.assertEqual(len(got["notes"]), 2)
+        self.assertTrue(got["notes"][0].startswith("The rival's weight"))
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}), mock.patch.object(sp, "_local_vision_models", return_value=[]):
+            with self.assertRaises(sp.SoftwareError):
+                sp.critic(frame, model)
+        with self.assertRaises(sp.SoftwareError):
+            sp.critic("not a picture", model)
+
     def test_a_crowd_shot_saves_and_kosika_checks_every_member(self) -> None:
         scene = sp.open_shot("standoff")["scene"]
         for tr in scene["tracks"]:

@@ -421,10 +421,36 @@ fn sw_value(tr: SwTrack, t: Number) -> Number {
   if t >= last.t { return last.v }
   var i = 1
   while ks[i].t < t { i = i + 1 }
+  // the same curve the viewport draws, so what Kosika checks is what is on screen (straight lines
+  // between keys sat up to 2 cm off it): a cubic through the keys whose slope at a key is zero where
+  // the motion turns or holds, so it never overshoots a key (a hold stays still, a foot set on the
+  // floor stays on it) and otherwise eases as Catmull-Rom does
   let a = ks[i - 1]
   let b = ks[i]
   let span = b.t - a.t
-  return if span <= 0 { b.v } else { a.v + (b.v - a.v) * (t - a.t) / span }
+  if span <= 0 { return b.v }
+  let u = (t - a.t) / span
+  let m1 = sw_slope(ks[(i - 2).max(0)], a, b, i - 2 < 0, false) * span
+  let m2 = sw_slope(a, b, ks[(i + 1).min(ks.length() - 1)], false, i + 1 > ks.length() - 1) * span
+  let u2 = u * u
+  let u3 = u2 * u
+  return (2 * u3 - 3 * u2 + 1) * a.v + (u3 - 2 * u2 + u) * m1 + (0 - 2 * u3 + 3 * u2) * b.v + (u3 - u2) * m2
+}
+
+// The slope of a track at key p1, between keys p0 and p2. At the first or last key it is the
+// straight line to its neighbour; where the motion turns back or holds it is zero; otherwise the
+// Catmull-Rom slope, kept within three times the gentler side's, so the curve never overshoots.
+fn sw_slope(p0: SwKey, p1: SwKey, p2: SwKey, first: Bool, last: Bool) -> Number {
+  let wl = p1.t - p0.t
+  let wr = p2.t - p1.t
+  if first { return (p2.v - p1.v) / (if wr == 0 { 1 } else { wr }) }
+  if last { return (p1.v - p0.v) / (if wl == 0 { 1 } else { wl }) }
+  let dl = (p1.v - p0.v) / (if wl == 0 { 1 } else { wl })
+  let dr = (p2.v - p1.v) / (if wr == 0 { 1 } else { wr })
+  if dl * dr <= 0 { return 0 }
+  let s = (p2.v - p0.v) / (if p2.t - p0.t == 0 { 1 } else { p2.t - p0.t })
+  let lim = 3 * dl.abs().min(dr.abs())
+  return if s > 0 { s.min(lim) } else { 0 - (0 - s).min(lim) }
 }
 
 // One figure's share of a scene: its parts and tracks only, so looking up its joints scans a

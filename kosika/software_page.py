@@ -323,6 +323,74 @@ def beat(text: str, at: Any, scene: Any) -> dict[str, Any]:
     return plan
 
 
+#: Free vision models the Critic asks, in turn, until one answers: OpenRouter's free ones with
+#: OPENROUTER_API_KEY, then any vision model a local Ollama has. A busy or rate-limited one is skipped.
+CRITIC_MODELS = (
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+)
+CRITIC_ASK = (
+    "You are a fight choreographer and animation director reviewing one grey-pass frame of an anime "
+    "sword fight: grey stand-in figures, no costumes or colour yet. Give at most 4 short, concrete notes "
+    "on staging, pose, balance, line of action and how clearly the action reads, each one line starting "
+    "with '- '. Don't comment on colour, texture, rendering quality or faces."
+)
+
+
+def _critic_post(url: str, body: dict[str, Any], key: str, timeout: float) -> str:
+    import urllib.request
+
+    asked = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "Kosika/1.0", **({"Authorization": "Bearer " + key} if key else {})},
+    )
+    with urllib.request.urlopen(asked, timeout=timeout) as reply:  # noqa: S310 - OpenRouter or the person's own Ollama
+        said = json.loads(reply.read())
+    return str(((said.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+
+
+def _local_vision_models() -> list[str]:
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as reply:  # noqa: S310 - the person's own Ollama
+            names = [m.get("name", "") for m in json.loads(reply.read()).get("models", [])]
+    except (OSError, ValueError):
+        return []
+    return [n for n in names if re.search(r"llava|vision|-vl|qwen2\.5vl|gemma3|gemma4|moondream|minicpm-v", n)]
+
+
+def critic(image: str, ask=None) -> dict[str, Any]:
+    """Notes on one frame from a free vision model: {notes, model}. `image` is the frame as a
+    data URL (JPEG or PNG). The notes are a model's opinion, not Kosika's check."""
+
+    if not isinstance(image, str) or not image.startswith("data:image/") or len(image) > 3_000_000:
+        raise SoftwareError("The Critic needs the frame as a picture.")
+    content = [{"type": "text", "text": CRITIC_ASK}, {"type": "image_url", "image_url": {"url": image}}]
+    tried: list[str] = []
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    chances = [("https://openrouter.ai/api/v1/chat/completions", m, key) for m in (CRITIC_MODELS if key else ())]
+    chances += [("http://127.0.0.1:11434/v1/chat/completions", m, "") for m in _local_vision_models()]
+    for url, model, k in chances:
+        body = {"model": model, "messages": [{"role": "user", "content": content}], "max_tokens": 500}
+        try:
+            said = (ask or _critic_post)(url, body, k, 150)
+        except Exception as exc:  # noqa: BLE001 - a busy model is skipped, the next is asked
+            tried.append(model + " (" + (str(getattr(exc, "code", "")) or type(exc).__name__) + ")")
+            continue
+        notes = [line.strip().lstrip("-*• ").strip() for line in said.splitlines() if line.strip().startswith(("-", "*", "•"))]
+        notes = [n for n in notes if n][:4] or [s for s in [said.strip()[:400]] if s]
+        if notes:
+            return {"notes": notes, "model": model}
+        tried.append(model + " (empty)")
+    if not chances:
+        raise SoftwareError("The Critic needs a free vision model: set OPENROUTER_API_KEY, or run Ollama with a vision model.")
+    raise SoftwareError("No free vision model answered just now (" + ", ".join(tried) + "). Try again in a minute.")
+
+
 def player() -> bytes:
     """The player page with its painted-look renderer and sculptor inlined, so Studio can
     serve it as one self-contained page."""

@@ -2822,6 +2822,15 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._json(200, beat(str(body.get("text", "")), body.get("at", 0), body.get("scene")))
                     except SoftwareError as exc:
                         raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path == "/api/software/critic":
+                    # The editor's Critic: one frame, read by a free vision model. Its notes are an opinion.
+                    from .software_page import SoftwareError, critic
+
+                    body = self._body(4 * 1024 * 1024)
+                    try:
+                        self._json(200, critic(str(body.get("image", ""))))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
                 elif method == "POST" and url.path == "/api/software/save":
                     # A shot is a few thousand keys: more than an ordinary ask.
                     from .software_page import SoftwareError, save_shot
