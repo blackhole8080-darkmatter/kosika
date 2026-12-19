@@ -59,6 +59,9 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .ikh{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #ffb347;border-radius:50%;background:rgba(255,179,71,.18);pointer-events:auto;cursor:grab;touch-action:none}
 .ikh.crowd{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#c792ea;background:rgba(199,146,234,.22);border-style:dashed}
 .ikh.foot{border-color:#6fd3ff;background:rgba(111,211,255,.18)}.ikh:hover,.ikh.on{transform:scale(1.35);background:rgba(255,255,255,.35)}
+.modes{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.modes[hidden]{display:none}.modes button.on{background:#f5b13d;color:#141414;border-color:#f5b13d}
+body[data-mode=block] .mode-off-block,body[data-mode=pose] .mode-off-pose,body[data-mode=look] .mode-off-look,body[data-mode=cut] .mode-off-cut{display:none!important}
+body.edit .modes{grid-column:1}
 .kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
 .hint{font-size:12px;color:var(--dust);margin:0}
@@ -77,6 +80,14 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
+  </div>
+  <div class="modes" id="modes" hidden role="tablist" aria-label="Work mode">
+    <button type="button" data-mode="all" title="Every tool">All</button>
+    <button type="button" data-mode="block" title="Block: where everyone stands and goes. Moves from words, paths, the set, beats, the X-ray layout">Block</button>
+    <button type="button" data-mode="pose" title="Pose: the body at each moment. Parts and dials, hand and foot handles, poses and moves, onion skin, live checks">Pose</button>
+    <button type="button" data-mode="look" title="Look: how it looks. The look, the grey pass, the Critic">Look</button>
+    <button type="button" data-mode="cut" title="Cut: how it is filmed. Free view and camera keys, the storyboard, recording">Cut</button>
+    <span class="note" id="modeSay"></span>
   </div>
   <div class="kosibar" id="kosibar" hidden>
     <span class="note">Kosi</span>
@@ -896,7 +907,7 @@ const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:
 if(!EDIT) return;
 window.__editing=true; // the viewport draws grab handles on the path while editing
 document.body.classList.add('edit');
-for(const id of ['toolbar','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
+for(const id of ['toolbar','modes','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
 const $=id=>document.getElementById(id);
 const status=(text,kind='')=>{const s=$('status');s.textContent=text;s.className='status '+kind};
 const api=async(path,body)=>{
@@ -1273,6 +1284,29 @@ $('boardSave').onclick=()=>{if(!boardShots.length)return;const cols=Math.min(4,b
     let line='',yy=y+ph+36;for(const w of p.what.split(' ')){if(g.measureText(line+w).width>pw){g.fillText(line,x,yy);line='';yy+=17}line+=w+' '}g.fillText(line,x,yy);
     if(--left===0){const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(($('shotName').value||scene.title||'shot').replace(/[^\w-]+/g,'_'))+'_storyboard.png';window.__boardPng=a.href;a.click()}};img.src=p.url})};
 window.__board={boardOf,drawBoard};
+// ---- work modes: Block (where everyone stands and goes), Pose (the body at each moment), Look (how
+// it looks) and Cut (how it is filmed). A mode only hides the tools the others need; the shot, its
+// keys and its look stay as they are, and All shows everything. Key, Delete and Undo stay in every
+// mode. The mode is remembered.
+const MODES={
+  block:{say:'Block: say the beat in words, lay down moves, draw paths and the set, mark beats. Pose comes next.',
+    show:['kosibar','pathBtn','reach','faceWrap','xrayBtn','partList','dials','keyAll','moveMenu','addBlock','setList','setDials','beatText','live','handles']},
+  pose:{say:'Pose: pick a part or drag a hand or foot, key poses and moves, check the ghosts and the live box.',
+    show:['kosibar','onionBtn','xrayBtn','partName','partList','dials','keyAll','poseMenu','moveMenu','live','handles']},
+  look:{say:'Look: choose the look and switch the grey pass; ask the Critic about the frame.',
+    show:['lookPick','greyBtn','criticBtn','critic']},
+  cut:{say:'Cut: frame in the free view and key the camera, read the storyboard, mark beats, record.',
+    show:['viewBtn','keyCam','boardBtn','board','beatText','record','criticBtn','critic']}};
+// what each mode can hide: the controls (or their rows) that belong to some mode
+const MODE_ITEMS=['kosibar','pathBtn','reach','faceWrap','xrayBtn','onionBtn','lookPick','greyBtn','criticBtn','critic','viewBtn','keyCam','boardBtn','board','record',
+  'partName','partList','dials','poseMenu','moveMenu','addBlock','setList','setDials','beatText','live','handles'];
+const modeEl=id=>{const e=$(id);if(!e)return null;if(['keyAll','poseMenu','moveMenu','keyCam','addBlock','beatText'].includes(id))return e.closest('.row');if(id==='lookPick')return e.closest('label');if(id==='partName')return e.parentElement.querySelector('.hint')?[e,e.parentElement.querySelector('.hint')]:e;return e};
+for(const id of MODE_ITEMS){let els=modeEl(id);if(!els)continue;if(!Array.isArray(els))els=[els];for(const el of els)for(const m of Object.keys(MODES))if(!MODES[m].show.includes(id))el.classList.add('mode-off-'+m)}
+function setMode(m){if(m!=='all'&&!MODES[m])m='all';document.body.dataset.mode=m;for(const btn of $('modes').querySelectorAll('button'))btn.classList.toggle('on',btn.dataset.mode===m);
+  $('modeSay').textContent=m==='all'?'Every tool. Pick a mode to see only what that step needs.':MODES[m].say;try{localStorage.setItem('kosika.software.mode',m)}catch{}show();paint()}
+for(const btn of $('modes').querySelectorAll('button'))btn.onclick=()=>setMode(btn.dataset.mode);
+{let m='all';try{m=localStorage.getItem('kosika.software.mode')||'all'}catch{}setMode(m)}
+window.__modes={setMode,MODES};
 // ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
 $('criticBtn').hidden=false;
 $('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
