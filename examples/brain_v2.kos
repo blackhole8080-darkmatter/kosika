@@ -7,13 +7,15 @@ import "brain_v2/learning.kos"
 import "brain_v2/medic.kos"
 import "brain_v2/maths.kos"
 import "brain_v2/portfolio.kos"
+import "brain_v2/language.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
         BrainStudyAsk, BrainStudyReceipt, use_learning,
         BrainMedicAsk, BrainMedicReceipt, use_test_medic,
         BrainMathsAsk, BrainMathsReceipt, use_maths,
-        BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio]
+        BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio,
+        BrainLanguageAsk, BrainLanguageReceipt, use_language]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -49,6 +51,10 @@ fn brain_portfolio_card() -> AgentCard {
   return {id: "kosika.brain.portfolio/v1", title: "Brain Strategy Portfolio", topic: "strategy",
           input: "BrainPortfolioAsk", output: "BrainPortfolioReceipt", access: "none", lessons: "none"}
 }
+fn brain_language_card() -> AgentCard {
+  return {id: "kosika.brain.language/v1", title: "Brain Language: Sanskrit Transliteration", topic: "language",
+          input: "BrainLanguageAsk", output: "BrainLanguageReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
@@ -57,7 +63,8 @@ fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
     {capability: brain_learning_card(), entry: "use_learning"},
     {capability: brain_medic_card(), entry: "use_test_medic"},
     {capability: brain_maths_card(), entry: "use_maths"},
-    {capability: brain_portfolio_card(), entry: "use_portfolio"}
+    {capability: brain_portfolio_card(), entry: "use_portfolio"},
+    {capability: brain_language_card(), entry: "use_language"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -85,8 +92,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the seven installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 7
+test "Brain lists only the eight installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 8
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -326,4 +333,39 @@ test "only the exact Strategy Portfolio version is discoverable and callable" {
 test "the portfolio receipt names the declared metric, not an objective best" {
   got = use_portfolio({id: "kosika.brain.portfolio/v1", task: {brief: {subject: "a courier", goal: "find a beacon", mood: "urgent", duration_ms: 6200}, criterion: "early_outcome"}})
   expect got.source == "computed" and got.outcome.checked_by.contains("distinctness") and got.summary.contains("Time to first reveal (lower wins)")
+}
+
+record BrainLanguageAsk { id: Text task: SanskritText }
+record BrainLanguageReceipt { skill: Text source: Text outcome: SanskritResult summary: Text }
+
+fn brain_language_receipt(got: SanskritResult) -> BrainLanguageReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_language_card().id, source: src, outcome: got, summary: "Language | " + got.state + ": " + got.detail}
+}
+fn brain_no_language(a: BrainLanguageAsk) -> BrainLanguageReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", rendered: "", reverse: "", checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Language | unavailable: " + note}
+}
+workflow brain_run_language(task: SanskritText) -> BrainLanguageReceipt {
+  checked = call transliterate_language(a: task)
+  receipt = brain_language_receipt(checked)
+}
+workflow use_language(a: BrainLanguageAsk) -> BrainLanguageReceipt {
+  receipt = match a.id == brain_language_card().id {
+    case true { call brain_run_language(task: a.task) }
+    case _ { brain_no_language(a) }
+  }
+}
+
+test "only the exact Sanskrit Language skill version is listed and callable" {
+  expect brain_skill_list({id: "kosika.brain.language/v1"}).cards[0].entry == "use_language"
+  expect brain_skill_list({id: "kosika.brain.language/v2"}).cards.length() == 0
+  old = use_language({id: "kosika.brain.language/v2", task: {direction: "iast_to_devanagari", text: "yoga"}})
+  other = use_language({id: "kosika.brain.logic/v1", task: {direction: "iast_to_devanagari", text: "yoga"}})
+  expect old.source == "not_run" and other.outcome.state == "unavailable" and old.outcome.rendered == ""
+}
+test "host receipt says exact round trip, not translation" {
+  got = use_language({id: "kosika.brain.language/v1", task: {direction: "iast_to_devanagari", text: "śāntiḥ"}})
+  expect got.outcome.rendered == "शान्तिः" and got.outcome.reverse == "śāntiḥ" and got.summary.contains("Exact round trip matched")
 }

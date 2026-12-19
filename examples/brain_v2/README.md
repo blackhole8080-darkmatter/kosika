@@ -49,3 +49,7 @@ Step 9 adds `kosika.brain.maths/v1`, solving bounded linear equations with exact
 ## Strategy Portfolio
 
 Step 10 adds `kosika.brain.portfolio/v1`. It builds and checks three different scene strategies, then ranks them by one metric the caller names, retaining all tied leaders. See [Strategy Portfolio](portfolio/README.md). The catalog now lists seven skills and the combined language gate passes 43 tests.
+
+## Language
+
+Step 11 adds `kosika.brain.language/v1`, bounded IAST ↔ Devanagari transliteration with a round-trip check and external reference vectors. See [Language](language/README.md). The catalog now lists eight skills and the combined language gate passes 49 tests.
