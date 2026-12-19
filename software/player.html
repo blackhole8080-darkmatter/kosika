@@ -30,7 +30,7 @@ input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
 /* ---- the editor (Studio's Software page, or ?edit=1) ---- */
 body.edit main{max-width:1500px;grid-template-columns:minmax(0,1fr) 300px;align-items:start}
 body.edit main>header,body.edit main>.toolbar{grid-column:1/-1}
-body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edit .drop{grid-column:1}
+body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edit .board,body.edit .drop{grid-column:1}
 body.edit .inspector{grid-column:2;grid-row:3/span 4}
 @media (max-width:900px){body.edit main{grid-template-columns:1fr}body.edit .inspector{grid-column:1;grid-row:auto}}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -49,6 +49,9 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .status{font-size:13px;color:var(--dust)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+.board{margin:8px 0}.board[hidden]{display:none}.boardhead{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;color:var(--dust);margin-bottom:6px}
+.panels{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}.panel{flex:0 0 200px;cursor:pointer;border:1px solid var(--faint);border-radius:8px;overflow:hidden;background:#0b0c11}.panel.on{border-color:#f5b13d}
+.panel img{display:block;width:200px;height:auto}.panel .cap{padding:5px 7px;font-size:12px;line-height:1.35}.panel .cap b{font-weight:600}.panel .cam{color:var(--dust)}
 .critic{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;font-size:13.5px;line-height:1.5}.critic[hidden]{display:none}.critic .who{color:var(--dust);font-size:12px}
 .live{position:absolute;right:10px;top:10px;max-width:46%;padding:6px 10px;border-radius:8px;background:rgba(10,11,14,.72);font-size:12.5px;line-height:1.45;color:#9fe0a8;pointer-events:none}.live[hidden]{display:none}.live .bad{color:#ff8a7a}.live .why{color:var(--dust);font-size:11.5px}
 .ikh.bad{border-color:#ff5c4a;background:rgba(255,92,74,.35)}
@@ -85,7 +88,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
-    <button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <button id="boardBtn" type="button" hidden title="A storyboard: one panel for each beat, drawn at the middle of the beat with the shot camera, and what the camera does over it. Click a panel to go there">Storyboard</button><button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
@@ -94,6 +97,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
   </div>
   <canvas id="timeline" hidden aria-label="Timeline: a row of move blocks for each figure, and rows for beats, camera and effects. Drag a block to move it in time, or its right edge to play it faster or slower; click to move the playhead"></canvas>
   <div class="problems" id="problems"></div>
+  <div class="board" id="board" hidden><div class="boardhead"><span id="boardSay"></span><button id="boardSave" type="button">Save as picture</button></div><div class="panels" id="panels"></div></div>
   <div class="critic" id="critic" hidden></div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
   <aside class="inspector" id="inspector" hidden>
@@ -1241,6 +1245,34 @@ function showLive(){const box=$('live');if(!scene||!window.__editing||window.__s
   const w=document.createElement('div');w.className='why';w.textContent='Kosika checks the whole shot on Save';box.append(w);
   for(const h of $('handles').children){const l=h.dataset.limb||'',[pre,end]=l.split('|');h.classList.toggle('bad',probs.some(p=>p.limb===pre+'|'+end))}}
 {const shown=show;show=function(){shown();placeHandles();showLive()}}
+// ---- the storyboard: sw_board (std/software.kos) -- a panel in the middle of each beat, and what
+// the camera does over the beat ("holds", "moves", or "cuts": two keys a frame or less apart with
+// eyes more than 0.3 m apart; a shake is a move). Each panel is the viewport's own frame at that moment through the shot camera.
+function boardOf(s){const bs=[...(s.beats||[])].sort((x,y)=>x.t-y.t),fr=1/(s.fps||24),same=(u,v)=>u.every((q,i)=>Math.abs(q-v[i])<1e-9),eyeAt=tt=>cameraAt(s.camera,tt).eye;
+  return bs.map((q,i)=>{const a=q.t,bb=i+1<bs.length?bs[i+1].t:s.seconds,inside=s.camera.filter(c=>c.t>=a-1e-4&&c.t<bb-1e-4);
+    const cuts=s.camera.some((c,j)=>j>0&&c.t>=a-1e-4&&c.t<bb-1e-4&&c.t-s.camera[j-1].t<=fr+1e-4&&V.len(V.sub(c.eye,s.camera[j-1].eye))>0.3);
+    const still=same(eyeAt(a),eyeAt(bb))&&inside.every(c=>same(c.eye,eyeAt(a)));
+    return {t:Math.round((a+bb)/2*1000)/1000,what:q.what,camera:cuts?'cuts':still?'holds':'moves'}})}
+let boardShots=[];
+async function drawBoard(){const box=$('board'),list=$('panels');const ps=boardOf(scene);box.hidden=false;list.replaceChildren();boardShots=[];
+  if(!ps.length){$('boardSay').textContent='This shot has no beats yet. Add beats (or use the Kosi bar) and each one becomes a panel.';return}
+  $('boardSay').textContent='Drawing '+ps.length+' panels…';const keep=t,ov=window.__camOverride,still=window.__still;playing=false;playBtn.textContent='Play';window.__camOverride=null;window.__still=false;
+  const sm=document.createElement('canvas');
+  for(const [i,p] of ps.entries()){t=p.t;show();const w=400,h=Math.round(400*canvas.height/canvas.width);sm.width=w;sm.height=h;sm.getContext('2d').drawImage(canvas,0,0,w,h);const url=sm.toDataURL('image/jpeg',0.85);boardShots.push({...p,url,w,h});
+    const d=document.createElement('div');d.className='panel';d.title='Go to '+p.t.toFixed(2)+' s';const img=new Image();img.src=url;img.alt='Panel '+(i+1)+': '+p.what;
+    const cap=document.createElement('div');cap.className='cap';cap.innerHTML='<b>'+(i+1)+'</b> · '+p.t.toFixed(2)+' s · <span class="cam">camera '+p.camera+'</span><br>';cap.append(p.what);d.append(img,cap);
+    d.onclick=()=>{for(const q of list.children)q.classList.remove('on');d.classList.add('on');seek(p.t)};list.append(d);await new Promise(r=>setTimeout(r,0))}
+  window.__camOverride=ov;window.__still=still;t=keep;show();
+  $('boardSay').textContent=ps.length+' panels, one in the middle of each beat, through the shot camera. Click one to go there.'}
+$('boardBtn').hidden=false;$('boardBtn').onclick=()=>{if(!scene)return;const box=$('board');if(!box.hidden&&$('boardBtn').className==='on'){box.hidden=true;$('boardBtn').className='';return}$('boardBtn').className='on';drawBoard()};
+$('boardSave').onclick=()=>{if(!boardShots.length)return;const cols=Math.min(4,boardShots.length),rows=Math.ceil(boardShots.length/cols),pw=400,ph=boardShots[0].h,capH=58,pad=12;
+  const c=document.createElement('canvas');c.width=cols*(pw+pad)+pad;c.height=rows*(ph+capH+pad)+pad+40;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#222';g.font='600 20px system-ui,sans-serif';g.fillText((scene.title||'Shot')+' · storyboard',pad,28);let left=boardShots.length;
+  boardShots.forEach((p,i)=>{const x=pad+(i%cols)*(pw+pad),y=40+pad+Math.floor(i/cols)*(ph+capH+pad);const img=new Image();img.onload=()=>{g.drawImage(img,x,y,pw,ph);g.strokeStyle='#222';g.strokeRect(x+0.5,y+0.5,pw-1,ph-1);
+    g.fillStyle='#222';g.font='600 14px system-ui,sans-serif';g.fillText((i+1)+'  ·  '+p.t.toFixed(2)+' s  ·  camera '+p.camera,x,y+ph+18);g.font='14px system-ui,sans-serif';
+    let line='',yy=y+ph+36;for(const w of p.what.split(' ')){if(g.measureText(line+w).width>pw){g.fillText(line,x,yy);line='';yy+=17}line+=w+' '}g.fillText(line,x,yy);
+    if(--left===0){const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(($('shotName').value||scene.title||'shot').replace(/[^\w-]+/g,'_'))+'_storyboard.png';window.__boardPng=a.href;a.click()}};img.src=p.url})};
+window.__board={boardOf,drawBoard};
 // ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
 $('criticBtn').hidden=false;
 $('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
