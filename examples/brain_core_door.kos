@@ -1,0 +1,302 @@
+// One typed door for the eight existing Brain v2 workflows. No host grants.
+import "agent_catalog/contract.kos"
+import "brain_v2.kos"
+import "brain_v2/logic.kos"
+import "brain_v2/vision.kos"
+import "brain_v2/creativity.kos"
+import "brain_v2/learning.kos"
+import "brain_v2/medic.kos"
+import "brain_v2/maths.kos"
+import "brain_v2/portfolio.kos"
+import "brain_v2/language.kos"
+export [CoreAsk, CoreReceipt, CoreResult, CorePlan, CoreRequest, CoreRun, core_discover, brain_core, use_brain]
+
+record CoreAsk { ids: Text[] logic: LogicProblem? vision: VisionPair? creativity: SceneBrief? learning: StudyProblem? medic: MedicReport? maths: LinearEquation? portfolio: PortfolioAsk? language: SanskritText? }
+choice CoreResult {
+  core_no_result
+  core_logic_result(receipt: BrainLogicReceipt)
+  core_vision_result(receipt: BrainVisionReceipt)
+  core_creativity_result(receipt: BrainCreativeReceipt)
+  core_learning_result(receipt: BrainStudyReceipt)
+  core_medic_result(receipt: BrainMedicReceipt)
+  core_maths_result(receipt: BrainMathsReceipt)
+  core_portfolio_result(receipt: BrainPortfolioReceipt)
+  core_language_result(receipt: BrainLanguageReceipt)
+}
+record CoreReceipt { state: Text selected: Text why: Text check_status: Text checked_by: Text source: Text result: CoreResult summary: Text }
+record CorePick { state: Text selected: Text why: Text }
+record CoreListing { core: AgentCard skills: BrainSkillList }
+fn core_card() -> AgentCard {
+  return {id: "kosika.brain.core/v1", title: "Brain Core: One Typed Door", topic: "routing",
+          input: "CoreRequest", output: "CoreRun", access: "none", lessons: "none"}
+}
+fn core_listing(skills: BrainSkillList) -> CoreListing {
+  return {core: core_card(), skills: skills}
+}
+workflow core_discover(q: BrainSkillQuery) -> CoreListing {
+  found = call discover_brain_skills(q: q)
+  out = core_listing(found)
+}
+fn core_query(ask: CoreAsk) -> BrainSkillQuery {
+  let id = if ask.ids.length() == 1 { ask.ids[0] } else { "" }
+  return {id: id}
+}
+fn core_selection(a: CoreAsk, installed: BrainSkillList) -> CorePick {
+  if a.ids.length() == 0 { return {state: "missing_selection", selected: "", why: "Specify one exact installed skill ID."} }
+  if a.ids.length() != 1 { return {state: "ambiguous", selected: "", why: "Choose just one skill ID; no skill was called."} }
+  let id = a.ids[0]
+  if id.is_empty() or installed.cards.length() != 1 or installed.cards[0].capability.id != id {
+    return {state: "unsupported", selected: "", why: "That exact skill ID is not installed for dispatch."}
+  }
+  var count = 0
+  var family = ""
+  if a.logic.exists() { count = count + 1
+    family = "kosika.brain.logic/v1" }
+  if a.vision.exists() { count = count + 1
+    family = "kosika.brain.vision/v1" }
+  if a.creativity.exists() { count = count + 1
+    family = "kosika.brain.creativity/v1" }
+  if a.learning.exists() { count = count + 1
+    family = "kosika.brain.learning/v1" }
+  if a.medic.exists() { count = count + 1
+    family = "kosika.brain.test-medic/v1" }
+  if a.maths.exists() { count = count + 1
+    family = "kosika.brain.maths/v1" }
+  if a.portfolio.exists() { count = count + 1
+    family = "kosika.brain.portfolio/v1" }
+  if a.language.exists() { count = count + 1
+    family = "kosika.brain.language/v1" }
+  if count == 0 { return {state: "missing_payload", selected: "", why: "Supply the matching typed payload."} }
+  if count != 1 { return {state: "ambiguous", selected: "", why: "Supply only one skill payload; no skill was called."} }
+  if family != id { return {state: "payload_mismatch", selected: "", why: "The payload type does not match the selected skill."} }
+  return {state: id, selected: id, why: "Exact installed ID and matching typed payload."}
+}
+fn core_refused(p: CorePick) -> CoreReceipt {
+  return {state: p.state, selected: "", why: p.why, check_status: "not_run", checked_by: "core dispatch validation", source: "not_run", result: core_no_result(), summary: "Brain Core | " + p.state + ": " + p.why}
+}
+fn core_return(p: CorePick, state: Text, checked: Text, source: Text, result: CoreResult, words: Text) -> CoreReceipt {
+  var status = "unconfirmed"
+  if ["satisfied", "contradiction", "overlap", "touching", "separate", "ready", "checked", "solved", "no_solution", "all_values", "ranked"].contains(state) { status = "checked" }
+  if ["signals_found", "no_signals", "inconsistent", "unclassified_failure"].contains(state) { status = "evidence_only" }
+  if ["invalid_input", "unsupported", "unavailable", "check_failed"].contains(state) { status = "no_checked_answer" }
+  return {state: state, selected: p.selected, why: p.why, check_status: status, checked_by: checked, source: source, result: result, summary: words}
+}
+fn core_pack_logic(p: CorePick, got: BrainLogicReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_logic_result(receipt: got), "Logic | " + got.outcome.state + ": " + got.outcome.detail)
+}
+workflow core_call_logic(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_logic(a: {id: p.selected, problem: a.logic.value()})
+  out = core_pack_logic(p, got)
+}
+fn core_pack_vision(p: CorePick, got: BrainVisionReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_vision_result(receipt: got), got.summary)
+}
+workflow core_call_vision(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_vision(a: {id: p.selected, pair: a.vision.value()})
+  out = core_pack_vision(p, got)
+}
+fn core_pack_creativity(p: CorePick, got: BrainCreativeReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_creativity_result(receipt: got), got.summary)
+}
+workflow core_call_creativity(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_creativity(a: {id: p.selected, brief: a.creativity.value()})
+  out = core_pack_creativity(p, got)
+}
+fn core_pack_learning(p: CorePick, got: BrainStudyReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_learning_result(receipt: got), got.summary)
+}
+workflow core_call_learning(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_learning(a: {id: p.selected, problem: a.learning.value()})
+  out = core_pack_learning(p, got)
+}
+fn core_pack_medic(p: CorePick, got: BrainMedicReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_medic_result(receipt: got), got.summary)
+}
+workflow core_call_medic(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_test_medic(a: {id: p.selected, report: a.medic.value()})
+  out = core_pack_medic(p, got)
+}
+fn core_pack_maths(p: CorePick, got: BrainMathsReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_maths_result(receipt: got), got.summary)
+}
+workflow core_call_maths(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_maths(a: {id: p.selected, equation: a.maths.value()})
+  out = core_pack_maths(p, got)
+}
+fn core_pack_portfolio(p: CorePick, got: BrainPortfolioReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_portfolio_result(receipt: got), got.summary)
+}
+workflow core_call_portfolio(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_portfolio(a: {id: p.selected, task: a.portfolio.value()})
+  out = core_pack_portfolio(p, got)
+}
+fn core_pack_language(p: CorePick, got: BrainLanguageReceipt) -> CoreReceipt {
+  return core_return(p, got.outcome.state, got.outcome.checked_by, got.source, core_language_result(receipt: got), got.summary)
+}
+workflow core_call_language(a: CoreAsk, p: CorePick) -> CoreReceipt {
+  got = call use_language(a: {id: p.selected, task: a.language.value()})
+  out = core_pack_language(p, got)
+}
+workflow use_brain(a: CoreAsk) -> CoreReceipt {
+  cards = call discover_brain_skills(q: core_query(a))
+  chosen = core_selection(a, cards)
+  out = match chosen.state {
+    case "kosika.brain.logic/v1" { call core_call_logic(a: a, p: chosen) }
+    case "kosika.brain.vision/v1" { call core_call_vision(a: a, p: chosen) }
+    case "kosika.brain.creativity/v1" { call core_call_creativity(a: a, p: chosen) }
+    case "kosika.brain.learning/v1" { call core_call_learning(a: a, p: chosen) }
+    case "kosika.brain.test-medic/v1" { call core_call_medic(a: a, p: chosen) }
+    case "kosika.brain.maths/v1" { call core_call_maths(a: a, p: chosen) }
+    case "kosika.brain.portfolio/v1" { call core_call_portfolio(a: a, p: chosen) }
+    case "kosika.brain.language/v1" { call core_call_language(a: a, p: chosen) }
+    case _ { core_refused(chosen) }
+  }
+}
+
+test "core discovers its own card and exactly eight callable skills, not itself" {
+  got = core_discover({id: ""})
+  expect got.core.id == "kosika.brain.core/v1" and got.skills.cards.length() == 8
+  one = core_discover({id: "kosika.brain.core/v1"})
+  expect one.skills.cards.length() == 0
+}
+fn core_test_math(ids: Text[]) -> CoreAsk {
+  return {ids: ids, logic: null, vision: null, creativity: null, learning: null, medic: null,
+          maths: {a: 2, b: 3, c: 0, d: 12}, portfolio: null, language: null}
+}
+test "core routes a typed maths call and wraps but does not replace the checked output" {
+  got = use_brain(core_test_math(["kosika.brain.maths/v1"]))
+  expect got.state == "solved" and got.selected == "kosika.brain.maths/v1" and got.summary.contains("x = 9/2")
+}
+test "ambiguous selection and mismatched payload never run a skill" {
+  duplicated = use_brain(core_test_math(["kosika.brain.maths/v1", "kosika.brain.maths/v1"]))
+  wrong = use_brain(core_test_math(["kosika.brain.logic/v1"]))
+  expect duplicated.state == "ambiguous" and duplicated.check_status == "not_run"
+  expect wrong.state == "payload_mismatch" and wrong.check_status == "not_run"
+}
+
+// An explicit plan intent can choose an ordered, reviewed recipe. It cannot
+// execute a caller-supplied workflow name or pass untyped output ahead.
+record CorePlan { intent: Text ids: Text[] boxes: VisionPair strip_width: Number }
+record CoreRequest { single: CoreAsk? plan: CorePlan? }
+record CoreRun { state: Text route: Text why: Text steps: CoreReceipt[] handoff: Text summary: Text }
+record CoreArea { ready: Bool area: Number why: Text }
+
+fn core_check_request(q: CoreRequest) -> Text {
+  if q.single.exists() and q.plan.exists() { return "ambiguous" }
+  if q.single.exists() { return "single" }
+  if q.plan.exists() { return "plan" }
+  return "missing_selection"
+}
+fn core_wrap_single(got: CoreReceipt) -> CoreRun {
+  return {state: got.state, route: "single", why: got.why, steps: [got], handoff: "No hand-off.", summary: got.summary}
+}
+fn core_refuse_run(state: Text, why: Text) -> CoreRun {
+  return {state: state, route: "not_run", why: why, steps: [], handoff: "No hand-off.", summary: "Brain Core | " + state + ": " + why}
+}
+fn core_refuse_request(q: CoreRequest) -> CoreRun {
+  let state = core_check_request(q)
+  let why = if state == "ambiguous" { "Choose either a single skill or a plan, not both." } else { "Supply a single skill or a supported plan." }
+  return core_refuse_run(state, why)
+}
+fn core_plan_ok(p: CorePlan) -> Text {
+  if p.intent != "area_to_strip_height" { return "unsupported_plan" }
+  if p.ids.length() != 0 and p.ids != ["kosika.brain.vision/v1", "kosika.brain.maths/v1"] { return "unsupported_sequence" }
+  if p.strip_width < 1 or p.strip_width > 10000 or p.strip_width.floor() != p.strip_width { return "invalid_input" }
+  return "run"
+}
+fn core_plan_error(p: CorePlan) -> CoreRun {
+  let state = core_plan_ok(p)
+  let why = if state == "unsupported_plan" { "The plan intent is not registered." } else { if state == "unsupported_sequence" { "This plan accepts only Vision v1 followed by Maths v1." } else { "Strip width must be a whole number from 1 to 10000." } }
+  return core_refuse_run(state, why)
+}
+fn core_vision_ask(p: CorePlan) -> CoreAsk {
+  return {ids: ["kosika.brain.vision/v1"], logic: null, vision: p.boxes, creativity: null, learning: null, medic: null, maths: null, portfolio: null, language: null}
+}
+fn core_positive_area(got: BrainVisionReceipt) -> CoreArea {
+  let v = got.outcome
+  let ok = v.state == "overlap" and v.overlap_area > 0 and v.overlap_area <= 10000 and v.overlap_area.floor() == v.overlap_area and v.overlap_area == v.overlap_width * v.overlap_height
+  return {ready: ok, area: if ok { v.overlap_area } else { 0 }, why: "Maths needs a checked positive whole overlap area of at most 10000."}
+}
+fn core_wrong_area() -> CoreArea {
+  return {ready: false, area: 0, why: "The first step did not return typed Vision geometry."}
+}
+fn core_area(vision: CoreReceipt) -> CoreArea {
+  if vision.selected != "kosika.brain.vision/v1" or vision.check_status != "checked" {
+    return {ready: false, area: 0, why: "Vision did not return checked geometry."}
+  }
+  return match vision.result {
+    case core_vision_result(got) { core_positive_area(got) }
+    case core_no_result { core_wrong_area() }
+    case core_logic_result(ignored) { core_wrong_area() }
+    case core_creativity_result(ignored) { core_wrong_area() }
+    case core_learning_result(ignored) { core_wrong_area() }
+    case core_medic_result(ignored) { core_wrong_area() }
+    case core_maths_result(ignored) { core_wrong_area() }
+    case core_portfolio_result(ignored) { core_wrong_area() }
+    case core_language_result(ignored) { core_wrong_area() }
+  }
+}
+fn core_strip_ask(p: CorePlan, a: CoreArea) -> CoreAsk {
+  return {ids: ["kosika.brain.maths/v1"], logic: null, vision: null, creativity: null, learning: null, medic: null,
+          maths: {a: p.strip_width, b: 0, c: 0, d: a.area}, portfolio: null, language: null}
+}
+fn core_plan_stop(vision: CoreReceipt, handoff: CoreArea) -> CoreRun {
+  return {state: "stopped", route: "area_to_strip_height", why: "This plan needs verified Vision geometry before Maths.", steps: [vision],
+          handoff: handoff.why, summary: "Brain Core | stopped after Vision: " + handoff.why + " Maths did not run."}
+}
+fn core_plan_done(p: CorePlan, a: CoreArea, v: CoreReceipt, m: CoreReceipt) -> CoreRun {
+  let handoff = "Vision's checked area " + a.area.to_text() + " became the right side of " + p.strip_width.to_text() + " × height = " + a.area.to_text() + "."
+  let state = if m.state == "solved" and m.check_status == "checked" { "completed" } else { "stopped" }
+  return {state: state, route: "area_to_strip_height", why: "Vision checks the supplied boxes; Maths checks a strip with the same area.",
+          steps: [v, m], handoff: handoff, summary: "Brain Core | " + state + ": " + handoff + " " + m.summary}
+}
+workflow core_apply_maths(p: CorePlan, a: CoreArea, v: CoreReceipt) -> CoreRun {
+  maths = call use_brain(a: core_strip_ask(p, a))
+  out = core_plan_done(p, a, v, maths)
+}
+workflow core_measure(p: CorePlan) -> CoreRun {
+  vision = call use_brain(a: core_vision_ask(p))
+  handoff = core_area(vision)
+  out = match handoff.ready {
+    case true { call core_apply_maths(p: p, a: handoff, v: vision) }
+    case _ { core_plan_stop(vision, handoff) }
+  }
+}
+workflow core_do_plan(p: CorePlan) -> CoreRun {
+  out = match core_plan_ok(p) {
+    case "run" { call core_measure(p: p) }
+    case _ { core_plan_error(p) }
+  }
+}
+workflow core_do_single(a: CoreAsk) -> CoreRun {
+  ran = call use_brain(a: a)
+  out = core_wrap_single(ran)
+}
+workflow brain_core(q: CoreRequest) -> CoreRun {
+  out = match core_check_request(q) {
+    case "single" { call core_do_single(a: q.single.value()) }
+    case "plan" { call core_do_plan(p: q.plan.value()) }
+    case _ { core_refuse_request(q) }
+  }
+}
+
+fn test_pair(edge: Number) -> VisionPair {
+  return {a: {left: 20, top: 15, right: 100, bottom: 75}, b: {left: edge, top: 45, right: 130, bottom: 95}}
+}
+test "one core door accepts a single skill or the two-skill plan, explicitly" {
+  single = brain_core({single: core_test_math(["kosika.brain.maths/v1"]), plan: null})
+  two = brain_core({single: null, plan: {intent: "area_to_strip_height", ids: [], boxes: test_pair(70), strip_width: 30}})
+  expect single.route == "single" and single.steps.length() == 1
+  expect two.state == "completed" and two.steps.length() == 2 and two.handoff.contains("900") and two.steps[1].summary.contains("x = 30.")
+}
+test "touching is valid Vision geometry but cannot be handed on as overlap" {
+  got = brain_core({single: null, plan: {intent: "area_to_strip_height", ids: [], boxes: test_pair(100), strip_width: 30}})
+  expect got.state == "stopped" and got.steps.length() == 1 and got.steps[0].state == "touching"
+}
+test "wrong order and two request modes refuse before calling a step" {
+  plan = {intent: "area_to_strip_height", ids: ["kosika.brain.maths/v1", "kosika.brain.vision/v1"], boxes: test_pair(70), strip_width: 30}
+  wrong = brain_core({single: null, plan: plan})
+  both = brain_core({single: core_test_math(["kosika.brain.maths/v1"]), plan: plan})
+  expect wrong.state == "unsupported_sequence" and both.state == "ambiguous"
+  expect wrong.steps.length() == 0 and both.steps.length() == 0
+}

@@ -53,3 +53,7 @@ Step 10 adds `kosika.brain.portfolio/v1`. It builds and checks three different s
 ## Language
 
 Step 11 adds `kosika.brain.language/v1`, bounded IAST ↔ Devanagari transliteration with a round-trip check and external reference vectors. See [Language](language/README.md). The catalog now lists eight skills and the combined language gate passes 49 tests.
+
+## One Core door
+
+Step 12 keeps these eight direct skill workflows and adds a [typed Brain Core door](../brain_core_door/README.md) over them. It supports single-skill dispatch and one registered multi-skill recipe with checked hand-offs. It does not modify the existing Studio or its legacy Brain memory.
