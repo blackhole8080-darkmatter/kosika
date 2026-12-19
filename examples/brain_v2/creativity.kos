@@ -3,7 +3,7 @@ record SceneBrief { subject: Text goal: Text mood: Text duration_ms: Number }
 record SceneBeat { view: Text start_ms: Number end_ms: Number direction: Text }
 record ScenePlan { approach: Text beats: SceneBeat[] }
 record SceneOutcome { state: Text plans: ScenePlan[] checked_by: Text detail: Text }
-export [SceneBrief, SceneOutcome, plan_creativity]
+export [SceneBrief, SceneBeat, ScenePlan, SceneOutcome, plan_creativity]
 
 fn scene_brief_error(b: SceneBrief) -> Text {
   if b.subject.trim().is_empty() or b.subject.length() > 80 or b.goal.trim().is_empty() or b.goal.length() > 120 {

@@ -6,12 +6,14 @@ import "brain_v2/creativity.kos"
 import "brain_v2/learning.kos"
 import "brain_v2/medic.kos"
 import "brain_v2/maths.kos"
+import "brain_v2/portfolio.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
         BrainStudyAsk, BrainStudyReceipt, use_learning,
         BrainMedicAsk, BrainMedicReceipt, use_test_medic,
-        BrainMathsAsk, BrainMathsReceipt, use_maths]
+        BrainMathsAsk, BrainMathsReceipt, use_maths,
+        BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -43,6 +45,10 @@ fn brain_maths_card() -> AgentCard {
   return {id: "kosika.brain.maths/v1", title: "Brain Maths: Linear Equations", topic: "maths",
           input: "BrainMathsAsk", output: "BrainMathsReceipt", access: "none", lessons: "none"}
 }
+fn brain_portfolio_card() -> AgentCard {
+  return {id: "kosika.brain.portfolio/v1", title: "Brain Strategy Portfolio", topic: "strategy",
+          input: "BrainPortfolioAsk", output: "BrainPortfolioReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
@@ -50,7 +56,8 @@ fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
     {capability: brain_creative_card(), entry: "use_creativity"},
     {capability: brain_learning_card(), entry: "use_learning"},
     {capability: brain_medic_card(), entry: "use_test_medic"},
-    {capability: brain_maths_card(), entry: "use_maths"}
+    {capability: brain_maths_card(), entry: "use_maths"},
+    {capability: brain_portfolio_card(), entry: "use_portfolio"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -78,8 +85,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the six installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 6
+test "Brain lists only the seven installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 7
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -283,4 +290,40 @@ test "only the pinned Maths capability is discoverable and runnable" {
 test "the readable Maths receipt says the check and the result" {
   got = use_maths({id: "kosika.brain.maths/v1", equation: {a: 2, b: 0, c: 0, d: 11}})
   expect got.summary.contains("x = 11/2") and got.outcome.checked_by == "integer substitution"
+}
+
+record BrainPortfolioAsk { id: Text task: PortfolioAsk }
+record BrainPortfolioReceipt { skill: Text source: Text outcome: PortfolioOutcome summary: Text }
+
+fn brain_portfolio_receipt(got: PortfolioOutcome) -> BrainPortfolioReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_portfolio_card().id, source: src, outcome: got, summary: "Portfolio | " + got.state + ": " + got.detail}
+}
+fn brain_no_portfolio(a: BrainPortfolioAsk) -> BrainPortfolioReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", criterion: "", unit: "", metric: "", ranked: [], top: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Portfolio | unavailable: " + note}
+}
+workflow brain_run_portfolio(task: PortfolioAsk) -> BrainPortfolioReceipt {
+  ranked = call rank_portfolio(a: task)
+  receipt = brain_portfolio_receipt(ranked)
+}
+workflow use_portfolio(a: BrainPortfolioAsk) -> BrainPortfolioReceipt {
+  receipt = match a.id == brain_portfolio_card().id {
+    case true { call brain_run_portfolio(task: a.task) }
+    case _ { brain_no_portfolio(a) }
+  }
+}
+
+test "only the exact Strategy Portfolio version is discoverable and callable" {
+  expect brain_skill_list({id: "kosika.brain.portfolio/v1"}).cards[0].entry == "use_portfolio"
+  expect brain_skill_list({id: "kosika.brain.portfolio/v2"}).cards.length() == 0
+  task = {brief: {subject: "a courier", goal: "find a beacon", mood: "urgent", duration_ms: 6200}, criterion: "early_outcome"}
+  stale = use_portfolio({id: "kosika.brain.portfolio/v2", task: task})
+  wrong = use_portfolio({id: "kosika.brain.creativity/v1", task: task})
+  expect stale.source == "not_run" and wrong.outcome.state == "unavailable" and stale.outcome.ranked.length() == 0
+}
+test "the portfolio receipt names the declared metric, not an objective best" {
+  got = use_portfolio({id: "kosika.brain.portfolio/v1", task: {brief: {subject: "a courier", goal: "find a beacon", mood: "urgent", duration_ms: 6200}, criterion: "early_outcome"}})
+  expect got.source == "computed" and got.outcome.checked_by.contains("distinctness") and got.summary.contains("Time to first reveal (lower wins)")
 }
