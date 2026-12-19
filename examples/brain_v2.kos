@@ -4,10 +4,12 @@ import "brain_v2/logic.kos"
 import "brain_v2/vision.kos"
 import "brain_v2/creativity.kos"
 import "brain_v2/learning.kos"
+import "brain_v2/medic.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
-        BrainStudyAsk, BrainStudyReceipt, use_learning]
+        BrainStudyAsk, BrainStudyReceipt, use_learning,
+        BrainMedicAsk, BrainMedicReceipt, use_test_medic]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -31,12 +33,17 @@ fn brain_learning_card() -> AgentCard {
   return {id: "kosika.brain.learning/v1", title: "Brain Learning: Checked Study Answers", topic: "learning",
           input: "BrainStudyAsk", output: "BrainStudyReceipt", access: "none", lessons: "private"}
 }
+fn brain_medic_card() -> AgentCard {
+  return {id: "kosika.brain.test-medic/v1", title: "Brain Test Medic", topic: "quality",
+          input: "BrainMedicAsk", output: "BrainMedicReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
     {capability: brain_vision_card(), entry: "use_vision"},
     {capability: brain_creative_card(), entry: "use_creativity"},
-    {capability: brain_learning_card(), entry: "use_learning"}
+    {capability: brain_learning_card(), entry: "use_learning"},
+    {capability: brain_medic_card(), entry: "use_test_medic"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -64,8 +71,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the four installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 4
+test "Brain lists only the five installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 5
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -200,4 +207,38 @@ test "an uninstalled version and another skill are not sent to the model" {
 test "an invalid typed brief gets a readable refusal without a model" {
   got = use_learning({id: "kosika.brain.learning/v1", problem: {subject: "notebooks", groups: 0, per_group: 7}})
   expect got.source == "not_run" and got.outcome.state == "invalid_input" and got.summary.contains("whole groups")
+}
+
+record BrainMedicAsk { id: Text report: MedicReport }
+record BrainMedicReceipt { skill: Text source: Text outcome: MedicOutcome summary: Text }
+
+fn brain_medic_receipt(got: MedicOutcome) -> BrainMedicReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "supplied_log" }
+  return {skill: brain_medic_card().id, source: src, outcome: got, summary: "Test Medic | " + got.state + ": " + got.detail}
+}
+fn brain_no_medic(a: BrainMedicAsk) -> BrainMedicReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", findings: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Test Medic | unavailable: " + note}
+}
+workflow brain_run_medic(report: MedicReport) -> BrainMedicReceipt {
+  checked = call inspect_tests(r: report)
+  receipt = brain_medic_receipt(checked)
+}
+workflow use_test_medic(a: BrainMedicAsk) -> BrainMedicReceipt {
+  receipt = match a.id == brain_medic_card().id {
+    case true { call brain_run_medic(report: a.report) }
+    case _ { brain_no_medic(a) }
+  }
+}
+
+test "Test Medic discovery and dispatch require the exact version" {
+  expect brain_skill_list({id: "kosika.brain.test-medic/v1"}).cards[0].entry == "use_test_medic"
+  expect brain_skill_list({id: "kosika.brain.test-medic/v2"}).cards.length() == 0
+  got = use_test_medic({id: "kosika.brain.test-medic/v2", report: {suite: "pytest", exit_code: 1, lines: ["E   AssertionError: x"]}})
+  expect got.source == "not_run" and got.outcome.state == "unavailable"
+}
+test "the receipt describes evidence from a supplied log, not a run" {
+  got = use_test_medic({id: "kosika.brain.test-medic/v1", report: {suite: "pytest", exit_code: 1, lines: ["E   ModuleNotFoundError: no demo"]}})
+  expect got.source == "supplied_log" and got.summary.contains("unverified") and got.outcome.findings[0].cause == "missing_module"
 }

@@ -1,0 +1,1 @@
+{"a":{"id":"kosika.brain.test-medic/v1","report":{"suite":"demo runner","exit_code":1,"lines":["INFO: explaining AssertionError: this is not a failing test","Test runner stopped unexpectedly"]}}}

@@ -37,3 +37,7 @@ Step 5 adds `kosika.brain.creativity/v1`, with two constraint-checked storyboard
 ## Area 4: Learning
 
 Step 6 adds `kosika.brain.learning/v1`. The catalog now lists all four skill areas and the combined language gate passes 25 tests. The [Learning demo](learning/README.md) tests checked exact recall in a private store on Python, not retraining or experience transfer. Logic, Vision and Creativity remain deterministic and unchanged.
+
+## Trial agent: Test Medic
+
+Step 7 adds `kosika.brain.test-medic/v1`, a log triage skill with evidence lines and clearly unverified suggestions. See [Test Medic](medic/README.md) for the read-only demo and the proposed test-runner and benchmark hookup. Discovery lists five skills; the combined language gate passes 31 tests.

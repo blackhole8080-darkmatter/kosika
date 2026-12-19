@@ -416,8 +416,8 @@
   "8810d7db41d97a8788de41e02c253abcea223852af036976c0a6fbb0498aeb2e"
  ],
  "examples/brain_v2.kos": [
-  "055ce06ce6daa20816c85241a7dc7692944fcebfd46237cf13f90b00640af446",
-  "5a8dea8bbc1657b17c014fb420d4bd7d128d3fd1ecdb4ccff21543a46fed1ed5"
+  "8f1bad2e07999bb6ec51158398001ba10d9e33e1436206c67f76f8357bd5edfb",
+  "b610bf4118f44eb00e8a447be1e7e8823c4fd2b86ec901410ffbf0c845eb2a04"
  ],
  "examples/brain_v2/creativity.kos": [
   "28980b91156f28c62f30d1461fcbe5649bfc488cce1b7676c9a84998d51876bf",
@@ -430,6 +430,10 @@
  "examples/brain_v2/logic.kos": [
   "12430915a631fd5ce675e74939dcaeead05a0dac4c25ab21b10a628613104f39",
   "970cdecc7e1d9c53ad67933202c6f5d4cd9372c2cbd4bbe5ccd5ae905c5ebd5a"
+ ],
+ "examples/brain_v2/medic.kos": [
+  "c8e676b0100d13fd05b101972a9a910b00d0880f59e9511fe0169ada2ad0f25c",
+  "a3925f83bc75b94deab56dc76073ecb4a9d011c2f9f6c81fbd7f10a562e249f1"
  ],
  "examples/brain_v2/vision.kos": [
   "882a53abc5148d5658d781e1d0bbf8ccedb66a02768d3aa30e37cd829e8093ca",
