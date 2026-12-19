@@ -5,11 +5,13 @@ import "brain_v2/vision.kos"
 import "brain_v2/creativity.kos"
 import "brain_v2/learning.kos"
 import "brain_v2/medic.kos"
+import "brain_v2/maths.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
         BrainStudyAsk, BrainStudyReceipt, use_learning,
-        BrainMedicAsk, BrainMedicReceipt, use_test_medic]
+        BrainMedicAsk, BrainMedicReceipt, use_test_medic,
+        BrainMathsAsk, BrainMathsReceipt, use_maths]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -37,13 +39,18 @@ fn brain_medic_card() -> AgentCard {
   return {id: "kosika.brain.test-medic/v1", title: "Brain Test Medic", topic: "quality",
           input: "BrainMedicAsk", output: "BrainMedicReceipt", access: "none", lessons: "none"}
 }
+fn brain_maths_card() -> AgentCard {
+  return {id: "kosika.brain.maths/v1", title: "Brain Maths: Linear Equations", topic: "maths",
+          input: "BrainMathsAsk", output: "BrainMathsReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
     {capability: brain_vision_card(), entry: "use_vision"},
     {capability: brain_creative_card(), entry: "use_creativity"},
     {capability: brain_learning_card(), entry: "use_learning"},
-    {capability: brain_medic_card(), entry: "use_test_medic"}
+    {capability: brain_medic_card(), entry: "use_test_medic"},
+    {capability: brain_maths_card(), entry: "use_maths"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -71,8 +78,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the five installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 5
+test "Brain lists only the six installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 6
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -241,4 +248,39 @@ test "Test Medic discovery and dispatch require the exact version" {
 test "the receipt describes evidence from a supplied log, not a run" {
   got = use_test_medic({id: "kosika.brain.test-medic/v1", report: {suite: "pytest", exit_code: 1, lines: ["E   ModuleNotFoundError: no demo"]}})
   expect got.source == "supplied_log" and got.summary.contains("unverified") and got.outcome.findings[0].cause == "missing_module"
+}
+
+record BrainMathsAsk { id: Text equation: LinearEquation }
+record BrainMathsReceipt { skill: Text source: Text outcome: MathsOutcome summary: Text }
+
+fn brain_maths_receipt(got: MathsOutcome) -> BrainMathsReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_maths_card().id, source: source, outcome: got, summary: "Maths | " + got.state + ": " + got.detail}
+}
+fn brain_no_maths(a: BrainMathsAsk) -> BrainMathsReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let out = {state: "unavailable", solution: null, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: out, summary: "Maths | unavailable: " + note}
+}
+workflow brain_run_maths(equation: LinearEquation) -> BrainMathsReceipt {
+  answer = call solve_maths(q: equation)
+  final = brain_maths_receipt(answer)
+}
+workflow use_maths(a: BrainMathsAsk) -> BrainMathsReceipt {
+  receipt = match a.id == brain_maths_card().id {
+    case true { call brain_run_maths(equation: a.equation) }
+    case _ { brain_no_maths(a) }
+  }
+}
+
+test "only the pinned Maths capability is discoverable and runnable" {
+  expect brain_skill_list({id: "kosika.brain.maths/v1"}).cards[0].entry == "use_maths"
+  expect brain_skill_list({id: "kosika.brain.maths/v2"}).cards.length() == 0
+  old = use_maths({id: "kosika.brain.maths/v2", equation: {a: 2, b: 0, c: 0, d: 10}})
+  other = use_maths({id: "kosika.brain.logic/v1", equation: {a: 2, b: 0, c: 0, d: 10}})
+  expect old.source == "not_run" and other.outcome.state == "unavailable" and not old.outcome.solution.exists()
+}
+test "the readable Maths receipt says the check and the result" {
+  got = use_maths({id: "kosika.brain.maths/v1", equation: {a: 2, b: 0, c: 0, d: 11}})
+  expect got.summary.contains("x = 11/2") and got.outcome.checked_by == "integer substitution"
 }

@@ -41,3 +41,7 @@ Step 6 adds `kosika.brain.learning/v1`. The catalog now lists all four skill are
 ## Trial agent: Test Medic
 
 Step 7 adds `kosika.brain.test-medic/v1`, a log triage skill with evidence lines and clearly unverified suggestions. See [Test Medic](medic/README.md) for the read-only demo and the proposed test-runner and benchmark hookup. Discovery lists five skills; the combined language gate passes 31 tests.
+
+## Area 6: Maths
+
+Step 9 adds `kosika.brain.maths/v1`, solving bounded linear equations with exact fractions and checking the result by substitution. See [Maths](maths/README.md). The catalog now lists six skills and the combined language gate passes 37 tests.
