@@ -34,3 +34,7 @@ python examples/brain_core_door/run_core.py --input examples/brain_core_door/lea
 ```
 
 Use fresh root names. In order, the first step receipts should show `fixture` and checked 42; `verified_recall` and checked 42 without the fixture; `no_checked_answer` and unavailable from the empty second project. No model service, automatic training or cross-project lesson sharing. Native Go supports the same raw Core workflows and private checked recall with a host-selected `--memory` path; the local convenience adapter in this example is Python. This prototype does not wire the existing Studio chat loop.
+
+## Step 13: versioned typed extensions
+
+`brain_core_v2` accepts `{q:{legacy,extension}}` with exactly one non-null. `legacy` is the complete v1 request (`{single,plan}`); v2 routes it unchanged. `extension` is a tagged choice, initially `{"$case":"core_movement","request":{...}}`, and carries the Movement skill's typed request and exact ID. `core_discover_v2` advertises all nine skills. Old `brain_core` and `core_discover` stay on the eight-skill v1 contract, so earlier JSON does not need a new key. Both versions return the same envelope. The Movement result carries its frame receipt, or its checked refusal and empty frames. See [Movement](../brain_v2/movement/README.md).

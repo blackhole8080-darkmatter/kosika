@@ -1,4 +1,4 @@
-// One typed door for the eight existing Brain v2 workflows. No host grants.
+// One typed door for the eight existing Brain v2 workflows (v1) and typed extensions (v2). No host grants.
 import "agent_catalog/contract.kos"
 import "brain_v2.kos"
 import "brain_v2/logic.kos"
@@ -9,7 +9,8 @@ import "brain_v2/medic.kos"
 import "brain_v2/maths.kos"
 import "brain_v2/portfolio.kos"
 import "brain_v2/language.kos"
-export [CoreAsk, CoreReceipt, CoreResult, CorePlan, CoreRequest, CoreRun, core_discover, brain_core, use_brain]
+import "brain_v2/movement.kos"
+export [CoreAsk, CoreReceipt, CoreResult, CorePlan, CoreRequest, CoreRun, core_discover, brain_core, use_brain, CoreRequestV2, CoreExtension, core_discover_v2, brain_core_v2]
 
 record CoreAsk { ids: Text[] logic: LogicProblem? vision: VisionPair? creativity: SceneBrief? learning: StudyProblem? medic: MedicReport? maths: LinearEquation? portfolio: PortfolioAsk? language: SanskritText? }
 choice CoreResult {
@@ -22,6 +23,7 @@ choice CoreResult {
   core_maths_result(receipt: BrainMathsReceipt)
   core_portfolio_result(receipt: BrainPortfolioReceipt)
   core_language_result(receipt: BrainLanguageReceipt)
+  core_movement_result(receipt: BrainMovementReceipt)
 }
 record CoreReceipt { state: Text selected: Text why: Text check_status: Text checked_by: Text source: Text result: CoreResult summary: Text }
 record CorePick { state: Text selected: Text why: Text }
@@ -35,7 +37,7 @@ fn core_listing(skills: BrainSkillList) -> CoreListing {
 }
 workflow core_discover(q: BrainSkillQuery) -> CoreListing {
   found = call discover_brain_skills(q: q)
-  out = core_listing(found)
+  out = core_listing(core_supported_v1(found))
 }
 fn core_query(ask: CoreAsk) -> BrainSkillQuery {
   let id = if ask.ids.length() == 1 { ask.ids[0] } else { "" }
@@ -78,7 +80,7 @@ fn core_return(p: CorePick, state: Text, checked: Text, source: Text, result: Co
   var status = "unconfirmed"
   if ["satisfied", "contradiction", "overlap", "touching", "separate", "ready", "checked", "solved", "no_solution", "all_values", "ranked"].contains(state) { status = "checked" }
   if ["signals_found", "no_signals", "inconsistent", "unclassified_failure"].contains(state) { status = "evidence_only" }
-  if ["invalid_input", "unsupported", "unavailable", "check_failed"].contains(state) { status = "no_checked_answer" }
+  if ["invalid_input", "unsupported", "unavailable", "check_failed", "impossible"].contains(state) { status = "no_checked_answer" }
   return {state: state, selected: p.selected, why: p.why, check_status: status, checked_by: checked, source: source, result: result, summary: words}
 }
 fn core_pack_logic(p: CorePick, got: BrainLogicReceipt) -> CoreReceipt {
@@ -139,7 +141,7 @@ workflow core_call_language(a: CoreAsk, p: CorePick) -> CoreReceipt {
 }
 workflow use_brain(a: CoreAsk) -> CoreReceipt {
   cards = call discover_brain_skills(q: core_query(a))
-  chosen = core_selection(a, cards)
+  chosen = core_selection(a, core_supported_v1(cards))
   out = match chosen.state {
     case "kosika.brain.logic/v1" { call core_call_logic(a: a, p: chosen) }
     case "kosika.brain.vision/v1" { call core_call_vision(a: a, p: chosen) }
@@ -234,6 +236,7 @@ fn core_area(vision: CoreReceipt) -> CoreArea {
     case core_maths_result(ignored) { core_wrong_area() }
     case core_portfolio_result(ignored) { core_wrong_area() }
     case core_language_result(ignored) { core_wrong_area() }
+    case core_movement_result(ignored) { core_wrong_area() }
   }
 }
 fn core_strip_ask(p: CorePlan, a: CoreArea) -> CoreAsk {
@@ -299,4 +302,73 @@ test "wrong order and two request modes refuse before calling a step" {
   both = brain_core({single: core_test_math(["kosika.brain.maths/v1"]), plan: plan})
   expect wrong.state == "unsupported_sequence" and both.state == "ambiguous"
   expect wrong.steps.length() == 0 and both.steps.length() == 0
+}
+
+
+// v1 keeps its JSON layout and its original routing catalog. v2 adds a
+// typed extension choice without requiring extra keys in any v1 request.
+fn core_supported_v1(found: BrainSkillList) -> BrainSkillList {
+  let ids = ["kosika.brain.logic/v1", "kosika.brain.vision/v1", "kosika.brain.creativity/v1", "kosika.brain.learning/v1", "kosika.brain.test-medic/v1", "kosika.brain.maths/v1", "kosika.brain.portfolio/v1", "kosika.brain.language/v1"]
+  return {cards: for card in found.cards where ids.contains(card.capability.id) { card }}
+}
+choice CoreExtension {
+  core_movement(request: BrainMovementAsk)
+}
+record CoreRequestV2 { legacy: CoreRequest? extension: CoreExtension? }
+fn core_listing_v2(found: BrainSkillList) -> CoreListing {
+  let card = {id: "kosika.brain.core/v2", title: "Brain Core: One Typed Door", topic: "routing", input: "CoreRequestV2", output: "CoreRun", access: "none", lessons: "none"}
+  return {core: card, skills: found}
+}
+workflow core_discover_v2(q: BrainSkillQuery) -> CoreListing {
+  found = call discover_brain_skills(q: q)
+  out = core_listing_v2(found)
+}
+fn core_pack_movement(got: BrainMovementReceipt) -> CoreRun {
+  let pick = {state: got.skill, selected: got.skill, why: "Exact installed ID and typed Movement extension."}
+  return core_wrap_single(core_return(pick, got.outcome.state, got.outcome.checked_by, got.source, core_movement_result(receipt: got), got.summary))
+}
+workflow core_call_movement(a: BrainMovementAsk) -> CoreRun {
+  got = call use_movement(a: a)
+  out = core_pack_movement(got)
+}
+workflow core_movement_extension(a: BrainMovementAsk) -> CoreRun {
+  out = match a.id == "kosika.brain.movement/v1" {
+    case true { call core_call_movement(a: a) }
+    case _ { core_refuse_run("unsupported", "This typed extension accepts only the installed Movement v1 ID.") }
+  }
+}
+fn core_movement_request(a: CoreExtension) -> BrainMovementAsk {
+  return match a {
+    case core_movement(request) { request }
+  }
+}
+workflow core_extension(q: CoreRequestV2) -> CoreRun {
+  out = call core_movement_extension(a: core_movement_request(q.extension.value()))
+}
+fn core_mode_v2(q: CoreRequestV2) -> Text {
+  if q.legacy.exists() and q.extension.exists() { return "ambiguous" }
+  if q.legacy.exists() { return "legacy" }
+  if q.extension.exists() { return "extension" }
+  return "missing_selection"
+}
+workflow brain_core_v2(q: CoreRequestV2) -> CoreRun {
+  mode = core_mode_v2(q)
+  out = match mode {
+    case "legacy" { call brain_core(q: q.legacy.value()) }
+    case "extension" { call core_extension(q: q) }
+    case "ambiguous" { core_refuse_run(mode, "Supply a v1 request or one typed extension, not both.") }
+    case _ { core_refuse_run(mode, "Supply a v1 request or one typed extension.") }
+  }
+}
+test "Movement is discovered and routed by Core v2 without changing v1 input" {
+  new = core_discover_v2({id: ""})
+  task = {joint: "right_elbow", start_deg: 19, end_deg: 62, min_deg: 0, max_deg: 85, max_deg_per_frame: 8, intervals: 6}
+  routed = brain_core_v2({legacy: null, extension: core_movement(request: {id: "kosika.brain.movement/v1", task: task})})
+  stale = brain_core_v2({legacy: null, extension: core_movement(request: {id: "kosika.brain.movement/v2", task: task})})
+  wrapped = brain_core_v2({legacy: {single: core_test_math(["kosika.brain.maths/v1"]), plan: null}, extension: null})
+  expect new.core.id == "kosika.brain.core/v2" and new.skills.cards.length() == 9
+  expect routed.state == "checked" and routed.steps.length() == 1 and routed.steps[0].selected == "kosika.brain.movement/v1"
+  expect stale.state == "unsupported" and stale.steps.length() == 0
+  prior = brain_core({single: core_test_math(["kosika.brain.maths/v1"]), plan: null})
+  expect wrapped == prior
 }

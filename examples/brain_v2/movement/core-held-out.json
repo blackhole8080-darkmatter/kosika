@@ -1,0 +1,1 @@
+{"q":{"legacy":null,"extension":{"$case":"core_movement","request":{"id":"kosika.brain.movement/v1","task":{"joint":"left_elbow","start_deg":17,"end_deg":82,"min_deg":0,"max_deg":115,"max_deg_per_frame":10,"intervals":7}}}}}

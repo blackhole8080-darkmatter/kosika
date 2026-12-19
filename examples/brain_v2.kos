@@ -8,6 +8,7 @@ import "brain_v2/medic.kos"
 import "brain_v2/maths.kos"
 import "brain_v2/portfolio.kos"
 import "brain_v2/language.kos"
+import "brain_v2/movement.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
@@ -15,7 +16,8 @@ export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, disco
         BrainMedicAsk, BrainMedicReceipt, use_test_medic,
         BrainMathsAsk, BrainMathsReceipt, use_maths,
         BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio,
-        BrainLanguageAsk, BrainLanguageReceipt, use_language]
+        BrainLanguageAsk, BrainLanguageReceipt, use_language,
+        BrainMovementAsk, BrainMovementReceipt, use_movement]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -55,6 +57,10 @@ fn brain_language_card() -> AgentCard {
   return {id: "kosika.brain.language/v1", title: "Brain Language: Sanskrit Transliteration", topic: "language",
           input: "BrainLanguageAsk", output: "BrainLanguageReceipt", access: "none", lessons: "none"}
 }
+fn brain_movement_card() -> AgentCard {
+  return {id: "kosika.brain.movement/v1", title: "Brain Movement: Checked Rig Hinges", topic: "movement",
+          input: "BrainMovementAsk", output: "BrainMovementReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
@@ -64,7 +70,8 @@ fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
     {capability: brain_medic_card(), entry: "use_test_medic"},
     {capability: brain_maths_card(), entry: "use_maths"},
     {capability: brain_portfolio_card(), entry: "use_portfolio"},
-    {capability: brain_language_card(), entry: "use_language"}
+    {capability: brain_language_card(), entry: "use_language"},
+    {capability: brain_movement_card(), entry: "use_movement"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -92,8 +99,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the eight installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 8
+test "Brain lists only the nine installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 9
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -368,4 +375,35 @@ test "only the exact Sanskrit Language skill version is listed and callable" {
 test "host receipt says exact round trip, not translation" {
   got = use_language({id: "kosika.brain.language/v1", task: {direction: "iast_to_devanagari", text: "śāntiḥ"}})
   expect got.outcome.rendered == "शान्तिः" and got.outcome.reverse == "śāntiḥ" and got.summary.contains("Exact round trip matched")
+}
+
+
+record BrainMovementAsk { id: Text task: MovementAsk }
+record BrainMovementReceipt { skill: Text source: Text outcome: MovementOutcome summary: Text }
+fn brain_movement_receipt(id: Text, got: MovementOutcome) -> BrainMovementReceipt {
+  let source = if got.state == "checked" { "computed" } else { "not_run" }
+  return {skill: id, source: source, outcome: got, summary: "Movement | " + got.state + ": " + got.detail}
+}
+fn brain_no_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  let no = {state: "unavailable", joint: "", rig_bone: "", frames: [], peak_deg_per_frame: 0,
+            checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return brain_movement_receipt(a.id, no)
+}
+fn brain_use_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  return brain_movement_receipt(a.id, plan_movement(a.task))
+}
+workflow use_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  receipt = match a.id == brain_movement_card().id {
+    case true { brain_use_movement(a) }
+    case _ { brain_no_movement(a) }
+  }
+}
+test "Movement has an exact installed card and stale versions never compute a path" {
+  task = {joint: "left_knee", start_deg: 38, end_deg: 9, min_deg: -10, max_deg: 100, max_deg_per_frame: 6, intervals: 5}
+  stale = use_movement({id: "kosika.brain.movement/v2", task: task})
+  got = use_movement({id: "kosika.brain.movement/v1", task: task})
+  expect brain_skill_list({id: "kosika.brain.movement/v1"}).cards[0].entry == "use_movement"
+  expect brain_skill_list({id: "kosika.brain.movement/v2"}).cards.length() == 0
+  expect stale.source == "not_run" and stale.outcome.state == "unavailable" and stale.outcome.frames.length() == 0
+  expect got.source == "computed" and got.outcome.rig_bone == "shin_l" and got.summary.contains("peak step 6 degrees")
 }

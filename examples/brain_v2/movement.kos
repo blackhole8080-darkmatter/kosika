@@ -1,0 +1,98 @@
+// One local flexion channel of an animation rig. Angles are whole degrees,
+// inclusive endpoints, with one fixed tick per frame. These are rig limits,
+// not measurements or prescriptions for a real body.
+export [MovementAsk, MovementFrame, MovementOutcome, plan_movement, check_movement_frames]
+record MovementAsk { joint: Text start_deg: Number end_deg: Number min_deg: Number max_deg: Number max_deg_per_frame: Number intervals: Number }
+record MovementFrame { index: Number angle_deg: Number }
+record MovementOutcome { state: Text joint: Text rig_bone: Text frames: MovementFrame[] peak_deg_per_frame: Number checked_by: Text detail: Text }
+
+fn movement_bone(joint: Text) -> Text {
+  return match joint {
+    case "left_elbow" { "forearm_l" }
+    case "right_elbow" { "forearm_r" }
+    case "left_knee" { "shin_l" }
+    case "right_knee" { "shin_r" }
+    case _ { "" }
+  }
+}
+fn movement_within(n: Number, min: Number, max: Number) -> Bool {
+  return n >= min and n <= max and n.floor() == n
+}
+fn movement_abs(n: Number) -> Number {
+  return if n < 0 { -n } else { n }
+}
+fn movement_problem(a: MovementAsk) -> Text {
+  if movement_bone(a.joint).is_empty() { return "Choose one supported rig hinge: left_elbow, right_elbow, left_knee, or right_knee." }
+  if not movement_within(a.intervals, 1, 120) { return "Use a whole number from 1 to 120 for frame intervals." }
+  if not movement_within(a.max_deg_per_frame, 1, 180) { return "Use a positive whole speed cap of at most 180 degrees per frame." }
+  if not movement_within(a.min_deg, -180, 180) or not movement_within(a.max_deg, a.min_deg, 180) { return "Give ordered whole-degree rig bounds between -180 and 180." }
+  if not movement_within(a.start_deg, a.min_deg, a.max_deg) or not movement_within(a.end_deg, a.min_deg, a.max_deg) { return "Both endpoint poses must be whole degrees inside the declared rig bounds." }
+  return ""
+}
+fn movement_refuse(a: MovementAsk, state: Text, why: Text) -> MovementOutcome {
+  return {state: state, joint: a.joint, rig_bone: movement_bone(a.joint), frames: [], peak_deg_per_frame: 0,
+          checked_by: "rig request and reachability checks", detail: why}
+}
+fn movement_generate(a: MovementAsk) -> MovementFrame[] {
+  // Distribute whole-degree moves evenly in the direction of travel.
+  let distance = movement_abs(a.end_deg - a.start_deg)
+  let direction = if a.end_deg < a.start_deg { -1 } else { 1 }
+  return for i in 0 until a.intervals + 1 { {index: i, angle_deg: a.start_deg + direction * (distance * i / a.intervals).floor()} }
+}
+fn check_movement_frames(a: MovementAsk, frames: MovementFrame[]) -> Bool {
+  if not movement_problem(a).is_empty() or frames.length() != a.intervals + 1 { return false }
+  if frames[0].angle_deg != a.start_deg or frames[a.intervals].angle_deg != a.end_deg { return false }
+  for i in 0 until frames.length() {
+    let frame = frames[i]
+    if frame.index != i or not movement_within(frame.angle_deg, a.min_deg, a.max_deg) { return false }
+    if i > 0 {
+      let diff = frame.angle_deg - frames[i - 1].angle_deg
+      if movement_abs(diff) > a.max_deg_per_frame { return false }
+      if (a.end_deg >= a.start_deg and diff < 0) or (a.end_deg <= a.start_deg and diff > 0) { return false }
+    }
+  }
+  return true
+}
+fn movement_checked(a: MovementAsk, frames: MovementFrame[]) -> MovementOutcome {
+  if not check_movement_frames(a, frames) { return movement_refuse(a, "check_failed", "The generated path did not pass the frame checker.") }
+  var peak = 0
+  for i in 1 until frames.length() {
+    let step = movement_abs(frames[i].angle_deg - frames[i - 1].angle_deg)
+    if step > peak { peak = step }
+  }
+  let bone = movement_bone(a.joint)
+  let line = "Planned " + a.joint + " (" + bone + ") from " + a.start_deg.to_text() + " to " + a.end_deg.to_text() + " degrees across " + a.intervals.to_text() + " frame intervals. Every frame is in bounds; peak step " + peak.to_text() + " degrees, cap " + a.max_deg_per_frame.to_text() + "."
+  return {state: "checked", joint: a.joint, rig_bone: bone, frames: frames, peak_deg_per_frame: peak,
+          checked_by: "frame count, indices, endpoints, rig bounds, monotonic direction and adjacent speed", detail: line}
+}
+fn plan_movement(a: MovementAsk) -> MovementOutcome {
+  let problem = movement_problem(a)
+  if not problem.is_empty() { return movement_refuse(a, "invalid_input", problem) }
+  let distance = movement_abs(a.end_deg - a.start_deg)
+  let minimum = (distance / a.max_deg_per_frame).ceil()
+  if minimum > a.intervals {
+    let note = "This move needs at least " + minimum.to_text() + " frame intervals at the declared speed cap, but only " + a.intervals.to_text() + " were supplied. No path was returned."
+    return movement_refuse(a, "impossible", note)
+  }
+  return movement_checked(a, movement_generate(a))
+}
+fn movement_test_ask() -> MovementAsk {
+  return {joint: "left_elbow", start_deg: 17, end_deg: 82, min_deg: 0, max_deg: 115, max_deg_per_frame: 10, intervals: 7}
+}
+test "movement distributes a nondivisible turn and checks both endpoints" {
+  got = plan_movement(movement_test_ask())
+  expect got.state == "checked" and got.frames.length() == 8 and got.peak_deg_per_frame == 10
+  expect got.frames[0].angle_deg == 17 and got.frames[7].angle_deg == 82
+}
+test "impossible speed and out of bounds endpoint refuse without a path" {
+  fast = plan_movement({joint: "left_elbow", start_deg: 17, end_deg: 82, min_deg: 0, max_deg: 115, max_deg_per_frame: 9, intervals: 7})
+  bounds = plan_movement({joint: "left_elbow", start_deg: 17, end_deg: 116, min_deg: 0, max_deg: 115, max_deg_per_frame: 180, intervals: 1})
+  expect fast.state == "impossible" and fast.frames.length() == 0 and fast.detail.contains("at least 8 frame intervals")
+  expect bounds.state == "invalid_input" and bounds.frames.length() == 0
+}
+test "frame checker independently rejects overspeed and a bad index" {
+  a = {joint: "left_elbow", start_deg: 0, end_deg: 10, min_deg: 0, max_deg: 20, max_deg_per_frame: 6, intervals: 2}
+  expect not check_movement_frames(a, [{index: 0, angle_deg: 0}, {index: 1, angle_deg: 7}, {index: 2, angle_deg: 10}])
+  expect not check_movement_frames(a, [{index: 0, angle_deg: 0}, {index: 0, angle_deg: 5}, {index: 2, angle_deg: 10}])
+  expect check_movement_frames(a, [{index: 0, angle_deg: 0}, {index: 1, angle_deg: 5}, {index: 2, angle_deg: 10}])
+}
