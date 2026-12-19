@@ -31,4 +31,4 @@ kosika run examples/superagent_cues/main.kos --workflow dispatch --input example
 kosika replay cue-warm.jsonl
 ```
 
-On Python the exact repeated request returns the same proposal. Go checks the same cold proposal, but does not keep or recall verified model steps at the tested revision. An unbound warm Go run returns `unavailable`. Keep the verifier; enabling Go to recheck and reuse verified lessons is follow-up work, not claimed here.
+The exact repeated request returns the same checked proposal on Python and on a native Go binary rebuilt with the checked-lesson fix. The previous Go build returned `unavailable` on a warm request without a provider. Keep the verifier; every recalled answer must still pass it.
