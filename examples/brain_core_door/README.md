@@ -38,3 +38,5 @@ Use fresh root names. In order, the first step receipts should show `fixture` an
 ## Step 13: versioned typed extensions
 
 `brain_core_v2` accepts `{q:{legacy,extension}}` with exactly one non-null. `legacy` is the complete v1 request (`{single,plan}`); v2 routes it unchanged. `extension` is a tagged choice, initially `{"$case":"core_movement","request":{...}}`, and carries the Movement skill's typed request and exact ID. `core_discover_v2` advertises all nine skills. Old `brain_core` and `core_discover` stay on the eight-skill v1 contract, so earlier JSON does not need a new key. Both versions return the same envelope. The Movement result carries its frame receipt, or its checked refusal and empty frames. See [Movement](../brain_v2/movement/README.md).
+
+Step 14 adds the tagged `core_senses` extension to the same v2 contract and discovery now lists ten skills. Both the Step 12 request and the Movement extension keep their existing layouts. See [Senses](../brain_v2/senses/README.md).

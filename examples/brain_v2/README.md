@@ -59,3 +59,5 @@ Step 11 adds `kosika.brain.language/v1`, bounded IAST ↔ Devanagari translitera
 Step 12 keeps these eight direct skill workflows and adds a [typed Brain Core door](../brain_core_door/README.md) over them. It supports single-skill dispatch and one registered multi-skill recipe with checked hand-offs. It does not modify the existing Studio or its legacy Brain memory.
 
 Step 13 adds the ninth skill, [Movement](movement/README.md), for checked animation hinge trajectories. The v2 Core takes typed extensions while keeping the complete Step 12 request format available unchanged.
+
+Step 14 adds the tenth skill, [Senses](senses/README.md), for calibrated, supplied light sample windows. It verifies the exact mean, extrema and classification, or refuses the whole window. No sensor is activated.

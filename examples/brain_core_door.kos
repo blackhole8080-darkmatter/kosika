@@ -10,6 +10,7 @@ import "brain_v2/maths.kos"
 import "brain_v2/portfolio.kos"
 import "brain_v2/language.kos"
 import "brain_v2/movement.kos"
+import "brain_v2/senses.kos"
 export [CoreAsk, CoreReceipt, CoreResult, CorePlan, CoreRequest, CoreRun, core_discover, brain_core, use_brain, CoreRequestV2, CoreExtension, core_discover_v2, brain_core_v2]
 
 record CoreAsk { ids: Text[] logic: LogicProblem? vision: VisionPair? creativity: SceneBrief? learning: StudyProblem? medic: MedicReport? maths: LinearEquation? portfolio: PortfolioAsk? language: SanskritText? }
@@ -24,6 +25,7 @@ choice CoreResult {
   core_portfolio_result(receipt: BrainPortfolioReceipt)
   core_language_result(receipt: BrainLanguageReceipt)
   core_movement_result(receipt: BrainMovementReceipt)
+  core_senses_result(receipt: BrainSenseReceipt)
 }
 record CoreReceipt { state: Text selected: Text why: Text check_status: Text checked_by: Text source: Text result: CoreResult summary: Text }
 record CorePick { state: Text selected: Text why: Text }
@@ -80,7 +82,7 @@ fn core_return(p: CorePick, state: Text, checked: Text, source: Text, result: Co
   var status = "unconfirmed"
   if ["satisfied", "contradiction", "overlap", "touching", "separate", "ready", "checked", "solved", "no_solution", "all_values", "ranked"].contains(state) { status = "checked" }
   if ["signals_found", "no_signals", "inconsistent", "unclassified_failure"].contains(state) { status = "evidence_only" }
-  if ["invalid_input", "unsupported", "unavailable", "check_failed", "impossible"].contains(state) { status = "no_checked_answer" }
+  if ["invalid_input", "unsupported", "unavailable", "check_failed", "impossible", "irregular_timing", "out_of_calibration"].contains(state) { status = "no_checked_answer" }
   return {state: state, selected: p.selected, why: p.why, check_status: status, checked_by: checked, source: source, result: result, summary: words}
 }
 fn core_pack_logic(p: CorePick, got: BrainLogicReceipt) -> CoreReceipt {
@@ -237,6 +239,7 @@ fn core_area(vision: CoreReceipt) -> CoreArea {
     case core_portfolio_result(ignored) { core_wrong_area() }
     case core_language_result(ignored) { core_wrong_area() }
     case core_movement_result(ignored) { core_wrong_area() }
+    case core_senses_result(ignored) { core_wrong_area() }
   }
 }
 fn core_strip_ask(p: CorePlan, a: CoreArea) -> CoreAsk {
@@ -313,6 +316,7 @@ fn core_supported_v1(found: BrainSkillList) -> BrainSkillList {
 }
 choice CoreExtension {
   core_movement(request: BrainMovementAsk)
+  core_senses(request: BrainSenseAsk)
 }
 record CoreRequestV2 { legacy: CoreRequest? extension: CoreExtension? }
 fn core_listing_v2(found: BrainSkillList) -> CoreListing {
@@ -337,13 +341,45 @@ workflow core_movement_extension(a: BrainMovementAsk) -> CoreRun {
     case _ { core_refuse_run("unsupported", "This typed extension accepts only the installed Movement v1 ID.") }
   }
 }
-fn core_movement_request(a: CoreExtension) -> BrainMovementAsk {
+fn core_pack_senses(got: BrainSenseReceipt) -> CoreRun {
+  let pick = {state: got.skill, selected: got.skill, why: "Exact installed ID and typed Senses extension."}
+  return core_wrap_single(core_return(pick, got.outcome.state, got.outcome.checked_by, got.source, core_senses_result(receipt: got), got.summary))
+}
+workflow core_call_senses(a: BrainSenseAsk) -> CoreRun {
+  got = call use_senses(a: a)
+  out = core_pack_senses(got)
+}
+workflow core_senses_extension(a: BrainSenseAsk) -> CoreRun {
+  out = match a.id == "kosika.brain.senses/v1" {
+    case true { call core_call_senses(a: a) }
+    case _ { core_refuse_run("unsupported", "This typed extension accepts only the installed Senses v1 ID.") }
+  }
+}
+fn core_extension_kind(a: CoreExtension) -> Text {
+  return match a {
+    case core_movement(request) { "movement" }
+    case core_senses(request) { "senses" }
+  }
+}
+fn core_movement_request(a: CoreExtension) -> BrainMovementAsk? {
   return match a {
     case core_movement(request) { request }
+    case core_senses(request) { null }
+  }
+}
+fn core_senses_request(a: CoreExtension) -> BrainSenseAsk? {
+  return match a {
+    case core_movement(request) { null }
+    case core_senses(request) { request }
   }
 }
 workflow core_extension(q: CoreRequestV2) -> CoreRun {
-  out = call core_movement_extension(a: core_movement_request(q.extension.value()))
+  kind = core_extension_kind(q.extension.value())
+  out = match kind {
+    case "movement" { call core_movement_extension(a: core_movement_request(q.extension.value()).value()) }
+    case "senses" { call core_senses_extension(a: core_senses_request(q.extension.value()).value()) }
+    case _ { core_refuse_run("unsupported", "This typed extension is not installed.") }
+  }
 }
 fn core_mode_v2(q: CoreRequestV2) -> Text {
   if q.legacy.exists() and q.extension.exists() { return "ambiguous" }
@@ -366,9 +402,18 @@ test "Movement is discovered and routed by Core v2 without changing v1 input" {
   routed = brain_core_v2({legacy: null, extension: core_movement(request: {id: "kosika.brain.movement/v1", task: task})})
   stale = brain_core_v2({legacy: null, extension: core_movement(request: {id: "kosika.brain.movement/v2", task: task})})
   wrapped = brain_core_v2({legacy: {single: core_test_math(["kosika.brain.maths/v1"]), plan: null}, extension: null})
-  expect new.core.id == "kosika.brain.core/v2" and new.skills.cards.length() == 9
+  expect new.core.id == "kosika.brain.core/v2" and new.skills.cards.length() == 10
   expect routed.state == "checked" and routed.steps.length() == 1 and routed.steps[0].selected == "kosika.brain.movement/v1"
   expect stale.state == "unsupported" and stale.steps.length() == 0
   prior = brain_core({single: core_test_math(["kosika.brain.maths/v1"]), plan: null})
   expect wrapped == prior
+}
+
+
+test "Core v2 routes Senses without changing the Movement extension" {
+  task = {channel: "ambient_light", unit: "lux", period_ms: 25, calibration_min: 0, calibration_max: 800, low: 40, high: 60, samples: [{offset_ms: 0, lux: 62}, {offset_ms: 25, lux: 64}]}
+  routed = brain_core_v2({legacy: null, extension: core_senses(request: {id: "kosika.brain.senses/v1", task: task})})
+  wrong = brain_core_v2({legacy: null, extension: core_senses(request: {id: "kosika.brain.movement/v1", task: task})})
+  expect routed.state == "checked" and routed.steps[0].selected == "kosika.brain.senses/v1" and routed.summary.contains("126/2 lux")
+  expect wrong.state == "unsupported" and wrong.steps.length() == 0
 }

@@ -9,6 +9,7 @@ import "brain_v2/maths.kos"
 import "brain_v2/portfolio.kos"
 import "brain_v2/language.kos"
 import "brain_v2/movement.kos"
+import "brain_v2/senses.kos"
 export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
         BrainVisionAsk, BrainVisionReceipt, use_vision,
         BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
@@ -17,7 +18,8 @@ export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, disco
         BrainMathsAsk, BrainMathsReceipt, use_maths,
         BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio,
         BrainLanguageAsk, BrainLanguageReceipt, use_language,
-        BrainMovementAsk, BrainMovementReceipt, use_movement]
+        BrainMovementAsk, BrainMovementReceipt, use_movement,
+        BrainSenseAsk, BrainSenseReceipt, use_senses]
 
 record BrainSkillQuery { id: Text }
 record BrainSkillCard { capability: AgentCard entry: Text }
@@ -61,6 +63,10 @@ fn brain_movement_card() -> AgentCard {
   return {id: "kosika.brain.movement/v1", title: "Brain Movement: Checked Rig Hinges", topic: "movement",
           input: "BrainMovementAsk", output: "BrainMovementReceipt", access: "none", lessons: "none"}
 }
+fn brain_senses_card() -> AgentCard {
+  return {id: "kosika.brain.senses/v1", title: "Brain Senses: Checked Light Readings", topic: "senses",
+          input: "BrainSenseAsk", output: "BrainSenseReceipt", access: "none", lessons: "none"}
+}
 fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
   let cards = [
     {capability: brain_logic_card(), entry: "use_logic"},
@@ -71,7 +77,8 @@ fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
     {capability: brain_maths_card(), entry: "use_maths"},
     {capability: brain_portfolio_card(), entry: "use_portfolio"},
     {capability: brain_language_card(), entry: "use_language"},
-    {capability: brain_movement_card(), entry: "use_movement"}
+    {capability: brain_movement_card(), entry: "use_movement"},
+    {capability: brain_senses_card(), entry: "use_senses"}
   ]
   let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
   return {cards: found}
@@ -99,8 +106,8 @@ workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
   }
 }
 
-test "Brain lists only the nine installed skill versions" {
-  expect brain_skill_list({id: ""}).cards.length() == 9
+test "Brain lists only the ten installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 10
   expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
   expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
 }
@@ -406,4 +413,33 @@ test "Movement has an exact installed card and stale versions never compute a pa
   expect brain_skill_list({id: "kosika.brain.movement/v2"}).cards.length() == 0
   expect stale.source == "not_run" and stale.outcome.state == "unavailable" and stale.outcome.frames.length() == 0
   expect got.source == "computed" and got.outcome.rig_bone == "shin_l" and got.summary.contains("peak step 6 degrees")
+}
+
+
+record BrainSenseAsk { id: Text task: SenseAsk }
+record BrainSenseReceipt { skill: Text source: Text outcome: SenseOutcome summary: Text }
+fn brain_sense_receipt(id: Text, got: SenseOutcome) -> BrainSenseReceipt {
+  let source = if got.state == "checked" { "computed" } else { "not_run" }
+  return {skill: id, source: source, outcome: got, summary: "Senses | " + got.state + ": " + got.detail}
+}
+fn brain_no_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  let no = {state: "unavailable", reading: null, checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return brain_sense_receipt(a.id, no)
+}
+fn brain_use_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  return brain_sense_receipt(a.id, assess_senses(a.task))
+}
+workflow use_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  receipt = match a.id == brain_senses_card().id {
+    case true { brain_use_senses(a) }
+    case _ { brain_no_senses(a) }
+  }
+}
+test "Senses has a pinned version and uses supplied samples only" {
+  task = {channel: "ambient_light", unit: "lux", period_ms: 25, calibration_min: 0, calibration_max: 800, low: 40, high: 60, samples: [{offset_ms: 0, lux: 62}, {offset_ms: 25, lux: 64}]}
+  stale = use_senses({id: "kosika.brain.senses/v2", task: task})
+  got = use_senses({id: "kosika.brain.senses/v1", task: task})
+  expect brain_skill_list({id: "kosika.brain.senses/v1"}).cards[0].entry == "use_senses"
+  expect brain_skill_list({id: "kosika.brain.senses/v2"}).cards.length() == 0 and not stale.outcome.reading.exists()
+  expect got.source == "computed" and got.outcome.reading.value().band == "above" and got.summary.contains("2 supplied light samples")
 }
