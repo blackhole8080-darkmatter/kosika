@@ -1452,14 +1452,27 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 		if room := y + height - cy - dp(16); room < side {
 			side = room
 		}
-		if side > dp(40) {
+		if w.panel.View == "network" { // a wide map: its own shape, the notes under it
+			d := w.panel.drawing
+			tall := int(float32(width-2*pad) * d.box[3] / d.box[2])
+			bg := image.Rect(x+pad, cy, x+width-pad, cy+tall)
+			paint.FillShape(gtx.Ops, color.NRGBA{R: 5, G: 5, B: 7, A: 255}, clip.UniformRRect(bg, dp(10)).Op(gtx.Ops))
+			d.paintIn(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA, al text.Alignment) {
+				w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, al, 1)
+			}, x+pad, cy, width-2*pad, tall)
+			cy += tall + dp(12)
+			side = 0
+		}
+		if side > dp(40) && w.panel.View != "network" {
 			bg := image.Rect(x+pad, cy, x+pad+side, cy+side)
 			paint.FillShape(gtx.Ops, color.NRGBA{R: 5, G: 5, B: 7, A: 255}, clip.UniformRRect(bg, dp(10)).Op(gtx.Ops))
 			w.panel.drawing.paint(gtx.Ops, func(s string, lx, ly, lw int, px float32, c color.NRGBA, al text.Alignment) {
 				w.label(gtx, s, lx, ly, lw, px/gtx.Metric.PxPerSp, c, al, 1)
 			}, x+pad, cy, side)
 		}
-		return
+		if w.panel.View != "network" { // a Designs answer is the drawing alone
+			return
+		}
 	}
 	if len(items) == 0 {
 		// an empty part says what it will hold and how to fill it

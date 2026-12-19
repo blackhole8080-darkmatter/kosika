@@ -30,6 +30,8 @@ PARTS: list[tuple[str, str]] = [
     ("ai", "Kosika AI"),
     ("tools", "Tools"),
     ("skills", "Skills"),
+    ("proposals", "Proposals"),
+    ("network", "Network"),
     ("memory", "Memory"),
     ("scores", "Scores"),
     ("briefing", "Briefing"),
@@ -51,6 +53,8 @@ EMPTY: dict[str, str] = {
     "ai": "Kosika AI's answers show here. It needs the model router running (kosika start).",
     "tools": "MCP tool servers you connect show here, each with what it may do.",
     "skills": "Places with agent skills show here once kosika-agents is found.",
+    "proposals": "Nothing failing, untested or missing that Studio can see. Run every agent's tests from the Proposals page to check again.",
+    "network": "No network read yet. On Windows press Read my network now on the Network page (read only, your own network).",
     "memory": "What Kosi remembers shows here: ask anything and it is kept, with how it went.",
     "briefing": "Nothing needs you right now. Kosi reads this computer only: changes waiting for Keep, the morning plan, failed asks, scores.",
     "scores": "Scores show here once a scorecard has run. Start Ollama, then press Run a quick scorecard, or run python benchmarks/scorecard.py run MODEL.",
@@ -155,12 +159,31 @@ def _coders(app: Any) -> dict[str, Any]:
     return {"told": view.get("told", ""), "items": items[:MOST], "actions": actions}
 
 
+def _mascot_name(agent: str) -> str:
+    """The agent's mascot, said in words ("Ada the spider"), or "" when it
+    has none of its own (mascots.kos draws those as a spark)."""
+
+    from . import coders
+
+    try:
+        title = str(coders.mascot(agent, "idle").get("title", ""))
+    except Exception:  # no mascots.kos, or a name it refuses: say nothing
+        return ""
+    return "" if not title or title.lower() == agent.lower() or "spark" in title.lower() else title
+
+
 def _agents(app: Any) -> dict[str, Any]:
     view = app.overview()
     agents = view.get("agents", [])
     told = f"{len(agents)} agents in {view.get('root', 'this folder')}"
     told += "; they can run" if view.get("can_run") else "; view and test only (no model chosen)"
-    return {"told": told, "items": [{"title": a.get("title") or a.get("id", ""), "detail": _text(a.get("about") or a.get("purpose") or a.get("path", "")), "state": ""} for a in agents][:MOST]}
+    items = []
+    for a in agents[:MOST]:
+        title = str(a.get("title") or a.get("id", ""))
+        mascot = _mascot_name(title)
+        items.append({"title": f"{title} ({mascot})" if mascot else title,
+                      "detail": _text(a.get("about") or a.get("purpose") or a.get("path", "")), "state": ""})
+    return {"told": told, "items": items}
 
 
 def _runs(app: Any) -> dict[str, Any]:
@@ -231,7 +254,52 @@ def _tools(app: Any) -> dict[str, Any]:
 
 def _skills(app: Any) -> dict[str, Any]:
     places = app.skills().get("places", [])
-    return {"told": f"{len(places)} places with agents and skills", "items": [{"title": p.get("title", p.get("id", "")), "detail": f"{len(p.get('agents', []))} agents, {len(p.get('skills', []))} skills: " + ", ".join(p.get("agents", [])[:6]), "state": ""} for p in places][:MOST]}
+    items = [{"title": p.get("title", p.get("id", "")), "detail": f"{len(p.get('agents', []))} agents, {len(p.get('skills', []))} skills: " + ", ".join(p.get("agents", [])[:6]), "state": ""} for p in places]
+    pages = app.agents_skill_pages()
+    for page in pages:  # kosika-agents' own skill pages: what each says of itself
+        detail = page["what"] + (f" Untested: {page['untested']}" if page["untested"] else "")
+        items.append({"title": page["name"] + (f" · rated {page['rating']}" if page["rating"] else ""), "detail": _text(detail, 240), "state": ""})
+    told = f"{len(places)} places with agents and skills"
+    if pages:
+        told += f"; {len(pages)} agents' skill pages from kosika-agents (their own ratings)"
+    return {"told": told, "items": items[:MOST]}
+
+
+def _proposals(app: Any) -> dict[str, Any]:
+    got = app.proposals()
+    sweep = got.get("sweep") or {}
+    actions = [] if sweep.get("running") else [{"label": "Run every agent's tests", "action": "tests.sweep", "params": {}}]
+    if sweep.get("running"):
+        last = f"tests running now: {sweep.get('done', 0)} of {sweep.get('of', 0)} agents"
+    elif sweep.get("last"):
+        last = "tests last run " + str(sweep["last"].get("when", ""))[:16].replace("T", " ")
+    else:
+        last = "no test run yet: press Run every agent's tests (about 5 minutes)"
+    if got.get("error"):
+        return {"told": got["error"] + "; " + last, "items": [], "error": got["error"], "actions": actions}
+    said = [line for line in got.get("said", "").splitlines()[1:] if line.strip()]
+    rows = [{"title": said[i].strip(), "detail": said[i + 1].strip() if i + 1 < len(said) else "", "state": ""} for i in range(0, len(said), 2)]
+    return {"told": f"{len(rows)} proposals from {len(got.get('lines', []))} findings; {last}. The proposer only proposes.",
+            "items": rows[:MOST], "actions": actions}
+
+
+def _svg_of(html: str) -> str:
+    """The netmap drawing alone, out of its page, for Kosi's window."""
+
+    start, end = html.find("<svg"), html.rfind("</svg>")
+    return html[start:end + 6] if start >= 0 and end > start else ""
+
+
+def _network(app: Any) -> dict[str, Any]:
+    from . import netmap_page
+
+    got = netmap_page.page()
+    actions = [{"label": "Read my network now", "action": "network.read", "params": {}}] if netmap_page.can_read() else []
+    if got["missing"]:
+        return {"told": got["missing"], "items": [], "actions": actions}
+    return {"told": f"{got['devices']} devices and {got['nearby']} nearby 2.4 GHz networks, read {got['when'][:16]}. Drawn by Kosika's netmap.",
+            "items": [{"title": note, "detail": "", "state": ""} for note in got["notes"]][:MOST],
+            "svg": _svg_of(got["html"]), "actions": actions}
 
 
 def _memory(app: Any) -> dict[str, Any]:
@@ -267,6 +335,8 @@ READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "ai": _ai,
     "tools": _tools,
     "skills": _skills,
+    "proposals": _proposals,
+    "network": _network,
     "memory": _memory,
     "scores": _scores,
     "briefing": _briefing,
@@ -292,6 +362,8 @@ def part(app: Any, view: str) -> dict[str, Any]:
         out["need"] = got["need"]
     if "error" in got:
         out["error"] = got["error"]
+    if got.get("svg"):  # a drawing Kosika made (the network map), painted in the panel
+        out["svg"] = got["svg"]
     return out
 
 
