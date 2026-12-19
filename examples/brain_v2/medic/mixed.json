@@ -1,0 +1,1 @@
+{"a":{"id":"kosika.brain.test-medic/v1","report":{"suite":"demo pytest","exit_code":1,"lines":["collected 2 items","E   ModuleNotFoundError: No module named 'demo_widget'","E   AssertionError: expected 12, got 13"]}}}

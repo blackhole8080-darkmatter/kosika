@@ -1,0 +1,445 @@
+// Brain v2 demo. Reuse the developer catalog card type, standalone from Studio.
+import "agent_catalog/contract.kos"
+import "brain_v2/logic.kos"
+import "brain_v2/vision.kos"
+import "brain_v2/creativity.kos"
+import "brain_v2/learning.kos"
+import "brain_v2/medic.kos"
+import "brain_v2/maths.kos"
+import "brain_v2/portfolio.kos"
+import "brain_v2/language.kos"
+import "brain_v2/movement.kos"
+import "brain_v2/senses.kos"
+export [BrainSkillQuery, BrainSkillList, BrainLogicAsk, BrainLogicReceipt, discover_brain_skills, use_logic,
+        BrainVisionAsk, BrainVisionReceipt, use_vision,
+        BrainCreativeAsk, BrainCreativeReceipt, use_creativity,
+        BrainStudyAsk, BrainStudyReceipt, use_learning,
+        BrainMedicAsk, BrainMedicReceipt, use_test_medic,
+        BrainMathsAsk, BrainMathsReceipt, use_maths,
+        BrainPortfolioAsk, BrainPortfolioReceipt, use_portfolio,
+        BrainLanguageAsk, BrainLanguageReceipt, use_language,
+        BrainMovementAsk, BrainMovementReceipt, use_movement,
+        BrainSenseAsk, BrainSenseReceipt, use_senses]
+
+record BrainSkillQuery { id: Text }
+record BrainSkillCard { capability: AgentCard entry: Text }
+record BrainSkillList { cards: BrainSkillCard[] }
+record BrainLogicAsk { id: Text problem: LogicProblem }
+record BrainLogicReceipt { skill: Text source: Text outcome: LogicOutcome }
+
+fn brain_logic_card() -> AgentCard {
+  return {id: "kosika.brain.logic/v1", title: "Brain Logic", topic: "logic",
+          input: "BrainLogicAsk", output: "BrainLogicReceipt", access: "none", lessons: "none"}
+}
+fn brain_vision_card() -> AgentCard {
+  return {id: "kosika.brain.vision/v1", title: "Brain Vision: Box Geometry", topic: "vision",
+          input: "BrainVisionAsk", output: "BrainVisionReceipt", access: "none", lessons: "none"}
+}
+fn brain_creative_card() -> AgentCard {
+  return {id: "kosika.brain.creativity/v1", title: "Brain Creativity: Scene Plans", topic: "creativity",
+          input: "BrainCreativeAsk", output: "BrainCreativeReceipt", access: "none", lessons: "none"}
+}
+fn brain_learning_card() -> AgentCard {
+  return {id: "kosika.brain.learning/v1", title: "Brain Learning: Checked Study Answers", topic: "learning",
+          input: "BrainStudyAsk", output: "BrainStudyReceipt", access: "none", lessons: "private"}
+}
+fn brain_medic_card() -> AgentCard {
+  return {id: "kosika.brain.test-medic/v1", title: "Brain Test Medic", topic: "quality",
+          input: "BrainMedicAsk", output: "BrainMedicReceipt", access: "none", lessons: "none"}
+}
+fn brain_maths_card() -> AgentCard {
+  return {id: "kosika.brain.maths/v1", title: "Brain Maths: Linear Equations", topic: "maths",
+          input: "BrainMathsAsk", output: "BrainMathsReceipt", access: "none", lessons: "none"}
+}
+fn brain_portfolio_card() -> AgentCard {
+  return {id: "kosika.brain.portfolio/v1", title: "Brain Strategy Portfolio", topic: "strategy",
+          input: "BrainPortfolioAsk", output: "BrainPortfolioReceipt", access: "none", lessons: "none"}
+}
+fn brain_language_card() -> AgentCard {
+  return {id: "kosika.brain.language/v1", title: "Brain Language: Sanskrit Transliteration", topic: "language",
+          input: "BrainLanguageAsk", output: "BrainLanguageReceipt", access: "none", lessons: "none"}
+}
+fn brain_movement_card() -> AgentCard {
+  return {id: "kosika.brain.movement/v1", title: "Brain Movement: Checked Rig Hinges", topic: "movement",
+          input: "BrainMovementAsk", output: "BrainMovementReceipt", access: "none", lessons: "none"}
+}
+fn brain_senses_card() -> AgentCard {
+  return {id: "kosika.brain.senses/v1", title: "Brain Senses: Checked Light Readings", topic: "senses",
+          input: "BrainSenseAsk", output: "BrainSenseReceipt", access: "none", lessons: "none"}
+}
+fn brain_skill_list(q: BrainSkillQuery) -> BrainSkillList {
+  let cards = [
+    {capability: brain_logic_card(), entry: "use_logic"},
+    {capability: brain_vision_card(), entry: "use_vision"},
+    {capability: brain_creative_card(), entry: "use_creativity"},
+    {capability: brain_learning_card(), entry: "use_learning"},
+    {capability: brain_medic_card(), entry: "use_test_medic"},
+    {capability: brain_maths_card(), entry: "use_maths"},
+    {capability: brain_portfolio_card(), entry: "use_portfolio"},
+    {capability: brain_language_card(), entry: "use_language"},
+    {capability: brain_movement_card(), entry: "use_movement"},
+    {capability: brain_senses_card(), entry: "use_senses"}
+  ]
+  let found = for card in cards where (q.id.is_empty() or q.id == card.capability.id) { card }
+  return {cards: found}
+}
+workflow discover_brain_skills(q: BrainSkillQuery) -> BrainSkillList {
+  out = brain_skill_list(q)
+}
+
+fn brain_logic_receipt(got: LogicOutcome) -> BrainLogicReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_logic_card().id, source: source, outcome: got}
+}
+fn brain_no_skill(a: BrainLogicAsk) -> BrainLogicReceipt {
+  let no = {state: "unavailable", assignment: [], tried: 0, checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return {skill: a.id, source: "not_run", outcome: no}
+}
+workflow brain_run_logic(p: LogicProblem) -> BrainLogicReceipt {
+  checked = call solve_logic(p: p)
+  receipt = brain_logic_receipt(checked)
+}
+workflow use_logic(a: BrainLogicAsk) -> BrainLogicReceipt {
+  receipt = match a.id == brain_logic_card().id {
+    case true { call brain_run_logic(p: a.problem) }
+    case _ { brain_no_skill(a) }
+  }
+}
+
+test "Brain lists only the ten installed skill versions" {
+  expect brain_skill_list({id: ""}).cards.length() == 10
+  expect brain_skill_list({id: "kosika.brain.logic/v1"}).cards[0].entry == "use_logic"
+  expect brain_skill_list({id: "kosika.brain.logic/v2"}).cards.length() == 0
+}
+test "wrong version and a different skill do not run" {
+  stale = use_logic({id: "kosika.brain.logic/v2", problem: {variables: 1, clauses: [{any_of: [1]}]}})
+  other = use_logic({id: "kosika.brain.vision/v1", problem: {variables: 1, clauses: [{any_of: [1]}]}})
+  expect stale.source == "not_run" and stale.outcome.tried == 0 and stale.outcome.state == "unavailable"
+  expect other.source == "not_run" and other.outcome.state == "unavailable"
+}
+test "a valid typed request returns a visible computed receipt" {
+  got = use_logic({id: "kosika.brain.logic/v1", problem: {variables: 1, clauses: [{any_of: [-1]}]}})
+  expect got.source == "computed" and got.outcome.state == "satisfied" and not got.outcome.assignment[0]
+}
+
+record BrainVisionAsk { id: Text pair: VisionPair }
+record BrainVisionReceipt { skill: Text source: Text outcome: VisionOutcome summary: Text }
+
+fn brain_vision_receipt(got: VisionOutcome) -> BrainVisionReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  let title = "Vision | " + got.state + ": " + got.detail
+  let dimensions = got.overlap_width.to_text() + " x " + got.overlap_height.to_text()
+  let area = got.overlap_area.to_text()
+  let summary = if src == "computed" { title + " Shared area: " + area + " square units (" + dimensions + ")." } else { title }
+  return {skill: brain_vision_card().id, source: src, outcome: got, summary: summary}
+}
+fn brain_no_vision(a: BrainVisionAsk) -> BrainVisionReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", overlap_width: 0, overlap_height: 0, overlap_area: 0, union_area: 0, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Vision | unavailable: " + note}
+}
+workflow brain_run_vision(pair: VisionPair) -> BrainVisionReceipt {
+  checked = call check_vision_pair(pair: pair)
+  receipt = brain_vision_receipt(checked)
+}
+workflow use_vision(a: BrainVisionAsk) -> BrainVisionReceipt {
+  receipt = match a.id == brain_vision_card().id {
+    case true { call brain_run_vision(pair: a.pair) }
+    case _ { brain_no_vision(a) }
+  }
+}
+
+test "an exact Vision card is discoverable; another version is not" {
+  expect brain_skill_list({id: "kosika.brain.vision/v1"}).cards.length() == 1
+  expect brain_skill_list({id: "kosika.brain.vision/v1"}).cards[0].entry == "use_vision"
+  expect brain_skill_list({id: "kosika.brain.vision/v2"}).cards.length() == 0
+}
+test "a stale version or another skill does not run Vision" {
+  pair = {a: {left: 0, top: 0, right: 3, bottom: 3}, b: {left: 0, top: 0, right: 3, bottom: 3}}
+  stale = use_vision({id: "kosika.brain.vision/v2", pair: pair})
+  wrong = use_vision({id: "kosika.brain.logic/v1", pair: pair})
+  expect stale.source == "not_run" and stale.outcome.state == "unavailable"
+  expect wrong.source == "not_run" and wrong.outcome.state == "unavailable"
+}
+test "the Vision receipt describes what the numbers mean" {
+  got = use_vision({id: "kosika.brain.vision/v1", pair: {a: {left: 0, top: 0, right: 5, bottom: 5}, b: {left: 1, top: 2, right: 4, bottom: 4}}})
+  expect got.source == "computed" and got.outcome.state == "overlap" and got.outcome.overlap_area == 6
+  expect got.summary.contains("Shared area: 6 square units")
+}
+
+record BrainCreativeAsk { id: Text brief: SceneBrief }
+record BrainCreativeReceipt { skill: Text source: Text outcome: SceneOutcome summary: Text }
+
+fn brain_creative_receipt(got: SceneOutcome) -> BrainCreativeReceipt {
+  let start = "Creativity | " + got.state + ": "
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  if got.state != "ready" { return {skill: brain_creative_card().id, source: source, outcome: got, summary: start + got.detail} }
+  let left = got.plans[0].beats[0].end_ms.to_text()
+  let right = got.plans[1].beats[0].end_ms.to_text()
+  let total = got.plans[0].beats[2].end_ms.to_text()
+  let summary = start + "Place first opens wide (" + left + " ms); Person first opens close (" + right + " ms). Both finish at " + total + " ms. Choose by taste."
+  return {skill: brain_creative_card().id, source: source, outcome: got, summary: summary}
+}
+fn brain_no_creativity(a: BrainCreativeAsk) -> BrainCreativeReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", plans: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Creativity | unavailable: " + note}
+}
+workflow brain_run_creativity(brief: SceneBrief) -> BrainCreativeReceipt {
+  checked = call plan_creativity(brief: brief)
+  receipt = brain_creative_receipt(checked)
+}
+workflow use_creativity(a: BrainCreativeAsk) -> BrainCreativeReceipt {
+  receipt = match a.id == brain_creative_card().id {
+    case true { call brain_run_creativity(brief: a.brief) }
+    case _ { brain_no_creativity(a) }
+  }
+}
+
+test "only the exact Creativity version is registered and can run" {
+  expect brain_skill_list({id: "kosika.brain.creativity/v1"}).cards[0].entry == "use_creativity"
+  expect brain_skill_list({id: "kosika.brain.creativity/v2"}).cards.length() == 0
+  got = use_creativity({id: "kosika.brain.creativity/v2", brief: {subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000}})
+  expect got.source == "not_run" and got.outcome.state == "unavailable" and got.outcome.plans.length() == 0
+}
+test "typed Creativity returns two checked alternatives and no taste rating" {
+  got = use_creativity({id: "kosika.brain.creativity/v1", brief: {subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000}})
+  expect got.source == "computed" and got.outcome.plans.length() == 2 and got.summary.contains("Choose by taste.")
+}
+
+record BrainStudyAsk { id: Text problem: StudyProblem }
+record BrainStudyReceipt { skill: Text source: Text outcome: StudyOutcome summary: Text }
+
+fn brain_study_receipt(got: StudyOutcome) -> BrainStudyReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "see_trace" }
+  return {skill: brain_learning_card().id, source: source, outcome: got, summary: "Learning | " + got.state + ": " + got.detail}
+}
+fn brain_no_learning(a: BrainStudyAsk) -> BrainStudyReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", total: 0, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Learning | unavailable: " + note}
+}
+workflow brain_run_learning(problem: StudyProblem) -> BrainStudyReceipt {
+  checked = call solve_study(p: problem)
+  receipt = brain_study_receipt(checked)
+}
+workflow use_learning(a: BrainStudyAsk) -> BrainStudyReceipt {
+  receipt = match a.id == brain_learning_card().id {
+    case true { call brain_run_learning(problem: a.problem) }
+    case _ { brain_no_learning(a) }
+  }
+}
+
+test "Learning is listed at its exact version and advertises private memory only" {
+  expect brain_skill_list({id: "kosika.brain.learning/v1"}).cards[0].capability.lessons == "private"
+  expect brain_skill_list({id: "kosika.brain.learning/v2"}).cards.length() == 0
+}
+test "an uninstalled version and another skill are not sent to the model" {
+  old = use_learning({id: "kosika.brain.learning/v2", problem: {subject: "notebooks", groups: 6, per_group: 7}})
+  wrong = use_learning({id: "kosika.brain.vision/v1", problem: {subject: "notebooks", groups: 6, per_group: 7}})
+  expect old.source == "not_run" and wrong.outcome.state == "unavailable"
+}
+test "an invalid typed brief gets a readable refusal without a model" {
+  got = use_learning({id: "kosika.brain.learning/v1", problem: {subject: "notebooks", groups: 0, per_group: 7}})
+  expect got.source == "not_run" and got.outcome.state == "invalid_input" and got.summary.contains("whole groups")
+}
+
+record BrainMedicAsk { id: Text report: MedicReport }
+record BrainMedicReceipt { skill: Text source: Text outcome: MedicOutcome summary: Text }
+
+fn brain_medic_receipt(got: MedicOutcome) -> BrainMedicReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "supplied_log" }
+  return {skill: brain_medic_card().id, source: src, outcome: got, summary: "Test Medic | " + got.state + ": " + got.detail}
+}
+fn brain_no_medic(a: BrainMedicAsk) -> BrainMedicReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", findings: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Test Medic | unavailable: " + note}
+}
+workflow brain_run_medic(report: MedicReport) -> BrainMedicReceipt {
+  checked = call inspect_tests(r: report)
+  receipt = brain_medic_receipt(checked)
+}
+workflow use_test_medic(a: BrainMedicAsk) -> BrainMedicReceipt {
+  receipt = match a.id == brain_medic_card().id {
+    case true { call brain_run_medic(report: a.report) }
+    case _ { brain_no_medic(a) }
+  }
+}
+
+test "Test Medic discovery and dispatch require the exact version" {
+  expect brain_skill_list({id: "kosika.brain.test-medic/v1"}).cards[0].entry == "use_test_medic"
+  expect brain_skill_list({id: "kosika.brain.test-medic/v2"}).cards.length() == 0
+  got = use_test_medic({id: "kosika.brain.test-medic/v2", report: {suite: "pytest", exit_code: 1, lines: ["E   AssertionError: x"]}})
+  expect got.source == "not_run" and got.outcome.state == "unavailable"
+}
+test "the receipt describes evidence from a supplied log, not a run" {
+  got = use_test_medic({id: "kosika.brain.test-medic/v1", report: {suite: "pytest", exit_code: 1, lines: ["E   ModuleNotFoundError: no demo"]}})
+  expect got.source == "supplied_log" and got.summary.contains("unverified") and got.outcome.findings[0].cause == "missing_module"
+}
+
+record BrainMathsAsk { id: Text equation: LinearEquation }
+record BrainMathsReceipt { skill: Text source: Text outcome: MathsOutcome summary: Text }
+
+fn brain_maths_receipt(got: MathsOutcome) -> BrainMathsReceipt {
+  let source = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_maths_card().id, source: source, outcome: got, summary: "Maths | " + got.state + ": " + got.detail}
+}
+fn brain_no_maths(a: BrainMathsAsk) -> BrainMathsReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let out = {state: "unavailable", solution: null, checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: out, summary: "Maths | unavailable: " + note}
+}
+workflow brain_run_maths(equation: LinearEquation) -> BrainMathsReceipt {
+  answer = call solve_maths(q: equation)
+  final = brain_maths_receipt(answer)
+}
+workflow use_maths(a: BrainMathsAsk) -> BrainMathsReceipt {
+  receipt = match a.id == brain_maths_card().id {
+    case true { call brain_run_maths(equation: a.equation) }
+    case _ { brain_no_maths(a) }
+  }
+}
+
+test "only the pinned Maths capability is discoverable and runnable" {
+  expect brain_skill_list({id: "kosika.brain.maths/v1"}).cards[0].entry == "use_maths"
+  expect brain_skill_list({id: "kosika.brain.maths/v2"}).cards.length() == 0
+  old = use_maths({id: "kosika.brain.maths/v2", equation: {a: 2, b: 0, c: 0, d: 10}})
+  other = use_maths({id: "kosika.brain.logic/v1", equation: {a: 2, b: 0, c: 0, d: 10}})
+  expect old.source == "not_run" and other.outcome.state == "unavailable" and not old.outcome.solution.exists()
+}
+test "the readable Maths receipt says the check and the result" {
+  got = use_maths({id: "kosika.brain.maths/v1", equation: {a: 2, b: 0, c: 0, d: 11}})
+  expect got.summary.contains("x = 11/2") and got.outcome.checked_by == "integer substitution"
+}
+
+record BrainPortfolioAsk { id: Text task: PortfolioAsk }
+record BrainPortfolioReceipt { skill: Text source: Text outcome: PortfolioOutcome summary: Text }
+
+fn brain_portfolio_receipt(got: PortfolioOutcome) -> BrainPortfolioReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_portfolio_card().id, source: src, outcome: got, summary: "Portfolio | " + got.state + ": " + got.detail}
+}
+fn brain_no_portfolio(a: BrainPortfolioAsk) -> BrainPortfolioReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", criterion: "", unit: "", metric: "", ranked: [], top: [], checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Portfolio | unavailable: " + note}
+}
+workflow brain_run_portfolio(task: PortfolioAsk) -> BrainPortfolioReceipt {
+  ranked = call rank_portfolio(a: task)
+  receipt = brain_portfolio_receipt(ranked)
+}
+workflow use_portfolio(a: BrainPortfolioAsk) -> BrainPortfolioReceipt {
+  receipt = match a.id == brain_portfolio_card().id {
+    case true { call brain_run_portfolio(task: a.task) }
+    case _ { brain_no_portfolio(a) }
+  }
+}
+
+test "only the exact Strategy Portfolio version is discoverable and callable" {
+  expect brain_skill_list({id: "kosika.brain.portfolio/v1"}).cards[0].entry == "use_portfolio"
+  expect brain_skill_list({id: "kosika.brain.portfolio/v2"}).cards.length() == 0
+  task = {brief: {subject: "a courier", goal: "find a beacon", mood: "urgent", duration_ms: 6200}, criterion: "early_outcome"}
+  stale = use_portfolio({id: "kosika.brain.portfolio/v2", task: task})
+  wrong = use_portfolio({id: "kosika.brain.creativity/v1", task: task})
+  expect stale.source == "not_run" and wrong.outcome.state == "unavailable" and stale.outcome.ranked.length() == 0
+}
+test "the portfolio receipt names the declared metric, not an objective best" {
+  got = use_portfolio({id: "kosika.brain.portfolio/v1", task: {brief: {subject: "a courier", goal: "find a beacon", mood: "urgent", duration_ms: 6200}, criterion: "early_outcome"}})
+  expect got.source == "computed" and got.outcome.checked_by.contains("distinctness") and got.summary.contains("Time to first reveal (lower wins)")
+}
+
+record BrainLanguageAsk { id: Text task: SanskritText }
+record BrainLanguageReceipt { skill: Text source: Text outcome: SanskritResult summary: Text }
+
+fn brain_language_receipt(got: SanskritResult) -> BrainLanguageReceipt {
+  let src = if got.state == "invalid_input" { "not_run" } else { "computed" }
+  return {skill: brain_language_card().id, source: src, outcome: got, summary: "Language | " + got.state + ": " + got.detail}
+}
+fn brain_no_language(a: BrainLanguageAsk) -> BrainLanguageReceipt {
+  let note = "Exact skill ID is not installed for this entry."
+  let no = {state: "unavailable", rendered: "", reverse: "", checked_by: "catalog allowlist", detail: note}
+  return {skill: a.id, source: "not_run", outcome: no, summary: "Language | unavailable: " + note}
+}
+workflow brain_run_language(task: SanskritText) -> BrainLanguageReceipt {
+  checked = call transliterate_language(a: task)
+  receipt = brain_language_receipt(checked)
+}
+workflow use_language(a: BrainLanguageAsk) -> BrainLanguageReceipt {
+  receipt = match a.id == brain_language_card().id {
+    case true { call brain_run_language(task: a.task) }
+    case _ { brain_no_language(a) }
+  }
+}
+
+test "only the exact Sanskrit Language skill version is listed and callable" {
+  expect brain_skill_list({id: "kosika.brain.language/v1"}).cards[0].entry == "use_language"
+  expect brain_skill_list({id: "kosika.brain.language/v2"}).cards.length() == 0
+  old = use_language({id: "kosika.brain.language/v2", task: {direction: "iast_to_devanagari", text: "yoga"}})
+  other = use_language({id: "kosika.brain.logic/v1", task: {direction: "iast_to_devanagari", text: "yoga"}})
+  expect old.source == "not_run" and other.outcome.state == "unavailable" and old.outcome.rendered == ""
+}
+test "host receipt says exact round trip, not translation" {
+  got = use_language({id: "kosika.brain.language/v1", task: {direction: "iast_to_devanagari", text: "śāntiḥ"}})
+  expect got.outcome.rendered == "शान्तिः" and got.outcome.reverse == "śāntiḥ" and got.summary.contains("Exact round trip matched")
+}
+
+
+record BrainMovementAsk { id: Text task: MovementAsk }
+record BrainMovementReceipt { skill: Text source: Text outcome: MovementOutcome summary: Text }
+fn brain_movement_receipt(id: Text, got: MovementOutcome) -> BrainMovementReceipt {
+  let source = if got.state == "checked" { "computed" } else { "not_run" }
+  return {skill: id, source: source, outcome: got, summary: "Movement | " + got.state + ": " + got.detail}
+}
+fn brain_no_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  let no = {state: "unavailable", joint: "", rig_bone: "", frames: [], peak_deg_per_frame: 0,
+            checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return brain_movement_receipt(a.id, no)
+}
+fn brain_use_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  return brain_movement_receipt(a.id, plan_movement(a.task))
+}
+workflow use_movement(a: BrainMovementAsk) -> BrainMovementReceipt {
+  receipt = match a.id == brain_movement_card().id {
+    case true { brain_use_movement(a) }
+    case _ { brain_no_movement(a) }
+  }
+}
+test "Movement has an exact installed card and stale versions never compute a path" {
+  task = {joint: "left_knee", start_deg: 38, end_deg: 9, min_deg: -10, max_deg: 100, max_deg_per_frame: 6, intervals: 5}
+  stale = use_movement({id: "kosika.brain.movement/v2", task: task})
+  got = use_movement({id: "kosika.brain.movement/v1", task: task})
+  expect brain_skill_list({id: "kosika.brain.movement/v1"}).cards[0].entry == "use_movement"
+  expect brain_skill_list({id: "kosika.brain.movement/v2"}).cards.length() == 0
+  expect stale.source == "not_run" and stale.outcome.state == "unavailable" and stale.outcome.frames.length() == 0
+  expect got.source == "computed" and got.outcome.rig_bone == "shin_l" and got.summary.contains("peak step 6 degrees")
+}
+
+
+record BrainSenseAsk { id: Text task: SenseAsk }
+record BrainSenseReceipt { skill: Text source: Text outcome: SenseOutcome summary: Text }
+fn brain_sense_receipt(id: Text, got: SenseOutcome) -> BrainSenseReceipt {
+  let source = if got.state == "checked" { "computed" } else { "not_run" }
+  return {skill: id, source: source, outcome: got, summary: "Senses | " + got.state + ": " + got.detail}
+}
+fn brain_no_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  let no = {state: "unavailable", reading: null, checked_by: "catalog allowlist", detail: "Exact skill ID is not installed for this entry."}
+  return brain_sense_receipt(a.id, no)
+}
+fn brain_use_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  return brain_sense_receipt(a.id, assess_senses(a.task))
+}
+workflow use_senses(a: BrainSenseAsk) -> BrainSenseReceipt {
+  receipt = match a.id == brain_senses_card().id {
+    case true { brain_use_senses(a) }
+    case _ { brain_no_senses(a) }
+  }
+}
+test "Senses has a pinned version and uses supplied samples only" {
+  task = {channel: "ambient_light", unit: "lux", period_ms: 25, calibration_min: 0, calibration_max: 800, low: 40, high: 60, samples: [{offset_ms: 0, lux: 62}, {offset_ms: 25, lux: 64}]}
+  stale = use_senses({id: "kosika.brain.senses/v2", task: task})
+  got = use_senses({id: "kosika.brain.senses/v1", task: task})
+  expect brain_skill_list({id: "kosika.brain.senses/v1"}).cards[0].entry == "use_senses"
+  expect brain_skill_list({id: "kosika.brain.senses/v2"}).cards.length() == 0 and not stale.outcome.reading.exists()
+  expect got.source == "computed" and got.outcome.reading.value().band == "above" and got.summary.contains("2 supplied light samples")
+}

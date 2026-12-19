@@ -251,6 +251,18 @@
   "2c533575804031f5a9d21af8cb1924996702b18239d5bab0a8adafec7c969835",
   "4e015c39998483dfd3701ea6672ef298f7c9447a81e4c5e1a5b084d89ca5ca89"
  ],
+ "examples/agent_catalog.kos": [
+  "88e82912cfe4b0d3b92963b1f10fc68da7c6be4a4cf69a5b310528f1b5a8133e",
+  "8ae6c0f99d7e7be49869eb748c094f943d9819571303a8147c394b0519abb5ca"
+ ],
+ "examples/agent_catalog/contract.kos": [
+  "f1a553c75233ae62cee189c65b1e9fedaf60ca031b9320aa3fc82a9ad4640eae",
+  "6e5e54aa5a82349c69ae17cf0fb4c51fbfff234b2ba3707c2c9fba00b8d30774"
+ ],
+ "examples/agent_catalog/cue_window.kos": [
+  "b853c4533ada41e469e387f3112491714edc3cd36199960f5fd22f2840e806c4",
+  "1ce7506d5c41591a01618d85219d09be565376e10432c1b4407b7c6ca75ea22f"
+ ],
  "examples/agent_factory.kos": [
   "40d7ea1cf999006c1b23eb4d1071118e95138795f40c05ad9c7a4caa884ca7df",
   "4d3222ddb41cd361a4d46e63ee63643e2999ee642846e18033a8dda8e4999279"
@@ -402,6 +414,58 @@
  "examples/bio3d/anatomy.kos": [
   "b4bc9dd6eb87b870a4e4527a5774de072b16bd24374df8c13c012a2763824429",
   "8810d7db41d97a8788de41e02c253abcea223852af036976c0a6fbb0498aeb2e"
+ ],
+ "examples/brain_core_door.kos": [
+  "e1180cf9be8e89747ad15bc32e7cb701b0f33a1a280d7dc10f203bb32f0f92a4",
+  "135126a8594e1ec78918f2d31156573bbbba92cf174d2b0f4db962e4e7a1c343"
+ ],
+ "examples/brain_v2.kos": [
+  "84ce04ea29707070e03fe85cdcb111403b71caa7b5fd63ef86bb954d92318881",
+  "1ec852825aaa6854bf3caef54af44f0f0713cd82dbdf735a3f79cfa4156fc12e"
+ ],
+ "examples/brain_v2/creativity.kos": [
+  "bd2b5abe8cc82c9757c725a06d415d3a3580fc41445c26110508b71a3b50c66c",
+  "76204c241544937363a348de2f9b68111f61a6835b34997b1abc9d27f9ee8162"
+ ],
+ "examples/brain_v2/language.kos": [
+  "6b4fa2007d9f1bb5cc759bbde5c33cacbedea33d2898107270d05f852e50c0b1",
+  "49f4e531e543cd274edbcaea995bede660b21d74655551dff5bb6d2fb8baa419"
+ ],
+ "examples/brain_v2/learning.kos": [
+  "8b5108647e2e866cd52ca1647bdd431b532692db83d5353422185835df034078",
+  "ab484f7922cfb0aba825ffb2ca3417e0b60f8a7daebc7f3562ee0c3e662de0ed"
+ ],
+ "examples/brain_v2/logic.kos": [
+  "12430915a631fd5ce675e74939dcaeead05a0dac4c25ab21b10a628613104f39",
+  "970cdecc7e1d9c53ad67933202c6f5d4cd9372c2cbd4bbe5ccd5ae905c5ebd5a"
+ ],
+ "examples/brain_v2/maths.kos": [
+  "6b7c431a7eaa8f2414163627ea6d6009ee440c85612a6aefa0fa577d2d21ad37",
+  "d90f6c92aff6e8945c81e850f71acca84cc2f0600fc8962edc6da32b149ff8f6"
+ ],
+ "examples/brain_v2/medic.kos": [
+  "c8e676b0100d13fd05b101972a9a910b00d0880f59e9511fe0169ada2ad0f25c",
+  "a3925f83bc75b94deab56dc76073ecb4a9d011c2f9f6c81fbd7f10a562e249f1"
+ ],
+ "examples/brain_v2/movement.kos": [
+  "0cf9bcb6997044b7e599eeeec05283d9b8aeb1db4985af4a04a58ec5265f066f",
+  "44010136e57028b90762a8d0e54bb4b9859bff38ce70ae1f63f2c48a562996f0"
+ ],
+ "examples/brain_v2/portfolio.kos": [
+  "6ab961934890ccc592aa929c25b9f066b8bdf81ceac49dd48301ea0fd56840e6",
+  "dc17699be540f92418beaf03a13a9255903dc2fdea30f022bdd8e9aad43a54bb"
+ ],
+ "examples/brain_v2/senses.kos": [
+  "323f1924080355a5a5bc65cf4d345bc4cc303dd216cd9ba87984493f666850bf",
+  "6694537d0fc734cc14ddf801f621e1447dfe1b2d518291b1955e8021b0b46b6a"
+ ],
+ "examples/brain_v2/vision.kos": [
+  "882a53abc5148d5658d781e1d0bbf8ccedb66a02768d3aa30e37cd829e8093ca",
+  "1150b9cc134584b05968aff7ba62783dd0b1765c7d392b30671133333890b664"
+ ],
+ "examples/catalog_consumer.kos": [
+  "2fef272adf597d2c723acf66b435ebed86a66ffa2bc985ea72ef76be87be3649",
+  "f45bb81d3cc80ce35fb3576c3b451f32e9f35149afb6a52b28ec0fb2c71d144c"
  ],
  "examples/choices.kos": [
   "2674152d0e3590628072e840419b1e7f78cbb8ec6f3493b6f8cfacd04f62e982",
@@ -750,6 +814,14 @@
  "examples/studios/main.kos": [
   "6c61ab3c565c15b0078cd565a1874650d889dec9e7f831839e6229ad79df5a86",
   "58abacd0fb94a0c0158dd50754a07dcec59ce699a6910712d604f21ce6e8710d"
+ ],
+ "examples/superagent_cues/main.kos": [
+  "8d083163497359351275a5876c820df243ebf52978789aeabf18391318b22a13",
+  "91e82a65763d2011c183f7e40a0fb81703e12e4136665e3dbee441c12097660d"
+ ],
+ "examples/superagent_cues/studio_bridge.kos": [
+  "0e8b1b1f39c3ff70b97edf10d37f02a853c9f36d7ebe53010f3276f28ac05359",
+  "f7e278964c8c8f75fc59c8563f3d1478dee167ce33947c8d2419d94a2890959b"
  ],
  "examples/swarm_review.kos": [
   "a43b03e0bd0d601b098374abbdf0f2fc0e4fef23e42fea81b44850236db93125",

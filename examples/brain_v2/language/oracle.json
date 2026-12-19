@@ -1,0 +1,342 @@
+[
+ {
+  "iast": "namaḥ",
+  "devanagari": "नमः"
+ },
+ {
+  "iast": "namaste",
+  "devanagari": "नमस्ते"
+ },
+ {
+  "iast": "yoga",
+  "devanagari": "योग"
+ },
+ {
+  "iast": "dharma",
+  "devanagari": "धर्म"
+ },
+ {
+  "iast": "saṃskṛtam",
+  "devanagari": "संस्कृतम्"
+ },
+ {
+  "iast": "śāntiḥ",
+  "devanagari": "शान्तिः"
+ },
+ {
+  "iast": "jñānam",
+  "devanagari": "ज्ञानम्"
+ },
+ {
+  "iast": "kṣetram",
+  "devanagari": "क्षेत्रम्"
+ },
+ {
+  "iast": "tat",
+  "devanagari": "तत्"
+ },
+ {
+  "iast": "bhāratam",
+  "devanagari": "भारतम्"
+ },
+ {
+  "iast": "gaṇeśaḥ",
+  "devanagari": "गणेशः"
+ },
+ {
+  "iast": "dhyānam",
+  "devanagari": "ध्यानम्"
+ },
+ {
+  "iast": "vṛkṣaḥ",
+  "devanagari": "वृक्षः"
+ },
+ {
+  "iast": "pustakam",
+  "devanagari": "पुस्तकम्"
+ },
+ {
+  "iast": "nadī",
+  "devanagari": "नदी"
+ },
+ {
+  "iast": "guruḥ",
+  "devanagari": "गुरुः"
+ },
+ {
+  "iast": "sūryaḥ",
+  "devanagari": "सूर्यः"
+ },
+ {
+  "iast": "candraḥ",
+  "devanagari": "चन्द्रः"
+ },
+ {
+  "iast": "śabdaḥ",
+  "devanagari": "शब्दः"
+ },
+ {
+  "iast": "mantraḥ",
+  "devanagari": "मन्त्रः"
+ },
+ {
+  "iast": "varṇaḥ",
+  "devanagari": "वर्णः"
+ },
+ {
+  "iast": "akṣaram",
+  "devanagari": "अक्षरम्"
+ },
+ {
+  "iast": "ṛṣiḥ",
+  "devanagari": "ऋषिः"
+ },
+ {
+  "iast": "gītā",
+  "devanagari": "गीता"
+ },
+ {
+  "iast": "vedāḥ",
+  "devanagari": "वेदाः"
+ },
+ {
+  "iast": "veda",
+  "devanagari": "वेद"
+ },
+ {
+  "iast": "agniḥ",
+  "devanagari": "अग्निः"
+ },
+ {
+  "iast": "guru",
+  "devanagari": "गुरु"
+ },
+ {
+  "iast": "mitram",
+  "devanagari": "मित्रम्"
+ },
+ {
+  "iast": "kaviḥ",
+  "devanagari": "कविः"
+ },
+ {
+  "iast": "namo",
+  "devanagari": "नमो"
+ },
+ {
+  "iast": "a",
+  "devanagari": "अ"
+ },
+ {
+  "iast": "ā",
+  "devanagari": "आ"
+ },
+ {
+  "iast": "i",
+  "devanagari": "इ"
+ },
+ {
+  "iast": "ī",
+  "devanagari": "ई"
+ },
+ {
+  "iast": "u",
+  "devanagari": "उ"
+ },
+ {
+  "iast": "ū",
+  "devanagari": "ऊ"
+ },
+ {
+  "iast": "ṛ",
+  "devanagari": "ऋ"
+ },
+ {
+  "iast": "ṝ",
+  "devanagari": "ॠ"
+ },
+ {
+  "iast": "ḷ",
+  "devanagari": "ऌ"
+ },
+ {
+  "iast": "e",
+  "devanagari": "ए"
+ },
+ {
+  "iast": "ai",
+  "devanagari": "ऐ"
+ },
+ {
+  "iast": "o",
+  "devanagari": "ओ"
+ },
+ {
+  "iast": "au",
+  "devanagari": "औ"
+ },
+ {
+  "iast": "ka",
+  "devanagari": "क"
+ },
+ {
+  "iast": "kha",
+  "devanagari": "ख"
+ },
+ {
+  "iast": "ga",
+  "devanagari": "ग"
+ },
+ {
+  "iast": "gha",
+  "devanagari": "घ"
+ },
+ {
+  "iast": "ṅa",
+  "devanagari": "ङ"
+ },
+ {
+  "iast": "ca",
+  "devanagari": "च"
+ },
+ {
+  "iast": "cha",
+  "devanagari": "छ"
+ },
+ {
+  "iast": "ja",
+  "devanagari": "ज"
+ },
+ {
+  "iast": "jha",
+  "devanagari": "झ"
+ },
+ {
+  "iast": "ña",
+  "devanagari": "ञ"
+ },
+ {
+  "iast": "ṭa",
+  "devanagari": "ट"
+ },
+ {
+  "iast": "ṭha",
+  "devanagari": "ठ"
+ },
+ {
+  "iast": "ḍa",
+  "devanagari": "ड"
+ },
+ {
+  "iast": "ḍha",
+  "devanagari": "ढ"
+ },
+ {
+  "iast": "ṇa",
+  "devanagari": "ण"
+ },
+ {
+  "iast": "ta",
+  "devanagari": "त"
+ },
+ {
+  "iast": "tha",
+  "devanagari": "थ"
+ },
+ {
+  "iast": "da",
+  "devanagari": "द"
+ },
+ {
+  "iast": "dha",
+  "devanagari": "ध"
+ },
+ {
+  "iast": "na",
+  "devanagari": "न"
+ },
+ {
+  "iast": "pa",
+  "devanagari": "प"
+ },
+ {
+  "iast": "pha",
+  "devanagari": "फ"
+ },
+ {
+  "iast": "ba",
+  "devanagari": "ब"
+ },
+ {
+  "iast": "bha",
+  "devanagari": "भ"
+ },
+ {
+  "iast": "ma",
+  "devanagari": "म"
+ },
+ {
+  "iast": "ya",
+  "devanagari": "य"
+ },
+ {
+  "iast": "ra",
+  "devanagari": "र"
+ },
+ {
+  "iast": "la",
+  "devanagari": "ल"
+ },
+ {
+  "iast": "va",
+  "devanagari": "व"
+ },
+ {
+  "iast": "śa",
+  "devanagari": "श"
+ },
+ {
+  "iast": "ṣa",
+  "devanagari": "ष"
+ },
+ {
+  "iast": "sa",
+  "devanagari": "स"
+ },
+ {
+  "iast": "ha",
+  "devanagari": "ह"
+ },
+ {
+  "iast": "kī",
+  "devanagari": "की"
+ },
+ {
+  "iast": "kṛ",
+  "devanagari": "कृ"
+ },
+ {
+  "iast": "kḷ",
+  "devanagari": "कॢ"
+ },
+ {
+  "iast": "kau",
+  "devanagari": "कौ"
+ },
+ {
+  "iast": "ke",
+  "devanagari": "के"
+ },
+ {
+  "iast": "kā",
+  "devanagari": "का"
+ },
+ {
+  "iast": "sukham asti",
+  "devanagari": "सुखम् अस्ति"
+ },
+ {
+  "iast": "guruḥ vadati",
+  "devanagari": "गुरुः वदति"
+ }
+]

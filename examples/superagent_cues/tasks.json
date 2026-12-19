@@ -1,0 +1,12 @@
+{
+  "schema": "kosika.learning-tasks/v1",
+  "workflow": "cue_specialist",
+  "tasks": [
+    {"id":"quiet_signal", "inputs":{"task":{"specialist":"shot-cues/v1","brief":"Hand wakes the relay; hold while waiting for the far answer.","duration_ms":12000}},
+      "expected":{"state":"proposed","contact":3900,"cut":7500,"answer":9300},
+      "responses":{"cue_writer":[{"state":"proposed","contact":3900,"cut":3500,"answer":12000},{"state":"proposed","contact":3900,"cut":7500,"answer":9300}]}},
+    {"id":"shorter_cut", "inputs":{"task":{"specialist":"shot-cues/v1","brief":"Hand wakes the relay; hold while waiting for the far answer.","duration_ms":8000}},
+      "expected":{"state":"proposed","contact":2100,"cut":4500,"answer":6450},
+      "responses":{"cue_writer":[{"state":"proposed","contact":2100,"cut":4500,"answer":6450}]}}
+  ]
+}

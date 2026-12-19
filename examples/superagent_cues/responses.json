@@ -1,0 +1,16 @@
+{
+  "cue_writer": [
+    {
+      "state": "proposed",
+      "contact": 3900,
+      "cut": 3500,
+      "answer": 12000
+    },
+    {
+      "state": "proposed",
+      "contact": 3900,
+      "cut": 7500,
+      "answer": 9300
+    }
+  ]
+}
