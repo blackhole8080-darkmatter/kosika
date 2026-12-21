@@ -1,0 +1,46 @@
+// Use a scene-supplied depth and focus mask; never blur the finished poster.
+// Feathered layers are editable SVG paths, with no raster filter or image model.
+export [DesignEdge, design_edge, design_edge_shape, design_edge_brush]
+record DesignEdge { feather:Number brushOpacity:Number }
+fn design_edge(distance:Number,focus:Number) -> DesignEdge {
+ let depth=distance.clamp(0,1)
+ let away=1-focus.clamp(0,1)
+ let soften=depth*depth*away
+ return {feather:soften*17,brushOpacity:1-soften*0.64}
+}
+fn design_edge_brush(opacity:Number,distance:Number,focus:Number) -> Number {
+ return opacity.clamp(0,1)*design_edge(distance,focus).brushOpacity
+}
+// At each x on a skyline, the shifted silhouettes are nested vertically. Each
+// band adds only the opacity still needed to reach the target alpha. A smooth
+// ramp replaces the sudden edge, while deeper pixels keep the core alpha.
+// Intended for solid, downward-filled silhouette paths, not arbitrary contours.
+fn design_edge_shape(path:Text,color:Text,alpha:Number,distance:Number,focus:Number,key:Text) -> Text {
+ let amount=alpha.clamp(0,1)
+ let feather=design_edge(distance,focus).feather
+ let a=amount.to_fixed(4)
+ let hard=f"<path d='{path}' fill='{color}' opacity='{a}'/>"
+ let slices=for i in 0 until 25 {
+  let x=(i+1)/25
+  let z=i/25
+  let prev=amount*z*z*(3-2*z)
+  let goal=amount*x*x*(3-2*x)
+  let step=((goal-prev)/(1-prev).max(0.0001)).to_fixed(5)
+  let y=((i-12)*feather/12).to_fixed(2)
+  f"<path d='{path}' fill='{color}' transform='translate(0 {y})' opacity='{step}'/>"
+ }
+ let field=slices.join("")
+ return if feather<0.9 {hard} else {f"<g data-soft-edge='{key}'>{field}</g>"}
+}
+test "the same recipe softens distance while a focal accent keeps its hard edge and brush mark" {
+ a=design_edge(0.92,0)
+ b=design_edge(0.92,1)
+ c=design_edge(0.34,0)
+ expect a.feather>14 and a.brushOpacity<0.52 and b.feather==0 and b.brushOpacity==1 and c.feather<3 and design_edge_brush(0.35,0.92,1)==0.35
+}
+test "focal path is a single unchanged vector while a distant path gets the feather field" {
+ d="M0 1L10 2V20H0Z"
+ a=design_edge_shape(d,"#564857",0.61,0.9,0,"skyline")
+ b=design_edge_shape(d,"#564857",0.61,0.9,1,"focal")
+ expect a.contains("data-soft-edge='skyline'") and a.contains("translate(0 ") and b=="<path d='M0 1L10 2V20H0Z' fill='#564857' opacity='0.6100'/>"
+}

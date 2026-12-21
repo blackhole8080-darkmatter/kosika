@@ -1,0 +1,77 @@
+// A show-wide style contract for any scene that supplies paintable vector shapes.
+// The style owns colors and mark behavior. The scene retains composition and masks.
+import "std/designs_material_style.kos"
+export [ShowStyle, ShowPlate, ShowAsk, ShowArt, show_style, show_plate, show_ink, show_sky, show_document]
+record ShowStyle { name:Text paper:Text sky:Text horizon:Text distant:Text water:Text stone:Text bronze:Text accent:Text dark:Text ink:Text shadow:Text glow:Text heroWidth:Number farWidth:Number detailWidth:Number shadowAlpha:Number toothAlpha:Number toothAngle:Number }
+record ShowPlate { id:Text outline:Text shadow:Text tone:Text depth:Number x:Number y:Number width:Number height:Number grain:Number }
+record ShowAsk { seed:Number styled:Bool }
+record ShowArt { svg:Text style:Text plates:Number }
+fn show_style(styled:Bool) -> ShowStyle {
+ return if styled {{name:"Ember Indigo",paper:"#f5cd97",sky:"#26314b",horizon:"#d48b6b",distant:"#757086",water:"#56697c",stone:"#9f675e",bronze:"#ca8043",accent:"#ffe29e",dark:"#303246",ink:"#211c2b",shadow:"#30213f",glow:"#fcb971",heroWidth:5.8,farWidth:0.7,detailWidth:2.1,shadowAlpha:0.86,toothAlpha:0.29,toothAngle:-0.57}} else {{name:"Neutral Block",paper:"#e5dfd2",sky:"#515764",horizon:"#b8ada2",distant:"#82828b",water:"#727a81",stone:"#a09a92",bronze:"#bdb4a8",accent:"#e1d9c8",dark:"#666975",ink:"#414451",shadow:"#484b57",glow:"#e0d6c8",heroWidth:1.45,farWidth:0.7,detailWidth:0.95,shadowAlpha:0.36,toothAlpha:0,toothAngle:0}}
+}
+fn show_role(s:ShowStyle,t:Text) -> Text {
+ return if t=="bronze" {s.bronze} else {if t=="water" {s.water} else {if t=="far" {s.distant} else {if t=="dark" {s.dark} else {if t=="light" {s.paper} else {if t=="accent" {s.accent} else {s.stone}}}}}}
+}
+fn show_width(s:ShowStyle,depth:Number) -> Number {
+ let a=depth.clamp(0,1)
+ return s.farWidth+(s.heroWidth-s.farWidth)*(1-a)*(1-a)
+}
+fn show_tooth(s:ShowStyle,p:ShowPlate,seed:Number) -> Text {
+ let row=for i in 0 until p.grain.floor().clamp(0,160) {
+  let a=design_grain(seed+i*79+29)
+  let b=design_grain(seed+i*173+61)
+  let c=design_grain(seed+i*307+97)
+  let x=p.x+p.width*a
+  let y=p.y+p.height*b
+  let width=5+27*c
+  let span=(width*0.56).to_fixed(2)
+  let rise=(width*s.toothAngle).to_fixed(2)
+  let rise1=(width*s.toothAngle*0.56+1.8).to_fixed(2)
+  let ink=if i%5==0 {s.paper} else {s.shadow}
+  let alpha=(s.toothAlpha*(0.35+0.65*c)*(1-p.depth*0.55)).to_fixed(3)
+  f"<path d='M{x.to_fixed(2)} {y.to_fixed(2)}q{span} {rise1} {width.to_fixed(2)} {rise}' fill='none' stroke='{ink}' stroke-width='{(0.65+1.7*c).to_fixed(2)}' opacity='{alpha}' stroke-linecap='round'/>"
+ }
+ return row.join("")
+}
+fn show_plate(s:ShowStyle,p:ShowPlate,seed:Number) -> Text {
+ let id="show-clip-"+p.id
+ let color=show_role(s,p.tone)
+ let shadow=if p.shadow!="" {f"<path data-cel='shadow' d='{p.shadow}' fill='{s.shadow}' opacity='{s.shadowAlpha.to_fixed(2)}'/>"} else {""}
+ let tooth=if s.toothAlpha>0 and p.grain>0 {show_tooth(s,p,seed)} else {""}
+ let inside=if p.shadow!="" or tooth!="" {f"<defs><clipPath id='{id}'><path d='{p.outline}'/></clipPath></defs><g clip-path='url(#{id})'>{shadow}{tooth}</g>"} else {""}
+ let w=show_width(s,p.depth).to_fixed(2)
+ return f"<g data-show-plate='{p.id}' data-role='{p.tone}'><path data-outline='base' d='{p.outline}' fill='{color}'/>{inside}<path data-outline='ink' d='{p.outline}' fill='none' stroke='{s.ink}' stroke-width='{w}' stroke-linejoin='round'/></g>"
+}
+fn show_ink(s:ShowStyle,guide:Text,tone:Text,weight:Number) -> Text {
+ let color=if tone=="ink" {s.ink} else {show_role(s,tone)}
+ let width=(weight*s.detailWidth).to_fixed(2)
+ return f"<path d='{guide}' fill='none' stroke='{color}' stroke-width='{width}' stroke-linecap='round' stroke-linejoin='round'/>"
+}
+fn show_sky(s:ShowStyle,sun:Number,seed:Number) -> Text {
+ let streaks=for i in 0 until 44 {
+  let x=1600*design_grain(i*53+seed+99)
+  let y=155+290*design_grain(i*97+seed+331)
+  let l=25+design_grain(i*173+seed)*164
+  let opacity=(0.055+s.toothAlpha*0.26).to_fixed(3)
+  f"<path d='M{x.to_fixed(2)} {y.to_fixed(2)}q{(l*0.6).to_fixed(2)} -8 {l.to_fixed(2)} -13' fill='none' stroke='{s.paper}' stroke-width='3' stroke-opacity='{opacity}'/>"
+ }
+ let clouds=streaks.join("")
+ return f"<defs><linearGradient id='show-sky' x1='0' y1='0' x2='.34' y2='1'><stop stop-color='{s.sky}'/><stop offset='.36' stop-color='{s.distant}'/><stop offset='.73' stop-color='{s.horizon}'/><stop offset='1' stop-color='{s.paper}'/></linearGradient><radialGradient id='show-sun'><stop stop-color='{s.glow}' stop-opacity='.73'/><stop offset='1' stop-color='{s.glow}' stop-opacity='0'/></radialGradient><linearGradient id='show-air' x1='0' y1='1' x2='0' y2='0'><stop stop-color='{s.horizon}' stop-opacity='.40'/><stop offset='1' stop-color='{s.horizon}' stop-opacity='0'/></linearGradient></defs><rect width='1600' height='900' fill='url(#show-sky)'/><ellipse cx='{sun}' cy='330' rx='586' ry='372' fill='url(#show-sun)'/><circle cx='{sun}' cy='278' r='41' fill='{s.accent}' opacity='.92'/>{clouds}"
+}
+fn show_document(s:ShowStyle,name:Text,bg:Text,lead:Text,fg:Text) -> Text {
+ return f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' data-art-kind='shot-frame' data-show-style='{s.name}' role='img' aria-label='{name}'><g id='background'>{bg}</g><g id='lead'>{lead}</g><g id='support'>{fg}</g><g id='lettering'></g></svg>"
+}
+test "the named style applies distinct palette and stronger near outlines" {
+ a=show_style(true)
+ b=show_style(false)
+ expect a.name=="Ember Indigo" and a.bronze!=b.bronze and a.shadowAlpha>b.shadowAlpha and show_width(a,0)>5 and show_width(a,1)<1 and b.toothAlpha==0
+}
+test "shadow and seeded texture stay in the supplied silhouette with a repeatable stroke" {
+ s=show_style(true)
+ p={id:"test",outline:"M0 0H100V100H0Z",shadow:"M20 0H100V40H20Z",tone:"bronze",depth:0.2,x:0,y:0,width:100,height:100,grain:12}
+ a=show_plate(s,p,17)
+ b=show_plate(s,p,17)
+ c=show_plate(s,p,39)
+ d=show_plate(show_style(false),p,17)
+ expect a==b and a!=c and a!=d and a.contains("clip-path='url(#show-clip-test)'") and a.contains("data-cel='shadow'") and a.contains("M0 0H100V100H0Z")
+}
