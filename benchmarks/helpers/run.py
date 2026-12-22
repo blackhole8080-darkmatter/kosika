@@ -33,8 +33,10 @@ def kosi_picker(agents: Path) -> Callable[[str], str]:
     here = set(kosi_helpers.found(agents))
 
     def pick(ask: str) -> str:
-        jobs = kosi_helpers.jobs(ask, here)
-        return "+".join(job["helper"] for job in jobs) or "kosi"
+        chosen = kosi_helpers.choose(ask, here)
+        if chosen.get("unsure"):
+            return "unsure"  # Studio puts these to a model; here they miss
+        return "+".join(job["helper"] for job in chosen["jobs"]) or "kosi"
 
     return pick
 
@@ -62,6 +64,9 @@ def main() -> int:
         print(("ok    " if row["ok"] else "WRONG ") + row["ask"] + " -> " + row["got"]
               + ("" if row["ok"] else "   (wanted " + " or ".join(row["to"]) + ")"))
     right = sum(row["ok"] for row in rows)
+    unsure = sum(row["got"] == "unsure" for row in rows)
+    if unsure:
+        print(f"unsure: {unsure}, so handed to the wrong helper or kept wrongly: {len(rows) - right - unsure}")
     print(f"{given.picker}: {right} of {len(rows)} (pass mark {exam['pass_mark']})")
     return 0 if right >= exam["pass_mark"] else 1
 

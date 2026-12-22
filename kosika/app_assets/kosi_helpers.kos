@@ -26,7 +26,7 @@ record HelperJob { helper: Text title: Text ask: Text say: Text why: Text }
 // jobs is empty when Kosi keeps the ask. unsure: a helper came close.
 record HelperJobs { jobs: HelperJob[] unsure: Bool why: Text }
 
-record Lesson { helper: Text title: Text asks: Text[] }
+record Lesson { helper: Text title: Text does: Text asks: Text[] }
 record Known { helper: Text title: Text words: Text }
 record Scored { helper: Text title: Text score: Number words: Text[] }
 record Picked { helper: Text title: Text why: Text unsure: Bool }
@@ -35,55 +35,68 @@ record Picked { helper: Text title: Text why: Text unsure: Bool }
 
 fn kh_school() -> Lesson[] {
   return [
-    {helper: "assistant", title: "Assistant", asks: [
+    {helper: "assistant", title: "Assistant", does: "reminders, alarms, timers and small facts you ask it to keep", asks: [
       "remind me to water the plants tonight", "remind me in 20 minutes to take the pizza out", "set a reminder for the meeting",
       "do not let me forget my keys", "dont forget to tell me about the appointment", "show my reminders", "what are my reminders", "which reminders are left",
-      "set an alarm for seven", "wake me at eight", "set a timer for ten minutes", "remember that my locker is 14", "how many days until christmas", "what time is it"]},
-    {helper: "doctor", title: "Doctor", asks: [
+      "set an alarm for seven", "wake me at eight", "set a timer for ten minutes", "remember that my locker is 14", "how many days until christmas", "what time is it",
+      "nudge me tomorrow about the rent", "make sure i remember to phone the bank later", "i need to call the landlord make sure i do not forget", "give me a nudge at noon", "what have i asked you to remind me of", "wake me up early"]},
+    {helper: "doctor", title: "Doctor", does: "checks this laptop's disk, memory, battery and biggest files", asks: [
       "check my laptop", "do a checkup of this computer", "how is my laptop doing", "my computer is slow", "why is my laptop slow and hot", "is my pc healthy",
       "how much disk space is left", "is my drive full", "how much storage do i have", "what is using my memory", "how is the battery",
-      "find the biggest files on my drive", "which files take up the most space", "what is filling up my disk", "large files eating storage", "laptop health", "free up space on this machine"]},
-    {helper: "coach", title: "Coach", asks: [
+      "find the biggest files on my drive", "which files take up the most space", "what is filling up my disk", "large files eating storage", "laptop health", "free up space on this machine",
+      "the fan on my laptop is loud", "my laptop is overheating", "my pc keeps freezing", "how long will my battery charge last", "am i running out of room on my computer", "is something wrong with my laptop", "my machine feels sluggish"]},
+    {helper: "coach", title: "Coach", does: "quizzes you and marks your answers", asks: [
       "quiz me on physics", "quiz me about capitals", "test me on biology", "test what i know about history", "test my knowledge of chemistry", "ask me questions about cells",
-      "give me practice questions on calculus", "practice questions about genetics", "help me practise for my exam with questions", "drill me on vocabulary", "make me a quiz about rome"]},
-    {helper: "planner", title: "Planner", asks: [
+      "give me practice questions on calculus", "practice questions about genetics", "help me practise for my exam with questions", "drill me on vocabulary", "make me a quiz about rome",
+      "grill me on databases", "lets do a round of trivia", "check whether i understand recursion", "see if i really understand osmosis", "give me flashcards on anatomy", "i want to revise for an exam", "mark my answers"]},
+    {helper: "planner", title: "Planner", does: "your to-do list, your day's timetable, breaking a goal into steps", asks: [
       "plan my morning", "plan my afternoon", "plan my evening", "help me plan today", "organise my day", "i have three hours how should i use them", "i have two hours free today", "plan 3 hours of work",
       "add buy milk to my to-do list", "put laundry on my todo list", "add a task to my list", "what are my tasks", "show my to-do list", "what should i do next", "what should i work on now",
-      "break writing my essay into small steps", "split this goal into steps", "break down a big goal", "what is my next task", "write my standup"]},
-    {helper: "coder", title: "Coder", asks: [
+      "break writing my essay into small steps", "split this goal into steps", "break down a big goal", "what is my next task", "write my standup",
+      "sort out my schedule", "what do i tackle first", "i am overwhelmed with work where do i start", "turn learning guitar into small steps", "schedule my afternoon", "prioritise my tasks", "i do not know where to begin with my work", "make a timetable for my week"]},
+    {helper: "coder", title: "Coder", does: "changes, fixes or builds code in your own project", asks: [
       "fix the bug in my project", "fix the failing test in my app", "fix the error in my game", "add a search box to my website", "add a button to my app", "add a login page to my site",
       "the save function crashes", "my script crashes when the input is empty sort it out", "change the code in my project", "refactor the parser in my project", "add a feature to my game",
-      "make my website faster", "build me a website", "make a small game", "write tests for my project"]},
-    {helper: "lookout", title: "Lookout", asks: [
+      "make my website faster", "build me a website", "make a small game", "write tests for my project",
+      "rename a class everywhere in my project", "my app shows a blank page", "my site looks broken on phones", "make the menu on my site bigger", "change the colour of a button in my app", "the test fails after my last change fix it", "clean up the code in my repo"]},
+    {helper: "lookout", title: "Lookout", does: "watches a web page and tells you when it changes", asks: [
       "watch https://site.org/page for news", "watch this page and tell me when it changes", "keep an eye on https://shop.org/item", "tell me when https://site.org/release changes",
       "ping me when https://site.org/results is updated", "notify me if the page https://site.org changes", "alert me if this website changes", "what are you watching",
-      "which pages are you watching", "show my watches", "what pages do you keep an eye on", "stop watching the first page"]},
-    {helper: "researcher", title: "Researcher", asks: [
+      "which pages are you watching", "show my watches", "what pages do you keep an eye on", "stop watching the first page",
+      "let me know the moment https://site.org/news has something new", "monitor https://site.org/price for a drop", "let me know when https://site.org is back", "track https://site.org/stock for changes", "tell me when this web page is updated"]},
+    {helper: "researcher", title: "Researcher", does: "answers from your own notes and documents, with a quote", asks: [
       "what does my essay say about climate", "what do my notes say about waves", "what does the contract say about notice", "where in my notes is the formula", "find in my notes the part about vectors",
-      "where did i write about recursion", "what did i write about kant", "what does my document say about dates", "search my notes for the deadline", "according to my report what is the budget"]},
-    {helper: "desk", title: "Desk", asks: [
+      "where did i write about recursion", "what did i write about kant", "what does my document say about dates", "search my notes for the deadline", "according to my report what is the budget",
+      "what was the conclusion in my thesis", "what did i conclude in my draft", "did i note down the email anywhere", "quote the part of my report on risk", "summarise my notes on optics"]},
+    {helper: "desk", title: "Desk", does: "finds and lists files in the folder you shared", asks: [
       "find the file with my passport number", "where is my cv file", "which file has my address", "what is in my downloads folder", "what is inside my documents folder", "list what is in the photos folder",
-      "find the document about my rent on my laptop", "look in my files for the invoice", "show me the files in my school folder", "open my folder and tell me what is there"]},
-    {helper: "digest", title: "Digest", asks: [
+      "find the document about my rent on my laptop", "look in my files for the invoice", "show me the files in my school folder", "open my folder and tell me what is there",
+      "where did i save my cv", "where did i put the budget spreadsheet", "is there a file called plan in my folder"]},
+    {helper: "digest", title: "Digest", does: "explains new research papers from arXiv", asks: [
       "explain the newest papers", "what are the latest papers in ai", "summarise new research papers", "newest arxiv papers", "anything new on arxiv", "latest arxiv papers on robotics this week",
-      "survey graph neural networks", "explain this paper https://arxiv.org/abs/2610.1", "recent papers about biology", "give me the evening digest"]},
-    {helper: "ideas", title: "Ideas", asks: [
+      "survey graph neural networks", "explain this paper https://arxiv.org/abs/2610.1", "recent papers about biology", "give me the evening digest",
+      "what is new in machine learning research", "catch me up on recent preprints", "new preprints about batteries", "what did researchers publish this week"]},
+    {helper: "ideas", title: "Ideas", does: "matches new papers to your own projects", asks: [
       "which papers could help my projects", "research ideas for my projects", "which new paper is useful for my own project", "ideas from papers for kosika"]},
-    {helper: "steward", title: "Steward", asks: [
+    {helper: "steward", title: "Steward", does: "lists, pauses and resumes background services", asks: [
       "what services are running", "show my services", "which services are paused", "is anything running in the background", "pause the digest service", "resume the lookout", "pause lookout",
-      "stop the digest service", "start the lookout service again", "which background services do i have"]},
-    {helper: "workbench", title: "Workbench", asks: [
-      "git status", "what changed in my repo", "show the git log", "what did i change in the code", "show me my last commits", "what have i committed", "which commits did i make today", "show the diff", "explain my changes in git"]},
-    {helper: "notebook", title: "Notebook", asks: [
+      "stop the digest service", "start the lookout service again", "which background services do i have",
+      "is the digest service still on", "turn the lookout back on", "turn off the digest service", "are my background helpers on"]},
+    {helper: "workbench", title: "Workbench", does: "git: what changed, commits, differences", asks: [
+      "git status", "what changed in my repo", "show the git log", "what did i change in the code", "show me my last commits", "what have i committed", "which commits did i make today", "show the diff", "explain my changes in git",
+      "do i have uncommitted changes", "is my repo clean", "what is not committed yet", "show my branch"]},
+    {helper: "notebook", title: "Notebook", does: "looks things up in your notebook", asks: [
       "remember in my notebook that rent is 900", "look in my notebook for the wifi password", "what is in my notebook about the flat", "ask my notebook"]},
-    {helper: "animator", title: "Animator", asks: [
-      "make an animation of bouncing balls", "animate a ring of dots", "make an animation of waves", "create an animated intro for my channel", "make a motion graphic of squares", "an animation of moving shapes"]},
-    {helper: "kosi", title: "Kosi", asks: [
+    {helper: "animator", title: "Animator", does: "makes an animation from a description", asks: [
+      "make an animation of bouncing balls", "animate a ring of dots", "make an animation of waves", "create an animated intro for my channel", "make a motion graphic of squares", "an animation of moving shapes",
+      "animate some triangles floating around", "animated stars moving across the screen"]},
+    {helper: "kosi", title: "Kosi", does: "draws pictures, explains how the world works, writes a small new program, chats", asks: [
       "draw a cat", "draw a red circle pattern", "draw a flower", "design a poster", "make a logo", "sketch a mountain", "draw a diagram of a cell",
       "how does a battery work", "how do planes fly", "how does the brain work", "why is grass green", "why do we dream", "what is gravity", "what is a black hole", "who was newton", "who invented the phone", "who discovered radium",
       "compare cats and dogs", "compare solar and wind power", "explain black holes", "explain the history of rome", "research electric planes", "tell me about japan", "when did the war end", "find out about whales",
       "write a program that sorts numbers", "write a function that reverses text", "write a small program", "write python code that counts words",
-      "what can you do", "who are you", "what can you help me with", "hello", "make kosi dance", "what is the capital of france"]}
+      "what can you do", "who are you", "what can you help me with", "hello", "make kosi dance", "what is the capital of france",
+      "paint a sunset", "what is the difference between a virus and bacteria", "is tea good for you", "how do i check if a number is even", "how do vaccines work", "what does entropy mean", "why is the sea salty", "should i learn python or java", "how many planets are there", "what causes earthquakes", "translate hello into french", "how do computers store numbers"]}
   ]
 }
 
@@ -140,6 +153,19 @@ fn kh_signs(t: Text) -> Text[] {
   return out
 }
 
+// Words after "on", "about" or "of" are mostly the subject, not the job:
+// "trivia on space" is not about disk space. They count for half.
+fn kh_subject(t: Text) -> Text[] {
+  let all = kh_plain(t)
+  var seen = false
+  var out: Text[] = []
+  for w in all {
+    if seen { out = out.append(w) }
+    if ["on", "about", "of"].contains(w) { seen = true }
+  }
+  return out
+}
+
 fn kh_known(here: Text[], taught: Taught[]) -> Known[] {
   var out: Known[] = []
   for l in kh_school() {
@@ -156,16 +182,18 @@ fn kh_known(here: Text[], taught: Taught[]) -> Known[] {
 // ----------------------------------------------------------------- the pick
 
 // A sign counts for each helper that knows it, shared between them: a word
-// only the doctor's asks use is worth 1 to the doctor. A pair is worth half.
-fn kh_scores(signs: Text[], known: Known[]) -> Scored[] {
+// only the doctor's asks use is worth 1 to the doctor. A pair, or a word that
+// names the subject, is worth half; a word several of its asks use, a quarter
+// more.
+fn kh_scores(signs: Text[], subject: Text[], known: Known[]) -> Scored[] {
   var totals: Number[] = for k in known { 0 }
   var heard: Text[] = for k in known { "" }
   for s in signs {
     let sign = " " + s + " "
     let holders = (for k in known where k.words.contains(sign) { k }).length()
     if holders > 0 {
-      let worth = (if s.contains("_") { 0.5 } else { 1 }) / holders
-      totals = for i in 0 until known.length() { if known[i].words.contains(sign) { totals[i] + worth } else { totals[i] } }
+      let worth = (if s.contains("_") or subject.contains(s) { 0.5 } else { 1 }) / holders
+      totals = for i in 0 until known.length() { if known[i].words.contains(sign) { totals[i] + worth * (if known[i].words.split(sign).length() > 2 { 1.25 } else { 1 }) } else { totals[i] } }
       heard = for i in 0 until known.length() { if known[i].words.contains(sign) and not s.contains("_") { heard[i] + " " + s } else { heard[i] } }
     }
   }
@@ -173,16 +201,20 @@ fn kh_scores(signs: Text[], known: Known[]) -> Scored[] {
   return out
 }
 
-fn kh_enough() -> Number { return 1 }
-fn kh_clear() -> Number { return 1.25 }
+// Chosen by practice, not by the exam: with every taught ask judged by the
+// others alone, these gave 181 of 261 right, 72 unsure and 8 wrong.
+fn kh_enough() -> Number { return 1.25 }
+fn kh_clear() -> Number { return 1.5 }
 
 fn kh_pick(t: Text, known: Known[]) -> Picked {
-  let ranked = kh_scores(kh_signs(t), known).sort_by(field: "score").reverse()
+  let ranked = kh_scores(kh_signs(t), kh_subject(t), known).sort_by(field: "score").reverse()
   let top = ranked[0]
   let next = if ranked.length() > 1 { ranked[1].score } else { 0 }
   if top.score < 0.5 { return {helper: "", title: "", why: "no helper's work sounds like this", unsure: false} }
-  if top.score < kh_enough() or top.score < next * kh_clear() {
-    return {helper: "", title: "", why: "it could be for " + top.title + ", but not clearly", unsure: top.helper != "kosi"}
+  // the desk and the researcher both read your files: either will do
+  let files = ranked.length() > 1 and ["desk", "researcher"].contains(top.helper) and ["desk", "researcher"].contains(ranked[1].helper) and (ranked.length() < 3 or top.score >= ranked[2].score * kh_clear())
+  if top.score < kh_enough() or (top.score < next * kh_clear() and not files) {
+    return {helper: "", title: "", why: "it could be for " + (if top.helper == "kosi" { ranked[1].title } else { top.title }) + ", but not clearly", unsure: ranked.length() > 1 and (top.helper != "kosi" or next >= 0.5)}
   }
   if top.helper == "kosi" { return {helper: "", title: "", why: "Kosi does this with its own tools", unsure: false} }
   return {helper: top.helper, title: top.title, why: if top.words.is_empty() { "it is like asks " + top.title + " was taught" } else { top.title + " knows asks with: " + top.words.take(4).join(", ") }, unsure: false}
@@ -285,6 +317,23 @@ fn kh_say(helper: Text, t: Text) -> Text {
 
 // ------------------------------------------------------------- the jobs
 
+// A helper you name is the one asked: "ask the doctor to look at my disk",
+// "@coach quiz me", "planner: plan 2h".
+fn kh_named(t: Text, here: Text[]) -> HelperJob[] {
+  let low = t.trim().lower()
+  for l in kh_school() {
+    if here.contains(l.helper) {
+      for lead in ["ask the " + l.helper + " to ", "tell the " + l.helper + " to ", "have the " + l.helper + " ", "get the " + l.helper + " to ", "let the " + l.helper + " ", "ask the " + l.helper + " ", "@" + l.helper + " ", l.helper + ": "] {
+        if low.starts_with(lead) and low.length() > lead.length() {
+          let rest = t.trim().drop(lead.length())
+          return [{helper: l.helper, title: l.title, ask: t.trim(), say: kh_say(l.helper, rest), why: "you named " + l.title}]
+        }
+      }
+    }
+  }
+  return []
+}
+
 fn kh_clauses(t: Text) -> Text[] {
   let marked = t.replace(", and then ", "|").replace(" and then ", "|").replace(", then ", "|").replace(" then ", "|").replace("; ", "|").replace(", and ", "|").replace(" and ", "|")
   return for part in marked.split("|") where not part.trim().is_empty() { part.trim() }
@@ -299,6 +348,8 @@ fn kh_job(p: Picked, t: Text) -> HelperJob {
 // and write notes" is one job, "check my laptop and plan my day" is two.
 fn kh_jobs(a: HelpersAsk) -> HelperJobs {
   if a.here.is_empty() or a.text.trim().is_empty() { return {jobs: [], unsure: false, why: "no helper agents were found on this computer"} }
+  let named = kh_named(a.text, a.here)
+  if not named.is_empty() { return {jobs: named, unsure: false, why: named[0].why} }
   let known = kh_known(a.here, a.taught)
   let parts = kh_clauses(a.text)
   if parts.length() > 1 and parts.length() <= 3 {
@@ -315,6 +366,46 @@ fn kh_jobs(a: HelpersAsk) -> HelperJobs {
 
 workflow kosi_helpers(a: HelpersAsk) -> HelperJobs {
   out = kh_jobs(a)
+}
+
+// ------------------------------------------- when Kosi is unsure: a model
+// Only an unsure ask is put to a model, and only its choice is used: it must
+// name a helper that is here, or Kosi. What the helper is told is still
+// worked out above.
+
+record SortBrief { task: Text ask: Text helpers: Text }
+record Sorted { helper: Text why: Text }
+
+model helper_picker {
+  input: SortBrief
+  output: Sorted
+  parameters: {
+    max_output_tokens: 160
+  }
+}
+
+fn kh_task() -> Text {
+  return "You pass a request to the one helper made for it. Answer with JSON: {\"helper\": one name exactly as listed, \"why\": one short sentence}. Choose Kosi when no other helper clearly fits."
+}
+fn kh_menu(here: Text[]) -> Text {
+  return (for l in kh_school() where l.helper == "kosi" or here.contains(l.helper) { l.title + ": " + l.does }).join("\n")
+}
+fn kh_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.slice(0, n) } else { t } }
+
+fn kh_sorted(said: Sorted, a: HelpersAsk) -> HelperJobs {
+  let want = said.helper.trim().lower()
+  if want == "kosi" { return {jobs: [], unsure: false, why: "a free model says Kosi does this itself"} }
+  for l in kh_school() {
+    if a.here.contains(l.helper) and l.title.lower() == want {
+      return {jobs: [{helper: l.helper, title: l.title, ask: a.text.trim(), say: kh_say(l.helper, a.text), why: "a free model chose " + l.title}], unsure: false, why: kh_clip(said.why.trim(), 160)}
+    }
+  }
+  return {jobs: [], unsure: true, why: if want.is_empty() { "no model answered" } else { "the model named " + kh_clip(said.helper.trim(), 40) + ", which is not a helper here" }}
+}
+
+workflow kosi_helpers_ask(a: HelpersAsk) -> HelperJobs {
+  said = use_model helper_picker(task: kh_task(), ask: kh_clip(a.text, 400), helpers: kh_menu(a.here)) retry 1 otherwise {helper: "", why: ""}
+  out  = kh_sorted(said, a)
 }
 
 // ----------------------------------------------------------------- tests
@@ -343,3 +434,19 @@ test "a goal is broken down" { expect kh_say("planner", "break writing my essay 
 test "a service is named without the words around it" { expect kh_say("steward", "pause the digest service for now") == "pause digest" }
 test "a watch keeps its address" { expect kh_say("lookout", "Ping me when https://Site.org/A changes") == "watch https://Site.org/A" }
 test "a survey keeps its topic" { expect kh_say("digest", "latest arxiv papers on robotics this week") == "survey robotics" }
+test "a helper you name is the one asked" { expect kh_t_one("ask the doctor to look at my battery") == "doctor: battery" }
+test "the subject after on does not choose the helper" { expect kh_t_one("write a poem on storage") == "kosi" }
+test "a thin sign is unsure, not a pick" {
+  expect kh_t("my laptop").jobs.is_empty()
+  expect kh_t("my laptop").unsure
+}
+test "the model may only name a helper that is here" {
+  expect kh_sorted({helper: "doctor", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).jobs[0].say == "checkup"
+  expect kh_sorted({helper: "Coach", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).unsure
+  expect kh_sorted({helper: "Kosi", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).jobs.is_empty()
+}
+test "an unsure ask is put to the model" {
+  answers helper_picker: [{helper: "Doctor", why: "it is about the laptop"}]
+  a = kosi_helpers_ask({text: "my laptop", here: ["doctor"], taught: []})
+  expect a.jobs[0].helper == "doctor"
+}
