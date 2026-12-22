@@ -2130,7 +2130,15 @@ class App:
                 job.decision.wait(timeout=APPROVAL_WAIT_SECONDS)
                 if job.allow is not True:
                     job.request = None
-                    job.state = "running"
+                    if handed:
+                        # Only the other agent stops; the run that asked it
+                        # goes on, and hears that it was refused.
+                        job.state = "running"
+                    else:
+                        # Said here, not after clearing up: until then the
+                        # run would look as if it went on without a yes.
+                        job.error = "Refused. Nothing was changed."
+                        job.state = "refused"
                     raise _Refused
                 approvals.append(
                     ApprovalRecord(
