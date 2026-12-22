@@ -254,6 +254,23 @@ fn kh_hours(low: Text) -> Text {
   return ""
 }
 
+// When a plan starts, as the planner reads it: a time you gave after "from"
+// ("from 2pm", "from 9:30"), else the afternoon or the evening.
+fn kh_start(low: Text) -> Text {
+  let all = low.words()
+  for i in 1 until all.length() {
+    if all[i - 1] == "from" {
+      for n in 1 until 13 {
+        let pm = (if n == 12 { 12 } else { n + 12 }).to_text() + ":00"
+        if all[i].trim_marks(",") == n.to_text() + "pm" { return " from " + pm }
+        if all[i].trim_marks(",") == n.to_text() + "am" { return " from " + (if n == 12 { 0 } else { n }).to_text() + ":00" }
+      }
+      if all[i].contains(":") { return " from " + all[i].trim_marks(",") }
+    }
+  }
+  return if low.contains("afternoon") { " from 13:00" } else if low.contains("evening") or low.contains("tonight") { " from 18:00" } else { "" }
+}
+
 fn kh_say(helper: Text, t: Text) -> Text {
   let said = t.trim().trim_marks("?!.")
   let low = said.lower().replace("’", "'")
@@ -275,7 +292,7 @@ fn kh_say(helper: Text, t: Text) -> Text {
   }
   if helper == "planner" {
     let hours = kh_hours(low)
-    if not hours.is_empty() { return "plan " + hours + "h" }
+    if not hours.is_empty() { return "plan " + hours + "h" + kh_start(low) }
     if low.starts_with("break down") { return said }
     let goal = kh_after(said, ["break ", "split "])
     if not goal.is_empty() and low.contains(" into ") { return "break down: " + kh_before(goal, [" into "]) }
@@ -284,7 +301,8 @@ fn kh_say(helper: Text, t: Text) -> Text {
     if low.contains("next") or low.contains("work on now") { return "next" }
     if low.contains("standup") { return "standup" }
     if kh_any(low, ["tasks", "list"]) { return "tasks" }
-    if low.contains("plan") or low.contains("organi") { return "plan" }
+    // an afternoon or an evening with no hours given is four hours
+    if low.contains("plan") or low.contains("organi") { return if kh_start(low).is_empty() { "plan" } else { "plan 4h" + kh_start(low) } }
   }
   if helper == "lookout" {
     let all = said.words()
@@ -429,6 +447,12 @@ test "a lesson you teach is used" {
   expect kh_jobs({text: "tidy the greenhouse rota", here: kh_t_here(), taught: [{helper: "Planner", ask: "tidy the greenhouse rota"}]}).jobs[0].helper == "planner"
 }
 test "hours are read as a number" { expect kh_say("planner", "I have three hours free, how should I use them") == "plan 3h" }
+test "a plan starts when you say" {
+  expect kh_say("planner", "plan my afternoon, I have 3 hours") == "plan 3h from 13:00"
+  expect kh_say("planner", "I have 2 hours from 4pm, plan them") == "plan 2h from 16:00"
+  expect kh_say("planner", "plan 2 hours from 9:30") == "plan 2h from 9:30"
+  expect kh_say("planner", "plan my evening") == "plan 4h from 18:00"
+}
 test "a task goes on the list without the words around it" { expect kh_say("planner", "add buy milk to my to-do list") == "add: buy milk" }
 test "a goal is broken down" { expect kh_say("planner", "break writing my essay into small steps") == "break down: writing my essay" }
 test "a service is named without the words around it" { expect kh_say("steward", "pause the digest service for now") == "pause digest" }

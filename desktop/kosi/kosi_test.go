@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPyToJSON(t *testing.T) {
@@ -276,14 +277,14 @@ func TestReadLive(t *testing.T) {
 		if s != nil {
 			steps++
 		}
-	})
+	}, nil)
 	if err != nil || a.Tool != "Designs" || plans != 1 || steps != 2 {
 		t.Fatalf("answer %+v err %v plans %d steps %d", a, err, plans, steps)
 	}
-	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil); err == nil || err.Error() != "boom" {
+	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil, nil); err == nil || err.Error() != "boom" {
 		t.Fatalf("error line: %v", err)
 	}
-	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil); err == nil {
+	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil, nil); err == nil {
 		t.Fatal("a stream that stops before the answer passed")
 	}
 }
@@ -413,5 +414,71 @@ func TestQuickPartsOpensAPartByTypingItsName(t *testing.T) {
 	}
 	if got := names("draw a spiral"); got != nil {
 		t.Fatalf("an ask is not a part: %v", got)
+	}
+}
+
+func TestAHelpersQuestionReachesTheWindow(t *testing.T) {
+	src := `{"plan": {"tools": ["Doctor"], "on": [true]}}
+{"beat": true}
+{"card": {"id": "c1", "action": "helper.step", "params": {"run": "r", "step": "s"}, "ask": "Doctor wants to run python"}}
+{"card_over": "c1"}
+{"answer": {"tool": "Doctor", "helpers": [{"title": "Doctor", "say": "disk", "state": "refused", "text": "It stopped there."}]}}
+`
+	var heard []string
+	a, err := readLive(strings.NewReader(src), 200, nil, func(c *gateCard) {
+		if c == nil {
+			heard = append(heard, "over")
+		} else {
+			heard = append(heard, c.ID+" "+c.Ask)
+		}
+	})
+	if err != nil || strings.Join(heard, "|") != "c1 Doctor wants to run python|over" {
+		t.Fatalf("heard %v, err %v", heard, err)
+	}
+	p := helpersPart(a.Helpers)
+	if p.Name != "Doctor" || p.Items[0].State != "off" || !p.Items[0].whole || a.said()[0] != "Doctor: It stopped there." {
+		t.Fatalf("part %+v said %v", p, a.said())
+	}
+}
+
+func TestAnAnswerToAHelperGoesBackAsTheCardShowedIt(t *testing.T) {
+	var got map[string]any
+	fail := true
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		if fail {
+			rw.Write([]byte(`{"error": "busy"}`))
+			return
+		}
+		rw.Write([]byte(`{"ran": false, "state": "denied", "result": {}}`))
+	}))
+	defer srv.Close()
+	w := &Window{studio: &studio{base: srv.URL}, question: &gateCard{ID: "c1", Action: "helper.step", Params: map[string]any{"run": "r", "step": "s"}}}
+	settle := func() {
+		for i := 0; i < 200; i++ {
+			w.mu.Lock()
+			still := w.answering
+			w.mu.Unlock()
+			if !still {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the answer never settled")
+	}
+	w.mu.Lock()
+	w.answerHelper(false)
+	w.mu.Unlock()
+	settle()
+	if w.question == nil || w.question.Error != "busy" {
+		t.Fatalf("an answer that did not arrive must leave the question: %+v", w.question)
+	}
+	fail = false
+	w.mu.Lock()
+	w.answerHelper(false)
+	w.mu.Unlock()
+	settle()
+	if w.question != nil || got["yes"] != false || got["id"] != "c1" || got["action"] != "helper.step" {
+		t.Fatalf("question %+v sent %v", w.question, got)
 	}
 }

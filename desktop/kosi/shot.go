@@ -26,6 +26,7 @@ type ShotSpec struct {
 	Asked       string // an ask whose answer is AnswerFile
 	AnswerFile  string // a /api/kosi/ask answer, as JSON
 	PartFile    string // a /api/kosi/part answer, as JSON
+	CardFile    string // a helper's question (a gate card), as JSON
 	At          float64
 }
 
@@ -49,8 +50,17 @@ func Shot(o Options, s ShotSpec) error {
 			return err
 		}
 		w.ans, w.asked, w.ansAt, w.focus = &a, s.Asked, 0, 1
+		if len(a.Helpers) > 0 {
+			w.panel = helpersPart(a.Helpers)
+		}
 		if a.Caps != nil && s.PartFile == "" {
 			w.panel = capsPart(a.Caps)
+		}
+	}
+	if s.CardFile != "" {
+		w.question = &gateCard{}
+		if err := readJSON(s.CardFile, w.question); err != nil {
+			return err
 		}
 	}
 	if s.PartFile != "" {

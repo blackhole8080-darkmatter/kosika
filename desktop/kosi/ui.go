@@ -150,7 +150,12 @@ type Window struct {
 	queue      []partAction // the actions an ask named, still to ask about, in order
 	queueGo    bool         // the next one may be asked: the last card got a yes
 	acting     bool
-	acted      string // what came of the last action, in words
+	question   *gateCard        // a helper agent at work waits for your Yes to this one step
+	answering  bool             // your answer to it is on its way
+	helpYes    widget.Clickable // the question's own buttons: a panel's card is another card
+	helpNo     widget.Clickable
+	helpList   widget.List // its words scroll, so none of them is hidden
+	acted      string      // what came of the last action, in words
 	list       widget.List
 	health     health      // what the status bar shows, as last checked
 	need       int         // what Kosi's briefing says needs you, as last read
@@ -197,6 +202,7 @@ func New(o Options) *Window {
 	w.ed.Submit = true
 	w.list.Axis = layout.Vertical
 	w.traceList.Axis = layout.Vertical
+	w.helpList.Axis = layout.Vertical
 	return w
 }
 
@@ -515,6 +521,12 @@ func (w *Window) events(gtx layout.Context) {
 		}()
 	}
 	w.panelActions(gtx)
+	if w.helpYes.Clicked(gtx) {
+		w.answerHelper(true)
+	}
+	if w.helpNo.Clicked(gtx) {
+		w.answerHelper(false)
+	}
 	if w.closeBtn.Clicked(gtx) {
 		w.panel, w.loading, w.pending, w.acted, w.queue = nil, "", nil, "", nil
 		gtx.Execute(key.FocusCmd{Tag: &w.ed})
@@ -699,9 +711,15 @@ func (w *Window) ask(q string) {
 			w.redrawThinking(st, q)
 			w.mu.Unlock()
 			w.invalidate()
+		}, func(c *gateCard) {
+			w.mu.Lock()
+			w.question, w.answering = c, false
+			w.helpList.Position = layout.Position{}
+			w.mu.Unlock()
+			w.invalidate()
 		})
 		w.mu.Lock()
-		w.asking = false
+		w.asking, w.question, w.answering = false, nil, false
 		if err != nil {
 			w.errLine = err.Error()
 		} else {
@@ -720,10 +738,39 @@ func (w *Window) ask(q string) {
 			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
 				view, name := a.Studio.View, a.Studio.Name
 				w.afterInside = func() { w.openPartLocked(view, name) }
+			case len(a.Helpers) > 0:
+				w.afterInside = func() { w.panel, w.loading = helpersPart(a.Helpers), "" }
 			case a.Caps != nil:
 				w.afterInside = func() { w.panel, w.loading = capsPart(a.Caps), "" }
 			case a.Design != nil:
 				w.afterInside = func() { w.panel, w.loading = designPart(a.Design), "" }
+			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// answerHelper sends your Yes or No to the helper's question. The card goes
+// when Studio says the question is settled; if the answer did not arrive, it
+// stays, so you can answer again. Called with w.mu held.
+func (w *Window) answerHelper(yes bool) {
+	if w.question == nil || w.studio == nil || w.answering {
+		return
+	}
+	c, st := *w.question, w.studio
+	w.answering = true
+	go func() {
+		_, err := st.answer(c, yes)
+		w.mu.Lock()
+		if w.question != nil && w.question.ID == c.ID {
+			w.answering = false
+			if err == nil {
+				w.question = nil
+			} else {
+				said := c
+				said.Error = err.Error()
+				w.question = &said
 			}
 		}
 		w.mu.Unlock()
@@ -755,6 +802,8 @@ func (w *Window) redrawThinking(st *studio, q string) {
 // openTool opens what a plan's tool chip stands for.
 func (w *Window) openTool(tool string) {
 	switch {
+	case w.ans != nil && len(w.ans.Helpers) > 0:
+		w.panel, w.loading = helpersPart(w.ans.Helpers), ""
 	case tool == "Capabilities" && w.ans != nil && w.ans.Caps != nil:
 		w.panel, w.loading = capsPart(w.ans.Caps), ""
 	case tool == "Designs" && w.ans != nil && w.ans.Design != nil:
@@ -1023,6 +1072,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	}
 	if w.trace != nil {
 		w.drawTrace(gtx, size, dp)
+	}
+	if w.question != nil {
+		w.drawQuestion(gtx, int(areaW), size.Y, dp)
 	}
 	if w.notice != nil {
 		w.drawNotice(gtx, int(areaW), dp)
@@ -1527,6 +1579,9 @@ func (w *Window) rowBody(gtx layout.Context, it partRow, i int, a float64) layou
 					l := material.Label(w.th, unit.Sp(12), it.Detail)
 					l.Color = fade(white, 0.55*a)
 					l.MaxLines = 3
+					if it.whole {
+						l.Color, l.TextSize, l.MaxLines = fade(white, 0.88*a), unit.Sp(13), 0
+					}
 					return l.Layout(gtx)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -1627,6 +1682,46 @@ func (w *Window) drawConfirm(gtx layout.Context, x, foot, width int, dp func(flo
 	bx += w.chip(gtx, &w.yesBtn, bx, by, "Yes, "+strings.ToLower(p.Label), green, true, dp) + dp(8)
 	w.chip(gtx, &w.noBtn, bx, by, "Cancel", white, true, dp)
 	return top
+}
+
+// drawQuestion is a helper agent's question while it works: over everything,
+// since the helper stands still until you answer. All its words are there;
+// long ones scroll.
+func (w *Window) drawQuestion(gtx layout.Context, areaW, H int, dp func(float64) int) {
+	c := w.question
+	width := min(dp(620), areaW-dp(48))
+	// as tall as its words need (about 7 dp a letter, 18 a line), up to a point
+	lines := 0
+	for _, l := range strings.Split(c.Ask, "\n") {
+		lines += 1 + len(l)*dp(7)/max(1, width-dp(36))
+	}
+	h := min(dp(120)+lines*dp(18), dp(300), H-dp(150))
+	x, top := (areaW-width)/2, H-dp(118)-h
+	r := image.Rect(x, top, x+width, top+h)
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 14, G: 12, B: 10, A: 250}, clip.UniformRRect(r, dp(14)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fade(amber, 0.8), clip.Stroke{Path: clip.UniformRRect(r, dp(14)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	in := width - 2*dp(18)
+	w.label(gtx, "K O S I   A S K S   F I R S T", x+dp(18), top+dp(14), in, typeLabel, amber, text.Start, 1)
+	off := op.Offset(image.Pt(x+dp(18), top+dp(36))).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(in, h-dp(36)-dp(74)))
+	material.List(w.th, &w.helpList).Layout(g, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		l := material.Label(w.th, unit.Sp(14), c.Ask)
+		l.Color = white
+		return l.Layout(gtx)
+	})
+	off.Pop()
+	foot, col := fmt.Sprintf("Only this one step, once  ·  no answer in %d minutes means no", (c.ExpiresIn+59)/60), fade(white, 0.5)
+	switch {
+	case w.answering:
+		foot = "Telling the helper…"
+	case c.Error != "":
+		foot, col = "That did not arrive: "+c.Error, red
+	}
+	w.label(gtx, foot, x+dp(18), top+h-dp(66), in, 11, col, text.Start, 1)
+	bx := x + dp(18)
+	bx += w.chip(gtx, &w.helpYes, bx, top+h-dp(42), "Yes, do this step", green, true, dp) + dp(8)
+	w.chip(gtx, &w.helpNo, bx, top+h-dp(42), "No", white, true, dp)
 }
 
 func stateColour(s string) color.NRGBA {

@@ -235,7 +235,12 @@ def research_program() -> Path:
 def live_caps() -> list[dict[str, Any]]:
     """What exists on this computer, checked now. kosi_studio.kos says it."""
 
+    from .kosi_helpers import found
+
     research = research_program().is_file()
+    known = ["planner", "coach", "doctor", "assistant", "lookout", "digest", "workbench", "steward"]
+    installed = found(agents_home() / "agents")
+    helpers = [name.capitalize() for name in known if name in installed]
     return [
         {"name": "Designs", "what": "draws SVG pictures from your words; Kosika places every point", "on": (FRONT / "front_designs.kos").is_file(), "view": ""},
         {"name": "Research", "what": "reads allowed web sites, tags each claim by how many sources back it, keeps notes; offline it answers from them"
@@ -244,6 +249,8 @@ def live_caps() -> list[dict[str, Any]]:
         {"name": "The Kosika Brain", "what": "keeps the lessons Kosi plans with; its network and timeline are on the Brain page", "on": True, "view": "brain"},
         {"name": "Coders", "what": "the coder swarm's runs, and the changes waiting for your Keep", "on": True, "view": "coders"},
         {"name": "Agents", "what": "every agent on this computer, its tests and its runs", "on": agents_home().is_dir(), "view": "agents"},
+        {"name": "Helpers", "what": "Kosi hands an ask to the agent made for it, such as " + ", ".join(helpers[:4]) + "; anything that changes something asks you first"
+         if helpers else "needs kosika-agents beside kosika or KOSIKA_AGENTS_HOME", "on": bool(helpers), "view": "agents"},
         {"name": "Models", "what": "the free models Studio's router can use, and their health", "on": True, "view": "models"},
         {"name": "Services", "what": "the background helpers Studio starts and can pause", "on": True, "view": "services"},
         {"name": "Software", "what": "the 3D and anime player", "on": (KOSIKA_HOME / "software").is_dir(), "view": "software"},
@@ -544,10 +551,10 @@ def think_art(text: str, answer: dict[str, Any], *, thinking: bool = False, form
 
 
 def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-        think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None) -> dict[str, Any]:
     """Kosi's answer (_answer) with how it thought drawn by Kosika Designs."""
 
-    got = _answer(text, runs, emit, think, past)
+    got = _answer(text, runs, emit, think, past, helpers)
     if isinstance(got, dict) and got.get("plan"):
         try:
             got["art"] = think_art(text.strip()[:500], got)
@@ -557,14 +564,16 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
 
 
 def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-            think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+            think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
     runs, when given, is a function that lists Studio's recorded runs.
     emit, when given, hears the plan once it is made ({"plan": ...}) and each
     step as it is done ({"step": ...}); the answer is the same either way.
     think, when given, is a model asked when no word or lesson gives a sign.
     past, when given, is what the Brain recalled of asks like this one
-    (kosi_memory.recall), nearest first: with no sign, it plans as before."""
+    (kosi_memory.recall), nearest first: with no sign, it plans as before.
+    helpers, when given (kosi_helpers.Helpers), are the agents on this
+    computer: an ask one of them is made for is handed over to it."""
 
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
@@ -616,6 +625,11 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, short="Check this computer", graph="Capabilities"))
         plan = {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])}
         return {"plan": plan, "tool": "Capabilities", "caps": caps, "steps": steps}
+    if helpers is not None:
+        handed = helpers.answer(text, steps, think)
+        if handed is not None:
+            return handed
+        began = time.time()
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, short="Plan with the Brain", bars=[0, 0, 0]))

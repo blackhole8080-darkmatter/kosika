@@ -6,6 +6,7 @@ package kosi
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -85,11 +86,21 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
+	Helpers  []helperTold   `json:"helpers"` // agents Kosi handed the ask to, and what each said
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
 
 	artDrawing *svgDrawing // Art's SVG, read once
 	artRead    bool
+}
+
+// helperTold is one helper agent's part of an answer: what it was asked,
+// how that ended (done, failed, refused or not started) and what it said.
+type helperTold struct {
+	Title string `json:"title"`
+	Say   string `json:"say"`
+	State string `json:"state"`
+	Text  string `json:"text"`
 }
 
 // drawing is how Kosi thought as Kosika Designs drew it, or nil when there
@@ -111,6 +122,8 @@ type partRow struct {
 	State  string      `json:"state"`
 	Action *partAction `json:"action"`
 	Trace  string      `json:"trace"` // a coder run's name: its trace opens, read only
+
+	whole bool // show all of Detail, not its first lines: it is the answer
 }
 
 // runTrace is one coder run's trace (GET /api/kosi/trace): each step it
@@ -205,16 +218,24 @@ func (st *studio) ask(text string) (*answer, error) {
 
 // askLive asks like ask, but hears the plan and each step as Studio works
 // (POST /api/kosi/ask/live, one JSON object per line). told is called from
-// this goroutine. A Studio without the live route is asked the old way.
-func (st *studio) askLive(text string, told func(p *plan, s *step)) (*answer, error) {
-	data, _ := json.Marshal(map[string]string{"text": text})
-	req, err := http.NewRequest("POST", st.base+"/api/kosi/ask/live", bytes.NewReader(data))
+// this goroutine; so is card, with a helper agent's question when one needs
+// your yes, and with nil when that question is settled. A helper may work for
+// minutes, so there is no limit on the whole ask, only on silence (Studio
+// says it is still there every few seconds). A Studio without the live route
+// is asked the old way.
+func (st *studio) askLive(text string, told func(p *plan, s *step), card func(c *gateCard)) (*answer, error) {
+	data, _ := json.Marshal(map[string]any{"text": text, "cards": card != nil})
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	quiet := time.AfterFunc(liveSilence, stop)
+	defer quiet.Stop()
+	req, err := http.NewRequestWithContext(ctx, "POST", st.base+"/api/kosi/ask/live", bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Kosika-Token", st.token)
-	resp, err := (&http.Client{Timeout: 3 * time.Minute}).Do(req)
+	resp, err := (&http.Client{}).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Studio did not answer: %v", err)
 	}
@@ -222,19 +243,38 @@ func (st *studio) askLive(text string, told func(p *plan, s *step)) (*answer, er
 	if resp.StatusCode == http.StatusNotFound {
 		return st.ask(text)
 	}
-	return readLive(resp.Body, resp.StatusCode, told)
+	return readLive(heard{resp.Body, quiet}, resp.StatusCode, told, card)
+}
+
+// liveSilence is how long Studio may say nothing during a live ask.
+var liveSilence = 3 * time.Minute
+
+// heard puts the silence limit off each time something arrives.
+type heard struct {
+	io.Reader
+	quiet *time.Timer
+}
+
+func (h heard) Read(p []byte) (int, error) {
+	n, err := h.Reader.Read(p)
+	if n > 0 {
+		h.quiet.Reset(liveSilence)
+	}
+	return n, err
 }
 
 // readLive reads Studio's told lines until the answer.
-func readLive(r io.Reader, status int, told func(p *plan, s *step)) (*answer, error) {
+func readLive(r io.Reader, status int, told func(p *plan, s *step), card func(c *gateCard)) (*answer, error) {
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 64*1024), 32*1024*1024)
 	for lines.Scan() {
 		var ev struct {
-			Plan   *plan   `json:"plan"`
-			Step   *step   `json:"step"`
-			Answer *answer `json:"answer"`
-			Error  string  `json:"error"`
+			Plan   *plan     `json:"plan"`
+			Step   *step     `json:"step"`
+			Answer *answer   `json:"answer"`
+			Error  string    `json:"error"`
+			Card   *gateCard `json:"card"`
+			Over   string    `json:"card_over"`
 		}
 		if len(bytes.TrimSpace(lines.Bytes())) == 0 {
 			continue
@@ -247,6 +287,10 @@ func readLive(r io.Reader, status int, told func(p *plan, s *step)) (*answer, er
 			return ev.Answer, nil
 		case ev.Error != "":
 			return nil, fmt.Errorf("%s", ev.Error)
+		case ev.Card != nil || ev.Over != "":
+			if card != nil {
+				card(ev.Card)
+			}
 		case ev.Plan != nil || ev.Step != nil:
 			if told != nil {
 				told(ev.Plan, ev.Step)
@@ -431,6 +475,25 @@ func capsPart(c *caps) *part {
 	return p
 }
 
+// helpersPart shows what the helper agents said, each in full.
+func helpersPart(told []helperTold) *part {
+	p := &part{View: "helpers", Told: "What each helper was asked, and what it said. Kosi did not check their answers."}
+	var names []string
+	for _, h := range told {
+		names = append(names, h.Title)
+		row := partRow{Title: h.Title + ": " + h.Say, Detail: h.Text, whole: true}
+		switch h.State {
+		case "failed":
+			row.State = "failed"
+		case "refused", "not started":
+			row.State = "off"
+		}
+		p.Items = append(p.Items, row)
+	}
+	p.Name = strings.Join(names, " + ")
+	return p
+}
+
 // designPart shows a Designs answer: Kosika placed every point of the drawing.
 func designPart(d map[string]any) *part {
 	name, _ := d["name"].(string)
@@ -474,6 +537,9 @@ func (a *answer) said() []string {
 				break
 			}
 		}
+	}
+	for _, h := range a.Helpers {
+		out = append(out, h.Title+": "+oneLine(h.Text))
 	}
 	if a.Studio != nil && a.Studio.Found {
 		out = append(out, "Opened "+a.Studio.Name+" ("+a.Studio.Why+")")

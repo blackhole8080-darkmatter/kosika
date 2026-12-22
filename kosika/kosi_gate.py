@@ -48,6 +48,7 @@ class Action:
     run: Callable[[dict[str, Any]], dict[str, Any]]
     describe: Callable[[dict[str, Any]], str]
     touches: tuple[str, ...] = ()  # what it reaches outside this computer
+    deny: Callable[[dict[str, Any]], Any] | None = None  # told of a no, when something is waiting for it
 
 
 @dataclass
@@ -137,10 +138,18 @@ class Gate:
             if not yes:
                 card.state = "denied"
                 self.log.append((card.id, card.action, "denied"))
-                return {"ran": False, "state": "denied", "result": {}}
-            card.state = "running"  # used before it runs
-            self.log.append((card.id, card.action, "approved"))
+            else:
+                card.state = "running"  # used before it runs
+                self.log.append((card.id, card.action, "approved"))
             run, frozen = self.actions[card.action].run, copy.deepcopy(card.params)
+        if not yes:
+            deny = self.actions[card.action].deny
+            if deny is not None:
+                try:
+                    deny(frozen)
+                except Exception:  # it stopped waiting by itself: still a no
+                    pass
+            return {"ran": False, "state": "denied", "result": {}}
         try:
             result = run(frozen)
         except Exception as exc:  # the action failed; the yes is still spent
@@ -239,6 +248,8 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
     the old pages call, with the frozen parameters only. Keep all names the
     exact runs on the card, so a change that passes after the card was shown
     is not kept with them."""
+    from .kosi_helpers import step_action
+
     return [
         Action("coders.keep", "Keep", {"run": _one_waiting_run(waiting)},
                run=lambda p: app.keep_coder_run({"run": p["run"]}),
@@ -255,6 +266,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                run=lambda p: (score or _start_scores)(p["model"], p["quick"]),
                describe=lambda p: f"Run a {'quick ' if p['quick'] else 'full '}scorecard on {p['model']}? " + SCORES_ASK,
                touches=("Ollama on this computer",)),
+        step_action(app),
     ]
 
 

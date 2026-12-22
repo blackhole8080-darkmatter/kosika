@@ -2,6 +2,31 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-22 · Kosi hands jobs to its helper agents
+
+Changed: Kosi's window now passes an ask to the agent made for it (planner,
+coach, doctor, assistant, ...) and shows what it said. Which helper, and what
+it is told, is decided in Kosika with no model (`app_assets/kosi_helpers.kos`):
+taught example asks, "unsure" instead of a guess, up to three jobs in order.
+An unsure ask goes to a free model when one runs; it may only name a helper
+that is here. `kosi_helpers.py` runs the helper as Studio always did.
+
+A helper's question is a card from the approval gate (new action
+`helper.step`), bound to that one question of that one run and used once. A
+no now reaches the helper (`Action.deny`). No window, no answer, or a closed
+window all mean no. The old web page's ask route does not hand over.
+
+Fixed on the way: a run that broke in an unforeseen way stayed "running" for
+ever; two answers to one question could overwrite each other; the live ask
+gave up after 3 minutes even while Studio was working.
+
+Measured (`benchmarks/helpers`): 17 of 35 on asks it had never seen (pass is
+28, so NOT passed), against 7 of 35 for Studio's older word matcher; 13 of the
+18 misses were "unsure", 5 were wrong.
+
+Not verified: a real model choosing on unsure asks; the window on Windows;
+the doctor and steward on a real laptop.
+
 ## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
 
 Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the
