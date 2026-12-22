@@ -1148,6 +1148,23 @@ def build_parser() -> argparse.ArgumentParser:
         "engines",
         help="Which engines can run Kosika programs, and whether each is here.",
     )
+    memory_parser = subparsers.add_parser(
+        "memory",
+        help="Read what Kosika remembers, from every store, without changing any.",
+    )
+    memory_parser.add_argument("action", choices=("map", "recall"))
+    memory_parser.add_argument("question", nargs="?", default="")
+    memory_parser.add_argument(
+        "--project",
+        action="append",
+        default=[],
+        type=Path,
+        help="A project's memory folder (run --memory DIR) to read too; repeat for more.",
+    )
+    memory_parser.add_argument("--no-brain", action="store_true", help="Leave the Brain's stores out.")
+    memory_parser.add_argument("--no-kosi", action="store_true", help="Leave Kosi's taught lessons out.")
+    memory_parser.add_argument("--most", type=int, default=10)
+    memory_parser.add_argument("--json", action="store_true")
     check_parser = subparsers.add_parser("check")
     check_parser.add_argument("source", type=Path)
     check_parser.add_argument(
@@ -3908,6 +3925,25 @@ def main() -> int:
 
     if args.command == "engines":
         print("\n".join(describe()))
+        return 0
+    if args.command == "memory":
+        from . import memory_door
+
+        found = memory_door.Scope.default(args.project)
+        scope = memory_door.Scope(
+            None if args.no_brain else found.brain,
+            None if args.no_kosi else found.kosi,
+            found.projects,
+        )
+        if args.action == "map":
+            listed = memory_door.stores(scope)
+            print(json.dumps([vars(s) for s in listed], indent=2) if args.json else memory_door.describe_map(listed))
+            return 0
+        if not args.question.strip():
+            print("kosika memory recall needs a question, such as: kosika memory recall \"parse dates\"", file=sys.stderr)
+            return 2
+        got = memory_door.recall(args.question, scope, most=args.most)
+        print(json.dumps(got.to_dict(), indent=2, ensure_ascii=False) if args.json else memory_door.describe(got))
         return 0
     if args.command == "start":
         from .quickstart import (
