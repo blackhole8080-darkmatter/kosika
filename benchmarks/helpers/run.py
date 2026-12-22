@@ -1,0 +1,70 @@
+"""Score how well Kosi chooses a helper, on the asks in exam.json.
+
+    python benchmarks/helpers/run.py --agents PATH/TO/kosika-agents [--picker kosi|words]
+
+`words` is Studio's older picker with no model (kosika.app.App.route), kept
+as the thing to beat. `kosi` is what Kosi's window does. Nothing is run:
+only the choice is scored, and code marks it, not a model.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Callable
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+
+
+def words_picker(agents: Path) -> Callable[[str], str]:
+    from kosika.app import App
+
+    app = App(agents)
+    return lambda ask: Path(app.route(ask)["agent"]).parent.name
+
+
+def kosi_picker(agents: Path) -> Callable[[str], str]:
+    from kosika import kosi_helpers
+
+    here = set(kosi_helpers.found(agents))
+
+    def pick(ask: str) -> str:
+        jobs = kosi_helpers.jobs(ask, here)
+        return "+".join(job["helper"] for job in jobs) or "kosi"
+
+    return pick
+
+
+def score(pick: Callable[[str], str], asks: list[dict]) -> list[dict]:
+    rows = []
+    for item in asks:
+        got = pick(item["ask"])
+        rows.append({"ask": item["ask"], "to": item["to"], "got": got, "ok": got in item["to"]})
+    return rows
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--agents", default=os.environ.get("KOSIKA_AGENTS_HOME", ""), help="the kosika-agents folder")
+    parser.add_argument("--picker", choices=("kosi", "words"), default="kosi")
+    parser.add_argument("--exam", default=str(HERE / "exam.json"))
+    given = parser.parse_args()
+    agents = Path(given.agents) / "agents"
+    if not agents.is_dir():
+        parser.error("name the kosika-agents folder with --agents")
+    exam = json.loads(Path(given.exam).read_text(encoding="utf-8"))
+    rows = score((kosi_picker if given.picker == "kosi" else words_picker)(agents), exam["asks"])
+    for row in rows:
+        print(("ok    " if row["ok"] else "WRONG ") + row["ask"] + " -> " + row["got"]
+              + ("" if row["ok"] else "   (wanted " + " or ".join(row["to"]) + ")"))
+    right = sum(row["ok"] for row in rows)
+    print(f"{given.picker}: {right} of {len(rows)} (pass mark {exam['pass_mark']})")
+    return 0 if right >= exam["pass_mark"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
