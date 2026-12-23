@@ -419,3 +419,55 @@ func TestQuickPartsOpensAPartByTypingItsName(t *testing.T) {
 		t.Fatalf("an ask is not a part: %v", got)
 	}
 }
+
+// The network map Kosika's netmap draws (testdata/netmap.svg, made from the
+// invented samples in tests/test_ownnetwork.py) is painted in Kosi's panel.
+func TestNetworkMapIsPainted(t *testing.T) {
+	src, err := os.ReadFile("testdata/netmap.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &part{View: "network", Told: "map", SVG: string(src)}
+	p.paintSVG()
+	if p.drawing == nil {
+		t.Fatalf("the map was not read: %s", p.Told)
+	}
+	if p.drawing.box[2] != 1240 || p.drawing.box[3] != 720 {
+		t.Fatalf("viewBox %v", p.drawing.box)
+	}
+	texts := 0
+	for _, s := range p.drawing.shapes {
+		if s.kind == "text" && strings.Contains(s.text, "192.168.1.40") {
+			texts++
+		}
+	}
+	if texts == 0 {
+		t.Fatal("this laptop's address is not on the map")
+	}
+	if p.SVG != "" {
+		t.Fatal("the drawing's text is kept after it was read")
+	}
+	bad := &part{Told: "map", SVG: "<svg><rect"}
+	bad.paintSVG()
+	if bad.drawing != nil || !strings.Contains(bad.Told, "could not be read") {
+		t.Fatalf("a broken drawing is not said: %q", bad.Told)
+	}
+}
+
+func TestTheNewActionsAreSaidInWords(t *testing.T) {
+	line, err := actTold(partAction{Label: "Run every agent's tests"}, map[string]any{"started": true, "of": 34.0})
+	if err != nil || !strings.Contains(line, "34 agents") {
+		t.Fatalf("%q %v", line, err)
+	}
+	line, _ = actTold(partAction{Label: "Run every agent's tests"}, map[string]any{"started": false})
+	if !strings.Contains(line, "already running") {
+		t.Fatalf("%q", line)
+	}
+	line, _ = actTold(partAction{Label: "Read my network now"}, map[string]any{"ok": true, "said": "wrote own-network.json"})
+	if line != "Read my network now: wrote own-network.json" {
+		t.Fatalf("%q", line)
+	}
+	if _, err := actTold(partAction{}, map[string]any{"error": "Windows only"}); err == nil {
+		t.Fatal("a failed read is not an error")
+	}
+}

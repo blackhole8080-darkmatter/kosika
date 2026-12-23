@@ -141,6 +141,15 @@ environment does not install Kosika. See
 [DEVELOPMENT.md](DEVELOPMENT.md#cross-language-component-contracts) and the
 [Python uppercase example](examples/components/uppercase_python.py).
 
+## The same functions in Python or Go
+
+    kosika translate examples/translate/shop.kos --to go
+
+Kosika is the pseudocode. Each function is written in the other language, then
+the original and the translation are run on the same inputs. Only those that
+answered alike are given to you; the rest are named, with the reason. See
+[benchmarks/experts](benchmarks/experts/README.md) for how much this covers.
+
 ## Evidence, and its limits
 
 `kosika compare-python` runs six tasks written three ways — Kosika, plain
