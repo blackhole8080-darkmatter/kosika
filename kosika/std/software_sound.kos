@@ -4,7 +4,7 @@
 //
 //   sw_sound        the whole plan: {seconds, sounds}, made from the scene alone
 //   sw_foley        only what the picture makes: wind, cloth, steps, thuds, paper, a clash
-//   sw_score        only the music, in a five-note scale over a drone, from a tempo, a tonic and a seed
+//   sw_music        only the music, in a five-note scale over a drone, from a tempo, a tonic and a seed
 //   sw_sound_problems   what is wrong with a plan
 //
 // The plan is numbers, not audio. software/sound.js plays each sound from its numbers, with no recorded
@@ -15,7 +15,7 @@
 
 import "std/software.kos"
 
-export [SwSound, SwSoundPlan, sw_sound, sw_foley, sw_score, sw_sound_problems, sw_sound_kinds]
+export [SwSound, SwSoundPlan, sw_sound, sw_foley, sw_music, sw_sound_problems, sw_sound_kinds]
 
 // kind: one of sw_sound_kinds(). gain: 0 to 1. pan: -1 left to 1 right. hz: a note's pitch, and `from`
 // the pitch it slides up or down from (0: it does not). curve: for wind, cloth and a kite's flutter,
@@ -127,7 +127,7 @@ fn sw_scale_hz(tonic: Number, k: Number) -> Number {
 // scene a bell and a drum fall exactly on it, and a new flute phrase begins, wandering by small steps and
 // coming home to the tonic or the fifth before the next; plucked strings answer in the gaps, and more of
 // them as the scene goes on. The same scene and seed always give the same music.
-fn sw_score(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSound[] {
+fn sw_music(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSound[] {
   var out: SwSound[] = []
   let T = scene.seconds
   let beat = 60 / bpm
@@ -181,7 +181,7 @@ fn sw_score(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSound
 }
 
 fn sw_sound(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSoundPlan {
-  return {title: scene.title, seconds: scene.seconds, sounds: sw_foley(scene).concat(sw_score(scene, bpm, tonic, seed)).sort_by("t")}
+  return {title: scene.title, seconds: scene.seconds, sounds: sw_foley(scene).concat(sw_music(scene, bpm, tonic, seed)).sort_by("t")}
 }
 
 // What is wrong with a plan, in plain words; nothing when all is well.

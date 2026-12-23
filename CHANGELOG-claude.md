@@ -22,7 +22,12 @@ compared with the version before: clay and comic are identical in the frame
 checked, and film style frames differ in about 0.01% of pixels. A one second
 export with `--sound` has both picture and sound.
 
-Not verified: the full suites, and playback on a real GPU. The sound was checked
+The full Python suite, run after merging studio: 2,946 passed and 3 failed. One
+was real and is fixed: `sw_score` was already a name in `std/software_edit.kos`,
+so the one here is now `sw_music`. The other two are in `tests/test_rust_adapter.py`,
+which this does not touch, and fail the same way without it.
+
+Not verified: playback on a real GPU. The sound was checked
 by measurement (levels, timing and spectrum), not by ear. The live player and
 its Record video button are still silent.
 
