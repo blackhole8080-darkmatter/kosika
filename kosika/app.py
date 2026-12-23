@@ -59,6 +59,7 @@ from .diagnostics import anchors_for, diagnostic_from_exception
 from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
+from . import kosi_chat
 from . import kosi_door
 from . import kosi_helpers
 from . import kosi_memory
@@ -836,6 +837,7 @@ class App:
         self._jobs_lock = threading.Lock()
         self.approved_by = approved_by
         self._kosi_gate: Any = None
+        self.kosi_talk = kosi_chat.Talk()  # this Studio's talk with Kosi, in memory only
         self._kosi_gate_lock = threading.Lock()
 
     def kosi_gate(self) -> Any:
@@ -2670,6 +2672,8 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     # A window that can show a helper's question as a card
                     # says so; for any other, those questions get a no.
                     cards = body.get("cards") is True
+                    # Likewise for a window that can show Kosi's own words.
+                    talk = app.kosi_talk if body.get("talk") is True else None
                     self.send_response(200)
                     self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
@@ -2684,7 +2688,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
 
                     try:
                         tell({"answer": kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app),
-                                                                     helpers=kosi_helpers.Helpers(app, emit=tell, cards=cards))})
+                                                                     helpers=kosi_helpers.Helpers(app, emit=tell, cards=cards), talk=talk)})
                     except (BrokenPipeError, ConnectionResetError):
                         pass  # the window went away; the ask still ran
                     except Exception as exc:  # the headers are sent: say it in the stream

@@ -101,6 +101,12 @@ type Notice struct {
 	Actions []*Action
 }
 
+// talkTurn is one thing you said and what Kosi said back.
+type talkTurn struct{ You, Kosi string }
+
+// talkShown is how many earlier turns are kept to show above the newest.
+const talkShown = 4
+
 // Window is Kosi's window. Its methods may be called from any goroutine.
 type Window struct {
 	opts Options
@@ -123,6 +129,7 @@ type Window struct {
 	liveSteps []step
 	stepAt    []float64 // when each step lit, in window seconds
 	errLine   string
+	talk      []talkTurn // what you and Kosi said, newest last
 	panel     *part
 	loading   string // the part being read
 
@@ -725,6 +732,13 @@ func (w *Window) ask(q string) {
 		} else {
 			// the steps start showing once Kosi steps back from thinking
 			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+flyIn)
+			if said, ok := a.Chat["text"].(string); ok && said != "" {
+				w.ansAt = w.last // talk is not kept waiting for the camera
+				w.talk = append(w.talk, talkTurn{q, said})
+				if len(w.talk) > talkShown {
+					w.talk = w.talk[len(w.talk)-talkShown:]
+				}
+			}
 			w.queue, w.queueGo = a.Actions, len(a.Actions) > 0
 			if d := a.drawing(); d != nil { // the whole thinking, as Designs drew it
 				w.artSeq++
@@ -982,6 +996,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	if w.ans != nil && t < w.revealEnd()+stayInside {
 		hold = true
 	}
+	if w.ans != nil && w.ans.Chat != nil {
+		hold, revealed = false, true // what Kosi says shows at once
+	}
 	if !hold && (w.ans != nil || w.errLine != "") {
 		wantFocus = 1
 	}
@@ -1202,6 +1219,9 @@ func (w *Window) drawQuick(gtx layout.Context, found []int, x, width, y int, dp 
 // drawPlan shows how Kosi planned and then did the ask.
 func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) int {
 	a := w.ans
+	if a.Chat != nil && a.Chat["text"] != nil {
+		return w.drawTalk(gtx, x, y, width, bottom, dp)
+	}
 	w.label(gtx, "“"+w.asked+"”", x, y, width, 13, fade(white, 0.5), text.Start, 1)
 	y += dp(24)
 	if a.Error != "" || a.Plan == nil {
@@ -1278,6 +1298,50 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			w.label(gtx, l, x, y, width, 13, white, text.Start, 2)
 			y += dp(22)
 		}
+	}
+	return y
+}
+
+// drawTalk shows the talk: Kosi's newest words in full, and as many of the
+// turns before it as fit above them.
+func (w *Window) drawTalk(gtx layout.Context, x, y, width, bottom int, dp func(float64) int) int {
+	type line struct {
+		call op.CallOp
+		h    int
+	}
+	room := bottom - y
+	var turns []line
+	for i := len(w.talk) - 1; i >= 0; i-- {
+		rec := op.Record(gtx.Ops)
+		h := 0
+		for j, s := range []string{w.talk[i].You, w.talk[i].Kosi} {
+			l := material.Label(w.th, unit.Sp(16), s)
+			l.Color = white
+			if j == 0 {
+				l.TextSize, l.Color = unit.Sp(13), fade(gold, 0.85)
+			}
+			if i < len(w.talk)-1 {
+				l.Color = fade(l.Color, 0.55)
+			}
+			g := gtx
+			g.Constraints = layout.Constraints{Max: image.Pt(width, max(1, room))}
+			off := op.Offset(image.Pt(0, h)).Push(gtx.Ops)
+			h += l.Layout(g).Size.Y + dp(4)
+			off.Pop()
+		}
+		call := rec.Stop()
+		h += dp(8)
+		if len(turns) > 0 && h > room {
+			break
+		}
+		room -= h
+		turns = append(turns, line{call, h})
+	}
+	for i := len(turns) - 1; i >= 0; i-- {
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		turns[i].call.Add(gtx.Ops)
+		off.Pop()
+		y += turns[i].h
 	}
 	return y
 }

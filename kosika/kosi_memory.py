@@ -76,7 +76,7 @@ def outcome(answer: dict[str, Any]) -> tuple[str, str]:
     if answer.get("helpers"):
         # Your no is not the helper's failure; only a run that broke is.
         return ("failed", "run") if any(h.get("state") == "failed" for h in answer["helpers"]) else ("unchecked", "none")
-    made = answer.get({"Designs": "design", "Code helper": "code", "Capabilities": "caps", "Dive": "dive"}.get(tool, "research"))
+    made = answer.get({"Designs": "design", "Code helper": "code", "Capabilities": "caps", "Dive": "dive", "Chat": "chat"}.get(tool, "research"))
     if isinstance(made, dict) and "error" in made:
         return "failed", "run"
     return "unchecked", "none"

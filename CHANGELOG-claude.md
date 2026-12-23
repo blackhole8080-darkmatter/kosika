@@ -2,6 +2,17 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · You can talk with Kosi
+
+Changed: "hello, how are you?" used to be sent to web research. Kosi now
+talks (`app_assets/kosi_chat.kos`, `kosi_chat.py`): code decides what is talk;
+hello, thanks and bye need no model; the rest goes to Studio's free model with
+the last six turns, kept in memory only. Told to claim no action and to say
+when unsure; with no model Kosi says so. The Kosi window shows the talk as a
+conversation. Only that window gets it.
+
+Not verified: how well a real model talks.
+
 ## 2026-12-22 · Kosi hands jobs to its helper agents
 
 Changed: Kosi's window now passes an ask to the agent made for it (planner,

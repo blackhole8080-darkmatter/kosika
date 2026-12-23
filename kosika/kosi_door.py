@@ -403,7 +403,8 @@ def thinker(app: Any = None) -> Any:
     return OpenAICompatibleProvider(f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1", ai_page.MODEL, timeout=30.0)
 
 
-def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]],
+           tools: list[str] | None = None) -> dict[str, Any]:
     """When the plan only fell back to Research because no word or lesson
     gave a sign, ask the model which tool fits, and use its pick only if the
     check in kosi_think.kos passes."""
@@ -414,7 +415,7 @@ def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, An
     if route.get("by") != "default":
         return plan
     began = time.time()
-    pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": PLAN_TOOLS}}, models={"kosi_picker": think})
+    pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": tools or PLAN_TOOLS}}, models={"kosi_picker": think})
     if not pick.get("ok"):
         steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, short="Model answer not used", graph="Brain"))
         return plan
@@ -551,10 +552,12 @@ def think_art(text: str, answer: dict[str, Any], *, thinking: bool = False, form
 
 
 def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-        think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None) -> dict[str, Any]:
+        think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Kosi's answer (_answer) with how it thought drawn by Kosika Designs."""
 
-    got = _answer(text, runs, emit, think, past, helpers)
+    got = _answer(text, runs, emit, think, past, helpers, talk)
+    if talk is not None:
+        talk.going = got.get("tool") == "Chat"
     if isinstance(got, dict) and got.get("plan"):
         try:
             got["art"] = think_art(text.strip()[:500], got)
@@ -564,7 +567,7 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
 
 
 def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-            think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None) -> dict[str, Any]:
+            think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
     runs, when given, is a function that lists Studio's recorded runs.
     emit, when given, hears the plan once it is made ({"plan": ...}) and each
@@ -573,7 +576,8 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     past, when given, is what the Brain recalled of asks like this one
     (kosi_memory.recall), nearest first: with no sign, it plans as before.
     helpers, when given (kosi_helpers.Helpers), are the agents on this
-    computer: an ask one of them is made for is handed over to it."""
+    computer: an ask one of them is made for is handed over to it.
+    talk, when given (kosi_chat.Talk), lets Kosi simply talk with you."""
 
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
@@ -625,15 +629,23 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, short="Check this computer", graph="Capabilities"))
         plan = {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])}
         return {"plan": plan, "tool": "Capabilities", "caps": caps, "steps": steps}
+    can = sorted(name.capitalize() for name in helpers.here()) if helpers is not None and talk is not None else []
+    said = talk.kind(text) if talk is not None else {"kind": ""}
+    if said["kind"] in ("hello", "thanks", "bye"):
+        return talk.answer(text, said["why"], steps, helpers=can, tell=emit)
     if helpers is not None:
         handed = helpers.answer(text, steps, think)
         if handed is not None:
             return handed
         began = time.time()
+    if said["kind"] == "talk":
+        return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, short="Plan with the Brain", bars=[0, 0, 0]))
-    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps)
+    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps, PLAN_TOOLS + (["Chat"] if talk is not None else []))
+    if plan.get("tools") == ["Chat"] and talk is not None:
+        return talk.answer(text, str(plan.get("why") or ""), steps, think, helpers=can, tell=emit, by=str(plan.get("by") or ""))
     _say_plan(emit, plan)
     tools = plan.get("tools") or ["Research"]
     answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}

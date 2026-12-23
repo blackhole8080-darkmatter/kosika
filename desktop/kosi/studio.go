@@ -86,6 +86,7 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
+	Chat     map[string]any `json:"chat"`    // Kosi's own words, when you are just talking
 	Helpers  []helperTold   `json:"helpers"` // agents Kosi handed the ask to, and what each said
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
@@ -224,7 +225,7 @@ func (st *studio) ask(text string) (*answer, error) {
 // says it is still there every few seconds). A Studio without the live route
 // is asked the old way.
 func (st *studio) askLive(text string, told func(p *plan, s *step), card func(c *gateCard)) (*answer, error) {
-	data, _ := json.Marshal(map[string]any{"text": text, "cards": card != nil})
+	data, _ := json.Marshal(map[string]any{"text": text, "cards": card != nil, "talk": card != nil})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	quiet := time.AfterFunc(liveSilence, stop)
@@ -523,7 +524,7 @@ func (a *answer) said() []string {
 	for _, x := range []struct {
 		name string
 		m    map[string]any
-	}{{"Research", a.Research}, {"Designs", a.Design}, {"Code", a.Code}, {"Dive", a.Dive}} {
+	}{{"Research", a.Research}, {"Designs", a.Design}, {"Code", a.Code}, {"Dive", a.Dive}, {"Chat", a.Chat}} {
 		if x.m == nil {
 			continue
 		}

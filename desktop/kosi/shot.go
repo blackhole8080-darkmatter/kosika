@@ -50,6 +50,9 @@ func Shot(o Options, s ShotSpec) error {
 			return err
 		}
 		w.ans, w.asked, w.ansAt, w.focus = &a, s.Asked, 0, 1
+		if said, ok := a.Chat["text"].(string); ok {
+			w.talk = []talkTurn{{"Hello Kosi!", "Hello! I'm here. Shall we talk, or is there something you want done?"}, {s.Asked, said}}
+		}
 		if len(a.Helpers) > 0 {
 			w.panel = helpersPart(a.Helpers)
 		}
