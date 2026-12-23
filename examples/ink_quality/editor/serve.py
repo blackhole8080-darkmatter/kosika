@@ -18,6 +18,8 @@ from time import perf_counter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+# The installed app's Python does not add the script's own folder by itself.
+sys.path.insert(0, str(HERE))
 from canvas import render, render_lighting
 from export_poster import export, ROLES, SVG
 from knowledge_io import render_knowledge
@@ -571,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_cel_faces.kos'),
-                        '--workflow', 'psycho_cel_turn' if turn else 'psycho_cel_faces', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'psycho_cel_turn' if turn else 'psycho_cel_faces', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if result.get('character') != req['character'] or not result.get('frames' if turn else 'svg'):
                         raise ValueError('No drawing was returned for this character')
@@ -584,7 +586,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'designs_figure_study.kos'),
-                        '--workflow', 'designs_figure_study', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'designs_figure_study', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/designs-print-press':
                     if (set(req) != {'scene', 'seed', 'strength'} or req['scene'] not in ('breakwater', 'switchyard')
@@ -596,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
                     cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'designs_print_press.kos'),
                         '--workflow', 'designs_print_press', '--input', str(path), '--json', '--max-function-calls', '200000'],
-                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                        cwd=folder, timeout=60, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/psycho-prison-threshold-depth':
                     if req != {'shot': 'threshold'}:
                         raise ValueError('The depth comparison is for Threshold only')
@@ -604,7 +606,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_prison_cel.kos'),
-                        '--workflow', 'psycho_prison_threshold_depth', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'psycho_prison_threshold_depth', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if result.get('shot') != 'threshold' or len(result.get('frames', [])) != 40:
                         raise ValueError('No depth comparison was returned')
@@ -615,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_prison_cel.kos'),
-                        '--workflow', 'psycho_prison_notice', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'psycho_prison_notice', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if result.get('shot') != 'recognition' or not result.get('frames'):
                         raise ValueError('No acting preview was returned')
@@ -635,7 +637,7 @@ class Handler(BaseHTTPRequestHandler):
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'psycho_prison_greeting.kos'),
                         '--workflow', workflow, '--input', str(path), '--json'],
-                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                        cwd=folder, timeout=60, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if result.get('shot') != req['shot'] or not result.get('svg'):
                         raise ValueError('No frame was returned for this shot')
                 elif self.path == '/api/anime-colour':
@@ -653,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'anime_colour_study.kos'),
                         '--workflow', workflow, '--input', str(path), '--json', '--max-function-calls', '150000'],
-                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                        cwd=folder, timeout=60, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if not result.get('svg'):
                         raise ValueError('No artwork was returned for this look')
                 elif self.path in {'/api/rain-portrait', '/api/ira-archive', '/api/ira-archive-sequence', '/api/ira-archive-motion', '/api/ira-archive-walk'}:
@@ -676,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'witness_portrait.kos'),
-                        '--workflow', 'witness_portrait', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'witness_portrait', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/body-construction':
                     if req != {'shot': 'wayfinder'}:
@@ -685,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'body_construction.kos'),
-                        '--workflow', 'body_construction', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'body_construction', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/nexus':
                     result = run_nexus(req, folder, self.server.engine)
@@ -697,7 +699,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'wayfinder_turn.kos'),
-                        '--workflow', 'wayfinder_turn', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', 'wayfinder_turn', '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path in {'/api/slipstream', '/api/aftertram'}:
                     name = 'aftertram' if self.path == '/api/aftertram' else 'slipstream'
@@ -708,7 +710,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/(name+'.kos')),
-                        '--workflow', name, '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', name, '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path in {'/api/windward-poster', '/api/windward-light'}:
                     supported = ({'shot': 'windward'}, {'shot': 'ember'}) if self.path == '/api/windward-poster' else ({'shot': 'windward'},)
@@ -719,7 +721,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf-8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/(workflow+'.kos')),
-                        '--workflow', workflow, '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        '--workflow', workflow, '--input', str(path), '--json'], cwd=folder, timeout=60,
                         encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/lantern-landing':
                     if req != {'shot': 'landing'}:
@@ -739,7 +741,7 @@ class Handler(BaseHTTPRequestHandler):
                     path.write_text(json.dumps({'a': req}), encoding='utf8')
                     cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
                     result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'psycho_prison_stage.kos'), '--workflow',
-                        'psycho_prison_stage', '--input', str(path), '--json'], cwd=folder, timeout=15, encoding='utf8',
+                        'psycho_prison_stage', '--input', str(path), '--json'], cwd=folder, timeout=60, encoding='utf8',
                         env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                     if result.get('shot') != 'recognition' or not result.get('svg') or not result.get('values'):
                         raise ValueError('No Recognition plate was returned.')
