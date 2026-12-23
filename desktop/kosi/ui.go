@@ -507,7 +507,7 @@ func (w *Window) events(gtx layout.Context) {
 			}
 		}
 	}
-	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && w.ans.Mind == nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
+	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
 		st, asked, tool := w.studio, w.asked, w.ans.Plan.Tools[0]
 		w.taught = "Keeping it in the Brain…"
 		go func() {

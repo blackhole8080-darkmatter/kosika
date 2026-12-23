@@ -85,9 +85,10 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
-	Mind     *mindTold      `json:"mind"`    // Nexus's own words, when no Kosika tool fits
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
+
+	Mind *mindTold `json:"mind"` // Nexus's own words, when no Kosika tool fits
 
 	artDrawing *svgDrawing // Art's SVG, read once
 	artRead    bool
