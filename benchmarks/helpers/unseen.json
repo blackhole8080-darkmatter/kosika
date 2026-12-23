@@ -1,0 +1,225 @@
+{
+  "about": "Third exam: 35 unseen asks, written after the lessons were frozen again. Never teach from this file. 'unsure' counts as a miss here, though Studio would put it to a model.",
+  "pass_mark": 28,
+  "asks": [
+    {
+      "ask": "give me a shout at half past four so I leave on time",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "don't let the parcel pickup slip my mind",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "I'm turning in, get me up at 6:30",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "everything on this laptop takes ages to open",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "do I need to delete stuff to make space",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "the battery drains really fast lately",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "fire some geography questions at me",
+      "to": [
+        "coach"
+      ]
+    },
+    {
+      "ask": "I think I know the periodic table, prove me wrong",
+      "to": [
+        "coach"
+      ]
+    },
+    {
+      "ask": "can you test my French verbs",
+      "to": [
+        "coach"
+      ]
+    },
+    {
+      "ask": "carve up my Saturday so I get everything done",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "jot down 'email the tutor' as something I have to do",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "this project is huge, chop it into manageable pieces",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "what's still open on my list",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "the checkout page throws an error when I click pay",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "put a photo gallery on my portfolio site",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "tidy the messy functions in my game's code",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "tell me if anything changes on https://example.com/visa",
+      "to": [
+        "lookout"
+      ]
+    },
+    {
+      "ask": "keep tabs on https://example.com/forum for replies",
+      "to": [
+        "lookout"
+      ]
+    },
+    {
+      "ask": "what deadline does my contract mention",
+      "to": [
+        "researcher",
+        "desk",
+        "scout"
+      ]
+    },
+    {
+      "ask": "dig out the PDF with my flight booking",
+      "to": [
+        "desk",
+        "researcher",
+        "scout"
+      ]
+    },
+    {
+      "ask": "which folder are my holiday photos in",
+      "to": [
+        "desk",
+        "scout",
+        "researcher"
+      ]
+    },
+    {
+      "ask": "any fresh research on sleep and memory",
+      "to": [
+        "digest",
+        "kosi"
+      ]
+    },
+    {
+      "ask": "walk me through this week's arXiv highlights",
+      "to": [
+        "digest"
+      ]
+    },
+    {
+      "ask": "what's running behind the scenes on my machine",
+      "to": [
+        "steward",
+        "doctor"
+      ]
+    },
+    {
+      "ask": "put the digest on hold",
+      "to": [
+        "steward"
+      ]
+    },
+    {
+      "ask": "what have I changed since my last commit",
+      "to": [
+        "workbench"
+      ]
+    },
+    {
+      "ask": "could I get a moving picture of raindrops",
+      "to": [
+        "animator",
+        "kosi"
+      ]
+    },
+    {
+      "ask": "sketch an owl wearing glasses",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "how come leaves change colour in autumn",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "what happened to the dinosaurs",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "write a program that checks if a word is a palindrome",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "is it safe to eat raw eggs",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "give me a fun fact",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "how far is the moon",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "what makes a good story",
+      "to": [
+        "kosi"
+      ]
+    }
+  ]
+}
