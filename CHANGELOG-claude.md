@@ -53,6 +53,121 @@ knows and one it does not. The hash baseline moved for the two edited programs
 only.
 Not verified: on Windows, with a real model, or in Kosi's window.
 
+## 2026-12-24 · Nexus's mind stays awake between asks
+
+On the laptop the last change made sums and "what is running" right and
+instant, and the window ran at 29 to 30 frames a second. Nexus's own answers
+still took 20 to 47 seconds, about 9 of them for loading Pydantic AI again
+each time, and one answer invented that Kosi is about "combat". Its process
+now stays for the next ask and stops after ten quiet minutes, or with Studio.
+How Nexus differs from Kosi is now written text, not a model's guess.
+
+Verified on Linux with real Pydantic AI 2.84.0 and a stand-in model: 4.3
+seconds for the first ask, 0.02 for the next. Not verified: the laptop.
+
+## 2026-12-23 · Nexus's first real answers, and what they showed
+
+Five questions on the laptop, answered by qwen3:1.7b through Pydantic AI
+2.84.0: three were answered by Nexus's own mind in 32 to 46 seconds, "what is
+17 times 23" went to Research and came back as physics papers, and "what can
+you do that Kosi can't" got the list of tools. Now a plain sum and "which
+parts are running" are answered by code, at once and with no model, and the
+card says so. Talk about Nexus and Kosi goes to Nexus's mind, which is told
+what each of them can really do. A qwen3 model no longer thinks aloud first.
+
+Verified: new tests in tests/test_nexus_mind.py and desktop/kosi. Not
+verified: the new answers and their speed on the laptop's model.
+
+## 2026-12-23 · Nexus keeps its talk on the laptop too
+
+Nexus's own mind follows "Chat: this laptop" like Kosi: a model in Ollama
+here, or Groq's free model after your yes, and never the model router. The
+switch and any question card now also show in Nexus's window, and the card
+names both. Also fixed: a closing brace lost when PRs 129 and 133 met, which
+stopped Kosi's window from compiling on studio.
+
+Verified: one new test in tests/test_nexus_mind.py, desktop/kosi Go tests.
+Not verified: a real model, and the button on Windows.
+
+## 2026-12-23 · Nexus in white light
+
+Nexus's window, ask bar and answers are bordered in white light, the engine
+stands in a hologram's beam, and Nexus comes up piece by piece when called
+(`desktop/kosi/nexus_light.go`). Readings are a dial in a tall window. Rings
+no longer jump when Nexus starts or stops working. From the laptop test:
+engine runs now use Kosi's own data folder, because Windows refused one in
+Temp, and the engine test builds an `.exe` on Windows.
+
+A second laptop run opened the window and found two more faults. It opened
+taller than the screen; it now fits the free part of the screen and opens in
+the middle (Kosi's too). It used 56% of the graphics chip at rest; thin lines
+are now drawn as flat bands, straight borders as bars and all rings of one
+colour as one shape, so a frame takes about 80 ms instead of 279 in the
+software renderer (Kosi: 124). On Windows the window asks which window is in
+front, so it slows down behind another one. Chips and the line
+under the greeting are measured, not guessed, so words are no longer cut off,
+and the box after "Enter" is gone. `KOSI_FRAMES=file` records the frame rate.
+
+Verified: desktop/kosi Go tests on Linux. On the laptop, before the rings
+shared shapes: the window fits, and 41% of the graphics chip at 7 to 12
+frames a second with the processor at 100% from other work (Kosi: 20% at 2
+to 5). Not verified: the shared shapes and the front window check on Windows,
+the speed on a quiet laptop, and a real model.
+
+## 2026-12-23 · Nexus's window gets its outside mind
+
+Asks that Kosika's rules have no sign for now go from Nexus's window to
+Pydantic AI, in its own process and Python (`kosika/nexus_mind.py`,
+`kosika/nexus_worker.py`, `desktop/kosi/nexus_mind.go`). It can talk and check
+Kosika programs, nothing else; when it is missing or fails, Studio answers and
+a step says why. Kosi's own asks are unchanged.
+
+Verified on Linux: 11 new tests in tests/test_nexus_mind.py with a stand-in
+worker, 2 in benchmarks/nexus with real Pydantic AI 2.84.0 and Kosika's MCP
+server, one new Go test, and the live window against a stand-in model server.
+Not verified: a real model, Windows, how long a turn takes on a laptop.
+
+## 2026-12-23 · Nexus in Kosi's window
+
+Nexus is now a second face of the native window (`desktop/kosi/nexus*.go`):
+an engine of 15 rings, one for each of Studio's parts, worked out by
+`kosika/app_assets/nexus_engine.kos`, with this computer's readings and a list
+of what happened. Same Studio, parts and approval gate as Kosi. Ctrl+J, a
+button, or "call Nexus" switches. Also fixed: two engine runs at once took
+each other's trace file; each now runs in its own folder.
+
+Verified on Linux: desktop/kosi Go tests, 241 Kosi-related Python tests, the
+Kosika file's 3 tests, and the live window against a real Studio (ask, ring
+click, drag, scroll, switch). It builds and vets for Windows.
+Not verified: running on Windows, a real model, speed on a laptop's GPU.
+
+## 2026-12-23 · Nexus: a first mind and a first duel
+
+Added `benchmarks/nexus`: `core.py` (Pydantic AI with Kosika's MCP server as
+its tools; saving a file waits for a yes) and `run.py` (the same two jobs done
+by Kosika and by Pydantic AI on the same scripted answers). Round 1: Kosika
+refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
+
+Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
+Not verified: a real model, Ollama, Windows. Not in CI, since it needs
+packages Kosika does not depend on.
+
+## 2026-12-23 · One Windows installer, tried on every pull request
+
+- GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
+  it in a scratch folder and uses it (`desktop/try_install.py`): the window,
+  `nexus demo`, the recap after a restart, a Witness export, installing over
+  itself, and uninstalling. It needs no model, so chat and helpers are still
+  tried by hand.
+- Kosika Software (the drawing editor) can be opened from the installed app: a
+  Start menu entry, or `Kosika Studio.exe --software`. It could not start there
+  before: `fonttools` was missing and its own folder was not searched.
+- An install that fails leaves the app you had working. An older update still
+  waiting its turn no longer replaces a newer install.
+- The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
+  first picture.
+- Coverage counts what tests reach by running Kosika as its own program.
+
 ## 2026-12-23 · Kosi's chat is a real conversation, and Kosi asks when unsure
 
 With the small talking model on a laptop (qwen3:1.7b) Kosi answered in time,
@@ -75,22 +190,6 @@ and nine lines of talk, twice, with the same small model in the cloud
 container: no repeats. On the laptop: six lines of talk, no repeats and no
 timeouts, 3 to 19 seconds a reply. That talk also showed a new question that
 starts with "why" being taken for chat; fixed, and it now asks there too.
-
-## 2026-12-23 · One Windows installer, tried on every pull request
-
-- GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
-  it in a scratch folder and uses it (`desktop/try_install.py`): the window,
-  `nexus demo`, the recap after a restart, a Witness export, installing over
-  itself, and uninstalling. It needs no model, so chat and helpers are still
-  tried by hand.
-- Kosika Software (the drawing editor) can be opened from the installed app: a
-  Start menu entry, or `Kosika Studio.exe --software`. It could not start there
-  before: `fonttools` was missing and its own folder was not searched.
-- An install that fails leaves the app you had working. An older update still
-  waiting its turn no longer replaces a newer install.
-- The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
-  first picture.
-- Coverage counts what tests reach by running Kosika as its own program.
 
 ## 2026-12-23 · Kosi's window fits the screen and its words
 

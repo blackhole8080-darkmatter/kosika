@@ -217,14 +217,26 @@ func bodyFromEngine(engine, orb, keepDir string) (*body, error) {
 // runEngine runs one workflow of a Kosika file with the Go engine and gives
 // back the record it printed, as JSON.
 func runEngine(engine, file, workflow, input string) (string, error) {
-	in, err := os.CreateTemp("", "kosi-in-*.json")
+	// each run gets its own folder: the engine writes its trace where it
+	// runs, and two runs at once (Kosi's body and Nexus's engine) would
+	// otherwise take each other's trace away
+	dir, err := runFolder()
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(in.Name())
-	_, _ = in.WriteString(input)
-	_ = in.Close()
-	cmd := exec.Command(engine, "run", file, "--workflow", workflow, "--input", in.Name(), "--max-function-calls", "1000000")
+	defer os.RemoveAll(dir)
+	in := filepath.Join(dir, "in.json")
+	if err := os.WriteFile(in, []byte(input), 0o600); err != nil {
+		return "", err
+	}
+	if engine, err = filepath.Abs(engine); err != nil {
+		return "", err
+	}
+	if file, err = filepath.Abs(file); err != nil {
+		return "", err
+	}
+	cmd := exec.Command(engine, "run", file, "--workflow", workflow, "--input", in, "--max-function-calls", "1000000")
+	cmd.Dir = dir
 	hideWindow(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -242,6 +254,18 @@ func runEngine(engine, file, workflow, input string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("Kosika printed nothing to read: %s", lastBit(out.String()))
+}
+
+// runFolder makes a new folder for one engine run: in Kosi's own data folder,
+// since a Windows laptop refused one in its Temp folder, or there if need be.
+func runFolder() (string, error) {
+	own := filepath.Join(dataDir(), "runs")
+	if err := os.MkdirAll(own, 0o755); err == nil {
+		if dir, err := os.MkdirTemp(own, "run-*"); err == nil {
+			return dir, nil
+		}
+	}
+	return os.MkdirTemp("", "kosi-run-*")
 }
 
 func parseEngineLine(engine, file, workflow string) (*body, error) {
