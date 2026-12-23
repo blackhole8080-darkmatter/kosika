@@ -6,7 +6,8 @@
 //
 // A plan is {seconds, sounds: [{kind, t, dur, hz, from, gain, pan, curve}]}. Wind, cloth and flutter are
 // filtered noise that follows a curve; steps, thuds and paper are short bursts; drone, string, bell and
-// drum are sums of ringing partials; the flute is a breathy tone that slides between its notes.
+// drum are sums of ringing partials; the flute is a breathy tone that slides between its notes. A plan with
+// lines in it is spoken by software/voice.js, and everything else makes room for the words.
 (function(root){
   const TAU=Math.PI*2;
   const noise=seed=>{let s=(seed*2654435761+12345)>>>0;return ()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/2147483648-1}};
@@ -49,6 +50,12 @@
             const x=Math.sin(p.w*m+p.j)*e,y=k==='string'||k==='drone'?Math.sin(p.w*1.0016*m+p.j*2)*e:x;l+=x*.62+y*.38;r+=x*.38+y*.62}
           put(i,l*att*end(i),r*att*end(i))}}
     });
+    // the voices: up close, with a little of the room, and the rest of the sound a step back while they speak
+    if((plan.lines||[]).length){const back=new Float32Array(N).fill(1),said=[new Float32Array(N),new Float32Array(N)],echo=new Float32Array(N);
+      for(const l of plan.lines){const v=root.KosikaVoice.speak(l,rate),i0=Math.round(l.t*rate),a=((l.pan||0)*.6+1)*Math.PI/4,gl=Math.cos(a)*2.7*l.gain,gr=Math.sin(a)*2.7*l.gain;
+        for(let i=0;i<v.length&&i0+i<N;i++){said[0][i0+i]+=v[i]*gl;said[1][i0+i]+=v[i]*gr;echo[i0+i]+=v[i]*l.gain*.10}
+        for(let i=Math.max(0,i0-rate*.25|0);i<Math.min(N,i0+v.length+rate*.4);i++){const u=Math.min((i-i0+rate*.25)/(rate*.25),(i0+v.length+rate*.4-i)/(rate*.4),1);back[i]=Math.min(back[i],1-.76*u*u*(3-2*u))}}
+      for(let c=0;c<2;c++)for(let i=0;i<N;i++){dry[c][i]=dry[c][i]*back[i]+said[c][i];wet[c][i]=wet[c][i]*back[i]+echo[i]}}
     // the room: eight delays feeding each other, darker each time round
     const D=[1557,1617,1491,1422,1277,1356,1188,1116].map(d=>Math.round(d*2.1*rate/48000)),B=D.map(d=>new Float32Array(d)),P=D.map(()=>0),lp=D.map(()=>0);
     const out=[new Float32Array(N),new Float32Array(N)];

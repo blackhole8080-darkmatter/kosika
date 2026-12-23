@@ -7,6 +7,7 @@
 //
 // A plan that is already made (a JSON file with "sound" in it) is played as it is. KOSIKA names the
 // kosika-native program when it is not on the path.
+import './voice.js';
 import './sound.js';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -27,4 +28,11 @@ if (!data.sound) {
 }
 if ((data.problems || []).length) console.warn('Kosika found problems:', data.problems.join('; '));
 writeFileSync(out, globalThis.KosikaSound.wav(globalThis.KosikaSound.render(data.sound)));
-console.log(`wrote ${out}: ${data.sound.seconds} s, ${data.sound.sounds.length} sounds`);
+console.log(`wrote ${out}: ${data.sound.seconds} s, ${data.sound.sounds.length} sounds, ${(data.sound.lines || []).length} spoken lines`);
+// the words as subtitles, beside the sound
+if ((data.sound.lines || []).length) {
+  const at = t => { const ms = Math.round(t * 1000), p = (v, n = 2) => String(v).padStart(n, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
+  const subs = out.replace(/\.wav$/i, '') + '.srt', lines = [...data.sound.lines].sort((a, b) => a.t - b.t);
+  writeFileSync(subs, lines.map((l, i) => `${i + 1}\n${at(l.t)} --> ${at(Math.min(l.t + Math.max(l.dur + .5, 1.2), lines[i + 1] ? lines[i + 1].t : Infinity))}\n${l.words}\n`).join('\n'));
+  console.log(`wrote ${subs}`);
+}

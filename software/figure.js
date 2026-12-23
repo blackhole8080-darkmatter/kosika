@@ -221,7 +221,7 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   const fh=look.facial_hair;
   if(fh==='full_beard'||fh==='short_beard'||fh==='goatee'){const g=fh==='full_beard'?.011:.005;let b=smin(ball(x,y,z,JAW),ball(ex,y,z,CORNER),.02)-g;
     b=smax(b,y-.078-.9*Math.max(0,ex-.03),.01);b=smax(b,-z-.004,.012);b=smax(b,-ell(x,y-.058,z-.092,.021,.010,.03),.006);if(fh==='goatee')b=smax(b,ex-.024,.008);if(look.long_beard){let c=1e9;for(const q of LONG)c=smin(c,ball(x*(1-.10*Math.cos(y*70)),y,z,q),.012);b=smin(b,c+.0016*Math.cos(x*420+y*60),.020);b=smax(b,-ell(x,y-.058,z-.100,.021,.010,.03),.006)}h=Math.min(h,b)}
-  if(look.moustache&&look.moustache!=='none')h=Math.min(h,ball(ex,y,z,MO));
+  if(look.moustache&&look.moustache!=='none')h=Math.min(h,look.long_beard?smin(ball(ex,y,z,OLD[0]),ball(ex,y,z,OLD[1]),.006)+.0008*Math.cos(ex*700+y*300):ball(ex,y,z,MO));
   let m=h<d?[h,5]:[d,1];
   if(look.hair==='topknot'){const t=Math.hypot(Math.hypot(x,z+.058)-.021,y-.276)-.008;if(t<m[0])m=[t,2]}
   if(look.turban){ // wound cloth: folds that cross in a V over the brow, a loose end down the back, and a gold pin
@@ -232,14 +232,17 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   if((look.jewellery||[]).includes('headband')){const b=Math.max(Math.abs(y-.185-.25*z)-.011,Math.abs(ell(x,0,z-SKULL[2],.0935,1,.1115))-.004);if(b<m[0])m=[b,2]}
   m[0]*=SIZE;return m}
 const MO=cap([.004,.070,.093],[.026,.060,.082],.006,.003);
+// an old man's moustache sweeps past the corners of the mouth and down into the beard
+const OLD=[cap([.003,.0735,.0925],[.031,.0660,.0795],.0052,.0072),cap([.031,.0660,.0795],[.041,.0380,.0700],.0072,.0055)];
 // the light on a face is an egg's, with a little of the real form left in
 function smoothNormal(n,x,y,z){x/=SIZE;y=y/SIZE-.115;z=z/SIZE-.004;if(z<-.03)return n;
   let e=[x/.0062,y/.0170,z/.0088],l=Math.hypot(...e)||1;e=e.map(v=>v/l);const k=.80*Math.min(1,(z+.03)/.03);const o=[0,1,2].map(i=>n[i]*(1-k)+e[i]*k);l=Math.hypot(...o)||1;return o.map(v=>v/l)}
 
 // ---- the drawn face. Points are [x, y] from the head joint; the viewport presses them onto the head.
-// d: {blink, smile, brow, open, gaze, lit, look, white, iris, pupil, ink, hair, skin, dark}. gaze is [across, up],
+// d: {blink, smile, brow, open, wide, gaze, lit, look, white, iris, pupil, ink, hair, skin, dark}. gaze is [across, up],
 // -1 to 1; lit says which side the light comes from (-1 or 1); dark is the skin's deepest tone.
 // Returns {strips:[{a, b, col, dz}], lines:[{pts, w}], jaw}: jaw is how far the chin drops, in metres.
+// wide is the lips in speech: -1 pursed as for oo, 1 spread as for ee.
 //
 // The four dials are read together, as a feeling. Brows down with no smile is anger: the lids flatten under
 // them, the lower lid tightens, the brow knots, and a part-open mouth bares its teeth. Brows up with a
@@ -249,7 +252,7 @@ const jawOf=(open,brow,smile)=>unit(open)*(.0085+.0035*unit(-brow)+.002*unit(smi
 function face(d){
   const strips=[],lines=[],K=SIZE,N=10,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:d.look.woman?.15:.45,small=(d.look.bulk||0)>0?.86:d.look.woman?1.12:1;
   const strip=(a,b,col,dz)=>strips.push({a:a.map(p=>at(...p)),b:b.map(p=>at(...p)),col,dz}),line=(p,w)=>lines.push({pts:p.map(q=>at(...q)),w});
-  const shut=unit(d.blink),sm=d.smile,br=d.brow,op=unit(d.open),gaze=d.gaze||[0,0];
+  const shut=unit(d.blink),sm=d.smile,br=d.brow,op=unit(d.open),wd=Math.max(-1,Math.min(1,d.wide||0)),gaze=d.gaze||[0,0];
   const anger=unit(-br)*(1-unit(sm*2)),grief=unit(-sm*1.4)*unit(br*3),shock=unit((br-.45)*2)*(1-unit(sm*1.5)),joy=unit((sm-.72)/.28);
   for(const s of [-1,1]){
     const cx=.0345*s,cy=.1175,w=.0215,h=.0165*small*(1-shut)*(1+.34*unit(br)*(1-grief))*(1-.30*unit(sm))*(1-joy*.95);
@@ -290,7 +293,7 @@ function face(d){
   strip(bridge.map(([x,y])=>[x*q,y]),fall.map(([x,y])=>[x*q,y]),d.dark,.0010);
   line([[-.0050-.0012*anger,.0815+.0010*anger],[.0010,.0795],[.0050+.0012*anger,.0822+.0010*anger]],1.4+.4*anger);
   // the mouth. Its corners, how wide it is and how it opens all follow the feeling
-  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=.0200*(1+.30*unit(sm)+.10*op+.22*snarl)*(1-.62*shock*op)*(1-.16*grief),drop=op*(.0235+.0050*anger+.0030*joy),J=jawOf(op,br,sm)/K,
+  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=.0200*(1+.30*unit(sm)+.10*op+.22*snarl)*(1-.62*shock*op)*(1-.16*grief)*(wd<0?1+.46*wd:1+.16*wd),drop=op*(.0235+.0050*anger+.0030*joy),J=jawOf(op,br,sm)/K,
     cur=u=>MOUTH+sm*.0078*u*u*(1+.2*joy)-.0040*anger*u*u+.0012*Math.cos(u*6)*(1-u*u)*(1-op),T=[],B=[];
   for(let i=0;i<=N;i++){const u=i/N*2-1,box=snarl>.3?Math.pow(1-u**4,.6):Math.pow(1-u*u,.7-.25*joy);
     T.push([u*mw,cur(u)+(snarl*.0035+(.0052*shock+.0030*anger*(1-snarl))*op)*box]);B.push([u*mw,cur(u)-(drop+snarl*.0040)*box])}

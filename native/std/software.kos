@@ -887,7 +887,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
     let set = tr.part.starts_with("set") and not names.contains(tr.part)
     if set { out = out.concat(sw_set_track_problems(scene, tr)) }
     if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
-    let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
+    let face = ["blink", "smile", "brow", "open", "talk", "say", "wide"].contains(tr.axis)
     // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
     let wrist = tr.axis == "wrist"
     // the fingers: hand from -1 (spread flat) through 0 (at rest) to 1 (a fist); index straightens the index finger
@@ -926,7 +926,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for p in scene.props {
     out = out.concat(sw_set_problems(p))
   }
-  for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
+  for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") and not p.kind.starts_with("say: ") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
   for who in sw_figures(scene) where sw_foot_lowest_of(sw_just(scene, who), who, 6) < -0.02 {

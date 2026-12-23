@@ -234,6 +234,48 @@ console.log(JSON.stringify({same:K.make(scene([]),value,plain)===plain,sound,sli
         self.assertGreater(made["cut"], 1e-4)  # and what is past a cut is not felt before it
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_voice_is_the_same_every_time_and_puts_each_sound_in_its_place(self) -> None:
+        script = r"""
+const fs=require('fs');for(const f of process.argv.slice(1))(0,eval)(fs.readFileSync(f,'utf8'));const S=globalThis.KosikaVoice,R=24000;
+const line=(hz,tract,ps)=>{let t=0;const phones=ps.map(([p,dur])=>{const o={p,t,dur,up:0};t+=dur;return o});return {words:'x',hz,tract,age:0,t:.5,dur:t,gain:.8,pan:0,phones}};
+// how strong a band is, over a stretch of time
+const band=(x,a,b,lo,hi)=>{let s=0,n=0;const i0=a*R|0,N=(b-a)*R|0;for(let f=lo;f<=hi;f+=20){let c=0,d=0;for(let i=0;i<N;i++){const w=2*Math.PI*f*i/R,h=.5-.5*Math.cos(2*Math.PI*i/N);c+=x[i0+i]*Math.cos(w)*h;d+=x[i0+i]*Math.sin(w)*h}s+=c*c+d*d;n++}return s/n/N/N};
+const ee=S.speak(line(120,1,[['IY1',.4]]),R),ah=S.speak(line(120,1,[['AA1',.4]]),R),see=S.speak(line(120,1,[['S',.2],['IY1',.3]]),R),pap=S.speak(line(120,1,[['AA1',.2],['P',.14],['AA1',.2]]),R),again=S.speak(line(120,1,[['IY1',.4]]),R);
+const pitch=x=>{let best=0,at=0;for(let L=R/320|0;L<R/80;L++){let s=0;for(let i=0;i<4000;i++)s+=x[4000+i]*x[4000+i+L];if(s>best){best=s;at=L}}return R/at};
+const plan={seconds:2,sounds:[],lines:[line(120,1,[['AA1',.4]])]},film=globalThis.KosikaSound.render(plan,R),loud=(x,a,b)=>{let s=0;for(let i=a*R|0;i<b*R;i++)s+=x[i]*x[i];return Math.sqrt(s/((b-a)*R))};
+console.log(JSON.stringify({same:ee.every((v,i)=>v===again[i]),sound:[ee,ah,see,pap].every(x=>x.every(v=>Number.isFinite(v)&&Math.abs(v)<=1)),
+  ee:band(ee,.1,.3,2000,2400)/band(ee,.1,.3,900,1300),ah:band(ah,.1,.3,2000,2400)/band(ah,.1,.3,900,1300),hiss:band(see,.05,.17,4500,6500)/band(see,.05,.17,300,1500),
+  shut:loud(pap,.225,.26)/loud(pap,.08,.16),low:pitch(ah),high:pitch(S.speak(line(210,.86,[['AA1',.4]]),R)),before:loud(film.left,.1,.45),during:loud(film.left,.6,.8)}));
+"""
+        here = Path(sp.PLAYER).parent
+        run = subprocess.run(["node", "-e", script, str(here / "voice.js"), str(here / "sound.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["same"])
+        self.assertTrue(made["sound"])
+        self.assertGreater(made["ee"], 2)  # "ee" rings near 2,200 Hz and "ah" near 1,100
+        self.assertLess(made["ah"], 0.5)
+        self.assertGreater(made["hiss"], 3)  # an s is all up high
+        self.assertLess(made["shut"], 0.1)  # the lips are shut before a p bursts
+        self.assertAlmostEqual(made["low"], 120, delta=6)
+        self.assertAlmostEqual(made["high"], 210, delta=10)
+        self.assertLess(made["before"], 0.001)  # the line waits for its time
+        self.assertGreater(made["during"], 0.05)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_the_mouth_purses_and_spreads_with_the_words(self) -> None:
+        script = r"""
+globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const wide=w=>{const F=KosikaFigure.face({blink:0,smile:0,brow:0,open:.3,wide:w,look:{},white:[1,1,1],iris:[0,0,0],pupil:[0,0,0],ink:[0,0,0],hair:[0,0,0],skin:[1,1,1],dark:[0,0,0]});
+  return Math.max(...F.lines.filter(l=>l.pts.length>10&&l.pts.every(p=>p[1]<.09)).map(l=>l.pts[l.pts.length-1][0]-l.pts[0][0]))};
+console.log(JSON.stringify([wide(-1),wide(0),wide(undefined),wide(1)]));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        oo, rest, unsaid, ee = json.loads(run.stdout)
+        self.assertLess(oo, rest * 0.7)
+        self.assertGreater(ee, rest * 1.1)
+        self.assertEqual(rest, unsaid)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_sound_plan_plays_the_same_every_time_and_on_time(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaSound,rate=16000;
