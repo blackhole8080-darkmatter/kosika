@@ -1,0 +1,93 @@
+// Pure local explanation renderer. Authors supply the claims, diagrams, examples and sources.
+export [KnowledgeSource,KnowledgeNode,KnowledgeVisual,KnowledgeTopic,KnowledgeIssue,KnowledgeEdition,knowledge_compile]
+record KnowledgeSource {label:Text url:Text}
+record KnowledgeNode {label:Text note:Text value:Number}
+record KnowledgeVisual {kind:Text title:Text caption:Text nodes:KnowledgeNode[]}
+record KnowledgeTopic {field:Text title:Text what:Text why:Text how:Text visual:KnowledgeVisual example:Text sources:KnowledgeSource[]}
+record KnowledgeIssue {mode:Text title:Text intro:Text topics:KnowledgeTopic[]}
+record KnowledgeEdition {ok:Bool mode:Text topic_count:Number errors:Text[] html:Text}
+fn kh_esc(s:Text) -> Text {return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;")}
+fn kh_text(s:Text,limit:Number) -> Bool {let n=s.trim().length() return n>0 and n<=limit}
+fn kh_url(s:Text) -> Bool {return s.starts_with("https://") and s.length()>10 and s.length()<=800 and not s.contains(" ") and not s.contains("\t") and not s.contains("\n") and not s.contains("\r") and not s.contains("\\") and not s.contains("@")}
+fn kh_topic_ok(t:KnowledgeTopic) -> Bool {
+ let v=t.visual
+ let size=v.nodes.length()
+ let styles=v.kind=="steps" or v.kind=="contrast" or v.kind=="cycle" or v.kind=="bars"
+ let bad_nodes=for n in v.nodes where not kh_text(n.label,42) or not kh_text(n.note,95) or (v.kind=="bars" and (n.value<=0 or n.value>100)) {n}
+ let bad_sources=for item in t.sources where not kh_text(item.label,90) or not kh_url(item.url) {item}
+ return kh_text(t.field,48) and kh_text(t.title,85) and kh_text(t.what,460) and kh_text(t.why,460) and kh_text(t.how,560) and kh_text(t.example,520) and kh_text(v.title,85) and kh_text(v.caption,250) and styles and size>=2 and size<=4 and bad_nodes.length()==0 and t.sources.length()>0 and t.sources.length()<=3 and bad_sources.length()==0
+}
+fn kh_bar(n:KnowledgeNode) -> Text {
+ let label=kh_esc(n.label)
+ let note=kh_esc(n.note)
+ let val=n.value
+ return f"<li><b>{label}</b><svg viewBox='0 0 100 10' preserveAspectRatio='none' aria-hidden='true'><rect width='100' height='10' rx='2'/><rect width='{val}' height='10' rx='2'/></svg><span>{note}</span></li>"
+}
+fn kh_visual(v:KnowledgeVisual) -> Text {
+ let name=kh_esc(v.title)
+ let desc=kh_esc(v.caption)
+ let cells=for n in v.nodes {
+  let label=kh_esc(n.label)
+  let note=kh_esc(n.note)
+  if v.kind=="bars" {kh_bar(n)} else {f"<li><b>{label}</b><span>{note}</span></li>"}
+ }
+ let body=cells.join("")
+ return f"<figure class='visual' data-role='visual'><h3>{name}</h3><ol class='{v.kind}' data-count='{v.nodes.length()}'>{body}</ol><figcaption>{desc}</figcaption></figure>"
+}
+fn kh_block(role:Text,cls:Text,label:Text,value:Text) -> Text {
+ let text=kh_esc(value)
+ return f"<section class='block {cls}' data-role='{role}'><h3>{label}</h3><p>{text}</p></section>"
+}
+fn kh_n(i:Number) -> Text {return f"0{i+1}"}
+fn kh_chapter(t:KnowledgeTopic,i:Number) -> Text {
+ let index=kh_n(i)
+ let field=kh_esc(t.field)
+ let title=kh_esc(t.title)
+ let what=kh_block("what","","What it is",t.what)
+ let why=kh_block("why","","Why it matters",t.why)
+ let how=kh_block("how","how","How it works",t.how)
+ let art=kh_visual(t.visual)
+ let example=kh_block("example","example","One example",t.example)
+ let links=for s in t.sources {f"<li><a href='{kh_esc(s.url)}' target='_blank' rel='noopener noreferrer'>{kh_esc(s.label)}</a></li>"}
+ let sources=links.join("")
+ return f"<article class='topic' id='topic-{i+1}' aria-labelledby='title-{i+1}'><header class='topic-head'><b class='num' aria-hidden='true'>{index}</b><div><p class='label'>{field}</p><h2 id='title-{i+1}'>{title}</h2></div></header><div class='body'><div class='essentials'>{what}{why}</div>{how}{art}{example}<aside class='sources' aria-label='Read the sources'><b>Read the source</b><ul>{sources}</ul></aside></div></article>"
+}
+fn kh_css() -> Text {return "/*KOSIKA_FONT*/\n:root{color-scheme:light;--ground:#eee9de;--paper:#fdfbf5;--ink:#252520;--soft:#5f5c50;--rule:#d9d2be;--gold:#f2cf78;--gold-ink:#694814;--sage:#e3e9dc;--sage-ink:#2c513d;--dark:#202620;--accent:#a95130;font-family:Figtree,system-ui,sans-serif;font-weight:420;line-height:1.56;color:var(--ink);background:var(--ground);}\n*{box-sizing:border-box;}html{scroll-behavior:auto;}body{margin:0;}main{max-width:1036px;margin:auto;padding:clamp(12px,4vw,34px);}p,h1,h2,h3,figure,ol,ul{margin:0;}p+a{margin-top:8px;}p{line-height:1.58;}a{color:inherit;text-underline-offset:.19em;}a:focus-visible{outline:3px solid var(--accent);outline-offset:4px;}a,li,p,h1,h2,h3{overflow-wrap:anywhere;}\n.mast{border-radius:22px;background:var(--dark);padding:clamp(20px,5vw,51px);color:var(--paper);position:relative;isolation:isolate;overflow:hidden;}.mast:after{content:'';position:absolute;z-index:-1;right:-45px;top:-95px;width:280px;height:280px;border:1px solid #c3a75c65;border-radius:50%;box-shadow:0 0 0 28px #dbba6320,0 0 0 58px #dbba6316,0 0 0 92px #dbba630c;}.wordmark{display:flex;align-items:center;gap:8px;letter-spacing:.19em;color:#ffe29b;font-size:12px;font-weight:780;}.wordmark svg{width:26px;height:26px;flex:none;}.edition{margin:24px 0 2px;color:#f0d89e;font-size:13px;font-weight:700;}.mast h1{text-wrap:balance;font-size:clamp(35px,7vw,75px);line-height:1.02;letter-spacing:-.055em;max-width:18ch;}.intro{max-width:61ch;margin-top:14px;color:#efebdd;font-size:clamp(14px,2.4vw,18px);}\n.index{margin:18px 0 24px;padding:18px 21px;background:var(--paper);border:1px solid var(--rule);border-radius:14px;}.index h2{color:var(--gold-ink);font-size:13px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:7px;}.index ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:4px 20px;padding:0;list-style:none;}.index a{display:grid;grid-template-columns:auto 1fr;min-height:44px;align-content:center;gap:8px;line-height:1.3;font-weight:700;font-size:14px;text-decoration:none;}.index a:hover strong{text-decoration:underline;}.index span{color:var(--gold-ink);font-variant-numeric:tabular-nums;}.index strong{font-weight:700;}\n.topic{border:1px solid var(--rule);border-radius:20px;overflow:hidden;background:var(--paper);scroll-margin-top:12px;margin:20px 0;}.topic-head{display:flex;gap:13px;align-items:flex-start;background:#f2eddf;border-bottom:1px solid var(--rule);padding:clamp(17px,4vw,36px);}.num{flex:none;border-radius:8px;padding:6px 9px;color:var(--gold-ink);background:#f7e8bc;font-weight:800;font-variant-numeric:tabular-nums;}.label{color:var(--sage-ink);font:700 13px/1.4 Figtree,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;}.topic h2{text-wrap:balance;line-height:1.07;font-size:clamp(28px,4.4vw,48px);letter-spacing:-.042em;}.body{padding:clamp(16px,4vw,37px);display:grid;gap:19px;}.essentials{display:grid;grid-template-columns:1fr 1fr;gap:18px;}.block{display:grid;gap:5px;align-content:start;}.block h3,.visual h3{font-size:16px;line-height:1.3;letter-spacing:-.01em;}.block p{max-width:67ch;}.how{border-top:1px solid var(--rule);padding-top:14px;}.visual{min-width:0;border:1px solid var(--rule);border-radius:12px;background:#f2f0e5;padding:clamp(12px,3vw,22px);}.visual h3{margin-bottom:10px;}.visual ol{display:grid;grid-template-columns:repeat(var(--columns,3),minmax(0,1fr));gap:16px;list-style:none;padding:0;}.visual li{position:relative;border:1px solid #cbc8b5;border-radius:8px;background:var(--paper);padding:10px 12px;min-width:0;}.visual li b{font-size:14px;display:block;line-height:1.25;}.visual li span{font-size:13px;line-height:1.35;display:block;color:var(--soft);margin-top:4px;}.steps li:not(:last-child):after,.cycle li:not(:last-child):after{content:'→';position:absolute;right:-14px;top:13px;color:var(--gold-ink);font-weight:800;}.cycle li:last-child:after{content:'↺';display:block;margin-top:3px;color:var(--gold-ink);font-size:20px;line-height:1.1;}.visual [data-count=\"2\"]{--columns:2;}.visual [data-count=\"4\"]{--columns:4;}.visual .bars{grid-template-columns:1fr;gap:5px;}.bars li{padding:6px 8px;display:grid;grid-template-columns:7em minmax(0,1fr) 3em;align-items:center;gap:8px;}.bars li span{margin:0;text-align:right;font-weight:750;color:var(--gold-ink);}.bars svg{width:100%;height:12px;display:block;}.bars rect:first-child{fill:#e8e3d4;}.bars rect+rect{fill:#8c602b;}.visual figcaption{color:var(--soft);font-size:13px;line-height:1.5;margin-top:9px;}.example{background:var(--sage);border-left:3px solid var(--sage-ink);padding:11px 13px;border-radius:0 8px 8px 0;}.sources{border-top:1px solid var(--rule);padding-top:10px;font-size:13px;color:var(--sage-ink);}.sources ul{display:flex;flex-wrap:wrap;gap:5px 16px;list-style:none;padding:0;margin-top:3px;}.sources a{display:inline-block;padding:4px 0;font-weight:650;}.page-foot{color:var(--soft);font-size:13px;text-align:center;margin:18px 0 4px;}.episode main{max-width:740px;}.episode .essentials{grid-template-columns:1fr;}.doc .mast h1{text-wrap:balance;font-size:clamp(34px,5vw,60px);}\n@media(max-width:530px){.essentials{grid-template-columns:1fr;gap:12px;}.visual .steps,.visual .cycle,.visual .contrast{grid-template-columns:1fr;gap:6px;}.steps li:not(:last-child):after,.cycle li:not(:last-child):after{content:'↓';right:8px;top:auto;bottom:-13px;z-index:1;font-size:13px;}.bars li{grid-template-columns:5.2em minmax(0,1fr) 2.4em;gap:5px;}.sources a{padding:8px 0;}.mast:after{opacity:.52;}}\n@page{size:A4;margin:14mm;}@media print{:root,body{background:#fff;}main{padding:0;max-width:none!important;}.mast{background:white;color:#171713;border:1px solid #bbb;border-radius:0;padding:13px 16px;}.mast:after,.index,.page-foot{display:none;}.wordmark,.edition,.intro{color:#343421;}.edition{margin-top:7px;}.mast h1{font-size:37px;}.intro{font-size:14px;margin-top:6px;}.topic{margin:12px 0;break-inside:avoid;border-radius:0;}.topic+.topic{break-before:page;}.topic-head{padding:12px 16px;}.topic h2{font-size:29px;}.body{gap:10px;padding:13px 16px;}.body p{font-size:14px;}.how{padding-top:6px;}.visual{break-inside:avoid;padding:10px;}.visual ol{gap:8px;}.steps li:after,.cycle li:after{display:none;}.example{padding:6px 10px;}.sources{padding-top:4px;}.sources a{padding:2px 0;}.topic *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}\n"}
+fn knowledge_compile(a:KnowledgeIssue) -> KnowledgeEdition {
+ let n=a.topics.length()
+ if not (a.mode=="digest" or a.mode=="episode" or a.mode=="doc") {return {ok:false,mode:a.mode,topic_count:n,errors:["Choose digest, episode or doc."],html:""}}
+ if (a.mode=="digest" and n!=5) or (a.mode=="episode" and n!=1) or (a.mode=="doc" and (n<1 or n>5)) {return {ok:false,mode:a.mode,topic_count:n,errors:["A digest needs five topics, an episode needs one, and a document needs one to five."],html:""}}
+ if not kh_text(a.title,85) or not kh_text(a.intro,350) {return {ok:false,mode:a.mode,topic_count:n,errors:["Add an issue title (85 characters max) and an introduction (350 max)."],html:""}}
+ let bad=for i in 0 until n where not kh_topic_ok(a.topics[i]) {f"Topic {i+1}: add each of the five sections, two to four visual entries and one to three HTTPS sources. Check field lengths."}
+ if bad.length()>0 {return {ok:false,mode:a.mode,topic_count:n,errors:bad,html:""}}
+ let menu=for i in 0 until n {
+  let t=kh_esc(a.topics[i].title)
+  f"<li><a href='#topic-{i+1}'><span aria-hidden='true'>{kh_n(i)}</span><strong>{t}</strong></a></li>"
+ }
+ let nav=if n>1 {"<nav class='index' aria-label='In this edition'><h2>In this edition</h2><ol>"+menu.join("")+"</ol></nav>"} else {""}
+ let chapters=for i in 0 until n {kh_chapter(a.topics[i],i)}
+ let body=chapters.join("")
+ let start="<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'\">"
+ let css=kh_css()
+ let title=kh_esc(a.title)
+ let intro=kh_esc(a.intro)
+ let deck=if a.mode=="digest" {"Daily knowledge / 5 topics"} else {if a.mode=="episode" {"Kosi Explains / episode notes"} else {"Knowledge document"}}
+ let mark="<svg aria-hidden='true' viewBox='0 0 24 24' stroke='currentColor' fill='none'><path d='m12 2 9 10-9 10L3 12l9-10Z'/><circle cx='12' cy='12' r='4'/></svg>"
+ let out=f"{start}<title>{title} | Kosika</title><style>{css}</style></head><body class='{a.mode}'><main><header class='mast'><div class='wordmark'>{mark} KOSIKA / KNOWLEDGE</div><p class='edition'>{deck}</p><h1>{title}</h1><p class='intro'>{intro}</p></header>{nav}{body}<footer class='page-foot'>Built with the Kosika explanation template · Content and sources supplied by the author</footer></main></body></html>"
+ return {ok:true,mode:a.mode,topic_count:n,errors:[],html:out}
+}
+fn kh_fixture() -> KnowledgeTopic {
+ return {field:"Fixture",title:"Test <topic>",what:"Definition",why:"Significance",how:"Mechanism",visual:{kind:"contrast",title:"One visual",caption:"An annotated comparison",nodes:[{label:"A",note:"Left",value:0},{label:"B",note:"Right",value:0}]},example:"Worked example",sources:[{label:"An illustrative link",url:"https://example.invalid/"}]}
+}
+test "episode, digest and document use one common chapter and the same five sections" {
+ t=kh_fixture()
+ e=knowledge_compile({mode:"episode",title:"Test",intro:"Intro",topics:[t]})
+ d=knowledge_compile({mode:"digest",title:"Test",intro:"Intro",topics:[t,t,t,t,t]})
+ n=knowledge_compile({mode:"doc",title:"Test",intro:"Intro",topics:[t,t]})
+ expect e.ok and d.ok and n.ok and d.topic_count==5 and n.topic_count==2 and e.html.contains("data-role='what'") and e.html.contains("data-role='visual'") and e.html.contains("data-role='example'") and e.html.contains("Test &lt;topic&gt;") and d.html.contains("id='topic-5'")
+}
+test "reject missing topics, invalid source schemes and blank sections" {
+ t=kh_fixture()
+ e=knowledge_compile({mode:"digest",title:"Test",intro:"Intro",topics:[t]})
+ expect not e.ok and e.html=="" and not kh_url("http://example.invalid/") and not kh_url("https://example.invalid/a\tb") and kh_url("https://example.invalid/topic") and not kh_text("  ",10)
+}

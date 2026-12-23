@@ -1,0 +1,224 @@
+// Flat 2D model sheets. Geometry is authored in a shared 2D landmark grid.
+// Placement, line weights, eye construction and cel-role rendering are reused.
+export [cel_sheet, cel_bust_at, cel_recognition_adam]
+record CelAsk {character:Text guides:Bool}
+record CelSheet {character:Text title:Text width:Number height:Number guides:Bool svg:Text}
+record CelInk {line:Text skin:Text shadow:Text hair:Text hairLight:Text cloth:Text clothDark:Text shirt:Text accent:Text iris:Text}
+record CelPaths {neck:Text skull:Text shade:Text ear:Text hair:Text sweep:Text locks:Text brows:Text nose:Text mouth:Text garment:Text lapel:Text shirt:Text tie:Text}
+fn cel_ink(v:Bool) -> CelInk {
+ if v {return {line:"#26222a",skin:"#e5bfa4",shadow:"#ba8b78",hair:"#312831",hairLight:"#5a4550",cloth:"#66505b",clothDark:"#463440",shirt:"#55434d",accent:"#55434d",iris:"#665a51"}}
+ return {line:"#24242c",skin:"#ede0cc",shadow:"#c3ac9c",hair:"#2a2a36",hairLight:"#4c4a5d",cloth:"#525365",clothDark:"#373747",shirt:"#f0e8d9",accent:"#6b4c58",iris:"#535867"}
+}
+fn cel_front(v:Bool) -> CelPaths {
+ let neck="M-33 187Q-30 219 -43 241L-55 251L0 279L53 249L40 240Q29 218 31 188Z"
+ let body="M-117 301Q-111 270 -76 252L-42 237L-21 245L0 258L24 244L42 237L77 253Q109 268 117 301Z"
+ let lapel="M-45 240L-64 253L-48 281L-57 291L-51 301L-83 301L-102 282Q-84 261 -65 253Z M42 240L61 252L47 279L57 291L48 301L84 301L103 283Q86 261 64 253Z"
+ if v {return {neck:neck,skull:"M-65 97Q-76 66 -53 40Q-29 20 1 20Q35 20 54 43Q72 64 65 97L64 112Q73 105 76 116Q78 139 63 150L59 171Q55 187 43 198L16 216Q7 222 0 222Q-9 221 -17 217L-42 199Q-54 188 -59 171L-64 150Q-78 143 -76 118Q-74 107 -64 112Z",shade:"M-62 76L-55 91L-58 137L-50 169L-37 188L-22 203L0 222Q-11 221 -17 217L-43 199Q-55 188 -59 171L-64 150L-69 145L-73 131L-68 122L-63 128Z M55 151L62 145L57 172L47 185L48 174Z M-3 142L1 154L-5 162L4 165L-3 168L-10 163Z M-14 194L12 194L8 197L-8 198Z",ear:"M-71 120q-4 10 1 20m3 -15 2 10M70 120q4 10 -2 20m-3 -15 -2 10",hair:"M-65 134Q-73 103 -73 83Q-78 52 -57 28L-64 31Q-50 5 -24 7Q-9 -6 6 3Q36 -4 59 19Q76 35 76 63Q77 97 66 124L62 137L62 91Q58 71 49 57Q39 43 32 44Q15 47 6 55Q-24 63 -46 74L-52 82Q-64 99 -65 134Z",sweep:"M-69 68Q-63 39 -34 24Q-16 13 16 9Q-11 23 -27 38Q-46 51 -51 65Z M28 22Q48 11 65 39L72 62Q63 47 54 41Q43 34 28 36Z",locks:"M-65 74Q-53 49 -31 42Q-5 30 12 16m-65 50q23 -8 48 -24m40 -16q20 4 31 24",brows:"M-50 114Q-38 106 -27 108L-15 113L-17 117Q-31 111 -49 117Z M15 113L27 108Q39 106 50 114L49 117Q32 111 17 117Z",nose:"M-1 139L-3 156m-9 7q5 4 11 4m5 -1 6 -3",mouth:"M-13 184Q-6 184 0 184Q8 184 17 181m-21 10q6 1 12 -1",garment:body,lapel:lapel,shirt:"M-44 240L0 259L43 240L22 277L0 266L-21 278Z",tie:""}}
+ return {neck:neck,skull:"M-67 95Q-70 62 -54 41Q-30 17 0 18Q30 18 52 41Q69 63 68 94L65 112Q75 106 77 118Q78 140 65 149L60 170Q56 187 44 198L16 216Q6 222 0 222Q-9 222 -18 216L-44 199Q-57 186 -61 170L-66 150Q-77 144 -77 120Q-76 108 -67 112Z",shade:"M-64 77L-54 90L-57 135L-48 167L-37 185L-17 202L0 222L-17 216L-44 199Q-57 186 -61 170L-66 150Q-77 143 -77 127L-69 119L-66 128Z M54 150L64 145L60 169L50 184L48 175Z M-3 142L0 152L-5 161L7 164L2 168L-7 167L-12 162Z M-10 194L11 194L8 198L-7 198Z",ear:"M-71 119q-4 10 2 22m3 -15 2 10M71 119q4 10 -2 22m-3 -15 -2 10",hair:"M-67 136Q-76 108 -79 84Q-87 63 -77 40L-81 44Q-73 17 -39 10L-49 11Q-28 -2 -3 4Q13 -5 37 2L34 -2Q65 5 75 29Q86 42 81 68L77 62Q78 91 67 121L63 133L64 99Q63 75 50 62L47 71Q37 53 24 50Q10 58 -8 66L-6 59Q-26 70 -46 76L-46 70Q-61 81 -64 101Z",sweep:"M-75 63Q-71 35 -40 23Q-17 13 10 12Q-14 21 -25 32Q-46 45 -54 57L-68 64Z M25 17Q48 7 71 36L77 54Q65 42 56 39Q42 31 29 33Z M-44 67Q-28 54 -7 47L-16 54Z",locks:"M-75 60Q-59 39 -34 32Q-6 23 10 13m-62 45q19 -17 40 -19m42 -20q22 -5 42 24",brows:"M-49 113Q-32 104 -15 112L-17 116Q-31 111 -48 116Z M15 112Q32 104 49 113L48 116Q30 111 17 116Z",nose:"M0 138Q-1 150 -3 156m-6 7q4 4 9 4m5 -1 4 -2",mouth:"M-13 184Q-7 182 0 184Q7 184 13 183m-20 9q6 2 13 0",garment:body,lapel:lapel,shirt:"M-44 240L0 258L43 240L25 278L10 269L16 301H-17L-10 268L-25 280Z",tie:"M-8 269L0 258L10 269L6 277L13 301H-11L-5 277Z"}
+}
+fn cel_side(v:Bool) -> CelPaths {
+ let neck="M-56 145Q-43 172 -42 192Q-39 225 -54 242L-62 251L-11 267L39 252L29 241Q20 235 21 220Q22 205 37 191L35 173Z"
+ let body="M-116 301Q-108 271 -75 253L-52 240L-22 251L18 247L32 241Q76 251 109 301Z"
+ let lapel="M-56 242L-74 251L-50 263L-52 277L-39 301H-16L-32 276L-26 266Z M31 241L51 251L50 271L61 286L52 301H39L42 276Z"
+ let shirt="M-49 242L9 258L31 242L43 258L26 278L20 274L23 301H6L7 275L-5 284Z"
+ let earA="M-34 131Q-37 117 -43 121Q-49 123 -48 134Q-46 144 -40 151Q-33 160 -28 153Q-25 150 -25 146 M-44 132Q-45 125 -41 126Q-37 127 -37 132L-40 135Q-36 137 -35 140Q-37 142 -34 146"
+ let earV="M-34 130Q-37 119 -42 121Q-48 124 -47 134Q-45 144 -39 151Q-33 159 -28 153Q-25 151 -25 146 M-43 132Q-44 125 -41 126Q-37 127 -37 131L-40 135Q-35 137 -34 140Q-37 143 -34 146"
+ if v {return {neck:neck,skull:"M-76 137Q-86 119 -85 88Q-85 57 -62 38Q-42 19 -13 19Q24 17 48 40Q65 59 65 87L63 101Q61 111 59 118Q57 129 64 137L78 151Q85 158 78 162Q74 165 65 166L64 174Q63 177 66 180Q68 182 64 184L62 187Q61 189 63 191Q64 194 61 197L59 202Q61 208 55 214Q46 221 34 222Q28 222 23 220Q0 209 -15 191Q-26 179 -31 157Q-46 158 -56 147L-66 145Z",shade:"M-67 78L-50 84L-40 111Q-51 117 -50 131Q-47 142 -40 151L-29 155L-18 165L-20 172Q-17 184 -3 199Q10 213 27 222Q12 216 0 207L-15 191Q-26 179 -31 157Q-46 158 -56 147L-66 145L-76 137Z M60 131Q68 145 79 156L65 166L58 163L65 157Z M56 193L64 192L60 199L55 199Z",ear:earV,hair:"M-66 149Q-84 137 -89 114Q-96 100 -93 72Q-90 47 -73 28Q-58 11 -30 7Q-16 0 8 5Q31 3 47 14Q69 28 74 53Q82 80 64 105L61 101Q63 81 51 67Q45 60 38 58Q17 64 4 75Q-11 82 -29 89L-36 101L-33 122L-33 136L-39 128L-40 122Q-46 116 -50 125L-52 137L-56 134L-58 150Z",sweep:"M-88 78Q-83 49 -63 35Q-38 17 -7 16Q-25 25 -45 42Q-61 54 -69 72Z M11 17Q35 13 57 33L66 47Q54 39 42 35Q25 31 12 33Z",locks:"M-84 76Q-73 51 -52 39Q-34 27 -15 21m-45 43q15 -13 36 -19m38 -25q22 -2 41 14",brows:"M25 114Q38 108 51 111L53 113L52 116Q41 113 26 117Z",nose:"M62 160q4 -3 7 -1m-12 7 4 0",mouth:"M51 183Q57 184 65 181m-10 11q4 0 8 -1",garment:body,lapel:lapel,shirt:"M-48 242L9 256L29 243L43 257L25 277L2 275L-24 263Z",tie:""}}
+ return {neck:neck,skull:"M-78 136Q-88 115 -86 88Q-83 57 -63 37Q-44 18 -13 17Q26 17 48 40Q67 59 65 86L63 102Q61 111 59 118Q58 128 64 137Q69 145 79 153Q86 159 79 163Q74 166 64 166L63 175Q62 178 66 180Q68 182 65 184L62 187Q61 190 63 192Q64 194 61 197L60 201Q63 208 56 214Q48 220 36 222Q30 223 25 221Q7 214 -5 203Q-18 192 -27 179L-33 158Q-47 157 -55 147L-65 146Z",shade:"M-67 78L-51 82L-42 102L-42 114Q-50 119 -49 133Q-45 147 -33 153L-22 160L-18 167L-20 173Q-12 191 6 206Q16 214 29 222Q-2 213 -27 179L-33 158Q-48 156 -55 147L-65 146L-78 136Z M60 132Q68 145 80 158L64 166L57 163L65 157Z M55 193L64 192L60 200L53 199Z",ear:earA,hair:"M-66 150Q-81 140 -86 121Q-97 114 -98 87L-102 92Q-104 61 -86 39L-93 42Q-77 17 -51 13L-56 13Q-35 0 -10 5Q11 -2 32 5L32 2Q56 9 70 26Q83 45 79 72L76 65Q76 85 64 106L61 105Q64 87 51 73L48 81Q40 67 33 64Q21 67 4 78L5 72Q-8 82 -22 85Q-33 94 -36 104L-35 120L-34 138L-42 127L-43 122Q-49 118 -52 127L-52 139L-57 135L-61 151Z",sweep:"M-97 77Q-92 52 -70 36Q-47 19 -17 17Q-37 25 -52 42Q-69 58 -76 72Z M-2 16Q19 9 42 19Q64 29 73 50L75 60Q59 44 47 40Q22 29 4 34Z M-55 72Q-41 58 -21 52L-32 61Z",locks:"M-91 75Q-73 48 -48 38Q-31 29 -18 22m-47 42q21 -14 39 -19m30 -24q24 -5 47 11",brows:"M23 114Q37 107 50 110L53 113L52 116Q42 112 24 117Z",nose:"M62 160q4 -3 7 -1m-13 7 4 0",mouth:"M50 183Q56 184 65 182m-11 10q4 1 9 -1",garment:body,lapel:lapel,shirt:shirt,tie:"M10 274L19 268L25 275L23 282L29 301H15L16 282Z"}
+}
+fn cel_profile_eye(v:Bool,h:CelInk) -> Text {
+ let squint=if v {0.82} else {1}
+ let white=cel_path("M-13 .5Q-5 -4.7 4 -4.7L10 -3Q7 -.1 8 2.7Q0 5.8 -13 .5Z","#f8f2e5",h.line,".77")
+ let lash=cel_path("M-14 .8Q-6 -5.9 4 -5.5L10 -3.7L9 -2.7Q2 -4.7 -12 1.5Z",h.line,"none","0")
+ let fold=cel_path("M-10 -4.5Q-1 -9 6 -7.6","none",h.shadow,"1.13")
+ return f"<g class='cel-eye' transform='translate(39 128) scale(1 {squint})'>{fold}{white}<ellipse cx='4.8' cy='0' rx='2.85' ry='4.05' fill='{h.iris}'/><ellipse cx='5.25' cy='-.22' rx='1.24' ry='2.95' fill='{h.line}'/><circle cx='6' cy='-1.38' r='.72' fill='#f8f2e5'/>{lash}</g>"
+}
+fn cel_path(d:Text,fill:Text,line:Text,w:Text) -> Text {
+ if d=="" {return ""}
+ return f"<path d='{d}' fill='{fill}' stroke='{line}' stroke-width='{w}' stroke-linecap='round' stroke-linejoin='round'/>"
+}
+fn cel_eye(x:Number,side:Bool,v:Bool,h:CelInk) -> Text {
+ let d=if side {"M-11 1Q-4 -5 8 -4L6 0L7 3Q0 6 -11 1Z"} else {"M-14 0Q-8 -6 -1 -5Q6 -5 14 1Q8 5 0 5Q-8 5 -14 0Z"}
+ let lash=if side {"M-12 1Q-4 -7 8 -5L7 -3Q0 -4 -10 2Z"} else {"M-15 0Q-8 -7 -1 -6Q7 -6 15 1L12 1Q5 -4 -1 -4Q-7 -4 -13 1Z"}
+ let squeeze=if v {0.82} else {1}
+ let cx=if side {3.5} else {0}
+ let rx=if side {2.9} else {4.9}
+ let white=cel_path(d,"#f8f2e5",h.line,".76")
+ let ink=cel_path(lash,h.line,"none","0")
+ return f"<g class='cel-eye' transform='translate({x} 128) scale(1 {squeeze})'>{white}<ellipse cx='{cx}' cy='0' rx='{rx}' ry='4.65' fill='{h.iris}'/><ellipse cx='{cx+0.42}' cy='-.2' rx='{rx*0.46}' ry='3.12' fill='{h.line}'/><circle cx='{cx+1.32}' cy='-1.57' r='.84' fill='#f8f2e5'/>{ink}</g>"
+}
+fn cel_bust_at(v:Bool,side:Bool,x:Number,y:Number,scale:Number,mirror:Bool) -> Text {
+ let p=if side {cel_side(v)} else {cel_front(v)}
+ let h=cel_ink(v)
+ let neck=cel_path(p.neck,h.skin,h.line,"1.85")
+ let cast=if side {"M-42 155Q-15 168 1 178L35 192Q25 204 22 217L19 229L6 238L-20 229L-38 207Q-40 178 -42 155Z"} else {"M-32 192Q0 207 31 193L33 212L20 225L0 235L-24 222L-34 212Z"}
+ let c=cel_path(cast,h.shadow,"none","0")
+ let outfit=cel_path(p.garment,h.cloth,h.line,"2")+cel_path(p.lapel,h.clothDark,h.line,"1.13")+cel_path(p.shirt,h.shirt,h.line,"1.23")+cel_path(p.tie,h.accent,h.line,"1.13")
+ let skin=cel_path(p.skull,h.skin,h.line,"1.85")+cel_path(p.shade,h.shadow,"none","0")
+ let hair=cel_path(p.hair,h.hair,h.line,"2.05")+cel_path(p.sweep,h.hairLight,"none","0")+cel_path(p.locks,"none",h.hairLight,"1.17")
+ let detail=cel_path(p.ear,"none",h.line,"1.01")+cel_path(p.brows,h.line,"none","0")+cel_path(p.nose,"none",h.line,"1.10")+cel_path(p.mouth,"none",h.line,"1.08")
+ let eye=if side {cel_profile_eye(v,h)} else {cel_eye(-32,false,v,h)+cel_eye(32,false,v,h)}
+ let role=if side {"profile"} else {"front"}
+ let sx=if mirror {0-scale} else {scale}
+ return f"<g class='cel-{role}' transform='translate({x} {y}) scale({sx} {scale})'>{neck}{c}{outfit}{skin}{detail}{eye}{hair}</g>"
+}
+fn cel_guides(on:Bool) -> Text {
+ if not on {return ""}
+ return "<g class='cel-guides' font-size='12' font-family='sans-serif' fill='#614f42'><path d='M101 298H901M101 347H901M101 415H901' fill='none' stroke='#9b7964' stroke-width='1' stroke-dasharray='4 5'/><text x='48' y='302'>Eyes</text><text x='48' y='351'>Nose</text><text x='48' y='419'>Chin</text></g>"
+}
+fn cel_sheet(a:CelAsk) -> CelSheet {
+ let v=a.character=="vincent"
+ if not v and a.character!="adam" {return {character:"",title:"",width:960,height:560,guides:a.guides,svg:""}}
+ let title=if v {"Vincent Keller"} else {"Adam Voss"}
+ let id=if v {"02 / PROPOSED DESIGN"} else {"01 / MODEL SHEET STUDY"}
+ let front=cel_bust_at(v,false,304,138,1.25,false)
+ let profile=cel_bust_at(v,true,690,138,1.25,false)
+ let guides=cel_guides(a.guides)
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='560' viewBox='0 0 960 560' role='img' aria-label='{title}, flat 2D front and profile'><rect width='960' height='560' fill='#f5eee2'/><path d='M48 103H912M48 522H912M482 126V500' fill='none' stroke='#d5c7b2'/><text x='48' y='42' fill='#775743' font-family='sans-serif' font-size='12' font-weight='700' letter-spacing='2.4'>PSYCHO SOCIETY / {id}</text><text x='48' y='85' fill='#26232a' font-family='serif' font-size='40'>{title}</text><text x='912' y='83' fill='#5f5044' text-anchor='end' font-family='sans-serif' font-size='13' letter-spacing='1.9'>FLAT CEL / TURNAROUND</text>{front}{profile}{guides}<g fill='#655449' font-family='sans-serif' font-size='14' font-weight='700' letter-spacing='2'><text x='304' y='545' text-anchor='middle'>FRONT</text><text x='690' y='545' text-anchor='middle'>PROFILE</text></g></svg>"
+ return {character:a.character,title:title,width:960,height:560,guides:a.guides,svg:svg}
+}
+workflow psycho_cel_faces(a:CelAsk) -> CelSheet {output=cel_sheet(a)}
+test "one layout keeps two distinct identities and rejects unknown ones" {
+ a=cel_sheet({character:"adam",guides:false})
+ v=cel_sheet({character:"vincent",guides:false})
+ expect a.svg!=v.svg and a.width==v.width and a.height==v.height and a.svg.contains("cel-front") and v.svg.contains("cel-profile") and cel_sheet({character:"other",guides:false}).svg==""
+}
+test "flat cel uses solid colour, with guides optional" {
+ a=cel_sheet({character:"adam",guides:true})
+ b=cel_sheet({character:"adam",guides:false})
+ expect a.svg.contains("cel-guides") and not b.svg.contains("cel-guides") and not a.svg.contains("Gradient") and not a.svg.contains("<filter") and not a.svg.contains("<image")
+}
+
+// Additional authored view groups for the fixed-camera flat 2D turnaround.
+// 0/90 use the sheet geometry; the opposite half uses reflected groups.
+record CelTurnAsk {character:Text}
+record CelTurnPose {angle:Number hold:Number label:Text svg:Text}
+record CelTurn {character:Text title:Text width:Number height:Number frames:CelTurnPose[]}
+fn cel_turn_three(v:Bool) -> CelPaths {
+ let skull="M-68 99Q-79 59 -53 34Q-33 15 1 18Q41 17 59 46Q72 62 72 91L69 117Q69 133 70 145L75 152Q79 158 74 161L69 165Q69 176 66 180Q68 182 66 185L64 190Q71 201 62 208Q54 214 41 220Q34 224 25 222L1 214Q-22 208 -38 189Q-54 173 -57 152Q-71 149 -76 136Q-80 119 -72 114Q-69 112 -64 116Z"
+ let n="M-45 178Q-33 211 -41 239L-56 252L-11 275L49 247L32 240Q23 225 34 208Z"
+ let cast="M-69 128L-62 124L-58 132L-53 112L-43 113L-46 146L-38 165L-25 188L-1 205L25 222Q-13 215 -38 189Q-54 173 -57 152Q-74 147 -76 134Z M58 138L65 144L75 156L69 165L57 167L49 162L60 157Z M40 195L64 193L60 198L48 200Z"
+ let ear="M-72 123q-3 10 6 18m-2 -14q4 -3 8 2l-4 4 5 2"
+ let body="M-119 301Q-109 269 -76 252L-42 238L-17 250L16 247L33 239L65 251Q101 269 116 301Z"
+ let lap="M-47 241L-68 253L-51 276L-61 289L-46 301H-25L-41 278L-35 264Z M34 240L52 250L58 273L67 282L55 301H41L44 280Z"
+ let lapVin="M-47 241L-68 253L-50 276L-61 289L-51 301H-29L-40 278L-34 263Z M34 240L53 250L53 269L66 282L57 301H41L44 279Z"
+ let shirt="M-41 241L2 256L32 240L43 259L28 276L17 266L21 301H-12L-10 266L-27 279Z"
+ let shirtVin="M-41 241L2 256L32 240L42 260L28 276L4 264L-22 279Z"
+ let brow="M-21 113Q-5 105 14 110L21 114L18 117Q-1 112 -20 118Z M38 114Q49 108 61 111L63 114L61 117Q51 113 39 118Z"
+ let nose="M39 138Q41 149 37 156m-5 6q8 6 18 5m5 -1 7 -2"
+ let mouth="M32 182Q44 183 51 184Q58 185 66 182m-22 10q6 1 14 -1"
+ let skullVin="M-68 99Q-79 59 -53 34Q-33 15 1 18Q41 17 59 46Q72 62 72 91L69 117Q69 131 70 143L74 151Q79 158 74 162L68 165Q68 173 65 178Q68 180 66 183L63 190Q69 201 60 208Q52 215 39 221Q31 225 24 222L1 214Q-22 208 -38 189Q-54 173 -57 152Q-71 149 -76 136Q-80 119 -72 114Q-69 112 -64 116Z"
+ let castVin="M-69 128L-62 124L-58 132L-53 112L-42 113L-46 146L-38 165L-25 188L-1 205L24 222Q-13 215 -38 189Q-54 173 -57 152Q-74 147 -76 134Z M58 139L65 144L75 156L68 165L57 167L50 162L60 157Z M40 195L62 192L57 197L46 199Z"
+ let browVin="M-21 111Q-4 105 13 109L20 112L17 115Q-2 111 -20 115Z M38 113Q49 108 61 110L63 113L61 115Q52 111 38 116Z"
+ let mouthVin="M32 182Q46 185 54 182Q60 182 66 181m-21 10q8 1 14 -2"
+ if v {return {neck:n,skull:skullVin,shade:castVin,ear:ear,hair:"M-67 139Q-77 118 -78 96Q-88 73 -77 48Q-71 26 -50 20L-57 23Q-49 7 -24 6Q-9 -5 10 3Q48 0 65 20Q80 37 80 64Q80 91 72 112L68 122Q68 94 59 79Q50 59 41 55Q32 56 20 65Q-3 73 -27 80Q-46 86 -56 105L-59 131Q-65 114 -72 119Z",sweep:"M-74 76Q-69 44 -48 31Q-23 15 12 12Q-6 24 -24 36Q-53 53 -58 71Z M27 19Q49 13 67 38L73 56Q61 42 52 41Q44 34 29 35Z",locks:"M-71 74Q-56 46 -30 37Q-8 27 8 17m-62 50q17 -14 41 -22m52 -23q20 4 29 22",brows:browVin,nose:nose,mouth:mouthVin,garment:body,lapel:lapVin,shirt:shirtVin,tie:""}}
+ return {neck:n,skull:skull,shade:cast,ear:ear,hair:"M-66 140Q-77 121 -81 97Q-92 72 -81 45L-87 45Q-74 19 -46 13L-54 11Q-28 -2 -4 4Q18 -3 41 4L37 0Q63 6 75 28Q85 46 81 69L77 65Q79 87 70 111L67 122L67 93Q63 73 54 64L51 73Q41 58 31 57Q17 65 0 73L2 66Q-19 77 -37 81L-36 76Q-56 90 -58 109L-59 133Q-67 116 -72 120Z",sweep:"M-79 74Q-76 46 -51 31Q-29 16 4 12Q-12 24 -26 33Q-47 46 -59 69Z M20 17Q44 8 67 33Q75 46 78 57Q68 44 55 40Q40 30 24 35Z M-40 72Q-25 59 -2 51L-14 60Z",locks:"M-75 72Q-64 46 -36 35Q-10 25 3 15m-58 51q20 -15 41 -20m46 -25q24 -3 39 20",brows:brow,nose:nose,mouth:mouth,garment:body,lapel:lap,shirt:shirt,tie:"M-5 267L4 256L17 265L14 274L19 301H0L2 274Z"}
+}
+// The front arc has denser drawings. Landmarks stay registered at y=128/166/222.
+fn cel_turn_between(v:Bool,high:Bool) -> CelPaths {
+ let from=cel_turn_three(v)
+ let n=if high {"M-51 154Q-34 196 -44 236L-56 249L-14 266L41 251L28 240Q19 228 28 205L28 181Z"} else {"M-36 183Q-30 215 -42 241L-55 251L0 274L51 248L37 240Q28 223 36 201Z"}
+ let skull=if high {"M-76 104Q-86 61 -56 34Q-37 18 -10 18Q26 17 48 37Q65 54 66 82L64 101Q62 113 60 120Q59 130 66 139Q71 147 79 153Q85 159 79 162Q73 165 65 166L63 174Q62 178 66 180Q68 182 65 184L62 188Q62 191 64 193L61 197L60 203Q61 210 53 215L38 221Q31 224 24 221Q3 214 -15 197Q-29 185 -35 164L-40 154Q-51 157 -59 145L-65 144Q-72 127 -76 104Z"} else {"M-67 99Q-78 59 -54 35Q-33 16 0 18Q36 18 58 41Q72 58 71 90L65 117Q66 133 64 145L62 163Q60 177 54 185Q48 194 33 205L12 220Q6 224 -4 222Q-19 218 -35 205Q-55 190 -61 173L-66 150Q-77 143 -77 126Q-76 110 -66 113Z"}
+ let shade=if high {"M-64 86L-53 86L-46 109Q-58 115 -56 132Q-54 145 -42 152L-36 155Q-25 159 -23 167L-26 173Q-13 198 12 215L27 222Q5 216 -15 197Q-29 185 -35 164L-40 154Q-51 157 -59 145L-65 144L-74 133Z M59 133Q66 146 78 157L65 166L57 162L64 157Z M56 194L64 193L61 199L55 199Z"} else {"M-65 83L-53 96L-56 139L-48 167L-36 186L-19 204L1 222Q-18 219 -35 205Q-55 190 -61 173L-66 150Q-76 143 -77 126L-69 119L-64 129Z M20 138L24 141L26 154L37 161L28 167L17 167L12 162Z M12 194L36 193L30 198L16 199Z"}
+ let ear=if high {"M-43 124Q-49 113 -55 120Q-62 128 -54 142Q-50 152 -44 153Q-39 153 -37 148m-18 -19q0 -7 5 -6q3 2 3 5q-5 2 -5 6l6 4"} else {"M-72 122q-3 10 5 19m-2 -14q5 -5 7 2q-3 3 2 6"}
+ let a=if high {"M-69 146Q-85 138 -90 114Q-99 107 -96 83L-101 89Q-101 63 -85 40L-91 40Q-75 16 -46 12L-52 12Q-27 -3 1 4Q19 -3 42 4L38 1Q65 8 76 31Q85 49 79 73L76 67Q77 85 65 107L62 112Q63 87 52 71L49 79Q39 64 29 63Q15 74 -2 80L0 74Q-20 86 -34 88Q-43 98 -43 114L-41 135L-47 126L-47 121Q-54 115 -58 125L-57 140L-62 135L-63 149Z"} else {"M-68 137Q-78 114 -81 89Q-88 67 -77 42L-82 44Q-73 18 -43 11L-50 12Q-28 -3 -5 4Q15 -3 39 3L36 0Q63 6 76 30Q84 45 80 66L77 63Q77 83 69 106L65 124L64 99Q62 77 49 63L46 72Q37 56 25 53Q9 61 -7 68L-5 61Q-24 72 -45 78L-43 74Q-58 83 -62 104L-62 132Q-68 115 -72 121Z"}
+ let z=if high {"M-66 146Q-85 133 -89 113Q-96 99 -92 72Q-88 49 -72 30Q-57 11 -28 8Q-12 0 10 5Q37 2 57 21Q74 40 76 65Q78 86 64 107L62 109Q62 89 52 72Q45 62 38 61Q16 67 1 77Q-14 86 -32 90L-40 102L-40 119L-41 134L-47 125L-48 120Q-54 115 -58 128L-56 141L-61 139L-63 148Z"} else {"M-67 134Q-76 112 -78 91Q-83 66 -72 44Q-66 30 -51 21L-57 23Q-47 8 -24 7Q-9 -5 9 3Q46 -3 64 20Q81 38 78 63Q80 87 67 116L64 131L62 99Q58 76 47 61Q39 48 31 48Q17 53 6 60Q-21 66 -44 77Q-57 87 -62 105L-63 130Z"}
+ let hair=if v {z} else {a}
+ let brow=if high {"M9 113Q23 106 41 110L45 114L43 116Q27 112 10 116Z"} else {"M-40 113Q-26 105 -11 109L-5 113L-6 117Q-21 111 -39 117Z M34 113Q46 106 58 111L60 115Q48 112 35 117Z"}
+ let nose=if high {"M59 160q4 -3 8 -1m-13 7 4 0"} else {"M21 139Q20 150 16 158m-3 4q5 5 11 5m5 -1 6 -3"}
+ let mouth=if high {"M48 182Q56 183 65 181m-11 11q5 1 9 -1"} else {"M12 184Q19 182 25 184Q32 184 40 181m-21 12q6 1 14 -1"}
+ let near=cel_side(v)
+ let front=cel_front(v)
+ return {neck:n,skull:skull,shade:shade,ear:ear,hair:hair,sweep:from.sweep,locks:from.locks,brows:brow,nose:nose,mouth:mouth,garment:from.garment,lapel:from.lapel,shirt:if high {near.shirt} else {front.shirt},tie:if high {near.tie} else {front.tie}}
+}
+fn cel_front_arc_eyes(v:Bool,view:Number,h:CelInk) -> Text {
+ if view==0.5 {return f"<g transform='translate(-23 2.56) scale(.98 .98)'>{cel_eye(0,false,v,h)}</g><g transform='translate(47 5.12) scale(.83 .96)'>{cel_eye(0,false,v,h)}</g>"}
+ if view==1.5 {return f"<g transform='translate(-7.1 0) scale(.98 1)'>{cel_profile_eye(v,h)}</g>"}
+ return f"<g transform='translate(-4 5.12) scale(.94 .96)'>{cel_eye(0,false,v,h)}</g><g transform='translate(49 11.52) scale(.68 .91)'>{cel_eye(0,false,v,h)}</g>"
+}
+fn cel_turn_back(v:Bool,three:Bool) -> CelPaths {
+ let n=if three {"M-46 154Q-39 197 -44 226L-53 243L-21 267L49 249L29 232Q25 213 34 192L51 152Z"} else {"M-45 162Q-37 197 -38 224L-50 242L0 266L48 243L39 224Q36 195 45 163Z"}
+ let collar=if three {"M-58 245L-43 229Q-25 237 -7 237Q14 236 28 229L48 241L36 254L5 268L-25 267Z"} else {"M-54 243L-40 226Q-17 238 0 239Q19 236 40 226L56 243L38 260L0 270L-38 260Z"}
+ let body=if three {"M-119 301Q-114 270 -78 253L-45 237Q-7 258 34 238L64 249Q99 262 115 301Z"} else {"M-117 301Q-111 269 -78 253L-43 236Q0 258 43 236L79 253Q111 270 117 301Z"}
+ let seams=if three {"M-65 253Q-80 273 -83 301m112 -44q21 13 33 44M-1 267L-10 301"} else {"M-68 253Q-78 275 -81 301m149 -48q10 22 13 48M0 269V301"}
+ let skull=if three {"M-75 106Q-80 61 -57 37Q-35 15 1 18Q35 18 61 41Q78 62 70 102L65 126Q64 138 68 145L73 153Q76 158 70 161L64 164Q62 169 65 174L61 178L60 190Q55 208 34 216L23 216Q4 207 -20 189Q-40 173 -47 162Q-69 146 -75 106Z"} else {"M-67 101Q-74 62 -55 41Q-31 17 0 18Q32 19 55 41Q75 63 67 101L66 112Q76 106 77 120Q78 140 64 150L57 170Q51 190 37 201Q17 216 0 218Q-17 217 -37 201Q-51 190 -57 170L-64 150Q-78 142 -77 120Q-77 107 -65 111Z"}
+ let shade=if three {"M-43 153Q-18 158 6 159L44 167L51 186Q45 200 31 211L24 216Q4 207 -20 189Q-37 175 -43 153Z"} else {"M-58 152L-39 165L-16 173L22 172L58 156Q51 192 37 201Q15 219 0 218Q-22 217 -37 201Q-53 189 -58 152Z"}
+ let ear=if three {"M36 125Q48 115 53 125Q55 136 45 145Q42 150 37 149m4 -20q7 -7 8 0l-6 5 2 4"} else {"M-65 111Q-77 107 -77 120Q-78 142 -64 150L-57 170Q-51 190 -37 201M66 112Q76 106 77 120Q78 140 64 150L57 170Q51 190 37 201M-72 120q-3 9 3 20M71 120q4 10 -2 20"}
+ let hairA=if three {"M-68 153Q-81 137 -84 110Q-92 102 -89 77L-94 82Q-95 47 -78 30L-83 33Q-65 10 -41 9L-47 9Q-26 -3 -3 4Q16 -4 40 4L38 1Q65 8 74 34Q80 49 77 72L74 66Q77 98 65 125L61 131Q59 116 52 114Q42 112 36 123Q33 131 32 147L27 161L17 182L15 173L3 187L1 178L-12 188L-12 181Q-40 176 -57 161L-54 168Z"} else {"M-64 147Q-76 121 -77 94Q-88 71 -78 44L-84 46Q-73 20 -45 13L-52 12Q-27 -3 -3 4Q20 -4 39 3L38 -1Q64 5 75 31Q87 45 81 69L77 64Q78 93 67 121L62 147L54 153L50 169L41 166L32 182L29 177L16 192L9 186L-1 197L-8 189L-18 192L-31 181L-37 183L-49 165L-51 171Z"}
+ let hairV=if three {"M-65 152Q-83 130 -85 103Q-91 79 -82 53Q-77 32 -62 21L-65 26Q-53 9 -27 9Q-11 -2 9 4Q45 0 63 22Q77 40 76 66Q78 94 67 119L61 128Q59 117 51 115Q40 117 35 130L33 148L29 164L20 178L13 176L6 184L-3 180Q-24 185 -45 169L-47 172Z"} else {"M-62 146Q-72 120 -74 96Q-80 74 -72 49Q-68 29 -51 19L-55 23Q-42 7 -24 8Q-9 -4 7 3Q35 -4 58 19Q76 35 76 63Q77 98 66 123L63 147L52 155L48 170L40 170L33 182L19 181L11 189L0 186L-12 190L-20 182L-34 181L-46 170L-50 170Z"}
+ let sweep=if three {"M-84 82Q-80 48 -58 33Q-33 13 -3 14Q-24 23 -39 35Q-60 53 -67 75Z M7 16Q41 7 64 39L71 55Q59 43 44 38Q24 28 8 35Z M-65 110Q-64 139 -40 159Q-36 162 -29 164Q-48 145 -50 121L-53 104Z"} else {"M-74 63Q-70 37 -46 24Q-20 11 8 13Q-13 21 -30 36Q-47 53 -53 64Z M20 17Q47 9 70 34L77 54Q61 43 46 38L28 37Z M-57 99Q-57 138 -31 159Q-34 149 -39 141Q-45 122 -44 103Z"}
+ let locks=if three {"M-79 76Q-67 41 -27 28m-41 69q1 34 23 51m48 -121q32 -5 56 14m-71 68q9 30 27 43"} else {"M-68 64Q-53 34 -18 24m-36 70q-1 36 19 57m35 -120q32 -9 57 9m-41 58q0 34 -14 62m47 -57q-4 26 -19 41"}
+ let h=if v {hairV} else {hairA}
+ return {neck:n,skull:skull,shade:shade,ear:ear,hair:h,sweep:sweep,locks:locks,brows:"",nose:"",mouth:"",garment:body,lapel:seams,shirt:collar,tie:""}
+}
+fn cel_turn_group(v:Bool,view:Number,mirror:Bool) -> Text {
+ if view==0 {return cel_bust_at(v,false,260,84,1.35,false)}
+ if view==2 {return cel_bust_at(v,true,260,84,1.35,mirror)}
+ let front=view<2
+ let p=if front {if view==1 {cel_turn_three(v)} else {cel_turn_between(v,view==1.5)}} else {cel_turn_back(v,view==3)}
+ let h=cel_ink(v)
+ let neck=cel_path(p.neck,h.skin,h.line,"1.85")
+ let cast=if view==0.5 {"M-35 190L29 199L30 212L25 226L8 237L-15 229L-32 212Z"} else {if view==1.5 {"M-36 175L26 190L28 206L23 217L20 230L7 237L-18 228L-38 210Z"} else {if front {"M-42 186L30 201L31 214L26 230L11 239L-22 229L-40 214Z"} else {"M-40 173L37 175L36 204L26 218L-12 222L-35 207Z"}}}
+ let c=cel_path(cast,h.shadow,"none","0")
+ let layer=if front {cel_path(p.lapel,h.clothDark,h.line,"1.13")} else {cel_path(p.lapel,"none",h.clothDark,"1.35")}
+ let shirt=if front {h.shirt} else {h.clothDark}
+ let outfit=cel_path(p.garment,h.cloth,h.line,"2")+layer+cel_path(p.shirt,shirt,h.line,"1.23")+cel_path(p.tie,h.accent,h.line,"1.13")
+ let rim=if view==4 {"none"} else {h.line}
+ let skin=cel_path(p.skull,h.skin,rim,"1.85")+cel_path(p.shade,h.shadow,"none","0")
+ let hair=cel_path(p.hair,h.hair,h.line,"2.05")+cel_path(p.sweep,h.hairLight,"none","0")+cel_path(p.locks,"none",h.hairLight,"1.17")
+ let detail=cel_path(p.ear,"none",h.line,"1.01")+cel_path(p.brows,h.line,"none","0")+cel_path(p.nose,"none",h.line,"1.10")+cel_path(p.mouth,"none",h.line,"1.08")
+ let eyes=if front {cel_front_arc_eyes(v,view,h)} else {""}
+ let role=if front {"three-front"} else {if view==3 {"three-back"} else {"back"}}
+ let sx=if mirror {0-1.35} else {1.35}
+ return f"<g class='cel-{role}' transform='translate(260 84) scale({sx} 1.35)'>{neck}{c}{outfit}{skin}{detail}{eyes}{hair}</g>"
+}
+fn cel_turn_frame(v:Bool,angle:Number) -> CelTurnPose {
+ let mirror=angle>180
+ let view=if mirror {(360-angle)/45} else {angle/45}
+ let between=view==0.5 or view==1 or view==1.5
+ let hold=if between {2} else {6}
+ let label=if view==0 {"Front"} else {if view==4 {"Back"} else {if view==2 {if mirror {"Reverse profile"} else {"Profile"}} else {if view==3 {if mirror {"Reverse rear three-quarter"} else {"Rear three-quarter"}} else {if view==1 {if mirror {"Reverse front three-quarter"} else {"Front three-quarter"}} else {"Front arc in-between"}}}}}
+ let title=if v {"Vincent Keller"} else {"Adam Voss"}
+ let form=cel_turn_group(v,view,mirror)
+ let tick=angle-90
+ let dx=320+22*tick.cos()
+ let dy=48+22*tick.sin()
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='520' height='540' viewBox='0 0 520 540' role='img' aria-label='{title}: {label}'><rect width='520' height='540' fill='#f5eee2'/><path d='M30 494H490' fill='none' stroke='#d5c7b2'/><text x='30' y='38' fill='#775743' font-family='sans-serif' font-size='12' font-weight='700' letter-spacing='2.3'>PSYCHO SOCIETY / FLAT CEL</text><text x='30' y='68' fill='#26232a' font-family='serif' font-size='29'>{title}</text><text x='490' y='38' text-anchor='end' fill='#775743' font-family='sans-serif' font-size='14'>{angle}°</text><text x='490' y='65' text-anchor='end' fill='#655449' font-family='sans-serif' font-size='12'>{label}</text><circle cx='320' cy='48' r='22' fill='none' stroke='#c5ac99'/><path d='M320 48L{dx} {dy}' stroke='#775743' stroke-width='2'/><circle cx='{dx}' cy='{dy}' r='3' fill='#775743'/>{form}<text x='490' y='520' text-anchor='end' fill='#655449' font-family='sans-serif' font-size='12' letter-spacing='1.7'>2D TURNAROUND STUDY</text></svg>"
+ return {angle:angle,hold:hold,label:label,svg:svg}
+}
+fn cel_turn(a:CelTurnAsk) -> CelTurn {
+ let v=a.character=="vincent"
+ if not v and a.character!="adam" {return {character:"",title:"",width:520,height:540,frames:[]}}
+ let title=if v {"Vincent Keller"} else {"Adam Voss"}
+ let frames=[cel_turn_frame(v,0),cel_turn_frame(v,22.5),cel_turn_frame(v,45),cel_turn_frame(v,67.5),cel_turn_frame(v,90),cel_turn_frame(v,135),cel_turn_frame(v,180),cel_turn_frame(v,225),cel_turn_frame(v,270),cel_turn_frame(v,292.5),cel_turn_frame(v,315),cel_turn_frame(v,337.5)]
+ return {character:a.character,title:title,width:520,height:540,frames:frames}
+}
+workflow psycho_cel_turn(a:CelTurnAsk) -> CelTurn {output=cel_turn(a)}
+test "front arc inserts held drawings without moving front or profile anchors" {
+ a=cel_turn({character:"adam"})
+ v=cel_turn({character:"vincent"})
+ expect a.frames[0].svg.contains(cel_bust_at(false,false,260,84,1.35,false)) and a.frames[4].svg.contains(cel_bust_at(false,true,260,84,1.35,false)) and a.frames[8].svg.contains(cel_bust_at(false,true,260,84,1.35,true))
+ expect a.frames[1].angle==22.5 and a.frames[2].angle==45 and a.frames[3].angle==67.5 and a.frames[9].angle==292.5 and a.frames[10].angle==315 and a.frames[11].angle==337.5
+ expect a.frames[1].hold+a.frames[2].hold+a.frames[3].hold==a.frames[0].hold and a.frames[9].hold+a.frames[10].hold+a.frames[11].hold==a.frames[8].hold
+ expect a.frames[0].hold==6 and a.frames[1].hold==2 and a.frames[11].hold==2 and v.frames[2].svg!=a.frames[2].svg and cel_turn({character:"other"}).character==""
+}
+
+// Adam leads the turn with his eyes. These pupils move inside fixed eyelids.
+fn cel_leading_eye(x:Number,sx:Number,look:Bool,h:CelInk) -> Text {
+ let white=cel_path("M-14 0Q-8 -6 -1 -5Q6 -5 14 1Q8 5 0 5Q-8 5 -14 0Z","#f8f2e5",h.line,".76")
+ let lash=cel_path("M-15 0Q-8 -7 -1 -6Q7 -6 15 1L12 1Q5 -4 -1 -4Q-7 -4 -13 1Z",h.line,"none","0")
+ let aim=if look {4} else {0}
+ return f"<g class='cel-eye' transform='translate({x} 128) scale({sx} .96)'>{white}<ellipse cx='{aim}' cy='0' rx='4.25' ry='4.25' fill='{h.iris}'/><ellipse cx='{aim+0.35}' cy='-.18' rx='2' ry='2.9' fill='{h.line}'/><circle cx='{aim+1.2}' cy='-1.55' r='.77' fill='#f8f2e5'/>{lash}</g>"
+}
+fn cel_recognition_adam(view:Number,look:Bool,x:Number,y:Number,scale:Number) -> Text {
+ if view==2 {return cel_bust_at(false,true,x,y,scale,false)}
+ let h=cel_ink(false)
+ let steady=cel_side(false)
+ let p=if view==1 {cel_turn_three(false)} else {cel_turn_between(false,view==1.5)}
+ let base=cel_path(steady.neck,h.skin,h.line,"1.85")+cel_path("M-42 155Q-15 168 1 178L35 192Q25 204 22 217L19 229L6 238L-20 229L-38 207Q-40 178 -42 155Z",h.shadow,"none","0")+cel_path(steady.garment,h.cloth,h.line,"2")+cel_path(steady.lapel,h.clothDark,h.line,"1.13")+cel_path(steady.shirt,h.shirt,h.line,"1.23")+cel_path(steady.tie,h.accent,h.line,"1.13")
+ let skin=cel_path(p.skull,h.skin,h.line,"1.85")+cel_path(p.shade,h.shadow,"none","0")
+ let hair=cel_path(p.hair,h.hair,h.line,"2.05")+cel_path(p.sweep,h.hairLight,"none","0")+cel_path(p.locks,"none",h.hairLight,"1.17")
+ let detail=cel_path(p.ear,"none",h.line,"1.01")+cel_path(p.brows,h.line,"none","0")+cel_path(p.nose,"none",h.line,"1.10")+cel_path(p.mouth,"none",h.line,"1.08")
+ let eyes=if view==0.5 {cel_leading_eye(-23,0.98,look,h)+cel_leading_eye(47,0.83,look,h)} else {cel_front_arc_eyes(false,view,h)}
+ return f"<g class='cel-recognition-adam' transform='translate({x} {y}) scale({scale} {scale})'>{base}{skin}{detail}{eyes}{hair}</g>"
+}

@@ -1,0 +1,98 @@
+import "std/designs_focus_ink.kos"
+export [PressPalette,press_colors,press_world,press_character,press_pose,press_svg]
+record PressAsk {scene:Text seed:Number strength:Number}
+record PressPalette {sky:Text dusk:Text haze:Text far:Text mid:Text near:Text window:Text ink:Text shell:Text shade:Text accent:Text secondary:Text}
+record PressPlate {scene:Text title:Text seed:Number strength:Number before:Text after:Text}
+fn press_colors(storm:Bool) -> PressPalette {
+ if storm {return {sky:"#8bd4ce",dusk:"#434884",haze:"#afd6c7",far:"#87b5bd",mid:"#504b83",near:"#2b2b55",window:"#e2d1a7",ink:"#17182f",shell:"#dce7d2",shade:"#75a4a4",accent:"#f39174",secondary:"#aebc8f"}}
+ return {sky:"#f9c77b",dusk:"#af6590",haze:"#fce4a5",far:"#ce8a9a",mid:"#815482",near:"#382b58",window:"#ffcd88",ink:"#221a38",shell:"#fac477",shade:"#b87565",accent:"#e05257",secondary:"#95bfaf"}
+}
+fn press_sprawl(p:PressPalette,seed:Number,band:Number) -> Text {
+ let block=for i in 0 until 15 {
+  let k=seed+band*71+i*31
+  let w=38+(k*k+17*i)%32
+  let x=i*70-31+(k*13)%15
+  let h=33+(k*k+37*i)%121+band*17
+  let base=258+band*76+i%3*8
+  let top=base-h
+  let right=x+w
+  let corner=right+13+band*3
+  let roof=top-8-band*3
+  let cap=if k%7<3 {f"<path d='M{x+5} {roof}L{x+16} {roof-17}H{right-3}V{roof}Z' fill='{p.dusk}'/><path d='M{x+16} {roof-15}v-9h12v9' fill='{p.ink}' opacity='.38'/>"} else {""}
+  let face=f"<path d='M{x+3} {top+6}V{base-3}M{right-4} {top+5}V{base-4}M{x+6} {top+19}H{right-6}M{x+6} {top+38}H{right-6}M{x+6} {base-13}H{right-6}' stroke='{p.haze}' opacity='{0.12+band*0.08}' fill='none' stroke-width='1.6'/>"
+  let color=if band==0 {p.far} else {if band==1 {p.mid} else {p.near}}
+  let win=for n in 0 until 10 {
+   let xx=x+8+(n%2)*(w-15)/2
+   let yy=top+14+(n/2).floor()*13
+   if yy<base-9 and (k+n*7)%8>1 {f"<path d='M{xx} {yy}h{w/4}v4h-{w/4}Z' fill='{p.window}' opacity='{0.15+band*0.095}'/>"} else {""}
+  }
+  let slots=win.join("")
+  let stack=if (k+band)%4==0 {f"<path d='M{x+8} {top}v-12h10v10M{x+20} {top}v-20' fill='none' stroke='{color}' stroke-width='3'/>"} else {""}
+  f"<g><path d='M{x} {top}L{x+14} {roof}H{corner}L{right} {top}Z' fill='{p.shell}' opacity='.42'/><path d='M{x} {top}H{right}V{base}H{x}Z' fill='{color}'/><path d='M{right} {top}L{corner} {roof}V{base-8}L{right} {base}Z' fill='{p.ink}' opacity='{0.12+band*0.18}'/>{cap}{face}{slots}{stack}</g>"
+ }
+ return block.join("")
+}
+fn press_truss(p:PressPalette,seed:Number) -> Text {
+ let ribs=for i in 0 until 11 {
+  let x=i*93-15
+  let top=235-i*7
+  let x2=x+91
+  let h=(seed*(i+3)+i*19)%70
+  f"<path d='M{x} {top}L{x2} {top-7}L{x2} {top+47}L{x} {top+55}Z M{x} {top}L{x2} {top+47}M{x2} {top-7}L{x} {top+55}' stroke='{p.mid}' stroke-width='6' fill='none'/><path d='M{x} {top+55}v{h+40}M{x2} {top+47}v{h+40}' stroke='{p.near}' stroke-width='8'/><path d='M{x+17} {top+48}h20' stroke='{p.window}' opacity='.69' stroke-width='4'/>"
+ }
+ let rafters=ribs.join("")
+ return f"<path d='M0 271L84 177L136 201L286 133L380 200L470 166L618 230L759 151L960 191V392H0Z' fill='{p.far}'/><path d='M0 286L117 226L242 269L382 216L521 266L664 200L757 233L894 210L960 229V419H0Z' fill='{p.mid}' opacity='.45'/><path d='M0 302Q233 241 442 276T960 232' fill='none' stroke='{p.haze}' stroke-width='17' opacity='.38'/>{rafters}<path d='M111 276L121 124H138L155 282M125 125L150 96V74M119 179L142 198M121 150L145 158M121 203L146 226M123 230L154 253M781 318L790 114L805 102L820 115L834 332M793 134L820 152M793 173L821 193M791 219L824 239' fill='none' stroke='{p.near}' stroke-width='7'/><path d='M139 124Q427 277 789 113M142 137Q460 295 797 126' fill='none' stroke='{p.mid}' stroke-width='3'/><path d='M30 287H122M219 282L782 232M838 227L959 219' stroke='{p.haze}' stroke-width='4' opacity='.55'/>"
+}
+fn press_world(p:PressPalette,seed:Number,storm:Bool) -> Text {
+ let far=press_sprawl(p,seed,0)
+ let mid=press_sprawl(p,seed,1)
+ let near=press_sprawl(p,seed,2)
+ let setting=if storm {press_truss(p,seed)} else {far+mid+near}
+ let sky=f"<defs><linearGradient id='press-sky' x2='0' y2='1'><stop stop-color='{p.sky}'/><stop offset='1' stop-color='{p.dusk}'/></linearGradient></defs><rect width='960' height='540' fill='url(#press-sky)'/>"
+ let sun=if storm {f"<circle cx='323' cy='99' r='58' fill='{p.haze}' opacity='.81'/><path d='M0 168Q180 110 360 140T960 114M0 204Q155 150 398 182T960 154' fill='none' stroke='{p.haze}' stroke-width='14' opacity='.24'/>"} else {f"<circle cx='670' cy='104' r='82' fill='{p.haze}'/><path d='M0 120Q243 67 470 111T960 92M0 171Q290 111 552 153T960 131' fill='none' stroke='{p.haze}' stroke-width='11' opacity='.31'/>"}
+ let ledge=if storm {f"<path d='M0 391L960 317V540H0Z' fill='{p.mid}'/><path d='M0 460L960 371V540H0Z' fill='{p.near}'/><path d='M0 432L924 352M0 451L960 363M84 444L108 412M182 434L207 403M276 426L303 399M373 416L399 392M470 407L494 383M568 397L594 374M664 388L679 366M773 380L790 357M875 369L889 348' stroke='{p.haze}' opacity='.56' fill='none' stroke-width='5'/><path d='M20 302L20 0M8 104L430 209L916 56M113 126L113 293M850 78L850 275' stroke='{p.ink}' stroke-width='3' opacity='.5' fill='none'/>"} else {f"<path d='M0 413L960 306V540H0Z' fill='{p.mid}'/><path d='M0 492L960 344V540H0Z' fill='{p.near}'/><path d='M0 443L960 322M0 457L960 335M0 489L960 345M92 485L70 448M202 469L187 431M319 450L294 419M435 430L419 400M556 415L538 386M668 399L646 367M782 382L766 352M902 362L885 335' fill='none' stroke='{p.shell}' stroke-width='6' opacity='.68'/><path d='M0 291V12L215 28L211 49L27 36V283M23 134L211 49M129 55L129 204M211 46L211 131' fill='none' stroke='{p.near}' stroke-width='8' opacity='.72'/><path d='M832 133L960 42M859 157L960 75M866 193L960 110' fill='none' stroke='{p.ink}' stroke-width='4' opacity='.5'/>"}
+ return f"<g id='press-environment'>{sky}{sun}{setting}<path d='M0 249Q251 227 491 258T960 230V296H0Z' fill='{p.haze}' opacity='.22'/>{ledge}</g>"
+}
+fn press_pose(storm:Bool) -> Text {
+ if storm {return "M585 176Q593 161 610 163L632 176L636 196L628 216L625 226L646 244L674 253L696 223L717 206L732 218L727 234L700 278L681 290L641 282L626 297L651 322L661 357L686 376L679 388L644 390L626 380L618 348L592 327L552 347L516 351L495 370L471 371L453 362L468 348L499 321L546 299L570 281L535 265L514 256L492 264L471 255L475 241L506 225L535 228L577 249L590 224L579 209L578 194Z"}
+ return "M369 187L382 159L405 143L429 143L443 154L447 171L435 189L434 200L466 218L497 218L538 185L554 164L574 163L585 176L579 192L558 204L513 252L478 256L467 279L508 297L534 333L557 330L602 303L621 309L629 325L611 345L578 355L554 374L526 376L505 354L478 325L449 316L416 345L403 395L420 413L417 434L397 438L371 418L369 393L376 343L399 304L397 279L366 265L344 236L327 226L318 210L325 196L343 199L355 213L382 230L395 227L409 212L403 196L387 202Z"
+}
+fn press_character(p:PressPalette,storm:Bool) -> Text {
+ let outline=press_pose(storm)
+ let face=if storm {"M586 181Q602 171 616 179L629 188L627 203L616 215L600 217L586 207Z"} else {"M405 152L424 151L438 159L439 171L426 189L410 192L398 186L393 174Z"}
+ let shadows=if storm {"M579 198L591 183L606 194L621 195L628 212L614 222L598 216Z M577 268L610 244L635 258L622 291L584 309L553 302Z M640 330L650 356L668 368L657 380L636 374L621 340Z"} else {"M393 182L415 174L429 179L435 189L416 202Z M393 241L467 228L456 255L437 281L391 267Z M423 291L452 303L411 344L392 396L374 403L382 348Z"}
+ let coat=if storm {"M583 232L600 226L620 227L640 244L665 258L655 282L638 280L626 298L593 313L558 291L566 274L537 259L546 239L576 252Z"} else {"M406 209L434 201L471 219L495 216L505 243L480 256L469 278L447 300L401 281L385 273L357 258L363 235L389 239Z"}
+ let scarf=if storm {"M588 222L616 217L628 229L611 240L588 238L553 239L538 225L516 228L494 218L527 215L552 218L579 226Z"} else {"M399 201L425 190L444 202L438 217L407 228L392 222L363 210L342 179L313 173L287 151L315 160L343 158L362 176L388 204Z"}
+ let seam=if storm {"M604 242L592 266L598 291M577 267L588 281L610 282M636 256L650 268M552 311L536 333M629 338L639 360M592 193L605 196L615 192"} else {"M427 223L429 245L412 268M435 247L453 247L449 261L428 266M386 248L393 257M401 320L391 346M489 309L513 334M408 166L421 168L432 163"}
+ let tint=if storm {p.secondary} else {p.accent}
+ let facets=if storm {"M588 178L606 169L622 183L615 189L596 184Z M695 224L715 207L728 219L718 235L707 235Z M478 243L494 236L505 242L491 251L476 250Z M455 360L480 349L491 354L479 366Z M669 375L682 379L675 385L648 386L642 379Z"} else {"M390 165L407 148L427 146L439 154L430 161L415 157L402 173Z M555 171L574 165L581 177L574 188L562 187Z M326 199L338 202L349 216L337 217L325 211Z M591 321L609 310L621 317L617 328L602 335Z M378 409L392 412L415 418L412 430L396 432Z"}
+ let stitches=if storm {"M600 215L616 211M599 199l11 2M619 296l8 7M630 302l8 6M638 309l9 7M640 271l11 2"} else {"M405 177l10 3 10 -4M408 184l8 3M454 270l-9 9m4 -13l-5 7M489 228l12 -4M469 235l7 -7M394 252l6 8M394 354l8 -12"}
+ return f"<g id='press-figure'><path d='{outline}' fill='{p.ink}' stroke='{p.ink}' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/><path d='{coat}' fill='{p.shell}'/><path d='{face}' fill='{p.shade}'/><path d='{shadows}' fill='{p.shade}' opacity='.55'/><path d='{scarf}' fill='{tint}'/><path d='{seam}' fill='none' stroke='{p.ink}' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/><path d='{facets}' fill='{p.secondary}' opacity='.68'/><path d='{stitches}' stroke='{p.haze}' opacity='.66' stroke-width='1.6' fill='none' stroke-linecap='round'/></g>"
+}
+fn press_svg(title:Text,scene:Text) -> Text {return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540' role='img' aria-label='{title}'>{scene}</svg>"}
+fn print_press(a:PressAsk) -> PressPlate {
+ let storm=a.scene=="switchyard"
+ let p=press_colors(storm)
+ let title=if storm {"The midnight switchyard"} else {"Breakwater relay"}
+ let pressure=a.strength.clamp(0,1)
+ let out=press_pose(storm)
+ let world=press_world(p,a.seed,storm)
+ let cast=press_character(p,storm)
+ let scene=world+cast
+ let surface=if storm {"M0 117L315 165L476 97L960 78V540H0Z"} else {"M0 47L226 86L402 191L706 167L960 63V540H0Z"}
+ let style:FocusInk={width:960,height:540,focus_x:if storm {607} else {431},focus_y:if storm {218} else {226},rise:if storm {-0.21} else {-0.62},run:1,seed:a.seed,strength:pressure,pigment:p.ink}
+ let marks=focus_ink_masks(style,out,surface)
+ let off=6*pressure
+ let boundary=3.5+2.5*pressure
+ let gains=pressure*0.71
+ let inks=f"<g id='focus-separation' fill='none'><path d='{out}' transform='translate({off} 3)' stroke='{p.accent}' opacity='{gains}' stroke-width='{boundary+2}' stroke-linejoin='round'/><path d='{out}' stroke='{p.haze}' opacity='{gains}' stroke-width='{boundary}' stroke-linejoin='round'/></g>"
+ let after=if pressure>0 {world+marks+inks+cast} else {scene}
+ return {scene:a.scene,title:title,seed:a.seed,strength:pressure,before:press_svg(title,scene),after:press_svg(title,after)}
+}
+workflow designs_print_press(a:PressAsk) -> PressPlate {output=print_press(a)}
+test "zero setting restores the same scene; active ink spans different authored poses" {
+ a=print_press({scene:"breakwater",seed:19,strength:0})
+ b=print_press({scene:"breakwater",seed:19,strength:1})
+ c=print_press({scene:"switchyard",seed:27,strength:1})
+ expect a.before==a.after and a.before==b.before and b.after.contains("focus-ink-plate") and c.after.contains("focus-ink-plate") and a.title!=c.title and press_pose(true)!=press_pose(false)
+}

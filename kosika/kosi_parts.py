@@ -251,7 +251,7 @@ def _briefing(app: Any) -> dict[str, Any]:
     from . import kosi_watch
 
     got = kosi_watch.briefing()
-    return {"told": got["told"], "items": got["items"], "need": got["need"]}
+    return {"told": got["told"], "items": got["items"], "need": got["need"], "nexus_recap": got.get("nexus_recap", "")}
 
 
 READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
@@ -290,6 +290,7 @@ def part(app: Any, view: str) -> dict[str, Any]:
         out["empty"] = EMPTY.get(view, "")
     if "need" in got:  # the briefing: how many things need you
         out["need"] = got["need"]
+        out["nexus_recap"] = got.get("nexus_recap", "")
     if "error" in got:
         out["error"] = got["error"]
     return out
