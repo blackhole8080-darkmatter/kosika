@@ -1,0 +1,33 @@
+// A bundle follows an authored cubic. The root, two handles, and ends fan
+// independently, then each strand gets a small deterministic variation.
+// The returned path can be clipped and shaded with the scene's own paint.
+export [StrandGuide, strand_cubics, strand_weave]
+record StrandGuide { x:Number y:Number ax:Number ay:Number bx:Number by:Number ex:Number ey:Number fan:Number lift:Number }
+fn strand_cubics(g:StrandGuide,n:Number,seed:Number,skip:Number) -> Text {
+ if n<2 or skip<1 {return ""}
+ let count=if n>26 {26} else {n}
+ let paths=for i in 0 until count where i%skip==0 {
+  let t=(i/(count-1))*2-1
+  let wig=(((i+3)*(i+7)*31+seed*23)%47-23)*0.071
+  let f=g.fan*t
+  let m=g.lift*t
+  let x=g.x+f*0.52+wig
+  let y=g.y+m*0.43-wig
+  let a=g.ax+f*0.81+wig
+  let b=g.ay+m*0.84+wig
+  let c=g.bx+f*1.06-wig
+  let d=g.by+m*1.07
+  let e=g.ex+f*1.14+wig
+  let h=g.ey+m*1.18-wig
+  f"M{x.to_fixed(1)} {y.to_fixed(1)}C{a.to_fixed(1)} {b.to_fixed(1)} {c.to_fixed(1)} {d.to_fixed(1)} {e.to_fixed(1)} {h.to_fixed(1)}"
+ }
+ return paths.join("")
+}
+fn strand_weave(id:Text,light:Text,dark:Text) -> Text {
+ return f"<pattern id='{id}' width='3.8' height='4.1' patternUnits='userSpaceOnUse' patternTransform='rotate(-15)'><path d='M-.2 .5h4.2M-.2 2.5h4.2' stroke='{dark}' stroke-width='.36' opacity='.52'/><path d='M.45 -.2v4.4M2.34 -.2v4.4' stroke='{light}' stroke-width='.39' opacity='.36'/><path d='M.45 1.45h.91m.98 2.1h.89' stroke='{light}' stroke-width='.26' opacity='.60'/></pattern>"
+}
+test "bundles are repeatable, seed-sensitive, and bounded" {
+ g={x:0,y:0,ax:4,ay:1,bx:7,by:4,ex:10,ey:10,fan:4,lift:-3}
+ a=strand_cubics(g,12,25,1)
+ expect a==strand_cubics(g,12,25,1) and a!=strand_cubics(g,12,22,1) and a!=strand_cubics(g,12,25,3) and strand_cubics(g,50,25,1)==strand_cubics(g,26,25,1) and strand_cubics(g,1,25,1)==""
+}

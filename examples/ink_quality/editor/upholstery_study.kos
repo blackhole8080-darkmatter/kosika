@@ -1,0 +1,84 @@
+// Original armchair proportions and palette are authored. Vertices, bevels and finish ramps are computed.
+import "std/designs_3d.kos"
+record ClothPart {name:Text profile:Text color:Number[] mesh:D3Mesh}
+record ClothAsk {palette:Text}
+record ClothStudy {title:Text parts:ClothPart[] fabric:Number[][] timber:Number[][] weave:Number[] side:Number}
+fn cloth_clamp(x:Number,lo:Number,hi:Number) -> Number {return if x<lo {lo} else {if x>hi {hi} else {x}}}
+fn cloth_round(w:Number,h:Number,d:Number,r:Number,cx:Number,cy:Number,cz:Number,tilt:Number,bulge:Number) -> D3Mesh {
+ let steps=[-1,-0.91,-0.77,-0.52,0,0.52,0.77,0.91,1]
+ let stride=9 let area=81
+ let v=for n in 0 until 486 {
+   let face=(n/area).floor() let a=steps[(n%area)%stride] let b=steps[((n%area)/stride).floor()]
+   let sign=if face%2==0 {1} else {-1}
+   let coord=if face<2 {[sign,a,b]} else {if face<4 {[b,sign,a]} else {[a,b,sign]}}
+   let x=coord[0]*w/2 let y=coord[1]*h/2 let z=coord[2]*d/2
+   let bx=cloth_clamp(x,-w/2+r,w/2-r) let by=cloth_clamp(y,-h/2+r,h/2-r) let bz=cloth_clamp(z,-d/2+r,d/2-r)
+   let dx=x-bx let dy=y-by let dz=z-bz let mag=(dx*dx+dy*dy+dz*dz).sqrt()
+   let rr=r+bulge*(1-a*a)*(1-b*b)
+   let rx=bx+rr*dx/mag let ry=by+rr*dy/mag let rz=bz+rr*dz/mag
+   {x:cx+rx,y:cy+ry*tilt.cos()-rz*tilt.sin(),z:cz+ry*tilt.sin()+rz*tilt.cos()}
+ }
+ let f=for n in 0 until 768 {
+   let face=(n/128).floor() let j=((n%128)/2).floor()
+   let a=face*area+(j/8).floor()*stride+j%8 let b=a+1 let c=a+stride let last=c+1
+   let first=n%2==0
+   if face%2==0 {if first {{a:a,b:b,c:c,hue:0}} else {{a:c,b:b,c:last,hue:0}}} else {if first {{a:a,b:c,c:b,hue:0}} else {{a:c,b:last,c:b,hue:0}}}
+ }
+ return {vertices:v,faces:f}
+}
+fn chair_bits(variant:Bool) -> ClothPart[] {
+ let main=if variant {[125,158,162]} else {[135,157,75]}
+ let dark=if variant {[77,104,110]} else {[95,112,52]}
+ let piping=if variant {[121,169,170]} else {[174,181,93]}
+ let wood=[125,77,54]
+ let left:ClothPart={name:"Near arm",profile:"fabric",color:main,mesh:cloth_round(0.35,0.57,1.31,0.171,-0.71,0.62,0.05,0,0.035)}
+ let right:ClothPart={name:"Far arm",profile:"fabric",color:main,mesh:cloth_round(0.35,0.57,1.31,0.171,0.71,0.62,0.05,0,0.035)}
+ let apron:ClothPart={name:"Upholstered base",profile:"fabric",color:dark,mesh:cloth_round(1.57,0.29,1.25,0.132,0,0.33,-0.012,0,0.025)}
+ let outer:ClothPart={name:"Outer back",profile:"fabric",color:dark,mesh:cloth_round(1.51,0.91,0.30,0.143,0,0.99,-0.462,-12,0.032)}
+ let seat:ClothPart={name:"Seat cushion",profile:"fabric",color:main,mesh:cloth_round(1.097,0.224,1.03,0.105,0,0.535,0.096,4,0.057)}
+ let seam:ClothPart={name:"Seat welt",profile:"fabric",color:piping,mesh:cloth_round(1.074,0.050,1.016,0.023,0,0.505,0.096,4,0.008)}
+ let back:ClothPart={name:"Back cushion",profile:"fabric",color:main,mesh:cloth_round(1.145,0.74,0.298,0.142,0,1.013,-0.318,-15,0.072)}
+ let feet=for i in 0 until 4 {
+   let x=if i%2==0 {-0.60} else {0.60} let z=if i<2 {-0.48} else {0.47}
+   {name:f"Walnut foot {i+1}",profile:"wood",color:wood,mesh:cloth_round(0.13,0.23,0.14,0.029,x,0.125,z,if i<2 {-9} else {9},0)}
+ }
+ let base:ClothPart={name:"Walnut frame",profile:"wood",color:wood,mesh:cloth_round(1.56,0.13,1.239,0.058,0,0.23,-0.018,0,0)}
+ var out=[apron,outer,left,right,seam,seat,back,base]
+ for f in feet {out=out.append(f)}
+ return out
+}
+fn cloth_mix(a:Number[],b:Number[],t:Number) -> Number[] {return for k in 0 until 3 {(a[k]*(1-t)+b[k]*t).round()}}
+fn cloth_smooth(x:Number,lo:Number,hi:Number) -> Number {let t=cloth_clamp((x-lo)/(hi-lo),0,1) return t*t*(3-2*t)}
+fn make_cloth_study(a:ClothAsk) -> ClothStudy {
+ let variant=a.palette=="lake"
+ let shade=if variant {[44,74,84]} else {[51,72,39]}
+ let mid=if variant {[102,151,150]} else {[123,151,63]}
+ let light=if variant {[192,230,210]} else {[206,218,119]}
+ let fabric=for i in 0 until 64 {
+   let t=i/63
+   let v=cloth_mix(shade,mid,cloth_smooth(t,0.27,0.48))
+   cloth_mix(v,light,cloth_smooth(t,0.62,0.84)*0.85)
+ }
+ let timber=for i in 0 until 64 {
+   let t=i/63 let v=cloth_mix([61,36,30],[169,99,57],cloth_smooth(t,0.16,0.74))
+   cloth_mix(v,[212,141,83],cloth_smooth(t,0.63,0.91)*0.61)
+ }
+ let weave=for i in 0 until 256 {
+   let x=i%16 let y=(i/16).floor()
+   let thread=((x+y*1.03)*22.5).cos()*0.57
+   let cross=((x-y)*45).sin()*0.20
+   let nub=((x*157+y*211)*23).cos()*0.23
+   (thread+cross+nub)*0.108
+ }
+ return {title:"Moss Reading Chair",parts:chair_bits(variant),fabric:fabric,timber:timber,weave:weave,side:16}
+}
+workflow upholstery_study(a:ClothAsk) -> ClothStudy {step make {let out:ClothStudy=make_cloth_study(a) return out}}
+test "beveled surface has stable vertices, triangles, and non-box padding" {
+ m=cloth_round(1,1,1,0.2,0,0,0,0,0.07)
+ expect m.vertices.length()==486 and m.faces.length()==768 and m.vertices[40].x>0.565 and m.vertices[40].x<0.575 and m.vertices[0].x<0.5
+}
+test "cloth palette is bounded and generated instead of sampled from a texture" {
+ a=make_cloth_study({palette:"moss"})
+ b=make_cloth_study({palette:"lake"})
+ expect a.parts.length()==12 and a.weave.length()==256 and a.fabric.length()==64 and a.fabric[0][0]!=b.fabric[0][0] and a.weave[0]==b.weave[0]
+}

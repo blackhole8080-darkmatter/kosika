@@ -1,0 +1,36 @@
+// An alternate camera setup for the existing recognition beat. No new dialogue or story information.
+import "psycho_cel_faces.kos"
+record PrisonStageAsk { shot:Text }
+record PrisonStagePlate { shot:Text title:Text svg:Text values:Text }
+fn prison_stage(a:PrisonStageAsk) -> PrisonStagePlate {
+ if a.shot!="recognition" {return {shot:"",title:"",svg:"",values:""}}
+ let adam=cel_bust_at(false,true,0,0,1,false)
+ let vincent=cel_bust_at(true,true,0,0,1,true)
+ let ax=285 let ay=137 let vx=689 let vy=158
+ let mortar=for i in 0 until 8 {
+  let y=i*39+14
+  let joints=for j in 0 until 12 {let x=j*88+(i%2)*43 f"M{x} {y}v39"}
+  let seams=joints.join("")
+  f"<path d='M0 {y}H960{seams}' fill='none' stroke='#171b24' stroke-opacity='.36' stroke-width='1.3'/>"
+ }
+ let wall=mortar.join("")
+ let light="<defs><linearGradient id='room' x2='1' y2='.07'><stop stop-color='#27374a'/><stop offset='.6' stop-color='#353039'/><stop offset='1' stop-color='#5e443b'/></linearGradient><linearGradient id='floor' x2='.35' y2='1'><stop stop-color='#37404a'/><stop offset='1' stop-color='#171820'/></linearGradient><linearGradient id='cold' x2='1' y2='.58'><stop stop-color='#b0cade' stop-opacity='.49'/><stop offset='.82' stop-color='#849cb8' stop-opacity='.045'/></linearGradient><radialGradient id='lamp'><stop stop-color='#f8b97a' stop-opacity='.45'/><stop offset='1' stop-color='#f2a66f' stop-opacity='0'/></radialGradient><radialGradient id='frame' r='.73'><stop offset='.53' stop-color='#11121c' stop-opacity='0'/><stop offset='1' stop-color='#11121c' stop-opacity='.74'/></radialGradient><filter id='v' color-interpolation-filters='sRGB'><feColorMatrix type='saturate' values='0'/></filter><filter id='cool' color-interpolation-filters='sRGB'><feColorMatrix type='matrix' values='.88 0 0 0 .018 0 .94 0 0 .023 0 0 1.04 0 .028 0 0 0 1 0'/></filter><filter id='warm' color-interpolation-filters='sRGB'><feColorMatrix type='matrix' values='1.04 0 0 0 .018 0 .91 0 0 .008 0 0 .83 0 .005 0 0 0 1 0'/></filter></defs>"
+ let set=f"<rect width='960' height='540' fill='url(#room)'/>{wall}<path d='M0 337L467 294L960 338V540H0Z' fill='url(#floor)'/><path d='M0 0H960V32L622 65H385L0 38Z M0 338L467 294L960 338L960 350L467 309L0 350Z' fill='#20212b'/><path d='M394 303V169Q395 78 477 73Q566 82 565 169V307Z' fill='#47444a' stroke='#292933' stroke-width='4'/><path d='M407 305V170Q409 96 477 89Q547 98 550 170V305Z' fill='#24232e'/><path d='M422 301Q422 125 476 107Q533 123 537 301Z' fill='#34323b'/><path d='M441 149V298m25-170v170m25-175v175m25-156v156m-89-101h106m-106 50h106' fill='none' stroke='#20202a' stroke-width='4'/><path d='M0 437L451 324M0 483L467 347M480 323L702 540M497 327L925 540M0 470L461 389L960 488' fill='none' stroke='#9d9b9728' stroke-width='2'/>"
+ let window="<path d='M47 88Q51 49 114 43L152 59V178L47 218Z' fill='#576b81' stroke='#252630' stroke-width='7'/><path d='M58 90Q65 61 114 54L141 69V166L58 199Z' fill='#adc4d5'/><path d='M75 68V196m27-138V183m23-125v116M57 127l86-26' fill='none' stroke='#344357' stroke-width='4'/><path d='M58 94L140 65L676 456L440 523L64 201Z' fill='url(#cold)'/><path d='M87 186l9-3 415 306-16 5Z M119 173l10-4 428 308-18 6Z' fill='#26374b' opacity='.2'/>"
+ let lantern="<ellipse cx='831' cy='218' rx='212' ry='208' fill='url(#lamp)'/><path d='M831 137Q851 140 849 154v19' stroke='#2d2527' stroke-width='4' fill='none'/><path d='M828 169l17-9 14 9v43l-14 10-17-10z' fill='#373039' stroke='#231e25' stroke-width='3'/><path d='M834 175l11-7 8 6v32l-8 7-11-6z' fill='#f3c288'/><path d='M845 170v43m-12-22h21' stroke='#a56d4f' stroke-width='2'/>"
+ let people=f"<g><g filter='url(#cool)' transform='translate({ax} {ay}) rotate(-3 0 170) scale(1.43)'>{adam}</g><g filter='url(#warm)' transform='translate({vx} {vy}) rotate(2 0 160) scale(1.29)'>{vincent}</g></g>"
+ let lampmot=for i in 0 until 27 {
+  let x=197+(i*79)%621 let y=99+(i*47)%367 let r=0.45+(i%4)*0.24
+  f"<circle cx='{x}' cy='{y}' r='{r}' fill='#e8cabb' opacity='.22'/>"
+ }
+ let motes=lampmot.join("")
+ let fg="<path d='M0 0H30L53 36V438L89 540H0Z M960 0H934L918 41V457L892 540H960Z' fill='#181b24'/><rect width='960' height='540' fill='url(#frame)'/>"
+ let scene=set+window+lantern+people+motes+fg
+ let hdr="<svg xmlns='http://www.w3.org/2000/svg' width='960' height='540' viewBox='0 0 960 540' role='img' aria-label='Psycho Society, Recognition, prison corridor'><title>Psycho Society | Recognition</title>"
+ return {shot:"recognition",title:"Recognition · Prison corridor",svg:hdr+light+scene+"</svg>",values:hdr+light+"<g filter='url(#v)'>"+scene+"</g></svg>"}
+}
+workflow psycho_prison_stage(a:PrisonStageAsk) -> PrisonStagePlate {output=prison_stage(a)}
+test "recognition emits two profiles and a value study for the same shot" {
+ a=prison_stage({shot:"recognition"})
+ expect a.svg.contains("cel-profile") and a.svg!=a.values and a.values.contains("<g filter='url(#v)'>") and prison_stage({shot:"other"}).svg==""
+}

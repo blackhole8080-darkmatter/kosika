@@ -1,0 +1,41 @@
+// A small declarative timeline: authored frame/angle keys, smooth interpolation.
+// A rest pose is reused at both ends. Frame numbers are a 24 fps clock.
+export [BellKey, BellPose, bell_keyframes, bell_pose, bell_timeline]
+record BellKey { frame:Number angle:Number }
+record BellPose { frame:Number angle:Number phase:Text transform:Text }
+fn bell_keyframes(anticipate:Bool) -> BellKey[] {
+ return if anticipate {[{frame:0,angle:0},{frame:6,angle:0},{frame:14,angle:-11},{frame:30,angle:16},{frame:52,angle:0},{frame:59,angle:0}]} else {[{frame:0,angle:0},{frame:6,angle:0},{frame:30,angle:16},{frame:52,angle:0},{frame:59,angle:0}]}
+}
+fn bell_ease(a:Number,b:Number,t:Number) -> Number {
+ let u=t.clamp(0,1)
+ return a+(b-a)*(u*u*(3-2*u))
+}
+fn bell_interpolate(keys:BellKey[],t:Number) -> Number {
+ for i in 1 until keys.length() {
+  let b=keys[i]
+  if t<=b.frame {
+   let a=keys[i-1]
+   return bell_ease(a.angle,b.angle,(t-a.frame)/(b.frame-a.frame))
+  }
+ }
+ return keys[keys.length()-1].angle
+}
+fn bell_pose(keys:BellKey[],at:Number,anticipate:Bool) -> BellPose {
+ let f=at.round().clamp(0,59)
+ let a=bell_interpolate(keys,f)
+ let phase=if f<=6 or f>=52 {"rest"} else {if f<=14 and anticipate {"pullback"} else {if f<=30 {"swing"} else {"settle"}}}
+ return {frame:f,angle:a,phase:phase,transform:f"rotate({a.to_fixed(3)} 1007 266)"}
+}
+fn bell_timeline(anticipate:Bool) -> BellPose[] {
+ let keys=bell_keyframes(anticipate)
+ return for f in 0 until 60 {bell_pose(keys,f,anticipate)}
+}
+test "matched beats; only the prepared take moves opposite before the swing" {
+ a=bell_timeline(false)
+ b=bell_timeline(true)
+ expect a.length()==60 and b.length()==60 and a[0].angle==0 and b[0].angle==0 and a[14].angle>0 and b[14].angle==-11 and a[30].angle==16 and b[30].angle==16 and a[52]==b[52] and a[59].angle==0 and b[59].angle==0
+}
+test "interpolation preserves the authored poses and the fixed pivot" {
+ a=bell_timeline(true)
+ expect a[6].angle==0 and a[7].angle<0 and a[13].angle>a[14].angle and a[15].angle>a[14].angle and a[29].angle<a[30].angle and a[31].angle<a[30].angle and a[14].transform=="rotate(-11.000 1007 266)" and a[14].phase=="pullback"
+}
