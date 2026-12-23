@@ -448,6 +448,46 @@ record KnownAll { known: Known[] }
 workflow kosi_helpers_known(a: HelpersAsk) -> KnownAll { out = {known: kh_known(a.here, a.taught)} }
 workflow kosi_helpers_pick(a: HelpersAsk, k: KnownAll) -> HelperJobs { out = kh_jobs_known(a, k.known) }
 
+// ------------------------------------------ when Kosi is unsure: you say
+// The small model on a laptop chose wrongly for every unsure ask it was given
+// (2026-12-23, 17 of 17), so without a stronger one Kosi asks you which
+// helper you meant. Your next words settle it: "the coder", or "you".
+
+// yours: it speaks of something of yours ("my", "this"), so looking it up on
+// the web is unlikely to be what you meant, even when it starts with "why".
+record AskBack { text: Text yours: Bool }
+record Meant { helper: Text title: Text }
+
+// The likeliest helpers, two at most, the best first.
+fn kh_likely(t: Text, known: Known[]) -> Scored[] {
+  let ranked = kh_scores(kh_signs(t), kh_subject(t), known).sort_by(field: "score").reverse()
+  return (for s in ranked where s.helper != "kosi" and s.score > 0 { s }).take(2)
+}
+
+fn kh_ask_back(t: Text, known: Known[]) -> Text {
+  let likely = kh_likely(t, known)
+  if likely.is_empty() { return "" }
+  let named = for s in likely { "the " + s.title + " (" + (for l in kh_school() where l.helper == s.helper { l.does }).join("") + ")" }
+  return "I'm not sure who this is for. Did you mean " + named.join(", or ") + "? Say \"the " + likely[0].title.lower() + "\" to send it there, name another helper, or say \"you\" and I'll look it up myself."
+}
+
+fn kh_yours(t: Text) -> Bool {
+  let low = " " + t.lower().replace("?", " ").replace(",", " ").replace(".", " ").words().join(" ") + " "
+  return kh_any(low, [" my ", " mine ", " i ", " i'm ", " we ", " our ", " this ", " me "])
+}
+
+// What an answer to that question names: a helper here, "kosi", or "".
+fn kh_meant(t: Text, here: Text[]) -> Meant {
+  let words = for w in t.lower().replace("?", " ").replace(".", " ").replace(",", " ").replace("!", " ").words() where not ["the", "ask", "to", "please", "send", "it", "yes", "i", "meant", "mean", "kosi's", "do", "one"].contains(w) { w }
+  if words.length() != 1 { return {helper: "", title: ""} }
+  if ["you", "kosi", "yourself"].contains(words[0]) { return {helper: "kosi", title: "Kosi"} }
+  for l in kh_school() { if here.contains(l.helper) and words[0] == l.helper { return {helper: l.helper, title: l.title} } }
+  return {helper: "", title: ""}
+}
+
+workflow kosi_helpers_ask_back(a: HelpersAsk, k: KnownAll) -> AskBack { out = {text: kh_ask_back(a.text, k.known), yours: kh_yours(a.text)} }
+workflow kosi_helpers_meant(a: HelpersAsk) -> Meant { out = kh_meant(a.text, a.here) }
+
 // ------------------------------------------- when Kosi is unsure: a model
 // Only an unsure ask is put to a model, and only its choice is used: it must
 // name a helper that is here, or Kosi. What the helper is told is still
@@ -476,10 +516,10 @@ fn kh_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.slice(0, n
 
 fn kh_sorted(said: Sorted, a: HelpersAsk) -> HelperJobs {
   let want = said.helper.trim().lower()
-  if want == "kosi" { return {jobs: [], unsure: false, why: "a free model says Kosi does this itself"} }
+  if want == "kosi" { return {jobs: [], unsure: false, why: "a model says Kosi does this itself"} }
   for l in kh_school() {
     if a.here.contains(l.helper) and l.title.lower() == want {
-      return {jobs: [{helper: l.helper, title: l.title, ask: a.text.trim(), say: kh_say(l.helper, a.text), why: "a free model chose " + l.title}], unsure: false, why: kh_clip(said.why.trim(), 160)}
+      return {jobs: [{helper: l.helper, title: l.title, ask: a.text.trim(), say: kh_say(l.helper, a.text), why: "a model chose " + l.title}], unsure: false, why: kh_clip(said.why.trim(), 160)}
     }
   }
   return {jobs: [], unsure: true, why: if want.is_empty() { "no model answered" } else { "the model named " + kh_clip(said.helper.trim(), 40) + ", which is not a helper here" }}
@@ -538,4 +578,19 @@ test "an unsure ask is put to the model" {
   answers helper_picker: [{helper: "Doctor", why: "it is about the laptop"}]
   a = kosi_helpers_ask({text: "my laptop", here: ["doctor"], taught: []})
   expect a.jobs[0].helper == "doctor"
+}
+fn kh_t_back(t: Text) -> Text { return kh_ask_back(t, kh_known(kh_t_here(), [])) }
+test "when unsure Kosi asks which helper was meant" {
+  expect kh_t_back("why does this thing sound like a jet engine").contains("Did you mean the ")
+  expect kh_t_back("why does this thing sound like a jet engine").contains("say \"you\"")
+}
+test "something of yours is told from something in the world" {
+  expect kh_yours("why does this thing sound like a jet engine")
+  expect not kh_yours("explain recursion")
+}
+test "the answer to that question is understood" {
+  expect kh_meant("the coder, please", kh_t_here()).helper == "coder"
+  expect kh_meant("You!", kh_t_here()).helper == "kosi"
+  expect kh_meant("draw a cat", kh_t_here()).helper == ""
+  expect kh_meant("the coder", ["doctor"]).helper == ""
 }

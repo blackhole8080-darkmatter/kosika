@@ -194,14 +194,49 @@ class HelpersTests(unittest.TestCase):
         got = self.hand("pause the digest", lambda card: self.fail("asked for a yes that could not help"))
         self.assertIn("Let agents start programs", got["helpers"][0]["text"])
 
-    def test_an_unsure_ask_is_put_to_the_model_but_a_made_up_helper_is_not_used(self) -> None:
+    def test_only_a_larger_model_settles_an_unsure_ask(self) -> None:
+        class Model:
+            def __init__(self, cloud: bool, spoke: str) -> None:
+                self.cloud, self.spoke = cloud, spoke
+
         unsure = {"jobs": [], "unsure": True, "why": "thin"}
+        sure = {"jobs": [{"helper": "steward", "title": "Steward", "ask": "x", "say": "pause the digest", "why": "it said so"}], "unsure": False, "why": "it said so"}
+        groq = Model(True, "Groq's free cloud model")
         with mock.patch.object(kosi_helpers, "choose", return_value=unsure), \
              mock.patch.object(kosi_helpers, "sort_unsure", return_value=unsure) as asked:
-            self.assertNotIn("helpers", self.hand("draw me a spiral galaxy"))
-            asked.assert_not_called()  # no model, no question
-            kosi_door.ask("draw me a spiral galaxy", think=object(), helpers=kosi_helpers.Helpers(self.app))
-            asked.assert_called_once()
+            helpers = kosi_helpers.Helpers(self.app)
+            for model, calls in ((None, 0), (Model(False, "this laptop's model"), 0), (groq, 1)):
+                self.assertIsNone(helpers.answer("draw me a spiral galaxy", [], model))
+                self.assertTrue(helpers.unsure)
+                self.assertEqual(asked.call_count, calls)
+            asked.return_value = sure
+            # the cloud failed and the laptop's model answered in its place
+            self.assertIsNone(helpers.answer("anything", [], Model(True, "this laptop's model")))
+            self.assertEqual(helpers.answer("anything", [], groq)["plan"]["by"], "Groq's free cloud model, checked")
+
+    def test_when_unsure_kosi_asks_you_and_your_word_settles_it(self) -> None:
+        from kosika.kosi_chat import Talk
+
+        line, talk, went = "why does this thing sound like a jet engine", Talk(), []
+        self.enterContext(mock.patch.object(kosi_helpers.Helpers, "here", return_value={"coder": "c", "digest": "d"}))
+        self.enterContext(mock.patch.object(kosi_helpers.Helpers, "run", lambda _s, who, say: went.append((who, say)) or {"state": "done", "text": "ok", "run": "r"}))
+        looked = self.enterContext(mock.patch.object(kosi_door, "research", return_value={"error": "off"}))
+
+        def say(text: str) -> Any:
+            return kosi_door.ask(text, helpers=kosi_helpers.Helpers(self.app), talk=talk)
+
+        got = say(line)
+        self.assertEqual((got["tool"], got["chat"]["by"]), ("Chat", "words"))
+        self.assertIn("Did you mean the Coder", got["chat"]["text"])
+        self.assertEqual(went, [])
+        self.assertEqual(say("the coder")["helpers"][0]["helper"], "coder")
+        self.assertEqual(went, [("c", line)])
+        say(line)
+        self.assertEqual(say("you")["tool"], "Research")  # Kosi's own, and not asked again
+        looked.assert_called_once_with(line)
+        say(line)
+        self.assertEqual(say("draw me a spiral galaxy")["tool"], "Designs")  # a new ask drops the question
+        self.assertEqual((talk.unsettled, len(went)), ("", 1))
 
     def test_the_live_route_carries_the_card_and_the_answer(self) -> None:
         server = make_server(self.app)

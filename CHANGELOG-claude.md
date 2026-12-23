@@ -2,6 +2,27 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi's chat is a real conversation, and Kosi asks when unsure
+
+With the small talking model on a laptop (qwen3:1.7b) Kosi answered in time,
+but said the same sentence nine times in one talk. The model was given one
+question with the whole talk, the rules and your words packed inside. The same
+model also chose the helper wrongly for all 17 asks Kosi was unsure of.
+
+Changed: a model now gets a real conversation, one message for each turn, with
+six short sentences on who Kosi is. `kosi_chat.kos` writes those messages and
+checks the reply: closing offers ("Let me know if...") and emoji, which the
+window cannot show, are left out, and a reply that stays a repeat is not kept
+in the talk. When Kosi is unsure which helper you meant, it asks you; "the
+coder" sends your ask there, "you" keeps it with Kosi, anything else is a new
+ask. Only the cloud model, when you turned it on, may settle that instead. Steps
+name the model that answered, not "a free model". What helpers may do is
+unchanged.
+
+Checked: `kosi_chat.kos` and `kosi_helpers.kos` tests, the full Python tests,
+and nine lines of talk, twice, with the same small model in the cloud
+container: no repeats. Not verified: on the laptop.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs

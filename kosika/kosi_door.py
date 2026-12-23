@@ -399,26 +399,33 @@ def thinker(app: Any = None) -> Any:
     return kosi_voice.thinker(app, _program(THINK_KOS))
 
 
+def _no_sign(text: str, plan: dict[str, Any]) -> bool:
+    """Whether the plan is only the fallback: no word or lesson pointed to a tool."""
+
+    if len(plan.get("tools") or []) != 1:
+        return False
+    route = run_kos(FRONT / "front_door.kos", "front_route", {"ask": {"text": text}}, memory=kosi_home() / "memory")
+    return route.get("by") == "default"
+
+
 def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]],
            tools: list[str] | None = None) -> dict[str, Any]:
     """When the plan only fell back to Research because no word or lesson
     gave a sign, ask the model which tool fits, and use its pick only if the
     check in kosi_think.kos passes."""
 
-    if think is None or len(plan.get("tools") or []) != 1:
-        return plan
-    route = run_kos(FRONT / "front_door.kos", "front_route", {"ask": {"text": text}}, memory=kosi_home() / "memory")
-    if route.get("by") != "default":
+    if think is None or not _no_sign(text, plan):
         return plan
     began = time.time()
     pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": tools or PLAN_TOOLS}}, models={"kosi_picker": think})
+    who = getattr(think, "spoke", "") or "a model"
     if not pick.get("ok"):
-        steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, short="Model answer not used", graph="Brain"))
+        steps.append(_step("kosi_think.kos asked " + who + ", but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, short="Model answer not used", graph="Brain"))
         return plan
     tool = str(pick["tool"])
-    steps.append(_step("kosi_think.kos asked a free model which tool fits: " + tool + " (checked: one of Kosi's tools)", began, short="Ask a free model", graph="Brain"))
+    steps.append(_step("kosi_think.kos asked " + who + " which tool fits: " + tool + " (checked: one of Kosi's tools)", began, short="Ask a model", graph="Brain"))
     return {**plan, "tools": [tool], "steps": ["1. " + tool + ": " + text.strip()[:120]], "on": [True],
-            "by": "a free model, checked", "why": str(pick.get("why") or "")}
+            "by": who + ", checked", "why": str(pick.get("why") or "")}
 
 
 # ------------------------------------------------------- asks to act
@@ -553,7 +560,7 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
 
     got = _answer(text, runs, emit, think, past, helpers, talk)
     if talk is not None:
-        talk.going = got.get("tool") == "Chat"
+        talk.going = got.get("tool") == "Chat" and not talk.unsettled
     if isinstance(got, dict) and got.get("plan"):
         try:
             got["art"] = think_art(text.strip()[:500], got)
@@ -580,6 +587,14 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         return handed
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
+    settled = False
+    if talk is not None and talk.unsettled and helpers is not None:
+        before, talk.unsettled = talk.unsettled, ""  # one chance: other words are a new ask
+        began = time.time()
+        who, title = helpers.meant(text)
+        if who:
+            steps.append(_step("kosi_helpers.kos: you said who “" + before[:80] + "” is for: " + title, began, short="You chose " + title))
+            settled, text = who == "kosi", before if who == "kosi" else f"ask the {who} to {before}"
     began = time.time()
     form = form_wanted(text)
     if form:
@@ -634,7 +649,7 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         return talk.answer(text, said["why"], steps, helpers=can, tell=emit)
     if said["kind"] == "talk":  # plainly talk: no helper is looked for
         return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
-    if helpers is not None:
+    if helpers is not None and not settled:
         # what is likely talk goes to a helper only when the lessons are sure
         handed = helpers.answer(text, steps, None if said["kind"] == "maybe" else think)
         if handed is not None:
@@ -645,7 +660,17 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, short="Plan with the Brain", bars=[0, 0, 0]))
-    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps, PLAN_TOOLS + (["Chat"] if talk is not None else []))
+    like = _from_past(text, plan, past, steps)
+    if like is None and talk is not None and helpers is not None and not settled and getattr(helpers, "unsure", False) and plan.get("tools") == ["Research"]:
+        began = time.time()
+        question = helpers.ask_back(text, guessing=_no_sign(text, plan))
+        if question:
+            talk.unsettled = text
+            plan = {"tools": ["Chat"], "steps": ["1. Chat: ask you which helper you meant"], "on": [True], "by": "word rules", "why": "it could be a helper's work, but not clearly"}
+            _say_plan(emit, plan)
+            steps.append(_step("kosi_helpers.kos: not sure who this is for, so Kosi asks you", began, short="Ask you which helper"))
+            return {"plan": plan, "tool": "Chat", "chat": {"text": question, "by": "words"}, "steps": steps}
+    plan = like or _think(text, plan, think, steps, PLAN_TOOLS + (["Chat"] if talk is not None else []))
     if plan.get("tools") == ["Chat"] and talk is not None:
         return talk.answer(text, str(plan.get("why") or ""), steps, think, helpers=can, tell=emit, by=str(plan.get("by") or ""))
     _say_plan(emit, plan)
