@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi's helper picking, marked again
+
+Changed: 220 more lessons and one rule (a question about the world stays with
+Kosi). `benchmarks/helpers/run.py --model unsure|all` scores a real model. The
+window's engine error now says why, and its test runs on Windows.
+
+Result: 34/35 on the old sheet, which was taught from, but **16/40 on the new
+unseen sheet (pass 32)**. More lessons do not carry over to new wording.
+
+Tests: full pytest 2,870 passed, 3 failed (rust adapter x2, services replay:
+the same three fail on studio here). Go window tests pass.
+Not verified: the score with a real model.
+
 ## 2026-12-23 · You can talk with Kosi
 
 Changed: "hello, how are you?" used to be sent to web research. Kosi now
