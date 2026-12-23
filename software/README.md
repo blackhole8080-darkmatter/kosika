@@ -128,7 +128,10 @@ running its Kosika file, so what you see is what Kosika built.
 - **Camera**: **Free view** lets you drag to orbit, Shift-drag to pan and
   scroll to zoom. **Key camera** keeps that view at the playhead.
 - **Save** writes the shot as a new Kosika file made only from
-  `std/software.kos`, runs it, and keeps it only if it builds.
+  `std/software.kos` and `std/software_fight.kos`, runs it, and keeps it only if it builds.
+  Its checks include each sword (`sw_sword_problems`): a blade inside another fighter's body,
+  or through an arm or a leg, outside a planned hit (an `impact` prop marks one) is a problem.
+  A long fight takes longer to save: about five seconds of checking for each second of fight.
 - **Faces**: pick the head to get Smile, Brows, Mouth and Blink dials, and an
   Expression list that keys a whole named face at the playhead. The problems
   shown are Kosika's own (`sw_problems`). The Kosika source is under

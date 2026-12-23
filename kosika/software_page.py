@@ -4,7 +4,7 @@ A shot is a Kosika file whose `main` workflow returns `{scene, problems}`
 (see examples/software/). Studio's editor (software/player.html?edit=1)
 opens one by running it, lets a person pose the figure, move the camera and
 set keys, and saves the result as a new Kosika file built only from
-std/software.kos. Saving runs the file again, so what is kept is what
+std/software.kos and std/software_fight.kos. Saving runs the file again, so what is kept is what
 Kosika itself checks: the problems shown are `sw_problems`, not the page's.
 
 Examples in the repository are read only; your shots live in
@@ -85,7 +85,7 @@ def _find(name: str) -> Path:
     raise SoftwareError(f"There is no shot called {name}.")
 
 
-def run_shot(path: Path, timeout: float = 120) -> dict[str, Any]:
+def run_shot(path: Path, timeout: float = 400) -> dict[str, Any]:
     """Run a shot's Kosika file and return {scene, problems}."""
 
     engine = _engine()
@@ -94,7 +94,7 @@ def run_shot(path: Path, timeout: float = 120) -> dict[str, Any]:
         try:
             done = subprocess.run(  # noqa: S603 - our own engine and a shot file
                 # a crowd of 16 checked frame by frame needs about 40,000 calls; the default is 10,000
-                engine + ["run", str(path), "--max-function-calls", "120000"] + json_flag,
+                engine + ["run", str(path), "--max-function-calls", "400000"] + json_flag,
                 cwd=work,
                 capture_output=True,
                 text=True,
@@ -172,6 +172,7 @@ def kosika_source(scene: dict[str, Any], name: str) -> str:
         f"//   kosika-native run {name}.kos --json > scene.json",
         "",
         'import "std/software.kos"',
+        'import "std/software_fight.kos"',
         "",
         "record Shot { scene: SwScene problems: Text[] }",
         "",
@@ -231,8 +232,8 @@ def kosika_source(scene: dict[str, Any], name: str) -> str:
         "fn shot() -> Shot {",
         f"  let s = sw_with_look(sw_scene({_text(title)}, {_num(seconds)}, parts(), tracks(), camera(), props(), beats()), {_text(look)})",
         "  // the scene's own checks, then the figure against the set: through a set piece or the floor,",
-        "  // and a set piece hiding it from the camera",
-        "  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s))}",
+        "  // and a set piece hiding it from the camera; then each sword against the other fighters",
+        "  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)).concat(sw_sword_problems(s))}",
         "}",
         "",
         "workflow main() -> Shot {",

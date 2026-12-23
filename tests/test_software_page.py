@@ -118,6 +118,13 @@ class SoftwarePageTest(unittest.TestCase):
         with self.assertRaises(sp.SoftwareError):
             sp.critic("not a picture", model)
 
+    def test_saving_checks_each_sword_and_a_hit_needs_an_impact(self) -> None:
+        scene = sp.open_shot("exchange")["scene"]
+        self.assertEqual(sp.save_shot("planned", scene)["problems"], [])
+        scene["props"] = [p for p in scene["props"] if p["kind"] != "impact"]
+        found = sp.save_shot("unplanned", scene)["problems"]
+        self.assertTrue(any("blade passes through" in f for f in found), found)
+
     def test_the_crew_writes_with_free_models_in_turn_and_kosika_keys_the_beats(self) -> None:
         scene = sp.open_shot("standoff")["scene"]
         tried: list[str] = []

@@ -107,10 +107,10 @@ fn sw_crew_written(script: SwCrewScript, scene: SwScene, at: Number) -> SwCrewWr
 }
 
 // The scene and the paths (where bodies pass through each other), without what the camera sees.
-fn sw_crew_quick(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)) }
+fn sw_crew_quick(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)).concat(sw_sword_problems(s)) }
 
 // What Kosika checks when a shot is saved: the scene, the paths, and what the camera sees.
-fn sw_crew_check(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)) }
+fn sw_crew_check(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)).concat(sw_sword_problems(s)) }
 
 // Each beat keyed after the last from `at`, marked on the beat row; the shot grows to fit.
 // The Animator's keying, with the full save-time check of the result.

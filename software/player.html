@@ -693,7 +693,8 @@ function drawFrame(t){
       // the wrist (a "wrist" track on the forearm, degrees) pitches the blade: 0 holds it out ahead of the fist, about 80 runs it on along the forearm, so a raised arm points it at the sky
       const bl=(Q,tw)=>{const a=(11.53+tv(fr,'wrist',tw,0))*Math.PI/180,h=ap(Q[fr],[0,-0.33,0]),d=V.norm(V.sub(ap(Q[fr],[0,-0.33-Math.sin(a),Math.cos(a)]),h)),g=V.norm(V.sub(ap(Q[fr],[1,-0.33,0]),h));return {h,d,g,b0:V.add(h,V.mul(d,0.1)),b1:V.add(h,V.mul(d,pr.size))}};
       const s=bl(P,tp),was=bl(pose(Math.max(0,tp-1/12)),Math.max(0,tp-1/12)),steel=clay?L.accent:(L.paper||L.accent);
-      if(V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
+      // the grey pass shows the motion itself, so no smear there: a smear is a look, and its flat fan read as a white triangle
+      if(!clay&&V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
         vtx(p0,toC,steel,5);vtx(p1,toC,steel,5);vtx(q1,toC,steel,5);vtx(p0,toC,steel,5);vtx(q1,toC,steel,5);vtx(q0,toC,steel,5)}seg(was.b1,s.b1,1.6,0.8,comic?0:1)}
       tube(V.sub(s.h,V.mul(s.d,0.09)),s.b0,0.02,0.02,L.dark,0.9);tube(V.add(s.b0,V.mul(s.g,-0.09)),V.add(s.b0,V.mul(s.g,0.09)),0.016,0.016,L.dark,0.9);tube(s.b0,s.b1,0.022,0.006,steel,0.9)}
     if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark'&&pr.kind!=='lantern')) continue; // a caught spark or a picked-up lantern stays in the hand

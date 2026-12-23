@@ -18,7 +18,7 @@
 
 import "std/software.kos"
 
-export [SwFrame, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
+export [SwFrame, SwRig, sw_frames, sw_rig_of, sw_frames_by, sw_at_in, sw_point_in, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
 
 // Where a part's joint is in the world, and how it is turned (a 3x3 matrix,
 // row by row).
@@ -102,6 +102,55 @@ fn sw_frame(scene: SwScene, part: Text, t: Number) -> SwFrame {
     r = sw_mul(r, sw_rot(sw_at(scene, p.name, "x", t, 0), sw_at(scene, p.name, "y", t, 0), sw_at(scene, p.name, "z", t, 0)))
   }
   return {r: r, at: at}
+}
+
+// Every part's frame at time t at once, in the order of scene.parts (a parent must come before
+// its children, as sw_figure lists them). Reading many points of one drawing this way walks each
+// chain once instead of once a point.
+fn sw_frames(scene: SwScene, t: Number) -> SwFrame[] { return sw_frames_by(sw_rig_of(scene), t) }
+
+// A scene's parts made ready for reading many drawings: each part's parent by its place in the
+// list, and each part's own tracks. Work it out once, then read each drawing with sw_frames_by.
+record SwRig { parts: SwPart[] parents: Number[] tracks: SwTrack[][] }
+fn sw_rig_of(scene: SwScene) -> SwRig {
+  var parents: Number[] = []
+  var names: Text[] = []
+  for p in scene.parts {
+    var up = -1
+    for i in 0 until names.length() where names[i] == p.parent { up = i }
+    parents = parents.append(up)
+    names = names.append(p.name)
+  }
+  return {parts: scene.parts, parents: parents, tracks: for p in scene.parts { for tr in scene.tracks where tr.part == p.name { tr } }}
+}
+
+fn sw_frames_by(rig: SwRig, t: Number) -> SwFrame[] {
+  var out: SwFrame[] = []
+  for k in 0 until rig.parts.length() {
+    let p = rig.parts[k]
+    let mine = rig.tracks[k]
+    let up = rig.parents[k]
+    let r = if up < 0 { [1, 0, 0, 0, 1, 0, 0, 0, 1] } else { out[up].r }
+    let at = if up < 0 { [0, 0, 0] } else { out[up].at }
+    var joint = p.joint
+    if p.name == "root" or p.name.ends_with(".root") {
+      joint = [sw_at_in(mine, "px", t, p.joint[0]), sw_at_in(mine, "py", t, p.joint[1]), sw_at_in(mine, "pz", t, p.joint[2])]
+    }
+    let moved = sw_apply(r, joint)
+    out = out.append({r: sw_mul(r, sw_rot(sw_at_in(mine, "x", t, 0), sw_at_in(mine, "y", t, 0), sw_at_in(mine, "z", t, 0))), at: [at[0] + moved[0], at[1] + moved[1], at[2] + moved[2]]})
+  }
+  return out
+}
+
+// One axis's value at t among one part's tracks, or `otherwise` when that axis has no track.
+fn sw_at_in(mine: SwTrack[], axis: Text, t: Number, otherwise: Number) -> Number {
+  for tr in mine where tr.axis == axis { return sw_value(tr, t) }
+  return otherwise
+}
+// A point in a frame's own coordinates, in the world.
+fn sw_point_in(f: SwFrame, local: Number[]) -> Number[] {
+  let moved = sw_apply(f.r, local)
+  return [f.at[0] + moved[0], f.at[1] + moved[1], f.at[2] + moved[2]]
 }
 
 // A point given in a part's own coordinates, in the world at time t.
