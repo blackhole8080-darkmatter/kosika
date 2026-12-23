@@ -32,7 +32,7 @@ The saved project model lives in `static/workbench-project.js`; runtime view con
 
 ### Onion skin
 
-On **The Witness** and **The Wayfinder: Turn**, press **Onion skin** at the left to see the drawing before (red) and after (blue) as tinted lines over the current one. The menu sets how many drawings away to look; held drawings count once. The ghosts hide during playback, never appear in PNG export and are not saved in the project. Another moving shot needs one row in `ONION_SHOTS` in `static/onion-skin.js`. Run its checks with `node --test examples/ink_quality/editor/test_onion_skin.cjs`.
+On **The Witness** and **The Wayfinder: Turn**, press **Onion skin** at the left to see the drawing before (red) and after (blue) as tinted lines over the current one. The menu sets how many drawings away to look; held drawings count once. The ghosts hide during playback, never appear in PNG export and are not saved in the project. Another moving shot needs one row in `onionShots()` in `static/onion-skin.js`. Run its checks with `node --test examples/ink_quality/editor/test_onion_skin.cjs`.
 
 ### Moss Reading Chair material study
 

@@ -1,6 +1,6 @@
 'use strict';
 // Onion skin: the drawing before and the drawing after, laid over the current one as tinted ink.
-// It only reads what a shot already draws. To support another moving shot, add one row to ONION_SHOTS.
+// It only reads what a shot already draws. To support another moving shot, add one row to onionShots().
 const ONION_TINT={before:[255,104,84],after:[72,214,255]};
 const ONION_REACH=[1,2,3,4,6];
 
