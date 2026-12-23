@@ -1,7 +1,8 @@
 """Nexus's own mind in the desktop window: outside agent software beside Kosika.
 
 What Kosika's word rules can tell (a drawing, a part to open, an action that
-needs a yes) goes to Kosika, exactly as it does for Kosi. Only an ask they
+needs a yes) goes to Kosika, exactly as it does for Kosi. A plain sum and what
+is running are answered here by code, with no model. Only an ask they
 have no sign for goes to Pydantic AI, in its own process (nexus_worker.py).
 When that is not set up, has no model or fails, Kosika answers as before and
 a step says why. Talk is kept in memory for this Studio only, never on disk.
@@ -9,6 +10,7 @@ a step says why. Talk is kept in memory for this Studio only, never on disk.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -18,6 +20,7 @@ import sys
 import threading
 import time
 from collections import deque
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
@@ -33,6 +36,18 @@ WRITES = re.compile(r"\b(kosika|kos|programs?|code|coding|workflows?)\b", re.IGN
 
 #: What asks for the list of tools; "who are you" and "explain Kosika" are talk.
 CAPS = re.compile(r"what (can|tools)|capabilit|\babilit|your tools", re.IGNORECASE)
+
+#: "What can you do that Kosi can't" is about the two of them, not about tools.
+BOTH = re.compile(r"^(hey |so |nexus,? )*(what|how|who|why|which|are|is|do)\b(?=.*\bkosi\b).*\b(you|your|nexus)\b", re.IGNORECASE)
+
+#: Whole asks only: "is the router on", never "is the router on GitHub".
+RUNNING = re.compile(r"^(hey |so |nexus )*(what|which|is|are)\b.*\b(running|on|up|online|connected)"
+                     r"( right now| now| today| at the moment| currently)*$")
+PLACES = re.compile(r"\b(kosika|studio|ollama|router|parts?|everything)\b")
+
+SUM_LEAD = re.compile(r"^(hey |so |nexus |please )*(what is|what's|whats|how much is|calculate|compute|work out)? ")
+SUM_WORDS = (("multiplied by", "*"), ("divided by", "/"), ("times", "*"), ("plus", "+"), ("minus", "-"), ("over", "/"),
+             ("x", "*"), ("×", "*"), ("÷", "/"), ("−", "-"))
 
 _talk: deque[tuple[str, str]] = deque(maxlen=TURNS)
 _talk_lock = threading.Lock()
@@ -80,12 +95,81 @@ def ready() -> dict[str, Any]:
     return {"ready": True, "model": chosen["model"]}
 
 
+def _exact(node: ast.AST) -> Fraction:
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return Fraction(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -_exact(node.operand)
+    if isinstance(node, ast.BinOp):
+        a, b = _exact(node.left), _exact(node.right)
+        if isinstance(node.op, ast.Add):
+            return a + b
+        if isinstance(node.op, ast.Sub):
+            return a - b
+        if isinstance(node.op, ast.Mult):
+            return a * b
+        if isinstance(node.op, ast.Div):
+            return a / b
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dec":
+        return Fraction(node.args[0].value)  # type: ignore[attr-defined]
+    raise ValueError("not a plain sum")
+
+
+def worked_out(text: str) -> str | None:
+    """The exact answer when the whole ask is one sum with + - * /; else None."""
+
+    low = SUM_LEAD.sub("", " ".join(text.lower().split()).rstrip("?=. !") + " ", count=1).strip()
+    for word, sign in SUM_WORDS:
+        low = re.sub(rf"(?<![a-z]){re.escape(word)}(?![a-z])", f" {sign} ", low)
+    low = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", low)
+    if not re.fullmatch(r"[\d.+\-*/() ]+", low) or not re.search(r"\d[ )]*[+\-*/]", low) or "**" in low or "//" in low:
+        return None
+    shown = " ".join(re.sub(r"([+*/]|(?<=[\d)])\s*-)", r" \1 ", low).split()).replace("*", "×").replace("/", "÷")
+    # As text first: 0.1 + 0.2 is 0.3 here. Leading zeros (007) are fine too.
+    given = re.sub(r"\d+(\.\d+)?|\.\d+", lambda m: f"dec('{m[0]}')", low)
+    try:
+        got = _exact(ast.parse(given.strip(), mode="eval").body)
+    except ZeroDivisionError:
+        return f"{shown} has no answer: nothing can be divided by zero."
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    left = got.denominator
+    for prime in (2, 5):
+        while left % prime == 0:
+            left //= prime
+    if got.denominator == 1:
+        return f"{shown} = {got.numerator:,}."
+    places = len(str(got.denominator)) * 4
+    if left == 1 and places <= 24:  # it ends, so it can be written in full
+        whole = f"{abs(got.numerator) * 10**places // got.denominator:0{places + 1}d}"
+        return f"{shown} = {'-' if got < 0 else ''}{int(whole[:-places]):,}.{whole[-places:].rstrip('0')}."
+    return f"{shown} is about {float(got):,.6g}, or exactly {got.numerator}/{got.denominator}."
+
+
+def running(text: str, health: Callable[[], dict[str, Any]] | None) -> str | None:
+    """What is running, looked up now, when that is what the ask wants."""
+
+    low = " ".join(text.lower().split()).rstrip("?. !")
+    if health is None or not RUNNING.search(low) or not PLACES.search(low):
+        return None
+    now = health()
+    count = len(now.get("local_models") or [])
+    mind = ready()
+    said = ["Studio is running",
+            f"Ollama is running, with {count} model{'' if count == 1 else 's'} on this laptop" if now.get("ollama") else "Ollama is off",
+            "the model router is running" if now.get("router") else "the model router is off",
+            f"my own mind is ready, on {mind['model']}" if mind["ready"] else f"my own mind is not ready: {mind['why']}"]
+    return ". ".join(line[0].upper() + line[1:] for line in said) + "."
+
+
 def has_sign(text: str) -> bool:
     """Whether Kosika's own rules know what this ask wants."""
 
     if kosi_door.form_wanted(text) or kosi_door.actions_wanted(text):
         return True
     for workflow in ("studio_dive_wanted", "studio_link", "studio_caps_wanted"):
+        if workflow == "studio_caps_wanted" and BOTH.search(text):
+            return False
         if kosi_door.run_kos(kosi_door.STUDIO_KOS, workflow, {"a": {"text": text}}).get("found"):
             return True
     route = kosi_door.run_kos(kosi_door.FRONT / "front_door.kos", "front_route", {"ask": {"text": text}},
@@ -139,8 +223,10 @@ def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], run
     raise RuntimeError(f"no answer in {int(PATIENCE)} seconds" if late.is_set() else "it stopped without an answer")
 
 
-def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None, **studio: Any) -> dict[str, Any]:
-    """Nexus's answer. studio goes to Kosika's own ask (runs, think)."""
+def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
+        health: Callable[[], dict[str, Any]] | None = None, **studio: Any) -> dict[str, Any]:
+    """Nexus's answer. health tells which services answer now; the rest of
+    studio goes to Kosika's own ask (runs, think)."""
 
     text = text.strip()[:500]
 
@@ -150,10 +236,19 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None, **studi
             answer["steps"] = first + list(answer.get("steps") or [])
         return answer
 
-    if has_sign(text):
-        return by_kosika([])
     steps: list[dict[str, Any]] = kosi_door._LiveSteps(emit)
     began = time.time()
+    for said, tool, by in ((worked_out(text), "Sum", "Worked out exactly, with no model"),
+                           (running(text, health), "Services", "Looked up on this computer just now, with no model")):
+        if said:
+            plan = {"tools": [tool], "steps": [f"1. {tool}: {text[:120]}"], "on": [True], "by": "word rules", "why": "code can answer this exactly"}
+            kosi_door._say_plan(emit, plan)
+            steps.append(kosi_door._step(by, began, short=tool))
+            with _talk_lock:
+                _talk.append((text, said))
+            return {"plan": plan, "tool": tool, "mind": {"answer": said, "model": "", "by": by}, "steps": steps}
+    if has_sign(text):
+        return by_kosika([])
     runner, chosen = python(), model()
     if runner is None or chosen is None:
         steps.append(kosi_door._step(f"Nexus's own mind was not used: {ready().get('why', 'it is not ready')}", began, short="Own mind not used"))

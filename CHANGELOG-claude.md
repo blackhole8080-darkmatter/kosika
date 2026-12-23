@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Nexus's first real answers, and what they showed
+
+Five questions on the laptop, answered by qwen3:1.7b through Pydantic AI
+2.84.0: three were answered by Nexus's own mind in 32 to 46 seconds, "what is
+17 times 23" went to Research and came back as physics papers, and "what can
+you do that Kosi can't" got the list of tools. Now a plain sum and "which
+parts are running" are answered by code, at once and with no model, and the
+card says so. Talk about Nexus and Kosi goes to Nexus's mind, which is told
+what each of them can really do. A qwen3 model no longer thinks aloud first.
+
+Verified: new tests in tests/test_nexus_mind.py and desktop/kosi. Not
+verified: the new answers and their speed on the laptop's model.
+
 ## 2026-12-23 · Nexus keeps its talk on the laptop too
 
 Nexus's own mind follows "Chat: this laptop" like Kosi: a model in Ollama
@@ -75,6 +88,21 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-23 · One Windows installer, tried on every pull request
+
+- GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
+  it in a scratch folder and uses it (`desktop/try_install.py`): the window,
+  `nexus demo`, the recap after a restart, a Witness export, installing over
+  itself, and uninstalling. It needs no model, so chat and helpers are still
+  tried by hand.
+- Kosika Software (the drawing editor) can be opened from the installed app: a
+  Start menu entry, or `Kosika Studio.exe --software`. It could not start there
+  before: `fonttools` was missing and its own folder was not searched.
+- An install that fails leaves the app you had working. An older update still
+  waiting its turn no longer replaces a newer install.
+- The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
+  first picture.
+- Coverage counts what tests reach by running Kosika as its own program.
 
 ## 2026-12-23 · Kosi's window fits the screen and its words
 

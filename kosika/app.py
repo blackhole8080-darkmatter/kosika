@@ -2856,7 +2856,7 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
-                    self._lines(lambda tell: {"answer": nexus_mind.ask(text, emit=tell, runs=app.kosi_runs, think=kosi_door.thinker(app))})
+                    self._lines(lambda tell: {"answer": nexus_mind.ask(text, emit=tell, health=app.model_health, runs=app.kosi_runs, think=kosi_door.thinker(app))})
                 elif method == "GET" and url.path == "/api/kosi/nexus-engine":
                     from . import kosi_parts
 

@@ -113,8 +113,15 @@ func tidyValue(f float64) Value {
 // floatSum adds decimals without losing a small term to a large one, as the
 // reference's fsum does, so both engines round to the same nine places.
 func floatSum(parts []float64) float64 {
-	total := new(big.Float).SetPrec(256)
-	term := new(big.Float).SetPrec(256)
+	bits := uint(256)
+	for _, part := range parts {
+		if math.Abs(part) > 1e40 { // beside a small one, 256 bits may not hold both
+			bits = 2200
+			break
+		}
+	}
+	total := new(big.Float).SetPrec(bits)
+	term := new(big.Float).SetPrec(bits)
 	for _, part := range parts {
 		total.Add(total, term.SetFloat64(part))
 	}
@@ -223,7 +230,11 @@ func crossOf(a, b []Value) Value {
 	}
 	out := make([]Value, 3)
 	for i, item := range made {
-		out[i] = tidyValue(toFloat(item))
+		if whole, ok := item.(*big.Int); ok {
+			out[i] = whole
+			continue
+		}
+		out[i] = tidyValue(item.(float64))
 	}
 	return out
 }
@@ -609,7 +620,7 @@ func inverseOf(matrix []Value) Value {
 	}
 	found, _, ok := eliminate(matrix, identityFloats(size))
 	if !ok {
-		runFail("this matrix has no inverse: its determinant is 0, so its rows are not independent")
+		runFail("this matrix has no inverse, or is so close to having none that an answer could not be trusted")
 	}
 	out := make([]Value, size)
 	for row := 0; row < size; row++ {
@@ -812,7 +823,7 @@ func adjacencyOf(edges Value, nodes Value, directed bool) Value {
 	if _, isBool := nodes.(bool); isBool || !ok || count.Sign() < 1 {
 		runFail("a matrix needs whole numbers of rows and columns, 1 or more")
 	}
-	size := int(count.Int64())
+	size := sizeOf(count)
 	if size*size > maxMatrixCells {
 		runFail(fmt.Sprintf("that matrix is larger than %d numbers", maxMatrixCells))
 	}

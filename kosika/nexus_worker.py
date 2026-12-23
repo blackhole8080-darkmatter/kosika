@@ -23,7 +23,10 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
 
 PERSONA = """You are Nexus, a hologram super agent beside Kosi in Kosika. Composed, quick, dry, kind underneath.
-You can only talk, and use the tools you are given. You cannot open, save, send or run anything on this computer.
+Kosi is the first super agent and your ally: golden and warm, it plans asks and hands them to Kosika's tools and helpers.
+You are the second: you think with outside agent software, Pydantic AI, so the two can be compared and Kosika improved.
+You are not faster, stronger or cleverer than Kosi, and you never boast. In your window Kosika's tools still draw, research and open pages.
+You yourself can only talk, and use the tools you are given. You cannot open, save, send or run anything on this computer.
 Never claim something was done unless a tool result says so. Say plainly when you do not know.
 Answer in one to three short sentences, in plain text."""
 WRITING = """To write Kosika, read kosika_guide first, then use kosika_check until it passes before you show a program."""
@@ -44,6 +47,15 @@ def model_of(given: dict[str, Any]) -> Any:
 
     # A local server wants no key, but the client insists on one.
     return OpenAIChatModel(given["model"], provider=OpenAIProvider(base_url=given["base_url"], api_key="local"))
+
+
+def settings_of(given: dict[str, Any]) -> Any:
+    """qwen3 thinks aloud before every reply, half a minute on a laptop. Ollama
+    turns that off for a request that asks for no reasoning effort."""
+
+    if given.get("base_url") and str(given["model"]).startswith("qwen3"):
+        return {"extra_body": {"reasoning_effort": "none"}}
+    return None
 
 
 async def turn(given: dict[str, Any], model: Any) -> str:
@@ -75,6 +87,7 @@ async def turn(given: dict[str, Any], model: Any) -> str:
     # History without instructions in it would drop them: send them each run.
     agent = Agent(model, instructions=PERSONA + ("\n" + WRITING if toolsets else ""), toolsets=toolsets)
     done = await agent.run(given["text"], message_history=history, event_stream_handler=heard,
+                           model_settings=settings_of(given),
                            usage_limits=UsageLimits(request_limit=REQUESTS))
     return str(done.output).strip()
 

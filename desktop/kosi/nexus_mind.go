@@ -21,10 +21,24 @@ import (
 	"gioui.org/widget/material"
 )
 
-// mindTold is what Nexus's own mind said, and the model it used.
+// mindTold is what Nexus's own mind said, and the model it used. By is set
+// instead when code answered with no model: how it knows.
 type mindTold struct {
 	Answer string `json:"answer"`
 	Model  string `json:"model"`
+	By     string `json:"by"`
+}
+
+// from is the line under an answer: who gave it, and whether it was checked.
+func (m *mindTold) from(used []string) string {
+	if m.By != "" {
+		return m.By + "."
+	}
+	took := "Pydantic AI on " + m.Model
+	if len(used) > 0 {
+		took += ", using " + strings.Join(used, ", ")
+	}
+	return took + ". Nobody checked this answer."
 }
 
 // mindState is whether that mind can answer (GET /api/kosi/nexus-mind).
@@ -70,7 +84,7 @@ func (st *studio) checkMind() *mindState {
 
 // mindPart shows an answer too long for the card, in full.
 func mindPart(m *mindTold) *part {
-	return &part{View: "mind", Name: "Nexus's answer", Told: "From " + m.Model + ", through Pydantic AI. Nobody checked it.",
+	return &part{View: "mind", Name: "Nexus's answer", Told: m.from(nil),
 		Items: []partRow{{Title: "In full", Detail: m.Answer, whole: true}}}
 }
 
@@ -100,10 +114,6 @@ func (w *Window) drawMind(gtx layout.Context, x, y, width int, dp func(float64) 
 			used = append(used, strings.TrimSuffix(strings.TrimPrefix(s.Label, "Nexus used "), ", through Kosika's MCP server"))
 		}
 	}
-	took := "Pydantic AI on " + a.Mind.Model
-	if len(used) > 0 {
-		took += ", using " + strings.Join(used, ", ")
-	}
-	w.label(gtx, took+". Nobody checked this answer.", x, y, width, 12, fade(amber, 0.9), text.Start, 1)
+	w.label(gtx, a.Mind.from(used), x, y, width, 12, fade(amber, 0.9), text.Start, 1)
 	return y + dp(20)
 }

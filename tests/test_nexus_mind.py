@@ -82,3 +82,48 @@ def test_ready_says_what_is_missing(monkeypatch, tmp_path):
     monkeypatch.setenv("NEXUS_PYTHON", sys.executable)
     monkeypatch.setenv("NEXUS_MODEL", "groq:some-model")
     assert nexus_mind.ready() == {"ready": True, "model": "groq:some-model"}
+
+
+@pytest.mark.parametrize("text, said", [
+    ("What is 17 times 23?", "17 × 23 = 391."),
+    ("what's 0.1 + 0.2", "0.1 + 0.2 = 0.3."),
+    ("1,200 divided by 8", "1200 ÷ 8 = 150."),
+    ("calculate (2 + 3) * 4 - 1", "(2 + 3) × 4 - 1 = 19."),
+    ("what is 1 minus 1.25", "1 - 1.25 = -0.25."),
+    ("10 / 3", "10 ÷ 3 is about 3.33333, or exactly 10/3."),
+    ("what is 5 over 0", "5 ÷ 0 has no answer: nothing can be divided by zero."),
+])
+def test_a_plain_sum_is_worked_out_exactly(text, said):
+    assert nexus_mind.worked_out(text) == said
+
+
+@pytest.mark.parametrize("text", ["what is 17", "what is love", "2 ** 99999", "7 // 2", "what is 2 + two", "draw 3 x 3 squares",
+                                  "what is 3 + (", "", "is 3 times 4 more than 10", "1.2.3 + 4", "(" * 300 + "1+1" + ")" * 300])
+def test_what_is_not_a_plain_sum_is_left_alone(text):
+    assert nexus_mind.worked_out(text) is None
+
+
+def test_a_sum_and_what_is_running_need_no_model(mind):
+    mind('tell({"answer": "outside"})\n')
+
+    def health():
+        return {"ollama": True, "router": False, "local_models": ["a", "b"]}
+
+    told = []
+    got = nexus_mind.ask("What is 17 times 23?", emit=told.append, health=health)
+    assert got["mind"]["answer"] == "17 × 23 = 391." and "no model" in got["mind"]["by"] and "plan" in told[0]
+    got = nexus_mind.ask("Which parts of Kosika are running right now?", health=health)
+    assert got["mind"]["answer"] == ("Studio is running. Ollama is running, with 2 models on this laptop. "
+                                     "The model router is off. My own mind is ready, on stand-in.")
+
+
+@pytest.mark.parametrize("text", ["what is the router on github", "how is kosika connected to go", "what is going on", "is the weather on"])
+def test_other_asks_are_not_about_what_is_running(text):
+    assert nexus_mind.running(text, lambda: {}) is None
+
+
+@pytest.mark.parametrize("text", ["What can you do that Kosi can't?", "how are you different from kosi"])
+def test_talk_about_nexus_and_kosi_reaches_its_mind(mind, text):
+    assert not nexus_mind.has_sign(text)
+    assert nexus_mind.has_sign("what can Kosi do")
+    assert nexus_mind.has_sign("draw a picture of you and Kosi")

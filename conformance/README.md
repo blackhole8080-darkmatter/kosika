@@ -21,6 +21,11 @@ Every program here gives the same result on any machine. It reaches no
 file and no real model; where a workflow asks a model or uses a tool, the
 test scripts what it answers.
 
+`builtin_answers.jsonl` holds about 2,000 calls of the built-in methods and
+operators, on inputs chosen to be awkward, each with its answer or failure.
+Both engines are held to it, to the last digit, by
+`tests/test_builtin_answers.py` and `native/builtin_answers_test.go`.
+
 ## What an engine must do
 
 For each `.kos` file, `ENGINE test FILE` must print exactly the text in

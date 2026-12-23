@@ -180,6 +180,12 @@ func TestNexusAsksItsOwnMindAndAnOlderStudioTheOldWay(t *testing.T) {
 	if (&mindTold{Answer: "Short."}).tooLong() || !(&mindTold{Answer: strings.Repeat("a\n", 9)}).tooLong() {
 		t.Fatal("the side panel opens for the wrong answers")
 	}
+	if got := (&mindTold{Model: "m"}).from([]string{"kosika_check"}); got != "Pydantic AI on m, using kosika_check. Nobody checked this answer." {
+		t.Fatal(got)
+	}
+	if got := (&mindTold{By: "Worked out exactly, with no model"}).from(nil); got != "Worked out exactly, with no model." {
+		t.Fatal(got)
+	}
 }
 
 func TestTheLightStaysOnItsLine(t *testing.T) {
