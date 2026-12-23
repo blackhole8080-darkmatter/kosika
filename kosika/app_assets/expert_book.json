@@ -84,6 +84,50 @@
    "body": "if not isinstance(times, int) or times < 0:\n    raise ValueError(\"times must be a non-negative integer\")\nreturn self * times",
    "by": "Qwen3 4B"
   },
+  "text_pad_right": {
+   "body": "if not isinstance(width, int) or width < 0:\n    raise ValueError(\"width must be a non-negative integer\")\nif len(fill) != 1:\n    raise ValueError(\"fill must be exactly one character\")\nif width <= len(self):\n    return self\npadding = (width - len(self)) * fill\nreturn self + padding",
+   "by": "Qwen3 4B"
+  },
+  "text_trim_start": {
+   "body": "return self.lstrip()",
+   "by": "Qwen3 4B"
+  },
+  "text_trim_end": {
+   "body": "return self.rstrip()",
+   "by": "Qwen3 4B"
+  },
+  "text_capitalize": {
+   "body": "if not isinstance(self, str):\n    raise ValueError(\"Input must be a string\")\n\nif len(self) == 0:\n    return \"\"\n\nfirst_char = self[0].upper()\nrest_chars = self[1:].lower()\n\nreturn first_char + rest_chars",
+   "by": "Qwen3 4B"
+  },
+  "text_title": {
+   "body": "s = self\n# Split by single spaces, but preserve empty strings from consecutive spaces\nparts = s.split(' ')\n\n# Capitalize first letter of each part and make the rest lowercase\ncapitalized_parts = []\nfor part in parts:\n    if not part:\n        capitalized_parts.append('')\n    else:\n        if len(part) == 1:\n            capitalized_parts.append(part.upper())\n        else:\n            capitalized_parts.append(part[0].upper() + part[1:].lower())\n\n# Join with single space\nresult = ' '.join(capitalized_parts)\n\n# Validate: ensure no invalid characters or unexpected behavior\n# The function should work for all valid inputs as per examples\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "text_count": {
+   "body": "if not part:\n    raise ValueError(\"Empty part fails\")\n\nif self == \"\":\n    return 0\n\ncount = 0\nstart = 0\nwhile True:\n    pos = self.find(part, start)\n    if pos == -1:\n        break\n    count += 1\n    start = pos + 1  # Move by one to avoid overlap\n\nreturn count",
+   "by": "Qwen3 4B"
+  },
+  "text_reverse": {
+   "body": "return self[::-1]",
+   "by": "Qwen3 4B"
+  },
+  "text_first_word": {
+   "body": "text = self\nif not isinstance(text, str):\n    raise ValueError(\"Input must be a string\")\nwords = text.strip().split()\nif not words:\n    return \"\"\nreturn words[0]",
+   "by": "Qwen3 4B"
+  },
+  "text_truncate": {
+   "body": "if most != int(most) or most < 1:\n    raise ValueError(\"truncate needs a whole number of 1 or more\")\nreturn self if len(self) <= most else self[: int(most) - 1] + \"…\"",
+   "by": "person"
+  },
+  "text_is_upper_letter": {
+   "body": "text = self\nif not isinstance(text, str):\n    raise ValueError(\"Input must be a string\")\n\nif len(text) != 1:\n    return False\n\nchar = text[0]\nif not char.isalpha():\n    return False\n\nreturn char.isupper() and char.isascii()",
+   "by": "Qwen3 4B"
+  },
+  "text_is_hex_colour": {
+   "body": "# Check if the string starts with '#'\nif not self.startswith('#'):\n    return False\n\n# Extract the part after the '#' and check if it's exactly 3 or 6 hex digits\nhex_part = self[1:]\n\n# Validate that the hex part is either 3 or 6 characters long\nif len(hex_part) != 3 and len(hex_part) != 6:\n    return False\n\n# Check if all characters in the hex part are valid hex digits (0-9, a-f, A-F)\nif not re.match(r'^[0-9a-fA-F]+$', hex_part):\n    return False\n\nreturn True",
+   "by": "Qwen3 4B"
+  },
   "number_floor": {
    "body": "return math.floor(self)",
    "by": "person"
@@ -129,19 +173,19 @@
    "by": "Qwen3 4B"
   },
   "number_sin": {
-   "body": "angle_in_degrees = self\nangle_in_radians = math.radians(angle_in_degrees)\nsine_value = math.sin(angle_in_radians)\nreturn round(sine_value, 9)",
-   "by": "Qwen3 4B"
+   "body": "return round(math.sin(math.radians(self)), 9) + 0.0",
+   "by": "person"
   },
   "number_cos": {
-   "body": "angle_degrees = self\nangle_radians = math.radians(angle_degrees)\ncosine_value = math.cos(angle_radians)\nreturn round(cosine_value, 9)",
-   "by": "Qwen3 4B"
+   "body": "return round(math.cos(math.radians(self)), 9) + 0.0",
+   "by": "person"
   },
   "number_to_text": {
    "body": "num = self\n\n# Handle the case where the number is 0.0 or 0, return \"0\"\nif num == 0:\n    return \"0\"\n\n# Convert to string with default formatting\ntext = str(num)\n\n# If it's a whole number (no decimal part), remove trailing .0\nif '.' in text:\n    # Split into integer and fractional parts\n    int_part, frac_part = text.split('.')\n    \n    # If the fractional part is all zeros, remove the decimal point\n    if len(frac_part) > 0 and all(c == '0' for c in frac_part):\n        return int_part\n\n# For negative numbers, ensure we don't have .0 at the end\nif text.startswith('-'):\n    # Check if after removing minus sign, it's a whole number\n    rest = text[1:]\n    if '.' in rest:\n        int_part, frac_part = rest.split('.')\n        if len(frac_part) > 0 and all(c == '0' for c in frac_part):\n            return '-' + int_part\n\n# If we have a decimal part that's not all zeros, keep it\nreturn text",
    "by": "Qwen3 4B"
   },
   "number_to_fixed": {
-   "body": "if digits != int(digits) or not 0 <= digits <= 20:\n    raise ValueError(\"to_fixed needs 0 to 20 digits\")\nreturn f\"{float(self):.{int(digits)}f}\"",
+   "body": "if digits != int(digits) or not 0 <= digits <= 20:\n    raise ValueError(\"to_fixed needs 0 to 20 digits\")\ntext = f\"{float(self):.{int(digits)}f}\"\n# What rounds to nothing has no sign.\nreturn text if any(c in \"123456789\" for c in text) else text.lstrip(\"-\")",
    "by": "person"
   },
   "number_power": {
@@ -202,6 +246,10 @@
   },
   "list_index_of": {
    "body": "try:\n    return self.index(item)\nexcept ValueError:\n    return None",
+   "by": "Qwen3 4B"
+  },
+  "list_count": {
+   "body": "return self.count(item)",
    "by": "Qwen3 4B"
   },
   "list_is_empty": {
@@ -342,13 +390,57 @@
    "body": "if times < 0 || times != math.Floor(times) {\n    panic(\"times must be non-negative and whole\")\n}\n\nif times == 0 {\n    return \"\"\n}\n\nintTimes := int(times)\nresult := \"\"\nfor i := 0; i < intTimes; i++ {\n    result += self\n}\n\nreturn result",
    "by": "Qwen3 4B"
   },
+  "text_pad_right": {
+   "body": "if width < 0 || width != math.Floor(width) || utf8.RuneCountInString(fill) != 1 {\n    panic(\"pad_right needs a whole width and one character\")\n}\nmissing := int(width) - utf8.RuneCountInString(self)\nreturn self + strings.Repeat(fill, max(missing, 0))",
+   "by": "person"
+  },
+  "text_trim_start": {
+   "body": "// Use strings.TrimLeft to remove leading whitespace characters\n// The function will trim only leading spaces and other white space characters\nreturn strings.TrimLeft(self, \" \\t\\n\\r\")",
+   "by": "Qwen3 4B"
+  },
+  "text_trim_end": {
+   "body": "return strings.TrimRight(self, \" \\t\\n\\r\")",
+   "by": "Qwen3 4B"
+  },
+  "text_capitalize": {
+   "body": "if len(self) == 0 {\n    return \"\"\n}\n\n// Get the first rune and convert it to uppercase\nr := []rune(self)\nif len(r) == 0 {\n    panic(\"empty string\")\n}\n\n// Capitalize the first character\nfirst := rune(r[0])\ncapitalizedFirst := unicode.ToUpper(first)\n\n// Create a new string with the first character capitalized and all others lowercase\nresult := string(capitalizedFirst)\nfor i := 1; i < len(r); i++ {\n    result += string(unicode.ToLower(r[i]))\n}\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "text_title": {
+   "body": "words := strings.Split(self, \" \")\nfor i, word := range words {\n    letters := []rune(word)\n    if len(letters) > 0 {\n        words[i] = strings.ToUpper(string(letters[:1])) + strings.ToLower(string(letters[1:]))\n    }\n}\nreturn strings.Join(words, \" \")",
+   "by": "person"
+  },
+  "text_count": {
+   "body": "if len(part) == 0 {\n    panic(\"empty part\")\n}\n\nif len(self) < len(part) {\n    return 0.0\n}\n\ncount := 0.0\nstart := 0\n\nfor start <= len(self)-len(part) {\n    end := start + len(part)\n    substring := self[start:end]\n    \n    if substring == part {\n        count++\n        start++ // Move by one character (not by len(part)) to avoid overlaps\n    } else {\n        start++\n    }\n}\n\nreturn float64(count)",
+   "by": "Qwen3 4B"
+  },
+  "text_reverse": {
+   "body": "runes := []rune(self)\nreversed := make([]rune, len(runes))\nfor i, r := range runes {\n    reversed[len(runes)-1-i] = r\n}\nreturn string(reversed)",
+   "by": "Qwen3 4B"
+  },
+  "text_first_word": {
+   "body": "// Trim leading and trailing whitespace, then split by whitespace\ntrimmed := strings.TrimSpace(self)\nif len(trimmed) == 0 {\n    return \"\"\n}\n\n// Split the string into words using space as delimiter\nparts := strings.Fields(trimmed)\n\n// Return the first word (first element of parts)\nif len(parts) == 0 {\n    return \"\"\n}\n\nreturn parts[0]",
+   "by": "Qwen3 4B"
+  },
+  "text_truncate": {
+   "body": "if most != math.Floor(most) || most < 1 {\n    panic(\"truncate needs a whole number of 1 or more\")\n}\nletters := []rune(self)\nif float64(len(letters)) <= most {\n    return self\n}\nreturn string(letters[:int(most)-1]) + \"…\"",
+   "by": "person"
+  },
+  "text_is_upper_letter": {
+   "body": "if len(self) != 1 {\n    return false\n}\n\nr := []rune(self)[0]\nreturn r >= 'A' && r <= 'Z'",
+   "by": "Qwen3 4B"
+  },
+  "text_is_hex_colour": {
+   "body": "// Check if the string starts with '#'\nif len(self) < 1 || self[0] != '#' {\n    return false\n}\n\n// Extract the part after the hash mark\ncolorPart := self[1:]\nif len(colorPart) != 3 && len(colorPart) != 6 {\n    return false\n}\n\n// Check each character in the color part\nfor _, c := range colorPart {\n    if !unicode.IsDigit(c) && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {\n        return false\n    }\n}\n\nreturn true",
+   "by": "Qwen3 4B"
+  },
   "number_floor": {
-   "body": "return math.Floor(self)",
+   "body": "return math.Floor(self) + 0",
    "by": "person"
   },
   "number_ceil": {
-   "body": "if self == math.Floor(self) {\n    return self\n}\nif self < 0 {\n    // For negative numbers, ceil means the smallest integer greater than or equal to the number\n    // e.g., -2.5 -> -2 (since -2 is greater than -2.5)\n    return math.Ceil(self)\n}\n// For positive numbers, use math.Ceil\nreturn math.Ceil(self)",
-   "by": "Qwen3 4B"
+   "body": "return math.Ceil(self) + 0",
+   "by": "person"
   },
   "number_round": {
    "body": "return math.Floor(self + 0.5)",
@@ -395,11 +487,11 @@
    "by": "Qwen3 4B"
   },
   "number_to_text": {
-   "body": "// Convert the float64 to a string using Go's built-in strconv package\n// This handles negative numbers, zero, and decimal points correctly\nreturn strconv.FormatFloat(self, 'f', -1, 64)",
-   "by": "Qwen3 4B"
+   "body": "if self == math.Floor(self) {\n    return strconv.FormatFloat(self+0, 'f', -1, 64)\n}\n// Very small numbers are written as 1.5e-07.\nif math.Abs(self) < 0.0001 {\n    return strconv.FormatFloat(self, 'e', -1, 64)\n}\nreturn strconv.FormatFloat(self, 'f', -1, 64)",
+   "by": "person"
   },
   "number_to_fixed": {
-   "body": "if digits != math.Floor(digits) || digits < 0 || digits > 20 {\n    panic(\"to_fixed needs 0 to 20 digits\")\n}\nreturn strconv.FormatFloat(self+0, 'f', int(digits), 64)",
+   "body": "if digits != math.Floor(digits) || digits < 0 || digits > 20 {\n    panic(\"to_fixed needs 0 to 20 digits\")\n}\ntext := strconv.FormatFloat(self, 'f', int(digits), 64)\nif !strings.ContainsAny(text, \"123456789\") {\n    // What rounds to nothing has no sign.\n    return strings.TrimPrefix(text, \"-\")\n}\nreturn text",
    "by": "person"
   },
   "number_power": {
@@ -460,6 +552,10 @@
   },
   "list_index_of": {
    "body": "for i, other := range self {\n    if same(item, other) {\n        return some(float64(i))\n    }\n}\nreturn nil",
+   "by": "person"
+  },
+  "list_count": {
+   "body": "count := 0\nfor _, value := range self {\n    if any(value) == any(item) {\n        count++\n    }\n}\nreturn float64(count)",
    "by": "person"
   },
   "list_is_empty": {
