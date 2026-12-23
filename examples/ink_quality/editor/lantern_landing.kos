@@ -1,0 +1,202 @@
+// Original non-canon figures. Hand-set profiles, yaw, proportions, and staging; computed surface points and connectivity.
+import "std/designs_3d.kos"
+fn ll_box(x:Number,y:Number,z:Number,a:Number,b:Number,c:Number) -> D3Mesh {
+  let v=for i in 0 until 8 { {x:x+(if i%2==0 {-a/2} else {a/2}),y:y+(if (i/2).floor()%2==0 {-b/2} else {b/2}),z:z+(if i<4 {-c/2} else {c/2})} }
+  let inds=[[0,2,1],[1,2,3],[4,5,6],[5,7,6],[0,1,4],[1,5,4],[2,6,3],[3,6,7],[0,4,2],[2,4,6],[1,3,5],[3,7,5]]
+  return {vertices:v,faces:for q in inds {{a:q[0],b:q[1],c:q[2],hue:0}}}
+}
+fn ll_arch(z:Number,reach:Number,spring:Number,thick:Number,deep:Number) -> D3Mesh {
+ let n=17
+ let vertices=for i in 0 until n*4 {
+  let j=i%n
+  let arc=(j-1)*180/(n-3)
+  let r=if (i/n).floor()%2==1 {reach+thick} else {reach}
+  let bottom=j==0 or j==n-1
+  let x=if j==0 {r} else {if j==n-1 {-r} else {r*arc.cos()}}
+  let y=if bottom {0} else {spring+r*arc.sin()}
+  {x:x,y:y,z:z+(if i<n*2 {deep/2} else {-deep/2})}
+ }
+ let starts=[[0,1],[3,2],[2,0],[1,3]]
+ let quads=for i in 0 until (n-1)*4 {
+  let j=i%(n-1)
+  let group=(i/(n-1)).floor()
+  let a=starts[group][0]*n+j
+  let b=starts[group][1]*n+j
+  let indexes=[a,b,a+1,b+1]
+  indexes
+ }
+ let first=for q in quads {{a:q[0],b:q[2],c:q[1],hue:0}}
+ let second=for q in quads {{a:q[1],b:q[2],c:q[3],hue:0}}
+ var faces=first
+ for f in second {faces=faces.append(f)}
+ return {vertices:vertices,faces:faces}
+}
+record LandingAsk { shot:Text }
+record LandingPart { name:Text layer:Text color:Number[] smooth:Bool lit:Bool mesh:D3Mesh }
+record LandingShot { shot:Text title:Text parts:LandingPart[] }
+fn lp(name:Text,layer:Text,c:Number[],sm:Bool,lit:Bool,m:D3Mesh) -> LandingPart {return {name:name,layer:layer,color:c,smooth:sm,lit:lit,mesh:m}}
+fn ll_grid(rows:Number,cols:Number) -> D3Face[] {
+ return for i in 0 until (rows-1)*cols*2 {
+  let q=(i/2).floor() let r=(q/cols).floor() let c=q%cols
+  let a=r*cols+c let b=r*cols+(c+1)%cols let under=a+cols let d=b+cols
+  if i%2==0 {{a:a,b:b,c:under,hue:0}} else {{a:b,b:d,c:under,hue:0}}
+ }
+}
+fn ll_loft(r:Number[][],n:Number) -> D3Mesh {
+ let v=for i in 0 until r.length()*n {
+  let row=r[(i/n).floor()] let a=i%n*360/n
+  let ss=a.sin() let cc=a.cos()
+  let za=if cc>=0 {row[3]} else {row[4]}
+  {x:row[5]+row[1]*ss,y:row[0],z:row[2]+za*cc}
+ }
+ return {vertices:v,faces:ll_grid(r.length(),n)}
+}
+fn ll_oval(x:Number,y:Number,z:Number,rx:Number,ry:Number,rz:Number) -> D3Mesh {
+ let rows=for i in 0 until 9 {let t=-90+i*22.5 let c=t.cos().abs() let row=[y+ry*t.sin(),rx*c,z,rz*c,rz*c,x] row}
+ return ll_loft(rows,16)
+}
+fn ll_transform(m:D3Mesh,x:Number,z:Number,yaw:Number,s:Number) -> D3Mesh {
+ return {vertices:for v in m.vertices {{x:x+s*(v.x*yaw.cos()+v.z*yaw.sin()),y:v.y*s,z:z+s*(v.z*yaw.cos()-v.x*yaw.sin())}},faces:m.faces}
+}
+fn ll_patch(a:D3Point,b:D3Point,c:D3Point,d:D3Point) -> D3Mesh {
+ return {vertices:[a,b,c,d],faces:[{a:0,b:1,c:2,hue:0},{a:0,b:2,c:3,hue:0}]}
+}
+fn ll_p(x:Number,y:Number,z:Number) -> D3Point {return {x:x,y:y,z:z}}
+fn ll_face(f:Bool,skin:Number[],shade:Number[],ink:Number[],iris:Number[],hair:Number[],glint:Number[]) -> LandingPart[] {
+ let wider=if f {0.018} else {0}
+ let head=ll_loft([
+ [1.49,0.02,0.026,0.015,0.020,0], [1.535,0.076,0.016,0.073,0.06,0], [1.59,0.121+wider,0.006,0.113,0.089,0],
+ [1.66,0.149+wider,0,0.134,0.110,0], [1.73,0.157+wider,0,0.138,0.131,0], [1.81,0.161+wider,-0.009,0.134,0.139,0],
+ [1.89,0.144+wider,-0.010,0.118,0.119,0], [1.94,0.103,-0.012,0.077,0.090,0], [1.962,0.004,-0.012,0.007,0.007,0]],28)
+ let cap=for i in 0 until 8*32 {
+  let u=i%32*360/32 let v=(i/32).floor()/7
+  let front=u.cos() let sweep=(u*2+24).sin()
+  let fall=if front>0 {1.79+0.075*front+0.034*sweep} else {1.62+0.11*(1+front)}
+  let a=v*90 let c=a.cos().abs()
+  let r0=0.18+wider
+  {x:c*r0*u.sin(),y:fall+(2.00-fall)*a.sin(),z:-0.009+c*0.157*u.cos()}
+ }
+ let mcap:D3Mesh={vertices:cap,faces:ll_grid(8,32)}
+ let nose:D3Mesh={vertices:[ll_p(0,1.735,0.138),ll_p(-0.033,1.645,0.128),ll_p(0,1.651,0.178),ll_p(0.029,1.644,0.127),ll_p(0,1.621,0.128)],faces:[{a:0,b:1,c:2,hue:0},{a:0,b:2,c:3,hue:0},{a:1,b:4,c:2,hue:0},{a:2,b:4,c:3,hue:0}]}
+ let mouth=ll_patch(ll_p(-0.041,1.599,0.123),ll_p(0.037,1.598,0.125),ll_p(0.041,1.590,0.123),ll_p(-0.040,1.591,0.122))
+ var out=[lp("Head","cast",skin,true,true,head),lp("Hair volume","cast",hair,true,true,mcap),lp("Nose","cast",skin,true,true,nose),lp("Mouth","cast",shade,false,false,mouth)]
+ for side in [-1,1] {
+   let x=side*(0.066+wider*0.28) let inx=side*0.028 let ex=side*(0.122+wider*0.20)
+   let ear=ll_oval(side*(0.147+wider),1.681,-0.010,0.026,0.049,0.030)
+   let white=ll_patch(ll_p(inx,1.702,0.142),ll_p(x,1.724,0.142),ll_p(ex,1.710,0.110),ll_p(x,1.695,0.145))
+   let eyeliner=ll_patch(ll_p(inx,1.702,0.144),ll_p(x,1.724,0.146),ll_p(ex,1.711,0.114),ll_p(x,1.729,0.145))
+   let eye=ll_oval(x+0.006,1.708,0.144,0.014,0.014,0.008)
+   let pupil=ll_oval(x+0.008,1.708,0.151,0.006,0.010,0.004)
+   let blink=ll_oval(x+0.010,1.714,0.155,0.0025,0.0025,0.0015)
+   let brow=ll_patch(ll_p(inx,1.752,0.142),ll_p(x,1.767,0.147),ll_p(ex,1.756,0.117),ll_p(x,1.753,0.150))
+   out=out.append(lp("Ear","cast",skin,true,true,ear)).append(lp("Eye white","cast",[224,215,202],false,false,white)).append(lp("Lash line","cast",ink,false,false,eyeliner)).append(lp("Iris","cast",iris,false,false,eye)).append(lp("Pupil","cast",ink,false,false,pupil)).append(lp("Catchlight","cast",[250,231,207],false,false,blink)).append(lp("Brow","cast",ink,false,false,brow))
+ }
+ let sweep=if f {[-0.137,-0.085,-0.027,0.04]} else {[-0.11,-0.045,0.02,0.08]}
+ for i in 0 until sweep.length() {
+   let x=sweep[i] let k=if f {0.038} else {-0.029}
+   let dz=0.163-x.abs()*0.31
+   let blank=ll_patch(ll_p(x,1.96-i*0.005,dz-0.043),ll_p(x+0.048,1.944-i*0.006,dz-0.027),ll_p(x+k,1.785+i*0.015,dz+0.012),ll_p(x-0.020,1.835+i*0.010,dz+0.012))
+   out=out.append(lp("Fringe lock","cast",if i%3==1 {glint} else {hair},false,true,blank))
+ }
+ return out
+}
+fn ll_person(f:Bool,x:Number,z:Number,yaw:Number,s:Number) -> LandingPart[] {
+ let layer=if f {"figure-b"} else {"figure-a"}
+ let navy=if f {[111,62,63]} else {[65,83,109]}
+ let trim=if f {[134,81,74]} else {[78,103,130]}
+ let skin=if f {[207,153,120]} else {[187,166,154]}
+ let shade=if f {[82,51,51]} else {[84,66,74]}
+ let hair=if f {[52,34,42]} else {[32,39,61]}
+ let glint=if f {[78,50,55]} else {[55,65,91]}
+ let eyes=if f {[105,74,58]} else {[62,94,103]}
+ let neck=ll_loft([[1.30,0.11,0,0.08,0.08,0],[1.40,0.087,0,0.076,0.076,0],[1.63,0.065,0,0.061,0.060,0]],16)
+ let body=ll_loft([[0.14,0.235,0,0.13,0.114,0],[0.63,0.249,0.006,0.145,0.121,0],[0.90,0.214,0.009,0.151,0.140,0],[1.12,0.278,0.011,0.17,0.141,0],[1.27,0.302,0.001,0.137,0.126,0],[1.36,0.227,0,0.108,0.111,0],[1.413,0.121,0,0.088,0.083,0]],24)
+ let left=ll_loft([[0.22,0.081,0.025,0.097,0.094,-0.252],[0.72,0.089,0.002,0.103,0.104,-0.275],[0.98,0.102,0,0.116,0.110,-0.277],[1.17,0.121,0,0.128,0.113,-0.261],[1.28,0.097,0,0.101,0.093,-0.24],[1.34,0.045,0,0.053,0.046,-0.218]],16)
+ let right=ll_loft([[0.24,0.079,0.086,0.085,0.088,0.263],[0.71,0.101,0.062,0.101,0.090,0.271],[0.97,0.109,0.013,0.112,0.110,0.283],[1.18,0.124,0,0.121,0.114,0.274],[1.28,0.09,0,0.101,0.093,0.24],[1.34,0.045,0,0.05,0.055,0.212]],16)
+ let shirt=ll_patch(ll_p(-0.095,1.398,0.082),ll_p(0.091,1.39,0.095),ll_p(0.104,1.225,0.200),ll_p(-0.09,1.20,0.197))
+ let lap=ll_patch(ll_p(-0.125,1.394,0.086),ll_p(-0.183,1.295,0.125),ll_p(-0.109,1.19,0.179),ll_p(-0.015,1.14,0.187))
+ let lap2=ll_patch(ll_p(0.109,1.391,0.089),ll_p(0.173,1.299,0.123),ll_p(0.105,1.20,0.174),ll_p(0.016,1.132,0.185))
+ let knot=ll_patch(ll_p(-0.026,1.25,0.199),ll_p(0.022,1.25,0.199),ll_p(0.042,1.114,0.203),ll_p(-0.025,1.110,0.202))
+ let face0=ll_face(f,skin,shade,[30,28,35],eyes,hair,glint)
+ let tip=if f {4} else {-2}
+ let turn=if f {-8} else {5}
+ let face=for item in face0 {
+  let shifted=for v in item.mesh.vertices {
+   let dy=v.y-1.52 let dz=v.z-0.018
+   let py=dy*tip.cos()-dz*tip.sin() let pz=dy*tip.sin()+dz*tip.cos()
+   {x:v.x*turn.cos()+pz*turn.sin(),y:1.52+py,z:0.018+pz*turn.cos()-v.x*turn.sin()}
+  }
+  {..item,mesh:{vertices:shifted,faces:item.mesh.faces}}
+ }
+ var out=[lp("Neck",layer,skin,true,true,neck),lp("Tailored coat",layer,navy,true,true,body),lp("Far shoulder and sleeve",layer,navy,true,true,left),lp("Near shoulder and sleeve",layer,trim,true,true,right),lp("Collar",layer,if f {[161,117,100]} else {[198,198,186]},false,true,shirt),lp("Lapel L",layer,trim,false,true,lap),lp("Lapel R",layer,trim,false,true,lap2)]
+ if not f {out=out.append(lp("Tie",layer,[132,72,73],false,true,knot))}
+ if f {
+  let scarf=ll_patch(ll_p(-0.096,1.360,0.114),ll_p(0.093,1.337,0.108),ll_p(0.044,1.260,0.208),ll_p(-0.131,1.295,0.178))
+  out=out.append(lp("Oxblood neck wrap",layer,[115,58,67],false,true,scarf))
+ }
+ for part in face {out=out.append(part)}
+ return for part in out {{..part,layer:layer,mesh:ll_transform(part.mesh,x,z,yaw,s)}}
+}
+fn ll_opening() -> D3Mesh {
+ let v=for i in 0 until 22 {
+   let a=(i-2)*180/18
+   if i==0 {ll_p(0,1.51,-2.962)} else {if i==1 {ll_p(0.77,0.02,-2.962)} else {if i==21 {ll_p(-0.77,0.02,-2.962)} else {ll_p(0.77*a.cos(),1.57+0.77*a.sin(),-2.962)}}}
+ }
+ let f=for i in 0 until 21 {{a:0,b:i+1,c:if i==20 {1} else {i+2},hue:0}}
+ return {vertices:v,faces:f}
+}
+fn ll_set() -> LandingPart[] {
+ let cap=lp("Rear wall","distant",[58,64,77],false,false,ll_box(0,1.65,-3.10,12,3.5,0.14))
+ let floor=lp("Floor","distant",[55,57,67],false,false,ll_box(0,-0.13,-0.6,13,0.22,14))
+ let arch=lp("Landing arch","set",[86,88,100],false,true,ll_arch(-2.39,0.81,1.62,0.19,0.35))
+ let arch2=lp("Recess arch","set",[53,54,68],false,true,ll_arch(-2.71,0.70,1.61,0.12,0.12))
+ let wall=lp("Recess","distant",[22,27,37],false,false,ll_opening())
+ let sill=lp("Window opening","set",[161,197,218],false,false,ll_box(-1.91,1.8,-2.98,0.83,1.09,0.08))
+ let gate=for i in 0 until 5 {
+  let x=(i-2)*0.24 let h=if i==0 or i==4 {1.91} else {2.10}
+  lp("Recess bar","set",[37,43,53],false,false,ll_box(x,h/2,-2.932,0.024,h,0.035))
+ }
+ var out=[cap,floor,wall,arch,arch2,sill]
+ for p in gate {out=out.append(p)}
+ let tie=lp("Gate crossbar","set",[36,40,50],false,false,ll_box(0,1.30,-2.912,1.26,0.022,0.035))
+ out=out.append(tie)
+ for i in 0 until 5 {
+  let y=0.18+i*0.43
+  out=out.append(lp("Cold stone joint","distant",[42,47,59],false,false,ll_box(-2.34,y,-3.012,2.55,0.013,0.01)))
+  out=out.append(lp("Warm stone joint","distant",[46,42,48],false,false,ll_box(2.34,y,-3.012,2.55,0.013,0.01)))
+  let t=if i%2==0 {0} else {0.32}
+  for k in 0 until 3 {
+   let x=1.32+k*0.72+t
+   out=out.append(lp("Stone bond left","distant",[43,48,59],false,false,ll_box(-x,y+0.208,-3.010,0.011,0.422,0.011)))
+   out=out.append(lp("Stone bond right","distant",[50,45,50],false,false,ll_box(x,y+0.208,-3.010,0.011,0.422,0.011)))
+  }
+ }
+ for i in 0 until 4 {
+  let x=-2.28+i*0.25
+  out=out.append(lp("Window mullion","set",[49,61,77],false,false,ll_box(x,1.8,-2.89,0.031,1.11,0.046)))
+ }
+ let cross=lp("Window crossbar","set",[55,67,82],false,false,ll_box(-1.91,1.86,-2.89,0.86,0.034,0.06))
+ let lantern=lp("Lantern frame","set",[83,52,48],false,true,ll_box(1.95,1.94,-2.66,0.26,0.391,0.14))
+ let glow=lp("Lantern panes","set",[252,181,104],false,false,ll_box(1.95,1.955,-2.574,0.18,0.290,0.039))
+ let hook=lp("Lantern wall hook","set",[62,53,53],false,true,ll_box(1.95,2.22,-2.77,0.036,0.20,0.038))
+ let hood=lp("Lantern top","set",[81,56,49],false,true,ll_box(1.95,2.14,-2.65,0.293,0.055,0.17))
+ let rail=lp("Lantern seam","set",[106,60,49],false,false,ll_box(1.95,1.95,-2.542,0.022,0.31,0.022))
+ let jamb1=lp("Left stone jamb","set",[45,56,74],false,true,ll_box(-2.83,1.5,-2.38,0.21,3.6,0.45))
+ let jamb2=lp("Right stone jamb","set",[71,56,58],false,true,ll_box(2.81,1.5,-2.40,0.19,3.6,0.43))
+ return out.append(cross).append(lantern).append(glow).append(rail).append(hook).append(hood).append(jamb1).append(jamb2)
+}
+fn lantern_landing(a:LandingAsk) -> LandingShot {
+ if a.shot!="landing" {return {shot:"",title:"",parts:[]}}
+ let room=ll_set()
+ let a0=ll_person(false,-0.60,0.39,46,1)
+ let b0=ll_person(true,0.58,-0.42,-47,0.98)
+ var out=room
+ for p in a0 {out=out.append(p)}
+ for p in b0 {out=out.append(p)}
+ return {shot:a.shot,title:"Lantern Landing",parts:out}
+}
+workflow lantern_landing(a:LandingAsk) -> LandingShot {output=lantern_landing(a)}
+test "the compare fixture contains separate poses, geometry and four depth groups" {
+ a=lantern_landing({shot:"landing"})
+ expect a.parts.length()>60 and a.parts[0].layer=="distant" and a.parts[2].mesh.vertices.length()>0 and a.parts[a.parts.length()-1].layer=="figure-b" and lantern_landing({shot:"other"}).parts.length()==0
+}

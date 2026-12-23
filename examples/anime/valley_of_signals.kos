@@ -1,0 +1,286 @@
+// Original 16:9 environment art: a path of dawn lights across a mist-cut valley.
+// Relief masks and brush directions are native SVG composed in Kosika, not photos.
+import "designs_show_style.kos"
+import "std/software.kos"
+import "valley_sandstone.kos"
+import "std/designs_edge_style.kos"
+import "std/designs_look_style.kos"
+import "std/designs_material_style.kos"
+record VSAsk { dawn:Number paint:Bool seed:Number poster:Bool }
+record VSStoneAsk { angle:Number paint:Bool seed:Number poster:Bool }
+record VSStyleAsk { angle:Number paint:Bool seed:Number poster:Bool cast:Bool }
+record VSEdgeAsk { angle:Number paint:Bool seed:Number poster:Bool cast:Bool edges:Bool }
+record VSLookAsk { angle:Number paint:Bool seed:Number poster:Bool cast:Bool finish:Text }
+record VSOut { svg:Text marks:Number }
+fn vs_f(n:Number) -> Text {return n.to_fixed(2)}
+fn vs_pt(x:Number,y:Number) -> Text {return f"{vs_f(x)} {vs_f(y)}"}
+fn vs_stroke(x:Number,y:Number,dx:Number,dy:Number,w:Number,v:Number,col:Text) -> Text {
+ let a=vs_pt(x,y)
+ let b=vs_pt(x+dx*0.37,y+dy*0.21)
+ let c=vs_pt(x+dx,y+dy)
+ return f"<path d='M{a}Q{b} {c}' stroke='{col}' stroke-width='{vs_f(w)}' opacity='{vs_f(v)}' stroke-linecap='round' fill='none'/>"
+}
+fn vs_clouds(s:Number,dawn:Number) -> Text {
+ let stains=for i in 0 until 330 {
+  let p=sw_hash(91*i+s)
+  let x=-100+p*1720
+  let rise=sw_hash(311*i+s+38)
+  let y=26+sw_hash(71*i+s+93)*557-29*((x-1100)/500).clamp(-1,1)
+  let len=18+sw_hash(i*67+s)*159
+  let wide=3+sw_hash(i*137+s)*27
+  let color=if i%5<2 {"vs-cloud-light"} else {if i%5==4 {"vs-cloud-high"} else {"vs-cloud-shadow"}}
+  let v=(0.20+sw_hash(i*121+s)*0.47)*(0.77+0.23*dawn)
+  let roll=vs_f(-5-rise*13)
+  f"<ellipse transform='translate({vs_pt(x,y)}) rotate({roll})' rx='{vs_f(len)}' ry='{vs_f(wide)}' fill='url(#{color})' opacity='{vs_f(v)}'/>"
+ }
+ return stains.join("")
+}
+fn vs_rock_path(i:Number,s:Number) -> Text {
+ let cuts=for j in 0 until 48 {
+  let x=j*35-20
+  let rise=((x-945).abs()/890).clamp(0,1)
+  let f=rise*(0.57+rise*0.43)
+  let shift=31*(j*41+i*58).sin()+13*(j*103-i*27).sin()+20*sw_hash(s+i*379+j*29)
+  let y=480+i*57-(165+i*19)*f+shift
+  vs_pt(x,y)
+ }
+ let p=cuts.join(" L")
+ return f"M{p}V920H-20Z"
+}
+fn vs_rock(s:Number,i:Number,paint:Bool,edges:Bool) -> Text {
+ let fills=["#b9a29c","#938a93","#6f7287","#555e78","#444c66"]
+ let highlights=["#d5bbb0","#c0abaf","#9a94a6","#9993a1","#807d94"]
+ let shadows=["#847788","#61657b","#474f69","#363e58","#30364c"]
+ let fill=fills[i]
+ let hi=highlights[i]
+ let low=shadows[i]
+ let d=vs_rock_path(i,s)
+ let mask=f"vs-hill-{i}"
+ let distance=(0.96-i*0.16).clamp(0,1)
+ let background=if edges and i<3 {design_edge_shape(d,fill,1,distance,0,mask)} else {f"<path d='{d}' fill='{fill}'/>"}
+ let ridges=for j in 0 until 118 {
+  let x=sw_hash(s+i*67+j*31)*1590
+  let y=359+i*48+sw_hash(s+j*181+i*67)*330
+  let size=5+sw_hash(j*37+i*3+s)*44
+  let fall=(9+sw_hash(j*73+i*41+s)*61)*(0.6+i*0.1)
+  let col=if j%3==0 {hi} else {low}
+  let opacity=0.09+sw_hash(s+j*47+i*61)*0.22
+  let v=if edges and i<3 {design_edge_brush(opacity,distance,0)} else {opacity}
+  vs_stroke(x,y,size,fall,0.55+sw_hash(j*163+s)*3.8,v,col)
+ }
+ let lines=if paint {ridges.join("")} else {""}
+ return f"<defs><clipPath id='{mask}'><path d='{d}'/></clipPath></defs>{background}<g clip-path='url(#{mask})'>{lines}</g>"
+}
+fn vs_haze(i:Number) -> Text {
+ let y=488+55*i
+ let h=63+3*i
+ let o=vs_f(0.71-i*0.077)
+ return f"<ellipse cx='987' cy='{y}' rx='907' ry='{h}' fill='url(#vs-haze)' opacity='{o}'/>"
+}
+fn vs_mountain(s:Number,paint:Bool,edges:Bool) -> Text {
+ let plates=for i in 0 until 5 {vs_rock(s,i,paint,edges)+vs_haze(i)}
+ return plates.join("")
+}
+fn vs_tower(x:Number,y:Number,k:Number,low:Bool) -> Text {
+ let dark=if low {"#42384b"} else {"#61505a"}
+ let gold=if low {"#f1bd88"} else {"#ffe1a3"}
+ let tr=f"translate({vs_pt(x,y)}) scale({vs_f(k)})"
+ let windows=for i in 0 until 5 {
+  let at=-33+15*i
+  f"<path d='M{at} -44v25' stroke='{gold}' stroke-width='3.8'/><path d='M{at} -128v17' stroke='{gold}' stroke-width='3.3'/>"
+ }
+ let light=windows.join("")
+ return f"<g transform='{tr}'><path d='M-73 9L-65-13-49-19-48-51-54-60-42-62-39-84-31-88-29-107-41-110-35-119-26-121-24-150-34-158-17-165-11-179 0-202 10-180 18-169 34-158 24-149 25-121 39-118 41-109 31-106 34-85 49-78 52-62 64-58 56-50 56-20 69-13 74 9Z' fill='{dark}'/><path d='M0-202L-2-178-14-160-9-125-14-108-20-88-18-55-26-15 4 9H-73L-65-13-49-19-48-51-54-60-42-62-39-84-31-88-29-107-41-110-35-119-26-121-24-150-34-158-17-165-11-179Z' fill='#362f44' opacity='.56'/><path d='M-32-157L0-166 30-157 M-36-113L0-119 37-114 M-48-62L0-67 57-58 M-62-16L0-20 62-15' stroke='#b57d68' stroke-width='2.8' stroke-opacity='.86' fill='none'/>{light}</g>"
+}
+fn vs_city(s:Number,paint:Bool) -> Text {
+ let foundation="<path d='M887 513L923 470 959 450 999 461 1023 446 1062 451 1088 422 1129 427 1153 450 1192 457 1229 481 1259 496 1271 522 1231 556 1172 605 1111 625 1082 682 1033 700 1006 726 946 739 905 774 819 783 856 747 892 710 915 686 943 645 925 609 903 572Z' fill='url(#vs-perch)'/><path d='M891 510L951 485 1002 469 1043 476 1086 454 1132 441 1175 470 1233 477 1259 497' fill='none' stroke='#efbc94' stroke-width='2.1' stroke-opacity='.67'/><path d='M1039 509L1083 493 1135 487 1172 499 1150 503 1066 524 1050 560 1003 588 987 612Z' fill='#ba8e8b' opacity='.29'/><path d='M896 526L957 517 973 554 1011 555 1051 566M1154 536L1110 579 1081 598M1221 515L1171 566 1160 590' fill='none' stroke='#434054' stroke-width='4' opacity='.49'/>"
+ let facets="<path d='M903 569L949 569 970 585 971 628 939 667 927 697 888 726 857 755 902 748 940 706 972 698 1021 649 1020 628 1075 611 1114 614 1037 659 1024 705 969 717 940 746 902 759 873 778 820 785 851 750 895 702 916 671 939 635Z' fill='#69667d' opacity='.80'/><path d='M977 586L1004 590 1015 615 1054 621 1105 604 1132 592 1112 625 1075 657 1065 674 1018 695 990 688 956 717 918 740 884 745 928 702 963 676 980 637Z' fill='#a68b93' opacity='.32'/><path d='M932 558L960 579 963 615 952 653M990 607L1009 627 1002 648 978 670M1069 617L1039 652 1025 674M1111 577L1089 602M1043 536L1061 553 1052 581' stroke='#be9590' stroke-width='2.6' opacity='.32' fill='none'/>"
+ let broken=for i in 0 until 96 {
+  let y=503+sw_hash(i*127+s)*218
+  let fall=(y-503)/218
+  let x=if y<604 {907+sw_hash(i*199+s)*270} else {891+sw_hash(i*199+s)*(215-fall*114)}
+  let dir=sw_hash(i*53+s)
+  let col=if i%3==0 {"#d7a396"} else {"#35354b"}
+  vs_stroke(x,y,1+dir*10,3+dir*17,0.7+dir*1.7,0.11+dir*0.29,col)
+ }
+ let erosion=if paint {broken.join("")} else {""}
+ let base="<path d='M975 486v-31l34-9 10 3 82-8 69 10 47 20v20l-56-11-68-5-60 8Z' fill='#64525e'/><path d='M975 463l73-13 59-4 57 8 52 20' fill='none' stroke='#d9a382' stroke-width='3.4'/><path d='M982 476l56-11 57-4 65 8' fill='none' stroke='#ecb887' stroke-opacity='.72' stroke-width='2.1' stroke-dasharray='2 5'/>"
+ let towers=vs_tower(987,454,0.39,true)+vs_tower(1190,466,0.49,true)+vs_tower(1163,451,0.65,true)+vs_tower(1018,449,0.57,true)+vs_tower(1092,444,1.05,false)
+ let bridge="<path d='M701 592L726 553 754 543 784 517 808 530 832 558 821 592 779 620 749 651 683 663Z' fill='#777589'/><path d='M702 592L725 559 756 546 784 519 806 534' fill='none' stroke='#ac9598' stroke-width='2.1' stroke-opacity='.53'/><path d='M782 523L857 506 903 495 962 471 995 468 992 477 955 481 911 507 852 514 782 534Z' fill='#62586b'/><path d='M790 528Q819 516 842 520L840 534 833 615 824 629 829 527M857 514Q878 506 902 507L897 592 885 605 889 522M914 502L947 486 944 567 934 573 935 498' fill='#57526a' opacity='.75'/><path d='M783 522L855 506 904 496 958 472 993 469' fill='none' stroke='#dfa77f' stroke-width='2.2' stroke-opacity='.78'/><path d='M784 524L992 472' fill='none' stroke='#ffe3aa' stroke-width='2' stroke-dasharray='2 11' stroke-opacity='.89'/>"
+ return foundation+facets+erosion+bridge+base+towers
+}
+fn vs_water(s:Number,paint:Bool) -> Text {
+ let d="M1187 535Q1182 561 1201 580Q1236 602 1222 635Q1199 668 1083 685Q983 701 980 736Q978 765 1090 787Q1201 823 1396 831L1590 898H1169Q1039 849 970 824Q881 791 890 754Q897 698 993 681Q1131 651 1175 632Q1193 615 1185 591Q1160 566 1168 543Z"
+ let stream=f"<defs><clipPath id='vs-water-bed'><path d='{d}'/></clipPath></defs><path d='{d}' fill='url(#vs-river)'/><path d='M1184 535Q1178 565 1198 590Q1225 621 1184 642Q1108 679 1003 695Q933 712 932 750Q926 780 1016 805Q1167 859 1422 868' fill='none' stroke='#f8cfa0' stroke-width='1.7' stroke-opacity='.30'/>"
+ let sparks=for i in 0 until 172 {
+  let x=849+sw_hash(i*73+s)*685
+  let y=554+sw_hash(i*103+s)*350
+  let w=2+sw_hash(i*131+s)*32
+  let col=if i%3==0 {"#f7c58b"} else {"#eaab87"}
+  vs_stroke(x,y,w,-0.9,0.7+sw_hash(i*41+s)*2.5,0.30+sw_hash(i*83+s)*0.36,col)
+ }
+ let water=if paint {sparks.join("")} else {""}
+ return f"{stream}<g clip-path='url(#vs-water-bed)'>{water}</g>"
+}
+fn vs_cliffs(s:Number,paint:Bool,finish:Text) -> Text {
+ let wallL="M0 534L39 540 81 566 122 569 176 604 219 596 281 634 327 627 367 649 433 631 487 657 525 671 552 706 592 720 614 758 649 786 627 813 692 855 706 904H0Z"
+ let wallR="M1600 523L1550 533 1529 566 1494 572 1460 617 1433 625 1419 661 1374 693 1402 736 1379 766 1422 808 1395 839 1465 899H1600Z"
+ let faces="<path d='M0 627L112 595 230 629 326 640 424 650 484 673 548 714 461 708 430 744 358 762 334 807 242 849 140 848 39 900H0Z' fill='#4f4659'/><path d='M0 675L122 664 188 682 276 682 341 676 396 698 451 690 522 713 473 723 390 720 336 755 242 750 214 778 132 778 108 794 0 795Z' fill='#8b6468' opacity='.48'/><path d='M184 765L271 733 333 746 296 790 201 843 161 844 106 881 28 881Z M504 740L571 734 601 769 633 785 600 806 574 800 519 852 461 872 415 885Z' fill='#292c40'/><path d='M161 650L205 646 250 655 292 649 360 654 414 670 477 666 530 687 541 701 487 695 438 700 370 690 296 690 251 678 200 684 169 672Z' fill='#b58376' opacity='.51'/><path d='M1600 549L1544 554 1508 599 1488 647 1449 664 1426 693 1461 732 1438 770 1481 817 1457 859 1511 900H1600Z' fill='#40394f'/><path d='M1574 563L1516 581 1482 619 1459 660 1437 695 1464 732 1491 696 1518 678 1539 621 1600 607V552Z' fill='#735461' opacity='.47'/>"
+ let edges="<path d='M0 534L39 540 81 566 122 569 176 604 219 596 281 634 327 627 367 649 433 631 487 657 525 671 552 706 592 720 614 758 M1600 523L1550 533 1529 566 1494 572 1460 617 1433 625 1419 661 1374 693' fill='none' stroke='#c5937e' stroke-width='4' stroke-opacity='.76'/>"
+ let brush=if paint and finish=="" {for i in 0 until 328 {
+  let x=sw_hash(i*53+s)*1600
+  let y=539+sw_hash(i*71+s)*361
+  let w=4+sw_hash(i*77+s)*111
+  let tilt=-9-sw_hash(i*83+s)*31
+  let col=if i%4==0 {"#b1847b"} else {if i%4==1 {"#867180"} else {"#211f31"}}
+  vs_stroke(x,y,w,tilt,1+sw_hash(i*29+s)*7,0.11+0.28*sw_hash(i*151+s),col)
+ }
+ } else {[]}
+ let recipe=design_look(finish)
+ let shaped=if paint and finish!="" {for i in 0 until 450 {
+  let a=design_grain(i*53+s)
+  let b=design_grain(i*71+s)
+  let c=design_grain(i*77+s)
+  let x=a*1600
+  let y=539+b*361
+  let w=if recipe.wash {5+80*c} else {5+36*c}
+  let tilt=if recipe.wash {-5-c*25} else {-w*0.73}
+  let col=if i%4==0 {"#b1847b"} else {if i%4==1 {"#867180"} else {"#211f31"}}
+  let size=if recipe.wash {2+13*c} else {0.8+3.1*c}
+  design_look_mark(x,y,w,tilt,size,0.25+c*0.40,col,recipe)
+ }
+ } else {[]}
+ let done=if paint {if finish=="" {brush.join("")} else {shaped.join("")}} else {""}
+ return f"<defs><clipPath id='vs-cliffs'><path d='{wallL}'/><path d='{wallR}'/></clipPath></defs><path d='{wallL}' fill='url(#vs-foreground)'/><path d='{wallR}' fill='url(#vs-foreground)'/>{faces}<g clip-path='url(#vs-cliffs)'>{done}</g>{edges}"
+}
+fn vs_tree(x:Number,y:Number,k:Number,s:Number) -> Text {
+ let tr=f"translate({vs_pt(x,y)}) scale({vs_f(k)})"
+ let branch=for i in 0 until 20 {
+  let top=34+i*5.6
+  let span=4+i*2.4+sw_hash(i*17+s)*14
+  let sy=0-sw_hash(i*211+s)*20
+  let left=vs_stroke(2,top,-span,sy,2.3+i*0.18,0.77,"#252739")
+  let right=vs_stroke(3,top,span*0.88,sy+5,2.3+i*0.16,0.77,"#252739")
+  left+right
+ }
+ let twig=branch.join("")
+ return f"<g transform='{tr}'><path d='M-4 140Q-1 69 3 0Q7 67 7 139Z' fill='#29283a'/>{twig}</g>"
+}
+fn vs_sentinel() -> Text {
+ return "<g data-paint='traveler'><ellipse cx='473' cy='650' rx='30' ry='7' fill='#242436' opacity='.60'/><path d='M464 551Q453 551 450 568L451 582 462 584 472 578 472 561Z' fill='#323047'/><path d='M455 555Q462 548 467 553L473 560 471 565 462 559 455 565Z' fill='#b47c6d'/><path d='M454 582L437 599 429 622 412 637 448 631 459 618 478 625 478 607 471 587 464 581Z' fill='#333044'/><path d='M451 589Q434 595 419 592Q404 590 390 607Q412 599 418 606Q435 606 451 599Z' fill='#b47870' stroke='#9c695f' stroke-width='1.4'/><path d='M454 618L449 649 456 654 465 636 469 650 480 650 477 623Z' fill='#24273b'/><path d='M454 583L461 587 469 588 476 607 482 614 483 624 478 628 473 617 468 608 464 593Z' fill='#6e595f'/><path d='M471 628L479 648M464 555L472 563M465 586L471 592M479 615L483 620' fill='none' stroke='#eeae7e' stroke-width='2.8' stroke-linecap='round'/><path d='M486 589L485 644' stroke='#32283d' stroke-width='3.4'/><path d='M486 590L485 646' stroke='#d18c6c' stroke-width='1.3'/><path d='M486 591L490 585 499 587 499 597 490 599Z' fill='#9a665c' stroke='#402c3d' stroke-width='1.5'/><path d='M490 589L496 589 497 595 490 596Z' fill='#ffdb9b'/><ellipse cx='493' cy='592' rx='24' ry='21' fill='url(#vs-haze)' opacity='.63'/></g>"
+}
+fn vs_look_sky(seed:Number,angle:Number,finish:Text) -> Text {
+ let recipe=design_look(finish)
+ let cx=840+angle*340
+ let marks=for i in 0 until 490 {
+  let a=design_grain(seed+i*107)
+  let b=design_grain(seed+i*277+13)
+  let c=design_grain(seed+i*77+19)
+  let x=-78+1756*a
+  let y=47+495*b
+  let glow=1-((x-cx).abs()/710).min(1)
+  let size=if recipe.wash {26+134*c} else {22+104*c}
+  let slope=if recipe.wash {-0.15+(b-0.50)*0.13} else {if i%5==0 {0.40} else {-0.30}}
+  let hue=if i%5==1 {"#fce1b3"} else {if i%4==2 {"#806979"} else {if recipe.wash {"#a57e81"} else {"#43364f"}}}
+  let weight=if recipe.wash {2+11*c} else {0.48+2.5*c}
+  design_look_mark(x,y,size,size*slope,weight,c*0.21+glow*0.20,hue,recipe)
+ }
+ let paint=marks.join("")
+ return f"<g data-look-marks='sky'>{paint}</g>"
+}
+fn vs_draw_join(a:VSAsk,connect:Bool,angle:Number,style:Bool,cast:Bool,edges:Bool,finish:Text) -> VSOut {
+ let s=a.seed
+ let light=a.dawn.clamp(0,1)
+ let suncore=if a.paint {"#fff2b8"} else {"#d8b2a0"}
+ let tint=if a.paint {"#e2a77d"} else {"#a88d94"}
+ let o=vs_f(0.44+0.55*light)
+ let def=f"<defs><linearGradient id='vs-sky' x1='0' y1='0' x2='.21' y2='1'><stop stop-color='#222d45'/><stop offset='.33' stop-color='#62596e'/><stop offset='.67' stop-color='#b48887'/><stop offset='1' stop-color='#948195'/></linearGradient><radialGradient id='vs-light'><stop stop-color='{suncore}' stop-opacity='.96'/><stop offset='.22' stop-color='#edba86' stop-opacity='.83'/><stop offset='.54' stop-color='{tint}' stop-opacity='.49'/><stop offset='1' stop-color='#a56073' stop-opacity='0'/></radialGradient><radialGradient id='vs-haze'><stop stop-color='#ffce99' stop-opacity='.65'/><stop offset='.5' stop-color='#bec0c8' stop-opacity='.24'/><stop offset='1' stop-color='#c69b9b' stop-opacity='0'/></radialGradient><linearGradient id='vs-perch' x1='0' y1='0' x2='1' y2='1'><stop stop-color='#ac827d'/><stop offset='.46' stop-color='#776779'/><stop offset='1' stop-color='#494961'/></linearGradient><linearGradient id='vs-foreground' x1='1' y1='0' x2='.24' y2='1'><stop stop-color='#926563'/><stop offset='.29' stop-color='#55465a'/><stop offset='.7' stop-color='#2b2d41'/><stop offset='1' stop-color='#24263a'/></linearGradient><linearGradient id='vs-river' x1='1' y1='0' x2='0' y2='1'><stop stop-color='#c6a592'/><stop offset='.39' stop-color='#9993a5'/><stop offset='.82' stop-color='#9b91a4'/><stop offset='1' stop-color='#827d98'/></linearGradient><radialGradient id='vs-cloud-light'><stop stop-color='#e3b997' stop-opacity='.41'/><stop offset='.65' stop-color='#deb5a2' stop-opacity='.15'/><stop offset='1' stop-color='#e4bcae' stop-opacity='0'/></radialGradient><radialGradient id='vs-cloud-shadow'><stop stop-color='#504459' stop-opacity='.43'/><stop offset='.65' stop-color='#735569' stop-opacity='.20'/><stop offset='1' stop-color='#716174' stop-opacity='0'/></radialGradient><radialGradient id='vs-cloud-high'><stop stop-color='#fff0be' stop-opacity='.49'/><stop offset='.64' stop-color='#f0d0a3' stop-opacity='.20'/><stop offset='1' stop-color='#dfac81' stop-opacity='0'/></radialGradient><radialGradient id='vs-edge' cx='.55' cy='.57' r='.73'><stop offset='.48' stop-color='#181829' stop-opacity='0'/><stop offset='1' stop-color='#1c1d30' stop-opacity='.77'/></radialGradient></defs>"
+ let sun=if connect {840+angle.clamp(0,1)*340} else {1061}
+ let under=f"<rect width='1600' height='900' fill='url(#vs-sky)'/><ellipse cx='{sun-17}' cy='273' rx='675' ry='487' fill='url(#vs-light)' opacity='{o}'/><ellipse cx='{sun+16}' cy='390' rx='565' ry='161' fill='url(#vs-haze)' opacity='.72'/><circle cx='{sun}' cy='259' r='32' fill='{suncore}' opacity='{o}'/>"
+ let clouds=if a.paint {if finish=="" {vs_clouds(s,light)} else {if design_look(finish).wash {vs_clouds(s,light)+vs_look_sky(s,angle,finish)} else {vs_look_sky(s,angle,finish)}}} else {""}
+ let mountains=vs_mountain(s,a.paint,edges)
+ let stream=vs_water(s,a.paint)
+ let city=if finish!="" {cs_look_sanctuary(s,angle,0.93,a.paint,cast,finish)} else {if style {cs_style_sanctuary(s,angle,0.93,a.paint,cast)} else {if connect {cs_sanctuary(s,angle,0.93,a.paint)} else {vs_city(s,a.paint)}}}
+ let cliffs=vs_cliffs(s,a.paint,finish)
+ let sentry=vs_sentinel()
+ let silhouettes=vs_tree(70,557,1.65,s)+vs_tree(119,581,1.2,s+17)+vs_tree(1499,585,1.16,s+41)+vs_tree(1546,524,1.78,s+59)
+ let lower="<ellipse cx='883' cy='862' rx='860' ry='95' fill='url(#vs-haze)' opacity='.42'/><rect width='1600' height='900' fill='url(#vs-edge)'/>"
+ let title="<text x='87' y='107' font-family='DejaVu Sans' font-size='13' letter-spacing='5.3' fill='#e9c5a7'>KOSIKA KEY ART</text><text x='85' y='183' font-family='DejaVu Serif' font-weight='bold' font-size='58' letter-spacing='3.3' fill='#f9dfb6'>VALLEY OF SIGNALS</text><text x='88' y='222' font-family='DejaVu Serif' font-size='21' letter-spacing='1.4' fill='#dbbab4'>Before the first light reaches the river</text>"
+ let spec=if a.poster {""} else {"data-art-kind='layered-vector'"}
+ let vignette=if a.poster {lower} else {""}
+ let letters=if a.poster {title} else {lower}
+ let frame=f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' {spec} role='img' aria-label='Valley of Signals: a high dawn sanctuary above a mist-cut river'><g id='background'>{def}{under}{clouds}{mountains}</g><g id='lead'>{stream}{city}</g><g id='support'>{cliffs}{silhouettes}{sentry}{vignette}</g><g id='lettering'>{letters}</g></svg>"
+ return {svg:frame,marks:if a.paint {if connect {2290} else {1516}} else {0}}
+}
+fn vs_draw(a:VSAsk) -> VSOut {return vs_draw_join(a,false,0.65,false,false,false,"")}
+fn vs_draw_stone(a:VSStoneAsk) -> VSOut {
+ return vs_draw_join({dawn:0.85,paint:a.paint,seed:a.seed,poster:a.poster},true,a.angle,false,false,false,"")
+}
+workflow valley_connected_stone(a:VSStoneAsk) -> VSOut {output=vs_draw_stone(a)}
+fn vs_material_style(a:VSStyleAsk) -> VSOut {
+ return vs_draw_join({dawn:0.85,paint:a.paint,seed:a.seed,poster:a.poster},true,a.angle,true,a.cast,false,"")
+}
+fn vs_edge_entry(a:VSEdgeAsk) -> VSOut {
+ return vs_draw_join({dawn:0.85,paint:a.paint,seed:a.seed,poster:a.poster},true,a.angle,true,a.cast,a.edges,"")
+}
+fn vs_look_entry(a:VSLookAsk) -> VSOut {
+ return vs_draw_join({dawn:0.85,paint:a.paint,seed:a.seed,poster:a.poster},true,a.angle,true,a.cast,design_look(a.finish).feather,a.finish)
+}
+workflow valley_look_style(a:VSLookAsk) -> VSOut {output=vs_look_entry(a)}
+workflow valley_edge_style(a:VSEdgeAsk) -> VSOut {output=vs_edge_entry(a)}
+workflow valley_material_style(a:VSStyleAsk) -> VSOut {output=vs_material_style(a)}
+workflow valley_of_signals(a:VSAsk) -> VSOut {output=vs_draw(a)}
+test "repeating a seed repeats native art and choosing another seed changes the surfaces" {
+ a=vs_draw({dawn:0.84,paint:true,seed:21,poster:false})
+ b=vs_draw({dawn:0.84,paint:true,seed:21,poster:false})
+ c=vs_draw({dawn:0.84,paint:true,seed:57,poster:false})
+ d=vs_draw({dawn:0.84,paint:false,seed:21,poster:false})
+ expect a.svg==b.svg and a.svg!=c.svg and a.svg!=d.svg and d.marks==0 and a.svg.contains("data-paint='traveler'") and not a.svg.contains("<image") and not a.svg.contains("<text")
+}
+
+test "the same native landscape exports without type or as a titled wide poster" {
+ a=vs_draw({dawn:0.84,paint:true,seed:21,poster:true})
+ b=vs_draw({dawn:0.84,paint:true,seed:21,poster:false})
+ expect a.svg.contains("VALLEY OF SIGNALS") and a.svg.contains("DejaVu Serif") and not b.svg.contains("<text") and a.marks==b.marks
+}
+
+test "the connected cut reuses the authored world and turns sunlight for rough and carved stone" {
+ a=vs_draw_stone({angle:0.1,paint:false,seed:21,poster:true})
+ b=vs_draw_stone({angle:0.9,paint:false,seed:21,poster:true})
+ expect a.svg!=b.svg and a.svg.contains("data-stone='rough-cliff'") and a.svg.contains("data-stone='carved-terrace'") and a.svg.contains("data-stone='cut-tower'") and b.svg.contains("data-paint='traveler'") and b.svg.contains("VALLEY OF SIGNALS")
+}
+
+
+test "two reusable looks keep scene roles, title and shadow anchors" {
+ a=vs_look_entry({angle:0.79,paint:true,seed:21,poster:true,cast:true,finish:"film"})
+ b=vs_look_entry({angle:0.79,paint:true,seed:21,poster:true,cast:true,finish:"relief"})
+ c=vs_look_entry({angle:0.79,paint:false,seed:21,poster:true,cast:true,finish:"film"})
+ expect a.svg!=b.svg and a.svg!=c.svg and a.svg.contains("data-soft-edge='vs-hill-0'") and not b.svg.contains("data-soft-edge='vs-hill-0'") and b.svg.contains("stroke-linecap='square'") and a.svg.contains("data-cast='valley-terrace'") and b.svg.contains("data-cast='valley-terrace'")
+}
+
+// Reuse the seeded Valley ridges. The scene owns its simplified built forms.
+fn vs_show(a:ShowAsk) -> ShowArt {
+ let s=show_style(a.styled)
+ let sky=show_sky(s,1083,a.seed)
+ let ridge=for i in 0 until 4 {
+  let y=434+i*62
+  let face=vs_rock_path(i,a.seed)
+  let id=f"vs-ridge-{i}"
+  let shadow=f"M-40 {y}Q370 {y-115} 660 {y+22}T1600 {y-85}V900H-40Z"
+  let tone=if i<2 {"far"} else {"water"}
+  let plate=show_plate(s,{id:id,outline:face,shadow:shadow,tone:tone,depth:0.98-i*0.07,x:0,y:y-120,width:1600,height:215,grain:82},a.seed+i*33)
+  plate+f"<rect y='{y}' width='1600' height='65' fill='url(#show-air)'/>"
+ }
+ let r=ridge.join("")
+ let river=show_plate(s,{id:"vs-river",outline:"M898 477Q853 519 824 550Q798 607 885 642Q1016 703 787 737Q623 777 677 897H1088Q936 817 1068 763Q1281 683 969 642Q848 602 923 541L995 478Z",shadow:"M931 465Q831 566 887 601Q910 638 1018 664Q1140 706 988 754Q875 830 1030 903H1100L1390 540Z",tone:"light",depth:0.83,x:650,y:485,width:420,height:410,grain:130},a.seed+220)
+ let wall=show_plate(s,{id:"vs-sanctuary-base",outline:"M864 538L916 480 1089 438 1252 477 1236 503 1177 523 1142 590 1058 653 962 647 886 600Z",shadow:"M855 511L912 470 940 498 940 575 1028 621 1157 558 1166 591 1067 680 948 654 859 607Z M920 492L1087 451 1247 488 1222 508 1109 479 966 516Z",tone:"stone",depth:0.24,x:865,y:440,width:390,height:220,grain:148},a.seed+242)
+ let towers=show_plate(s,{id:"vs-sanctuary-towers",outline:"M919 488V416L955 379 986 412V466L1005 461V342L1057 290 1105 338V447L1122 452V396L1160 358 1202 393V468L1231 476 1217 493 1089 462 972 504Z",shadow:"M912 489V410L953 378 942 423 943 488Z M987 471L1002 340 1057 286 1039 353 1038 459Z M1106 453L1120 392 1160 354 1140 405 1143 463Z M915 478L1089 447 1245 476 1229 498 1089 466 954 510Z",tone:"bronze",depth:0.11,x:914,y:289,width:320,height:216,grain:112},a.seed+262)
+ let windows=show_ink(s,"M960 437v26 M1060 375v50 M1078 369v56 M1167 416v35 M1182 415v34","ink",3.3)+show_ink(s,"M1039 348L1057 307 1093 344 M1139 395L1160 371 1190 396 M949 414L965 399 982 417 M954 490L1088 460 1209 486 M958 540L1040 581 1139 548 M975 557L1027 589","accent",1.23)
+ let cliff=show_plate(s,{id:"vs-foreground",outline:"M0 522L108 549 199 571 291 601 375 647 461 635 527 682 584 738 648 794 626 843 694 900H0Z M1600 583L1515 584 1460 618 1413 690 1389 766 1438 810 1476 900H1600Z",shadow:"M0 664L126 646 293 695 370 674 479 693 546 751 664 800 670 903H0Z M1600 703L1512 690 1470 736 1464 818 1511 906H1600Z",tone:"dark",depth:0.05,x:0,y:520,width:1600,height:380,grain:160},a.seed+285)
+ let strata=show_ink(s,"M0 576L98 585 148 612 M5 663L112 647 228 677 272 698 M54 768L173 733 262 757 324 750 M351 712L433 686 493 706 M244 841L339 800 420 802 491 759 M1584 616L1526 635 1486 675 M1589 700L1513 712 1477 752","light",0.82)
+ let walker=show_plate(s,{id:"vs-traveler",outline:"M464 551Q453 552 452 568L458 579 450 585 422 602 412 637 448 631 450 651 457 653 466 636 472 651H481L476 623 481 618 474 588 468 580 473 569 470 557Z",shadow:"M456 548L456 575 426 612 413 642 453 631 456 654 431 662H396V542Z",tone:"stone",depth:0,x:410,y:547,width:76,height:115,grain:28},a.seed+290)
+ let guide=show_ink(s,"M486 586L485 646","ink",1.75)+show_ink(s,"M485 589L490 583 500 588 499 596 490 600Z M465 555L470 561 M470 588L479 610","accent",1.28)
+ let img=show_document(s,"Valley of Signals",sky+r+river,wall+towers+windows,cliff+strata+walker+guide)
+ return {svg:img,style:s.name,plates:9}
+}
+workflow valley_show_style(a:ShowAsk) -> ShowArt {output=vs_show(a)}
