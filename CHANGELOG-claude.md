@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi listens better, and answers sooner
+
+A first talk on the laptop went badly: 3 of 5 lines of talk were sent to a list
+of abilities, Research and the Animator, and most answers took a minute.
+
+Changed: small words no longer hide talk ("how are you today", "I'm a bit
+tired"); plain talk never goes to a helper; something about yourself goes to
+one only when the lessons are sure. Kosi's three small model calls ask for more
+than 400 tokens, so the router tries its free cloud models before the coding
+model on the laptop: the words you say in a chat go to that free service. The
+lessons are read once, not on every ask (0.65 s to 0.02 s here). Research that
+read nothing no longer says it "judged every claim".
+
+Not verified: the same talk again on the laptop.
+
 ## 2026-12-23 · Kosi's helper picking, marked again
 
 Changed: 220 more lessons and one rule (a question about the world stays with

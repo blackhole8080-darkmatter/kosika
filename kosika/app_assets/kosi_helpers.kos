@@ -418,11 +418,12 @@ fn kh_job(p: Picked, t: Text) -> HelperJob {
 // Up to three jobs, in the order you said them. An ask is split only when
 // every part clearly belongs to a helper and the helpers differ: "read it
 // and write notes" is one job, "check my laptop and plan my day" is two.
-fn kh_jobs(a: HelpersAsk) -> HelperJobs {
+fn kh_jobs(a: HelpersAsk) -> HelperJobs { return kh_jobs_known(a, kh_known(a.here, a.taught)) }
+
+fn kh_jobs_known(a: HelpersAsk, known: Known[]) -> HelperJobs {
   if a.here.is_empty() or a.text.trim().is_empty() { return {jobs: [], unsure: false, why: "no helper agents were found on this computer"} }
   let named = kh_named(a.text, a.here)
   if not named.is_empty() { return {jobs: named, unsure: false, why: named[0].why} }
-  let known = kh_known(a.here, a.taught)
   let parts = kh_clauses(a.text)
   if parts.length() > 1 and parts.length() <= 3 {
     let picks: Picked[] = for part in parts { kh_pick(part, known) }
@@ -440,6 +441,13 @@ workflow kosi_helpers(a: HelpersAsk) -> HelperJobs {
   out = kh_jobs(a)
 }
 
+// The words of every lesson are the same for every ask, and reading them is
+// most of the work. Studio reads them once with kosi_helpers_known and then
+// hands them to kosi_helpers_pick.
+record KnownAll { known: Known[] }
+workflow kosi_helpers_known(a: HelpersAsk) -> KnownAll { out = {known: kh_known(a.here, a.taught)} }
+workflow kosi_helpers_pick(a: HelpersAsk, k: KnownAll) -> HelperJobs { out = kh_jobs_known(a, k.known) }
+
 // ------------------------------------------- when Kosi is unsure: a model
 // Only an unsure ask is put to a model, and only its choice is used: it must
 // name a helper that is here, or Kosi. What the helper is told is still
@@ -452,7 +460,9 @@ model helper_picker {
   input: SortBrief
   output: Sorted
   parameters: {
-    max_output_tokens: 160
+    // above 400 so the router asks its free cloud models before this
+    // computer's own, which is made for code and chooses poorly
+    max_output_tokens: 450
   }
 }
 

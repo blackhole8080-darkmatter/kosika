@@ -43,12 +43,37 @@ def found(agents: Path) -> list[str]:
         return []
 
 
+_known: dict[str, dict[str, Any]] = {}
+_known_lock = threading.Lock()
+
+
+def known(here: Any, taught: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """The words of every lesson, read once for these helpers and these
+    taught lessons, not again on every ask."""
+
+    from .kosi_door import run_kos
+
+    about = {"text": "", "here": sorted(here), "taught": taught or []}
+    key = json.dumps(about, sort_keys=True) + str(HELPERS_KOS.stat().st_mtime_ns)
+    with _known_lock:
+        if key not in _known:
+            made = run_kos(HELPERS_KOS, "kosi_helpers_known", {"a": about}, calls=CALLS)
+            if "error" in made:
+                return made
+            _known.clear()  # only the newest set is needed
+            _known[key] = made
+        return _known[key]
+
+
 def choose(text: str, here: Any, taught: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """{"jobs": [...], "unsure": bool, "why": text}, or {"error": ...}."""
 
     from .kosi_door import run_kos
 
-    return run_kos(HELPERS_KOS, "kosi_helpers", {"a": {
+    lessons = known(here, taught)
+    if "error" in lessons:
+        return lessons
+    return run_kos(HELPERS_KOS, "kosi_helpers_pick", {"k": lessons, "a": {
         "text": text, "here": sorted(here), "taught": taught or []}}, calls=CALLS)
 
 

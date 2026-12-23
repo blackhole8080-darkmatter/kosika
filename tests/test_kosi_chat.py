@@ -61,6 +61,37 @@ class KosiChatTests(unittest.TestCase):
         self.assertEqual(talk.turns, [])
         self.assertEqual(kosi_memory.outcome(got), ("unchecked", "none"))
 
+    def test_the_first_laptop_talk_stays_a_talk(self) -> None:
+        """2026-12-23: three of these lines went to a list of abilities, to
+        Research and to the Animator."""
+
+        class Lessons:  # helpers, as Kosi sees them; it says what it was given
+            asked: list[tuple[str, Any]] = []
+
+            def here(self) -> dict[str, str]:
+                return {"animator": "x"}
+
+            def answer(self, text: str, steps: Any, think: Any = None) -> None:
+                self.asked.append((text, think))
+
+        talk, lines = Talk(), ["How are you today?", "I'm a bit tired but excited about my anime project", "why?",
+                               "what do you think about Spider-Verse animation?", "thanks, that was great"]
+        voice, helpers = Voice(*[f"reply {i}" for i in range(5)]), Lessons()
+        for i, line in enumerate(lines):
+            got = kosi_door.ask(line, talk=talk, think=voice, helpers=helpers)
+            self.assertEqual((got["tool"], got["chat"]["text"]), ("Chat", f"reply {i}"), line)
+        self.assertEqual(len(voice.seen), 5)  # one model call a line, no more
+        # only a line that could be work is shown to the helpers, with no model
+        self.assertEqual(helpers.asked, [(lines[1], None), (lines[2], None)])
+
+    def test_research_that_read_nothing_claims_nothing(self) -> None:
+        empty = {"text": "I could not read anything for that.", "read": "", "mode": "quick"}
+        with mock.patch.object(kosi_door, "research", return_value=empty):
+            got = kosi_door.ask("zebra taxation of 1804")
+        said = " ".join(s["label"] for s in got["steps"])
+        self.assertIn("nothing to judge", said)
+        self.assertNotIn("judged every claim", said)
+
     def test_only_a_window_that_can_show_talk_gets_it(self) -> None:
         with mock.patch.object(kosi_door, "research", return_value={"error": "off"}):
             self.assertEqual(kosi_door.ask("hello there")["tool"], "Research")

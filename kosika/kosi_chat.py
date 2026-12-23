@@ -32,7 +32,7 @@ class Talk:
             return {"a": {"text": text, "going": self.going, "turns": list(self.turns), "helpers": ", ".join(helpers or [])}}
 
     def kind(self, text: str) -> dict[str, str]:
-        """{"kind": "hello" | "thanks" | "bye" | "talk" | "", "why": ...}."""
+        """{"kind": "hello" | "thanks" | "bye" | "talk" | "maybe" | "", "why": ...}."""
 
         from .kosi_door import run_kos
 
@@ -48,7 +48,7 @@ class Talk:
         began = time.time()
         asked = self._asked(text, helpers)
         said = (run_kos(CHAT_KOS, "kosi_chat", asked, models={"kosi_voice": think})
-                if think is not None and self.kind(text)["kind"] in ("talk", "") else run_kos(CHAT_KOS, "kosi_chat_plain", asked))
+                if think is not None and self.kind(text)["kind"] in ("talk", "maybe", "") else run_kos(CHAT_KOS, "kosi_chat_plain", asked))
         if "error" in said:
             steps.append(_step("kosi_chat.kos could not answer (" + str(said["error"])[:160] + ")", began, short="Talk"))
             return {"plan": plan, "tool": "Chat", "chat": {"error": str(said["error"])}, "steps": steps}

@@ -151,6 +151,13 @@ def load_programs() -> None:
                 _program(path)
             except Exception:  # an ask reports it; warming never stops Studio
                 pass
+    from . import kosi_chat, kosi_helpers
+
+    try:
+        _program(kosi_chat.CHAT_KOS)
+        kosi_helpers.known(kosi_helpers.found(agents_home() / "agents"))
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------- the in-page engine
@@ -633,12 +640,15 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     said = talk.kind(text) if talk is not None else {"kind": ""}
     if said["kind"] in ("hello", "thanks", "bye"):
         return talk.answer(text, said["why"], steps, helpers=can, tell=emit)
+    if said["kind"] == "talk":  # plainly talk: no helper is looked for
+        return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
     if helpers is not None:
-        handed = helpers.answer(text, steps, think)
+        # what is likely talk goes to a helper only when the lessons are sure
+        handed = helpers.answer(text, steps, None if said["kind"] == "maybe" else think)
         if handed is not None:
             return handed
         began = time.time()
-    if said["kind"] == "talk":
+    if said["kind"] == "maybe":
         return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
@@ -664,7 +674,9 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         else:
             answer["research"] = research(text)
             found = answer["research"]
-            if "error" not in found:
+            if "error" not in found and not str(found.get("read", "")).strip():
+                steps.append(_step("research_mode found nothing it could read, so there was nothing to judge (mode " + str(found.get("mode", "?")) + ")", began, short="Nothing to read", graph="Research"))
+            elif "error" not in found:
                 steps.append(_step("research_mode read " + str(found.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(found.get("mode", "?")) + ")", began, short="Research", graph="Research"))
     answer["steps"] = steps
     return answer
