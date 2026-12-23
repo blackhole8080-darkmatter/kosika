@@ -88,7 +88,7 @@ fn ks_caps(caps: LiveCap[]) -> LiveCaps {
 // One ask to try for each part, said the way you would type it.
 fn ks_try(name: Text) -> Text {
   if name == "Designs" { return "\"draw a mind map of my week\"" }
-  if name == "Code helper" { return "\"write a program that adds up a list\"" }
+  if name == "Code helper" { return "\"write a program that reverses a text\"" }
   if name == "Research" { return "\"find out how WebAssembly works\"" }
   if name == "Coders" { return "\"show me what is waiting for Keep\"" }
   if name == "The Kosika Brain" { return "\"open the Brain page\"" }
