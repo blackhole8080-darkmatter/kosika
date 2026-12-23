@@ -260,11 +260,31 @@ def start(size: int, work: Path | None = None) -> dict[str, Any]:
 _pictures: dict[tuple[str, str], dict[str, str]] = {}
 
 
+#: An agent's name as Studio passes it to mascots.kos: a folder or coder
+#: name, never a path.
+MASCOT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,39}$")
+
+#: Studio's way into mascots.kos, added to its source in memory (never
+#: written to the agents folder) when the file has no `picture` workflow
+#: of its own: mascots.kos only exports functions and a `sheet`.
+_PICTURE = """
+
+// Added in memory by Kosika Studio (kosika/coders.py); never saved.
+record StudioMascotAsk { agent: Text state: Text size: Number }
+record StudioMascot { svg: Text title: Text }
+workflow picture(p: StudioMascotAsk) -> StudioMascot {
+  result = {svg: mascot_alone(p.agent, colour_for(p.agent, kit_colour(p.agent)), p.state, p.size), title: title_for(p.agent)}
+}
+"""
+
+
 def mascot(agent: str, state: str) -> dict[str, str]:
-    """A coder's mascot, as SVG with its motion inside, and its name ("Shilpi
-    the fox"), drawn by kosika-agents' mascots.kos. Kept once drawn."""
-    if agent not in SWARM_NAMES and agent not in ("Kosika", "scout"):
-        raise ValueError("No such coder")
+    """An agent's mascot, as SVG with its motion inside, and its name ("Inky
+    the octopus"), drawn by kosika-agents' mascots.kos. An agent mascots.kos
+    does not know is drawn there as a spark with its own name. Kept once
+    drawn."""
+    if not MASCOT_NAME.match(agent or ""):
+        raise ValueError("No such agent")
     if state not in ("idle", "waiting", "typing", "done", "failed"):
         state = "idle"
     key = (agent, state)
@@ -277,7 +297,9 @@ def mascot(agent: str, state: str) -> dict[str, str]:
         from .runtime import run
 
         try:
-            loaded = load_program(program)
+            source = program.read_text(encoding="utf-8")
+            overrides = {} if "workflow picture" in source else {program: source + _PICTURE}
+            loaded = load_program(program, source_overrides=overrides)
             check(loaded)
             drawn = run(
                 loaded,
@@ -285,7 +307,7 @@ def mascot(agent: str, state: str) -> dict[str, str]:
                 None,
                 inputs={"p": {"agent": agent, "state": state, "size": 72}},
             )
-        except Exception:  # noqa: BLE001 - a coder with no picture is shown by name
+        except Exception:  # noqa: BLE001 - an agent with no picture is shown by name
             return {"svg": "", "title": agent}
         _pictures[key] = {
             "svg": str(drawn.get("svg", "")),

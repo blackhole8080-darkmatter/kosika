@@ -47,6 +47,7 @@ STATIC = {
     '/windward-render.js': ('windward-render.js', 'text/javascript'),
     '/landing-render.js': ('landing-render.js', 'text/javascript'),
     '/viewport.css': ('viewport.css', 'text/css'),
+    '/onion-skin.js': ('onion-skin.js', 'text/javascript'),
     '/viewport.js': ('viewport.js', 'text/javascript'),
     '/workbench.css': ('workbench.css', 'text/css'),
     '/workbench.js': ('workbench.js', 'text/javascript'),
