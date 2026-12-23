@@ -16,11 +16,13 @@ def mind(tmp_path, monkeypatch):
     nexus_mind._talk.clear()
 
     def worker(body):
+        nexus_mind.rest()
         path = tmp_path / "worker.py"
-        path.write_text("import json, sys\ngiven = json.loads(sys.stdin.read())\ntell = lambda e: print(json.dumps(e), flush=True)\n" + body, encoding="utf-8")
+        path.write_text("import json, sys\ngiven = json.loads(sys.stdin.readline())\ntell = lambda e: print(json.dumps(e), flush=True)\n" + body, encoding="utf-8")
         monkeypatch.setattr(nexus_mind, "WORKER", path)
 
     yield worker
+    nexus_mind.rest()
     nexus_mind._talk.clear()
 
 
@@ -123,7 +125,50 @@ def test_other_asks_are_not_about_what_is_running(text):
 
 
 @pytest.mark.parametrize("text", ["What can you do that Kosi can't?", "how are you different from kosi"])
-def test_talk_about_nexus_and_kosi_reaches_its_mind(mind, text):
-    assert not nexus_mind.has_sign(text)
+def test_how_it_differs_from_kosi_is_written_not_made_up(mind, text):
+    mind('tell({"answer": "outside"})\n')
+    assert nexus_mind.ask(text)["mind"] == {"answer": nexus_mind.BESIDE_KOSI, "model": "", "by": "Written by hand, with no model"}
+    assert not nexus_mind.has_sign("are you a friend of Kosi")
     assert nexus_mind.has_sign("what can Kosi do")
     assert nexus_mind.has_sign("draw a picture of you and Kosi")
+
+
+ECHO = """import os
+tell({"answer": f"{os.getpid()} {given['text']}"})
+for line in iter(sys.stdin.readline, ""):
+    given = json.loads(line)
+    if given["text"] == "please fail":
+        tell({"error": "no luck"})
+    else:
+        tell({"answer": f"{os.getpid()} {given['text']}"})
+"""
+
+
+def say(text):
+    return nexus_mind.think(text, [], {"model": "m"}, sys.executable, lambda _: None).split(" ", 1)
+
+
+def test_one_process_answers_ask_after_ask(mind):
+    mind(ECHO)
+    first, second = say("one"), say("two")
+    assert first[0] == second[0] and [first[1], second[1]] == ["one", "two"]
+
+
+def test_a_kept_process_that_died_or_failed_is_replaced(mind):
+    mind(ECHO)
+    first = say("one")
+    nexus_mind._kept[1].kill()  # not waited for: the next ask finds out
+    second = say("two")
+    assert second[1] == "two" and second[0] != first[0]
+    with pytest.raises(RuntimeError, match="no luck"):
+        say("please fail")
+    assert nexus_mind._kept is None and say("three")[1] == "three"
+
+
+def test_a_kept_process_rests_when_nobody_asks(mind, monkeypatch):
+    monkeypatch.setattr(nexus_mind, "IDLE", 0.2)
+    mind(ECHO)
+    say("one")
+    worker = nexus_mind._kept[1]
+    nexus_mind._rest.join(10)
+    assert nexus_mind._kept is None and worker.poll() is not None

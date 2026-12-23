@@ -32,6 +32,7 @@ WORKER = Path(__file__).with_name("nexus_worker.py")
 LOCAL = ("granite4.2:3b", "lfm3:1.7b", "qwen3:1.7b", "qwen2.5-coder:3b")
 TURNS = 6
 PATIENCE = 170.0  # seconds; the window itself gives up at three minutes
+IDLE = 600.0  # seconds its process is kept after an answer; it holds memory
 WRITES = re.compile(r"\b(kosika|kos|programs?|code|coding|workflows?)\b", re.IGNORECASE)
 
 #: What asks for the list of tools; "who are you" and "explain Kosika" are talk.
@@ -39,6 +40,8 @@ CAPS = re.compile(r"what (can|tools)|capabilit|\babilit|your tools", re.IGNORECA
 
 #: "What can you do that Kosi can't" is about the two of them, not about tools.
 BOTH = re.compile(r"^(hey |so |nexus,? )*(what|how|who|why|which|are|is|do)\b(?=.*\bkosi\b).*\b(you|your|nexus)\b", re.IGNORECASE)
+
+COMPARED = re.compile(r"\bcan\b|\bcan't|\bcannot\b|\bdiffer|\bbetter\b|\bcompare|\bthan\b|\bversus\b|\bvs\b", re.IGNORECASE)
 
 #: Whole asks only: "is the router on", never "is the router on GitHub".
 RUNNING = re.compile(r"^(hey |so |nexus )*(what|which|is|are)\b.*\b(running|on|up|online|connected)"
@@ -51,6 +54,14 @@ SUM_WORDS = (("multiplied by", "*"), ("divided by", "/"), ("times", "*"), ("plus
 
 _talk: deque[tuple[str, str]] = deque(maxlen=TURNS)
 _talk_lock = threading.Lock()
+_kept: tuple[str, subprocess.Popen[str]] | None = None  # who runs it, and the process
+_turn_lock = threading.Lock()  # one turn at a time, and _kept with it
+_rest: threading.Timer | None = None
+
+#: Small models make this one up, so it is written here.
+BESIDE_KOSI = ("We share the same tools, pages and approval gate, so neither of us can do much the other can't. "
+               "Kosi plans with Kosika's own rules and can hand a job to a helper agent. I think with Pydantic AI, "
+               "software made outside Kosika, so you can compare the two and improve Kosika.")
 
 
 def python() -> str | None:
@@ -179,15 +190,81 @@ def has_sign(text: str) -> bool:
     return route.get("by") != "default"
 
 
+def _start(runner: str) -> subprocess.Popen[str]:
+    hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return subprocess.Popen([runner, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, encoding="utf-8", creationflags=hidden)
+
+
+def _end(worker: subprocess.Popen[str]) -> None:
+    worker.kill()
+    worker.wait()
+    for pipe in (worker.stdin, worker.stdout):
+        try:
+            if pipe is not None:
+                pipe.close()
+        except OSError:
+            pass  # words it never took
+
+
+def _drop() -> None:
+    """Forget the kept process. Called with _turn_lock held."""
+
+    global _kept
+    if _kept is not None:
+        _end(_kept[1])
+        _kept = None
+
+
+def rest(worker: subprocess.Popen[str] | None = None) -> None:
+    """Stop the kept process; with worker, only if it is still that one."""
+
+    with _turn_lock:
+        if worker is None or (_kept is not None and _kept[1] is worker):
+            _drop()
+
+
 def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], runner: str,
           told: Callable[[str], None]) -> str:
     """One turn in the worker. Raises RuntimeError in words when it fails."""
 
+    global _kept, _rest
     given = {**chosen, "text": text, "history": history, "kosika_python": sys.executable, "root": str(ROOT),
              "tools": bool(WRITES.search(" ".join([text, *(you for you, _ in history[-2:])])))}
-    hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    worker = subprocess.Popen([runner, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, encoding="utf-8", creationflags=hidden)
+    with _turn_lock:
+        if _rest is not None:
+            _rest.cancel()
+        if _kept is not None and (_kept[0] != runner or _kept[1].poll() is not None):
+            _drop()
+        used_before = _kept is not None
+        while True:
+            if _kept is None:
+                _kept = (runner, _start(runner))
+            worker = _kept[1]
+            try:
+                said = _turn(worker, given, told)
+            except _Silent:
+                # A kept process may have died between two asks: once more, fresh.
+                _drop()
+                if used_before:
+                    used_before = False
+                    continue
+                raise RuntimeError("it stopped without an answer") from None
+            except BaseException:
+                _drop()
+                raise
+            break
+        _rest = threading.Timer(IDLE, rest, (worker,))
+        _rest.daemon = True
+        _rest.start()
+        return said
+
+
+class _Silent(Exception):
+    """The process ended without a word about this ask."""
+
+
+def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[str], None]) -> str:
     late = threading.Event()
 
     def stop() -> None:
@@ -196,31 +273,35 @@ def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], run
 
     clock = threading.Timer(PATIENCE, stop)
     clock.start()
+    heard = False
     try:
         assert worker.stdin is not None and worker.stdout is not None
         try:
-            worker.stdin.write(json.dumps(given))
-            worker.stdin.close()
+            worker.stdin.write(json.dumps(given) + "\n")
+            worker.stdin.flush()
         except OSError:
             pass  # it stopped at once: its silence is told below
-        for line in worker.stdout:
+        for line in iter(worker.stdout.readline, ""):
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
+            heard = True
             if "step" in event:
                 told(str(event["step"]))
             elif event.get("answer"):
                 return str(event["answer"])
             elif "error" in event:
                 raise RuntimeError(str(event["error"]))
+            elif "answer" in event:
+                raise RuntimeError("it answered with nothing")
     finally:
         clock.cancel()
-        worker.kill()
-        worker.wait()
-        if worker.stdout is not None:
-            worker.stdout.close()
-    raise RuntimeError(f"no answer in {int(PATIENCE)} seconds" if late.is_set() else "it stopped without an answer")
+    if late.is_set():
+        raise RuntimeError(f"no answer in {int(PATIENCE)} seconds")
+    if heard:
+        raise RuntimeError("it stopped without an answer")
+    raise _Silent
 
 
 def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
@@ -239,9 +320,10 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     steps: list[dict[str, Any]] = kosi_door._LiveSteps(emit)
     began = time.time()
     for said, tool, by in ((worked_out(text), "Sum", "Worked out exactly, with no model"),
-                           (running(text, health), "Services", "Looked up on this computer just now, with no model")):
+                           (running(text, health), "Services", "Looked up on this computer just now, with no model"),
+                           (BESIDE_KOSI if BOTH.search(text) and COMPARED.search(text) else None, "Talk", "Written by hand, with no model")):
         if said:
-            plan = {"tools": [tool], "steps": [f"1. {tool}: {text[:120]}"], "on": [True], "by": "word rules", "why": "code can answer this exactly"}
+            plan = {"tools": [tool], "steps": [f"1. {tool}: {text[:120]}"], "on": [True], "by": "word rules", "why": "this needs no model"}
             kosi_door._say_plan(emit, plan)
             steps.append(kosi_door._step(by, began, short=tool))
             with _talk_lock:

@@ -2,6 +2,18 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Nexus's mind stays awake between asks
+
+On the laptop the last change made sums and "what is running" right and
+instant, and the window ran at 29 to 30 frames a second. Nexus's own answers
+still took 20 to 47 seconds, about 9 of them for loading Pydantic AI again
+each time, and one answer invented that Kosi is about "combat". Its process
+now stays for the next ask and stops after ten quiet minutes, or with Studio.
+How Nexus differs from Kosi is now written text, not a model's guess.
+
+Verified on Linux with real Pydantic AI 2.84.0 and a stand-in model: 4.3
+seconds for the first ask, 0.02 for the next. Not verified: the laptop.
+
 ## 2026-12-23 · Nexus's first real answers, and what they showed
 
 Five questions on the laptop, answered by qwen3:1.7b through Pydantic AI

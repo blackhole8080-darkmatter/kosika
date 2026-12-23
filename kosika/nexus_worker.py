@@ -1,9 +1,10 @@
-"""One turn of Nexus's own mind, in its own process.
+"""Nexus's own mind, in its own process.
 
 Studio (nexus_mind.py) starts this with a Python that has Pydantic AI, which
-Kosika itself does not depend on. One JSON object arrives on standard input;
+Kosika itself does not depend on, and keeps it for the next asks, because
+loading Pydantic AI takes seconds. Each ask is one JSON line on standard input;
 JSON lines go out: {"step": ...} as it works, then {"answer": ...} or
-{"error": ...}. Its only tools are Kosika's own MCP server, which works in a
+{"error": ...}. It stops when its input closes, so it never outlives Studio. Its only tools are Kosika's own MCP server, which works in a
 temporary folder and never reaches a real model, file or network.
 """
 
@@ -85,7 +86,8 @@ async def turn(given: dict[str, Any], model: Any) -> str:
                 tell({"step": event.part.tool_name})
 
     # History without instructions in it would drop them: send them each run.
-    agent = Agent(model, instructions=PERSONA + ("\n" + WRITING if toolsets else ""), toolsets=toolsets)
+    where = "Your model runs on this laptop." if given.get("base_url") else "Your model runs at a cloud service."
+    agent = Agent(model, instructions=PERSONA + "\n" + where + ("\n" + WRITING if toolsets else ""), toolsets=toolsets)
     done = await agent.run(given["text"], message_history=history, event_stream_handler=heard,
                            model_settings=settings_of(given),
                            usage_limits=UsageLimits(request_limit=REQUESTS))
@@ -95,11 +97,15 @@ async def turn(given: dict[str, Any], model: Any) -> str:
 def main() -> None:
     sys.stdin.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    given = json.loads(sys.stdin.read())
-    try:
-        tell({"answer": asyncio.run(turn(given, model_of(given)))})
-    except Exception as exc:  # Studio turns this into words
-        tell({"error": f"{type(exc).__name__}: {exc}"[:400]})
+    # One loop for every turn: Pydantic AI keeps its connections, and they
+    # belong to the loop that opened them.
+    loop = asyncio.new_event_loop()
+    for line in iter(sys.stdin.readline, ""):
+        try:
+            given = json.loads(line)
+            tell({"answer": loop.run_until_complete(turn(given, model_of(given)))})
+        except Exception as exc:  # Studio turns this into words
+            tell({"error": f"{type(exc).__name__}: {exc}"[:400]})
 
 
 if __name__ == "__main__":
