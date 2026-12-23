@@ -143,6 +143,42 @@ def lantern_study(request, folder, engine):
 # Anime shots with computed light and motion. `dial` (0-1) is the one thing each shot varies on
 # the same camera: the key light, the sun, the moment of the jump or the camera pitch.
 ANIME = {
+    'valley-film-wash': ('valley_of_signals', 'Valley of Signals / Film Wash', 'Sun direction',
+                         lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-relief-print': ('valley_of_signals', 'Valley of Signals / Engraved Relief', 'Sun direction',
+                            lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-edges': ('valley_of_signals', 'Valley of Signals / Edge Depth', 'Sun direction',
+                     lambda d, fx, seed: {'angle': round(d, 3), 'edges': fx, 'cast': True, 'paint': True, 'seed': seed, 'poster': True}),
+    'tidemark-ember-style': ('tidemark_foundry', 'Tidemark Foundry / Ember Indigo', 'Style',
+                            lambda d, fx, seed: {'styled': fx, 'seed': seed}),
+    'valley-ember-style': ('valley_of_signals', 'Valley of Signals / Ember Indigo', 'Style',
+                          lambda d, fx, seed: {'styled': fx, 'seed': seed}),
+    'tidemark-push': ('tidemark_foundry', 'Tidemark Foundry / Depth Push', 'Push progress',
+                      lambda d, fx, seed: {'time': round(d, 4), 'layered': fx, 'seed': seed}),
+    'tidemark-match': ('tidemark_foundry', 'Tidemark Foundry / The Reveal', 'Cut timeline',
+                       lambda d, fx, seed: {'time': round(d, 4), 'motivated': fx, 'seed': seed}),
+    'tidemark-dolly': ('tidemark_foundry', 'Tidemark Foundry / Sideways Camera', 'Camera travel',
+                       lambda d, fx, seed: {'time': round(d, 3), 'foreground': fx, 'seed': seed}),
+    'tidemark-surface-film': ('tidemark_foundry', 'Tidemark Foundry / Curved Film Wash', 'Sun direction',
+                              lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False, 'surface': True}),
+    'tidemark-surface-relief': ('tidemark_foundry', 'Tidemark Foundry / Surface-bound Relief', 'Sun direction',
+                                lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False, 'surface': True}),
+    'tidemark-film-wash': ('tidemark_foundry', 'Tidemark Foundry / Film Wash', 'Sun direction',
+                           lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False}),
+    'tidemark-relief-print': ('tidemark_foundry', 'Tidemark Foundry / Engraved Relief', 'Sun direction',
+                              lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False}),
+    'tidemark-edges': ('tidemark_foundry', 'Tidemark Foundry / Edge Depth', 'Sun direction',
+                       lambda d, fx, seed: {'angle': round(d, 3), 'edges': fx, 'cast': True, 'seed': seed, 'swap': False}),
+    'valley-shadows': ('valley_of_signals', 'Valley of Signals / Moving Shadows', 'Sun direction',
+                       lambda d, fx, seed: {'angle': round(d, 3), 'cast': fx, 'paint': True, 'seed': seed, 'poster': True}),
+    'tidemark-foundry': ('tidemark_foundry', 'Tidemark Foundry / Sandstone and Bronze', 'Sun direction',
+                         lambda d, fx, seed: {'angle': round(d, 3), 'cast': fx, 'seed': seed, 'swap': False}),
+    'valley-stone': ('valley_of_signals', 'Valley of Signals / Sandstone and Sun', 'Sun direction',
+                     lambda d, fx, seed: {'angle': round(d, 3), 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-poster': ('valley_of_signals', 'Valley of Signals / Wide Poster', 'Dawn strength',
+                     lambda d, fx, seed: {'dawn': round(d, 3), 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-art': ('valley_of_signals', 'Valley of Signals / Pure Artwork', 'Dawn strength',
+                  lambda d, fx, seed: {'dawn': round(d, 3), 'paint': fx, 'seed': seed, 'poster': False}),
     'close': ('salt_lantern_close', 'Salt Lantern close', 'Key light',
               lambda d, fx, seed: {'lamp': 0.92, 'cleanup': True, 'ink_only': False, 'computed': True,
                                    'azimuth': round(d * 360 - 180), 'elevation': 15, 'comic': fx}),
@@ -177,17 +213,73 @@ def anime_shot(request, folder, engine):
         raise ValueError('Use a known shot, an integer seed, a dial from 0 to 1 and a boolean effects option')
     name, title, label, ask = ANIME[request['study']]
     path = folder / 'input.json'
-    path.write_text(json.dumps({'a': ask(request['dial'], request['effects'], request['seed'])}), encoding='utf8')
+    params = ask(request['dial'], request['effects'], request['seed'])
+    workflow = name
+    if request['study'] == 'valley-stone':
+        workflow = 'valley_connected_stone'
+    if request['study'] == 'valley-shadows':
+        workflow = 'valley_material_style'
+    if request['study'] == 'valley-edges':
+        workflow = 'valley_edge_style'
+    if request['study'] in {'valley-film-wash', 'valley-relief-print'}:
+        workflow = 'valley_look_style'
+    if request['study'] in {'tidemark-ember-style','valley-ember-style'}:
+        workflow = 'tidemark_show_style' if name == 'tidemark_foundry' else 'valley_show_style'
+    if request['study'] == 'tidemark-push':
+        workflow = 'tidemark_push_view'
+    if request['study'] == 'tidemark-match':
+        workflow = 'tidemark_match_view'
+    if request['study'] == 'tidemark-dolly':
+        workflow = 'tidemark_dolly_view'
+    if request['study'] in {'tidemark-surface-film', 'tidemark-surface-relief'}:
+        workflow = 'tidemark_surface_style'
+    if request['study'] in {'tidemark-film-wash', 'tidemark-relief-print'}:
+        workflow = 'tidemark_look_style'
+    if request['study'] == 'tidemark-edges':
+        workflow = 'tidemark_edge_style'
+    path.write_text(json.dumps({'a': params}), encoding='utf8')
     cmd = [str(engine)] if engine else [sys.executable, '-m', 'kosika.cli']
     raw = subprocess.check_output([*cmd, 'run', str(HERE.parent.parent/'anime'/(name+'.kos')),
-        '--workflow', name, '--input', str(path), '--json', '--max-function-calls', '100000'], cwd=folder, timeout=60,
+        '--workflow', workflow, '--input', str(path), '--json', '--max-function-calls',
+         '850000' if workflow in {'tidemark_push_view', 'tidemark_match_view', 'tidemark_dolly_view', 'tidemark_surface_style'}
+         else '500000' if name in {'tidemark_foundry', 'valley_of_signals'} else '100000'], cwd=folder, timeout=60,
         env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}, encoding='utf8')
     data = json.loads(raw)
     src = folder / 'shot.svg'
-    src.write_text(data['svg'], encoding='utf8')
+    svg = data['svg']
+    if workflow in {'tidemark_match_view', 'tidemark_push_view'}:
+        svg = svg.replace('<svg ', '<svg data-art-kind="shot-frame" ', 1)
+    src.write_text(svg, encoding='utf8')
+    note = f"{label.upper()} {round(request['dial'] * 100)}% · {'EFFECTS ON' if request['effects'] else 'CONTROL'}"
+    if workflow in {'tidemark_show_style', 'valley_show_style'}:
+        note = f"{data['style'].upper()} · {data['plates']} ART PLANES"
+    elif workflow == 'tidemark_push_view':
+        push = data['push']
+        mode = 'DEPTH PUSH' if params['layered'] else 'FLAT ZOOM CONTROL'
+        note = f"{mode} · POST {push['near']:.2f}× · BELL {push['bell']:.2f}× · COAST {push['coast']:.2f}×"
+    elif workflow == 'tidemark_match_view':
+        edit = data['edit']
+        shot = 'CLOSE' if edit['close'] else 'WIDE'
+        timing = 'ON CLEARANCE' if params['motivated'] else 'EARLY CONTROL'
+        note = f"{shot} · {edit['frame']/20:.2f} S · CUT {edit['cut']/20:.2f} S {timing}"
+    elif workflow == 'tidemark_dolly_view':
+        note = f"CAMERA TRAVEL {params['time']:.0%} · {'NEAR QUAY ON' if params['foreground'] else 'OCCLUSION CONTROL'}"
+    elif workflow == 'tidemark_surface_style':
+        note = f"CURVED SHADING · {'BRICK-BOUND MARKS' if params['paint'] else 'MARKS OFF'}"
+    elif workflow in {'valley_look_style', 'tidemark_look_style'}:
+        treatment = 'FILM WASH' if params['finish'] == 'film' else 'ENGRAVED RELIEF'
+        note = f"{treatment} · {'STYLE MARKS ON' if params['paint'] else 'NO-MARK CONTROL'}"
+    elif workflow in {'valley_edge_style', 'tidemark_edge_style'}:
+        note = 'EDGE DEPTH ON · FOCAL PATHS UNCHANGED' if params['edges'] else 'EDGE DEPTH OFF · SAME SCENE'
+    elif workflow in {'valley_material_style', 'tidemark_foundry'}:
+        note = f"{'PROJECTED SHADOWS' if params['cast'] else 'NO-SHADOW CONTROL'} · SUN {params['angle']:.0%} ACROSS FRAME"
+    elif workflow == 'valley_connected_stone':
+        note = f"SHARED SANDSTONE · SUN {params['angle']:.0%} ACROSS FRAME"
+    elif name == 'valley_of_signals':
+        note = f"{'PAINT PASS' if params['paint'] else 'CLEAN GEOMETRY'} · DAWN {params['dawn']:.0%} · {data['marks']:,} PAINT MARKS"
+    ratio = '16:9 landscape' if name in {'tidemark_foundry', 'valley_of_signals'} else '2:3 poster' if name == 'story_poster' else '3:2 study'
     return {'schema': 'epic-canvas/0.1', 'status': 'rendered', 'files': export(src, folder), 'id': put(folder),
-            'brief': {'title': title, 'ratio': '2:3 poster' if name == 'story_poster' else '3:2 study', 'ready': True}, 'study': request['study'],
-            'note': f"{label.upper()} {round(request['dial'] * 100)}% · {'EFFECTS ON' if request['effects'] else 'CONTROL'}"}
+            'brief': {'title': title, 'ratio': ratio, 'ready': True}, 'study': request['study'], 'note': note}
 
 
 def parallax_scene(request, folder, engine):
