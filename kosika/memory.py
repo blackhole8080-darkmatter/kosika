@@ -42,9 +42,10 @@ a folder whose contents matter for anything else.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
-import tempfile
+import secrets
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
@@ -360,16 +361,20 @@ class MemoryStore:
             self.directory.mkdir(parents=True, exist_ok=True)
             # Written whole to a neighbour and swapped in, so a crash cannot
             # leave half a file where the memory was.
-            handle, temporary = tempfile.mkstemp(
-                dir=self.directory, prefix=f".{name}-", suffix=".tmp"
-            )
+            # Not tempfile.mkstemp: on Windows it takes a folder that refuses
+            # new files for a name already in use, and tries again without end.
+            temporary = self.directory / f".{name}-{secrets.token_hex(8)}.tmp"
             try:
-                with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                with temporary.open("x", encoding="utf-8") as stream:
                     json.dump(entries, stream, indent=2, sort_keys=True)
                 os.replace(temporary, self._path(name))
-            except OSError:
-                Path(temporary).unlink(missing_ok=True)
-                raise
+            except OSError as exc:
+                with contextlib.suppress(OSError):
+                    temporary.unlink(missing_ok=True)
+                raise RuntimeError(
+                    f"Memory {name!r} could not be written in {self.directory}: "
+                    f"{exc.strerror or exc}"
+                ) from exc
         return {"key": key, "entries": len(entries)}
 
 

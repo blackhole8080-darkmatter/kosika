@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · What the installer's first laptop test found
+
+- Kosika no longer hangs at full processor when Windows refuses to let it write
+  a memory. It tried again without end; now it says so at once
+  (`kosika/memory.py`).
+- Uninstalling removes the app folder even when the program cannot use the
+  Temp folder. Before, `uninstall.exe` itself stayed behind.
+- `desktop/try_install.py` keeps every file of its test in the scratch folder,
+  and also tries an uninstall without a Temp folder.
+
+Checked: memory tests (two new), go vet for Windows. The uninstall itself is
+tried by the "Windows installer" check.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
