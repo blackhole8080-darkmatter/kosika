@@ -18,6 +18,7 @@
 // Kosika's trig works in degrees and has sin, cos, sqrt and power only, so
 // the radian helpers and acos (bisection on cos) are built here.
 
+export [KosiCellG, KosiSphere, ko_edges, ko_goldberg, ko_isphere, ko_r4, ko_pents]
 record KosiAsk { n: Number }
 record KosiGCell { c: Number[] ring: Number[][] }
 record KosiGShape { name: Text cells: KosiGCell[] }

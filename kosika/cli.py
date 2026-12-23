@@ -1471,6 +1471,23 @@ def build_parser() -> argparse.ArgumentParser:
     spec_eval_parser.add_argument("--format", choices=("json", "text"), default="text")
     spec_eval_parser.add_argument("--output", type=Path)
 
+    translate_parser = subparsers.add_parser(
+        "translate",
+        help="Rewrite a program's functions in Python or Go, and keep the ones "
+        "that give what Kosika gives.",
+    )
+    translate_parser.add_argument("source", type=Path)
+    translate_parser.add_argument("--to", choices=("python", "go"), default="python")
+    translate_parser.add_argument(
+        "--function",
+        action="append",
+        default=[],
+        help="Translate only this function, and what it calls. May be repeated.",
+    )
+    translate_parser.add_argument(
+        "--output", type=Path, help="Write the code to this file instead of the screen."
+    )
+
     compare_parser = subparsers.add_parser(
         "compare-python",
         help="Compare Kosika with Python on the tasks in benchmarks/compare.",
@@ -4206,6 +4223,28 @@ def main() -> int:
             args.output.write_text(spec_json + "\n", encoding="utf-8")
         print(spec_json if args.format == "json" else spec_to_text(spec_report))
         return 0 if spec_report["passed"] == spec_report["tasks"] else 1
+
+    if args.command == "translate":
+        from .experts import translate_file
+
+        try:
+            code, verdicts = translate_file(args.source, args.to, args.function)
+            if code and args.output is not None:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(code, encoding="utf-8")
+        except (ValueError, OSError) as exc:
+            print(f"Translation failed safely: {exc}", file=sys.stderr)
+            return 2
+        for verdict in verdicts:
+            if verdict.proved:
+                tried = verdict.proof.answered + verdict.proof.failed
+                said = f"proved   {verdict.function}: the same on {tried} inputs"
+            else:
+                said = f"left out {verdict.function}: {verdict.reason}"
+            print(said, file=sys.stderr)
+        if code and args.output is None:
+            print(code, end="")
+        return 0 if all(verdict.proved for verdict in verdicts) else 1
 
     if args.command == "compare-python":
         from .comparison import ComparisonError, compare

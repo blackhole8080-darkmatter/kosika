@@ -1,0 +1,55 @@
+// Return Ticket character finish. Authored bezier shapes, coloured from the
+// reusable material ramps. Hair choices change the silhouette, not just the hue.
+import "std/designs_anime_color.kos"
+export [courier_finish, courier_prop]
+fn cf_c(p:AnimePalette,role:Text,v:Number,mode:Text) -> Text {return anime_paint(p,{role:role,light:v},mode)}
+fn cf_fill(d:Text,c:Text) -> Text {return f"<path d='{d}' fill='{c}'/>"}
+fn cf_edge(d:Text,c:Text,w:Text) -> Text {return f"<path d='{d}' fill='none' stroke='{c}' stroke-width='{w}' stroke-linecap='round' stroke-linejoin='round'/>"}
+fn courier_finish(p:AnimePalette,mode:Text,skin:Text,hair:Text) -> Text {
+ let ink=p.ink
+ let mid=cf_c(p,skin,0.56,mode)
+ let down=cf_c(p,skin,0.26,mode)
+ let warm=cf_c(p,skin,0.9,mode)
+ let deep=cf_c(p,"hair",0.12,mode)
+ let hairmid=cf_c(p,"hair",0.55,mode)
+ let hairlite=cf_c(p,"hair",0.91,mode)
+ let coat=cf_c(p,"cloth",0.55,mode)
+ let shade=cf_c(p,"cloth",0.13,mode)
+ let clothlit=cf_c(p,"cloth",0.93,mode)
+ let acc=cf_c(p,"light",0.57,mode)
+ let light=cf_c(p,"light",0.91,mode)
+ let bob=hair=="bob"
+ let backbob="M-65 43C-72 24 -72 -18 -65 -49C-58 -95 -14 -114 24 -102C64 -99 76 -58 75 -25Q78 25 86 42Q66 52 54 36Q60 54 46 62L-52 57Q-60 51 -65 43Z"
+ let backsweep="M-70 16Q-84 -12 -73 -48Q-66 -81 -36 -93Q-54 -99 -63 -111Q-23 -97 8 -111C41 -118 65 -89 70 -63Q88 -54 99 -58Q89 -45 72 -40Q80 -21 69 -4Q68 13 52 33L-53 44Q-73 39 -70 16Z"
+ let back=if bob {backbob} else {backsweep}
+ let face="M-45 -32C-30 -64 19 -68 40 -35C54 -14 50 10 41 29C29 48 10 63 -4 66C-21 62 -41 45 -49 25C-55 8 -54 -15 -45 -32Z"
+ let ears=f"<path d='M-49 -4Q-66 -15 -64 0Q-66 22 -49 25M45 -4Q62 -10 60 6Q60 22 44 29' fill='{mid}' stroke='{ink}' stroke-width='2'/><path d='M-59 3q9 -3 10 13M52 0q-8 3 -9 14' fill='none' stroke='{down}' stroke-width='2'/>"
+ let jaw=cf_fill("M-48 -18Q-45 12 -31 36Q-17 58 -4 66C-24 62 -42 46 -49 25Q-57 5 -48 -18Z",down)
+ let glint=cf_fill("M33 20q-4 11 -16 14q7 -9 16 -14Z M-2 21q2 -3 5 -4l2 7q-3 2 -7 -3Z M3 49q10 -1 14 -5q-5 9 -14 5Z",warm)
+ let neck=f"<path d='M-26 46L-28 105L25 109L27 48Z' fill='{mid}' stroke='{ink}' stroke-width='2'/><path d='M-26 49Q-3 72 26 49L25 71Q3 94 -27 75Z' fill='{down}'/>"
+ let coatshape="M-150 202Q-138 127 -106 108Q-67 88 -39 84L-26 69Q-8 92 26 82L27 69Q47 86 89 96C127 109 140 149 151 203L158 230H-163Z"
+ let jacket=f"<path d='{coatshape}' fill='{coat}' stroke='{ink}' stroke-width='2.6'/><path d='M-150 202Q-138 127 -106 108Q-64 89 -36 84L-12 117L-15 204L-32 230H-163Z' fill='{shade}'/><path d='M41 85Q94 91 112 107Q126 118 135 143L120 132Q96 104 46 96Z M-116 118L-102 112L-112 154L-129 166Z' fill='{clothlit}'/><path d='M-37 76L-22 92L-3 105L-19 132L-62 101Z M28 74L52 86L67 108L10 129L-3 105Z' fill='{shade}' stroke='{ink}' stroke-width='2'/><path d='M-31 77L-22 92L-3 105M30 77L51 89L10 120L4 131L2 226M-104 117Q-105 158 -117 184M89 111Q97 156 106 181' stroke='{clothlit}' stroke-width='2' fill='none'/><path d='M3 130L3 151M-125 173L-109 177M102 177L116 174' stroke='{acc}' stroke-width='3' stroke-linecap='round'/>"
+ let eyes=f"<path d='M-39 5Q-26 -7 -11 2Q-22 15 -36 12Z M8 0Q24 -13 41 -3Q38 10 21 12Q13 9 8 0Z' fill='{p.paper}'/><path d='M-33 3q5 -6 13 -4q6 7 0 13q-9 3 -13 -4Z M15 -2q7 -8 17 -4q7 6 -1 14q-10 5 -15 -1Z' fill='{acc}'/><path d='M-26 0q5 -1 5 6q0 5 -5 5q-5 -2 -5 -6q1 -4 5 -5Z M23 -3q6 -2 7 4q0 6 -6 8q-7 -2 -7 -6q0 -4 6 -6Z' fill='{ink}'/><path d='M-39 5Q-28 -7 -10 1Q-23 -1 -35 8Z M7 0Q23 -15 43 -5L39 0Q23 -10 9 4Z' fill='{ink}'/><path d='M-35 12q13 5 25 -9M16 11q16 4 24 -9' stroke='{ink}' stroke-width='1.1' fill='none'/><g fill='{p.paper}'><circle cx='-23' cy='3' r='2.4'/><circle cx='26' cy='-1' r='2.7'/><circle cx='19' cy='6' r='1.2'/></g>"
+ let features=cf_edge("M-37 -9q12 -7 25 -4M9 -12q15 -11 30 -6M-2 21l-3 7 5 1M-12 43q8 -1 13 -2q5 0 9 -3",ink,"1.6")
+ let frontbob="M-66 -47Q-56 -93 -18 -96Q5 -104 29 -94Q62 -86 68 -52Q76 -20 56 24L44 34Q51 9 38 -19Q26 -39 9 -54Q7 -38 -4 -24L-21 -15Q-12 -33 -11 -48Q-24 -24 -46 -16L-53 25Q-65 13 -65 -14Q-72 -29 -66 -47Z"
+ let frontsweep="M-69 -38Q-67 -77 -37 -93Q-26 -100 4 -98Q44 -116 68 -79Q76 -71 72 -50Q64 -25 46 -11Q43 -23 49 -36Q34 -15 10 -13Q23 -25 24 -42Q5 -19 -20 -12Q-12 -21 -12 -32Q-28 -17 -44 -17L-52 15Q-57 25 -59 34Q-66 18 -65 0Q-75 -16 -69 -38Z"
+ let front=if bob {frontbob} else {frontsweep}
+ let bandbob="M-60 -53Q-46 -86 -12 -91Q-25 -81 -30 -69Q-47 -62 -60 -53Z M11 -87Q47 -88 59 -49Q39 -68 11 -76Z"
+ let bandsweep="M-59 -61Q-41 -86 -11 -85Q-26 -76 -36 -64Q-49 -59 -59 -61Z M2 -87Q40 -103 60 -76Q33 -88 8 -74L-8 -65Q-6 -77 2 -87Z"
+ let hi=if bob {bandbob} else {bandsweep}
+ let seam=if bob {"M-57 -35q5 -27 23 -39M-26 -33q10 -18 12 -37M5 -54q3 -15 -4 -29M17 -73q34 9 42 43M64 -25q-2 22 -10 42"} else {"M-62 -29q6 -28 29 -42M-39 -28q23 -9 34 -27M1 -27q25 -14 38 -39M32 -53q17 -16 25 -12M49 -24q18 -14 19 -34"}
+ let flying=if bob {"M58 -72Q80 -64 85 -34M-55 -77Q-77 -66 -81 -37"} else {"M-18 -96Q-29 -106 -43 -108M38 -96Q66 -97 81 -81M72 -44Q86 -39 99 -45"}
+ let seams=cf_edge(seam,deep,"1.65")
+ let fly=cf_edge(flying,hairlite,"1.2")
+ let hairpart=f"<path d='{front}' fill='{hairmid}' stroke='{ink}' stroke-width='2.4' stroke-linejoin='round'/><g clip-path='url(#finish-fringe)'><path d='M-72 -6Q-30 -27 -16 -46Q-12 -26 -1 -36Q17 -57 38 -65Q43 -48 71 -45V48H-82Z' fill='{deep}' opacity='.66'/><path d='{hi}' fill='{hairlite}' opacity='.64'/></g>{seams}{fly}"
+ let insignia=f"<path d='m78 132 19 -5 5 15 -20 5z' fill='{ink}' stroke='{acc}' stroke-width='1'/><path d='M83 137l12 -3M85 141l6 -1' stroke='{light}' stroke-width='1.2'/><circle cx='-51' cy='23' r='2.2' fill='{acc}'/>"
+ return f"<g class='courier-finish'><defs><clipPath id='finish-fringe'><path d='{front}'/></clipPath></defs><path d='{back}' fill='{deep}' stroke='{ink}' stroke-width='2.6'/><path d='{back}' fill='none' stroke='{light}' stroke-width='1.2' opacity='.7' transform='translate(1.8 -1.4)'/>{neck}{jacket}{ears}<path d='{face}' fill='{mid}' stroke='{ink}' stroke-width='2.3'/>{jaw}{glint}{eyes}{features}{hairpart}{insignia}</g>"
+}
+fn courier_prop(p:AnimePalette,mode:Text,element:Text) -> Text {
+ let ink=p.ink
+ let light=cf_c(p,"light",0.92,mode)
+ let warm=cf_c(p,"light",0.52,mode)
+ if element=="sign" {return f"<g class='station-sign' transform='translate(73 77)'><path d='M0 0H239V96H0Z' fill='{ink}' stroke='{warm}' stroke-width='2'/><path d='M12 14H226V82H12Z' fill='none' stroke='{warm}' opacity='.7'/><text x='22' y='48' font-size='22' font-family='Georgia, serif' fill='{light}' letter-spacing='6'>PLATFORM 04</text><path d='M25 65H198m-8 -5l9 5 -9 5' stroke='{warm}' fill='none'/><path d='M18 96v48m205 -48v27' stroke='{ink}' stroke-width='6'/></g>"}
+ if element=="ticket" {return f"<g class='return-stub' transform='translate(105 109) rotate(-9)'><path d='M0 0h168v12q-13 6 0 12v44H0V55q13 -7 0 -13Z' fill='{warm}' stroke='{ink}' stroke-width='2'/><path d='M124 9v50' stroke='{ink}' stroke-dasharray='3 4'/><text x='14' y='29' font-size='14' font-family='monospace' fill='{ink}' letter-spacing='3'>RETURN</text><path d='M14 37H94M14 42H82M18 50v9m5 -9v9m7 -9v9m4 -9v9m9 -9v9' stroke='{ink}' fill='none'/><text x='133' y='43' font-size='19' font-family='Georgia, serif' fill='{ink}'>04</text></g>"}
+ return ""
+}

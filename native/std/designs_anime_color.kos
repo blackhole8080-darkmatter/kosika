@@ -1,0 +1,89 @@
+// Anime colour for Designs. Tag a shape by material, then give it a light
+// value from zero to one. Cel resolves to a deliberate painted band; Blend
+// interpolates in OKLab. Nothing calls this module unless a design opts in.
+import "designs_oklab.kos"
+import "designs_palette.kos"
+export [AnimeRamp, AnimePalette, AnimePaint, anime_palettes, anime_palette, anime_ramp, anime_paint, anime_paint_many, anime_palette_ok]
+record AnimeRamp { role:Text shadow:Text mid:Text light:Text }
+record AnimePalette { name:Text label:Text ink:Text paper:Text key:Number rim:Number ramps:AnimeRamp[] }
+record AnimePaint { role:Text light:Number }
+fn ac_r(role:Text, shadow:Text, mid:Text, light:Text) -> AnimeRamp { return {role:role,shadow:shadow,mid:mid,light:light} }
+fn ac_amber() -> AnimePalette {
+ return {name:"lantern",label:"Lantern amber",ink:"#221d2b",paper:"#fff4dd",key:0.34,rim:0.76,ramps:[
+  ac_r("sky","#45344d","#aa5362","#ffc38b"),ac_r("distance","#483849","#705364","#bc7d83"),
+  ac_r("water","#28334c","#625770","#dda182"),ac_r("cloth","#382d49","#695078","#ab8390"),
+  ac_r("skin","#935965","#edac87","#ffdbac"),ac_r("skin-brown","#633546","#ab6754","#e4a673"),
+  ac_r("skin-deep","#472738","#895046","#c08162"),ac_r("hair","#231e31","#4c374f","#8e6170"),
+  ac_r("light","#9d4b46","#f39d61","#fff0bd")]}
+}
+fn ac_moon() -> AnimePalette {
+ return {name:"moon",label:"Moonlit blue",ink:"#10182f",paper:"#e8f5fd",key:0.32,rim:0.81,ramps:[
+  ac_r("sky","#151b3d","#35447a","#7689ba"),ac_r("distance","#192442","#46547d","#748cb1"),
+  ac_r("water","#192849","#334c77","#82b5cc"),ac_r("cloth","#292a57","#4c5f97","#94a9d0"),
+  ac_r("skin","#605b82","#d7a5ad","#f8d1c8"),ac_r("skin-brown","#473f65","#97677c","#c99199"),
+  ac_r("skin-deep","#352d51","#745268","#a37d8d"),ac_r("hair","#191c35","#363b62","#687ba6"),
+  ac_r("light","#536988","#a5d9ed","#e7faff")]}
+}
+fn ac_rose() -> AnimePalette {
+ return {name:"rose",label:"Rose dusk",ink:"#29203a",paper:"#fff0ed",key:0.36,rim:0.79,ramps:[
+  ac_r("sky","#422b5c","#9e5483","#f9b1b1"),ac_r("distance","#49365f","#75507a","#bd7f98"),
+  ac_r("water","#34294e","#665184","#c791af"),ac_r("cloth","#343152","#66658a","#ae94c4"),
+  ac_r("skin","#935679","#e7a3a7","#ffd2c0"),ac_r("skin-brown","#65364e","#a76874","#dd969e"),
+  ac_r("skin-deep","#4f2a45","#86546a","#bd8192"),ac_r("hair","#242034","#4f3a5d","#9b6990"),
+  ac_r("light","#9e5d7d","#f0a4b3","#fff1cd")]}
+}
+fn ac_verdigris() -> AnimePalette {
+ return {name:"verdigris",label:"Verdigris station",ink:"#122d32",paper:"#ffeed7",key:0.33,rim:0.80,ramps:[
+  ac_r("sky","#122f41","#28646f","#a6cdbe"),ac_r("distance","#173942","#406567","#83a39a"),
+  ac_r("water","#123444","#2d656e","#80b5b9"),ac_r("cloth","#233541","#346972","#88b2a6"),
+  ac_r("skin","#76565e","#e5ab86","#ffcf9b"),ac_r("skin-brown","#583f50","#a77159","#dda878"),
+  ac_r("skin-deep","#402b3b","#805248","#c18b64"),ac_r("hair","#152934","#32515a","#65888a"),
+  ac_r("light","#7b594c","#d98c60","#ffde9f")]}
+}
+fn ac_peach() -> AnimePalette {
+ return {name:"peach",label:"Peach morning",ink:"#32283c",paper:"#fff5e4",key:0.33,rim:0.80,ramps:[
+  ac_r("sky","#64496e","#c78a93","#ffd8ae"),ac_r("distance","#5b455b","#a57484","#d6a8a2"),
+  ac_r("water","#4c405d","#927487","#dfb9a5"),ac_r("cloth","#49405a","#746687","#b4a3bd"),
+  ac_r("skin","#986170","#efb19a","#ffe1b8"),ac_r("skin-brown","#694057","#b4725f","#edaa83"),
+  ac_r("skin-deep","#4f3445","#89574e","#cb8f71"),ac_r("hair","#302941","#644b65","#aa8091"),
+  ac_r("light","#995c69","#edac82","#fff1c6")]}
+}
+fn anime_palettes() -> AnimePalette[] { return [ac_amber(),ac_moon(),ac_rose(),ac_verdigris(),ac_peach()] }
+// Empty fields mark an unknown style; never switch a miss to another look.
+fn anime_palette(name:Text) -> AnimePalette {
+ let key=name.lower().trim()
+ for p in anime_palettes() { if p.name==key {return p} }
+ return {name:"",label:"",ink:"",paper:"",key:0,rim:1,ramps:[]}
+}
+fn anime_ramp(p:AnimePalette,role:Text) -> AnimeRamp {
+ for r in p.ramps {if r.role==role {return r}}
+ return {role:"",shadow:"",mid:"",light:""}
+}
+fn anime_paint(p:AnimePalette,a:AnimePaint,mode:Text) -> Text {
+ let r=anime_ramp(p,a.role)
+ if r.role=="" {return ""}
+ if mode=="flat" {return r.mid}
+ let x=a.light.clamp(0,1)
+ if mode=="cel" {return if x<p.key {r.shadow} else {if x>=p.rim {r.light} else {r.mid}}}
+ if mode=="blend" {return if x<=0.5 {ok_mix(r.shadow,r.mid,x*2)} else {ok_mix(r.mid,r.light,(x-0.5)*2)}}
+ return ""
+}
+fn anime_paint_many(p:AnimePalette,a:AnimePaint[],mode:Text) -> Text[] { return for q in a {anime_paint(p,q,mode)} }
+fn anime_palette_ok(p:AnimePalette) -> Bool {
+ if p.name=="" or p.key<=0 or p.rim>=1 or p.key>=p.rim or contrast(p.ink,p.paper)<7 {return false}
+ let bad=for r in p.ramps where ok_lab(r.mid).l<=ok_lab(r.shadow).l or ok_lab(r.light).l<=ok_lab(r.mid).l {r.role}
+ return p.ramps.length()==9 and bad.is_empty()
+}
+test "each anime look has nine rising ramps and readable lettering colours" {
+ bad=for p in anime_palettes() where not anime_palette_ok(p) {p.name}
+ expect bad.is_empty()
+}
+test "cel, flat and blended paint are distinct and endpoint safe" {
+ p=anime_palette("moon")
+ r=anime_ramp(p,"skin-deep")
+ expect anime_paint(p,{role:"skin-deep",light:0.2},"cel")==r.shadow and anime_paint(p,{role:"skin-deep",light:0.2},"flat")==r.mid and anime_paint(p,{role:"skin-deep",light:0.2},"blend")!=r.mid and anime_paint(p,{role:"skin-deep",light:2},"blend")==r.light
+}
+test "invalid choices are explicit and skin values stay independent of mood" {
+ p=anime_palette("rose")
+ expect anime_palette("unlisted").name=="" and anime_paint(p,{role:"fabric",light:0.5},"cel")=="" and anime_paint(p,{role:"cloth",light:0.5},"typo")=="" and anime_ramp(p,"skin-deep").mid!=anime_ramp(p,"skin").mid
+}

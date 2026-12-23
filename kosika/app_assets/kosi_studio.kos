@@ -33,6 +33,8 @@ fn ks_parts() -> StudioPart[] {
     {view: "ai", name: "Kosika AI", words: ["kosika ai page"]},
     {view: "tools", name: "Tools", words: ["tools", "mcp"]},
     {view: "skills", name: "Skills", words: ["skills"]},
+    {view: "proposals", name: "Proposals", words: ["proposals", "proposer", "what should we fix", "what is failing"]},
+    {view: "network", name: "Network", words: ["network map", "my network", "wifi", "wi-fi"]},
     {view: "runs", name: "Runs", words: ["runs", "run history", "traces"]},
     {view: "home", name: "Studio home", words: ["studio home", "dashboard", "today"]},
     {view: "memory", name: "Memory", words: ["your memory", "what do you remember", "kosi memory"]},
