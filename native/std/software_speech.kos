@@ -1,0 +1,282 @@
+// Kosika Software: speech. A figure says a line, and Kosika works out the sounds in it, how long each
+// one lasts and how the voice rises and falls. The lips and the voice are both made from that one plan,
+// so they cannot drift apart.
+//
+//   sw_say(who, t, words, pace)   a line for a scene's props; pace 1 is natural, 0.8 is slower
+//   sw_talk(scene)                the scene with moving lips added for every line in it
+//   sw_spoken(words)              the sounds themselves: {p, t, dur, up}
+//   sw_speech_problems(scene)     what is wrong with the lines, such as a word Kosika cannot say
+//
+// Sounds are named as in the usual American list: IY as in "see", DH as in "the", and 1 after a vowel
+// that is stressed. A word that is not in sw_words() is spelled out in its place, in braces, with its
+// sounds joined by dashes: "Hello, {AY1-R-AH0}." says Ira.
+//
+// The voice is played by software/voice.js from these numbers. No recording and no model is used.
+
+import "std/software.kos"
+
+export [SwPhone, SwLine, sw_say, sw_talk, sw_spoken, sw_lines, sw_lips, sw_speech_problems, sw_words]
+
+// p: the sound, "_" for a pause. up: how far the voice is above its usual pitch, in semitones.
+record SwPhone { p: Text t: Number dur: Number up: Number }
+// One line as it is heard. hz: the voice's usual pitch. tract: how long the throat and mouth are, 1 for
+// a grown man, less for a smaller person. age: 0 to 1, how much the voice shakes and creaks.
+record SwLine { who: Number words: Text t: Number dur: Number hz: Number tract: Number age: Number gain: Number pan: Number phones: SwPhone[] }
+
+// ---------------------------------------------------------------- words
+
+// The words Kosika can say, each with its sounds. Small words that carry no stress have no 1.
+fn sw_words() -> Text {
+  return "a:AH0 about:AH0-B-AW1-T above:AH0-B-AH1-V after:AE1-F-T-ER0 again:AH0-G-EH1-N all:AO1-L always:AO1-L-W-EY2-Z am:AE0-M an:AH0-N and:AH0-N-D are:AA0-R at:AE0-T away:AH0-W-EY1 "
+    + "back:B-AE1-K be:B-IY0 beautiful:B-Y-UW1-T-AH0-F-AH0-L because:B-IH0-K-AH1-Z been:B-IH0-N believe:B-IH0-L-IY1-V big:B-IH1-G blue:B-L-UW1 boy:B-OY1 bring:B-R-IH1-NG brought:B-R-AO1-T but:B-AH0-T by:B-AY0 "
+    + "came:K-EY1-M can:K-AE0-N child:CH-AY1-L-D city:S-IH1-T-IY0 clouds:K-L-AW1-D-Z come:K-AH1-M could:K-UH0-D courier:K-ER1-IY0-ER0 "
+    + "daughter:D-AO1-T-ER0 day:D-EY1 did:D-IH0-D do:D-UW1 does:D-AH0-Z down:D-AW1-N dream:D-R-IY1-M every:EH1-V-R-IY0 far:F-AA1-R father:F-AA1-DH-ER0 fight:F-AY1-T find:F-AY1-N-D fire:F-AY1-ER0 fly:F-L-AY1 for:F-ER0 friend:F-R-EH1-N-D from:F-R-AH0-M "
+    + "girl:G-ER1-L give:G-IH1-V go:G-OW1 going:G-OW1-IH0-NG good:G-UH1-D great:G-R-EY1-T had:HH-AE0-D hand:HH-AE1-N-D happy:HH-AE1-P-IY0 has:HH-AE0-Z have:HH-AE0-V he:HH-IY0 hear:HH-IY1-R hello:HH-AH0-L-OW1 help:HH-EH1-L-P her:HH-ER0 here:HH-IY1-R high:HH-AY1 him:HH-IH0-M his:HH-IH0-Z hold:HH-OW1-L-D home:HH-OW1-M how:HH-AW1 "
+    + "i:AY0 if:IH0-F in:IH0-N is:IH0-Z it:IH0-T just:JH-AH1-S-T kite:K-AY1-T kites:K-AY1-T-S know:N-OW1 last:L-AE1-S-T leave:L-IY1-V let:L-EH1-T letter:L-EH1-T-ER0 light:L-AY1-T like:L-AY1-K listen:L-IH1-S-AH0-N little:L-IH1-T-AH0-L long:L-AO1-NG look:L-UH1-K love:L-AH1-V "
+    + "made:M-EY1-D make:M-EY1-K me:M-IY1 more:M-AO1-R morning:M-AO1-R-N-IH0-NG mother:M-AH1-DH-ER0 must:M-AH1-S-T my:M-AY0 name:N-EY1-M never:N-EH1-V-ER0 new:N-UW1 night:N-AY1-T no:N-OW1 not:N-AA1-T now:N-AW1 of:AH0-V old:OW1-L-D on:AA0-N one:W-AH1-N open:OW1-P-AH0-N or:ER0 our:AW0-ER0 out:AW1-T "
+    + "please:P-L-IY1-Z read:R-IY1-D remember:R-IH0-M-EH1-M-B-ER0 right:R-AY1-T river:R-IH1-V-ER0 roof:R-UW1-F run:R-AH1-N said:S-EH1-D say:S-EY1 sea:S-IY1 see:S-IY1 she:SH-IY0 should:SH-UH0-D sky:S-K-AY1 so:S-OW1 some:S-AH0-M son:S-AH1-N song:S-AO1-NG soon:S-UW1-N star:S-T-AA1-R stay:S-T-EY1 still:S-T-IH1-L stop:S-T-AA1-P story:S-T-AO1-R-IY0 strong:S-T-R-AO1-NG sun:S-AH1-N sword:S-AO1-R-D "
+    + "take:T-EY1-K tell:T-EH1-L thank:TH-AE1-NG-K that:DH-AE1-T the:DH-AH0 their:DH-EH0-R them:DH-EH0-M then:DH-EH1-N there:DH-EH1-R they:DH-EY0 this:DH-IH1-S time:T-AY1-M to:T-AH0 today:T-AH0-D-EY1 together:T-AH0-G-EH1-DH-ER0 tomorrow:T-AH0-M-AA1-R-OW0 up:AH1-P us:AH0-S "
+    + "wait:W-EY1-T want:W-AA1-N-T was:W-AH0-Z watch:W-AA1-CH water:W-AO1-T-ER0 we:W-IY0 well:W-EH1-L went:W-EH1-N-T were:W-ER0 what:W-AH1-T when:W-EH1-N where:W-EH1-R who:HH-UW1 why:W-AY1 will:W-IH0-L wind:W-IH1-N-D with:W-IH0-DH world:W-ER1-L-D would:W-UH0-D write:R-AY1-T wrote:R-OW1-T yes:Y-EH1-S you:Y-UW0 young:Y-AH1-NG your:Y-ER0"
+}
+
+// How long each sound lasts when nothing changes it, in thousandths of a second.
+fn sw_lengths() -> Text {
+  return "IY 135 IH 100 EY 165 EH 120 AE 165 AA 170 AO 170 AH 105 OW 165 UH 105 UW 145 ER 150 AY 195 AW 200 OY 210 M 78 N 72 NG 90 L 72 R 75 W 78 Y 68 HH 72 F 98 V 70 TH 98 DH 58 S 108 Z 88 SH 110 ZH 80 CH 125 JH 105 P 98 B 82 T 92 D 72 K 102 G 82"
+}
+// The mouth for each sound: how open, then how wide (-1 pursed, 1 spread). A sound that is not here
+// takes its neighbours' mouth.
+fn sw_mouths() -> Text {
+  return "IY 0.20 0.8 IH 0.28 0.4 EY 0.38 0.6 EH 0.50 0.35 AE 0.68 0.45 AA 0.85 0 AO 0.62 -0.55 AH 0.45 0 OW 0.46 -0.8 UH 0.28 -0.5 UW 0.18 -1 ER 0.26 -0.4 AY 0.76 0.2 AW 0.74 -0.2 OY 0.55 -0.7 M 0 0 B 0 0 P 0 0 F 0.07 0.1 V 0.07 0.1 W 0.10 -1 R 0.20 -0.5 L 0.26 0.1 TH 0.17 0.2 DH 0.17 0.2 S 0.10 0.4 Z 0.10 0.4 SH 0.16 -0.7 ZH 0.16 -0.7 CH 0.14 -0.65 JH 0.14 -0.65 Y 0.16 0.6"
+}
+
+// ---------------------------------------------------------------- sounds and timing
+
+// The sounds of a line, from 0, at a natural pace. A stressed vowel is longer and higher, the last
+// vowel before a stop is drawn out, and the voice sinks through a phrase: to a low end for a full stop,
+// up for a question. A word that Kosika does not know is left out (sw_speech_problems names it).
+fn sw_spoken(words: Text) -> SwPhone[] {
+  let known = " " + sw_words() + " "
+  let bits = sw_lengths().split(" ")
+  var length: Number{} = {}
+  for i in 0 until bits.length() / 2 { length = length.set(bits[i * 2], (bits[i * 2 + 1].to_number().or(0)) / 1000) }
+  let vowels = ["IY", "IH", "EY", "EH", "AE", "AA", "AO", "AH", "OW", "UH", "UW", "ER", "AY", "AW", "OY"]
+  var out: SwPhone[] = []
+  var t = 0
+  // one phrase at a time: the sounds up to a comma, a stop, or the end
+  var phrase: Text[] = []
+  let tokens = words.trim().split(" ")
+  var n = 0
+  for token in tokens {
+    n = n + 1
+    let last = token.slice((token.length() - 1).max(0), token.length())
+    let stop = if [",", ".", "?", "!"].contains(last) { last } else { if n == tokens.length() { "." } else { "" } }
+    let bare = token.replace(",", "").replace(".", "").replace("?", "").replace("!", "")
+    if bare.starts_with("{") { phrase = phrase.concat(bare.replace("{", "").replace("}", "").split("-")) } else {
+      let at = known.index_of(" " + bare.lower() + ":").or(-1)
+      if at >= 0 and bare != "" {
+        let rest = known.slice(at + bare.length() + 2, (at + bare.length() + 60).min(known.length()))
+        phrase = phrase.concat(rest.slice(0, rest.index_of(" ").or(0)).split("-"))
+      }
+    }
+    if stop != "" and not phrase.is_empty() {
+      let m = phrase.length()
+      var end = 0
+      var peak = 0
+      for i in 0 until m {
+        if vowels.contains(phrase[i].replace("0", "").replace("1", "").replace("2", "")) { end = i }
+        if phrase[i].ends_with("1") { peak = i }
+      }
+      for i in 0 until m {
+        let p = phrase[i]
+        let name = p.replace("0", "").replace("1", "").replace("2", "")
+        let vowel = vowels.contains(name)
+        let strong = p.ends_with("1")
+        var dur = length.get(name).or(0.08)
+        if vowel and not strong { dur = dur * (if p.ends_with("2") { 0.85 } else { 0.68 }) }
+        if i >= end { dur = dur * (if vowel { 1.45 } else { 1.25 }) }
+        // a vowel is cut short by a sound with no voice after it
+        if vowel and i + 1 < m and ["P", "T", "K", "F", "S", "TH", "SH", "CH"].contains(phrase[(i + 1).min(m - 1)]) { dur = dur * 0.88 }
+        var up = 2 - 3.5 * i / m
+        if strong { up = up + (if i == peak { if stop == "!" { 5 } else { 3.4 } } else { 2.4 }) }
+        if i > peak { up = up - (if stop == "?" { -4 } else { if stop == "," { 0.5 } else { 3.5 } }) }
+        out = out.append({p: p, t: t, dur: dur, up: up})
+        t = t + dur
+      }
+      if n < tokens.length() {
+        let rest = if stop == "," { 0.16 } else { 0.32 }
+        out = out.append({p: "_", t: t, dur: rest, up: 0})
+        t = t + rest
+      }
+      phrase = []
+    }
+  }
+  return out
+}
+
+// A line said by figure `who` (0 is the first) from time t. Add it to a scene's props.
+fn sw_say(who: Number, t: Number, words: Text, pace: Number) -> SwProp {
+  let said = sw_spoken(words)
+  let long = if said.is_empty() { 0 } else { said[said.length() - 1].t + said[said.length() - 1].dur }
+  return {kind: "say: " + words, at: [who, 0, 0], size: pace, t0: t, t1: t + long / pace.max(0.2)}
+}
+
+// Every line in a scene, as it is heard. A voice follows the words that describe the figure: an elder's
+// is low and shakes a little, a woman's is higher, a child's higher still.
+fn sw_lines(scene: SwScene) -> SwLine[] {
+  var out: SwLine[] = []
+  for p in scene.props where p.kind.starts_with("say: ") {
+    let words = p.kind.slice(5, p.kind.length())
+    var kit = ""
+    for k in scene.props where k.kind.starts_with("kit:") and k.at[0] == p.at[0] { kit = k.kind }
+    let old = kit.contains("elder") or kit.contains("old ")
+    let woman = kit.contains("woman") or kit.contains("girl")
+    let child = kit.contains("child") or kit.contains("boy") or kit.contains("girl")
+    let hz = (if child { 262 } else { if woman { 208 } else { 118 } }) * (if old { 0.92 } else { 1 })
+    let phones = for s in sw_spoken(words) { {p: s.p, t: s.t / p.size, dur: s.dur / p.size, up: s.up} }
+    out = out.append({who: p.at[0], words: words, t: p.t0, dur: p.t1 - p.t0, hz: hz, tract: if child { 0.78 } else { if woman { 0.86 } else { 1 } }, age: if old { 1 } else { 0 }, gain: 0.8, pan: 0, phones: phones})
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- lips
+
+// The lips of figure `who` ("" is the first) for one line, as three tracks on a head: `talk` says when the words have the mouth instead
+// of the expression, `say` how open it is and `wide` how pursed or spread. The mouth is a little ahead
+// of the sound, as it is in life. On m, b and p it is shut for long enough that a figure drawn twelve
+// times a second always shows it.
+fn sw_lips(who: Text, line: SwLine) -> SwTrack[] {
+  let head = if who == "" { "head" } else { who + ".head" }
+  let bits = sw_mouths().split(" ")
+  var open: Number{} = {}
+  var wide: Number{} = {}
+  for i in 0 until bits.length() / 3 {
+    open = open.set(bits[i * 3], bits[i * 3 + 1].to_number().or(0))
+    wide = wide.set(bits[i * 3], bits[i * 3 + 2].to_number().or(0))
+  }
+  let ahead = 0.03
+  let a = line.t - ahead
+  let b = line.t + line.dur
+  var says: SwKey[] = [{t: a - 0.1, v: 0}]
+  var wides: SwKey[] = [{t: a - 0.1, v: 0}]
+  // the time that is taken: no key may fall before it
+  var free = a - 0.05
+  for s in line.phones {
+    let name = s.p.replace("0", "").replace("1", "").replace("2", "")
+    let mid = line.t + s.t + s.dur / 2 - ahead
+    if name == "M" or name == "B" or name == "P" {
+      let from = (mid - 0.045).max(free)
+      let to = from + 0.09
+      says = says.concat([{t: from, v: 0}, {t: to, v: 0}])
+      wides = wides.append({t: from, v: 0})
+      free = to + 0.02
+    } else {
+      if name == "_" and mid > free {
+        says = says.append({t: mid, v: 0.02})
+        free = mid + 0.02
+      }
+      if open.has(name) and mid > free {
+        // a weak vowel opens less, and a strong one more
+        let much = if s.p.ends_with("1") { 1.12 } else { if s.p.ends_with("0") { 0.8 } else { 1 } }
+        says = says.append({t: mid, v: (open.get(name).or(0) * much).min(1)})
+        wides = wides.append({t: mid, v: wide.get(name).or(0)})
+        free = mid + 0.02
+        // sounds that travel: "eye" and "day" close towards ee, "now" and "go" towards oo
+        if ["AY", "EY", "OY", "AW", "OW"].contains(name) and s.dur > 0.12 {
+          let back = name == "AW" or name == "OW"
+          says = says.append({t: mid + s.dur * 0.36, v: 0.2})
+          wides = wides.append({t: mid + s.dur * 0.36, v: if back { -0.9 } else { 0.6 }})
+          free = mid + s.dur * 0.36 + 0.02
+        }
+      }
+    }
+  }
+  let end = (b + 0.1).max(free)
+  return [
+    sw_track(head, "talk", [{t: a - 0.1, v: 0}, {t: a, v: 1}, {t: end - 0.04, v: 1}, {t: end + 0.12, v: 0}]),
+    sw_track(head, "say", says.append({t: end, v: 0})),
+    sw_track(head, "wide", wides.append({t: end, v: 0}))
+  ]
+}
+
+// The scene with moving lips for every line in it. Its other tracks are left as they are.
+fn sw_talk(scene: SwScene) -> SwScene {
+  let whom = sw_figures(scene)
+  var lips: SwTrack[] = []
+  for line in sw_lines(scene) where line.who >= 0 and line.who < whom.length() { lips = lips.concat(sw_lips(whom[line.who], line)) }
+  return {title: scene.title, seconds: scene.seconds, fps: scene.fps, look: scene.look, parts: scene.parts, tracks: scene.tracks.concat(sw_join(lips)), camera: scene.camera, props: scene.props, beats: scene.beats}
+}
+
+// What is wrong with the lines, in plain words; nothing when all is well.
+fn sw_speech_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  let known = " " + sw_words() + " "
+  let n = sw_figures(scene).length()
+  let lines = for p in scene.props where p.kind.starts_with("say: ") { p }
+  for p in lines {
+    let words = p.kind.slice(5, p.kind.length())
+    if p.at[0] < 0 or p.at[0] >= n { out = out.append("nobody is there to say \"" + words + "\"") }
+    if p.t0 < 0 or p.t1 > scene.seconds { out = out.append("\"" + words + "\" runs past the end of the scene") }
+    if p.size < 0.5 or p.size > 1.6 { out = out.append("\"" + words + "\" is said at a pace of " + p.size.to_text() + "; keep it from 0.5 to 1.6") }
+    for token in words.trim().split(" ") {
+      let bare = token.replace(",", "").replace(".", "").replace("?", "").replace("!", "")
+      if bare.starts_with("{") {
+        for s in bare.replace("{", "").replace("}", "").split("-") where not (" " + sw_lengths()).contains(" " + s.replace("0", "").replace("1", "").replace("2", "") + " ") { out = out.append(s + " is not a sound Kosika can make") }
+      } else {
+        if bare == "" or not known.contains(" " + bare.lower() + ":") { out = out.append("Kosika does not know how to say \"" + bare + "\"; spell its sounds in braces") }
+      }
+    }
+    for q in lines where q.at[0] == p.at[0] and q.t0 > p.t0 and q.t0 < p.t1 + 0.25 { out = out.append("one figure says \"" + words + "\" and \"" + q.kind.slice(5, q.kind.length()) + "\" at once") }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+fn sw_t_says(words: Text) -> SwScene {
+  return sw_scene("talk", 4, sw_figure(), sw_stop(0, 4), [sw_camera(0, [0, 1.5, 2], [0, 1.5, 0], 40)], [sw_say(0, 1, words, 1)], [])
+}
+fn sw_t_lip(words: Text, axis: Text) -> SwKey[] {
+  for tr in sw_talk(sw_t_says(words)).tracks where tr.part == "head" and tr.axis == axis { return tr.keys }
+  return []
+}
+// The names of the sounds in a line.
+fn sw_t_names(words: Text) -> Text { return (for s in sw_spoken(words) { s.p }).join(" ") }
+// Whether a mouth drawn twelve times a second, from any start, is seen shut between two times.
+fn sw_t_shut(keys: SwKey[]) -> Number {
+  var n = 0
+  for i in 0 until keys.length() - 1 where keys[i].v == 0 and keys[i + 1].v == 0 and keys[i + 1].t - keys[i].t > 1 / 12 { n = n + 1 }
+  return n
+}
+
+test "a line is its words' sounds, with a breath at the comma" {
+  expect sw_t_names("A letter, for you.") == "AH0 L EH1 T ER0 _ F ER0 Y UW0"
+  expect sw_t_names("Hello, {AY1-R-AH0}!") == "HH AH0 L OW1 _ AY1 R AH0"
+}
+test "a question ends high and a plain sentence ends low" {
+  asked = sw_spoken("Who is there?")
+  told = sw_spoken("He is there.")
+  expect asked[asked.length() - 1].up > 2 and told[told.length() - 1].up < -3
+}
+test "a stressed vowel lasts longer than a weak one" {
+  s = sw_spoken("The river of light.")
+  expect s[3].p == "IH1" and s[5].p == "ER0" and s[3].dur / 0.1 > s[5].dur / 0.15
+}
+test "the lips shut on m, b and p for long enough to be drawn" {
+  expect sw_t_shut(sw_t_lip("A home above us.", "say")) == 2
+  expect sw_t_shut(sw_t_lip("Who are you?", "say")) == 0
+}
+test "the lips purse for oo and spread for ee" {
+  oo = (for k in sw_t_lip("Blue.", "wide") { k.v }).min().or(0)
+  ee = (for k in sw_t_lip("See.", "wide") { k.v }).max().or(0)
+  expect oo == -1 and ee > 0.6
+}
+test "lip keys come in order, and the words let go of the mouth after the line" {
+  keys = sw_t_lip("The kite is beautiful, please hold it.", "say")
+  expect (for i in 1 until keys.length() where keys[i].t <= keys[i - 1].t { i }) == []
+  talk = sw_t_lip("The kite is beautiful, please hold it.", "talk")
+  expect talk[0].v == 0 and talk[talk.length() - 1].v == 0
+}
+test "what Kosika cannot say is named" {
+  expect sw_speech_problems(sw_t_says("A letter, for you.")) == [] and sw_problems(sw_talk(sw_t_says("A letter, for you."))) == []
+  expect sw_speech_problems(sw_t_says("A xylophone.")).length() == 1 and sw_speech_problems(sw_t_says("{QQ-AY1}.")).length() == 1
+}

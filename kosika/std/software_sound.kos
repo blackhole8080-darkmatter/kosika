@@ -2,7 +2,7 @@
 // and the cloth from how fast the figures move, a step wherever a foot comes down, a thud for a hard
 // landing, paper when a letter changes hands, and music whose phrases begin on the scene's own beats.
 //
-//   sw_sound        the whole plan: {seconds, sounds}, made from the scene alone
+//   sw_sound        the whole plan: {seconds, sounds, lines}, made from the scene alone
 //   sw_foley        only what the picture makes: wind, cloth, steps, thuds, paper, a clash
 //   sw_music        only the music, in a five-note scale over a drone, from a tempo, a tonic and a seed
 //   sw_sound_problems   what is wrong with a plan
@@ -14,6 +14,7 @@
 //   node software/export.mjs scene.json film.mp4 1280 720 --sound film.wav
 
 import "std/software.kos"
+import "std/software_speech.kos"
 
 export [SwSound, SwSoundPlan, sw_sound, sw_foley, sw_music, sw_sound_problems, sw_sound_kinds]
 
@@ -21,7 +22,8 @@ export [SwSound, SwSoundPlan, sw_sound, sw_foley, sw_music, sw_sound_problems, s
 // the pitch it slides up or down from (0: it does not). curve: for wind, cloth and a kite's flutter,
 // how strong it is over time, on top of gain.
 record SwSound { kind: Text t: Number dur: Number hz: Number from: Number gain: Number pan: Number curve: SwKey[] }
-record SwSoundPlan { title: Text seconds: Number sounds: SwSound[] }
+// lines: what the figures say (std/software_speech.kos), spoken over the rest
+record SwSoundPlan { title: Text seconds: Number sounds: SwSound[] lines: SwLine[] }
 
 fn sw_sound_kinds() -> Text[] { return ["wind", "cloth", "flutter", "step", "thud", "paper", "clash", "drone", "flute", "string", "bell", "drum"] }
 
@@ -181,7 +183,15 @@ fn sw_music(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSound
 }
 
 fn sw_sound(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSoundPlan {
-  return {title: scene.title, seconds: scene.seconds, sounds: sw_foley(scene).concat(sw_music(scene, bpm, tonic, seed)).sort_by("t")}
+  let whom = sw_figures(scene)
+  // a voice comes from where its figure stands
+  let lines = for l in sw_lines(scene) where l.who >= 0 and l.who < whom.length() {
+    let pre = if whom[l.who] == "" { "" } else { whom[l.who] + "." }
+    let x = sw_read(sw_keys_of(scene, pre + "root", "px", 0), [l.t])[0]
+    let z = sw_read(sw_keys_of(scene, pre + "root", "pz", 0), [l.t])[0]
+    {who: l.who, words: l.words, t: l.t, dur: l.dur, hz: l.hz, tract: l.tract, age: l.age, gain: l.gain, pan: sw_pan(scene, x, 1.5, z, l.t), phones: l.phones}
+  }
+  return {title: scene.title, seconds: scene.seconds, sounds: sw_foley(scene).concat(sw_music(scene, bpm, tonic, seed)).sort_by("t"), lines: lines}
 }
 
 // What is wrong with a plan, in plain words; nothing when all is well.
@@ -221,6 +231,11 @@ test "a bell falls exactly on a scene's beat, and notes stay on the scale" {
   expect (sw_scale_hz(220, 5) - 440).abs() < 0.001 and (sw_scale_hz(220, -5) - 110).abs() < 0.001 and (sw_scale_hz(220, 3) - 329.63).abs() < 0.01
 }
 test "a plan with a sound nobody can play is caught" {
-  bad = {title: "x", seconds: 2, sounds: [{kind: "kazoo", t: 1, dur: 1, hz: 200, from: 0, gain: 0.5, pan: 0, curve: []}, {kind: "bell", t: 9, dur: 1, hz: 9000, from: 0, gain: 2, pan: 0, curve: []}]}
+  bad = {title: "x", seconds: 2, sounds: [{kind: "kazoo", t: 1, dur: 1, hz: 200, from: 0, gain: 0.5, pan: 0, curve: []}, {kind: "bell", t: 9, dur: 1, hz: 9000, from: 0, gain: 2, pan: 0, curve: []}], lines: []}
   expect sw_sound_problems(bad).length() == 4
+}
+test "a line is spoken when the scene says, in a voice that fits who says it" {
+  scene = sw_scene("two", 4, sw_figure(), sw_stop(0, 4), [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [sw_say(0, 1, "Hello.", 1), {kind: "kit: young woman", at: [0, 0, 0], size: 1, t0: 0, t1: 4}], [])
+  said = sw_sound(scene, 80, 146.83, 1).lines
+  expect said.length() == 1 and said[0].t == 1 and said[0].hz > 180 and said[0].phones.length() == 4 and sw_t_fall().lines == []
 }

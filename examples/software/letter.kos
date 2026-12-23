@@ -4,6 +4,7 @@
 // (examples/software/courier.kos), drops out of the sky onto his roof with a letter. Six shots: the
 // old man and his kite over the city; his face as he hears her coming; the landing; the letter
 // going from her hand to his; his face when he sees who wrote; and the two of them under the kite.
+// They speak: Kosika works out the sounds, the lips and the voices (std/software_speech.kos).
 // The story, the city and both characters are Kosika's own.
 //
 //   kosika-native run examples/software/letter.kos --json > letter.json
@@ -11,6 +12,7 @@
 import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_ik.kos"
+import "std/software_speech.kos"
 
 record Shot { scene: SwScene problems: Text[] }
 
@@ -89,6 +91,10 @@ fn letter() -> SwScene {
     sw_letter(0, "r", 6.9, 9.05),
     sw_letter(1, "l", 9.05, T),
     sw_life(0, "r", 1, 0, T), sw_life(1, "l", 1, 0, T),
+    sw_say(1, 3.75, "Who is there?", 0.95),
+    sw_say(0, 7.45, "This letter is for you.", 1),
+    sw_say(1, 9.95, "My daughter wrote to me!", 0.95),
+    sw_say(1, 11.7, "Thank you, friend.", 0.95),
     // the wind goes the way the kite went
     {kind: "scarf", at: [0, 1.5, 0, -0.7, -0.45], size: 1.9, t0: 0, t1: T},
     {kind: "moon", at: [-40, 95, -170], size: 9, t0: 0, t1: T},
@@ -105,14 +111,14 @@ fn letter() -> SwScene {
   ]
   let s = sw_with_look(sw_scene("A Letter for Bhanu", T, sw_figure().concat(sw_figure_as("rival", 1.06)), tracks, camera, props, beats), "nagari")
   // both hands meet on the letter; then he brings it up to read
-  let given = sw_reach_of(s, "", "r", 7.7, 9.6, [-0.065, 1.22, 0.12], 0.5)
+  let given = sw_reach_of(sw_talk(s), "", "r", 7.7, 9.6, [-0.065, 1.22, 0.12], 0.5)
   return sw_reach_of(given, "rival", "l", 8.5, 9.5, [0.065, 1.22, 0.13], 0.4)
 }
 
 fn shot() -> Shot {
   let s = letter()
   // Ira is still in the sky for the first shots, so the framing is checked on Bhanu
-  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems_of(s, "rival"))}
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems_of(s, "rival")).concat(sw_speech_problems(s))}
 }
 
 workflow main() -> Shot {

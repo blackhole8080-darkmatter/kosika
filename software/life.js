@@ -8,6 +8,7 @@
 //              free foot rests a little forward and turned out, and the weight drifts as time passes
 //   overlap    the head goes first, the chest follows, and the arms trail; each swings a little past
 //              the pose and settles
+//   speech     the head moves with the words: down a little on each strong one (std/software_speech.kos)
 //   wind-up    a quick move is preceded by a small one the other way
 //
 // The feet stay where the tracks put them, and so does a hand on a sword, on the floor or passing
@@ -84,8 +85,10 @@ function make(scene,value,plain){
     // the trunk and arms, each a little after the one before
     const eased=(n,x)=>{const a=v(n,x);return a+amount*(follow(pre+n,x,t,LAG[n],span)-a)},yaw=v('root','y'),wind=amount*clamp(follow(pre+'root','y',t,.05,span)-yaw,-22,22),look=amount*clamp(value(pre+'root','y',clamp(t+.14,...span),0)-yaw,-25,25);
     const whole=Object.fromEntries(Object.entries(raw).map(([n,m])=>[pre+n,m])),held={l:holds(pre,'l',t,whole,size),r:holds(pre,'r',t,whole,size)},lean=4.5*g*Math.max(held.l,held.r); // a figure leans in to what it holds out
+    // a head beats time to its words: the openness of the mouth, smoothed over a third of a second
+    const words=v('head','talk'),beat=words>0?words*amount*(([-.12,-.06,0,.06,.12].reduce((s,d)=>s+value(pre+'head','say',t+d,0),0)/5)-.28)*13:0;
     const q=(n,r)=>amount*drift(t,seed+n,r),chest=compose(root,{r:rot(eased('chest','x')+lean+.9*q(1,.9),eased('chest','y')+wind*.7+10*w*g+1.0*q(2,.6),eased('chest','z')-10.5*w*g+.6*q(3,.7)),t:J('chest')});P[pre+'chest']=chest;
-    P[pre+'head']=compose(chest,{r:rot(eased('head','x')-lean*.7+1.6*q(4,1.1),eased('head','y')+look-wind*.7-3.5*w*g+2.6*q(5,.75),eased('head','z')+6*w*g+1.6*q(6,.65)),t:J('head')});
+    P[pre+'head']=compose(chest,{r:rot(eased('head','x')+beat-lean*.7+1.6*q(4,1.1),eased('head','y')+look-wind*.7-3.5*w*g+2.6*q(5,.75),eased('head','z')+6*w*g+1.6*q(6,.65)),t:J('head')});
     for(const s of ['l','r']){const x=s==='l'?1:-1,hang=4*w*g*.7,far=x===side?0:1;
       const arm=compose(chest,{r:rot(eased('arm_'+s,'x')+1.8*q(7+x,.8)-wind*.25*x,eased('arm_'+s,'y'),eased('arm_'+s,'z')+hang+1.1*q(9+x,.6)),t:J('arm_'+s)});
       const fore=compose(arm,{r:rot(eased('fore_'+s,'x')-(2+4*far)*g+2.4*q(11+x,.9),eased('fore_'+s,'y'),eased('fore_'+s,'z')),t:J('fore_'+s)});

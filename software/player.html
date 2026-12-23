@@ -406,7 +406,7 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
 // the chin's drop in the world when the mouth opens (twice, as the loose pieces have a middle and a tip)
-const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(tv(name,'open',t,0),tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
+const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(mouthAt(name,t)[0],tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
 // a film figure's fingers: a "hand" track on the forearm (-1 spread, 0 at rest, 1 a fist) and an "index" track say
 // what they do; without one they follow the arm, and a hand that holds a sword stays shut
 function fingersOf(Pb,pre,props,t){const how={};for(const s of ['l','r']){const n=pre+'fore_'+s,holds=s==='r'&&props.some(p=>p.kind==='sword'&&((p.at||[])[0]?'rival.':'')===pre),own=window.KosikaFigure.handOf(Pb,s,holds);
@@ -468,6 +468,8 @@ function load(s){
   document.documentElement.style.setProperty('--board','#'+look.board.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''));
   const probs=window.__problems||[]; document.getElementById('problems').textContent=probs.length?'Kosika found problems: '+probs.join('; '):'';
 }
+// How open a mouth is and how wide: while a figure speaks its words have the mouth, and its expression before and after
+const mouthAt=(name,t)=>{const k=Math.min(1,Math.max(0,tv(name,'talk',t,0))),op=tv(name,'open',t,0);return k>0?[op*(1-k)+Math.max(0,tv(name,'say',t,0))*k,tv(name,'wide',t,0)*k]:[op,0]};
 const tv=(part,axis,t,d)=>{const tr=tracksBy[part+'.'+axis];return tr?trackAt(tr,t):d};
 
 // World matrix of every part at time t: the tracks, and what a "life" prop adds to them (software/life.js).
@@ -618,7 +620,7 @@ function drawPainted(t,tp,P,cam,props,W,H){
     if(pr.kind==='warrior') costume='warrior';
     if(pr.kind==='scarf'){const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;scarf={go:Math.min(1,Math.abs(vz)/2)}}
   }
-  const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),tv('head','open',tp,0),tv('head','blink',tp,0)];
+  const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),mouthAt('head',tp)[0],tv('head','blink',tp,0)];
   const scale=window.__still?1:Math.min(1,(playing?820:1400)/W);
   // sculpted (a skinned mesh) when the page asks for it: ?sculpt or window.KS_SCULPT
   let sculpt=null;
@@ -702,7 +704,7 @@ function drawFrame(t){
   const faceFrom=segs.length;
   // the face, drawn on the front of the head from four tracks: blink, smile, brow, open
   for(const head of scene.parts.filter(q=>q.name==='head'||q.name.endsWith('.head'))){const hn=head.name,m=P[hn],c=head.centre,R=head.radii;
-    const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),op=tv(hn,'open',tp,0);
+    const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),[op,wide]=mouthAt(hn,tp);
     // on a sculpted head the face sits on the sculpt: the same layout, moved to its eye line and pressed onto its surface
     const sf=sculptedNow.find(f=>f.pre+'head'===hn),sb=sf&&sculptFor(sf.pre,sf.words,scene.parts).body;
     if(sb&&sb.noFace) continue; // a measured head has its own face
@@ -712,7 +714,7 @@ function drawFrame(t){
       let gaze=[0,0],near=9;for(const o of scene.parts)if(o.name!==hn&&/(^|\.)head$/.test(o.name)&&(/^crowd/.test(o.name)?!hn.includes('.'):true)){const v=V.sub(P[o.name].t,m.t),l=V.len(v),q=local(v);
         if(l<near&&q[2]>l*.25){near=l;gaze=[Math.max(-1,Math.min(1,q[0]/q[2]*1.3)),Math.max(-1,Math.min(1,q[1]/q[2]*1.3))]}}
       const sunL=styled?shotLight(styled,t):[-1,0,0],deep=styled?M[1].map((c,i)=>c*(hex(styled.shade)[i]*.66+.34)):M[1];
-      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,lit:local(sunL)[0]<0?-1:1});
+      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,wide,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,lit:local(sunL)[0]<0?-1:1});
       // below the mouth the drawing rides on the chin
       const at=(p,dz)=>{const y=p[1]+F.jaw*Math.min(1,Math.max(0,(F.from-p[1])/.012));return ap(m,[p[0],p[1],sb.faceZ(p[0],y)+dz])};
       for(const q of F.strips)for(let k=0;k<3;k++){const row=j=>q.a.map((p,i)=>at([p[0]+(q.b[i][0]-p[0])*j/3,p[1]+(q.b[i][1]-p[1])*j/3],q.dz)),A=row(k),B=row(k+1);for(let i=1;i<A.length;i++){tri(A[i-1],A[i],B[i],[0,0,1],q.col,5);tri(A[i-1],B[i],B[i-1],[0,0,1],q.col,5)}}
@@ -743,7 +745,7 @@ function drawFrame(t){
       const lift=0.034+0.012*br,inner=(br<0?0.012*br:0)+(sm<0?-0.009*sm:0);
       line([[ex-0.022*sx,ey+lift+inner],[ex,ey+lift+0.003+inner*0.5],[ex+0.022*sx,ey+lift]],2.2,1)}
     // the mouth: corners lift with a smile and drop with a frown; it opens as an oval
-    const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op),my=-0.052,top=[],bot=[];
+    const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op)*(wide<0?1+0.46*wide:1+0.16*wide),my=-0.052,top=[],bot=[];
     for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
   const faceTo=segs.length;
