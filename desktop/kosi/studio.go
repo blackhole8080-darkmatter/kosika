@@ -92,6 +92,8 @@ type answer struct {
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
 
+	Mind *mindTold `json:"mind"` // Nexus's own words, when no Kosika tool fits
+
 	artDrawing *svgDrawing // Art's SVG, read once
 	artRead    bool
 }
@@ -625,5 +627,5 @@ func (st *studio) checkHealth() (h health, ok bool) {
 	if err := st.do(req, 5*time.Second, &got); err != nil {
 		return health{checked: true, at: time.Now()}, false
 	}
-	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), chat: got.Chat, at: time.Now()}, true
+	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), chat: got.Chat, mind: st.checkMind(), at: time.Now()}, true
 }

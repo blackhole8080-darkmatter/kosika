@@ -30,13 +30,16 @@ func main() {
 	flag.IntVar(&s.Shape, "shot-shape", 0, "with -shot: form 0..6 (a shape), 7 (the ship)")
 	flag.Float64Var(&s.Zoom, "shot-zoom", 0, "with -shot: dive 0..1")
 	flag.Float64Var(&s.Think, "shot-think", 0, "with -shot: amber 0..1")
+	flag.Float64Var(&s.At, "shot-at", 0, "with -shot: seconds since the window opened")
+	nexus := flag.Bool("nexus", false, "open on Nexus instead of Kosi")
 	flag.Parse()
+	s.Nexus = *nexus
 
 	var w, h int
 	if _, err := fmt.Sscanf(*size, "%dx%d", &w, &h); err != nil || w < 200 || h < 200 {
 		w, h = 1180, 800
 	}
-	o := kosi.Options{Width: w, Height: h, Fullscreen: *full, Engine: *engine, Orb: *orb}
+	o := kosi.Options{Width: w, Height: h, Fullscreen: *full, Engine: *engine, Orb: *orb, Nexus: *nexus}
 	if s.Path != "" {
 		s.W, s.H = w, h
 		if err := kosi.Shot(o, s); err != nil {
