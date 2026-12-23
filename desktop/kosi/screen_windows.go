@@ -23,3 +23,22 @@ func screenRoom() (w, h int, ok bool) {
 	}
 	return int(r.right-r.left) * 96 / int(dpi), int(r.bottom-r.top) * 96 / int(dpi), true
 }
+
+var (
+	windowsUser   = syscall.NewLazyDLL("user32.dll")
+	foreground    = windowsUser.NewProc("GetForegroundWindow")
+	windowProcess = windowsUser.NewProc("GetWindowThreadProcessId")
+)
+
+// inFront says whether the window being used is one of this program's. The
+// focus events alone once left Kosi drawing at full speed behind another
+// window.
+func inFront() bool {
+	win, _, _ := foreground.Call()
+	if win == 0 {
+		return false
+	}
+	var pid uint32
+	windowProcess.Call(win, uintptr(unsafe.Pointer(&pid)))
+	return int(pid) == syscall.Getpid()
+}
