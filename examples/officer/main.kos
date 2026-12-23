@@ -1,0 +1,340 @@
+// The service officer: an agent that finds its own plan, and goes to a
+// model only to be taught, never to have its work done.
+//
+//   kosika run examples/officer/main.kos --input ask.json --memory FOLDER
+//
+//     Works alone. No model is asked, none is needed. It is told what is
+//     known and what is wanted, and finds the way itself.
+//
+//   kosika run examples/officer/main.kos --workflow study --input ask.json \
+//       --memory FOLDER --model MODEL --model-url URL
+//
+//     The same work with a teacher at hand. Learning is one more skill in
+//     the plan, and a dear one, so it is chosen only when nothing the
+//     officer can already do will get there. What was learned is proved on
+//     worked examples, kept in FOLDER, and used alone from then on.
+//
+// There is no recipe in this file. `skills` says what each skill needs and
+// gives; std/planner.kos finds the order, checks after every skill that it
+// gave what it promised, and finds another way when it did not.
+
+import "std/planner.kos"
+import "std/taught.kos"
+
+export [Ask, Known, Report, main, study]
+
+record Known { name: Text value: Number }
+record Ask { known: Known[] want: Text[] log: Text }
+record World { values: Number{} log: Text want: Text[] moves: PlanMove[] book: TaughtSkill[] lessons: Number }
+record Answer { name: Text value: Number }
+record Report { state: Text answers: Answer[] missing: Text[] did: Text lessons: Number why: Text }
+record Lesson { sheet: TaughtSheet text: Text }
+record Prompt { text: Text }
+// `how` comes first, so the teacher thinks before it writes the formula. Only
+// the formula is used.
+record Formula { how: Text formula: Text }
+
+model teacher {
+  input: Prompt
+  output: Formula
+  parameters: { temperature: 0 max_output_tokens: 400 }
+}
+
+// What the officer has been taught, kept between runs under what it gives.
+memory book of TaughtSkill
+
+// --- What it can do from the start ---------------------------------------
+
+fn born_with() -> PlanSkill[] {
+  return [
+    {name: "count_requests", needs: ["users", "visits", "pages"], gives: ["daily_requests"], cost: 1},
+    {name: "spread_over_day", needs: ["daily_requests"], gives: ["average_rps"], cost: 1},
+    {name: "read_peak_from_log", needs: ["log"], gives: ["peak_rps"], cost: 1},
+    {name: "estimate_peak", needs: ["average_rps", "peak_factor"], gives: ["peak_rps"], cost: 3},
+    {name: "count_servers", needs: ["peak_rps", "server_rps"], gives: ["servers"], cost: 1},
+    {name: "price_servers", needs: ["servers", "server_price"], gives: ["server_bill"], cost: 1},
+    {name: "weigh_traffic", needs: ["daily_requests", "page_kb"], gives: ["monthly_gb"], cost: 1},
+    {name: "price_traffic", needs: ["monthly_gb", "gb_price"], gives: ["traffic_bill"], cost: 1},
+    {name: "add_bills", needs: ["server_bill", "traffic_bill"], gives: ["total_bill"], cost: 1}
+  ]
+}
+
+fn known(values: Number{}, name: Text) -> Number { return values.get(name).value() }
+
+// The work of each skill, by code.
+fn work(skill: Text, v: Number{}) -> Number {
+  return match skill {
+    case "count_requests" { known(v, "users") * known(v, "visits") * known(v, "pages") }
+    case "spread_over_day" { known(v, "daily_requests") / 86400 }
+    case "estimate_peak" { known(v, "average_rps") * known(v, "peak_factor") }
+    case "count_servers" { (known(v, "peak_rps") / known(v, "server_rps")).ceil().max(1) }
+    case "price_servers" { known(v, "servers") * known(v, "server_price") }
+    case "weigh_traffic" { known(v, "daily_requests") * known(v, "page_kb") * 30 / 1000000 }
+    case "price_traffic" { known(v, "monthly_gb") * known(v, "gb_price") }
+    case "add_bills" { known(v, "server_bill") + known(v, "traffic_bill") }
+    case _ { fail "No such skill." }
+  }
+}
+
+// The busiest second in a log of lines like `12:01:07 182 requests`.
+fn log_peak(log: Text) -> Number {
+  var most = 0
+  for line in log.split("\n") {
+    let words = line.trim().split(" ")
+    if words.length() == 3 and words[2] == "requests" { most = most.max(words[1].to_number().or(0)) }
+  }
+  return if most > 0 { most } else { fail "The log has no line that says how many requests." }
+}
+
+// --- What it can be taught ------------------------------------------------
+
+// Worked examples a person wrote down. The teacher sees half of them; the
+// other half are how its answer is marked.
+fn sheets() -> TaughtSheet[] {
+  return [
+    {
+      gives: "in_flight" needs: ["peak_rps", "latency_ms"]
+      about: "how many requests are being worked on at the same moment. latency_ms is how many milliseconds one request takes."
+      examples: [{values: [100, 200], answer: 20}, {values: [50, 1000], answer: 50}, {values: [240, 25], answer: 6}, {values: [8, 125], answer: 1}]
+    },
+    {
+      gives: "origin_rps" needs: ["peak_rps", "hit_rate"]
+      about: "the requests a second that still reach the servers behind a cache. hit_rate is the percentage the cache answers."
+      examples: [{values: [200, 90], answer: 20}, {values: [80, 25], answer: 60}, {values: [500, 0], answer: 500}, {values: [40, 100], answer: 0}]
+    },
+    {
+      gives: "downtime_minutes" needs: ["uptime"]
+      about: "the minutes a service may be down in a month of 30 days. uptime is the percentage of time it must be up."
+      examples: [{values: [99], answer: 432}, {values: [99.9], answer: 43.2}, {values: [95], answer: 2160}, {values: [100], answer: 0}]
+    },
+    {
+      gives: "chain_uptime" needs: ["uptime", "database_uptime"]
+      about: "the percentage of time that a service and the database it cannot work without are both up. Both are percentages."
+      examples: [{values: [99, 99], answer: 98.01}, {values: [90, 50], answer: 45}, {values: [100, 80], answer: 80}, {values: [75, 40], answer: 30}]
+    },
+    {
+      gives: "failures_allowed" needs: ["daily_requests", "uptime"]
+      about: "how many requests a day may fail. uptime is the percentage that must succeed."
+      examples: [{values: [100000, 99], answer: 1000}, {values: [2000, 95], answer: 100}, {values: [50000, 99.9], answer: 50}, {values: [300, 50], answer: 150}]
+    },
+    {
+      gives: "stored_gb" needs: ["data_gb", "copies", "spare"]
+      about: "the disk space to buy: every copy of the data, and spare percent more on top."
+      examples: [{values: [100, 3, 20], answer: 360}, {values: [50, 2, 0], answer: 100}, {values: [10, 1, 50], answer: 15}, {values: [400, 2, 25], answer: 1000}]
+    },
+    {
+      gives: "copy_seconds" needs: ["data_gb", "link_mbps"]
+      about: "the seconds it takes to send the data over a link. link_mbps is in megabits a second, a byte is 8 bits, and a gigabyte is 1000 megabytes."
+      examples: [{values: [1, 8000], answer: 1}, {values: [10, 100], answer: 800}, {values: [2, 1000], answer: 16}, {values: [5, 400], answer: 100}]
+    },
+    {
+      gives: "compressed_bill" needs: ["monthly_gb", "gb_price", "ratio"]
+      about: "what the month's traffic costs when it is compressed first. ratio is how many times smaller compressing makes it."
+      examples: [{values: [100, 2, 4], answer: 50}, {values: [30, 1, 3], answer: 10}, {values: [80, 5, 2], answer: 200}, {values: [9, 4, 1], answer: 36}]
+    }
+  ]
+}
+
+fn sheet_for(gives: Text) -> TaughtSheet {
+  let found = for sheet in sheets() where sheet.gives == gives { sheet }
+  return if found.length() > 0 { found[0] } else { fail f"There is no lesson about {gives}." }
+}
+
+// A taught skill in two parts: having learned it is itself a fact, which the
+// book gives or a lesson does.
+fn skills(with_teacher: Bool) -> PlanSkill[] {
+  var all = born_with()
+  for sheet in sheets() {
+    all = all.append({name: "use_" + sheet.gives, needs: ["skill:" + sheet.gives].concat(sheet.needs), gives: [sheet.gives], cost: 1})
+    if with_teacher { all = all.append({name: "learn_" + sheet.gives, needs: [], gives: ["skill:" + sheet.gives], cost: 100}) }
+  }
+  return all
+}
+
+// --- What is true now, read from the state --------------------------------
+
+fn facts(w: World) -> Text[] {
+  let taught = for skill in w.book { "skill:" + skill.gives }
+  let log: Text[] = if w.log.trim().is_empty() { [] } else { ["log"] }
+  return w.values.keys().concat(taught).concat(log)
+}
+
+fn turn_of(w: World, with_teacher: Bool) -> PlanTurn { return plan_turn(facts(w), w.want, skills(with_teacher), w.moves) }
+
+fn kind_of(turn: PlanTurn) -> Text {
+  if turn.state != "act" { return "rest" }
+  return if turn.skill.starts_with("learn_") { "learn" } else { "code" }
+}
+
+// One skill done by code. A failure is caught by the step that calls this.
+fn by_code(w: World, turn: PlanTurn) -> World {
+  if turn.skill == "read_peak_from_log" { return {..w, values: w.values.set("peak_rps", log_peak(w.log))} }
+  if turn.skill.starts_with("use_") {
+    let gives = turn.skill.slice(4, turn.skill.length())
+    for skill in w.book {
+      if skill.gives == gives {
+        return {..w, values: w.values.set(gives, taught_value(skill, for need in skill.needs { known(w.values, need) }))}
+      }
+    }
+    return w
+  }
+  for skill in born_with() {
+    if skill.name == turn.skill { return {..w, values: w.values.set(skill.gives[0], work(turn.skill, w.values))} }
+  }
+  return w
+}
+
+// What happened, judged by what is true afterwards.
+fn moved(before: World, after: World, turn: PlanTurn, with_teacher: Bool) -> World {
+  for skill in skills(with_teacher) {
+    if skill.name == turn.skill { return {..after, moves: before.moves.append(plan_judge(skill, facts(before), facts(after)))} }
+  }
+  return after
+}
+
+fn same(w: World) -> World { return w }
+
+// --- Being taught ---------------------------------------------------------
+
+fn lesson_of(turn: PlanTurn) -> Lesson {
+  let sheet = sheet_for(turn.skill.slice(6, turn.skill.length()))
+  return {sheet: sheet, text: taught_lesson(sheet, taught_shown(sheet))}
+}
+fn skill_of(told: Formula, lesson: Lesson) -> TaughtSkill { return {gives: lesson.sheet.gives, needs: lesson.sheet.needs, formula: told.formula} }
+fn proved(told: Formula, lesson: Lesson) -> Text { return taught_problem(lesson.sheet, skill_of(told, lesson)) }
+fn learned(w: World, skill: TaughtSkill) -> World { return {..w, book: w.book.append(skill), lessons: w.lessons + 1} }
+
+workflow learn_skill(w: World, turn: PlanTurn) -> World {
+  lesson = lesson_of(turn)
+  told   = use_model teacher(text: lesson.text) verify proved(told, lesson) retry 2
+  skill  = skill_of(told, lesson)
+  kept   = remember skill in book under skill.gives
+  out    = learned(w, skill)
+}
+
+// --- One turn: plan, act, check -------------------------------------------
+
+workflow act_alone(w: World, turn: PlanTurn) -> World {
+  out = match kind_of(turn) {
+    case "code" { by_code(w, turn) }
+    case _ { same(w) }
+  }
+}
+workflow turn_alone(w: World) -> World {
+  turn = turn_of(w, false)
+  next = call act_alone(w: w, turn: turn) otherwise same(w)
+  out  = moved(w, next, turn, false)
+}
+
+workflow act_taught(w: World, turn: PlanTurn) -> World {
+  out = match kind_of(turn) {
+    case "code" { by_code(w, turn) }
+    case "learn" { call learn_skill(w: w, turn: turn) }
+    case _ { same(w) }
+  }
+}
+workflow turn_taught(w: World) -> World {
+  turn = turn_of(w, true)
+  next = call act_taught(w: w, turn: turn) otherwise same(w)
+  out  = moved(w, next, turn, true)
+}
+
+// --- The whole of it ------------------------------------------------------
+
+// What the book gives back is proved again before it is believed: the file
+// may have been changed since.
+fn opening(ask: Ask, found: BookRecalled[]) -> World {
+  var values: Number{} = {}
+  for told in ask.known { values[told.name] = told.value }
+  var book: TaughtSkill[] = []
+  for page in found {
+    if page.found {
+      let skill = page.value.value()
+      if taught_problem(sheet_for(skill.gives), skill).is_empty() { book = book.append(skill) }
+    }
+  }
+  return {values: values, log: ask.log, want: ask.want, moves: [], book: book, lessons: 0}
+}
+fn turns() -> Number[] { return for n in 1 to 16 { n } }
+fn latest(start: World, passes: World[]) -> World { return passes.last().or(start) }
+
+fn report_of(w: World, with_teacher: Bool) -> Report {
+  let turn = turn_of(w, with_teacher)
+  let answers: Answer[] = for name in w.want where w.values.has(name) { {name: name, value: known(w.values, name)} }
+  let why = if turn.state == "act" { "I ran out of turns. " + turn.why } else { turn.why }
+  let state = if turn.state == "act" { "unfinished" } else if turn.state == "stuck" and answers.length() > 0 { "partly done" } else { turn.state }
+  return {state: state, answers: answers, missing: turn.missing, did: plan_words(w.moves), lessons: w.lessons, why: why}
+}
+
+workflow main(ask: Ask) -> Report {
+  found  = for sheet in sheets() limit 32 { recall book under sheet.gives }
+  start  = opening(ask, found)
+  passes = for turn in turns() limit 16 { call turn_alone(w: latest(start, passes)) }
+  out    = report_of(latest(start, passes), false)
+}
+
+workflow study(ask: Ask) -> Report {
+  found  = for sheet in sheets() limit 32 { recall book under sheet.gives }
+  start  = opening(ask, found)
+  passes = for turn in turns() limit 16 { call turn_taught(w: latest(start, passes)) }
+  out    = report_of(latest(start, passes), true)
+}
+
+// --- Tests ----------------------------------------------------------------
+
+fn ask_of(names: Text[], values: Number[], want: Text[], log: Text) -> Ask {
+  return {known: for i in 0 until names.length() { {name: names[i], value: values[i]} }, want: want, log: log}
+}
+fn asked_flight() -> Ask { return ask_of(["peak_rps", "latency_ms"], [500, 40], ["in_flight"], "") }
+
+test "it finds its own way, and only as much as is asked" {
+  r = main(ask_of(["users", "visits", "pages", "page_kb"], [1000, 2, 5, 100], ["monthly_gb"], ""))
+  expect r.state == "done"
+  expect r.answers == [{name: "monthly_gb", value: 30}]
+  expect r.did.contains("1. count_requests") and r.did.contains("2. weigh_traffic") and not r.did.contains("3.")
+}
+test "a measured peak is used when there is a log" {
+  r = main(ask_of(["server_rps"], [40], ["servers"], "12:00:01 90 requests\n12:00:02 130 requests"))
+  expect r.answers == [{name: "servers", value: 4}]
+}
+test "when the log is broken it estimates instead" {
+  r = main(ask_of(["daily_requests", "peak_factor", "server_rps"], [864000, 5, 20], ["servers"], "the disk was full"))
+  expect r.state == "done" and r.answers == [{name: "servers", value: 3}]
+  expect r.did.starts_with("1. read_peak_from_log: failed.")
+}
+test "what cannot be had is said, not guessed" {
+  r = main(ask_of(["daily_requests", "page_kb"], [1000, 100], ["monthly_gb", "traffic_bill"], ""))
+  expect r.state == "partly done" and r.answers == [{name: "monthly_gb", value: 3}]
+  expect r.missing == ["gb_price"]
+}
+test "alone, it names the lesson it lacks" {
+  r = main(asked_flight())
+  expect r.state == "stuck" and r.missing == ["skill:in_flight"]
+}
+test "with a teacher it learns the skill, then does the work itself" {
+  answers teacher: [{how: "", formula: "peak_rps * latency_ms / 1000"}]
+  r = study(asked_flight())
+  expect r.state == "done" and r.lessons == 1
+  expect r.answers == [{name: "in_flight", value: 20}]
+}
+test "a wrong lesson is sent back, and a right one kept" {
+  answers teacher: [{how: "", formula: "peak_rps / latency_ms"}, {how: "", formula: "peak_rps * latency_ms / 1000"}]
+  r = study(asked_flight())
+  expect r.state == "done" and r.lessons == 1
+}
+test "a teacher that is always wrong teaches nothing" {
+  answers teacher: [{how: "", formula: "peak_rps"}, {how: "", formula: "latency_ms"}, {how: "", formula: "20"}]
+  r = study(asked_flight())
+  expect r.state == "stuck" and r.lessons == 0 and r.answers == []
+}
+test "the teacher is not asked when it is not needed" {
+  answers teacher: []
+  r = study(ask_of(["daily_requests", "page_kb"], [1000, 100], ["monthly_gb"], ""))
+  expect r.state == "done" and r.lessons == 0
+}
+test "what was learned is used the next time with no teacher" {
+  answers teacher: [{how: "", formula: "peak_rps * latency_ms / 1000"}]
+  first = study(asked_flight())
+  again = main(ask_of(["peak_rps", "latency_ms"], [100, 70], ["in_flight"], ""))
+  expect first.state == "done" and again.answers == [{name: "in_flight", value: 7}]
+}

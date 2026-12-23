@@ -1,0 +1,283 @@
+// std/planner.kos: an agent that works out its own plan. No model.
+//
+//   import "std/planner.kos"
+//
+// A recipe says "do this, then this". An agent with a plan of its own says
+// what it knows, what is wanted, and what each of its skills needs and
+// gives, and finds the way from one to the other itself. When a skill
+// fails, or gives less than it promised, it finds another way with what is
+// left. When no way exists it names what is missing, so that one thing can
+// be asked of a person or taught by a model.
+//
+// PlanSkill                          a skill: what it needs, what it gives
+// plan_find(have, want, skills, avoid)
+//                                    a way from what is known to what is
+//                                    wanted, or what is missing
+// plan_problem(have, want, skills, steps)
+//                                    "" when a plan would work, else why
+//                                    not; for a plan anyone else wrote too
+// plan_turn(have, want, skills, moves)
+//                                    the next thing to do, from what is
+//                                    true now and what was tried
+// plan_judge(skill, before, after)   whether a skill did what it promised,
+//                                    read from what is true afterwards
+//
+// Facts are names, like "peak_rps" or "tests_pass". The program says which
+// facts are true by looking at its own state with code, never by asking the
+// skill whether it worked. A program uses it in three steps:
+//
+//   turn = plan_turn(facts(w), w.want, skills(), w.moves)
+//   next = call do_skill(w, turn) otherwise same(w)
+//   out  = moved(next, plan_judge(skill, facts(w), facts(next)))
+//
+// inside a workflow made once for each pass of a `for` step. See
+// examples/officer/main.kos.
+//
+// What it does not do: a plan only adds facts. A skill that makes a fact
+// untrue is not foreseen, only noticed after it ran, and planned around
+// from there. The plan found always works on paper and has no useless step;
+// it is usually the cheapest, not always.
+
+export [PlanSkill, PlanRoute, PlanMove, PlanTurn, plan_find, plan_problem, plan_turn, plan_judge, plan_words]
+
+// `cost` is how much the skill is to be put off: 1 for quick exact work, more
+// for a guess, a slow job or a model.
+record PlanSkill { name: Text needs: Text[] gives: Text[] cost: Number }
+
+// `missing` is what no usable skill gives, when no way was found.
+record PlanRoute { found: Bool steps: Text[] cost: Number missing: Text[] }
+
+record PlanMove { skill: Text worked: Bool note: Text }
+
+// `state` is "done", "act", or "stuck" when nothing more can be had. `plan`
+// is the whole way from here, `skill` its first step, and `why` says it in
+// words. When only part of what is wanted can be had, the plan is for that
+// part and `missing` names what the rest lacks.
+record PlanTurn { state: Text skill: Text plan: Text[] missing: Text[] why: Text }
+
+fn plan_find(have: Text[], want: Text[], skills: PlanSkill[], avoid: Text[]) -> PlanRoute {
+  // The cheapest known way to each fact, made better until nothing changes.
+  var cost: Number{} = {}
+  var by: Number{} = {}
+  for fact in have { cost[fact] = 0 }
+  var changed = true
+  while changed {
+    changed = false
+    for i in 0 until skills.length() {
+      let skill = skills[i]
+      if avoid.contains(skill.name) { continue }
+      var total = skill.cost.max(0.001)
+      var ready = true
+      for need in skill.needs {
+        if cost.has(need) { total += cost.get(need).or(0) } else { ready = false }
+      }
+      if not ready { continue }
+      for fact in skill.gives {
+        if not cost.has(fact) or total < cost.get(fact).or(0) - 0.0000001 {
+          cost[fact] = total
+          by[fact] = i
+          changed = true
+        }
+      }
+    }
+  }
+  let unmet = for fact in want where not cost.has(fact) { fact }
+  if unmet.length() > 0 {
+    return {found: false, steps: [], cost: 0, missing: plan_gaps(unmet, cost.keys(), skills, avoid)}
+  }
+  // Back from what is wanted: each fact asks for the skill that gives it.
+  var chosen: Number[] = []
+  var open = want
+  while open.length() > 0 {
+    let fact = open[0]
+    open = open.slice(1, open.length())
+    if by.has(fact) {
+      let i = by.get(fact).or(0)
+      if not chosen.contains(i) {
+        chosen = chosen.append(i)
+        open = open.concat(skills[i].needs)
+      }
+    }
+  }
+  var steps = plan_order(have, for i in chosen { skills[i] })
+  // Two facts may each have chosen a skill where one would do for both.
+  var at = steps.length() - 1
+  while at >= 0 {
+    let without = steps.slice(0, at).concat(steps.slice(at + 1, steps.length()))
+    if plan_problem(have, want, skills, without).is_empty() { steps = without }
+    at -= 1
+  }
+  var spent = 0
+  for skill in skills { if steps.contains(skill.name) { spent += skill.cost } }
+  return {found: true, steps: steps, cost: spent, missing: []}
+}
+
+// Skills in an order in which each has what it needs when its turn comes.
+fn plan_order(have: Text[], skills: PlanSkill[]) -> Text[] {
+  var known = have
+  var left = skills
+  var steps: Text[] = []
+  while left.length() > 0 {
+    var later: PlanSkill[] = []
+    for skill in left {
+      let lacking = for need in skill.needs where not known.contains(need) { need }
+      if lacking.length() == 0 {
+        steps = steps.append(skill.name)
+        known = known.concat(skill.gives)
+      } else { later = later.append(skill) }
+    }
+    if later.length() == left.length() { return steps }
+    left = later
+  }
+  return steps
+}
+
+// What stands between here and the unmet facts: followed back through the
+// skills that would give them, to the facts that nothing gives.
+fn plan_gaps(unmet: Text[], known: Text[], skills: PlanSkill[], avoid: Text[]) -> Text[] {
+  var gaps: Text[] = []
+  var seen: Text[] = []
+  var open = unmet
+  while open.length() > 0 {
+    let fact = open[0]
+    open = open.slice(1, open.length())
+    if seen.contains(fact) or known.contains(fact) { continue }
+    seen = seen.append(fact)
+    var given = false
+    for skill in skills {
+      if skill.gives.contains(fact) and not avoid.contains(skill.name) {
+        given = true
+        open = open.concat(skill.needs)
+      }
+    }
+    if not given { gaps = gaps.append(fact) }
+  }
+  // Skills that only need each other leave no gap to name but themselves.
+  return if gaps.length() > 0 { gaps } else { unmet }
+}
+
+fn plan_problem(have: Text[], want: Text[], skills: PlanSkill[], steps: Text[]) -> Text {
+  var known = have
+  for n in 0 until steps.length() {
+    let at = (for skill in skills { skill.name }).index_of(steps[n]).or(-1)
+    if at < 0 { return f"Step {n + 1} uses {steps[n]}, which is not a skill." }
+    for need in skills[at].needs {
+      if not known.contains(need) { return f"Step {n + 1}, {steps[n]}, needs {need}, which is not known by then." }
+    }
+    known = known.concat(skills[at].gives)
+  }
+  for fact in want {
+    if not known.contains(fact) { return f"The plan ends without {fact}." }
+  }
+  return ""
+}
+
+fn plan_turn(have: Text[], want: Text[], skills: PlanSkill[], moves: PlanMove[]) -> PlanTurn {
+  let unmet = for fact in want where not have.contains(fact) { fact }
+  if unmet.length() == 0 { return {state: "done", skill: "", plan: [], missing: [], why: "Everything wanted is true."} }
+  // A skill that failed is not tried again, nor one made twice whose facts
+  // did not last.
+  var avoid: Text[] = []
+  var made: Text[] = []
+  for move in moves {
+    if not move.worked or made.contains(move.skill) { avoid = avoid.append(move.skill) }
+    made = made.append(move.skill)
+  }
+  let route = plan_find(have, unmet, skills, avoid)
+  if route.found {
+    return {state: "act", skill: route.steps[0], plan: route.steps, missing: [], why: "The way from here: " + route.steps.join(", then ") + "."}
+  }
+  // Not all of it can be had. What can be is still worth doing.
+  let lack = "No skill left gives " + route.missing.join(", ") + "."
+  let reached = for fact in unmet where plan_find(have, [fact], skills, avoid).found { fact }
+  if reached.length() == 0 { return {state: "stuck", skill: "", plan: [], missing: route.missing, why: lack} }
+  let part = plan_find(have, reached, skills, avoid)
+  return {state: "act", skill: part.steps[0], plan: part.steps, missing: route.missing, why: "The way to " + reached.join(", ") + ": " + part.steps.join(", then ") + ". " + lack}
+}
+
+fn plan_judge(skill: PlanSkill, before: Text[], after: Text[]) -> PlanMove {
+  let lacking = for fact in skill.gives where not after.contains(fact) { fact }
+  let lost = for fact in before where not after.contains(fact) { fact }
+  let gone = if lost.length() > 0 { " It also undid " + lost.join(", ") + "." } else { "" }
+  if lacking.length() > 0 { return {skill: skill.name, worked: false, note: "It did not give " + lacking.join(", ") + "." + gone} }
+  return {skill: skill.name, worked: true, note: "It gave " + skill.gives.join(", ") + "." + gone}
+}
+
+// The moves as a person reads them, one line each.
+fn plan_words(moves: PlanMove[]) -> Text {
+  let lines = for n in 0 until moves.length() { f"{n + 1}. {moves[n].skill}: " + (if moves[n].worked { "worked. " } else { "failed. " }) + moves[n].note }
+  return lines.join("\n")
+}
+
+fn plan_test_skills() -> PlanSkill[] {
+  return [
+    {name: "read_log", needs: ["log"], gives: ["peak"], cost: 1},
+    {name: "estimate", needs: ["daily"], gives: ["peak"], cost: 3},
+    {name: "count_day", needs: ["users", "visits"], gives: ["daily"], cost: 1},
+    {name: "size", needs: ["peak"], gives: ["servers"], cost: 1},
+    {name: "price", needs: ["servers", "rate"], gives: ["bill"], cost: 1}
+  ]
+}
+
+test "a plan is found from what is known to what is wanted" {
+  r = plan_find(["users", "visits", "rate"], ["bill"], plan_test_skills(), [])
+  expect r.found
+  expect r.steps == ["count_day", "estimate", "size", "price"]
+  expect r.cost == 6
+}
+test "a cheaper way is taken when there is one" {
+  r = plan_find(["users", "visits", "log"], ["servers"], plan_test_skills(), [])
+  expect r.steps == ["read_log", "size"]
+}
+test "nothing is done that is not needed" {
+  r = plan_find(["peak", "users", "visits", "log"], ["servers", "peak"], plan_test_skills(), [])
+  expect r.steps == ["size"]
+  done = plan_find(["servers"], ["servers"], plan_test_skills(), [])
+  expect done.found and done.steps == []
+}
+test "one skill that gives both is taken once" {
+  both: PlanSkill[] = [{name: "a", needs: [], gives: ["x"], cost: 2}, {name: "ab", needs: [], gives: ["x", "y"], cost: 3}]
+  r = plan_find([], ["x", "y"], both, [])
+  expect r.steps == ["ab"]
+}
+test "what is missing is named at its root" {
+  r = plan_find(["users"], ["bill"], plan_test_skills(), [])
+  expect not r.found
+  expect r.missing == ["rate", "log", "visits"]
+}
+test "skills that need each other are not a way" {
+  ring: PlanSkill[] = [{name: "a", needs: ["y"], gives: ["x"], cost: 1}, {name: "b", needs: ["x"], gives: ["y"], cost: 1}]
+  r = plan_find([], ["x"], ring, [])
+  expect not r.found and r.missing == ["x"]
+}
+test "a plan someone else wrote is checked the same way" {
+  expect plan_problem(["log"], ["servers"], plan_test_skills(), ["read_log", "size"]) == ""
+  expect plan_problem(["log"], ["servers"], plan_test_skills(), ["size", "read_log"]) == "Step 1, size, needs peak, which is not known by then."
+  expect plan_problem(["log"], ["servers"], plan_test_skills(), ["read_log"]) == "The plan ends without servers."
+  expect plan_problem(["log"], ["servers"], plan_test_skills(), ["guess"]) == "Step 1 uses guess, which is not a skill."
+}
+test "a failed skill is planned around" {
+  t = plan_turn(["log", "users", "visits"], ["servers"], plan_test_skills(), [{skill: "read_log", worked: false, note: ""}])
+  expect t.state == "act" and t.plan == ["count_day", "estimate", "size"]
+}
+test "when every way has failed the agent says what it lacks" {
+  t = plan_turn(["log"], ["servers"], plan_test_skills(), [{skill: "read_log", worked: false, note: ""}])
+  expect t.state == "stuck" and t.missing == ["users", "visits"]
+}
+test "what can be had is had, and the rest is named" {
+  t = plan_turn(["log"], ["servers", "bill"], plan_test_skills(), [])
+  expect t.state == "act" and t.plan == ["read_log", "size"] and t.missing == ["rate"]
+  after = plan_turn(["log", "peak", "servers"], ["servers", "bill"], plan_test_skills(), [])
+  expect after.state == "stuck" and after.missing == ["rate"]
+}
+test "a fact that does not last is not chased for ever" {
+  twice: PlanMove[] = [{skill: "read_log", worked: true, note: ""}, {skill: "read_log", worked: true, note: ""}]
+  t = plan_turn(["log"], ["servers"], plan_test_skills(), twice)
+  expect t.state == "stuck"
+}
+test "a skill is judged by what is true after it" {
+  s: PlanSkill = {name: "a", needs: [], gives: ["x"], cost: 1}
+  expect plan_judge(s, ["k"], ["k", "x"]).worked
+  bad = plan_judge(s, ["k"], [])
+  expect not bad.worked and bad.note == "It did not give x. It also undid k."
+}
