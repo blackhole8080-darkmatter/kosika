@@ -339,7 +339,7 @@ in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 
 void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,SOLID_FS);
 const skinned=program(`#version 300 es
 // a sculpted body (software/sculpt.js), skinned on the GPU: each vertex follows two parts by its weight
-in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[48]; uniform vec3 matC[11]; uniform mat4 vp; uniform float grow; uniform float kind; uniform float headBone;
+in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[105]; uniform vec3 matC[11]; uniform mat4 vp; uniform float grow; uniform float kind; uniform float headBone;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vec3 p=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
@@ -406,6 +406,11 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
 // the chin's drop in the world when the mouth opens (twice, as the loose pieces have a middle and a tip)
 const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(tv(name,'open',t,0),tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
+// a film figure's fingers: a "hand" track on the forearm (-1 spread, 0 at rest, 1 a fist) and an "index" track say
+// what they do; without one they follow the arm, and a hand that holds a sword stays shut
+function fingersOf(Pb,pre,props,t){const how={};for(const s of ['l','r']){const n=pre+'fore_'+s,holds=s==='r'&&props.some(p=>p.kind==='sword'&&((p.at||[])[0]?'rival.':'')===pre),own=window.KosikaFigure.handOf(Pb,s,holds);
+    how[s]=[tv(n,'hand',t,own[0]),tv(n,'index',t,own[1])]}window.KosikaFigure.hands(Pb,how)}
+const CLOTH_AT=10; // and where each point of cloth lies on its garment
 const LOOSE_AT=9; // where the film styles find how freely each point of hair and cloth swings
 function sculptFor(pre,words,parts){
   const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
@@ -415,7 +420,7 @@ function sculptFor(pre,words,parts){
   if(shapes[key])return sculpts[pre]=shapes[key];
   const war=/\bwarrior\b/.test(words),body=/\bmeasured\b/.test(words)&&window.KosikaSkins&&window.KosikaSkins.person?boundBody('person',mine):window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step,look:words});
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1],...(body.loose?[['loose',body.loose,2]]:[])].forEach(([n,a,s])=>{const l=n==='loose'?LOOSE_AT:gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
+  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1],...(body.loose?[['loose',body.loose,2],['cloth',body.cloth,3]]:[])].forEach(([n,a,s])=>{const l=n==='loose'?LOOSE_AT:n==='cloth'?CLOTH_AT:gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);gl.bindVertexArray(null);
   return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
 }
@@ -868,9 +873,9 @@ function drawFrame(t){
   const beatNow=()=>{let b='';for(const q of scene.beats||[])if(q.t<=t)b=q.what;document.getElementById('beat').textContent=b};
   if(styled){
     try{
-      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT}})}
+      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT,cloth:CLOTH_AT}})}
       const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,felt(q));return seen.get(q)};
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
       styler.draw({style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
@@ -900,7 +905,7 @@ function drawFrame(t){
     gl.uniformMatrix4fv(U(skinned,'vp'),false,vp); gl.uniform3fv(U(skinned,'board'),L.board); gl.uniform1f(U(skinned,'comic'),comic?1:0); gl.uniform1f(U(skinned,'clay'),clay?1:0); gl.uniform1f(U(skinned,'impact'),impact?1:0);
     gl.uniform3fv(U(skinned,'dark'),L.dark); gl.uniform3fv(U(skinned,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(skinned,'eye'),cam.eye); gl.uniform1f(U(skinned,'cell'),cell);
     gl.uniform4fv(U(skinned,'shadow'),shadowAt); gl.uniform4fv(U(skinned,'shadows'),shadowsAt);gl.uniform1i(U(skinned,'nSh'),nSh); gl.uniform3fv(U(skinned,'win'),L.window||L.accent);
-    for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];
+    for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);
       gl.uniform4fv(U(skinned,'bones'),window.KosikaSculpt.skin(s.body,Pb));gl.uniform1f(U(skinned,'headBone'),s.body.parts.indexOf('head'));gl.uniform3fv(U(skinned,'matC'),[].concat(...(palFor(L,f.pre).mats||Array(11).fill(L.board))));
       gl.bindVertexArray(s.vao);gl.uniform1f(U(skinned,'grow'),0);gl.uniform1f(U(skinned,'kind'),0);gl.drawElements(gl.TRIANGLES,s.count,s.type,0);
       // the ink outline: a grown copy, inside out, in the ink colour (none in the chalkboard look)
@@ -1010,7 +1015,7 @@ const api=async(path,body)=>{
   if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
   return j;
 };
-const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'}, HAND={hand:'Fingers: spread to fist',index:'Pointing finger'};
 // the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink
 const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1]};
 let selected='', free=false, fcam=null, undo=[], shotName='';
@@ -1028,7 +1033,7 @@ function setKey(part,axis,v){
   const k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);
   if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}
 }
-function axesOf(part){const j=part.split('.').pop();return j==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:j==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:j==='fore_r'||j==='fore_l'?[...Object.keys(AXES),...Object.keys(WRIST)]:Object.keys(AXES)}
+function axesOf(part){const j=part.split('.').pop();return j==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:j==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:j==='fore_r'||j==='fore_l'?[...Object.keys(AXES),...Object.keys(WRIST),...Object.keys(HAND)]:Object.keys(AXES)}
 function defaultOf(part,axis){const p=scene.parts.find(p=>p.name===part);return axis==='px'?p.joint[0]:axis==='py'?p.joint[1]:axis==='pz'?p.joint[2]:0}
 function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
 
@@ -1064,8 +1069,8 @@ function crowdDials(box){const joint=selected.slice(CROWD.length+1),who=crowdWho
   const rip=document.createElement('label');rip.className='dial';const rn=document.createElement('span');rn.textContent='Ripple';const rc=document.createElement('input');rc.type='checkbox';rc.id='crowdRipple';rc.checked=!!window.__ripple;rc.onchange=()=>{window.__ripple=rc.checked};
   const ro=document.createElement('output');ro.textContent='from Kiran, '+RIPPLE+' m/s';rip.append(rn,rc,ro);box.append(rip);
   for(const axis of axesOf(joint)){const place=axis.startsWith('p'),face=axis in FACE,wrist=axis in WRIST;if(axis==='py')continue;
-    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
-    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
+    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:HAND[axis]||AXES[axis];
+    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(axis in HAND){r.min=axis==='index'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
     r.value=v;const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';const out=document.createElement('output');out.textContent=fmt(v);
     let base=v;const grab=()=>{remember();base=crowdValue(joint,axis);base0={};for(const w of who)base0[w+'.'+joint+'.'+axis]=valueOf(w+'.'+joint,axis)};
     r.addEventListener('pointerdown',grab);r.addEventListener('keydown',grab);
@@ -1080,9 +1085,9 @@ function drawDials(){
   for(const axis of axesOf(selected)){
     const place=axis.startsWith('p'), face=axis in FACE, wrist=axis in WRIST, v=valueOf(selected,axis);
     const row=document.createElement('label');row.className='dial';
-    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
+    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:HAND[axis]||AXES[axis];
     const r=document.createElement('input');r.type='range';
-    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=-170;r.max=170;r.step=1}
+    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(axis in HAND){r.min=axis==='index'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=-170;r.max=170;r.step=1}
     r.value=v;
     const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';
     const out=document.createElement('output');out.textContent=fmt(v);

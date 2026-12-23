@@ -14,9 +14,68 @@
 const ap=(m,p)=>[m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0],m.r[3]*p[0]+m.r[4]*p[1]+m.r[5]*p[2]+m.t[1],m.r[6]*p[0]+m.r[7]*p[1]+m.r[8]*p[2]+m.t[2]];
 const TAU=Math.PI*2,SIZE=1.1; // the head is drawn a tenth larger than life, as heroes are
 
+// ---- the hand
+// Five digits of two joints each, on the forearm's own axes: fingers hang down (-y), the palm faces
+// the body (-x on the left), the index finger is in front (+z) and the thumb before it. Digits run
+// little finger, ring, middle, index, thumb.
+const DIGITS=[{at:[.008,-.300,-.0345],fan:-13,l:[.034,.032],r:[.0104,.0082]},{at:[.011,-.309,-.0120],fan:-4.5,l:[.041,.039],r:[.0112,.0088]},{at:[.012,-.312,.0110],fan:3,l:[.045,.041],r:[.0116,.0090]},{at:[.010,-.306,.0335],fan:11,l:[.041,.038],r:[.0114,.0088]},
+  {at:[-.002,-.252,.026],l:[.040,.034],r:[.0142,.0104],open:[[-.22,-.70,.68],[-.20,-.86,.46]],shut:[[-.62,-.72,.30],[-.38,-.62,-.68]]}];
+const unitOf=v=>{const l=Math.hypot(...v)||1;return v.map(q=>q/l)},mul=(A,B)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j]);return o};
+const rx=d=>{const a=d*TAU/360,c=Math.cos(a),n=Math.sin(a);return [1,0,0,0,c,-n,0,n,c]},rz=d=>{const a=d*TAU/360,c=Math.cos(a),n=Math.sin(a);return [c,-n,0,n,c,0,0,0,1]};
+// the turn that brings a digit hanging down to the way d points, by the shortest path
+const aim=d=>{const [x,y,z]=unitOf(d),c=-y,k=1/(1+c+1e-9),u=[-z,0,x];return [c+u[0]*u[0]*k,-u[2],u[0]*u[2]*k,u[2],c,-u[0],u[0]*u[2]*k,u[0],c+u[2]*u[2]*k]};
+const blendTo=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+// Where each digit's two joints are for a hand from -1 (flat, fingers spread) through 0 (at rest) to 1 (a fist),
+// with the index finger straightened by `point`. Frames on the forearm's axes: [joint, middle joint] a digit.
+function digits(side,hand,point){const x=side==='l'?1:-1,shut=Math.max(0,hand),flat=Math.max(0,-hand),out=[];
+  DIGITS.forEach((d,i)=>{let r1,r2;const at=[d.at[0]*x,d.at[1],d.at[2]];
+    if(i<4){const p=i===3?point:0,rest=[30,25,20,14][i],bend=[34,31,27,22][i],a=(rest*(1-flat)-4*flat+(82-rest)*shut)*(1-p)+2*p,b=(bend*(1-flat)+3*flat+(104-bend)*shut)*(1-p)+6*p,f=d.fan*(.35+.75*flat-.35*shut)*(1-p*.8);
+      r1=mul(rz(-x*a),rx(-f));r2=mul(r1,rz(-x*b))}
+    else{const w=blendTo([-.40,-.80,.45],hand<0?d.open[0]:d.shut[0],Math.abs(hand)),v=blendTo([-.42,-.88,.22],hand<0?d.open[1]:d.shut[1],Math.abs(hand));r1=aim([w[0]*x,w[1],w[2]]);r2=aim([v[0]*x,v[1],v[2]])}
+    const mid=ap({r:r1,t:at},[0,-d.l[0],0]);out.push([{r:r1,t:at},{r:r2,t:mid}])});
+  return out}
+// the open hand the mesh is cut from: wide apart, so no two fingers join
+function splayed(side){const x=side==='l'?1:-1;return DIGITS.map((d,i)=>{const at=[d.at[0]*x,d.at[1],d.at[2]],r=i<4?rx(-d.fan):aim([d.open[0][0]*x,d.open[0][1],d.open[0][2]]);return [{r,t:at},{r,t:ap({r,t:at},[0,-d.l[0],0])}]})}
+const PALM=x=>[[[0,-.205,0],[0,-.250,.001],.0245,.0235],[[.004*x,-.250,-.013],[.008*x,-.298,-.027],.0195,.0140],[[.004*x,-.250,.004],[.011*x,-.304,-.002],.0190,.0150],[[.003*x,-.250,.015],[.009*x,-.300,.026],.0190,.0145]];
+function handForm(side){const x=side==='l'?1:-1,o=PALM(x).map(q=>[...q,16]),J=splayed(side);
+  o.push([[-.002*x,-.246,.012],[-.006*x,-.268,.030],.0180,.0140,12]); // the ball of the thumb
+  DIGITS.forEach((d,i)=>{const [a,b]=J[i],m=(d.r[0]+d.r[1])/2;o.push([ap(a,[0,.004,0]),b.t,d.r[0],m,5],[b.t,ap(b,[0,-d.l[1],0]),m*1.05,d.r[1],4])});return o}
+// which joints a point of the open hand follows: [joint, joint, share of the first]
+const near_=(p,a,b)=>{const d=b.map((v,i)=>v-a[i]),q=p.map((v,i)=>v-a[i]),l=d[0]*d[0]+d[1]*d[1]+d[2]*d[2],t=Math.max(0,Math.min(1,(q[0]*d[0]+q[1]*d[1]+q[2]*d[2])/l));return Math.hypot(...q.map((v,i)=>v-d[i]*t))};
+function handSkin(side,p){const x=side==='l'?1:-1,J=splayed(side),fore='fore_'+side;let best=1e9,k=-1;
+  for(const q of PALM(x))best=Math.min(best,near_(p,q[0],q[1])-Math.min(q[2],q[3]));
+  DIGITS.forEach((d,i)=>{const e=near_(p,J[i][0].t,ap(J[i][1],[0,-d.l[1],0]))-d.r[0]*.9;if(e<best){best=e;k=i}});
+  if(k<0){for(let i=0;i<4;i++){const v=J[i][0];if(p[1]<v.t[1]+.004&&Math.abs(p[2]-v.t[2])<.0115){k=i;break}}if(k<0)return [fore,fore,1]}
+  const d=DIGITS[k],r=J[k][0].r,q=p.map((v,i)=>v-J[k][0].t[i]),s=-(r[1]*q[0]+r[4]*q[1]+r[7]*q[2]),a='f'+side+k,step=(v,e,w)=>{const u=Math.max(0,Math.min(1,(v-e+w)/(2*w)));return u*u*(3-2*u)};
+  return s<d.l[0]*.5?[a+'a',fore,step(s,0,.010)]:[a+'b',a+'a',step(s,d.l[0],.009)]}
+const HANDS=['l','r'].flatMap(s=>DIGITS.flatMap((_,i)=>['f'+s+i+'a','f'+s+i+'b']));
+// adds the joints of both hands to a pose; `how` gives {l:[hand,point], r:[hand,point]}, or nothing for the open hand
+function hands(P,how){for(const s of ['l','r']){const F=P['fore_'+s],J=how?digits(s,...how[s]):splayed(s);J.forEach((d,i)=>d.forEach((m,j)=>{P['f'+s+i+'ab'[j]]={r:mul(F.r,m.r),t:ap(F,m.t)}}))}return P}
+// What a hand does when no track says: a hand on a hilt is shut; a bent, guarding arm makes a fist; an arm thrown
+// out opens the fingers; a hanging one is at rest.
+function handOf(P,s,holds){if(holds)return [1,0];const A=P['arm_'+s].r,F=P['fore_'+s].r,C=P.chest.r,dot=(M,N)=>M[1]*N[1]+M[4]*N[4]+M[7]*N[7],soft=(v,a,b)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2*u)};
+  const bent=1-dot(A,F),out=1-dot(C,F);return [Math.max(-1,Math.min(1,soft(bent,.45,1.0)-soft(out,.35,.95)*(1-soft(bent,.25,.8)))),0]}
+
+// ---- the cloth
+// Where a point of cloth lies on its garment, so trims, patterns and folds can be painted on it and move with it:
+// [metres round, metres from the trimmed edge, garment]. Garments: 1 the skirt, 2 the coat's front, 3 a sleeve,
+// 4 trousers, 5 the sash's tails, 6 boots, 7 the coat's back (there: across, and up from the middle of the crest).
+const LAPEL=[[.044,.505,.040],[.030,.44,.088],[-.010,.34,.110],[-.060,.20,.104],[-.090,.07,.082]];
+function clothAt(P,mat,pool,part,p){
+  const at=n=>{const m=P[n],d=p.map((v,i)=>v-m.t[i]);return [0,1,2].map(i=>m.r[i]*d[0]+m.r[3+i]*d[1]+m.r[6+i]*d[2])};
+  if(pool===2){const q=at('root'),h=at(q[0]>0?'thigh_l':'thigh_r'),a=Math.atan2(q[0],q[2]),i=Math.max(0,Math.min(8,(Math.abs(a)/Math.PI-.16)/.84*8));return [a*.16,h[1]+.170+.050*i/8+.020,1]}
+  if(pool===1){const q=at('root');return [q[0]-.11,q[1]+.20,5]}
+  if(mat===6&&/^(chest|root)$/.test(part)){const q=at('chest');if(q[2]<-.01)return [q[0],q[1]-.27,7];
+    let best=9,u=0,run=0,side=1;for(let i=1;i<LAPEL.length;i++){const a=LAPEL[i-1],b=LAPEL[i],d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d),e=[q[0]-a[0],q[1]-a[1]],t=Math.max(i===1?-9:0,Math.min(i===LAPEL.length-1?9:1,(e[0]*d[0]+e[1]*d[1])/(l*l))),k=Math.hypot(e[0]-d[0]*t,e[1]-d[1]*t);if(k<best){best=k;u=run+t*l;side=d[0]*e[1]-d[1]*e[0]>0?1:-1}run+=l}
+    return [u,best*side,2]}
+  if(mat===6&&/^(arm|fore)_/.test(part)){const q=at('arm_'+part.slice(-1));return [Math.atan2(q[0],q[2])*.05,q[1]+.31,3]}
+  if(mat===3){const s=part.slice(-1),q=at((/_[lr]$/.test(part)?'thigh_'+s:'root'));return [Math.atan2(q[0]*(s==='r'?-1:1),q[2])*.06,q[1]+.45,4]}
+  if(mat===8&&/^shin_/.test(part)){const q=at(part);return [Math.atan2(q[0],q[2])*.05,-.172-q[1],6]}
+  return [0,9,0]}
+
 // Each shape: [material, from, to, radius, radius, blend, squash]. Blend is in thousandths of a
 // metre when over 2. Squash [across, deep] flattens a round form: a chest is wider than it is deep. The last says what
-// hangs loose and is meshed by itself: 1 the sash's tails, 2 the coat's skirt.
+// is meshed by itself: 1 the sash's tails, 2 the coat's skirt, 3 and 4 the hands.
 function shapes(P,look,war){
   const S=[],R=P.root,C=P.chest,b=look.bulk||0,her=look.woman?1:0,g=(1.03+.09*b)*(1-.05*her),h=(1.10+.12*b)*(1-.10*her); // how heavy the trunk is, and the arms
   const add=(m,part,a,part2,c,ra,rb,k=24,sq,free)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,k,sq,free]);
@@ -46,12 +105,8 @@ function shapes(P,look,war){
       for(let i=0;i<3;i++)add(1,C,[.112*x,.215-i*.036,.046],C,[.128*x,.232-i*.036,.026],.018,.016,8);
       add(1,C,[.022*x,.418,.050],C,[.150*x,.440,.022],.010,.009,10);
     }
-    // the hand closed round a grip that runs forward, thumb over the fingers
-    add(1,F,[0,-.225,0],F,[0,-.265,.002],.025,.024,16);
-    add(1,F,[.006*x,-.268,-.016],F,[.006*x,-.306,-.016],.021,.020,12);add(1,F,[.006*x,-.268,.018],F,[.006*x,-.306,.018],.021,.020,12);
-    for(let i=0;i<4;i++){const z=-.031+i*.0205,l=[.026,.030,.031,.028][i];
-      add(1,F,[.014*x,-.306,z],F,[.010*x,-.334-l*.3,z],.0115,.0105,4);add(1,F,[.010*x,-.334-l*.3,z],F,[-.014*x,-.336-l*.3,z],.0105,.0100,4);add(1,F,[-.014*x,-.336-l*.3,z],F,[-.022*x,-.316,z],.0098,.0088,4)}
-    add(1,F,[-.010*x,-.272,.034],F,[-.026*x,-.302,.038],.0135,.0115,6);add(1,F,[-.026*x,-.302,.038],F,[-.024*x,-.326,.016],.0112,.0095,5);
+    // the hand is meshed by itself, open and finer than the body, and closed by its own joints
+    for(const [a,c,ra,rb,k] of handForm(s))add(1,F,a,F,c,ra,rb,k,null,s==='l'?3:4);
     // forearm guards, and a cuff at each end of them
     if(!war||(look.jewellery||[]).includes('armbands')){
       add(4,F,[.002*x,-.090,.002],F,[0,-.215,0],.050*h,.036*h,8);
@@ -75,6 +130,12 @@ function shapes(P,look,war){
     add(f,O,[0,.022,.010],O,[.004*x,-.006+y0,.105],.036,.029,20);add(f,O,[.004*x,-.006+y0,.100],O,[.002*x,-.012+y0,.155],.029,.020,16);
     if(war)for(const z of [.03,.075])ring(8,O,.012,.036,.0,.007,8);
   }
+  if(look.satchel){ // a courier's bag on the left hip, its strap across the chest and the back
+    const q=[[-.120,.462,-.010],[-.095,.430,.062],[-.045,.345,.116],[.020,.235,.124],[.074,.115,.104],[.112,.015,.062],[.146,-.07,.022]],b=[[-.120,.462,-.010],[-.100,.420,-.075],[-.030,.300,-.118],[.045,.170,-.104],[.100,.030,-.060],[.146,-.07,-.022]];
+    for(const w of [q,b])for(let i=1;i<w.length;i++)add(8,C,w[i-1].map((v,k)=>k===1?v:v*g),C,w[i].map((v,k)=>k===1?v:v*g),.0135,.0135,4);
+    for(const y of [-.105,-.150,-.190])add(8,R,[.222,y,-.066],R,[.222,y,.066],.036,.036,18); // the bag
+    add(2,R,[.238,-.088,-.066],R,[.238,-.088,.066],.032,.032,10);add(2,R,[.252,-.120,-.060],R,[.252,-.120,.060],.024,.024,10); // its flap
+    add(4,R,[.272,-.150,0],R,[.270,-.166,0],.012,.010,4)}
   // the neck
   add(1,C,[0,.44,-.012],P.head,[0,.055,-.008],.050*g,.044*g,20);
   // the belt and its sash, knotted at the left hip with two tails
@@ -277,5 +338,5 @@ function sway(poseAt,pre,t,wind,seed){
       out.push(...d)}});
   return new Float32Array(out)}
 
-window.KosikaFigure={jawOf,looseJaw,looseHair,looseCloth,sway,shapes,head,near,face,smoothNormal,SIZE};
+window.KosikaFigure={jawOf,looseJaw,looseHair,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,near,face,smoothNormal,SIZE};
 })();

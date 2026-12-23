@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Fingers and richer clothes in the film styles
+
+Changed: `KosikaFigure` has hands with five jointed fingers, meshed finer than
+the body and posed by new `hand` and `index` tracks on a forearm, or by the arm
+itself. Kosika checks both tracks, and the editor has a slider for each. Cloth
+has woven borders, folds and a crest, painted in `software/styles.js` from
+where each point lies on its garment. New kit word `satchel`. The Vira sky no
+longer has a straight edge in its clouds.
+
+Verified: std/software 19 on the Go engine, software page tests 16, one new
+each. "The clash" in four styles and "The Wind Courier" looked at frame by frame.
+
+Not verified: the full suites, and playback on a real GPU. Hands do not close
+round what they touch, except a sword.
+
 ## 2026-12-23 · A city, a sixth film style, a short and a poster
 
 Changed: `sw_city`, `sw_city_rising` and `sw_spire` in `std/software.kos`, grown

@@ -194,6 +194,7 @@ function words(text){
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
   if(has('anime'))L.face.anime=true;
   if(has('woman')||has('girl')){L.woman=true;L.facial_hair='none';L.moustache='none';L.muscle=Math.min(L.muscle,.5);if(!L.face.jaw)L.face.jaw='narrow'} // a slighter build and a finer face in the film styles
+  if(has('satchel'))L.satchel=true;
   if(has('film'))L.film=true; // the film styles' own body, head and hair (software/figure.js)
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
@@ -289,6 +290,8 @@ function build(parts,opt={}){
   const parts2=[net(V.sub(lo,pad),V.add(hi,pad),step,false),net(V.sub([headLo[0],hT[1]-0.02,headLo[2]],[hs,0,hs]),V.add(headHi,[hs,hs,hs]),hs,true)];
   for(const g of [1,2]){const own=C.filter(c=>c.free===g);if(!own.length)continue;pool=g;const st=step*(g===1?.6:.8),e=[st*3,st*3,st*3];
     parts2.push(net(V.sub([0,1,2].map(k=>Math.min(...own.map(c=>c.lo[k]))),e),V.add([0,1,2].map(k=>Math.max(...own.map(c=>c.hi[k]))),e),st,false))}
+  for(const g of [3,4]){const own=C.filter(c=>c.free===g);if(!own.length)continue;pool=g;const st=step*.46,e=[st*3,st*3,st*3]; // the hands, finer still
+    parts2.push(net(V.sub([0,1,2].map(k=>Math.min(...own.map(c=>c.lo[k]))),e),V.add([0,1,2].map(k=>Math.max(...own.map(c=>c.hi[k]))),e),st,false))}
   pool=0;
   const pos=[],tri=[],stepOf=[],poolOf=[];
   // inside the head's finer region the body's coarser copy is dropped, so the two never fight for a pixel
@@ -298,9 +301,9 @@ function build(parts,opt={}){
   // per vertex: normal and material from the field itself, an ambient
   // occlusion baked from how much shape is near, and the parts it follows
   const nv=pos.length/3,nrm=new Float32Array(nv*3),ao=new Float32Array(nv),mat=new Float32Array(nv),bone=new Float32Array(nv*2),wgt=new Float32Array(nv);
-  const names=parts.map(p=>p.name),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,rT=P.root.t;
+  const names=parts.map(p=>p.name).concat(film?film.HANDS:[]),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,cloth=film?new Float32Array(nv*3):null,rT=P.root.t;
   for(let v=0;v<nv;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:step)*0.5;
+    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:pool>2?step*.46:step)*0.5;
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
@@ -310,6 +313,7 @@ function build(parts,opt={}){
     // the head and its hair follow the head; the neck blends into it
     if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.03&&(here[1]===1||here[1]===5||(film&&y>hT[1]+.2))&&(!film||here[1]===5||Math.abs(x-hT[0])<.10||y>hT[1]+.05)){
       const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q[1]>0||here[1]!==5?q:film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2)}continue}
+    if(pool>2){const s=pool===3?'l':'r',F=P['fore_'+s],q=film.handSkin(s,local(F,[x,y,z]));bone[v*2]=bi(q[0]);bone[v*2+1]=bi(q[1]);wgt[v]=q[2];continue}
     if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
     // elsewhere: the two nearest shapes' owners, blended by distance
     let d1=1e9,d2=1e9,o1='chest',o2='chest';
@@ -317,17 +321,17 @@ function build(parts,opt={}){
       const X=c.q?x/c.q[0]:x,Z=c.q?z/c.q[1]:z,t=Math.max(0,Math.min(1,((X-c.a[0])*c.ba[0]+(y-c.a[1])*c.ba[1]+(Z-c.a[2])*c.ba[2])/Math.max(c.l2,1e-8)));const o=t<.5?c.own[0]:c.own[1];
       if(d<d1){if(o!==o1){d2=d1;o2=o1}d1=d;o1=o}else if(d<d2&&o!==o1){d2=d;o2=o}}
     const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/.06));
-    bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;
+    bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;if(film)cloth.set(film.clothAt(P,here[1],pool,o1,[x,y,z]),v*3);
   }
   // where two materials meet, cut the triangles along the true seam, so a strap or a hem has a clean
   // edge instead of the grid's teeth. Each cut makes two points in one place, one of each material.
-  const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[]};
+  const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[],cloth:[]};
   if(film){const cut=new Map(),out=[];
     const seam=(a,b)=>{const key=a<b?a*nv+b:b*nv+a,o=cut.get(key);if(o)return a<b?o:[o[1],o[0]];
       const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];pool=poolOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);if(withHead)film.near(V.sub(P0,hT),V.sub(P0,hT),look);
       let lo=0,hi=1;const at=t=>P0.map((v,i)=>v+(P1[i]-v)*t);for(let i=0;i<7;i++){const t=(lo+hi)/2,w=at(t);if(evalAt(w[0],w[1],w[2])[1]===mat[p])lo=t;else hi=t}
       const t=Math.min(.97,Math.max(.03,(lo+hi)/2)),c=at(t),n=[0,1,2].map(i=>nrm[p*3+i]*(1-t)+nrm[q*3+i]*t),l=Math.hypot(...n)||1,near_=t<.5?p:q,r=[];
-      for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_]);const lp=swing[p*2+1]>swing[q*2+1]?p:q;X.loose.push(swing[lp*2],swing[lp*2+1]*.5)}
+      for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_]);const lp=swing[p*2+1]>swing[q*2+1]?p:q;X.loose.push(swing[lp*2],swing[lp*2+1]*.5);X.cloth.push(...(withHead?[0,9,0]:film.clothAt(P,m,pool>2?0:pool,names[bone[(m===mat[p]?p:q)*2]],c)))}
       cut.set(key,r);return a<b?r:[r[1],r[0]]};
     for(let i=0;i<tri.length;i+=3){let a=tri[i],b=tri[i+1],c=tri[i+2];const A=mat[a],B=mat[b],E=mat[c];
       if((A===B&&B===E)||(A!==B&&B!==E&&A!==E)){out.push(a,b,c);continue}
@@ -337,7 +341,7 @@ function build(parts,opt={}){
   if(film)film.near(null);
   pool=0;
   const join=(a,b)=>{if(!b.length)return a;const o=new Float32Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
-  const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose)}:{})},nAll=pos.length/3;
+  const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose),cloth:join(cloth,X.cloth)}:{})},nAll=pos.length/3;
   // every vertex's own colour: this character's skin, cloth and hair
   const col=new Float32Array(nAll*3);
   for(let v=0;v<nAll;v++){const m=all_.mat[v],c=m===1?look.skin:m===2?look.cloth:m===3?look.trousers:m===4?[.95,.7,.25]:m===5?look.hairC:[.1,.08,.08];col.set(c,v*3)}
@@ -347,7 +351,7 @@ function build(parts,opt={}){
   const fz=new Map(),faceZ=(x,y)=>{const k=Math.round(x*1e4)+':'+Math.round(y*1e4);if(fz.has(k))return fz.get(k);
     let z=.2,prev=head(x,y,z,war,hairC,look)[0];for(;z>-.05;z-=.003){const d=head(x,y,z-.003,war,hairC,look)[0];if(d<0){let lo=z-.003,hi=z;for(let i=0;i<10;i++){const mz=(lo+hi)/2;if(head(x,y,mz,war,hairC,look)[0]<0)lo=mz;else hi=mz}z=(lo+hi)/2;break}prev=d}
     fz.set(k,z);return z};
-  return {pos:new Float32Array(pos),...all_,col,look,faceZ,index:nAll>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nAll,restPose:P,parts:names,costume};
+  return {pos:new Float32Array(pos),...all_,col,look,faceZ,index:nAll>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nAll,restPose:film?film.hands(P):P,parts:names,costume};
 }
 
 // Per-part matrices for a pose: x' = R_p R_rest^T (x - t_rest) + t_p, as
