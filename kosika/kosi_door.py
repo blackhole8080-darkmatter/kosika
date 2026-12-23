@@ -20,6 +20,7 @@ kosi_orb.kos and kept in ~/.kosika/kosi, so later starts are instant.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -151,11 +152,11 @@ def load_programs() -> None:
                 _program(path)
             except Exception:  # an ask reports it; warming never stops Studio
                 pass
-    from . import kosi_chat, kosi_helpers
+    from . import kosi_chat, kosi_helpers, kosi_memory
 
     try:
         _program(kosi_chat.CHAT_KOS)
-        kosi_helpers.known(kosi_helpers.found(agents_home() / "agents"))
+        kosi_helpers.known(kosi_helpers.found(agents_home() / "agents"), kosi_helpers.taught_lessons(kosi_memory.lessons()))
     except Exception:
         pass
 
@@ -389,6 +390,37 @@ THINK_KOS = Path(__file__).parent / "app_assets" / "kosi_think.kos"
 PLAN_TOOLS = ["Designs", "Research", "Code helper", "Capabilities"]
 
 
+#: All the model calls of one ask together get this long. Studio's own limit
+#: is for coding work: 120 seconds a try, so a chat could hang for minutes.
+THINK_SECONDS = 60.0
+
+
+class Hurried:
+    """A model that shares one time budget over all the calls of one ask. When
+    it is spent, the next call fails at once and Kosi says so."""
+
+    def __init__(self, provider: Any, seconds: float = THINK_SECONDS) -> None:
+        self._provider, self._left = copy.copy(provider), seconds
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):  # not there yet while being copied
+            raise AttributeError(name)
+        return getattr(self._provider, name)
+
+    def complete(self, request: Any) -> Any:
+        from .model import ModelProviderError
+
+        if self._left < 1:
+            raise ModelProviderError("the model took too long for this ask")
+        if hasattr(self._provider, "timeout"):
+            self._provider.timeout = min(float(self._provider.timeout), self._left)
+        began = time.monotonic()
+        try:
+            return self._provider.complete(request)
+        finally:
+            self._left -= time.monotonic() - began
+
+
 def thinker(app: Any = None) -> Any:
     """The model that helps Kosi plan when the word rules cannot tell: the one
     Studio was started with, or Kosika's model router (free cloud models
@@ -401,13 +433,13 @@ def thinker(app: Any = None) -> Any:
         except Exception:
             bound = {}
         if bound.get("kosi_picker") is not None:
-            return bound["kosi_picker"]
+            return Hurried(bound["kosi_picker"])
     from . import ai_page
     from .model import OpenAICompatibleProvider
 
     if not ai_page.router_up():
         return None
-    return OpenAICompatibleProvider(f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1", ai_page.MODEL, timeout=30.0)
+    return Hurried(OpenAICompatibleProvider(f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1", ai_page.MODEL, timeout=THINK_SECONDS))
 
 
 def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]],

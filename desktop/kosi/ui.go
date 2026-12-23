@@ -1137,7 +1137,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	glass(gtx, r, boxH/2, 0.2+0.6*w.think)
 	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(7)), fade(gold, 0.16+0.2*w.think))
 	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(3.6)), gold)
-	w.label(gtx, "Enter \u21b5", boxX+boxW-dp(90), boxY+(boxH-dp(16))/2, dp(70), typeSmall, fade(white, 0.32), text.End, 1)
+	w.label(gtx, "Enter", boxX+boxW-dp(90), boxY+(boxH-dp(16))/2, dp(70), typeSmall, fade(white, 0.32), text.End, 1)
 	{
 		pad := dp(22)
 		off := op.Offset(image.Pt(boxX+dp(46), boxY+(boxH-dp(22))/2)).Push(gtx.Ops)

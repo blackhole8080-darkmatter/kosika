@@ -76,6 +76,18 @@ class HelpersTests(unittest.TestCase):
         self.app = App(self.home / "agents", bind_models=lambda _p: {}, allow_folder=self.work)
         self.heard: list[dict[str, Any]] = []
 
+    def test_the_lessons_are_read_once_and_kept_over_a_restart(self) -> None:
+        kosi_helpers._known.clear()
+        first = kosi_helpers.known(["planner"])
+        kosi_helpers._known.clear()  # a restart
+        with mock.patch.object(kosi_door, "run_kos", side_effect=AssertionError("read again")):
+            self.assertEqual(kosi_helpers.known(["planner"]), first)
+        kosi_helpers._known.clear()
+        (self.home / "kosi" / "helper-lessons.json").write_text("{broken", encoding="utf-8")
+        self.assertEqual(kosi_helpers.known(["planner"]), first)
+        taught = kosi_helpers.known(["planner"], [{"helper": "planner", "ask": "tidy the greenhouse"}])
+        self.assertNotEqual(taught, first)  # other lessons are never answered from the kept ones
+
     def hand(self, text: str, on_card: Any = None) -> dict[str, Any]:
         def emit(event: dict[str, Any]) -> None:
             self.heard.append(event)

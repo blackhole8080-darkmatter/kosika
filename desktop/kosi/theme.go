@@ -127,7 +127,8 @@ func fonts() []font.FontFace {
 // pool of light at rest (a dithered picture, so it has no rings), and an
 // amber one that rises only while Kosi thinks.
 func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
-	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: image.Pt(int(W), int(H))}.Op())
+	// the whole window, not only W by H: a rounded size left a white strip
+	paint.Fill(gtx.Ops, ink)
 	reach := math.Min(W, H) * (0.75 + 0.1*think)
 	if golden {
 		// gold: one warm pool, always lit

@@ -37,15 +37,15 @@ def kosi_picker(agents: Path, model: str = "off") -> Callable[[str], str]:
     from kosika.app import App
 
     here = set(kosi_helpers.found(agents))
-    think = kosi_door.thinker(App(agents)) if model != "off" else None
-    if model != "off" and think is None:
+    app = App(agents)
+    if model != "off" and kosi_door.thinker(app) is None:
         raise SystemExit("No model is running: start Kosika's model router first.")
 
     def pick(ask: str) -> str:
         chosen = {"unsure": True} if model == "all" else kosi_helpers.choose(ask, here)
-        if chosen.get("unsure") and think is not None:
+        if chosen.get("unsure") and model != "off":
             began = time.perf_counter()
-            chosen = kosi_helpers.sort_unsure(ask, here, [], think)
+            chosen = kosi_helpers.sort_unsure(ask, here, [], kosi_door.thinker(app))  # a fresh time budget for each ask
             print(f"  model, {time.perf_counter() - began:.1f} s: {chosen.get('why', '')}")
         if chosen.get("unsure"):
             return "unsure"  # Studio puts these to a model; here they miss

@@ -84,6 +84,24 @@ class KosiChatTests(unittest.TestCase):
         # only a line that could be work is shown to the helpers, with no model
         self.assertEqual(helpers.asked, [(lines[1], None), (lines[2], None)])
 
+    def test_a_slow_model_cannot_hold_kosi_for_minutes(self) -> None:
+        from kosika.model import ModelProviderError
+
+        class Slow:
+            timeout, calls = 120.0, 0
+
+            def complete(self, _request: Any) -> None:
+                Slow.calls += 1
+                clock[0] += self.timeout  # what a silent server costs
+                raise ModelProviderError("too slow")
+
+        clock, slow = [0.0], Slow()
+        with mock.patch.object(kosi_door.time, "monotonic", lambda: clock[0]):
+            got = kosi_door.ask("how are you?", talk=Talk(), think=kosi_door.Hurried(slow))
+        self.assertIn("in time", got["chat"]["text"])
+        self.assertEqual((clock[0], Slow.calls), (kosi_door.THINK_SECONDS, 1))
+        self.assertEqual(slow.timeout, 120.0)  # Studio's own model is untouched
+
     def test_research_that_read_nothing_claims_nothing(self) -> None:
         empty = {"text": "I could not read anything for that.", "read": "", "mode": "quick"}
         with mock.patch.object(kosi_door, "research", return_value=empty):

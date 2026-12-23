@@ -43,25 +43,46 @@ def found(agents: Path) -> list[str]:
         return []
 
 
+def taught_lessons(lessons: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [{"helper": n["tool"], "ask": n["topic"]} for n in lessons]
+
+
 _known: dict[str, dict[str, Any]] = {}
 _known_lock = threading.Lock()
 
 
 def known(here: Any, taught: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """The words of every lesson, read once for these helpers and these
-    taught lessons, not again on every ask."""
+    taught lessons, not again on every ask. They are kept on this computer
+    too: a busy laptop took minutes to read them again after a restart."""
 
-    from .kosi_door import run_kos
+    from .kosi_door import kosi_home, run_kos
 
     about = {"text": "", "here": sorted(here), "taught": taught or []}
-    key = json.dumps(about, sort_keys=True) + str(HELPERS_KOS.stat().st_mtime_ns)
+    key = hashlib.sha256(HELPERS_KOS.read_bytes() + json.dumps(about, sort_keys=True).encode("utf-8")).hexdigest()
     with _known_lock:
         if key not in _known:
+            file = kosi_home() / "helper-lessons.json"
+            try:
+                kept = json.loads(file.read_text(encoding="utf-8"))
+                if kept["key"] == key and isinstance(kept["known"]["known"], list):
+                    _known.clear()
+                    _known[key] = kept["known"]
+                    return _known[key]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass  # none kept, or for other lessons: read them now
             made = run_kos(HELPERS_KOS, "kosi_helpers_known", {"a": about}, calls=CALLS)
             if "error" in made:
                 return made
             _known.clear()  # only the newest set is needed
             _known[key] = made
+            try:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                fresh = file.with_suffix(".new")
+                fresh.write_text(json.dumps({"key": key, "known": made}), encoding="utf-8")
+                fresh.replace(file)
+            except OSError:
+                pass  # only slower next time
         return _known[key]
 
 
@@ -207,7 +228,7 @@ class Helpers:
         here = self.here()
         if not here:
             return None
-        taught = [{"helper": n["tool"], "ask": n["topic"]} for n in kosi_memory.lessons()]
+        taught = taught_lessons(kosi_memory.lessons())
         chosen, by = choose(text, here, taught), "what Kosi was taught"
         if chosen.get("unsure") and think is not None:
             asked = sort_unsure(text, here, taught, think)

@@ -85,27 +85,33 @@ fn ko_quick(kind: Text) -> Text {
   return ""
 }
 
-fn ko_reply(a: ChatAsk, said: ChatSaid) -> ChatReply {
+// asked: a model runs and was asked, but gave nothing in time.
+fn ko_silent(asked: Bool) -> Text {
+  if asked { return "I heard you, but the model that lets me talk didn't answer in time. This computer may be busy. Try me again in a moment. The helpers that need no model still work." }
+  return "I'd like to talk, but no model is answering right now, and I need one for that. Start Ollama or the model router (the lights at the top show both). I can still draw, and pass jobs to the helpers."
+}
+
+fn ko_reply(a: ChatAsk, said: ChatSaid, asked: Bool) -> ChatReply {
   let quick = ko_quick(ko_kind(a.text, a.going).kind)
   if not quick.is_empty() { return {text: quick, by: "words"} }
   let text = said.text.trim()
-  if text.is_empty() { return {text: "I'd like to talk, but no model is answering right now, and I need one for that. Start Ollama or the model router (the lights at the top show both). I can still draw, and pass jobs to the helpers.", by: ""} }
+  if text.is_empty() { return {text: ko_silent(asked), by: ""} }
   return {text: ko_clip(text, 1200), by: "a model"}
 }
 
 workflow kosi_chat_kind(a: ChatAsk) -> ChatKind { out = ko_kind(a.text, a.going) }
 
 // Hello, thanks and goodbye, or Kosi's words when no model runs.
-workflow kosi_chat_plain(a: ChatAsk) -> ChatReply { out = ko_reply(a, {text: ""}) }
+workflow kosi_chat_plain(a: ChatAsk) -> ChatReply { out = ko_reply(a, {text: ""}, false) }
 
 workflow kosi_chat(a: ChatAsk) -> ChatReply {
   said = use_model kosi_voice(task: ko_task(a.helpers), talk: ko_talk(a.turns), said: ko_clip(a.text, 600)) retry 1 otherwise {text: ""}
-  out  = ko_reply(a, said)
+  out  = ko_reply(a, said, true)
 }
 
 test "hello is answered with no model" {
   expect ko_kind("Hello Kosi!", false).kind == "hello"
-  expect ko_reply({text: "good morning", going: false, turns: [], helpers: ""}, {text: ""}).by == "words"
+  expect ko_reply({text: "good morning", going: false, turns: [], helpers: ""}, {text: ""}, false).by == "words"
 }
 test "talk is talk" {
   expect ko_kind("Hello Kosi, how are you?", false).kind == "talk"
@@ -131,7 +137,8 @@ test "a short follow-up is talk only while we are talking" {
   expect ko_kind("why?", false).kind == ""
   expect ko_kind("draw a spiral galaxy with two arms", true).kind == ""
 }
-test "with no model Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: ""}, {text: " "}).text.contains("no model is answering") }
+test "with no model Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: ""}, {text: " "}, false).text.contains("no model is answering") }
+test "when the model is too slow Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: ""}, {text: ""}, true).text.contains("in time") }
 test "a model's words are what Kosi says" {
   answers kosi_voice: [{text: "I'm well, thank you. How was your day?"}]
   a = kosi_chat({text: "how are you", going: false, turns: [], helpers: "Planner"})

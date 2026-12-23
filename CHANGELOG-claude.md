@@ -2,6 +2,18 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi never hangs on a slow model
+
+A second talk on the laptop, with its processor full: 4 of 8 lines had no
+answer after 4 minutes. Studio's 120 seconds a try, twice, caused it.
+
+Changed: all model calls of one ask share 60 seconds (`kosi_door.Hurried`),
+then Kosi says the model did not answer in time. The lessons are also kept on
+disk, so a restart does not read them again. Window: "Enter" without a symbol
+its font lacks, and the background fills the whole window.
+
+Not verified: on the laptop. Chat still needs a model that answers in time.
+
 ## 2026-12-23 · Kosi listens better, and answers sooner
 
 A first talk on the laptop went badly: 3 of 5 lines of talk were sent to a list
