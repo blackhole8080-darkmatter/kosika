@@ -415,6 +415,15 @@ func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width int
 		w.say(gtx, word, x, y, width, 13, font.Medium, c, text.End, 1)
 		y += dp(23)
 	}
+	if h.studio && h.mind != nil { // outside agent software, beside Kosika
+		word, c := "Off", amber
+		if h.mind.Ready {
+			word, c = "On", gold
+		}
+		w.say(gtx, "Own mind", x, y, width, 13, font.Normal, muted, text.Start, 1)
+		w.say(gtx, word, x, y, width, 13, font.Medium, c, text.End, 1)
+		y += dp(23)
+	}
 	if h.studio && h.ollama {
 		w.say(gtx, "Models here", x, y, width, 13, font.Normal, muted, text.Start, 1)
 		w.say(gtx, fmt.Sprint(h.models), x, y, width, 13, font.Medium, white, text.End, 1)

@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Nexus's window gets its outside mind
+
+Asks that Kosika's rules have no sign for now go from Nexus's window to
+Pydantic AI, in its own process and Python (`kosika/nexus_mind.py`,
+`kosika/nexus_worker.py`, `desktop/kosi/nexus_mind.go`). It can talk and check
+Kosika programs, nothing else; when it is missing or fails, Studio answers and
+a step says why. Kosi's own asks are unchanged.
+
+Verified on Linux: 11 new tests in tests/test_nexus_mind.py with a stand-in
+worker, 2 in benchmarks/nexus with real Pydantic AI 2.84.0 and Kosika's MCP
+server, one new Go test, and the live window against a stand-in model server.
+Not verified: a real model, Windows, how long a turn takes on a laptop.
+
 ## 2026-12-23 · Nexus in Kosi's window
 
 Nexus is now a second face of the native window (`desktop/kosi/nexus*.go`):

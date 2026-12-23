@@ -1,8 +1,12 @@
 package kosi
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -142,5 +146,36 @@ func TestComputerReadings(t *testing.T) {
 	}
 	if g.Mem > 1 || g.Battery > 1 {
 		t.Fatalf("a share is over the whole: %+v", g)
+	}
+}
+
+func TestNexusAsksItsOwnMindAndAnOlderStudioTheOldWay(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.URL.Path)
+			if old && r.URL.Path == "/api/kosi/nexus-ask/live" {
+				http.NotFound(rw, r)
+				return
+			}
+			fmt.Fprintln(rw, `{"plan":{"tools":["Pydantic AI"],"on":[true]}}`)
+			fmt.Fprintln(rw, `{"answer":{"plan":{"tools":["Pydantic AI"]},"mind":{"answer":"Hello.","model":"m"},"steps":[]}}`)
+		}))
+		plans := 0
+		a, err := (&studio{base: srv.URL}).askNexus("hello", func(p *plan, s *step) { plans++ })
+		srv.Close()
+		if err != nil || a.Mind == nil || a.Mind.Answer != "Hello." || plans != 1 {
+			t.Fatalf("old=%v: %+v %v, %d plan(s)", old, a, err, plans)
+		}
+		want := []string{"/api/kosi/nexus-ask/live"}
+		if old {
+			want = append(want, "/api/kosi/ask/live")
+		}
+		if strings.Join(asked, " ") != strings.Join(want, " ") {
+			t.Fatalf("old=%v asked %v", old, asked)
+		}
+	}
+	if (&mindTold{Answer: "Short."}).tooLong() || !(&mindTold{Answer: strings.Repeat("a\n", 9)}).tooLong() {
+		t.Fatal("the side panel opens for the wrong answers")
 	}
 }

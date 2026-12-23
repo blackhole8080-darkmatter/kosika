@@ -252,6 +252,7 @@ type health struct {
 	ollama  bool
 	router  bool
 	models  int
+	mind    *mindState // Nexus's own mind; nil when Studio cannot say
 	at      time.Time
 }
 

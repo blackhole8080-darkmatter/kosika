@@ -507,7 +507,7 @@ func (w *Window) events(gtx layout.Context) {
 			}
 		}
 	}
-	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
+	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && w.ans.Mind == nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
 		st, asked, tool := w.studio, w.asked, w.ans.Plan.Tools[0]
 		w.taught = "Keeping it in the Brain…"
 		go func() {
@@ -704,8 +704,12 @@ func (w *Window) ask(q string) {
 	}
 	w.asking, w.askAt = true, w.last
 	st := w.studio
+	ask := st.askLive
+	if w.nx.on {
+		ask = st.askNexus
+	}
 	go func() {
-		a, err := st.askLive(q, func(p *plan, s *step) {
+		a, err := ask(q, func(p *plan, s *step) {
 			w.mu.Lock()
 			// nothing lights before the camera is inside; then one by one
 			at := math.Max(w.last, w.askAt+flyIn*0.7)
@@ -747,6 +751,8 @@ func (w *Window) ask(q string) {
 				w.afterInside = func() { w.panel, w.loading = capsPart(a.Caps), "" }
 			case a.Design != nil:
 				w.afterInside = func() { w.panel, w.loading = designPart(a.Design), "" }
+			case a.Mind != nil && a.Mind.tooLong():
+				w.afterInside = func() { w.panel, w.loading = mindPart(a.Mind), "" }
 			}
 		}
 		w.mu.Unlock()
@@ -1185,6 +1191,9 @@ func (w *Window) drawQuick(gtx layout.Context, found []int, x, width, y int, dp 
 // drawPlan shows how Kosi planned and then did the ask.
 func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) int {
 	a := w.ans
+	if a.Mind != nil {
+		return w.drawMind(gtx, x, y, width, dp)
+	}
 	w.label(gtx, "“"+w.asked+"”", x, y, width, 13, fade(white, 0.5), text.Start, 1)
 	y += dp(24)
 	if a.Error != "" || a.Plan == nil {
@@ -1561,7 +1570,9 @@ func (w *Window) rowBody(gtx layout.Context, it partRow, i int, a float64) layou
 					}
 					l := material.Label(w.th, unit.Sp(12), it.Detail)
 					l.Color = fade(white, 0.55*a)
-					l.MaxLines = 3
+					if l.MaxLines = 3; it.whole {
+						l.MaxLines = 0
+					}
 					return l.Layout(gtx)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {

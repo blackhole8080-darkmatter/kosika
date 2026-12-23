@@ -504,6 +504,9 @@ func (w *Window) nexusSays(now time.Time, t float64) (line string, quiet string)
 		if w.ans.Error != "" {
 			return "I have no answer for that.", ""
 		}
+		if w.ans.Mind != nil {
+			return "Here's what I think.", ""
+		}
 		return "Here's what came back.", ""
 	case w.studio == nil:
 		return greeting(now), "Studio isn't running yet, so I can look but not answer"

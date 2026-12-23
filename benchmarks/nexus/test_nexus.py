@@ -12,7 +12,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 import core  # noqa: E402
 import run as duel  # noqa: E402
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart  # noqa: E402
-from pydantic_ai.models.function import FunctionModel  # noqa: E402
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel  # noqa: E402
+
+from kosika import nexus_worker  # noqa: E402
 
 GOOD = 'record Hello { text: Text }\nworkflow main() -> Hello {\n  answer = {text: "hello"}\n}\n'
 
@@ -63,3 +65,22 @@ def test_the_duel_numbers_are_the_ones_written_down():
     got = {side: (t["refused"], t["recovered"], t["told_why"], t["lines"]) for side, t in report["totals"].items()}
     assert report["cases"] == 8
     assert got == {"kosika": (8, 8, 8, 34), "outside": (5, 5, 5, 41), "strict": (8, 8, 8, 41)}
+
+
+@pytest.mark.parametrize("tools", [False, True])
+def test_the_windows_mind_talks_and_can_only_check_kosika(monkeypatch, tools):
+    seen, told = [], []
+    monkeypatch.setattr(nexus_worker, "tell", told.append)
+
+    async def scripted(messages, info):
+        seen.append({t.name for t in info.function_tools})
+        if tools and len(seen) == 1:
+            yield {0: DeltaToolCall(name="kosika_check", json_args=json.dumps({"source": GOOD}), tool_call_id="1")}
+        else:
+            yield "Checked." if tools else "Good evening."
+
+    given = {"text": "hello", "history": [["a", "b"]], "tools": tools, "kosika_python": sys.executable, "root": str(core.ROOT)}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=scripted)))
+    assert said == ("Checked." if tools else "Good evening.")
+    assert seen[0] == (nexus_worker.TOOLS if tools else set())
+    assert told == ([{"step": "kosika_check"}] if tools else [])

@@ -85,6 +85,7 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
+	Mind     *mindTold      `json:"mind"`    // Nexus's own words, when no Kosika tool fits
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
 
@@ -111,6 +112,8 @@ type partRow struct {
 	State  string      `json:"state"`
 	Action *partAction `json:"action"`
 	Trace  string      `json:"trace"` // a coder run's name: its trace opens, read only
+
+	whole bool // show all of Detail, not its first lines: it is the answer
 }
 
 // runTrace is one coder run's trace (GET /api/kosi/trace): each step it
@@ -504,5 +507,5 @@ func (st *studio) checkHealth() (h health, ok bool) {
 	if err := st.do(req, 5*time.Second, &got); err != nil {
 		return health{checked: true, at: time.Now()}, false
 	}
-	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), at: time.Now()}, true
+	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), mind: st.checkMind(), at: time.Now()}, true
 }

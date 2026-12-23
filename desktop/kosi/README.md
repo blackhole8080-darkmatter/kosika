@@ -43,6 +43,14 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
   Studio's `GET /api/kosi/nexus-engine`, or the engine beside the launcher).
   Click a ring to open its part, drag to turn the engine, scroll to pull it
   apart and see every name. The rings a plan uses light up while it works.
+- An ask that Kosika's rules have no sign for goes to Nexus's own mind:
+  Pydantic AI in its own process (`kosika/nexus_mind.py`, `nexus_worker.py`),
+  on the model router, a local Ollama model, or `NEXUS_MODEL`. It can talk and
+  check Kosika programs in a temporary folder, nothing else. Talk stays in
+  Studio's memory until Studio stops. Without it, Studio answers as for Kosi.
+  To set it up, make a Python environment in `~/.kosika/kosi/nexus-env` and
+  install `benchmarks/nexus/requirements.txt` in it, or name a Python that has
+  it in `NEXUS_PYTHON`. "Own mind" on the left says whether it is ready.
 - On the left it reads this computer: processor, memory, battery
   (`gauges_windows.go`, `gauges_linux.go`), and what is connected. A thing it
   cannot read says "Not known". The readings never leave the window.
