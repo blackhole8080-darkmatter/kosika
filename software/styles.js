@@ -40,17 +40,17 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
   oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
   const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`;
-  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; uniform vec4 bones[48]; uniform vec3 sway[6]; uniform vec3 matC[11]; uniform mat4 vp;
+  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; uniform vec4 bones[48]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vW=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
   vN=normalize(mix(xf(c,vec4(nrm,0.)),xf(a,vec4(nrm,0.)),wgt));int m=int(mat+.5);vC=matC[m];vK=m==1?1.:m==5?.25:0.; // skin is marked, so a face is never lost in ink; hair, for its shine
-  // hair, sash and skirt swing: near the root with the spring's middle, near the tip with its end
+  // hair, sash and skirt swing: near the root with the spring's middle, near the tip with its end; the chin drops with the jaw
   int k=int(loose.x+.5);float s=loose.y;vec3 d=s*mix(sway[k*2],sway[k*2+1],s);if(k==2)d*=mix(.25,1.,smoothstep(-.5,.3,dot(vN,normalize(d+1e-5)))); // a skirt is not pushed into the leg
   vW+=d;
   gl_Position=vp*vec4(vW,1.);}`;
   const gSolid=program(SOLID_VS,G_FS,locs.solid), gSkin=program(SKIN_VS,G_FS,locs.skinned);
-  const NO_SWAY=new Float32Array(18);
+  const NO_SWAY=new Float32Array(24);
   const DEPTH_FS='void main(){}';
   const dSolid=program(SOLID_VS,DEPTH_FS,locs.solid), dSkin=program(SKIN_VS,DEPTH_FS,locs.skinned);
   // the drawn features of a face, as ink ribbons laid into the flat colour
@@ -145,9 +145,12 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
       float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
       if(hatch>0.){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
-      sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.)sd=mix(sd,base*mix(shade,vec3(1.),.55),.75);
+      sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.){ // skin out of the light keeps its shape: light thrown back from the far side picks out one plane, the rest falls away
+        vec3 F=normalize(vec3(-L.x,.10,-L.z)*.75+E*.85+cu*.18); float turn=dot(n,F)+wob*.08,pl=smoothstep(.70,.72,turn);
+        sd=mix(sd,mix(base*mix(shade,vec3(1.),.34),mix(base*mix(shade,vec3(1.),.66),edgeC*base,.16),pl),.80);}
       vec3 hi=mix(base,min(base*1.18+.03,vec3(1.)),smoothstep(.86,.88,cl));
-      c=mix(sd,hi,lit); if(dots>0.&&lit>.5) c=mix(c,sd,dotsAt(f,(cut+.20-l)/.20*dots,6.,.52));
+      c=mix(sd,hi,lit); if(bare<1.)c=mix(c,base*vec3(1.02,.70,.62),.55*lit*(1.-smoothstep(cut+.02,cut+.05,cl))); // blood under the skin, where light turns to shade
+      if(dots>0.&&lit>.5) c=mix(c,sd,dotsAt(f,(cut+.20-l)/.20*dots,6.,.52));
       if(A.a*32.>.12&&A.a*32.<.45){float v=dot(n,normalize(cu*.80+E*.62)),z=.03*sin(atan(n.x,n.z)*22.)+.02*sin(atan(n.x,n.z)*9.);c=mix(c,mix(base,edgeC,.42),smoothstep(.885,.895,v+z)*(1.-smoothstep(.955,.965,v-z))*lit);} // the ring of light on hair
       if(gloss>0.&&k<1.5&&!(A.a*32.>.12&&A.a*32.<.45)){vec3 R=reflect(-E,n);float s=smoothstep(.965,.975,dot(R,L)),b=smoothstep(.80,.83,dot(R,normalize(L*vec3(-.6,1.,-.6)+cr*.3)));c=mix(c,vec3(1.),s*gloss*sh);c=mix(c,mix(c,sky1,.5),b*gloss*.3);glow+=s*gloss*.7;}
       if(k<1.5&&rim>0.){vec2 lv=vec2(dot(L,cr),dot(L,cu));lv/=max(length(lv),.2);float w=rim*px*clamp(5./P.w,.35,1.4)*(.75+.5*vn(f/26.)); // the lit edge, the same width all along

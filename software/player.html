@@ -403,6 +403,8 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   const rest={};for(const p of mine)rest[p.name]={r:[1,0,0,0,1,0,0,0,1],t:p.parent?ap(rest[p.parent],p.joint):p.joint};
   const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
+// the chin's drop in the world when the mouth opens (twice, as the loose pieces have a middle and a tip)
+const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(tv(name,'open',t,0),tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
 const LOOSE_AT=9; // where the film styles find how freely each point of hair and cloth swings
 function sculptFor(pre,words,parts){
   const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
@@ -678,8 +680,14 @@ function drawFrame(t){
     const sf=sculptedNow.find(f=>f.pre+'head'===hn),sb=sf&&sculptFor(sf.pre,sf.words,scene.parts).body;
     if(sb&&sb.noFace) continue; // a measured head has its own face
     if(sb&&sb.look.film){ // the film figure's face: filled strips and a few ink lines, pressed onto the head
-      const E=palFor(L,sf.pre).eyes,M=palFor(L,sf.pre).mats,at=(p,dz)=>ap(m,[p[0],p[1],sb.faceZ(p[0],p[1])+dz]);
-      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],shade:M[1]});
+      const E=palFor(L,sf.pre).eyes,M=palFor(L,sf.pre).mats,local=v=>[0,1,2].map(i=>m.r[i]*v[0]+m.r[3+i]*v[1]+m.r[6+i]*v[2]);
+      // the eyes follow the nearest other fighter, as far as eyes turn; with nobody there they look ahead
+      let gaze=[0,0],near=9;for(const o of scene.parts)if(o.name!==hn&&/(^|\.)head$/.test(o.name)&&(/^crowd/.test(o.name)?!hn.includes('.'):true)){const v=V.sub(P[o.name].t,m.t),l=V.len(v),q=local(v);
+        if(l<near&&q[2]>l*.25){near=l;gaze=[Math.max(-1,Math.min(1,q[0]/q[2]*1.3)),Math.max(-1,Math.min(1,q[1]/q[2]*1.3))]}}
+      const sunL=styled?shotLight(styled,t):[-1,0,0],deep=styled?M[1].map((c,i)=>c*(hex(styled.shade)[i]*.66+.34)):M[1];
+      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,lit:local(sunL)[0]<0?-1:1});
+      // below the mouth the drawing rides on the chin
+      const at=(p,dz)=>{const y=p[1]+F.jaw*Math.min(1,Math.max(0,(F.from-p[1])/.012));return ap(m,[p[0],p[1],sb.faceZ(p[0],y)+dz])};
       for(const q of F.strips)for(let k=0;k<3;k++){const row=j=>q.a.map((p,i)=>at([p[0]+(q.b[i][0]-p[0])*j/3,p[1]+(q.b[i][1]-p[1])*j/3],q.dz)),A=row(k),B=row(k+1);for(let i=1;i<A.length;i++){tri(A[i-1],A[i],B[i],[0,0,1],q.col,5);tri(A[i-1],B[i],B[i-1],[0,0,1],q.col,5)}}
       for(const q of F.lines)for(let i=1;i<q.pts.length;i++)seg(at(q.pts[i-1],.002),at(q.pts[i],.002),q.w,1);
       continue}
@@ -839,7 +847,7 @@ function drawFrame(t){
     try{
       if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT}})}
       const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,pose(q));return seen.get(q)};
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats),sway:s.body.loose?window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i):null}});
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
       styler.draw({style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null});
