@@ -2,7 +2,7 @@
 //
 //   node software/poster.mjs courier.json poster.png --at 7.4 --title "THE WIND|COURIER"
 //        [--line "a short film made with Kosika"] [--look nagari] [--size 1600x2400]
-//        [--eye 0.4,20,16] [--aim 0,22,13] [--fov 60]     another camera, only for the poster
+//        [--eye -0.65,10.5,16.3] [--aim 0.1,11.3,13] [--fov 66]     another camera, only for the poster
 //
 // The picture is the viewport's own drawing at poster size. The title is set in Kosika's own
 // block capitals (software/lettering.js): "|" starts a new line, and every line fills the width.

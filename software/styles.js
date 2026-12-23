@@ -171,14 +171,41 @@ vec3 cityAt(vec4 A,vec3 n,vec4 P,vec2 f,float ws,out vec3 lineC,out float glow){
   float l=dot(n,L)*.5+.5,lit=smoothstep(cut-.03,cut+.03,l+(ws-.5)*.22); vec3 hi=mix(b*1.12,sunC,.20+.16*hf),sd=mix(mix(b*shade*1.35,b*.72,.35),b*mix(vec3(.90,.66,.74),sky1,.25),smoothstep(.25,.65,t)); vec3 c=mix(sd,hi,lit*.85+.15*ws);
   lineC=mix(mix(b*.30,ink,.35),b*vec3(.80,.46,.52),smoothstep(.2,.7,t)); float ln=0.,win=0.,fl=ty==2.?1.5:3.3,bay=ty==1.?2.2:ty==4.?4.2:2.4+1.2*s3;
   if(roof){ln=.6*max(ruled(P.x+P.z*.2,3.1,.10,mpp),ruled(P.z-P.x*.2,3.1,.10,mpp)); c=mix(c,mix(b,sunC,.45),.55);if(ty==7.){c=mix(hill1,sky2,.35);}}
-  else if(ty<5.5){ float floorN=floor(q.y/fl),cell=floor(q.x/bay); vec2 g=vec2(fract(q.x/bay)-.5,fract(q.y/fl))*vec2(bay,fl);
+  else if(ty<5.5&&abs(A.g*8.-ty)>.12){ // plain stone, or a dome laid in courses of tile
+    if(A.g*8.<ty){vec3 tile=mix(b,s3>.62?accent:s3>.3?leafC:set,.50); c=mix(tile*mix(shade,vec3(1.),.30),mix(tile,sunC,.25+.2*hf),lit*.85+.15*ws); ln=max(ln,.55*ruled(q.y,1.3,.08,mpp));}
+    else {float per=ty==2.?1.5:1.65,yy=fract(q.y/per),n0=floor(q.y/per),seen=smoothstep(3.,8.,per/mpp); // courses of stone: each its own tone, shaded under its lip, every other one with a carved boss
+      c=mix(c,mix(b,sunC,.45),.08+.14*lit); c*=1.+(h1(vec2(id,n0))-.5)*.16*seen; c=mix(c,mix(sd,ink,.2),seen*(ty==2.?.75:.45)*step(ty==2.?.68:.82,yy)); ln=max(ln,.7*ruled(q.y,per,.09,mpp));
+      float wide=ty==2.?.9:1.65,z=length(vec2((fract(q.x/wide+n0*.5)-.5)*wide,(yy-.42)*per)),w3=max(.04,mpp*.8); if(ty!=2.&&mod(n0,5.)<.5)ln=max(ln,.6*seen*smoothstep(1.5,3.5,per/mpp/5.)*(1.-smoothstep(w3,w3*2.,abs(z-.30))));}
+    float hs=(f.x*.75+f.y)/6.5+(ws-.5)*3.; ln=max(ln,(1.-lit)*.5*nr*smoothstep(.62,.80,abs(fract(hs)-.5)*2.)*step(.35,vn(f/22.)));
+  } else if(ty<5.5){ float floorN=floor(q.y/fl),cell=floor(q.x/bay); vec2 g=vec2(fract(q.x/bay)-.5,fract(q.y/fl))*vec2(bay,fl);
     ln=max(ln,.75*ruled(q.y,fl,.12,mpp)); if(ty==3.||s2>.78) ln=max(ln,.7*ruled(q.x+bay*.5,bay,.11,mpp));
     bool band=mod(floorN+floor(s1*7.),7.)<.5; float see=smoothstep(3.,8.,fl/mpp);
-    if(band&&ty!=2.){ // a frieze: diamonds or arches run round the tower
-      float z=abs(fract(q.x/2.2)-.5)*2.,yy=g.y/fl; float w2=max(.05,mpp*.9/fl); ln=max(ln,see*(1.-smoothstep(w2,w2*2.,abs(abs(yy-.5)*2.-z)))); c=mix(c,mix(b,s3>.5?accent:leafC,.40),.7*see*step(abs(yy-.5)*2.,z));
-    } else if(ty!=2.){float ww=bay*(.22+.08*s3),top=fl*.74,y=g.y-fl*.18,arch=ty==4.||s3>.45?ww:0.; float in_=step(abs(g.x),ww)*step(0.,y)*step(y,top-fl*.18-arch); if(arch>0.)in_=max(in_,step(length(vec2(g.x,y-(top-fl*.18-arch))),ww)*step(0.,y));
-      win=in_*see; float r=h1(vec2(cell+id*3.,floorN)); vec3 wc=r>.90?mix(sunC,paper,.5):mix(sd,ink,.38); c=mix(c,wc,win*(r>.90?.9:.72)); glow=win*step(.90,r)*.25;
-    } else {float z=abs(fract(q.x/1.6+floorN*.5)-.5)*2.; c=mix(c,sd,.5*see*step(z,.45)); }
+    // the wall is carved, not painted: a window is sunk into it, so what shows through the opening shifts with the eye and the sun
+    vec3 T=normalize(vec3(-n.z,0.,n.x)+1e-5),V=normalize(P.xyz-eye); vec2 look=vec2(dot(V,T),V.y)/max(-dot(V,n),.22),sunw=vec2(dot(L,T),L.y)/max(dot(L,n),.12); float facing=step(.02,dot(L,n)),fine=smoothstep(7.,18.,fl/mpp);
+    vec3 raised=mix(c,mix(b,sunC,.45),.38+.22*lit),sunk=mix(sd,ink,.34); float lw=max(.05,mpp*.9);
+    if(ty!=2.){ // the ledge at each floor and the shade it throws
+      float dropY=clamp(.42*sunw.y,.25,1.3)*facing+.35*(1.-facing); c=mix(c,mix(c,sd,.80),see*step(fl-dropY,g.y)*.8); c=mix(c,raised,see*step(g.y,.24)); ln=max(ln,.8*fine*(1.-smoothstep(lw,lw*2.,abs(g.y-.24))));}
+    if(band&&ty!=2.){ // a carved band, one of three: a lattice of diamonds, a row of lotus petals, or a chain of discs
+      float how=floor(s1*31.),per=mod(how,3.)<.5?2.2:mod(how,3.)<1.5?1.3:1.9,cx=fract(q.x/per)-.5,yy=(g.y-.24)/(fl-.5)-.5,sdv; vec2 e=vec2(cx*per,yy*(fl-.5));
+      if(mod(how,3.)<.5)sdv=abs(e.x)/per+abs(yy)-.46; else if(mod(how,3.)<1.5)sdv=max(abs(e.x)/per*2.-pow(clamp(.5-yy,0.,1.),.55)*.98,-.5-yy); else sdv=length(e)/per-.44;
+      float in_=smoothstep(.03,-.03,sdv),core=smoothstep(.03,-.03,sdv+.20); vec3 tint=mix(b,s3>.5?accent:leafC,.55); c=mix(c,sunk,.45*see*(1.-in_)*step(abs(yy),.5)); c=mix(c,mix(tint*mix(shade,vec3(1.),.45),tint,lit),.8*see*in_);
+      float bevel=clamp((abs(sdv+.10)<.10?1.:0.)*sign(e.x*sunw.x+e.y*max(sunw.y,.4)+1e-4),-1.,1.); c=mix(c,bevel>0.?mix(tint,sunC,.55):sunk,abs(bevel)*.55*fine); c=mix(c,raised,.8*core*fine);
+      ln=max(ln,see*max(1.-smoothstep(.03,.06+mpp/per,abs(sdv)),fine*.7*(1.-smoothstep(.02,.05+mpp/per,abs(sdv+.20))))*.85);
+    } else if(ty!=2.){float ww=bay*(.22+.08*s3),hh=fl*.56-(ty==4.||s3>.45?ww:0.),cusp=ty==4.||s3>.45?1.:0.,D=.62; vec2 w0=vec2(g.x,g.y-fl*.20);
+#define OPEN(v) (cusp>.5&&(v).y>hh?ww-length((v)-vec2(0.,hh)):min(ww-abs((v).x),min((v).y,hh-(v).y+(cusp>.5?9.:0.))))
+      float o0=OPEN(w0),in_=step(0.,o0); vec2 w1=w0+look*D; float o1=OPEN(w1); float r=h1(vec2(cell+id*3.,floorN)); win=in_*see;
+      // the frame round it, the sill under it, and the shade the frame throws on the wall
+      vec2 wf=w0+sunw*.16*facing; float frame=step(-.20,o0)*(1.-in_),sill=step(abs(w0.x),ww+.34)*step(-.30,w0.y)*step(w0.y,-.02); c=mix(c,mix(c,sd,.75),see*facing*step(-.22,OPEN(wf))*(1.-in_)*.8);
+      c=mix(c,raised,fine*max(frame,sill)); ln=max(ln,fine*.75*max((1.-smoothstep(lw*.6,lw*1.6,abs(o0+.20)))*step(-.05,w0.y),sill*(1.-smoothstep(lw*.6,lw*1.6,abs(w0.y+.30))))); ln=max(ln,see*.8*(1.-smoothstep(lw*.6,lw*1.7,abs(o0))));
+      // through the opening: the thickness of the wall, or the window at the back of it
+      vec3 side=w1.y<0.?mix(raised,sunC,.18*lit):w1.y>hh&&abs(w1.x)<ww*.8?mix(sunk,ink,.35):sign(w1.x)*sunw.x<0.?mix(c,raised,.7*facing):sunk;
+      float bars=max(1.-smoothstep(.05,.05+lw,abs(w1.x)),1.-smoothstep(.05,.05+lw,abs(w1.y-hh*.62))),jali=step(.80,h1(vec2(cell*3.+id,floorN+5.)));
+      if(jali>.5)bars=max(1.-smoothstep(.05,.05+lw,abs(fract((w1.x+w1.y)/.42)-.5)*.42),1.-smoothstep(.05,.05+lw,abs(fract((w1.x-w1.y)/.42)-.5)*.42));
+      vec3 pane=r>.90?mix(sunC,paper,.5):mix(sunk,ink,.30+.25*clamp((w1.y)/fl*2.,0.,1.)); pane=mix(pane,r>.9?mix(sd,sunC,.3):mix(sd,b,.4),bars*fine*.85); if(r<.9&&facing>.5&&OPEN(w1+sunw*D)>0.)pane=mix(pane,mix(b,sunC,.4),.45*lit);
+      c=mix(c,mix(mix(sunk,pane,.8),o1>0.?pane:side,fine),win*.94); ln=max(ln,fine*in_*.55*(1.-smoothstep(lw*.5,lw*1.5,abs(o1)))); glow=win*step(.90,r)*step(0.,o1)*.25;
+    } else { // a temple's courses: a niche in every other block, each under its own small arch
+      vec2 e=vec2((fract(q.x/1.6+floorN*.5)-.5)*1.6,g.y); float o0=e.y>.78?.40-length(e-vec2(0.,.78)):min(.40-abs(e.x),e.y-.22),in_=step(0.,o0); vec2 e1=e+look*.3; float o1=e1.y>.78?.40-length(e1-vec2(0.,.78)):min(.40-abs(e1.x),e1.y-.22);
+      c=mix(c,mix(c,sd,.8),see*step(fl-.32,g.y)*.8); c=mix(c,raised,see*max(step(g.y,.16),step(-.16,o0)*(1.-in_)*fine)); c=mix(c,o1>0.?sunk:e1.y<.22?raised:sd,.85*in_*see); ln=max(ln,.7*see*(1.-smoothstep(lw*.6,lw*1.6,abs(o0)))); }
     float hs=(f.x*.75+f.y)/6.5+(ws-.5)*3.; ln=max(ln,(1.-lit)*.55*nr*smoothstep(.62,.80,abs(fract(hs)-.5)*2.)*step(.35,vn(f/22.))); // hatching on the side away from the sun
   } else if(ty==6.) c=lineC;
   c=mix(c,lineC,ln*(1.-.45*smoothstep(.5,1.,t)));

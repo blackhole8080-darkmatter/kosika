@@ -2,6 +2,22 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Carved buildings in the city
+
+Changed: `software/city.js` gives near towers corner piers, ledges, pillars,
+sunshades, ribbed domes, stepped buttresses and roof edges, and the closest ones
+balconies with rails. Each corner of the mesh now says if it is a wall, plain
+stone or a dome. `software/styles.js` carves the walls: windows sunk into them
+that shift with the camera, frames, sills, lattices, shade under ledges, and
+three kinds of carved band; domes are tiled. All six film styles use it.
+
+Verified: software page tests 16 (the city test now also checks the stonework
+and that it stays out of the open middle). "The Wind Courier" filmed again, and
+two of its moments looked at in the other five styles.
+
+Not verified: the full suites, and playback on a real GPU. Drawing the short
+took about a quarter longer than before on a cloud CPU.
+
 ## 2026-12-23 · Fingers and richer clothes in the film styles
 
 Changed: `KosikaFigure` has hands with five jointed fingers, meshed finer than
