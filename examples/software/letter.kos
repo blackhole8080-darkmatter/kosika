@@ -88,6 +88,7 @@ fn letter() -> SwScene {
     sw_kite(-3.4, 6.6, -8, 1, 1.5, 0, T),
     sw_letter(0, "r", 6.9, 9.05),
     sw_letter(1, "l", 9.05, T),
+    sw_life(0, "r", 1, 0, T), sw_life(1, "l", 1, 0, T),
     // the wind goes the way the kite went
     {kind: "scarf", at: [0, 1.5, 0, -0.7, -0.45], size: 1.9, t0: 0, t1: T},
     {kind: "moon", at: [-40, 95, -170], size: 9, t0: 0, t1: T},
