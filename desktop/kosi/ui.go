@@ -333,18 +333,18 @@ func (w *Window) Run() error {
 	}
 	w.mu.Unlock()
 	var ops op.Ops
+	blurred := false
 	for {
 		switch e := w.win.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
 		case app.ConfigEvent:
 			w.fullscreen = e.Config.Mode == app.Fullscreen
-			w.mu.Lock()
-			w.away = !e.Config.Focused
-			w.mu.Unlock()
+			blurred = !e.Config.Focused
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			w.mu.Lock()
+			w.away = blurred || !inFront()
 			w.events(gtx)
 			before := w.motion()
 			w.layout(gtx, time.Since(w.began).Seconds())

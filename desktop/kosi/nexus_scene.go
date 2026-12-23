@@ -173,17 +173,57 @@ func ribbon(p *clip.Path, line []point2, wide float64) {
 	}
 }
 
-// strokeRuns strokes several lines as one shape.
-func strokeRuns(ops *op.Ops, runs [][]point2, wide float64, c color.NRGBA) {
-	if len(runs) == 0 || c.A == 0 {
+// thinLine strokes one line as a ribbon.
+func thinLine(ops *op.Ops, line []point2, wide float64, c color.NRGBA) {
+	if len(line) < 2 || c.A == 0 {
 		return
 	}
 	var p clip.Path
 	p.Begin(ops)
-	for _, run := range runs {
-		ribbon(&p, run, wide)
-	}
+	ribbon(&p, line, wide)
 	paint.FillShape(ops, c, clip.Outline{Path: p.End()}.Op())
+}
+
+// sheet gathers lines by colour and draws each colour as one shape. The GPU
+// pays for a shape's whole box however thin its lines are, so fifteen rings
+// drawn one by one cost far more than their lines do together.
+type sheet struct {
+	order []color.NRGBA
+	lines map[color.NRGBA][]wideLine
+}
+
+type wideLine struct {
+	pts  []point2
+	wide float64
+}
+
+func (s *sheet) add(line []point2, wide float64, c color.NRGBA) {
+	step := 20 // strengths closer than the eye can tell apart share a shape
+	if c.A < 60 {
+		step = 5
+	}
+	c.A = uint8(min(255, (int(c.A)+step/2)/step*step))
+	if c.A == 0 || len(line) < 2 {
+		return
+	}
+	if s.lines == nil {
+		s.lines = map[color.NRGBA][]wideLine{}
+	}
+	if _, seen := s.lines[c]; !seen {
+		s.order = append(s.order, c)
+	}
+	s.lines[c] = append(s.lines[c], wideLine{line, wide})
+}
+
+func (s *sheet) draw(ops *op.Ops) {
+	for _, c := range s.order {
+		var p clip.Path
+		p.Begin(ops)
+		for _, l := range s.lines[c] {
+			ribbon(&p, l.pts, l.wide)
+		}
+		paint.FillShape(ops, c, clip.Outline{Path: p.End()}.Op())
+	}
 }
 
 // squares fills small squares at the points, as one shape.
@@ -217,19 +257,24 @@ func paintNexus(ops *op.Ops, b *nexusBody, v nexusView, lit []float64, px float6
 		if front {
 			paintCore(ops, b, v, px)
 		}
+		var glows, lines sheet
 		for i := range b.Rings {
 			if (depth[i] > 0) == front {
-				paintRing(ops, b, v, i, math.Min(1, lit[i]+pulse(b.Rings[i][0], v.Turned)), depth[i], px)
+				paintRing(&glows, &lines, b, v, i, math.Min(1, lit[i]+pulse(b.Rings[i][0], v.Turned)), depth[i], px)
 			}
 		}
+		glows.draw(ops)
+		lines.draw(ops)
 	}
 	return rims
 }
 
-func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px float64) {
+func paintRing(glows, lines *sheet, b *nexusBody, v nexusView, i int, lit, depth, px float64) {
 	ring := b.Rings[i]
 	near := math.Max(0, math.Min(1, 0.62+0.26*depth)) // far rings are dimmer
-	base := mix(mix(goldDeep, gold, 0.45+0.55*near), goldPale, 0.25*near+lit)
+	// the colour goes in steps too small to see, so rings can share a shape
+	tone := func(x float64) float64 { return math.Round(x*8) / 8 }
+	base := mix(mix(goldDeep, gold, 0.45+0.55*tone(near)), goldPale, 0.25*tone(near)+tone(lit))
 	power := math.Min(1, 0.44+0.42*near+0.6*lit)
 	if ring[1] > 0.75 {
 		power = math.Min(1, power+0.2) // the broad wheels carry the shape
@@ -241,12 +286,6 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 	// the half of a ring turned away from the camera is fainter than the
 	// half in front, which is what makes a flat line look round
 	near2 := func(z float64) bool { return z >= depth }
-	// lines of one width and brightness go to the GPU as one shape, and so
-	// does the glow of a whole ring
-	type look struct{ side, wide, bright int }
-	var looks []look
-	same := map[look][][]point2{}
-	var halo [2][][]point2
 	for _, l := range b.Lines {
 		if int(l[0]) != i {
 			continue
@@ -274,51 +313,35 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 			runs[side][at] = append(runs[side][at], p)
 			before = p
 		}
-		for side := range runs {
-			k := look{side, int(math.Round(l[2] * 5)), int(math.Round(l[1] * 5))}
-			if _, seen := same[k]; !seen {
-				looks = append(looks, k)
-			}
-			same[k] = append(same[k], runs[side]...)
-			if l[1] > 0.65 {
-				halo[side] = append(halo[side], runs[side]...)
+		for side, dim := range [2]float64{0.4, 1} {
+			for _, run := range runs[side] {
+				lines.add(run, l[2]*px, fade(base, l[1]*power*dim))
+				if l[1] > 0.65 && (side == 1 || lit > 0.03) {
+					glows.add(run, 8*px, fade(gold, (0.05+0.16*lit)*power))
+				}
 			}
 		}
 	}
-	for side := range halo {
-		if side == 1 || lit > 0.03 {
-			strokeRuns(ops, halo[side], 8*px, fade(gold, (0.05+0.16*lit)*power))
-		}
-	}
-	for _, k := range looks {
-		strokeRuns(ops, same[k], float64(k.wide)/5*px, fade(base, float64(k.bright)/5*power*[2]float64{0.4, 1}[k.side]))
-	}
-	var long, short pen
 	for _, k := range b.Ticks {
 		if int(k[0]) != i {
 			continue
 		}
-		mark := &short
+		wide, much := px, 0.4
 		if k[1] > 0.6 {
-			mark = &long
+			wide, much = 1.2*px, 0.75
 		}
-		mark.line(at(k[2], k[3]), at(k[4], k[5]))
+		lines.add([]point2{at(k[2], k[3]), at(k[4], k[5])}, wide, fade(base, much*power))
 	}
-	long.draw(ops, 1.2*px, fade(base, 0.75*power))
-	short.draw(ops, px, fade(base, 0.4*power))
-	var dim, bright []point2
 	for _, d := range b.Dots {
 		if int(d[0]) != i {
 			continue
 		}
-		if p := at(d[2], d[3]); d[1] > 0.6 {
-			bright = append(bright, p)
-		} else {
-			dim = append(dim, p)
+		p, r, much := at(d[2], d[3]), 0.7*px, 0.45
+		if d[1] > 0.6 {
+			r, much = 0.9*px, 0.9
 		}
+		lines.add([]point2{{p.X - r, p.Y}, {p.X + r, p.Y}}, 2*r, fade(base, much*power))
 	}
-	squares(ops, dim, 0.7*px, fade(base, 0.45*power))
-	squares(ops, bright, 0.9*px, fade(base, 0.9*power))
 }
 
 var emberImg *image.NRGBA

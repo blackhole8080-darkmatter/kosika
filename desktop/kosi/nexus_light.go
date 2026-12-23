@@ -91,7 +91,7 @@ func strokeLight(ops *op.Ops, line []point2, wide float64, c color.NRGBA) {
 		}
 	}
 	if straight == 0 { // a ring: one stroke, so its joints don't show
-		strokeOpen(ops, line, float32(wide), c)
+		thinLine(ops, line, wide, c)
 		return
 	}
 	thick := max(1, int(math.Round(wide)))
@@ -120,7 +120,7 @@ func strokeLight(ops *op.Ops, line []point2, wide float64, c color.NRGBA) {
 			x := int(math.Round(p.X - float64(thick)/2))
 			paint.FillShape(ops, c, clip.Rect(image.Rect(x, int(math.Round(math.Min(p.Y, q.Y))), x+thick, int(math.Round(math.Max(p.Y, q.Y))))).Op())
 		default:
-			strokeOpen(ops, []point2{p, q}, float32(wide), c)
+			thinLine(ops, []point2{p, q}, wide, c)
 		}
 	}
 }
@@ -218,15 +218,15 @@ func paintProjector(ops *op.Ops, cx, y, wide, top, turned, up, think, px float64
 		return out
 	}
 	lightLine(ops, ring(0.62, 0, 1), px, 0.75*up, whiteLight)
-	strokeOpen(ops, ring(0.8, 0, 1), float32(px), fade(gold, 0.35*up))
-	strokeOpen(ops, ring(1, 0, 1), float32(px), fade(gold, 0.2*up))
+	thinLine(ops, ring(0.8, 0, 1), px, fade(gold, 0.35*up))
+	thinLine(ops, ring(1, 0, 1), px, fade(gold, 0.2*up))
 	for i := 0; i < 3; i++ { // three arcs turning on the floor
 		a := turned*0.05 + float64(i)/3
-		strokeOpen(ops, ring(0.9, a, a+0.13), float32(2.6*px), fade(goldPale, 0.6*up))
+		thinLine(ops, ring(0.9, a, a+0.13), 2.6*px, fade(goldPale, 0.6*up))
 	}
 	// a ripple leaving the ring
 	k := math.Mod(turned*0.22, 1)
-	strokeOpen(ops, ring(0.62+0.5*k, 0, 1), float32(1.4*px), fade(whiteLight, 0.4*(1-k)*up))
+	thinLine(ops, ring(0.62+0.5*k, 0, 1), 1.4*px, fade(whiteLight, 0.4*(1-k)*up))
 }
 
 // paintScan lays a hologram's lines over the stage, and the bright line that
@@ -314,13 +314,13 @@ func paintDial(ops *op.Ops, cx, cy, r float64, shares []float64, turned, up, px 
 	marks.draw(ops, px, fade(gold, 0.5*up))
 	for i, much := range shares {
 		rad := r * (0.82 - 0.13*float64(i))
-		strokeOpen(ops, arc(rad, 0, 1), float32(3*px), fade(gold, 0.12*up))
+		thinLine(ops, arc(rad, 0, 1), 3*px, fade(gold, 0.12*up))
 		if much <= 0 {
 			continue
 		}
 		c := []color.NRGBA{whiteLight, gold, dialDeep}[i%3]
 		fill := arc(rad, 0, math.Min(1, much)*up)
-		strokeOpen(ops, fill, float32(8*px), fade(c, 0.12*up))
-		strokeOpen(ops, fill, float32(3*px), fade(c, up))
+		thinLine(ops, fill, 8*px, fade(c, 0.12*up))
+		thinLine(ops, fill, 3*px, fade(c, up))
 	}
 }

@@ -14,13 +14,18 @@ Temp, and the engine test builds an `.exe` on Windows.
 A second laptop run opened the window and found two more faults. It opened
 taller than the screen; it now fits the free part of the screen and opens in
 the middle (Kosi's too). It used 56% of the graphics chip at rest; thin lines
-are now drawn as flat bands and straight borders as bars, so a frame takes
-99 ms instead of 279 in the software renderer (Kosi: 116). Chips and the line
+are now drawn as flat bands, straight borders as bars and all rings of one
+colour as one shape, so a frame takes about 80 ms instead of 279 in the
+software renderer (Kosi: 124). On Windows the window asks which window is in
+front, so it slows down behind another one. Chips and the line
 under the greeting are measured, not guessed, so words are no longer cut off,
 and the box after "Enter" is gone. `KOSI_FRAMES=file` records the frame rate.
 
-Verified: desktop/kosi Go tests on Linux; the earlier look on the laptop.
-Not verified: these last fixes on Windows, and a real model.
+Verified: desktop/kosi Go tests on Linux. On the laptop, before the rings
+shared shapes: the window fits, and 41% of the graphics chip at 7 to 12
+frames a second with the processor at 100% from other work (Kosi: 20% at 2
+to 5). Not verified: the shared shapes and the front window check on Windows,
+the speed on a quiet laptop, and a real model.
 
 ## 2026-12-23 · Nexus's window gets its outside mind
 
