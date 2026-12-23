@@ -14,7 +14,7 @@ fn fc_catalog() -> Cap[] {
   return [
     {name: "Designs", what: "draws SVG pictures from your words - Kosika places every point", on: true},
     {name: "Research", what: "reads the web, tags each claim by how many sources back it, saves notes; offline it answers from saved notes", on: true},
-    {name: "Code helper", what: "writes small Kosika programs from templates; each one compiles and passes its own test", on: true},
+    {name: "Code helper", what: "writes five small Kosika programs from templates, and says so when yours is another", on: true},
     {name: "The Kosika Brain", what: "keeps lessons and notes, used by the router and by Research", on: true},
     {name: "Voice", what: "you speak, it types and asks; answers read aloud (your browser's speech, outside Kosika)", on: true},
     {name: "Memory trail", what: "your past questions as clickable glowing nodes, kept only in your browser", on: true},
