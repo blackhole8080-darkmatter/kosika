@@ -36,7 +36,10 @@ import (
 	"kosika/desktop/kosi"
 )
 
-const title = "Kosika Studio"
+const (
+	title         = "Kosika Studio"
+	softwareTitle = "Kosika Software"
+)
 
 // installDir is the folder this program sits in.
 func installDir() string {
@@ -151,6 +154,28 @@ func (s *server) start(dir string, set settings, log io.Writer) (string, error) 
 	if set.Folder != "" {
 		arguments = append(arguments, set.Folder)
 	}
+	return s.run(python, arguments, dir, set, log)
+}
+
+// startSoftware runs Kosika Software, the drawing editor, from the same
+// runtime and engine, on a free port, and returns its address.
+func (s *server) startSoftware(dir string, set settings, log io.Writer) (string, error) {
+	python := filepath.Join(dir, "runtime", "python", "python.exe")
+	script := filepath.Join(dir, "app", "examples", "ink_quality", "editor", "serve.py")
+	for _, needed := range []string{python, script} {
+		if !fileExists(needed) {
+			return "", fmt.Errorf("a part of the app is missing: %s", needed)
+		}
+	}
+	arguments := []string{script, "--port", "0"}
+	if engine := filepath.Join(dir, "engine", "kosika-native.exe"); fileExists(engine) {
+		arguments = append(arguments, "--engine", engine)
+	}
+	return s.run(python, arguments, dir, set, log)
+}
+
+// run starts the server program and waits for the address it prints.
+func (s *server) run(python string, arguments []string, dir string, set settings, log io.Writer) (string, error) {
 	cmd := exec.Command(python, arguments...)
 	cmd.Dir = filepath.Join(dir, "app")
 	cmd.Env = s.environment(dir, set)
@@ -183,9 +208,8 @@ func (s *server) start(dir string, set settings, log io.Writer) (string, error) 
 		for reader.Scan() {
 			line := reader.Text()
 			fmt.Fprintln(log, line)
-			trimmed := strings.TrimSpace(line)
-			if !sent && strings.HasPrefix(trimmed, "http://127.0.0.1:") {
-				found <- trimmed
+			if at := strings.Index(line, "http://127.0.0.1:"); !sent && at >= 0 {
+				found <- strings.TrimSpace(line[at:])
 				sent = true
 			}
 		}
@@ -197,12 +221,12 @@ func (s *server) start(dir string, set settings, log io.Writer) (string, error) 
 	case url, ok := <-found:
 		if !ok {
 			_ = cmd.Wait()
-			return "", fmt.Errorf("Studio's server stopped before it was ready")
+			return "", fmt.Errorf("its server stopped before it was ready")
 		}
 		return url, nil
 	case <-time.After(90 * time.Second):
 		s.stop()
-		return "", fmt.Errorf("Studio's server did not start within 90 seconds")
+		return "", fmt.Errorf("its server did not start within 90 seconds")
 	}
 }
 
@@ -261,7 +285,12 @@ func fileExists(path string) bool {
 func main() {
 	dir := installDir()
 	data := dataDir()
-	logFile, err := os.Create(filepath.Join(data, "studio.log"))
+	software := len(os.Args) > 1 && os.Args[1] == "--software"
+	logName := "studio.log"
+	if software {
+		logName = "software.log" // Studio may be open too, with its own log
+	}
+	logFile, err := os.Create(filepath.Join(data, logName))
 	if err != nil {
 		logFile = os.Stderr
 	}
@@ -270,6 +299,10 @@ func main() {
 
 	set := loadSettings()
 	srv := &server{}
+	if software {
+		runSoftware(dir, data, set, srv, logFile)
+		return
+	}
 	up := &updater{dir: dir, data: data, log: logFile, settings: &set, srv: srv}
 	// An update that could not be put in place last time is put in place
 	// now, before anything runs from app\.
@@ -317,11 +350,42 @@ func main() {
 // runWeb is the old WebView2 window, kept behind --web as a way back to
 // Studio's pages while the native Kosi window is new.
 func runWeb(dir, data string, set settings, srv *server, up *updater, logFile *os.File) {
+	w := openWeb(title, filepath.Join(data, "window"))
+	if w == nil {
+		messageBox("Kosika Studio --web needs the Microsoft Edge WebView2 Runtime. Open Kosika Studio without --web to use Kosi.")
+		os.Exit(1)
+	}
+	defer w.Destroy()
+	web := &webShell{w: w}
+	up.ui = web
+	showServer(title, web, data, "studio.log", logFile, func() (string, error) { return srv.start(dir, set, logFile) })
+	w.Run()
+	srv.stop()
+}
+
+// runSoftware is Kosika Software, the drawing editor, in a window of its own.
+// Its pages are web pages, so WebView2 draws them; a picture you export goes
+// to your Downloads folder.
+func runSoftware(dir, data string, set settings, srv *server, logFile *os.File) {
+	w := openWeb(softwareTitle, filepath.Join(data, "software-window"))
+	if w == nil {
+		messageBox("Kosika Software needs the Microsoft Edge WebView2 Runtime, a free download from Microsoft.")
+		os.Exit(1)
+	}
+	defer w.Destroy()
+	showServer(softwareTitle, &webShell{w: w, asIs: true}, data, "software.log", logFile,
+		func() (string, error) { return srv.startSoftware(dir, set, logFile) })
+	w.Run()
+	srv.stop()
+}
+
+// openWeb opens a WebView2 window, or gives nil when Windows has no WebView2.
+func openWeb(name, dataPath string) webview2.WebView {
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus: true,
-		DataPath:  filepath.Join(data, "window"),
+		DataPath:  dataPath,
 		WindowOptions: webview2.WindowOptions{
-			Title:  title,
+			Title:  name,
 			Width:  1280,
 			Height: 860,
 			IconId: 1,
@@ -329,26 +393,27 @@ func runWeb(dir, data string, set settings, srv *server, up *updater, logFile *o
 		},
 	})
 	if w == nil {
-		messageBox("Kosika Studio --web needs the Microsoft Edge WebView2 Runtime. Open Kosika Studio without --web to use Kosi.")
-		os.Exit(1)
+		return nil
 	}
-	defer w.Destroy()
 	w.SetSize(960, 640, webview2.HintMin)
 	w.SetSize(1280, 860, webview2.HintNone)
-	web := &webShell{w: w}
-	up.ui = web
-	web.Waiting("Starting Kosika Studio…", "")
+	return w
+}
+
+// showServer starts a server and shows its page once it is ready, or says
+// why it is not.
+func showServer(name string, web *webShell, data, logName string, logFile io.Writer, start func() (string, error)) {
+	web.Waiting("Starting "+name+"…", "")
 	go func() {
-		url, err := srv.start(dir, set, logFile)
+		url, err := start()
 		if err != nil {
 			fmt.Fprintln(logFile, "start:", err)
-			web.Waiting("Kosika Studio could not start: "+err.Error(), "The details are in "+filepath.Join(data, "studio.log"))
+			web.Waiting(name+" could not start: "+err.Error(), "The details are in "+filepath.Join(data, logName))
 			return
 		}
+		fmt.Fprintln(logFile, name, "is at", strings.SplitN(url, "?", 2)[0])
 		web.Ready(url)
 	}()
-	w.Run()
-	srv.stop()
 }
 
 func htmlEscape(text string) string {

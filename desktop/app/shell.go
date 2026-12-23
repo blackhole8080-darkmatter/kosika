@@ -66,6 +66,8 @@ func (n *nativeShell) Offer(o offer) {
 
 type webShell struct {
 	w webview2.WebView
+	// asIs opens the address as given, not Studio's old pages.
+	asIs bool
 }
 
 func (s *webShell) Waiting(message, detail string) {
@@ -78,7 +80,7 @@ func (s *webShell) Waiting(message, detail string) {
 
 func (s *webShell) Ready(url string) {
 	// --web is the way back to the old pages, so it opens them, not Kosi
-	if i := strings.Index(url, "/?"); i >= 0 {
+	if i := strings.Index(url, "/?"); i >= 0 && !s.asIs {
 		url = url[:i] + "/studio?" + url[i+2:]
 	}
 	s.w.Dispatch(func() { s.w.Navigate(url) })
