@@ -1,0 +1,138 @@
+// Bounded Sanskrit-script transliteration, not translation or grammar.
+record SanskritText { direction: Text text: Text }
+record SanskritResult { state: Text rendered: Text reverse: Text checked_by: Text detail: Text }
+export [SanskritText, SanskritResult, transliterate_language]
+
+fn lang_rom_v() -> Text[] { return ["a","ā","i","ī","u","ū","ṛ","ṝ","ḷ","e","ai","o","au"] }
+fn lang_dev_v() -> Text[] { return ["अ","आ","इ","ई","उ","ऊ","ऋ","ॠ","ऌ","ए","ऐ","ओ","औ"] }
+fn lang_signs() -> Text[] { return ["","ा","ि","ी","ु","ू","ृ","ॄ","ॢ","े","ै","ो","ौ"] }
+fn lang_rom_c() -> Text[] { return ["k","kh","g","gh","ṅ","c","ch","j","jh","ñ","ṭ","ṭh","ḍ","ḍh","ṇ","t","th","d","dh","n","p","ph","b","bh","m","y","r","l","v","ś","ṣ","s","h"] }
+fn lang_dev_c() -> Text[] { return ["क","ख","ग","घ","ङ","च","छ","ज","झ","ञ","ट","ठ","ड","ढ","ण","त","थ","द","ध","न","प","फ","ब","भ","म","य","र","ल","व","श","ष","स","ह"] }
+
+fn lang_token(chars: Text[], at: Number, vowels: Text[], consonants: Text[]) -> Text {
+  let one = chars[at]
+  if at + 1 < chars.length() {
+    let two = one + chars[at+1]
+    if vowels.contains(two) or consonants.contains(two) { return two }
+  }
+  return one
+}
+fn lang_to_dev(text: Text) -> Text {
+  let chars = text.chars()
+  let vowels = lang_rom_v()
+  let consonants = lang_rom_c()
+  let devv = lang_dev_v()
+  let devc = lang_dev_c()
+  let signs = lang_signs()
+  var i = 0
+  var out = ""
+  var pending = false
+  var vowel_before = false
+  while i < chars.length() {
+    let token = lang_token(chars, i, vowels, consonants)
+    let v = vowels.index_of(token).or(-1)
+    let c = consonants.index_of(token).or(-1)
+    if c >= 0 {
+      if pending { out = out + "्" }
+      out = out + devc[c]
+      pending = true
+      vowel_before = false
+    } else if v >= 0 {
+      out = out + (if pending { signs[v] } else { devv[v] })
+      pending = false
+      vowel_before = true
+    } else if token == "ṃ" or token == "ḥ" {
+      if not vowel_before { return "" }
+      out = out + (if token == "ṃ" { "ं" } else { "ः" })
+      vowel_before = false
+    } else if token == " " {
+      if pending { out = out + "्" }
+      out = out + " "
+      pending = false
+      vowel_before = false
+    } else { return "" }
+    i = i + token.length()
+  }
+  return out + (if pending { "्" } else { "" })
+}
+fn lang_to_rom(text: Text) -> Text {
+  let vowels = lang_rom_v()
+  let consonants = lang_rom_c()
+  let devv = lang_dev_v()
+  let devc = lang_dev_c()
+  let signs = lang_signs()
+  var out = ""
+  var pending = false
+  var vowel_before = false
+  for ch in text.chars() {
+    let c = devc.index_of(ch).or(-1)
+    let v = devv.index_of(ch).or(-1)
+    let mark = signs.index_of(ch).or(-1)
+    if mark > 0 or ch == "्" {
+      if not pending { return "" }
+      if mark > 0 { out = out + vowels[mark] }
+      pending = false
+      vowel_before = mark > 0
+    } else {
+      if pending { out = out + "a" }
+      if pending { vowel_before = true }
+      pending = false
+      if c >= 0 {
+        out = out + consonants[c]
+        pending = true
+        vowel_before = false
+      } else if v >= 0 {
+        out = out + vowels[v]
+        vowel_before = true
+      } else if ch == "ं" or ch == "ः" {
+        if not vowel_before { return "" }
+        out = out + (if ch == "ं" { "ṃ" } else { "ḥ" })
+        vowel_before = false
+      } else if ch == " " {
+        out = out + " "
+        vowel_before = false
+      } else { return "" }
+    }
+  }
+  return out + (if pending { "a" } else { "" })
+}
+fn lang_refuse(state: Text, check: Text, why: Text) -> SanskritResult {
+  return {state: state, rendered: "", reverse: "", checked_by: check, detail: why}
+}
+fn lang_convert(a: SanskritText) -> SanskritResult {
+  let to_dev = a.direction == "iast_to_devanagari"
+  if not to_dev and a.direction != "devanagari_to_iast" {
+    return lang_refuse("invalid_input", "input validation", "Choose iast_to_devanagari or devanagari_to_iast.")
+  }
+  if a.text.is_empty() or a.text.length() > 128 or a.text.starts_with(" ") or a.text.ends_with(" ") or a.text.contains("  ") {
+    return lang_refuse("invalid_input", "input validation", "Use 1 to 128 characters, with single spaces between words.")
+  }
+  let rendered = if to_dev { lang_to_dev(a.text) } else { lang_to_rom(a.text) }
+  let restored = if to_dev { lang_to_rom(rendered) } else { lang_to_dev(rendered) }
+  if rendered.is_empty() or restored != a.text {
+    return lang_refuse("unsupported", "exact reverse conversion", "This spelling uses unsupported or ambiguous characters. No transliteration returned.")
+  }
+  return {state: "checked", rendered: rendered, reverse: restored, checked_by: "exact reverse conversion", detail: a.text + " → " + rendered + ". Exact round trip matched."}
+}
+workflow transliterate_language(a: SanskritText) -> SanskritResult {
+  out = lang_convert(a)
+}
+
+test "written vowel signs and consonant clusters match known examples" {
+  expect lang_convert({direction: "iast_to_devanagari", text: "namaste"}).rendered == "नमस्ते"
+  expect lang_convert({direction: "iast_to_devanagari", text: "saṃskṛtam"}).rendered == "संस्कृतम्"
+}
+test "reverse distinguishes implied a from final virama and supports visarga" {
+  expect lang_convert({direction: "devanagari_to_iast", text: "योग"}).rendered == "yoga"
+  expect lang_convert({direction: "devanagari_to_iast", text: "नमः"}).rendered == "namaḥ"
+  expect lang_convert({direction: "devanagari_to_iast", text: "तत्"}).rendered == "tat"
+}
+test "a round trip refuses mixed or unrepresentable text rather than guessing" {
+  expect lang_convert({direction: "iast_to_devanagari", text: "namaः"}).state == "unsupported"
+  expect lang_convert({direction: "devanagari_to_iast", text: "त्अ"}).rendered == ""
+  expect lang_convert({direction: "devanagari_to_iast", text: "ॐ"}).state == "unsupported"
+}
+test "wrong direction and invalid whitespace refuse before reporting a conversion" {
+  expect lang_convert({direction: "translate", text: "namaste"}).state == "invalid_input"
+  expect lang_convert({direction: "iast_to_devanagari", text: "yoga  dharma"}).state == "invalid_input"
+}

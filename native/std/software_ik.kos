@@ -18,7 +18,7 @@
 
 import "std/software.kos"
 
-export [SwFrame, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
+export [SwFrame, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
 
 // Where a part's joint is in the world, and how it is turned (a 3x3 matrix,
 // row by row).
@@ -94,8 +94,8 @@ fn sw_frame(scene: SwScene, part: Text, t: Number) -> SwFrame {
   var at = [0, 0, 0]
   for p in chain {
     var joint = p.joint
-    if p.name == "root" {
-      joint = [sw_at(scene, "root", "px", t, p.joint[0]), sw_at(scene, "root", "py", t, p.joint[1]), sw_at(scene, "root", "pz", t, p.joint[2])]
+    if p.name == "root" or p.name.ends_with(".root") {
+      joint = [sw_at(scene, p.name, "px", t, p.joint[0]), sw_at(scene, p.name, "py", t, p.joint[1]), sw_at(scene, p.name, "pz", t, p.joint[2])]
     }
     let moved = sw_apply(r, joint)
     at = [at[0] + moved[0], at[1] + moved[1], at[2] + moved[2]]
@@ -166,8 +166,12 @@ fn sw_mix(a: Number, b: Number, w: Number) -> Number { return a + (b - a) * w }
 
 // The foot on one side stays where it is at t0 until t1, whatever the hips
 // do; it lets go over `ease` seconds at the end. The sole is kept flat.
-fn sw_plant(scene: SwScene, side: Text, t0: Number, t1: Number, ease: Number) -> SwScene {
-  let spot = sw_ankle(scene, side, t0)
+fn sw_plant(scene: SwScene, side: Text, t0: Number, t1: Number, ease: Number) -> SwScene { return sw_plant_of(scene, "", side, t0, t1, ease) }
+
+// The same for any figure: "" the first, else who it is.
+fn sw_plant_of(scene: SwScene, who: Text, side: Text, t0: Number, t1: Number, ease: Number) -> SwScene {
+  let pre = sw_pre(who)
+  let spot = sw_ankle_of(scene, who, side, t0)
   var tx: SwKey[] = []
   var tz: SwKey[] = []
   var ty: SwKey[] = []
@@ -176,22 +180,22 @@ fn sw_plant(scene: SwScene, side: Text, t0: Number, t1: Number, ease: Number) ->
   var fz: SwKey[] = []
   for t in sw_times(t0, t1) {
     let w = sw_weight(t, t0 - ease, t1, ease)
-    let s = sw_limb_at(scene, "thigh_" + side, spot, 0.45, 0.45, 1, t)
-    let thx = sw_mix(sw_at(scene, "thigh_" + side, "x", t, 0), s[0], w)
-    let thz = sw_mix(sw_at(scene, "thigh_" + side, "z", t, 0), s[1], w)
-    let shx = sw_mix(sw_at(scene, "shin_" + side, "x", t, 0), s[2], w)
-    let rx = sw_at(scene, "root", "x", t, 0)
-    let rz = sw_at(scene, "root", "z", t, 0)
+    let s = sw_limb_at(scene, pre + "thigh_" + side, spot, 0.45, 0.45, 1, t)
+    let thx = sw_mix(sw_at(scene, pre + "thigh_" + side, "x", t, 0), s[0], w)
+    let thz = sw_mix(sw_at(scene, pre + "thigh_" + side, "z", t, 0), s[1], w)
+    let shx = sw_mix(sw_at(scene, pre + "shin_" + side, "x", t, 0), s[2], w)
+    let rx = sw_at(scene, pre + "root", "x", t, 0)
+    let rz = sw_at(scene, pre + "root", "z", t, 0)
     tx = tx.append({t: t, v: thx})
     tz = tz.append({t: t, v: thz})
-    ty = ty.append({t: t, v: sw_mix(sw_at(scene, "thigh_" + side, "y", t, 0), 0, w)})
+    ty = ty.append({t: t, v: sw_mix(sw_at(scene, pre + "thigh_" + side, "y", t, 0), 0, w)})
     sx = sx.append({t: t, v: shx})
-    fx = fx.append({t: t, v: sw_mix(sw_at(scene, "foot_" + side, "x", t, 0), 0 - rx - thx - shx, w)})
-    fz = fz.append({t: t, v: sw_mix(sw_at(scene, "foot_" + side, "z", t, 0), 0 - rz - thz, w)})
+    fx = fx.append({t: t, v: sw_mix(sw_at(scene, pre + "foot_" + side, "x", t, 0), 0 - rx - thx - shx, w)})
+    fz = fz.append({t: t, v: sw_mix(sw_at(scene, pre + "foot_" + side, "z", t, 0), 0 - rz - thz, w)})
   }
   let top = [
-    sw_track("thigh_" + side, "x", tx), sw_track("thigh_" + side, "y", ty), sw_track("thigh_" + side, "z", tz),
-    sw_track("shin_" + side, "x", sx), sw_track("foot_" + side, "x", fx), sw_track("foot_" + side, "z", fz)
+    sw_track(pre + "thigh_" + side, "x", tx), sw_track(pre + "thigh_" + side, "y", ty), sw_track(pre + "thigh_" + side, "z", tz),
+    sw_track(pre + "shin_" + side, "x", sx), sw_track(pre + "foot_" + side, "x", fx), sw_track(pre + "foot_" + side, "z", fz)
   ]
   return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
 }
@@ -214,6 +218,198 @@ fn sw_reach_for(scene: SwScene, side: Text, t0: Number, t1: Number, spot: Number
   }
   let top = [sw_track("arm_" + side, "x", ax), sw_track("arm_" + side, "y", ay), sw_track("arm_" + side, "z", az), sw_track("fore_" + side, "x", fx)]
   return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
+}
+
+// ---------------------------------------------------------------- weight
+
+fn sw_pre(who: Text) -> Text { return if who == "" { "" } else { who + "." } }
+
+// The ankle of one figure's leg: "" is the first figure, else who it is.
+fn sw_ankle_of(scene: SwScene, who: Text, side: Text, t: Number) -> Number[] {
+  return sw_point_of(scene, sw_pre(who) + "foot_" + side, [0, 0, 0], t)
+}
+
+// Where one ankle is over the floor (x, z) at time t, read cheaply: the hip,
+// turned with the heading, and the leg swung forward or back (as the foot
+// height check reads it; a leg turned out sideways is read as straight).
+fn sw_foot_xz_of(scene: SwScene, who: Text, side: Text, t: Number) -> Number[] {
+  let pre = sw_pre(who)
+  let a = sw_at(scene, pre + "root", "x", t, 0) + sw_at(scene, pre + "thigh_" + side, "x", t, 0)
+  let b = a + sw_at(scene, pre + "shin_" + side, "x", t, 0)
+  let fwd = -0.45 * a.sin() - 0.45 * b.sin()
+  let lx = if side == "l" { 0.095 } else { -0.095 }
+  let h = sw_at(scene, pre + "root", "y", t, 0)
+  return [sw_at(scene, pre + "root", "px", t, 0) + lx * h.cos() + fwd * h.sin(), sw_at(scene, pre + "root", "pz", t, 0) - lx * h.sin() + fwd * h.cos()]
+}
+
+// Feet that slide: a foot on the floor (under 4 cm) that moves more than 10 cm
+// across it before it lifts again. A planted foot should stay put; one that
+// skates makes a figure look as if it weighs nothing. Read six times a second,
+// and only where the foot is down, so a whole shot's check stays cheap. A foot
+// that jumps more than 30 cm between two readings was lifted and put down again
+// (a snap between held poses), so it counts as a new contact, not a slide.
+fn sw_slide_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  for who in sw_figures(scene) {
+    let name = if who == "" { "the figure" } else { who }
+    for side in ["l", "r"] {
+      var down = false
+      var from = 0
+      var start = [0, 0]
+      var worst = 0
+      var prev = [0, 0]
+      let n = (scene.seconds * 6).floor()
+      for j in 0 until n + 1 {
+        let t = j / 6
+        let on = sw_foot_height_of(scene, who, side, t) < 0.04
+        var jumped = false
+        if on {
+          let p = sw_foot_xz_of(scene, who, side, t)
+          if down {
+            let jx = p[0] - prev[0]
+            let jz = p[1] - prev[1]
+            jumped = jx * jx + jz * jz > 0.09
+          }
+          prev = p
+          if jumped and worst > 0.1 {
+            out = out.append(sw_when(from, t - 1 / 6) + " " + name + "'s " + (if side == "l" { "left" } else { "right" }) + " foot slides " + (worst * 100).round().to_text() + " cm across the floor")
+          }
+          if not down or jumped {
+            from = t
+            start = p
+            worst = 0
+          }
+          let dx = p[0] - start[0]
+          let dz = p[1] - start[1]
+          worst = worst.max((dx * dx + dz * dz).sqrt())
+        }
+        if down and (not on or j == n) and worst > 0.1 {
+          out = out.append(sw_when(from, t) + " " + name + "'s " + (if side == "l" { "left" } else { "right" }) + " foot slides " + (worst * 100).round().to_text() + " cm across the floor")
+        }
+        down = on
+      }
+    }
+  }
+  return out
+}
+
+// Weight on the feet, the way game engines keep feet from skating: the keys
+// say where the hips go and how the body is posed; from t0 to t1 the feet
+// follow by rule. Each foot stays planted where it landed while the body moves
+// over it (the knees bend to suit). Each foot keeps its place in the stance
+// (where it stood from the hips at t0, turning with them): when the hips travel
+// 28 cm from where a foot would stand, it steps, lifting 8 cm and swinging over
+// `step` seconds to its place a little ahead, while the other foot holds. When
+// the hips stop, a foot more than 10 cm out of place steps back into it. Use it where the
+// feet are on the floor (not through a jump or lying down). Keys twelve a
+// second, from one shared hip frame, so a whole shot stays inside Studio's
+// step budget.
+record SwFoot { spot: Number[] from: Number[] to: Number[] ts: Number }
+
+fn sw_feet_of(scene: SwScene, who: Text, t0: Number, t1: Number, step: Number) -> SwScene {
+  let pre = sw_pre(who)
+  var jl = [0.095, -0.02, 0]
+  var jr = [-0.095, -0.02, 0]
+  for p in scene.parts where p.name == pre + "thigh_l" { jl = p.joint }
+  for p in scene.parts where p.name == pre + "thigh_r" { jr = p.joint }
+  var fl: SwFoot = {spot: sw_ankle_of(scene, who, "l", t0), from: [0, 0, 0], to: [0, 0, 0], ts: -1}
+  var fr: SwFoot = {spot: sw_ankle_of(scene, who, "r", t0), from: [0, 0, 0], to: [0, 0, 0], ts: -1}
+  let floor = fl.spot[1].min(fr.spot[1])
+  // each foot's place in the stance, from the hips, in the hips' own turn
+  let h0 = sw_at(scene, pre + "root", "y", t0, 0)
+  let x0 = sw_at(scene, pre + "root", "px", t0, 0)
+  let z0 = sw_at(scene, pre + "root", "pz", t0, 0)
+  let place_l = [(fl.spot[0] - x0) * h0.cos() - (fl.spot[2] - z0) * h0.sin(), (fl.spot[0] - x0) * h0.sin() + (fl.spot[2] - z0) * h0.cos()]
+  let place_r = [(fr.spot[0] - x0) * h0.cos() - (fr.spot[2] - z0) * h0.sin(), (fr.spot[0] - x0) * h0.sin() + (fr.spot[2] - z0) * h0.cos()]
+  var keys: SwKey[][] = [[], [], [], [], [], [], [], [], [], [], [], []]
+  let n = ((t1 - t0) * 12).round().max(1)
+  var was = [sw_at(scene, pre + "root", "px", t0, 0), sw_at(scene, pre + "root", "pz", t0, 0)]
+  for i in 0 until n + 1 {
+    let t = t0 + (t1 - t0) * i / n
+    let px = sw_at(scene, pre + "root", "px", t, 0)
+    let pz = sw_at(scene, pre + "root", "pz", t, 0)
+    let at = [px, sw_at(scene, pre + "root", "py", t, 0.95), pz]
+    let rx = sw_at(scene, pre + "root", "x", t, 0)
+    let ry = sw_at(scene, pre + "root", "y", t, 0)
+    let rz = sw_at(scene, pre + "root", "z", t, 0)
+    let r = sw_rot(rx, ry, rz)
+    // where each foot's place in the stance is now, and which way the hips go
+    let rest_l = [px + place_l[0] * ry.cos() + place_l[1] * ry.sin(), floor, pz - place_l[0] * ry.sin() + place_l[1] * ry.cos()]
+    let rest_r = [px + place_r[0] * ry.cos() + place_r[1] * ry.sin(), floor, pz - place_r[0] * ry.sin() + place_r[1] * ry.cos()]
+    let ahead = [px - was[0], pz - was[1]]
+    was = [px, pz]
+    let speed = (ahead[0] * ahead[0] + ahead[1] * ahead[1]).sqrt()
+    let lead = if speed > 0.005 { [ahead[0] / speed * 0.12, ahead[1] / speed * 0.12] } else { [0, 0] }
+    // a foot mid-step lands when its step is done
+    if fl.ts >= 0 and t - fl.ts >= step { fl = {spot: fl.to, from: fl.from, to: fl.to, ts: -1} }
+    if fr.ts >= 0 and t - fr.ts >= step { fr = {spot: fr.to, from: fr.from, to: fr.to, ts: -1} }
+    // the foot furthest from its rest steps, if it is too far and the other is down
+    let off_l = ((fl.spot[0] - rest_l[0]) * (fl.spot[0] - rest_l[0]) + (fl.spot[2] - rest_l[2]) * (fl.spot[2] - rest_l[2])).sqrt()
+    let off_r = ((fr.spot[0] - rest_r[0]) * (fr.spot[0] - rest_r[0]) + (fr.spot[2] - rest_r[2]) * (fr.spot[2] - rest_r[2])).sqrt()
+    let still = speed < 0.005 and i > 0
+    if fl.ts < 0 and fr.ts < 0 {
+      if off_l >= off_r and (off_l > 0.28 or (still and off_l > 0.1)) {
+        fl = {spot: fl.spot, from: fl.spot, to: [rest_l[0] + lead[0], floor, rest_l[2] + lead[1]], ts: t}
+      } else {
+        if off_r > 0.28 or (still and off_r > 0.1) {
+          fr = {spot: fr.spot, from: fr.spot, to: [rest_r[0] + lead[0], floor, rest_r[2] + lead[1]], ts: t}
+        }
+      }
+    }
+    var cols: Number[] = []
+    for side in ["l", "r"] {
+      let f = if side == "l" { fl } else { fr }
+      let u = if f.ts >= 0 { ((t - f.ts) / step).min(1) } else { 0 }
+      let w = sw_smooth(u)
+      let spot = if f.ts >= 0 { [sw_mix(f.from[0], f.to[0], w), f.from[1] + 0.08 * (180 * u).sin(), sw_mix(f.from[2], f.to[2], w)] } else { f.spot }
+      let hip = sw_apply(r, if side == "l" { jl } else { jr })
+      let s = sw_solve_limb(sw_unapply(r, [spot[0] - at[0] - hip[0], spot[1] - at[1] - hip[1], spot[2] - at[2] - hip[2]]), 0.45, 0.45, 1)
+      cols = cols.concat([s[0], s[1], 0, s[2], 0 - rx - s[0] - s[2], 0 - rz - s[1]])
+    }
+    keys = for c in 0 until 12 { keys[c].append({t: t, v: cols[c]}) }
+  }
+  var top: SwTrack[] = []
+  for side in ["l", "r"] {
+    let o = if side == "l" { 0 } else { 6 }
+    top = top.concat([
+      sw_track(pre + "thigh_" + side, "x", keys[o]), sw_track(pre + "thigh_" + side, "z", keys[o + 1]), sw_track(pre + "thigh_" + side, "y", keys[o + 2]),
+      sw_track(pre + "shin_" + side, "x", keys[o + 3]), sw_track(pre + "foot_" + side, "x", keys[o + 4]), sw_track(pre + "foot_" + side, "z", keys[o + 5])
+    ])
+  }
+  return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
+}
+
+// Keeping the feet out of the floor. Blending from one held pose to the next (a duck into a
+// side-step, a lunge while the hips travel) can push a foot a few centimetres under the floor
+// for a drawing or two. sw_keep_up reads the feet 24 times a second from t0 to t1 and, wherever
+// the lower one is under the floor, lifts the hips just enough that it rests on it; elsewhere
+// the hips are left as they were. Run it last, after sw_feet_of.
+fn sw_keep_up(scene: SwScene, who: Text, t0: Number, t1: Number) -> SwScene {
+  let pre = sw_pre(who)
+  let n = ((t1 - t0) * 24).round().max(1)
+  var adds: SwKey[] = []
+  for i in 0 until n + 1 {
+    let t = t0 + (t1 - t0) * i / n
+    let low = sw_foot_height_of(scene, who, "l", t).min(sw_foot_height_of(scene, who, "r", t))
+    if low < 0 { adds = adds.append({t: t, v: sw_at(scene, pre + "root", "py", t, 0.95) - low + 0.004}) }
+  }
+  if adds.is_empty() { return scene }
+  let a = adds[0].t - 0.0001
+  let b = adds[adds.length() - 1].t + 0.0001
+  let tracks = for tr in scene.tracks {
+    if tr.part == pre + "root" and tr.axis == "py" { {part: tr.part, axis: tr.axis, keys: sw_lifted(tr.keys, adds, a, b)} } else { tr }
+  }
+  return {..scene, tracks: tracks}
+}
+// A track's keys with the lifted ones laid in: a key of its own within a drawing of a lifted one
+// gives way to it.
+fn sw_lifted(keys: SwKey[], adds: SwKey[], a: Number, b: Number) -> SwKey[] {
+  var out: SwKey[] = []
+  for k in keys {
+    let near = for d in adds where (d.t - k.t).abs() < 0.03 { 1 }
+    if k.t < a or k.t > b or near.is_empty() { out = out.append(k) }
+  }
+  return out.concat(adds).sort_by("t")
 }
 
 // ---------------------------------------------------------------- faces
@@ -327,4 +523,12 @@ test "fierce and proud are named faces" {
   expect sw_expressions().contains("proud")
   expect sw_expression("fierce") != [0, 0, 0, 0]
   expect sw_expression("proud") != [0, 0, 0, 0]
+}
+
+test "hips that glide make the feet slide; feet by rule step instead" {
+  glide = sw_scene("glide", 2, sw_figure(), [sw_track("root", "pz", [sw_key(0, 0), sw_key(0.5, 0), sw_key(1.5, 1), sw_key(2, 1)])], [sw_camera(0, [3, 1, 0], [0, 1, 0.5], 40)], [], [])
+  expect sw_slide_problems(glide).length() > 0
+  walked = sw_feet_of(glide, "", 0, 2, 0.25)
+  expect sw_slide_problems(walked) == []
+  expect sw_ankle_of(walked, "", "l", 2)[2] > 0.9 and sw_ankle_of(walked, "", "r", 2)[2] > 0.9
 }

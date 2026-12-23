@@ -4,6 +4,7 @@ Uses the real Python Kosika engine and the editor's export dependencies.
 """
 import json
 import os
+import re
 import threading
 import unittest
 import urllib.error
@@ -15,6 +16,98 @@ from serve import Handler
 
 
 class EditorTest(unittest.TestCase):
+    def test_gallery_at_root_and_legacy_assets_gone(self):
+        retired = ('/index.html', '/app.css', '/app.js', '/portrait-face.js',
+                   '/anime-colour.js', '/bell-player.js', '/figure-study.js',
+                   '/ira-archive.js', '/ira-feet.js', '/ira-hand.js', '/ira-motion.js',
+                   '/parallax.js', '/portrait.js', '/print-press.js', '/prison-greeting.js',
+                   '/psycho-cel.js', '/scene.js')
+        for engine in [None] + ([os.environ['KOSIKA_TEST_ENGINE']] if 'KOSIKA_TEST_ENGINE' in os.environ else []):
+            with self.subTest(engine=engine), ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+                server.engine = engine
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f'http://127.0.0.1:{server.server_port}'
+
+                def get(path):
+                    with urllib.request.urlopen(base + path, timeout=8) as result:
+                        return result.read()
+
+                try:
+                    root = get('/')
+                    self.assertEqual(root, get('/gallery'))
+                    self.assertIn(b'id="gallery"', root)
+                    self.assertIn(b'id="project"', root)
+                    self.assertIn(b'id="stage"', root)
+                    self.assertNotIn(b'Existing labs', root)
+                    assets = re.findall(rb'(?:<script src|<link rel="stylesheet" href)="(/[^"]+)"', root)
+                    self.assertIn(b'/windward-render.js', assets)
+                    for asset in assets:
+                        self.assertTrue(get(asset.decode()))
+                    for path in retired:
+                        with self.assertRaises(urllib.error.HTTPError) as error:
+                            get(path)
+                        self.assertEqual(error.exception.code, 404)
+                    self.assertIn(b'Knowledge workbench', get('/knowledge'))
+                    req = urllib.request.Request(base + '/api/windward-poster', data=b'{"shot":"windward"}',
+                                                 headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(req, timeout=15) as result:
+                        poster = json.load(result)
+                    self.assertEqual(len(poster['frames']), 40)
+                    self.assertEqual(len(poster['frames'][19]['cards']), 5)
+                    ember_req = urllib.request.Request(base + '/api/windward-poster', data=b'{"shot":"ember"}',
+                                                       headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(ember_req, timeout=15) as result:
+                        ember = json.load(result)
+                    self.assertEqual(ember['shot'], 'ember')
+                    self.assertEqual(len(ember['frames']), 40)
+                    self.assertEqual(len(ember['specks']), 420)
+                    self.assertNotEqual(ember['frames'][-1]['cards'], poster['frames'][-1]['cards'])
+                    slip_req = urllib.request.Request(base + '/api/slipstream', data=b'{"shot":"courier"}',
+                                                      headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(slip_req, timeout=15) as result:
+                        slip = json.load(result)
+                    self.assertEqual(slip['shot'], 'courier')
+                    self.assertEqual(len(slip['frames']), 40)
+                    self.assertEqual(len(slip['frames'][19]['cards']), 6)
+                    self.assertEqual(len(slip['towers']), 180)
+                    self.assertEqual(len(slip['ink']), 520)
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        urllib.request.urlopen(urllib.request.Request(base + '/api/slipstream', data=b'{"shot":"unknown"}',
+                            headers={'Content-Type': 'application/json'}), timeout=15)
+                    self.assertEqual(error.exception.code, 400)
+                    tram_req = urllib.request.Request(base + '/api/aftertram', data=b'{"shot":"aftertram"}',
+                                                      headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(tram_req, timeout=15) as result:
+                        tram = json.load(result)
+                    self.assertEqual(tram['shot'], 'aftertram')
+                    self.assertEqual(len(tram['frames'][19]['cards']), 6)
+                    self.assertEqual(len(tram['towers']), 84)
+                    self.assertEqual(len(tram['ink']), 360)
+                    self.assertEqual(len(tram['rain']), 294)
+                    self.assertGreater(tram['frames'][39]['cards'][-1]['x'], 0)
+                    self.assertLess(slip['frames'][39]['cards'][-1]['x'], 0)
+                    witness_req = urllib.request.Request(base + '/api/witness-portrait', data=b'{"shot":"witness"}',
+                                                          headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(witness_req, timeout=15) as result:
+                        witness = json.load(result)
+                    self.assertEqual(witness['shot'], 'witness')
+                    self.assertEqual(len(witness['frames']), 40)
+                    self.assertEqual(len(witness['frames'][19]['cards']), 5)
+                    self.assertEqual(len(witness['ink']), 360)
+                    light_req = urllib.request.Request(base + '/api/windward-light', data=b'{"shot":"windward"}',
+                                                       headers={'Content-Type': 'application/json'})
+                    with urllib.request.urlopen(light_req, timeout=15) as result:
+                        rig = json.load(result)
+                    self.assertEqual([look['key'] for look in rig['looks']], ['copper', 'moon'])
+                    self.assertEqual(len(rig['rays']), 73)
+                    self.assertGreater(rig['rays'][18]['x'], .999)
+                    self.assertLess(rig['rays'][54]['x'], -.999)
+                    self.assertGreater(rig['penumbra'][-1]['blur'], rig['penumbra'][0]['blur'])
+                finally:
+                    server.shutdown()
+                    thread.join(4)
+
     def test_render_edit_and_export(self):
         with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
             server.engine = None

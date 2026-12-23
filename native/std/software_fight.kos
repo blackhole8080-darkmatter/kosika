@@ -1,0 +1,474 @@
+// Kosika Software: action for the grey figure. A sword swing, being knocked down and getting up,
+// and things thrown with gravity.
+//
+// The swing is key poses timed the way drawn action is: a guard, a wind-up that holds, a strike
+// that arrives in two frames (the viewport draws the blade's smear across them), a follow-through
+// and back to guard. Knocked down, the figure is thrown back off its feet, lands on its back,
+// bounces and lies still; getting up goes through held poses (sitting, squatting, crouched) rather
+// than sliding between them, so the feet never pass through the floor. sw_throw moves a set piece
+// (a ball, say) with gravity, bouncing on the floor and losing speed as it does, and spins it as it
+// rolls. Every pose keeps the feet on or above the floor.
+//
+// Fight moves and poster poses: a parry (the blade held across, above the head, both hands),
+// sw_parry_at to snap into it and back; a low drawn crouch before a lunge; a leaping strike; a
+// kneel with the sword planted; the sword raised to the sky. Each is a key pose for a still or a
+// poster, and a beat in a fight; every grounded one stands on the floor, not above it.
+//
+// Combos and dodges: a backhand return cut and a lunging thrust (the wrist turns the blade in line
+// with the arm), chained with the forward cut into sw_combo, three blows in a breath; and the
+// answers to them: sw_sway_back (lean away and give ground), sw_duck_at (drop under a flat cut)
+// and sw_side_step (step off the line of a thrust). The hips carry the footwork (sw_shift moves
+// them with a dip as the weight changes feet); sw_feet_of in std/software_ik.kos plants and steps
+// the feet under them.
+//
+// Hits that land: a cut that meets a parry stops dead and bounces off (sw_combo_parried), and
+// Kosika can measure where the two blades are (sw_blade, sw_blade_gap) to check they really
+// meet. A thrust that lands folds the body round it and throws it back (sw_struck); with
+// sw_freeze and sw_shake from std/software_anime.kos the shot stops for the hit and jolts.
+// sw_contact_problems reads a whole fight and finds where a blade passes through the other
+// fighter outside a planned hit, and where the two bodies pass through each other. It reads every
+// figure many times over, so run it in a test or a check rather than in the shot itself.
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_ik.kos"
+
+export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise, sw_backhand, sw_thrust, sw_combo, sw_duck, sw_duck_at, sw_lean_back, sw_sway_back, sw_side_lean, sw_side_step, sw_shift, sw_blocked, sw_recoil, sw_combo_parried, sw_doubled, sw_struck, sw_blade, sw_blade_gap, sw_body_line, sw_contact_problems]
+
+fn sw_guard() -> SwJoint[] {
+  return [sw_j("root", "py", 0.9), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -4), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -55), sw_j("arm_r", "z", -12), sw_j("fore_r", "x", -35), sw_j("arm_l", "x", 10), sw_j("arm_l", "z", 18), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -24), sw_j("shin_l", "x", 30), sw_j("thigh_r", "x", 14), sw_j("shin_r", "x", 16)]
+}
+fn sw_windup() -> SwJoint[] {
+  return [sw_j("root", "py", 0.86), sw_j("root", "x", 0), sw_j("chest", "x", 4), sw_j("chest", "y", 40), sw_j("head", "x", -4), sw_j("head", "y", -30),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -45), sw_j("fore_r", "x", -50), sw_j("arm_l", "x", -30), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -28), sw_j("shin_l", "x", 46), sw_j("thigh_r", "x", 18), sw_j("shin_r", "x", 26)]
+}
+fn sw_strike() -> SwJoint[] {
+  return [sw_j("root", "py", 0.82), sw_j("root", "x", 0), sw_j("chest", "x", 22), sw_j("chest", "y", -40), sw_j("head", "x", -10), sw_j("head", "y", 30),
+    sw_j("arm_r", "x", -70), sw_j("arm_r", "z", 15), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", 30), sw_j("arm_l", "z", 50), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -46), sw_j("shin_l", "x", 52), sw_j("thigh_r", "x", 26), sw_j("shin_r", "x", 32)]
+}
+fn sw_follow_through() -> SwJoint[] {
+  return [sw_j("root", "py", 0.82), sw_j("root", "x", 0), sw_j("chest", "x", 26), sw_j("chest", "y", -60), sw_j("head", "x", -10), sw_j("head", "y", 40),
+    sw_j("arm_r", "x", 10), sw_j("arm_r", "z", 25), sw_j("fore_r", "x", -15), sw_j("arm_l", "x", 30), sw_j("arm_l", "z", 50), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -46), sw_j("shin_l", "x", 52), sw_j("thigh_r", "x", 26), sw_j("shin_r", "x", 32)]
+}
+
+// One swing, from t0: guard, wind up and hold, strike (it lands at t0 + 0.42), follow through, and
+// back to guard by t0 + 1. Laid over whatever the figure was doing.
+fn sw_swing(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.1, sw_guard())),
+    sw_pose(t0 + 0.22, t0 + 0.34, sw_windup())),
+    sw_pose(t0 + 0.4, t0 + 0.42, sw_strike())),
+    sw_pose(t0 + 0.5, t0 + 0.72, sw_follow_through())),
+    sw_pose(t0 + 1.0, t0 + 1.02, sw_guard()))
+}
+
+// Parrying: the blade held across above the head in both hands, knees bent to take the blow.
+fn sw_parry() -> SwJoint[] {
+  return [sw_j("root", "py", 0.883), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", -10), sw_j("head", "x", -12), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -25), sw_j("fore_r", "x", -70), sw_j("arm_l", "x", -145), sw_j("arm_l", "z", 25), sw_j("fore_l", "x", -75),
+    sw_j("thigh_l", "x", -30), sw_j("shin_l", "x", 40), sw_j("thigh_r", "x", 15), sw_j("shin_r", "x", 15)]
+}
+// Snapping into a parry at t0 (on twos), holding it while the blow lands, and back to guard.
+fn sw_parry_at(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(tracks, sw_pose(t0, t0 + 0.02, sw_guard())), sw_pose(t0 + 0.08, t0 + 0.42, sw_parry())), sw_pose(t0 + 0.62, t0 + 0.64, sw_guard()))
+}
+// The crouch before a lunge: low, the front knee deep, the blade drawn back low, eyes up.
+fn sw_low_draw() -> SwJoint[] {
+  return [sw_j("root", "py", 0.627), sw_j("root", "x", 0), sw_j("chest", "x", 35), sw_j("chest", "y", 20), sw_j("head", "x", -28), sw_j("head", "y", -15),
+    sw_j("arm_r", "x", 45), sw_j("arm_r", "z", -20), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 10), sw_j("fore_l", "x", -40),
+    sw_j("thigh_l", "x", -70), sw_j("shin_l", "x", 90), sw_j("thigh_r", "x", 40), sw_j("shin_r", "x", 20)]
+}
+// At the top of a leap, the blade brought down over the head, the legs tucked under.
+fn sw_leap_strike() -> SwJoint[] {
+  return [sw_j("root", "py", 1.6), sw_j("root", "x", 10), sw_j("chest", "x", 20), sw_j("chest", "y", 0), sw_j("head", "x", -20), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -168), sw_j("arm_r", "z", -10), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", -165), sw_j("arm_l", "z", 15), sw_j("fore_l", "x", -50),
+    sw_j("thigh_l", "x", -95), sw_j("shin_l", "x", 120), sw_j("thigh_r", "x", -40), sw_j("shin_r", "x", 110)]
+}
+// Kneeling on the back knee, the front foot planted, the sword point down beside the knee.
+fn sw_kneel() -> SwJoint[] {
+  return [sw_j("root", "py", 0.5), sw_j("root", "x", 0), sw_j("chest", "x", 12), sw_j("chest", "y", 0), sw_j("head", "x", 10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -30), sw_j("arm_l", "x", -35), sw_j("arm_l", "z", 10), sw_j("fore_l", "x", -70),
+    sw_j("thigh_l", "x", -90), sw_j("shin_l", "x", 90), sw_j("thigh_r", "x", 0), sw_j("shin_r", "x", 90)]
+}
+// The sword held high overhead in a straight arm, the body arched back, the free hand out, feet
+// apart; the wrist runs the blade on up from the arm, so it points at the sky.
+fn sw_sky_raise() -> SwJoint[] {
+  return [sw_j("root", "py", 0.915), sw_j("root", "x", 0), sw_j("chest", "x", -10), sw_j("chest", "y", -15), sw_j("head", "x", -24), sw_j("head", "y", 10),
+    sw_j("arm_r", "x", -168), sw_j("arm_r", "z", -8), sw_j("fore_r", "x", 0), sw_j("fore_r", "wrist", 80), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -20), sw_j("shin_l", "x", 10), sw_j("thigh_r", "x", 15), sw_j("shin_r", "x", 5)]
+}
+
+fn sw_knocked() -> SwJoint[] {
+  return [sw_j("root", "py", 0.95), sw_j("root", "x", -15), sw_j("chest", "x", -30), sw_j("chest", "y", 0), sw_j("head", "x", 25), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -70), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 70), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -10), sw_j("shin_l", "x", 20), sw_j("thigh_r", "x", 10), sw_j("shin_r", "x", 10)]
+}
+fn sw_airborne() -> SwJoint[] {
+  return [sw_j("root", "py", 1.0), sw_j("root", "x", -55), sw_j("chest", "x", -10), sw_j("chest", "y", 0), sw_j("head", "x", 10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -70), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", -60), sw_j("arm_l", "z", 70), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -50), sw_j("shin_l", "x", 40), sw_j("thigh_r", "x", -30), sw_j("shin_r", "x", 20)]
+}
+fn sw_on_back(py: Number, x: Number) -> SwJoint[] {
+  return [sw_j("root", "py", py), sw_j("root", "x", x), sw_j("chest", "x", 12), sw_j("chest", "y", 0), sw_j("head", "x", 0), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -20), sw_j("arm_r", "z", -85), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", -20), sw_j("arm_l", "z", 85), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -35), sw_j("shin_l", "x", 25), sw_j("thigh_r", "x", -20), sw_j("shin_r", "x", 15)]
+}
+fn sw_sitting() -> SwJoint[] {
+  return [sw_j("root", "py", 0.14), sw_j("root", "x", 0), sw_j("chest", "x", 30), sw_j("chest", "y", 0), sw_j("head", "x", -10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", 20), sw_j("arm_r", "z", -20), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 20), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -86), sw_j("shin_l", "x", 0), sw_j("thigh_r", "x", -84), sw_j("shin_r", "x", 0)]
+}
+fn sw_squat() -> SwJoint[] {
+  return [sw_j("root", "py", 0.45), sw_j("root", "x", 0), sw_j("chest", "x", 40), sw_j("chest", "y", 0), sw_j("head", "x", -30), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", -30), sw_j("arm_l", "z", 20), sw_j("fore_l", "x", -40),
+    sw_j("thigh_l", "x", -100), sw_j("shin_l", "x", 120), sw_j("thigh_r", "x", -95), sw_j("shin_r", "x", 120)]
+}
+
+// Knocked back from (x, z) by `back` metres (toward -z) at t0: off the feet, onto the back by
+// t0 + 0.5, a bounce, and still from t0 + 0.8. Laid over whatever the figure was doing.
+fn sw_knockdown(tracks: SwTrack[], t0: Number, x: Number, z: Number, back: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.04, sw_knocked())),
+    sw_pose(t0 + 0.25, t0 + 0.27, sw_airborne())),
+    sw_pose(t0 + 0.5, t0 + 0.52, sw_on_back(0.16, -88))),
+    sw_pose(t0 + 0.62, t0 + 0.64, sw_on_back(0.24, -80))),
+    sw_pose(t0 + 0.8, t0 + 0.82, sw_on_back(0.15, -90)))
+  return sw_over(posed, [
+    sw_track("root", "px", [sw_key(t0, x), sw_key(t0 + 0.8, x)]),
+    sw_track("root", "pz", [sw_key(t0, z), sw_key(t0 + 0.25, z - 0.6 * back), sw_key(t0 + 0.5, z - 0.95 * back), sw_key(t0 + 0.8, z - back)])])
+}
+
+// Getting up from the back at t0, through held poses: sitting, squatting, crouched ready, and
+// standing on guard by t0 + 1.6. It snaps from sitting to squatting to the crouch (blending
+// between poses that low would push the feet through the floor for a drawing or two).
+fn sw_get_up(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.446, sw_sitting())),
+    sw_pose(t0 + 0.45, t0 + 0.846, sw_squat())),
+    sw_pose(t0 + 0.85, t0 + 1.2, sw_ready())),
+    sw_pose(t0 + 1.55, t0 + 1.6, sw_guard()))
+}
+
+// Set piece n thrown at t0 from an offset (x, z, lift) with a velocity (metres a second), under
+// gravity: it bounces off the floor, keeping less than half its speed each time, and rolls (a ball
+// of radius r spins as it travels). Keys every twenty-fourth of a second until t1.
+fn sw_throw(n: Number, t0: Number, t1: Number, from: Number[], v: Number[], r: Number) -> SwTrack[] {
+  let id = "set" + n.to_text()
+  var x = from[0]
+  var z = from[1]
+  var y = from[2]
+  var vx = v[0]
+  var vy = v[1]
+  var vz = v[2]
+  var roll = 0
+  var xs: SwKey[] = []
+  var zs: SwKey[] = []
+  var ys: SwKey[] = []
+  var rs: SwKey[] = []
+  let dt = 1 / 24
+  for j in 0 until ((t1 - t0) * 24).floor() + 1 {
+    let t = t0 + j * dt
+    xs = xs.append({t: t, v: x})
+    zs = zs.append({t: t, v: z})
+    ys = ys.append({t: t, v: y})
+    rs = rs.append({t: t, v: roll})
+    roll = roll + (vx * vx + vz * vz).sqrt() * dt / r * 57.29578
+    x = x + vx * dt
+    z = z + vz * dt
+    vy = vy - 9.8 * dt
+    y = y + vy * dt
+    if y < 0 {
+      y = 0
+      vy = if vy < 0 - 1 { 0 - vy * 0.42 } else { 0 }
+      vx = vx * 0.7
+      vz = vz * 0.7
+    }
+  }
+  return [sw_track(id, "x", xs), sw_track(id, "z", zs), sw_track(id, "lift", ys), sw_track(id, "roll", rs)]
+}
+
+// ---------------------------------------------------------------- combos and dodges
+
+// The backhand: the blade swept back the other way across the body, the chest turned over the
+// front knee, the sword arm across in front.
+fn sw_backhand() -> SwJoint[] {
+  return [sw_j("root", "py", 0.84), sw_j("root", "x", 0), sw_j("chest", "x", 18), sw_j("chest", "y", 42), sw_j("head", "x", -10), sw_j("head", "y", -30),
+    sw_j("arm_r", "x", -80), sw_j("arm_r", "z", 38), sw_j("fore_r", "x", -20), sw_j("arm_l", "x", 25), sw_j("arm_l", "z", 45), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -44), sw_j("shin_l", "x", 50), sw_j("thigh_r", "x", 24), sw_j("shin_r", "x", 30)]
+}
+// The thrust: a long lunge, the front knee over the foot, the back leg nearly straight, the sword
+// arm out at chest height (raised past level to make up for the lean) and the wrist turning the
+// blade in line with it; the free arm thrown back.
+fn sw_thrust() -> SwJoint[] {
+  return [sw_j("root", "py", 0.74), sw_j("root", "x", 0), sw_j("chest", "x", 24), sw_j("chest", "y", -20), sw_j("head", "x", -18), sw_j("head", "y", 15),
+    sw_j("arm_r", "x", -110), sw_j("arm_r", "z", 4), sw_j("fore_r", "x", -4), sw_j("fore_r", "wrist", 76), sw_j("arm_l", "x", 45), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -72), sw_j("shin_l", "x", 74), sw_j("thigh_r", "x", 38), sw_j("shin_r", "x", 6)]
+}
+// Three blows in a breath from t0: the forward cut lands at t0 + 0.3, the backhand at t0 + 0.65,
+// the thrust at t0 + 1.05 (held a beat), back on guard by t0 + 1.5. Each blow arrives in two
+// drawings after a short hold, so the smear shows; the wrist turns for the thrust and back.
+fn sw_combo(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.02, sw_guard())),
+    sw_pose(t0 + 0.12, t0 + 0.2, sw_windup())),
+    sw_pose(t0 + 0.28, t0 + 0.3, sw_strike())),
+    sw_pose(t0 + 0.4, t0 + 0.48, sw_follow_through())),
+    sw_pose(t0 + 0.63, t0 + 0.65, sw_backhand())),
+    sw_pose(t0 + 0.8, t0 + 0.88, sw_windup())),
+    sw_pose(t0 + 1.03, t0 + 1.2, sw_thrust()))
+  return sw_over(sw_over(posed, sw_pose(t0 + 1.48, t0 + 1.5, sw_guard())),
+    [sw_track("fore_r", "wrist", [sw_key(t0, 0), sw_key(t0 + 0.88, 0), sw_key(t0 + 1.03, 76), sw_key(t0 + 1.2, 76), sw_key(t0 + 1.5, 0)])])
+}
+
+// Ducking under a flat cut: hips dropped, the chest folded over the knees, the head down, the
+// blade kept up over the back.
+fn sw_duck() -> SwJoint[] {
+  return [sw_j("root", "py", 0.625), sw_j("root", "x", 0), sw_j("chest", "x", 52), sw_j("chest", "y", 0), sw_j("head", "x", -10), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -40), sw_j("arm_r", "z", -20), sw_j("fore_r", "x", -70), sw_j("arm_l", "x", -20), sw_j("arm_l", "z", 25), sw_j("fore_l", "x", -50),
+    sw_j("thigh_l", "x", -82), sw_j("shin_l", "x", 104), sw_j("thigh_r", "x", -38), sw_j("shin_r", "x", 100)]
+}
+// Dropping under a blow that lands at t: down two drawings before it, held while it passes, and
+// back on guard 0.35 s after.
+fn sw_duck_at(tracks: SwTrack[], t: Number) -> SwTrack[] {
+  return sw_over(sw_over(sw_over(tracks, sw_pose(t - 0.2, t - 0.18, sw_guard())), sw_pose(t - 0.1, t + 0.1, sw_duck())), sw_pose(t + 0.33, t + 0.35, sw_guard()))
+}
+
+// Leaning away from a blow: the chest bent back, the head up and away, the back knee taking the
+// weight, the arms out for balance.
+fn sw_lean_back() -> SwJoint[] {
+  return [sw_j("root", "py", 0.945), sw_j("root", "x", 0), sw_j("chest", "x", -28), sw_j("chest", "y", 10), sw_j("head", "x", -6), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -50), sw_j("arm_r", "z", -40), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", -10), sw_j("arm_l", "z", 55), sw_j("fore_l", "x", -20),
+    sw_j("thigh_l", "x", -14), sw_j("shin_l", "x", 18), sw_j("thigh_r", "x", 22), sw_j("shin_r", "x", 30)]
+}
+// Swaying back from a blow that lands at t, giving ground: the hips go `back` metres along z
+// (negative for a figure facing +z) from z, the body leans away as the blade passes, and comes
+// back to guard 0.35 s after.
+fn sw_sway_back(tracks: SwTrack[], t: Number, z: Number, back: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(tracks, sw_pose(t - 0.22, t - 0.2, sw_guard())), sw_pose(t - 0.08, t + 0.08, sw_lean_back())), sw_pose(t + 0.33, t + 0.35, sw_guard()))
+  return sw_over(posed, [sw_track("root", "pz", [sw_key(t - 0.22, z), sw_key(t - 0.02, z + back * 0.8), sw_key(t + 0.12, z + back), sw_key(t + 0.35, z + back)])])
+}
+
+// Leaning off a thrust: the chest bent to one side (`side` 1 or -1), the hips over the far foot.
+fn sw_side_lean(side: Number) -> SwJoint[] {
+  return [sw_j("root", "py", 0.91), sw_j("root", "x", 0), sw_j("chest", "x", 12), sw_j("chest", "z", 22 * side), sw_j("head", "x", -8), sw_j("head", "z", -10 * side),
+    sw_j("arm_r", "x", -55), sw_j("arm_r", "z", -18), sw_j("fore_r", "x", -40), sw_j("arm_l", "x", 0), sw_j("arm_l", "z", 35), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -26), sw_j("shin_l", "x", 34), sw_j("thigh_r", "x", 16), sw_j("shin_r", "x", 22)]
+}
+// Stepping off the line of a thrust that lands at t: the hips go from x0 to x1 (left-right) just
+// before it, leaning that way while it passes, then upright on guard.
+fn sw_side_step(tracks: SwTrack[], t: Number, x0: Number, x1: Number) -> SwTrack[] {
+  let side = if x1 > x0 { 1 } else { -1 }
+  let posed = sw_over(sw_over(sw_over(tracks, sw_pose(t - 0.24, t - 0.22, sw_guard())), sw_pose(t - 0.06, t + 0.14, sw_side_lean(side))), sw_pose(t + 0.4, t + 0.42, sw_guard()))
+  return sw_over(sw_over(posed, [sw_track("root", "px", [sw_key(t - 0.24, x0), sw_key(t - 0.04, x1 - (x1 - x0) * 0.1), sw_key(t + 0.1, x1)])]),
+    [sw_track("chest", "z", [sw_key(t - 0.24, 0), sw_key(t - 0.06, 22 * side), sw_key(t + 0.14, 22 * side), sw_key(t + 0.42, 0)])])
+}
+
+// The hips carried from one place to another along `axis` ("px" or "pz") between t0 and t1,
+// easing in and out, the height dipping 4 cm halfway as the weight passes from foot to foot
+// (from `py`, the stance's hip height). The feet follow with sw_feet_of.
+fn sw_shift(t0: Number, t1: Number, axis: Text, from: Number, to: Number, py: Number) -> SwTrack[] {
+  let m = (t0 + t1) / 2
+  return [sw_track("root", axis, [sw_key(t0, from), sw_key(t0 + (t1 - t0) * 0.25, from + (to - from) * 0.15), sw_key(m, from + (to - from) * 0.5), sw_key(t1 - (t1 - t0) * 0.25, from + (to - from) * 0.85), sw_key(t1, to)]),
+    sw_track("root", "py", [sw_key(t0, py), sw_key(m, py - 0.04), sw_key(t1, py)])]
+}
+
+// ---------------------------------------------------------------- hits that land
+
+// A cut stopped dead against a parry, high in front: the arm out at the shoulder, the wrist
+// turning the blade level so it lies across the parrying blade.
+fn sw_blocked() -> SwJoint[] {
+  return [sw_j("root", "py", 0.88), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -14), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -112), sw_j("arm_r", "z", -14), sw_j("fore_r", "x", -22), sw_j("fore_r", "wrist", 100), sw_j("arm_l", "x", 20), sw_j("arm_l", "z", 45), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -30), sw_j("shin_l", "x", 38), sw_j("thigh_r", "x", 18), sw_j("shin_r", "x", 24)]
+}
+// The bounce off a parry: the arm thrown back up, the chest pushed upright.
+fn sw_recoil() -> SwJoint[] {
+  return [sw_j("root", "py", 0.86), sw_j("root", "x", 0), sw_j("chest", "x", 2), sw_j("chest", "y", 10), sw_j("head", "x", -6), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -150), sw_j("arm_r", "z", -25), sw_j("fore_r", "x", -45), sw_j("arm_l", "x", 10), sw_j("arm_l", "z", 40), sw_j("fore_l", "x", -30),
+    sw_j("thigh_l", "x", -34), sw_j("shin_l", "x", 44), sw_j("thigh_r", "x", 20), sw_j("shin_r", "x", 28)]
+}
+// sw_combo with the first cut parried: the blade stops dead at t0 + 0.28 (held three drawings
+// while the blades bind), bounces back up, and the backhand and thrust follow on the same beats.
+fn sw_combo_parried(tracks: SwTrack[], t0: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.02, sw_guard())),
+    sw_pose(t0 + 0.12, t0 + 0.2, sw_windup())),
+    sw_pose(t0 + 0.28, t0 + 0.4, sw_blocked())),
+    sw_pose(t0 + 0.46, t0 + 0.5, sw_recoil())),
+    sw_pose(t0 + 0.63, t0 + 0.65, sw_backhand())),
+    sw_pose(t0 + 0.8, t0 + 0.88, sw_windup())),
+    sw_pose(t0 + 1.03, t0 + 1.2, sw_thrust()))
+  return sw_over(sw_over(posed, sw_pose(t0 + 1.48, t0 + 1.5, sw_guard())),
+    [sw_track("fore_r", "wrist", [sw_key(t0, 0), sw_key(t0 + 0.2, 0), sw_key(t0 + 0.28, 100), sw_key(t0 + 0.4, 100), sw_key(t0 + 0.48, 0), sw_key(t0 + 0.88, 0), sw_key(t0 + 1.03, 76), sw_key(t0 + 1.2, 76), sw_key(t0 + 1.5, 0)])])
+}
+
+// Run through: the body folds round the blade, the chest over, the head down, the arms gone slack
+// forward, the knees giving.
+fn sw_doubled() -> SwJoint[] {
+  return [sw_j("root", "py", 0.912), sw_j("root", "x", 8), sw_j("chest", "x", 38), sw_j("chest", "y", 0), sw_j("head", "x", 22), sw_j("head", "y", 0),
+    sw_j("arm_r", "x", -25), sw_j("arm_r", "z", -15), sw_j("fore_r", "x", -10), sw_j("arm_l", "x", -40), sw_j("arm_l", "z", 15), sw_j("fore_l", "x", -50),
+    sw_j("thigh_l", "x", -26), sw_j("shin_l", "x", 36), sw_j("thigh_r", "x", 10), sw_j("shin_r", "x", 30)]
+}
+// Struck by a blow that lands at t: the body snaps round it in two drawings and is thrown back
+// `back` metres along z from z (positive for a figure facing -z), most of the way in the first
+// 0.15 s, staggering the rest; it stays doubled over until t + 0.5. A shudder rides on top.
+fn sw_struck(tracks: SwTrack[], t: Number, z: Number, back: Number) -> SwTrack[] {
+  let posed = sw_over(sw_hit(tracks, t, 1.0), sw_pose(t + 0.04, t + 0.5, sw_doubled()))
+  return sw_over(posed, [sw_track("root", "pz", [sw_key(t, z), sw_key(t + 0.15, z + back * 0.65), sw_key(t + 0.32, z + back * 0.9), sw_key(t + 0.5, z + back)])])
+}
+
+// Where a figure's blade is at t: its two ends (from the guard to the tip), for a sword `size`
+// metres long held in the right hand, the wrist pitching it as the viewport draws it.
+fn sw_blade(scene: SwScene, who: Text, size: Number, t: Number) -> Number[][] {
+  let pre = if who == "" { "" } else { who + "." }
+  let a = 11.53 + sw_at(scene, pre + "fore_r", "wrist", t, 0)
+  let h = sw_point_of(scene, pre + "fore_r", [0, -0.33, 0], t)
+  let e = sw_point_of(scene, pre + "fore_r", [0, -0.33 - a.sin(), a.cos()], t)
+  let d = [e[0] - h[0], e[1] - h[1], e[2] - h[2]]
+  return [[h[0] + d[0] * 0.1, h[1] + d[1] * 0.1, h[2] + d[2] * 0.1], [h[0] + d[0] * size, h[1] + d[1] * size, h[2] + d[2] * size]]
+}
+// How close two figures' blades come at t (metres): the least distance between them, read at
+// eleven points along each. Under about 0.1 the blades meet.
+fn sw_blade_gap(scene: SwScene, a: Text, size_a: Number, b: Text, size_b: Number, t: Number) -> Number {
+  let p = sw_blade(scene, a, size_a, t)
+  let q = sw_blade(scene, b, size_b, t)
+  var best = 100.0
+  for i in 0 until 11 {
+    let u = i / 10
+    let x = [p[0][0] + (p[1][0] - p[0][0]) * u, p[0][1] + (p[1][1] - p[0][1]) * u, p[0][2] + (p[1][2] - p[0][2]) * u]
+    for j in 0 until 11 {
+      let w = j / 10
+      let dx = x[0] - q[0][0] - (q[1][0] - q[0][0]) * w
+      let dy = x[1] - q[0][1] - (q[1][1] - q[0][1]) * w
+      let dz = x[2] - q[0][2] - (q[1][2] - q[0][2]) * w
+      best = best.min((dx * dx + dy * dy + dz * dz).sqrt())
+    }
+  }
+  return best
+}
+
+// A figure's body as a line from the hips to the middle of the head, at t: what a blade must not
+// pass through and another body must not overlap.
+fn sw_body_line(scene: SwScene, who: Text, t: Number) -> Number[][] {
+  let pre = if who == "" { "" } else { who + "." }
+  return [sw_point_of(scene, pre + "root", [0, 0, 0], t), sw_point_of(scene, pre + "head", [0, 0.12, 0], t)]
+}
+// How far a point is from the line between a and b.
+fn sw_off_line(p: Number[], a: Number[], b: Number[]) -> Number {
+  let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  let len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+  let u = if len2 == 0 { 0 } else { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / len2).max(0).min(1) }
+  let x = p[0] - a[0] - d[0] * u
+  let y = p[1] - a[1] - d[1] * u
+  let z = p[2] - a[2] - d[2] * u
+  return (x * x + y * y + z * z).sqrt()
+}
+// How deep a blade goes into a body: the least distance from the body's line of the blade's
+// outer two thirds (the part that cuts).
+fn sw_blade_in(blade: Number[][], body: Number[][]) -> Number {
+  var best = 100.0
+  for i in 0 until 6 {
+    let u = 0.33 + i * 0.134
+    best = best.min(sw_off_line([blade[0][0] + (blade[1][0] - blade[0][0]) * u, blade[0][1] + (blade[1][1] - blade[0][1]) * u, blade[0][2] + (blade[1][2] - blade[0][2]) * u], body[0], body[1]))
+  }
+  return best
+}
+// Where, between t0 and t1, the fight goes wrong: a blade inside the other fighter (closer than
+// 15 cm to the line of the body) outside a planned hit (from 0.1 s before each time in `hits` to
+// 0.6 s after), or the two bodies closer than 28 cm, so they would pass through each other. Read
+// eight times a second; each run of bad drawings is told once, with its times. Only the parts it
+// reads are kept (hips, chest, head, sword arm), so each reading looks through few tracks.
+fn sw_contact_problems(whole: SwScene, a: Text, size_a: Number, b: Text, size_b: Number, hits: Number[], t0: Number, t1: Number) -> Text[] {
+  let pa = if a == "" { "" } else { a + "." }
+  let pb = if b == "" { "" } else { b + "." }
+  let keep = ["root", "chest", "head", "arm_r", "fore_r"]
+  let wanted = (for k in keep { pa + k }).concat(for k in keep { pb + k })
+  let scene = {..whole, parts: for p in whole.parts where wanted.contains(p.name) { p }, tracks: for tr in whole.tracks where wanted.contains(tr.part) { tr }}
+  let name_a = if a == "" { "the first figure" } else { a }
+  let name_b = if b == "" { "the first figure" } else { b }
+  let n = ((t1 - t0) * 8).round().max(1)
+  var out: Text[] = []
+  var runs = ["", "", ""]
+  var starts = [0, 0, 0]
+  var lasts = [0, 0, 0]
+  for i in 0 until n + 1 {
+    let t = t0 + (t1 - t0) * i / n
+    let planned = (for h in hits where t >= h - 0.1 and t <= h + 0.6 { 1 }).length() > 0
+    let body_a = sw_body_line(scene, a, t)
+    let body_b = sw_body_line(scene, b, t)
+    var close = 100.0
+    for j in 0 until 5 {
+      let u = j / 4
+      close = close.min(sw_off_line([body_a[0][0] + (body_a[1][0] - body_a[0][0]) * u, body_a[0][1] + (body_a[1][1] - body_a[0][1]) * u, body_a[0][2] + (body_a[1][2] - body_a[0][2]) * u], body_b[0], body_b[1]))
+    }
+    let bad = [
+      if not planned and sw_blade_in(sw_blade(scene, a, size_a, t), body_b) < 0.15 { name_a + "'s blade passes through " + name_b } else { "" },
+      if not planned and sw_blade_in(sw_blade(scene, b, size_b, t), body_a) < 0.15 { name_b + "'s blade passes through " + name_a } else { "" },
+      if close < 0.28 { name_a + " and " + name_b + " pass through each other" } else { "" }
+    ]
+    for k in 0 until 3 {
+      if bad[k] != "" and runs[k] == "" { starts = starts.set(k, t) }
+      if bad[k] != "" { lasts = lasts.set(k, t) }
+      if bad[k] == "" and runs[k] != "" { out = out.append(f"from {(starts[k] * 100).round() / 100} s to {(lasts[k] * 100).round() / 100} s " + runs[k]) }
+      runs = runs.set(k, bad[k])
+    }
+  }
+  for k in 0 until 3 where runs[k] != "" { out = out.append(f"from {(starts[k] * 100).round() / 100} s to {(lasts[k] * 100).round() / 100} s " + runs[k]) }
+  return out
+}
+
+fn sw_pose_low(p: SwJoint[]) -> Number {
+  return sw_foot_lowest(sw_scene("p", 1, sw_figure(), sw_pose(0, 1, p), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], []), 4)
+}
+
+test "every action pose keeps the feet on or above the floor" {
+  poses = [sw_guard(), sw_windup(), sw_strike(), sw_follow_through(), sw_knocked(), sw_airborne(), sw_on_back(0.16, -88), sw_sitting(), sw_squat()]
+  low = for p in poses where sw_pose_low(p) < 0 - 0.02 { p }
+  expect low.is_empty()
+}
+
+test "the fight and poster poses stand on the floor, not in it or above it, and the leap is in the air" {
+  grounded = [sw_parry(), sw_low_draw(), sw_kneel(), sw_sky_raise()]
+  off = for p in grounded where sw_pose_low(p) < 0 - 0.02 or sw_pose_low(p) > 0.04 { p }
+  expect off.is_empty() and sw_pose_low(sw_leap_strike()) > 0.4
+}
+
+test "the combo and dodge poses stand on the floor, and the thrust holds the blade in line" {
+  grounded = [sw_backhand(), sw_thrust(), sw_duck(), sw_lean_back(), sw_side_lean(1), sw_side_lean(-1)]
+  off = for p in grounded where sw_pose_low(p) < 0 - 0.02 or sw_pose_low(p) > 0.04 { p }
+  c = sw_join(sw_combo([], 1))
+  wrist = for tr in c where tr.part == "fore_r" and tr.axis == "wrist" { tr }
+  expect off.is_empty() and sw_value(wrist[0], 2.1) == 76 and sw_value(wrist[0], 2.5) == 0
+}
+
+test "the blocked cut, the recoil and the doubled-over body stand on the floor" {
+  off = for p in [sw_blocked(), sw_recoil(), sw_doubled()] where sw_pose_low(p) < 0 - 0.02 or sw_pose_low(p) > 0.04 { p }
+  expect off.is_empty()
+}
+
+test "the contact check catches a blade through a body and two bodies in one place, and lets a planned hit through" {
+  me = sw_over(sw_pose(0, 1, sw_thrust()), [sw_track("root", "pz", [sw_key(0, 0 - 0.7)])])
+  them = sw_over(sw_pose(0, 1, sw_guard()), [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 0.4)]), sw_track("root", "px", [sw_key(0, 0 - 0.7)])])
+  apart = sw_over(sw_pose(0, 1, sw_guard()), [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 0.4)]), sw_track("root", "px", [sw_key(0, 1.5)])])
+  inside = sw_over(sw_pose(0, 1, sw_guard()), [sw_track("root", "pz", [sw_key(0, 0 - 0.7)])])
+  figures = sw_figure().concat(sw_figure_as("rival", 1.18))
+  cam = [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)]
+  hit = sw_scene("hit", 1, figures, sw_join(me).concat(sw_as("rival", sw_join(them))), cam, [], [])
+  clear = sw_scene("clear", 1, figures, sw_join(me).concat(sw_as("rival", sw_join(apart))), cam, [], [])
+  crowded = sw_scene("crowded", 1, figures, sw_join(me).concat(sw_as("rival", sw_join(inside))), cam, [], [])
+  through = sw_contact_problems(hit, "", 0.95, "rival", 1.05, [], 0, 1)
+  planned = sw_contact_problems(hit, "", 0.95, "rival", 1.05, [0.1], 0, 0.6)
+  overlap = sw_contact_problems(crowded, "", 0.95, "rival", 1.05, [], 0, 1)
+  expect through == ["from 0 s to 1 s the first figure's blade passes through rival"] and planned == [] and sw_contact_problems(clear, "", 0.95, "rival", 1.05, [], 0, 1) == [] and overlap.length() == 1 and overlap[0].ends_with("pass through each other")
+}
+
+test "a thrown ball falls, bounces lower and comes to rest" {
+  b = sw_throw(1, 0, 3, [0, 0, 1], [1, 3, 0], 0.15)
+  lift = b[2]
+  expect sw_value(lift, 0.3) > 1 and sw_value(lift, 3) == 0 and sw_value(b[0], 3) > 1
+}

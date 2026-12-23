@@ -1,0 +1,1 @@
+{"q":{"legacy":null,"extension":{"$case":"core_movement","request":{"id":"kosika.brain.movement/v1","task":{"joint":"right_knee","start_deg":93,"end_deg":21,"min_deg":0,"max_deg":115,"max_deg_per_frame":13,"intervals":6}}}}}

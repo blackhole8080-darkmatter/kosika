@@ -1,0 +1,39 @@
+// Kosika Software: "The clash" with Kiran as the measured person - the same motion, a real body.
+//
+// The stickman is the armature; the measured person (std/bio3d_skin.kos) is bound to it the way
+// Blender parents a body "With Automatic Weights" (std/software_skin.kos, baked once to
+// software/skin_person.js by examples/software/bind_person.kos). Nothing in the fight changes:
+// the kit prop "kit: measured person" asks the viewport to draw Kiran with that body.
+//
+//   kosika-native run examples/software/clash_measured.kos --json > clash_measured.json
+
+import "std/software.kos"
+import "clash.kos"
+
+record MeasuredShot { scene: SwScene problems: Text[] }
+
+fn measured() -> SwScene {
+  let s = clash()
+  let props = for p in s.props {
+    if p.kind.starts_with("kit:") and p.at[0] == 0 { {..p, kind: "kit: measured person"} } else { p }
+  }
+  return sw_with_look({..s, title: "The clash, measured", props: props}, "comic")
+}
+
+fn shot() -> MeasuredShot {
+  let s = measured()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> MeasuredShot {
+  step make {
+    let out: MeasuredShot = shot()
+    return out
+  }
+}
+
+test "Kiran wears the measured person, and nothing else in the fight changes" {
+  s = measured()
+  kits = for p in s.props where p.kind.starts_with("kit:") { p.kind }
+  expect kits.contains("kit: measured person") and s.tracks.length() == clash().tracks.length() and sw_problems(s) == []
+}

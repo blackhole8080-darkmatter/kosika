@@ -2674,6 +2674,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._send(200, app.page(), "text/html; charset=utf-8")
                 elif method == "GET" and url.path == "/studio":
                     self._send(200, kosi_door.with_way_back(app.page()), "text/html; charset=utf-8")
+                elif method == "GET" and url.path == "/api/kosi/nexus-recap":
+                    from .nexus_activity import recap
+
+                    self._json(200, recap())
                 elif method == "POST" and url.path == "/api/kosi/ask":
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():
@@ -2864,6 +2868,24 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
 
                     try:
                         self._json(200, open_shot((query.get("name") or [""])[0]))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path == "/api/software/beat":
+                    # The editor's Kosi bar: a beat in words, keyed onto the shot by Kosika.
+                    from .software_page import SoftwareError, beat
+
+                    body = self._body(4 * 1024 * 1024)
+                    try:
+                        self._json(200, beat(str(body.get("text", "")), body.get("at", 0), body.get("scene")))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path == "/api/software/critic":
+                    # The editor's Critic: one frame, read by a free vision model. Its notes are an opinion.
+                    from .software_page import SoftwareError, critic
+
+                    body = self._body(4 * 1024 * 1024)
+                    try:
+                        self._json(200, critic(str(body.get("image", ""))))
                     except SoftwareError as exc:
                         raise AppError(str(exc)) from exc
                 elif method == "POST" and url.path == "/api/software/save":

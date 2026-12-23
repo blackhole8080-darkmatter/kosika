@@ -1,0 +1,1 @@
+{"q":{"single":null,"plan":{"intent":"area_to_strip_height","ids":["kosika.brain.maths/v1","kosika.brain.vision/v1"],"boxes":{"a":{"left":20,"top":15,"right":100,"bottom":75},"b":{"left":70,"top":45,"right":130,"bottom":95}},"strip_width":30}}}

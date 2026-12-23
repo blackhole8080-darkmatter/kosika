@@ -1,0 +1,418 @@
+// Original shot: a keeper on the night terrace. Geometry is authored in world
+// space and the workflow projects it, shades the sweep and times the glance.
+import "std/designs_surface.kos"
+import "rain_archive_portrait.kos"
+record ArchiveAsk { study:Text }
+record ArchiveP { x:Number y:Number }
+record ArchiveShape { color:Text points:ArchiveP[] }
+record ArchiveFrame { turn:Number nod:Number tilt:Number hold_ms:Number }
+record ArchiveActor { x:Number y:Number w:Number h:Number yaw:Number pitch:Number key:SurfaceVector rim:SurfaceVector dark:Text light:Text cloth:Text }
+record ArchiveScene { title:Text w:Number h:Number under:ArchiveShape[] over:ArchiveShape[] actor:ArchiveActor frames:ArchiveFrame[] duration_ms:Number }
+record ArchiveLens { x:Number y:Number fx:Number fy:Number eye:Number f:Number base:Number ax:Number az:Number anchor:Number }
+fn arc_lens() -> ArchiveLens { return {x:610,y:272,fx:431,fy:196,eye:2.21,f:520,base:0.24,ax:1.76,az:5.05,anchor:350} }
+fn arc_xy(x:Number,y:Number,z:Number) -> ArchiveP {
+ return {x:431+520*x/z,y:196+520*(2.21-y)/z}
+}
+fn arc_view(x:Number,y:Number,z:Number,travel:Number) -> ArchiveP {
+ let c=arc_lens()
+ let gain=z/(z-travel)
+ return {x:c.x+(c.fx+c.f*x/z-c.x)*gain,y:c.y+(c.fy+c.f*(c.eye-y)/z-c.y)*gain}
+}
+record ArchiveVertex { x:Number y:Number z:Number }
+record ArchiveLayer { color:Text points:ArchiveVertex[] }
+record ArchiveSet { actor:ArchiveActor under:ArchiveLayer[] over:ArchiveLayer[] }
+fn arc_plane(points:Number[][],color:Text) -> ArchiveLayer {
+ return {color:color,points:for p in points {{x:p[0],y:p[1],z:p[2]}}}
+}
+fn arc_screen(points:Number[][],color:Text) -> ArchiveShape {
+ return {color:color,points:for p in points {{x:p[0],y:p[1]}}}
+}
+fn arc_flat(s:ArchiveShape) -> ArchiveLayer {
+ return {color:s.color,points:for p in s.points {{x:p.x,y:p.y,z:0}}}
+}
+fn arc_matte(points:Number[][],color:Text) -> ArchiveLayer {
+ return arc_flat(arc_screen(points,color))
+}
+fn arc_project(s:ArchiveLayer) -> ArchiveShape {
+ return {color:s.color,points:for p in s.points {if p.z==0 {{x:p.x,y:p.y}} else {arc_xy(p.x,p.y,p.z)}}}
+}
+fn arc_rect(x0:Number,x1:Number,y0:Number,y1:Number,z:Number,color:Text) -> ArchiveLayer {
+ return arc_plane([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],color)
+}
+fn arc_ridge(base:Number,amp:Number,f:Number,phase:Number,color:Text) -> ArchiveShape {
+ let edge=for i in 0 until 33 {
+ [i*30,base-amp*((i*f+phase).sin().abs()*0.76+(i*77+phase).sin().abs()*0.24)]}
+ return arc_screen(edge.append([960,324]).append([0,324]),color)
+}
+fn arc_moon(cx:Number,cy:Number,r:Number,color:Text) -> ArchiveShape {
+ return arc_screen(for i in 0 until 36 {
+ [cx+r*(i*10).cos(),cy+r*(i*10).sin()]},color)
+}
+fn arc_reed(x:Number,h:Number,z:Number,i:Number) -> ArchiveLayer {
+ let s=(i*59).sin()
+ return arc_plane([[x-0.04,0,z],[x+0.05,0,z],[x+0.22*s+0.05,h*0.64,z],[x+0.35*s,h,z],[x+0.16*s,h*0.57,z]],"#112733")
+}
+fn arc_at(i:Number) -> ArchiveFrame {
+ // A single glance eased in and out, on a fixed camera. Holdup on the light.
+ let t=i/7
+ let ease=0.5-0.5*(180*t).cos()
+ let turn=if i==0 {0} else {34*ease}
+ let nod=if i==0 {0} else {-5*ease}
+ let tilt=if i==0 {0} else {5*ease}
+ let hold=if i==0 {340} else {if i==7 {740} else {100}}
+ return {turn:turn,nod:nod,tilt:tilt,hold_ms:hold}
+}
+fn archive_set(a:ArchiveAsk) -> ArchiveSet {
+ let z=5.05
+ let spot=arc_xy(1.76,0,z)
+ let key:SurfaceVector={x:0.73,y:0.35,z:0.58}
+ let rim:SurfaceVector={x:-0.73,y:0.29,z:-0.62}
+ let actor:ArchiveActor={x:spot.x-201,y:spot.y-350,w:402,h:391,yaw:14,pitch:-2,key:key,rim:rim,dark:"#131d2b",light:"#e8b987",cloth:"#5d8388"}
+ var under=[arc_matte([[0,0],[960,0],[960,540],[0,540]],"#20374b"),arc_matte([[0,140],[198,113],[374,125],[560,116],[960,126],[960,323],[0,323]],"#324e61"),arc_matte([[0,195],[210,159],[404,152],[702,159],[960,179],[960,325],[0,325]],"#446477"),arc_flat(arc_moon(220,105,43,"#49697b")),arc_flat(arc_moon(220,105,36,"#688494")),arc_flat(arc_moon(220,105,30,"#a8bec0")),arc_flat(arc_moon(220,105,26,"#d7d6c3")),arc_matte([[197,108],[210,112],[227,111],[243,114],[239,116],[213,115],[202,114]],"#bcc8bd"),arc_matte([[147,124],[190,121],[224,123],[266,119],[304,121],[269,124],[214,126],[171,125]],"#7895a3"),arc_flat(arc_ridge(219,81,25,60,"#395568")),arc_flat(arc_ridge(261,71,29,102,"#2a485a")),arc_matte([[0,258],[245,254],[451,258],[960,251],[960,394],[0,394]],"#3e606d")]
+ for i in 0 until 16 {
+  let x=((i*113)%587)-41
+  let y=64+(i*37)%104
+  let w=22+(i*19)%52
+  under=under.append(arc_matte([[x,y],[x+w,y-1],[x+w+32,y+1],[x+12,y+2]],"#345365"))
+ }
+ for i in 0 until 22 {
+  let x=((i*93)%499)-32
+  let y=271+(i*29)%77
+  let w=16+(i*13)%66
+  under=under.append(arc_matte([[x,y],[x+w,y],[x+w+12,y+1],[x-8,y+2]],"#63828b"))
+ }
+ under=under.append(arc_matte([[0,297],[105,299],[171,295],[259,298],[331,294],[394,298],[478,294],[415,303],[272,301],[159,305],[34,302],[0,307]],"#53777c"))
+ under=under.append(arc_plane([[-7,0,5.2],[-2.9,0,11],[18,0,11],[18,0,2.7],[-3.7,0,2.7]],"#283f49"))
+ under=under.append(arc_plane([[-7,0.003,5.2],[-2.9,0.003,11],[-2.6,0.003,11],[-6.6,0.003,5.2]],"#8b9d98"))
+ for i in 0 until 9 {
+  let depth=3.11+i*0.84
+  under=under.append(arc_plane([[-8,0.006,depth],[13,0.006,depth],[13,0.006,depth+0.017],[-8,0.006,depth+0.017]],"#4a6267"))
+ }
+ for i in 0 until 9 {
+  let x=-5+i*1.6
+  under=under.append(arc_plane([[x,0.008,2.8],[x+0.014,0.008,2.8],[x+0.014,0.008,11],[x,0.008,11]],"#314c55"))
+ }
+ // Chipped stone and puddle marks, also laid out on the same floor.
+ for i in 0 until 21 {
+  let x=-3.01+(i*11)%37/13
+  let d=3.02+(i*17)%89/21
+  let w=0.09+(i*7)%17/31
+  under=under.append(arc_plane([[x,0.010,d],[x+w,0.010,d],[x+w+0.20,0.010,d+0.024],[x-0.08,0.010,d+0.035]],"#4f6e71"))
+ }
+ // Door spill: trapezoids on the terrace, not a rectangle in image space.
+ under=under.append(arc_plane([[3.01,0.013,7.2],[6.16,0.013,7.2],[5.48,0.013,3.18],[-0.10,0.013,3.62]],"#585950"))
+ under=under.append(arc_plane([[3.24,0.017,7.2],[5.92,0.017,7.2],[5.05,0.017,3.76],[0.63,0.017,4.15]],"#817059"))
+ under=under.append(arc_plane([[3.38,0.021,7.2],[5.74,0.021,7.2],[4.82,0.021,4.16],[1.35,0.021,4.43]],"#a0835e"))
+ for i in 0 until 14 {
+  let xd=1.1+(i*37)%23/11
+  let zd=4.36+(i*13)%21/13
+  under=under.append(arc_plane([[xd,0.025,zd],[xd+0.13,0.025,zd],[xd+0.29,0.025,zd+0.03],[xd-0.12,0.025,zd+0.03]],"#bc996d"))
+ }
+ // Archive hall and roof, all projected planes. The room inside is lit.
+ under=under.append(arc_rect(1.10,8.8,0,3.61,7.2,"#192734"))
+ under=under.append(arc_rect(3.06,6.16,0.06,3.36,7.19,"#996244"))
+ under=under.append(arc_rect(3.28,5.96,0.07,3.11,7.18,"#c18f60"))
+ under=under.append(arc_rect(3.50,5.75,0.08,2.86,7.17,"#f1c686"))
+ under=under.append(arc_rect(3.67,5.65,0.13,2.63,7.16,"#d9a371"))
+ for i in 0 until 5 {
+  let y=0.58+i*0.37
+  under=under.append(arc_rect(4.61,5.65,y,y+0.055,7.14,"#966649"))
+ }
+ for i in 0 until 5 {
+  let y=0.654+i*0.37
+  for j in 0 until 6 {
+   let x=4.75+j*0.125
+   let height=0.10+(i*5+j*7)%8/80
+   let c=if (i+j)%3==0 {"#85573d"} else {if (i+j)%3==1 {"#b77f53"} else {"#ecc28b"}}
+   under=under.append(arc_rect(x,x+0.09,y,y+height,7.13,c))
+  }
+ }
+ under=under.append(arc_rect(4.63,4.71,0.12,2.54,7.14,"#946142"))
+ under=under.append(arc_rect(5.48,5.53,0.12,2.54,7.14,"#966649"))
+ under=under.append(arc_rect(2.8,3.12,-0.01,3.49,7.1,"#121e2a"))
+ under=under.append(arc_rect(6.01,6.29,-0.01,3.49,7.1,"#1b2b37"))
+ under=under.append(arc_rect(2.98,3.09,-0.01,3.49,7.08,"#6c563e"))
+ under=under.append(arc_rect(3.06,6.24,0.03,0.15,7.07,"#e1b181"))
+ under=under.append(arc_plane([[1.02,3.34,7.0],[8.9,3.34,7.0],[9.35,3.83,7.3],[4.0,4.7,8.8],[2.07,4.42,8.0],[1.68,3.68,7.1],[0.6,3.7,6.95]],"#11212d"))
+ under=under.append(arc_plane([[0.61,3.68,6.95],[1.56,3.58,7.1],[4.01,4.61,8.79],[9.35,3.81,7.3],[9.35,3.88,7.3],[4.01,4.71,8.79],[1.55,3.71,7.1]],"#546675"))
+ for i in 0 until 7 {
+  let x=1.12+i*0.82
+  under=under.append(arc_rect(x,x+0.30,3.28,3.44,7.0,"#263949"))
+ }
+ under=under.append(arc_plane([[1.04,3.46,7],[3.99,4.60,8.77],[9.09,3.78,7.28],[8.99,3.73,7.27],[4.08,4.52,8.74],[1.52,3.47,7.02]],"#2b4150"))
+ under=under.append(arc_plane([[1.26,3.36,6.99],[3.98,4.32,8.72],[8.75,3.57,7.26],[8.75,3.54,7.26],[4.00,4.26,8.72],[1.46,3.36,6.99]],"#243744"))
+ under=under.append(arc_rect(1.7,1.92,0.2,3.28,7.08,"#253c4a"))
+ under=under.append(arc_plane([[1.48,0.03,z],[2.04,0.03,z],[2.27,0.03,z+0.39],[1.92,0.03,z+0.49],[1.31,0.03,z+0.35],[1.22,0.03,z+0.16]],"#4a4440"))
+ under=under.append(arc_plane([[1.45,0.037,z-0.04],[2.05,0.037,z-0.04],[2.11,0.037,z+0.11],[1.38,0.037,z+0.12]],"#35363a"))
+ // Screen-space matte is deliberate foreground dressing, not a shadow map.
+ var over=[arc_plane([[-1.83,0,2.4],[-1.70,0,2.4],[-1.70,3.55,2.4],[-1.83,3.55,2.4]],"#101f2b"),arc_plane([[-1.71,0,2.4],[-1.68,0,2.4],[-1.68,3.55,2.4],[-1.71,3.55,2.4]],"#294754"),arc_matte([[0,0],[960,0],[960,19],[688,29],[277,16],[0,48]],"#10212c"),arc_matte([[0,14],[388,9],[386,23],[98,42],[0,65]],"#213745"),arc_matte([[0,499],[104,481],[193,500],[234,529],[354,540],[0,540]],"#142b35")]
+ for i in 0 until 23 {
+  let x=-2.12+(i*19)%38/60
+  let h=0.16+(i*47)%50/85
+  over=over.append(arc_reed(x,h,2.48+(i%4)*0.08,i))
+ }
+ return {actor:actor,under:under,over:over}
+}
+fn archive_scene(a:ArchiveAsk) -> ArchiveScene {
+ let world=archive_set(a)
+ let under=for shape in world.under {arc_project(shape)}
+ let over=for shape in world.over {arc_project(shape)}
+ let frames=for i in 0 until 8 {arc_at(i)}
+ return {title:"Ira / The Last Light",w:960,h:540,actor:world.actor,under:under,over:over,frames:frames,duration_ms:1680}
+}
+workflow ira_night_archive(a:ArchiveAsk) -> ArchiveScene {output=archive_scene(a)}
+test "terrace projection makes distant spans narrower" {
+ a=arc_xy(1,0,4)
+ b=arc_xy(1,0,8)
+ expect a.x>b.x and a.y>b.y and b.x>431 and b.y>196
+}
+test "archive opening and closed pose are anchored to one terrace point" {
+ s=archive_scene({study:"ira"})
+ foot=arc_xy(1.76,0,5.05)
+ expect (s.actor.x+s.actor.w/2-foot.x).abs()<0.0001 and (s.actor.y+350-foot.y).abs()<0.0001 and s.under.length()>80 and s.over.length()==28
+}
+test "one glance has eight poses and timed holds" {
+ s=archive_scene({study:"ira"})
+ holds=for f in s.frames {f.hold_ms}
+ expect s.frames.length()==8 and holds.sum()==s.duration_ms and s.frames[0].turn==0 and s.frames[7].turn==34 and s.frames[6].turn<s.frames[7].turn
+}
+
+// The cut is opt-in. It reuses in-place acting from the single shot but
+// supplies new framings, holds, and an independently drawn doorway insert.
+record ArchiveShot { name:Text framing:Text under:ArchiveShape[] over:ArchiveShape[] actor:ArchiveActor }
+record ArchiveCutFrame { shot:Number turn:Number nod:Number tilt:Number hold_ms:Number }
+record ArchiveCut { title:Text w:Number h:Number shots:ArchiveShot[] frames:ArchiveCutFrame[] duration_ms:Number }
+fn archive_lens(s:ArchiveShape, left:Number, top:Number, scale:Number) -> ArchiveShape {
+ let pts=for p in s.points {{x:(p.x-left)*scale,y:(p.y-top)*scale}}
+ return {color:s.color,points:pts}
+}
+fn archive_insert() -> ArchiveShape[] {
+ // Close view of the same warm doorway. Door, floor, shelves and archive
+ // bundles are generated at this framing rather than enlarged PNG pixels.
+ let bg=arc_screen([[0,0],[960,0],[960,540],[0,540]],"#171f29")
+ let wall=arc_screen([[47,0],[906,0],[943,475],[57,503]],"#42302c")
+ let casing=arc_screen([[104,0],[857,0],[869,449],[94,469]],"#916247")
+ let lit=arc_screen([[155,0],[815,0],[827,421],[139,447]],"#c28d5e")
+ let inner=arc_screen([[215,27],[769,16],[782,420],[197,427]],"#e5b77c")
+ let back=arc_screen([[264,67],[718,58],[746,362],[232,378]],"#ba855f")
+ let ceiling=arc_screen([[155,0],[815,0],[769,16],[215,27]],"#e8bb7f")
+ let left=arc_screen([[0,0],[131,0],[111,458],[0,540]],"#172734")
+ let brick=arc_screen([[112,0],[136,0],[133,422],[110,457]],"#624d40")
+ let floor=arc_screen([[231,370],[752,356],[960,526],[960,540],[0,540],[0,483]],"#926b50")
+ let rug=arc_screen([[348,377],[654,374],[809,540],[161,540]],"#c18f64")
+ let step=arc_screen([[128,442],[829,424],[863,449],[97,473]],"#edc58c")
+ let step_face=arc_screen([[97,473],[863,449],[862,476],[95,505]],"#8d624e")
+ var layers=[bg,wall,casing,lit,inner,back,ceiling,floor,rug]
+ for i in 0 until 5 {
+  let y=106+i*52
+  let x=476+(i-2)*4
+  layers=layers.append(arc_screen([[x,y],[734,y-4],[738,y+7],[x,y+10]],"#754832"))
+  layers=layers.append(arc_screen([[x,y],[734,y-4],[734,y-2],[x,y+3]],"#efc68d"))
+  for j in 0 until 9 {
+   let xx=x+8+j*25
+   let height=18+(i*3+j*13)%24
+   let c=if (i+j)%4==0 {"#8a573d"} else {if (i+j)%3==0 {"#f4c58b"} else {"#a06d4c"}}
+   layers=layers.append(arc_screen([[xx,y-1],[xx+16,y-1],[xx+16,y-height],[xx+2,y-height-2]],c))
+  }
+ }
+ layers=layers.append(arc_screen([[472,66],[485,66],[497,375],[479,379]],"#744832"))
+ layers=layers.append(arc_screen([[714,63],[726,63],[751,367],[738,368]],"#744832"))
+ layers=layers.append(arc_screen([[656,46],[674,46],[684,322],[667,325]],"#91634f"))
+ layers=layers.append(arc_screen([[301,63],[310,62],[308,383],[296,386]],"#c79b6f"))
+ layers=layers.append(arc_screen([[206,377],[314,375],[301,387],[190,390]],"#f2c485"))
+ layers=layers.append(arc_screen([[217,430],[322,428],[289,447],[169,451]],"#c09471"))
+ // The gaze lands on one open record, picking up the same warm light.
+ layers=layers.append(arc_screen([[292,390],[403,374],[472,394],[355,417]],"#795644"))
+ layers=layers.append(arc_screen([[323,301],[346,303],[338,396],[318,403]],"#694835"))
+ layers=layers.append(arc_screen([[400,301],[421,298],[430,388],[414,394]],"#604438"))
+ layers=layers.append(arc_screen([[291,300],[383,275],[450,295],[352,323]],"#663f2f"))
+ layers=layers.append(arc_screen([[298,294],[382,270],[447,289],[355,315]],"#ac764c"))
+ layers=layers.append(arc_screen([[307,288],[349,268],[382,273],[352,305]],"#f4d298"))
+ layers=layers.append(arc_screen([[382,273],[412,255],[445,268],[399,295],[352,305]],"#fbe5b5"))
+ layers=layers.append(arc_screen([[379,275],[382,273],[354,306],[350,306]],"#bf9862"))
+ for i in 0 until 4 {
+  let d=i*5
+  layers=layers.append(arc_screen([[320+d*0.9,285+d],[345+d*0.9,275+d],[347+d*0.9,276+d],[322+d*0.9,286+d]],"#c39460"))
+  layers=layers.append(arc_screen([[391-d*0.68,277+d],[411-d*0.68,266+d],[416-d*0.68,267+d],[396-d*0.68,278+d]],"#c19868"))
+ }
+ return layers.append(step).append(step_face).append(left).append(brick)
+}
+fn archive_cut_frame(s:ArchiveScene,index:Number,shot:Number,hold:Number) -> ArchiveCutFrame {
+ let pose=s.frames[index]
+ return {shot:shot,turn:pose.turn,nod:pose.nod,tilt:pose.tilt,hold_ms:hold}
+}
+fn archive_sequence(a:ArchiveAsk) -> ArchiveCut {
+ let s=archive_scene(a)
+ let detail=archive_insert()
+ let wide:ArchiveShot={name:"Terrace",framing:"full",under:s.under,over:s.over,actor:s.actor}
+ let reaction_under=for shape in s.under {archive_lens(shape,452,65,2.04)}
+ let reaction:ArchiveShot={name:"Ira looks",framing:"bust",under:reaction_under,over:[],actor:{..s.actor,x:12,y:-16,w:624,h:610,yaw:3,pitch:0}}
+ let reveal:ArchiveShot={name:"Inside the archive",framing:"empty",under:detail,over:[],actor:s.actor}
+ let frames=[archive_cut_frame(s,0,0,520),archive_cut_frame(s,1,0,100),archive_cut_frame(s,2,0,120),archive_cut_frame(s,3,1,120),archive_cut_frame(s,4,1,120),archive_cut_frame(s,5,1,140),archive_cut_frame(s,6,1,160),archive_cut_frame(s,7,1,720),archive_cut_frame(s,7,2,800)]
+ let holds=for b in frames {b.hold_ms}
+ return {title:"Ira / The Last Light · Three-shot cut",w:s.w,h:s.h,shots:[wide,reaction,reveal],frames:frames,duration_ms:holds.sum()}
+}
+workflow ira_archive_sequence(a:ArchiveAsk) -> ArchiveCut {output=archive_sequence(a)}
+test "the archive cut is a wide, a reaction, then Ira's view" {
+ s=archive_sequence({study:"ira"})
+ expect s.shots.length()==3 and s.shots[0].framing=="full" and s.shots[1].framing=="bust" and s.shots[2].framing=="empty" and s.shots[2].under.length()>50 and s.frames[2].shot==0 and s.frames[3].shot==1 and s.frames[8].shot==2
+}
+test "the turn continues across the cut and retains the longer held glance" {
+ s=archive_sequence({study:"ira"})
+ expect s.frames.length()==9 and s.duration_ms==2800 and s.frames[3].turn>s.frames[2].turn and s.frames[7].turn==34 and s.frames[7].hold_ms==720 and s.frames[8].hold_ms==800
+}
+test "the sequence does not replace the original terrace framing" {
+ scene=archive_scene({study:"ira"})
+ cut=archive_sequence({study:"ira"})
+ expect cut.shots[0].actor==scene.actor and cut.shots[0].under==scene.under and cut.shots[0].over==scene.over and cut.shots[1].actor.yaw!=scene.actor.yaw and scene.duration_ms==1680
+}
+
+// Separate motion edition. One lead-foot step from a locked support boot.
+record ArchiveStepLeg { pin:SurfaceVector knee:SurfaceVector pitch:Number }
+record ArchiveStep { travel:Number shift:Number drop:Number support:ArchiveStepLeg lead:ArchiveStepLeg head:Number arms:Number hold_ms:Number }
+record ArchiveStepCut { title:Text w:Number h:Number shots:ArchiveShot[] frames:ArchiveCutFrame[] steps:ArchiveStep[] terrace:ArchiveSet lens:ArchiveLens duration_ms:Number }
+fn archive_ease(x:Number) -> Number { return 0.5-0.5*(180*x.clamp(0,1)).cos() }
+fn archive_step_at(i:Number) -> ArchiveStep {
+ let f=ira_full_body()
+ let u=i/11
+ let swing=((u-0.16)/0.61).clamp(0,1)
+ let ease=archive_ease(swing)
+ let shift=0.80*archive_ease((u-0.25)/0.73)
+ let drop=0.115+0.28*archive_ease(u*1.25)+0.09*(360*(u+0.07)).sin()
+ let ground=f.hip_height-(f.thigh+f.shin)*2.6.cos()
+ let support:SurfaceVector={x:f.stance+0.13,y:ground,z:-0.19}
+ let raised=if swing==0 or swing==1 {0} else {0.73*(180*swing).sin()}
+ let lead:SurfaceVector={x:f.stance+0.13,y:ground+raised,z:-0.12+1.52*ease}
+ let pitch=if swing==0 or swing==1 {0} else {11*(360*swing).sin()}
+ let a=ira_plant(f,support,drop,shift)
+ let b=ira_plant(f,lead,drop,shift)
+ let held=if i==0 {200} else {if i==11 {400} else {120}}
+ return {travel:0.61*archive_ease(u),shift:shift,drop:drop,support:{pin:support,knee:a.knee,pitch:0},lead:{pin:lead,knee:b.knee,pitch:pitch},head:12-8*archive_ease(u),arms:12*(180*swing).sin(),hold_ms:held}
+}
+fn archive_step_sequence(a:ArchiveAsk) -> ArchiveStepCut {
+ let cut=archive_sequence(a)
+ let world=archive_set(a)
+ let step:ArchiveShot={name:"Ira steps toward the light",framing:"step",actor:{..world.actor,yaw:65,pitch:0},under:[],over:[]}
+ let steps=for i in 0 until 12 {archive_step_at(i)}
+ let action=for i in 0 until 12 {{shot:3,turn:steps[i].head,nod:-3,tilt:2,hold_ms:steps[i].hold_ms}}
+ let lead_in=for i in 0 until 8 {cut.frames[i]}
+ let frames=lead_in.concat(action).append(cut.frames[8])
+ let holds=for f in frames {f.hold_ms}
+ return {title:"Ira / The Last Light · Motion cut",w:cut.w,h:cut.h,shots:cut.shots.append(step),frames:frames,steps:steps,terrace:world,lens:arc_lens(),duration_ms:holds.sum()}
+}
+workflow ira_archive_motion(a:ArchiveAsk) -> ArchiveStepCut {output=archive_step_sequence(a)}
+fn archive_leg_error(leg:ArchiveStepLeg,drop:Number,shift:Number) -> Number {
+ let f=ira_full_body()
+ let hip=ira_hip(f,drop,shift)
+ let thigh:SurfaceVector={x:leg.knee.x-hip.x,y:leg.knee.y-hip.y,z:leg.knee.z-hip.z}
+ let shin:SurfaceVector={x:leg.pin.x-leg.knee.x,y:leg.pin.y-leg.knee.y,z:leg.pin.z-leg.knee.z}
+ return (ira_len(thigh)-f.thigh).abs()+(ira_len(shin)-f.shin).abs()
+}
+test "the step pins its support boot and solves both leg lengths" {
+ samples=for i in 0 until 12 {archive_step_at(i)}
+ errors=for s in samples {archive_leg_error(s.lead,s.drop,s.shift)+archive_leg_error(s.support,s.drop,s.shift)+((s.support.pin.z-samples[0].support.pin.z).abs())}
+ expect errors.sum()<0.000001 and samples[6].lead.pin.y>samples[0].lead.pin.y+0.6 and samples[11].lead.pin.y==samples[0].lead.pin.y and samples[11].lead.pin.z>samples[0].lead.pin.z+1.5
+}
+test "a perspective push moves a near object more than a far one" {
+ a=arc_view(1,0,3,0.61)
+ b=arc_view(2.67,0,8,0.61)
+ c=arc_view(1,0,3,0)
+ d=arc_view(2.67,0,8,0)
+ expect (a.y-c.y)>(b.y-d.y)+30 and archive_step_at(0).travel==0 and archive_step_at(11).travel==0.61
+}
+test "the motion cut preserves original opening and reveal around a timed step" {
+ s=archive_step_sequence({study:"ira"})
+ c=archive_sequence({study:"ira"})
+ expect s.frames.length()==21 and s.duration_ms==4600 and s.frames[0]==c.frames[0] and s.frames[7]==c.frames[7] and s.frames[20]==c.frames[8] and s.shots.length()==4 and s.terrace.over.length()==28 and s.steps[0].travel<s.steps[11].travel
+}
+
+// Six tracked footfalls with persistent world contacts. The last draws the
+// trailing boot up beside the other; the braid settles after the body stops.
+record ArchiveBraid { x:Number z:Number tip_x:Number tip_z:Number }
+record ArchiveWalkPose { travel:Number shift:Number drop:Number support:ArchiveStepLeg lead:ArchiveStepLeg head:Number arms:Number hold_ms:Number braid:ArchiveBraid }
+record ArchiveRoute { start_x:Number start_z:Number forward_x:Number forward_z:Number across_x:Number across_z:Number scale_y:Number floor:Number }
+record ArchiveWalkCut { title:Text w:Number h:Number shots:ArchiveShot[] frames:ArchiveCutFrame[] walk:ArchiveWalkPose[] terrace:ArchiveSet lens:ArchiveLens route:ArchiveRoute duration_ms:Number }
+fn archive_path() -> ArchiveRoute {
+ let f=ira_full_body()
+ return {start_x:0.91,start_z:5.94,forward_x:0.56,forward_z:0.20,across_x:-0.107,across_z:0.300,scale_y:0.303,floor:f.hip_height-(f.thigh+f.shin)*2.6.cos()-0.256}
+}
+fn archive_walk_pose(i:Number) -> ArchiveWalkPose {
+ let f=ira_full_body()
+ let route=archive_path()
+ let j=(i/6).floor().min(5)
+ let t=((i-j*6)/6).min(1)
+ let stride=[-0.19,-0.09,1.00,2.12,3.23,4.34,5.42,5.25]
+ let roots=[0,0.46,1.49,2.61,3.72,4.84,5.33]
+ let progress=(t-0.08).clamp(0,0.84)/0.84
+ let ease=archive_ease(progress)
+ let root_t=if j==0 {t*t*(2-t)} else {if j==5 {t*(1+t-t*t)} else {t}}
+ let shift=roots[j]+(roots[j+1]-roots[j])*root_t
+ let rebound=if i>=36 {0} else {1}
+ let amp=if j==5 {0.64} else {1}
+ let lift=if progress==0 or progress==1 {0} else {0.66*amp*(180*progress).sin()}
+ let shoe=route.floor+0.256
+ let pinned:SurfaceVector={x:f.stance+0.10,y:shoe,z:stride[j+1]}
+ let swing:SurfaceVector={x:f.stance+0.10,y:shoe+lift,z:stride[j]+(stride[j+2]-stride[j])*ease}
+ let furthest=((-0.19+shift)-pinned.z).abs().max(((-0.19+shift)-swing.z).abs())
+ let allowed=((f.thigh+f.shin-0.018)*(f.thigh+f.shin-0.018)-0.01-furthest*furthest).sqrt()
+ let settle=if i>=36 {0.06+0.04*(1-(i-36)/3).max(0)} else {0.09+0.06*(360*t).cos()}
+ let drop=settle.max(f.hip_height-shoe-allowed)
+ let pitch=if lift==0 {0} else {14*amp*(360*progress).sin()}
+ let a=ira_plant(f,pinned,drop,shift)
+ let b=ira_plant(f,swing,drop,shift)
+ let anchor:ArchiveStepLeg={pin:pinned,knee:a.knee,pitch:0}
+ let moving:ArchiveStepLeg={pin:swing,knee:b.knee,pitch:pitch}
+ let pair=(i/12)*360
+ let fade=if i>=36 {(1-(i-36)/3).max(0)*0.32} else {archive_ease(i/4)*(1-0.56*archive_ease((i-31)/5))}
+ let braid:ArchiveBraid={x:fade*0.34*(pair-79).sin(),z:fade*(-0.22+0.30*(pair*2-48).sin()),tip_x:fade*0.42*(pair-133).sin(),tip_z:fade*(-0.28+0.39*(pair*2-92).sin())}
+ let held=if i==0 {200} else {if i==39 {500} else {80}}
+ let ahead=if j%2==0 {moving} else {anchor}
+ let back=if j%2==0 {anchor} else {moving}
+ return {travel:0.48*archive_ease(i/36),shift:shift,drop:drop,support:back,lead:ahead,head:-32+14*archive_ease(i/20),arms:14*rebound*amp*(pair-34).sin(),hold_ms:held,braid:braid}
+}
+fn archive_walk_sequence(a:ArchiveAsk) -> ArchiveWalkCut {
+ let cut=archive_sequence(a)
+ let world=archive_set(a)
+ let take:ArchiveShot={name:"Ira crosses to the doorway",framing:"walk",actor:{..world.actor,yaw:112,pitch:-6,key:{x:-0.76,y:0.51,z:-0.39},rim:{x:0.45,y:0.48,z:0.75}},under:[],over:[]}
+ let walk=for i in 0 until 40 {archive_walk_pose(i)}
+ let action=for f in walk {{shot:3,turn:f.head,nod:-2,tilt:1,hold_ms:f.hold_ms}}
+ let lead=for i in 0 until 8 {cut.frames[i]}
+ let frames=lead.concat(action).append(cut.frames[8])
+ let holds=for f in frames {f.hold_ms}
+ return {title:"Ira / The Last Light · Walk cut",w:cut.w,h:cut.h,shots:cut.shots.append(take),frames:frames,walk:walk,terrace:world,lens:arc_lens(),route:archive_path(),duration_ms:holds.sum()}
+}
+workflow ira_archive_walk(a:ArchiveAsk) -> ArchiveWalkCut {output=archive_walk_sequence(a)}
+fn archive_walk_error(s:ArchiveWalkPose) -> Number {
+ return archive_leg_error(s.lead,s.drop,s.shift)+archive_leg_error(s.support,s.drop,s.shift)
+}
+fn archive_walk_contact(p:ArchiveWalkPose,r:ArchiveWalkPose,j:Number) -> Number {
+ let a=if j%2==0 {p.support.pin} else {p.lead.pin}
+ let b=if j%2==0 {r.support.pin} else {r.lead.pin}
+ return (a.z-b.z).abs()+(a.y-b.y).abs()
+}
+test "six footfalls alternate pinned support and keep reachable knees" {
+ k=for i in 0 until 40 {archive_walk_pose(i)}
+ e=for p in k {archive_walk_error(p)}
+ contacts=for i in 0 until 36 {archive_walk_contact(k[i],k[(i/6).floor()*6],(i/6).floor())}
+ expect e.sum()<0.000001 and contacts.sum()==0 and k[3].lead.pin.y>k[0].lead.pin.y+0.5 and k[9].support.pin.y>k[6].support.pin.y+0.5 and k[39].lead.pin.y==k[39].support.pin.y
+}
+test "the world route reaches the threshold and holds both final boots" {
+ a=archive_walk_pose(0)
+ b=archive_walk_pose(36)
+ c=archive_walk_pose(39)
+ route=archive_path()
+ lens=arc_lens()
+ expect a.shift==0 and route.start_z+route.forward_z*c.shift>6.99 and route.start_x+route.forward_x*c.shift>3.88 and b.support.pin==c.support.pin and b.lead.pin==c.lead.pin
+}
+test "braid follow-through reverses and settles independently of foot placement" {
+ a=archive_walk_pose(6)
+ b=archive_walk_pose(12)
+ c=archive_walk_pose(36)
+ d=archive_walk_pose(39)
+ expect a.braid.tip_x>0 and b.braid.tip_x<0 and a.braid.x!=a.braid.tip_x and c.braid.tip_x!=0 and d.braid.tip_x==0 and d.braid.tip_z==0
+}
+test "the walk cut keeps the earlier terrace and reveal around the full walk" {
+ s=archive_walk_sequence({study:"ira"})
+ c=archive_sequence({study:"ira"})
+ expect s.frames.length()==49 and s.duration_ms==6540 and s.frames[0]==c.frames[0] and s.frames[7]==c.frames[7] and s.frames[48]==c.frames[8] and s.terrace.under.length()>120
+}

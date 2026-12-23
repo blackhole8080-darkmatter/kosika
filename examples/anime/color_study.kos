@@ -10,7 +10,7 @@ record StudyArt { svg:Text }
 fn cs_row(a:Text,b:Text,y:Number,n:Number,ok:Bool) -> Text {
   let cells=for i in 0 until n {
     let t=if n>1 {i/(n-1)} else {0}
-    let c=if ok {ok_mix(a,b,t)} else {mix(a,b,t)}
+    let c=if ok {ok_mix(a,b,t)} else {mat_mix(a,b,t)}
     f"<rect x='{210+i*80}' y='{y}' width='76' height='44' fill='{c}'/>"
   }
   return cells.join("")
@@ -45,5 +45,5 @@ fn color_study(a:StudyAsk) -> StudyArt {
 workflow color_study(a:StudyAsk) -> StudyArt {step draw {let out:StudyArt=color_study(a) return out}}
 test "both rows render, and the two mixes differ in the middle" {
   s=color_study({steps:7})
-  expect s.svg.contains("OKLab") and ok_mix("#2040ff","#ffe020",0.5)!=mix("#2040ff","#ffe020",0.5)
+  expect s.svg.contains("OKLab") and ok_mix("#2040ff","#ffe020",0.5)!=mat_mix("#2040ff","#ffe020",0.5)
 }

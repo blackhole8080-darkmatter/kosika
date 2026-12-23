@@ -1,0 +1,134 @@
+// Kosika Software: an edit - several shots cut together to music.
+//
+// A cut takes a stretch of one scene (sw_cut: which scene, from when to when). sw_edit lays the
+// cuts end to end at a tempo and does the editor's sums:
+//   - every cut is a whole number of beats long, so every cut lands on the beat;
+//   - a cut with an impact in it (a hit, a clash, a landing) slides a little within its scene so
+//     the impact lands on a beat too - the picture is cut to the music.
+// sw_score then writes the music from the picture, with std/designs_music: a drum on every beat,
+// a chord each bar, a noise hit on every cut, a low thump and a hit on every impact with a rising
+// tone into it, and a knock wherever dust puffs up (a foot landing). sw_edit_graph turns it into
+// one ffmpeg filter graph, so the music is synthesised locally from the same numbers.
+// sw_edit_problems checks the edit: a cut from a scene that is not there, a cut that runs past
+// its scene's end, a cut under half a second.
+
+import "std/software.kos"
+import "std/designs_music.kos"
+
+export [SwCut, SwEdit, sw_cut, sw_edit, sw_cut_at, sw_score, sw_edit_graph, sw_edit_problems]
+
+// `at` is when the cut starts in the edit; sw_edit fills it in.
+record SwCut { scene: Text from: Number to: Number at: Number }
+record SwEdit { title: Text bpm: Number seconds: Number cuts: SwCut[] notes: MuNote[] }
+
+fn sw_cut(scene: Text, from: Number, to: Number) -> SwCut {
+  return {scene: scene, from: from, to: to, at: 0}
+}
+
+fn sw_scene_named(scenes: SwScene[], name: Text) -> SwScene[] {
+  return for s in scenes where s.title == name { s }
+}
+
+// The impacts (the white flash frames) in a scene between two times.
+fn sw_impacts_in(s: SwScene, from: Number, to: Number) -> Number[] {
+  return for p in s.props where p.kind == "impact" and p.t0 >= from and p.t0 < to { p.t0 }
+}
+
+// Lay the cuts end to end: each rounded to whole beats (at least two), and slid so its first
+// impact lands on a beat (sliding back, never before the scene starts).
+fn sw_edit(title: Text, bpm: Number, cuts: SwCut[], scenes: SwScene[]) -> SwEdit {
+  let beat = 60 / bpm
+  var at = 0.0
+  var out: SwCut[] = []
+  for c in cuts {
+    let beats = ((c.to - c.from) / beat).round().max(2)
+    var from = c.from
+    let found = sw_scene_named(scenes, c.scene)
+    if found.length() > 0 {
+      let hits = sw_impacts_in(found[0], c.from, c.to)
+      if hits.length() > 0 {
+        let into = hits[0] - c.from
+        let off = into - (into / beat).floor() * beat
+        from = if c.from - (beat - off) >= 0 and beat - off < off { c.from - (beat - off) } else { c.from + off }
+      }
+    }
+    out = out.append({scene: c.scene, from: from, to: from + beats * beat, at: at})
+    at = at + beats * beat
+  }
+  return {title: title, bpm: bpm, seconds: at, cuts: out, notes: []}
+}
+
+// Where a moment of a cut's scene falls in the edit.
+fn sw_cut_at(c: SwCut, t: Number) -> Number { return c.at + t - c.from }
+
+fn sw_score(e: SwEdit, scenes: SwScene[]) -> SwEdit {
+  let beat = 60 / e.bpm
+  let n = (e.seconds / beat).round()
+  var notes: MuNote[] = []
+  // a drum on every beat, the first of each bar harder; a chord each bar (A minor, F, C, G)
+  let roots = ["A2", "F2", "C3", "G2"]
+  for i in 0 until n {
+    let g = if i - (i / 4).floor() * 4 == 0 { 0.5 } else { 0.28 }
+    notes = notes.append({kind: "thump", t: i * beat, dur: beat * 0.9, hz: 55, gain: g})
+    if i - (i / 4).floor() * 4 == 0 {
+      let bar = (i / 4).floor()
+      let r = mu_hz(roots[bar - (bar / 4).floor() * 4])
+      notes = notes.append({kind: "pad", t: i * beat, dur: (beat * 4).min(e.seconds - i * beat), hz: r, gain: 0.12})
+      notes = notes.append({kind: "pad", t: i * beat, dur: (beat * 4).min(e.seconds - i * beat), hz: r * 1.5, gain: 0.07})
+    }
+    // a plucked note on the off-beat of every second beat
+    if i - (i / 2).floor() * 2 == 1 {
+      notes = notes.append({kind: "pluck", t: i * beat + beat / 2, dur: beat / 2, hz: mu_hz(roots[(i / 4).floor() - ((i / 4).floor() / 4).floor() * 4]) * 4, gain: 0.08})
+    }
+  }
+  // a hit on every cut
+  for c in e.cuts where c.at > 0 {
+    notes = notes.append({kind: "hit", t: c.at, dur: 0.25, hz: 0, gain: 0.18})
+  }
+  // impacts and landings in each cut
+  for c in e.cuts {
+    let found = sw_scene_named(scenes, c.scene)
+    if found.length() > 0 {
+      for t in sw_impacts_in(found[0], c.from, c.to) {
+        let at = sw_cut_at(c, t)
+        notes = notes.append({kind: "thump", t: at, dur: 0.6, hz: 42, gain: 0.8})
+        notes = notes.append({kind: "hit", t: at, dur: 0.4, hz: 0, gain: 0.35})
+        if at - c.at > 0.6 { notes = notes.append({kind: "rise", t: at - 0.6, dur: 0.6, hz: 300, gain: 0.12}) }
+      }
+      for p in found[0].props where p.kind == "dust" and p.t0 >= c.from and p.t0 < c.to {
+        notes = notes.append({kind: "knock", t: sw_cut_at(c, p.t0), dur: 0.12, hz: 120, gain: 0.3})
+      }
+    }
+  }
+  return {..e, notes: notes}
+}
+
+fn sw_edit_graph(e: SwEdit) -> Text { return mu_graph(e.notes, e.seconds) }
+
+fn sw_edit_problems(e: SwEdit, scenes: SwScene[]) -> Text[] {
+  var out: Text[] = []
+  for c in e.cuts {
+    let found = sw_scene_named(scenes, c.scene)
+    if found.length() == 0 {
+      out = out.append(f"there is no scene called {c.scene}")
+    } else {
+      if c.from < 0 or c.to > found[0].seconds + 0.001 { out = out.append(f"the cut from {c.scene} runs outside the scene") }
+    }
+    if c.to - c.from < 0.5 { out = out.append(f"the cut from {c.scene} is under half a second") }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+test "cuts are whole beats, and an impact lands on the beat" {
+  a = sw_scene("A", 4, sw_figure(), [], [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)], [{kind: "impact", at: [0, 0, 0], size: 1, t0: 1.3, t1: 1.38}], [])
+  b = sw_scene("B", 3, sw_figure(), [], [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)], [], [])
+  e = sw_edit("t", 120, [sw_cut("B", 0, 1.1), sw_cut("A", 0.5, 2.5)], [a, b])
+  expect e.cuts[0].to == 1.0 and e.cuts[1].at == 1.0 and e.seconds == 3.0
+  hit = sw_cut_at(e.cuts[1], 1.3)
+  expect ((hit / 0.5) - (hit / 0.5).round()).abs() < 0.001
+  expect sw_edit_problems(e, [a, b]) == [] and sw_edit_problems(sw_edit("t", 120, [sw_cut("C", 0, 1)], [a]), [a]).length() == 1
+  s = sw_score(e, [a, b])
+  expect s.notes.length() > 6 and sw_edit_graph(s).contains("aevalsrc")
+}

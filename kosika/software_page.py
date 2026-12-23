@@ -93,7 +93,8 @@ def run_shot(path: Path, timeout: float = 120) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as work:
         try:
             done = subprocess.run(  # noqa: S603 - our own engine and a shot file
-                engine + ["run", str(path)] + json_flag,
+                # a crowd of 16 checked frame by frame needs about 40,000 calls; the default is 10,000
+                engine + ["run", str(path), "--max-function-calls", "120000"] + json_flag,
                 cwd=work,
                 capture_output=True,
                 text=True,
@@ -229,7 +230,9 @@ def kosika_source(scene: dict[str, Any], name: str) -> str:
     lines += [
         "fn shot() -> Shot {",
         f"  let s = sw_with_look(sw_scene({_text(title)}, {_num(seconds)}, parts(), tracks(), camera(), props(), beats()), {_text(look)})",
-        "  return {scene: s, problems: sw_problems(s)}",
+        "  // the scene's own checks, then the figure against the set: through a set piece or the floor,",
+        "  // and a set piece hiding it from the camera",
+        "  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s))}",
         "}",
         "",
         "workflow main() -> Shot {",
@@ -268,6 +271,124 @@ def save_shot(name: str, scene: dict[str, Any]) -> dict[str, Any]:
         "problems": made["problems"],
         "source": source,
     }
+
+
+# ------------------------------------------------------------ the Kosi bar
+
+WORDS = Path(__file__).resolve().parent / "std" / "software_words.kos"
+
+
+def beat(text: str, at: Any, scene: Any) -> dict[str, Any]:
+    """A fight beat in words, read by Kosika (std/software_words.kos) and keyed onto the shot
+    from `at`: {plan: {steps, unknown, seconds}, scene, problems}. Plain rules, no model: the
+    parts it can't read come back in plan.unknown."""
+
+    said = " ".join(str(text or "").split())[:600]
+    if not said:
+        raise SoftwareError("Say what happens in the beat, for example: the rival attacks, Kiran ducks.")
+    if not isinstance(scene, dict):
+        raise SoftwareError("Open a shot first.")
+    try:
+        start_at = max(0.0, float(at))
+    except (TypeError, ValueError):
+        start_at = 0.0
+    engine = _engine()
+    json_flag = ["--json"] if "kosika-native" in Path(engine[0]).name else []
+    with tempfile.TemporaryDirectory() as work:
+        given = Path(work) / "ask.json"
+        given.write_text(json.dumps({"ask": {"text": said, "at": start_at, "scene": scene}}), encoding="utf-8")
+        try:
+            done = subprocess.run(  # noqa: S603 - our own engine and our own file
+                engine + ["run", str(WORDS), "--workflow", "beat", "--input", str(given), "--max-function-calls", "400000"] + json_flag,
+                cwd=work,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise SoftwareError("Kosika took too long to key the beat.") from exc
+    printed = done.stdout.split("\nTrace:")[0].strip()
+    start = printed.find("{")
+    if done.returncode or start < 0:
+        raise SoftwareError("Kosika could not read the beat: " + ((done.stdout + done.stderr).strip()[-400:] or "no answer"))
+    try:
+        plan = json.loads(printed[start:]) if json_flag else ast.literal_eval(printed[start:])
+    except (ValueError, SyntaxError) as exc:
+        raise SoftwareError("Kosika's answer was not a keyed beat.") from exc
+    if not isinstance(plan, dict) or "scene" not in plan:
+        raise SoftwareError("Kosika's answer was not a keyed beat.")
+    return plan
+
+
+#: Free vision models the Critic asks, in turn, until one answers: OpenRouter's free ones with
+#: OPENROUTER_API_KEY, then any vision model a local Ollama has. A busy or rate-limited one is skipped.
+CRITIC_MODELS = (
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+)
+CRITIC_ASK = (
+    "You are a fight choreographer and animation director reviewing one grey-pass frame of an anime "
+    "sword fight: grey stand-in figures, no costumes or colour yet. Give at most 4 short, concrete notes "
+    "on staging, pose, balance, line of action and how clearly the action reads, each one line starting "
+    "with '- '. Don't comment on colour, texture, rendering quality or faces."
+)
+
+
+def _critic_post(url: str, body: dict[str, Any], key: str, timeout: float) -> str:
+    import urllib.request
+
+    asked = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "Kosika/1.0", **({"Authorization": "Bearer " + key} if key else {})},
+    )
+    with urllib.request.urlopen(asked, timeout=timeout) as reply:  # noqa: S310 - OpenRouter or the person's own Ollama
+        said = json.loads(reply.read())
+    return str(((said.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+
+
+def _local_vision_models() -> list[str]:
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as reply:  # noqa: S310 - the person's own Ollama
+            names = [m.get("name", "") for m in json.loads(reply.read()).get("models", [])]
+    except (OSError, ValueError):
+        return []
+    return [n for n in names if re.search(r"llava|vision|-vl|qwen2\.5vl|gemma3|gemma4|moondream|minicpm-v", n)]
+
+
+def critic(image: str, ask=None) -> dict[str, Any]:
+    """Notes on one frame from a free vision model: {notes, model}. `image` is the frame as a
+    data URL (JPEG or PNG). The notes are a model's opinion, not Kosika's check."""
+
+    if not isinstance(image, str) or not image.startswith("data:image/") or len(image) > 3_000_000:
+        raise SoftwareError("The Critic needs the frame as a picture.")
+    content = [{"type": "text", "text": CRITIC_ASK}, {"type": "image_url", "image_url": {"url": image}}]
+    tried: list[str] = []
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    chances = [("https://openrouter.ai/api/v1/chat/completions", m, key) for m in (CRITIC_MODELS if key else ())]
+    chances += [("http://127.0.0.1:11434/v1/chat/completions", m, "") for m in _local_vision_models()]
+    for url, model, k in chances:
+        body = {"model": model, "messages": [{"role": "user", "content": content}], "max_tokens": 500}
+        try:
+            said = (ask or _critic_post)(url, body, k, 150)
+        except Exception as exc:  # noqa: BLE001 - a busy model is skipped, the next is asked
+            tried.append(model + " (" + (str(getattr(exc, "code", "")) or type(exc).__name__) + ")")
+            continue
+        notes = [line.strip().lstrip("-*• ").strip() for line in said.splitlines() if line.strip().startswith(("-", "*", "•"))]
+        notes = [n for n in notes if n][:4] or [s for s in [said.strip()[:400]] if s]
+        if notes:
+            return {"notes": notes, "model": model}
+        tried.append(model + " (empty)")
+    if not chances:
+        raise SoftwareError("The Critic needs a free vision model: set OPENROUTER_API_KEY, or run Ollama with a vision model.")
+    raise SoftwareError("No free vision model answered just now (" + ", ".join(tried) + "). Try again in a minute.")
 
 
 def player() -> bytes:

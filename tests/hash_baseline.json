@@ -251,6 +251,18 @@
   "2c533575804031f5a9d21af8cb1924996702b18239d5bab0a8adafec7c969835",
   "4e015c39998483dfd3701ea6672ef298f7c9447a81e4c5e1a5b084d89ca5ca89"
  ],
+ "examples/agent_catalog.kos": [
+  "88e82912cfe4b0d3b92963b1f10fc68da7c6be4a4cf69a5b310528f1b5a8133e",
+  "8ae6c0f99d7e7be49869eb748c094f943d9819571303a8147c394b0519abb5ca"
+ ],
+ "examples/agent_catalog/contract.kos": [
+  "f1a553c75233ae62cee189c65b1e9fedaf60ca031b9320aa3fc82a9ad4640eae",
+  "6e5e54aa5a82349c69ae17cf0fb4c51fbfff234b2ba3707c2c9fba00b8d30774"
+ ],
+ "examples/agent_catalog/cue_window.kos": [
+  "b853c4533ada41e469e387f3112491714edc3cd36199960f5fd22f2840e806c4",
+  "1ce7506d5c41591a01618d85219d09be565376e10432c1b4407b7c6ca75ea22f"
+ ],
  "examples/agent_factory.kos": [
   "40d7ea1cf999006c1b23eb4d1071118e95138795f40c05ad9c7a4caa884ca7df",
   "4d3222ddb41cd361a4d46e63ee63643e2999ee642846e18033a8dda8e4999279"
@@ -312,8 +324,16 @@
   "32275bacc6d357ae2c0aa9d7438ac81f22dc92b08d734b1f13687d5740f67b06"
  ],
  "examples/anime/color_study.kos": [
-  "880ae3158cfd6d5acf43b61f1248908ff3f599e98eb92b101f862fe0bad3ebd8",
-  "ed1e01cf0ab0403ce254ec8cfa816aeab8cd3ec35633c3e4e1810957c3d13b71"
+  "080ab59a41085ffdf7f4a822531c23d546ec744f898ef71423c337030e8a630e",
+  "68c79d794746bf67aaa7b3c4395da1b6281ed7e5bff190f4ce3d3e8bc92c4295"
+ ],
+ "examples/anime/designs_bell_motion.kos": [
+  "1935566b153ed5b1606c1fc514e35aa793ffad9dc6099745f493865f2e915d8c",
+  "1ccf3996348aa1120b03edf8cac8b580ad754e139fe99033decd1319ba67fdd0"
+ ],
+ "examples/anime/designs_show_style.kos": [
+  "00da65b71302e1dcfd2604403aff7dafd8020e4b5598c1025597d2db62e62e57",
+  "9845216c0977380e2b04e9cde49fd5081afbcbe4941c7d03da734c83bdf0af8e"
  ],
  "examples/anime/face_study.kos": [
   "8db5bf4b3188451a7f76d2687528f2dd791ccbf949f82554d1313c38c4be73ab",
@@ -324,12 +344,20 @@
   "b8da19e2009699bd68a448c415a4c25e7dbf96c09a8f642e8757f3c9bdb19e08"
  ],
  "examples/anime/film_hand_off.kos": [
-  "bba38438b474962474ab4aedbf6641d83245483df7c7c7fd68f1742d2702e366",
-  "67942b5fa1700e86cfd78450a4bed20bec4c4a7718de744742fbf2deb0efc6fc"
+  "7c629d41e94acd6bc8a7bc06ed6149ba9003655ed103001f67e19511f14b4e3d",
+  "539d749355b203c2545eafc89bc19a6a7cbc107d45019281030d50e17ded8f04"
  ],
  "examples/anime/first_light.kos": [
-  "21379ae6fcf3ce5442f541485ff8ee017f8918b526d08cde6cbed1f5a65bfe56",
-  "393f3548b300c235c54afa5a57e17ea8647c03f1524c2a9bb91c400a767ecdc6"
+  "d323acaccb935b8e3bd6697eb2e1c42a01242790186169ad382831a93a8c448e",
+  "f9f253809111c968b03977bf9ec019abf9e51c69dd2d7246cc7d3bc44231b67b"
+ ],
+ "examples/anime/foundry_camera.kos": [
+  "4b49b1346cb9539a02c3e7de47dff4fe58787cdc1397ed4f6096753f6042b0a9",
+  "75db65ad080a80e651adbb8abc501f7342d230c0843ddfc20cc3103661b516e0"
+ ],
+ "examples/anime/foundry_objects.kos": [
+  "ce8e9b630b3382f7bc29c16e8372f81e7fca8ec6dda8bec84f7151c381611b74",
+  "e3ac94c79710d9046c8f2b5bff58cb915e0f6c6e69bbbeaa3c2a08b5264a8f83"
  ],
  "examples/anime/lantern_street.kos": [
   "770031d0bf94a7eef3affbbfa81a7a04a221e01f8e67d6510f5f8e3269736738",
@@ -344,8 +372,8 @@
   "4b0d9580c08623beeab1729d0a755ef14de3059ceab78c3a9000f98c3ffc6aaf"
  ],
  "examples/anime/reel_salt_stair.kos": [
-  "a42dab8894fa20eb39bbc34ba67d438d5c9c44cdf26ac13f4e52278442e8b4ef",
-  "a5be3a4f881508ca1234b6b88fef98f685f3d7d558454e3946ff4904cd404f21"
+  "fc89501a4a2cb5d1ef2eb5cf150807f24cc582ae2ead2301a23b242922e2cb08",
+  "09253688c832561de7a89d8f05699c856f548dd9cac242c011f838c65fb2f0a2"
  ],
  "examples/anime/river_city.kos": [
   "cc96b7c7e3101aa308ed1fd965bb94bf81cffb766b5412d9e10f0faa18b19b66",
@@ -372,20 +400,32 @@
   "c48e4387fba18c38c00f0443679b048c3050ae2025a052151a9686005d4c4eb9"
  ],
  "examples/anime/salt_lantern_materials.kos": [
-  "eb4b5365333ed7f57ab1a104fa54abf9ea032e55a3f61baf1379835e8e06a460",
-  "4fa4f159d0a3a6855cf86ef183d652a4deed8c30a9c9b7f36a9dab72e4a07646"
+  "19fc0885fb267dc3e4bd0d2cb7bbcca28751a92342416dc7c725313cae4d8a76",
+  "ecfcab53533b5fb8c82305224e2b0be134840ce83c4bed169f2538c5945fe4f3"
  ],
  "examples/anime/salt_lantern_views.kos": [
   "d8468d76f2c1d663c76201008db1b6d3fc3d1698276b01c0ed71d9392b67e541",
   "239304728817ba25f08c30bc80283d8624bbb67a8e2ff065d8f3480b2918d606"
  ],
  "examples/anime/salt_stair.kos": [
-  "fc0797aa419624e11b7d29d8bed2f5f9be6c9f3712f128f9e993c94df1b4b789",
-  "dca7b2df9481aa32c9975051b3407f5a25d6ad996dbc45d775c004d2d8f085c8"
+  "241cf8e3587a8921b5b72cae37b204223d028c405f80e7d9adf6cb90271c300b",
+  "be9445d26cd04cae46f68689e1b213bf539a9cf53c86ba63aad584419f7a8230"
  ],
  "examples/anime/story_poster.kos": [
   "83eae365e694c3c8f3d09623818a3fdd6c0d4a4aa5cf5781588bca71666914e3",
   "22f868effe4d252b9959378303337da74093c19a2811931acb80bc016675a793"
+ ],
+ "examples/anime/tidemark_foundry.kos": [
+  "9f3c727abd3108b7ce53fe08075ea88405ea80a1d177809b1b74f6ec32c69819",
+  "a259148a46eaa95b2ab671f66c7e457f0d2963d7242f2158a9a11a904601aaf4"
+ ],
+ "examples/anime/valley_of_signals.kos": [
+  "ba8f6a6046f9c9d7c19f64caabf3a468700d7856aec9da20611b20ed168925d4",
+  "45b86c45fc3d003811fc68fb142150271cdcf14b47972682b92fb2acaedd7dd1"
+ ],
+ "examples/anime/valley_sandstone.kos": [
+  "3cfd22430617f5bff23bf075f39418a83cbb6263c980cf893242551dde542887",
+  "fb8a957a92644c425b6f6783577401d831f2e8d7076b8ef3a2f181b7e134ed1a"
  ],
  "examples/approval_mutation.kos": [
   "ad6c598e90d70e20c8f8293801fcddbdc15943f873933f2c29e7b331a5cd5e64",
@@ -402,6 +442,62 @@
  "examples/bio3d/anatomy.kos": [
   "b4bc9dd6eb87b870a4e4527a5774de072b16bd24374df8c13c012a2763824429",
   "8810d7db41d97a8788de41e02c253abcea223852af036976c0a6fbb0498aeb2e"
+ ],
+ "examples/brain_core_door.kos": [
+  "e1180cf9be8e89747ad15bc32e7cb701b0f33a1a280d7dc10f203bb32f0f92a4",
+  "135126a8594e1ec78918f2d31156573bbbba92cf174d2b0f4db962e4e7a1c343"
+ ],
+ "examples/brain_council.kos": [
+  "8b2d318b89e17ca90c5d0eeeae5b688cc397e47e34649d327290ce43c72d44e7",
+  "fe4f148b90e131ae6988733095c0c5335bae95ca59d3f68e9aa30ed78fe5e9f4"
+ ],
+ "examples/brain_v2.kos": [
+  "84ce04ea29707070e03fe85cdcb111403b71caa7b5fd63ef86bb954d92318881",
+  "1ec852825aaa6854bf3caef54af44f0f0713cd82dbdf735a3f79cfa4156fc12e"
+ ],
+ "examples/brain_v2/creativity.kos": [
+  "bd2b5abe8cc82c9757c725a06d415d3a3580fc41445c26110508b71a3b50c66c",
+  "76204c241544937363a348de2f9b68111f61a6835b34997b1abc9d27f9ee8162"
+ ],
+ "examples/brain_v2/language.kos": [
+  "6b4fa2007d9f1bb5cc759bbde5c33cacbedea33d2898107270d05f852e50c0b1",
+  "49f4e531e543cd274edbcaea995bede660b21d74655551dff5bb6d2fb8baa419"
+ ],
+ "examples/brain_v2/learning.kos": [
+  "8b5108647e2e866cd52ca1647bdd431b532692db83d5353422185835df034078",
+  "ab484f7922cfb0aba825ffb2ca3417e0b60f8a7daebc7f3562ee0c3e662de0ed"
+ ],
+ "examples/brain_v2/logic.kos": [
+  "12430915a631fd5ce675e74939dcaeead05a0dac4c25ab21b10a628613104f39",
+  "970cdecc7e1d9c53ad67933202c6f5d4cd9372c2cbd4bbe5ccd5ae905c5ebd5a"
+ ],
+ "examples/brain_v2/maths.kos": [
+  "6b7c431a7eaa8f2414163627ea6d6009ee440c85612a6aefa0fa577d2d21ad37",
+  "d90f6c92aff6e8945c81e850f71acca84cc2f0600fc8962edc6da32b149ff8f6"
+ ],
+ "examples/brain_v2/medic.kos": [
+  "c8e676b0100d13fd05b101972a9a910b00d0880f59e9511fe0169ada2ad0f25c",
+  "a3925f83bc75b94deab56dc76073ecb4a9d011c2f9f6c81fbd7f10a562e249f1"
+ ],
+ "examples/brain_v2/movement.kos": [
+  "0cf9bcb6997044b7e599eeeec05283d9b8aeb1db4985af4a04a58ec5265f066f",
+  "44010136e57028b90762a8d0e54bb4b9859bff38ce70ae1f63f2c48a562996f0"
+ ],
+ "examples/brain_v2/portfolio.kos": [
+  "6ab961934890ccc592aa929c25b9f066b8bdf81ceac49dd48301ea0fd56840e6",
+  "dc17699be540f92418beaf03a13a9255903dc2fdea30f022bdd8e9aad43a54bb"
+ ],
+ "examples/brain_v2/senses.kos": [
+  "323f1924080355a5a5bc65cf4d345bc4cc303dd216cd9ba87984493f666850bf",
+  "6694537d0fc734cc14ddf801f621e1447dfe1b2d518291b1955e8021b0b46b6a"
+ ],
+ "examples/brain_v2/vision.kos": [
+  "882a53abc5148d5658d781e1d0bbf8ccedb66a02768d3aa30e37cd829e8093ca",
+  "1150b9cc134584b05968aff7ba62783dd0b1765c7d392b30671133333890b664"
+ ],
+ "examples/catalog_consumer.kos": [
+  "2fef272adf597d2c723acf66b435ebed86a66ffa2bc985ea72ef76be87be3649",
+  "f45bb81d3cc80ce35fb3576c3b451f32e9f35149afb6a52b28ec0fb2c71d144c"
  ],
  "examples/choices.kos": [
   "2674152d0e3590628072e840419b1e7f78cbb8ec6f3493b6f8cfacd04f62e982",
@@ -500,8 +596,8 @@
   "6d2abf5ca4b3f1ee7201a1f638b197d0d7f07e1a219b87efc9c8daed9d0d2b9c"
  ],
  "examples/front_door/kosi_orb.kos": [
-  "4a3b8daf6d2c2c4216333e4ff3afd3b29bce2759538e3f569295cec57cf212c2",
-  "2c89255372d01b2fe7a3e62c920b5bd1a909f1aba6a11df2a4673e69a8187b91"
+  "c9345ebd1e093f5685db6211ede76c706136f5ebf29737e2cdf7439ded8fb6b5",
+  "f8087aab9e2a06b25f9a3215cc1192ad557f30c5f734cfeb37e00634a695f329"
  ],
  "examples/hello_world.kos": [
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
@@ -511,6 +607,30 @@
   "9bf9bee766ae3240e97aed442cae4ffe27fd52d5244da1839d0eb8e33f8e95f0",
   "69b0471d1f60d3b4d4b1789bce5a7c0387b41c8da15985bbcae0814bf76abc0d"
  ],
+ "examples/ink_quality/editor/aftertram.kos": [
+  "6511aa35cfe0b281734d4e6f1d8718a69ae62f9b26b10a58e1c5c54e65bcfb3a",
+  "57ea59f2fe0b3bfed7c32f466f42cb7f48ba34795342aab8f519c997b4699642"
+ ],
+ "examples/ink_quality/editor/anime_colour_study.kos": [
+  "cb5eb97bcdc8fdb4f82df55572a215e97c95b821ace9ddd817fa876cbb90db35",
+  "c98bd1050bd6391aa49b774a36f6928101f4566b2db6416aa150d2e7cf86a368"
+ ],
+ "examples/ink_quality/editor/anime_courier_finish.kos": [
+  "d3cd9298f424d8e309a2ec2081110d84e798bb7ac64c5ce28590dbec4973a478",
+  "02d539bef1d77b5040089213d9949b1fdd9ffca898995c66749a14949e5e44ec"
+ ],
+ "examples/ink_quality/editor/body_construction.kos": [
+  "755d0f8df85385840eac624981a2d24564b2eac33674cbb72ba18807888ec482",
+  "48ba79c6749b6ee0af615e625e07a328996ca3e23fd75e5fa7924f07fc2a1d36"
+ ],
+ "examples/ink_quality/editor/designs_figure_study.kos": [
+  "fd0179a0ae2292e820c06ecb0b3c45beaf6c183fd10953d9c093f8cfe088054f",
+  "02d8dd3535db000d547b35ebcc14b657efb3facfd7a3b4b88db705dc6e9ed635"
+ ],
+ "examples/ink_quality/editor/designs_print_press.kos": [
+  "aff915c030b6ec6c87a45370cdee8c725effa68e1dd601aae9d55c7fc4759c77",
+  "b81c42f60b6a30d7bf8f9df873b3e63784edde9922004ff63ecb4ab63643d470"
+ ],
  "examples/ink_quality/editor/environment.kos": [
   "f7600fb8a6adea2f5c67d7b051ab7e38d765c1b208ad02255ae6c860777e5474",
   "a2f97dc3bd557d512beb1373b7d8457ba2c1706de6adad0e4183cc9c94cfb277"
@@ -519,17 +639,97 @@
   "645d3a13ab4759f7087a00fc6ab862a97dddd1c12f2835a0da1576387fd99bbe",
   "54165571fb4eaa2406c93bbd9df669c85d76ad56bb8f7e8728d1d86f52c47d0a"
  ],
+ "examples/ink_quality/editor/ira_night_archive.kos": [
+  "97701d48e8b93512807744672db761225033b8ab2ca1577c999068f4eb2ccd26",
+  "6d205c5944db114aa71d9240b1def3804b56258da81712b230b8602d860c0fe4"
+ ],
+ "examples/ink_quality/editor/knowledge_house.kos": [
+  "91892560ae015ebc889d5fd101cac177e981ced118ffe7173d33ababd465bb25",
+  "c4077a483900c045652ecf7f38342bf668271de837dbcf145afb75dc6be63eb3"
+ ],
+ "examples/ink_quality/editor/lantern_landing.kos": [
+  "bd4aeb7bb6d97e317133634d4a4d4d9f0776e68880983d5ba4acf57ef5c8b370",
+  "f32c0689dac259982e6e0fbdc13306552d8ad34d915518011ff012c72bb5f199"
+ ],
  "examples/ink_quality/editor/parallax.kos": [
   "c216da47788cd467c92b21be9f8551d6f59d8c0197fafb5fa42c4865885455ce",
   "ff4613c3a8864a830bde9445376a508a66622d9d4f9505259d68ef52cdb77a1d"
  ],
+ "examples/ink_quality/editor/psycho_cel_faces.kos": [
+  "ac645d428305c1631aa80cd10c1a92c956429f8e35dd92275e53c3587a9c481e",
+  "62911a76f50a74dde54fd77aed62f24ad80b22c11f326f56f786c67aed1f5bda"
+ ],
+ "examples/ink_quality/editor/psycho_prison_anatomy.kos": [
+  "f88e0e5bdf4ffccb8449688f471abccb403da2bea8cfa31622d0724d66ac14b7",
+  "1840a07b7f560a49f9cba3f147f8ff3f2d1daa1c44799f33fafe0a26ef15349d"
+ ],
+ "examples/ink_quality/editor/psycho_prison_cast.kos": [
+  "d1a9476aeb2d580fe7e7170376c8cb8ab45c809c67a7519402306276c90cd162",
+  "31857b4673aa9d9c6e9e31cb6e002bcb1e1b5b3dab26b94ee15862a453edfba9"
+ ],
+ "examples/ink_quality/editor/psycho_prison_cel.kos": [
+  "cbb23a1bf234e10a62ea38ad2db970995466f1e6516ed64bcade84bfe667658a",
+  "abc6c4439027f21cb39521efc1e932a463b59b7545ca086056c15e0a28a8e9ec"
+ ],
+ "examples/ink_quality/editor/psycho_prison_finish.kos": [
+  "974dbc32bcc3b992f3a33f0a2ae0b51fd701cb37ac2752e91f0fa4cebc1531c9",
+  "e69aea75fd19cfdb6f4d2b14f3b7fe1b5f23d9441a2b65d5d8b0858a7f746953"
+ ],
+ "examples/ink_quality/editor/psycho_prison_greeting.kos": [
+  "03fd0fbb2cf99833e6f07ad79fbff2bebb815ec36e3a0527bfea6af7d51121be",
+  "85569366d8be05e55264a831fb43fb5be38677d1ca96f73b770cbbd10d00415b"
+ ],
+ "examples/ink_quality/editor/psycho_prison_paint.kos": [
+  "c469f37ca41a1dadd3a76b3d20f14933fe5beff078d50d14e4ba5d98edaa480d",
+  "c718f611bc9cc44d42a99f7a779aaa53ed61421e5c08f6b5110e3b5b572f81f1"
+ ],
+ "examples/ink_quality/editor/psycho_prison_stage.kos": [
+  "a21b70beb37605cbfb084e7c25f51b2b894c62ec18347b18583b2497fd84c1bf",
+  "275b15873cf6188fb1815931c2008a0f032dc5403af85e7e4c14274cc0aa4b0b"
+ ],
+ "examples/ink_quality/editor/psycho_prison_strand.kos": [
+  "3dabd4eaf58350b161d6be7516327aaa7ebc80b306bee4ff6ada2d48e3c98b31",
+  "f93da5d30b5a28abc33e3c5fb8e020fd7854e4cf69f5f3df73657770318efc23"
+ ],
+ "examples/ink_quality/editor/psycho_voss_head.kos": [
+  "96c0eedd708e17f03d2839f7f756c4781f1ee17000f3cde12a4767cc11c2e779",
+  "464ea50e8f430d89c489ab0317abdc81106cf1c9e4cadcb9302e7e17227619e5"
+ ],
+ "examples/ink_quality/editor/rain_archive_portrait.kos": [
+  "f4f7602462228251fd07820fb4576b687e707670bbcae4745fd38c9f258bdc4c",
+  "834fb6b8f7903d04b21156face8a8f799e657c57f26f6f486e33b8b1202a4cfa"
+ ],
  "examples/ink_quality/editor/scene_assets.kos": [
-  "d88ec8d80bea8d775d27d584e1852c5685a5f67526760e4259c4bff429a08349",
-  "8d2885f0cd7c2f9c22fd57a655b826cb1748e16a2e6011dad6cb6389e58e8920"
+  "4f5e57241c4115ca0c4d1b856096e3500191727e6ef9f27d8644bedb9a4e43af",
+  "ba87feb322cabccff1403c528baefc0c4137f507801e6db66802513465ae4650"
  ],
  "examples/ink_quality/editor/scene_style.kos": [
   "73fc403f908b2d10e1d3f08ab3c8a9fd5d69e957014afc55536dac98920c5afd",
   "ac820a57ea3513be8f3ecab04340c31994332deb019ff89ce24ada4c757ef091"
+ ],
+ "examples/ink_quality/editor/slipstream.kos": [
+  "f5d150bd0968face328bd10799c52beb8505aceaa3c343d8ff404f5ba25b4fc6",
+  "65eb75ef43b1c669cce27411da3e160aa8528a8ea565e424acd046c29658b8e6"
+ ],
+ "examples/ink_quality/editor/upholstery_study.kos": [
+  "33ae81f66f3646e90b7cabcff0cdb59d3f2ca3b7d820f60b1fab59ddc9c7dbb7",
+  "bcc9de47fa88dcbe7a7b62e4307ff66112b7a5387f604df31ab140df359291ca"
+ ],
+ "examples/ink_quality/editor/wayfinder_turn.kos": [
+  "64cf3e3f70deca8d1e9585d69961da663dd2b1a0ba1147c1d0c9f750bb31df92",
+  "b78cacf4dc5e662ca2db5b48e0485de809cc102be981446a600df4131ed38350"
+ ],
+ "examples/ink_quality/editor/windward_light.kos": [
+  "724ebfe1d6d8a33e1228bacb128e603f8d856e989d668b46ed605e53bf315fee",
+  "a88e0fe488d2e677ff0e9a2cd9f548dd3d92c949542d8c42afe5cbfc0b5d9ea3"
+ ],
+ "examples/ink_quality/editor/windward_poster.kos": [
+  "48162c5ebee8a4559ac8fd9332b532255e53639f0a0e6e102e10b9bef5faed1b",
+  "bfc0b0b953ad170c91a811b2394e1a94939d742dd0e567437ab96d289792a0d6"
+ ],
+ "examples/ink_quality/editor/witness_portrait.kos": [
+  "81a2312fda482550c172a5cd648207604c1d5f080df0fff6ae1b94079e4e9c35",
+  "be2939d3aab1c84a901b13b0122a460b862039ec58afae1f74e525a24bc76e89"
  ],
  "examples/ink_quality/epic_study.kos": [
   "ada2b0ba6f402de4443c2b45f594067d3b3fb35963bde0a3277202001b61dc21",
@@ -635,6 +835,14 @@
   "50e682cdd6c21a70f698a026ee382dda6c4ffdcffab63c1ce054950621c0a2c7",
   "aa3a32c026daf48e7d2dc76cf30af5a7f4e1d71c834cce95c4f5bfe02805b9f6"
  ],
+ "examples/nexus.kos": [
+  "1930b94b178ef0f0a843396e2b777e5aff94404525f86864b856d8b6746dc4d5",
+  "9747b1935807285b688611b3f1a65d4f5587167c93a0f4421c16a5b27a260ef9"
+ ],
+ "examples/nexus_hud.kos": [
+  "ecf082c0d7c4161b9aab1af9704a604c131f74c5d2a67c4b3242f706b28860f8",
+  "cca8186979492147a1d7ff4c89add7a6fb9c87396033adf168b0da6fe442cdd7"
+ ],
  "examples/phone/phone_agent.kos": [
   "0f7a8907296c878ee5ec07d8ddc757e6ac4f3b3d1f4fc2edda6e66092be1d377",
   "99455d6c0e8817b78e4428cf005532bbe04b123aec5dc4f1b1fe06b40d44f383"
@@ -659,45 +867,85 @@
   "d31f6d82e5fd68d9d73249290b107d3e2cf4b7e203908a7a542cd5034e2f9837",
   "0131e6aa90a3398814140e11a5a7c54e7aa1f9bffe3fecfeeff42ed679f6cff0"
  ],
+ "examples/software/bind_person.kos": [
+  "7a07bcc84c4bad0a2b24eef0201089da951b2d9b6c2fd16334edf15cb3c3736c",
+  "9661171f2833f2c5e6a1319cb328fa5a9cd71895bd4e617da2cb35096fff92aa"
+ ],
+ "examples/software/clash.kos": [
+  "b29cb44f67062e441b06ec5a96e3f5c1fa58387217066198c9da17ec38f1c0e0",
+  "99e8b314b8d3e13bfa51359a7dffe1070f0885d40ef59a6c3d5cc7773cbb8d46"
+ ],
+ "examples/software/clash_measured.kos": [
+  "38c10527262420740bfa66ba16beb1daf4f5526d4f0e24ec34f6f00870caac26",
+  "104a83451373f3636aa15fbe8b66099abfe4d80562edacb4546c1dafc1d73ea3"
+ ],
+ "examples/software/duel.kos": [
+  "dff6a65e3a0092c8fff1ce268ce6b88d4d8e52e3e350ec39c565f7370e626148",
+  "8ce0cc07095fdcca5db3636e04777b1957b7a0daf19ae885388c1cac00e2f9df"
+ ],
+ "examples/software/exchange.kos": [
+  "879ae58a95f6241e20110c9dbf686dd6276323c987d55fc728e0016c990234eb",
+  "7964967161842c504c0fff8d99ad508402f310c89a6db3e68255f23dc27d6386"
+ ],
  "examples/software/first_short.kos": [
-  "4334f23c2e99b0eb0c99e43a0906962b32b6bdbeba84582eb5c2123928d0d459",
-  "dd44167cff89e330ae0a6edbc37674689fd0a19e8bd7fbaccc83744f8db4c56e"
+  "d3ebaceb812c3f58050b8b5f91591c146f76e9ac64785219978413b9be7d9eae",
+  "8a1aa37d216d3af435ea9b3db1f79b733ca68d6fb4ee15578726a911ec20c1b1"
  ],
  "examples/software/flight.kos": [
-  "880e625b8bca85cb441ca41ed13ff8271a090c9b96e769768f60c533e8745ad7",
-  "ffecf1ad81b1b384afed178571064a16fdd422df2ac758db5adeaf6035d133b9"
+  "b4b0de97b4345d96a7cf92783136a9703ea6004eaba84fa6377fc59ca30a1b55",
+  "0fe1cffe9d58aee924493f1389d723d005133a94c44010ac50f40ac8fd2ab778"
+ ],
+ "examples/software/fort.kos": [
+  "1b321c858638cc06959d20e5f1722cffe80c07b123b67a3538c18be2ca44921e",
+  "a501f947c817f54a07a179cbb00eda6a17904d23949e4e9a4a87cf051d88d400"
  ],
  "examples/software/lantern.kos": [
-  "f5b5fc3eefdb41836d4496c2394451ecbfbb46348a5a0e3a8a2a8454eddb7b80",
-  "33112f7184bb7f7bbacb70aa9f29d9c6604d3f2b7a2c2b91ead796658e9b9e50"
+  "69e10bb3dccaf072f8311554213a0ed69edcf366dfa98e116904c5254002562b",
+  "df3f9159b1776ea2fa301ae3f4a2ae2d913693b8fc33110d63ddbe49534a0a8b"
  ],
  "examples/software/leap.kos": [
-  "b3ea2cb54b1d2a7d1739712b0ec81654a34441347c4767d43ce8f25c787742b7",
-  "f0339a75d2e97ba42666b8707f75665121aa8a80e3b36e08f31955513f8fe184"
+  "3b68c8d852b00579ca7d0f1114e696b758d64e98951ab9f5d690f8187037290c",
+  "f3886b8fef5f01c03958128967a696168f16b54c302e7656ac394cdcd328abd4"
  ],
  "examples/software/rig.kos": [
   "15f5b0c59a8ac0490be891aedcb6e1256247fb18a0ba554ab22a0e7178c0a277",
   "81d3e8c2028303a917b6e6b04b6326d9e551c30dbc807d9ca4ac0c110486cd5a"
  ],
  "examples/software/spark.kos": [
-  "74964f8f707bfb7b8632b7f581ffb9535828df8c5bef6bfb5aa8f4d35d56e081",
-  "30456f44b4d43a745e5c25455f14e204189c108e0bd1d7cb08796721dfb94184"
+  "d285a2ddc6d0acf1cbced7c86d6afc58fc2859d7d2e2d9d23324185bbce4d453",
+  "3264cafb3f9e444cec466c81bc575fbe94728049441aeaa6cb7cb7fa32eceba3"
+ ],
+ "examples/software/standoff.kos": [
+  "fcba447de83643bfcd86863259c8aba2f3b18957357f7c0d3ac1f0e2da79280c",
+  "30186efea743733e79a3734e1e625c97ef7a47e524edd0401009b72027c73b71"
+ ],
+ "examples/software/sword.kos": [
+  "42f0487ba034490686b0de544e4f4af49577a64036adda46f5fc66c0ef63ddb0",
+  "916ffb9cf7a8a722445cadaa54f0cd67d844fd79ba59fe109450e31721aedaf3"
  ],
  "examples/software/temple_steps.kos": [
-  "9b262e0163733ace90eb15981b0f3053526094d1f6f5c97e00fe366f317c66d7",
-  "aabeb0be60fa74b1dff1b2b001cd1fb476d165a9fbadf6d9417650c07ba0a4c5"
+  "a385b58394d01bddeffa9d05eb690b483ebe2408802d91623c60a8417fcfa15d",
+  "419cbff9b8e39870560bb23bcdc69a71ff745536f8cad0cc21b9931efca4aae8"
+ ],
+ "examples/software/trailer.kos": [
+  "2401e6b6fb153185ee64212fa0c3800c01b5119fbf207b097a6a8ebe2d0c4569",
+  "517c07686a3a38cc55ad28dae106d83b11df2a48c5b4a74dc6bd1c720f4eea02"
  ],
  "examples/software/turnaround.kos": [
-  "253967d7e45601c956778bd21650484347939694a0b1c645eb89e6362a0131ae",
-  "ff44a713e6c13b8f94de32a02d9fb9b16c5b61ab8442d60b08c53a8f52062903"
+  "883cc8c676fae4f87d108050a1674112624ba68f58a1c906107e05740eee3340",
+  "927f6a971e36589055a5f33313ad1db09230cb5aba2c058fcfe4297bc1690e07"
+ ],
+ "examples/software/valley.kos": [
+  "ff2ff1b1aaa6f43533b9f7d6f98a071db93f4985bbb6130b21242e6918b07a6d",
+  "bac30d39e3c69b74a72207dee6dc58470679440bf4b1ad9c3ec42a2aacb8fac0"
  ],
  "examples/software/veer.kos": [
-  "a5c9c0bfc530ff70aa108e51b1fa69c0a686b04d1672a0db3a9f518f455ebaed",
-  "1deee3e61e7855a3f7260584b6589da72bc1348e2dd7b107a8f9d234baa813af"
+  "a04a95b8fa85555e9ad0c65669d1d82dcdffc228441fd611bfedf73cac9f49de",
+  "a57f0001bbbe700b6c3f097b13be5e2e5edba07c43ee56c7715f328f56263611"
  ],
  "examples/software/yard.kos": [
-  "11ca29b81623fa9d48b0650f69234ef40b9da45f46db63acd27da0c565033b57",
-  "6f98e675c819a343b4b805d5689f186e2f2925f75b3c61ef5fbb07595c5efeec"
+  "2e8309a4e2c14ec033c88d9816819f0f2e09d8c3fcc529c6100583aaca1bd70a",
+  "032066e6f9e43d7d927c4771991b16c862316d131f0e72da3e6141468f484bbb"
  ],
  "examples/strokes/plates.kos": [
   "cf99ceb051f71bb9f3980fa5774c92b8077ef3099a309fec967442dcaaaefa18",
@@ -710,6 +958,14 @@
  "examples/studios/main.kos": [
   "6c61ab3c565c15b0078cd565a1874650d889dec9e7f831839e6229ad79df5a86",
   "58abacd0fb94a0c0158dd50754a07dcec59ce699a6910712d604f21ce6e8710d"
+ ],
+ "examples/superagent_cues/main.kos": [
+  "8d083163497359351275a5876c820df243ebf52978789aeabf18391318b22a13",
+  "91e82a65763d2011c183f7e40a0fb81703e12e4136665e3dbee441c12097660d"
+ ],
+ "examples/superagent_cues/studio_bridge.kos": [
+  "0e8b1b1f39c3ff70b97edf10d37f02a853c9f36d7ebe53010f3276f28ac05359",
+  "f7e278964c8c8f75fc59c8563f3d1478dee167ce33947c8d2419d94a2890959b"
  ],
  "examples/swarm_review.kos": [
   "a43b03e0bd0d601b098374abbdf0f2fc0e4fef23e42fea81b44850236db93125",
@@ -744,8 +1000,8 @@
   "057e488d6a00835979b453bb6203dcd106f78ff1e38b1f823e8e1ecf047fe8b6"
  ],
  "kosika/std/anime.kos": [
-  "6b5759209535375ec43e9f501b0ce0f41a0e95532d8c97df90f8344feb65705f",
-  "631a0e7815fce32fbfa3f0e1712815f3741f2ae646af5f6bd66ebeaeda8c0aad"
+  "f0d1ca524820cddf5dfe3271812c8ae2a8c73693f668cfc0447201727f9ff673",
+  "757e5eeb09d8e208e9476765a5abdee71f2849e4a2a3b0bfcd28c301efb12b4f"
  ],
  "kosika/std/anime_film.kos": [
   "2f5176d308eed38518f6d8572930657d86106aa6fa75ea833d30810bfcb3f279",
@@ -875,6 +1131,14 @@
   "fdfe0df970788881baa5665d595a8646558b4f6937eb508a62f797f75d30e1bd",
   "da9e213db3740d13ff72409e89d22e25517d517cc37dbd0588a79eb449577186"
  ],
+ "kosika/std/designs_anime_color.kos": [
+  "5dc33120afecb713856747c6dd859867d5c1d19b8ee1b8b253ecc7e9af769cd1",
+  "caeff5e7ceb57c78cd924915703e56a3e96888343d5bd7629bc42be44c71e6c8"
+ ],
+ "kosika/std/designs_anime_fx.kos": [
+  "d73e928cf2cb74b5d1bcb7cfd7fd3cfecc0b2fed7b706de7a3aba5f0e3542830",
+  "388f261205c976ec3ac89c1ec074c09da875b7a1fc939c19d4115a400354825a"
+ ],
  "kosika/std/designs_art.kos": [
   "e78c0a17ed23d651be4f293cbfb7284178c00e4af19b7ec9cba49cd29f2a467e",
   "45ba5367f26baa0790bdbc76b2f149eaf3574e90de8d89e96f87f4dd29cb8391"
@@ -923,9 +1187,21 @@
   "e80e8106ee762309fff093ae238de30149bb1e15c1d8e182baab10010764a0da",
   "091d113c3a965024a011428abff5f58ff742ebf39f19e6278b343eb3a4140e89"
  ],
+ "kosika/std/designs_edge_style.kos": [
+  "4e107525183c29a3722d82de9d9e0ca904f5b485ea54e5328a72767aa934ceca",
+  "b55c01830a31d6bbb553fb02aed07fa075e298d860c65af321866be8a370e586"
+ ],
  "kosika/std/designs_figure.kos": [
   "8696128962a0ae448b20041404c69bc76bb01058f95d8812e895ce9c3d42b255",
   "2dde9f7fac791f779f030e058cd7154d76eb523264d62c8c98f95d6ba04db4c1"
+ ],
+ "kosika/std/designs_figure_pose.kos": [
+  "e769b426511428753392545df85b9ea77d8d53a48fd914c69e35c562c84995b4",
+  "d3fd504ed46025686b0d6dc6144d9b305dc28e800e1b111fa40dc3c1728f19c1"
+ ],
+ "kosika/std/designs_focus_ink.kos": [
+  "44b79d3467bb8b68d28b26780f01328e4834d234eb35bf0e49000480f307b3b9",
+  "38aed5eebfa427b42bd8d2e6da694c1e6855661e108b18eede83ca056f940c30"
  ],
  "kosika/std/designs_forms.kos": [
   "db9e957d5402aeebe4e2f5852ed2693fba77a796030df453c0ee9b66bccbb222",
@@ -947,13 +1223,21 @@
   "9f3b9ebf98ae6bff2a934f112a3732ca4652527ff75c8f57f576e20a1437b61b",
   "45c087ac11baf89aff30f93e275718ac9e5ce7c97467e970a5b6cabd26093822"
  ],
+ "kosika/std/designs_look_style.kos": [
+  "f07bddc98a7baca907508ad03ea0e433adc87f8de9b5709b96c0fe275141018f",
+  "bdbfa7798f30464c6586dfc798408c39f28616b0e397716dcfb25b88686eeb94"
+ ],
  "kosika/std/designs_main.kos": [
   "5da4077096feeb9942fbe6d8cd2d0dd6e13cb5f1751eb6fa9b927fd15cbeecd8",
   "9baa5dbeaa4b3d99ea3b36ce291a14817d581afb8fefe1fd366ce9109d9afa08"
  ],
  "kosika/std/designs_material.kos": [
-  "ab89e1ce0caeaf455b1a268e6f1f164cafc44bc1bd2dad1b56572c713b15aad9",
-  "15bceb04572a11e3371c099d78149461218698fb555170634b3775c551d2962c"
+  "39447cb7dffd484bb66049b548f14c593f4acecd34278a1d97ecd69080e629de",
+  "c2b6131fba9d25667723709785a3a571dd9db9ffb6d299ebb519477e799f360d"
+ ],
+ "kosika/std/designs_material_style.kos": [
+  "9cab7e2b1ee49df01f94e0c949be4ab5893ec7ee90395cb7d15308b2f4558940",
+  "3c40c37688f24fdd2188b79a97866cca04cde09e7dbd24ff77c4546d42f4c005"
  ],
  "kosika/std/designs_motion.kos": [
   "36686eecbee25a5cb6a78498918eda240939ff4828dca0711cd8d3dbd9c80847",
@@ -979,6 +1263,10 @@
   "f678cd5d077bb9185e94fb3d30cba8d610cd04324b397905126e46c254d36d59",
   "5e1e12375e226e0a0bf8336d1e77acd274c223fe8667c2a70eefd98f256a923f"
  ],
+ "kosika/std/designs_painterly.kos": [
+  "d0b7b1d679f9051d746bb9cd6577619f80e2aab6d123595986f29892118d1790",
+  "fc86d325d6c72a1abb2fa899b4baed982bb3694c7a7dc56ffe7d79664adf57cb"
+ ],
  "kosika/std/designs_palette.kos": [
   "873b8845acee1ed11cab48fe5621b9bc55c48bfb38cffa407bd449aa5bee9d02",
   "962b602508dc4c7a309b41690e343be919cd9c566b57dc175b6a75da11780612"
@@ -996,8 +1284,8 @@
   "5147173de4b928e3ecd88016b15cf6238feb4acc082fc8b7b060638a0ccd174c"
  ],
  "kosika/std/designs_planes.kos": [
-  "20515bb3fa4b31031c3fedc8902a0fd858787dda37e9971693895d73317d880c",
-  "31bf8cce337b948532a887cb135b60e66f37a7de209da4fdd2d686083bebeb60"
+  "291efc87364f5920f2b88f5d7188065cb76de62ea0b2fcb412436efbd2b6afbc",
+  "925b2571904db308dbbb2f5e0ae0711f83234ccd942357f29e60ba9b6f9debb4"
  ],
  "kosika/std/designs_plot.kos": [
   "6875beff2168fca495384e41ff5920ca7d7b250f009446c390be34225eeb3ef1",
@@ -1039,6 +1327,10 @@
   "fbb7bf46a81e0c1c22107d42ec519857a960a1c225f0a204bf547901bc3e346d",
   "6f59947080b3630f1fc6a6f801f61714794ec7a37a9548e26a1bc988eea292a8"
  ],
+ "kosika/std/designs_strand.kos": [
+  "0ea4a8e297935b23f2141d07c107b483392b988fcfac75dcd5a89f464b455e0e",
+  "bdf170ae43ecb2ed0916172a104babccefb8e218b72f143976564ad1d38d1db8"
+ ],
  "kosika/std/designs_strokes.kos": [
   "5a1070dd98fc6bb17138d81c2e83898b9a262f1abbfef3bfe2e9715574ac48ea",
   "c80489f7ed6c7662fd3e2fa8e53677a9b80ded013a580cd7708bbb5c70fd69dd"
@@ -1078,6 +1370,10 @@
  "kosika/std/kindness.kos": [
   "844b760139e8aa69bc7167fe2ae6c8a00c8222ad37d9e2b1a106a9884b4fa219",
   "4b0d8b6aceabaf1bac6c63fc6b5d99e7d37b1605883ebc7dfe69353a7e987fde"
+ ],
+ "kosika/std/knowledge_house.kos": [
+  "e33affffa3b9bce527ed82a4c136deeaee6a63c4d33994ae83f5be38ca8b2507",
+  "aaa1ede501fbe7eb3ad6950094d0809e088342f20e212fa5a3b446883c76cc38"
  ],
  "kosika/std/layers.kos": [
   "febf975b5f6affd4539144fc31a81b422b3d274c2a83cf2fbcf0467f16c876b2",
@@ -1160,24 +1456,48 @@
   "bbee6a179f55376f84dfbfc75811ea5e2f53a55754dd912658b6d17c06994717"
  ],
  "kosika/std/software.kos": [
-  "a9672a20cc4adc137c2ffb131307b20665a3e933529b863e53b1c1cce9ebb0a9",
-  "572aa57c2fbddde790b6cfd322c5688c88e857b35fca234880bdd918e5f095a2"
+  "76e300586a52a889bc9a08d13357ce0131ed2b4994a77d0d3aaf65860faef62d",
+  "02edeb98389cc08b88393df1baa50f4e94bade4d163329d1190ef3464510857f"
  ],
  "kosika/std/software_anime.kos": [
-  "08b7e1e2acf2705c1524376244b66c0cbae45fd260a6de9b4bf83a82cbbd8373",
-  "41062fd16f938ddc9ab796a8646fd987c98ca9d8e2de834012dddf32ddf80b00"
+  "049a6d27e6d24c3e93e218977aa592f8e1fa3b1c54e489f553dbca9af2571d1f",
+  "cbecc65366359c44378438cd8f6063160089fc7e3f08c1b9f222ca18cf151847"
+ ],
+ "kosika/std/software_crowd.kos": [
+  "011110da249210f7dc1d90400b88de7ad715560859dda7a83151121eef27363b",
+  "8f5c5e0b6b7cf30d45d0e9b75da6a4af09e90769732e675e7df6bc9eadfefe6e"
+ ],
+ "kosika/std/software_edit.kos": [
+  "3264c3983fb04d2e51b48d159299988430db7f84e79634f0a0300050e1ea4233",
+  "688e83c7fe9c52f3fa5175319fd3950ee6724d3dd9b3998355aeef31cd4937c0"
+ ],
+ "kosika/std/software_fight.kos": [
+  "232d5c7e3f69a64579d6ac9d3b7c804b85a740cf3f70173422552aed80690e21",
+  "af7010c7df3a8fcbe7c3c4ba5c59c6a4f453c979ffbb0bd8039ca98973152c07"
  ],
  "kosika/std/software_fly.kos": [
-  "9444fd8b223328e75f16bdeb68fa1b2eb8d4650806c589decb0baf2f43fcdb77",
-  "cebe824fdbe7bf5c3d72603f8a1153b1e9c016f43a1bae07a1c1c68ba73946db"
+  "8edabc18a929738527628d0a7d9151419264aeec0c2f35bc188b1d850ef5f654",
+  "bf7e504ee5e5f82bc4bbe68f5bf6eade2ecea3a03d201bf7159dd5caaac1868a"
+ ],
+ "kosika/std/software_fx.kos": [
+  "9be6d8fab45a0b4d6be24a4117cf1ea181652bedb4dcf03519a47d4e26327324",
+  "3fd84af571344b1369297009d6fb90b7ad0b6af44ea76ad4e366bf129f5ebef3"
  ],
  "kosika/std/software_ik.kos": [
-  "6abd683694e506b16fd5d5e383a2108fc36a37ae825302afb8d5f0ae741a5e2b",
-  "d63b199bbef973ad9022997735cb6edbbcbe31768a9e2f6ffb57d4d2368953cc"
+  "051303c87cf5bd0bb5ac0c26279bf00e024667ae6446d9e37bace7090407ebeb",
+  "d7dc1a03b2a1bc321678a1bbe9adbbd03c0085a84e8f537920684c47365c78ff"
  ],
  "kosika/std/software_moves.kos": [
-  "80330bd206be522f4981e0e66ba6dc8f6b0e0caffaf60cbdfc8002e914ef29de",
-  "ac30084d4240db209c64dd7382bfd21d47d334b909c2eb673dd6c9155fbdc068"
+  "1cd1bd28028ff6b565afb9955a6f62fa33555286a194aa6c56096bd3d73292ec",
+  "9be3696d6c409de140471527e5e8700a3ae4a08c8794e91f17398a88c517a23f"
+ ],
+ "kosika/std/software_skin.kos": [
+  "f00a14d6cbaee9501dabc9e1aca46dfb9a202dafe5fe43688f82d74a23a22413",
+  "ca70020b48714eff358f6e6d53ae85cbf308971c66cb04067d3bcf16ffe77fdb"
+ ],
+ "kosika/std/software_words.kos": [
+  "3f166bc08e52c4b35f19972d5f2b6985ef2fe1304c1ef672e10060f372383db6",
+  "096a2f09cf9cc726b58acddbfd7ab85e466ae12dc0e5f76bbe75e557b7c4071a"
  ],
  "kosika/std/stats.kos": [
   "538ebb80038d1008e6c0d6a2339315da38e3e47eb4d9a271a61aba3e77fc12fb",

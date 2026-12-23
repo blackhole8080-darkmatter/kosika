@@ -46,7 +46,7 @@ fn st_pillar(air:DepthAir,on:Bool,d:Number,x:Number,w:Number,top:Number,seed:Num
   let body=st_pj(topx.concat(side))
   let face=st_pj([xl,top+w*0.15, xl+w*0.32,top+w*0.2, xl+w*0.28,640, xl-w*0.1,640])
   let fill=st_col(air,on,rock,d)
-  let shade=st_col(air,on,mix(rock,"#3b2a30",0.45),d)
+  let shade=st_col(air,on,mat_mix(rock,"#3b2a30",0.45),d)
   let ew=if on {depth_edge(2,d)} else {2}
   let ic=st_col(air,on,ink,d)
   let lines=if n>5 {
@@ -109,12 +109,12 @@ fn salt_stair_at(a:StairAsk,wk:StairWalk) -> StairArt {
   let chest=gy-5.3*h
   // what sits behind her chest, before any mist: a near pillar face (stair) or a far one (bridge)
   let bd=if stair {0.45} else {0.7}
-  let behind=st_col(air,on,mix(rock,"#3b2a30",0.2),bd)
-  let mid=mix(lk.cloth,lk.hood,0.5)
+  let behind=st_col(air,on,mat_mix(rock,"#3b2a30",0.2),bd)
+  let mid=mat_mix(lk.cloth,lk.hood,0.5)
   // raise the mist pocket behind her until her mid value separates 3:1 from what is behind her
   var m=0
-  while on and m<0.95 and depth_contrast(mid,mix(behind,air.haze,m))<3 { m=m+0.05 }
-  let back=mix(behind,air.haze,m)
+  while on and m<0.95 and depth_contrast(mid,mat_mix(behind,air.haze,m))<3 { m=m+0.05 }
+  let back=mat_mix(behind,air.haze,m)
   let contrast=depth_contrast(mid,back)
   let sky=if on {"<linearGradient id='sky' x2='0%' y2='100%'><stop stop-color='#f7e7c6'/><stop offset='1' stop-color='#f0cf9c'/></linearGradient><linearGradient id='mist' x2='0%' y2='100%'><stop stop-color='#f2d9ac' stop-opacity='0'/><stop offset='.55' stop-color='#f2d9ac' stop-opacity='.8'/><stop offset='1' stop-color='#f2d9ac' stop-opacity='.95'/></linearGradient><radialGradient id='pocket'><stop stop-color='#f4dfb6' stop-opacity='1'/><stop offset='.6' stop-color='#f4dfb6' stop-opacity='.7'/><stop offset='1' stop-color='#f4dfb6' stop-opacity='0'/></radialGradient><rect width='900' height='600' fill='url(#sky)'/><circle cx='700' cy='95' r='120' fill='#fff4dc' opacity='.55'/>"} else {"<rect width='900' height='600' fill='#e9cfa2'/>"}
   let far=st_plane(on,0.92,st_row(air,on,0.92,if stair {4} else {9},8,-40,940,150,230,70,rock,ink))+st_mist(on,air,470)

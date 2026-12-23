@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -38,7 +38,9 @@ record SwTrack { part: Text axis: Text keys: SwKey[] }
 record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
 // kind: one of sw_kinds(). at: where; size: how big; t0..t1: when it is there
 // A kind "kit: <words>" names a sculpted character by the character kit's
-// words (software/sculpt.js): "kit: topknot, handlebar moustache, earrings".
+// words (software/sculpt.js): "kit: topknot, handlebar moustache, earrings";
+// "anime" gives it an anime face (drawn eyes, small nose, pointed chin). Its at[0]
+// says which figure: 0 the first, 1 the second. It draws in the grey and comic looks too.
 // (comet: when it crosses the sky; spark: falls from `at` into the left hand
 // by t1 and stays there; speed: speed lines; impact: an impact frame;
 // skyline: a row of far buildings; orb: a glowing orb of `size` held in the
@@ -56,9 +58,9 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // "clay" is the grey pass, like a 3D package's solid view: every body one
 // light grey under smooth studio light on a grid floor, no colour. Block out
 // and time a shot in clay, then switch the same shot to a styled look.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay"] }
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -68,6 +70,10 @@ fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "s
 //   block:  at = [x, z, width, height, depth, turn]
 //   steps:  at = [x, z, width, count, rise, run, turn]   the first step is at (x, z); they climb toward -z, then turn
 //   pillar: at = [x, z, radius, height]
+//   hill:   at = [x, z, width, height, depth, turn]   a mountain or raised ground: a block whose top is
+//           narrower than its base, so its sides slope; big ones make a range behind a scene
+//   plaintree: at = [x, z, height, crown]   an ordinary tree as a stand-in: a trunk and one round
+//           crown of radius `crown`; grow a full tree (sw_tree) only for a tree that matters
 fn sw_block(x: Number, z: Number, w: Number, h: Number, d: Number, turn: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "block", at: [x, z, w, h, d, turn], size: 1, t0: t0, t1: t1}
 }
@@ -76,6 +82,12 @@ fn sw_steps(x: Number, z: Number, w: Number, count: Number, rise: Number, run: N
 }
 fn sw_pillar(x: Number, z: Number, r: Number, h: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "pillar", at: [x, z, r, h], size: 1, t0: t0, t1: t1}
+}
+fn sw_hill(x: Number, z: Number, w: Number, h: Number, d: Number, turn: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "hill", at: [x, z, w, h, d, turn], size: 1, t0: t0, t1: t1}
+}
+fn sw_plain_tree(x: Number, z: Number, h: Number, crown: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "plaintree", at: [x, z, h, crown], size: 1, t0: t0, t1: t1}
 }
 // A ball resting on the floor, radius r; a roll track spins it as it travels, so its seam shows the roll.
 fn sw_ball(x: Number, z: Number, r: Number, t0: Number, t1: Number) -> SwProp {
@@ -127,7 +139,7 @@ fn sw_hash(n: Number) -> Number {
   let v = (n * 12.9898).sin() * 43758.5453
   return v - v.floor()
 }
-fn sw_is_set(kind: Text) -> Bool { return ["block", "steps", "pillar", "ball", "ramp", "tree"].contains(kind) }
+fn sw_is_set(kind: Text) -> Bool { return ["block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree"].contains(kind) }
 // The set pieces of a scene, in order. "set1" is the first of them, as the editor lists them.
 fn sw_set_pieces(scene: SwScene) -> SwProp[] { return for p in scene.props where sw_is_set(p.kind) { p } }
 
@@ -164,7 +176,7 @@ fn sw_set_moved(scene: SwScene, n: Number, p: SwProp, t: Number) -> SwPiece {
   let dx = sw_at(scene, id, "x", t, 0)
   let dz = sw_at(scene, id, "z", t, 0)
   let turn = sw_at(scene, id, "turn", t, 0)
-  let ti = if p.kind == "steps" { 6 } else { if p.kind == "block" or p.kind == "ramp" { 5 } else { 0 - 1 } }
+  let ti = if p.kind == "steps" { 6 } else { if p.kind == "block" or p.kind == "ramp" or p.kind == "hill" { 5 } else { 0 - 1 } }
   var at = for j in 0 until p.at.length() { if j == 0 { p.at[0] + dx } else { if j == 1 { p.at[1] + dz } else { if j == ti { p.at[j] + turn } else { p.at[j] } } } }
   if p.kind == "block" {
     let swing = sw_at(scene, id, "swing", t, 0)
@@ -181,10 +193,10 @@ fn sw_set_moved(scene: SwScene, n: Number, p: SwProp, t: Number) -> SwPiece {
 }
 // What is wrong with one set piece, in plain words: missing numbers or sizes that are not positive.
 fn sw_set_problems(p: SwProp) -> Text[] {
-  let need = if p.kind == "block" or p.kind == "ramp" { 6 } else { if p.kind == "steps" { 7 } else { if p.kind == "pillar" { 4 } else { if p.kind == "ball" { 3 } else { if p.kind == "tree" { 5 } else { 0 } } } } }
+  let need = if p.kind == "block" or p.kind == "ramp" or p.kind == "hill" { 6 } else { if p.kind == "steps" { 7 } else { if p.kind == "pillar" or p.kind == "plaintree" { 4 } else { if p.kind == "ball" { 3 } else { if p.kind == "tree" { 5 } else { 0 } } } } }
   if need == 0 { return [] }
   if p.at.length() < need { return ["the " + p.kind + " needs " + need.to_text() + " numbers in at"] }
-  let sizes = if p.kind == "block" or p.kind == "ramp" { [p.at[2], p.at[3], p.at[4]] } else { if p.kind == "steps" { [p.at[2], p.at[3], p.at[4], p.at[5]] } else { if p.kind == "ball" { [p.at[2]] } else { [p.at[2], p.at[3]] } } }
+  let sizes = if p.kind == "block" or p.kind == "ramp" or p.kind == "hill" { [p.at[2], p.at[3], p.at[4]] } else { if p.kind == "steps" { [p.at[2], p.at[3], p.at[4], p.at[5]] } else { if p.kind == "ball" { [p.at[2]] } else { [p.at[2], p.at[3]] } } }
   let bad = for s in sizes where s <= 0 { s }
   return if bad.is_empty() { [] } else { ["the " + p.kind + " at " + p.at[0].to_text() + ", " + p.at[1].to_text() + " has a size that is not above zero"] }
 }
@@ -213,6 +225,32 @@ fn sw_figure() -> SwPart[] {
     sw_p("shin_r", "thigh_r", [0, -0.45, 0], [0, -0.22, 0], [0.052, 0.235, 0.052]),
     sw_p("foot_r", "shin_r", [0, -0.45, 0], [0, 0, 0.06], [0.045, 0.03, 0.11])
   ]
+}
+
+// More than one figure. Another figure's parts are named "who.part": "rival.chest" hangs from
+// "rival.root", and its tracks move "rival.chest" and the rest. sw_figure_as builds one, as tall as
+// the first but heavier or slighter (`bulk` widens the body and spreads the shoulders and hips);
+// sw_as hands a figure's moves to it, so every pose and move in the library works for either.
+fn sw_figure_as(who: Text, bulk: Number) -> SwPart[] {
+  return for p in sw_figure() {
+    {name: who + "." + p.name, parent: if p.parent == "" { "" } else { who + "." + p.parent }, joint: [p.joint[0] * bulk, p.joint[1], p.joint[2]], centre: p.centre, radii: [p.radii[0] * bulk, p.radii[1], p.radii[2] * bulk]}
+  }
+}
+fn sw_as(who: Text, tracks: SwTrack[]) -> SwTrack[] {
+  return for tr in tracks { {part: who + "." + tr.part, axis: tr.axis, keys: tr.keys} }
+}
+// Whose a part is ("" for the first figure) and which joint it is.
+fn sw_who(name: Text) -> Text {
+  let bits = name.split(".")
+  return if bits.length() > 1 { bits[0] } else { "" }
+}
+fn sw_joint(name: Text) -> Text {
+  let bits = name.split(".")
+  return bits[bits.length() - 1]
+}
+// Every figure in a scene, by who: "" is the first.
+fn sw_figures(scene: SwScene) -> Text[] {
+  return for p in scene.parts where p.parent == "" and p.name.ends_with("root") { sw_who(p.name) }
 }
 
 fn sw_part_names(parts: SwPart[]) -> Text[] { return for p in parts { p.name } }
@@ -316,7 +354,8 @@ fn sw_over(tracks: SwTrack[], top: SwTrack[]) -> SwTrack[] {
       let b = up.keys[up.keys.length() - 1].t
       keys = for k in keys where k.t < a or k.t > b { k }
     }
-    out = out.append(sw_track(tr.part, tr.axis, keys))
+    // a plain record, not a call: shots lay many poses over one another and each call counts
+    out = out.append({part: tr.part, axis: tr.axis, keys: keys})
   }
   return out.concat(top)
 }
@@ -357,7 +396,8 @@ fn sw_join(tracks: SwTrack[]) -> SwTrack[] {
       for other in tracks where other.part == tr.part and other.axis == tr.axis {
         keys = keys.concat(other.keys)
       }
-      out = out.append(sw_track(tr.part, tr.axis, keys.sort_by("t")))
+      // + 0 writes a negative zero as zero, so both engines give the same text
+      out = out.append({part: tr.part, axis: tr.axis, keys: for k in keys.sort_by("t") { {t: k.t, v: k.v + 0} }})
     }
   }
   return out
@@ -381,12 +421,46 @@ fn sw_value(tr: SwTrack, t: Number) -> Number {
   if t >= last.t { return last.v }
   var i = 1
   while ks[i].t < t { i = i + 1 }
+  // the same curve the viewport draws, so what Kosika checks is what is on screen (straight lines
+  // between keys sat up to 2 cm off it): a cubic through the keys whose slope at a key is zero where
+  // the motion turns or holds, so it never overshoots a key (a hold stays still, a foot set on the
+  // floor stays on it) and otherwise eases as Catmull-Rom does
   let a = ks[i - 1]
   let b = ks[i]
   let span = b.t - a.t
-  return if span <= 0 { b.v } else { a.v + (b.v - a.v) * (t - a.t) / span }
+  if span <= 0 { return b.v }
+  let u = (t - a.t) / span
+  let m1 = sw_slope(ks[(i - 2).max(0)], a, b, i - 2 < 0, false) * span
+  let m2 = sw_slope(a, b, ks[(i + 1).min(ks.length() - 1)], false, i + 1 > ks.length() - 1) * span
+  let u2 = u * u
+  let u3 = u2 * u
+  return (2 * u3 - 3 * u2 + 1) * a.v + (u3 - 2 * u2 + u) * m1 + (0 - 2 * u3 + 3 * u2) * b.v + (u3 - u2) * m2
 }
 
+// The slope of a track at key p1, between keys p0 and p2. At the first or last key it is the
+// straight line to its neighbour; where the motion turns back or holds it is zero; otherwise the
+// Catmull-Rom slope, kept within three times the gentler side's, so the curve never overshoots.
+fn sw_slope(p0: SwKey, p1: SwKey, p2: SwKey, first: Bool, last: Bool) -> Number {
+  let wl = p1.t - p0.t
+  let wr = p2.t - p1.t
+  if first { return (p2.v - p1.v) / (if wr == 0 { 1 } else { wr }) }
+  if last { return (p1.v - p0.v) / (if wl == 0 { 1 } else { wl }) }
+  let dl = (p1.v - p0.v) / (if wl == 0 { 1 } else { wl })
+  let dr = (p2.v - p1.v) / (if wr == 0 { 1 } else { wr })
+  if dl * dr <= 0 { return 0 }
+  let s = (p2.v - p0.v) / (if p2.t - p0.t == 0 { 1 } else { p2.t - p0.t })
+  let lim = 3 * dl.abs().min(dr.abs())
+  return if s > 0 { s.min(lim) } else { 0 - (0 - s).min(lim) }
+}
+
+// One figure's share of a scene: its parts and tracks only, so looking up its joints scans a
+// few dozen tracks rather than a whole crowd's. Every check that walks one figure through time
+// reads it from this; the answers are the same, a crowd just costs what one figure does.
+fn sw_just(scene: SwScene, who: Text) -> SwScene {
+  let pre = who + "."
+  let mine = for tr in scene.tracks where (if who == "" { not tr.part.contains(".") and not tr.part.starts_with("set") } else { tr.part.starts_with(pre) }) { tr }
+  return {title: scene.title, seconds: scene.seconds, fps: scene.fps, look: scene.look, parts: scene.parts, tracks: mine, camera: scene.camera, props: scene.props, beats: scene.beats}
+}
 fn sw_at(scene: SwScene, part: Text, axis: Text, t: Number, otherwise: Number) -> Number {
   for tr in scene.tracks where tr.part == part and tr.axis == axis { return sw_value(tr, t) }
   return otherwise
@@ -396,21 +470,28 @@ fn sw_at(scene: SwScene, part: Text, axis: Text, t: Number, otherwise: Number) -
 // turns (forward and back only, which is how legs move in a walk or a jump;
 // a tilt of the hips turns both legs with it), less the 0.03 m from ankle
 // to sole. 0 is standing on the floor.
-fn sw_foot_height(scene: SwScene, side: Text, t: Number) -> Number {
-  let hips = sw_at(scene, "root", "py", t, 0.95) - 0.02
-  let a = sw_at(scene, "root", "x", t, 0) + sw_at(scene, "thigh_" + side, "x", t, 0)
-  let b = a + sw_at(scene, "shin_" + side, "x", t, 0)
+fn sw_foot_height(scene: SwScene, side: Text, t: Number) -> Number { return sw_foot_height_of(scene, "", side, t) }
+fn sw_foot_height_of(scene: SwScene, who: Text, side: Text, t: Number) -> Number {
+  let pre = if who == "" { "" } else { who + "." }
+  let hips = sw_at(scene, pre + "root", "py", t, 0.95) - 0.02
+  let a = sw_at(scene, pre + "root", "x", t, 0) + sw_at(scene, pre + "thigh_" + side, "x", t, 0)
+  let b = a + sw_at(scene, pre + "shin_" + side, "x", t, 0)
   return hips - 0.45 * a.cos() - 0.45 * b.cos() - 0.03
 }
 
 // The lowest either foot reaches, sampled `per_second` times a second.
 // Below about -0.02 the foot goes through the floor.
-fn sw_foot_lowest(scene: SwScene, per_second: Number) -> Number {
-  let n = (scene.seconds * per_second).round()
+fn sw_foot_lowest(scene: SwScene, per_second: Number) -> Number { return sw_foot_lowest_of(scene, "", per_second) }
+fn sw_foot_lowest_of(scene: SwScene, who: Text, per_second: Number) -> Number {
+  // legs whose every key holds one value (a crowd standing on guard) need reading only once
+  let pre = if who == "" { "" } else { who + "." }
+  let legs = [pre + "thigh_l", pre + "thigh_r", pre + "shin_l", pre + "shin_r"]
+  let moving = for tr in scene.tracks where ((tr.part == pre + "root" and (tr.axis == "py" or tr.axis == "x")) or (legs.contains(tr.part) and tr.axis == "x")) and (for k in tr.keys where k.v != tr.keys[0].v { 1 }).length() > 0 { 1 }
+  let n = if moving.is_empty() { 0 } else { (scene.seconds * per_second).round() }
   var low = 10
   for i in 0 until n + 1 {
-    let t = scene.seconds * i / n
-    low = low.min(sw_foot_height(scene, "l", t)).min(sw_foot_height(scene, "r", t))
+    let t = if n == 0 { 0 } else { scene.seconds * i / n }
+    low = low.min(sw_foot_height_of(scene, who, "l", t)).min(sw_foot_height_of(scene, who, "r", t))
   }
   return low
 }
@@ -425,6 +506,17 @@ fn sw_inside(p: SwProp, x: Number, y: Number, z: Number) -> Bool {
     let dx = x - p.at[0]
     let dz = z - p.at[1]
     return dx * dx + dz * dz < p.at[2] * p.at[2] and y < p.at[3]
+  }
+  if p.kind == "plaintree" {
+    let tx = x - p.at[0]
+    let tz = z - p.at[1]
+    return tx * tx + tz * tz < 0.15 * 0.15 and y < p.at[2]
+  }
+  if p.kind == "hill" {
+    let hx = x - p.at[0]
+    let hz = z - p.at[1]
+    let k = 1 - 0.55 * y / p.at[3]
+    return y < p.at[3] and (hx * p.at[5].cos() - hz * p.at[5].sin()).abs() < p.at[2] / 2 * k and (hx * p.at[5].sin() + hz * p.at[5].cos()).abs() < p.at[4] / 2 * k
   }
   if p.kind != "block" and p.kind != "steps" { return false }
   let turn = if p.kind == "block" { p.at[5] } else { p.at[6] }
@@ -446,7 +538,8 @@ fn sw_piece(p: SwProp) -> SwPiece {
   if p.kind == "ball" { return {kind: "ball", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: 2 * p.at[2], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[2], lift: 0} }
   // a tree, for the view check: a column as wide as most of its crown and as tall as the tree
   if p.kind == "tree" { return {kind: "tree", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: p.at[2] + p.at[3] * 0.3, cs: 1, sn: 0, rise: 0, run: 0, r: p.at[3] * 0.45, lift: 0} }
-  if p.kind == "block" or p.kind == "ramp" { return {kind: p.kind, cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: p.at[4] / 2, h: p.at[3], cs: p.at[5].cos(), sn: p.at[5].sin(), rise: 0, run: 0, r: 0, lift: 0} }
+  if p.kind == "plaintree" { return {kind: "plaintree", cx: p.at[0], cz: p.at[1], hw: 0, hd: 0, h: p.at[2] + p.at[3], cs: 1, sn: 0, rise: 0, run: 0, r: p.at[3] * 0.8, lift: 0} }
+  if p.kind == "block" or p.kind == "ramp" or p.kind == "hill" { return {kind: p.kind, cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: p.at[4] / 2, h: p.at[3], cs: p.at[5].cos(), sn: p.at[5].sin(), rise: 0, run: 0, r: 0, lift: 0} }
   let n = p.at[3].round()
   return {kind: "steps", cx: p.at[0], cz: p.at[1], hw: p.at[2] / 2, hd: n * p.at[5], h: n * p.at[4], cs: p.at[6].cos(), sn: p.at[6].sin(), rise: p.at[4], run: p.at[5], r: 0, lift: 0}
 }
@@ -460,7 +553,7 @@ fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
   let dx = c.look[0] - c.eye[0]
   let dz = c.look[2] - c.eye[2]
   let dy = c.look[1] - c.eye[1]
-  if q.kind == "pillar" or q.kind == "ball" or q.kind == "tree" {
+  if q.kind == "pillar" or q.kind == "ball" or q.kind == "tree" or q.kind == "plaintree" {
     let dd = dx * dx + dz * dz
     let raw = if dd > 0 { 0 - (ex * dx + ez * dz) / dd } else { 0 }
     let t = if raw < 0.05 { 0.05 } else { if raw > 0.85 { 0.85 } else { raw } }
@@ -497,7 +590,7 @@ fn sw_cuts(q: SwPiece, c: SwCamKey) -> Bool {
   let tm = (t0 + t1) / 2
   let y = c.eye[1] + dy * tm - q.lift
   if y < 0 { return false }
-  if q.kind == "block" { return y < q.h }
+  if q.kind == "block" or q.kind == "hill" { return y < q.h }
   if q.kind == "ramp" { return y < q.h * (q.hd - (lz + uz * tm)) / (2 * q.hd) }
   let up = 0 - (lz + uz * tm)
   return y < (up / q.run).floor() * q.rise + q.rise
@@ -536,15 +629,15 @@ fn sw_view_problems(scene: SwScene) -> Text[] {
   if what != "" { out = out.append(sw_when(from, last) + " a " + what + " stands between the camera and what it looks at") }
   return out
 }
-// Where the figure goes through the set or the floor. Every tenth of a second the hips are tested
-// against each set piece, grown by a margin since the body reaches past them; flying low enough to
-// drag through the floor counts too. Said as time ranges, like the view check.
+// Where the figure goes through the set or the floor. Five times a second the hips are tested
+// against each set piece, grown by a margin since the body reaches past them; hips below 0.1 m
+// (lower than lying or sitting on the floor) count as going through the floor. Said as time ranges, like the view check.
 fn sw_hits(q: SwPiece, p: Number[]) -> Bool {
   let ex = p[0] - q.cx
   let ez = p[2] - q.cz
   let y = p[1] - q.lift
   if y < 0 or y > q.h + 0.25 { return false }
-  if q.kind == "pillar" or q.kind == "ball" or q.kind == "tree" { return ex * ex + ez * ez < (q.r + 0.3) * (q.r + 0.3) }
+  if q.kind == "pillar" or q.kind == "ball" or q.kind == "tree" or q.kind == "plaintree" { return ex * ex + ez * ez < (q.r + 0.3) * (q.r + 0.3) }
   let lx = ex * q.cs - ez * q.sn
   let lz = ex * q.sn + ez * q.cs
   let zhi = if q.kind == "steps" { 0 } else { q.hd }
@@ -554,26 +647,54 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
   let set = sw_set_pieces(scene)
   let moving = for i in 0 until set.length() where sw_set_moves(scene, i + 1) { i }
   let still = for i in 0 until set.length() where not moving.contains(i) { sw_piece(set[i]) }
+  let figures = sw_figures(scene)
+  let subs = for who in figures { sw_just(scene, who) }
   var out: Text[] = []
-  var what = ""
-  var from = 0
-  var last = 0
-  for j in 0 until (scene.seconds * 10).floor() + 1 {
-    let t = j / 10
-    let p = [sw_at(scene, "root", "px", t, 0), sw_at(scene, "root", "py", t, 0.95), sw_at(scene, "root", "pz", t, 0)]
-    var b = if p[1] < 0.4 { "the floor" } else { "" }
-    let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], t) }) }
-    for q in pieces {
-      if b == "" and sw_hits(q, p) { b = "a " + q.kind }
+  for fi in 0 until figures.length() {
+    let who = figures[fi]
+    let pre = if who == "" { "" } else { who + "." }
+    let name = if who == "" { "the figure" } else { who }
+    var what = ""
+    var from = 0
+    var last = 0
+    for j in 0 until (scene.seconds * 5).floor() + 1 {
+      let t = j / 5
+      let p = [sw_at(subs[fi], pre + "root", "px", t, 0), sw_at(subs[fi], pre + "root", "py", t, 0.95), sw_at(subs[fi], pre + "root", "pz", t, 0)]
+      var b = if p[1] < 0.1 { "the floor" } else { "" }
+      let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], t) }) }
+      for q in pieces {
+        if b == "" and sw_hits(q, p) { b = "a " + q.kind }
+      }
+      if b != what {
+        if what != "" { out = out.append(sw_when(from, last) + " " + name + " goes through " + what) }
+        what = b
+        from = t
+      }
+      last = t
     }
-    if b != what {
-      if what != "" { out = out.append(sw_when(from, last) + " the figure goes through " + what) }
-      what = b
-      from = t
-    }
-    last = t
+    if what != "" { out = out.append(sw_when(from, last) + " " + name + " goes through " + what) }
   }
-  if what != "" { out = out.append(sw_when(from, last) + " the figure goes through " + what) }
+  // two figures closer than 0.4 m, hips to hips, are inside each other
+  for i in 0 until figures.length() {
+    for k in i + 1 until figures.length() {
+      let a = if figures[i] == "" { "" } else { figures[i] + "." }
+      let c = figures[k] + "."
+      var inside = false
+      var from = 0
+      var last = 0
+      for j in 0 until (scene.seconds * 5).floor() + 1 {
+        let t = j / 5
+        let dx = sw_at(subs[i], a + "root", "px", t, 0) - sw_at(subs[k], c + "root", "px", t, 0)
+        let dz = sw_at(subs[i], a + "root", "pz", t, 0) - sw_at(subs[k], c + "root", "pz", t, 0)
+        let now = dx * dx + dz * dz < 0.16
+        if now and not inside { from = t }
+        if inside and not now { out = out.append(sw_when(from, last) + " " + (if figures[i] == "" { "the figure" } else { figures[i] }) + " and " + figures[k] + " pass through each other") }
+        inside = now
+        last = t
+      }
+      if inside { out = out.append(sw_when(from, last) + " " + (if figures[i] == "" { "the figure" } else { figures[i] }) + " and " + figures[k] + " pass through each other") }
+    }
+  }
   return out
 }
 
@@ -676,17 +797,23 @@ fn sw_problems(scene: SwScene) -> Text[] {
     if set { out = out.concat(sw_set_track_problems(scene, tr)) }
     if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
     let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
-    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
-    if face and tr.part != "head" { out = out.append(tr.part + " has a face track " + tr.axis + "; only the head has a face") }
+    // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
+    let wrist = tr.axis == "wrist"
+    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face and not wrist { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    if wrist and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a wrist track; only a forearm has a wrist") }
+    for k in tr.keys where wrist and (k.v < -90 or k.v > 100) {
+      out = out.append("the wrist of " + tr.part + " goes to " + k.v.to_text() + " degrees; keep it from -90 to 100")
+    }
+    if face and sw_joint(tr.part) != "head" { out = out.append(tr.part + " has a face track " + tr.axis + "; only the head has a face") }
     for k in tr.keys where face and (k.v < -1 or k.v > 1) {
       out = out.append("the face's " + tr.axis + " goes to " + k.v.to_text() + "; keep it from -1 to 1")
     }
-    if tr.axis.starts_with("p") and tr.part != "root" { out = out.append(tr.part + " is moved by place; only root can be") }
+    if tr.axis.starts_with("p") and sw_joint(tr.part) != "root" { out = out.append(tr.part + " is moved by place; only root can be") }
     for k in tr.keys where k.t < 0 or k.t > scene.seconds {
       out = out.append(tr.part + "." + tr.axis + " has a key at " + k.t.to_text() + " s, outside the scene")
     }
     // the root's heading turns the whole figure, so it may go any way round
-    for k in tr.keys where not set and tr.axis.length() == 1 and not (tr.part == "root" and tr.axis == "y") and k.v.abs() > 170 {
+    for k in tr.keys where not set and tr.axis.length() == 1 and not (tr.axis == "y" and sw_joint(tr.part) == "root") and k.v.abs() > 170 {
       out = out.append(tr.part + " turns " + k.v.to_text() + " degrees, more than a joint can")
     }
   }
@@ -705,13 +832,37 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
-  if not names.is_empty() and sw_foot_lowest(scene, 6) < -0.02 {
-    out = out.append("a foot goes through the floor")
+  for who in sw_figures(scene) where sw_foot_lowest_of(sw_just(scene, who), who, 6) < -0.02 {
+    out = out.append(if who == "" { "a foot goes through the floor" } else { who + "'s foot goes through the floor" })
   }
   return out.concat(sw_view_problems(scene))
 }
 
 // ---------------------------------------------------------------- tests
+
+test "a second figure is named by who, has its own moves, and the checks see it" {
+  two = sw_figure().concat(sw_figure_as("rival", 1.2))
+  expect sw_figures(sw_scene("t", 2, two, [], [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])) == ["", "rival"]
+  expect sw_joint("rival.chest") == "chest" and sw_who("rival.chest") == "rival" and sw_who("chest") == ""
+  apart = sw_scene("t", 2, two, sw_as("rival", [sw_track("root", "pz", [sw_key(0, 2), sw_key(2, 2)])]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  expect sw_problems(apart) == [] and sw_path_problems(apart) == []
+  meet = sw_scene("t", 2, two, sw_as("rival", [sw_track("root", "pz", [sw_key(0, 2), sw_key(2, 0)])]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  met = sw_path_problems(meet)
+  expect met.length() == 1 and met[0].ends_with("the figure and rival pass through each other")
+  sunk = sw_scene("t", 2, two, sw_as("rival", [sw_track("root", "py", [sw_key(0, 0.7)])]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  expect sw_problems(sunk).contains("rival's foot goes through the floor")
+}
+
+test "a hill and a plain tree are set pieces: walking into a hill is caught, walking past is not" {
+  hill = sw_hill(0, -2, 4, 2, 3, 0, 0, 3)
+  tree = sw_plain_tree(2.5, 3, 3, 0.8, 0, 3)
+  expect sw_set_problems(hill) == [] and sw_set_problems(tree) == [] and sw_kinds().contains("hill")
+  expect sw_inside(hill, 0, 0.5, -2) and not sw_inside(hill, 1.8, 1.8, -2) and sw_inside(tree, 2.5, 1, 3)
+  into = sw_scene("t", 3, sw_figure(), sw_walk(0, 3, 2, -2), [sw_camera(0, [6, 1.5, 0], [0, 1, 0], 40)], [hill, tree], [])
+  past = sw_scene("t", 3, sw_figure(), sw_walk(0, 3, 2, 0), [sw_camera(0, [6, 1.5, 0], [0, 1, 0], 40)], [hill, tree], [])
+  expect sw_path_problems(into).length() == 1 and sw_path_problems(into)[0].ends_with("goes through a hill")
+  expect sw_path_problems(past) == [] and sw_problems(past) == []
+}
 
 fn sw_t_scene() -> SwScene {
   let tracks = sw_walk(0, 2, -2, 0).concat(sw_look_up(2.2, 3, 30))

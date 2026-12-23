@@ -1,0 +1,69 @@
+// Solve a*x + b = c*x + d with exact rational answers on bounded integers.
+record LinearEquation { a: Number b: Number c: Number d: Number }
+record LinearRoot { numerator: Number denominator: Number left_scaled: Number right_scaled: Number }
+record MathsOutcome { state: Text solution: LinearRoot? checked_by: Text detail: Text }
+export [LinearEquation, MathsOutcome, solve_maths]
+
+fn maths_input_ok(q: LinearEquation) -> Bool {
+  for coefficient in [q.a, q.b, q.c, q.d] {
+    if coefficient.abs() > 10000 or coefficient.floor() != coefficient { return false }
+  }
+  return true
+}
+fn maths_no_root(state: Text, checked: Text, detail: Text) -> MathsOutcome {
+  return {state: state, solution: null, checked_by: checked, detail: detail}
+}
+fn maths_gcd(a: Number, b: Number) -> Number {
+  var x = a.abs()
+  var y = b.abs()
+  while y > 0 {
+    let next = x % y
+    x = y
+    y = next
+  }
+  return x
+}
+fn maths_equation(q: LinearEquation) -> MathsOutcome {
+  if not maths_input_ok(q) { return maths_no_root("invalid_input", "input validation", "Use whole coefficients between -10000 and 10000.") }
+  let factor = q.a - q.c
+  let balance = q.d - q.b
+  if factor == 0 {
+    if balance == 0 { return maths_no_root("all_values", "coefficient equality", "The two sides are identical, so every x satisfies the equation.") }
+    return maths_no_root("no_solution", "coefficient equality", "The x terms cancel but the constants differ, so no x satisfies the equation.")
+  }
+  let sign = if factor < 0 { -1 } else { 1 }
+  let g = maths_gcd(balance, factor)
+  let n = (balance * sign / g).floor()
+  let d = (factor * sign / g).floor()
+  let left = q.a * n + q.b * d
+  let right = q.c * n + q.d * d
+  if d <= 0 or left != right { return maths_no_root("check_failed", "integer substitution", "The candidate did not pass substitution; no answer returned.") }
+  let display = if d == 1 { n.to_text() } else { n.to_text() + "/" + d.to_text() }
+  let detail = "x = " + display + ". Substitution gives " + left.to_text() + " = " + right.to_text() + " after multiplying both sides by the denominator."
+  return {state: "solved", solution: {numerator: n, denominator: d, left_scaled: left, right_scaled: right}, checked_by: "integer substitution", detail: detail}
+}
+workflow solve_maths(q: LinearEquation) -> MathsOutcome {
+  out = maths_equation(q)
+}
+
+test "reduced fraction has a positive denominator even if the factor is negative" {
+  got = solve_maths({a: -1,b: 3,c: 5,d: 7})
+  expect got.state == "solved" and got.solution.value().numerator == -2 and got.solution.value().denominator == 3
+  expect got.solution.value().left_scaled == 11 and got.solution.value().right_scaled == 11
+}
+test "zero and a whole answer are represented exactly" {
+  a = solve_maths({a: 2,b: 4,c: 3,d: 4})
+  b = solve_maths({a: 3,b: 1,c: 0,d: 22})
+  expect a.solution.value().numerator == 0 and a.solution.value().denominator == 1
+  expect b.solution.value().numerator == 7 and b.solution.value().denominator == 1
+}
+test "identical sides and inconsistent constants do not return made-up numbers" {
+  a = solve_maths({a: 3,b: 1,c: 3,d: 1})
+  b = solve_maths({a: 3,b: 1,c: 3,d: 2})
+  expect a.state == "all_values" and not a.solution.exists()
+  expect b.state == "no_solution" and not b.solution.exists()
+}
+test "fractional and out-of-range inputs are refused" {
+  expect maths_equation({a: 2.5,b: 0,c: 0,d: 5}).state == "invalid_input"
+  expect maths_equation({a: 10001,b: 0,c: 0,d: 5}).state == "invalid_input"
+}

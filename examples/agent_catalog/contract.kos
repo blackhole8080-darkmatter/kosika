@@ -1,0 +1,3 @@
+// A capability card is discovery data, never permission or executable code.
+record AgentCard { id: Text title: Text topic: Text input: Text output: Text access: Text lessons: Text }
+export [AgentCard]

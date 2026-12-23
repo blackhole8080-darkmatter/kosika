@@ -15,7 +15,7 @@
 
 import "std/software.kos"
 
-export [SwJoint, sw_j, sw_pose, sw_neutral, sw_ready, sw_tuck, sw_lean, sw_hero_landing, sw_hero_stance, sw_on_twos, sw_stepped, sw_shake, sw_freeze]
+export [SwJoint, sw_j, sw_pose, sw_neutral, sw_ready, sw_tuck, sw_lean, sw_hero_landing, sw_hero_stance, sw_hop, sw_on_twos, sw_stepped, sw_shake, sw_freeze, sw_wave, sw_hit, sw_breathe]
 
 record SwJoint { part: Text axis: Text v: Number }
 fn sw_j(part: Text, axis: Text, v: Number) -> SwJoint { return {part: part, axis: axis, v: v} }
@@ -23,7 +23,7 @@ fn sw_j(part: Text, axis: Text, v: Number) -> SwJoint { return {part: part, axis
 // A pose held from t0 to t1: each joint it names is keyed at both ends. Laid over a move with
 // sw_over, the body snaps or blends into it from whatever the move was doing just before t0.
 fn sw_pose(t0: Number, t1: Number, joints: SwJoint[]) -> SwTrack[] {
-  return for j in joints { sw_track(j.part, j.axis, [sw_key(t0, j.v), sw_key(t1, j.v)]) }
+  return for j in joints { {part: j.part, axis: j.axis, keys: [{t: t0, v: j.v}, {t: t1, v: j.v}]} }
 }
 
 // Standing at rest: the joints the other poses move, all at zero, hips at standing height.
@@ -128,6 +128,85 @@ fn sw_freeze(scene: SwScene, t: Number, dur: Number) -> SwScene {
   let props = for p in scene.props { {..p, t0: if p.t0 > t { p.t0 + dur } else { p.t0 }, t1: if p.t1 > t { p.t1 + dur } else { p.t1 }} }
   let beats = for b in scene.beats { {..b, t: if b.t > t { b.t + dur } else { b.t }} }
   return {..scene, seconds: scene.seconds + dur, tracks: tracks, camera: camera, props: props, beats: beats}
+}
+
+// A jump of `dist` metres along +z from (x, z) at t0, told in key poses the way drawn action is:
+// a crouch, the throw, the knees tucked at the top, a low landing held for a beat, then a snap
+// up into the stance at t0 + 1.3 (rising slowly from so low a crouch would push the feet through
+// the floor). The editor's Jump uses the same keys. Laid over whatever the figure was doing.
+fn sw_hop(tracks: SwTrack[], t0: Number, x: Number, z: Number, dist: Number) -> SwTrack[] {
+  let posed = sw_over(sw_over(sw_over(sw_over(tracks,
+    sw_pose(t0, t0 + 0.25, sw_ready())),
+    sw_pose(t0 + 0.45, t0 + 0.55, sw_tuck())),
+    sw_pose(t0 + 0.85, t0 + 1.3, sw_hero_landing())),
+    sw_pose(t0 + 1.304, t0 + 1.45, sw_hero_stance()))
+  let high = sw_over(posed, [{part: "root", axis: "py", keys: [{t: t0 + 0.25, v: 0.78}, {t: t0 + 0.35, v: 1.2}, {t: t0 + 0.5, v: 1.5}, {t: t0 + 0.7, v: 1.15}, {t: t0 + 0.85, v: 0.48}]}])
+  let along = [[0.25, 0], [0.35, 0.15], [0.5, 0.5], [0.7, 0.85], [0.85, 1]]
+  return sw_over(high, [{part: "root", axis: "px", keys: for f in along { {t: t0 + f[0], v: x} }}, {part: "root", axis: "pz", keys: for f in along { {t: t0 + f[0], v: z + dist * f[1]} }}])
+}
+
+// ---------------------------------------------------------------- weight
+
+// A damped spring added on top of what a joint already does: it snaps to
+// `amp` degrees in 0.05 s, then swings back and forth `hz` times a second,
+// dying away by `decay` (bigger dies sooner), for `dur` seconds. It is what a
+// body does when something hits it, and what a head or arm does after the body
+// stops (follow-through): it carries on, overshoots and settles.
+fn sw_wave(tracks: SwTrack[], part: Text, axis: Text, t0: Number, amp: Number, hz: Number, decay: Number, dur: Number) -> SwTrack[] {
+  var base = sw_track(part, axis, [sw_key(0, 0)])
+  for tr in tracks where tr.part == part and tr.axis == axis { base = tr }
+  let n = (dur * 24).round()
+  let keys = for i in 0 until n + 1 {
+    let u = i / 24
+    sw_key(t0 + u, sw_value(base, t0 + u) + (if u < 0.05 { amp * u / 0.05 } else { amp * (0 - decay * (u - 0.05)).exp() * (360 * hz * (u - 0.05)).cos() }))
+  }
+  return sw_join(sw_over(tracks, [sw_track(part, axis, keys)]))
+}
+
+// Taking a hit, from the front: the chest snaps back and springs, the head
+// whips back a beat later and further (it is carried, not driven), and the
+// arms fling out. `power` 1 is a solid blow. Placing the body (a push back) is
+// the shot's own root keys.
+fn sw_hit(tracks: SwTrack[], t: Number, power: Number) -> SwTrack[] {
+  var out = sw_wave(tracks, "chest", "x", t, -16 * power, 2.2, 6, 0.7)
+  out = sw_wave(out, "head", "x", t + 0.05, -26 * power, 2.0, 5, 0.75)
+  out = sw_wave(out, "arm_l", "z", t, 22 * power, 1.8, 6, 0.6)
+  return sw_wave(out, "arm_r", "z", t, -22 * power, 1.8, 6, 0.6)
+}
+
+// Breathing: the chest rises and the shoulders lift a little, `per_minute`
+// times a minute, from t0 to t1. A figure that stands still still lives.
+fn sw_breathe(tracks: SwTrack[], t0: Number, t1: Number, per_minute: Number) -> SwTrack[] {
+  var out = tracks
+  let parts = ["chest", "arm_l", "arm_r", "head"]
+  let axes = ["x", "z", "z", "x"]
+  let amps = [-1.6, 1.2, -1.2, 0.8]
+  for j in 0 until 4 {
+    var base = sw_track(parts[j], axes[j], [sw_key(0, 0)])
+    for tr in out where tr.part == parts[j] and tr.axis == axes[j] { base = tr }
+    let n = ((t1 - t0) * 8).round().max(1)
+    let keys = for i in 0 until n + 1 {
+      let t = if i == n { t1 } else { t0 + (t1 - t0) * i / n }
+      sw_key(t, sw_value(base, t) + amps[j] * (360 * per_minute / 60 * (t - t0)).sin())
+    }
+    out = sw_join(sw_over(out, [sw_track(parts[j], axes[j], keys)]))
+  }
+  return out
+}
+
+test "a hit snaps the chest back, then it settles where it was" {
+  s = sw_scene("hit", 2, sw_figure(), sw_hit(sw_pose(0, 2, sw_neutral()), 0.5, 1), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  before = sw_at(s, "chest", "x", 0.4, 0)
+  expect sw_at(s, "chest", "x", 0.55, 0) < before - 12
+  expect sw_at(s, "head", "x", 0.62, 0) < sw_at(s, "chest", "x", 0.62, 0)
+  expect (sw_at(s, "chest", "x", 1.4, 0) - sw_at(s, "chest", "x", 1.9, 0)).abs() < 0.5
+}
+
+test "a hop leaves the floor, lands on its feet and travels its distance" {
+  s = sw_scene("hop", 1.6, sw_figure(), sw_hop(sw_pose(0, 0.01, sw_ready()), 0, 0, 0, 1.6), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  expect sw_foot_lowest(s, 24) > 0 - 0.02
+  expect sw_at(s, "root", "pz", 1.6, 0) == 1.6
+  expect sw_at(s, "root", "py", 0.5, 0) == 1.5
 }
 
 test "on twos, a smooth move holds each pose for two frames and then snaps" {

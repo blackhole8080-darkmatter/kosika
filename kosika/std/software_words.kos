@@ -1,0 +1,244 @@
+// Kosika Software: a fight beat in words becomes moves on the timeline.
+//
+// sw_beat_plan reads a beat the way a person would write it, "the rival attacks with a combo,
+// Kiran ducks, then Kiran counters with a thrust and the rival falls", and gives back the moves
+// it names, who does each and when, as steps the editor keys onto the timeline. It is plain
+// reading by rules, no model: each part of the sentence (split at commas, full stops, "then"
+// and "and") needs a name and a verb Kosika knows. A part it can't read is handed back, so
+// nothing is guessed.
+//
+// Who: "Kiran", "the hero" or "I" is the lead figure (the one with no prefix); another figure is
+// named by its prefix ("rival"), and "enemy", "opponent" or "foe" means the first other figure.
+// "He", "she" and "they", or no name at all, mean whoever the last part was about.
+// When: each part starts once everything before it has finished, except that a dodge or parry
+// against the other figure's attack starts with that attack, a fall after a blow lands with
+// the blow, and a part starting with "while", "as" or "meanwhile" starts with the part before.
+//
+// A step is either one of the editor's moves (kind "move": swing, combo, hop, knockdown, getup)
+// or a pose held for a moment (kind "pose"): from guard into the pose, held, and back to guard,
+// unless the pose is one a fighter stays in (kneel, sword raised).
+//
+// sw_beat_key keys a plan onto a shot from a time on: each move with Kosika's own move (sw_combo,
+// sw_knockdown and the rest, travelling the way the figure faces), each pose eased into from
+// where the figure is. A step's last keys hold to the end of the shot, so a fallen man stays down
+// and a raised sword stays up. Then sw_keep_up lifts the hips wherever a blend between poses
+// would sink a foot, so what comes back stands on the floor.
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+
+export [SwBeatStep, SwBeatPlan, SwBeatWord, SwBeatAsk, SwBeatKeyed, sw_beat_words, sw_beat_plan, sw_beat_pose, sw_beat_key]
+
+record SwBeatWord { said: Text[] kind: Text name: Text seconds: Number role: Text stays: Bool }
+record SwBeatStep { who: Text kind: Text name: Text t0: Number seconds: Number stays: Bool said: Text }
+record SwBeatPlan { steps: SwBeatStep[] unknown: Text[] seconds: Number }
+record SwBeatAsk { text: Text at: Number scene: SwScene }
+record SwBeatKeyed { plan: SwBeatPlan scene: SwScene problems: Text[] }
+
+// What Kosika can read, most particular first: "gets up" before "up", "thrust" before "attacks".
+// role: "attack" (a blow at the other figure), "defence" (a dodge or parry against one),
+// "fall" (what a landed blow does), or "" (anything else).
+fn sw_beat_words() -> SwBeatWord[] {
+  return [
+    {said: ["gets up", "get up", "getting up", "rises", "stands up"], kind: "move", name: "getup", seconds: 1.6, role: "", stays: false},
+    {said: ["steps aside", "step aside", "side-steps", "side-step", "sidesteps", "sidestep", "side step", "side steps"], kind: "pose", name: "side_lean", seconds: 0.6, role: "defence", stays: false},
+    {said: ["leans back", "lean back", "sways", "sway", "dodges", "dodge", "evades", "evade"], kind: "pose", name: "lean_back", seconds: 0.6, role: "defence", stays: false},
+    {said: ["ducks", "duck", "ducking"], kind: "pose", name: "duck", seconds: 0.6, role: "defence", stays: false},
+    {said: ["parries", "parry", "blocks", "block", "deflects", "deflect"], kind: "pose", name: "parry", seconds: 0.5, role: "defence", stays: false},
+    {said: ["falls", "fall", "goes down", "go down", "is knocked", "knocked down", "collapses", "drops"], kind: "move", name: "knockdown", seconds: 0.8, role: "fall", stays: false},
+    {said: ["kneels", "kneel", "drops to one knee"], kind: "pose", name: "kneel", seconds: 1.0, role: "", stays: true},
+    {said: ["raises", "raise", "sword up", "to the sky", "victory", "triumph"], kind: "pose", name: "sky_raise", seconds: 1.0, role: "", stays: true},
+    {said: ["thrusts", "thrust", "stabs", "stab", "lunges", "lunge"], kind: "pose", name: "thrust", seconds: 0.6, role: "attack", stays: false},
+    {said: ["backhand", "backhands"], kind: "pose", name: "backhand", seconds: 0.5, role: "attack", stays: false},
+    {said: ["combo", "combination", "flurry", "three blows", "attacks", "attack", "presses", "rushes"], kind: "move", name: "combo", seconds: 1.5, role: "attack", stays: false},
+    {said: ["cuts", "cut", "slashes", "slash", "swings", "swing", "strikes", "strike", "counters", "counter", "hits"], kind: "move", name: "swing", seconds: 1.0, role: "attack", stays: false},
+    {said: ["jumps", "jump", "leaps", "leap", "hops", "hop"], kind: "move", name: "hop", seconds: 1.5, role: "", stays: false},
+    {said: ["crouches", "crouch", "draws", "draw", "gets low"], kind: "pose", name: "low_draw", seconds: 0.6, role: "", stays: false},
+    {said: ["guards", "guard", "readies", "waits", "wait", "holds", "hold"], kind: "pose", name: "guard", seconds: 0.5, role: "", stays: false}
+  ]
+}
+
+// The parts of a beat: split at full stops, commas, semicolons, "then" and "and".
+fn sw_beat_parts(text: Text) -> Text[] {
+  let marked = (" " + text.lower() + " ").replace("'s ", " ").replace("’s ", " ").replace(".", " | ").replace(",", " | ").replace(";", " | ").replace("!", " | ").replace("?", " | ").replace(" and then ", " | ").replace(" then ", " | ").replace(" and ", " | ").replace(" while ", " | while ").replace(" meanwhile ", " | while ").replace(" as ", " | as ")
+  return for p in marked.split("|") where not p.trim().is_empty() { p.trim() }
+}
+
+// Where in a part a word or phrase is, counted in words (-1 if it isn't there).
+fn sw_beat_find(words: Text[], said: Text) -> Number {
+  let want = said.words()
+  var at = 0 - 1
+  for i in 0 until words.length() - want.length() + 1 {
+    if at < 0 {
+      let here = for j in 0 until want.length() where words[i + j] == want[j] { 1 }
+      if here.length() == want.length() { at = i }
+    }
+  }
+  return at
+}
+
+// figures: the prefixes of the figures in the shot, the lead first ("" for the lead).
+fn sw_beat_plan(text: Text, figures: Text[]) -> SwBeatPlan {
+  let table = sw_beat_words()
+  let others = for f in figures where f != "" { f }
+  var steps: SwBeatStep[] = []
+  var unknown: Text[] = []
+  var who = ""
+  var end = 0.0
+  for part in sw_beat_parts(text) {
+    let words = part.words()
+    // the verb: the first entry of the table the part says
+    var found = 0 - 1
+    var verb_at = 1000
+    for k in 0 until table.length() {
+      for s in table[k].said {
+        let at = sw_beat_find(words, s)
+        if found < 0 and at >= 0 { found = k }
+        if at >= 0 { verb_at = verb_at.min(at) }
+      }
+    }
+    // before its first verb a part may only say who: a name, "he", "the" and the like. "The moon
+    // rises" is about something Kosika has no figure for, so it is handed back, not guessed.
+    let fillers = ["the", "a", "an", "then", "while", "as", "meanwhile", "now", "suddenly", "quickly", "finally", "again", "also", "he", "she", "they", "kiran", "hero", "lead", "i", "enemy", "opponent", "foe", "villain"]
+    let stranger = if found < 0 { 0 } else { (for i in 0 until verb_at where not fillers.contains(words[i]) and not figures.contains(words[i]) { 1 }).length() }
+    if found < 0 or stranger > 0 {
+      unknown = unknown.append(part)
+    } else {
+      // the subject: the first name before the verb, else whoever the last part was about
+      var named = false
+      for i in 0 until verb_at {
+        let w = words[i]
+        if not named and ["kiran", "hero", "lead", "i"].contains(w) {
+          who = ""
+          named = true
+        }
+        if not named and w != "" and figures.contains(w) {
+          who = w
+          named = true
+        }
+        if not named and others.length() > 0 and ["enemy", "opponent", "foe", "villain"].contains(w) {
+          who = others[0]
+          named = true
+        }
+      }
+      let w = table[found]
+      let blank: SwBeatStep = {who: "", kind: "", name: "", t0: 0, seconds: 0, stays: false, said: ""}
+      let last = if steps.is_empty() { blank } else { steps[steps.length() - 1] }
+      let last_role = (for x in table where x.name == last.name { x.role }).concat([""])[0]
+      let together = words[0] == "while" or words[0] == "as"
+      let answers = not steps.is_empty() and last.who != who and last_role == "attack"
+      let at = if together and not steps.is_empty() { last.t0 } else { if answers and w.role == "defence" { last.t0 + 0.2 } else { if answers and w.role == "fall" { last.t0 + 0.35 } else { end } } }
+      let t0 = (at * 1000).round() / 1000
+      steps = steps.append({who: who, kind: w.kind, name: w.name, t0: t0, seconds: w.seconds, stays: w.stays, said: part})
+      end = ((end.max(t0 + w.seconds)) * 1000).round() / 1000
+    }
+  }
+  return {steps: steps, unknown: unknown, seconds: end}
+}
+
+// The joints of a pose the plan names.
+fn sw_beat_pose(name: Text) -> SwJoint[] {
+  return match name {
+    case "parry" { sw_parry() }
+    case "duck" { sw_duck() }
+    case "lean_back" { sw_lean_back() }
+    case "side_lean" { sw_side_lean(1) }
+    case "thrust" { sw_thrust() }
+    case "backhand" { sw_backhand() }
+    case "kneel" { sw_kneel() }
+    case "sky_raise" { sw_sky_raise() }
+    case "low_draw" { sw_low_draw() }
+    case _ { sw_guard() }
+  }
+}
+
+// Where a joint is at t: its track, else where the part sits in the figure (0 for a turn).
+fn sw_beat_now(scene: SwScene, part: Text, axis: Text, t: Number) -> Number {
+  var rest = 0.0
+  for p in scene.parts where p.name == part {
+    if axis == "px" { rest = p.joint[0] }
+    if axis == "py" { rest = p.joint[1] }
+    if axis == "pz" { rest = p.joint[2] }
+  }
+  return sw_at(scene, part, axis, t, rest)
+}
+
+// A step's tracks, in the figure's own names (no prefix), from t0.
+fn sw_beat_tracks(scene: SwScene, s: SwBeatStep, t0: Number) -> SwTrack[] {
+  let pre = if s.who == "" { "" } else { s.who + "." }
+  let none: SwTrack[] = []
+  let x = sw_beat_now(scene, pre + "root", "px", t0)
+  let z = sw_beat_now(scene, pre + "root", "pz", t0)
+  let turn = ((sw_at(scene, pre + "root", "y", t0, 0) % 360) + 360) % 360
+  let ahead = if turn > 90 and turn < 270 { 0 - 1 } else { 1 }
+  if s.kind == "move" {
+    return match s.name {
+      case "combo" { sw_combo(none, t0) }
+      case "hop" { sw_hop(none, t0, x, z, 1.6 * ahead) }
+      case "knockdown" { sw_knockdown(none, t0, x, z, 1.2 * ahead) }
+      case "getup" { sw_get_up(none, t0) }
+      case _ { sw_swing(none, t0) }
+    }
+  }
+  let ease = (s.seconds / 3).min(0.15)
+  let t1 = t0 + s.seconds
+  let guard = sw_guard()
+  return for j in sw_beat_pose(s.name) {
+    let from = sw_beat_now(scene, pre + j.part, j.axis, t0)
+    let back = (for g in guard where g.part == j.part and g.axis == j.axis { g.v }).concat([from])[0]
+    {part: j.part, axis: j.axis, keys: if s.stays { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1, j.v)] } else { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1 - ease, j.v), sw_key(t1, back)] }}
+  }
+}
+
+// The plan keyed onto the shot from `at`; see the note at the top.
+fn sw_beat_key(scene: SwScene, plan: SwBeatPlan, at: Number) -> SwScene {
+  var s = scene
+  var moved: Text[] = []
+  for step in plan.steps {
+    let t0 = at + step.t0
+    let own = sw_join(sw_beat_tracks(s, step, t0))
+    // each track holds its last key to the end of the shot
+    let held = for tr in own { {part: tr.part, axis: tr.axis, keys: if tr.keys[tr.keys.length() - 1].t < s.seconds { tr.keys.append(sw_key(s.seconds, tr.keys[tr.keys.length() - 1].v)) } else { tr.keys }} }
+    let named = if step.who == "" { held } else { sw_as(step.who, held) }
+    s = {..s, tracks: sw_join(sw_over(s.tracks, named))}
+    if not moved.contains(step.who) { moved = moved.append(step.who) }
+  }
+  for who in moved { s = sw_keep_up(s, who, at, (at + plan.seconds + 0.3).min(s.seconds)) }
+  return s
+}
+
+// What the editor's Kosi bar runs: Studio passes the words, the playhead and the shot.
+workflow beat(ask: SwBeatAsk) -> SwBeatKeyed {
+  plan = sw_beat_plan(ask.text, sw_figures(ask.scene))
+  keyed = sw_beat_key(ask.scene, plan, ask.at)
+  out = {plan: plan, scene: keyed, problems: sw_problems(keyed)}
+}
+
+test "a beat in words becomes who does what, and when" {
+  p = sw_beat_plan("The rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls.", ["", "rival"])
+  names = for s in p.steps { s.who + ":" + s.name + "@" + f"{s.t0}" }
+  expect names == ["rival:combo@0", ":duck@0.2", ":thrust@1.5", "rival:knockdown@1.85"] and p.unknown == [] and p.seconds == 2.65
+}
+
+test "he means the last one named, while starts together, and what Kosika can't read is handed back" {
+  p = sw_beat_plan("the enemy leaps; he swings while Kiran parries, then the sky turns red", ["", "rival"])
+  names = for s in p.steps { s.who + ":" + s.name + "@" + f"{s.t0}" }
+  expect names == ["rival:hop@0", "rival:swing@1.5", ":parry@1.5"] and p.unknown == ["the sky turns red"]
+}
+
+test "a keyed beat stands on the floor, the fallen man stays down and the sword stays up" {
+  T = 5
+  kiran = [sw_track("root", "pz", [sw_key(0, 0 - 0.75)])].concat(sw_pose(0, T, sw_guard()))
+  rival = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 0.75)])].concat(sw_pose(0, T, sw_guard()))
+  shot = sw_scene("on guard", T, sw_figure().concat(sw_figure_as("rival", 1.18)), sw_join(kiran).concat(sw_as("rival", sw_join(rival))), [sw_camera(0, [5, 1.4, 0], [0, 1, 0], 44)], [], [])
+  plan = sw_beat_plan("The rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls. Kiran raises his sword to the sky", sw_figures(shot))
+  s = sw_beat_key(shot, plan, 0.5)
+  expect sw_problems(s) == [] and sw_at(s, "rival.root", "pz", 4.9, 0) > 1.5 and sw_at(s, "rival.root", "py", 4.9, 1) < 0.3 and sw_at(s, "arm_r", "x", 4.9, 0) == sw_at(sw_scene("p", 1, sw_figure(), sw_pose(0, 1, sw_sky_raise()), [sw_camera(0, [5, 1.4, 0], [0, 1, 0], 44)], [], []), "arm_r", "x", 0.5, 0)
+}
+
+test "an ending pose stays, and a part with no verb, or about something with no figure, is not guessed" {
+  p = sw_beat_plan("Kiran kneels. Kiran raises his sword to the sky. Kiran looks around, the moon rises", ["", "rival"])
+  expect p.steps.length() == 2 and p.steps[0].stays and p.steps[1].name == "sky_raise" and p.steps[1].t0 == 1 and p.unknown == ["kiran looks around", "the moon rises"]
+}

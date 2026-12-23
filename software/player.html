@@ -49,6 +49,14 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .status{font-size:13px;color:var(--dust)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+.critic{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;font-size:13.5px;line-height:1.5}.critic[hidden]{display:none}.critic .who{color:var(--dust);font-size:12px}
+.live{position:absolute;right:10px;top:10px;max-width:46%;padding:6px 10px;border-radius:8px;background:rgba(10,11,14,.72);font-size:12.5px;line-height:1.45;color:#9fe0a8;pointer-events:none}.live[hidden]{display:none}.live .bad{color:#ff8a7a}.live .why{color:var(--dust);font-size:11.5px}
+.ikh.bad{border-color:#ff5c4a;background:rgba(255,92,74,.35)}
+.handles{position:absolute;inset:0;pointer-events:none}.handles[hidden]{display:none}
+.ikh{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #ffb347;border-radius:50%;background:rgba(255,179,71,.18);pointer-events:auto;cursor:grab;touch-action:none}
+.ikh.crowd{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#c792ea;background:rgba(199,146,234,.22);border-style:dashed}
+.ikh.foot{border-color:#6fd3ff;background:rgba(111,211,255,.18)}.ikh:hover,.ikh.on{transform:scale(1.35);background:rgba(255,255,255,.35)}
+.kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
 .hint{font-size:12px;color:var(--dust);margin:0}
 kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;border-radius:4px;padding:0 4px}
@@ -62,21 +70,31 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="newShot" type="button">New shot</button>
     <input id="shotName" type="text" placeholder="name to save as" aria-label="Name to save as" size="16">
     <button id="save" class="primary" type="button">Save as Kosika</button>
-    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option></select></label>
+    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="xray">X-ray (layout)</option><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option></select></label>
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
   </div>
-  <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div></div>
+  <div class="kosibar" id="kosibar" hidden>
+    <span class="note">Kosi</span>
+    <input id="kosiText" type="text" aria-label="Say what happens in the beat" placeholder="Say the beat: the rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls">
+    <button id="kosiGo" class="primary" type="button" title="Kosika reads the beat and keys each move from the playhead">Key it</button>
+  </div>
+  <div class="stage"><canvas id="view" aria-label="The shot, drawn in chalk lines"></canvas><div class="beat" id="beat"></div><div class="handles" id="handles" hidden></div><div class="live" id="live" hidden></div></div>
   <div class="bar">
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
+    <button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
+    <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
+    <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
     <button id="greyBtn" type="button" title="Switch this shot between the grey (clay) pass and its styled look; the animation stays the same">Grey pass</button>
     <button id="record" type="button">Record video</button>
   </div>
   <canvas id="timeline" hidden aria-label="Timeline: click to move in time"></canvas>
   <div class="problems" id="problems"></div>
+  <div class="critic" id="critic" hidden></div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
   <aside class="inspector" id="inspector" hidden>
     <h2 id="partName">Pick a part</h2>
@@ -88,12 +106,13 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
       <button id="delKey" type="button" title="Remove this part's keys at this moment (Delete)">Delete keys here</button>
       <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
     </div>
-    <div class="row"><span class="note">Pose</span><select id="poseMenu" title="Key a whole-body pose at the playhead"><option value="">key a pose here…</option><option value="rest">Rest</option><option value="ready">Ready (wind-up crouch)</option><option value="tuck">Tuck (top of a jump)</option><option value="landing">Hero landing</option><option value="stance">Hero stance</option></select></div>
+    <div class="row"><span class="note">Pose</span><select id="poseMenu" title="Key a whole-body pose at the playhead"><option value="">key a pose here…</option><option value="rest">Rest</option><option value="ready">Ready (wind-up crouch)</option><option value="tuck">Tuck (top of a jump)</option><option value="landing">Hero landing</option><option value="stance">Hero stance</option><option value="parry">Parry (blade overhead)</option><option value="low_draw">Low crouch (before a lunge)</option><option value="leap_strike">Leaping strike (in the air)</option><option value="kneel">Kneel</option><option value="sky_raise">Sword held high (poster)</option><option value="backhand">Backhand cut</option><option value="thrust">Thrust (lunge)</option><option value="duck">Duck (under a cut)</option><option value="lean_back">Lean back (sway from a blow)</option><option value="side_lean">Lean aside</option><option value="side_lean_other">Lean aside, the other way</option></select></div>
+    <div class="row"><span class="note">Move</span><select id="moveMenu" title="Add a whole move at the playhead, as keys you can then adjust"><option value="">add a move here…</option><option value="swing">Sword swing (1 s)</option><option value="hop">Jump forward (1.5 s)</option><option value="knockdown">Knocked down (0.8 s)</option><option value="getup">Get up (1.6 s)</option><option value="combo">Three-blow combo (1.5 s)</option></select></div>
     <div class="row">
       <button id="keyCam" type="button" title="Put a camera key here from the free view">Key camera here</button>
       <button id="delCam" type="button">Delete camera key</button>
     </div>
-    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button><button id="addTree" type="button" title="Grow a tree">+ Tree</button></div>
+    <div class="row"><span class="note">Set</span><button id="addBlock" type="button" title="Add a grey block to the set">+ Block</button><button id="addSteps" type="button" title="Add a flight of steps">+ Steps</button><button id="addPillar" type="button" title="Add a pillar">+ Pillar</button><button id="addBall" type="button" title="Add a ball that can roll">+ Ball</button><button id="addRamp" type="button" title="Add a ramp">+ Ramp</button><button id="addTree" type="button" title="Grow a tree">+ Tree</button><button id="addHill" type="button" title="Add a hill: a mountain or raised ground, a block with sloping sides">+ Hill</button><button id="addPlainTree" type="button" title="Add a plain tree: a trunk and a round crown, the stand-in for an ordinary tree">+ Plain tree</button></div>
     <div class="partlist" id="setList"></div>
     <div id="setDials"></div>
     <div class="row"><input id="beatText" type="text" placeholder="what happens here" aria-label="Beat" style="flex:1;min-width:0"><button id="addBeat" type="button">Add beat</button></div>
@@ -105,6 +124,9 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script id="scene" type="application/json"></script>
 <script src="painted.js"></script>
 <script src="sculpt.js"></script>
+<script src="skin_person.js"></script>
+<!-- Key poses and moves, from std/software_anime.kos and std/software_fight.kos. tests/test_software_moves.py checks they match. -->
+<script type="application/json" id="moveTable">{"poses":{"rest":{"root.py":0.95,"chest.x":0,"head.x":0,"thigh_l.x":0,"shin_l.x":0,"thigh_r.x":0,"shin_r.x":0,"arm_l.x":0,"fore_l.x":0,"arm_r.x":0,"fore_r.x":0,"arm_l.z":0,"arm_r.z":0},"ready":{"root.py":0.78,"chest.x":40,"head.x":-30,"thigh_l.x":-50,"shin_l.x":60,"thigh_r.x":5,"shin_r.x":45,"arm_l.x":62,"fore_l.x":-50,"arm_r.x":72,"fore_r.x":-56,"arm_l.z":10,"arm_r.z":-10},"tuck":{"chest.x":22,"head.x":-14,"thigh_l.x":-96,"shin_l.x":118,"thigh_r.x":-70,"shin_r.x":124,"arm_l.x":58,"fore_l.x":-40,"arm_r.x":64,"fore_r.x":-46,"arm_l.z":24,"arm_r.z":-24},"landing":{"root.py":0.48,"chest.x":48,"head.x":-40,"thigh_l.x":-92,"shin_l.x":92,"thigh_r.x":16,"shin_r.x":100,"arm_r.x":-18,"fore_r.x":-6,"arm_r.z":-8,"arm_l.x":62,"fore_l.x":-20,"arm_l.z":34},"stance":{"root.py":0.94,"chest.x":-6,"head.x":-6,"thigh_l.x":-12,"shin_l.x":6,"thigh_r.x":8,"shin_r.x":4,"arm_r.x":6,"fore_r.x":-24,"arm_r.z":-14,"arm_l.x":6,"fore_l.x":-24,"arm_l.z":14},"guard":{"root.py":0.9,"root.x":0,"chest.x":8,"chest.y":0,"head.x":-4,"head.y":0,"arm_r.x":-55,"arm_r.z":-12,"fore_r.x":-35,"arm_l.x":10,"arm_l.z":18,"fore_l.x":-30,"thigh_l.x":-24,"shin_l.x":30,"thigh_r.x":14,"shin_r.x":16},"windup":{"root.py":0.86,"root.x":0,"chest.x":4,"chest.y":40,"head.x":-4,"head.y":-30,"arm_r.x":-150,"arm_r.z":-45,"fore_r.x":-50,"arm_l.x":-30,"arm_l.z":40,"fore_l.x":-30,"thigh_l.x":-28,"shin_l.x":46,"thigh_r.x":18,"shin_r.x":26},"strike":{"root.py":0.82,"root.x":0,"chest.x":22,"chest.y":-40,"head.x":-10,"head.y":30,"arm_r.x":-70,"arm_r.z":15,"fore_r.x":-10,"arm_l.x":30,"arm_l.z":50,"fore_l.x":-30,"thigh_l.x":-46,"shin_l.x":52,"thigh_r.x":26,"shin_r.x":32},"follow":{"root.py":0.82,"root.x":0,"chest.x":26,"chest.y":-60,"head.x":-10,"head.y":40,"arm_r.x":10,"arm_r.z":25,"fore_r.x":-15,"arm_l.x":30,"arm_l.z":50,"fore_l.x":-30,"thigh_l.x":-46,"shin_l.x":52,"thigh_r.x":26,"shin_r.x":32},"knocked":{"root.py":0.95,"root.x":-15,"chest.x":-30,"chest.y":0,"head.x":25,"head.y":0,"arm_r.x":-40,"arm_r.z":-70,"fore_r.x":-20,"arm_l.x":-60,"arm_l.z":70,"fore_l.x":-20,"thigh_l.x":-10,"shin_l.x":20,"thigh_r.x":10,"shin_r.x":10},"airborne":{"root.py":1.0,"root.x":-55,"chest.x":-10,"chest.y":0,"head.x":10,"head.y":0,"arm_r.x":-40,"arm_r.z":-70,"fore_r.x":-20,"arm_l.x":-60,"arm_l.z":70,"fore_l.x":-20,"thigh_l.x":-50,"shin_l.x":40,"thigh_r.x":-30,"shin_r.x":20},"back_land":{"root.py":0.16,"root.x":-88,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"back_bounce":{"root.py":0.24,"root.x":-80,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"on_back":{"root.py":0.15,"root.x":-90,"chest.x":12,"chest.y":0,"head.x":0,"head.y":0,"arm_r.x":-20,"arm_r.z":-85,"fore_r.x":-10,"arm_l.x":-20,"arm_l.z":85,"fore_l.x":-10,"thigh_l.x":-35,"shin_l.x":25,"thigh_r.x":-20,"shin_r.x":15},"sitting":{"root.py":0.14,"root.x":0,"chest.x":30,"chest.y":0,"head.x":-10,"head.y":0,"arm_r.x":20,"arm_r.z":-20,"fore_r.x":-10,"arm_l.x":20,"arm_l.z":20,"fore_l.x":-10,"thigh_l.x":-86,"shin_l.x":0,"thigh_r.x":-84,"shin_r.x":0},"squat":{"root.py":0.45,"root.x":0,"chest.x":40,"chest.y":0,"head.x":-30,"head.y":0,"arm_r.x":-40,"arm_r.z":-15,"fore_r.x":-40,"arm_l.x":-30,"arm_l.z":20,"fore_l.x":-40,"thigh_l.x":-100,"shin_l.x":120,"thigh_r.x":-95,"shin_r.x":120},"parry":{"root.py":0.883,"root.x":0,"chest.x":8,"chest.y":-10,"head.x":-12,"head.y":0,"arm_r.x":-150,"arm_r.z":-25,"fore_r.x":-70,"arm_l.x":-145,"arm_l.z":25,"fore_l.x":-75,"thigh_l.x":-30,"shin_l.x":40,"thigh_r.x":15,"shin_r.x":15},"low_draw":{"root.py":0.627,"root.x":0,"chest.x":35,"chest.y":20,"head.x":-28,"head.y":-15,"arm_r.x":45,"arm_r.z":-20,"fore_r.x":-20,"arm_l.x":-60,"arm_l.z":10,"fore_l.x":-40,"thigh_l.x":-70,"shin_l.x":90,"thigh_r.x":40,"shin_r.x":20},"leap_strike":{"root.py":1.6,"root.x":10,"chest.x":20,"chest.y":0,"head.x":-20,"head.y":0,"arm_r.x":-168,"arm_r.z":-10,"fore_r.x":-40,"arm_l.x":-165,"arm_l.z":15,"fore_l.x":-50,"thigh_l.x":-95,"shin_l.x":120,"thigh_r.x":-40,"shin_r.x":110},"kneel":{"root.py":0.5,"root.x":0,"chest.x":12,"chest.y":0,"head.x":10,"head.y":0,"arm_r.x":-40,"arm_r.z":-15,"fore_r.x":-30,"arm_l.x":-35,"arm_l.z":10,"fore_l.x":-70,"thigh_l.x":-90,"shin_l.x":90,"thigh_r.x":0,"shin_r.x":90},"sky_raise":{"root.py":0.915,"root.x":0,"chest.x":-10,"chest.y":-15,"head.x":-24,"head.y":10,"arm_r.x":-168,"arm_r.z":-8,"fore_r.x":0,"fore_r.wrist":80,"arm_l.x":20,"arm_l.z":40,"fore_l.x":-10,"thigh_l.x":-20,"shin_l.x":10,"thigh_r.x":15,"shin_r.x":5},"backhand":{"root.py":0.84,"root.x":0,"chest.x":18,"chest.y":42,"head.x":-10,"head.y":-30,"arm_r.x":-80,"arm_r.z":38,"fore_r.x":-20,"arm_l.x":25,"arm_l.z":45,"fore_l.x":-30,"thigh_l.x":-44,"shin_l.x":50,"thigh_r.x":24,"shin_r.x":30},"thrust":{"root.py":0.74,"root.x":0,"chest.x":24,"chest.y":-20,"head.x":-18,"head.y":15,"arm_r.x":-110,"arm_r.z":4,"fore_r.x":-4,"fore_r.wrist":76,"arm_l.x":45,"arm_l.z":40,"fore_l.x":-20,"thigh_l.x":-72,"shin_l.x":74,"thigh_r.x":38,"shin_r.x":6},"duck":{"root.py":0.625,"root.x":0,"chest.x":52,"chest.y":0,"head.x":-10,"head.y":0,"arm_r.x":-40,"arm_r.z":-20,"fore_r.x":-70,"arm_l.x":-20,"arm_l.z":25,"fore_l.x":-50,"thigh_l.x":-82,"shin_l.x":104,"thigh_r.x":-38,"shin_r.x":100},"lean_back":{"root.py":0.945,"root.x":0,"chest.x":-28,"chest.y":10,"head.x":-6,"head.y":0,"arm_r.x":-50,"arm_r.z":-40,"fore_r.x":-40,"arm_l.x":-10,"arm_l.z":55,"fore_l.x":-20,"thigh_l.x":-14,"shin_l.x":18,"thigh_r.x":22,"shin_r.x":30},"side_lean":{"root.py":0.91,"root.x":0,"chest.x":12,"chest.z":22,"head.x":-8,"head.z":-10,"arm_r.x":-55,"arm_r.z":-18,"fore_r.x":-40,"arm_l.x":0,"arm_l.z":35,"fore_l.x":-30,"thigh_l.x":-26,"shin_l.x":34,"thigh_r.x":16,"shin_r.x":22},"side_lean_other":{"root.py":0.91,"root.x":0,"chest.x":12,"chest.z":-22,"head.x":-8,"head.z":10,"arm_r.x":-55,"arm_r.z":-18,"fore_r.x":-40,"arm_l.x":0,"arm_l.z":35,"fore_l.x":-30,"thigh_l.x":-26,"shin_l.x":34,"thigh_r.x":16,"shin_r.x":22}},"moves":{"swing":{"label":"Sword swing","holds":[[0,0.1,"guard"],[0.22,0.34,"windup"],[0.4,0.42,"strike"],[0.5,0.72,"follow"],[1.0,1.02,"guard"]]},"hop":{"label":"Jump forward","holds":[[0,0.25,"ready"],[0.45,0.55,"tuck"],[0.85,1.3,"landing"],[1.304,1.45,"stance"]],"layers":[{"root.py":[[0.25,0.78],[0.35,1.2],[0.5,1.5],[0.7,1.15],[0.85,0.48]]}],"travel":{"dist":1.6,"along":[[0.25,0],[0.35,0.15],[0.5,0.5],[0.7,0.85],[0.85,1]]}},"knockdown":{"label":"Knocked down","holds":[[0,0.04,"knocked"],[0.25,0.27,"airborne"],[0.5,0.52,"back_land"],[0.62,0.64,"back_bounce"],[0.8,0.82,"on_back"]],"travel":{"dist":-1.2,"along":[[0,0],[0.25,0.6],[0.5,0.95],[0.8,1]]}},"getup":{"label":"Get up","holds":[[0,0.446,"sitting"],[0.45,0.846,"squat"],[0.85,1.2,"ready"],[1.55,1.6,"guard"]]},"combo":{"label":"Three-blow combo","holds":[[0,0.02,"guard"],[0.12,0.2,"windup"],[0.28,0.3,"strike"],[0.4,0.48,"follow"],[0.63,0.65,"backhand"],[0.8,0.88,"windup"],[1.03,1.2,"thrust"],[1.48,1.5,"guard"]],"layers":[{"fore_r.wrist":[[0,0],[0.88,0],[1.03,76],[1.2,76],[1.5,0]]}]}}}</script>
 <script>
 "use strict";
 // ------------------------------------------------------------ small maths
@@ -129,13 +151,17 @@ function hash(n){const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(
 
 // ------------------------------------------------------------ reading a scene
 // Tracks ease between keys with Catmull-Rom curves; before and after they hold.
+function keySlope(p0,p1,p2,first,last){const wl=p1.t-p0.t,wr=p2.t-p1.t;if(first)return (p2.v-p1.v)/(wr||1);if(last)return (p1.v-p0.v)/(wl||1);
+  const dl=(p1.v-p0.v)/(wl||1),dr=(p2.v-p1.v)/(wr||1);if(dl*dr<=0)return 0;const s=(p2.v-p0.v)/((p2.t-p0.t)||1),lim=3*Math.min(Math.abs(dl),Math.abs(dr));return s>0?Math.min(s,lim):-Math.min(-s,lim)}
 function trackAt(tr,t){
   const k=tr.keys; if(!k.length) return 0;
   if(t<=k[0].t) return k[0].v; if(t>=k[k.length-1].t) return k[k.length-1].v;
   let i=1; while(k[i].t<t) i++;
   const p0=k[Math.max(0,i-2)],p1=k[i-1],p2=k[i],p3=k[Math.min(k.length-1,i+1)];
   const u=(t-p1.t)/((p2.t-p1.t)||1);
-  const m1=(p2.v-p0.v)/((p2.t-p0.t)||1)*(p2.t-p1.t), m2=(p3.v-p1.v)/((p3.t-p1.t)||1)*(p2.t-p1.t);
+  // sw_slope (std/software.kos): zero where the motion turns or holds, so a hold stays still and
+  // nothing overshoots a key; Kosika's checker reads the same curve
+  const m1=keySlope(p0,p1,p2,i-2<0,false)*(p2.t-p1.t), m2=keySlope(p1,p2,p3,false,i+1>k.length-1)*(p2.t-p1.t);
   const u2=u*u,u3=u2*u;
   return (2*u3-3*u2+1)*p1.v+(u3-2*u2+u)*m1+(-2*u3+3*u2)*p2.v+(u3-u2)*m2;
 }
@@ -191,12 +217,39 @@ const LOOKS={
   clay:{board:hex('#2c2e33'),ink:hex('#1c1e22'),accent:hex('#e4e4e4'),paper:hex('#d6d6d6'),light:hex('#d6d6d6'),dark:hex('#1c1e22'),width:1.6,guides:0,offset:0,
     sky:[hex('#2c2e33'),hex('#55585f'),hex('#55585f')],floor:hex('#7a7d84'),set:hex('#aeb0b5'),town:hex('#5d6067'),window:hex('#5d6067'),moon:hex('#c4c4c4'),scarf:hex('#a3a5aa'),
     parts:{root:hex('#bdbec2'),thigh_l:hex('#bdbec2'),thigh_r:hex('#bdbec2'),shin_l:hex('#bdbec2'),shin_r:hex('#bdbec2'),foot_l:hex('#bdbec2'),foot_r:hex('#bdbec2'),
-      chest:hex('#bdbec2'),arm_l:hex('#bdbec2'),arm_r:hex('#bdbec2'),fore_l:hex('#bdbec2'),fore_r:hex('#bdbec2'),head:hex('#c6c7cb'),hair:hex('#8f9197')}},
+      chest:hex('#bdbec2'),arm_l:hex('#bdbec2'),arm_r:hex('#bdbec2'),fore_l:hex('#bdbec2'),fore_r:hex('#bdbec2'),head:hex('#c6c7cb'),hair:hex('#8f9197')},
+    eyes:{white:hex('#f0f0f0'),iris:hex('#5d6067'),pupil:hex('#1d1e22')},eyesRival:{white:hex('#e6e6e6'),iris:hex('#808389'),pupil:hex('#1d1e22')},
+    // the sculpt's eleven materials: dark, skin, cloth, trousers, gold, hair, jacket, shirt, shoes, glow, stone
+    mats:['#55585f','#c6c7cb','#bdbec2','#a9abb0','#e4e4e4','#8f9197','#b3b4b8','#d0d1d4','#6e7076','#f0f0f0','#9a9ca0'].map(h=>hex(h)),
+    matsRival:['#45474d','#a3a5a9','#97999e','#86888d','#d0d0d0','#5f6167','#8f9196','#b4b5b9','#55575c','#e6e6e6','#7f8185'].map(h=>hex(h)),
+    matsCrowd:[['#4a4c52','#a8aaae','#8e9095','#7b7d82','#cfcfcf','#55575c','#85878c','#acadb1','#4d4f54','#e0e0e0','#77797d'],['#4a4c52','#b2b4b8','#9a9ca1','#8a8c91','#cfcfcf','#6a6c71','#929499','#b9babe','#55575c','#e0e0e0','#808286'],
+      ['#4a4c52','#9fa1a5','#83858a','#727479','#cfcfcf','#4c4e53','#7c7e83','#a3a4a8','#46484d','#e0e0e0','#6f7175']].map(m=>m.map(h=>hex(h))),
+    // a second figure, a shade darker, so two greys read apart
+    rival:{root:hex('#97999e'),thigh_l:hex('#97999e'),thigh_r:hex('#97999e'),shin_l:hex('#97999e'),shin_r:hex('#97999e'),foot_l:hex('#97999e'),foot_r:hex('#97999e'),
+      chest:hex('#97999e'),arm_l:hex('#97999e'),arm_r:hex('#97999e'),fore_l:hex('#97999e'),fore_r:hex('#97999e'),head:hex('#a3a5a9'),hair:hex('#5f6167')}},
+  // the X-ray (layout) view, like a 3D package's x-ray: every body and set piece see-through, the
+  // skeleton's bones and joints drawn inside the figures and shown through everything, set pieces by
+  // their edges. No characters, no colour: this is where scenes, poses and motion are blocked out; the
+  // characters (kits) and the look go on afterwards, on the same skeletons.
+  xray:{board:hex('#1a1e26'),ink:hex('#6fc8ff'),accent:hex('#ffae42'),paper:hex('#ffe2b0'),light:hex('#d6e4f0'),dark:hex('#0d1016'),width:1.1,guides:0,offset:0,
+    sky:[hex('#14171e'),hex('#262c38'),hex('#262c38')],floor:hex('#3b4352'),set:hex('#7d8aa0'),town:hex('#2c3340'),window:hex('#2c3340'),moon:hex('#9aa6b8'),scarf:hex('#8fb3d0'),
+    parts:{root:hex('#8fb3d0'),thigh_l:hex('#8fb3d0'),thigh_r:hex('#8fb3d0'),shin_l:hex('#8fb3d0'),shin_r:hex('#8fb3d0'),foot_l:hex('#8fb3d0'),foot_r:hex('#8fb3d0'),
+      chest:hex('#8fb3d0'),arm_l:hex('#8fb3d0'),arm_r:hex('#8fb3d0'),fore_l:hex('#8fb3d0'),fore_r:hex('#8fb3d0'),head:hex('#9cc0dc'),hair:hex('#8fb3d0')},
+    rival:{root:hex('#c99a8f'),thigh_l:hex('#c99a8f'),thigh_r:hex('#c99a8f'),shin_l:hex('#c99a8f'),shin_r:hex('#c99a8f'),foot_l:hex('#c99a8f'),foot_r:hex('#c99a8f'),
+      chest:hex('#c99a8f'),arm_l:hex('#c99a8f'),arm_r:hex('#c99a8f'),fore_l:hex('#c99a8f'),fore_r:hex('#c99a8f'),head:hex('#d4a89d'),hair:hex('#c99a8f')}},
   painted:{board:hex('#0b0a12'),ink:hex('#f1eee6'),accent:hex('#f5b13d'),paper:hex('#f1eee6'),light:hex('#f1eee6'),dark:hex('#07080c'),width:2.8,guides:0,offset:0},
   comic:{board:hex('#140f2e'),ink:hex('#140d1f'),accent:hex('#ffc83d'),paper:hex('#fff1d0'),light:hex('#fff1d0'),dark:hex('#140d1f'),width:3.2,guides:0,offset:2.2,
     sky:[hex('#120c2c'),hex('#4a1d63'),hex('#d2456b')],floor:hex('#4b3f6b'),set:hex('#6a5d9e'),town:hex('#221d4a'),window:hex('#ffc96b'),moon:hex('#fff1d0'),scarf:hex('#e43d4f'),
     parts:{root:hex('#2c2f72'),thigh_l:hex('#2c2f72'),thigh_r:hex('#2c2f72'),shin_l:hex('#2c2f72'),shin_r:hex('#2c2f72'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
-      chest:hex('#1e9e9a'),arm_l:hex('#1e9e9a'),arm_r:hex('#1e9e9a'),fore_l:hex('#b9784f'),fore_r:hex('#b9784f'),head:hex('#b9784f'),hair:hex('#1c1430')}}
+      chest:hex('#1e9e9a'),arm_l:hex('#1e9e9a'),arm_r:hex('#1e9e9a'),fore_l:hex('#b9784f'),fore_r:hex('#b9784f'),head:hex('#b9784f'),hair:hex('#1c1430')},
+    eyes:{white:hex('#fff6e8'),iris:hex('#c77b1f'),pupil:hex('#1a0f12')},eyesRival:{white:hex('#fff6e8'),iris:hex('#3fb6d9'),pupil:hex('#0d1424')},
+    mats:['#140d1f','#b9784f','#e8553d','#2c2f72','#ffc83d','#1c1430','#1e9e9a','#efe7d6','#140d1f','#ffe9a8','#6b6d8a'].map(h=>hex(h)),
+    matsRival:['#140d1f','#dcae86','#b8323f','#2a1f33','#ffc83d','#efe9dc','#b8323f','#efe7d6','#140d1f','#ffe9a8','#6b6d8a'].map(h=>hex(h)),
+    matsCrowd:[['#140d1f','#c98d63','#7a1f2e','#231a2b','#e0a52f','#2a1c18','#7a1f2e','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a'],['#140d1f','#a86d46','#5c2a6e','#1f1a33','#e0a52f','#1c1430','#5c2a6e','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a'],
+      ['#140d1f','#e0b48e','#8a3a1c','#2b2230','#e0a52f','#3b2a22','#8a3a1c','#d9cfbf','#140d1f','#ffe9a8','#5d5f7a']].map(m=>m.map(h=>hex(h))),
+    // a second figure: crimson coat, dark legs, white hair
+    rival:{root:hex('#2a1f33'),thigh_l:hex('#2a1f33'),thigh_r:hex('#2a1f33'),shin_l:hex('#2a1f33'),shin_r:hex('#2a1f33'),foot_l:hex('#efe7d6'),foot_r:hex('#efe7d6'),
+      chest:hex('#b8323f'),arm_l:hex('#b8323f'),arm_r:hex('#b8323f'),fore_l:hex('#dcae86'),fore_r:hex('#dcae86'),head:hex('#dcae86'),hair:hex('#efe9dc')}}
 };
 function shader(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
 function program(vs,fs){const p=gl.createProgram();gl.attachShader(p,shader(vs,gl.VERTEX_SHADER));gl.attachShader(p,shader(fs,gl.FRAGMENT_SHADER));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
@@ -218,17 +271,16 @@ void main(){
 }`);
 // solid pass. Chalkboard: bodies fill with the board colour and write depth,
 // so lines behind them are hidden. Comic: toon bands, halftone, hatching.
-const solid=program(`#version 300 es
-in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
-void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,
-`#version 300 es
+const SOLID_FS=`#version 300 es
 precision highp float; in vec3 vN; in vec3 vC; in vec3 vW; in float vK;
-uniform vec3 board; uniform float comic; uniform float clay; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec3 win; out vec4 o;
+uniform vec3 board; uniform float comic; uniform float clay; uniform float see; uniform float impact; uniform vec3 dark; uniform vec3 L; uniform vec3 eye; uniform float cell; uniform vec4 shadow; uniform vec4 shadows[32]; uniform int nSh; uniform vec3 win; out vec4 o;
+// the contact shadow under the first figure, and under every other (a crowd has many)
+float shd(vec2 p){float s=length((p-shadow.xz)/vec2(.42,.6)*shadow.w);for(int i=0;i<32;i++){if(i>=nSh)break;vec4 q=shadows[i];s=min(s,length((p-q.xz)/vec2(.42,.6)*q.w));}return s;}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float dots(float k,float sc,float ang){ // 1 inside a halftone dot of coverage k
   vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*gl_FragCoord.xy/(cell*sc); vec2 c=fract(g)-.5; float r=.62*sqrt(clamp(k,0.,1.)); float d=length(c); float aa=fwidth(d);
   return 1.-smoothstep(r-aa,r+aa,d);}
-void main(){
+void main0(){
   if(impact>.5){o=vec4(dark,1.);return;}
   if(comic<.5){o=vec4(board,1.);return;}
   vec3 n=normalize(vN); vec3 base=vC; vec3 shade=base*vec3(.38,.36,.62)+vec3(.02,.0,.06); vec3 deep=mix(shade,dark,.55);
@@ -239,7 +291,7 @@ void main(){
     if(vK>1.5){ // the floor: a metre grid and a soft contact shadow, fading into the distance
       vec2 g=abs(fract(vW.xz)-.5); float gw=(fwidth(vW.x)+fwidth(vW.z))*.7;
       float grid=1.-smoothstep(0.,gw,min(.5-g.x,.5-g.y));
-      float s=length((vW.xz-shadow.xz)/vec2(.42,.6)*shadow.w); float ao=mix(.5,1.,smoothstep(.25,1.35,s));
+      float s=shd(vW.xz); float ao=mix(.5,1.,smoothstep(.25,1.35,s));
       vec3 c=mix(base*ao,base*.7,grid*.55); o=vec4(mix(c,board,clamp((length(vW-eye)-5.)/28.,0.,.6)),1.);return;}
     float key=max(dot(n,L),0.), fill=max(dot(n,normalize(vec3(.65,.15,.55))),0.), sky=.5+.5*n.y;
     float spec=pow(max(dot(n,normalize(L+E)),0.),36.), rim=pow(1.-max(dot(n,E),0.),3.);
@@ -252,7 +304,7 @@ void main(){
     vec3 c=mix(base,win,w); c=mix(c,base*.6,dots(.35,1.,.5)*(1.-w)*step(abs(n.x),.5));
     o=vec4(c,1.);return;}
   if(vK>1.5){ // the floor: a halftone contact shadow under the body, darker far away
-    float s=length((vW.xz-shadow.xz)/vec2(.42,.6)*shadow.w);
+    float s=shd(vW.xz);
     lit=mix(.3,.8,smoothstep(.55,1.25,s))-clamp((length(vW-eye)-4.)/30.,0.,.2);
   } else {
     lit=dot(n,L)*.5+.5;
@@ -264,7 +316,19 @@ void main(){
   // a cool rim of moonlight on the edge that faces away from the key light
   if(vK<1.5){float rim=1.-max(dot(n,normalize(eye-vW)),0.); if(rim>.72&&dot(n,L)<.1) c=mix(c,vec3(.62,.7,1.),.55);}
   o=vec4(c,1.);
-}`);
+}
+// the X-ray view: every solid at the same low opacity, so what is behind shows through
+void main(){main0(); if(see>0.) o.a=see;}`;
+const solid=program(`#version 300 es
+in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,SOLID_FS);
+const skinned=program(`#version 300 es
+// a sculpted body (software/sculpt.js), skinned on the GPU: each vertex follows two parts by its weight
+in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[48]; uniform vec3 matC[11]; uniform mat4 vp; uniform float grow; uniform float kind; uniform float headBone;
+out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
+void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vec3 p=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
+  vec3 n=normalize(mix(xf(c,vec4(nrm,0.)),xf(a,vec4(nrm,0.)),wgt));p+=n*grow*(a==int(headBone+.5)&&wgt>.5?.4:1.);vN=n;vC=matC[int(mat+.5)];vW=p;vK=kind;gl_Position=vp*vec4(p,1.);}`,SOLID_FS);
 // line pass: every segment is a screen-space quad, so lines have real width.
 // `screen` draws segments given in screen coordinates (speed lines, bursts).
 const line=program(`#version 300 es
@@ -305,6 +369,49 @@ const STRIDE=9*4; [['a',3,0],['b',3,12],['w',1,24],['al',1,28],['acc',1,32]].for
 const solidVAO=gl.createVertexArray(); gl.bindVertexArray(solidVAO);
 const solidBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf);
 [['pos',3,0],['nrm',3,12],['col',3,24],['kind',1,36]].forEach(([n,s,o])=>{const l=gl.getAttribLocation(solid,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,o);});
+// Sculpted figures in the grey and comic passes. A shot that names a figure's character with a kit
+// prop ("kit: lean, short hair, clean-shaven"; its at[0] says which figure, 0 the first) draws that
+// figure as a sculpted body (software/sculpt.js) instead of rounded parts: built once, skinned on
+// the GPU every frame, shaded like everything else, with an ink outline from a slightly grown copy
+// drawn inside out.
+// Figures with the same words and build share one sculpt (a crowd of a hundred is a few meshes,
+// each drawn many times with its own pose). Crowd figures ("crowd...") are sculpted coarser.
+const sculpts={},shapes={};
+// A body Kosika bound to the stickman the Blender way (std/software_skin.kos, baked to
+// software/skin_person.js): one mesh, two bones and a weight per point, posed from the same
+// tracks as the stickman. Its rest pose is the stickman standing straight, every angle zero.
+function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length/3;
+  const pos=new Float32Array(n*3);for(let i=0;i<n*3;i++)pos[i]=k.points[i]/1000;
+  const nrm=new Float32Array(n*3),T=k.tris;
+  for(let i=0;i<T.length;i+=3){const a=T[i]*3,b=T[i+1]*3,c=T[i+2]*3;const u=[pos[b]-pos[a],pos[b+1]-pos[a+1],pos[b+2]-pos[a+2]],v=[pos[c]-pos[a],pos[c+1]-pos[a+1],pos[c+2]-pos[a+2]],f=V.cross(u,v);
+    for(const j of [a,b,c]){nrm[j]+=f[0];nrm[j+1]+=f[1];nrm[j+2]+=f[2]}}
+  for(let i=0;i<n;i++){const l=Math.hypot(nrm[i*3],nrm[i*3+1],nrm[i*3+2])||1;nrm[i*3]/=l;nrm[i*3+1]/=l;nrm[i*3+2]/=l}
+  const rest={};for(const p of mine)rest[p.name]={r:[1,0,0,0,1,0,0,0,1],t:p.parent?ap(rest[p.parent],p.joint):p.joint};
+  const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
+  return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
+function sculptFor(pre,words,parts){
+  const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
+  const step=pre.startsWith('crowd')?0.014:0.009,key=step+'|'+words+'|'+mine.map(p=>p.joint.join(',')+';'+p.radii.join(',')).join('/');
+  if(sculpts[pre]&&sculpts[pre].key===key)return sculpts[pre];
+  if(shapes[key])return sculpts[pre]=shapes[key];
+  const war=/\bwarrior\b/.test(words),body=/\bmeasured\b/.test(words)&&window.KosikaSkins&&window.KosikaSkins.person?boundBody('person',mine):window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step,look:words});
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1]].forEach(([n,a,s])=>{const l=gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
+  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);gl.bindVertexArray(null);
+  return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
+}
+// the figures a shot sculpts: [{pre, words}], from its kit props
+function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||scene.look==='comic'))return []; // the X-ray view shows the stickman, never the character
+  // the chalkboard keeps its line figures; the painted look sculpts its own
+  const roots=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
+  const kits=props.filter(p=>p.kind.startsWith('kit:')),words=p=>p.kind.slice(4).trim(),idx=p=>Math.round((p.at||[0])[0]||0);
+  const named=kits.filter(p=>idx(p)>=0).map(p=>({pre:roots[idx(p)],words:words(p)})).filter(f=>f.pre!==undefined);
+  // a kit at -1 is for every figure without its own; several such kits take turns, so a crowd varies
+  const any=kits.filter(p=>idx(p)<0),rest=roots.filter(r=>!named.some(f=>f.pre===r));
+  return any.length?named.concat(rest.map((r,i)=>({pre:r,words:words(any[i%any.length])}))):named}
+// each figure's colours: the first its own, the rival his, a crowd member one of the crowd's by its number
+function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
+  const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
 const skyVAO=gl.createVertexArray(); gl.bindVertexArray(skyVAO);
 const skyBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]),gl.STATIC_DRAW);
 const locS=gl.getAttribLocation(sky,'corner'); gl.enableVertexAttribArray(locS); gl.vertexAttribPointer(locS,2,gl.FLOAT,false,0,0);
@@ -316,11 +423,12 @@ function mul4(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++
 function project(vp,p){const x=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],y=vp[1]*p[0]+vp[5]*p[1]+vp[9]*p[2]+vp[13],w=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];return [x/w,y/w,w]}
 
 // ------------------------------------------------------------ the scene
-let scene=null, meshes={}, tracksBy={}, look=LOOKS.chalkboard, hair=null;
+let scene=null, meshes={}, tracksBy={}, look=LOOKS.chalkboard, hair=null, hairs={};
 function load(s){
   scene=s; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
   for(const p of s.parts) meshes[p.name]=ellipsoid(p.radii);
   const head=s.parts.find(p=>p.name==='head'); hair=head?hairMesh(head.radii):null;
+  hairs={}; for(const h of s.parts) if(h.name.endsWith('.head')) hairs[h.name]=hairMesh(h.radii);
   for(const tr of s.tracks) tracksBy[tr.part+'.'+tr.axis]=tr;
   document.getElementById('title').textContent=s.title;
   document.getElementById('info').textContent=`${s.seconds} s · ${s.parts.length} parts · ${s.tracks.length} tracks · ${s.look==='comic'?'comic look':s.look==='painted'?'painted look':s.look==='clay'?'grey (clay) pass':'Kosika chalkboard'} · written in Kosika`;
@@ -336,7 +444,7 @@ function pose(t){
   for(const p of scene.parts){
     const r=rotXYZ(tv(p.name,'x',t,0),tv(p.name,'y',t,0),tv(p.name,'z',t,0));
     let j=p.joint;
-    if(p.name==='root') j=[tv('root','px',t,p.joint[0]),tv('root','py',t,p.joint[1]),tv('root','pz',t,p.joint[2])];
+    if(p.name==='root'||p.name.endsWith('.root')) j=[tv(p.name,'px',t,p.joint[0]),tv(p.name,'py',t,p.joint[1]),tv(p.name,'pz',t,p.joint[2])]; // "rival.root" moves a second figure
     const local={r,t:j};
     out[p.name]=p.parent?compose(out[p.parent],local):local;
   }
@@ -383,7 +491,22 @@ function wedge(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(
   quad(P(-1,0,1),P(1,0,1),P(1,h,-1),P(-1,h,-1),N(0,s[2]/Ls,h/Ls),col,0); quad(P(1,0,-1),P(-1,0,-1),P(-1,h,-1),P(1,h,-1),N(0,0,-1),col,0);
   for(const g of [-1,1]){const nn=N(g,0,0);tri(P(g,0,1),P(g,0,-1),P(g,h,-1),nn,col,0)}
   for(const [a,b2] of [[[-1,0,1],[1,0,1]],[[-1,0,-1],[1,0,-1]],[[-1,h,-1],[1,h,-1]],[[-1,0,1],[-1,0,-1]],[[1,0,1],[1,0,-1]],[[-1,0,-1],[-1,h,-1]],[[1,0,-1],[1,h,-1]],[[-1,0,1],[-1,h,-1]],[[1,0,1],[1,h,-1]]]) seg(P(...a),P(...b2),1.5,al)}
-const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree'], setPiece=p=>SETKINDS.includes(p.kind);
+// a hill: a block whose top is narrower than its base (55% smaller), so its sides slope; a mountain or raised ground
+function hill(c,s,turn,col,al){const t=turn*D,cs=Math.cos(t),sn=Math.sin(t),R=(x,z)=>[x*cs+z*sn,-x*sn+z*cs],k=0.45;
+  const P=(i,top,l)=>{const f=top?k:1,r=R(i*s[0]/2*f,l*s[2]/2*f);return [c[0]+r[0],c[1]+(top?s[1]:0),c[2]+r[1]]};
+  const side=(a,b2,c2,d2)=>{const n=V.norm(V.cross(V.sub(b2,a),V.sub(d2,a)));quad(a,b2,c2,d2,n,col,0)};
+  side(P(-1,0,1),P(1,0,1),P(1,1,1),P(-1,1,1));side(P(1,0,-1),P(-1,0,-1),P(-1,1,-1),P(1,1,-1));side(P(1,0,1),P(1,0,-1),P(1,1,-1),P(1,1,1));side(P(-1,0,-1),P(-1,0,1),P(-1,1,1),P(-1,1,-1));
+  quad(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],col,0);
+  for(const [i,l] of [[-1,1],[1,1],[1,-1],[-1,-1]]){seg(P(i,0,l),P(i,1,l),1.5,al)}
+  for(const top of [0,1]) for(const [a,b2] of [[[-1,1],[1,1]],[[1,1],[1,-1]],[[1,-1],[-1,-1]],[[-1,-1],[-1,1]]]) seg(P(a[0],top,a[1]),P(b2[0],top,b2[1]),1.5,al)}
+// a plain tree: a trunk and one round crown, the stand-in for an ordinary tree; the wind sways the crown
+function plainTree(a,base,sway,t,col,al,gloss){const h=a[2],r=a[3],top=V.add(base,[sway*Math.sin(t*3.1+a[0]),h-r*0.6,sway*0.4*Math.cos(t*2.3+a[1])]);
+  tube(base,V.lerp(base,top,0.85),Math.max(0.05,h*0.03),Math.max(0.03,h*0.018),col,al);const q=Math.round(r*100)/100;
+  ballMesh['crown'+q]=ballMesh['crown'+q]||ellipsoid([q,q*0.9,q],10,16);body(ballMesh['crown'+q],{r:rotXYZ(0,0,0),t:top},[0,0,0],col,1.4,gloss,()=>[0,0,0])}
+let showPath=false,showOnion=false;
+// whose path and ghosts the view shows: the figure of the chosen part; the first figure if none
+const pathRoot=()=>{const s=window.__selected||'',m=/^([a-z][a-z0-9_]*)\./.exec(s);return m&&!/^crowd/.test(m[1])&&scene.parts.some(q=>q.name===m[1]+'.root')?m[1]+'.root':'root'};
+const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree','hill','plaintree'], setPiece=p=>SETKINDS.includes(p.kind);
 // a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
 function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
   for(let i=0;i<n;i++){const a0=i/n*2*Math.PI,a1=(i+1)/n*2*Math.PI,n0=V.add(V.mul(u,Math.cos(a0)),V.mul(w,Math.sin(a0))),n1=V.add(V.mul(u,Math.cos(a1)),V.mul(w,Math.sin(a1)));
@@ -405,7 +528,7 @@ function growTree(x,z,h,spread,seed){const hash=n=>{const v=Math.sin(n*12.9898)*
 // where a set piece's tracks put it at time t (set1 is the first set piece), as std/software.kos sw_set_moved works it out;
 // a ball rolls toward its own +z, so its turn sets which way it rolls
 function placed(pr,k,t){const id='set'+k,a=pr.at.slice(),tu=tv(id,'turn',t,0),sw=tv(id,'swing',t,0);a[0]+=tv(id,'x',t,0);a[1]+=tv(id,'z',t,0);
-  const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
+  const ti=pr.kind==='steps'?6:(pr.kind==='block'||pr.kind==='ramp'||pr.kind==='hill')?5:-1;if(ti>=0)a[ti]=(a[ti]||0)+tu;
   if(sw&&pr.kind==='block'){const w=a[2]/2,ex=a[0]-w*Math.cos(a[5]*D),ez=a[1]+w*Math.sin(a[5]*D),t2=a[5]+sw;a[0]=ex+w*Math.cos(t2*D);a[1]=ez-w*Math.sin(t2*D);a[5]=t2}
   return {a,lift:tv(id,'lift',t,0),roll:tv(id,'roll',t,0),turn:tu,sway:tv(id,'sway',t,0)}}
 function body(mesh,m,cen,col,w,guides,jit,acc=0){
@@ -456,7 +579,7 @@ function drawPainted(t,tp,P,cam,props,W,H){
 }
 function drawFrame(t){
   const W=canvas.width,H=canvas.height; segs=[]; tris=[]; flat=[];
-  const clay=scene.look==='clay', comic=scene.look==='comic'||clay, L=look; // the grey pass fills shapes like comic, in greys
+  const xray=scene.look==='xray', clay=scene.look==='clay'||xray, comic=scene.look==='comic'||clay, L=look; // the grey pass fills shapes like comic, in greys
   // the editor can look through its own free camera instead of the shot's
   let cam=window.__camOverride?window.__camOverride(t):cameraAt(scene.camera,t);
   const props=scene.props||[];
@@ -477,26 +600,51 @@ function drawFrame(t){
     return {segments:0,triangles:0,painted:true};
   }
   const sc=W/1280;
-  // bodies: silhouettes from faces that turn away from the camera
+  // bodies: silhouettes from faces that turn away from the camera (a sculpted figure is drawn later)
+  const sculptedNow=sculptedFigures(props),isSculpted=n=>sculptedNow.some(f=>f.pre?n.startsWith(f.pre):!n.includes('.'));
   for(const p of scene.parts){
+    if(isSculpted(p.name)) continue;
     const jit=(i)=>{const h1=hash(i*3.1+boil*17.3+p.name.length),h2=hash(i*7.7+boil*5.1);return V.mul([h1-.5,h2-.5,0],0.0035)};
-    body(meshes[p.name],P[p.name],p.centre,comic?(L.parts[p.name]||L.parts.chest):L.board,L.width,L.guides,jit,window.__selected===p.name?1:0);
+    const dot=p.name.indexOf('.'),pal=dot>=0&&L.rival?L.rival:L.parts,base=p.name.slice(dot+1);
+    body(meshes[p.name],P[p.name],p.centre,comic?(pal[base]||L.parts.chest):L.board,L.width,L.guides,jit,window.__selected===p.name?1:0);
   }
+  // the X-ray view: the skeleton inside every figure, each bone from its joint to the next, and a
+  // ring at every joint, shown through bodies and set pieces alike
+  if(xray){const fw=V.norm(V.sub(cam.look,cam.eye)),ri=V.norm(V.cross(fw,[0,1,0])),upv=V.cross(ri,fw),kids={};
+    for(const p of scene.parts) if(p.parent) kids[p.parent]=(kids[p.parent]||0)+1;
+    for(const p of scene.parts){const j=ap(P[p.name],[0,0,0]);
+      if(p.parent) seg(ap(P[p.parent],[0,0,0]),j,3.2,0.95,1);
+      if(!kids[p.name]) seg(j,ap(P[p.name],V.mul(p.centre,2)),3.2,0.95,1);
+      circle(j,ri,upv,p.parent?0.022:0.04,10,2,1,2)}}
   const head=scene.parts.find(p=>p.name==='head');
-  if(head&&hair&&comic) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
+  if(head&&hair&&comic&&!xray&&!isSculpted('head')) body(hair,P.head,V.add(head.centre,[0,0.012,-0.012]),L.parts.hair,L.width,0,()=>[0,0,0]);
+  for(const [hn,hm] of Object.entries(hairs)){const h=scene.parts.find(q=>q.name===hn);if(h&&comic&&!xray&&!isSculpted(hn))body(hm,P[hn],V.add(h.centre,[0,0.012,-0.012]),(L.rival||L.parts).hair,L.width,0,()=>[0,0,0])}
   // the face, drawn on the front of the head from four tracks: blink, smile, brow, open
-  if(head){const m=P.head,c=head.centre,R=head.radii;
-    const fb=tv('head','blink',tp,0),sm=tv('head','smile',tp,0),br=tv('head','brow',tp,0),op=tv('head','open',tp,0);
-    const on=(x,y)=>ap(m,[c[0]+x,c[1]+y,c[2]+R[2]*Math.sqrt(Math.max(0,1-(x/R[0])**2-(y/R[1])**2))+0.004]);
+  for(const head of scene.parts.filter(q=>q.name==='head'||q.name.endsWith('.head'))){const hn=head.name,m=P[hn],c=head.centre,R=head.radii;
+    const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),op=tv(hn,'open',tp,0);
+    // on a sculpted head the face sits on the sculpt: the same layout, moved to its eye line and pressed onto its surface
+    const sf=sculptedNow.find(f=>f.pre+'head'===hn),sb=sf&&sculptFor(sf.pre,sf.words,scene.parts).body;
+    if(sb&&sb.noFace) continue; // a measured head has its own face
+    const anime=sb&&sb.look&&sb.look.face&&sb.look.face.anime,ES=anime?1.3:1; // anime eyes are bigger
+    const onF=(x,y,dz)=>{const X=x*0.9,Y=0.117+y*1.05;return ap(m,[X,Y,sb.faceZ(X,Y)+dz])};
+    // a filled shape on the face (eye white, iris, pupil, shine), flat colour, a hair in front of the skin
+    const fill=(pts,col,dz)=>{const q=pts.map(p=>onF(p[0],p[1],dz)),c0=onF(pts.reduce((s,p)=>s+p[0],0)/pts.length,pts.reduce((s,p)=>s+p[1],0)/pts.length,dz);for(let i=0;i<q.length;i++)tri(c0,q[i],q[(i+1)%q.length],[0,0,1],col,5)};
+    const ell2=(cx,cy,rx,ry,n=14)=>{const o=[];for(let i=0;i<n;i++){const a=2*Math.PI*i/n;o.push([cx+Math.cos(a)*rx,cy+Math.sin(a)*ry])}return o};
+    const on=sb?(x,y)=>onF(x,y,0.003):(x,y)=>ap(m,[c[0]+x,c[1]+y,c[2]+R[2]*Math.sqrt(Math.max(0,1-(x/R[0])**2-(y/R[1])**2))+0.004]);
     const line=(pts,w,al)=>{for(let i=1;i<pts.length;i++)seg(on(...pts[i-1]),on(...pts[i]),w,al)};
     const N=8;
     for(const sx of [-1,1]){const ex=0.04*sx,ey=0.01;
       // eyes: an almond that opens and shuts; a smile squints it, raised brows widen it
-      const h=0.016*(1-Math.min(1,Math.max(0,fb)))*(1+0.35*Math.max(0,br))*(1-0.45*Math.max(0,sm));
-      if(h>0.003){const up=[],lo=[];for(let i=0;i<=N;i++){const a=Math.PI*i/N,x=ex-Math.cos(a)*0.021;up.push([x,ey+Math.sin(a)*h]);lo.push([x,ey-Math.sin(a)*h*0.55])}
-        line(up,2.6,1);line(lo,1.6,0.8);
-        const r=Math.min(0.009,h*0.7),pc=[ex+0.002*sx,ey-h*0.1],ring=[];for(let i=0;i<=10;i++){const a=2*Math.PI*i/10;ring.push([pc[0]+Math.cos(a)*r,pc[1]+Math.sin(a)*r])}line(ring,2.2,1);
-        seg(on(pc[0]-r*0.4,pc[1]),on(pc[0]+r*0.4,pc[1]),3.2,1)}
+      const h=0.016*ES*(1-Math.min(1,Math.max(0,fb)))*(1+0.35*Math.max(0,br))*(1-0.45*Math.max(0,sm)),ew=0.021*ES;
+      if(h>0.003){const up=[],lo=[];for(let i=0;i<=N;i++){const a=Math.PI*i/N,x=ex-Math.cos(a)*ew;up.push([x,ey+Math.sin(a)*h]);lo.push([x,ey-Math.sin(a)*h*0.55])}
+        if(sb){ // a sculpted face gets filled eyes: the white, a tall iris, the pupil and a shine
+          const E=palFor(L,sf.pre).eyes||L.eyes||{white:[1,1,1],iris:[.3,.3,.3],pupil:[0,0,0]},al=up.concat(lo.slice(1,-1).reverse());
+          fill(al,E.white,0.0035);const ir=Math.min(ew*0.55,h*0.95),ic=[ex+0.002*sx,ey-h*0.08];
+          fill(ell2(ic[0],ic[1],ir*0.85,Math.min(ir*1.15,h*0.98)),E.iris,0.0042);fill(ell2(ic[0],ic[1],ir*0.4,Math.min(ir*0.6,h*0.6)),E.pupil,0.0048);
+          fill(ell2(ic[0]-ir*0.35*sx,ic[1]+ir*0.4,ir*0.22,ir*0.22,8),E.white,0.0054)}
+        line(up,sb?3.4:2.6,1);line(lo,1.6,0.8);
+        if(!sb){const r=Math.min(0.009,h*0.7),pc=[ex+0.002*sx,ey-h*0.1],ring=[];for(let i=0;i<=10;i++){const a=2*Math.PI*i/10;ring.push([pc[0]+Math.cos(a)*r,pc[1]+Math.sin(a)*r])}line(ring,2.2,1);
+        seg(on(pc[0]-r*0.4,pc[1]),on(pc[0]+r*0.4,pc[1]),3.2,1)}}
       else{const cl=[];for(let i=0;i<=N;i++){const u=i/N*2-1;cl.push([ex+u*0.021,ey-(sm>0.3?0.008*(1-u*u):0.002*u*u)])}line(cl,2.6,1)}
       // brows: raised, or drawn down at the inner end; a frown lifts the inner end (worry)
       const lift=0.034+0.012*br,inner=(br<0?0.012*br:0)+(sm<0?-0.009*sm:0);
@@ -505,18 +653,36 @@ function drawFrame(t){
     const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op),my=-0.052,top=[],bot=[];
     for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
-  let shadowAt=[0,0,0,1];
+  let shadowAt=[0,0,0,1],shadowsAt=new Float32Array(128),nSh=0;
+  // the motion path, as 3D packages show it: where the hips go over the whole shot, a tick each second
+  // onion skin: the same figure's bones a little before (in the ink: dark in grey, white on the chalkboard)
+  // and after (in the accent: light in grey, amber on the chalkboard), as animators flip between drawings
+  if(showOnion&&scene.parts.some(q=>q.name==='root')){const pre=pathRoot().slice(0,-4),mine=scene.parts.filter(q=>pre?q.name.startsWith(pre):!q.name.includes('.'));
+    for(const [dt,al,acc] of [[-1/2,0.3,0],[-1/3,0.45,0],[-1/6,0.65,0],[1/6,0.65,1],[1/3,0.45,1],[1/2,0.3,1]]){const tt=tp+dt;if(tt<0||tt>scene.seconds)continue;const Q=pose(tt);
+      for(const q of mine){if(!q.parent)continue;seg(ap(Q[q.parent],[0,0,0]),ap(Q[q.name],[0,0,0]),2.4,al,acc)}
+      for(const q of mine)if(!mine.some(c=>c.parent===q.name))seg(ap(Q[q.name],[0,0,0]),ap(Q[q.name],V.mul(q.centre,2)),2.4,al,acc)}}
+  if(showPath&&scene.parts.some(q=>q.name==='root')){const RT=pathRoot(),j0=scene.parts.find(q=>q.name===RT).joint,at=tt=>[tv(RT,'px',tt,j0[0]),tv(RT,'py',tt,j0[1]),tv(RT,'pz',tt,j0[2])];
+    let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){if(window.__editing){const g=window.__grab&&Math.abs(window.__grab.T-tt)<1e-6,r2=g?0.16:0.1,d4=[[r2,0,0],[0,0,r2],[-r2,0,0],[0,0,-r2]];for(let k=0;k<4;k++)seg(V.add(q,d4[k]),V.add(q,d4[(k+1)%4]),g?3.2:2.4,1,1)}else{seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}}prev=q}}
   for(const pr of props){
+    if(pr.kind==='sword'&&t>=pr.t0&&t<=pr.t1){ // a sword in the right hand; a fast swing (the tip moving over 13 m a second, not a running arm) leaves a smear, as drawn anime does
+      const fr=(scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4))[Math.round((pr.at||[0])[0]||0)]||'')+'fore_r'; // at[0] says whose hand: 0 the first figure, 1 the second
+      // the wrist (a "wrist" track on the forearm, degrees) pitches the blade: 0 holds it out ahead of the fist, about 80 runs it on along the forearm, so a raised arm points it at the sky
+      const bl=(Q,tw)=>{const a=(11.53+tv(fr,'wrist',tw,0))*Math.PI/180,h=ap(Q[fr],[0,-0.33,0]),d=V.norm(V.sub(ap(Q[fr],[0,-0.33-Math.sin(a),Math.cos(a)]),h)),g=V.norm(V.sub(ap(Q[fr],[1,-0.33,0]),h));return {h,d,g,b0:V.add(h,V.mul(d,0.1)),b1:V.add(h,V.mul(d,pr.size))}};
+      const s=bl(P,tp),was=bl(pose(Math.max(0,tp-1/12)),Math.max(0,tp-1/12)),steel=clay?L.accent:(L.paper||L.accent);
+      if(V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
+        vtx(p0,toC,steel,5);vtx(p1,toC,steel,5);vtx(q1,toC,steel,5);vtx(p0,toC,steel,5);vtx(q1,toC,steel,5);vtx(q0,toC,steel,5)}seg(was.b1,s.b1,1.6,0.8,comic?0:1)}
+      tube(V.sub(s.h,V.mul(s.d,0.09)),s.b0,0.02,0.02,L.dark,0.9);tube(V.add(s.b0,V.mul(s.g,-0.09)),V.add(s.b0,V.mul(s.g,0.09)),0.016,0.016,L.dark,0.9);tube(s.b0,s.b1,0.022,0.006,steel,0.9)}
     if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark'&&pr.kind!=='lantern')) continue; // a caught spark or a picked-up lantern stays in the hand
     if(pr.kind==='floor'){const s=pr.size/2,c=pr.at,n=12;
       if(comic){quad([c[0]-s,0,c[2]+s],[c[0]+s,0,c[2]+s],[c[0]+s,0,c[2]-s],[c[0]-s,0,c[2]-s],[0,1,0],L.floor,2);
         for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1.2,0.22);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1.2,0.22)}
         // the roof's edge: a low wall all round
         for(const [a,b] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]]){const A=[c[0]+a[0]*s,0,c[2]+a[1]*s],B=[c[0]+b[0]*s,0,c[2]+b[1]*s];const mid=V.lerp(A,B,.5),len=V.len(V.sub(B,A));box([mid[0],0.25,mid[2]],[Math.abs(B[0]-A[0])+0.3,0.5,Math.abs(B[2]-A[2])+0.3],L.town,0)}
-        const hip=ap(P.root,[0,0,0]);const up=Math.max(0,hip[1]-0.9);shadowAt=[hip[0],0,hip[2],1+up*1.6];}
+        const hip=ap(P.root,[0,0,0]);const up=Math.max(0,hip[1]-0.9);shadowAt=[hip[0],0,hip[2],1+up*1.6];
+        for(const r2 of scene.parts.filter(q=>q.name.endsWith('.root')).slice(0,32)){const h2=ap(P[r2.name],[0,0,0]);shadowsAt.set([h2[0],0,h2[2],1+Math.max(0,h2[1]-0.9)*1.6],nSh*4);nSh++}}
       else{for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
       // a hatched contact shadow under the feet
-      const hip=ap(P.root,[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}}
+      for(const rt of scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root'))){const hip=ap(P[rt.name],[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}}}
     if(pr.kind==='skyline'){for(let i=0;i<40;i++){const w=3+hash(i+40)*6,h=hash(i+80)*14*(0.4+0.6*Math.sin(i*0.7)**2),x=-pr.size/2+pr.size*(i+hash(i)*0.6)/40,z=pr.at[2]-hash(i+9)*20;
       if(comic) box([x,h/2-20,z],[w,h+40,5],V.mul(L.town,0.8+0.4*hash(i+3)),3);
       else{const a=[x-w/2,-2,z],b=[x+w/2,-2,z],c2=[x+w/2,h,z],d=[x-w/2,h,z];seg(a,d,1.2,0.35);seg(d,c2,1.2,0.35);seg(c2,b,1.2,0.35)}}}
@@ -567,8 +733,30 @@ function drawFrame(t){
       else if(pr.kind==='steps'){const n=Math.max(1,Math.round(a[3])),tu=(a[6]||0)*D;for(let i=0;i<n;i++){const lz=-(i+0.5)*a[5],h=(i+1)*a[4];obox([a[0]+lz*Math.sin(tu),y+h/2,a[1]+lz*Math.cos(tu)],[a[2],h,a[5]],a[6]||0,col,al)}}
       else if(pr.kind==='ramp') wedge([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
       else if(pr.kind==='tree') treeDraw(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
+      else if(pr.kind==='hill') hill([a[0],y,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='plaintree') plainTree(a,[a[0],y,a[1]],m.sway,t,col,al,clay?0.35:0.6);
       else if(pr.kind==='ball'){const r=a[2];ballMesh[r]=ballMesh[r]||ellipsoid([r,r,r],12,20);body(ballMesh[r],{r:rotXYZ(m.roll,m.turn,0),t:[a[0],y+r,a[1]]},[0,0,0],col,1.6,clay?0.5:0.8,()=>[0,0,0])}
       else pillar(a[0],a[1],a[2],a[3],col,al,y)}
+    // effects, declared in Kosika (std/software_fx.kos), drawn here: dust that puffs up and settles,
+    // debris thrown out with gravity, fire that flickers on twos, water with drifting ripples
+    if(pr.kind==='dust'){const a=pr.at,k=Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)),sz=a[2]||1,col=L.dust||L.light||L.paper;
+      for(let i=0;i<16;i++){const ang=hash(i*7.1+a[0])*2*Math.PI,r=sz*(0.25+0.75*(1-Math.pow(1-k,3)))*(0.55+0.45*hash(i+3.3));
+        const rr=Math.round(sz*0.09*(0.6+0.5*hash(i+9.9))*Math.sin(Math.PI*Math.min(1,k*1.15))*50)/50;if(rr<0.02)continue;
+        const c=[a[0]+Math.cos(ang)*r,rr*0.7+k*0.25*sz*hash(i+5.5),a[1]+Math.sin(ang)*r];ballMesh['puff'+rr]=ballMesh['puff'+rr]||ellipsoid([rr,rr*0.8,rr],8,12);
+        body(ballMesh['puff'+rr],{r:rotXYZ(0,0,0),t:c},[0,0,0],col,1.2,0,()=>[0,0,0])}}
+    if(pr.kind==='debris'){const a=pr.at,u=t-pr.t0,n=Math.round(a[2]||8),seed=a[3]||1,col=L.set||L.town;
+      for(let i=0;i<n;i++){const h1=hash(seed*13+i*3.1),h2=hash(seed*7+i*5.7),h3=hash(seed+i*9.3),ang=h1*2*Math.PI,sp=0.8+1.8*h2,vy=1.2+2*h3,s=0.05+0.1*hash(i+seed*2);
+        const land=2*vy/9.8,tt=Math.min(u,land),x=a[0]+Math.cos(ang)*sp*tt,z=a[1]+Math.sin(ang)*sp*tt,y=Math.max(0,vy*tt-4.9*tt*tt);
+        obox([x,y+s/2,z],[s,s*0.8,s*1.2],(u<land?u:land)*400*h2,col,0.9)}}
+    if(pr.kind==='fire'){const a=pr.at,h=a[2]||1,c=[a[0],0,a[1]],outer=L.fire||hex('#ff7a1a'),inner=L.fireCore||hex('#ffd34a'),toC=V.norm(V.sub(cam.eye,c)),side=V.norm(V.cross([0,1,0],toC));
+      for(const [col,sc,n] of [[outer,1,6],[inner,0.55,4]]) for(let i=0;i<n;i++){const off=(i/(n-1)-0.5)*0.36*h*sc,tip=h*sc*(0.55+0.45*hash(i*3.7+boil*1.3+a[0])),sway=(hash(i+boil*2.1)-0.5)*0.12*h;
+        const b0=V.add(c,V.mul(side,off-0.09*h*sc)),b1=V.add(c,V.mul(side,off+0.09*h*sc)),tp=V.add(V.add(c,V.mul(side,off+sway)),[0,tip,0]);const lift=sc<1?[0,0.01,0]:[0,0,0];
+        tri(V.add(b0,V.add(V.mul(toC,sc<1?0.02:0),lift)),V.add(b1,V.add(V.mul(toC,sc<1?0.02:0),lift)),V.add(tp,V.mul(toC,sc<1?0.02:0)),toC,col,5)}
+      for(let i=0;i<6;i++){const ph=(t*0.9+hash(i*5.5+a[1]))%1,e=V.add(c,[(hash(i+2.2)-0.5)*0.5*h,h*(0.4+ph*1.6),(hash(i+4.4)-0.5)*0.5*h]);seg(e,V.add(e,[0,0.05*h,0]),2,1-ph,1)}}
+    if(pr.kind==='water'){const a=pr.at,w=a[2],d=a[3],col=L.water||hex('#2f6f9a'),y=0.015;
+      quad([a[0]-w/2,y,a[1]+d/2],[a[0]+w/2,y,a[1]+d/2],[a[0]+w/2,y,a[1]-d/2],[a[0]-w/2,y,a[1]-d/2],[0,1,0],col,2);
+      for(let j=0;j<10;j++){const f=((j/10)+t*0.06)%1,z=a[1]-d/2+f*d,len=w*(0.15+0.25*hash(j+1.7)),x0=a[0]-w/2+(w-len)*hash(j*3.3);
+        seg([x0,y+0.01,z],[x0+len,y+0.01,z+0.04*Math.sin(t*2+j)],1.4,0.5*Math.sin(Math.PI*f),2)}}
     if(pr.kind==='speed'&&!impact){ // speed lines: streaks across the frame along the way the body moves on screen
       const Pb=pose(Math.max(0,tp-0.1)),a=project(vp,ap(P.root,[0,0,0])),b=project(vp,ap(Pb.root,[0,0,0]));
       let d=[(a[0]-b[0])*W,(a[1]-b[1])*H];const dl=Math.hypot(d[0],d[1]);d=dl>2?[d[0]/dl,d[1]/dl]:[1,0];const nrm=[-d[1],d[0]];
@@ -595,8 +783,19 @@ function drawFrame(t){
   gl.useProgram(solid); gl.bindVertexArray(solidVAO); gl.bindBuffer(gl.ARRAY_BUFFER,solidBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tris),gl.DYNAMIC_DRAW);
   gl.uniformMatrix4fv(U(solid,'vp'),false,vp); gl.uniform3fv(U(solid,'board'),L.board); gl.uniform1f(U(solid,'comic'),comic?1:0); gl.uniform1f(U(solid,'clay'),clay?1:0); gl.uniform1f(U(solid,'impact'),impact?1:0);
   gl.uniform3fv(U(solid,'dark'),L.dark); gl.uniform3fv(U(solid,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(solid,'eye'),cam.eye); gl.uniform1f(U(solid,'cell'),cell);
-  gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
+  gl.uniform4fv(U(solid,'shadow'),shadowAt); gl.uniform4fv(U(solid,'shadows'),shadowsAt);gl.uniform1i(U(solid,'nSh'),nSh); gl.uniform3fv(U(solid,'win'),L.window||L.accent);
+  gl.uniform1f(U(solid,'see'),xray?0.24:0); if(xray){gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1,1); gl.drawArrays(gl.TRIANGLES,0,tris.length/10); gl.disable(gl.POLYGON_OFFSET_FILL);
+  if(xray){gl.depthMask(true);gl.disable(gl.BLEND)}
+  if(sculptedNow.length){gl.useProgram(skinned);
+    gl.uniformMatrix4fv(U(skinned,'vp'),false,vp); gl.uniform3fv(U(skinned,'board'),L.board); gl.uniform1f(U(skinned,'comic'),comic?1:0); gl.uniform1f(U(skinned,'clay'),clay?1:0); gl.uniform1f(U(skinned,'impact'),impact?1:0);
+    gl.uniform3fv(U(skinned,'dark'),L.dark); gl.uniform3fv(U(skinned,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(skinned,'eye'),cam.eye); gl.uniform1f(U(skinned,'cell'),cell);
+    gl.uniform4fv(U(skinned,'shadow'),shadowAt); gl.uniform4fv(U(skinned,'shadows'),shadowsAt);gl.uniform1i(U(skinned,'nSh'),nSh); gl.uniform3fv(U(skinned,'win'),L.window||L.accent);
+    for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];
+      gl.uniform4fv(U(skinned,'bones'),window.KosikaSculpt.skin(s.body,Pb));gl.uniform1f(U(skinned,'headBone'),s.body.parts.indexOf('head'));gl.uniform3fv(U(skinned,'matC'),[].concat(...(palFor(L,f.pre).mats||Array(11).fill(L.board))));
+      gl.bindVertexArray(s.vao);gl.uniform1f(U(skinned,'grow'),0);gl.uniform1f(U(skinned,'kind'),0);gl.drawElements(gl.TRIANGLES,s.count,s.type,0);
+      // the ink outline: a grown copy, inside out, in the ink colour (none in the chalkboard look)
+      if(comic&&!impact){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(U(skinned,'grow'),clay?0.006:0.009);gl.uniform1f(U(skinned,'kind'),6);gl.uniform3fv(U(skinned,'matC'),[].concat(...Array(11).fill(L.dark)));gl.drawElements(gl.TRIANGLES,s.count,s.type,0);gl.disable(gl.CULL_FACE)}}}
   // line widths are in pixels of a 1280-wide frame; scale them to this canvas
   for(let i=6;i<segs.length;i+=9) segs[i]*=sc; for(let i=6;i<flat.length;i+=9) flat[i]*=sc;
   gl.useProgram(line); gl.bindVertexArray(lineVAO); gl.bindBuffer(gl.ARRAY_BUFFER,instBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(segs),gl.DYNAMIC_DRAW);
@@ -610,7 +809,9 @@ function drawFrame(t){
     gl.uniform3fv(U(line,'tintC'),hex('#ff2d7a'));gl.uniform2f(U(line,'shift'),o,-o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
     gl.uniform3fv(U(line,'tintC'),hex('#1fd6ff'));gl.uniform2f(U(line,'shift'),-o,o*0.5);gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9)}
   gl.uniform1f(U(line,'tint'),0); gl.uniform2f(U(line,'shift'),0,0);
+  if(xray) gl.disable(gl.DEPTH_TEST); // the X-ray view: edges and bones show through everything
   gl.drawArraysInstanced(gl.TRIANGLES,0,6,segs.length/9);
+  if(xray) gl.enable(gl.DEPTH_TEST);
   if(flat.length){gl.disable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),1);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.uniform1f(U(line,'screen'),0);gl.enable(gl.DEPTH_TEST)}
   gl.depthMask(true); gl.disable(gl.BLEND);
   // the beat that is happening now
@@ -641,6 +842,15 @@ document.getElementById('record').onclick=async()=>{
 };
 
 // Grey pass and style pass from one animation: the button flips the look and keeps the time.
+document.getElementById('pathBtn').onclick=()=>{showPath=!showPath;document.getElementById('pathBtn').textContent=showPath?'Hide path':'Show path';const ed=!!window.__editing;document.getElementById('reach').hidden=!(showPath&&ed);document.getElementById('faceWrap').hidden=!(showPath&&ed);if(scene)show()};
+document.getElementById('onionBtn').onclick=()=>{showOnion=!showOnion;const o=document.getElementById('onionBtn');o.textContent=showOnion?'Hide onion skin':'Onion skin';o.className=showOnion?'on':'';if(scene)show()};
+// X-ray: the stickman layout view; pressing again goes back to the look the shot had
+document.getElementById('xrayBtn').onclick=()=>{if(!scene)return;
+  if(scene.look==='xray'){scene.look=scene.beforeXray&&scene.beforeXray!=='xray'?scene.beforeXray:'clay'}else{scene.beforeXray=scene.look;scene.look='xray'}
+  const keep=t;load(scene);t=keep;show();
+  const pick=document.getElementById('lookPick');if(pick)pick.value=scene.look;
+  document.getElementById('xrayBtn').textContent=scene.look==='xray'?'Characters':'X-ray';
+  document.getElementById('greyBtn').textContent=scene.look==='clay'?'Style pass':'Grey pass'};
 document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
   if(scene.look==='clay'){scene.look=scene.styled&&scene.styled!=='clay'?scene.styled:'comic'}else{scene.styled=scene.look;scene.look='clay'}
   const keep=t;load(scene);t=keep;show();
@@ -680,8 +890,9 @@ document.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTran
 (function(){
 const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:null);
 if(!EDIT) return;
+window.__editing=true; // the viewport draws grab handles on the path while editing
 document.body.classList.add('edit');
-for(const id of ['toolbar','timeline','inspector']) document.getElementById(id).hidden=false;
+for(const id of ['toolbar','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
 const $=id=>document.getElementById(id);
 const status=(text,kind='')=>{const s=$('status');s.textContent=text;s.className='status '+kind};
 const api=async(path,body)=>{
@@ -691,7 +902,7 @@ const api=async(path,body)=>{
   if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
   return j;
 };
-const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'};
 // the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink
 const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1]};
 let selected='', free=false, fcam=null, undo=[], shotName='';
@@ -709,25 +920,61 @@ function setKey(part,axis,v){
   const k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);
   if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}
 }
-function axesOf(part){return part==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:part==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:Object.keys(AXES)}
+function axesOf(part){const j=part.split('.').pop();return j==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:j==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:j==='fore_r'||j==='fore_l'?[...Object.keys(AXES),...Object.keys(WRIST)]:Object.keys(AXES)}
 function defaultOf(part,axis){const p=scene.parts.find(p=>p.name===part);return axis==='px'?p.joint[0]:axis==='py'?p.joint[1]:axis==='pz'?p.joint[2]:0}
 function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
 
 // ---- parts and dials
 function select(name){selected=name;window.__selected=name;refresh()}
+// A crowd ("crowd0", "crowd1", ... from std/software_crowd.kos) is one item: its members are not
+// listed part by part. Pick "crowd", then a joint, and the dials move that joint on every member at
+// once, each keeping its own lean and timing; the crowd's handle in the view moves them all.
+const CROWD='crowd*';
+const isCrowd=name=>/^crowd\d+\./.test(name);
+function crowdWho(){const out=[];for(const p of scene.parts){const m=/^(crowd\d+)\.root$/.exec(p.name);if(m)out.push(m[1])}return out}
+function partLabel(n){return n.replace('_l',' left').replace('_r',' right').replace('fore','forearm').replace('root','hips')}
 function drawParts(){
-  $('partList').replaceChildren(...scene.parts.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=p.name.replace('_l',' left').replace('_r',' right').replace('fore','forearm').replace('root','hips');b.className=p.name===selected?'on':'';b.onclick=()=>select(p.name);return b}));
+  const who=crowdWho(),chips=[];
+  for(const p of scene.parts){if(isCrowd(p.name))continue;const b=document.createElement('button');b.type='button';b.textContent=partLabel(p.name);b.className=p.name===selected?'on':'';b.onclick=()=>select(p.name);chips.push(b)}
+  if(who.length){const b=document.createElement('button');b.type='button';b.textContent='crowd ('+who.length+')';b.className='crowdchip'+(selected.startsWith(CROWD)?' on':'');b.onclick=()=>select(CROWD+'.root');chips.push(b);
+    if(selected.startsWith(CROWD))for(const p of scene.parts.filter(q=>q.name.startsWith(who[0]+'.'))){const j=p.name.slice(who[0].length+1),c=document.createElement('button');c.type='button';c.textContent='crowd '+partLabel(j);c.className=selected===CROWD+'.'+j?'on':'';c.onclick=()=>select(CROWD+'.'+j);chips.push(c)}}
+  $('partList').replaceChildren(...chips);
 }
+// the crowd's value of a joint: the mean over its members
+function crowdValue(joint,axis){const who=crowdWho();let s=0;for(const w of who)s+=valueOf(w+'.'+joint,axis);return who.length?s/who.length:0}
+// Set a crowd joint to v: every member moves by the same amount, so their differences stay. With
+// ripple on, each member's key lands later the further it stands from Kiran, so it runs through the ranks.
+function setCrowd(joint,axis,v,base){const who=crowdWho(),d=v-base,rip=$('crowdRipple')&&$('crowdRipple').checked,at0=now(),k0=[tv('root','px',at0,0),tv('root','pz',at0,0)];
+  const far=w=>Math.hypot(tv(w+'.root','px',at0,0)-k0[0],tv(w+'.root','pz',at0,0)-k0[1]),near=Math.min(...who.map(far)); // the nearest rank moves now
+  for(const w of who){const own=base0[w+'.'+joint+'.'+axis];const at=rip?Math.min(scene.seconds,+(at0+(far(w)-near)/RIPPLE).toFixed(3)):at0;
+    if(at-0.15>at0+1e-3)keyAt(w+'.'+joint,axis,+(at-0.15).toFixed(3),+own.toFixed(axis.startsWith('p')?3:1)); // it waits for its turn
+    keyAt(w+'.'+joint,axis,at,+(own+d).toFixed(axis.startsWith('p')?3:1))}}
+const RIPPLE=6; // metres a second a ripple runs through a crowd
+let base0={};
+function crowdDials(box){const joint=selected.slice(CROWD.length+1),who=crowdWho();
+  $('partName').textContent='Crowd of '+who.length+': '+(joint==='root'?'hips (moves them all)':partLabel(joint));
+  const rip=document.createElement('label');rip.className='dial';const rn=document.createElement('span');rn.textContent='Ripple';const rc=document.createElement('input');rc.type='checkbox';rc.id='crowdRipple';rc.checked=!!window.__ripple;rc.onchange=()=>{window.__ripple=rc.checked};
+  const ro=document.createElement('output');ro.textContent='from Kiran, '+RIPPLE+' m/s';rip.append(rn,rc,ro);box.append(rip);
+  for(const axis of axesOf(joint)){const place=axis.startsWith('p'),face=axis in FACE,wrist=axis in WRIST;if(axis==='py')continue;
+    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
+    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
+    r.value=v;const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';const out=document.createElement('output');out.textContent=fmt(v);
+    let base=v;const grab=()=>{remember();base=crowdValue(joint,axis);base0={};for(const w of who)base0[w+'.'+joint+'.'+axis]=valueOf(w+'.'+joint,axis)};
+    r.addEventListener('pointerdown',grab);r.addEventListener('keydown',grab);
+    r.oninput=()=>{if(!Object.keys(base0).length)grab();setCrowd(joint,axis,+r.value,base);out.textContent=fmt(+r.value);name.style.color='var(--amber)';show();paint()};
+    r.onchange=()=>{base0={};status('Keyed the crowd'+"'"+'s '+partLabel(joint)+' on all '+who.length+' at '+now().toFixed(2)+' s'+(rc.checked?', rippling back through the ranks':'')+'. Save to keep it.')};
+    row.append(name,r,out);box.append(row)}}
 function drawDials(){
   const box=$('dials'); box.replaceChildren();
   if(!selected){$('partName').textContent='Pick a part';return}
+  if(selected.startsWith(CROWD)){crowdDials(box);return}
   $('partName').textContent=selected==='root'?'Hips (moves the whole body)':selected;
   for(const axis of axesOf(selected)){
-    const place=axis.startsWith('p'), face=axis in FACE, v=valueOf(selected,axis);
+    const place=axis.startsWith('p'), face=axis in FACE, wrist=axis in WRIST, v=valueOf(selected,axis);
     const row=document.createElement('label');row.className='dial';
-    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:AXES[axis];
+    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
     const r=document.createElement('input');r.type='range';
-    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else{r.min=-170;r.max=170;r.step=1}
+    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=-170;r.max=170;r.step=1}
     r.value=v;
     const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';
     const out=document.createElement('output');out.textContent=fmt(v);
@@ -743,10 +990,10 @@ function drawDials(){
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 // ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.
-const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn'],tree:['Left-right','Forward']};
+const SETF={block:['Left-right','Forward','Width','Height','Depth','Turn'],steps:['Left-right','Forward','Width','Steps','Rise','Run','Turn'],pillar:['Left-right','Forward','Radius','Height'],ball:['Left-right','Forward','Radius'],ramp:['Left-right','Forward','Width','Height','Depth','Turn'],tree:['Left-right','Forward'],hill:['Left-right','Forward','Width','Height','Depth','Turn'],plaintree:['Left-right','Forward','Height','Radius']};
 // how a set piece moves over time: keyed at the playhead like a part of the figure
 const MOVES={x:['Slide left-right',-8,8,0.05,'m'],z:['Slide forward',-8,8,0.05,'m'],lift:['Lift',0,6,0.05,'m'],turn:['Turn',-360,360,1,'°'],swing:['Swing (door)',-180,180,1,'°'],roll:['Roll',-2880,2880,5,'°'],sway:['Sway (wind)',0,1,0.01,'m']};
-const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[]),...(kind==='tree'?['sway']:[])];
+const movesOf=kind=>['x','z','lift','turn',...(kind==='block'?['swing']:[]),...(kind==='ball'?['roll']:[]),...(kind==='tree'||kind==='plaintree'?['sway']:[])];
 const setIdOf=i=>'set'+(scene.props.filter(isSet).indexOf(scene.props[i])+1);
 const SETR={'Left-right':[-12,12,0.05],'Forward':[-12,12,0.05],'Width':[0.1,12,0.05],'Height':[0.05,12,0.05],'Depth':[0.1,12,0.05],'Turn':[-180,180,1],'Steps':[1,30,1],'Rise':[0.05,0.6,0.01],'Run':[0.1,1.2,0.01],'Radius':[0.05,2,0.01]};
 let setSel=-1;
@@ -772,9 +1019,9 @@ function drawSet(){
   const clr=document.createElement('button');clr.type='button';clr.textContent='Clear its moves';clr.onclick=()=>{remember();scene.tracks=scene.tracks.filter(tr=>tr.part!==id);reload();status('Cleared the moves of '+id+'.')};box.append(clr);
   const del=document.createElement('button');del.type='button';del.textContent='Remove '+pr.kind;del.onclick=()=>{remember();scene.props.splice(setSel,1);setSel=-1;drawSet();show()};box.append(del)}
 function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
-  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:kind==='tree'?growTree(-2.4,-2.2,4.2,3.2,Math.floor(Math.random()*90)+1):[-1.8,-1.4,0.22,2.8];
+  const at=kind==='block'?[1.6,-1.6,1.2,1,1.2,0]:kind==='steps'?[0,-1.5,2,5,0.18,0.32,0]:kind==='ball'?[1.2,0.8,0.2]:kind==='ramp'?[1.6,-1.2,1,0.8,2.4,0]:kind==='tree'?growTree(-2.4,-2.2,4.2,3.2,Math.floor(Math.random()*90)+1):kind==='hill'?[2.6,-5,6,2.6,4.5,0]:kind==='plaintree'?[-2.6,-2.6,3.4,0.9]:[-1.8,-1.4,0.22,2.8];
   scene.props=scene.props||[];scene.props.push({kind,at,size:1,t0:0,t1:end});setSel=scene.props.length-1;drawSet();show();status('Added a '+kind+'. Move it with its dials, then Save.')}
-$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');
+$('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');$('addHill').onclick=()=>addSet('hill');$('addPlainTree').onclick=()=>addSet('plaintree');
 function refresh(){drawParts();drawDials();drawSet();paint()}
 
 // ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
@@ -803,6 +1050,8 @@ scrub.addEventListener('input',()=>refresh());
 
 // ---- picking a part, and the free camera
 canvas.addEventListener('pointerdown',e=>{
+  if(EDIT&&showPath&&grabPath(e))return;
+  if(EDIT&&window.__grabPart&&window.__grabPart(e))return;
   const r=canvas.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;let moved=false;
   const start=fcam&&{...fcam};
   canvas.setPointerCapture(e.pointerId);
@@ -822,21 +1071,184 @@ $('keyCam').onclick=()=>{if(!free){status('Switch to Free view, frame the shot, 
 $('delCam').onclick=()=>{const at=now(),i=scene.camera.findIndex(k=>Math.abs(k.t-at)<1e-3);if(i<0){status('No camera key at '+at.toFixed(2)+' s.','bad');return}if(scene.camera.length===1){status('A shot needs at least one camera key.','bad');return}remember();scene.camera.splice(i,1);paint();show()};
 
 // ---- keys
-function keyAll(){if(!selected)return;remember();for(const a of axesOf(selected))setKey(selected,a,valueOf(selected,a));refresh()}
-function delKeys(){if(!selected)return;remember();const at=now();for(const tr of scene.tracks)if(tr.part===selected)tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
+function keyAll(){if(!selected||selected.startsWith(CROWD))return;remember();for(const a of axesOf(selected))setKey(selected,a,valueOf(selected,a));refresh()}
+function delKeys(){if(!selected)return;remember();const at=now(),crowdJ=selected.startsWith(CROWD)?selected.slice(CROWD.length):'';for(const tr of scene.tracks)if(tr.part===selected||(crowdJ&&isCrowd(tr.part)&&tr.part.endsWith(crowdJ)))tr.keys=tr.keys.filter(k=>Math.abs(k.t-at)>=1e-3);scene.tracks=scene.tracks.filter(tr=>tr.keys.length);reload()}
 function back(){const last=undo.pop();if(!last)return;scene=JSON.parse(last);reload();status('Undone.')}
 $('keyAll').onclick=keyAll;$('delKey').onclick=delKeys;$('undo').onclick=back;
-// Key poses, the same joint lists as std/software_anime.kos (sw_ready, sw_tuck, sw_hero_landing,
-// sw_hero_stance; Rest is sw_neutral). Choosing one keys all its joints at the playhead.
-const POSES={
-  ready:{'root.py':0.78,'chest.x':40,'head.x':-30,'thigh_l.x':-50,'shin_l.x':60,'thigh_r.x':5,'shin_r.x':45,'arm_l.x':62,'fore_l.x':-50,'arm_r.x':72,'fore_r.x':-56,'arm_l.z':10,'arm_r.z':-10},
-  tuck:{'chest.x':22,'head.x':-14,'thigh_l.x':-96,'shin_l.x':118,'thigh_r.x':-70,'shin_r.x':124,'arm_l.x':58,'fore_l.x':-40,'arm_r.x':64,'fore_r.x':-46,'arm_l.z':24,'arm_r.z':-24},
-  landing:{'root.py':0.48,'chest.x':48,'head.x':-40,'thigh_l.x':-92,'shin_l.x':92,'thigh_r.x':16,'shin_r.x':100,'arm_r.x':-18,'fore_r.x':-6,'arm_r.z':-8,'arm_l.x':62,'fore_l.x':-20,'arm_l.z':34},
-  stance:{'root.py':0.94,'chest.x':-6,'head.x':-6,'thigh_l.x':-12,'shin_l.x':6,'thigh_r.x':8,'shin_r.x':4,'arm_r.x':6,'fore_r.x':-24,'arm_r.z':-14,'arm_l.x':6,'fore_l.x':-24,'arm_l.z':14}};
-POSES.rest=Object.fromEntries(Object.keys(POSES.ready).map(k=>[k,k==='root.py'?0.95:0]));
+// Key poses and moves, as Kosika makes them (the table above). Choosing a pose keys all its joints
+// at the playhead; choosing a move lays its keys over whatever the figure was doing, the way
+// sw_over does in Kosika: inside the span a move covers, its keys replace the old ones.
+const KT=JSON.parse(document.getElementById('moveTable').textContent),POSES=KT.poses;
 $('poseMenu').onchange=e=>{const name=e.target.value;if(!name||!scene)return;remember();
   for(const [k,v] of Object.entries(POSES[name])){const [part,axis]=k.split('.');setKey(part,axis,v)}
   e.target.value='';reload();status('Keyed the '+e.target.options[[...e.target.options].findIndex(o=>o.value===name)].text.toLowerCase()+' pose at '+now().toFixed(2)+' s. Save to keep it.')};
+function overLayer(layer){
+  for(const [id,ks] of Object.entries(layer)){const cut=id.lastIndexOf('.'),part=id.slice(0,cut),axis=id.slice(cut+1),tr=trackFor(part,axis,true),a=ks[0][0],b=ks[ks.length-1][0];
+    tr.keys=tr.keys.filter(k=>k.t<a||k.t>b).concat(ks.map(([t,v])=>({t,v})));tr.keys.sort((x,y)=>x.t-y.t)}}
+// a move's layers from t0, starting where the figure stands and travelling the way it faces
+function moveLayers(m,t0,x0,z0,h){const out=[];
+  for(const [a,b,name] of m.holds){const L={};for(const [id,v] of Object.entries(POSES[name]))L[id]=[[t0+a,v],[t0+b,v]];out.push(L)}
+  for(const L of m.layers||[]){const o={};for(const [id,ks] of Object.entries(L))o[id]=ks.map(([t,v])=>[t0+t,v]);out.push(o)}
+  if(m.travel){const s=Math.sin(h*D),c=Math.cos(h*D),d=m.travel.dist;out.push({'root.px':m.travel.along.map(([t,f])=>[t0+t,x0+s*d*f]),'root.pz':m.travel.along.map(([t,f])=>[t0+t,z0+c*d*f])})}
+  return out}
+function rootAt(tt,RT='root'){const j0=scene.parts.find(q=>q.name===RT).joint;return [tv(RT,'px',tt,j0[0]),tv(RT,'py',tt,j0[1]),tv(RT,'pz',tt,j0[2])]}
+$('moveMenu').onchange=e=>{const name=e.target.value;e.target.value='';if(!name||!scene)return;const m=KT.moves[name],t0=now();remember();
+  const p=rootAt(t0);for(const L of moveLayers(m,t0,p[0],p[2],tv('root','y',t0,0)))overLayer(L);
+  const end=t0+Math.max(...m.holds.map(h=>h[1]));reload();
+  status(end>scene.seconds+1e-6?m.label+' runs to '+end.toFixed(2)+' s, past the end of the shot ('+scene.seconds+' s). Undo and add it earlier, or lengthen the shot.':'Added '+m.label.toLowerCase()+' from '+t0.toFixed(2)+' to '+end.toFixed(2)+' s. Its keys are on the timeline to adjust; Save to keep it.',end>scene.seconds+1e-6?'bad':'')};
+// ---- grab and pose in the view. Every hand and foot of every figure has a handle (orange for
+// hands, blue for feet); drag one and the arm or leg follows it, solved the way Kosika's
+// sw_solve_limb solves a limb (std/software_ik.kos: two bones, the elbow folding forward, the knee
+// back), and keyed at the playhead. Drag across the view's plane; Shift-drag moves along the
+// floor instead. Drag a selected part's own body to turn it: up and down bends it, left and right
+// leans it. Keys go in at the playhead; Undo takes a drag back.
+const LIMBS=[['fore_r','arm_r','hand'],['fore_l','arm_l','hand'],['foot_r','thigh_r','foot'],['foot_l','thigh_l','foot']];
+function partOf(name){return scene.parts.find(q=>q.name===name)}
+function limbEnd(P,pre,end,kind){const tip=kind==='hand'?[0,-0.33*V.len(partOf(pre+end).joint)/0.31,0]:[0,0,0];return ap(P[pre+end],tip)}
+function solveLimb(d,upper,lower,bend){ // sw_solve_limb, in degrees as Kosika gives them
+  const far=V.len(d),reach=Math.min(Math.max(far,Math.abs(upper-lower)+0.01),(upper+lower)*0.999);
+  const c=Math.max(-1,Math.min(1,(reach*reach-upper*upper-lower*lower)/(2*upper*lower)));
+  const e=Math.atan2(Math.sqrt(1-c*c),c)/D*bend, phi=Math.atan2(-lower*Math.sin(e*D),-upper-lower*Math.cos(e*D))/D;
+  const u=far>0?[d[0]/far,d[1]/far,d[2]/far]:[0,-1,0],h=Math.hypot(u[0],u[1]);
+  const z=h<1e-6?0:Math.atan2(u[0],-u[1])/D;let x=Math.atan2(u[2],-h)/D-phi;
+  while(x>180)x-=360;while(x<=-180)x+=360;return [x,z,e]}
+function reachLimb(pre,end,top,kind,spot){const P=pose(now()),tp=partOf(pre+top),F=P[tp.parent];
+  const j=ap({r:F.r,t:[0,0,0]},tp.joint),w=V.sub(V.sub(spot,F.t),j);
+  const d=[F.r[0]*w[0]+F.r[3]*w[1]+F.r[6]*w[2],F.r[1]*w[0]+F.r[4]*w[1]+F.r[7]*w[2],F.r[2]*w[0]+F.r[5]*w[1]+F.r[8]*w[2]];
+  const mid=scene.parts.find(q=>q.parent===pre+top).name,upper=V.len(partOf(mid).joint),lower=kind==='hand'?0.33*upper/0.31:V.len(partOf(pre+end).joint);
+  const s=solveLimb(d,upper,lower,kind==='hand'?-1:1).map(v=>Math.max(-170,Math.min(170,v))); // Kosika lets no joint turn past 170
+  setKey(pre+top,'x',+s[0].toFixed(2));setKey(pre+top,'y',0);setKey(pre+top,'z',+s[1].toFixed(2));setKey(mid,'x',+s[2].toFixed(2))}
+// a drag across the screen as a move in the world: in the plane facing the camera, or on the floor
+function dragMap(p0){const L=window.__last,r=canvas.getBoundingClientRect(),scr=q=>{const c=project(L.vp,q);return [(c[0]+1)/2*r.width,(1-c[1])/2*r.height]};
+  const c0=scr(p0),ax=[[1,0,0],[0,1,0],[0,0,1]].map(a=>{const c=scr(V.add(p0,V.mul(a,0.1)));return [c[0]-c0[0],c[1]-c0[1]]});
+  const solve=(i,k,dx,dy)=>{const a=ax[i],b=ax[k],det=a[0]*b[1]-a[1]*b[0],m=[0,0,0];if(Math.abs(det)<1e-6)return m;m[i]=(dx*b[1]-dy*b[0])/det*0.1;m[k]=(a[0]*dy-a[1]*dx)/det*0.1;return m};
+  const side=Math.hypot(...ax[0])>=Math.hypot(...ax[2])?0:2;
+  return (dx,dy,floor)=>floor?solve(0,2,dx,dy):solve(side,1,dx,dy)}
+function placeHandles(){const box=$('handles');if(!scene||!window.__last||window.__still){box.hidden=true;return}box.hidden=false;
+  const L=window.__last,r=canvas.getBoundingClientRect(),P=pose(t),want=[];
+  for(const pre of scene.parts.filter(q=>q.name==='root'||(q.name.endsWith('.root')&&!isCrowd(q.name))).map(q=>q.name.slice(0,-4)))
+    for(const [end,top,kind] of LIMBS)if(P[pre+end]&&P[pre+top])want.push([pre,end,top,kind,limbEnd(P,pre,end,kind)]);
+  const who=crowdWho();if(who.length){let c=[0,0,0];for(const w of who)c=V.add(c,P[w+'.root'].t);want.push(['crowd','','','crowd',V.mul(c,1/who.length)])}
+  while(box.children.length<want.length){const h=document.createElement('div');h.className='ikh';h.addEventListener('pointerdown',grabLimb);box.appendChild(h)}
+  [...box.children].forEach((h,i)=>{const w=want[i];if(!w){h.style.display='none';return}const c=project(L.vp,w[4]);
+    h.style.display=c[2]>0?'':'none';h.style.left=((c[0]+1)/2*r.width)+'px';h.style.top=((1-c[1])/2*r.height)+'px';
+    h.className='ikh'+(w[3]==='foot'?' foot':w[3]==='crowd'?' crowd':'');if(w[3]==='crowd'){h.dataset.limb='crowd';h.title='The crowd: drag to move all '+who.length+', Shift-drag to move them nearer or further';return}h.dataset.limb=w.slice(0,4).join('|');h.title=(w[0]||'Kiran ').replace('.',' ')+(w[1].endsWith('_r')?'right ':'left ')+w[3]+': drag to reach, Shift-drag along the floor'})}
+function grabCrowd(e){const who=crowdWho();playing=false;playBtn.textContent='Play';remember();const h=e.currentTarget,at=now(),P=pose(at);
+  let c=[0,0,0];for(const w of who)c=V.add(c,P[w+'.root'].t);c=V.mul(c,1/who.length);const map=dragMap(c),x0=e.clientX,y0=e.clientY,start=who.map(w=>[valueOf(w+'.root','px'),valueOf(w+'.root','pz')]);
+  h.classList.add('on');h.setPointerCapture(e.pointerId);select(CROWD+'.root');
+  h.onpointermove=ev=>{if(!ev.buttons)return;const m=map(ev.clientX-x0,ev.clientY-y0,true);who.forEach((w,i)=>{setKey(w+'.root','px',+(start[i][0]+m[0]).toFixed(3));setKey(w+'.root','pz',+(start[i][1]+m[2]).toFixed(3))});show()};
+  h.onpointerup=()=>{h.onpointermove=null;h.classList.remove('on');refresh();show();status('Moved the crowd of '+who.length+' at '+now().toFixed(2)+' s. Save to keep it.')}}
+function grabLimb(e){e.preventDefault();e.stopPropagation();if(!scene)return;if(e.currentTarget.dataset.limb==='crowd'){grabCrowd(e);return}const [pre,end,top,kind]=e.currentTarget.dataset.limb.split('|');
+  playing=false;playBtn.textContent='Play';remember();const h=e.currentTarget,p0=limbEnd(pose(now()),pre,end,kind),map=dragMap(p0),x0=e.clientX,y0=e.clientY;
+  h.classList.add('on');h.setPointerCapture(e.pointerId);select(pre+top);
+  h.onpointermove=ev=>{if(!ev.buttons)return;reachLimb(pre,end,top,kind,V.add(p0,map(ev.clientX-x0,ev.clientY-y0,ev.shiftKey)));show()};
+  h.onpointerup=()=>{h.onpointermove=null;h.classList.remove('on');refresh();show();
+    status('Keyed the '+(end.endsWith('_r')?'right ':'left ')+kind+' of '+(pre?pre.slice(0,-1):'Kiran')+' at '+now().toFixed(2)+' s (the '+(kind==='hand'?'arm':'leg')+' solved to reach it). Save to keep it.')}}
+function grabPart(e){if(!selected||free||!window.__last)return false;const L=window.__last,r=canvas.getBoundingClientRect(),p=partOf(selected);if(!p||!L.P[selected])return false;
+  const c=project(L.vp,ap(L.P[selected],p.centre)),sx=(c[0]+1)/2*r.width,sy=(1-c[1])/2*r.height;
+  if(c[2]<0||Math.hypot(e.clientX-r.left-sx,e.clientY-r.top-sy)>22)return false;
+  playing=false;playBtn.textContent='Play';remember();const bx=valueOf(selected,'x'),bz=valueOf(selected,'z'),x0=e.clientX,y0=e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=ev=>{if(!ev.buttons)return;setKey(selected,'x',+(bx+(ev.clientY-y0)*0.5).toFixed(1));setKey(selected,'z',+(bz-(ev.clientX-x0)*0.5).toFixed(1));show()};
+  canvas.onpointerup=()=>{canvas.onpointermove=null;canvas.onpointerup=null;refresh();show();status('Turned '+selected.replace('.',' ')+' at '+now().toFixed(2)+' s. Save to keep it.')};
+  return true}
+window.__grabPart=grabPart;
+window.__edit={crowdWho,valueOf}; // for the editor's own tests
+// ---- live checks: at the playhead, the same rules Kosika's checker uses when the shot is saved
+// (std/software.kos and std/software_fight.kos), read from the pose on screen: a foot below the floor
+// by more than 2 cm, a blade's cutting two thirds within 15 cm of another figure's body line (hips
+// to the top of the head), two bodies within 28 cm, a joint turned past 170 degrees. Kosika's own
+// check over the whole shot still runs on Save; this only says what is wrong in the drawing you see.
+function liveProblems(at){const P=pose(at),out=[],figs=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
+  const nm=pre=>pre?pre.slice(0,-1):'Kiran',bodyLine=pre=>[ap(P[pre+'root'],[0,0,0]),ap(P[pre+'head'],[0,0.12,0])];
+  const off=(p,a,b2)=>{const d=V.sub(b2,a),l2=V.dot(d,d),u=l2?Math.max(0,Math.min(1,V.dot(V.sub(p,a),d)/l2)):0;return V.len(V.sub(p,V.add(a,V.mul(d,u))))};
+  // the foot's height as sw_foot_height_of reads it: the hips' height less the thigh and shin, each 0.45 m, turned by the bends
+  for(const pre of figs)for(const s of ['l','r']){if(!P[pre+'foot_'+s])continue;const a=(tv(pre+'root','x',at,0)+tv(pre+'thigh_'+s,'x',at,0))*D,b2=a+tv(pre+'shin_'+s,'x',at,0)*D;
+    const y=tv(pre+'root','py',at,0.95)-0.02-0.45*Math.cos(a)-0.45*Math.cos(b2)-0.03;if(y<-0.02)out.push({who:pre,what:nm(pre)+"'s "+(s==='l'?'left':'right')+' foot is '+Math.round(-y*100)+' cm into the floor',limb:pre+'|foot_'+s})}
+  for(const pr of scene.props||[]){if(pr.kind!=='sword'||at<pr.t0||at>pr.t1)continue;const pre=figs[Math.round((pr.at||[0])[0]||0)]||'',F=P[pre+'fore_r'];if(!F)continue;
+    const a=(11.53+tv(pre+'fore_r','wrist',at,0))*D,h=ap(F,[0,-0.33,0]),d=V.sub(ap(F,[0,-0.33-Math.sin(a),Math.cos(a)]),h),b0=V.add(h,V.mul(d,0.1)),b1=V.add(h,V.mul(d,pr.size));
+    for(const o of figs){if(o===pre||!P[o+'head'])continue;const L2=bodyLine(o);let best=100;for(let i=0;i<6;i++)best=Math.min(best,off(V.lerp(b0,b1,0.33+i*0.134),L2[0],L2[1]));
+      if(best<0.15)out.push({who:pre,what:nm(pre)+"'s blade is inside "+nm(o)+' (fine if this is a planned hit)'})}}
+  const main=figs.filter(f=>!/^crowd/.test(f));
+  for(let i=0;i<figs.length;i++)for(let j=i+1;j<figs.length;j++){if(!main.includes(figs[i])&&!main.includes(figs[j]))continue;const A=bodyLine(figs[i]),B=bodyLine(figs[j]);let best=100;
+    for(let k=0;k<=4;k++){const p=V.lerp(A[0],A[1],k/4),q=V.lerp(B[0],B[1],k/4);best=Math.min(best,off(p,B[0],B[1]),off(q,A[0],A[1]))}
+    if(best<0.28)out.push({who:figs[i],what:nm(figs[i])+' and '+nm(figs[j])+' pass through each other'})}
+  // as Kosika does, a joint is judged by its keys: one keyed past 170 degrees in this drawing (the curve between keys may swing further)
+  for(const tr of scene.tracks){if(tr.axis.length!==1||(tr.axis==='y'&&/(^|\.)root$/.test(tr.part)))continue;for(const k of tr.keys)if(Math.abs(k.t-at)<1/24&&Math.abs(k.v)>170)out.push({who:'',what:tr.part.replace('.',' ')+' is keyed to '+Math.round(k.v)+'°, past what a joint can'})}
+  return out}
+window.__liveProblems=liveProblems;
+function showLive(){const box=$('live');if(!scene||!window.__editing||window.__still){box.hidden=true;return}const tp=Math.floor(t*12+1e-6)/12,probs=liveProblems(tp);box.hidden=false;
+  box.innerHTML='';const head=document.createElement('div');head.className=probs.length?'bad':'';head.textContent=probs.length?'At '+tp.toFixed(2)+' s:':'Live check at '+tp.toFixed(2)+' s: clear';box.append(head);
+  for(const p of probs.slice(0,5)){const d=document.createElement('div');d.className='bad';d.textContent='• '+p.what;box.append(d)}
+  if(probs.length>5){const d=document.createElement('div');d.className='bad';d.textContent='• and '+(probs.length-5)+' more';box.append(d)}
+  const w=document.createElement('div');w.className='why';w.textContent='Kosika checks the whole shot on Save';box.append(w);
+  for(const h of $('handles').children){const l=h.dataset.limb||'',[pre,end]=l.split('|');h.classList.toggle('bad',probs.some(p=>p.limb===pre+'|'+end))}}
+{const shown=show;show=function(){shown();placeHandles();showLive()}}
+// ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
+$('criticBtn').hidden=false;
+$('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
+  const keep=window.__still;window.__still=false;show();const image=canvas.toDataURL('image/jpeg',0.85);window.__still=keep;
+  box.hidden=false;box.textContent='Asking a free vision model about the frame at '+now().toFixed(2)+' s…';btn.disabled=true;
+  try{const got=await api('/api/software/critic',{image});box.replaceChildren();const who=document.createElement('div');who.className='who';who.textContent='Critic at '+now().toFixed(2)+' s ('+got.model+', a model\'s opinion, not a Kosika check):';box.append(who);
+    for(const n of got.notes){const d=document.createElement('div');d.textContent='• '+n;box.append(d)}}
+  catch(e){box.textContent='Critic: '+(e.message||e)}finally{btn.disabled=false}};
+// ---- the Kosi bar: a beat in words. Studio hands it to Kosika (std/software_words.kos) with the
+// shot and the playhead; Kosika reads who does what and when, keys each move from the playhead
+// (its own moves, the same as the Move menu's), lifts the hips wherever a blend would sink a foot,
+// and gives the shot back with what it found. Parts Kosika couldn't read are named, not guessed.
+$('kosiGo').onclick=async()=>{const text=$('kosiText').value.trim();if(!text||!scene)return;
+  const t0=now();$('kosiGo').disabled=true;status('Kosika is reading the beat and keying it...');
+  let made;try{made=await api('/api/software/beat',{text,at:t0,scene})}catch(err){status(err.message,'bad');return}finally{$('kosiGo').disabled=false}
+  const plan=made.plan;
+  if(!plan.steps.length){status('Kosika found no move it knows in that'+(plan.unknown.length?' ("'+plan.unknown.join('", "')+'")':'')+'. Try: the rival attacks, Kiran ducks, then he thrusts.','bad');return}
+  remember();scene.tracks=made.scene.tracks;window.__problems=made.problems||[];
+  const end=t0+plan.seconds;reload();
+  const said=plan.steps.map(s=>(s.who||'Kiran')+' '+s.name.replace('_',' ')+' at '+(t0+s.t0).toFixed(2)+' s').join(', ');
+  const missed=plan.unknown.length?' Kosika could not read: "'+plan.unknown.join('", "')+'".':'';
+  const found=made.problems&&made.problems.length?' Kosika found: '+made.problems.join('; ')+'.':'';
+  status('Keyed '+plan.steps.length+' moves: '+said+'.'+missed+found+(end>scene.seconds+1e-6?' They run past the end of the shot; lengthen it.':' Save to keep them.'),missed||found||end>scene.seconds+1e-6?'bad':'ok')};
+$('kosiText').onkeydown=e=>{if(e.key==='Enter')$('kosiGo').click()};
+// ---- dragging the motion path. Each whole second has a handle; dragging it moves the hips' keys
+// near that moment, most at the handle and fading to nothing at the reach (like proportional
+// editing). Shift-drag lifts it instead. With "turn with it", the figure's heading turns by as
+// much as the path's direction did, so it keeps facing the way it was going.
+function keyAt(part,axis,at,v){const tr=trackFor(part,axis,true),k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}return tr}
+function grabPath(e){const RT=pathRoot(),atR=tt=>rootAt(tt,RT);
+  const L=window.__last;if(!L||!scene.parts.some(q=>q.name==='root'))return false;
+  const r=canvas.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  const scr=p=>{const c=project(L.vp,p);return c[2]>0?[(c[0]+1)/2*r.width,(1-c[1])/2*r.height]:null};
+  let T=-1,bd=14;
+  for(let s=0;s<=Math.floor(scene.seconds+1e-6);s++){const c=scr(atR(s));if(!c)continue;const d=Math.hypot(c[0]-mx,c[1]-my);if(d<bd){bd=d;T=s}}
+  if(T<0)return false;
+  const p0=atR(T),c0=scr(p0),cx=scr(V.add(p0,[0.1,0,0])),cy=scr(V.add(p0,[0,0.1,0])),cz=scr(V.add(p0,[0,0,0.1]));
+  if(!c0||!cx||!cy||!cz)return false;
+  remember();
+  const R=+$('reach').value,face=$('faceBox').checked,A=R>0?R:0.5,span=Math.max(R,0.25);
+  // keys where the reach ends, at the path's own values, so nothing outside it moves (a track
+  // that had no keys would otherwise take the dragged value for the whole shot)
+  const ends=[T-A,T+A].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),atR(at)]);
+  const turnEnds=face?[T-span-1/12,T+span+1/12].filter(at=>at>1e-3&&at<scene.seconds-1e-3).map(at=>[+at.toFixed(4),tv(RT,'y',at,0)]):[];
+  for(const [a,i] of [['px',0],['py',1],['pz',2]]){for(const [at,p] of ends)keyAt(RT,a,at,+p[i].toFixed(4));keyAt(RT,a,T,+p0[i].toFixed(4))}
+  for(const [at,v] of turnEnds)keyAt(RT,'y',at,+v.toFixed(2));
+  const orig={};for(const a of ['px','py','pz','y'])orig[a]=(trackFor(RT,a,false)||{keys:[]}).keys.map(k=>({...k}));
+  const w=dt=>R<=0?(Math.abs(dt)<1e-3?1:0):Math.abs(dt)>=R?0:0.5*(1+Math.cos(Math.PI*dt/R));
+  const was=(a,tt)=>orig[a].length?trackAt({keys:orig[a]},tt):0;
+  playing=false;playBtn.textContent='Play';window.__grab={T,move:[0,0,0]};show();
+  canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=ev=>{if(!ev.buttons)return;const dx=ev.clientX-r.left-mx,dy=ev.clientY-r.top-my,move=[0,0,0];
+    if(ev.shiftKey){const u=[cy[0]-c0[0],cy[1]-c0[1]],l2=u[0]*u[0]+u[1]*u[1];if(l2>1e-6)move[1]=(dx*u[0]+dy*u[1])/l2*0.1}
+    else{const a=[cx[0]-c0[0],cx[1]-c0[1]],b=[cz[0]-c0[0],cz[1]-c0[1]],det=a[0]*b[1]-a[1]*b[0];if(Math.abs(det)>1e-6){move[0]=(dx*b[1]-dy*b[0])/det*0.1;move[2]=(a[0]*dy-a[1]*dx)/det*0.1}}
+    for(const [a,i] of [['px',0],['py',1],['pz',2]]){const tr=trackFor(RT,a,false);if(tr)tr.keys=orig[a].map(k=>({t:k.t,v:+(k.v+move[i]*w(k.t-T)).toFixed(4)}))}
+    if(face&&(move[0]||move[2])){const y=trackFor(RT,'y',true);y.keys=orig.y.map(k=>({...k}));
+      for(let n=Math.ceil(Math.max(0,T-span)*12);n<=Math.floor(Math.min(scene.seconds,T+span)*12);n++){const tt=n/12,a0=Math.max(0,tt-1/24),a1=Math.min(scene.seconds,tt+1/24);
+        const od=[was('px',a1)-was('px',a0),was('pz',a1)-was('pz',a0)],p=atR(a0),q=atR(a1),nd=[q[0]-p[0],q[2]-p[2]];
+        if(Math.hypot(...od)*12<0.4||Math.hypot(...nd)*12<0.4)continue;
+        let turn=(Math.atan2(nd[0],nd[1])-Math.atan2(od[0],od[1]))/D;turn-=360*Math.round(turn/360);
+        if(Math.abs(turn)>0.5)keyAt(RT,'y',+tt.toFixed(4),+(was('y',tt)+turn).toFixed(2))}}
+    window.__grab.move=move;show()};
+  canvas.onpointerup=()=>{canvas.onpointermove=null;const m=window.__grab.move;window.__grab=null;refresh();
+    const d=Math.hypot(m[0],m[2]);status(m[1]?'Lifted the path at '+T+' s by '+m[1].toFixed(2)+' m. Save to keep it.':d?'Moved the path at '+T+' s by '+d.toFixed(2)+' m'+(R>0?', fading out over '+R+' s either side':'')+'. Save to keep it.':'Drag a handle to reshape the path; Shift-drag lifts it.')};
+  return true}
 $('addBeat').onclick=()=>{const what=$('beatText').value.trim();if(!what)return;remember();scene.beats=(scene.beats||[]).filter(b=>Math.abs(b.t-now())>=1e-3);scene.beats.push({t:now(),what});scene.beats.sort((a,b)=>a.t-b.t);$('beatText').value='';paint();show()};
 window.addEventListener('keydown',e=>{
   if(e.target.matches('input[type=text],input[type=number],select'))return;
@@ -850,7 +1262,7 @@ window.addEventListener('keydown',e=>{
 $('lookPick').onchange=()=>{remember();scene.look=$('lookPick').value;reload()};
 $('secs').onchange=()=>{const s=+$('secs').value;if(!(s>=1&&s<=120))return;remember();scene.seconds=s;for(const p of scene.props||[])if(p.kind!=='spark'&&p.kind!=='impact'&&p.kind!=='speed'&&p.t1>=s-1e-6)p.t1=s;reload()};
 function adopt(made,name){window.__problems=made.problems||[];accept({scene:made.scene,problems:made.problems});shotName=name;$('shotName').value=made.example?name+'_mine':name;
-  $('lookPick').value=['clay','comic','painted'].includes(scene.look)?scene.look:'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
+  $('lookPick').value=['xray','clay','comic','painted'].includes(scene.look)?scene.look:'chalkboard';$('secs').value=scene.seconds;$('code').textContent=made.source||'';undo=[];t=0;playing=false;playBtn.textContent='Play';refresh();show()}
 async function list(pick){const got=await api('/api/software/shots');$('shotPick').replaceChildren(...got.shots.map(s=>{const o=document.createElement('option');o.value=s.name;o.textContent=(s.example?'Example: ':'')+s.title;return o}));if(pick)$('shotPick').value=pick;return got}
 async function open(name){status('Kosika is building '+name+'...');try{const made=await api('/api/software/shot?name='+encodeURIComponent(name));adopt(made,made.name);status(made.problems.length?'Kosika found: '+made.problems.join('; '):'Opened. Kosika found no problems.',made.problems.length?'bad':'ok')}catch(err){status(err.message,'bad')}}
 $('shotPick').onchange=()=>open($('shotPick').value);

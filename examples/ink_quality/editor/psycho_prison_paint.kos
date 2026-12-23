@@ -1,0 +1,96 @@
+import "std/designs_painterly.kos"
+export [prison_paint_room, prison_paint_lens, prison_paint_ramps, prison_paint_skin, prison_paint_coat]
+fn prison_paint_ramps(id:Text,v:Bool,warm:Bool) -> Text {
+ let shadow=if warm {"#533744"} else {"#525361"}
+ let mid=if v {if warm {"#af7b60"} else {"#99776d"}} else {"#b69481"}
+ let lit=if warm {"#f5cca1"} else {"#f0dbc0"}
+ let hairDeep=if warm {"#232027"} else {"#131d2c"}
+ let hairMid=if warm {"#464451"} else {"#364456"}
+ let gloss=if warm {"#8d807f"} else {"#778697"}
+ let coat=if v {if warm {"#70515a"} else {"#655163"}} else {"#536579"}
+ let ck=if v {"#3c303e"} else {"#334455"}
+ let low=if v {"#221c29"} else {"#17222e"}
+ let way=if v and not warm {0-1} else {1}
+ let sx=if v {62*way} else {531}
+ let sy=if v {4} else {204}
+ let tx=if v {-62*way} else {296}
+ let ty=if v {78} else {364}
+ let hx=if v {69*way} else {545}
+ let hy=if v {-98} else {77}
+ let jx=if v {-69*way} else {274}
+ let jy=if v {-3} else {226}
+ let a=paint_ramp(id+"-skin",sx,sy,tx,ty,shadow,mid,lit)
+ let b=paint_ramp(id+"-shade",sx,sy,tx,ty,"#422c3e",shadow,mid)
+ let c=paint_ramp(id+"-hair",hx,hy,jx,jy,"#111522",hairDeep,hairMid)
+ let d=paint_ramp(id+"-sheen",hx,hy,jx,jy,hairDeep,hairMid,gloss)
+ let e=paint_ramp(id+"-coat",131*way,106,-139*way,238,low,ck,coat)
+ let f=paint_ramp(id+"-fold",131*way,106,-139*way,243,low,low,ck)
+ let g=paint_ramp(id+"-linen",111*way,99,-44*way,199,"#6b5358","#a88e7f",lit)
+ let h=paint_ramp(id+"-neck",38*way,75,-43*way,140,shadow,"#976f63",lit)
+ let soften=if v {1.85} else {3.4}
+ return f"<defs>{a}{b}{c}{d}{e}{f}{g}{h}<filter id='{id}-soft-plane' x='-5%' y='-8%' width='110%' height='116%' color-interpolation-filters='sRGB'><feGaussianBlur stdDeviation='{soften}'/></filter></defs>"
+}
+fn prison_paint_skin(id:Text,v:Bool,warm:Bool) -> Text {
+ let glint=if warm {"#ffd7a3"} else {"#f9e4c9"}
+ let bounce=if warm {"#a0abc8"} else {"#849cce"}
+ let rose=if warm {"#ac5549"} else {"#9c504b"}
+ let x=if v {if warm {48} else {-31}} else {498}
+ let sy=if v {39} else {302}
+ let r=if v {53} else {84}
+ let q=if v {-41} else {317}
+ let fy=if v {70} else {374}
+ let f=if v {44} else {99}
+ let hx=if v {if warm {58} else {-49}} else {524}
+ let hy=if v {5} else {240}
+ let t=if v {39} else {82}
+ let a=paint_glaze(id+"-glow",{x:hx,y:hy,rx:t,ry:t*1.44,color:glint,strength:0.50})
+ let b=paint_glaze(id+"-bounce",{x:q,y:fy,rx:f,ry:f*0.86,color:bounce,strength:0.38})
+ let c=paint_glaze(id+"-flush",{x:x,y:sy,rx:r,ry:r*0.50,color:rose,strength:0.42})
+ let tex=paint_scumble({x:x-r*0.44,y:sy-7,w:r*0.80,h:r*0.36},13,16,if v {0.28} else {0.68},-0.42,"#573b4a",glint,0.13)
+ return a+b+c+tex
+}
+fn prison_paint_coat(id:Text,v:Bool,warm:Bool) -> Text {
+ let glow=if warm {"#f3bd8a"} else {"#c7ddec"}
+ let rim=if v and not warm {"M-159 190Q-141 151 -120 132Q-94 112 -69 106"} else {"M65 104Q96 112 120 130Q143 152 158 181"}
+ let ink=if v {"#211b28"} else {"#12202e"}
+ let x=if v and not warm {-99} else {99}
+ let a=paint_glaze(id+"-shoulder",{x:x,y:136,rx:113,ry:52,color:glow,strength:0.35})
+ let b=paint_rim(rim,glow,1.0,0.54)
+ let c=paint_scumble({x:x-48,y:130,w:94,h:90},19,18,1.0,0.33,ink,glow,0.16)
+ return a+c+b
+}
+fn prison_paint_room(s:Text) -> Text {
+ let gate=s=="threshold"
+ let two=s=="recognition"
+ let warm=s=="welcome"
+ let rev=s=="reverse"
+ let cold=if warm {"#526983"} else {"#95bed1"}
+ let key=if warm {"#efaf70"} else {"#b8d3df"}
+ let wall=if warm {"#927465"} else {"#90a5a9"}
+ let ink=if warm {"#251927"} else {"#121e2c"}
+ let ax=if gate {513} else {if two {103} else {if rev {813} else {249}}}
+ let ay=if gate {240} else {if two {104} else {if rev {111} else {158}}}
+ let bx=if gate {498} else {if two {461} else {if rev {157} else {796}}}
+ let haze=paint_glaze("room-depth",{x:bx,y:261,rx:if two {239} else {172},ry:229,color:cold,strength:0.34})
+ let glow=paint_glaze("room-lantern",{x:ax,y:ay,rx:if gate {295} else {224},ry:if gate {232} else {213},color:key,strength:if warm {0.59} else {0.55}})
+ let mica=paint_scumble({x:0,y:0,w:267,h:207},39,27,2.1,-0.06,ink,wall,0.25)
+ let breaks=paint_scumble({x:2,y:2,w:263,h:201},74,29,0.78,0.11,ink,key,0.37)
+ let grain=f"<defs><pattern id='stone-brush' width='269' height='211' patternUnits='userSpaceOnUse' patternTransform='rotate(-9)'>{mica}{breaks}</pattern></defs><rect width='960' height='451' fill='url(#stone-brush)'/>"
+ let washes=paint_scumble({x:49,y:54,w:842,h:405},12,22,6.8,-0.04,ink,wall,0.10)
+ let ground=paint_scumble({x:0,y:403,w:955,h:128},27,31,3.6,0,ink,cold,0.14)
+ let shade=paint_glaze("room-shadow",{x:if rev {871} else {83},y:481,rx:480,ry:260,color:ink,strength:0.60})
+ let floor=paint_glaze("room-floor-haze",{x:bx+35,y:415,rx:348,ry:60,color:cold,strength:0.36})
+ let core=if gate {""} else {paint_glaze("room-source-core",{x:ax,y:ay,rx:if warm {42} else {56},ry:if warm {36} else {76},color:if warm {"#f8d3a4"} else {"#c8e4ee"},strength:if warm {0.35} else {0.24}})}
+ let side=if two {paint_glaze("room-second-light",{x:807,y:192,rx:149,ry:149,color:"#e6ad72",strength:0.57})} else {""}
+ return f"<g class='paint-room'>{shade}{haze}{glow}{core}{side}{washes}{grain}{ground}{floor}</g>"
+}
+fn prison_paint_lens(s:Text) -> Text {
+ let warm=s=="welcome"
+ let gate=s=="threshold"
+ let rev=s=="reverse"
+ let x=if gate {514} else {if warm {249} else {if rev {809} else {84}}}
+ let y=if gate {279} else {if warm {155} else {112}}
+ let a=paint_glaze("paint-lens",{x:x,y:y,rx:if gate {235} else {122},ry:156,color:if warm {"#f0b583"} else {"#c1dcdf"},strength:if gate {0.23} else {0.17}})
+ let b=paint_glaze("paint-low-air",{x:507,y:519,rx:371,ry:69,color:if warm {"#a88789"} else {"#9ca9c6"},strength:0.18})
+ return a+b
+}

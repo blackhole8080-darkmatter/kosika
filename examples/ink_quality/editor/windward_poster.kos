@@ -1,0 +1,60 @@
+// Original poster study. Card motion and ink specks are computed here; silhouettes and brushwork are authored in windward-art.js.
+record WindAsk { shot:Text }
+record WindCard { x:Number y:Number scale:Number }
+record WindFrame { index:Number cards:WindCard[] }
+record WindSpeck { x:Number y:Number r:Number alpha:Number }
+record WindPoster { shot:Text frames:WindFrame[] specks:WindSpeck[] }
+fn wind_frames() -> WindFrame[] {
+ let depths=[0,0.18,0.72,1.18,1.75]
+ return for i in 0 until 40 {
+  let u=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let t=u*u*(3-2*u)-0.5
+  let cards=for d in depths {{x:-38*t*d,y:17*t*d,scale:1+t*d*0.075}}
+  {index:i,cards:cards}
+ }
+}
+fn wind_specks() -> WindSpeck[] {
+ return for i in 0 until 420 {
+  let seed=i+1
+  {x:((seed*193+79)*(seed*11+31))%701-30,y:((seed*157+19)*(seed*17+3))%967-34,r:0.18+((i*31)%17)*0.085,alpha:0.10+(i%7)/26}
+ }
+}
+// Ember Gate has an independently tuned five-card camera pull and rising ember field.
+fn ember_frames() -> WindFrame[] {
+ let depths=[0,0.26,0.76,1.25,1.9]
+ return for i in 0 until 40 {
+  let u=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let t=u*u*(3-2*u)-0.5
+  let cards=for d in depths {{x:-30*t*d,y:21*t*d,scale:1+t*d*0.067}}
+  {index:i,cards:cards}
+ }
+}
+fn ember_specks() -> WindSpeck[] {
+ return for i in 0 until 420 {
+  let x=(i*181+67)%700-28
+  let y=320+((i*137+65)*(i%13+8))%599
+  let r=0.25+((i*23)%17)*0.12
+  {x:x,y:y,r:r,alpha:0.10+(i%9)*0.059}
+ }
+}
+fn wind_plan(a:WindAsk) -> WindPoster {
+ let frames=if a.shot=="ember" {ember_frames()} else {wind_frames()}
+ let specks=if a.shot=="ember" {ember_specks()} else {wind_specks()}
+ return {shot:a.shot,frames:frames,specks:specks}
+}
+workflow windward_poster(a:WindAsk) -> WindPoster {
+ poster=wind_plan(a)
+}
+test "windward depth keeps a centered anchor and separate foreground travel" {
+ expect wind_frames().length()==40
+ expect wind_frames()[19].cards[4].scale==1
+ expect wind_frames()[0].cards[4].x>wind_frames()[0].cards[2].x
+ expect wind_frames()[39].cards[4].x<wind_frames()[39].cards[2].x
+ expect wind_specks().length()==420
+}
+test "Ember Gate has distinct parallax and a bounded ember field" {
+ expect ember_frames().length()==40 and ember_frames()[19].cards[4].x==0
+ expect ember_frames()[39].cards[4].y>ember_frames()[39].cards[3].y
+ expect ember_specks().length()==420 and ember_specks()[0].y>=320
+ expect wind_plan({shot:"ember"}).frames[39].cards[3].x!=wind_plan({shot:"windward"}).frames[39].cards[3].x
+}

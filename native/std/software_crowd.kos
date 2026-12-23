@@ -1,0 +1,120 @@
+// Kosika Software: crowds. An army, a court, a market: many figures in one shot, each a full
+// figure ("crowd0", "crowd1", ...) with its own place, build, heading and timing, so no two move
+// alike. The viewport sculpts them from a few shared meshes (one per description), so a crowd is
+// cheap to draw; Kosika keeps it cheap to describe.
+//
+//   sw_crowd      lays members out in rows (alternate rows staggered), each turned to face a
+//                 point, with a little jitter in place and heading so the ranks are not a grid
+//   sw_crowd_parts  their bodies, each a slightly different build
+//   sw_crowd_moves  what they do: hold guard, breathe at their own rate, and take an action that
+//                 travels through the crowd like a wave, starting from a point (a leader) and
+//                 reaching each member when the wave front gets there
+//
+// Every number comes from the member's index and a seed, never from chance, so the same crowd
+// comes out the same on every engine and every run.
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+
+export [SwMember, sw_jitter, sw_sway, sw_crowd, sw_crowd_parts, sw_crowd_moves, sw_crowd_kits]
+
+record SwMember { who: Text x: Number z: Number facing: Number n: Number }
+
+// A number from 0 to 1 that looks random but is fixed by i and seed.
+fn sw_jitter(i: Number, seed: Number) -> Number {
+  let v = (i * 127.1 + seed * 311.7).sin() * 43758.5453
+  return v - v.floor()
+}
+
+// n members in rows of `per_row` across x, centred on (x0, z0), rows `row_gap` apart going away
+// from the point (tx, tz) they face; alternate rows are shifted half a place.
+fn sw_crowd(n: Number, per_row: Number, x0: Number, z0: Number, spacing: Number, row_gap: Number, tx: Number, tz: Number, seed: Number) -> SwMember[] {
+  let away = if tz < z0 { 1 } else { -1 }
+  return for i in 0 until n {
+    let row = (i / per_row).floor()
+    let col = i - row * per_row
+    let in_row = n - row * per_row
+    let cols = in_row.min(per_row)
+    let x = x0 + (col - (cols - 1) / 2 + (row % 2) * 0.5) * spacing + (sw_jitter(i, seed) - 0.5) * spacing * 0.3
+    let z = z0 + away * row * row_gap + (sw_jitter(i, seed + 1) - 0.5) * row_gap * 0.3
+    let facing = sw_atan2(tx - x, tz - z) + (sw_jitter(i, seed + 2) - 0.5) * 14
+    {who: "crowd" + i.to_text(), x: x, z: z, facing: facing, n: i}
+  }
+}
+
+fn sw_crowd_parts(members: SwMember[], seed: Number) -> SwPart[] {
+  var out: SwPart[] = []
+  for m in members { out = out.concat(sw_figure_as(m.who, 0.94 + sw_jitter(m.n, seed + 3) * 0.18)) }
+  return out
+}
+
+// Each member holds guard for the whole shot and breathes at its own rate (sw_sway). From `t_go` an action
+// spreads out from (ox, oz) at `speed` metres a second: a member raises its sword high (the snap
+// takes a frame or two, as drawn anime does), holds it, then comes back to guard.
+fn sw_crowd_moves(members: SwMember[], T: Number, ox: Number, oz: Number, t_go: Number, speed: Number, seed: Number) -> SwTrack[] {
+  var out: SwTrack[] = []
+  for m in members {
+    let d = ((m.x - ox) * (m.x - ox) + (m.z - oz) * (m.z - oz)).sqrt()
+    let go = t_go + d / speed + sw_jitter(m.n, seed + 4) * 0.12
+    let hold = 0.55 + sw_jitter(m.n, seed + 5) * 0.3
+    // on guard and breathing, then the wave's action laid on top of both
+    var mine = sw_over(sw_pose(0, T, sw_guard()), sw_sway(16 + sw_jitter(m.n, seed + 6) * 12, sw_jitter(m.n, seed + 7), T))
+    mine = sw_over(mine, [
+      sw_track("arm_r", "x", [sw_key(go, -55), sw_key(go + 0.08, -168), sw_key(go + hold, -162), sw_key(go + hold + 0.3, -55)]),
+      sw_track("arm_r", "z", [sw_key(go, -12), sw_key(go + 0.08, -6), sw_key(go + hold + 0.3, -12)]),
+      sw_track("fore_r", "x", [sw_key(go, -35), sw_key(go + 0.08, -8), sw_key(go + hold + 0.3, -35)]),
+      sw_track("chest", "x", [sw_key(go, 8), sw_key(go + 0.1, -6), sw_key(go + hold + 0.3, 8)]),
+      sw_track("head", "x", [sw_key(go, -4), sw_key(go + 0.1, -16), sw_key(go + hold + 0.3, -4)]),
+      sw_track("head", "open", [sw_key(go, 0), sw_key(go + 0.1, 0.8), sw_key(go + hold, 0.6), sw_key(go + hold + 0.3, 0)])
+    ])
+    mine = mine.concat([
+      sw_track("root", "px", [sw_key(0, m.x)]),
+      sw_track("root", "pz", [sw_key(0, m.z)]),
+      sw_track("root", "y", [sw_key(0, m.facing)])
+    ])
+    out = out.concat(sw_as(m.who, sw_join(mine)))
+  }
+  return out
+}
+
+// Breathing for a crowd member, cheap enough for many: the chest and head keyed only at the top
+// and bottom of each breath (`per_minute` breaths, starting `phase` of the way into one), on top
+// of the guard pose. Close up, a lead figure breathes with sw_breathe instead.
+fn sw_sway(per_minute: Number, phase: Number, T: Number) -> SwTrack[] {
+  let half = 30 / per_minute
+  let n = (T / half).floor()
+  let chest: SwKey[] = for i in 0 until n + 1 { {t: (i * half + phase * half).min(T), v: 8 + (if i % 2 == 0 { 1.6 } else { -1.6 })} }
+  let head: SwKey[] = for i in 0 until n + 1 { {t: (i * half + phase * half + 0.1).min(T), v: -4 + (if i % 2 == 0 { -0.8 } else { 0.8 })} }
+  return [sw_track("chest", "x", chest), sw_track("head", "x", head)]
+}
+
+// One description for every member without its own (at -1); several take turns down the ranks.
+fn sw_crowd_kits(words: Text[], T: Number) -> SwProp[] {
+  return for w in words { {kind: "kit: " + w, at: [-1, 0, 0], size: 1, t0: 0, t1: T} }
+}
+
+// ---------------------------------------------------------------- tests
+
+test "a crowd is laid out in staggered rows, facing the point, never on top of each other" {
+  c = sw_crowd(9, 4, 0, 4, 1.2, 1.4, 0, 0, 3)
+  expect c.length() == 9 and c[0].who == "crowd0" and c[8].who == "crowd8"
+  expect c[0].z < c[4].z and c[4].z < c[8].z
+  off = for m in c where ((m.facing - sw_atan2(0 - m.x, 0 - m.z) + 540) % 360 - 180).abs() > 8 { m.who }
+  expect off == []
+  far = for i in 0 until 9 { for j in 0 until 9 where i < j and ((c[i].x - c[j].x) * (c[i].x - c[j].x) + (c[i].z - c[j].z) * (c[i].z - c[j].z)).sqrt() < 0.7 { 1 } }
+  expect (for f in far where f.length() > 0 { f }).length() == 0
+  expect sw_crowd(9, 4, 0, 4, 1.2, 1.4, 0, 0, 3)[5].x == c[5].x and sw_crowd(9, 4, 0, 4, 1.2, 1.4, 0, 0, 4)[5].x != c[5].x
+}
+
+test "the wave reaches near members before far ones, and every member breathes at its own rate" {
+  c = sw_crowd(6, 3, 0, 3, 1.2, 1.4, 0, 0, 1)
+  s = sw_scene("t", 4, sw_crowd_parts(c, 1), sw_crowd_moves(c, 4, 0, 2, 1, 4, 1), [sw_camera(0, [0, 2, -5], [0, 1, 3], 40)], [], [])
+  expect sw_figures(s).length() == 6
+  near = sw_at(s, "crowd1.arm_r", "x", 1.6, 0)
+  far = sw_at(s, "crowd4.arm_r", "x", 1.6, 0)
+  expect near < -150 and far > -100
+  expect sw_at(s, "crowd4.arm_r", "x", 2.0, 0) < -150
+  expect sw_problems(s) == []
+}

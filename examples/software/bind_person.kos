@@ -1,0 +1,24 @@
+// Kosika Software: bind the measured person to the stickman, the way Blender parents a body to an
+// armature "With Automatic Weights" (std/software_skin.kos), and check the result.
+//
+//   kosika-native run examples/software/bind_person.kos --json --max-function-calls 1000000 > bound.json
+//   node software/bake_skin.mjs bound.json person      # writes software/skin_person.js
+//
+// The viewport then draws any figure whose kit says "measured person" with this body, posed from
+// the same tracks as the stickman.
+
+import "std/software_skin.kos"
+
+record Bound { skin: SwSkin problems: Text[] }
+
+fn bound() -> Bound {
+  let s = sw_skin_bind()
+  return {skin: s, problems: sw_skin_problems(s)}
+}
+
+workflow main() -> Bound {
+  step make {
+    let out: Bound = bound()
+    return out
+  }
+}

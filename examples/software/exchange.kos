@@ -1,0 +1,121 @@
+// Kosika Software: "The exchange", a sword fight blocked out in grey: an attack, its dodges, and
+// the answer.
+//
+// The rival comes in with a combo, three blows in a breath (sw_combo: a cut, a backhand, a
+// lunging thrust). Kiran gives ground from the cut (sw_sway_back), drops under the backhand
+// (sw_duck_at) and steps off the line of the thrust (sw_side_step). Then he answers with his own
+// combo, stepping in behind it: the rival parries the cut, and Kiran's blade stops dead on his
+// and bounces off (sw_combo_parried; Kosika measures that the blades really meet); the rival
+// sways back from the backhand, and the thrust lands: he folds round it and is thrown back
+// (sw_struck), the shot stopping for the hit and jolting (sw_freeze, sw_shake). He goes down on
+// one knee; Kiran steps back and raises his sword, the wrist pointing it at the sky. The hips carry the footwork (sw_shift) and
+// sw_feet_of plants and steps the feet under them. Grey first: shapes and motion, no looks.
+//
+//   kosika-native run examples/software/exchange.kos --json > exchange.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+
+export [exchange]
+
+record ExchangeShot { scene: SwScene problems: Text[] }
+
+fn exchange() -> SwScene {
+  let T = 7.0
+  let come = 0.5
+  let r0 = 0.8
+  let k0 = 2.4
+  let hit = k0 + 1.05
+  let down = hit + 0.6
+  let raise = 5.0
+  // the rival's combo lands at r0 + 0.3, r0 + 0.65 and r0 + 1.05: Kiran sways back, ducks, steps aside
+  var kiran = sw_pose(0, T, sw_guard())
+  kiran = sw_sway_back(kiran, r0 + 0.3, -1.2, -0.35)
+  kiran = sw_duck_at(kiran, r0 + 0.65)
+  kiran = sw_side_step(kiran, r0 + 1.05, 0, 0.45)
+  // and answers: his combo from k0, stepping in behind it; the first cut is parried
+  kiran = sw_combo_parried(kiran, k0)
+  kiran = sw_over(kiran, [sw_track("root", "px", [sw_key(k0, 0.45), sw_key(k0 + 0.3, 0.1), sw_key(k0 + 0.6, 0)])])
+  kiran = sw_over(kiran, [sw_track("root", "pz", [sw_key(k0, -1.55), sw_key(k0 + 0.3, -0.75), sw_key(k0 + 0.65, -0.8), sw_key(k0 + 0.85, -0.8), sw_key(hit, -0.45), sw_key(hit + 0.5, -0.45)])])
+  // steps back off the fallen man and raises the sword
+  kiran = sw_over(kiran, sw_shift(hit + 0.6, hit + 1.1, "pz", -0.45, -0.9, 0.9))
+  kiran = sw_over(kiran, sw_pose(raise, T, sw_sky_raise()))
+  kiran = sw_over(kiran, [sw_track("fore_r", "wrist", [sw_key(raise - 0.3, 0), sw_key(raise, 80), sw_key(T, 80)])])
+  kiran = sw_breathe(kiran, raise + 0.3, T, 18)
+  let kiran_face = [sw_track("head", "brow", [sw_key(0, -0.4), sw_key(k0, -0.4), sw_key(k0 + 0.1, -1), sw_key(T, -1)])]
+  // the rival: steps in, the combo, back to guard; parries Kiran's cut, sways from the backhand,
+  // is caught by the thrust, staggers and goes down on one knee
+  var rival = sw_pose(0, T, sw_guard())
+  rival = sw_over(rival, sw_shift(come, r0, "pz", 1.2, 0.7, 0.9))
+  rival = sw_combo(rival, r0)
+  rival = sw_over(rival, [sw_track("root", "pz", [sw_key(r0 + 0.8, 0.7), sw_key(r0 + 1.05, 0.25), sw_key(r0 + 1.5, 0.25)])])
+  rival = sw_parry_at(rival, k0 + 0.2)
+  rival = sw_sway_back(rival, k0 + 0.65, 0.25, 0.35)
+  // the parry holds while the blades bind, then he gives ground from the backhand
+  rival = sw_over(rival, sw_pose(k0 + 0.26, k0 + 0.4, sw_parry()))
+  rival = sw_struck(rival, hit, 0.6, 0.7)
+  rival = sw_over(rival, [sw_track("root", "pz", [sw_key(hit + 0.5, 1.3), sw_key(T, 1.3)])])
+  rival = sw_over(rival, sw_pose(down, T, sw_kneel()))
+  rival = sw_breathe(rival, down + 0.3, T, 30)
+  let rival_face = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("head", "open", [sw_key(0, 0), sw_key(hit, 0), sw_key(hit + 0.08, 0.8), sw_key(T, 0.4)])]
+  let tracks = sw_join(kiran.concat(kiran_face)).concat(sw_as("rival", sw_join(rival.concat(rival_face))))
+  // wide from the side for the attack and the dodges; over the rival's shoulder for the answer;
+  // low in front of Kiran for the raised sword
+  let camera = [
+    sw_camera(0, [5.4, 1.4, 0.0], [0, 1.0, -0.2], 44), sw_camera(k0 - 0.1, [5.2, 1.4, -0.2], [0, 1.0, -0.4], 42),
+    sw_camera(k0 - 0.08, [2.4, 1.5, 2.9], [0, 1.0, -0.6], 42), sw_camera(hit - 0.37, [2.3, 1.45, 2.8], [0, 1.0, -0.4], 41),
+    sw_camera(hit - 0.35, [4.8, 1.2, 0.1], [0, 1.0, 0.1], 40), sw_camera(raise - 0.32, [5.6, 1.3, 0.2], [0, 0.9, 0.1], 44),
+    sw_camera(raise - 0.3, [2.9, 0.5, 0.4], [0, 1.05, -0.9], 44), sw_camera(T, [2.6, 0.45, 0.3], [0, 1.0, -0.9], 44)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 30, t0: 0, t1: T},
+    sw_hill(-10, -12, 12, 6, 8, 8, 0, T),
+    sw_hill(-11, 10, 14, 7, 9, -10, 0, T),
+    sw_plain_tree(-4.2, 3.5, 3.0, 0.9, 0, T),
+    sw_plain_tree(-4.8, -2.8, 3.2, 0.9, 0, T),
+    {kind: "sword", at: [0, 0, 0], size: 0.95, t0: 0, t1: T},
+    {kind: "sword", at: [1, 0, 0], size: 1.05, t0: 0, t1: T},
+    {kind: "kit: anime, lean young, spiky hair, clean-shaven, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, stubble, no moustache, heavy brow, armbands", at: [1, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: k0 + 0.3, t1: k0 + 0.34},
+    {kind: "impact", at: [0, 0, 0], size: 1, t0: hit, t1: hit + 0.08}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0, what: "on guard"},
+    {t: r0 + 0.3, what: "the rival cuts; Kiran sways back"},
+    {t: r0 + 0.65, what: "the backhand; Kiran ducks under it"},
+    {t: r0 + 1.05, what: "the thrust; Kiran steps off the line"},
+    {t: k0 + 0.3, what: "Kiran answers: the rival parries the cut"},
+    {t: k0 + 0.65, what: "and sways from the backhand"},
+    {t: hit, what: "the thrust lands"},
+    {t: down, what: "the rival goes down on one knee"},
+    {t: raise, what: "Kiran raises his sword to the sky"}
+  ]
+  let parts = sw_figure().concat(sw_figure_as("rival", 1.18))
+  let s = sw_with_look(sw_scene("The exchange", T, parts, tracks, sw_shake(camera, hit, 0.35, 0.07), props, beats), "clay")
+  // feet plant and step under the hips (the rival's stop once he is hit); where a blend between
+  // poses would sink a foot, the hips lift just enough
+  let stepped = sw_feet_of(sw_feet_of(s, "", 0, raise, 0.18), "rival", 0, hit, 0.18)
+  let kept = sw_keep_up(sw_keep_up(stepped, "", 1.5, 3.0), "rival", hit, down + 0.3)
+  // the shot stops for a tenth of a second as the thrust lands
+  return sw_freeze(kept, hit, 0.1)
+}
+
+fn shot() -> ExchangeShot {
+  let s = exchange()
+  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> ExchangeShot {
+  step make {
+    let out: ExchangeShot = shot()
+    return out
+  }
+}
+
+test "the exchange has no problems, the parried blades meet, no blade or body passes through the other, and the sword ends pointing up" {
+  s = exchange()
+  expect sw_problems(s) == [] and sw_path_problems(s) == [] and sw_blade_gap(s, "", 0.95, "rival", 1.05, 2.72) < 0.12 and sw_at(s, "fore_r", "wrist", 6.5, 0) == 80 and sw_contact_problems(s, "", 0.95, "rival", 1.05, [3.45], 0, 7.1) == []
+}

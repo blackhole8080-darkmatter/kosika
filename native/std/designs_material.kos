@@ -8,13 +8,13 @@
 //   glass - tinted transmission (what is behind shows through, dimmed and tinted; nothing is bent),
 //           a bright edge at grazing angles, a pin highlight, and the flame's glow when lit
 import "designs_surface.kos"
-export [MatLight, MatPaint, mix, mat_full, mat_skin_accents, mat_cloth_accents, mat_plain, mat_dir, mat_half, mat_cap, mat_skin, mat_cloth, mat_metal, mat_glass, mat_light_named]
+export [MatLight, MatPaint, mat_mix, mat_full, mat_skin_accents, mat_cloth_accents, mat_plain, mat_dir, mat_half, mat_cap, mat_skin, mat_cloth, mat_metal, mat_glass, mat_light_named]
 // key: colour of the key light; ambient: colour the shadows lean toward.
 record MatLight { azimuth:Number elevation:Number key:Text ambient:Text }
 // lit and shade are the material's own colours; warm is skin's band (or metal's sky reflection);
 // deep is the darkest value; hi is the highlight colour before the light tints it.
 record MatPaint { lit:Text shade:Text warm:Text deep:Text hi:Text }
-// Colour mixing with its own hex code: std mix rounds the high digit (n/16) instead of flooring
+// Colour mixing with its own hex code (mat_mix, so it does not clash with designs_palette mix): std mix rounds the high digit (n/16) instead of flooring
 // it, so channels whose low digit is 8 or more come out one step too high, and 248+ fail.
 fn mat_dig(ch:Text) -> Number { return "0123456789abcdef".index_of(ch.lower()).or(0) }
 fn mat_ch(hex:Text,at:Number) -> Number { return mat_dig(hex.slice(at,at+1))*16+mat_dig(hex.slice(at+1,at+2)) }
@@ -24,7 +24,7 @@ fn mat_hex(c:Number) -> Text {
   let lo=n-hi*16
   return "0123456789abcdef".slice(hi,hi+1)+"0123456789abcdef".slice(lo,lo+1)
 }
-fn mix(a:Text,b:Text,part:Number) -> Text {
+fn mat_mix(a:Text,b:Text,part:Number) -> Text {
   let t=part.clamp(0,1)
   return "#"+mat_hex(mat_ch(a,1)*(1-t)+mat_ch(b,1)*t)+mat_hex(mat_ch(a,3)*(1-t)+mat_ch(b,3)*t)+mat_hex(mat_ch(a,5)*(1-t)+mat_ch(b,5)*t)
 }
@@ -113,10 +113,10 @@ fn mat_path(d:Text,fill:Text,op:Number) -> Text { return if d=="" {""} else {f"<
 fn mat_skin(f:SurfaceForm,l:MatLight,p:MatPaint,id:Text) -> Text {
   let d=mat_dir(l)
   let h=mat_half(l)
-  let lit=mix(p.lit,l.key,0.12)
-  let shade=mix(p.shade,l.ambient,0.22)
-  let warm=mix(p.warm,l.key,0.15)
-  let hi=mix(p.hi,l.key,0.5)
+  let lit=mat_mix(p.lit,l.key,0.12)
+  let shade=mat_mix(p.shade,l.ambient,0.22)
+  let warm=mat_mix(p.warm,l.key,0.15)
+  let hi=mat_mix(p.hi,l.key,0.5)
   let band=mat_cap(f,mat_neg(d),0-0.16,40)
   let shadow=mat_cap(f,mat_neg(d),0.12,40)
   let litside=mat_cap(f,d,0-0.12,40)
@@ -127,26 +127,26 @@ fn mat_cloth(f:SurfaceForm,l:MatLight,p:MatPaint,id:Text) -> Text {
   let d=mat_dir(l)
   let h=mat_half(l)
   let v:SurfaceVector={x:0,y:0,z:1}
-  let lit=mix(p.lit,l.key,0.08)
-  let shade=mix(p.shade,l.ambient,0.3)
-  let sheen=mix(p.lit,l.key,0.35)
+  let lit=mat_mix(p.lit,l.key,0.08)
+  let shade=mat_mix(p.shade,l.ambient,0.3)
+  let sheen=mat_mix(p.lit,l.key,0.35)
   let shadow=mat_cap(f,mat_neg(d),0.05,40)
   let graze=mat_cap(f,mat_neg(v),0-0.42,40)
   let litside=mat_cap(f,d,0.18,40)
-  return f"<g class='mat-cloth'><path d='{mat_full(f)}' fill='{lit}'/><clipPath id='{id}-lit'><path clip-rule='evenodd' d='{litside}'/></clipPath><g clip-path='url(#{id}-lit)'>{mat_path(graze,sheen,0.55)}</g>{mat_path(shadow,shade,1)}{mat_path(mat_cap(f,mat_neg(d),0.5,40),p.deep,0.35)}{mat_path(mat_cap(f,h,0.9,40),mix(p.lit,p.hi,0.4),0.18)}</g>"
+  return f"<g class='mat-cloth'><path d='{mat_full(f)}' fill='{lit}'/><clipPath id='{id}-lit'><path clip-rule='evenodd' d='{litside}'/></clipPath><g clip-path='url(#{id}-lit)'>{mat_path(graze,sheen,0.55)}</g>{mat_path(shadow,shade,1)}{mat_path(mat_cap(f,mat_neg(d),0.5,40),p.deep,0.35)}{mat_path(mat_cap(f,h,0.9,40),mat_mix(p.lit,p.hi,0.4),0.18)}</g>"
 }
 // Metal: the world reflected (sky above the horizon, ground below), a dark core, a tight highlight.
 fn mat_metal(f:SurfaceForm,l:MatLight,p:MatPaint,id:Text) -> Text {
   let d=mat_dir(l)
   let h=mat_half(l)
   let up:SurfaceVector={x:0,y:0-1,z:0}
-  let sky=mix(p.warm,l.key,0.25)
-  let ground=mix(p.deep,l.ambient,0.3)
-  let spec=mix("#ffffff",l.key,0.35)
+  let sky=mat_mix(p.warm,l.key,0.25)
+  let ground=mat_mix(p.deep,l.ambient,0.3)
+  let spec=mat_mix("#ffffff",l.key,0.35)
   let horizon=mat_cap(f,up,0-0.05,40)
   let skyband=mat_cap(f,up,0.0,40)
   let core=mat_cap(f,mat_neg(d),0.35,40)
-  return f"<g class='mat-metal'><path d='{mat_full(f)}' fill='{ground}'/>{mat_path(horizon,p.lit,1)}{mat_path(skyband,sky,1)}{mat_path(core,p.deep,0.55)}{mat_path(mat_cap(f,h,0.95,40),mix(p.hi,l.key,0.4),0.75)}{mat_path(mat_cap(f,h,0.988,40),spec,1)}</g>"
+  return f"<g class='mat-metal'><path d='{mat_full(f)}' fill='{ground}'/>{mat_path(horizon,p.lit,1)}{mat_path(skyband,sky,1)}{mat_path(core,p.deep,0.55)}{mat_path(mat_cap(f,h,0.95,40),mat_mix(p.hi,l.key,0.4),0.75)}{mat_path(mat_cap(f,h,0.988,40),spec,1)}</g>"
 }
 // Glass: whatever is already painted behind shows through. This adds a tint (not a refraction),
 // the flame's glow when glow>0, a bright edge at grazing angles and a pin highlight.
@@ -154,7 +154,7 @@ fn mat_glass(f:SurfaceForm,l:MatLight,p:MatPaint,glow:Number,id:Text) -> Text {
   let h=mat_half(l)
   let v:SurfaceVector={x:0,y:0,z:1}
   let edge=mat_cap(f,mat_neg(v),0-0.38,40)
-  let spec=mix("#ffffff",l.key,0.25)
+  let spec=mat_mix("#ffffff",l.key,0.25)
   let g=glow.max(0).min(1)
   let flame=if g>0 {f"<radialGradient id='{id}-glow'><stop stop-color='{p.warm}' stop-opacity='{(0.95*g).to_fixed(2)}'/><stop offset='.6' stop-color='{p.warm}' stop-opacity='{(0.35*g).to_fixed(2)}'/><stop offset='1' stop-color='{p.warm}' stop-opacity='0'/></radialGradient><path d='{mat_full(f)}' fill='url(#{id}-glow)'/>"} else {""}
   return f"<g class='mat-glass'><path d='{mat_full(f)}' fill='{p.lit}' opacity='.28'/>{flame}{mat_path(edge,p.hi,0.45)}<path d='{mat_full(f)}' fill='none' stroke='{p.deep}' stroke-width='1.5' opacity='.6'/>{mat_path(mat_cap(f,h,0.96,40),spec,0.6)}{mat_path(mat_cap(f,h,0.992,40),spec,1)}</g>"
@@ -164,23 +164,23 @@ fn mat_glass(f:SurfaceForm,l:MatLight,p:MatPaint,glow:Number,id:Text) -> Text {
 fn mat_skin_accents(f:SurfaceForm,l:MatLight,p:MatPaint,id:Text) -> Text {
   let d=mat_dir(l)
   let h=mat_half(l)
-  let hi=mix(p.hi,l.key,0.5)
-  let warm=mix(p.warm,l.key,0.15)
+  let hi=mat_mix(p.hi,l.key,0.5)
+  let warm=mat_mix(p.warm,l.key,0.15)
   return f"<g class='mat-skin'><clipPath id='{id}-lit'><path clip-rule='evenodd' d='{mat_cap(f,d,0,40)}'/></clipPath><g clip-path='url(#{id}-lit)'>{mat_path(mat_cap(f,mat_neg(d),0-0.2,40),warm,0.7)}</g>{mat_path(mat_cap(f,h,0.84,40),hi,0.3)}{mat_path(mat_cap(f,h,0.93,40),hi,0.3)}</g>"
 }
 fn mat_cloth_accents(f:SurfaceForm,l:MatLight,p:MatPaint,id:Text) -> Text {
   let d=mat_dir(l)
   let h=mat_half(l)
   let v:SurfaceVector={x:0,y:0,z:1}
-  let sheen=mix(p.lit,l.key,0.35)
-  return f"<g class='mat-cloth'><clipPath id='{id}-lit'><path clip-rule='evenodd' d='{mat_cap(f,d,0.18,40)}'/></clipPath><g clip-path='url(#{id}-lit)'>{mat_path(mat_cap(f,mat_neg(v),0-0.42,40),sheen,0.5)}</g>{mat_path(mat_cap(f,h,0.9,40),mix(p.lit,p.hi,0.4),0.16)}</g>"
+  let sheen=mat_mix(p.lit,l.key,0.35)
+  return f"<g class='mat-cloth'><clipPath id='{id}-lit'><path clip-rule='evenodd' d='{mat_cap(f,d,0.18,40)}'/></clipPath><g clip-path='url(#{id}-lit)'>{mat_path(mat_cap(f,mat_neg(v),0-0.42,40),sheen,0.5)}</g>{mat_path(mat_cap(f,h,0.9,40),mat_mix(p.lit,p.hi,0.4),0.16)}</g>"
 }
 // The control: one rule for every material (flat colour, hard shadow at the terminator, opaque).
 fn mat_plain(f:SurfaceForm,l:MatLight,p:MatPaint) -> Text {
   return f"<g class='mat-plain'><path d='{mat_full(f)}' fill='{p.lit}'/>{mat_path(mat_cap(f,mat_neg(mat_dir(l)),0,40),p.shade,1)}</g>"
 }
 test "mixing reaches pure white and keeps exact halves" {
-  expect mix("#ffffff","#d6e6ff",0.35)=="#f1f6ff" and mix("#000000","#ffffff",0.5)=="#808080" and mix("#c8c8c8","#c8c8c8",0.3)=="#c8c8c8"
+  expect mat_mix("#ffffff","#d6e6ff",0.35)=="#f1f6ff" and mat_mix("#000000","#ffffff",0.5)=="#808080" and mat_mix("#c8c8c8","#c8c8c8",0.3)=="#c8c8c8"
 }
 test "a cap is empty, whole or partial as the direction and threshold change" {
   f:SurfaceForm={cx:0,cy:0,rx:100,ry:100,rz:100,tilt:0}

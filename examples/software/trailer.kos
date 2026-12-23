@@ -1,0 +1,46 @@
+// Kosika Software: "Trailer", four scenes cut together to music.
+//
+// The valley, the standoff, the fort and the clash, cut at 120 beats a minute: every cut is on the
+// beat, and each cut with an impact in it is slid so the impact lands on the beat too. The music
+// is written from the picture (std/software_edit.kos): a drum on every beat, a chord each bar, a
+// hit on every cut, a thump and a hit on every impact with a rising tone into it, and a knock
+// where the dust puffs up. ffmpeg synthesises it locally from the graph this prints.
+//
+//   kosika-native run examples/software/trailer.kos --json > trailer.json
+
+import "std/software.kos"
+import "std/software_edit.kos"
+import "valley.kos"
+import "standoff.kos"
+import "fort.kos"
+import "clash.kos"
+
+record Trailer { edit: SwEdit scenes: SwScene[] graph: Text problems: Text[] }
+
+fn trailer() -> Trailer {
+  let scenes = [valley(), standoff(), fort(), clash()]
+  let cuts = [
+    sw_cut("The valley", 0.0, 2.0),
+    sw_cut("The standoff", 0.5, 2.5),
+    sw_cut("The fort", 1.4, 3.6),
+    sw_cut("The clash", 2.8, 4.3),
+    sw_cut("The clash", 4.4, 5.8),
+    sw_cut("The clash", 5.9, 8.0)
+  ]
+  let e = sw_score(sw_edit("Trailer", 120, cuts, scenes), scenes)
+  return {edit: e, scenes: scenes, graph: sw_edit_graph(e), problems: sw_edit_problems(e, scenes)}
+}
+
+workflow main() -> Trailer {
+  step make {
+    let out: Trailer = trailer()
+    return out
+  }
+}
+
+test "the trailer's cuts are all on the beat and inside their scenes" {
+  t = trailer()
+  expect t.problems == [] and t.edit.cuts.length() == 6
+  on = for c in t.edit.cuts where ((c.at / 0.5) - (c.at / 0.5).round()).abs() < 0.001 { c }
+  expect on.length() == 6
+}

@@ -1,0 +1,257 @@
+// The Council is an allowlisted caller of the Core, not another dispatcher.
+import "agent_catalog/contract.kos"
+import "brain_v2.kos"
+import "brain_v2/creativity.kos"
+import "brain_v2/maths.kos"
+import "brain_v2/movement.kos"
+import "brain_core_door.kos"
+export [CouncilAsk, CouncilReceipt, CouncilHandoff, CouncilListing, council_discover, council]
+
+record CouncilRig { joint: Text start_deg: Number end_deg: Number min_deg: Number max_deg: Number max_deg_per_frame: Number }
+record CouncilAsk { id: Text recipe: Text brief: SceneBrief cut: Text beat: Number tick_ms: Number rig: CouncilRig }
+record CouncilHandoff { from_skill: Text to_skill: Text state: Text value: Number? unit: Text reason: Text }
+record CouncilReceipt { state: Text recipe: Text steps: CoreReceipt[] handoffs: CouncilHandoff[] not_run: Text[] summary: Text }
+record CouncilListing { cards: AgentCard[] entry: Text }
+record CouncilCheck { ready: Bool value: Number why: Text }
+
+fn council_id() -> Text { return "kosika.brain.council/v1" }
+fn council_recipe() -> Text { return "storyboard_hinge/v1" }
+fn council_creativity_id() -> Text { return "kosika.brain.creativity/v1" }
+fn council_maths_id() -> Text { return "kosika.brain.maths/v1" }
+fn council_movement_id() -> Text { return "kosika.brain.movement/v1" }
+fn council_card() -> AgentCard {
+  return {id: council_id(), title: "Brain Council: Checked Plans", topic: "routing", input: "CouncilAsk", output: "CouncilReceipt", access: "none", lessons: "none"}
+}
+fn council_list(q: BrainSkillQuery) -> CouncilListing {
+  let cards: AgentCard[] = if q.id.is_empty() or q.id == council_id() { [council_card()] } else { [] }
+  return {cards: cards, entry: if cards.is_empty() { "" } else { "council" }}
+}
+workflow council_discover(q: BrainSkillQuery) -> CouncilListing {
+  out = council_list(q)
+}
+fn council_whole(n: Number, lo: Number, hi: Number) -> Bool {
+  return n >= lo and n <= hi and n.floor() == n
+}
+fn council_preflight(a: CouncilAsk) -> Text {
+  if a.id != council_id() { return "unsupported" }
+  if a.recipe != council_recipe() { return "unsupported_recipe" }
+  if a.cut.is_empty() or a.beat == 0 { return "needs_choice" }
+  if not ["Place first", "Person first"].contains(a.cut) or not council_whole(a.beat, 1, 3) { return "invalid_choice" }
+  if not council_whole(a.tick_ms, 1, 10000) { return "invalid_tick" }
+  return "start"
+}
+fn council_refuse(a: CouncilAsk) -> CouncilReceipt {
+  let state = council_preflight(a)
+  let line = match state {
+    case "unsupported" { "That exact Council version is not installed." }
+    case "unsupported_recipe" { "This Council only runs the registered storyboard_hinge/v1 recipe." }
+    case "needs_choice" { "Choose Place first or Person first and a beat from 1 to 3. Council did not pick for you." }
+    case "invalid_choice" { "The cut and beat must name one of the two supported cuts and a whole beat from 1 to 3." }
+    case _ { "Use a whole tick from 1 to 10000 milliseconds." }
+  }
+  return {state: state, recipe: a.recipe, steps: [], handoffs: [], not_run: [council_creativity_id(), council_maths_id(), council_movement_id()], summary: "Council | " + state + ": " + line}
+}
+fn council_creative_request(a: CouncilAsk) -> CoreRequest {
+  return {single: {ids: [council_creativity_id()], logic: null, vision: null, creativity: a.brief, learning: null, medic: null, maths: null, portfolio: null, language: null}, plan: null}
+}
+fn council_math_request(a: CouncilAsk, duration: CouncilCheck) -> CoreRequest {
+  return {single: {ids: [council_maths_id()], logic: null, vision: null, creativity: null, learning: null, medic: null,
+      maths: {a: a.tick_ms, b: 0, c: 0, d: duration.value}, portfolio: null, language: null}, plan: null}
+}
+fn council_motion_task(a: CouncilAsk, ticks: CouncilCheck) -> MovementAsk {
+  let r = a.rig
+  return {joint: r.joint, start_deg: r.start_deg, end_deg: r.end_deg, min_deg: r.min_deg, max_deg: r.max_deg, max_deg_per_frame: r.max_deg_per_frame, intervals: ticks.value}
+}
+fn council_motion_request(a: CouncilAsk, ticks: CouncilCheck) -> CoreRequestV2 {
+  return {legacy: null, extension: core_movement(request: {id: council_movement_id(), task: council_motion_task(a, ticks)})}
+}
+fn council_bad(why: Text) -> CouncilCheck { return {ready: false, value: 0, why: why} }
+fn council_checked(run: CoreRun, id: Text, state: Text) -> Bool {
+  if run.route != "single" or run.state != state or run.steps.length() != 1 { return false }
+  let s = run.steps[0]
+  return s.selected == id and s.state == state and s.check_status == "checked" and s.source == "computed"
+}
+fn council_beat_chain_ok(beats: SceneBeat[], total: Number) -> Bool {
+  if beats.length() != 3 { return false }
+  var finish = 0
+  for b in beats {
+    if b.start_ms != finish or not council_whole(b.end_ms, b.start_ms + 750, total) { return false }
+    finish = b.end_ms
+  }
+  return finish == total
+}
+fn council_beat_value(a: CouncilAsk, got: BrainCreativeReceipt) -> CouncilCheck {
+  if got.skill != council_creativity_id() or got.source != "computed" or got.outcome.state != "ready" or got.outcome.plans.length() != 2 {
+    return council_bad("Creativity did not provide two checked storyboard cuts.")
+  }
+  let plans = for p in got.outcome.plans where p.approach == a.cut { p }
+  if plans.length() != 1 or not council_whole(a.beat, 1, 3) { return council_bad("The requested cut or beat could not be selected uniquely.") }
+  let beats = plans[0].beats
+  if not council_beat_chain_ok(beats, a.brief.duration_ms) { return council_bad("The selected cut did not provide three contiguous checked beats spanning the brief.") }
+  let b = beats[a.beat - 1]
+  let duration = b.end_ms - b.start_ms
+  if not council_whole(b.start_ms, 0, a.brief.duration_ms) or not council_whole(b.end_ms, 0, a.brief.duration_ms) or not council_whole(duration, 1, 10000) {
+    return council_bad("The selected beat must provide a bounded positive whole duration of at most 10000 milliseconds for Maths.")
+  }
+  return {ready: true, value: duration, why: "Creativity's " + a.cut + " beat " + a.beat.to_text() + " runs from " + b.start_ms.to_text() + " to " + b.end_ms.to_text() + " ms: " + duration.to_text() + " ms for Maths."}
+}
+fn council_not_beat() -> CouncilCheck { return council_bad("Core did not return the typed Creativity result.") }
+fn council_not_ticks() -> CouncilCheck { return council_bad("Core did not return the typed Maths result.") }
+fn council_beat(a: CouncilAsk, run: CoreRun) -> CouncilCheck {
+  if not council_checked(run, council_creativity_id(), "ready") { return council_bad("Creativity did not return a checked storyboard.") }
+  return match run.steps[0].result {
+    case core_creativity_result(got) { council_beat_value(a, got) }
+    case core_no_result { council_not_beat() }
+    case core_logic_result(ignore) { council_not_beat() }
+    case core_vision_result(ignore) { council_not_beat() }
+    case core_learning_result(ignore) { council_not_beat() }
+    case core_medic_result(ignore) { council_not_beat() }
+    case core_maths_result(ignore) { council_not_beat() }
+    case core_portfolio_result(ignore) { council_not_beat() }
+    case core_language_result(ignore) { council_not_beat() }
+    case core_movement_result(ignore) { council_not_beat() }
+    case core_senses_result(ignore) { council_not_beat() }
+  }
+}
+fn council_ticks_value(a: CouncilAsk, duration: CouncilCheck, got: BrainMathsReceipt) -> CouncilCheck {
+  if got.skill != council_maths_id() or got.source != "computed" or got.outcome.state != "solved" or not got.outcome.solution.exists() {
+    return council_bad("Maths did not provide one checked exact interval count.")
+  }
+  let x = got.outcome.solution.value()
+  if not council_whole(x.numerator, 1, 10000) or not council_whole(x.denominator, 1, 10000) or a.tick_ms * x.numerator != duration.value * x.denominator or x.left_scaled != a.tick_ms * x.numerator or x.right_scaled != duration.value * x.denominator {
+    return council_bad("The interval result does not verify against the checked duration and tick.")
+  }
+  if x.numerator % x.denominator != 0 {
+    return council_bad("Maths found " + x.numerator.to_text() + "/" + x.denominator.to_text() + " frame intervals; Movement needs a whole count. No rounding was done.")
+  }
+  // Divisibility is already proved; yield an integer index on both engines.
+  let n = (x.numerator / x.denominator).floor()
+  if not council_whole(n, 1, 120) { return council_bad("The whole interval count is outside Movement's range of 1 to 120.") }
+  return {ready: true, value: n, why: "Maths verified " + n.to_text() + " frame intervals at " + a.tick_ms.to_text() + " ms each for Movement."}
+}
+fn council_ticks(a: CouncilAsk, duration: CouncilCheck, run: CoreRun) -> CouncilCheck {
+  if not council_checked(run, council_maths_id(), "solved") { return council_bad("Maths did not return a checked interval calculation.") }
+  return match run.steps[0].result {
+    case core_maths_result(got) { council_ticks_value(a, duration, got) }
+    case core_no_result { council_not_ticks() }
+    case core_logic_result(ignore) { council_not_ticks() }
+    case core_vision_result(ignore) { council_not_ticks() }
+    case core_creativity_result(ignore) { council_not_ticks() }
+    case core_learning_result(ignore) { council_not_ticks() }
+    case core_medic_result(ignore) { council_not_ticks() }
+    case core_portfolio_result(ignore) { council_not_ticks() }
+    case core_language_result(ignore) { council_not_ticks() }
+    case core_movement_result(ignore) { council_not_ticks() }
+    case core_senses_result(ignore) { council_not_ticks() }
+  }
+}
+fn council_motion_value(a: CouncilAsk, ticks: CouncilCheck, got: BrainMovementReceipt) -> Bool {
+  return got.skill == council_movement_id() and got.source == "computed" and got.outcome.state == "checked" and got.outcome.joint == a.rig.joint and check_movement_frames(council_motion_task(a, ticks), got.outcome.frames)
+}
+fn council_motion_ok(a: CouncilAsk, ticks: CouncilCheck, run: CoreRun) -> Bool {
+  if not council_checked(run, council_movement_id(), "checked") { return false }
+  return match run.steps[0].result {
+    case core_movement_result(got) { council_motion_value(a, ticks, got) }
+    case core_no_result { false }
+    case core_logic_result(ignore) { false }
+    case core_vision_result(ignore) { false }
+    case core_creativity_result(ignore) { false }
+    case core_learning_result(ignore) { false }
+    case core_medic_result(ignore) { false }
+    case core_maths_result(ignore) { false }
+    case core_portfolio_result(ignore) { false }
+    case core_language_result(ignore) { false }
+    case core_senses_result(ignore) { false }
+  }
+}
+fn council_edge(left: Text, right: Text, unit: Text, c: CouncilCheck) -> CouncilHandoff {
+  let state = if c.ready { "checked" } else { "refused" }
+  let value = if c.ready { c.value } else { null }
+  return {from_skill: left, to_skill: right, state: state, value: value, unit: unit, reason: c.why}
+}
+fn council_rows(left: CoreReceipt[], right: CoreReceipt[]) -> CoreReceipt[] {
+  var rows = left
+  for r in right { rows = rows.append(r) }
+  return rows
+}
+fn council_stop_creative(a: CouncilAsk, c: CoreRun, d: CouncilCheck) -> CouncilReceipt {
+  return {state: "stopped", recipe: a.recipe, steps: c.steps, handoffs: [council_edge(council_creativity_id(), council_maths_id(), "ms", d)],
+    not_run: [council_maths_id(), council_movement_id()], summary: "Council | stopped after Creativity: " + d.why + " Maths and Movement did not run. " + c.summary}
+}
+fn council_stop_maths(a: CouncilAsk, c: CoreRun, d: CouncilCheck, m: CoreRun, t: CouncilCheck) -> CouncilReceipt {
+  return {state: "stopped", recipe: a.recipe, steps: council_rows(c.steps, m.steps),
+    handoffs: [council_edge(council_creativity_id(), council_maths_id(), "ms", d), council_edge(council_maths_id(), council_movement_id(), "frame intervals", t)],
+    not_run: [council_movement_id()], summary: "Council | stopped after Maths: " + t.why + " Movement did not run."}
+}
+fn council_finish(a: CouncilAsk, c: CoreRun, d: CouncilCheck, m: CoreRun, t: CouncilCheck, v: CoreRun) -> CouncilReceipt {
+  let ok = council_motion_ok(a, t, v)
+  let verdict = if ok { "completed" } else { "stopped" }
+  let line = if ok { d.why + " " + t.why + " " + v.summary } else { "No verified track. " + v.summary }
+  return {state: verdict, recipe: a.recipe, steps: council_rows(council_rows(c.steps, m.steps), v.steps),
+    handoffs: [council_edge(council_creativity_id(), council_maths_id(), "ms", d), council_edge(council_maths_id(), council_movement_id(), "frame intervals", t)],
+    not_run: [], summary: "Council | " + verdict + ": " + line}
+}
+workflow council_move(a: CouncilAsk, c: CoreRun, d: CouncilCheck, m: CoreRun, t: CouncilCheck) -> CouncilReceipt {
+  v = call brain_core_v2(q: council_motion_request(a, t))
+  out = council_finish(a, c, d, m, t, v)
+}
+workflow council_time(a: CouncilAsk, c: CoreRun, d: CouncilCheck) -> CouncilReceipt {
+  m = call brain_core(q: council_math_request(a, d))
+  t = council_ticks(a, d, m)
+  out = match t.ready {
+    case true { call council_move(a: a, c: c, d: d, m: m, t: t) }
+    case _ { council_stop_maths(a, c, d, m, t) }
+  }
+}
+workflow council_start(a: CouncilAsk) -> CouncilReceipt {
+  c = call brain_core(q: council_creative_request(a))
+  d = council_beat(a, c)
+  out = match d.ready {
+    case true { call council_time(a: a, c: c, d: d) }
+    case _ { council_stop_creative(a, c, d) }
+  }
+}
+workflow council(a: CouncilAsk) -> CouncilReceipt {
+  out = match council_preflight(a) {
+    case "start" { call council_start(a: a) }
+    case _ { council_refuse(a) }
+  }
+}
+
+fn council_example(tick: Number, cap: Number, cut: Text) -> CouncilAsk {
+  return {id: council_id(), recipe: council_recipe(), brief: {subject: "a courier", goal: "find the light", mood: "quiet", duration_ms: 8000},
+    cut: cut, beat: 2, tick_ms: tick, rig: {joint: "left_elbow", start_deg: 17, end_deg: 82, min_deg: 0, max_deg: 115, max_deg_per_frame: cap}}
+}
+test "Council discovery exposes its pinned version, not stale versions" {
+  got = council_discover({id: ""})
+  stale = council_discover({id: "kosika.brain.council/v2"})
+  expect got.cards.length() == 1 and got.cards[0].id == council_id() and got.entry == "council"
+  expect stale.cards.length() == 0
+}
+test "Council keeps all three checked original receipts and both typed handoffs" {
+  got = council(council_example(100, 3, "Place first"))
+  expect got.state == "completed" and got.steps.length() == 3 and got.handoffs.length() == 2 and got.not_run.length() == 0
+  expect got.steps[0].selected == council_creativity_id() and got.steps[1].selected == council_maths_id() and got.steps[2].selected == council_movement_id()
+  expect got.handoffs[0].value.value() == 2400 and got.handoffs[1].value.value() == 24 and got.summary.contains("peak step 3 degrees")
+}
+test "Council stops before Movement instead of rounding a fractional frame count" {
+  got = council(council_example(101, 3, "Place first"))
+  expect got.state == "stopped" and got.steps.length() == 2 and got.steps[1].check_status == "checked"
+  expect got.handoffs[1].state == "refused" and not got.handoffs[1].value.exists() and got.not_run == [council_movement_id()]
+}
+test "Council does not claim a track beyond the rig speed cap or choose the cut" {
+  bad = council(council_example(100, 2, "Place first"))
+  undecided = council(council_example(100, 3, ""))
+  expect bad.state == "stopped" and bad.steps.length() == 3 and bad.steps[2].state == "impossible" and bad.summary.contains("No verified track")
+  expect undecided.state == "needs_choice" and undecided.steps.length() == 0 and undecided.not_run.length() == 3
+}
+
+
+fn council_test_bad_maths() -> BrainMathsReceipt {
+  return {skill: "kosika.brain.maths/v1", source: "computed", outcome: {state: "solved", solution: {numerator: 25, denominator: 1, left_scaled: 2500, right_scaled: 2500}, checked_by: "claimed", detail: "claimed"}, summary: "claimed"}
+}
+test "Council does not trust a falsely labeled duration or exact calculation" {
+  a = council_example(100, 3, "Place first")
+  expect not council_ticks_value(a, {ready: true, value: 2400, why: "from storyboard"}, council_test_bad_maths()).ready
+  expect not council_beat_chain_ok([{view: "wide", start_ms: 0, end_ms: 3000, direction: "open"}, {view: "close", start_ms: 3001, end_ms: 6000, direction: "focus"}, {view: "reveal", start_ms: 6000, end_ms: 8000, direction: "reveal"}], 8000)
+}
