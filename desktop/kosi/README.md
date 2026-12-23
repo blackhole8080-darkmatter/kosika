@@ -43,6 +43,9 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
   Studio's `GET /api/kosi/nexus-engine`, or the engine beside the launcher).
   Click a ring to open its part, drag to turn the engine, scroll to pull it
   apart and see every name. The rings a plan uses light up while it works.
+- Its borders are white light, and the engine stands in a hologram's beam
+  (`nexus_light.go`). Everything is drawn from the clock and keeps to the
+  window's frame pacing, so at rest it draws no more often than Kosi.
 - An ask that Kosika's rules have no sign for goes to Nexus's own mind:
   Pydantic AI in its own process (`kosika/nexus_mind.py`, `nexus_worker.py`),
   on the model router, a local Ollama model, or `NEXUS_MODEL`. It can talk and

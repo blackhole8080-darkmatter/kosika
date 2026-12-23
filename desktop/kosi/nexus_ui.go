@@ -11,6 +11,7 @@ import (
 	"math"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -126,10 +127,13 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		lineY -= int(float64(cardH+dp(6)) * f)
 	}
 	stageTop, stageFoot := float64(dp(44)), float64(lineY-dp(8))
-	v := nexusView{Time: t, Yaw: w.nx.yaw, Pitch: w.nx.pitch, Spread: w.zoom, Think: w.think,
+	floor := stageFoot - float64(dp(16)) // where the light on the floor is
+	boot := w.nx.boot(t)
+	v := nexusView{Time: t, Yaw: w.nx.yaw, Pitch: w.nx.pitch, Spread: w.zoom, Think: w.think, Turned: w.nx.turned, Spun: w.nx.spun,
 		CX: float64(midX) + float64(midW)/2, CY: (stageTop + stageFoot) / 2}
 	if w.nx.engine != nil {
-		v = v.fit(w.nx.engine, float64(midX+dp(12)), stageTop, float64(midX+midW-dp(12)), stageFoot)
+		v = v.fit(w.nx.engine, float64(midX+dp(12)), stageTop, float64(midX+midW-dp(12)), floor-float64(dp(10)))
+		v.Coming = 1 - boot
 	}
 
 	// the stage: blue-black, lit from the core
@@ -143,6 +147,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		}
 	}
 	squares(gtx.Ops, dust, 0.6*px, fade(goldPale, 0.32))
+	paintProjector(gtx.Ops, v.CX, floor, math.Min(v.Size*1.15, float64(midW)*0.3), stageTop, w.nx.turned, stage(boot, 0, 0.35), w.think, px)
 
 	// the engine takes the pointer over the whole stage
 	area := clip.Rect(image.Rect(midX, int(stageTop), midX+midW, int(stageFoot))).Push(gtx.Ops)
@@ -157,6 +162,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	case w.nx.engine != nil && v.Size > 8:
 		lit := w.litRings()
 		w.nx.rims = paintNexus(gtx.Ops, w.nx.engine, v, lit, px)
+		paintScan(gtx.Ops, image.Rect(midX, int(stageTop), midX+midW, int(floor)), w.nx.turned, boot, px)
 		w.nameRings(gtx, v, lit, image.Rect(midX+dp(8), int(stageTop), midX+midW-dp(8), int(stageFoot)), dp)
 	case w.nx.problem != "":
 		w.say(gtx, w.nx.problem, midX+dp(20), int(v.CY), midW-dp(40), 14, font.Normal, red, text.Middle, 3)
@@ -166,7 +172,14 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 
 	// what Nexus says, then the ask bar
 	line, quiet := w.nexusSays(now, t)
-	w.say(gtx, line, boxX, lineY, boxW, 25, font.Light, white, text.Middle, 1)
+	if line != w.nx.line {
+		w.nx.line, w.nx.lineAt = line, t
+	}
+	func() { // the words open from the middle
+		half := int(float64(boxW/2) * math.Min(stage(t-w.nx.lineAt, 0, 0.55), stage(boot, 0.5, 0.9)))
+		defer clip.Rect(image.Rect(boxX+boxW/2-half, lineY-dp(4), boxX+boxW/2+half, lineY+dp(36))).Push(gtx.Ops).Pop()
+		w.say(gtx, line, boxX, lineY, boxW, 25, font.Light, white, text.Middle, 1)
+	}()
 	quick := quickParts(w.ed.Text())
 	switch {
 	case len(quick) > 0 && w.waiting == "":
@@ -178,16 +191,19 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		if w.errLine != "" {
 			c = red
 		}
-		w.say(gtx, quiet, boxX, lineY+dp(38), boxW, 14, font.Normal, c, text.Middle, 1)
+		w.say(gtx, quiet, boxX, lineY+dp(38), boxW, 14, font.Normal, fade(c, float64(c.A)/255*stage(boot, 0.6, 1)), text.Middle, 1)
 	}
 	if cardH > 0 {
 		y := boxY - dp(12) - cardH
-		fadeIn := paint.PushOpacity(gtx.Ops, float32(f))
-		w.plate(gtx, image.Rect(boxX, y, boxX+boxW, y+cardH), dp)
-		off := op.Offset(image.Pt(boxX+dp(18), y+dp(14))).Push(gtx.Ops)
-		card.Add(gtx.Ops)
-		off.Pop()
-		fadeIn.Pop()
+		if w.nx.cardFor != w.ans {
+			w.nx.cardFor, w.nx.cardAt = w.ans, t
+		}
+		r := image.Rect(boxX, y, boxX+boxW, y+cardH)
+		opening(gtx.Ops, r, stage(t-w.nx.cardAt, 0.15, 0.85), px, func() {
+			w.plate(gtx, r, dp)
+			defer op.Offset(image.Pt(boxX+dp(18), y+dp(14))).Push(gtx.Ops).Pop()
+			card.Add(gtx.Ops)
+		})
 	}
 	if w.waiting == "" {
 		w.nexusBox(gtx, image.Rect(boxX, boxY, boxX+boxW, boxY+boxH), dp)
@@ -196,31 +212,42 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 
 	// the columns
 	if left > 0 {
-		w.drawReadings(gtx, now, dp(24), dp(20), left-dp(40), dp)
+		w.drawReadings(gtx, now, dp(28), dp(22), left-dp(44), int(H), stage(boot, 0.45, 1), dp)
 	} else {
-		w.say(gtx, now.Format("15:04"), dp(24), dp(10), dp(120), 22, font.Light, white, text.Start, 1)
+		w.say(gtx, now.Format("15:04"), dp(28), dp(16), dp(120), 22, font.Light, white, text.Start, 1)
 	}
 	if right > 0 {
-		w.drawLog(gtx, int(areaW)-right+dp(12), dp(60), right-dp(36), lineY-dp(60), dp)
+		op := paint.PushOpacity(gtx.Ops, float32(stage(boot, 0.45, 1)))
+		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), lineY-dp(60), dp)
+		op.Pop()
 	}
 	func() {
-		defer op.Offset(image.Pt(int(areaW)-dp(24)-dp(86), dp(13))).Push(gtx.Ops).Pop()
+		defer op.Offset(image.Pt(int(areaW)-dp(36)-dp(86), dp(20))).Push(gtx.Ops).Pop()
 		w.smallButton(gtx, &w.nx.btn, "Call Kosi", gold, 1)
 	}()
 }
 
-// plate is Nexus's panel: square, dark glass with a bright top edge.
+// plate is Nexus's panel: dark glass bordered in white light.
 func (w *Window) plate(gtx layout.Context, r image.Rectangle, dp func(float64) int) {
-	paint.FillShape(gtx.Ops, glassFill, clip.Rect(r).Op())
-	paint.FillShape(gtx.Ops, fade(gold, 0.55), clip.Rect(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+dp(1))).Op())
-	paint.FillShape(gtx.Ops, fade(gold, 0.16), clip.Rect(image.Rect(r.Min.X, r.Max.Y-dp(1), r.Max.X, r.Max.Y)).Op())
+	w.glass(gtx, r, dp(14))
+	lightBorder(gtx.Ops, r, float64(dp(14)), float64(gtx.Metric.PxPerDp), 0.8, 1, w.nx.turned/13, 1, whiteLight)
+}
+
+// glass fills a panel's shape, its cut corners left out.
+func (w *Window) glass(gtx layout.Context, r image.Rectangle, cut int) {
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	line := lightPath(r, float64(cut))
+	p.MoveTo(f32.Pt(float32(line[0].X), float32(line[0].Y)))
+	for _, q := range line[1:] {
+		p.LineTo(f32.Pt(float32(q.X), float32(q.Y)))
+	}
+	paint.FillShape(gtx.Ops, glassFill, clip.Outline{Path: p.End()}.Op())
 }
 
 func (w *Window) nexusBox(gtx layout.Context, r image.Rectangle, dp func(float64) int) {
-	edge := mix(gold, amber, w.think)
-	paint.FillShape(gtx.Ops, glassFill, clip.Rect(r).Op())
-	paint.FillShape(gtx.Ops, fade(edge, 0.28), clip.Stroke{Path: clip.Rect(r).Path(), Width: float32(dp(1))}.Op())
-	paint.FillShape(gtx.Ops, edge, clip.Rect(image.Rect(r.Min.X, r.Max.Y-dp(2), r.Max.X, r.Max.Y)).Op())
+	w.glass(gtx, r, dp(12))
+	lightBorder(gtx.Ops, r, float64(dp(12)), float64(gtx.Metric.PxPerDp), 1, stage(w.nx.boot(w.last), 0.4, 0.95), w.nx.turned/8, 1, mix(whiteLight, amber, 0.6*w.think))
 	w.say(gtx, "Enter", r.Max.X-dp(70), r.Min.Y+dp(16), dp(52), 13, font.Normal, muted, text.End, 1)
 	defer op.Offset(image.Pt(r.Min.X+dp(18), r.Min.Y+dp(12))).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(r.Dx()-dp(100), dp(26)))
@@ -342,20 +369,50 @@ func (w *Window) nameRings(gtx layout.Context, v nexusView, lit []float64, in im
 
 // drawReadings is the left column: the time, this computer, and what is
 // connected. A thing that could not be read says so instead of showing 0.
-func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width int, dp func(float64) int) {
+func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width, H int, up float64, dp func(float64) int) {
+	if up < 1 {
+		defer paint.PushOpacity(gtx.Ops, float32(up)).Pop()
+	}
 	w.say(gtx, now.Format("15:04"), x, y, width, 46, font.Light, white, text.Start, 1)
 	w.say(gtx, now.Format("Monday, 2 January"), x, y+dp(58), width, 14, font.Normal, muted, text.Start, 1)
 	y += dp(104)
 	w.say(gtx, "This computer", x, y, width, 14, font.Medium, gold, text.Start, 1)
 	y += dp(26)
 	g := w.nx.gauges
+	dial := H >= dp(700) // a short window keeps the bars, which need less room
+	if dial {
+		r := float64(dp(70))
+		cx, cy := float64(x)+r, float64(y)+r
+		shares := []float64{g.CPU, g.Mem}
+		if g.Battery >= 0 {
+			shares = append(shares, g.Battery)
+		}
+		if !g.Read {
+			shares = []float64{-1, -1}
+		}
+		paintDial(gtx.Ops, cx, cy, r, shares, w.nx.turned, up, float64(gtx.Metric.PxPerDp))
+		big := "–"
+		if g.Read && g.CPU >= 0 {
+			big = fmt.Sprintf("%d%%", int(g.CPU*100+0.5))
+		}
+		w.say(gtx, big, int(cx)-dp(35), int(cy)-dp(15), dp(70), 21, font.Light, white, text.Middle, 1)
+		y += int(2*r) + dp(12)
+	}
 	row := func(name, value string, share float64) {
 		c := gold
 		if share > 0.9 && name != "Battery" || name == "Battery" && share >= 0 && share < 0.15 {
 			c = amber
 		}
-		w.say(gtx, name, x, y, width, 13, font.Normal, muted, text.Start, 1)
+		tint := muted
+		if dial { // each name in the colour of its arc
+			tint = map[string]color.NRGBA{"Processor": whiteLight, "Memory": gold, "Battery": dialDeep}[name]
+		}
+		w.say(gtx, name, x, y, width, 13, font.Normal, tint, text.Start, 1)
 		w.say(gtx, value, x, y, width, 13, font.Medium, white, text.End, 1)
+		if dial {
+			y += dp(23)
+			return
+		}
 		y += dp(20)
 		paint.FillShape(gtx.Ops, fade(gold, 0.16), clip.Rect(image.Rect(x, y, x+width, y+dp(2))).Op())
 		if share > 0 {

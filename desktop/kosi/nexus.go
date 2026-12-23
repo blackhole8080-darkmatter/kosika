@@ -85,6 +85,14 @@ type nexusFace struct {
 	hover      int // the ring under the pointer, or -1
 	rims       [][]point2
 
+	upAt         float64 // when Nexus came on screen, in window seconds
+	came         bool    // upAt is set
+	turned, spun float64 // how far the rings and the core have gone, faster while it works
+	line         string  // what Nexus says now, and since when
+	lineAt       float64
+	cardAt       float64 // when the answer card began to open
+	cardFor      *answer
+
 	gauges  gauges
 	cpu     []float64 // the last minute of processor load
 	watched bool      // the gauges are being read
@@ -275,6 +283,7 @@ func (w *Window) setNexus(on bool) {
 	w.nx.on = on
 	w.dive = 0
 	w.nx.hover = -1
+	w.nx.came = false // it comes up again each time it is called
 	if on {
 		useLook("nexus")
 		w.th.Face = nexusFont

@@ -220,7 +220,7 @@ func runEngine(engine, file, workflow, input string) (string, error) {
 	// each run gets its own folder: the engine writes its trace where it
 	// runs, and two runs at once (Kosi's body and Nexus's engine) would
 	// otherwise take each other's trace away
-	dir, err := os.MkdirTemp("", "kosi-run-*")
+	dir, err := runFolder()
 	if err != nil {
 		return "", err
 	}
@@ -250,6 +250,18 @@ func runEngine(engine, file, workflow, input string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("Kosika printed nothing to read: %s", lastBit(out.String()))
+}
+
+// runFolder makes a new folder for one engine run: in Kosi's own data folder,
+// since a Windows laptop refused one in its Temp folder, or there if need be.
+func runFolder() (string, error) {
+	own := filepath.Join(dataDir(), "runs")
+	if err := os.MkdirAll(own, 0o755); err == nil {
+		if dir, err := os.MkdirTemp(own, "run-*"); err == nil {
+			return dir, nil
+		}
+	}
+	return os.MkdirTemp("", "kosi-run-*")
 }
 
 func parseEngineLine(engine, file, workflow string) (*body, error) {

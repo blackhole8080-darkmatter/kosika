@@ -2,6 +2,8 @@ package kosi
 
 import (
 	"fmt"
+	"image"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -177,5 +179,44 @@ func TestNexusAsksItsOwnMindAndAnOlderStudioTheOldWay(t *testing.T) {
 	}
 	if (&mindTold{Answer: "Short."}).tooLong() || !(&mindTold{Answer: strings.Repeat("a\n", 9)}).tooLong() {
 		t.Fatal("the side panel opens for the wrong answers")
+	}
+}
+
+func TestTheLightStaysOnItsLine(t *testing.T) {
+	line := lightPath(image.Rect(0, 0, 100, 50), 10)
+	length := func(l []point2) (n float64) {
+		for i := 1; i < len(l); i++ {
+			n += math.Hypot(l[i].X-l[i-1].X, l[i].Y-l[i-1].Y)
+		}
+		return
+	}
+	all := length(line)
+	for _, c := range [][2]float64{{0, 1}, {0.2, 0.3}, {0.95, 1.05}, {7.95, 8.05}} {
+		got, want := length(piece(line, c[0], c[1])), (c[1]-c[0])*all
+		if math.Abs(got-want) > 0.01 {
+			t.Fatalf("piece %v is %.2f long, want %.2f", c, got, want)
+		}
+	}
+	if piece(line, 0.4, 0.4) != nil {
+		t.Fatal("an empty piece drew something")
+	}
+}
+
+func TestNexusComesUpOnceThereIsAnEngine(t *testing.T) {
+	n := &nexusFace{}
+	n.tick(50, 0.1, 0)
+	n.tick(60, 0.1, 0)
+	if n.boot(60) != 0 {
+		t.Fatal("it came up with no engine to show")
+	}
+	n.engine = testEngine()
+	n.tick(60.1, 0.1, 0)
+	if n.boot(60) != 0 || n.boot(60+bootTime) != 1 {
+		t.Fatalf("up %v then %v, want 0 then 1", n.boot(60), n.boot(60+bootTime))
+	}
+	before := n.turned
+	n.tick(60.2, 0.1, 1)
+	if step := n.turned - before; step < 0.1 || step > 0.5 {
+		t.Fatalf("working made the rings jump by %v", step)
 	}
 }

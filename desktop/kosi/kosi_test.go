@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -129,6 +130,9 @@ func TestRealBody(t *testing.T) {
 	if engine == "" {
 		dir := t.TempDir()
 		engine = filepath.Join(dir, "kosika-native")
+		if runtime.GOOS == "windows" {
+			engine += ".exe"
+		}
 		build := exec.Command("go", "build", "-o", engine, ".")
 		build.Dir = filepath.Join("..", "..", "native")
 		if out, err := build.CombinedOutput(); err != nil {

@@ -2,6 +2,20 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Nexus in white light
+
+Nexus's window, ask bar and answers are bordered in white light, the engine
+stands in a hologram's beam, and Nexus comes up piece by piece when called
+(`desktop/kosi/nexus_light.go`). Readings are a dial in a tall window. Rings
+no longer jump when Nexus starts or stops working. From the laptop test:
+engine runs now use Kosi's own data folder, because Windows refused one in
+Temp, and the engine test builds an `.exe` on Windows.
+
+Verified on Linux: desktop/kosi Go tests (two new) and pictures at four
+sizes. The laptop ran the version before this one: it built, and 20 Python
+tests passed; the window did not open there because of the Temp folder.
+Not verified: this version on Windows, its speed there, a real model.
+
 ## 2026-12-23 · Nexus's window gets its outside mind
 
 Asks that Kosika's rules have no sign for now go from Nexus's window to

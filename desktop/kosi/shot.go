@@ -84,7 +84,11 @@ func Shot(o Options, s ShotSpec) error {
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(s.W, s.H)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	w.travel = at * 0.12 * w.ship
 	w.last = at - 0.05
+	w.nx.came, w.nx.turned, w.nx.spun = true, at, at/4
 	w.layout(gtx, at)
+	if at > bootTime { // the words and the answer have finished opening
+		w.nx.lineAt, w.nx.cardAt = 0, 0
+	}
 	ops.Reset()
 	w.layout(gtx, at+0.02)
 	if err := win.Frame(&ops); err != nil {

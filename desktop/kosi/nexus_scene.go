@@ -21,6 +21,9 @@ type nexusView struct {
 	Think      float64 // 0..1 while Nexus works
 	CX, CY     float64 // where the core sits
 	Size       float64 // pixels for a length of 1
+	Turned     float64 // how far the rings have gone, in seconds of their own speed
+	Spun       float64 // and the core
+	Coming     float64 // 1 before Nexus is up, 0 once it is
 }
 
 const nexusCam = 5.2 // how far the camera is from the core
@@ -51,11 +54,19 @@ func (v nexusView) along(ring []float64) float64 {
 	return ring[0] * (0.86 + 0.5*ease(v.Spread) + 0.12*v.Think)
 }
 
+// built is how much of a ring is there while Nexus comes up: the rings near
+// the core first.
+func (v nexusView) built(ring []float64) float64 {
+	from := 0.15 + 0.13*math.Min(3, math.Abs(ring[0]))
+	return stage(1-v.Coming, from, from+0.4)
+}
+
 // place puts a point of a ring's own plane on the screen.
-func (v nexusView) place(ring []float64, lit, x, y float64) (point2, float64) {
-	a := (ring[2] * v.Time * (1 + 2.5*v.Think*lit)) * math.Pi / 180
-	c, s := math.Cos(a), math.Sin(a)
-	return v.project(vec3{x*c - y*s, x*s + y*c, v.along(ring)})
+func (v nexusView) place(ring []float64, x, y float64) (point2, float64) {
+	b := v.built(ring)
+	a := (ring[2]*v.Turned + 90*(1-b)) * math.Pi / 180
+	c, s := b*math.Cos(a), b*math.Sin(a)
+	return v.project(vec3{x*c - y*s, x*s + y*c, v.along(ring) * (2 - b)})
 }
 
 // rim is a ring's outline on screen, for the pointer and the names.
@@ -72,7 +83,7 @@ func (v nexusView) rim(ring []float64) []point2 {
 // fit sizes the engine to the stage and centres it there, however it is
 // turned or pulled apart. Size 0 means there is no room to draw it.
 func (v nexusView) fit(b *nexusBody, x0, y0, x1, y1 float64) nexusView {
-	v.CX, v.CY, v.Size = 0, 0, 1
+	v.CX, v.CY, v.Size, v.Coming = 0, 0, 1, 0
 	loX, loY, hiX, hiY := -0.4, -0.4, 0.4, 0.4 // the core
 	for _, r := range b.Rings {
 		wide := []float64{r[0], r[1] * 1.1, r[2], r[3]} // its marks stand outside the rim
@@ -163,7 +174,7 @@ func paintNexus(ops *op.Ops, b *nexusBody, v nexusView, lit []float64, px float6
 		}
 		for i := range b.Rings {
 			if (depth[i] > 0) == front {
-				paintRing(ops, b, v, i, lit[i], depth[i], px)
+				paintRing(ops, b, v, i, math.Min(1, lit[i]+pulse(b.Rings[i][0], v.Turned)), depth[i], px)
 			}
 		}
 	}
@@ -178,7 +189,10 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 	if ring[1] > 0.75 {
 		power = math.Min(1, power+0.2) // the broad wheels carry the shape
 	}
-	at := func(x, y float64) point2 { p, _ := v.place(ring, lit, x, y); return p }
+	if power *= v.built(ring); power < 0.01 {
+		return
+	}
+	at := func(x, y float64) point2 { p, _ := v.place(ring, x, y); return p }
 	// the half of a ring turned away from the camera is fainter than the
 	// half in front, which is what makes a flat line look round
 	near2 := func(z float64) bool { return z >= depth }
@@ -192,7 +206,7 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 		var before point2
 		for k := 0; k < n+int(l[3]); k++ {
 			at := 4 + 2*(k%n)
-			p, z := v.place(ring, lit, l[at], l[at+1])
+			p, z := v.place(ring, l[at], l[at+1])
 			side := 0
 			if near2(z) {
 				side = 1
@@ -255,9 +269,10 @@ func paintCore(ops *op.Ops, b *nexusBody, v nexusView, px float64) {
 		emberImg = glowPicture(color.NRGBA{R: 255, G: 128, B: 44}, 150)
 	}
 	beat := 1 + 0.03*math.Sin(v.Time*1.7) + 0.07*v.Think*math.Sin(v.Time*8)
-	r := 0.36 * beat * (1 + 0.12*v.Think)
+	up := stage(1-v.Coming, 0.05, 0.4)
+	r := 0.36 * beat * (1 + 0.12*v.Think) * up
 	paintPicture(ops, emberImg, v.CX, v.CY, r*v.Size*(2.1+0.8*v.Think))
-	spin := v.Time * (0.25 + 1.6*v.Think)
+	spin := v.Spun
 	c, s := math.Cos(spin), math.Sin(spin)
 	pts, deep := make([]point2, len(b.Core)), make([]float64, len(b.Core))
 	for i, p := range b.Core {

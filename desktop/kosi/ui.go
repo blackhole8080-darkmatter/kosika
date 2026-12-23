@@ -371,7 +371,8 @@ func (w *Window) motion() [9]float64 {
 // layout, with what motion said before it.
 func (w *Window) pace(before [9]float64) time.Duration {
 	moving := w.asking || w.acting || w.afterInside != nil || w.last-w.morphBegan < 1.2 ||
-		w.last-w.ansAt < 2 || w.last-w.planAt < 2 || w.last-w.askAt < 2
+		w.last-w.ansAt < 2 || w.last-w.planAt < 2 || w.last-w.askAt < 2 ||
+		(w.nx.on && (w.last-w.nx.upAt < bootTime || w.last-w.nx.lineAt < 1 || w.last-w.nx.cardAt < 1))
 	if !moving {
 		after := w.motion()
 		for i := range after {
@@ -1010,8 +1011,10 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		scale = lerp(scale, 1, ease(zoom))
 	}
 	if w.nx.on {
+		w.nx.tick(t, dt, w.think)
 		w.drawNexus(gtx, t, areaW, H, wide, dp)
 		w.drawOver(gtx, areaW, H, wide, dp)
+		w.windowLight(gtx, size, t, dp)
 		return
 	}
 	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
@@ -1427,7 +1430,14 @@ func (w *Window) drawPanel(gtx layout.Context, x, y, width, height int, dp func(
 	a := ease(w.panelOpen)
 	r := image.Rect(x, y, x+width, y+height)
 	paint.FillShape(gtx.Ops, fade(panelFill, a), clip.Rect(r).Op())
-	for i := 0; i < 6; i++ { // a golden hairline that fades down the edge
+	if w.nx.on {
+		edge := []point2{{float64(x), float64(y + dp(8))}, {float64(x), float64(y + height - dp(8))}}
+		if width == gtx.Constraints.Max.X { // the panel lies below, not beside
+			edge = []point2{{float64(x + dp(8)), float64(y)}, {float64(x + width - dp(8)), float64(y)}}
+		}
+		lightLine(gtx.Ops, edge, float64(gtx.Metric.PxPerDp), a, whiteLight)
+	}
+	for i := 0; i < 6 && !w.nx.on; i++ { // a golden hairline that fades down the edge
 		seg := image.Rect(x, y+height*i/6, x+dp(1), y+height*(i+1)/6)
 		paint.FillShape(gtx.Ops, fade(gold, a*(0.45-0.06*float64(i))), clip.Rect(seg).Op())
 	}
