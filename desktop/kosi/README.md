@@ -30,9 +30,28 @@ other pages.
   paints lines, circles, rects, polylines, paths and text; blur and clip are
   left out).
 
+## Nexus, the other face
+
+**Call Nexus** in the status bar, Ctrl+J, or asking "call Nexus" puts Kosi's
+ally on screen; "call Kosi" brings Kosi back. The choice is kept for next
+time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
+
+- Nexus is a second face of this window, not a second app: the same Studio,
+  parts, tools and approval gate. Nothing it shows can run without the same Yes.
+- Its body is an engine with one ring for each of Studio's parts around a
+  burning core, worked out by `kosika/app_assets/nexus_engine.kos` (from
+  Studio's `GET /api/kosi/nexus-engine`, or the engine beside the launcher).
+  Click a ring to open its part, drag to turn the engine, scroll to pull it
+  apart and see every name. The rings a plan uses light up while it works.
+- On the left it reads this computer: processor, memory, battery
+  (`gauges_windows.go`, `gauges_linux.go`), and what is connected. A thing it
+  cannot read says "Not known". The readings never leave the window.
+- On the right it lists what happened since the window opened, in memory only.
+- `kosi -nexus` opens on Nexus; `-nexus -shot nexus.png` draws a picture.
+
 ## Keys
 
-Enter asks · F11 full screen · scroll (or Ctrl+Up/Down) dives into Kosi ·
+Enter asks · Ctrl+J calls Nexus or Kosi · F11 full screen · scroll (or Ctrl+Up/Down) dives into Kosi ·
 click Kosi or Ctrl+1..8 changes form (7 shapes, then the ship) · an ask
 that only names a form ("become a ship", "torus") turns Kosi without asking
 Studio · Esc closes a part, then the dive,

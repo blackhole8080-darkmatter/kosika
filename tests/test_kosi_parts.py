@@ -107,6 +107,20 @@ def test_cosmos_is_worked_out_by_kosika_and_kept(tmp_path, monkeypatch):
     assert kosi_parts.cosmos()["stars"] == sky["stars"]
 
 
+def test_nexus_engine_has_a_ring_for_every_part_and_is_kept(tmp_path, monkeypatch):
+    from kosika import kosi_door, kosi_parts
+
+    monkeypatch.setattr(kosi_door, "kosi_home", lambda: tmp_path)
+    monkeypatch.setattr(kosi_parts, "_nexus", None)
+    body = kosi_parts.nexus_engine()
+    assert "error" not in body, body
+    assert len(body["rings"]) == len(kosi_parts.PARTS)
+    assert {line[0] for line in body["lines"]} == set(range(len(kosi_parts.PARTS)))
+    monkeypatch.setattr(kosi_parts, "_nexus", None)
+    monkeypatch.setattr(kosi_door, "run_kos", lambda *a, **k: {"error": "should not run"})
+    assert kosi_parts.nexus_engine()["core"] == body["core"]
+
+
 def test_every_part_says_what_it_holds_when_empty():
     from kosika import kosi_parts
 

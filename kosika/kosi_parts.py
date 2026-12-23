@@ -333,3 +333,39 @@ def cosmos() -> dict[str, Any]:
         kept.write_text(json.dumps(made), encoding="utf-8")
         _cosmos = made
     return made
+
+
+# ------------------------------------------------------------ Nexus's engine
+
+_nexus: dict[str, Any] | None = None
+
+
+def nexus_engine() -> dict[str, Any]:
+    """Nexus's body, as app_assets/nexus_engine.kos works it out: one ring for
+    each part above. Kept on disk after the first time, like Kosi's body."""
+
+    global _nexus
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from . import kosi_door
+
+    if _nexus is not None:
+        return _nexus
+    ask = {"o": {"rings": len(PARTS), "seed": 11}}  # the same ask as the window
+    program = Path(__file__).parent / "app_assets" / "nexus_engine.kos"
+    digest = hashlib.sha256(program.read_bytes() + json.dumps(ask).encode()).hexdigest()[:16]
+    kept = kosi_door.kosi_home() / f"nexus-{digest}.json"
+    if kept.is_file():
+        try:
+            _nexus = json.loads(kept.read_text(encoding="utf-8"))
+            return _nexus
+        except (OSError, ValueError):
+            pass
+    made = kosi_door.run_kos(program, "nexus_engine", ask, calls=kosi_door.BODY_CALLS)
+    if "error" not in made:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(made), encoding="utf-8")
+        _nexus = made
+    return made

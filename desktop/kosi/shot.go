@@ -27,12 +27,20 @@ type ShotSpec struct {
 	AnswerFile  string // a /api/kosi/ask answer, as JSON
 	PartFile    string // a /api/kosi/part answer, as JSON
 	At          float64
+	Nexus       bool // draw Nexus instead of Kosi
 }
 
 // Shot builds the body like the window does and draws one frame.
 func Shot(o Options, s ShotSpec) error {
+	o.Nexus = s.Nexus
 	w := New(o)
 	w.loadBody()
+	if s.Nexus {
+		w.loadNexus()
+		if w.nx.engine == nil {
+			return fmt.Errorf("%s", w.nx.problem)
+		}
+	}
 	if w.body == nil {
 		return fmt.Errorf("%s", w.problem)
 	}

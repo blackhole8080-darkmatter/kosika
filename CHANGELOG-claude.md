@@ -2,6 +2,20 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Nexus in Kosi's window
+
+Nexus is now a second face of the native window (`desktop/kosi/nexus*.go`):
+an engine of 15 rings, one for each of Studio's parts, worked out by
+`kosika/app_assets/nexus_engine.kos`, with this computer's readings and a list
+of what happened. Same Studio, parts and approval gate as Kosi. Ctrl+J, a
+button, or "call Nexus" switches. Also fixed: two engine runs at once took
+each other's trace file; each now runs in its own folder.
+
+Verified on Linux: desktop/kosi Go tests, 241 Kosi-related Python tests, the
+Kosika file's 3 tests, and the live window against a real Studio (ask, ring
+click, drag, scroll, switch). It builds and vets for Windows.
+Not verified: running on Windows, a real model, speed on a laptop's GPU.
+
 ## 2026-12-23 · Nexus: a first mind and a first duel
 
 Added `benchmarks/nexus`: `core.py` (Pydantic AI with Kosika's MCP server as

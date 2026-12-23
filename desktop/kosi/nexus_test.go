@@ -1,0 +1,146 @@
+package kosi
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func testEngine() *nexusBody {
+	b := &nexusBody{Core: [][]float64{{0, 0, 1, 1}, {0, 1, 0, 1}}, Links: [][]float64{{0, 1}}}
+	for i := range partNames {
+		b.Rings = append(b.Rings, []float64{float64(i)*0.3 - 2.1, 0.5, 5, 0})
+		b.Lines = append(b.Lines, []float64{float64(i), 1, 1, 0, 0.5, 0, 0, 0.5})
+	}
+	return b
+}
+
+func TestNexusEngineCheck(t *testing.T) {
+	if p := testEngine().check(); p != "" {
+		t.Fatal(p)
+	}
+	for name, spoil := range map[string]func(b *nexusBody){
+		"a ring short":      func(b *nexusBody) { b.Rings = b.Rings[1:] },
+		"a line on no ring": func(b *nexusBody) { b.Lines[0][0] = 99 },
+		"half a point":      func(b *nexusBody) { b.Lines[0] = b.Lines[0][:7] },
+		"a link to nowhere": func(b *nexusBody) { b.Links[0][1] = 7 },
+		"what Kosika says":  func(b *nexusBody) { b.Error = "no" },
+		"a mark below zero": func(b *nexusBody) { b.Dots = [][]float64{{-1, 1, 0, 0}} },
+		"a tick too short":  func(b *nexusBody) { b.Ticks = [][]float64{{0, 1, 0}} },
+	} {
+		b := testEngine()
+		spoil(b)
+		if b.check() == "" {
+			t.Errorf("%s was taken", name)
+		}
+	}
+}
+
+// However it is turned or pulled apart, the whole engine stays on its stage,
+// and a click on a rim finds that ring.
+func TestNexusFitsAndIsClickable(t *testing.T) {
+	b := testEngine()
+	for _, v := range []nexusView{{}, {Spread: 1}, {Yaw: 2, Pitch: 1.1}, {Yaw: -1.13, Spread: 1, Think: 1}} {
+		v = v.fit(b, 100, 50, 900, 500)
+		rims := make([][]point2, len(b.Rings))
+		for i, r := range b.Rings {
+			rims[i] = v.rim(r)
+			for _, p := range rims[i] {
+				if p.X < 99 || p.X > 901 || p.Y < 49 || p.Y > 501 {
+					t.Fatalf("%+v: ring %d leaves the stage at %+v", v, i, p)
+				}
+			}
+		}
+		for i := range rims {
+			if at := ringAt(rims, rims[i][5].X, rims[i][5].Y, 4); at < 0 {
+				t.Fatalf("%+v: a click on ring %d finds nothing", v, i)
+			}
+		}
+		if at := ringAt(rims, -500, -500, 8); at != -1 {
+			t.Fatalf("a click on nothing finds ring %d", at)
+		}
+	}
+}
+
+// Calling Nexus changes the look and keeps everything else; the choice is
+// there next time, and Kosi's own look comes back untouched.
+func TestCallingNexusAndKosi(t *testing.T) {
+	home := t.TempDir()
+	for _, k := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "HOME", "LOCALAPPDATA", "APPDATA"} {
+		t.Setenv(k, home)
+	}
+	defer useLook("gold")
+	w := New(Options{})
+	w.nx.asked, w.nx.watched = true, true // no engine run, no gauges here
+	if w.nx.on || w.who() != "Kosi" || w.heading("opened") != "K O S I   O P E N E D" {
+		t.Fatalf("not Kosi first: %v %q", w.nx.on, w.heading("opened"))
+	}
+	w.pending = &gateCard{ID: "1", Label: "Keep"}
+	w.ask("call Nexus")
+	if !w.nx.on || w.who() != "Nexus" || w.asking || w.pending == nil || gold != nexusLook.gold {
+		t.Fatal("Nexus did not come, or something open was lost")
+	}
+	if !savedFace() {
+		t.Fatal("the choice was not kept in " + filepath.Join(dataDir(), "face.txt"))
+	}
+	if w.faceFromWords("what is the nexus of this story") {
+		t.Fatal("an ask about something else switched the face")
+	}
+	w.ask("kosi")
+	if w.nx.on || gold != goldLook.gold || amber != kosiAmber || ink != kosiInk || savedFace() {
+		t.Fatal("Kosi did not come back as it was")
+	}
+}
+
+func TestNexusOnlySaysWhatWasChecked(t *testing.T) {
+	w := &Window{}
+	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	quiet := func() string { _, q := w.nexusSays(at, 0); return q }
+	if q := quiet(); q != "Studio isn't running yet, so I can look but not answer" {
+		t.Fatal(q)
+	}
+	w.studio = &studio{}
+	if q := quiet(); q != "Checking what's running" {
+		t.Fatal(q)
+	}
+	w.health = health{checked: true, studio: true, router: true}
+	if q := quiet(); q != "Ollama is off. The model router is carrying the thinking" {
+		t.Fatal(q)
+	}
+	w.health.ollama = true
+	if q := quiet(); q != "Everything I can check is running" {
+		t.Fatal(q)
+	}
+	w.need = 2
+	if q := quiet(); q != "2 things need you" {
+		t.Fatal(q)
+	}
+}
+
+func TestNexusLogKeepsWhatHappened(t *testing.T) {
+	w := &Window{}
+	now := time.Now()
+	w.asked, w.askAt = "plan my\nmorning", 3
+	w.keepLog(now)
+	w.keepLog(now) // nothing new, nothing added
+	w.ans = &answer{Plan: &plan{Tools: []string{"Designs"}}, Steps: []step{{Ms: 900}, {Ms: 700}}}
+	w.keepLog(now)
+	w.acted = "Keep: working on it…" // not over yet
+	w.keepLog(now)
+	w.acted = "Keep: not done."
+	w.keepLog(now)
+	if len(w.nx.log) != 3 || w.nx.log[1].Text != "Designs, 1.6 s" || w.nx.log[2].Kind != "act" {
+		t.Fatalf("%+v", w.nx.log)
+	}
+}
+
+func TestComputerReadings(t *testing.T) {
+	g := readComputer()
+	if _, err := os.Stat("/proc/meminfo"); err == nil && (g.Mem <= 0 || g.Mem > 1 || g.MemAll <= 0) {
+		t.Fatalf("memory was not read: %+v", g)
+	}
+	if g.Mem > 1 || g.Battery > 1 {
+		t.Fatalf("a share is over the whole: %+v", g)
+	}
+}

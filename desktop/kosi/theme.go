@@ -63,15 +63,26 @@ var (
 var (
 	golden                                               = true
 	gold, goldPale, goldDeep, glassFill, cardFill, muted color.NRGBA
+	panelFill                                            color.NRGBA // the side panel
 )
 
 func init() { useLook("gold") }
 
-// useLook switches the palette: "white" for white-line, anything else gold.
+// useLook switches the palette: "white" for white-line, "nexus" for Nexus,
+// anything else gold.
 func useLook(name string) {
 	l := goldLook
-	if name == "white" {
+	white, amber, ink = kosiWhite, kosiAmber, kosiInk
+	panelFill = color.NRGBA{R: 13, G: 12, B: 11, A: 250}
+	switch name {
+	case "white":
 		l = whiteLook
+	case "nexus":
+		l = nexusLook
+		white = color.NRGBA{R: 226, G: 246, B: 255, A: 255}
+		amber = color.NRGBA{R: 255, G: 156, B: 84, A: 255}
+		ink = color.NRGBA{R: 2, G: 8, B: 14, A: 255}
+		panelFill = color.NRGBA{R: 4, G: 14, B: 22, A: 255}
 	}
 	golden = l.name == "gold"
 	gold, goldPale, goldDeep, glassFill, cardFill, muted = l.gold, l.goldPale, l.goldDeep, l.glassFill, l.cardFill, l.muted
@@ -83,6 +94,14 @@ func byLook(white, gold color.NRGBA) color.NRGBA {
 		return gold
 	}
 	return white
+}
+
+// corner is how round a corner is: as asked for Kosi, nearly square for Nexus.
+func (w *Window) corner(r int) int {
+	if w.nx.on {
+		return min(r, 2)
+	}
+	return r
 }
 
 func lookFile() string { return filepath.Join(dataDir(), "look.txt") }
@@ -120,6 +139,7 @@ func fonts() []font.FontFace {
 		}
 		faces = append(faces, f...)
 	}
+	faces = append(faces, nexusFonts()...)
 	return append(faces, gofont.Collection()...)
 }
 
@@ -288,7 +308,9 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 	}
 	func() {
 		defer op.Offset(image.Pt(dp(200), y-dp(2))).Push(gtx.Ops).Pop()
-		w.smallButton(gtx, &w.lookBtn, name, gold, 1)
+		d := w.smallButton(gtx, &w.lookBtn, name, gold, 1)
+		defer op.Offset(image.Pt(d.Size.X+dp(8), 0)).Push(gtx.Ops).Pop()
+		w.smallButton(gtx, &w.nx.btn, "Call Nexus", gold, 1)
 	}()
 	h := w.health
 	names := []struct {
