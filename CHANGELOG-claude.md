@@ -23,7 +23,7 @@ Checked: `kosi_chat.kos` and `kosi_helpers.kos` tests, the full Python tests,
 and nine lines of talk, twice, with the same small model in the cloud
 container: no repeats. On the laptop: six lines of talk, no repeats and no
 timeouts, 3 to 19 seconds a reply. That talk also showed a new question that
-starts with "why" being taken for chat; fixed, and not yet tried there again.
+starts with "why" being taken for chat; fixed, and it now asks there too.
 
 ## 2026-12-23 · Kosi says no instead of handing over the wrong program
 
