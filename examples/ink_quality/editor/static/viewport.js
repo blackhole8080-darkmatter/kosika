@@ -4,13 +4,13 @@ const viewportArt=new Map();
 let modeRequest=0, zoomUrl, canvasDrag, renderedSvg;
 let witnessPlayback=null,witnessPending=0,witnessLoading=false;
 let tramPlayback=null,tramPending=0,tramLoading=false,turnPlayback=null;
-function stopTurnPlayback(){if(turnPlayback)cancelAnimationFrame(turnPlayback.id);turnPlayback=null;$('turn-play').textContent='Play turn';}
+function stopTurnPlayback(){if(turnPlayback)cancelAnimationFrame(turnPlayback.id);turnPlayback=null;$('turn-play').textContent='Play turn';syncOnion();}
 function showTurnAngle(v){const angle=(v.turnIndex-18)*5;$('turn-angle').value=angle;$('turn-angle-label').textContent=`${angle>0?'+':''}${angle}°`;}
 function playWayfinderTurn(){
  const v=shotView();if(!v||currentShot()?.source!==TURN_SOURCE)return;
  if(turnPlayback){stopTurnPlayback();return;}
  const run={id:0,start:performance.now()};turnPlayback=run;$('turn-play').textContent='Pause';
- v.turnIndex=18;showTurnAngle(v);drawWayfinderTurn(v);
+ v.turnIndex=18;showTurnAngle(v);drawWayfinderTurn(v);syncOnion();
  function step(now){
   if(run!==turnPlayback||session.workspace!=='stage'||currentShot()?.source!==TURN_SOURCE||shotView()!==v){stopTurnPlayback();return;}
   const elapsed=Math.max(0,now-run.start),u=Math.min(1,elapsed/1150),next=18+Math.round(18*u*u*(3-2*u));
@@ -62,7 +62,7 @@ function witnessMotionControls(v){
 function stopWitnessPlayback(){
  ++witnessPending;witnessLoading=false;
  if(witnessPlayback)cancelAnimationFrame(witnessPlayback.raf);
- witnessPlayback=null;
+ witnessPlayback=null;syncOnion();
 }
 function witnessPlayable(id,v){return session.workspace==='stage'&&currentShot()?.id===id&&currentShot()?.source===WITNESS_SOURCE&&shotView()===v&&!document.hidden;}
 async function primeWitnessMotion(id,v){
@@ -79,7 +79,7 @@ async function startWitnessPlayback(){
  if(!await primeWitnessMotion(id,v))return;
  const initial=v.witnessTime===null||v.witnessTime>=48?0:v.witnessTime;
  v.witnessTime=initial;stageViewSync();
- const playback={start:performance.now()-initial*1000/24,raf:0};witnessPlayback=playback;witnessMotionControls(v);
+ const playback={start:performance.now()-initial*1000/24,raf:0};witnessPlayback=playback;witnessMotionControls(v);syncOnion();
  function advance(now){
   if(witnessPlayback!==playback||!witnessPlayable(id,v)){stopWitnessPlayback();return;}
   const sample=clampView(Math.floor((now-playback.start)*24/1000+1e-7),0,48);
@@ -132,6 +132,7 @@ function stageViewSync() {
     else if(shotIsPoster())drawWindward(v.depth,v.finish,v.windLight,currentShot().source);
     else setViewportImage(viewportArt.get('depth')?.[v.depth]);
   }
+  syncOnion();
 }
 function syncWindControls(v){
  $('wind-sketch').hidden=currentShot()?.source!==EMBER_SOURCE;
@@ -274,7 +275,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   for(const name of ['plain','styled'])$(`finish-${name}`).onclick=()=>{const v=shotView();if(v){v.finish=name;syncViewport();}};
   $('slip-finish').onchange=e=>{const v=shotView();if(v&&shotIsCity()&&SLIP_MODES.includes(e.target.value)){v.finish=e.target.value;syncViewport();}};
   $('slip-amount').oninput=e=>{const v=shotView();if(v&&shotIsCity()){v.energy=clampView(+e.target.value,0,100);$('slip-amount-label').textContent=`${v.energy}%`;stageViewSync();}};
-  $('turn-angle').oninput=e=>{const v=shotView(),angle=e.target.valueAsNumber;if(currentShot()?.source===TURN_SOURCE&&v&&Number.isFinite(angle)){stopTurnPlayback();v.turnIndex=clampView(18+Math.round(angle/5),0,36);showTurnAngle(v);drawWayfinderTurn(v);}};
+  $('turn-angle').oninput=e=>{const v=shotView(),angle=e.target.valueAsNumber;if(currentShot()?.source===TURN_SOURCE&&v&&Number.isFinite(angle)){stopTurnPlayback();v.turnIndex=clampView(18+Math.round(angle/5),0,36);showTurnAngle(v);drawWayfinderTurn(v);syncOnion();}};
   $('turn-play').onclick=playWayfinderTurn;
   $('turn-guides').onclick=()=>{const v=shotView();if(currentShot()?.source===TURN_SOURCE&&v){v.turnGuides=!v.turnGuides;$('turn-guides').setAttribute('aria-pressed',String(v.turnGuides));drawWayfinderTurn(v);}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTurnPlayback();});

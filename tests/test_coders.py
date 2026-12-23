@@ -259,9 +259,10 @@ class CodersTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "gh auth login"):
                 coders._git(["push", "--quiet"], self.work)
 
-    def test_a_coder_that_is_not_one_has_no_mascot(self) -> None:
-        with self.assertRaises(ValueError):
-            coders.mascot("stranger", "idle")
+    def test_a_mascot_is_asked_for_by_name_never_by_path(self) -> None:
+        for bad in ("../x", "a b", "", "x" * 41):
+            with self.assertRaises(ValueError):
+                coders.mascot(bad, "idle")
 
 
 if __name__ == "__main__":
@@ -290,3 +291,33 @@ def test_a_run_is_shown_under_the_coder_that_did_it(tmp_path):
     assert coders.run_of(run, 2)["agent"] == coders.SWARM_NAMES[0]
     (run / "agent.txt").write_text("someone else", encoding="utf-8")
     assert coders.run_of(run, 2)["agent"] == coders.SWARM_NAMES[2]
+
+
+def test_any_agent_gets_its_mascot_drawn_without_touching_the_agents_folder(tmp_path, monkeypatch):
+    """mascots.kos exports functions only; Studio adds its `picture`
+    workflow in memory, so the agents folder is never written."""
+    from kosika import coders
+
+    hands = tmp_path / "agents" / "hands"
+    hands.mkdir(parents=True)
+    source = (
+        'export [mascot_alone, title_for, colour_for, kit_colour]\n'
+        'fn kit_colour(agent: Text) -> Text { return "" }\n'
+        'fn colour_for(agent: Text, kit: Text) -> Text { return "#f5b842" }\n'
+        'fn title_for(agent: Text) -> Text {\n'
+        '  if agent == "researcher" { return "Inky the octopus" }\n'
+        '  return agent\n'
+        '}\n'
+        'fn mascot_alone(agent: Text, colour: Text, state: Text, size: Number) -> Text {\n'
+        '  return f"<svg data-agent=\\"{agent}\\" data-state=\\"{state}\\"></svg>"\n'
+        '}\n'
+    )
+    (hands / "mascots.kos").write_text(source, encoding="utf-8")
+    monkeypatch.setenv("KOSIKA_AGENTS_HOME", str(tmp_path))
+    monkeypatch.setattr(coders, "_pictures", {})
+    drawn = coders.mascot("researcher", "idle")
+    assert drawn["title"] == "Inky the octopus"
+    assert 'data-agent="researcher"' in drawn["svg"]
+    assert coders.mascot("helper", "nonsense")["title"] == "helper"
+    assert (hands / "mascots.kos").read_text(encoding="utf-8") == source
+    assert sorted(p.name for p in hands.iterdir()) == ["mascots.kos"]
