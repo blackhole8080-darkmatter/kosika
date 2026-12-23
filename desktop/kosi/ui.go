@@ -324,6 +324,11 @@ func (w *Window) Run() error {
 	if height == 0 {
 		height = 800
 	}
+	if !w.opts.Fullscreen {
+		if sw, sh, ok := screenRoom(); ok {
+			width, height = fitWindow(width, height, sw, sh)
+		}
+	}
 	w.win = new(app.Window)
 	w.win.Option(app.Title(w.title()), app.Size(unit.Dp(width), unit.Dp(height)), app.MinSize(unit.Dp(480), unit.Dp(480)))
 	if w.opts.Fullscreen {
@@ -336,6 +341,7 @@ func (w *Window) Run() error {
 	}
 	w.mu.Unlock()
 	var ops op.Ops
+	placed := w.opts.Fullscreen
 	for {
 		switch e := w.win.Event().(type) {
 		case app.DestroyEvent:
@@ -355,8 +361,18 @@ func (w *Window) Run() error {
 			w.mu.Unlock()
 			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(next)})
 			e.Frame(gtx.Ops)
+			if !placed { // Windows may put a new window half behind the taskbar
+				placed = true
+				w.win.Perform(system.ActionCenter)
+			}
 		}
 	}
+}
+
+// fitWindow keeps a window inside a screen (all in dp), with room for the
+// title bar and edges.
+func fitWindow(width, height, screenW, screenH int) (int, int) {
+	return max(480, min(width, screenW-16)), max(480, min(height, screenH-48))
 }
 
 // Frame pacing. Kosi always drifts a little, but redrawing the whole sky at
@@ -1401,7 +1417,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 	if !on {
 		label += "  not connected"
 	}
-	width := dp(30) + int(float64(len(label))*7.2*float64(dp(1)))
+	width := dp(38) + w.textWidth(gtx, label, 12)
 	h := dp(26)
 	r := image.Rect(x, y, x+width, y+h)
 	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
@@ -1422,7 +1438,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 		ring := image.Rect(int(dx)-dp(4), int(dy)-dp(4), int(dx)+dp(4), int(dy)+dp(4))
 		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: clip.Ellipse(ring).Path(gtx.Ops), Width: float32(dp(1.2))}.Op())
 	}
-	w.label(gtx, label, x+dp(24), y+dp(5), width-dp(26), 12, fade(white, 0.92), text.Start, 1)
+	w.label(gtx, label, x+dp(24), y+dp(5), width-dp(24), 12, fade(white, 0.92), text.Start, 1)
 	return width
 }
 
@@ -1430,8 +1446,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 // you), the words in white and where it leads, muted. No box; a hairline
 // shows only under the pointer.
 func (w *Window) nudge(gtx layout.Context, btn *widget.Clickable, x, y, width int, said, to string, dp func(float64) int) {
-	sw := int(float64(len(said)) * 6.7 * float64(dp(1)))
-	tw := int(float64(len(to)) * 6.2 * float64(dp(1)))
+	sw, tw := w.textWidth(gtx, said, 13), w.textWidth(gtx, to, 12)
 	total := dp(16) + sw + dp(14) + tw
 	x0 := x + (width-total)/2
 	h := dp(26)
@@ -1896,6 +1911,18 @@ func (w *Window) label(gtx layout.Context, s string, x, y, width int, sp float32
 	l.MaxLines = lines
 	l.Layout(g)
 	off.Pop()
+}
+
+// textWidth is how wide one line of text is, as label draws it.
+func (w *Window) textWidth(gtx layout.Context, s string, sp float32) int {
+	hidden := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	l := material.Label(w.th, unit.Sp(sp), s)
+	l.MaxLines = 1
+	d := l.Layout(g)
+	hidden.Stop()
+	return d.Size.X
 }
 
 func (w *Window) spinner(gtx layout.Context, x, y, t float64) {

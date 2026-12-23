@@ -2,6 +2,18 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi's window fits the screen and its words
+
+On a Windows laptop the No button read "…", "1 thing needs you" was cut off,
+and the bottom of the window sat behind the taskbar.
+
+Changed: buttons and the line under the greeting are as wide as their measured
+text, not a guess from the number of letters. On Windows a new window is never
+larger than the screen without its taskbar, and opens in the middle of it.
+
+Checked: Go window tests (two new), go vet for Windows, the card drawn here.
+Not verified: on Windows.
+
 ## 2026-12-23 · Kosi's chat stays on the laptop unless you say so
 
 A third talk, through a free cloud model as a test, answered in 1 to 12
