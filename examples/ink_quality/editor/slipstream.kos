@@ -1,0 +1,58 @@
+// Projection data for the original Slipstream Courier illustration. The renderer chooses the materials and windows.
+record SlipAsk { shot:Text }
+record SlipCard { x:Number y:Number scale:Number }
+record SlipFrame { index:Number cards:SlipCard[] }
+record SlipTower { band:Number x:Number y:Number w:Number h:Number side:Number seed:Number }
+record SlipInk { x:Number y:Number r:Number alpha:Number color:Number }
+record SlipPlan { shot:Text frames:SlipFrame[] towers:SlipTower[] ink:SlipInk[] }
+fn slip_frames() -> SlipFrame[] {
+ let depths=[0,0.23,0.65,1.14,1.56,2.0]
+ return for i in 0 until 40 {
+  let u=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let t=u*u*(3-2*u)-0.5
+  let cards=for d in depths {{x:-55*t*d,y:19*t*d,scale:1+t*d*0.105}}
+  {index:i,cards:cards}
+ }
+}
+fn slip_towers() -> SlipTower[] {
+ return for i in 0 until 180 {
+  let band=if i<78 {0} else {if i<140 {1} else {2}}
+  let slot=if i<78 {i} else {if i<140 {i-78} else {i-140}}
+  let span=[15,19,36][band]
+  let x=slot*span-107+(i*29)%span
+  let edge=((x-526)*(x-526))/277000
+  let base=[345,449,624][band]
+  let y=base+(i*17)%[26,67,103][band]
+  let w=[8,16,31][band]+(i*19)%[21,35,66][band]
+  let h=[29,49,97][band]+(i*31)%[114,122,162][band]+edge*[22,85,184][band]
+  {band:band,x:x,y:y,w:w,h:h,side:[4,11,21][band]+(i*13)%[9,17,33][band],seed:(i*73+29)%271}
+ }
+}
+fn slip_ink() -> SlipInk[] {
+ return for i in 0 until 520 {
+  let t=((i*137)%521)/520
+  let j=((i*127+23)%149)-74
+  let k=((i*41+67)%103)-51
+  let x=102+800*t+j*(0.45+0.54*t)
+  let y=563-389*t+k*(0.55+0.42*t)+72*t*(1-t)
+  let r=0.45+((i*121)%31)/12+((i*31)%13)*((i*31)%13)/73
+  {x:x,y:y,r:r,alpha:0.16+(i*17)%61/100,color:i%3}
+ }
+}
+fn slip_plan(a:SlipAsk) -> SlipPlan {
+ return {shot:a.shot,frames:slip_frames(),towers:slip_towers(),ink:slip_ink()}
+}
+workflow slipstream(a:SlipAsk) -> SlipPlan {
+ plan=slip_plan(a)
+}
+test "slipstream camera is anchored and near cards travel farther" {
+ expect slip_frames().length()==40 and slip_frames()[19].cards.length()==6
+ expect slip_frames()[19].cards[5].scale==1 and slip_frames()[19].cards[5].x==0
+ expect slip_frames()[39].cards[5].x<slip_frames()[39].cards[2].x
+}
+test "city and ink have separate deterministic plans" {
+ expect slip_towers().length()==180 and slip_towers()[78].band==1 and slip_towers()[140].band==2
+ expect slip_towers()[140].side>slip_towers()[0].side
+ expect slip_ink().length()==520 and slip_ink()[37].alpha<1
+ expect slip_ink()[37].x!=slip_ink()[39].x
+}

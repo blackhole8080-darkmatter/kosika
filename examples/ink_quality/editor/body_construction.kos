@@ -1,0 +1,72 @@
+// Neutral front-view construction. These are design ratios for two fictional builds, not anatomy rules.
+record BodyAsk { shot:Text }
+record BodyPoint { x:Number y:Number }
+record BodyPair { left:BodyPoint right:BodyPoint }
+record BodyLengths { upperArm:Number forearm:Number hand:Number thigh:Number shin:Number }
+record BodyBuild {
+ key:Text axis:Number unit:Number crown:BodyPoint chin:BodyPoint neck:BodyPoint chest:BodyPoint waist:BodyPoint
+ pelvis:BodyPoint crotch:BodyPoint ground:BodyPoint faceWidth:Number cuff:Number calf:Number
+ shoulder:BodyPair elbow:BodyPair wrist:BodyPair finger:BodyPair hip:BodyPair knee:BodyPair ankle:BodyPair toe:BodyPair
+ lengths:BodyLengths
+}
+record BodyCamera { index:Number x:Number y:Number scale:Number }
+record BodyPlan { shot:Text builds:BodyBuild[] frames:BodyCamera[] }
+fn body_pair(x:Number,y:Number,r:Number) -> BodyPair {
+ return {left:{x:x-r,y:y},right:{x:x+r,y:y}}
+}
+fn body_dist(a:BodyPoint,b:BodyPoint) -> Number {
+ return ((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)).sqrt()
+}
+fn body_build(wide:Bool) -> BodyBuild {
+ let x=320
+ let t=101
+ let u=88
+ let w=if wide {1.17} else {1}
+ let shoulder=body_pair(x,t+1.45*u,0.96*u*w)
+ let elbow=body_pair(x,t+2.98*u,(0.96*w+0.28)*u)
+ let wrist=body_pair(x,t+4.24*u,(0.96*w+0.22)*u)
+ let finger=body_pair(x,t+4.83*u,(0.96*w+0.19)*u)
+ let hip=body_pair(x,t+3.73*u,(0.52+0.39*(w-1))*u)
+ let knee=body_pair(x,t+5.45*u,(0.58+0.30*(w-1))*u)
+ let ankle=body_pair(x,t+7.08*u,(0.72+0.26*(w-1))*u)
+ let toe=body_pair(x,t+7.5*u,(0.98+0.26*(w-1))*u)
+ let name=if wide {"broad"} else {"lean"}
+ return {key:name,axis:x,unit:u,crown:{x:x,y:t},chin:{x:x,y:t+u},neck:{x:x,y:t+u*1.22},
+  chest:{x:x,y:t+u*2.2},waist:{x:x,y:t+u*3.07},pelvis:{x:x,y:hip.left.y},crotch:{x:x,y:t+u*4.02},ground:{x:x,y:toe.left.y},
+  shoulder:shoulder,elbow:elbow,wrist:wrist,finger:finger,hip:hip,knee:knee,ankle:ankle,toe:toe,
+  faceWidth:u*(0.78+0.18*(w-1)),cuff:u*(0.15+0.11*(w-1)),calf:u*(0.23+0.20*(w-1)),
+  lengths:{upperArm:body_dist(shoulder.left,elbow.left),forearm:body_dist(elbow.left,wrist.left),hand:body_dist(wrist.left,finger.left),
+   thigh:body_dist(hip.left,knee.left),shin:body_dist(knee.left,ankle.left)}}
+}
+fn body_camera() -> BodyCamera[] {
+ return for i in 0 until 40 {
+  let z=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let p=z*z*(3-2*z)-0.5
+  {index:i,x:9*p,y:-10*p,scale:1+0.09*p}
+ }
+}
+fn body_plan(a:BodyAsk) -> BodyPlan {
+ return {shot:a.shot,builds:[body_build(false),body_build(true)],frames:body_camera()}
+}
+workflow body_construction(a:BodyAsk) -> BodyPlan {
+ plan=body_plan(a)
+}
+test "both head-unit rulers land on the soles" {
+ expect (body_build(false).ground.y-body_build(false).crown.y)/body_build(false).unit==7.5
+ expect body_build(true).chin.y-body_build(true).crown.y==body_build(true).unit
+ expect body_camera().length()==40 and body_camera()[19].scale==1
+}
+test "mirrored joints and right-left lengths match in both profiles" {
+ expect (body_build(false).shoulder.left.x+body_build(false).shoulder.right.x)/2==body_build(false).axis
+ expect body_build(true).hip.left.y==body_build(true).hip.right.y
+ expect body_build(true).ankle.left.y==body_build(true).ankle.right.y
+ expect (body_build(false).knee.left.x+body_build(false).knee.right.x)/2==body_build(false).axis
+ expect (body_dist(body_build(true).hip.right,body_build(true).knee.right)-body_build(true).lengths.thigh).abs()<0.0001
+ expect (body_dist(body_build(false).elbow.right,body_build(false).wrist.right)-body_build(false).lengths.forearm).abs()<0.0001
+}
+test "broad is a separate fit at the same height, not a scaled picture" {
+ expect body_build(true).shoulder.right.x>body_build(false).shoulder.right.x
+ expect body_build(true).hip.right.x>body_build(false).hip.right.x
+ expect body_build(true).cuff>body_build(false).cuff and body_build(true).calf>body_build(false).calf
+ expect body_build(true).ground.y==body_build(false).ground.y
+}

@@ -1,0 +1,58 @@
+// Opt-in SVG paint primitives. Coordinates and contours are in the caller's
+// drawing space. Use unique id stems inside one SVG and trusted palette values.
+// Paint is generated as editable vectors; only the tight contour has a second,
+// wider translucent stroke. No noise filters, raster images or global blur.
+export [PaintLight, PaintBox, paint_radial, paint_ramp, paint_glaze, paint_rim, paint_scumble]
+record PaintLight { x:Number y:Number rx:Number ry:Number color:Text strength:Number }
+record PaintBox { x:Number y:Number w:Number h:Number }
+fn paint_n(a:Number) -> Text {return a.to_fixed(2)}
+fn paint_unit(a:Number) -> Number {return if a<0 {0} else {if a>1 {1} else {a}}}
+fn paint_radial(id:Text,l:PaintLight) -> Text {
+ let o=paint_unit(l.strength)
+ return f"<radialGradient id='{id}'><stop stop-color='{l.color}' stop-opacity='{paint_n(o)}'/><stop offset='.37' stop-color='{l.color}' stop-opacity='{paint_n(o*0.63)}'/><stop offset='.73' stop-color='{l.color}' stop-opacity='{paint_n(o*0.17)}'/><stop offset='1' stop-color='{l.color}' stop-opacity='0'/></radialGradient>"
+}
+fn paint_glaze(id:Text,l:PaintLight) -> Text {
+ if l.rx<=0 or l.ry<=0 or l.strength<=0 {return ""}
+ let g=paint_radial(id,l)
+ return f"<defs>{g}</defs><ellipse cx='{paint_n(l.x)}' cy='{paint_n(l.y)}' rx='{paint_n(l.rx)}' ry='{paint_n(l.ry)}' fill='url(#{id})'/>"
+}
+fn paint_ramp(id:Text,x1:Number,y1:Number,x2:Number,y2:Number,shade:Text,mid:Text,key:Text) -> Text {
+ return f"<linearGradient id='{id}' gradientUnits='userSpaceOnUse' x1='{paint_n(x1)}' y1='{paint_n(y1)}' x2='{paint_n(x2)}' y2='{paint_n(y2)}'><stop stop-color='{key}'/><stop offset='.46' stop-color='{mid}'/><stop offset='1' stop-color='{shade}'/></linearGradient>"
+}
+fn paint_rim(d:Text,color:Text,width:Number,power:Number) -> Text {
+ if width<=0 or power<=0 {return ""}
+ let f=paint_unit(power)
+ return f"<g fill='none' stroke='{color}' stroke-linecap='round' stroke-linejoin='round'><path d='{d}' stroke-width='{paint_n(width*5)}' opacity='{paint_n(f*0.055)}'/><path d='{d}' stroke-width='{paint_n(width*2.25)}' opacity='{paint_n(f*0.15)}'/><path d='{d}' stroke-width='{paint_n(width)}' opacity='{paint_n(f*0.67)}'/></g>"
+}
+fn paint_marks(b:PaintBox,seed:Number,n:Number,s:Number,angle:Number,base:Number) -> Text {
+ let marks=for i in 0 until n {
+  let k=i+base+1
+  let x=b.x+b.w*((k*751+seed*271+(k*k*13)%911)%977)/977
+  let y=b.y+b.h*((k*379+seed*177+(k*k*19)%593)%983)/983
+  let w=(1+((k*41+seed*17)%29)/9)*s
+  let h=(0.25+((k*53)%23)/27)*s
+  let dy=(angle+((k*17)%7-3)/14)*w
+  f"M{paint_n(x)} {paint_n(y)}q{paint_n(w*0.38)} {paint_n(dy-h)} {paint_n(w)} {paint_n(dy)}l{paint_n(0-w*0.19)} {paint_n(h)}q{paint_n(0-w*0.51)} {paint_n(0-dy-h*0.3)} {paint_n(0-w*0.81)} {paint_n(0-dy-h)}z"
+ }
+ return marks.join("")
+}
+fn paint_scumble(b:PaintBox,seed:Number,count:Number,size:Number,angle:Number,dark:Text,light:Text,alpha:Number) -> Text {
+ if count<1 or size<=0 or alpha<=0 or b.w<=0 or b.h<=0 {return ""}
+ let n=if count>160 {160} else {count}
+ let s=if seed<0 {0-seed} else {seed}
+ let da=paint_marks(b,s,n,size,angle,0)
+ let li=paint_marks(b,s+37,n,size*0.72,angle,7)
+ let o=paint_unit(alpha)
+ return f"<g class='paint-scumble'><path d='{da}' fill='{dark}' opacity='{paint_n(o)}'/><path d='{li}' fill='{light}' opacity='{paint_n(o*0.68)}'/></g>"
+}
+
+test "glazes and rims are bounded and can be disabled" {
+ a=paint_glaze("test",{x:3,y:4,rx:5,ry:6,color:"#fff",strength:3})
+ expect a.contains("stop-opacity='1.00'") and a.contains("rx='5.00'") and paint_glaze("off",{x:0,y:0,rx:4,ry:0,color:"#fff",strength:1})=="" and paint_rim("M1 2L5 6","#fff",1,0)==""
+}
+test "scumble is deterministic and changes with a new seed or surface" {
+ a=paint_scumble({x:0,y:0,w:32,h:25},31,10,4,0.5,"#111","#fff",0.24)
+ b=paint_scumble({x:0,y:0,w:32,h:25},31,10,4,0.5,"#111","#fff",0.24)
+ c=paint_scumble({x:0,y:0,w:32,h:25},32,10,4,0.5,"#111","#fff",0.24)
+ expect a==b and a!=c and a.contains("paint-scumble")
+}

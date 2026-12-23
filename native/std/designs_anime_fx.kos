@@ -1,0 +1,115 @@
+// Repeatable screen-space anime effects. Coordinates are in the artwork's
+// viewport; phase wraps at 1. Optional mask/scene stacking is the caller's job.
+export [AnimeFxBox, AnimeFxClock, AnimeFxPoint, AnimeFxMark, anime_fx_rain, anime_fx_motes, anime_fx_halo, anime_fx_svg, anime_fx_rain_svg]
+record AnimeFxBox { w:Number h:Number }
+record AnimeFxClock { seed:Number phase:Number strength:Number }
+record AnimeFxPoint { x:Number y:Number }
+record AnimeFxMark { kind:Text x:Number y:Number dx:Number dy:Number radius:Number opacity:Number stroke:Number }
+fn af_hash(i:Number,s:Number) -> Number {
+ let a=(i*7919+s.abs().floor()*1009+17)%65521
+ let b=(a*75+74)%65521
+ return ((b*b*53+7919)%65521)/65521
+}
+fn af_wrap(x:Number) -> Number {return x-x.floor()}
+fn af_phase(c:AnimeFxClock) -> Number {return af_wrap(c.phase)}
+fn anime_fx_rain(b:AnimeFxBox,c:AnimeFxClock,n:Number,slant:Number) -> AnimeFxMark[] {
+ let t=af_phase(c)
+ let count=n.floor().clamp(0,160)
+ let power=c.strength.clamp(0,1)
+ return for i in 0 until count {
+  let lane=i%3
+  let v=lane+1
+  let wrap=af_wrap(af_hash(i,c.seed+3)+v*t)
+  let x=(b.w+68)*af_hash(i,c.seed)-20-slant.clamp(-1.2,1.2)*wrap*97
+  let y=(b.h+72)*wrap-40
+  let l=8+lane*12+af_hash(i,c.seed+6)*8
+  {kind:"line",x:x,y:y,dx:0-slant.clamp(-1.2,1.2)*l,dy:l,radius:0,opacity:power*(0.10+lane*0.06+0.06*af_hash(i,c.seed+8)),stroke:0.55+lane*0.35}
+ }
+}
+fn anime_fx_motes(c:AnimeFxClock,anchor:AnimeFxPoint,spread:Number,n:Number) -> AnimeFxMark[] {
+ let t=af_phase(c)
+ let power=c.strength.clamp(0,1)
+ let reach=spread.clamp(0,600)
+ let count=n.floor().clamp(0,60)
+ return for i in 0 until count {
+  let up=af_wrap(af_hash(i,c.seed+5)+t*(1+i%2))
+  let swing=(t*360+af_hash(i,c.seed)*360).sin()
+  let x=anchor.x+(af_hash(i,c.seed+1)-0.50)*reach*1.5+swing*reach*0.08
+  let y=anchor.y-up*reach*(0.70+af_hash(i,c.seed+8)*0.54)
+  let ease=(up*180).sin()
+  {kind:"mote",x:x,y:y,dx:0,dy:0,radius:0.8+2.35*af_hash(i,c.seed+2),opacity:power*(0.26+0.61*ease)*ease,stroke:0}
+ }
+}
+fn anime_fx_halo(c:AnimeFxClock,anchor:AnimeFxPoint,radius:Number) -> AnimeFxMark[] {
+ let t=af_phase(c)
+ let power=c.strength.clamp(0,1)
+ let width=radius.clamp(0,400)
+ let breath=1+0.042*(t*360+c.seed*23).sin()+0.017*(t*1080).sin()
+ return [{kind:"halo",x:anchor.x,y:anchor.y,dx:0,dy:0,radius:width*breath,opacity:power*0.44,stroke:0}]
+}
+fn af_color(s:Text) -> Bool {
+ if s.length()!=7 or s.slice(0,1)!="#" {return false}
+ let bad=for i in 1 until 7 where not "0123456789abcdef".contains(s.lower().slice(i,i+1)) {i}
+ return bad.is_empty()
+}
+fn af_n(n:Number) -> Text {return n.to_fixed(2)}
+fn af_draw(m:AnimeFxMark,color:Text,gradient:Text) -> Text {
+ let opacity=af_n(m.opacity.clamp(0,1))
+ let x=af_n(m.x)
+ let y=af_n(m.y)
+ let r=af_n(m.radius.max(0))
+ if m.kind=="line" {return f"<path d='M{x} {y}l{af_n(m.dx)} {af_n(m.dy)}' stroke='{color}' stroke-width='{af_n(m.stroke.max(0))}' opacity='{opacity}' stroke-linecap='round'/>"}
+ if m.kind=="halo" {return f"<circle cx='{x}' cy='{y}' r='{r}' fill='url(#{gradient})' opacity='{opacity}'/>"}
+ if m.kind=="mote" {return f"<circle cx='{x}' cy='{y}' r='{r}' fill='{color}' opacity='{opacity}'/>"}
+ return ""
+}
+// A numeric namespace keeps the gradient ID safe and lets effects compose.
+fn anime_fx_svg(marks:AnimeFxMark[],color:Text,id:Number) -> Text {
+ if not af_color(color) or marks.is_empty() {return ""}
+ let uid="anime-fx-"+id.abs().floor().to_fixed(0)
+ let halos=for m in marks where m.kind=="halo" {m}
+ let gradient=if halos.is_empty() {""} else {f"<defs><radialGradient id='{uid}'><stop offset='0' stop-color='{color}'/><stop offset='.29' stop-color='{color}' stop-opacity='.62'/><stop offset='.66' stop-color='{color}' stop-opacity='.20'/><stop offset='1' stop-color='{color}' stop-opacity='0'/></radialGradient></defs>"}
+ let st=(for m in marks {af_draw(m,color,uid)}).join("")
+ return f"<g aria-hidden='true'>{gradient}{st}</g>"
+}
+// Batch weather paths into three painted depth bands. This retains each
+// segment's geometry while avoiding per-drop SVG nodes and style attributes.
+fn anime_fx_rain_svg(marks:AnimeFxMark[],color:Text,strength:Number) -> Text {
+ if not af_color(color) or marks.is_empty() {return ""}
+ let op=strength.clamp(0,1)
+ let bands=for i in 0 until 3 {
+  let w=0.55+i*0.35
+  let lines=for m in marks where m.kind=="line" and m.stroke==w {
+    f"M{m.x.to_fixed(2)} {m.y.to_fixed(2)}l{m.dx.to_fixed(2)} {m.dy.to_fixed(2)}"
+  }
+  let all=lines.join("")
+  let alpha=op*(0.17+i*0.10)
+  f"<path d='{all}' stroke-width='{w.to_fixed(2)}' opacity='{alpha.to_fixed(2)}'/>"
+ }
+ let all=bands.join("")
+ return f"<g aria-hidden='true' fill='none' stroke='{color}' stroke-linecap='round'>{all}</g>"
+}
+test "weather loops at the boundary, moves over time, and has depth bands" {
+ b={w:960,h:540}
+ c={seed:13,phase:0,strength:0.8}
+ a=anime_fx_rain(b,c,30,0.24)
+ d=anime_fx_rain(b,{..c,phase:0.37},30,0.24)
+ expect a.length()==30 and a==anime_fx_rain(b,{..c,phase:1},30,0.24) and a!=d and a[2].dy>a[0].dy and a[2].stroke>a[0].stroke
+}
+test "motes lift independently and the halo stays anchored" {
+ a={x:127,y:340}
+ c={seed:5,phase:0.2,strength:0.8}
+ d={..c,phase:0.7}
+ m=anime_fx_motes(c,a,110,30)
+ h=anime_fx_halo(c,a,140)
+ r=anime_fx_halo(d,a,140)
+ expect m[0].y<a.y and m!=anime_fx_motes(d,a,110,30) and h[0].x==r[0].x and h[0].y==r[0].y and h[0].radius!=r[0].radius
+}
+test "marks are bounded, and SVG accepts only six-digit colours" {
+ a=anime_fx_rain({w:960,h:540},{seed:4,phase:0,strength:10},999,10)
+ expect a.length()==160 and a[2].opacity<=1 and anime_fx_svg(a,"invalid",3)=="" and anime_fx_svg(a,"#abcd89",3).contains("stroke='#abcd89'")
+}
+test "rain batch retains three paths and depth-specific strokes" {
+ a=anime_fx_rain({w:960,h:540},{seed:4,phase:0.1,strength:1},24,0.3)
+ expect anime_fx_rain_svg(a,"#abcdef",0.9).contains("stroke-width='1.25' opacity='0.33'") and anime_fx_rain_svg(a,"a",1)==""
+}
