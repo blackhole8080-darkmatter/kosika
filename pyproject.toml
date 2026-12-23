@@ -106,6 +106,10 @@ ignore_missing_imports = true
 [tool.coverage.run]
 branch = true
 source = ["kosika"]
+# Many tests run Kosika as a program of its own (`python -m kosika.cli ...`).
+# What those runs reach counts too.
+patch = ["subprocess"]
+parallel = true
 
 [tool.coverage.report]
 show_missing = true

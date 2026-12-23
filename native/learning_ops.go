@@ -58,7 +58,7 @@ func sigmoidOf(x float64) float64 {
 func wholeClass(v Value, count int) int {
 	n, ok := asWhole(v)
 	if _, isBool := v.(bool); isBool || !ok || n.Sign() < 0 || n.Cmp(big.NewInt(int64(count))) >= 0 {
-		runFail(fmt.Sprintf("class %s is not a whole number from 0 to %d", pyReprAny(v), count-1))
+		runFail(fmt.Sprintf("class %s is not a whole number from 0 to %d", formatNumber(v), count-1))
 	}
 	return int(n.Int64())
 }
@@ -71,13 +71,16 @@ var learningMethods = map[string]method{
 		if xr != yr || xc != yc {
 			runFail(fmt.Sprintf("multiplying number by number needs two matrices of the same shape, and these are %d by %d and %d by %d", xr, xc, yr, yc))
 		}
-		p, q := floatsOf(x, "the first matrix"), floatsOf(y, "the second matrix")
-		for i := range p {
-			for j := range p[i] {
-				p[i][j] *= q[i][j]
+		out := make([]Value, xr)
+		for i := range out {
+			left, right := cellsOf(x[i], "the first matrix"), cellsOf(y[i], "the second matrix")
+			made := make([]Value, xc)
+			for j := range made {
+				made[j] = scaleItems(left[j:j+1], right[j])[0]
 			}
+			out[i] = made
 		}
-		return tidyRows(p)
+		return out
 	}},
 	"tanh":       {nil, func(r Value, a []Value) Value { return eachOf(listOf(r), math.Tanh) }},
 	"tanh_slope": {nil, func(r Value, a []Value) Value { return eachOf(listOf(r), func(t float64) float64 { return 1 - t*t }) }},
@@ -103,7 +106,7 @@ var learningMethods = map[string]method{
 			if x > 700 {
 				runFail("exp of a number above 700 is too large to be a number")
 			}
-			return math.Exp(x)
+			return exactExp(x)
 		})
 	}},
 	"softmax": {nil, func(r Value, a []Value) Value {
@@ -131,13 +134,16 @@ var learningMethods = map[string]method{
 		if len(add) != columns {
 			runFail(fmt.Sprintf("adding a row of %d numbers to every row needs a matrix with %d columns, and this one has %d", len(add), len(add), columns))
 		}
-		rows := floatsOf(m, "the matrix")
-		for _, row := range rows {
-			for j := range row {
-				row[j] += toFloat(add[j])
+		out := make([]Value, len(m))
+		for i, row := range m {
+			cells := cellsOf(row, "the matrix")
+			made := make([]Value, columns)
+			for j := range made {
+				made[j] = pairSum(cells[j], add[j], 1)
 			}
+			out[i] = made
 		}
-		return tidyRows(rows)
+		return out
 	}},
 	"column_sums": {nil, func(r Value, a []Value) Value {
 		rows := floatsOf(listOf(r), "the matrix")
@@ -186,7 +192,7 @@ var learningMethods = map[string]method{
 		if _, isBool := a[0].(bool); isBool || !ok || count.Sign() < 1 {
 			runFail("one_hot needs a whole number of classes, 1 or more")
 		}
-		n := int(count.Int64())
+		n := sizeOf(count)
 		labels := listOf(r)
 		if len(labels)*n > maxMatrixCells {
 			runFail(fmt.Sprintf("that matrix is larger than %d numbers", maxMatrixCells))
@@ -213,7 +219,7 @@ func noiseOf(r Value, a []Value) Value {
 	if rBool || cBool || !rowsOK || !columnsOK || rows.Sign() < 1 || columns.Sign() < 1 {
 		runFail("noise needs whole numbers of rows and columns, 1 or more")
 	}
-	nr, nc := int(rows.Int64()), int(columns.Int64())
+	nr, nc := sizeOf(rows), sizeOf(columns)
 	if nr*nc > maxMatrixCells {
 		runFail(fmt.Sprintf("that matrix is larger than %d numbers", maxMatrixCells))
 	}
@@ -270,7 +276,7 @@ func topWordsOf(r Value, a []Value) Value {
 		}
 		return words[i] < words[j]
 	})
-	if n := int(count.Int64()); n < len(words) {
+	if n := sizeOf(count); n < len(words) {
 		words = words[:n]
 	}
 	return stringsToValues(words)

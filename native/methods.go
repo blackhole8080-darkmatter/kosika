@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 const (
@@ -99,6 +102,12 @@ func count(v Value, name string) int {
 	if _, isBool := v.(bool); isBool || !ok || whole.Sign() < 0 {
 		runFail(name + " needs a whole number that is not negative")
 	}
+	return sizeOf(whole)
+}
+
+// sizeOf is a count as an int. One too large to matter becomes the largest,
+// so that multiplying two of them cannot wrap round.
+func sizeOf(whole *big.Int) int {
 	if !whole.IsInt64() || whole.Int64() > math.MaxInt32 {
 		return math.MaxInt32
 	}
@@ -173,7 +182,13 @@ func whole(v Value, name string) Value {
 		f = math.Ceil(f)
 	default:
 		// Half up: 2.5 rounds to 3 and -2.5 to -2.
-		f = math.Floor(f + 0.5)
+		// Not Floor(f + 0.5): that sum is itself rounded, which is wrong for
+		// very large numbers and just under a half.
+		below := math.Floor(f)
+		if f-below >= 0.5 {
+			below++
+		}
+		f = below
 	}
 	out, _ := new(big.Float).SetFloat64(f).Int(nil)
 	return out
@@ -186,6 +201,36 @@ func settle(f float64) Value {
 		return big.NewInt(int64(f))
 	}
 	return f
+}
+
+// radiansOf takes whole turns off first: a large angle would lose its last
+// digits.
+func radiansOf(degrees Value) float64 { return math.Mod(toFloat(degrees), 360) * math.Pi / 180 }
+
+// upperText and lowerText are the whole Unicode rules, as in Python: "ß" in
+// capitals is "SS", and a last sigma is written "ς". Plain text, which is
+// nearly all text, takes the quick way.
+func upperText(text string) string {
+	if isPlain(text) {
+		return strings.ToUpper(text)
+	}
+	return cases.Upper(language.Und).String(text)
+}
+
+func lowerText(text string) string {
+	if isPlain(text) {
+		return strings.ToLower(text)
+	}
+	return cases.Lower(language.Und).String(text)
+}
+
+func isPlain(text string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 func power(base, exponent Value) Value {
@@ -205,7 +250,7 @@ func power(base, exponent Value) Value {
 			denominator, _ := new(big.Float).SetInt(new(big.Int).Exp(b, bigInt(-n), nil)).Float64()
 			return settle(roundTo9(1 / denominator))
 		}
-		result := math.Pow(base.(float64), float64(n))
+		result := exactPower(base.(float64), float64(n))
 		if math.IsInf(result, 0) || math.IsNaN(result) {
 			runFail("power gives a number too large to hold")
 		}
@@ -214,7 +259,7 @@ func power(base, exponent Value) Value {
 	if compareNumbers(base, bigInt(0)) < 0 {
 		runFail("power needs a whole exponent when the number is negative")
 	}
-	result := math.Pow(toFloat(base), toFloat(exponent))
+	result := exactPower(toFloat(base), toFloat(exponent))
 	if math.IsInf(result, 0) || math.IsNaN(result) {
 		runFail("power gives a number too large to hold")
 	}
@@ -280,14 +325,11 @@ func runeIndex(text, part string) int {
 var textMethods = map[string]method{
 	"truncate": {[]string{"most"}, func(r Value, a []Value) Value {
 		text := textOf(r)
-		_ = text
-		most := toFloat(a[0])
-		_ = most
-		if most != math.Trunc(most) || most < 1 {
+		most, ok := asWhole(a[0])
+		if !ok || most.Sign() < 1 {
 			runFail("invalid most")
-			return nil
 		}
-		m := int(most)
+		m := sizeOf(most)
 		runes := []rune(text)
 		if len(runes) <= m {
 			return text
@@ -306,13 +348,7 @@ var textMethods = map[string]method{
 		return bool(false)
 	}},
 	"first_word": {nil, func(r Value, a []Value) Value {
-		text := textOf(r)
-		_ = text
-		s := strings.TrimSpace(text)
-		if s == "" {
-			return ""
-		}
-		words := strings.Fields(s)
+		words := textWordsOf(textOf(r))
 		if len(words) == 0 {
 			return ""
 		}
@@ -335,8 +371,8 @@ var textMethods = map[string]method{
 		return true
 	}},
 	"length":     {nil, func(r Value, a []Value) Value { return bigInt(len([]rune(textOf(r)))) }},
-	"upper":      {nil, func(r Value, a []Value) Value { return strings.ToUpper(textOf(r)) }},
-	"lower":      {nil, func(r Value, a []Value) Value { return strings.ToLower(textOf(r)) }},
+	"upper":      {nil, func(r Value, a []Value) Value { return upperText(textOf(r)) }},
+	"lower":      {nil, func(r Value, a []Value) Value { return lowerText(textOf(r)) }},
 	"trim":       {nil, func(r Value, a []Value) Value { return strings.TrimFunc(textOf(r), isSpace) }},
 	"trim_start": {nil, func(r Value, a []Value) Value { return strings.TrimLeftFunc(textOf(r), isSpace) }},
 	"trim_end":   {nil, func(r Value, a []Value) Value { return strings.TrimRightFunc(textOf(r), isSpace) }},
@@ -498,8 +534,8 @@ var numberMethods = map[string]method{
 		}
 		return r
 	}},
-	"sin": {nil, func(r Value, a []Value) Value { return roundTo9(math.Sin(toFloat(r)*math.Pi/180)) + 0 }},
-	"cos": {nil, func(r Value, a []Value) Value { return roundTo9(math.Cos(toFloat(r)*math.Pi/180)) + 0 }},
+	"sin": {nil, func(r Value, a []Value) Value { return roundTo9(math.Sin(radiansOf(r))) + 0 }},
+	"cos": {nil, func(r Value, a []Value) Value { return roundTo9(math.Cos(radiansOf(r))) + 0 }},
 	"sqrt": {nil, func(r Value, a []Value) Value {
 		if compareNumbers(r, bigInt(0)) < 0 {
 			runFail("sqrt needs a number that is not negative")
@@ -522,7 +558,7 @@ var numberMethods = map[string]method{
 		if _, isBool := r.(bool); isBool || !ok || size.Sign() < 1 {
 			runFail("an identity matrix needs a whole size of 1 or more")
 		}
-		n := int(size.Int64())
+		n := sizeOf(size)
 		if n*n > maxMatrixCells {
 			runFail(fmt.Sprintf("that identity matrix is larger than %d numbers", maxMatrixCells))
 		}
@@ -537,7 +573,7 @@ var numberMethods = map[string]method{
 		if _, isBool := a[0].(bool); isBool || !columnsOK || columns.Sign() < 1 {
 			runFail("a matrix needs whole numbers of rows and columns, 1 or more")
 		}
-		tall, wide := int(rows.Int64()), int(columns.Int64())
+		tall, wide := sizeOf(rows), sizeOf(columns)
 		if tall*wide > maxMatrixCells {
 			runFail(fmt.Sprintf("that matrix is larger than %d numbers", maxMatrixCells))
 		}
