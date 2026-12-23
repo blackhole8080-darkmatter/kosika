@@ -24,7 +24,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .matrices import MAX_CELLS, MatrixError, _tidy, shape
+from . import exact
+from .matrices import MAX_CELLS, MatrixError, _tidy, as_whole, as_written, shape
 
 Matrix = list[list[Any]]
 Vector = list[Any]
@@ -82,7 +83,7 @@ def exp(matrix: Matrix) -> Matrix:
     def safe(x: float) -> float:
         if x > 700:
             raise MatrixError("exp of a number above 700 is too large to be a number")
-        return math.exp(x)
+        return exact.exp(x)
 
     return _each(matrix, safe)
 
@@ -129,32 +130,36 @@ def cross_entropy(probabilities: Matrix, classes: Vector) -> Any:
         raise MatrixError(f"{rows} rows of probabilities need {rows} classes, and {len(classes)} were given")
     terms = []
     for row, label in zip(probabilities, classes):
-        if not isinstance(label, int) or isinstance(label, bool) or not 0 <= label < columns:
-            raise MatrixError(f"class {label!r} is not a whole number from 0 to {columns - 1}")
-        terms.append(-math.log(max(float(row[label]), 1e-12)))
+        place = as_whole(label)
+        if place is None or not 0 <= place < columns:
+            raise MatrixError(f"class {as_written(label)} is not a whole number from 0 to {columns - 1}")
+        terms.append(-math.log(max(float(row[place]), 1e-12)))
     return _tidy(math.fsum(terms) / rows)
 
 
 def one_hot(classes: Vector, count: Any) -> Matrix:
     """Each class as a row of 0s with a 1 where the class is."""
-    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+    given = as_whole(count)
+    if given is None or given < 1:
         raise MatrixError("one_hot needs a whole number of classes, 1 or more")
+    count = given
     if len(classes) * count > MAX_CELLS:
         raise MatrixError(f"that matrix is larger than {MAX_CELLS} numbers")
     out = []
     for label in classes:
-        if not isinstance(label, int) or isinstance(label, bool) or not 0 <= label < count:
-            raise MatrixError(f"class {label!r} is not a whole number from 0 to {count - 1}")
-        out.append([1 if i == label else 0 for i in range(count)])
+        place = as_whole(label)
+        if place is None or not 0 <= place < count:
+            raise MatrixError(f"class {as_written(label)} is not a whole number from 0 to {count - 1}")
+        out.append([1 if i == place else 0 for i in range(count)])
     return out
 
 
 def noise(rows: Any, columns: Any, seed: Any) -> Matrix:
     """A matrix of numbers between -1 and 1 that depend on the seed alone:
     a model's starting weights, the same on every computer and engine."""
-    for count in (rows, columns):
-        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-            raise MatrixError("noise needs whole numbers of rows and columns, 1 or more")
+    rows, columns = as_whole(rows), as_whole(columns)
+    if rows is None or columns is None or rows < 1 or columns < 1:
+        raise MatrixError("noise needs whole numbers of rows and columns, 1 or more")
     if rows * columns > MAX_CELLS:
         raise MatrixError(f"that matrix is larger than {MAX_CELLS} numbers")
     state = (abs(int(seed)) * 1103515245 + 12345) % 2147483648
@@ -176,8 +181,10 @@ def top_words(texts: list[str], count: Any) -> list[str]:
     """The `count` words found in the most texts (a text counts a word once),
     most first, and in alphabetical order among words found equally often:
     the vocabulary a model reads texts by."""
-    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+    given = as_whole(count)
+    if given is None or given < 1:
         raise MatrixError("top_words needs a whole number of words, 1 or more")
+    count = given
     found: dict[str, int] = {}
     for text in texts:
         for word in set(_text_words(text)):
