@@ -85,6 +85,7 @@ type answer struct {
 	Caps     *caps          `json:"caps"`
 	Studio   *studioLink    `json:"studio"`
 	Dive     map[string]any `json:"dive"`
+	Nexus    map[string]any `json:"nexus"`
 	Actions  []partAction   `json:"actions"` // asked to act: one card each, in order
 	Art      map[string]any `json:"art"`     // how Kosi thought, drawn by Kosika Designs (kosi_think_art.kos)
 
@@ -157,14 +158,15 @@ type gateCard struct {
 }
 
 type part struct {
-	View    string       `json:"view"`
-	Name    string       `json:"name"`
-	Told    string       `json:"told"`
-	Items   []partRow    `json:"items"`
-	Empty   string       `json:"empty"`
-	Actions []partAction `json:"actions"`
-	Error   string       `json:"error"`
-	Need    int          `json:"need"` // the briefing only: things that need you
+	View       string       `json:"view"`
+	Name       string       `json:"name"`
+	Told       string       `json:"told"`
+	Items      []partRow    `json:"items"`
+	Empty      string       `json:"empty"`
+	Actions    []partAction `json:"actions"`
+	Error      string       `json:"error"`
+	NexusRecap string       `json:"nexus_recap"`
+	Need       int          `json:"need"` // the briefing only: things that need you
 
 	drawing *svgDrawing // a Designs answer's drawing, painted in the panel
 }
@@ -460,7 +462,7 @@ func (a *answer) said() []string {
 	for _, x := range []struct {
 		name string
 		m    map[string]any
-	}{{"Research", a.Research}, {"Designs", a.Design}, {"Code", a.Code}, {"Dive", a.Dive}} {
+	}{{"Research", a.Research}, {"Designs", a.Design}, {"Code", a.Code}, {"Dive", a.Dive}, {"Nexus", a.Nexus}} {
 		if x.m == nil {
 			continue
 		}

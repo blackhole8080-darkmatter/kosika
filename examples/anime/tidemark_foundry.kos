@@ -1,0 +1,426 @@
+// Original scene. It has different silhouettes, blocking and palette from Valley.
+// The two finishes and planar projection are the same imports, with no fork.
+import "designs_show_style.kos"
+import "designs_bell_motion.kos"
+import "std/designs_surface.kos"
+import "std/designs_material_style.kos"
+import "foundry_objects.kos"
+import "foundry_camera.kos"
+import "std/designs_edge_style.kos"
+import "std/designs_look_style.kos"
+record FoundryAsk { angle:Number cast:Bool seed:Number swap:Bool }
+record FoundryEdgeAsk { angle:Number cast:Bool seed:Number swap:Bool edges:Bool }
+record FoundryLookAsk { angle:Number cast:Bool seed:Number swap:Bool finish:Text paint:Bool }
+record FoundrySurfaceAsk { angle:Number cast:Bool seed:Number swap:Bool finish:Text paint:Bool surface:Bool }
+record FoundryOut { svg:Text marks:Number }
+record FoundryAir { base:Text glow:Text far:Text middle:Text sea:Text }
+fn tf_air(t:Number,seed:Number,edges:Bool,style:Text,paint:Bool) -> FoundryAir {
+ let px=421+760*t
+ let look=design_look(style)
+ let marks=for i in 0 until 125 {
+  let x=design_grain(i*109+seed)*1620
+  let y=141+design_grain(i*197+seed)*391
+  let v=design_grain(i*301+seed)
+  let w=29+v*239
+  let alpha=v*0.22+0.06
+  let d=(if edges {design_edge_brush(alpha,0.84,0)} else {alpha}).to_fixed(2)
+  let k=if i%3==0 {"#ffd39c"} else {"#6b7580"}
+  let old=f"<path d='M{x.to_fixed(2)} {y.to_fixed(2)}q{(w*0.56).to_fixed(2)} -6 {w.to_fixed(2)} 0' fill='none' stroke='{k}' stroke-opacity='{d}' stroke-width='{(3+v*1.6).to_fixed(2)}' stroke-linecap='round'/>"
+  let span=if look.wash {w} else {w*0.64}
+  let slope=if look.wash {-7-v*11} else {-13-v*20}
+  let weight=if look.wash {8+v*19} else {1.7+v*2.9}
+  let opacity=if look.wash {0.16+v*0.29} else {0.16+v*0.30}
+  if style=="" {old} else {if paint {design_look_mark(x,y,span,slope,weight,opacity,k,look)} else {""}}
+ }
+ let air0=marks.join("")
+ let air=if style!="" and paint {f"<g data-look-marks='sky'>{air0}</g>"} else {air0}
+ let a="M0 458L114 390 223 423 312 387 427 430 515 408 641 467 765 428 873 434 962 383 1046 428 1141 400 1281 435 1370 380 1486 409 1600 357V699H0Z"
+ let b="M0 492L150 445 245 471 374 460 511 499 588 462 698 492 835 471 922 516 1023 463 1102 488 1283 484 1362 441 1483 477 1600 421V744H0Z"
+ let far=if edges {design_edge_shape(a,"#65818b",0.51,0.95,0,"far-ridge")} else {f"<path d='{a}' fill='#65818b' opacity='.51'/>"}
+ let middle=if edges {design_edge_shape(b,"#465e6c",0.62,0.79,0,"middle-ridge")} else {f"<path d='{b}' fill='#465e6c' opacity='.62'/>"}
+ let base="<rect width='1600' height='900' fill='url(#tf-air)'/>"
+ let glow=f"<ellipse cx='{px.to_fixed(2)}' cy='331' rx='572' ry='394' fill='url(#tf-glow)'/><circle cx='{px.to_fixed(2)}' cy='259' r='38' fill='#f9ddb2' opacity='.48'/>{air}"
+ let sea="<path d='M0 551Q312 515 581 557T1259 538L1600 528V900H0Z' fill='url(#tf-sea)'/>"
+ return {base:base,glow:glow,far:far,middle:middle,sea:sea}
+}
+fn tf_sky(t:Number,seed:Number,edges:Bool,style:Text,paint:Bool) -> Text {
+ let layer=tf_air(t,seed,edges,style,paint)
+ return layer.base+layer.glow+layer.far+layer.middle+layer.sea
+}
+fn tf_water(seed:Number) -> Text {
+ let ripples=for i in 0 until 184 {
+  let z=design_grain(i*57+seed)
+  let x=-96+design_grain(i*53+57+seed)*1690
+  let y=548+z*360
+  let w=19+design_grain(i*163+seed)*155*z
+  let op=(0.08+0.31*design_grain(i*93+seed)).to_fixed(2)
+  let color=if i%4==1 {"#f0bf91"} else {"#b0c9c5"}
+  f"<path d='M{x.to_fixed(2)} {y.to_fixed(2)}h{w.to_fixed(2)}' fill='none' stroke='{color}' stroke-opacity='{op}' stroke-width='{(z*1.7+0.39).to_fixed(2)}'/>"
+ }
+ return ripples.join("")
+}
+fn tf_pier_grain(seed:Number,look:DesignLook,m:DesignFinish) -> Text {
+ let marks=for i in 0 until 310 {
+  let a=design_grain(seed+i*83)
+  let b=design_grain(seed+i*171+43)
+  let c=design_grain(seed+i*239+59)
+  let x=428+899*a
+  let y=588+250*b
+  let span=if look.wash {16+c*26} else {6+c*17}
+  let slope=if look.wash {-0.14} else {if i%7==0 {0.60} else {-0.66}}
+  let weight=if look.wash {2.6+c*6.2} else {1.5+c*2.8}
+  let color=if c>0.46 {design_rgb(m.surface.base)} else {design_rgb(m.ink)}
+  design_look_mark(x,y,span,slope*span,weight,0.36+c*0.51,color,look)
+ }
+ return marks.join("")
+}
+fn tf_brick_quota(q:Number) -> Number {
+ return if q<=0.16 {0} else {if q>0.60 {2} else {1}}
+}
+fn tf_masonry_count(seed:Number) -> Number {
+ let bands=for r in 0 until 10 {
+  let row=for c in 0 until 19 {tf_brick_quota(design_grain(c*211+r*109+seed))}
+  row.sum()
+ }
+ return bands.sum()
+}
+fn tf_brick_marks(x:Number,y:Number,q:Number,look:DesignLook,m:DesignFinish) -> Text {
+ let n=tf_brick_quota(q)
+ let row=for i in 0 until n {
+  let span=8+9*q
+  let dy=if look.wash {-2.0} else {if q<0.19 {4.5} else {-5.6}}
+  let color=if q>0.34 {design_rgb(m.surface.base)} else {design_rgb(m.ink)}
+  design_look_mark(x+6+i*13+6*q,y+12+i*5,span,dy,2.1+2.2*q,0.40+0.44*q,color,look)
+ }
+ return row.join("")
+}
+fn tf_pier(seed:Number,sun:SurfaceRig,m:DesignFinish,cast:Bool,style:Text,paint:Bool,surface:Bool) -> Text {
+ let front="M431 577L1280 577 1338 656 1312 846 461 846 416 652Z"
+ let top="M398 579L492 529 1246 529 1293 577Z"
+ let face=design_shade({x:-0.23,y:-0.05,z:0.86},sun,m,1,0,0.10)
+ let cap=design_shade({x:0.08,y:-0.88,z:0.63},sun,m,1,0.22,0.07)
+ let lip=design_shade({x:0.09,y:0.41,z:0.82},sun,m,0.39,-0.30,0.04)
+ let trim=design_shade({x:0.02,y:-0.64,z:0.72},sun,m,1,0.2,0.10)
+ let look=design_look(style)
+ let joint=if style=="" {".48"} else {(0.24+0.54*look.edge).to_fixed(2)}
+ let trim_paint=if style=="" {trim} else {design_look_edge(m,trim,look)}
+ let grain=if style!="" and paint and not surface {tf_pier_grain(seed,look,m)} else {""}
+ let grain_layer=if grain!="" {f"<g data-look-marks='pier'>{grain}</g>"} else {""}
+ let stones=for r in 0 until 10 {
+  let tiles=for c in 0 until 19 {
+   let x=388+c*55+(if r%2==0 {0} else {28})
+   let y=578+r*30
+   let q=design_grain(c*211+r*109+seed)
+   let px=x+q*5.6
+   let p=design_shade({x:q*0.51-0.27,y:q*0.32-0.21,z:1},sun,m,1,(q-0.5)*1.3+r*0.014,0.13)
+   let e=design_shade({x:q*0.61-0.24,y:-0.64,z:0.93},sun,m,1,(q-0.5)*0.65,0.10)
+   let d=f"M{px.to_fixed(2)} {y}h47l4 25h-50Z"
+   let old=f"<path d='{d}' fill='{p}' stroke='#332f40' stroke-opacity='{joint}' stroke-width='1.7'/><path d='M{px.to_fixed(2)} {y}h47' stroke='{e}' stroke-opacity='.48' stroke-width='1.42'/>"
+   let cut=if surface and paint and style!="" and q>0.16 {tf_brick_marks(px,y,q,look,m)} else {""}
+   let id=f"tf-brick-{r}-{c}"
+   let bound=if cut!="" {f"<defs><clipPath id='{id}'><path d='{d}'/></clipPath></defs><g data-look-marks='brick' data-owner='{id}' clip-path='url(#{id})'>{cut}</g>"} else {""}
+   old+bound
+  }
+  tiles.join("")
+ }
+ let brick=stones.join("")
+ let ledger:DesignPoint[]=[{x:404,y:570},{x:511,y:556},{x:1215,y:556},{x:1292,y:573},{x:1292,y:592},{x:406,y:592}]
+ let slab=foundry_cast(ledger,46,0,sun,cast,"tf-front","foundry-cornice",0.63)
+ let seam=foundry_cast(ledger,11,0,sun,cast,"tf-front","foundry-contact",0.27)
+ return f"<g data-finish='stone-pier'><defs><clipPath id='tf-front'><path d='{front}'/></clipPath></defs><path d='{front}' fill='{face}'/><g clip-path='url(#tf-front)'>{brick}{grain_layer}</g>{slab}{seam}<path d='{top}' fill='{cap}'/><path d='M396 576L1293 576 1280 600 412 599Z' fill='{lip}'/><path d='M399 575H1292' stroke='{trim_paint}' stroke-width='5' stroke-opacity='.88'/><path d='M467 844h843l49 20-34 21H435l-13-25Z' fill='#3b4654'/><path d='M465 846h844' stroke='#b7a391' stroke-width='2.7' opacity='.63'/></g>"
+}
+fn tf_bell_profile() -> FoundryRing[] {return [{y:0,radius:17,curve:4},{y:19,radius:24,curve:6},{y:34,radius:42,curve:8},{y:51,radius:64,curve:10},{y:80,radius:83,curve:14},{y:129,radius:92,curve:16},{y:169,radius:112,curve:19},{y:193,radius:143,curve:20},{y:204,radius:150,curve:22},{y:218,radius:149,curve:20},{y:224,radius:136,curve:17}]}
+fn tf_jar_profile() -> FoundryRing[] {return [{y:0,radius:46,curve:8},{y:12,radius:51,curve:11},{y:27,radius:43,curve:10},{y:53,radius:60,curve:12},{y:85,radius:66,curve:13},{y:113,radius:49,curve:11},{y:121,radius:46,curve:9}]}
+fn tf_props(seed:Number,sun:SurfaceRig,swap:Bool,surface:Bool) -> Text {
+ let bronze=if swap {design_sandstone()} else {design_bronze()}
+ let matte=if swap {design_bronze()} else {design_sandstone()}
+ let bell=tf_bell_profile()
+ let pot=tf_jar_profile()
+ let roof=design_shade({x:0.27,y:-0.83,z:0.46},sun,design_sandstone(),1,0.1,0.10)
+ let wall=design_shade({x:0.33,y:0.05,z:0.79},sun,design_sandstone(),1,0.1,0.13)
+ let side=design_shade({x:-0.74,y:-0.12,z:0.48},sun,design_sandstone(),1,-0.15,0.10)
+ let rim=design_shade({x:0.10,y:-0.50,z:0.90},sun,bronze,1,0,0)
+ let big=if surface {foundry_vessel_shaded(1003,290,bell,sun,bronze,"bell")} else {foundry_vessel(1003,290,bell,sun,bronze,seed,"bell")}
+ let small=if surface {foundry_vessel_shaded(742,427,pot,sun,matte,"jar")} else {foundry_vessel(742,427,pot,sun,matte,seed+13,"jar")}
+ return f"<g data-structure='bell-frame'><path d='M822 541L826 288 864 255 901 263 894 540Z M1112 543L1109 275 1160 250 1202 273 1207 541Z' fill='{side}'/><path d='M862 539L866 259 899 267 894 541Z M1156 268L1199 272 1207 541 1162 546Z' fill='{wall}'/><path d='M816 287L815 258 865 219 1194 218 1225 247 1225 283 1179 273 875 274Z' fill='{wall}'/><path d='M815 259L866 217 1194 217 1225 247 1182 247 859 247Z' fill='{roof}'/><path d='M865 272L1182 267' stroke='#282a38' stroke-width='4' opacity='.66'/><path d='M1007 269v39' stroke='{rim}' stroke-width='11'/></g><ellipse cx='1001' cy='541' rx='91' ry='12' fill='#342d3c' opacity='.40'/><ellipse cx='744' cy='556' rx='65' ry='12' fill='#342d3c' opacity='.43'/>{small}{big}"
+}
+fn tf_defs() -> Text {
+ return "<defs><linearGradient id='tf-air' x1='0' y1='0' x2='.37' y2='1'><stop stop-color='#1f3947'/><stop offset='.41' stop-color='#5b7884'/><stop offset='.74' stop-color='#a79893'/><stop offset='1' stop-color='#bd9a86'/></linearGradient><radialGradient id='tf-glow'><stop stop-color='#ffdbac' stop-opacity='.85'/><stop offset='.51' stop-color='#d6b4a1' stop-opacity='.43'/><stop offset='1' stop-color='#b79493' stop-opacity='0'/></radialGradient><linearGradient id='tf-sea' x1='0' y1='0' x2='.32' y2='1'><stop stop-color='#a99a9f'/><stop offset='.33' stop-color='#6d8590'/><stop offset='1' stop-color='#304e5c'/></linearGradient><radialGradient id='tf-vignette' cx='.61' cy='.50' r='.73'><stop offset='.38' stop-color='#182c3c' stop-opacity='0'/><stop offset='1' stop-color='#162735' stop-opacity='.77'/></radialGradient></defs>"
+}
+fn tf_flank() -> Text {
+ return "<path d='M0 647L105 661 219 747 302 773 355 840 520 900H0Z M1491 683L1548 624 1600 638V900H1310L1374 857 1427 782Z' fill='#253745'/><path d='M0 708L99 713 215 797 298 860 443 900H0Z M1503 727L1600 688V900H1383L1447 808Z' fill='#233440'/><path d='M3 713Q87 705 121 730L216 800M1412 846L1509 742 1599 698' stroke='#8d9c9c' fill='none' stroke-width='2.7' opacity='.51'/>"
+}
+fn tf_vignette() -> Text {
+ return "<rect width='1600' height='900' fill='url(#tf-vignette)'/>"
+}
+fn tf_draw_style(a:FoundryAsk,edges:Bool,style:Text,paint:Bool,surface:Bool) -> FoundryOut {
+ let sun=design_sun(a.angle)
+ let light=if style=="" {sun} else {design_look_rig(sun,design_look(style))}
+ let bg=tf_sky(a.angle,a.seed,edges,style,paint)+tf_water(a.seed)
+ let pier=tf_pier(a.seed,light,design_sandstone(),a.cast,style,paint,surface)
+ let props=tf_props(a.seed,light,a.swap,surface)
+ let defs=tf_defs()
+ let coast=tf_flank()+tf_vignette()
+ let lettering="<text x='86' y='118' font-family='DejaVu Sans' font-size='14' letter-spacing='5' fill='#d1c5b2'>KOSIKA KEY ART</text><text x='84' y='184' font-family='DejaVu Serif' font-weight='bold' font-size='59' letter-spacing='2.2' fill='#f5e3c3'>TIDEMARK FOUNDRY</text><text x='87' y='225' font-family='DejaVu Serif' font-size='21' letter-spacing='1.03' fill='#e9d9c8'>The first bell over an empty sea</text>"
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' role='img' aria-label='A bronze tide bell above a sandstone pier'><g id='background'>{defs}{bg}</g><g id='lead'>{pier}{props}</g><g id='support'>{coast}</g><g id='lettering'>{lettering}</g></svg>"
+ let count=if style=="" {309} else {if paint {if surface {309+tf_masonry_count(a.seed)} else {619}} else {184}}
+ return {svg:svg,marks:count}
+}
+fn tf_draw_edges(a:FoundryAsk,edges:Bool) -> FoundryOut {return tf_draw_style(a,edges,"",true,false)}
+fn tf_look_entry(a:FoundryLookAsk) -> FoundryOut {
+ return tf_draw_style({angle:a.angle,cast:a.cast,seed:a.seed,swap:a.swap},design_look(a.finish).feather,a.finish,a.paint,false)
+}
+fn tf_surface_entry(a:FoundrySurfaceAsk) -> FoundryOut {
+ return tf_draw_style({angle:a.angle,cast:a.cast,seed:a.seed,swap:a.swap},design_look(a.finish).feather,a.finish,a.paint,a.surface)
+}
+workflow tidemark_surface_style(a:FoundrySurfaceAsk) -> FoundryOut {output=tf_surface_entry(a)}
+workflow tidemark_look_style(a:FoundryLookAsk) -> FoundryOut {output=tf_look_entry(a)}
+fn tf_draw(a:FoundryAsk) -> FoundryOut {return tf_draw_edges(a,false)}
+fn tf_edge_entry(a:FoundryEdgeAsk) -> FoundryOut {
+ return tf_draw_edges({angle:a.angle,cast:a.cast,seed:a.seed,swap:a.swap},a.edges)
+}
+workflow tidemark_edge_style(a:FoundryEdgeAsk) -> FoundryOut {output=tf_edge_entry(a)}
+workflow tidemark_foundry(a:FoundryAsk) -> FoundryOut {output=tf_draw(a)}
+test "two different silhouettes share the style and the cast can be directly controlled" {
+ a=tf_draw({angle:0.2,cast:true,seed:21,swap:false})
+ b=tf_draw({angle:0.2,cast:false,seed:21,swap:false})
+ c=tf_draw({angle:0.8,cast:true,seed:21,swap:false})
+ d=tf_draw({angle:0.2,cast:true,seed:21,swap:true})
+ expect a.svg!=b.svg and a.svg!=c.svg and d.svg!=a.svg and a.svg.contains("data-cast='foundry-cornice'") and not b.svg.contains("data-cast=") and a.svg.contains("data-finish='bell'") and a.svg.contains("data-finish='jar'") and not a.svg.contains("<image")
+}
+
+
+test "switching on edge style adds only distant vector bands" {
+ a=tf_draw_edges({angle:0.79,cast:true,seed:21,swap:false},false)
+ b=tf_draw_edges({angle:0.79,cast:true,seed:21,swap:false},true)
+ expect a.svg!=b.svg and not a.svg.contains("data-soft-edge=") and b.svg.contains("data-soft-edge='far-ridge'") and b.svg.contains("data-finish='bell'")
+}
+
+
+test "shared style recipes transfer to Tidemark, with a marks-only control" {
+ a=tf_look_entry({angle:0.79,cast:true,seed:21,swap:false,finish:"film",paint:true})
+ b=tf_look_entry({angle:0.79,cast:true,seed:21,swap:false,finish:"relief",paint:true})
+ c=tf_look_entry({angle:0.79,cast:true,seed:21,swap:false,finish:"relief",paint:false})
+ expect a.svg!=b.svg and b.svg!=c.svg and a.svg.contains("data-soft-edge='far-ridge'") and not b.svg.contains("data-soft-edge=") and b.svg.contains("stroke-linecap='square'") and a.svg.contains("data-look-marks='pier'") and not c.svg.contains("data-look-marks=") and a.marks==b.marks and c.marks==184
+}
+
+
+test "brick mark counts stay bounded across seeds" {
+ none=tf_brick_quota(0.10)
+ one=tf_brick_quota(0.45)
+ two=tf_brick_quota(0.95)
+ a=tf_masonry_count(21)
+ b=tf_masonry_count(57)
+ expect none==0 and one==1 and two==2 and a>190 and a<330 and b>190 and b<330
+}
+
+record FoundryDollyAsk { time:Number foreground:Bool seed:Number }
+record FoundryDollyBatch { foreground:Bool seed:Number offset:Number count:Number }
+record FoundryDollyArt { air:FoundryAir water:Text props:Text pier:Text flank:Text near:Text }
+record FoundryDollyView { svg:Text camera:FoundryDolly }
+record FoundryDollyClip { frames:FoundryDollyView[] fps:Number seconds:Number }
+fn tf_dolly_near() -> Text {
+ // Authored close quay and mooring stone. No moving object keys.
+ return "<path data-quay='near' d='M-720 814L-320 800 14 825 295 817 580 836 856 822 1083 825 1340 811 1668 832 2020 813 2340 829V996H-720Z' fill='#172633'/><path d='M-720 814L-320 800 14 825 295 817 580 836 856 822 1083 825 1340 811 1668 832 2020 813 2340 829' fill='none' stroke='#56616a' stroke-width='5' opacity='.59'/><path d='M-550 875L-54 863 82 879 295 860 522 885 724 869 M1265 873L1490 857 1690 877 1956 865 2180 884' fill='none' stroke='#0d1b24' stroke-width='6'/><g data-occluder='mooring-stone'><path d='M935 836L940 384 923 358 932 330 976 316 1023 326 1049 344 1049 371 1033 392 1050 834Z' fill='#24313a'/><path d='M923 358L932 330 976 316 1023 326 1049 344 1004 353 953 352Z' fill='#4b5559'/><path d='M935 836L940 384 953 364 970 374 966 834Z' fill='#33434b'/><path d='M1004 353L1049 344V371L1033 392 1050 834H1023L1011 391Z' fill='#16242e'/><path d='M933 335L975 325 1023 334 1040 345M946 396L945 567' stroke='#a39176' stroke-opacity='.5' stroke-width='3' fill='none'/><path d='M936 651Q983 675 1042 647M939 669Q985 693 1044 666' fill='none' stroke='#121c25' stroke-width='12' stroke-linecap='round'/><path d='M936 647Q983 671 1042 643M939 665Q985 689 1044 662' fill='none' stroke='#5f5147' stroke-width='3.8' stroke-opacity='.74' stroke-linecap='round'/><path d='M946 815L938 829 979 852 1056 851 1060 837 1048 822' fill='#232e36'/></g>"
+}
+fn tf_dolly_source(seed:Number) -> FoundryDollyArt {
+ let angle=0.79
+ let look=design_look("film")
+ let sun=design_look_rig(design_sun(angle),look)
+ return {air:tf_air(angle,seed,true,"film",true),water:tf_water(seed),props:tf_props(seed,sun,false,true),pier:tf_pier(seed,sun,design_sandstone(),true,"film",true,true),flank:tf_flank(),near:tf_dolly_near()}
+}
+fn tf_plane(name:Text,dx:Number,spread:Number,art:Text) -> Text {
+ let offset=dx.to_fixed(2)
+ let wide=spread.to_fixed(2)
+ return f"<g data-plane='{name}' data-shift='{offset}' transform='translate({offset} 0) translate(800 0) scale({wide} 1) translate(-800 0)'>{art}</g>"
+}
+fn tf_dolly_compose(a:FoundryDollyArt,t:Number,foreground:Bool,view:Text,title:Text) -> FoundryDollyView {
+ let c=foundry_dolly(t)
+ let atmosphere=tf_plane("sky",c.sky,1.42,a.air.glow)
+ let remote=tf_plane("far-coast",c.coast,1.42,a.air.far)
+ let shore=tf_plane("middle-coast",c.middle,1.36,a.air.middle)
+ let water=tf_plane("water",c.sea,1.32,a.air.sea+a.water)
+ // Bell rig, pier deck and receivers stay together on one depth plane.
+ let focus=tf_plane("bell-platform",c.bell,1,a.pier+a.props)
+ let side=tf_plane("flanks",c.shore,1.34,a.flank)
+ let near=if foreground {tf_plane("foreground-quay",c.near,1,a.near)} else {""}
+ let defs=tf_defs()
+ let vignette=tf_vignette()
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='{view}' role='img' aria-label='Sideways camera study at Tidemark Foundry'><g id='background'>{defs}{a.air.base}{atmosphere}{remote}{shore}{water}</g><g id='lead'>{focus}</g><g id='support'>{side}{near}{vignette}</g><g id='lettering'>{title}</g></svg>"
+ return {svg:svg,camera:c}
+}
+fn tf_dolly_frame(a:FoundryDollyArt,t:Number,foreground:Bool) -> FoundryDollyView {
+ let title="<text x='73' y='92' font-family='DejaVu Sans' font-size='17' letter-spacing='4.2' fill='#e7d3b5' opacity='.82'>TIDEMARK / SIDEWAYS CAMERA STUDY</text>"
+ return tf_dolly_compose(a,t,foreground,"0 0 1600 900",title)
+}
+fn tf_dolly_still(a:FoundryDollyAsk) -> FoundryDollyView {
+ return tf_dolly_frame(tf_dolly_source(a.seed),a.time,a.foreground)
+}
+fn tf_dolly_batch(a:FoundryDollyBatch) -> FoundryDollyClip {
+ let art=tf_dolly_source(a.seed)
+ let start=a.offset.floor().clamp(0,47)
+ let n=a.count.floor().clamp(1,8).min(48-start)
+ let frames=for frame in 0 until n {tf_dolly_frame(art,(start+frame)/47,a.foreground)}
+ return {frames:frames,fps:20,seconds:2.4}
+}
+workflow tidemark_dolly_view(a:FoundryDollyAsk) -> FoundryDollyView {output=tf_dolly_still(a)}
+workflow tidemark_dolly_clip(a:FoundryDollyBatch) -> FoundryDollyClip {output=tf_dolly_batch(a)}
+test "the foreground can be removed without replacing the tracked bell or camera" {
+ a={air:{base:"a",glow:"b",far:"c",middle:"d",sea:"e"},water:"f",props:"bell",pier:"pier",flank:"f",near:"near"}
+ p=tf_dolly_frame(a,0.5,true)
+ q=tf_dolly_frame(a,0.5,false)
+ expect p.camera.bell==q.camera.bell and p.svg.contains("data-plane='foreground-quay'") and not q.svg.contains("data-plane='foreground-quay'") and p.svg.contains(">pierbell</g>") and q.svg.contains(">pierbell</g>")
+}
+
+record FoundryEditAsk { time:Number motivated:Bool seed:Number }
+record FoundryEditBatch { motivated:Bool seed:Number offset:Number count:Number }
+record FoundryEditView { svg:Text camera:FoundryDolly edit:FoundryEdit }
+record FoundryEditClip { frames:FoundryEditView[] fps:Number seconds:Number }
+fn tf_edit_frame(a:FoundryDollyArt,i:Number,motivated:Bool) -> FoundryEditView {
+ let e=foundry_edit(i,motivated)
+ let x=e.viewX.to_fixed(2)
+ let y=e.viewY.to_fixed(2)
+ let w=e.viewW.to_fixed(2)
+ let h=e.viewH.to_fixed(2)
+ let v=tf_dolly_compose(a,e.time,true,f"{x} {y} {w} {h}","")
+ return {svg:v.svg,camera:v.camera,edit:e}
+}
+fn tf_edit_view(a:FoundryEditAsk) -> FoundryEditView {
+ return tf_edit_frame(tf_dolly_source(a.seed),a.time*55,a.motivated)
+}
+fn tf_edit_clip(a:FoundryEditBatch) -> FoundryEditClip {
+ let art=tf_dolly_source(a.seed)
+ let start=a.offset.floor().clamp(0,55)
+ let n=a.count.floor().clamp(1,8).min(56-start)
+ let frames=for j in 0 until n {tf_edit_frame(art,start+j,a.motivated)}
+ return {frames:frames,fps:20,seconds:2.8}
+}
+workflow tidemark_match_view(a:FoundryEditAsk) -> FoundryEditView {output=tf_edit_view(a)}
+workflow tidemark_match_clip(a:FoundryEditBatch) -> FoundryEditClip {output=tf_edit_clip(a)}
+
+record FoundryPushAsk { time:Number layered:Bool seed:Number }
+record FoundryPushBatch { layered:Bool seed:Number offset:Number count:Number }
+record FoundryPushView { svg:Text push:FoundryPush }
+record FoundryPushClip { frames:FoundryPushView[] fps:Number seconds:Number }
+fn tf_push_plane(name:Text,dx:Number,spread:Number,scale:Number,art:Text) -> Text {
+ let anchor=1003+foundry_dolly(0.75).bell
+ let x=anchor.to_fixed(4)
+ let k=scale.to_fixed(6)
+ let layer=tf_plane(name,dx,spread,art)
+ return f"<g data-push='{name}' data-scale='{k}' transform='translate({x} 410) scale({k}) translate(-{x} -410)'>{layer}</g>"
+}
+fn tf_push_frame(a:FoundryDollyArt,t:Number,layered:Bool) -> FoundryPushView {
+ // Start on the cleared side of the post. No sideways move or crop during the push.
+ let c=foundry_dolly(0.75)
+ let p=foundry_push(t,layered)
+ let atmosphere=tf_push_plane("sky",c.sky,1.42,p.sky,a.air.glow)
+ let remote=tf_push_plane("far-coast",c.coast,1.42,p.coast,a.air.far)
+ let shore=tf_push_plane("middle-coast",c.middle,1.36,p.middle,a.air.middle)
+ let water=tf_push_plane("water",c.sea,1.32,p.sea,a.air.sea+a.water)
+ let focus=tf_push_plane("bell-platform",c.bell,1,p.bell,a.pier+a.props)
+ let side=tf_push_plane("flanks",c.shore,1.34,p.shore,a.flank)
+ let near=tf_push_plane("foreground-quay",c.near,1,p.near,a.near)
+ let defs=tf_defs()
+ let vignette=tf_vignette()
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' role='img' aria-label='Forward camera study at Tidemark Foundry'><g id='background'>{defs}{a.air.base}{atmosphere}{remote}{shore}{water}</g><g id='lead'>{focus}</g><g id='support'>{side}{near}{vignette}</g><g id='lettering'></g></svg>"
+ return {svg:svg,push:p}
+}
+fn tf_push_view(a:FoundryPushAsk) -> FoundryPushView {
+ return tf_push_frame(tf_dolly_source(a.seed),a.time,a.layered)
+}
+fn tf_push_clip(a:FoundryPushBatch) -> FoundryPushClip {
+ let art=tf_dolly_source(a.seed)
+ let start=a.offset.floor().clamp(0,55)
+ let n=a.count.floor().clamp(1,8).min(56-start)
+ let frames=for j in 0 until n {tf_push_frame(art,(start+j)/55,a.layered)}
+ return {frames:frames,fps:16,seconds:3.5}
+}
+workflow tidemark_push_view(a:FoundryPushAsk) -> FoundryPushView {output=tf_push_view(a)}
+workflow tidemark_push_clip(a:FoundryPushBatch) -> FoundryPushClip {output=tf_push_clip(a)}
+
+// Reuse the bell/jar profiles and pier outline; supply subject-specific cel guides.
+record TFBellArt { style:ShowStyle bg:Text fixedLead:Text bell:Text rim:Text hinge:Text movingHinge:Text strap:Text support:Text }
+record TFBellAsk { seed:Number frame:Number anticipation:Bool }
+record TFBellFrame { svg:Text pose:BellPose }
+record TFBellClipAsk { seed:Number anticipation:Bool }
+record TFBellClip { svg:Text poses:BellPose[] fps:Number seconds:Number }
+record TFBellPlayerAsk { seed:Number }
+record TFBellPlayer { svg:Text plain:BellPose[] anticipation:BellPose[] fps:Number seconds:Number }
+fn tf_show_art(a:ShowAsk) -> TFBellArt {
+ let s=show_style(a.styled)
+ let sky=show_sky(s,1190,a.seed)
+ let hills=show_plate(s,{id:"tf-ridge",outline:"M0 494L106 404 186 428 292 369 385 406 457 390 568 455 659 408 748 448 838 427 949 481 1081 410 1199 448 1291 405 1391 432 1507 367 1600 413V668H0Z",shadow:"M0 500L292 389 457 408 568 479 838 451 949 505 1291 424 1511 388 1600 435V670H0Z",tone:"far",depth:0.91,x:0,y:390,width:1600,height:200,grain:62},a.seed+1)
+ let sea=show_plate(s,{id:"tf-sea",outline:"M0 554Q312 515 581 557T1259 538L1600 528V900H0Z",shadow:"M0 690Q450 660 891 696T1600 590V910H0Z",tone:"water",depth:0.93,x:0,y:540,width:1600,height:360,grain:96},a.seed+2)
+ let facade=show_plate(s,{id:"tf-pier",outline:"M431 577L1280 577 1338 656 1312 846 461 846 416 652Z",shadow:"M404 595H1253L1240 624 440 686 461 752 442 850H403Z M1280 581L1365 647 1332 866 1273 858 1296 647Z",tone:"stone",depth:0.19,x:410,y:576,width:930,height:282,grain:148},a.seed+3)
+ let joints=for r in 0 until 7 {
+  let y=625+r*32
+  let verticals=for c in 0 until 13 {
+   let x=424+c*71+(if r%2==0 {0} else {34})
+   f"M{x} {y}l7 32"
+  }
+  let joins=verticals.join(" ")
+  show_ink(s,f"M426 {y}H1340 {joins}","ink",0.71)
+ }
+ let mortar=joints.join("")
+ let top=show_plate(s,{id:"tf-lip",outline:"M398 579L492 529 1246 529 1293 577 1282 598 417 603Z",shadow:"M393 581H1300V605H393Z",tone:"light",depth:0.29,x:400,y:529,width:890,height:68,grain:49},a.seed+4)
+ let post=show_plate(s,{id:"tf-frame",outline:"M822 541L826 288 864 255 901 263 894 540Z M1112 543L1109 275 1160 250 1202 273 1207 541Z M816 287L815 258 865 219 1194 218 1225 247 1225 283 1179 273 875 274Z",shadow:"M810 247H1226V278L1180 271 882 268 821 289Z M823 284L863 260 854 540H810Z M1105 278L1162 266 1153 548H1104Z",tone:"stone",depth:0.13,x:810,y:218,width:418,height:324,grain:125},a.seed+5)
+ let bell=show_plate(s,{id:"tf-bell",outline:fv_silhouette(1003,290,tf_bell_profile()),shadow:"M987 288Q1009 328 997 353Q979 405 946 438Q927 473 970 496Q1030 520 1161 488V540H838V278Z",tone:"bronze",depth:0,x:849,y:290,width:312,height:244,grain:126},a.seed+6)
+ let jar=show_plate(s,{id:"tf-jar",outline:fv_silhouette(742,427,tf_jar_profile()),shadow:"M716 416Q734 455 717 493Q710 530 765 541L798 554H670V410Z",tone:"stone",depth:0.24,x:670,y:418,width:140,height:141,grain:94},a.seed+7)
+ let rim=show_ink(s,"M855 491Q968 519 1146 481 M1050 373Q1059 386 1061 405 M1042 355L1037 347","accent",1.75)
+ let hinge=show_ink(s,"M1007 266v30 M850 252L890 238 1197 234 M1176 295L1179 507 M486 548L721 538 M804 538H1190 M694 442Q746 453 789 434","accent",1.2)
+ let foot=show_plate(s,{id:"tf-near",outline:"M0 796L124 775 246 801 361 838 434 894H0Z M1396 900L1446 788 1512 765 1600 775V900Z",shadow:"M0 845L149 807 342 880 437 900H0Z M1462 868L1600 816V900H1452Z",tone:"dark",depth:0.05,x:0,y:760,width:1600,height:140,grain:134},a.seed+9)
+ let bg=sky+hills+sea+"<rect y='438' width='1600' height='145' fill='url(#show-air)'/>"
+ let fixedLead=facade+f"<g clip-path='url(#show-clip-tf-pier)' opacity='.54'>{mortar}</g>"+top+post+jar
+ let strap=show_ink(s,"M1007 266v30","accent",1.2)
+ let movingHinge=show_ink(s,"M850 252L890 238 1197 234 M1176 295L1179 507 M486 548L721 538 M804 538H1190 M694 442Q746 453 789 434","accent",1.2)
+ return {style:s,bg:bg,fixedLead:fixedLead,bell:bell,rim:rim,hinge:hinge,movingHinge:movingHinge,strap:strap,support:foot}
+}
+fn tf_show(a:ShowAsk) -> ShowArt {
+ let v=tf_show_art(a)
+ let lead=v.fixedLead+v.bell+v.rim+v.hinge
+ let out=show_document(v.style,"Tidemark Foundry",v.bg,lead,v.support)
+ return {svg:out,style:v.style.name,plates:8}
+}
+workflow tidemark_show_style(a:ShowAsk) -> ShowArt {output=tf_show(a)}
+
+// The motion study reframes both takes identically. Scale the original bell
+// mesh silhouette around the suspension point to leave room inside the frame.
+fn tf_bell_svg(v:TFBellArt,p:BellPose) -> Text {
+ let rig=f"<g id='tf-swing-rig' transform='{p.transform}'><g transform='translate(1007 266) scale(.46) translate(-1007 -266)'>{v.strap}{v.bell}{v.rim}</g></g>"
+ let lead=v.fixedLead+rig+v.movingHinge
+ let svg=show_document(v.style,"Tidemark Foundry: suspended bell",v.bg,lead,v.support)
+ return svg.replace("viewBox='0 0 1600 900'","viewBox='660 165 700 393.75'")
+}
+fn tf_bell_frame(a:TFBellAsk) -> TFBellFrame {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let p=bell_pose(bell_keyframes(a.anticipation),a.frame,a.anticipation)
+ return {svg:tf_bell_svg(art,p),pose:p}
+}
+fn tf_bell_clip(a:TFBellClipAsk) -> TFBellClip {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let poses=bell_timeline(a.anticipation)
+ return {svg:tf_bell_svg(art,poses[0]),poses:poses,fps:24,seconds:2.5}
+}
+workflow tidemark_bell_frame(a:TFBellAsk) -> TFBellFrame {output=tf_bell_frame(a)}
+workflow tidemark_bell_clip(a:TFBellClipAsk) -> TFBellClip {output=tf_bell_clip(a)}
+test "bell takes match at start and peak, and the clip template matches a native frame" {
+ clip=tf_bell_clip({seed:21,anticipation:true})
+ rest=tf_bell_frame({seed:21,frame:0,anticipation:false})
+ pull=tf_bell_frame({seed:21,frame:14,anticipation:true})
+ a=tf_bell_frame({seed:21,frame:30,anticipation:false})
+ b=tf_bell_frame({seed:21,frame:30,anticipation:true})
+ expect clip.svg==rest.svg and clip.fps==24 and clip.seconds==2.5 and a.svg==b.svg and pull.svg==clip.svg.replace(clip.poses[0].transform,pull.pose.transform) and pull.pose.angle==-11
+}
+
+fn tf_bell_player(a:TFBellPlayerAsk) -> TFBellPlayer {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let plain=bell_timeline(false)
+ return {svg:tf_bell_svg(art,plain[0]),plain:plain,anticipation:bell_timeline(true),fps:24,seconds:2.5}
+}
+workflow tidemark_bell_player(a:TFBellPlayerAsk) -> TFBellPlayer {output=tf_bell_player(a)}
+test "player uses one SVG and both previously tested pose tracks" {
+ p=tf_bell_player({seed:21})
+ a=tf_bell_clip({seed:21,anticipation:false})
+ b=tf_bell_clip({seed:21,anticipation:true})
+ expect p.svg==a.svg and p.svg==b.svg and p.plain==a.poses and p.anticipation==b.poses and p.fps==a.fps and p.seconds==b.seconds
+}

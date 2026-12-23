@@ -1,0 +1,45 @@
+// Nexus v0: hand off one bounded local animation task, then check the receipt.
+import "brain_council.kos"
+export [NexusAsk, NexusReceipt, nexus]
+record NexusAsk { origin:Text story:Text cut:Text beat:Number tick_ms:Number joint:Text start_deg:Number end_deg:Number cap:Number }
+record NexusReceipt { version:Text state:Text plan:Text[] council:CouncilReceipt? }
+fn nx_plan() -> Text[] { return ["Creativity: select the requested storyboard beat", "Maths: verify a whole number of frame intervals", "Movement: calculate a bounded hinge track", "Nexus verifier: check the receipt and every returned frame"] }
+fn nx_allowed(a:NexusAsk) -> Bool {
+ return ["Nexus","Kosi"].contains(a.origin) and ["courier","wayfinder"].contains(a.story) and ["Place first","Person first"].contains(a.cut) and [1,2,3].contains(a.beat) and a.tick_ms>=20 and a.tick_ms<=1000 and a.tick_ms.floor()==a.tick_ms and ["left_elbow","right_elbow","left_knee","right_knee"].contains(a.joint) and a.start_deg>=0 and a.start_deg<=115 and a.start_deg.floor()==a.start_deg and a.end_deg>=0 and a.end_deg<=115 and a.end_deg.floor()==a.end_deg and a.cap>=1 and a.cap<=115 and a.cap.floor()==a.cap
+}
+fn nx_job(a:NexusAsk) -> CouncilAsk {
+ let who=if a.story=="courier" { "a night courier" } else { "the Wayfinder" }
+ let goal=if a.story=="courier" { "lift the lantern near the station" } else { "raise a hand in greeting" }
+ return {id:"kosika.brain.council/v1",recipe:"storyboard_hinge/v1",brief:{subject:who,goal:goal,mood:"quiet",duration_ms:8000},cut:a.cut,beat:a.beat,tick_ms:a.tick_ms,rig:{joint:a.joint,start_deg:a.start_deg,end_deg:a.end_deg,min_deg:0,max_deg:115,max_deg_per_frame:a.cap}}
+}
+fn nx_wrap(r:CouncilReceipt) -> NexusReceipt { return {version:"nexus/1",state:if r.state=="completed" {"awaiting_verify"} else {"stopped"},plan:nx_plan(),council:r} }
+fn nx_refuse() -> NexusReceipt { return {version:"nexus/1",state:"invalid_task",plan:nx_plan(),council:null} }
+workflow nx_dispatch(a:NexusAsk) -> NexusReceipt {
+  c = call council(a:nx_job(a))
+  out = nx_wrap(c)
+}
+workflow nexus(a:NexusAsk) -> NexusReceipt {
+  out = match nx_allowed(a) {
+    case true { call nx_dispatch(a:a) }
+    case _ { nx_refuse() }
+  }
+}
+fn nx_example(origin:Text,tick:Number,cap:Number) -> NexusAsk {
+ return {origin:origin,story:"courier",cut:"Place first",beat:2,tick_ms:tick,joint:"left_elbow",start_deg:17,end_deg:82,cap:cap}
+}
+test "Nexus and the Kosi-compatible input make the same checked plan" {
+ n = nexus(nx_example("Nexus",100,3))
+ k = nexus(nx_example("Kosi",100,3))
+ expect n.state=="awaiting_verify" and k.state=="awaiting_verify" and n.plan.length()==4
+ expect n.council.value().handoffs[1].value.value()==24 and k.council.value().handoffs[1].value.value()==24
+}
+test "Fractional ticks stop before Movement, and excessive speed does not pass" {
+ a = nexus(nx_example("Nexus",101,3))
+ b = nexus(nx_example("Nexus",100,2))
+ expect a.state=="stopped" and a.council.value().not_run==["kosika.brain.movement/v1"]
+ expect b.state=="stopped" and b.council.value().steps[2].state=="impossible"
+}
+test "Unknown origins cannot dispatch" {
+ a = nexus(nx_example("unknown",100,3))
+ expect a.state=="invalid_task" and not a.council.exists()
+}

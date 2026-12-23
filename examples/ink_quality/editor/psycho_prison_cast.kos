@@ -1,0 +1,77 @@
+// Character designs for the prison greeting storyboard. Adam's head preserves
+// the existing model-sheet side part and chipped side contour; Vincent is a
+// first design, not an assertion about age, history or appearance in the bible.
+import "std/designs_anime_color.kos"
+export [PsychoCast, psycho_character, psycho_bust, psycho_walk_key]
+record PsychoCast { name:Text hair:Text face:Text back:Text forehead:Text shade:Text eyes:Text brow:Text nose:Text mouth:Text collar:Text coat:Text }
+fn psycho_character(id:Text) -> PsychoCast {
+ if id=="adam" {return {
+  name:"Adam Voss",hair:"M-62 -10Q-76 -36 -60 -74Q-52 -103 -29 -108Q-8 -122 14 -117Q44 -120 58 -101Q77 -89 80 -60L72 -65Q81 -44 74 -20L67 -25Q67 -10 61 -1Q55 -35 34 -50Q21 -39 5 -20L6 -27Q-22 -17 -40 6L-41 -4Q-50 7 -51 25L-60 8Z",
+  face:"M-53 -24Q-44 -62 -6 -64Q41 -74 58 -46Q67 -27 64 -2L67 9Q66 20 59 29L58 40Q50 56 39 66L14 85Q2 93 -11 88L-40 73Q-59 56 -66 31L-69 9Q-68 -2 -57 1Z",
+  back:"M-58 -58Q-38 -108 17 -109Q58 -106 73 -68Q47 -95 22 -88Q-7 -63 -52 -34L-63 -5Q-70 -28 -58 -58Z M13 -101Q53 -116 71 -75Q58 -91 34 -87Z",
+  forehead:"M-53 -23Q-49 -53 -22 -59L39 -58L58 -45Q29 -51 12 -31Q-2 -18 -24 -11Q-41 -4 -41 20L-27 58L14 85Q2 93 -11 88L-40 73Q-63 54 -67 27L-61 7Z",
+  shade:"M40 1Q40 17 51 28L43 36L31 32L36 19Z M-38 23Q-22 32 4 20Q-9 36 -31 33Z M41 24Q55 21 63 13L62 26Q52 32 44 31Z M11 68l24 -9q-5 10 -17 12Z",
+  eyes:"M-42 13Q-25 -2 -4 13Q-16 25 -38 20Z M26 12Q42 -4 61 4Q55 16 39 20Z",
+  brow:"M-48 2Q-28 -13 -7 4Q-26 -4 -48 2Z M24 3Q41 -13 61 -6L60 -1Q45 -5 24 3Z",
+  nose:"M38 5Q37 17 48 30L43 35L36 36L31 33",mouth:"M10 52Q20 49 26 52Q30 51 35 48Q32 54 26 55Q18 52 10 54Z",
+  collar:"M-35 84L-17 108L0 122L-18 142L-54 101Z M27 85L55 97L51 120L17 141L0 122Z",coat:"M-167 213Q-153 141 -105 114Q-70 102 -46 91L-17 115L0 144L18 117L47 90Q71 103 106 113Q152 142 171 214L181 243H-175Z"}}
+ if id=="vincent" {return {
+  name:"Vincent Keller",hair:"M-65 -6Q-74 -34 -59 -64Q-53 -86 -29 -101Q-9 -105 7 -98Q25 -106 43 -99Q64 -95 74 -74Q85 -67 79 -45Q76 -30 69 -20L65 -30Q60 -53 49 -61Q37 -50 11 -44L-9 -47Q-36 -40 -46 -15L-52 20L-63 3Z",
+  face:"M-54 -25Q-41 -57 -3 -60Q38 -66 57 -45Q72 -33 66 -3L71 15L65 30L60 34Q56 55 45 66L21 88Q8 98 -5 97L-27 91Q-54 72 -59 49L-64 26Q-75 16 -69 1Q-65 -4 -58 1Z",
+  back:"M-64 -29Q-52 -74 -14 -91Q13 -95 26 -83Q9 -84 -14 -67Q-38 -58 -58 -20Z M16 -83Q55 -106 74 -68Q56 -85 40 -78L24 -65Z",
+  forehead:"M-59 -12Q-45 -58 -3 -57L34 -54L12 -38L-17 -18Q-37 -13 -41 15L-32 47Q-21 76 8 97L-22 93Q-50 77 -59 49L-66 22Z",
+  shade:"M40 -3Q42 15 53 30L47 40L35 34L39 18Z M-42 20Q-24 23 -2 13Q-15 29 -37 29Z M39 18l23 -12l-3 16l-16 8Z M9 74Q27 74 37 62L32 73Q19 82 9 74Z",
+  eyes:"M-44 11Q-24 -3 -4 9Q-19 20 -37 17Z M29 8Q45 -5 63 0Q55 13 42 15Z",
+  brow:"M-48 2Q-34 -10 -7 0Q-30 -4 -48 5Z M25 0Q44 -16 64 -8L60 -4Q42 -8 25 0Z",
+  nose:"M39 5Q38 21 51 33L47 38L40 38L32 36",mouth:"M11 55Q22 54 27 52Q33 53 41 48Q35 55 28 57L20 56L12 58Z",
+  collar:"M-49 101L-27 85L-10 103L4 116L-16 132L-51 116Z M24 86L55 101L53 115L26 132L4 116L20 103Z",coat:"M-172 224Q-155 150 -113 122Q-83 107 -49 101L-22 85L-9 105L4 119L21 101L23 85L51 101Q87 108 113 120Q155 147 174 223L182 245H-176Z"}}
+ return {name:"",hair:"",face:"",back:"",forehead:"",shade:"",eyes:"",brow:"",nose:"",mouth:"",collar:"",coat:""}
+}
+fn pp_c(p:AnimePalette,r:Text,n:Number) -> Text {return anime_paint(p,{role:r,light:n},"cel")}
+fn pp_path(d:Text,c:Text) -> Text {return f"<path d='{d}' fill='{c}'/>"}
+fn pp_num(n:Number) -> Text {return n.to_fixed(2)}
+fn psycho_bust(p:AnimePalette,id:Text,x:Number,y:Number,s:Number,reaction:Bool) -> Text {
+ let a=psycho_character(id)
+ if a.name=="" {return ""}
+ let isv=id=="vincent"
+ let mode=if isv {"skin-brown"} else {"skin"}
+ let ink=p.ink
+ let hair=pp_c(p,"hair",0.08)
+ let hairmid=pp_c(p,"hair",0.55)
+ let hairhi=pp_c(p,"hair",0.89)
+ let skin=pp_c(p,mode,0.55)
+ let shadow=pp_c(p,mode,0.15)
+ let light=pp_c(p,mode,0.90)
+ let edge=pp_c(p,"light",0.91)
+ let clothrole=if isv {"cloth"} else {"distance"}
+ let coat=pp_c(p,clothrole,0.33)
+ let coatdark=pp_c(p,clothrole,0.15)
+ let seam=pp_c(p,clothrole,0.79)
+ let ivory=pp_c(p,"light",0.60)
+ let burgundy=pp_c(p,"water",0.55)
+ let ns="greet-"+id
+ let eyes=if reaction and not isv {"M-42 12Q-23 -8 -4 13Q-17 29 -37 23Z M26 12Q44 -10 62 4Q54 21 40 23Z"} else {a.eyes}
+ let near=if reaction {4} else {0}
+ let white=pp_path(eyes,p.paper)
+ let cheek=pp_path(a.forehead,shadow)+pp_path(a.shade,shadow)
+ let small=if isv {"M-39 41q10 2 16 -1m-11 9 8 -1m7 -22 12 -5m56 26q5 -5 7 -12M58 23l7 -1"} else {"M-48 45l12 14m-8 -15 11 12m-7 -12 4 6M-36 33l7 1m6 -1 8 -2M28 42l5 -2m6 -2 4 -1"}
+ let outline=f"<path d='{a.face}' fill='{skin}' stroke='{ink}' stroke-width='2.45'/><defs><clipPath id='{ns}-face'><path d='{a.face}'/></clipPath><clipPath id='{ns}-eyes'><path d='{eyes}'/></clipPath></defs><g clip-path='url(#{ns}-face)'>{cheek}<path d='M4 46q8 1 14 -3l-3 5q-6 3 -11 -2Z M48 40q8 -4 13 -10q-3 10 -13 10Z' fill='{light}' opacity='.63'/><path d='{small}' fill='none' stroke='{ink}' stroke-width='.65' opacity='.48'/></g>"
+ let lash=if isv {"M-47 7L-43 10Q-27 -4 -4 9L-10 9Q-29 1 -42 13Z M26 7Q44 -8 63 -2L62 2Q45 -3 30 10Z"} else {"M-46 8L-41 11Q-23 -6 -4 12L-10 12Q-26 2 -39 15Z M23 9Q44 -8 61 1L62 5Q47 -1 28 13Z"}
+ let focus=f"<g transform='translate(0 1.66) scale(1 .84)'>{white}<g clip-path='url(#{ns}-eyes)'><ellipse cx='{0-18+near}' cy='13' rx='9' ry='10' fill='{hairhi}'/><ellipse cx='{47+near*0.5}' cy='8' rx='8' ry='10' fill='{hairhi}'/><ellipse cx='{0-17+near}' cy='13' rx='4.2' ry='8.2' fill='{ink}'/><ellipse cx='{48+near*0.5}' cy='8' rx='4' ry='8' fill='{ink}'/><g fill='{p.paper}'><circle cx='{0-15+near}' cy='10' r='1.75'/><circle cx='{50+near*0.5}' cy='6' r='1.6'/></g></g><path d='{lash} {a.brow}' fill='{ink}'/></g><path d='{a.mouth}' fill='{ink}'/><path d='{a.nose}' stroke='{ink}' stroke-width='1.3' stroke-linecap='round' fill='none'/>"
+ let strand=if isv {"M-62 -30q15 -36 31 -45q26 -18 52 -9m-77 73q9 -38 40 -48m-30 29q21 -30 48 -30m17 -23q35 -18 54 15m-35 -6q28 -9 40 20"} else {"M-61 -33q13 -38 50 -58q18 -10 42 -12m-85 74q16 -34 47 -45m-37 52q12 -26 44 -41q23 -11 39 -32m-56 67q32 -20 51 -39m7 -29q20 -4 34 16m-18 -5q20 11 25 34"}
+ let hairpart=f"<path d='{a.hair}' fill='{hair}' stroke='{ink}' stroke-width='2'/><path d='{a.back}' fill='{hairmid}'/><path d='{strand}' stroke='{hairhi}' stroke-width='1.05' opacity='.83' fill='none' stroke-linecap='round'/><path d='{a.hair}' stroke='{edge}' stroke-width='0.75' opacity='.25' fill='none'/>"
+ let tie=if isv {""} else {pp_path("M-15 133L0 121L14 133L8 149L18 211L0 225L-11 211L-6 150Z",burgundy)}
+ let under=if isv { pp_path("M-35 97Q0 120 32 97L22 150H-25Z",coatdark) } else {pp_path("M-42 94L0 114L44 92L33 170L9 243H-17L-34 174Z",ivory)}
+ let shirt=if isv {seam} else {ivory}
+ let body=f"<path d='M-35 71L-40 110L0 136L37 109L28 71Z' fill='{skin}' stroke='{ink}' stroke-width='2'/><path d='M-35 73L-31 98Q-14 121 0 112L35 97L31 75Q1 112 -35 73Z' fill='{shadow}'/><path d='{a.coat}' fill='{coat}' stroke='{ink}' stroke-width='2.6'/><path d='M-164 226Q-156 157 -108 123L-54 105L-31 137L-51 205L-45 243H-170Z M111 126Q144 154 170 227L173 243H136L133 205Z' fill='{coatdark}'/><path d='M-142 186q15 -44 48 -60m37 -9 24 32 -12 20 31 68m26 -2 35 -65 -12 -18 21 -34m43 10q26 20 46 66 M73 183l26 -5' fill='none' stroke='{seam}' stroke-width='1.75' opacity='.55'/>{under}<path d='{a.collar}' fill='{shirt}' stroke='{ink}' stroke-width='1.8'/>{tie}"
+ let sx=if isv {0-s} else {s}
+ return f"<g aria-label='{a.name}' transform='translate({pp_num(x)} {pp_num(y)}) scale({pp_num(sx)} {pp_num(s)})'>{body}{outline}{focus}{hairpart}</g>"
+}
+fn psycho_walk_key(p:AnimePalette,x:Number,y:Number,s:Number) -> Text {
+ let edge=pp_c(p,"light",0.75)
+ let coat=pp_c(p,"distance",0.40)
+ let shade=pp_c(p,"distance",0.13)
+ let hair=pp_c(p,"hair",0.17)
+ let ink=p.ink
+ return f"<g aria-label='Adam Voss walking away' transform='translate({pp_num(x)} {pp_num(y)}) scale({pp_num(s)})'><ellipse cx='4' cy='148' rx='38' ry='6' fill='{ink}' opacity='.31'/><path d='M-20 72L18 70L19 100L16 124L20 139Q20 145 11 143L3 141L2 112L-1 97L-10 120L-18 140L-28 151L-35 148L-27 137L-21 110Z' fill='{shade}' stroke='{ink}' stroke-width='2'/><path d='M-28 22L-11 12L7 9L26 18L32 37L27 89L14 96L-3 88L-27 97L-31 65L-36 59Z' fill='{coat}' stroke='{ink}' stroke-width='2'/><path d='M-10 10L-8 17L11 18L14 10L8 1Z' fill='{shade}' stroke='{ink}' stroke-width='1.2'/><path d='M-11 16L-28 30L-31 64L-27 96L-14 89L-17 66L-15 38' fill='{shade}'/><path d='M-16 4Q-25 -11 -17 -21Q-5 -37 9 -27Q24 -27 21 -10Q18 4 12 7Q4 15 -7 10L-10 12Z' fill='{hair}' stroke='{ink}' stroke-width='1.7'/><path d='M-14 -15Q-5 -27 10 -23M-26 24q-9 11 -9 33m63 -32 4 15' fill='none' stroke='{edge}' stroke-width='1.5' opacity='.61'/></g>"
+}

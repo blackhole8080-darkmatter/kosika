@@ -20,18 +20,56 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from canvas import render, render_lighting
 from export_poster import export, ROLES, SVG
+from knowledge_io import render_knowledge
+from nexus_io import run_nexus
+from kosika import nexus_activity
 
 ET.register_namespace('', SVG[1:-1])
-STATIC = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
-          '/app.js': ('app.js', 'text/javascript'), '/scene.js': ('scene.js', 'text/javascript'), '/parallax.js': ('parallax.js', 'text/javascript')}
+STATIC = {
+    '/': ('workbench.html', 'text/html'),
+    '/gallery': ('workbench.html', 'text/html'),
+    '/upholstery-render.js': ('upholstery-render.js', 'text/javascript'),
+    '/witness-art.js': ('witness-art.js', 'text/javascript'),
+    '/nexus-hud.js': ('nexus-hud.js', 'text/javascript'),
+    '/nexus-hud.json': ('nexus-hud.json', 'application/json'),
+    '/nexus.js': ('nexus.js', 'text/javascript'),
+    '/nexus.css': ('nexus.css', 'text/css'),
+    '/wayfinder-turn.js': ('wayfinder-turn.js', 'text/javascript'),
+    '/body-construction.js': ('body-construction.js', 'text/javascript'),
+    '/witness-render.js': ('witness-render.js', 'text/javascript'),
+    '/aftertram-art.js': ('aftertram-art.js', 'text/javascript'),
+    '/slipstream-art.js': ('slipstream-art.js', 'text/javascript'),
+    '/slipstream-render.js': ('slipstream-render.js', 'text/javascript'),
+    '/ember-art.js': ('ember-art.js', 'text/javascript'),
+    '/ember-light.js': ('ember-light.js', 'text/javascript'),
+    '/windward-light.js': ('windward-light.js', 'text/javascript'),
+    '/windward-art.js': ('windward-art.js', 'text/javascript'),
+    '/windward-render.js': ('windward-render.js', 'text/javascript'),
+    '/landing-render.js': ('landing-render.js', 'text/javascript'),
+    '/viewport.css': ('viewport.css', 'text/css'),
+    '/viewport.js': ('viewport.js', 'text/javascript'),
+    '/workbench.css': ('workbench.css', 'text/css'),
+    '/workbench.js': ('workbench.js', 'text/javascript'),
+    '/workbench-project.js': ('workbench-project.js', 'text/javascript'),
+    '/scene-core.js': ('scene-core.js', 'text/javascript'),
+}
 ARTIFACTS = {'editable.svg': 'image/svg+xml', 'full.png': 'image/png',
              'phone.png': 'image/png', 'manifest.json': 'application/json'}
+BELL_ARTIFACT = 'bell-playback.svg'
 LIMIT = 32_768
 LOCK = threading.Lock()
 RENDER_SLOTS = threading.BoundedSemaphore(2)
 RUNS = OrderedDict()
 HEX = re.compile(r'#[0-9a-fA-F]{6}\Z')
 TOKEN = re.compile(r'[a-f0-9]{24}\Z')
+
+KNOWLEDGE_PAGES = OrderedDict()
+KNOWLEDGE_STATIC = {
+    '/knowledge': ('knowledge-workbench.html', 'text/html'),
+    '/knowledge.js': ('knowledge-workbench.js', 'text/javascript'),
+    '/knowledge.css': ('knowledge-workbench.css', 'text/css'),
+    **{f'/knowledge-{mode}.json': (f'knowledge-{mode}.json', 'application/json') for mode in ('digest', 'episode', 'doc')},
+}
 
 
 def adjusted_svg(source, edits):
@@ -88,6 +126,9 @@ def put(folder, parent=None):
     key = secrets.token_hex(12)
     original = (folder / 'editable.svg').read_bytes()
     pack = {name: (folder / name).read_bytes() for name in ARTIFACTS}
+    bell = folder / BELL_ARTIFACT
+    if bell.is_file():
+        pack[BELL_ARTIFACT] = bell.read_bytes()
     with LOCK:
         if parent:
             original = parent
@@ -143,6 +184,44 @@ def lantern_study(request, folder, engine):
 # Anime shots with computed light and motion. `dial` (0-1) is the one thing each shot varies on
 # the same camera: the key light, the sun, the moment of the jump or the camera pitch.
 ANIME = {
+    'valley-film-wash': ('valley_of_signals', 'Valley of Signals / Film Wash', 'Sun direction',
+                         lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-relief-print': ('valley_of_signals', 'Valley of Signals / Engraved Relief', 'Sun direction',
+                            lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-edges': ('valley_of_signals', 'Valley of Signals / Edge Depth', 'Sun direction',
+                     lambda d, fx, seed: {'angle': round(d, 3), 'edges': fx, 'cast': True, 'paint': True, 'seed': seed, 'poster': True}),
+    'tidemark-bell-swing': ('tidemark_foundry', 'Tidemark Foundry / Bell Swing', 'Timeline',
+                            lambda d, fx, seed: {'frame': int(d * 59 + 0.5), 'anticipation': fx, 'seed': seed}),
+    'tidemark-ember-style': ('tidemark_foundry', 'Tidemark Foundry / Ember Indigo', 'Style',
+                            lambda d, fx, seed: {'styled': fx, 'seed': seed}),
+    'valley-ember-style': ('valley_of_signals', 'Valley of Signals / Ember Indigo', 'Style',
+                          lambda d, fx, seed: {'styled': fx, 'seed': seed}),
+    'tidemark-push': ('tidemark_foundry', 'Tidemark Foundry / Depth Push', 'Push progress',
+                      lambda d, fx, seed: {'time': round(d, 4), 'layered': fx, 'seed': seed}),
+    'tidemark-match': ('tidemark_foundry', 'Tidemark Foundry / The Reveal', 'Cut timeline',
+                       lambda d, fx, seed: {'time': round(d, 4), 'motivated': fx, 'seed': seed}),
+    'tidemark-dolly': ('tidemark_foundry', 'Tidemark Foundry / Sideways Camera', 'Camera travel',
+                       lambda d, fx, seed: {'time': round(d, 3), 'foreground': fx, 'seed': seed}),
+    'tidemark-surface-film': ('tidemark_foundry', 'Tidemark Foundry / Curved Film Wash', 'Sun direction',
+                              lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False, 'surface': True}),
+    'tidemark-surface-relief': ('tidemark_foundry', 'Tidemark Foundry / Surface-bound Relief', 'Sun direction',
+                                lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False, 'surface': True}),
+    'tidemark-film-wash': ('tidemark_foundry', 'Tidemark Foundry / Film Wash', 'Sun direction',
+                           lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'film', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False}),
+    'tidemark-relief-print': ('tidemark_foundry', 'Tidemark Foundry / Engraved Relief', 'Sun direction',
+                              lambda d, fx, seed: {'angle': round(d, 3), 'finish': 'relief', 'cast': True, 'paint': fx, 'seed': seed, 'swap': False}),
+    'tidemark-edges': ('tidemark_foundry', 'Tidemark Foundry / Edge Depth', 'Sun direction',
+                       lambda d, fx, seed: {'angle': round(d, 3), 'edges': fx, 'cast': True, 'seed': seed, 'swap': False}),
+    'valley-shadows': ('valley_of_signals', 'Valley of Signals / Moving Shadows', 'Sun direction',
+                       lambda d, fx, seed: {'angle': round(d, 3), 'cast': fx, 'paint': True, 'seed': seed, 'poster': True}),
+    'tidemark-foundry': ('tidemark_foundry', 'Tidemark Foundry / Sandstone and Bronze', 'Sun direction',
+                         lambda d, fx, seed: {'angle': round(d, 3), 'cast': fx, 'seed': seed, 'swap': False}),
+    'valley-stone': ('valley_of_signals', 'Valley of Signals / Sandstone and Sun', 'Sun direction',
+                     lambda d, fx, seed: {'angle': round(d, 3), 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-poster': ('valley_of_signals', 'Valley of Signals / Wide Poster', 'Dawn strength',
+                     lambda d, fx, seed: {'dawn': round(d, 3), 'paint': fx, 'seed': seed, 'poster': True}),
+    'valley-art': ('valley_of_signals', 'Valley of Signals / Pure Artwork', 'Dawn strength',
+                  lambda d, fx, seed: {'dawn': round(d, 3), 'paint': fx, 'seed': seed, 'poster': False}),
     'close': ('salt_lantern_close', 'Salt Lantern close', 'Key light',
               lambda d, fx, seed: {'lamp': 0.92, 'cleanup': True, 'ink_only': False, 'computed': True,
                                    'azimuth': round(d * 360 - 180), 'elevation': 15, 'comic': fx}),
@@ -177,17 +256,92 @@ def anime_shot(request, folder, engine):
         raise ValueError('Use a known shot, an integer seed, a dial from 0 to 1 and a boolean effects option')
     name, title, label, ask = ANIME[request['study']]
     path = folder / 'input.json'
-    path.write_text(json.dumps({'a': ask(request['dial'], request['effects'], request['seed'])}), encoding='utf8')
+    params = ask(request['dial'], request['effects'], request['seed'])
+    workflow = name
+    if request['study'] == 'valley-stone':
+        workflow = 'valley_connected_stone'
+    if request['study'] == 'valley-shadows':
+        workflow = 'valley_material_style'
+    if request['study'] == 'valley-edges':
+        workflow = 'valley_edge_style'
+    if request['study'] in {'valley-film-wash', 'valley-relief-print'}:
+        workflow = 'valley_look_style'
+    if request['study'] == 'tidemark-bell-swing':
+        workflow = 'tidemark_bell_player'
+    if request['study'] in {'tidemark-ember-style','valley-ember-style'}:
+        workflow = 'tidemark_show_style' if name == 'tidemark_foundry' else 'valley_show_style'
+    if request['study'] == 'tidemark-push':
+        workflow = 'tidemark_push_view'
+    if request['study'] == 'tidemark-match':
+        workflow = 'tidemark_match_view'
+    if request['study'] == 'tidemark-dolly':
+        workflow = 'tidemark_dolly_view'
+    if request['study'] in {'tidemark-surface-film', 'tidemark-surface-relief'}:
+        workflow = 'tidemark_surface_style'
+    if request['study'] in {'tidemark-film-wash', 'tidemark-relief-print'}:
+        workflow = 'tidemark_look_style'
+    if request['study'] == 'tidemark-edges':
+        workflow = 'tidemark_edge_style'
+    engine_params = {'seed': params['seed']} if workflow == 'tidemark_bell_player' else params
+    path.write_text(json.dumps({'a': engine_params}), encoding='utf8')
     cmd = [str(engine)] if engine else [sys.executable, '-m', 'kosika.cli']
     raw = subprocess.check_output([*cmd, 'run', str(HERE.parent.parent/'anime'/(name+'.kos')),
-        '--workflow', name, '--input', str(path), '--json', '--max-function-calls', '100000'], cwd=folder, timeout=60,
+        '--workflow', workflow, '--input', str(path), '--json', '--max-function-calls',
+         '850000' if workflow in {'tidemark_push_view', 'tidemark_match_view', 'tidemark_dolly_view', 'tidemark_surface_style'}
+         else '500000' if name in {'tidemark_foundry', 'valley_of_signals'} else '100000'], cwd=folder, timeout=60,
         env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}, encoding='utf8')
     data = json.loads(raw)
     src = folder / 'shot.svg'
-    src.write_text(data['svg'], encoding='utf8')
-    return {'schema': 'epic-canvas/0.1', 'status': 'rendered', 'files': export(src, folder), 'id': put(folder),
-            'brief': {'title': title, 'ratio': '2:3 poster' if name == 'story_poster' else '3:2 study', 'ready': True}, 'study': request['study'],
-            'note': f"{label.upper()} {round(request['dial'] * 100)}% · {'EFFECTS ON' if request['effects'] else 'CONTROL'}"}
+    svg = data['svg']
+    playback = None
+    if workflow == 'tidemark_bell_player':
+        (folder / BELL_ARTIFACT).write_text(svg, encoding='utf8')
+        pose = data['anticipation' if params['anticipation'] else 'plain'][params['frame']]
+        marker = data['plain'][0]['transform']
+        if svg.count(marker) != 1:
+            raise ValueError('Bell preview requires exactly one pivot')
+        svg = svg.replace(marker, pose['transform'], 1)
+        playback = {k: data[k] for k in ('plain', 'anticipation', 'fps', 'seconds')}
+        playback['artifact'] = BELL_ARTIFACT
+    if workflow in {'tidemark_match_view', 'tidemark_push_view'}:
+        svg = svg.replace('<svg ', '<svg data-art-kind="shot-frame" ', 1)
+    src.write_text(svg, encoding='utf8')
+    note = f"{label.upper()} {round(request['dial'] * 100)}% · {'EFFECTS ON' if request['effects'] else 'CONTROL'}"
+    if workflow == 'tidemark_bell_player':
+        mode = 'ANTICIPATION' if params['anticipation'] else 'PLAIN'
+        note = f"{mode} · {pose['frame']/24:.2f} S · {pose['phase'].upper()} · {pose['angle']:+.1f}°"
+    elif workflow in {'tidemark_show_style', 'valley_show_style'}:
+        note = f"{data['style'].upper()} · {data['plates']} ART PLANES"
+    elif workflow == 'tidemark_push_view':
+        push = data['push']
+        mode = 'DEPTH PUSH' if params['layered'] else 'FLAT ZOOM CONTROL'
+        note = f"{mode} · POST {push['near']:.2f}× · BELL {push['bell']:.2f}× · COAST {push['coast']:.2f}×"
+    elif workflow == 'tidemark_match_view':
+        edit = data['edit']
+        shot = 'CLOSE' if edit['close'] else 'WIDE'
+        timing = 'ON CLEARANCE' if params['motivated'] else 'EARLY CONTROL'
+        note = f"{shot} · {edit['frame']/20:.2f} S · CUT {edit['cut']/20:.2f} S {timing}"
+    elif workflow == 'tidemark_dolly_view':
+        note = f"CAMERA TRAVEL {params['time']:.0%} · {'NEAR QUAY ON' if params['foreground'] else 'OCCLUSION CONTROL'}"
+    elif workflow == 'tidemark_surface_style':
+        note = f"CURVED SHADING · {'BRICK-BOUND MARKS' if params['paint'] else 'MARKS OFF'}"
+    elif workflow in {'valley_look_style', 'tidemark_look_style'}:
+        treatment = 'FILM WASH' if params['finish'] == 'film' else 'ENGRAVED RELIEF'
+        note = f"{treatment} · {'STYLE MARKS ON' if params['paint'] else 'NO-MARK CONTROL'}"
+    elif workflow in {'valley_edge_style', 'tidemark_edge_style'}:
+        note = 'EDGE DEPTH ON · FOCAL PATHS UNCHANGED' if params['edges'] else 'EDGE DEPTH OFF · SAME SCENE'
+    elif workflow in {'valley_material_style', 'tidemark_foundry'}:
+        note = f"{'PROJECTED SHADOWS' if params['cast'] else 'NO-SHADOW CONTROL'} · SUN {params['angle']:.0%} ACROSS FRAME"
+    elif workflow == 'valley_connected_stone':
+        note = f"SHARED SANDSTONE · SUN {params['angle']:.0%} ACROSS FRAME"
+    elif name == 'valley_of_signals':
+        note = f"{'PAINT PASS' if params['paint'] else 'CLEAN GEOMETRY'} · DAWN {params['dawn']:.0%} · {data['marks']:,} PAINT MARKS"
+    ratio = '16:9 landscape' if name in {'tidemark_foundry', 'valley_of_signals'} else '2:3 poster' if name == 'story_poster' else '3:2 study'
+    result = {'schema': 'epic-canvas/0.1', 'status': 'rendered', 'files': export(src, folder), 'id': put(folder),
+              'brief': {'title': title, 'ratio': ratio, 'ready': True}, 'study': request['study'], 'note': note}
+    if playback is not None:
+        result['playback'] = playback
+    return result
 
 
 def parallax_scene(request, folder, engine):
@@ -250,7 +404,7 @@ def parallax_scene(request, folder, engine):
             'svg':ET.tostring(art, encoding='unicode'), 'frame_svg':ET.tostring(frame,encoding='unicode')}
 
 
-ASSET_IDS = ('box', 'sphere', 'halo', 'arena', 'desk', 'chair')
+ASSET_IDS = ('box', 'sphere', 'halo', 'arena', 'desk', 'chair', 'prison')
 
 def scene_catalog(req, folder, engine, compose=False):
     if compose:
@@ -287,13 +441,17 @@ def scene_catalog(req, folder, engine, compose=False):
 class Handler(BaseHTTPRequestHandler):
     server_version = 'KosikaSoftware/0.1'
 
-    def emit(self, status, payload, mime, download=None):
+    def emit(self, status, payload, mime, download=None, *, bell_preview=False):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(payload)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self'; script-src 'self'")
+        policy = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self'; script-src 'self'"
+        if bell_preview:
+            # Only this generated, read-only SVG is frameable by the local editor.
+            policy = "sandbox allow-same-origin; default-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'"
+        self.send_header('Content-Security-Policy', policy)
         if download:
             self.send_header('Content-Disposition', f'attachment; filename="{download}"')
         self.end_headers()
@@ -302,19 +460,70 @@ class Handler(BaseHTTPRequestHandler):
     def j(self, status, value):
         self.emit(status, json.dumps(value, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
 
+    def knowledge_file(self, key, download):
+        with LOCK:
+            page = KNOWLEDGE_PAGES.get(key)
+        if page is None:
+            return self.j(404, {'error': 'Preview expired. Render the edition again.'})
+        payload = page.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(payload)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'")
+        if download:
+            self.send_header('Content-Disposition', 'attachment; filename="kosika-knowledge.html"')
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def knowledge_post(self):
+        if not RENDER_SLOTS.acquire(blocking=False):
+            return self.j(429, {'error': 'Two renders are already running. Try again shortly.'})
+        try:
+            size = int(self.headers.get('Content-Length') or 0)
+            if not 0 < size <= LIMIT:
+                return self.j(413, {'error': 'Request is empty or too large.'})
+            req = json.loads(self.rfile.read(size))
+            with tempfile.TemporaryDirectory(prefix='kosika-knowledge-') as tmp:
+                result = render_knowledge(req, Path(tmp), self.server.engine)
+            key = secrets.token_hex(12)
+            with LOCK:
+                KNOWLEDGE_PAGES[key] = result['html']
+                while len(KNOWLEDGE_PAGES) > 12:
+                    KNOWLEDGE_PAGES.popitem(last=False)
+            self.j(200, {'preview': f'/out/knowledge/{key}', 'mode': result['mode'], 'count': result['topic_count']})
+        except (ValueError, UnicodeError) as exc:
+            self.j(400, {'error': str(exc)})
+        except (OSError, subprocess.SubprocessError):
+            self.j(500, {'error': 'The local Kosika engine could not render this edition.'})
+        finally:
+            RENDER_SLOTS.release()
+
     def do_GET(self):
         path, _, query = self.path.partition('?')
+        if path in KNOWLEDGE_STATIC:
+            name, kind = KNOWLEDGE_STATIC[path]
+            return self.emit(200, (HERE/'static'/name).read_bytes(), kind+'; charset=utf-8')
+        if path.startswith('/out/knowledge/') and TOKEN.fullmatch(path.removeprefix('/out/knowledge/')):
+            return self.knowledge_file(path.removeprefix('/out/knowledge/'), query=='download=1')
         if path in STATIC:
             name, kind = STATIC[path]
             return self.emit(200, (HERE / 'static' / name).read_bytes(), kind + '; charset=utf-8')
+        if path == '/api/nexus-recap':
+            if self.headers.get('Host') not in (f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}'):
+                return self.j(403, {'error':'Use the local editor address.'})
+            return self.j(200, nexus_activity.recap())
         if path == '/api/health':
             return self.j(200, {'status': 'ok', 'engine': 'native' if self.server.engine else 'python', 'canvas': 'poster-canvas/0.1'})
         bits = path.strip('/').split('/')
-        if len(bits) == 3 and bits[0] == 'out' and TOKEN.fullmatch(bits[1]) and bits[2] in ARTIFACTS:
+        if len(bits) == 3 and bits[0] == 'out' and TOKEN.fullmatch(bits[1]) and (bits[2] in ARTIFACTS or bits[2] == BELL_ARTIFACT):
             with LOCK:
                 entry = RUNS.get(bits[1])
-            if entry:
-                name = bits[2]
+            name = bits[2]
+            if entry and name in entry[1]:
+                if name == BELL_ARTIFACT:
+                    return self.emit(200, entry[1][name], 'image/svg+xml', bell_preview=True)
                 return self.emit(200, entry[1][name], ARTIFACTS[name], name if query == 'download=1' else None)
             return self.j(404, {'error': 'This render is no longer in this session. Render again.'})
         return self.j(404, {'error': 'Not found'})
@@ -325,9 +534,16 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host', '')
         if f'http://{host}' not in expected or (origin and origin not in expected):
             return self.j(403, {'error': 'Use the local editor address.'})
+        if self.path == '/api/nexus-recap/clear':
+            if self.headers.get_content_type() != 'application/json' or self.headers.get('Content-Length') != '2' or self.rfile.read(2) != b'{}':
+                return self.j(400, {'error':'Expected an empty JSON object.'})
+            cleared = nexus_activity.clear()
+            return self.j(200 if cleared else 503, {'cleared':cleared, 'error':None if cleared else 'The device recap could not be cleared.'})
+        if self.path == '/api/knowledge-house' and self.headers.get_content_type() == 'application/json':
+            return self.knowledge_post()
         if self.headers.get_content_type() != 'application/json':
             return self.j(415, {'error': 'Expected application/json'})
-        if self.path not in {'/api/render', '/api/lighting', '/api/edit', '/api/geometry', '/api/scene-style', '/api/parallax', '/api/scene-asset', '/api/scene-compose', '/api/environment', '/api/epic-study'}:
+        if self.path not in {'/api/render', '/api/lighting', '/api/edit', '/api/geometry', '/api/scene-style', '/api/parallax', '/api/scene-asset', '/api/scene-compose', '/api/environment', '/api/epic-study', '/api/rain-portrait', '/api/ira-archive', '/api/ira-archive-sequence', '/api/ira-archive-motion', '/api/ira-archive-walk', '/api/anime-colour', '/api/psycho-prison-greeting', '/api/psycho-cel-faces', '/api/psycho-cel-turn', '/api/psycho-prison-notice', '/api/psycho-prison-threshold-depth', '/api/designs-print-press', '/api/designs-figure-study', '/api/upholstery-study', '/api/psycho-prison-stage', '/api/lantern-landing', '/api/slipstream', '/api/aftertram', '/api/witness-portrait', '/api/body-construction', '/api/wayfinder-turn', '/api/nexus', '/api/windward-poster', '/api/windward-light'}:
             return self.j(404, {'error': 'Not found'})
         if not RENDER_SLOTS.acquire(blocking=False):
             return self.j(429, {'error': 'Two renders are already running. Try again shortly.'})
@@ -344,8 +560,197 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == '/api/epic-study':
                     study = req.get('study')
                     result = (anime_shot if study in ANIME else lantern_study if study == 'lantern' else epic_study)(req, folder, self.server.engine)
+                elif self.path in {'/api/psycho-cel-faces', '/api/psycho-cel-turn'}:
+                    turn = self.path == '/api/psycho-cel-turn'
+                    fields = {'character'} if turn else {'character', 'guides'}
+                    if (set(req) != fields or req['character'] not in ('adam', 'vincent') or
+                            (not turn and type(req['guides']) is not bool)):
+                        raise ValueError('Choose Adam or Vincent and use a boolean for sheet guides')
+                    path = folder / 'cel-faces.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_cel_faces.kos'),
+                        '--workflow', 'psycho_cel_turn' if turn else 'psycho_cel_faces', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('character') != req['character'] or not result.get('frames' if turn else 'svg'):
+                        raise ValueError('No drawing was returned for this character')
+                elif self.path == '/api/designs-figure-study':
+                    if (set(req) != {'scene', 'load', 'guides'} or req['scene'] not in ('breakwater', 'switchyard')
+                            or type(req['load']) not in (int, float) or not 0 <= req['load'] <= 1
+                            or type(req['guides']) is not bool):
+                        raise ValueError('Choose a figure study, load 0–1 and a boolean for guides')
+                    path = folder / 'figure-study.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'designs_figure_study.kos'),
+                        '--workflow', 'designs_figure_study', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path == '/api/designs-print-press':
+                    if (set(req) != {'scene', 'seed', 'strength'} or req['scene'] not in ('breakwater', 'switchyard')
+                        or type(req['seed']) is not int or not 0 <= req['seed'] <= 999
+                        or type(req['strength']) not in (int, float) or not 0 <= req['strength'] <= 1):
+                        raise ValueError('Choose a print study, seed 0–999 and ink strength 0–1')
+                    path = folder / 'print.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'designs_print_press.kos'),
+                        '--workflow', 'designs_print_press', '--input', str(path), '--json', '--max-function-calls', '200000'],
+                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path == '/api/psycho-prison-threshold-depth':
+                    if req != {'shot': 'threshold'}:
+                        raise ValueError('The depth comparison is for Threshold only')
+                    path = folder / 'threshold-depth.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_prison_cel.kos'),
+                        '--workflow', 'psycho_prison_threshold_depth', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('shot') != 'threshold' or len(result.get('frames', [])) != 40:
+                        raise ValueError('No depth comparison was returned')
+                elif self.path == '/api/psycho-prison-notice':
+                    if req != {'shot': 'recognition'}:
+                        raise ValueError('The acting preview is for Recognition only')
+                    path = folder / 'notice.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cli = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cli, 'run', str(HERE/'psycho_prison_cel.kos'),
+                        '--workflow', 'psycho_prison_notice', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('shot') != 'recognition' or not result.get('frames'):
+                        raise ValueError('No acting preview was returned')
+                elif self.path == '/api/psycho-prison-greeting':
+                    if set(req) not in ({'shot'}, {'shot', 'characters'}, {'shot', 'finish'}) or not isinstance(req['shot'], str) or req['shot'] not in {'threshold', 'recognition', 'welcome', 'reverse'}:
+                        raise ValueError('Choose a listed prison greeting frame')
+                    characters = req.get('characters', 'original')
+                    if not isinstance(characters, str) or characters not in {'original', 'finish'}:
+                        raise ValueError('Choose a listed character finish')
+                    workflow = 'psycho_prison_finish' if 'characters' in req else 'psycho_prison_greeting'
+                    if 'finish' in req:
+                        if not isinstance(req['finish'], str) or req['finish'] not in {'flat', 'painterly', 'study', 'detail', 'cel'}:
+                            raise ValueError('Choose a listed scene finish')
+                        workflow = 'psycho_prison_paint'
+                    path = folder / 'prison.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'psycho_prison_greeting.kos'),
+                        '--workflow', workflow, '--input', str(path), '--json'],
+                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('shot') != req['shot'] or not result.get('svg'):
+                        raise ValueError('No frame was returned for this shot')
+                elif self.path == '/api/anime-colour':
+                    options = {'style': {'lantern', 'moon', 'rose', 'verdigris', 'peach'}, 'study': {'courier', 'harbour'},
+                               'mode': {'flat', 'cel', 'blend'}, 'skin': {'skin', 'skin-brown', 'skin-deep'}}
+                    workflow = 'anime_colour_study'
+                    if any(k in req for k in ('hair', 'element', 'effect')):
+                        options.update(hair={'classic', 'sweep', 'bob'}, element={'none', 'sign', 'ticket'},
+                                       effect={'off', 'rain', 'bloom', 'embers'})
+                        workflow = 'anime_colour_finish'
+                    if set(req) != set(options) or any(not isinstance(req[k], str) or req[k] not in v for k, v in options.items()):
+                        raise ValueError('Choose listed options for the anime style study')
+                    path = folder / 'colour.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'anime_colour_study.kos'),
+                        '--workflow', workflow, '--input', str(path), '--json', '--max-function-calls', '150000'],
+                        cwd=folder, timeout=15, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if not result.get('svg'):
+                        raise ValueError('No artwork was returned for this look')
+                elif self.path in {'/api/rain-portrait', '/api/ira-archive', '/api/ira-archive-sequence', '/api/ira-archive-motion', '/api/ira-archive-walk'}:
+                    if req != {'study': 'ira'}:
+                        raise ValueError('Choose the Ira portrait study')
+                    workflow = {'/api/ira-archive': 'ira_night_archive', '/api/ira-archive-sequence': 'ira_archive_sequence', '/api/ira-archive-motion': 'ira_archive_motion', '/api/ira-archive-walk': 'ira_archive_walk'}.get(self.path, 'rain_archive_portrait')
+                    source = 'ira_night_archive' if workflow in {'ira_archive_sequence', 'ira_archive_motion', 'ira_archive_walk'} else workflow
+                    path = folder / 'portrait.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/(source+'.kos')),
+                        '--workflow', workflow, '--input', str(path), '--json'],
+                        cwd=folder, timeout=20, encoding='utf8', env={**os.environ,'PYTHONPATH':str(HERE.parent.parent.parent)}))
                 elif self.path == '/api/parallax':
                     result = parallax_scene(req, folder, self.server.engine)
+                elif self.path == '/api/witness-portrait':
+                    if req != {'shot': 'witness'}:
+                        raise ValueError('Choose the Witness portrait.')
+                    path = folder / 'witness.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'witness_portrait.kos'),
+                        '--workflow', 'witness_portrait', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path == '/api/body-construction':
+                    if req != {'shot': 'wayfinder'}:
+                        raise ValueError('Choose the Wayfinder study.')
+                    path = folder / 'body.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'body_construction.kos'),
+                        '--workflow', 'body_construction', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path == '/api/nexus':
+                    result = run_nexus(req, folder, self.server.engine)
+                    nexus_activity.remember(req, result, 'Workbench')
+                elif self.path == '/api/wayfinder-turn':
+                    if req != {'shot': 'wayfinder-turn'}:
+                        raise ValueError('Choose the Wayfinder turn study.')
+                    path = folder / 'turn.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'wayfinder_turn.kos'),
+                        '--workflow', 'wayfinder_turn', '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path in {'/api/slipstream', '/api/aftertram'}:
+                    name = 'aftertram' if self.path == '/api/aftertram' else 'slipstream'
+                    key = 'aftertram' if name == 'aftertram' else 'courier'
+                    if req != {'shot': key}:
+                        raise ValueError('Choose the matching city study.')
+                    path = folder / (name + '.json')
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/(name+'.kos')),
+                        '--workflow', name, '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path in {'/api/windward-poster', '/api/windward-light'}:
+                    supported = ({'shot': 'windward'}, {'shot': 'ember'}) if self.path == '/api/windward-poster' else ({'shot': 'windward'},)
+                    if req not in supported:
+                        raise ValueError('Choose Windward or Ember Gate for the poster plan.')
+                    workflow = 'windward_light' if self.path == '/api/windward-light' else 'windward_poster'
+                    path = folder / 'windward.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf-8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/(workflow+'.kos')),
+                        '--workflow', workflow, '--input', str(path), '--json'], cwd=folder, timeout=15,
+                        encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                elif self.path == '/api/lantern-landing':
+                    if req != {'shot': 'landing'}:
+                        raise ValueError('Choose the Lantern Landing scene.')
+                    path = folder / 'landing.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'lantern_landing.kos'), '--workflow',
+                        'lantern_landing', '--input', str(path), '--json', '--max-function-calls', '250000'], cwd=folder, timeout=22, encoding='utf8',
+                        env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('shot') != 'landing' or not result.get('parts'):
+                        raise ValueError('No Lantern Landing geometry was returned.')
+                elif self.path == '/api/psycho-prison-stage':
+                    if req != {'shot': 'recognition'}:
+                        raise ValueError('Choose the Recognition scene.')
+                    path = folder / 'prison-stage.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'psycho_prison_stage.kos'), '--workflow',
+                        'psycho_prison_stage', '--input', str(path), '--json'], cwd=folder, timeout=15, encoding='utf8',
+                        env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
+                    if result.get('shot') != 'recognition' or not result.get('svg') or not result.get('values'):
+                        raise ValueError('No Recognition plate was returned.')
+                elif self.path == '/api/upholstery-study':
+                    if set(req) != {'palette'} or req['palette'] not in ('moss', 'lake'):
+                        raise ValueError('Use the moss or lake palette.')
+                    path = folder / 'upholstery.json'
+                    path.write_text(json.dumps({'a': req}), encoding='utf8')
+                    cmd = [str(self.server.engine)] if self.server.engine else [sys.executable, '-m', 'kosika.cli']
+                    result = json.loads(subprocess.check_output([*cmd, 'run', str(HERE/'upholstery_study.kos'), '--workflow',
+                        'upholstery_study', '--input', str(path), '--json', '--max-function-calls', '250000'], cwd=folder,
+                        timeout=25, encoding='utf8', env={**os.environ, 'PYTHONPATH': str(HERE.parent.parent.parent)}))
                 elif self.path in {'/api/scene-asset', '/api/scene-compose'}:
                     result = scene_catalog(req, folder, self.server.engine, self.path.endswith('compose'))
                 elif self.path in {'/api/geometry', '/api/scene-style', '/api/environment', '/api/epic-study'}:
