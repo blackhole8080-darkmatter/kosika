@@ -26,6 +26,8 @@ type ShotSpec struct {
 	Asked       string // an ask whose answer is AnswerFile
 	AnswerFile  string // a /api/kosi/ask answer, as JSON
 	PartFile    string // a /api/kosi/part answer, as JSON
+	CardFile    string // a helper's question (a gate card), as JSON
+	Chat        string // where the status bar says Kosi's chat goes: laptop or cloud
 	At          float64
 }
 
@@ -49,8 +51,21 @@ func Shot(o Options, s ShotSpec) error {
 			return err
 		}
 		w.ans, w.asked, w.ansAt, w.focus = &a, s.Asked, 0, 1
+		if said, ok := a.Chat["text"].(string); ok {
+			w.talk = []talkTurn{{"Hello Kosi!", "Hello! I'm here. Shall we talk, or is there something you want done?"}, {s.Asked, said}}
+		}
+		if len(a.Helpers) > 0 {
+			w.panel = helpersPart(a.Helpers)
+		}
 		if a.Caps != nil && s.PartFile == "" {
 			w.panel = capsPart(a.Caps)
+		}
+	}
+	w.health.chat = s.Chat
+	if s.CardFile != "" {
+		w.question = &gateCard{}
+		if err := readJSON(s.CardFile, w.question); err != nil {
+			return err
 		}
 	}
 	if s.PartFile != "" {

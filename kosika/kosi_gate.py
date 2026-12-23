@@ -48,6 +48,7 @@ class Action:
     run: Callable[[dict[str, Any]], dict[str, Any]]
     describe: Callable[[dict[str, Any]], str]
     touches: tuple[str, ...] = ()  # what it reaches outside this computer
+    deny: Callable[[dict[str, Any]], Any] | None = None  # told of a no, when something is waiting for it
 
 
 @dataclass
@@ -137,10 +138,18 @@ class Gate:
             if not yes:
                 card.state = "denied"
                 self.log.append((card.id, card.action, "denied"))
-                return {"ran": False, "state": "denied", "result": {}}
-            card.state = "running"  # used before it runs
-            self.log.append((card.id, card.action, "approved"))
+            else:
+                card.state = "running"  # used before it runs
+                self.log.append((card.id, card.action, "approved"))
             run, frozen = self.actions[card.action].run, copy.deepcopy(card.params)
+        if not yes:
+            deny = self.actions[card.action].deny
+            if deny is not None:
+                try:
+                    deny(frozen)
+                except Exception:  # it stopped waiting by itself: still a no
+                    pass
+            return {"ran": False, "state": "denied", "result": {}}
         try:
             result = run(frozen)
         except Exception as exc:  # the action failed; the yes is still spent
@@ -236,6 +245,18 @@ SCORES_ASK = ("A scorecard runs Kosika's own benchmarks on this model: about 10 
               "with the laptop busy. It uses Ollama on this computer only and changes no code.")
 
 
+def _cloud(value: Any) -> str:
+    """Only turning the cloud on needs a card; the laptop never does."""
+
+    from .kosi_voice import CLOUD_KEY, can_cloud
+
+    if value != "cloud":
+        raise GateError("This card only turns the cloud on.")
+    if not can_cloud():
+        raise GateError(f"The free cloud model needs {CLOUD_KEY}, and it is not set for Studio on this computer.")
+    return "cloud"
+
+
 def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                    models: Callable[[], set[str]] = _local_models,
                    score: Callable[[str, bool], dict[str, Any]] | None = None) -> list[Action]:
@@ -243,6 +264,9 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
     the old pages call, with the frozen parameters only. Keep all names the
     exact runs on the card, so a change that passes after the card was shown
     is not kept with them."""
+    from . import kosi_voice
+    from .kosi_helpers import step_action
+
     return [
         Action("coders.keep", "Keep", {"run": _one_waiting_run(waiting)},
                run=lambda p: app.keep_coder_run({"run": p["run"]}),
@@ -259,6 +283,12 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                run=lambda p: (score or _start_scores)(p["model"], p["quick"]),
                describe=lambda p: f"Run a {'quick ' if p['quick'] else 'full '}scorecard on {p['model']}? " + SCORES_ASK,
                touches=("Ollama on this computer",)),
+        step_action(app),
+        Action("chat.place", "Use the cloud", {"place": _cloud},
+               run=lambda p: kosi_voice.put(p["place"]),
+               describe=lambda p: "Let Kosi's chat use Groq's free cloud model from now on? It answers faster. What you type to Kosi, "
+                                  "and the last few lines of the talk, go to Groq over the internet. You can turn it off at any time.",
+               touches=("api.groq.com",)),
         Action("tests.sweep", "Run every agent's tests", {},
                run=lambda p: app.start_test_sweep(),
                describe=lambda p: "Run every agent's tests in kosika-agents, one program at a time? " + SWEEP_ASK),
