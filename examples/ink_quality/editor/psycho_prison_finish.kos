@@ -1,0 +1,98 @@
+import "std/designs_anime_color.kos"
+import "psycho_voss_head.kos"
+import "std/designs_painterly.kos"
+import "psycho_prison_paint.kos"
+export [psycho_finished_bust, psycho_finished_walk, psycho_painted_bust, psycho_painted_walk]
+fn pf_tone(p:AnimePalette,r:Text,v:Number) -> Text {return anime_paint(p,{role:r,light:v},"blend")}
+fn pf_shape(d:Text,c:Text) -> Text {return f"<path d='{d}' fill='{c}'/>"}
+fn pf_stroke(d:Text,c:Text,w:Text) -> Text {return f"<path d='{d}' fill='none' stroke='{c}' stroke-width='{w}' stroke-linecap='round' stroke-linejoin='round'/>"}
+fn pf_keller(p:AnimePalette,paint:Bool,warm:Bool) -> Text {
+ let ink=p.ink
+ let s=pf_tone(p,"skin-brown",0.67)
+ let near=pf_tone(p,"skin-brown",0.91)
+ let ss=pf_tone(p,"skin-brown",0.40)
+ let deep=pf_tone(p,"skin-brown",0.21)
+ let line=pf_tone(p,"skin-brown",0.15)
+ let hair=pf_tone(p,"hair",0.08)
+ let cap=pf_tone(p,"hair",0.45)
+ let on=pf_tone(p,"hair",0.74)
+ let strand=pf_tone(p,"hair",0.95)
+ let eye=pf_tone(p,"hair",0.73)
+ let sclera=pf_tone(p,"skin",0.83)
+ let face="M-59 -29Q-51 -60 -20 -71Q17 -78 43 -61Q60 -51 63 -25Q68 -9 63 8Q62 21 59 24L57 37Q54 55 44 67L24 84Q10 95 -3 95Q-15 94 -27 86L-44 72Q-53 62 -58 48L-66 27Q-76 19 -75 6Q-74 -2 -66 -1Z"
+ let skull="M-67 28Q-76 20 -77 7Q-88 -13 -76 -45Q-69 -70 -47 -86Q-39 -96 -24 -101L-16 -103Q2 -111 21 -107Q35 -111 53 -102Q71 -93 76 -75L80 -58Q84 -44 76 -31L71 -35Q73 -14 62 2L59 -18Q58 -31 58 -42Q52 -56 47 -61Q42 -66 33 -63L14 -53L16 -62Q6 -58 -7 -48Q-24 -36 -36 -30Q-50 -21 -55 0L-59 -7Q-63 -4 -64 7L-62 27Z"
+ let skinshade=f"<g clip-path='url(#keller-finish-skin)'><path d='M-66 -20Q-49 -59 -19 -73Q6 -82 37 -73L54 -54Q22 -59 -1 -44Q-30 -28 -39 -4Q-47 17 -41 42Q-38 61 -21 78L2 96L-19 98L-47 75L-65 35L-73 15Z' fill='{ss}'/><path d='M-51 38Q-47 58 -30 73L-10 89Q-23 91 -36 81L-49 67Q-58 51 -60 39Z' fill='{deep}' opacity='.45'/><path d='M34 3Q36 17 33 28Q35 35 44 41L51 48L43 50L29 46L28 40L32 24Z' fill='{ss}' opacity='.73'/><path d='M-36 26Q-20 32 1 25Q-9 37 -23 37L-33 33Z M46 18Q55 21 64 16L65 23Q54 27 46 25Z' fill='{ss}' opacity='.62'/><path d='M8 72Q20 72 35 66Q29 75 17 76Z M33 56q11 -3 17 -6l-6 7q-9 3 -11 -1Z' fill='{ss}' opacity='.72'/><path d='M39 31q2 6 8 10l-3 1 -6 -7Z M9 69q4 -3 13 -3l-4 4Z' fill='{near}' opacity='.70'/></g>"
+ let base=f"<defs><clipPath id='keller-finish-skin'><path d='{face}'/></clipPath></defs><path d='{face}' fill='{s}' stroke='{ink}' stroke-width='1.45'/>{skinshade}"
+ let ea="M-39 21Q-30 12 -18 12Q-6 13 2 21Q-11 26 -24 25Q-33 25 -39 21Z"
+ let eb="M36 20Q45 12 56 13L59 15Q55 20 48 21Z"
+ let eyes=f"<defs><clipPath id='keller-finish-near'><path d='{ea}'/></clipPath><clipPath id='keller-finish-far'><path d='{eb}'/></clipPath></defs><path d='{ea} {eb}' fill='{sclera}'/><g clip-path='url(#keller-finish-near)'><ellipse cx='-12.6' cy='18.9' rx='8.1' ry='9.1' fill='{ink}'/><ellipse cx='-12.4' cy='21.3' rx='6.2' ry='5.6' fill='{eye}'/><ellipse cx='-11.2' cy='18.6' rx='3.55' ry='5.6' fill='{ink}'/><ellipse cx='-9.5' cy='16.3' rx='1.25' ry='.85' fill='{p.paper}'/></g><g clip-path='url(#keller-finish-far)'><ellipse cx='51.7' cy='16.2' rx='5.3' ry='6.7' fill='{ink}'/><ellipse cx='51.7' cy='18' rx='3.8' ry='3.5' fill='{eye}'/><ellipse cx='52.4' cy='15.5' rx='2' ry='3.5' fill='{ink}'/><circle cx='53.3' cy='14.3' r='.72' fill='{p.paper}'/></g><path d='M-43 18L-38 19Q-28 11 -18 10Q-6 11 2 21Q-8 15 -19 14Q-30 15 -38 23Z M34 20Q45 10 56 11L59 13L61 13L59 16L55 14Q46 14 38 21Z' fill='{ink}'/><path d='M-42 8Q-34 3 -28 1Q-15 0 -2 9L-5 10Q-23 5 -42 8Z M38 9Q47 1 58 1Q62 2 64 7L60 6Q51 3 38 9Z' fill='{ink}'/>"
+ let fine=pf_stroke("M-35 23q6 3 16 2m10 -1 7 -2m46 -2 6 -1m5 -1 6 -2m-96 -1q10 -7 19 -5m7 0q7 1 12 6m42 -3 8 -3M-31 32q10 4 23 -1M40 27q8 3 18 -3M33 16q-3 13 -4 19q0 5 10 9M40 48q5 1 9 1q5 -1 5 -4q-2 -3 -7 -2M-65 22q-8 -10 -3 -16q4 -4 8 4m-6 0q5 -1 7 7M-45 57q7 10 18 17m-15 -20 4 6m-30 -33 5 8",line,".67")
+ let mouth=pf_shape("M7 60Q16 59 23 59L29 60L39 58Q34 62 27 62L22 61Q15 62 7 61Z",ink)+pf_stroke("M15 65q9 2 20 -1m-27 13q10 2 17 -1",line,".56")
+ let art=f"<path d='{skull}' fill='{hair}' stroke='{ink}' stroke-width='1.3'/><path d='M-77 -5Q-72 -48 -46 -70Q-26 -89 7 -96Q-7 -85 -25 -78Q-49 -64 -62 -38Q-72 -23 -77 -5Z M-65 -16Q-59 -47 -31 -62Q-11 -71 16 -86Q2 -69 -11 -62Q-42 -49 -54 -29Z M15 -87Q39 -109 60 -93Q73 -80 77 -58Q67 -83 53 -89Q41 -94 26 -85L13 -73Z' fill='{cap}'/><path d='M-65 -35Q-53 -61 -29 -75Q-13 -83 3 -87Q-15 -77 -34 -67Q-53 -53 -65 -35Z M-44 -29Q-36 -45 -9 -57Q10 -63 27 -80Q17 -65 -6 -54Q-27 -46 -44 -29Z M34 -92Q60 -103 71 -76Q60 -91 46 -91Z' fill='{on}' opacity='.58'/>"
+ let hairs=pf_stroke("M-76 -25q10 -39 44 -57m-40 47q9 -21 24 -33m-14 39q19 -32 56 -46m-48 51q14 -27 39 -38m-33 32q17 -20 39 -30m-7 10q21 -11 33 -26m-3 4q13 -14 29 -17m-15 -3q16 -5 28 -2m-7 12q17 2 24 17m-10 2q6 11 6 20m-124 9q-2 12 -3 26",strand,".73")
+ let glaze=if paint {prison_paint_skin("keller",true,warm)} else {""}
+ let painted=if paint {base.replace("fill='"+s+"'","fill='url(#keller-skin)'").replace("fill='"+ss+"'/>","fill='url(#keller-shade)' opacity='.45'/>").replace("<g clip-path='url(#keller-finish-skin)'>","<g clip-path='url(#keller-finish-skin)'><g filter='url(#keller-soft-plane)'>").replace("</g>","</g>"+glaze+"</g>")} else {base}
+ let locks=if paint {art.replace("fill='"+hair+"'","fill='url(#keller-hair)'").replace(cap,"url(#keller-sheen)").replace(on,"url(#keller-sheen)")} else {art}
+ let edge=if warm {"M79 -57Q80 -75 68 -88Q56 -103 36 -105M61 -49Q65 -39 66 -29M64 4Q65 19 58 25L56 36Q55 51 47 61"} else {"M-76 -39Q-66 -70 -47 -86Q-36 -97 -20 -101M-73 1Q-77 13 -69 22"}
+ let glow=if warm {"#ffd095"} else {"#b6b5cd"}
+ let rim=if paint {paint_rim(edge,glow,1.35,0.82)} else {""}
+ return f"<g class='keller-model-head'>{painted}{eyes}{fine}{mouth}{locks}<g opacity='.72'>{hairs}</g>{rim}</g>"
+}
+fn pf_garment(p:AnimePalette,v:Bool) -> Text {
+ let ink=p.ink
+ let role=if v {"cloth"} else {"distance"}
+ let skinrole=if v {"skin-brown"} else {"skin"}
+ let cloth=pf_tone(p,role,0.43)
+ let shadow=pf_tone(p,role,0.20)
+ let tint=pf_tone(p,role,0.72)
+ let thread=pf_tone(p,role,0.91)
+ let neck=pf_tone(p,skinrole,0.65)
+ let neckshade=pf_tone(p,skinrole,0.28)
+ let linen=pf_tone(p,"light",0.79)
+ let linenShade=pf_tone(p,"light",0.50)
+ let burg=pf_tone(p,"water",0.54)
+ let burgshadow=pf_tone(p,"water",0.29)
+ let coll=if v {cloth} else {linen}
+ let folds=pf_shape("M-162 222Q-148 146 -108 122Q-80 108 -55 102L-38 127L-52 153L-67 191L-75 243H-174Z M111 129Q156 158 173 234L179 243H148L134 209L127 172Z M47 125L60 138L36 182L18 226L34 173Z",shadow)+pf_shape("M-140 161Q-125 137 -104 126L-82 118Q-101 133 -112 149L-131 185Z M53 99Q90 104 114 128L135 151Q110 135 87 128L58 114Z M-122 185l-8 29 -8 9 8 -31z",tint)
+ let under=if v {pf_shape("M-41 102q24 7 44 22q22 -16 43 -21L29 153H-24Z",shadow)} else {pf_shape("M-45 102L3 130L46 101L38 170L19 243H-12L-29 164Z",linenShade)+pf_shape("M3 131L42 110L34 177L17 235L12 178Z",linen)}
+ let tie=if v {""} else {pf_shape("M-10 130L3 121L15 131L9 144L17 208L6 225L-6 211L-2 145Z",burg)+pf_shape("M-9 132L-2 144L-6 211L6 225L4 169L6 144Z",burgshadow)}
+ let textile=pf_stroke("M-146 179q14 -32 38 -48m-31 55q-7 14 -11 31m38 -77 16 -10m-29 45 -4 13m19 -23 6 -12m196 -24 21 9m-40 -19 7 4m37 23 11 13m-5 -10 14 22m-51 6 18 -2m-23 6 17 -3m-151 -27 3 13m101 -13 -8 17",thread,".72")
+ return f"<path d='M-36 67Q-31 87 -43 105Q-15 136 4 132Q30 130 43 106Q25 93 33 69Z' fill='{neck}' stroke='{ink}' stroke-width='1.55'/><path d='M-35 76Q-5 115 27 86L35 103Q18 123 -3 120Q-24 114 -40 102Z' fill='{neckshade}'/><path d='M-174 243Q-154 153 -121 129Q-94 110 -55 102L-39 95L-19 108L4 125L24 108L37 95L55 101Q95 109 120 127Q152 157 181 243Z' fill='{cloth}' stroke='{ink}' stroke-width='2.2'/>{folds}{under}<path d='M-42 98L-24 112L3 127L-14 149L-52 118Z M35 97L51 107L57 120L21 148L3 127L26 112Z' fill='{coll}' stroke='{ink}' stroke-width='1.38' stroke-linejoin='round'/>{tie}<path d='M-56 107L-80 138L-52 154L-62 167L-21 232M57 107L83 138L54 154L64 170L34 220' fill='none' stroke='{tint}' stroke-width='1.45'/><g opacity='.60'>{textile}</g>"
+}
+fn pf_bust(p:AnimePalette,id:Text,x:Number,y:Number,scale:Number,react:Bool,paint:Bool,warm:Bool) -> Text {
+ let v=id=="vincent"
+ if not v and id!="adam" {return ""}
+ let name=if v {"Vincent Keller"} else {"Adam Voss"}
+ let garment=pf_garment(p,v)
+ let stem=if v {"keller"} else {"voss"}
+ let role=if v {"cloth"} else {"distance"}
+ let skinrole=if v {"skin-brown"} else {"skin"}
+ let coat=if paint {garment.replace("fill='"+pf_tone(p,role,0.43)+"'","fill='url(#"+stem+"-coat)'").replace("fill='"+pf_tone(p,role,0.20)+"'","fill='url(#"+stem+"-fold)'").replace("fill='"+pf_tone(p,skinrole,0.65)+"'","fill='url(#"+stem+"-neck)'").replace("fill='"+pf_tone(p,"light",0.79)+"'","fill='url(#"+stem+"-linen)'")} else {garment}
+ let defs=if paint {prison_paint_ramps(stem,v,warm)} else {""}
+ let coatContour="M-174 243Q-154 153 -121 129Q-94 110 -55 102L-39 95L-19 108L4 125L24 108L37 95L55 101Q95 109 120 127Q152 157 181 243Z"
+ let clip=f"<defs><clipPath id='{stem}-garment-clip'><path d='{coatContour}'/></clipPath></defs>"
+ let coatWrap=if paint {prison_paint_coat(stem,v,warm)} else {""}
+ let wrap=if paint {f"{clip}<g clip-path='url(#{stem}-garment-clip)'>{coatWrap}</g>"} else {""}
+ let head=if v {pf_keller(p,paint,warm)} else {if paint {psycho_adam_painted(p,react)} else {psycho_adam_head(p,react)}}
+ let sx=if v {0-scale} else {scale}
+ return f"<g class='prison-finish-character' aria-label='{name}' transform='translate({x.to_fixed(2)} {y.to_fixed(2)}) scale({sx.to_fixed(2)} {scale.to_fixed(2)})'>{defs}{coat}{wrap}{head}</g>"
+}
+fn psycho_finished_walk(p:AnimePalette,x:Number,y:Number,s:Number) -> Text {
+ let edge=pf_tone(p,"sky",0.79)
+ let cloth=pf_tone(p,"distance",0.45)
+ let shade=pf_tone(p,"distance",0.18)
+ let hairs=pf_tone(p,"hair",0.29)
+ let ink=p.ink
+ return f"<g class='prison-finish-character' aria-label='Adam Voss walking away' transform='translate({x.to_fixed(2)} {y.to_fixed(2)}) scale({s.to_fixed(2)})'><ellipse cx='5' cy='145' rx='37' ry='5' fill='{ink}' opacity='.43'/><path d='M1 75Q15 72 23 74L20 99L14 119L18 136L21 141Q17 146 8 143L4 137L4 122L2 105Z' fill='{shade}' stroke='{ink}' stroke-width='1.3'/><path d='M-21 71L7 79L-1 105L-13 127L-20 138L-29 150Q-36 153 -38 148L-30 137L-24 119L-21 98Z' fill='{cloth}' stroke='{ink}' stroke-width='1.6'/><path d='M-30 132l7 -5 4 6 -10 15 -8 2zM7 132l8 0 6 9 -3 3 -10 -2z' fill='{ink}'/><path d='M-10 11L-4 1L11 2L14 13L8 23L1 29L-9 20Z' fill='{shade}' stroke='{ink}' stroke-width='1.1'/><path d='M-9 12Q-22 17 -32 24Q-38 30 -39 44L-37 64Q-36 68 -30 65L-31 84Q-22 89 -8 88L0 84L7 89L22 86L26 66Q32 70 33 58L33 40Q31 28 24 24L13 16L5 23Z' fill='{cloth}' stroke='{ink}' stroke-width='1.6'/><path d='M-16 15Q-30 19 -35 33L-34 45L-24 33L-23 53L-27 84L-11 87L-7 71L-11 56L-7 34Z M24 30Q33 45 29 61L23 66L22 53Z' fill='{shade}'/><path d='M-19 -12Q-14 -29 -2 -30Q8 -33 17 -24Q22 -21 22 -12Q23 -4 16 3L8 8Q0 11 -7 8L-11 3L-16 4Q-21 -1 -19 -12Z' fill='{hairs}' stroke='{ink}' stroke-width='1.4'/><path d='M-13 -16q5 -10 19 -10m-22 7q4 -12 12 -12m-4 20q11 -4 20 -9M-33 51q-2 -14 3 -21m6 -7 11 -6m29 2 10 8m2 39 -2 11m-42 -26 2 13m16 8 -1 13m-21 38 6 -15' stroke='{edge}' stroke-width='.9' opacity='.54' fill='none' stroke-linecap='round'/></g>"
+}
+fn psycho_finished_bust(p:AnimePalette,id:Text,x:Number,y:Number,scale:Number,react:Bool) -> Text {return pf_bust(p,id,x,y,scale,react,false,false)}
+fn psycho_painted_bust(p:AnimePalette,id:Text,x:Number,y:Number,scale:Number,react:Bool,warm:Bool) -> Text {return pf_bust(p,id,x,y,scale,react,true,warm)}
+fn psycho_painted_walk(p:AnimePalette,x:Number,y:Number,s:Number) -> Text {
+ let base=psycho_finished_walk(p,x,y,s)
+ let a=paint_ramp("walk-coat",18,18,-19,86,"#1f2938","#465566","#96a6ac")
+ let b=paint_ramp("walk-hair",12,-29,-17,4,"#171e2b","#343f4c","#778b9b")
+ let defs=f"<defs>{a}{b}</defs>"
+ let rim=paint_rim("M-16 -16Q-11 -29 -2 -30Q11 -32 18 -21M13 16l12 9q7 8 8 17m-6 21 -4 11","#b9d5dd",0.85,0.88)
+ let colored=base.replace("fill='"+pf_tone(p,"distance",0.45)+"'","fill='url(#walk-coat)'").replace("fill='"+pf_tone(p,"hair",0.29)+"'","fill='url(#walk-hair)'")
+ return defs+colored.replace("</g>",rim+"</g>")
+}

@@ -1,0 +1,117 @@
+import "std/designs_figure_pose.kos"
+import "designs_print_press.kos"
+record FigureAsk {scene:Text load:Number guides:Bool}
+record FigureRig {hip:PosePoint chest:PosePoint neck:PosePoint near_leg:PoseLimb far_leg:PoseLimb near_arm:PoseLimb far_arm:PoseLimb}
+record FigureStudy {scene:Text title:Text load:Number guides:Bool before:Text after:Text planted:Bool}
+fn figure_rig(storm:Bool,load:Number) -> FigureRig {
+ let weight=load.clamp(0,1)
+ let hip=if storm {pose_point(557+15*weight,284+19*weight)} else {pose_point(430-9*weight,276+16*weight)}
+ let chest=if storm {pose_point(hip.x+47+weight*8,hip.y-57+weight*9)} else {pose_point(hip.x+22+weight*9,hip.y-66+weight*6)}
+ let neck=if storm {pose_point(chest.x+14,chest.y-13)} else {pose_point(chest.x+10,chest.y-16)}
+ let plantar=if storm {pose_point(627,373)} else {pose_point(417,415)}
+ let toe=if storm {pose_point(483,378)} else {pose_point(556-7*weight,348+8*weight)}
+ let support=pose_chain(pose_point(hip.x+10,hip.y+4),plantar,73,71,-1)
+ let trail=pose_chain(pose_point(hip.x-12,hip.y+5),toe,76,69,if storm {1} else {-1})
+ let hand=if storm {pose_point(674,309-9*weight)} else {pose_point(371-6*weight,239+4*weight)}
+ let reach=if storm {pose_point(544,263+6*weight)} else {pose_point(546,171+8*weight)}
+ let arm=pose_chain(pose_point(chest.x-14,chest.y+6),hand,47,42,if storm {-1} else {1})
+ let other=pose_chain(pose_point(chest.x+8,chest.y+1),reach,52,46,if storm {-1} else {1})
+ return {hip:hip,chest:chest,neck:neck,near_leg:support,far_leg:trail,near_arm:arm,far_arm:other}
+}
+fn figure_cuff(l:PoseLimb,p:PressPalette,near:Bool,coat:Bool) -> Text {
+ let fill=if coat {if near {p.shell} else {p.shade}} else {if near {p.near} else {p.ink}}
+ let w=if coat {if near {13} else {11}} else {if near {18} else {15}}
+ let swell=if coat {9} else {13}
+ let cuff=if coat {5} else {8}
+ let curve=pose_taper(l,w,swell,cuff)
+ let stitch=if coat {p.shade} else {p.mid}
+ let x=l.joint.x
+ let y=l.joint.y
+ let a=l.root
+ let b=l.end
+ let wrinkles=f"<path d='M{x-8} {y-5}Q{x-2} {y+1} {x+6} {y-3} M{x-6} {y-1}l7 3' fill='none' stroke='{p.ink}' opacity='.58' stroke-width='1.5'/>"
+ let rim=if near {f"<path d='M{(a.x+x)/2-5} {(a.y+y)/2-3}Q{x-7} {y-12} {x-6} {y-4}M{x-5} {y+5}L{(x+b.x)/2-4} {(y+b.y)/2}' stroke='{stitch}' fill='none' stroke-width='3' opacity='.72'/>"} else {""}
+ return f"<g><path d='{curve}' fill='{fill}' stroke='{p.ink}' stroke-width='3.3' stroke-linejoin='round'/>{wrinkles}{rim}</g>"
+}
+fn figure_shoe(l:PoseLimb,p:PressPalette,angle:Number,near:Bool) -> Text {
+ let e=l.end
+ let tone=if near {p.shade} else {p.near}
+ let lace=if near {p.shell} else {p.secondary}
+ return f"<g transform='translate({e.x} {e.y}) rotate({angle})' stroke-linejoin='round'><path d='M-7 -10Q1 -13 8 -7L12 -1Q15 3 25 7Q29 9 28 15Q24 19 9 19L-11 18Q-15 16 -13 10L-10 -4Z' fill='{tone}' stroke='{p.ink}' stroke-width='3.6'/><path d='M-11 13Q3 15 14 14L27 12M1 -1l10 1M4 3l10 1M8 7l9 1' fill='none' stroke='{lace}' stroke-width='2'/><path d='M-9 16Q9 18 25 15' fill='none' stroke='{p.ink}' stroke-width='1.5'/></g>"
+}
+fn figure_hand(l:PoseLimb,p:PressPalette) -> Text {
+ let fingers=f"<path d='M-5 -2Q0 -5 5 -1L6 5Q9 10 7 13Q6 14 4 11L2 8L3 17Q3 19 1 19L-2 15L-2 19L-5 17L-7 8Q-8 4 -5 -2Z' fill='{p.shade}' stroke='{p.ink}' stroke-width='2.5' stroke-linejoin='round'/><path d='M-4 7l2 5M-1 6l2 5' stroke='{p.ink}' stroke-width='.9' opacity='.65'/>"
+ let wrist=l.end
+ let orient=pose_point(wrist.x+wrist.x-l.joint.x,wrist.y+wrist.y-l.joint.y)
+ return pose_in_frame(wrist,orient,fingers)
+}
+fn figure_head(r:FigureRig,p:PressPalette,storm:Bool) -> Text {
+ let skin=if storm {"#bd8474"} else {"#e4ad91"}
+ let hair=if storm {f"<path d='M-24 -40Q-34 -58 -19 -67Q-9 -76 5 -70Q23 -72 27 -54L23 -49L18 -58Q12 -50 1 -53L-5 -48L-10 -31Q-13 -41 -18 -36L-18 -26L-13 -17L-22 -13Q-32 -21 -24 -40Z' fill='{p.near}' stroke-width='2.5'/><path d='M-23 -56Q-18 -65 -4 -66M-18 -45Q-13 -55 -8 -57M3 -65Q13 -65 18 -60' fill='none' stroke='{p.far}' opacity='.8' stroke-width='1.3'/>"} else {""}
+ let art=f"<g stroke='{p.ink}' stroke-linejoin='round'><path d='M-14 -13L3 -16L10 7L-12 9Z' fill='#b97b70' stroke-width='2.5'/><path d='M-23 -45Q-17 -65 1 -66Q20 -67 26 -49L23 -38L29 -31L31 -26L26 -23L27 -19L23 -17Q26 -10 20 -7L10 -8L3 -12L-9 -7L-17 -17Q-26 -22 -24 -34Z' fill='{skin}' stroke-width='2.6'/><path d='M-21 -31Q-28 -42 -25 -51Q-25 -64 -10 -70Q8 -76 23 -66Q29 -61 29 -51L22 -48L23 -56Q14 -49 8 -49L5 -55Q-1 -44 -7 -41L-12 -31L-15 -38Q-23 -39 -21 -31Z' fill='{p.ink}' stroke-width='2'/><path d='M-22 -53Q-15 -64 -6 -66M-19 -48Q-8 -59 4 -65M3 -60Q10 -63 15 -63' stroke='{p.mid}' fill='none' stroke-width='1.75'/>{hair}<path d='M-16 -34Q-19 -35 -18 -29Q-17 -23 -11 -24M11 -37Q16 -40 20 -39M11 -31Q17 -33 20 -31M21 -36l3 6M20 -18l5 -1' fill='none' stroke-width='1.45'/><path d='M17 -32l0 4' stroke-width='2'/><path d='M5 -26Q14 -26 20 -28L18 -20L12 -16L5 -21Z' fill='#bc7b73' opacity='.62' stroke='none'/><path d='M-13 -23Q-7 -16 -1 -16L5 -10Q-5 -10 -13 -13Z' fill='#a96b68' opacity='.84' stroke='none'/><path d='M22 -24l5 -2M21 -12l2 -1' stroke='#ffe0b2' stroke-width='1.3'/></g>"
+ let axis=pose_point(r.neck.x-7,r.neck.y+40)
+ return pose_in_frame(r.neck,axis,art)
+}
+fn figure_jacket(r:FigureRig,p:PressPalette,storm:Bool) -> Text {
+ let scarf=if storm {p.secondary} else {p.accent}
+ let panels=f"<g stroke='{p.ink}' stroke-linecap='round' stroke-linejoin='round'><path d='M-12 -4Q-31 4 -26 29L-19 55Q-17 67 -30 78Q-16 88 -5 81L14 80L24 74L20 62L23 39L30 20Q27 2 14 -5Z' fill='{p.shell}' stroke-width='3.25'/><path d='M7 1L15 17L12 39Q10 58 23 70L14 80L-4 79L1 65L0 43L-8 22Z' fill='{p.shade}' opacity='.82' stroke='none'/><path d='M5 7L-5 23L-2 42L-5 63L-14 77M13 29l9 5 -4 11 -7 -4M-19 26q4 12 9 15M-18 54l8 7M4 66l8 3M-17 74l-6 3' fill='none' stroke-width='1.65'/><path d='M-22 16Q-18 8 -13 7M-14 45l5 8M10 21l4 1M9 69l7 3' fill='none' stroke='{p.haze}' stroke-width='2.1'/><path d='M-7 -3Q3 11 17 -2L17 -11L3 -14L-16 -11L-17 -5Q-26 -6 -36 4L-62 9L-83 -1Q-78 12 -63 18L-47 16L-67 27Q-50 26 -35 17L-15 6Z' fill='{scarf}' stroke-width='2.75'/><path d='M-11 -7Q3 1 14 -5M-62 13l26 -5 13 -8' fill='none' stroke='{p.ink}' stroke-width='1.3' opacity='.64'/></g>"
+ return pose_in_frame(r.chest,r.hip,panels)
+}
+fn figure_art(r:FigureRig,p:PressPalette,storm:Bool) -> Text {
+ let shadow=if storm {"<ellipse cx='634' cy='389' rx='37' ry='5'/><ellipse cx='489' cy='397' rx='29' ry='5'/>"} else {"<ellipse cx='425' cy='433' rx='37' ry='5'/>"}
+ let sf=figure_shoe(r.far_leg,p,if storm {-8} else {-28},false)
+ let sn=figure_shoe(r.near_leg,p,if storm {-8} else {-9},true)
+ let lf=figure_cuff(r.far_leg,p,false,false)
+ let ln=figure_cuff(r.near_leg,p,true,false)
+ let af=figure_cuff(r.far_arm,p,false,true)
+ let an=figure_cuff(r.near_arm,p,true,true)
+ let hf=figure_hand(r.far_arm,p)
+ let hn=figure_hand(r.near_arm,p)
+ let jacket=figure_jacket(r,p,storm)
+ let head=figure_head(r,p,storm)
+ let hip=r.hip
+ let pelvis=f"<path d='M{hip.x-21} {hip.y-3}Q{hip.x} {hip.y-13} {hip.x+22} {hip.y-4}L{hip.x+23} {hip.y+10}Q{hip.x+4} {hip.y+27} {hip.x-20} {hip.y+17}Z' fill='{p.near}' stroke='{p.ink}' stroke-width='3'/>"
+ return f"<g id='pose-study-figure'><g fill='{p.ink}' opacity='.41'>{shadow}</g>{sf}{lf}{pelvis}{sn}{ln}{hf}{af}{head}{jacket}{hn}{an}</g>"
+}
+fn figure_guide_line(l:PoseLimb) -> Text {
+ let a=l.root
+ let b=l.joint
+ let c=l.end
+ return f"<path d='M{a.x} {a.y}L{b.x} {b.y}L{c.x} {c.y}' fill='none' stroke-dasharray='4 3'/><circle cx='{b.x}' cy='{b.y}' r='5'/><circle cx='{c.x}' cy='{c.y}' r='4'/>"
+}
+fn figure_guides(r:FigureRig,storm:Bool) -> Text {
+ let a=figure_guide_line(r.near_leg)
+ let b=figure_guide_line(r.far_leg)
+ let c=figure_guide_line(r.near_arm)
+ let d=figure_guide_line(r.far_arm)
+ let s=r.near_leg.end
+ let k=if storm {-8} else {-9}
+ let chest=r.chest
+ let hip=r.hip
+ return f"<g id='pose-guide' stroke='#a8fff0' stroke-width='2.8' fill='#213047'><path d='M{hip.x} {hip.y}L{chest.x} {chest.y}'/>{a}{b}{c}{d}<circle cx='{hip.x}' cy='{hip.y}' r='5'/><circle cx='{chest.x}' cy='{chest.y}' r='5'/><g transform='translate({s.x} {s.y}) rotate({k})' stroke='#ffe091'><path d='M-11 21H28M-11 16v10M28 16v10'/></g></g>"
+}
+fn figure_study(a:FigureAsk) -> FigureStudy {
+ let storm=a.scene=="switchyard"
+ let style=press_colors(storm)
+ let title=if storm {"The midnight switchyard"} else {"Breakwater relay"}
+ let rig=figure_rig(storm,a.load)
+ let seed=if storm {27} else {19}
+ let bg=press_world(style,seed,storm)
+ let old=press_character(style,storm)
+ let guide=if a.guides {figure_guides(rig,storm)} else {""}
+ let figure=figure_art(rig,style,storm)
+ return {scene:a.scene,title:title,load:a.load.clamp(0,1),guides:a.guides,before:press_svg(title,bg+old),after:press_svg(title,bg+figure+guide),planted:not rig.near_leg.clamped and (not storm or not rig.far_leg.clamped)}
+}
+workflow designs_figure_study(a:FigureAsk) -> FigureStudy {output=figure_study(a)}
+test "load shifts the pelvis and both studies hold their authored support target at each end of the dial" {
+ a=figure_rig(false,0)
+ b=figure_rig(false,1)
+ c=figure_rig(true,0)
+ d=figure_rig(true,1)
+ expect b.hip.y>a.hip.y and d.hip.y>c.hip.y and not a.near_leg.clamped and not b.near_leg.clamped and not c.near_leg.clamped and not d.near_leg.clamped and not c.far_leg.clamped and not d.far_leg.clamped and (a.near_leg.end.x-b.near_leg.end.x).abs()<0.001 and (c.near_leg.end.y-d.near_leg.end.y).abs()<0.001
+}
+test "guides are optional and leave the old plate untouched" {
+ a=figure_study({scene:"breakwater",load:0.6,guides:false})
+ b=figure_study({scene:"breakwater",load:0.6,guides:true})
+ expect a.before==b.before and a.after!=a.before and not a.after.contains("pose-guide") and b.after.contains("pose-guide") and a.planted
+}

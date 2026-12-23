@@ -108,7 +108,12 @@ def briefing(now: dt.datetime | None = None, *,
             item["detail"] += " Start Ollama to be offered a quick run."
         items.append(item)
 
+    from .nexus_activity import recap
+
+    nexus = recap(now)
+    if nexus['status'] == 'ready':
+        items.append({'title':nexus['headline'], 'detail':nexus['detail'] + ' ' + nexus['suggestion'], 'state':''})
     need = sum(1 for i in items if i.pop("needs", False))  # scores are a suggestion, not a need
     told = (f"{need} thing(s) need you." if need else "Nothing needs you right now.") + " Read just now, on this computer only. " \
         + "A suggestion only asks: each one becomes a card, and runs once on your yes. " + NOT_READ
-    return {"told": told, "items": items, "need": need, "at": (now or dt.datetime.now()).isoformat(timespec="seconds")}
+    return {"told": told, "items": items, "need": need, "nexus_recap": nexus["headline"] if nexus["status"] == "ready" else "", "at": (now or dt.datetime.now()).isoformat(timespec="seconds")}

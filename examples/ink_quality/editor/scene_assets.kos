@@ -45,7 +45,65 @@ fn asset_desk(chair:Bool) -> AssetPart[] {
   if chair {pieces=pieces.append({name:"Backrest",profile:"soft",mesh:asset_box(0,0.76,-d/2+0.05,w,0.56,0.075)})}
   return pieces
 }
+// Reusable solid arch: inner/outer arcs plus jambs, extruded along world Z.
+fn scene_arch(z:Number,reach:Number,spring:Number,thick:Number,deep:Number) -> D3Mesh {
+ let n=17
+ let vertices=for i in 0 until n*4 {
+  let j=i%n
+  let arc=(j-1)*180/(n-3)
+  let r=if (i/n).floor()%2==1 {reach+thick} else {reach}
+  let bottom=j==0 or j==n-1
+  let x=if j==0 {r} else {if j==n-1 {-r} else {r*arc.cos()}}
+  let y=if bottom {0} else {spring+r*arc.sin()}
+  {x:x,y:y,z:z+(if i<n*2 {deep/2} else {-deep/2})}
+ }
+ let starts=[[0,1],[3,2],[2,0],[1,3]]
+ let quads=for i in 0 until (n-1)*4 {
+  let j=i%(n-1)
+  let group=(i/(n-1)).floor()
+  let a=starts[group][0]*n+j
+  let b=starts[group][1]*n+j
+  let indexes=[a,b,a+1,b+1]
+  indexes
+ }
+ let first=for q in quads {{a:q[0],b:q[2],c:q[1],hue:0}}
+ let second=for q in quads {{a:q[1],b:q[2],c:q[3],hue:0}}
+ var faces=first
+ for f in second {faces=faces.append(f)}
+ return {vertices:vertices,faces:faces}
+}
+fn corridor_parts() -> AssetPart[] {
+ let floor:AssetPart={name:"Slate floor",profile:"matte",mesh:asset_box(0,-0.14,-3.5,6,0.28,17)}
+ let wings:AssetPart={name:"Left stone wall",profile:"matte",mesh:asset_box(-2.55,2.12,-4.8,0.36,4.24,12.6)}
+ let right:AssetPart={name:"Right stone wall",profile:"matte",mesh:asset_box(2.55,2.12,-4.8,0.36,4.24,12.6)}
+ let ceiling:AssetPart={name:"Ceiling",profile:"soft",mesh:asset_box(0,4.32,-4.8,5.5,0.20,12.6)}
+ let cap:AssetPart={name:"Far wall",profile:"matte",mesh:asset_box(0,2.12,-10.9,5.5,4.24,0.24)}
+ let portal:AssetPart={name:"Entry arch",profile:"soft",mesh:scene_arch(1.1,2.08,1.80,0.32,0.56)}
+ let rib1:AssetPart={name:"Middle rib",profile:"soft",mesh:scene_arch(-2.6,2.03,1.68,0.35,0.42)}
+ let rib2:AssetPart={name:"Far rib",profile:"soft",mesh:scene_arch(-6.45,2.03,1.68,0.35,0.42)}
+ let gate:AssetPart={name:"Far gate",profile:"metal",mesh:scene_arch(-10.65,1.08,1.45,0.15,0.24)}
+ let bars=for j in 0 until 7 {{name:"Gate bar",profile:"metal",mesh:asset_box((j-3)*0.29,1.07,-10.54,0.045,2.14,0.065)}}
+ let fixtures=for j in 0 until 3 {{name:"Amber lamp block",profile:"metal",mesh:asset_box(-2.27,2.28,-0.60-j*3.62,0.22,0.34,0.24)}}
+ let people=for j in 0 until 2 {
+  let x=if j==0 {-0.35} else {0.62}
+  let z=if j==0 {-3.36} else {-5.38}
+  let name=if j==0 {"Adam blockout"} else {"Vincent blockout"}
+  {name:name,profile:"matte",mesh:asset_box(x,0.80,z,0.44,1.60,0.32)}
+ }
+ let heads=for j in 0 until 2 {
+  let x=if j==0 {-0.35} else {0.62}
+  let z=if j==0 {-3.36} else {-5.38}
+  {name:"Head block",profile:"matte",mesh:asset_box(x,1.74,z,0.26,0.27,0.27)}
+ }
+ var out=[floor,wings,right,ceiling,cap,portal,rib1,rib2,gate]
+ for b in bars {out=out.append(b)}
+ for b in fixtures {out=out.append(b)}
+ for b in people {out=out.append(b)}
+ for b in heads {out=out.append(b)}
+ return out
+}
 fn asset_kit(id:Text) -> AssetKit {
+  if id=="prison" {return {id:id,title:"Psycho Society: corridor blockout",parts:corridor_parts()}}
   if id=="arena" {return {id:id,title:"Terraced ring",parts:asset_steps()}}
   if id=="desk" {return {id:id,title:"Workbench desk",parts:asset_desk(false)}}
   if id=="chair" {return {id:id,title:"Studio chair",parts:asset_desk(true)}}
@@ -56,4 +114,10 @@ fn asset_kit(id:Text) -> AssetKit {
 workflow scene_assets(a:AssetAsk) -> AssetKit {step make {let out:AssetKit=asset_kit(a.id) return out}}
 test "desk and chair are assembled; the ring carries eight independent terraces" {
   expect asset_kit("desk").parts.length()==5 and asset_kit("chair").parts.length()==6 and asset_kit("arena").parts.length()==8
+}
+
+test "the arch is a solid opening with front and back depth; prison uses three ribs and a gate" {
+ a=scene_arch(1.1,2.08,1.8,0.32,0.56)
+ p=asset_kit("prison")
+ expect a.vertices.length()==68 and a.faces.length()==128 and a.vertices[0].x==2.08 and a.vertices[0].y==0 and a.vertices[0].z>a.vertices[67].z and p.parts.length()==23
 }

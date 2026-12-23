@@ -1,0 +1,177 @@
+{
+  "mode": "digest",
+  "title": "Five ways to see the same world",
+  "intro": "An example edition: orbital rhythms, belief revision, better choices, word order and the heat hiding in city streets.",
+  "topics": [
+    {
+      "field": "Planetary science",
+      "title": "Why three moons keep time",
+      "what": "Orbital resonance means bodies orbit in a repeating rhythm. Io, Europa and Ganymede complete roughly four, two and one Jupiter orbits in the same time.",
+      "why": "It can keep Europa’s orbit slightly stretched. The resulting change in tides helps explain why Europa can retain internal heat.",
+      "how": "The moons regularly line up in similar patterns. Their small gravitational nudges can then reinforce one another instead of averaging away.",
+      "visual": {
+        "kind": "bars",
+        "title": "Orbits in one Ganymede period",
+        "caption": "Counts show the 4:2:1 rhythm, not the spatial paths of the moons.",
+        "nodes": [
+          {
+            "label": "Io",
+            "note": "4",
+            "value": 100
+          },
+          {
+            "label": "Europa",
+            "note": "2",
+            "value": 50
+          },
+          {
+            "label": "Ganymede",
+            "note": "1",
+            "value": 25
+          }
+        ]
+      },
+      "example": "Start a clock at a recurring alignment. By the time Ganymede returns once, Europa has made two laps and Io four.",
+      "sources": [
+        {
+          "label": "NASA Science · Europa facts",
+          "url": "https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/"
+        }
+      ]
+    },
+    {
+      "field": "Philosophy",
+      "title": "Reflective equilibrium",
+      "what": "A way to test what you believe by comparing your judgments about cases with your general principles. You can revise either.",
+      "why": "One principle can seem right in the abstract and still fail when applied to a case you care about.",
+      "how": "Start with a considered judgment. Try a principle that explains it. Test several cases, consider competing principles, and revise whichever claim you have less reason to keep. Coherence helps, but it does not by itself settle the truth.",
+      "visual": {
+        "kind": "cycle",
+        "title": "A belief changes under pressure",
+        "caption": "The loop can revise the principle, the judgment, or both.",
+        "nodes": [
+          {
+            "label": "Judgment",
+            "note": "A case you have thought through",
+            "value": 0
+          },
+          {
+            "label": "Principle",
+            "note": "A rule that could explain it",
+            "value": 0
+          },
+          {
+            "label": "Counterexample",
+            "note": "A new case puts the rule under pressure",
+            "value": 0
+          }
+        ]
+      },
+      "example": "If “always tell the truth” conflicts with a case where honesty would expose someone to harm, test narrower principles against both cases rather than ignoring one.",
+      "sources": [
+        {
+          "label": "Stanford Encyclopedia of Philosophy",
+          "url": "https://plato.stanford.edu/entries/reflective-equilibrium/"
+        }
+      ]
+    },
+    {
+      "field": "Economics",
+      "title": "Opportunity cost at the margin",
+      "what": "Opportunity cost is the value of the best alternative you give up. A marginal decision asks what one more unit costs or gives you.",
+      "why": "Sunk spending is gone. Comparing the next unit with the best remaining use of your time or budget can change the decision.",
+      "how": "List the feasible alternatives for the next unit of time or money. Pick the best among the options you would give up. Compare that specific alternative with the extra benefit of your current plan.",
+      "visual": {
+        "kind": "steps",
+        "title": "Choose the next hour",
+        "caption": "The comparison is forward-looking. Past time cannot be recovered.",
+        "nodes": [
+          {
+            "label": "Keep going",
+            "note": "One more hour on the current task",
+            "value": 0
+          },
+          {
+            "label": "Best alternative",
+            "note": "One hour with the highest other value",
+            "value": 0
+          },
+          {
+            "label": "Compare",
+            "note": "Future benefits on both sides",
+            "value": 0
+          }
+        ]
+      },
+      "example": "After paying for a film, the ticket is sunk if you cannot get a refund. The choice is the value of the remaining film versus the best other use of that time.",
+      "sources": [
+        {
+          "label": "OpenStax · Principles of Economics",
+          "url": "https://openstax.org/books/principles-economics-3e/pages/2-1-how-individuals-make-choices-based-on-their-budget-constraint"
+        }
+      ]
+    },
+    {
+      "field": "Linguistics",
+      "title": "How word order gets classified",
+      "what": "Word-order typology compares how subjects, objects and verbs are typically arranged in a language. It is a description of common patterns, not every possible sentence.",
+      "why": "The same roles can appear in different positions. This is one reason matching word positions across languages can lead you astray.",
+      "how": "Linguists identify the dominant order for suitable clauses. Some languages have multiple common patterns or no single dominant order. Changing a sentence’s emphasis or structure can change the order.",
+      "visual": {
+        "kind": "contrast",
+        "title": "Same roles, different sequence",
+        "caption": "The Japanese-side row is an English gloss of the order, not a Japanese translation.",
+        "nodes": [
+          {
+            "label": "English pattern · S–V–O",
+            "note": "Mika · reads · books",
+            "value": 0
+          },
+          {
+            "label": "Japanese pattern · S–O–V",
+            "note": "Mika · books · reads",
+            "value": 0
+          }
+        ]
+      },
+      "example": "Label “Mika” subject, “reads” verb and “books” object before comparing the two patterns. The roles stay the same even as the verb and object trade places.",
+      "sources": [
+        {
+          "label": "World Atlas of Language Structures · Chapter 81",
+          "url": "https://wals.info/chapter/81"
+        }
+      ]
+    },
+    {
+      "field": "Urban climate",
+      "title": "Why a city stays hot",
+      "what": "An urban heat island is an area warmer than less built-up surroundings. A city can also have warmer and cooler pockets within it.",
+      "why": "The same weather can feel very different by street. Less nighttime cooling can add to heat exposure.",
+      "how": "Roofs and pavement can absorb and release heat. Vegetation can shade surfaces and cool the air through evaporation and transpiration. Building spacing and waste heat can also change local temperatures.",
+      "visual": {
+        "kind": "contrast",
+        "title": "What changes from block to block",
+        "caption": "The diagram compares mechanisms, not measured temperatures.",
+        "nodes": [
+          {
+            "label": "Paved block",
+            "note": "More exposed hard surface, less shade",
+            "value": 0
+          },
+          {
+            "label": "Tree-lined block",
+            "note": "Shade and water loss from leaves",
+            "value": 0
+          }
+        ]
+      },
+      "example": "Compare a shaded park path with a nearby paved lot on the same sunny afternoon. Take separate measurements if you want to compare surface and air temperature.",
+      "sources": [
+        {
+          "label": "US EPA · What are heat islands?",
+          "url": "https://www.epa.gov/heatislands/what-are-heat-islands"
+        }
+      ]
+    }
+  ]
+}

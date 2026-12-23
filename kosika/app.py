@@ -2621,6 +2621,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._send(200, app.page(), "text/html; charset=utf-8")
                 elif method == "GET" and url.path == "/studio":
                     self._send(200, kosi_door.with_way_back(app.page()), "text/html; charset=utf-8")
+                elif method == "GET" and url.path == "/api/kosi/nexus-recap":
+                    from .nexus_activity import recap
+
+                    self._json(200, recap())
                 elif method == "POST" and url.path == "/api/kosi/ask":
                     text = self._body().get("text")
                     if not isinstance(text, str) or not text.strip():

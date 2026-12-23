@@ -1,0 +1,288 @@
+// An original clothed portrait, not a likeness. One subject, one light rig,
+// four views. The browser constructs and paints the resulting 3D surfaces.
+import "std/face_planes.kos"
+import "std/designs_surface.kos"
+export [IraFullBody, IraStance, ira_full_body, ira_hip, ira_len, ira_plant]
+record RainPortraitAsk { study:Text }
+record RainPortraitRig { key:SurfaceVector rim:SurfaceVector }
+record IraInk { paper:Text ink:Text face_cut:Number cloth_cut:Number }
+record IraPen { eye_rise:Number iris_r:Number iris_h:Number line:Number cheek_steps:Number }
+record IraPose { head_pivot:SurfaceVector torso_pivot:SurfaceVector neck_lo:Number neck_hi:Number head_turn:Number nod:Number tilt:Number torso_turn:Number orbit_pitch:Number }
+fn ira_pose() -> IraPose {
+ return {head_pivot:{x:0,y:-0.91,z:-0.15},torso_pivot:{x:0,y:-1.85,z:-0.2},neck_lo:-1.38,neck_hi:-0.72,head_turn:48,nod:23,tilt:18,torso_turn:35,orbit_pitch:30}
+}
+// Upper-body dimensions in head-space. The browser builds the sampled surfaces.
+record IraUpperBody { upper:Number fore:Number shoulder_height:Number shoulder_depth:Number shoulder_fraction:Number arm_lift:Number elbow_bend:Number hem:Number }
+fn ira_upper_body() -> IraUpperBody {
+ return {upper:1.34,fore:1.14,shoulder_height:-2.02,shoulder_depth:-0.23,shoulder_fraction:0.76,arm_lift:74,elbow_bend:94,hem:-5.18}
+}
+record IraFullBody { hand:Number thigh:Number shin:Number hip_height:Number stance:Number wrist:Number hip:Number knee:Number }
+fn ira_full_body() -> IraFullBody {
+ return {hand:0.47,thigh:2.38,shin:2.15,hip_height:-4.77,stance:0.425,wrist:32,hip:32,knee:68}
+}
+// One static contact plane. The right/left knee coordinates mirror across x.
+// Each sample solves two fixed-length segments between shifted hip and fixed ankle.
+record IraStance { drop:Number shift:Number knee:SurfaceVector }
+record IraFootRig { flex:Number pin:SurfaceVector floor:Number rows:IraStance[][] }
+fn ira_len(v:SurfaceVector) -> Number {
+ return (v.x*v.x+v.y*v.y+v.z*v.z).sqrt()
+}
+fn ira_hip(f:IraFullBody,drop:Number,shift:Number) -> SurfaceVector {
+ return {x:f.stance,y:f.hip_height-drop,z:-0.19+shift}
+}
+fn ira_plant(f:IraFullBody,pin:SurfaceVector,drop:Number,shift:Number) -> IraStance {
+ let hip=ira_hip(f,drop,shift)
+ let delta:SurfaceVector={x:pin.x-hip.x,y:pin.y-hip.y,z:pin.z-hip.z}
+ let d=ira_len(delta)
+ let u:SurfaceVector={x:delta.x/d,y:delta.y/d,z:delta.z/d}
+ let v:SurfaceVector={x:-u.x*u.z,y:-u.y*u.z,z:1-u.z*u.z}
+ let along=(f.thigh*f.thigh-f.shin*f.shin+d*d)/(2*d)
+ let out=(f.thigh*f.thigh-along*along).max(0).sqrt()/ira_len(v)
+ return {drop:drop,shift:shift,knee:{x:hip.x+along*u.x+out*v.x,y:hip.y+along*u.y+out*v.y,z:hip.z+along*u.z+out*v.z}}
+}
+fn ira_stance_row(f:IraFullBody,pin:SurfaceVector,drop:Number) -> IraStance[] {
+ return for scale in [-0.9,-0.6,-0.3,0,0.3,0.6,0.9] {
+  let shift=if drop==0 or scale==0 {0} else {drop*scale}
+  ira_plant(f,pin,drop,shift)
+ }
+}
+fn ira_feet(f:IraFullBody) -> IraFootRig {
+ let reach=f.thigh+f.shin
+ let a=2.6
+ let pin:SurfaceVector={x:f.stance+reach*a.sin(),y:f.hip_height-reach*a.cos(),z:-0.19}
+ let rows=for drop in [0,0.12,0.24,0.36,0.48] {ira_stance_row(f,pin,drop)}
+ return {flex:30,pin:pin,floor:pin.y-0.256,rows:rows}
+}
+// The right-hand rig is optional, so existing full figure poses are unchanged.
+record IraDigit { name:Text x:Number length:Number radius:Number fan:Number first:Number second:Number high1:Number high2:Number high3:Number }
+record IraHandRig { palm:Number digits:IraDigit[] }
+fn ira_right_hand() -> IraHandRig {
+ let index:IraDigit={name:"Index",x:0.126,length:0.322,radius:0.040,fan:6,first:0.46,second:0.77,high1:78,high2:100,high3:74}
+ let middle:IraDigit={..index,name:"Middle",x:0.036,length:0.363,radius:0.041,fan:1}
+ let ring:IraDigit={..index,name:"Ring",x:-0.052,length:0.326,radius:0.038,fan:-4}
+ let little:IraDigit={..index,name:"Little",x:-0.132,length:0.259,radius:0.033,fan:-11}
+ let thumb:IraDigit={name:"Thumb",x:0.081,length:0.293,radius:0.056,fan:40,first:0.44,second:0.79,high1:50,high2:62,high3:76}
+ return {palm:0.286,digits:[index,middle,ring,little,thumb]}
+}
+// Authored acting beats and holds. One fixed camera; hips, knees and feet stay neutral.
+record IraBeat { turn:Number nod:Number tilt:Number shoulders:Number lift:Number bend:Number wrist:Number hold_ms:Number }
+record IraGesture { name:Text yaw:Number pitch:Number duration_ms:Number beats:IraBeat[] }
+fn ira_look() -> IraGesture {
+ let rows=[[0,0,0,0,0,0,0,280],[5,3,-4,0,0,0,0,160],[-13,-3,-3,-3,2,6,0,140],[-31,-7,2,-8,8,15,-6,140],[-43,-4,6,-13,13,25,-12,360],[-40,-1,3,-12,10,23,-8,200],[-28,1,0,-8,6,14,-5,160],[-14,2,-2,-4,3,6,-2,160],[-4,0,-1,-1,0,0,0,140],[0,0,0,0,0,0,0,360]]
+ let beats=for r in rows {{turn:r[0],nod:r[1],tilt:r[2],shoulders:r[3],lift:r[4],bend:r[5],wrist:r[6],hold_ms:r[7]}}
+ return {name:"Look over",yaw:16,pitch:-2,duration_ms:2100,beats:beats}
+}
+// Overcoat, lining and trouser overlap are intentionally authored separations.
+record IraClothFit { hem:Number sweep:Number flare:Number depth:Number lap:Number band:Number tuck:Number }
+fn ira_cloth_fit(a:IraUpperBody) -> IraClothFit {
+ return {hem:a.hem-0.12,sweep:0.064,flare:0.78,depth:0.71,lap:0.16,band:0.32,tuck:0.35}
+}
+// Pixel-space minimums by real output size, not by how large the UI scales its preview.
+record IraPanelInk { w:Number h:Number eye:Number brow:Number lip:Number outline:Number braid:Number stripe:Number compact_at:Number hatch:Number links:Number }
+fn ira_panels() -> IraPanelInk[] {
+ let small:IraPanelInk={w:240,h:260,eye:0.90,brow:0.80,lip:0.75,outline:0.84,braid:1.17,stripe:0.62,compact_at:31,hatch:4,links:11}
+ return [small,{..small,w:144,h:156,eye:0.98,brow:0.86,lip:1.12,outline:0.96,braid:1.29,stripe:0.69,hatch:3,links:9}]
+}
+// Line and shape ratios belong to the finish recipe, not the head mesh.
+record IraAnimeInk { lid:Number iris_r:Number iris_h:Number lash:Number brow:Number mouth:Number hair:Number }
+fn ira_anime_ink() -> IraAnimeInk {
+ return {lid:4.4,iris_r:8.0,iris_h:0.119,lash:0.065,brow:3.25,mouth:2.9,hair:3.35}
+}
+// One hard light/shadow divide per material. Positive folds favor the ink plane.
+record IraCelInk { neck:Number cast:Number cloth:Number sash:Number sleeve:Number fold:Number }
+fn ira_cel_ink() -> IraCelInk {
+ return {neck:-0.025,cast:0.32,cloth:0.09,sash:0.73,sleeve:0.17,fold:0.073}
+}
+// Material marks are cut into the lit/shadow fields, not painted in a third color.
+record IraMaterialInk { crown:Number streak:Number braid:Number fabric:Number bend:Number }
+fn ira_material_ink() -> IraMaterialInk {
+ return {crown:0.36,streak:0.047,braid:0.37,fabric:0.045,bend:0.34}
+}
+record RainPortrait { title:Text costume:Text finish:Text views:FpSpec[] original:FpSpec[] ink:IraInk pen:IraPen rig:RainPortraitRig expressions:FpExpression[] pose:IraPose upper_body:IraUpperBody full_body:IraFullBody gesture:IraGesture right_hand:IraHandRig feet:IraFootRig cloth_fit:IraClothFit panels:IraPanelInk[] anime_ink:IraAnimeInk cel_ink:IraCelInk material_ink:IraMaterialInk }
+// Authored lower-head cross sections (height, half-width, face depth, back depth).
+// Leave crown and upper face on Ira's original recipe; round the cheek-to-jaw
+// transition instead of abruptly narrowing it at the mouth.
+fn ira_structure(f:FpFace, original:FpSpec) -> FpSpec {
+ let lower=[[-0.15,0.679,0.656,0.72],[-0.3,0.648,0.672,0.627],[-0.45,0.576,0.686,0.53],[-0.6,0.506,0.675,0.408],[-0.72,0.439,0.656,0.301],[-0.84,0.351,0.618,0.184],[-0.94,0.242,0.543,0.088],[-1,0.065,0.385,0.016]]
+ let rows=for i in 0 until original.rows.length() {if i<9 {original.rows[i]} else {lower[i-9]}}
+ // Carry the zygomatic rise from below the eye toward the side of the face.
+ // Replace the old small bump and deep isolated hollow with paired broad forms.
+ let forms=for b in original.bumps where not ((b[0].abs()==48 and b[1]==-0.13) or (b[0].abs()==40 and b[1]==-0.4) or (b[0]==0 and b[1]==-0.9)) {b}
+ let cheeks=for s in [-1,1] {[s*43,-0.172,32,0.182,0.079,0]}
+ let planes=for s in [-1,1] {[s*52,-0.35,33,0.225,-0.028,0]}
+ let lower_cheek=for s in [-1,1] {[s*30,-0.43,24,0.17,0.026,0]}
+ let sockets=for s in [-1,1] {[s*24,-0.060,16,0.064,-0.015,0]}
+ var bumps=forms
+ for v in cheeks {bumps=bumps.append(v)}
+ for v in planes {bumps=bumps.append(v)}
+ for v in lower_cheek {bumps=bumps.append(v)}
+ for v in sockets {bumps=bumps.append(v)}
+ bumps=bumps.append([0,-0.882,23,0.113,0.038,0])
+ let ratios=fp_ratios(rows,original.dials,original.expression)
+ return {..original,rows:rows,bumps:bumps,ratios:ratios,problems:fp_problems(f,rows,bumps,ratios)}
+}
+// Two acted beats, authored once for every camera. Resolve is the old still.
+fn ira_expressions() -> FpExpression[] {
+ let smile:FpExpression={name:"smile",brow_up:0.24,frown:0,lids:0.67,squint:0.63,open:0,wide:1.12,corners:1,teeth:"none",lines:0,gaze:0}
+ let alarm:FpExpression={name:"alarm",brow_up:1,frown:0.08,lids:1.34,squint:0,open:0.42,wide:0.78,corners:-0.48,teeth:"none",lines:0,gaze:0}
+ return [fp_expression("resolve"),smile,alarm]
+}
+fn rain_portrait(a:RainPortraitAsk) -> RainPortrait {
+ let words="adult woman, lean, high cheekbones, soft brow, full lips, brown skin, braid, indigo, earrings, nose ring"
+ let subject:FpFace={name:"Ira",words:words,expression:"resolve",yaw:-9,pitch:-2,light:"dusk"}
+ let base=fp_spec(subject)
+ let front=ira_structure(subject,base)
+ let quarter={..front,yaw:38}
+ // surface_vector is +y down; the portrait orbit is +y up.
+ let key=surface_vector(-149,36)
+ let ink:IraInk={paper:"#ffffff",ink:"#000000",face_cut:-0.27,cloth_cut:0.19}
+ let pen:IraPen={eye_rise:0.054,iris_r:5.7,iris_h:0.046,line:0.96,cheek_steps:9}
+ let rim=surface_vector(-26,-33)
+ return {title:"Ira / Rain Archive Keeper",costume:"Blue-green wrap and brass rings",finish:"rain-indigo",views:[front,quarter,{..front,yaw:0},{..front,yaw:90}],original:[base,{..base,yaw:38},{..base,yaw:0},{..base,yaw:90}],ink:ink,pen:pen,expressions:ira_expressions(),pose:ira_pose(),upper_body:ira_upper_body(),full_body:ira_full_body(),gesture:ira_look(),right_hand:ira_right_hand(),feet:ira_feet(ira_full_body()),cloth_fit:ira_cloth_fit(ira_upper_body()),panels:ira_panels(),anime_ink:ira_anime_ink(),cel_ink:ira_cel_ink(),material_ink:ira_material_ink(),rig:{key:{x:key.x,y:-key.y,z:key.z},rim:{x:rim.x,y:-rim.y,z:rim.z}}}
+}
+workflow rain_archive_portrait(a:RainPortraitAsk) -> RainPortrait {output=rain_portrait(a)}
+test "only the camera changes; the same face and costume are carried across views" {
+ r=rain_portrait({study:"ira"})
+ a=r.views[0]
+ b=r.views[1]
+ expect a.yaw==-9 and b.yaw==38 and {..a,yaw:b.yaw}==b and a.problems.is_empty() and b.problems.is_empty() and a.rows.length()==17 and a.cloth=="indigo" and a.hair=="braid" and a.jewellery.contains("earrings") and r.finish=="rain-indigo"
+}
+test "the key is a fixed warm-side direction in the portrait's world axes" {
+ r=rain_portrait({study:"ira"}).rig
+ m=r.key.x*r.key.x+r.key.y*r.key.y+r.key.z*r.key.z
+ expect (m-1).abs()<0.0001 and r.key.x<0 and r.key.y>0 and r.key.z>0 and r.rim.x>0 and r.rim.z<0
+}
+
+test "Ira has a wider lower jaw and different cheek geometry without swapping identity" {
+ r=rain_portrait({study:"ira"})
+ a=r.original[0]
+ b=r.views[0]
+ expect b.rows[11][1]>a.rows[11][1]*1.2 and b.rows[14][1]>a.rows[14][1]*1.2 and b.bumps!=a.bumps and b.ratios!=a.ratios and {..b,rows:a.rows,bumps:a.bumps,ratios:a.ratios}==a and b.problems.is_empty() and r.original[1]=={..a,yaw:38}
+}
+test "the revised jaw reduces the abrupt width jump below the cheek" {
+ r=rain_portrait({study:"ira"}).views[0].rows
+ expect r[10][1]-r[11][1]<0.08 and r[11][1]-r[12][1]<0.08 and r[14][1]>r[15][1] and r[15][1]>r[16][1]
+}
+
+test "ink recipe is black and white with separate skin and cloth coverage rules" {
+ r=rain_portrait({study:"ira"}).ink
+ expect r.paper=="#ffffff" and r.ink=="#000000" and r.face_cut<0 and r.cloth_cut>0 and r.cloth_cut<1
+}
+
+test "fine pen keeps the same geometry and chooses a lighter stroke recipe" {
+ r=rain_portrait({study:"ira"})
+ expect r.pen.eye_rise>0.05 and r.pen.eye_rise<0.07 and r.pen.iris_r>5 and r.pen.line<1 and r.pen.cheek_steps==9 and r.views[0].rows==r.views[1].rows
+}
+
+
+test "true front and profile orbit the same subject and preserve the two earlier views" {
+ r=rain_portrait({study:"ira"})
+ f=r.views[0]
+ expect r.views.length()==4 and r.original.length()==4 and r.views[2]=={..f,yaw:0} and r.views[3]=={..f,yaw:90}
+}
+test "three authored expression states stay independent of the camera" {
+ r=rain_portrait({study:"ira"})
+ e=r.expressions
+ expect e.length()==3 and e[0]==r.views[0].expression and e[1].name=="smile" and e[1].corners>0 and e[1].open==0 and e[2].name=="alarm" and e[2].open>0.3 and e[2].open<0.5 and e[2].lids>e[0].lids and e[2].brow_up>e[0].brow_up
+}
+
+
+test "bust rig provides separate pivots and a finite neck blend" {
+ a=rain_portrait({study:"ira"}).pose
+ expect a.head_pivot.y>a.torso_pivot.y and a.neck_lo<a.head_pivot.y and a.neck_hi>a.head_pivot.y and a.head_turn>a.torso_turn and a.nod>0 and a.tilt>0 and a.orbit_pitch>=a.nod
+}
+
+
+test "elbow pivots downstream of each shoulder and the tunic reaches the hips" {
+ b=rain_portrait({study:"ira"}).upper_body
+ expect b.upper>b.fore and b.fore>1 and b.hem<b.shoulder_height-b.upper-b.fore and b.shoulder_fraction>0.65 and b.shoulder_fraction<0.85 and b.elbow_bend>b.arm_lift
+}
+
+
+test "the full body has wrists and paired hip and knee hinges below the tunic" {
+ r=rain_portrait({study:"ira"})
+ f=r.full_body
+ expect f.hand>0.35 and f.thigh>f.shin and f.hip_height>r.upper_body.hem and f.stance>0.40 and f.wrist==32 and f.hip>0 and f.knee>f.hip
+}
+
+fn ira_beat_inside(b:IraBeat,p:IraPose,a:IraUpperBody,f:IraFullBody) -> Bool {
+ return b.turn.abs()<=p.head_turn and b.nod.abs()<=p.nod and b.tilt.abs()<=p.tilt and b.shoulders.abs()<=p.torso_turn and b.lift>=0 and b.lift<=a.arm_lift and b.bend>=0 and b.bend<=a.elbow_bend and b.wrist.abs()<=f.wrist and b.hold_ms>=100
+}
+test "Look over stays within the pose rig and has an exact hold budget" {
+ r=rain_portrait({study:"ira"})
+ g=r.gesture
+ invalid=for b in g.beats where not ira_beat_inside(b,r.pose,r.upper_body,r.full_body) {b}
+ holds=for b in g.beats {b.hold_ms}
+ expect g.beats.length()==10 and invalid.is_empty() and holds.sum()==g.duration_ms and g.duration_ms==2100
+}
+test "the head leads the look and the pose settles back to neutral" {
+ g=ira_look()
+ a=g.beats[0]
+ z=g.beats[9]
+ expect g.beats[1].turn>0 and g.beats[1].shoulders==0 and g.beats[4].turn<-40 and g.beats[4].shoulders!=0 and g.beats[4].bend>=20 and a=={..z,hold_ms:a.hold_ms}
+}
+
+fn ira_digit_valid(d:IraDigit) -> Bool {
+ return d.length>0 and d.radius>0 and d.first>0 and d.second>d.first and d.second<1 and d.high1>0 and d.high2>0 and d.high3>0
+}
+test "right palm has four separate fingers and a thumb with three serial controls each" {
+ h=rain_portrait({study:"ira"}).right_hand
+ d=h.digits
+ bad=for x in d where not ira_digit_valid(x) {x}
+ expect d.length()==5 and bad.is_empty() and d[1].length>d[0].length and d[1].length>d[2].length and d[3].length<d[2].length and d[4].fan>d[0].fan and d[4].radius>d[0].radius and h.palm>0.26
+}
+
+fn ira_stance_error(r:IraStance,f:IraFullBody,pin:SurfaceVector) -> Number {
+ let hip=ira_hip(f,r.drop,r.shift)
+ let k=r.knee
+ let a:SurfaceVector={x:k.x-hip.x,y:k.y-hip.y,z:k.z-hip.z}
+ let b:SurfaceVector={x:pin.x-k.x,y:pin.y-k.y,z:pin.z-k.z}
+ return (ira_len(a)-f.thigh).abs()+(ira_len(b)-f.shin).abs()
+}
+fn ira_stance_bad(rows:IraStance[][],f:IraFullBody,pin:SurfaceVector) -> Number {
+ var count=0
+ for row in rows {
+  let bad=for r in row where ira_stance_error(r,f,pin)>0.000001 {r}
+  count=count+bad.length()
+ }
+ return count
+}
+test "the contact grid reaches one fixed ankle pin for all 35 table slots" {
+ r=rain_portrait({study:"ira"})
+ q=r.feet
+ expect q.rows.length()==5 and q.rows[4].length()==7 and q.rows[4][0].shift<0 and q.rows[4][6].shift>0 and ira_stance_bad(q.rows,r.full_body,q.pin)==0 and q.floor==q.pin.y-0.256 and q.flex==30
+}
+
+test "the cloth fit extends below the original hem and covers its moving underlayer" {
+ r=rain_portrait({study:"ira"})
+ f=r.cloth_fit
+ expect f.hem<r.upper_body.hem and f.lap>f.sweep and f.band>f.lap and f.depth>0.6 and f.flare>0.72 and f.tuck>0.2 and f.tuck<0.6
+}
+
+test "the smaller panel keeps the frame ratio, raises key mark minimums and simplifies detail" {
+ p=rain_portrait({study:"ira"}).panels
+ a=p[0]
+ b=p[1]
+ expect p.length()==2 and a.w==240 and b.w==144 and a.w*13==a.h*12 and b.w*13==b.h*12 and b.eye>a.eye and b.braid>a.braid and b.brow>=a.brow and b.lip>=a.lip and b.outline>a.outline and b.hatch<a.hatch and b.links<a.links
+}
+
+
+test "anime ink widens the iris and keeps the existing fine pen recipe" {
+ r=rain_portrait({study:"ira"})
+ a=r.anime_ink
+ expect a.iris_r>r.pen.iris_r and a.iris_h>r.pen.iris_h and a.lid>a.brow and a.lash>0 and a.mouth>r.pen.line and a.hair>r.pen.line and r.ink.ink=="#000000" and r.ink.paper=="#ffffff"
+}
+
+
+test "anime hard shadow separates neck, tunic and sash thresholds" {
+ r=rain_portrait({study:"ira"})
+ c=r.cel_ink
+ expect c.neck>r.ink.face_cut and c.cloth<r.ink.cloth_cut and c.sash>c.cloth and c.sleeve>c.cloth and c.fold>0 and c.cast>0 and c.cast<1
+}
+
+
+test "anime fabric and hair have distinct bounded ink mark scales" {
+ r=rain_portrait({study:"ira"})
+ m=r.material_ink
+ expect m.crown>0 and m.crown<1 and m.braid>0 and m.braid<1 and m.streak>0 and m.streak<0.10 and m.fabric>0 and m.fabric<0.10 and m.bend>0 and m.bend<1
+}
