@@ -166,8 +166,10 @@ const fs=require('fs');for(const f of process.argv.slice(1))(0,eval)(fs.readFile
 const C=globalThis.KosikaCity,at=[0,-84,0,26,8,90],a=C.build(at,520),b=C.build(at,520),c=C.build([0,-84,0,26,9,90],520);
 let near=1e9,sound=a.tris.length%30===0;for(let i=0;i<a.tris.length;i++)sound=sound&&Number.isFinite(a.tris[i]);
 for(const q of a.towers)near=Math.min(near,Math.hypot(q.x,q.z)-Math.hypot(q.w,q.d)/2);
+// what each corner says it is: a wall, plain stone or a dome; and how near any stonework comes to the open middle
+const parts={wall:0,stone:0,dome:0};let stone=1e9;for(let i=0;i<a.tris.length;i+=10){const k=a.tris[i+7]*8,t=Math.round(k);if(t>5)continue;parts[Math.abs(k-t)<.12?'wall':k>t?'stone':'dome']++;stone=Math.min(stone,Math.hypot(a.tris[i],a.tris[i+2]))}
 const L=globalThis.KosikaLettering;
-console.log(JSON.stringify({same:Buffer.compare(Buffer.from(a.tris.buffer),Buffer.from(b.tris.buffer))===0,other:JSON.stringify(a.towers)!==JSON.stringify(c.towers),
+console.log(JSON.stringify({parts,stone,triangles:a.tris.length/30,same:Buffer.compare(Buffer.from(a.tris.buffer),Buffer.from(b.tris.buffer))===0,other:JSON.stringify(a.towers)!==JSON.stringify(c.towers),
   towers:a.towers.length,near,sound,longer:L.measure('THE WIND')>L.measure('WIND'),unknown:Number.isFinite(L.measure('~'))}));
 """
         here = Path(sp.PLAYER).parent
@@ -177,6 +179,9 @@ console.log(JSON.stringify({same:Buffer.compare(Buffer.from(a.tris.buffer),Buffe
             self.assertTrue(made[name], name)
         self.assertGreater(made["towers"], 400)
         self.assertGreaterEqual(made["near"], 26)
+        self.assertTrue(all(made["parts"].values()), made["parts"])
+        self.assertGreater(made["stone"], 24)  # balconies and piers stay out of the middle too
+        self.assertLess(made["triangles"], 800_000)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_fingers_spread_close_and_point_and_a_hand_on_a_hilt_stays_shut(self) -> None:
