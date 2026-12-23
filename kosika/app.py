@@ -2749,10 +2749,13 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
 
                     self._json(200, recap())
                 elif method == "POST" and url.path == "/api/kosi/ask":
-                    text = self._body().get("text")
+                    body = self._body()
+                    text = body.get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
-                    self._json(200, kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, think=kosi_door.thinker(app)))
+                    # A page that can show Kosi's own words says so.
+                    talk = app.kosi_talk if body.get("talk") is True else None
+                    self._json(200, kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, think=kosi_door.thinker(app), talk=talk))
                 elif method == "POST" and url.path == "/api/kosi/ask/live":
                     # The same ask, told as it happens: one JSON object per
                     # line, {"plan": ...} once Kosi has planned, {"step": ...}
