@@ -61,6 +61,21 @@ def test_a_failing_mind_says_so_and_kosika_answers(mind, monkeypatch, body, why)
     assert not nexus_mind._talk
 
 
+def test_its_words_stay_on_the_laptop_unless_you_said_the_cloud(monkeypatch, tmp_path):
+    from kosika import ai_page, kosi_voice
+
+    monkeypatch.setenv("KOSIKA_KOSI_HOME", str(tmp_path / "kosi"))
+    monkeypatch.delenv("NEXUS_MODEL", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    monkeypatch.setattr(ai_page, "router_up", lambda: True)  # running, and still not used
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["gpt-oss:120b-cloud", "qwen2.5-coder:3b"])
+    assert nexus_mind.model() == {"model": "qwen2.5-coder:3b", "base_url": "http://127.0.0.1:11434/v1"}
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["gpt-oss:120b-cloud"])
+    assert nexus_mind.model() is None
+    kosi_voice.put("cloud")
+    assert nexus_mind.model() == {"model": "groq:" + kosi_voice.CLOUD_MODEL}
+
+
 def test_ready_says_what_is_missing(monkeypatch, tmp_path):
     monkeypatch.setenv("NEXUS_PYTHON", str(tmp_path / "none"))
     assert nexus_mind.ready() == {"ready": False, "why": "Pydantic AI is not set up"}

@@ -225,6 +225,9 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		defer op.Offset(image.Pt(int(areaW)-dp(36)-dp(86), dp(20))).Push(gtx.Ops).Pop()
 		w.smallButton(gtx, &w.nx.btn, "Call Kosi", gold, 1)
 	}()
+	// where the talk goes, beside it
+	cx := int(areaW) - dp(36) - dp(86) - dp(14) - dp(132)
+	w.chatSwitch(gtx, cx, dp(20), max(left, cx-dp(120)), dp(50), dp(380))
 }
 
 // plate is Nexus's panel: dark glass bordered in white light.

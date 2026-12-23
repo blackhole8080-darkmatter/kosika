@@ -36,7 +36,7 @@ type mindState struct {
 
 // askNexus is askLive at Nexus's address. A Studio from before Nexus had a
 // mind is asked the way Kosi asks.
-func (st *studio) askNexus(text string, told func(p *plan, s *step)) (*answer, error) {
+func (st *studio) askNexus(text string, told func(p *plan, s *step), _ func(c *gateCard)) (*answer, error) {
 	data, _ := json.Marshal(map[string]string{"text": text})
 	req, err := http.NewRequest("POST", st.base+"/api/kosi/nexus-ask/live", bytes.NewReader(data))
 	if err != nil {
@@ -50,9 +50,9 @@ func (st *studio) askNexus(text string, told func(p *plan, s *step)) (*answer, e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return st.askLive(text, told)
+		return st.askLive(text, told, nil)
 	}
-	return readLive(resp.Body, resp.StatusCode, told)
+	return readLive(resp.Body, resp.StatusCode, told, nil)
 }
 
 // checkMind is nil when Studio cannot say.

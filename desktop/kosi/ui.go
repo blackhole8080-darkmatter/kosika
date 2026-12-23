@@ -105,6 +105,12 @@ type Notice struct {
 	Actions []*Action
 }
 
+// talkTurn is one thing you said and what Kosi said back.
+type talkTurn struct{ You, Kosi string }
+
+// talkShown is how many earlier turns are kept to show above the newest.
+const talkShown = 4
+
 // Window is Kosi's window. Its methods may be called from any goroutine.
 type Window struct {
 	opts Options
@@ -127,6 +133,7 @@ type Window struct {
 	liveSteps []step
 	stepAt    []float64 // when each step lit, in window seconds
 	errLine   string
+	talk      []talkTurn // what you and Kosi said, newest last
 	panel     *part
 	loading   string // the part being read
 
@@ -154,7 +161,12 @@ type Window struct {
 	queue      []partAction // the actions an ask named, still to ask about, in order
 	queueGo    bool         // the next one may be asked: the last card got a yes
 	acting     bool
-	acted      string // what came of the last action, in words
+	question   *gateCard        // a helper agent at work waits for your Yes to this one step
+	answering  bool             // your answer to it is on its way
+	helpYes    widget.Clickable // the question's own buttons: a panel's card is another card
+	helpNo     widget.Clickable
+	helpList   widget.List // its words scroll, so none of them is hidden
+	acted      string      // what came of the last action, in words
 	list       widget.List
 	health     health // what the status bar shows, as last checked
 	nexusRecap string
@@ -165,6 +177,9 @@ type Window struct {
 	briefBtn   widget.Clickable
 	lookBtn    widget.Clickable // Gold or White-line
 	nx         nexusFace        // Nexus, the other face of this window
+	chatBtn    widget.Clickable // Kosi's chat: this laptop or the cloud
+	chatSaid   string           // what the switch last did, or why it could not
+	chatBusy   bool
 
 	began       time.Time
 	from, to    int
@@ -207,6 +222,7 @@ func New(o Options) *Window {
 	if o.Nexus || savedFace() {
 		w.setNexus(true)
 	}
+	w.helpList.Axis = layout.Vertical
 	return w
 }
 
@@ -317,13 +333,15 @@ func (w *Window) Run() error {
 	if height == 0 {
 		height = 800
 	}
-	width, height = fitScreen(width, height, screenRoom)
+	if !w.opts.Fullscreen {
+		if sw, sh, ok := screenRoom(); ok {
+			width, height = fitWindow(width, height, sw, sh)
+		}
+	}
 	w.win = new(app.Window)
 	w.win.Option(app.Title(w.title()), app.Size(unit.Dp(width), unit.Dp(height)), app.MinSize(unit.Dp(480), unit.Dp(480)))
 	if w.opts.Fullscreen {
 		w.win.Option(app.Fullscreen.Option())
-	} else {
-		w.win.Perform(system.ActionCenter)
 	}
 	count := newFrameCount(os.Getenv("KOSI_FRAMES"))
 	w.mu.Lock()
@@ -334,6 +352,7 @@ func (w *Window) Run() error {
 	w.mu.Unlock()
 	var ops op.Ops
 	blurred := false
+	placed := w.opts.Fullscreen
 	for {
 		switch e := w.win.Event().(type) {
 		case app.DestroyEvent:
@@ -354,18 +373,12 @@ func (w *Window) Run() error {
 			count.frame(time.Now(), away)
 			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(next)})
 			e.Frame(gtx.Ops)
+			if !placed { // Windows may put a new window half behind the taskbar
+				placed = true
+				w.win.Perform(system.ActionCenter)
+			}
 		}
 	}
-}
-
-// fitScreen makes a window of width by height small enough for the screen, its
-// title bar included. room says how much of the screen is free, both in dp.
-func fitScreen(width, height int, room func() (int, int, bool)) (int, int) {
-	const sides, title = 24, 56
-	if wide, tall, ok := room(); ok {
-		width, height = max(480, min(width, wide-sides)), max(480, min(height, tall-title))
-	}
-	return width, height
 }
 
 // frameCount writes how many frames a second the window draws to a file,
@@ -401,6 +414,12 @@ func (c *frameCount) frame(now time.Time, away bool) {
 		f.Close()
 	}
 	c.since, c.front, c.away = now, 0, 0
+}
+
+// fitWindow keeps a window inside a screen (all in dp), with room for the
+// title bar and edges.
+func fitWindow(width, height, screenW, screenH int) (int, int) {
+	return max(480, min(width, screenW-16)), max(480, min(height, screenH-48))
 }
 
 // Frame pacing. Kosi always drifts a little, but redrawing the whole sky at
@@ -585,6 +604,12 @@ func (w *Window) events(gtx layout.Context) {
 		w.nexusEvents(gtx)
 	}
 	w.panelActions(gtx)
+	if w.helpYes.Clicked(gtx) {
+		w.answerHelper(true)
+	}
+	if w.helpNo.Clicked(gtx) {
+		w.answerHelper(false)
+	}
 	if w.closeBtn.Clicked(gtx) {
 		w.panel, w.loading, w.pending, w.acted, w.queue = nil, "", nil, "", nil
 		gtx.Execute(key.FocusCmd{Tag: &w.ed})
@@ -781,14 +806,27 @@ func (w *Window) ask(q string) {
 			w.redrawThinking(st, q)
 			w.mu.Unlock()
 			w.invalidate()
+		}, func(c *gateCard) {
+			w.mu.Lock()
+			w.question, w.answering = c, false
+			w.helpList.Position = layout.Position{}
+			w.mu.Unlock()
+			w.invalidate()
 		})
 		w.mu.Lock()
-		w.asking = false
+		w.asking, w.question, w.answering = false, nil, false
 		if err != nil {
 			w.errLine = err.Error()
 		} else {
 			// the steps start showing once Kosi steps back from thinking
 			w.ans, w.ansAt = a, math.Max(w.last, w.askAt+flyIn)
+			if said, ok := a.Chat["text"].(string); ok && said != "" {
+				w.ansAt = w.last // talk is not kept waiting for the camera
+				w.talk = append(w.talk, talkTurn{q, said})
+				if len(w.talk) > talkShown {
+					w.talk = w.talk[len(w.talk)-talkShown:]
+				}
+			}
 			w.queue, w.queueGo = a.Actions, len(a.Actions) > 0
 			if d := a.drawing(); d != nil { // the whole thinking, as Designs drew it
 				w.artSeq++
@@ -802,6 +840,8 @@ func (w *Window) ask(q string) {
 			case a.Studio != nil && a.Studio.Found && a.Studio.View != "":
 				view, name := a.Studio.View, a.Studio.Name
 				w.afterInside = func() { w.openPartLocked(view, name) }
+			case len(a.Helpers) > 0:
+				w.afterInside = func() { w.panel, w.loading = helpersPart(a.Helpers), "" }
 			case a.Caps != nil:
 				w.afterInside = func() { w.panel, w.loading = capsPart(a.Caps), "" }
 			case a.Design != nil:
@@ -809,6 +849,74 @@ func (w *Window) ask(q string) {
 			case a.Mind != nil && a.Mind.tooLong():
 				w.afterInside = func() { w.panel, w.loading = mindPart(a.Mind), "" }
 			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// answerHelper sends your Yes or No to the helper's question. The card goes
+// when Studio says the question is settled; if the answer did not arrive, it
+// stays, so you can answer again. Called with w.mu held.
+func (w *Window) answerHelper(yes bool) {
+	if w.question == nil || w.studio == nil || w.answering {
+		return
+	}
+	c, st := *w.question, w.studio
+	w.answering = true
+	go func() {
+		told, err := st.answer(c, yes)
+		w.mu.Lock()
+		if c.Action == chatAction && err == nil {
+			w.chatSaid = told
+			if yes {
+				w.health.chat = "cloud"
+			}
+		}
+		if w.question != nil && w.question.ID == c.ID {
+			w.answering = false
+			if err == nil {
+				w.question = nil
+			} else {
+				said := c
+				said.Error = err.Error()
+				w.question = &said
+			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// chatAction lets Kosi's chat use the cloud; Studio's gate asks first.
+const chatAction = "chat.place"
+
+// switchChat turns the cloud on for Kosi's chat, after the gate's card, or
+// puts the chat back on this laptop at once. Called with w.mu held.
+func (w *Window) switchChat() {
+	if w.studio == nil || w.chatBusy || w.question != nil {
+		return
+	}
+	st, toCloud := w.studio, w.health.chat != "cloud"
+	w.chatBusy, w.chatSaid = true, ""
+	go func() {
+		var card *gateCard
+		var told string
+		var err error
+		if toCloud {
+			card, err = st.propose(partAction{Label: "Use the cloud", Action: chatAction, Params: map[string]any{"place": "cloud"}})
+		} else {
+			told, err = st.chatOnLaptop()
+		}
+		w.mu.Lock()
+		w.chatBusy = false
+		switch {
+		case err != nil:
+			w.chatSaid = err.Error()
+		case toCloud && w.question == nil:
+			w.question, w.answering = card, false
+		case !toCloud:
+			w.health.chat, w.chatSaid = "laptop", told
 		}
 		w.mu.Unlock()
 		w.invalidate()
@@ -839,6 +947,8 @@ func (w *Window) redrawThinking(st *studio, q string) {
 // openTool opens what a plan's tool chip stands for.
 func (w *Window) openTool(tool string) {
 	switch {
+	case w.ans != nil && len(w.ans.Helpers) > 0:
+		w.panel, w.loading = helpersPart(w.ans.Helpers), ""
 	case tool == "Capabilities" && w.ans != nil && w.ans.Caps != nil:
 		w.panel, w.loading = capsPart(w.ans.Caps), ""
 	case tool == "Designs" && w.ans != nil && w.ans.Design != nil:
@@ -1017,6 +1127,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	if w.ans != nil && t < w.revealEnd()+stayInside {
 		hold = true
 	}
+	if w.ans != nil && w.ans.Chat != nil {
+		hold, revealed = false, true // what Kosi says shows at once
+	}
 	if !hold && (w.ans != nil || w.errLine != "") {
 		wantFocus = 1
 	}
@@ -1068,6 +1181,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		w.nx.tick(t, dt, w.think)
 		w.drawNexus(gtx, t, areaW, H, wide, dp)
 		w.drawOver(gtx, areaW, H, wide, dp)
+		if w.question != nil {
+			w.drawQuestion(gtx, int(areaW), int(H), dp)
+		}
 		w.windowLight(gtx, size, t, dp)
 		return
 	}
@@ -1123,6 +1239,9 @@ func (w *Window) drawOver(gtx layout.Context, areaW, H float64, wide bool, dp fu
 	if w.trace != nil {
 		w.drawTrace(gtx, size, dp)
 	}
+	if w.question != nil {
+		w.drawQuestion(gtx, int(areaW), size.Y, dp)
+	}
 	if w.notice != nil {
 		w.drawNotice(gtx, int(areaW), dp)
 	}
@@ -1158,6 +1277,9 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 				line = "1 thing needs you"
 			}
 			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, line, "Briefing  \u2192", dp)
+			if w.nexusRecap != "" {
+				w.label(gtx, w.nexusRecap, boxX, gy+dp(71), boxW, typeSmall, muted, text.Middle, 1)
+			}
 		} else if w.nexusRecap != "" {
 			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, w.nexusRecap, "Briefing  \u2192", dp)
 		} else {
@@ -1253,6 +1375,9 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 	if a.Mind != nil {
 		return w.drawMind(gtx, x, y, width, dp)
 	}
+	if a.Chat != nil && a.Chat["text"] != nil {
+		return w.drawTalk(gtx, x, y, width, bottom, dp)
+	}
 	w.label(gtx, "“"+w.asked+"”", x, y, width, 13, fade(white, 0.5), text.Start, 1)
 	y += dp(24)
 	if a.Error != "" || a.Plan == nil {
@@ -1333,6 +1458,50 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 	return y
 }
 
+// drawTalk shows the talk: Kosi's newest words in full, and as many of the
+// turns before it as fit above them.
+func (w *Window) drawTalk(gtx layout.Context, x, y, width, bottom int, dp func(float64) int) int {
+	type line struct {
+		call op.CallOp
+		h    int
+	}
+	room := bottom - y
+	var turns []line
+	for i := len(w.talk) - 1; i >= 0; i-- {
+		rec := op.Record(gtx.Ops)
+		h := 0
+		for j, s := range []string{w.talk[i].You, w.talk[i].Kosi} {
+			l := material.Label(w.th, unit.Sp(16), s)
+			l.Color = white
+			if j == 0 {
+				l.TextSize, l.Color = unit.Sp(13), fade(gold, 0.85)
+			}
+			if i < len(w.talk)-1 {
+				l.Color = fade(l.Color, 0.55)
+			}
+			g := gtx
+			g.Constraints = layout.Constraints{Max: image.Pt(width, max(1, room))}
+			off := op.Offset(image.Pt(0, h)).Push(gtx.Ops)
+			h += l.Layout(g).Size.Y + dp(4)
+			off.Pop()
+		}
+		call := rec.Stop()
+		h += dp(8)
+		if len(turns) > 0 && h > room {
+			break
+		}
+		room -= h
+		turns = append(turns, line{call, h})
+	}
+	for i := len(turns) - 1; i >= 0; i-- {
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		turns[i].call.Add(gtx.Ops)
+		off.Pop()
+		y += turns[i].h
+	}
+	return y
+}
+
 // chip draws a tool: its colour, a filled dot when connected, a hollow one
 // when not. It returns the chip's width.
 func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name string, c color.NRGBA, on bool, dp func(float64) int) int {
@@ -1340,7 +1509,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 	if !on {
 		label += "  not connected"
 	}
-	width := dp(34) + w.textWidth(gtx, label, 12)
+	width := dp(38) + w.textWidth(gtx, label, 12)
 	h := dp(26)
 	r := image.Rect(x, y, x+width, y+h)
 	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
@@ -1361,7 +1530,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 		ring := image.Rect(int(dx)-dp(4), int(dy)-dp(4), int(dx)+dp(4), int(dy)+dp(4))
 		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: clip.Ellipse(ring).Path(gtx.Ops), Width: float32(dp(1.2))}.Op())
 	}
-	w.label(gtx, label, x+dp(24), y+dp(5), width-dp(26), 12, fade(white, 0.92), text.Start, 1)
+	w.label(gtx, label, x+dp(24), y+dp(5), width-dp(24), 12, fade(white, 0.92), text.Start, 1)
 	return width
 }
 
@@ -1650,8 +1819,9 @@ func (w *Window) rowBody(gtx layout.Context, it partRow, i int, a float64) layou
 					}
 					l := material.Label(w.th, unit.Sp(12), it.Detail)
 					l.Color = fade(white, 0.55*a)
-					if l.MaxLines = 3; it.whole {
-						l.MaxLines = 0
+					l.MaxLines = 3
+					if it.whole {
+						l.Color, l.TextSize, l.MaxLines = fade(white, 0.88*a), unit.Sp(13), 0
 					}
 					return l.Layout(gtx)
 				}),
@@ -1755,6 +1925,50 @@ func (w *Window) drawConfirm(gtx layout.Context, x, foot, width int, dp func(flo
 	return top
 }
 
+// drawQuestion is a helper agent's question while it works: over everything,
+// since the helper stands still until you answer. All its words are there;
+// long ones scroll.
+func (w *Window) drawQuestion(gtx layout.Context, areaW, H int, dp func(float64) int) {
+	c := w.question
+	width := min(dp(620), areaW-dp(48))
+	// as tall as its words need (about 7 dp a letter, 18 a line), up to a point
+	lines := 0
+	for _, l := range strings.Split(c.Ask, "\n") {
+		lines += 1 + len(l)*dp(7)/max(1, width-dp(36))
+	}
+	h := min(dp(120)+lines*dp(18), dp(300), H-dp(150))
+	x, top := (areaW-width)/2, H-dp(118)-h
+	r := image.Rect(x, top, x+width, top+h)
+	paint.FillShape(gtx.Ops, color.NRGBA{R: 14, G: 12, B: 10, A: 250}, clip.UniformRRect(r, dp(14)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, fade(amber, 0.8), clip.Stroke{Path: clip.UniformRRect(r, dp(14)).Path(gtx.Ops), Width: float32(dp(1))}.Op())
+	in := width - 2*dp(18)
+	w.label(gtx, w.heading("asks first"), x+dp(18), top+dp(14), in, typeLabel, amber, text.Start, 1)
+	off := op.Offset(image.Pt(x+dp(18), top+dp(36))).Push(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(in, h-dp(36)-dp(74)))
+	material.List(w.th, &w.helpList).Layout(g, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		l := material.Label(w.th, unit.Sp(14), c.Ask)
+		l.Color = white
+		return l.Layout(gtx)
+	})
+	off.Pop()
+	yes, once := "Yes, do this step", "Only this one step, once"
+	if c.Action == chatAction {
+		yes, once = "Yes, use the cloud", "Until you turn it off"
+	}
+	foot, col := fmt.Sprintf(once+"  ·  no answer in %d minutes means no", (c.ExpiresIn+59)/60), fade(white, 0.5)
+	switch {
+	case w.answering:
+		foot = "Telling Studio…"
+	case c.Error != "":
+		foot, col = "That did not arrive: "+c.Error, red
+	}
+	w.label(gtx, foot, x+dp(18), top+h-dp(66), in, 11, col, text.Start, 1)
+	bx := x + dp(18)
+	bx += w.chip(gtx, &w.helpYes, bx, top+h-dp(42), yes, green, true, dp) + dp(8)
+	w.chip(gtx, &w.helpNo, bx, top+h-dp(42), "No", white, true, dp)
+}
+
 func stateColour(s string) color.NRGBA {
 	switch s {
 	case "on", "passed":
@@ -1813,17 +2027,16 @@ func (w *Window) label(gtx layout.Context, s string, x, y, width int, sp float32
 	off.Pop()
 }
 
-// textWidth is how wide one line of s is in the window's own font, in
-// pixels. A guess from the number of letters cuts words off on a screen
-// that scales text.
+// textWidth is how wide one line of text is, as label draws it.
 func (w *Window) textWidth(gtx layout.Context, s string, sp float32) int {
-	m := op.Record(gtx.Ops)
-	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	hidden := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	l := material.Label(w.th, unit.Sp(sp), s)
 	l.MaxLines = 1
-	d := l.Layout(gtx)
-	m.Stop()
-	return d.Size.X + 1
+	d := l.Layout(g)
+	hidden.Stop()
+	return d.Size.X
 }
 
 func (w *Window) spinner(gtx layout.Context, x, y, t float64) {

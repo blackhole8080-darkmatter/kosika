@@ -164,7 +164,7 @@ func TestNexusAsksItsOwnMindAndAnOlderStudioTheOldWay(t *testing.T) {
 			fmt.Fprintln(rw, `{"answer":{"plan":{"tools":["Pydantic AI"]},"mind":{"answer":"Hello.","model":"m"},"steps":[]}}`)
 		}))
 		plans := 0
-		a, err := (&studio{base: srv.URL}).askNexus("hello", func(p *plan, s *step) { plans++ })
+		a, err := (&studio{base: srv.URL}).askNexus("hello", func(p *plan, s *step) { plans++ }, nil)
 		srv.Close()
 		if err != nil || a.Mind == nil || a.Mind.Answer != "Hello." || plans != 1 {
 			t.Fatalf("old=%v: %+v %v, %d plan(s)", old, a, err, plans)

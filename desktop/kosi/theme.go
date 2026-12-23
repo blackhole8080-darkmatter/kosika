@@ -147,7 +147,8 @@ func fonts() []font.FontFace {
 // pool of light at rest (a dithered picture, so it has no rings), and an
 // amber one that rises only while Kosi thinks.
 func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
-	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: image.Pt(int(W), int(H))}.Op())
+	// the whole window, not only W by H: a rounded size left a white strip
+	paint.Fill(gtx.Ops, ink)
 	reach := math.Min(W, H) * (0.75 + 0.1*think)
 	if golden {
 		// gold: one warm pool, always lit
@@ -253,6 +254,7 @@ type health struct {
 	router  bool
 	models  int
 	mind    *mindState // Nexus's own mind; nil when Studio cannot say
+	chat    string     // where Kosi's chat goes: "laptop" or "cloud"; empty when an older Studio does not say
 	at      time.Time
 }
 
@@ -307,13 +309,16 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 	if !golden {
 		name = "Look: White-line"
 	}
+	next := 0 // where the button after these goes
 	func() {
 		defer op.Offset(image.Pt(dp(200), y-dp(2))).Push(gtx.Ops).Pop()
 		d := w.smallButton(gtx, &w.lookBtn, name, gold, 1)
 		defer op.Offset(image.Pt(d.Size.X+dp(8), 0)).Push(gtx.Ops).Pop()
-		w.smallButton(gtx, &w.nx.btn, "Call Nexus", gold, 1)
+		n := w.smallButton(gtx, &w.nx.btn, "Call Nexus", gold, 1)
+		next = dp(200) + d.Size.X + dp(8) + n.Size.X + dp(8)
 	}()
 	h := w.health
+	w.chatSwitch(gtx, next, y-dp(2), dp(214), y+dp(26), areaW-dp(236))
 	names := []struct {
 		name string
 		on   bool
@@ -324,5 +329,26 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 		x -= width
 		w.statusPill(gtx, x, y, names[i].name, names[i].on, h.checked, dp)
 		x -= dp(8)
+	}
+}
+
+// chatSwitch is the button that says where the chat goes and changes it, at
+// (x, y), and what it last did, at (sx, sy).
+func (w *Window) chatSwitch(gtx layout.Context, x, y, sx, sy, width int) {
+	if w.health.chat == "" { // an older Studio does not say
+		return
+	}
+	if w.chatBtn.Clicked(gtx) {
+		w.switchChat()
+	}
+	name, col := "Chat: this laptop", gold
+	if w.health.chat == "cloud" {
+		name, col = "Chat: cloud", amber
+	}
+	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+	w.smallButton(gtx, &w.chatBtn, name, col, 1)
+	off.Pop()
+	if w.chatSaid != "" {
+		w.label(gtx, w.chatSaid, sx, sy, width, typeSmall-1, fade(white, 0.75), text.Start, 2)
 	}
 }

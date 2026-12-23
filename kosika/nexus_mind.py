@@ -17,18 +17,16 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
-from . import ai_page, kosi_door, kosi_memory
+from . import kosi_door, kosi_memory, kosi_voice
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
 #: Local models Nexus knows how to use, best first.
 LOCAL = ("granite4.2:3b", "lfm3:1.7b", "qwen3:1.7b", "qwen2.5-coder:3b")
-OLLAMA = "http://127.0.0.1:11434"
 TURNS = 6
 PATIENCE = 170.0  # seconds; the window itself gives up at three minutes
 WRITES = re.compile(r"\b(kosika|kos|programs?|code|coding|workflows?)\b", re.IGNORECASE)
@@ -55,22 +53,20 @@ def python() -> str | None:
 
 
 def model() -> dict[str, str] | None:
-    """NEXUS_MODEL, Kosika's model router, or a local model that is installed."""
+    """NEXUS_MODEL, or a model from where you let the chat go (kosi_voice.py):
+    this laptop unless you said yes to the cloud. Never the model router, which
+    may pass your words on to a cloud service."""
 
     named = os.environ.get("NEXUS_MODEL", "")
     if named.startswith("ollama:"):
-        return {"model": named[len("ollama:"):], "base_url": OLLAMA + "/v1"}
+        return {"model": named[len("ollama:"):], "base_url": kosi_voice.OLLAMA + "/v1"}
     if named:
         return {"model": named}
-    if ai_page.router_up():
-        return {"model": ai_page.MODEL, "base_url": f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1"}
-    try:
-        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=2) as got:
-            have = {str(m.get("name")) for m in json.load(got).get("models", [])}
-    except (OSError, ValueError):
-        return None
-    found = next((name for name in LOCAL if name in have), None)
-    return {"model": found, "base_url": OLLAMA + "/v1"} if found else None
+    if kosi_voice.place() == "cloud":
+        return {"model": "groq:" + kosi_voice.CLOUD_MODEL}  # its key is in Studio's environment
+    have = kosi_voice._installed()
+    found = next((name for name in LOCAL if name in have), "") or kosi_voice.local_model(have)
+    return {"model": found, "base_url": kosi_voice.OLLAMA + "/v1"} if found else None
 
 
 def ready() -> dict[str, Any]:

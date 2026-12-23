@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPyToJSON(t *testing.T) {
@@ -131,7 +132,7 @@ func TestRealBody(t *testing.T) {
 		dir := t.TempDir()
 		engine = filepath.Join(dir, "kosika-native")
 		if runtime.GOOS == "windows" {
-			engine += ".exe"
+			engine += ".exe" // Windows only starts a file with this ending
 		}
 		build := exec.Command("go", "build", "-o", engine, ".")
 		build.Dir = filepath.Join("..", "..", "native")
@@ -280,14 +281,14 @@ func TestReadLive(t *testing.T) {
 		if s != nil {
 			steps++
 		}
-	})
+	}, nil)
 	if err != nil || a.Tool != "Designs" || plans != 1 || steps != 2 {
 		t.Fatalf("answer %+v err %v plans %d steps %d", a, err, plans, steps)
 	}
-	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil); err == nil || err.Error() != "boom" {
+	if _, err := readLive(strings.NewReader(`{"error": "boom"}`+"\n"), 200, nil, nil); err == nil || err.Error() != "boom" {
 		t.Fatalf("error line: %v", err)
 	}
-	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil); err == nil {
+	if _, err := readLive(strings.NewReader(`{"step": {"label": "a"}}`+"\n"), 200, nil, nil); err == nil {
 		t.Fatal("a stream that stops before the answer passed")
 	}
 }
@@ -420,54 +421,76 @@ func TestQuickPartsOpensAPartByTypingItsName(t *testing.T) {
 	}
 }
 
-// The network map Kosika's netmap draws (testdata/netmap.svg, made from the
-// invented samples in tests/test_ownnetwork.py) is painted in Kosi's panel.
-func TestNetworkMapIsPainted(t *testing.T) {
-	src, err := os.ReadFile("testdata/netmap.svg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &part{View: "network", Told: "map", SVG: string(src)}
-	p.paintSVG()
-	if p.drawing == nil {
-		t.Fatalf("the map was not read: %s", p.Told)
-	}
-	if p.drawing.box[2] != 1240 || p.drawing.box[3] != 720 {
-		t.Fatalf("viewBox %v", p.drawing.box)
-	}
-	texts := 0
-	for _, s := range p.drawing.shapes {
-		if s.kind == "text" && strings.Contains(s.text, "192.168.1.40") {
-			texts++
+func TestAHelpersQuestionReachesTheWindow(t *testing.T) {
+	src := `{"plan": {"tools": ["Doctor"], "on": [true]}}
+{"beat": true}
+{"card": {"id": "c1", "action": "helper.step", "params": {"run": "r", "step": "s"}, "ask": "Doctor wants to run python"}}
+{"card_over": "c1"}
+{"answer": {"tool": "Doctor", "helpers": [{"title": "Doctor", "say": "disk", "state": "refused", "text": "It stopped there."}]}}
+`
+	var heard []string
+	a, err := readLive(strings.NewReader(src), 200, nil, func(c *gateCard) {
+		if c == nil {
+			heard = append(heard, "over")
+		} else {
+			heard = append(heard, c.ID+" "+c.Ask)
 		}
+	})
+	if err != nil || strings.Join(heard, "|") != "c1 Doctor wants to run python|over" {
+		t.Fatalf("heard %v, err %v", heard, err)
 	}
-	if texts == 0 {
-		t.Fatal("this laptop's address is not on the map")
-	}
-	if p.SVG != "" {
-		t.Fatal("the drawing's text is kept after it was read")
-	}
-	bad := &part{Told: "map", SVG: "<svg><rect"}
-	bad.paintSVG()
-	if bad.drawing != nil || !strings.Contains(bad.Told, "could not be read") {
-		t.Fatalf("a broken drawing is not said: %q", bad.Told)
+	p := helpersPart(a.Helpers)
+	if p.Name != "Doctor" || p.Items[0].State != "off" || !p.Items[0].whole || a.said()[0] != "Doctor: It stopped there." {
+		t.Fatalf("part %+v said %v", p, a.said())
 	}
 }
 
-func TestTheNewActionsAreSaidInWords(t *testing.T) {
-	line, err := actTold(partAction{Label: "Run every agent's tests"}, map[string]any{"started": true, "of": 34.0})
-	if err != nil || !strings.Contains(line, "34 agents") {
-		t.Fatalf("%q %v", line, err)
+func TestAnAnswerToAHelperGoesBackAsTheCardShowedIt(t *testing.T) {
+	var got map[string]any
+	fail := true
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		if fail {
+			rw.Write([]byte(`{"error": "busy"}`))
+			return
+		}
+		rw.Write([]byte(`{"ran": false, "state": "denied", "result": {}}`))
+	}))
+	defer srv.Close()
+	w := &Window{studio: &studio{base: srv.URL}, question: &gateCard{ID: "c1", Action: "helper.step", Params: map[string]any{"run": "r", "step": "s"}}}
+	settle := func() {
+		for i := 0; i < 200; i++ {
+			w.mu.Lock()
+			still := w.answering
+			w.mu.Unlock()
+			if !still {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the answer never settled")
 	}
-	line, _ = actTold(partAction{Label: "Run every agent's tests"}, map[string]any{"started": false})
-	if !strings.Contains(line, "already running") {
-		t.Fatalf("%q", line)
+	w.mu.Lock()
+	w.answerHelper(false)
+	w.mu.Unlock()
+	settle()
+	if w.question == nil || w.question.Error != "busy" {
+		t.Fatalf("an answer that did not arrive must leave the question: %+v", w.question)
 	}
-	line, _ = actTold(partAction{Label: "Read my network now"}, map[string]any{"ok": true, "said": "wrote own-network.json"})
-	if line != "Read my network now: wrote own-network.json" {
-		t.Fatalf("%q", line)
+	fail = false
+	w.mu.Lock()
+	w.answerHelper(false)
+	w.mu.Unlock()
+	settle()
+	if w.question != nil || got["yes"] != false || got["id"] != "c1" || got["action"] != "helper.step" {
+		t.Fatalf("question %+v sent %v", w.question, got)
 	}
-	if _, err := actTold(partAction{}, map[string]any{"error": "Windows only"}); err == nil {
-		t.Fatal("a failed read is not an error")
+}
+
+// An engine that cannot start prints nothing, so the message must say why.
+func TestEngineThatCannotStartSaysWhy(t *testing.T) {
+	_, err := runEngine(filepath.Join(t.TempDir(), "missing"), "x.kos", "x", "{}")
+	if err == nil || strings.HasSuffix(strings.TrimSpace(err.Error()), "stopped:") {
+		t.Fatalf("got %v, want a reason", err)
 	}
 }

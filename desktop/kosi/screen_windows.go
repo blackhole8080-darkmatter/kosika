@@ -1,34 +1,34 @@
 package kosi
 
 import (
+	"syscall"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
 
-var (
-	user32         = windows.NewLazySystemDLL("user32.dll")
-	parametersInfo = user32.NewProc("SystemParametersInfoW")
-	dpiForSystem   = user32.NewProc("GetDpiForSystem")
-	foreground     = user32.NewProc("GetForegroundWindow")
-	windowProcess  = user32.NewProc("GetWindowThreadProcessId")
-)
-
-// screenRoom is the free part of the main screen, without the taskbar, in dp.
-func screenRoom() (int, int, bool) {
-	const workArea = 0x0030 // SPI_GETWORKAREA
-	var r windows.Rect
-	if ok, _, _ := parametersInfo.Call(workArea, 0, uintptr(unsafe.Pointer(&r)), 0); ok == 0 || r.Right <= r.Left || r.Bottom <= r.Top {
+// screenRoom is the main screen without its taskbar, in dp; ok is false when
+// Windows does not say.
+func screenRoom() (w, h int, ok bool) {
+	const getWorkArea = 0x0030
+	user32 := syscall.NewLazyDLL("user32.dll")
+	var r struct{ left, top, right, bottom int32 }
+	done, _, _ := user32.NewProc("SystemParametersInfoW").Call(getWorkArea, 0, uintptr(unsafe.Pointer(&r)), 0)
+	if done == 0 {
 		return 0, 0, false
 	}
-	dpi := 96
-	if dpiForSystem.Find() == nil { // Windows 10 and later
-		if d, _, _ := dpiForSystem.Call(); d > 0 {
-			dpi = int(d)
+	dpi := uintptr(96)
+	if p := user32.NewProc("GetDpiForSystem"); p.Find() == nil {
+		if got, _, _ := p.Call(); got > 0 {
+			dpi = got
 		}
 	}
-	return int(r.Right-r.Left) * 96 / dpi, int(r.Bottom-r.Top) * 96 / dpi, true
+	return int(r.right-r.left) * 96 / int(dpi), int(r.bottom-r.top) * 96 / int(dpi), true
 }
+
+var (
+	windowsUser   = syscall.NewLazyDLL("user32.dll")
+	foreground    = windowsUser.NewProc("GetForegroundWindow")
+	windowProcess = windowsUser.NewProc("GetWindowThreadProcessId")
+)
 
 // inFront says whether the window being used is one of this program's. The
 // focus events alone once left Kosi drawing at full speed behind another
@@ -40,5 +40,5 @@ func inFront() bool {
 	}
 	var pid uint32
 	windowProcess.Call(win, uintptr(unsafe.Pointer(&pid)))
-	return pid == windows.GetCurrentProcessId()
+	return int(pid) == syscall.Getpid()
 }

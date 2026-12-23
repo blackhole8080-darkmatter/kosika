@@ -335,6 +335,23 @@ class StudioSessionTests(unittest.TestCase):
         self.assertFalse(opened["open"])
         self.assertFalse(app.overview()["sessions"])
 
+    def test_a_no_never_looks_like_the_run_went_on(self) -> None:
+        # Clearing up after a run can be slow; the no must show meanwhile.
+        class Slow(tempfile.TemporaryDirectory):  # type: ignore[type-arg]
+            def __exit__(self, *exc: object) -> None:
+                time.sleep(0.3)
+                self.cleanup()
+
+        app = self.app(False)
+        with unittest.mock.patch.object(studio.tempfile, "TemporaryDirectory", Slow):
+            job = self.go(app)
+            app.decide(job.id, False)
+            while job.state == "waiting":
+                time.sleep(0.01)
+            self.assertEqual(job.state, "refused")
+            self.assertIn("Refused", job.error)
+            time.sleep(0.4)  # let the slow clearing up end inside the patch
+
 
 class RealWallTests(unittest.TestCase):
     """Run only where the wall exists: Linux, or Windows with WSL, with bubblewrap."""

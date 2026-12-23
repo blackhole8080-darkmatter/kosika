@@ -242,7 +242,11 @@ func runEngine(engine, file, workflow, input string) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("Kosika's engine stopped: %s", lastBit(out.String()))
+		why := lastBit(out.String())
+		if strings.TrimSpace(why) == "" {
+			why = err.Error() // it never started, so it printed nothing
+		}
+		return "", fmt.Errorf("Kosika's engine stopped: %s", why)
 	}
 	for _, line := range strings.Split(out.String(), "\n") {
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "{") {
