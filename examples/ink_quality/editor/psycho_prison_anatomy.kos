@@ -1,0 +1,179 @@
+// Reusable hand-drawn three-quarter turn. Dimensions are local to the bust.
+// Both characters share the compositor and finish, not their anatomy paths.
+import "std/designs_anime_color.kos"
+import "std/designs_painterly.kos"
+import "psycho_prison_strand.kos"
+export [prison_study_bust, prison_study_walk, prison_study_depth, prison_detail_bust, prison_detail_walk]
+record StudyFace {skin:Text hair:Text fringe:Text irisA:Text irisB:Text lids:Text brows:Text bones:Text strokes:Text mouth:Text ear:Text locks:Text hairLit:Text}
+fn study_vincent() -> StudyFace {
+ return {
+ skin:"M-66 3Q-72 -20 -57 -42Q-45 -64 -15 -69Q24 -75 49 -49Q63 -31 64 -6L64 15Q64 26 57 32L55 43Q51 56 41 63L24 75Q13 85 1 88Q-11 89 -23 83L-42 70Q-53 57 -58 43L-65 28Q-77 27 -81 14Q-84 1 -77 -3Q-71 -7 -66 3Z",
+ hair:"M-70 26Q-75 22 -79 14Q-88 -1 -85 -24Q-87 -44 -73 -64L-74 -58Q-66 -78 -49 -84Q-35 -101 -12 -102L-16 -98Q-4 -106 14 -105Q41 -108 58 -96Q76 -86 79 -67L78 -54Q86 -41 74 -23L67 -14L65 3Q58 -8 58 -16L56 -35Q52 -48 42 -48Q30 -49 16 -40L18 -51Q8 -51 -2 -40Q-24 -24 -40 -22Q-55 -14 -59 1L-61 -5Q-66 -3 -66 11L-62 22L-67 19Z",
+ fringe:"M-78 -35Q-69 -71 -37 -83Q-22 -91 -4 -92Q-20 -84 -35 -75Q-55 -62 -65 -43L-80 -13Z M-68 -26Q-55 -58 -29 -66Q-9 -74 9 -87Q-5 -69 -20 -63Q-47 -51 -55 -31Z M-58 -16Q-42 -42 -15 -51Q8 -59 23 -77Q15 -57 -10 -45Q-43 -33 -58 -16Z M21 -89Q43 -109 62 -87Q71 -76 74 -64Q59 -82 50 -86Q40 -92 21 -82Z",
+ irisA:"M-43 24Q-31 14 -18 15Q-8 16 2 24Q-9 29 -24 28Q-35 28 -43 24Z",
+ irisB:"M35 23Q43 15 55 15L60 18Q56 23 48 24Q41 25 35 23Z",
+ lids:"M-45 21Q-32 13 -20 13Q-7 13 2 24Q-8 17 -19 17Q-29 16 -41 24L-46 24Z M33 23Q43 12 54 13L60 16L62 15L60 19L55 17Q45 16 36 24Z",
+ brows:"M-47 12Q-37 4 -27 3Q-11 3 -2 11L-4 12Q-25 7 -47 12Z M36 12Q44 3 55 3Q62 4 64 10L59 8Q50 7 36 12Z",
+ bones:"M-26 -37Q-7 -48 18 -55Q33 -56 52 -41L58 -24Q41 -34 29 -33Q13 -34 -2 -23L-17 -9Q-22 10 -32 9L-49 18Q-51 31 -41 39L-32 57Q-20 77 -1 87Q-18 88 -39 70Q-56 52 -59 35L-67 18Q-67 -7 -53 -25Z M-45 27Q-24 33 -4 27L-17 39Q-37 39 -45 27Z M42 26Q54 28 60 22L59 30Q52 35 41 33Z M26 18Q26 34 24 40Q25 47 37 49L35 55Q26 53 20 48Q19 43 24 33Z M8 69Q22 70 31 64L25 72Q16 75 8 72Z",
+ strokes:"M-41 27q8 3 17 2m12 -2 8 -3m43 -1 7 1m-78 -11q7 -4 16 -3m53 -2 7 -2m-28 13q-3 16 -2 21q3 6 10 7m-4 6q8 3 12 -1q1 -4 -3 -5m-72 2q6 13 14 20m52 1q-8 8 -13 9",
+ mouth:"M3 63Q12 61 18 61Q24 63 31 60Q26 63 21 65Q17 63 13 64Z M8 68Q17 69 26 66",
+ ear:"M-67 7Q-76 -1 -77 7Q-78 16 -71 21L-66 20M-75 10q4 -3 7 4m-5 0 4 5",
+ locks:"M-81 -22Q-75 -53 -53 -70Q-39 -82 -21 -86M-74 -26Q-62 -57 -35 -71M-66 -21Q-52 -44 -33 -53Q-10 -61 7 -78M-54 -23Q-40 -42 -22 -46Q4 -55 17 -66M-42 -21Q-27 -28 -16 -36M2 -62q16 -9 27 -21M18 -81q13 -14 27 -15m-12 5q16 -7 24 1m-10 2q17 2 22 14m-11 2q14 8 17 21M-72 -15q-4 14 0 27",
+ hairLit:"M-82 -22Q-76 -57 -47 -78Q-31 -90 -13 -92M-72 -26Q-59 -53 -42 -59M-56 -23Q-42 -44 -16 -53M21 -91Q41 -106 57 -93Q66 -87 71 -74M68 -57q5 10 5 20"
+ }
+}
+fn study_adam() -> StudyFace {
+ return {
+ skin:"M-66 0Q-70 -30 -51 -55Q-31 -76 5 -76Q34 -75 48 -56Q64 -39 65 -13L68 4Q67 18 66 22Q68 31 58 37L53 54Q48 69 34 78L15 90Q6 94 -6 91Q-23 87 -35 77Q-52 63 -58 46L-65 31Q-77 27 -82 17Q-88 1 -80 -5Q-75 -9 -66 0Z",
+ hair:"M-70 21Q-83 13 -88 -8Q-97 -30 -88 -51L-91 -48Q-90 -66 -72 -80L-82 -78Q-62 -97 -41 -99Q-23 -111 0 -106Q24 -119 45 -107L42 -111Q60 -106 69 -93Q86 -82 92 -59L85 -63Q96 -43 92 -24L86 -30Q90 -17 79 -5L75 -13L70 4L65 -18Q59 -38 42 -49Q31 -59 23 -58Q5 -41 -15 -34L-13 -41Q-34 -32 -45 -19L-51 -9L-52 -19Q-64 -9 -63 10L-62 25L-67 16Z",
+ fringe:"M-87 -33Q-80 -66 -55 -78Q-29 -90 -10 -87Q-43 -80 -62 -59Q-78 -48 -85 -21Z M-74 -22Q-66 -59 -33 -74Q-8 -83 12 -99Q7 -82 -16 -70Q-48 -54 -60 -38L-72 -18Z M-58 -20Q-47 -43 -19 -56Q12 -70 31 -88Q24 -71 8 -62Q-20 -49 -37 -36Z M21 -101Q45 -115 65 -97Q73 -91 75 -77Q62 -96 47 -97Q30 -96 21 -90Z M33 -72Q45 -77 62 -62Q81 -47 81 -26Q65 -50 50 -59L38 -60Z",
+ irisA:"M-39 25Q-27 15 -13 17Q-1 18 10 26Q-4 31 -20 30Q-32 29 -39 25Z",
+ irisB:"M35 23Q45 14 56 14L63 18Q56 23 47 25Q41 26 35 23Z",
+ lids:"M-43 22L-38 23Q-28 15 -15 15Q-1 15 10 26L6 25Q-4 18 -15 19Q-28 18 -37 26Z M33 24L36 20Q46 12 55 12L62 15L65 14L63 18L58 17Q46 16 37 24Z",
+ brows:"M-42 14Q-30 5 -20 5Q-7 5 5 13L2 14Q-21 9 -42 14Z M34 11Q42 3 53 2Q60 2 64 8Q52 5 35 12Z",
+ bones:"M-53 -20Q-33 -45 4 -58Q31 -66 48 -54L56 -34Q43 -42 33 -41Q16 -37 2 -26Q-18 -13 -29 5Q-34 16 -48 22Q-41 46 -24 60L-17 73L5 92Q-18 89 -36 77Q-52 67 -58 46L-64 31Q-71 7 -53 -20Z M-36 29Q-13 37 4 29L-7 39Q-21 43 -35 35Z M47 27Q58 25 65 21L66 27Q60 31 47 33Z M27 21Q30 36 26 42Q28 47 43 48L44 53Q34 59 25 54L20 49Q24 43 27 21Z M7 74l20 -5q-6 9 -15 9z",
+ strokes:"M-37 27q9 4 18 4m12 -1 11 -3m36 -3q8 1 16 -3m-93 -1q8 -6 18 -6m15 0 8 4m31 0q11 -7 18 -7m-27 10q3 11 0 21q0 6 11 9m3 0q7 -1 7 -4l-6 -6m-91 0q6 15 13 20m56 26 9 -8",
+ mouth:"M5 65Q14 64 20 64Q26 65 35 64Q29 67 23 67L18 66L5 66Z M13 71q8 1 15 -1",
+ ear:"M-66 8Q-74 -1 -78 3Q-83 12 -74 21L-68 23M-78 9q7 -4 10 6m-6 -1 4 6",
+ locks:"M-88 -29Q-76 -56 -59 -67Q-43 -80 -25 -85M-82 -24Q-70 -51 -54 -58M-74 -20Q-65 -44 -49 -55Q-32 -65 -12 -71M-64 -20Q-47 -47 -15 -61Q12 -75 26 -93M-51 -23Q-38 -39 -16 -46Q13 -57 27 -73M-37 -25q17 -16 32 -21m-5 -40q12 -5 24 -16m13 1q24 -8 41 9m-23 -3q17 4 28 14m-36 7q19 1 30 12m-14 -2q19 10 25 24m-4 4 4 17",
+ hairLit:"M-82 -42Q-76 -65 -58 -79Q-43 -89 -30 -91M-70 -40q12 -22 33 -29m-17 25q21 -21 47 -30M23 -100Q42 -110 60 -100Q70 -95 76 -85M71 -57Q80 -45 83 -29"
+ }
+}
+fn study_line(d:Text,ink:Text,w:Text,alpha:Text) -> Text {return f"<path d='{d}' fill='none' stroke='{ink}' stroke-width='{w}' stroke-linecap='round' stroke-linejoin='round' opacity='{alpha}'/>"}
+fn study_fill(d:Text,c:Text) -> Text {return f"<path d='{d}' fill='{c}'/>"}
+fn study_eye(id:Text,d:Text,x:Number,y:Number,r:Number,lid:Text,warm:Bool) -> Text {
+ let eye=if warm {"#9c8f77"} else {"#82949a"}
+ let s=paint_ramp(id+"-white",x,y-8,x,y+8,"#b8aa9e","#c9bca9","#817580")
+ let g=paint_ramp(id+"-iris",x,y-6,x+1,y+7,eye,"#4f5458","#252e38")
+ return f"<defs>{s}{g}<clipPath id='{id}'><path d='{d}'/></clipPath></defs><path d='{d}' fill='url(#{id}-white)'/><g clip-path='url(#{id})'><ellipse cx='{x}' cy='{y}' rx='{r}' ry='{r*1.17}' fill='{lid}'/><ellipse cx='{x}' cy='{y+1.2}' rx='{r*0.82}' ry='{r*0.94}' fill='url(#{id}-iris)'/><ellipse cx='{x+0.62}' cy='{y-0.1}' rx='{r*0.43}' ry='{r*0.72}' fill='#191c25'/><ellipse cx='{x+1.52}' cy='{y-2.7}' rx='{r*0.21}' ry='{r*0.145}' fill='#fff0d7' opacity='.85'/><ellipse cx='{x-1.2}' cy='{y+3.7}' rx='{r*0.17}' ry='{r*0.10}' fill='{eye}' opacity='.72'/></g>"
+}
+fn study_head(id:Text,v:Bool,warm:Bool,react:Bool,detail:Bool) -> Text {
+ let k=if v {study_vincent()} else {study_adam()}
+ let ink=if v {"#241e24"} else {"#19222d"}
+ let contact=if warm {"#51352f"} else {"#48434e"}
+ let light=if warm {"#ffcf96"} else {"#d1e1d8"}
+ let lit=if warm {"#f4c6a0"} else {"#e4d3ba"}
+ let mid=if v {if warm {"#ba876b"} else {"#9f817c"}} else {"#b69a87"}
+ let low=if warm {"#654253"} else {"#595963"}
+ let x=if v and not warm {-43} else {52}
+ let fade=0-x*1.35
+ let a=paint_ramp(id+"-skin",x,-25,fade,81,low,mid,lit)
+ let b=paint_ramp(id+"-plane",x,-29,fade,70,"#513848",low,mid)
+ let c=paint_ramp(id+"-hair",x*1.27,-99,fade,16,"#141a28",if warm {"#322e38"} else {"#252f43"},if warm {"#564a52"} else {"#465c73"})
+ let d=paint_ramp(id+"-lock",x*1.25,-96,fade,-12,"#202535",if warm {"#49414c"} else {"#394d64"},if warm {"#9c8377"} else {"#71899f"})
+ let skin=if detail {prison_profile_skin(v)} else {k.skin}
+ let vincScalp=k.hair.replace("M-70 26Q-75 22 -79 14Q-88 -1 -85 -24","M-68 18Q-72 7 -75 0Q-79 -4 -82 1Q-87 -9 -85 -24").replace("Q52 -48 42 -48Q30 -49 16 -40L18 -51Q8 -51 -2 -40Q-24 -24 -40 -22","Q52 -45 42 -45Q30 -45 16 -36L18 -47Q8 -47 -2 -37Q-24 -22 -40 -20")
+ let adamScalp=k.hair.replace("Q59 -38 42 -49Q31 -59 23 -58Q5 -41 -15 -34L-13 -41Q-34 -32 -45 -19","Q59 -36 42 -45Q31 -55 23 -54Q5 -38 -15 -31L-13 -38Q-34 -30 -45 -18")
+ let scalp=if detail {if v {vincScalp} else {adamScalp}} else {k.hair}
+ let defs=f"<defs>{a}{b}{c}{d}<clipPath id='{id}-face'><path d='{skin}'/></clipPath><clipPath id='{id}-scalp'><path d='{scalp}'/></clipPath><filter id='{id}-plane-feather' x='-7%' y='-9%' width='114%' height='118%' color-interpolation-filters='sRGB'><feGaussianBlur stdDeviation='2.50'/></filter></defs>"
+ let body=f"<path d='{skin}' fill='url(#{id}-skin)' stroke='{ink}' stroke-width='1.26'/>"
+ let bone=f"<g filter='url(#{id}-plane-feather)' opacity='.57'><path d='{k.bones}' fill='url(#{id}-plane)'/></g>"
+ let socket1=paint_glaze(id+"-socket-a",{x:-21,y:24,rx:29,ry:14,color:contact,strength:if detail {0.12} else {0.19}})
+ let socket2=paint_glaze(id+"-socket-b",{x:50,y:22,rx:22,ry:10,color:contact,strength:if detail {0.10} else {0.15}})
+ let front=paint_glaze(id+"-bone-key",{x:x*0.9,y:-1,rx:46,ry:67,color:lit,strength:0.32})
+ let cheek=paint_glaze(id+"-cheek",{x:if v {39} else {45},y:44,rx:26,ry:15,color:if warm {"#e9a274"} else {"#e5af95"},strength:0.43})
+ let bounce=paint_glaze(id+"-jaw-bounce",{x:0-x*1.14,y:67,rx:43,ry:25,color:if warm {"#9b9fc2"} else {"#a1b5c4"},strength:0.48})
+ let chin=paint_glaze(id+"-chin",{x:16,y:73,rx:24,ry:9,color:lit,strength:0.27})
+ let nose=paint_glaze(id+"-nose-bridge",{x:35,y:39,rx:9,ry:17,color:lit,strength:0.43})
+ let pat=paint_scumble({x:10,y:27,w:50,h:35},if v {47} else {52},12,0.39,-0.54,contact,lit,0.24)
+ let shadow=if detail {""} else {study_line("M-56 36Q-49 64 -29 76Q-16 86 -5 88M56 35q-3 15 -12 23",contact,".7",".55")}
+ let rest=if react {"M11 71q9 2 17 -1"} else {k.mouth}
+ let features=study_line(k.strokes,contact,".64",".75")+study_line(k.ear,contact,".91",".82")+study_line(rest,contact,".64",".81")
+ let mouth=if react {study_fill("M6 65Q15 64 20 65L25 66Q30 65 35 65Q30 67 26 67L20 67L15 66Z",ink)} else {study_fill(k.mouth,ink)}
+ let xeye=if v {-19} else {if react {-10} else {-13}}
+ let yeye=if v {22} else {23}
+ let legacyEyes=if detail {""} else {study_eye(id+"-near",k.irisA,xeye,yeye,7.15,ink,warm)+study_eye(id+"-far",k.irisB,52,20,5.15,ink,warm)}
+ let eyes=if detail {prison_face_detail(id,v,react,warm)+prison_eye_detail(id+"-near",v,false,react,warm)+prison_eye_detail(id+"-far",v,true,react,warm)} else {legacyEyes+features+mouth+study_fill(k.lids,ink)+f"<path d='{k.brows}' fill='{ink}' opacity='.94'/>"}
+ let layer=if detail {".37"} else {".78"}
+ let hair=f"<path d='{scalp}' fill='url(#{id}-hair)' stroke='{ink}' stroke-width='1.22'/><path d='{k.fringe}' fill='url(#{id}-lock)' opacity='{layer}'/>"
+ let strands=study_line(k.locks,if warm {"#756371"} else {"#728296"},".58",".64")+study_line(k.hairLit,light,".47",".35")
+ let hairAir=paint_glaze(id+"-hair-light",{x:x*1.45,y:-83,rx:53,ry:34,color:light,strength:0.23})
+ let rimShape=if v {if warm {"M20 -103Q44 -108 65 -91Q76 -81 78 -66M64 9q1 15 -6 22l-3 12"} else {"M-83 -26Q-84 -52 -69 -71Q-57 -86 -36 -94M-80 7q-2 11 7 16"}} else {"M35 -109Q55 -108 70 -93Q85 -80 90 -63M78 -53q11 14 11 26M66 11q2 17 -1 22q-4 4 -9 7"}
+ let rimDetail=if v {if warm {"M20 -103Q44 -108 65 -91Q76 -81 78 -66M64 12q0 10 -4 15l-4 12"} else {rimShape}} else {"M35 -109Q55 -108 70 -93Q85 -80 90 -63M78 -53q11 14 11 26M67 12l0 9l-4 10l-4 4"}
+ let highlights=paint_rim(if detail {rimDetail} else {rimShape},light,0.78,0.7)
+ let pore=if detail {prison_hair_detail(id,v,warm)} else {paint_scumble({x:-48,y:-92,w:89,h:69},79,12,0.64,-0.44,ink,light,0.2)}
+ return f"<g class='prison-study-head'>{defs}{body}<g clip-path='url(#{id}-face)'>{bone}{front}{socket1}{socket2}{cheek}{bounce}{chin}{nose}{pat}</g>{shadow}{eyes}{hair}<g clip-path='url(#{id}-scalp)'>{hairAir}{pore}{strands}</g>{highlights}</g>"
+}
+fn study_uniform(id:Text,v:Bool,warm:Bool,detail:Bool) -> Text {
+ let rim=if warm {"#e9bc93"} else {"#a8bbc9"}
+ let top=if v {if warm {"#765957"} else {"#605465"}} else {"#66778a"}
+ let mid=if v {"#41313b"} else {"#344351"}
+ let base=if v {"#261f2a"} else {"#202733"}
+ let sx=if v and not warm {-99} else {102}
+ let shade=0-sx
+ let a=paint_ramp(id+"-jacket",sx,112,shade,237,base,mid,top)
+ let b=paint_ramp(id+"-fold",sx,103,shade,212,"#131b25",base,mid)
+ let c=paint_ramp(id+"-neck",sx*0.36,84,shade*0.28,123,"#5d444c","#947565",if warm {"#d0a688"} else {"#c4ad98"})
+ let d=paint_ramp(id+"-shirt",sx*0.65,106,shade*0.37,194,"#594e54","#96877b","#d6c3ac")
+ let e=paint_ramp(id+"-tie",24,130,-13,222,"#32212f","#67404d","#936578")
+ let coat="M-171 245Q-159 194 -144 165Q-125 127 -91 114L-47 96L-26 91L-16 108L3 121L27 101L37 94L62 104Q94 108 118 126Q149 150 181 245Z"
+ let defs=f"<defs>{a}{b}{c}{d}{e}<clipPath id='{id}-jacket-clip'><path d='{coat}'/></clipPath></defs>"
+ let n=if detail {prison_profile_neck(id,v,warm)} else {f"<path d='M-32 62Q-28 88 -46 103Q-26 121 3 127Q31 118 43 103Q29 86 34 68Z' fill='url(#{id}-neck)' stroke='{base}' stroke-width='1.15'/><path d='M-34 74Q-15 94 -2 95Q17 97 34 81L37 91Q24 110 3 110Q-17 108 -40 98Z' fill='{base}' opacity='.38'/>"}
+ let folds=f"<path d='M-143 156Q-103 125 -70 120L-83 130Q-101 141 -114 157L-138 196L-131 164Z M-150 192Q-119 163 -108 153L-122 185L-137 217L-138 245H-160Z M99 116Q141 138 165 207L142 181Q124 151 102 140L80 129Z M114 177Q130 188 142 223L147 247L124 247Q126 215 114 177Z M-64 161Q-48 176 -31 184L-13 222Q-41 197 -68 184Z' fill='url(#{id}-fold)' opacity='.78'/>"
+ let shirt=if v {f"<path d='M-44 102L1 123L45 100L32 166L-27 162Z' fill='url(#{id}-fold)'/>"} else {f"<path d='M-49 100L1 122L44 100L31 181L13 242H-15L-31 178Z' fill='url(#{id}-shirt)'/><path d='M-8 131L1 123L14 134L9 149L19 213L5 238L-9 218L-2 147Z' fill='url(#{id}-tie)' stroke='{base}' stroke-width='.67'/>"}
+ let collar=f"url(#{id}-shirt)"
+ let fill=if v {f"url(#{id}-jacket)"} else {collar}
+ let lips=f"<path d='M-43 94L-26 107L1 124L-15 147L-54 116Z M38 94L55 105L62 116L21 147L2 124L25 108Z' fill='{fill}' stroke='{base}' stroke-width='1.56'/><path d='M-56 110l-24 30 24 16 -10 14 43 68m86 -126 21 26 -28 17 10 13 -36 65' fill='none' stroke='{rim}' stroke-width='.63' opacity='.35'/>"
+ let edge=if sx<0 {"M-152 184Q-134 146 -112 132Q-94 121 -76 115"} else {"M70 107Q114 115 142 158L151 174"}
+ let line=paint_rim(edge,rim,0.9,0.58)
+ let pat=paint_scumble({x:sx-48,y:119,w:92,h:113},61,22,0.72,-0.39,base,rim,0.34)
+ let light=paint_glaze(id+"-jacket-wrap",{x:sx,y:130,rx:107,ry:43,color:rim,strength:0.27})
+ let weave=if detail {prison_jacket_detail(id,v,warm)} else {""}
+ let stitching=study_line("M-124 154q14 -14 34 -23m-18 19 -7 9m-29 18 -9 18m-3 9 -3 7m-3 8 -4 14m264 -85 17 14m4 5 7 8m-7 -2 18 29m-62 -59 6 2m-123 16 4 5m73 -3 -4 8",rim,".65",".42")
+ return f"{defs}{n}<path d='{coat}' fill='url(#{id}-jacket)' stroke='{base}' stroke-width='1.65'/><g clip-path='url(#{id}-jacket-clip)'>{folds}{light}{pat}{weave}</g>{shirt}{lips}{line}{stitching}"
+}
+fn study_bust(id:Text,x:Number,y:Number,scale:Number,react:Bool,warm:Bool,detail:Bool) -> Text {
+ let vin=id=="vincent"
+ if not vin and id!="adam" {return ""}
+ let s=if vin {0-scale} else {scale}
+ let name=if vin {"Vincent Keller"} else {"Adam Voss"}
+ let stem="study-"+id
+ let coat=study_uniform(stem,vin,warm,detail)
+ let head=study_head(stem,vin,warm,react,detail)
+ let fit=if vin {"scale(.98 .99)"} else {"translate(3 3) scale(.925 .955)"}
+ return f"<g class='prison-figure-study' aria-label='{name}' transform='translate({x} {y}) scale({s} {scale})'>{coat}<g transform='{fit}'>{head}</g></g>"
+}
+fn prison_study_walk(x:Number,y:Number,s:Number) -> Text {
+ let a=paint_ramp("walk-study-coat",18,19,-30,103,"#293442","#475664","#82949f")
+ let b=paint_ramp("walk-study-hair",17,-22,-17,17,"#212731","#324151","#778c96")
+ let r=paint_rim("M-13 -13Q-7 -25 2 -25Q14 -27 20 -18M12 18Q30 25 34 44L34 51m-7 16 -3 17", "#bddbe5",0.7,0.74)
+ return f"<g class='prison-figure-study' aria-label='Adam Voss walking away' transform='translate({x} {y}) scale({s})'><defs>{a}{b}</defs><ellipse cx='7' cy='145' rx='32' ry='5' fill='#18212d' opacity='.48'/><path d='M3 66L23 69Q25 82 20 99L14 118L20 137L22 142Q15 148 7 142L5 132L3 121L3 108L-2 86Z' fill='#2a3340' stroke='#1d2632' stroke-width='1.15'/><path d='M-21 68L7 74L1 96Q-4 109 -11 125L-20 137L-26 146Q-33 150 -38 147L-29 137Q-23 124 -20 110L-22 99Z' fill='#455160' stroke='#27313c' stroke-width='1.28'/><path d='M-31 139l7 -5 3 6 -9 9 -8 -1m43 -13 9 1 7 6 -7 3 -7 -3z' fill='#232b36'/><path d='M-10 4q11 7 23 1l-2 14 -9 5 -12 -7z' fill='#92776c'/><path d='M-12 13L2 23L14 17Q26 19 32 29Q37 40 35 54L32 65L29 67L25 66L23 87L6 90L0 86L-9 89L-30 85L-29 69L-36 66Q-42 56 -41 49L-39 37Q-33 24 -24 20Z' fill='url(#walk-study-coat)' stroke='#24303f' stroke-width='1.37'/><path d='M-35 31q9 -9 20 -10l-7 15 -4 29 -4 20 -7 -18 2 -12 -3 -9z M16 25q14 8 15 24l-3 17 -4 1 1 -20z' fill='#2b3748' opacity='.67'/><path d='M-12 24Q-16 53 -9 69L-12 85M7 24l-5 13 2 25 -4 20m16 -52 5 13 2 19m-57 -9 4 10m16 -13 -2 8m22 10 -1 12' fill='none' stroke='#9ba9af' stroke-width='.62' opacity='.60'/><path d='M-20 -9Q-16 -23 -5 -25Q10 -29 19 -20Q26 -13 21 -1Q17 8 9 10L4 12L-8 8L-12 3L-19 5Z' fill='url(#walk-study-hair)' stroke='#26313f' stroke-width='1.25'/><path d='M-16 -14q7 -9 18 -9m-14 13q9 -11 20 -10m-13 16q7 -8 18 -10m-3 11q4 -4 7 -8' fill='none' stroke='#9cb0b8' stroke-width='.58' opacity='.43'/>{r}</g>"
+}
+fn prison_study_depth(s:Text) -> Text {
+ let warm=s=="welcome"
+ let reverse=s=="reverse"
+ let two=s=="recognition"
+ let gate=s=="threshold"
+ let ax=if gate {507} else {if two {88} else {if reverse {807} else {248}}}
+ let ay=if gate {226} else {if two {121} else {if reverse {99} else {158}}}
+ let tone=if warm {"#d4ac86"} else {"#9fb9cd"}
+ let floor=if warm {"#d5a786"} else {"#bdd4d1"}
+ let dark=if warm {"#241b29"} else {"#182b3c"}
+ let beams=if gate {"M408 139Q506 99 596 150L653 418Q532 469 381 429Z"} else {if two {"M54 91L131 72Q252 199 520 368L638 479L536 529Q239 302 54 126Z"} else {if reverse {"M772 54L848 89L666 431L417 470L534 342Z"} else {"M219 157L256 127L347 218L398 389L285 350L211 211Z"}}}
+ let g=paint_ramp("study-pencil-light",ax,ay,if reverse {442} else {595},450,"#424755",tone,floor)
+ let grain=paint_scumble({x:3,y:3,w:218,h:146},73,18,1.02,-0.12,dark,tone,0.24)
+ let down=paint_glaze("study-near-depth",{x:if reverse {88} else {852},y:462,rx:320,ry:270,color:dark,strength:0.48})
+ let wallMarks="M6 31q80 1 146 -1m13 2 48 1m-207 60q94 2 148 0m8 1 17 1m-142 56 138 -2m20 3 21 0M6 205q71 3 134 -1m13 1 61 0m548 -171 130 -1m-9 57 74 0m-104 71 108 -1m-103 56 103 -2M19 466l101 -15m22 -4 56 -13m539 32 81 11m31 4 60 5"
+ let seams=study_line(wallMarks,tone,".7",".17")
+ let air=paint_glaze("study-scattered-light",{x:ax,y:ay,rx:if gate {165} else {143},ry:185,color:floor,strength:0.19})
+ return f"<defs>{g}<pattern id='study-brush' width='224' height='152' patternUnits='userSpaceOnUse' patternTransform='rotate(-13)'>{grain}</pattern></defs><g class='prison-study-depth'>{down}<path d='{beams}' fill='url(#study-pencil-light)' opacity='.08'/>{air}{seams}<rect width='960' height='540' fill='url(#study-brush)' opacity='.59'/></g>"
+}
+test "each model has different silhouettes and keeps its three-quarter construction reusable" {
+ a=prison_study_bust("adam",1,2,1.2,true,false)
+ v=prison_study_bust("vincent",1,2,1.2,false,true)
+ expect study_adam().skin!=study_vincent().skin and study_adam().irisA!=study_vincent().irisA and a.contains("study-adam-near-iris") and v.contains("study-vincent-near-iris") and prison_study_bust("unknown",1,2,1,false,false)==""
+}
+
+fn prison_study_bust(id:Text,x:Number,y:Number,s:Number,react:Bool,warm:Bool) -> Text {return study_bust(id,x,y,s,react,warm,false)}
+fn prison_detail_bust(id:Text,x:Number,y:Number,s:Number,react:Bool,warm:Bool) -> Text {return study_bust(id,x,y,s,react,warm,true)}
+fn prison_detail_walk(x:Number,y:Number,s:Number) -> Text {
+ let k=prison_study_walk(x,y,s)
+ let marks=prison_walk_detail()
+ return k.replace("</g>",marks+"</g>")
+}
+
+test "detail anatomy redraw preserves distinct skulls and neck cast" {
+ a=prison_detail_bust("adam",1,2,1.2,true,false)
+ v=prison_detail_bust("vincent",1,2,1.2,false,true)
+ expect prison_profile_skin(false)!=prison_profile_skin(true) and a.contains(prison_profile_skin(false)) and v.contains(prison_profile_skin(true)) and a.contains("study-adam-neck-silhouette") and v.contains("study-vincent-neck-silhouette") and not prison_study_bust("vincent",1,2,1.2,false,true).contains("jaw-cast")
+}

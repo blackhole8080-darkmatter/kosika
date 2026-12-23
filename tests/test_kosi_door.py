@@ -264,6 +264,30 @@ class KosiServerTests(ServerTests):
         self.assertEqual(self.ask("/api/kosi/ask/live", token="wrong", body={"text": "hi"})[0], 403)
         self.assertEqual(self.ask("/api/kosi/ask/live", body={"text": " "})[0], 400)
 
+    def test_nexus_link_runs_a_real_verified_task_without_workbench(self) -> None:
+        status, got = self.ask("/api/kosi/ask", body={"text": "nexus demo"})
+        self.assertEqual((status, got["tool"]), (200, "Nexus"))
+        receipt = got["nexus"]
+        self.assertEqual((receipt["origin"], receipt["state"]), ("Kosi", "verified"))
+        self.assertEqual((receipt["track"]["angles"][0], receipt["track"]["angles"][-1], receipt["track"]["intervals"]), (17, 82, 24))
+        self.assertFalse(got.get("actions"))
+
+    def test_nexus_link_streams_a_refusal_and_does_not_round(self) -> None:
+        status, raw = self.ask("/api/kosi/ask/live", body={"text":"nexus motion courier place 2 left_elbow 17 82 101 3"})
+        self.assertEqual(status, 200)
+        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        receipt = events[-1]["answer"]["nexus"]
+        self.assertEqual(receipt["state"], "stopped")
+        self.assertIsNone(receipt["track"])
+        self.assertEqual(receipt["workers"][-1]["state"], "not run")
+        self.assertTrue(any(e.get("plan", {}).get("tools") == ["Nexus"] for e in events))
+
+    def test_malformed_nexus_chat_does_not_fall_through(self) -> None:
+        with mock.patch.object(kosi_door, "research", side_effect=AssertionError("wrong route")):
+            result = kosi_door.ask("nexus motion courier place 2 left_elbow 17 82 100 3 extra")
+        self.assertEqual(result["nexus"]["state"], "not_run")
+        self.assertNotIn("track", result["nexus"])
+
 
 del ServerTests  # its own tests run in test_app.py, not twice here
 

@@ -1,6 +1,7 @@
 // Original scene. It has different silhouettes, blocking and palette from Valley.
 // The two finishes and planar projection are the same imports, with no fork.
 import "designs_show_style.kos"
+import "designs_bell_motion.kos"
 import "std/designs_surface.kos"
 import "std/designs_material_style.kos"
 import "foundry_objects.kos"
@@ -338,7 +339,14 @@ workflow tidemark_push_view(a:FoundryPushAsk) -> FoundryPushView {output=tf_push
 workflow tidemark_push_clip(a:FoundryPushBatch) -> FoundryPushClip {output=tf_push_clip(a)}
 
 // Reuse the bell/jar profiles and pier outline; supply subject-specific cel guides.
-fn tf_show(a:ShowAsk) -> ShowArt {
+record TFBellArt { style:ShowStyle bg:Text fixedLead:Text bell:Text rim:Text hinge:Text movingHinge:Text strap:Text support:Text }
+record TFBellAsk { seed:Number frame:Number anticipation:Bool }
+record TFBellFrame { svg:Text pose:BellPose }
+record TFBellClipAsk { seed:Number anticipation:Bool }
+record TFBellClip { svg:Text poses:BellPose[] fps:Number seconds:Number }
+record TFBellPlayerAsk { seed:Number }
+record TFBellPlayer { svg:Text plain:BellPose[] anticipation:BellPose[] fps:Number seconds:Number }
+fn tf_show_art(a:ShowAsk) -> TFBellArt {
  let s=show_style(a.styled)
  let sky=show_sky(s,1190,a.seed)
  let hills=show_plate(s,{id:"tf-ridge",outline:"M0 494L106 404 186 428 292 369 385 406 457 390 568 455 659 408 748 448 838 427 949 481 1081 410 1199 448 1291 405 1391 432 1507 367 1600 413V668H0Z",shadow:"M0 500L292 389 457 408 568 479 838 451 949 505 1291 424 1511 388 1600 435V670H0Z",tone:"far",depth:0.91,x:0,y:390,width:1600,height:200,grain:62},a.seed+1)
@@ -362,8 +370,57 @@ fn tf_show(a:ShowAsk) -> ShowArt {
  let hinge=show_ink(s,"M1007 266v30 M850 252L890 238 1197 234 M1176 295L1179 507 M486 548L721 538 M804 538H1190 M694 442Q746 453 789 434","accent",1.2)
  let foot=show_plate(s,{id:"tf-near",outline:"M0 796L124 775 246 801 361 838 434 894H0Z M1396 900L1446 788 1512 765 1600 775V900Z",shadow:"M0 845L149 807 342 880 437 900H0Z M1462 868L1600 816V900H1452Z",tone:"dark",depth:0.05,x:0,y:760,width:1600,height:140,grain:134},a.seed+9)
  let bg=sky+hills+sea+"<rect y='438' width='1600' height='145' fill='url(#show-air)'/>"
- let lead=facade+f"<g clip-path='url(#show-clip-tf-pier)' opacity='.54'>{mortar}</g>"+top+post+jar+bell+rim+hinge
- let out=show_document(s,"Tidemark Foundry",bg,lead,foot)
- return {svg:out,style:s.name,plates:8}
+ let fixedLead=facade+f"<g clip-path='url(#show-clip-tf-pier)' opacity='.54'>{mortar}</g>"+top+post+jar
+ let strap=show_ink(s,"M1007 266v30","accent",1.2)
+ let movingHinge=show_ink(s,"M850 252L890 238 1197 234 M1176 295L1179 507 M486 548L721 538 M804 538H1190 M694 442Q746 453 789 434","accent",1.2)
+ return {style:s,bg:bg,fixedLead:fixedLead,bell:bell,rim:rim,hinge:hinge,movingHinge:movingHinge,strap:strap,support:foot}
+}
+fn tf_show(a:ShowAsk) -> ShowArt {
+ let v=tf_show_art(a)
+ let lead=v.fixedLead+v.bell+v.rim+v.hinge
+ let out=show_document(v.style,"Tidemark Foundry",v.bg,lead,v.support)
+ return {svg:out,style:v.style.name,plates:8}
 }
 workflow tidemark_show_style(a:ShowAsk) -> ShowArt {output=tf_show(a)}
+
+// The motion study reframes both takes identically. Scale the original bell
+// mesh silhouette around the suspension point to leave room inside the frame.
+fn tf_bell_svg(v:TFBellArt,p:BellPose) -> Text {
+ let rig=f"<g id='tf-swing-rig' transform='{p.transform}'><g transform='translate(1007 266) scale(.46) translate(-1007 -266)'>{v.strap}{v.bell}{v.rim}</g></g>"
+ let lead=v.fixedLead+rig+v.movingHinge
+ let svg=show_document(v.style,"Tidemark Foundry: suspended bell",v.bg,lead,v.support)
+ return svg.replace("viewBox='0 0 1600 900'","viewBox='660 165 700 393.75'")
+}
+fn tf_bell_frame(a:TFBellAsk) -> TFBellFrame {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let p=bell_pose(bell_keyframes(a.anticipation),a.frame,a.anticipation)
+ return {svg:tf_bell_svg(art,p),pose:p}
+}
+fn tf_bell_clip(a:TFBellClipAsk) -> TFBellClip {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let poses=bell_timeline(a.anticipation)
+ return {svg:tf_bell_svg(art,poses[0]),poses:poses,fps:24,seconds:2.5}
+}
+workflow tidemark_bell_frame(a:TFBellAsk) -> TFBellFrame {output=tf_bell_frame(a)}
+workflow tidemark_bell_clip(a:TFBellClipAsk) -> TFBellClip {output=tf_bell_clip(a)}
+test "bell takes match at start and peak, and the clip template matches a native frame" {
+ clip=tf_bell_clip({seed:21,anticipation:true})
+ rest=tf_bell_frame({seed:21,frame:0,anticipation:false})
+ pull=tf_bell_frame({seed:21,frame:14,anticipation:true})
+ a=tf_bell_frame({seed:21,frame:30,anticipation:false})
+ b=tf_bell_frame({seed:21,frame:30,anticipation:true})
+ expect clip.svg==rest.svg and clip.fps==24 and clip.seconds==2.5 and a.svg==b.svg and pull.svg==clip.svg.replace(clip.poses[0].transform,pull.pose.transform) and pull.pose.angle==-11
+}
+
+fn tf_bell_player(a:TFBellPlayerAsk) -> TFBellPlayer {
+ let art=tf_show_art({seed:a.seed,styled:true})
+ let plain=bell_timeline(false)
+ return {svg:tf_bell_svg(art,plain[0]),plain:plain,anticipation:bell_timeline(true),fps:24,seconds:2.5}
+}
+workflow tidemark_bell_player(a:TFBellPlayerAsk) -> TFBellPlayer {output=tf_bell_player(a)}
+test "player uses one SVG and both previously tested pose tracks" {
+ p=tf_bell_player({seed:21})
+ a=tf_bell_clip({seed:21,anticipation:false})
+ b=tf_bell_clip({seed:21,anticipation:true})
+ expect p.svg==a.svg and p.svg==b.svg and p.plain==a.poses and p.anticipation==b.poses and p.fps==a.fps and p.seconds==b.seconds
+}

@@ -1,0 +1,43 @@
+{
+  "mode": "episode",
+  "title": "The 4:2:1 rhythm",
+  "intro": "Episode notes for Kosi Explains. A single topic, with the same five sections as the daily digest.",
+  "topics": [
+    {
+      "field": "Planetary science",
+      "title": "Why three moons keep time",
+      "what": "Orbital resonance means bodies orbit in a repeating rhythm. Io, Europa and Ganymede complete roughly four, two and one Jupiter orbits in the same time.",
+      "why": "It can keep Europa’s orbit slightly stretched. The resulting change in tides helps explain why Europa can retain internal heat.",
+      "how": "The moons regularly line up in similar patterns. Their small gravitational nudges can then reinforce one another instead of averaging away.",
+      "visual": {
+        "kind": "bars",
+        "title": "Orbits in one Ganymede period",
+        "caption": "Counts show the 4:2:1 rhythm, not the spatial paths of the moons.",
+        "nodes": [
+          {
+            "label": "Io",
+            "note": "4",
+            "value": 100
+          },
+          {
+            "label": "Europa",
+            "note": "2",
+            "value": 50
+          },
+          {
+            "label": "Ganymede",
+            "note": "1",
+            "value": 25
+          }
+        ]
+      },
+      "example": "Start a clock at a recurring alignment. By the time Ganymede returns once, Europa has made two laps and Io four.",
+      "sources": [
+        {
+          "label": "NASA Science · Europa facts",
+          "url": "https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/"
+        }
+      ]
+    }
+  ]
+}
