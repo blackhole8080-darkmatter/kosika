@@ -3,6 +3,35 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: the two engines give the same answers
+
+Every built-in method and operator was called in both engines on tens of
+thousands of awkward inputs, and what differed was fixed. About one answer in
+35 differed before; about one in 100,000 did after, all with numbers of
+hundreds of digits.
+
+Answers that change:
+
+- `days_until` was wrong in the Go engine for dates more than 292 years apart.
+- `inverse` gave an empty matrix in the Python engine for a matrix too close
+  to having no inverse. It now fails, and says so.
+- A whole number that came from a division, such as `6 / 2`, now works as a
+  size or a position everywhere: `truncate`, `identity`, `zeros`, `one_hot`,
+  `top_words`, graph nodes and matrix powers refused it in the Python engine.
+- `round` is right for numbers above 2^52 and just under a half.
+- `to_fixed` never writes minus zero: `(-0.04).to_fixed(1)` is "0.0".
+- `upper`, `lower`, `capitalize` and `title` follow the whole Unicode rules in
+  the Go engine: "ß" in capitals is "SS".
+- `sin` and `cos` take whole turns off first, so large angles keep their digits.
+- `exp`, `log` and `power` agree to the last digit, whatever the computer.
+- `sum`, `average` and `sum_by` add in order, as `+` does, on every Python
+  version. Python 3.12 had changed what they gave.
+- Very large and very small decimals, and minus zero, are written in traces the
+  same way by both engines.
+
+`conformance/builtin_answers.jsonl` keeps them equal: about 2,000 calls with
+their answers, which the tests of both engines must match.
+
 ## 1.0.0
 
 The version number moves from 0.1.0 to 1.0.0. Nothing in the language, the

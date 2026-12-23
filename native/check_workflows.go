@@ -160,11 +160,10 @@ func (c *checker) checkParallel() {
 // pyNumber writes a budget's amount as Python's str() does.
 func pyNumber(v Value) string {
 	if f, ok := v.(float64); ok {
-		text := formatFloat(f)
-		if !strings.ContainsAny(text, ".en") {
-			text += ".0"
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return formatFloat(f)
 		}
-		return text
+		return shortestFloat(f)
 	}
 	return formatNumber(v)
 }
