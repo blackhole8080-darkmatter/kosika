@@ -118,6 +118,24 @@ class SoftwarePageTest(unittest.TestCase):
         for style in data:
             self.assertIn(f'<option value="{style["name"]}">', page)
 
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const I=[1,0,0,0,1,0,0,0,1],run=t=>4*Math.min(1,Math.max(0,t-1)); // still, then 4 m/s along x for a second, then still
+const pose=t=>({root:{r:I,t:[run(t),.95,0]},head:{r:I,t:[run(t),1.5,0]}}),stood=t=>({root:{r:I,t:[4,.95,0]},head:{r:I,t:[4,1.5,0]}});
+const at=(p,t)=>[...window.KosikaFigure.sway(p,'',t,[0,0],0)],far=t=>at(pose,t).map((v,i)=>v-at(stood,t)[i]);
+console.log(JSON.stringify({start:far(1.15),stop:far(2.15),settled:far(4.5),again:[at(pose,1.7),(at(pose,3),at(pose,.2),at(pose,1.7))]}));
+"""
+        figure = Path(sp.PLAYER).parent / "figure.js"
+        run = subprocess.run(["node", "-e", script, str(figure)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name, tip in (("hair", 3), ("sash", 9), ("skirt", 15)):
+            self.assertLess(made["start"][tip], -0.01, f"{name} should be left behind when the figure sets off")
+            self.assertGreater(made["stop"][tip], 0.01, f"{name} should swing past when the figure stops")
+        self.assertLess(max(abs(v) for v in made["settled"]), 0.003)
+        self.assertEqual(made["again"][0], made["again"][1])
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]

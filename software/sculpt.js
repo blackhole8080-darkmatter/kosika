@@ -223,7 +223,7 @@ function build(parts,opt={}){
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
-  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
+  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
     const r=Math.max(s[3],s[4])*(q?Math.max(1,q[0],q[1]):1)+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];return c});
   const headLo=V.sub(hT,film?[.18,.08,.24]:[.18,.05,.2]),headHi=V.add(hT,film?[.18,.42,.2]:[.18,.36,.2]);
   const toShape=(x,y,z,c)=>c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
@@ -239,7 +239,9 @@ function build(parts,opt={}){
     }
     return [dm,m];
   };
-  const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>C.filter(c=>c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
+  // cloth that hangs loose is meshed by itself (1 the sash, 2 the skirt), so it can swing clear of the body
+  let pool=0;
+  const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>C.filter(c=>c.free===pool&&c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
   // one region of the field meshed by surface nets: a vertex per cell the
   // surface crosses (at the mean of its edge crossings), a quad per grid
   // edge it crosses
@@ -278,23 +280,26 @@ function build(parts,opt={}){
       if(inside!==(field[idx(i,j+1,k)]<0))quad(vid[idx(i-1,j,k-1)],vid[idx(i-1,j,k)],vid[idx(i,j,k)],vid[idx(i,j,k-1)],!inside);
       if(inside!==(field[idx(i,j,k+1)]<0))quad(vid[idx(i-1,j-1,k)],vid[idx(i,j-1,k)],vid[idx(i,j,k)],vid[idx(i-1,j,k)],!inside);
     }
-    return {pos,tri,step,head};
+    return {pos,tri,step,head,pool};
   }
   // the body at `step`; the head (face, beard, hair) finer, where detail shows
   let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const c of C)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],c.lo[k]);hi[k]=Math.max(hi[k],c.hi[k])}
   const pad=[step*3,step*3,step*3],hs=opt.headStep||step*(film?0.48:0.42);
   const parts2=[net(V.sub(lo,pad),V.add(hi,pad),step,false),net(V.sub([headLo[0],hT[1]-0.02,headLo[2]],[hs,0,hs]),V.add(headHi,[hs,hs,hs]),hs,true)];
-  const pos=[],tri=[],stepOf=[];
+  for(const g of [1,2]){const own=C.filter(c=>c.free===g);if(!own.length)continue;pool=g;const st=step*(g===1?.6:.8),e=[st*3,st*3,st*3];
+    parts2.push(net(V.sub([0,1,2].map(k=>Math.min(...own.map(c=>c.lo[k]))),e),V.add([0,1,2].map(k=>Math.max(...own.map(c=>c.hi[k]))),e),st,false))}
+  pool=0;
+  const pos=[],tri=[],stepOf=[],poolOf=[];
   // inside the head's finer region the body's coarser copy is dropped, so the two never fight for a pixel
   const inFine=(q,i)=>{const x=q.pos[i*3],y=q.pos[i*3+1],z=q.pos[i*3+2],m=step*2;return x>headLo[0]+m&&x<headHi[0]-m&&y>hT[1]-.02+m&&z>headLo[2]+m&&z<headHi[2]-m};
   for(const q of parts2){const off=pos.length/3;for(const v of q.pos)pos.push(v);
-    for(let i=0;i<q.tri.length;i+=3){const [a,b,c]=[q.tri[i],q.tri[i+1],q.tri[i+2]];if(film&&!q.head&&inFine(q,a)&&inFine(q,b)&&inFine(q,c))continue;tri.push(a+off,b+off,c+off)}for(let v=0;v<q.pos.length/3;v++)stepOf.push(q.head?1:0)}
+    for(let i=0;i<q.tri.length;i+=3){const [a,b,c]=[q.tri[i],q.tri[i+1],q.tri[i+2]];if(film&&!q.head&&!q.pool&&inFine(q,a)&&inFine(q,b)&&inFine(q,c))continue;tri.push(a+off,b+off,c+off)}for(let v=0;v<q.pos.length/3;v++){stepOf.push(q.head?1:0);poolOf.push(q.pool)}}
   // per vertex: normal and material from the field itself, an ambient
   // occlusion baked from how much shape is near, and the parts it follows
   const nv=pos.length/3,nrm=new Float32Array(nv*3),ao=new Float32Array(nv),mat=new Float32Array(nv),bone=new Float32Array(nv*2),wgt=new Float32Array(nv);
-  const names=parts.map(p=>p.name),bi=n=>names.indexOf(n);
+  const names=parts.map(p=>p.name),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,rT=P.root.t;
   for(let v=0;v<nv;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:step)*0.5;
+    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:step)*0.5;
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
@@ -303,7 +308,8 @@ function build(parts,opt={}){
     ao[v]=Math.min(1,Math.max(0,.45+evalAt(x+nrm[v*3]*.06,y+nrm[v*3+1]*.06,z+nrm[v*3+2]*.06)[0]*9));
     // the head and its hair follow the head; the neck blends into it
     if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.03&&(here[1]===1||here[1]===5||(film&&y>hT[1]+.2))&&(!film||here[1]===5||Math.abs(x-hT[0])<.10||y>hT[1]+.05)){
-      const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;continue}
+      const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film&&here[1]===5)swing.set(film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2);continue}
+    if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
     // elsewhere: the two nearest shapes' owners, blended by distance
     let d1=1e9,d2=1e9,o1='chest',o2='chest';
     for(const c of near){const d=toShape(x,y,z,c);
@@ -314,13 +320,13 @@ function build(parts,opt={}){
   }
   // where two materials meet, cut the triangles along the true seam, so a strap or a hem has a clean
   // edge instead of the grid's teeth. Each cut makes two points in one place, one of each material.
-  const X={mat:[],nrm:[],ao:[],bone:[],wgt:[]};
+  const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[]};
   if(film){const cut=new Map(),out=[];
     const seam=(a,b)=>{const key=a<b?a*nv+b:b*nv+a,o=cut.get(key);if(o)return a<b?o:[o[1],o[0]];
-      const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);if(withHead)film.near(V.sub(P0,hT),V.sub(P0,hT),look);
+      const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];pool=poolOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);if(withHead)film.near(V.sub(P0,hT),V.sub(P0,hT),look);
       let lo=0,hi=1;const at=t=>P0.map((v,i)=>v+(P1[i]-v)*t);for(let i=0;i<7;i++){const t=(lo+hi)/2,w=at(t);if(evalAt(w[0],w[1],w[2])[1]===mat[p])lo=t;else hi=t}
       const t=Math.min(.97,Math.max(.03,(lo+hi)/2)),c=at(t),n=[0,1,2].map(i=>nrm[p*3+i]*(1-t)+nrm[q*3+i]*t),l=Math.hypot(...n)||1,near_=t<.5?p:q,r=[];
-      for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_])}
+      for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_]);const lp=swing[p*2+1]>swing[q*2+1]?p:q;X.loose.push(swing[lp*2],swing[lp*2+1]*.5)}
       cut.set(key,r);return a<b?r:[r[1],r[0]]};
     for(let i=0;i<tri.length;i+=3){let a=tri[i],b=tri[i+1],c=tri[i+2];const A=mat[a],B=mat[b],E=mat[c];
       if((A===B&&B===E)||(A!==B&&B!==E&&A!==E)){out.push(a,b,c);continue}
@@ -328,8 +334,9 @@ function build(parts,opt={}){
       const [ab,ba]=seam(a,b),[ac,ca]=seam(a,c);out.push(a,ab,ac,ba,b,c,ba,c,ca)}
     tri.length=0;for(const v of out)tri.push(v)}
   if(film)film.near(null);
+  pool=0;
   const join=(a,b)=>{if(!b.length)return a;const o=new Float32Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
-  const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt)},nAll=pos.length/3;
+  const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose)}:{})},nAll=pos.length/3;
   // every vertex's own colour: this character's skin, cloth and hair
   const col=new Float32Array(nAll*3);
   for(let v=0;v<nAll;v++){const m=all_.mat[v],c=m===1?look.skin:m===2?look.cloth:m===3?look.trousers:m===4?[.95,.7,.25]:m===5?look.hairC:[.1,.08,.08];col.set(c,v*3)}

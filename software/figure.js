@@ -15,10 +15,11 @@ const ap=(m,p)=>[m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0],m.r[3]*p[0]+m.r[4]*p
 const TAU=Math.PI*2,SIZE=1.1; // the head is drawn a tenth larger than life, as heroes are
 
 // Each shape: [material, from, to, radius, radius, blend, squash]. Blend is in thousandths of a
-// metre when over 2. Squash [across, deep] flattens a round form: a chest is wider than it is deep.
+// metre when over 2. Squash [across, deep] flattens a round form: a chest is wider than it is deep. The last says what
+// hangs loose and is meshed by itself: 1 the sash's tails, 2 the coat's skirt.
 function shapes(P,look,war){
   const S=[],R=P.root,C=P.chest,b=look.bulk||0,g=1.03+.09*b,h=1.10+.12*b; // how heavy the trunk is, and the arms
-  const add=(m,part,a,part2,c,ra,rb,k=24,sq)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,k,sq]);
+  const add=(m,part,a,part2,c,ra,rb,k=24,sq,free)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,k,sq,free]);
   const ring=(m,part,y,rx,rz,r,n=14,tilt=0,k=4)=>{for(let i=0;i<n;i++){const q=j=>{const a=j/n*TAU;return [Math.sin(a)*rx,y+tilt*Math.cos(a),Math.cos(a)*rz]};add(m,part,q(i),part,q(i+1),r,r,k)}};
   const top=war?1:6,sleeve=war?1:6,T=[1.24*g,.86*g];
   // the trunk: rib cage, waist, hips
@@ -59,13 +60,13 @@ function shapes(P,look,war){
       add(3,H,[-.006*x,.005,0],H,[.012*x,-.20,.004],.086*g,.094*g,30);add(3,H,[.010*x,-.20,.004],H,[.004*x,-.44,.004],.094*g,.078,30);
       add(3,N,[.004*x,-.02,.002],N,[.004*x,-.17,-.006],.080,.082,26);add(3,N,[.004*x,-.17,-.006],N,[0,-.255,0],.080,.046,22);
       add(7,N,[0,-.24,0],N,[0,-.42,0],.049,.039,12);for(let i=0;i<4;i++)ring(7,N,-.265-i*.042,.046-.0025*i,.046-.0025*i,.0055,12,.010*(i%2?1:-1));
-    }else{
-      add(3,H,[-.004*x,0,0],H,[.004*x,-.20,.006],.092*g,.076*g,28);add(3,H,[.004*x,-.20,.006],H,[0,-.45,.004],.076*g,.051*g,28);
+    }else{ // the top of the leg is the coat's own cloth, so nothing shows where the skirt parts
+      add(6,H,[-.004*x,0,0],H,[0,-.10,.003],.078*g,.0755*g,28);add(3,H,[0,-.10,.003],H,[.004*x,-.20,.006],.0755*g,.073*g,28);add(3,H,[.004*x,-.20,.006],H,[0,-.45,.004],.076*g,.051*g,28);
       add(3,N,[0,.004,.006],N,[.003*x,-.13,-.010],.050*g,.054*g,22);add(3,N,[.003*x,-.13,-.010],N,[0,-.36,-.002],.053*g,.036,22);
       add(8,N,[.002*x,-.175,-.006],N,[0,-.42,-.002],.061,.045,14);ring(4,N,-.172,.058,.058,.010,14,.012);
       // the coat's skirt: its panels hang from the belt and ride on the thigh
       for(let i=0;i<9;i++){const a=(.16+i/8*.84)*Math.PI,q=[Math.sin(a),Math.cos(a)],l=-.170-.050*(i/8); // from beside the front opening round to the back
-        add(6,R,[q[0]*.108*x*g,.025,q[1]*.080*g],H,[(q[0]*.150-.095)*x,l,q[1]*.122],.030,.024,34)}
+        add(6,R,[q[0]*.108*x*g,.030,q[1]*.084*g],H,[(q[0]*.166-.095)*x,l,q[1]*.140],.032,.022,34,null,2)}
     }
     // the foot: heel, instep, ball, toe
     const f=war?1:8,y0=war?.0:.004;
@@ -78,8 +79,8 @@ function shapes(P,look,war){
   // the belt and its sash, knotted at the left hip with two tails
   ring(2,R,.075,.118*g,.090*g,.021,20);ring(2,R,.048,.121*g,.093*g,.019,20,0);
   add(2,R,[.082,.062,.086],R,[.100,.052,.084],.026,.022,6);
-  add(2,R,[.088,.05,.092],R,[.112,-.09,.128],.016,.020,6);add(2,R,[.112,-.09,.128],R,[.104,-.23,.142],.020,.010,6);
-  add(2,R,[.094,.05,.090],R,[.140,-.07,.108],.014,.017,6);add(2,R,[.140,-.07,.108],R,[.150,-.17,.118],.017,.008,6);
+  add(2,R,[.088,.05,.098],R,[.110,-.09,.162],.016,.020,6,null,1);add(2,R,[.110,-.09,.162],R,[.102,-.23,.180],.020,.010,6,null,1);
+  add(2,R,[.094,.05,.096],R,[.138,-.07,.146],.014,.017,6,null,1);add(2,R,[.138,-.07,.146],R,[.150,-.17,.160],.017,.008,6,null,1);
   if(war){ // a shoulder belt over bare skin
     const q=[[.115,.445,.026],[.080,.385,.092],[.010,.275,.116],[-.060,.165,.106],[-.105,.06,.070]];
     for(let i=1;i<q.length;i++)add(2,C,q[i-1].map(v=>v*g**.5),C,q[i].map(v=>v*g**.5),.019,.019,4);
@@ -199,5 +200,51 @@ function face(d){
   line(T,2.0);line([[-.0070,my-.0095-op*.021],[.0070,my-.0095-op*.021]],1.0);
   return {strips,lines}}
 
-window.KosikaFigure={shapes,head,near,face,smoothNormal,SIZE};
+// ---- what hangs loose: hair, the sash's tails, the coat's skirt
+//
+// Each hangs on a damped spring from the part that carries it, so it is late when that part starts,
+// swings past when it stops, and settles. The spring is run over the last second before the frame
+// asked for, from the pose itself, so any frame can be drawn alone and always comes out the same.
+//
+// how freely a vertex swings: [which, 0 at the root to 1 at the tip]. (x, y, z) is in the rest pose,
+// from the root joint for cloth and from the head joint for hair.
+function looseHair(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
+  // every piece of every lock near the point has a say, by how close it is, so the swing changes smoothly
+  let s=0,w=1e-6;for(const k of HAIR[look.hair]||HAIR.short){const n=k.o.length,a=k.o[0],b=k.o[n-1];
+    if(x<k.lo[0]-.03||x>k.hi[0]+.03||y<k.lo[1]-.03||y>k.hi[1]+.03||z<k.lo[2]-.03||z>k.hi[2]+.03)continue;
+    const reach=Math.min(1,Math.hypot(b[0]+b[3]-a[0],b[1]+b[4]-a[1],b[2]+b[5]-a[2])/.17);
+    k.o.forEach((c,i)=>{const t=Math.max(0,Math.min(1,((x-c[0])*c[3]+(y-c[1])*c[4]+(z-c[2])*c[5])*c[6])),e=Math.exp(-Math.max(0,ball(x,y,z,c)+.004)/.006);
+      s+=e*reach*Math.max(0,((i+t)/n-.2)/.8)**1.6;w+=e})}
+  // the fringe is short and lies on the brow: it only stirs
+  return [0,s/w*Math.min(1,Math.max(.22,(.075-z)/.07))]}
+const looseCloth=(which,y)=>which===1?[1,Math.max(0,Math.min(1,(.040-y)/.26))]:[2,Math.max(0,Math.min(1,-y/.20))**1.3];
+// what each hangs from (a part and a point on it), the way it hangs there, how long it is, how stiff and
+// how damped its middle and its tip are, how far gravity turns it, and how much the wind does
+const LOOSE=[{part:'head',at:[0,.20,-.10],way:[0,-.35,-.94],len:.17,k:[190,95],c:[15,8.5],fall:.10,wind:.010,most:.095},
+  {part:'root',at:[.10,.04,.09],way:[.05,-.98,.16],len:.27,k:[120,58],c:[9,5.5],fall:.75,wind:.016,most:.20},
+  {part:'root',at:[0,.0,0],way:[0,-1,0],len:.20,k:[210,120],c:[17,11],fall:.18,wind:.006,most:.075}];
+const HZ=96,BACK=1.25;
+// poseAt(t) gives every part's place; pre names the figure; wind is [x, z]. Returns six offsets in the
+// world: middle and tip of the hair, the sash and the skirt
+function sway(poseAt,pre,t,wind,seed){
+  const FPS=24,first=Math.floor((t-BACK)*FPS),last=Math.ceil(t*FPS),P=[];for(let i=first;i<=last;i++)P.push(poseAt(Math.max(0,i/FPS)));
+  const out=[];
+  LOOSE.forEach((L,n)=>{const A=P.map(p=>ap(p[pre+L.part],L.at)),anchor=q=>{const f=Math.max(0,Math.min(A.length-1.0001,q*FPS-first)),i=Math.floor(f),u=f-i; // a smooth path through the samples
+      const p0=A[Math.max(0,i-1)],p1=A[i],p2=A[i+1],p3=A[Math.min(A.length-1,i+2)];
+      return [0,1,2].map(j=>.5*(2*p1[j]+(p2[j]-p0[j])*u+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*u*u+(3*p1[j]-p0[j]-3*p2[j]+p3[j])*u*u*u))};
+    const R=poseAt(t)[pre+L.part].r,turn=v=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]],way=turn(L.way);
+    for(let j=0;j<2;j++){const k=L.k[j],c=L.c[j],s0=first/FPS,N=Math.max(1,Math.round((t-s0)*HZ)),h=(t-s0)/N;let a=anchor(s0),x=[...a],v=[0,0,0];
+      for(let i=1;i<=N;i++){const b=anchor(s0+i*h);for(let q=0;q<3;q++){const va=(b[q]-a[q])/h;v[q]+=h*(-k*(x[q]-b[q])-c*(v[q]-va*.35));x[q]+=h*v[q]}a=b}
+      // late by the spring, turned toward the ground, stirred by the wind
+      const gust=.6+.4*Math.sin(t*2.1+seed*1.7),w=L.wind*(.4+.6*j);
+      let d=[0,1,2].map(q=>x[q]-a[q]+(q===1?-1:0)*L.len*L.fall-way[q]*L.len*L.fall+w*(q===1?.5*Math.sin(t*7.3+seed+n):wind[q?1:0]*(1+gust)+.7*Math.sin(t*(5.1+q)+seed*2+n*1.3-j*.8)));
+      // it swings about its root and does not stretch: keep its length, and stop where the body is
+      const l=Math.hypot(...d),m=L.most*(.55+.45*j);if(l>1e-6)d=d.map(q=>q*m*Math.tanh(l/m)/l);
+      const e=way.map((q,i)=>q*L.len+d[i]),r=L.len/(Math.hypot(...e)||1);d=e.map((q,i)=>q*r-way[i]*L.len);
+      const f=turn([0,0,1]),into=d[0]*f[0]+d[1]*f[1]+d[2]*f[2],stop=n===0?.03:n===1?-.035:-9; // hair does not blow through the face, nor a sash through the thigh
+      if(n===0&&into>stop)d=d.map((q,i)=>q-f[i]*(into-stop));if(n===1&&into<stop)d=d.map((q,i)=>q-f[i]*(into-stop));
+      out.push(...d)}});
+  return new Float32Array(out)}
+
+window.KosikaFigure={looseHair,looseCloth,sway,shapes,head,near,face,smoothNormal,SIZE};
 })();

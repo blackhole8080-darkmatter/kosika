@@ -403,6 +403,7 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   const rest={};for(const p of mine)rest[p.name]={r:[1,0,0,0,1,0,0,0,1],t:p.parent?ap(rest[p.parent],p.joint):p.joint};
   const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
+const LOOSE_AT=9; // where the film styles find how freely each point of hair and cloth swings
 function sculptFor(pre,words,parts){
   const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
   const step=pre.startsWith('crowd')?0.014:look.style?0.0065:0.009, // finer where a contour follows each seam
@@ -411,7 +412,7 @@ function sculptFor(pre,words,parts){
   if(shapes[key])return sculpts[pre]=shapes[key];
   const war=/\bwarrior\b/.test(words),body=/\bmeasured\b/.test(words)&&window.KosikaSkins&&window.KosikaSkins.person?boundBody('person',mine):window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step,look:words});
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1]].forEach(([n,a,s])=>{const l=gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
+  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1],...(body.loose?[['loose',body.loose,2]]:[])].forEach(([n,a,s])=>{const l=n==='loose'?LOOSE_AT:gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);gl.bindVertexArray(null);
   return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
 }
@@ -836,8 +837,9 @@ function drawFrame(t){
   const beatNow=()=>{let b='';for(const q of scene.beats||[])if(q.t<=t)b=q.what;document.getElementById('beat').textContent=b};
   if(styled){
     try{
-      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt')}})}
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats)}});
+      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT}})}
+      const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,pose(q));return seen.get(q)};
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats),sway:s.body.loose?window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i):null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
       styler.draw({style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null});
