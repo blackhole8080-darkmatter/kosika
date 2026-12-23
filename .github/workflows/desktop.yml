@@ -1,0 +1,43 @@
+name: Kosi window
+
+# Kosi's native window is Go, apart from the Python tests and the engines,
+# so a mistake in it stayed unseen until someone built the app. It is
+# compiled and tested on Windows, where the app runs.
+
+on:
+  push:
+    branches: [studio, master]
+    paths:
+      - "desktop/**"
+      - "native/**"
+      - "kosika/app_assets/**"
+      - "kosika/kosi_parts.py"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "native/**"
+      - "kosika/app_assets/**"
+      - "kosika/kosi_parts.py"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  window:
+    name: Kosi window (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Check the code
+        working-directory: desktop
+        run: go vet ./kosi/...
+      - name: The window's own tests
+        working-directory: desktop
+        run: go test -count=1 ./kosi/...
