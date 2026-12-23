@@ -11,10 +11,16 @@ no longer jump when Nexus starts or stops working. From the laptop test:
 engine runs now use Kosi's own data folder, because Windows refused one in
 Temp, and the engine test builds an `.exe` on Windows.
 
-Verified on Linux: desktop/kosi Go tests (two new) and pictures at four
-sizes. The laptop ran the version before this one: it built, and 20 Python
-tests passed; the window did not open there because of the Temp folder.
-Not verified: this version on Windows, its speed there, a real model.
+A second laptop run opened the window and found two more faults. It opened
+taller than the screen; it now fits the free part of the screen and opens in
+the middle (Kosi's too). It used 56% of the graphics chip at rest; thin lines
+are now drawn as flat bands and straight borders as bars, so a frame takes
+99 ms instead of 279 in the software renderer (Kosi: 116). Chips and the line
+under the greeting are measured, not guessed, so words are no longer cut off,
+and the box after "Enter" is gone. `KOSI_FRAMES=file` records the frame rate.
+
+Verified: desktop/kosi Go tests on Linux; the earlier look on the laptop.
+Not verified: these last fixes on Windows, and a real model.
 
 ## 2026-12-23 · Nexus's window gets its outside mind
 

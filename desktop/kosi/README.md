@@ -46,6 +46,8 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
 - Its borders are white light, and the engine stands in a hologram's beam
   (`nexus_light.go`). Everything is drawn from the clock and keeps to the
   window's frame pacing, so at rest it draws no more often than Kosi.
+- `KOSI_FRAMES=file` writes how many frames a second the window draws, for
+  measuring on a laptop.
 - An ask that Kosika's rules have no sign for goes to Nexus's own mind:
   Pydantic AI in its own process (`kosika/nexus_mind.py`, `nexus_worker.py`),
   on the model router, a local Ollama model, or `NEXUS_MODEL`. It can talk and

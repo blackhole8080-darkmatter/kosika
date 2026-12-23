@@ -135,10 +135,55 @@ func (n pen) draw(ops *op.Ops, wide float64, c color.NRGBA) {
 	var p clip.Path
 	p.Begin(ops)
 	for _, l := range n {
-		p.MoveTo(f32.Pt(float32(l[0].X), float32(l[0].Y)))
-		p.LineTo(f32.Pt(float32(l[1].X), float32(l[1].Y)))
+		ribbon(&p, l[:], wide)
 	}
-	paint.FillShape(ops, c, clip.Stroke{Path: p.End(), Width: float32(wide)}.Op())
+	paint.FillShape(ops, c, clip.Outline{Path: p.End()}.Op())
+}
+
+// ribbon adds a line to p as a flat band. Gio's own strokes round every end
+// and joint, which costs several times as much and cannot be seen on lines
+// this thin.
+func ribbon(p *clip.Path, line []point2, wide float64) {
+	if len(line) < 2 {
+		return
+	}
+	side := make([]point2, len(line)) // from the line to its left edge
+	for i := range line {
+		a, b := line[max(0, i-1)], line[min(len(line)-1, i+1)]
+		if i == len(line)-1 && line[0] == line[i] {
+			b = line[1] // a closed line has no ends
+		}
+		if i == 0 && line[0] == line[len(line)-1] {
+			a = line[len(line)-2]
+		}
+		dx, dy := b.X-a.X, b.Y-a.Y
+		if l := math.Hypot(dx, dy); l > 0 {
+			side[i] = point2{-dy / l * wide / 2, dx / l * wide / 2}
+		}
+	}
+	// one four-sided piece for each part, all wound the same way, so a line
+	// that crosses itself stays filled
+	for i := 1; i < len(line); i++ {
+		a, b, s, e := line[i-1], line[i], side[i-1], side[i]
+		p.MoveTo(f32.Pt(float32(a.X+s.X), float32(a.Y+s.Y)))
+		p.LineTo(f32.Pt(float32(b.X+e.X), float32(b.Y+e.Y)))
+		p.LineTo(f32.Pt(float32(b.X-e.X), float32(b.Y-e.Y)))
+		p.LineTo(f32.Pt(float32(a.X-s.X), float32(a.Y-s.Y)))
+		p.Close()
+	}
+}
+
+// strokeRuns strokes several lines as one shape.
+func strokeRuns(ops *op.Ops, runs [][]point2, wide float64, c color.NRGBA) {
+	if len(runs) == 0 || c.A == 0 {
+		return
+	}
+	var p clip.Path
+	p.Begin(ops)
+	for _, run := range runs {
+		ribbon(&p, run, wide)
+	}
+	paint.FillShape(ops, c, clip.Outline{Path: p.End()}.Op())
 }
 
 // squares fills small squares at the points, as one shape.
@@ -196,6 +241,12 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 	// the half of a ring turned away from the camera is fainter than the
 	// half in front, which is what makes a flat line look round
 	near2 := func(z float64) bool { return z >= depth }
+	// lines of one width and brightness go to the GPU as one shape, and so
+	// does the glow of a whole ring
+	type look struct{ side, wide, bright int }
+	var looks []look
+	same := map[look][][]point2{}
+	var halo [2][][]point2
 	for _, l := range b.Lines {
 		if int(l[0]) != i {
 			continue
@@ -223,15 +274,24 @@ func paintRing(ops *op.Ops, b *nexusBody, v nexusView, i int, lit, depth, px flo
 			runs[side][at] = append(runs[side][at], p)
 			before = p
 		}
-		wide := l[2] * px
-		for side, dim := range []float64{0.4, 1} {
-			for _, run := range runs[side] {
-				if side == 1 || lit > 0 {
-					strokeOpen(ops, run, float32(wide+6*px), fade(gold, (0.045+0.14*lit)*l[1]*power))
-				}
-				strokeOpen(ops, run, float32(wide), fade(base, l[1]*power*dim))
+		for side := range runs {
+			k := look{side, int(math.Round(l[2] * 5)), int(math.Round(l[1] * 5))}
+			if _, seen := same[k]; !seen {
+				looks = append(looks, k)
+			}
+			same[k] = append(same[k], runs[side]...)
+			if l[1] > 0.65 {
+				halo[side] = append(halo[side], runs[side]...)
 			}
 		}
+	}
+	for side := range halo {
+		if side == 1 || lit > 0.03 {
+			strokeRuns(ops, halo[side], 8*px, fade(gold, (0.05+0.16*lit)*power))
+		}
+	}
+	for _, k := range looks {
+		strokeRuns(ops, same[k], float64(k.wide)/5*px, fade(base, float64(k.bright)/5*power*[2]float64{0.4, 1}[k.side]))
 	}
 	var long, short pen
 	for _, k := range b.Ticks {

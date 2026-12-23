@@ -74,15 +74,66 @@ func piece(line []point2, from, to float64) []point2 {
 	return out
 }
 
+// strokeLight strokes a line whose long parts are level or upright. The GPU
+// works through a stroke's whole box, which for the window's border is the
+// whole window, so those parts are drawn as plain bars and only the rest as
+// strokes, each in its own small box.
+func strokeLight(ops *op.Ops, line []point2, wide float64, c color.NRGBA) {
+	if c.A == 0 {
+		return
+	}
+	level := func(i int) bool { return i > 0 && i < len(line) && math.Abs(line[i].Y-line[i-1].Y) < 0.01 }
+	upright := func(i int) bool { return i > 0 && i < len(line) && math.Abs(line[i].X-line[i-1].X) < 0.01 }
+	straight := 0
+	for i := 1; i < len(line); i++ {
+		if level(i) || upright(i) {
+			straight++
+		}
+	}
+	if straight == 0 { // a ring: one stroke, so its joints don't show
+		strokeOpen(ops, line, float32(wide), c)
+		return
+	}
+	thick := max(1, int(math.Round(wide)))
+	for i := 1; i < len(line); i++ {
+		p, q := line[i-1], line[i]
+		switch {
+		case level(i):
+			x0, x1 := math.Min(p.X, q.X), math.Max(p.X, q.X)
+			if before := upright(i - 1); before { // fill the square corner
+				if p.X < q.X {
+					x0 -= wide / 2
+				} else {
+					x1 += wide / 2
+				}
+			}
+			if after := upright(i + 1); after {
+				if p.X < q.X {
+					x1 += wide / 2
+				} else {
+					x0 -= wide / 2
+				}
+			}
+			y := int(math.Round(p.Y - float64(thick)/2))
+			paint.FillShape(ops, c, clip.Rect(image.Rect(int(math.Round(x0)), y, int(math.Round(x1)), y+thick)).Op())
+		case upright(i):
+			x := int(math.Round(p.X - float64(thick)/2))
+			paint.FillShape(ops, c, clip.Rect(image.Rect(x, int(math.Round(math.Min(p.Y, q.Y))), x+thick, int(math.Round(math.Max(p.Y, q.Y))))).Op())
+		default:
+			strokeOpen(ops, []point2{p, q}, float32(wide), c)
+		}
+	}
+}
+
 // lightLine draws a line as light: a bright thread in its own glow.
 func lightLine(ops *op.Ops, line []point2, px, power float64, c color.NRGBA) {
 	if power <= 0.01 {
 		return
 	}
-	strokeOpen(ops, line, float32(13*px), fade(c, 0.008*power))
-	strokeOpen(ops, line, float32(7*px), fade(c, 0.018*power))
-	strokeOpen(ops, line, float32(3.4*px), fade(c, 0.05*power))
-	strokeOpen(ops, line, float32(1.2*px), fade(c, 0.92*power))
+	strokeLight(ops, line, 13*px, fade(c, 0.008*power))
+	strokeLight(ops, line, 7*px, fade(c, 0.018*power))
+	strokeLight(ops, line, 3.4*px, fade(c, 0.05*power))
+	strokeLight(ops, line, 1.2*px, fade(c, 0.92*power))
 }
 
 // lightBorder is a panel's border: white light all the way round, drawn from
@@ -101,8 +152,8 @@ func lightBorder(ops *op.Ops, r image.Rectangle, cut, px, power, drawn, laps flo
 		head += 2 - math.Floor(head) // keep it above its tail
 		for k, long := range []float64{0.10, 0.055, 0.02} {
 			tail := piece(line, head-long, head)
-			strokeOpen(ops, tail, float32((9-2.6*float64(k))*px), fade(c, (0.02+0.03*float64(k))*power))
-			strokeOpen(ops, tail, float32(1.7*px), fade(c, 0.5*power))
+			strokeLight(ops, tail, (9-2.6*float64(k))*px, fade(c, (0.02+0.03*float64(k))*power))
+			strokeLight(ops, tail, 1.7*px, fade(c, 0.5*power))
 		}
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -314,11 +315,15 @@ func (w *Window) Run() error {
 	if height == 0 {
 		height = 800
 	}
+	width, height = fitScreen(width, height, screenRoom)
 	w.win = new(app.Window)
 	w.win.Option(app.Title(w.title()), app.Size(unit.Dp(width), unit.Dp(height)), app.MinSize(unit.Dp(480), unit.Dp(480)))
 	if w.opts.Fullscreen {
 		w.win.Option(app.Fullscreen.Option())
+	} else {
+		w.win.Perform(system.ActionCenter)
 	}
+	count := newFrameCount(os.Getenv("KOSI_FRAMES"))
 	w.mu.Lock()
 	if !w.bodyAsked {
 		w.bodyAsked = true
@@ -342,11 +347,58 @@ func (w *Window) Run() error {
 			before := w.motion()
 			w.layout(gtx, time.Since(w.began).Seconds())
 			next := w.pace(before)
+			away := w.away
 			w.mu.Unlock()
+			count.frame(time.Now(), away)
 			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(next)})
 			e.Frame(gtx.Ops)
 		}
 	}
+}
+
+// fitScreen makes a window of width by height small enough for the screen, its
+// title bar included. room says how much of the screen is free, both in dp.
+func fitScreen(width, height int, room func() (int, int, bool)) (int, int) {
+	const sides, title = 24, 56
+	if wide, tall, ok := room(); ok {
+		width, height = max(480, min(width, wide-sides)), max(480, min(height, tall-title))
+	}
+	return width, height
+}
+
+// frameCount writes how many frames a second the window draws to a file,
+// every five seconds, when KOSI_FRAMES names one. It is for measuring.
+type frameCount struct {
+	file  string
+	since time.Time
+	front int
+	away  int
+}
+
+func newFrameCount(file string) *frameCount { return &frameCount{file: file} }
+
+func (c *frameCount) frame(now time.Time, away bool) {
+	if c.file == "" {
+		return
+	}
+	if c.since.IsZero() {
+		c.since = now
+	}
+	if away {
+		c.away++
+	} else {
+		c.front++
+	}
+	gone := now.Sub(c.since).Seconds()
+	if gone < 5 {
+		return
+	}
+	line := fmt.Sprintf("%s  %.1f frames a second (%d in front, %d in the background)\n", now.Format("15:04:05"), float64(c.front+c.away)/gone, c.front, c.away)
+	if f, err := os.OpenFile(c.file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		f.WriteString(line)
+		f.Close()
+	}
+	c.since, c.front, c.away = now, 0, 0
 }
 
 // Frame pacing. Kosi always drifts a little, but redrawing the whole sky at
@@ -1112,7 +1164,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 	glass(gtx, r, boxH/2, 0.2+0.6*w.think)
 	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(7)), fade(gold, 0.16+0.2*w.think))
 	dot(gtx.Ops, float64(boxX+dp(26)), float64(boxY+boxH/2), float64(dp(3.6)), gold)
-	w.label(gtx, "Enter \u21b5", boxX+boxW-dp(90), boxY+(boxH-dp(16))/2, dp(70), typeSmall, fade(white, 0.32), text.End, 1)
+	w.label(gtx, "Enter", boxX+boxW-dp(90), boxY+(boxH-dp(16))/2, dp(70), typeSmall, fade(white, 0.32), text.End, 1)
 	{
 		pad := dp(22)
 		off := op.Offset(image.Pt(boxX+dp(46), boxY+(boxH-dp(22))/2)).Push(gtx.Ops)
@@ -1183,7 +1235,7 @@ func quickParts(typed string) []int {
 func (w *Window) drawQuick(gtx layout.Context, found []int, x, width, y int, dp func(float64) int) {
 	total := 0
 	for _, i := range found { // the same width chip() gives each one
-		total += dp(30) + int(float64(len("Open "+partNames[i].Name))*7.2*float64(dp(1))) + dp(8)
+		total += dp(30) + w.textWidth(gtx, "Open "+partNames[i].Name, 12) + dp(4) + dp(8)
 	}
 	cx := x + (width-total+dp(8))/2
 	for _, i := range found {
@@ -1284,7 +1336,7 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 	if !on {
 		label += "  not connected"
 	}
-	width := dp(30) + int(float64(len(label))*7.2*float64(dp(1)))
+	width := dp(34) + w.textWidth(gtx, label, 12)
 	h := dp(26)
 	r := image.Rect(x, y, x+width, y+h)
 	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
@@ -1313,8 +1365,9 @@ func (w *Window) chip(gtx layout.Context, btn *widget.Clickable, x, y int, name 
 // you), the words in white and where it leads, muted. No box; a hairline
 // shows only under the pointer.
 func (w *Window) nudge(gtx layout.Context, btn *widget.Clickable, x, y, width int, said, to string, dp func(float64) int) {
-	sw := int(float64(len(said)) * 6.7 * float64(dp(1)))
-	tw := int(float64(len(to)) * 6.2 * float64(dp(1)))
+	tw := w.textWidth(gtx, to, 12)
+	// a long line gives way to the box's width, never the other way round
+	sw := min(w.textWidth(gtx, said, 13), width-dp(50)-tw)
 	total := dp(16) + sw + dp(14) + tw
 	x0 := x + (width-total)/2
 	h := dp(26)
@@ -1741,6 +1794,19 @@ func (w *Window) label(gtx layout.Context, s string, x, y, width int, sp float32
 	l.MaxLines = lines
 	l.Layout(g)
 	off.Pop()
+}
+
+// textWidth is how wide one line of s is in the window's own font, in
+// pixels. A guess from the number of letters cuts words off on a screen
+// that scales text.
+func (w *Window) textWidth(gtx layout.Context, s string, sp float32) int {
+	m := op.Record(gtx.Ops)
+	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	l := material.Label(w.th, unit.Sp(sp), s)
+	l.MaxLines = 1
+	d := l.Layout(gtx)
+	m.Stop()
+	return d.Size.X + 1
 }
 
 func (w *Window) spinner(gtx layout.Context, x, y, t float64) {
