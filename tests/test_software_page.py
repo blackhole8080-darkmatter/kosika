@@ -99,9 +99,10 @@ class SoftwarePageTest(unittest.TestCase):
         self.assertEqual(saved["problems"], [])
         self.assertEqual(saved["scene"]["look"], "rangoli")
         page = sp.player().decode("utf-8")
-        for name in ("styles_data.js", "styles.js"):
+        for name in ("figure.js", "styles_data.js", "styles.js"):
             self.assertNotIn(f'<script src="{name}">', page)
         self.assertIn("window.KosikaStyles=", page.replace(" = ", "="))
+        self.assertIn("window.KosikaFigure=", page.replace(" = ", "="))
         # The baked file must be what the Kosika file says today, not an older copy of it.
         path = Path(sp.PLAYER).parent.parent / "examples" / "software" / "film_styles.kos"
         run = subprocess.run(

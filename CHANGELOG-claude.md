@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Better bodies and faces in the film styles
+
+Changed: new `software/figure.js` (body, clothes, head, hair and drawn face for
+the five film styles). `sculpt.js` uses it when a kit says `film`, cuts clean
+borders between two materials, and binds the neck, ears and hair so they do not
+tear when the head turns. `styles.js` gives hair a ring of light and lifts
+shaded faces. The player and both exporters load the new file.
+
+Verified: software page 12, software moves 2, name clashes 2, hash stability 1.
+Comic, grey and chalkboard frames of "The clash" are pixel-identical to
+before. Close-ups and full frames drawn in all five styles; a new video.
+
+Not verified: the full suites (left to CI), and playback on a real GPU. A film
+hero takes about 13 s to sculpt here against 7 s for the older figure.
+
 ## 2026-12-23 · Five film styles for Kosika Software
 
 Changed: new `std/anime_styles.kos` (agni, chhaya, vira, rangoli, sandhya as
