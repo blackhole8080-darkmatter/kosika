@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-from . import learning_ops, matrices
+from . import exact, learning_ops, matrices
 
 #: The element type of the receiving array, in a signature.
 ELEMENT = "$element"
@@ -92,7 +92,10 @@ def _split(text: str, separator: str) -> list[str]:
 def _whole(value: float, name: str) -> int:
     # round is half-up, so 2.5 rounds to 3 and -2.5 to -2, on every platform.
     if name == "round":
-        return math.floor(value + 0.5)
+        # Not floor(value + 0.5): that sum is itself rounded, which is wrong
+        # for very large numbers and just under a half.
+        below = math.floor(value)
+        return below + 1 if value - below >= 0.5 else below
     return int(getattr(math, name)(value))
 
 
@@ -117,7 +120,8 @@ def _slice(value: Any, start: Any, end: Any) -> Any:
 def _wave(value: float, name: str) -> float:
     # Degrees in, and rounded, so that the same program gives the same
     # numbers on every computer and a recorded run replays exactly.
-    result = getattr(math, name)(math.radians(value))
+    # Whole turns come off first: a large angle would lose its last digits.
+    result = getattr(math, name)(math.fmod(value, 360) * math.pi / 180)
     return round(result, 9) + 0.0
 
 
@@ -212,6 +216,15 @@ def _unique(items: list[Any]) -> list[Any]:
     return kept
 
 
+def _sum(items: Iterable[Any]) -> Any:
+    # Added one by one, as `+` in a loop does. Python's own `sum` corrects
+    # itself from 3.12 on, so its last digit depends on the Python version.
+    total: Any = 0
+    for item in items:
+        total = total + item
+    return total
+
+
 def _best(items: list[Any], field: str, largest: bool) -> Any:
     if not items:
         return None
@@ -246,11 +259,15 @@ def _power(base: Any, exponent: Any) -> Any:
             raise RuntimeError("0 cannot be raised to a negative power")
         try:
             if times >= 0:
-                result = base**times
+                result = (
+                    base**times
+                    if isinstance(base, int)
+                    else exact.power(base, times)
+                )
             elif isinstance(base, int):
                 result = 1 / (base**-times)
             else:
-                result = base**times
+                result = exact.power(base, times)
         except OverflowError:
             raise RuntimeError("power gives a number too large to hold") from None
         if isinstance(result, float):
@@ -264,7 +281,7 @@ def _power(base: Any, exponent: Any) -> Any:
     if base < 0:
         raise RuntimeError("power needs a whole exponent when the number is negative")
     try:
-        result = round(float(base) ** float(exponent), 9)
+        result = round(exact.power(base, exponent), 9)
     except (OverflowError, ZeroDivisionError):
         raise RuntimeError("power gives a number too large to hold") from None
     return int(result) if result == int(result) and abs(result) < 1e15 else result
@@ -352,12 +369,12 @@ def _sign(value: float) -> int:
 def _log(value: Any) -> float:
     if value <= 0:
         raise RuntimeError("log needs a number above zero")
-    return round(math.log(value), 9) + 0.0
+    return round(exact.log(value), 9) + 0.0
 
 
 def _exp(value: Any) -> float:
     try:
-        return round(math.exp(value), 9) + 0.0
+        return round(exact.exp(value), 9) + 0.0
     except OverflowError as exc:
         raise RuntimeError("exp gives a number too large") from exc
 
@@ -365,7 +382,9 @@ def _exp(value: Any) -> float:
 def _to_fixed(value: Any, digits: Any) -> str:
     if isinstance(digits, bool) or digits != int(digits) or not 0 <= digits <= 20:
         raise RuntimeError("to_fixed needs a whole number of digits from 0 to 20")
-    return f"{float(value):.{int(digits)}f}"
+    text = f"{float(value):.{int(digits)}f}"
+    # Nothing is ever written as minus zero.
+    return text if text.strip("-0.") else text.lstrip("-")
 
 
 def _count_item(items: list[Any], item: Any) -> int:
@@ -413,7 +432,8 @@ def _add_days(text: str, days: Any) -> str:
 
 
 def _days_until(text: str, other: str) -> int:
-    return (_date(other, "days_until") - _date(text, "days_until")).days
+    start = _date(text, "days_until")
+    return (_date(other, "days_until") - start).days
 
 
 def _is_upper_letter(text):
@@ -442,8 +462,9 @@ def _is_hex_colour(text):
 
 
 def _truncate(text, most):
-    if not isinstance(most, int) or most < 1:
+    if isinstance(most, bool) or most != int(most) or most < 1:
         raise RuntimeError("invalid most")
+    most = int(most)
     if len(text) <= most:
         return text
     # need first most-1 characters then ellipsis
@@ -502,7 +523,7 @@ METHODS: tuple[Method, ...] = (
     Method(ANY_ARRAY, "unique", (), RECEIVER, _unique),
     Method("Number[]", "sort", (), RECEIVER, lambda items: sorted(items)),
     Method("Text[]", "sort", (), RECEIVER, lambda items: sorted(items)),
-    Method("Number[]", "sum", (), "Number", lambda items: sum(items)),
+    Method("Number[]", "sum", (), "Number", _sum),
     Method("Number[]", "min", (), "Number?", lambda items: min(items, default=None)),
     Method("Number[]", "max", (), "Number?", lambda items: max(items, default=None)),
     Method(
@@ -510,7 +531,7 @@ METHODS: tuple[Method, ...] = (
         "average",
         (),
         "Number?",
-        lambda items: sum(items) / len(items) if items else None,
+        lambda items: _sum(items) / len(items) if items else None,
     ),
     Method(
         ANY_ARRAY,
@@ -524,7 +545,7 @@ METHODS: tuple[Method, ...] = (
         "sum_by",
         (("field", FIELD_NUMBER),),
         "Number",
-        lambda items, field: sum(item[field] for item in items),
+        lambda items, field: _sum(item[field] for item in items),
     ),
     Method(
         ANY_ARRAY,

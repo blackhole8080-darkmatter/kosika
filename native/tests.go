@@ -39,11 +39,7 @@ func writeJSON(out *bytes.Buffer, v Value) {
 	case *big.Int:
 		out.WriteString(x.String())
 	case float64:
-		text := formatFloat(x)
-		if !strings.ContainsAny(text, ".en") {
-			text += ".0"
-		}
-		out.WriteString(text)
+		out.WriteString(pyNumber(x))
 	case string:
 		encoder := json.NewEncoder(out)
 		encoder.SetEscapeHTML(false)

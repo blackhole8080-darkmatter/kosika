@@ -509,7 +509,16 @@ func pyJSONWith(v Value, sortKeys, compact bool) string {
 		case *big.Int:
 			out.WriteString(x.String())
 		case float64:
-			out.WriteString(pyNumber(x))
+			switch {
+			case math.IsInf(x, 1):
+				out.WriteString("Infinity")
+			case math.IsInf(x, -1):
+				out.WriteString("-Infinity")
+			case math.IsNaN(x):
+				out.WriteString("NaN")
+			default:
+				out.WriteString(pyNumber(x))
+			}
 		case string:
 			writeJSONString(&out, x)
 		case []Value:

@@ -463,6 +463,7 @@ func actTold(a partAction, got map[string]any) (string, error) {
 	}
 	if told, _ := got["told"].(string); told != "" {
 		return told, nil
+	}
 	if started, ok := got["started"].(bool); ok { // every agent's tests
 		of, _ := got["of"].(float64)
 		if !started {
