@@ -7,9 +7,8 @@ answering, it keeps the ask as one episode (brain_record): which tools the
 plan picked, why, which lesson or rule decided it, and how it went.
 
 How it went is honest. Only an answer whose result code checked while
-answering may be "passed", and none of Kosi's tools checks its result yet
-(the Code helper's templates are tested in the repo, not at answer time),
-so an answer that ran is "unchecked" and one whose tool failed is "failed".
+answering may be "passed". The Nexus relay uses a shared verifier; the
+other tools are "unchecked" on success and "failed" when a run fails.
 brain_core itself also refuses "passed" with no checker.
 
 The memory panel in the Kosi window (view "memory") reads the same files:
@@ -73,6 +72,13 @@ def outcome(answer: dict[str, Any]) -> tuple[str, str]:
     """(outcome, checked_by) for one answer, never kinder than the checks."""
 
     tool = str(answer.get("tool", ""))
+    if tool == "Nexus":
+        result = answer.get("nexus") or {}
+        if result.get("state") == "verified" and result.get("track"):
+            return "passed", "Nexus verifier"
+        if result.get("state") in ("stopped", "unavailable"):
+            return "failed", "Nexus"
+        return "unchecked", "none"
     made = answer.get({"Designs": "design", "Code helper": "code", "Capabilities": "caps", "Dive": "dive"}.get(tool, "research"))
     if isinstance(made, dict) and "error" in made:
         return "failed", "run"

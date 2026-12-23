@@ -1,0 +1,2 @@
+import "std/knowledge_house.kos"
+workflow knowledge_house(a:KnowledgeIssue) -> KnowledgeEdition {edition=knowledge_compile(a)}

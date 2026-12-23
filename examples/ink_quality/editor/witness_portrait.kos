@@ -1,0 +1,116 @@
+// The Witness study: modest close-up lens travel and controlled ink accents.
+// Pose-specific line shapes are authored; the front-view landmarks share one proportion model.
+record WitnessAsk { shot:Text }
+record WitnessCard { x:Number y:Number scale:Number }
+record WitnessFrame { index:Number cards:WitnessCard[] }
+record WitnessInk { x:Number y:Number r:Number alpha:Number color:Number }
+record WitnessPoint { x:Number y:Number }
+record WitnessPair { left:WitnessPoint right:WitnessPoint }
+record WitnessFace {
+ axis:Number width:Number height:Number crown:WitnessPoint chin:WitnessPoint
+ temple:WitnessPair cheek:WitnessPair jaw:WitnessPair chinCurve:WitnessPair
+ eye:WitnessPair innerEye:WitnessPair outerEye:WitnessPair brow:WitnessPair iris:Number
+ noseRoot:WitnessPoint noseTip:WitnessPoint noseBase:WitnessPoint noseWing:WitnessPair
+ lip:WitnessPoint mouth:WitnessPair ear:WitnessPair
+}
+record WitnessAct {
+ index:Number ms:Number shift:Number blink:Number upper:Number lower:Number pupil:Number irisY:Number mouth:Number
+}
+record WitnessPlan { shot:Text frames:WitnessFrame[] ink:WitnessInk[] face:WitnessFace acting:WitnessAct[] }
+fn witness_ease(u:Number) -> Number {
+ let v=if u<0 {0} else {if u>1 {1} else {u}}
+ return v*v*(3-2*v)
+}
+fn witness_acting() -> WitnessAct[] {
+ return for i in 0 until 49 {
+  let ms=i*1000/24
+  let shut=witness_ease((i-6)/3)
+  let reopen=witness_ease((i-9)/5)
+  let blink=shut*(1-reopen)
+  let shift=witness_ease((i-13)/18)
+  let open=1-blink
+  {index:i,ms:ms,shift:shift,blink:blink,upper:(-23-13*shift)*open+3*blink,
+   lower:(22+9*shift)*open+3*blink,pupil:10.4-2.1*shift,irisY:-shift,mouth:11*shift}
+ }
+}
+fn witness_pair(x:Number,y:Number,dx:Number) -> WitnessPair {
+ return {left:{x:x-dx,y:y},right:{x:x+dx,y:y}}
+}
+fn witness_face() -> WitnessFace {
+ let x=332
+ let top=145
+ let span=480
+ let width=344
+ let eyeY=top+span*0.514
+ let eyeSpan=width*0.253
+ let eyeOffset=width*0.235
+ let noseY=top+span*0.715
+ let mouthY=top+span*0.83
+ return {axis:x,width:width,height:span,crown:{x:x,y:top},chin:{x:x,y:top+span},
+  temple:witness_pair(x,top+span*0.352,width*0.486),cheek:witness_pair(x,top+span*0.665,width*0.5),
+  jaw:witness_pair(x,top+span*0.87,width*0.325),chinCurve:witness_pair(x,top+span*0.973,width*0.14),
+  eye:witness_pair(x,eyeY,eyeOffset),innerEye:witness_pair(x,eyeY,eyeOffset-eyeSpan/2),
+  outerEye:witness_pair(x,eyeY,eyeOffset+eyeSpan/2),brow:witness_pair(x,eyeY-span*0.095,eyeOffset),iris:eyeSpan*0.244,
+  noseRoot:{x:x,y:eyeY-span*0.035},noseTip:{x:x,y:noseY-span*0.025},noseBase:{x:x,y:noseY},noseWing:witness_pair(x,noseY-span*0.013,width*0.085),
+  lip:{x:x,y:mouthY},mouth:witness_pair(x,mouthY,width*0.144),ear:witness_pair(x,top+span*0.602,width*0.517)}
+}
+fn witness_frames() -> WitnessFrame[] {
+ let depths=[0,0.23,0.53,0.57,0.81]
+ return for i in 0 until 40 {
+  let u=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let t=u*u*(3-2*u)-0.5
+  let cards=for d in depths {{x:-27*t*d,y:17*t*d,scale:1+t*d*0.104}}
+  {index:i,cards:cards}
+ }
+}
+fn witness_ink() -> WitnessInk[] {
+ return for i in 0 until 360 {
+  let u=((i*139)%367)/366
+  let v=((i*93+11)%149-74)/74
+  let right=i%2==0
+  let x=if right {472+192*u+v*83} else {164-188*u+v*77}
+  let y=if right {205+525*u+v*84} else {781-437*u+v*92}
+  let r=0.39+(i*43)%29/19+((i*31)%12)*((i*31)%12)/86
+  {x:x,y:y,r:r,alpha:0.15+(i*17)%59/100,color:i%3}
+ }
+}
+fn witness_plan(a:WitnessAsk) -> WitnessPlan {
+ return {shot:a.shot,frames:witness_frames(),ink:witness_ink(),face:witness_face(),acting:witness_acting()}
+}
+workflow witness_portrait(a:WitnessAsk) -> WitnessPlan {
+ plan=witness_plan(a)
+}
+test "close-up travel remains anchored without part drift" {
+ expect witness_frames().length()==40 and witness_frames()[19].cards.length()==5
+ expect witness_frames()[19].cards[3].scale==1 and witness_frames()[19].cards[3].x==0
+ expect witness_frames()[39].cards[3].x-witness_frames()[39].cards[2].x> -1
+}
+test "ink has 360 deterministic seeds placed on both outer sides" {
+ expect witness_ink().length()==360 and witness_ink()[0].x>315
+ expect witness_ink()[1].x<195 and witness_ink()[1].alpha<1
+}
+
+test "face landmarks mirror on the one center axis" {
+ expect (witness_face().eye.left.x+witness_face().eye.right.x)/2==witness_face().axis
+ expect witness_face().eye.left.y==witness_face().eye.right.y
+ expect witness_face().brow.left.y==witness_face().brow.right.y
+ expect (witness_face().noseWing.left.x+witness_face().noseWing.right.x)/2==witness_face().axis
+ expect (witness_face().mouth.left.x+witness_face().mouth.right.x)/2==witness_face().axis
+ expect (witness_face().jaw.left.x+witness_face().jaw.right.x)/2==witness_face().axis
+}
+test "eye line, nose, mouth and chin follow the portrait ratios" {
+ expect witness_face().eye.left.y>witness_face().crown.y+witness_face().height*0.5
+ expect witness_face().eye.left.y<witness_face().noseTip.y and witness_face().noseBase.y<witness_face().lip.y
+ expect witness_face().lip.y<witness_face().chin.y and witness_face().chin.x==witness_face().axis
+ expect witness_face().innerEye.left.x>witness_face().eye.left.x and witness_face().innerEye.right.x<witness_face().eye.right.x
+ expect witness_face().iris>20 and witness_face().iris<22
+}
+
+test "acting starts in Resolve, closes for one blink, then settles in Unease" {
+ expect witness_acting().length()==49 and witness_acting()[48].ms==2000
+ expect witness_acting()[0].shift==0 and witness_acting()[0].upper<0
+ expect witness_acting()[9].blink==1 and witness_acting()[9].upper==witness_acting()[9].lower
+ expect witness_acting()[14].blink==0 and witness_acting()[20].shift>0 and witness_acting()[20].shift<1
+ expect witness_acting()[31].shift==1 and witness_acting()[48].mouth==11
+ expect witness_acting()[48].pupil<witness_acting()[0].pupil
+}

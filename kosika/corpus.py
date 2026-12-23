@@ -427,6 +427,9 @@ def _record_operators(decl: Declaration, lines: Sequence[str]) -> Iterator[Mutat
                 "check/operator-type-mismatch",
                 "check/iteration-type",
                 "check/field-access",
+                # a bare {...} given to the field is then read as a record
+                # of the new type, and no such record exists
+                "check/unknown-record",
             }
         ),
     )

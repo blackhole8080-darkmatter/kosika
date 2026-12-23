@@ -1,0 +1,143 @@
+// Solid colour storyboard. Dedicated drawing recipes; no gradient effects.
+import "psycho_cel_faces.kos"
+export [prison_cel_art]
+record CelRoom {wall:Text shadow:Text stone:Text beam:Text lamp:Text ink:Text floor:Text}
+fn cel_room(warm:Bool) -> CelRoom {
+ if warm {return {wall:"#4c4144",shadow:"#362f36",stone:"#605053",beam:"#765c52",lamp:"#ebba81",ink:"#201e28",floor:"#3b343b"}}
+ return {wall:"#465761",shadow:"#303c49",stone:"#627580",beam:"#738b92",lamp:"#c5d6d1",ink:"#202a37",floor:"#374550"}
+}
+fn cel_stone(p:CelRoom) -> Text {
+ let joints=for i in 0 until 8 {
+  let y=i*50+26
+  let x=if i%2==0 {15} else {76}
+  f"M0 {y}H960m-960 2h960 M{x} {y}v50m137 -50v50m137 -50v50m137 -50v50m137 -50v50m137 -50v50m137 -50v50"
+ }
+ let lines=joints.join(" ")
+ return f"<path d='{lines}' fill='none' stroke='{p.shadow}' stroke-width='1.2'/>"
+}
+fn cel_drift() -> Text {
+ let flakes=for i in 0 until 35 {
+  let x=(i*287+37)%960
+  let y=(i*157+i*i*13)%500+13
+  let c=if i%3==0 {"#c4d1d4"} else {"#8c9ca6"}
+  let r=if i%7==0 {2.2} else {1.2}
+  f"<circle cx='{x}' cy='{y}' r='{r}' fill='{c}'/>"
+ }
+ return flakes.join("")
+}
+record ThresholdCards {wall:Text arch:Text tunnel:Text gate:Text floor:Text snow:Text}
+fn threshold_cards(p:CelRoom) -> ThresholdCards {
+ let masonry=cel_stone(p)
+ let snow=cel_drift()
+ let wall=f"<rect width='960' height='540' fill='#465660'/>{masonry}<path d='M0 0H307L268 84L269 421H0Z M704 0H960V421H747L747 102Z' fill='#394853'/>"
+ let arch=f"<path d='M272 430V241C272 101 367 33 503 33C633 33 735 113 735 243V430Z' fill='#74838a' stroke='{p.ink}' stroke-width='6'/><path d='M303 430V245C303 128 386 65 503 65C618 65 703 133 703 245V430Z' fill='#546771' stroke='#344551' stroke-width='3'/><path d='M342 419V249C342 153 413 102 503 102C597 102 664 153 664 249V419Z' fill='#273441' stroke='{p.ink}' stroke-width='7'/>"
+ let tunnel=f"<path d='M383 421V251Q390 133 505 132Q625 136 623 251V421Z' fill='#627882'/><path d='M424 417V254Q428 171 505 165Q583 171 585 254V417Z' fill='#9aafb0'/>"
+ let gate=f"<path d='M345 254L407 271V387L345 420Z M662 253L605 270V388L662 418Z' fill='#425562' stroke='{p.ink}' stroke-width='5'/><path d='M361 267V411m18 -137v128m17 -123v114m222 -115v116m17 -122v129m17 -138v147' stroke='{p.ink}' stroke-width='4'/>"
+ let floor=f"<path d='M0 410L360 400L621 400L960 411V540H0Z' fill='#435660'/><path d='M0 431L315 413L386 422L294 434L210 435L140 452L0 454Z M960 419L708 410L648 422L730 439L832 439L960 455Z' fill='#becacf'/><path d='M359 484L458 407H547L675 484L618 503L383 506Z' fill='#8d9fa4'/><path d='M512 430L629 482L586 495L497 452Z' fill='#5f7380'/><g aria-label='Adam Voss, seen from behind' transform='translate(493 307)'><path d='M-16 79L-3 79L-5 111L-14 140L-27 142L-24 136L-17 109Z M-2 79L12 79L19 110L20 133L27 138L25 143L9 143L7 138L5 111Z' fill='#2f3948' stroke='#273340' stroke-width='2'/><path d='M-8 2L7 4L10 18L-11 18Z' fill='#a99489'/><path d='M-12 13L-29 25L-39 56L-32 69L-25 65L-24 87L-2 91L23 86L23 67L29 66L35 57L27 32L16 20L7 13L0 20Z' fill='#464e60' stroke='#252e3b' stroke-width='2.4'/><path d='M-29 29L-32 55L-25 64L-24 87L-8 90L-12 62L-11 25Z M13 28L22 41L27 60L33 57L25 33Z' fill='#343d50'/><path d='M-21 -12L-19 -27L-4 -36L17 -31L24 -17L20 -3L11 8L-6 9L-16 3Z' fill='#2b2e3d' stroke='#242b38' stroke-width='2'/><path d='M-19 -22Q-2 -36 16 -29L19 -22Q4 -28 -16 -15Z' fill='#4b5368'/></g>"
+ return {wall:wall,arch:arch,tunnel:tunnel,gate:gate,floor:floor,snow:snow}
+}
+fn cel_threshold(p:CelRoom) -> Text {
+ let c=threshold_cards(p)
+ return c.wall+c.arch+c.tunnel+c.gate+c.floor+c.snow
+}
+fn cel_hall(p:CelRoom,two:Bool,reverse:Bool) -> Text {
+ let j=cel_stone(p)
+ let tx=if reverse {"translate(960 0) scale(-1 1)"} else {""}
+ let bay=if two {"M344 345V167Q344 71 452 65Q564 68 564 168V345Z"} else {"M666 473V182Q668 13 799 14Q928 21 928 185V473Z"}
+ let inset=if two {"M370 344V175Q374 96 451 92Q532 96 538 176V344Z"} else {"M699 478V190Q708 50 799 46Q891 49 898 190V478Z"}
+ let rails=if two {"M402 145V342m30 -218v218m31 -217v217m30 -201v201m28 -180v180M374 214h160m-160 61h162"} else {"M729 120V481m37 -397v397m36 -404v404m36 -399v399m33 -374v374M711 209H889m-178 76h178m-178 77h178"}
+ let surface=f"<rect width='960' height='540' fill='{p.wall}'/>{j}<path d='M0 0H960L686 49L519 77H381L219 41Z' fill='{p.shadow}'/><path d='M0 355L449 313L960 369V540H0Z' fill='{p.floor}'/><path d='M0 410L423 332L516 333L960 415V460L517 362L418 364L0 469Z' fill='{p.shadow}'/><path d='M0 444L416 350H516L960 456M0 510L414 380H526L960 518' fill='none' stroke='{p.ink}' stroke-width='2'/><path d='{bay}' fill='{p.stone}' stroke='{p.ink}' stroke-width='5'/><path d='{inset}' fill='{p.shadow}' stroke='{p.ink}' stroke-width='5'/><path d='{rails}' fill='none' stroke='{p.ink}' stroke-width='5'/>"
+ let window=f"<path d='M44 53L115 26Q162 34 162 83V186L43 216Z' fill='{p.stone}' stroke='{p.ink}' stroke-width='5'/><path d='M55 70L116 42Q146 47 145 84V171L56 196Z' fill='{p.lamp}'/><path d='M78 63V188m26 -136v132m25 -133v125M54 116l93 -28' stroke='{p.ink}' stroke-width='4'/><path d='M52 216L160 186L525 340L839 478L686 484L368 357Z' fill='{p.beam}'/><path d='M77 213l7 -3 565 272h-16Z M105 203l7 -2 626 279 -15 1Z' fill='{p.stone}'/>"
+ let lamp=f"<path d='M190 104L287 81L341 205L212 252L148 177Z' fill='{p.beam}'/><path d='M207 129L230 116L254 129V193L231 205L207 193Z' fill='{p.shadow}' stroke='{p.ink}' stroke-width='3'/><path d='M217 138L230 130L244 138V184L231 191L217 183Z' fill='{p.lamp}'/><path d='M232 130V191M217 156h27' stroke='{p.ink}' stroke-width='2.5'/>"
+ let right=f"<path d='M812 0H960V398L882 379L812 344Z' fill='{p.shadow}'/><path d='M820 0H841V352L821 343Z' fill='{p.ink}'/><path d='M806 153L823 144L840 153V197L823 207L806 197Z' fill='{p.ink}'/><path d='M814 160L823 154L833 160V191L823 196L814 190Z' fill='#e8b682'/>"
+ let light=if two {window+right} else {if reverse {window} else {lamp}}
+ return f"<g transform='{tx}'>{surface}{light}</g>"
+}
+fn cel_recognition(hall:Text,adam:Text,p:CelRoom) -> Text {
+ let vin=cel_bust_at(true,true,668,200,1.15,true)
+ return f"{hall}{adam}{vin}<path d='M0 525L132 513L162 540H0Z M960 518L840 515L811 540H960Z' fill='{p.shadow}'/>"
+}
+fn prison_cel_art(shot:Text) -> Text {
+ let warm=shot=="welcome"
+ let reverse=shot=="reverse"
+ let two=shot=="recognition"
+ let p=cel_room(warm)
+ if shot=="threshold" {return cel_threshold(p)}
+ let hall=cel_hall(p,two,reverse)
+ if two {return cel_recognition(hall,cel_bust_at(false,true,307,183,1.24,false),p)}
+ if warm {
+  let vin=cel_bust_at(true,true,570,52,1.92,true)
+  let adam="<path d='M0 0H174Q157 101 163 158L188 229L164 284L128 310L147 345L250 396L356 540H0Z' fill='#262630'/><path d='M0 412L87 353L148 343L201 368L114 460L81 540H0Z' fill='#30303e'/>"
+  return hall+vin+adam
+ }
+ let adam=cel_bust_at(false,true,388,42,1.95,false)
+ let vin="<path d='M960 26V540H663L710 469L787 409L812 379L798 348L814 316L833 278L822 198L854 119Z' fill='#222733'/><path d='M960 409L907 368L813 377L775 421L848 476L874 540H960Z' fill='#2a3041'/>"
+ return hall+adam+vin
+}
+
+record NoticeAsk {shot:Text}
+record NoticeKey {angle:Number hold:Number beat:Text svg:Text}
+record NoticeCut {shot:Text title:Text fps:Number duration:Number frames:NoticeKey[]}
+fn notice_frame(hall:Text,p:CelRoom,view:Number,look:Bool,ticks:Number,beat:Text) -> NoticeKey {
+ let adam=cel_recognition_adam(view,look,307,183,1.24)
+ let scene=cel_recognition(hall,adam,p)
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540' role='img' aria-label='Recognition: {beat}'><title>Recognition: {beat}</title>{scene}</svg>"
+ return {angle:view*45,hold:ticks,beat:beat,svg:svg}
+}
+fn prison_notice(a:NoticeAsk) -> NoticeCut {
+ if a.shot!="recognition" {return {shot:"",title:"",fps:24,duration:0,frames:[]}}
+ let p=cel_room(false)
+ let hall=cel_hall(p,true,false)
+ let frames=[notice_frame(hall,p,0.5,false,27,"Forward hold"),notice_frame(hall,p,0.5,true,7,"Eyes find Vincent"),notice_frame(hall,p,1,true,4,"Head follows"),notice_frame(hall,p,1.5,true,4,"Turn nearing profile"),notice_frame(hall,p,2,true,54,"Settled eyeline")]
+ return {shot:a.shot,title:"Adam notices Vincent",fps:24,duration:4,frames:frames}
+}
+workflow psycho_prison_notice(a:NoticeAsk) -> NoticeCut {output=prison_notice(a)}
+test "recognition preserves the static end frame with a separate eyes-first beat" {
+ a=prison_notice({shot:"recognition"})
+ expect a.fps==24 and a.duration==4 and a.frames[0].hold+a.frames[1].hold+a.frames[2].hold+a.frames[3].hold+a.frames[4].hold==96
+ expect a.frames[0].angle==a.frames[1].angle and a.frames[0].svg!=a.frames[1].svg and a.frames[4].svg.contains(prison_cel_art("recognition"))
+ expect a.frames[2].angle==45 and a.frames[3].angle==67.5 and a.frames[4].angle==90 and prison_notice({shot:"welcome"}).shot==""
+}
+
+record ThresholdAsk {shot:Text}
+record ThresholdScale {wall:Number arch:Number tunnel:Number gate:Number floor:Number}
+record ThresholdKey {frame:Number hold:Number scales:ThresholdScale svg:Text}
+record ThresholdCut {shot:Text duration:Number fps:Number locked:Text frames:ThresholdKey[]}
+fn threshold_svg(scene:Text) -> Text {
+ return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540' role='img' aria-label='Psycho Society: Threshold'>{scene}</svg>"
+}
+fn threshold_plane(art:Text,key:Text,scale:Number,drift:Number) -> Text {
+ let x=504*(1-scale)+drift
+ let y=315*(1-scale)
+ return f"<g data-card='{key}' transform='translate({x} {y}) scale({scale})'>{art}</g>"
+}
+fn threshold_pose(c:ThresholdCards,i:Number) -> ThresholdKey {
+ let t=i/39
+ let soft=t*t*(3-2*t)
+ let travel=soft*1.45
+ let wall=9/(9-travel)
+ let arch=6.5/(6.5-travel)
+ let gate=8/(8-travel)
+ let floor=10/(10-travel)
+ let tunnel=16/(16-travel)
+ let a=threshold_plane(c.wall,"near-wall",wall,-12*soft)
+ let b=threshold_plane(c.arch,"near-arch",arch,-16*soft)
+ let d=threshold_plane(c.tunnel,"far-corridor",tunnel,-5*soft)
+ let e=threshold_plane(c.gate,"gate",gate,-12*soft)
+ let f=threshold_plane(c.floor,"floor-adam-shadow",floor,-9*soft)
+ let svg=threshold_svg(a+b+d+e+f+c.snow)
+ return {frame:i*2,hold:2,scales:{wall:wall,arch:arch,tunnel:tunnel,gate:gate,floor:floor},svg:svg}
+}
+fn threshold_compare(a:ThresholdAsk) -> ThresholdCut {
+ if a.shot!="threshold" {return {shot:"",duration:0,fps:25,locked:"",frames:[]}}
+ let c=threshold_cards(cel_room(false))
+ let locked=threshold_svg(cel_threshold(cel_room(false)))
+ let frames=for i in 0 until 40 {threshold_pose(c,i)}
+ return {shot:a.shot,duration:3.2,fps:25,locked:locked,frames:frames}
+}
+workflow psycho_prison_threshold_depth(a:ThresholdAsk) -> ThresholdCut {output=threshold_compare(a)}
+test "threshold moves near cards farther and keeps the actor and its contact shadow together" {
+ s=threshold_compare({shot:"threshold"})
+ no=threshold_compare({shot:"welcome"})
+ expect s.frames.length()==40 and s.frames[39].frame+s.frames[39].hold==80 and s.duration==3.2 and s.frames[0].scales.arch==1 and s.frames[39].scales.arch>s.frames[39].scales.gate and s.frames[39].scales.gate>s.frames[39].scales.floor and s.frames[39].scales.floor>s.frames[39].scales.tunnel and s.frames[39].svg.contains("floor-adam-shadow") and s.locked==threshold_svg(cel_threshold(cel_room(false))) and no.frames.length()==0
+}
