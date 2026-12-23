@@ -1,0 +1,271 @@
+import "std/designs_anime_color.kos"
+import "std/designs_anime_fx.kos"
+import "psycho_prison_cast.kos"
+import "psycho_prison_finish.kos"
+import "psycho_prison_paint.kos"
+import "psycho_prison_anatomy.kos"
+import "psycho_prison_strand.kos"
+import "psycho_prison_cel.kos"
+record PrisonAsk { shot:Text }
+record PrisonPaintAsk { shot:Text finish:Text }
+record PrisonFinishAsk { shot:Text characters:Text }
+record PrisonKey { shot:Text title:Text camera:Text palette:Text weather:Text duration:Number dialogue:Text svg:Text }
+fn pg_r(role:Text,a:Text,b:Text,c:Text) -> AnimeRamp {return {role:role,shadow:a,mid:b,light:c}}
+fn pg_palette(m:Text) -> AnimePalette {
+ let cold=m!="sepia"
+ let open=m=="winter"
+ let sky=if open {pg_r("sky","#222e3d","#586b7b","#acbfc4")} else {if cold {pg_r("sky","#172029","#394651","#75838a")} else {pg_r("sky","#271e26","#55474a","#8f7768")}}
+ let wall=if open {pg_r("distance","#242a31","#4a545c","#798991")} else {if cold {pg_r("distance","#1b232b","#3e4a51","#788587")} else {pg_r("distance","#272127","#524347","#80706a")}}
+ let light=if cold {pg_r("light","#685a59","#a99988","#f3e5ce")} else {pg_r("light","#62434a","#a1816b","#e9cdaa")}
+ return {name:m,label:m,ink:"#13151b",paper:"#efeadc",key:0.38,rim:0.78,ramps:[sky,wall,
+   pg_r("water","#352630","#5f3e48","#a2777b"),pg_r("cloth","#28252e","#514953","#81747a"),
+   pg_r("skin","#756d70","#c2b3a7","#e0d1bb"),pg_r("skin-brown","#625256","#ab9584","#d0b29a"),
+   pg_r("skin-deep","#54414b","#866864","#bb9582"),pg_r("hair","#17191f","#363540","#676270"),light]}
+}
+fn pgc(p:AnimePalette,r:Text,v:Number) -> Text {return anime_paint(p,{role:r,light:v},"cel")}
+fn pgn(a:Number) -> Text {return a.to_fixed(1)}
+fn pg_path(d:Text,f:Text) -> Text {return f"<path d='{d}' fill='{f}'/>"}
+fn pg_surface(p:AnimePalette,a:Text,b:Text,glow:Text) -> Text {
+ return f"<defs><linearGradient id='prison-wall' x2='.82' y2='1'><stop stop-color='{a}'/><stop offset='1' stop-color='{b}'/></linearGradient><linearGradient id='prison-beam' x2='.64' y2='1'><stop stop-color='{glow}' stop-opacity='.57'/><stop offset='.5' stop-color='{glow}' stop-opacity='.19'/><stop offset='1' stop-color='{glow}' stop-opacity='0'/></linearGradient><linearGradient id='prison-floor' x2='0' y2='1'><stop stop-color='{b}'/><stop offset='1' stop-color='{a}'/></linearGradient><radialGradient id='prison-vignette' cx='.54' cy='.43' r='.66'><stop offset='.48' stop-color='{p.ink}' stop-opacity='0'/><stop offset='1' stop-color='{p.ink}' stop-opacity='.52'/></radialGradient><radialGradient id='prison-fog' cy='.51' r='.48'><stop stop-color='{glow}' stop-opacity='.16'/><stop offset='1' stop-color='{glow}' stop-opacity='0'/></radialGradient></defs>"
+}
+fn pg_snow(p:AnimePalette,t:Number) -> Text {
+ let marks=anime_fx_rain({w:960,h:540},{seed:62,phase:t,strength:0.9},48,0.21)
+ let snow=for a in marks where a.y<442 {{..a,kind:"mote",radius:a.stroke*1.3,opacity:a.opacity*1.7}}
+ return anime_fx_svg(snow,pgc(p,"light",0.92),41)
+}
+fn pg_motes(p:AnimePalette,x:Number,y:Number,t:Number) -> Text {
+ let m=anime_fx_motes({seed:19,phase:t,strength:0.60},{x:x,y:y},155,14)
+ return anime_fx_svg(m,pgc(p,"sky",0.94),42)
+}
+fn pg_stone(p:AnimePalette,wide:Bool) -> Text {
+ let ink=p.ink
+ let lit=pgc(p,"distance",0.90)
+ let n=if wide {10} else {8}
+ let courses=for i in 0 until n {
+  let y=i*57+34
+  let d=if i%2==0 {0} else {52}
+  let vertical=for j in 0 until 11 {
+   let x=(j*104+d+(i*j)%19)-21
+   let q=27+(j*17+i*13)%23
+   f"M{pgn(x)} {pgn(y)}l{(j*7)%9-4} {q}"
+  }
+  let lines=vertical.join("")
+  f"<path d='M0 {y}l105 -1 180 3 207 -1 300 1 168 -3{lines}' stroke='{ink}' stroke-width='1.8' opacity='.35' fill='none'/><path d='M0 {y+2}l102 1 180 2 207 -1 300 0 171 -3' stroke='{lit}' stroke-width='1' opacity='.27' fill='none'/>"
+ }
+ let mark=for k in 0 until 105 {
+  let x=(k*751+31)%959
+  let y=(k*197+(k*k*71)%743)%449
+  let w=2+(k*173)%15
+  let c=if k%3==0 {lit} else {ink}
+  f"<path d='M{x} {y}l{w} {(k*11)%6-4} -{w*0.7} 4z' fill='{c}' opacity='.12'/>"
+ }
+ return courses.join("")+mark.join("")
+}
+fn pg_entry(p:AnimePalette,finish:Bool,paint:Bool,study:Bool,detail:Bool) -> Text {
+ let sky=pgc(p,"sky",0.91)
+ let ash=pgc(p,"distance",0.57)
+ let granite=pgc(p,"distance",0.90)
+ let ink=p.ink
+ let snow=pgc(p,"light",0.89)
+ let low=pgc(p,"distance",0.15)
+ let wire=pgc(p,"light",0.52)
+ let shapes=pg_surface(p,granite,low,sky)
+ let masonry=pg_stone(p,true)
+ let joints=for i in 0 until 12 {
+  let a=180+180*i/12
+  let ix=506+a.cos()*163
+  let iy=264+a.sin()*177
+  let ox=506+a.cos()*226
+  let oy=263+a.sin()*234
+  f"<path d='M{pgn(ix)} {pgn(iy)}L{pgn(ox)} {pgn(oy)}' stroke='{ink}' stroke-width='2.2' opacity='.59'/>"
+ }
+ let seams=joints.join("")
+ let bars=for i in 0 until 11 {
+  let x=350+i*32
+  f"<path d='M{x} 77v371' stroke='{ink}' stroke-width='5.2'/><path d='M{x+2} 77v371' stroke='{granite}' stroke-width='.85' opacity='.62'/>"
+ }
+ let grill=bars.join("")
+ let hills=f"<path d='M0 309L44 287L82 294 131 241 152 264 188 230 232 285 306 252 347 292 404 274 469 298 530 272 583 290 648 260 728 290 796 233 837 254 867 210 924 270 960 274V400H0Z' fill='{sky}'/><path d='M0 335L66 304 99 311 143 291 191 303 228 289 297 318 352 311 390 324 451 311 516 319 601 299 672 311 733 294 788 304 852 283 912 312 960 294V461H0Z' fill='{ash}'/>"
+ let wall=f"<path d='M0 0H960V440H0Z' fill='url(#prison-wall)'/><defs><clipPath id='gate-open'><path d='M353 426V276C353 91 449 95 507 95C551 95 664 104 664 276V426Z'/></clipPath></defs>{masonry}<path d='M0 342L311 289V437H0Z M960 336L705 271V436H960Z' fill='{low}' opacity='.43'/><path d='M282 432V262C282 111 375 29 506 29C626 29 731 114 731 262V432ZM349 426V273C349 150 421 96 506 96C594 96 662 154 662 273V426Z' fill='{ash}' fill-rule='evenodd' stroke='{ink}' stroke-width='5'/><path d='M289 423V263C289 122 390 36 506 36C620 36 724 126 724 264V420' stroke='{sky}' stroke-width='4' fill='none' opacity='.67'/>{seams}<g clip-path='url(#gate-open)'><rect x='344' y='89' width='328' height='357' fill='{low}'/><path d='M393 423V271C393 161 446 130 510 130C574 130 621 172 621 268V430Z' fill='{ash}'/><path d='M426 433V261C426 190 449 169 512 158C560 158 588 200 588 265V435Z' fill='{sky}' opacity='.55'/><defs><clipPath id='open-leaves'><path d='M353 130L440 179V385L353 425Z M662 126L579 176V388L662 426Z'/></clipPath></defs><g clip-path='url(#open-leaves)'><path d='M353 214L440 250 M353 350L440 331 M662 211L579 251 M662 347L579 331' stroke='{ink}' stroke-width='7'/>{grill}</g><path d='M437 176V382L353 425M582 176V385L662 426' stroke='{ink}' stroke-width='5' fill='none'/></g><path d='M349 419L349 280C349 177 407 98 504 98C607 98 666 174 666 274V419' stroke='{ink}' stroke-width='8' fill='none'/>"
+ let ground=f"<path d='M0 420L317 389L726 398L960 420V540H0Z' fill='url(#prison-floor)'/><path d='M0 433L320 405 397 415 317 427 388 431 263 449 225 469 0 486Z M960 421L728 403 660 412 702 423 652 428 781 446 844 464 960 462Z' fill='{snow}' opacity='.57'/><path d='M397 417l112 -23 84 22 -62 8 98 8 21 10 -170 19 -194 48 -46 -5 136 -45 -27 -8 105 -21Z' fill='{low}' opacity='.39'/><path d='M52 488l134 -18m-56 45 28 -6m533 -47 119 12m-12 24 122 10m-222 -38 52 4m-313 -51 26 -4' stroke='{wire}' stroke-width='2' opacity='.45' fill='none'/>"
+ let streak=pg_snow(p,0.29)
+ let inkstone=if detail {prison_stone_detail("threshold")} else {""}
+ let room=if study {prison_paint_room("threshold")+prison_study_depth("threshold")+inkstone} else {if paint {prison_paint_room("threshold")} else {""}}
+ let adam=if study {if detail {prison_detail_walk(509,262,0.97)} else {prison_study_walk(509,262,0.97)}} else {if paint {psycho_painted_walk(p,509,262,0.97)} else {if finish {psycho_finished_walk(p,509,262,0.97)} else {psycho_walk_key(p,509,262,0.97)}}}
+ return f"{shapes}<path d='M0 0H960V443H0Z' fill='{ash}'/>{hills}{wall}{ground}<ellipse cx='491' cy='463' rx='376' ry='54' fill='url(#prison-fog)'/>{room}{adam}{streak}<path d='M0 0H960V540H0Z' fill='url(#prison-vignette)'/>"
+}
+fn pg_angle(p:AnimePalette,reverse:Bool) -> Text {
+ let ink=p.ink
+ let dark=pgc(p,"distance",0.10)
+ let mid=pgc(p,"distance",0.55)
+ let stone=pgc(p,"distance",0.85)
+ let ivory=pgc(p,"light",0.9)
+ let sh=pg_surface(p,mid,dark,stone)
+ let ledges=pg_stone(p,false)
+ let arch=f"<path d='M662 540V183C662 47 707 8 796 0C874 -6 939 50 939 175V540Z M703 540V183C703 91 747 44 800 44C851 44 901 98 901 180V540Z' fill='{dark}' fill-rule='evenodd' stroke='{ink}' stroke-width='4'/><path d='M669 539V183C669 55 720 14 796 8C875 4 931 56 931 179V540' stroke='{stone}' stroke-width='2.5' opacity='.55' fill='none'/><path d='M701 540V190Q717 104 799 92Q877 120 900 191V540Z' fill='{ink}'/><path d='M731 540V213Q754 158 802 147Q847 162 870 212V540Z' fill='{dark}'/><path d='M736 225h132m-116 -47v362m45 -385v385m45 -366v366m-109 -194h134' stroke='{ink}' stroke-width='5' opacity='.75'/>"
+ let low=f"<path d='M0 355L673 415 960 381V540H0Z' fill='url(#prison-floor)'/><path d='M0 369L673 425 960 387M0 474L680 475 960 412M0 512L680 498 960 443' stroke='{ink}' opacity='.48' stroke-width='2' fill='none'/>"
+ let lamp=anime_fx_svg(anime_fx_halo({seed:3,phase:0.42,strength:0.74},{x:248,y:174},147),ivory,48)
+ let warm=f"<path d='M237 135l10 -11 13 9 4 50 -16 11 -16 -10z' fill='{ink}' stroke='{stone}' stroke-width='2'/><path d='M242 147l7 -7 8 7v31l-8 5 -8 -6Z' fill='{ivory}'/>{lamp}"
+ let window=f"<path d='M115 257V64Q152 23 188 42Q213 60 213 100V223Z' fill='{dark}' stroke='{stone}' stroke-width='3'/><path d='M127 241V72Q154 40 186 53Q202 63 203 102V208Z' fill='{stone}'/><path d='M144 58v174m26 -183v171m24 -170v161m-67 -72 78 -30' fill='none' stroke='{ink}' stroke-width='4'/><path d='M130 87L197 56L574 511H255Z' fill='url(#prison-beam)' opacity='.7'/>"
+ let inner=if reverse {window} else {warm}
+ let layout=if reverse {"translate(960 0) scale(-1 1)"} else {""}
+ return f"{sh}<path d='M0 0H960V540H0Z' fill='url(#prison-wall)'/><g transform='{layout}'>{ledges}{low}{arch}{inner}</g><ellipse cx='468' cy='425' rx='399' ry='81' fill='url(#prison-fog)'/>"
+}
+fn pg_hall(p:AnimePalette,crop:Bool) -> Text {
+ let ink=p.ink
+ let stone=pgc(p,"distance",0.56)
+ let base=pgc(p,"distance",0.18)
+ let ash=pgc(p,"distance",0.92)
+ let diffuse=pgc(p,"sky",0.9)
+ let pearl=pgc(p,"light",0.91)
+ let mortar=pgc(p,"light",0.34)
+ let sh=pg_surface(p,stone,base,diffuse)
+ let stones=pg_stone(p,false)
+ let wall=f"<path d='M0 0H960V540H0Z' fill='url(#prison-wall)'/>{stones}<path d='M0 0L479 63L960 0L726 69L599 110L427 108Z' fill='{ink}' opacity='.54'/><path d='M0 322L370 291L555 303L960 368V540H0Z' fill='url(#prison-floor)'/><path d='M0 361L448 288L497 291L752 540H615L470 298 430 302 150 540H0Z' fill='{ink}' opacity='.31'/><path d='M0 426L411 335 579 338 960 415M0 500L338 390 633 402 960 496M0 349L391 308 579 313 960 384' stroke='{ink}' stroke-width='2.1' opacity='.62' fill='none'/>"
+ let distant=f"<path d='M345 305V160C345 92 394 64 449 64C500 64 558 96 558 161V311Z' fill='{base}' stroke='{ink}' stroke-width='7'/><path d='M365 306V164C365 112 404 85 450 85C490 85 535 117 535 168V308Z' fill='{ink}'/><path d='M394 308V173Q394 143 449 123Q501 142 501 176V306Z' fill='{stone}'/><path d='M411 308V192Q411 165 450 158Q481 167 481 194v111Z' fill='{base}' stroke='{ink}' stroke-width='3'/><path d='M434 306V166m23 -6v146m18 -131v129M399 235L484 238m-85 50 84 2' stroke='{ink}' stroke-width='2.3' opacity='.73'/><path d='M348 308V160C348 98 406 72 451 72C507 72 553 115 553 167V312' stroke='{ash}' stroke-width='3' opacity='.57' fill='none'/>"
+ let windows=f"<path d='M37 214V77Q53 36 103 36Q139 40 141 94V185Z' fill='{ink}' stroke='{ash}' stroke-width='4'/><path d='M46 197V80Q62 46 104 47Q127 52 130 92V171Z' fill='{diffuse}'/><path d='M58 68v126m25 -146v136m28 -135v123M41 126l98 -32' fill='none' stroke='{ink}' stroke-width='4'/><path d='M46 202l84 -28 16 11 -105 36Z' fill='{ash}'/><path d='M42 79l89 -29 565 434 -260 51z' fill='url(#prison-beam)'/><path d='M59 103l8 9 460 394 -23 7Z M87 71l8 12 492 397 -25 6Z' fill='{ink}' opacity='.16'/>"
+ let lamp=anime_fx_svg(anime_fx_halo({seed:3,phase:0.4,strength:0.66},{x:809,y:205},125),pearl,46)
+ let right=f"<path d='M638 0L727 0V364l-99 -20Z M870 0H960V408l-88 -18Z' fill='{base}' opacity='.85'/><path d='M720 0V363l-22 3V6Z M875 0v393l25 4V0Z' fill='{ink}' opacity='.8'/><path d='M791 215v-47l19 -8 18 8v47l-18 8Z' fill='{ink}' stroke='{mortar}' stroke-width='2.4'/><path d='M799 177l11 -6 11 6v30l-10 5 -12 -5z' fill='{pearl}' opacity='.79'/>{lamp}<path d='M730 364L872 396M732 371L871 405' stroke='{ash}' stroke-width='2' opacity='.29'/>"
+ let close=f"<path d='M0 0H406L279 145L212 538H0Z' fill='{ink}' opacity='.37'/><path d='M469 0L530 0L755 540H444L321 0Z' fill='url(#prison-beam)' opacity='.45'/>"
+ let extra=if crop {close} else {""}
+ return f"{sh}{wall}{distant}{windows}{right}{extra}<ellipse cx='465' cy='424' rx='376' ry='67' fill='url(#prison-fog)'/>"
+}
+fn pg_two(p:AnimePalette,finish:Bool,paint:Bool,study:Bool,detail:Bool) -> Text {
+ let hall=pg_hall(p,false)
+ let a=if study {if detail {prison_detail_bust("adam",289,310,1.25,false,false)} else {prison_study_bust("adam",289,310,1.25,false,false)}} else {if paint {psycho_painted_bust(p,"adam",289,310,1.25,false,false)} else {if finish {psycho_finished_bust(p,"adam",289,310,1.25,false)} else {psycho_bust(p,"adam",289,310,1.25,false)}}}
+ let v=if study {if detail {prison_detail_bust("vincent",683,323,1.10,false,false)} else {prison_study_bust("vincent",683,323,1.10,false,false)}} else {if paint {psycho_painted_bust(p,"vincent",683,323,1.10,false,false)} else {if finish {psycho_finished_bust(p,"vincent",683,323,1.10,false)} else {psycho_bust(p,"vincent",683,323,1.10,false)}}}
+ let dust=pg_motes(p,425,365,0.37)
+ let inkstone=if detail {prison_stone_detail("recognition")} else {""}
+ let room=if study {prison_paint_room("recognition")+prison_study_depth("recognition")+inkstone} else {if paint {prison_paint_room("recognition")} else {""}}
+ return f"{hall}{room}{v}{a}{dust}<path d='M0 0H960V540H0Z' fill='url(#prison-vignette)' opacity='.7'/>"
+}
+fn pg_line(p:AnimePalette,finish:Bool,paint:Bool,study:Bool,detail:Bool) -> Text {
+ let hall=pg_angle(p,false)
+ let v=if study {if detail {prison_detail_bust("vincent",519,288,2.29,false,true)} else {prison_study_bust("vincent",519,288,2.29,false,true)}} else {if paint {psycho_painted_bust(p,"vincent",519,288,2.29,false,true)} else {if finish {psycho_finished_bust(p,"vincent",519,288,2.29,false)} else {psycho_bust(p,"vincent",519,288,2.29,false)}}}
+ let ink=p.ink
+ let cool=pgc(p,"sky",0.5)
+ let extra=f"<path d='M0 0H156Q131 91 132 174Q160 249 123 328L79 376L311 540H0Z' fill='{ink}' opacity='.94'/><path d='M126 119q-13 39 2 91q29 64 0 98' stroke='{cool}' stroke-width='4' fill='none' opacity='.44'/>"
+ let dust=pg_motes(p,240,319,0.51)
+ let inkstone=if detail {prison_stone_detail("welcome")} else {""}
+ let room=if study {prison_paint_room("welcome")+prison_study_depth("welcome")+inkstone} else {if paint {prison_paint_room("welcome")} else {""}}
+ return f"{hall}{room}{v}{extra}{dust}<path d='M0 0H960V540H0Z' fill='url(#prison-vignette)' opacity='.69'/>"
+}
+fn pg_reverse(p:AnimePalette,finish:Bool,paint:Bool,study:Bool,detail:Bool) -> Text {
+ let hall=pg_angle(p,true)
+ let a=if study {if detail {prison_detail_bust("adam",397,277,2.32,true,false)} else {prison_study_bust("adam",397,277,2.32,true,false)}} else {if paint {psycho_painted_bust(p,"adam",397,277,2.32,true,false)} else {if finish {psycho_finished_bust(p,"adam",397,277,2.32,true)} else {psycho_bust(p,"adam",397,277,2.32,true)}}}
+ let ink=p.ink
+ let extra=f"<path d='M958 51H960V540H694Q707 493 749 453L810 414Q829 408 809 384Q792 355 820 323Q842 306 842 246Q838 131 958 51Z' fill='{ink}' opacity='.90'/>"
+ let inkstone=if detail {prison_stone_detail("reverse")} else {""}
+ let room=if study {prison_paint_room("reverse")+prison_study_depth("reverse")+inkstone} else {if paint {prison_paint_room("reverse")} else {""}}
+ return f"{hall}{room}{a}{extra}<path d='M0 0H960V540H0Z' fill='url(#prison-vignette)' opacity='.69'/>"
+}
+fn pg_empty() -> PrisonKey {return {shot:"",title:"",camera:"",palette:"",weather:"",duration:0,dialogue:"",svg:""}}
+fn pg_case(s:Text) -> PrisonKey {
+ if s=="threshold" {return {shot:s,title:"Threshold",camera:"Low wide, locked. Keep Adam small inside the entrance.",palette:"Winter masonry / blue-grey and old ivory",weather:"Exterior snow and a low drift at the threshold.",duration:3.2,dialogue:"",svg:""}}
+ if s=="recognition" {return {shot:s,title:"Recognition",camera:"Eye-level two-shot. Adam on the left; Vincent waits on the right.",palette:"Cold windowlight against charcoal and muted burgundy",weather:"Low corridor haze and sparse floating dust.",duration:4,dialogue:"",svg:""}}
+ if s=="welcome" {return {shot:s,title:"Welcome",camera:"Tight Vincent over Adam's shoulder. Hold Vincent's eyeline.",palette:"Sepia shadow and old ivory",weather:"Almost still dust; lamp bloom behind Vincent, not on his face.",duration:3.4,dialogue:"Welcome to the Psycho Society.",svg:""}}
+ if s=="reverse" {return {shot:s,title:"Reverse",camera:"Tight reverse on Adam, same screen direction. Cut before he speaks.",palette:"Blue-grey fill with a restrained burgundy tie",weather:"Quiet haze; no new movement on the cut.",duration:2.4,dialogue:"",svg:""}}
+ return pg_empty()
+}
+fn pg_render(a:PrisonAsk,finish:Bool,paint:Bool,study:Bool,detail:Bool) -> PrisonKey {
+ let key=pg_case(a.shot)
+ if key.shot=="" {return key}
+ let mood=if key.shot=="threshold" {"winter"} else {if key.shot=="welcome" {"sepia"} else {"cold"}}
+ let p=pg_palette(mood)
+ let art=if key.shot=="threshold" {pg_entry(p,finish,paint,study,detail)} else {if key.shot=="recognition" {pg_two(p,finish,paint,study,detail)} else {if key.shot=="welcome" {pg_line(p,finish,paint,study,detail)} else {pg_reverse(p,finish,paint,study,detail)}}}
+ let air=if paint {prison_paint_lens(key.shot)} else {""}
+ let title=key.title
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540' role='img' aria-label='{title}'><title>{title}</title>{art}{air}</svg>"
+ return {..key,svg:svg}
+}
+fn prison_greeting(a:PrisonAsk) -> PrisonKey {return pg_render(a,false,false,false,false)}
+fn prison_finish(a:PrisonFinishAsk) -> PrisonKey {
+ if a.characters!="finish" and a.characters!="original" {return pg_empty()}
+ return pg_render({shot:a.shot},a.characters=="finish",false,false,false)
+}
+workflow psycho_prison_finish(a:PrisonFinishAsk) -> PrisonKey {output=prison_finish(a)}
+workflow psycho_prison_greeting(a:PrisonAsk) -> PrisonKey {output=prison_greeting(a)}
+test "the spoken line is on the third of four distinct cut keys" {
+ a=prison_greeting({shot:"threshold"})
+ b=prison_greeting({shot:"recognition"})
+ c=prison_greeting({shot:"welcome"})
+ d=prison_greeting({shot:"reverse"})
+ expect a.dialogue=="" and b.dialogue=="" and c.dialogue=="Welcome to the Psycho Society." and d.dialogue=="" and a.svg!=b.svg and b.svg!=c.svg and c.svg!=d.svg and not d.svg.contains("Vincent Keller")
+}
+test "the same character definitions carry across the two-shot and reverses" {
+ p=pg_palette("cold")
+ a=psycho_character("adam")
+ v=psycho_character("vincent")
+ b=pg_two(p,false,false,false,false)
+ c=pg_line(pg_palette("sepia"),false,false,false,false)
+ d=pg_reverse(p,false,false,false,false)
+ expect a.hair!=v.hair and b.contains(a.hair) and b.contains(v.hair) and c.contains(v.hair) and d.contains(a.hair) and psycho_character("unknown").name==""
+}
+test "the three story keys have valid, distinct material tone ramps" {
+ expect anime_palette_ok(pg_palette("winter")) and anime_palette_ok(pg_palette("cold")) and anime_palette_ok(pg_palette("sepia")) and pg_palette("winter").ramps!=pg_palette("sepia").ramps and prison_greeting({shot:"unknown"}).svg==""
+}
+
+fn pg_case_comparison(s:Text) -> Bool {
+ let b=prison_greeting({shot:s})
+ let c=prison_finish({shot:s,characters:"finish"})
+ let d=prison_finish({shot:s,characters:"original"})
+ return b.svg==d.svg and b.svg!=c.svg and c.svg.contains("prison-finish-character") and b.dialogue==c.dialogue and b.camera==c.camera and b.duration==c.duration and b.title==c.title
+}
+test "a character finish changes every drawing without moving cuts or changing the line" {
+ expect pg_case_comparison("threshold") and pg_case_comparison("recognition") and pg_case_comparison("welcome") and pg_case_comparison("reverse")
+}
+test "the same finished model outlines are present in the two-shot and both singles" {
+ p=pg_palette("cold")
+ b=pg_two(p,true,false,false,false)
+ a=pg_reverse(p,true,false,false,false)
+ v=pg_line(pg_palette("sepia"),true,false,false,false)
+ expect b.contains("voss-model-head") and a.contains("voss-model-head") and b.contains("keller-model-head") and v.contains("keller-model-head") and prison_finish({shot:"welcome",characters:"invalid"}).svg==""
+}
+
+fn prison_cel(a:PrisonAsk) -> PrisonKey {
+ let key=pg_case(a.shot)
+ if key.shot=="" {return key}
+ let art=prison_cel_art(key.shot)
+ let t=key.title
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540' role='img' aria-label='{t}'><title>{t}</title><g class='flat-cel-scene'>{art}</g></svg>"
+ return {..key,svg:svg}
+}
+fn prison_paint(a:PrisonPaintAsk) -> PrisonKey {
+ if a.finish=="cel" {return prison_cel({shot:a.shot})}
+ if a.finish!="painterly" and a.finish!="flat" and a.finish!="study" and a.finish!="detail" {return pg_empty()}
+ return pg_render({shot:a.shot},true,a.finish!="flat",a.finish=="study" or a.finish=="detail",a.finish=="detail")
+}
+workflow psycho_prison_paint(a:PrisonPaintAsk) -> PrisonKey {output=prison_paint(a)}
+fn pg_paint_test(s:Text) -> Bool {
+ let f=prison_finish({shot:s,characters:"finish"})
+ let x=prison_paint({shot:s,finish:"flat"})
+ let p=prison_paint({shot:s,finish:"painterly"})
+ return f==x and f.svg!=p.svg and p.svg.contains("paint-scumble") and p.svg.contains("room-depth") and p.svg.contains("paint-lens") and f.dialogue==p.dialogue and f.camera==p.camera and f.duration==p.duration and f.weather==p.weather and f.palette==p.palette
+}
+test "painterly is opt-in and keeps the exact unlit drawings available" {
+ expect pg_paint_test("threshold") and pg_paint_test("recognition") and pg_paint_test("welcome") and pg_paint_test("reverse") and prison_paint({shot:"welcome",finish:"invalid"}).svg==""
+}
+
+fn pg_study_test(s:Text) -> Bool {
+ let a=prison_paint({shot:s,finish:"painterly"})
+ let b=prison_paint({shot:s,finish:"study"})
+ return a.svg!=b.svg and b.svg.contains("prison-study-depth") and b.svg.contains("prison-figure-study") and a.title==b.title and a.duration==b.duration and a.camera==b.camera and a.weather==b.weather and a.dialogue==b.dialogue
+}
+test "the drawing study is opt-in and keeps the shot notes and spoken line" {
+ expect pg_study_test("threshold") and pg_study_test("recognition") and pg_study_test("welcome") and pg_study_test("reverse")
+}
+
+fn pg_detail_test(s:Text) -> Bool {
+ let a=prison_paint({shot:s,finish:"study"})
+ let b=prison_paint({shot:s,finish:"detail"})
+ return a.svg!=b.svg and b.svg.contains("strand-bundles") and b.svg.contains("tooled-stone") and a.title==b.title and a.duration==b.duration and a.camera==b.camera and a.weather==b.weather and a.dialogue==b.dialogue
+}
+test "detail affects all four scenes without changing shot notes" {
+ expect pg_detail_test("threshold") and pg_detail_test("recognition") and pg_detail_test("welcome") and pg_detail_test("reverse")
+}
+
+ test "flat cel is separate and keeps the scripted cut and dialogue" {
+  c=prison_paint({shot:"welcome",finish:"cel"})
+  a=prison_paint({shot:"welcome",finish:"detail"})
+  expect c.svg!=a.svg and c.svg.contains("flat-cel-scene") and c.svg.contains("cel-profile") and not c.svg.contains("Gradient") and not c.svg.contains("<filter") and c.dialogue==a.dialogue and c.camera==a.camera and c.duration==a.duration
+ }

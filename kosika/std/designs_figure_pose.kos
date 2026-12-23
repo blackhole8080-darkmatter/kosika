@@ -1,0 +1,71 @@
+// Reusable 2D pose geometry. Authored side chooses the bend direction; no physics or depth inference.
+export [PosePoint,PoseLimb,pose_point,pose_chain,pose_taper,pose_in_frame]
+record PosePoint {x:Number y:Number}
+record PoseLimb {root:PosePoint joint:PosePoint end:PosePoint clamped:Bool}
+fn pose_point(x:Number,y:Number) -> PosePoint {return {x:x,y:y}}
+fn pose_chain(root:PosePoint,target:PosePoint,upper:Number,lower:Number,side:Number) -> PoseLimb {
+ let a=upper.clamp(0.1,10000)
+ let b=lower.clamp(0.1,10000)
+ let dx=target.x-root.x
+ let dy=target.y-root.y
+ let reach=(dx*dx+dy*dy).sqrt()
+ let ux=if reach>0.0001 {dx/reach} else {0}
+ let uy=if reach>0.0001 {dy/reach} else {1}
+ let d=reach.clamp((a-b).abs()+0.0001,a+b-0.0001)
+ let t=(d*d+a*a-b*b)/(2*d)
+ let turn=if side<0 {-1} else {1}
+ let h=(a*a-t*t).clamp(0,100000000).sqrt()*turn
+ return {root:root,joint:pose_point(root.x+ux*t-uy*h,root.y+uy*t+ux*h),end:pose_point(root.x+ux*d,root.y+uy*d),clamped:(reach-d).abs()>0.00001}
+}
+fn pose_n(n:Number) -> Number {return (n*100).round()/100}
+// Local frame from two landmarks. SVG child coordinates use x=perpendicular, y=along the bone.
+fn pose_in_frame(a:PosePoint,b:PosePoint,body:Text) -> Text {
+ let dx=b.x-a.x
+ let dy=b.y-a.y
+ let d=(dx*dx+dy*dy).sqrt().clamp(0.01,1000000)
+ let x=pose_n(dx/d)
+ let y=pose_n(dy/d)
+ return f"<g transform='matrix({y} {-x} {x} {y} {pose_n(a.x)} {pose_n(a.y)})'>{body}</g>"
+}
+fn pose_pair(x:Number,y:Number) -> Text {return f"{pose_n(x)} {pose_n(y)}"}
+// A continuous outlined contour with a full upper limb, clear bend and narrower extremity.
+fn pose_taper(l:PoseLimb,w0:Number,w1:Number,w2:Number) -> Text {
+ let ax=l.joint.x-l.root.x
+ let ay=l.joint.y-l.root.y
+ let bx=l.end.x-l.joint.x
+ let by=l.end.y-l.joint.y
+ let a=(ax*ax+ay*ay).sqrt().clamp(0.01,1000000)
+ let b=(bx*bx+by*by).sqrt().clamp(0.01,1000000)
+ let nx=-ay/a
+ let ny=ax/a
+ let px=-by/b
+ let py=bx/b
+ let mx=nx+px
+ let my=ny+py
+ let n=(mx*mx+my*my).sqrt().clamp(1,2)
+ let r=l.root
+ let j=l.joint
+ let e=l.end
+ let s0=pose_pair(r.x+nx*w0,r.y+ny*w0)
+ let a1=pose_pair(r.x+0.42*ax+nx*w0*1.12,r.y+0.42*ay+ny*w0*1.12)
+ let q1=pose_pair(j.x+mx*w1/n,j.y+my*w1/n)
+ let b1=pose_pair(j.x+0.47*bx+px*w1*1.14,j.y+0.47*by+py*w1*1.14)
+ let q2=pose_pair(e.x+px*w2,e.y+py*w2)
+ let q3=pose_pair(e.x-px*w2,e.y-py*w2)
+ let b2=pose_pair(j.x+0.48*bx-px*w1*1.12,j.y+0.48*by-py*w1*1.12)
+ let q4=pose_pair(j.x-mx*w1/n,j.y-my*w1/n)
+ let a2=pose_pair(r.x+0.43*ax-nx*w0*1.08,r.y+0.43*ay-ny*w0*1.08)
+ let q5=pose_pair(r.x-nx*w0,r.y-ny*w0)
+ return f"M{s0} Q{a1} {q1} Q{b1} {q2} L{q3} Q{b2} {q4} Q{a2} {q5} Z"
+}
+fn pose_dist_sq(a:PosePoint,b:PosePoint) -> Number {return (a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)}
+test "planted endpoint and two bone lengths are preserved, with mirrored bend" {
+ a=pose_chain(pose_point(0,0),pose_point(0,6),5,5,1)
+ b=pose_chain(pose_point(0,0),pose_point(0,6),5,5,-1)
+ expect not a.clamped and a.end.y==6 and a.joint.x==-4 and b.joint.x==4 and pose_dist_sq(a.root,a.joint)==25 and pose_dist_sq(a.joint,a.end)==25
+}
+test "unreachable and coincident targets produce finite, bounded nonzero limbs" {
+ a=pose_chain(pose_point(0,0),pose_point(30,0),5,3,1)
+ b=pose_chain(pose_point(0,0),pose_point(0,0),5,3,1)
+ expect a.clamped and b.clamped and a.end.x<8 and a.end.x>7.99 and b.end.y>2 and pose_taper(a,2,1,0.5).contains(" Q")
+}

@@ -1,0 +1,42 @@
+// Nexus optical shell. Shares Kosi's Goldberg construction, not its UI.
+import "front_door/kosi_orb.kos"
+record NexusHudAsk { lens:Number }
+record NexusHudData { version:Text shell:KosiCellG[] rings:Number[][][] core:Number[][] core_links:Number[][] markers:Number[][] }
+fn nh_point(x:Number,y:Number,z:Number) -> Number[] {
+ return [ko_r4(x),ko_r4(y),ko_r4(z)]
+}
+fn nh_ring(radius:Number,tilt:Number,azimuth:Number) -> Number[][] {
+ return for i in 0 until 97 {
+  let a=i*3.75
+  let x=a.cos()*radius
+  let v=a.sin()*radius
+  let y=v*tilt.sin()
+  let z=v*tilt.cos()
+  nh_point(x*azimuth.cos()-y*azimuth.sin(),x*azimuth.sin()+y*azimuth.cos(),z)
+ }
+}
+fn nh_hud() -> NexusHudData {
+ let g=ko_isphere(4)
+ let c=for cell in ko_goldberg(g) { {c:nh_point(cell.c[0],cell.c[1],cell.c[2]),ring:for p in cell.ring {nh_point(p[0],p[1],p[2])},seed:ko_r4(cell.seed)} }
+ let nucleus=ko_isphere(1)
+ let core=for p in nucleus.verts { nh_point(p[0]*0.46,p[1]*0.46,p[2]*0.46) }
+ let rings=[nh_ring(1.13,20,-27),nh_ring(1.24,16,30),nh_ring(1.37,34,-7)]
+ let markers=for i in 0 until 96 {
+  let a=i*3.75
+  let r=if i%8==0 {1.56} else {1.53}
+  nh_point(a.cos()*r,a.sin()*r,0)
+ }
+ return {version:"nexus-hud/1", shell:c, rings:rings,core:core,core_links:ko_edges(nucleus.faces),markers:markers}
+}
+workflow nexus_hud(a:NexusHudAsk) -> NexusHudData {
+ out=nh_hud()
+}
+test "Nexus optics produce a Goldberg shell and a separate icosahedron core" {
+ h=nexus_hud({lens:1})
+ expect h.shell.length()==162 and ko_pents(h.shell)==12
+ expect h.core.length()==12 and h.core_links.length()==30
+ expect h.rings.length()==3 and h.rings[0].length()==97 and h.markers.length()==96
+}
+test "orbital guide holds its intended world-space radius" {
+ expect (nh_ring(1.24,16,30)[17][0]*nh_ring(1.24,16,30)[17][0]+nh_ring(1.24,16,30)[17][1]*nh_ring(1.24,16,30)[17][1]+nh_ring(1.24,16,30)[17][2]*nh_ring(1.24,16,30)[17][2]-1.5376).abs()<0.001
+}

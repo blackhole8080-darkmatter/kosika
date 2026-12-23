@@ -1,0 +1,120 @@
+import "std/designs_strand.kos"
+import "std/designs_painterly.kos"
+export [prison_hair_detail, prison_jacket_detail, prison_stone_detail, prison_walk_detail, prison_eye_detail, prison_face_detail, prison_profile_skin, prison_profile_neck]
+fn prison_hair_bundle(v:Bool) -> StrandGuide[] {
+ // Hair lies along two different parts. Adam's front sweeps lift higher;
+ // Vincent's roots are combed back with a shorter roll above the temple.
+ if v {return [
+ {x:19,y:-93,ax:6,ay:-89,bx:-66,by:-85,ex:-78,ey:-35,fan:6,lift:9},
+ {x:27,y:-82,ax:5,ay:-66,bx:-51,by:-72,ex:-73,ey:-16,fan:7,lift:6},
+ {x:32,y:-71,ax:16,ay:-51,bx:-37,by:-63,ex:-61,ey:-3,fan:7,lift:6},
+ {x:36,y:-62,ax:24,ay:-59,bx:-13,by:-35,ex:-46,ey:-24,fan:6,lift:5},
+ {x:27,y:-93,ax:45,ay:-117,bx:70,by:-98,ex:74,ey:-68,fan:7,lift:7},
+ {x:43,y:-94,ax:59,ay:-96,bx:76,by:-80,ex:73,ey:-36,fan:6,lift:12}]}
+ return [
+ {x:22,y:-102,ax:-4,ay:-87,bx:-63,by:-99,ex:-83,ey:-43,fan:4,lift:12},
+ {x:27,y:-96,ax:9,ay:-69,bx:-59,by:-78,ex:-77,ey:-26,fan:7,lift:9},
+ {x:32,y:-88,ax:12,ay:-62,bx:-48,by:-63,ex:-64,ey:-18,fan:8,lift:11},
+ {x:36,y:-77,ax:13,ay:-57,bx:-22,by:-49,ex:-43,ey:-24,fan:7,lift:9},
+ {x:28,y:-101,ax:51,ay:-124,bx:77,by:-94,ex:86,ey:-64,fan:7,lift:8},
+ {x:37,y:-87,ax:60,ay:-88,bx:82,by:-67,ex:81,ey:-22,fan:8,lift:10},
+ {x:43,y:-75,ax:62,ay:-65,bx:71,by:-51,ex:73,ey:-10,fan:6,lift:7}]
+}
+fn prison_hair_detail(id:Text,v:Bool,warm:Bool) -> Text {
+ let guides=prison_hair_bundle(v)
+ let a=for g in guides {strand_cubics(g,10,12,1)}
+ let b=for g in guides {strand_cubics(g,8,35,2)}
+ let ca=a.join("")
+ let cb=b.join("")
+ let ink=if warm {"#171924"} else {"#131b29"}
+ let glint=if warm {"#d5a87e"} else {"#acbdcd"}
+ let reflected=if warm {"#9c828b"} else {"#7d91aa"}
+ let key=if v and warm {-28} else {if v {-42} else {-32}}
+ let sheen=f"<radialGradient id='{id}-strand-light' gradientUnits='userSpaceOnUse' cx='{key}' cy='-106' r='122' gradientTransform='translate(0 -10) scale(1 .59)'><stop stop-color='{glint}' stop-opacity='.73'/><stop offset='.36' stop-color='{reflected}' stop-opacity='.57'/><stop offset='.81' stop-color='{reflected}' stop-opacity='.13'/><stop offset='1' stop-color='{reflected}' stop-opacity='.04'/></radialGradient>"
+ return f"<defs>{sheen}</defs><g class='strand-bundles' fill='none' stroke-linecap='round'><path d='{ca}' stroke='{ink}' stroke-width='.62' opacity='.42'/><path d='{ca}' stroke='url(#{id}-strand-light)' transform='translate(0 -.9)' stroke-width='.43'/><path d='{cb}' stroke='url(#{id}-strand-light)' transform='translate(0 1.2)' stroke-width='.28' opacity='.56'/></g>"
+}
+fn prison_jacket_detail(id:Text,v:Bool,warm:Bool) -> Text {
+ let light=if warm {"#d7b3a3"} else {"#97acbd"}
+ let dark=if v {"#211926"} else {"#131e30"}
+ let weave=strand_weave(id+"-weave",light,dark)
+ let fades=f"<radialGradient id='{id}-woven-fade'><stop stop-color='white' stop-opacity='.72'/><stop offset='.64' stop-color='white' stop-opacity='.50'/><stop offset='1' stop-color='white' stop-opacity='.03'/></radialGradient><mask id='{id}-woven-mask' maskUnits='userSpaceOnUse' x='-177' y='91' width='360' height='164'><ellipse cx='3' cy='153' rx='173' ry='111' fill='url(#{id}-woven-fade)'/></mask>"
+ let seams="M-158 180Q-146 156 -129 143Q-113 127 -89 120M-149 193q13 -25 25 -35m-17 24 -7 14m11 -10 -3 7m-22 29 5 -16M78 112Q100 118 119 134Q145 159 158 190m-25 -40 12 16m-9 -7 7 18M-97 141q-9 8 -21 16m-19 27 -4 11m251 -37q17 17 26 39m-28 -30 9 16m-11 -6 8 17"
+ let micro="M-157 181q9 -21 18 -28m7 -7 4 -3m9 -8 8 -4m7 -4 9 -4m224 18 7 7m5 7 5 6m8 10 3 7m-6 4 5 11m-235 -44 15 -14m-52 65 6 -14m17 15 4 -10m242 -8 6 18"
+ return f"<defs>{weave}{fades}</defs><g class='woven-cloth'><rect x='-177' y='91' width='360' height='164' fill='url(#{id}-weave)' mask='url(#{id}-woven-mask)' opacity='.71'/><path d='{seams}' fill='none' stroke='{dark}' stroke-width='1.3' opacity='.39' stroke-linecap='round'/><path d='{micro}' fill='none' stroke='{light}' stroke-width='.49' opacity='.67' stroke-linecap='round'/></g>"
+}
+fn prison_walk_detail() -> Text {
+ let g={x:12,y:-22,ax:2,ay:-22,bx:-12,by:-18,ex:-17,ey:-6,fan:3,lift:3}
+ let hairs=strand_cubics(g,9,18,1)
+ return f"<g class='strand-bundles' fill='none'><path d='{hairs}' stroke='#bdd5dd' stroke-width='.38' opacity='.46'/><path d='M-29 26Q-22 22 -14 20m4 13 -5 16m-11 14 -1 10m41 -42 6 13m2 3 2 10m-44 58 -7 16m37 -21 3 10' stroke='#dae4df' stroke-width='.55' opacity='.52'/></g>"
+}
+fn prison_stone_detail(s:Text) -> Text {
+ let warm=s=="welcome"
+ let gate=s=="threshold"
+ let reverse=s=="reverse"
+ let two=s=="recognition"
+ let glint=if warm {"#ac8570"} else {"#97afb9"}
+ let ink=if warm {"#30202a"} else {"#192b3a"}
+ let arch=if gate {"M285 439V262C285 109 379 35 506 35C632 35 727 113 727 262V439ZM345 439V273C345 153 423 94 506 94C596 94 665 154 665 273V439Z"} else {if two {"M346 310V160C346 99 405 72 450 72C506 72 554 116 554 163V310ZM366 310V166C366 115 405 88 451 88C490 88 533 118 533 170V310Z"} else {"M663 540V183C663 47 707 8 796 0C874 -6 939 50 939 175V540ZM703 540V183C703 91 747 44 800 44C851 44 901 98 901 180V540Z"}}
+ let a=paint_scumble({x:0,y:0,w:132,h:97},63,17,1.05,-0.22,ink,glint,0.37)
+ let b=paint_scumble({x:0,y:0,w:132,h:97},21,13,0.46,0.46,ink,glint,0.49)
+ let transform=if reverse {"translate(960 0) scale(-1 1)"} else {""}
+ let origin=if gate {367} else {if two {411} else {698}}
+ let floor=paint_scumble({x:136,y:392,w:732,h:146},36,17,2.58,-0.10,ink,glint,0.22)
+ let chip=f"M{origin} 112l15 -7 14 -8m10 -4 7 -3M{origin+79} 54q14 -4 22 -3m-73 76 -7 9m-9 15 -4 13m-18 52 1 12m-4 17 -2 38m15 26 -1 16M{origin+192} 126l6 9 4 12m13 31 3 19m2 68 2 12m-5 19v15m-1 16v23"
+ return f"<defs><pattern id='strand-stone' width='137' height='103' patternUnits='userSpaceOnUse' patternTransform='rotate(10)'>{a}{b}</pattern><clipPath id='strand-arch'><path d='{arch}' clip-rule='evenodd'/></clipPath></defs><g class='tooled-stone'>{floor}<g transform='{transform}'><path d='{arch}' fill='url(#strand-stone)' fill-rule='evenodd'/><path d='{chip}' clip-path='url(#strand-arch)' fill='none' stroke='{glint}' stroke-width='1.1' stroke-linecap='round' opacity='.16'/></g></g>"
+}
+// Separate local eye apertures: the far eye is foreshortened rather than scaled.
+fn prison_eye_detail(id:Text,v:Bool,far:Bool,react:Bool,warm:Bool) -> Text {
+ let d=if v {if far {"M29 22Q39 14 49 14Q56 14 61 17Q56 24 47 25Q37 26 29 22Z"} else {"M-42 23Q-31 16 -20 16Q-9 16 0 23Q-10 27 -23 27Q-34 27 -42 23Z"}} else {if far {"M30 23Q40 13 51 13Q58 13 63 17Q58 23 50 25Q40 27 30 23Z"} else {"M-38 24Q-27 17 -15 17Q-2 17 7 24Q-3 29 -19 29Q-31 28 -38 24Z"}}
+ let lash=if v {if far {"M28 23Q39 11 50 12Q57 12 61 15L63 14L61 18Q55 15 50 15Q39 15 29 23Z"} else {"M-45 21L-42 21Q-32 13 -20 13Q-6 13 1 24L-2 24Q-10 17 -21 17Q-33 17 -42 24Z"}} else {if far {"M28 24Q40 10 52 11Q58 11 63 15L65 14L63 18L58 15Q46 13 31 24Z"} else {"M-42 22L-38 22Q-29 14 -16 14Q-2 14 8 25L5 25Q-5 18 -17 18Q-30 18 -37 25Z"}}
+ let crease=if far {"M33 17q10 -8 21 -8m-21 16q12 3 23 -2"} else {if v {"M-38 18q9 -7 18 -7m7 0q6 0 11 5m-34 12q9 3 16 2m10 -1 7 -2"} else {"M-35 17q8 -6 18 -6m6 0q8 1 13 5m-34 13q8 3 19 2m6 -1 8 -2"}}
+ let x=if far {if v {49} else {50}} else {if v {-15} else {if react {-9} else {-11}}}
+ let y=if far {19.9} else {22.1}
+ let rx=if far {5.35} else {6.55}
+ let ry=if far {6.5} else {7.6}
+ let n=if warm {"#96735b"} else {"#526c7d"}
+ let white=paint_ramp(id+"-ivory",x,y-5,x,y+6,"#bcae9b","#c5b6a1","#776672")
+ let iris=paint_ramp(id+"-iris",x,y-6,x+1,y+7,n,"#514b56","#20252e")
+ let branch=if far {"M-2 3l.7 1m2.4 -1.2 -.16 1m1 -1.8 .5 .5"} else {"M-4 2l1.2 1.6m.5 .25 .6 .91m1.7 -.32 -.08 1.22m1.5 -2 .45 1.2m1 -2.3 .6 .84"}
+ let pivot=if far {if v {45} else {46.5}} else {if v {-21} else {-15.5}}
+ let centerY=if far {19.5} else {22}
+ let sizeX=if far {0.94} else {0.83}
+ let sizeY=if far {0.95} else {0.87}
+ let fit=f"translate({pivot} {centerY}) scale({sizeX} {sizeY}) translate({0-pivot} {0-centerY})"
+ return f"<g class='turned-eye' transform='{fit}'><defs>{white}{iris}<clipPath id='{id}-lid'><path d='{d}'/></clipPath></defs><path d='{d}' fill='url(#{id}-ivory)'/><g clip-path='url(#{id}-lid)'><ellipse cx='{x}' cy='{y}' rx='{rx}' ry='{ry}' fill='#292732'/><ellipse cx='{x+0.1}' cy='{y+0.72}' rx='{rx*0.85}' ry='{ry*0.84}' fill='url(#{id}-iris)'/><g transform='translate({x} {y})'><path d='{branch}' fill='none' stroke='{n}' stroke-width='.44' opacity='.77' stroke-linecap='round'/></g><ellipse cx='{x+0.42}' cy='{y-0.48}' rx='{rx*0.50}' ry='{ry*0.72}' fill='#191c24'/><ellipse cx='{x+1.67}' cy='{y-2.6}' rx='{rx*0.21}' ry='{rx*0.139}' fill='#fff2d9' opacity='.88'/><circle cx='{x-1.36}' cy='{y+2.6}' r='{rx*0.087}' fill='#e0d3c4' opacity='.53'/></g><path d='{lash}' fill='#24232c'/><path d='{crease}' fill='none' stroke='#524047' stroke-width='.55' opacity='.78' stroke-linecap='round'/></g>"
+}
+// Distinct three-quarter silhouettes, from temple through malar edge and chin.
+fn prison_profile_skin(v:Bool) -> Text {
+ if v {return "M-66 3Q-72 -20 -57 -42Q-45 -64 -15 -69Q24 -75 49 -49Q63 -31 64 -6L65 13Q65 22 61 27L58 32L57 40L50 56L36 71L17 84Q9 89 3 87L-22 80Q-33 76 -43 66L-53 54L-63 28Q-72 29 -78 21Q-84 15 -83 5Q-82 -3 -77 -5Q-71 -7 -66 3Z"}
+ return "M-66 0Q-70 -30 -51 -55Q-31 -76 5 -76Q34 -75 48 -56Q64 -39 65 -13L68 4L68 21L65 30L59 35L54 49Q49 62 37 74L16 88Q9 92 3 91L-10 88L-30 82Q-42 76 -49 66L-58 51L-67 30Q-78 27 -84 16Q-89 3 -83 -5Q-77 -10 -71 -4L-66 0Z"
+}
+fn prison_profile_neck(id:Text,v:Bool,warm:Bool) -> Text {
+ let skin=if v {"M-36 62L32 65Q28 82 33 91L40 103Q25 117 4 125Q-23 120 -45 104Q-33 85 -36 62Z"} else {"M-37 65L34 65Q28 82 34 93L41 103Q27 119 5 127Q-23 122 -46 104Q-35 92 -34 83Z"}
+ let dark=if warm {"#492b36"} else {"#39333d"}
+ let edge=if warm {"#deaf84"} else {"#a8bbc4"}
+ let shadow=if v {"M-38 67L34 68L34 90Q22 96 6 103L-5 109L-28 99L-41 89Z"} else {"M-38 68L34 68L34 87Q27 94 18 96L-1 110L-17 106L-39 95Z"}
+ let rim=if v {"M-38 96Q-21 108 -8 112L-2 119M33 88Q27 101 18 107"} else {"M-39 99L-22 111L-7 115M32 91Q25 102 16 107"}
+ return f"<defs><clipPath id='{id}-neck-silhouette'><path d='{skin}'/></clipPath></defs><path d='{skin}' fill='url(#{id}-neck)' stroke='{dark}' stroke-width='1.1'/><g clip-path='url(#{id}-neck-silhouette)' class='jaw-cast'><path d='{shadow}' fill='{dark}' opacity='.61'/><path d='{rim}' fill='none' stroke='{edge}' stroke-width='.8' opacity='.51' stroke-linecap='round'/></g>"
+}
+fn prison_face_detail(id:Text,v:Bool,react:Bool,warm:Bool) -> Text {
+ let amber=if warm {"#edba8f"} else {"#d7baa2"}
+ let bruise=if warm {"#73505a"} else {"#6c626d"}
+ let sep=if warm {"#613a42"} else {"#5c4d55"}
+ let line=if warm {"#443039"} else {"#403743"}
+ let shade=paint_ramp(id+"-bone-half-tone",48,33,-54,60,bruise,sep,"#55414f")
+ let soft=paint_ramp(id+"-malar-light",-10,44,-58,51,sep,amber,amber)
+ let turn=if v {"M-65 15L-58 26Q-50 37 -42 39Q-34 42 -24 37L-17 39L-37 47L-44 57L-33 70L-15 82L5 87Q-24 87 -42 70L-53 55L-68 28Z"} else {"M-66 13L-57 28L-47 39L-36 41L-19 35L-13 38L-31 48L-39 57L-24 73L-10 83L6 91L-29 83L-48 67L-58 50L-69 29Z"}
+ let edge=if v {"M63 24L58 31L54 39L46 46L48 52L55 45L60 33L65 27Z"} else {"M66 23L59 33L53 43L49 47L51 51L57 44L61 35L67 29Z"}
+ let ridge=if v {"M-50 38Q-40 42 -26 38L-20 36L-26 42L-42 47Z M9 72Q17 73 26 70L22 74L13 75Z"} else {"M-47 40L-38 43L-27 40L-17 37L-15 39L-25 45L-38 49Z M11 73L26 71L24 75L15 77Z"}
+ let bridge=if v {"M26 23Q29 23 29 27L32 36L37 43L35 46L32 42L29 35Z"} else {"M28 22L31 24L34 34L40 44L37 47L33 42L30 32Z"}
+ let noseSide=if v {"M26 25L29 35L34 44Q35 47 39 48Q36 51 31 50L28 48Q29 46 28 42L25 34Z"} else {"M28 24L32 36L37 45L41 47Q38 50 34 50L30 48Q32 45 30 41L27 33Z"}
+ let earShade=if v {"M-77 1Q-82 6 -78 16Q-75 22 -69 23L-67 19Q-72 18 -73 12L-69 8Q-72 1 -77 1Z"} else {"M-79 -1Q-85 4 -80 15Q-76 23 -68 25L-65 22Q-72 20 -73 14L-70 8Q-73 0 -79 -1Z"}
+ let brow=if v {"M-46 11Q-39 4 -27 4Q-11 4 -2 12L-5 12Q-14 7 -27 7Q-40 9 -46 11Z M32 11Q43 3 53 4Q60 4 63 9Q53 6 47 8Z"} else {if react {"M-41 12Q-30 6 -20 6Q-8 6 5 16L1 15Q-11 10 -20 10Q-30 10 -41 12Z M32 13Q43 5 53 5Q60 6 63 11L58 9Q49 8 32 13Z"} else {"M-41 13Q-31 7 -21 6Q-7 6 5 14L1 15Q-11 10 -22 9Q-34 10 -41 13Z M32 11Q42 3 54 3Q60 3 63 8Q50 6 32 11Z"}}
+ let nose=if v {"M27 26Q29 34 32 40M33 44Q37 44 38 46Q38 48 35 49L32 49m-3 -1q1 -1 3 -1"} else {"M29 25Q32 34 35 40M36 44Q40 44 41 46Q41 48 38 49L34 49m-3 -1q1 -1 3 -1"}
+ let noseFit=if v {"translate(28 26) scale(1.16 1.075) translate(-28 -26)"} else {"translate(30 25) scale(1.16 1.075) translate(-30 -25)"}
+ let mouth=if v {"M6 64Q14 63 18 63Q23 65 29 62L28 64Q23 67 18 65Q13 66 6 65Z"} else {"M7 65Q15 64 20 65L25 66L32 64Q28 68 24 68L19 67L7 66Z"}
+ let browFit=if v {"translate(8 8) scale(.92 .97) translate(-8 -8)"} else {"translate(11 9) scale(.92 .97) translate(-11 -9)"}
+ let ear=if v {"M-78 3Q-82 9 -77 17Q-73 23 -69 22M-78 6q4 -4 7 2q-5 1 -3 5l5 4"} else {"M-81 1Q-85 8 -79 17Q-75 23 -69 24M-80 6q4 -5 8 2q-5 2 -3 6l5 4"}
+ let boneLine=if v {"M-46 44q7 2 13 -2m-17 10q4 10 13 16m43 3q10 2 18 -2"} else {"M-45 45q7 2 15 -2m-19 11q5 10 14 17m43 0q10 2 18 -2"}
+ return f"<defs>{shade}{soft}<filter id='{id}-plane-edge' x='-15%' y='-15%' width='130%' height='130%'><feGaussianBlur stdDeviation='.67'/></filter></defs><g class='face-planes-detail' clip-path='url(#{id}-face)'><path d='{turn} {edge}' fill='url(#{id}-bone-half-tone)' opacity='.37' filter='url(#{id}-plane-edge)'/><path d='{ridge}' fill='url(#{id}-malar-light)' opacity='.36' filter='url(#{id}-plane-edge)'/><g class='nose-volume' transform='{noseFit}'><path d='{bridge}' fill='url(#{id}-malar-light)' opacity='.36' filter='url(#{id}-plane-edge)'/><path d='{noseSide}' fill='{bruise}' opacity='.46' filter='url(#{id}-plane-edge)'/><path d='{nose}' fill='none' stroke='{line}' stroke-width='.68' stroke-linecap='round' opacity='.72'/></g><path d='{earShade}' fill='{bruise}' opacity='.62'/><path d='{ear}' fill='none' stroke='{line}' stroke-width='.84' stroke-linecap='round' stroke-linejoin='round' opacity='.88'/><path d='{brow}' transform='{browFit}' fill='#302631'/><path d='{mouth}' fill='#302631'/><path d='{boneLine}' fill='none' stroke='{sep}' stroke-width='.53' opacity='.43' stroke-linecap='round'/></g>"
+}

@@ -1,0 +1,32 @@
+// Artist-authored material palettes and screen-plane proxy shapes. Kosika calculates light directions and shading curves.
+record WindLightAsk { shot:Text }
+record WindLightRay { x:Number y:Number }
+record WindLightEdge { blur:Number reach:Number density:Number }
+record WindLightLook { key:Text warm:Text shade:Text ambient:Text gain:Number }
+record WindLightRig { shot:Text rays:WindLightRay[] penumbra:WindLightEdge[] looks:WindLightLook[] }
+fn wind_light_rays() -> WindLightRay[] {
+ return for i in 0 until 73 {let a=i*5 {x:a.sin(),y:-a.cos()}}
+}
+fn wind_light_penumbra() -> WindLightEdge[] {
+ return for i in 0 until 21 {
+  let v=i/20
+  {blur:1+v*v*19,reach:45-v*17,density:0.57-v*0.23}
+ }
+}
+fn wind_light_looks() -> WindLightLook[] {
+ return [{key:"copper",warm:"#ffe0a1",shade:"#541f46",ambient:"#e28472",gain:0.87},{key:"moon",warm:"#b9fff3",shade:"#25275c",ambient:"#6479cc",gain:0.96}]
+}
+fn wind_light_rig(a:WindLightAsk) -> WindLightRig {
+ let rays=wind_light_rays()
+ let penumbra=wind_light_penumbra()
+ let looks=wind_light_looks()
+ return {shot:a.shot,rays:rays,penumbra:penumbra,looks:looks}
+}
+workflow windward_light(a:WindLightAsk) -> WindLightRig {
+ rig=wind_light_rig(a)
+}
+test "opposed light angles reverse projected shadows and softening widens penumbra" {
+ expect wind_light_rays().length()==73 and wind_light_rays()[18].x>0.999 and wind_light_rays()[54].x< -0.999
+ expect wind_light_penumbra()[20].blur>wind_light_penumbra()[0].blur and wind_light_penumbra()[20].density<wind_light_penumbra()[0].density
+ expect wind_light_looks()[0].warm!=wind_light_looks()[1].warm
+}

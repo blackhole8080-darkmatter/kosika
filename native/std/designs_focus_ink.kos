@@ -1,0 +1,44 @@
+// Scene-independent, deterministic vector ink. Coordinates are canvas units.
+export [FocusInk,FocusMark,focus_ink_marks,focus_ink_masks]
+record FocusInk {width:Number height:Number focus_x:Number focus_y:Number rise:Number run:Number seed:Number strength:Number pigment:Text}
+record FocusMark {x:Number y:Number distance:Number radius:Number length:Number opacity:Number}
+fn focus_ink_marks(p:FocusInk) -> FocusMark[] {
+ let step=14
+ let cols=(p.width/step).ceil()
+ let rows=(p.height/step).ceil()
+ let amount=p.strength.clamp(0,1)
+ return for i in 0 until cols*rows {
+  let row=(i/cols).floor()
+  let col=i%cols
+  let x=col*step+(row%2)*4+(p.seed*(i+5)+i*41)%7
+  let y=row*step+(p.seed*(i+19)+i*13)%7
+  let dx=(x-p.focus_x)/p.width
+  let dy=(y-p.focus_y)/p.height
+  let distance=((dx*dx+dy*dy).sqrt()*2).clamp(0,1)
+  let low=0.22+0.78*distance
+  let print=(p.seed*(i+3)+i*i*11+i*13)%23
+  {x:x,y:y,distance:distance,radius:(0.55+print*0.11)*low*amount,length:(3+print*0.60)*low*amount,opacity:(0.12+0.25*distance)*amount}
+ }
+}
+fn focus_ink_q(n:Number) -> Number {return (n*1000).round()/1000}
+fn focus_ink_masks(p:FocusInk,keepout:Text,surfaces:Text) -> Text {
+ let mark=focus_ink_marks(p)
+ let glyphs=for m in mark {
+  let x=focus_ink_q(m.x+p.run*m.length)
+  let y=focus_ink_q(m.y+p.rise*m.length)
+  let cell=((m.x/137).floor()+(m.y/125).floor()+p.seed)%4
+  let opacity=focus_ink_q(m.opacity)
+  let radius=focus_ink_q(m.radius)
+  let weight=focus_ink_q(0.55+m.radius)
+  if cell<2 {f"<circle cx='{m.x}' cy='{m.y}' r='{radius}' opacity='{opacity}'/>"} else {f"<path d='M{m.x} {m.y}L{x} {y}' stroke='{p.pigment}' stroke-width='{weight}' opacity='{opacity}'/>"}
+ }
+ let dots=glyphs.join("")
+ if p.strength<=0 {return ""}
+ let hold=f"<rect width='{p.width}' height='{p.height}' fill='white'/><path d='{keepout}' fill='black' stroke='black' stroke-width='15' stroke-linejoin='round'/>"
+ return f"<defs><mask id='fi-focus' maskUnits='userSpaceOnUse' x='0' y='0' width='{p.width}' height='{p.height}'>{hold}</mask><clipPath id='fi-surfaces'><path d='{surfaces}'/></clipPath></defs><g id='focus-ink-plate' mask='url(#fi-focus)' clip-path='url(#fi-surfaces)' fill='{p.pigment}' stroke-linecap='round'>{dots}</g>"
+}
+test "focus pressure is reproducible, drops near the subject, and has a zero control" {
+ a=focus_ink_marks({width:160,height:160,focus_x:80,focus_y:80,rise:-0.6,run:1,seed:31,strength:1,pigment:"#18102d"})
+ b=focus_ink_marks({width:160,height:160,focus_x:80,focus_y:80,rise:-0.6,run:1,seed:31,strength:0,pigment:"#18102d"})
+ expect a.length()==144 and a[0].opacity>a[78].opacity and b[0].radius==0 and b[0].opacity==0
+}
