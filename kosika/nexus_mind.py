@@ -33,7 +33,8 @@ LOCAL = ("granite4.2:3b", "lfm3:1.7b", "qwen3:1.7b", "qwen2.5-coder:3b")
 TURNS = 6
 PATIENCE = 170.0  # seconds; the window itself gives up at three minutes
 IDLE = 600.0  # seconds its process is kept after an answer; it holds memory
-WRITES = re.compile(r"\b(kosika|kos|programs?|code|coding|workflows?)\b", re.IGNORECASE)
+#: Kosika's code tools take seconds to load, so the name "Kosika" alone does not bring them.
+WRITES = re.compile(r"\b(kos|programs?|code|coding|workflows?)\b", re.IGNORECASE)
 
 #: What asks for the list of tools; "who are you" and "explain Kosika" are talk.
 CAPS = re.compile(r"what (can|tools)|capabilit|\babilit|your tools", re.IGNORECASE)

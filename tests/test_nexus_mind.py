@@ -172,3 +172,9 @@ def test_a_kept_process_rests_when_nobody_asks(mind, monkeypatch):
     worker = nexus_mind._kept[1]
     nexus_mind._rest.join(10)
     assert nexus_mind._kept is None and worker.poll() is not None
+
+
+def test_only_talk_about_code_brings_the_code_tools(mind):
+    mind('tell({"answer": str(given["tools"])})\n')
+    for text, wanted in [("tell me something nice about kosika", "False"), ("check this workflow for me", "True")]:
+        assert nexus_mind.think(text, [], {"model": "m"}, sys.executable, lambda _: None) == wanted

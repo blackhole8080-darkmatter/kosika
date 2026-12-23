@@ -17,6 +17,14 @@ before. Close-ups and full frames drawn in all five styles; a new video.
 Not verified: the full suites (left to CI), and playback on a real GPU. A film
 hero takes about 13 s to sculpt here against 7 s for the older figure.
 
+## 2026-12-24 · Nexus loads its code tools only for code
+
+On the laptop a question naming "Kosika" took 25 seconds against 7.5 for a
+joke, partly because the name alone brought Kosika's code tools. Now only
+talk about code, programs or workflows does.
+
+Verified: one new test in tests/test_nexus_mind.py. Not verified: the laptop.
+
 ## 2026-12-23 · Five film styles for Kosika Software
 
 Changed: new `std/anime_styles.kos` (agni, chhaya, vira, rangoli, sandhya as
