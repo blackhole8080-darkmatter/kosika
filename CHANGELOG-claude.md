@@ -2,6 +2,17 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Nexus: a first mind and a first duel
+
+Added `benchmarks/nexus`: `core.py` (Pydantic AI with Kosika's MCP server as
+its tools; saving a file waits for a yes) and `run.py` (the same two jobs done
+by Kosika and by Pydantic AI on the same scripted answers). Round 1: Kosika
+refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
+
+Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
+Not verified: a real model, Ollama, Windows. Not in CI, since it needs
+packages Kosika does not depend on.
+
 ## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
 
 Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the
