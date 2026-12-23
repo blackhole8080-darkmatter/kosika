@@ -2,6 +2,23 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Experts that write Python and Go from Kosika
+
+Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
+code), `kosika/experts.py` (typed tree, inputs, side by side runs, lessons),
+`app_assets/expert_book.json` (64 phrases per language; 104 of 128 taught by
+Qwen3 4B, 24 by hand), `examples/translate/`, `benchmarks/experts/`.
+
+Verified: on 300 random std functions (seed 4242) Python gives the same for
+267 and Go for 263; 1 and 5 differed and were refused. Counts, the first lesson
+test that was too easy, and limits: `benchmarks/experts/README.md`.
+
+Found, not fixed: Kosika's own Python and Go engines differ in the last digit
+of `power` and `exp`, for example `(93.71135486758044).exp()`.
+
+Not done: other languages, reading Python or Go back into Kosika, and nothing
+in Studio or kosika-agents uses it yet.
+
 ## 2026-12-23 · Agents that find their own plan, and are taught once
 
 Added: `std/planner.kos` (what is true + what is wanted + what each skill

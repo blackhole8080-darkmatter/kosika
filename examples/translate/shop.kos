@@ -1,0 +1,38 @@
+// A small shop, written once in Kosika. `kosika translate` gives the same
+// functions in Python or Go, and shows that they answer alike.
+
+record Item { name: Text  price: Number  count: Number }
+record Receipt { lines: Text[]  total: Number  note: Text? }
+
+fn line_total(item: Item) -> Number {
+  let full = item.price * item.count
+  return if item.count >= 10 { full * 0.9 } else { full }
+}
+
+fn initials(name: Text) -> Text {
+  let letters = for word in name.words() { word.take(1).upper() }
+  return letters.join("")
+}
+
+fn receipt(items: Item[], customer: Text) -> Receipt {
+  var total = 0
+  let lines = for item in items where item.count > 0 {
+    let cost = line_total(item)
+    total = total + cost
+    item.name.pad_left(12, " ") + " x" + item.count + "  " + cost.to_fixed(2)
+  }
+  let note = if total > 100 { "Thank you, " + initials(customer) + "!" } else { null }
+  return {lines: lines, total: total, note: note}
+}
+
+fn cheapest(items: Item[]) -> Text? {
+  if items.is_empty() { return null }
+  var best = items[0]
+  for item in items { if item.price < best.price { best = item } }
+  return best.name
+}
+
+test "ten or more cost a tenth less" {
+  expect line_total({name: "pen", price: 2, count: 10}) == 18
+  expect cheapest([{name: "pen", price: 2, count: 1}, {name: "cap", price: 1, count: 1}]).or("") == "cap"
+}

@@ -1,0 +1,518 @@
+{
+ "python": {
+  "text_length": {
+   "body": "return len(self)",
+   "by": "Qwen3 4B"
+  },
+  "text_upper": {
+   "body": "return self.upper()",
+   "by": "Qwen3 4B"
+  },
+  "text_lower": {
+   "body": "return self.lower()",
+   "by": "Qwen3 4B"
+  },
+  "text_trim": {
+   "body": "return self.strip()",
+   "by": "Qwen3 4B"
+  },
+  "text_contains": {
+   "body": "return part in self",
+   "by": "Qwen3 4B"
+  },
+  "text_starts_with": {
+   "body": "return self.startswith(prefix)",
+   "by": "Qwen3 4B"
+  },
+  "text_ends_with": {
+   "body": "return self.endswith(suffix)",
+   "by": "Qwen3 4B"
+  },
+  "text_split": {
+   "body": "if not separator:\n    raise ValueError(\"Empty separator fails\")\nreturn self.split(separator)",
+   "by": "Qwen3 4B"
+  },
+  "text_slice": {
+   "body": "s = self\n\n# Validate inputs\nif not isinstance(start, int) or not isinstance(end, int):\n    raise ValueError(\"Both start and end must be whole numbers\")\n\nif start < 0 or end < 0:\n    raise ValueError(\"Start and end positions must be non-negative\")\n\nif start > len(s) or end > len(s):\n    raise ValueError(\"Start and end positions must be within the string length\")\n\nif start > end:\n    raise ValueError(\"Start position must not exceed end position\")\n\n# Return slice from start to end (not including end)\nreturn s[start:end]",
+   "by": "Qwen3 4B"
+  },
+  "text_is_empty": {
+   "body": "return len(self) == 0",
+   "by": "Qwen3 4B"
+  },
+  "text_take": {
+   "body": "if not isinstance(count, int) or count < 0:\n    raise ValueError(\"count must be a non-negative whole number\")\n\nreturn self[:count]",
+   "by": "Qwen3 4B"
+  },
+  "text_drop": {
+   "body": "if not isinstance(count, int) or count < 0:\n    raise ValueError(\"count must be a non-negative whole number\")\nif count == 0:\n    return self\nreturn self[count:]",
+   "by": "Qwen3 4B"
+  },
+  "text_words": {
+   "body": "text = self\nif not isinstance(text, str):\n    raise ValueError(\"Input must be a string\")\n\n# Split on any run of whitespace and filter out empty strings\nwords = [word for word in text.split() if word]\n\nreturn words",
+   "by": "Qwen3 4B"
+  },
+  "text_replace": {
+   "body": "if not old:\n    raise ValueError(\"Empty old value is not allowed\")\nreturn self.replace(old, new_)",
+   "by": "Qwen3 4B"
+  },
+  "text_to_number": {
+   "body": "trimmed = self.strip()\nif not re.fullmatch(r\"-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\", trimmed):\n    return None\nreturn float(trimmed) if any(c in trimmed for c in \".eE\") else int(trimmed)",
+   "by": "person"
+  },
+  "text_index_of": {
+   "body": "if not part:\n    raise ValueError(\"Empty part fails\")\nif len(part) > len(self):\n    return None\nfor i in range(len(self) - len(part) + 1):\n    if self[i:i + len(part)] == part:\n        return i\nreturn None",
+   "by": "Qwen3 4B"
+  },
+  "text_chars": {
+   "body": "return list(self)",
+   "by": "Qwen3 4B"
+  },
+  "text_lines": {
+   "body": "text = self\nif not isinstance(text, str):\n    raise ValueError(\"Input must be a string\")\n\n# Split on line breaks and filter out empty lines at the end\nlines = [line.rstrip('\\n\\r') for line in text.splitlines()]\n\n# Remove empty lines that result from trailing line endings\nresult = []\nfor line in lines:\n    if line:  # Only add non-empty lines\n        result.append(line)\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "text_pad_left": {
+   "body": "if not isinstance(width, int) or width < 0:\n    raise ValueError(\"width must be a non-negative integer\")\n\nif not isinstance(fill, str) or len(fill) != 1:\n    raise ValueError(\"fill must be exactly one character\")\n\nif width == 0:\n    return self\n\n# If the current length is already >= width, no padding needed\nif len(self) >= width:\n    return self\n\n# Calculate how many characters to pad\npad_count = width - len(self)\n\n# Create the padded string by repeating fill for pad_count times\npadded_fill = fill * pad_count\n\nreturn padded_fill + self",
+   "by": "Qwen3 4B"
+  },
+  "text_trim_marks": {
+   "body": "return self.strip(marks + \" \\t\\r\\n\")",
+   "by": "person"
+  },
+  "text_repeat": {
+   "body": "if not isinstance(times, int) or times < 0:\n    raise ValueError(\"times must be a non-negative integer\")\nreturn self * times",
+   "by": "Qwen3 4B"
+  },
+  "number_floor": {
+   "body": "return math.floor(self)",
+   "by": "person"
+  },
+  "number_ceil": {
+   "body": "return math.ceil(self)",
+   "by": "person"
+  },
+  "number_round": {
+   "body": "return math.floor(self + 0.5)",
+   "by": "person"
+  },
+  "number_abs": {
+   "body": "return abs(self)",
+   "by": "Qwen3 4B"
+  },
+  "number_min": {
+   "body": "return min(self, other)",
+   "by": "Qwen3 4B"
+  },
+  "number_max": {
+   "body": "if not isinstance(self, (int, float)) or not isinstance(other, (int, float)):\n    raise ValueError(\"Both arguments must be numbers\")\nreturn max(self, other)",
+   "by": "Qwen3 4B"
+  },
+  "number_sign": {
+   "body": "if self > 0:\n    return 1\nelif self < 0:\n    return -1\nelse:\n    return 0",
+   "by": "Qwen3 4B"
+  },
+  "number_is_whole": {
+   "body": "return self == int(self)",
+   "by": "person"
+  },
+  "number_to": {
+   "body": "# Check if self or end is not a whole number\nif not isinstance(self, (int, float)) or not isinstance(end, (int, float)):\n    raise ValueError(\"Both arguments must be numbers\")\n\n# Check if self or end is not a whole number\nif self != int(self) or end != int(end):\n    raise ValueError(\"Both values must be whole numbers\")\n\n# Ensure we don't return empty list when end < self\nif self > end:\n    return []\n\n# Convert to integers and generate the range\nstart = int(self)\nend_int = int(end)\n\nreturn list(range(start, end_int + 1))",
+   "by": "Qwen3 4B"
+  },
+  "number_until": {
+   "body": "start = self\nif not isinstance(start, (int, float)) or not isinstance(end, (int, float)):\n    raise ValueError(\"Both arguments must be numbers\")\n\n# Check if values are whole numbers\nif not (start.is_integer() and end.is_integer()):\n    raise ValueError(\"Both values must be whole numbers\")\n\nstart = int(start)\nend = int(end)\n\n# Fail when end is not larger than start\nif start >= end:\n    return []\n\n# Generate list of numbers from start up to (but not including) end\nreturn list(range(start, end))",
+   "by": "Qwen3 4B"
+  },
+  "number_sqrt": {
+   "body": "if self < 0:\n    raise ValueError(\"Negative number fails\")\nreturn round(math.sqrt(self), 9)",
+   "by": "Qwen3 4B"
+  },
+  "number_sin": {
+   "body": "angle_in_degrees = self\nangle_in_radians = math.radians(angle_in_degrees)\nsine_value = math.sin(angle_in_radians)\nreturn round(sine_value, 9)",
+   "by": "Qwen3 4B"
+  },
+  "number_cos": {
+   "body": "angle_degrees = self\nangle_radians = math.radians(angle_degrees)\ncosine_value = math.cos(angle_radians)\nreturn round(cosine_value, 9)",
+   "by": "Qwen3 4B"
+  },
+  "number_to_text": {
+   "body": "num = self\n\n# Handle the case where the number is 0.0 or 0, return \"0\"\nif num == 0:\n    return \"0\"\n\n# Convert to string with default formatting\ntext = str(num)\n\n# If it's a whole number (no decimal part), remove trailing .0\nif '.' in text:\n    # Split into integer and fractional parts\n    int_part, frac_part = text.split('.')\n    \n    # If the fractional part is all zeros, remove the decimal point\n    if len(frac_part) > 0 and all(c == '0' for c in frac_part):\n        return int_part\n\n# For negative numbers, ensure we don't have .0 at the end\nif text.startswith('-'):\n    # Check if after removing minus sign, it's a whole number\n    rest = text[1:]\n    if '.' in rest:\n        int_part, frac_part = rest.split('.')\n        if len(frac_part) > 0 and all(c == '0' for c in frac_part):\n            return '-' + int_part\n\n# If we have a decimal part that's not all zeros, keep it\nreturn text",
+   "by": "Qwen3 4B"
+  },
+  "number_to_fixed": {
+   "body": "if digits != int(digits) or not 0 <= digits <= 20:\n    raise ValueError(\"to_fixed needs 0 to 20 digits\")\nreturn f\"{float(self):.{int(digits)}f}\"",
+   "by": "person"
+  },
+  "number_power": {
+   "body": "base = self\n\n# Check if exponent is within valid range\nif not isinstance(exponent, (int, float)) or abs(exponent) > 1000:\n    raise ValueError(\"Exponent must be a number between -1000 and 1000\")\n\n# Check for negative base with non-integer exponent\nif isinstance(base, (int, float)) and base < 0 and not isinstance(exponent, int):\n    raise ValueError(\"Exponent must be a whole number for negative bases\")\n\n# Check for zero raised to negative power\nif base == 0 and exponent < 0:\n    raise ValueError(\"0 cannot be raised to a negative power\")\n\n# Handle special cases\nif exponent == 0:\n    return 1\n\nif base == 1 or base == -1:\n    return int(base ** exponent) if exponent == int(exponent) else float(base ** exponent)\n\n# Compute the power\nresult = base ** exponent\n\n# Round to 9 decimals unless both base and exponent are whole numbers\nif isinstance(base, (int, float)) and isinstance(exponent, int):\n    return int(result) if result == int(result) else round(result, 9)\n\nreturn round(result, 9)",
+   "by": "Qwen3 4B"
+  },
+  "number_log": {
+   "body": "if self <= 0:\n    raise ValueError(\"Number must be above zero\")\nreturn round(math.log(self), 9)",
+   "by": "Qwen3 4B"
+  },
+  "number_exp": {
+   "body": "try:\n    return round(math.exp(self), 9)\nexcept:\n    raise ValueError",
+   "by": "Qwen3 4B"
+  },
+  "number_clamp": {
+   "body": "if low > high:\n    raise ValueError(\"low must be less than or equal to high\")\nreturn max(low, min(self, high))",
+   "by": "Qwen3 4B"
+  },
+  "list_length": {
+   "body": "return len(self)",
+   "by": "Qwen3 4B"
+  },
+  "list_append": {
+   "body": "return self + [item]",
+   "by": "Qwen3 4B"
+  },
+  "list_concat": {
+   "body": "return self + other",
+   "by": "Qwen3 4B"
+  },
+  "list_reverse": {
+   "body": "return self[::-1]",
+   "by": "Qwen3 4B"
+  },
+  "list_unique": {
+   "body": "if not self:\n    return []\n\nseen = set()\nresult = []\n\nfor item in self:\n    # Convert to string and normalize whitespace if needed?\n    # But the examples show that strings with newlines are preserved as-is.\n    # We need to preserve identity: two identical items (even with different representations) should be considered equal only if they are exactly the same.\n    \n    # Since we're not told to normalize, we just compare directly.\n    if item not in seen:\n        seen.add(item)\n        result.append(item)\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_slice": {
+   "body": "if start != int(start) or end != int(end) or not 0 <= start <= end <= len(self):\n    raise ValueError(\"slice is outside the value\")\nreturn self[int(start):int(end)]",
+   "by": "person"
+  },
+  "list_set": {
+   "body": "# Convert key to integer if it's a whole number (integer or float that represents an integer)\nif isinstance(key, float) and key.is_integer():\n    key = int(key)\nelif not isinstance(key, int):\n    raise ValueError(\"key must be a whole position in the list\")\n\n# Check if key is within bounds\nif key < 0 or key >= len(self):\n    raise ValueError(\"key is not a valid position in the list\")\n\n# Create a new list with the item at position key replaced by value\nresult = self.copy()\nresult[key] = value\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_first": {
+   "body": "if len(self) == 0:\n    return None\nreturn self[0]",
+   "by": "Qwen3 4B"
+  },
+  "list_last": {
+   "body": "if len(self) == 0:\n    return None\nreturn self[-1]",
+   "by": "Qwen3 4B"
+  },
+  "list_contains": {
+   "body": "return item in self",
+   "by": "Qwen3 4B"
+  },
+  "list_index_of": {
+   "body": "try:\n    return self.index(item)\nexcept ValueError:\n    return None",
+   "by": "Qwen3 4B"
+  },
+  "list_is_empty": {
+   "body": "return len(self) == 0",
+   "by": "Qwen3 4B"
+  },
+  "list_take": {
+   "body": "if not isinstance(count, int) or count < 0:\n    raise ValueError(\"count must be a non-negative whole number\")\n\nif count == 0:\n    return []\n\nreturn self[:count]",
+   "by": "Qwen3 4B"
+  },
+  "list_drop": {
+   "body": "if not isinstance(count, int) or count < 0:\n    raise ValueError(\"count must be a non-negative whole number\")\n\nif count == 0:\n    return self[:]\n\nif len(self) <= count:\n    return []\n\nreturn self[count:]",
+   "by": "Qwen3 4B"
+  },
+  "numbers_sort": {
+   "body": "if not isinstance(self, (list, tuple)):\n    raise ValueError(\"Input must be a list or tuple\")\n\n# Convert to a list if it's a tuple\nnums = list(self)\n\n# Check that all elements are numbers\nfor item in nums:\n    if not isinstance(item, (int, float)):\n        raise ValueError(\"All elements must be numbers\")\n\n# Sort the list in ascending order\nreturn sorted(nums)",
+   "by": "Qwen3 4B"
+  },
+  "numbers_sum": {
+   "body": "numbers = self\nif not isinstance(numbers, (list, tuple)):\n    raise ValueError(\"Input must be a list or tuple\")\n\ntry:\n    total = sum(numbers)\n    return total\nexcept TypeError:\n    raise ValueError(\"All elements must be numeric\")",
+   "by": "Qwen3 4B"
+  },
+  "numbers_min": {
+   "body": "if not self:\n    return None\nreturn min(self)",
+   "by": "Qwen3 4B"
+  },
+  "numbers_max": {
+   "body": "if not self:\n    return None\ntry:\n    return max(self)\nexcept TypeError:\n    raise ValueError(\"Invalid input: contains non-numeric values\")",
+   "by": "Qwen3 4B"
+  },
+  "numbers_average": {
+   "body": "numbers = self\nif not numbers:\n    return None\nreturn sum(numbers) / len(numbers)",
+   "by": "Qwen3 4B"
+  },
+  "texts_sort": {
+   "body": "if not self:\n    return []\n\n# Convert the list to a new sorted list based on character code (ASCII value)\n# We use Python's built-in sorting which is stable and efficient\nreturn sorted(self, key=str)",
+   "by": "Qwen3 4B"
+  },
+  "texts_join": {
+   "body": "items = self\nif not isinstance(items, (list, tuple)):\n    raise ValueError(\"Expected a list or tuple of strings\")\n\nif len(items) == 0:\n    return \"\"\n\nresult = items[0]\nfor i in range(1, len(items)):\n    if not isinstance(items[i], str):\n        raise ValueError(f\"Item at index {i} is not a string\")\n    result += separator + items[i]\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "maybe_or": {
+   "body": "if self is None:\n    return default_\nreturn self",
+   "by": "Qwen3 4B"
+  },
+  "maybe_exists": {
+   "body": "# Check if the value is not None and has a truthy value\nif self is None:\n    return False\n# All non-None values in Python are considered \"existing\" in this context\n# including numbers, strings, etc.\nreturn True",
+   "by": "Qwen3 4B"
+  },
+  "maybe_value": {
+   "body": "if self is None:\n    raise ValueError(\"None value provided\")\nreturn self",
+   "by": "Qwen3 4B"
+  }
+ },
+ "go": {
+  "text_length": {
+   "body": "return float64(len([]rune(self)))",
+   "by": "Qwen3 4B"
+  },
+  "text_upper": {
+   "body": "return strings.ToUpper(self)",
+   "by": "Qwen3 4B"
+  },
+  "text_lower": {
+   "body": "return strings.ToLower(self)",
+   "by": "Qwen3 4B"
+  },
+  "text_trim": {
+   "body": "// Use strings.Trim to remove leading and trailing whitespace\nreturn strings.Trim(self, \" \\t\\n\\r\")",
+   "by": "Qwen3 4B"
+  },
+  "text_contains": {
+   "body": "return strings.Contains(self, part)",
+   "by": "Qwen3 4B"
+  },
+  "text_starts_with": {
+   "body": "if len(self) < len(prefix) {\n    return false\n}\n\nfor i := 0; i < len(prefix); i++ {\n    if i >= len(self) {\n        return false\n    }\n    if self[i] != prefix[i] {\n        return false\n    }\n}\n\nreturn true",
+   "by": "Qwen3 4B"
+  },
+  "text_ends_with": {
+   "body": "if len(self) < len(suffix) {\n    return false\n}\nreturn self[len(self)-len(suffix):] == suffix",
+   "by": "Qwen3 4B"
+  },
+  "text_split": {
+   "body": "if separator == \"\" {\n    panic(\"split needs a separator\")\n}\nreturn strings.Split(self, separator)",
+   "by": "person"
+  },
+  "text_slice": {
+   "body": "runes := []rune(self)\nif start != math.Floor(start) || end != math.Floor(end) || start < 0 || start > end || end > float64(len(runes)) {\n    panic(\"slice is outside the value\")\n}\nreturn string(runes[int(start):int(end)])",
+   "by": "person"
+  },
+  "text_is_empty": {
+   "body": "return len(self) == 0",
+   "by": "Qwen3 4B"
+  },
+  "text_take": {
+   "body": "if count < 0 || count != math.Floor(count) {\n    panic(\"count must be non-negative and whole\")\n}\n\nif count == 0 {\n    return \"\"\n}\n\n// Convert to int for indexing\nn := int(count)\nif n <= 0 {\n    return \"\"\n}\n\n// Use slices to take the first n runes\nrunes := []rune(self)\nif len(runes) < n {\n    return string(runes)\n}\n\nreturn string(runes[:n])",
+   "by": "Qwen3 4B"
+  },
+  "text_drop": {
+   "body": "if count < 0 || count != math.Floor(count) {\n    panic(\"count must be non-negative and whole\")\n}\n\ncountInt := int(count)\nif countInt == 0 {\n    return self\n}\n\nif countInt >= len(self) {\n    return \"\"\n}\n\n// Use utf8 to iterate over runes safely\nresult := make([]rune, 0, len(self)-countInt)\ni := 0\nfor i < len(self) && i < len(self)-countInt {\n    r, size := utf8.DecodeRuneInString(self[i:])\n    if r == utf8.RuneError {\n        break\n    }\n    result = append(result, r)\n    i += size\n}\n\n// We need to actually drop the first 'count' runes\nrunes := []rune(self)\nif countInt >= len(runes) {\n    return \"\"\n}\n\nreturn string(runes[countInt:])",
+   "by": "Qwen3 4B"
+  },
+  "text_words": {
+   "body": "// Split the string by any run of white space, but keep empty strings from being included\nwords := strings.Fields(self)\n\n// Since we are told to not change values and return new ones,\n// and Fields already handles splitting on whitespace (including multiple spaces),\n// we can safely use it.\n\n// However, note the example: \"a,b,,c\" gives [\"a,b,,c\"] — this implies that\n// commas should NOT be treated as separators. But the problem says:\n// \"words, cut at any run of white space\", so only whitespace matters.\n\n// Therefore, if we see \"a,b,,c\", it's not split by comma — only by whitespace.\n// So the correct behavior is to use strings.Fields which splits on whitespace.\n\n// But the example says: text_words(\"a,b,,c\") gives [\"a,b,,c\"]\n// This means that non-whitespace delimiters (like commas) are NOT used.\n\n// Therefore, we must not split on commas or any other character — only on white space.\n\n// So strings.Fields is correct here because it splits only on whitespace.\n\nreturn words",
+   "by": "Qwen3 4B"
+  },
+  "text_replace": {
+   "body": "if old == \"\" {\n    panic(\"replace needs a text to look for\")\n}\nreturn strings.ReplaceAll(self, old, new_)",
+   "by": "person"
+  },
+  "text_to_number": {
+   "body": "// Trim whitespace from both ends\ntrimmed := strings.TrimSpace(self)\n\n// Check if the trimmed string is empty\nif len(trimmed) == 0 {\n    return nil\n}\n\n// Try to parse as a float64 using strconv.ParseFloat\n// ParseFloat handles formats like \"12\", \"-3.5\", \"1e3\", etc.\nresult, err := strconv.ParseFloat(trimmed, 64)\nif err != nil {\n    return nil\n}\n\nreturn &result",
+   "by": "Qwen3 4B"
+  },
+  "text_index_of": {
+   "body": "if part == \"\" {\n    panic(\"index_of needs a text to look for\")\n}\nfound := strings.Index(self, part)\nif found < 0 {\n    return nil\n}\nposition := float64(utf8.RuneCountInString(self[:found]))\nreturn &position",
+   "by": "person"
+  },
+  "text_chars": {
+   "body": "if self == \"\" {\n    return []string{}\n}\n\nvar result []string\nfor _, r := range self {\n    result = append(result, string(r))\n}\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "text_lines": {
+   "body": "lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(self, \"\\r\\n\", \"\\n\"), \"\\r\", \"\\n\"), \"\\n\")\nif lines[len(lines)-1] == \"\" {\n    lines = lines[:len(lines)-1]\n}\nreturn lines",
+   "by": "person"
+  },
+  "text_pad_left": {
+   "body": "if width < 0 || width != math.Floor(width) || utf8.RuneCountInString(fill) != 1 {\n    panic(\"pad_left needs a whole width and one character\")\n}\nmissing := int(width) - utf8.RuneCountInString(self)\nreturn strings.Repeat(fill, max(missing, 0)) + self",
+   "by": "person"
+  },
+  "text_trim_marks": {
+   "body": "return strings.Trim(self, marks+\" \\t\\r\\n\")",
+   "by": "person"
+  },
+  "text_repeat": {
+   "body": "if times < 0 || times != math.Floor(times) {\n    panic(\"times must be non-negative and whole\")\n}\n\nif times == 0 {\n    return \"\"\n}\n\nintTimes := int(times)\nresult := \"\"\nfor i := 0; i < intTimes; i++ {\n    result += self\n}\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "number_floor": {
+   "body": "return math.Floor(self)",
+   "by": "person"
+  },
+  "number_ceil": {
+   "body": "if self == math.Floor(self) {\n    return self\n}\nif self < 0 {\n    // For negative numbers, ceil means the smallest integer greater than or equal to the number\n    // e.g., -2.5 -> -2 (since -2 is greater than -2.5)\n    return math.Ceil(self)\n}\n// For positive numbers, use math.Ceil\nreturn math.Ceil(self)",
+   "by": "Qwen3 4B"
+  },
+  "number_round": {
+   "body": "return math.Floor(self + 0.5)",
+   "by": "person"
+  },
+  "number_abs": {
+   "body": "return math.Abs(self)",
+   "by": "Qwen3 4B"
+  },
+  "number_min": {
+   "body": "if self < other {\n    return self\n}\nreturn other",
+   "by": "Qwen3 4B"
+  },
+  "number_max": {
+   "body": "if self > other {\n    return self\n}\nreturn other",
+   "by": "Qwen3 4B"
+  },
+  "number_sign": {
+   "body": "if self > 0 {\n    return 1\n} else if self < 0 {\n    return -1\n}\nreturn 0",
+   "by": "Qwen3 4B"
+  },
+  "number_is_whole": {
+   "body": "return math.Abs(self-math.Floor(self)) < 1e-10",
+   "by": "Qwen3 4B"
+  },
+  "number_to": {
+   "body": "// Check if self and end are whole numbers\nif math.Floor(self) != self || math.Floor(end) != end {\n    panic(\"either self or end is not a whole number\")\n}\n\n// If start > end, return empty slice\nif self > end {\n    return []float64{}\n}\n\n// Create result slice with appropriate size\nresult := make([]float64, int(end-self+1))\n\n// Fill the slice with consecutive integers from self to end (inclusive)\nfor i := 0; i < len(result); i++ {\n    result[i] = float64(int(self) + i)\n}\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "number_until": {
+   "body": "// Check if self and end are whole numbers\nif math.Floor(self) != self || math.Floor(end) != end {\n    panic(\"either self or end is not a whole number\")\n}\n\n// If end is less than or equal to self, return empty slice\nif self >= end {\n    return []float64{}\n}\n\n// Create result slice\nvar result []float64\n\n// Generate numbers from self (inclusive) up to end (exclusive)\ncurrent := self\nfor current < end {\n    result = append(result, current)\n    current += 1.0\n}\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "number_sqrt": {
+   "body": "if self < 0 {\n    panic(\"negative number\")\n}\n\nresult := math.Sqrt(self)\nreturn math.Round(result*1e9) / 1e9",
+   "by": "Qwen3 4B"
+  },
+  "number_sin": {
+   "body": "// Convert degrees to radians because math.Sin expects radians\nradians := self * 0.017453292519943295 // 180 / π in degrees per radian\n\n// Compute sine using math.Sin\nresult := math.Sin(radians)\n\n// Round to 9 decimal places\nreturn math.Round(result*1e9) / 1e9",
+   "by": "Qwen3 4B"
+  },
+  "number_cos": {
+   "body": "// Convert degrees to radians and compute cosine\nradians := self * math.Pi / 180.0\nresult := math.Cos(radians)\n\n// Round to 9 decimal places\nreturn math.Round(result*1e9) / 1e9",
+   "by": "Qwen3 4B"
+  },
+  "number_to_text": {
+   "body": "// Convert the float64 to a string using Go's built-in strconv package\n// This handles negative numbers, zero, and decimal points correctly\nreturn strconv.FormatFloat(self, 'f', -1, 64)",
+   "by": "Qwen3 4B"
+  },
+  "number_to_fixed": {
+   "body": "if digits != math.Floor(digits) || digits < 0 || digits > 20 {\n    panic(\"to_fixed needs 0 to 20 digits\")\n}\nreturn strconv.FormatFloat(self+0, 'f', int(digits), 64)",
+   "by": "person"
+  },
+  "number_power": {
+   "body": "whole := exponent == math.Floor(exponent)\nif whole && math.Abs(exponent) > 1000 || !whole && self < 0 {\n    panic(\"power cannot take this exponent\")\n}\nif whole && exponent >= 0 && self == math.Floor(self) && math.Abs(self) < 1e15 {\n    exact, _ := new(big.Float).SetInt(new(big.Int).Exp(big.NewInt(int64(self)), big.NewInt(int64(exponent)), nil)).Float64()\n    if math.IsInf(exact, 0) {\n        panic(\"power gives a number too large to hold\")\n    }\n    return exact\n}\nresult := math.Pow(self, exponent)\nif math.IsInf(result, 0) || math.IsNaN(result) {\n    panic(\"power gives a number too large to hold\")\n}\nrounded, _ := strconv.ParseFloat(strconv.FormatFloat(result, 'f', 9, 64), 64)\nreturn rounded + 0",
+   "by": "person"
+  },
+  "number_log": {
+   "body": "if self <= 0 {\n    panic(\"number must be above zero\")\n}\nresult := math.Log(self)\nreturn math.Round(result*1e9) / 1e9",
+   "by": "Qwen3 4B"
+  },
+  "number_exp": {
+   "body": "result := math.Exp(self)\nreturn math.Round(result*1e9) / 1e9",
+   "by": "Qwen3 4B"
+  },
+  "number_clamp": {
+   "body": "if low > high {\n    panic(\"low > high\")\n}\nif self < low {\n    return low\n}\nif self > high {\n    return high\n}\nreturn self",
+   "by": "Qwen3 4B"
+  },
+  "list_length": {
+   "body": "return float64(len(self))",
+   "by": "Qwen3 4B"
+  },
+  "list_append": {
+   "body": "result := make([]T, len(self)+1)\ncopy(result, self)\nresult[len(self)] = item\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_concat": {
+   "body": "result := make([]T, len(self)+len(other))\ncopy(result[:len(self)], self)\ncopy(result[len(self):], other)\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_reverse": {
+   "body": "if len(self) == 0 {\n    return self\n}\n\nreversed := make([]T, len(self))\nfor i, j := 0, len(self)-1; i < len(self); i, j = i+1, j-1 {\n    reversed[i] = self[j]\n}\n\nreturn reversed",
+   "by": "Qwen3 4B"
+  },
+  "list_unique": {
+   "body": "kept := []T{}\nfor _, item := range self {\n    if !slices.ContainsFunc(kept, func(other T) bool { return same(item, other) }) {\n        kept = append(kept, item)\n    }\n}\nreturn kept",
+   "by": "person"
+  },
+  "list_slice": {
+   "body": "// Check if start and end are whole numbers\nif math.Floor(start) != start || math.Floor(end) != end {\n    panic(\"start and end must be whole numbers\")\n}\n\n// Validate bounds\nif start < 0 || end < 0 || start > float64(len(self)) || end > float64(len(self)) {\n    panic(\"bounds out of range\")\n}\n\nif start > end {\n    panic(\"start must be less than or equal to end\")\n}\n\n// Convert to integers for indexing\nstartInt := int(start)\nendInt := int(end)\n\n// Create a new slice with the requested range\nresult := make([]T, endInt-startInt)\ncopy(result, self[startInt:endInt])\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_set": {
+   "body": "if math.Floor(key) != key {\n    panic(\"key must be a whole position in the list\")\n}\n\npos := int(key)\nif pos < 0 || pos >= len(self) {\n    panic(\"key out of range\")\n}\n\nresult := make([]T, len(self))\ncopy(result, self)\nresult[pos] = value\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "list_first": {
+   "body": "if len(self) == 0 {\n    return nil\n}\nreturn &self[0]",
+   "by": "Qwen3 4B"
+  },
+  "list_last": {
+   "body": "if len(self) == 0 {\n    return nil\n}\nreturn &self[len(self)-1]",
+   "by": "Qwen3 4B"
+  },
+  "list_contains": {
+   "body": "return slices.ContainsFunc(self, func(other T) bool { return same(item, other) })",
+   "by": "person"
+  },
+  "list_index_of": {
+   "body": "for i, other := range self {\n    if same(item, other) {\n        return some(float64(i))\n    }\n}\nreturn nil",
+   "by": "person"
+  },
+  "list_is_empty": {
+   "body": "return len(self) == 0",
+   "by": "Qwen3 4B"
+  },
+  "list_take": {
+   "body": "if count < 0 || count != math.Floor(count) {\n    panic(\"a count must be whole and not negative\")\n}\nreturn slices.Clone(self[:min(int(count), len(self))])",
+   "by": "person"
+  },
+  "list_drop": {
+   "body": "if count < 0 || count != math.Floor(count) {\n    panic(\"a count must be whole and not negative\")\n}\nreturn slices.Clone(self[min(int(count), len(self)):])",
+   "by": "person"
+  },
+  "numbers_sort": {
+   "body": "slice := make([]float64, len(self))\ncopy(slice, self)\nsort.Slice(slice, func(i, j int) bool {\n    return slice[i] < slice[j]\n})\nreturn slice",
+   "by": "Qwen3 4B"
+  },
+  "numbers_sum": {
+   "body": "var sum float64\nfor _, num := range self {\n    sum += num\n}\nreturn sum",
+   "by": "Qwen3 4B"
+  },
+  "numbers_min": {
+   "body": "if len(self) == 0 {\n    return nil\n}\n\nmin := self[0]\nfor _, num := range self[1:] {\n    if num < min {\n        min = num\n    }\n}\n\nreturn &min",
+   "by": "Qwen3 4B"
+  },
+  "numbers_max": {
+   "body": "if len(self) == 0 {\n    return nil\n}\n\nmax := self[0]\nfor _, num := range self {\n    if num > max {\n        max = num\n    }\n}\n\nreturn &max",
+   "by": "Qwen3 4B"
+  },
+  "numbers_average": {
+   "body": "if len(self) == 0 {\n    return nil\n}\n\nsum := 0.0\nfor _, num := range self {\n    sum += num\n}\n\naverage := sum / float64(len(self))\nreturn &average",
+   "by": "Qwen3 4B"
+  },
+  "texts_sort": {
+   "body": "if len(self) == 0 {\n    return self\n}\n\n// Create a copy to avoid modifying the original slice\nresult := make([]string, len(self))\ncopy(result, self)\n\n// Sort using the default string comparison which compares runes by their Unicode code points\n// This naturally sorts strings in order of character code numbers (runes), as required\nsort.Slice(result, func(i, j int) bool {\n    return strings.Compare(result[i], result[j]) < 0\n})\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "texts_join": {
+   "body": "if len(self) == 0 {\n    return \"\"\n}\n\nresult := self[0]\nfor i := 1; i < len(self); i++ {\n    result += separator + self[i]\n}\n\nreturn result",
+   "by": "Qwen3 4B"
+  },
+  "maybe_or": {
+   "body": "if self == nil {\n    return default_\n}\nreturn *self",
+   "by": "Qwen3 4B"
+  },
+  "maybe_exists": {
+   "body": "// The function checks if the pointer is not nil\nreturn self != nil",
+   "by": "Qwen3 4B"
+  },
+  "maybe_value": {
+   "body": "if self == nil {\n    panic(\"nil value\")\n}\nreturn *self",
+   "by": "Qwen3 4B"
+  }
+ }
+}
