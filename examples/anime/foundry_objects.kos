@@ -1,0 +1,153 @@
+// Authored profiles are geometry. Lighting and pigment come from the imported
+// finish; a vessel and a building finial can use different profiles unchanged.
+import "std/designs_surface.kos"
+import "std/designs_material_style.kos"
+export [FoundryRing, foundry_vessel, foundry_vessel_shaded, foundry_cast, fv_silhouette]
+record FoundryRing { y:Number radius:Number curve:Number }
+fn foundry_pt(cx:Number,cy:Number,r:FoundryRing,angle:Number) -> DesignPoint {
+ return {x:cx+r.radius*angle.sin(),y:cy+r.y+r.curve*angle.cos()}
+}
+fn foundry_strip(cx:Number,cy:Number,a:FoundryRing,b:FoundryRing,i:Number,res:Number,rig:SurfaceRig,m:DesignFinish,seed:Number) -> Text {
+ let aa=-90+180*i/res
+ let bb=-90+180*(i+1)/res
+ let mid=(aa+bb)*0.5
+ let up=(a.radius-b.radius)/(b.y-a.y).max(1)
+ let n:SurfaceVector={x:mid.sin(),y:up.clamp(-1.4,1.4),z:mid.cos()}
+ let shade=design_shade(n,rig,m,1,design_grain(seed+i*137)-0.5,0)
+ let d=design_path([foundry_pt(cx,cy,a,aa),foundry_pt(cx,cy,a,bb),foundry_pt(cx,cy,b,bb),foundry_pt(cx,cy,b,aa)])
+ return f"<path d='{d}' fill='{shade}' stroke='{shade}' stroke-width='.68'/>"
+}
+fn foundry_ring_rim(cx:Number,cy:Number,a:FoundryRing,rig:SurfaceRig,m:DesignFinish) -> Text {
+ let seg=for i in 0 until 25 {
+  let lo=-90+180*i/25
+  let hi=-90+180*(i+1)/25
+  let mid=(lo+hi)*0.5
+  let n:SurfaceVector={x:mid.sin()*0.69,y:-0.62,z:mid.cos()}
+  let p=foundry_pt(cx,cy,a,lo)
+  let q=foundry_pt(cx,cy,a,hi)
+  let shade=design_shade(n,rig,m,1,0.06,0)
+  let w=(0.90+m.edge*a.radius*0.028).to_fixed(2)
+  f"<path d='M{p.x.to_fixed(2)} {p.y.to_fixed(2)}L{q.x.to_fixed(2)} {q.y.to_fixed(2)}' fill='none' stroke='{shade}' stroke-width='{w}' stroke-linecap='round'/>"
+ }
+ return seg.join("")
+}
+fn foundry_vessel(x:Number,y:Number,rings:FoundryRing[],rig:SurfaceRig,m:DesignFinish,seed:Number,name:Text) -> Text {
+ let pieces=for j in 0 until rings.length()-1 {
+  let slices=for i in 0 until 32 {foundry_strip(x,y,rings[j],rings[j+1],i,32,rig,m,seed+j*73)}
+  slices.join("")
+ }
+ let skin=pieces.join("")
+ let rims=for j in 0 until rings.length() {
+  if j==0 or j==2 or j==rings.length()-2 {foundry_ring_rim(x,y,rings[j],rig,m)} else {""}
+ }
+ let edges=rims.join("")
+ return f"<g data-finish='{name}'>{skin}{edges}</g>"
+}
+// Keep the original 32-sample perimeter; resample only the interior shading.
+fn fv_silhouette(x:Number,y:Number,r:FoundryRing[]) -> Text {
+ let tail=r.length()-1
+ let above=for i in 0 until 33 {foundry_pt(x,y,r[0],-90+i*180/32)}
+ let right=for i in 1 until tail {foundry_pt(x,y,r[i],90)}
+ let below=for i in 0 until 33 {foundry_pt(x,y,r[tail],90-i*180/32)}
+ let left=for i in 1 until tail {foundry_pt(x,y,r[tail-i],-90)}
+ return design_path(above.concat(right).concat(below).concat(left))
+}
+fn fv_slope(r:FoundryRing[],i:Number) -> Number {
+ let a=r[(i-1).max(0)]
+ let b=r[(i+1).min(r.length()-1)]
+ return ((a.radius-b.radius)/(b.y-a.y).max(1)).clamp(-1.4,1.4)
+}
+fn fv_lerp(a:Number,b:Number,t:Number) -> Number {return a+(b-a)*t}
+fn fv_ring(a:FoundryRing,b:FoundryRing,t:Number) -> FoundryRing {
+ return {y:fv_lerp(a.y,b.y,t),radius:fv_lerp(a.radius,b.radius,t),curve:fv_lerp(a.curve,b.curve,t)}
+}
+fn fv_spec(x:Number) -> Number {return x/(1+2.2*x)}
+fn fv_color(n:SurfaceVector,rig:SurfaceRig,m:DesignFinish) -> Text {
+ let q=design_key(n,rig,m)
+ // Roll off the concentrated reflection without softening the exterior.
+ let soft:SurfaceLight={key:q.key,fill:q.fill,rim:q.rim,bounce:q.bounce,spec:fv_spec(q.spec)}
+ return design_rgb(surface_color(soft,m.surface,rig.warmth))
+}
+fn fv_shade_strip(x:Number,y:Number,a:FoundryRing,b:FoundryRing,up:Number,rig:SurfaceRig,m:DesignFinish) -> Text {
+ let row=for i in 0 until 52 {
+  let lo=-90+180*i/52
+  let hi=-90+180*(i+1)/52
+  let mid=(lo+hi)*0.5
+  let shade=fv_color({x:mid.sin(),y:up,z:mid.cos()},rig,m)
+  let d=design_path([foundry_pt(x,y,a,lo),foundry_pt(x,y,a,hi),foundry_pt(x,y,b,hi),foundry_pt(x,y,b,lo)])
+  f"<path d='{d}' fill='{shade}' stroke='{shade}' stroke-width='1.0'/>"
+ }
+ return row.join("")
+}
+fn foundry_vessel_shaded(x:Number,y:Number,r:FoundryRing[],rig:SurfaceRig,m:DesignFinish,name:Text) -> Text {
+ let outline=fv_silhouette(x,y,r)
+ let rows=for j in 0 until r.length()-1 {
+  let a=r[j]
+  let b=r[j+1]
+  let up0=fv_slope(r,j)
+  let up1=fv_slope(r,j+1)
+  let n=((b.y-a.y)/5).ceil().clamp(2,10)
+  let parts=for k in 0 until n {
+   let l=k/n
+   let h=(k+1)/n
+   fv_shade_strip(x,y,fv_ring(a,b,l),fv_ring(a,b,h),fv_lerp(up0,up1,(l+h)*0.5),rig,m)
+  }
+  parts.join("")
+ }
+ let skin=rows.join("")
+ let fill=fv_color({x:0,y:0,z:1},rig,m)
+ let metal=m.surface
+ let rim_m:DesignFinish={surface:{base:metal.base,sheen:metal.sheen,gloss:metal.gloss,shine:metal.shine*0.38,transmission:metal.transmission},ink:m.ink,grain:m.grain,edge:m.edge}
+ let rims=for j in 0 until r.length() {
+  if j==0 or j==2 or j==r.length()-2 {foundry_ring_rim(x,y,r[j],rig,rim_m)} else {""}
+ }
+ let edges=rims.join("")
+ return f"<g data-finish='{name}' data-surface-pass='curve'><defs><clipPath id='tf-skin-{name}'><path d='{outline}'/></clipPath><filter id='tf-smooth-{name}' x='-15%' y='-15%' width='130%' height='130%' color-interpolation-filters='sRGB'><feGaussianBlur stdDeviation='2.2'/></filter></defs><path data-profile='{name}' d='{outline}' fill='{fill}'/><g clip-path='url(#tf-skin-{name})'><g filter='url(#tf-smooth-{name})'>{skin}</g></g>{edges}</g>"
+}
+fn foundry_clockwise(p:DesignPoint[]) -> Text {
+ let terms=for i in 0 until p.length() {
+  let j=(i+1)%p.length()
+  p[i].x*p[j].y-p[i].y*p[j].x
+ }
+ let q=if terms.sum()<0 {for i in 0 until p.length() {p[p.length()-i-1]}} else {p}
+ return design_path(q)
+}
+fn foundry_cast(points:DesignPoint[],z:Number,receiver:Number,light:SurfaceRig,on:Bool,mask:Text,name:Text,amount:Number) -> Text {
+ let c:DesignCaster={points:points,depth:z}
+ let d=design_shadow_path(c,receiver,light)
+ let op=(amount.clamp(0,1)*0.67).to_fixed(2)
+ let grain=(amount.clamp(0,1)*0.12).to_fixed(2)
+ let contact=foundry_clockwise(points)
+ let q=for p in points {design_shadow_point(p,z,receiver,light)}
+ let links=for i in 0 until points.length() {
+  let j=(i+1)%points.length()
+  foundry_clockwise([points[i],points[j],q[j],q[i]])
+ }
+ let sweep=links.join(" ")
+ let far=foundry_clockwise(q)
+ // The nonzero fill of consistently wound caps and side faces is the
+ // union of their projection. That joins the cast to the wall without
+ // stacking translucent faces or relying on nested clip-path behavior.
+ return if not on or d=="" {""} else {f"<g data-cast='{name}' clip-path='url(#{mask})'><path d='{far}' fill='none' stroke='#352e41' stroke-opacity='{grain}' stroke-width='3' stroke-linejoin='round'/><path d='{contact} {far} {sweep}' fill-rule='nonzero' fill='#211c2e' fill-opacity='{op}'/></g>"}
+}
+test "a shared cast uses the same authored occluder on both lights and can be removed" {
+ p:DesignPoint[]=[{x:20,y:20},{x:120,y:20},{x:120,y:31},{x:20,y:31}]
+ a=foundry_cast(p,19,0,design_sun(0.16),true,"cliff","ledge",0.6)
+ b=foundry_cast(p,19,0,design_sun(0.83),true,"cliff","ledge",0.6)
+ c=foundry_cast(p,19,0,design_sun(0.16),false,"cliff","ledge",0.6)
+ expect a!=b and c=="" and b.contains("clip-path='url(#cliff)'")
+}
+
+
+test "bronze highlight follows the light across the curve and stays stronger than matte" {
+ left:SurfaceVector={x:-0.37,y:-0.47,z:0.8011}
+ right:SurfaceVector={x:0.37,y:-0.47,z:0.8011}
+ a=design_sun(0.18)
+ b=design_sun(0.79)
+ al=design_key(left,a,design_bronze())
+ ar=design_key(right,a,design_bronze())
+ bl=design_key(left,b,design_bronze())
+ br=design_key(right,b,design_bronze())
+ m=design_key(right,b,design_sandstone())
+ expect al.spec>ar.spec*4 and br.spec>bl.spec*4 and fv_spec(br.spec)>fv_spec(m.spec) and fv_spec(br.spec)<br.spec
+}

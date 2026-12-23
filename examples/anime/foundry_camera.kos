@@ -1,0 +1,89 @@
+// A side-on camera moving between authored image planes. All depths are positive.
+// aim removes part of the camera translation to keep a chosen plane framed.
+export [FoundryDolly, foundry_dolly, FoundryEdit, foundry_edit, FoundryPush, foundry_push]
+record FoundryDolly { camera:Number sky:Number coast:Number middle:Number sea:Number bell:Number shore:Number near:Number }
+fn fd_pan(camera:Number,depth:Number) -> Number {
+ return camera*(105-550/depth)
+}
+fn foundry_dolly(t:Number) -> FoundryDolly {
+ let u=((t-0.10)/0.80).clamp(0,1)
+ let travel=u*u*(3-2*u)
+ let camera=-2+4*travel
+ return {camera:camera,sky:fd_pan(camera,32),coast:fd_pan(camera,17),middle:fd_pan(camera,12),sea:fd_pan(camera,8.5),bell:fd_pan(camera,5.45),shore:fd_pan(camera,3.9),near:fd_pan(camera,2.3)}
+}
+test "a tracked camera holds the subject while foreground and coast pass at different rates" {
+ a=foundry_dolly(0)
+ b=foundry_dolly(0.5)
+ c=foundry_dolly(1)
+ expect a.camera==-2 and b.camera==0 and c.camera==2 and a.near>200 and c.near< -200 and a.coast< -120 and c.coast>120 and (a.bell-c.bell).abs()<18 and a.near-a.bell>200 and c.near-c.bell< -200
+}
+test "start and end holds remain outside the eased translation" {
+ a=foundry_dolly(0.04)
+ b=foundry_dolly(0.96)
+ c=foundry_dolly(0.25)
+ d=foundry_dolly(0.75)
+ expect a.camera==-2 and b.camera==2 and c.camera>-2 and c.camera<0 and d.camera>0 and d.camera<2
+}
+
+// The clearance rule uses conservative side-on bounds (includes the post foot).
+// That proxy can time this authored shot; it is not a general occlusion detector.
+record FoundryEdit { frame:Number cut:Number close:Bool time:Number gap:Number viewX:Number viewY:Number viewW:Number viewH:Number }
+fn fd_bell_gap(frame:Number) -> Number {
+ let camera=foundry_dolly(frame/47)
+ return 853+camera.bell-(1060+camera.near)
+}
+fn foundry_edit(frame:Number,motivated:Bool) -> FoundryEdit {
+ let ready=for i in 23 until 48 where fd_bell_gap(i)>=12 {i}
+ let cut=if motivated {ready[0]} else {30}
+ let i=frame.round().clamp(0,55)
+ let close=i>=cut
+ let source=if i<=cut {i} else {cut+(i-cut)*0.65}
+ let w=if close {960} else {1600}
+ let h=w*9/16
+ // Keep the bell's stage anchor at the same normalized screen location on the cut.
+ let x=1003*(1-w/1600)
+ let y=410*(1-h/900)
+ return {frame:i,cut:cut,close:close,time:source/47,gap:fd_bell_gap(source),viewX:x,viewY:y,viewW:w,viewH:h}
+}
+test "the matched cut waits for clearance, with no timer gap or reverse" {
+ a=foundry_edit(34,true)
+ b=foundry_edit(35,true)
+ c=foundry_edit(36,true)
+ expect a.cut==35 and not a.close and b.close and b.gap>=12 and a.gap<12 and a.time<b.time and b.time<c.time and a.viewW==1600 and b.viewW==960 and (1003-b.viewX)/b.viewW==1003/1600
+}
+test "the early-cut control uses the very same closer framing before the reveal" {
+ a=foundry_edit(30,false)
+ b=foundry_edit(30,true)
+ c=foundry_edit(55,true)
+ expect a.cut==30 and a.close and not b.close and a.time==b.time and a.gap==b.gap and a.gap<0 and c.gap>a.gap
+}
+
+// Positive travel reduces the distance to each front-facing image plane.
+// Division by remaining depth changes scale, not the relief within any plane.
+record FoundryPush { travel:Number sky:Number coast:Number middle:Number sea:Number bell:Number shore:Number near:Number }
+fn fd_push_factor(z:Number,travel:Number) -> Number {
+ return z/(z-travel)
+}
+fn foundry_push(t:Number,layered:Bool) -> FoundryPush {
+ let u=((t-0.07)/0.86).clamp(0,1)
+ let travel=0.90*u*u*(3-2*u)
+ let bell=fd_push_factor(5.45,travel)
+ let sky=if layered {fd_push_factor(32,travel)} else {bell}
+ let coast=if layered {fd_push_factor(17,travel)} else {bell}
+ let middle=if layered {fd_push_factor(12,travel)} else {bell}
+ let sea=if layered {fd_push_factor(8.5,travel)} else {bell}
+ let shore=if layered {fd_push_factor(3.9,travel)} else {bell}
+ let near=if layered {fd_push_factor(2.3,travel)} else {bell}
+ return {travel:travel,sky:sky,coast:coast,middle:middle,sea:sea,bell:bell,shore:shore,near:near}
+}
+test "forward translation enlarges near planes more and leaves distant planes nearly steady" {
+ a=foundry_push(0,true)
+ b=foundry_push(0.5,true)
+ c=foundry_push(1,true)
+ expect a.travel==0 and a.near==1 and a.bell==1 and a.coast==1 and b.travel>0 and b.travel<c.travel and c.near>1.64 and c.bell>1.19 and c.bell<1.20 and c.coast>1.05 and c.coast<1.06 and c.near>c.shore and c.shore>c.bell and c.bell>c.sea and c.sea>c.middle and c.middle>c.coast and c.coast>c.sky
+}
+test "flat zoom is a matched control at every sampled distance" {
+ a=foundry_push(0.71,true)
+ b=foundry_push(0.71,false)
+ expect a.travel==b.travel and a.bell==b.bell and b.near==b.bell and b.shore==b.bell and b.sea==b.bell and b.middle==b.bell and b.coast==b.bell and b.sky==b.bell
+}
