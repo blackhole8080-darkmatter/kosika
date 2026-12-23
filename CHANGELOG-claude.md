@@ -11,10 +11,12 @@ One entry per task: date, what changed, tests run with counts, what is untested.
   Temp folder. Before, `uninstall.exe` itself stayed behind.
 - `desktop/try_install.py` keeps every file of its test in the scratch folder,
   and also tries an uninstall without a Temp folder.
+- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
+  installs an older version with data in it, installs the new one over it, and
+  uninstalls. Every file of the data must stay the same, byte for byte.
 
-Checked: memory tests (two new), go vet for Windows. The uninstall itself is
-tried by the "Windows installer" check.
-
+Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
+are tried by the "Windows installer" check.
 
 ## 2026-12-23 · Better bodies and faces in the film styles
 

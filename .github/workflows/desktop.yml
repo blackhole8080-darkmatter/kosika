@@ -1,8 +1,8 @@
 name: Windows installer
 
-# Builds "Kosika Studio Setup.exe" on Windows, installs it, and uses what it
-# installed (desktop/try_install.py). Kosi's window is compiled and tested on
-# the way.
+# Builds "Kosika Studio Setup.exe" on Windows, installs it over an older
+# version (desktop/try_upgrade.py), and installs it afresh and uses it
+# (desktop/try_install.py). Kosi's window is compiled and tested on the way.
 #
 # This check is meant to be required on studio, so it runs on every pull
 # request, with no `paths:` filter: a required check that never starts leaves
@@ -53,6 +53,18 @@ jobs:
         run: go test -count=1 ./...
       - name: Build the installer
         run: python desktop/build.py
+      # A version from before this check. Installing over it, and
+      # uninstalling, must leave every file of the data as it was. GitHub's
+      # computer is thrown away afterwards, so this uses the real places.
+      - name: Build an older version to upgrade from
+        env:
+          OLD: 2268eda7959e3876a207a0a7d65fc0b7e2efe89b
+        run: |
+          git fetch --depth 1 origin $env:OLD
+          git worktree add ../kosika-old $env:OLD
+          python ../kosika-old/desktop/build.py
+      - name: Upgrade, and keep the data
+        run: python desktop/try_upgrade.py --disposable "../kosika-old/desktop/build/Kosika Studio Setup.exe"
       - name: Install it and use it
         run: |
           python -m pip install --disable-pip-version-check playwright==1.55.0
