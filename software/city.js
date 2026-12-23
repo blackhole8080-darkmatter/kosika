@@ -7,6 +7,7 @@
 //   gives {tris, towers}: tris is ten numbers a corner (place, facing, three marks, kind 12), and
 //   towers says where each stands ({x, z, w, d, y0, y1, turn}), nearest first, for the plain looks.
 //   KosikaCity.spire([x, z, radius, drop], body, trim)   a temple spire to stand on, its top at height 0
+//   KosikaCity.terrace([x, z, w, d, drop], body, trim)   a carved rooftop with a rail and a small pavilion, its floor at 0
 //
 // The three marks are not a colour. They are the tower's own number, the kind of tower it is, and
 // how high up it the corner sits; the style decides the colour from those and from the distance.
@@ -116,5 +117,31 @@
     let y=-1.3,w=r*.34,k=0;const grow=[.78,1.0,1.28,1.6];for(const g of grow){const R=r*g,h=R*.62,rows=[];for(let i=0;i<=8;i++){const a=i/8*Math.PI;rows.push([y-h*(1-Math.cos(a))/2,w*.9+(R-w*.9)*Math.pow(Math.sin(a),.7)])}band(rows,k%2?trim:body,.09);y-=h;w=R*.55;band([[y,w],[y-R*.10,w]],k%2?body:trim);y-=R*.10;k++}
     const top=y,rows=[];for(let i=0;i<=16;i++){const u=i/16,q=r*1.0+(r*3.4-r*1.0)*Math.pow(u,.62),v=top-(drop+top)*u;rows.push([v,q],[v-.02,q*1.05],[v-(drop+top)/16*.35,q*1.05],[v-(drop+top)/16*.36,q])}band(rows,body);
     return new Float32Array(out)}
-  root.KosikaCity={build,spire,KIND};
+  // A rooftop to live on: a tiled floor at height 0 behind a low pierced rail, a domed pavilion in the
+  // far right corner, and the carved walls of the house going down. at: [x, z, width, depth, drop]
+  function terrace(at,body,trim){const [x,z,w,d,drop]=at,m=maker(),H=.52,hw=w/2,hd=d/2;
+    m.start(0,0,-drop,3);const plain=()=>m.stone(0),fine=()=>m.stone(1);
+    plain();m.box(x,z,-.5,0,w,d,0);
+    // the floor's border and its middle, a finger proud of the tiles
+    fine();for(const s of [-1,1]){m.box(x,z+s*(hd-.62),0,.006,w-1.1,.10,0);m.box(x+s*(hw-.62),z,0,.006,.10,d-1.1,0)}
+    for(let i=0;i<16;i++){const a=i/16*TAU,b=(i+1)/16*TAU,p=(q,r)=>[x+Math.sin(q)*r,.007,z+Math.cos(q)*r];for(const [r,q] of [[.62,.72],[1.02,1.07]])m.quad(p(a,r),p(a,q),p(b,q),p(b,r));if(i%2)m.tri(p(a,.60),p((a+b)/2,.96),p(b,.60))}
+    // the rail: posts with bud tops, a coping, and little pillars between
+    for(const [len,side,turn] of [[w,hd,0],[w,-hd,0],[d,hw,1],[d,-hw,1]]){const on=(u,v)=>turn?[x+side+v,z+u]:[x+u,z+side+v],n=Math.max(2,Math.round(len/1.6)),put=(u,a,b,p,q)=>{const [cx,cz]=on(u,0);m.slab(cx,cz,a,b,turn?q:p,turn?p:q,0)};
+      plain();put(0,0,.10,len,.20);fine();put(0,H-.09,H,len,.24);
+      for(let i=0;i<=n;i++){const u=-len/2+len*i/n,[cx,cz]=on(u,0);plain();put(u,0,H+.14,.26,.26);fine();put(u,H+.14,H+.20,.34,.34);m.turned(cx,cz,[[H+.20,.07],[H+.26,.13],[H+.36,.12],[H+.46,.03],[H+.52,.004]],10,0);
+        if(i<n)for(let k=1;k<6;k++){const [px,pz]=on(u+len/n*k/6,0);plain();m.turned(px,pz,[[.10,.055],[.16,.035],[.26,.060],[.36,.035],[H-.09,.055]],7,0)}}}
+    // the pavilion: four pillars, a deep eave and a ribbed dome
+    const px=x+hw-1.35,pz=z-hd+1.35,r=.92;plain();m.box(px,pz,0,.16,r*2.5,r*2.5,0);
+    for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const u=px+a*r,v=pz+b*r;plain();m.turned(u,v,[[.16,.13],[.34,.13],[.40,.08],[1.9,.070],[2.0,.13],[2.12,.15]],10,0);fine();m.turned(u,v,[[.40,.10],[.46,.10]],10,0);m.turned(u,v,[[1.78,.095],[1.84,.095]],10,0)}
+    plain();m.slab(px,pz,2.10,2.30,r*2.4,r*2.4,0);fine();m.slab(px,pz,2.30,2.38,r*3.1,r*3.1,0);plain();
+    const D=dome(2.52,r*1.02,r*.95,8);m.turned(px,pz,[[2.38,r*1.06],[2.52,r*1.06],...D],24,0);fine();for(let i=0;i<12;i++)m.rib(px,pz,D.slice(0,8),i/12*TAU,.05,.025);
+    m.turned(px,pz,[[2.50+r*.95,.12],[2.58+r*.95,.17],[2.66+r*.95,.06],[2.74+r*.95,.10],[3.05+r*.95,.005]],10,0);
+    // the house below: a cornice on brackets, then storeys with piers and ledges
+    plain();m.slab(x,z,-.62,-.30,w+.9,d+.9,0);fine();m.slab(x,z,-.74,-.62,w+.6,d+.6,0);
+    plain();m.box(x,z,-drop,-.5,w-.3,d-.3,0);for(const [len,side,turn] of [[w,hd,0],[w,-hd,0],[d,hw,1],[d,-hw,1]]){const n=Math.round(len/1.1),far=side+Math.sign(side)*.12;
+      for(let i=0;i<=n;i++){const u=(-len/2+len*i/n)*.97;fine();m.slab(turn?x+far:x+u,turn?z+u:z+far,-1.15,-.74,.22,.22,0);if(i%2===0){plain();m.box(turn?x+side:x+u,turn?z+u:z+side,-drop,-1.15,.34,.34,0)}}}
+    fine();for(let y=-3.6;y>-drop+1&&y>-40;y-=3.3)m.slab(x,z,y-.16,y+.10,w+.35,d+.35,0);
+    // marks become the shot's two stone colours; 11 is a set piece
+    const o=new Float32Array(m.out);for(let i=0;i<o.length;i+=10){const c=o[i+7]>.01?trim:body;o[i+6]=c[0];o[i+7]=c[1];o[i+8]=c[2];o[i+9]=11}return o}
+  root.KosikaCity={build,spire,terrace,KIND};
 })(typeof window!=='undefined'?window:globalThis);

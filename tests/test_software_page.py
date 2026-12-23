@@ -184,6 +184,42 @@ console.log(JSON.stringify({parts,stone,triangles:a.tris.length/30,same:Buffer.c
         self.assertLess(made["triangles"], 800_000)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_rooftop_is_flat_to_stand_on_inside_its_rail(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const v=globalThis.KosikaCity.terrace([1,2,9,8,80],[.1,.2,.3],[.7,.8,.9]);let sound=v.length%30===0,open=0,low=0,colours=new Set();
+for(let i=0;i<v.length;i+=10){for(let k=0;k<10;k++)sound=sound&&Number.isFinite(v[i+k]);const [x,y,z]=[v[i]-1,v[i+1],v[i+2]-2];
+  // clear of the rail and of the pavilion in the far right corner, nothing may stick up
+  if(Math.abs(x)<4&&Math.abs(z)<3.5&&!(x>1.2&&z<-.8))open=Math.max(open,y);low=Math.min(low,y);colours.add(v[i+6].toFixed(1)+v[i+9])}
+console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "city.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"])
+        self.assertLess(made["open"], 0.02)
+        self.assertAlmostEqual(made["low"], -80, places=3)
+        self.assertEqual(made["colours"], ["0.111", "0.711"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_sound_plan_plays_the_same_every_time_and_on_time(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaSound,rate=16000;
+const s=(kind,t,dur,hz,gain=.5,curve=[])=>({kind,t,dur,hz,from:0,gain,pan:0,curve}),play=q=>K.render({seconds:3,sounds:q},rate),level=(f,a,b)=>{let e=0;for(let i=a*rate|0;i<b*rate;i++)e+=f.left[i]**2;return Math.sqrt(e/((b-a)*rate))};
+const heard={};for(const q of [s('wind',0,3,420,.5,[{t:0,v:.5}]),s('cloth',0,3,9,.5,[{t:0,v:.5}]),s('flutter',0,3,17),s('step',1,.2,105),s('thud',1,.9,62),s('paper',1,.5,0),s('clash',1,1,1180),s('drone',1,1.5,147),s('flute',1,1,440),s('string',1,1,440),s('bell',1,1,880),s('drum',1,.7,73)]){const f=play([q]);heard[q.kind]=[level(f,.3,.95),level(f,1,1.4),f.left.every(Number.isFinite)&&f.right.every(v=>Math.abs(v)<=1)]}
+const both=[s('wind',0,3,420,.3,[{t:0,v:.4}]),s('flute',1,1,440)],a=play(both),b=play(both),w=K.wav(a);
+console.log(JSON.stringify({heard,same:a.left.every((v,i)=>v===b.left[i]),bytes:w.length,head:String.fromCharCode(...w.slice(0,4)),quiet:level(play([]),0,3)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "sound.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for kind, (before, during, sound) in made["heard"].items():
+            self.assertTrue(sound, kind)
+            self.assertGreater(during, 0.01, kind)
+            if kind not in ("wind", "cloth", "flutter"):
+                self.assertLess(before, 1e-6, kind)  # nothing is heard before its time
+        self.assertTrue(made["same"])
+        self.assertEqual((made["head"], made["bytes"], made["quiet"]), ("RIFF", 44 + 3 * 16000 * 4, 0))
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_fingers_spread_close_and_point_and_a_hand_on_a_hilt_stays_shut(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));

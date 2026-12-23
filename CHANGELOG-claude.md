@@ -2,6 +2,35 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · A second character, a rooftop, and sound
+
+Changed: the film styles' figure takes the kit words `elder`, `turban`, `shawl`,
+`robe` and `long beard`, and colours named in the words. `sw_terrace`, `sw_kite`,
+`sw_letter` and `sw_frame_problems_of` in `std/software.kos`, `sw_reach_of` in
+`std/software_ik.kos`. New `std/software_sound.kos` plans a scene's sound and
+music from the scene itself; `software/sound.js` plays it, `software/sound.mjs`
+writes a WAV, and `software/export.mjs --sound` puts it under the film. New
+scene `examples/software/letter.kos`, "A Letter for Bhanu", 14 seconds.
+
+Fixed: a line down the sky in four styles when the camera looked towards -z.
+
+Verified: std tests for software 20, inverse kinematics 7 and sound 4, on both
+engines; software page tests 18; 387 program hashes match. Both engines give the
+same letter scene, with no problems found in it. All 336 frames drawn and a
+sheet of them looked at, and one moment in the other five styles. Older scenes
+compared with the version before: clay and comic are identical in the frame
+checked, and film style frames differ in about 0.01% of pixels. A one second
+export with `--sound` has both picture and sound.
+
+The full Python suite, run after merging studio: 2,946 passed and 3 failed. One
+was real and is fixed: `sw_score` was already a name in `std/software_edit.kos`,
+so the one here is now `sw_music`. The other two are in `tests/test_rust_adapter.py`,
+which this does not touch, and fail the same way without it.
+
+Not verified: playback on a real GPU. The sound was checked
+by measurement (levels, timing and spectrum), not by ear. The live player and
+its Record video button are still silent.
+
 ## 2026-12-23 · Carved buildings in the city
 
 Changed: `software/city.js` gives near towers corner piers, ledges, pillars,

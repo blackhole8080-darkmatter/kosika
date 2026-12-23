@@ -1,0 +1,30 @@
+// Give a Kosika Software scene its sound: Kosika reads the scene and plans it (std/software_sound.kos),
+// and software/sound.js plays the plan into a WAV file. No recordings, no network.
+//
+//   kosika-native run examples/software/letter.kos --json > letter.json
+//   node software/sound.mjs letter.json letter.wav
+//   node software/export.mjs letter.json letter.mp4 1280 720 --sound letter.wav
+//
+// A plan that is already made (a JSON file with "sound" in it) is played as it is. KOSIKA names the
+// kosika-native program when it is not on the path.
+import './sound.js';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const [file, out = 'sound.wav'] = process.argv.slice(2);
+if (!file) { console.error('usage: node software/sound.mjs scene.json out.wav'); process.exit(2); }
+let data = JSON.parse(readFileSync(file, 'utf8'));
+if (!data.sound) {
+  const dir = mkdtempSync(join(tmpdir(), 'kosika-sound-')), given = join(dir, 'scene.json');
+  writeFileSync(given, JSON.stringify({ scene: data.scene || data }));
+  const listener = join(dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'software', 'sound.kos');
+  try {
+    data = JSON.parse(execFileSync(process.env.KOSIKA || 'kosika-native', ['run', listener, '--input', given, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+if ((data.problems || []).length) console.warn('Kosika found problems:', data.problems.join('; '));
+writeFileSync(out, globalThis.KosikaSound.wav(globalThis.KosikaSound.render(data.sound)));
+console.log(`wrote ${out}: ${data.sound.seconds} s, ${data.sound.sounds.length} sounds`);
