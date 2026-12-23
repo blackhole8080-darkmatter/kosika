@@ -331,6 +331,10 @@
   "080ab59a41085ffdf7f4a822531c23d546ec744f898ef71423c337030e8a630e",
   "68c79d794746bf67aaa7b3c4395da1b6281ed7e5bff190f4ce3d3e8bc92c4295"
  ],
+ "examples/anime/designs_show_style.kos": [
+  "00da65b71302e1dcfd2604403aff7dafd8020e4b5598c1025597d2db62e62e57",
+  "9845216c0977380e2b04e9cde49fd5081afbcbe4941c7d03da734c83bdf0af8e"
+ ],
  "examples/anime/face_study.kos": [
   "8db5bf4b3188451a7f76d2687528f2dd791ccbf949f82554d1313c38c4be73ab",
   "3a65b88b97b820d90bdd9163c167ddc43fff823295610c2e859e09c3d0be200d"
@@ -346,6 +350,14 @@
  "examples/anime/first_light.kos": [
   "d323acaccb935b8e3bd6697eb2e1c42a01242790186169ad382831a93a8c448e",
   "f9f253809111c968b03977bf9ec019abf9e51c69dd2d7246cc7d3bc44231b67b"
+ ],
+ "examples/anime/foundry_camera.kos": [
+  "4b49b1346cb9539a02c3e7de47dff4fe58787cdc1397ed4f6096753f6042b0a9",
+  "75db65ad080a80e651adbb8abc501f7342d230c0843ddfc20cc3103661b516e0"
+ ],
+ "examples/anime/foundry_objects.kos": [
+  "ce8e9b630b3382f7bc29c16e8372f81e7fca8ec6dda8bec84f7151c381611b74",
+  "e3ac94c79710d9046c8f2b5bff58cb915e0f6c6e69bbbeaa3c2a08b5264a8f83"
  ],
  "examples/anime/lantern_street.kos": [
   "770031d0bf94a7eef3affbbfa81a7a04a221e01f8e67d6510f5f8e3269736738",
@@ -402,6 +414,18 @@
  "examples/anime/story_poster.kos": [
   "83eae365e694c3c8f3d09623818a3fdd6c0d4a4aa5cf5781588bca71666914e3",
   "22f868effe4d252b9959378303337da74093c19a2811931acb80bc016675a793"
+ ],
+ "examples/anime/tidemark_foundry.kos": [
+  "46740136ca9138a6bac3a68a8dbe075c2c61b5f1fae7e7fdf63985bd7f4cd75f",
+  "9d834e9ad5731406e64620489a8a5a06d9dcc8ea05df2e1e9d81aeda4735b5e5"
+ ],
+ "examples/anime/valley_of_signals.kos": [
+  "ba8f6a6046f9c9d7c19f64caabf3a468700d7856aec9da20611b20ed168925d4",
+  "45b86c45fc3d003811fc68fb142150271cdcf14b47972682b92fb2acaedd7dd1"
+ ],
+ "examples/anime/valley_sandstone.kos": [
+  "3cfd22430617f5bff23bf075f39418a83cbb6263c980cf893242551dde542887",
+  "fb8a957a92644c425b6f6783577401d831f2e8d7076b8ef3a2f181b7e134ed1a"
  ],
  "examples/approval_mutation.kos": [
   "ad6c598e90d70e20c8f8293801fcddbdc15943f873933f2c29e7b331a5cd5e64",
@@ -1043,6 +1067,10 @@
   "e80e8106ee762309fff093ae238de30149bb1e15c1d8e182baab10010764a0da",
   "091d113c3a965024a011428abff5f58ff742ebf39f19e6278b343eb3a4140e89"
  ],
+ "kosika/std/designs_edge_style.kos": [
+  "4e107525183c29a3722d82de9d9e0ca904f5b485ea54e5328a72767aa934ceca",
+  "b55c01830a31d6bbb553fb02aed07fa075e298d860c65af321866be8a370e586"
+ ],
  "kosika/std/designs_figure.kos": [
   "8696128962a0ae448b20041404c69bc76bb01058f95d8812e895ce9c3d42b255",
   "2dde9f7fac791f779f030e058cd7154d76eb523264d62c8c98f95d6ba04db4c1"
@@ -1067,6 +1095,10 @@
   "9f3b9ebf98ae6bff2a934f112a3732ca4652527ff75c8f57f576e20a1437b61b",
   "45c087ac11baf89aff30f93e275718ac9e5ce7c97467e970a5b6cabd26093822"
  ],
+ "kosika/std/designs_look_style.kos": [
+  "f07bddc98a7baca907508ad03ea0e433adc87f8de9b5709b96c0fe275141018f",
+  "bdbfa7798f30464c6586dfc798408c39f28616b0e397716dcfb25b88686eeb94"
+ ],
  "kosika/std/designs_main.kos": [
   "5da4077096feeb9942fbe6d8cd2d0dd6e13cb5f1751eb6fa9b927fd15cbeecd8",
   "9baa5dbeaa4b3d99ea3b36ce291a14817d581afb8fefe1fd366ce9109d9afa08"
@@ -1074,6 +1106,10 @@
  "kosika/std/designs_material.kos": [
   "39447cb7dffd484bb66049b548f14c593f4acecd34278a1d97ecd69080e629de",
   "c2b6131fba9d25667723709785a3a571dd9db9ffb6d299ebb519477e799f360d"
+ ],
+ "kosika/std/designs_material_style.kos": [
+  "9cab7e2b1ee49df01f94e0c949be4ab5893ec7ee90395cb7d15308b2f4558940",
+  "3c40c37688f24fdd2188b79a97866cca04cde09e7dbd24ff77c4546d42f4c005"
  ],
  "kosika/std/designs_motion.kos": [
   "36686eecbee25a5cb6a78498918eda240939ff4828dca0711cd8d3dbd9c80847",
