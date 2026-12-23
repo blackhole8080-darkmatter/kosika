@@ -33,12 +33,14 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, urlsplit
 
+from . import kosi_door, kosi_memory
 from .agent import ApprovalRecord
 from .ambient import AGENT as WORLD_AGENT
 from .approval_ledger import ApprovalLedger
@@ -58,7 +60,9 @@ from .diagnostics import anchors_for, diagnostic_from_exception
 from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
+from . import kosi_chat
 from . import kosi_door
+from . import kosi_helpers
 from . import kosi_memory
 from .identity import program_identity
 from .lessons import Lessons
@@ -690,6 +694,10 @@ class Job:
         self.request: dict[str, Any] | None = None
         self.allow: bool | None = None
         self.decision = threading.Event()
+        #: Counts this run's questions, so an answer meant for one question
+        #: can never be taken as the answer to the next.
+        self.asked = 0
+        self.lock = threading.Lock()
         self.result: Any = None
         self.text = ""
         self.story: dict[str, Any] | None = None
@@ -830,6 +838,7 @@ class App:
         self._jobs_lock = threading.Lock()
         self.approved_by = approved_by
         self._kosi_gate: Any = None
+        self.kosi_talk = kosi_chat.Talk()  # this Studio's talk with Kosi, in memory only
         self._kosi_gate_lock = threading.Lock()
 
     def kosi_gate(self) -> Any:
@@ -1443,6 +1452,60 @@ class App:
     def _skills_folder(self, agent_id: str) -> Path:
         return self.agent(agent_id).path.parent / SKILLS_FOLDER
 
+    def _sweep_targets(self) -> list[tuple[str, Path]]:
+        from .agents_home import agents_home
+
+        folder = agents_home() / "agents"
+        return [(path.parent.name if path.name == "main.kos" else path.stem, path)
+                for path in (find_agents(folder) if folder.is_dir() else [])]
+
+    def proposals(self) -> dict[str, Any]:
+        """kosika-agents' proposer, fed what Studio sees for real: the last
+        test sweep of every agent, programs that do not check or have no
+        tests, and the parts Kosi lists as not connected. Proposes only."""
+
+        from . import kosi_door, proposals
+
+        described = [{**describe(Agent(id=title, path=path), detail=False), "title": title}
+                     for title, path in self._sweep_targets()]
+        sweep = proposals.last_sweep()
+        lines = proposals.evidence(described, kosi_door.live_caps(), sweep, proposals.skill_untested())
+        try:
+            said = proposals.propose(lines)
+        except Exception as exc:  # noqa: BLE001 - the page says why, in words
+            said = {"said": "", "error": "The proposer did not run: " + str(exc).splitlines()[0]}
+        return {**said, "lines": lines, "sweep": {"last": {k: v for k, v in (sweep or {}).items() if k != "agents"} or None,
+                                                   **proposals.sweep_state()}}
+
+    def start_test_sweep(self) -> dict[str, Any]:
+        from . import proposals
+
+        targets = self._sweep_targets()
+        if not targets:
+            raise AppError("No agents to test: kosika-agents was not found.", 404)
+        return {"started": proposals.start_sweep(targets), **proposals.sweep_state()}
+
+    def agents_skill_pages(self) -> list[dict[str, str]]:
+        """kosika-agents' skill pages (skills/NAME/SKILL.md): what each agent
+        does, its own rating and what it says is untested, for Kosi's Skills
+        part."""
+
+        from .agents_home import agents_home
+
+        pages = []
+        for page in sorted((agents_home() / "skills").glob("*/SKILL.md")):
+            try:
+                text = page.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            said = re.search(r"^description:\s*(.+)$", text, re.M)
+            rating = re.search(r"^## Rating\s*\n\s*(\d+/10)", text, re.M)
+            untested = re.search(r"^Untested:\s*(.+)$", text, re.M)
+            pages.append({"name": page.parent.name, "what": said.group(1).strip() if said else "",
+                          "rating": rating.group(1) if rating else "",
+                          "untested": untested.group(1).strip() if untested else ""})
+        return pages
+
     def skills(self) -> dict[str, Any]:
         """Every skill in the app's folder, gathered by the folder whose
         agents it serves. A skill is a note of know-how beside a program:
@@ -1995,6 +2058,12 @@ class App:
         except (RuntimeError, ValueError, PermissionError, OSError) as exc:
             job.error = f"The run did not finish: {plain_refusal(program, str(exc))}"
             job.state = "failed"
+        except Exception as exc:
+            # Nothing foreseen, but whoever follows this run must still hear
+            # that it ended, or they would wait on it for ever.
+            job.error = f"The run broke: {type(exc).__name__}: {exc}"
+            job.state = "failed"
+            traceback.print_exc()
         finally:
             job.seconds = round(time.monotonic() - started, 1)
 
@@ -2109,14 +2178,24 @@ class App:
                     }
                 if handed:
                     job.request["handed"] = handed
-                job.allow = None
-                job.decision.clear()
-                job.state = "waiting"
+                with job.lock:
+                    job.allow = None
+                    job.decision.clear()
+                    job.asked += 1
+                    job.state = "waiting"
                 # Nobody answering is a no.
                 job.decision.wait(timeout=APPROVAL_WAIT_SECONDS)
                 if job.allow is not True:
                     job.request = None
-                    job.state = "running"
+                    if handed:
+                        # Only the other agent stops; the run that asked it
+                        # goes on, and hears that it was refused.
+                        job.state = "running"
+                    else:
+                        # Said here, not after clearing up: until then the
+                        # run would look as if it went on without a yes.
+                        job.error = "Refused. Nothing was changed."
+                        job.state = "refused"
                     raise _Refused
                 approvals.append(
                     ApprovalRecord(
@@ -2248,15 +2327,24 @@ class App:
             view.update(result=job.result, text=job.text, story=job.story)
         return view
 
-    def decide(self, job_id: str, allow: bool) -> dict[str, Any]:
-        """Answer the one action a waiting run is asking about."""
+    def decide(
+        self, job_id: str, allow: bool, question: int | None = None
+    ) -> dict[str, Any]:
+        """Answer the one action a waiting run is asking about. `question`,
+        when given, is the number of the question being answered (job.asked):
+        if the run has moved on since, nothing is allowed."""
 
         job = self.job(job_id)
-        if job.state != "waiting":
-            raise AppError("This run is not waiting for an answer", 409)
-        job.allow = bool(allow)
-        job.decision.set()
-        return {"run": job.id, "allowed": job.allow}
+        with job.lock:
+            if (
+                job.state != "waiting"
+                or job.decision.is_set()
+                or (question is not None and question != job.asked)
+            ):
+                raise AppError("This run is not waiting for an answer", 409)
+            job.allow = bool(allow)
+            job.decision.set()
+            return {"run": job.id, "allowed": job.allow}
 
     def run(self, agent_id: str, body: dict[str, Any]) -> dict[str, Any]:
         """Run the agent's `main` once and wait for it. A run that asks for
@@ -2337,9 +2425,17 @@ class App:
     def model_health(self) -> dict[str, Any]:
         """Whether Kosika's model router and Ollama answer right now."""
 
+        from .kosi_voice import place
         from .quickstart import health
 
-        return health()
+        return {**health(), "chat": place()}
+
+    def chat_on_laptop(self) -> dict[str, Any]:
+        """Keep Kosi's chat on this computer. Needs no card: it sends less."""
+
+        from .kosi_voice import put
+
+        return put("laptop")
 
     def wake_models(self) -> dict[str, Any]:
         """Start the model router and Ollama when they are not running, and
@@ -2633,10 +2729,18 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                 elif method == "POST" and url.path == "/api/kosi/ask/live":
                     # The same ask, told as it happens: one JSON object per
                     # line, {"plan": ...} once Kosi has planned, {"step": ...}
-                    # as each step is done, and last {"answer": ...}.
-                    text = self._body().get("text")
+                    # as each step is done, and last {"answer": ...}. While a
+                    # helper works: {"card": ...} when it needs your yes,
+                    # {"card_over": id} when that is settled, {"beat": true}.
+                    body = self._body()
+                    text = body.get("text")
                     if not isinstance(text, str) or not text.strip():
                         raise AppError("Send what you want to ask as text")
+                    # A window that can show a helper's question as a card
+                    # says so; for any other, those questions get a no.
+                    cards = body.get("cards") is True
+                    # Likewise for a window that can show Kosi's own words.
+                    talk = app.kosi_talk if body.get("talk") is True else None
                     self.send_response(200)
                     self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
@@ -2650,7 +2754,8 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self.wfile.flush()
 
                     try:
-                        tell({"answer": kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app))})
+                        tell({"answer": kosi_memory.remembered_ask(text, kosi_door.ask, runs=app.kosi_runs, emit=tell, think=kosi_door.thinker(app),
+                                                                     helpers=kosi_helpers.Helpers(app, emit=tell, cards=cards), talk=talk)})
                     except (BrokenPipeError, ConnectionResetError):
                         pass  # the window went away; the ask still ran
                     except Exception as exc:  # the headers are sent: say it in the stream
@@ -3054,6 +3159,8 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     self._json(200, app.platform_page())
                 elif method == "GET" and url.path == "/api/health":
                     self._json(200, app.model_health())
+                elif method == "POST" and url.path == "/api/kosi/chat-laptop":
+                    self._json(200, app.chat_on_laptop())
                 elif method == "POST" and url.path == "/api/health/wake":
                     self._json(200, app.wake_models())
                 elif method == "GET" and url.path == "/api/models/router":
