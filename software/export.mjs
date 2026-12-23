@@ -4,7 +4,8 @@
 //   node software/export.mjs scene.json kiran.mp4 [width] [height] [look]
 //
 // look draws the same animation in another look: clay for the grey pass, or
-// chalkboard, comic or painted for a styled pass.
+// chalkboard, comic, painted or a film style (agni, chhaya, vira, rangoli, sandhya)
+// for a styled pass.
 //
 // Needs Node, Playwright (with its Chromium) and ffmpeg. Every frame is drawn
 // by software/player.html at an exact time, so the video has no dropped or
@@ -28,7 +29,7 @@ const page = readFileSync(join(here, 'player.html'), 'utf8')
   .replace('<script id="scene" type="application/json"></script>', `<script id="scene" type="application/json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
 const dir = mkdtempSync(join(tmpdir(), 'kosika-export-'));
 writeFileSync(join(dir, 'player.html'), page);
-for (const f of ['painted.js', 'sculpt.js']) writeFileSync(join(dir, f), readFileSync(join(here, f)));
+for (const f of ['painted.js', 'sculpt.js', 'styles_data.js', 'styles.js']) writeFileSync(join(dir, f), readFileSync(join(here, f)));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await tab.goto(pathToFileURL(join(dir, 'player.html')).href);

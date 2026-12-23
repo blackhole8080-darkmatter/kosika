@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Five film styles for Kosika Software
+
+Changed: new `std/anime_styles.kos` (agni, chhaya, vira, rangoli, sandhya as
+checked data), `software/styles.js` (the WebGL painter), `styles_data.js`
+(baked by `bake_styles.mjs` from `examples/software/film_styles.kos`). The
+player's Look menu, `sw_looks`, the exporters and Studio's inlined player know
+the five names. Figures get a tunic, sash, bracers and boots in these styles.
+The hash baseline moved because `std/software.kos` gained five look names.
+
+Verified: `anime_styles.kos` 6/6 on both engines; conformance 21, parity,
+paths, software page and moves 43, name clashes and hash stability passed.
+Comic, grey and chalkboard frames of "The clash" are pixel-identical to
+before. All five styles drawn on "The clash" and Chhaya, Sandhya on "The
+standoff"; a 192-frame video.
+
+Not verified: the full Python and Go suites (left to CI), live playback speed
+on a real GPU, and a Windows machine. Drawn here only with a software GPU.
+
 ## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
 
 Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the

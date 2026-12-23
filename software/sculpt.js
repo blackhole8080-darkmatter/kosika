@@ -119,6 +119,17 @@ const NOSES={straight:cone([0,.142,.092],[0,.093,.112],.008,.013),small:cone([0,
 // spine's long muscles, the three heads of the shoulder, biceps, triceps,
 // forearm). `muscle` 0..1 scales how heroic. Tight blends (flag 2) keep the
 // forms readable instead of melting them into one smooth shape.
+// "tunic" in the words: the long coat becomes a fighter's short tunic, with a sash and its tails,
+// a strap across the chest, bracers and boots, so the legs are free and the figure has parts to read
+function tunic(P){
+  const S=[],c=(m,a,b,ra,rb)=>S.push([m,a,b,ra,rb,1]),R=P.root,C=P.chest;
+  S.push([6,ap(R,[0,0.1,0]),ap(R,[0,-0.115,0]),0.122,0.158,0]);
+  for(let i=0;i<12;i++){const a0=i/12*2*Math.PI,a1=(i+1)/12*2*Math.PI;c(2,ap(R,[Math.sin(a0)*0.118,0.09,Math.cos(a0)*0.112]),ap(R,[Math.sin(a1)*0.118,0.09,Math.cos(a1)*0.112]),0.036,0.036)}
+  c(2,ap(R,[0.09,0.08,0.13]),ap(R,[0.115,-0.17,0.165]),0.022,0.032);c(2,ap(R,[0.07,0.08,0.135]),ap(R,[0.045,-0.13,0.172]),0.02,0.028);
+  const band=[[0.15,0.43,0.03],[0.09,0.36,0.098],[0.01,0.24,0.118],[-0.07,0.12,0.115],[-0.115,0.02,0.09]];
+  for(let i=1;i<band.length;i++)c(2,ap(C,band[i-1]),ap(C,band[i]),0.027,0.027);
+  for(const s of ['l','r']){const F=P['fore_'+s],N=P['shin_'+s];c(4,ap(F,[0,-0.07,0]),ap(F,[0,-0.195,0]),0.054,0.047);c(8,ap(N,[0,-0.17,0]),ap(N,[0,-0.4,0]),0.066,0.056)}
+  return S}
 function anatomy(P,costume,look){
   const S=[];if(costume!=='warrior')return S;
   const m=look.muscle!=null?look.muscle:0.8,c=(a,b,ra,rb)=>S.push([1,a,b,ra,rb,2]);
@@ -192,6 +203,7 @@ function words(text){
   for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
   if(has('anime'))L.face.anime=true;
+  if(has('tunic'))L.tunic=true;
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
   for(const j of ['earrings','necklace','armbands','headband','crown'])if(has(j)||has(j.replace(/s$/,'')))if(!L.jewellery.includes(j))L.jewellery.push(j);
@@ -215,7 +227,8 @@ function build(parts,opt={}){
   const offGold=(s,Q)=>{if(s[0]!==4)return false;const q=local(Q.chest,s[1]);
     if(!J.includes('necklace')&&q[1]>0.36&&Math.abs(q[0])<0.12)return true;
     if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
-  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
+  const short=look.tunic&&!war; // the coat's long skirt is the only shape of that size
+  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)&&!(short&&s[0]===6&&s[4]===0.18)).map(grow).concat(short?tunic(Q):[],anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);

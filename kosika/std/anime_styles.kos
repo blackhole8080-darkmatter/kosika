@@ -1,0 +1,272 @@
+// Kosika's own film styles: the look a finished grey shot wears.
+//
+//   import "std/anime_styles.kos"
+//
+// Animate a shot in grey first. Then name one of these styles as its look
+// (`sw_with_look(shot, "agni")`) and the viewport paints the same motion in it.
+//
+//   agni      fire and ink     brush contours, two flat tones, a blade that trails flame
+//   chhaya    moonlight, ink   indigo night, a great pale moon, whole sides lost in ink
+//   vira      the bright hero  glossy suits, a white-hot rim, sunburst sky, sparks
+//   rangoli   many prints      dots, hatching and colour printed out of register
+//   sandhya   golden dusk      warm painted light, long violet shadows, soft far air
+//
+// A style is data: colours by role, and dials for light, line, print and lens.
+// Kosika checks it before anything is painted, because what makes a frame read is
+// measurable: the figures part from the sky and the ground, the two fighters part
+// from each other, the ink is the darkest thing in the frame, far things are paler
+// than near ones, and the accent is not already spent on the set.
+//
+// flm_styles()            the five styles
+// flm_style(name)         one of them (Agni if there is none of that name)
+// flm_problems(style)     what would stop it reading, in words; [] when it is ready
+// flm_apart(a, b)         how different two styles look, 0 (the same) and up
+// flm_with(style, dials)  the same colours with other dials, to make your own
+
+import "designs_oklab.kos"
+export [FlmStyle, FlmDials, FlmCloth, flm_styles, flm_style, flm_names, flm_problems, flm_apart, flm_with, flm_trails]
+
+// What a character's sculpt is painted with.
+record FlmCloth { skin: Text cloth: Text legs: Text metal: Text hair: Text coat: Text shirt: Text shoes: Text eyes: Text }
+
+// key and lift place the main light as seen from the camera, in degrees: key 0 is
+//   behind the camera, 90 its right, 180 behind the figures; lift is its height.
+// cut       where light turns to shadow on a form, 0 to 1 (higher: more shadow)
+// deep      how much of the shadow falls all the way to ink, 0 to 1
+// rim       the lit edge on the side of the light, in pixels of a 1280-wide frame
+// gloss     a hard highlight on cloth and metal, 0 to 1
+// line      the contour's width in the same pixels; taper is how much it swells and thins
+// dots, hatch, off    print: halftone, hatching, and pixels out of register
+// brush     how much the brush shows in flat colour, 0 to 1
+// haze      how much air there is between near and far, 0 to 1
+// bloom, grain, edge    the lens: glow, film grain, darkened corners, 0 to 1
+// poses     drawings a second for the figures: 12 is on twos, 8 on threes
+record FlmDials {
+  key: Number lift: Number cut: Number deep: Number rim: Number gloss: Number
+  line: Number taper: Number dots: Number hatch: Number off: Number
+  brush: Number haze: Number bloom: Number grain: Number edge: Number poses: Number
+}
+
+record FlmStyle {
+  name: Text
+  says: Text
+  // the sky from the top of the frame down to the horizon, and the sun or moon in it
+  sky: Text[]
+  sun: Text
+  ground: Text
+  // hills from the nearest to the farthest
+  hills: Text[]
+  leaves: Text
+  set: Text
+  ink: Text
+  // what light colour becomes in shadow, and the light on an edge
+  shade: Text
+  edge_light: Text
+  paper: Text
+  accent: Text
+  // the sword's trail: its hot core, its body, its outer edge; and how it is drawn
+  trail: Text[]
+  trail_kind: Text
+  hero: FlmCloth
+  rival: FlmCloth
+  dials: FlmDials
+}
+
+fn flm_trails() -> Text[] { return ["flame", "cut", "beam", "print"] }
+
+fn flm_agni() -> FlmStyle {
+  return {
+    name: "agni", says: "fire and ink: brush contours, two flat tones, a blade that trails flame",
+    sky: ["#101a3a", "#2c3f74", "#8a86ad"], sun: "#f6ead0",
+    ground: "#55607f", hills: ["#25304f", "#3a4a72", "#5a6a94"], leaves: "#2f4a5e", set: "#5d6284",
+    ink: "#0a0a14", shade: "#5a62a8", edge_light: "#ffd9a0", paper: "#f6ead0", accent: "#ff6a1f",
+    trail: ["#fff3c4", "#ff8a24", "#c9201c"], trail_kind: "flame",
+    hero: {skin: "#eebb93", cloth: "#d8452c", legs: "#2b3350", metal: "#e8b64c", hair: "#3a1520", coat: "#e9dfc8", shirt: "#b8322a", shoes: "#2a1c22", eyes: "#d9531e"},
+    rival: {skin: "#a98c9f", cloth: "#4b1f9c", legs: "#2d2547", metal: "#b9c3d6", hair: "#dfe4f2", coat: "#4b1f9c", shirt: "#d5cfe4", shoes: "#1c1830", eyes: "#7fd6e8"},
+    dials: {key: 118, lift: 34, cut: 0.52, deep: 0.10, rim: 3.0, gloss: 0, line: 3.4, taper: 0.85, dots: 0, hatch: 0, off: 0, brush: 0.55, haze: 0.6, bloom: 0.6, grain: 0.12, edge: 0.35, poses: 12}
+  }
+}
+
+fn flm_chhaya() -> FlmStyle {
+  return {
+    name: "chhaya", says: "moonlight and ink: indigo night, a great pale moon, whole sides lost in ink",
+    sky: ["#090b1e", "#1d2558", "#5a6cb4"], sun: "#dfe9ff",
+    ground: "#5a66a0", hills: ["#12152f", "#252c5c", "#46528e"], leaves: "#1b2048", set: "#3f477a",
+    ink: "#04040c", shade: "#3b3f86", edge_light: "#bcd4ff", paper: "#e6ecff", accent: "#ff3b4e",
+    trail: ["#f4f7ff", "#8a7bff", "#1a1040"], trail_kind: "cut",
+    hero: {skin: "#b9a9b8", cloth: "#8f98cc", legs: "#0f1230", metal: "#cfdcff", hair: "#e9efff", coat: "#26317c", shirt: "#c9d2f4", shoes: "#0e1128", eyes: "#6fc8ff"},
+    rival: {skin: "#b0a4bc", cloth: "#8c2440", legs: "#1c1530", metal: "#a9b0c8", hair: "#1d1830", coat: "#7c1f3c", shirt: "#b98a9c", shoes: "#0d0a18", eyes: "#ff3b4e"},
+    dials: {key: 112, lift: 34, cut: 0.55, deep: 0.55, rim: 3.4, gloss: 0, line: 2.6, taper: 0.7, dots: 0, hatch: 0.35, off: 0, brush: 0.4, haze: 0.7, bloom: 0.7, grain: 0.22, edge: 0.6, poses: 12}
+  }
+}
+
+fn flm_vira() -> FlmStyle {
+  return {
+    name: "vira", says: "the bright hero: glossy suits, a white-hot rim, a sunburst sky, sparks",
+    sky: ["#1557c9", "#36a3f2", "#ffe39a"], sun: "#fff8dc",
+    ground: "#d8b384", hills: ["#4b7a56", "#6fa184", "#a5cdc4"], leaves: "#3d9a4a", set: "#b9a68c",
+    ink: "#0d0620", shade: "#7a62b8", edge_light: "#ffffff", paper: "#fff8dc", accent: "#ff2a4d",
+    trail: ["#ffffff", "#4ff0ff", "#1c62ff"], trail_kind: "beam",
+    hero: {skin: "#f2bd90", cloth: "#f7f2e6", legs: "#8a0f28", metal: "#ffc629", hair: "#5a2a16", coat: "#e01a38", shirt: "#fff4dc", shoes: "#fff4dc", eyes: "#1c62ff"},
+    rival: {skin: "#a9b0d8", cloth: "#4a1f8c", legs: "#241552", metal: "#9affd0", hair: "#1d1140", coat: "#4a1f8c", shirt: "#3bd18f", shoes: "#130b2c", eyes: "#7dff9a"},
+    dials: {key: 52, lift: 46, cut: 0.44, deep: 0.04, rim: 3.6, gloss: 0.95, line: 2.6, taper: 0.45, dots: 0, hatch: 0, off: 0, brush: 0.12, haze: 0.45, bloom: 0.8, grain: 0.03, edge: 0.15, poses: 12}
+  }
+}
+
+fn flm_rangoli() -> FlmStyle {
+  return {
+    name: "rangoli", says: "many prints: dots, hatching and colour printed out of register",
+    sky: ["#1b3df0", "#12d8f4", "#fff04a"], sun: "#ffffff",
+    ground: "#ffe93a", hills: ["#2a18a8", "#e81ea0", "#35d6f2"], leaves: "#12b7a8", set: "#7a3cf0",
+    ink: "#0a0618", shade: "#5a4ae0", edge_light: "#ffffff", paper: "#fffbe8", accent: "#ff1430",
+    trail: ["#ffffff", "#ff3ad0", "#1420e8"], trail_kind: "print",
+    hero: {skin: "#9a5a3c", cloth: "#ff1f3a", legs: "#0f1030", metal: "#ffffff", hair: "#120c24", coat: "#282c74", shirt: "#ff1f3a", shoes: "#ff1f3a", eyes: "#12d8f4"},
+    rival: {skin: "#f0b98e", cloth: "#e81ea0", legs: "#4a1470", metal: "#eafcff", hair: "#ffffff", coat: "#c8148c", shirt: "#ffd8f0", shoes: "#1c0c2c", eyes: "#ff1430"},
+    dials: {key: 128, lift: 38, cut: 0.54, deep: 0.18, rim: 2.8, gloss: 0.25, line: 3.0, taper: 0.55, dots: 0.85, hatch: 0.7, off: 3.2, brush: 0.2, haze: 0.4, bloom: 0.4, grain: 0.08, edge: 0.2, poses: 12}
+  }
+}
+
+fn flm_sandhya() -> FlmStyle {
+  return {
+    name: "sandhya", says: "golden dusk: warm painted light, long violet shadows, soft far air",
+    sky: ["#4a78c0", "#f2a05c", "#ffe4a0"], sun: "#fff3cf",
+    ground: "#c98f5c", hills: ["#6d4a4e", "#a8705f", "#d9a27c"], leaves: "#6f7a3c", set: "#b98256",
+    ink: "#24121c", shade: "#7a5a9c", edge_light: "#ffe9b0", paper: "#fff3dc", accent: "#e0301e",
+    trail: ["#fffbe6", "#ffcf5a", "#e8702a"], trail_kind: "beam",
+    hero: {skin: "#c98458", cloth: "#d8432a", legs: "#4a3550", metal: "#ffd873", hair: "#2b161c", coat: "#1f7f86", shirt: "#fff0d2", shoes: "#4a2c2a", eyes: "#5a2f14"},
+    rival: {skin: "#b06f4e", cloth: "#8e1f3a", legs: "#33233f", metal: "#d8dfe4", hair: "#25161f", coat: "#8e1f3a", shirt: "#f0cfa0", shoes: "#2c1a20", eyes: "#f0b23c"},
+    dials: {key: 138, lift: 24, cut: 0.50, deep: 0.05, rim: 3.4, gloss: 0, line: 1.6, taper: 0.8, dots: 0, hatch: 0, off: 0, brush: 0.9, haze: 0.85, bloom: 0.8, grain: 0.06, edge: 0.25, poses: 12}
+  }
+}
+
+fn flm_styles() -> FlmStyle[] { return [flm_agni(), flm_chhaya(), flm_vira(), flm_rangoli(), flm_sandhya()] }
+
+fn flm_names() -> Text[] { return for s in flm_styles() { s.name } }
+
+fn flm_style(name: Text) -> FlmStyle {
+  let all = flm_styles()
+  for s in all {
+    if s.name == name.trim().lower() { return s }
+  }
+  return all[0]
+}
+
+fn flm_with(style: FlmStyle, dials: FlmDials) -> FlmStyle { return {..style, dials: dials} }
+
+// ---------------------------------------------------------------- measuring
+
+fn flm_light(hex: Text) -> Number { return ok_lab(hex).l }
+
+// How far apart two colours look: the distance between them in OKLab, times 100.
+fn flm_gap(a: Text, b: Text) -> Number {
+  let p = ok_lab(a)
+  let q = ok_lab(b)
+  let d = (p.l - q.l) * (p.l - q.l) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b)
+  return d.sqrt() * 100
+}
+
+fn flm_apart(a: FlmStyle, b: FlmStyle) -> Number {
+  let one = [a.sky[0], a.sky[1], a.sky[2], a.ground, a.hero.coat, a.rival.coat, a.accent, a.trail[1]]
+  let two = [b.sky[0], b.sky[1], b.sky[2], b.ground, b.hero.coat, b.rival.coat, b.accent, b.trail[1]]
+  let gaps = for i in 0 until 8 { flm_gap(one[i], two[i]) }
+  return gaps.sum() / 8
+}
+
+fn flm_is_hex(c: Text) -> Bool {
+  if c.length() != 7 or not c.starts_with("#") { return false }
+  let wrong = for i in 1 until 7 { if "0123456789abcdef".contains(c.slice(i, i + 1)) { 0 } else { 1 } }
+  return wrong.sum() == 0
+}
+
+fn flm_cloth_colours(c: FlmCloth) -> Text[] { return [c.skin, c.cloth, c.legs, c.metal, c.hair, c.coat, c.shirt, c.shoes, c.eyes] }
+
+// The items whose place in `yes` says true.
+fn flm_keep(items: Text[], yes: Bool[]) -> Text[] {
+  var out: Text[] = []
+  for i in 0 until items.length() { if yes[i] { out = out.append(items[i]) } }
+  return out
+}
+
+fn flm_dial_problems(d: FlmDials) -> Text[] {
+  let names = ["cut", "deep", "gloss", "taper", "dots", "hatch", "brush", "haze", "bloom", "grain", "edge"]
+  let values = [d.cut, d.deep, d.gloss, d.taper, d.dots, d.hatch, d.brush, d.haze, d.bloom, d.grain, d.edge]
+  let said = for i in 0 until 11 { f"the {names[i]} dial is {values[i]}; keep it from 0 to 1" }
+  var out = flm_keep(said, for v in values { v < 0 or v > 1 })
+  if d.line < 0.5 or d.line > 8 { out = out.append(f"a contour {d.line} pixels wide; keep it from 0.5 to 8") }
+  if d.off > 6 { out = out.append(f"the print is {d.off} pixels out of register; over 6 the drawing doubles") }
+  if d.lift < 10 or d.lift > 80 { out = out.append(f"the light is {d.lift} degrees up; from 10 to 80 the forms still turn") }
+  if d.poses != 24 and d.poses != 12 and d.poses != 8 { out = out.append(f"{d.poses} drawings a second; use 24 (ones), 12 (twos) or 8 (threes)") }
+  if d.deep + d.haze > 1.8 { out = out.append("deep ink and thick haze cancel each other out; lower one") }
+  return out
+}
+
+fn flm_figure_problems(who: Text, c: FlmCloth, s: FlmStyle) -> Text[] {
+  var out: Text[] = []
+  if flm_gap(c.coat, s.ground) < 12 { out = out.append(f"the {who}'s coat {c.coat} melts into the ground {s.ground}") }
+  if flm_gap(c.coat, s.sky[2]) < 12 { out = out.append(f"the {who}'s coat {c.coat} melts into the horizon {s.sky[2]}") }
+  if flm_gap(c.skin, c.hair) < 15 { out = out.append(f"the {who}'s hair {c.hair} melts into the face {c.skin}") }
+  if flm_gap(c.coat, c.legs) < 8 { out = out.append(f"the {who}'s coat and legs are one shape") }
+  return out
+}
+
+fn flm_problems(s: FlmStyle) -> Text[] {
+  let shape = s.sky.length() == 3 and s.hills.length() == 3 and s.trail.length() == 3
+  if not shape { return ["a style needs three sky colours, three hills and three trail colours"] }
+  let world = s.sky.concat(s.hills).concat(s.trail).concat([s.sun, s.ground, s.leaves, s.set, s.ink, s.shade, s.edge_light, s.paper, s.accent])
+  let every = world.concat(flm_cloth_colours(s.hero)).concat(flm_cloth_colours(s.rival))
+  let bad = flm_keep(every, for c in every { not flm_is_hex(c) })
+  if bad.length() > 0 { return [f"not a colour written like #1a2b3c: {bad.join(\", \")}"] }
+  var out: Text[] = flm_dial_problems(s.dials)
+  let ink = flm_light(s.ink)
+  let lit = flm_keep(every, for c in every { c != s.ink and flm_light(c) < ink })
+  if lit.length() > 0 { out = out.append(f"{lit[0]} is darker than the ink, so contours would vanish on it") }
+  if flm_light(s.sky[2]) < flm_light(s.sky[0]) + 0.15 { out = out.append("the horizon must be clearly lighter than the top of the sky, or there is no depth") }
+  if flm_light(s.hills[0]) > flm_light(s.hills[1]) - 0.04 or flm_light(s.hills[1]) > flm_light(s.hills[2]) - 0.04 { out = out.append("each hill must be paler than the one before it") }
+  out = out.concat(flm_figure_problems("hero", s.hero, s)).concat(flm_figure_problems("rival", s.rival, s))
+  if flm_gap(s.hero.coat, s.rival.coat) < 15 { out = out.append("the hero and the rival wear the same colour; a fight needs two") }
+  let on_set = [s.ground, s.set, s.leaves, s.hills[0], s.hills[1]]
+  let set_near = flm_keep(on_set, for c in on_set { flm_gap(c, s.accent) < 12 })
+  if set_near.length() > 0 { out = out.append(f"the accent {s.accent} is already spent on the set ({set_near[0]})") }
+  if flm_light(s.trail[0]) < flm_light(s.trail[1]) or flm_light(s.trail[1]) < flm_light(s.trail[2]) { out = out.append("a trail burns from a light core to a darker edge") }
+  if not flm_trails().contains(s.trail_kind) { out = out.append(f"no trail is drawn like {s.trail_kind}; use flame, cut, beam or print") }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+test "every style is ready to paint" {
+  p = for s in flm_styles() { flm_problems(s).join("; ") }
+  expect p == ["", "", "", "", ""]
+}
+
+test "no two styles look like each other" {
+  all = flm_styles()
+  gaps = for i in 0 until 10 { flm_apart(all[[0, 0, 0, 0, 1, 1, 1, 2, 2, 3][i]], all[[1, 2, 3, 4, 2, 3, 4, 3, 4, 4][i]]) }
+  expect gaps.min().or(0) > 12
+}
+
+test "a style is found by name, whatever its case, and Agni stands in for one that is not there" {
+  expect flm_style(" Vira ").name == "vira" and flm_style("nope").name == "agni" and flm_names() == ["agni", "chhaya", "vira", "rangoli", "sandhya"]
+}
+
+test "a hero dressed like the ground, or like the rival, is caught" {
+  s = flm_style("agni")
+  lost = {..s, hero: {..s.hero, coat: s.ground}}
+  twins = {..s, hero: {..s.hero, coat: s.rival.coat}}
+  expect flm_problems(lost).join("").contains("the hero's coat #55607f melts into the ground") and flm_problems(twins).join("").contains("wear the same colour")
+}
+
+test "ink that is not the darkest thing, a flat sky and a spent accent are caught" {
+  s = flm_style("vira")
+  pale = flm_problems({..s, ink: "#888888"}).join("; ")
+  flat = flm_problems({..s, sky: ["#ffe39a", "#ffe39a", "#ffe39a"]}).join("; ")
+  spent = flm_problems({..s, set: s.accent}).join("; ")
+  expect pale.contains("darker than the ink") and flat.contains("no depth") and spent.contains("already spent on the set")
+}
+
+test "dials out of range and colours that are not colours are caught in words" {
+  s = flm_style("rangoli")
+  wild = flm_problems(flm_with(s, {..s.dials, dots: 1.4, off: 9, poses: 15})).join("; ")
+  typo = flm_problems({..s, sun: "yellow"})
+  expect wild.contains("the dots dial is 1.4") and wild.contains("9 pixels out of register") and wild.contains("15 drawings a second") and typo == ["not a colour written like #1a2b3c: yellow"]
+}
