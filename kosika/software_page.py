@@ -323,6 +323,105 @@ def beat(text: str, at: Any, scene: Any) -> dict[str, Any]:
     return plan
 
 
+#: The crew's helpers in Kosika (std/software_crew.kos). Only the Writer asks a model.
+CREW = REPO / "kosika" / "std" / "software_crew.kos"
+#: Free text models the Writer asks, in turn: Groq with GROQ_API_KEY, then OpenRouter's free ones.
+WRITER_MODELS = (
+    ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY"),
+    ("https://openrouter.ai/api/v1", "z-ai/glm-5.3:free", "OPENROUTER_API_KEY"),
+    ("https://openrouter.ai/api/v1", "nvidia/nemotron-3-ultra-550b-a55b:free", "OPENROUTER_API_KEY"),
+)
+
+
+def _crew_run(workflow: str, ask: dict[str, Any], model: tuple[str, str, str] | None = None, timeout: float = 420) -> tuple[Any, str]:
+    """Run one of the crew's workflows; with `model` (url, name, key), the Writer's model answers."""
+
+    engine = _engine()
+    json_flag = ["--json"] if "kosika-native" in Path(engine[0]).name else []
+    env = dict(os.environ)
+    flags: list[str] = []
+    if model:
+        url, name, key = model
+        env["KOSIKA_MODEL_API_KEY"] = key
+        flags = ["--model", name, "--model-url", url, "--model-protocol", "openai"]
+    with tempfile.TemporaryDirectory() as work:
+        given = Path(work) / "ask.json"
+        given.write_text(json.dumps(ask), encoding="utf-8")
+        try:
+            done = subprocess.run(  # noqa: S603 - our own engine and our own file
+                engine + ["run", str(CREW), "--workflow", workflow, "--input", str(given), "--max-function-calls", "1000000"] + flags + json_flag,
+                cwd=work,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                env=env,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise SoftwareError("Kosika took too long.") from exc
+    printed = done.stdout.split("\nTrace:")[0].strip()
+    start = printed.find("{")
+    if done.returncode or start < 0:
+        return None, ((done.stdout + done.stderr).strip()[-400:] or "no answer")
+    try:
+        return (json.loads(printed[start:]) if json_flag else ast.literal_eval(printed[start:])), ""
+    except (ValueError, SyntaxError):
+        return None, "the answer was not readable"
+
+
+def crew(role: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The Crew panel's helpers. writer: {idea, scene, at} -> {beats, dropped, problems, model}; animator:
+    {beats, at, scene} -> {beats, scene, problems}; rigger: {scene} -> {figures}. The Writer's
+    lines are a free model's; Kosika reads every one back, and keys, marks and checks the rest."""
+
+    scene = body.get("scene")
+    if not isinstance(scene, dict):
+        raise SoftwareError("Open a shot first.")
+    if role == "writer":
+        idea = " ".join(str(body.get("idea") or "").split())[:600]
+        if not idea:
+            raise SoftwareError("Give the Writer an idea, for example: Kiran is ambushed by the rival and wins.")
+        try:
+            at = max(0.0, float(body.get("at", 0)))
+        except (TypeError, ValueError):
+            at = 0.0
+        tried: list[str] = []
+        for url, name, var in WRITER_MODELS:
+            key = os.environ.get(var, "")
+            if not key:
+                continue
+            try:
+                said, why = _crew_run("writer", {"ask": {"idea": idea, "scene": scene, "at": at}}, (url, name, key), timeout=200)
+            except SoftwareError:
+                said, why = None, "took over 200 s"
+            if said and said.get("beats"):
+                return {**said, "model": name}
+            tried.append(name + (" (" + why[-80:] + ")" if why else " (no beats)"))
+        if not tried:
+            raise SoftwareError("The Writer needs a free model: set GROQ_API_KEY or OPENROUTER_API_KEY.")
+        raise SoftwareError("No free model wrote beats just now (" + "; ".join(tried) + "). Try again in a minute.")
+    if role == "animator":
+        beats = [" ".join(str(x).split())[:300] for x in (body.get("beats") or []) if str(x).strip()][:12]
+        if not beats:
+            raise SoftwareError("The Animator needs beats: write them, or ask the Writer.")
+        try:
+            at = max(0.0, float(body.get("at", 0)))
+        except (TypeError, ValueError):
+            at = 0.0
+        said, why = _crew_run("animator", {"ask": {"beats": beats, "at": at, "scene": scene}})
+        if not said:
+            raise SoftwareError("Kosika could not key the beats: " + why)
+        return said
+    if role == "rigger":
+        said, why = _crew_run("rigger", {"scene": scene})
+        if not said:
+            raise SoftwareError("Kosika could not read the rigs: " + why)
+        return said
+    raise SoftwareError("The crew has no " + role + ".")
+
+
 #: Free vision models the Critic asks, in turn, until one answers: OpenRouter's free ones with
 #: OPENROUTER_API_KEY, then any vision model a local Ollama has. A busy or rate-limited one is skipped.
 CRITIC_MODELS = (

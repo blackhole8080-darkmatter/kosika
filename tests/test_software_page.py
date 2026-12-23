@@ -118,6 +118,34 @@ class SoftwarePageTest(unittest.TestCase):
         with self.assertRaises(sp.SoftwareError):
             sp.critic("not a picture", model)
 
+    def test_the_crew_writes_with_free_models_in_turn_and_kosika_keys_the_beats(self) -> None:
+        scene = sp.open_shot("standoff")["scene"]
+        tried: list[str] = []
+
+        def run(workflow, ask, model=None, timeout=420):
+            tried.append(workflow + ":" + (model[1] if model else ""))
+            if workflow == "writer" and len(tried) == 1:
+                return None, "busy"
+            if workflow == "writer":
+                return {"beats": [{"text": "the rival thrusts, Kiran ducks", "moves": 2, "seconds": 0.8, "unknown": []}], "dropped": [], "problems": []}, ""
+            return {"beats": [], "scene": ask["ask"]["scene"], "problems": []}, ""
+
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "test", "OPENROUTER_API_KEY": "test"}), mock.patch.object(sp, "_crew_run", side_effect=run):
+            got = sp.crew("writer", {"idea": "Kiran is ambushed and wins", "scene": scene, "at": 1})
+            self.assertEqual(got["model"], sp.WRITER_MODELS[1][1])
+            self.assertEqual(tried, ["writer:" + sp.WRITER_MODELS[0][1], "writer:" + sp.WRITER_MODELS[1][1]])
+            self.assertEqual(sp.crew("animator", {"beats": ["the rival thrusts"], "at": 1, "scene": scene})["problems"], [])
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("writer", {"idea": "", "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("animator", {"beats": [], "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("director", {"scene": scene})
+
+    def test_the_rigger_runs_in_kosika_on_a_real_shot(self) -> None:
+        got = sp.crew("rigger", {"scene": sp.open_shot("standoff")["scene"]})
+        self.assertEqual(len(got["figures"]), 2 + 16)
+
     def test_a_crowd_shot_saves_and_kosika_checks_every_member(self) -> None:
         scene = sp.open_shot("standoff")["scene"]
         for tr in scene["tracks"]:

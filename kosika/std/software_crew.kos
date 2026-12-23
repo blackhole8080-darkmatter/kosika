@@ -1,0 +1,239 @@
+// Kosika Software: the crew. Four helpers the editor's Crew panel calls, each a step of making
+// a fight shot, each checked by Kosika before anything reaches the timeline.
+//
+//   Writer     turns an idea ("Kiran is ambushed and wins") into fight beats, one line each,
+//              written with only the verbs Kosika's beat reader knows (std/software_words.kos).
+//              This is the one helper that asks a model. The model writes words, never numbers:
+//              every line it gives is read back by sw_beat_plan, and a script with a line Kosika
+//              can't read, or that names no one, is sent back once with what was wrong, then
+//              trimmed to the lines Kosika can read.
+//   Animator   keys the beats one after another from the playhead, each as the Kosi bar would,
+//              and marks each on the beat row, so the shot grows to fit.
+//   Rigger     reads each figure's rig over the whole shot: its parts, and every problem
+//              Kosika's checker finds that belongs to that figure.
+//   Storyboard and Critic are the editor's own (sw_board in std/software.kos, and a vision
+//              model's notes), so the panel calls them directly.
+//
+// Who writes what: the Writer's lines are a model's; the keys, the beat marks, the checks and
+// the rig report are Kosika's.
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_words.kos"
+
+export [SwCrewIdea, SwCrewScript, SwCrewBeat, SwCrewAsk, SwCrewCut, SwCrewRig, SwCrewRigs, SwCrewWritten, sw_crew_verbs, sw_crew_task, sw_crew_read, sw_crew_problem, sw_crew_trouble, sw_crew_keep, sw_crew_written, sw_crew_animate, sw_crew_rig, sw_crew_shot, sw_crew_shot_at, crew_writer, writer, writer_again, animator, rigger]
+
+// The idea, and the shot and playhead the beats will be keyed onto, so Kosika can try them first.
+record SwCrewIdea { idea: Text scene: SwScene at: Number }
+record SwCrewBrief { task: Text idea: Text }
+// What the model gives back: the beats, one line each, in order.
+record SwCrewScript { beats: Text[] }
+// One beat as Kosika read it: its moves, how long it runs, and the words it could not read.
+record SwCrewBeat { text: Text moves: Number seconds: Number unknown: Text[] }
+record SwCrewAsk { beats: Text[] at: Number scene: SwScene }
+record SwCrewCut { beats: SwCrewBeat[] scene: SwScene problems: Text[] }
+record SwCrewRig { who: Text parts: Number problems: Text[] }
+record SwCrewRigs { figures: SwCrewRig[] }
+// A script sent back, with what Kosika found wrong with it.
+record SwCrewRedo { first: SwCrewScript wrong: Text }
+record SwCrewWritten { beats: SwCrewBeat[] dropped: Text[] problems: Text[] }
+
+model crew_writer {
+  input: SwCrewBrief
+  output: SwCrewScript
+  parameters: {
+    max_output_tokens: 2000
+  }
+}
+
+// The verbs the beat reader knows: the first way of saying each move.
+fn sw_crew_verbs() -> Text[] {
+  return for w in sw_beat_words() { w.said[0] }
+}
+
+// What a figure is called in a script: the lead is Kiran, any other by its name.
+fn sw_crew_name(who: Text) -> Text { return if who == "" { "Kiran" } else { "the " + who } }
+
+fn sw_crew_task(figures: Text[]) -> Text {
+  let names = for f in figures { sw_crew_name(f) }
+  return "You write the beats of a short anime sword fight for a grey-pass layout. Give beats: 3 to 8 lines, in order. Each line is one short sentence about who does what, naming the fighter each time: " + names.join(", ") + ". Use only these verbs: " + sw_crew_verbs().join(", ") + ". A beat may join two actions with a comma or 'then', for example: 'the rival attacks with a combo, Kiran ducks'. Tell the idea as a fight: who attacks first, how each attack is answered (a dodge, a parry or a counter), how the fight turns, and who wins. The loser falls; the winner may raise his sword to the sky at the end. Write no camera, sound, scenery, feelings or dialogue: only what the bodies do."
+}
+
+// Each beat as the beat reader sees it.
+fn sw_crew_read(lines: Text[], figures: Text[]) -> SwCrewBeat[] {
+  return for line in lines where not line.trim().is_empty() {
+    let p = sw_beat_plan(line, figures)
+    {text: line.trim(), moves: p.steps.length(), seconds: p.seconds, unknown: p.unknown}
+  }
+}
+
+// The first thing wrong with a script, in words the model can act on, or "".
+fn sw_crew_problem(script: SwCrewScript, figures: Text[]) -> Text {
+  let read = sw_crew_read(script.beats, figures)
+  var out = ""
+  if read.length() < 3 or read.length() > 8 { out = "give 3 to 8 beats" }
+  for b in read where out == "" and b.moves == 0 {
+    out = "the beat \"" + b.text + "\" has no verb Kosika knows; use only: " + sw_crew_verbs().join(", ")
+  }
+  for b in read where out == "" and not b.unknown.is_empty() {
+    out = "in \"" + b.text + "\", Kosika can't read \"" + b.unknown[0] + "\"; name the fighter and use only the listed verbs"
+  }
+  return out
+}
+
+// The same, and then the beats keyed onto the shot from the playhead: the first problem Kosika
+// finds in the keyed shot, such as fighters passing through each other, goes back too.
+fn sw_crew_trouble(script: SwCrewScript, scene: SwScene, at: Number) -> Text {
+  let figures = sw_figures(scene)
+  let said = sw_crew_problem(script, figures)
+  if said != "" { return said }
+  // the scene's own check (feet, joints, blades, bodies) is enough to catch a clash, and it
+  // is quick; the Animator runs the full save-time check
+  let keyed = sw_crew_quick(sw_crew_keyed(scene, script.beats, at).scene)
+  return if keyed.is_empty() { "" } else { "keyed onto the shot, Kosika found: " + keyed[0] + ". Change the beat that causes it; for example a jump, a combo or a rush carries a fighter forward" }
+}
+
+// The lines Kosika can read, and the ones it dropped.
+fn sw_crew_keep(script: SwCrewScript, figures: Text[]) -> SwCrewWritten {
+  let read = sw_crew_read(script.beats, figures)
+  return {beats: for b in read where b.moves > 0 { b }, dropped: for b in read where b.moves == 0 { b.text }, problems: []}
+}
+
+// Those lines, with what Kosika finds once they are keyed onto the shot.
+fn sw_crew_written(script: SwCrewScript, scene: SwScene, at: Number) -> SwCrewWritten {
+  let kept = sw_crew_keep(script, sw_figures(scene))
+  return {..kept, problems: sw_crew_quick(sw_crew_keyed(scene, for b in kept.beats { b.text }, at).scene)}
+}
+
+// The scene and the paths (where bodies pass through each other), without what the camera sees.
+fn sw_crew_quick(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)) }
+
+// What Kosika checks when a shot is saved: the scene, the paths, and what the camera sees.
+fn sw_crew_check(s: SwScene) -> Text[] { return sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)) }
+
+// Each beat keyed after the last from `at`, marked on the beat row; the shot grows to fit.
+// The Animator's keying, with the full save-time check of the result.
+fn sw_crew_animate(scene: SwScene, lines: Text[], at: Number) -> SwCrewCut {
+  let cut = sw_crew_keyed(scene, lines, at)
+  return {..cut, problems: sw_crew_check(cut.scene)}
+}
+
+// The beats keyed one after another, unchecked.
+fn sw_crew_keyed(scene: SwScene, lines: Text[], at: Number) -> SwCrewCut {
+  let figures = sw_figures(scene)
+  var s = scene
+  var t = at
+  var done: SwCrewBeat[] = []
+  for line in lines where not line.trim().is_empty() {
+    let p = sw_beat_plan(line, figures)
+    if p.steps.length() > 0 {
+      let need = t + p.seconds + 0.5
+      if need > s.seconds {
+        // what ran to the end of the shot (the floor, the set, a character's kit) still does
+        let grown = (need * 10).ceil() / 10
+        s = {..s, seconds: grown, props: for p in s.props { if p.t1 >= s.seconds - 0.001 { {..p, t1: grown} } else { p } }}
+      }
+      s = sw_beat_key(s, p, t)
+      let mark: SwBeat = {t: (t * 1000).round() / 1000, what: line.trim().lower()}
+      s = {..s, beats: (for b in s.beats where (b.t - mark.t).abs() > 0.01 { b }).append(mark).sort_by("t")}
+      t = t + p.seconds + 0.2
+    }
+    done = done.append({text: line.trim(), moves: p.steps.length(), seconds: p.seconds, unknown: p.unknown})
+  }
+  return {beats: done, scene: s, problems: []}
+}
+
+// Each figure's rig: its parts and the problems Kosika finds that are about it.
+fn sw_crew_rig(scene: SwScene) -> SwCrewRig[] {
+  let all = sw_crew_check(scene)
+  return for who in sw_figures(scene) {
+    let mine = for p in scene.parts where sw_who(p.name) == who { p }
+    let named = for p in mine { p.name }
+    let theirs = for line in all where (for n in named where line.starts_with(n + " ") or line.starts_with(n + ".") { n }).length() > 0 or (who != "" and line.contains(who)) or (who == "" and (line == "a foot goes through the floor" or line.contains("the figure"))) { line }
+    {who: sw_crew_name(who), parts: mine.length(), problems: theirs}
+  }
+}
+
+fn sw_crew_rigs(scene: SwScene) -> SwCrewRigs { return {figures: sw_crew_rig(scene)} }
+
+// ------------------------------------------------------------------ workflows
+
+// What a writer gives when no model answers: nothing, or the script it already had.
+fn sw_crew_none() -> SwCrewScript { return {beats: []} }
+fn sw_crew_same(s: SwCrewScript) -> SwCrewScript { return s }
+// The second script if Kosika can read every line of it, else the first.
+fn sw_crew_better(second: SwCrewScript, first: SwCrewScript, figures: Text[]) -> SwCrewScript { return if sw_crew_problem(second, figures).is_empty() { second } else { first } }
+
+// A script that came back with a line Kosika can't read, or that keyed into a problem, is asked
+// for once more, told what was wrong.
+workflow writer_again(ask: SwCrewIdea, redo: SwCrewRedo) -> SwCrewScript {
+  budget 2 model calls, 120 seconds
+  told = use_model crew_writer(sw_crew_task(sw_figures(ask.scene)) + "\n\nThe last beats were:\n" + redo.first.beats.join("\n") + "\n\nWhat was wrong with them: " + redo.wrong, ask.idea) retry 1 otherwise sw_crew_same(redo.first)
+  out = told
+}
+
+// Kosika keys each script at most once: the first to find what is wrong with it, the second
+// (only if there is one) to report what the person will see.
+workflow writer(ask: SwCrewIdea) -> SwCrewWritten {
+  budget 4 model calls, 400 seconds
+  first = use_model crew_writer(sw_crew_task(sw_figures(ask.scene)), ask.idea) retry 1 otherwise sw_crew_none()
+  wrong = sw_crew_trouble(first, ask.scene, ask.at)
+  again = match wrong.is_empty() {
+    case true { first }
+    case _ { call writer_again(ask, {first: first, wrong: wrong}) }
+  }
+  out = if wrong.is_empty() { sw_crew_keep(first, sw_figures(ask.scene)) } else { sw_crew_written(sw_crew_better(again, first, sw_figures(ask.scene)), ask.scene, ask.at) }
+}
+
+workflow animator(ask: SwCrewAsk) -> SwCrewCut {
+  out = sw_crew_animate(ask.scene, ask.beats, ask.at)
+}
+
+workflow rigger(scene: SwScene) -> SwCrewRigs {
+  out = sw_crew_rigs(scene)
+}
+
+// ---------------------------------------------------------------------- tests
+
+fn sw_crew_shot(seconds: Number) -> SwScene { return sw_crew_shot_at(seconds, 0.75) }
+
+// Two fighters on guard, Kiran at z -0.75 and the rival at `rz`, facing him.
+fn sw_crew_shot_at(seconds: Number, rz: Number) -> SwScene {
+  let kiran = [sw_track("root", "pz", [sw_key(0, 0 - 0.75)])].concat(sw_pose(0, seconds, sw_guard()))
+  let rival = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, rz)])].concat(sw_pose(0, seconds, sw_guard()))
+  return sw_scene("on guard", seconds, sw_figure().concat(sw_figure_as("rival", 1.18)), sw_join(kiran).concat(sw_as("rival", sw_join(rival))), [sw_camera(0, [5, 1.4, 0], [0, 1, 0], 44)], [], [])
+}
+
+test "the writer is told the fighters and only the verbs Kosika can read" {
+  task = sw_crew_task(["", "rival"])
+  expect task.contains("Kiran, the rival") and task.contains("ducks, parries") and sw_crew_verbs().length() == sw_beat_words().length()
+}
+
+test "a script with a line Kosika can't read is sent back, saying which" {
+  good = {beats: ["the rival attacks with a combo, Kiran ducks", "Kiran counters with a thrust", "the rival falls"]}
+  vague = {beats: ["the rival attacks", "Kiran feels the fear", "the rival falls"]}
+  short = {beats: ["Kiran ducks"]}
+  expect sw_crew_problem(good, ["", "rival"]) == "" and sw_crew_problem(vague, ["", "rival"]).starts_with("the beat \"Kiran feels the fear\" has no verb") and sw_crew_problem(short, ["", "rival"]) == "give 3 to 8 beats" and sw_crew_keep(vague, ["", "rival"]).dropped == ["Kiran feels the fear"]
+}
+
+test "the animator keys beats one after another, marks each, and the shot grows to fit" {
+  floor: SwProp = {kind: "floor", at: [0, 0, 0], size: 9, t0: 0, t1: 2}
+  shot = sw_crew_shot(2)
+  cut = sw_crew_animate({..shot, props: [floor]}, ["The rival attacks with a combo, Kiran ducks", "Kiran counters with a thrust and the rival falls", "Kiran raises his sword to the sky"], 0.5)
+  marks = for b in cut.scene.beats { b.t }
+  expect cut.problems == [] and marks == [0.5, 2.2, 3.55] and cut.scene.seconds > 4.5 and cut.scene.props[0].t1 == cut.scene.seconds and (for b in cut.beats { b.moves }) == [2, 2, 1]
+}
+
+test "beats that key into a clash are sent back with what Kosika found" {
+  clean = {beats: ["the rival attacks with a combo, Kiran ducks", "Kiran counters with a thrust", "the rival falls"]}
+  too_close = sw_crew_shot_at(2, 0 - 0.6)
+  expect sw_crew_trouble(clean, sw_crew_shot(2), 0.5) == "" and sw_crew_trouble(clean, too_close, 0.5).starts_with("keyed onto the shot, Kosika found: ") and sw_crew_written(clean, too_close, 0.5).problems.length() > 0
+}
+
+test "the rigger names each figure's parts and the problems that are its own" {
+  s = sw_crew_shot(2)
+  bent = {..s, tracks: s.tracks.append(sw_track("rival.fore_r", "x", [sw_key(1, 175)]))}
+  rig = sw_crew_rig(bent)
+  expect (for r in rig { r.who }) == ["Kiran", "the rival"] and rig[0].parts == rig[1].parts and rig[0].problems == [] and rig[1].problems.length() == 1 and rig[1].problems[0].contains("175")
+}

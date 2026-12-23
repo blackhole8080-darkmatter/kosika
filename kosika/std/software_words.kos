@@ -29,7 +29,7 @@ import "std/software_anime.kos"
 import "std/software_fight.kos"
 import "std/software_ik.kos"
 
-export [SwBeatStep, SwBeatPlan, SwBeatWord, SwBeatAsk, SwBeatKeyed, sw_beat_words, sw_beat_plan, sw_beat_pose, sw_beat_key]
+export [SwBeatStep, SwBeatPlan, SwBeatWord, SwBeatAsk, SwBeatKeyed, sw_beat_words, sw_beat_plan, sw_beat_pose, sw_beat_key, sw_beat_hop]
 
 record SwBeatWord { said: Text[] kind: Text name: Text seconds: Number role: Text stays: Bool }
 record SwBeatStep { who: Text kind: Text name: Text t0: Number seconds: Number stays: Bool said: Text }
@@ -176,7 +176,7 @@ fn sw_beat_tracks(scene: SwScene, s: SwBeatStep, t0: Number) -> SwTrack[] {
   if s.kind == "move" {
     return match s.name {
       case "combo" { sw_combo(none, t0) }
-      case "hop" { sw_hop(none, t0, x, z, 1.6 * ahead) }
+      case "hop" { sw_hop(none, t0, x, z, sw_beat_hop(scene, s.who, z, ahead, t0)) }
       case "knockdown" { sw_knockdown(none, t0, x, z, 1.2 * ahead) }
       case "getup" { sw_get_up(none, t0) }
       case _ { sw_swing(none, t0) }
@@ -190,6 +190,17 @@ fn sw_beat_tracks(scene: SwScene, s: SwBeatStep, t0: Number) -> SwTrack[] {
     let back = (for g in guard where g.part == j.part and g.axis == j.axis { g.v }).concat([from])[0]
     {part: j.part, axis: j.axis, keys: if s.stays { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1, j.v)] } else { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1 - ease, j.v), sw_key(t1, back)] }}
   }
+}
+
+// How far a hop carries a fighter along z: 1.6 m the way it faces, but never closer than a metre
+// to the other fighter, and with less than half a metre of room it leaps back instead.
+fn sw_beat_hop(scene: SwScene, who: Text, z: Number, ahead: Number, t0: Number) -> Number {
+  let others = for f in sw_figures(scene) where f != who { f }
+  if others.is_empty() { return 1.6 * ahead }
+  let oz = sw_beat_now(scene, if others[0] == "" { "root" } else { others[0] + ".root" }, "pz", t0)
+  let toward = (oz - z) * ahead > 0
+  let room = (oz - z).abs() - 1.0
+  return if not toward { 1.6 * ahead } else { if room >= 0.5 { room.min(1.6) * ahead } else { 0 - 1.2 * ahead } }
 }
 
 // The plan keyed onto the shot from `at`; see the note at the top.
@@ -241,4 +252,14 @@ test "a keyed beat stands on the floor, the fallen man stays down and the sword 
 test "an ending pose stays, and a part with no verb, or about something with no figure, is not guessed" {
   p = sw_beat_plan("Kiran kneels. Kiran raises his sword to the sky. Kiran looks around, the moon rises", ["", "rival"])
   expect p.steps.length() == 2 and p.steps[0].stays and p.steps[1].name == "sky_raise" and p.steps[1].t0 == 1 and p.unknown == ["kiran looks around", "the moon rises"]
+}
+
+test "a hop stops a metre short of the other fighter, and with no room leaps back" {
+  T = 4
+  kiran = [sw_track("root", "pz", [sw_key(0, 0 - 0.75)])].concat(sw_pose(0, T, sw_guard()))
+  rival = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 0.75)])].concat(sw_pose(0, T, sw_guard()))
+  shot = sw_scene("on guard", T, sw_figure().concat(sw_figure_as("rival", 1.18)), sw_join(kiran).concat(sw_as("rival", sw_join(rival))), [sw_camera(0, [5, 1.4, 0], [0, 1, 0], 44)], [], [])
+  once = sw_beat_key(shot, sw_beat_plan("Kiran jumps", sw_figures(shot)), 0.5)
+  twice = sw_beat_key(once, sw_beat_plan("Kiran jumps", sw_figures(once)), 2.2)
+  expect sw_beat_hop(shot, "", 0 - 0.75, 1, 0) == 0.5 and sw_at(once, "root", "pz", 3.9, 0) == (0 - 0.25) and sw_at(twice, "root", "pz", 3.9, 0) == (0 - 1.45)
 }

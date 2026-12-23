@@ -52,6 +52,9 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .board{margin:8px 0}.board[hidden]{display:none}.boardhead{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;color:var(--dust);margin-bottom:6px}
 .panels{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}.panel{flex:0 0 200px;cursor:pointer;border:1px solid var(--faint);border-radius:8px;overflow:hidden;background:#0b0c11}.panel.on{border-color:#f5b13d}
 .panel img{display:block;width:200px;height:auto}.panel .cap{padding:5px 7px;font-size:12px;line-height:1.35}.panel .cap b{font-weight:600}.panel .cam{color:var(--dust)}
+.crew{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;display:grid;gap:8px;font-size:13px}.crew[hidden]{display:none}
+.crewrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.crewrow input{flex:1;min-width:180px}.crew .role{color:var(--dust);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.crew textarea{font:13px/1.5 inherit;background:#07080c;color:inherit;border:1px solid var(--faint);border-radius:8px;padding:6px 8px;resize:vertical}.crewsay{color:var(--dust);line-height:1.5}.crewsay b{color:inherit}
 .critic{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;font-size:13.5px;line-height:1.5}.critic[hidden]{display:none}.critic .who{color:var(--dust);font-size:12px}
 .live{position:absolute;right:10px;top:10px;max-width:46%;padding:6px 10px;border-radius:8px;background:rgba(10,11,14,.72);font-size:12.5px;line-height:1.45;color:#9fe0a8;pointer-events:none}.live[hidden]{display:none}.live .bad{color:#ff8a7a}.live .why{color:var(--dust);font-size:11.5px}
 .ikh.bad{border-color:#ff5c4a;background:rgba(255,92,74,.35)}
@@ -61,7 +64,7 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .ikh.foot{border-color:#6fd3ff;background:rgba(111,211,255,.18)}.ikh:hover,.ikh.on{transform:scale(1.35);background:rgba(255,255,255,.35)}
 .modes{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.modes[hidden]{display:none}.modes button.on{background:#f5b13d;color:#141414;border-color:#f5b13d}
 body[data-mode=block] .mode-off-block,body[data-mode=pose] .mode-off-pose,body[data-mode=look] .mode-off-look,body[data-mode=cut] .mode-off-cut{display:none!important}
-body.edit .modes{grid-column:1}
+body.edit .modes,body.edit .crew{grid-column:1}
 .kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
 .hint{font-size:12px;color:var(--dust);margin:0}
@@ -99,7 +102,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
-    <button id="boardBtn" type="button" hidden title="A storyboard: one panel for each beat, drawn at the middle of the beat with the shot camera, and what the camera does over it. Click a panel to go there">Storyboard</button><button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <button id="boardBtn" type="button" hidden title="A storyboard: one panel for each beat, drawn at the middle of the beat with the shot camera, and what the camera does over it. Click a panel to go there">Storyboard</button><button id="crewBtn" type="button" hidden title="The crew: Writer, Animator, Rigger, Storyboard and Critic, one step each">Crew</button><button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
@@ -110,6 +113,12 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
   <div class="problems" id="problems"></div>
   <div class="board" id="board" hidden><div class="boardhead"><span id="boardSay"></span><button id="boardSave" type="button">Save as picture</button></div><div class="panels" id="panels"></div></div>
   <div class="critic" id="critic" hidden></div>
+  <div class="crew" id="crew" hidden>
+    <div class="crewrow"><span class="role">Writer</span><input id="crewIdea" type="text" aria-label="The idea for the fight" placeholder="The idea: Kiran is ambushed by the rival and wins"><button id="crewWrite" type="button" title="A free model writes fight beats with only the verbs Kosika can read; Kosika reads every line back">Write beats</button></div>
+    <textarea id="crewBeats" rows="5" aria-label="Beats, one per line" placeholder="One beat per line, for example: the rival attacks with a combo, Kiran ducks"></textarea>
+    <div class="crewrow"><span class="role">Animator</span><button id="crewAnimate" class="primary" type="button" title="Kosika keys each beat after the last, from the playhead, and marks each on the beat row">Key these beats from the playhead</button><span class="role">Rigger</span><button id="crewRig" type="button" title="Kosika reads each figure's rig over the whole shot">Check the rigs</button><span class="role">Storyboard</span><button id="crewBoard" type="button">Show</button><span class="role">Critic</span><button id="crewCritic" type="button">Notes on this frame</button></div>
+    <div class="crewsay" id="crewSay"></div>
+  </div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
   <aside class="inspector" id="inspector" hidden>
     <h2 id="partName">Pick a part</h2>
@@ -1290,7 +1299,7 @@ window.__board={boardOf,drawBoard};
 // mode. The mode is remembered.
 const MODES={
   block:{say:'Block: say the beat in words, lay down moves, draw paths and the set, mark beats. Pose comes next.',
-    show:['kosibar','pathBtn','reach','faceWrap','xrayBtn','partList','dials','keyAll','moveMenu','addBlock','setList','setDials','beatText','live','handles']},
+    show:['kosibar','crewBtn','crew','board','critic','pathBtn','reach','faceWrap','xrayBtn','partList','dials','keyAll','moveMenu','addBlock','setList','setDials','beatText','live','handles']},
   pose:{say:'Pose: pick a part or drag a hand or foot, key poses and moves, check the ghosts and the live box.',
     show:['kosibar','onionBtn','xrayBtn','partName','partList','dials','keyAll','poseMenu','moveMenu','live','handles']},
   look:{say:'Look: choose the look and switch the grey pass; ask the Critic about the frame.',
@@ -1298,7 +1307,7 @@ const MODES={
   cut:{say:'Cut: frame in the free view and key the camera, read the storyboard, mark beats, record.',
     show:['viewBtn','keyCam','boardBtn','board','beatText','record','criticBtn','critic']}};
 // what each mode can hide: the controls (or their rows) that belong to some mode
-const MODE_ITEMS=['kosibar','pathBtn','reach','faceWrap','xrayBtn','onionBtn','lookPick','greyBtn','criticBtn','critic','viewBtn','keyCam','boardBtn','board','record',
+const MODE_ITEMS=['kosibar','crewBtn','crew','pathBtn','reach','faceWrap','xrayBtn','onionBtn','lookPick','greyBtn','criticBtn','critic','viewBtn','keyCam','boardBtn','board','record',
   'partName','partList','dials','poseMenu','moveMenu','addBlock','setList','setDials','beatText','live','handles'];
 const modeEl=id=>{const e=$(id);if(!e)return null;if(['keyAll','poseMenu','moveMenu','keyCam','addBlock','beatText'].includes(id))return e.closest('.row');if(id==='lookPick')return e.closest('label');if(id==='partName')return e.parentElement.querySelector('.hint')?[e,e.parentElement.querySelector('.hint')]:e;return e};
 for(const id of MODE_ITEMS){let els=modeEl(id);if(!els)continue;if(!Array.isArray(els))els=[els];for(const el of els)for(const m of Object.keys(MODES))if(!MODES[m].show.includes(id))el.classList.add('mode-off-'+m)}
@@ -1307,6 +1316,28 @@ function setMode(m){if(m!=='all'&&!MODES[m])m='all';document.body.dataset.mode=m
 for(const btn of $('modes').querySelectorAll('button'))btn.onclick=()=>setMode(btn.dataset.mode);
 {let m='all';try{m=localStorage.getItem('kosika.software.mode')||'all'}catch{}setMode(m)}
 window.__modes={setMode,MODES};
+// ---- the Crew panel. Writer: a free model writes beats with only the verbs Kosika reads, and
+// Kosika reads each line back (what it can't read is dropped, and said). Animator: Kosika keys
+// the beats one after another from the playhead and marks each on the beat row; the shot grows
+// to fit. Rigger: Kosika's checks, sorted by figure. Storyboard and Critic are the editor's own.
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const crewSay=(html,kind='')=>{const e=$('crewSay');e.innerHTML=html;e.className='crewsay '+kind};
+$('crewBtn').hidden=false;$('crewBtn').onclick=()=>{const c=$('crew');c.hidden=!c.hidden;$('crewBtn').classList.toggle('on',!c.hidden)};
+$('crewWrite').onclick=async()=>{const idea=$('crewIdea').value.trim();if(!idea||!scene)return;$('crewWrite').disabled=true;crewSay('The Writer is writing; Kosika reads each line back and tries the beats from the playhead...');
+  try{const w=await api('/api/software/crew/writer',{idea,scene,at:now()});$('crewBeats').value=w.beats.map(b=>b.text).join('\n');
+    crewSay('<b>Writer</b> ('+esc(w.model)+', a model\'s words): '+w.beats.length+' beats Kosika can read, '+w.beats.reduce((a,b)=>a+b.moves,0)+' moves.'+(w.dropped&&w.dropped.length?' Dropped, because Kosika could not read them: "'+w.dropped.map(esc).join('", "')+'".':'')+(w.problems&&w.problems.length?' Keyed here, Kosika would find: '+w.problems.map(esc).join('; ')+'. Edit the beat that causes it.':' Kosika tried them from the playhead and found no problems.')+' Edit them, then key them.',w.problems&&w.problems.length?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewWrite').disabled=false}};
+$('crewAnimate').onclick=async()=>{const beats=$('crewBeats').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!beats.length||!scene)return;const t0=now();$('crewAnimate').disabled=true;crewSay('Kosika is keying '+beats.length+' beats...');
+  try{const c=await api('/api/software/crew/animator',{beats,at:t0,scene});remember();scene.tracks=c.scene.tracks;scene.beats=c.scene.beats;scene.props=c.scene.props;scene.seconds=c.scene.seconds;$('secs').value=scene.seconds;window.__problems=c.problems||[];reload();
+    const lines=c.beats.map(b=>'"'+esc(b.text)+'": '+(b.moves?b.moves+' moves, '+b.seconds.toFixed(2)+' s':'nothing Kosika knows')+(b.unknown.length?' (could not read "'+b.unknown.map(esc).join('", "')+'")':''));
+    crewSay('<b>Animator</b> (Kosika): keyed from '+t0.toFixed(2)+' s; the shot is now '+scene.seconds.toFixed(1)+' s.<br>'+lines.join('<br>')+(c.problems&&c.problems.length?'<br>Kosika found: '+c.problems.map(esc).join('; '):'<br>Kosika found no problems. Save to keep it.'),c.problems&&c.problems.length?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewAnimate').disabled=false}};
+$('crewRig').onclick=async()=>{if(!scene)return;$('crewRig').disabled=true;crewSay('Kosika is reading the rigs over the whole shot...');
+  try{const r=await api('/api/software/crew/rigger',{scene});const bad=r.figures.some(f=>f.problems.length);
+    crewSay('<b>Rigger</b> (Kosika), over '+scene.seconds.toFixed(1)+' s:<br>'+r.figures.map(f=>esc(f.who)+': '+f.parts+' parts, '+(f.problems.length?f.problems.map(esc).join('; '):'sound')).join('<br>'),bad?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewRig').disabled=false}};
+$('crewBoard').onclick=()=>{if($('board').hidden)$('boardBtn').click();$('board').scrollIntoView({behavior:'smooth',block:'nearest'})};
+$('crewCritic').onclick=()=>$('criticBtn').click();
 // ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
 $('criticBtn').hidden=false;
 $('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
