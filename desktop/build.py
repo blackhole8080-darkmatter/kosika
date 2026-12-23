@@ -9,7 +9,8 @@ What it puts together (in desktop/build/stage, then zipped into the setup):
     app/                      this repo's committed code (git archive HEAD),
                               stamped with app/VERSION
     runtime/python/           Python's embeddable build, with tkinter (for the
-                              folder picker), tree-sitter and pytest
+                              folder picker), tree-sitter, pytest and fonttools
+                              (Kosika Software's editor reads fonts with it)
     engine/kosika-native.exe  the Go engine (native/)
     engine/kosika.wasm        the same engine for Kosi's page (GOOS=js), kept
                               beside the native one so app updates without Go
@@ -38,7 +39,7 @@ REPO = HERE.parent
 BUILD = HERE / "build"
 STAGE = BUILD / "stage"
 CACHE = BUILD / "cache"
-PACKAGES = ["tree-sitter>=0.25,<0.27", "tree-sitter-rust>=0.24,<0.25", "pytest"]
+PACKAGES = ["tree-sitter>=0.25,<0.27", "tree-sitter-rust>=0.24,<0.25", "pytest", "fonttools>=4.50,<5"]
 
 
 def run(command: list[str], cwd: Path | None = None, env: dict | None = None) -> str:
