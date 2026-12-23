@@ -232,6 +232,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       if(A.a*32.>.12&&A.a*32.<.45){float v=dot(n,normalize(cu*.80+E*.62)),z=.03*sin(atan(n.x,n.z)*22.)+.02*sin(atan(n.x,n.z)*9.);c=mix(c,mix(base,edgeC,.42),smoothstep(.885,.895,v+z)*(1.-smoothstep(.955,.965,v-z))*lit);} // the ring of light on hair
       if(gloss>0.&&k<1.5&&!(A.a*32.>.12&&A.a*32.<.45)){vec3 R=reflect(-E,n);float s=smoothstep(.965,.975,dot(R,L)),b=smoothstep(.80,.83,dot(R,normalize(L*vec3(-.6,1.,-.6)+cr*.3)));c=mix(c,vec3(1.),s*gloss*sh);c=mix(c,mix(c,sky1,.5),b*gloss*.3);glow+=s*gloss*.7;}
       if(k<1.5&&rim>0.){vec2 lv=vec2(dot(L,cr),dot(L,cu));lv/=max(length(lv),.2);float w=rim*px*clamp(5./P.w,.35,1.4)*(.75+.5*vn(f/26.)); // the lit edge, the same width all along
+        float in_=0.;for(int i=1;i<4;i++)in_=max(in_,dist(texelFetch(gP,clamp(ivec2(p-lv*w*.5*float(i)),ivec2(0),ivec2(res)-1),0)));if(in_>P.w+.22)w*=.3; // a strap thinner than its lit edge keeps most of its own colour
         ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
       if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
     } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
