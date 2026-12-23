@@ -2,6 +2,25 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Figures with life between their key poses
+
+Changed: `sw_life(who, side, amount, from, to)` in `std/software.kos` asks for
+life in a figure, and new `software/life.js` adds it as each frame is drawn:
+weight on one leg with the hips and chest tilted against each other, a slow
+drift, a head that leads and arms that trail, a small wind-up and a settle. Feet
+stay planted, and so do hands on a sword, on the floor or passing a letter. In
+`software/player.html`, `pose` now wraps `trackPose`, which is the tracks alone;
+a shot paused in the editor shows only its tracks. "A Letter for Bhanu" uses it.
+
+Verified: std tests for software 21 on both engines, software page tests with a
+new one for life, name clash and hash tests (24 passed together), Go tests.
+Both engines give the same letter scene. All 336 frames drawn and sheets of them
+looked at beside the film from before. In that scene planted feet move at most
+0.2 cm a frame, and the hands meet at the letter.
+
+Not verified: playback on a real GPU, and life on a figure in a fight or a run,
+and the full Python suite, which was last run on the branch below this one.
+
 ## 2026-12-23 · A second character, a rooftop, and sound
 
 Changed: the film styles' figure takes the kit words `elder`, `turban`, `shawl`,

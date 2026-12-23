@@ -125,6 +125,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script src="painted.js"></script>
 <script src="sculpt.js"></script>
 <script src="figure.js"></script>
+<script src="life.js"></script>
 <script src="city.js"></script>
 <script src="styles_data.js"></script>
 <script src="styles.js"></script>
@@ -456,7 +457,7 @@ function project(vp,p){const x=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],y=vp[1]*p
 // ------------------------------------------------------------ the scene
 let scene=null, meshes={}, tracksBy={}, look=LOOKS.chalkboard, hair=null, hairs={};
 function load(s){
-  scene=s; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
+  scene=s; living=null; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
   for(const p of s.parts) meshes[p.name]=ellipsoid(p.radii);
   const head=s.parts.find(p=>p.name==='head'); hair=head?hairMesh(head.radii):null;
   hairs={}; for(const h of s.parts) if(h.name.endsWith('.head')) hairs[h.name]=hairMesh(h.radii);
@@ -469,8 +470,13 @@ function load(s){
 }
 const tv=(part,axis,t,d)=>{const tr=tracksBy[part+'.'+axis];return tr?trackAt(tr,t):d};
 
-// World matrix of every part at time t (forward kinematics).
-function pose(t){
+// World matrix of every part at time t: the tracks, and what a "life" prop adds to them (software/life.js).
+// A shot paused in the editor shows its tracks alone, so a handle sits on the pose it changes.
+const EDITS=!!window.KS_EDIT||new URLSearchParams(location.search).has('edit');let living=null;
+function pose(t){if(!window.KosikaLife||(EDITS&&!playing))return trackPose(t);
+  if(!living)living=window.KosikaLife.make(scene,tv,trackPose);return living(t)}
+// The tracks alone (forward kinematics).
+function trackPose(t){
   const out={};
   for(const p of scene.parts){
     const r=rotXYZ(tv(p.name,'x',t,0),tv(p.name,'y',t,0),tv(p.name,'z',t,0));
@@ -652,6 +658,7 @@ function drawFrame(t){
   // the editor can look through its own free camera instead of the shot's
   let cam=window.__camOverride?window.__camOverride(t):cameraAt(scene.camera,t);
   const props=scene.props||[];
+  if(EDITS)living=null; // the tracks may have changed
   const impact=props.some(p=>p.kind==='impact'&&t>=p.t0&&t<=p.t1);
   // after an impact the camera shakes for a moment, on twos
   for(const p of props) if(p.kind==='impact'&&t>p.t1&&t<p.t1+0.35){const k=(1-(t-p.t1)/0.35)*0.05,b=Math.floor(t*12);cam={...cam,eye:V.add(cam.eye,[(hash(b)-.5)*k,(hash(b+5)-.5)*k,0])}}

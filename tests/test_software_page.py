@@ -201,6 +201,39 @@ console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
         self.assertEqual(made["colours"], ["0.111", "0.711"])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;
+const m3=(a,b)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]);return o},ap=(m,p)=>[0,1,2].map(i=>m.r[i*3]*p[0]+m.r[i*3+1]*p[1]+m.r[i*3+2]*p[2]+m.t[i]);
+const rot=(x,y,z)=>{const c=v=>Math.cos(v*D),s=v=>Math.sin(v*D);return m3([c(z),-s(z),0,s(z),c(z),0,0,0,1],m3([c(y),0,s(y),0,1,0,-s(y),0,c(y)],[1,0,0,0,c(x),-s(x),0,s(x),c(x)]))};
+const parts=[['root','',[0,.95,0]],['chest','root',[0,.1,0]],['head','chest',[0,.5,0]],...['l','r'].flatMap(s=>{const x=s==='l'?1:-1;return [['arm_'+s,'chest',[.235*x,.42,0]],['fore_'+s,'arm_'+s,[0,-.31,0]],['thigh_'+s,'root',[.095*x,-.02,0]],['shin_'+s,'thigh_'+s,[0,-.45,0]],['foot_'+s,'shin_'+s,[0,-.45,0]]]})].map(([name,parent,joint])=>({name,parent,joint}));
+const tracks=[{part:'root',axis:'py',keys:[{t:0,v:.94}]},{part:'arm_r',axis:'x',keys:[{t:0,v:-50},{t:2,v:-50},{t:2.3,v:-80},{t:6,v:-80}]},{part:'thigh_l',axis:'x',keys:[{t:0,v:-10}]},{part:'shin_l',axis:'x',keys:[{t:0,v:16}]}];
+const value=(part,axis,t,d)=>{const tr=tracks.find(q=>q.part===part&&q.axis===axis);if(!tr)return d;const k=tr.keys;if(t<=k[0].t)return k[0].v;for(let i=1;i<k.length;i++)if(t<=k[i].t)return k[i-1].v+(k[i].v-k[i-1].v)*(t-k[i-1].t)/(k[i].t-k[i-1].t);return k[k.length-1].v};
+const plain=t=>{const o={};for(const p of parts){const v=a=>value(p.name,a,t,0),l={r:rot(v('x'),v('y'),v('z')),t:p.name==='root'?[v('px'),value('root','py',t,.95),v('pz')]:p.joint};o[p.name]=p.parent?{r:m3(o[p.parent].r,l.r),t:ap(o[p.parent],l.t)}:l}return o};
+const scene=(props,cut=3)=>({seconds:6,parts,tracks,camera:[{t:0},{t:cut},{t:cut+.004},{t:6}],props}),life=(side,cut)=>K.make(scene([{kind:'life',at:[0,side],size:1,t0:0,t1:6}],cut),value,plain);
+const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])),tilt=M=>Math.asin(M.r[3])/D,L=life(1),R=life(-1),a=L(1),p=plain(1),b=R(1);let slide=0,sound=true;
+for(let i=0;i<120;i++){const q=L(i*.05);for(const k in q)sound=sound&&q[k].t.every(Number.isFinite)&&q[k].r.every(Number.isFinite);for(const f of ['foot_l','foot_r'])slide=Math.max(slide,gap(q[f].t,a[f].t))}
+const hand=M=>ap(M.fore_r,[0,-.33,0]),pass=[{kind:'letter',at:[0,0],size:1,t0:0,t1:4},{kind:'letter',at:[1,1],size:1,t0:4,t1:6}],H=K.make(scene([{kind:'life',at:[0,1],size:1,t0:0,t1:6},...pass]),value,plain);
+const fresh=life(1),apart=life(1,2.2),arm=t=>hand(L(t))[1]-hand(plain(t))[1];
+console.log(JSON.stringify({same:K.make(scene([]),value,plain)===plain,sound,slide,stay:gap(a.foot_l.t,p.foot_l.t),left:a.root.t[0]-p.root.t[0],right:b.root.t[0]-p.root.t[0],hips:tilt(a.root),chest:tilt(a.chest),
+  again:gap(fresh(4.4).head.t,L(4.4).head.t),held:gap(hand(H(4)),hand(plain(4))),late:arm(2.2),cut:gap(hand(apart(2.19)),hand(life(1,5)(2.19)))}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "life.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["same"])  # a scene that asks for no life is drawn from its tracks alone
+        self.assertTrue(made["sound"])
+        self.assertLess(made["slide"], 0.002)
+        self.assertLess(made["stay"], 0.002)
+        self.assertGreater(made["left"], 0.03)
+        self.assertLess(made["right"], -0.03)
+        self.assertGreater(made["hips"], 2)  # the hips and the chest tilt against each other
+        self.assertLess(made["chest"], -1)
+        self.assertLess(made["again"], 1e-9)  # any frame can be drawn by itself
+        self.assertLess(made["held"], 0.002)
+        self.assertLess(made["late"], -0.01)  # a raised hand trails the pose
+        self.assertGreater(made["cut"], 1e-4)  # and what is past a cut is not felt before it
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_sound_plan_plays_the_same_every_time_and_on_time(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaSound,rate=16000;
