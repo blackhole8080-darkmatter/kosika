@@ -17,14 +17,16 @@ formant synthesizer: no recording and no model. A sound plan now has `lines`,
 Verified: std tests for speech 7, sound 5 and software 21 on both engines, software
 page tests with two new ones, name clash and hash tests (26 passed together), Go
 tests. Both engines give the same letter scene. All 336 frames drawn and a sheet
-of them looked at, and the mouth looked at close up through two lines.
+of them looked at, and the mouth looked at close up through two lines. The full
+Python suite: 2,952 passed and 2 failed, both in `tests/test_rust_adapter.py`,
+which fail the same way on this machine without this change.
 
 Not verified: nobody has listened to the voices. They were checked with speech
 recognition (pocketsphinx, any words allowed). On 15 sentences that were not used
 for tuning it got 110 of 148 words right over the two voices, and 13 of 74 for
 eSpeak NG on the same sentences. On the 17 used for tuning it got about half. It
 heard "thank" as "sent" every time. The live player and its Record video button
-are still silent. The full Python suite was not run on this branch.
+are still silent.
 
 ## 2026-12-23 · Figures with life between their key poses
 
