@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,9 @@ func TestRealBody(t *testing.T) {
 	if engine == "" {
 		dir := t.TempDir()
 		engine = filepath.Join(dir, "kosika-native")
+		if runtime.GOOS == "windows" {
+			engine += ".exe" // Windows only starts a file with this ending
+		}
 		build := exec.Command("go", "build", "-o", engine, ".")
 		build.Dir = filepath.Join("..", "..", "native")
 		if out, err := build.CombinedOutput(); err != nil {
@@ -480,5 +484,13 @@ func TestAnAnswerToAHelperGoesBackAsTheCardShowedIt(t *testing.T) {
 	settle()
 	if w.question != nil || got["yes"] != false || got["id"] != "c1" || got["action"] != "helper.step" {
 		t.Fatalf("question %+v sent %v", w.question, got)
+	}
+}
+
+// An engine that cannot start prints nothing, so the message must say why.
+func TestEngineThatCannotStartSaysWhy(t *testing.T) {
+	_, err := runEngine(filepath.Join(t.TempDir(), "missing"), "x.kos", "x", "{}")
+	if err == nil || strings.HasSuffix(strings.TrimSpace(err.Error()), "stopped:") {
+		t.Fatalf("got %v, want a reason", err)
 	}
 }
