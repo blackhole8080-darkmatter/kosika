@@ -1062,6 +1062,9 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 				line = "1 thing needs you"
 			}
 			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, line, "Briefing  \u2192", dp)
+			if w.nexusRecap != "" {
+				w.label(gtx, w.nexusRecap, boxX, gy+dp(71), boxW, typeSmall, muted, text.Middle, 1)
+			}
 		} else if w.nexusRecap != "" {
 			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, w.nexusRecap, "Briefing  \u2192", dp)
 		} else {
