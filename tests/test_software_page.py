@@ -3,8 +3,11 @@ edited shot is saved as a new Kosika file that builds to the same scene."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +91,32 @@ class SoftwarePageTest(unittest.TestCase):
         self.assertNotIn('<script src="painted.js">', page)
         self.assertIn("window.KosikaPainted=function(gl)", page)
         self.assertIn('<option value="painted">Painted</option>', page)
+
+    def test_a_shot_saves_in_a_film_style_and_the_player_paints_what_kosika_checked(self) -> None:
+        scene = sp.open_shot("first_short")["scene"]
+        scene["look"] = "rangoli"
+        saved = sp.save_shot("printed", scene)
+        self.assertEqual(saved["problems"], [])
+        self.assertEqual(saved["scene"]["look"], "rangoli")
+        page = sp.player().decode("utf-8")
+        for name in ("figure.js", "styles_data.js", "styles.js"):
+            self.assertNotIn(f'<script src="{name}">', page)
+        self.assertIn("window.KosikaStyles=", page.replace(" = ", "="))
+        self.assertIn("window.KosikaFigure=", page.replace(" = ", "="))
+        # The baked file must be what the Kosika file says today, not an older copy of it.
+        path = Path(sp.PLAYER).parent.parent / "examples" / "software" / "film_styles.kos"
+        run = subprocess.run(
+            [sys.executable, "-m", "kosika.cli", "run", str(path), "--json"],
+            capture_output=True, text=True, encoding="utf-8", cwd=self.home, check=True,
+            env={**os.environ, "PYTHONPATH": str(path.parents[2])},
+        )
+        made = json.loads(run.stdout)
+        self.assertEqual(made["problems"], [])
+        baked = (Path(sp.PLAYER).parent / "styles_data.js").read_text(encoding="utf-8")
+        data = json.loads(baked.split("window.KosikaStyleData=", 1)[1].strip().rstrip(";"))
+        self.assertEqual(data, made["styles"])
+        for style in data:
+            self.assertIn(f'<option value="{style["name"]}">', page)
 
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]

@@ -1,0 +1,249 @@
+// Kosika's film styles: the renderer that paints a grey shot in a style from
+// std/anime_styles.kos (baked to software/styles_data.js). WebGL2, no libraries.
+//
+// It works the way a drawn frame is made, in layers:
+//   1. a shadow map from the style's main light
+//   2. the scene laid down flat: colour, facing and depth, no light yet
+//   3. the painting: two tones cut hard, ink in the deep shadow, a rim, print marks,
+//      a brushed world, a sky of its own, and contours that swell and thin
+//   4. the sword's trail, drawn along the arc the blade really swept
+//   5. the lens: glow, colour out of register away from the focus, grain, dark corners
+// Everything a style can change comes in as numbers and colours; the four skies and the
+// four trails are the only things drawn by name.
+window.KosikaStyles=function(gl,locs){
+  if(!gl.getExtension('EXT_color_buffer_float')) throw new Error('this GPU cannot draw to float textures');
+  const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+  const SHADOW=2048;
+  function shader(src,type){const s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\nprecision highp float; precision highp int;\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+  function program(vs,fs,at){const p=gl.createProgram();gl.attachShader(p,shader(vs,gl.VERTEX_SHADER));gl.attachShader(p,shader(fs,gl.FRAGMENT_SHADER));
+    for(const [n,l] of Object.entries(at||{})) if(l>=0) gl.bindAttribLocation(p,l,n);
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+    const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i),k=a.name.replace(/\[0\]$/,'');u[k]=gl.getUniformLocation(p,a.name)}
+    return {p,u}}
+  const NOISE=`
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.7;a*=.5;}return s/.9375;}
+`;
+  // kinds: 0 a figure, 1 its skin, 2 the floor, 3 a far building, 5 flat colour, 8 leaves, 9 a mountain, 10 wood, 11 a set piece
+  const G_FS=`in vec3 vN; in vec3 vC; in vec3 vW; in float vK; uniform vec3 eye; uniform float id; uniform float boil;
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oP;${NOISE}
+void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
+  if(vK>7.5&&vK<8.5){ // leaves: clumps turn the light, and the edge of the crown breaks up into them
+    vec3 q=vW*5.; float a=vn3(q),b=vn3(q+19.),c=vn3(q+41.);
+    if(dot(n,E)<.62*vn3(vW*7.+3.)) discard;
+    n=normalize(n+1.5*(vec3(a,b,c)-.5));}
+  if(dot(n,E)<0.&&vK<1.5) n=-n;
+  oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
+  const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`;
+  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[48]; uniform vec3 matC[11]; uniform mat4 vp;
+out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
+void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vW=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
+  vN=normalize(mix(xf(c,vec4(nrm,0.)),xf(a,vec4(nrm,0.)),wgt));int m=int(mat+.5);vC=matC[m];vK=m==1?1.:m==5?.25:0.; // skin is marked, so a face is never lost in ink; hair, for its shine
+  gl_Position=vp*vec4(vW,1.);}`;
+  const gSolid=program(SOLID_VS,G_FS,locs.solid), gSkin=program(SKIN_VS,G_FS,locs.skinned);
+  const DEPTH_FS='void main(){}';
+  const dSolid=program(SOLID_VS,DEPTH_FS,locs.solid), dSkin=program(SKIN_VS,DEPTH_FS,locs.skinned);
+  // the drawn features of a face, as ink ribbons laid into the flat colour
+  const gLine=program(`in vec2 corner; in vec3 a; in vec3 b; in float w; uniform mat4 vp; uniform vec2 res; uniform vec3 eye; out float vPx; out float vHalf;
+void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(eye-b)*.012,1.);
+  if(pa.w<.05||pb.w<.05){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec2 sa=pa.xy/pa.w*res,sb=pb.xy/pb.w*res,d=sb-sa;float l=length(d);vec2 dir=l>1e-4?d/l:vec2(1.,0.);
+  vec4 p=mix(pa,pb,corner.x);float wd=w*clamp(1.9/pa.w,.22,1.5);vec2 off=vec2(-dir.y,dir.x)*corner.y*wd*.5+dir*(corner.x*2.-1.)*wd*.35;p.xy+=off/res*p.w;gl_Position=p;}`,
+  `uniform vec3 ink; layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oP; void main(){oA=vec4(ink,5./32.);oN=vec4(0);oP=vec4(0);}`,{corner:0,a:1,b:2,w:3});
+  const FULL='in vec2 corner; out vec2 uv; void main(){uv=corner;gl_Position=vec4(corner*2.-1.,0.,1.);}';
+  const paint=program(FULL,`in vec2 uv; out vec4 o; ${NOISE}
+uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
+uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform vec4 sun; // direction, size
+uniform vec3 sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
+uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; // hit: an impact frame's centre on screen, and whether there is one
+float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
+float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
+// thrown paint: blots of every size, each with its small satellites
+float blots(vec2 q,float n,float seed){float m=0.;for(int i=0;i<3;i++){float z=n*pow(2.1,float(i));vec2 g=q*z,id=floor(g);float r=h1(id+seed+float(i)*31.);if(r<.72)continue;vec2 c=.5+.28*(vec2(h1(id+3.+seed),h1(id+8.+seed))-.5);vec2 v=fract(g)-c;float rad=(.10+.20*h1(id+5.))*(.8+.45*vn(vec2(atan(v.y,v.x)*2.2+r*9.,r*50.)));m=max(m,1.-smoothstep(rad-.012*z/n,rad,length(v)));}return m;}
+vec3 skyAt(vec3 d,vec2 p){
+  float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,d.z); vec2 s=vec2(az,el);
+  vec3 c=mix(mix(sky2,sky1,smoothstep(0.,.3,el)),sky0,smoothstep(.2,.95,el));
+  float sd=sun.w>0.?acos(clamp(dot(d,sun.xyz),-1.,1.)):9.; vec2 q=p/px;
+  if(kindOf==0){ // Agni: long swirls of cloud in flat bands, each with its brushed edge
+    vec2 w=s*vec2(3.2,10.); float a=fbm(w*.8+vec2(time*.03,0.)); w+=2.2*vec2(a,fbm(w*.7+5.)); float f=fbm(w*.75);
+    float k=smoothstep(.02,.16,el)*(1.-smoothstep(.75,1.2,el));
+    c=mix(c,sunC*.72+sky2*.28,exp(-sd*sd*7.)*.75);
+    vec3 lo=mix(c,sky0,.42),hi=mix(c,paper,.36);
+    c=mix(c,lo,smoothstep(.52,.535,f)*k*.85); c=mix(c,hi,smoothstep(.62,.63,f)*k*.8);
+    float e=fwidth(f)*1.4; c=mix(c,ink,(1.-smoothstep(e*.5,e*1.4,abs(f-.62)))*.5*k*vn(w*2.));
+    c=mix(c,sunC,1.-smoothstep(sun.w-.003,sun.w,sd)); c=mix(c,sunC,(1.-smoothstep(.002,.004,abs(sd-sun.w*1.35)))*.55);
+  } else if(kindOf==1){ // Chhaya: a cold moon behind torn cloud
+    float f=fbm(s*vec2(2.4,6.)+vec2(time*.02,3.)); c=mix(c,sky0,smoothstep(.42,.6,f)*.75*smoothstep(-.02,.2,el));
+    c+=sunC*.42*exp(-sd*4.5); float m=1.-smoothstep(sun.w*2.6-.003,sun.w*2.6,sd); c=mix(c,sunC*(.9+.1*vn(s*40.)),m*(1.-.75*smoothstep(.5,.56,f)));
+  } else if(kindOf==2){ // Vira: a sunburst, and heaped white cloud on the horizon
+    vec3 sx=normalize(cross(vec3(0,1,0),sun.w>0.?sun.xyz:cf)); vec3 sc=sun.w>0.?sun.xyz:normalize(cf+vec3(0,.2,0)); vec3 sy=cross(sc,sx);
+    float an=atan(dot(d,sy),dot(d,sx)); float ray=smoothstep(-.06,.06,sin(an*13.+time*.25)); c=mix(c,mix(c,sunC,.34),ray*(1.-smoothstep(.2,1.5,acos(clamp(dot(d,sc),-1.,1.)))));
+    c=mix(c,sunC,1.-smoothstep(sun.w*1.3-.004,sun.w*1.3,sd)); c+=sunC*.35*exp(-sd*6.);
+    float top=.10+.20*pow(vn(vec2(az*2.3,1.)),1.5),b=el-top-.07*fbm(s*vec2(9.,11.))+.05; float cl=1.-smoothstep(0.,.006,b);
+    float li=fbm(s*vec2(9.,11.)+vec2(.5,-.45)); c=mix(c,mix(mix(sky1,paper,.72),paper,smoothstep(.45,.47,li+el*.6)),cl*smoothstep(-.01,.0,el));
+  } else if(kindOf==4){ // Sandhya: heaped cloud lit from the low sun, soft inside, gold on the edge, and shafts of light
+    vec2 w=s*vec2(2.2,4.2)+vec2(time*.012,0.); float f=fbm(w+.7*fbm(w*1.7+3.)),g=fbm(w+vec2(-.10,.13)+.7*fbm((w+vec2(-.10,.13))*1.7+3.)); float k=smoothstep(.0,.12,el);
+    c=mix(c,sunC,exp(-sd*sd*3.2)*.65); float cl=smoothstep(.46,.60,f)*k; vec3 body=mix(shade*.75+sky1*.28,sky1*.75+sunC*.25,clamp((f-g)*4.+.45,0.,1.)); c=mix(c,body,cl*.92); c=mix(c,sunC,smoothstep(.44,.49,f)*(1.-smoothstep(.49,.55,f))*k*.8*exp(-sd*.9));
+    c=mix(c,sunC,1.-smoothstep(sun.w-.004,sun.w+.006,sd)); if(sun.w>0.){vec3 sx=normalize(cross(vec3(0,1,0),sun.xyz)),sy=cross(sun.xyz,sx);float an=atan(dot(d,sy),dot(d,sx));c+=sunC*.20*smoothstep(.45,.75,vn(vec2(an*7.+time*.05,2.)))*exp(-sd*1.3);}
+  } else { // Rangoli: slabs of colour at an angle, dots swelling toward the horizon
+    float b=s.x*1.3+s.y*1.5,i=floor(b*2.2),r=h1(vec2(i,3.)); float lift=(r-.5)*.34; c=mix(mix(sky2,sky1,smoothstep(.0,.26,el+lift*.6)),sky0,smoothstep(.22,.8,el+lift));
+    c=mix(c,sky2,dotsAt(q,clamp(.75-el*1.7-lift,0.,1.),9.,.4)*.9*step(0.,el)); c=mix(c,sky0*.8,dotsAt(q+3.,smoothstep(.35,1.,el)*.6,7.,1.1));
+    float m=1.-smoothstep(sun.w*1.6-.003,sun.w*1.6,sd); c=mix(c,mix(sunC,sky1,dotsAt(q,smoothstep(.1,-.12,dot(d-sun.xyz,cu))*.55,7.,.2)),m);
+    c=mix(c,hill1,blots(s*1.1,1.9,1.)*smoothstep(.45,.55,fbm(s*2.))*step(0.,el)); c=mix(c,sky0,blots(s*1.1+4.,2.3,7.)*smoothstep(.45,.55,fbm(s*2.+5.))*step(0.,el)); c=mix(c,paper,blots(s*1.1+9.,3.6,3.)*smoothstep(.5,.55,fbm(s*2.+8.))*step(0.,el));
+    vec2 w=mat2(.94,.34,-.34,.94)*q; c=mix(c,paper,step(.93,vn(vec2(w.x*.006,floor(w.y/3.))))*step(0.,el)*.8);
+  }
+  // ranges on the skyline, the far one paler, so the set stands in a wide country
+  for(int i=0;i<2;i++){float fi=float(i),z=5.5+fi*5.,r=0.;{float a=.5;vec2 v=vec2(az*z+fi*9.,fi*3.);for(int k=0;k<3;k++){r+=a*(1.-abs(2.*vn(v)-1.));v=v*2.07+3.;a*=.5;}}
+    float t=(i==0?.30:.15)*pow(r,1.35); if(d.y>-.002&&el<t){vec3 m=mix(i==0?hill2:hill1,sky2,haze*(.62-.25*fi)); float g=vn(vec2(az*z*9.+el*60.,el*26.)); m=mix(m,mix(m,ink,.4),smoothstep(.55,.6,g)*brush*.45*smoothstep(0.,.05,el)); m=mix(m,sky2,.8*haze*exp(-el*22.)); if(dots>0.) m=mix(m,sky1,dotsAt(q,.5*exp(-el*14.),6.,.3));
+      c=mix(m,mix(ink,m,.35),(1.-smoothstep(.0010,.0028,t-el))*.7);}}
+  if(kindOf==1){ // ink on the wind: long black ribbons that stream across the sky and tear at their ends
+    vec2 w=q/720.*vec2(1.,-1.); w+=.16*vec2(fbm(w*2.2+time*.10),fbm(w*2.2+9.-time*.08)); float v=w.y*5.+w.x*1.6+1.1*fbm(w*vec2(1.6,2.6)+vec2(-time*.35,0.)); float rb=abs(fract(v)-.5)*2.,th=.80+.16*vn(vec2(w.x*6.-time*1.4,floor(v)*7.)),tear=vn(vec2(w.x*34.-time*5.,v*16.));
+    float on=smoothstep(.45,.62,fbm(w*1.5+vec2(-time*.2,4.))),m=smoothstep(th,th+.02,rb-.10*tear)*on; float ed=smoothstep(th-.05,th,rb-.10*tear)*on; c=mix(c,accent*.25+edgeC*.45,ed*.5*step(0.,d.y)); c=mix(c,ink,m*step(0.,d.y));}
+  if(d.y<0.){c=mix(ground,sky2,.30+.65*exp(d.y*16.)*(.4+.6*haze));} // past the floor the ground runs on
+  return c;}
+float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5+.5;if(any(lessThan(c,vec3(0)))||any(greaterThan(c,vec3(1))))return 1.;
+  float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sm,vec3(c.xy+vec2(i,j)*1.2/${SHADOW}.,c.z-.0008));return s/9.;}
+float dist(vec4 p){return p.w>0.?p.w:500.;}
+// the contour at a point: how strongly a line belongs there. It is found where depth, figure or colour changes
+float contour(vec2 p){ivec2 m=ivec2(res)-1,q=clamp(ivec2(p),ivec2(0),m);vec4 P0=texelFetch(gP,q,0),N0=texelFetch(gN,q,0),A0=texelFetch(gA,q,0);float k0=P0.w>0.?floor(A0.a*32.+.5):A0.a>0.?5.:31.;
+  if(k0>4.5&&k0<5.5) return 0.;
+  float d0=dist(P0),near=clamp(5.5/d0,.3,1.25),swell=1.-taper*.8*smoothstep(.3,.75,vn(p/px/38.+boil*.13));
+  float r=max(line*px*near*swell*.5,.5),e=0.;
+  for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 dv=vec2(cos(a),sin(a));ivec2 s=clamp(ivec2(p+dv*r),ivec2(0),m);
+    vec4 P1=texelFetch(gP,s,0),N1=texelFetch(gN,s,0),A1=texelFetch(gA,s,0);float k1=P1.w>0.?floor(A1.a*32.+.5):A1.a>0.?5.:31.;if(k1>4.5&&k1<5.5)continue;
+    if((k0>1.5&&k0<2.5&&k1>30.)||(k1>1.5&&k1<2.5&&k0>30.))continue; // the ground runs on, so its edge is not drawn
+    float d1=dist(P1),dn=min(d0,d1); bool fig=k0<1.5||k1<1.5;
+    if(abs(d1-d0)>(fig?.10+.02*dn:.35+.07*dn)) e=max(e,fig?1.:(dn>60.?0.:.8));
+    else if(k0<1.5&&k1<1.5&&abs(N0.w-N1.w)>.5) e=1.;
+    ivec2 h=clamp(ivec2(p+dv*r*.45),ivec2(0),m);vec4 N2=texelFetch(gN,h,0),A2=texelFetch(gA,h,0);float k2=A2.a>0.||k0>1.5?floor(A2.a*32.+.5):texelFetch(gP,h,0).w>0.?0.:31.;
+    if(k0<1.5&&k2<1.5&&length(A2.rgb-A0.rgb)>.09) e=max(e,.9);
+    if((k0>9.5||k0<1.5)&&(k2==k0||max(k0,k2)<1.5)&&dot(N0.xyz,N2.xyz)<(k0<1.5?.1:.5)) e=max(e,k0<1.5?.8:.6);}
+  return e;}
+void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),N=texelFetch(gN,q,0),P=texelFetch(gP,q,0); float k=floor(A.a*32.+.5);
+  vec2 nd=uv*2.-1.; vec3 d=normalize(cf+cr*nd.x*tanf.x+cu*nd.y*tanf.y); vec2 f=p/px; float glow=0.; vec3 c; bool flatC=k>4.5&&k<5.5,bg=P.w<=0.&&!flatC;
+  if(hit.z>.5){ // an impact frame: two colours and a burst
+    vec2 v=nd-hit.xy;v.x*=res.x/res.y;float r=length(v),a=atan(v.y,v.x);float n=vn(vec2(a*26.,boil*3.))*.7+.3*vn(vec2(a*90.,boil));
+    float ray=step(.62-.30*smoothstep(.15,1.6,r),n)*smoothstep(.10,.34,r+.2*n); c=mix(paper,ink,ray);
+    if(!bg&&k<1.5){float t=step(cut+.06,dot(N.xyz,L)*.5+.5);c=mix(ink,accent,t);} else if(!bg&&k>7.5&&k<12.) c=mix(c,ink,.85);
+    if(flatC) c=lum(A.rgb)>.5?paper:ink;
+    o=vec4(c,0.);return;}
+  if(bg){c=skyAt(d,p);}
+  else if(flatC){c=A.rgb; glow=max(0.,lum(A.rgb)-.6)*.5;}
+  else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush,l=dot(n,L)*.5+.5;
+    if(k<1.5||(k>9.5&&k<12.)){ // figures, wood and set pieces
+      float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,lit=smoothstep(cut-.012,cut+.012,cl)*smoothstep(.35,.6,sh+wob*.15);
+      vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
+      float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
+      if(hatch>0.){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
+      sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.)sd=mix(sd,base*mix(shade,vec3(1.),.55),.75);
+      vec3 hi=mix(base,min(base*1.18+.03,vec3(1.)),smoothstep(.86,.88,cl));
+      c=mix(sd,hi,lit); if(dots>0.&&lit>.5) c=mix(c,sd,dotsAt(f,(cut+.20-l)/.20*dots,6.,.52));
+      if(A.a*32.>.12&&A.a*32.<.45){float v=dot(n,normalize(cu*.80+E*.62)),z=.03*sin(atan(n.x,n.z)*22.)+.02*sin(atan(n.x,n.z)*9.);c=mix(c,mix(base,edgeC,.42),smoothstep(.885,.895,v+z)*(1.-smoothstep(.955,.965,v-z))*lit);} // the ring of light on hair
+      if(gloss>0.&&k<1.5&&!(A.a*32.>.12&&A.a*32.<.45)){vec3 R=reflect(-E,n);float s=smoothstep(.965,.975,dot(R,L)),b=smoothstep(.80,.83,dot(R,normalize(L*vec3(-.6,1.,-.6)+cr*.3)));c=mix(c,vec3(1.),s*gloss*sh);c=mix(c,mix(c,sky1,.5),b*gloss*.3);glow+=s*gloss*.7;}
+      if(k<1.5&&rim>0.){vec2 lv=vec2(dot(L,cr),dot(L,cu));lv/=max(length(lv),.2);float w=rim*px*clamp(5./P.w,.35,1.4)*(.75+.5*vn(f/26.)); // the lit edge, the same width all along
+        ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
+      if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
+    } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
+      float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
+      float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
+      if(kindOf==3){float dk2=dk*.8;c=mix(c,hill2,blots(P.xz*.32,1.3,2.)*(1.-dk2));c=mix(c,hill1,blots(P.xz*.32+7.,1.7,5.)*(1.-dk2));c=mix(c,sky0,blots(P.xz*.32+3.,2.6,11.)*.0);c=mix(c,hill2,dotsAt(f,smoothstep(3.,16.,P.w)*.55,6.,.5));}
+      vec3 fd=normalize(P.xyz-eye);c=mix(c,mix(ground,sky2,.30+.65*exp(fd.y*16.)*(.4+.6*haze)),smoothstep(4.,15.,P.w));
+    } else if(k<3.5){c=mix(base,sky2,.25*haze); vec2 g=vec2(abs(n.x)>.5?P.z:P.x,P.y)*vec2(1.3,1.6),i=floor(g),r=fract(g);float w=step(.25,r.x)*step(r.x,.75)*step(.3,r.y)*step(r.y,.8)*step(.7,h1(i));c=mix(c,accent*.5+sunC*.5,w);glow+=w*.5;}
+    else if(k<8.5){float cl=l+wob*.2,lit=smoothstep(cut-.02,cut+.02,cl);vec3 b=leafC;c=mix(b*shade*1.2,b,lit);c=mix(c,mix(b,sunC,.4),smoothstep(.80,.82,cl));c=mix(c,ink,deep*.8*(1.-smoothstep(cut-.3,cut-.05,cl)));
+      if(dots>0.)c=mix(c,b*shade,dotsAt(f,(cut+.2-l)/.3*dots,6.,.5)*lit); c=mix(c,sky2,haze*.35*smoothstep(6.,24.,P.w));}
+    else { // mountains: nearer ones darker, brushed down the slope, mist at the foot
+      float dd=smoothstep(7.,30.,P.w)*2.; vec3 b=dd<1.?mix(hill0,hill1,dd):mix(hill1,hill2,dd-1.); float al=abs(n.x)>abs(n.z)?P.z:P.x;
+      float st=fbm(vec2(al*2.1+P.y*.35,P.y*.6+al*.2)),lit=smoothstep(cut-.03,cut+.03,l+(st-.5)*.5*(.4+brush)); vec3 sd=mix(b*shade*1.15,ink,deep*.55); c=mix(sd,mix(b,sunC,.16),lit);
+      c=mix(c,mix(c,ink,.5),smoothstep(.66,.69,st)*.55*brush); if(dots>0.)c=mix(c,sd,dotsAt(f,(1.-lit)*.3+.25*(1.-smoothstep(0.,5.,P.y)),7.,.3)*dots);
+      c=mix(c,sky2,haze*(.75*exp(-max(P.y,0.)*.75)+.25*smoothstep(10.,40.,P.w)));}
+    c*=1.+(fbm(f/3.)-.5)*brush*.16; }
+  if(off>0.){float o2=off*px;c=mix(c,vec3(1.,.12,.48),contour(p+vec2(o2,-o2*.6))*.85);c=mix(c,vec3(.1,.86,1.),contour(p-vec2(o2,-o2*.6))*.85);}
+  float e=contour(p); float dn=dist(P); c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
+  o=vec4(c,glow);}`,{corner:0});
+  // the trail: u runs from the blade (0) back along its arc (1); v from the hand (0) past the tip (1.3)
+  const trail=program(`in vec3 pos; in vec3 uvs; uniform mat4 vp; out vec3 vU; out float vD; uniform vec3 eye; void main(){vU=uvs;vD=length(eye-pos);gl_Position=vp*vec4(pos,1.);}`,
+  `in vec3 vU; in float vD; uniform sampler2D gP; uniform vec3 core,body_,outer,ink; uniform int how; uniform float time,boil,px; layout(location=0) out vec4 o; ${NOISE}
+void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.xy),0); if(P.w>0.&&P.w<vD-.12) discard;
+  float a=0.; vec3 c=body_; float glow=0.;
+  float wide=pow(1.-u,.8)*s; // the crescent: widest at the blade, a point at its tail
+  if(how==0){ // flame: tongues that lick outward and back along the arc, in flat tones with an ink edge
+    float n=fbm(vec2(u*5.+boil*.35,v*3.2)),n2=vn(vec2(u*15.+boil*.7,v*2.)); float top=1.+.26*wide*(n*1.5-.35)+.12*wide*n2,low=1.-.62*wide*(1.-.35*n);
+    float m=min(top-v,v-low); if(m<0.) discard; float h=m/max(top-low,.01)*2.; float fl=fbm(vec2(v*13.+n*2.,u*2.5+boil*.2));
+    float heat=h*1.15+(1.-u)*.35+(fl-.5)*.9; c=heat>.98?core:heat>.52?body_:outer; a=1.; if(m<.022) c=ink; glow=heat>.98?.8:heat>.52?.5:.25;
+    if(abs(fl-.5)<.025&&heat<.98) c=mix(c,ink,.55);
+  } else if(how==1){ // cut: a white crescent as thin as the edge, a red one under it, black round both
+    float low=1.-.30*wide,m=min(1.03-v,v-low); if(m<0.) discard; float t=(v-low)/max(1.03-low,.01); c=t>.55?core:body_; a=1.; if(m<.016||abs(t-.55)<.05) c=ink; float br=vn(vec2(v*60.,u*3.+boil)); if(u>.35&&br<(u-.35)*1.3) discard; glow=t>.55?.35:.1;
+  } else if(how==2){ // beam: a white line of light and a soft fan behind it
+    float e=exp(-pow((v-.97)/(.05+.05*wide),2.)),fan=smoothstep(1.02,.9,v)*smoothstep(1.-.85*wide,1.,v); c=mix(mix(outer,body_,fan),core,e); a=clamp(e+fan*.62,0.,1.)*smoothstep(0.,.2,wide); glow=a*.9;
+  } else { // print: solid slabs, then dots, each a step apart
+    float low=1.-.6*wide; if(v<low||v>1.12) discard; float st=floor(u*7.)/7.,t=(v-low)/(1.12-low); vec2 g=gl_FragCoord.xy/px/8.;g=mat2(.88,.47,-.47,.88)*g;float d=length(fract(g)-.5);
+    c=t>.72?core:t>.36?body_:outer; a=step(d,.72*sqrt(clamp(1.25-st*1.1,0.,1.))); if(st<.3) a=1.; glow=.2*a; if(abs(t-.72)<.03||abs(t-.36)<.025||t<.03||t>.97) c=ink; }
+  if(a<=.003) discard; o=vec4(c*a,how==2?a*.75:a); o.a=clamp(o.a,0.,1.); if(how==2) o.rgb*=1.1; gl_FragDepth=0.; }`,{pos:0,uvs:1});
+  const blur=program(FULL,`in vec2 uv; out vec4 o; uniform sampler2D src; uniform vec2 step_; uniform float first; void main(){vec4 s=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 c=texture(src,uv+step_*float(i));if(first>.5){float l=max(c.r,max(c.g,c.b));c.rgb*=c.a+smoothstep(.95,1.,l)*.06;}s+=c*w;t+=w;}o=s/t;}`,{corner:0});
+  const lens=program(FULL,`in vec2 uv; out vec4 o; uniform sampler2D src,glowT,gP; uniform vec2 res; uniform float bloom,grain,edge,off,focus,time,boil,px; uniform int kindOf; uniform vec3 accent,edgeC,paper; ${NOISE}
+vec3 at(vec2 u){return texture(src,u).rgb;}
+void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothstep(1.5,14.,abs(d-focus)); vec3 c=at(u);
+  if(off>0.){vec2 s=vec2(off*1.1*far*px,0.)/res;c=vec3(at(u+s).r,c.g,at(u-s).b);}
+  // drifting specks: embers, rain, bright paper, sparks
+  vec2 f=uv*vec2(res.x/res.y,1.); 
+  if(kindOf==0||kindOf==2||kindOf==4){for(int i=0;i<2;i++){float z=9.+float(i)*6.;vec2 g=f*z+vec2(-time*(.5+.3*float(i)),-time*(1.+.4*float(i)));vec2 id=floor(g);float r=h1(id+float(i)*17.);if(r>(kindOf==0?.86:.94)){vec2 q=fract(g)-.5-.3*vec2(sin(time*2.+r*90.),cos(time*1.7+r*50.));float s=.035+.05*h1(id+4.);float m=1.-smoothstep(s*.7,s,length(q*vec2(1.,.7)));c=mix(c,kindOf!=2?mix(kindOf==4?paper:accent,vec3(1.,.85,.5),h1(id+9.)):edgeC,m*.9);}}}
+  if(kindOf==1){vec2 g=vec2(f.x*46.+f.y*9.,f.y*2.6+time*7.);vec2 id=floor(g);g.y+=h1(vec2(id.x,1.))*7.;id=floor(g);float r=h1(id);float m=step(.93,r)*smoothstep(.12,.03,abs(fract(g.x)-.5))*smoothstep(0.,.3,fract(g.y))*smoothstep(1.,.6,fract(g.y));c=mix(c,paper,m*.28);}
+  c+=texture(glowT,uv).rgb*bloom*1.5; vec2 v=uv-.5; c*=1.-edge*smoothstep(.25,.85,length(v*vec2(1.1,1.)))*.9;
+  c+=(h1(gl_FragCoord.xy+mod(boil,50.)*7.)-.5)*grain*.16; o=vec4(c,1.);}`,{corner:0});
+  const quadVAO=gl.createVertexArray();gl.bindVertexArray(quadVAO);const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const lineVAO=gl.createVertexArray();gl.bindVertexArray(lineVAO);const lc=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,lc);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,-1,1,-1,1,1,0,-1,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const lb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,lb);[[1,3,0],[2,3,12],[3,1,24]].forEach(([l,s,o])=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,36,o);gl.vertexAttribDivisor(l,1)});
+  const trVAO=gl.createVertexArray();gl.bindVertexArray(trVAO);const tb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,tb);[[0,3,0],[1,3,12]].forEach(([l,s,o])=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,24,o)});gl.bindVertexArray(null);
+  function tex(w,h,inf,fmt,type,filter){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,inf,w,h,0,fmt,type,null);for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,filter);for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);return t}
+  function target(ts,depth,w,h){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);ts.forEach((t,i)=>gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0));gl.drawBuffers(ts.length?ts.map((_,i)=>gl.COLOR_ATTACHMENT0+i):[gl.NONE]);
+    let rb=null;if(depth){rb=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb)}
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('this GPU cannot hold the style layers');return {f,rb}}
+  const smT=tex(SHADOW,SHADOW,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+  const smF=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,smT,0);gl.drawBuffers([gl.NONE]);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  let B=null;
+  function buffers(w,h){if(B&&B.w===w&&B.h===h)return B;if(B){for(const t of B.tex)gl.deleteTexture(t);for(const f of B.fb){gl.deleteFramebuffer(f.f);if(f.rb)gl.deleteRenderbuffer(f.rb)}}
+    const A=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.NEAREST),N=tex(w,h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,gl.NEAREST),P=tex(w,h,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST),C=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),bw=Math.max(1,w>>2),bh=Math.max(1,h>>2),b0=tex(bw,bh,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),b1=tex(bw,bh,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR);
+    const g=target([A,N,P],true,w,h),c=target([C]),x=target([b0]),y=target([b1]);return B={w,h,bw,bh,A,N,P,C,b0,b1,g,c,x,y,tex:[A,N,P,C,b0,b1],fb:[g,c,x,y]}}
+  const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o};
+  const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  function lightView(L,at,r){const z=L,x=norm(cross([0,1,0],z)),y=cross(z,x),e=at.map((v,i)=>v+z[i]*30);
+    const v=[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,e),-dot(y,e),-dot(z,e),1];return mul([1/r,0,0,0,0,1/r,0,0,0,0,-2/60,0,0,0,-1,1],v)}
+  const SKY={agni:0,chhaya:1,vira:2,rangoli:3,sandhya:4},HOW={flame:0,cut:1,beam:2,print:3};
+  function draw(o){const S=o.style,D=S.dials,ss=o.ss||1,w=Math.round(o.W*ss),h=Math.round(o.H*ss),b=buffers(w,h),px=w/1280;
+    const lvp=lightView(o.light,o.focus,o.reach||9),set=(p,m)=>{for(const [k,v] of Object.entries(m)){const l=p.u[k];if(l===undefined)continue;if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else gl.uniformMatrix4fv(l,false,v)}},
+      bind=(p,m)=>{let i=0;for(const [k,t] of Object.entries(m)){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(p.u[k]!==undefined)gl.uniform1i(p.u[k],i);i++}gl.activeTexture(gl.TEXTURE0)};
+    gl.bindVertexArray(o.solidVAO);gl.bindBuffer(gl.ARRAY_BUFFER,o.solidBuf);gl.bufferData(gl.ARRAY_BUFFER,o.tris,gl.DYNAMIC_DRAW);const nT=o.tris.length/10;
+    const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
+    gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);
+    // 1. shadows. The floor casts none, so only what stands on it is drawn
+    gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.viewport(0,0,SHADOW,SHADOW);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);
+    gl.useProgram(dSolid.p);set(dSolid,{vp:lvp});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);gl.useProgram(dSkin.p);bodies(dSkin,lvp);gl.disable(gl.POLYGON_OFFSET_FILL);
+    // 2. flat colour, facing and depth
+    gl.bindFramebuffer(gl.FRAMEBUFFER,b.g.f);gl.viewport(0,0,w,h);for(let i=0;i<3;i++)gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]);gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(gSolid.p);set(gSolid,{vp:o.vp,eye:o.cam.eye,id:0,boil:o.boil});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);
+    gl.useProgram(gSkin.p);set(gSkin,{eye:o.cam.eye,boil:o.boil});bodies(gSkin,o.vp);
+    if(o.lines.length){gl.useProgram(gLine.p);set(gLine,{vp:o.vp,res:[w/2,h/2],eye:o.cam.eye,ink:hex(S.ink)});const L=o.lines.slice();for(let i=6;i<L.length;i+=9)L[i]*=px;gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,lb);gl.bufferData(gl.ARRAY_BUFFER,L,gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,L.length/9)}
+    // 3. the painting
+    const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
+    set(paint,{lvp,res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],
+      sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
+      cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
+    const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);
+    // 4. sword trails
+    if(o.trails.length&&!o.impact){gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:hex(S.trail[0]),body_:hex(S.trail[1]),outer:hex(S.trail[2]),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,HOW[S.trail_kind]||0);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);for(const q of o.trails){gl.bufferData(gl.ARRAY_BUFFER,q,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,q.length/6)}gl.disable(gl.BLEND)}
+    // 5. the lens
+    const pass=(to,src,step,first)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,b.bw,b.bh);gl.useProgram(blur.p);bind(blur,{src});set(blur,{step_:step,first});gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6)},k=px*2.2/ss/b.bw*ss/4;
+    pass(b.x.f,b.C,[k*4*.5,0],1);pass(b.y.f,b.b0,[0,k*4*.5*b.bw/b.bh],0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,o.W,o.H);gl.useProgram(lens.p);bind(lens,{src:b.C,glowT:b.b1,gP:b.P});
+    const fd=Math.hypot(...o.cam.eye.map((v,i)=>v-o.focus[i]));set(lens,{res:[o.W,o.H],bloom:o.impact?0:D.bloom,grain:D.grain,edge:o.impact?0:D.edge,off:o.impact?0:D.off,focus:fd,time:o.t,boil:o.boil,px:o.W/1280,accent:hex(S.accent),edgeC:hex(S.edge_light),paper:hex(S.paper)});gl.uniform1i(lens.u.kindOf,o.impact?9:sky);
+    gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(null)}
+  return {draw};
+};

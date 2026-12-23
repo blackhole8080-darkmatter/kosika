@@ -15,6 +15,39 @@ One entry per task: date, what changed, tests run with counts, what is untested.
 Checked: memory tests (two new), go vet for Windows. The uninstall itself is
 tried by the "Windows installer" check.
 
+
+## 2026-12-23 · Better bodies and faces in the film styles
+
+Changed: new `software/figure.js` (body, clothes, head, hair and drawn face for
+the five film styles). `sculpt.js` uses it when a kit says `film`, cuts clean
+borders between two materials, and binds the neck, ears and hair so they do not
+tear when the head turns. `styles.js` gives hair a ring of light and lifts
+shaded faces. The player and both exporters load the new file.
+
+Verified: software page 12, software moves 2, name clashes 2, hash stability 1.
+Comic, grey and chalkboard frames of "The clash" are pixel-identical to
+before. Close-ups and full frames drawn in all five styles; a new video.
+
+Not verified: the full suites (left to CI), and playback on a real GPU. A film
+hero takes about 13 s to sculpt here against 7 s for the older figure.
+
+## 2026-12-23 · Five film styles for Kosika Software
+
+Changed: new `std/anime_styles.kos` (agni, chhaya, vira, rangoli, sandhya as
+checked data), `software/styles.js` (the WebGL painter), `styles_data.js`
+(baked by `bake_styles.mjs` from `examples/software/film_styles.kos`). The
+player's Look menu, `sw_looks`, the exporters and Studio's inlined player know
+the five names. Figures get a tunic, sash, bracers and boots in these styles.
+The hash baseline moved because `std/software.kos` gained five look names.
+
+Verified: `anime_styles.kos` 6/6 on both engines; conformance 21, parity,
+paths, software page and moves 43, name clashes and hash stability passed.
+Comic, grey and chalkboard frames of "The clash" are pixel-identical to
+before. All five styles drawn on "The clash" and Chhaya, Sandhya on "The
+standoff"; a 192-frame video.
+
+Not verified: the full Python and Go suites (left to CI), live playback speed
+on a real GPU, and a Windows machine. Drawn here only with a software GPU.
 ## 2026-12-23 · Kosi says no instead of handing over the wrong program
 
 The Code helper knows five small programs. Any other ask ("adds up a list",

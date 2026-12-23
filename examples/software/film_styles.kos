@@ -1,0 +1,26 @@
+// Kosika Software: the five film styles as data, for the viewport to paint with.
+//
+//   kosika-native run examples/software/film_styles.kos --json > styles.json
+//   node software/bake_styles.mjs styles.json      writes software/styles_data.js
+//
+// Every style is checked first (flm_problems in std/anime_styles.kos); a style with a
+// problem is not baked.
+
+import "std/anime_styles.kos"
+
+record StyleSheet { styles: FlmStyle[] problems: Text[] }
+
+fn sheet_problems() -> Text[] {
+  var problems: Text[] = []
+  for s in flm_styles() {
+    for p in flm_problems(s) { problems = problems.append(f"{s.name}: {p}") }
+  }
+  return problems
+}
+
+workflow main() -> StyleSheet {
+  step make {
+    let out: StyleSheet = {styles: flm_styles(), problems: sheet_problems()}
+    return out
+  }
+}

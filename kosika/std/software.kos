@@ -58,7 +58,10 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // "clay" is the grey pass, like a 3D package's solid view: every body one
 // light grey under smooth studio light on a grid floor, no colour. Block out
 // and time a shot in clay, then switch the same shot to a styled look.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray"] }
+// "agni", "chhaya", "vira", "rangoli" and "sandhya" are the film styles of
+// std/anime_styles.kos: fire and ink, moonlight and ink, the bright hero, many
+// prints, golden dusk.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya"] }
 
 fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water"] }
 
