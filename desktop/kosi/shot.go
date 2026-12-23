@@ -58,6 +58,7 @@ func Shot(o Options, s ShotSpec) error {
 		if err := readJSON(s.PartFile, &p); err != nil {
 			return err
 		}
+		p.paintSVG()
 		w.panel, w.panelOpen = &p, 1
 	}
 	if w.panel != nil {

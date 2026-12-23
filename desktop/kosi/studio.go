@@ -167,6 +167,7 @@ type part struct {
 	Error      string       `json:"error"`
 	NexusRecap string       `json:"nexus_recap"`
 	Need       int          `json:"need"` // the briefing only: things that need you
+	SVG        string       `json:"svg"`  // a drawing Kosika made (the network map)
 
 	drawing *svgDrawing // a Designs answer's drawing, painted in the panel
 }
@@ -175,7 +176,8 @@ type part struct {
 var partNames = [...]struct{ View, Name string }{
 	{"home", "Home"}, {"coders", "Coders"}, {"agents", "Agents"}, {"runs", "Runs"},
 	{"brain", "Brain"}, {"models", "Models"}, {"services", "Services"}, {"software", "Software"},
-	{"study", "Study"}, {"ai", "Kosika AI"}, {"tools", "Tools"}, {"skills", "Skills"}, {"memory", "Memory"}, {"scores", "Scores"}, {"briefing", "Briefing"},
+	{"study", "Study"}, {"ai", "Kosika AI"}, {"tools", "Tools"}, {"skills", "Skills"},
+	{"proposals", "Proposals"}, {"network", "Network"}, {"memory", "Memory"}, {"scores", "Scores"}, {"briefing", "Briefing"},
 }
 
 func (st *studio) do(req *http.Request, wait time.Duration, into any) error {
@@ -393,6 +395,16 @@ func actTold(a partAction, got map[string]any) (string, error) {
 	if n, ok := got["started"].(float64); ok {
 		return fmt.Sprintf("Started %d coders on the open requests.", int(n)), nil
 	}
+	if started, ok := got["started"].(bool); ok { // every agent's tests
+		of, _ := got["of"].(float64)
+		if !started {
+			return "The tests are already running; the Proposals part shows how far.", nil
+		}
+		return fmt.Sprintf("Started the tests of %d agents in the background (about 5 minutes).", int(of)), nil
+	}
+	if said, _ := got["said"].(string); said != "" {
+		return a.Label + ": " + said, nil
+	}
 	return a.Label + ": done.", nil
 }
 
@@ -405,7 +417,22 @@ func (st *studio) part(view string) (*part, error) {
 	if err := st.do(req, time.Minute, &p); err != nil {
 		return nil, err
 	}
+	p.paintSVG()
 	return &p, nil
+}
+
+// paintSVG reads a part's own drawing (the network map) so the panel paints
+// it; a drawing that cannot be read is said, and the rows still show.
+func (p *part) paintSVG() {
+	if p.SVG == "" {
+		return
+	}
+	if d, err := parseSVG(p.SVG); err == nil {
+		p.drawing = d
+	} else {
+		p.Told += " (the drawing could not be read: " + err.Error() + ")"
+	}
+	p.SVG = ""
 }
 
 // capsPart turns a capabilities answer into a part, so it shows like one.
