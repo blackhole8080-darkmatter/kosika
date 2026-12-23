@@ -1,0 +1,37 @@
+// A look combines how to distribute light, what to do with edges and what kind
+// of mark to draw. Neither recipe encodes a camera, an object, or a palette.
+import "designs_surface.kos"
+import "designs_material_style.kos"
+export [DesignLook, design_look, design_look_rig, design_look_mark, design_look_edge]
+record DesignLook { key:Number fill:Number rim:Number bounce:Number wash:Bool feather:Bool edge:Number pigment:Number }
+fn design_look(name:Text) -> DesignLook {
+ return if name=="film" {{key:0.98,fill:1.42,rim:1.30,bounce:1.26,wash:true,feather:true,edge:0.10,pigment:0.32}} else {{key:1.20,fill:0.66,rim:0.93,bounce:0.60,wash:false,feather:false,edge:0.82,pigment:0.56}}
+}
+fn design_look_rig(sun:SurfaceRig,look:DesignLook) -> SurfaceRig {
+ return {azimuth:sun.azimuth,elevation:sun.elevation,key:sun.key*look.key,fill:sun.fill*look.fill,rim:sun.rim*look.rim,bounce:sun.bounce*look.bounce,warmth:sun.warmth}
+}
+fn design_look_edge(m:DesignFinish,paint:Text,look:DesignLook) -> Text {
+ return if look.wash {paint} else {design_rgb(m.ink)}
+}
+// The caller supplies the surface's brush direction (dx,dy). A wash tapers and
+// layers loose pigment; a relief mark is a straight scored line with no fill.
+fn design_look_mark(x:Number,y:Number,dx:Number,dy:Number,w:Number,v:Number,color:Text,look:DesignLook) -> Text {
+ let a=x.to_fixed(2)+" "+y.to_fixed(2)
+ let b=(x+dx*0.58).to_fixed(2)+" "+(y+dy*0.40-w*0.73).to_fixed(2)
+ let c=(x+dx).to_fixed(2)+" "+(y+dy).to_fixed(2)
+ let d=(x+dx*0.56).to_fixed(2)+" "+(y+dy*0.66+w*0.46).to_fixed(2)
+ let alpha=(v.clamp(0,1)*look.pigment).to_fixed(3)
+ let width=(w*0.26+0.36).to_fixed(3)
+ return if look.wash {f"<path d='M{a}Q{b} {c}Q{d} {a}Z' fill='{color}' opacity='{alpha}'/>"} else {f"<path d='M{a}L{c}' fill='none' stroke='{color}' stroke-width='{width}' opacity='{alpha}' stroke-linecap='square'/>"}
+}
+test "a look can redistribute light without moving it or replacing the material" {
+ s=design_sun(0.79)
+ f=design_look_rig(s,design_look("film"))
+ p=design_look_rig(s,design_look("relief"))
+ expect f.azimuth==p.azimuth and f.elevation==p.elevation and f.fill>p.fill and f.key<p.key and f.bounce>p.bounce
+}
+test "the same mark axes give filled wash or an engraved line" {
+ a=design_look_mark(10,50,17,-5,4,0.7,"#d4bb9c",design_look("film"))
+ b=design_look_mark(10,50,17,-5,4,0.7,"#d4bb9c",design_look("relief"))
+ expect a.contains("Q") and a.contains("50.00Z") and b.contains("L27.00 45.00") and b.contains("stroke-linecap='square'")
+}

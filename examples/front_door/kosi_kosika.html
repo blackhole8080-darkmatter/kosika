@@ -107,7 +107,7 @@ const ease = x => x * x * (3 - 2 * x);
 const lerp = (a, b, k) => a + (b - a) * k;
 const norm3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-function shapeIndex(n){ for (let i = 0; i < M.shapes.length; i++) if (M.shapes[i].name === n) return i; return -1; }
+function shapeIndex(n){ if (!M) return -1; for (let i = 0; i < M.shapes.length; i++) if (M.shapes[i].name === n) return i; return -1; }
 function setShapeName(n){ const i = shapeIndex(n); if (i < 0 || i === shapeB) return; shapeA = shapeB; shapeB = i; shapeK = 0; }
 
 function setState(s){
@@ -504,7 +504,7 @@ function show(d){
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
   const plan = d.plan && d.plan.steps && d.plan.steps.length ? d.plan : null;
   const planline = plan ? ('Plan first, then do it: ' + plan.steps.length + ' step(s) with ' + plan.tools.join(' and ') + ', all connected. Decided by: ' + plan.by + '.') : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.');
-  const lead = (d.caps && d.caps.caps_text) ? 'Here is what I can do, from the real list of what exists:' :
+  const lead = d.nexus ? d.nexus.summary : (d.caps && d.caps.caps_text) ? 'Here is what I can do, from the real list of what exists:' :
     ((d.research && !d.research.error && d.research.text) ? 'Here is what I found:' :
     ((d.code && d.code.code) ? 'Here is a program that does it. It compiles and passes its own test:' : null));
   const line = d.error ? ('Kosika could not route that: ' + d.error) : (lead || planline);
@@ -522,6 +522,7 @@ function show(d){
     }
     const s = document.createElement('small');
     s.textContent = d.error ? '' : ((lead ? planline + ' ' : '') + (
+      d.nexus ? 'Local Nexus relay. Fixed recipe, no model.' :
       d.dive ? (d.dive.error ? 'Kosika found no recorded run to dive into.' : 'Told by Kosika (kosi_studio.kos) from the run\'s own trace. No model.') :
       d.dance ? 'Choreographed by Kosika (front_dance.kos): shape order, sixteen beats, the golden-ratio fire wave and the spin are Kosika numbers; morph easing and glow are JavaScript on them. No model.' :
       d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' :
@@ -637,8 +638,12 @@ async function loadModel(){
     document.getElementById('made').textContent = "Kosi's body computed by Kosika in YOUR browser (wasm, " + ms + " ms)";
     return m;
   } catch (e) {
-    document.getElementById('made').textContent = "Kosi's body built by Kosika (server-side; wasm unavailable: " + e + ")";
-    return fetch('/kosi.json').then(r => r.json());
+    console.info('Kosi is using the local server for the orb.', String(e));
+    const body = await fetch('/kosi.json');
+    const model = await body.json();
+    if (!body.ok || !model.shapes) throw Error('Kosi could not build the orb');
+    document.getElementById('made').textContent = "Kosi's body computed by Kosika on this device (server mode)";
+    return model;
   }
 }
 loadModel().then(d => {

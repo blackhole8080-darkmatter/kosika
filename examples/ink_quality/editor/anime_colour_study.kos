@@ -1,0 +1,147 @@
+import "std/designs_anime_color.kos"
+import "std/designs_poster.kos"
+import "anime_courier_finish.kos"
+import "std/designs_anime_fx.kos"
+record ColourAsk { style:Text study:Text mode:Text skin:Text }
+record ColourStudy { style:Text study:Text mode:Text label:Text title:Text ramps:AnimeRamp[] svg:Text }
+fn cs(p:AnimePalette,role:Text,n:Number,mode:Text) -> Text {return anime_paint(p,{role:role,light:n},mode)}
+fn cs_path(d:Text,p:Text) -> Text {return f"<path d='{d}' fill='{p}'/>"}
+fn cs_n(x:Number) -> Text {return x.to_fixed(1)}
+fn cs_poster_full(p:AnimePalette,mode:Text,skin:Text,hair:Text,element:Text) -> Text {
+ let sky=cs(p,"sky",0.51,mode)
+ let hi=cs(p,"sky",0.91,mode)
+ let back=cs(p,"distance",0.26,mode)
+ let bank=cs(p,"distance",0.58,mode)
+ let lit=cs(p,"light",0.91,mode)
+ let warm=cs(p,"light",0.55,mode)
+ let coat=cs(p,"cloth",0.52,mode)
+ let ink=p.ink
+ let paper=p.paper
+ let b:PosterBust={id:"courier",hair:cs(p,"hair",0.54,mode),hairdark:cs(p,"hair",0.16,mode),skin:cs(p,skin,0.56,mode),skindark:cs(p,skin,0.19,mode),eye:lit,cloth:coat,clothdark:cs(p,"cloth",0.18,mode),trim:warm,rim:lit,ink:ink,spikes:16,spike:21,sweep:-5,seed:229,turn:-0.36,light:1,mood:"calm",mark:"band",body:240}
+ let actor=if hair=="classic" {poster_bust(b)} else {courier_finish(p,mode,skin,hair)}
+ let prop=courier_prop(p,mode,element)
+ let rail=cs_path("M0 335L52 315L145 319L188 303L365 291L380 299L426 295L960 356V540H0Z",back)
+ let cut=cs_path("M0 427L372 344L464 345L150 540H0Z M0 484L379 359L397 358L71 540H0Z",bank)
+ let train=cs_path("M0 274L262 246L329 252L340 289L48 344L0 320Z",ink)
+ let windows=for i in 0 until 8 {
+  let x=17+35*i
+  let y=287-4.8*i
+  f"<path d='M{cs_n(x)} {cs_n(y)}l23 -4v11l-23 4z' fill='{warm}' opacity='.85'/>"
+ }
+ let horizon=f"<path d='M0 257L76 248L110 220L152 244L215 225L261 254L385 232L446 253L560 268L640 246L758 261L960 249V369H0Z' fill='{bank}'/>"
+ let mast=f"<path d='M72 18V404M144 128V358M246 170V316M72 100L246 178L452 242M0 109L72 90L238 171L452 232' fill='none' stroke='{ink}' stroke-width='3' opacity='.75'/>"
+ let dust=for i in 0 until 31 {
+  let x=(i*173+129)%900
+  let y=28+(i*79)%312
+  let rr=if i%6==0 {1.8} else {0.85}
+  f"<circle cx='{cs_n(x)}' cy='{cs_n(y)}' r='{cs_n(rr)}' fill='{lit}' opacity='.55'/>"
+ }
+ let text=f"<path d='M0 416H395L460 540H0Z' fill='{ink}'/><g fill='{paper}' font-family='Georgia, serif'><text x='49' y='455' font-size='13' letter-spacing='5'>NIGHT LINE  /  01</text><text x='48' y='500' font-size='42'>Return Ticket</text></g>"
+ let parts=dust.join("")+windows.join("")
+ return f"<path fill='{sky}' d='M0 0H960V540H0Z'/><circle cx='640' cy='208' r='198' fill='{hi}'/><circle cx='640' cy='208' r='170' fill='{lit}' opacity='.76'/>{horizon}{rail}{cut}{train}{parts}{mast}{prop}<g transform='translate(672 203) scale(1.68)'>{actor}</g>{text}"
+}
+fn cs_poster(p:AnimePalette,mode:Text,skin:Text) -> Text {return cs_poster_full(p,mode,skin,"classic","none")}
+fn cs_harbour(p:AnimePalette,mode:Text) -> Text {
+ let sky=cs(p,"sky",0.49,mode)
+ let horizon=cs(p,"sky",0.90,mode)
+ let cloud=cs(p,"sky",0.20,mode)
+ let land_far=cs(p,"distance",0.53,mode)
+ let land_mid=cs(p,"distance",0.22,mode)
+ let land_near=cs(p,"cloth",0.22,mode)
+ let water=cs(p,"water",0.51,mode)
+ let foam=cs(p,"water",0.91,mode)
+ let core=cs(p,"light",0.92,mode)
+ let glow=cs(p,"light",0.55,mode)
+ let ink=p.ink
+ let paper=p.paper
+ let bands=f"<path d='M0 157Q230 169 461 149Q734 105 960 134V307H0Z' fill='{horizon}'/><path d='M0 97Q158 85 384 116Q490 137 634 102Q839 66 960 92V128Q823 105 640 125Q505 154 364 132L0 116Z' fill='{cloud}' opacity='.46'/>"
+ let hills=f"<path d='M0 222L81 196L139 207L219 174L282 201L361 170L481 213L582 198L718 220L832 197L960 221V315H0Z' fill='{land_far}'/><path d='M0 226L111 212L207 238L335 209L399 248L488 262L585 239L723 255L827 218L960 246V315H0Z' fill='{land_mid}'/>"
+ let waves=for i in 0 until 48 {
+  let x=(i*157+39)%950
+  let y=280+(i*71)%224
+  let width=5+(i*13)%62+(y-280)*0.11
+  let col=if i%5==0 {glow} else {foam}
+  f"<path d='M{cs_n(x)} {cs_n(y)}l{cs_n(width)} -1 17 2 -{cs_n(width*0.72)} 1z' fill='{col}' opacity='.40'/>"
+ }
+ let tide=waves.join("")
+ let bridge=f"<path d='M0 332L310 292L382 303L76 368L0 367Z M54 363L76 357L113 480L88 487Z M241 337L253 331L273 417L257 422Z' fill='{land_near}'/><path d='M0 327L309 283L381 294L382 300L311 289L0 338Z' fill='{ink}'/><path d='M49 325V296M103 317V288M158 309V281M217 301V271M278 294V269M0 305L308 263L381 282' fill='none' stroke='{ink}' stroke-width='3'/>"
+ let roof=f"<path d='M56 281L67 215L163 204L173 266Z' fill='{land_mid}'/><path d='M43 225L113 178L177 205L188 221L108 200Z' fill='{ink}'/><path d='M88 233h12v19H88zM130 231h14v16h-14z' fill='{core}'/><path d='M164 279v-40m0 10h15v11h-15' fill='none' stroke='{ink}' stroke-width='3'/><circle cx='174' cy='254' r='5' fill='{core}'/>"
+ let ferryman=f"<path d='M645 364Q691 370 791 350Q765 380 664 386Z' fill='{ink}'/><path d='M654 367Q709 366 784 354Q758 372 656 375Z' fill='{land_near}'/><path d='M707 360L700 316L703 306L717 305L726 319L726 356Z' fill='{ink}'/><circle cx='710' cy='299' r='7' fill='{ink}'/><path d='M698 300L721 298L718 294L700 295Z' fill='{land_near}'/><path d='M714 325L739 335L761 332M680 381L759 306' stroke='{ink}' stroke-width='3.2' fill='none' stroke-linecap='round'/><path d='M733 352q26 -12 53 -6' fill='none' stroke='{core}' stroke-width='2'/><path d='M691 392l67 -3 35 -9 -17 9 -52 6z' fill='{foam}' opacity='.66'/>"
+ let words=f"<path d='M0 438Q108 404 284 427L350 540H0Z' fill='{ink}'/><g fill='{paper}' font-family='Georgia, serif'><text x='49' y='456' font-size='13' letter-spacing='5'>MIZU HARBOUR  /  02</text><text x='48' y='503' font-size='43'>Last Ferry</text></g>"
+ return f"<path fill='{sky}' d='M0 0H960V540H0Z'/>{bands}<circle cx='672' cy='180' r='86' fill='{glow}' opacity='.32'/><circle cx='672' cy='180' r='71' fill='{core}'/>{hills}<path fill='{water}' d='M0 275H960V540H0Z'/>{tide}{bridge}{roof}{ferryman}{words}"
+}
+fn colour_study(a:ColourAsk) -> ColourStudy {
+ let p=anime_palette(a.style)
+ let legal=a.study=="harbour" or a.study=="courier"
+ let mode=a.mode=="flat" or a.mode=="cel" or a.mode=="blend"
+ let skin=a.skin=="skin" or a.skin=="skin-brown" or a.skin=="skin-deep"
+ if p.name=="" or not legal or not mode or not skin {return {style:"",study:"",mode:"",label:"",title:"",ramps:[],svg:""}}
+ let title=if a.study=="harbour" {"Last Ferry"} else {"Return Ticket"}
+ let art=if a.study=="harbour" {cs_harbour(p,a.mode)} else {cs_poster(p,a.mode,a.skin)}
+ let svg=f"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='540' viewBox='0 0 960 540' role='img' aria-label='{title}'><title>{title}: {p.label}</title>{art}</svg>"
+ return {style:p.name,study:a.study,mode:a.mode,label:p.label,title:title,ramps:p.ramps,svg:svg}
+}
+workflow anime_colour_study(a:ColourAsk) -> ColourStudy {output=colour_study(a)}
+test "one ramp catalogue serves portrait and scenery without changing their geometry" {
+ a=colour_study({style:"moon",study:"courier",mode:"cel",skin:"skin-brown"})
+ b=colour_study({style:"moon",study:"harbour",mode:"cel",skin:"skin-brown"})
+ c=colour_study({style:"lantern",study:"courier",mode:"cel",skin:"skin-brown"})
+ expect a.ramps==b.ramps and a.svg!=b.svg and a.svg.contains("courier-fc") and b.svg.contains("MIZU HARBOUR") and c.svg!=a.svg and a.title==c.title
+}
+test "lighting modes change colour without choosing another study" {
+ a=colour_study({style:"rose",study:"harbour",mode:"flat",skin:"skin"})
+ b=colour_study({style:"rose",study:"harbour",mode:"cel",skin:"skin"})
+ c=colour_study({style:"rose",study:"harbour",mode:"blend",skin:"skin"})
+ expect a.svg!=b.svg and b.svg!=c.svg and a.title==c.title and a.ramps==c.ramps
+}
+
+record FinishAsk { style:Text study:Text mode:Text skin:Text hair:Text element:Text effect:Text }
+record FinishStudy { style:Text study:Text mode:Text label:Text title:Text ramps:AnimeRamp[] svg:Text overlays:Text[] }
+fn cs_weather(p:AnimePalette,study:Text,effect:Text,t:Number) -> Text {
+ if effect=="off" {return ""}
+ let isharbour=study=="harbour"
+ let at=if isharbour {{x:174,y:254}} else {{x:270,y:260}}
+ let h={seed:18,phase:t,strength:1}
+ let lit=cs(p,"light",0.91,"cel")
+ let cold=cs(p,"water",0.92,"cel")
+ if effect=="rain" {
+  let a=anime_fx_rain({w:960,h:540},h,84,0.35)
+  let m=for r in a where (r.x>360 or r.y<413) and (isharbour or r.x<558 or r.x>780 or r.y<90 or r.y>331) {r}
+  return anime_fx_rain_svg(m,cold,1)
+ }
+ let halo=anime_fx_svg(anime_fx_halo(h,at,if isharbour {94} else {114}),lit,2)
+ if effect=="bloom" {return halo}
+ if effect=="embers" {
+  let m=anime_fx_motes(h,at,212,34)
+  return halo+anime_fx_svg(m,lit,3)
+ }
+ return ""
+}
+fn colour_finish(a:FinishAsk) -> FinishStudy {
+ let original=colour_study({style:a.style,study:a.study,mode:a.mode,skin:a.skin})
+ let hair=a.hair=="classic" or a.hair=="sweep" or a.hair=="bob"
+ let element=a.element=="none" or a.element=="sign" or a.element=="ticket"
+ let fx=a.effect=="off" or a.effect=="rain" or a.effect=="bloom" or a.effect=="embers"
+ if original.svg=="" or not hair or not element or not fx {return {style:"",study:"",mode:"",label:"",title:"",ramps:[],svg:"",overlays:[]}}
+ let p=anime_palette(a.style)
+ let art=if a.study=="courier" and (a.hair!="classic" or a.element!="none") {cs_poster_full(p,a.mode,a.skin,a.hair,a.element)} else {""}
+ let title=original.title
+ let svg=if art=="" {original.svg} else {f"<svg xmlns='http://www.w3.org/2000/svg' width='960' height='540' viewBox='0 0 960 540' role='img' aria-label='{title}'><title>{title}: {p.label}</title>{art}</svg>"}
+ let count=if a.effect=="off" {0} else {24}
+ let overlays=for i in 0 until count {cs_weather(p,a.study,a.effect,i/count)}
+ return {style:original.style,study:original.study,mode:original.mode,label:original.label,title:title,ramps:original.ramps,svg:svg,overlays:overlays}
+}
+workflow anime_colour_finish(a:FinishAsk) -> FinishStudy {output=colour_finish(a)}
+test "character finish opts in and hair and element switches change separate shapes" {
+ a={style:"verdigris",study:"courier",mode:"cel",skin:"skin-brown",hair:"sweep",element:"sign",effect:"off"}
+ b=colour_finish(a)
+ c=colour_finish({..a,hair:"bob",element:"ticket"})
+ d=colour_finish({..a,hair:"classic",element:"none"})
+ expect b.svg.contains("courier-finish") and b.svg.contains("station-sign") and c.svg.contains("return-stub") and b.svg!=c.svg and d.svg==colour_study({style:a.style,study:a.study,mode:a.mode,skin:a.skin}).svg and b.overlays.is_empty()
+}
+test "the same timed overlays work on both pieces and leave base art unchanged" {
+ a={style:"peach",study:"harbour",mode:"cel",skin:"skin",hair:"classic",element:"none",effect:"rain"}
+ b=colour_finish(a)
+ c=colour_finish({..a,effect:"off"})
+ expect b.svg==c.svg and b.overlays.length()==24 and b.overlays[0]!=b.overlays[8] and cs_weather(anime_palette("peach"),"harbour","rain",0)==cs_weather(anime_palette("peach"),"harbour","rain",1)
+}

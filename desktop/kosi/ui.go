@@ -152,7 +152,8 @@ type Window struct {
 	acting     bool
 	acted      string // what came of the last action, in words
 	list       widget.List
-	health     health      // what the status bar shows, as last checked
+	health     health // what the status bar shows, as last checked
+	nexusRecap string
 	need       int         // what Kosi's briefing says needs you, as last read
 	thinkArt   *svgDrawing // how Kosi is thinking, drawn by Kosika Designs, shown inside the orb
 	artSeq     int         // the newest drawing asked for; an older one never replaces it
@@ -264,6 +265,7 @@ func (w *Window) watchBriefing(st *studio) {
 		}
 		if err == nil && p.Error == "" {
 			w.need = p.Need
+			w.nexusRecap = p.NexusRecap
 		}
 		w.mu.Unlock()
 		w.invalidate()
@@ -499,7 +501,7 @@ func (w *Window) events(gtx layout.Context) {
 			}
 		}
 	}
-	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && len(w.ans.Plan.Tools) == 1 && w.studio != nil {
+	if w.teachBtn.Clicked(gtx) && w.ans != nil && w.ans.Plan != nil && len(w.ans.Plan.Tools) == 1 && w.ans.Nexus == nil && w.studio != nil {
 		st, asked, tool := w.studio, w.asked, w.ans.Plan.Tools[0]
 		w.taught = "Keeping it in the Brain…"
 		go func() {
@@ -1060,6 +1062,8 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 				line = "1 thing needs you"
 			}
 			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, line, "Briefing  \u2192", dp)
+		} else if w.nexusRecap != "" {
+			w.nudge(gtx, &w.briefBtn, boxX, gy+dp(44), boxW, w.nexusRecap, "Briefing  \u2192", dp)
 		} else {
 			w.label(gtx, "Ask me anything, or open a part below.  Ctrl+K", boxX, gy+dp(46), boxW, typeBody, muted, text.Middle, 1)
 		}
@@ -1177,7 +1181,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 		cx += cw + dp(8)
 	}
 	// teach the Brain: next time an ask like this goes straight to this tool
-	if len(p.Tools) == 1 && !strings.Contains(p.By, "Brain") {
+	if len(p.Tools) == 1 && a.Nexus == nil && !strings.Contains(p.By, "Brain") {
 		switch {
 		case w.taught != "":
 			w.label(gtx, w.taught, cx+dp(6), y+dp(5), width-(cx-x), 12, fade(white, 0.6), text.Start, 1)

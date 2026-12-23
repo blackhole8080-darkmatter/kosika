@@ -1,0 +1,78 @@
+// Scene code supplies points, normals and receivers. Style code supplies the
+// visual response. The projection is orthographic to a flat camera-space depth
+// plane, not a scene-wide shadow map. As in designs_surface, +y is down.
+import "designs_surface.kos"
+export [DesignFinish, DesignPoint, DesignCaster, design_sun, design_sandstone, design_bronze, design_shade, design_key, design_rgb, design_shadow_point, design_shadow_path, design_path, design_grain]
+record DesignFinish { surface:SurfaceMaterial ink:SurfaceRGB grain:Number edge:Number }
+record DesignPoint { x:Number y:Number }
+record DesignCaster { points:DesignPoint[] depth:Number }
+fn design_sun(t:Number) -> SurfaceRig {
+ return {azimuth:-143+106*t.clamp(0,1),elevation:27,key:0.90,fill:0.29,rim:0.19,bounce:0.11,warmth:0.21}
+}
+fn design_sandstone() -> DesignFinish {
+ return {surface:{base:{r:159,g:130,b:118},sheen:{r:52,g:44,b:40},gloss:4,shine:0.08,transmission:0},ink:{r:50,g:47,b:62},grain:0.52,edge:0.43}
+}
+fn design_bronze() -> DesignFinish {
+ return {surface:{base:{r:140,g:79,b:44},sheen:{r:255,g:184,b:99},gloss:33,shine:1.13,transmission:0},ink:{r:67,g:44,b:45},grain:0.19,edge:0.72}
+}
+fn design_key(n:SurfaceVector,light:SurfaceRig,m:DesignFinish) -> SurfaceLight {
+ return surface_light(n,light,m.surface)
+}
+fn design_rgb(c:SurfaceRGB) -> Text {
+ return f"rgb({c.r.clamp(0,255).round()},{c.g.clamp(0,255).round()},{c.b.clamp(0,255).round()})"
+}
+fn design_shade(normal:SurfaceVector,light:SurfaceRig,finish:DesignFinish,visible:Number,variation:Number,mist:Number) -> Text {
+ let s=design_key(normal,light,finish)
+ let v=visible.clamp(0,1)
+ let lit:SurfaceLight={key:s.key*v,fill:s.fill,rim:s.rim,bounce:s.bounce,spec:s.spec*v}
+ let c=surface_color(lit,finish.surface,light.warmth)
+ let k=1-mist.clamp(0,1)*0.54
+ let a=variation*finish.grain
+ return design_rgb({r:c.r*k+108*(1-k)+a*27,g:c.g*k+111*(1-k)+a*19,b:c.b*k+132*(1-k)+a*16})
+}
+fn design_path(p:DesignPoint[]) -> Text {
+ let knots=for a in p {a.x.to_fixed(2)+" "+a.y.to_fixed(2)}
+ let d=knots.join(" L")
+ return f"M{d}Z"
+}
+// With source direction L, trace the negative ray until it reaches the receiver.
+// The dot products and this projection use the very same light vector.
+fn design_shadow_point(p:DesignPoint,depth:Number,receiver:Number,light:SurfaceRig) -> DesignPoint {
+ let l=surface_vector(light.azimuth,light.elevation)
+ let t=(depth-receiver).max(0)/l.z.max(0.12)
+ return {x:p.x-l.x*t,y:p.y-l.y*t}
+}
+fn design_shadow_path(c:DesignCaster,receiver:Number,light:SurfaceRig) -> Text {
+ let l=surface_vector(light.azimuth,light.elevation)
+ let points=for p in c.points {design_shadow_point(p,c.depth,receiver,light)}
+ return if c.points.length()<3 or c.depth<=receiver or l.z<=0.12 {""} else {design_path(points)}
+}
+fn design_grain(i:Number) -> Number {
+ let q=i.round()%10007
+ return ((q*q*971+q*687+1093)%10007)/10007
+}
+test "light direction reverses cast shadow without changing its width, and deeper caster separates it more" {
+ p:DesignPoint={x:100,y:100}
+ l=design_sun(0.14)
+ r=design_sun(0.86)
+ a=design_shadow_point(p,24,0,l)
+ b=design_shadow_point(p,24,0,r)
+ d=design_shadow_point(p,48,0,r)
+ expect a.x>120 and b.x<80 and d.x<b.x-20 and a.y>100 and b.y>100
+}
+test "a shadow cannot be cast behind the receiver, or in grazing and back light" {
+ c:DesignCaster={points:[{x:0,y:0},{x:20,y:0},{x:20,y:12}],depth:20}
+ a=design_shadow_path(c,21,design_sun(0.8))
+ b=design_shadow_path(c,0,{azimuth:-36,elevation:-5,key:1,fill:0,rim:0,bounce:0,warmth:0})
+ d=design_shadow_path(c,0,design_sun(0.2))
+ expect a=="" and b=="" and d.starts_with("M")
+}
+test "bronze has a sharper and stronger centered glint than sandstone under one rig" {
+ l=design_sun(0.86)
+ v=surface_vector(l.azimuth,l.elevation)
+ n:SurfaceVector={x:v.x,y:v.y,z:v.z+1}
+ a=design_key(n,l,design_sandstone())
+ b=design_key(n,l,design_bronze())
+ c=design_key({x:0,y:0,z:1},l,design_bronze())
+ expect a.key==b.key and b.spec>a.spec*9 and c.spec<b.spec*0.3
+}

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Knowledge workbench · Kosika Software</title><link rel="stylesheet" href="/knowledge.css"><script src="/knowledge.js" defer></script></head>
+<body><header class="top"><a href="/" class="brand"><span aria-hidden="true">◇</span> KOSIKA SOFTWARE</a><span class="path">Workbench / Knowledge</span><a class="back" href="/">Visual editor</a></header>
+<main>
+ <aside class="controls" aria-label="Edition controls"><p class="kicker">KOSIKA KNOWLEDGE</p><h1>Explanation workbench</h1><p class="lede">One structure for a daily digest, Kosi Explains episode or knowledge document.</p>
+ <label for="mode">Sample edition</label><select id="mode"><option value="digest">Five-topic digest</option><option value="episode">Kosi Explains episode</option><option value="doc">Printable knowledge doc</option></select>
+ <div class="recipe"><b>Every topic, in order</b><ol><li>What it is</li><li>Why it matters</li><li>How it works</li><li>One visual</li><li>One example</li></ol><p>Source links follow the example.</p></div>
+ <details><summary>Edit topic data (JSON)</summary><label for="data">Edition content</label><textarea id="data" spellcheck="false" maxlength="32768"></textarea></details>
+ <button type="button" class="gold" id="render">Render edition</button>
+ <a id="save" class="save" hidden>Save offline HTML</a><p id="status" role="status"></p><p class="fine">The renderer lays out your content. It does not write or verify the claims or look up sources. Open the saved file to print it.</p></aside>
+ <section class="result" aria-labelledby="preview-title"><div class="bar"><h2 id="preview-title">Edition preview</h2><div class="sizes"><button type="button" id="desktop" aria-pressed="true">Wide</button><button type="button" id="phone" aria-pressed="false">Phone</button></div></div><div class="tray"><iframe id="preview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Rendered knowledge edition" hidden></iframe></div></section>
+</main></body></html>

@@ -1,0 +1,38 @@
+{
+  "mode": "doc",
+  "title": "A short guide to urban heat",
+  "intro": "A printable explanation. The diagram shows mechanisms; it does not measure a particular neighborhood.",
+  "topics": [
+    {
+      "field": "Urban climate",
+      "title": "Why a city stays hot",
+      "what": "An urban heat island is an area warmer than less built-up surroundings. A city can also have warmer and cooler pockets within it.",
+      "why": "The same weather can feel very different by street. Less nighttime cooling can add to heat exposure.",
+      "how": "Roofs and pavement can absorb and release heat. Vegetation can shade surfaces and cool the air through evaporation and transpiration. Building spacing and waste heat can also change local temperatures.",
+      "visual": {
+        "kind": "contrast",
+        "title": "What changes from block to block",
+        "caption": "The diagram compares mechanisms, not measured temperatures.",
+        "nodes": [
+          {
+            "label": "Paved block",
+            "note": "More exposed hard surface, less shade",
+            "value": 0
+          },
+          {
+            "label": "Tree-lined block",
+            "note": "Shade and water loss from leaves",
+            "value": 0
+          }
+        ]
+      },
+      "example": "Compare a shaded park path with a nearby paved lot on the same sunny afternoon. Take separate measurements if you want to compare surface and air temperature.",
+      "sources": [
+        {
+          "label": "US EPA · What are heat islands?",
+          "url": "https://www.epa.gov/heatislands/what-are-heat-islands"
+        }
+      ]
+    }
+  ]
+}
