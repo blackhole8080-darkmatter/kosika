@@ -82,6 +82,7 @@ def test_a_wrong_phrase_is_refused(language, name, body, because):
         ("python", "return self.__class__"),
         ("python", "return '{0.__class__}'.format(self)"),
         ("python", "return eval(self)"),
+        ("python", "return self.is_integer()"),
         ("python", "return 1\n\nopen('x')"),
         ("go", "os.Exit(1)\nreturn self"),
         ("go", 'return self\n}\nfunc init() {\n    println("x")'),

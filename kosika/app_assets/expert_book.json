@@ -121,8 +121,8 @@
    "by": "Qwen3 4B"
   },
   "number_until": {
-   "body": "start = self\nif not isinstance(start, (int, float)) or not isinstance(end, (int, float)):\n    raise ValueError(\"Both arguments must be numbers\")\n\n# Check if values are whole numbers\nif not (start.is_integer() and end.is_integer()):\n    raise ValueError(\"Both values must be whole numbers\")\n\nstart = int(start)\nend = int(end)\n\n# Fail when end is not larger than start\nif start >= end:\n    return []\n\n# Generate list of numbers from start up to (but not including) end\nreturn list(range(start, end))",
-   "by": "Qwen3 4B"
+   "body": "if self != int(self) or end != int(end):\n    raise ValueError(\"a range needs whole numbers\")\nreturn list(range(int(self), int(end)))",
+   "by": "person"
   },
   "number_sqrt": {
    "body": "if self < 0:\n    raise ValueError(\"Negative number fails\")\nreturn round(math.sqrt(self), 9)",
@@ -185,8 +185,8 @@
    "by": "person"
   },
   "list_set": {
-   "body": "# Convert key to integer if it's a whole number (integer or float that represents an integer)\nif isinstance(key, float) and key.is_integer():\n    key = int(key)\nelif not isinstance(key, int):\n    raise ValueError(\"key must be a whole position in the list\")\n\n# Check if key is within bounds\nif key < 0 or key >= len(self):\n    raise ValueError(\"key is not a valid position in the list\")\n\n# Create a new list with the item at position key replaced by value\nresult = self.copy()\nresult[key] = value\n\nreturn result",
-   "by": "Qwen3 4B"
+   "body": "if key != int(key) or not 0 <= key < len(self):\n    raise ValueError(\"position is outside the list\")\nreturn [*self[:int(key)], value, *self[int(key) + 1:]]",
+   "by": "person"
   },
   "list_first": {
    "body": "if len(self) == 0:\n    return None\nreturn self[0]",

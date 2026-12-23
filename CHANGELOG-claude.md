@@ -6,8 +6,8 @@ One entry per task: date, what changed, tests run with counts, what is untested.
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
 code), `kosika/experts.py` (typed tree, inputs, side by side runs, lessons),
-`app_assets/expert_book.json` (64 phrases per language; 104 of 128 taught by
-Qwen3 4B, 24 by hand), `examples/translate/`, `benchmarks/experts/`.
+`app_assets/expert_book.json` (64 phrases per language; 102 of 128 taught by
+Qwen3 4B, 26 by hand), `examples/translate/`, `benchmarks/experts/`.
 
 Verified: on 300 random std functions (seed 4242) Python gives the same for
 267 and Go for 263; 1 and 5 differed and were refused. Counts, the first lesson

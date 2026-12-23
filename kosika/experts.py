@@ -1315,6 +1315,18 @@ def _unsafe_python(body: str, parameters: set[str]) -> str:
             node.attr.startswith("_") or node.attr in ("format", "format_map")
         ):
             return f"The function may not use {node.attr!r}."
+        if (
+            isinstance(node, python_ast.Attribute)
+            and node.attr == "is_integer"
+            and not (
+                isinstance(node.value, python_ast.Call)
+                and isinstance(node.value.func, python_ast.Name)
+                and node.value.func.id == "float"
+            )
+        ):
+            return (
+                "Before Python 3.12 only a float has is_integer: float(x).is_integer()."
+            )
         if isinstance(node, python_ast.Name) and node.id.startswith("__"):
             return f"The function may not use {node.id!r}."
         if (

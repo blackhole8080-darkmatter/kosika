@@ -19,8 +19,8 @@ empty book and up to three tries per phrase.
 | | Python | Go |
 |---|---|---|
 | Passed the first lesson test | 57 of 64 | 50 of 64 |
-| Kept in the book after the stricter test | 56 | 48 |
-| Written by a person (`"by": "person"`) | 8 | 16 |
+| Kept in the book after the stricter tests | 54 | 48 |
+| Written by a person (`"by": "person"`) | 10 | 16 |
 
 The first test was too easy. On 300 functions with the book it produced, 37
 Python and 11 Go translations came out different, and most of the Python ones
@@ -28,7 +28,9 @@ went back to two taught phrases: 1 written as "1.0", and decimals cut off
 instead of rounded. Lessons now also use long decimals, whole numbers held as
 floats and both ends of a text or list, with more than one set of inputs. Eight
 taught phrases failed that. The teacher was asked again: six passed, two were
-refused, and one of the six failed a later set and was dropped.
+refused, and one of the six failed a later set and was dropped. Two more Python
+phrases asked a whole number for `is_integer`, which it has only from Python
+3.12, so they were replaced too.
 
 **The experts**, with the final book, on 300 of the 4,181 functions in
 `kosika/std` (seed 4242, first run on this seed):
