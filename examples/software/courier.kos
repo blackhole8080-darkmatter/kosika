@@ -46,7 +46,12 @@ fn courier() -> SwScene {
     {part: "root", axis: "py", keys: [sw_key(5.1, 1.0), sw_key(5.2, 1.25), sw_key(5.6, 2.1), sw_key(6.2, 1.7), sw_key(6.204, 12.3), sw_key(7.4, 12), sw_key(T, 12.4)]}
   ]
   let face = sw_face([{t: 0, what: "calm"}, {t: 3.1, what: "determined"}, {t: 6.0, what: "joy"}]).append(sw_blinks(0, 3.0, 2.2))
-  let tracks = sw_join(sw_over(posed, path)).concat(face)
+  // her fingers close as she makes up her mind, and open to the air as she falls
+  let hands = [
+    sw_track("fore_l", "hand", [sw_key(0, 0), sw_key(3.0, 0), sw_key(3.3, 0.9), sw_key(4.9, 0.9), sw_key(5.3, -1), sw_key(T, -1)]),
+    sw_track("fore_r", "hand", [sw_key(0, 0), sw_key(3.05, 0), sw_key(3.35, 0.9), sw_key(4.9, 0.9), sw_key(5.3, -0.8), sw_key(6.204, -0.5), sw_key(7.4, -1), sw_key(T, -1)])
+  ]
+  let tracks = sw_join(sw_over(posed, path)).concat(face).concat(hands)
   let camera = [
     sw_camera(0, [2.3, -1.0, 6.4], [0, 1.5, 0.8], 50),
     sw_camera(2.7, [1.3, -0.8, 5.6], [0, 1.45, 0.8], 46),
@@ -65,7 +70,7 @@ fn courier() -> SwScene {
     sw_spire(0, 0, 1.5, 78, 0, 6.2),
     {kind: "scarf", at: [0, 1.5, 0], size: 1.9, t0: 0, t1: T},
     {kind: "moon", at: [-40, 95, -170], size: 9, t0: 0, t1: T},
-    {kind: "kit: anime, young woman, long hair, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T}
+    {kind: "kit: anime, young woman, long hair, no jewellery, satchel", at: [0, 0, 0], size: 1, t0: 0, t1: T}
   ]
   let beats: SwBeat[] = [
     {t: 0, what: "Ira waits on the spire"},

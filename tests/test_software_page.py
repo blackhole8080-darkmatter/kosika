@@ -178,6 +178,26 @@ console.log(JSON.stringify({same:Buffer.compare(Buffer.from(a.tris.buffer),Buffe
         self.assertGreater(made["towers"], 400)
         self.assertGreaterEqual(made["near"], 26)
 
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_fingers_spread_close_and_point_and_a_hand_on_a_hilt_stays_shut(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,I=[1,0,0,0,1,0,0,0,1],up=[1,0,0,0,-1,0,0,0,-1],body=(arm,fore)=>({chest:{r:I,t:[0,0,0]},arm_l:{r:arm,t:[0,0,0]},arm_r:{r:arm,t:[0,0,0]},fore_l:{r:fore,t:[0,0,0]},fore_r:{r:fore,t:[0,0,0]}});
+const tip=(hand,point,s='l',i=3)=>{const P=F.hands(body(I,I),{l:[hand,point],r:[hand,point]}),m=P['f'+s+i+'b'];return [-m.r[1]*.038+m.t[0],-m.r[4]*.038+m.t[1],-m.r[7]*.038+m.t[2]]};
+const P=F.hands(body(I,I),{l:[.4,0],r:[.4,0]}),square=Object.keys(P).filter(k=>k[0]==='f'&&k.length===4).every(k=>{const r=P[k].r;return [0,1,2].every(i=>Math.abs(Math.hypot(r[i],r[3+i],r[6+i])-1)<1e-6)});
+const shares=[];for(let y=-.40;y<-.2;y+=.01)for(let z=-.06;z<.09;z+=.01){const q=F.handSkin('l',[0,y,z]);shares.push(q[2]>=0&&q[2]<=1&&(F.HANDS.includes(q[0])||q[0]==='fore_l'))}
+console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip(.5,0),right:tip(.5,0,'r'),square,skin:shares.every(Boolean),rest:F.handOf(body(I,I),'l',false),hilt:F.handOf(body(I,I),'r',true),thrown:F.handOf(body(up,up),'l',false),guard:F.handOf(body(I,up),'l',false)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["square"])  # joints turn and never stretch
+        self.assertTrue(made["skin"])
+        self.assertLess(made["flat"][1], -0.37)  # a flat hand reaches down past the knuckles
+        self.assertGreater(made["fist"][1], -0.34)  # a fist brings the fingertip back to the palm
+        self.assertLess(made["point"][1], -0.37)  # pointing keeps the index finger out of the fist
+        self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
+        self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]

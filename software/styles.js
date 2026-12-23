@@ -41,16 +41,53 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
   oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
   const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;gl_Position=vp*vec4(vW,1.);}`;
-  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; uniform vec4 bones[48]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
-out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[105]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
+out vec3 vN; out vec3 vC; out vec3 vW; out float vK; out vec2 vU; flat out int vG;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vW=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
   vN=normalize(mix(xf(c,vec4(nrm,0.)),xf(a,vec4(nrm,0.)),wgt));int m=int(mat+.5);vC=matC[m];vK=m==1?1.:m==5?.25:0.; // skin is marked, so a face is never lost in ink; hair, for its shine
   // hair, sash and skirt swing: near the root with the spring's middle, near the tip with its end; the chin drops with the jaw
   int k=int(loose.x+.5);float s=loose.y;vec3 d=s*mix(sway[k*2],sway[k*2+1],s);if(k==2)d*=mix(.25,1.,smoothstep(-.5,.3,dot(vN,normalize(d+1e-5)))); // a skirt is not pushed into the leg
-  vW+=d;
+  vW+=d;vU=cloth.xy;vG=int(cloth.z+.5);
   gl_Position=vp*vec4(vW,1.);}`;
-  const gSolid=program(SOLID_VS,G_FS,locs.solid), gSkin=program(SKIN_VS,G_FS,locs.skinned);
+  // a figure: its cloth is cut, folded and trimmed here, from where each point lies on its garment
+  const CLOTH_FS=`in vec3 vN; in vec3 vC; in vec3 vW; in float vK; in vec2 vU; flat in int vG; uniform vec3 eye; uniform float id; uniform vec3 matC[11];
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oP;${NOISE}
+float px; // the size of a pixel on the cloth, in metres
+float on(float d){return 1.-smoothstep(-px*.6,px*.6,d);} // inside a shape, from its signed distance
+float rule(float v,float at,float w){return on(abs(v-at)-w);}
+// a border: two rules with a row of figures between them; v runs from 0 at the edge to w
+float border(vec2 q,float w){float a=max(rule(q.y,w*.10,w*.045),rule(q.y,w*.90,w*.045));float c=w*.86;vec2 k=vec2((fract(q.x/c)-.5)*c,q.y-w*.5);
+  float far=smoothstep(.10,.22,px/w);float fig;
+  if(id<1.5){float d=abs(k.x)+abs(k.y)-w*.27;fig=max(on(abs(d)-w*.035),on(abs(k.x)+abs(k.y)-w*.11));fig=max(fig,on(length(vec2(abs(k.x)-c*.5,k.y))-w*.06));} // lozenges and seeds
+  else{float t=abs(k.x)*1.5+k.y;fig=on(max(t-w*.22,-k.y-w*.24));} // a row of teeth
+  return max(a*(1.-far*.5),mix(fig,.35*step(abs(k.y),w*.3),far));}
+// how high the cloth stands at a point: pleats, drag folds and creases
+float folds(vec2 u){float n=vn(u*vec2(16.,7.)+float(vG)*9.);
+  if(vG==1) return .0052*sin(u.x*92.+n*3.4)*smoothstep(.26,.05,u.y);
+  if(vG==3){float e=exp(-pow(u.y/.055,2.)),h=exp(-pow((u.y-.24)/.05,2.));return .0034*sin(u.y*210.+sin(u.x*30.)*1.6+n*4.)*e+.0022*sin(u.y*120.+u.x*70.+n*4.)*h;}
+  if(vG==2||vG==7){float y=vG==2?vW.y*0.+u.x:.4-u.y;float w=vG==2?smoothstep(.20,.42,u.x):smoothstep(.40,.62,y);return .0032*sin(u.y*(vG==2?60.:0.)+u.x*(vG==2?95.:70.)+n*4.5)*w;}
+  if(vG==4){float e=exp(-pow((u.y-.02)/.07,2.));return .0032*sin(u.y*150.+u.x*40.+n*4.)*e;}
+  if(vG==5) return .0022*sin(u.x*170.+n*3.);
+  return 0.;}
+void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5) n=-n;
+  float trim=0.;vec2 u=vU;px=max(length(fwidth(u))*.7,1e-5);
+  if(vG>0){
+    float near=1.-smoothstep(.0035,.010,px);
+    if(near>0.){vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),h=folds(u),hx=folds(u+dFdx(u))-h,hy=folds(u+dFdy(u))-h;
+      vec3 g=(hx*r1+hy*r2)*sign(det)/max(abs(det),1e-12);float l=length(g);g*=min(l,.85)/max(l,1e-6);n=normalize(n-g*near);}
+    vec3 gold=matC[4],sash=matC[2];float m=0.;
+    if(vG==1){trim=step(u.y,.052);c=mix(c,mix(c,sash,.85),on(u.y-.046));m=border(vec2(u.x,u.y),.046);}
+    else if(vG==2){if(u.y>.008&&u.y<.044&&u.x<.52)trim=1.,m=border(vec2(u.x,u.y-.008),.034);}
+    else if(vG==3){float v=u.y-.150;if(v>-.004&&v<.040)trim=1.;if(v>0.&&v<.036){c=mix(c,sash,.85);m=border(vec2(u.x,v),.036);}}
+    else if(vG==4){m=max(rule(u.x,.094,.0035),rule(u.x,.080,.0020));}
+    else if(vG==5){float v=u.y+.055;m=v<.09?max(rule(v,.030,.0045),max(rule(v,.046,.0022),rule(v,.014,.0022))):0.;}
+    else if(vG==6){float v=u.y;if(v>.012&&v<.040)m=border(vec2(u.x,v-.012),.028);m=max(m,rule(abs(u.x),.0,.0024)*step(.045,v)*step(v,.20));}
+    else if(vG==7){vec2 q=u;float r=length(q),a=atan(q.x,q.y); // the crest on the back: an eight-petalled wheel
+      float p=.040+.020*abs(cos(a*4.));m=max(rule(r,.074,.0032),on(abs(r-p)-.0026));m=max(m,on(r-.013));m=max(m,on(length(vec2((fract(a/6.28318*16.)-.5)*r*.3927,r-.086))-.0042));}
+    c=mix(c,gold,m);trim=m>.02||trim>.5?1.:0.;}
+  oA=vec4(c,vK/32.); oN=vec4(n,id+trim*.25); /* a quarter over marks a trim: woven colour, so it is not inked round */ oP=vec4(vW,length(eye-vW));}`;
+  const gSolid=program(SOLID_VS,G_FS,locs.solid), gSkin=program(SKIN_VS,CLOTH_FS,locs.skinned);
   const NO_SWAY=new Float32Array(24);
   const DEPTH_FS='void main(){}';
   const dSolid=program(SOLID_VS,DEPTH_FS,locs.solid), dSkin=program(SKIN_VS,DEPTH_FS,locs.skinned);
@@ -90,8 +127,8 @@ vec3 skyAt(vec3 d,vec2 p){
     vec3 sx=normalize(cross(vec3(0,1,0),sun.w>0.?sun.xyz:cf)); vec3 sc=sun.w>0.?sun.xyz:normalize(cf+vec3(0,.2,0)); vec3 sy=cross(sc,sx);
     float an=atan(dot(d,sy),dot(d,sx)); float ray=smoothstep(-.06,.06,sin(an*13.+time*.25)); c=mix(c,mix(c,sunC,.34),ray*(1.-smoothstep(.2,1.5,acos(clamp(dot(d,sc),-1.,1.)))));
     c=mix(c,sunC,1.-smoothstep(sun.w*1.3-.004,sun.w*1.3,sd)); c+=sunC*.35*exp(-sd*6.);
-    float top=.10+.20*pow(vn(vec2(az*2.3,1.)),1.5),b=el-top-.07*fbm(s*vec2(9.,11.))+.05; float cl=1.-smoothstep(0.,.006,b);
-    float li=fbm(s*vec2(9.,11.)+vec2(.5,-.45)); c=mix(c,mix(mix(sky1,paper,.72),paper,smoothstep(.45,.47,li+el*.6)),cl*smoothstep(-.01,.0,el));
+    vec3 cd=vec3(normalize(d.xz+1e-5)*5.,el*11.); float top=.10+.20*pow(vn3(vec3(cd.xy*.46,1.)),1.5),b=el-top-.07*fbm3(cd)+.05; float cl=1.-smoothstep(0.,.006,b);
+    float li=fbm3(cd+vec3(.35,.35,-.45)); c=mix(c,mix(mix(sky1,paper,.72),paper,smoothstep(.45,.47,li+el*.6)),cl*smoothstep(-.01,.0,el));
   } else if(kindOf==4){ // Sandhya: heaped cloud lit from the low sun, soft inside, gold on the edge, and shafts of light
     vec2 w=s*vec2(2.2,4.2)+vec2(time*.012,0.); float f=fbm(w+.7*fbm(w*1.7+3.)),g=fbm(w+vec2(-.10,.13)+.7*fbm((w+vec2(-.10,.13))*1.7+3.)); float k=smoothstep(.0,.12,el);
     c=mix(c,sunC,exp(-sd*sd*3.2)*.65); float cl=smoothstep(.46,.60,f)*k; vec3 body=mix(shade*.75+sky1*.28,sky1*.75+sunC*.25,clamp((f-g)*4.+.45,0.,1.)); c=mix(c,body,cl*.92); c=mix(c,sunC,smoothstep(.44,.49,f)*(1.-smoothstep(.49,.55,f))*k*.8*exp(-sd*.9));
@@ -160,7 +197,7 @@ float contour(vec2 p){ivec2 m=ivec2(res)-1,q=clamp(ivec2(p),ivec2(0),m);vec4 P0=
     if(abs(d1-d0)>(fig?.10+.02*dn:.35+.07*dn)) e=max(e,fig?1.:(k0>11.5&&k0<12.5)?1.-.6*smoothstep(40.,420.,dn):(dn>60.?0.:.8));
     else if(k0<1.5&&k1<1.5&&abs(N0.w-N1.w)>.5) e=1.;
     ivec2 h=clamp(ivec2(p+dv*r*.45),ivec2(0),m);vec4 N2=texelFetch(gN,h,0),A2=texelFetch(gA,h,0);float k2=A2.a>0.||k0>1.5?floor(A2.a*32.+.5):texelFetch(gP,h,0).w>0.?0.:31.;
-    if(k0<1.5&&k2<1.5&&length(A2.rgb-A0.rgb)>.09) e=max(e,.9);
+    if(k0<1.5&&k2<1.5&&abs(fract(N0.w)-.25)>.1&&abs(fract(N2.w)-.25)>.1&&length(A2.rgb-A0.rgb)>.09) e=max(e,.9);
     if((k0>9.5||k0<1.5)&&(k2==k0||max(k0,k2)<1.5)&&dot(N0.xyz,N2.xyz)<(k0<1.5?.1:.5)) e=max(e,k0<1.5?.8:.6);}
   return e;}
 void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),N=texelFetch(gN,q,0),P=texelFetch(gP,q,0); float k=floor(A.a*32.+.5);
@@ -184,7 +221,8 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,lit=smoothstep(cut-.012,cut+.012,cl)*smoothstep(.35,.6,sh+wob*.15);
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
       if(kindOf==5&&k>9.5)sd=mix(sd,mix(base,hill0,.45)*.92,.80); float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
-      if(hatch>0.){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
+      bool woven=abs(fract(N.w)-.25)<.1;if(woven)sd=mix(sd,base*mix(shade,vec3(1.),.45),.7);
+      if(hatch>0.&&!woven){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
       sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.){ // skin out of the light keeps its shape: light thrown back from the far side picks out one plane, the rest falls away
         vec3 F=normalize(vec3(-L.x,.10,-L.z)*.75+E*.85+cu*.18); float turn=dot(n,F)+wob*.08,pl=smoothstep(.70,.72,turn);
         sd=mix(sd,mix(base*mix(shade,vec3(1.),.34),mix(base*mix(shade,vec3(1.),.66),edgeC*base,.16),pl),.80);}
