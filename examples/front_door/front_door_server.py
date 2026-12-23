@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif tool == "Code helper":
                     t0 = time.time()
                     ans["code"] = kosika("front_code", {"c": {"text": text}}, CODE)
-                    steps.append({"label": "front_code.kos assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)", "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
+                    steps.append({"label": "front_code.kos " + ("assembled the " + str(ans["code"].get("name", "?")) + " program (compiles, passes its test)" if ans["code"].get("code") else "has no program for this ask, so it wrote none"), "ms": int((time.time() - t0) * 1000), "graph": "Code helper"})
                 elif tool == "Performer":
                     low = text.lower()
                     if any(w in low for w in ("character", "human", "figure", "person", " man", "woman")):
