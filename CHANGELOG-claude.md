@@ -2,6 +2,43 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Experts that write Python and Go from Kosika
+
+Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
+code), `kosika/experts.py` (typed tree, inputs, side by side runs, lessons),
+`app_assets/expert_book.json` (64 phrases per language; 102 of 128 taught by
+Qwen3 4B, 26 by hand), `examples/translate/`, `benchmarks/experts/`.
+
+Verified: on 300 random std functions (seed 4242) Python gives the same for
+267 and Go for 263; 1 and 5 differed and were refused. Counts, the first lesson
+test that was too easy, and limits: `benchmarks/experts/README.md`.
+
+Found, not fixed: Kosika's own Python and Go engines differ in the last digit
+of `power` and `exp`, for example `(93.71135486758044).exp()`.
+
+Not done: other languages, reading Python or Go back into Kosika, and nothing
+in Studio or kosika-agents uses it yet.
+
+## 2026-12-23 · Agents that find their own plan, and are taught once
+
+Added: `std/planner.kos` (what is true + what is wanted + what each skill
+needs and gives -> a plan, with no model; another way when a skill fails;
+what is missing when there is none), `std/taught.kos` (a formula a model
+taught, kept only when it gets every worked example, half of them unseen by
+the model), `examples/officer/` (an agent made of the two) and
+`benchmarks/officer/` (its exam). No new syntax; both engines run it as is.
+
+Verified: planner against an exhaustive search on 300 random problems (found
+a plan exactly when there is one, 99 of 100 plans the cheapest, none with a
+useless step; this test found a crash in the first version). Officer: 100 of
+100 goals from a fixed seed, no model. Full counts:
+`benchmarks/officer/README.md`. Full pytest: 3 failed, the same rust adapter
+x2 + services replay that fail in this container on studio. Both engines agree
+on 352 of 352 programs. Teachers: Qwen3 4B 8 of 8 lessons, Qwen2.5 3B 4 of 8.
+
+Not done: goals in plain sentences, taught skills longer than one formula,
+and nothing in Studio or kosika-agents uses it yet.
+
 ## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
 
 Changed: new `kosika/shape_fix.py` (`mend`). It moves misplaced code into the

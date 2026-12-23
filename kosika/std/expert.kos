@@ -1,0 +1,346 @@
+// Writes Kosika functions in another language. Kosika is the pseudocode: the
+// functions arrive as a tree of nodes, and leave as Python or Go.
+//
+// Two kinds of knowledge are used. How the language is laid out (loops,
+// branches, types) is written below. What each built-in method is called
+// there, such as `text.split(separator)`, is a phrase from a book, and a
+// phrase can be taught. `kosika translate` makes the tree, and runs what is
+// written here against the original before anyone relies on it.
+//
+// A piece of a function that needs several lines is written with a goal for
+// its value: "return" it, "drop" it, "set NAME" to it or "add NAME" to it.
+
+export [xp_program, xp_phrase, xp_lesson, xp_body, XpNode, XpFunction, XpRecord, XpField, XpPhrase, XpJob, XpWritten]
+
+record XpNode {
+  kind: Text
+  text: Text
+  type: Text
+  mark: Number
+  kids: XpNode[]
+}
+
+record XpField { name: Text  type: Text }
+record XpRecord { name: Text  fields: XpField[] }
+record XpFunction { name: Text  parameters: XpField[]  gives: Text  body: XpNode }
+
+// One built-in method in one language. `body` is the inside of a function
+// with that name, those parameters and that result.
+record XpPhrase { name: Text  parameters: XpField[]  gives: Text  body: Text }
+
+record XpJob { language: Text  records: XpRecord[]  functions: XpFunction[]  phrases: XpPhrase[] }
+
+// `before` is what has to stand above the line that `code` is used in.
+record XpWritten { before: Text[]  code: Text }
+
+fn xp_in(lines: Text[]) -> Text[] {
+  return for line in lines { "    " + line }
+}
+
+fn xp_quote(text: Text) -> Text {
+  let safe = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
+  return "\"" + safe + "\""
+}
+
+// The Go name of a type. Records keep their name; T is any one type.
+fn xp_type(type: Text) -> Text recurse 16 {
+  return if type == "Number" { "float64" }
+  else if type == "Text" { "string" }
+  else if type == "Bool" { "bool" }
+  else if type.ends_with("[]") { "[]" + xp_type(type.slice(0, type.length() - 2)) }
+  else if type.ends_with("?") { "*" + xp_type(type.slice(0, type.length() - 1)) }
+  else { type }
+}
+
+fn xp_go_field(name: Text) -> Text {
+  return name.take(1).upper() + name.drop(1)
+}
+
+// Whether a node can stand inside one line of Python.
+fn xp_plain(node: XpNode) -> Bool recurse 64 {
+  let lines = ["for", "repeat", "block", "let", "assign", "return", "break", "continue", "fail"]
+  var plain = lines.contains(node.kind) == false
+  for kid in node.kids { if plain { plain = xp_plain(kid) } else { false } }
+  return plain
+}
+
+// Go works out sums of written numbers exactly, not as a computer adds them,
+// so one side has to be a value.
+fn xp_written_number(node: XpNode) -> Bool recurse 64 {
+  return if node.kind == "number" { true }
+  else if node.kind == "minus" or ["+", "-", "*"].contains(node.text) and node.kind == "sum" { xp_written_number(node.kids[0]) }
+  else { false }
+}
+
+fn xp_put(go: Bool, goal: Text, code: Text) -> Text {
+  let name = goal.drop(4)
+  return if goal == "return" { "return " + code }
+  else if goal == "drop" { if go { "_ = " + code } else { code } }
+  else if goal.starts_with("set ") { name + " = " + code }
+  else if go { f"{name} = append({name}, {code})" }
+  else { f"{name}.append({code})" }
+}
+
+fn xp_codes(parts: XpWritten[]) -> Text {
+  let codes = for part in parts { part.code }
+  return codes.join(", ")
+}
+
+// A value in one line, with what has to stand above that line.
+fn xp_value(go: Bool, node: XpNode) -> XpWritten recurse 128 {
+  let several = xp_plain({..node, kids: []}) == false
+  if several or node.kind == "if" and (go or xp_plain(node) == false) {
+    let inside = xp_in(xp_lines(go, node, "return"))
+    let head = if go { "func() " + xp_type(node.type) + " {" } else { f"def part_{node.mark}():" }
+    return if go { {before: [], code: [head].concat(inside).append("}()").join("\n")} }
+    else { {before: [head].concat(inside), code: f"part_{node.mark}()"} }
+  }
+  let kids = for kid in node.kids { xp_value(go, kid) }
+  var before: Text[] = []
+  for kid in kids { before = before.concat(kid.before) }
+  let bare = for kid in node.kids { xp_bare(kid) }
+  let inner = for i in 0.until(kids.length()) { if bare[i] { kids[i].code.slice(1, kids[i].code.length() - 1) } else { kids[i].code } }
+  let first = if kids.is_empty() { "" } else { kids[0].code }
+  let second = if kids.length() < 2 { "" } else { kids[1].code }
+  let kind = node.kind
+  let code = if kind == "number" or kind == "name" { node.text }
+    else if kind == "text" { xp_quote(node.text) }
+    else if kind == "yes" { if go { "true" } else { "True" } }
+    else if kind == "no" { if go { "false" } else { "False" } }
+    else if kind == "nothing" { if go { "nil" } else { "None" } }
+    else if kind == "some" { if go { f"some[{xp_type(node.kids[0].type)}]({first})" } else { first } }
+    else if kind == "there" { if go { f"(*{first})" } else { first } }
+    else if kind == "sum" {
+      let left = if go and xp_written_number(node.kids[0]) and xp_written_number(node.kids[1]) { f"number({first})" } else { first }
+      f"({left} {node.text} {second})"
+    }
+    else if kind == "minus" { f"(-{first})" }
+    else if kind == "not" { if go { f"(!{first})" } else { f"(not {first})" } }
+    else if kind == "and" { if go { f"({first} && {second})" } else { f"({first} and {second})" } }
+    else if kind == "or" { if go { f"({first} || {second})" } else { f"({first} or {second})" } }
+    else if kind == "call" { node.text + "(" + inner.join(", ") + ")" }
+    else if kind == "field" { if go { first + "." + xp_go_field(node.text) } else { first + "[" + xp_quote(node.text) + "]" } }
+    else if kind == "list" { if go { xp_type(node.type) + "{" + inner.join(", ") + "}" } else { "[" + inner.join(", ") + "]" } }
+    else if kind == "part" { if go { xp_go_field(node.text) + ": " + inner[0] } else { xp_quote(node.text) + ": " + inner[0] } }
+    else if kind == "record" { if go { node.type + "{" + xp_codes(kids) + "}" } else { "{" + xp_codes(kids) + "}" } }
+    else if kind == "copy" { if go { xp_go_copy(node, kids) } else { "{**" + xp_codes(kids) + "}" } }
+    else if kind == "if" { f"({second} if {first} else {kids[2].code})" }
+    else { fail "no way to write " + kind }
+  return {before: before, code: code}
+}
+
+// Whether a value is written in brackets that it needs only beside others.
+fn xp_bare(node: XpNode) -> Bool {
+  return ["sum", "and", "or", "not", "minus"].contains(node.kind)
+}
+
+// A value that has a line, a condition or a loop to itself.
+fn xp_alone(go: Bool, node: XpNode) -> XpWritten recurse 128 {
+  let said = xp_value(go, node)
+  return if xp_bare(node) { {before: said.before, code: said.code.slice(1, said.code.length() - 1)} } else { said }
+}
+
+fn xp_go_copy(node: XpNode, kids: XpWritten[]) -> Text {
+  let changes = for i in 1.until(kids.length()) {
+    "copy." + kids[i].code.replace(xp_go_field(node.kids[i].text) + ": ", xp_go_field(node.kids[i].text) + " = ")
+  }
+  return "func() " + node.type + " { copy := " + kids[0].code + "; " + changes.append("return copy").join("; ") + " }()"
+}
+
+// The lines of a branch or a loop, with a word for "nothing to do".
+fn xp_inside(go: Bool, node: XpNode, goal: Text) -> Text[] recurse 128 {
+  let lines = xp_lines(go, node, goal)
+  return xp_in(if lines.is_empty() and go == false { ["pass"] } else { lines })
+}
+
+fn xp_lines(go: Bool, node: XpNode, goal: Text) -> Text[] recurse 128 {
+  let kind = node.kind
+  let open = if go { " {" } else { ":" }
+  let shut: Text[] = if go { ["}"] } else { [] }
+  if kind == "block" {
+    var all: Text[] = []
+    for i in 0.until(node.kids.length()) {
+      let last = i == node.kids.length() - 1 and node.text == "gives"
+      all = all.concat(xp_lines(go, node.kids[i], if last { goal } else { "drop" }))
+    }
+    return all
+  }
+  if kind == "let" {
+    let value = node.kids[0]
+    if go and (value.kind == "for" or value.kind == "block" or value.kind == "if") {
+      return ["var " + node.text + " " + xp_type(node.type), "_ = " + node.text].concat(xp_lines(go, value, "set " + node.text))
+    }
+    if go {
+      let said = xp_alone(go, value)
+      return said.before.append(f"var {node.text} {xp_type(node.type)} = {said.code}").append("_ = " + node.text)
+    }
+    return xp_lines(go, value, "set " + node.text)
+  }
+  if kind == "assign" { return xp_lines(go, node.kids[0], "set " + node.text) }
+  if kind == "return" { return xp_lines(go, node.kids[0], "return") }
+  if kind == "break" or kind == "continue" { return [kind] }
+  if kind == "fail" {
+    let said = xp_alone(go, node.kids[0])
+    return said.before.append(if go { f"panic({said.code})" } else { f"raise ValueError({said.code})" })
+  }
+  if kind == "if" {
+    let ask = xp_alone(go, node.kids[0])
+    let yes = xp_inside(go, node.kids[1], goal)
+    let start = ask.before.append("if " + ask.code + open).concat(yes)
+    if node.kids.length() < 3 { return start.concat(shut) }
+    let no = xp_inside(go, node.kids[2], goal)
+    let middle = if go { "} else {" } else { "else:" }
+    return start.append(middle).concat(no).concat(shut)
+  }
+  if kind == "for" {
+    let over = xp_alone(go, node.kids[0])
+    let list = f"part_{node.mark}"
+    let inner = if goal == "drop" { "drop" } else { "add " + list }
+    let body = xp_inside(go, node.kids[1], inner)
+    let kept = if node.kids.length() < 3 { body } else {
+      let ask = xp_alone(go, node.kids[2])
+      xp_in(ask.before.append("if " + ask.code + open).concat(body).concat(shut))
+    }
+    let head = if go { [f"for _, {node.text} := range {over.code}" + " {", f"    _ = {node.text}"] } else { [f"for {node.text} in {over.code}:"] }
+    let loop = head.concat(kept).concat(shut)
+    if goal == "drop" { return over.before.concat(loop) }
+    let empty = if go { list + " := " + xp_type(node.type) + "{}" } else { list + " = []" }
+    return over.before.append(empty).concat(loop).append(xp_put(go, goal, list))
+  }
+  if kind == "repeat" {
+    let times = xp_alone(go, node.kids[0])
+    let turn = f"turn_{node.mark}"
+    let head = if go { f"for {turn} := 0; {turn} < times({times.code}); {turn}++" + " {" } else { f"for {turn} in range(times({times.code})):" }
+    return times.before.append(head).concat(xp_inside(go, node.kids[1], "drop")).concat(shut)
+  }
+  let said = xp_alone(go, node)
+  return said.before.append(xp_put(go, goal, said.code))
+}
+
+fn xp_head(go: Bool, name: Text, parameters: XpField[], gives: Text) -> Text {
+  let named = for p in parameters { if go { p.name + " " + xp_type(p.type) } else { p.name } }
+  let types = [gives].concat(for p in parameters { p.type })
+  let any = for type in types where type.starts_with("$T") { type }
+  let open = if any.is_empty() { "" } else { "[T any]" }
+  let head = if go { f"func {name}{open}(" + named.join(", ") + ") " + xp_type(gives) + " {" } else { f"def {name}(" + named.join(", ") + "):" }
+  return head.replace("$T", "T")
+}
+
+fn xp_shut(go: Bool, lines: Text[]) -> Text {
+  return (if go { lines.append("}") } else { lines }).join("\n")
+}
+
+// A phrase as a whole function.
+fn xp_phrase(language: Text, phrase: XpPhrase) -> Text {
+  let go = language == "go"
+  return xp_shut(go, [xp_head(go, phrase.name, phrase.parameters, phrase.gives)].concat(xp_in(phrase.body.split("\n"))))
+}
+
+fn xp_function(go: Bool, made: XpFunction) -> Text {
+  return xp_shut(go, [xp_head(go, made.name, made.parameters, made.gives)].concat(xp_in(xp_lines(go, made.body, "return"))))
+}
+
+fn xp_record(made: XpRecord) -> Text {
+  let fields = for field in made.fields {
+    "    " + xp_go_field(field.name) + " " + xp_type(field.type) + " `json:\"" + field.name + "\"`"
+  }
+  return ["type " + made.name + " struct {"].concat(fields).append("}").join("\n")
+}
+
+// What the layout itself leans on, where the language differs from Kosika.
+fn xp_helpers(go: Bool) -> Text[] {
+  return if go { [
+    "func divide(a, b float64) float64 {\n    if b == 0 {\n        panic(\"Division by zero\")\n    }\n    return a / b\n}",
+    "func remainder(a, b float64) float64 {\n    if b == 0 {\n        panic(\"Remainder by zero\")\n    }\n    r := math.Mod(a, b)\n    if r != 0 && (r < 0) != (b < 0) {\n        r += b\n    }\n    return r\n}",
+    "func at[T any](items []T, index float64) T {\n    i := int(index)\n    if float64(i) != index {\n        panic(\"Array indexes must be integers\")\n    }\n    if i < 0 {\n        i += len(items)\n    }\n    return items[i]\n}",
+    "func same(a, b any) bool {\n    x, _ := json.Marshal(a)\n    y, _ := json.Marshal(b)\n    return string(x) == string(y)\n}",
+    "func some[T any](value T) *T {\n    return &value\n}",
+    "func number(value float64) float64 {\n    return value\n}",
+    "func times(count float64) int {\n    if count < 0 || count != math.Floor(count) {\n        panic(\"repeat needs a whole number\")\n    }\n    return int(count)\n}"
+  ] } else { [
+    "def divide(a, b):\n    if b == 0:\n        raise ValueError(\"Division by zero\")\n    return a / b",
+    "def remainder(a, b):\n    if b == 0:\n        raise ValueError(\"Remainder by zero\")\n    return a % b",
+    "def at(items, index):\n    return items[index]",
+    "def same(a, b):\n    return a == b",
+    "def times(count):\n    if count < 0 or count != int(count):\n        raise ValueError(\"repeat needs a whole number\")\n    return int(count)"
+  ] }
+}
+
+fn xp_helper_name(code: Text) -> Text {
+  return code.replace("func ", "").replace("def ", "").replace("[T any]", "").split("(")[0]
+}
+
+fn xp_program(job: XpJob) -> Text {
+  let go = job.language == "go"
+  let made = for one in job.functions { xp_function(go, one) }
+  let phrases = for phrase in job.phrases { xp_phrase(job.language, phrase) }
+  let records: Text[] = if go { for one in job.records { xp_record(one) } } else { [] }
+  let own = records.concat(phrases).concat(made)
+  let text = own.join("\n")
+  let helpers = for helper in xp_helpers(go) where text.contains(xp_helper_name(helper) + "(") or text.contains(xp_helper_name(helper) + "[") { helper }
+  let all = helpers.concat(own).join(if go { "\n\n" } else { "\n\n\n" })
+  let known = if go { ["encoding/json", "math", "math/big", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf8"] } else { ["math", "re"] }
+  let used = for name in known where all.contains(name.split("/").last().or("") + ".") { name }
+  let imports = if go { for name in used { f"import \"" + name + "\"" } } else { for name in used { "import " + name } }
+  let top = imports.join("\n") + (if imports.is_empty() { "" } else if go { "\n\n" } else { "\n\n\n" })
+  return (if go { "package main\n\n" } else { "" }) + top + all + "\n"
+}
+
+// What a teacher is asked. `shown` are lines such as `f("a b") gives ["a"]`.
+fn xp_lesson(language: Text, phrase: XpPhrase, meaning: Text, shown: Text[], wrong: Text) -> Text {
+  let go = language == "go"
+  let head = xp_head(go, phrase.name, phrase.parameters, phrase.gives)
+  let name = if go { "Go" } else { "Python 3" }
+  let rules = if go { "All numbers are float64. Use what Go already has where you can: the packages strings, math, sort, strconv, slices, unicode and utf8 are imported. Where an example fails, call panic. Text is counted in characters (runes), not bytes." } else { "Use what Python already has where you can: its functions, the methods of its values, and the modules math and re, which are imported. Where an example fails, raise ValueError." }
+  let again = if wrong == "" { "" } else { "\n\nYour last answer was wrong. " + wrong }
+  return f"Write this {name} function.\n\n{head}\n\n{meaning}\n{rules}\nNever change the values it is given; return new ones.\n\nExamples:\n" + shown.join("\n") + f"\n\nAnswer with the whole function in one code block and nothing else." + again
+}
+
+// The inside of the function a teacher answered with.
+fn xp_body(language: Text, answer: Text) -> Text {
+  let fence = answer.split("```")
+  let code = if fence.length() > 1 { fence[1] } else { answer }
+  let lines = code.lines()
+  let word = if language == "go" { "func " } else { "def " }
+  var start = 0 - 1
+  for i in 0.until(lines.length()) { if start < 0 and lines[i].starts_with(word) { start = i } else { start = start } }
+  if start < 0 { return "" }
+  var body: Text[] = []
+  var open = true
+  for i in (start + 1).until(lines.length()) {
+    let line = lines[i]
+    if open and (line.starts_with("}") or line.trim() != "" and line.starts_with(" ") == false and line.starts_with("\t") == false) { open = false } else { open = open }
+    if open { body = body.append(if line.starts_with("    ") { line.drop(4) } else if line.starts_with("\t") { line.drop(1) } else { line }) } else { body = body }
+  }
+  return body.join("\n").trim_end()
+}
+
+fn xp_leaf(kind: Text, text: Text, type: Text) -> XpNode {
+  return {kind: kind, text: text, type: type, mark: 0, kids: []}
+}
+
+fn xp_twice() -> XpFunction {
+  let n = xp_leaf("name", "n", "Number")
+  let two = xp_leaf("number", "2", "Number")
+  let twice: XpNode = {kind: "sum", text: "*", type: "Number", mark: 1, kids: [n, two]}
+  let made: XpFunction = {name: "twice", parameters: [{name: "n", type: "Number"}], gives: "Number", body: twice}
+  return made
+}
+
+test "one function in two languages" {
+  python: XpJob = {language: "python", records: [], functions: [xp_twice()], phrases: []}
+  go: XpJob = {..python, language: "go"}
+  expect xp_program(python) == "def twice(n):\n    return n * 2\n"
+  expect xp_program(go) == "package main\n\nfunc twice(n float64) float64 {\n    return n * 2\n}\n"
+}
+
+test "types and texts" {
+  expect xp_type("Number[]?") == "*[]float64"
+  expect xp_quote("a \"b\"\n") == "\"a \\\"b\\\"\\n\""
+}
+
+test "the inside of an answer" {
+  answer = "Here:\n```python\ndef f(self):\n    if self:\n        return 1\n    return 2\n```\nDone."
+  expect xp_body("python", answer) == "if self:\n    return 1\nreturn 2"
+  expect xp_body("go", "I cannot.") == ""
+}
