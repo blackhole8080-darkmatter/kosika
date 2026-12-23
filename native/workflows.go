@@ -493,8 +493,8 @@ func (r *run) judge(answer Value) (string, []Value) {
 		gathered = []Value{}
 		saved := r.machine.tracing.events
 		r.machine.tracing.events = &gathered
+		defer func() { r.machine.tracing.events = saved }()
 		verdict = r.machine.callTraced(decl, arguments, captured, funcs, 0, expressionEvents)
-		r.machine.tracing.events = saved
 	} else {
 		verdict = r.machine.invoke(decl, arguments, captured, funcs, 0)
 	}
@@ -778,7 +778,7 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 		input.set(name, value)
 	}
 	r.validate(input, model.Input, "$")
-	if r.lessons != nil && r.check == nil && (r.plan == nil || r.plan.votes == 0) {
+	if r.lessons != nil && (r.plan == nil || r.plan.votes == 0) {
 		question := r.question(arguments)
 		lesson := lessonName(learning.workflow, learning.step, model)
 		known := r.lessons.recallExact(lesson, lessonRequest(question, arguments))
@@ -788,7 +788,7 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 			context := lessonContext(arguments, question)
 			known = r.lessons.recallNear(lesson, question, context, r.meaning)
 		}
-		if known != nil && schemaProblem(known.answer, r.checker.schemaFor(model.Output), "$", r.checker.schemaFor(model.Output)) == "" {
+		if known != nil && r.lessonPasses(model, known.answer) {
 			how := newRecord()
 			how.set("how", known.how)
 			how.set("likeness", known.likeness)
@@ -800,6 +800,21 @@ func (r *run) learned(model *ModelDecl, arguments map[string]Value) (Value, *Rec
 		runFail(fmt.Sprintf("Model %s is not connected, and nothing like this has been learned yet", pyRepr(model.Name)))
 	}
 	return nil, nil
+}
+
+// A saved answer must still match its output type and pass the same check
+// a fresh answer would face, in the current step's environment. As in the
+// Python engine, a declined lesson is a miss, not a model retry.
+func (r *run) lessonPasses(model *ModelDecl, answer Value) bool {
+	schema := r.checker.schemaFor(model.Output)
+	if schemaProblem(answer, schema, "$", schema) != "" {
+		return false
+	}
+	if r.check != nil {
+		complaint, _ := r.judge(answer)
+		return strings.TrimSpace(complaint) == ""
+	}
+	return true
 }
 
 // question is what a learning step's question is known by: `learn by`'s
@@ -814,9 +829,10 @@ func (r *run) question(arguments map[string]Value) string {
 	return questionOf(arguments)
 }
 
-// keepLesson keeps a learning step's accepted answer.
+// keepLesson keeps a fresh answer only after model has returned it as accepted,
+// including any verify check. Refusals and fallback values never reach it.
 func (r *run) keepLesson(model *ModelDecl, arguments map[string]Value, answer Value) {
-	if r.learning == nil || r.lessons == nil || r.check != nil || (r.plan != nil && r.plan.votes > 0) {
+	if r.learning == nil || r.lessons == nil || (r.plan != nil && r.plan.votes > 0) {
 		return
 	}
 	question := r.question(arguments)

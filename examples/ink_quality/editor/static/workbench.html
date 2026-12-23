@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kosika Software | Workbench</title>
+<link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/viewport.css"><script src="/workbench-project.js" defer></script><script src="/workbench.js" defer></script><script src="/scene-core.js" defer></script><script src="/upholstery-render.js" defer></script><script src="/landing-render.js" defer></script><script src="/windward-art.js" defer></script><script src="/windward-light.js" defer></script><script src="/ember-art.js" defer></script><script src="/ember-light.js" defer></script><script src="/windward-render.js" defer></script><script src="/slipstream-art.js" defer></script><script src="/aftertram-art.js" defer></script><script src="/slipstream-render.js" defer></script><script src="/witness-art.js" defer></script><script src="/witness-render.js" defer></script><script src="/body-construction.js" defer></script><script src="/wayfinder-turn.js" defer></script><script src="/onion-skin.js" defer></script><script src="/viewport.js" defer></script>
+<link rel="stylesheet" href="/nexus.css"><script src="/nexus-hud.js" defer></script><script src="/nexus.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="Kosika Software Gallery"><span aria-hidden="true">◇</span> Kosika <b>Software</b></a><span class="version">EDITOR / V1</span>
+  <div class="actions"><button id="nexus-tab" type="button">Nexus</button><button id="open">Open project</button><button id="save" hidden>Save project</button><button id="undo" hidden disabled>Undo</button></div>
+</header>
+<input id="project-file" type="file" accept=".json,application/json" hidden>
+<div class="shell">
+<nav aria-label="Workbench">
+  <p class="eyebrow nav-label">WORKBENCH</p>
+  <button id="gallery-tab" aria-current="page"><span aria-hidden="true">⊞</span> Gallery</button>
+  <button id="stage-tab"><span aria-hidden="true">◫</span> Stage</button>
+  <button id="project-tab"><span aria-hidden="true">▤</span> Project</button>
+</nav>
+<main>
+  <div id="status" role="status" aria-live="polite" hidden></div>
+  <section id="gallery" aria-labelledby="gallery-title">
+    <p class="eyebrow">KOSIKA SOFTWARE / LOCAL WORKBENCH</p><h1 id="gallery-title" tabindex="-1">Gallery</h1><p class="intro">Open a project, then switch workspaces without leaving it.</p>
+    <div class="gallery-grid">
+      <article class="project-card featured">
+        <div class="cover-grid" aria-hidden="true"><div class="cover-outline"><i></i><i></i><i></i></div><div class="cover-label">EDITOR FIXTURES</div></div>
+        <div class="card-foot"><div><h2 id="gallery-active">Workspace test project</h2><p id="gallery-count">Ten test shots, including The Witness</p></div><button id="open-demo">Open sample <span aria-hidden="true">↗</span></button></div>
+      </article>
+      <article class="project-card blank"><div class="blank-icon" aria-hidden="true">+</div><h2>Start a project</h2><p>Add a test scene from the Project workspace.</p><button id="new-project">New project</button></article>
+    </div>
+    <p class="footnote">Projects stay local. Save a project file to keep your edits after closing the tab.</p>
+  </section>
+  <section id="stage" aria-labelledby="stage-title" hidden>
+    <div id="studio" class="viewport-studio" hidden>
+      <div id="viewport-body" class="viewport-body">
+        <canvas id="scene-canvas" tabindex="0" aria-label="3D preview. Click to select, or drag with the camera tool."></canvas>
+        <canvas id="depth-cards" aria-label="2.5D staged layers" hidden></canvas>
+        <canvas id="onion-overlay" aria-hidden="true" hidden></canvas>
+        <img id="viewport-image" alt="Stage artwork" draggable="false" hidden>
+      </div>
+    </div>
+    <div class="stage-top">
+      <div class="viewport-identity"><button id="stage-home" type="button" title="Gallery" aria-label="Gallery">◇</button><div><p id="stage-eyebrow">STAGE</p><h1 id="stage-title" tabindex="-1">Stage</h1></div></div>
+      <div id="mode-bar" class="viewport-float viewport-modes" role="group" aria-label="Viewport dimension">
+        <button id="mode-flat" title="2D still">2D</button><button id="mode-depth-view" title="2.5D layered preview">2.5D</button><button id="mode-solid-view" title="3D mesh editor" aria-pressed="true">3D</button>
+      </div>
+      <div class="viewport-float stage-menu">
+        <button id="viewport-undo" title="Undo last project edit" aria-label="Undo" disabled>↶</button>
+        <button id="stage-project" title="Project workspace">Project</button>
+        <details id="viewport-more"><summary aria-label="More actions" title="More actions">•••</summary><div class="viewport-float action-pop">
+          <button id="viewport-save">Save project</button><button id="viewport-open">Open project</button><button id="export">Export PNG</button><button id="viewport-fullscreen">Full screen</button>
+        </div></details>
+      </div>
+    </div>
+    <div id="stage-empty" class="empty viewport-float" hidden><h2>No shot yet</h2><p>Add a test scene in Project, then return to Stage.</p><button id="empty-add">Go to Project</button></div>
+    <div class="viewport-float viewport-tools" id="viewport-tools" role="group" aria-label="Canvas tools">
+      <button id="vp-select" title="Select surfaces" aria-label="Select surfaces" aria-pressed="true">↖</button>
+      <button id="vp-drag" title="Drag the view" aria-label="Drag the view">✥</button>
+      <button id="vp-reset" title="Reset view" aria-label="Reset view">⟲</button>
+    </div>
+    <div id="onion-modes" class="viewport-float" role="group" aria-label="Onion skin" hidden>
+      <button id="onion-toggle" type="button" aria-pressed="false">Onion skin</button><select id="onion-reach" aria-label="How far apart"></select><span id="onion-before">Before</span><span id="onion-after">After</span>
+    </div>
+    <div id="quick-views" class="viewport-float quick-views" role="group" aria-label="Quick view controls"></div>
+    <div id="finish-modes" class="viewport-float finish-modes" role="group" aria-label="Upholstery finish" hidden><button id="finish-plain">Plain</button><button id="finish-styled">Styled</button></div>
+    <div id="slip-modes" class="viewport-float finish-modes" role="group" aria-label="City scene finish" hidden><label for="slip-finish">Finish</label><select id="slip-finish"><option value="scene">Color plate</option><option value="energy">Energy print</option></select><label id="slip-amount-wrap" for="slip-amount">Energy <input id="slip-amount" type="range" min="0" max="100" value="80"><output id="slip-amount-label" for="slip-amount">80%</output></label></div>
+    <div id="turn-modes" class="viewport-float finish-modes" role="group" aria-label="Wayfinder turn construction" hidden>
+      <label for="turn-angle">Yaw</label><input id="turn-angle" type="range" min="-90" max="90" step="5" value="0"><output id="turn-angle-label" for="turn-angle">0°</output><button id="turn-play" type="button">Play turn</button><button id="turn-guides" type="button" aria-pressed="false">Guides</button>
+    </div>
+    <div id="body-modes" class="viewport-float finish-modes" role="group" aria-label="Standing character construction" hidden>
+      <label for="body-build">Build</label><select id="body-build"><option value="lean">Lean</option><option value="broad">Broad</option></select><button id="body-guides" type="button" aria-pressed="false">Guides</button>
+    </div>
+    <div id="tram-motion" class="viewport-float finish-modes" role="group" aria-label="After the Last Tram neon loop" hidden>
+      <button id="tram-play" type="button">Play neon</button><input id="tram-time" type="range" min="0" max="96" value="0" aria-label="Neon loop time"><output id="tram-time-label" for="tram-time">0.00 s</output><button id="tram-still" type="button" disabled>Still</button>
+    </div>
+    <div id="poster-modes" class="viewport-float finish-modes" role="group" aria-label="Poster finishes" hidden>
+      <label for="wind-finish">Finish</label><select id="wind-finish"><option value="plain">Flat colors</option><option value="styled">Print ink</option><option value="copper">Copper light</option><option value="moon">Moonwash</option><option id="wind-sketch" value="sketch" hidden>Pencil / ink</option></select>
+      <details id="wind-light-menu"><summary aria-label="Lighting controls">Light</summary><div class="viewport-float wind-light-panel">
+        <h2>Painterly light</h2>
+        <label for="wind-angle">Direction <output id="wind-angle-label">315°</output></label><input id="wind-angle" type="range" min="0" max="360" step="5">
+        <label for="wind-soft">Shadow softness <output id="wind-soft-label">65%</output></label><input id="wind-soft" type="range" min="0" max="100" step="5">
+        <label for="wind-power">Light strength <output id="wind-power-label">82%</output></label><input id="wind-power" type="range" min="0" max="100" step="1">
+        <button id="wind-light-reset" type="button">Reset light</button>
+      </div></details>
+    </div>
+    <div id="witness-modes" class="viewport-float finish-modes" role="group" aria-label="Portrait expression and print" hidden><label for="witness-expression">Expression</label><select id="witness-expression"><option value="resolve">Resolve</option><option value="unease">Unease</option></select><label for="witness-energy">Energy <input id="witness-energy" type="range" min="0" max="100" value="0"><output id="witness-energy-label" for="witness-energy">0%</output></label><button type="button" id="witness-guides" aria-pressed="false" title="Show the measured facial landmarks">Guides</button></div>
+    <div id="witness-motion" class="viewport-float finish-modes" role="group" aria-label="Witness motion preview" hidden>
+      <button id="witness-play" type="button">Play beat</button><input id="witness-time" type="range" min="0" max="48" value="0" aria-label="Facial beat time"><output id="witness-time-label" for="witness-time">0.00 s</output><button id="witness-still" type="button" disabled>Still</button>
+    </div>
+    <div id="plate-modes" class="viewport-float finish-modes" role="group" aria-label="Scene lighting preview" hidden><button id="plate-values">Values</button><button id="plate-color">Color</button></div>
+    <aside id="inspector" class="viewport-float viewport-layers" aria-label="Stage layers" hidden>
+      <div class="layer-head"><div><h2>Layers <output id="layer-count"></output></h2><p id="selection-info"></p></div><button id="layers-close" aria-label="Close Layers" title="Close Layers">×</button></div>
+      <strong id="selection" class="viewport-selected"></strong><ul id="layer-list" aria-label="Scene layers"></ul>
+    </aside>
+    <div class="viewport-bottom" id="viewport-bottom">
+      <div class="viewport-float viewport-shots" id="stage-shots"><label for="viewport-shot">Shot</label><select id="viewport-shot" aria-label="Current shot"></select></div>
+      <div class="viewport-float viewport-camera" id="camera-dock">
+        <div id="dock-solid" class="cam-row"><label for="camera-position"><span id="camera-label">Camera travel</span><output id="position-value" for="camera-position"></output></label><input id="camera-position" type="range" min="0" max="100" value="0">
+          <details id="lens-menu"><summary title="Field of view">Lens</summary><div class="viewport-float lens-pop"><label for="lens">Vertical field of view <output id="fov" for="lens">55°</output></label><input type="range" min="25" max="90" id="lens" value="55"></div></details>
+        </div>
+        <div id="dock-depth" class="cam-row" hidden><label for="depth-position">Depth push <output id="depth-value" for="depth-position">0%</output></label><input id="depth-position" type="range" min="0" max="39" value="0" aria-label="2.5D camera push"></div>
+        <div id="dock-flat" class="cam-row" hidden><label for="flat-zoom">View zoom <output id="flat-value" for="flat-zoom">100%</output></label><input id="flat-zoom" type="range" min="75" max="240" value="100" aria-label="2D display zoom"></div>
+      </div>
+      <div class="viewport-float viewport-meta" id="viewport-meta"><span id="viewport-selection" aria-live="polite"></span><button id="inspector-toggle" title="Show Layers" aria-label="Layers" aria-expanded="false" aria-controls="inspector">Layers</button></div>
+    </div>
+    <span id="triangles" hidden></span>
+  </section>
+  <section id="project" aria-labelledby="project-title" hidden>
+    <div class="heading"><div><p class="eyebrow">PROJECT / STRUCTURE</p><h1 id="project-title" tabindex="-1">Project</h1><p class="intro">Organize the same shots you open in Stage.</p></div><span class="pill">PROJECT DATA</span></div>
+    <div class="project-grid">
+      <section class="panel project-panel"><h2>Details</h2><label for="project-name">Project name</label><input id="project-name" type="text" maxlength="60" required><p id="project-summary" class="footnote"></p>
+        <label for="fixture">Add a test scene</label><div class="form-row"><select id="fixture"><option value="prison-corridor/1">Corridor dolly</option><option value="cartographer-studio/1">Studio orbit</option><option value="moss-chair/1">Moss chair material study</option><option value="prison-recognition/1">Recognition · Psycho Society</option><option value="lantern-landing/1">Lantern Landing · 2.5D and 3D</option><option value="windward-poster/1">Windward · 2.5D poster</option><option value="ember-gate-poster/1">Ember Gate · 2.5D poster</option><option value="slipstream-courier/1">Slipstream Courier · depth city</option><option value="after-the-last-tram/1">After the Last Tram · night rain</option><option value="witness-portrait/1">The Witness · portrait expression</option><option value="body-construction/1">The Wayfinder · standing construction</option><option value="wayfinder-turn/1">The Wayfinder · turn construction</option></select><button id="add-shot">Add shot</button></div></section>
+      <section class="panel project-panel"><h2>Shots</h2><ol id="project-shots" aria-label="Project shots"></ol><p id="project-empty" class="footnote" hidden>No shots in this project yet.</p>
+        <div id="shot-actions" hidden><label for="shot-name">Selected shot name</label><input id="shot-name" type="text" maxlength="60" required><div class="form-row shot-tools"><button id="duplicate-shot">Duplicate</button><button id="move-up">Move up</button><button id="move-down">Move down</button><button id="show-in-stage">Open in Stage</button></div></div>
+      </section>
+    </div>
+  </section>
+</main>
+</div>
+<dialog id="nexus" class="nx" aria-labelledby="nx-title">
+ <div class="nx-shell">
+  <header class="nx-top"><span>KOSIKA / LOCAL ORCHESTRATION</span><button type="button" id="nx-close" aria-label="Close Nexus">×</button></header>
+  <div class="nx-grid">
+   <section class="nx-identity"><div class="nx-orb-wrap"><canvas id="nx-orb" aria-hidden="true"></canvas><div class="nx-optic" aria-hidden="true"><span>NX / OPTICAL ARRAY</span><span id="nx-optic-state">STANDBY</span></div></div><p class="nx-kicker">CONTROL ROOM / V0</p><h2 id="nx-title">Nexus</h2><p>One motion task. Three specialists. One checked result.</p><p class="nx-sub">Kosika geometry · Browser light and motion</p><p class="nx-sub">Local rules. No network, model or autonomous tools.</p><div class="nx-state" id="nx-badge">READY FOR TASK</div></section>
+   <div class="nx-desk">
+    <section class="nx-card" aria-labelledby="nx-recap-title"><h3 id="nx-recap-title">Last run · This device</h3><p id="nx-recap" aria-live="polite">Loading saved Nexus runs.</p><p id="nx-recap-detail" class="nx-sub"></p><p id="nx-recap-next" class="nx-sub"></p><button type="button" id="nx-preview-next" hidden>Fill suggested brief</button><button type="button" id="nx-forget-recap" hidden>Forget device recap</button></section>
+    <section class="nx-card" aria-labelledby="nx-task-label"><h3 id="nx-task-label">01 · Task</h3><form id="nx-form">
+     <div class="nx-fields"><label>Brief<select name="story"><option value="courier">Courier · lantern</option><option value="wayfinder">Wayfinder · greet</option></select></label><label>Cut<select name="cut"><option>Place first</option><option>Person first</option></select></label><label>Beat<select name="beat"><option>1</option><option selected>2</option><option>3</option></select></label><label>Joint<select name="joint"><option value="left_elbow">Left elbow</option><option value="right_elbow">Right elbow</option><option value="left_knee">Left knee</option><option value="right_knee">Right knee</option></select></label></div>
+     <div class="nx-fields nx-numbers"><label>Start °<input name="start_deg" type="number" min="0" max="115" step="1" value="17" required></label><label>End °<input name="end_deg" type="number" min="0" max="115" step="1" value="82" required></label><label>Tick ms<input name="tick_ms" type="number" min="20" max="1000" step="1" value="100" required></label><label>Cap °/step<input name="cap" type="number" min="1" max="115" step="1" value="3" required></label></div>
+     <button id="nx-run" type="submit">Run Nexus</button><p class="nx-sub">Plans a single rig hinge, not a body animation. You choose the shot and joint.</p>
+    </form></section>
+    <section class="nx-card" aria-labelledby="nx-plan-title"><h3 id="nx-plan-title">02 · Delegation plan</h3><ol id="nx-plan"></ol></section>
+    <section class="nx-card" aria-labelledby="nx-result-title"><h3 id="nx-result-title">03 · Receipt</h3><p id="nx-result" aria-live="polite">Run a task to see which specialists worked and what checked out.</p><svg id="nx-chart" viewBox="0 0 360 76" role="img" aria-label="Verified hinge track" hidden></svg><p id="nx-track" class="nx-sub" hidden></p><ul id="nx-workers"></ul><details class="nx-receipt"><summary>Handoff notes</summary><ul id="nx-handoffs"></ul></details></section>
+    <section class="nx-card nx-memory" aria-labelledby="nx-memory-title"><h3 id="nx-memory-title">04 · Local task history</h3><p id="nx-memory-note" class="nx-sub">Last five results on this browser. No free-text personal data.</p><ol id="nx-memory"></ol><button id="nx-clear" type="button" hidden>Clear history</button></section>
+   </div>
+  </div>
+ </div>
+</dialog>
+</body>
+</html>

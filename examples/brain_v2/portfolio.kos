@@ -1,0 +1,129 @@
+// Classical, deterministic strategy search over three authored shot orders.
+import "creativity.kos"
+record PortfolioAsk { brief: SceneBrief criterion: Text }
+record ScoredPlan { approach: Text beats: SceneBeat[] signature: Text score: Number place_ms: Number person_ms: Number outcome_ms: Number cuts: Number }
+record PortfolioOutcome { state: Text criterion: Text unit: Text metric: Text ranked: ScoredPlan[] top: Text[] checked_by: Text detail: Text }
+export [PortfolioAsk, PortfolioOutcome, rank_portfolio]
+
+fn portfolio_metric(c: Text) -> Text {
+  if c == "early_place" { return "Time to first wide shot" }
+  if c == "early_person" { return "Time to first close shot" }
+  if c == "early_outcome" { return "Time to first reveal" }
+  if c == "few_cuts" { return "Number of cuts" }
+  return ""
+}
+fn portfolio_empty(c: Text, state: Text, checked: Text, reason: Text) -> PortfolioOutcome {
+  return {state: state, criterion: c, unit: "", metric: "", ranked: [], top: [], checked_by: checked, detail: reason}
+}
+fn portfolio_outcome_first(b: SceneBrief) -> ScenePlan {
+  let total = b.duration_ms
+  let first = (total * (if b.mood == "quiet" { 30 } else { 20 }) / 100).floor()
+  let second = (total * (if b.mood == "quiet" { 58 } else { 47 }) / 100).floor()
+  let who = b.subject.trim()
+  let goal = b.goal.trim()
+  return {approach: "Outcome first", beats: [
+    {view: "reveal", start_ms: 0, end_ms: first, direction: "Show the consequence before explaining " + who + "."},
+    {view: "wide", start_ms: first, end_ms: second, direction: "Cut back to where " + who + " started."},
+    {view: "close", start_ms: second, end_ms: total, direction: "Show why " + who + " chose the goal: " + goal + "."}
+  ]}
+}
+fn portfolio_signature(plan: ScenePlan) -> Text {
+  let views = for beat in plan.beats { beat.view }
+  return views.join(">")
+}
+fn portfolio_check_plan(plan: ScenePlan, duration: Number) -> Bool {
+  if plan.beats.length() != 3 { return false }
+  var covered = 0
+  var wide = 0
+  var close = 0
+  var reveal = 0
+  for b in plan.beats {
+    if b.start_ms != covered or b.end_ms.floor() != b.end_ms or b.end_ms - b.start_ms < 750 or b.direction.trim().is_empty() { return false }
+    covered = b.end_ms
+    if b.view == "wide" { wide = wide + 1 }
+    if b.view == "close" { close = close + 1 }
+    if b.view == "reveal" { reveal = reveal + 1 }
+  }
+  return covered == duration and wide == 1 and close == 1 and reveal == 1
+}
+fn portfolio_check_set(plans: ScenePlan[], duration: Number) -> Bool {
+  if plans.length() != 3 { return false }
+  var seen: Text[] = []
+  for p in plans {
+    if not portfolio_check_plan(p, duration) { return false }
+    let sig = portfolio_signature(p)
+    if seen.contains(sig) { return false }
+    seen = seen.append(sig)
+  }
+  return true
+}
+fn portfolio_view_start(plan: ScenePlan, view: Text) -> Number {
+  for b in plan.beats {
+    if b.view == view { return b.start_ms }
+  }
+  return -1
+}
+fn portfolio_score(plan: ScenePlan, c: Text) -> ScoredPlan {
+  let place = portfolio_view_start(plan, "wide")
+  let person = portfolio_view_start(plan, "close")
+  let result = portfolio_view_start(plan, "reveal")
+  let cuts = plan.beats.length() - 1
+  let score = if c == "early_place" { place } else { if c == "early_person" { person } else { if c == "early_outcome" { result } else { cuts } } }
+  return {approach: plan.approach, beats: plan.beats, signature: portfolio_signature(plan), score: score,
+          place_ms: place, person_ms: person, outcome_ms: result, cuts: cuts}
+}
+fn portfolio_rank(base: SceneOutcome, a: PortfolioAsk) -> PortfolioOutcome {
+  if base.state != "ready" { return portfolio_empty(a.criterion, base.state, base.checked_by, base.detail) }
+  let plans = base.plans.append(portfolio_outcome_first(a.brief))
+  if not portfolio_check_set(plans, a.brief.duration_ms) {
+    return portfolio_empty(a.criterion, "check_failed", "timing and shot-order distinctness", "The three candidates did not all pass. No ranking returned.")
+  }
+  let scores = for p in plans { portfolio_score(p, a.criterion) }
+  let ranked = scores.sort_by(field: "score")
+  let winners = for r in ranked where r.score == ranked[0].score { r.approach }
+  let unit = if a.criterion == "few_cuts" { "cuts" } else { "ms" }
+  let metric = portfolio_metric(a.criterion)
+  let intro = metric + " (lower wins): "
+  let best = ranked[0].score.to_text() + " " + unit
+  let detail = if winners.length() == 1 { intro + winners[0] + " leads at " + best + ". Taste is your call." } else { intro + winners.length().to_text() + " strategies tie at " + best + ". You choose." }
+  return {state: "ranked", criterion: a.criterion, unit: unit, metric: metric, ranked: ranked, top: winners,
+          checked_by: "timing and shot-order distinctness", detail: detail}
+}
+fn portfolio_bad_metric(a: PortfolioAsk) -> PortfolioOutcome {
+  return portfolio_empty(a.criterion, "invalid_input", "input validation", "Choose early_place, early_person, early_outcome or few_cuts.")
+}
+workflow portfolio_build(a: PortfolioAsk) -> PortfolioOutcome {
+  base = call plan_creativity(brief: a.brief)
+  ranked = portfolio_rank(base, a)
+}
+workflow rank_portfolio(a: PortfolioAsk) -> PortfolioOutcome {
+  ranked = match not portfolio_metric(a.criterion).is_empty() {
+    case true { call portfolio_build(a: a) }
+    case _ { portfolio_bad_metric(a) }
+  }
+}
+
+test "one shared brief gives distinct checked orders, and the objective changes the winner" {
+  brief = {subject: "a courier", goal: "find a lantern", mood: "quiet", duration_ms: 8000}
+  place = rank_portfolio({brief: brief, criterion: "early_place"})
+  person = rank_portfolio({brief: brief, criterion: "early_person"})
+  outcome = rank_portfolio({brief: brief, criterion: "early_outcome"})
+  expect place.state == "ranked" and place.ranked.length() == 3 and place.top[0] == "Place first"
+  expect person.top[0] == "Person first" and outcome.top[0] == "Outcome first"
+}
+test "the checker rejects a new title on the same order and rejects a timing gap" {
+  plan = {approach: "test", beats: [{view: "wide", start_ms: 0, end_ms: 1000, direction: "wide"}, {view: "close", start_ms: 1000, end_ms: 2000, direction: "close"}, {view: "reveal", start_ms: 2000, end_ms: 3000, direction: "reveal"}]}
+  rename = {approach: "same order", beats: plan.beats}
+  first = {approach: "other", beats: [{view: "close", start_ms: 0, end_ms: 1000, direction: "close"}, {view: "wide", start_ms: 1000, end_ms: 2000, direction: "wide"}, {view: "reveal", start_ms: 2000, end_ms: 3000, direction: "reveal"}]}
+  gap = {approach: "gap", beats: [{view: "wide", start_ms: 1, end_ms: 1000, direction: "wide"}, plan.beats[1], plan.beats[2]]}
+  expect portfolio_check_plan(rename, 3000) and not portfolio_check_set([plan, rename, first], 3000) and not portfolio_check_plan(gap, 3000)
+}
+test "an equal metric preserves all three winners instead of pretending to judge taste" {
+  got = rank_portfolio({brief: {subject: "a courier", goal: "find a lantern", mood: "quiet", duration_ms: 8000}, criterion: "few_cuts"})
+  expect got.top.length() == 3 and got.ranked[0].score == 2 and got.unit == "cuts"
+}
+test "an unknown criterion or an invalid brief emits no ranking" {
+  junk = rank_portfolio({brief: {subject: "a courier", goal: "find a lantern", mood: "quiet", duration_ms: 8000}, criterion: "best"})
+  tiny = rank_portfolio({brief: {subject: "a courier", goal: "find a lantern", mood: "quiet", duration_ms: 100}, criterion: "early_place"})
+  expect junk.state == "invalid_input" and junk.ranked.length() == 0 and tiny.state == "invalid_input" and tiny.top.length() == 0
+}

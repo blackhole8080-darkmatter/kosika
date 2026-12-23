@@ -1,0 +1,95 @@
+// Stylized 3D coordinates feed a 2.5D drawing. This is not a mesh or a skeleton.
+record TurnAsk { shot:Text }
+record TurnV { x:Number y:Number z:Number }
+record TurnP { x:Number y:Number depth:Number }
+record TurnDir { x:Number z:Number }
+record TurnRing { left:TurnP right:TurnP }
+record TurnEye { visible:Number inner:TurnP outer:TurnP upper:TurnP lower:TurnP iris:TurnP browA:TurnP browB:TurnP browC:TurnP }
+record TurnEar { visible:Number top:TurnP back:TurnP lobe:TurnP front:TurnP }
+record TurnFrame {
+ index:Number yaw:Number skin:TurnRing[] hair:TurnRing[] center:TurnP[] fringe:TurnP[] sweep:TurnP[]
+ leftEye:TurnEye rightEye:TurnEye leftEar:TurnEar rightEar:TurnEar
+ nose:TurnP[] lips:TurnP[] cheeks:TurnP[] shoulders:TurnP[] collar:TurnP[] neck:TurnP[] throat:TurnRing[]
+}
+record TurnPlan { shot:Text frames:TurnFrame[] }
+fn turn_project(p:TurnV,angle:Number) -> TurnP {
+ let c=angle.cos()
+ let s=angle.sin()
+ let x=p.x*c+p.z*s
+ let z=p.z*c-p.x*s
+ let k=1.51*710/(710-z)
+ return {x:360+x*k,y:345+p.y*k,depth:z}
+}
+fn turn_p(x:Number,y:Number,z:Number,angle:Number) -> TurnP {
+ return turn_project({x:x,y:y,z:z},angle)
+}
+// Measure the visible width of each cross section at that angle without flattening Z.
+fn turn_directions() -> TurnDir[] {
+ return for i in 0 until 32 {
+  let a=i*11.25
+  {x:a.sin(),z:a.cos()}
+ }
+}
+fn turn_ring(y:Number,rx:Number,front:Number,back:Number,c:Number,s:Number,dirs:TurnDir[]) -> TurnRing {
+ let pts=for d in dirs {
+  let rz=if d.z>=0 {front} else {back}
+  let x=rx*d.x
+  let z=rz*d.z
+  let q=z*c-x*s
+  let k=1.51*710/(710-q)
+  {x:360+(x*c+z*s)*k,y:345+y*k,depth:q}
+ }
+ let sort=pts.sort_by(field:"x")
+ return {left:sort[0],right:sort[31]}
+}
+fn turn_eye(s:Number,a:Number) -> TurnEye {
+ let visible=a.cos()*0.85-s*a.sin()*0.58
+ return {visible:visible,inner:turn_p(s*15,-2,83,a),outer:turn_p(s*63,-5,58,a),
+  upper:turn_p(s*34,-16,78,a),lower:turn_p(s*36,7,77,a),iris:turn_p(s*36,-5,78,a),
+  browA:turn_p(s*15,-26,86,a),browB:turn_p(s*41,-38,81,a),browC:turn_p(s*67,-25,58,a)}
+}
+fn turn_ear(s:Number,a:Number) -> TurnEar {
+ let visible=a.cos()*0.21-s*a.sin()*0.95
+ return {visible:visible,top:turn_p(s*93,-19,-7,a),back:turn_p(s*104,3,-24,a),
+  lobe:turn_p(s*95,46,-9,a),front:turn_p(s*92,11,10,a)}
+}
+fn turn_render_frame(i:Number,dirs:TurnDir[]) -> TurnFrame {
+ let a=(i-18)*5
+ let c=a.cos()
+ let s=a.sin()
+ let skin=[turn_ring(-101,12,12,21,c,s,dirs),turn_ring(-88,57,57,53,c,s,dirs),turn_ring(-65,83,68,79,c,s,dirs),turn_ring(-31,94,78,88,c,s,dirs),turn_ring(3,93,81,89,c,s,dirs),turn_ring(25,91,71,81,c,s,dirs),turn_ring(51,80,67,55,c,s,dirs),turn_ring(74,61,56,30,c,s,dirs),turn_ring(94,34,48,9,c,s,dirs),turn_ring(101,11,38,0,c,s,dirs)]
+ let hair=[turn_ring(-139,7,13,18,c,s,dirs),turn_ring(-126,54,55,57,c,s,dirs),turn_ring(-106,82,75,85,c,s,dirs),turn_ring(-77,102,84,101,c,s,dirs),turn_ring(-44,104,83,103,c,s,dirs),turn_ring(-20,100,75,100,c,s,dirs),turn_ring(0,94,66,94,c,s,dirs),turn_ring(15,90,51,91,c,s,dirs)]
+ let center=[turn_p(0,-94,47,a),turn_p(0,-48,80,a),turn_p(0,-3,86,a),turn_p(0,26,105,a),turn_p(0,55,73,a),turn_p(0,98,48,a)]
+ let fringe=[turn_p(-92,-16,35,a),turn_p(-70,-19,60,a),turn_p(-59,-41,69,a),turn_p(-37,-48,77,a),turn_p(-14,-67,78,a),turn_p(-19,-50,86,a),turn_p(8,-59,84,a),turn_p(27,-80,71,a),turn_p(50,-67,66,a),turn_p(73,-44,58,a),turn_p(88,-22,39,a)]
+ let sweep=[turn_p(-86,-52,59,a),turn_p(-64,-80,68,a),turn_p(-29,-99,75,a),turn_p(11,-120,63,a),turn_p(41,-121,55,a),turn_p(71,-98,61,a),turn_p(87,-66,56,a)]
+ let nose=[turn_p(0,-18,87,a),turn_p(0,6,99,a),turn_p(0,26,113,a),turn_p(0,37,96,a),turn_p(-16,32,78,a),turn_p(16,32,78,a)]
+ let lips=[turn_p(-27,56,66,a),turn_p(-12,52,75,a),turn_p(0,55,82,a),turn_p(12,52,75,a),turn_p(27,56,66,a),turn_p(0,63,79,a)]
+ let cheeks=[turn_p(-78,11,52,a),turn_p(78,11,52,a),turn_p(-65,40,55,a),turn_p(65,40,55,a)]
+ // Rigid upper-body landmarks use the same yaw, so the jacket tracks the bust.
+ let shoulders=[turn_p(-161,171,-3,a),turn_p(161,171,-3,a),turn_p(-192,225,-8,a),turn_p(192,225,-8,a),turn_p(-120,173,44,a),turn_p(120,173,44,a),turn_p(0,184,68,a),turn_p(0,242,73,a),turn_p(-113,189,-75,a),turn_p(113,189,-75,a)]
+ let collar=[turn_p(-48,142,22,a),turn_p(48,142,22,a),turn_p(-64,149,52,a),turn_p(64,149,52,a),turn_p(-17,215,79,a),turn_p(17,215,79,a),turn_p(-21,181,69,a),turn_p(21,181,69,a)]
+ let throat=[turn_ring(76,33,32,29,c,s,dirs),turn_ring(102,40,39,34,c,s,dirs),turn_ring(142,41,42,40,c,s,dirs),turn_ring(158,46,43,41,c,s,dirs)]
+ let neck=[turn_p(-38,80,0,a),turn_p(38,80,0,a),turn_p(-42,153,2,a),turn_p(42,153,2,a),turn_p(0,151,34,a),turn_p(0,96,40,a),turn_p(0,134,-31,a)]
+ return {index:i,yaw:a,skin:skin,hair:hair,center:center,fringe:fringe,sweep:sweep,leftEye:turn_eye(-1,a),rightEye:turn_eye(1,a),leftEar:turn_ear(-1,a),rightEar:turn_ear(1,a),nose:nose,lips:lips,cheeks:cheeks,shoulders:shoulders,collar:collar,neck:neck,throat:throat}
+}
+fn turn_frame(i:Number) -> TurnFrame {
+ return turn_render_frame(i,turn_directions())
+}
+fn turn_plan(a:TurnAsk) -> TurnPlan {
+ let dirs=turn_directions()
+ return {shot:a.shot,frames:for i in 0 until 37 {turn_render_frame(i,dirs)}}
+}
+workflow wayfinder_turn(a:TurnAsk) -> TurnPlan {
+ plan=turn_plan(a)
+}
+test "front preserves paired eye widths, side foreshortens and hides the far eye" {
+ expect (turn_frame(18).leftEye.inner.x+turn_frame(18).rightEye.inner.x-720).abs()<0.0001
+ expect turn_frame(27).rightEye.outer.x-turn_frame(27).rightEye.inner.x<turn_frame(27).leftEye.inner.x-turn_frame(27).leftEye.outer.x
+ expect turn_frame(36).leftEye.visible>0 and turn_frame(36).rightEye.visible<0
+ expect turn_frame(0).rightEye.visible>0 and turn_frame(0).leftEye.visible<0
+}
+test "nose and shoulders keep depth through the entire turn" {
+ expect turn_frame(36).nose[2].x>turn_frame(36).skin[4].right.x
+ expect turn_frame(36).shoulders[0].depth>turn_frame(36).shoulders[1].depth
+ expect (turn_frame(0).nose[2].x+turn_frame(36).nose[2].x-720).abs()<0.0001
+}

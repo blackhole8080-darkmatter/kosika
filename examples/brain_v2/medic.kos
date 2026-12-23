@@ -1,0 +1,84 @@
+// Test Medic classifies a bounded log excerpt. It never executes it.
+record MedicReport { suite: Text exit_code: Number lines: Text[] }
+record MedicFinding { cause: Text line: Number evidence: Text proposal: Text proposal_status: Text }
+record MedicOutcome { state: Text findings: MedicFinding[] checked_by: Text detail: Text }
+export [MedicReport, MedicOutcome, inspect_tests]
+
+fn medic_valid(r: MedicReport) -> Bool {
+  if r.suite.trim().is_empty() or r.suite.length() > 64 or r.exit_code < 0 or r.exit_code > 255 or r.exit_code.floor() != r.exit_code or r.lines.length() == 0 or r.lines.length() > 40 { return false }
+  for line in r.lines {
+    if line.length() > 320 or line.contains("\n") or line.contains("\r") or line.contains("\u001b") { return false }
+  }
+  return true
+}
+fn medic_content(raw: Text) -> Text {
+  let s = raw.trim()
+  return if s.starts_with("E ") { s.slice(2, s.length()).trim() } else { s }
+}
+fn medic_cause(raw: Text) -> Text {
+  let s = medic_content(raw)
+  if s.starts_with("ModuleNotFoundError: ") { return "missing_module" }
+  if s.starts_with("ImportError: ") { return "import_error" }
+  if s.starts_with("PermissionError: ") { return "permission_denied" }
+  if s.starts_with("TimeoutExpired: ") or s.starts_with("subprocess.TimeoutExpired: ") { return "test_timeout" }
+  if s == "AssertionError" or s.starts_with("AssertionError: ") or (raw.trim().starts_with("E ") and s.starts_with("assert ")) { return "assertion_failed" }
+  if s.starts_with("Check failed: ") { return "kosika_check_failed" }
+  if s.starts_with("--- FAIL: ") { return "go_test_failed" }
+  return ""
+}
+fn medic_proposal(cause: Text) -> Text {
+  if cause == "missing_module" { return "Check the test interpreter and the project's dependency list before adding anything." }
+  if cause == "import_error" { return "Check the imported name against the installed module and its version." }
+  if cause == "permission_denied" { return "Check which path and account the test used; do not broaden access as a shortcut." }
+  if cause == "test_timeout" { return "Reproduce the single test and check where it waits before raising the timeout." }
+  if cause == "assertion_failed" { return "Compare actual vs. expected and reproduce this specific case before changing either." }
+  if cause == "kosika_check_failed" { return "Read the first checker diagnostic and check the indicated declaration before editing." }
+  return "Inspect the named Go test and the lines around its failure; this line does not identify a root cause."
+}
+fn medic_find(r: MedicReport) -> MedicOutcome {
+  let checked = "recognized log prefixes and supplied exit code"
+  if not medic_valid(r) {
+    return {state: "invalid_input", findings: [], checked_by: "input validation", detail: "Use a suite name, exit code 0 to 255 and 1 to 40 plain lines (320 characters each)."}
+  }
+  var found: MedicFinding[] = []
+  for i in 0 until r.lines.length() {
+    let cause = medic_cause(r.lines[i])
+    if not cause.is_empty() {
+      found = found.append({cause: cause, line: i + 1, evidence: r.lines[i], proposal: medic_proposal(cause), proposal_status: "unverified next step"})
+    }
+  }
+  if found.length() == 0 {
+    if r.exit_code == 0 {
+      return {state: "no_signals", findings: [], checked_by: checked, detail: "No recognized failure line in this excerpt; not a proof that every test ran."}
+    }
+    return {state: "unclassified_failure", findings: [], checked_by: checked, detail: "The supplied run exited nonzero, but this excerpt does not give a recognized cause."}
+  }
+  if r.exit_code == 0 {
+    return {state: "inconsistent", findings: found, checked_by: checked, detail: "Failure-like lines and a zero exit code disagree. Check whether the excerpt and exit code describe the same run."}
+  }
+  let detail = found.length().to_text() + " recognized failure signal(s). First: " + found[0].cause + " on line " + found[0].line.to_text() + ". Suggested checks are unverified."
+  return {state: "signals_found", findings: found, checked_by: checked, detail: detail}
+}
+workflow inspect_tests(r: MedicReport) -> MedicOutcome {
+  out = medic_find(r)
+}
+
+test "failure evidence keeps its original line and proposal stays unverified" {
+  got = inspect_tests({suite: "pytest", exit_code: 1, lines: ["collected 1 item", "E   AssertionError: expected 3, got 4"]})
+  expect got.state == "signals_found" and got.findings[0].line == 2 and got.findings[0].cause == "assertion_failed"
+  expect got.findings[0].evidence == "E   AssertionError: expected 3, got 4" and got.findings[0].proposal_status == "unverified next step"
+}
+test "unknown nonzero failures are not declared harmless or diagnosed by guessing" {
+  got = inspect_tests({suite: "Go", exit_code: 1, lines: ["note: the test mentions AssertionError"]})
+  expect got.state == "unclassified_failure" and got.findings.length() == 0
+}
+test "a clean excerpt does not certify the suite and disagreement is visible" {
+  a = inspect_tests({suite: "Go", exit_code: 0, lines: ["ok demo"]})
+  b = inspect_tests({suite: "Go", exit_code: 0, lines: ["--- FAIL: TestAngle"]})
+  expect a.state == "no_signals" and b.state == "inconsistent"
+}
+test "empty, multiline and invalid exit status inputs refuse" {
+  expect medic_find({suite: "pytest", exit_code: 1, lines: []}).state == "invalid_input"
+  expect medic_find({suite: "pytest", exit_code: 2, lines: ["one\ntwo"]}).state == "invalid_input"
+  expect medic_find({suite: "pytest", exit_code: 256, lines: ["one"]}).state == "invalid_input"
+}

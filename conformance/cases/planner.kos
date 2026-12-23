@@ -1,0 +1,56 @@
+// An agent that finds its own plan, acts, checks what is true afterwards and
+// tries another way: std/planner.kos and std/taught.kos, at work in a `for`
+// step.
+
+import "std/planner.kos"
+import "std/taught.kos"
+
+record World { facts: Text[] want: Text[] broken: Text moves: PlanMove[] }
+
+fn skills() -> PlanSkill[] {
+  return [
+    {name: "ask_cache", needs: ["key"], gives: ["page"], cost: 1},
+    {name: "ask_disk", needs: ["key"], gives: ["page"], cost: 2},
+    {name: "render", needs: ["page"], gives: ["shown"], cost: 1}
+  ]
+}
+fn turn_of(w: World) -> PlanTurn { return plan_turn(w.facts, w.want, skills(), w.moves) }
+fn act(w: World, turn: PlanTurn) -> World {
+  if turn.skill == w.broken { fail f"{turn.skill} is down" }
+  for skill in skills() { if skill.name == turn.skill { return {..w, facts: w.facts.concat(skill.gives)} } }
+  return w
+}
+fn same(w: World) -> World { return w }
+fn moved(before: World, after: World, turn: PlanTurn) -> World {
+  for skill in skills() {
+    if skill.name == turn.skill { return {..after, moves: before.moves.append(plan_judge(skill, before.facts, after.facts))} }
+  }
+  return after
+}
+fn latest(start: World, passes: World[]) -> World { return passes.last().or(start) }
+
+workflow one_turn(w: World) -> World {
+  turn = turn_of(w)
+  next = act(w, turn) otherwise same(w)
+  out  = moved(w, next, turn)
+}
+workflow main(start: World) -> World {
+  passes = for n in [1, 2, 3, 4] limit 4 { call one_turn(w: latest(start, passes)) }
+  out    = latest(start, passes)
+}
+
+test "it goes the cheap way when that works" {
+  r = main({facts: ["key"], want: ["shown"], broken: "", moves: []})
+  expect r.facts == ["key", "page", "shown"]
+  expect plan_words(r.moves) == "1. ask_cache: worked. It gave page.\n2. render: worked. It gave shown."
+}
+test "it goes another way when that fails" {
+  r = main({facts: ["key"], want: ["shown"], broken: "ask_cache", moves: []})
+  expect r.facts == ["key", "page", "shown"]
+  expect plan_words(r.moves) == "1. ask_cache: failed. It did not give page.\n2. ask_disk: worked. It gave page.\n3. render: worked. It gave shown."
+}
+test "a formula is a skill only when it gets every example" {
+  sheet: TaughtSheet = {gives: "area", about: "", needs: ["w", "h"], examples: [{values: [2, 2], answer: 4}, {values: [1, 5], answer: 5}, {values: [3, 4], answer: 12}, {values: [0.5, 6], answer: 3}]}
+  expect taught_problem(sheet, {gives: "area", needs: ["w", "h"], formula: "w * h"}) == ""
+  expect taught_problem(sheet, {gives: "area", needs: ["w", "h"], formula: "w + h"}) == "The formula gives 6, but w = 1, h = 5 gives area = 5."
+}

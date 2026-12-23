@@ -1,0 +1,62 @@
+// Geometry from supplied annotations. Does not read images or infer depth.
+record VisionBox { left: Number top: Number right: Number bottom: Number }
+record VisionPair { a: VisionBox b: VisionBox }
+record VisionOutcome { state: Text overlap_width: Number overlap_height: Number overlap_area: Number union_area: Number checked_by: Text detail: Text }
+export [VisionBox, VisionPair, VisionOutcome, check_vision_pair]
+
+fn vision_box_ok(box: VisionBox) -> Bool {
+  let edges = [box.left, box.top, box.right, box.bottom]
+  for v in edges {
+    if v < 0 or v > 4096 or v.floor() != v { return false }
+  }
+  return box.left < box.right and box.top < box.bottom
+}
+fn vision_area(b: VisionBox) -> Number {
+  return (b.right - b.left) * (b.bottom - b.top)
+}
+fn vision_geometry(pair: VisionPair) -> VisionOutcome {
+  if not vision_box_ok(pair.a) or not vision_box_ok(pair.b) {
+    return {state: "invalid_input", overlap_width: 0, overlap_height: 0, overlap_area: 0, union_area: 0, checked_by: "input validation",
+            detail: "Use whole edges from 0 to 4096, with left < right and top < bottom."}
+  }
+  let a = pair.a
+  let b = pair.b
+  let w = a.right.min(b.right) - a.left.max(b.left)
+  let h = a.bottom.min(b.bottom) - a.top.max(b.top)
+  let total = vision_area(a) + vision_area(b)
+  if w < 0 or h < 0 {
+    return {state: "separate", overlap_width: 0, overlap_height: 0, overlap_area: 0, union_area: total, checked_by: "edge comparison",
+            detail: "The supplied boxes have a gap on at least one axis."}
+  }
+  if w == 0 or h == 0 {
+    return {state: "touching", overlap_width: w, overlap_height: h, overlap_area: 0, union_area: total, checked_by: "edge comparison",
+            detail: "The supplied boxes meet at an edge or corner, but share no area."}
+  }
+  let area = w * h
+  return {state: "overlap", overlap_width: w, overlap_height: h, overlap_area: area, union_area: total - area, checked_by: "edge comparison",
+          detail: "The supplied boxes share a rectangle with positive area."}
+}
+workflow check_vision_pair(pair: VisionPair) -> VisionOutcome {
+  out = vision_geometry(pair)
+}
+
+test "an offset pair has a shared rectangle and counts it once in the union" {
+  got = check_vision_pair({a: {left: 0, top: 0, right: 8, bottom: 5}, b: {left: 6, top: 3, right: 10, bottom: 7}})
+  expect got.state == "overlap" and got.overlap_width == 2 and got.overlap_height == 2
+  expect got.overlap_area == 4 and got.union_area == 52
+}
+test "edge and corner contact are not area overlap, and a gap is different" {
+  a = {left: 0, top: 0, right: 3, bottom: 3}
+  edge = check_vision_pair({a: a, b: {left: 3, top: 1, right: 4, bottom: 2}})
+  corner = check_vision_pair({a: a, b: {left: 3, top: 3, right: 5, bottom: 5}})
+  gap = check_vision_pair({a: a, b: {left: 4, top: 1, right: 5, bottom: 2}})
+  expect edge.state == "touching" and edge.overlap_area == 0 and edge.overlap_height == 1
+  expect corner.state == "touching" and corner.overlap_height == 0 and corner.overlap_width == 0
+  expect gap.state == "separate" and gap.overlap_area == 0
+}
+test "fractional, inverted and out-of-range coordinates are refused" {
+  a = {left: 0, top: 0, right: 3, bottom: 3}
+  expect vision_geometry({a: a, b: {left: 0, top: 0, right: 1.5, bottom: 3}}).state == "invalid_input"
+  expect vision_geometry({a: a, b: {left: 4, top: 0, right: 4, bottom: 3}}).state == "invalid_input"
+  expect vision_geometry({a: a, b: {left: 4, top: 0, right: 4097, bottom: 3}}).state == "invalid_input"
+}

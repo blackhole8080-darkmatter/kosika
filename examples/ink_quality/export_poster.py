@@ -20,11 +20,27 @@ def validate(svg_path):
     root = ET.parse(svg_path).getroot()
     if root.tag != SVG + "svg" or [g.get("id") for g in root] != ROLES:
         raise ValueError("Expected ordered background, lead, support, lettering groups")
-    if any(g.tag != SVG + "g" or not len(g) for g in root):
+    shot_frame = root.get("data-art-kind") == "shot-frame"
+    if any(g.tag != SVG + "g" or (not len(g) and not (shot_frame and g.get("id") == "lettering")) for g in root):
         raise ValueError("Each role must be a non-empty vector group")
     width, height = (int(root.get(x)) for x in ("width", "height"))
-    if root.get("viewBox") != f"0 0 {width} {height}":
+    if shot_frame:
+        fields = root.get("viewBox", "").split()
+        if len(fields) != 4 or not all(re.fullmatch(r"-?[0-9]{1,7}(?:\.[0-9]{1,6})?", s) for s in fields):
+            raise ValueError("Shot requires a bounded camera viewport")
+        _, _, vw, vh = map(float, fields)
+        if not (0 < vw <= width and 0 < vh <= height and abs(vw * height - vh * width) < 0.01):
+            raise ValueError("Shot viewport must match the output aspect ratio")
+    elif root.get("viewBox") != f"0 0 {width} {height}":
         raise ValueError("Canvas and viewBox disagree")
+    if root.get("data-art-kind") == "layered-vector":
+        allowed = {SVG + tag for tag in ("g", "path", "rect", "circle", "ellipse", "defs", "linearGradient", "radialGradient", "stop", "clipPath")}
+        for node in root.iter():
+            if node is root:
+                continue
+            if node.tag not in allowed or any(name.lower().startswith("on") or "href" in name or ("url(" in value and not re.fullmatch(r"url\(#[\w-]+\)", value)) for name, value in node.attrib.items()):
+                raise ValueError("Layered vector art requires local paint geometry")
+        return width, height, []
     found = set()
     for node in root[-1]:
         if node.tag != SVG + "text":
@@ -48,7 +64,7 @@ def validate(svg_path):
         if missing:
             raise ValueError(f"Font lacks: {''.join(missing)}")
         found.add(f"{family} {weight}")
-    if not found:
+    if not found and not shot_frame:
         raise ValueError("No non-empty editable title")
     return width, height, sorted(found)
 

@@ -1,0 +1,94 @@
+// This skill analyses supplied, already calibrated readings. It does not
+// read hardware, calibrate a device, or infer what the environment was.
+export [SenseSample, SenseAsk, SenseReading, SenseOutcome, assess_senses, verify_sense_reading]
+record SenseSample { offset_ms: Number lux: Number }
+record SenseAsk { channel: Text unit: Text period_ms: Number calibration_min: Number calibration_max: Number low: Number high: Number samples: SenseSample[] }
+record SenseReading { mean_numerator: Number mean_denominator: Number min_lux: Number max_lux: Number band: Text }
+record SenseOutcome { state: Text reading: SenseReading? checked_by: Text detail: Text }
+
+fn sense_whole_between(n: Number, lo: Number, hi: Number) -> Bool {
+  return n >= lo and n <= hi and n.floor() == n
+}
+fn sense_refusal(state: Text, detail: Text) -> SenseOutcome {
+  return {state: state, reading: null, checked_by: "channel, units, cadence and calibration range", detail: detail}
+}
+fn sense_shape(a: SenseAsk) -> Text {
+  if a.channel != "ambient_light" or a.unit != "lux" { return "This entry takes the ambient_light channel in lux only." }
+  if not sense_whole_between(a.period_ms, 1, 10000) { return "Use a whole sample period from 1 to 10000 milliseconds." }
+  if a.samples.length() < 2 or a.samples.length() > 64 { return "Supply 2 to 64 samples." }
+  if not sense_whole_between(a.calibration_min, 0, 999999) or not sense_whole_between(a.calibration_max, a.calibration_min + 1, 1000000) {
+    return "Declare an increasing calibrated range in whole lux from 0 to 1000000."
+  }
+  if not sense_whole_between(a.low, a.calibration_min, a.calibration_max) or not sense_whole_between(a.high, a.low, a.calibration_max) {
+    return "Declare ordered whole-lux thresholds inside the calibrated range."
+  }
+  return ""
+}
+fn sense_band(total: Number, n: Number, a: SenseAsk) -> Text {
+  if total < n * a.low { return "below" }
+  if total > n * a.high { return "above" }
+  return "within"
+}
+fn verify_sense_reading(a: SenseAsk, r: SenseReading) -> Bool {
+  if not sense_shape(a).is_empty() or r.mean_denominator != a.samples.length() { return false }
+  var left = r.mean_numerator
+  var low_seen = false
+  var high_seen = false
+  for i in 0 until a.samples.length() {
+    let s = a.samples[i]
+    if s.offset_ms != i * a.period_ms or not sense_whole_between(s.lux, a.calibration_min, a.calibration_max) { return false }
+    if s.lux < r.min_lux or s.lux > r.max_lux { return false }
+    low_seen = low_seen or s.lux == r.min_lux
+    high_seen = high_seen or s.lux == r.max_lux
+    left = left - s.lux
+  }
+  let valid_band = (r.band == "below" and r.mean_numerator < a.low * r.mean_denominator) or (r.band == "above" and r.mean_numerator > a.high * r.mean_denominator) or (r.band == "within" and r.mean_numerator >= a.low * r.mean_denominator and r.mean_numerator <= a.high * r.mean_denominator)
+  return left == 0 and low_seen and high_seen and valid_band
+}
+fn assess_senses(a: SenseAsk) -> SenseOutcome {
+  let problem = sense_shape(a)
+  if not problem.is_empty() { return sense_refusal("invalid_input", problem) }
+  var min_lux = a.calibration_max
+  var max_lux = a.calibration_min
+  var total = 0
+  for i in 0 until a.samples.length() {
+    let s = a.samples[i]
+    if s.offset_ms != i * a.period_ms {
+      return sense_refusal("irregular_timing", "Sample " + i.to_text() + " is not on the declared cadence, starting at offset 0. No reading was returned.")
+    }
+    if not sense_whole_between(s.lux, a.calibration_min, a.calibration_max) {
+      return sense_refusal("out_of_calibration", "Sample " + i.to_text() + " is not a whole lux value inside the declared calibration. No reading was returned.")
+    }
+    if s.lux < min_lux { min_lux = s.lux }
+    if s.lux > max_lux { max_lux = s.lux }
+    total = total + s.lux
+  }
+  let n = a.samples.length()
+  let band = sense_band(total, n, a)
+  let reading = {mean_numerator: total, mean_denominator: n, min_lux: min_lux, max_lux: max_lux, band: band}
+  if not verify_sense_reading(a, reading) { return sense_refusal("check_failed", "The reading did not pass the window checker.") }
+  let sentence = "Checked " + n.to_text() + " supplied light samples. Exact mean: " + total.to_text() + "/" + n.to_text() + " lux (min " + min_lux.to_text() + ", max " + max_lux.to_text() + "), " + band + " the declared " + a.low.to_text() + " to " + a.high.to_text() + " lux band."
+  return {state: "checked", reading: reading, checked_by: "sample cadence, calibration, exact sum, extrema witnesses and inclusive thresholds", detail: sentence}
+}
+fn sense_test(samples: SenseSample[]) -> SenseAsk {
+  return {channel: "ambient_light", unit: "lux", period_ms: 20, calibration_min: 0, calibration_max: 800, low: 40, high: 60, samples: samples}
+}
+test "valid supplied light gives an exact mean and inclusive classification" {
+  a = sense_test([{offset_ms: 0, lux: 33}, {offset_ms: 20, lux: 47}])
+  got = assess_senses(a)
+  expect got.state == "checked" and got.reading.value().band == "within"
+  expect got.reading.value().mean_numerator == 80 and got.reading.value().mean_denominator == 2
+}
+test "bad calibration, irregular timing, and missing samples never return readings" {
+  over = assess_senses(sense_test([{offset_ms: 0, lux: 33}, {offset_ms: 20, lux: 801}]))
+  gap = assess_senses(sense_test([{offset_ms: 0, lux: 33}, {offset_ms: 40, lux: 40}]))
+  empty = assess_senses(sense_test([]))
+  expect over.state == "out_of_calibration" and not over.reading.exists()
+  expect gap.state == "irregular_timing" and not gap.reading.exists()
+  expect empty.state == "invalid_input" and not empty.reading.exists()
+}
+test "independent checker refuses fabricated extrema and incorrect classification" {
+  a = sense_test([{offset_ms: 0, lux: 33}, {offset_ms: 20, lux: 47}])
+  expect not verify_sense_reading(a, {mean_numerator: 80, mean_denominator: 2, min_lux: 30, max_lux: 47, band: "within"})
+  expect not verify_sense_reading(a, {mean_numerator: 80, mean_denominator: 2, min_lux: 33, max_lux: 47, band: "below"})
+}

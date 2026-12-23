@@ -1,0 +1,29 @@
+// Example publisher module, with no model, memory or tools.
+import "contract.kos"
+export [WindowAsk, WindowReply, window_card, cue_window]
+record WindowAsk { duration_ms: Number }
+record WindowReply { state: Text first_ms: Number last_ms: Number }
+
+fn window_card() -> AgentCard {
+  return {id: "example.cue-window/v1", title: "Cue Window", topic: "film",
+          input: "WindowAsk", output: "WindowReply", access: "none", lessons: "none"}
+}
+fn window_span(a: WindowAsk) -> WindowReply {
+  if a.duration_ms < 1500 or a.duration_ms > 30000 or a.duration_ms.floor() != a.duration_ms {
+    return {state: "invalid", first_ms: 0, last_ms: 0}
+  }
+  return {state: "ready", first_ms: 250, last_ms: a.duration_ms - 400}
+}
+workflow cue_window(a: WindowAsk) -> WindowReply {
+  out = window_span(a)
+}
+
+test "publisher reserves the opening and closing holds" {
+  expect window_span({duration_ms: 1500}).first_ms == 250
+  expect window_span({duration_ms: 1500}).last_ms == 1100
+}
+test "publisher rejects fractions and out-of-range durations" {
+  expect window_span({duration_ms: 1499}).state == "invalid"
+  expect window_span({duration_ms: 1500.5}).state == "invalid"
+  expect window_span({duration_ms: 30001}).state == "invalid"
+}

@@ -1,0 +1,7 @@
+{
+  "task": {
+    "specialist": "shot-cues/v1",
+    "brief": "Hand wakes the relay; hold while waiting for the far answer.",
+    "duration_ms": 12000
+  }
+}

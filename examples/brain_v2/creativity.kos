@@ -1,0 +1,93 @@
+// Two authored storyboard strategies applied to a supplied brief.
+record SceneBrief { subject: Text goal: Text mood: Text duration_ms: Number }
+record SceneBeat { view: Text start_ms: Number end_ms: Number direction: Text }
+record ScenePlan { approach: Text beats: SceneBeat[] }
+record SceneOutcome { state: Text plans: ScenePlan[] checked_by: Text detail: Text }
+export [SceneBrief, SceneBeat, ScenePlan, SceneOutcome, plan_creativity]
+
+fn scene_brief_error(b: SceneBrief) -> Text {
+  if b.subject.trim().is_empty() or b.subject.length() > 80 or b.goal.trim().is_empty() or b.goal.length() > 120 {
+    return "Supply a subject (1 to 80 characters) and a goal (1 to 120)."
+  }
+  if b.mood != "quiet" and b.mood != "urgent" { return "Choose mood quiet or urgent." }
+  if b.duration_ms < 4500 or b.duration_ms > 18000 or b.duration_ms.floor() != b.duration_ms {
+    return "Use a whole duration from 4500 to 18000 milliseconds."
+  }
+  return ""
+}
+fn scene_beat(view: Text, start: Number, end: Number, direction: Text) -> SceneBeat {
+  return {view: view, start_ms: start, end_ms: end, direction: direction}
+}
+fn scene_candidates(b: SceneBrief) -> ScenePlan[] {
+  let who = b.subject.trim()
+  let goal = b.goal.trim()
+  let end = b.duration_ms
+  let quiet = b.mood == "quiet"
+  let place1 = (end * (if quiet { 45 } else { 25 }) / 100).floor()
+  let place2 = (end * (if quiet { 75 } else { 60 }) / 100).floor()
+  let person1 = (end * (if quiet { 30 } else { 20 }) / 100).floor()
+  let person2 = (end * (if quiet { 72 } else { 55 }) / 100).floor()
+  return [
+    {approach: "Place first", beats: [
+      scene_beat("wide", 0, place1, "Establish the place around " + who + "."),
+      scene_beat("close", place1, place2, "Show " + who + " commit to the goal: " + goal + "."),
+      scene_beat("reveal", place2, end, "Reveal what changed around " + who + ".")
+    ]},
+    {approach: "Person first", beats: [
+      scene_beat("close", 0, person1, "Open on a small gesture from " + who + "."),
+      scene_beat("wide", person1, person2, "Pull back to show what stands between " + who + " and the goal: " + goal + "."),
+      scene_beat("reveal", person2, end, "Return to " + who + " for the consequence of the choice.")
+    ]}
+  ]
+}
+fn scene_plan_ok(p: ScenePlan, total: Number) -> Bool {
+  if p.beats.length() != 3 { return false }
+  let a = p.beats[0].view
+  let b = p.beats[1].view
+  if not ((a == "wide" and b == "close") or (a == "close" and b == "wide")) or p.beats[2].view != "reveal" { return false }
+  var previous = 0
+  for beat in p.beats {
+    if beat.start_ms != previous or beat.end_ms.floor() != beat.end_ms or beat.end_ms - beat.start_ms < 750 or beat.direction.trim().is_empty() { return false }
+    previous = beat.end_ms
+  }
+  return previous == total
+}
+fn scene_pair_ok(plans: ScenePlan[], total: Number) -> Bool {
+  if plans.length() != 2 { return false }
+  if not scene_plan_ok(plans[0], total) or not scene_plan_ok(plans[1], total) { return false }
+  return plans[0].beats[0].view != plans[1].beats[0].view
+}
+fn scene_make(b: SceneBrief) -> SceneOutcome {
+  let issue = scene_brief_error(b)
+  if not issue.is_empty() { return {state: "invalid_input", plans: [], checked_by: "input validation", detail: issue} }
+  let plans = scene_candidates(b)
+  if not scene_pair_ok(plans, b.duration_ms) {
+    return {state: "check_failed", plans: [], checked_by: "shot order and timing", detail: "The candidate plans failed the constraints."}
+  }
+  return {state: "ready", plans: plans, checked_by: "shot order and timing", detail: "Both plans fit the duration with no timing gaps and have different openings. Taste is for you to judge."}
+}
+workflow plan_creativity(brief: SceneBrief) -> SceneOutcome {
+  out = scene_make(brief)
+}
+
+test "two real orders, no missing time, even at the minimum duration" {
+  got = plan_creativity({subject: "a pilot", goal: "spot a marker", mood: "urgent", duration_ms: 4500})
+  expect got.state == "ready" and got.plans.length() == 2
+  expect got.plans[0].beats[0].view == "wide" and got.plans[1].beats[0].view == "close"
+  expect got.plans[0].beats[2].end_ms == 4500 and got.plans[1].beats[2].end_ms == 4500
+}
+test "changing the mood changes pacing without changing the two strategies" {
+  q = plan_creativity({subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 6000})
+  u = plan_creativity({subject: "a pilot", goal: "spot a marker", mood: "urgent", duration_ms: 6000})
+  expect q.plans[0].beats[0].end_ms > u.plans[0].beats[0].end_ms and q.plans[0].beats[0].view == u.plans[0].beats[0].view
+}
+test "the verifier rejects duplicate openings and an otherwise plausible gapped plan" {
+  p = scene_candidates({subject: "a pilot", goal: "spot a marker", mood: "quiet", duration_ms: 5000})
+  wrong = {approach: "Gap", beats: [scene_beat("wide", 1, 2000, "start"), scene_beat("close", 2000, 3500, "middle"), scene_beat("reveal", 3500, 5000, "end")]}
+  expect not scene_pair_ok([p[0], p[0]], 5000) and not scene_plan_ok(wrong, 5000)
+}
+test "missing goals, unlisted moods and fractional durations refuse" {
+  expect scene_make({subject: "a pilot", goal: "  ", mood: "quiet", duration_ms: 5000}).state == "invalid_input"
+  expect scene_make({subject: "a pilot", goal: "find home", mood: "gloomy", duration_ms: 5000}).state == "invalid_input"
+  expect scene_make({subject: "a pilot", goal: "find home", mood: "quiet", duration_ms: 5000.5}).plans.length() == 0
+}

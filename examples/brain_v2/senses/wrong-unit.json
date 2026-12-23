@@ -1,0 +1,1 @@
+{"a":{"id":"kosika.brain.senses/v1","task":{"channel":"ambient_light","unit":"foot-candle","period_ms":100,"calibration_min":0,"calibration_max":800,"low":40,"high":60,"samples":[{"offset_ms":0,"lux":35},{"offset_ms":100,"lux":42},{"offset_ms":200,"lux":51},{"offset_ms":300,"lux":47}]}}}

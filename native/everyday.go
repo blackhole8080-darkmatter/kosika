@@ -19,7 +19,7 @@ func capitalized(text string) string {
 	if len(runes) == 0 {
 		return ""
 	}
-	return strings.ToUpper(string(runes[:1])) + strings.ToLower(string(runes[1:]))
+	return upperText(string(runes[:1])) + lowerText(string(runes[1:]))
 }
 
 var datePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
@@ -94,7 +94,7 @@ func init() {
 	textMethods["days_until"] = method{[]string{"other"}, func(r Value, a []Value) Value {
 		from := dateOf(textOf(r), "days_until")
 		to := dateOf(textOf(a[0]), "days_until")
-		return bigInt(int(math.Round(to.Sub(from).Hours() / 24)))
+		return bigInt(int((to.Unix() - from.Unix()) / 86400)) // a Duration holds only 292 years
 	}}
 	textMethods["weekday"] = method{nil, func(r Value, a []Value) Value {
 		date := dateOf(textOf(r), "weekday")
@@ -117,10 +117,10 @@ func init() {
 		if compareNumbers(r, bigInt(0)) <= 0 {
 			runFail("log needs a number above zero")
 		}
-		return roundTo9(math.Log(toFloat(r))) + 0.0
+		return roundTo9(exactLog(toFloat(r))) + 0.0
 	}}
 	numberMethods["exp"] = method{nil, func(r Value, a []Value) Value {
-		result := math.Exp(toFloat(r))
+		result := exactExp(toFloat(r))
 		if math.IsInf(result, 0) {
 			runFail("exp gives a number too large")
 		}
@@ -131,7 +131,11 @@ func init() {
 		if !ok || digits.Sign() < 0 || digits.Cmp(bigInt(20)) > 0 {
 			runFail("to_fixed needs a whole number of digits from 0 to 20")
 		}
-		return strconv.FormatFloat(toFloat(r), 'f', int(digits.Int64()), 64)
+		text := strconv.FormatFloat(toFloat(r), 'f', int(digits.Int64()), 64)
+		if strings.Trim(text, "-0.") == "" { // nothing is written as minus zero
+			text = strings.TrimPrefix(text, "-")
+		}
+		return text
 	}}
 	listMethods["count"] = method{[]string{"item"}, func(r Value, a []Value) Value {
 		count := 0

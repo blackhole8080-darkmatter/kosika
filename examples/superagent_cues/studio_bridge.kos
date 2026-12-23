@@ -1,0 +1,66 @@
+// Typed contract for the Kosi-in-Studio host. No desktop or permission edits.
+import "main.kos"
+
+record StudioCueAsk { text: Text }
+record StudioCueRoute { state: Text task: CueTask }
+record StudioCueCard { capability: CueCapability label: Text example: Text preview_only: Bool }
+record StudioCuePreview { label: Text plan: CuePlan preview_only: Bool }
+
+// Explicit first slice: "shot cues 12000: <brief>". Undefined asks are
+// handled by Studio's existing planner, not forwarded to an arbitrary worker.
+fn studio_cue_route(text: Text) -> StudioCueRoute {
+  let request = text.trim()
+  let prefix = "shot cues "
+  let empty = {specialist: "shot-cues/v1", brief: "", duration_ms: 0}
+  if not request.lower().starts_with(prefix) and request.lower() != "shot cues" {
+    return {state: "other", task: empty}
+  }
+  let parts = request.split(":")
+  if parts.length() < 2 or parts[0].length() <= prefix.length() {
+    return {state: "needs_input", task: empty}
+  }
+  let duration = parts[0].slice(prefix.length(), parts[0].length()).trim().to_number().or(0)
+  let brief = parts.slice(1, parts.length()).join(":").trim()
+  let task = {specialist: "shot-cues/v1", brief: brief, duration_ms: duration}
+  if not cue_route_ok(task) {
+    return {state: "needs_input", task: empty}
+  }
+  return {state: "ready", task: task}
+}
+
+workflow studio_route_specialist(a: StudioCueAsk) -> StudioCueRoute {
+  routed = studio_cue_route(a.text)
+}
+
+fn studio_cue_card(c: CueCapability) -> StudioCueCard {
+  return {capability: c, label: "Shot Cues", example: "shot cues 12000: Hand wakes the relay; hold while waiting for the far answer.", preview_only: true}
+}
+fn studio_cue_preview(p: CuePlan) -> StudioCuePreview {
+  return {label: "Shot Cues", plan: p, preview_only: true}
+}
+workflow studio_specialists() -> StudioCueCard {
+  listed = call list_specialists()
+  card = studio_cue_card(listed)
+}
+workflow studio_preview_specialist(task: CueTask) -> StudioCuePreview {
+  checked = call dispatch(task: task)
+  preview = studio_cue_preview(checked)
+}
+
+test "pending proposals remain preview-only at the Studio boundary" {
+  expect studio_cue_preview({state: "proposed", contact: 3000, cut: 6000, answer: 7700}).preview_only
+}
+test "an unavailable specialist stays unavailable rather than rendering an edit" {
+  expect studio_cue_preview({state: "unavailable", contact: 0, cut: 0, answer: 0}).plan.state == "unavailable"
+}
+
+test "an explicit command keeps the brief's case and colons" {
+  expect studio_cue_route("Shot Cues 12000: Relay: red").task.brief == "Relay: red"
+  expect studio_cue_route("Shot Cues 12000: Relay: red").task.duration_ms == 12000
+}
+test "other questions stay with Kosi and bad inputs ask for a correction" {
+  expect studio_cue_route("please tell me about shot cues").state == "other"
+  expect studio_cue_route("shot cues").state == "needs_input"
+  expect studio_cue_route("shot cues many: relay").state == "needs_input"
+  expect studio_cue_route("shot cues 1500.5: relay").state == "needs_input"
+}

@@ -195,6 +195,12 @@ func formatFloat(f float64) string {
 		whole, _ := new(big.Float).SetFloat64(f).Int(nil)
 		return whole.String()
 	}
+	return shortestFloat(f)
+}
+
+// shortestFloat writes a decimal in the fewest digits that read back as it,
+// the way Python does: 1.5, 1e+17, 1.5e-07.
+func shortestFloat(f float64) string {
 	// Shortest digits, as d.ddddde±xx.
 	scientific := strconv.FormatFloat(f, 'e', -1, 64)
 	sign := ""
@@ -275,9 +281,11 @@ func arithmetic(op string, a, b Value) Value {
 		}
 		if aWhole && bWhole {
 			f, _ := new(big.Rat).SetFrac(ai, bi).Float64()
-			return f
+			if f != 0 {
+				return f
+			}
 		}
-		return toFloat(a) / toFloat(b)
+		return toFloat(a) / toFloat(b) // 0 / -3 is -0, as in Python
 	}
 	if op == "%" && compareNumbers(b, bigInt(0)) == 0 {
 		runFail("Remainder by zero")
@@ -312,6 +320,9 @@ func arithmetic(op string, a, b Value) Value {
 		r := math.Mod(af, bf)
 		if r != 0 && (r < 0) != (bf < 0) {
 			r += bf
+		}
+		if r == 0 { // a zero takes the sign of the divisor too, as in Python
+			r = math.Copysign(0, bf)
 		}
 		return r
 	}

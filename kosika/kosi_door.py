@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .agents_home import KOSIKA_HOME, agents_home
+from .kosi_nexus import relay as nexus_relay
 
 FRONT = KOSIKA_HOME / "examples" / "front_door"
 PAGE = FRONT / "kosi_kosika.html"
@@ -151,6 +152,13 @@ def load_programs() -> None:
                 _program(path)
             except Exception:  # an ask reports it; warming never stops Studio
                 pass
+    from . import kosi_chat, kosi_helpers, kosi_memory
+
+    try:
+        _program(kosi_chat.CHAT_KOS)
+        kosi_helpers.known(kosi_helpers.found(agents_home() / "agents"), kosi_helpers.taught_lessons(kosi_memory.lessons()))
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------- the in-page engine
@@ -235,7 +243,12 @@ def research_program() -> Path:
 def live_caps() -> list[dict[str, Any]]:
     """What exists on this computer, checked now. kosi_studio.kos says it."""
 
+    from .kosi_helpers import found
+
     research = research_program().is_file()
+    known = ["planner", "coach", "doctor", "assistant", "lookout", "digest", "workbench", "steward"]
+    installed = found(agents_home() / "agents")
+    helpers = [name.capitalize() for name in known if name in installed]
     return [
         {"name": "Designs", "what": "draws SVG pictures from your words; Kosika places every point", "on": (FRONT / "front_designs.kos").is_file(), "view": ""},
         {"name": "Research", "what": "reads allowed web sites, tags each claim by how many sources back it, keeps notes; offline it answers from them"
@@ -244,6 +257,8 @@ def live_caps() -> list[dict[str, Any]]:
         {"name": "The Kosika Brain", "what": "keeps the lessons Kosi plans with; its network and timeline are on the Brain page", "on": True, "view": "brain"},
         {"name": "Coders", "what": "the coder swarm's runs, and the changes waiting for your Keep", "on": True, "view": "coders"},
         {"name": "Agents", "what": "every agent on this computer, its tests and its runs", "on": agents_home().is_dir(), "view": "agents"},
+        {"name": "Helpers", "what": "Kosi hands an ask to the agent made for it, such as " + ", ".join(helpers[:4]) + "; anything that changes something asks you first"
+         if helpers else "needs kosika-agents beside kosika or KOSIKA_AGENTS_HOME", "on": bool(helpers), "view": "agents"},
         {"name": "Models", "what": "the free models Studio's router can use, and their health", "on": True, "view": "models"},
         {"name": "Services", "what": "the background helpers Studio starts and can pause", "on": True, "view": "services"},
         {"name": "Software", "what": "the 3D and anime player", "on": (KOSIKA_HOME / "software").is_dir(), "view": "software"},
@@ -376,27 +391,16 @@ PLAN_TOOLS = ["Designs", "Research", "Code helper", "Capabilities"]
 
 
 def thinker(app: Any = None) -> Any:
-    """The model that helps Kosi plan when the word rules cannot tell: the one
-    Studio was started with, or Kosika's model router (free cloud models
-    first, then this computer's) when it is running; None when neither is."""
+    """The model that talks and chooses for Kosi: on this laptop, or on Groq
+    when you turned that on (kosi_voice.py). None when there is none."""
 
-    bind = getattr(app, "bind_models", None)
-    if callable(bind):
-        try:
-            bound = bind(_program(THINK_KOS))
-        except Exception:
-            bound = {}
-        if bound.get("kosi_picker") is not None:
-            return bound["kosi_picker"]
-    from . import ai_page
-    from .model import OpenAICompatibleProvider
+    from . import kosi_voice
 
-    if not ai_page.router_up():
-        return None
-    return OpenAICompatibleProvider(f"http://127.0.0.1:{ai_page.ROUTER_PORT}/v1", ai_page.MODEL, timeout=30.0)
+    return kosi_voice.thinker(app, _program(THINK_KOS))
 
 
-def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, Any]],
+           tools: list[str] | None = None) -> dict[str, Any]:
     """When the plan only fell back to Research because no word or lesson
     gave a sign, ask the model which tool fits, and use its pick only if the
     check in kosi_think.kos passes."""
@@ -407,7 +411,7 @@ def _think(text: str, plan: dict[str, Any], think: Any, steps: list[dict[str, An
     if route.get("by") != "default":
         return plan
     began = time.time()
-    pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": PLAN_TOOLS}}, models={"kosi_picker": think})
+    pick = run_kos(THINK_KOS, "kosi_pick", {"a": {"text": text, "tools": tools or PLAN_TOOLS}}, models={"kosi_picker": think})
     if not pick.get("ok"):
         steps.append(_step("kosi_think.kos asked a free model, but did not use its answer (" + str(pick.get("why") or pick.get("error") or "no answer")[:160] + ")", began, short="Model answer not used", graph="Brain"))
         return plan
@@ -544,10 +548,12 @@ def think_art(text: str, answer: dict[str, Any], *, thinking: bool = False, form
 
 
 def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-        think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Kosi's answer (_answer) with how it thought drawn by Kosika Designs."""
 
-    got = _answer(text, runs, emit, think, past)
+    got = _answer(text, runs, emit, think, past, helpers, talk)
+    if talk is not None:
+        talk.going = got.get("tool") == "Chat"
     if isinstance(got, dict) and got.get("plan"):
         try:
             got["art"] = think_art(text.strip()[:500], got)
@@ -557,15 +563,21 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
 
 
 def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
-            think: Any = None, past: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+            think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
     runs, when given, is a function that lists Studio's recorded runs.
     emit, when given, hears the plan once it is made ({"plan": ...}) and each
     step as it is done ({"step": ...}); the answer is the same either way.
     think, when given, is a model asked when no word or lesson gives a sign.
     past, when given, is what the Brain recalled of asks like this one
-    (kosi_memory.recall), nearest first: with no sign, it plans as before."""
+    (kosi_memory.recall), nearest first: with no sign, it plans as before.
+    helpers, when given (kosi_helpers.Helpers), are the agents on this
+    computer: an ask one of them is made for is handed over to it.
+    talk, when given (kosi_chat.Talk), lets Kosi simply talk with you."""
 
+    handed = nexus_relay(text, run_kos, emit)
+    if handed is not None:
+        return handed
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
     began = time.time()
@@ -616,10 +628,26 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         steps.append(_step("kosi_studio.kos read what exists on this computer (" + str(caps.get("on_count", "?")) + " of " + str(caps.get("total", "?")) + " connected)", began, short="Check this computer", graph="Capabilities"))
         plan = {"tools": ["Capabilities"], "steps": ["1. Capabilities: read what exists on this computer now"], "on": [True], "by": "word rules", "why": str(wants["why"])}
         return {"plan": plan, "tool": "Capabilities", "caps": caps, "steps": steps}
+    can = sorted(name.capitalize() for name in helpers.here()) if helpers is not None and talk is not None else []
+    said = talk.kind(text) if talk is not None else {"kind": ""}
+    if said["kind"] in ("hello", "thanks", "bye"):
+        return talk.answer(text, said["why"], steps, helpers=can, tell=emit)
+    if said["kind"] == "talk":  # plainly talk: no helper is looked for
+        return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
+    if helpers is not None:
+        # what is likely talk goes to a helper only when the lessons are sure
+        handed = helpers.answer(text, steps, None if said["kind"] == "maybe" else think)
+        if handed is not None:
+            return handed
+        began = time.time()
+    if said["kind"] == "maybe":
+        return talk.answer(text, said["why"], steps, think, helpers=can, tell=emit)
     memory = kosi_home() / "memory"
     plan = run_kos(FRONT / "front_door.kos", "front_plan", {"ask": {"text": text}}, memory=memory)
     steps.append(_step("front_plan (front_door.kos): asked the Brain, split the ask, picked tools (" + str(plan.get("why", "")) + ")", began, short="Plan with the Brain", bars=[0, 0, 0]))
-    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps)
+    plan = _from_past(text, plan, past, steps) or _think(text, plan, think, steps, PLAN_TOOLS + (["Chat"] if talk is not None else []))
+    if plan.get("tools") == ["Chat"] and talk is not None:
+        return talk.answer(text, str(plan.get("why") or ""), steps, think, helpers=can, tell=emit, by=str(plan.get("by") or ""))
     _say_plan(emit, plan)
     tools = plan.get("tools") or ["Research"]
     answer: dict[str, Any] = {"plan": plan, "tool": tools[0]}
@@ -638,7 +666,9 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         else:
             answer["research"] = research(text)
             found = answer["research"]
-            if "error" not in found:
+            if "error" not in found and not str(found.get("read", "")).strip():
+                steps.append(_step("research_mode found nothing it could read, so there was nothing to judge (mode " + str(found.get("mode", "?")) + ")", began, short="Nothing to read", graph="Research"))
+            elif "error" not in found:
                 steps.append(_step("research_mode read " + str(found.get("read", "")).split(":")[0].lower() + ", judged every claim, saved notes (mode " + str(found.get("mode", "?")) + ")", began, short="Research", graph="Research"))
     answer["steps"] = steps
     return answer
@@ -692,6 +722,8 @@ TAIL = r"""<style>
 #kosi-all{position:fixed;right:18px;bottom:16px;z-index:50;font:12px/1 system-ui,sans-serif;letter-spacing:.08em;
   text-transform:uppercase;color:rgba(255,255,255,.62);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);
   border-radius:999px;padding:9px 14px;cursor:pointer}
+#kosi-nexus-recap{position:relative;z-index:1;max-width:550px;margin:7px 12px;color:var(--mood);font:13px/1.4 system-ui,sans-serif;text-align:center}
+#kosi-nexus-recap small{display:block;opacity:.85;margin-top:4px}
 #kosi-all:hover{color:#fff;border-color:#ffb000}
 .kosi-open{display:block;margin:14px auto 0;font:14px system-ui,sans-serif;color:#000;background:#fff;border:0;border-radius:999px;padding:10px 18px;cursor:pointer}
 .kosi-dive{text-align:left;max-width:560px;margin:12px auto 0;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;white-space:pre-wrap}
@@ -708,6 +740,15 @@ body.kosi-diving #tools,body.kosi-diving #trail,body.kosi-diving #out,body.kosi-
 <button id="kosi-all" title="Every Studio page, as before">All pages</button>
 <script>
 document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
+(function(){
+  const slot = document.createElement('div');slot.id='kosi-nexus-recap';slot.hidden=true;slot.setAttribute('aria-live','polite');
+  document.getElementById('bar').before(slot);
+  fetch('/api/kosi/nexus-recap').then(r=>r.ok?r.json():null).then(r=>{
+    if (!r || r.status!=='ready') return;
+    slot.textContent=r.headline;
+    const detail=document.createElement('small'); detail.textContent=r.detail;slot.appendChild(detail);slot.hidden=false;
+  }).catch(()=>{});
+})();
 (function(){
   // The orb's old place, kept as an empty box so the page below stays put.
   const orb = document.getElementById('orb');

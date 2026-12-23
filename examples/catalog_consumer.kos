@@ -1,0 +1,24 @@
+// A different .kos program discovers a local installation, then makes a
+// checked, typed call. It never executes the entry string in the card.
+import "agent_catalog.kos"
+import "agent_catalog/cue_window.kos"
+
+record ConsumerAsk { duration_ms: Number }
+fn installed_window(ask: ConsumerAsk) -> InstalledWindowAsk {
+  return {id: "example.cue-window/v1", duration_ms: ask.duration_ms}
+}
+fn consumer_unavailable() -> WindowReply {
+  return {state: "unavailable", first_ms: 0, last_ms: 0}
+}
+workflow plan_cue_window(x: ConsumerAsk) -> WindowReply {
+  found = call discover_agents(q: {id: "example.cue-window/v1", topic: "film"})
+  result = match found.cards.length() == 1 {
+    case true { call use_cue_window(a: installed_window(x)) }
+    case _ { consumer_unavailable() }
+  }
+}
+
+test "a superagent discovers and calls an installed worker through typed imports" {
+  got = plan_cue_window({duration_ms: 12000})
+  expect got.state == "ready" and got.last_ms == 11600
+}

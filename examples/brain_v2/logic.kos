@@ -1,0 +1,87 @@
+// Bounded Boolean constraints. No provider, tools, memory or ambient inputs.
+record LogicClause { any_of: Number[] }
+record LogicProblem { variables: Number clauses: LogicClause[] }
+record LogicOutcome { state: Text assignment: Bool[] tried: Number checked_by: Text detail: Text }
+export [LogicClause, LogicProblem, LogicOutcome, solve_logic]
+
+fn logic_problem_error(p: LogicProblem) -> Text {
+  if p.variables < 1 or p.variables > 5 or p.variables.floor() != p.variables {
+    return "Use a whole variable count from 1 to 5."
+  }
+  if p.clauses.length() == 0 or p.clauses.length() > 12 {
+    return "Provide 1 to 12 clauses."
+  }
+  for clause in p.clauses {
+    if clause.any_of.length() == 0 or clause.any_of.length() > 5 {
+      return "Each clause needs 1 to 5 signed variable numbers."
+    }
+    for lit in clause.any_of {
+      if lit == 0 or lit.abs() > p.variables or lit.floor() != lit {
+        return "Use nonzero whole literals within the variable count."
+      }
+    }
+  }
+  return ""
+}
+
+fn logic_assignment(mask: Number, variables: Number) -> Bool[] {
+  var bits: Bool[] = []
+  var remaining = mask
+  for i in 0 until variables {
+    bits = bits.append(remaining % 2 == 1)
+    remaining = (remaining / 2).floor()
+  }
+  return bits
+}
+
+fn logic_satisfies(p: LogicProblem, bits: Bool[]) -> Bool {
+  for clause in p.clauses {
+    var passed = false
+    for lit in clause.any_of {
+      let value = bits[lit.abs() - 1]
+      if (lit > 0 and value) or (lit < 0 and not value) { passed = true }
+    }
+    if not passed { return false }
+  }
+  return true
+}
+
+fn logic_solve(p: LogicProblem) -> LogicOutcome {
+  let reason = logic_problem_error(p)
+  if not reason.is_empty() {
+    return {state: "invalid_input", assignment: [], tried: 0, checked_by: "input validation", detail: reason}
+  }
+  var count = 1
+  for i in 0 until p.variables { count = count * 2 }
+  for mask in 0 until count {
+    let bits = logic_assignment(mask, p.variables)
+    if logic_satisfies(p, bits) {
+      return {state: "satisfied", assignment: bits, tried: mask + 1, checked_by: "clause evaluation", detail: "Every clause has at least one true literal."}
+    }
+  }
+  return {state: "contradiction", assignment: [], tried: count, checked_by: "exhaustive enumeration", detail: "No assignment satisfies every clause."}
+}
+
+workflow solve_logic(p: LogicProblem) -> LogicOutcome {
+  out = logic_solve(p)
+}
+
+test "a satisfying witness obeys both signs" {
+  got = solve_logic({variables: 2, clauses: [{any_of: [1]}, {any_of: [-2, -1]}]})
+  expect got.state == "satisfied" and got.assignment[0] and not got.assignment[1]
+}
+test "negating a required variable rules out every assignment" {
+  got = solve_logic({variables: 3, clauses: [{any_of: [3]}, {any_of: [-3]}]})
+  expect got.state == "contradiction" and got.tried == 8 and got.assignment.length() == 0
+}
+test "zero, fractions and nonexistent literals are refused before searching" {
+  expect logic_solve({variables: 2, clauses: [{any_of: [0]}]}).tried == 0
+  expect logic_solve({variables: 2, clauses: [{any_of: [1.5]}]}).state == "invalid_input"
+  expect logic_solve({variables: 2, clauses: [{any_of: [-3]}]}).state == "invalid_input"
+}
+test "out of range and empty problems are not called contradictions" {
+  expect logic_solve({variables: 6, clauses: [{any_of: [1]}]}).state == "invalid_input"
+  expect logic_solve({variables: 0, clauses: [{any_of: [1]}]}).state == "invalid_input"
+  expect logic_solve({variables: 2, clauses: []}).state == "invalid_input"
+  expect logic_solve({variables: 2, clauses: [{any_of: []}]}).state == "invalid_input"
+}

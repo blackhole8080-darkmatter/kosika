@@ -97,9 +97,28 @@ def _whole(values: Any) -> bool:
     )
 
 
+def as_whole(value: Any) -> int | None:
+    """A size or a position: 3, and also 3.0, which `6 / 2` gives."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    return int(value)
+
+
+def as_written(value: Any) -> str:
+    """A number in a message, as Kosika writes it: 3 for 3.0."""
+
+    whole = as_whole(value)
+    return str(value if whole is None else whole)
+
+
 def _tidy(number: Any) -> Any:
     """A decimal answer as Kosika keeps it: rounded, and whole when it is."""
 
+    if type(number) is int:
+        return number
     value = float(number)
     if not math.isfinite(value):
         raise MatrixError("the answer is too large to be a number")
@@ -153,7 +172,7 @@ def dot(a: Vector, b: Vector) -> Any:
         return sum(x * y for x, y in zip(a, b))
     if _np is not None and len(a) > FAST_ABOVE:
         return _tidy(_np.dot(_np.asarray(a, dtype=float), _np.asarray(b, dtype=float)))
-    return _tidy(math.fsum(x * y for x, y in zip(a, b)))
+    return _tidy(math.fsum(float(x) * float(y) for x, y in zip(a, b)))
 
 
 def norm(a: Vector) -> Any:
@@ -188,8 +207,10 @@ def mean(a: Vector) -> Any:
 
 
 def identity(size: Any) -> Matrix:
-    if not isinstance(size, int) or isinstance(size, bool) or size < 1:
+    given = as_whole(size)
+    if given is None or given < 1:
         raise MatrixError("an identity matrix needs a whole size of 1 or more")
+    size = given
     if size * size > MAX_CELLS:
         raise MatrixError(f"that identity matrix is larger than {MAX_CELLS} numbers")
     return [
@@ -198,11 +219,9 @@ def identity(size: Any) -> Matrix:
 
 
 def zeros(rows: Any, columns: Any) -> Matrix:
-    for count in (rows, columns):
-        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-            raise MatrixError(
-                "a matrix needs whole numbers of rows and columns, 1 or more"
-            )
+    rows, columns = as_whole(rows), as_whole(columns)
+    if rows is None or columns is None or rows < 1 or columns < 1:
+        raise MatrixError("a matrix needs whole numbers of rows and columns, 1 or more")
     if rows * columns > MAX_CELLS:
         raise MatrixError(f"that matrix is larger than {MAX_CELLS} numbers")
     return [[0] * columns for _ in range(rows)]
@@ -273,7 +292,10 @@ def times(a: Matrix, b: Matrix) -> Matrix:
             [sum(x * y for x, y in zip(row, column)) for column in turned] for row in a
         ]
     return [
-        [_tidy(math.fsum(x * y for x, y in zip(row, column))) for column in turned]
+        [
+            _tidy(math.fsum(float(x) * float(y) for x, y in zip(row, column)))
+            for column in turned
+        ]
         for row in a
     ]
 
@@ -292,8 +314,10 @@ def apply(matrix: Matrix, vector: Vector) -> Vector:
 
 def power(matrix: Matrix, exponent: Any) -> Matrix:
     size = _square(matrix, "a power")
-    if not isinstance(exponent, int) or isinstance(exponent, bool) or exponent < 0:
+    given = as_whole(exponent)
+    if given is None or given < 0:
         raise MatrixError("a matrix power needs a whole exponent of 0 or more")
+    exponent = given
     result, base = identity(size), matrix
     while exponent:
         if exponent & 1:
@@ -306,8 +330,8 @@ def power(matrix: Matrix, exponent: Any) -> Matrix:
 
 def trace(matrix: Matrix) -> Any:
     size = _square(matrix, "a trace")
-    made = sum(matrix[index][index] for index in range(size))
-    return made if _whole(matrix) else _tidy(made)
+    diagonal = [matrix[index][index] for index in range(size)]
+    return sum(diagonal) if _whole(matrix) else _tidy(math.fsum(diagonal))
 
 
 def _whole_determinant(matrix: Matrix) -> int:
@@ -394,7 +418,13 @@ def inverse(matrix: Matrix) -> Matrix:
                 "this matrix has no inverse, or is so close to having none "
                 "that an answer could not be trusted"
             ) from None
-    return _tidy_matrix(_eliminate(matrix, identity(size))[0])
+    found = _eliminate(matrix, identity(size))[0]
+    if not found:
+        raise MatrixError(
+            "this matrix has no inverse, or is so close to having none "
+            "that an answer could not be trusted"
+        )
+    return _tidy_matrix(found)
 
 
 def solve(matrix: Matrix, right: Vector) -> Vector:
@@ -440,7 +470,7 @@ def _relation(matrix: Matrix, doing: str) -> int:
         for number in row:
             if number not in (0, 1) or isinstance(number, bool):
                 raise MatrixError(
-                    f"{doing} needs a matrix of 0s and 1s, and this one holds {number}"
+                    f"{doing} needs a matrix of 0s and 1s, and this one holds {as_written(number)}"
                 )
     return size
 
@@ -485,7 +515,7 @@ def closure(matrix: Matrix) -> Matrix:
     thing can be reached from another in one or more steps."""
 
     size = _relation(matrix, "a transitive closure")
-    reach = [list(row) for row in matrix]
+    reach = [[1 if cell else 0 for cell in row] for row in matrix]
     for through in range(size):
         via = reach[through]
         for start in range(size):
@@ -499,11 +529,12 @@ def closure(matrix: Matrix) -> Matrix:
 
 
 def _node(value: Any, size: int, what: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < size:
+    node = as_whole(value)
+    if node is None or not 0 <= node < size:
         raise MatrixError(
-            f"{what} must be a node from 0 to {size - 1}, and {value} is not"
+            f"{what} must be a node from 0 to {size - 1}, and {as_written(value)} is not"
         )
-    return value
+    return node
 
 
 def adjacency(edges: Matrix, nodes: Any, directed: bool = False) -> Matrix:
@@ -511,6 +542,7 @@ def adjacency(edges: Matrix, nodes: Any, directed: bool = False) -> Matrix:
     node numbers starting at 0."""
 
     made = zeros(nodes, nodes)
+    nodes = len(made)
     for index, edge in enumerate(edges):
         if len(edge) != 2:
             raise MatrixError(
