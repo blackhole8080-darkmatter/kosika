@@ -97,6 +97,22 @@ standoff"; a 192-frame video.
 
 Not verified: the full Python and Go suites (left to CI), live playback speed
 on a real GPU, and a Windows machine. Drawn here only with a software GPU.
+## 2026-12-23 · One Windows installer, tried on every pull request
+
+- GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
+  it in a scratch folder and uses it (`desktop/try_install.py`): the window,
+  `nexus demo`, the recap after a restart, a Witness export, installing over
+  itself, and uninstalling. It needs no model, so chat and helpers are still
+  tried by hand.
+- Kosika Software (the drawing editor) can be opened from the installed app: a
+  Start menu entry, or `Kosika Studio.exe --software`. It could not start there
+  before: `fonttools` was missing and its own folder was not searched.
+- An install that fails leaves the app you had working. An older update still
+  waiting its turn no longer replaces a newer install.
+- The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
+  first picture.
+- Coverage counts what tests reach by running Kosika as its own program.
+
 ## 2026-12-23 · Kosi's window fits the screen and its words
 
 On a Windows laptop the No button read "…", "1 thing needs you" was cut off,
