@@ -2370,9 +2370,17 @@ class App:
     def model_health(self) -> dict[str, Any]:
         """Whether Kosika's model router and Ollama answer right now."""
 
+        from .kosi_voice import place
         from .quickstart import health
 
-        return health()
+        return {**health(), "chat": place()}
+
+    def chat_on_laptop(self) -> dict[str, Any]:
+        """Keep Kosi's chat on this computer. Needs no card: it sends less."""
+
+        from .kosi_voice import put
+
+        return put("laptop")
 
     def wake_models(self) -> dict[str, Any]:
         """Start the model router and Ollama when they are not running, and
@@ -3092,6 +3100,8 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     self._json(200, app.platform_page())
                 elif method == "GET" and url.path == "/api/health":
                     self._json(200, app.model_health())
+                elif method == "POST" and url.path == "/api/kosi/chat-laptop":
+                    self._json(200, app.chat_on_laptop())
                 elif method == "POST" and url.path == "/api/health/wake":
                     self._json(200, app.wake_models())
                 elif method == "GET" and url.path == "/api/models/router":

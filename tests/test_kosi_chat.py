@@ -10,7 +10,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from kosika import kosi_door, kosi_memory
+from kosika import kosi_door, kosi_memory, kosi_voice
 from kosika.kosi_chat import Talk
 from kosika.model import ModelResponse
 
@@ -47,6 +47,14 @@ class KosiChatTests(unittest.TestCase):
         self.assertEqual(got["chat"], {"text": "Because they are mostly ice.", "by": "a model"})
         self.assertIn("rings of Saturn", voice.seen[1])
 
+    def test_a_repeated_reply_is_asked_for_once_more(self) -> None:
+        old = "I love how it mixes comic dots with bold colour, so every frame feels printed."
+        talk, voice = Talk(), Voice(old, old, "Because the comics came first.")
+        kosi_door.ask("what do you think about Spider-Verse?", talk=talk, think=voice)
+        got = kosi_door.ask("why?", talk=talk, think=voice)
+        self.assertEqual(got["chat"]["text"], "Because the comics came first.")
+        self.assertIn("only repeated", voice.seen[2])
+
     def test_work_is_still_work_and_ends_the_talk(self) -> None:
         talk = Talk()
         kosi_door.ask("hello", talk=talk)
@@ -79,8 +87,8 @@ class KosiChatTests(unittest.TestCase):
         voice, helpers = Voice(*[f"reply {i}" for i in range(5)]), Lessons()
         for i, line in enumerate(lines):
             got = kosi_door.ask(line, talk=talk, think=voice, helpers=helpers)
-            self.assertEqual((got["tool"], got["chat"]["text"]), ("Chat", f"reply {i}"), line)
-        self.assertEqual(len(voice.seen), 5)  # one model call a line, no more
+            self.assertEqual((got["tool"], got["chat"]["text"]), ("Chat", f"reply {i}" if i < 4 else "You're welcome!"), line)
+        self.assertEqual(len(voice.seen), 4)  # one model call a line, no more, and none for thanks
         # only a line that could be work is shown to the helpers, with no model
         self.assertEqual(helpers.asked, [(lines[1], None), (lines[2], None)])
 
@@ -96,10 +104,10 @@ class KosiChatTests(unittest.TestCase):
                 raise ModelProviderError("too slow")
 
         clock, slow = [0.0], Slow()
-        with mock.patch.object(kosi_door.time, "monotonic", lambda: clock[0]):
-            got = kosi_door.ask("how are you?", talk=Talk(), think=kosi_door.Hurried(slow))
+        with mock.patch.object(kosi_voice.time, "monotonic", lambda: clock[0]):
+            got = kosi_door.ask("how are you?", talk=Talk(), think=kosi_voice.Hurried(slow))
         self.assertIn("in time", got["chat"]["text"])
-        self.assertEqual((clock[0], Slow.calls), (kosi_door.THINK_SECONDS, 1))
+        self.assertEqual((clock[0], Slow.calls), (kosi_voice.THINK_SECONDS, 1))
         self.assertEqual(slow.timeout, 120.0)  # Studio's own model is untouched
 
     def test_research_that_read_nothing_claims_nothing(self) -> None:

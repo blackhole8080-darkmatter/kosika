@@ -387,6 +387,27 @@ func (st *studio) propose(a partAction) (*gateCard, error) {
 	return &card, nil
 }
 
+// chatOnLaptop keeps Kosi's chat on this computer. It sends less than
+// before, so it needs no card.
+func (st *studio) chatOnLaptop() (string, error) {
+	req, err := http.NewRequest("POST", st.base+"/api/kosi/chat-laptop", strings.NewReader("{}"))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var got struct {
+		Told  string `json:"told"`
+		Error string `json:"error"`
+	}
+	if err := st.do(req, 30*time.Second, &got); err != nil {
+		return "", err
+	}
+	if got.Error != "" {
+		return "", fmt.Errorf("%s", got.Error)
+	}
+	return got.Told, nil
+}
+
 // answer gives your Yes or No to a card, sending back exactly what the card
 // showed. Studio runs the action only on a Yes that matches, and only once.
 func (st *studio) answer(c gateCard, yes bool) (string, error) {
@@ -435,6 +456,9 @@ func actTold(a partAction, got map[string]any) (string, error) {
 	}
 	if n, ok := got["started"].(float64); ok {
 		return fmt.Sprintf("Started %d coders on the open requests.", int(n)), nil
+	}
+	if told, _ := got["told"].(string); told != "" {
+		return told, nil
 	}
 	return a.Label + ": done.", nil
 }
@@ -567,9 +591,10 @@ func (st *studio) checkHealth() (h health, ok bool) {
 		Router      bool     `json:"router"`
 		Ollama      bool     `json:"ollama"`
 		LocalModels []string `json:"local_models"`
+		Chat        string   `json:"chat"`
 	}
 	if err := st.do(req, 5*time.Second, &got); err != nil {
 		return health{checked: true, at: time.Now()}, false
 	}
-	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), at: time.Now()}, true
+	return health{checked: true, studio: true, ollama: got.Ollama, router: got.Router, models: len(got.LocalModels), chat: got.Chat, at: time.Now()}, true
 }

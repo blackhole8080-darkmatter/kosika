@@ -2,9 +2,8 @@
 as talk and what Kosi may say are decided.
 
 The last turns of the talk are kept in memory only, so Kosi can follow it:
-closing Studio forgets them. The words you say are sent to the model Studio
-uses for Kosi, which is a free cloud model when the router has one, else one
-on this computer.
+closing Studio forgets them. The words you say go to a model on this laptop,
+or to a free cloud one when you turned that on (kosi_voice.py).
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ class Talk:
 
     def _asked(self, text: str, helpers: list[str] | None = None) -> dict[str, Any]:
         with self._lock:
-            return {"a": {"text": text, "going": self.going, "turns": list(self.turns), "helpers": ", ".join(helpers or [])}}
+            return {"a": {"text": text, "going": self.going, "turns": list(self.turns), "helpers": ", ".join(helpers or []), "again": False}}
 
     def kind(self, text: str) -> dict[str, str]:
         """{"kind": "hello" | "thanks" | "bye" | "talk" | "maybe" | "", "why": ...}."""
@@ -49,12 +48,17 @@ class Talk:
         asked = self._asked(text, helpers)
         said = (run_kos(CHAT_KOS, "kosi_chat", asked, models={"kosi_voice": think})
                 if think is not None and self.kind(text)["kind"] in ("talk", "maybe", "") else run_kos(CHAT_KOS, "kosi_chat_plain", asked))
+        if said.get("repeats"):  # asked once more, in the same time budget
+            asked["a"]["again"] = True
+            second = run_kos(CHAT_KOS, "kosi_chat", asked, models={"kosi_voice": think})
+            if second.get("by"):
+                said = second
         if "error" in said:
             steps.append(_step("kosi_chat.kos could not answer (" + str(said["error"])[:160] + ")", began, short="Talk"))
             return {"plan": plan, "tool": "Chat", "chat": {"error": str(said["error"])}, "steps": steps}
         spoke = str(said.get("by", ""))
         steps.append(_step({"words": "kosi_chat.kos answered at once, with no model", "": "kosi_chat.kos: no model answered"}.get(
-            spoke, "kosi_chat.kos: a free model spoke for Kosi"), began, short="Talk"))
+            spoke, f"kosi_chat.kos: {getattr(think, 'spoke', '') or 'a free model'} spoke for Kosi"), began, short="Talk"))
         if spoke:
             with self._lock:
                 self.turns = [*self.turns, {"you": text, "kosi": str(said["text"])}][-TURNS:]

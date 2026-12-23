@@ -233,6 +233,7 @@ type health struct {
 	ollama  bool
 	router  bool
 	models  int
+	chat    string // where Kosi's chat goes: "laptop" or "cloud"; empty when an older Studio does not say
 	at      time.Time
 }
 
@@ -292,6 +293,22 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 		w.smallButton(gtx, &w.lookBtn, name, gold, 1)
 	}()
 	h := w.health
+	if h.chat != "" {
+		if w.chatBtn.Clicked(gtx) {
+			w.switchChat()
+		}
+		name, col := "Chat: this laptop", gold
+		if h.chat == "cloud" {
+			name, col = "Chat: cloud", amber
+		}
+		func() {
+			defer op.Offset(image.Pt(dp(330), y-dp(2))).Push(gtx.Ops).Pop()
+			w.smallButton(gtx, &w.chatBtn, name, col, 1)
+		}()
+		if w.chatSaid != "" {
+			w.label(gtx, w.chatSaid, dp(344), y+dp(26), areaW-dp(366), typeSmall-1, fade(white, 0.75), text.Start, 2)
+		}
+	}
 	names := []struct {
 		name string
 		on   bool

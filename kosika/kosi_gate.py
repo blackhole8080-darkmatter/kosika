@@ -241,6 +241,18 @@ SCORES_ASK = ("A scorecard runs Kosika's own benchmarks on this model: about 10 
               "with the laptop busy. It uses Ollama on this computer only and changes no code.")
 
 
+def _cloud(value: Any) -> str:
+    """Only turning the cloud on needs a card; the laptop never does."""
+
+    from .kosi_voice import CLOUD_KEY, can_cloud
+
+    if value != "cloud":
+        raise GateError("This card only turns the cloud on.")
+    if not can_cloud():
+        raise GateError(f"The free cloud model needs {CLOUD_KEY}, and it is not set for Studio on this computer.")
+    return "cloud"
+
+
 def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                    models: Callable[[], set[str]] = _local_models,
                    score: Callable[[str, bool], dict[str, Any]] | None = None) -> list[Action]:
@@ -248,6 +260,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
     the old pages call, with the frozen parameters only. Keep all names the
     exact runs on the card, so a change that passes after the card was shown
     is not kept with them."""
+    from . import kosi_voice
     from .kosi_helpers import step_action
 
     return [
@@ -267,6 +280,11 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                describe=lambda p: f"Run a {'quick ' if p['quick'] else 'full '}scorecard on {p['model']}? " + SCORES_ASK,
                touches=("Ollama on this computer",)),
         step_action(app),
+        Action("chat.place", "Use the cloud", {"place": _cloud},
+               run=lambda p: kosi_voice.put(p["place"]),
+               describe=lambda p: "Let Kosi's chat use Groq's free cloud model from now on? It answers faster. What you type to Kosi, "
+                                  "and the last few lines of the talk, go to Groq over the internet. You can turn it off at any time.",
+               touches=("api.groq.com",)),
     ]
 
 

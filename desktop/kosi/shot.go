@@ -27,6 +27,7 @@ type ShotSpec struct {
 	AnswerFile  string // a /api/kosi/ask answer, as JSON
 	PartFile    string // a /api/kosi/part answer, as JSON
 	CardFile    string // a helper's question (a gate card), as JSON
+	Chat        string // where the status bar says Kosi's chat goes: laptop or cloud
 	At          float64
 }
 
@@ -60,6 +61,7 @@ func Shot(o Options, s ShotSpec) error {
 			w.panel = capsPart(a.Caps)
 		}
 	}
+	w.health.chat = s.Chat
 	if s.CardFile != "" {
 		w.question = &gateCard{}
 		if err := readJSON(s.CardFile, w.question); err != nil {

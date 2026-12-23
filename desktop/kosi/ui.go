@@ -171,6 +171,9 @@ type Window struct {
 	artShown   int
 	briefBtn   widget.Clickable
 	lookBtn    widget.Clickable // Gold or White-line
+	chatBtn    widget.Clickable // Kosi's chat: this laptop or the cloud
+	chatSaid   string           // what the switch last did, or why it could not
+	chatBusy   bool
 
 	began       time.Time
 	from, to    int
@@ -775,8 +778,14 @@ func (w *Window) answerHelper(yes bool) {
 	c, st := *w.question, w.studio
 	w.answering = true
 	go func() {
-		_, err := st.answer(c, yes)
+		told, err := st.answer(c, yes)
 		w.mu.Lock()
+		if c.Action == chatAction && err == nil {
+			w.chatSaid = told
+			if yes {
+				w.health.chat = "cloud"
+			}
+		}
 		if w.question != nil && w.question.ID == c.ID {
 			w.answering = false
 			if err == nil {
@@ -786,6 +795,41 @@ func (w *Window) answerHelper(yes bool) {
 				said.Error = err.Error()
 				w.question = &said
 			}
+		}
+		w.mu.Unlock()
+		w.invalidate()
+	}()
+}
+
+// chatAction lets Kosi's chat use the cloud; Studio's gate asks first.
+const chatAction = "chat.place"
+
+// switchChat turns the cloud on for Kosi's chat, after the gate's card, or
+// puts the chat back on this laptop at once. Called with w.mu held.
+func (w *Window) switchChat() {
+	if w.studio == nil || w.chatBusy || w.question != nil {
+		return
+	}
+	st, toCloud := w.studio, w.health.chat != "cloud"
+	w.chatBusy, w.chatSaid = true, ""
+	go func() {
+		var card *gateCard
+		var told string
+		var err error
+		if toCloud {
+			card, err = st.propose(partAction{Label: "Use the cloud", Action: chatAction, Params: map[string]any{"place": "cloud"}})
+		} else {
+			told, err = st.chatOnLaptop()
+		}
+		w.mu.Lock()
+		w.chatBusy = false
+		switch {
+		case err != nil:
+			w.chatSaid = err.Error()
+		case toCloud && w.question == nil:
+			w.question, w.answering = card, false
+		case !toCloud:
+			w.health.chat, w.chatSaid = "laptop", told
 		}
 		w.mu.Unlock()
 		w.invalidate()
@@ -1775,16 +1819,20 @@ func (w *Window) drawQuestion(gtx layout.Context, areaW, H int, dp func(float64)
 		return l.Layout(gtx)
 	})
 	off.Pop()
-	foot, col := fmt.Sprintf("Only this one step, once  ·  no answer in %d minutes means no", (c.ExpiresIn+59)/60), fade(white, 0.5)
+	yes, once := "Yes, do this step", "Only this one step, once"
+	if c.Action == chatAction {
+		yes, once = "Yes, use the cloud", "Until you turn it off"
+	}
+	foot, col := fmt.Sprintf(once+"  ·  no answer in %d minutes means no", (c.ExpiresIn+59)/60), fade(white, 0.5)
 	switch {
 	case w.answering:
-		foot = "Telling the helper…"
+		foot = "Telling Studio…"
 	case c.Error != "":
 		foot, col = "That did not arrive: "+c.Error, red
 	}
 	w.label(gtx, foot, x+dp(18), top+h-dp(66), in, 11, col, text.Start, 1)
 	bx := x + dp(18)
-	bx += w.chip(gtx, &w.helpYes, bx, top+h-dp(42), "Yes, do this step", green, true, dp) + dp(8)
+	bx += w.chip(gtx, &w.helpYes, bx, top+h-dp(42), yes, green, true, dp) + dp(8)
 	w.chip(gtx, &w.helpNo, bx, top+h-dp(42), "No", white, true, dp)
 }
 

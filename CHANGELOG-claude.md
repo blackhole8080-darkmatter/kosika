@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Kosi's chat stays on the laptop unless you say so
+
+A third talk, through a free cloud model as a test, answered in 1 to 12
+seconds. It also showed two faults: "why?" got the last answer again, and so
+did "thanks". And the model router passes a request on to a cloud service when
+the laptop's model is slow, so the chat was not really kept on the laptop.
+
+Changed: `kosi_voice.py` decides where Kosi's own three model calls go. The
+default is Ollama on this computer, asked directly, never the router. The
+button "Chat: this laptop" in Kosi's window turns on Groq's free model after an
+approval card (`chat.place`), and turns it off at once. Thanks needs no model.
+A reply that repeats an earlier one is asked for once more. Kosi no longer
+offers help after every line. Helper agents still use Studio's own models.
+
+Checked: tests/test_kosi_voice.py (9), test_kosi_chat.py (9), kosi_chat.kos
+10 of 10 in both engines, Go window tests; the card and button drawn.
+Not verified: real models with the new instructions; the button on Windows.
+
 ## 2026-12-23 · Kosi never hangs on a slow model
 
 A second talk on the laptop, with its processor full: 4 of 8 lines had no
