@@ -1,0 +1,293 @@
+// One sandstone grain, sediment and light recipe for the uncut cliff and the
+// carved sanctuary. Geometry is authored in camera space with explicit relief
+// and surface normals, rather than a general ray-traced 3D scene.
+import "std/designs_surface.kos"
+import "std/designs_material_style.kos"
+import "foundry_objects.kos"
+import "std/designs_look_style.kos"
+export [cs_sanctuary, cs_light, cs_stone, cs_terrace_rim, cs_style_sanctuary, cs_look_sanctuary]
+record CSLedge { y:Number left:Number right:Number pitch:Number }
+// The seed is an integer. Keep these arithmetic intermediates under the exact
+// integer range instead of sampling paint positions with floating-point sine.
+fn cs_grain_seed(n:Number) -> Number {
+ let q=n.round()%10007
+ let g=(q*q*971+q*687+1093)%10007
+ return g/10007
+}
+fn cs_num(n:Number) -> Text {return n.to_fixed(2)}
+fn cs_p(x:Number,y:Number) -> Text {return f"{cs_num(x)} {cs_num(y)}"}
+fn cs_color(r:Number,g:Number,b:Number) -> Text {return f"rgb({r.clamp(0,255).round()},{g.clamp(0,255).round()},{b.clamp(0,255).round()})"}
+// Tangent/view-plane axes: x points right and y up. z faces the camera.
+fn cs_light(nx:Number,ny:Number,nz:Number,t:Number) -> Number {
+ let normal:SurfaceVector={x:nx,y:0-ny,z:nz}
+ let light:SurfaceRig={azimuth:-143+106*t.clamp(0,1),elevation:17,key:1,fill:0,rim:0,bounce:0,warmth:0}
+ let stone:SurfaceMaterial={base:{r:108,g:87,b:86},sheen:{r:0,g:0,b:0},gloss:4,shine:0,transmission:0}
+ return surface_light(normal,light,stone).key
+}
+fn cs_stone(y:Number,relief:Number,hit:Number,haze:Number,gold:Number) -> Text {
+ let bed=(y*3.93).sin()*4.1+(y*2.18-67).sin()*5.3
+ let i=(0.30+hit*0.70)*gold
+ let r=61+106*i+bed+relief*16+haze*13
+ let g=58+76*i+bed*0.64+relief*13+haze*29
+ let b=73+39*i+bed*0.36+relief*12+haze*41
+ return cs_color(r,g,b)
+}
+fn cs_profile() -> CSLedge[] {
+ return [{y:459,left:922,right:1242,pitch:-0.10},{y:478,left:904,right:1270,pitch:0.13},{y:513,left:890,right:1264,pitch:0.27},{y:559,left:886,right:1236,pitch:0.42},{y:601,left:876,right:1210,pitch:0.37},{y:648,left:850,right:1207,pitch:-0.08},{y:693,left:824,right:1214,pitch:-0.25},{y:727,left:793,right:1191,pitch:0.13},{y:769,left:796,right:1139,pitch:0.18},{y:834,left:769,right:1132,pitch:-0.10},{y:909,left:737,right:1104,pitch:-0.28}]
+}
+fn cs_node(r:CSLedge,j:Number,i:Number,s:Number) -> Number[] {
+ let u=j/14
+ let n=cs_grain_seed(i*127+j*59+s)
+ let m=cs_grain_seed(i*83+j*117+s+61)
+ let x=r.left+(r.right-r.left)*u+(if i==0 {0} else {(n-0.5)*16+10*(j*11+i*38).sin()})
+ let y=r.y+(u-0.5)*r.pitch*47+(if i==0 {0} else {(m-0.5)*19})
+ let z=(1-(u-0.52).abs()*1.57)*64+(i*23+j*41).sin()*14+(n-0.5)*22
+ return [x,y,z]
+}
+fn cs_path(points:Number[][]) -> Text {
+ let v=for p in points {cs_p(p[0],p[1])}
+ let d=v.join(" L")
+ return f"M{d}Z"
+}
+fn cs_tile(p:Number[],q:Number[],r:Number[],v:Number[],light:Number,power:Number,s:Number,style:Bool,look:Text) -> Text {
+ let dx=(q[0]-p[0]+v[0]-r[0])/2
+ let dy=(r[1]-p[1]+v[1]-q[1])/2
+ let rise=(q[2]-p[2]+v[2]-r[2])*0.5
+ let fall=(r[2]-p[2]+v[2]-q[2])*0.5
+ let y=(p[1]+q[1]+r[1]+v[1])*0.25
+ let n=cs_light(-rise/dx.max(0.8),fall/dy.max(0.8),1,light)
+ let age=(y-610).max(0)/330
+ let painted=cs_stone(y,0.3+(cs_grain_seed(s)-0.5)*0.61,n,age,power)
+ let rock:SurfaceVector={x:-rise/dx.max(0.8),y:-fall/dy.max(0.8),z:0.85}
+ let bed=(y*3.93).sin()*0.21+(y*2.18-67).sin()*0.22
+ let recipe=design_look(look)
+ let sun=design_sun(light)
+ let rig=if look=="" {sun} else {design_look_rig(sun,recipe)}
+ let mat=design_sandstone()
+ let scatter=if look=="film" {0.48} else {1}
+ let clr=if style {design_shade(rock,rig,mat,1,(bed+cs_grain_seed(s)-0.5)*scatter,0.18+age*0.75)} else {painted}
+ let ridge=(rise/dx.max(0.8)).abs()+(fall/dy.max(0.8)).abs()
+ let keyedge=ridge>0.92 and not recipe.wash
+ let seam=if look=="" or not keyedge {clr} else {design_look_edge(mat,clr,recipe)}
+ let width=if look=="" {".9"} else {(0.82+recipe.edge*(if keyedge {0.56} else {0.10})).to_fixed(2)}
+ let d=cs_path([p,q,v,r])
+ return f"<path d='{d}' fill='{clr}' stroke='{seam}' stroke-width='{width}'/>"
+}
+fn cs_cliff(seed:Number,light:Number,power:Number,style:Bool,look:Text) -> Text {
+ let rows=cs_profile()
+ let pts=for i in 0 until rows.length() {for j in 0 until 15 {cs_node(rows[i],j,i,seed)}}
+ let facets=for i in 0 until rows.length()-1 {
+  let row=for j in 0 until 14 {
+   cs_tile(pts[i][j],pts[i][j+1],pts[i+1][j],pts[i+1][j+1],light,power,seed+i*109+j*137,style,look)
+  }
+  row.join("")
+ }
+ let contours=for i in 1 until rows.length()-1 {
+  let ps=for j in 0 until 15 {cs_p(pts[i][j][0],pts[i][j][1])}
+  let d=ps.join(" L")
+  let lightbed=cs_stone(rows[i].y,0.20,cs_light(0.18,0.88,0.55,light),0.28,power)
+  let tone=if i%3==2 or look=="relief" {"#403947"} else {lightbed}
+  let width=if i%3==2 or look=="relief" {1.4} else {2.7}
+  let op=if look=="relief" {"0.60"} else {"0.41"}
+  f"<path d='M{d}' fill='none' stroke='{tone}' stroke-width='{width}' opacity='{op}' stroke-linejoin='round'/>"
+ }
+ let edgeL=for i in 0 until rows.length() {pts[i][0]}
+ let edgeR=for i in 0 until rows.length() {pts[rows.length()-i-1][14]}
+ let border=cs_path(edgeL.concat(edgeR))
+ let strata=for j in 0 until 7 {
+  let i=j+2
+  let p=pts[i][1]
+  let q=pts[i][6]
+  let r=pts[i][11]
+  let a=cs_p(p[0],p[1]-5)
+  let b=cs_p(q[0],q[1]-11)
+  let c=cs_p(r[0],r[1]-4)
+  let d=cs_p(r[0]+7,r[1]+6)
+  let e=cs_p(q[0]+8,q[1]-0.6)
+  let z=cs_p(p[0]-4,p[1]+11)
+  let non=cs_light((light-0.5)*0.5,0.72,0.67,light)
+  let lit=cs_stone(q[1],0.41,non,0.33,power)
+  f"<path d='M{a}Q{b} {c}L{d}Q{e} {z}Z' fill='{lit}' opacity='.27'/>"
+ }
+ let mineral=strata.join("")
+ let facets0=facets.join("")
+ let contours0=contours.join("")
+ return f"<g data-stone='rough-cliff'><defs><clipPath id='cs-cliff-mask'><path d='{border}'/></clipPath></defs>{facets0}<g clip-path='url(#cs-cliff-mask)'>{mineral}{contours0}</g></g>"
+}
+// Narrow pigment fields are clipped separately to rough relief and cut masonry.
+// The same field and strata color function run in both, at world y.
+fn cs_grain(s:Number,light:Number,power:Number) -> Text {
+ let grain=for i in 0 until 435 {
+  let d=cs_grain_seed(i*79+s)
+  let x=728+cs_grain_seed(i*119+s)*547
+  let y=267+cs_grain_seed(i*153+s)*634
+  let h=(x*0.17+y*0.12).sin()
+  let length=2+cs_grain_seed(i*53+s)*16
+  let c=cs_stone(y,0.43+h*0.32,cs_light(h*0.31,0.68,0.69,light),0.18,power)
+  let a=cs_p(x,y)
+  let b=cs_p(x+length*0.41,y-0.7-d*1.9)
+  let p=cs_p(x+length,y-2.5-d*2.4)
+  let op=cs_num(0.13+d*0.45)
+  let width=cs_num((1.5+d*0.9)*(if i%5==0 {1.52} else {0.87}))
+  f"<path d='M{a}Q{b} {p}' stroke='{c}' opacity='{op}' stroke-width='{width}' stroke-linecap='round' fill='none'/>"
+ }
+ return grain.join("")
+}
+fn cs_wall_d() -> Text {return "M912 476L945 462 987 451 1039 449 1094 439 1169 443 1225 456 1254 472 1251 502 1231 516 1192 520 1162 506 1110 506 1077 512 1030 512 991 501 954 507 937 500 917 506Z"}
+fn cs_terrace_rim() -> Number[] {return [928,479,994,460,1102,447,1231,476]}
+fn cs_wall(seed:Number,light:Number,power:Number,style:Bool,look:Text) -> Text {
+ let d=cs_wall_d()
+ let sun=design_sun(light)
+ let rig=if look=="" {sun} else {design_look_rig(sun,design_look(look))}
+ let rim=cs_terrace_rim()
+ let shelf=cs_stone(457,0.57,cs_light(0.14,0.93,0.41,light),0.12,power)
+ let face=cs_stone(481,0.34,cs_light(-0.30,0.15,0.93,light),0.13,power)
+ let well=cs_stone(489,0.07,cs_light(-0.66,0,0.71,light),0.09,power)
+ let crest=cs_stone(455,0.52,cs_light(0.32,0.71,0.46,light),0.22,power)
+ let a=cs_p(rim[0],rim[1])
+ let b=cs_p(rim[2],rim[3])
+ let c=cs_p(rim[4],rim[5])
+ let e=cs_p(rim[6],rim[7])
+ let boulders=for row in 0 until 5 {
+  let units=for col in 0 until 24 {
+   let x=897+col*15+(if row%2==0 {0} else {7.5})
+   let y=458+row*9-20*(1-(x-1090).abs()/192)
+   let off=0.5+2.0*cs_grain_seed(seed+row*53+col*211)
+   let plain=cs_stone(y,off*0.15,cs_light((x-1090)/263,0.24,1,light),0.19,power)
+   let cs=if style {design_shade({x:(x-1090)/263,y:-0.24,z:1},rig,design_sandstone(),1,(y*3.93).sin()*0.24+off*0.21,0.21)} else {plain}
+   let p=cs_p(x,y)
+   let q=cs_p(x+14,y-1.4+(x-1080)/186)
+   let r=cs_p(x+13,y+6.9+(x-1080)/213)
+   let z=cs_p(x+0.53,y+7.4)
+   f"<path d='M{p}L{q} {r} {z}Z' fill='{cs}' stroke='#3b3440' stroke-opacity='.46' stroke-width='.82'/>"
+  }
+  units.join("")
+ }
+ let boulders0=boulders.join("")
+ return f"<g data-stone='carved-terrace'><defs><clipPath id='cs-wall-mask'><path d='{d}'/></clipPath></defs><path d='{d}' fill='{face}'/><path d='M919 486L974 463 1089 443 1166 447 1237 467 1248 475 1236 483 1165 472 1090 465 986 482 930 498Z' fill='{shelf}'/><g clip-path='url(#cs-wall-mask)'>{boulders0}</g><path d='M{a}L{b} {c} {e}' fill='none' stroke='{crest}' stroke-width='4'/><path d='M932 495L993 479 1101 468 1235 490' fill='none' stroke='{well}' stroke-width='2.0'/></g>"
+}
+fn cs_tier(x:Number,y:Number,w:Number,k:Number,i:Number,light:Number,power:Number) -> Text {
+ let h=(32+i*2.9)*k
+ let side=(w/2)*0.42
+ let l=x-w/2
+ let r=x+w/2
+ let right=x+side
+ let flat=cs_stone(y,0.36,cs_light(-0.70,0.14,0.72,light),0.09,power)
+ let lit=cs_stone(y,0.46,cs_light(0.66,0.16,0.76,light),0.08,power)
+ let corn=cs_stone(y-h*0.11,0.58,cs_light(0.21,0.82,0.46,light),0.04,power)
+ let tuck=cs_stone(y,0.18,cs_light(-0.17,-0.83,0.45,light),0.07,power)
+ let a=cs_p(l,y)
+ let b=cs_p(right,y-h*0.20)
+ let c=cs_p(r,y-h*0.06)
+ let d=cs_p(r-w*0.04,y-h*0.89)
+ let e=cs_p(right-w*0.02,y-h)
+ let f=cs_p(l+w*0.06,y-h*0.81)
+ let pa=cs_p(l-w*0.06,y-h*0.68)
+ let pb=cs_p(right,y-h*0.93)
+ let pc=cs_p(r+w*0.04,y-h*0.74)
+ let qa=cs_p(l-w*0.03,y-h*0.82)
+ let qb=cs_p(right-w*0.01,y-h*1.05)
+ let qc=cs_p(r+w*0.03,y-h*0.86)
+ let line=cs_p(right,y-h*0.22)
+ let blocks=for j in 0 until 5 {
+  let px=l+w*(0.10+j*0.16)
+  let py=y-h*0.11-(px-l)/w*h*0.09
+  let kw=w*0.074
+  let n=if px<=right {-0.68} else {0.64}
+  let face=cs_stone(y,0.55,cs_light(n,0.24,0.72,light),0.13,power)
+  let edge=cs_stone(y,0.64,cs_light(0.17,0.74,0.71,light),0.16,power)
+  let floor=cs_p(px,py)
+  let top=cs_p(px,py-h*0.40)
+  let arch=cs_p(px+kw*0.48,py-h*0.67)
+  let topR=cs_p(px+kw,py-h*0.40-0.8)
+  let floorR=cs_p(px+kw,py-1.4)
+  let window=if j%3==1 or (i==0 and j%2==0) {"#f8ca88"} else {"#766257"}
+  f"<path d='M{floor}L{top} Q{arch} {topR} L{floorR}Z' fill='#373141' stroke='{face}' stroke-width='{cs_num(2.4*k)}'/><path d='M{top}Q{arch} {topR}' fill='none' stroke='{edge}' stroke-width='{cs_num(0.8*k)}'/><path d='M{floorR}L{topR}' fill='none' stroke='{window}' stroke-width='{cs_num(1.25*k)}' stroke-opacity='.76'/>"
+ }
+ let blocks0=blocks.join("")
+ return f"<path d='M{a}L{b} {e} {f}Z' fill='{flat}'/><path d='M{b}L{c} {d} {e}Z' fill='{lit}'/><path d='M{qa}L{qb} {qc} {pc} {pb} {pa}Z' fill='{corn}'/><path d='M{pa}L{pb} {pc}' fill='none' stroke='{tuck}' stroke-width='{cs_num(2.1*k)}'/>{blocks0}<path d='M{a}L{line} {c}' fill='none' stroke='{tuck}' stroke-width='{cs_num(1.65*k)}'/>"
+}
+fn cs_tower(x:Number,y:Number,k:Number,light:Number,power:Number) -> Text {
+ let slices=for i in 0 until 5 {
+  cs_tier(x+i*k*1.9,y-i*26*k,(131-i*20)*k,k,i,light,power)
+ }
+ let xx=x+7.6*k
+ let yy=y-129*k
+ let cap=cs_p(xx,yy-56*k)
+ let a=cs_p(xx-36*k,yy-3*k)
+ let b=cs_p(xx+43*k,yy-6*k)
+ let c=cs_p(xx+11*k,yy+1*k)
+ let z=cs_p(xx+9*k,yy-36*k)
+ let tip=cs_p(xx,yy-61*k)
+ let baseline=cs_p(xx,yy-50*k)
+ let roof=cs_stone(yy,0.07,cs_light(-0.37,0.88,0.28,light)*0.71,0.06,power)
+ let roofR=cs_stone(yy,0.40,cs_light(0.34,0.84,0.24,light),0.05,power)
+ let rim=cs_stone(yy,0.60,cs_light(0.18,0.96,0.28,light),0.1,power)
+ let slices0=slices.join("")
+ return f"<g data-stone='cut-tower'>{slices0}<path d='M{a}L{z} {cap} {b} {c}Z' fill='{roof}'/><path d='M{c}L{z} {cap} {b}Z' fill='{roofR}'/><path d='M{a}L{c} {b}M{tip}L{baseline}' fill='none' stroke='{rim}' stroke-width='{cs_num(1.8*k)}'/></g>"
+}
+fn cs_bridge(light:Number,power:Number) -> Text {
+ let paint=cs_stone(518,0.36,cs_light(-0.42,0.30,0.84,light),0.31,power)
+ let edge=cs_stone(512,0.48,cs_light(0.23,0.89,0.33,light),0.30,power)
+ let shadow=cs_stone(518,0.09,cs_light(-0.61,-0.24,0.77,light),0.27,power)
+ let filled=f"<path d='M783 529L831 511 872 505 909 487 951 478 984 465 985 495 936 514 916 526 903 591 889 599L891 543Q888 522 874 535Q863 546 860 574L850 632 835 642 841 568Q836 548 827 557Q812 578 807 618L788 636Z' fill='{paint}'/><path d='M799 611Q814 559 830 549Q842 547 845 565M856 574Q864 533 883 529Q895 530 896 548M908 555Q916 519 932 511' stroke='{edge}' stroke-width='2.7' fill='none' opacity='.72'/><path d='M788 627L803 606 813 574 809 614 796 639Z M839 635L853 613 863 574L858 622 851 643Z M887 593L902 568 905 540 904 587 896 601Z' fill='{shadow}' opacity='.78'/>"
+ let bed="<path d='M693 768L718 694 740 658 748 618 758 585 767 554 788 523 807 517 823 532 820 572 807 618 784 680 749 722 735 760Z' fill='#656274'/><path d='M710 727L741 673 754 619 771 591 775 566 798 533 807 551 802 591 784 627 782 651 758 676 745 716 712 756Z' fill='#8c7582' opacity='.74'/><path d='M715 748L734 706 760 676 772 641 M754 609L769 569 784 546' fill='none' stroke='#b3928d' stroke-width='2.1' opacity='.47'/>"
+ return f"<g data-stone='bridge'>{bed}{filled}<path d='M780 524L831 506 873 499 909 480 948 473 984 458 990 466 951 484 916 491 879 511 831 520 780 534Z' fill='{paint}' stroke='{shadow}' stroke-width='1.35'/><path d='M781 524L831 507 871 500 909 481 949 474 986 460' stroke='{edge}' stroke-width='2.4' fill='none'/><path d='M789 524L984 461' fill='none' stroke='#ffde9d' stroke-width='1.65' stroke-opacity='.67' stroke-dasharray='1.6 12'/></g>"
+}
+fn cs_look_marks(seed:Number,light:Number,look:Text) -> Text {
+ let recipe=design_look(look)
+ let rig=design_look_rig(design_sun(light),recipe)
+ let stone=design_sandstone()
+ let count=if recipe.wash {780} else {910}
+ let row=for i in 0 until count {
+  let a=cs_grain_seed(seed+i*97)
+  let b=cs_grain_seed(seed+i*173+31)
+  let c=cs_grain_seed(seed+i*219+59)
+  let x=719+575*a
+  let y=426+488*b
+  let nx=(a-0.51)*1.2
+  let n:SurfaceVector={x:nx,y:-0.67,z:0.92}
+  let lit=design_key(n,rig,stone).key
+  let ramp=if c>0.52 {design_shade(n,rig,stone,1,1.4,0.10)} else {design_shade(n,rig,stone,0.32,-0.8,0.13)}
+  let hue=if recipe.wash {ramp} else {if c>0.44 {ramp} else {design_rgb(stone.ink)}}
+  let size=if recipe.wash {5+a*13+11*c} else {4+c*14}
+  let slope=if recipe.wash {-0.22+(a-0.5)*0.22} else {if i%5==0 {0.60} else {-0.79}}
+  let weight=if recipe.wash {2+c*7.2} else {1.4+c*2.6}
+  design_look_mark(x,y,size,slope*size,weight,0.38+lit*0.30+c*0.23,hue,recipe)
+ }
+ return row.join("")
+}
+fn cs_render(seed:Number,light:Number,power:Number,paint:Bool,style:Bool,cast:Bool,look:Text) -> Text {
+ let rough=cs_cliff(seed,light,power,style,look)
+ let terrace=cs_wall(seed,light,power,style,look)
+ let towers=cs_tower(983,450,0.42,light,power)+cs_tower(1185,452,0.55,light,power)+cs_tower(1159,447,0.70,light,power)+cs_tower(1022,449,0.62,light,power)+cs_tower(1090,443,1.09,light,power)
+ let grain=if paint {if look=="" {cs_grain(seed,light,power)} else {cs_look_marks(seed,light,look)}} else {""}
+ let mist="<ellipse cx='994' cy='803' rx='307' ry='87' fill='url(#vs-haze)' opacity='.31'/><ellipse cx='895' cy='868' rx='267' ry='75' fill='url(#vs-haze)' opacity='.40'/><ellipse cx='1155' cy='695' rx='157' ry='34' fill='url(#vs-haze)' opacity='.16'/>"
+ let strip="<path d='M919 502Q956 504 985 499L1027 512 1073 512 1104 507 1154 505 1187 520 1227 518 1243 504L1240 530 1208 538 1189 533 1152 524 1108 520 1069 525 1027 525 978 515 940 518Z' fill='#302e3e' opacity='.40'/>"
+ let sun=design_sun(light)
+ let rim=cs_terrace_rim()
+ let lip:DesignPoint[]=[{x:rim[0],y:rim[1]},{x:rim[2],y:rim[3]},{x:rim[4],y:rim[5]},{x:rim[6],y:rim[7]},{x:rim[6],y:rim[7]+23},{x:rim[4],y:rim[5]+28},{x:rim[2],y:rim[3]+25},{x:rim[0],y:rim[1]+19}]
+ let channel=foundry_cast(lip,31,0,sun,cast,"cs-cliff-mask","valley-terrace",0.61)
+ let seam=foundry_cast(lip,9,0,sun,cast,"cs-cliff-mask","valley-contact",0.21)
+ let shadow=if style {channel+seam} else {strip}
+ let finial:FoundryRing[]=[{y:0,radius:1.5,curve:0},{y:9,radius:4,curve:1},{y:18,radius:12.5,curve:2.8},{y:32,radius:14,curve:3},{y:42,radius:7.2,curve:1.4},{y:49,radius:10,curve:0.9}]
+ let rig=if look=="" {sun} else {design_look_rig(sun,design_look(look))}
+ let bronze=if style {foundry_vessel(1104,209,finial,rig,design_bronze(),seed,"bronze-finial")} else {""}
+ return f"{rough}<g clip-path='url(#cs-cliff-mask)'>{grain}</g>{cs_bridge(light,power)}{shadow}{terrace}<g clip-path='url(#cs-wall-mask)'>{grain}</g>{towers}{bronze}{mist}"
+}
+fn cs_sanctuary(seed:Number,light:Number,power:Number,paint:Bool) -> Text {
+ return cs_render(seed,light,power,paint,false,false,"")
+}
+fn cs_style_sanctuary(seed:Number,light:Number,power:Number,paint:Bool,cast:Bool) -> Text {
+ return cs_render(seed,light,power,paint,true,cast,"")
+}
+fn cs_look_sanctuary(seed:Number,light:Number,power:Number,paint:Bool,cast:Bool,look:Text) -> Text {
+ return cs_render(seed,light,power,paint,true,cast,look)
+}
+test "the same directional light reverses left and right facing stone" {
+ a=cs_light(-0.85,0.12,0.52,0.05)
+ b=cs_light(0.85,0.12,0.52,0.05)
+ c=cs_light(-0.85,0.12,0.52,0.95)
+ d=cs_light(0.85,0.12,0.52,0.95)
+ expect a>b+0.4 and d>c+0.4 and cs_stone(478,0.4,a,0.1,0.84)!=cs_stone(478,0.4,b,0.1,0.84)
+}

@@ -1,0 +1,103 @@
+// The fixed landmarks and actor are drawn by hand; this plan supplies the timed camera positions,
+// background building variety, rain segments, and the print pass's deterministic ink anchors.
+record TramAsk { shot:Text }
+record TramCard { x:Number y:Number scale:Number }
+record TramFrame { index:Number cards:TramCard[] }
+record TramTower { band:Number x:Number y:Number w:Number h:Number side:Number seed:Number }
+record TramInk { x:Number y:Number r:Number alpha:Number color:Number }
+record TramRain { x:Number y:Number length:Number alpha:Number plane:Number }
+record TramWeather {
+ index:Number ms:Number rainOffsets:Number[] sign:Number tube:Number carriage:Number shimmer:Number phase:Number
+}
+record TramPlan { shot:Text frames:TramFrame[] towers:TramTower[] ink:TramInk[] rain:TramRain[] rainPeriods:Number[] weather:TramWeather[] }
+fn tram_rain_periods() -> Number[] {
+ return [384,480,576]
+}
+// A closed, deterministic envelope. The last knot wraps to the first without a jump.
+fn tram_glow_noise(i:Number,seed:Number) -> Number {
+ let k=(i/8).floor()
+ let u=(i%8)/8
+ let blend=u*u*(3-2*u)
+ let n=(k*73+k*k*19+seed*41)%97/96
+ let m=(k+1)%12
+ let next=(m*73+m*m*19+seed*41)%97/96
+ return n+(next-n)*blend
+}
+fn tram_weather() -> TramWeather[] {
+ let periods=tram_rain_periods()
+ return for i in 0 until 97 {
+  let j=i%96
+  let u=j/96
+  let rain=for p in 0 until 3 {((j*(p+1))%96)/96*periods[p]}
+  {index:i,ms:i*1000/24,rainOffsets:rain,sign:0.15+0.85*tram_glow_noise(j,2),
+   tube:0.38+0.62*tram_glow_noise(j,5),carriage:0.72+0.22*(u*720+44).sin(),
+   shimmer:0.52+0.42*(u*1080+12).sin(),phase:u}
+ }
+}
+fn tram_frames() -> TramFrame[] {
+ let depths=[0,0.19,0.59,1.0,1.51,2.0]
+ return for i in 0 until 40 {
+  let u=if i<=19 {i/38} else {0.5+(i-19)/40}
+  let t=u*u*(3-2*u)-0.5
+  let cards=for d in depths {{x:48*t*d,y:24*t*d,scale:1+t*d*0.09}}
+  {index:i,cards:cards}
+ }
+}
+fn tram_towers() -> TramTower[] {
+ return for i in 0 until 84 {
+  let band=if i<51 {0} else {1}
+  let slot=if i<51 {i} else {i-51}
+  let unit=[23,36][band]
+  let x=slot*unit-97+(i*23)%unit
+  let edge=((x-368)*(x-368))/390000
+  let y=[347,432][band]+(i*31)%[36,99][band]
+  let w=[10,23][band]+(i*13)%[25,54][band]
+  let h=[26,42][band]+(i*37)%[136,181][band]+edge*[43,74][band]
+  {band:band,x:x,y:y,w:w,h:h,side:[3,10][band]+(i*17)%[12,27][band],seed:(i*71+5)%271}
+ }
+}
+fn tram_ink() -> TramInk[] {
+ return for i in 0 until 360 {
+  let t=((i*133)%367)/366
+  let j=((i*91+37)%167)-83
+  let k=((i*41+9)%133)-66
+  let x=132+732*t+j*(0.53+0.32*t)
+  let y=633-388*t+k*(0.5+0.59*t)-87*t*(1-t)
+  let r=0.44+((i*117)%31)/12+((i*29)%11)*((i*29)%11)/52
+  {x:x,y:y,r:r,alpha:0.18+(i*13)%55/100,color:i%3}
+ }
+}
+fn tram_rain() -> TramRain[] {
+ return for i in 0 until 294 {
+  let plane=i%3
+  {x:((i*173+59)*(i*19+11))%1047-42,y:((i*157+61)*(i*7+5))%691-27,length:8+(i*17)%21+plane*10,alpha:0.10+(i*19)%32/100,plane:plane}
+ }
+}
+fn tram_plan(a:TramAsk) -> TramPlan {
+ return {shot:a.shot,frames:tram_frames(),towers:tram_towers(),ink:tram_ink(),rain:tram_rain(),rainPeriods:tram_rain_periods(),weather:tram_weather()}
+}
+workflow aftertram(a:TramAsk) -> TramPlan {
+ plan=tram_plan(a)
+}
+test "the rainy city pulls opposite to the first study with six anchored layers" {
+ expect tram_frames().length()==40 and tram_frames()[19].cards.length()==6
+ expect tram_frames()[19].cards[5].x==0 and tram_frames()[19].cards[5].scale==1
+ expect tram_frames()[39].cards[5].x>tram_frames()[39].cards[2].x
+}
+test "night rain, distant buildings and print accents are independent" {
+ expect tram_towers().length()==84 and tram_towers()[51].band==1
+ expect tram_ink().length()==360 and tram_rain().length()==294
+ expect tram_rain()[2].plane==2 and tram_rain()[2].length>tram_rain()[0].length
+}
+
+test "four second lighting and rain loop closes exactly" {
+ expect tram_weather().length()==97 and tram_weather()[96].ms==4000
+ expect tram_weather()[0].sign==tram_weather()[96].sign and tram_weather()[0].tube==tram_weather()[96].tube
+ expect tram_weather()[0].carriage==tram_weather()[96].carriage and tram_weather()[0].shimmer==tram_weather()[96].shimmer
+ expect tram_weather()[0].rainOffsets[0]==tram_weather()[96].rainOffsets[0] and tram_weather()[0].rainOffsets[2]==tram_weather()[96].rainOffsets[2]
+}
+test "near layers travel faster; neon envelopes vary but stay bounded" {
+ expect tram_weather()[1].rainOffsets[2]>tram_weather()[1].rainOffsets[1] and tram_weather()[1].rainOffsets[1]>tram_weather()[1].rainOffsets[0]
+ expect tram_weather()[25].sign!=tram_weather()[70].sign and tram_weather()[25].tube!=tram_weather()[70].tube
+ expect tram_weather()[35].carriage>=0.5 and tram_weather()[35].carriage<=0.94
+}

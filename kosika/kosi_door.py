@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .agents_home import KOSIKA_HOME, agents_home
+from .kosi_nexus import relay as nexus_relay
 
 FRONT = KOSIKA_HOME / "examples" / "front_door"
 PAGE = FRONT / "kosi_kosika.html"
@@ -574,6 +575,9 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     computer: an ask one of them is made for is handed over to it.
     talk, when given (kosi_chat.Talk), lets Kosi simply talk with you."""
 
+    handed = nexus_relay(text, run_kos, emit)
+    if handed is not None:
+        return handed
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
     began = time.time()
@@ -718,6 +722,8 @@ TAIL = r"""<style>
 #kosi-all{position:fixed;right:18px;bottom:16px;z-index:50;font:12px/1 system-ui,sans-serif;letter-spacing:.08em;
   text-transform:uppercase;color:rgba(255,255,255,.62);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);
   border-radius:999px;padding:9px 14px;cursor:pointer}
+#kosi-nexus-recap{position:relative;z-index:1;max-width:550px;margin:7px 12px;color:var(--mood);font:13px/1.4 system-ui,sans-serif;text-align:center}
+#kosi-nexus-recap small{display:block;opacity:.85;margin-top:4px}
 #kosi-all:hover{color:#fff;border-color:#ffb000}
 .kosi-open{display:block;margin:14px auto 0;font:14px system-ui,sans-serif;color:#000;background:#fff;border:0;border-radius:999px;padding:10px 18px;cursor:pointer}
 .kosi-dive{text-align:left;max-width:560px;margin:12px auto 0;font:13px/1.6 ui-monospace,monospace;color:#e8e4da;white-space:pre-wrap}
@@ -734,6 +740,15 @@ body.kosi-diving #tools,body.kosi-diving #trail,body.kosi-diving #out,body.kosi-
 <button id="kosi-all" title="Every Studio page, as before">All pages</button>
 <script>
 document.getElementById('kosi-all').onclick = () => KOSI_STUDIO('home');
+(function(){
+  const slot = document.createElement('div');slot.id='kosi-nexus-recap';slot.hidden=true;slot.setAttribute('aria-live','polite');
+  document.getElementById('bar').before(slot);
+  fetch('/api/kosi/nexus-recap').then(r=>r.ok?r.json():null).then(r=>{
+    if (!r || r.status!=='ready') return;
+    slot.textContent=r.headline;
+    const detail=document.createElement('small'); detail.textContent=r.detail;slot.appendChild(detail);slot.hidden=false;
+  }).catch(()=>{});
+})();
 (function(){
   // The orb's old place, kept as an empty box so the page below stays put.
   const orb = document.getElementById('orb');
