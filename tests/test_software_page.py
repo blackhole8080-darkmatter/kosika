@@ -159,6 +159,25 @@ console.log(JSON.stringify(out));
             self.assertTrue(face["sound"], name)
             self.assertEqual(face["jaw"] > 0, dials[name][2] > 0, name)
 
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_city_grows_the_same_from_its_seed_and_leaves_its_middle_open(self) -> None:
+        script = r"""
+const fs=require('fs');for(const f of process.argv.slice(1))(0,eval)(fs.readFileSync(f,'utf8'));
+const C=globalThis.KosikaCity,at=[0,-84,0,26,8,90],a=C.build(at,520),b=C.build(at,520),c=C.build([0,-84,0,26,9,90],520);
+let near=1e9,sound=a.tris.length%30===0;for(let i=0;i<a.tris.length;i++)sound=sound&&Number.isFinite(a.tris[i]);
+for(const q of a.towers)near=Math.min(near,Math.hypot(q.x,q.z)-Math.hypot(q.w,q.d)/2);
+const L=globalThis.KosikaLettering;
+console.log(JSON.stringify({same:Buffer.compare(Buffer.from(a.tris.buffer),Buffer.from(b.tris.buffer))===0,other:JSON.stringify(a.towers)!==JSON.stringify(c.towers),
+  towers:a.towers.length,near,sound,longer:L.measure('THE WIND')>L.measure('WIND'),unknown:Number.isFinite(L.measure('~'))}));
+"""
+        here = Path(sp.PLAYER).parent
+        run = subprocess.run(["node", "-e", script, str(here / "city.js"), str(here / "lettering.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("same", "other", "sound", "longer", "unknown"):
+            self.assertTrue(made[name], name)
+        self.assertGreater(made["towers"], 400)
+        self.assertGreaterEqual(made["near"], 26)
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]

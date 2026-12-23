@@ -193,6 +193,7 @@ function words(text){
   for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
   if(has('anime'))L.face.anime=true;
+  if(has('woman')||has('girl')){L.woman=true;L.facial_hair='none';L.moustache='none';L.muscle=Math.min(L.muscle,.5);if(!L.face.jaw)L.face.jaw='narrow'} // a slighter build and a finer face in the film styles
   if(has('film'))L.film=true; // the film styles' own body, head and hair (software/figure.js)
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];

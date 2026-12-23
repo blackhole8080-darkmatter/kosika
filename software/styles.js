@@ -8,7 +8,7 @@
 //      a brushed world, a sky of its own, and contours that swell and thin
 //   4. the sword's trail, drawn along the arc the blade really swept
 //   5. the lens: glow, colour out of register away from the focus, grain, dark corners
-// Everything a style can change comes in as numbers and colours; the four skies and the
+// Everything a style can change comes in as numbers and colours; the skies and the
 // four trails are the only things drawn by name.
 window.KosikaStyles=function(gl,locs){
   if(!gl.getExtension('EXT_color_buffer_float')) throw new Error('this GPU cannot draw to float textures');
@@ -26,9 +26,10 @@ float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm3(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn3(p);p=p.zxy*2.03+7.7;a*=.5;}return s/.9375;}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.7;a*=.5;}return s/.9375;}
 `;
-  // kinds: 0 a figure, 1 its skin, 2 the floor, 3 a far building, 5 flat colour, 8 leaves, 9 a mountain, 10 wood, 11 a set piece
+  // kinds: 0 a figure, 1 its skin, 2 the floor, 3 a far building, 5 flat colour, 8 leaves, 9 a mountain, 10 wood, 11 a set piece, 12 the city
   const G_FS=`in vec3 vN; in vec3 vC; in vec3 vW; in float vK; uniform vec3 eye; uniform float id; uniform float boil;
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oP;${NOISE}
 void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
@@ -38,8 +39,8 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
     n=normalize(n+1.5*(vec3(a,b,c)-.5));}
   if(dot(n,E)<0.&&vK<1.5) n=-n;
   oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
-  const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
-void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`;
+  const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;gl_Position=vp*vec4(vW,1.);}`;
   const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; uniform vec4 bones[48]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
@@ -63,8 +64,8 @@ void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(e
   const FULL='in vec2 corner; out vec2 uv; void main(){uv=corner;gl_Position=vec4(corner*2.-1.,0.,1.);}';
   const paint=program(FULL,`in vec2 uv; out vec4 o; ${NOISE}
 uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
-uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform vec4 sun; // direction, size
-uniform vec3 sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
+uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform float city,lift; uniform vec4 sun; // direction, size; city: whether the shot stands in one, and how far it has risen
+uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
 uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; // hit: an impact frame's centre on screen, and whether there is one
 float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
@@ -95,6 +96,11 @@ vec3 skyAt(vec3 d,vec2 p){
     vec2 w=s*vec2(2.2,4.2)+vec2(time*.012,0.); float f=fbm(w+.7*fbm(w*1.7+3.)),g=fbm(w+vec2(-.10,.13)+.7*fbm((w+vec2(-.10,.13))*1.7+3.)); float k=smoothstep(.0,.12,el);
     c=mix(c,sunC,exp(-sd*sd*3.2)*.65); float cl=smoothstep(.46,.60,f)*k; vec3 body=mix(shade*.75+sky1*.28,sky1*.75+sunC*.25,clamp((f-g)*4.+.45,0.,1.)); c=mix(c,body,cl*.92); c=mix(c,sunC,smoothstep(.44,.49,f)*(1.-smoothstep(.49,.55,f))*k*.8*exp(-sd*.9));
     c=mix(c,sunC,1.-smoothstep(sun.w-.004,sun.w+.006,sd)); if(sun.w>0.){vec3 sx=normalize(cross(vec3(0,1,0),sun.xyz)),sy=cross(sun.xyz,sx);float an=atan(dot(d,sy),dot(d,sx));c+=sunC*.20*smoothstep(.45,.75,vn(vec2(an*7.+time*.05,2.)))*exp(-sd*1.3);}
+  } else if(kindOf==5){ // Nagari: washes of warm colour let run into wet paper, with cloud drawn over them in loops of coloured line
+    vec3 w=vec3(normalize(d.xz+1e-5)*1.9,el*3.4)+vec3(0.,0.,time*.010); float a=fbm3(w*1.1+2.),f=fbm3(w+1.1*vec3(a,fbm3(w*1.3+7.),a)); float g=exp(-sd*sd*1.5);
+    c=mix(c,paper,.80*g); c=mix(c,mix(sky1,hill2,.35),smoothstep(.50,.53,f)*.42*(1.-.7*g)); c=mix(c,paper,smoothstep(.40,.36,f)*.55); c=mix(c,mix(sky0,hill1,.25),smoothstep(.60,.63,f)*.38*(1.-g));
+    float e=fwidth(f)*1.3,ln=1.-smoothstep(e*.4,e*1.3,min(abs(f-.515),min(abs(f-.615),abs(f-.385)))); c=mix(c,mix(hill1,hill2,.4),ln*.55*smoothstep(.25,.6,vn3(w*5.)));
+    c=mix(c,mix(sunC,vec3(1.),.4),1.-smoothstep(sun.w-.003,sun.w+.003,sd));
   } else { // Rangoli: slabs of colour at an angle, dots swelling toward the horizon
     float b=s.x*1.3+s.y*1.5,i=floor(b*2.2),r=h1(vec2(i,3.)); float lift=(r-.5)*.34; c=mix(mix(sky2,sky1,smoothstep(.0,.26,el+lift*.6)),sky0,smoothstep(.22,.8,el+lift));
     c=mix(c,sky2,dotsAt(q,clamp(.75-el*1.7-lift,0.,1.),9.,.4)*.9*step(0.,el)); c=mix(c,sky0*.8,dotsAt(q+3.,smoothstep(.35,1.,el)*.6,7.,1.1));
@@ -103,16 +109,43 @@ vec3 skyAt(vec3 d,vec2 p){
     vec2 w=mat2(.94,.34,-.34,.94)*q; c=mix(c,paper,step(.93,vn(vec2(w.x*.006,floor(w.y/3.))))*step(0.,el)*.8);
   }
   // ranges on the skyline, the far one paler, so the set stands in a wide country
-  for(int i=0;i<2;i++){float fi=float(i),z=5.5+fi*5.,r=0.;{float a=.5;vec2 v=vec2(az*z+fi*9.,fi*3.);for(int k=0;k<3;k++){r+=a*(1.-abs(2.*vn(v)-1.));v=v*2.07+3.;a*=.5;}}
+  if(city>.5){for(int i=0;i<3;i++){float fi=float(i),nn=160.-fi*36.,x=(az/6.2831853+.5)*nn+fi*.37,id=mod(floor(x),nn),fr=abs(fract(x)-.5),r=h1(vec2(id,fi*7.+1.)),r2=h1(vec2(id,fi*7.+4.));
+    float t=(.035+.05*fi*-.35+.13*pow(r,2.2)+.10*vn3(vec3(normalize(d.xz+1e-5)*2.2,fi*5.)))*(fr<.18+.14*r2?1.:fr<.40?.80:.55); if(r2>.7)t+=.012*(1.-smoothstep(0.,.03,fr))*2.;
+    if(el<t){vec3 m=mix(mix(hill1,hill2,.75-.3*fi),sky2,mix(.35,.86-.13*fi,haze)); vec2 gq=vec2(fract(x)*7.,el*260.); m=mix(m,m*mix(hill1,vec3(1.),.45),step(.6,fract(gq.y))*step(.5,fract(gq.x))*.5*step(0.,el)); m=mix(m,sky2,.7*exp(-max(el,0.)*30.));
+      c=mix(m,mix(ink,m,.62),(1.-smoothstep(.0006,.0018,t-el))*.7);}}}
+  else for(int i=0;i<2;i++){float fi=float(i),z=5.5+fi*5.,r=0.;{float a=.5;vec2 v=vec2(az*z+fi*9.,fi*3.);for(int k=0;k<3;k++){r+=a*(1.-abs(2.*vn(v)-1.));v=v*2.07+3.;a*=.5;}}
     float t=(i==0?.30:.15)*pow(r,1.35); if(d.y>-.002&&el<t){vec3 m=mix(i==0?hill2:hill1,sky2,haze*(.62-.25*fi)); float g=vn(vec2(az*z*9.+el*60.,el*26.)); m=mix(m,mix(m,ink,.4),smoothstep(.55,.6,g)*brush*.45*smoothstep(0.,.05,el)); m=mix(m,sky2,.8*haze*exp(-el*22.)); if(dots>0.) m=mix(m,sky1,dotsAt(q,.5*exp(-el*14.),6.,.3));
       c=mix(m,mix(ink,m,.35),(1.-smoothstep(.0010,.0028,t-el))*.7);}}
   if(kindOf==1){ // ink on the wind: long black ribbons that stream across the sky and tear at their ends
     vec2 w=q/720.*vec2(1.,-1.); w+=.16*vec2(fbm(w*2.2+time*.10),fbm(w*2.2+9.-time*.08)); float v=w.y*5.+w.x*1.6+1.1*fbm(w*vec2(1.6,2.6)+vec2(-time*.35,0.)); float rb=abs(fract(v)-.5)*2.,th=.80+.16*vn(vec2(w.x*6.-time*1.4,floor(v)*7.)),tear=vn(vec2(w.x*34.-time*5.,v*16.));
     float on=smoothstep(.45,.62,fbm(w*1.5+vec2(-time*.2,4.))),m=smoothstep(th,th+.02,rb-.10*tear)*on; float ed=smoothstep(th-.05,th,rb-.10*tear)*on; c=mix(c,accent*.25+edgeC*.45,ed*.5*step(0.,d.y)); c=mix(c,ink,m*step(0.,d.y));}
-  if(d.y<0.){c=mix(ground,sky2,.30+.65*exp(d.y*16.)*(.4+.6*haze));} // past the floor the ground runs on
+  if(d.y<0.&&city<.5){c=mix(ground,sky2,.30+.65*exp(d.y*16.)*(.4+.6*haze));} // past the floor the ground runs on
   return c;}
 float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5+.5;if(any(lessThan(c,vec3(0)))||any(greaterThan(c,vec3(1))))return 1.;
   float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sm,vec3(c.xy+vec2(i,j)*1.2/${SHADOW}.,c.z-.0008));return s/9.;}
+// lines ruled every per metres, wd wide, that fade before they crowd into a grey: mpp is the metres one pixel covers
+float ruled(float x,float per,float wd,float mpp){float d=abs(fract(x/per+.5)-.5)*per,w=max(wd,mpp*.9);return (1.-smoothstep(w*.5,w*.5+mpp*.9,d))*smoothstep(2.6,7.,per/mpp);}
+// the city: pigment by distance, each tower its own mix, with its floors, arches, friezes and ribs drawn on in line
+vec3 cityAt(vec4 A,vec3 n,vec4 P,vec2 f,float ws,out vec3 lineC,out float glow){float far=P.w,mpp=far*2.*tanf.y/res.y,id=A.r*255.,ty=floor(A.g*8.+.5),hf=A.b,s1=h1(vec2(id,3.7)),s2=h1(vec2(id,9.1)),s3=h1(vec2(id,17.3)); glow=0.;
+  float t=clamp(log(max(far,22.)/22.)/log(17.),0.,1.); t=clamp(t+(s2-.5)*.20,0.,1.);
+  vec3 b=t<.42?mix(hill0,hill1,smoothstep(.12,.42,t)):mix(hill1,hill2,smoothstep(.42,.80,t)); float nr=1.-smoothstep(.25,.62,t);
+  b=mix(b,leafC,step(.70,s1)*nr*.92); b=mix(b,set,step(s1,.16)*(.75*nr+.25)); b=mix(b,hill0,step(.84,s3)*.45*smoothstep(.3,.6,t)); b*=.90+.22*s2;
+  bool roof=abs(n.y)>.72; vec2 q=vec2(dot(P.xz,normalize(vec2(-n.z,n.x)+1e-5)),P.y-lift); q+=.30*(vec2(vn(q*.33+id),vn(q*.33+id+9.))-.5)*smoothstep(.9,.1,mpp); // no ruler: every line wavers
+  float l=dot(n,L)*.5+.5,lit=smoothstep(cut-.03,cut+.03,l+(ws-.5)*.22); vec3 hi=mix(b*1.12,sunC,.20+.16*hf),sd=mix(mix(b*shade*1.35,b*.72,.35),b*mix(vec3(.90,.66,.74),sky1,.25),smoothstep(.25,.65,t)); vec3 c=mix(sd,hi,lit*.85+.15*ws);
+  lineC=mix(mix(b*.30,ink,.35),b*vec3(.80,.46,.52),smoothstep(.2,.7,t)); float ln=0.,win=0.,fl=ty==2.?1.5:3.3,bay=ty==1.?2.2:ty==4.?4.2:2.4+1.2*s3;
+  if(roof){ln=.6*max(ruled(P.x+P.z*.2,3.1,.10,mpp),ruled(P.z-P.x*.2,3.1,.10,mpp)); c=mix(c,mix(b,sunC,.45),.55);if(ty==7.){c=mix(hill1,sky2,.35);}}
+  else if(ty<5.5){ float floorN=floor(q.y/fl),cell=floor(q.x/bay); vec2 g=vec2(fract(q.x/bay)-.5,fract(q.y/fl))*vec2(bay,fl);
+    ln=max(ln,.75*ruled(q.y,fl,.12,mpp)); if(ty==3.||s2>.78) ln=max(ln,.7*ruled(q.x+bay*.5,bay,.11,mpp));
+    bool band=mod(floorN+floor(s1*7.),7.)<.5; float see=smoothstep(3.,8.,fl/mpp);
+    if(band&&ty!=2.){ // a frieze: diamonds or arches run round the tower
+      float z=abs(fract(q.x/2.2)-.5)*2.,yy=g.y/fl; float w2=max(.05,mpp*.9/fl); ln=max(ln,see*(1.-smoothstep(w2,w2*2.,abs(abs(yy-.5)*2.-z)))); c=mix(c,mix(b,s3>.5?accent:leafC,.40),.7*see*step(abs(yy-.5)*2.,z));
+    } else if(ty!=2.){float ww=bay*(.22+.08*s3),top=fl*.74,y=g.y-fl*.18,arch=ty==4.||s3>.45?ww:0.; float in_=step(abs(g.x),ww)*step(0.,y)*step(y,top-fl*.18-arch); if(arch>0.)in_=max(in_,step(length(vec2(g.x,y-(top-fl*.18-arch))),ww)*step(0.,y));
+      win=in_*see; float r=h1(vec2(cell+id*3.,floorN)); vec3 wc=r>.90?mix(sunC,paper,.5):mix(sd,ink,.38); c=mix(c,wc,win*(r>.90?.9:.72)); glow=win*step(.90,r)*.25;
+    } else {float z=abs(fract(q.x/1.6+floorN*.5)-.5)*2.; c=mix(c,sd,.5*see*step(z,.45)); }
+    float hs=(f.x*.75+f.y)/6.5+(ws-.5)*3.; ln=max(ln,(1.-lit)*.55*nr*smoothstep(.62,.80,abs(fract(hs)-.5)*2.)*step(.35,vn(f/22.))); // hatching on the side away from the sun
+  } else if(ty==6.) c=lineC;
+  c=mix(c,lineC,ln*(1.-.45*smoothstep(.5,1.,t)));
+  float air=haze*(.80*smoothstep(.45,1.05,t)+.42*smoothstep(.12,.5,t)*pow(1.-hf,2.2)); c=mix(c,mix(sky2,hill2,.18),clamp(air,0.,.93)); lineC=mix(lineC,sky2,clamp(air*.8,0.,.9)); glow*=1.-air; if(dots>0.) c=mix(c,c*mix(shade,vec3(1.),.3),dotsAt(f,(1.-lit)*.5+.25*(1.-hf),6.,.5)*dots); return c;}
 float dist(vec4 p){return p.w>0.?p.w:500.;}
 // the contour at a point: how strongly a line belongs there. It is found where depth, figure or colour changes
 float contour(vec2 p){ivec2 m=ivec2(res)-1,q=clamp(ivec2(p),ivec2(0),m);vec4 P0=texelFetch(gP,q,0),N0=texelFetch(gN,q,0),A0=texelFetch(gA,q,0);float k0=P0.w>0.?floor(A0.a*32.+.5):A0.a>0.?5.:31.;
@@ -121,9 +154,10 @@ float contour(vec2 p){ivec2 m=ivec2(res)-1,q=clamp(ivec2(p),ivec2(0),m);vec4 P0=
   float r=max(line*px*near*swell*.5,.5),e=0.;
   for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 dv=vec2(cos(a),sin(a));ivec2 s=clamp(ivec2(p+dv*r),ivec2(0),m);
     vec4 P1=texelFetch(gP,s,0),N1=texelFetch(gN,s,0),A1=texelFetch(gA,s,0);float k1=P1.w>0.?floor(A1.a*32.+.5):A1.a>0.?5.:31.;if(k1>4.5&&k1<5.5)continue;
+    if(k0>30.&&k1>11.5&&k1<12.5) continue; // a city's outline is drawn on the city, in its own colour
     if((k0>1.5&&k0<2.5&&k1>30.)||(k1>1.5&&k1<2.5&&k0>30.))continue; // the ground runs on, so its edge is not drawn
     float d1=dist(P1),dn=min(d0,d1); bool fig=k0<1.5||k1<1.5;
-    if(abs(d1-d0)>(fig?.10+.02*dn:.35+.07*dn)) e=max(e,fig?1.:(dn>60.?0.:.8));
+    if(abs(d1-d0)>(fig?.10+.02*dn:.35+.07*dn)) e=max(e,fig?1.:(k0>11.5&&k0<12.5)?1.-.6*smoothstep(40.,420.,dn):(dn>60.?0.:.8));
     else if(k0<1.5&&k1<1.5&&abs(N0.w-N1.w)>.5) e=1.;
     ivec2 h=clamp(ivec2(p+dv*r*.45),ivec2(0),m);vec4 N2=texelFetch(gN,h,0),A2=texelFetch(gA,h,0);float k2=A2.a>0.||k0>1.5?floor(A2.a*32.+.5):texelFetch(gP,h,0).w>0.?0.:31.;
     if(k0<1.5&&k2<1.5&&length(A2.rgb-A0.rgb)>.09) e=max(e,.9);
@@ -137,13 +171,19 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
     if(!bg&&k<1.5){float t=step(cut+.06,dot(N.xyz,L)*.5+.5);c=mix(ink,accent,t);} else if(!bg&&k>7.5&&k<12.) c=mix(c,ink,.85);
     if(flatC) c=lum(A.rgb)>.5?paper:ink;
     o=vec4(c,0.);return;}
-  if(bg){c=skyAt(d,p);}
+  vec3 lineC=ink; bool town=k>11.5&&k<12.5;
+  float wet=kindOf==5?1.:0.,ws=fbm(f/60.+k*3.);
+  if(wet>.5&&(town||bg)){ // watercolour sits a little beside its drawing: the colour is looked up a few pixels away from the line
+    ivec2 q2=clamp(ivec2(p+(vec2(3.2,-2.4)+5.*(vec2(vn(f/34.),vn(f/34.+50.))-.5))*px),ivec2(0),ivec2(res)-1); vec4 A2=texelFetch(gA,q2,0),P2=texelFetch(gP,q2,0); float k2=P2.w>0.?floor(A2.a*32.+.5):A2.a>0.?5.:31.;
+    if(k2>11.5&&k2<12.5){c=cityAt(A2,texelFetch(gN,q2,0).xyz,P2,f,ws,lineC,glow);} else {c=skyAt(d,p); if(town){vec3 z;float z2;cityAt(A,N.xyz,P,f,ws,lineC,z2);}}
+  } else if(town){c=cityAt(A,N.xyz,P,f,ws,lineC,glow);}
+  else if(bg){c=skyAt(d,p);}
   else if(flatC){c=A.rgb; glow=max(0.,lum(A.rgb)-.6)*.5;}
   else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush,l=dot(n,L)*.5+.5;
     if(k<1.5||(k>9.5&&k<12.)){ // figures, wood and set pieces
       float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,lit=smoothstep(cut-.012,cut+.012,cl)*smoothstep(.35,.6,sh+wob*.15);
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
-      float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
+      if(kindOf==5&&k>9.5)sd=mix(sd,mix(base,hill0,.45)*.92,.80); float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
       if(hatch>0.){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
       sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.){ // skin out of the light keeps its shape: light thrown back from the far side picks out one plane, the rest falls away
         vec3 F=normalize(vec3(-L.x,.10,-L.z)*.75+E*.85+cu*.18); float turn=dot(n,F)+wob*.08,pl=smoothstep(.70,.72,turn);
@@ -170,8 +210,10 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       c=mix(c,mix(c,ink,.5),smoothstep(.66,.69,st)*.55*brush); if(dots>0.)c=mix(c,sd,dotsAt(f,(1.-lit)*.3+.25*(1.-smoothstep(0.,5.,P.y)),7.,.3)*dots);
       c=mix(c,sky2,haze*(.75*exp(-max(P.y,0.)*.75)+.25*smoothstep(10.,40.,P.w)));}
     c*=1.+(fbm(f/3.)-.5)*brush*.16; }
+  if(wet>.5&&(town||bg)){ // pigment: it pools and thins across a wash, settles in the grain of the paper, and leaves flecks of it bare
+    float w1=fbm(f/150.+3.),gr=vn(f/1.7)*.6+vn(f/3.9+7.)*.4; c=mix(c,c*c*1.12,smoothstep(.45,.75,w1)*.40); c=mix(c,mix(c,paper,.45),smoothstep(.50,.28,w1)*.55); c*=1.+(gr-.5)*.17; if(town)c=mix(c,paper,smoothstep(.87,.90,vn(f/vec2(13.,5.)+31.))*.35);}
   if(off>0.){float o2=off*px;c=mix(c,vec3(1.,.12,.48),contour(p+vec2(o2,-o2*.6))*.85);c=mix(c,vec3(.1,.86,1.),contour(p-vec2(o2,-o2*.6))*.85);}
-  float e=contour(p); float dn=dist(P); c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
+  float e=contour(p); float dn=dist(P); if(town)c=mix(c,lineC,e*.9);else c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
   o=vec4(c,glow);}`,{corner:0});
   // the trail: u runs from the blade (0) back along its arc (1); v from the hand (0) past the tip (1.3)
   const trail=program(`in vec3 pos; in vec3 uvs; uniform mat4 vp; out vec3 vU; out float vD; uniform vec3 eye; void main(){vU=uvs;vD=length(eye-pos);gl_Position=vp*vec4(pos,1.);}`,
@@ -199,7 +241,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
   if(off>0.){vec2 s=vec2(off*1.1*far*px,0.)/res;c=vec3(at(u+s).r,c.g,at(u-s).b);}
   // drifting specks: embers, rain, bright paper, sparks
   vec2 f=uv*vec2(res.x/res.y,1.); 
-  if(kindOf==0||kindOf==2||kindOf==4){for(int i=0;i<2;i++){float z=9.+float(i)*6.;vec2 g=f*z+vec2(-time*(.5+.3*float(i)),-time*(1.+.4*float(i)));vec2 id=floor(g);float r=h1(id+float(i)*17.);if(r>(kindOf==0?.86:.94)){vec2 q=fract(g)-.5-.3*vec2(sin(time*2.+r*90.),cos(time*1.7+r*50.));float s=.035+.05*h1(id+4.);float m=1.-smoothstep(s*.7,s,length(q*vec2(1.,.7)));c=mix(c,kindOf!=2?mix(kindOf==4?paper:accent,vec3(1.,.85,.5),h1(id+9.)):edgeC,m*.9);}}}
+  if(kindOf==0||kindOf==2||kindOf>=4&&kindOf<6){for(int i=0;i<2;i++){float z=9.+float(i)*6.;vec2 g=f*z+vec2(-time*(.5+.3*float(i)),-time*(1.+.4*float(i)));vec2 id=floor(g);float r=h1(id+float(i)*17.);if(r>(kindOf==0?.86:.94)){vec2 q=fract(g)-.5-.3*vec2(sin(time*2.+r*90.),cos(time*1.7+r*50.));float s=.035+.05*h1(id+4.);float m=1.-smoothstep(s*.7,s,length(q*vec2(1.,.7)));c=mix(c,kindOf!=2?mix(kindOf>=4?paper:accent,vec3(1.,.85,.5),h1(id+9.)):edgeC,m*.9);}}}
   if(kindOf==1){vec2 g=vec2(f.x*46.+f.y*9.,f.y*2.6+time*7.);vec2 id=floor(g);g.y+=h1(vec2(id.x,1.))*7.;id=floor(g);float r=h1(id);float m=step(.93,r)*smoothstep(.12,.03,abs(fract(g.x)-.5))*smoothstep(0.,.3,fract(g.y))*smoothstep(1.,.6,fract(g.y));c=mix(c,paper,m*.28);}
   c+=texture(glowT,uv).rgb*bloom*1.5; vec2 v=uv-.5; c*=1.-edge*smoothstep(.25,.85,length(v*vec2(1.1,1.)))*.9;
   c+=(h1(gl_FragCoord.xy+mod(boil,50.)*7.)-.5)*grain*.16; o=vec4(c,1.);}`,{corner:0});
@@ -213,6 +255,8 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('this GPU cannot hold the style layers');return {f,rb}}
   const smT=tex(SHADOW,SHADOW,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
   const smF=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,smT,0);gl.drawBuffers([gl.NONE]);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  // the city stands still, so it is sent to the GPU once
+  const cityVAO=gl.createVertexArray(),cityBuf=gl.createBuffer();let cityFor=null;
   let B=null;
   function buffers(w,h){if(B&&B.w===w&&B.h===h)return B;if(B){for(const t of B.tex)gl.deleteTexture(t);for(const f of B.fb){gl.deleteFramebuffer(f.f);if(f.rb)gl.deleteRenderbuffer(f.rb)}}
     const A=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.NEAREST),N=tex(w,h,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,gl.NEAREST),P=tex(w,h,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST),C=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),bw=Math.max(1,w>>2),bh=Math.max(1,h>>2),b0=tex(bw,bh,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),b1=tex(bw,bh,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR);
@@ -221,25 +265,26 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
   const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   function lightView(L,at,r){const z=L,x=norm(cross([0,1,0],z)),y=cross(z,x),e=at.map((v,i)=>v+z[i]*30);
     const v=[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,e),-dot(y,e),-dot(z,e),1];return mul([1/r,0,0,0,0,1/r,0,0,0,0,-2/60,0,0,0,-1,1],v)}
-  const SKY={agni:0,chhaya:1,vira:2,rangoli:3,sandhya:4},HOW={flame:0,cut:1,beam:2,print:3};
+  const SKY={agni:0,chhaya:1,vira:2,rangoli:3,sandhya:4,nagari:5},HOW={flame:0,cut:1,beam:2,print:3};
   function draw(o){const S=o.style,D=S.dials,ss=o.ss||1,w=Math.round(o.W*ss),h=Math.round(o.H*ss),b=buffers(w,h),px=w/1280;
     const lvp=lightView(o.light,o.focus,o.reach||9),set=(p,m)=>{for(const [k,v] of Object.entries(m)){const l=p.u[k];if(l===undefined)continue;if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else gl.uniformMatrix4fv(l,false,v)}},
       bind=(p,m)=>{let i=0;for(const [k,t] of Object.entries(m)){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(p.u[k]!==undefined)gl.uniform1i(p.u[k],i);i++}gl.activeTexture(gl.TEXTURE0)};
     gl.bindVertexArray(o.solidVAO);gl.bindBuffer(gl.ARRAY_BUFFER,o.solidBuf);gl.bufferData(gl.ARRAY_BUFFER,o.tris,gl.DYNAMIC_DRAW);const nT=o.tris.length/10;
     const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);
+    if(o.city&&cityFor!==o.city){cityFor=o.city;gl.bindVertexArray(cityVAO);gl.bindBuffer(gl.ARRAY_BUFFER,cityBuf);gl.bufferData(gl.ARRAY_BUFFER,o.city,gl.STATIC_DRAW);[[locs.solid.pos,3,0],[locs.solid.nrm,3,12],[locs.solid.col,3,24],[locs.solid.kind,1,36]].forEach(([l,s,q])=>{if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,q)})}
     // 1. shadows. The floor casts none, so only what stands on it is drawn
     gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.viewport(0,0,SHADOW,SHADOW);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);
-    gl.useProgram(dSolid.p);set(dSolid,{vp:lvp});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);gl.useProgram(dSkin.p);bodies(dSkin,lvp);gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.useProgram(dSolid.p);set(dSolid,{vp:lvp,lift:0});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);gl.useProgram(dSkin.p);bodies(dSkin,lvp);gl.disable(gl.POLYGON_OFFSET_FILL);
     // 2. flat colour, facing and depth
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.g.f);gl.viewport(0,0,w,h);for(let i=0;i<3;i++)gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]);gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(gSolid.p);set(gSolid,{vp:o.vp,eye:o.cam.eye,id:0,boil:o.boil});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);
+    gl.useProgram(gSolid.p);set(gSolid,{vp:o.vp,eye:o.cam.eye,id:0,boil:o.boil,lift:0});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);if(o.city){set(gSolid,{lift:o.cityLift||0});gl.bindVertexArray(cityVAO);gl.drawArrays(gl.TRIANGLES,0,o.city.length/10)}
     gl.useProgram(gSkin.p);set(gSkin,{eye:o.cam.eye,boil:o.boil});bodies(gSkin,o.vp);
     if(o.lines.length){gl.useProgram(gLine.p);set(gLine,{vp:o.vp,res:[w/2,h/2],eye:o.cam.eye,ink:hex(S.ink)});const L=o.lines.slice();for(let i=6;i<L.length;i+=9)L[i]*=px;gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,lb);gl.bufferData(gl.ARRAY_BUFFER,L,gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,L.length/9)}
     // 3. the painting
     const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
-    set(paint,{lvp,res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],
+    set(paint,{lvp,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],
       sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
       cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
     const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);

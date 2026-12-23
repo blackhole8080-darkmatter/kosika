@@ -18,13 +18,14 @@ const TAU=Math.PI*2,SIZE=1.1; // the head is drawn a tenth larger than life, as 
 // metre when over 2. Squash [across, deep] flattens a round form: a chest is wider than it is deep. The last says what
 // hangs loose and is meshed by itself: 1 the sash's tails, 2 the coat's skirt.
 function shapes(P,look,war){
-  const S=[],R=P.root,C=P.chest,b=look.bulk||0,g=1.03+.09*b,h=1.10+.12*b; // how heavy the trunk is, and the arms
+  const S=[],R=P.root,C=P.chest,b=look.bulk||0,her=look.woman?1:0,g=(1.03+.09*b)*(1-.05*her),h=(1.10+.12*b)*(1-.10*her); // how heavy the trunk is, and the arms
   const add=(m,part,a,part2,c,ra,rb,k=24,sq,free)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,k,sq,free]);
   const ring=(m,part,y,rx,rz,r,n=14,tilt=0,k=4)=>{for(let i=0;i<n;i++){const q=j=>{const a=j/n*TAU;return [Math.sin(a)*rx,y+tilt*Math.cos(a),Math.cos(a)*rz]};add(m,part,q(i),part,q(i+1),r,r,k)}};
   const top=war?1:6,sleeve=war?1:6,T=[1.24*g,.86*g];
   // the trunk: rib cage, waist, hips
   add(top,C,[0,.33,-.004],C,[0,.17,0],.118,.108,30,T);
-  add(top,C,[0,.17,0],C,[0,-.03,.004],.105,.090,30,[1.18*g,.88*g]);
+  add(top,C,[0,.17,0],C,[0,-.03,.004],.105-.012*her,.090-.014*her,30,[1.18*g,.88*g]);
+  if(her){add(top,C,[.052,.285,.066],C,[.062,.300,.050],.050,.046,30);add(top,C,[-.052,.285,.066],C,[-.062,.300,.050],.050,.046,30);add(6,R,[.062,-.015,-.02],R,[-.062,-.015,-.02],.098,.098,34)}
   add(war?3:6,R,[0,.08,.002],R,[0,-.02,0],.094,.108,30,[1.2*g,.92*g]);
   for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s],H=P['thigh_'+s],N=P['shin_'+s],O=P['foot_'+s];
     // the slope from neck to shoulder, the chest, the back
@@ -91,7 +92,7 @@ function shapes(P,look,war){
     add(6,C,[0,.475,-.050],C,[0,.40,-.050],.036,.050,28);
     add(1,C,[0,.47,.020],C,[0,.425,.066],.024,.012,10);
     for(const x of [1,-1]){ // shoulder guards: two plates that ride on the arm
-      const A=P['arm_'+(x>0?'l':'r')];if(x<0)continue;
+      const A=P['arm_'+(x>0?'l':'r')];if(x<0||her)continue;
       add(4,A,[-.040*x,.012,0],A,[-.004*x,-.030,0],.066*h,.063*h,8);add(4,A,[-.012*x,-.045,0],A,[-.002*x,-.098,0],.062*h,.058*h,3);ring(2,A,-.100,.056*h,.056*h,.0075,14)}
   }
   return S;
@@ -172,7 +173,7 @@ function smoothNormal(n,x,y,z){x/=SIZE;y=y/SIZE-.115;z=z/SIZE-.004;if(z<-.03)ret
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),unit=v=>Math.min(1,Math.max(0,v)),MOUTH=.0615;
 const jawOf=(open,brow,smile)=>unit(open)*(.0085+.0035*unit(-brow)+.002*unit(smile));
 function face(d){
-  const strips=[],lines=[],K=SIZE,N=10,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:.45,small=(d.look.bulk||0)>0?.86:1;
+  const strips=[],lines=[],K=SIZE,N=10,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:d.look.woman?.15:.45,small=(d.look.bulk||0)>0?.86:d.look.woman?1.12:1;
   const strip=(a,b,col,dz)=>strips.push({a:a.map(p=>at(...p)),b:b.map(p=>at(...p)),col,dz}),line=(p,w)=>lines.push({pts:p.map(q=>at(...q)),w});
   const shut=unit(d.blink),sm=d.smile,br=d.brow,op=unit(d.open),gaze=d.gaze||[0,0];
   const anger=unit(-br)*(1-unit(sm*2)),grief=unit(-sm*1.4)*unit(br*3),shock=unit((br-.45)*2)*(1-unit(sm*1.5)),joy=unit((sm-.72)/.28);
