@@ -347,10 +347,7 @@ func showText(v Value) string {
 		return "False"
 	}
 	if isNumber(v) {
-		if f, ok := v.(float64); ok && f == float64(int64(f)) {
-			return formatFloat(f) + ".0"
-		}
-		return formatNumber(v)
+		return pyNumber(v)
 	}
 	return fmt.Sprint(v)
 }

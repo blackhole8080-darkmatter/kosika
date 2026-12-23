@@ -1,0 +1,68 @@
+name: Windows installer
+
+# Builds "Kosika Studio Setup.exe" on Windows, installs it, and uses what it
+# installed (desktop/try_install.py). Kosi's window is compiled and tested on
+# the way.
+#
+# This check is meant to be required on studio, so it runs on every pull
+# request, with no `paths:` filter: a required check that never starts leaves
+# its pull request waiting for ever. The installer carries the whole
+# repository, so any change can break it.
+
+on:
+  push:
+    branches: [studio, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request makes an older run pointless. On
+# studio every commit keeps its own run.
+concurrency:
+  group: installer-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    # Branch protection knows the check by this name. Renaming it here means
+    # renaming it there.
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # The installer copies files as they are on disk; keep them as committed.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: |
+            desktop/go.sum
+            native/go.sum
+      - name: Check the window, the launcher and the installer
+        working-directory: desktop
+        run: go vet ./...
+      - name: Their own tests
+        working-directory: desktop
+        run: go test -count=1 ./...
+      - name: Build the installer
+        run: python desktop/build.py
+      - name: Install it and use it
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.55.0
+          python desktop/try_install.py --browser msedge --picture witness.png
+      # The installer that was tried, to download and run by hand.
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: kosika-studio-setup
+          path: |
+            desktop/build/Kosika Studio Setup.exe
+            witness.png
+          retention-days: 14
