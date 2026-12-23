@@ -230,6 +230,7 @@ class HelpersTests(unittest.TestCase):
         def say(text: str) -> Any:
             return kosi_door.ask(text, helpers=kosi_helpers.Helpers(self.app), talk=talk)
 
+        say("hello")  # also in the middle of a talk (2026-12-23, on the laptop)
         got = say(line)
         self.assertEqual((got["tool"], got["chat"]["by"]), ("Chat", "words"))
         self.assertIn("Did you mean the Coder", got["chat"]["text"])

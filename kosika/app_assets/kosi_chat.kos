@@ -73,6 +73,12 @@ fn ko_repeats(text: Text, turns: ChatTurn[]) -> Bool {
   return false
 }
 
+// "why do you say that" is about Kosi's last line. "why does this thing sound
+// like a jet engine" is a new question, even in the middle of a talk.
+fn ko_asks_back(low: Text, count: Number) -> Bool {
+  return ko_starts(low, ["why"]) and count <= 12 and ko_any(low, ["you", "that", "it"])
+}
+
 fn ko_kind(t: Text, going: Bool) -> ChatKind {
   let said = ko_plain(t)
   let bare = ko_bare(said)
@@ -86,7 +92,7 @@ fn ko_kind(t: Text, going: Bool) -> ChatKind {
   if ko_starts(low, ["hello how", "hi how", "hey how", "hello what's", "hi what's", "hey what's", "thanks that", "thank you that", "thanks for", "thank you for"]) { return {kind: "talk", why: "you are talking with Kosi"} }
   if ko_starts(low, ["what do you think", "do you think", "do you like", "what would you", "what's your favourite", "what's your favorite", "what is your favourite", "what is your favorite", "what's your opinion", "how do you feel", "tell me a joke", "tell me a story"]) { return {kind: "talk", why: "you asked what Kosi thinks"} }
   if ko_starts(low, ["i feel", "i'm", "i am", "i've been", "i have been", "i had", "i love", "i like", "i hate", "i enjoy", "i think", "i hope", "i miss", "i wish", "my day", "it was"]) and not low.contains("?") { return {kind: "maybe", why: "you told Kosi something about yourself"} }
-  if going and (count <= 3 or (count <= 12 and ko_starts(low, ["and", "but", "so", "why", "really", "yes", "yeah", "no", "ok", "okay", "haha", "me too", "same", "tell me more", "what about you", "that"]))) { return {kind: "maybe", why: "it follows on from what we were saying"} }
+  if going and (count <= 3 or (count <= 12 and ko_starts(low, ["and", "but", "so", "really", "yes", "yeah", "no", "ok", "okay", "haha", "me too", "same", "tell me more", "what about you", "that"])) or ko_asks_back(low, count)) { return {kind: "maybe", why: "it follows on from what we were saying"} }
   return {kind: "", why: ""}
 }
 
@@ -192,6 +198,8 @@ test "work is not talk" {
 test "a short follow-up is talk only while we are talking" {
   expect ko_kind("why?", true).kind == "maybe"
   expect ko_kind("why?", false).kind == ""
+  expect ko_kind("why do you say that?", true).kind == "maybe"
+  expect ko_kind("why does this thing sound like a jet engine", true).kind == ""
   expect ko_kind("draw a spiral galaxy with two arms", true).kind == ""
 }
 test "with no model Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: "", again: false}, {text: " "}, false).text.contains("no model is answering") }
