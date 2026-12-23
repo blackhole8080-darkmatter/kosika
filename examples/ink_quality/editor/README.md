@@ -30,6 +30,10 @@ Select **Open sample** in Gallery to open seven test shots in Stage: Threshold, 
 
 The saved project model lives in `static/workbench-project.js`; runtime view controls live in `static/viewport.js` over the shared renderer. Run the project-model checks with `node --test examples/ink_quality/editor/test_workbench_project.cjs`.
 
+### Onion skin
+
+On **The Witness** and **The Wayfinder: Turn**, press **Onion skin** at the left to see the drawing before (red) and after (blue) as tinted lines over the current one. The menu sets how many drawings away to look; held drawings count once. The ghosts hide during playback, never appear in PNG export and are not saved in the project. Another moving shot needs one row in `onionShots()` in `static/onion-skin.js`. Run its checks with `node --test examples/ink_quality/editor/test_onion_skin.cjs`.
+
 ### Moss Reading Chair material study
 
 Open the sample project and choose **Moss Reading Chair** from Stage's shot menu. Toggle **Plain / Styled** under the quick view buttons. Both finishes use the same rounded mesh, lens, angle and warm backdrop. Styled adds separate fabric and walnut color ramps, a procedural woven pattern, dark contour edges and a warmer ground-shadow cue. Your camera edits save as usual. The finish toggle is a session-only comparison; PNG exports the selected appearance. It is a 3D test shot, not part of Threshold or a new 2D preset.
