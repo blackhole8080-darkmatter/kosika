@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, urlsplit
 
+from . import kosi_door, kosi_memory
 from .agent import ApprovalRecord
 from .ambient import AGENT as WORLD_AGENT
 from .approval_ledger import ApprovalLedger
@@ -1450,6 +1451,60 @@ class App:
 
     def _skills_folder(self, agent_id: str) -> Path:
         return self.agent(agent_id).path.parent / SKILLS_FOLDER
+
+    def _sweep_targets(self) -> list[tuple[str, Path]]:
+        from .agents_home import agents_home
+
+        folder = agents_home() / "agents"
+        return [(path.parent.name if path.name == "main.kos" else path.stem, path)
+                for path in (find_agents(folder) if folder.is_dir() else [])]
+
+    def proposals(self) -> dict[str, Any]:
+        """kosika-agents' proposer, fed what Studio sees for real: the last
+        test sweep of every agent, programs that do not check or have no
+        tests, and the parts Kosi lists as not connected. Proposes only."""
+
+        from . import kosi_door, proposals
+
+        described = [{**describe(Agent(id=title, path=path), detail=False), "title": title}
+                     for title, path in self._sweep_targets()]
+        sweep = proposals.last_sweep()
+        lines = proposals.evidence(described, kosi_door.live_caps(), sweep, proposals.skill_untested())
+        try:
+            said = proposals.propose(lines)
+        except Exception as exc:  # noqa: BLE001 - the page says why, in words
+            said = {"said": "", "error": "The proposer did not run: " + str(exc).splitlines()[0]}
+        return {**said, "lines": lines, "sweep": {"last": {k: v for k, v in (sweep or {}).items() if k != "agents"} or None,
+                                                   **proposals.sweep_state()}}
+
+    def start_test_sweep(self) -> dict[str, Any]:
+        from . import proposals
+
+        targets = self._sweep_targets()
+        if not targets:
+            raise AppError("No agents to test: kosika-agents was not found.", 404)
+        return {"started": proposals.start_sweep(targets), **proposals.sweep_state()}
+
+    def agents_skill_pages(self) -> list[dict[str, str]]:
+        """kosika-agents' skill pages (skills/NAME/SKILL.md): what each agent
+        does, its own rating and what it says is untested, for Kosi's Skills
+        part."""
+
+        from .agents_home import agents_home
+
+        pages = []
+        for page in sorted((agents_home() / "skills").glob("*/SKILL.md")):
+            try:
+                text = page.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            said = re.search(r"^description:\s*(.+)$", text, re.M)
+            rating = re.search(r"^## Rating\s*\n\s*(\d+/10)", text, re.M)
+            untested = re.search(r"^Untested:\s*(.+)$", text, re.M)
+            pages.append({"name": page.parent.name, "what": said.group(1).strip() if said else "",
+                          "rating": rating.group(1) if rating else "",
+                          "untested": untested.group(1).strip() if untested else ""})
+        return pages
 
     def skills(self) -> dict[str, Any]:
         """Every skill in the app's folder, gathered by the folder whose
