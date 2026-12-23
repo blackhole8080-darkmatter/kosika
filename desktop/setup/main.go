@@ -33,6 +33,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"kosika/desktop/place"
 )
 
 const (
@@ -115,7 +117,7 @@ func main() {
 
 // ------------------------------------------------------------------ install
 
-func runInstall(dir, agents string, shortcuts, register, open bool) {
+func runInstall(dir, agents string, icons, register, open bool) {
 	if say("Install Kosika Studio?\n\nIt goes in "+dir+" and gets a Start menu and Desktop icon. Your agents and settings are not touched.",
 		windows.MB_YESNO|windows.MB_ICONQUESTION) != idYes {
 		return
@@ -127,18 +129,25 @@ func runInstall(dir, agents string, shortcuts, register, open bool) {
 	if err != nil {
 		fail("The installer is damaged: " + err.Error())
 	}
-	// A fresh install replaces the app's own folders, never the settings,
-	// which live elsewhere (%LOCALAPPDATA%\Kosika Studio).
-	for _, sub := range []string{"app", "app.old", "runtime", "engine"} {
-		_ = os.RemoveAll(filepath.Join(dir, sub))
+	// The app is unpacked beside the installed one and put in place only when
+	// all of it is there, so an install that fails leaves the old one working.
+	// The settings live elsewhere (%LOCALAPPDATA%\Kosika Studio).
+	fresh := filepath.Join(dir, ".installing")
+	_ = os.RemoveAll(fresh)
+	if err = unzip(reader, fresh); err == nil {
+		err = place.Swap(fresh, dir)
 	}
-	if err := unzip(reader, dir); err != nil {
-		fail("Could not install: " + err.Error())
+	_ = os.RemoveAll(fresh)
+	if err != nil {
+		fail("Could not install: " + err.Error() + "\n\nWhat was installed before is unchanged.")
 	}
+	_ = os.RemoveAll(filepath.Join(dir, "app.old")) // kept by an update
+	// An update still waiting for its turn is older than this install.
+	_ = os.Remove(filepath.Join(dataDir(), "updates", "pending.json"))
 	if agents != "" {
 		writeAgentsHome(agents)
 	}
-	if shortcuts {
+	if icons {
 		if err := makeShortcuts(dir); err != nil {
 			say("Kosika Studio is installed, but its shortcuts could not be made: "+err.Error(), windows.MB_OK|windows.MB_ICONWARNING)
 		}
@@ -236,17 +245,26 @@ func running(path string) bool {
 	return false
 }
 
-func shortcutPlaces() []string {
-	var places []string
+// shortcut is one icon: where it is, and what it asks of the app.
+type shortcut struct {
+	place, arguments, about string
+}
+
+func shortcuts() []shortcut {
+	var places []shortcut
+	studio := "Kosika Studio: build, run and watch AI agents"
 	profile := os.Getenv("USERPROFILE")
 	for _, desktop := range []string{filepath.Join(profile, "Desktop"), filepath.Join(profile, "OneDrive", "Desktop")} {
 		if info, err := os.Stat(desktop); err == nil && info.IsDir() {
-			places = append(places, filepath.Join(desktop, name+".lnk"))
+			places = append(places, shortcut{filepath.Join(desktop, name+".lnk"), "", studio})
 			break
 		}
 	}
 	if roaming := os.Getenv("APPDATA"); roaming != "" {
-		places = append(places, filepath.Join(roaming, "Microsoft", "Windows", "Start Menu", "Programs", name+".lnk"))
+		menu := filepath.Join(roaming, "Microsoft", "Windows", "Start Menu", "Programs")
+		places = append(places,
+			shortcut{filepath.Join(menu, name+".lnk"), "", studio},
+			shortcut{filepath.Join(menu, "Kosika Software.lnk"), "--software", "Kosika Software: draw, light and export shots"})
 	}
 	return places
 }
@@ -256,15 +274,16 @@ func shortcutPlaces() []string {
 const makeLink = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:K_LNK); " +
 	"$s.TargetPath = $env:K_TARGET; $s.WorkingDirectory = $env:K_DIR; " +
 	"$s.IconLocation = $env:K_TARGET + ',0'; " +
-	"$s.Description = 'Kosika Studio: build, run and watch AI agents'; $s.Save()"
+	"$s.Arguments = $env:K_ARGS; $s.Description = $env:K_ABOUT; $s.Save()"
 
 func makeShortcuts(dir string) error {
-	for _, place := range shortcutPlaces() {
+	for _, link := range shortcuts() {
 		cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", makeLink)
-		cmd.Env = append(os.Environ(), "K_LNK="+place, "K_TARGET="+filepath.Join(dir, exeName), "K_DIR="+dir)
+		cmd.Env = append(os.Environ(), "K_LNK="+link.place, "K_TARGET="+filepath.Join(dir, exeName), "K_DIR="+dir,
+			"K_ARGS="+link.arguments, "K_ABOUT="+link.about)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("%s: %v %s", place, err, strings.TrimSpace(string(out)))
+			return fmt.Errorf("%s: %v %s", link.place, err, strings.TrimSpace(string(out)))
 		}
 	}
 	return nil
@@ -339,9 +358,9 @@ func runUninstall(dir string, fromTemp bool) {
 		}
 	}
 	time.Sleep(700 * time.Millisecond) // let the first uninstaller exit
-	for _, place := range shortcutPlaces() {
-		if target, _ := linkPointsInto(place, dir); target {
-			_ = os.Remove(place)
+	for _, link := range shortcuts() {
+		if target, _ := linkPointsInto(link.place, dir); target {
+			_ = os.Remove(link.place)
 		}
 	}
 	_ = registry.DeleteKey(registry.CURRENT_USER, uninstKey)
