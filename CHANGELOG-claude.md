@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Livelier faces in the film styles
+
+Changed: `KosikaFigure.face` reads smile, brow, open and blink together, so
+anger, grief, shock and joy each have their own lids, brows, folds and mouth.
+The jaw drops with the mouth, the eyes follow the nearest other fighter, and
+the nose casts a shadow. In `styles.js`, skin out of the light shows a lighter
+and a darker plane, and is warm where light turns to shade. No tracks change.
+
+Verified: software page tests 14, one of them new (every expression in the
+editor's menu draws its own face; only an open mouth drops the jaw). Comic,
+grey and chalkboard frames of "The clash" are pixel-identical to before. Five
+expressions drawn in all five styles, and a 7 s acting clip.
+
+Not verified: the full suites (left to CI), and playback on a real GPU.
+
 ## 2026-12-23 · Hair and cloth that move in the film styles
 
 Changed: `KosikaFigure.sway` in `software/figure.js` hangs hair, sash and coat

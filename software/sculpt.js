@@ -308,7 +308,7 @@ function build(parts,opt={}){
     ao[v]=Math.min(1,Math.max(0,.45+evalAt(x+nrm[v*3]*.06,y+nrm[v*3+1]*.06,z+nrm[v*3+2]*.06)[0]*9));
     // the head and its hair follow the head; the neck blends into it
     if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.03&&(here[1]===1||here[1]===5||(film&&y>hT[1]+.2))&&(!film||here[1]===5||Math.abs(x-hT[0])<.10||y>hT[1]+.05)){
-      const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film&&here[1]===5)swing.set(film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2);continue}
+      const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q[1]>0||here[1]!==5?q:film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2)}continue}
     if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
     // elsewhere: the two nearest shapes' owners, blended by distance
     let d1=1e9,d2=1e9,o1='chest',o2='chest';
