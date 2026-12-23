@@ -1,0 +1,253 @@
+{
+  "about": "Fourth exam: 40 unseen asks, written as someone talks, after the lessons were frozen at c40b91d. Never teach from this file. 'unsure' counts as a miss here, though Studio would put it to a model.",
+  "pass_mark": 32,
+  "asks": [
+    {
+      "ask": "could you bug me about the gym at around six",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "I keep missing my medicine, sort that out for me every evening",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "what did I tell you to nag me about",
+      "to": [
+        "assistant"
+      ]
+    },
+    {
+      "ask": "why does this thing sound like a jet engine",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "my laptop's been acting weird since yesterday",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "have I got enough room to install a big game",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "will it last the train ride without the charger",
+      "to": [
+        "doctor"
+      ]
+    },
+    {
+      "ask": "let's see whether I've actually learned anything about enzymes",
+      "to": [
+        "coach"
+      ]
+    },
+    {
+      "ask": "pretend you're my teacher and put me on the spot about discrete maths",
+      "to": [
+        "coach"
+      ]
+    },
+    {
+      "ask": "I need practice before Monday's quantum exam",
+      "to": [
+        "coach",
+        "planner"
+      ]
+    },
+    {
+      "ask": "I've got a million things going on and only until dinner",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "stick renewing my passport onto the pile of things to do",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "I want to write a novel but it feels impossible, make it doable",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "okay I finished the dishes, what comes after that",
+      "to": [
+        "planner"
+      ]
+    },
+    {
+      "ask": "the login button does nothing on Safari",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "can you make my portfolio look better on mobile",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "my snake game ends as soon as it starts",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "the numbers in my dashboard are coming out wrong, sort the code",
+      "to": [
+        "coder"
+      ]
+    },
+    {
+      "ask": "I want to know the second https://example.com/jobs posts something",
+      "to": [
+        "lookout"
+      ]
+    },
+    {
+      "ask": "check on https://example.com/status for me now and then",
+      "to": [
+        "lookout"
+      ]
+    },
+    {
+      "ask": "remind me what my thesis argues in chapter two",
+      "to": [
+        "researcher"
+      ]
+    },
+    {
+      "ask": "in the rental agreement I gave you, who pays for repairs",
+      "to": [
+        "researcher"
+      ]
+    },
+    {
+      "ask": "somewhere I wrote the wifi code for grandma's, what was it",
+      "to": [
+        "researcher",
+        "desk",
+        "notebook",
+        "scout"
+      ]
+    },
+    {
+      "ask": "pull up that photo of the whiteboard",
+      "to": [
+        "desk"
+      ]
+    },
+    {
+      "ask": "I can't find my certificate anywhere on here",
+      "to": [
+        "desk",
+        "scout"
+      ]
+    },
+    {
+      "ask": "what's the science world been up to with gene editing",
+      "to": [
+        "digest",
+        "kosi"
+      ]
+    },
+    {
+      "ask": "give me the short version of this week's robotics papers",
+      "to": [
+        "digest"
+      ]
+    },
+    {
+      "ask": "I don't want the lookout going right now",
+      "to": [
+        "steward"
+      ]
+    },
+    {
+      "ask": "what's ticking away in the background at the moment",
+      "to": [
+        "steward",
+        "doctor"
+      ]
+    },
+    {
+      "ask": "did I save my code changes properly in git",
+      "to": [
+        "workbench"
+      ]
+    },
+    {
+      "ask": "what was the last thing I committed",
+      "to": [
+        "workbench"
+      ]
+    },
+    {
+      "ask": "I'd love to see little fish swimming around in a loop",
+      "to": [
+        "animator"
+      ]
+    },
+    {
+      "ask": "which came first, the chicken or the egg",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "paint me something moody with mountains",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "what's a good name for a puppy",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "how would you explain quantum entanglement to a kid",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "I'm bored, entertain me",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "could humans live on Mars one day",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "write me a tiny program that rolls two dice",
+      "to": [
+        "kosi"
+      ]
+    },
+    {
+      "ask": "tell me the story of the Trojan horse",
+      "to": [
+        "kosi"
+      ]
+    }
+  ]
+}
