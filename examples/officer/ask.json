@@ -1,0 +1,9 @@
+{"ask": {
+  "known": [
+    {"name": "users", "value": 40000}, {"name": "visits", "value": 3}, {"name": "pages", "value": 12},
+    {"name": "peak_factor", "value": 5}, {"name": "server_rps", "value": 40}, {"name": "server_price", "value": 12},
+    {"name": "page_kb", "value": 250}, {"name": "gb_price", "value": 0.05}, {"name": "latency_ms", "value": 180}
+  ],
+  "want": ["total_bill", "in_flight"],
+  "log": "12:01:07 the disk was full, nothing was counted"
+}}

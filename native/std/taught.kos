@@ -1,0 +1,134 @@
+// std/taught.kos: a skill a model taught, kept only when code has proved it.
+//
+//   import "std/taught.kos"
+//
+// A model is a teacher here, not the one who does the work. It is asked
+// once, for a skill the agent lacks, and shown some worked examples. What
+// it answers is a formula. Kosika reads the formula with std/math and works
+// out every example with it, including examples the teacher was never
+// shown. Only a formula that gets them all is a skill. From then on the
+// agent uses it by itself, with no model.
+//
+// TaughtSheet                        what is to be learned, with worked
+//                                    examples from a person or a record,
+//                                    never from the teacher
+// TaughtSkill                        a formula that gives one fact
+// taught_lesson(sheet, shown)        the sheet as the teacher is told it
+// taught_problem(sheet, skill)       "" when the skill is proved, else why
+//                                    it is refused
+// taught_value(skill, values)        the skill at work
+//
+// Examples prove a formula on those examples, not for every number there
+// is. A sheet with fewer than four examples, or whose answers are all the
+// same, proves too little and is refused.
+
+import "std/math.kos"
+
+export [TaughtSheet, TaughtExample, TaughtSkill, taught_lesson, taught_shown, taught_problem, taught_value]
+
+// `values` are the numbers of `needs`, in the same order.
+record TaughtExample { values: Number[] answer: Number }
+record TaughtSheet { gives: Text about: Text needs: Text[] examples: TaughtExample[] }
+record TaughtSkill { gives: Text needs: Text[] formula: Text }
+
+fn taught_line(sheet: TaughtSheet, example: TaughtExample) -> Text {
+  let given = for i in 0 until sheet.needs.length() { f"{sheet.needs[i]} = {example.values[i]}" }
+  return given.join(", ") + f" gives {sheet.gives} = {example.answer}"
+}
+
+// How many examples the teacher sees: about half, and never all.
+fn taught_shown(sheet: TaughtSheet) -> Number {
+  return (sheet.examples.length() / 2).floor().max(1)
+}
+
+fn taught_lesson(sheet: TaughtSheet, shown: Number) -> Text {
+  let lines = for example in sheet.examples.slice(0, shown) { taught_line(sheet, example) }
+  let names = sheet.needs.join(", ")
+  return f"Find the formula for {sheet.gives}: {sheet.about}\nWorked examples:\n" + lines.join("\n") + f"\nFirst, in `how`, say in one or two sentences how {sheet.gives} is worked out, and try it on the first example. Then, in `formula`, write the right-hand side only, using only these names: {names}, and numbers, + - * / and parentheses."
+}
+
+fn taught_value(skill: TaughtSkill, values: Number[]) -> Number {
+  return at(parse(skill.formula).expr, skill.needs, values)
+}
+
+// Within a millionth: a formula is right or it is not, but division and
+// powers round.
+fn taught_same(a: Number, b: Number) -> Bool {
+  return (a - b).abs() <= 0.000001 * a.abs().max(b.abs()).max(1)
+}
+
+fn taught_miss(got: Number, answer: Number, told: Text) -> Text {
+  return if taught_same(got, answer) { "" } else { f"The formula gives {got}, but {told}." }
+}
+
+fn taught_sheet_problem(sheet: TaughtSheet) -> Text {
+  if sheet.examples.length() < 4 { return "At least four worked examples are needed to prove a skill." }
+  for example in sheet.examples {
+    if example.values.length() != sheet.needs.length() { return "An example does not give one number for each name." }
+  }
+  if (for example in sheet.examples { example.answer }).unique().length() < 2 { return "Every example has the same answer, which proves nothing." }
+  return ""
+}
+
+fn taught_problem(sheet: TaughtSheet, skill: TaughtSkill) -> Text {
+  let unfit = taught_sheet_problem(sheet)
+  if not unfit.is_empty() { return unfit }
+  if skill.gives != sheet.gives or skill.needs != sheet.needs { return "That is a skill for something else." }
+  let names = sheet.needs.join(", ")
+  let read = parse(skill.formula)
+  if not read.error.is_empty() { return "The formula cannot be read: " + read.error + "." }
+  // names_in gives the numbers too, as "n:1000"; pi and e are known to all.
+  for name in names_in(read.expr) {
+    if not name.starts_with("n:") and not sheet.needs.contains(name) and not ["pi", "e"].contains(name) { return f"The formula uses {name}, which is not one of {names}." }
+  }
+  for example in sheet.examples {
+    let told = taught_line(sheet, example)
+    let wrong = try { taught_miss(taught_value(skill, example.values), example.answer, told) } otherwise { f"The formula cannot be worked out for {told}." }
+    if not wrong.is_empty() { return wrong }
+  }
+  return ""
+}
+
+fn taught_test_sheet() -> TaughtSheet {
+  return {
+    gives: "in_flight"
+    about: "how many requests are being worked on at once, from the requests a second and how many milliseconds each takes"
+    needs: ["peak_rps", "latency_ms"]
+    examples: [
+      {values: [100, 200], answer: 20},
+      {values: [50, 1000], answer: 50},
+      {values: [240, 25], answer: 6},
+      {values: [8, 125], answer: 1}
+    ]
+  }
+}
+
+test "a right formula is a skill" {
+  skill: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "peak_rps * latency_ms / 1000"}
+  expect taught_problem(taught_test_sheet(), skill) == ""
+  expect taught_value(skill, [500, 40]) == 20
+}
+test "a formula that fits only what the teacher saw is refused" {
+  skill: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "25 - (latency_ms - 200) * 0.03125 - 5 + (latency_ms - 200) * 0.06875"}
+  expect taught_problem(taught_test_sheet(), skill).starts_with("The formula gives 13.4")
+}
+test "a formula that cannot be read, or uses other names, is refused" {
+  bad: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "peak_rps *"}
+  odd: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "peak_rps * seconds"}
+  nil: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "peak_rps / (latency_ms - latency_ms)"}
+  expect taught_problem(taught_test_sheet(), bad).starts_with("The formula cannot be read")
+  expect taught_problem(taught_test_sheet(), odd) == "The formula uses seconds, which is not one of peak_rps, latency_ms."
+  expect taught_problem(taught_test_sheet(), nil).starts_with("The formula cannot be worked out")
+}
+test "too few examples prove nothing" {
+  sheet = taught_test_sheet()
+  few: TaughtSheet = {..sheet, examples: sheet.examples.slice(0, 3)}
+  skill: TaughtSkill = {gives: "in_flight", needs: ["peak_rps", "latency_ms"], formula: "peak_rps * latency_ms / 1000"}
+  expect taught_problem(few, skill) == "At least four worked examples are needed to prove a skill."
+}
+test "the teacher is told half the examples" {
+  sheet = taught_test_sheet()
+  told = taught_lesson(sheet, taught_shown(sheet))
+  expect told.contains("peak_rps = 50, latency_ms = 1000 gives in_flight = 50")
+  expect not told.contains("240")
+}

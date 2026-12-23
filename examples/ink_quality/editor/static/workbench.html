@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kosika Software | Workbench</title>
-<link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/viewport.css"><script src="/workbench-project.js" defer></script><script src="/workbench.js" defer></script><script src="/scene-core.js" defer></script><script src="/upholstery-render.js" defer></script><script src="/landing-render.js" defer></script><script src="/windward-art.js" defer></script><script src="/windward-light.js" defer></script><script src="/ember-art.js" defer></script><script src="/ember-light.js" defer></script><script src="/windward-render.js" defer></script><script src="/slipstream-art.js" defer></script><script src="/aftertram-art.js" defer></script><script src="/slipstream-render.js" defer></script><script src="/witness-art.js" defer></script><script src="/witness-render.js" defer></script><script src="/body-construction.js" defer></script><script src="/wayfinder-turn.js" defer></script><script src="/viewport.js" defer></script>
+<link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/viewport.css"><script src="/workbench-project.js" defer></script><script src="/workbench.js" defer></script><script src="/scene-core.js" defer></script><script src="/upholstery-render.js" defer></script><script src="/landing-render.js" defer></script><script src="/windward-art.js" defer></script><script src="/windward-light.js" defer></script><script src="/ember-art.js" defer></script><script src="/ember-light.js" defer></script><script src="/windward-render.js" defer></script><script src="/slipstream-art.js" defer></script><script src="/aftertram-art.js" defer></script><script src="/slipstream-render.js" defer></script><script src="/witness-art.js" defer></script><script src="/witness-render.js" defer></script><script src="/body-construction.js" defer></script><script src="/wayfinder-turn.js" defer></script><script src="/onion-skin.js" defer></script><script src="/viewport.js" defer></script>
 <link rel="stylesheet" href="/nexus.css"><script src="/nexus-hud.js" defer></script><script src="/nexus.js" defer></script>
 </head>
 <body>
@@ -37,6 +37,7 @@
       <div id="viewport-body" class="viewport-body">
         <canvas id="scene-canvas" tabindex="0" aria-label="3D preview. Click to select, or drag with the camera tool."></canvas>
         <canvas id="depth-cards" aria-label="2.5D staged layers" hidden></canvas>
+        <canvas id="onion-overlay" aria-hidden="true" hidden></canvas>
         <img id="viewport-image" alt="Stage artwork" draggable="false" hidden>
       </div>
     </div>
@@ -58,6 +59,9 @@
       <button id="vp-select" title="Select surfaces" aria-label="Select surfaces" aria-pressed="true">↖</button>
       <button id="vp-drag" title="Drag the view" aria-label="Drag the view">✥</button>
       <button id="vp-reset" title="Reset view" aria-label="Reset view">⟲</button>
+    </div>
+    <div id="onion-modes" class="viewport-float" role="group" aria-label="Onion skin" hidden>
+      <button id="onion-toggle" type="button" aria-pressed="false">Onion skin</button><select id="onion-reach" aria-label="How far apart"></select><span id="onion-before">Before</span><span id="onion-after">After</span>
     </div>
     <div id="quick-views" class="viewport-float quick-views" role="group" aria-label="Quick view controls"></div>
     <div id="finish-modes" class="viewport-float finish-modes" role="group" aria-label="Upholstery finish" hidden><button id="finish-plain">Plain</button><button id="finish-styled">Styled</button></div>

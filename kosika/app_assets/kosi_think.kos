@@ -23,7 +23,7 @@ model kosi_picker {
   input: KosiPickBrief
   output: KosiPicked
   parameters: {
-    max_output_tokens: 160
+    max_output_tokens: 450
   }
 }
 

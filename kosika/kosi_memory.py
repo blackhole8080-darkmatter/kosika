@@ -72,6 +72,9 @@ def outcome(answer: dict[str, Any]) -> tuple[str, str]:
     """(outcome, checked_by) for one answer, never kinder than the checks."""
 
     tool = str(answer.get("tool", ""))
+    if answer.get("helpers"):
+        # Your no is not the helper's failure; only a run that broke is.
+        return ("failed", "run") if any(h.get("state") == "failed" for h in answer["helpers"]) else ("unchecked", "none")
     if tool == "Nexus":
         result = answer.get("nexus") or {}
         if result.get("state") == "verified" and result.get("track"):
@@ -79,7 +82,7 @@ def outcome(answer: dict[str, Any]) -> tuple[str, str]:
         if result.get("state") in ("stopped", "unavailable"):
             return "failed", "Nexus"
         return "unchecked", "none"
-    made = answer.get({"Designs": "design", "Code helper": "code", "Capabilities": "caps", "Dive": "dive"}.get(tool, "research"))
+    made = answer.get({"Designs": "design", "Code helper": "code", "Capabilities": "caps", "Dive": "dive", "Chat": "chat"}.get(tool, "research"))
     if isinstance(made, dict) and "error" in made:
         return "failed", "run"
     return "unchecked", "none"
@@ -98,6 +101,9 @@ def did(answer: dict[str, Any]) -> str:
         line += f" by {by}"
     if why:
         line += f" ({why[:120]})"
+    stopped = [str(h.get("title")) for h in answer.get("helpers") or [] if h.get("state") == "refused"]
+    if stopped:
+        line += "; " + ", ".join(stopped) + " stopped without your yes"
     return line + f"; {steps} step{'s' if steps != 1 else ''} ran"
 
 

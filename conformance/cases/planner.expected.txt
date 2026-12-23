@@ -1,0 +1,37 @@
+PASS  a plan is found from what is known to what is wanted
+PASS  a cheaper way is taken when there is one
+PASS  nothing is done that is not needed
+PASS  one skill that gives both is taken once
+PASS  what is missing is named at its root
+PASS  skills that need each other are not a way
+PASS  a plan someone else wrote is checked the same way
+PASS  a failed skill is planned around
+PASS  when every way has failed the agent says what it lacks
+PASS  what can be had is had, and the rest is named
+PASS  a fact that does not last is not chased for ever
+PASS  a skill is judged by what is true after it
+PASS  MathML writes fractions, roots, powers and subscripts
+PASS  plain maths is read as people type it
+PASS  same tells equal functions from different ones
+PASS  an expression evaluates exactly
+PASS  the derivative knows its rules
+PASS  the chain rule runs through a function
+PASS  LaTeX writes fractions, powers and functions
+PASS  the simplifier folds and removes identities
+PASS  tan, abs and the constants pi and e are understood
+PASS  Newton's method finds roots with the derivative worked by rule
+PASS  integrals are found by Simpson's rule and checked at two step sizes
+PASS  numbers are written exactly when they can be
+PASS  a calculation is written out with the numbers put in
+PASS  a polynomial is read and written out with like terms collected
+PASS  roots are exact where they can be
+PASS  sets of equations are solved by elimination
+PASS  a right formula is a skill
+PASS  a formula that fits only what the teacher saw is refused
+PASS  a formula that cannot be read, or uses other names, is refused
+PASS  too few examples prove nothing
+PASS  the teacher is told half the examples
+PASS  it goes the cheap way when that works
+PASS  it goes another way when that fails
+PASS  a formula is a skill only when it gets every example
+36 passed, 0 failed

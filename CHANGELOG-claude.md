@@ -50,6 +50,147 @@ standoff"; a 192-frame video.
 
 Not verified: the full Python and Go suites (left to CI), live playback speed
 on a real GPU, and a Windows machine. Drawn here only with a software GPU.
+## 2026-12-23 · Kosi's window fits the screen and its words
+
+On a Windows laptop the No button read "…", "1 thing needs you" was cut off,
+and the bottom of the window sat behind the taskbar.
+
+Changed: buttons and the line under the greeting are as wide as their measured
+text, not a guess from the number of letters. On Windows a new window is never
+larger than the screen without its taskbar, and opens in the middle of it.
+
+Checked: Go window tests (two new), go vet for Windows, the card drawn here.
+Not verified: on Windows.
+
+## 2026-12-23 · Kosi's chat stays on the laptop unless you say so
+
+A third talk, through a free cloud model as a test, answered in 1 to 12
+seconds. It also showed two faults: "why?" got the last answer again, and so
+did "thanks". And the model router passes a request on to a cloud service when
+the laptop's model is slow, so the chat was not really kept on the laptop.
+
+Changed: `kosi_voice.py` decides where Kosi's own three model calls go. The
+default is Ollama on this computer, asked directly, never the router. The
+button "Chat: this laptop" in Kosi's window turns on Groq's free model after an
+approval card (`chat.place`), and turns it off at once. Thanks needs no model.
+A reply that repeats an earlier one is asked for once more. Kosi no longer
+offers help after every line. Helper agents still use Studio's own models.
+
+Checked: tests/test_kosi_voice.py (9), test_kosi_chat.py (9), kosi_chat.kos
+10 of 10 in both engines, Go window tests; the card and button drawn.
+Not verified: real models with the new instructions; the button on Windows.
+
+## 2026-12-23 · Kosi never hangs on a slow model
+
+A second talk on the laptop, with its processor full: 4 of 8 lines had no
+answer after 4 minutes. Studio's 120 seconds a try, twice, caused it.
+
+Changed: all model calls of one ask share 60 seconds (`kosi_door.Hurried`),
+then Kosi says the model did not answer in time. The lessons are also kept on
+disk, so a restart does not read them again. Window: "Enter" without a symbol
+its font lacks, and the background fills the whole window.
+
+Not verified: on the laptop. Chat still needs a model that answers in time.
+
+## 2026-12-23 · Kosi listens better, and answers sooner
+
+A first talk on the laptop went badly: 3 of 5 lines of talk were sent to a list
+of abilities, Research and the Animator, and most answers took a minute.
+
+Changed: small words no longer hide talk ("how are you today", "I'm a bit
+tired"); plain talk never goes to a helper; something about yourself goes to
+one only when the lessons are sure. Kosi's three small model calls ask for more
+than 400 tokens, so the router tries its free cloud models before the coding
+model on the laptop: the words you say in a chat go to that free service. The
+lessons are read once, not on every ask (0.65 s to 0.02 s here). Research that
+read nothing no longer says it "judged every claim".
+
+Not verified: the same talk again on the laptop.
+
+## 2026-12-23 · Kosi's helper picking, marked again
+
+Changed: 220 more lessons and one rule (a question about the world stays with
+Kosi). `benchmarks/helpers/run.py --model unsure|all` scores a real model. The
+window's engine error now says why, and its test runs on Windows.
+
+Result: 34/35 on the old sheet, which was taught from, but **16/40 on the new
+unseen sheet (pass 32)**. More lessons do not carry over to new wording.
+
+Tests: full pytest 2,870 passed, 3 failed (rust adapter x2, services replay:
+the same three fail on studio here). Go window tests pass.
+Not verified: the score with a real model.
+
+## 2026-12-23 · You can talk with Kosi
+
+Changed: "hello, how are you?" used to be sent to web research. Kosi now
+talks (`app_assets/kosi_chat.kos`, `kosi_chat.py`): code decides what is talk;
+hello, thanks and bye need no model; the rest goes to Studio's free model with
+the last six turns, kept in memory only. Told to claim no action and to say
+when unsure; with no model Kosi says so. The Kosi window shows the talk as a
+conversation. Only that window gets it.
+
+Not verified: how well a real model talks.
+
+## 2026-12-22 · Kosi hands jobs to its helper agents
+
+Changed: Kosi's window now passes an ask to the agent made for it (planner,
+coach, doctor, assistant, ...) and shows what it said. Which helper, and what
+it is told, is decided in Kosika with no model (`app_assets/kosi_helpers.kos`):
+taught example asks, "unsure" instead of a guess, up to three jobs in order.
+An unsure ask goes to a free model when one runs; it may only name a helper
+that is here. `kosi_helpers.py` runs the helper as Studio always did.
+
+A helper's question is a card from the approval gate (new action
+`helper.step`), bound to that one question of that one run and used once. A
+no now reaches the helper (`Action.deny`). No window, no answer, or a closed
+window all mean no. The old web page's ask route does not hand over.
+
+Fixed on the way: a run that broke in an unforeseen way stayed "running" for
+ever; two answers to one question could overwrite each other; the live ask
+gave up after 3 minutes even while Studio was working.
+
+Measured (`benchmarks/helpers`): 17 of 35 on asks it had never seen (pass is
+28, so NOT passed), against 7 of 35 for Studio's older word matcher; 13 of the
+18 misses were "unsure", 5 were wrong.
+
+Not verified: a real model choosing on unsure asks; the window on Windows;
+the doctor and steward on a real laptop.
+## 2026-12-23 · Experts that write Python and Go from Kosika
+
+Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
+code), `kosika/experts.py` (typed tree, inputs, side by side runs, lessons),
+`app_assets/expert_book.json` (64 phrases per language; 102 of 128 taught by
+Qwen3 4B, 26 by hand), `examples/translate/`, `benchmarks/experts/`.
+
+Verified: on 300 random std functions (seed 4242) Python gives the same for
+267 and Go for 263; 1 and 5 differed and were refused. Counts, the first lesson
+test that was too easy, and limits: `benchmarks/experts/README.md`.
+
+Found, not fixed: Kosika's own Python and Go engines differ in the last digit
+of `power` and `exp`, for example `(93.71135486758044).exp()`.
+
+Not done: other languages, reading Python or Go back into Kosika, and nothing
+in Studio or kosika-agents uses it yet.
+
+## 2026-12-23 · Agents that find their own plan, and are taught once
+
+Added: `std/planner.kos` (what is true + what is wanted + what each skill
+needs and gives -> a plan, with no model; another way when a skill fails;
+what is missing when there is none), `std/taught.kos` (a formula a model
+taught, kept only when it gets every worked example, half of them unseen by
+the model), `examples/officer/` (an agent made of the two) and
+`benchmarks/officer/` (its exam). No new syntax; both engines run it as is.
+
+Verified: planner against an exhaustive search on 300 random problems (found
+a plan exactly when there is one, 99 of 100 plans the cheapest, none with a
+useless step; this test found a crash in the first version). Officer: 100 of
+100 goals from a fixed seed, no model. Full counts:
+`benchmarks/officer/README.md`. Full pytest: 3 failed, the same rust adapter
+x2 + services replay that fail in this container on studio. Both engines agree
+on 352 of 352 programs. Teachers: Qwen3 4B 8 of 8 lessons, Qwen2.5 3B 4 of 8.
+
+Not done: goals in plain sentences, taught skills longer than one formula,
+and nothing in Studio or kosika-agents uses it yet.
 
 ## 2026-12-09 · Engine step 2: Kosika mends small models' shape mistakes
 
