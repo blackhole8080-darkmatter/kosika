@@ -15,6 +15,24 @@ One entry per task: date, what changed, tests run with counts, what is untested.
 Checked: memory tests (two new), go vet for Windows. The uninstall itself is
 tried by the "Windows installer" check.
 
+## 2026-12-23 · Kosi says no instead of handing over the wrong program
+
+The Code helper knows five small programs. Any other ask ("adds up a list",
+"add two numbers", "is it prime") got the hello program, announced as "a
+program that does it". And "hello" typed on Studio's front page became a web
+search, because only Kosi's window could talk.
+
+Changed: `front_code.kos` hands over a program only when it knows every word
+of the ask; otherwise it says it can't write that yet and lists what it can.
+It learns nothing new. The front page now uses Kosi's chat (`kosi_chat`) for
+hello, thanks and talk, wherever "Chat: this laptop" sends it.
+
+Checked: the full Python suite (3,001 passed), front_code.kos's tests in both
+engines, and the page itself in a browser with "hello", "thanks!", a program it
+knows and one it does not. The hash baseline moved for the two edited programs
+only.
+Not verified: on Windows, with a real model, or in Kosi's window.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
