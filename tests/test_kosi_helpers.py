@@ -218,9 +218,14 @@ class HelpersTests(unittest.TestCase):
         from kosika.kosi_chat import Talk
 
         line, talk, went = "why does this thing sound like a jet engine", Talk(), []
-        self.enterContext(mock.patch.object(kosi_helpers.Helpers, "here", return_value={"coder": "c", "digest": "d"}))
-        self.enterContext(mock.patch.object(kosi_helpers.Helpers, "run", lambda _s, who, say: went.append((who, say)) or {"state": "done", "text": "ok", "run": "r"}))
-        looked = self.enterContext(mock.patch.object(kosi_door, "research", return_value={"error": "off"}))
+        def swap(on: Any, name: str, *new: Any, **more: Any) -> Any:
+            patch = mock.patch.object(on, name, *new, **more)
+            self.addCleanup(patch.stop)
+            return patch.start()
+
+        swap(kosi_helpers.Helpers, "here", return_value={"coder": "c", "digest": "d"})
+        swap(kosi_helpers.Helpers, "run", lambda _s, who, say: went.append((who, say)) or {"state": "done", "text": "ok", "run": "r"})
+        looked = swap(kosi_door, "research", return_value={"error": "off"})
 
         def say(text: str) -> Any:
             return kosi_door.ask(text, helpers=kosi_helpers.Helpers(self.app), talk=talk)
