@@ -504,7 +504,7 @@ function show(d){
   const m = document.createElement('div'); out.innerHTML = ''; out.appendChild(m);
   const plan = d.plan && d.plan.steps && d.plan.steps.length ? d.plan : null;
   const planline = plan ? ('Plan first, then do it: ' + plan.steps.length + ' step(s) with ' + plan.tools.join(' and ') + ', all connected. Decided by: ' + plan.by + '.') : ('I would send this to ' + d.tool + '. Decided by: ' + d.by + '. ' + d.why + '.');
-  const lead = d.nexus ? d.nexus.summary : (d.caps && d.caps.caps_text) ? 'Here is what I can do, from the real list of what exists:' :
+  const lead = d.nexus ? d.nexus.summary : d.chat ? (d.chat.text || 'I could not answer that just now.') : (d.code && d.code.told) ? d.code.told : (d.caps && d.caps.caps_text) ? 'Here is what I can do, from the real list of what exists:' :
     ((d.research && !d.research.error && d.research.text) ? 'Here is what I found:' :
     ((d.code && d.code.code) ? 'Here is a program that does it. It compiles and passes its own test:' : null));
   const line = d.error ? ('Kosika could not route that: ' + d.error) : (lead || planline);
@@ -528,6 +528,8 @@ function show(d){
       d.perform ? 'Performed by Kosika (front_performer.kos): choreography as animate.kos knots, skinning and every shade by motion3d + designs_3d. No model.' :
       d.caps ? 'Answered by Kosika (front_caps.kos), straight from the real list of what exists. No model.' :
       d.design ? 'Drawn by Kosika (front_designs.kos), no model.' :
+      d.chat ? (d.chat.by === 'a model' ? 'Said by a model, through Kosika (kosi_chat.kos).' : 'Said by Kosika (kosi_chat.kos), no model.') :
+      (d.code && d.code.told) ? 'Kosika (front_code.kos) wrote no program for this.' :
       d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' :
       (d.research && !d.research.error) ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' :
       'Research had nothing for that.'));

@@ -253,7 +253,7 @@ def live_caps() -> list[dict[str, Any]]:
         {"name": "Designs", "what": "draws SVG pictures from your words; Kosika places every point", "on": (FRONT / "front_designs.kos").is_file(), "view": ""},
         {"name": "Research", "what": "reads allowed web sites, tags each claim by how many sources back it, keeps notes; offline it answers from them"
          if research else "needs kosika-agents (agents/research_mode) beside kosika or KOSIKA_AGENTS_HOME", "on": research, "view": ""},
-        {"name": "Code helper", "what": "writes small Kosika programs from templates; each compiles and passes its own test", "on": (FRONT / "front_code.kos").is_file(), "view": ""},
+        {"name": "Code helper", "what": "writes five small Kosika programs from templates (reverse, Fibonacci, factorial, word count, greeting) and says so when yours is another", "on": (FRONT / "front_code.kos").is_file(), "view": ""},
         {"name": "The Kosika Brain", "what": "keeps the lessons Kosi plans with; its network and timeline are on the Brain page", "on": True, "view": "brain"},
         {"name": "Coders", "what": "the coder swarm's runs, and the changes waiting for your Keep", "on": True, "view": "coders"},
         {"name": "Agents", "what": "every agent on this computer, its tests and its runs", "on": agents_home().is_dir(), "view": "agents"},
@@ -569,6 +569,17 @@ def ask(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | No
     return got
 
 
+def _share(plan: dict[str, Any], tool: str, text: str) -> str:
+    """The part of the ask the plan gave to one tool, when it split the ask."""
+
+    if len(plan.get("tools") or []) > 1:
+        for step in plan.get("steps") or []:
+            head, found, part = str(step).partition(". " + tool + ": ")
+            if found and head.isdigit():
+                return part
+    return text
+
+
 def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
             think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
@@ -682,8 +693,10 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
             answer["design"] = run_kos(FRONT / "front_designs.kos", "front_design", {"d": {"text": text}})
             steps.append(_step("front_designs.kos placed every point of the " + str(answer["design"].get("name", "?")) + " pattern", began, short="Draw with Designs", graph="Designs"))
         elif tool == "Code helper":
-            answer["code"] = run_kos(FRONT / "front_code.kos", "front_code", {"c": {"text": text}})
-            steps.append(_step("front_code.kos assembled the " + str(answer["code"].get("name", "?")) + " program (compiles, passes its test)", began, short="Write the program", graph="Code helper"))
+            answer["code"] = run_kos(FRONT / "front_code.kos", "front_code", {"c": {"text": _share(plan, tool, text)}})
+            wrote = "assembled the " + str(answer["code"].get("name", "?")) + " program (compiles, passes its test)"
+            steps.append(_step("front_code.kos " + (wrote if answer["code"].get("code") else "has no program for this ask, so it wrote none"), began,
+                               short="Write the program" if answer["code"].get("code") else "No program for this", graph="Code helper"))
         elif tool == "Capabilities":
             caps = run_kos(STUDIO_KOS, "studio_caps", {"l": {"caps": live_caps()}})
             answer["caps"] = caps
@@ -720,7 +733,7 @@ SHIM = r"""<script>
     o.headers = Object.assign({}, o.headers || {}, {'X-Kosika-Token': TOKEN});
     if (u.startsWith('/ask?q=')){
       const q = decodeURIComponent(u.slice(7).replace(/\+/g, ' '));
-      u = '/api/kosi/ask'; o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify({text: q});
+      u = '/api/kosi/ask'; o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify({text: q, talk: true});
     } else if (u.startsWith('/teach?')){
       const p = new URLSearchParams(u.slice(7));
       u = '/api/kosi/teach'; o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify({text: p.get('q') || '', tool: p.get('tool') || ''});

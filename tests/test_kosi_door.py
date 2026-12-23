@@ -97,6 +97,20 @@ class KosiDoorTests(unittest.TestCase):
     def test_a_lesson_is_kept(self) -> None:
         self.assertEqual(kosi_door.teach("draw me a cat", "Designs")["entries"], 1)
 
+    def test_an_ask_it_has_no_program_for_gets_a_plain_no(self) -> None:
+        for text in ("write a program that adds up a list", "write a function that adds two numbers"):
+            got = kosi_door.ask(text)
+            self.assertEqual((got["tool"], got["code"]["code"]), ("Code helper", ""))
+            self.assertIn("can't write that program", got["code"]["told"])
+            self.assertIn("wrote none", got["steps"][-1]["label"])
+        got = kosi_door.ask("write a program that reverses a text")
+        self.assertIn("fn rev(", got["code"]["code"])
+
+    def test_each_tool_of_a_split_ask_gets_its_own_part(self) -> None:
+        plan = {"tools": ["Designs", "Code helper"], "steps": ["1. Designs: draw a flower", "2. Code helper: write a factorial program"]}
+        self.assertEqual(kosi_door._share(plan, "Code helper", "all of it"), "write a factorial program")
+        self.assertEqual(kosi_door._share({"tools": ["Code helper"], "steps": ["1. Code helper: a"]}, "Code helper", "all of it"), "all of it")
+
     def test_the_page_carries_studios_key_and_no_outside_script(self) -> None:
         page = kosi_door.page().decode("utf-8")
         self.assertIn("X-Kosika-Token", page)
@@ -248,6 +262,13 @@ class KosiServerTests(ServerTests):
         self.assertEqual(status, 200)
         self.assertEqual(answer["studio"]["view"], "models")
         self.assertEqual(self.ask("/api/kosi/ask", body={"text": "  "})[0], 400)
+
+    def test_hello_from_the_front_page_is_talk_not_research(self) -> None:
+        self.assertIn("talk: true", kosi_door.page().decode("utf-8"))
+        with mock.patch.object(kosi_door, "research", side_effect=AssertionError("searched the web")):
+            for text in ("hello", "thanks!"):
+                status, got = self.ask("/api/kosi/ask", body={"text": text, "talk": True})
+                self.assertEqual((status, got["tool"], got["chat"]["by"]), (200, "Chat", "words"))
 
     def test_asking_live_tells_the_plan_then_each_step_then_the_answer(self) -> None:
         status, raw = self.ask("/api/kosi/ask/live", body={"text": "draw a water cycle"})
