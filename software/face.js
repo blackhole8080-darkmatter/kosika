@@ -689,6 +689,9 @@
     const dressed = !/warrior/.test(spec.words || '') && !/bare/.test(spec.words || '');
     const sw = 1.35 + mass * 0.55 - d.female * 0.35;
     const drop = 0.36 + d.female * 0.1;
+    // the chest as a broad slab; the collarbones below are drawn on it too
+    const chestAt = (th, y, W, D, lift = 0) => { const s = Math.sin(th * R), c = Math.cos(th * R); return [W * spow(s, 0.8) * (1 + lift), y - Math.abs(s) ** 1.6 * drop * smooth(-2.2, -1.3, y), -0.2 + D * spow(c, 0.8) * (1 + lift)]; };
+    const chestW = (y) => [interp([[-2.6, sw * 0.93], [-1.8, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y), interp([[-2.6, 0.6], [-1.9, 0.62], [-1.25, neckR * 1.12]], y)];
     if (tailored) {
       // One continuous loft avoids a seam where the old neck and shoulder shells met.
       // The garment border and stitch sizes are chosen in world units.
@@ -794,8 +797,6 @@
     addMesh(neckGrid, () => ({ l: skin.l, s: skin.s, d: skin.d }));
     // the shoulders and chest, as a broad slab
     const chest = [];
-    const chestAt = (th, y, W, D, lift = 0) => { const s = Math.sin(th * R), c = Math.cos(th * R); return [W * spow(s, 0.8) * (1 + lift), y - Math.abs(s) ** 1.6 * drop * smooth(-2.2, -1.3, y), -0.2 + D * spow(c, 0.8) * (1 + lift)]; };
-    const chestW = (y) => [interp([[-2.6, sw * 0.93], [-1.8, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y), interp([[-2.6, 0.6], [-1.9, 0.62], [-1.25, neckR * 1.12]], y)];
     for (let y = -1.25; y >= -2.6; y -= 0.06) {
       const row = [];
       const W = interp([[-2.6, sw * 0.93], [-1.8, sw], [-1.55, sw * 0.9], [-1.25, neckR + 0.02]], y);
