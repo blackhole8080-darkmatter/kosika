@@ -2,6 +2,23 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · A city, a sixth film style, a short and a poster
+
+Changed: `sw_city`, `sw_city_rising` and `sw_spire` in `std/software.kos`, grown
+by `software/city.js` (about 800 towers from a seed). `nagari` in
+`std/anime_styles.kos`, ink and watercolour, painted by `software/styles.js`,
+which now paints walls, windows and washes on a city in all six styles. The film
+scarf is long and hangs on springs. The kit word `woman` gives a slighter build.
+`software/poster.mjs` and `software/lettering.js` make posters. New short:
+`examples/software/courier.kos`, "The Wind Courier", 9 s in four shots.
+
+Verified: anime_styles 6 and software 18 on the Go engine, software page tests
+15, one of them new (a city is the same from its seed and leaves its middle
+open). Both engines give the same courier scene, with no problems found.
+
+Not verified: the full suites, and playback on a real GPU. A city frame takes
+about 5 s on a cloud CPU.
+
 ## 2026-12-23 · Livelier faces in the film styles
 
 Changed: `KosikaFigure.face` reads smile, brow, open and blink together, so

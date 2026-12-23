@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_city, sw_city_rising, sw_spire, sw_city_problems, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -58,12 +58,12 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // "clay" is the grey pass, like a 3D package's solid view: every body one
 // light grey under smooth studio light on a grid floor, no colour. Block out
 // and time a shot in clay, then switch the same shot to a styled look.
-// "agni", "chhaya", "vira", "rangoli" and "sandhya" are the film styles of
+// "agni", "chhaya", "vira", "rangoli", "sandhya" and "nagari" are the film styles of
 // std/anime_styles.kos: fire and ink, moonlight and ink, the bright hero, many
-// prints, golden dusk.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya"] }
+// prints, golden dusk, a city in ink and wash.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya", "nagari"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -136,6 +136,42 @@ fn sw_tree(x: Number, z: Number, h: Number, spread: Number, seed: Number, t0: Nu
   // one mass at the heart of the crown, so it reads as one canopy
   leaves = leaves.concat([0, h * 0.8, 0, spread * 0.3])
   return {kind: "tree", at: [x, z, h, spread, seed, n].concat(branches).concat([leaves.length() / 4]).concat(leaves), size: 1, t0: t0, t1: t1}
+}
+// A city of hundreds of towers round an open middle, grown by rule from `seed` (software/city.js
+// builds it, so a shot only carries these numbers). Its streets lie at height `y`: put them far
+// below 0 for a shot on the rooftops. `clear` is how far round the middle stays open for the
+// camera, `tall` the usual height of a tower, `reach` how far the city runs, all in metres.
+fn sw_city(y: Number, clear: Number, tall: Number, seed: Number, reach: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "city", at: [0, y, 0, clear, seed, tall], size: reach, t0: t0, t1: t1}
+}
+// The same city rising past the shot, `speed` metres a second and gaining by `gain`: it goes up
+// speed * s + gain * s * s metres in s seconds. A long fall is filmed this way, with the figure
+// and the camera staying where they are; hair and cloth still stream as if they fell.
+fn sw_city_rising(city: SwProp, speed: Number, gain: Number) -> SwProp { return {..city, at: city.at.slice(0, 6).concat([speed, gain])} }
+// A temple spire to stand on: a round platform at height 0, `r` metres in radius, over ribbed
+// stone rings and a curved tower that goes `drop` metres down.
+fn sw_spire(x: Number, z: Number, r: Number, drop: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "spire", at: [x, z, r, drop], size: 1, t0: t0, t1: t1}
+}
+// What is wrong with a city or a spire, and where the camera would fly into the towers.
+fn sw_city_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  for p in scene.props where p.kind == "spire" {
+    if p.at.length() != 4 { out = out.append("a spire needs 4 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[2] <= 0 or p.at[3] < p.at[2] * 6 { out = out.append("a spire needs a platform wider than 0 and a drop of at least six times its radius") } }
+  }
+  for p in scene.props where p.kind == "city" {
+    if p.at.length() != 6 and p.at.length() != 8 { out = out.append("a city needs 6 numbers in at, or 8 if it rises; this one has " + p.at.length().to_text()) } else {
+      if p.at[3] < 8 or p.size < p.at[3] * 3 { out = out.append("a city needs at least 8 m open in the middle and to run three times as far as that") }
+      if p.size > 800 { out = out.append("a city that runs " + p.size.to_text() + " m is more than the viewport can hold; keep it to 800") }
+      for c in scene.camera where c.t >= p.t0 and c.t <= p.t1 {
+        let x = c.eye[0] - p.at[0]
+        let z = c.eye[2] - p.at[2]
+        if x * x + z * z > p.at[3] * p.at[3] and c.eye[1] < p.at[1] + p.at[5] * 2.2 { out = out.append("at " + c.t.to_text() + " s the camera is in among the city's towers; keep it within " + p.at[3].to_text() + " m of the middle") }
+      }
+    }
+  }
+  return out
 }
 // A number from 0 to 1 that looks random but is always the same for the same n.
 fn sw_hash(n: Number) -> Number {
@@ -838,7 +874,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for who in sw_figures(scene) where sw_foot_lowest_of(sw_just(scene, who), who, 6) < -0.02 {
     out = out.append(if who == "" { "a foot goes through the floor" } else { who + "'s foot goes through the floor" })
   }
-  return out.concat(sw_view_problems(scene))
+  return out.concat(sw_city_problems(scene)).concat(sw_view_problems(scene))
 }
 
 // ---------------------------------------------------------------- tests
@@ -854,6 +890,17 @@ test "a second figure is named by who, has its own moves, and the checks see it"
   expect met.length() == 1 and met[0].ends_with("the figure and rival pass through each other")
   sunk = sw_scene("t", 2, two, sw_as("rival", [sw_track("root", "py", [sw_key(0, 0.7)])]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
   expect sw_problems(sunk).contains("rival's foot goes through the floor")
+}
+
+test "a city keeps its middle open for the camera, and a spire is long enough to stand up" {
+  town = sw_city(-80, 26, 90, 3, 520, 0, 2)
+  near = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [town, sw_spire(0, 0, 2, 78, 0, 2)], [])
+  lost = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 40], [0, 1, 0], 40)], [town], [])
+  over = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 130, 40], [0, 1, 0], 40)], [town], [])
+  stub = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [sw_spire(0, 0, 2, 5, 0, 2)], [])
+  expect sw_problems(near) == [] and sw_problems(over) == []
+  expect sw_city_rising(town, 6, 4).at == [0, -80, 0, 26, 3, 90, 6, 4]
+  expect sw_problems(lost).join("").contains("in among the city's towers") and sw_problems(stub).join("").contains("six times its radius")
 }
 
 test "a hill and a plain tree are set pieces: walking into a hill is caught, walking past is not" {
