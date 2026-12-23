@@ -109,7 +109,9 @@ float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
 // thrown paint: blots of every size, each with its small satellites
 float blots(vec2 q,float n,float seed){float m=0.;for(int i=0;i<3;i++){float z=n*pow(2.1,float(i));vec2 g=q*z,id=floor(g);float r=h1(id+seed+float(i)*31.);if(r<.72)continue;vec2 c=.5+.28*(vec2(h1(id+3.+seed),h1(id+8.+seed))-.5);vec2 v=fract(g)-c;float rad=(.10+.20*h1(id+5.))*(.8+.45*vn(vec2(atan(v.y,v.x)*2.2+r*9.,r*50.)));m=max(m,1.-smoothstep(rad-.012*z/n,rad,length(v)));}return m;}
 vec3 skyAt(vec3 d,vec2 p){
-  float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,d.z); vec2 s=vec2(az,el);
+  float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,d.z);
+  // the angle has to jump by a full turn somewhere: keep that behind the camera, or it draws a line down the sky
+  float ca=atan(cf.x,cf.z); if(ca<-2.356)ca+=6.2831853; az=ca+mod(az-ca+3.14159265,6.2831853)-3.14159265; vec2 s=vec2(az,el);
   vec3 c=mix(mix(sky2,sky1,smoothstep(0.,.3,el)),sky0,smoothstep(.2,.95,el));
   float sd=sun.w>0.?acos(clamp(dot(d,sun.xyz),-1.,1.)):9.; vec2 q=p/px;
   if(kindOf==0){ // Agni: long swirls of cloud in flat bands, each with its brushed edge

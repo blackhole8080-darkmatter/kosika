@@ -1,0 +1,226 @@
+// Kosika Software: sound. Kosika reads a finished scene and writes what it should sound like: the wind
+// and the cloth from how fast the figures move, a step wherever a foot comes down, a thud for a hard
+// landing, paper when a letter changes hands, and music whose phrases begin on the scene's own beats.
+//
+//   sw_sound        the whole plan: {seconds, sounds}, made from the scene alone
+//   sw_foley        only what the picture makes: wind, cloth, steps, thuds, paper, a clash
+//   sw_score        only the music, in a five-note scale over a drone, from a tempo, a tonic and a seed
+//   sw_sound_problems   what is wrong with a plan
+//
+// The plan is numbers, not audio. software/sound.js plays each sound from its numbers, with no recorded
+// samples, and software/export.mjs --sound lays the result under the picture:
+//
+//   node software/sound.mjs scene.json film.wav
+//   node software/export.mjs scene.json film.mp4 1280 720 --sound film.wav
+
+import "std/software.kos"
+
+export [SwSound, SwSoundPlan, sw_sound, sw_foley, sw_score, sw_sound_problems, sw_sound_kinds]
+
+// kind: one of sw_sound_kinds(). gain: 0 to 1. pan: -1 left to 1 right. hz: a note's pitch, and `from`
+// the pitch it slides up or down from (0: it does not). curve: for wind, cloth and a kite's flutter,
+// how strong it is over time, on top of gain.
+record SwSound { kind: Text t: Number dur: Number hz: Number from: Number gain: Number pan: Number curve: SwKey[] }
+record SwSoundPlan { title: Text seconds: Number sounds: SwSound[] }
+
+fn sw_sound_kinds() -> Text[] { return ["wind", "cloth", "flutter", "step", "thud", "paper", "clash", "drone", "flute", "string", "bell", "drum"] }
+
+// A track's keys, or one key at `otherwise` when the part has none.
+fn sw_keys_of(scene: SwScene, part: Text, axis: Text, otherwise: Number) -> SwKey[] {
+  for tr in scene.tracks where tr.part == part and tr.axis == axis { return tr.keys }
+  return [{t: 0, v: otherwise}]
+}
+// A track read at every time in a list at once, in one call, eased between keys as the viewport does.
+fn sw_read(keys: SwKey[], times: Number[]) -> Number[] {
+  var out: Number[] = []
+  var i = 0
+  let last = keys.length() - 1
+  for t in times {
+    while i < last and keys[i + 1].t <= t { i = i + 1 }
+    if i == last or t <= keys[i].t { out = out.append(keys[i].v) } else {
+      let u = (t - keys[i].t) / (keys[i + 1].t - keys[i].t)
+      out = out.append(keys[i].v + (keys[i + 1].v - keys[i].v) * u * u * (3 - 2 * u))
+    }
+  }
+  return out
+}
+// How far left or right a point is heard, from where it is in the frame.
+fn sw_pan(scene: SwScene, x: Number, y: Number, z: Number, t: Number) -> Number {
+  if scene.camera.is_empty() { return 0 }
+  let s = sw_spot(sw_cam_at(scene.camera, t), [x, y, z])
+  return if s.z <= 0 { 0 } else { (s.x * 0.6).max(-0.8).min(0.8) }
+}
+
+fn sw_foley(scene: SwScene) -> SwSound[] {
+  var out: SwSound[] = []
+  let T = scene.seconds
+  let rate = 12
+  let n = (T * rate).round()
+  let times = for i in 0 until n + 1 { T * i / n }
+  // the fastest figure decides how loud the air is; a cut that moves a figure is not a move
+  var fast: Number[] = for t in times { 0 }
+  for who in sw_figures(scene) where not who.starts_with("crowd") {
+    let pre = if who == "" { "" } else { who + "." }
+    let x = sw_read(sw_keys_of(scene, pre + "root", "px", 0), times)
+    let y = sw_read(sw_keys_of(scene, pre + "root", "py", 0.95), times)
+    let z = sw_read(sw_keys_of(scene, pre + "root", "pz", 0), times)
+    let rx = sw_read(sw_keys_of(scene, pre + "root", "x", 0), times)
+    var speed: Number[] = [0]
+    for i in 1 until n + 1 {
+      let d = ((x[i] - x[i - 1]) * (x[i] - x[i - 1]) + (y[i] - y[i - 1]) * (y[i] - y[i - 1]) + (z[i] - z[i - 1]) * (z[i] - z[i - 1])).sqrt() * rate
+      speed = speed.append(if d > 40 { 0 } else { d })
+    }
+    fast = for i in 0 until n + 1 { fast[i].max(speed[i]) }
+    // a foot coming down: it was in the air a moment ago and now it is on the floor
+    var landed = -9
+    for side in ["l", "r"] {
+      let th = sw_read(sw_keys_of(scene, pre + "thigh_" + side, "x", 0), times)
+      let sh = sw_read(sw_keys_of(scene, pre + "shin_" + side, "x", 0), times)
+      var up = false
+      for i in 0 until n + 1 {
+        let a = rx[i] + th[i]
+        let h = y[i] - 0.05 - 0.45 * a.cos() - 0.45 * (a + sh[i]).cos()
+        if h > 0.06 { up = true }
+        if up and h < 0.025 {
+          up = false
+          // how hard: the drop just before, over a quarter of a second
+          let drop = (y[(i - 3).max(0)] - y[i]) * rate / 3
+          let pan = sw_pan(scene, x[i], 0, z[i], times[i])
+          if drop > 2.2 {
+            if times[i] - landed > 0.3 { out = out.append({kind: "thud", t: times[i], dur: 0.9, hz: 62, from: 0, gain: (0.35 + drop * 0.06).min(0.9), pan: pan, curve: []}) }
+            landed = times[i]
+          } else {
+            if times[i] - landed > 0.3 { out = out.append({kind: "step", t: times[i], dur: 0.22, hz: 105, from: 0, gain: (0.16 + speed[i] * 0.05).min(0.5), pan: pan, curve: []}) }
+          }
+        }
+      }
+    }
+  }
+  // the air: always a little up on the roofs, and it rises with speed. Keys four times a second.
+  let high = (for p in scene.props where p.kind == "city" { p }).length() > 0
+  let steps = (T * 4).round()
+  let air = for k in 0 until steps + 1 {
+    let i = (k * 3).min(n)
+    {t: times[i], v: ((if high { 0.34 } else { 0.12 }) + 0.05 * (times[i] * 97).sin() + 0.04 * (times[i] * 211).sin() + (fast[i].max(fast[(i - 1).max(0)]) / 11).min(0.6)).max(0.02)}
+  }
+  out = out.append({kind: "wind", t: 0, dur: T, hz: 420, from: 0, gain: if high { 0.36 } else { 0.25 }, pan: 0, curve: air})
+  if (for p in scene.props where p.kind == "scarf" { p }).length() > 0 {
+    out = out.append({kind: "cloth", t: 0, dur: T, hz: 9, from: 0, gain: 0.32, pan: 0, curve: for k in air { {t: k.t, v: ((k.v - 0.26) * 1.6).max(0.06).min(1)} }})
+  }
+  for p in scene.props where p.t1 > p.t0 {
+    if p.kind == "kite" { out = out.append({kind: "flutter", t: p.t0, dur: p.t1 - p.t0, hz: 17, from: 0, gain: 0.14, pan: sw_pan(scene, p.at[0], p.at[1], p.at[2], p.t0), curve: [{t: p.t0, v: 0.7}]}) }
+    if p.kind == "letter" and p.t0 > 0 { out = out.append({kind: "paper", t: p.t0, dur: 0.5, hz: 0, from: 0, gain: 0.3, pan: 0, curve: []}) }
+    if p.kind == "impact" or p.kind == "spark" { out = out.append({kind: "clash", t: p.t0, dur: 1.4, hz: 1180, from: 0, gain: 0.55, pan: 0, curve: []}) }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- music
+
+// Step k of the five-note scale on `tonic`: 0 the tonic, 5 the tonic an octave up, -1 the note below it.
+fn sw_scale_hz(tonic: Number, k: Number) -> Number {
+  let oct = (k / 5).floor()
+  return tonic * (2).power(oct + [0, 2, 4, 7, 9][k - oct * 5] / 12)
+}
+
+// Music for a scene, `bpm` to the minute on `tonic` hertz. A drone runs under it all. At each beat of the
+// scene a bell and a drum fall exactly on it, and a new flute phrase begins, wandering by small steps and
+// coming home to the tonic or the fifth before the next; plucked strings answer in the gaps, and more of
+// them as the scene goes on. The same scene and seed always give the same music.
+fn sw_score(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSound[] {
+  var out: SwSound[] = []
+  let T = scene.seconds
+  let beat = 60 / bpm
+  // the drone: fifth, octave, octave, low tonic, one a beat, letting each ring
+  var i = 0
+  while i * beat < T - 1 {
+    let k = i % 4
+    out = out.append({kind: "drone", t: i * beat, dur: 4.2, hz: tonic * [0.75, 1, 1, 0.5][k], from: 0, gain: 0.17, pan: [-0.3, 0.12, -0.1, 0.3][k], curve: []})
+    i = i + 1
+  }
+  let starts = (for b in scene.beats where b.t < T - 1 { b.t })
+  let cues = if starts.is_empty() { [0] } else { if starts[0] > 0.2 { [0].concat(starts) } else { starts } }
+  var at = 0
+  for c in 0 until cues.length() {
+    let from = cues[c]
+    let to = if c + 1 < cues.length() { cues[c + 1] } else { T - 0.4 }
+    let rise = c / cues.length()
+    if from > 0.2 {
+      out = out.append({kind: "bell", t: from, dur: 3, hz: tonic * 4, from: 0, gain: 0.11, pan: 0.25, curve: []})
+      out = out.append({kind: "drum", t: from, dur: 0.7, hz: tonic / 2, from: 0, gain: 0.34, pan: 0, curve: []})
+    }
+    // the phrase: long, short, short and so on, until a breath before the next beat of the scene
+    var t = from + beat * 0.5
+    var j = 0
+    var was = 0
+    while t < to - beat * 0.9 {
+      let r = sw_hash(seed * 19 + c * 53 + j * 7)
+      let len = [1.5, 0.5, 1, 0.5, 0.5, 2][((sw_hash(seed * 5 + c * 31 + j * 11)) * 6).floor()] * beat
+      let ends = t + len >= to - beat * 0.9
+      at = (at + [-2, -1, -1, 1, 1, 2, 3][(r * 7).floor()]).max(-2).min(7 + (rise * 3).round())
+      if ends { at = if at > 4 { 5 } else { if at > 1 { 3 } else { 0 } } }
+      let hz = sw_scale_hz(tonic * 2, at)
+      let hold = if ends { (to - t).min(beat * 3) } else { len }
+      out = out.append({kind: "flute", t: t, dur: hold * 1.04, hz: hz, from: was, gain: 0.20 + 0.05 * rise, pan: -0.12, curve: []})
+      was = hz
+      t = t + hold
+      j = j + 1
+    }
+    // strings: broken chords on the half beat, thicker later on
+    var q = 0
+    while from + q * beat / 2 < to - 0.1 {
+      let r = sw_hash(seed * 3 + c * 17 + q * 5)
+      if r < 0.35 + rise * 0.45 {
+        out = out.append({kind: "string", t: from + q * beat / 2, dur: 1.8, hz: sw_scale_hz(tonic * 2, [0, 3, 5, 6, 8, 5, 3, 1][q % 8]), from: 0, gain: 0.09 + 0.05 * rise, pan: 0.35 - 0.7 * sw_hash(q + seed), curve: []})
+      }
+      if rise > 0.45 and q % 4 != 1 { out = out.append({kind: "drum", t: from + q * beat / 2, dur: 0.35, hz: if q % 4 == 0 { tonic / 2 } else { tonic * 1.5 }, from: 0, gain: if q % 4 == 0 { 0.20 } else { 0.08 }, pan: 0.1, curve: []}) }
+      q = q + 1
+    }
+  }
+  return out
+}
+
+fn sw_sound(scene: SwScene, bpm: Number, tonic: Number, seed: Number) -> SwSoundPlan {
+  return {title: scene.title, seconds: scene.seconds, sounds: sw_foley(scene).concat(sw_score(scene, bpm, tonic, seed)).sort_by("t")}
+}
+
+// What is wrong with a plan, in plain words; nothing when all is well.
+fn sw_sound_problems(plan: SwSoundPlan) -> Text[] {
+  var out: Text[] = []
+  if plan.seconds <= 0 { out = out.append("the plan has no length") }
+  for s in plan.sounds {
+    if not sw_sound_kinds().contains(s.kind) { out = out.append("nothing knows how to play a " + s.kind) }
+    if s.t < 0 or s.t > plan.seconds { out = out.append("a " + s.kind + " at " + s.t.to_fixed(2) + " s is outside the scene") }
+    if s.gain < 0 or s.gain > 1 or s.pan < -1 or s.pan > 1 { out = out.append("a " + s.kind + " at " + s.t.to_fixed(2) + " s is too loud or too far to one side") }
+    if ["drone", "flute", "string", "bell", "drum"].contains(s.kind) and (s.hz < 30 or s.hz > 4200) { out = out.append("a " + s.kind + " at " + s.t.to_fixed(2) + " s is at " + s.hz.round().to_text() + " Hz, outside what it can play") }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+fn sw_t_fall() -> SwSoundPlan {
+  let legs = [sw_track("root", "py", [sw_key(0, 6), sw_key(1, 6), sw_key(1.6, 0.95), sw_key(3, 0.95)])]
+  let s = sw_scene("fall", 3, sw_figure(), legs, [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [], [{t: 1.6, what: "lands"}])
+  return sw_sound(s, 80, 146.83, 1)
+}
+fn sw_t_of(plan: SwSoundPlan, kind: Text) -> SwSound[] { return for s in plan.sounds where s.kind == kind { s } }
+
+test "a hard landing is one thud, on the frame the feet touch" {
+  p = sw_t_fall()
+  thuds = sw_t_of(p, "thud")
+  expect sw_sound_problems(p) == [] and thuds.length() == 1 and (thuds[0].t - 1.6).abs() < 0.13 and sw_t_of(p, "step") == []
+}
+test "a standing figure makes no steps, and the wind blows all through" {
+  still = sw_foley(sw_scene("still", 2, sw_figure(), sw_stop(0, 2), [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [], []))
+  expect still.length() == 1 and still[0].kind == "wind" and still[0].dur == 2
+}
+test "a bell falls exactly on a scene's beat, and notes stay on the scale" {
+  p = sw_t_fall()
+  expect sw_t_of(p, "bell")[0].t == 1.6 and sw_t_of(p, "flute").length() > 0
+  expect (sw_scale_hz(220, 5) - 440).abs() < 0.001 and (sw_scale_hz(220, -5) - 110).abs() < 0.001 and (sw_scale_hz(220, 3) - 329.63).abs() < 0.01
+}
+test "a plan with a sound nobody can play is caught" {
+  bad = {title: "x", seconds: 2, sounds: [{kind: "kazoo", t: 1, dur: 1, hz: 200, from: 0, gain: 0.5, pan: 0, curve: []}, {kind: "bell", t: 9, dur: 1, hz: 9000, from: 0, gain: 2, pan: 0, curve: []}]}
+  expect sw_sound_problems(bad).length() == 4
+}

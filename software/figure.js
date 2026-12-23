@@ -61,9 +61,9 @@ function handOf(P,s,holds){if(holds)return [1,0];const A=P['arm_'+s].r,F=P['fore
 // [metres round, metres from the trimmed edge, garment]. Garments: 1 the skirt, 2 the coat's front, 3 a sleeve,
 // 4 trousers, 5 the sash's tails, 6 boots, 7 the coat's back (there: across, and up from the middle of the crest).
 const LAPEL=[[.044,.505,.040],[.030,.44,.088],[-.010,.34,.110],[-.060,.20,.104],[-.090,.07,.082]];
-function clothAt(P,mat,pool,part,p){
+function clothAt(P,mat,pool,part,p,look){
   const at=n=>{const m=P[n],d=p.map((v,i)=>v-m.t[i]);return [0,1,2].map(i=>m.r[i]*d[0]+m.r[3+i]*d[1]+m.r[6+i]*d[2])};
-  if(pool===2){const q=at('root'),h=at(q[0]>0?'thigh_l':'thigh_r'),a=Math.atan2(q[0],q[2]),i=Math.max(0,Math.min(8,(Math.abs(a)/Math.PI-.16)/.84*8));return [a*.16,h[1]+.170+.050*i/8+.020,1]}
+  if(pool===2){const q=at('root'),h=at(q[0]>0?'thigh_l':'thigh_r'),a=Math.atan2(q[0],q[2]),i=Math.max(0,Math.min(8,(Math.abs(a)/Math.PI-.16)/.84*8));return [a*.16,h[1]+(look&&look.robe?.375:.170)+.050*i/8+.020,1]}
   if(pool===1){const q=at('root');return [q[0]-.11,q[1]+.20,5]}
   if(mat===6&&/^(chest|root)$/.test(part)){const q=at('chest');if(q[2]<-.01)return [q[0],q[1]-.27,7];
     let best=9,u=0,run=0,side=1;for(let i=1;i<LAPEL.length;i++){const a=LAPEL[i-1],b=LAPEL[i],d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d),e=[q[0]-a[0],q[1]-a[1]],t=Math.max(i===1?-9:0,Math.min(i===LAPEL.length-1?9:1,(e[0]*d[0]+e[1]*d[1])/(l*l))),k=Math.hypot(e[0]-d[0]*t,e[1]-d[1]*t);if(k<best){best=k;u=run+t*l;side=d[0]*e[1]-d[1]*e[0]>0?1:-1}run+=l}
@@ -108,7 +108,8 @@ function shapes(P,look,war){
     // the hand is meshed by itself, open and finer than the body, and closed by its own joints
     for(const [a,c,ra,rb,k] of handForm(s))add(1,F,a,F,c,ra,rb,k,null,s==='l'?3:4);
     // forearm guards, and a cuff at each end of them
-    if(!war||(look.jewellery||[]).includes('armbands')){
+    if(look.robe&&!war)for(const r of [.040,.046])ring(7,F,-.205-(r-.040),r*h*.96,r*h*.96,.0075,14); // a robe has a turned-back cuff and no armour
+    else if(!war||(look.jewellery||[]).includes('armbands')){
       add(4,F,[.002*x,-.090,.002],F,[0,-.215,0],.050*h,.036*h,8);
       for(const [y,r] of [[-.088,.050],[-.216,.037]])ring(war?2:7,F,y,r*h*.93,r*h*.93,.0085,14);}
     // the leg: thigh, knee, calf high on the shin, ankle
@@ -117,12 +118,12 @@ function shapes(P,look,war){
       add(3,N,[.004*x,-.02,.002],N,[.004*x,-.17,-.006],.080,.082,26);add(3,N,[.004*x,-.17,-.006],N,[0,-.255,0],.080,.046,22);
       add(7,N,[0,-.24,0],N,[0,-.42,0],.049,.039,12);for(let i=0;i<4;i++)ring(7,N,-.265-i*.042,.046-.0025*i,.046-.0025*i,.0055,12,.010*(i%2?1:-1));
     }else{ // the top of the leg is the coat's own cloth, so nothing shows where the skirt parts
-      add(6,H,[-.004*x,0,0],H,[0,-.10,.003],.078*g,.0755*g,28);add(3,H,[0,-.10,.003],H,[.004*x,-.20,.006],.0755*g,.073*g,28);add(3,H,[.004*x,-.20,.006],H,[0,-.45,.004],.076*g,.051*g,28);
+      add(6,H,[-.004*x,0,0],H,[0,-.10,.003],.078*g,.0755*g,28);const u=look.robe?6:3;add(u,H,[0,-.10,.003],H,[.004*x,-.20,.006],.0755*g,.073*g,28);add(u,H,[.004*x,-.20,.006],H,[0,-.45,.004],.076*g,.051*g,28);if(look.robe)add(3,H,[.002*x,-.35,.005],H,[0,-.45,.004],.063*g,.052*g,28);
       add(3,N,[0,.004,.006],N,[.003*x,-.13,-.010],.050*g,.054*g,22);add(3,N,[.003*x,-.13,-.010],N,[0,-.36,-.002],.053*g,.036,22);
       add(8,N,[.002*x,-.175,-.006],N,[0,-.42,-.002],.061,.045,14);ring(4,N,-.172,.058,.058,.010,14,.012);
       // the coat's skirt: its panels hang from the belt and ride on the thigh
-      for(let i=0;i<9;i++){const a=(.16+i/8*.84)*Math.PI,q=[Math.sin(a),Math.cos(a)],l=-.170-.050*(i/8); // from beside the front opening round to the back
-        add(6,R,[q[0]*.108*x*g,.030,q[1]*.084*g],H,[(q[0]*.166-.095)*x,l,q[1]*.140],.032,.022,34,null,2)}
+      for(let i=0;i<9;i++){const a=(.16+i/8*.84)*Math.PI,q=[Math.sin(a),Math.cos(a)],l=(look.robe?-.375:-.170)-.050*(i/8); // from beside the front opening round to the back
+        add(6,R,[q[0]*.108*x*g,.030,q[1]*.084*g],H,[(q[0]*(look.robe?.192:.166)-.095)*x,l,q[1]*(look.robe?.158:.140)],look.robe?.040:.032,look.robe?.026:.022,34,null,2)}
     }
     // the foot: heel, instep, ball, toe
     const f=war?1:8,y0=war?.0:.004;
@@ -136,6 +137,11 @@ function shapes(P,look,war){
     for(const y of [-.105,-.150,-.190])add(8,R,[.222,y,-.066],R,[.222,y,.066],.036,.036,18); // the bag
     add(2,R,[.238,-.088,-.066],R,[.238,-.088,.066],.032,.032,10);add(2,R,[.252,-.120,-.060],R,[.252,-.120,.060],.024,.024,10); // its flap
     add(4,R,[.272,-.150,0],R,[.270,-.166,0],.012,.010,4)}
+  if(look.robe&&b>0)add(top,C,[0,.075,.040],R,[0,.075,.030],.098,.096,34,[1.2*g,.80*g]); // the weight of the years, over the belt
+  if(look.shawl){ // a broad shawl from the left shoulder to the right hip, front and back, with an end thrown over the shoulder
+    const F=[[.150,.468,.000],[.125,.425,.070],[.062,.330,.116],[-.018,.220,.124],[-.085,.110,.112],[-.132,.015,.062]],B=[[.150,.468,.000],[.130,.420,-.066],[.066,.320,-.112],[-.014,.205,-.112],[-.084,.100,-.092],[-.132,.015,-.040]];
+    for(const w of [F,B])for(let j=-2;j<=2;j++){const o=v=>[(v[0]+.024*j)*g,v[1]+.019*j*(v[0]>.12?.35:1)+(v[0]>.12?.006:0),v[2]*(1-.05*Math.abs(j))*g*(j%2?.97:1.02)];for(let i=1;i<w.length;i++)add(2,C,o(w[i-1]),C,o(w[i]),.0175,.0175,7)}
+    for(let j=0;j<3;j++){const x=.128+.030*j;add(2,C,[x*g,.462-.006*j,.030],C,[(x+.006)*g,.300,(.104-.022*j)*g],.0185,.0175,7);add(2,C,[(x+.006)*g,.300,(.104-.022*j)*g],C,[(x+.004)*g,.085+.020*j,(.112-.020*j)*g],.0175,.0195,7)}}
   // the neck
   add(1,C,[0,.44,-.012],P.head,[0,.055,-.008],.050*g,.044*g,20);
   // the belt and its sash, knotted at the left hip with two tails
@@ -153,7 +159,7 @@ function shapes(P,look,war){
     add(6,C,[0,.475,-.050],C,[0,.40,-.050],.036,.050,28);
     add(1,C,[0,.47,.020],C,[0,.425,.066],.024,.012,10);
     for(const x of [1,-1]){ // shoulder guards: two plates that ride on the arm
-      const A=P['arm_'+(x>0?'l':'r')];if(x<0||her)continue;
+      const A=P['arm_'+(x>0?'l':'r')];if(x<0||her||look.robe)continue;
       add(4,A,[-.040*x,.012,0],A,[-.004*x,-.030,0],.066*h,.063*h,8);add(4,A,[-.012*x,-.045,0],A,[-.002*x,-.098,0],.062*h,.058*h,3);ring(2,A,-.100,.056*h,.056*h,.0075,14)}
   }
   return S;
@@ -188,6 +194,8 @@ const HAIR={
 HAIR.long=[...FRINGE,...both([.074,.19,.02],[.108,.13,.045],[.082,-.02,.040],.021),...both([.04,.238,0],[.07,.285,-.04],[.095,.22,-.12],.034),lock([0,.246,0],[0,.305,-.05],[0,.24,-.14],.036),
   ...both([.066,.18,-.05],[.118,.10,-.09],[.088,-.045,-.085],.032),...both([.03,.15,-.09],[.05,.05,-.15],[.04,-.05,-.12],.034),lock([0,.16,-.09],[0,.06,-.16],[0,-.05,-.13],.034)];
 HAIR.braid=HAIR.long;
+HAIR.turban=[...both([.076,.165,.012],[.088,.140,.026],[.079,.100,.034],.012),...both([.050,.120,-.076],[.060,.085,-.108],[.050,.045,-.098],.020)]; // what shows below the cloth
+const TAIL=[cap([.030,.200,-.110],[.056,.110,-.150],.020,.026),cap([.056,.110,-.150],[.064,.020,-.150],.026,.012)],LONG=[cap([0,.045,.052],[0,-.020,.066],.042,.036),cap([0,-.020,.066],[.004,-.088,.070],.036,.006)];
 const SKULL=[0,.162,-.014,.084,.099,.101],JAW=cap([0,.105,.006],[0,.036,.058],.064,.0185),JAWN=cap([0,.105,.006],[0,.030,.060],.060,.0155),CORNER=cap([.046,.078,.008],[.022,.040,.050],.022,.018);
 const CHEEK=cap([.040,.092,.046],[.016,.048,.064],.0225,.0175),NOSE=cap([0,.122,.084],[0,.0875,.1035],.0055,.0072),EAR=cap([.082,.128,-.012],[.080,.095,-.004],.014,.010);
 // Only the locks near a block of space matter to it: name the block, and the rest are skipped until the next.
@@ -212,10 +220,15 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
     for(const k of live||HAIR[look.hair]||HAIR.short){if(x<k.lo[0]-.02||x>k.hi[0]+.02||y<k.lo[1]-.02||y>k.hi[1]+.02||z<k.lo[2]-.02||z>k.hi[2]+.02)continue;let q=1e9;for(const c of k.o)q=Math.min(q,ball(x,y,z,c));h=smin(h,q,.007)}}
   const fh=look.facial_hair;
   if(fh==='full_beard'||fh==='short_beard'||fh==='goatee'){const g=fh==='full_beard'?.011:.005;let b=smin(ball(x,y,z,JAW),ball(ex,y,z,CORNER),.02)-g;
-    b=smax(b,y-.078-.9*Math.max(0,ex-.03),.01);b=smax(b,-z-.004,.012);b=smax(b,-ell(x,y-.058,z-.092,.021,.010,.03),.006);if(fh==='goatee')b=smax(b,ex-.024,.008);h=Math.min(h,b)}
+    b=smax(b,y-.078-.9*Math.max(0,ex-.03),.01);b=smax(b,-z-.004,.012);b=smax(b,-ell(x,y-.058,z-.092,.021,.010,.03),.006);if(fh==='goatee')b=smax(b,ex-.024,.008);if(look.long_beard){let c=1e9;for(const q of LONG)c=smin(c,ball(x*(1-.10*Math.cos(y*70)),y,z,q),.012);b=smin(b,c+.0016*Math.cos(x*420+y*60),.020);b=smax(b,-ell(x,y-.058,z-.100,.021,.010,.03),.006)}h=Math.min(h,b)}
   if(look.moustache&&look.moustache!=='none')h=Math.min(h,ball(ex,y,z,MO));
   let m=h<d?[h,5]:[d,1];
   if(look.hair==='topknot'){const t=Math.hypot(Math.hypot(x,z+.058)-.021,y-.276)-.008;if(t<m[0])m=[t,2]}
+  if(look.turban){ // wound cloth: folds that cross in a V over the brow, a loose end down the back, and a gold pin
+    const rise=(y-.150-.30*z)/1.044,f=(y-.13+.62*ex-.10*z)*132,fold=.0042*Math.abs(Math.sin(f));
+    let b=ell(x,y-.212-.10*z,z+.016,.113,.080,.124)-fold+.002;b=smax(b,-rise,.012);b=smin(b,ell(ex-.012,y-.262,z+.030,.074,.036,.080)-.6*fold,.014);
+    for(const c of TAIL)b=smin(b,ball(x,y,z,c)+.0016*Math.cos(x*260),.012);if(b<m[0])m=[b,2];
+    const p=ell(x,y-.216,z-.113,.0125,.0175,.009);if(p<m[0])m=[p,4]}
   if((look.jewellery||[]).includes('headband')){const b=Math.max(Math.abs(y-.185-.25*z)-.011,Math.abs(ell(x,0,z-SKULL[2],.0935,1,.1115))-.004);if(b<m[0])m=[b,2]}
   m[0]*=SIZE;return m}
 const MO=cap([.004,.070,.093],[.026,.060,.082],.006,.003);
@@ -264,7 +277,10 @@ function face(d){
     // the brow: thick by the nose, a point at the temple
     const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger,inner=-.0052*fierce*(1-grief)-.0078*anger+.0105*grief,bt=[],bb=[];
     for(let i=0;i<=8;i++){const v=i/8,x=s*(.0125-.0022*anger+(.0475+.0022*anger)*v),y=by+inner*(1-v)*(1-v)+(.0075+.0040*shock-.0030*anger-.0035*grief)*Math.sin(v*2.3)-(.0015+.0060*grief)*v,k=(.0040+.0012*fierce+.0010*anger)*(1-v*.92)*Math.min(1,.55+v*3);bt.push([x,y+k]);bb.push([x,y-k])}
-    strip(bt,bb,mix(d.hair,d.ink,.74),.0030);
+    strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0030);
+    if(d.look.old){ // the years: lines out from the eye, one under it, and a crease across the brow
+      for(const [a,b] of [[.0045,.0085],[.0005,.0015],[-.0035,-.0070]])line([[s*.0590,cy+a*.6],[s*.0665,cy+b]],1.0);
+      line([[s*.0215,cy-.0165],[s*.0340,cy-.0200],[s*.0470,cy-.0165]],1.0);line([[s*.0060,.1660],[s*.0240,.1690+.004*br],[s*.0420,.1650]],1.0);line([[s*.0205,.0850],[s*.0285,.0750],[s*.0310,.0660]],1.1)}
     if(anger>.45){line([[.0050*s,.1330],[.0068*s,.1395],[.0052*s,.1450]],1.0+.8*anger);line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
     if(grief>.4)line([[.0070*s,.1560],[.0150*s,.1590],[.0220*s,.1575]],1.0);
     if(sm>.45||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
