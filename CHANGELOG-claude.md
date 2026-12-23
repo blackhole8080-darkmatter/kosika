@@ -2,6 +2,22 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Hair and cloth that move in the film styles
+
+Changed: `KosikaFigure.sway` in `software/figure.js` hangs hair, sash and coat
+skirt on damped springs, worked out from the pose itself so any frame can be
+drawn alone. `sculpt.js` meshes the sash and skirt apart from the body, so they
+swing clear of it, and marks how freely each point swings. `styles.js` applies
+the swing on the GPU.
+
+Verified: software page tests 13, one of them new (lags, overshoots, settles,
+same frame twice). Comic, grey and chalkboard frames of "The clash" are
+pixel-identical to before. A 192-frame video in five styles, and "The standoff".
+
+Not verified: the full suites (left to CI), and playback on a real GPU. The
+springs cost 8 ms a frame here for the seventeen figures of "The standoff".
+Cloth does not collide with arms or swords.
+
 ## 2026-12-23 · Better bodies and faces in the film styles
 
 Changed: new `software/figure.js` (body, clothes, head, hair and drawn face for
