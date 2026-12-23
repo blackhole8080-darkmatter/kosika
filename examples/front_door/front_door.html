@@ -436,7 +436,7 @@ function show(d){
   speakLine(line);
   type(m, line, () => {
     const s = document.createElement('small');
-    s.textContent = d.error ? '' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.')));
+    s.textContent = d.error ? '' : (d.design ? 'Drawn by Kosika (front_designs.kos), no model.' : (d.code && d.code.told ? d.code.told : d.code ? 'Written by Kosika (front_code.kos), template patterns, not a model. The program compiles and passes its own test.' : (d.research && !d.research.error ? 'Researched by Kosika (research_mode), web sources labelled per claim, no model. Mode: ' + d.research.mode + '.' : 'Research had nothing for that.')));
     out.appendChild(s);
     if (d.research && !d.research.error){
       const rt = document.createElement('div');
