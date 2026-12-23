@@ -130,6 +130,7 @@ from typing import Any, Callable, Iterator, Sequence
 from .ast import PLAN_FILE_FIELDS, Program, ToolDecl
 from .embeddings import EmbeddingError, Meaning
 from .notify import NotifyError, bind_notify_tool
+from .replace_file import replace_file
 from .sessions import Session, SessionError
 from .web import WebError, bind_web_tool
 
@@ -717,11 +718,7 @@ def bind_services_tool(path: str | Path) -> Callable[[ToolDecl, dict[str, Any]],
             kept.add(name)
         else:
             kept.discard(name)
-        spare = paused_list.with_name(paused_list.name + ".tmp")
-        spare.write_text(
-            "".join(f"{each}\n" for each in sorted(kept)), encoding="utf-8"
-        )
-        spare.replace(paused_list)
+        replace_file(paused_list, "".join(f"{each}\n" for each in sorted(kept)))
         return {"name": name, "paused": tool.operation == "pause"}
 
     return call

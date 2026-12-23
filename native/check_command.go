@@ -37,7 +37,7 @@ func checkOnly(path string) string {
 	}
 	// `use_model ... with evidence` is lowered, so the checker sees the same
 	// program the run would.
-	program = FillDefaults(LowerValues(evidenced))
+	program = AddMainWorkflow(FillDefaults(LowerValues(evidenced)))
 	if err := Check(program); err != nil {
 		return err.Error()
 	}

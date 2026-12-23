@@ -74,7 +74,7 @@ func loadTo(path string, refusals *os.File) *Program {
 		fmt.Fprintf(refusals, "Check failed: %s\n", refused)
 		os.Exit(2)
 	}
-	program = FillDefaults(LowerValues(evidenced))
+	program = AddMainWorkflow(FillDefaults(LowerValues(evidenced)))
 	// A program the checker refuses is not run, and says why, with exit
 	// code 2.
 	if refused := Check(program); refused != nil {

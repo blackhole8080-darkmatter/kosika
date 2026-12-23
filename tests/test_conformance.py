@@ -257,6 +257,86 @@ class NativeTests(unittest.TestCase):
                     reference.stderr.strip().splitlines()[-1],
                 )
 
+    def test_a_program_with_only_fn_main_runs_as_in_the_reference(self) -> None:
+        records = "record In { name: Text }\nrecord Out { hi: Text }\n"
+        programs = {
+            "greets": records
+            + 'fn main(input: In) -> Out {\n  return {hi: "hi " + input.name}\n}\n',
+            "asks_nothing": 'record Out { hi: Text }\nfn main() -> Out { return {hi: "x"} }\n',
+            "not_records": 'fn main(name: Text) -> Text { return "hi " + name }\n',
+            "not_main": records
+            + "fn other(input: In) -> Out { return {hi: input.name} }\n",
+        }
+        inputs = {"greets": {"input": {"name": "Ada"}}}
+        ignored = {"timestamp", "elapsed_seconds", "execution"}
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            for name, source in programs.items():
+                with self.subTest(name):
+                    program = folder / f"{name}.kos"
+                    program.write_text(source, encoding="utf-8")
+                    given = folder / f"{name}.json"
+                    given.write_text(json.dumps(inputs.get(name, {})), encoding="utf-8")
+                    said, traces = [], []
+                    for engine in (
+                        [sys.executable, "-m", "kosika.cli"],
+                        [str(self.engine)],
+                    ):
+                        trace = folder / f"{name}.{len(said)}.jsonl"
+                        ran = subprocess.run(
+                            [*engine, "run", str(program), "--input", str(given)]
+                            + ["--trace", str(trace)],
+                            cwd=ROOT,
+                            capture_output=True,
+                            text=True,
+                            encoding="utf-8",
+                        )
+                        said.append(
+                            (
+                                ran.returncode,
+                                ran.stdout.splitlines()[:1],
+                                ran.stderr.strip(),
+                            )
+                        )
+                        if trace.exists():
+                            traces.append(
+                                [
+                                    {k: v for k, v in event.items() if k not in ignored}
+                                    for event in map(
+                                        json.loads,
+                                        trace.read_text("utf-8").splitlines(),
+                                    )
+                                ]
+                            )
+                    self.assertEqual(said[0], said[1])
+                    self.assertEqual(said[0][0], 2 if name.startswith("not_") else 0)
+                    if said[0][0] == 0:
+                        self.assertEqual(traces[0], traces[1])
+
+    def test_many_runs_at_once_in_one_folder_all_finish(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            program = Path(scratch) / "one.kos"
+            program.write_text(
+                "record Out { n: Number }\nfn main() -> Out { return {n: 1} }\n",
+                encoding="utf-8",
+            )
+            runs = [
+                subprocess.Popen(
+                    [str(self.engine), "run", str(program)],
+                    cwd=scratch,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                )
+                for _ in range(40)
+            ]
+            problems = [run.communicate()[1].decode("utf-8") for run in runs]
+            self.assertEqual([p for p in problems if p], [])
+            self.assertEqual({run.returncode for run in runs}, {0})
+            self.assertEqual(
+                sorted(item.name for item in Path(scratch).iterdir()),
+                ["one.kos", "run_trace.jsonl"],
+            )
+
     def test_a_tree_traces_replays_and_refuses_as_the_reference(self) -> None:
         # A record or choice that holds itself is checked at every level of
         # the tree, in both engines, with the same `$ref` schema in the trace;

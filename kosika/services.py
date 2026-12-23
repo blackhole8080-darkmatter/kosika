@@ -82,6 +82,7 @@ from typing import Any, Callable
 
 from .environment import _Reader
 from .lexer import lex
+from .replace_file import replace_file
 
 KOSIKA_ROOT = Path(__file__).resolve().parent.parent
 #: The longest one run of a service may take.
@@ -512,19 +513,13 @@ def read_paused(path: Path) -> list[str]:
 
 def write_state(path: Path, state: dict[str, Any]) -> None:
     kept = {key: value for key, value in state.items() if key != "paused"}
-    _write(state_path(path), json.dumps(kept, indent=2, ensure_ascii=False))
+    replace_file(state_path(path), json.dumps(kept, indent=2, ensure_ascii=False))
     try:
-        _write(
+        replace_file(
             path.with_name(path.name + ".status.txt"), status_text(path, kept) + "\n"
         )
     except ServicesError:
         pass
-
-
-def _write(target: Path, text: str) -> None:
-    temporary = target.with_suffix(target.suffix + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.replace(target)
 
 
 def due(service: Service, state: dict[str, Any], now: datetime) -> bool:
@@ -623,7 +618,7 @@ def set_paused(path: Path, name: str, paused: bool) -> None:
         raise ServicesError(f"There is no service {name!r} in {path}")
     names = set(read_paused(path))
     names.add(name) if paused else names.discard(name)
-    _write(paused_path(path), "".join(f"{each}\n" for each in sorted(names)))
+    replace_file(paused_path(path), "".join(f"{each}\n" for each in sorted(names)))
     write_state(path, read_state(path))
 
 

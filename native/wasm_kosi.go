@@ -61,7 +61,7 @@ func enterKosiBrowser() {
 		kosiProblem = refused
 	} else if evidenced, refused := LowerModelEvidence(lowered); refused != "" {
 		kosiProblem = refused
-	} else if checked := FillDefaults(LowerValues(evidenced)); true {
+	} else if checked := AddMainWorkflow(FillDefaults(LowerValues(evidenced))); true {
 		if err := Check(checked); err != nil {
 			kosiProblem = err.Error()
 		} else {

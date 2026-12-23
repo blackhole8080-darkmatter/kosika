@@ -38,11 +38,7 @@ func writeAtomically(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	partial := path + ".partial"
-	if err := os.WriteFile(partial, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(partial, path)
+	return replaceFileWith(path, data, 0o600)
 }
 
 func readAnswer(path string) (bool, string) {
