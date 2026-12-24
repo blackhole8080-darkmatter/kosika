@@ -2,6 +2,26 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Film figures with real anatomy, and faces with a profile
+
+Changed: `software/figure.js` builds the trunk, arms, legs and face from measured
+sections (width, depth in front, depth behind, up the part's own axis) instead of
+round tubes, and `software/sculpt.js` can mesh such a form. The figure stands
+seven and a half heads high with shoulders about twice the waist, ribs, a small of
+the back, a seat, calves and longer feet. Women have their own build. A bare
+warrior shows chest, belly, back and arm muscles. The face has a brow, cheekbones,
+a nose bridge, two lips and a chin in profile, and a beard follows the jaw. The
+kit's words for jaw, cheekbones, nose and brow now change the film face, which
+they did not before. Straps, lapels and shawls are laid on the body's surface.
+
+Verified: a new test holds four builds to the proportions (the shoulder rule is
+the one `std/puppet2d.kos` uses). Three characters drawn from eight sides before
+and after in Sandhya and Nagari, and the fight and the letter scene in four
+styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
+
+Untested: playback on a laptop with a graphics card. Knees and elbows still
+pinch when bent hard, and cloth can cut into itself.
+
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
 Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
