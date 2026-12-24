@@ -13,6 +13,9 @@
   function open(plan, W, H) {
     const u = H / 1080, look = plan.film.look, shots = plan.film.shots, solid = plan.film.quads, desks = plan.set.quads;
     const who = {}, rear = {}; for (const k in plan.people) who[k] = KosikaCel.person(plan.people[k]); for (const k in plan.behind) rear[k] = KosikaCel.person(plan.behind[k]);
+    const turned = {}; for (const k in plan.turned) { turned[k] = {}; for (const a in plan.turned[k]) turned[k][a] = KosikaCel.person(plan.turned[k][a]); }
+    // the head at this moment: a turn shows one drawing for two frames, and holds its first before and its last after
+    const facing = (i, name, t) => { const m = (plan.film.moves || []).find(m => m.shot === i && m.who === name); return m ? turned[name][m.angles[Math.max(0, Math.min(m.angles.length - 1, Math.floor((t - m.at) * 12 + 1e-6)))]] : who[name]; };
     const sheet = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
     const wipe = c => { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, c.width, c.height); return x; };
     const back = sheet(), cel = sheet(), edge = sheet(), PAD = 14, small = sheet(Math.round(W / 4) + PAD * 2, Math.round(H / 4) + PAD * 2), wide = sheet(small.width, small.height), soft = sheet(Math.round(W / 4), Math.round(H / 4)), sky = outside(), grain = speckle();
@@ -108,7 +111,7 @@
       const drawn = shot.cast.filter(c => !c.sit.length);
       drawn.forEach((c, n) => {
         const y = wipe(cel), px = c.x * W + (k - 0.5) * c.drift[0] * u, py = c.y * H + (k - 0.5) * c.drift[1] * u + Math.sin(blow * 1.5 + n) * 0.8 * u * c.scale, scale = c.scale * u;
-        KosikaCel.draw(y, who[c.who], { x: px, y: py, scale, wind: shot.wind, t: blow, eyes: drawing(shot, c.who, 'eyes', t, 'open'), mouth: drawing(shot, c.who, 'mouth', t, 'still') });
+        KosikaCel.draw(y, facing(i, c.who, t), { x: px, y: py, scale, wind: shot.wind, t: blow, eyes: drawing(shot, c.who, 'eyes', t, 'open'), mouth: drawing(shot, c.who, 'mouth', t, 'still') });
         lit(y, [px, py, 190 * scale]); const f = shot.figures[shot.cast.indexOf(c)], r = Math.max(0, Math.min(1, (k - 0.34) / 0.22)); blurred(x, cel, mix(f[0], f[1], ease(r)));
       });
       // shafts of light from the windows, and dust hanging in them

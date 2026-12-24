@@ -14,7 +14,7 @@
 // x grows to the picture's right and y down. software/cel.js paints the sheets.
 // Every name starts with cel_ or Cel.
 import "designs_oklab.kos"
-export [CelInk, CelPage, CelPerson, CelShape, CelSheet, cel_person, cel_draw, cel_from_behind, cel_problems, cel_eye, cel_fill, cel_ink]
+export [CelAsk, CelInk, CelLock, CelPage, CelPerson, CelShape, CelSheet, cel_person, cel_draw, cel_from_behind, cel_problems, cel_eye, cel_fill, cel_ink, cel_edge, cel_fading, cel_thin, cel_all, cel_oval, cel_lock_path, cel_paint_lock, cel_uniform]
 
 // a colour in light, the same in shadow, and the line drawn round it
 record CelInk { lit: Text dark: Text line: Text }

@@ -2,6 +2,7 @@
 //
 //   node software/cel.mjs OUT.mp4 [--size 1920x1080] [--boy "words"] [--girl "words"]
 //   node software/cel.mjs OUTDIR --at 1.2,5.5,9        only these moments, as pictures
+//   node software/cel.mjs OUT.mp4 --scene turn          the second scene, where the two turn to each other
 //   node software/cel.mjs --check                      plan and check it, paint nothing
 //
 // Kosika draws the students (std/anime_cel.kos) and decides the room, the shots, the looks between
@@ -27,11 +28,16 @@ function run(mod, workflow, ask) {
   const f = join(work, 'ask.json'); writeFileSync(f, JSON.stringify({ ask }));
   return JSON.parse(execFileSync(kos, ['run', join(root, 'kosika/std', mod), '--workflow', workflow, '--input', f, '--json'], { cwd: work, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] }));
 }
-const film = run('anime_school.kos', 'sch_film', { boy, girl });
+const scenes = { seat: ['anime_school.kos', 'sch_film'], turn: ['anime_school_turn.kos', 'sct_film'] }, scene = scenes[opt('--scene', 'seat')];
+if (!scene) { console.error('--scene is one of: ' + Object.keys(scenes).join(', ')); process.exit(2); }
+const film = run(...scene, { boy, girl });
 if (film.problems.length) { console.error('Kosika found problems:\n  ' + film.problems.join('\n  ')); rmSync(work, { recursive: true, force: true }); process.exit(1); }
 const plan = { film, set: run('anime_school.kos', 'sch_set', { boy, girl }), people: {}, behind: { [boy]: run('anime_cel.kos', 'cel_student_behind', { words: boy }) } };
 for (const w of [boy, girl]) plan.people[w] = run('anime_cel.kos', 'cel_student', { words: w });
-const wrong = Object.values(plan.people).flatMap(p => p.problems.map(q => `${p.person.name}: ${q}`));
+// a drawing of the head for every angle a turn goes through
+plan.turned = {};
+for (const m of film.moves || []) for (const a of m.angles) (plan.turned[m.who] ||= {})[a] ||= run('anime_cel_turn.kos', 'ctn_student', { words: m.who, angle: a });
+const wrong = [...Object.values(plan.people), ...Object.values(plan.turned).flatMap(Object.values)].flatMap(p => p.problems.map(q => `${p.person.name}: ${q}`));
 if (wrong.length) { console.error('Kosika found problems:\n  ' + wrong.join('\n  ')); rmSync(work, { recursive: true, force: true }); process.exit(1); }
 const seconds = film.shots.reduce((a, s) => a + s.seconds, 0);
 if (check) { console.log(`cel ok: ${film.shots.length} shots, ${seconds.toFixed(1)} s, ${plan.set.quads.length + film.quads.length} pieces of room, no problems found`); rmSync(work, { recursive: true, force: true }); process.exit(0); }

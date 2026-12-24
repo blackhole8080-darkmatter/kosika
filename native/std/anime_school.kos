@@ -15,7 +15,7 @@
 // x runs from the window wall (0) to the corridor wall (8), y up, z from the back (0) to the board (9).
 // Every name starts with sch_ or Sch.
 import "std/anime_cel.kos"
-export [SchQuad, SchCam, SchCast, SchBeat, SchShot, SchLook, SchFilm, sch_room, sch_shots, sch_problems, sch_look]
+export [SchAsk, SchQuad, SchCam, SchCast, SchBeat, SchShot, SchLook, SchFilm, sch_room, sch_shots, sch_problems, sch_look]
 
 // kind: "face" a flat piece, "sky" the world outside, "glow" light added on top,
 // "cloth" a curtain (it hangs in folds and the wind moves it)

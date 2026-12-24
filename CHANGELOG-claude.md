@@ -2,6 +2,20 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Heads that turn, in the school style
+
+Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The
+face is worked out between three known angles, the locks of hair hang round a solid head, and the
+light stays on the window's side. It also times a turn, drawing by drawing, and refuses one that
+jumps. `std/anime_school_turn.kos` is a second scene of three shots with three turns:
+`node software/cel.mjs OUT.mp4 --scene turn`.
+
+Tests run: anime_cel_turn.kos 2 and anime_school_turn.kos 2 on both engines, `tests/test_cel.py` 3.
+Looked at by eye: both students at thirteen angles, and every drawing of the turns in the film.
+
+Untested: only these two hair cuts. The shoulders do not turn with the head, the back of the head
+is still its own drawing, and nobody looks up or down yet.
+
 ## 2026-12-24 · A quiet school scene, drawn flat
 
 Changed: a new look for school dramas. `std/anime_cel.kos` draws a student as flat television-anime
