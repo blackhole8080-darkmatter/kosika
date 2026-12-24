@@ -1,0 +1,75 @@
+// Kosika Software: poses with one strong line through them.
+//
+// The fight poses in std/software_fight.kos put the parts in the right places. These push them, as an
+// animator does: a wide low stance, one curve from the back heel to the blade, the free arm opposing
+// the sword arm, and the cut landing at the end of a long step rather than on the spot.
+//
+//   sw_heroic_guard     low, blade back over the shoulder, the open hand out towards the other
+//   sw_heroic_windup    the body bent back like a bow, the blade behind the head
+//   sw_heroic_cut       a long lunge, arm and blade in one line ahead
+//   sw_heroic_finish    the blade carried past, low in front, the free arm thrown back
+//   sw_heroic_stand     upright after it, weight on both feet, chin down
+//   sw_on_ground        any pose set on the floor, with one ankle over a spot: so a back foot stays
+//                       where it is while the front one steps
+//
+// The figure faces +z, sword in the right hand.
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_ik.kos"
+
+export [sw_heroic_guard, sw_heroic_windup, sw_heroic_cut, sw_heroic_finish, sw_heroic_stand, sw_on_ground]
+
+fn sw_heroic_guard() -> SwJoint[] {
+  return [sw_j("root", "x", 0), sw_j("root", "y", -8), sw_j("chest", "x", 12), sw_j("chest", "y", -22), sw_j("chest", "z", 0), sw_j("head", "x", -6), sw_j("head", "y", 26),
+    sw_j("arm_r", "x", -48), sw_j("arm_r", "z", -34), sw_j("fore_r", "x", -98), sw_j("fore_r", "wrist", 18), sw_j("arm_l", "x", -74), sw_j("arm_l", "z", 12), sw_j("fore_l", "x", -14),
+    sw_j("thigh_l", "x", -56), sw_j("shin_l", "x", 60), sw_j("foot_l", "x", -4), sw_j("thigh_r", "x", 30), sw_j("shin_r", "x", 26), sw_j("foot_r", "x", -56)]
+}
+fn sw_heroic_windup() -> SwJoint[] {
+  return [sw_j("root", "x", -6), sw_j("root", "y", -14), sw_j("chest", "x", -14), sw_j("chest", "y", -34), sw_j("chest", "z", 0), sw_j("head", "x", 8), sw_j("head", "y", 40),
+    sw_j("arm_r", "x", -168), sw_j("arm_r", "z", -24), sw_j("fore_r", "x", -58), sw_j("fore_r", "wrist", 10), sw_j("arm_l", "x", -98), sw_j("arm_l", "z", 14), sw_j("fore_l", "x", -10),
+    sw_j("thigh_l", "x", -48), sw_j("shin_l", "x", 40), sw_j("foot_l", "x", 14), sw_j("thigh_r", "x", 20), sw_j("shin_r", "x", 44), sw_j("foot_r", "x", -58)]
+}
+fn sw_heroic_cut() -> SwJoint[] {
+  return [sw_j("root", "x", 6), sw_j("root", "y", 14), sw_j("chest", "x", 26), sw_j("chest", "y", 30), sw_j("chest", "z", 0), sw_j("head", "x", -26), sw_j("head", "y", -34),
+    sw_j("arm_r", "x", -112), sw_j("arm_r", "z", 4), sw_j("fore_r", "x", -6), sw_j("fore_r", "wrist", 62), sw_j("arm_l", "x", 52), sw_j("arm_l", "z", 34), sw_j("fore_l", "x", -22),
+    sw_j("thigh_l", "x", -82), sw_j("shin_l", "x", 74), sw_j("foot_l", "x", 2), sw_j("thigh_r", "x", 46), sw_j("shin_r", "x", 8), sw_j("foot_r", "x", -60)]
+}
+fn sw_heroic_finish() -> SwJoint[] {
+  return [sw_j("root", "x", 8), sw_j("root", "y", 18), sw_j("chest", "x", 32), sw_j("chest", "y", 38), sw_j("chest", "z", 0), sw_j("head", "x", -32), sw_j("head", "y", -40),
+    sw_j("arm_r", "x", -66), sw_j("arm_r", "z", 10), sw_j("fore_r", "x", -8), sw_j("fore_r", "wrist", 52), sw_j("arm_l", "x", 74), sw_j("arm_l", "z", 38), sw_j("fore_l", "x", -16),
+    sw_j("thigh_l", "x", -88), sw_j("shin_l", "x", 82), sw_j("foot_l", "x", -2), sw_j("thigh_r", "x", 48), sw_j("shin_r", "x", 8), sw_j("foot_r", "x", -64)]
+}
+fn sw_heroic_stand() -> SwJoint[] {
+  return [sw_j("root", "x", 0), sw_j("root", "y", 0), sw_j("chest", "x", 2), sw_j("chest", "y", -10), sw_j("chest", "z", 0), sw_j("head", "x", 5), sw_j("head", "y", 6),
+    sw_j("arm_r", "x", -14), sw_j("arm_r", "z", -13), sw_j("fore_r", "x", -22), sw_j("fore_r", "wrist", 40), sw_j("arm_l", "x", 6), sw_j("arm_l", "z", 14), sw_j("fore_l", "x", -16),
+    sw_j("thigh_l", "x", -16), sw_j("shin_l", "x", 12), sw_j("foot_l", "x", 4), sw_j("thigh_r", "x", 10), sw_j("shin_r", "x", 8), sw_j("foot_r", "x", -18)]
+}
+
+fn sw_heroic_still(pose: SwJoint[]) -> SwScene {
+  return sw_scene("pose", 1, sw_figure(), sw_pose(0, 1, pose.append(sw_j("root", "py", 1))), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+}
+
+fn sw_on_ground(pose: SwJoint[], side: Text, z: Number) -> SwJoint[] {
+  let s = sw_heroic_still(pose)
+  let ankle = sw_ankle_of(s, "", side, 0.5)
+  return pose.append(sw_j("root", "py", 1 - sw_foot_lowest(s, 4))).append(sw_j("root", "pz", z - ankle[2]))
+}
+
+// how far a pose, put on the ground with its back foot at -0.4, is from being so
+fn sw_heroic_off(pose: SwJoint[]) -> Number {
+  let s = sw_heroic_still(pose)
+  let set = {..s, tracks: sw_pose(0, 1, sw_on_ground(pose, "r", 0 - 0.4))}
+  let back = sw_ankle_of(set, "", "r", 0.5)
+  return sw_foot_lowest(set, 4).abs().max((back[2] + 0.4).abs())
+}
+
+test "every heroic pose stands on the floor with its back foot where it was put" {
+  off = for p in [sw_heroic_guard(), sw_heroic_windup(), sw_heroic_cut(), sw_heroic_finish(), sw_heroic_stand()] where sw_heroic_off(p) > 0.01 { p }
+  expect off.is_empty()
+}
+
+test "the cut steps well past the guard" {
+  a = sw_ankle_of(sw_heroic_still(sw_on_ground(sw_heroic_guard(), "r", 0)), "", "l", 0.5)
+  b = sw_ankle_of(sw_heroic_still(sw_on_ground(sw_heroic_cut(), "r", 0)), "", "l", 0.5)
+  expect b[2] > a[2] + 0.15
+}

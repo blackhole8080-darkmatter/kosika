@@ -24,7 +24,7 @@ const man = run('main'), plan = run('plans'), problems = [...man.problems, ...pl
 if (problems.length) { console.error('Kosika found problems:\n  ' + problems.join('\n  ')); process.exit(1); }
 
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c'), read = (f) => readFileSync(join(here, f), 'utf8');
-for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'city.js', 'styles.js', 'world.js', 'stage.js', 'planes.js']) writeFileSync(join(work, f), read(f));
+for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'cloth.js', 'city.js', 'styles.js', 'world.js', 'stage.js', 'planes.js']) writeFileSync(join(work, f), read(f));
 writeFileSync(join(work, 'styles_data.js'), read('styles_data.js') + `\n;window.KosikaStyleData.push(${json(man.style)});window.__still=true;window.KS_SS=1.5;`);
 writeFileSync(join(work, 'player.html'), read('player.html')
   .replace('<script id="scene" type="application/json"></script>', () => `<script id="scene" type="application/json">${json({ scene: man.scene, problems: [] })}</script>`)

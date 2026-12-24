@@ -190,11 +190,11 @@ function shapes(P,look,war){
   // the neck, and the two cords that run from behind the ear to the pit of the throat
   const nk=her?.80:1+.10*b;add(1,C,[0,.440,-.022],P.head,[0,.055,-.012],.052*nk,.0445*nk,18);
   for(const x of [1,-1]){add(1,C,[.012*x,.462,.030],P.head,[(her?.033:.044)*x,.052,-.018],.0085,.0125*nk,14)}
-  // the belt and its sash, knotted at the left hip with two tails
+  // the belt and its sash, knotted at the left hip with two tails, unless it has long ones (software/cloth.js)
   for(const [y,r,o] of [[.078,.019,.004],[.050,.018,.007]]){const q=section(B.hips,y);ring(2,R,y,q[2]+o-.006,(q[3]+q[4])/2+o-.006+belly*.6,r,22,0,4,q[1]+(q[3]-q[4])/2+belly*.6)}
   add(2,R,[.092,.066,.092],R,[.112,.054,.086],.026,.022,6);
-  add(2,R,[.098,.05,.102],R,[.118,-.09,.162],.016,.020,6,null,1);add(2,R,[.118,-.09,.162],R,[.110,-.23,.180],.020,.010,6,null,1);
-  add(2,R,[.104,.05,.098],R,[.146,-.07,.146],.014,.017,6,null,1);add(2,R,[.146,-.07,.146],R,[.158,-.17,.160],.017,.008,6,null,1);
+  if(!look.long_sash){add(2,R,[.098,.05,.102],R,[.118,-.09,.162],.016,.020,6,null,1);add(2,R,[.118,-.09,.162],R,[.110,-.23,.180],.020,.010,6,null,1);
+  add(2,R,[.104,.05,.098],R,[.146,-.07,.146],.014,.017,6,null,1);add(2,R,[.146,-.07,.146],R,[.158,-.17,.160],.017,.008,6,null,1)}
   if(war){ // a shoulder belt over bare skin, front and back
     band(2,[[.128,.440],[.104,.392],[.070,.335],[.010,.250],[-.060,.150],[-.112,.05]],1,.010,.0165);band(2,[[.128,.440],[.100,.385],[.060,.310],[.000,.215],[-.066,.120],[-.112,.05]],-1,.010,.0165);
     add(2,C,[.128,.440,front(.128,.440)+.010],C,[.127,.458,-.014],.0165,.0165,4);add(2,C,[.127,.458,-.014],C,[.128,.440,back(.128,.440)-.010],.0165,.0165,4)}
@@ -337,11 +337,11 @@ function face(d){
     // the brow: thick by the nose, a point at the temple
     const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger,inner=(-.0052*fierce+.0016*soft)*(1-grief)-.0078*anger+.0105*grief,bt=[],bb=[];
     for(let i=0;i<=8;i++){const v=i/8,x=s*(.0125-.0022*anger+(.0475+.0022*anger)*v),y=by+inner*(1-v)*(1-v)+(.0075+.0040*shock-.0030*anger-.0035*grief)*Math.sin(v*2.3)-(.0015+.0060*grief)*v,k=(.0040+.0012*fierce+.0010*anger-.0013*soft+.0008*(small<1?1:0))*(1-v*.92)*Math.min(1,.55+v*3);bt.push([x,y+k]);bb.push([x,y-k])}
-    strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0030);
+    strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0068);
     if(d.look.old){ // the years: lines out from the eye, one under it, and a crease across the brow
       for(const [a,b] of [[.0045,.0085],[.0005,.0015],[-.0035,-.0070]])line([[s*.0590,cy+a*.6],[s*.0665,cy+b]],1.0);
       line([[s*.0215,cy-.0165],[s*.0340,cy-.0200],[s*.0470,cy-.0165]],1.0);line([[s*.0060,.1660],[s*.0240,.1690+.004*br],[s*.0420,.1650]],1.0);line([[s*.0205,.0850],[s*.0285,.0750],[s*.0310,.0660]],1.1)}
-    if(anger>.45){line([[.0050*s,.1330],[.0068*s,.1395],[.0052*s,.1450]],1.0+.8*anger);line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
+    if(anger>.45){line([[.0056*s,.1340],[.0066*s,.1385],[.0060*s,.1420]],.7+.5*anger);if(op>.05)line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
     if(grief>.4)line([[.0070*s,.1560],[.0150*s,.1590],[.0220*s,.1575]],1.0);
     if(sm>.45||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
   }
