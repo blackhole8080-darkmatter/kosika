@@ -1,0 +1,749 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-042522-1c81aa",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "passed",
+  "asked": {
+    "text": "Hey, can you make a small offline study website for astronomy notes? It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone. I’d like it to look like a notebook with bold headings and spaced-out sections so I can see the facts clearly. Here are my notes:  \n- Earth orbits the Sun in about 365.25 days.  \n- The Moon takes 27.3 days to orbit Earth.  \n- Mercury has no atmosphere, so it’s extremely hot and cold.  \n- Jupiter is the largest planet, with 95 confirmed moons.  \n- Venus rotates backwards, so it spins clockwise.  \n- Mars has the largest volcano in the solar system—Olympus Mons.  \n- The asteroid belt lies between Mars and Jupiter.  \n- Neptune is the farthest planet from the Sun and takes 165 Earth years to orbit.  \n- Uranus is tilted on its side, almost lying on the plane of orbit.  \n- The Sun is a G-type main-sequence star, about 4.6 billion years old.  \n- The Milky Way galaxy has about 100–400 billion stars.  \n- Light takes about 8 minutes to travel from the Sun to Earth.\n",
+    "sha256": "6bc15f528d9e46d90cd70404780b1b7bbd3519c282f1a6b37dbafdb4bdf33101"
+  },
+  "made_with": {
+    "builder": "e4f038d8ebd3b80dbb42053992ef832f57f7e8a64926ee6983dcd52d6bd55fc3",
+    "checker": "5e3757ce3173452900cbec87fcd413bc37c8e87a746c2c9d2f9901c21e04cd19",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Astronomy. From your notes (12 facts, 1 topics, starting at “Earth orbits the Sun in about…”) I would build: works with no internet; a page to write notes of your own, kept on this device; flashcards you can turn over; a quiz of 10 questions made from your notes; fits a phone screen.\n\nWhat you asked, part by part:\n- Yes: “can you make a small offline study website for astronomy notes”: works with no internet.\n- Yes: “It should let me paste my own notes”: a page to write notes of your own, kept on this device.\n- Partly: “have flashcards for self-testing”: flashcards you can turn over; I made nothing of: self testing.\n- Partly: “let me add questions”: a quiz of 10 questions made from your notes; no add questions: I make the questions from your notes.\n- No: “answers”: I did not understand this, so nothing is built for it.\n- No: “show a simple timeline of key events in solar system history”: not a timeline in date order: I found no dates in your notes; for you to judge: simple; I made nothing of: events solar history.\n- Yes: “include a section for quick quizzes”: a quiz of 10 questions made from your notes; for you to judge: quick.\n- Your call: “and have a clean”: for you to judge: clean.\n- Yes: “minimal design so it’s easy to read on my phone”: fits a phone screen; for you to judge: easy to read, minimal.\n- Your call: “I’d like it to look like a notebook”: for you to judge: notebook.\n- Your call: “bold headings”: for you to judge: headings, bold.\n- No: “spaced-out sections so I can see the facts clearly”: not a page for each topic, with a menu: your notes have no headings; put one above each group and I will; for you to judge: clearly, spaced.\nI heard no request in: “Hey” “Here are my notes”.",
+    "steps": [
+      "Read 12 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; a page to write notes of your own, kept on this device; flashcards you can turn over; a quiz of 10 questions made from your notes; fits a phone screen",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "account": [
+      {
+        "words": "Hey",
+        "state": "said",
+        "says": "nothing to build in this",
+        "kinds": []
+      },
+      {
+        "words": "can you make a small offline study website for astronomy notes?",
+        "state": "built",
+        "says": "works with no internet",
+        "kinds": [
+          "offline"
+        ]
+      },
+      {
+        "words": "It should let me paste my own notes",
+        "state": "built",
+        "says": "a page to write notes of your own, kept on this device",
+        "kinds": [
+          "notebox"
+        ]
+      },
+      {
+        "words": "have flashcards for self-testing",
+        "state": "part",
+        "says": "flashcards you can turn over; I made nothing of: self testing",
+        "kinds": [
+          "flashcards"
+        ]
+      },
+      {
+        "words": "let me add questions",
+        "state": "part",
+        "says": "a quiz of 10 questions made from your notes; no add questions: I make the questions from your notes",
+        "kinds": [
+          "quiz"
+        ]
+      },
+      {
+        "words": "answers",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "show a simple timeline of key events in solar system history",
+        "state": "cannot",
+        "says": "not a timeline in date order: I found no dates in your notes; for you to judge: simple; I made nothing of: events solar history",
+        "kinds": [
+          "timeline"
+        ]
+      },
+      {
+        "words": "include a section for quick quizzes",
+        "state": "built",
+        "says": "a quiz of 10 questions made from your notes; for you to judge: quick",
+        "kinds": [
+          "quiz"
+        ]
+      },
+      {
+        "words": "and have a clean",
+        "state": "yours",
+        "says": "for you to judge: clean",
+        "kinds": []
+      },
+      {
+        "words": "minimal design so it’s easy to read on my phone",
+        "state": "built",
+        "says": "fits a phone screen; for you to judge: easy to read, minimal",
+        "kinds": [
+          "phone"
+        ]
+      },
+      {
+        "words": "I’d like it to look like a notebook",
+        "state": "yours",
+        "says": "for you to judge: notebook",
+        "kinds": []
+      },
+      {
+        "words": "bold headings",
+        "state": "yours",
+        "says": "for you to judge: headings, bold",
+        "kinds": []
+      },
+      {
+        "words": "spaced-out sections so I can see the facts clearly.",
+        "state": "cannot",
+        "says": "not a page for each topic, with a menu: your notes have no headings; put one above each group and I will; for you to judge: clearly, spaced",
+        "kinds": [
+          "topics"
+        ]
+      },
+      {
+        "words": "Here are my notes:",
+        "state": "said",
+        "says": "nothing to build in this",
+        "kinds": []
+      }
+    ],
+    "read": {
+      "title": "Astronomy",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hey, can you make a small offline study website for astronomy notes?",
+          "on": true
+        },
+        {
+          "kind": "notebox",
+          "count": 0,
+          "words": "It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone",
+          "on": true
+        },
+        {
+          "kind": "phone",
+          "count": 0,
+          "words": "It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone",
+          "on": true
+        }
+      ],
+      "cannot": [
+        {
+          "what": "add questions",
+          "why": "I make the questions from your notes"
+        },
+        {
+          "what": "a timeline in date order",
+          "why": "I found no dates in your notes"
+        },
+        {
+          "what": "a page for each topic, with a menu",
+          "why": "your notes have no headings; put one above each group and I will"
+        }
+      ],
+      "unsure": [
+        "answers"
+      ],
+      "yours": [
+        "simple",
+        "quick",
+        "clean",
+        "easy to read",
+        "minimal",
+        "notebook",
+        "headings",
+        "bold",
+        "clearly",
+        "spaced"
+      ],
+      "pieces": [
+        {
+          "words": "Hey",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": false
+        },
+        {
+          "words": "can you make a small offline study website for astronomy notes?",
+          "kinds": [
+            "offline"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "It should let me paste my own notes",
+          "kinds": [
+            "notebox"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "have flashcards for self-testing",
+          "kinds": [
+            "flashcards"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "self",
+            "testing"
+          ],
+          "asks": true
+        },
+        {
+          "words": "let me add questions",
+          "kinds": [
+            "quiz"
+          ],
+          "cannot": [
+            "add questions"
+          ],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "answers",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "show a simple timeline of key events in solar system history",
+          "kinds": [
+            "timeline"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "simple"
+          ],
+          "rest": [
+            "events",
+            "solar",
+            "history"
+          ],
+          "asks": true
+        },
+        {
+          "words": "include a section for quick quizzes",
+          "kinds": [
+            "quiz"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "quick"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "and have a clean",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "clean"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "minimal design so it’s easy to read on my phone",
+          "kinds": [
+            "phone"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "easy to read",
+            "minimal"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "I’d like it to look like a notebook",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "notebook"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "bold headings",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "headings",
+            "bold"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "spaced-out sections so I can see the facts clearly.",
+          "kinds": [
+            "topics"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "clearly",
+            "spaced"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "Here are my notes:",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": false
+        }
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "",
+          "says": "Earth orbits the Sun in about 365.25 days.",
+          "line": "Earth orbits the Sun in about 365.25 days.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "Moon",
+          "says": "takes 27.3 days to orbit Earth.",
+          "line": "The Moon takes 27.3 days to orbit Earth.",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "Mercury",
+          "says": "has no atmosphere, so it’s extremely hot and cold.",
+          "line": "Mercury has no atmosphere, so it’s extremely hot and cold.",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "Jupiter",
+          "says": "the largest planet, with 95 confirmed moons.",
+          "line": "Jupiter is the largest planet, with 95 confirmed moons.",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "Venus rotates backwards, so it spins clockwise.",
+          "line": "Venus rotates backwards, so it spins clockwise.",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "Mars",
+          "says": "has the largest volcano in the solar system—Olympus Mons.",
+          "line": "Mars has the largest volcano in the solar system—Olympus Mons.",
+          "year": 0
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "Asteroid belt",
+          "says": "lies between Mars and Jupiter.",
+          "line": "The asteroid belt lies between Mars and Jupiter.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "Neptune",
+          "says": "the farthest planet from the Sun and takes 165 Earth years to orbit.",
+          "line": "Neptune is the farthest planet from the Sun and takes 165 Earth years to orbit.",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "Uranus",
+          "says": "tilted on its side, almost lying on the plane of orbit.",
+          "line": "Uranus is tilted on its side, almost lying on the plane of orbit.",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "Sun",
+          "says": "a G-type main-sequence star, about 4.6 billion years old.",
+          "line": "The Sun is a G-type main-sequence star, about 4.6 billion years old.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "Milky Way galaxy",
+          "says": "has about 100–400 billion stars.",
+          "line": "The Milky Way galaxy has about 100–400 billion stars.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "Light",
+          "says": "takes about 8 minutes to travel from the Sun to Earth.",
+          "line": "Light takes about 8 minutes to travel from the Sun to Earth.",
+          "year": 0
+        }
+      ],
+      "notes": "- Earth orbits the Sun in about 365.25 days.  \n- The Moon takes 27.3 days to orbit Earth.  \n- Mercury has no atmosphere, so it’s extremely hot and cold.  \n- Jupiter is the largest planet, with 95 confirmed moons.  \n- Venus rotates backwards, so it spins clockwise.  \n- Mars has the largest volcano in the solar system—Olympus Mons.  \n- The asteroid belt lies between Mars and Jupiter.  \n- Neptune is the farthest planet from the Sun and takes 165 Earth years to orbit.  \n- Uranus is tilted on its side, almost lying on the plane of orbit.  \n- The Sun is a G-type main-sequence star, about 4.6 billion years old.  \n- The Milky Way galaxy has about 100–400 billion stars.  \n- Light takes about 8 minutes to travel from the Sun to Earth.\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "c412a9578f6a025c33e25f2b9e0272154201658e3ec9941a1aab8f176472f17c",
+          "bytes": 989
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "43b094dc11224a5fe374310d0cae68fc44d458c373b8d4677bb5a553209054b4",
+          "bytes": 2018
+        },
+        {
+          "path": "cards.html",
+          "sha256": "e6b147f8258a8662b81aedcd40874e2b74ff4f6d8f8f1f99b52e072e9364ebaa",
+          "bytes": 954
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "d31e88dff29c28ea3146ed62756aafb39ba73fce3f424393fb529289f612d47d",
+          "bytes": 974
+        },
+        {
+          "path": "mine.html",
+          "sha256": "7a742ea2a32f78ae5320a4c400c618ddd5665ff818d7bd13fd4cfb5187ba64f0",
+          "bytes": 845
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "bcf77efaf1612b92d8774db61d0b759fb3ee9895fb69d37808ba4de9d2dd31bc",
+          "bytes": 4249
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "account",
+          "for": "always",
+          "what": "The plan says what became of every part of your brief",
+          "passed": true,
+          "saw": "all 14 parts of your brief are there"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "phone",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 10 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": true,
+          "saw": "answered all 10 questions from your notes; each has exactly one right answer"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    }
+  ],
+  "account": [
+    {
+      "words": "Hey",
+      "state": "said",
+      "says": "nothing to build in this",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "can you make a small offline study website for astronomy notes?",
+      "state": "built",
+      "says": "works with no internet",
+      "kinds": [
+        "offline"
+      ],
+      "checks": [
+        "offline"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "It should let me paste my own notes",
+      "state": "built",
+      "says": "a page to write notes of your own, kept on this device",
+      "kinds": [
+        "notebox"
+      ],
+      "checks": [
+        "notebox"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "have flashcards for self-testing",
+      "state": "part",
+      "says": "flashcards you can turn over; I made nothing of: self testing",
+      "kinds": [
+        "flashcards"
+      ],
+      "checks": [
+        "flashcards"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "let me add questions",
+      "state": "part",
+      "says": "a quiz of 10 questions made from your notes; no add questions: I make the questions from your notes",
+      "kinds": [
+        "quiz"
+      ],
+      "checks": [
+        "quiz",
+        "feedback"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "answers",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "show a simple timeline of key events in solar system history",
+      "state": "cannot",
+      "says": "not a timeline in date order: I found no dates in your notes; for you to judge: simple; I made nothing of: events solar history",
+      "kinds": [
+        "timeline"
+      ],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "include a section for quick quizzes",
+      "state": "built",
+      "says": "a quiz of 10 questions made from your notes; for you to judge: quick",
+      "kinds": [
+        "quiz"
+      ],
+      "checks": [
+        "quiz",
+        "feedback"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "and have a clean",
+      "state": "yours",
+      "says": "for you to judge: clean",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "minimal design so it’s easy to read on my phone",
+      "state": "built",
+      "says": "fits a phone screen; for you to judge: easy to read, minimal",
+      "kinds": [
+        "phone"
+      ],
+      "checks": [
+        "fits"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "I’d like it to look like a notebook",
+      "state": "yours",
+      "says": "for you to judge: notebook",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "bold headings",
+      "state": "yours",
+      "says": "for you to judge: headings, bold",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "spaced-out sections so I can see the facts clearly.",
+      "state": "cannot",
+      "says": "not a page for each topic, with a menu: your notes have no headings; put one above each group and I will; for you to judge: clearly, spaced",
+      "kinds": [
+        "topics"
+      ],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "Here are my notes:",
+      "state": "said",
+      "says": "nothing to build in this",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    }
+  ],
+  "told": "All 11 checks passed the first time.",
+  "times": {
+    "proposed": 1798086323,
+    "started": 1798086323,
+    "ended": 1798086325
+  }
+}
