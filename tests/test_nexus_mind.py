@@ -373,3 +373,12 @@ def test_only_an_edge_that_matters_is_pointed_out():
         noticed[was] = [asked[int(t["name"])] for t in got["tests"] if not t["passed"]][:1]
     # At n == high or n == low the last two give the same number either way.
     assert noticed == {"n >= low": ["clamp(1, 1, 10)"], "n <= high": [], "n < low": []}
+
+
+def test_the_hint_about_the_ends_of_a_list_is_true():
+    program = "fn swap(words: Text[]) -> Text[] {\n  if words.length() < 2 { return words }\n  return [%s].concat(words.slice(1, words.length() - 1)).concat([%s])\n}\ntest \"swap\" { expect swap([\"a\", \"b\", \"c\"]) == [\"c\", \"b\", \"a\"] }"
+    stuck = program % ("words.last()", "words.first()")
+    faults = nexus_worker.faults_of(run_program_tests({"source": stuck}))
+    assert "items[0]" in nexus_worker.hints_for(stuck, faults)
+    mended = program % ("words[words.length() - 1]", "words[0]")
+    assert run_program_tests({"source": mended})["ok"] and not nexus_worker.hints_for(mended, faults)

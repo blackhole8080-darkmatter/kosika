@@ -60,7 +60,7 @@ test "labels" {
 ```
 Types: Text, Number, Bool, Text[], Number[]. Text? may be null: use value.or("").
 A test holds expect lines, and lines like got = f(x) without let. A function's last line is a return. No semicolons, no len(x), no && || !: write and, or, not.
-let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction: (a / b).floor(), or .round() for the nearest. What is left over is a % b, so n % 2 == 0 when n is even.
+let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction. How many whole times b fits in a: (a / b).floor(). What is left over: a % b, so n % 2 == 0 when n is even. Only .round() goes to the nearest.
 Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() chars() repeat(n) replace(a, b) slice(start, end)
 Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
 items[0] is an item. These may be null, so add .or(...): items.first() items.last() index_of(x) to_number(), as in text.index_of("@").or(-1)."""
@@ -136,6 +136,15 @@ def faults_of(got: dict[str, Any]) -> list[str]:
     rows = [f"line {p['line']}: {p['message']}" if p.get("line") else str(p.get("message")) for p in got.get("problems") or []]
     rows += [f"test \"{t['name']}\": {t['message']}" for t in got.get("tests") or [] if not t.get("passed")]
     return rows or [str(got.get("message") or "it did not run")]
+
+
+def hints_for(program: str, faults: list[str]) -> str:
+    """More than the checker says, for a fault that models stay stuck on."""
+
+    ends = re.search(r"\.(?:first|last)\(\)(?!\.or\()", without_tests(program))
+    if ends and any(re.search(r"\w\?", fault) for fault in faults):
+        return "\n.first() and .last() may be null. items[0] and items[items.length() - 1] are not, once you know the list is not empty."
+    return ""
 
 
 def marks_of(program: str, got: dict[str, Any]) -> list[dict[str, Any]]:
@@ -510,12 +519,12 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                 ask = ("Kosika finds:\n" + "\n".join(faults[:5]) + "\nWork the expected value out again from what the program should do. "
                        "If it was right, send the same test again. Reply with only the test block.")
                 continue
-            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + hints_for(program, faults) + "\nReply with the whole corrected program in one ```kosika block."
             same = " ".join(program.split())
             if same in tried:
                 # It is stuck on one program. A fresh start, without that
                 # program to copy, gives it a chance at another.
-                history, ask = [], (given["text"] + "\n\nAn earlier program was wrong. Kosika found:\n" + "\n".join(faults[:3])
+                history, ask = [], (given["text"] + "\n\nAn earlier program was wrong. Kosika found:\n" + "\n".join(faults[:3]) + hints_for(program, faults)
                                     + "\nSolve it another way.")
                 run = {**run, "model_settings": {**(run.get("model_settings") or {}), "temperature": 1.0}}
             tried.add(same)

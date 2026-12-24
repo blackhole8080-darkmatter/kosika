@@ -380,6 +380,13 @@ Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
 On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
 plainly that it had failed the other two.
 
+## 2026-12-24 · Two more hints for Nexus's writing model
+
+The last practice round had 8 of 10 right, but two programs that were right
+before failed. The card now keeps "how many whole times" apart from "to the
+nearest", and a program stuck on .first() or .last() is told that items[0] is
+never null. Tests: tests/test_nexus_mind.py 67.
+
 ## 2026-12-24 · Nexus makes room for the model that writes
 
 Nexus talks with one local model and writes programs with another, and both
