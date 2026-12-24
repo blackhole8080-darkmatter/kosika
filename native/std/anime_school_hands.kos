@@ -1,0 +1,114 @@
+// Kosika Anime School, "A Small Wave": the two students of std/anime_school.kos act with their hands.
+//
+// He thinks, chin on his hand. She waves. He sees her, and lifts his hand a little. The room and its rules
+// come from std/anime_school.kos, the turning head from std/anime_cel_turn.kos and the hands from
+// std/anime_cel_hand.kos. This file says who moves what, and when.
+//
+//   scn_shots     three shots
+//   scn_hands     what the hands do in them, drawing by drawing, two frames each
+//   scn_sways     how head and shoulders give way to it
+//   scn_problems  the rules of the school scene, of a turn and of a hand: one move at a time, over before the cut
+//   workflow scn_film   for software/cel.mjs --scene hands
+//
+// Every name starts with scn_ or Scn.
+import "std/anime_cel.kos"
+import "std/anime_cel_turn.kos"
+import "std/anime_cel_hand.kos"
+import "std/anime_school_turn.kos"
+import "std/anime_school.kos"
+export [ScnHands, ScnKey, ScnSway, scn_shots, scn_moves, scn_hands, scn_sways, scn_problems]
+
+// in shot number shot, at second at, the arm of who goes through poses. Before its first move an arm holds the first pose.
+record ScnHands { shot: Number at: Number who: Text poses: ChdPose[] }
+// tip: the head leaned to the side; lean: the whole body; both in degrees, clockwise. rise: the shoulders lifted.
+record ScnKey { t: Number tip: Number lean: Number rise: Number }
+record ScnSway { shot: Number who: Text keys: ScnKey[] }
+record ScnFilm { quads: SchQuad[] shots: SchShot[] look: SchLook moves: SctMove[] hands: ScnHands[] sways: ScnSway[] problems: Text[] }
+
+fn scn_eyes(t: Number, who: Text, drawing: Text) -> SchBeat { return {t: t, who: who, part: "eyes", drawing: drawing} }
+fn scn_mouth(t: Number, who: Text, drawing: Text) -> SchBeat { return {t: t, who: who, part: "mouth", drawing: drawing} }
+fn scn_blink(t: Number, who: Text) -> SchBeat[] { return [scn_eyes(t, who, "half"), scn_eyes(t + 0.084, who, "shut"), scn_eyes(t + 0.21, who, "half"), scn_eyes(t + 0.292, who, "open")] }
+
+fn scn_shots(boy: Text, girl: Text) -> SchShot[] {
+  let s = sch_shots(boy, girl)
+  return [
+    {..s[1], name: "he thinks it over", seconds: 4.2, cast: [{..s[1].cast[0], x: 0.5, y: 0.34, scale: 1.5, drift: [0 - 8, 0]}], beats: scn_blink(1.0, boy).concat([scn_eyes(2.7, boy, "half"), scn_eyes(3.7, boy, "open")])},
+    {..s[2], name: "she waves", seconds: 4.4, cast: [{..s[2].cast[0], x: 0.5, y: 0.34, scale: 1.4, drift: [8, 0]}], beats: [scn_mouth(0.9, girl, "smile")].concat(scn_blink(2.9, girl))},
+    {..s[1], name: "he lifts his hand", seconds: 5, cast: [{..s[1].cast[0], x: 0.47, y: 0.34, scale: 1.5, drift: [0 - 6, 0], looks: "right"}], beats: [scn_eyes(0, boy, "half")].concat([scn_eyes(0.8, boy, "shut"), scn_eyes(1.2, boy, "open")]).concat([scn_mouth(2.9, boy, "smile")]).concat(scn_blink(3.6, boy))}
+  ]
+}
+
+fn scn_moves(boy: Text, girl: Text) -> SctMove[] {
+  return [
+    {shot: 0, at: 0.5, who: boy, angles: [30]},
+    {shot: 1, at: 0.5, who: girl, angles: [36]},
+    {shot: 2, at: 0.95, who: boy, angles: ctn_angles({from: 30, to: 0 - 36, drawings: 8})}
+  ]
+}
+
+// the poses the scene is made of
+// down at the side, as the hand hangs just before it is lifted
+fn scn_low() -> ChdPose { return {side: "right", wrist: [0 - 158, 690], heading: 70, seen: 100, dials: [0.1, 0, 0, 0, 0, 0, 0, 0]} }
+fn scn_chin() -> ChdPose { return {side: "right", wrist: [4, 246], heading: 20, seen: 100, dials: [0.75, 0.75, 0, 0, 0, 0, 0, 0]} }
+fn scn_high() -> ChdPose { return {side: "right", wrist: [0 - 158, 236], heading: 0 - 4, seen: 6, dials: [0 - 0.7, 0, 0, 0, 0, 0, 0 - 0.15, 0]} }
+fn scn_half() -> ChdPose { return {side: "right", wrist: [0 - 138, 318], heading: 0 - 6, seen: 12, dials: [0 - 0.55, 0, 0, 0, 0, 0, 0 - 0.1, 0]} }
+
+fn scn_hands(boy: Text, girl: Text) -> ScnHands[] {
+  return [
+    {shot: 0, at: 0.8, who: boy, poses: chd_between({from: scn_low(), to: scn_chin(), drawings: 12})},
+    {shot: 1, at: 0.6, who: girl, poses: chd_between({from: scn_low(), to: scn_high(), drawings: 11})},
+    {shot: 1, at: 1.55, who: girl, poses: chd_wave(scn_high(), 3)},
+    {shot: 2, at: 0.75, who: boy, poses: chd_between({from: scn_chin(), to: scn_half(), drawings: 11})},
+    {shot: 2, at: 2.6, who: boy, poses: chd_wave(scn_half(), 1)}
+  ]
+}
+
+fn scn_key(t: Number, tip: Number, lean: Number, rise: Number) -> ScnKey { return {t: t, tip: tip, lean: lean, rise: rise} }
+fn scn_sways(boy: Text, girl: Text) -> ScnSway[] {
+  return [
+    {shot: 0, who: boy, keys: [scn_key(0.7, 0, 0, 0), scn_key(1.7, 4, 1.2, 5), scn_key(2.4, 5, 1.2, 0)]},
+    {shot: 1, who: girl, keys: [scn_key(0.5, 0, 0, 0), scn_key(1.4, 5, 0 - 1.5, 7), scn_key(2.2, 4, 0 - 1, 4), scn_key(4, 5, 0 - 1, 3)]},
+    {shot: 2, who: boy, keys: [scn_key(0.6, 5, 1.2, 0), scn_key(1.5, 0, 0, 3), scn_key(2.6, 0 - 3, 0 - 0.6, 0)]}
+  ]
+}
+
+fn scn_hand_problems(shots: SchShot[], hands: ScnHands[]) -> Text[] {
+  var out: Text[] = []
+  for i in 0 until shots.length() { for c in shots[i].cast {
+    var over = 0
+    var poses: ChdPose[] = []
+    for h in hands where h.shot == i and h.who == c.who {
+      if h.at < over - 0.001 { out = out.append(f"{shots[i].name}: a hand moves at {h.at} s, before its last move is over at {(over * 100).round() / 100}") }
+      over = h.at + h.poses.length() / 12
+      poses = poses.concat(h.poses)
+    }
+    if over > shots[i].seconds - 0.8 { out = out.append(f"{shots[i].name}: the hand still moves at {(over * 10).round() / 10} s and the cut comes at {shots[i].seconds}; leave 0.8 s to see it at rest") }
+    if poses.length() > 0 { out = out.concat(for p in chd_problems(cel_person(c.who), poses) { shots[i].name + ": " + p }) }
+  } }
+  for h in hands { if h.shot >= shots.length() { out = out.append(f"a hand moves in shot {h.shot + 1}, which is not there") } }
+  return out
+}
+fn scn_problems(shots: SchShot[], moves: SctMove[], hands: ScnHands[]) -> Text[] { return sct_problems(shots, moves).concat(scn_hand_problems(shots, hands)) }
+
+workflow scn_film(ask: SchAsk) -> ScnFilm {
+  step film {
+    let f: ScnFilm = scn_film_of(ask)
+    return f
+  }
+}
+fn scn_film_of(ask: SchAsk) -> ScnFilm {
+  let shots = scn_shots(ask.boy, ask.girl)
+  let moves = scn_moves(ask.boy, ask.girl)
+  let hands = scn_hands(ask.boy, ask.girl)
+  return {quads: sch_room(), shots: shots, look: sch_look(), moves: moves, hands: hands, sways: scn_sways(ask.boy, ask.girl), problems: scn_problems(shots, moves, hands)}
+}
+
+test "the three shots, their turns and their hands hold together" {
+  expect scn_problems(scn_shots("a boy", "a girl"), scn_moves("a boy", "a girl"), scn_hands("a boy", "a girl")).length() == 0
+}
+
+test "a hand that starts too soon, runs into the cut or jumps is caught" {
+  expect scn_problems(scn_shots("a boy", "a girl"), [], [{shot: 1, at: 1, who: "a girl", poses: chd_wave(scn_high(), 1)}, {shot: 1, at: 1.2, who: "a girl", poses: chd_wave(scn_high(), 1)}]).length() == 1
+  expect scn_problems(scn_shots("a boy", "a girl"), [], [{shot: 0, at: 3.6, who: "a boy", poses: chd_wave(scn_half(), 1)}]).length() == 1
+  expect scn_problems(scn_shots("a boy", "a girl"), [], [{shot: 0, at: 1, who: "a boy", poses: [scn_low(), scn_chin()]}]).length() == 1
+}

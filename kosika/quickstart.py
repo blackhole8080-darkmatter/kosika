@@ -17,6 +17,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,13 @@ ROUTER_MODEL = "kosika-virtual"
 #: model and tries the next one well before this.
 ROUTER_TIMEOUT_SECONDS = 240
 #: Starter agents made in a new folder, in this order.
+#: How long opening Studio waits for them. The app gives its server 90 seconds
+#: in all, and a person looking at an empty window far less.
+WAKE_SECONDS = 5.0
+#: And how much longer for Ollama, when there is no router to ask instead.
+ONLY_OLLAMA_SECONDS = 15.0
+OLLAMA_STARTING = "Ollama was started but did not answer yet."
+
 STARTERS = ("support", "expense", "notes", "researcher")
 #: Models tried first when several are installed: known to follow the
 #: structured answers Kosika asks for, largest first.
@@ -78,9 +86,25 @@ def _answers(port: int, timeout: float = 1.0) -> bool:
         return False
 
 
-def wake_ollama(wait_seconds: float = 15.0) -> str:
+def wake_ollama(wait_seconds: float = 15.0, started: bool = False) -> str:
     """Start Ollama when it is installed and not running. Returns what
-    happened in plain words: "" when it was already running."""
+    happened in plain words: "" when it was already running. STARTED says it
+    was started a moment ago, so it is only waited for."""
+
+    if not started:
+        problem = _start_ollama()
+        if problem is not None:
+            return problem
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        if installed_models(timeout=1.0) is not None:
+            return "Ollama was not running, so Studio started it."
+        time.sleep(0.5)
+    return OLLAMA_STARTING
+
+
+def _start_ollama() -> str | None:
+    """Start it; None when it is now on its way, else what wake_ollama says."""
 
     if installed_models(timeout=1.0) is not None:
         return ""
@@ -101,15 +125,10 @@ def wake_ollama(wait_seconds: float = 15.0) -> str:
         )
     except OSError as exc:
         return f"Ollama could not be started: {exc}"
-    deadline = time.monotonic() + wait_seconds
-    while time.monotonic() < deadline:
-        if installed_models(timeout=1.0) is not None:
-            return "Ollama was not running, so Studio started it."
-        time.sleep(0.5)
-    return "Ollama was started but did not answer yet."
+    return None
 
 
-def wake_router() -> str:
+def wake_router(wait_seconds: float = 30.0) -> str:
     """Start Kosika's model router when it is not running. "" when it was
     already running; otherwise what happened, in plain words."""
 
@@ -117,8 +136,27 @@ def wake_router() -> str:
         return ""
     from .ai_page import start_router
 
-    problem = start_router()
+    problem = start_router(wait_seconds)
     return problem or "Kosika's model router was not running, so Studio started it."
+
+
+def wake_models(wait_seconds: float) -> tuple[list[str], bool]:
+    """Wake Ollama and the router side by side, for at most WAIT_SECONDS or
+    so: what happened, and whether agents can be sent to the router. One
+    still starting counts, as it will be there before anyone asks."""
+
+    from .ai_page import ROUTER_STARTING
+
+    with ThreadPoolExecutor(2) as both:
+        ollama = both.submit(wake_ollama, wait_seconds)
+        router = both.submit(wake_router, wait_seconds)
+        said = [ollama.result(), router.result()]
+    routed = said[1] == ROUTER_STARTING or _answers(ROUTER_PORT)
+    if said[0] == OLLAMA_STARTING and not routed:
+        # Ollama is then the only way to a model, and Studio picks its model
+        # once, as it opens. A little longer is better than none all day.
+        said[0] = wake_ollama(ONLY_OLLAMA_SECONDS, started=True)
+    return [line for line in said if line], routed
 
 
 def health() -> dict[str, Any]:

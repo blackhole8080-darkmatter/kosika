@@ -212,7 +212,7 @@ void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(e
   const paint=program(FULL,`in vec2 uv; out vec4 o; ${NOISE}
 uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
 uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform float city,lift; uniform vec4 sun; // direction, size; city: whether the shot stands in one, and how far it has risen
-uniform float wetRoof; uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
+uniform float wetRoof; uniform vec4 fireA,fireB; uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
 uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; uniform vec4 plate; // plate: with its last number 1, plain colour behind the figures instead of a sky; hit: an impact frame's centre on screen, and whether there is one
 float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
@@ -275,6 +275,8 @@ float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5
 // lines ruled every per metres, wd wide, that fade before they crowd into a grey: mpp is the metres one pixel covers
 float ruled(float x,float per,float wd,float mpp){float d=abs(fract(x/per+.5)-.5)*per,w=max(wd,mpp*.9);return (1.-smoothstep(w*.5,w*.5+mpp*.9,d))*smoothstep(2.6,7.,per/mpp);}
 // a paved roof: courses of worn stone laid with staggered joints. x the stone's own tone, y the joint, z a crack, w how bare its middle is
+// the light of a fire on what stands near it, in two flat steps with a brushed edge
+float firelit(vec3 w,vec3 n,vec4 F,float wob){if(F.w<=0.)return 0.;vec3 v=F.xyz-w;float d=length(v),flick=1.+.10*(h1(vec2(boil,F.x))-.5),f=F.w*flick*(1.-d/(3.4*sqrt(F.w)))*(.35+.65*max(dot(n,v/max(d,.001)),0.))+wob*.06;return smoothstep(.16,.19,f)*.42+smoothstep(.40,.43,f)*.58;}
 vec4 pavedAt(vec2 q,float mpp){float row=floor(q.y/.62),r0=h1(vec2(row,2.)),len=.86+.5*h1(vec2(row,5.)),u=q.x/len+r0,cell=floor(u);
   vec2 g=vec2((u-cell)*len,q.y-row*.62),e=vec2(min(g.x,len-g.x),min(g.y,.62-g.y))+(vn(q*9.)-.5)*.018; float corner=length(max(vec2(.045)-e,0.)),edge=min(min(e.x,e.y),.045-corner),fine=1.-smoothstep(.05,.22,mpp);
   float r=h1(vec2(cell*3.+.5,row)),j=(1.-smoothstep(.008,.008+max(.006,mpp*1.2),edge))*fine; float cr1=abs(vn(q*3.1+r*40.)-.5+(vn(q*13.)-.5)*.16);
@@ -390,6 +392,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
         float in_=0.;for(int i=1;i<4;i++)in_=max(in_,dist(texelFetch(gP,clamp(ivec2(p-lv*w*.5*float(i)),ivec2(0),ivec2(res)-1),0)));if(in_>P.w+.22)w*=.3; // a strap thinner than its lit edge keeps most of its own colour
         ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
       if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
+      if(fireA.w+fireB.w>0.){float fl=min(1.,firelit(P.xyz,n,fireA,wob)+firelit(P.xyz,n,fireB,wob));c=mix(c,min(c*vec3(1.30,1.02,.78)+base*vec3(.62,.30,.06),vec3(1.)),fl*.62);}
       if(k>10.5&&n.y>.95&&abs(P.y)<.004){ // the floor of a roof
         float mpp=P.w*2.*tanf.y/res.y/max(abs(E.y),.10); vec4 st=pavedAt(P.xz,mpp); float lit2=smoothstep(.35,.6,sh+wob*.15),old=fbm(P.xz*.7+4.);
         c*=1.+(st.x-.5)*.30; c=mix(c,c*mix(hill1,vec3(1.),.45)*1.25,step(.72,st.x)*.55); c=mix(c,min(c*1.14+.015,vec3(1.)),st.w*smoothstep(.45,.6,vn(P.xz*5.+st.x*20.))*.5*lit2);
@@ -423,7 +426,10 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
 void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.xy),0); if(P.w>0.&&P.w<vD-.12) discard;
   float a=0.; vec3 c=body_; float glow=0.;
   float wide=pow(1.-u,.8)*s; // the crescent: widest at the blade, a point at its tail
-  if(how==9){ // a puff of dust: a ragged painted cloud, light on top, that thins out from its edge as it ages
+  if(how==10){ // fire: tongues that rise and tear off, pale at the heart
+    float h=v,t=time*1.6+s*3.; float x=u+(vn(vec2(h*2.6-t*1.7,s*9.))-.5)*.75*h+(vn(vec2(h*6.-t*3.,s*5.+u))-.5)*.30*h; float w=.52*pow(max(1.-h,0.),.62)*smoothstep(-.06,.16,h)*(1.+.25*sin(t*5.+s)); float tongue=(fbm(vec2(u*3.4+s*7.,h*2.2-t*2.2))-.5)*1.15*smoothstep(.1,.8,h);
+    float m=1.-abs(x)/max(w,.001)+tongue; if(m<=0.||h>.99) discard; float heat=m*1.05+(1.-h)*.55-.35; c=heat>.92?core:heat>.44?body_:outer; a=smoothstep(0.,.10,m);
+  } else if(how==9){ // a puff of dust: a ragged painted cloud, light on top, that thins out from its edge as it ages
     float age=fract(s),seed=floor(s);vec2 q=vec2(u,v);float n=fbm(q*1.7+seed*3.1+vec2(0.,-age*.8)),n2=vn(q*5.+seed*7.+floor(boil*.5)*.3),m=1.-length(q)+(n-.5)*1.15+(n2-.5)*.22-age*.55;
     if(m<=0.) discard; float t=v*.55+(n-.5)*1.3+.12; c=mix(outer,body_,smoothstep(-.04,.04,t)); c=mix(c,core,smoothstep(.30,.40,t)*.55);
     a=smoothstep(0.,.16,m)*(1.-age)*.78*smoothstep(0.,.05,age); if(P.w>0.) a*=smoothstep(-.12,.16,P.w-vD);
@@ -490,7 +496,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     // 3. the painting
     const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
-    set(paint,{lvp,wetRoof:o.wet||0,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
+    set(paint,{lvp,wetRoof:o.wet||0,fireA:(o.fires||[])[0]||[0,0,0,0],fireB:(o.fires||[])[1]||[0,0,0,0],city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
       sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
       cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
     const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);
@@ -499,6 +505,8 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);for(const q of o.trails){gl.bufferData(gl.ARRAY_BUFFER,q,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,q.length/6)}gl.disable(gl.BLEND)}
     if(o.puffs&&o.puffs.length&&!o.impact){const g=hex(S.ground),mix3=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:mix3(g,hex(S.paper),.62),body_:mix3(g,hex(S.paper),.34),outer:mix3(g,hex(S.shade),.38),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,9);
       gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,o.puffs,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,o.puffs.length/6);gl.disable(gl.BLEND)}
+    if(o.flames&&o.flames.length&&!o.impact){gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:hex(S.trail[0]),body_:hex(S.trail[1]),outer:hex(S.trail[2]),ink:hex(S.ink),time:Math.floor(o.t*12)/12,boil:o.boil,px});gl.uniform1i(trail.u.how,10);
+      gl.enable(gl.BLEND);gl.blendColor(0,0,0,.42);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.CONSTANT_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,o.flames,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,o.flames.length/6);gl.disable(gl.BLEND)}
     // 5. the lens
     const pass=(to,src,step,first)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,b.bw,b.bh);gl.useProgram(blur.p);bind(blur,{src});set(blur,{step_:step,first});gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6)},k=px*2.2/ss/b.bw*ss/4;
     pass(b.x.f,b.C,[k*4*.5,0],1);pass(b.y.f,b.b0,[0,k*4*.5*b.bw/b.bh],0);

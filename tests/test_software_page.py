@@ -251,6 +251,26 @@ console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
         self.assertEqual(made["colours"], ["0.111", "0.711"])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_what_stands_on_a_roof_keeps_its_middle_clear_and_only_its_cloth_moves(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const C=globalThis.KosikaCity,k=v=>[v,v,v],c={stone:k(.1),trim:k(.2),clay:k(.3),cloth:k(.4),cloth2:k(.5),wood:k(.6)},at=[1,2,15,14,3],a=C.dressing(at,c,1),b=C.dressing(at,c,1),d=C.dressing(at,c,1.7);
+let sound=a.length%30===0,near=1e9,out=0,moved=new Set();for(let i=0;i<a.length;i+=10){for(let j=0;j<10;j++)sound=sound&&Number.isFinite(a[i+j]);const x=a[i]-1,z=a[i+2]-2;near=Math.min(near,Math.hypot(x,z));out=Math.max(out,Math.abs(x)-7.5,Math.abs(z)-7);
+  if(Math.abs(a[i]-d[i])+Math.abs(a[i+1]-d[i+1])+Math.abs(a[i+2]-d[i+2])>1e-6)moved.add(a[i+6])}
+console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),near,out,moved:[...moved].sort(),bowls:C.bowls(at)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "city.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"] and made["same"])
+        self.assertGreater(made["near"], 3.5)  # room for a fight
+        self.assertLess(made["out"], 0.5)
+        self.assertEqual(made["moved"], [0.2, 0.4, 0.5, 0.6])  # flags, their cords and the banners
+        # std/software.kos says where the bowls are, so that fire can be put in them
+        for (x, z), (u, v) in zip(made["bowls"], [[1 - 7.5 + 1.7, 2 - 14 * 0.2], [1 - 7.5 + 1.7, 2 + 14 * 0.24]]):
+            self.assertAlmostEqual(x, u)
+            self.assertAlmostEqual(z, v)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;

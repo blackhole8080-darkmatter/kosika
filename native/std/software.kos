@@ -1152,6 +1152,14 @@ test "a kite and a letter need a hand to hold them, and a rooftop needs room" {
   expect sw_problems(lost).length() == 3 and sw_problems(lost).join("").contains("a kite is held by figure 1, but the scene has 1")
 }
 
+test "what stands on a roof leaves the +x side open, and too much rain is caught" {
+  cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_terrace(1, 0, 14, 12, 80, 0, 2), sw_dressing(1, 0, 14, 12, 3, 0.6, 0, 2)], [])
+  bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_dressing(1, 0, 14, 12, 3, 2, 0, 2)], [])
+  expect sw_problems(good) == [] and (for b in sw_bowls(1, 0, 14, 12) where b[0] > -4 { b }) == []
+  expect sw_problems(bad).length() == 1 and sw_problems(bad)[0].contains("standing rain of 2")
+}
+
 test "life goes to a figure that is there, in a natural amount" {
   cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
   good = sw_scene("t", 2, sw_figure(), [], cam, [sw_life(0, "r", 1, 0, 2)], [])
