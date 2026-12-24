@@ -1,0 +1,90 @@
+// Kosika Software: "One dusk, three ways", and a fourth: the solid man in the painted world.
+//
+// The warrior of dusk_ways.kos, with the same cut and the same close-up, but without his 3D set.
+// The world behind him is the painted one, hung on planes (std/anime_planes.kos), and the 3D camera
+// follows the planes' camera (std/anime_hang.kos), so both move as one.
+//
+//   node software/hang.mjs OUTDIR     films it
+//
+//   workflow main     the figure's scene and the style that lights him from the painted sun
+//   workflow plans    the painted world and where its drawings land in every frame
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/anime_hang.kos"
+import "std/anime_planes.kos"
+import "std/anime_stage.kos"
+import "std/anime_styles.kos"
+import "std/anime_world.kos"
+import "dusk_ways.kos"
+
+record HungFilm { scene: SwScene style: FlmStyle problems: Text[] }
+record HungPlans { world: AwWorld grade: AsGrade margin: Number foot: Number wide: ApFilm near: ApFilm problems: Text[] }
+
+fn cut_at() -> Number { return 4 }
+fn width() -> Number { return 1600 / 9 }
+fn margin() -> Number { return 40 }
+
+fn painted() -> AwWorld { return aw_world_of({words: "dusk mountains fort banners cliff", width: width() + margin() * 2, height: 100, sun_x: 0}) }
+fn hung(name: Text, z: Number, blur: Number) -> ApPlane { return {name: name, z: z, blur: blur, margin: margin()} }
+
+// it drifts across with him, and pushes in as the cut comes down
+fn wide_shot(horizon: Number) -> ApAsk {
+  return {width: width(), horizon: horizon, focal: 10, seconds: cut_at(), fps: 24, on: 2, seed: 5, reeds: 120,
+    planes: [hung("sky", 600, 0), hung("far_range", 90, 0.35), hung("range", 45, 0.25), hung("fort", 26, 0.12), hung("hill", 18, 0), hung("figure", 10, 0), hung("reeds", 5.5, 0.55)],
+    camera: [{t: 0, x: -14, z: 0}, {t: 1.9, x: -3, z: 0.5}, {t: 2.4, x: 0, z: 0.9}, {t: 4, x: 11, z: 1.6}]}
+}
+
+fn close_shot(horizon: Number) -> ApAsk {
+  return {width: width(), horizon: horizon, focal: 10, seconds: 2.5, fps: 24, on: 2, seed: 9, reeds: 26,
+    planes: [hung("sky", 600, 0.3), hung("far_range", 90, 0.9), hung("range", 45, 0.8), hung("fort", 30, 0.7), hung("hill", 22, 0.6), hung("figure", 10, 0), hung("reeds", 6.5, 1.3)],
+    camera: [{t: 0, x: -13, z: 0}, {t: 2.5, x: 3, z: 1.2}]}
+}
+
+// where the ground is painted under him, and a little nearer us
+fn foot_of(w: AwWorld) -> Number { return as_ground_y(w, margin() + 74) + 3 }
+
+fn hung_scene(w: AwWorld) -> SwScene {
+  let x = margin() + 74
+  let wide: AhLens = {at: [0, 0, 0], x: x - width() / 2 - margin(), foot: foot_of(w), tall: 3.4, turn: 14, fov: 38, horizon: w.horizon, focal: 10}
+  // close on his face: the point between his eyes, a little right of the middle
+  let near: AhLens = {at: [0, 1.5, 0.5], x: 2, foot: 49, tall: 0.68, turn: 52, fov: 24, horizon: w.horizon, focal: 10}
+  let first = ah_keys(wide, wide_shot(w.horizon), 0)
+  let last = first[first.length() - 1]
+  let s = dusk()
+  // the planes hold their last place until the cut, and so does this
+  let keys = first.append({..last, t: cut_at() - 0.02}).concat(ah_keys(near, close_shot(w.horizon), cut_at()))
+  return {..s, title: "One dusk, the solid man in the painted world", camera: keys, look: "hung", props: for p in s.props where p.kind == "sword" or p.kind.starts_with("kit:") { p }}
+}
+
+fn film() -> HungFilm {
+  let w = painted()
+  let s = hung_scene(w)
+  return {scene: s, style: ah_style(w.sky), problems: sw_problems({..s, look: "sandhya"}).concat(sw_frame_problems(s))}
+}
+
+fn planned() -> HungPlans {
+  let w = painted()
+  let a = ap_film_of(wide_shot(w.horizon))
+  let b = ap_film_of(close_shot(w.horizon))
+  return {world: w, grade: as_grade_of(w.mood), margin: margin(), foot: foot_of(w), wide: a, near: b, problems: w.problems.concat(a.problems).concat(b.problems)}
+}
+
+workflow main() -> HungFilm {
+  step make {
+    let out: HungFilm = film()
+    return out
+  }
+}
+
+workflow plans() -> HungPlans {
+  step make {
+    let out: HungPlans = planned()
+    return out
+  }
+}
+
+test "the painted world and both camera moves have no problems" {
+  w = painted()
+  expect w.problems == [] and ap_problems(wide_shot(w.horizon)) == [] and ap_problems(close_shot(w.horizon)) == []
+}

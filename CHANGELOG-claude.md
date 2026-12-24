@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · A solid 3D figure in a painted 2.5D world
+
+Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'
+camera, so a solid figure's feet and the horizon fall where the painting has them,
+and the style that lights him from the painted sun. `software/hang.mjs` films it:
+the player draws the figure on nothing (new `KS.cutout`), and `planes.js` lays him
+on the painted ground with his shadow falling towards us. `examples/software/dusk_hung.kos`
+is the warrior of `dusk_ways.kos` filmed this way.
+
+Tests run: `anime_hang.kos` 3 and `dusk_hung.kos` 1, on both engines, and both engines
+write the same scene. One frame in each of chalkboard, comic, clay, agni, nagari and
+sandhya, and two drawings each in 2D and 2.5D, are pixel for pixel what they were.
+
+Untested: playback on a laptop. About 3 seconds a drawing on a cloud CPU.
+
 ## 2026-12-24 · One scene in 2D, 2.5D and 3D, and a multiplane camera
 
 Changed: new `std/anime_planes.kos` plans 2.5D: flat drawings hung at different
