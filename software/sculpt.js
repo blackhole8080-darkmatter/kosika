@@ -198,6 +198,7 @@ function words(text){
   for(const k of ['satchel','turban','shawl','robe'])if(has(k))L[k]=true; // garments of the film styles; a robe is the coat worn long
   if(L.turban){L.hair='turban';L.jewellery=L.jewellery.filter(j=>j!=='headband')}
   if(w.includes('long beard')&&!L.woman)L.long_beard=true;
+  if(w.includes('long sash'))L.long_sash=true;
   if(has('film'))L.film=true; // the film styles' own body, head and hair (software/figure.js)
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
@@ -206,6 +207,7 @@ function words(text){
   for(const k in SKIN)if(has(k)&&(w.includes(k+' skin')||w.includes(k+'-skinned')||w.includes(k+' skinned')))L.skin=L.said.skin=SKIN[k];
   for(const k in CLOTH)if(w.includes(k+' cloth')||w.includes(k+' sash')||w.includes(k+' robe')||w.includes(k+' scarf'))L.cloth=L.said.cloth=CLOTH[k];
   for(const k in CLOTH)if(w.includes(k+' coat'))L.said.coat=CLOTH[k];
+  for(const k in CLOTH)if(w.includes(k+' cloak')||w.includes(k+' cape'))L.said.cloak=CLOTH[k]; // drawn by software/cloth.js
   return L;
 }
 
