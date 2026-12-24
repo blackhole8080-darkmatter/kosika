@@ -399,7 +399,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
         c=mix(c,c*mix(shade,vec3(1.),.35),smoothstep(.52,.62,old)*.40); c=mix(c,mix(c*shade,ink,.35),max(st.y*.85,st.z*.7));
         if(wetRoof>0.){float m=fbm(P.xz*vec2(.42,.55)+11.)+(vn(P.xz*3.)-.5)*.05-st.y*.012,w=smoothstep(.0,.012,m-(.66-.14*wetRoof)),rimw=smoothstep(-.035,0.,m-(.66-.14*wetRoof));
           c=mix(c,c*mix(shade,vec3(1.),.35),rimw*.7); if(w>0.){vec2 rp=vec2(vn(P.xz*7.+vec2(boil*.13,0.)),vn(P.xz*7.+vec2(5.,boil*.11)))-.5; vec3 R=reflect(-E,normalize(vec3(rp.x*.035,1.,rp.y*.035))); float fr=.42+.50*pow(1.-clamp(E.y,0.,1.),3.);
-            vec3 m2=mirrorAt(P.xyz,R,p); c=mix(c,mix(c*.55,m2,fr),w); float spark_=smoothstep(.965,.985,dot(R,L)); c=mix(c,sunC,spark_*w*lit2); glow+=spark_*w*lit2*.6; }}}
+            vec3 m2=mirrorAt(P.xyz,R,p); c=mix(c,mix(c*.55,m2,fr),w); float ripple=vn(vec2(dot(P.xz,cr.xz)*2.2,dot(P.xz,normalize(cf.xz))*17.+time*.8)),spark_=smoothstep(.955,.995,dot(R,L))*smoothstep(.56,.62,ripple); c=mix(c,sunC,spark_*w*lit2*.85); glow+=spark_*w*lit2*.06; }}}
     } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
       float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
       float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
