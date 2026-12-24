@@ -32,19 +32,28 @@ An earlier batch was thrown away unread: its prompt mostly produced practice
 briefs that asked for plain notes, so the prompt now asks for three to six
 things the site should do. No sealed brief had been opened at that point.
 
-## What the checks do not show
+## Round 3: every part of the brief accounted for
 
-Reading round 2 by eye, against the briefs:
+Round 2 passed its checks, yet its plans dropped two wishes without a word (a
+box for pasting more notes; a note beside each fact). So the plan now lists
+every part of the brief, in its own words, as built, partly built, left out,
+can't do, not understood, or for you to judge. The record keeps the list with
+what the checks found for each part. A new check compares the list with the
+brief itself and fails if any word of the ask is in no line.
 
-- sealed-3 also asked for "a section where I can paste my notes". The site shows
-  the notes that were pasted in the brief, has no box for more, and the plan did
-  not say so. It did list "store my notes locally" as not understood.
-- sealed-4 asked for a small note next to each fact. It got one page for notes of
-  your own, not one beside each fact, and the plan did not point that out.
-- The checks cover each wish the reader found. A wish it misses without saying
-  so, like these two, no check can catch. That is the main thing to improve.
+| Round | Builder | Brief | Checks | Mends | Replay | Result |
+|---|---|---|---|---|---|---|
+| 3 | bb11c48 | sealed-7, Spanish verbs | 13 of 13 | 1 | same | passed |
+| 3 | bb11c48 | sealed-8, astronomy | 11 of 11 | 0 | same | passed |
 
-The builder was left as it was frozen, so these are not fixed here.
+Read by eye against both briefs: every request is in the list, and nothing is
+called built that is not there. The list errs on the careful side, so some lines
+say "not understood" where a person would see no request. That commit's test file
+had merge marks left in it by mistake; the builder and checker did not change
+afterwards. Briefs 5, 6 and 9 to 12 are unopened.
+
+Records from rounds 1 and 2 replay with the builder of their own round. With the
+newer builder their plans differ, because they have no such list.
 
 ## Limits
 
@@ -60,7 +69,7 @@ The builder was left as it was frozen, so these are not fixed here.
 ## Run it
 
     python benchmarks/study_sites/run.py benchmarks/study_sites/sealed --out NEW_FOLDER
-    python -m kosika.cli study-site replay benchmarks/study_sites/results/round-2/sealed-3 --out NEW_FOLDER
+    python -m kosika.cli study-site replay benchmarks/study_sites/results/round-3/sealed-7 --out NEW_FOLDER
 
 `practice/` holds the briefs the builder was fitted to: 19 by the same model, 3
 written by hand, all passing. With sealed-1 and sealed-2 that makes 24. Their
