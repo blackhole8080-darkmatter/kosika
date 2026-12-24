@@ -67,6 +67,7 @@ WRITING = "Reply with the whole program in one ```kosika block and nothing else.
 MENDING = "Reply with the whole corrected program in one ```kosika block and nothing else. Change as little as you can. Kosika tests it for you."
 #: Times the model may write one program.
 TRIES = 3
+TIDIED = "I put each let in a test straight into its expect lines, because a Kosika test holds only expect lines."
 STARTS = re.compile(r"(?:\s*//[^\n]*\n)*\s*(?:fn|record|workflow|model|test|import)\s")
 
 
@@ -172,35 +173,45 @@ async def said_by(agent: Any, ask: str, history: list[Any], run: dict[str, Any],
         return text, reply.all_messages()
 
 
-def straight_tests(source: str) -> list[str]:
-    """What to write instead of a let in a test, which Kosika does not have:
-    the expect lines with the value put straight in. Small models are told
-    "only expect lines" and still copy the let, so code works the lines out."""
+def straightened(source: str) -> str:
+    """The program with each let in a test put straight into the expect lines
+    after it, since Kosika's tests hold only expect lines. Small models copy
+    such a let even when told the line to write, so code does it. A test that
+    is not that simple leaves the program as it was."""
 
-    lines, values, out, inside = source.splitlines(), {}, [], False
-    for line in lines:
+    out: list[str] = []
+    values: dict[str, str] = {}
+    inside = False
+    for line in source.splitlines():
         bare = line.strip()
-        if re.match(r'test\s+"', bare):
-            inside, values = True, {}
-        elif inside and bare == "}":
+        if not inside:
+            inside, values = bool(re.fullmatch(r'test\s+"[^"]*"\s*\{', bare)), {}
+        elif bare == "}":
             inside = False
-        elif inside and (found := re.fullmatch(r"(?:let|var)\s+(\w+)\s*=\s*(.+)", bare)):
-            values[found[1]] = found[2]
-        elif inside and bare.startswith("expect") and values:
-            put = bare
-            for name, value in reversed(values.items()):
-                whole = value if re.fullmatch(r'\w+(?:\([^()]*\))?|"[^"]*"|\[[^\[\]]*\]', value) else f"({value})"
-                put = re.sub(rf"\b{name}\b(?!\s*\()", lambda _: whole, put)  # noqa: B023
-            if put != bare:
-                out.append(put)
-    return out
+        elif found := re.fullmatch(r"(?:let|var)\s+(\w+)\s*=\s*(.+)", bare):
+            value = _put_in(found[2], values)
+            if any(value.count(a) != value.count(b) for a, b in ("()", "[]", "{}")) or "//" in value:
+                return source
+            values[found[1]] = value
+            continue
+        elif bare.startswith("expect ") and values:
+            line = line[:len(line) - len(line.lstrip())] + _put_in(bare, values)
+        elif bare and values and not bare.startswith(("expect ", "//")):
+            return source
+        out.append(line)
+    return "\n".join(out) + "\n" if len(out) < len(source.splitlines()) else source
 
 
-def advice_on(source: str) -> str:
-    """The exact lines to use, when code can work them out; else ""."""
+def _put_in(line: str, values: dict[str, str]) -> str:
+    """The line with each name replaced by its value, but not in quoted text."""
 
-    put = straight_tests(source)
-    return "\nTake each let out of the test. Its expect lines become:\n" + "\n".join(put) if put else ""
+    def put(bit: re.Match[str]) -> str:
+        value = values.get(bit[0])
+        if value is None:
+            return bit[0]
+        return value if re.fullmatch(r'\w+(?:\([^()]*\))?|"[^"]*"|\[[^\[\]]*\]', value) else f"({value})"
+
+    return re.sub(r'"(?:\\.|[^"\\])*"|(?<![\w.])[A-Za-z_]\w*(?!\w|\s*\()', put, line)
 
 
 def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
@@ -218,6 +229,8 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
             lines.append("The tests are part of the program, so read them too.")
     else:
         lines.append("Kosika finds no mistake in this program, but it has no tests, so nobody checked that it does what you want.")
+    if given.get("tidied"):
+        lines.append(TIDIED)
     now = heads_of(program)
     for name, head in (given.get("keep") or {}).items():
         if now.get(name) != head:
@@ -236,8 +249,10 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
     ask, history, program, got = given["text"], [], "", {}
     spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
     keep = given.get("keep") or {}
+    tried: set[str] = set()
+    tidied = False
     if given.get("found"):
-        ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5]) + advice_on(given["text"])
+        ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
     async with Client(server) as kosika:
         for n in range(1, TRIES + 1):
             def show(state: str, text: str = "", faults: Any = ()) -> None:
@@ -248,6 +263,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             fresh = program_in(said)
             if fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
                 fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
+            plain, fresh = fresh, straightened(fresh)
             now = heads_of(fresh)
             lost = [name for name in keep if name not in now]
             if not fresh or lost:
@@ -256,7 +272,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                 continue
             show("testing", fresh)
             tell({"step": "kosika_test"})
-            program = fresh
+            program, tidied = fresh, fresh != plain
             got = (await kosika.call_tool("kosika_test", {"source": program}, raise_on_error=False)).structured_content or {}
             faults = faults_of(got)
             changed = [head for name, head in keep.items() if now[name] != head]
@@ -271,10 +287,20 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                 show("passed" if got.get("tests") else "untested", program)
                 break
             show("failed", program, marks_of(program, got))
-            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + advice_on(program) + "\nReply with the whole corrected program in one ```kosika block."
+            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+            same = " ".join(program.split())
+            if same in tried:
+                # It is stuck on one program. A fresh start, without that
+                # program to copy, gives it a chance at another.
+                history, ask = [], (given["text"] + "\n\nAn earlier program was wrong. Kosika found:\n" + "\n".join(faults[:3])
+                                    + "\nSolve it another way.")
+                run = {**run, "model_settings": {**(run.get("model_settings") or {}), "temperature": 1.0}}
+            tried.add(same)
     if spare and faults_of(got):
         program, got = spare
-    return told_of(program, got, given) if program else f"I could not do this: in {TRIES} tries the model gave no whole program."
+    if program:
+        return told_of(program, got, {**given, "tidied": tidied})
+    return f"I could not do this: in {TRIES} tries the model gave no whole program."
 
 
 async def turn(given: dict[str, Any], model: Any) -> str:

@@ -110,3 +110,16 @@ def test_the_windows_mind_only_writes_and_kosika_tests(monkeypatch, job, replies
     assert [t["n"] for t in ended] == list(range(1, len(replies) + 1)) and tries[0] == {"n": 1, "of": 3, "state": "writing", "text": "", "faults": []}
     assert all(t["faults"] for t in ended if t["state"] in ("failed", "unfinished", "changed"))
     assert (ended[-1]["state"] == "passed") == (wanted == "it passed")
+
+
+def test_a_model_stuck_on_one_program_starts_afresh(monkeypatch):
+    monkeypatch.setattr(nexus_worker, "tell", lambda event: None)
+    left, asked = [in_block("1"), in_block("1"), in_block("names.length()")], []
+
+    async def streamed(messages, info):
+        asked.append((len(messages), info.model_settings))
+        yield left.pop(0)
+
+    given = {"text": "hello", "job": "write", "tests": TESTS, "kosika_python": sys.executable, "root": str(core.ROOT)}
+    assert "it passed" in asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+    assert [n for n, _ in asked] == [1, 3, 1] and asked[2][1]["temperature"] == 1.0

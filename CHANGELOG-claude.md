@@ -304,14 +304,18 @@ Nexus's window shows a program while it is made: the code as the model writes
 it, Kosika testing it, each fault marked on its line, and the next try. Every
 try can be looked at again, and Copy takes the program. Its ask box now keeps
 lines (Shift+Enter starts one), so a pasted program keeps its shape, and code
-typed on one line is put on lines of its own. A let inside a test, which the
-laptop's model kept copying, now goes back with the exact expect lines to use.
+typed on one line is put on lines of its own. Code now puts a let inside a
+test straight into its expect lines, because the laptop's model kept copying
+it even when told the exact line; when that alone mends a pasted program, no
+model is asked. A model that sends the same wrong program twice starts afresh.
 A study site brief reaches Kosika whole.
 
-Tests run: tests/test_nexus_mind.py 57, benchmarks/nexus 14 (real Pydantic AI),
+Tests run: tests/test_nexus_mind.py 58, benchmarks/nexus 15 (real Pydantic AI),
 go test ./kosi. A whole run was watched on Linux with a stand-in model that
-sends scripted words. Not verified: the new window on the laptop, and the let
-advice with a real model.
+sends scripted words, and one on the laptop with qwen3:1.7b (25 to 36 frames a
+second). That model got none of 5 programs right there, and Nexus said so each
+time. The let rule and the fresh start came after that and were not yet run
+with a real model.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 

@@ -169,16 +169,46 @@ func (m *mindTold) prose() string {
 	return strings.ReplaceAll(said, "\n", " ")
 }
 
-// codeRow is one drawn line: a program's own (N > 0) or a fault under it.
+// codeRow is one drawn line: a program's own (N > 0) or a fault under it. A
+// line too long for the panel goes on in rows marked More.
 type codeRow struct {
 	N     int
 	Text  string
 	Fault bool
+	More  bool
+}
+
+// wrapped breaks rows longer than cols, at a space where there is one. What
+// goes on sits a little further in than the line it belongs to.
+func wrapped(rows []codeRow, cols int) []codeRow {
+	var out []codeRow
+	for _, r := range rows {
+		line := []rune(r.Text)
+		in := len(line) - len([]rune(strings.TrimLeft(r.Text, " ")))
+		pad := strings.Repeat(" ", min(in+4, cols/2))
+		cols := cols
+		if r.Fault {
+			pad, cols = "", cols*13/10 // its letters are narrower
+		}
+		for len(line) > cols {
+			cut := cols
+			for i := cols; i > cols/2; i-- {
+				if line[i] == ' ' {
+					cut = i
+					break
+				}
+			}
+			out = append(out, codeRow{N: r.N, Text: string(line[:cut]), Fault: r.Fault, More: r.More})
+			line, r.More = []rune(pad+strings.TrimLeft(string(line[cut:]), " ")), true
+		}
+		out = append(out, codeRow{N: r.N, Text: string(line), Fault: r.Fault, More: r.More})
+	}
+	return out
 }
 
 // rowsOf lays a program out with each fault under the line it belongs to, and
 // the ones with no line on top.
-func rowsOf(text string, faults []tryFault) (rows []codeRow, first int) {
+func rowsOf(text string, faults []tryFault) (rows []codeRow) {
 	under := map[int][]string{}
 	lines := strings.Split(strings.TrimRight(strings.ReplaceAll(text, "\t", "  "), "\n"), "\n")
 	for _, f := range faults {
@@ -188,24 +218,20 @@ func rowsOf(text string, faults []tryFault) (rows []codeRow, first int) {
 		}
 		under[n] = append(under[n], oneLine(f.Message))
 	}
-	first = -1
 	add := func(n int) {
 		for _, m := range under[n] {
-			if first < 0 {
-				first = len(rows)
-			}
 			rows = append(rows, codeRow{N: n, Text: m, Fault: true})
 		}
 	}
 	add(0)
 	if strings.TrimSpace(text) == "" {
-		return rows, first
+		return rows
 	}
 	for i, l := range lines {
 		rows = append(rows, codeRow{N: i + 1, Text: l})
 		add(i + 1)
 	}
-	return rows, first
+	return rows
 }
 
 var codeBits = regexp.MustCompile(`"(?:\\.|[^"\\])*"?|//.*|[A-Za-z_]\w*|[^"A-Za-z_/]+|/`)
@@ -297,7 +323,19 @@ func (w *Window) drawTries(gtx layout.Context, t float64, x, y, width, bottom in
 			f.typed = float64(len([]rune(shown)))
 		}
 	}
-	rows, first := rowsOf(shown, one.Faults)
+	rec := op.Record(gtx.Ops)
+	adv := float64(codeText(gtx, w.th, "0000000000", white).Size.X) / 10
+	rec.Stop()
+	gutter := dp(34)
+	rows := rowsOf(shown, one.Faults)
+	rows = wrapped(rows, max(20, int(float64(width-gutter-dp(8))/math.Max(1, adv))))
+	first := -1 // the first fault
+	for i, r := range rows {
+		if r.Fault {
+			first = i
+			break
+		}
+	}
 	if typing && len(rows) == 0 {
 		rows = []codeRow{{N: 1}} // the pen waits for the first word
 	}
@@ -322,10 +360,6 @@ func (w *Window) drawTries(gtx layout.Context, t float64, x, y, width, bottom in
 			f.list.Position.First = first - seen/2
 		}
 	}
-	rec := op.Record(gtx.Ops)
-	adv := float64(codeText(gtx, w.th, "0000000000", white).Size.X) / 10
-	rec.Stop()
-	gutter := dp(34)
 	func() {
 		defer clip.Rect(box).Push(gtx.Ops).Pop()
 		defer op.Offset(box.Min).Push(gtx.Ops).Pop()
@@ -337,7 +371,10 @@ func (w *Window) drawTries(gtx layout.Context, t float64, x, y, width, bottom in
 			if one.State == "passed" {
 				edge = fade(green, 0.8)
 			}
-			wrong := r.Fault || (i+1 < len(rows) && rows[i+1].Fault && rows[i+1].N == r.N)
+			wrong := r.Fault
+			for j := i + 1; j < len(rows) && rows[j].N == r.N && !wrong; j++ {
+				wrong = rows[j].Fault
+			}
 			if wrong {
 				edge = red
 				paint.FillShape(gtx.Ops, fade(red, 0.035), clip.Rect(image.Rect(0, 0, width, lineH)).Op())
@@ -351,8 +388,9 @@ func (w *Window) drawTries(gtx layout.Context, t float64, x, y, width, bottom in
 				defer op.Offset(image.Pt(at, dp(1))).Push(gtx.Ops).Pop()
 				codeText(gtx, w.th, s, c)
 			}
-			num := itoa(r.N)
-			put(gutter-dp(10)-int(adv*float64(len(num))), num, fade(muted, 0.8))
+			if num := itoa(r.N); !r.More {
+				put(gutter-dp(10)-int(adv*float64(len(num))), num, fade(muted, 0.8))
+			}
 			col := 0
 			for _, bit := range codeBits.FindAllString(r.Text, -1) {
 				if strings.TrimSpace(bit) != "" {

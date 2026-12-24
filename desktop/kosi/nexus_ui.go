@@ -229,7 +229,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	}
 	if right > 0 {
 		op := paint.PushOpacity(gtx.Ops, float32(stage(boot, 0.45, 1)))
-		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), lineY-dp(60), dp)
+		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), barTop-dp(10), dp)
 		op.Pop()
 	}
 	func() {

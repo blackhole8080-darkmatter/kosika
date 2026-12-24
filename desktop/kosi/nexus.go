@@ -400,11 +400,7 @@ func (w *Window) keepLog(now time.Time) {
 			case a.Error != "" || a.Plan == nil:
 				add("bad", "No answer to that one")
 			default:
-				var ms float64
-				for _, s := range a.Steps {
-					ms += s.Ms
-				}
-				add("done", strings.Join(a.Plan.Tools, ", ")+fmt.Sprintf(", %s", tookWords(ms)))
+				add("done", strings.Join(a.Plan.Tools, ", ")+", "+tookWords((w.last-w.askAt)*1000))
 			}
 		}
 	}

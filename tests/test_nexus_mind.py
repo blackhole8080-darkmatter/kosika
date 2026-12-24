@@ -197,7 +197,7 @@ def test_a_program_to_mend_is_checked_first_and_goes_to_its_mind(mind):
     assert job["job"] == "mend" and job["keep"] == {"twice": "fn twice(n: Number) -> Number"} and "Expected 'expect'" in job["found"][0]
     assert not nexus_mind.has_sign(ask) and not nexus_mind.has_sign("Write a kosika program that draws a card")
     mind('tell({"step": "kosika_test"})\ntell({"answer": str(len(given["text"]))})\n')
-    got = nexus_mind.ask(ask + "\n" + "// more\n" * 100)
+    got = nexus_mind.ask(ask.replace("n * 2", "n * 3") + "\n" + "// more\n" * 100)
     assert int(got["mind"]["answer"]) > 500 and "Kosika tested it" in got["mind"]["by"]
 
 
@@ -262,11 +262,23 @@ def test_a_half_written_reply_shows_only_its_program():
     assert nexus_worker.so_far("```kosika\nfn a()\n```\nIt works.") == "fn a()"
 
 
-def test_a_let_in_a_test_comes_with_the_line_to_write_instead():
-    broken = 'fn twice(n: Number) -> Number {\n  let two = 2\n  return n * two\n}\ntest "t" {\n  let got = twice(4)\n  let more = got + 1\n  expect more == 9\n  expect twice(1) == 2\n}\n'
-    assert nexus_worker.straight_tests(broken) == ["expect (twice(4) + 1) == 9"]
-    mended = 'fn twice(n: Number) -> Number {\n  let two = 2\n  return n * two\n}\ntest "t" {\n  expect (twice(4) + 1) == 9\n}\n'
-    assert run_program_tests({"source": mended})["ok"] and nexus_worker.advice_on(mended) == ""
+def test_a_let_in_a_test_goes_straight_into_its_expect_lines():
+    broken = 'fn twice(n: Number) -> Number {\n  let two = 2\n  return n * two\n}\ntest "t" {\n  let got = twice(4)\n  let more = got + 1\n  expect more == 9\n  expect "more".length() == 4\n}\n'
+    mended = nexus_worker.straightened(broken)
+    assert '{\n  expect (twice(4) + 1) == 9\n  expect "more".length() == 4\n}' in mended and "let two = 2" in mended
+    assert run_program_tests({"source": mended})["ok"] and nexus_worker.straightened(mended) == mended
+    for left in (broken.replace("let got = twice(4)", "let got = twice("), broken.replace("let more = got + 1", "let more = 1\n  more += 1")):
+        assert nexus_worker.straightened(left) == left
+
+
+def test_a_rule_mends_a_let_with_no_model(mind):
+    mind('tell({"answer": "outside"})\n')
+    ask = "Why does this fail?\nfn twice(n: Number) -> Number {\n  return n * %d\n}\ntest \"t\" {\n  let got = twice(4)\n  expect got == 8\n}"
+    told = nexus_mind.ask(ask % 2)["mind"]
+    assert told["model"] == "" and "expect twice(4) == 8" in told["answer"] and "got 'let'" in told["answer"] and nexus_worker.TIDIED in told["answer"]
+    assert told["tries"][0]["state"] == "passed"
+    # Another fault is left: that is for the mind.
+    assert nexus_mind.ask(ask % 3)["mind"]["answer"] == "outside"
 
 
 def test_code_typed_on_one_line_is_still_code():

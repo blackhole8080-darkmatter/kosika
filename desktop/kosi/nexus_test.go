@@ -129,8 +129,9 @@ func TestNexusLogKeepsWhatHappened(t *testing.T) {
 	now := time.Now()
 	w.asked, w.askAt = "plan my\nmorning", 3
 	w.keepLog(now)
-	w.keepLog(now) // nothing new, nothing added
-	w.ans = &answer{Plan: &plan{Tools: []string{"Designs"}}, Steps: []step{{Ms: 900}, {Ms: 700}}}
+	w.keepLog(now)                                                                                 // nothing new, nothing added
+	w.ans = &answer{Plan: &plan{Tools: []string{"Designs"}}, Steps: []step{{Ms: 900}, {Ms: 1600}}} // each step counts from the ask
+	w.last = 4.6
 	w.keepLog(now)
 	w.acted = "Keep: working on it…" // not over yet
 	w.keepLog(now)
@@ -261,16 +262,20 @@ func TestEachTryIsHeardAndTheLastFaultsStayUntilTheNextWords(t *testing.T) {
 }
 
 func TestAFaultSitsUnderItsLine(t *testing.T) {
-	rows, first := rowsOf("one\ntwo\n", []tryFault{{Line: 1, Message: "bad"}, {Line: 9, Message: "nowhere"}})
+	rows := rowsOf("one\ntwo\n", []tryFault{{Line: 1, Message: "bad"}, {Line: 9, Message: "nowhere"}})
 	var got []string
 	for _, r := range rows {
 		got = append(got, r.Text)
 	}
-	if strings.Join(got, " ") != "nowhere one bad two" || first != 0 || !rows[2].Fault || rows[2].N != 1 {
-		t.Fatalf("%v %d", rows, first)
+	if strings.Join(got, " ") != "nowhere one bad two" || !rows[2].Fault || rows[2].N != 1 {
+		t.Fatalf("%v", rows)
 	}
-	if rows, _ := rowsOf("", nil); len(rows) != 0 {
+	if rows := rowsOf("", nil); len(rows) != 0 {
 		t.Fatal("an empty program has lines")
+	}
+	long := wrapped([]codeRow{{N: 1, Text: "  return seen.append(id) and more"}, {N: 2, Text: "short"}}, 20)
+	if len(long) != 3 || long[0].Text != "  return seen.append" || long[1].Text != "      (id) and more" || !long[1].More || long[2].More {
+		t.Fatalf("%+v", long)
 	}
 	line := `let a = "x // y" + b(1) // why`
 	if strings.Join(codeBits.FindAllString(line, -1), "") != line {

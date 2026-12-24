@@ -233,10 +233,28 @@ def job_of(text: str) -> dict[str, Any]:
             found = nexus_worker.faults_of(test_program({"source": source}))
         except ToolInputError as exc:
             found = [str(exc)]
-        return {"job": "mend", "keep": heads, "found": found}
+        return {"job": "mend", "keep": heads, "found": found, "source": source}
     if not heads and WRITE.search(asked) and CODE.search(asked) and KOSIKA.search(asked):
         return {"job": "write", "tests": source}
     return {"job": "code" if heads or CODE.search(asked) else ""}
+
+
+def mended(text: str) -> tuple[str, str] | None:
+    """The answer and the program, when a rule alone mends what you pasted and
+    Kosika's tests then pass. No model is needed for that."""
+
+    job = job_of(text)
+    if job["job"] != "mend":
+        return None
+    program = nexus_worker.straightened(job["source"])
+    if program == job["source"]:
+        return None
+    from .mcp_server import test_program
+
+    got = test_program({"source": program})
+    if nexus_worker.faults_of(got) or not got.get("tests"):
+        return None
+    return nexus_worker.told_of(program, got, {**job, "tidied": True}), program
 
 
 def _start(runner: str) -> subprocess.Popen[str]:
@@ -384,6 +402,16 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
             with _talk_lock:
                 _talk.append((text, said))
             return {"plan": plan, "tool": tool, "mind": {"answer": said, "model": "", "by": by}, "steps": steps}
+    if made := mended(whole):
+        said, program = made
+        by = "Mended by a rule and tested by Kosika, with no model"
+        plan = {"tools": ["Kosika's tests"], "steps": ["1. Kosika's tests: " + text[:120]], "on": [True], "by": "word rules", "why": "this needs no model"}
+        kosi_door._say_plan(emit, plan)
+        steps.append(kosi_door._step(by, began, short="kosika_test"))
+        with _talk_lock:
+            _talk.append((whole, said))
+        one = {"n": 1, "of": 1, "state": "passed", "text": program, "faults": []}
+        return {"plan": plan, "tool": "Kosika's tests", "mind": {"answer": said, "model": "", "by": by, "tries": [one]}, "steps": steps}
     if has_sign(whole):
         return by_kosika([])
     runner, chosen = python(), model()
