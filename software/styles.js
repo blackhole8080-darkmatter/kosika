@@ -125,6 +125,7 @@ float folds(vec2 u){float n=vn(u*vec2(16.,7.)+float(vG)*9.);
   if(vG==12||vG==20){float e=exp(-pow(u.y/.075,2.)),h=exp(-pow((u.y-.27)/.06,2.));return .0042*sin(u.y*150.+sin(u.x*34.)*1.5+n*4.)*e+.0028*sin(u.y*95.+u.x*60.+n*4.)*h;}
   if(vG==13){float e=exp(-pow((u.y-.44)/.075,2.)),f=exp(-pow((u.y-.06)/.09,2.)),k=exp(-pow((u.y-.90)/.07,2.));return .0040*sin(u.y*120.+u.x*34.+n*4.)*e+.0042*sin(u.y*135.+sin(u.x*26.)*1.8+n*4.)*f+.0040*sin(u.y*70.-u.x*60.+n*3.)*k;}
   if(vG==16) return .0075*sin(u.x*74.+n*3.2)*smoothstep(.42,.04,u.y);
+  if(vG==24){float k=fract(u.x/.0405);return .0060*(k<.86?k/.86:(1.-k)/.14)*smoothstep(.34,.10,u.y);}
   if(vG==18) return .0030*sin(u.y*260.)*.5+.0030*sin(u.x*180.+n*5.);
   if(vG==5) return .0022*sin(u.x*170.+n*3.);
   return 0.;}
@@ -140,10 +141,16 @@ vec3 worn(vec3 c,vec2 u){vec3 dark=c*.52,pale=mix(c,vec3(1.),.30);float s=0.,t=0
     else if(wear.x<3.5){t=max(t,rule(ax,.0850-.02*u.y,.0010)*step(u.y,.27));for(int i=0;i<3;i++){float r=length(vec2(u.x-.088,u.y-.215+float(i)*.092));c=mix(c,vec3(.10,.07,.06),on(r-.0105));c=mix(c,vec3(.34,.26,.20),on(abs(r-.0075)-.0013));}}
     else if(wear.x<4.5){float v=u.y;if(v>.20&&ax<.030){float b=border(vec2(v,ax-.006),.022)*step(.006,ax);c=mix(c,matC[4],b);s=rule(u.x,0.,.0010);float k=mod(v,.045)-.022;c=mix(c,matC[4],on(length(vec2(u.x,k))-.0052));}
       s=max(s,rule(v,.198,.0014)*step(ax,.030));}
+    else if(wear.x>5.5){for(int i=0;i<2;i++){float r=length(vec2(u.x-.006,u.y-.128+float(i)*.082));c=mix(c,matC[4],on(r-.0085));c=mix(c,matC[4]*.5,on(abs(r-.0060)-.0009));} // a blazer: two buttons, a breast pocket, flap pockets
+      vec2 q=vec2(u.x-.083,u.y-.285);s=on(max(abs(q.x)-.026,abs(q.y)-.0045));t=on(abs(max(abs(q.x)-.0265,abs(q.y+.026)-.031))-.0006);
+      vec2 m=vec2(u.x-.083,u.y-.252);float sh=max(abs(m.x)-.0125,max(m.y-.013,-m.y-.016+abs(m.x)*.75));c=mix(c,matC[4],on(sh));c=mix(c,matC[2],on(sh+.0032)*(1.-on(abs(m.x)-.0011))*(1.-on(abs(m.y-.002)-.0011))); // a crest
+      vec2 f=vec2(ax-.098,u.y+.012);s=max(s,on(abs(max(abs(f.x)-.034,abs(f.y)-.015))-.0010)*step(f.y,.2));s=max(s,rule(u.x,.0,.0012)*step(u.y,.128));
+      float ly=(u.y-.150)/.300,lx=.016+.098*ly-.012*sin(ly*3.1416);if(ly>0.&&ly<1.){float d=ax-lx;c=mix(c,mix(c,vec3(1.),.09),step(d,0.));t=max(t,on(abs(d)-.0010));s=max(s,on(abs(d-.0032)-.0016));t=max(t,on(max(abs(u.y-.372-(ax-.088)*.55)-.0010,abs(ax-.092)-.014))*step(d,.0));}}
     else s=rule(u.y,.105,.0016);} // a dress is seamed at the waist
-  if(vG==17){s=wear.x<4.5?rule(u.y,.375-.10*ax,.0013):rule(u.x,0.,.0012);if(wear.x>2.5&&wear.x<3.5)s=max(s,rule(u.x,0.,.0013)*step(u.y,.375));}
+  if(vG==17){s=wear.x<4.5?rule(u.y,.375-.10*ax,.0013):rule(u.x,0.,.0012);if((wear.x>2.5&&wear.x<3.5)||wear.x>5.5)s=max(s,rule(u.x,0.,.0013)*step(u.y,.375));}
   if(vG==20)t=rule(u.y,.156,.0010);
-  if(vG==19&&wear.z>1.5&&ax<.062){float d=abs(u.y-(.452-.092*(1.-pow(u.x/.062,2.))))/sqrt(1.+pow(47.9*u.x,2.));c=mix(c,matC[4]*(.72+.45*step(.4,fract((u.x+sign(u.x)*(u.y-.36)*.7)/.0085))),on(d-.0030));s=on(abs(d-.0036)-.0008);} // a chain
+  if(vG==19&&wear.z>3.5){s=rule(ax,.0135,.0010);float k=mod(u.y,.062)-.031;c=mix(c,c*.62,on(abs(length(vec2(u.x,k))-.0045)-.0010));} // a buttoned front
+  if(vG==19&&fract(floor(wear.z*.5+.01)*.5)>.25&&ax<.062){float d=abs(u.y-(.452-.092*(1.-pow(u.x/.062,2.))))/sqrt(1.+pow(47.9*u.x,2.));c=mix(c,matC[4]*(.72+.45*step(.4,fract((u.x+sign(u.x)*(u.y-.36)*.7)/.0085))),on(d-.0030));s=on(abs(d-.0036)-.0008);} // a chain
   if(vG==13){float hem=u.y-.048;
     if(wear.y>.5&&wear.y<1.5){vec3 thread=vec3(.80,.47,.16);float w=vn(u*vec2(26.,9.)+3.);
       c=mix(c,mix(c,vec3(.62,.72,.84),.42),smoothstep(.45,.85,w)*(exp(-pow((u.y-.62)/.16,2.))+.55*exp(-pow((u.y-.42)/.07,2.)))*step(ax,.11)); // worn pale on the thigh and the knee
@@ -151,11 +158,13 @@ vec3 worn(vec3 c,vec2 u){vec3 dark=c*.52,pale=mix(c,vec3(1.),.30);float s=0.,t=0
       if(hem<.036)c=mix(c,mix(c,vec3(.66,.74,.84),.55),1.);s=on(abs(hem-.037)-.0014);
       t=max(stitch(u.y,ax-.1175),stitch(u.y,ax-.1235));t=max(t,stitch(u.x,hem-.006));
       c=mix(c,thread,t);t=0.;}
-    else{t=0.;s=max(rule(ax,.1178,.0011),wear.y<2.5?0.:rule(ax,.0,.0012)*.6);}}
+    else{t=0.;s=max(rule(ax,.1178,.0011),wear.y<2.5?0.:wear.y>3.5?0.:rule(ax,.0,.0012)*.6);}}
   if(vG==14&&fract(wear.z*.5)>.25){float v=u.y-.004-(u.x-.02)*.10;s=max(on(abs(u.x-.098-.30*(u.y-.02))-.0014),on(abs(u.x+.028-.3*u.y)-.0014)); // toe cap and heel
     float a=abs(fract((u.x-.55*u.y)/.030)-.5)*.030;float band=on(max(abs(v)-.017,abs(u.x-.030)-.040));c=mix(c,matC[2],band*on(a-.0062));}
   if(vG==15){s=rule(u.y,.0165,.0011);c=mix(c,c*.80,step(u.y,.0055));}
   if(vG==16){t=rule(u.y,.020,.0010);if(wear.x>3.5&&wear.x<4.5){c=mix(c,matC[4],border(vec2(u.x,u.y-.004),.030)*step(.004,u.y)*step(u.y,.036));t=0.;}}
+  if(vG==23){float b=fract((u.y+u.x*.8)/.052);c=mix(c,mix(c,vec3(1.),.70),on((abs(b-.5)-.10)*.052));s=rule(u.y,.440,.0011);}
+  if(vG==24){float k=fract(u.x/.0405);c=mix(c,c*.58,smoothstep(.80,.97,k)*(1.-smoothstep(.985,1.,k)*.4));t=rule(u.y,.018,.0010);}
   if(vG==18){float b=fract(u.y/.060);c=mix(c,mix(c,vec3(1.),.62),step(.68,b)*step(b,.82));}
   return mix(mix(c,dark,s*.85),pale,t*.55);}
 void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5) n=-n;

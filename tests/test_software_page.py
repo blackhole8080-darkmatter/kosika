@@ -386,6 +386,8 @@ console.log(JSON.stringify({made,none,grey:said('man, short hair, grey trousers'
             "kurta": "indigo kurta, cream trousers",
             "dress": "woman, crimson dress, trainers",
             "shirt": "white t shirt, wide trousers, chain",
+            "uniform": "navy blazer, white shirt, crimson tie, grey trousers, loafers",
+            "skirted": "woman, navy blazer, white shirt, crimson tie, grey pleated skirt, knee socks",
         }
         run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent), json.dumps(fits)], capture_output=True, text=True, encoding="utf-8", check=True)
         got = json.loads(run.stdout)
@@ -396,6 +398,11 @@ console.log(JSON.stringify({made,none,grey:said('man, short hair, grey trousers'
         self.assertEqual(got["none"], [None, None, None])  # older figures and warriors keep their own clothes
         self.assertGreater(got["made"]["jacket"]["front"], 0)  # an open jacket shows the shirt
         self.assertEqual(got["made"]["closed"]["front"], 0)
+        for name in ("uniform", "skirted"):
+            self.assertIn(23, got["made"][name]["codes"], name)  # the tie
+            self.assertIn(19, got["made"][name]["codes"], name)  # the shirt, in the blazer's opening
+        self.assertIn(24, got["made"]["skirted"]["codes"])  # pleats
+        self.assertNotIn(13, got["made"]["skirted"]["codes"])  # and no trousers under them
         self.assertIn(16, got["made"]["coat"]["codes"])  # a coat, a kurta and a dress hang below the waist
         self.assertNotIn(3, got["made"]["dress"]["mats"])
         self.assertIsNone(got["grey"])  # grey trousers do not turn the hair grey

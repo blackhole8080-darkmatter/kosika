@@ -7,6 +7,7 @@ One entry per task: date, what changed, tests run with counts, what is untested.
 Changed: figures in the six film styles can wear modern clothes, said in the kit words with a
 colour before each piece (new `software/wardrobe.js`): bomber jacket, hoodie, overcoat, kurta,
 dress, t shirt, three kinds of trousers and trainers, with scarf, headphones, watch and chain.
+For a school uniform: blazer, collared shirt, tie, pleated skirt, knee socks and loafers.
 Hands have a wrist (`bow`, `tilt`) and a track for each finger, with dials in the editor.
 `std/software_hands.kos` has 12 gestures and a wave. `examples/software/wardrobe.kos`,
 "Five Friends", shows them on five people. "Grey" now means grey hair only when it is said of
