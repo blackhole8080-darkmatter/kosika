@@ -2,6 +2,159 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
+
+Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
+`sw_talk` moves its lips; both come from one plan of sounds, lengths and pitch.
+It knows 187 words, and any other word is spelled out in its place. New
+`software/voice.js` speaks the plan from numbers, after Klatt's published
+formant synthesizer: no recording and no model. A sound plan now has `lines`,
+`software/sound.js` turns the rest of the sound down under them, and
+`software/sound.mjs` also writes subtitles (`.srt`). Heads take three new tracks,
+`talk`, `say` and `wide`. A long beard comes with a moustache that joins it.
+"A Letter for Bhanu" has four spoken lines.
+
+Verified: std tests for speech 7, sound 5 and software 21 on both engines, software
+page tests with two new ones, name clash and hash tests (26 passed together), Go
+tests. Both engines give the same letter scene. All 336 frames drawn and a sheet
+of them looked at, and the mouth looked at close up through two lines. The full
+Python suite: 2,952 passed and 2 failed, both in `tests/test_rust_adapter.py`,
+which fail the same way on this machine without this change.
+
+Not verified: nobody has listened to the voices. They were checked with speech
+recognition (pocketsphinx, any words allowed). On 15 sentences that were not used
+for tuning it got 110 of 148 words right over the two voices, and 13 of 74 for
+eSpeak NG on the same sentences. On the 17 used for tuning it got about half. It
+heard "thank" as "sent" every time. The live player and its Record video button
+are still silent.
+
+## 2026-12-23 · Figures with life between their key poses
+
+Changed: `sw_life(who, side, amount, from, to)` in `std/software.kos` asks for
+life in a figure, and new `software/life.js` adds it as each frame is drawn:
+weight on one leg with the hips and chest tilted against each other, a slow
+drift, a head that leads and arms that trail, a small wind-up and a settle. Feet
+stay planted, and so do hands on a sword, on the floor or passing a letter. In
+`software/player.html`, `pose` now wraps `trackPose`, which is the tracks alone;
+a shot paused in the editor shows only its tracks. "A Letter for Bhanu" uses it.
+
+Verified: std tests for software 21 on both engines, software page tests with a
+new one for life, name clash and hash tests (24 passed together), Go tests.
+Both engines give the same letter scene. All 336 frames drawn and sheets of them
+looked at beside the film from before. In that scene planted feet move at most
+0.2 cm a frame, and the hands meet at the letter.
+
+Not verified: playback on a real GPU, and life on a figure in a fight or a run,
+and the full Python suite, which was last run on the branch below this one.
+
+## 2026-12-23 · A second character, a rooftop, and sound
+
+Changed: the film styles' figure takes the kit words `elder`, `turban`, `shawl`,
+`robe` and `long beard`, and colours named in the words. `sw_terrace`, `sw_kite`,
+`sw_letter` and `sw_frame_problems_of` in `std/software.kos`, `sw_reach_of` in
+`std/software_ik.kos`. New `std/software_sound.kos` plans a scene's sound and
+music from the scene itself; `software/sound.js` plays it, `software/sound.mjs`
+writes a WAV, and `software/export.mjs --sound` puts it under the film. New
+scene `examples/software/letter.kos`, "A Letter for Bhanu", 14 seconds.
+
+Fixed: a line down the sky in four styles when the camera looked towards -z.
+
+Verified: std tests for software 20, inverse kinematics 7 and sound 4, on both
+engines; software page tests 18; 387 program hashes match. Both engines give the
+same letter scene, with no problems found in it. All 336 frames drawn and a
+sheet of them looked at, and one moment in the other five styles. Older scenes
+compared with the version before: clay and comic are identical in the frame
+checked, and film style frames differ in about 0.01% of pixels. A one second
+export with `--sound` has both picture and sound.
+
+The full Python suite, run after merging studio: 2,946 passed and 3 failed. One
+was real and is fixed: `sw_score` was already a name in `std/software_edit.kos`,
+so the one here is now `sw_music`. The other two are in `tests/test_rust_adapter.py`,
+which this does not touch, and fail the same way without it.
+
+Not verified: playback on a real GPU. The sound was checked
+by measurement (levels, timing and spectrum), not by ear. The live player and
+its Record video button are still silent.
+
+## 2026-12-23 · Carved buildings in the city
+
+Changed: `software/city.js` gives near towers corner piers, ledges, pillars,
+sunshades, ribbed domes, stepped buttresses and roof edges, and the closest ones
+balconies with rails. Each corner of the mesh now says if it is a wall, plain
+stone or a dome. `software/styles.js` carves the walls: windows sunk into them
+that shift with the camera, frames, sills, lattices, shade under ledges, and
+three kinds of carved band; domes are tiled. All six film styles use it.
+
+Verified: software page tests 16 (the city test now also checks the stonework
+and that it stays out of the open middle). "The Wind Courier" filmed again, and
+two of its moments looked at in the other five styles.
+
+Not verified: the full suites, and playback on a real GPU. Drawing the short
+took about a quarter longer than before on a cloud CPU.
+
+## 2026-12-23 · Fingers and richer clothes in the film styles
+
+Changed: `KosikaFigure` has hands with five jointed fingers, meshed finer than
+the body and posed by new `hand` and `index` tracks on a forearm, or by the arm
+itself. Kosika checks both tracks, and the editor has a slider for each. Cloth
+has woven borders, folds and a crest, painted in `software/styles.js` from
+where each point lies on its garment. New kit word `satchel`. The Vira sky no
+longer has a straight edge in its clouds.
+
+Verified: std/software 19 on the Go engine, software page tests 16, one new
+each. "The clash" in four styles and "The Wind Courier" looked at frame by frame.
+
+Not verified: the full suites, and playback on a real GPU. Hands do not close
+round what they touch, except a sword.
+
+## 2026-12-23 · A city, a sixth film style, a short and a poster
+
+Changed: `sw_city`, `sw_city_rising` and `sw_spire` in `std/software.kos`, grown
+by `software/city.js` (about 800 towers from a seed). `nagari` in
+`std/anime_styles.kos`, ink and watercolour, painted by `software/styles.js`,
+which now paints walls, windows and washes on a city in all six styles. The film
+scarf is long and hangs on springs. The kit word `woman` gives a slighter build.
+`software/poster.mjs` and `software/lettering.js` make posters. New short:
+`examples/software/courier.kos`, "The Wind Courier", 9 s in four shots.
+
+Verified: anime_styles 6 and software 18 on the Go engine, software page tests
+15, one of them new (a city is the same from its seed and leaves its middle
+open). Both engines give the same courier scene, with no problems found.
+
+Not verified: the full suites, and playback on a real GPU. A city frame takes
+about 5 s on a cloud CPU.
+
+## 2026-12-23 · Livelier faces in the film styles
+
+Changed: `KosikaFigure.face` reads smile, brow, open and blink together, so
+anger, grief, shock and joy each have their own lids, brows, folds and mouth.
+The jaw drops with the mouth, the eyes follow the nearest other fighter, and
+the nose casts a shadow. In `styles.js`, skin out of the light shows a lighter
+and a darker plane, and is warm where light turns to shade. No tracks change.
+
+Verified: software page tests 14, one of them new (every expression in the
+editor's menu draws its own face; only an open mouth drops the jaw). Comic,
+grey and chalkboard frames of "The clash" are pixel-identical to before. Five
+expressions drawn in all five styles, and a 7 s acting clip.
+
+Not verified: the full suites (left to CI), and playback on a real GPU.
+
+## 2026-12-23 · Hair and cloth that move in the film styles
+
+Changed: `KosikaFigure.sway` in `software/figure.js` hangs hair, sash and coat
+skirt on damped springs, worked out from the pose itself so any frame can be
+drawn alone. `sculpt.js` meshes the sash and skirt apart from the body, so they
+swing clear of it, and marks how freely each point swings. `styles.js` applies
+the swing on the GPU.
+
+Verified: software page tests 13, one of them new (lags, overshoots, settles,
+same frame twice). Comic, grey and chalkboard frames of "The clash" are
+pixel-identical to before. A 192-frame video in five styles, and "The standoff".
+
+Not verified: the full suites (left to CI), and playback on a real GPU. The
+springs cost 8 ms a frame here for the seventeen figures of "The standoff".
+Cloth does not collide with arms or swords.
+
 ## 2026-12-23 · Better bodies and faces in the film styles
 
 Changed: new `software/figure.js` (body, clothes, head, hair and drawn face for
