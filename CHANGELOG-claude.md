@@ -109,6 +109,24 @@ styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
 Untested: playback on a laptop with a graphics card. Knees and elbows still
 pinch when bent hard, and cloth can cut into itself.
 
+## 2026-12-24 · Saving a crowd shot no longer needs 5 GB
+
+Saving an edited crowd shot could end in "Kosika could not build the shot: no
+answer". The check for figures walking through each other looked up every
+figure's hips again for every pair, and the run record keeps what each call was
+given: 1 GB of record for a seven-second shot of 18 figures.
+
+Changed: `sw_path_problems` in `software.kos` works out each figure's hips once,
+from the hips' own tracks. It finds the same problems.
+
+Checked: the saved standoff gives the same bytes as before with 0.36 GB instead
+of 5.4 GB in the Go engine and 0.38 GB instead of 7.9 GB in the Python engine;
+20 variants of five other shots, 24 path problems among them, give the same
+problems. The full Python suite and the Go tests pass, and the crowd test now also
+fails when the record passes 100 MB. GitHub's Windows tests pass too.
+Not verified: that memory was what stopped the run is inferred, not
+seen: the shot built here, on 16 GB.
+
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
 Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
