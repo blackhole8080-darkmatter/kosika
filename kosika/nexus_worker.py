@@ -59,7 +59,7 @@ test "labels" {
 ```
 Types: Text, Number, Bool, Text[], Number[]. Text? may be null: use value.or("").
 A test holds only expect lines, never let. A function's last line is a return. No semicolons, no len(x), no && || !: write and, or, not.
-let never changes; var may. A number before text needs .to_text(). Division gives a fraction: (a / b).floor().
+let never changes; var may. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction: (a / b).floor().
 Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() replace(a, b) slice(start, end)
 Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
 items[0] is an item; items.first() and items.last() may be null."""
@@ -120,6 +120,12 @@ def without_tests(source: str) -> str:
     return "".join([*kept, source[at:]]).strip()
 
 
+def heads_of(source: str) -> dict[str, str]:
+    """Each function's first line, by its name, with the spacing made even."""
+
+    return {m[1]: " ".join(m[0].split()) for m in re.finditer(r"(?m)^[ \t]*fn (\w+)[^{\n]*", source)}
+
+
 def faults_of(got: dict[str, Any]) -> list[str]:
     """What kosika_test found wrong, in its own words; [] when nothing is."""
 
@@ -145,6 +151,10 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
             lines.append("The tests are part of the program, so read them too.")
     else:
         lines.append("Kosika finds no mistake in this program, but it has no tests, so nobody checked that it does what you want.")
+    now = heads_of(program)
+    for name, head in (given.get("keep") or {}).items():
+        if now.get(name) != head:
+            lines.append(f"Look at this first: I changed the first line of {name}. It was: {head}")
     return "\n".join(lines) + "\n\n" + program.strip()
 
 
@@ -157,6 +167,8 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
 
     server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
     ask, history, program, got = given["text"], [], "", {}
+    spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
+    keep = given.get("keep") or {}
     if given.get("found"):
         ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
     async with Client(server) as kosika:
@@ -166,7 +178,8 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             fresh = program_in(str(done.output))
             if fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
                 fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
-            lost = [name for name in given.get("keep") or [] if not re.search(rf"\bfn\s+{re.escape(name)}\b", fresh)]
+            now = heads_of(fresh)
+            lost = [name for name in keep if name not in now]
             if not fresh or lost:
                 ask = "Reply with the whole program in one ```kosika block" + (", and keep " + ", ".join(lost) if lost else "") + "."
                 continue
@@ -174,9 +187,18 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             program = fresh
             got = (await kosika.call_tool("kosika_test", {"source": program}, raise_on_error=False)).structured_content or {}
             faults = faults_of(got)
+            changed = [head for name, head in keep.items() if now[name] != head]
+            if not faults and changed and spare is None:
+                # A first line may be the fault itself, so this is asked once.
+                spare = program, got
+                ask = ("You changed a function's first line, so callers of it break. If the fault can be mended inside the "
+                       "function, keep this line exactly: " + "; ".join(changed) + "\nReply with the whole program in one ```kosika block.")
+                continue
             if not faults:
                 break
             ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+    if spare and faults_of(got):
+        program, got = spare
     return told_of(program, got, given) if program else f"I could not do this: in {TRIES} tries the model gave no whole program."
 
 

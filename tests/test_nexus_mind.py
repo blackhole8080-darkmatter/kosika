@@ -194,7 +194,7 @@ def test_what_an_ask_wants_with_a_program(text, wanted):
 def test_a_program_to_mend_is_checked_first_and_goes_to_its_mind(mind):
     ask = "Why does this fail?\n\n" + TWICE + 'test "t" {\n  let got = twice(4)\n  expect got == 8\n}'
     job = nexus_mind.job_of(ask)
-    assert job["job"] == "mend" and job["keep"] == ["twice"] and "Expected 'expect'" in job["found"][0]
+    assert job["job"] == "mend" and job["keep"] == {"twice": "fn twice(n: Number) -> Number"} and "Expected 'expect'" in job["found"][0]
     assert not nexus_mind.has_sign(ask) and not nexus_mind.has_sign("Write a kosika program that draws a card")
     mind('tell({"step": "kosika_test"})\ntell({"answer": str(len(given["text"]))})\n')
     got = nexus_mind.ask(ask + "\n" + "// more\n" * 100)
@@ -223,3 +223,11 @@ def test_only_code_says_how_the_tests_went():
     bad = nexus_worker.told_of(wrong, run_program_tests({"source": wrong}), given)
     assert "did not get this right" in bad and "left is 12, right is 8" in bad and "passed" not in bad
     assert "nobody checked" in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), {"job": "write"})
+
+
+def test_a_changed_first_line_is_pointed_out():
+    given = {"job": "mend", "found": ["x"], "keep": {"twice": "fn twice(n: Number) -> Text"}}
+    said = nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), given)
+    assert "I changed the first line of twice. It was: fn twice(n: Number) -> Text" in said
+    given["keep"] = nexus_worker.heads_of(TWICE)
+    assert "first line" not in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), given)

@@ -182,10 +182,13 @@ A language card of under 2,200 letters replaces the guide. Asks to write or
 fix a Kosika program now reach Nexus's mind, up to 4,000 letters long. Other
 talk no longer loads any tools.
 
-Verified on Linux with real Pydantic AI 2.84.0, Kosika's MCP server and a
-scripted model: a wrong program is mended or reported as wrong, never as
-passing. Not verified: how many jobs a real model now gets right, and the
-laptop.
+The same ten jobs again with the same 4B model: 10 right, in 5 to 49 seconds.
+Six new ones: 4 right, one that said it had failed, and one that "fixed" a
+function by changing what it returns. A changed first line is now sent back
+once and, if it stays, pointed out.
+
+Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
+Not verified: the laptop's smaller model, and the last change with a real one.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 

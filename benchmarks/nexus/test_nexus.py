@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import core  # noqa: E402
 import run as duel  # noqa: E402
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart  # noqa: E402
-from pydantic_ai.models.function import DeltaToolCall, FunctionModel  # noqa: E402
+from pydantic_ai.models.function import FunctionModel  # noqa: E402
 
 from kosika import nexus_worker  # noqa: E402
 
@@ -67,20 +67,32 @@ def test_the_duel_numbers_are_the_ones_written_down():
     assert got == {"kosika": (8, 8, 8, 34), "outside": (5, 5, 5, 41), "strict": (8, 8, 8, 41)}
 
 
-@pytest.mark.parametrize("tools", [False, True])
-def test_the_windows_mind_talks_and_can_only_check_kosika(monkeypatch, tools):
-    seen, told = [], []
+HEAD = "fn size(names: Text[]) -> Number"
+TESTS = 'test "size" {\n  expect size(["a", "b"]) == 2\n}\n'
+
+
+def in_block(body, head=HEAD):
+    return "```kosika\n" + head + " { return " + body + " }\n```\nAll tests pass!"
+
+
+@pytest.mark.parametrize("job, replies, steps, wanted, never", [
+    ({}, ["Good evening."], 0, "Good evening.", "Kosika ran"),
+    ({"job": "write", "tests": TESTS}, [in_block("names.length() + 1"), in_block("names.length()")], 2, "it passed", "All tests pass"),
+    ({"job": "write", "tests": TESTS}, [in_block("1"), "I'll fix that.", in_block("1")], 2, "did not get this right", "pass"),
+    ({"job": "write", "tests": TESTS}, ["No.", "No.", "No."], 0, "gave no whole program", "pass"),
+    # A fix that changes the first line is sent back once, then pointed out.
+    ({"job": "mend", "keep": {"size": HEAD}}, [in_block('"2"', HEAD.replace("Number", "Text")), in_block("names.length()")], 2, HEAD, "I changed"),
+    ({"job": "mend", "keep": {"size": HEAD}}, [in_block('"2"', HEAD.replace("Number", "Text")), in_block("oops"), in_block("oops")], 3, "I changed the first line of size", "did not get"),
+])
+def test_the_windows_mind_only_writes_and_kosika_tests(monkeypatch, job, replies, steps, wanted, never):
+    told, left = [], list(replies)
     monkeypatch.setattr(nexus_worker, "tell", told.append)
 
-    async def scripted(messages, info):
-        seen.append({t.name for t in info.function_tools})
-        if tools and len(seen) == 1:
-            yield {0: DeltaToolCall(name="kosika_check", json_args=json.dumps({"source": GOOD}), tool_call_id="1")}
-        else:
-            yield "Checked." if tools else "Good evening."
+    def scripted(messages, info):
+        assert not info.function_tools
+        return ModelResponse(parts=[TextPart(left.pop(0))])
 
-    given = {"text": "hello", "history": [["a", "b"]], "tools": tools, "kosika_python": sys.executable, "root": str(core.ROOT)}
-    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=scripted)))
-    assert said == ("Checked." if tools else "Good evening.")
-    assert seen[0] == (nexus_worker.TOOLS if tools else set())
-    assert told == ([{"step": "kosika_check"}] if tools else [])
+    given = {"text": "hello", "history": [["a", "b"]], "kosika_python": sys.executable, "root": str(core.ROOT), **job}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(scripted)))
+    assert wanted in said and never not in said and not left
+    assert told == [{"step": "kosika_test"}] * steps

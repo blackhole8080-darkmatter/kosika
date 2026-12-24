@@ -205,18 +205,18 @@ def job_of(text: str) -> dict[str, Any]:
 
     at = PASTED.search(text)
     asked, source = (text[:at.start()], text[at.start():].replace("```", "").strip() + "\n") if at else (text, "")
-    names = re.findall(r"(?m)^[ \t]*fn (\w+)", source)
-    if names and MEND.search(asked):
+    heads = nexus_worker.heads_of(source)
+    if heads and MEND.search(asked):
         from .mcp_server import ToolInputError, test_program
 
         try:
             found = nexus_worker.faults_of(test_program({"source": source}))
         except ToolInputError as exc:
             found = [str(exc)]
-        return {"job": "mend", "keep": names, "found": found}
-    if not names and WRITE.search(asked) and CODE.search(asked) and KOSIKA.search(asked):
+        return {"job": "mend", "keep": heads, "found": found}
+    if not heads and WRITE.search(asked) and CODE.search(asked) and KOSIKA.search(asked):
         return {"job": "write", "tests": source}
-    return {"job": "code" if names or CODE.search(asked) else ""}
+    return {"job": "code" if heads or CODE.search(asked) else ""}
 
 
 def _start(runner: str) -> subprocess.Popen[str]:
