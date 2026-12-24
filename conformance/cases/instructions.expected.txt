@@ -1,0 +1,3 @@
+PASS  the answer is read as any other model's
+PASS  plain text too
+2 passed, 0 failed

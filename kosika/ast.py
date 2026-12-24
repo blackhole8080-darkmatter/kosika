@@ -620,6 +620,10 @@ class ModelDecl:
     # and the answer fills the output record's one Text field. A small model
     # writes a file far better as itself than escaped inside a JSON string.
     plain: bool = False
+    # `instructions: [task, menu]`: the input's Text fields that are the
+    # model's instructions. They go in the system message, as plain text, and
+    # what is left is the question. See `model_steps.messages_of`.
+    instructions: tuple[str, ...] = ()
     # The declaration-body fields a model config carries: `base`, `embed`,
     # `sources`, `limits`, `cache`, `fallback`. Values are what the parser
     # read, not yet typed; the checker types them. Ordered pairs, so the
@@ -1021,6 +1025,7 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "learns": (False,),
     "remembered": (False,),
     "plain": (False,),
+    "instructions": ((), []),
     "learn_by": (None,),
     "learn_near": (False,),
     "each_item": (None,),

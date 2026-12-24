@@ -192,6 +192,8 @@ func LowerThinking(program *Program) (lowered *Program, refused string) {
 			made.Evidence = kind
 			// What a thinking step gives is a record, whatever its model.
 			made.Plain = false
+			// Its input is the step's own, not the fields these name.
+			made.Instructions = nil
 			generated[name] = &made
 			order = append(order, name)
 		}

@@ -743,6 +743,28 @@ the doctor and steward on a real laptop.
 Not changed: two runs that learn in the same step at the same moment still
 each write their own list, so the last one's lessons are the ones kept.
 
+## 2026-12-23 · A model's instructions can stand before the question
+
+- `instructions: [task, menu]` in a model names the input's Text fields that
+  are sent in the system message, as plain text, in both engines. What is left
+  is the question. The answer is checked as before.
+- Fixed in the Go engine: `use_model ... with evidence` did not tell the model
+  to give quotes, though it refused an answer without them. The Python engine
+  always did.
+
+Measured with Qwen3 4B on a 4-core CPU, picking one of Kosi's helpers for 80
+requests, the words the same in each pair (right answers, seconds each):
+
+| | In one JSON object | As instructions |
+|---|---|---|
+| Kosi's present words | 58, 12.8 s | 61, 7.2 s |
+| The models thread's words | 60, 13.1 s | 67, 7.7 s |
+
+The time is saved because the instructions are the same for each request and
+are read once. The gain in right answers is small and from one model and one
+task. Instructions after the answer's schema did worse than before it on the 40
+requests tried (30 against 32), so they stand before it.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

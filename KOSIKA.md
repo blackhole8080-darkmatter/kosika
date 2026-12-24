@@ -669,6 +669,29 @@ answer as the model gave it, marked `plain`, and replay reads it the same
 way. A test scripts such a model with its record, `answers writer:
 [{text: "..."}]`, and the model is taken to have said that field's text.
 
+`instructions: [task, menu]` names Text fields of the input that are the
+model's instructions rather than its question:
+
+```kosika
+record Ask { task: Text menu: Text ask: Text }
+
+model picker {
+  input: Ask
+  output: Pick
+  instructions: [task, menu]
+}
+```
+
+They are sent at the start of the system message, in the order named, each as
+plain text with a blank line after it. The user message is what is left: one Text
+field as it is, anything else as a JSON object. Without `instructions` the
+whole input is one JSON object in the user message. Each name MUST be a
+different Text field of the input, and at least one field MUST be left. The
+answer is checked in the same way, and the trace keeps the whole input. The
+fields named are trusted as instructions, so text from a stranger, such as a
+web page, belongs in the question. A thinking step that uses the model has an
+input of its own and ignores `instructions`.
+
 ### General models and thinking steps
 
 `model name`, with no body or with only `deployment` and `parameters`, declares

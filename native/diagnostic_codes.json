@@ -525,7 +525,7 @@
   ],
   [
    "check/invalid-model",
-   "^Model .* deployment must not be empty|^Model .* stop must contain|^Model .* requires a known input record and an output record or choice"
+   "^Model .* deployment must not be empty|^Model .* stop must contain|^Model .* requires a known input record and an output record or choice|^Model '[^']+' instructions (name|take) "
   ],
   [
    "parse/invalid-model",

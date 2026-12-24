@@ -192,6 +192,15 @@ workflow main(question: Question) -> Answer {
 }
 ```
 
+When the input holds a task or a menu as well as the question, name those
+fields as instructions. They are sent as plain text before the question, so a
+local model reads them once and answers the next question sooner:
+
+```kosika
+record Ask { task: Text menu: Text ask: Text }
+model picker { input: Ask output: Answer instructions: [task, menu] }
+```
+
 A model step can be held to the same quote rule:
 
 ```kosika
