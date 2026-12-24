@@ -2,23 +2,158 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
-## 2026-12-23 · What the installer's first laptop test found
+## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
-- Kosika no longer hangs at full processor when Windows refuses to let it write
-  a memory. It tried again without end; now it says so at once
-  (`kosika/memory.py`).
-- Uninstalling removes the app folder even when the program cannot use the
-  Temp folder. Before, `uninstall.exe` itself stayed behind.
-- `desktop/try_install.py` keeps every file of its test in the scratch folder,
-  and also tries an uninstall without a Temp folder.
-- The tests of Kosi's window no longer write in the data folder of an installed
-  Kosika Studio.
-- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
-  installs an older version with data in it, installs the new one over it, and
-  uninstalls. Every file of the data must stay the same, byte for byte.
+Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
+`sw_talk` moves its lips; both come from one plan of sounds, lengths and pitch.
+It knows 187 words, and any other word is spelled out in its place. New
+`software/voice.js` speaks the plan from numbers, after Klatt's published
+formant synthesizer: no recording and no model. A sound plan now has `lines`,
+`software/sound.js` turns the rest of the sound down under them, and
+`software/sound.mjs` also writes subtitles (`.srt`). Heads take three new tracks,
+`talk`, `say` and `wide`. A long beard comes with a moustache that joins it.
+"A Letter for Bhanu" has four spoken lines.
 
-Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
-are tried by the "Windows installer" check.
+Verified: std tests for speech 7, sound 5 and software 21 on both engines, software
+page tests with two new ones, name clash and hash tests (26 passed together), Go
+tests. Both engines give the same letter scene. All 336 frames drawn and a sheet
+of them looked at, and the mouth looked at close up through two lines. The full
+Python suite: 2,952 passed and 2 failed, both in `tests/test_rust_adapter.py`,
+which fail the same way on this machine without this change.
+
+Not verified: nobody has listened to the voices. They were checked with speech
+recognition (pocketsphinx, any words allowed). On 15 sentences that were not used
+for tuning it got 110 of 148 words right over the two voices, and 13 of 74 for
+eSpeak NG on the same sentences. On the 17 used for tuning it got about half. It
+heard "thank" as "sent" every time. The live player and its Record video button
+are still silent.
+
+## 2026-12-23 · Figures with life between their key poses
+
+Changed: `sw_life(who, side, amount, from, to)` in `std/software.kos` asks for
+life in a figure, and new `software/life.js` adds it as each frame is drawn:
+weight on one leg with the hips and chest tilted against each other, a slow
+drift, a head that leads and arms that trail, a small wind-up and a settle. Feet
+stay planted, and so do hands on a sword, on the floor or passing a letter. In
+`software/player.html`, `pose` now wraps `trackPose`, which is the tracks alone;
+a shot paused in the editor shows only its tracks. "A Letter for Bhanu" uses it.
+
+Verified: std tests for software 21 on both engines, software page tests with a
+new one for life, name clash and hash tests (24 passed together), Go tests.
+Both engines give the same letter scene. All 336 frames drawn and sheets of them
+looked at beside the film from before. In that scene planted feet move at most
+0.2 cm a frame, and the hands meet at the letter.
+
+Not verified: playback on a real GPU, and life on a figure in a fight or a run,
+and the full Python suite, which was last run on the branch below this one.
+
+## 2026-12-23 · A second character, a rooftop, and sound
+
+Changed: the film styles' figure takes the kit words `elder`, `turban`, `shawl`,
+`robe` and `long beard`, and colours named in the words. `sw_terrace`, `sw_kite`,
+`sw_letter` and `sw_frame_problems_of` in `std/software.kos`, `sw_reach_of` in
+`std/software_ik.kos`. New `std/software_sound.kos` plans a scene's sound and
+music from the scene itself; `software/sound.js` plays it, `software/sound.mjs`
+writes a WAV, and `software/export.mjs --sound` puts it under the film. New
+scene `examples/software/letter.kos`, "A Letter for Bhanu", 14 seconds.
+
+Fixed: a line down the sky in four styles when the camera looked towards -z.
+
+Verified: std tests for software 20, inverse kinematics 7 and sound 4, on both
+engines; software page tests 18; 387 program hashes match. Both engines give the
+same letter scene, with no problems found in it. All 336 frames drawn and a
+sheet of them looked at, and one moment in the other five styles. Older scenes
+compared with the version before: clay and comic are identical in the frame
+checked, and film style frames differ in about 0.01% of pixels. A one second
+export with `--sound` has both picture and sound.
+
+The full Python suite, run after merging studio: 2,946 passed and 3 failed. One
+was real and is fixed: `sw_score` was already a name in `std/software_edit.kos`,
+so the one here is now `sw_music`. The other two are in `tests/test_rust_adapter.py`,
+which this does not touch, and fail the same way without it.
+
+Not verified: playback on a real GPU. The sound was checked
+by measurement (levels, timing and spectrum), not by ear. The live player and
+its Record video button are still silent.
+
+## 2026-12-23 · Carved buildings in the city
+
+Changed: `software/city.js` gives near towers corner piers, ledges, pillars,
+sunshades, ribbed domes, stepped buttresses and roof edges, and the closest ones
+balconies with rails. Each corner of the mesh now says if it is a wall, plain
+stone or a dome. `software/styles.js` carves the walls: windows sunk into them
+that shift with the camera, frames, sills, lattices, shade under ledges, and
+three kinds of carved band; domes are tiled. All six film styles use it.
+
+Verified: software page tests 16 (the city test now also checks the stonework
+and that it stays out of the open middle). "The Wind Courier" filmed again, and
+two of its moments looked at in the other five styles.
+
+Not verified: the full suites, and playback on a real GPU. Drawing the short
+took about a quarter longer than before on a cloud CPU.
+
+## 2026-12-23 · Fingers and richer clothes in the film styles
+
+Changed: `KosikaFigure` has hands with five jointed fingers, meshed finer than
+the body and posed by new `hand` and `index` tracks on a forearm, or by the arm
+itself. Kosika checks both tracks, and the editor has a slider for each. Cloth
+has woven borders, folds and a crest, painted in `software/styles.js` from
+where each point lies on its garment. New kit word `satchel`. The Vira sky no
+longer has a straight edge in its clouds.
+
+Verified: std/software 19 on the Go engine, software page tests 16, one new
+each. "The clash" in four styles and "The Wind Courier" looked at frame by frame.
+
+Not verified: the full suites, and playback on a real GPU. Hands do not close
+round what they touch, except a sword.
+
+## 2026-12-23 · A city, a sixth film style, a short and a poster
+
+Changed: `sw_city`, `sw_city_rising` and `sw_spire` in `std/software.kos`, grown
+by `software/city.js` (about 800 towers from a seed). `nagari` in
+`std/anime_styles.kos`, ink and watercolour, painted by `software/styles.js`,
+which now paints walls, windows and washes on a city in all six styles. The film
+scarf is long and hangs on springs. The kit word `woman` gives a slighter build.
+`software/poster.mjs` and `software/lettering.js` make posters. New short:
+`examples/software/courier.kos`, "The Wind Courier", 9 s in four shots.
+
+Verified: anime_styles 6 and software 18 on the Go engine, software page tests
+15, one of them new (a city is the same from its seed and leaves its middle
+open). Both engines give the same courier scene, with no problems found.
+
+Not verified: the full suites, and playback on a real GPU. A city frame takes
+about 5 s on a cloud CPU.
+
+## 2026-12-23 · Livelier faces in the film styles
+
+Changed: `KosikaFigure.face` reads smile, brow, open and blink together, so
+anger, grief, shock and joy each have their own lids, brows, folds and mouth.
+The jaw drops with the mouth, the eyes follow the nearest other fighter, and
+the nose casts a shadow. In `styles.js`, skin out of the light shows a lighter
+and a darker plane, and is warm where light turns to shade. No tracks change.
+
+Verified: software page tests 14, one of them new (every expression in the
+editor's menu draws its own face; only an open mouth drops the jaw). Comic,
+grey and chalkboard frames of "The clash" are pixel-identical to before. Five
+expressions drawn in all five styles, and a 7 s acting clip.
+
+Not verified: the full suites (left to CI), and playback on a real GPU.
+
+## 2026-12-23 · Hair and cloth that move in the film styles
+
+Changed: `KosikaFigure.sway` in `software/figure.js` hangs hair, sash and coat
+skirt on damped springs, worked out from the pose itself so any frame can be
+drawn alone. `sculpt.js` meshes the sash and skirt apart from the body, so they
+swing clear of it, and marks how freely each point swings. `styles.js` applies
+the swing on the GPU.
+
+Verified: software page tests 13, one of them new (lags, overshoots, settles,
+same frame twice). Comic, grey and chalkboard frames of "The clash" are
+pixel-identical to before. A 192-frame video in five styles, and "The standoff".
+
+Not verified: the full suites (left to CI), and playback on a real GPU. The
+springs cost 8 ms a frame here for the seventeen figures of "The standoff".
+Cloth does not collide with arms or swords.
 
 ## 2026-12-23 · Better bodies and faces in the film styles
 
@@ -69,6 +204,122 @@ engines, and the page itself in a browser with "hello", "thanks!", a program it
 knows and one it does not. The hash baseline moved for the two edited programs
 only.
 Not verified: on Windows, with a real model, or in Kosi's window.
+
+## 2026-12-24 · Nexus's mind stays awake between asks
+
+On the laptop the last change made sums and "what is running" right and
+instant, and the window ran at 29 to 30 frames a second. Nexus's own answers
+still took 20 to 47 seconds, about 9 of them for loading Pydantic AI again
+each time, and one answer invented that Kosi is about "combat". Its process
+now stays for the next ask and stops after ten quiet minutes, or with Studio.
+How Nexus differs from Kosi is now written text, not a model's guess.
+
+Verified on Linux with real Pydantic AI 2.84.0 and a stand-in model: 4.3
+seconds for the first ask, 0.02 for the next. Not verified: the laptop.
+
+## 2026-12-23 · Nexus's first real answers, and what they showed
+
+Five questions on the laptop, answered by qwen3:1.7b through Pydantic AI
+2.84.0: three were answered by Nexus's own mind in 32 to 46 seconds, "what is
+17 times 23" went to Research and came back as physics papers, and "what can
+you do that Kosi can't" got the list of tools. Now a plain sum and "which
+parts are running" are answered by code, at once and with no model, and the
+card says so. Talk about Nexus and Kosi goes to Nexus's mind, which is told
+what each of them can really do. A qwen3 model no longer thinks aloud first.
+
+Verified: new tests in tests/test_nexus_mind.py and desktop/kosi. Not
+verified: the new answers and their speed on the laptop's model.
+
+## 2026-12-23 · Nexus keeps its talk on the laptop too
+
+Nexus's own mind follows "Chat: this laptop" like Kosi: a model in Ollama
+here, or Groq's free model after your yes, and never the model router. The
+switch and any question card now also show in Nexus's window, and the card
+names both. Also fixed: a closing brace lost when PRs 129 and 133 met, which
+stopped Kosi's window from compiling on studio.
+
+Verified: one new test in tests/test_nexus_mind.py, desktop/kosi Go tests.
+Not verified: a real model, and the button on Windows.
+
+## 2026-12-23 · Nexus in white light
+
+Nexus's window, ask bar and answers are bordered in white light, the engine
+stands in a hologram's beam, and Nexus comes up piece by piece when called
+(`desktop/kosi/nexus_light.go`). Readings are a dial in a tall window. Rings
+no longer jump when Nexus starts or stops working. From the laptop test:
+engine runs now use Kosi's own data folder, because Windows refused one in
+Temp, and the engine test builds an `.exe` on Windows.
+
+A second laptop run opened the window and found two more faults. It opened
+taller than the screen; it now fits the free part of the screen and opens in
+the middle (Kosi's too). It used 56% of the graphics chip at rest; thin lines
+are now drawn as flat bands, straight borders as bars and all rings of one
+colour as one shape, so a frame takes about 80 ms instead of 279 in the
+software renderer (Kosi: 124). On Windows the window asks which window is in
+front, so it slows down behind another one. Chips and the line
+under the greeting are measured, not guessed, so words are no longer cut off,
+and the box after "Enter" is gone. `KOSI_FRAMES=file` records the frame rate.
+
+Verified: desktop/kosi Go tests on Linux. On the laptop, before the rings
+shared shapes: the window fits, and 41% of the graphics chip at 7 to 12
+frames a second with the processor at 100% from other work (Kosi: 20% at 2
+to 5). Not verified: the shared shapes and the front window check on Windows,
+the speed on a quiet laptop, and a real model.
+
+## 2026-12-23 · Nexus's window gets its outside mind
+
+Asks that Kosika's rules have no sign for now go from Nexus's window to
+Pydantic AI, in its own process and Python (`kosika/nexus_mind.py`,
+`kosika/nexus_worker.py`, `desktop/kosi/nexus_mind.go`). It can talk and check
+Kosika programs, nothing else; when it is missing or fails, Studio answers and
+a step says why. Kosi's own asks are unchanged.
+
+Verified on Linux: 11 new tests in tests/test_nexus_mind.py with a stand-in
+worker, 2 in benchmarks/nexus with real Pydantic AI 2.84.0 and Kosika's MCP
+server, one new Go test, and the live window against a stand-in model server.
+Not verified: a real model, Windows, how long a turn takes on a laptop.
+
+## 2026-12-23 · Nexus in Kosi's window
+
+Nexus is now a second face of the native window (`desktop/kosi/nexus*.go`):
+an engine of 15 rings, one for each of Studio's parts, worked out by
+`kosika/app_assets/nexus_engine.kos`, with this computer's readings and a list
+of what happened. Same Studio, parts and approval gate as Kosi. Ctrl+J, a
+button, or "call Nexus" switches. Also fixed: two engine runs at once took
+each other's trace file; each now runs in its own folder.
+
+Verified on Linux: desktop/kosi Go tests, 241 Kosi-related Python tests, the
+Kosika file's 3 tests, and the live window against a real Studio (ask, ring
+click, drag, scroll, switch). It builds and vets for Windows.
+Not verified: running on Windows, a real model, speed on a laptop's GPU.
+
+## 2026-12-23 · Nexus: a first mind and a first duel
+
+Added `benchmarks/nexus`: `core.py` (Pydantic AI with Kosika's MCP server as
+its tools; saving a file waits for a yes) and `run.py` (the same two jobs done
+by Kosika and by Pydantic AI on the same scripted answers). Round 1: Kosika
+refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
+
+Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
+Not verified: a real model, Ollama, Windows. Not in CI, since it needs
+packages Kosika does not depend on.
+## 2026-12-23 · What the installer's first laptop test found
+
+- Kosika no longer hangs at full processor when Windows refuses to let it write
+  a memory. It tried again without end; now it says so at once
+  (`kosika/memory.py`).
+- Uninstalling removes the app folder even when the program cannot use the
+  Temp folder. Before, `uninstall.exe` itself stayed behind.
+- `desktop/try_install.py` keeps every file of its test in the scratch folder,
+  and also tries an uninstall without a Temp folder.
+- The tests of Kosi's window no longer write in the data folder of an installed
+  Kosika Studio.
+- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
+  installs an older version with data in it, installs the new one over it, and
+  uninstalls. Every file of the data must stay the same, byte for byte.
+
+Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
+are tried by the "Windows installer" check.
 
 ## 2026-12-23 · One Windows installer, tried on every pull request
 

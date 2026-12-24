@@ -30,9 +30,42 @@ other pages.
   paints lines, circles, rects, polylines, paths and text; blur and clip are
   left out).
 
+## Nexus, the other face
+
+**Call Nexus** in the status bar, Ctrl+J, or asking "call Nexus" puts Kosi's
+ally on screen; "call Kosi" brings Kosi back. The choice is kept for next
+time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
+
+- Nexus is a second face of this window, not a second app: the same Studio,
+  parts, tools and approval gate. Nothing it shows can run without the same Yes.
+- Its body is an engine with one ring for each of Studio's parts around a
+  burning core, worked out by `kosika/app_assets/nexus_engine.kos` (from
+  Studio's `GET /api/kosi/nexus-engine`, or the engine beside the launcher).
+  Click a ring to open its part, drag to turn the engine, scroll to pull it
+  apart and see every name. The rings a plan uses light up while it works.
+- Its borders are white light, and the engine stands in a hologram's beam
+  (`nexus_light.go`). Everything is drawn from the clock and keeps to the
+  window's frame pacing, so at rest it draws no more often than Kosi.
+- `KOSI_FRAMES=file` writes how many frames a second the window draws, for
+  measuring on a laptop.
+- An ask that Kosika's rules have no sign for goes to Nexus's own mind:
+  Pydantic AI in its own process (`kosika/nexus_mind.py`, `nexus_worker.py`),
+  on a local Ollama model, on Groq's free model when "Chat" is set to the
+  cloud, or on `NEXUS_MODEL`; never through the model router. It can talk and
+  check Kosika programs in a temporary folder, nothing else. A plain sum, what is running, and how Nexus differs from Kosi
+  are answered with no model. The process is kept for ten quiet minutes. Talk stays in Studio's memory until Studio stops. Without it, Studio answers as for Kosi.
+  To set it up, make a Python environment in `~/.kosika/kosi/nexus-env` and
+  install `benchmarks/nexus/requirements.txt` in it, or name a Python that has
+  it in `NEXUS_PYTHON`. "Own mind" on the left says whether it is ready.
+- On the left it reads this computer: processor, memory, battery
+  (`gauges_windows.go`, `gauges_linux.go`), and what is connected. A thing it
+  cannot read says "Not known". The readings never leave the window.
+- On the right it lists what happened since the window opened, in memory only.
+- `kosi -nexus` opens on Nexus; `-nexus -shot nexus.png` draws a picture.
+
 ## Keys
 
-Enter asks · F11 full screen · scroll (or Ctrl+Up/Down) dives into Kosi ·
+Enter asks · Ctrl+J calls Nexus or Kosi · F11 full screen · scroll (or Ctrl+Up/Down) dives into Kosi ·
 click Kosi or Ctrl+1..8 changes form (7 shapes, then the ship) · an ask
 that only names a form ("become a ship", "torus") turns Kosi without asking
 Studio · Esc closes a part, then the dive,

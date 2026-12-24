@@ -1,0 +1,129 @@
+// Kosika Software: "A Letter for Bhanu", the second scene in the city of Meghpur.
+//
+// Bhanu is old and makes kites on a rooftop above the clouds of the city. Ira, the wind courier
+// (examples/software/courier.kos), drops out of the sky onto his roof with a letter. Six shots: the
+// old man and his kite over the city; his face as he hears her coming; the landing; the letter
+// going from her hand to his; his face when he sees who wrote; and the two of them under the kite.
+// They speak: Kosika works out the sounds, the lips and the voices (std/software_speech.kos).
+// The story, the city and both characters are Kosika's own.
+//
+//   kosika-native run examples/software/letter.kos --json > letter.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_ik.kos"
+import "std/software_speech.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+// An old man's stand: feet apart, a little stoop. `lift` raises the arm that holds the line.
+fn standing(lift: Number) -> SwJoint[] {
+  return [sw_j("root", "py", 0.94), sw_j("chest", "x", 5), sw_j("chest", "y", 0), sw_j("head", "x", -10), sw_j("head", "y", 0),
+    sw_j("thigh_l", "x", -6), sw_j("shin_l", "x", 8), sw_j("thigh_r", "x", 3), sw_j("shin_r", "x", 6), sw_j("thigh_l", "z", 8), sw_j("thigh_r", "z", -8),
+    sw_j("arm_r", "x", 0 - lift), sw_j("fore_r", "x", -52), sw_j("arm_r", "z", -14),
+    sw_j("arm_l", "x", -4), sw_j("fore_l", "x", -26), sw_j("arm_l", "z", 14)]
+}
+// The letter held up before his chest, the other hand still on the line. `nod` tips his head.
+fn reading(lift: Number, nod: Number) -> SwJoint[] {
+  return (for j in standing(lift) where not (j.part == "head" and j.axis == "x") and j.part != "arm_l" and j.part != "fore_l" { j }).concat([sw_j("head", "x", nod),
+    sw_j("arm_l", "x", -44), sw_j("arm_l", "z", 6), sw_j("fore_l", "x", -84)])
+}
+// Coming down: legs reaching for the roof, arms up and wide.
+fn dropping() -> SwJoint[] {
+  return [sw_j("chest", "x", 10), sw_j("chest", "y", 0), sw_j("head", "x", 14), sw_j("head", "y", 0), sw_j("thigh_l", "x", -58), sw_j("shin_l", "x", 66), sw_j("thigh_r", "x", -8), sw_j("shin_r", "x", 60),
+    sw_j("thigh_l", "z", 0), sw_j("thigh_r", "z", 0), sw_j("arm_l", "x", -20), sw_j("fore_l", "x", -24), sw_j("arm_l", "z", 118), sw_j("arm_r", "x", -14), sw_j("fore_r", "x", -30), sw_j("arm_r", "z", -104)]
+}
+fn upright() -> SwJoint[] {
+  return [sw_j("root", "py", 0.94), sw_j("chest", "x", -3), sw_j("chest", "y", 0), sw_j("head", "x", -2), sw_j("head", "y", 0), sw_j("thigh_l", "x", -8), sw_j("shin_l", "x", 7), sw_j("thigh_r", "x", 5), sw_j("shin_r", "x", 5), sw_j("thigh_l", "z", 5), sw_j("thigh_r", "z", -5),
+    sw_j("arm_l", "x", 4), sw_j("fore_l", "x", -22), sw_j("arm_l", "z", 12), sw_j("arm_r", "x", 4), sw_j("fore_r", "x", -22), sw_j("arm_r", "z", -12)]
+}
+
+fn letter() -> SwScene {
+  let T = 14
+  let land = 5.75
+  // Bhanu: at the rail with his line, turns to the sound, then to her
+  let bhanu = sw_breathe(sw_join(sw_over(sw_over(sw_over(sw_over(
+    sw_pose(0, 3.2, standing(72)),
+    sw_pose(3.7, 5.2, standing(66).concat([sw_j("head", "x", -26), sw_j("head", "y", 12)]))),
+    sw_pose(5.5, 7.4, standing(58).concat([sw_j("head", "x", 6), sw_j("chest", "x", -4), sw_j("head", "y", 0)]))),
+    sw_pose(7.9, 8.4, standing(60).concat([sw_j("head", "x", 8)])).concat(sw_pose(9.1, 11.6, reading(60, 4)))),
+    sw_pose(12.1, T, reading(76, -24).concat([sw_j("head", "y", -18)])))), 0, T, 13)
+  let his_place = [
+    sw_track("root", "px", [sw_key(0, 0.55)]), sw_track("root", "pz", [sw_key(0, 0.1)]),
+    sw_track("root", "y", [sw_key(0, 196), sw_key(3.2, 196), sw_key(3.204, 250), sw_key(5.2, 258), sw_key(5.6, 272), sw_key(11.6, 272), sw_key(11.604, 215), sw_key(T, 208)])
+  ]
+  let his_face = sw_face([{t: 0, what: "calm"}, {t: 3.7, what: "curious"}, {t: 4.5, what: "surprised"}, {t: 6.6, what: "happy"}, {t: 10.3, what: "joy"}, {t: 11.7, what: "happy"}]).append(sw_blinks(7.4, 10.2, 1.7))
+  // Ira: out of the sky, one knee and a fist on the roof, then up, and the letter held out
+  let ira = sw_breathe(sw_join(sw_over(sw_over(sw_over(sw_over(
+    sw_pose(0, 5.0, dropping()),
+    sw_pose(5.2, land - 0.1, dropping())),
+    sw_pose(land, 6.4, sw_hero_landing().concat([sw_j("head", "y", 0), sw_j("thigh_l", "z", 0), sw_j("thigh_r", "z", 0)]))),
+    sw_pose(7.1, 11.6, upright())),
+    sw_pose(12.0, T, upright().concat([sw_j("head", "x", -26), sw_j("head", "y", 20)])))), 7.2, T, 17)
+  let her_place = [
+    sw_track("root", "px", [sw_key(0, -2.6), sw_key(5.0, -2.6), sw_key(land, -0.95), sw_key(6.4, -0.95), sw_key(7.1, -0.62)]),
+    sw_track("root", "pz", [sw_key(0, 0.1)]),
+    sw_track("root", "y", [sw_key(0, 90), sw_key(11.6, 90), sw_key(11.604, 150), sw_key(T, 158)])
+  ]
+  let her_fall = [sw_track("root", "py", [sw_key(0, 9), sw_key(5.0, 9), sw_key(5.4, 4.6), sw_key(land - 0.05, 0.9)]),
+    // getting up, her hips lead and her legs follow
+    sw_track("root", "py", [sw_key(6.58, 0.65), sw_key(6.75, 0.80), sw_key(6.92, 0.91)])]
+  let her_face = sw_face([{t: 0, what: "determined"}, {t: 6.7, what: "happy"}, {t: 10.4, what: "joy"}]).append(sw_blinks(7.0, 10.2, 2.1))
+  // hands: the fist on the line, fingers open as she drops, a hold round the letter
+  let hands = [
+    sw_track("rival.fore_r", "hand", [sw_key(0, 0.9)]), sw_track("rival.fore_l", "hand", [sw_key(0, 0), sw_key(8.3, 0), sw_key(8.7, -0.5), sw_key(9.05, 0.75)]),
+    sw_track("fore_r", "hand", [sw_key(0, -1), sw_key(land - 0.1, -1), sw_key(land, 0.9), sw_key(6.5, 0.9), sw_key(7.2, 0.75), sw_key(9.05, 0.75), sw_key(9.25, -0.4), sw_key(9.9, 0)]),
+    sw_track("fore_l", "hand", [sw_key(0, -1), sw_key(6.4, -1), sw_key(7.1, 0)])
+  ]
+  let tracks = sw_join(sw_over(ira, her_fall)).concat(her_place).concat(her_face).concat(sw_as("rival", bhanu.concat(his_place).concat(his_face))).concat(hands)
+  let camera = [
+    sw_camera(0, [3.5, 0.75, 4.4], [-0.5, 2.5, -2.4], 58), sw_camera(3.2, [2.7, 0.95, 3.9], [-0.5, 2.5, -2.4], 54),
+    sw_camera(3.204, [-0.62, 1.52, 0.75], [0.52, 1.64, 0.12], 34), sw_camera(5.0, [-0.5, 1.5, 0.68], [0.52, 1.66, 0.12], 32),
+    sw_camera(5.004, [-0.4, 0.55, 4.5], [-0.35, 1.75, 0], 56), sw_camera(land, [-0.35, 0.55, 4.3], [-0.35, 1.05, 0], 52), sw_camera(7.4, [-0.25, 0.85, 3.9], [-0.15, 1.2, 0], 46),
+    sw_camera(7.404, [-0.05, 1.36, 2.35], [-0.04, 1.4, 0], 40), sw_camera(9.9, [0.0, 1.38, 2.05], [0.0, 1.42, 0], 38),
+    sw_camera(9.904, [-0.75, 1.6, 0.75], [0.5, 1.6, 0.1], 33), sw_camera(11.6, [-0.62, 1.58, 0.66], [0.5, 1.62, 0.1], 30),
+    sw_camera(11.604, [2.9, 0.9, 4.6], [-0.5, 2.6, -2.4], 52), sw_camera(T, [3.2, 1.5, 5.0], [-0.6, 3.0, -2.4], 56)
+  ]
+  let props: SwProp[] = [
+    sw_city(-80, 26, 90, 3, 520, 0, T),
+    sw_terrace(0, 0.8, 9, 9.8, 80, 0, T),
+    sw_kite(-3.4, 6.6, -8, 1, 1.5, 0, T),
+    sw_letter(0, "r", 6.9, 9.05),
+    sw_letter(1, "l", 9.05, T),
+    sw_life(0, "r", 1, 0, T), sw_life(1, "l", 1, 0, T),
+    sw_say(1, 3.75, "Who is there?", 0.95),
+    sw_say(0, 7.45, "This letter is for you.", 1),
+    sw_say(1, 9.95, "My daughter wrote to me!", 0.95),
+    sw_say(1, 11.7, "Thank you, friend.", 0.95),
+    // the wind goes the way the kite went
+    {kind: "scarf", at: [0, 1.5, 0, -0.7, -0.45], size: 1.9, t0: 0, t1: T},
+    {kind: "moon", at: [-40, 95, -170], size: 9, t0: 0, t1: T},
+    {kind: "kit: anime, young woman, long hair, no jewellery, satchel", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad elder, turban, shawl, robe, long beard, moustache, no jewellery, brown skin, saffron cloth, indigo coat", at: [1, 0, 0], size: 1, t0: 0, t1: T}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0, what: "Bhanu flies a kite over the city"},
+    {t: 3.7, what: "he hears something in the wind"},
+    {t: land, what: "Ira lands on his roof"},
+    {t: 7.4, what: "a letter, held out"},
+    {t: 9.05, what: "it is his"},
+    {t: 11.6, what: "the two of them under the kite"}
+  ]
+  let s = sw_with_look(sw_scene("A Letter for Bhanu", T, sw_figure().concat(sw_figure_as("rival", 1.06)), tracks, camera, props, beats), "nagari")
+  // both hands meet on the letter; then he brings it up to read
+  let given = sw_reach_of(sw_talk(s), "", "r", 7.7, 9.6, [-0.065, 1.22, 0.12], 0.5)
+  return sw_reach_of(given, "rival", "l", 8.5, 9.5, [0.065, 1.22, 0.13], 0.4)
+}
+
+fn shot() -> Shot {
+  let s = letter()
+  // Ira is still in the sky for the first shots, so the framing is checked on Bhanu
+  return {scene: s, problems: sw_problems(s).concat(sw_frame_problems_of(s, "rival")).concat(sw_speech_problems(s))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}

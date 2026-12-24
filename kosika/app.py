@@ -63,6 +63,7 @@ from .grants import native_folder_window, too_wide
 from . import kosi_chat
 from . import kosi_door
 from . import kosi_helpers
+from . import nexus_mind
 from . import kosi_memory
 from .identity import program_identity
 from .lessons import Lessons
@@ -2634,6 +2635,32 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                 "application/json; charset=utf-8",
             )
 
+        def _lines(self, work: Callable[[Callable[[dict[str, Any]], None]], dict[str, Any]]) -> None:
+            """Answer as it happens, one JSON object per line: whatever work
+            tells, then what it returns, or {"error": ...} if it fails."""
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def tell(event: dict[str, Any]) -> None:
+                self.wfile.write(json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n")
+                self.wfile.flush()
+
+            try:
+                tell(work(tell))
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the window went away
+            except Exception as exc:  # the headers are sent: say it in the stream
+                try:
+                    tell({"error": str(exc)[-400:]})
+                except OSError:
+                    pass
+
         def _body(self, most: int = MAX_BODY) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= most:
@@ -2825,6 +2852,18 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     from . import kosi_parts
 
                     self._json(200, kosi_parts.cosmos())
+                elif method == "GET" and url.path == "/api/kosi/nexus-mind":
+                    self._json(200, nexus_mind.ready())
+                elif method == "POST" and url.path == "/api/kosi/nexus-ask/live":
+                    # Nexus's ask, told line by line like /api/kosi/ask/live.
+                    text = self._body().get("text")
+                    if not isinstance(text, str) or not text.strip():
+                        raise AppError("Send what you want to ask as text")
+                    self._lines(lambda tell: {"answer": nexus_mind.ask(text, emit=tell, health=app.model_health, runs=app.kosi_runs, think=kosi_door.thinker(app))})
+                elif method == "GET" and url.path == "/api/kosi/nexus-engine":
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.nexus_engine())
                 elif method == "GET" and url.path == "/api/kosi/body":
                     self._json(200, kosi_door.body())
                 elif method == "GET" and url.path == "/api/kosi/wasm":
