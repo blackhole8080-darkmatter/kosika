@@ -1,0 +1,71 @@
+[
+  {
+    "brief": "sealed-3",
+    "brief_sha256": "3160a6001fb9207f8b088f6b3a0edba26dcc8259a43f378e9269ac5b8aaa8d85",
+    "run": "study-20261224-040336-bf050c",
+    "state": "passed",
+    "told": "All 12 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+    "checks": 12,
+    "passed": 12,
+    "mends": [
+      "ask in more ways, so the quiz is long enough"
+    ],
+    "built": [
+      "offline",
+      "flashcards",
+      "quiz",
+      "summary",
+      "shuffle",
+      "progress"
+    ],
+    "cannot": [],
+    "not_understood": [
+      "store my notes locally"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "clean",
+      "easy to read",
+      "layout",
+      "plain",
+      "distractions"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended."
+  },
+  {
+    "brief": "sealed-4",
+    "brief_sha256": "37c187651da51690dad52b801b57e1301256a6974e494962e3ea649e5fa3f324",
+    "run": "study-20261224-040336-e7bd72",
+    "state": "passed",
+    "told": "All 11 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+    "checks": 11,
+    "passed": 11,
+    "mends": [
+      "ask in more ways, so the quiz is long enough"
+    ],
+    "built": [
+      "offline",
+      "notebox",
+      "quiz",
+      "flashcards",
+      "progress"
+    ],
+    "cannot": [],
+    "not_understood": [
+      "click to reveal answers",
+      "or still need to review",
+      "so I can use it anytime"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "clean",
+      "layout",
+      "plain",
+      "notebook",
+      "easily read"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended."
+  }
+]

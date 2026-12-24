@@ -1,0 +1,71 @@
+[
+  {
+    "brief": "sealed-1",
+    "brief_sha256": "3b3d625e3f0038f0fdfc90ec35074760c076110263742334e0ba161f9649ed1a",
+    "run": "study-20261224-034826-677be1",
+    "state": "passed",
+    "told": "All 11 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+    "checks": 11,
+    "passed": 11,
+    "mends": [
+      "ask in more ways, so the quiz is long enough"
+    ],
+    "built": [
+      "offline",
+      "flashcards",
+      "quiz",
+      "glossary",
+      "notebox"
+    ],
+    "cannot": [],
+    "not_understood": [
+      "the ability to add"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "clean",
+      "plain",
+      "distractions"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended."
+  },
+  {
+    "brief": "sealed-2",
+    "brief_sha256": "31bb8d3dd57c6ba315db9b139e2be8abbe4463f4464c45104622b2523766ae1d",
+    "run": "study-20261224-034826-1bff53",
+    "state": "failed",
+    "told": "1 of 12 checks failed after one mend: The quiz can be answered from your notes (“What do your notes say about Voltage?” has 2 right answers in your notes).",
+    "checks": 12,
+    "passed": 11,
+    "mends": [
+      "ask in more ways, so the quiz is long enough"
+    ],
+    "built": [
+      "offline",
+      "flashcards",
+      "quiz",
+      "topics",
+      "notebox",
+      "shuffle",
+      "feedback"
+    ],
+    "cannot": [],
+    "not_understood": [
+      "and mark answers as right",
+      "It should let me highlight",
+      "and show me how many I’ve answered correctly over time",
+      "like “Ohm’s Law”",
+      "or “Series Circuits.”"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "clean",
+      "layout",
+      "plain",
+      "distractions"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended."
+  }
+]

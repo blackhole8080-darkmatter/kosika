@@ -1,0 +1,13 @@
+Hey, can you make a simple, offline study website from my notes about the Renaissance? It should have a clean, minimal design with a dark background and white text so it’s easy to read. It needs to let me paste my notes, highlight key facts, and test myself with flashcards—like choosing a fact and clicking “answer” to check if I got it right. Also, it should let me save and reopen my notes later without needing internet. Here are my notes:  
+- The Renaissance began in Italy around 1300, after the Middle Ages.  
+- Artists like Leonardo da Vinci and Michelangelo focused on realism and human anatomy.  
+- The printing press invented by Gutenberg in 1440 helped spread knowledge fast.  
+- Humanism emphasized studying classical texts from Greece and Rome.  
+- Cities like Florence and Venice were centers of art, trade, and learning.  
+- There was a revival of interest in science and math, not just art.  
+- People believed in the balance of the four elements: earth, air, fire, water.  
+- The Church’s power declined slightly as secular rulers grew stronger.  
+- Paintings often included religious scenes, but also showed everyday life.  
+- Scholars like Petrarch revived ancient Latin texts and wrote about them.  
+- The invention of linear perspective changed how art looked in 3D space.  
+- The idea of individualism grew—people began to value personal achievement.

@@ -1,0 +1,1057 @@
+// Kosi's study site builder: from a brief in your own words, with your notes,
+// to a small website that works with no internet. No model.
+//
+// What each part does:
+//
+//   study_read   reads the brief: what you asked for (each wish keeps your
+//                words), what it cannot build, what it did not understand,
+//                and the facts in your notes
+//   study_plan   says all that as a plan, before anything is built
+//   study_build  writes the pages. `mend` names what a failed check asked to
+//                be done differently, so a second build is not a guess
+//
+// Every sentence of study material on the site is copied from the notes.
+// Nothing is made up, so a site is only as right as the notes are. Whether
+// the finished site does what was asked is judged elsewhere, by opening it in
+// a real browser (kosika/study_check.py), never by this program.
+
+record StudyAsk { text: Text }
+record StudyBuild { text: Text mend: Text[] }
+
+// kind is what is wanted; count is how many (0: any); words is your own
+// sentence it came from; on is false for something you said to leave out.
+record StudyWish { kind: Text count: Number words: Text on: Bool }
+record StudyCannot { what: Text why: Text }
+// term is "" for a plain fact. says is the meaning alone, line the whole
+// line; both are word for word from the notes. year is 0 without a date.
+record StudyFact { id: Text topic: Number term: Text says: Text line: Text year: Number }
+record StudyRead {
+  title: Text
+  wishes: StudyWish[]
+  cannot: StudyCannot[]
+  unsure: Text[]
+  yours: Text[]
+  colour: Text
+  topics: Text[]
+  facts: StudyFact[]
+  notes: Text
+  problem: Text
+}
+record StudyPlan { read: StudyRead steps: Text[] told: Text }
+record StudyFile { path: Text text: Text }
+record StudySite { files: StudyFile[] }
+record StudyCut { ask: Text notes: Text }
+record StudyQuestion { ask: Text options: Text[] right: Number line: Text topic: Number way: Text }
+
+// ------------------------------------------------------------ plain words
+
+// Lower case, single spaces, no marks, a space at each end: so " quiz " is
+// found as a word and never inside another.
+fn st_words(text: Text) -> Text {
+  let flat = text.lower().replace("’", "'").replace("-", " ").replace("/", " ").replace("—", " ").replace("–", " ")
+  let words = for w in flat.words() where not w.trim_marks("?!.,:;\"'()[]*_`“”").is_empty() { w.trim_marks("?!.,:;\"'()[]*_`“”") }
+  return " " + words.join(" ") + " "
+}
+
+fn st_any(words: Text, names: Text[]) -> Bool {
+  for n in names { if words.contains(" " + n + " ") { return true } }
+  return false
+}
+
+fn st_plain(line: Text) -> Text {
+  let bare = line.replace("**", "").replace("`", "")
+  // *one leaning word* loses its stars; 2 * 3 keeps its own
+  let stars = if bare.count("*") == 2 and not bare.contains(" * ") { bare.replace("*", "") } else { bare }
+  return stars.words().join(" ")
+}
+
+// The first letter large and the rest left alone: "net force", "DNA".
+fn st_big(text: Text) -> Text {
+  return if text.is_empty() { "" } else { text.slice(0, 1).upper() + text.slice(1, text.length()) }
+}
+
+fn st_small(text: Text) -> Text {
+  return if text.is_empty() { "" } else { text.slice(0, 1).lower() + text.slice(1, text.length()) }
+}
+
+// A line without its bullet or number, and whether it had one.
+record StudyLine { text: Text bullet: Bool heading: Bool }
+
+fn st_line(raw: Text) -> StudyLine {
+  let line = raw.trim()
+  if line.starts_with("#") { return {text: st_plain(line.trim_marks("#").trim()), bullet: false, heading: true} }
+  for mark in ["- ", "* ", "• ", "– ", "— ", "+ ", "→ ", "> "] {
+    if line.starts_with(mark) { return {text: st_plain(line.slice(2, line.length())), bullet: true, heading: false} }
+  }
+  let first = line.first_word()
+  if first.length() > 1 and first.length() <= 4 and (first.ends_with(".") or first.ends_with(")")) {
+    if first.slice(0, first.length() - 1).to_number().exists() {
+      return {text: st_plain(line.slice(first.length(), line.length())), bullet: true, heading: false}
+    }
+  }
+  let bold = line.starts_with("**") and line.ends_with("**") and line.count("**") == 2
+  return {text: st_plain(line), bullet: false, heading: bold}
+}
+
+// ------------------------------------------------ the ask, and the notes
+
+fn st_says_notes(line: Text) -> Bool {
+  let text = st_plain(line).trim()
+  let words = st_words(st_last_sentence(text))
+  if not st_any(words, ["notes", "note"]) { return false }
+  if line.trim().starts_with("#") or st_words(text).words().length() <= 4 { return true }
+  // "Turn my notes into a site. Things I need:" opens a list of wishes.
+  return text.ends_with(":") and (words.trim().ends_with("notes") or not st_any(words, ["need", "want", "include", "should", "make", "turn"]))
+}
+
+fn st_last_sentence(text: Text) -> Text {
+  let parts = text.replace("? ", ". ").replace("! ", ". ").split(". ")
+  return parts[parts.length() - 1]
+}
+
+// The ask without the line that only says the notes come next.
+fn st_ask_only(ask: Text) -> Text {
+  let lines = ask.trim_end().split("\n")
+  let line = lines[lines.length() - 1]
+  let last = st_last_sentence(line.trim_end())
+  if not st_any(st_words(last), ["notes", "note"]) or st_wishing(st_words(last)) { return ask }
+  return lines.slice(0, lines.length() - 1).append(line.trim_end().slice(0, line.trim_end().length() - last.length())).join("\n")
+}
+
+// Where the wishes end and the notes begin: at "notes:", else at the first
+// line that looks like notes and is not a list of wishes.
+fn st_cut(text: Text) -> StudyCut {
+  let lines = text.replace("\r", "").split("\n")
+  for i in 0 until lines.length() {
+    let line = lines[i]
+    if st_says_notes(line) and i + 1 < lines.length() {
+      return {ask: lines.slice(0, i + 1).join("\n"), notes: lines.slice(i + 1, lines.length()).join("\n")}
+    }
+    let at = line.lower().index_of("notes:")
+    if at.or(0 - 1) >= 0 and at.or(0) + 6 < line.trim_end().length() {
+      let cut = at.or(0) + 6
+      return {ask: lines.slice(0, i).append(line.slice(0, cut)).join("\n"), notes: [line.slice(cut, line.length())].concat(lines.slice(i + 1, lines.length())).join("\n")}
+    }
+  }
+  // Prose with no list and no "notes:": the first paragraph asks, the rest is notes.
+  let blocks = for b in text.replace("\r", "").split("\n\n") where not b.trim().is_empty() { b }
+  if blocks.length() > 1 and not blocks[0].trim().ends_with(":") and st_wishing(st_words(blocks[0])) { return {ask: blocks[0], notes: blocks.slice(1, blocks.length()).join("\n\n")} }
+  var listing = false
+  for i in 0 until lines.length() {
+    if lines[i].trim().is_empty() { continue }
+    let line = st_line(lines[i])
+    let told = line.heading or line.bullet or not st_term(line.text).term.is_empty() and not line.text.contains("?") and i > 0
+    if told and not (line.bullet and listing) {
+      return {ask: lines.slice(0, i).join("\n"), notes: lines.slice(i, lines.length()).join("\n")}
+    }
+    if not line.bullet { listing = line.text.ends_with(":") and (st_wishing(st_words(st_last_sentence(line.text))) or st_any(st_words(st_last_sentence(line.text)), ["features", "wishes", "requirements", "wish list"])) }
+  }
+  return {ask: text, notes: ""}
+}
+
+fn st_wishing(words: Text) -> Bool {
+  return st_any(words, ["want", "need", "needs", "should", "must", "like", "love", "please", "make", "build", "create", "include", "includes", "including", "have", "has", "add", "give", "can", "could", "let", "lets", "with", "ideally", "also", "prefer", "hoping", "looking", "helpful", "great", "it's", "it'd", "wants", "show", "shows", "so", "would", "likes", "loves", "wish", "hope", "nice"])
+}
+
+// "I have an exam on Monday" is about you; nothing in it is a wish.
+fn st_about_you(words: Text) -> Bool {
+  for lead in [" i have ", " i've got ", " we have ", " he has ", " she has ", " they have ", " my "] {
+    if words.starts_with(lead) and not st_any(words, ["want", "need", "needs", "should", "must", "like", "likes", "love", "please", "make", "build", "create", "include", "add", "give", "can", "could", "would", "prefer", "website", "site", "page"]) { return true }
+  }
+  return false
+}
+
+// ------------------------------------------------------------- the wishes
+
+record StudyPart { kind: Text title: Text names: Text[] }
+
+fn st_parts() -> StudyPart[] {
+  return [
+    {kind: "flashcards", title: "flashcards you can turn over", names: ["flashcards", "flashcard", "flash cards", "flash card", "cards", "flip", "flippable"]},
+    {kind: "quiz", title: "a quiz made from your notes", names: ["quiz", "quizzes", "test myself", "test me", "test ourselves", "test yourself", "test themselves", "test himself", "test herself", "test itself", "quiz me", "quiz myself", "practice questions", "practise questions", "questions", "question", "multiple choice", "self test", "test my"]},
+    {kind: "feedback", title: "the quiz says right or wrong, shows the answer and keeps score", names: ["feedback", "right or wrong", "right wrong", "correct", "incorrect", "wrong", "correct answer", "correct answers", "correct or not", "score", "my mistakes", "got wrong", "get wrong", "got right", "i was right"]},
+    {kind: "glossary", title: "a glossary from A to Z", names: ["glossary", "definitions", "definition", "key terms", "key words", "keywords", "vocabulary", "vocab", "word list", "terms"]},
+    {kind: "search", title: "a search box over all your notes", names: ["search", "searching", "searchable", "look up", "look things up", "find things", "find anything"]},
+    {kind: "progress", title: "ticks for what you have learned, remembered next time", names: ["progress", "keep track", "keeps track", "track", "tracks", "mark off", "tick", "ticks", "tick off", "checklist", "checkboxes", "checkbox", "mark as", "check off", "where i left off", "i've learned", "i've studied", "i've done", "mastered", "mark which", "mark facts", "needs review"]},
+    {kind: "dark", title: "a dark mode you can switch", names: ["dark", "night mode", "at night"]},
+    {kind: "phone", title: "fits a phone screen", names: ["phone", "phones", "mobile", "small screen", "small screens", "tablet", "responsive", "thumb"]},
+    {kind: "print", title: "a print button and a clean printed page", names: ["print", "printed", "printable", "printing", "on paper"]},
+    {kind: "timer", title: "a study timer", names: ["timer", "countdown", "pomodoro", "stopwatch"]},
+    {kind: "timeline", title: "a timeline in date order", names: ["timeline", "time line", "date order", "order of dates", "chronological", "chronologically"]},
+    {kind: "summary", title: "one page with everything at a glance", names: ["summary", "summaries", "overview", "cheat sheet", "at a glance", "one page", "key points", "key facts", "recap", "quick review"]},
+    {kind: "topics", title: "a page for each topic, with a menu", names: ["topic", "topics", "each section", "sections", "chapter", "chapters", "categories", "category", "menu", "tabs", "navigation", "navigate", "pages", "grouped", "organised", "organized", "separate"]},
+    {kind: "bigtext", title: "large text", names: ["large text", "big text", "bigger text", "larger text", "large font", "big font", "big letters", "large letters", "larger font", "bigger font", "text large", "text larger", "text big", "text bigger", "font large", "font larger", "font big", "font bigger", "letters big", "letters large"]},
+    {kind: "shuffle", title: "a new order each time you shuffle", names: ["shuffle", "shuffled", "random", "randomly", "random order", "mixed up", "mix up"]},
+    {kind: "only", title: "only your notes, on one page, with nothing added", names: ["only my notes", "just my notes", "only the notes", "just the notes", "nothing else", "nothing extra", "no extra", "no extras", "no extra content", "no fancy stuff", "nothing fancy", "one single page", "single page", "one simple page", "no menu", "no menus"]},
+    {kind: "exact", title: "your notes word for word", names: ["exactly", "word for word", "no editing", "unchanged", "as i wrote", "as i typed", "as i type it", "don't change", "without changing"]},
+    {kind: "review", title: "your facts one at a time", names: ["review mode", "study mode", "one by one", "one at a time", "one fact at a time", "step through", "click through"]},
+    {kind: "notebox", title: "a page to write notes of your own, kept on this device", names: ["pasting", "paste in", "save notes", "save new notes", "paste my own", "let me paste", "delete notes", "edit notes", "our own notes", "my own notes", "own notes", "add notes", "add my own", "write notes", "type notes", "take notes", "jot", "jot down", "paste more", "add more notes", "personal notes", "space for notes"]},
+    {kind: "numbered", title: "the facts numbered", names: ["numbered", "numbers", "number"]},
+    {kind: "blackwhite", title: "black words on white", names: ["white background", "black text", "black on white", "black and white", "white page"]},
+    {kind: "title", title: "the title you gave", names: ["title", "titled", "heading", "headline"]},
+    {kind: "list", title: "each fact on its own line", names: ["list", "lists", "own line", "bullet", "bullets", "bullet points", "line by line", "one per line"]},
+    {kind: "offline", title: "works with no internet", names: ["offline", "without internet", "no internet", "without the internet", "without wifi", "no wifi", "without wi fi", "no wi fi", "no signal", "without a connection", "no connection"]}
+  ]
+}
+
+fn st_title(kind: Text) -> Text {
+  for p in st_parts() { if p.kind == kind { return p.title } }
+  return kind
+}
+
+// Things people ask for that this builder has no way to make.
+fn st_not_built() -> StudyCannot[] {
+  let made = "your notes are words, and I add nothing that is not in them"
+  return [
+    {what: "pictures", why: made}, {what: "picture", why: made}, {what: "images", why: made}, {what: "image", why: made}, {what: "photos", why: made},
+    {what: "diagram", why: made}, {what: "diagrams", why: made}, {what: "illustrations", why: made}, {what: "icons", why: made}, {what: "drawings", why: made}, {what: "charts", why: made}, {what: "chart", why: made}, {what: "map", why: made}, {what: "maps", why: made}, {what: "graphs", why: made},
+    {what: "video", why: made}, {what: "videos", why: made}, {what: "audio", why: "I can't make sound yet"}, {what: "sound", why: "I can't make sound yet"}, {what: "sounds", why: "I can't make sound yet"}, {what: "read aloud", why: "I can't make sound yet"}, {what: "pronunciation", why: "I can't make sound yet"},
+    {what: "examples", why: "I only use what your notes say"}, {what: "mnemonics", why: "I only use what your notes say"},
+    {what: "animation", why: "I can't make that yet"}, {what: "animations", why: "I can't make that yet"}, {what: "game", why: "I can't make that yet"}, {what: "games", why: "I can't make that yet"}, {what: "drag and drop", why: "I can't make that yet"}, {what: "matching", why: "I can't make that yet"}, {what: "leaderboard", why: "I can't make that yet"}, {what: "reminders", why: "I can't make that yet"}, {what: "type the answer", why: "I can't make that yet"}, {what: "type in", why: "I can't make that yet"}, {what: "fill in the blank", why: "I can't make that yet: blanks come with answers to choose from"}, {what: "fill in the blanks", why: "I can't make that yet: blanks come with answers to choose from"},
+    {what: "highlight", why: "I can't make that yet"}, {what: "over time", why: "the quiz keeps score for one go only"}, {what: "add questions", why: "I make the questions from your notes"}, {what: "own questions", why: "I make the questions from your notes"}, {what: "links", why: "I only link the site's own pages"}, {what: "pop ups", why: "I can't make that yet"}, {what: "login", why: "it would need the internet"}, {what: "account", why: "it would need the internet"}, {what: "chatbot", why: "it would need the internet"}, {what: "share", why: "it would need the internet"}, {what: "translate", why: "it would need the internet"}
+  ]
+}
+
+// Taste is yours to judge: no check can say a page is calm.
+fn st_taste() -> Text[] {
+  return ["headings", "bold", "bolded", "easy to read", "readable", "clear text", "clear font", "easily read", "notebook", "layout", "neatly", "laid out", "elegant", "spacious", "spaced", "well spaced", "clean", "simple", "calm", "calming", "friendly", "fun", "nice", "pretty", "beautiful", "modern", "minimal", "minimalist", "cheerful", "bright", "soft", "gentle", "clear", "uncluttered", "not cluttered", "cute", "professional", "colourful", "colorful", "fast", "quick", "quickly", "cosy", "cozy", "soothing", "plain", "tidy", "distracting", "distractions", "easy to use", "neat"]
+}
+
+fn st_colours() -> Text[] {
+  return ["blue", "green", "red", "purple", "orange", "yellow", "pink", "teal", "brown", "grey", "gray", "gold", "turquoise", "navy", "lavender", "beige"]
+}
+
+fn st_number(word: Text) -> Number {
+  let small = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+  if word.to_number().exists() { return word.to_number().or(0) }
+  if word == "thirty" { return 30 }
+  if word == "dozen" { return 12 }
+  return small.index_of(word).or(0)
+}
+
+// How many: a number up to three words before one of the names.
+fn st_count(words: Text, names: Text[]) -> Number {
+  let list = words.words()
+  for i in 0 until list.length() {
+    if names.contains(list[i]) {
+      for back in 1 to 3 {
+        if i - back >= 0 {
+          let n = st_number(list[i - back])
+          if n >= 2 and n <= 200 { return n }
+        }
+      }
+    }
+  }
+  return 0
+}
+
+fn st_sentences(text: Text) -> Text[] {
+  var out: Text[] = []
+  for raw in text.split("\n") {
+    let line = st_line(raw).text.replace("! ", "!. ").replace("? ", "?. ")
+    for s in line.split(". ") { if s.words().length() > 0 { out = out.append(s.trim()) } }
+  }
+  return out
+}
+
+// One wish at a time: "flashcards, a quiz and a timer" is three.
+fn st_clauses(sentence: Text) -> Text[] {
+  let whole = sentence.replace("right or wrong", "right wrong").replace("right and wrong", "right wrong").replace("correct or incorrect", "right wrong")
+  let cut = whole.replace(", ", "|").replace("; ", "|").replace(" and ", "|").replace(" with ", "|").replace(" plus ", "|").replace(" but ", "|but ").replace(" or ", "| or ").replace(" — ", "|").replace(" – ", "|").replace(" - ", "|").replace("—", "|").replace("(", "|").replace(")", "|").replace(": ", "|")
+  return for c in cut.split("|") where not c.trim().is_empty() { c.trim() }
+}
+
+fn st_leave_words() -> Text[] { return ["no", "without", "don't", "dont", "not", "never", "skip", "avoid", "nothing"] }
+
+fn st_leave_out(words: Text) -> Bool { return st_any(words, st_leave_words()) }
+
+// What stands before the "without": "works on my phone without wifi" keeps the
+// phone. "Flashcards are not needed" leaves out what stands before it.
+fn st_before_leaving(words: Text) -> Text {
+  let list = words.words()
+  for i in 0 until list.length() {
+    if st_leave_words().contains(list[i]) {
+      let rest = " " + list.slice(i + 1, list.length()).join(" ") + " "
+      return if st_any(rest, ["needed", "necessary", "required", "wanted", "important"]) { " " } else { " " + list.slice(0, i).join(" ") + " " }
+    }
+  }
+  return " "
+}
+
+// The words that only ask for a site and say what it is about: the subject is
+// in the name, so what is left to understand comes after "that".
+fn st_not_the_site(words: Text) -> Text {
+  if not st_any(words, ["website", "site", "page", "webpage"]) or not st_any(words, ["make", "build", "create", "turn", "want", "need", "like", "please"]) { return words }
+  for w in [" that ", " which ", " where "] {
+    let at = words.index_of(w)
+    if at.exists() { return words.slice(at.or(0), words.length()) }
+  }
+  return " "
+}
+
+// Words that say nothing about what the site should be.
+fn st_small_words() -> Text[] {
+  return ["a", "an", "the", "i", "i'm", "i'd", "i've", "i'll", "me", "my", "it", "it's", "it'd", "its", "this", "that", "these", "those", "to", "of", "for", "in", "on", "at", "by", "from", "as", "is", "are", "be", "been", "so", "if", "and", "or", "but", "with", "want", "wants", "need", "needs", "would", "will", "could", "can", "should", "must", "like", "love", "please", "make", "makes", "build", "create", "include", "have", "has", "had", "add", "give", "show", "let", "lets", "some", "any", "all", "every", "each", "one", "just", "also", "too", "really", "very", "small", "little", "simple", "study", "studying", "website", "site", "web", "page", "notes", "note", "work", "works", "use", "using", "used", "help", "helps", "learn", "learning", "revise", "revision", "you", "your", "hi", "hey", "hello", "thanks", "thank", "here", "there", "when", "while", "where", "which", "what", "how", "only", "made", "based", "app", "able", "maybe", "something", "things", "thing", "own", "paste", "pasted", "below", "exam", "test", "go", "get", "do", "we", "they", "them", "up", "out", "through", "about", "into", "then", "than", "after", "before", "again", "myself", "over", "more", "most", "much", "many", "might", "not", "no", "without", "don't", "good", "great", "nice", "am", "was", "were", "set", "us", "our", "easily", "easy", "way", "looking", "hoping", "ideally", "open", "opens", "browser", "browsers", "change", "changes", "changing", "review", "read", "reading", "load", "loads", "instantly", "displayed", "appear", "appears", "material", "studied", "clearly", "listed", "facts", "fact", "information", "content", "text", "remember", "understand", "memorize", "memorise", "practice", "practise", "prepare", "class", "course", "lesson", "lessons", "tonight", "tomorrow", "week", "next", "between", "around", "without", "computer", "laptop", "even", "quickly", "well", "better", "extra", "tool", "tools", "code", "key", "main", "different", "words", "word", "back", "being", "locally", "local", "device", "saved", "saves", "save", "their", "names", "name", "opened", "order", "allow", "allows", "short", "mine", "two", "three", "four", "five", "six", "seven", "ten", "same", "time", "stuff", "bit", "lot", "sure", "keep", "see", "look", "looks", "feel", "feels", "start", "ready", "everything", "anything", "ability", "option", "part", "parts", "stay", "stays", "regular", "new", "learned", "learnt", "check", "kid's", "child's", "son's", "daughter's", "kids", "project", "place", "organize", "organise", "feature", "features", "section", "mark", "answers", "answer"]
+}
+
+fn st_wish(kind: Text, count: Number, words: Text, on: Bool) -> StudyWish {
+  return {kind: kind, count: count, words: words, on: on}
+}
+
+// The wishes in the brief, in order, each once. `cannot` and `unsure` hold
+// the rest, so nothing asked for is dropped without a word.
+fn st_wishes(ask: Text) -> StudyRead {
+  var wishes: StudyWish[] = []
+  var cannot: StudyCannot[] = []
+  var unsure: Text[] = []
+  var yours: Text[] = []
+  var colour = ""
+  let subject = st_words(st_name(ask, [])).words()
+  for sentence in st_sentences(ask) {
+    let whole = st_words(sentence)
+    let wishing = st_wishing(whole) and not st_about_you(whole)
+    let clauses = st_clauses(sentence)
+    var last_or = 0 - 1
+    for i in 0 until clauses.length() { if clauses[i].lower().starts_with("or ") { last_or = i } }
+    var leaving = false
+    var named_before = false
+    for turn in 0 until clauses.length() {
+      let clause = clauses[turn]
+      let words = st_words(clause)
+      // "no ads, links or pop-ups" leaves out all three
+      leaving = st_leave_out(words) or leaving and turn <= last_or and not st_any(words, ["just", "on", "work", "works", "save", "use", "study", "want", "should", "let", "show"])
+      var known = false
+      for p in st_parts() {
+        // "dark blue" is a colour, not a dark mode
+        if p.kind == "dark" and st_any(words, for c in st_colours() { "dark " + c }) { continue }
+        let just = p.kind == "only" and st_any(words, ["just my", "only my", "just the", "only the"]) and words.contains(" notes ")
+        if not st_any(words, p.names) and not just { continue }
+        if p.kind == "title" and not sentence.replace("“", "\"").contains("\"") { continue }
+        let on = ["offline", "only", "exact"].contains(p.kind) or not leaving or st_any(st_before_leaving(words), p.names)
+        // Some things can only be there or be left unsaid.
+        if not on and ["feedback", "phone", "bigtext", "list", "numbered", "blackwhite", "title"].contains(p.kind) { continue }
+        known = true
+        let count = if p.kind == "quiz" { st_count(words, ["question", "questions", "quiz"]) } else if p.kind == "flashcards" { st_count(words, ["flashcards", "flashcard", "cards", "flash"]) } else { 0 }
+        var at = 0 - 1
+        for i in 0 until wishes.length() { if wishes[i].kind == p.kind { at = i } }
+        if at < 0 {
+          wishes = wishes.append(st_wish(p.kind, count, sentence, on))
+        } else if count > 0 and wishes[at].count == 0 {
+          wishes[at] = st_wish(p.kind, count, sentence, on)
+        }
+      }
+      for c in st_colours() {
+        if colour.is_empty() and words.contains(" " + c + " ") and not st_any(words, ["checkmark", "checkmarks", "check", "tick", "ticks", "correct", "right", "wrong"]) and not leaving and wishing {
+          colour = c
+          known = true
+          wishes = wishes.append(st_wish("colour", 0, sentence, true))
+        }
+      }
+      for c in st_not_built() {
+        if words.contains(" " + c.what + " ") {
+          known = true
+          if wishing and not leaving { cannot = cannot.append(c) }
+        }
+      }
+      for t in st_taste() {
+        if words.contains(" " + t + " ") {
+          known = true
+          if wishing and not yours.contains(t) { yours = yours.append(t) }
+        }
+      }
+      let left = for w in st_not_the_site(words).words() where not st_small_words().contains(w) and not subject.contains(w) { w }
+      // like “Ohm's Law” or “Circuits”: examples of the wish before them
+      let example = named_before and (clause.contains("“") or clause.contains("\"")) and left.length() <= 4
+      if known { named_before = true }
+      if wishing and not known and left.length() > 0 and not leaving and not example { unsure = unsure.append(clause.trim_marks(".,;:!?")) }
+    }
+  }
+  return {title: "", wishes: wishes, cannot: cannot, unsure: unsure, yours: yours, colour: colour, topics: [], facts: [], notes: "", problem: ""}
+}
+
+// -------------------------------------------------------------- the notes
+
+record StudyTerm { term: Text says: Text }
+
+fn st_not_a_term() -> Text[] {
+  return ["it", "this", "that", "these", "those", "they", "there", "he", "she", "we", "you", "i", "if", "when", "what", "which", "who", "how", "why", "in", "at", "on", "for", "after", "before", "during", "because", "so", "but", "and", "then", "some", "most", "many", "all", "each", "every", "one", "both", "its", "their", "his", "her", "remember", "note", "example", "e.g", "eg", "important", "to", "as", "from", "by", "with", "also", "never", "always", "another", "other", "others"]
+}
+
+fn st_is_term(term: Text) -> Bool {
+  let words = term.words()
+  if words.length() < 1 or words.length() > 6 or term.length() > 60 { return false }
+  if st_not_a_term().contains(words[0].lower().trim_marks(".,;:")) { return false }
+  return not term.contains(".") and not term.contains(";") and not term.contains("?")
+}
+
+// "Term: meaning", "Term - meaning", "Term = meaning" or "Term is meaning".
+// "Volcanoes often" is about volcanoes; the "often" stays in the line itself.
+fn st_no_tail(term: Text, tails: Text[]) -> Text {
+  let words = term.words()
+  if words.length() > 1 and tails.contains(words[words.length() - 1]) { return words.slice(0, words.length() - 1).join(" ") }
+  return term
+}
+
+// The first word that says what the term is or does. After "is" the meaning
+// stands alone; "has the largest volcano" needs its "has".
+fn st_verb_term(line: Text) -> StudyTerm {
+  var at = 0 - 1
+  var skip = 0
+  for verb in [" is ", " are ", " was ", " were ", " means ", " happens ", " occurs "] {
+    let here = line.index_of(verb).or(0 - 1)
+    if here > 0 and (at < 0 or here < at) {
+      at = here
+      skip = verb.length()
+    }
+  }
+  for verb in [" has ", " have ", " can ", " use ", " uses ", " store ", " stores ", " start ", " starts ", " contain ", " contains ", " cause ", " causes ", " make ", " makes ", " produce ", " produces ", " carry ", " carries ", " protect ", " protects ", " control ", " controls ", " help ", " helps ", " move ", " moves ", " flow ", " flows ", " spin ", " spins ", " tell ", " tells ", " say ", " says ", " states ", " absorb ", " absorbs ", " act ", " acts ", " allow ", " allows ", " convert ", " converts ", " connect ", " connects ", " measure ", " measures ", " led ", " began ", " became ", " ended ", " built ", " wrote ", " invented ", " discovered ", " outputs ", " iterates ", " signals ", " complete ", " begin ", " begins ", " provide ", " provides ", " need ", " needs ", " forms ", " takes ", " gives ", " shows ", " describes ", " refers ", " consists ", " includes ", " works ", " occur ", " increases ", " decreases ", " prevents ", " opposes ", " oppose ", " reduces ", " reduce ", " resists ", " resist ", " blocks ", " breaks ", " break ", " divides ", " divide ", " translates ", " translate ", " changes ", " turns ", " keeps ", " keep ", " lets ", " holds ", " slows ", " slow ", " stops ", " sends ", " send ", " pumps ", " joins ", " join ", " links ", " pulls ", " pushes ", " releases ", " release ", " removes ", " remove ", " filters ", " fights ", " fight ", " covers ", " lies ", " sits ", " rises ", " falls ", " grows ", " grow ", " lives ", " lasts ", " ran ", " ruled ", " fought ", " won ", " lost ", " signed ", " painted ", " founded ", " created ", " developed ", " introduced ", " died ", " was born ", " evaporates ", " evaporate ", " freezes ", " boils ", " melts ", " combines ", " combine ", " splits ", " transports ", " transport ", " delivers ", " deliver ", " regulates ", " regulate ", " supports ", " support ", " separates ", " separate ", " follows ", " follow ", " requires ", " require ", " represents ", " represent ", " equals ", " leads ", " brings ", " bring ", " reads ", " runs ", " stands ", " mean ", " emphasized ", " emphasised ", " changed ", " revived ", " formed ", " responded ", " included ", " marked ", " saw ", " brought ", " focused ", " declined ", " believed ", " helped ", " used ", " made ", " took ", " gave ", " grew ", " turned ", " moved ", " said ", " had ", " eliminates ", " ensure ", " ensures ", " stated ", " ordered ", " attacked ", " invaded ", " joined ", " killed ", " caused ", " controlled ", " replaced "] {
+    let here = line.index_of(verb).or(0 - 1)
+    // "price controls can": the word after shows that "controls" is a name here.
+    let after = if here > 0 { line.slice(here + verb.length(), line.length()).first_word() } else { "" }
+    if here > 0 and (at < 0 or here < at) and not ["can", "is", "are", "was", "were", "has", "have"].contains(after) {
+      at = here
+      skip = 1
+    }
+  }
+  if at > 0 {
+    let named = line.slice(0, at).trim()
+    let term = st_no_tail(named, ["often", "usually", "also", "always", "sometimes", "now", "then", "mostly", "only"])
+    let says = if term == named { line.slice(at + skip, line.length()).trim() } else { line.slice(term.length(), line.length()).trim() }
+    // "Sun heats water and turns it ..." is not about "Sun heats water and".
+    let words = term.words()
+    if not words.is_empty() and ["and", "or", "to", "of", "the", "a", "in", "with", "for", "by"].contains(words[words.length() - 1]) { return {term: "", says: line} }
+    if term.words().length() <= 4 and st_is_term(term) and not term.contains(",") and says.words().length() >= 2 { return {term: st_the(term), says: says} }
+  }
+  return {term: "", says: line}
+}
+
+fn st_term(line: Text) -> StudyTerm {
+  let by_verb = st_verb_term(line)
+  for mark in [": ", " - ", " – ", " — ", " = ", " → ", " -> "] {
+    let at = line.index_of(mark).or(0 - 1)
+    if at > 0 {
+      let term = line.slice(0, at).trim()
+      let says = line.slice(at + mark.length(), line.length()).trim()
+      // "Ohm's Law says Voltage = ..." is about Ohm's Law, not about "Ohm's Law says Voltage".
+      if not by_verb.term.is_empty() and line.index_of(by_verb.says).or(at) < at { return by_verb }
+      if st_is_term(term) and not says.is_empty() { return {term: if term.starts_with("The ") { st_the(st_no_tail(term, ["is", "are"])) } else { st_no_tail(term, ["is", "are"]) }, says: says} }
+    }
+  }
+  return by_verb
+}
+
+fn st_the(term: Text) -> Text {
+  for a in ["The ", "A ", "An "] { if term.starts_with(a) { return st_big(term.slice(a.length(), term.length())) } }
+  return term
+}
+
+// The first year a line names: 1789, 476 AD, or 3100 BC as a number below 0.
+fn st_year(line: Text) -> Number {
+  let words = line.replace("–", " ").replace("-", " ").replace("/", " ").words()
+  for i in 0 until words.length() {
+    let bare = words[i].trim_marks("?!.,:;\"'()[]~").replace(",", "")
+    let next = if i + 1 < words.length() { words[i + 1].trim_marks("?!.,:;\"'()[]").upper().replace(".", "") } else { "" }
+    let n = bare.to_number().or(0)
+    if n >= 1 and n.is_whole() {
+      if next == "BC" or next == "BCE" { return 0 - n }
+      if next == "AD" or next == "CE" { return n }
+      // "3100-3000 BC": the second number carries the letters
+      if i + 2 < words.length() and words[i + 1].to_number().exists() {
+        let after = words[i + 2].trim_marks("?!.,:;\"'()[]").upper()
+        if after == "BC" or after == "BCE" { return 0 - n }
+      }
+      if bare.length() == 4 and n >= 1000 and n <= 2100 and not words[i].contains(",") and (next.is_empty() or not ["ML", "KM", "M", "G", "KG", "V", "OHMS", "OHM", "HZ", "CALORIES", "PEOPLE", "METRES", "METERS", "MILES", "TIMES", "KCAL", "BC"].contains(next)) { return n }
+    }
+  }
+  return 0
+}
+
+// A long line of prose is one fact for each sentence; a definition stays whole.
+fn st_split(line: Text) -> Text[] {
+  if line.words().length() < 18 { return [line] }
+  let marks = [": ", " - ", " – ", " — ", " = "]
+  for m in marks {
+    let at = line.index_of(m).or(0 - 1)
+    if at > 0 and st_is_term(line.slice(0, at)) { return [line] }
+  }
+  let parts = line.split(". ")
+  var out: Text[] = []
+  for i in 0 until parts.length() {
+    let s = if i + 1 < parts.length() { parts[i] + "." } else { parts[i] }
+    // "e.g." and "Dr." end no sentence
+    if out.length() > 0 and (out[out.length() - 1].words().length() < 4 or s.words().length() < 3) {
+      out[out.length() - 1] = out[out.length() - 1] + " " + s
+    } else { out = out.append(s) }
+  }
+  return out
+}
+
+fn st_notes(start: StudyRead, notes: Text) -> StudyRead {
+  var topics: Text[] = []
+  var facts: StudyFact[] = []
+  let lines = for raw in notes.replace("\r", "").split("\n") where not raw.trim().is_empty() and not raw.trim().trim_marks("-=_*").is_empty() { raw }
+  for i in 0 until lines.length() {
+    let line = st_line(lines[i])
+    let text = line.text.trim()
+    if text.is_empty() { continue }
+    let next = if i + 1 < lines.length() { st_line(lines[i + 1]) } else { {text: "", bullet: false, heading: true} }
+    let short = text.words().length() <= 8
+    let opens = short and text.ends_with(":")
+    let above = short and not line.bullet and next.bullet and not text.ends_with(".") and st_term(text).term.is_empty()
+    if line.heading or opens or above {
+      // A heading with nothing under it is not a topic.
+      if i + 1 < lines.length() and not next.heading { topics = topics.append(text.trim_marks(":").trim()) }
+      continue
+    }
+    for piece in st_split(text) {
+      if topics.is_empty() { topics = ["Notes"] }
+      let t = st_term(piece)
+      facts = facts.append({id: "f" + (facts.length() + 1).to_text(), topic: topics.length() - 1, term: t.term, says: t.says, line: piece, year: st_year(piece)})
+    }
+  }
+  let used = for i in 0 until topics.length() where not (for f in facts where f.topic == i { f }).is_empty() { i }
+  let kept = for f in facts { {id: f.id, topic: used.index_of(f.topic).or(0), term: f.term, says: f.says, line: f.line, year: f.year} }
+  return {title: start.title, wishes: start.wishes, cannot: start.cannot, unsure: start.unsure, yours: start.yours, colour: start.colour, topics: for i in used { topics[i] }, facts: kept, notes: notes, problem: start.problem}
+}
+
+// What the site is about: the words after "studying", "on" or "about" in the
+// first sentence that has them, else the first heading of the notes.
+fn st_name(ask: Text, topics: Text[]) -> Text {
+  let parts = ask.replace("“", "\"").replace("”", "\"").split("\"")
+  for i in 0 until parts.length() {
+    if i % 2 == 1 and st_any(st_words(parts[i - 1]), ["title", "titled", "called", "heading", "named"]) and parts[i].words().length() <= 8 and not parts[i].trim().is_empty() { return parts[i].trim_marks(".,;:!? ") }
+  }
+  let ends = ["and", "for", "with", "that", "which", "so", "but", "from", "using", "because", "in", "as", "it", "i", "my", "the", "to", "at", "next", "this", "where", "made", "based", "before", "is", "are", "while", "when", "right", "now", "tonight", "tomorrow", "lately", "project"]
+  for lead in ["studying", "about", "learning", "revising", "for", "on", "learn", "study"] {
+    for sentence in st_sentences(ask) {
+      let words = sentence.words()
+      for i in 0 until words.length() {
+        if words[i].lower() == lead and (lead != "for" and lead != "on" or i > 0 and ["website", "site", "page", "notes", "test", "exam", "quiz", "work", "working"].contains(words[i - 1].lower())) {
+          var name: Text[] = []
+          for j in i + 1 until words.length() {
+            let bare = words[j].trim_marks(".,;:!?\"'()*").lower()
+            if name.is_empty() and ["the", "my", "for", "about", "some", "basic", "kid's", "child's", "son's", "daughter's", "kids"].contains(bare.replace("’", "'")) { continue }
+            if bare == "and" and not name.is_empty() and j + 1 < words.length() and not st_small_words().contains(words[j + 1].lower()) and not ends.contains(words[j + 1].lower()) and not words[j - 1].ends_with(",") {
+              name = name.append("and")
+              continue
+            }
+            if ends.contains(bare) or name.length() >= 4 { break }
+            name = name.append(words[j].trim_marks(".,;:!?\"()*"))
+            if words[j].trim_end().ends_with(",") or words[j].ends_with(".") or words[j].ends_with("—") { break }
+          }
+          let words2 = st_words(name.join(" "))
+          let real = not name.is_empty() and words2 != " computer " and not st_any(words2, ["phone", "website", "site", "page", "notes", "it", "bus", "own", "this", "train", "laptop", "paper", "tablet", "me", "test", "materials", "tool", "guide", "list", "session", "sessions", "material", "tools", "mode"]) and (words2.starts_with(" computer ") or not st_small_words().contains(name[0].lower()))
+          if real { return st_big(name.join(" ")) }
+        }
+      }
+    }
+  }
+  for tail in ["study", "notes", "website", "facts"] {
+    let words = ask.replace("—", " ").words()
+    for i in 1 until words.length() {
+      if words[i].lower().trim_marks(".,;:!?") == tail {
+        var name: Text[] = []
+        var j = i - 1
+        while j >= 0 and name.length() < 4 {
+          let bare = words[j].trim_marks("?!.,:;\"'()[]*_`“”").lower().replace("’", "'")
+          if bare == "and" and not name.is_empty() and j > 0 and not st_small_words().contains(words[j - 1].lower()) {
+            name = ["and"].concat(name)
+            j -= 1
+            continue
+          }
+          if bare != words[j].lower().replace("’", "'") or st_small_words().contains(bare) or st_taste().contains(bare) or st_any(" " + bare + " ", ["offline", "digital", "personal", "tiny", "basic", "interactive", "quiet", "short", "handwritten", "following", "messy", "rough", "edit", "delete", "organize", "organise", "add", "own", "original"]) { break }
+          name = [words[j]].concat(name)
+          j -= 1
+        }
+        if not name.is_empty() and name[0] == "and" { name = name.slice(1, name.length()) }
+        if not name.is_empty() { return st_big(name.join(" ")) }
+      }
+    }
+  }
+  return if topics.is_empty() or topics[0] == "Notes" { "My notes" } else { topics[0] }
+}
+
+fn st_has(read: StudyRead, kind: Text) -> Bool {
+  for w in read.wishes { if w.kind == kind { return w.on } }
+  return false
+}
+
+fn st_wanted(read: StudyRead, kind: Text) -> Number {
+  for w in read.wishes { if w.kind == kind { return w.count } }
+  return 0
+}
+
+// The brief and what the notes can give, brought together: a wish the notes
+// are too short for is made as big as they allow, and that is said.
+fn st_read(text: Text) -> StudyRead {
+  let cut = st_cut(text)
+  let r = st_notes(st_wishes(st_ask_only(cut.ask)), cut.notes)
+  if r.facts.length() < 3 {
+    let why = if cut.notes.trim().is_empty() { "I found no notes in the brief. Paste them under a line that says Notes:" } else { "I found fewer than three facts in the notes. Write one fact on each line under Notes:" }
+    return st_with(r, r.wishes, r.cannot, why)
+  }
+  var wishes: StudyWish[] = []
+  var cannot = r.cannot
+  // With no part named, the notes alone would be a poor study site.
+  let named = for w in r.wishes where ["flashcards", "quiz", "glossary", "timeline", "summary", "review"].contains(w.kind) { w }
+  let asked = if named.is_empty() and not st_has(r, "only") { r.wishes.concat([st_wish("flashcards", 0, "", true), st_wish("quiz", 0, "", true)]) } else { r.wishes }
+  for w in asked {
+    let most = if w.kind == "quiz" { st_questions(r, 200, ["more-questions"]).length() } else if w.kind == "flashcards" { st_cards(r).length() } else if w.kind == "timeline" { (for f in r.facts where f.year != 0 { f }).length() } else if w.kind == "glossary" { (for f in r.facts where not f.term.is_empty() { f }).length() } else if w.kind == "shuffle" and not (st_has(r, "quiz") or st_has(r, "flashcards") or st_has(r, "review") or named.is_empty()) { 0 } else { 1 }
+    let what = st_title(w.kind)
+    if w.kind == "topics" and w.on and r.topics.length() < 2 {
+      cannot = cannot.append({what: what, why: "your notes have no headings; put one above each group and I will"})
+    } else if w.on and most == 0 {
+      cannot = cannot.append({what: what, why: if w.kind == "timeline" { "I found no dates in your notes" } else { "I found nothing in your notes to make it from" }})
+    } else if w.on and w.count > most {
+      cannot = cannot.append({what: w.count.to_text() + " in " + what, why: "your notes give " + most.to_text() + " different ones, so I'll make " + most.to_text()})
+      wishes = wishes.append(st_wish(w.kind, most, w.words, true))
+    } else if w.kind == "quiz" and w.on and w.count == 0 {
+      wishes = wishes.append(st_wish(w.kind, most.min(10), w.words, true))
+    } else { wishes = wishes.append(w) }
+  }
+  if (for w in wishes where w.kind == "topics" and not w.on { w }).length() > 0 and not st_single(wishes) {
+    wishes = for w in wishes where w.kind != "topics" { w }
+    cannot = cannot.append({what: "leaving out the menu", why: "the parts you asked for need a way between them"})
+  }
+  if (for w in wishes where w.kind == "offline" { w }).is_empty() { wishes = wishes.append(st_wish("offline", 0, "", true)) }
+  if (for w in wishes where w.kind == "feedback" { w }).length() > 0 and (for w in wishes where w.kind == "quiz" and w.on { w }).is_empty() {
+    wishes = for w in wishes where w.kind != "feedback" { w }
+  }
+  return st_with(r, wishes, cannot, "")
+}
+
+// Whether all of it fits one page: only the notes, and no part that needs its own.
+fn st_single(wishes: StudyWish[]) -> Bool {
+  let parts = for w in wishes where w.on and ["flashcards", "quiz", "glossary", "timeline", "summary", "topics", "progress", "notebox", "review"].contains(w.kind) { w }
+  return parts.is_empty() and not (for w in wishes where w.on and w.kind == "only" { w }).is_empty()
+}
+
+fn st_with(r: StudyRead, wishes: StudyWish[], cannot: StudyCannot[], problem: Text) -> StudyRead {
+  let seen = (for c in cannot { c.what + "|" + c.why }).unique()
+  let once = for s in seen { {what: s.split("|")[0], why: s.split("|")[1]} }
+  return {title: r.title, wishes: wishes, cannot: once, unsure: r.unsure.unique(), yours: r.yours, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: problem}
+}
+
+fn st_named(text: Text) -> StudyRead {
+  let r = st_read(text)
+  return {title: st_name(st_cut(text).ask, r.topics), wishes: r.wishes, cannot: r.cannot, unsure: r.unsure, yours: r.yours, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: r.problem}
+}
+
+// --------------------------------------------------------------- the plan
+
+fn st_say_wish(w: StudyWish, colour: Text) -> Text {
+  if w.kind == "colour" { return "colours built around " + colour }
+  if w.kind == "quiz" { return "a quiz of " + w.count.to_text() + " questions made from your notes" }
+  if w.kind == "flashcards" and w.count > 0 { return "at least " + w.count.to_text() + " flashcards you can turn over" }
+  return st_title(w.kind)
+}
+
+fn st_plan(text: Text) -> StudyPlan {
+  let r = st_named(text)
+  if not r.problem.is_empty() { return {read: r, steps: [], told: r.problem} }
+  let build = for w in r.wishes where w.on { st_say_wish(w, r.colour) }
+  let out = for w in r.wishes where not w.on { st_title(w.kind) }
+  let steps = [
+    "Read " + r.facts.length().to_text() + " facts in " + r.topics.length().to_text() + " topic(s) from your notes",
+    "Write the pages in an empty test folder: " + build.join("; "),
+    "Open the site in a real browser and check each thing you asked for",
+    "If a check fails, mend that and check everything again, once",
+    "Give you the site and its test record"
+  ]
+  var told = "Study site: " + r.title + ". From your notes (" + r.facts.length().to_text() + " facts, " + r.topics.length().to_text() + " topics, starting at “" + r.facts[0].line.words().take(6).join(" ") + "…”) I would build: " + build.join("; ") + "."
+  if not out.is_empty() { told += " Left out, as you asked: " + out.join("; ") + "." }
+  if not r.cannot.is_empty() { told += " I can't do: " + (for c in r.cannot { c.what + " (" + c.why + ")" }).join("; ") + "." }
+  if not r.unsure.is_empty() { told += " I did not understand, so it will not be there: " + (for u in r.unsure { "“" + u + "”" }).join("; ") + "." }
+  if not r.yours.is_empty() { told += " For you to judge, not me: " + r.yours.join(", ") + "." }
+  return {read: r, steps: steps, told: told}
+}
+
+// ---------------------------------------------------- cards and questions
+
+// A card needs a front that does not give the back away.
+fn st_cards(r: StudyRead) -> StudyFact[] {
+  return for f in r.facts where not f.term.is_empty() { f }
+}
+
+fn st_hide(text: Text, word: Text) -> Text {
+  return text.replace(word, "_____").replace(st_small(word), "_____").replace(word.lower(), "_____").replace(st_big(word), "_____")
+}
+
+// The right answer and up to three wrong ones, in an order that is always
+// the same for the same notes.
+fn st_options(right: Text, wrong: Text[], turn: Number) -> Text[] {
+  var others: Text[] = []
+  for i in 0 until wrong.length() {
+    let w = wrong[(i + turn) % wrong.length()]
+    if others.length() < 3 and w.lower() != right.lower() and not others.contains(w) { others = others.append(w) }
+  }
+  let at = (turn * 7 + 2) % (others.length() + 1)
+  return others.slice(0, at).append(right).concat(others.slice(at, others.length()))
+}
+
+fn st_question(ask: Text, right: Text, wrong: Text[], f: StudyFact, turn: Number, way: Text) -> StudyQuestion {
+  let options = st_options(right, wrong, turn)
+  return {ask: ask, options: options, right: options.index_of(right).or(0), line: f.line, topic: f.topic, way: way}
+}
+
+// Which term does this describe? The question that asks for most recall, and
+// so the one made first. "more-questions" adds the other ways to ask.
+fn st_questions(r: StudyRead, most: Number, mend: Text[]) -> StudyQuestion[] {
+  var out: StudyQuestion[] = []
+  let named = st_cards(r)
+  let terms = (for f in named { f.term }).unique()
+  // Two facts with one term would make two right answers.
+  let once = for f in named where (for g in named where g.term.lower() == f.term.lower() { g }).length() == 1 { f }
+  if terms.length() >= 2 {
+    for f in once {
+      // "Mars has two moons" is asked as "_____ has two moons"
+      let whole = f.line.lower().contains((f.term + " " + f.says).lower())
+      let ask = if whole { "Fill the gap: " + st_hide(f.line, f.term) } else { "Which one is this? " + st_hide(f.says, f.term) }
+      out = out.append(st_question(ask, f.term, terms, f, out.length(), "term"))
+    }
+  }
+  if mend.contains("more-questions") {
+    if once.length() >= 3 {
+      for f in once {
+        // A line that also speaks of this term would be a second right answer.
+        let apart = for g in once where not g.line.lower().contains(f.term.lower()) { g.says }
+        if apart.length() >= 2 { out = out.append(st_question("What do your notes say about " + f.term + "?", f.says, apart, f, out.length(), "meaning")) }
+      }
+    }
+    for f in r.facts {
+      if f.term.is_empty() {
+        for t in terms {
+          if t.length() >= 4 and f.line.lower().contains(t.lower()) and (for u in terms where f.line.lower().contains(u.lower()) { u }).length() == 1 {
+            out = out.append(st_question("Fill the gap: " + st_hide(f.line, t), t, terms, f, out.length(), "gap"))
+            break
+          }
+        }
+      }
+    }
+    let years = (for f in r.facts where f.year > 0 { f.year.to_text() }).unique()
+    if years.length() >= 3 {
+      for f in r.facts {
+        if f.year > 0 and f.line.count(f.year.to_text()) == 1 {
+          out = out.append(st_question("Which year? " + f.line.replace(f.year.to_text(), "_____"), f.year.to_text(), years, f, out.length(), "year"))
+        }
+      }
+    }
+  }
+  // Spread over the topics, so ten questions do not all come from the first.
+  var spread: StudyQuestion[] = []
+  var round = 0
+  while spread.length() < out.length().min(most) {
+    for t in 0 until r.topics.length().max(1) {
+      let mine = for q in out where q.topic == t { q }
+      if round < mine.length() and spread.length() < most { spread = spread.append(mine[round]) }
+    }
+    round += 1
+    if round > out.length() { break }
+  }
+  return spread
+}
+
+// --------------------------------------------------------------- the pages
+
+fn st_html(text: Text) -> Text {
+  return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+fn st_quote(text: Text) -> Text {
+  return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\t", " ").replace("<", "\\u003c") + "\""
+}
+
+fn st_list(items: Text[]) -> Text { return "[" + items.join(",") + "]" }
+
+record StudyPage { path: Text name: Text body: Text }
+
+fn st_pages(r: StudyRead, mend: Text[]) -> StudyPage[] {
+  var pages: StudyPage[] = []
+  let split = r.topics.length() > 1
+  for i in 0 until r.topics.length() {
+    let name = if split { r.topics[i] } else { "Notes" }
+    let rows = for f in r.facts where f.topic == i { st_fact(f, st_has(r, "progress")) }
+    pages = pages.append({path: "topic-" + (i + 1).to_text() + ".html", name: name, body: "<h1>" + st_html(name) + "</h1><ul class=\"facts\">" + rows.join("") + "</ul>"})
+  }
+  if st_has(r, "flashcards") {
+    let more = if st_has(r, "shuffle") { "<button id=\"mix\" type=\"button\">Shuffle</button>" } else { "" }
+    pages = pages.append({path: "cards.html", name: "Flashcards", body: "<h1>Flashcards</h1><p class=\"hint\">Tap a card to turn it over.</p><button id=\"card\" type=\"button\" aria-live=\"polite\"></button><p id=\"card-at\"></p><div class=\"row\"><button id=\"back\" type=\"button\">Back</button><button id=\"next\" type=\"button\">Next</button>" + more + "</div>"})
+  }
+  if st_has(r, "review") {
+    let more = if st_has(r, "shuffle") { "<button id=\"review-mix\" type=\"button\">Shuffle</button>" } else { "" }
+    pages = pages.append({path: "review.html", name: "One by one", body: "<h1>One by one</h1><p id=\"review\" aria-live=\"polite\"></p><p id=\"review-at\"></p><div class=\"row\"><button id=\"review-back\" type=\"button\">Back</button><button id=\"review-next\" type=\"button\">Next</button>" + more + "</div>"})
+  }
+  if st_has(r, "quiz") {
+    pages = pages.append({path: "quiz.html", name: "Quiz", body: "<h1>Quiz</h1><p id=\"quiz-at\"></p><p id=\"quiz-ask\"></p><div id=\"quiz-options\"></div><p id=\"quiz-told\" aria-live=\"polite\"></p><p id=\"quiz-line\"></p><div class=\"row\"><button id=\"quiz-next\" type=\"button\">Next question</button><button id=\"quiz-again\" type=\"button\">Start again</button></div>"})
+  }
+  if st_has(r, "glossary") {
+    let terms = (for f in st_cards(r) { f.term.lower() + "\t" + f.id }).sort()
+    var rows: Text[] = []
+    for key in terms { for f in r.facts { if key.ends_with("\t" + f.id) { rows = rows.append("<div class=\"term\"><dt>" + st_html(f.term) + "</dt><dd>" + st_html(f.says) + "</dd></div>") } } }
+    pages = pages.append({path: "glossary.html", name: "Glossary", body: "<h1>Glossary</h1><dl>" + rows.join("") + "</dl>"})
+  }
+  if st_has(r, "timeline") {
+    let years = (for f in r.facts where f.year != 0 { f.year }).unique().sort()
+    var rows: Text[] = []
+    for y in years { for f in r.facts { if f.year == y { rows = rows.append("<li data-year=\"" + y.to_text() + "\"><b>" + st_year_text(y) + "</b> " + st_html(f.line) + "</li>") } } }
+    pages = pages.append({path: "timeline.html", name: "Timeline", body: "<h1>Timeline</h1><ol class=\"timeline\">" + rows.join("") + "</ol>"})
+  }
+  if st_has(r, "summary") {
+    var blocks: Text[] = []
+    for i in 0 until r.topics.length() {
+      let rows = for f in r.facts where f.topic == i { "<li>" + st_html(f.line) + "</li>" }
+      blocks = blocks.append("<h2>" + st_html(r.topics[i]) + "</h2><ul class=\"facts\">" + rows.join("") + "</ul>")
+    }
+    pages = pages.append({path: "summary.html", name: "At a glance", body: "<h1>At a glance</h1>" + blocks.join("")})
+  }
+  if st_has(r, "notebox") {
+    pages = pages.append({path: "mine.html", name: "My own notes", body: "<h1>My own notes</h1><p class=\"hint\">What you write here stays on this device.</p><textarea id=\"mine\" rows=\"12\" aria-label=\"My own notes\"></textarea>"})
+  }
+  return pages
+}
+
+fn st_year_text(y: Number) -> Text { return if y < 0 { (0 - y).to_text() + " BC" } else { y.to_text() } }
+
+fn st_fact(f: StudyFact, ticks: Bool) -> Text {
+  let at = if f.term.is_empty() { 0 - 1 } else { f.line.index_of(f.term).or(0 - 1) }
+  let text = if at < 0 { st_html(f.line) } else { st_html(f.line.slice(0, at)) + "<b>" + st_html(f.term) + "</b>" + st_html(f.line.slice(at + f.term.length(), f.line.length())) }
+  let tick = if ticks { "<input type=\"checkbox\" data-tick=\"" + f.id + "\" aria-label=\"I know this\">" } else { "" }
+  return "<li id=\"" + f.id + "\"><label>" + tick + "<span>" + text + "</span></label></li>"
+}
+
+fn st_shell(r: StudyRead, pages: StudyPage[], here: Text, name: Text, body: Text) -> Text {
+  let links = for p in pages { "<a href=\"" + p.path + "\"" + (if p.path == here { " aria-current=\"page\"" } else { "" }) + ">" + st_html(p.name) + "</a>" }
+  let home = if pages.is_empty() { "" } else { "<a class=\"home\" href=\"index.html\"" + (if here == "index.html" { " aria-current=\"page\"" } else { "" }) + ">" + st_html(r.title) + "</a>" }
+  let find = if st_has(r, "search") { "<div class=\"find\"><input id=\"find\" type=\"search\" placeholder=\"Search your notes\" aria-label=\"Search your notes\"><ul id=\"found\"></ul></div>" } else { "" }
+  let dark = if st_has(r, "dark") { "<button id=\"dark\" type=\"button\">Dark</button>" } else { "" }
+  let print = if st_has(r, "print") { "<button id=\"print\" type=\"button\">Print</button>" } else { "" }
+  let timer = if st_has(r, "timer") { "<button id=\"timer\" type=\"button\" aria-label=\"Study timer, 25 minutes\">Timer 25:00</button>" } else { "" }
+  return "<!doctype html>\n<html lang=\"en\"" + (if st_has(r, "bigtext") { " class=\"big\"" } else { "" }) + "><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + (if pages.is_empty() { "" } else { st_html(name) + " · " }) + st_html(r.title) + "</title><link rel=\"stylesheet\" href=\"site.css\"><link rel=\"stylesheet\" href=\"colours.css\"></head><body data-page=\"" + here + "\"><header>" + home + (if links.is_empty() { "" } else { "<nav>" + links.join("") + "</nav>" }) + find + "<div class=\"row tools\">" + dark + timer + print + "</div></header><main>" + body + "</main><footer>Made only from your notes. Works with no internet.</footer><script src=\"data.js\"></script><script src=\"site.js\"></script></body></html>\n"
+}
+
+fn st_index(r: StudyRead, pages: StudyPage[]) -> Text {
+  let cards = for p in pages { "<a class=\"tile\" href=\"" + p.path + "\"><b>" + st_html(p.name) + "</b></a>" }
+  let progress = if st_has(r, "progress") { "<p id=\"progress\"></p><progress id=\"progress-bar\" max=\"" + r.facts.length().to_text() + "\" value=\"0\" aria-label=\"How much you know\"></progress>" } else { "" }
+  return "<h1>" + st_html(r.title) + "</h1><p class=\"hint\">" + r.facts.length().to_text() + " facts from your notes.</p>" + progress + "<div class=\"tiles\">" + cards.join("") + "</div>"
+}
+
+// The colour asked for as a fill, and a shade of it for words. A first build
+// writes words in the colour itself; "deeper-colour" is the mend when a check
+// found that too pale to read.
+record StudyShade { fill: Text deep: Text pale: Text }
+
+fn st_shade(colour: Text) -> StudyShade {
+  return match colour {
+    case "blue" { {fill: "#2563c9", deep: "#1d4ea3", pale: "#9cc2ff"} }
+    case "green" { {fill: "#2e9e5b", deep: "#1c6b3c", pale: "#8fe0b0"} }
+    case "red" { {fill: "#d13c3c", deep: "#a02626", pale: "#ffaaa3"} }
+    case "purple" { {fill: "#7a4fd0", deep: "#5f38ad", pale: "#cbb4ff"} }
+    case "orange" { {fill: "#ee7f1a", deep: "#8f4600", pale: "#ffbd80"} }
+    case "yellow" { {fill: "#f2c200", deep: "#6e5600", pale: "#ffe06b"} }
+    case "gold" { {fill: "#d9a300", deep: "#6e5200", pale: "#ffd95e"} }
+    case "pink" { {fill: "#ec5f9c", deep: "#a82761", pale: "#ffb0d0"} }
+    case "teal" { {fill: "#129c94", deep: "#0b6660", pale: "#7fe0d9"} }
+    case "turquoise" { {fill: "#20b8ae", deep: "#0b6660", pale: "#7fe0d9"} }
+    case "brown" { {fill: "#8a5a34", deep: "#6d4423", pale: "#e2bb98"} }
+    case "beige" { {fill: "#cdb48c", deep: "#6b5530", pale: "#ead9bb"} }
+    case "navy" { {fill: "#1f3a6e", deep: "#1f3a6e", pale: "#a9c1f0"} }
+    case "lavender" { {fill: "#a894e0", deep: "#5d47a3", pale: "#cfc2f5"} }
+    case "grey" { {fill: "#5d6470", deep: "#4a505b", pale: "#c3c9d3"} }
+    case "gray" { {fill: "#5d6470", deep: "#4a505b", pale: "#c3c9d3"} }
+    case _ { {fill: "#4a4fc4", deep: "#3b3fa6", pale: "#b9bcff"} }
+  }
+}
+
+fn st_colours_css(r: StudyRead, mend: Text[]) -> Text {
+  let s = st_shade(r.colour)
+  let words = if mend.contains("deeper-colour") { s.deep } else { s.fill }
+  return ":root{--fill:" + s.fill + ";--accent:" + words + "}\n:root.dark{--accent:" + s.pale + "}\n" + (if st_has(r, "blackwhite") { ":root:not(.dark){--paper:#fff;--ink:#000}\n" } else { "" }) + (if st_has(r, "numbered") { "main{counter-reset:fact}.facts li{counter-increment:fact}.facts label::before{content:counter(fact) \".\"}\n" } else { "" }) + (if mend.contains("break-words") { "body{overflow-wrap:anywhere}\n" } else { "" })
+}
+
+fn st_data(r: StudyRead, pages: StudyPage[], mend: Text[]) -> Text {
+  let facts = for f in r.facts { "{\"id\":" + st_quote(f.id) + ",\"page\":" + st_quote(if pages.is_empty() { "index.html" } else { "topic-" + (f.topic + 1).to_text() + ".html" }) + ",\"line\":" + st_quote(f.line) + "}" }
+  let cards = if st_has(r, "flashcards") { for f in st_cards(r) { "{\"front\":" + st_quote(f.term) + ",\"back\":" + st_quote(f.says) + "}" } } else { [] }
+  let quiz = if st_has(r, "quiz") { for q in st_questions(r, st_wanted(r, "quiz"), mend) { "{\"ask\":" + st_quote(q.ask) + ",\"options\":" + st_list(for o in q.options { st_quote(o) }) + ",\"right\":" + q.right.to_text() + ",\"line\":" + st_quote(q.line) + "}" } } else { [] }
+  return "window.STUDY = {\"shuffle\":" + (if st_has(r, "shuffle") { "true" } else { "false" }) + ",\"key\":" + st_quote("study:" + slug_of(r.title) + ":" + r.facts.length().to_text()) + ",\n\"facts\":[\n" + facts.join(",\n") + "],\n\"cards\":[\n" + cards.join(",\n") + "],\n\"quiz\":[\n" + quiz.join(",\n") + "]};\n"
+}
+
+fn slug_of(text: Text) -> Text { return st_words(text).trim().replace(" ", "-") }
+
+// "Only my notes": with no other part asked for, one page holds it all.
+fn st_one_page(r: StudyRead) -> Text {
+  var blocks: Text[] = []
+  for i in 0 until r.topics.length() {
+    let rows = for f in r.facts where f.topic == i { st_fact(f, st_has(r, "progress")) }
+    let head = if r.topics.length() > 1 or r.topics[i] != "Notes" { "<h2>" + st_html(r.topics[i]) + "</h2>" } else { "" }
+    blocks = blocks.append(head + "<ul class=\"facts\">" + rows.join("") + "</ul>")
+  }
+  return "<h1>" + st_html(r.title) + "</h1>" + blocks.join("")
+}
+
+fn st_build(text: Text, mend: Text[]) -> StudySite {
+  let r = st_named(text)
+  if not r.problem.is_empty() { return {files: []} }
+  let one = st_single(r.wishes)
+  let pages: StudyPage[] = if one { [] } else { st_pages(r, mend) }
+  var files: StudyFile[] = [{path: "index.html", text: st_shell(r, pages, "index.html", "Start", if one { st_one_page(r) } else { st_index(r, pages) })}]
+  for p in pages { files = files.append({path: p.path, text: st_shell(r, pages, p.path, p.name, p.body)}) }
+  files = files.append({path: "colours.css", text: st_colours_css(r, mend)})
+  files = files.append({path: "data.js", text: st_data(r, pages, mend)})
+  return {files: files}
+}
+
+// ------------------------------------------------------- is it this at all
+
+record StudyWanted { yes: Bool why: Text }
+
+// "Make me a study website ...": a making word, a study word and a site.
+fn st_wanted_site(text: Text) -> StudyWanted {
+  let words = st_words(st_cut(text).ask)
+  let site = st_any(words, ["website", "site", "web page", "webpage", "web site"])
+  let study = st_any(words, ["study", "studying", "revision", "revise", "revising", "learning", "exam", "flashcards", "notes"])
+  let make = st_any(words, ["make", "build", "create", "want", "need", "turn", "looking for", "would like", "i'd like", "can you", "could you", "please"])
+  // Your own existing site is the coder's work, not this.
+  let mine = st_any(words, ["my website", "my site", "my web page", "my webpage"])
+  return {yes: site and study and make and not mine, why: "you asked for a study website"}
+}
+
+workflow study_wanted(a: StudyAsk) -> StudyWanted { out = st_wanted_site(a.text) }
+workflow study_plan(a: StudyAsk) -> StudyPlan { out = st_plan(a.text) }
+workflow study_build(b: StudyBuild) -> StudySite { out = st_build(b.text, b.mend) }
+
+// ------------------------------------------------------------------ tests
+
+fn st_example() -> Text {
+  return "I'm studying rivers for a test on Friday. Make me a study website with flashcards, a 6 question quiz and a timer. I'd like it in green, with pictures, and no glossary please.\n\nNotes:\n## Shape\n- Source: where a river starts\n- Mouth: where a river meets the sea\n- **Meander** - a bend in a river\n## Work\n- Erosion is the wearing away of the banks\n- Deposition: dropping what the water carried\n- In 1953 the Meander project began\n"
+}
+
+fn st_wish_list() -> Text { return "Turn my chemistry notes into a small website. Things I need:\n- a summary page\n- dark mode\n\nNotes:\n- Acid: gives away ions\n- Base: takes up ions\n- Salt: made from both" }
+
+fn st_kinds(r: StudyRead) -> Text[] { return for w in r.wishes where w.on { w.kind } }
+
+test "the wishes are read, each with the words it came from" {
+  expect st_kinds(st_named(st_example())) == ["flashcards", "quiz", "timer", "colour", "offline"]
+  expect st_wanted(st_named(st_example()), "quiz") == 6
+  expect st_named(st_example()).colour == "green"
+  expect st_named(st_example()).wishes[0].words.contains("flashcards")
+}
+test "what was said to be left out is left out" {
+  expect not st_has(st_named(st_example()), "glossary")
+  expect st_plan(st_example()).told.contains("Left out, as you asked: a glossary")
+}
+test "what cannot be built is said, not dropped" {
+  expect (for c in st_named(st_example()).cannot { c.what }) == ["pictures"]
+}
+test "a wish it does not know is said, not dropped" {
+  expect st_wishes("I want a quiz and a hologram.").unsure == ["a hologram"]
+}
+test "a sentence about you is not a wish" {
+  expect st_wishes("My exam was moved to Monday.").unsure == []
+}
+test "the notes become facts, word for word" {
+  expect (for f in st_named(st_example()).facts { f.term }) == ["Source", "Mouth", "Meander", "Erosion", "Deposition", ""]
+  expect st_named(st_example()).topics == ["Shape", "Work"]
+  expect st_named(st_example()).facts[2].line == "Meander - a bend in a river"
+  expect st_named(st_example()).facts[5].year == 1953
+}
+test "the name of the site comes from the brief" {
+  expect st_named(st_example()).title == "Rivers"
+}
+test "every question has its right answer among the options, once" {
+  expect (for q in st_questions(st_named(st_example()), 50, ["more-questions"]) where q.options.unique().length() != q.options.length() or not st_plain(q.line).contains(q.options[q.right]) { q.ask }) == []
+}
+test "a question never gives its answer away" {
+  expect (for q in st_questions(st_named(st_example()), 50, ["more-questions"]) where q.way != "meaning" and q.ask.lower().contains(q.options[q.right].lower()) { q.ask }) == []
+}
+test "the mend for too few questions makes more" {
+  expect st_questions(st_named(st_example()), 6, []).length() == 5
+  expect st_questions(st_named(st_example()), 6, ["more-questions"]).length() == 6
+}
+test "more than the notes can give is said" {
+  expect st_plan(st_example().replace("6 question", "40 question")).told.contains("your notes give 11 different ones")
+}
+test "no notes, no site" {
+  expect st_plan("Make me a study website about rivers").told.starts_with("I found no notes")
+  expect st_build("Make me a study website about rivers", []).files.is_empty()
+}
+test "only my notes means one page and nothing added" {
+  expect (for f in st_build("I want a study website with just my notes, no fancy stuff, with a title that says \"Bones\".\n\n- The femur is the longest bone\n- The skull has 22 bones\n- Ribs protect the lungs", []).files { f.path }) == ["index.html", "colours.css", "data.js"]
+  expect st_named("I want just my notes, with a title that says \"My Bones\".\n\n- One fact here\n- Two facts here\n- Three").title == "My Bones"
+}
+test "what a term does is asked as a gap, so nothing is lost" {
+  expect st_term("Mars has the largest volcano").says == "has the largest volcano"
+  expect (for q in st_questions(st_named("A study website for supply and demand that quizzes me.\n\nNotes:\n- The solar system includes eight planets\n- Mars has two small moons\n- Saturn is a planet with rings"), 9, []) { q.ask })[0] == "Fill the gap: The _____ includes eight planets"
+}
+test "a name may hold an and" {
+  expect st_name("A study website for supply and demand that quizzes me.", []) == "Supply and demand"
+  expect st_name("I'm learning about cells and want a quiz.", []) == "Cells"
+}
+test "years before the common era come first" {
+  expect st_year("Unified around 3100 BC") == 0 - 3100
+  expect st_year("Fell in 476 AD") == 476
+  expect st_year("Holds 1500 ml") == 0
+}
+test "marks in the notes stay words on the page" {
+  expect st_html("a < b & \"c\"") == "a &lt; b &amp; &quot;c&quot;"
+  expect st_quote("</script>") == "\"\\u003c/script>\""
+}
+test "only a study website is one" {
+  expect st_wanted_site("Make me a study website about rivers").yes
+  expect not st_wanted_site("make the menu on my site bigger").yes
+  expect not st_wanted_site("make a landing page for my shop").yes
+  expect not st_wanted_site("make me a study schedule").yes
+}
+test "the same brief always gives the same site" {
+  expect st_build(st_example(), []) == st_build(st_example(), [])
+}
+test "a list of wishes before the notes stays a list of wishes" {
+  expect st_kinds(st_named(st_wish_list())) == ["summary", "dark", "offline"]
+  expect st_named(st_wish_list()).facts.length() == 3
+}
+test "what stands before the without is still wanted" {
+  expect st_kinds(st_wishes("Make me a site that works on my phone without wifi. Flashcards are not needed.")) == ["phone", "offline"]
+}
+test "a maybe is a wish too" {
+  expect (for c in st_wishes("A map would be nice.").cannot { c.what }) == ["map"]
+  expect st_wishes("He likes orange.").colour == "orange"
+}
+test "the ask for a site and the line above the notes are not extra wishes" {
+  expect st_wishes("Please build a study site for my son.").unsure == []
+  expect st_wishes("I have a history exam on Monday about the Roman Republic.").unsure == []
+  expect st_wishes("Make me a site that glows.").unsure.length() == 1
+  expect st_kinds(st_wishes(st_ask_only("I want a quiz.\nVocabulary notes:"))) == ["quiz"]
+}
+test "a line that hands over the notes in other words is not a wish" {
+  expect st_named("Can you make me a study site? I want a quiz. Here’s what I wrote:\n- Acid: gives away ions\n- Base: takes up ions\n- Salt: made from both").facts.length() == 3
+  expect st_kinds(st_named("Make me a study site. Features:\n- quiz\n- timer\n\nNotes:\n- Acid: gives away ions\n- Base: takes up ions\n- Salt: made from both")) == ["quiz", "timer", "offline"]
+}
+test "a term ends before its verb" {
+  expect st_term("Ohm’s Law says Voltage = Current × Resistance").term == "Ohm’s Law"
+  expect st_term("Resistance opposes current flow and is measured in ohms").term == "Resistance"
+  expect st_term("OSI model has seven layers: physical to application").term == "OSI model"
+  expect st_term("Government price controls can create shortages").term == "Government price controls"
+  expect st_term("pH < 7 means a solution is acidic").term == "pH < 7"
+}
+test "a line that speaks of the term is never offered as a wrong answer" {
+  expect (for q in st_questions(st_named("Make me a study site with a quiz.\n\nNotes:\n- Voltage is the push that moves electrons\n- Current is the flow of electrons\n- Ohm’s Law says Voltage = Current × Resistance\n- Capacitors store charge"), 50, ["more-questions"]) where q.ask.ends_with("about Voltage?") and (for o in q.options where o.contains("Voltage =") { o }).length() > 0 { q.ask }) == []
+}
+test "pages for topics need headings in the notes" {
+  expect (for c in st_named("Make me a study site with topics and a quiz.\n\nNotes:\n- Voltage is a push\n- Current is a flow\n- Capacitors store charge").cannot { c.what }) == ["a page for each topic, with a menu"]
+}
+test "a without does not reach past the next wish" {
+  expect st_kinds(st_wishes("I want it to work without internet—just save the notes and study on my phone or tablet.")) == ["offline", "phone"]
+}
+test "a section is only what it is for" {
+  expect st_kinds(st_wishes("I want a section to mark which facts I've mastered.")) == ["progress"]
+  expect st_name("Make a site so I can review Cold War facts. Let me paste new notes later.", []) == "Cold War"
+  expect st_term("The overall equation is: 6CO2 + 6H2O").term == "Overall equation"
+}
+test "an often belongs to what is said, not to the term" {
+  expect st_term("Paintings often included religious scenes").term == "Paintings"
+  expect st_term("Paintings often included religious scenes").says == "often included religious scenes"
+  expect st_term("Sun heats water and turns it into vapor").term == ""
+}
+test "the name leaves out whose project it is" {
+  expect st_name("Can you make a study site for my kid’s volcano project?", []) == "Volcano"
+  expect st_name("Build a study website for computer networks that lets me add or edit notes.", []) == "Computer networks"
+}

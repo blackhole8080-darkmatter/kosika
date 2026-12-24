@@ -1,0 +1,13 @@
+Hey, can you build a simple offline study website from my notes on Newton’s laws? It should have a clean, dark-themed layout with clear headings and bullet points. I want it to let me paste my own notes, show a quick quiz after each section, highlight key facts with a green checkmark when correct, and allow me to go back and review any section. It should also have a "study mode" where I can click through facts one by one and test myself with a short question based on each. Here’s what I wrote:  
+- Newton’s first law: an object at rest stays at rest, and an object in motion stays in motion unless acted on by a net force.  
+- Inertia is the resistance of an object to changes in motion.  
+- The second law says F = ma – force equals mass times acceleration.  
+- Acceleration is directly proportional to net force and inversely proportional to mass.  
+- If no net force acts on an object, its acceleration is zero.  
+- Force is a vector, so it has direction and magnitude.  
+- The third law states that for every action, there is an equal and opposite reaction.  
+- Action-reaction forces act on different objects, so they don’t cancel out.  
+- Friction is a force that opposes motion between surfaces in contact.  
+- Air resistance is a type of drag that slows moving objects.  
+- Mass is a measure of how much matter an object has; weight is the force of gravity on that mass.  
+- Gravity pulls objects toward Earth with a force that depends on their masses and distance.

@@ -1,0 +1,13 @@
+Hey, can you make a small offline Python study website that I can use without internet? It should have a clean, simple layout with a dark mode option, let me paste my notes and see them in a readable list, let me quiz myself by choosing one fact at a time and get instant feedback (like a right/wrong pop-up), and have a "review mode" that shows all the facts in random order to test memory. I’d also like to be able to add or delete notes easily. Here’s my study list:  
+- Python was created by Guido van Rossum in the 90s.  
+- It uses indentation to define code blocks instead of braces.  
+- Variables are dynamically typed, so you don’t need to declare their type.  
+- Python has a rich standard library with tools for file handling, math, and networking.  
+- The print() function outputs text to the console.  
+- Comments start with # and can appear anywhere in the code.  
+- Lists are ordered collections that can hold different data types.  
+- Dictionaries store key-value pairs and use curly braces.  
+- A for loop iterates over a sequence like a list or string.  
+- Functions can take parameters and return values.  
+- The len() function tells you how many items are in a list or string.  
+- Strings can be concatenated using the + operator.

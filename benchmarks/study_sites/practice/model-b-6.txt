@@ -1,0 +1,13 @@
+Hey, can you make a simple, offline study website for my kid’s volcano project? It should have a clean, kid-friendly layout with pictures of volcanoes, a quiz section where they can test themselves with 5 random questions, a section for pasting notes (like mine), and a “study flashcards” feature that shows one fact at a time. The website should work without internet and open in a regular browser—no fancy tools. Here’s what I’ve written about volcanoes:  
+- Volcanoes are mountains made of rock and lava.  
+- Lava is molten rock that comes out of a volcano.  
+- Magma is the same as lava, but it’s under the ground.  
+- The Earth’s crust has hot spots where magma rises.  
+- Volcanoes can form from tectonic plate movements.  
+- When pressure builds, it causes an eruption.  
+- Some volcanoes are active, like Mount St. Helens.  
+- Others are dormant or extinct, like Mount Vesuvius.  
+- The volcano at Mount Etna in Italy is still active.  
+- Ash and gas come out during an eruption.  
+- Volcanoes can create new land, like the Hawaiian Islands.  
+- They release gases like sulfur dioxide and carbon dioxide.
