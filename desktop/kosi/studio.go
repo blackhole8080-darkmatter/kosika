@@ -270,8 +270,9 @@ func (h heard) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// readLive reads Studio's told lines until the answer.
-func readLive(r io.Reader, status int, told func(p *plan, s *step), card func(c *gateCard)) (*answer, error) {
+// readLive reads Studio's told lines until the answer. tried hears each try
+// at a program, which only Nexus tells.
+func readLive(r io.Reader, status int, told func(p *plan, s *step), card func(c *gateCard), tried ...func(tryTold)) (*answer, error) {
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 64*1024), 32*1024*1024)
 	for lines.Scan() {
@@ -282,6 +283,7 @@ func readLive(r io.Reader, status int, told func(p *plan, s *step), card func(c 
 			Error  string    `json:"error"`
 			Card   *gateCard `json:"card"`
 			Over   string    `json:"card_over"`
+			Try    *tryTold  `json:"try"`
 		}
 		if len(bytes.TrimSpace(lines.Bytes())) == 0 {
 			continue
@@ -297,6 +299,12 @@ func readLive(r io.Reader, status int, told func(p *plan, s *step), card func(c 
 		case ev.Card != nil || ev.Over != "":
 			if card != nil {
 				card(ev.Card)
+			}
+		case ev.Try != nil:
+			for _, hear := range tried {
+				if hear != nil {
+					hear(*ev.Try)
+				}
 			}
 		case ev.Plan != nil || ev.Step != nil:
 			if told != nil {

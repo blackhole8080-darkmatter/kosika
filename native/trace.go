@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -131,27 +132,17 @@ func writeTrace(path string, events []Value) error {
 	if dir := filepath.Dir(path); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)
 	}
-	temporary := path + ".kosika-trace"
-	file, err := os.Create(temporary)
-	if err != nil {
-		return err
-	}
-	// Each event goes straight to the file: a long run's trace can be tens
-	// of megabytes, and joining it into one string first held it in memory
-	// three times over.
-	out := bufio.NewWriterSize(file, 1<<16)
-	for _, item := range events {
-		out.WriteString(pyJSON(item, true))
-		out.WriteByte('\n')
-	}
-	if err := out.Flush(); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temporary, path)
+	return replaceFile(path, 0o644, func(file io.Writer) error {
+		// Each event goes straight to the file: a long run's trace can be tens
+		// of megabytes, and joining it into one string first held it in memory
+		// three times over.
+		out := bufio.NewWriterSize(file, 1<<16)
+		for _, item := range events {
+			out.WriteString(pyJSON(item, true))
+			out.WriteByte('\n')
+		}
+		return out.Flush()
+	})
 }
 
 // nativeDigest names something only this engine makes, such as an agent's

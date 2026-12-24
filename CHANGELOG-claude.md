@@ -31,6 +31,26 @@ stills of all five shots at 1920x1080.
 Untested: only these two students were looked at; other words are checked for colour, not seen.
 Heads face one way only (three-quarter, and from behind). There is no sound.
 
+## 2026-12-24 · Films joined from several shots, cut to any music
+
+Changed: new `std/software_film.kos` (names start `sf_`) turns a cut list into a film plan: cuts
+on the beat, titles, captions, joins, and an editor's checks. New `software/film.mjs` draws the
+shots, finds a track's beats (`software/beat.js`), mixes the sound and joins the frames
+(`software/film.js`), and writes the film, its subtitles and a one-page sheet of the edit.
+`software/sound.js` can now leave a plan at its own level for mixing; what it did before is
+unchanged. Spoken lines are captions only: the made voices were not pleasant to hear, so films and
+`software/sound.mjs` leave them out unless asked (`voices: true`, `--voices`).
+`examples/software/meghpur.kos` cuts `courier.kos` and `letter.kos` into one film.
+
+Tests run: std/software_film.kos 7 and meghpur.kos 1 on both engines; test_software_film.py 4;
+the Software page, hash, name-clash and conformance tests with them, 71 in all; `go test ./...`.
+Seen as made: the 19.6 s film, frame by frame against its shots at a cut, and all five joins. With
+a test track played unevenly (tempo wandering 3%), as an MP3, eight of nine cuts were within 25 ms
+of the track's true beats; the ninth waits for a line to finish, and the plan says so.
+
+Untested: how it sounds, which was measured and never heard; a real recorded song; a run on a
+laptop. A video used as a shot is not searched for camera angles or words.
+
 ## 2026-12-24 · Faces that act
 
 Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
@@ -323,6 +343,56 @@ before. Close-ups and full frames drawn in all five styles; a new video.
 
 Not verified: the full suites (left to CI), and playback on a real GPU. A film
 hero takes about 13 s to sculpt here against 7 s for the older figure.
+
+## 2026-12-24 · Nexus never says "the tests pass" on its own word
+
+Ten practice jobs with a free 4B model: 3 right, 3 partly, 3 wrong, 1 without
+an answer. Twice Nexus said its program "passes all tests" when none had run,
+and four answers did not show the program. Reading the whole language guide
+took minutes. Now code does those parts (`kosika/nexus_worker.py`): the model
+only writes, Kosika's MCP server runs the tests you gave, the faults go back
+for up to three tries, and the answer is the program with what Kosika found.
+A language card of under 2,200 letters replaces the guide. Asks to write or
+fix a Kosika program now reach Nexus's mind, up to 4,000 letters long. Other
+talk no longer loads any tools.
+
+The same ten jobs again with the same 4B model: 10 right, in 5 to 49 seconds.
+Six new ones: 4 right, one that said it had failed, and one that "fixed" a
+function by changing what it returns. A changed first line is now sent back
+once and, if it stays, pointed out.
+
+Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
+On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
+plainly that it had failed the other two.
+
+## 2026-12-24 · Watch Nexus write a program
+
+Nexus's window shows a program while it is made: the code as the model writes
+it, Kosika testing it, each fault marked on its line, and the next try. Every
+try can be looked at again, and Copy takes the program. Its ask box now keeps
+lines (Shift+Enter starts one), so a pasted program keeps its shape, and code
+typed on one line is put on lines of its own. A model that sends
+the same wrong program twice starts afresh.
+
+Habits from other languages are put right by code, because small models keep
+them even when told: a let in a test, semicolons, single quotes, 0..n, a let
+that changes, and rounding only the divisor. When that alone mends a pasted
+program, no model is asked. On 83 programs from the practice jobs it made 3 of
+the wrong ones right and touched no right one.
+
+"Add a test to this program" is its own job: the program stays word for word,
+Kosika runs the new test, and a test that fails is told as "either what I
+expected is wrong, or your program is", never bent quietly to fit.
+A study site brief reaches Kosika whole.
+
+Tests run: tests/test_nexus_mind.py 60, benchmarks/nexus 18 (real Pydantic AI),
+go test ./kosi. A whole run was watched on Linux with a stand-in model that
+sends scripted words, and one on the laptop with qwen3:1.7b (25 to 36 frames a
+second). That model got none of 5 programs right there, and Nexus said so each
+time. With a first let rule and the fresh start, on three programs asked twice:
+qwen3:1.7b 2 of 6, qwen2.5-coder:3b 5 of 6, both near 27 seconds each, and
+qwen2.5-coder:7b 2 of 3 in 69 seconds with almost all the memory. So a program
+now goes to the 3B coder when it is installed, and talk stays with qwen3.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 
@@ -626,6 +696,21 @@ Measured (`benchmarks/helpers`): 17 of 35 on asks it had never seen (pass is
 
 Not verified: a real model choosing on unsure asks; the window on Windows;
 the doctor and steward on a real laptop.
+## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+
+- The Go engine runs a program that has `fn main` and no workflow, with the
+  same trace as the Python engine. Before, only `check` accepted it. A `main`
+  that is not made of records is still not run, and both engines now say why.
+- Runs started together in one folder no longer fail. They all wrote their
+  unfinished trace to one file name, so one run moved away another's. Of 40 at
+  once about half failed; now none does.
+- The same mistake is gone from everything else that is saved this way in either
+  engine: lessons, remembered steps, services, asks waiting for a yes, and the
+  phone's settings.
+
+Not changed: two runs that learn in the same step at the same moment still
+each write their own list, so the last one's lessons are the ones kept.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

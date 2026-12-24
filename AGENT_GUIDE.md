@@ -8,7 +8,8 @@ language. Do not use Python, JavaScript, or Rust syntax.
 A program is a list of declarations in any order: `record`, `fn`, `model`,
 `tool`, `agent`, `workflow`, `swarm`. No semicolons. `//` starts a comment.
 The entry point is `workflow main`. A program that only computes can use
-`fn main(input: In) -> Out` instead and needs no workflow.
+`fn main(input: In) -> Out` instead and needs no workflow. `In` and `Out` are
+records.
 
 ```kosika
 record Person { name: Text }

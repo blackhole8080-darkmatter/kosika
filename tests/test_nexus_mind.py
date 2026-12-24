@@ -5,7 +5,8 @@ import sys
 
 import pytest
 
-from kosika import nexus_mind
+from kosika import nexus_mind, nexus_worker
+from kosika.mcp_server import test_program as run_program_tests
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def test_talk_goes_to_the_mind_and_is_remembered_only_in_memory(mind, tmp_path):
     mind('tell({"step": "kosika_check"})\ntell({"answer": str(len(given["history"])) + " before: " + given["text"]})\n')
     told = []
     first = nexus_mind.ask("hello there friend", emit=told.append)
-    assert first["mind"] == {"answer": "0 before: hello there friend", "model": "stand-in"}
+    assert first["mind"] == {"answer": "0 before: hello there friend", "model": "stand-in", "by": ""}
     assert "plan" in told[0] and "kosika_check" in told[1]["step"]["label"]
     assert nexus_mind.ask("and how are you feeling")["mind"]["answer"].startswith("1 before")
     kept = [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "worker.py"]
@@ -172,3 +173,143 @@ def test_a_kept_process_rests_when_nobody_asks(mind, monkeypatch):
     worker = nexus_mind._kept[1]
     nexus_mind._rest.join(10)
     assert nexus_mind._kept is None and worker.poll() is not None
+
+
+TESTS = 'test "twice" {\n  expect twice(4) == 8\n}\n'
+TWICE = "fn twice(n: Number) -> Number { return n * 2 }\n"
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("Write a Kosika program that doubles a number.\n\n" + TESTS, {"job": "write", "tests": TESTS}),
+    ("can you make me a kosika function that counts words", {"job": "write", "tests": ""}),
+    ("Explain this program\n" + TWICE, {"job": "code"}),
+    ("how do loops work in kosika code", {"job": "code"}),
+    ("tell me something nice about kosika", {"job": ""}),
+    ("write a python function to reverse a string", {"job": "code"}),
+])
+def test_what_an_ask_wants_with_a_program(text, wanted):
+    assert nexus_mind.job_of(text) == wanted
+
+
+def test_a_program_to_mend_is_checked_first_and_goes_to_its_mind(mind):
+    ask = "Why does this fail?\n\n" + TWICE + 'test "t" {\n  let got = twice(4)\n  expect got == 8\n}'
+    job = nexus_mind.job_of(ask)
+    assert job["job"] == "mend" and job["keep"] == {"twice": "fn twice(n: Number) -> Number"} and "Expected 'expect'" in job["found"][0]
+    assert not nexus_mind.has_sign(ask) and not nexus_mind.has_sign("Write a kosika program that draws a card")
+    mind('tell({"step": "kosika_test"})\ntell({"answer": str(len(given["text"]))})\n')
+    got = nexus_mind.ask(ask.replace("n * 2", "n * 3") + "\n" + "// more\n" * 100)
+    assert int(got["mind"]["answer"]) > 500 and "Kosika tested it" in got["mind"]["by"]
+
+
+def test_the_language_card_is_true():
+    got = run_program_tests({"source": nexus_worker.program_in(nexus_worker.CARD)})
+    assert got["ok"] and got["passed"] == 1
+    assert len(nexus_worker.CARD) < 2500
+
+
+def test_a_program_is_found_in_a_reply():
+    assert nexus_worker.program_in("Here:\n```kosika\n" + TWICE + "```\nAll tests pass!") == TWICE
+    assert nexus_worker.program_in(TWICE) == TWICE
+    assert nexus_worker.program_in("I'll fix that.") == ""
+    tricky = 'test "a } b" {\n  // }\n  expect f("}") == "{"\n}\n'
+    assert nexus_worker.without_tests(TWICE + tricky + "fn g() -> Number { return 1 }") == TWICE + "\nfn g() -> Number { return 1 }"
+
+
+def test_only_code_says_how_the_tests_went():
+    given = {"job": "write", "tests": TESTS}
+    good = nexus_worker.told_of(TWICE + TESTS, run_program_tests({"source": TWICE + TESTS}), given)
+    assert good.startswith("Kosika ran your test on this program, and it passed.") and TWICE in good
+    wrong = TWICE.replace("* 2", "* 3") + TESTS
+    bad = nexus_worker.told_of(wrong, run_program_tests({"source": wrong}), given)
+    assert "did not get this right" in bad and "left is 12, right is 8" in bad and "passed" not in bad
+    assert "nobody checked" in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), {"job": "write"})
+
+
+def test_a_changed_first_line_is_pointed_out():
+    given = {"job": "mend", "found": ["x"], "keep": {"twice": "fn twice(n: Number) -> Text"}}
+    said = nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), given)
+    assert "I changed the first line of twice. It was: fn twice(n: Number) -> Text" in said
+    given["keep"] = nexus_worker.heads_of(TWICE)
+    assert "first line" not in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), given)
+
+
+def test_a_brief_for_a_study_site_reaches_kosika_whole(mind, monkeypatch):
+    brief = "Build me a study website about cells.\n" + "Notes: cells divide. " * 300
+    seen = []
+    monkeypatch.setattr(nexus_mind.kosi_memory, "remembered_ask", lambda text, ask, **_: seen.append(text) or {"tool": "Study site", "steps": []})
+    assert nexus_mind.ask(brief)["tool"] == "Study site" and seen == [brief.strip()]
+
+
+def test_each_try_is_told_live_and_kept_with_the_answer(mind):
+    mind('for state in ("writing", "failed"):\n    tell({"try": {"n": 1, "of": 3, "state": state, "text": "fn", "faults": []}})\ntell({"answer": "done"})\n')
+    told = []
+    answer = nexus_mind.ask("hello there friend", emit=told.append)
+    assert [e["try"]["state"] for e in told if "try" in e] == ["writing", "failed"]
+    assert [t["state"] for t in answer["mind"]["tries"]] == ["failed"]
+
+
+def test_a_fault_is_marked_on_its_line():
+    program = 'fn one() -> Number { return 2 }\n\ntest "one is one" {\n  expect one() == 1\n}\n'
+    marks = nexus_worker.marks_of(program, run_program_tests({"source": program}))
+    assert marks[0]["line"] == 4 and marks[0]["message"]
+    assert nexus_worker.marks_of("fn one( {", run_program_tests({"source": "fn one( {"}))[0]["line"] == 1
+    assert nexus_worker.marks_of(program, {"ok": True}) == []
+
+
+def test_a_half_written_reply_shows_only_its_program():
+    assert nexus_worker.so_far("Sure! Here") == ""
+    assert nexus_worker.so_far("Sure!\n```kosika\nfn a() -> Nu") == "fn a() -> Nu"
+    assert nexus_worker.so_far("```kosika\nfn a()\n```\nIt works.") == "fn a()"
+
+
+def test_habits_from_other_languages_are_put_right_by_rule():
+    wrong = """fn hours(minutes: Number) -> Text {
+  let all = 0;
+  for i in 0..(2 - 1) { all += i; }
+  let whole = minutes / 60.floor()
+  return whole.to_text() + ' h; it\\'s "ok"'
+}
+""".replace("it\\'s \"ok\"", "ok") + 'test "h; let x = 1" {\n  let got = hours(125)\n  expect got == "2 h; ok"\n}\n'
+    right, notes = nexus_worker.tidied(wrong)
+    assert run_program_tests({"source": right})["ok"], right
+    assert "var all = 0\n" in right and "0.until(2 - 1)" in right and "(minutes / 60).floor()" in right and 'test "h; let x = 1"' in right and "  got = hours" in right
+    assert len(notes) == 6 and nexus_worker.tidied(right) == (right, [])
+
+
+def test_a_new_test_is_its_own_job_and_the_program_is_kept():
+    program = "record Tank { litres: Number }\n\nfn main(tank: Tank) -> Tank { return tank }\n"
+    assert nexus_mind.job_of("Add a test to this Kosika program, with three checks. What it does: nothing.\n\n" + program) == {"job": "test", "source": program}
+    assert nexus_mind.job_of("Write a Kosika program that must pass this test:\ntest \"t\" { expect one() == 1 }")["job"] == "write"
+
+
+def test_a_rule_mends_a_let_with_no_model(mind):
+    mind('tell({"answer": "outside"})\n')
+    ask = "Why does this fail?\nfn twice(n: Number) -> Number {\n  return n * %d\n}\ntest \"t\" {\n  let got = twice(4)\n  expect got == 8\n}"
+    told = nexus_mind.ask(ask % 2)["mind"]
+    assert told["model"] == "" and "  got = twice(4)" in told["answer"] and "got 'let'" in told["answer"] and nexus_worker.LET in told["answer"]
+    assert told["tries"][0]["state"] == "passed"
+    # Another fault is left: that is for the mind.
+    assert nexus_mind.ask(ask % 3)["mind"]["answer"] == "outside"
+
+
+def test_code_typed_on_one_line_is_still_code():
+    ask = 'Write a Kosika program with one function, one() -> Number. It must pass:test "one" { expect one() == 1 expect one() < 2 }'
+    lines = nexus_mind.on_lines(ask)
+    assert lines.endswith('test "one" {\n  expect one() == 1\n  expect one() < 2\n}')
+    assert nexus_mind.job_of(lines) == {"job": "write", "tests": 'test "one" {\n  expect one() == 1\n  expect one() < 2\n}\n'}
+    broken = 'Fix this: fn twice(n: Number) -> Number { return n * 3 } test "t" { expect twice(4) == 8 }'
+    job = nexus_mind.job_of(nexus_mind.on_lines(broken))
+    assert job["job"] == "mend" and "twice(4) == 8" in job["found"][0]
+    for text in ("hello there", 'fn a() -> Number {\n  return 1\n}\n\ntest "a" {\n  expect a() == 1\n}\n'):
+        assert nexus_mind.on_lines(text) == text
+
+
+def test_a_program_goes_to_the_model_that_writes_best(monkeypatch):
+    from kosika import kosi_voice
+
+    monkeypatch.delenv("NEXUS_MODEL", raising=False)
+    monkeypatch.setattr(kosi_voice, "place", lambda: "laptop")
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen2.5-coder:3b", "qwen3:1.7b"])
+    assert [nexus_mind.model(job)["model"] for job in ("", "code", "write", "mend")] == ["qwen3:1.7b"] * 2 + ["qwen2.5-coder:3b"] * 2
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen3:1.7b"])
+    assert nexus_mind.model("write")["model"] == "qwen3:1.7b"

@@ -52,6 +52,7 @@ func Shot(o Options, s ShotSpec) error {
 		w.from, w.to, w.shipOn, w.ship = 0, 0, true, 1
 	}
 	w.zoom, w.dive, w.think = s.Zoom, s.Zoom, s.Think
+	w.ed.SingleLine = !s.Nexus
 	w.ed.SetText(s.Text)
 	if s.AnswerFile != "" {
 		var a answer
