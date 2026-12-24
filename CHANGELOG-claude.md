@@ -929,3 +929,16 @@ way from ask to site was run through Studio's server.
 Not verified: Windows, the laptop, the Kosi window on a screen, and any brief
 written by a person. The reader works by word rules and can miss a wish without
 saying so; two cases are in `benchmarks/study_sites/README.md`.
+
+## 2026-12-24 · A study site's plan accounts for every part of the brief
+
+Changed: Kosi's plan for a study website lists each part of the ask, in your
+words, as built, partly, left out, can't do, not understood or yours to judge.
+The test record keeps the list with the check results, and a new check fails if
+any word of the ask is missing from it.
+
+Verified (Linux): two new sealed briefs passed, and replays in a fresh clone
+were identical. `study_site.kos` 35/35 on both engines, `test_study_site.py` 34.
+
+Not verified: Windows, the laptop, the look of the longer plan in Kosi's window,
+or a brief written by a person.
