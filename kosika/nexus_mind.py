@@ -60,6 +60,10 @@ SUM_LEAD = re.compile(r"^(hey |so |nexus |please )*(what is|what's|whats|how muc
 SUM_WORDS = (("multiplied by", "*"), ("divided by", "/"), ("times", "*"), ("plus", "+"), ("minus", "-"), ("over", "/"),
              ("x", "*"), ("×", "*"), ("÷", "/"), ("−", "-"))
 
+#: Models here that write Kosika best, measured on the same few programs: 10 of
+#: 10 for the first; 5 of 6 for the second on a laptop, where qwen3:1.7b had 2.
+WRITERS = ("qwen3:4b-instruct", "qwen2.5-coder:3b")
+
 _talk: deque[tuple[str, str]] = deque(maxlen=TURNS)
 _talk_lock = threading.Lock()
 _kept: tuple[str, subprocess.Popen[str]] | None = None  # who runs it, and the process
@@ -86,10 +90,11 @@ def python() -> str | None:
     return sys.executable if importlib.util.find_spec("pydantic_ai") else None
 
 
-def model() -> dict[str, str] | None:
+def model(job: str = "") -> dict[str, str] | None:
     """NEXUS_MODEL, or a model from where you let the chat go (kosi_voice.py):
     this laptop unless you said yes to the cloud. Never the model router, which
-    may pass your words on to a cloud service."""
+    may pass your words on to a cloud service. A program to write or mend goes
+    to a model here that is good at that, when there is one."""
 
     named = os.environ.get("NEXUS_MODEL", "")
     if named.startswith("ollama:"):
@@ -99,7 +104,7 @@ def model() -> dict[str, str] | None:
     if kosi_voice.place() == "cloud":
         return {"model": "groq:" + kosi_voice.CLOUD_MODEL}  # its key is in Studio's environment
     have = kosi_voice._installed()
-    found = next((name for name in LOCAL if name in have), "") or kosi_voice.local_model(have)
+    found = next((name for name in ((*WRITERS, *LOCAL) if job in ("write", "mend") else LOCAL) if name in have), "") or kosi_voice.local_model(have)
     return {"model": found, "base_url": kosi_voice.OLLAMA + "/v1"} if found else None
 
 
@@ -414,7 +419,7 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
         return {"plan": plan, "tool": "Kosika's tests", "mind": {"answer": said, "model": "", "by": by, "tries": [one]}, "steps": steps}
     if has_sign(whole):
         return by_kosika([])
-    runner, chosen = python(), model()
+    runner, chosen = python(), model(job_of(whole)["job"])
     if runner is None or chosen is None:
         steps.append(kosi_door._step(f"Nexus's own mind was not used: {ready().get('why', 'it is not ready')}", began, short="Own mind not used"))
         return by_kosika(steps)

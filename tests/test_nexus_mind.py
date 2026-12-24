@@ -291,3 +291,14 @@ def test_code_typed_on_one_line_is_still_code():
     assert job["job"] == "mend" and "twice(4) == 8" in job["found"][0]
     for text in ("hello there", 'fn a() -> Number {\n  return 1\n}\n\ntest "a" {\n  expect a() == 1\n}\n'):
         assert nexus_mind.on_lines(text) == text
+
+
+def test_a_program_goes_to_the_model_that_writes_best(monkeypatch):
+    from kosika import kosi_voice
+
+    monkeypatch.delenv("NEXUS_MODEL", raising=False)
+    monkeypatch.setattr(kosi_voice, "place", lambda: "laptop")
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen2.5-coder:3b", "qwen3:1.7b"])
+    assert [nexus_mind.model(job)["model"] for job in ("", "code", "write", "mend")] == ["qwen3:1.7b"] * 2 + ["qwen2.5-coder:3b"] * 2
+    monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen3:1.7b"])
+    assert nexus_mind.model("write")["model"] == "qwen3:1.7b"

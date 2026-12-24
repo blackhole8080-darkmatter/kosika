@@ -328,12 +328,14 @@ it even when told the exact line; when that alone mends a pasted program, no
 model is asked. A model that sends the same wrong program twice starts afresh.
 A study site brief reaches Kosika whole.
 
-Tests run: tests/test_nexus_mind.py 58, benchmarks/nexus 15 (real Pydantic AI),
+Tests run: tests/test_nexus_mind.py 59, benchmarks/nexus 15 (real Pydantic AI),
 go test ./kosi. A whole run was watched on Linux with a stand-in model that
 sends scripted words, and one on the laptop with qwen3:1.7b (25 to 36 frames a
 second). That model got none of 5 programs right there, and Nexus said so each
-time. The let rule and the fresh start came after that and were not yet run
-with a real model.
+time. After the let rule and the fresh start, on three programs asked twice:
+qwen3:1.7b 2 of 6, qwen2.5-coder:3b 5 of 6, both near 27 seconds each, and
+qwen2.5-coder:7b 2 of 3 in 69 seconds with almost all the memory. So a program
+now goes to the 3B coder when it is installed, and talk stays with qwen3.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 
