@@ -13,15 +13,16 @@ when it does what Kosika's own method does, on inputs the model mostly never saw
 
 ## Results, 2026-12-23
 
-500 of the functions in `kosika/std`, drawn with seed 777146, first run on this
-seed:
+500 of the 4,507 functions this can test in `kosika/std`, drawn with seed 777146 on
+2026-12-24. The library had grown since that seed was first used (464 and 464 the
+same, 0 and 1 different), so the seed draws other functions now:
 
 | | Python | Go |
 |---|---|---|
-| Same on every input | 464 | 464 |
+| Same on every input | 472 | 471 |
 | Different, so refused | 0 | 1 |
-| Not covered yet | 3 | 3 |
-| Cannot tell: Kosika answers too few of the inputs | 33 | 32 |
+| Not covered yet | 1 | 1 |
+| Cannot tell: Kosika answers too few of the inputs | 27 | 27 |
 
 This is after Kosika's two engines were made to agree. That changed how a
 number that rounds to nothing is written ("0.0", never "-0.0"), and left the

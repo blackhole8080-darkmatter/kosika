@@ -772,8 +772,8 @@ Changed: `kosika translate` now writes `sort_by` and its family, choices, maps,
 and Go. 12 more phrases per language. `examples/translate/parcels.kos` uses all
 of it.
 
-Verified: 500 random std functions (seed 777146): Python 464 the same and 0
-different, Go 464 the same and 1 different, which was refused. Details and
+Verified: 500 random std functions (seed 777146): Python 472 the same and 0
+different, Go 471 the same and 1 different, which was refused. Details and
 limits: `benchmarks/experts/README.md`.
 
 Not done: functions held in a name, matrices, workflows and agents, and reading
