@@ -295,7 +295,23 @@ function by changing what it returns. A changed first line is now sent back
 once and, if it stays, pointed out.
 
 Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
-Not verified: the laptop's smaller model, and the last change with a real one.
+On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
+plainly that it had failed the other two.
+
+## 2026-12-24 · Watch Nexus write a program
+
+Nexus's window shows a program while it is made: the code as the model writes
+it, Kosika testing it, each fault marked on its line, and the next try. Every
+try can be looked at again, and Copy takes the program. Its ask box now keeps
+lines (Shift+Enter starts one), so a pasted program keeps its shape, and code
+typed on one line is put on lines of its own. A let inside a test, which the
+laptop's model kept copying, now goes back with the exact expect lines to use.
+A study site brief reaches Kosika whole.
+
+Tests run: tests/test_nexus_mind.py 57, benchmarks/nexus 14 (real Pydantic AI),
+go test ./kosi. A whole run was watched on Linux with a stand-in model that
+sends scripted words. Not verified: the new window on the laptop, and the let
+advice with a real model.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 

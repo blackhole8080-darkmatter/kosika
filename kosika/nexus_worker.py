@@ -3,8 +3,8 @@
 Studio (nexus_mind.py) starts this with a Python that has Pydantic AI, which
 Kosika itself does not depend on, and keeps it for the next asks, because
 loading Pydantic AI takes seconds. Each ask is one JSON line on standard input;
-JSON lines go out: {"step": ...} as it works, then {"answer": ...} or
-{"error": ...}. It stops when its input closes, so it never outlives Studio.
+JSON lines go out: {"step": ...} and {"try": ...} as it works, then
+{"answer": ...} or {"error": ...}. It stops when its input closes, so it never outlives Studio.
 
 When a program is wanted, the model only writes. Code here takes the program
 out of its reply, has Kosika's own MCP server run the tests, hands the faults
@@ -136,6 +136,73 @@ def faults_of(got: dict[str, Any]) -> list[str]:
     return rows or [str(got.get("message") or "it did not run")]
 
 
+def marks_of(program: str, got: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same faults, each with the line it belongs to (0 when it has none),
+    so the window can mark the program where it is wrong."""
+
+    if got.get("ok"):
+        return []
+    rows = [{"line": int(p.get("line") or 0), "message": str(p.get("message"))} for p in got.get("problems") or []]
+    lines = program.splitlines()
+    for test in got.get("tests") or []:
+        if not test.get("passed"):
+            head = f'test "{test["name"]}"'
+            at = next((n for n, line in enumerate(lines, 1) if line.lstrip().startswith(head)), 0)
+            said = str(test["message"])
+            # The very expect line, when the message quotes it.
+            rows.append({"line": next((n for n, line in enumerate(lines, 1) if n > at > 0 and line.strip().startswith("expect ")
+                                       and said.startswith("expected " + line.strip()[len("expect "):])), at), "message": said})
+    return rows or [{"line": 0, "message": faults_of(got)[0]}]
+
+
+def so_far(text: str) -> str:
+    """The program in a reply that is still being written."""
+
+    fence = re.search(r"```[\w-]*\n(.*?)(?:\n?`{1,3}|\Z)", text, re.DOTALL)
+    return fence[1] if fence else text if STARTS.match(text) else ""
+
+
+async def said_by(agent: Any, ask: str, history: list[Any], run: dict[str, Any], writing: Any) -> tuple[str, list[Any]]:
+    """One reply and the talk after it. writing hears the reply as it grows."""
+
+    async with agent.run_stream(ask, message_history=history, **run) as reply:
+        text = ""
+        async for text in reply.stream_text(debounce_by=0.25):
+            writing(text)
+        return text, reply.all_messages()
+
+
+def straight_tests(source: str) -> list[str]:
+    """What to write instead of a let in a test, which Kosika does not have:
+    the expect lines with the value put straight in. Small models are told
+    "only expect lines" and still copy the let, so code works the lines out."""
+
+    lines, values, out, inside = source.splitlines(), {}, [], False
+    for line in lines:
+        bare = line.strip()
+        if re.match(r'test\s+"', bare):
+            inside, values = True, {}
+        elif inside and bare == "}":
+            inside = False
+        elif inside and (found := re.fullmatch(r"(?:let|var)\s+(\w+)\s*=\s*(.+)", bare)):
+            values[found[1]] = found[2]
+        elif inside and bare.startswith("expect") and values:
+            put = bare
+            for name, value in reversed(values.items()):
+                whole = value if re.fullmatch(r'\w+(?:\([^()]*\))?|"[^"]*"|\[[^\[\]]*\]', value) else f"({value})"
+                put = re.sub(rf"\b{name}\b(?!\s*\()", lambda _: whole, put)  # noqa: B023
+            if put != bare:
+                out.append(put)
+    return out
+
+
+def advice_on(source: str) -> str:
+    """The exact lines to use, when code can work them out; else ""."""
+
+    put = straight_tests(source)
+    return "\nTake each let out of the test. Its expect lines become:\n" + "\n".join(put) if put else ""
+
+
 def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
     """The whole answer about a program. Code chooses every word of it."""
 
@@ -170,19 +237,24 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
     spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
     keep = given.get("keep") or {}
     if given.get("found"):
-        ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
+        ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5]) + advice_on(given["text"])
     async with Client(server) as kosika:
-        for _ in range(TRIES):
-            done = await agent.run(ask, message_history=history, **run)
-            history = done.all_messages()
-            fresh = program_in(str(done.output))
+        for n in range(1, TRIES + 1):
+            def show(state: str, text: str = "", faults: Any = ()) -> None:
+                tell({"try": {"n": n, "of": TRIES, "state": state, "text": text, "faults": list(faults)}})  # noqa: B023
+
+            show("writing")
+            said, history = await said_by(agent, ask, history, run, lambda text: show("writing", so_far(text)))  # noqa: B023
+            fresh = program_in(said)
             if fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
                 fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
             now = heads_of(fresh)
             lost = [name for name in keep if name not in now]
             if not fresh or lost:
+                show("unfinished", fresh, [{"line": 0, "message": "It left out " + ", ".join(lost) if lost else "No whole program came back"}])
                 ask = "Reply with the whole program in one ```kosika block" + (", and keep " + ", ".join(lost) if lost else "") + "."
                 continue
+            show("testing", fresh)
             tell({"step": "kosika_test"})
             program = fresh
             got = (await kosika.call_tool("kosika_test", {"source": program}, raise_on_error=False)).structured_content or {}
@@ -191,12 +263,15 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             if not faults and changed and spare is None:
                 # A first line may be the fault itself, so this is asked once.
                 spare = program, got
+                show("changed", program, [{"line": 0, "message": "It changed the first line of a function, so it is asked to keep it"}])
                 ask = ("You changed a function's first line, so callers of it break. If the fault can be mended inside the "
                        "function, keep this line exactly: " + "; ".join(changed) + "\nReply with the whole program in one ```kosika block.")
                 continue
             if not faults:
+                show("passed" if got.get("tests") else "untested", program)
                 break
-            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+            show("failed", program, marks_of(program, got))
+            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + advice_on(program) + "\nReply with the whole corrected program in one ```kosika block."
     if spare and faults_of(got):
         program, got = spare
     return told_of(program, got, given) if program else f"I could not do this: in {TRIES} tries the model gave no whole program."

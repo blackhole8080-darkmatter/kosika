@@ -92,6 +92,8 @@ type nexusFace struct {
 	lineAt       float64
 	cardAt       float64 // when the answer card began to open
 	cardFor      *answer
+	cardAsk      float64 // the ask whose program the card opened for
+	tries        triesFace
 
 	gauges  gauges
 	cpu     []float64 // the last minute of processor load
@@ -386,15 +388,7 @@ type cpuTimes struct{ idle, total uint64 }
 // keepLog writes down what changed since the last frame: asks, answers and
 // what came of an action. It lives in memory only.
 func (w *Window) keepLog(now time.Time) {
-	add := func(kind, s string) {
-		if s = oneLine(s); s == "" {
-			return
-		}
-		w.nx.log = append(w.nx.log, logLine{At: now, Text: s, Kind: kind})
-		if len(w.nx.log) > 40 {
-			w.nx.log = w.nx.log[len(w.nx.log)-40:]
-		}
-	}
+	add := func(kind, s string) { w.nx.note(now, kind, s) }
 	if w.askAt != w.nx.seenAsk {
 		w.nx.seenAsk = w.askAt
 		add("you", w.asked)
@@ -423,6 +417,17 @@ func (w *Window) keepLog(now time.Time) {
 		if !strings.HasSuffix(w.acted, "…") {
 			add("act", w.acted)
 		}
+	}
+}
+
+// note adds one line to the log.
+func (n *nexusFace) note(now time.Time, kind, s string) {
+	if s = oneLine(s); s == "" {
+		return
+	}
+	n.log = append(n.log, logLine{At: now, Text: s, Kind: kind})
+	if len(n.log) > 40 {
+		n.log = n.log[len(n.log)-40:]
 	}
 }
 
@@ -503,6 +508,9 @@ func (w *Window) nexusSays(now time.Time, t float64) (line string, quiet string)
 	case w.pending != nil:
 		return "This one needs your yes.", "Nothing runs until you give it"
 	case w.asking || (w.ans != nil && t < w.revealEnd()):
+		if all := w.tries(); len(all) > 0 {
+			return triesSay(all, w.ans != nil)
+		}
 		if len(w.liveSteps) > 0 {
 			return "Working on it.", w.liveSteps[len(w.liveSteps)-1].Label
 		}
@@ -512,6 +520,9 @@ func (w *Window) nexusSays(now time.Time, t float64) (line string, quiet string)
 	case w.ans != nil:
 		if w.ans.Error != "" {
 			return "I have no answer for that.", ""
+		}
+		if all := w.tries(); len(all) > 0 {
+			return triesSay(all, true)
 		}
 		if w.ans.Mind != nil {
 			return "Here's what I think.", ""

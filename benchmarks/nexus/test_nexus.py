@@ -92,7 +92,21 @@ def test_the_windows_mind_only_writes_and_kosika_tests(monkeypatch, job, replies
         assert not info.function_tools
         return ModelResponse(parts=[TextPart(left.pop(0))])
 
+    async def streamed(messages, info):
+        said = scripted(messages, info).parts[0].content
+        yield said[:20]
+        yield said[20:]
+
     given = {"text": "hello", "history": [["a", "b"]], "kosika_python": sys.executable, "root": str(core.ROOT), **job}
-    said = asyncio.run(nexus_worker.turn(given, FunctionModel(scripted)))
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(scripted, stream_function=streamed)))
     assert wanted in said and never not in said and not left
-    assert told == [{"step": "kosika_test"}] * steps
+    assert [e for e in told if "step" in e] == [{"step": "kosika_test"}] * steps
+    tries = [e["try"] for e in told if "try" in e]
+    if not job:
+        assert not tries
+        return
+    # Each try is told from its first words to what Kosika found.
+    ended = [t for t in tries if t["state"] not in ("writing", "testing")]
+    assert [t["n"] for t in ended] == list(range(1, len(replies) + 1)) and tries[0] == {"n": 1, "of": 3, "state": "writing", "text": "", "faults": []}
+    assert all(t["faults"] for t in ended if t["state"] in ("failed", "unfinished", "changed"))
+    assert (ended[-1]["state"] == "passed") == (wanted == "it passed")

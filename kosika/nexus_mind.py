@@ -42,6 +42,8 @@ MEND = re.compile(r"\b(fix\w*|fail\w*|wrong|errors?|broken|mend|repair|correct|b
 PASTED = re.compile(r'(?m)^[ \t]*(?:fn \w+\s*\(|record \w+\s*\{|workflow \w+\s*\(|test ")')
 
 #: What asks for the list of tools; "who are you" and "explain Kosika" are talk.
+#: A function or a test that begins in the middle of a line.
+ONE_LINE = re.compile(r'(?:(?<=[^\s\w])[ \t]*|(?<=\w)[ \t]+)(?=fn \w+\([^)\n]*\)[^{\n]*\{|test "[^"\n]*"\s*\{)')
 CAPS = re.compile(r"what (can|tools)|capabilit|\babilit|your tools", re.IGNORECASE)
 
 #: "What can you do that Kosi can't" is about the two of them, not about tools.
@@ -200,6 +202,22 @@ def has_sign(text: str) -> bool:
     return route.get("by") != "default"
 
 
+def on_lines(text: str) -> str:
+    """The ask with code typed on one line put on lines of its own, since the
+    ask box is one line until you press Shift and Enter."""
+
+    head = ONE_LINE.search(text)
+    if head is None:
+        return text
+    before, code = text[:head.start()], "\n" + ONE_LINE.sub("\n", text[head.end():])
+    parts = re.split(r'(?m)^(?=test ")', code)
+    for i, part in enumerate(parts):
+        if part.startswith('test "'):
+            part = re.sub(r"[ \t]+(?=(?:expect|let) )", "\n  ", part)
+            parts[i] = re.sub(r"(?m)(?<=\S)[ \t]+\}[ \t]*$", "\n}", part)
+    return before + "".join(parts)
+
+
 def job_of(text: str) -> dict[str, Any]:
     """What the ask wants with a program, decided by words: "write" with the
     tests you gave, "mend" with what Kosika finds in yours and the functions to
@@ -256,8 +274,9 @@ def rest(worker: subprocess.Popen[str] | None = None) -> None:
 
 
 def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], runner: str,
-          told: Callable[[str], None]) -> str:
-    """One turn in the worker. Raises RuntimeError in words when it fails."""
+          told: Callable[[str], None], tried: Callable[[dict[str, Any]], None] | None = None) -> str:
+    """One turn in the worker. told hears each step, and tried each try at a
+    program, while it is written and once it is tested. Raises RuntimeError in words when it fails."""
 
     global _kept, _rest
     given = {**chosen, "text": text, "history": history, "kosika_python": sys.executable, "root": str(ROOT),
@@ -273,7 +292,7 @@ def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], run
                 _kept = (runner, _start(runner))
             worker = _kept[1]
             try:
-                said = _turn(worker, given, told)
+                said = _turn(worker, given, told, tried)
             except _Silent:
                 # A kept process may have died between two asks: once more, fresh.
                 _drop()
@@ -295,7 +314,8 @@ class _Silent(Exception):
     """The process ended without a word about this ask."""
 
 
-def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[str], None]) -> str:
+def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[str], None],
+          tried: Callable[[dict[str, Any]], None] | None) -> str:
     late = threading.Event()
 
     def stop() -> None:
@@ -320,6 +340,9 @@ def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[
             heard = True
             if "step" in event:
                 told(str(event["step"]))
+            elif "try" in event:
+                if tried is not None:
+                    tried(event["try"])
             elif event.get("answer"):
                 return str(event["answer"])
             elif "error" in event:
@@ -341,7 +364,7 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     studio goes to Kosika's own ask (runs, think)."""
 
     given = text.strip()
-    whole, text = given[:MOST], given[:500]
+    whole, text = on_lines(given[:MOST]), given[:500]
 
     def by_kosika(first: list[dict[str, Any]]) -> dict[str, Any]:
         answer = kosi_memory.remembered_ask(given, kosi_door.ask, emit=emit, **studio)
@@ -373,14 +396,22 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     kosi_door._say_plan(emit, plan)
     with _talk_lock:
         history = list(_talk)
+    tries: dict[int, dict[str, Any]] = {}  # each as it was last told
+
+    def tried(one: dict[str, Any]) -> None:
+        tries[int(one["n"])] = one
+        if emit is not None:
+            emit({"try": one})
+
     try:
         said = think(whole, history, chosen, runner,
-                     lambda tool: steps.append(kosi_door._step("Nexus used " + tool + ", through Kosika's MCP server", began, short=tool)))
+                     lambda tool: steps.append(kosi_door._step("Nexus used " + tool + ", through Kosika's MCP server", began, short=tool)), tried)
     except (RuntimeError, OSError) as exc:
         steps.append(kosi_door._step(f"Pydantic AI on {name} did not answer ({str(exc)[:200]}), so Kosika did", began, short="Own mind failed"))
         return by_kosika(steps)
     with _talk_lock:
         _talk.append((whole, said))
-    by = f"Pydantic AI on {name} wrote the program, and Kosika tested it" if any(s.get("short") == "kosika_test" for s in steps) else ""
+    last = list(tries.values())[-1]["state"] if tries else ""
+    by = f"Pydantic AI on {name} wrote the program, and Kosika {'checked' if last == 'untested' else 'tested'} it" if any(s.get("short") == "kosika_test" for s in steps) else ""
     steps.append(kosi_door._step(by or f"Pydantic AI answered, on {name}. Nobody checked the answer", began, short="Think"))
-    return {"plan": plan, "tool": "Pydantic AI", "mind": {"answer": said, "model": name, "by": by}, "steps": steps}
+    return {"plan": plan, "tool": "Pydantic AI", "mind": {"answer": said, "model": name, "by": by, **({"tries": list(tries.values())} if tries else {})}, "steps": steps}

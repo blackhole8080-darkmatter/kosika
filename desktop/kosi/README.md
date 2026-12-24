@@ -62,6 +62,9 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
   (`gauges_windows.go`, `gauges_linux.go`), and what is connected. A thing it
   cannot read says "Not known". The readings never leave the window.
 - On the right it lists what happened since the window opened, in memory only.
+- A program Nexus is asked for is shown while it is made (`nexus_tries.go`):
+  the code as it is written, Kosika testing it, faults on their lines, the
+  next try. Shift+Enter starts a line in its ask box.
 - `kosi -nexus` opens on Nexus; `-nexus -shot nexus.png` draws a picture.
 
 ## Keys

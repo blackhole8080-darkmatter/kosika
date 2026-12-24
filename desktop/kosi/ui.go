@@ -550,6 +550,8 @@ func (w *Window) events(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: &w.ed})
 		w.focused = true
 	}
+	// a program or a brief keeps its lines in Nexus's box; Shift+Enter starts one
+	w.ed.SingleLine = !w.nx.on
 	for {
 		ev, ok := w.ed.Update(gtx)
 		if !ok {
@@ -786,7 +788,15 @@ func (w *Window) ask(q string) {
 	st := w.studio
 	ask := st.askLive
 	if w.nx.on {
-		ask = st.askNexus
+		w.nx.tries = triesFace{}
+		ask = func(q string, told func(p *plan, s *step), _ func(c *gateCard)) (*answer, error) {
+			return st.askNexus(q, told, func(one tryTold) {
+				w.mu.Lock()
+				w.hear(one)
+				w.mu.Unlock()
+				w.invalidate()
+			})
+		}
 	}
 	go func() {
 		a, err := ask(q, func(p *plan, s *step) {
@@ -1133,6 +1143,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	if !hold && (w.ans != nil || w.errLine != "") {
 		wantFocus = 1
 	}
+	if len(w.tries()) > 0 {
+		wantFocus = 1 // a program is shown while it is made
+	}
 	if !hold && w.afterInside != nil {
 		w.afterInside()
 		w.afterInside = nil
@@ -1372,6 +1385,9 @@ func (w *Window) drawQuick(gtx layout.Context, found []int, x, width, y int, dp 
 // drawPlan shows how Kosi planned and then did the ask.
 func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int, dp func(float64) int) int {
 	a := w.ans
+	if a.Mind != nil && len(w.tries()) > 0 {
+		return w.drawTries(gtx, t, x, y, width, bottom, dp)
+	}
 	if a.Mind != nil {
 		return w.drawMind(gtx, x, y, width, dp)
 	}

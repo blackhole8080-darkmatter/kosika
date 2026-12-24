@@ -226,3 +226,54 @@ func TestNexusComesUpOnceThereIsAnEngine(t *testing.T) {
 		t.Fatalf("working made the rings jump by %v", step)
 	}
 }
+
+func TestEachTryIsHeardAndTheLastFaultsStayUntilTheNextWords(t *testing.T) {
+	src := `{"try":{"n":1,"of":3,"state":"writing","text":"fn a"}}
+{"try":{"n":1,"of":3,"state":"failed","text":"fn a() {","faults":[{"line":1,"message":"no end"}]}}
+{"try":{"n":2,"of":3,"state":"writing","text":""}}
+{"answer":{"mind":{"answer":"Kosika ran its test.\n\nfn a","tries":[{"n":1,"state":"passed","text":"fn a"}]}}}
+`
+	w := &Window{asking: true}
+	w.nx.on = true
+	a, err := readLive(strings.NewReader(src), 200, nil, nil, w.hear)
+	if err != nil || a.Mind.prose() != "Kosika ran its test." || a.Mind.tooLong() {
+		t.Fatalf("%+v %v", a, err)
+	}
+	all := w.tries()
+	if len(all) != 2 || all[0].State != "failed" || len(w.nx.log) != 1 || w.nx.log[0].Text != "Try 1 of 3: 1 fault" {
+		t.Fatalf("%+v, log %+v", all, w.nx.log)
+	}
+	if f := &w.nx.tries; f.looked(all) != 0 {
+		t.Fatal("the faults went before the next try had a word")
+	}
+	all[1].Text = "fn"
+	if f := &w.nx.tries; f.looked(all) != 1 {
+		t.Fatal("the next try is not shown")
+	}
+	w.asking, w.ans = false, a
+	if line, _ := triesSay(w.tries(), true); !strings.HasPrefix(line, "It works") {
+		t.Fatal(line)
+	}
+	w.nx.on = false
+	if w.tries() != nil {
+		t.Fatal("Kosi's window shows Nexus's workbench")
+	}
+}
+
+func TestAFaultSitsUnderItsLine(t *testing.T) {
+	rows, first := rowsOf("one\ntwo\n", []tryFault{{Line: 1, Message: "bad"}, {Line: 9, Message: "nowhere"}})
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Text)
+	}
+	if strings.Join(got, " ") != "nowhere one bad two" || first != 0 || !rows[2].Fault || rows[2].N != 1 {
+		t.Fatalf("%v %d", rows, first)
+	}
+	if rows, _ := rowsOf("", nil); len(rows) != 0 {
+		t.Fatal("an empty program has lines")
+	}
+	line := `let a = "x // y" + b(1) // why`
+	if strings.Join(codeBits.FindAllString(line, -1), "") != line {
+		t.Fatal("colouring lost letters")
+	}
+}
