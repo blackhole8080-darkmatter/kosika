@@ -316,6 +316,14 @@ Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
 On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
 plainly that it had failed the other two.
 
+## 2026-12-24 · Nexus makes room for the model that writes
+
+Nexus talks with one local model and writes programs with another, and both
+together nearly filled a 16 GB laptop. When memory is short, it now puts the
+model it is not using to sleep before the other starts, and a step says so. It
+only touches models it woke itself, and does nothing when it cannot tell how
+much memory is free. Tests: tests/test_nexus_mind.py 64.
+
 ## 2026-12-24 · Watch Nexus write a program
 
 Nexus's window shows a program while it is made: the code as the model writes

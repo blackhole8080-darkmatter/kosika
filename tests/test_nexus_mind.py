@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from kosika import nexus_mind, nexus_worker
+from kosika import kosi_voice, nexus_mind, nexus_worker
 from kosika.mcp_server import test_program as run_program_tests
 
 
@@ -313,3 +313,28 @@ def test_a_program_goes_to_the_model_that_writes_best(monkeypatch):
     assert [nexus_mind.model(job)["model"] for job in ("", "code", "write", "mend")] == ["qwen3:1.7b"] * 2 + ["qwen2.5-coder:3b"] * 2
     monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen3:1.7b"])
     assert nexus_mind.model("write")["model"] == "qwen3:1.7b"
+
+
+@pytest.mark.parametrize("free, awake, slept", [
+    (2 * 2**30, ["qwen3:1.7b", "someone-elses:7b"], ["qwen3:1.7b"]),
+    (8 * 2**30, ["qwen3:1.7b"], []),
+    (None, ["qwen3:1.7b"], []),
+    (2 * 2**30, ["qwen3:1.7b", "qwen2.5-coder:3b"], []),
+])
+def test_a_model_makes_room_only_when_memory_is_short(monkeypatch, free, awake, slept):
+    sent = []
+
+    def ollama(path, body=None):
+        if body:
+            sent.append(body)
+            return {}
+        return {"models": [{"name": name, "size": 2 * 2**30} for name in (awake if path == "/api/ps" else ["qwen2.5-coder:3b"])]}
+
+    monkeypatch.setattr(nexus_mind, "_ollama", ollama)
+    monkeypatch.setattr(nexus_mind, "_free", lambda: free)
+    monkeypatch.setattr(nexus_mind, "_woken", set())
+    here = kosi_voice.OLLAMA + "/v1"
+    assert nexus_mind.make_room({"model": "qwen3:1.7b", "base_url": here}) == []
+    assert nexus_mind.make_room({"model": "groq:any"}) == []
+    assert nexus_mind.make_room({"model": "qwen2.5-coder:3b", "base_url": here}) == slept
+    assert sent == [{"model": name, "keep_alive": 0} for name in slept]
