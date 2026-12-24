@@ -1,0 +1,63 @@
+// Kosika Software: "The Horn", two faces and no words.
+//
+// A horn sounds far off at dusk. A young woman hears it before she knows what it is; the old
+// warrior beside her knows at once. Four close shots, and everything is told by the faces
+// (std/software_acting.kos): the brows lead, the mouth follows, the eyes jump before the head turns.
+// The story and both characters are Kosika's own.
+//
+//   kosika-native run examples/software/close_up.kos --json > close_up.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_acting.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+
+fn easy() -> SwJoint[] {
+  return [sw_j("root", "py", 0.94), sw_j("arm_l", "z", 14), sw_j("arm_r", "z", -14), sw_j("fore_l", "x", -14), sw_j("fore_r", "x", -14), sw_j("thigh_l", "z", 6), sw_j("thigh_r", "z", -6)]
+}
+
+fn hers() -> SwBeat[] {
+  return [{t: 0, what: "tender"}, {t: 1.1, what: "curious"}, {t: 2.1, what: "surprised"}, {t: 5.9, what: "afraid"}, {t: 7.6, what: "weeping"}, {t: 9.9, what: "weeping"}, {t: 10.8, what: "tender"}]
+}
+fn his() -> SwBeat[] {
+  return [{t: 0, what: "calm"}, {t: 3.7, what: "determined"}, {t: 4.6, what: "angry"}, {t: 8.7, what: "shouting"}, {t: 9.9, what: "fierce"}]
+}
+
+fn horn() -> SwScene {
+  let T = 12.5
+  let she = sw_breathe(sw_pose(0, T, easy()), 0, T, 5).concat(ac_play(hers(), T)).concat(ac_look(1.5, 3.1, 0.9, 0.15)).concat([
+    sw_track("head", "y", [sw_key(0, 0), sw_key(1.75, 0), sw_key(2.05, 24), sw_key(5.6, 24), sw_key(5.604, 0), sw_key(T, 0)])])
+  let he = sw_breathe(sw_pose(0, T, easy()), 0, T, 11).concat(ac_play(his(), T)).concat(ac_look(3.45, 4.5, -0.9, 0)).concat([
+    sw_track("root", "px", [sw_key(0, 6)]), sw_track("root", "y", [sw_key(0, 0)])])
+  let cam = [
+    sw_camera(0, [-0.75, 1.66, 1.75], [0.02, 1.63, 0], 13.6), sw_camera(3.2, [-0.62, 1.65, 1.60], [0.02, 1.64, 0], 12),
+    sw_camera(3.204, [6.85, 1.60, 1.70], [6, 1.65, 0], 13.6), sw_camera(5.6, [6.62, 1.58, 1.45], [6, 1.65, 0], 11.2),
+    sw_camera(5.604, [0.55, 1.62, 1.75], [0, 1.64, 0], 11.2), sw_camera(8.4, [0.42, 1.62, 1.60], [0, 1.64, 0], 10.4),
+    sw_camera(8.404, [5.35, 1.50, 1.65], [6, 1.65, 0], 13.6), sw_camera(10.3, [5.45, 1.50, 1.42], [6, 1.65, 0], 13.6),
+    sw_camera(10.304, [-0.45, 1.62, 1.75], [0, 1.64, 0], 10.4), sw_camera(T, [-0.52, 1.62, 1.85], [0, 1.63, 0], 12)]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 14, t0: 0, t1: T},
+    {kind: "kit: anime, young woman, long hair, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, full beard, heavy brow, armbands, red sash, red cloak", at: [1, 0, 0], size: 1, t0: 0, t1: T},
+    sw_blow(-3, 1, 0, T)
+  ]
+  return sw_with_look(sw_scene("The Horn", T, sw_figure().concat(sw_figure_as("rival", 1)), she.concat(sw_as("rival", he)), cam, props, []), "sandhya")
+}
+
+fn shot(s: SwScene) -> Shot {
+  return {scene: s, problems: sw_problems(s).concat(ac_problems(hers(), s.seconds)).concat(ac_problems(his(), s.seconds))}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot(horn())
+    return out
+  }
+}
+
+test "the scene holds up, and every feeling has time to land" {
+  expect sw_problems(horn()) == []
+  expect ac_problems(hers(), 12.5) == []
+  expect ac_problems(his(), 12.5) == []
+}

@@ -897,7 +897,7 @@ fn sw_problems(scene: SwScene) -> Text[] {
     let set = tr.part.starts_with("set") and not names.contains(tr.part)
     if set { out = out.concat(sw_set_track_problems(scene, tr)) }
     if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
-    let face = ["blink", "smile", "brow", "open", "talk", "say", "wide"].contains(tr.axis)
+    let face = ["blink", "smile", "brow", "open", "talk", "say", "wide", "skew", "look_x", "look_y"].contains(tr.axis)
     // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
     let wrist = tr.axis == "wrist"
     // the fingers: hand from -1 (spread flat) through 0 (at rest) to 1 (a fist); index straightens the index finger

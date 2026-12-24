@@ -1,0 +1,212 @@
+// Acting for the face: one feeling turning into the next the way a person does it.
+//
+//   import "std/software.kos"
+//   import "std/software_acting.kos"
+//   tracks = ac_play([{t: 0, what: "calm"}, {t: 1.2, what: "afraid"}, {t: 3, what: "determined"}], 5)
+//
+// sw_face (std/software_ik.kos) moves every feature at once and stops dead. Here a change goes in order:
+//
+//   the eyes    shut for a moment, which hides the change and marks it
+//   the brows   lead, go a little past where they are going, and settle
+//   the mouth   follows a tenth of a second later
+//   the head    joins in: down in sorrow, forward in anger, back in fear, aside in doubt
+//
+// While a feeling is held, the brows and mouth keep drifting a little, and the eyes blink every few seconds.
+// ac_look sends the eyes somewhere and back: eyes jump and rest, they do not glide.
+// The names of the feelings are the ones in sw_expressions().
+
+import "std/software.kos"
+import "std/software_ik.kos"
+
+export [ac_play, ac_face, ac_head, ac_look, ac_skew, ac_problems]
+
+// The least time one feeling needs before the next, in seconds.
+fn ac_least() -> Number { return 0.7 }
+
+// How far one side of the face does more than the other.
+fn ac_skew(name: Text) -> Number { return if name == "smirking" or name == "doubtful" { 0.8 } else { 0 } }
+
+// How the head goes with a feeling: a nod down in degrees, then a tilt to the side.
+fn ac_pose(name: Text) -> Number[] {
+  if name == "happy" { return [-2, 2] }
+  if name == "joy" { return [-5, 3] }
+  if name == "laughing" { return [-11, 4] }
+  if name == "surprised" { return [-5, 0] }
+  if name == "curious" { return [2, 7] }
+  if name == "determined" { return [4, 0] }
+  if name == "angry" { return [7, 0] }
+  if name == "fierce" { return [8, 2] }
+  if name == "shouting" { return [-4, 0] }
+  if name == "sad" { return [11, 4] }
+  if name == "weeping" { return [15, 5] }
+  if name == "afraid" { return [-7, -3] }
+  if name == "proud" { return [-8, 0] }
+  if name == "tender" { return [5, 6] }
+  if name == "smirking" { return [-3, -5] }
+  if name == "doubtful" { return [2, -7] }
+  if name == "asleep" { return [16, 6] }
+  return [0, 0]
+}
+
+// What is wrong with a list of moments, in words.
+fn ac_problems(moments: SwBeat[], seconds: Number) -> Text[] {
+  var out: Text[] = []
+  if moments.is_empty() { return ["there is no feeling to play"] }
+  let ms = moments.sort_by("t")
+  var before = 0 - 9
+  for m in ms {
+    if not sw_expressions().contains(m.what) { out = out.append(m.what + " is not a feeling; use one of " + sw_expressions().join(", ")) }
+    if m.t < 0 or m.t > seconds { out = out.append(m.what + " comes at " + m.t.to_text() + " s, outside the scene") }
+    if m.t - before < ac_least() { out = out.append(m.what + " comes at " + m.t.to_text() + " s, too soon after the feeling before it; leave " + ac_least().to_text() + " s") }
+    before = m.t
+  }
+  return out
+}
+
+// One feature from feeling to feeling: it starts late by `wait`, takes `go` seconds, passes its place by a
+// share `past` of the way, and settles. Held, it drifts by `drift`.
+fn ac_line(ms: SwBeat[], vs: Number[], seconds: Number, wait: Number, go: Number, past: Number, drift: Number, low: Number, high: Number) -> SwKey[] {
+  var keys: SwKey[] = [{t: 0, v: vs[0]}]
+  var i = 0
+  for m in ms {
+    let v = vs[i]
+    var free = 0.4
+    if i > 0 {
+      let was = vs[i - 1]
+      if v != was {
+        keys = keys.append({t: m.t + wait, v: was})
+        keys = keys.append({t: m.t + wait + go, v: (v + (v - was) * past).max(low).min(high)})
+        keys = keys.append({t: m.t + wait + go + 0.2, v: v})
+      }
+      free = m.t + wait + go + 0.2
+    }
+    let stop = if i + 1 < ms.length() { ms[i + 1].t + wait } else { seconds }
+    // held: a slow drift one way and the other, back home before the next change
+    var t = free + 0.8
+    var way = 1
+    while drift > 0 and t < stop - 0.4 {
+      keys = keys.append({t: t, v: (v + drift * way).max(low).min(high)})
+      way = 0 - way
+      t = t + 0.9
+    }
+    i = i + 1
+  }
+  return for k in keys where k.t <= seconds { k }
+}
+
+// The eyelids: how far shut each feeling keeps them, a blink on every change, and one every few seconds between.
+fn ac_lids(ms: SwBeat[], seconds: Number) -> SwKey[] {
+  var keys: SwKey[] = []
+  var i = 0
+  for m in ms {
+    let v = sw_expression(m.what)[3]
+    let was = if i == 0 { v } else { sw_expression(ms[i - 1].what)[3] }
+    let start = if i == 0 { 0 } else { m.t }
+    keys = keys.append({t: start, v: was})
+    if i > 0 {
+      keys = keys.append({t: m.t + 0.08, v: 1})
+      keys = keys.append({t: m.t + 0.2, v: v})
+    }
+    let stop = if i + 1 < ms.length() { ms[i + 1].t } else { seconds }
+    var t = start + 2.1
+    while v < 1 and t < stop - 0.4 {
+      keys = keys.append({t: t, v: v})
+      keys = keys.append({t: t + 0.07, v: 1})
+      keys = keys.append({t: t + 0.16, v: v})
+      t = t + 2.7
+    }
+    i = i + 1
+  }
+  return for k in keys where k.t <= seconds { k }
+}
+
+fn ac_lopsided(ms: SwBeat[]) -> Bool {
+  for m in ms where ac_skew(m.what) != 0 { return true }
+  return false
+}
+
+fn ac_each(rows: Number[][], at: Number) -> Number[] { return for r in rows { r[at] } }
+
+// The face alone, for a body whose head is already moving.
+fn ac_face(moments: SwBeat[], seconds: Number) -> SwTrack[] {
+  let ms = moments.sort_by("t")
+  let of = for m in ms { sw_expression(m.what) }
+  let sides = for m in ms { ac_skew(m.what) }
+  var out = [
+    sw_track("head", "blink", ac_lids(ms, seconds)),
+    sw_track("head", "brow", ac_line(ms, ac_each(of, 1), seconds, 0.04, 0.13, 0.18, 0.05, -1, 1)),
+    sw_track("head", "smile", ac_line(ms, ac_each(of, 0), seconds, 0.12, 0.17, 0.12, 0.04, -1, 1)),
+    sw_track("head", "open", ac_line(ms, ac_each(of, 2), seconds, 0.12, 0.13, 0.15, 0, 0, 1))]
+  if ac_lopsided(ms) { out = out.append(sw_track("head", "skew", ac_line(ms, sides, seconds, 0.10, 0.2, 0.1, 0, -1, 1))) }
+  return out
+}
+
+// The head alone: slower than the face, and it settles later.
+fn ac_head(moments: SwBeat[], seconds: Number) -> SwTrack[] {
+  let ms = moments.sort_by("t")
+  let of = for m in ms { ac_pose(m.what) }
+  return [
+    sw_track("head", "x", ac_line(ms, ac_each(of, 0), seconds, 0.06, 0.3, 0.15, 0.8, -20, 20)),
+    sw_track("head", "z", ac_line(ms, ac_each(of, 1), seconds, 0.10, 0.34, 0.1, 0.6, -20, 20))]
+}
+
+// Face and head together.
+fn ac_play(moments: SwBeat[], seconds: Number) -> SwTrack[] {
+  return ac_face(moments, seconds).concat(ac_head(moments, seconds))
+}
+
+// The eyes jump to one side (across, up; -1 to 1) at t0, rest there, and come back at t1.
+fn ac_look(t0: Number, t1: Number, across: Number, up: Number) -> SwTrack[] {
+  let jump = 0.06
+  return [
+    sw_track("head", "look_x", [{t: t0, v: 0}, {t: t0 + jump, v: across}, {t: t1, v: across}, {t: t1 + jump, v: 0}]),
+    sw_track("head", "look_y", [{t: t0, v: 0}, {t: t0 + jump, v: up}, {t: t1, v: up}, {t: t1 + jump, v: 0}])]
+}
+
+fn ac_in_order(ts: SwTrack[]) -> Bool {
+  for tr in ts {
+    var last = 0 - 1
+    for k in tr.keys {
+      if k.t <= last { return false }
+      last = k.t
+    }
+  }
+  return true
+}
+
+fn ac_out_of_order() -> Text[] {
+  return for name in sw_expressions() where not ac_in_order(ac_play([{t: 0, what: "calm"}, {t: 1, what: name}, {t: 2, what: "calm"}], 3)) { name }
+}
+
+fn ac_smiles() -> SwTrack[] { return ac_face([{t: 0, what: "calm"}, {t: 1, what: "happy"}], 1.6) }
+
+fn ac_blinks_at(tr: SwTrack, t0: Number, t1: Number) -> Bool {
+  for k in tr.keys where k.t > t0 and k.t < t1 and k.v == 1 { return true }
+  return false
+}
+
+test "every feeling plays into every other with no problem, and its keys run in order" {
+  expect ac_out_of_order() == []
+  expect sw_problems(sw_scene("acts", 6, sw_figure(), ac_play([{t: 0, what: "calm"}, {t: 1, what: "afraid"}, {t: 2, what: "shouting"}, {t: 3.5, what: "smirking"}], 6), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])) == []
+}
+
+test "the brows lead, the mouth follows, and both pass their place and settle" {
+  expect ac_smiles()[1].keys[1].t < ac_smiles()[2].keys[1].t
+  expect ac_smiles()[2].keys[2].v > 0.7
+  expect ac_smiles()[2].keys[3].v == 0.7
+}
+
+test "a change is marked by a blink" {
+  expect ac_blinks_at(ac_face([{t: 0, what: "calm"}, {t: 1, what: "angry"}], 2)[0], 1, 1.2)
+}
+
+test "what cannot be played is said in words" {
+  expect ac_problems([], 3) == ["there is no feeling to play"]
+  expect ac_problems([{t: 0, what: "calm"}, {t: 1, what: "sad"}], 3) == []
+  expect ac_problems([{t: 0, what: "calm"}, {t: 0.3, what: "sad"}], 3).length() == 1
+  expect ac_problems([{t: 0, what: "grumpy"}], 3).length() == 1
+}
+
+test "the eyes come back from a glance" {
+  expect ac_look(1, 2, 0.8, 0.2)[0].keys[3].v == 0
+}
