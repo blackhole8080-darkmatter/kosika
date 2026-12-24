@@ -37,6 +37,8 @@ MOST = 4000  # letters of an ask its own mind reads, so that a program fits
 CODE = re.compile(r"\b(kos|programs?|code|coding|functions?|workflows?)\b", re.IGNORECASE)
 KOSIKA = re.compile(r"\b(kosika|kos)\b", re.IGNORECASE)
 WRITE = re.compile(r"^\W*(?:(?:please|can you|could you|nexus|now|hey)\W+)*(write|make|create|build|give me|show me)\b", re.IGNORECASE)
+#: "Add a test to this program", with the program under it.
+TESTS = re.compile(r"^\W*(?:(?:please|can you|could you|nexus|now|hey)\W+)*(?:add|write|make|create|give)\b[^.:\n]*\btests?\b", re.IGNORECASE)
 MEND = re.compile(r"\b(fix\w*|fail\w*|wrong|errors?|broken|mend|repair|correct|bugs?)\b|n't work|not work", re.IGNORECASE)
 #: Where a pasted program begins: a declaration at the start of a line.
 PASTED = re.compile(r'(?m)^[ \t]*(?:fn \w+\s*\(|record \w+\s*\{|workflow \w+\s*\(|test ")')
@@ -104,7 +106,7 @@ def model(job: str = "") -> dict[str, str] | None:
     if kosi_voice.place() == "cloud":
         return {"model": "groq:" + kosi_voice.CLOUD_MODEL}  # its key is in Studio's environment
     have = kosi_voice._installed()
-    found = next((name for name in ((*WRITERS, *LOCAL) if job in ("write", "mend") else LOCAL) if name in have), "") or kosi_voice.local_model(have)
+    found = next((name for name in ((*WRITERS, *LOCAL) if job in ("write", "mend", "test") else LOCAL) if name in have), "") or kosi_voice.local_model(have)
     return {"model": found, "base_url": kosi_voice.OLLAMA + "/v1"} if found else None
 
 
@@ -191,7 +193,7 @@ def has_sign(text: str) -> bool:
 
     if study_site.wanted(text):
         return True
-    if job_of(text)["job"] in ("write", "mend"):
+    if job_of(text)["job"] in ("write", "mend", "test"):
         return False  # Kosika's code helper knows a few programs by heart; Nexus writes yours and has it tested
     if kosi_door.form_wanted(text) or kosi_door.actions_wanted(text):
         return True
@@ -231,6 +233,8 @@ def job_of(text: str) -> dict[str, Any]:
     at = PASTED.search(text)
     asked, source = (text[:at.start()], text[at.start():].replace("```", "").strip() + "\n") if at else (text, "")
     heads = nexus_worker.heads_of(source)
+    if source and TESTS.search(asked) and nexus_worker.without_tests(source):
+        return {"job": "test", "source": source}
     if heads and MEND.search(asked):
         from .mcp_server import ToolInputError, test_program
 
@@ -251,15 +255,15 @@ def mended(text: str) -> tuple[str, str] | None:
     job = job_of(text)
     if job["job"] != "mend":
         return None
-    program = nexus_worker.straightened(job["source"])
-    if program == job["source"]:
+    program, notes = nexus_worker.tidied(job["source"])
+    if not notes:
         return None
     from .mcp_server import test_program
 
     got = test_program({"source": program})
     if nexus_worker.faults_of(got) or not got.get("tests"):
         return None
-    return nexus_worker.told_of(program, got, {**job, "tidied": True}), program
+    return nexus_worker.told_of(program, got, {**job, "notes": notes}), program
 
 
 def _start(runner: str) -> subprocess.Popen[str]:

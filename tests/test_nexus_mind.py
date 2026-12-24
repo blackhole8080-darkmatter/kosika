@@ -204,7 +204,7 @@ def test_a_program_to_mend_is_checked_first_and_goes_to_its_mind(mind):
 def test_the_language_card_is_true():
     got = run_program_tests({"source": nexus_worker.program_in(nexus_worker.CARD)})
     assert got["ok"] and got["passed"] == 1
-    assert len(nexus_worker.CARD) < 2200
+    assert len(nexus_worker.CARD) < 2500
 
 
 def test_a_program_is_found_in_a_reply():
@@ -262,20 +262,31 @@ def test_a_half_written_reply_shows_only_its_program():
     assert nexus_worker.so_far("```kosika\nfn a()\n```\nIt works.") == "fn a()"
 
 
-def test_a_let_in_a_test_goes_straight_into_its_expect_lines():
-    broken = 'fn twice(n: Number) -> Number {\n  let two = 2\n  return n * two\n}\ntest "t" {\n  let got = twice(4)\n  let more = got + 1\n  expect more == 9\n  expect "more".length() == 4\n}\n'
-    mended = nexus_worker.straightened(broken)
-    assert '{\n  expect (twice(4) + 1) == 9\n  expect "more".length() == 4\n}' in mended and "let two = 2" in mended
-    assert run_program_tests({"source": mended})["ok"] and nexus_worker.straightened(mended) == mended
-    for left in (broken.replace("let got = twice(4)", "let got = twice("), broken.replace("let more = got + 1", "let more = 1\n  more += 1")):
-        assert nexus_worker.straightened(left) == left
+def test_habits_from_other_languages_are_put_right_by_rule():
+    wrong = """fn hours(minutes: Number) -> Text {
+  let all = 0;
+  for i in 0..(2 - 1) { all += i; }
+  let whole = minutes / 60.floor()
+  return whole.to_text() + ' h; it\\'s "ok"'
+}
+""".replace("it\\'s \"ok\"", "ok") + 'test "h; let x = 1" {\n  let got = hours(125)\n  expect got == "2 h; ok"\n}\n'
+    right, notes = nexus_worker.tidied(wrong)
+    assert run_program_tests({"source": right})["ok"], right
+    assert "var all = 0\n" in right and "0.until(2 - 1)" in right and "(minutes / 60).floor()" in right and 'test "h; let x = 1"' in right and "  got = hours" in right
+    assert len(notes) == 6 and nexus_worker.tidied(right) == (right, [])
+
+
+def test_a_new_test_is_its_own_job_and_the_program_is_kept():
+    program = "record Tank { litres: Number }\n\nfn main(tank: Tank) -> Tank { return tank }\n"
+    assert nexus_mind.job_of("Add a test to this Kosika program, with three checks. What it does: nothing.\n\n" + program) == {"job": "test", "source": program}
+    assert nexus_mind.job_of("Write a Kosika program that must pass this test:\ntest \"t\" { expect one() == 1 }")["job"] == "write"
 
 
 def test_a_rule_mends_a_let_with_no_model(mind):
     mind('tell({"answer": "outside"})\n')
     ask = "Why does this fail?\nfn twice(n: Number) -> Number {\n  return n * %d\n}\ntest \"t\" {\n  let got = twice(4)\n  expect got == 8\n}"
     told = nexus_mind.ask(ask % 2)["mind"]
-    assert told["model"] == "" and "expect twice(4) == 8" in told["answer"] and "got 'let'" in told["answer"] and nexus_worker.TIDIED in told["answer"]
+    assert told["model"] == "" and "  got = twice(4)" in told["answer"] and "got 'let'" in told["answer"] and nexus_worker.LET in told["answer"]
     assert told["tries"][0]["state"] == "passed"
     # Another fault is left: that is for the mind.
     assert nexus_mind.ask(ask % 3)["mind"]["answer"] == "outside"

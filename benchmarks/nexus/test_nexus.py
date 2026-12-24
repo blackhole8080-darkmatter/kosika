@@ -123,3 +123,24 @@ def test_a_model_stuck_on_one_program_starts_afresh(monkeypatch):
     given = {"text": "hello", "job": "write", "tests": TESTS, "kosika_python": sys.executable, "root": str(core.ROOT)}
     assert "it passed" in asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
     assert [n for n, _ in asked] == [1, 3, 1] and asked[2][1]["temperature"] == 1.0
+
+
+NEW = "```kosika\nfn size(names: Text[]) -> Number { return 9 }\ntest \"new\" { expect size([\"a\"]) == %d }\n```"
+
+
+@pytest.mark.parametrize("values, wanted, never", [
+    ([1], "it passed", "first version"),
+    ([2, 1], "My first version of the test failed: expected size", "does not pass"),
+    ([2, 2], "Either what I expected is wrong, or your program is", "it passed"),
+])
+def test_a_new_test_never_changes_the_program(monkeypatch, values, wanted, never):
+    monkeypatch.setattr(nexus_worker, "tell", lambda event: None)
+    left = [NEW % value for value in values]
+
+    async def streamed(messages, info):
+        yield left.pop(0)
+
+    program = HEAD + " { return names.length() }"
+    given = {"text": "Add a test", "job": "test", "source": program, "kosika_python": sys.executable, "root": str(core.ROOT)}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+    assert wanted in said and never not in said and not left and program in said and "return 9" not in said

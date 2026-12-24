@@ -322,17 +322,25 @@ Nexus's window shows a program while it is made: the code as the model writes
 it, Kosika testing it, each fault marked on its line, and the next try. Every
 try can be looked at again, and Copy takes the program. Its ask box now keeps
 lines (Shift+Enter starts one), so a pasted program keeps its shape, and code
-typed on one line is put on lines of its own. Code now puts a let inside a
-test straight into its expect lines, because the laptop's model kept copying
-it even when told the exact line; when that alone mends a pasted program, no
-model is asked. A model that sends the same wrong program twice starts afresh.
+typed on one line is put on lines of its own. A model that sends
+the same wrong program twice starts afresh.
+
+Habits from other languages are put right by code, because small models keep
+them even when told: a let in a test, semicolons, single quotes, 0..n, a let
+that changes, and rounding only the divisor. When that alone mends a pasted
+program, no model is asked. On 83 programs from the practice jobs it made 3 of
+the wrong ones right and touched no right one.
+
+"Add a test to this program" is its own job: the program stays word for word,
+Kosika runs the new test, and a test that fails is told as "either what I
+expected is wrong, or your program is", never bent quietly to fit.
 A study site brief reaches Kosika whole.
 
-Tests run: tests/test_nexus_mind.py 59, benchmarks/nexus 15 (real Pydantic AI),
+Tests run: tests/test_nexus_mind.py 60, benchmarks/nexus 18 (real Pydantic AI),
 go test ./kosi. A whole run was watched on Linux with a stand-in model that
 sends scripted words, and one on the laptop with qwen3:1.7b (25 to 36 frames a
 second). That model got none of 5 programs right there, and Nexus said so each
-time. After the let rule and the fresh start, on three programs asked twice:
+time. With a first let rule and the fresh start, on three programs asked twice:
 qwen3:1.7b 2 of 6, qwen2.5-coder:3b 5 of 6, both near 27 seconds each, and
 qwen2.5-coder:7b 2 of 3 in 69 seconds with almost all the memory. So a program
 now goes to the 3B coder when it is installed, and talk stays with qwen3.
