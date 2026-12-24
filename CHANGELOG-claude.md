@@ -2,6 +2,42 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Painted form in the face, skin and hair
+
+Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):
+eye sockets, the sides of the nose, cheekbones, lips, collarbones, chest, belly, ribs, back
+and arms, softer for a woman and by how muscular the kit words say a figure is. It is laid
+down where it sits on the figure at rest, so it moves with the body. Light on skin has a
+softer edge, a sheen, more tones in the shade, and shade gathers where something stands
+close. Hair and beards have strands, and a beard thins out at its edge. Paint within skin
+or hair is no longer outlined. The cloak's clasps are rounder and smaller.
+
+Tests run: the Software page and face tests, 23 (1 skipped). Looked at by eye: a warrior in
+all six film styles, and a young man, a woman and an elder in some. One frame each in
+chalkboard, comic, clay and painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles, because the test machines have no
+browser; playback on a laptop.
+
+## 2026-12-24 · Cloth in the wind, and stronger poses
+
+Changed: figures in the film styles can wear a cloak and a long sash that hang free
+(new `software/cloth.js`; kit words "red cloak" and "long sash"). They follow the body,
+slide over it and blow in the wind, which is a new prop, `sw_blow`, in `std/software.kos`.
+Hair sways in it too. Any frame's cloth is the same drawn alone or in sequence. New
+`std/software_heroic.kos` has five sword poses with one strong line each, and
+`examples/software/dusk_cloak.kos` is the shot of `dusk_hung.kos` with both.
+`planes.js` no longer leaves a faint edge along the top of a picture.
+
+Tests run: `software.kos` 21, `software_heroic.kos` 2, `dusk_cloak.kos` 1 and
+`dusk_hung.kos` 1, on both engines; the Software page and face tests, 23 (1 skipped);
+`go test ./...`; the hash baseline. One frame in each of chalkboard, comic, clay, agni,
+nagari and sandhya was pixel for pixel what it was; that was checked before the clasp and
+the way the cloak is held were added, which only a figure with a cloak draws.
+
+Untested: playback on a laptop; two cloaked figures touching; a sword cutting through cloth
+(it passes through). The full Python suite was not run here.
+
 ## 2026-12-24 · A solid 3D figure in a painted 2.5D world
 
 Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'
@@ -356,20 +392,23 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
-## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+## 2026-12-23 · What the installer's first laptop test found
 
-- The Go engine runs a program that has `fn main` and no workflow, with the
-  same trace as the Python engine. Before, only `check` accepted it. A `main`
-  that is not made of records is still not run, and both engines now say why.
-- Runs started together in one folder no longer fail. They all wrote their
-  unfinished trace to one file name, so one run moved away another's. Of 40 at
-  once about half failed; now none does.
-- The same mistake is gone from everything else that is saved this way in either
-  engine: lessons, remembered steps, services, asks waiting for a yes, and the
-  phone's settings.
+- Kosika no longer hangs at full processor when Windows refuses to let it write
+  a memory. It tried again without end; now it says so at once
+  (`kosika/memory.py`).
+- Uninstalling removes the app folder even when the program cannot use the
+  Temp folder. Before, `uninstall.exe` itself stayed behind.
+- `desktop/try_install.py` keeps every file of its test in the scratch folder,
+  and also tries an uninstall without a Temp folder.
+- The tests of Kosi's window no longer write in the data folder of an installed
+  Kosika Studio.
+- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
+  installs an older version with data in it, installs the new one over it, and
+  uninstalls. Every file of the data must stay the same, byte for byte.
 
-Not changed: two runs that learn in the same step at the same moment still
-each write their own list, so the last one's lessons are the ones kept.
+Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
+are tried by the "Windows installer" check.
 
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
@@ -386,6 +425,21 @@ each write their own list, so the last one's lessons are the ones kept.
 - The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
   first picture.
 - Coverage counts what tests reach by running Kosika as its own program.
+
+## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+
+- The Go engine runs a program that has `fn main` and no workflow, with the
+  same trace as the Python engine. Before, only `check` accepted it. A `main`
+  that is not made of records is still not run, and both engines now say why.
+- Runs started together in one folder no longer fail. They all wrote their
+  unfinished trace to one file name, so one run moved away another's. Of 40 at
+  once about half failed; now none does.
+- The same mistake is gone from everything else that is saved this way in either
+  engine: lessons, remembered steps, services, asks waiting for a yes, and the
+  phone's settings.
+
+Not changed: two runs that learn in the same step at the same moment still
+each write their own list, so the last one's lessons are the ones kept.
 
 ## 2026-12-23 · Kosi's window fits the screen and its words
 
