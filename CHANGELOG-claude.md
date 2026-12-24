@@ -2,20 +2,58 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
-## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+## 2026-12-24 · A solid 3D figure in a painted 2.5D world
 
-- The Go engine runs a program that has `fn main` and no workflow, with the
-  same trace as the Python engine. Before, only `check` accepted it. A `main`
-  that is not made of records is still not run, and both engines now say why.
-- Runs started together in one folder no longer fail. They all wrote their
-  unfinished trace to one file name, so one run moved away another's. Of 40 at
-  once about half failed; now none does.
-- The same mistake is gone from everything else that is saved this way in either
-  engine: lessons, remembered steps, services, asks waiting for a yes, and the
-  phone's settings.
+Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'
+camera, so a solid figure's feet and the horizon fall where the painting has them,
+and the style that lights him from the painted sun. `software/hang.mjs` films it:
+the player draws the figure on nothing (new `KS.cutout`), and `planes.js` lays him
+on the painted ground with his shadow falling towards us. `examples/software/dusk_hung.kos`
+is the warrior of `dusk_ways.kos` filmed this way.
 
-Not changed: two runs that learn in the same step at the same moment still
-each write their own list, so the last one's lessons are the ones kept.
+Tests run: `anime_hang.kos` 3 and `dusk_hung.kos` 1, on both engines, and both engines
+write the same scene. One frame in each of chalkboard, comic, clay, agni, nagari and
+sandhya, and two drawings each in 2D and 2.5D, are pixel for pixel what they were.
+
+Untested: playback on a laptop. About 3 seconds a drawing on a cloud CPU.
+
+## 2026-12-24 · One scene in 2D, 2.5D and 3D, and a multiplane camera
+
+Changed: new `std/anime_planes.kos` plans 2.5D: flat drawings hung at different
+distances, and where each lands as a camera slides and pushes past them. It says
+what would break the illusion (drawings out of order, the camera going through
+one, an edge coming into the picture, a move too small to see). `software/planes.js`
+paints it. `software/ways.mjs` draws one shot and close-up in 2D and in 2.5D, and
+`examples/software/dusk_ways.kos` is the same shot in 3D. `world.js` can paint
+one layer at a time, `stage.js` offers its grade on its own, and `face.js` can
+draw a figure on nothing.
+
+Verified: 3 tests in the new module pass in both engines, and the 3D scene has no
+problems. A world, four duel drawings and a portrait painted the old way are
+byte-identical before and after. All three films were looked at.
+
+Untested: playback on a laptop. In 2D and 2.5D the portrait's neck does not join
+its shoulders at the back, and the figure in the wide shot has no face.
+
+## 2026-12-23 · Film figures with real anatomy, and faces with a profile
+
+Changed: `software/figure.js` builds the trunk, arms, legs and face from measured
+sections (width, depth in front, depth behind, up the part's own axis) instead of
+round tubes, and `software/sculpt.js` can mesh such a form. The figure stands
+seven and a half heads high with shoulders about twice the waist, ribs, a small of
+the back, a seat, calves and longer feet. Women have their own build. A bare
+warrior shows chest, belly, back and arm muscles. The face has a brow, cheekbones,
+a nose bridge, two lips and a chin in profile, and a beard follows the jaw. The
+kit's words for jaw, cheekbones, nose and brow now change the film face, which
+they did not before. Straps, lapels and shawls are laid on the body's surface.
+
+Verified: a new test holds four builds to the proportions (the shoulder rule is
+the one `std/puppet2d.kos` uses). Three characters drawn from eight sides before
+and after in Sandhya and Nagari, and the fight and the letter scene in four
+styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
+
+Untested: playback on a laptop with a graphics card. Knees and elbows still
+pinch when bent hard, and cloth can cut into itself.
 
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
@@ -318,6 +356,21 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+
+- The Go engine runs a program that has `fn main` and no workflow, with the
+  same trace as the Python engine. Before, only `check` accepted it. A `main`
+  that is not made of records is still not run, and both engines now say why.
+- Runs started together in one folder no longer fail. They all wrote their
+  unfinished trace to one file name, so one run moved away another's. Of 40 at
+  once about half failed; now none does.
+- The same mistake is gone from everything else that is saved this way in either
+  engine: lessons, remembered steps, services, asks waiting for a yes, and the
+  phone's settings.
+
+Not changed: two runs that learn in the same step at the same moment still
+each write their own list, so the last one's lessons are the ones kept.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs

@@ -103,7 +103,7 @@ void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(e
 uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
 uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform float city,lift; uniform vec4 sun; // direction, size; city: whether the shot stands in one, and how far it has risen
 uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
-uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; // hit: an impact frame's centre on screen, and whether there is one
+uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; uniform vec4 plate; // plate: with its last number 1, plain colour behind the figures instead of a sky; hit: an impact frame's centre on screen, and whether there is one
 float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
 // thrown paint: blots of every size, each with its small satellites
@@ -280,6 +280,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
     c*=1.+(fbm(f/3.)-.5)*brush*.16; }
   if(wet>.5&&(town||bg)){ // pigment: it pools and thins across a wash, settles in the grain of the paper, and leaves flecks of it bare
     float w1=fbm(f/150.+3.),gr=vn(f/1.7)*.6+vn(f/3.9+7.)*.4; c=mix(c,c*c*1.12,smoothstep(.45,.75,w1)*.40); c=mix(c,mix(c,paper,.45),smoothstep(.50,.28,w1)*.55); c*=1.+(gr-.5)*.17; if(town)c=mix(c,paper,smoothstep(.87,.90,vn(f/vec2(13.,5.)+31.))*.35);}
+  if(bg&&plate.w>.5){c=plate.rgb;glow=0.;}
   if(off>0.){float o2=off*px;c=mix(c,vec3(1.,.12,.48),contour(p+vec2(o2,-o2*.6))*.85);c=mix(c,vec3(.1,.86,1.),contour(p-vec2(o2,-o2*.6))*.85);}
   float e=contour(p); float dn=dist(P); if(town)c=mix(c,lineC,e*.9);else c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
   o=vec4(c,glow);}`,{corner:0});
@@ -303,9 +304,9 @@ void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.
     c=t>.72?core:t>.36?body_:outer; a=step(d,.72*sqrt(clamp(1.25-st*1.1,0.,1.))); if(st<.3) a=1.; glow=.2*a; if(abs(t-.72)<.03||abs(t-.36)<.025||t<.03||t>.97) c=ink; }
   if(a<=.003) discard; o=vec4(c*a,how==2?a*.75:a); o.a=clamp(o.a,0.,1.); if(how==2) o.rgb*=1.1; gl_FragDepth=0.; }`,{pos:0,uvs:1});
   const blur=program(FULL,`in vec2 uv; out vec4 o; uniform sampler2D src; uniform vec2 step_; uniform float first; void main(){vec4 s=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 c=texture(src,uv+step_*float(i));if(first>.5){float l=max(c.r,max(c.g,c.b));c.rgb*=c.a+smoothstep(.95,1.,l)*.06;}s+=c*w;t+=w;}o=s/t;}`,{corner:0});
-  const lens=program(FULL,`in vec2 uv; out vec4 o; uniform sampler2D src,glowT,gP; uniform vec2 res; uniform float bloom,grain,edge,off,focus,time,boil,px; uniform int kindOf; uniform vec3 accent,edgeC,paper; ${NOISE}
+  const lens=program(FULL,`in vec2 uv; out vec4 o; uniform sampler2D src,glowT,gP; uniform vec2 res; uniform float bloom,grain,edge,off,focus,time,boil,px,alone; uniform int kindOf; uniform vec3 accent,edgeC,paper; ${NOISE}
 vec3 at(vec2 u){return texture(src,u).rgb;}
-void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothstep(1.5,14.,abs(d-focus)); vec3 c=at(u);
+void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothstep(1.5,14.,abs(d-focus)); vec3 c=at(u); if(alone>.5){o=vec4(c,1.);return;} // the figures alone: no lens over them
   if(off>0.){vec2 s=vec2(off*1.1*far*px,0.)/res;c=vec3(at(u+s).r,c.g,at(u-s).b);}
   // drifting specks: embers, rain, bright paper, sparks
   vec2 f=uv*vec2(res.x/res.y,1.); 
@@ -352,7 +353,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     // 3. the painting
     const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
-    set(paint,{lvp,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],
+    set(paint,{lvp,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
       sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
       cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
     const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);
@@ -363,7 +364,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     const pass=(to,src,step,first)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,b.bw,b.bh);gl.useProgram(blur.p);bind(blur,{src});set(blur,{step_:step,first});gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6)},k=px*2.2/ss/b.bw*ss/4;
     pass(b.x.f,b.C,[k*4*.5,0],1);pass(b.y.f,b.b0,[0,k*4*.5*b.bw/b.bh],0);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,o.W,o.H);gl.useProgram(lens.p);bind(lens,{src:b.C,glowT:b.b1,gP:b.P});
-    const fd=Math.hypot(...o.cam.eye.map((v,i)=>v-o.focus[i]));set(lens,{res:[o.W,o.H],bloom:o.impact?0:D.bloom,grain:D.grain,edge:o.impact?0:D.edge,off:o.impact?0:D.off,focus:fd,time:o.t,boil:o.boil,px:o.W/1280,accent:hex(S.accent),edgeC:hex(S.edge_light),paper:hex(S.paper)});gl.uniform1i(lens.u.kindOf,o.impact?9:sky);
+    const fd=Math.hypot(...o.cam.eye.map((v,i)=>v-o.focus[i]));set(lens,{alone:o.plate?1:0,res:[o.W,o.H],bloom:o.impact?0:D.bloom,grain:D.grain,edge:o.impact?0:D.edge,off:o.impact?0:D.off,focus:fd,time:o.t,boil:o.boil,px:o.W/1280,accent:hex(S.accent),edgeC:hex(S.edge_light),paper:hex(S.paper)});gl.uniform1i(lens.u.kindOf,o.impact?9:sky);
     gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(null)}
   return {draw};
 };
