@@ -208,3 +208,21 @@ def test_the_browser_has_no_internet_even_behind_a_proxy(tmp_path, monkeypatch):
     finally:
         server.shutdown()
     assert asked == []
+
+
+@browser
+def test_every_part_of_the_brief_is_accounted_for_and_a_dropped_one_is_caught(done, tmp_path):
+    root, record = done
+    plan = record["plan"]
+    assert [r["words"] for r in record["account"]] == [r["words"] for r in plan["account"]]
+    assert all(r["checked"] == "passed" for r in record["account"] if r["state"] == "built")
+    assert "parts of your ask" in study_site.result(record, root)["told"]
+    short = {**plan, "account": [r for r in plan["account"] if "timer" not in r["words"]]}
+    [found] = judge(root / record["run"] / "site", BRIEF, plan["read"], tmp_path, only="account", plan=short)
+    assert not found["passed"] and "timer" in found["saw"]
+
+
+def test_a_wish_made_of_plain_words_is_said_not_dropped(tmp_path):
+    """Round 2's sealed briefs: these went missing from the plan without a word."""
+    record = study_site.propose("Make me a study site with a quiz. Let me add a small note next to each fact.\n\nNotes:\n- Source: where a river starts\n- Mouth: where it meets the sea\n- Delta: land at the mouth\n", tmp_path)
+    assert "No: “Let me add a small note next to each fact”" in record["plan"]["told"]
