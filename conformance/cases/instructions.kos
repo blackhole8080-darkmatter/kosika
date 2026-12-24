@@ -1,0 +1,46 @@
+// A model whose task and menu are its instructions, and whose question is
+// what is left.
+
+record Ask { task: Text menu: Text ask: Text }
+record Pick { name: Text }
+
+model picker {
+  input: Ask
+  output: Pick
+  instructions: [task, menu]
+}
+
+record Two { task: Text ask: Text n: Number }
+record Said { text: Text }
+
+model writer {
+  input: Two
+  output: Said as text
+  instructions: [task]
+}
+
+record In { ask: Text }
+
+workflow main(input: In) -> Pick {
+  pick = use_model picker(task: "Pick one.", menu: "Ann\nBo", ask: input.ask)
+}
+
+workflow quoted(input: In) -> Pick {
+  pick = use_model picker(task: "Pick one.", menu: "Ann\nBo", ask: input.ask) with evidence
+}
+
+workflow write(input: In) -> Said {
+  said = use_model writer(task: "Write it.", ask: input.ask, n: 2)
+}
+
+test "the answer is read as any other model's" {
+  answers picker: [{name: "Bo"}]
+  got = main(input: {ask: "who?"})
+  expect got.name == "Bo"
+}
+
+test "plain text too" {
+  answers writer: [{text: "hello"}]
+  got = write(input: {ask: "hi"})
+  expect got.text == "hello"
+}

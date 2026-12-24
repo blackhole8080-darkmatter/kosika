@@ -1306,6 +1306,7 @@ def _ask_model(
                 stop=model.parameters.stop,
                 rejected=tuple(rejected),
                 plain=_plain_field(model, asked_schema),
+                instructions=model.instructions,
             )
             answered = response["content"]
             if model.evidence is not None:
@@ -1522,6 +1523,9 @@ def _lesson_name(workflow: str, step: str, model: ModelDecl) -> str:
         "presence_penalty": number(parameters.presence_penalty),
         "stop": list(parameters.stop),
     }
+    if model.instructions:
+        # Only when there are some, so older lessons keep their names.
+        declared["instructions"] = list(model.instructions)
     digest = hashlib.sha256(
         json.dumps(
             declared, sort_keys=True, separators=(",", ":"), ensure_ascii=False

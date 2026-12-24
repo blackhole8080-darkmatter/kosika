@@ -28,6 +28,18 @@ func (p *Parser) parseModel() *ModelDecl {
 			p.parseModelParameters(model)
 			continue
 		}
+		if key == "instructions" {
+			p.expect(":")
+			p.expect("[")
+			for !p.accept("]") {
+				model.Instructions = append(model.Instructions, p.identifier())
+				if !p.accept(",") {
+					p.expect("]")
+					break
+				}
+			}
+			continue
+		}
 		if key != "input" && key != "output" && key != "deployment" {
 			parseFail("Invalid model field %s", pyRepr(key))
 		}

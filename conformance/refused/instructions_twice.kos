@@ -1,0 +1,4 @@
+record Ask { task: Text ask: Text }
+record Pick { name: Text }
+model picker { input: Ask output: Pick instructions: [task, task] }
+workflow main(a: Ask) -> Pick { pick = use_model picker(task: a.task, ask: a.ask) }

@@ -125,6 +125,7 @@ def call_model(
     instruction: str | None = None,
     rejected: tuple[tuple[str, str], ...] = (),
     plain: str | None = None,
+    instructions: tuple[str, ...] = (),
 ):
     """Ask once. `rejected` holds earlier (answer, reason) pairs of this step.
     `plain` names the one Text field of a model that answers in plain text."""
@@ -143,8 +144,10 @@ def call_model(
             stop=stop,
             instruction=instruction,
             rejected=rejected,
+            instructions=instructions,
         )
 
+    told, question = messages_of(arguments, instructions)
     task = f" Task: {instruction}" if instruction else ""
     earlier: list[ChatMessage] = []
     for answer, reason in rejected:
@@ -162,15 +165,13 @@ def call_model(
             messages=(
                 ChatMessage(
                     role="system",
-                    content="Return only one JSON object matching this JSON Schema. "
+                    content=told
+                    + "Return only one JSON object matching this JSON Schema. "
                     "Do not invoke tools or include Markdown. Schema: "
                     + json.dumps(output_schema, sort_keys=True, allow_nan=False)
                     + task,
                 ),
-                ChatMessage(
-                    role="user",
-                    content=json.dumps(arguments, sort_keys=True, allow_nan=False),
-                ),
+                ChatMessage(role="user", content=question),
                 *earlier,
             ),
             model=model,
@@ -206,6 +207,25 @@ def call_model(
     }
 
 
+def messages_of(
+    arguments: dict[str, Any], instructions: tuple[str, ...]
+) -> tuple[str, str]:
+    """What the fields named in a model's `instructions` put at the start of
+    the system message, and the user message made of the rest.
+
+    A small model reads a task and a menu better as text than as values in a
+    JSON object beside the question. One Text left over is the question as it
+    is; anything else stays a JSON object."""
+
+    told = "".join(arguments[name] + "\n\n" for name in instructions)
+    rest = {k: v for k, v in arguments.items() if k not in instructions}
+    if instructions and len(rest) == 1:
+        only = next(iter(rest.values()))
+        if isinstance(only, str):
+            return told, only
+    return told, json.dumps(rest, sort_keys=True, allow_nan=False)
+
+
 def unfenced(text: str) -> str:
     """A plain answer as the text it gives: the lines inside the one fenced
     block it holds, or else all of it, without the blank lines around."""
@@ -233,6 +253,7 @@ def _call_plain(
     stop: tuple[str, ...],
     instruction: str | None,
     rejected: tuple[tuple[str, str], ...],
+    instructions: tuple[str, ...],
 ):
     """Ask for plain text, and put it in the record's one Text field."""
 
@@ -249,20 +270,20 @@ def _call_plain(
             )
         )
     asked = arguments.get("text") if len(arguments) == 1 else None
+    told, question = messages_of(arguments, instructions)
     response = provider.complete(
         ModelRequest(
             messages=(
                 ChatMessage(
                     role="system",
-                    content="Answer with only the text asked for, in plain text: no JSON "
+                    content=told
+                    + "Answer with only the text asked for, in plain text: no JSON "
                     "and nothing before or after it. When the answer is a file, give "
                     "the whole file, every line, in one fenced code block." + task,
                 ),
                 ChatMessage(
                     role="user",
-                    content=asked
-                    if isinstance(asked, str)
-                    else json.dumps(arguments, sort_keys=True, allow_nan=False),
+                    content=asked if isinstance(asked, str) else question,
                 ),
                 *earlier,
             ),
