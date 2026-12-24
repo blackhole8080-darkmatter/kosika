@@ -18,7 +18,7 @@
 
 import "std/software.kos"
 
-export [SwFrame, SwRig, sw_frames, sw_rig_of, sw_frames_by, sw_at_in, sw_point_in, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks]
+export [SwFrame, SwRig, sw_frames, sw_rig_of, sw_frames_by, sw_at_in, sw_point_in, sw_ankle_of, sw_foot_xz_of, sw_slide_problems, SwFoot, sw_feet_of, sw_keep_up, sw_plant_of, sw_atan2, sw_rot, sw_frame, sw_point_of, sw_solve_limb, sw_plant, sw_reach_for, sw_ankle, sw_hand, sw_face_axes, sw_expressions, sw_expression, sw_face, sw_blinks, sw_reach_of, sw_hand_of]
 
 // Where a part's joint is in the world, and how it is turned (a 3x3 matrix,
 // row by row).
@@ -177,7 +177,8 @@ fn sw_point_of(scene: SwScene, part: Text, local: Number[], t: Number) -> Number
 
 // The ankle of a leg and the fingertips of a hand, in the world.
 fn sw_ankle(scene: SwScene, side: Text, t: Number) -> Number[] { return sw_point_of(scene, "foot_" + side, [0, 0, 0], t) }
-fn sw_hand(scene: SwScene, side: Text, t: Number) -> Number[] { return sw_point_of(scene, "fore_" + side, [0, -0.33, 0], t) }
+fn sw_hand(scene: SwScene, side: Text, t: Number) -> Number[] { return sw_hand_of(scene, "", side, t) }
+fn sw_hand_of(scene: SwScene, who: Text, side: Text, t: Number) -> Number[] { return sw_point_of(scene, sw_pre(who) + "fore_" + side, [0, -0.33, 0], t) }
 
 // Two bones hanging straight down from a joint, `upper` then `lower` long,
 // reach `d` (seen from the joint's parent). Returns the upper bone's x and z
@@ -267,20 +268,25 @@ fn sw_plant_of(scene: SwScene, who: Text, side: Text, t0: Number, t1: Number, ea
 // The hand on one side reaches `spot` (in the world) from t0 to t1, easing
 // in and out over `ease` seconds; between, it stays on the spot however the
 // body moves.
-fn sw_reach_for(scene: SwScene, side: Text, t0: Number, t1: Number, spot: Number[], ease: Number) -> SwScene {
+fn sw_reach_for(scene: SwScene, side: Text, t0: Number, t1: Number, spot: Number[], ease: Number) -> SwScene { return sw_reach_of(scene, "", side, t0, t1, spot, ease) }
+
+// The same for any figure: "" the first, else who it is.
+fn sw_reach_of(scene: SwScene, who: Text, side: Text, t0: Number, t1: Number, spot: Number[], ease: Number) -> SwScene {
+  let arm = sw_pre(who) + "arm_" + side
+  let fore = sw_pre(who) + "fore_" + side
   var ax: SwKey[] = []
   var ay: SwKey[] = []
   var az: SwKey[] = []
   var fx: SwKey[] = []
   for t in sw_times(t0, t1) {
     let w = sw_weight(t, t0, t1, ease)
-    let s = sw_limb_at(scene, "arm_" + side, spot, 0.31, 0.33, -1, t)
-    ax = ax.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "x", t, 0), s[0], w)})
-    ay = ay.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "y", t, 0), 0, w)})
-    az = az.append({t: t, v: sw_mix(sw_at(scene, "arm_" + side, "z", t, 0), s[1], w)})
-    fx = fx.append({t: t, v: sw_mix(sw_at(scene, "fore_" + side, "x", t, 0), s[2], w)})
+    let s = sw_limb_at(scene, arm, spot, 0.31, 0.33, -1, t)
+    ax = ax.append({t: t, v: sw_mix(sw_at(scene, arm, "x", t, 0), s[0], w)})
+    ay = ay.append({t: t, v: sw_mix(sw_at(scene, arm, "y", t, 0), 0, w)})
+    az = az.append({t: t, v: sw_mix(sw_at(scene, arm, "z", t, 0), s[1], w)})
+    fx = fx.append({t: t, v: sw_mix(sw_at(scene, fore, "x", t, 0), s[2], w)})
   }
-  let top = [sw_track("arm_" + side, "x", ax), sw_track("arm_" + side, "y", ay), sw_track("arm_" + side, "z", az), sw_track("fore_" + side, "x", fx)]
+  let top = [sw_track(arm, "x", ax), sw_track(arm, "y", ay), sw_track(arm, "z", az), sw_track(fore, "x", fx)]
   return {..scene, tracks: sw_join(sw_over(scene.tracks, top))}
 }
 

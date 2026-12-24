@@ -1,0 +1,80 @@
+// Kosika Software: "One dusk", with cloth in the wind and stronger poses.
+//
+// The same man, world, camera and beats as dusk_hung.kos. What is new is the acting
+// (std/software_heroic.kos): a low guard with the open hand out, a wind-up bent back like a bow, a
+// cut that lands at the end of a long step; and a cloak and long sash that blow in the wind and
+// follow him (software/cloth.js).
+//
+//   node software/hang.mjs OUTDIR --shot examples/software/dusk_cloak.kos
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_heroic.kos"
+import "std/software_ik.kos"
+import "std/anime_hang.kos"
+import "std/anime_planes.kos"
+import "std/anime_world.kos"
+import "dusk_ways.kos"
+import "dusk_hung.kos"
+
+// against his face, so the cloak streams out behind him
+fn against() -> Number { return 0 - 8 }
+
+fn acted() -> SwScene {
+  let s = dusk()
+  let T = s.seconds
+  let back = 0 - 0.42
+  let guard = sw_on_ground(sw_heroic_guard(), "r", back)
+  let cut = sw_on_ground(sw_heroic_cut(), "r", back)
+  let last = sw_on_ground(sw_heroic_finish(), "r", back)
+  var man = sw_pose(0, 1.1, guard)
+  man = sw_over(man, sw_pose(1.85, 2.5, sw_on_ground(sw_heroic_windup(), "r", back)))
+  man = sw_over(man, sw_pose(2.68, 2.74, cut))
+  // it runs on a little past the cut, and he holds there
+  man = sw_over(man, sw_pose(2.95, cut_at() - 0.02, last))
+  // at the change of picture he has straightened up
+  man = sw_over(man, sw_pose(cut_at(), T, sw_on_ground(sw_heroic_stand(), "r", back)))
+  let face = for t in s.tracks where t.part == "head" and ["brow", "open"].contains(t.axis) { t }
+  let kit: SwProp[] = [
+    {kind: "sword", at: [0, 0, 0], size: 1.05, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, full beard, heavy brow, armbands, red sash, long sash, red cloak", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    sw_blow(0, against(), 0, T)
+  ]
+  return {..s, title: "One dusk, cloth in the wind", tracks: sw_join(man.concat(face)), props: kit}
+}
+
+fn cloaked() -> HungFilm {
+  let w = painted()
+  let s = acted()
+  let eyes = sw_point_of(s, "head", [0, 0.12, 0.08], cut_at() + 1)
+  return film_of(hung_with(s, close_lens(eyes, w), w), w)
+}
+
+// the grass and the pennants lean the way the cloak does
+fn windy() -> HungPlans {
+  let p = planned()
+  let shapes = for s in p.world.shapes { if s.kind == "banner" { {..s, points: turned(s.points)} } else { s } }
+  return {..p, world: {..p.world, shapes: shapes}, wide: leaning(p.wide), near: leaning(p.near)}
+}
+fn turned(points: Number[]) -> Number[] {
+  return for i in 0 until points.length() { if i % 2 == 0 { 2 * points[0] - points[i] } else { points[i] } }
+}
+fn leaning(f: ApFilm) -> ApFilm { return {..f, reeds: for r in f.reeds { {..r, lean: 0 - r.lean} }} }
+
+workflow main() -> HungFilm {
+  step make {
+    let out: HungFilm = cloaked()
+    return out
+  }
+}
+
+workflow plans() -> HungPlans {
+  step make {
+    let out: HungPlans = windy()
+    return out
+  }
+}
+
+test "the cloaked man has no problems" {
+  expect sw_problems(acted()) == []
+}

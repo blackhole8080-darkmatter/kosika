@@ -286,7 +286,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
         step_action(app),
         Action("chat.place", "Use the cloud", {"place": _cloud},
                run=lambda p: kosi_voice.put(p["place"]),
-               describe=lambda p: "Let Kosi's chat use Groq's free cloud model from now on? It answers faster. What you type to Kosi, "
+               describe=lambda p: "Let Kosi's and Nexus's chat use Groq's free cloud model from now on? It answers faster. What you type to them, "
                                   "and the last few lines of the talk, go to Groq over the internet. You can turn it off at any time.",
                touches=("api.groq.com",)),
         Action("tests.sweep", "Run every agent's tests", {},

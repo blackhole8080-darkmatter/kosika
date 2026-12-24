@@ -492,10 +492,10 @@ def critic(image: str, ask=None) -> dict[str, Any]:
 
 
 def player() -> bytes:
-    """The player page with its painted-look renderer and sculptor inlined, so Studio can
+    """The player page with its painted-look renderer, sculptor and film styles inlined, so Studio can
     serve it as one self-contained page."""
     page = PLAYER.read_text(encoding="utf-8")
-    for name in ("painted.js", "sculpt.js"):
+    for name in ("painted.js", "sculpt.js", "figure.js", "life.js", "cloth.js", "city.js", "styles_data.js", "styles.js"):
         code = (PLAYER.parent / name).read_text(encoding="utf-8")
         tag = f'<script src="{name}"></script>'
         page = page.replace(tag, "<script>\n" + code.replace("</script", "<\\/script") + "\n</script>")
