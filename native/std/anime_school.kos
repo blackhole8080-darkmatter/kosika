@@ -1,0 +1,273 @@
+// Kosika Anime School: a quiet classroom film, staged and lit like a television drama.
+//
+// The room is solid (quads in metres), so a camera can stand anywhere in it and drift. The
+// students are drawings (std/anime_cel.kos) hung in that room. What makes it feel like
+// a school drama is decided here, as data: stillness, one side of cool window light,
+// empty desks, and looks between people that meet across a cut.
+//
+//   sch_room      the classroom: walls, windows, board, door, desks, chairs, curtains
+//   sch_shots     five shots, with who is in them, where they look, and how the camera drifts
+//   sch_problems  what would break it: eyelines that miss, a cut that jumps, a figure cut off,
+//                 a shot too short to read, a camera moving too fast to feel still
+//   workflow sch_film   the room, the shots, the light and the problems found, for software/cel.mjs
+//   workflow sch_set    the desks and chairs
+//
+// x runs from the window wall (0) to the corridor wall (8), y up, z from the back (0) to the board (9).
+// Every name starts with sch_ or Sch.
+import "std/anime_cel.kos"
+export [SchQuad, SchCam, SchCast, SchBeat, SchShot, SchLook, SchFilm, sch_room, sch_shots, sch_problems, sch_look]
+
+// kind: "face" a flat piece, "sky" the world outside, "glow" light added on top,
+// "cloth" a curtain (it hangs in folds and the wind moves it)
+record SchQuad { kind: Text p: Number[] colour: Text to: Text alpha: Number soft: Number line: Number }
+// the camera at the start and end of a shot: where it is, where it turns (degrees; 0 looks at the board,
+// less than 0 toward the windows) and how wide it sees, top to bottom
+record SchCam { at: Number[] turn: Number tilt: Number wide: Number }
+// who is in the shot: x and y of the point between their eyes, as parts of the picture, and how large.
+// sit: where they are in the room instead, for figures small in a wide shot ([] otherwise)
+record SchCast { who: Text x: Number y: Number scale: Number behind: Bool sit: Number[] drift: Number[] looks: Text deep: Number }
+// a change on a figure: at t, their eyes or mouth become this drawing
+record SchBeat { t: Number who: Text part: Text drawing: Text }
+// focus: how blurred the room, the first figure and the second are, at the start and the end
+record SchShot { name: Text seconds: Number from: SchCam to: SchCam cast: SchCast[] beats: SchBeat[] room: Number[] figures: Number[][] exposure: Number wind: Number }
+// the light laid over the finished cels: the side it comes from, its colour, the shade opposite, the lens
+record SchLook { light: Text shade: Text air: Text rim: Number glow: Number haze: Number shaft: Number grain: Number edge: Number tint: Text depth: Number }
+record SchFilm { quads: SchQuad[] shots: SchShot[] look: SchLook problems: Text[] }
+
+// ---------------------------------------------------------------- the room
+
+fn sch_quad(p: Number[], colour: Text, to: Text) -> SchQuad { return {kind: "face", p: p, colour: colour, to: to, alpha: 1, soft: 0, line: 0} }
+fn sch_lined(p: Number[], colour: Text, to: Text) -> SchQuad { return {..sch_quad(p, colour, to), line: 1} }
+fn sch_glow(p: Number[], colour: Text, alpha: Number, soft: Number) -> SchQuad { return {kind: "glow", p: p, colour: colour, to: "", alpha: alpha, soft: soft, line: 0} }
+
+// flat pieces that face the board, the ceiling and the corridor
+fn sch_wall(x0: Number, x1: Number, y0: Number, y1: Number, z: Number) -> Number[] { return [x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z] }
+fn sch_flat(x0: Number, x1: Number, y: Number, z0: Number, z1: Number) -> Number[] { return [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1] }
+fn sch_side(x: Number, y0: Number, y1: Number, z0: Number, z1: Number) -> Number[] { return [x, y0, z0, x, y0, z1, x, y1, z1, x, y1, z0] }
+
+// a box seen from the back of the room, from above and to its right: its back, its top and its right side
+fn sch_box(x0: Number, x1: Number, y0: Number, y1: Number, z0: Number, z1: Number, top: Text, back: Text, side: Text) -> SchQuad[] {
+  return [sch_lined(sch_side(x1, y0, y1, z0, z1), side, side), sch_lined(sch_wall(x0, x1, y0, y1, z0), back, back), sch_lined(sch_flat(x0, x1, y1, z0, z1), top, top)]
+}
+
+fn sch_desk(x: Number, z: Number) -> SchQuad[] {
+  let steel = "#8f9db3"
+  let deep = "#66748f"
+  // the desk stands towards the board, its chair behind it
+  return [
+    sch_quad(sch_wall(x - 0.30, x - 0.27, 0, 0.70, z + 0.42), deep, deep), sch_quad(sch_wall(x + 0.27, x + 0.30, 0, 0.70, z + 0.42), deep, deep)
+  ].concat(sch_box(x - 0.33, x + 0.33, 0.56, 0.72, z, z + 0.45, "#e6d9c4", "#9aa5b8", "#7d879d")).concat([
+    sch_quad(sch_wall(x - 0.30, x - 0.27, 0, 0.56, z), steel, deep), sch_quad(sch_wall(x + 0.27, x + 0.30, 0, 0.56, z), steel, deep),
+    sch_quad(sch_wall(x - 0.18, x - 0.155, 0, 0.42, z - 0.22), deep, deep), sch_quad(sch_wall(x + 0.155, x + 0.18, 0, 0.42, z - 0.22), deep, deep)
+  ]).concat(sch_box(x - 0.20, x + 0.20, 0.40, 0.43, z - 0.52, z - 0.14, "#d9c8ac", "#a08c70", "#8c7a62")).concat([
+    sch_quad(sch_wall(x - 0.19, x - 0.165, 0, 0.80, z - 0.52), steel, deep), sch_quad(sch_wall(x + 0.165, x + 0.19, 0, 0.80, z - 0.52), steel, deep)
+  ]).concat(sch_box(x - 0.20, x + 0.20, 0.62, 0.82, z - 0.54, z - 0.51, "#efe2cb", "#cdb997", "#97846a"))
+}
+
+fn sch_window(z: Number) -> SchQuad[] {
+  let frame = "#dfe7f0"
+  let shade = "#9fb0c8"
+  return [
+    // the reveal: sill and jamb, so the wall has thickness
+    sch_quad(sch_flat(0 - 0.22, 0, 0.95, z, z + 2.5), "#f8fbff", "#e8f0fa"),
+    sch_quad(sch_wall(0 - 0.22, 0, 0.95, 2.62, z + 2.5), "#c4d2e4", "#c4d2e4"),
+    sch_quad(sch_side(0 - 0.2, 0.95, 2.62, z + 1.22, z + 1.28), frame, shade),
+    sch_quad(sch_side(0 - 0.2, 2.02, 2.07, z, z + 2.5), frame, frame),
+    sch_quad(sch_side(0 - 0.2, 0.95, 1.01, z, z + 2.5), frame, frame),
+    sch_quad(sch_side(0 - 0.2, 2.56, 2.62, z, z + 2.5), frame, frame),
+    sch_quad(sch_side(0 - 0.2, 0.95, 2.62, z + 2.44, z + 2.5), frame, shade)
+  ]
+}
+
+fn sch_curtain(z0: Number, z1: Number) -> SchQuad { return {kind: "cloth", p: sch_side(0.08, 0.72, 2.74, z0, z1), colour: "#fbfdff", to: "#c3d3ea", alpha: 0.9, soft: 0, line: 1} }
+
+// The panes of light the windows throw across the floor, dragged into the room and toward the back.
+fn sch_pool(z: Number) -> SchQuad[] {
+  return [
+    sch_glow([0.75, 0.005, z - 0.35, 2.75, 0.005, z - 1.1, 2.75, 0.005, z + 0.02, 0.75, 0.005, z + 0.77], "#fdfaf0", 0.75, 3),
+    sch_glow([0.75, 0.005, z + 0.90, 2.75, 0.005, z + 0.15, 2.75, 0.005, z + 1.27, 0.75, 0.005, z + 2.02], "#fdfaf0", 0.75, 3)
+  ]
+}
+
+fn sch_room() -> SchQuad[] {
+  let wall = "#c9d6e6"
+  let far = "#dbe5f0"
+  var out: SchQuad[] = [
+    {kind: "sky", p: sch_side(0 - 0.23, 0.95, 2.62, 0.3, 9), colour: "#9cc4ea", to: "#f2f9ff", alpha: 1, soft: 0, line: 0},
+    // floor, ceiling, the board wall, the window wall below, between and above the glass, the corridor wall
+    sch_quad(sch_flat(0, 8, 0, 0 - 3, 9), "#7f8ea6", "#b9c6d6"),
+    sch_quad(sch_flat(0, 8, 3, 0 - 3, 9), "#b3c0d4", "#dbe4ef"),
+    sch_quad(sch_wall(0, 8, 0, 3, 9), "#aebdd2", "#e3ebf4"),
+    sch_quad(sch_side(0, 0, 0.95, 0 - 3, 9), "#8fa0bb", "#b9c7da"),
+    sch_quad(sch_side(0, 2.62, 3, 0 - 3, 9), "#a9b9d0", "#c3d0e2"),
+    sch_quad(sch_side(8, 0, 3, 0 - 3, 9), "#8d9cb7", "#c5d1e1")
+  ]
+  for z in [0 - 3, 2.9, 5.8, 8.7] { out = out.append(sch_quad(sch_side(0, 0.95, 2.62, z, if z < 0 { 0.4 } else { z + 0.4 }), "#9dafc8", "#b4c4d9")) }
+  // the floor runs in boards, and shines under the windows
+  for i in 0 until 9 { out = out.append({..sch_quad([i * 0.9 + 0.4, 0.001, 0 - 3, i * 0.9 + 0.415, 0.001, 0 - 3, i * 0.9 + 0.415, 0.001, 9, i * 0.9 + 0.4, 0.001, 9], "#7f8fa8", "#aebccf"), alpha: 0.55}) }
+  for z in [0.4, 3.3, 6.2] { out = out.concat(sch_window(z)).concat(sch_pool(z)) }
+  for z in [0.4, 3.3, 6.2] { out = out.append(sch_glow([0, 0.004, z, 3.4, 0.004, z, 3.4, 0.004, z + 2.5, 0, 0.004, z + 2.5], "#eaf4ff", 0.35, 26)) }
+  // skirting, board, its frame and ledge, the clock wall, the teacher's step and desk
+  out = out.concat([
+    sch_quad(sch_wall(0, 8, 0, 0.12, 8.99), "#7d8ca6", "#8b9ab3"), sch_quad(sch_side(8, 0, 0.12, 0 - 3, 9), "#6e7d98", "#7d8ca6"),
+    sch_lined(sch_wall(1.5, 6.5, 0.92, 2.34, 8.97), "#d5dde6", "#eef3f8"), sch_quad(sch_wall(1.57, 6.43, 1.0, 2.27, 8.96), "#23454a", "#3a686a"),
+    {..sch_quad(sch_wall(1.57, 3.4, 1.0, 2.27, 8.955), "#5f8f90", "#5f8f90"), alpha: 0.35},
+    {..sch_quad(sch_wall(4.0, 5.7, 1.86, 1.875, 8.95), "#e6f0ee", "#e6f0ee"), alpha: 0.7}, {..sch_quad(sch_wall(4.0, 5.2, 1.66, 1.675, 8.95), "#e6f0ee", "#e6f0ee"), alpha: 0.6}, {..sch_quad(sch_wall(4.0, 5.45, 1.46, 1.475, 8.95), "#e6f0ee", "#e6f0ee"), alpha: 0.6},
+    sch_lined(sch_wall(3.82, 4.18, 2.48, 2.84, 8.96), "#f6f9fc", "#ffffff"), sch_quad(sch_wall(3.99, 4.01, 2.66, 2.80, 8.95), "#2c3550", "#2c3550"), sch_quad(sch_wall(4.0, 4.10, 2.655, 2.675, 8.95), "#2c3550", "#2c3550"),
+    // the door, open on a bright corridor
+    sch_lined(sch_side(7.99, 0, 2.2, 6.7, 8.2), "#eef4fb", "#ffffff"), sch_lined(sch_side(7.97, 0, 2.2, 5.5, 6.75), "#aebdd2", "#c4d0e0"), sch_lined(sch_side(7.965, 1.2, 2.0, 5.75, 6.5), "#dfeaf6", "#f7fbff"),
+    sch_glow([5.6, 0.006, 6.3, 8, 0.006, 6.8, 8, 0.006, 8.1, 5.4, 0.006, 7.5], "#f7fbff", 0.45, 10),
+    sch_lined(sch_side(7.985, 1.1, 2.2, 1.0, 3.6), "#b8c5d8", "#d3dde9")
+  ])
+  for i in 0 until 3 { out = out.concat([sch_lined(sch_side(7.98, 1.25 + 0.03 * i, 1.75 + 0.03 * i, 1.25 + 0.75 * i, 1.75 + 0.75 * i), "#f2f6fa", "#ffffff")]) }
+  // ceiling lights, off: it is morning
+  for x in [2.2, 5.4] { for z in [1.2, 4.2, 7.2] { out = out.append(sch_lined(sch_flat(x - 0.18, x + 0.18, 2.985, z, z + 1.4), "#e9eff6", "#f7fafd")) } }
+  for z in [0 - 0.1, 2.75, 5.65, 8.55] { out = out.append(sch_curtain(z, z + 0.75)) }
+  return out
+}
+
+fn sch_desks() -> SchQuad[] {
+  var out: SchQuad[] = sch_box(3.4, 4.6, 0, 0.98, 7.6, 8.1, "#e9ddc9", "#b7a68b", "#94856c")
+  for r in 0 until 4 { for c in 0 until 5 { out = out.concat(sch_desk(1.25 + 1.3 * (4 - c), 6.1 - 1.45 * r)) } }
+  return out
+}
+
+// ---------------------------------------------------------------- the shots
+
+fn sch_cam(at: Number[], turn: Number, tilt: Number, wide: Number) -> SchCam { return {at: at, turn: turn, tilt: tilt, wide: wide} }
+fn sch_close(who: Text, x: Number, y: Number, scale: Number, drift: Number[], looks: Text, deep: Number) -> SchCast {
+  return {who: who, x: x, y: y, scale: scale, behind: false, sit: [], drift: drift, looks: looks, deep: deep}
+}
+fn sch_beat(t: Number, who: Text, part: Text, drawing: Text) -> SchBeat { return {t: t, who: who, part: part, drawing: drawing} }
+// a blink takes three drawings down and up again, held on twos
+fn sch_blink(t: Number, who: Text, back: Text) -> SchBeat[] {
+  return [sch_beat(t, who, "eyes", "half"), sch_beat(t + 0.084, who, "eyes", "shut"), sch_beat(t + 0.21, who, "eyes", "half"), sch_beat(t + 0.292, who, "eyes", back)]
+}
+
+fn sch_shots(boy: Text, girl: Text) -> SchShot[] {
+  return [
+    {name: "an empty room, and one who came early", seconds: 4.4, from: sch_cam([4.1, 1.66, 0 - 0.75], 0 - 20, 0 - 6, 47), to: sch_cam([3.8, 1.62, 0 - 0.2], 0 - 21, 0 - 6, 46),
+      cast: [{who: boy, x: 0, y: 0, scale: 0.00125, behind: true, sit: [1.25, 1.19, 2.86], drift: [0, 0], looks: "away", deep: 0}],
+      beats: [], room: [0, 0], figures: [[0, 0]], exposure: 1, wind: 1},
+    {name: "he watches the window", seconds: 3.6, from: sch_cam([2.6, 1.30, 1.3], 0 - 26, 0, 30), to: sch_cam([2.75, 1.30, 1.3], 0 - 26, 0, 30),
+      cast: [sch_close(boy, 0.56, 0.42, 1.95, [0 - 14, 0], "left", 0)],
+      beats: sch_blink(1.6, boy, "open"), room: [9, 9], figures: [[0, 0]], exposure: 1, wind: 1},
+    {name: "someone at the door", seconds: 3.4, from: sch_cam([4.4, 1.35, 3.2], 38, 0, 30), to: sch_cam([4.32, 1.35, 3.2], 38, 0, 30),
+      cast: [sch_close(girl, 0.46, 0.44, 1.75, [10, 0], "left", 0)],
+      beats: sch_blink(1.1, girl, "open"), room: [8, 8], figures: [[0, 0]], exposure: 0.96, wind: 0.8},
+    {name: "he does not turn his head", seconds: 2.8, from: sch_cam([2.6, 1.28, 1.3], 0 - 26, 0, 13), to: sch_cam([2.6, 1.28, 1.3], 0 - 26, 0, 12.4),
+      cast: [sch_close(boy, 0.54, 0.50, 4.7, [0, 0], "left then right", 0)],
+      beats: sch_blink(0.7, boy, "aside"), room: [16, 16], figures: [[0, 0]], exposure: 0.8, wind: 0.6},
+    {name: "the room is no longer empty", seconds: 4.8, from: sch_cam([1.9, 1.32, 1.1], 14, 0, 32), to: sch_cam([2.0, 1.32, 1.1], 14, 0, 31.4),
+      cast: [sch_close(girl, 0.735, 0.37, 1.12, [6, 0], "left", 1), sch_close(boy, 0.27, 0.47, 2.35, [0 - 12, 0], "right", 0)],
+      beats: [sch_beat(0, boy, "eyes", "aside")].concat(sch_blink(3.3, girl, "open")).concat([sch_beat(3.7, girl, "mouth", "smile")]), room: [11, 6], figures: [[8, 0], [0, 7]], exposure: 0.92, wind: 1}
+  ]
+}
+
+fn sch_look() -> SchLook {
+  return {light: "#f7fbff", shade: "#3f5684", air: "#d9e9f8", rim: 0.9, glow: 0.24, haze: 0.16, shaft: 0.17, grain: 0.05, edge: 0.30, tint: "#86a9c4", depth: 0.5}
+}
+
+// ---------------------------------------------------------------- the checks
+
+fn sch_gap(a: Number[], b: Number[]) -> Number {
+  let x = a[0] - b[0]
+  let y = a[1] - b[1]
+  let z = a[2] - b[2]
+  return (x * x + y * y + z * z).sqrt()
+}
+
+fn sch_shot_problems(s: SchShot, i: Number) -> Text[] {
+  let n = f"shot {i + 1} ({s.name})"
+  var out: Text[] = []
+  if s.seconds < 2 { out = out.append(f"{n} is {s.seconds} s: a still shot needs 2 s to be read") }
+  let pace = sch_gap(s.from.at, s.to.at) / s.seconds.max(0.1)
+  if pace > 0.25 { out = out.append(f"{n}: the camera covers {(pace * 100).round()} cm a second; above 25 the stillness is gone") }
+  for c in [s.from, s.to] {
+    if c.at[0] < 0.2 or c.at[0] > 7.8 or c.at[1] < 0.3 or c.at[1] > 2.9 { out = out.append(f"{n}: the camera stands in a wall") }
+  }
+  if s.figures.length() != s.cast.length() { out = out.append(f"{n} needs a focus for each figure") }
+  for c in s.cast {
+    if not c.behind {
+      // a face is about 330 tall and 250 wide, in a picture 1080 tall
+      let top = c.y - 205 * c.scale / 1080
+      if c.scale < 3 and top < 0.01 { out = out.append(f"{n}: the top of {c.who}'s head is cut off") }
+      if c.x < 0.12 or c.x > 0.88 { out = out.append(f"{n}: {c.who} is half out of the picture") }
+    }
+  }
+  for b in s.beats { if b.t >= s.seconds { out = out.append(f"{n}: a change at {b.t} s comes after the cut") } }
+  return out
+}
+
+// Two people look at each other across a cut only if one looks left and the other right.
+fn sch_eyeline_problems(shots: SchShot[]) -> Text[] {
+  var out: Text[] = []
+  for s in shots {
+    let right = for c in s.cast { if c.looks == "right" { 1 } else { 0 } }
+    let left = for c in s.cast { if c.looks == "left" { 1 } else { 0 } }
+    if s.cast.length() == 2 {
+      if right.sum() != 1 or left.sum() != 1 { out = out.append(f"{s.name}: the two do not look at each other") }
+      else {
+        let r = if s.cast[0].looks == "right" { s.cast[0] } else { s.cast[1] }
+        let l = if s.cast[0].looks == "right" { s.cast[1] } else { s.cast[0] }
+        if r.x > l.x { out = out.append(f"{s.name}: they look away from each other, out of the picture") }
+      }
+    }
+  }
+  return out
+}
+
+fn sch_problems(shots: SchShot[]) -> Text[] {
+  var out: Text[] = sch_eyeline_problems(shots)
+  for i in 0 until shots.length() { out = out.concat(sch_shot_problems(shots[i], i)) }
+  for i in 1 until shots.length() {
+    let a = shots[i - 1]
+    let b = shots[i]
+    let same = a.cast.length() == b.cast.length() and a.cast[0].who == b.cast[0].who and a.cast[0].behind == b.cast[0].behind
+    if same {
+      let grow = b.cast[0].scale / a.cast[0].scale
+      if grow < 1.4 and grow > 0.7 { out = out.append(f"the cut into {b.name} jumps: the same person at nearly the same size") }
+    }
+  }
+  return out
+}
+
+record SchAsk { boy: Text girl: Text }
+record SchSet { quads: SchQuad[] }
+
+workflow sch_film(ask: SchAsk) -> SchFilm {
+  step film {
+    let f: SchFilm = sch_film_of(ask)
+    return f
+  }
+}
+
+workflow sch_set(ask: SchAsk) -> SchSet {
+  step room {
+    let r: SchSet = {quads: sch_desks()}
+    return r
+  }
+}
+
+fn sch_film_of(ask: SchAsk) -> SchFilm {
+  let boy = cel_person(ask.boy)
+  let girl = cel_person(ask.girl)
+  let shots = sch_shots(ask.boy, ask.girl)
+  return {quads: sch_room(), shots: shots, look: sch_look(), problems: cel_problems(boy).concat(cel_problems(girl)).concat(sch_problems(shots))}
+}
+
+test "the five shots of the school scene hold together" {
+  expect sch_problems(sch_shots("a boy", "a girl")).length() == 0
+  expect sch_shots("a boy", "a girl").length() == 5
+}
+
+test "a rushed camera, a glimpse and a cut-off head are caught" {
+  expect sch_problems([{..sch_shots("a boy", "a girl")[1], seconds: 1.7, beats: []}]).length() == 1
+  expect sch_problems([{..sch_shots("a boy", "a girl")[1], to: {..sch_shots("a boy", "a girl")[1].to, at: [5.6, 1.3, 1.3]}}]).length() == 1
+  expect sch_problems([{..sch_shots("a boy", "a girl")[1], cast: [{..sch_shots("a boy", "a girl")[1].cast[0], y: 0.2}]}]).length() == 1
+}
+
+test "eyes that miss each other and a cut that jumps are caught" {
+  expect sch_problems([{..sch_shots("a boy", "a girl")[4], cast: [sch_shots("a boy", "a girl")[4].cast[0], {..sch_shots("a boy", "a girl")[4].cast[1], looks: "left"}]}]).length() == 1
+  expect sch_problems([sch_shots("a boy", "a girl")[1], sch_shots("a boy", "a girl")[1]]).length() == 1
+}

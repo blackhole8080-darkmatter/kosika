@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · A quiet school scene, drawn flat
+
+Changed: a new look for school dramas. `std/anime_cel.kos` draws a student as flat television-anime
+drawings (face, eyes, locks of hair, blazer and tie) from a few words. `std/anime_school.kos` builds
+a solid classroom, stages five shots and refuses a plan with eyelines that miss, a cut that jumps, a
+head cut off, a glimpse or a rushed camera. `software/cel.mjs` films it: `software/cel.js` paints the
+drawings, `software/cel_room.js` the room, the light and the focus. Nothing that existed is touched.
+
+Tests run: anime_cel.kos 3 and anime_school.kos 3 on both engines, `tests/test_cel.py` 2, the hash,
+std parity and std name tests. Looked at by eye: the 19 second film at two pictures a second, and
+stills of all five shots at 1920x1080.
+
+Untested: only these two students were looked at; other words are checked for colour, not seen.
+Heads face one way only (three-quarter, and from behind). There is no sound.
+
 ## 2026-12-24 · Faces that act
 
 Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
