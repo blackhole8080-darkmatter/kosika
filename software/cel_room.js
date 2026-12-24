@@ -16,6 +16,10 @@
     const turned = {}; for (const k in plan.turned) { turned[k] = {}; for (const a in plan.turned[k]) turned[k][a] = KosikaCel.person(plan.turned[k][a]); }
     // the head at this moment: a turn shows one drawing for two frames, and holds its first before and its last after
     const facing = (i, name, t) => { const m = (plan.film.moves || []).find(m => m.shot === i && m.who === name); return m ? turned[name][m.angles[Math.max(0, Math.min(m.angles.length - 1, Math.floor((t - m.at) * 12 + 1e-6)))]] : who[name]; };
+    // the arm at this moment, one drawing for two frames, and how far head and shoulders have given way
+    const arms = (plan.film.hands || []).map(h => ({ ...h, drawn: plan.arms[h.who] && h.poses.map(p => plan.arms[h.who][JSON.stringify(p)]).map(KosikaCel.ready) }));
+    const arm = (i, name, t) => { const own = arms.filter(h => h.shot === i && h.who === name); if (!own.length) return null; const h = own.filter(h => h.at <= t + 1e-6).pop() || own[0]; return h.drawn[Math.max(0, Math.min(h.drawn.length - 1, Math.floor((t - h.at) * 12 + 1e-6)))]; };
+    const sway = (i, name, t) => { const w = (plan.film.sways || []).find(w => w.shot === i && w.who === name); if (!w) return {}; const n = w.keys.findIndex(k => k.t > t), b = w.keys[n < 0 ? w.keys.length - 1 : n], a = n > 0 ? w.keys[n - 1] : b, k = b === a ? 0 : ease((t - a.t) / (b.t - a.t)); return { tip: mix(a.tip, b.tip, k), lean: mix(a.lean, b.lean, k), rise: mix(a.rise, b.rise, k) }; };
     const sheet = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
     const wipe = c => { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, c.width, c.height); return x; };
     const back = sheet(), cel = sheet(), edge = sheet(), PAD = 14, small = sheet(Math.round(W / 4) + PAD * 2, Math.round(H / 4) + PAD * 2), wide = sheet(small.width, small.height), soft = sheet(Math.round(W / 4), Math.round(H / 4)), sky = outside(), grain = speckle();
@@ -111,7 +115,7 @@
       const drawn = shot.cast.filter(c => !c.sit.length);
       drawn.forEach((c, n) => {
         const y = wipe(cel), px = c.x * W + (k - 0.5) * c.drift[0] * u, py = c.y * H + (k - 0.5) * c.drift[1] * u + Math.sin(blow * 1.5 + n) * 0.8 * u * c.scale, scale = c.scale * u;
-        KosikaCel.draw(y, facing(i, c.who, t), { x: px, y: py, scale, wind: shot.wind, t: blow, eyes: drawing(shot, c.who, 'eyes', t, 'open'), mouth: drawing(shot, c.who, 'mouth', t, 'still') });
+        KosikaCel.draw(y, facing(i, c.who, t), { x: px, y: py, scale, wind: shot.wind, t: blow, eyes: drawing(shot, c.who, 'eyes', t, 'open'), mouth: drawing(shot, c.who, 'mouth', t, 'still'), arm: arm(i, c.who, t), ...sway(i, c.who, held) });
         lit(y, [px, py, 190 * scale]); const f = shot.figures[shot.cast.indexOf(c)], r = Math.max(0, Math.min(1, (k - 0.34) / 0.22)); blurred(x, cel, mix(f[0], f[1], ease(r)));
       });
       // shafts of light from the windows, and dust hanging in them

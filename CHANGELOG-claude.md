@@ -2,6 +2,21 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Students who act with their hands
+
+Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
+in the solid, turned to the angle they are seen from, and drawn as flat outlines, so one hand serves
+every gesture. Its eight dials are in the order `std/software_hands.kos` uses. It times a move and a
+wave, and refuses a hand that jumps or an arm that is too short. `std/anime_school_hands.kos` is a
+third scene, "A Small Wave": `node software/cel.mjs OUT.mp4 --scene hands`. The painter can now tip a
+head, lean a body and lift the shoulders. The first two scenes paint as before.
+
+Tests run: anime_cel_hand.kos 3 and anime_school_hands.kos 2 on both engines, `tests/test_cel.py` 4.
+Looked at by eye: nine gestures from the palm, the edge and the back, and every third frame of the
+film's moves.
+
+Untested: the left arm in a film, two hands at once, and a hand that holds something.
+
 ## 2026-12-24 · Heads that turn, in the school style
 
 Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The

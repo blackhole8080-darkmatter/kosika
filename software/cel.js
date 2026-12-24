@@ -2,7 +2,7 @@
 // line and flat colour first, then the light that is laid over the whole cel afterwards.
 //
 //   KosikaCel.person(page)                       a student ready to draw
-//   KosikaCel.draw(ctx, person, {x, y, scale, flip, eyes, mouth, wind, t, light})
+//   KosikaCel.draw(ctx, person, {x, y, scale, flip, eyes, mouth, wind, t, tip, lean, rise, arm})
 //
 // Kosika decides every shape and colour. This file only paints them.
 (function (G) {
@@ -51,7 +51,8 @@
     }
     return out;
   }
-  function person(page) { return { ...page.person, sheets: page.sheets.map(s => ({ ...s, shapes: s.shapes.map(q => ({ ...q, path: read(q.d) })) })) }; }
+  const ready = s => ({ ...s, shapes: s.shapes.map(q => ({ ...q, path: read(q.d) })) });
+  function person(page) { return { ...page.person, sheets: page.sheets.map(ready) }; }
 
   function sheet(ctx, s, wind, t, scale) {
     ctx.save(); ctx.translate(s.move[0], s.move[1]);
@@ -70,10 +71,15 @@
     }
     ctx.restore();
   }
+  const BODY = new Set(['neck', 'uniform', 'arm']);
   function draw(ctx, who, o) {
     ctx.save(); ctx.translate(o.x, o.y); ctx.scale(o.scale * (o.flip ? -1 : 1), o.scale); if (o.tilt) ctx.rotate(o.tilt * Math.PI / 180);
-    for (const s of who.sheets) if (!s.version || (s.part === 'eyes' && s.version === (o.eyes || 'open')) || (s.part === 'mouth' && s.version === (o.mouth || 'still'))) sheet(ctx, s, o.wind || 0, o.t || 0, o.scale);
+    // acting: the body leans from the hips, the shoulders lift, and the head tips on the neck
+    if (o.lean) { ctx.translate(50, 700); ctx.rotate(o.lean * Math.PI / 180); ctx.translate(-50, -700); } if (o.rise) ctx.translate(0, -o.rise);
+    const show = s => { const tips = o.tip && !BODY.has(s.part); if (tips) { ctx.save(); ctx.translate(54, 176); ctx.rotate(o.tip * Math.PI / 180); ctx.translate(-54, -176); } sheet(ctx, s, o.wind || 0, o.t || 0, o.scale); if (tips) ctx.restore(); };
+    for (const s of who.sheets) if (!s.version || (s.part === 'eyes' && s.version === (o.eyes || 'open')) || (s.part === 'mouth' && s.version === (o.mouth || 'still'))) show(s);
+    if (o.arm) show(o.arm);
     ctx.restore();
   }
-  G.KosikaCel = { person, draw, read };
+  G.KosikaCel = { person, ready, draw, read };
 })(typeof window === 'undefined' ? globalThis : window);

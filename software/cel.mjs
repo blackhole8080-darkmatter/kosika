@@ -3,6 +3,7 @@
 //   node software/cel.mjs OUT.mp4 [--size 1920x1080] [--boy "words"] [--girl "words"]
 //   node software/cel.mjs OUTDIR --at 1.2,5.5,9        only these moments, as pictures
 //   node software/cel.mjs OUT.mp4 --scene turn          the second scene, where the two turn to each other
+//   node software/cel.mjs OUT.mp4 --scene hands         the third, where they act with their hands
 //   node software/cel.mjs --check                      plan and check it, paint nothing
 //
 // Kosika draws the students (std/anime_cel.kos) and decides the room, the shots, the looks between
@@ -28,7 +29,7 @@ function run(mod, workflow, ask) {
   const f = join(work, 'ask.json'); writeFileSync(f, JSON.stringify({ ask }));
   return JSON.parse(execFileSync(kos, ['run', join(root, 'kosika/std', mod), '--workflow', workflow, '--input', f, '--json'], { cwd: work, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] }));
 }
-const scenes = { seat: ['anime_school.kos', 'sch_film'], turn: ['anime_school_turn.kos', 'sct_film'] }, scene = scenes[opt('--scene', 'seat')];
+const scenes = { seat: ['anime_school.kos', 'sch_film'], turn: ['anime_school_turn.kos', 'sct_film'], hands: ['anime_school_hands.kos', 'scn_film'] }, scene = scenes[opt('--scene', 'seat')];
 if (!scene) { console.error('--scene is one of: ' + Object.keys(scenes).join(', ')); process.exit(2); }
 const film = run(...scene, { boy, girl });
 if (film.problems.length) { console.error('Kosika found problems:\n  ' + film.problems.join('\n  ')); rmSync(work, { recursive: true, force: true }); process.exit(1); }
@@ -37,6 +38,12 @@ for (const w of [boy, girl]) plan.people[w] = run('anime_cel.kos', 'cel_student'
 // a drawing of the head for every angle a turn goes through
 plan.turned = {};
 for (const m of film.moves || []) for (const a of m.angles) (plan.turned[m.who] ||= {})[a] ||= run('anime_cel_turn.kos', 'ctn_student', { words: m.who, angle: a });
+// and a drawing of the arm for every pose, a few to a run
+plan.arms = {};
+for (const who of new Set((film.hands || []).map(h => h.who))) {
+  const own = plan.arms[who] = {}, poses = [...new Map(film.hands.filter(h => h.who === who).flatMap(h => h.poses).map(p => [JSON.stringify(p), p]))];
+  for (let i = 0; i < poses.length; i += 4) run('anime_cel_hand.kos', 'chd_drawings', { words: who, poses: poses.slice(i, i + 4).map(p => p[1]) }).sheets.forEach((s, j) => { own[poses[i + j][0]] = s; });
+}
 const wrong = [...Object.values(plan.people), ...Object.values(plan.turned).flatMap(Object.values)].flatMap(p => p.problems.map(q => `${p.person.name}: ${q}`));
 if (wrong.length) { console.error('Kosika found problems:\n  ' + wrong.join('\n  ')); rmSync(work, { recursive: true, force: true }); process.exit(1); }
 const seconds = film.shots.reduce((a, s) => a + s.seconds, 0);

@@ -37,6 +37,11 @@ class CelCheck(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("cel ok: 3 shots, 12.6 s", out.stdout)
 
+    def test_the_scene_acted_with_hands_is_planned_without_a_problem(self) -> None:
+        out = self._run("--check", "--scene", "hands")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("cel ok: 3 shots, 13.6 s", out.stdout)
+
     @unittest.skipUnless(_has_playwright(), "needs Playwright")
     def test_a_frame_of_each_kind_is_painted(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
