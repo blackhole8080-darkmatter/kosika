@@ -2,6 +2,7 @@
 // with no recorded samples, so a film's sound is Kosika's own.
 //
 //   KosikaSound.render(plan, rate) gives {left, right, rate}: two Float32Arrays, the same every time
+//   KosikaSound.render(plan, rate, true) leaves it at the level the plan says, for mixing into a film
 //   KosikaSound.wav({left, right, rate}) gives the bytes of a 16-bit stereo WAV file
 //
 // A plan is {seconds, sounds: [{kind, t, dur, hz, from, gain, pan, curve}]}. Wind, cloth and flutter are
@@ -21,7 +22,7 @@
     string:[1,2,3,4,5,6,8].map(n=>[n*(1+.0004*n*n),1/Math.pow(n,1.15),2.0+1.1*n]),
     bell:[[1,1,1.0],[2.01,.55,1.5],[2.76,.42,2.1],[5.40,.22,3.6],[8.93,.10,6]],
     clash:[[1,1,2.6],[1.52,.8,3.1],[2.31,.7,3.9],[3.17,.5,5],[4.63,.4,6.5],[6.21,.3,9]]};
-  function render(plan,rate=48000){
+  function render(plan,rate=48000,raw=false){
     const N=Math.ceil(plan.seconds*rate),dry=[new Float32Array(N),new Float32Array(N)],wet=[new Float32Array(N),new Float32Array(N)];
     (plan.sounds||[]).forEach((s,n)=>{
       const i0=Math.max(0,Math.round(s.t*rate)),i1=Math.min(N,Math.round((s.t+s.dur)*rate));if(i1<=i0)return;
@@ -62,6 +63,7 @@
     for(let i=0;i<N;i++){let sum=0;const v=[];for(let k=0;k<8;k++){v[k]=B[k][P[k]];sum+=v[k]}
       let l=0,r=0;for(let k=0;k<8;k++){const y=v[k]-sum*.25;lp[k]+=(y-lp[k])*.46;B[k][P[k]]=(k%2?wet[1][i]:wet[0][i])*.5+lp[k]*.86;if(++P[k]===D[k])P[k]=0;if(k%2)r+=v[k];else l+=v[k]}
       out[0][i]=dry[0][i]+l*.42;out[1][i]=dry[1][i]+r*.42}
+    if(raw)return {left:out[0],right:out[1],rate};
     // one level for the whole film, with a soft ceiling, and gentle ends
     let peak=0;for(const c of out)for(let i=0;i<N;i++)peak=Math.max(peak,Math.abs(c[i]));const g=peak>0?1.15/peak:0,fi=rate*.25,fo=rate*Math.min(1.2,plan.seconds*.2);
     for(const c of out)for(let i=0;i<N;i++)c[i]=Math.tanh(c[i]*g)*Math.min(1,i/fi,(N-1-i)/fo);
