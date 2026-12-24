@@ -389,13 +389,21 @@ fn sw_blade_in_frames(fr: SwFrame[], names: Text[], scene: SwScene, who: Text, s
 }
 fn sw_body_in_frames(fr: SwFrame[], names: Text[], who: Text) -> Number[][] {
   let pre = if who == "" { "" } else { who + "." }
-  return [sw_point_in(sw_frame_named(fr, names, pre + "root"), [0, 0, 0]), sw_point_in(sw_frame_named(fr, names, pre + "head"), [0, 0.12, 0])]
+  // the hips' own place, and 12 cm up the head's own y axis (its frame's second column)
+  let head = sw_frame_named(fr, names, pre + "head")
+  return [sw_frame_named(fr, names, pre + "root").at, [head.at[0] + head.r[1] * 0.12, head.at[1] + head.r[4] * 0.12, head.at[2] + head.r[7] * 0.12]]
 }
 fn sw_limbs_in_frames(fr: SwFrame[], names: Text[], who: Text) -> SwLimb[] {
   let pre = if who == "" { "" } else { who + "." }
   let parts = ["arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
   let words = ["left upper arm", "left forearm", "right upper arm", "right forearm", "left thigh", "left shin", "right thigh", "right shin"]
-  return for i in 0 until 8 { {name: words[i], line: [sw_point_in(sw_frame_named(fr, names, pre + parts[i]), [0, 0, 0]), sw_point_in(sw_frame_named(fr, names, pre + parts[i]), [0, if i < 4 { 0 - 0.31 } else { 0 - 0.45 }, 0])]} }
+  // a limb runs from its joint (the frame's own place) down its own y axis (the frame's second
+  // column), worked out here rather than by a call for each end
+  return for i in 0 until 8 {
+    let f = sw_frame_named(fr, names, pre + parts[i])
+    let len = if i < 4 { 0.31 } else { 0.45 }
+    {name: words[i], line: [f.at, [f.at[0] - f.r[1] * len, f.at[1] - f.r[4] * len, f.at[2] - f.r[7] * len]]}
+  }
 }
 // How far a point is from the line between a and b.
 fn sw_off_line(p: Number[], a: Number[], b: Number[]) -> Number {
@@ -410,6 +418,19 @@ fn sw_off_line(p: Number[], a: Number[], b: Number[]) -> Number {
 // How deep a blade goes into a body: the least distance from the body's line of the blade's
 // outer two thirds (the part that cuts).
 fn sw_blade_in(blade: Number[][], body: Number[][]) -> Number {
+  // far apart, the gap between the two middles less both half-lengths is close enough: no point
+  // of the blade can be nearer than that, and it is already too far to touch anything
+  let mx = (blade[0][0] + blade[1][0] - body[0][0] - body[1][0]) / 2
+  let my = (blade[0][1] + blade[1][1] - body[0][1] - body[1][1]) / 2
+  let mz = (blade[0][2] + blade[1][2] - body[0][2] - body[1][2]) / 2
+  let bx = blade[1][0] - blade[0][0]
+  let by = blade[1][1] - blade[0][1]
+  let bz = blade[1][2] - blade[0][2]
+  let lx = body[1][0] - body[0][0]
+  let ly = body[1][1] - body[0][1]
+  let lz = body[1][2] - body[0][2]
+  let bound = (mx * mx + my * my + mz * mz).sqrt() - (bx * bx + by * by + bz * bz).sqrt() / 2 - (lx * lx + ly * ly + lz * lz).sqrt() / 2
+  if bound > 1 { return bound }
   var best = 100.0
   for i in 0 until 6 {
     let u = 0.33 + i * 0.134
@@ -418,12 +439,13 @@ fn sw_blade_in(blade: Number[][], body: Number[][]) -> Number {
   return best
 }
 // What is wrong in one drawing at t, as sw_contact_problems tells it: five slots, empty when fine.
-fn sw_contact_at(scene: SwScene, rig: SwRig, names: Text[], a: Text, size_a: Number, b: Text, size_b: Number, name_a: Text, name_b: Text, planned: Bool, t: Number) -> Text[] {
+fn sw_contact_at(scene: SwScene, rig: SwRig, names: Text[], a: Text, size_a: Number, b: Text, size_b: Number, name_a: Text, name_b: Text, planned: Bool, apart: Number, t: Number) -> Text[] {
   let fr = sw_frames_by(rig, t)
   let body_a = sw_body_in_frames(fr, names, a)
   let body_b = sw_body_in_frames(fr, names, b)
   var close = 100.0
-  for j in 0 until 5 {
+  // two bodies can only come within 28 cm with the hips under 1.4 m apart, however far they lean
+  for j in 0 until (if apart < 1.4 { 5 } else { 0 }) {
     let u = j / 4
     close = close.min(sw_off_line([body_a[0][0] + (body_a[1][0] - body_a[0][0]) * u, body_a[0][1] + (body_a[1][1] - body_a[0][1]) * u, body_a[0][2] + (body_a[1][2] - body_a[0][2]) * u], body_b[0], body_b[1]))
   }
@@ -477,7 +499,7 @@ fn sw_contact_problems(whole: SwScene, a: Text, size_a: Number, b: Text, size_b:
     let dz = sw_at_in(rig.tracks[ia], "pz", t, rig.parts[ia].joint[2]) - sw_at_in(rig.tracks[ib], "pz", t, rig.parts[ib].joint[2])
     let apart = (dx * dx + dz * dz).sqrt()
     let planned = (for h in hits where t >= h - 0.1 and t <= h + 0.6 { 1 }).length() > 0
-    let bad = if apart < reach { sw_contact_at(scene, rig, names, a, size_a, b, size_b, name_a, name_b, planned, t) } else { ["", "", "", "", ""] }
+    let bad = if apart < reach { sw_contact_at(scene, rig, names, a, size_a, b, size_b, name_a, name_b, planned, apart, t) } else { ["", "", "", "", ""] }
     for k in 0 until 5 {
       if bad[k] != "" and runs[k] == "" { starts = starts.set(k, t) }
       if bad[k] != "" { lasts = lasts.set(k, t) }

@@ -132,12 +132,27 @@ fn sw_frames_by(rig: SwRig, t: Number) -> SwFrame[] {
     let up = rig.parents[k]
     let r = if up < 0 { [1, 0, 0, 0, 1, 0, 0, 0, 1] } else { out[up].r }
     let at = if up < 0 { [0, 0, 0] } else { out[up].at }
-    var joint = p.joint
-    if p.name == "root" or p.name.ends_with(".root") {
-      joint = [sw_at_in(mine, "px", t, p.joint[0]), sw_at_in(mine, "py", t, p.joint[1]), sw_at_in(mine, "pz", t, p.joint[2])]
+    // each of the part's own tracks is read once, straight into its axis: drawings are read by the
+    // hundred, and each call counts
+    let root = p.name == "root" or p.name.ends_with(".root")
+    var jx = p.joint[0]
+    var jy = p.joint[1]
+    var jz = p.joint[2]
+    var rx = 0.0
+    var ry = 0.0
+    var rz = 0.0
+    for tr in mine {
+      let v = sw_value(tr, t)
+      if tr.axis == "x" { rx = v }
+      if tr.axis == "y" { ry = v }
+      if tr.axis == "z" { rz = v }
+      if root and tr.axis == "px" { jx = v }
+      if root and tr.axis == "py" { jy = v }
+      if root and tr.axis == "pz" { jz = v }
     }
-    let moved = sw_apply(r, joint)
-    out = out.append({r: sw_mul(r, sw_rot(sw_at_in(mine, "x", t, 0), sw_at_in(mine, "y", t, 0), sw_at_in(mine, "z", t, 0))), at: [at[0] + moved[0], at[1] + moved[1], at[2] + moved[2]]})
+    let moved = sw_apply(r, [jx, jy, jz])
+    let turned = if rx == 0 and ry == 0 and rz == 0 { r } else { sw_mul(r, sw_rot(rx, ry, rz)) }
+    out = out.append({r: turned, at: [at[0] + moved[0], at[1] + moved[1], at[2] + moved[2]]})
   }
   return out
 }
@@ -436,11 +451,14 @@ fn sw_feet_of(scene: SwScene, who: Text, t0: Number, t1: Number, step: Number) -
 fn sw_keep_up(scene: SwScene, who: Text, t0: Number, t1: Number) -> SwScene {
   let pre = sw_pre(who)
   let n = ((t1 - t0) * 24).round().max(1)
+  // only the hips and legs are read, so each drawing looks through those few tracks, not all
+  let legs = [pre + "root", pre + "thigh_l", pre + "thigh_r", pre + "shin_l", pre + "shin_r"]
+  let small = {..scene, tracks: for tr in scene.tracks where legs.contains(tr.part) { tr }}
   var adds: SwKey[] = []
   for i in 0 until n + 1 {
     let t = t0 + (t1 - t0) * i / n
-    let low = sw_foot_height_of(scene, who, "l", t).min(sw_foot_height_of(scene, who, "r", t))
-    if low < 0 { adds = adds.append({t: t, v: sw_at(scene, pre + "root", "py", t, 0.95) - low + 0.004}) }
+    let low = sw_foot_height_of(small, who, "l", t).min(sw_foot_height_of(small, who, "r", t))
+    if low < 0 { adds = adds.append({t: t, v: sw_at(small, pre + "root", "py", t, 0.95) - low + 0.004}) }
   }
   if adds.is_empty() { return scene }
   let a = adds[0].t - 0.0001
@@ -455,8 +473,10 @@ fn sw_keep_up(scene: SwScene, who: Text, t0: Number, t1: Number) -> SwScene {
 fn sw_lifted(keys: SwKey[], adds: SwKey[], a: Number, b: Number) -> SwKey[] {
   var out: SwKey[] = []
   for k in keys {
-    let near = for d in adds where (d.t - k.t).abs() < 0.03 { 1 }
-    if k.t < a or k.t > b or near.is_empty() { out = out.append(k) }
+    // only a key inside the lifted span can give way, so only those are looked at
+    if k.t < a or k.t > b { out = out.append(k) } else {
+      if (for d in adds where (d.t - k.t).abs() < 0.03 { 1 }).is_empty() { out = out.append(k) }
+    }
   }
   return out.concat(adds).sort_by("t")
 }
