@@ -348,10 +348,7 @@ func (s *lessonStore) keep(step, question string, answer Value, request string, 
 	for i, item := range book {
 		items[i] = item
 	}
-	spare := strings.TrimSuffix(path, ".json") + ".tmp"
-	if os.WriteFile(spare, []byte(unicodeJSON(items, false, false)), 0o644) == nil {
-		os.Rename(spare, path)
-	}
+	_ = replaceFileWith(path, []byte(unicodeJSON(items, false, false)), 0o644)
 }
 
 // lessonName names one step's lessons, kept apart from any other step's

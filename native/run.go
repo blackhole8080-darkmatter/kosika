@@ -302,6 +302,10 @@ func runCommand(args []string) int {
 	}
 	checker := newChecker(program)
 	workflow := checker.workflows[options["--workflow"]]
+	if workflow == nil && options["--workflow"] == "main" && checker.functions["main"] != nil {
+		fmt.Fprintln(os.Stderr, "Workflow failed: Unknown workflow 'main': a `fn main` is one only when its result and every parameter are records")
+		return 2
+	}
 	if workflow == nil {
 		fmt.Fprintf(os.Stderr, "Workflow failed: Unknown workflow %s\n", pyRepr(options["--workflow"]))
 		return 2

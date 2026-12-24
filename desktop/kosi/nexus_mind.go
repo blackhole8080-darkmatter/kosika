@@ -27,6 +27,8 @@ type mindTold struct {
 	Answer string `json:"answer"`
 	Model  string `json:"model"`
 	By     string `json:"by"`
+
+	Tries []tryTold `json:"tries"` // at a program, when one was asked for
 }
 
 // from is the line under an answer: who gave it, and whether it was checked.
@@ -50,7 +52,7 @@ type mindState struct {
 
 // askNexus is askLive at Nexus's address. A Studio from before Nexus had a
 // mind is asked the way Kosi asks.
-func (st *studio) askNexus(text string, told func(p *plan, s *step), _ func(c *gateCard)) (*answer, error) {
+func (st *studio) askNexus(text string, told func(p *plan, s *step), tried func(tryTold)) (*answer, error) {
 	data, _ := json.Marshal(map[string]string{"text": text})
 	req, err := http.NewRequest("POST", st.base+"/api/kosi/nexus-ask/live", bytes.NewReader(data))
 	if err != nil {
@@ -66,7 +68,7 @@ func (st *studio) askNexus(text string, told func(p *plan, s *step), _ func(c *g
 	if resp.StatusCode == http.StatusNotFound {
 		return st.askLive(text, told, nil)
 	}
-	return readLive(resp.Body, resp.StatusCode, told, nil)
+	return readLive(resp.Body, resp.StatusCode, told, nil, tried)
 }
 
 // checkMind is nil when Studio cannot say.
@@ -93,6 +95,9 @@ const mindLines = 7
 
 // tooLong guesses whether an answer needs the side panel as well.
 func (m *mindTold) tooLong() bool {
+	if len(m.Tries) > 0 {
+		return false // the workbench shows it
+	}
 	return len(m.Answer) > 420 || strings.Count(m.Answer, "\n") >= mindLines
 }
 

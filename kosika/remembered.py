@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .durable import digest
+from .replace_file import replace_file
 
 
 def step_key(program_hash: str, step: str, inputs: dict[str, Any]) -> str:
@@ -75,14 +76,12 @@ class Remembered:
             return
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        spare = path.with_suffix(".tmp")
-        spare.write_text(
+        replace_file(
+            path,
             json.dumps(
                 {"step": step, "inputs": inputs, "result": result, "events": events},
                 ensure_ascii=False,
                 indent=1,
                 sort_keys=True,
             ),
-            encoding="utf-8",
         )
-        spare.replace(path)

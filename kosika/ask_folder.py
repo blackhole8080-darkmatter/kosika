@@ -22,12 +22,13 @@ exactly these files.
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from .replace_file import replace_file
 
 ASK = ".ask.json"
 ANSWER = ".answer.json"
@@ -49,9 +50,7 @@ def says(request: dict[str, Any]) -> str:
 
 
 def _write_atomically(path: Path, value: dict[str, Any]) -> None:
-    partial = path.with_name(path.name + ".partial")
-    partial.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(partial, path)
+    replace_file(path, json.dumps(value, indent=2, ensure_ascii=False))
 
 
 def put_ask(folder: Path, request: dict[str, Any]) -> str:

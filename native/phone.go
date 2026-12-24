@@ -207,11 +207,7 @@ func writePrivate(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	temporary := path + ".tmp"
-	if err := os.WriteFile(temporary, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temporary, path)
+	return replaceFileWith(path, append(data, '\n'), 0o600)
 }
 
 // ---- pairing ----

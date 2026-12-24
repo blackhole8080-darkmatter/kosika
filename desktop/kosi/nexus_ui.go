@@ -28,6 +28,7 @@ import (
 // nexusEvents turns the engine by dragging, pulls it apart by scrolling and
 // opens a part when its ring is clicked.
 func (w *Window) nexusEvents(gtx layout.Context) {
+	w.triesEvents(gtx)
 	for {
 		ev, ok := gtx.Event(pointer.Filter{Target: &w.nx.tag,
 			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Move | pointer.Leave | pointer.Cancel | pointer.Scroll,
@@ -105,21 +106,26 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	}
 	// the stage is what is left for the engine and the talk
 	midX, midW := left, int(areaW)-left-right
-	boxH := dp(50)
 	barLines := partLines(w.nexusBarWidths(dp), dp(2), int(areaW)-dp(48))
 	barTop := int(H) - dp(14) - len(barLines)*dp(28)
-	boxY := barTop - dp(16) - boxH
 	boxW := min(dp(720), midW-dp(40))
 	boxX := midX + (midW-boxW)/2
+	boxH := dp(24) + w.askHeight(gtx, boxW-dp(100), dp)
+	boxY := barTop - dp(16) - boxH
 
 	// an answer needs room above the ask bar; the engine moves up for it
 	f := ease(w.focus)
 	var card op.CallOp
 	cardH := 0
-	if w.ans != nil && w.focus > 0.02 {
+	making := w.ans == nil && len(w.tries()) > 0
+	if (w.ans != nil || making) && w.focus > 0.02 {
 		most := boxY - dp(210)
 		rec := op.Record(gtx.Ops)
-		cardH = w.drawPlan(gtx, t, 0, 0, boxW-dp(36), most, dp) + dp(26)
+		if making {
+			cardH = w.drawTries(gtx, t, 0, 0, boxW-dp(36), most, dp) + dp(26)
+		} else {
+			cardH = w.drawPlan(gtx, t, 0, 0, boxW-dp(36), most, dp) + dp(26)
+		}
 		card = rec.Stop()
 	}
 	lineY := boxY - dp(74)
@@ -195,8 +201,13 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	}
 	if cardH > 0 {
 		y := boxY - dp(12) - cardH
+		if making && w.nx.cardAsk != w.askAt {
+			w.nx.cardAsk, w.nx.cardAt = w.askAt, t
+		}
 		if w.nx.cardFor != w.ans {
-			w.nx.cardFor, w.nx.cardAt = w.ans, t
+			if w.nx.cardFor = w.ans; w.nx.cardAsk != w.askAt { // else it is open already
+				w.nx.cardAt = t
+			}
 		}
 		r := image.Rect(boxX, y, boxX+boxW, y+cardH)
 		opening(gtx.Ops, r, stage(t-w.nx.cardAt, 0.15, 0.85), px, func() {
@@ -218,7 +229,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	}
 	if right > 0 {
 		op := paint.PushOpacity(gtx.Ops, float32(stage(boot, 0.45, 1)))
-		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), lineY-dp(60), dp)
+		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), barTop-dp(10), dp)
 		op.Pop()
 	}
 	func() {
@@ -248,12 +259,21 @@ func (w *Window) glass(gtx layout.Context, r image.Rectangle, cut int) {
 	paint.FillShape(gtx.Ops, glassFill, clip.Outline{Path: p.End()}.Op())
 }
 
+// askHeight is how tall the typed ask is: one line, up to six.
+func (w *Window) askHeight(gtx layout.Context, width int, dp func(float64) int) int {
+	defer op.Record(gtx.Ops).Stop()
+	gtx.Constraints = layout.Constraints{Max: image.Pt(width, 1<<20)}
+	l := material.Label(w.th, unit.Sp(18), w.ed.Text())
+	l.MaxLines = 6
+	return max(dp(26), l.Layout(gtx).Size.Y)
+}
+
 func (w *Window) nexusBox(gtx layout.Context, r image.Rectangle, dp func(float64) int) {
 	w.glass(gtx, r, dp(12))
 	lightBorder(gtx.Ops, r, float64(dp(12)), float64(gtx.Metric.PxPerDp), 1, stage(w.nx.boot(w.last), 0.4, 0.95), w.nx.turned/8, 1, mix(whiteLight, amber, 0.6*w.think))
 	w.say(gtx, "Enter", r.Max.X-dp(70), r.Min.Y+dp(16), dp(52), 13, font.Normal, muted, text.End, 1)
 	defer op.Offset(image.Pt(r.Min.X+dp(18), r.Min.Y+dp(12))).Push(gtx.Ops).Pop()
-	gtx.Constraints = layout.Exact(image.Pt(r.Dx()-dp(100), dp(26)))
+	gtx.Constraints = layout.Exact(image.Pt(r.Dx()-dp(100), r.Dy()-dp(24)))
 	ed := material.Editor(w.th, &w.ed, "Ask Nexus")
 	ed.TextSize = unit.Sp(18)
 	ed.Color, ed.HintColor, ed.SelectionColor = white, muted, fade(gold, 0.35)
