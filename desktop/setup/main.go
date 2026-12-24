@@ -373,15 +373,12 @@ func runUninstall(dir string, fromTemp bool) {
 	}
 	if err != nil {
 		// What is left is this uninstaller itself, when it could not run
-		// from a temp copy: Windows' own shell removes the folder once it
-		// has exited.
+		// from a temp copy. Windows' own shell removes the folder once this
+		// program has exited, which it does as soon as it has said so.
 		self, _ := os.Executable()
 		if strings.HasPrefix(strings.ToLower(self), strings.ToLower(filepath.Clean(dir))+string(os.PathSeparator)) {
-			cleanup := exec.Command("cmd", "/c", "ping -n 3 127.0.0.1 >nul & rd /s /q \""+dir+"\"")
-			cleanup.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-			if cleanup.Start() == nil {
-				err = nil
-			}
+			defer removeLater(dir)
+			err = nil
 		}
 	}
 	if err != nil {
@@ -389,6 +386,21 @@ func runUninstall(dir string, fromTemp bool) {
 		return
 	}
 	say("Kosika Studio is removed. Your agents and settings ("+dataDir()+") are kept.", windows.MB_OK|windows.MB_ICONINFORMATION)
+}
+
+// removeLater has Windows' shell remove DIR, trying once a second for a while.
+// The folder is handed over in the environment, and the command line is given
+// as it is: Go's own quoting is not what cmd reads.
+func removeLater(dir string) {
+	cleanup := exec.Command("cmd.exe")
+	cleanup.Dir = filepath.Dir(dir) // a shell inside DIR would hold it
+	cleanup.Env = append(os.Environ(), "K_DIR="+dir)
+	cleanup.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: windows.CREATE_NO_WINDOW,
+		CmdLine:       `cmd.exe /d /c "for /l %i in (1,1,30) do @if exist "%K_DIR%" (ping -n 2 127.0.0.1 >nul & rd /s /q "%K_DIR%" 2>nul)"`,
+	}
+	_ = cleanup.Start()
 }
 
 // linkPointsInto says whether the shortcut at PLACE opens something in DIR,
