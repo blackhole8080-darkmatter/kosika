@@ -140,6 +140,15 @@ def _engine() -> list[str]:
     return engine()
 
 
+#: The installed app's own Python does not look for modules beside the script it
+#: runs, as others do, so the router stopped at its first import there.
+RUN_SCRIPT = ("import os, runpy, sys; sys.argv = sys.argv[1:]; "
+              "sys.path.insert(0, os.path.dirname(sys.argv[0])); runpy.run_path(sys.argv[0], run_name='__main__')")
+
+#: Said when the router runs but does not answer yet.
+ROUTER_STARTING = "Kosika's model router is still starting."
+
+
 def router_up(port: int = ROUTER_PORT) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=1):
@@ -148,21 +157,25 @@ def router_up(port: int = ROUTER_PORT) -> bool:
         return False
 
 
-def start_router() -> str:
-    """Start Kosika's model router when nothing answers on its port; "" when it is up."""
+def start_router(wait_seconds: float = 30.0) -> str:
+    """Start Kosika's model router when nothing answers on its port; "" when it
+    is up. Waits by the clock, since Windows takes seconds to refuse each try."""
     if router_up():
         return ""
     script = ai_agents() / "models" / "learning_router.py"
     if not script.is_file():
         return f"Kosika's model router is not at {script}. {FETCH}"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent.parent), creationflags=flags,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(40):
+    router = subprocess.Popen([sys.executable, "-c", RUN_SCRIPT, str(script)], cwd=str(script.parent.parent), creationflags=flags,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until = time.monotonic() + wait_seconds
+    while time.monotonic() < until:
         if router_up():
             return ""
+        if router.poll() is not None:
+            return "Kosika's model router stopped as it started. Run %s to see why." % script
         time.sleep(0.25)
-    return "Kosika's model router did not start on port %d." % ROUTER_PORT
+    return ROUTER_STARTING
 
 
 def report_of(printed: str) -> dict[str, Any] | None:
