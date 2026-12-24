@@ -1051,6 +1051,18 @@
   "d51f6d0e1e79310b0442f550e7ee249b87b9be33fb000aa71ff8c7ed38fb0954",
   "ea72b3b7fc10ca6c56173efc674b699d7787bb89ea20db38c71b2c06ed8cc1e6"
  ],
+ "kosika/std/anime_cel.kos": [
+  "86b0978ff6c7a500b09ca42a7d298c3b17e4e9b2a33ce6b2013da4699c98f16d",
+  "3661cc3be2e7c0d2f5825be7b65e9f1a64e7dc524513cf8d99ad4bb7dc79cf19"
+ ],
+ "kosika/std/anime_cel_hand.kos": [
+  "19dd91e967d92a17415ad562d4287d0391796d469985ad46ec6148fbb1f2ce34",
+  "0a4288fe6184ddcc6dd049bba3955c2cfe370807baaf840f25bbad295ca8cb6f"
+ ],
+ "kosika/std/anime_cel_turn.kos": [
+  "a8e75378c8fe2fe6df6ff27edf381dd09494d3b2297405bbc188a4246ea1a050",
+  "36df884e518d0b5e698bafd05a8a87de9446e325a341d2a7aec614e51ff44190"
+ ],
  "kosika/std/anime_film.kos": [
   "2f5176d308eed38518f6d8572930657d86106aa6fa75ea833d30810bfcb3f279",
   "8d4deb838be3c64323bf478a21ed393a0c74d0680044c4ed8522f5b775515b04"
@@ -1070,6 +1082,18 @@
  "kosika/std/anime_planes.kos": [
   "21a2c995548baa88bebd8f1341710dc47da2e7b3c2e8173e278d4d602f584471",
   "d1f82c7f255bd1aeef45a998747219aa9a714c487eae160725da26e9e391d93e"
+ ],
+ "kosika/std/anime_school.kos": [
+  "4e55906eb5a9694a636043ab0c7c60087ca88d7f50a62ee7bae01c75f3e595b7",
+  "a8f5af32cb44acb44b6e63b30bd09571619ad587bb1b0cdb7596a412235bef49"
+ ],
+ "kosika/std/anime_school_hands.kos": [
+  "3af201e35c94af5df456918e6c11c47b975a52d6e389c14bad094503ae15af4d",
+  "4e8540218127f1a5c1388f6b1dbd0c6afa14b1984b34b1aa9aac3b59f217bc01"
+ ],
+ "kosika/std/anime_school_turn.kos": [
+  "0b200be1803c02336483168505986f03b0ce939a0e666f1ee70de1e031b995b7",
+  "98129e546113f92377267b4d4f62fb51a71bc110fc489369b7e14e0749b2f288"
  ],
  "kosika/std/anime_stage.kos": [
   "6e6bf8f45e3c5f45aec97b055aee5bd21f4f4452aaaa276746718cc58cb37e03",

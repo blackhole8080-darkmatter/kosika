@@ -1,0 +1,78 @@
+// Kosika Anime School, "She Says Good Morning": the two students of std/anime_school.kos turn to each other.
+//
+// The room, the light and the rules come from std/anime_school.kos and the turning heads from
+// std/anime_cel_turn.kos. This file says who turns, when and how far.
+//
+//   sct_shots      three shots
+//   sct_moves      the turns in them: from one angle to another, in so many drawings, two frames each
+//   sct_problems   the rules of the school scene, and of a turn: it must end before the cut, with time
+//                  to look at the face it arrives at
+//   workflow sct_film   for software/cel.mjs --scene turn
+//
+// Every name starts with sct_ or Sct.
+import "std/anime_cel_turn.kos"
+import "std/anime_school.kos"
+export [SctMove, sct_shots, sct_moves, sct_problems]
+
+// in shot number shot (0 is the first), at second at, who turns through angles, one drawing after another.
+// Before it they are at the first angle, after it at the last.
+record SctMove { shot: Number at: Number who: Text angles: Number[] }
+record SctFilm { quads: SchQuad[] shots: SchShot[] look: SchLook moves: SctMove[] problems: Text[] }
+
+fn sct_shots(boy: Text, girl: Text) -> SchShot[] {
+  let s = sch_shots(boy, girl)
+  return [
+    {..s[1], name: "he looks out", seconds: 4.2, cast: [{..s[1].cast[0], x: 0.5, drift: [0 - 8, 0]}], beats: [sct_beat(1.58, boy, "shut"), sct_beat(1.92, boy, "half"), sct_beat(2.0, boy, "open")]},
+    {..s[2], name: "she turns from the board", seconds: 4.0, cast: [{..s[2].cast[0], x: 0.44, drift: [8, 0]}], beats: [sct_beat(1.08, girl, "half"), sct_beat(1.16, girl, "shut"), sct_beat(1.33, girl, "half"), sct_beat(1.42, girl, "open"), {..sct_beat(2.5, girl, "smile"), part: "mouth"}]},
+    {..s[4], name: "good morning", seconds: 4.4, figures: [[7, 0], [0, 7]], room: [9, 9], beats: [{..sct_beat(0, girl, "smile"), part: "mouth"}, sct_beat(2.6, girl, "shut"), sct_beat(2.78, girl, "open")]}
+  ]
+}
+fn sct_beat(t: Number, who: Text, drawing: Text) -> SchBeat { return {t: t, who: who, part: "eyes", drawing: drawing} }
+
+fn sct_moves(boy: Text, girl: Text) -> SctMove[] {
+  return [
+    {shot: 0, at: 1.5, who: boy, angles: ctn_angles({from: 84, to: 0 - 32, drawings: 11})},
+    {shot: 1, at: 1.0, who: girl, angles: ctn_angles({from: 0 - 62, to: 36, drawings: 10})},
+    {shot: 2, at: 0.5, who: girl, angles: [36]},
+    {shot: 2, at: 1.0, who: boy, angles: ctn_angles({from: 40, to: 0 - 48, drawings: 9})}
+  ]
+}
+
+fn sct_problems(shots: SchShot[], moves: SctMove[]) -> Text[] {
+  var out: Text[] = sch_problems(shots)
+  for m in moves {
+    out = out.concat(ctn_problems(m.angles))
+    if m.shot >= shots.length() { out = out.append(f"a turn is set in shot {m.shot + 1}, which is not there") }
+    else {
+      let s = shots[m.shot]
+      let over = m.at + m.angles.length() / 12
+      if over > s.seconds - 1 { out = out.append(f"{s.name}: the turn ends at {(over * 10).round() / 10} s and the cut comes at {s.seconds}; a second is needed to see the face") }
+      if m.at < 0.5 { out = out.append(f"{s.name}: the turn starts before the pose is seen") }
+      if (for c in s.cast { if c.who == m.who { 1 } else { 0 } }).sum() == 0 { out = out.append(f"{s.name}: {m.who} turns but is not in the shot") }
+    }
+  }
+  return out
+}
+
+workflow sct_film(ask: SchAsk) -> SctFilm {
+  step film {
+    let f: SctFilm = sct_film_of(ask)
+    return f
+  }
+}
+fn sct_film_of(ask: SchAsk) -> SctFilm {
+  let shots = sct_shots(ask.boy, ask.girl)
+  let moves = sct_moves(ask.boy, ask.girl)
+  return {quads: sch_room(), shots: shots, look: sch_look(), moves: moves, problems: sct_problems(shots, moves)}
+}
+
+test "the three shots and their turns hold together" {
+  expect sct_problems(sct_shots("a boy", "a girl"), sct_moves("a boy", "a girl")).length() == 0
+  expect sct_moves("a boy", "a girl").length() == 4
+}
+
+test "a turn that runs into the cut, or by someone who is not there, is caught" {
+  expect sct_problems(sct_shots("a boy", "a girl"), [{shot: 0, at: 3.6, who: "a boy", angles: [10, 0]}]).length() == 1
+  expect sct_problems(sct_shots("a boy", "a girl"), [{shot: 0, at: 1, who: "a girl", angles: [10, 0]}]).length() == 1
+  expect sct_problems(sct_shots("a boy", "a girl"), [{shot: 7, at: 1, who: "a boy", angles: [10, 0]}]).length() == 1
+}

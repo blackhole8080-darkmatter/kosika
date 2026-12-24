@@ -2,6 +2,50 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Students who act with their hands
+
+Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
+in the solid, turned to the angle they are seen from, and drawn as flat outlines, so one hand serves
+every gesture. Its eight dials are in the order `std/software_hands.kos` uses. It times a move and a
+wave, and refuses a hand that jumps or an arm that is too short. `std/anime_school_hands.kos` is a
+third scene, "A Small Wave": `node software/cel.mjs OUT.mp4 --scene hands`. The painter can now tip a
+head, lean a body and lift the shoulders. The first two scenes paint as before.
+
+Tests run: anime_cel_hand.kos 3 and anime_school_hands.kos 2 on both engines, `tests/test_cel.py` 4.
+Looked at by eye: nine gestures from the palm, the edge and the back, and every third frame of the
+film's moves.
+
+Untested: the left arm in a film, two hands at once, and a hand that holds something.
+
+## 2026-12-24 · Heads that turn, in the school style
+
+Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The
+face is worked out between three known angles, the locks of hair hang round a solid head, and the
+light stays on the window's side. It also times a turn, drawing by drawing, and refuses one that
+jumps. `std/anime_school_turn.kos` is a second scene of three shots with three turns:
+`node software/cel.mjs OUT.mp4 --scene turn`.
+
+Tests run: anime_cel_turn.kos 2 and anime_school_turn.kos 2 on both engines, `tests/test_cel.py` 3.
+Looked at by eye: both students at thirteen angles, and every drawing of the turns in the film.
+
+Untested: only these two hair cuts. The shoulders do not turn with the head, the back of the head
+is still its own drawing, and nobody looks up or down yet.
+
+## 2026-12-24 · A quiet school scene, drawn flat
+
+Changed: a new look for school dramas. `std/anime_cel.kos` draws a student as flat television-anime
+drawings (face, eyes, locks of hair, blazer and tie) from a few words. `std/anime_school.kos` builds
+a solid classroom, stages five shots and refuses a plan with eyelines that miss, a cut that jumps, a
+head cut off, a glimpse or a rushed camera. `software/cel.mjs` films it: `software/cel.js` paints the
+drawings, `software/cel_room.js` the room, the light and the focus. Nothing that existed is touched.
+
+Tests run: anime_cel.kos 3 and anime_school.kos 3 on both engines, `tests/test_cel.py` 2, the hash,
+std parity and std name tests. Looked at by eye: the 19 second film at two pictures a second, and
+stills of all five shots at 1920x1080.
+
+Untested: only these two students were looked at; other words are checked for colour, not seen.
+Heads face one way only (three-quarter, and from behind). There is no sound.
+
 ## 2026-12-24 · Films joined from several shots, cut to any music
 
 Changed: new `std/software_film.kos` (names start `sf_`) turns a cut list into a film plan: cuts
