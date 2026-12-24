@@ -989,8 +989,10 @@ func (r *run) vote(model *ModelDecl, arguments map[string]Value, input *Record, 
 // the task its thinking verb adds to the instructions.
 func (r *run) askedOf(model *ModelDecl) (Value, string) {
 	task := ""
-	if instruction := thinkingInstructions[model.Verb]; instruction != "" {
-		task = " Task: " + instruction + evidenceInstructions[model.Evidence]
+	// A plain model call `with evidence` has no verb, and still says how to
+	// quote.
+	if instruction := thinkingInstructions[model.Verb] + evidenceInstructions[model.Evidence]; instruction != "" {
+		task = " Task: " + instruction
 	}
 	asked := r.checker.schemaFor(model.Output)
 	if model.Evidence != "" {
@@ -1000,21 +1002,50 @@ func (r *run) askedOf(model *ModelDecl) (Value, string) {
 	return asked, task
 }
 
+// messagesOf gives what the fields named in a model's `instructions` put at
+// the start of the system message, and the user message made of the rest, as messages_of in
+// kosika/model_steps.py does.
+func messagesOf(input *Record, instructions []string) (told, question string) {
+	if len(instructions) == 0 {
+		return "", pyJSON(input, true)
+	}
+	taken := map[string]bool{}
+	for _, name := range instructions {
+		taken[name] = true
+		told += input.Fields[name].(string) + "\n\n"
+	}
+	rest := newRecord()
+	for name, value := range input.Fields {
+		if !taken[name] {
+			rest.set(name, value)
+		}
+	}
+	if len(rest.Fields) == 1 {
+		for _, value := range rest.Fields {
+			if text, ok := value.(string); ok {
+				return told, text
+			}
+		}
+	}
+	return told, pyJSON(rest, true)
+}
+
 // firstMessages are the messages a model step is first asked with.
 func firstMessages(model *ModelDecl, arguments map[string]Value, input *Record, asked Value, task string) []chatMessage {
+	told, question := messagesOf(input, model.Instructions)
 	if model.Plain {
-		said := pyJSON(input, true)
+		said := question
 		if text, ok := arguments["text"].(string); ok && len(arguments) == 1 {
 			said = text
 		}
 		return []chatMessage{
-			{Role: "system", Content: "Answer with only the text asked for, in plain text: no JSON and nothing before or after it. When the answer is a file, give the whole file, every line, in one fenced code block." + task},
+			{Role: "system", Content: told + "Answer with only the text asked for, in plain text: no JSON and nothing before or after it. When the answer is a file, give the whole file, every line, in one fenced code block." + task},
 			{Role: "user", Content: said},
 		}
 	}
 	return []chatMessage{
-		{Role: "system", Content: "Return only one JSON object matching this JSON Schema. Do not invoke tools or include Markdown. Schema: " + pyJSON(asked, true) + task},
-		{Role: "user", Content: pyJSON(input, true)},
+		{Role: "system", Content: told + "Return only one JSON object matching this JSON Schema. Do not invoke tools or include Markdown. Schema: " + pyJSON(asked, true) + task},
+		{Role: "user", Content: question},
 	}
 }
 

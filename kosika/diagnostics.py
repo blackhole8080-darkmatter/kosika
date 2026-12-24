@@ -546,6 +546,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"^Model .* deployment must not be empty|^Model .* stop must contain"
             r"|^Model .* requires a known input record and an output record or choice"
+            r"|^Model '[^']+' instructions (name|take) "
         ),
     ),
     (

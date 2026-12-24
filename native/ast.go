@@ -331,6 +331,9 @@ type ModelDecl struct {
 	// Plain is `output: NAME as text`: the model answers in plain text,
 	// which fills NAME's one Text field.
 	Plain bool
+	// Instructions is `instructions: [task, menu]`: the input's Text fields
+	// that go in the system message, as plain text, before the question.
+	Instructions []string
 }
 
 type Program struct {
