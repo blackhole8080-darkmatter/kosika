@@ -410,6 +410,24 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-23 · What the installer's first laptop test found
+
+- Kosika no longer hangs at full processor when Windows refuses to let it write
+  a memory. It tried again without end; now it says so at once
+  (`kosika/memory.py`).
+- Uninstalling removes the app folder even when the program cannot use the
+  Temp folder. Before, `uninstall.exe` itself stayed behind.
+- `desktop/try_install.py` keeps every file of its test in the scratch folder,
+  and also tries an uninstall without a Temp folder.
+- The tests of Kosi's window no longer write in the data folder of an installed
+  Kosika Studio.
+- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
+  installs an older version with data in it, installs the new one over it, and
+  uninstalls. Every file of the data must stay the same, byte for byte.
+
+Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
+are tried by the "Windows installer" check.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
