@@ -64,7 +64,7 @@ newer builder their plans differ, because they have no such list.
 - Checks need Edge or Chrome. Without one a run ends as "unchecked", never as
   "passed".
 - Both briefs were written by a model. No person's brief has been tried.
-- Run on Linux only so far.
+- The proof runs were on Linux only. The tests also pass on Windows on GitHub.
 
 ## Run it
 
