@@ -1,0 +1,471 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-040336-bf050c",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "passed",
+  "asked": {
+    "text": "Hi, can you make a simple offline study website for Ancient Egypt that I can use before my exam? It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions. I’d like it to work without internet and store my notes locally. Here are my notes:  \n- The pyramids were built as tombs for pharaohs like Khufu and Khafre.  \n- The Nile River was vital—Egypt was called the \"gift of the Nile\" because it flooded yearly, bringing fertile soil.  \n- Pharaohs were seen as gods, and they ruled with divine authority.  \n- The Egyptians used hieroglyphics, which were symbols that could mean words or sounds.  \n- They believed in the afterlife, so they built tombs with spells and goods to help the dead survive.  \n- The Great Pyramid of Giza was built around 2560 BCE and is the oldest of the three main pyramids.  \n- Priests and scribes were important, with scribes learning to read and write hieroglyphs.  \n- The construction of pyramids used ramps and thousands of workers, not slaves.  \n- The god Ra was the sun god and central to Egyptian religion.  \n- Mummies were preserved using salt, natron, and drying techniques to prevent decay.  \n- The capital city of ancient Egypt changed—Thebes was a major city, later known for the Karnak Temple.  \n- The Egyptians developed the concept of time, using the 24-hour day and dividing it into hours.\n",
+    "sha256": "3160a6001fb9207f8b088f6b3a0edba26dcc8259a43f378e9269ac5b8aaa8d85"
+  },
+  "made_with": {
+    "builder": "8b7d459632b7b35a7dc18bdec6ca1694c40ab89d22d9291f8ac1d8b247bb9e49",
+    "checker": "530271aa9a65891bcabb98242f598dea26c5c948897f83aa9d1794cc8712de46",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Ancient Egypt. From your notes (12 facts, 1 topics, starting at “The pyramids were built as tombs…”) I would build: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; one page with everything at a glance; a new order each time you shuffle; ticks for what you have learned, remembered next time. I did not understand, so it will not be there: “store my notes locally”. For you to judge, not me: simple, clean, easy to read, layout, plain, distractions.",
+    "steps": [
+      "Read 12 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; one page with everything at a glance; a new order each time you shuffle; ticks for what you have learned, remembered next time",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "read": {
+      "title": "Ancient Egypt",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hi, can you make a simple offline study website for Ancient Egypt that I can use before my exam?",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions",
+          "on": true
+        },
+        {
+          "kind": "summary",
+          "count": 0,
+          "words": "It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions",
+          "on": true
+        },
+        {
+          "kind": "shuffle",
+          "count": 0,
+          "words": "It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions",
+          "on": true
+        },
+        {
+          "kind": "progress",
+          "count": 0,
+          "words": "It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions",
+          "on": true
+        }
+      ],
+      "cannot": [],
+      "unsure": [
+        "store my notes locally"
+      ],
+      "yours": [
+        "simple",
+        "clean",
+        "easy to read",
+        "layout",
+        "plain",
+        "distractions"
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "Pyramids",
+          "says": "built as tombs for pharaohs like Khufu and Khafre.",
+          "line": "The pyramids were built as tombs for pharaohs like Khufu and Khafre.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "Nile River",
+          "says": "vital—Egypt was called the \"gift of the Nile\" because it flooded yearly, bringing fertile soil.",
+          "line": "The Nile River was vital—Egypt was called the \"gift of the Nile\" because it flooded yearly, bringing fertile soil.",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "Pharaohs",
+          "says": "seen as gods, and they ruled with divine authority.",
+          "line": "Pharaohs were seen as gods, and they ruled with divine authority.",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "Egyptians",
+          "says": "used hieroglyphics, which were symbols that could mean words or sounds.",
+          "line": "The Egyptians used hieroglyphics, which were symbols that could mean words or sounds.",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "They believed in the afterlife, so they built tombs with spells and goods to help the dead survive.",
+          "line": "They believed in the afterlife, so they built tombs with spells and goods to help the dead survive.",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "",
+          "says": "The Great Pyramid of Giza was built around 2560 BCE and is the oldest of the three main pyramids.",
+          "line": "The Great Pyramid of Giza was built around 2560 BCE and is the oldest of the three main pyramids.",
+          "year": -2560
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "Priests and scribes",
+          "says": "important, with scribes learning to read and write hieroglyphs.",
+          "line": "Priests and scribes were important, with scribes learning to read and write hieroglyphs.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "Construction of pyramids",
+          "says": "used ramps and thousands of workers, not slaves.",
+          "line": "The construction of pyramids used ramps and thousands of workers, not slaves.",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "God Ra",
+          "says": "the sun god and central to Egyptian religion.",
+          "line": "The god Ra was the sun god and central to Egyptian religion.",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "Mummies",
+          "says": "preserved using salt, natron, and drying techniques to prevent decay.",
+          "line": "Mummies were preserved using salt, natron, and drying techniques to prevent decay.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "",
+          "says": "The capital city of ancient Egypt changed—Thebes was a major city, later known for the Karnak Temple.",
+          "line": "The capital city of ancient Egypt changed—Thebes was a major city, later known for the Karnak Temple.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "Egyptians",
+          "says": "developed the concept of time, using the 24-hour day and dividing it into hours.",
+          "line": "The Egyptians developed the concept of time, using the 24-hour day and dividing it into hours.",
+          "year": 0
+        }
+      ],
+      "notes": "- The pyramids were built as tombs for pharaohs like Khufu and Khafre.  \n- The Nile River was vital—Egypt was called the \"gift of the Nile\" because it flooded yearly, bringing fertile soil.  \n- Pharaohs were seen as gods, and they ruled with divine authority.  \n- The Egyptians used hieroglyphics, which were symbols that could mean words or sounds.  \n- They believed in the afterlife, so they built tombs with spells and goods to help the dead survive.  \n- The Great Pyramid of Giza was built around 2560 BCE and is the oldest of the three main pyramids.  \n- Priests and scribes were important, with scribes learning to read and write hieroglyphs.  \n- The construction of pyramids used ramps and thousands of workers, not slaves.  \n- The god Ra was the sun god and central to Egyptian religion.  \n- Mummies were preserved using salt, natron, and drying techniques to prevent decay.  \n- The capital city of ancient Egypt changed—Thebes was a major city, later known for the Karnak Temple.  \n- The Egyptians developed the concept of time, using the 24-hour day and dividing it into hours.\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "28607f57c4f736a23bfa3b19e3146c803e45eaf5eb2ba56c8ba379b198833862",
+          "bytes": 1115
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "c4dffa769ce6e3fd0250886930db688bdc2ee8701a9e5987a7dd6cedb8dc36f9",
+          "bytes": 3127
+        },
+        {
+          "path": "cards.html",
+          "sha256": "f3fccdf1e76392e59ad76139a1ac204f923647388976014b115cf9bad780c373",
+          "bytes": 1011
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "b62df09428f718a4815ca9aa3465c83f3cb6e4a75f0be83c0a3a0173eb639935",
+          "bytes": 984
+        },
+        {
+          "path": "summary.html",
+          "sha256": "a3dcdaa52ffdca562d317cffdd819d7f39493caa8e355a927b1071bac7da33b0",
+          "bytes": 1917
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "a1ae8aa403c6653f3db69954b77060c7bcbb3744e23d8982ca1368b6e3acd433",
+          "bytes": 4411
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "it asks 7 questions and the plan says 10"
+        },
+        {
+          "id": "summary",
+          "for": "summary",
+          "what": "One page has everything",
+          "passed": true,
+          "saw": "all 12 facts are on one page"
+        },
+        {
+          "id": "shuffle",
+          "for": "shuffle",
+          "what": "Shuffle changes the order",
+          "passed": true,
+          "saw": "the quiz comes in a new order each time; on cards.html all 9 come in another order, none lost"
+        },
+        {
+          "id": "progress",
+          "for": "progress",
+          "what": "Ticks are remembered",
+          "passed": true,
+          "saw": "one tick was still there after opening the page again, and the start page went from 0 to 1 of 12"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "mend": [
+        {
+          "after": "quiz",
+          "does": "ask in more ways, so the quiz is long enough"
+        }
+      ],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "28607f57c4f736a23bfa3b19e3146c803e45eaf5eb2ba56c8ba379b198833862",
+          "bytes": 1115
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "c4dffa769ce6e3fd0250886930db688bdc2ee8701a9e5987a7dd6cedb8dc36f9",
+          "bytes": 3127
+        },
+        {
+          "path": "cards.html",
+          "sha256": "f3fccdf1e76392e59ad76139a1ac204f923647388976014b115cf9bad780c373",
+          "bytes": 1011
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "b62df09428f718a4815ca9aa3465c83f3cb6e4a75f0be83c0a3a0173eb639935",
+          "bytes": 984
+        },
+        {
+          "path": "summary.html",
+          "sha256": "a3dcdaa52ffdca562d317cffdd819d7f39493caa8e355a927b1071bac7da33b0",
+          "bytes": 1917
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "eb53967ad4f227978e971befebf75ccdddaa3c9d8b50ca1844da17ddb088cad2",
+          "bytes": 5710
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": true,
+          "saw": "answered all 10 questions from your notes; each has exactly one right answer"
+        },
+        {
+          "id": "summary",
+          "for": "summary",
+          "what": "One page has everything",
+          "passed": true,
+          "saw": "all 12 facts are on one page"
+        },
+        {
+          "id": "shuffle",
+          "for": "shuffle",
+          "what": "Shuffle changes the order",
+          "passed": true,
+          "saw": "the quiz comes in a new order each time; on cards.html all 9 come in another order, none lost"
+        },
+        {
+          "id": "progress",
+          "for": "progress",
+          "what": "Ticks are remembered",
+          "passed": true,
+          "saw": "one tick was still there after opening the page again, and the start page went from 0 to 1 of 12"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    }
+  ],
+  "told": "All 12 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+  "times": {
+    "proposed": 1798085017,
+    "started": 1798085017,
+    "ended": 1798085021
+  }
+}

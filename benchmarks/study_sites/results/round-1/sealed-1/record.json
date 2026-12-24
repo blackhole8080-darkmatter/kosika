@@ -1,0 +1,459 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-034826-677be1",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "passed",
+  "asked": {
+    "text": "Hey, can you build a small offline study website for computer networks that lets me paste my notes and turn them into a flashcard quiz? It should have: flashcards for key terms, a quiz mode to test myself, a simple note viewer, the ability to add or edit notes later, and a clean, plain design with no distractions. I want it to work completely offline, no internet needed. Here are my notes:  \n- TCP is connection-oriented and provides reliable delivery using acknowledgments.  \n- UDP is connectionless and faster but doesn't guarantee delivery or order.  \n- IP addresses are 32-bit numbers, divided into network and host parts.  \n- Subnetting divides a large network into smaller, more manageable subnetworks.  \n- The TCP three-way handshake establishes a connection: SYN, SYN-ACK, ACK.  \n- DNS converts domain names like www.google.com into IP addresses.  \n- HTTP works on port 80, HTTPS on port 443 and uses SSL/TLS encryption.  \n- Routing tables help routers decide which path to send packets through.  \n- A firewall blocks unauthorized access based on rules.  \n- Packet switching breaks data into small chunks, transmitted independently.  \n- OSI model has seven layers: physical to application.  \n- NAT translates private IP addresses to public ones for internet access.\n",
+    "sha256": "3b3d625e3f0038f0fdfc90ec35074760c076110263742334e0ba161f9649ed1a"
+  },
+  "made_with": {
+    "builder": "ca1f4734d36269ffde182b1520ce767c285eeab0abffe1f49e70b7b5a2d87834",
+    "checker": "615c265b211ed8b1a0271b2cb0ed49d4612463f1ccbc60a6c55b2b8248394f3b",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Edit. From your notes (12 facts, 1 topics, starting at “TCP is connection-oriented and provides reliable…”) I would build: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; a glossary from A to Z; a page to write notes of your own, kept on this device. I did not understand, so it will not be there: “the ability to add”. For you to judge, not me: simple, clean, plain, distractions.",
+    "steps": [
+      "Read 12 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; a glossary from A to Z; a page to write notes of your own, kept on this device",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "read": {
+      "title": "Edit",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hey, can you build a small offline study website for computer networks that lets me paste my notes and turn them into a flashcard quiz?",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "Hey, can you build a small offline study website for computer networks that lets me paste my notes and turn them into a flashcard quiz?",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "Hey, can you build a small offline study website for computer networks that lets me paste my notes and turn them into a flashcard quiz?",
+          "on": true
+        },
+        {
+          "kind": "glossary",
+          "count": 0,
+          "words": "It should have: flashcards for key terms, a quiz mode to test myself, a simple note viewer, the ability to add or edit notes later, and a clean, plain design with no distractions",
+          "on": true
+        },
+        {
+          "kind": "notebox",
+          "count": 0,
+          "words": "It should have: flashcards for key terms, a quiz mode to test myself, a simple note viewer, the ability to add or edit notes later, and a clean, plain design with no distractions",
+          "on": true
+        }
+      ],
+      "cannot": [],
+      "unsure": [
+        "the ability to add"
+      ],
+      "yours": [
+        "simple",
+        "clean",
+        "plain",
+        "distractions"
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "TCP",
+          "says": "connection-oriented and provides reliable delivery using acknowledgments.",
+          "line": "TCP is connection-oriented and provides reliable delivery using acknowledgments.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "UDP",
+          "says": "connectionless and faster but doesn't guarantee delivery or order.",
+          "line": "UDP is connectionless and faster but doesn't guarantee delivery or order.",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "IP addresses",
+          "says": "32-bit numbers, divided into network and host parts.",
+          "line": "IP addresses are 32-bit numbers, divided into network and host parts.",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "",
+          "says": "Subnetting divides a large network into smaller, more manageable subnetworks.",
+          "line": "Subnetting divides a large network into smaller, more manageable subnetworks.",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "The TCP three-way handshake establishes a connection: SYN, SYN-ACK, ACK.",
+          "line": "The TCP three-way handshake establishes a connection: SYN, SYN-ACK, ACK.",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "DNS",
+          "says": "converts domain names like www.google.com into IP addresses.",
+          "line": "DNS converts domain names like www.google.com into IP addresses.",
+          "year": 0
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "HTTP",
+          "says": "works on port 80, HTTPS on port 443 and uses SSL/TLS encryption.",
+          "line": "HTTP works on port 80, HTTPS on port 443 and uses SSL/TLS encryption.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "Routing tables",
+          "says": "help routers decide which path to send packets through.",
+          "line": "Routing tables help routers decide which path to send packets through.",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "",
+          "says": "A firewall blocks unauthorized access based on rules.",
+          "line": "A firewall blocks unauthorized access based on rules.",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "",
+          "says": "Packet switching breaks data into small chunks, transmitted independently.",
+          "line": "Packet switching breaks data into small chunks, transmitted independently.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "OSI model has seven layers",
+          "says": "physical to application.",
+          "line": "OSI model has seven layers: physical to application.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "",
+          "says": "NAT translates private IP addresses to public ones for internet access.",
+          "line": "NAT translates private IP addresses to public ones for internet access.",
+          "year": 0
+        }
+      ],
+      "notes": "- TCP is connection-oriented and provides reliable delivery using acknowledgments.  \n- UDP is connectionless and faster but doesn't guarantee delivery or order.  \n- IP addresses are 32-bit numbers, divided into network and host parts.  \n- Subnetting divides a large network into smaller, more manageable subnetworks.  \n- The TCP three-way handshake establishes a connection: SYN, SYN-ACK, ACK.  \n- DNS converts domain names like www.google.com into IP addresses.  \n- HTTP works on port 80, HTTPS on port 443 and uses SSL/TLS encryption.  \n- Routing tables help routers decide which path to send packets through.  \n- A firewall blocks unauthorized access based on rules.  \n- Packet switching breaks data into small chunks, transmitted independently.  \n- OSI model has seven layers: physical to application.  \n- NAT translates private IP addresses to public ones for internet access.\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "d7c971bbc55a5712bc6074e6599bc6f63ddd9db55c47cd39bb6202c42a200bed",
+          "bytes": 1066
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "b8e8e25eaefb49d95eb7176bed87d4d712e82adf4d684c54a2bf63019a9ec04d",
+          "bytes": 2171
+        },
+        {
+          "path": "cards.html",
+          "sha256": "f4dd7d0d0edd3d1caa91beb13ada9bdfe8eb5293b3b764c7e37beec0a6e3beeb",
+          "bytes": 980
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "ac030453691df3971c0a9d83aa009d7b5f5f159d8cb6ffc936c693d2382c5939",
+          "bytes": 1000
+        },
+        {
+          "path": "glossary.html",
+          "sha256": "389ba12aa76c19c13aa08976aca49708109c3c721e7cc43763037323edcab0c4",
+          "bytes": 1501
+        },
+        {
+          "path": "mine.html",
+          "sha256": "b6a7b71839f1ac23d984a233501854384c01c9f89b3f8b6234759e7e3b6a9eb0",
+          "bytes": 871
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "30c5b09b2a8d9a20913fc198edf68d1ff6c5d207d6041f472d21570dd27b6c4c",
+          "bytes": 3742
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "6 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 41 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 7 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "it asks 7 questions and the plan says 10"
+        },
+        {
+          "id": "glossary",
+          "for": "glossary",
+          "what": "The glossary runs from A to Z",
+          "passed": true,
+          "saw": "7 terms from A to Z, each as your notes put it"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "mend": [
+        {
+          "after": "quiz",
+          "does": "ask in more ways, so the quiz is long enough"
+        }
+      ],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "d7c971bbc55a5712bc6074e6599bc6f63ddd9db55c47cd39bb6202c42a200bed",
+          "bytes": 1066
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "b8e8e25eaefb49d95eb7176bed87d4d712e82adf4d684c54a2bf63019a9ec04d",
+          "bytes": 2171
+        },
+        {
+          "path": "cards.html",
+          "sha256": "f4dd7d0d0edd3d1caa91beb13ada9bdfe8eb5293b3b764c7e37beec0a6e3beeb",
+          "bytes": 980
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "ac030453691df3971c0a9d83aa009d7b5f5f159d8cb6ffc936c693d2382c5939",
+          "bytes": 1000
+        },
+        {
+          "path": "glossary.html",
+          "sha256": "389ba12aa76c19c13aa08976aca49708109c3c721e7cc43763037323edcab0c4",
+          "bytes": 1501
+        },
+        {
+          "path": "mine.html",
+          "sha256": "b6a7b71839f1ac23d984a233501854384c01c9f89b3f8b6234759e7e3b6a9eb0",
+          "bytes": 871
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "ccf88985ecbaf93345ce5490bdbd8659865af5d5c66d9c39bd1e6bdfedb43465",
+          "bytes": 4964
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "6 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 41 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 7 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": true,
+          "saw": "answered all 10 questions from your notes; each has exactly one right answer"
+        },
+        {
+          "id": "glossary",
+          "for": "glossary",
+          "what": "The glossary runs from A to Z",
+          "passed": true,
+          "saw": "7 terms from A to Z, each as your notes put it"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    }
+  ],
+  "told": "All 11 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+  "times": {
+    "proposed": 1798084106,
+    "started": 1798084106,
+    "ended": 1798084110
+  }
+}

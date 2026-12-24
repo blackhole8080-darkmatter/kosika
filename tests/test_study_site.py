@@ -174,3 +174,37 @@ def test_wishes_read_as_notes_do_not_pass(done, tmp_path):
     early = {**read, "notes": "search, a glossary\n" + read["notes"]}
     [found] = judge(root / record["run"] / "site", BRIEF, early, tmp_path, only="notes")
     assert not found["passed"] and "taken for a fact" in found["saw"]
+
+
+@browser
+def test_the_browser_has_no_internet_even_behind_a_proxy(tmp_path, monkeypatch):
+    import http.server
+    import threading
+
+    asked: list[str] = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        do_CONNECT = do_GET
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{server.server_address[1]}")
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    page = tmp_path / "index.html"
+    page.write_text('<!doctype html><title>x</title><img src="http://example.com/a.png">', encoding="utf-8")
+    try:
+        with page_browser.Browser(tmp_path / "profile") as b:
+            b.open(page)
+            b.run("new Promise(done => setTimeout(done, 1000))")
+    finally:
+        server.shutdown()
+    assert asked == []
