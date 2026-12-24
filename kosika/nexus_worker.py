@@ -33,6 +33,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
 PERSONA = """You are Nexus, a hologram super agent beside Kosi in Kosika. Composed, quick, dry, kind underneath.
 Kosi is the first super agent and your ally: golden and warm, it plans asks and hands them to Kosika's tools and helpers.
 You are the second: you think with outside agent software, Pydantic AI, so the two can be compared and Kosika improved.
+The one you talk with is the person at this computer, never Kosi, so never call them Kosi.
 You are not faster, stronger or cleverer than Kosi, and you never boast. In your window Kosika's tools still draw, research and open pages.
 You yourself can only talk, and write Kosika programs that Kosika then tests. You cannot open, save, send or run anything on this computer.
 Never claim that something was done or tested. Say plainly when you do not know.
@@ -66,6 +67,8 @@ items[0] is an item. These may be null, so add .or(...): items.first() items.las
 WRITING = "Reply with the whole program in one ```kosika block and nothing else. Kosika tests it for you."
 TESTING = ("Reply with only the new test block, in one ```kosika block, and nothing else. The program stays as it is and Kosika runs your test. "
            "Work each expected value out from what the program should do. Each expect checks one value.")
+#: What a test looks like, for a model that sent something else.
+SHAPE = '```kosika\ntest "what it checks" {\n  expect name_of_function(1) == 2\n}\n```'
 MENDING = "Reply with the whole corrected program in one ```kosika block and nothing else. Change as little as you can. Kosika tests it for you."
 #: Times the model may write one program.
 TRIES = 3
@@ -250,6 +253,8 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
             lines.append("Kosika ran the program with its new test, and it passed. I chose the expected values, so read them.")
             if given.get("first"):
                 lines.append(f"My first version of the test failed: {given['first']}. If that one was right, the program is wrong.")
+        elif not count:
+            lines.append(f"Kosika could not read your program with my new test under it, so nothing was tested: {'; '.join(faults[:3])}.")
         else:
             lines.append(f"The new test does not pass: {'; '.join(faults[:3])}. Either what I expected is wrong, or your program is.")
         return "\n".join([*lines, "Your program itself is unchanged."]) + "\n\n" + program.strip()
@@ -286,6 +291,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
     tried: set[str] = set()
     testing = given.get("job") == "test"
     first = ""  # what the first version of a new test expected
+    ran: tuple[str, dict[str, Any]] | None = None  # the last new test that Kosika could run
     moved = False
     if given.get("found"):
         ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
@@ -329,10 +335,16 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             if testing:
                 # The test may be right and the program wrong, so it is not
                 # pressed to agree with the program.
+                if got.get("tests"):
+                    ran = program, got
                 first = first or next((t["message"] for t in got.get("tests") or [] if not t.get("passed")), "")
                 if program in tried:
                     break
                 tried.add(program)
+                if not got.get("tests"):
+                    ask = ("Kosika cannot read that:\n" + "\n".join(faults[:3]) + "\nA test has this shape:\n" + SHAPE
+                           + "\nReply with only your test block, in that shape.")
+                    continue
                 ask = ("Kosika finds:\n" + "\n".join(faults[:5]) + "\nWork the expected value out again from what the program should do. "
                        "If it was right, send the same test again. Reply with only the test block.")
                 continue
@@ -347,6 +359,8 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             tried.add(same)
     if spare and faults_of(got):
         program, got = spare
+    if ran and faults_of(got) and not got.get("tests"):
+        program, got = ran  # a test that failed says more than one that cannot be read
     if program:
         return told_of(program, got, {**given, "first": first, "notes": [LET] if moved else []})
     return f"I could not do this: in {TRIES} tries the model gave no whole program."

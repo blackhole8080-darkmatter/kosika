@@ -144,3 +144,23 @@ def test_a_new_test_never_changes_the_program(monkeypatch, values, wanted, never
     given = {"text": "Add a test", "job": "test", "source": program, "kosika_python": sys.executable, "root": str(core.ROOT)}
     said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
     assert wanted in said and never not in said and not left and program in said and "return 9" not in said
+
+
+@pytest.mark.parametrize("replies, wanted, never", [
+    ([NEW % 2, "BAD", "BAD"], "The new test does not pass: test \"new\": expected size", "could not read"),
+    (["BAD", "BAD"], "so nothing was tested", "your program is"),
+    (["BAD", NEW % 1], "it passed", "first version"),
+])
+def test_a_new_test_that_cannot_be_read_is_told_as_that(monkeypatch, replies, wanted, never):
+    monkeypatch.setattr(nexus_worker, "tell", lambda event: None)
+    bad = "```kosika\ntest \"new\": expected size([\"a\"]) == 1 {\n}\n```"
+    left, asked = [bad if one == "BAD" else one for one in replies], []
+
+    async def streamed(messages, info):
+        asked.append(str(messages[-1]))
+        yield left.pop(0)
+
+    given = {"text": "Add a test", "job": "test", "source": HEAD + " { return names.length() }", "kosika_python": sys.executable, "root": str(core.ROOT)}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+    assert wanted in said and never not in said and not left
+    assert any("A test has this shape" in ask for ask in asked)

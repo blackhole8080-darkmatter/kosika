@@ -322,7 +322,15 @@ Nexus talks with one local model and writes programs with another, and both
 together nearly filled a 16 GB laptop. When memory is short, it now puts the
 model it is not using to sleep before the other starts, and a step says so. It
 only touches models it woke itself, and does nothing when it cannot tell how
-much memory is free. Tests: tests/test_nexus_mind.py 64.
+much memory is free. On the laptop, memory peaked at 13.9 of 15.3 GB instead
+of 15.0; each switch loads a model again, so a chat answer after a program took
+19 seconds instead of 6.
+
+A new test that Kosika cannot even read is now told as that, not as "what I
+expected is wrong, or your program is", and an earlier version that did run is
+shown instead. The model is given the shape of a test when it loses it. Nexus
+is also told that the person it talks with is not Kosi: it had said "Hello,
+Kosi" to them. Tests: tests/test_nexus_mind.py 64, benchmarks/nexus 21.
 
 ## 2026-12-24 · Watch Nexus write a program
 
