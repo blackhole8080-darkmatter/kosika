@@ -729,23 +729,30 @@ fn sw_hits(q: SwPiece, p: Number[]) -> Bool {
   let zhi = if q.kind == "steps" { 0 } else { q.hd }
   return lx > 0 - q.hw - 0.3 and lx < q.hw + 0.3 and lz > 0 - q.hd - 0.3 and lz < zhi + 0.3
 }
+// Where one figure's hips are, five times a second. Each lookup gets only the hips' own tracks,
+// and each place is worked out once: the run's record keeps what every call was given, so handing
+// a crowd's tracks to every pair of figures made a record of 1 GB for a seven-second shot.
+fn sw_hips(scene: SwScene, who: Text) -> Number[][] {
+  let root = if who == "" { "root" } else { who + ".root" }
+  let own: SwScene = {..scene, parts: [], camera: [], props: [], beats: [], tracks: for tr in scene.tracks where tr.part == root and ["px", "py", "pz"].contains(tr.axis) { tr }}
+  return for j in 0 until (scene.seconds * 5).floor() + 1 { [sw_at(own, root, "px", j / 5, 0), sw_at(own, root, "py", j / 5, 0.95), sw_at(own, root, "pz", j / 5, 0)] }
+}
 fn sw_path_problems(scene: SwScene) -> Text[] {
   let set = sw_set_pieces(scene)
   let moving = for i in 0 until set.length() where sw_set_moves(scene, i + 1) { i }
   let still = for i in 0 until set.length() where not moving.contains(i) { sw_piece(set[i]) }
   let figures = sw_figures(scene)
-  let subs = for who in figures { sw_just(scene, who) }
+  let hips = for who in figures { sw_hips(scene, who) }
   var out: Text[] = []
   for fi in 0 until figures.length() {
     let who = figures[fi]
-    let pre = if who == "" { "" } else { who + "." }
     let name = if who == "" { "the figure" } else { who }
     var what = ""
     var from = 0
     var last = 0
     for j in 0 until (scene.seconds * 5).floor() + 1 {
       let t = j / 5
-      let p = [sw_at(subs[fi], pre + "root", "px", t, 0), sw_at(subs[fi], pre + "root", "py", t, 0.95), sw_at(subs[fi], pre + "root", "pz", t, 0)]
+      let p = hips[fi][j]
       var b = if p[1] < 0.1 { "the floor" } else { "" }
       let pieces = if moving.is_empty() { still } else { still.concat(for i in moving { sw_set_moved(scene, i + 1, set[i], t) }) }
       for q in pieces {
@@ -763,15 +770,13 @@ fn sw_path_problems(scene: SwScene) -> Text[] {
   // two figures closer than 0.4 m, hips to hips, are inside each other
   for i in 0 until figures.length() {
     for k in i + 1 until figures.length() {
-      let a = if figures[i] == "" { "" } else { figures[i] + "." }
-      let c = figures[k] + "."
       var inside = false
       var from = 0
       var last = 0
       for j in 0 until (scene.seconds * 5).floor() + 1 {
         let t = j / 5
-        let dx = sw_at(subs[i], a + "root", "px", t, 0) - sw_at(subs[k], c + "root", "px", t, 0)
-        let dz = sw_at(subs[i], a + "root", "pz", t, 0) - sw_at(subs[k], c + "root", "pz", t, 0)
+        let dx = hips[i][j][0] - hips[k][j][0]
+        let dz = hips[i][j][2] - hips[k][j][2]
         let now = dx * dx + dz * dz < 0.16
         if now and not inside { from = t }
         if inside and not now { out = out.append(sw_when(from, last) + " " + (if figures[i] == "" { "the figure" } else { figures[i] }) + " and " + figures[k] + " pass through each other") }

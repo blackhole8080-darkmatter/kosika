@@ -348,7 +348,18 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         for tr in scene["tracks"]:
             if tr["part"].startswith("crowd") and tr["part"].endswith(".root") and tr["axis"] == "pz":
                 tr["keys"] = [{"t": k["t"], "v": k["v"] - 0.5} for k in tr["keys"]]
-        saved = sp.save_shot("crowd_moved", scene)
+        records: list[int] = []
+        run = subprocess.run
+
+        def measured(*args, **kwargs):
+            done = run(*args, **kwargs)
+            records.append((Path(kwargs["cwd"]) / "run_trace.jsonl").stat().st_size)
+            return done
+
+        with mock.patch.object(sp.subprocess, "run", measured):
+            saved = sp.save_shot("crowd_moved", scene)
+        # the record is held in memory while the shot builds; at 1 GB it took over 5 GB and a smaller computer stopped it
+        self.assertEqual([size < 100_000_000 for size in records], [True], records)
         self.assertEqual(saved["problems"], [])
         self.assertEqual(sum(1 for p in saved["scene"]["parts"] if p["name"].endswith(".root")), 17)
 
