@@ -1,0 +1,1052 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-042522-7a9623",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "passed",
+  "asked": {
+    "text": "Hi, I’d love a simple offline study website for Spanish verbs that I can use without internet. It should have a clean, easy-to-navigate design with a list of verbs on the left and flashcards on the right. I want to be able to paste my own notes into it, so it can adapt to my learning style. The site should let me test myself by showing one verb at a time, with options to choose the correct tense and form, and give instant feedback. It should also let me add or delete verbs easily, and have a \"review mode\" that shows me the ones I’ve missed. I want it to feel like a personal study tool, not something complicated.\n\nHere are my notes on Spanish verbs:  \n1. Most regular -ar verbs end in -ar, -er, or -ir and follow the same stem changes.  \n2. -ar verbs: -o, -as, -a, -amos, -ais, -an (e.g., hablar → hablo, hablas, habla).  \n3. -er verbs: -o, -es, -e, -emos, -éis, -en (e.g., comer → como, comes, come).  \n4. -ir verbs: -o, -es, -e, -imos, -ís, -en (e.g., vivir → vivo, vives, vive).  \n5. The -ir verbs like \"vivir\" and \"morir\" have irregular stems (e.g., vivir → vivo, vives, vive).  \n6. Irregular verbs like \"ser\" and \"estar\" are super common—ser means \"to be\" in permanent sense, estar means \"to be\" in temporary state.  \n7. \"Ir\" is the most common verb for movement (\"going\"), and it’s irregular: voy, vas, va, vamos, vais, van.  \n8. \"Tener\" means \"to have\" and has a regular form but is often used in phrases like \"tener ganas\" (to have the desire).  \n9. \"Hacer\" means \"to do\" or \"to make,\" and is used with a lot of expressions like \"hacer la tarea\" (do homework).  \n10. In the present tense, the -ar, -er, and -ir verbs follow a pattern: stem + endings.  \n11. The stem changes in -ar verbs like \"dar\" (to give) become \"dá\" → dá, das, da, damos, dais, dan.  \n12. When using \"ser\" vs. \"estar,\" think: “permanent” vs. “temporary”—like \"la casa es roja\" (the house is red) vs. \"la casa está llena\" (the house is full).\n",
+    "sha256": "c1102f813c9e4fcd017ac85440782114c20fcfaf112a9ea65a64e1d594b49c7c"
+  },
+  "made_with": {
+    "builder": "e4f038d8ebd3b80dbb42053992ef832f57f7e8a64926ee6983dcd52d6bd55fc3",
+    "checker": "5e3757ce3173452900cbec87fcd413bc37c8e87a746c2c9d2f9901c21e04cd19",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Style. From your notes (15 facts, 1 topics, starting at “Most regular -ar verbs end in…”) I would build: works with no internet; each fact on its own line; flashcards you can turn over; a page to write notes of your own, kept on this device; a quiz of 10 questions made from your notes; the quiz says right or wrong, shows the answer and keeps score; your facts one at a time.\n\nWhat you asked, part by part:\n- Partly: “I’d love a simple offline study website for Spanish verbs that I can use without internet”: works with no internet; for you to judge: simple; I made nothing of: spanish verbs.\n- Your call: “It should have a clean”: for you to judge: clean.\n- No: “easy-to-navigate design”: not a page for each topic, with a menu: your notes have no headings; put one above each group and I will.\n- Partly: “a list of verbs on the left”: each fact on its own line; I made nothing of: verbs left.\n- Partly: “flashcards on the right”: flashcards you can turn over; I made nothing of: right.\n- Yes: “I want to be able to paste my own notes into it”: a page to write notes of your own, kept on this device.\n- No: “so it can adapt to my learning style”: I did not understand this, so nothing is built for it.\n- Partly: “The site should let me test myself by showing one verb at a time”: a quiz of 10 questions made from your notes; I made nothing of: verb.\n- Partly: “with options to choose the correct tense”: the quiz says right or wrong, shows the answer and keeps score; I made nothing of: options choose tense.\n- No: “form”: I did not understand this, so nothing is built for it.\n- Yes: “and give instant feedback”: the quiz says right or wrong, shows the answer and keeps score.\n- No: “It should also let me add”: I did not understand this, so nothing is built for it.\n- No: “or delete verbs easily”: I did not understand this, so nothing is built for it.\n- Partly: “and have a \"review mode\" that shows me the ones I’ve missed”: your facts one at a time; I made nothing of: missed.\n- No: “I want it to feel like a personal study tool”: I did not understand this, so nothing is built for it.\n- No: “not something complicated”: I did not understand this, so nothing is built for it.\nI heard no request in: “Hi” “Here are my notes on Spanish verbs”.",
+    "steps": [
+      "Read 15 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; each fact on its own line; flashcards you can turn over; a page to write notes of your own, kept on this device; a quiz of 10 questions made from your notes; the quiz says right or wrong, shows the answer and keeps score; your facts one at a time",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "account": [
+      {
+        "words": "Hi",
+        "state": "said",
+        "says": "nothing to build in this",
+        "kinds": []
+      },
+      {
+        "words": "I’d love a simple offline study website for Spanish verbs that I can use without internet",
+        "state": "part",
+        "says": "works with no internet; for you to judge: simple; I made nothing of: spanish verbs",
+        "kinds": [
+          "offline"
+        ]
+      },
+      {
+        "words": "It should have a clean",
+        "state": "yours",
+        "says": "for you to judge: clean",
+        "kinds": []
+      },
+      {
+        "words": "easy-to-navigate design",
+        "state": "cannot",
+        "says": "not a page for each topic, with a menu: your notes have no headings; put one above each group and I will",
+        "kinds": [
+          "topics"
+        ]
+      },
+      {
+        "words": "a list of verbs on the left",
+        "state": "part",
+        "says": "each fact on its own line; I made nothing of: verbs left",
+        "kinds": [
+          "list"
+        ]
+      },
+      {
+        "words": "flashcards on the right",
+        "state": "part",
+        "says": "flashcards you can turn over; I made nothing of: right",
+        "kinds": [
+          "flashcards"
+        ]
+      },
+      {
+        "words": "I want to be able to paste my own notes into it",
+        "state": "built",
+        "says": "a page to write notes of your own, kept on this device",
+        "kinds": [
+          "notebox"
+        ]
+      },
+      {
+        "words": "so it can adapt to my learning style",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "The site should let me test myself by showing one verb at a time",
+        "state": "part",
+        "says": "a quiz of 10 questions made from your notes; I made nothing of: verb",
+        "kinds": [
+          "quiz"
+        ]
+      },
+      {
+        "words": "with options to choose the correct tense",
+        "state": "part",
+        "says": "the quiz says right or wrong, shows the answer and keeps score; I made nothing of: options choose tense",
+        "kinds": [
+          "feedback"
+        ]
+      },
+      {
+        "words": "form",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "and give instant feedback",
+        "state": "built",
+        "says": "the quiz says right or wrong, shows the answer and keeps score",
+        "kinds": [
+          "feedback"
+        ]
+      },
+      {
+        "words": "It should also let me add",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "or delete verbs easily",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "and have a \"review mode\" that shows me the ones I’ve missed",
+        "state": "part",
+        "says": "your facts one at a time; I made nothing of: missed",
+        "kinds": [
+          "review"
+        ]
+      },
+      {
+        "words": "I want it to feel like a personal study tool",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "not something complicated.",
+        "state": "unclear",
+        "says": "I did not understand this, so nothing is built for it",
+        "kinds": []
+      },
+      {
+        "words": "Here are my notes on Spanish verbs:",
+        "state": "said",
+        "says": "nothing to build in this",
+        "kinds": []
+      }
+    ],
+    "read": {
+      "title": "Style",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hi, I’d love a simple offline study website for Spanish verbs that I can use without internet",
+          "on": true
+        },
+        {
+          "kind": "list",
+          "count": 0,
+          "words": "It should have a clean, easy-to-navigate design with a list of verbs on the left and flashcards on the right",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "It should have a clean, easy-to-navigate design with a list of verbs on the left and flashcards on the right",
+          "on": true
+        },
+        {
+          "kind": "notebox",
+          "count": 0,
+          "words": "I want to be able to paste my own notes into it, so it can adapt to my learning style",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "The site should let me test myself by showing one verb at a time, with options to choose the correct tense and form, and give instant feedback",
+          "on": true
+        },
+        {
+          "kind": "feedback",
+          "count": 0,
+          "words": "The site should let me test myself by showing one verb at a time, with options to choose the correct tense and form, and give instant feedback",
+          "on": true
+        },
+        {
+          "kind": "review",
+          "count": 0,
+          "words": "It should also let me add or delete verbs easily, and have a \"review mode\" that shows me the ones I’ve missed",
+          "on": true
+        }
+      ],
+      "cannot": [
+        {
+          "what": "a page for each topic, with a menu",
+          "why": "your notes have no headings; put one above each group and I will"
+        }
+      ],
+      "unsure": [
+        "so it can adapt to my learning style",
+        "form",
+        "It should also let me add",
+        "or delete verbs easily",
+        "I want it to feel like a personal study tool",
+        "not something complicated"
+      ],
+      "yours": [
+        "simple",
+        "clean"
+      ],
+      "pieces": [
+        {
+          "words": "Hi",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": false
+        },
+        {
+          "words": "I’d love a simple offline study website for Spanish verbs that I can use without internet",
+          "kinds": [
+            "offline"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "simple"
+          ],
+          "rest": [
+            "spanish",
+            "verbs"
+          ],
+          "asks": true
+        },
+        {
+          "words": "It should have a clean",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [
+            "clean"
+          ],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "easy-to-navigate design",
+          "kinds": [
+            "topics"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "a list of verbs on the left",
+          "kinds": [
+            "list"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "verbs",
+            "left"
+          ],
+          "asks": true
+        },
+        {
+          "words": "flashcards on the right",
+          "kinds": [
+            "flashcards"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "right"
+          ],
+          "asks": true
+        },
+        {
+          "words": "I want to be able to paste my own notes into it",
+          "kinds": [
+            "notebox"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "so it can adapt to my learning style",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "adapt"
+          ],
+          "asks": true
+        },
+        {
+          "words": "The site should let me test myself by showing one verb at a time",
+          "kinds": [
+            "quiz"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "verb"
+          ],
+          "asks": true
+        },
+        {
+          "words": "with options to choose the correct tense",
+          "kinds": [
+            "feedback"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "options",
+            "choose",
+            "tense"
+          ],
+          "asks": true
+        },
+        {
+          "words": "form",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "form"
+          ],
+          "asks": true
+        },
+        {
+          "words": "and give instant feedback",
+          "kinds": [
+            "feedback"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "It should also let me add",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": true
+        },
+        {
+          "words": "or delete verbs easily",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "delete",
+            "verbs"
+          ],
+          "asks": true
+        },
+        {
+          "words": "and have a \"review mode\" that shows me the ones I’ve missed",
+          "kinds": [
+            "review"
+          ],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "missed"
+          ],
+          "asks": true
+        },
+        {
+          "words": "I want it to feel like a personal study tool",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "personal"
+          ],
+          "asks": true
+        },
+        {
+          "words": "not something complicated.",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [
+            "complicated"
+          ],
+          "asks": true
+        },
+        {
+          "words": "Here are my notes on Spanish verbs:",
+          "kinds": [],
+          "cannot": [],
+          "absent": [],
+          "yours": [],
+          "rest": [],
+          "asks": false
+        }
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "",
+          "says": "Most regular -ar verbs end in -ar, -er, or -ir and follow the same stem changes.",
+          "line": "Most regular -ar verbs end in -ar, -er, or -ir and follow the same stem changes.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "-ar verbs",
+          "says": "-o, -as, -a, -amos, -ais, -an (e.g., hablar → hablo, hablas, habla).",
+          "line": "-ar verbs: -o, -as, -a, -amos, -ais, -an (e.g., hablar → hablo, hablas, habla).",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "-er verbs",
+          "says": "-o, -es, -e, -emos, -éis, -en (e.g., comer → como, comes, come).",
+          "line": "-er verbs: -o, -es, -e, -emos, -éis, -en (e.g., comer → como, comes, come).",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "-ir verbs",
+          "says": "-o, -es, -e, -imos, -ís, -en (e.g., vivir → vivo, vives, vive).",
+          "line": "-ir verbs: -o, -es, -e, -imos, -ís, -en (e.g., vivir → vivo, vives, vive).",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "The -ir verbs like \"vivir\" and \"morir\" have irregular stems (e.g., vivir → vivo, vives, vive).",
+          "line": "The -ir verbs like \"vivir\" and \"morir\" have irregular stems (e.g., vivir → vivo, vives, vive).",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "",
+          "says": "Irregular verbs like \"ser\" and \"estar\" are super common—ser means \"to be\" in permanent sense, estar means \"to be\" in temporary state.",
+          "line": "Irregular verbs like \"ser\" and \"estar\" are super common—ser means \"to be\" in permanent sense, estar means \"to be\" in temporary state.",
+          "year": 0
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "\"Ir\"",
+          "says": "the most common verb for movement (\"going\"), and it’s irregular: voy, vas, va, vamos, vais, van.",
+          "line": "\"Ir\" is the most common verb for movement (\"going\"), and it’s irregular: voy, vas, va, vamos, vais, van.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "\"Tener\"",
+          "says": "\"to have\" and has a regular form but is often used in phrases like \"tener ganas\" (to have the desire).",
+          "line": "\"Tener\" means \"to have\" and has a regular form but is often used in phrases like \"tener ganas\" (to have the desire).",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "\"Hacer\"",
+          "says": "\"to do\" or \"to make,\" and is used with a lot of expressions like \"hacer la tarea\" (do homework).",
+          "line": "\"Hacer\" means \"to do\" or \"to make,\" and is used with a lot of expressions like \"hacer la tarea\" (do homework).",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "",
+          "says": "In the present tense, the -ar, -er, and -ir verbs follow a pattern: stem + endings.",
+          "line": "In the present tense, the -ar, -er, and -ir verbs follow a pattern: stem + endings.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "Stem",
+          "says": "changes in -ar verbs like \"dar\" (to give) become \"dá\" → dá, das, da, damos, dais, dan.",
+          "line": "The stem changes in -ar verbs like \"dar\" (to give) become \"dá\" → dá, das, da, damos, dais, dan.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "",
+          "says": "When using \"ser\" vs.",
+          "line": "When using \"ser\" vs.",
+          "year": 0
+        },
+        {
+          "id": "f13",
+          "topic": 0,
+          "term": "\"estar,\" think",
+          "says": "“permanent” vs.",
+          "line": "\"estar,\" think: “permanent” vs.",
+          "year": 0
+        },
+        {
+          "id": "f14",
+          "topic": 0,
+          "term": "",
+          "says": "“temporary”—like \"la casa es roja\" (the house is red) vs.",
+          "line": "“temporary”—like \"la casa es roja\" (the house is red) vs.",
+          "year": 0
+        },
+        {
+          "id": "f15",
+          "topic": 0,
+          "term": "",
+          "says": "\"la casa está llena\" (the house is full).",
+          "line": "\"la casa está llena\" (the house is full).",
+          "year": 0
+        }
+      ],
+      "notes": "1. Most regular -ar verbs end in -ar, -er, or -ir and follow the same stem changes.  \n2. -ar verbs: -o, -as, -a, -amos, -ais, -an (e.g., hablar → hablo, hablas, habla).  \n3. -er verbs: -o, -es, -e, -emos, -éis, -en (e.g., comer → como, comes, come).  \n4. -ir verbs: -o, -es, -e, -imos, -ís, -en (e.g., vivir → vivo, vives, vive).  \n5. The -ir verbs like \"vivir\" and \"morir\" have irregular stems (e.g., vivir → vivo, vives, vive).  \n6. Irregular verbs like \"ser\" and \"estar\" are super common—ser means \"to be\" in permanent sense, estar means \"to be\" in temporary state.  \n7. \"Ir\" is the most common verb for movement (\"going\"), and it’s irregular: voy, vas, va, vamos, vais, van.  \n8. \"Tener\" means \"to have\" and has a regular form but is often used in phrases like \"tener ganas\" (to have the desire).  \n9. \"Hacer\" means \"to do\" or \"to make,\" and is used with a lot of expressions like \"hacer la tarea\" (do homework).  \n10. In the present tense, the -ar, -er, and -ir verbs follow a pattern: stem + endings.  \n11. The stem changes in -ar verbs like \"dar\" (to give) become \"dá\" → dá, das, da, damos, dais, dan.  \n12. When using \"ser\" vs. \"estar,\" think: “permanent” vs. “temporary”—like \"la casa es roja\" (the house is red) vs. \"la casa está llena\" (the house is full).\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "62b99cd11513af97c97a7df7b43a9f0086a43b6ce0d533d1155f7cc9ecbd6414",
+          "bytes": 1069
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "3b5a884f6583886e471f362dca6a12c71bb95c845d53b1388c83e4889a915ec4",
+          "bytes": 2918
+        },
+        {
+          "path": "cards.html",
+          "sha256": "62b7563645b9318b39c403130a9e8b89cf8ebb3380d4b405d78ab00270e8259a",
+          "bytes": 982
+        },
+        {
+          "path": "review.html",
+          "sha256": "25854af6c1d9ea9acebf436825d1b6a14a06f4c14ca439f2153d677273d646df",
+          "bytes": 930
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "88ad6cf351ce0cfe381bd490330d568a0b0273d527bf3b71862d9dded9fee4ff",
+          "bytes": 1002
+        },
+        {
+          "path": "mine.html",
+          "sha256": "2ddfa4e31a3285de8df2ed9a889c6e7368374231045bcff16ac55df6f1931d94",
+          "bytes": 873
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "df82df4e15ccec93da35a74ab18d14581cb29cb84475635c11affe858017b853",
+          "bytes": 5159
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "6 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 41 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 15 facts are on the site, word for word"
+        },
+        {
+          "id": "account",
+          "for": "always",
+          "what": "The plan says what became of every part of your brief",
+          "passed": true,
+          "saw": "all 18 parts of your brief are there"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "list",
+          "for": "list",
+          "what": "Each fact is on its own line",
+          "passed": true,
+          "saw": "15 facts, one on each line"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 8 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "it asks 8 questions and the plan says 10"
+        },
+        {
+          "id": "feedback",
+          "for": "feedback",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        },
+        {
+          "id": "review",
+          "for": "review",
+          "what": "Review shows the facts one by one",
+          "passed": true,
+          "saw": "went through all 15 facts, one at a time"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "mend": [
+        {
+          "after": "quiz",
+          "does": "ask in more ways, so the quiz is long enough"
+        }
+      ],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "62b99cd11513af97c97a7df7b43a9f0086a43b6ce0d533d1155f7cc9ecbd6414",
+          "bytes": 1069
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "3b5a884f6583886e471f362dca6a12c71bb95c845d53b1388c83e4889a915ec4",
+          "bytes": 2918
+        },
+        {
+          "path": "cards.html",
+          "sha256": "62b7563645b9318b39c403130a9e8b89cf8ebb3380d4b405d78ab00270e8259a",
+          "bytes": 982
+        },
+        {
+          "path": "review.html",
+          "sha256": "25854af6c1d9ea9acebf436825d1b6a14a06f4c14ca439f2153d677273d646df",
+          "bytes": 930
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "88ad6cf351ce0cfe381bd490330d568a0b0273d527bf3b71862d9dded9fee4ff",
+          "bytes": 1002
+        },
+        {
+          "path": "mine.html",
+          "sha256": "2ddfa4e31a3285de8df2ed9a889c6e7368374231045bcff16ac55df6f1931d94",
+          "bytes": 873
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "ca1e28694e4f66a40624b432e902b359cd525e449334a182b505ed9ad9c6ae95",
+          "bytes": 6261
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "6 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 41 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 15 facts are on the site, word for word"
+        },
+        {
+          "id": "account",
+          "for": "always",
+          "what": "The plan says what became of every part of your brief",
+          "passed": true,
+          "saw": "all 18 parts of your brief are there"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "list",
+          "for": "list",
+          "what": "Each fact is on its own line",
+          "passed": true,
+          "saw": "15 facts, one on each line"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 8 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": true,
+          "saw": "answered all 10 questions from your notes; each has exactly one right answer"
+        },
+        {
+          "id": "feedback",
+          "for": "feedback",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        },
+        {
+          "id": "review",
+          "for": "review",
+          "what": "Review shows the facts one by one",
+          "passed": true,
+          "saw": "went through all 15 facts, one at a time"
+        }
+      ]
+    }
+  ],
+  "account": [
+    {
+      "words": "Hi",
+      "state": "said",
+      "says": "nothing to build in this",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "I’d love a simple offline study website for Spanish verbs that I can use without internet",
+      "state": "part",
+      "says": "works with no internet; for you to judge: simple; I made nothing of: spanish verbs",
+      "kinds": [
+        "offline"
+      ],
+      "checks": [
+        "offline"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "It should have a clean",
+      "state": "yours",
+      "says": "for you to judge: clean",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "easy-to-navigate design",
+      "state": "cannot",
+      "says": "not a page for each topic, with a menu: your notes have no headings; put one above each group and I will",
+      "kinds": [
+        "topics"
+      ],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "a list of verbs on the left",
+      "state": "part",
+      "says": "each fact on its own line; I made nothing of: verbs left",
+      "kinds": [
+        "list"
+      ],
+      "checks": [
+        "list"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "flashcards on the right",
+      "state": "part",
+      "says": "flashcards you can turn over; I made nothing of: right",
+      "kinds": [
+        "flashcards"
+      ],
+      "checks": [
+        "flashcards"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "I want to be able to paste my own notes into it",
+      "state": "built",
+      "says": "a page to write notes of your own, kept on this device",
+      "kinds": [
+        "notebox"
+      ],
+      "checks": [
+        "notebox"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "so it can adapt to my learning style",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "The site should let me test myself by showing one verb at a time",
+      "state": "part",
+      "says": "a quiz of 10 questions made from your notes; I made nothing of: verb",
+      "kinds": [
+        "quiz"
+      ],
+      "checks": [
+        "quiz"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "with options to choose the correct tense",
+      "state": "part",
+      "says": "the quiz says right or wrong, shows the answer and keeps score; I made nothing of: options choose tense",
+      "kinds": [
+        "feedback"
+      ],
+      "checks": [
+        "feedback"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "form",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "and give instant feedback",
+      "state": "built",
+      "says": "the quiz says right or wrong, shows the answer and keeps score",
+      "kinds": [
+        "feedback"
+      ],
+      "checks": [
+        "feedback"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "It should also let me add",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "or delete verbs easily",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "and have a \"review mode\" that shows me the ones I’ve missed",
+      "state": "part",
+      "says": "your facts one at a time; I made nothing of: missed",
+      "kinds": [
+        "review"
+      ],
+      "checks": [
+        "review"
+      ],
+      "checked": "passed"
+    },
+    {
+      "words": "I want it to feel like a personal study tool",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "not something complicated.",
+      "state": "unclear",
+      "says": "I did not understand this, so nothing is built for it",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    },
+    {
+      "words": "Here are my notes on Spanish verbs:",
+      "state": "said",
+      "says": "nothing to build in this",
+      "kinds": [],
+      "checks": [],
+      "checked": "none"
+    }
+  ],
+  "told": "All 13 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+  "times": {
+    "proposed": 1798086323,
+    "started": 1798086323,
+    "ended": 1798086327
+  }
+}

@@ -129,6 +129,24 @@ styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
 Untested: playback on a laptop with a graphics card. Knees and elbows still
 pinch when bent hard, and cloth can cut into itself.
 
+## 2026-12-24 · Saving a crowd shot no longer needs 5 GB
+
+Saving an edited crowd shot could end in "Kosika could not build the shot: no
+answer". The check for figures walking through each other looked up every
+figure's hips again for every pair, and the run record keeps what each call was
+given: 1 GB of record for a seven-second shot of 18 figures.
+
+Changed: `sw_path_problems` in `software.kos` works out each figure's hips once,
+from the hips' own tracks. It finds the same problems.
+
+Checked: the saved standoff gives the same bytes as before with 0.36 GB instead
+of 5.4 GB in the Go engine and 0.38 GB instead of 7.9 GB in the Python engine;
+20 variants of five other shots, 24 path problems among them, give the same
+problems. The full Python suite and the Go tests pass, and the crowd test now also
+fails when the record passes 100 MB. GitHub's Windows tests pass too.
+Not verified: that memory was what stopped the run is inferred, not
+seen: the shot built here, on 16 GB.
+
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
 Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
@@ -967,3 +985,16 @@ way from ask to site was run through Studio's server.
 Not verified: Windows, the laptop, the Kosi window on a screen, and any brief
 written by a person. The reader works by word rules and can miss a wish without
 saying so; two cases are in `benchmarks/study_sites/README.md`.
+
+## 2026-12-24 · A study site's plan accounts for every part of the brief
+
+Changed: Kosi's plan for a study website lists each part of the ask, in your
+words, as built, partly, left out, can't do, not understood or yours to judge.
+The test record keeps the list with the check results, and a new check fails if
+any word of the ask is missing from it.
+
+Verified (Linux): two new sealed briefs passed, and replays in a fresh clone
+were identical. `study_site.kos` 35/35 on both engines, `test_study_site.py` 34.
+
+Not verified: Windows, the laptop, the look of the longer plan in Kosi's window,
+or a brief written by a person.
