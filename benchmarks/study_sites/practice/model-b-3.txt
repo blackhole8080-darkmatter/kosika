@@ -1,0 +1,15 @@
+Hey, I need a small offline study website for French verbs that works on my phone or tablet without internet. It should have three key parts: a flashcard system where I can type in verb conjugations and test myself with random questions, a section to organize my notes so I can see the verb forms (like present, past, past participle) in one place, and a simple quiz at the end that gives instant feedback. The design should be clean and minimal—like a notebook page with white background, clear fonts, no clutter—so it’s easy to use when studying in different places. I’d like to paste my own notes into it, and they should stay saved locally.  
+
+Here are my notes on French verbs:  
+1. "Être" and "Avoir" are irregular and must be memorized—they change in all tenses.  
+2. "Avoir" is used for possession, feelings, and actions like "j’ai peur" or "elle a mal."  
+3. "Être" is for identity and location, like "je suis au parc" or "il est prof."  
+4. In the present tense, "je suis" = "I am," "tu es" = "you are," "il est" = "he is."  
+5. Past tense of "être" is "j’étais," "tu étais," "il était" — always "étais" for "je/je" and "étais" for others.  
+6. Past tense of "avoir" is "j’ai eu," "tu as eu," "il a eu" — simple but irregular.  
+7. The past participle of regular -er verbs ends with -é (like "parlé," "fini," "vécu").  
+8. For -ir verbs, past participle ends with -i (like "acheté," "terminé," "réussi").  
+9. For -re verbs, past participle ends with -u (like "appelé," "pris," "vu").  
+10. Passive voice uses "être + past participle" — e.g., "le livre est lu."  
+11. "S'habiller" is an intransitive verb that means "to get dressed" and is not regular.  
+12. Always check the agreement of past participles with gender and number—feminine = "elle est partie," masculine = "il est parti."

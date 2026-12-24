@@ -1,0 +1,11 @@
+Please build a study site for my son. He is learning Spanish food words. He needs flashcards with a shuffle button, a search box and a page he can print. He likes orange. Keep it simple!
+
+Vocabulary notes:
+el pan = bread
+la leche = milk
+el queso = cheese
+la manzana = apple
+el huevo = egg
+el arroz = rice
+la sopa = soup
+el pollo = chicken

@@ -1,0 +1,14 @@
+Can you build a small offline study website for the water cycle that I can use without internet? It should have a simple, clean layout with three main sections: a list of key facts (from my notes), a quiz section where I can test myself with 5 random questions, and a "review mode" that shows me all the facts one by one. It should look like a notebook page with clear headings and bolded facts. When I paste my notes, they should appear in order and be easy to read. Also, make sure the quiz picks questions from the notes and gives instant feedback.  
+
+Water evaporates from oceans, lakes, and rivers into the atmosphere.  
+Sun heats water and turns it into vapor, which rises into the air.  
+Condensation happens when water vapor cools and turns back into tiny water droplets.  
+These droplets form clouds when they combine and float in the sky.  
+Precipitation occurs when clouds get full and release rain, snow, sleet, or hail.  
+Runoff flows over land and into rivers, lakes, and oceans.  
+Groundwater is water that seeps into the soil and moves slowly underground.  
+The water cycle is a continuous loop, always happening and never ending.  
+Evaporation and condensation are key steps that move water between air and water.  
+Water can be stored in lakes and glaciers for long periods.  
+When water falls as snow, it melts and becomes runoff again.  
+Human activities like deforestation can disrupt natural water flow and increase flooding.

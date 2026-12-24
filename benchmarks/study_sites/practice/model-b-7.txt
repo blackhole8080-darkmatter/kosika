@@ -1,0 +1,13 @@
+Can you build a simple, offline study website for first world geography that lets me paste my notes and turns them into flashcards? It should let me add questions and answers, quiz myself with random cards, show a progress tracker, and have a clean, minimal design with a dark theme so it's easy to read. I want it to work without internet—just save the notes and study on my phone or tablet. Here’s what I’ve written as my notes:  
+- First world countries are mostly developed, with high income and strong economies.  
+- Europe, North America, and Australia are key examples of first world nations.  
+- They have advanced healthcare, high life expectancy, and low poverty rates.  
+- Most first world countries have stable governments and strong institutions.  
+- Education is widely accessible and free or low-cost in these nations.  
+- Environmental protection is a big focus, especially in countries like Sweden and Norway.  
+- The U.S. and Canada are first world but have large rural areas with different economic needs.  
+- First world countries often use renewable energy like wind and solar more than fossil fuels.  
+- The EU has strong trade rules and cooperation between member states.  
+- First world nations are leaders in tech, with high internet penetration and digital infrastructure.  
+- Urban areas are dense and have high population growth rates in cities.  
+- There’s a cultural emphasis on equality, human rights, and social welfare.

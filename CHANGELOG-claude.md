@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Faces that act
+
+Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
+`sw_expressions`, and three new face axes, `skew` (one side does more), `look_x` and `look_y`
+(where the eyes go), with dials in the editor. `std/software_acting.kos` plays a change of
+feeling in order: eyes, brows, mouth, head. In the six film styles the painted skin follows the
+face (`feelOf` in `software/figure.js`): cheeks lift, the brow knots, the forehead creases, tears
+run. The shade on skin has a softer step. The figure's build and rig are not touched.
+`examples/software/close_up.kos`, "The Horn", tells 12.5 seconds with two faces.
+
+Tests run: std/software_acting.kos 5, std/software_ik.kos 7 and close_up.kos 1 on both engines;
+the Software page and face tests (two of them new). Looked at by eye: the whole of "The Horn", and
+ten feelings on a warrior and a young woman. One frame each in chalkboard, comic, clay and
+painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles; the new dials were not clicked in the editor;
+playback on a laptop.
+
 ## 2026-12-24 · Painted form in the face, skin and hair
 
 Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):
@@ -90,6 +108,24 @@ styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
 
 Untested: playback on a laptop with a graphics card. Knees and elbows still
 pinch when bent hard, and cloth can cut into itself.
+
+## 2026-12-24 · Saving a crowd shot no longer needs 5 GB
+
+Saving an edited crowd shot could end in "Kosika could not build the shot: no
+answer". The check for figures walking through each other looked up every
+figure's hips again for every pair, and the run record keeps what each call was
+given: 1 GB of record for a seven-second shot of 18 figures.
+
+Changed: `sw_path_problems` in `software.kos` works out each figure's hips once,
+from the hips' own tracks. It finds the same problems.
+
+Checked: the saved standoff gives the same bytes as before with 0.36 GB instead
+of 5.4 GB in the Go engine and 0.38 GB instead of 7.9 GB in the Python engine;
+20 variants of five other shots, 24 path problems among them, give the same
+problems. The full Python suite and the Go tests pass, and the crowd test now also
+fails when the record passes 100 MB. GitHub's Windows tests pass too.
+Not verified: that memory was what stopped the run is inferred, not
+seen: the shot built here, on 16 GB.
 
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
@@ -939,3 +975,36 @@ ratings (none yet); whether the automatic score agrees with Aryan's eye.
 - AFTER (label c3-after): smoke 87.5 -> 94.6, unseen 91.7 -> 95.8, all 88.8 -> 95.0; passing 11 -> 16 of 20; no diagram worse. Unseen c5-teams (hub) passes. Unseen c6-login still fails on the known checker flaw (repeated messages between the same two parts).
 - Verified (Linux): both engines give the same 20 of 20 results; designs_chalk 14/14 (97 with imports), designs.kos 266/266, both engines; conformance 154/154 both; agree 220/220; test_chalkfidelity 22 passed; hash baseline rewritten.
 - Not verified: Windows; Aryan's eye.
+
+## 2026-12-24 · Kosi builds a small offline study website from a brief
+
+Changed: ask Kosi for a study website with your notes in the ask, and it
+proposes a plan, waits for your yes, builds the site in a new folder of its own
+(`~/.kosika/kosi/studies/<run>`), checks it in a hidden Edge or Chrome with no
+internet, mends it once if a check fails, and keeps a record that can be
+replayed (`kosika study-site plan|build|replay`). No model is asked. The builder
+is `kosika/app_assets/study_site.kos`; the checks are `kosika/study_check.py`.
+
+Verified (Linux): two briefs written by another model and sealed until the
+builder was frozen both passed in round 2, and both replays from a fresh clone
+gave identical pages. Round 1 was one pass and one fail. 24 practice briefs
+pass. `study_site.kos` 31/31 on both engines, `test_study_site.py` 31. Full
+Python suite: 3,012 passed, 3 failed that also fail here on studio. The whole
+way from ask to site was run through Studio's server.
+
+Not verified: Windows, the laptop, the Kosi window on a screen, and any brief
+written by a person. The reader works by word rules and can miss a wish without
+saying so; two cases are in `benchmarks/study_sites/README.md`.
+
+## 2026-12-24 · A study site's plan accounts for every part of the brief
+
+Changed: Kosi's plan for a study website lists each part of the ask, in your
+words, as built, partly, left out, can't do, not understood or yours to judge.
+The test record keeps the list with the check results, and a new check fails if
+any word of the ask is missing from it.
+
+Verified (Linux): two new sealed briefs passed, and replays in a fresh clone
+were identical. `study_site.kos` 35/35 on both engines, `test_study_site.py` 34.
+
+Not verified: Windows, the laptop, the look of the longer plan in Kosi's window,
+or a brief written by a person.
