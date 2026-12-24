@@ -75,9 +75,9 @@ class KosiDoorTests(unittest.TestCase):
         think = ScriptedModelProvider([ModelResponse(content=json.dumps({"tool": "designs", "why": "it wants a picture"}))])
         told = kosi_door.ask("my little brother's birthday is on friday", think=think)
         self.assertEqual(told["plan"]["tools"], ["Designs"])
-        self.assertEqual(told["plan"]["by"], "a free model, checked")
+        self.assertEqual(told["plan"]["by"], "a model, checked")
         self.assertIn("design", told)
-        self.assertTrue(any("free model which tool fits: Designs" in s["label"] for s in told["steps"]))
+        self.assertTrue(any("a model which tool fits: Designs" in s["label"] for s in told["steps"]))
 
         # a tool Kosi does not have is not used: the plan stays Research
         think = ScriptedModelProvider([ModelResponse(content=json.dumps({"tool": "Photoshop", "why": "x"}))])

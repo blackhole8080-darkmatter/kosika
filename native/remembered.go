@@ -10,7 +10,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 )
 
@@ -88,8 +87,5 @@ func (s *rememberedSteps) keep(key, step string, inputs *Record, result Value, e
 	kept.set("inputs", inputs)
 	kept.set("result", result)
 	kept.set("step", step)
-	spare := strings.TrimSuffix(path, ".json") + ".tmp"
-	if os.WriteFile(spare, []byte(unicodeJSON(kept, true, false)), 0o644) == nil {
-		os.Rename(spare, path)
-	}
+	_ = replaceFileWith(path, []byte(unicodeJSON(kept, true, false)), 0o644)
 }

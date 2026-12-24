@@ -129,8 +129,9 @@ func TestNexusLogKeepsWhatHappened(t *testing.T) {
 	now := time.Now()
 	w.asked, w.askAt = "plan my\nmorning", 3
 	w.keepLog(now)
-	w.keepLog(now) // nothing new, nothing added
-	w.ans = &answer{Plan: &plan{Tools: []string{"Designs"}}, Steps: []step{{Ms: 900}, {Ms: 700}}}
+	w.keepLog(now)                                                                                 // nothing new, nothing added
+	w.ans = &answer{Plan: &plan{Tools: []string{"Designs"}}, Steps: []step{{Ms: 900}, {Ms: 1600}}} // each step counts from the ask
+	w.last = 4.6
 	w.keepLog(now)
 	w.acted = "Keep: working on it…" // not over yet
 	w.keepLog(now)
@@ -224,5 +225,60 @@ func TestNexusComesUpOnceThereIsAnEngine(t *testing.T) {
 	n.tick(60.2, 0.1, 1)
 	if step := n.turned - before; step < 0.1 || step > 0.5 {
 		t.Fatalf("working made the rings jump by %v", step)
+	}
+}
+
+func TestEachTryIsHeardAndTheLastFaultsStayUntilTheNextWords(t *testing.T) {
+	src := `{"try":{"n":1,"of":3,"state":"writing","text":"fn a"}}
+{"try":{"n":1,"of":3,"state":"failed","text":"fn a() {","faults":[{"line":1,"message":"no end"}]}}
+{"try":{"n":2,"of":3,"state":"writing","text":""}}
+{"answer":{"mind":{"answer":"Kosika ran its test.\n\nfn a","tries":[{"n":1,"state":"passed","text":"fn a"}]}}}
+`
+	w := &Window{asking: true}
+	w.nx.on = true
+	a, err := readLive(strings.NewReader(src), 200, nil, nil, w.hear)
+	if err != nil || a.Mind.prose() != "Kosika ran its test." || a.Mind.tooLong() {
+		t.Fatalf("%+v %v", a, err)
+	}
+	all := w.tries()
+	if len(all) != 2 || all[0].State != "failed" || len(w.nx.log) != 1 || w.nx.log[0].Text != "Try 1 of 3: 1 fault" {
+		t.Fatalf("%+v, log %+v", all, w.nx.log)
+	}
+	if f := &w.nx.tries; f.looked(all) != 0 {
+		t.Fatal("the faults went before the next try had a word")
+	}
+	all[1].Text = "fn"
+	if f := &w.nx.tries; f.looked(all) != 1 {
+		t.Fatal("the next try is not shown")
+	}
+	w.asking, w.ans = false, a
+	if line, _ := triesSay(w.tries(), true); !strings.HasPrefix(line, "It works") {
+		t.Fatal(line)
+	}
+	w.nx.on = false
+	if w.tries() != nil {
+		t.Fatal("Kosi's window shows Nexus's workbench")
+	}
+}
+
+func TestAFaultSitsUnderItsLine(t *testing.T) {
+	rows := rowsOf("one\ntwo\n", []tryFault{{Line: 1, Message: "bad"}, {Line: 9, Message: "nowhere"}})
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Text)
+	}
+	if strings.Join(got, " ") != "nowhere one bad two" || !rows[2].Fault || rows[2].N != 1 {
+		t.Fatalf("%v", rows)
+	}
+	if rows := rowsOf("", nil); len(rows) != 0 {
+		t.Fatal("an empty program has lines")
+	}
+	long := wrapped([]codeRow{{N: 1, Text: "  return seen.append(id) and more"}, {N: 2, Text: "short"}}, 20)
+	if len(long) != 3 || long[0].Text != "  return seen.append" || long[1].Text != "      (id) and more" || !long[1].More || long[2].More {
+		t.Fatalf("%+v", long)
+	}
+	line := `let a = "x // y" + b(1) // why`
+	if strings.Join(codeBits.FindAllString(line, -1), "") != line {
+		t.Fatal("colouring lost letters")
 	}
 }

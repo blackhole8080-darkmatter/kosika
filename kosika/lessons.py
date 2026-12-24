@@ -47,6 +47,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from .replace_file import replace_file
+
 #: Lessons kept for one step; the oldest go first.
 MAX_LESSONS = 500
 #: How alike two questions must be, by the share of their words they have
@@ -346,11 +348,7 @@ class Lessons:
     def _save(self, step: str, book: list[dict[str, Any]]) -> None:
         path = self._path(step)
         path.parent.mkdir(parents=True, exist_ok=True)
-        spare = path.with_suffix(".tmp")
-        spare.write_text(
-            json.dumps(book, ensure_ascii=False, indent=1), encoding="utf-8"
-        )
-        spare.replace(path)
+        replace_file(path, json.dumps(book, ensure_ascii=False, indent=1))
 
     def correct(
         self, step: str, question: str, answer: Any, *, request: str | None = None
