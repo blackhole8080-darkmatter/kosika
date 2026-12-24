@@ -2,6 +2,26 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Films joined from several shots, cut to any music
+
+Changed: new `std/software_film.kos` (names start `sf_`) turns a cut list into a film plan: cuts
+on the beat, titles, captions, joins, and an editor's checks. New `software/film.mjs` draws the
+shots, finds a track's beats (`software/beat.js`), mixes the sound and joins the frames
+(`software/film.js`), and writes the film, its subtitles and a one-page sheet of the edit.
+`software/sound.js` can now leave a plan at its own level for mixing; what it did before is
+unchanged. Spoken lines are captions only: the made voices were not pleasant to hear, so films and
+`software/sound.mjs` leave them out unless asked (`voices: true`, `--voices`).
+`examples/software/meghpur.kos` cuts `courier.kos` and `letter.kos` into one film.
+
+Tests run: std/software_film.kos 7 and meghpur.kos 1 on both engines; test_software_film.py 4;
+the Software page, hash, name-clash and conformance tests with them, 71 in all; `go test ./...`.
+Seen as made: the 19.6 s film, frame by frame against its shots at a cut, and all five joins. With
+a test track played unevenly (tempo wandering 3%), as an MP3, eight of nine cuts were within 25 ms
+of the track's true beats; the ninth waits for a line to finish, and the plan says so.
+
+Untested: how it sounds, which was measured and never heard; a real recorded song; a run on a
+laptop. A video used as a shot is not searched for camera angles or words.
+
 ## 2026-12-24 · Faces that act
 
 Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in

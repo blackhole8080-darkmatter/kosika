@@ -1,0 +1,45 @@
+// Kosika Software: "A Letter for Bhanu", the film. Two scenes set in Meghpur, the city too tall for
+// streets, cut into one: courier.kos (Ira waits for the wind and goes off the edge) and letter.kos (she
+// drops onto the roof of an old kite maker with a letter). Ten shots, told side by side: he flies his kite
+// while she waits, and she is already falling when he looks up.
+//
+//   node software/film.mjs examples/software/meghpur.kos meghpur.mp4
+//   node software/film.mjs examples/software/meghpur.kos meghpur.mp4 --music my_track.wav
+//
+// The first line cuts it to Kosika's own score, the second to a track of yours. Either way each cut, and the
+// moment she lands, is on a beat (or halfway between two, where a line has to finish).
+
+import "std/software_film.kos"
+
+fn film() -> SfCut {
+  let shots = [
+    sf_clip("letter.kos", 0, 3.2),
+    sf_join(sf_clip("courier.kos", 0, 2.7), "dissolve", 0.5),
+    // she makes up her mind, runs, and falls
+    sf_clip("courier.kos", 2.704, 4.3),
+    sf_clip("courier.kos", 4.304, 6.2),
+    sf_clip("courier.kos", 6.204, 8.6),
+    // he hears her; she lands on the beat
+    sf_clip("letter.kos", 3.204, 5),
+    sf_hit(sf_clip("letter.kos", 5.004, 7.4), 5.75),
+    sf_clip("letter.kos", 7.404, 9.9),
+    sf_clip("letter.kos", 9.904, 11.6),
+    sf_clip("letter.kos", 11.604, 14)
+  ]
+  let titles = [sf_title("A LETTER|FOR BHANU", 0, 0.6, 1.9, "low"), sf_title("MADE WITH KOSIKA", 9, 0.2, 1.7, "top")]
+  return sf_cut("A Letter for Bhanu", shots, titles, sf_own_music(92, 146.83, 4))
+}
+
+workflow main() -> SfCut {
+  step cut {
+    let out: SfCut = film()
+    return out
+  }
+}
+
+test "the film opens on the roof, and every title is on a shot it has" {
+  f = film()
+  expect f.clips.length() == 10 and f.clips[0].file == "letter.kos"
+  off = for t in f.titles where t.clip >= f.clips.length() { t }
+  expect off == []
+}
