@@ -2,7 +2,7 @@
 //
 // Asked for in a figure's kit words: "cloak" (or "crimson cloak", any cloth colour) and "long sash".
 // Each is a sheet of points held together by lengths that cannot stretch. It falls, the wind presses
-// on it (sw_wind in std/software.kos), and it slides over the body rather than through it.
+// on it (sw_blow in std/software.kos), and it slides over the body rather than through it.
 //
 // A sheet has to remember where it was, but a frame must still draw the same however it is reached.
 // So the cloth is always worked out from the start of the shot, in fixed steps, and what was worked

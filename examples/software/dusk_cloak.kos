@@ -38,7 +38,7 @@ fn acted() -> SwScene {
   let kit: SwProp[] = [
     {kind: "sword", at: [0, 0, 0], size: 1.05, t0: 0, t1: T},
     {kind: "kit: anime, broad warrior, topknot, full beard, heavy brow, armbands, red sash, long sash, red cloak", at: [0, 0, 0], size: 1, t0: 0, t1: T},
-    sw_wind(0, against(), 0, T)
+    sw_blow(0, against(), 0, T)
   ]
   return {..s, title: "One dusk, cloth in the wind", tracks: sw_join(man.concat(face)), props: kit}
 }

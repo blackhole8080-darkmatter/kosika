@@ -23,7 +23,7 @@ browser; playback on a laptop.
 
 Changed: figures in the film styles can wear a cloak and a long sash that hang free
 (new `software/cloth.js`; kit words "red cloak" and "long sash"). They follow the body,
-slide over it and blow in the wind, which is a new prop, `sw_wind`, in `std/software.kos`.
+slide over it and blow in the wind, which is a new prop, `sw_blow`, in `std/software.kos`.
 Hair sways in it too. Any frame's cloth is the same drawn alone or in sequence. New
 `std/software_heroic.kos` has five sword poses with one strong line each, and
 `examples/software/dusk_cloak.kos` is the shot of `dusk_hung.kos` with both.
