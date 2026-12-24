@@ -120,6 +120,26 @@ class SoftwarePageTest(unittest.TestCase):
             self.assertIn(f'<option value="{style["name"]}">', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloak_draws_the_same_from_any_frame_and_stays_off_the_body(self):
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+const J={root:[0,.95,0],chest:[0,1.05,0],head:[0,1.55,0],arm_l:[.235,1.47,0],arm_r:[-.235,1.47,0],fore_l:[.235,1.16,0],fore_r:[-.235,1.16,0],thigh_l:[.095,.93,0],thigh_r:[-.095,.93,0],shin_l:[.095,.48,0],shin_r:[-.095,.48,0]};
+const pose=t=>Object.fromEntries(Object.entries(J).map(([n,p])=>[n,{r:I,t:[p[0],p[1],p[2]+.5*Math.min(1,Math.max(0,(t-.4)/.2))]}]));
+const made=()=>C.make(C.of('hero, red cloak, long sash'),pose,0,[0,-5],1),a=made(),b=made();
+for(let i=0;i<=24;i++)a.at(i/24);
+const A=a.at(1),B=b.at(1);let same=0,deep=0,long=0;
+A.forEach((s,k)=>{s.p.forEach((v,i)=>{same=Math.max(same,Math.abs(v-B[k].p[i]))});
+  for(let i=s.cols;i<s.rows*s.cols;i++){const p=[0,1,2].map(q=>s.p[i*3+q]);for(const [n,x,y,r] of C.BODY){const m=pose(1)[n].t,u=x.map((v,q)=>v+m[q]),e=y.map((v,q)=>v-x[q]),w=Math.max(0,Math.min(1,e.reduce((c,v,q)=>c+v*(p[q]-u[q]),0)/e.reduce((c,v)=>c+v*v,0)));deep=Math.max(deep,r-Math.hypot(...p.map((v,q)=>v-u[q]-e[q]*w)))}}
+  for(let j=0;j<s.cols;j++){let whole=0;for(let i=0;i<s.rows-1;i++){const o=(i*s.cols+j)*3,d=o+s.cols*3;whole+=Math.hypot(s.p[d]-s.p[o],s.p[d+1]-s.p[o+1],s.p[d+2]-s.p[o+2])}long=Math.max(long,whole/s.sheet.long)}}); // from the held edge to the hem
+console.log(JSON.stringify({n:A.length,none:C.of('hero, red sash').length,same,deep,long}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertEqual((out["n"], out["none"], out["same"]), (3, 0, 0))
+        self.assertLess(out["deep"], 0.02, "the cloth sinks into the body")
+        self.assertLess(out["long"], 1.12, "the cloth stretches")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));

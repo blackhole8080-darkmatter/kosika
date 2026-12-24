@@ -190,11 +190,11 @@ function shapes(P,look,war){
   // the neck, and the two cords that run from behind the ear to the pit of the throat
   const nk=her?.80:1+.10*b;add(1,C,[0,.440,-.022],P.head,[0,.055,-.012],.052*nk,.0445*nk,18);
   for(const x of [1,-1]){add(1,C,[.012*x,.462,.030],P.head,[(her?.033:.044)*x,.052,-.018],.0085,.0125*nk,14)}
-  // the belt and its sash, knotted at the left hip with two tails
+  // the belt and its sash, knotted at the left hip with two tails, unless it has long ones (software/cloth.js)
   for(const [y,r,o] of [[.078,.019,.004],[.050,.018,.007]]){const q=section(B.hips,y);ring(2,R,y,q[2]+o-.006,(q[3]+q[4])/2+o-.006+belly*.6,r,22,0,4,q[1]+(q[3]-q[4])/2+belly*.6)}
   add(2,R,[.092,.066,.092],R,[.112,.054,.086],.026,.022,6);
-  add(2,R,[.098,.05,.102],R,[.118,-.09,.162],.016,.020,6,null,1);add(2,R,[.118,-.09,.162],R,[.110,-.23,.180],.020,.010,6,null,1);
-  add(2,R,[.104,.05,.098],R,[.146,-.07,.146],.014,.017,6,null,1);add(2,R,[.146,-.07,.146],R,[.158,-.17,.160],.017,.008,6,null,1);
+  if(!look.long_sash){add(2,R,[.098,.05,.102],R,[.118,-.09,.162],.016,.020,6,null,1);add(2,R,[.118,-.09,.162],R,[.110,-.23,.180],.020,.010,6,null,1);
+  add(2,R,[.104,.05,.098],R,[.146,-.07,.146],.014,.017,6,null,1);add(2,R,[.146,-.07,.146],R,[.158,-.17,.160],.017,.008,6,null,1)}
   if(war){ // a shoulder belt over bare skin, front and back
     band(2,[[.128,.440],[.104,.392],[.070,.335],[.010,.250],[-.060,.150],[-.112,.05]],1,.010,.0165);band(2,[[.128,.440],[.100,.385],[.060,.310],[.000,.215],[-.066,.120],[-.112,.05]],-1,.010,.0165);
     add(2,C,[.128,.440,front(.128,.440)+.010],C,[.127,.458,-.014],.0165,.0165,4);add(2,C,[.127,.458,-.014],C,[.128,.440,back(.128,.440)-.010],.0165,.0165,4)}

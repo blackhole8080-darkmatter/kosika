@@ -2,6 +2,25 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Cloth in the wind, and stronger poses
+
+Changed: figures in the film styles can wear a cloak and a long sash that hang free
+(new `software/cloth.js`; kit words "red cloak" and "long sash"). They follow the body,
+slide over it and blow in the wind, which is a new prop, `sw_wind`, in `std/software.kos`.
+Hair sways in it too. Any frame's cloth is the same drawn alone or in sequence. New
+`std/software_heroic.kos` has five sword poses with one strong line each, and
+`examples/software/dusk_cloak.kos` is the shot of `dusk_hung.kos` with both.
+`planes.js` no longer leaves a faint edge along the top of a picture.
+
+Tests run: `software.kos` 21, `software_heroic.kos` 2, `dusk_cloak.kos` 1 and
+`dusk_hung.kos` 1, on both engines; the Software page and face tests, 23 (1 skipped);
+`go test ./...`; the hash baseline. One frame in each of chalkboard, comic, clay, agni,
+nagari and sandhya was pixel for pixel what it was; that was checked before the clasp and
+the way the cloak is held were added, which only a figure with a cloak draws.
+
+Untested: playback on a laptop; two cloaked figures touching; a sword cutting through cloth
+(it passes through). The full Python suite was not run here.
+
 ## 2026-12-24 · A solid 3D figure in a painted 2.5D world
 
 Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'

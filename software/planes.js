@@ -42,6 +42,7 @@
     function frame(ctx, i, stage, t) {
       const f = plan.frames[i];
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = world.sky.top; ctx.fillRect(0, 0, W, H); // the sky's own edge can fall on the picture's first row
       plan.planes.forEach((p, k) => {
         const at = f.spots[k];
         let c = sheets[k];
