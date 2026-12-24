@@ -5,7 +5,8 @@ import sys
 
 import pytest
 
-from kosika import nexus_mind
+from kosika import nexus_mind, nexus_worker
+from kosika.mcp_server import test_program as run_program_tests
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def test_talk_goes_to_the_mind_and_is_remembered_only_in_memory(mind, tmp_path):
     mind('tell({"step": "kosika_check"})\ntell({"answer": str(len(given["history"])) + " before: " + given["text"]})\n')
     told = []
     first = nexus_mind.ask("hello there friend", emit=told.append)
-    assert first["mind"] == {"answer": "0 before: hello there friend", "model": "stand-in"}
+    assert first["mind"] == {"answer": "0 before: hello there friend", "model": "stand-in", "by": ""}
     assert "plan" in told[0] and "kosika_check" in told[1]["step"]["label"]
     assert nexus_mind.ask("and how are you feeling")["mind"]["answer"].startswith("1 before")
     kept = [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "worker.py"]
@@ -174,7 +175,51 @@ def test_a_kept_process_rests_when_nobody_asks(mind, monkeypatch):
     assert nexus_mind._kept is None and worker.poll() is not None
 
 
-def test_only_talk_about_code_brings_the_code_tools(mind):
-    mind('tell({"answer": str(given["tools"])})\n')
-    for text, wanted in [("tell me something nice about kosika", "False"), ("check this workflow for me", "True")]:
-        assert nexus_mind.think(text, [], {"model": "m"}, sys.executable, lambda _: None) == wanted
+TESTS = 'test "twice" {\n  expect twice(4) == 8\n}\n'
+TWICE = "fn twice(n: Number) -> Number { return n * 2 }\n"
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("Write a Kosika program that doubles a number.\n\n" + TESTS, {"job": "write", "tests": TESTS}),
+    ("can you make me a kosika function that counts words", {"job": "write", "tests": ""}),
+    ("Explain this program\n" + TWICE, {"job": "code"}),
+    ("how do loops work in kosika code", {"job": "code"}),
+    ("tell me something nice about kosika", {"job": ""}),
+    ("write a python function to reverse a string", {"job": "code"}),
+])
+def test_what_an_ask_wants_with_a_program(text, wanted):
+    assert nexus_mind.job_of(text) == wanted
+
+
+def test_a_program_to_mend_is_checked_first_and_goes_to_its_mind(mind):
+    ask = "Why does this fail?\n\n" + TWICE + 'test "t" {\n  let got = twice(4)\n  expect got == 8\n}'
+    job = nexus_mind.job_of(ask)
+    assert job["job"] == "mend" and job["keep"] == ["twice"] and "Expected 'expect'" in job["found"][0]
+    assert not nexus_mind.has_sign(ask) and not nexus_mind.has_sign("Write a kosika program that draws a card")
+    mind('tell({"step": "kosika_test"})\ntell({"answer": str(len(given["text"]))})\n')
+    got = nexus_mind.ask(ask + "\n" + "// more\n" * 100)
+    assert int(got["mind"]["answer"]) > 500 and "Kosika tested it" in got["mind"]["by"]
+
+
+def test_the_language_card_is_true():
+    got = run_program_tests({"source": nexus_worker.program_in(nexus_worker.CARD)})
+    assert got["ok"] and got["passed"] == 1
+    assert len(nexus_worker.CARD) < 2200
+
+
+def test_a_program_is_found_in_a_reply():
+    assert nexus_worker.program_in("Here:\n```kosika\n" + TWICE + "```\nAll tests pass!") == TWICE
+    assert nexus_worker.program_in(TWICE) == TWICE
+    assert nexus_worker.program_in("I'll fix that.") == ""
+    tricky = 'test "a } b" {\n  // }\n  expect f("}") == "{"\n}\n'
+    assert nexus_worker.without_tests(TWICE + tricky + "fn g() -> Number { return 1 }") == TWICE + "\nfn g() -> Number { return 1 }"
+
+
+def test_only_code_says_how_the_tests_went():
+    given = {"job": "write", "tests": TESTS}
+    good = nexus_worker.told_of(TWICE + TESTS, run_program_tests({"source": TWICE + TESTS}), given)
+    assert good.startswith("Kosika ran your test on this program, and it passed.") and TWICE in good
+    wrong = TWICE.replace("* 2", "* 3") + TESTS
+    bad = nexus_worker.told_of(wrong, run_program_tests({"source": wrong}), given)
+    assert "did not get this right" in bad and "left is 12, right is 8" in bad and "passed" not in bad
+    assert "nobody checked" in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), {"job": "write"})

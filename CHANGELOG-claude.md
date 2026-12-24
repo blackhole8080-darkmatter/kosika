@@ -170,13 +170,22 @@ before. Close-ups and full frames drawn in all five styles; a new video.
 Not verified: the full suites (left to CI), and playback on a real GPU. A film
 hero takes about 13 s to sculpt here against 7 s for the older figure.
 
-## 2026-12-24 · Nexus loads its code tools only for code
+## 2026-12-24 · Nexus never says "the tests pass" on its own word
 
-On the laptop a question naming "Kosika" took 25 seconds against 7.5 for a
-joke, partly because the name alone brought Kosika's code tools. Now only
-talk about code, programs or workflows does.
+Ten practice jobs with a free 4B model: 3 right, 3 partly, 3 wrong, 1 without
+an answer. Twice Nexus said its program "passes all tests" when none had run,
+and four answers did not show the program. Reading the whole language guide
+took minutes. Now code does those parts (`kosika/nexus_worker.py`): the model
+only writes, Kosika's MCP server runs the tests you gave, the faults go back
+for up to three tries, and the answer is the program with what Kosika found.
+A language card of under 2,200 letters replaces the guide. Asks to write or
+fix a Kosika program now reach Nexus's mind, up to 4,000 letters long. Other
+talk no longer loads any tools.
 
-Verified: one new test in tests/test_nexus_mind.py. Not verified: the laptop.
+Verified on Linux with real Pydantic AI 2.84.0, Kosika's MCP server and a
+scripted model: a wrong program is mended or reported as wrong, never as
+passing. Not verified: how many jobs a real model now gets right, and the
+laptop.
 
 ## 2026-12-23 · Five film styles for Kosika Software
 

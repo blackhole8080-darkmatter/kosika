@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kosi_door, kosi_memory, kosi_voice
+from . import kosi_door, kosi_memory, kosi_voice, nexus_worker
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
@@ -33,8 +33,13 @@ LOCAL = ("granite4.2:3b", "lfm3:1.7b", "qwen3:1.7b", "qwen2.5-coder:3b")
 TURNS = 6
 PATIENCE = 170.0  # seconds; the window itself gives up at three minutes
 IDLE = 600.0  # seconds its process is kept after an answer; it holds memory
-#: Kosika's code tools take seconds to load, so the name "Kosika" alone does not bring them.
-WRITES = re.compile(r"\b(kos|programs?|code|coding|workflows?)\b", re.IGNORECASE)
+MOST = 4000  # letters of an ask its own mind reads, so that a program fits
+CODE = re.compile(r"\b(kos|programs?|code|coding|functions?|workflows?)\b", re.IGNORECASE)
+KOSIKA = re.compile(r"\b(kosika|kos)\b", re.IGNORECASE)
+WRITE = re.compile(r"^\W*(?:(?:please|can you|could you|nexus|now|hey)\W+)*(write|make|create|build|give me|show me)\b", re.IGNORECASE)
+MEND = re.compile(r"\b(fix\w*|fail\w*|wrong|errors?|broken|mend|repair|correct|bugs?)\b|n't work|not work", re.IGNORECASE)
+#: Where a pasted program begins: a declaration at the start of a line.
+PASTED = re.compile(r'(?m)^[ \t]*(?:fn \w+\s*\(|record \w+\s*\{|workflow \w+\s*\(|test ")')
 
 #: What asks for the list of tools; "who are you" and "explain Kosika" are talk.
 CAPS = re.compile(r"what (can|tools)|capabilit|\babilit|your tools", re.IGNORECASE)
@@ -177,6 +182,8 @@ def running(text: str, health: Callable[[], dict[str, Any]] | None) -> str | Non
 def has_sign(text: str) -> bool:
     """Whether Kosika's own rules know what this ask wants."""
 
+    if job_of(text)["job"] in ("write", "mend"):
+        return False  # Kosika's code helper knows a few programs by heart; Nexus writes yours and has it tested
     if kosi_door.form_wanted(text) or kosi_door.actions_wanted(text):
         return True
     for workflow in ("studio_dive_wanted", "studio_link", "studio_caps_wanted"):
@@ -189,6 +196,27 @@ def has_sign(text: str) -> bool:
     if route.get("tool") == "Capabilities" and route.get("by") == "word rules":
         return bool(CAPS.search(text))
     return route.get("by") != "default"
+
+
+def job_of(text: str) -> dict[str, Any]:
+    """What the ask wants with a program, decided by words: "write" with the
+    tests you gave, "mend" with what Kosika finds in yours and the functions to
+    keep, "code" for other talk about code, or ""."""
+
+    at = PASTED.search(text)
+    asked, source = (text[:at.start()], text[at.start():].replace("```", "").strip() + "\n") if at else (text, "")
+    names = re.findall(r"(?m)^[ \t]*fn (\w+)", source)
+    if names and MEND.search(asked):
+        from .mcp_server import ToolInputError, test_program
+
+        try:
+            found = nexus_worker.faults_of(test_program({"source": source}))
+        except ToolInputError as exc:
+            found = [str(exc)]
+        return {"job": "mend", "keep": names, "found": found}
+    if not names and WRITE.search(asked) and CODE.search(asked) and KOSIKA.search(asked):
+        return {"job": "write", "tests": source}
+    return {"job": "code" if names or CODE.search(asked) else ""}
 
 
 def _start(runner: str) -> subprocess.Popen[str]:
@@ -231,7 +259,7 @@ def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], run
 
     global _kept, _rest
     given = {**chosen, "text": text, "history": history, "kosika_python": sys.executable, "root": str(ROOT),
-             "tools": bool(WRITES.search(" ".join([text, *(you for you, _ in history[-2:])])))}
+             **job_of(text)}
     with _turn_lock:
         if _rest is not None:
             _rest.cancel()
@@ -310,7 +338,8 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     """Nexus's answer. health tells which services answer now; the rest of
     studio goes to Kosika's own ask (runs, think)."""
 
-    text = text.strip()[:500]
+    whole = text.strip()[:MOST]
+    text = whole[:500]
 
     def by_kosika(first: list[dict[str, Any]]) -> dict[str, Any]:
         answer = kosi_memory.remembered_ask(text, kosi_door.ask, emit=emit, **studio)
@@ -330,7 +359,7 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
             with _talk_lock:
                 _talk.append((text, said))
             return {"plan": plan, "tool": tool, "mind": {"answer": said, "model": "", "by": by}, "steps": steps}
-    if has_sign(text):
+    if has_sign(whole):
         return by_kosika([])
     runner, chosen = python(), model()
     if runner is None or chosen is None:
@@ -343,12 +372,13 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     with _talk_lock:
         history = list(_talk)
     try:
-        said = think(text, history, chosen, runner,
+        said = think(whole, history, chosen, runner,
                      lambda tool: steps.append(kosi_door._step("Nexus used " + tool + ", through Kosika's MCP server", began, short=tool)))
     except (RuntimeError, OSError) as exc:
         steps.append(kosi_door._step(f"Pydantic AI on {name} did not answer ({str(exc)[:200]}), so Kosika did", began, short="Own mind failed"))
         return by_kosika(steps)
     with _talk_lock:
-        _talk.append((text, said))
-    steps.append(kosi_door._step(f"Pydantic AI answered, on {name}. Nobody checked the answer", began, short="Think"))
-    return {"plan": plan, "tool": "Pydantic AI", "mind": {"answer": said, "model": name}, "steps": steps}
+        _talk.append((whole, said))
+    by = f"Pydantic AI on {name} wrote the program, and Kosika tested it" if any(s.get("short") == "kosika_test" for s in steps) else ""
+    steps.append(kosi_door._step(by or f"Pydantic AI answered, on {name}. Nobody checked the answer", began, short="Think"))
+    return {"plan": plan, "tool": "Pydantic AI", "mind": {"answer": said, "model": name, "by": by}, "steps": steps}

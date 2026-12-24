@@ -4,20 +4,27 @@ Studio (nexus_mind.py) starts this with a Python that has Pydantic AI, which
 Kosika itself does not depend on, and keeps it for the next asks, because
 loading Pydantic AI takes seconds. Each ask is one JSON line on standard input;
 JSON lines go out: {"step": ...} as it works, then {"answer": ...} or
-{"error": ...}. It stops when its input closes, so it never outlives Studio. Its only tools are Kosika's own MCP server, which works in a
-temporary folder and never reaches a real model, file or network.
+{"error": ...}. It stops when its input closes, so it never outlives Studio.
+
+When a program is wanted, the model only writes. Code here takes the program
+out of its reply, has Kosika's own MCP server run the tests, hands the faults
+back for another try, and says how it went. So "the tests pass" is never the
+model's word. That server works in a temporary folder and never reaches a real
+model, file or network.
 """
 
 import os
 import sys
 
-# Started by path, this folder leads sys.path, where kosika/ast.py would
-# stand in for Python's own ast.
-_here = os.path.dirname(os.path.abspath(__file__))
-sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != _here]
+if __name__ == "__main__":
+    # Started by path, this folder leads sys.path, where kosika/ast.py would
+    # stand in for Python's own ast.
+    _here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != _here]
 
 import asyncio  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 from typing import Any  # noqa: E402
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -27,13 +34,40 @@ PERSONA = """You are Nexus, a hologram super agent beside Kosi in Kosika. Compos
 Kosi is the first super agent and your ally: golden and warm, it plans asks and hands them to Kosika's tools and helpers.
 You are the second: you think with outside agent software, Pydantic AI, so the two can be compared and Kosika improved.
 You are not faster, stronger or cleverer than Kosi, and you never boast. In your window Kosika's tools still draw, research and open pages.
-You yourself can only talk, and use the tools you are given. You cannot open, save, send or run anything on this computer.
-Never claim something was done unless a tool result says so. Say plainly when you do not know.
+You yourself can only talk, and write Kosika programs that Kosika then tests. You cannot open, save, send or run anything on this computer.
+Never claim that something was done or tested. Say plainly when you do not know.
 Answer in one to three short sentences, in plain text."""
-WRITING = """To write Kosika, read kosika_guide first, then use kosika_check until it passes before you show a program."""
-TOOLS = {"kosika_guide", "kosika_check", "kosika_test", "kosika_run"}
-#: Model calls in one turn, so a small model cannot go round for ever.
-REQUESTS = 12
+
+#: The language in a few hundred tokens. The whole guide is about 5,000, which
+#: a laptop's processor needs minutes to read. Its program is tested in
+#: tests/test_nexus_mind.py.
+CARD = """Kosika is its own language, not Python or JavaScript. A whole program with a test:
+```kosika
+fn label_all(names: Text[], limit: Number) -> Text[] {
+  if names.is_empty() { return [] }
+  let long = for name in names where name.length() > limit { name.upper() }
+  var count = 0
+  for name in long { count += 1 }
+  let word = if count == 1 { "one" } else { count.to_text() + " names" }
+  return long.unique().append(word)
+}
+
+test "labels" {
+  expect label_all(["ab", "abcd"], 3) == ["ABCD", "one"]
+  expect not label_all([], 3).contains("x")
+}
+```
+Types: Text, Number, Bool, Text[], Number[]. Text? may be null: use value.or("").
+A test holds only expect lines, never let. A function's last line is a return. No semicolons, no len(x), no && || !: write and, or, not.
+let never changes; var may. A number before text needs .to_text(). Division gives a fraction: (a / b).floor().
+Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() replace(a, b) slice(start, end)
+Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
+items[0] is an item; items.first() and items.last() may be null."""
+WRITING = "Reply with the whole program in one ```kosika block and nothing else. Kosika tests it for you."
+MENDING = "Reply with the whole corrected program in one ```kosika block and nothing else. Change as little as you can. Kosika tests it for you."
+#: Times the model may write one program.
+TRIES = 3
+STARTS = re.compile(r"(?:\s*//[^\n]*\n)*\s*(?:fn|record|workflow|model|test|import)\s")
 
 
 def tell(event: dict[str, Any]) -> None:
@@ -59,38 +93,114 @@ def settings_of(given: dict[str, Any]) -> Any:
     return None
 
 
+def program_in(text: str) -> str:
+    """The program in a reply: its longest fenced block, or the whole reply
+    when that starts like one; else ""."""
+
+    blocks = re.findall(r"```[\w-]*\n(.*?)(?:```|\Z)", text, re.DOTALL)
+    found = (max(blocks, key=len) if blocks else text).strip()
+    return found + "\n" if STARTS.match(found) else ""
+
+
+def without_tests(source: str) -> str:
+    """A program with its test blocks taken out. A brace in a quoted text or
+    a comment does not count."""
+
+    kept, at = [], 0
+    for head in re.finditer(r'(?m)^[ \t]*test\s+"', source):
+        if head.start() < at:
+            continue
+        kept.append(source[at:head.start()])
+        depth, at = 0, len(source)
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|[{}]', source[head.end() - 1:]):
+            depth += {"{": 1, "}": -1}.get(bit[0], 0)
+            if bit[0] == "}" and depth <= 0:
+                at = head.end() - 1 + bit.end()
+                break
+    return "".join([*kept, source[at:]]).strip()
+
+
+def faults_of(got: dict[str, Any]) -> list[str]:
+    """What kosika_test found wrong, in its own words; [] when nothing is."""
+
+    if got.get("ok"):
+        return []
+    rows = [f"line {p['line']}: {p['message']}" if p.get("line") else str(p.get("message")) for p in got.get("problems") or []]
+    rows += [f"test \"{t['name']}\": {t['message']}" for t in got.get("tests") or [] if not t.get("passed")]
+    return rows or [str(got.get("message") or "it did not run")]
+
+
+def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
+    """The whole answer about a program. Code chooses every word of it."""
+
+    faults, count, lines = faults_of(got), len(got.get("tests") or []), []
+    if given.get("found"):
+        lines.append("What Kosika found wrong: " + "; ".join(given["found"][:3]) + ".")
+    if faults:
+        lines.append(f"I did not get this right in {TRIES} tries. Kosika still finds: {'; '.join(faults[:3])}. My last program:")
+    elif count:
+        whose = "your" if given.get("tests") else "its"
+        lines.append(f"Kosika ran {whose} {'test' if count == 1 else f'{count} tests'} on this program, and {'it' if count == 1 else 'all'} passed.")
+        if not given.get("tests"):
+            lines.append("The tests are part of the program, so read them too.")
+    else:
+        lines.append("Kosika finds no mistake in this program, but it has no tests, so nobody checked that it does what you want.")
+    return "\n".join(lines) + "\n\n" + program.strip()
+
+
+async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
+    """Write or mend a program: the model writes, Kosika tests, and the faults
+    go back to the model."""
+
+    from fastmcp import Client
+    from fastmcp.client.transports import StdioTransport
+
+    server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
+    ask, history, program, got = given["text"], [], "", {}
+    if given.get("found"):
+        ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
+    async with Client(server) as kosika:
+        for _ in range(TRIES):
+            done = await agent.run(ask, message_history=history, **run)
+            history = done.all_messages()
+            fresh = program_in(str(done.output))
+            if fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
+                fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
+            lost = [name for name in given.get("keep") or [] if not re.search(rf"\bfn\s+{re.escape(name)}\b", fresh)]
+            if not fresh or lost:
+                ask = "Reply with the whole program in one ```kosika block" + (", and keep " + ", ".join(lost) if lost else "") + "."
+                continue
+            tell({"step": "kosika_test"})
+            program = fresh
+            got = (await kosika.call_tool("kosika_test", {"source": program}, raise_on_error=False)).structured_content or {}
+            faults = faults_of(got)
+            if not faults:
+                break
+            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+    return told_of(program, got, given) if program else f"I could not do this: in {TRIES} tries the model gave no whole program."
+
+
 async def turn(given: dict[str, Any], model: Any) -> str:
-    from pydantic_ai import Agent, UsageLimits
+    from pydantic_ai import Agent
     from pydantic_ai.messages import (
-        FunctionToolCallEvent,
         ModelRequest,
         ModelResponse,
         TextPart,
         UserPromptPart,
     )
 
-    toolsets = []
-    if given.get("tools"):
-        from fastmcp.client.transports import StdioTransport
-        from pydantic_ai.mcp import MCPToolset
-
-        server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
-        toolsets = [MCPToolset(server).filtered(lambda _, tool: tool.name in TOOLS)]
+    job = given.get("job") or ""
+    where = PERSONA + "\nYour model runs " + ("on this laptop." if given.get("base_url") else "at a cloud service.")
+    said = {"write": CARD + "\n" + WRITING, "mend": CARD + "\n" + MENDING, "code": where + "\n" + CARD}.get(job, where)
+    # History without instructions in it would drop them: send them each run.
+    agent = Agent(model, instructions=said)
+    run = {"model_settings": settings_of(given)}
+    if job in ("write", "mend"):
+        return await write(given, agent, run)
     history: list[Any] = []
     for you, nexus in given.get("history") or []:
         history += [ModelRequest(parts=[UserPromptPart(you)]), ModelResponse(parts=[TextPart(nexus)])]
-
-    async def heard(_: Any, events: Any) -> None:
-        async for event in events:
-            if isinstance(event, FunctionToolCallEvent):
-                tell({"step": event.part.tool_name})
-
-    # History without instructions in it would drop them: send them each run.
-    where = "Your model runs on this laptop." if given.get("base_url") else "Your model runs at a cloud service."
-    agent = Agent(model, instructions=PERSONA + "\n" + where + ("\n" + WRITING if toolsets else ""), toolsets=toolsets)
-    done = await agent.run(given["text"], message_history=history, event_stream_handler=heard,
-                           model_settings=settings_of(given),
-                           usage_limits=UsageLimits(request_limit=REQUESTS))
+    done = await agent.run(given["text"], message_history=history, **run)
     return str(done.output).strip()
 
 

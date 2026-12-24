@@ -51,8 +51,9 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
 - An ask that Kosika's rules have no sign for goes to Nexus's own mind:
   Pydantic AI in its own process (`kosika/nexus_mind.py`, `nexus_worker.py`),
   on a local Ollama model, on Groq's free model when "Chat" is set to the
-  cloud, or on `NEXUS_MODEL`; never through the model router. It can talk and
-  check Kosika programs in a temporary folder, nothing else. A plain sum, what is running, and how Nexus differs from Kosi
+  cloud, or on `NEXUS_MODEL`; never through the model router. It can talk, and
+  write or fix a Kosika program: Kosika runs the tests in a temporary folder and
+  code, not the model, says how they went. Nothing else. A plain sum, what is running, and how Nexus differs from Kosi
   are answered with no model. The process is kept for ten quiet minutes. Talk stays in Studio's memory until Studio stops. Without it, Studio answers as for Kosi.
   To set it up, make a Python environment in `~/.kosika/kosi/nexus-env` and
   install `benchmarks/nexus/requirements.txt` in it, or name a Python that has
