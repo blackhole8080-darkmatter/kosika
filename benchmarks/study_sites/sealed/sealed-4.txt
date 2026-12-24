@@ -1,0 +1,15 @@
+Hey, I'd love a simple offline study website built from my notes. It should let me paste my grammar facts and have a clean, plain layout—like a notebook page—so I can easily read and review them. I need it to show each fact clearly, let me test myself with flashcards (click to reveal answers), and let me mark which ones I've mastered or still need to review. It should also let me add a small note next to each fact, like “remember this one!” or “I forgot the rule.” And it should work completely offline—no internet needed—so I can use it anytime.  
+
+Here are my grammar notes:  
+- Past tense "walked" comes from the base form "walk" with -ed.  
+- Present perfect uses "have/has + past participle" (e.g., "I have finished").  
+- "Be" verbs change in form (am/is/are) depending on subject.  
+- Passive voice uses "be + past participle" (e.g., "The book was read").  
+- "Who" asks for a subject; "whom" asks for an object.  
+- "That" refers to a specific thing; "which" refers to a thing in a group.  
+- Subject-verb agreement: singular subjects take singular verbs, plural take plural.  
+- "Fewer" is for countable things; "less" is for uncountable.  
+- "Because" shows cause; "since" can mean cause or time.  
+- "Who" and "whom" are tricky—whom is object form.  
+- "Between" means two things; "among" means more than two.  
+- "Its" is possessive of a thing; "it's" is "it is."

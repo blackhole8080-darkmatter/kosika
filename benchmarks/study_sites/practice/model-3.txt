@@ -1,0 +1,14 @@
+I want a simple, offline Python study website that just shows my notes in a clean, readable layout—no fancy tools or code. It should open in a browser, work without internet, and stay exactly as I write it—no editing or changes. The notes should be in a vertical list, each point clearly numbered and spaced so I can easily read and review them. I don’t need navigation or buttons—just the notes displayed nicely.
+
+1. Python is case-sensitive, so "print" and "Print" are different.  
+2. Variables store data and can be changed later.  
+3. The print() function shows output to the screen.  
+4. Comments start with # and don’t affect the code.  
+5. Indentation is important in Python—wrong spacing causes errors.  
+6. Strings are text in quotes, like "Hello" or 'World'.  
+7. You can add numbers with +, like 2 + 3 = 5.  
+8. The input() function lets users type in data.  
+9. Every program starts with a main block or a simple line of code.  
+10. There are built-in functions like len(), type(), and range().  
+11. You can use print() to see variables or test values.  
+12. Always start with a simple example—like printing "Hello World"—to understand the basics.

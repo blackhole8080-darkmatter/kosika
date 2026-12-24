@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Faces that act
+
+Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
+`sw_expressions`, and three new face axes, `skew` (one side does more), `look_x` and `look_y`
+(where the eyes go), with dials in the editor. `std/software_acting.kos` plays a change of
+feeling in order: eyes, brows, mouth, head. In the six film styles the painted skin follows the
+face (`feelOf` in `software/figure.js`): cheeks lift, the brow knots, the forehead creases, tears
+run. The shade on skin has a softer step. The figure's build and rig are not touched.
+`examples/software/close_up.kos`, "The Horn", tells 12.5 seconds with two faces.
+
+Tests run: std/software_acting.kos 5, std/software_ik.kos 7 and close_up.kos 1 on both engines;
+the Software page and face tests (two of them new). Looked at by eye: the whole of "The Horn", and
+ten feelings on a warrior and a young woman. One frame each in chalkboard, comic, clay and
+painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles; the new dials were not clicked in the editor;
+playback on a laptop.
+
 ## 2026-12-24 · Painted form in the face, skin and hair
 
 Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):
@@ -927,3 +945,23 @@ ratings (none yet); whether the automatic score agrees with Aryan's eye.
 - AFTER (label c3-after): smoke 87.5 -> 94.6, unseen 91.7 -> 95.8, all 88.8 -> 95.0; passing 11 -> 16 of 20; no diagram worse. Unseen c5-teams (hub) passes. Unseen c6-login still fails on the known checker flaw (repeated messages between the same two parts).
 - Verified (Linux): both engines give the same 20 of 20 results; designs_chalk 14/14 (97 with imports), designs.kos 266/266, both engines; conformance 154/154 both; agree 220/220; test_chalkfidelity 22 passed; hash baseline rewritten.
 - Not verified: Windows; Aryan's eye.
+
+## 2026-12-24 · Kosi builds a small offline study website from a brief
+
+Changed: ask Kosi for a study website with your notes in the ask, and it
+proposes a plan, waits for your yes, builds the site in a new folder of its own
+(`~/.kosika/kosi/studies/<run>`), checks it in a hidden Edge or Chrome with no
+internet, mends it once if a check fails, and keeps a record that can be
+replayed (`kosika study-site plan|build|replay`). No model is asked. The builder
+is `kosika/app_assets/study_site.kos`; the checks are `kosika/study_check.py`.
+
+Verified (Linux): two briefs written by another model and sealed until the
+builder was frozen both passed in round 2, and both replays from a fresh clone
+gave identical pages. Round 1 was one pass and one fail. 24 practice briefs
+pass. `study_site.kos` 31/31 on both engines, `test_study_site.py` 31. Full
+Python suite: 3,012 passed, 3 failed that also fail here on studio. The whole
+way from ask to site was run through Studio's server.
+
+Not verified: Windows, the laptop, the Kosi window on a screen, and any brief
+written by a person. The reader works by word rules and can miss a wish without
+saying so; two cases are in `benchmarks/study_sites/README.md`.
