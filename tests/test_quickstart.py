@@ -218,6 +218,21 @@ def test_opening_studio_does_not_wait_long_for_the_model_router(tmp_path, monkey
     monkeypatch.setattr(quickstart, "wake_router", lambda wait: "It is not there.")
     assert quickstart.wake_models(5.0) == (["It is not there."], False)
 
+    # With no router, a slow Ollama is given longer: it is the only model.
+    waits = []
+
+    def slow_ollama(wait: float, started: bool = False) -> str:
+        waits.append((wait, started))
+        return "Ollama was not running, so Studio started it." if started else quickstart.OLLAMA_STARTING
+
+    monkeypatch.setattr(quickstart, "wake_ollama", slow_ollama)
+    assert "started it" in quickstart.wake_models(5.0)[0][0]
+    assert waits == [(5.0, False), (quickstart.ONLY_OLLAMA_SECONDS, True)]
+    monkeypatch.setattr(quickstart, "wake_router", lambda wait: "")
+    monkeypatch.setattr(quickstart, "_answers", lambda port: True)
+    assert quickstart.wake_models(5.0) == ([quickstart.OLLAMA_STARTING], True)
+    assert len(waits) == 3
+
 
 def test_the_router_finds_the_modules_beside_it_in_the_installed_python(tmp_path):
     """-I leaves the script's folder out, as the installed app's Python does."""

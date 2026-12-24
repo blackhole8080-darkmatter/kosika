@@ -433,7 +433,8 @@ packages Kosika does not depend on.
 - Opening Kosika Studio took about 70 seconds on a Windows laptop when Ollama
   and the model router were off, close to the 90 seconds after which the app
   gives up. Studio waited for the router by counting 40 tries, and Windows takes
-  a second to refuse each. It now wakes both at once and waits about 5 seconds.
+  a second to refuse each. It now wakes both at once and waits about 5 seconds,
+  or up to 20 for Ollama when there is no router to ask instead.
 - The router never started from the installed app: that app's Python does not
   look for modules beside a script, so the router stopped at its first import.
   It is now started with its own folder on the path.
@@ -441,7 +442,8 @@ packages Kosika does not depend on.
 
 Checked: two new tests, one on the clock Windows showed and one with a Python
 that leaves the script's folder out, plus the real router started that way.
-Not verified: on Windows; the laptop is next.
+On the laptop the window opened in 12 seconds, with the router off and Ollama on.
+Not verified: on the laptop with both off.
 
 ## 2026-12-23 · What the installer's first laptop test found
 
