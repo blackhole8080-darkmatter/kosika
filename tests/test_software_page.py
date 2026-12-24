@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -117,6 +118,201 @@ class SoftwarePageTest(unittest.TestCase):
         self.assertEqual(data, made["styles"])
         for style in data:
             self.assertIn(f'<option value="{style["name"]}">', page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const I=[1,0,0,0,1,0,0,0,1],run=t=>4*Math.min(1,Math.max(0,t-1)); // still, then 4 m/s along x for a second, then still
+const pose=t=>({root:{r:I,t:[run(t),.95,0]},head:{r:I,t:[run(t),1.5,0]}}),stood=t=>({root:{r:I,t:[4,.95,0]},head:{r:I,t:[4,1.5,0]}});
+const at=(p,t)=>[...window.KosikaFigure.sway(p,'',t,[0,0],0)],far=t=>at(pose,t).map((v,i)=>v-at(stood,t)[i]);
+console.log(JSON.stringify({start:far(1.15),stop:far(2.15),settled:far(4.5),again:[at(pose,1.7),(at(pose,3),at(pose,.2),at(pose,1.7))]}));
+"""
+        figure = Path(sp.PLAYER).parent / "figure.js"
+        run = subprocess.run(["node", "-e", script, str(figure)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name, tip in (("hair", 3), ("sash", 9), ("skirt", 15)):
+            self.assertLess(made["start"][tip], -0.01, f"{name} should be left behind when the figure sets off")
+            self.assertGreater(made["stop"][tip], 0.01, f"{name} should swing past when the figure stops")
+        self.assertLess(max(abs(v) for v in made["settled"]), 0.003)
+        self.assertEqual(made["again"][0], made["again"][1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_every_expression_draws_a_different_face_and_only_an_open_mouth_drops_the_jaw(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const c=[.5,.5,.5],out={};
+for(const [name,[smile,brow,open,blink]] of Object.entries(JSON.parse(process.argv[2]))){
+  const f=window.KosikaFigure.face({smile,brow,open,blink,gaze:[0,0],lit:1,look:{},white:c,iris:c,pupil:c,ink:c,hair:c,skin:c,dark:c});
+  const n=[...f.strips.flatMap(s=>[...s.a,...s.b]),...f.lines.flatMap(l=>l.pts)].flat();
+  out[name]={drawn:JSON.stringify([f.strips,f.lines]),jaw:f.jaw,sound:n.every(v=>Number.isFinite(v)&&Math.abs(v)<.25)}}
+console.log(JSON.stringify(out));
+"""
+        player = Path(sp.PLAYER).read_text(encoding="utf-8")
+        dials = {name: [float(v) for v in values.split(",")] for name, values in re.findall(r"(\w+):\[([-\d.,]+)\]", player.split("const EXPR=", 1)[1].split("};", 1)[0])}
+        self.assertGreaterEqual(len(dials), 9)
+        figure = Path(sp.PLAYER).parent / "figure.js"
+        run = subprocess.run(["node", "-e", script, str(figure), json.dumps(dials)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertEqual(len({face["drawn"] for face in made.values()}), len(dials))
+        for name, face in made.items():
+            self.assertTrue(face["sound"], name)
+            self.assertEqual(face["jaw"] > 0, dials[name][2] > 0, name)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_city_grows_the_same_from_its_seed_and_leaves_its_middle_open(self) -> None:
+        script = r"""
+const fs=require('fs');for(const f of process.argv.slice(1))(0,eval)(fs.readFileSync(f,'utf8'));
+const C=globalThis.KosikaCity,at=[0,-84,0,26,8,90],a=C.build(at,520),b=C.build(at,520),c=C.build([0,-84,0,26,9,90],520);
+let near=1e9,sound=a.tris.length%30===0;for(let i=0;i<a.tris.length;i++)sound=sound&&Number.isFinite(a.tris[i]);
+for(const q of a.towers)near=Math.min(near,Math.hypot(q.x,q.z)-Math.hypot(q.w,q.d)/2);
+// what each corner says it is: a wall, plain stone or a dome; and how near any stonework comes to the open middle
+const parts={wall:0,stone:0,dome:0};let stone=1e9;for(let i=0;i<a.tris.length;i+=10){const k=a.tris[i+7]*8,t=Math.round(k);if(t>5)continue;parts[Math.abs(k-t)<.12?'wall':k>t?'stone':'dome']++;stone=Math.min(stone,Math.hypot(a.tris[i],a.tris[i+2]))}
+const L=globalThis.KosikaLettering;
+console.log(JSON.stringify({parts,stone,triangles:a.tris.length/30,same:Buffer.compare(Buffer.from(a.tris.buffer),Buffer.from(b.tris.buffer))===0,other:JSON.stringify(a.towers)!==JSON.stringify(c.towers),
+  towers:a.towers.length,near,sound,longer:L.measure('THE WIND')>L.measure('WIND'),unknown:Number.isFinite(L.measure('~'))}));
+"""
+        here = Path(sp.PLAYER).parent
+        run = subprocess.run(["node", "-e", script, str(here / "city.js"), str(here / "lettering.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("same", "other", "sound", "longer", "unknown"):
+            self.assertTrue(made[name], name)
+        self.assertGreater(made["towers"], 400)
+        self.assertGreaterEqual(made["near"], 26)
+        self.assertTrue(all(made["parts"].values()), made["parts"])
+        self.assertGreater(made["stone"], 24)  # balconies and piers stay out of the middle too
+        self.assertLess(made["triangles"], 800_000)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_rooftop_is_flat_to_stand_on_inside_its_rail(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const v=globalThis.KosikaCity.terrace([1,2,9,8,80],[.1,.2,.3],[.7,.8,.9]);let sound=v.length%30===0,open=0,low=0,colours=new Set();
+for(let i=0;i<v.length;i+=10){for(let k=0;k<10;k++)sound=sound&&Number.isFinite(v[i+k]);const [x,y,z]=[v[i]-1,v[i+1],v[i+2]-2];
+  // clear of the rail and of the pavilion in the far right corner, nothing may stick up
+  if(Math.abs(x)<4&&Math.abs(z)<3.5&&!(x>1.2&&z<-.8))open=Math.max(open,y);low=Math.min(low,y);colours.add(v[i+6].toFixed(1)+v[i+9])}
+console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "city.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"])
+        self.assertLess(made["open"], 0.02)
+        self.assertAlmostEqual(made["low"], -80, places=3)
+        self.assertEqual(made["colours"], ["0.111", "0.711"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;
+const m3=(a,b)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]);return o},ap=(m,p)=>[0,1,2].map(i=>m.r[i*3]*p[0]+m.r[i*3+1]*p[1]+m.r[i*3+2]*p[2]+m.t[i]);
+const rot=(x,y,z)=>{const c=v=>Math.cos(v*D),s=v=>Math.sin(v*D);return m3([c(z),-s(z),0,s(z),c(z),0,0,0,1],m3([c(y),0,s(y),0,1,0,-s(y),0,c(y)],[1,0,0,0,c(x),-s(x),0,s(x),c(x)]))};
+const parts=[['root','',[0,.95,0]],['chest','root',[0,.1,0]],['head','chest',[0,.5,0]],...['l','r'].flatMap(s=>{const x=s==='l'?1:-1;return [['arm_'+s,'chest',[.235*x,.42,0]],['fore_'+s,'arm_'+s,[0,-.31,0]],['thigh_'+s,'root',[.095*x,-.02,0]],['shin_'+s,'thigh_'+s,[0,-.45,0]],['foot_'+s,'shin_'+s,[0,-.45,0]]]})].map(([name,parent,joint])=>({name,parent,joint}));
+const tracks=[{part:'root',axis:'py',keys:[{t:0,v:.94}]},{part:'arm_r',axis:'x',keys:[{t:0,v:-50},{t:2,v:-50},{t:2.3,v:-80},{t:6,v:-80}]},{part:'thigh_l',axis:'x',keys:[{t:0,v:-10}]},{part:'shin_l',axis:'x',keys:[{t:0,v:16}]}];
+const value=(part,axis,t,d)=>{const tr=tracks.find(q=>q.part===part&&q.axis===axis);if(!tr)return d;const k=tr.keys;if(t<=k[0].t)return k[0].v;for(let i=1;i<k.length;i++)if(t<=k[i].t)return k[i-1].v+(k[i].v-k[i-1].v)*(t-k[i-1].t)/(k[i].t-k[i-1].t);return k[k.length-1].v};
+const plain=t=>{const o={};for(const p of parts){const v=a=>value(p.name,a,t,0),l={r:rot(v('x'),v('y'),v('z')),t:p.name==='root'?[v('px'),value('root','py',t,.95),v('pz')]:p.joint};o[p.name]=p.parent?{r:m3(o[p.parent].r,l.r),t:ap(o[p.parent],l.t)}:l}return o};
+const scene=(props,cut=3)=>({seconds:6,parts,tracks,camera:[{t:0},{t:cut},{t:cut+.004},{t:6}],props}),life=(side,cut)=>K.make(scene([{kind:'life',at:[0,side],size:1,t0:0,t1:6}],cut),value,plain);
+const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])),tilt=M=>Math.asin(M.r[3])/D,L=life(1),R=life(-1),a=L(1),p=plain(1),b=R(1);let slide=0,sound=true;
+for(let i=0;i<120;i++){const q=L(i*.05);for(const k in q)sound=sound&&q[k].t.every(Number.isFinite)&&q[k].r.every(Number.isFinite);for(const f of ['foot_l','foot_r'])slide=Math.max(slide,gap(q[f].t,a[f].t))}
+const hand=M=>ap(M.fore_r,[0,-.33,0]),pass=[{kind:'letter',at:[0,0],size:1,t0:0,t1:4},{kind:'letter',at:[1,1],size:1,t0:4,t1:6}],H=K.make(scene([{kind:'life',at:[0,1],size:1,t0:0,t1:6},...pass]),value,plain);
+const fresh=life(1),apart=life(1,2.2),arm=t=>hand(L(t))[1]-hand(plain(t))[1];
+console.log(JSON.stringify({same:K.make(scene([]),value,plain)===plain,sound,slide,stay:gap(a.foot_l.t,p.foot_l.t),left:a.root.t[0]-p.root.t[0],right:b.root.t[0]-p.root.t[0],hips:tilt(a.root),chest:tilt(a.chest),
+  again:gap(fresh(4.4).head.t,L(4.4).head.t),held:gap(hand(H(4)),hand(plain(4))),late:arm(2.2),cut:gap(hand(apart(2.19)),hand(life(1,5)(2.19)))}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "life.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["same"])  # a scene that asks for no life is drawn from its tracks alone
+        self.assertTrue(made["sound"])
+        self.assertLess(made["slide"], 0.002)
+        self.assertLess(made["stay"], 0.002)
+        self.assertGreater(made["left"], 0.03)
+        self.assertLess(made["right"], -0.03)
+        self.assertGreater(made["hips"], 2)  # the hips and the chest tilt against each other
+        self.assertLess(made["chest"], -1)
+        self.assertLess(made["again"], 1e-9)  # any frame can be drawn by itself
+        self.assertLess(made["held"], 0.002)
+        self.assertLess(made["late"], -0.01)  # a raised hand trails the pose
+        self.assertGreater(made["cut"], 1e-4)  # and what is past a cut is not felt before it
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_voice_is_the_same_every_time_and_puts_each_sound_in_its_place(self) -> None:
+        script = r"""
+const fs=require('fs');for(const f of process.argv.slice(1))(0,eval)(fs.readFileSync(f,'utf8'));const S=globalThis.KosikaVoice,R=24000;
+const line=(hz,tract,ps)=>{let t=0;const phones=ps.map(([p,dur])=>{const o={p,t,dur,up:0};t+=dur;return o});return {words:'x',hz,tract,age:0,t:.5,dur:t,gain:.8,pan:0,phones}};
+// how strong a band is, over a stretch of time
+const band=(x,a,b,lo,hi)=>{let s=0,n=0;const i0=a*R|0,N=(b-a)*R|0;for(let f=lo;f<=hi;f+=20){let c=0,d=0;for(let i=0;i<N;i++){const w=2*Math.PI*f*i/R,h=.5-.5*Math.cos(2*Math.PI*i/N);c+=x[i0+i]*Math.cos(w)*h;d+=x[i0+i]*Math.sin(w)*h}s+=c*c+d*d;n++}return s/n/N/N};
+const ee=S.speak(line(120,1,[['IY1',.4]]),R),ah=S.speak(line(120,1,[['AA1',.4]]),R),see=S.speak(line(120,1,[['S',.2],['IY1',.3]]),R),pap=S.speak(line(120,1,[['AA1',.2],['P',.14],['AA1',.2]]),R),again=S.speak(line(120,1,[['IY1',.4]]),R);
+const pitch=x=>{let best=0,at=0;for(let L=R/320|0;L<R/80;L++){let s=0;for(let i=0;i<4000;i++)s+=x[4000+i]*x[4000+i+L];if(s>best){best=s;at=L}}return R/at};
+const plan={seconds:2,sounds:[],lines:[line(120,1,[['AA1',.4]])]},film=globalThis.KosikaSound.render(plan,R),loud=(x,a,b)=>{let s=0;for(let i=a*R|0;i<b*R;i++)s+=x[i]*x[i];return Math.sqrt(s/((b-a)*R))};
+console.log(JSON.stringify({same:ee.every((v,i)=>v===again[i]),sound:[ee,ah,see,pap].every(x=>x.every(v=>Number.isFinite(v)&&Math.abs(v)<=1)),
+  ee:band(ee,.1,.3,2000,2400)/band(ee,.1,.3,900,1300),ah:band(ah,.1,.3,2000,2400)/band(ah,.1,.3,900,1300),hiss:band(see,.05,.17,4500,6500)/band(see,.05,.17,300,1500),
+  shut:loud(pap,.225,.26)/loud(pap,.08,.16),low:pitch(ah),high:pitch(S.speak(line(210,.86,[['AA1',.4]]),R)),before:loud(film.left,.1,.45),during:loud(film.left,.6,.8)}));
+"""
+        here = Path(sp.PLAYER).parent
+        run = subprocess.run(["node", "-e", script, str(here / "voice.js"), str(here / "sound.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["same"])
+        self.assertTrue(made["sound"])
+        self.assertGreater(made["ee"], 2)  # "ee" rings near 2,200 Hz and "ah" near 1,100
+        self.assertLess(made["ah"], 0.5)
+        self.assertGreater(made["hiss"], 3)  # an s is all up high
+        self.assertLess(made["shut"], 0.1)  # the lips are shut before a p bursts
+        self.assertAlmostEqual(made["low"], 120, delta=6)
+        self.assertAlmostEqual(made["high"], 210, delta=10)
+        self.assertLess(made["before"], 0.001)  # the line waits for its time
+        self.assertGreater(made["during"], 0.05)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_the_mouth_purses_and_spreads_with_the_words(self) -> None:
+        script = r"""
+globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const wide=w=>{const F=KosikaFigure.face({blink:0,smile:0,brow:0,open:.3,wide:w,look:{},white:[1,1,1],iris:[0,0,0],pupil:[0,0,0],ink:[0,0,0],hair:[0,0,0],skin:[1,1,1],dark:[0,0,0]});
+  return Math.max(...F.lines.filter(l=>l.pts.length>10&&l.pts.every(p=>p[1]<.09)).map(l=>l.pts[l.pts.length-1][0]-l.pts[0][0]))};
+console.log(JSON.stringify([wide(-1),wide(0),wide(undefined),wide(1)]));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        oo, rest, unsaid, ee = json.loads(run.stdout)
+        self.assertLess(oo, rest * 0.7)
+        self.assertGreater(ee, rest * 1.1)
+        self.assertEqual(rest, unsaid)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_sound_plan_plays_the_same_every_time_and_on_time(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaSound,rate=16000;
+const s=(kind,t,dur,hz,gain=.5,curve=[])=>({kind,t,dur,hz,from:0,gain,pan:0,curve}),play=q=>K.render({seconds:3,sounds:q},rate),level=(f,a,b)=>{let e=0;for(let i=a*rate|0;i<b*rate;i++)e+=f.left[i]**2;return Math.sqrt(e/((b-a)*rate))};
+const heard={};for(const q of [s('wind',0,3,420,.5,[{t:0,v:.5}]),s('cloth',0,3,9,.5,[{t:0,v:.5}]),s('flutter',0,3,17),s('step',1,.2,105),s('thud',1,.9,62),s('paper',1,.5,0),s('clash',1,1,1180),s('drone',1,1.5,147),s('flute',1,1,440),s('string',1,1,440),s('bell',1,1,880),s('drum',1,.7,73)]){const f=play([q]);heard[q.kind]=[level(f,.3,.95),level(f,1,1.4),f.left.every(Number.isFinite)&&f.right.every(v=>Math.abs(v)<=1)]}
+const both=[s('wind',0,3,420,.3,[{t:0,v:.4}]),s('flute',1,1,440)],a=play(both),b=play(both),w=K.wav(a);
+console.log(JSON.stringify({heard,same:a.left.every((v,i)=>v===b.left[i]),bytes:w.length,head:String.fromCharCode(...w.slice(0,4)),quiet:level(play([]),0,3)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "sound.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for kind, (before, during, sound) in made["heard"].items():
+            self.assertTrue(sound, kind)
+            self.assertGreater(during, 0.01, kind)
+            if kind not in ("wind", "cloth", "flutter"):
+                self.assertLess(before, 1e-6, kind)  # nothing is heard before its time
+        self.assertTrue(made["same"])
+        self.assertEqual((made["head"], made["bytes"], made["quiet"]), ("RIFF", 44 + 3 * 16000 * 4, 0))
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_fingers_spread_close_and_point_and_a_hand_on_a_hilt_stays_shut(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,I=[1,0,0,0,1,0,0,0,1],up=[1,0,0,0,-1,0,0,0,-1],body=(arm,fore)=>({chest:{r:I,t:[0,0,0]},arm_l:{r:arm,t:[0,0,0]},arm_r:{r:arm,t:[0,0,0]},fore_l:{r:fore,t:[0,0,0]},fore_r:{r:fore,t:[0,0,0]}});
+const tip=(hand,point,s='l',i=3)=>{const P=F.hands(body(I,I),{l:[hand,point],r:[hand,point]}),m=P['f'+s+i+'b'];return [-m.r[1]*.038+m.t[0],-m.r[4]*.038+m.t[1],-m.r[7]*.038+m.t[2]]};
+const P=F.hands(body(I,I),{l:[.4,0],r:[.4,0]}),square=Object.keys(P).filter(k=>k[0]==='f'&&k.length===4).every(k=>{const r=P[k].r;return [0,1,2].every(i=>Math.abs(Math.hypot(r[i],r[3+i],r[6+i])-1)<1e-6)});
+const shares=[];for(let y=-.40;y<-.2;y+=.01)for(let z=-.06;z<.09;z+=.01){const q=F.handSkin('l',[0,y,z]);shares.push(q[2]>=0&&q[2]<=1&&(F.HANDS.includes(q[0])||q[0]==='fore_l'))}
+console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip(.5,0),right:tip(.5,0,'r'),square,skin:shares.every(Boolean),rest:F.handOf(body(I,I),'l',false),hilt:F.handOf(body(I,I),'r',true),thrown:F.handOf(body(up,up),'l',false),guard:F.handOf(body(I,up),'l',false)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["square"])  # joints turn and never stretch
+        self.assertTrue(made["skin"])
+        self.assertLess(made["flat"][1], -0.37)  # a flat hand reaches down past the knuckles
+        self.assertGreater(made["fist"][1], -0.34)  # a fist brings the fingertip back to the palm
+        self.assertLess(made["point"][1], -0.37)  # pointing keeps the index finger out of the fist
+        self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
+        self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
 
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
