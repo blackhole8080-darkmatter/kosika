@@ -428,6 +428,21 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-24 · The installed app opens quickly, and its model router starts
+
+- Opening Kosika Studio took about 70 seconds on a Windows laptop when Ollama
+  and the model router were off, close to the 90 seconds after which the app
+  gives up. Studio waited for the router by counting 40 tries, and Windows takes
+  a second to refuse each. It now wakes both at once and waits about 5 seconds.
+- The router never started from the installed app: that app's Python does not
+  look for modules beside a script, so the router stopped at its first import.
+  It is now started with its own folder on the path.
+- When the router stops as it starts, Studio says so instead of waiting.
+
+Checked: two new tests, one on the clock Windows showed and one with a Python
+that leaves the script's folder out, plus the real router started that way.
+Not verified: on Windows; the laptop is next.
+
 ## 2026-12-23 · What the installer's first laptop test found
 
 - Kosika no longer hangs at full processor when Windows refuses to let it write

@@ -179,6 +179,64 @@ class RouterStartTests(unittest.TestCase):
         self.assertEqual(popen.call_args.args[0], ["/usr/bin/ollama", "serve"])
 
 
+def test_opening_studio_does_not_wait_long_for_the_model_router(tmp_path, monkeypatch):
+    """On Windows each try at a closed port takes about a second, so counting
+    tries kept Studio's window empty for over a minute."""
+    from kosika import ai_page, quickstart
+
+    script = tmp_path / "models" / "learning_router.py"
+    script.parent.mkdir()
+    script.write_text("import time; time.sleep(60)", encoding="utf-8")
+    clock = [0.0]
+
+    def pause(seconds: float) -> None:
+        clock[0] += seconds
+
+    def refused(*_: object) -> bool:
+        pause(1.0)
+        return False
+
+    router = mock.Mock(**{"poll.return_value": None})
+    monkeypatch.setattr(ai_page, "ai_agents", lambda: tmp_path)
+    monkeypatch.setattr(ai_page, "router_up", refused)
+    monkeypatch.setattr(ai_page.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(ai_page.time, "sleep", pause)
+    monkeypatch.setattr(ai_page.subprocess, "Popen", lambda *_, **__: router)
+    assert ai_page.start_router(5.0) == ai_page.ROUTER_STARTING
+    assert clock[0] < 8
+
+    # One that stops at once is not waited for.
+    clock[0], router.poll.return_value = 0.0, 1
+    assert "stopped as it started" in ai_page.start_router(5.0)
+    assert clock[0] < 3
+
+    # One still starting is used; one that could not start is not.
+    monkeypatch.setattr(quickstart, "wake_ollama", lambda wait: "")
+    monkeypatch.setattr(quickstart, "_answers", lambda port: False)
+    monkeypatch.setattr(quickstart, "wake_router", lambda wait: ai_page.ROUTER_STARTING)
+    assert quickstart.wake_models(5.0) == ([ai_page.ROUTER_STARTING], True)
+    monkeypatch.setattr(quickstart, "wake_router", lambda wait: "It is not there.")
+    assert quickstart.wake_models(5.0) == (["It is not there."], False)
+
+
+def test_the_router_finds_the_modules_beside_it_in_the_installed_python(tmp_path):
+    """-I leaves the script's folder out, as the installed app's Python does."""
+    import subprocess
+    import sys
+
+    from kosika.ai_page import RUN_SCRIPT
+
+    (tmp_path / "beside_it.py").write_text("SAID = 'found'", encoding="utf-8")
+    script = tmp_path / "router.py"
+    script.write_text(
+        "import sys, beside_it\nif __name__ == '__main__': print(beside_it.SAID, sys.argv[1:])", encoding="utf-8"
+    )
+    plain = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True)
+    assert "beside_it" in plain.stderr
+    ran = subprocess.run([sys.executable, "-I", "-c", RUN_SCRIPT, str(script)], capture_output=True, text=True)
+    assert ran.stdout.strip() == "found []", ran.stderr
+
+
 def test_the_installed_studio_finds_kosika_agents_through_its_settings(tmp_path, monkeypatch):
     """The installed app runs from its own folder, with no kosika-agents
     beside it: the agents_home its settings.json names is used."""

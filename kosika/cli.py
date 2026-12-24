@@ -3943,22 +3943,20 @@ def main() -> int:
         return 0
     if args.command == "start":
         from .quickstart import (
+            WAKE_SECONDS,
             default_folder,
             installed_models,
             start_plan,
-            wake_ollama,
-            wake_router,
+            wake_models,
         )
 
         # Studio wakes what its agents need, so they are never left waiting
         # on a model server that was simply not running.
-        woke = [said for said in (wake_ollama(), wake_router()) if said]
-        from .quickstart import health as model_health
-
+        woke, router = wake_models(WAKE_SECONDS)
         start_arguments, start_lines = start_plan(
             args.folder or default_folder(),
             installed_models(),
-            router=model_health()["router"],
+            router=router,
         )
         print("\n".join(start_lines + ["  " + said for said in woke]))
         if args.port:
