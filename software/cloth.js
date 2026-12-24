@@ -97,7 +97,7 @@ function draw(piece,eye,colours,tri){const {p,R,C}=finer(piece.p,piece.rows,piec
 function clasp(chest,colour,tri){const put=(a,b,c,n)=>{const [A,B,C]=[a,b,c].map(q=>ap(chest,q)),N=n.map(v=>norm(sub(ap(chest,v),chest.t)));tri(A,B,C,...N,colour)};
   const path=Array.from({length:17},(_,i)=>{const u=i/8-1;return [u*.148,.445-.075*(1-u*u),.035+.098*Math.sqrt(Math.max(0,1-u*u*.93))]}),ring=(i,k)=>{const a=path[Math.max(0,i-1)],b=path[Math.min(16,i+1)],d=norm(sub(b,a)),n=norm(cross(d,[0,1,0])),m=cross(n,d),w=k/6*Math.PI*2,v=add(mul(n,Math.cos(w)),mul(m,Math.sin(w)));return [add(path[i],mul(v,.0055)),v]};
   for(let i=0;i<16;i++)for(let k=0;k<6;k++){const [a,b,c,d]=[ring(i,k),ring(i,k+1),ring(i+1,k+1),ring(i+1,k)];put(a[0],b[0],c[0],[a[1],b[1],c[1]]);put(a[0],c[0],d[0],[a[1],c[1],d[1]])}
-  for(const x of [-1,1]){const n=norm([x*.45,.35,.82]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[x*.146,.447,.046],rim=k=>{const w=k/14*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.020));
-    for(let k=0;k<14;k++){const a=rim(k),b=rim(k+1),A=add(o,mul(a,.029)),B=add(o,mul(b,.029));put(top,A,B,[n,norm(add(n,a)),norm(add(n,b))])}}}
+  for(const x of [-1,1]){const n=norm([x*.45,.35,.82]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[x*.146,.447,.046],rim=k=>{const w=k/28*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.020));
+    for(let k=0;k<28;k++){const a=rim(k),b=rim(k+1),A=add(o,mul(a,.023)),B=add(o,mul(b,.023));put(top,A,B,[n,norm(add(n,a)),norm(add(n,b))])}}}
 (typeof window!=='undefined'?window:globalThis).KosikaCloth={of,make,draw,clasp,BODY};
 })();

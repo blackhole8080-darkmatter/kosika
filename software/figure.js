@@ -337,11 +337,11 @@ function face(d){
     // the brow: thick by the nose, a point at the temple
     const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger,inner=(-.0052*fierce+.0016*soft)*(1-grief)-.0078*anger+.0105*grief,bt=[],bb=[];
     for(let i=0;i<=8;i++){const v=i/8,x=s*(.0125-.0022*anger+(.0475+.0022*anger)*v),y=by+inner*(1-v)*(1-v)+(.0075+.0040*shock-.0030*anger-.0035*grief)*Math.sin(v*2.3)-(.0015+.0060*grief)*v,k=(.0040+.0012*fierce+.0010*anger-.0013*soft+.0008*(small<1?1:0))*(1-v*.92)*Math.min(1,.55+v*3);bt.push([x,y+k]);bb.push([x,y-k])}
-    strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0030);
+    strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0068);
     if(d.look.old){ // the years: lines out from the eye, one under it, and a crease across the brow
       for(const [a,b] of [[.0045,.0085],[.0005,.0015],[-.0035,-.0070]])line([[s*.0590,cy+a*.6],[s*.0665,cy+b]],1.0);
       line([[s*.0215,cy-.0165],[s*.0340,cy-.0200],[s*.0470,cy-.0165]],1.0);line([[s*.0060,.1660],[s*.0240,.1690+.004*br],[s*.0420,.1650]],1.0);line([[s*.0205,.0850],[s*.0285,.0750],[s*.0310,.0660]],1.1)}
-    if(anger>.45){line([[.0050*s,.1330],[.0068*s,.1395],[.0052*s,.1450]],1.0+.8*anger);line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
+    if(anger>.45){line([[.0056*s,.1340],[.0066*s,.1385],[.0060*s,.1420]],.7+.5*anger);if(op>.05)line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
     if(grief>.4)line([[.0070*s,.1560],[.0150*s,.1590],[.0220*s,.1575]],1.0);
     if(sm>.45||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
   }
