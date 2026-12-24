@@ -9,30 +9,24 @@
 //                        talk unless a helper clearly fits
 //   ""                   not talk: Kosi plans it as before
 // Only talk is put to a model (this laptop's, or a free cloud one when you
-// turned that on: kosi_voice.py), with the last turns of this talk. The model only speaks. It
-// has no tools here, so it is told to say so and never to claim it did
-// something, and to say when it is not sure.
+// turned that on: kosi_voice.py). It is given a real conversation, one message
+// for each turn, not one question with everything inside: a small model that
+// got that said the same sentence nine times (2026-12-23). This program writes
+// the messages and checks the reply; kosi_chat.py only carries them. The model
+// only speaks. It has no tools here.
 
 // going: whether the last thing you said was talk too.
 // again: Kosi's first try only repeated an earlier reply.
 record ChatAsk { text: Text going: Bool turns: ChatTurn[] helpers: Text again: Bool }
 record ChatTurn { you: Text kosi: Text }
 record ChatKind { kind: Text why: Text }
-record ChatBrief { task: Text talk: Text said: Text }
+// one message of the conversation; role: system, user or assistant
+record ChatLine { role: Text text: Text }
+record ChatLines { lines: ChatLine[] }
 record ChatSaid { text: Text }
 // by: "words", "a model", or "" when no model answered.
 // repeats: a model answered with what Kosi had already said.
 record ChatReply { text: Text by: Text repeats: Bool }
-
-model kosi_voice {
-  input: ChatBrief
-  output: ChatSaid
-  parameters: {
-    // more than a reply needs: the router keeps smaller requests on this
-    // computer's own model, which is made for code and talks poorly
-    max_output_tokens: 500
-  }
-}
 
 fn ko_plain(t: Text) -> Text {
   let low = t.trim().lower().replace("’", "'").trim_marks("?!.,")
@@ -79,6 +73,12 @@ fn ko_repeats(text: Text, turns: ChatTurn[]) -> Bool {
   return false
 }
 
+// "why do you say that" is about Kosi's last line. "why does this thing sound
+// like a jet engine" is a new question, even in the middle of a talk.
+fn ko_asks_back(low: Text, count: Number) -> Bool {
+  return ko_starts(low, ["why"]) and count <= 12 and ko_any(low, ["you", "that", "it"])
+}
+
 fn ko_kind(t: Text, going: Bool) -> ChatKind {
   let said = ko_plain(t)
   let bare = ko_bare(said)
@@ -92,19 +92,43 @@ fn ko_kind(t: Text, going: Bool) -> ChatKind {
   if ko_starts(low, ["hello how", "hi how", "hey how", "hello what's", "hi what's", "hey what's", "thanks that", "thank you that", "thanks for", "thank you for"]) { return {kind: "talk", why: "you are talking with Kosi"} }
   if ko_starts(low, ["what do you think", "do you think", "do you like", "what would you", "what's your favourite", "what's your favorite", "what is your favourite", "what is your favorite", "what's your opinion", "how do you feel", "tell me a joke", "tell me a story"]) { return {kind: "talk", why: "you asked what Kosi thinks"} }
   if ko_starts(low, ["i feel", "i'm", "i am", "i've been", "i have been", "i had", "i love", "i like", "i hate", "i enjoy", "i think", "i hope", "i miss", "i wish", "my day", "it was"]) and not low.contains("?") { return {kind: "maybe", why: "you told Kosi something about yourself"} }
-  if going and (count <= 3 or (count <= 12 and ko_starts(low, ["and", "but", "so", "why", "really", "yes", "yeah", "no", "ok", "okay", "haha", "me too", "same", "tell me more", "what about you", "that"]))) { return {kind: "maybe", why: "it follows on from what we were saying"} }
+  if going and (count <= 3 or (count <= 12 and ko_starts(low, ["and", "but", "so", "really", "yes", "yeah", "no", "ok", "okay", "haha", "me too", "same", "tell me more", "what about you", "that"])) or ko_asks_back(low, count)) { return {kind: "maybe", why: "it follows on from what we were saying"} }
   return {kind: "", why: ""}
 }
 
 fn ko_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.slice(0, n) + "…" } else { t } }
 
+// Short on purpose: a small model follows six short sentences, not twenty.
 fn ko_task(helpers: Text, again: Bool) -> Text {
-  return "You are Kosi, the friendly helper inside Kosika Studio on this person's laptop. You get the talk so far, then what they said now. Reply only to what they said now, with something new: never say again what Kosi already said. A bare 'why?' or 'really?' asks about Kosi's last line: give the reason behind it, not the line. When they tell you something, name it and react to it. If they ask what you think, give a view and one reason. Use one to four short, warm, natural sentences, and ask something back only when it follows from what they said. Do not offer help, or ask what you can do for them, unless they ask for help. You are an AI: do not invent a body, a day or feelings you had. In this chat you can only talk. Never say you did, started, saved or changed anything. If they want something done, tell them to ask for it plainly" + (if helpers.is_empty() { "" } else { ", since you can pass jobs to: " + helpers }) + ". If you are not sure of a fact, say so. Answer with JSON: {\"text\": your reply}." + (if again { " Your last try only repeated an earlier line. Say something different." } else { "" })
+  return "You are Kosi, a warm, curious AI companion in Kosika Studio. Chat like a friend: one to three short sentences, no emoji. React to what they just said. Have opinions and give a reason. Do not offer help or ask what they need. In this chat you can only talk, so never say you did or started something." + (if helpers.is_empty() { "" } else { " If they want something done, tell them to ask for it plainly." }) + " If you are not sure of a fact, say so." + (if again { " You were about to repeat yourself. Say something new about their last line." } else { "" })
 }
 
-fn ko_talk(turns: ChatTurn[]) -> Text {
-  if turns.is_empty() { return "(this is the start of the talk)" }
-  return (for t in turns { "Them: " + ko_clip(t.you, 300) + "\nKosi: " + ko_clip(t.kosi, 400) }).join("\n")
+fn ko_lines(a: ChatAsk) -> ChatLine[] {
+  var lines: ChatLine[] = [{role: "system", text: ko_task(a.helpers, a.again)}]
+  for t in a.turns {
+    lines = lines.append({role: "user", text: ko_clip(t.you, 300)})
+    lines = lines.append({role: "assistant", text: ko_clip(t.kosi, 400)})
+  }
+  return lines.append({role: "user", text: ko_clip(a.text, 600)})
+}
+
+fn ko_sentences(t: Text) -> Text[] {
+  let cut = t.replace("\n", " ").replace(". ", ".\n").replace("! ", "!\n").replace("? ", "?\n")
+  return for line in cut.split("\n") where not line.trim().is_empty() { line.trim() }
+}
+
+// "Let me know if you need anything": said after every line, it is a habit of
+// the model, not something Kosi means.
+fn ko_offer(sentence: Text) -> Bool {
+  let low = sentence.lower().replace("’", "'")
+  return not (for o in ["let me know", "feel free to", "how can i help", "how can i assist", "can i help you", "what can i do for you", "anything i can help", "anything else i can", "would you like me to", "do you want me to", "i'm here to help", "i'm always here to help", "happy to help", "need any help", "if you need help", "need anything"] where low.contains(o) { o }).is_empty()
+}
+
+// The reply without its closing offers, unless it was nothing else.
+fn ko_tidy(t: Text) -> Text {
+  let all = ko_sentences(t)
+  let kept = for s in all where not ko_offer(s) { s }
+  return if kept.is_empty() { all.join(" ") } else { kept.join(" ") }
 }
 
 fn ko_quick(kind: Text) -> Text {
@@ -123,7 +147,7 @@ fn ko_silent(asked: Bool) -> Text {
 fn ko_reply(a: ChatAsk, said: ChatSaid, asked: Bool) -> ChatReply {
   let quick = ko_quick(ko_kind(a.text, a.going).kind)
   if not quick.is_empty() { return {text: quick, by: "words", repeats: false} }
-  let text = said.text.trim()
+  let text = ko_tidy(said.text)
   if text.is_empty() { return {text: ko_silent(asked), by: "", repeats: false} }
   return {text: ko_clip(text, 1200), by: "a model", repeats: ko_repeats(text, a.turns)}
 }
@@ -133,10 +157,9 @@ workflow kosi_chat_kind(a: ChatAsk) -> ChatKind { out = ko_kind(a.text, a.going)
 // Hello, thanks and goodbye, or Kosi's words when no model runs.
 workflow kosi_chat_plain(a: ChatAsk) -> ChatReply { out = ko_reply(a, {text: ""}, false) }
 
-workflow kosi_chat(a: ChatAsk) -> ChatReply {
-  said = use_model kosi_voice(task: ko_task(a.helpers, a.again), talk: ko_talk(a.turns), said: ko_clip(a.text, 600)) retry 1 otherwise {text: ""}
-  out  = ko_reply(a, said, true)
-}
+// What a model is given, and what Kosi says with the model's words.
+workflow kosi_chat_lines(a: ChatAsk) -> ChatLines { out = {lines: ko_lines(a)} }
+workflow kosi_chat_said(a: ChatAsk, said: ChatSaid) -> ChatReply { out = ko_reply(a, said, true) }
 
 test "hello is answered with no model" {
   expect ko_kind("Hello Kosi!", false).kind == "hello"
@@ -175,13 +198,24 @@ test "work is not talk" {
 test "a short follow-up is talk only while we are talking" {
   expect ko_kind("why?", true).kind == "maybe"
   expect ko_kind("why?", false).kind == ""
+  expect ko_kind("why do you say that?", true).kind == "maybe"
+  expect ko_kind("why does this thing sound like a jet engine", true).kind == ""
   expect ko_kind("draw a spiral galaxy with two arms", true).kind == ""
 }
 test "with no model Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: "", again: false}, {text: " "}, false).text.contains("no model is answering") }
 test "when the model is too slow Kosi says so" { expect ko_reply({text: "tell me a joke", going: false, turns: [], helpers: "", again: false}, {text: ""}, true).text.contains("in time") }
 test "a model's words are what Kosi says" {
-  answers kosi_voice: [{text: "I'm well, thank you. How was your day?"}]
-  a = kosi_chat({text: "how are you", going: false, turns: [], helpers: "Planner", again: false})
-  expect a.text == "I'm well, thank you. How was your day?"
-  expect a.by == "a model"
+  r = kosi_chat_said({text: "how are you", going: false, turns: [], helpers: "Planner", again: false}, {text: "I'm well, thank you. How was your day?"})
+  expect r.text == "I'm well, thank you. How was your day?"
+  expect r.by == "a model"
+}
+test "a model gets a real conversation" {
+  a = kosi_chat_lines({text: "why?", going: true, turns: ko_sample(), helpers: "", again: false})
+  expect (for l in a.lines { l.role }).join(" ") == "system user assistant user"
+  expect a.lines[3].text == "why?"
+  expect a.lines[2].text.starts_with("I love how")
+}
+test "closing offers are left out, but never the whole reply" {
+  expect ko_tidy("That sounds hard. I hope tomorrow is kinder! Let me know if you need anything.") == "That sounds hard. I hope tomorrow is kinder!"
+  expect ko_tidy("How can I help you today?") == "How can I help you today?"
 }

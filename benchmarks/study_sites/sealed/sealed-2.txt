@@ -1,0 +1,15 @@
+Hey, can you make a simple, offline study website that I can use on my laptop after work? It should have a clean, plain layout with no distractions—just notes, flashcards, and a quiz section. I want to paste my own circuit notes into it so I can review them, test myself with random questions, and mark answers as right or wrong. It should let me highlight or add notes to any fact, and show me how many I’ve answered correctly over time. I’d also like a simple way to organize the facts by topic, like “Ohm’s Law” or “Series Circuits.”  
+
+Notes:  
+- Voltage is the push that moves electrons through a circuit.  
+- Current is the flow of electrons, measured in amperes.  
+- Resistance opposes current flow and is measured in ohms.  
+- Ohm’s Law says Voltage = Current × Resistance (V = I × R).  
+- In series circuits, current is the same everywhere, but voltage drops across each component.  
+- In parallel circuits, voltage is the same across each branch, but current splits.  
+- A closed loop is needed for a circuit to work—no open gaps.  
+- Batteries provide voltage; power supplies can do that too.  
+- Resistors reduce current to protect components like LEDs.  
+- Kirchhoff’s Voltage Law says the sum of voltage drops equals total voltage in a loop.  
+- Capacitors store charge and release it when needed—like a small battery.  
+- Inductors resist changes in current and slow down rapid changes.

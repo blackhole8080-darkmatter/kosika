@@ -129,10 +129,15 @@ fn ks_sample() -> LiveCaps {
 }
 
 // "dive into the last run", "what did the agents do": a wish to see a real
-// run from inside, not to open a page.
+// run from inside, not to open a page. A question about what your own notes
+// say is for the Researcher, whatever words it holds.
 fn ks_wants_dive(text: Text) -> StudioLink {
   let t = " " + text.lower() + " "
-  let words = [" dive ", " dive?", " dive.", "last run", "latest run", "recent run", "inside the run", "what did the agent", "what did my agent", "what did the coder", "replay"]
+  let own = [" my notes", " my note ", " my documents", " my document "]
+  for i in 0 until own.length() {
+    if t.contains(own[i]) { return {found: false, view: "", name: "", why: "the ask is about your own notes"} }
+  }
+  let words = [" dive ", " dive?", " dive.", "last run", "latest run", "recent run", "inside the run", "what did the agent", "what did my agent", "what did the coder", " replay ", " replay?", " replay."]
   for i in 0 until words.length() {
     if t.contains(words[i]) {
       return {found: true, view: "runs", name: "the last run", why: "the ask says '" + words[i].trim() + "'"}
@@ -211,6 +216,13 @@ test "nothing named, nothing found" {
 }
 test "the live list counts and links only what is on" {
   expect ks_sample().on_count == 2 and ks_sample().total == 3 and ks_sample().links.length() == 1 and ks_sample().caps_text.count("[not connected]") == 1
+}
+test "a question about your notes is not a dive" {
+  expect not ks_wants_dive("what do my notes say about a phone message that is replayed or changed").found
+  expect not ks_wants_dive("check my notes for the last run").found
+}
+test "replayed is not a wish to replay" {
+  expect not ks_wants_dive("why is a replayed message refused").found and ks_wants_dive("replay the run").found
 }
 test "a dive is asked for in words" {
   expect ks_wants_dive("dive into the last run").found and ks_wants_dive("what did the coder do?").found and not ks_wants_dive("draw a diver").found

@@ -3,7 +3,6 @@ work, that a talk is followed, and that Kosi is honest with no model."""
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 import unittest
@@ -24,8 +23,8 @@ class Voice:
         self.says, self.seen = list(says), []
 
     def complete(self, request: Any) -> ModelResponse:
-        self.seen.append(str(request))
-        return ModelResponse(content=json.dumps({"text": self.says.pop(0)}))
+        self.seen.append([(m.role, m.content) for m in request.messages])
+        return ModelResponse(content=self.says.pop(0))
 
 
 class KosiChatTests(unittest.TestCase):
@@ -45,7 +44,14 @@ class KosiChatTests(unittest.TestCase):
         kosi_door.ask("what do you think about space?", talk=talk, think=voice)
         got = kosi_door.ask("why?", talk=talk, think=voice)
         self.assertEqual(got["chat"], {"text": "Because they are mostly ice.", "by": "a model"})
-        self.assertIn("rings of Saturn", voice.seen[1])
+        # a real conversation, not one question with everything inside
+        self.assertEqual([role for role, _ in voice.seen[1]], ["system", "user", "assistant", "user"])
+        self.assertEqual(voice.seen[1][1:], [("user", "what do you think about space?"), ("assistant", "I'd pick the rings of Saturn."), ("user", "why?")])
+
+    def test_only_words_the_window_can_show_are_kept(self) -> None:
+        voice = Voice("<think>They said hi.</think>\nThat's lovely \U0001F60A\u2728 It was 20\u00b0 here. Let me know if you need anything!")
+        got = kosi_door.ask("how are you?", talk=Talk(), think=voice)
+        self.assertEqual(got["chat"]["text"], "That's lovely It was 20\u00b0 here.")
 
     def test_a_repeated_reply_is_asked_for_once_more(self) -> None:
         old = "I love how it mixes comic dots with bold colour, so every frame feels printed."
@@ -53,7 +59,14 @@ class KosiChatTests(unittest.TestCase):
         kosi_door.ask("what do you think about Spider-Verse?", talk=talk, think=voice)
         got = kosi_door.ask("why?", talk=talk, think=voice)
         self.assertEqual(got["chat"]["text"], "Because the comics came first.")
-        self.assertIn("only repeated", voice.seen[2])
+        self.assertIn("repeat yourself", voice.seen[2][0][1])
+
+    def test_a_reply_that_stays_a_repeat_is_not_kept_in_the_talk(self) -> None:
+        old = "I love how it mixes comic dots with bold colour, so every frame feels printed."
+        talk, voice = Talk(), Voice(old, old, old)
+        kosi_door.ask("what do you think about Spider-Verse?", talk=talk, think=voice)
+        kosi_door.ask("why?", talk=talk, think=voice)
+        self.assertEqual([t["you"] for t in talk.turns], ["what do you think about Spider-Verse?"])
 
     def test_work_is_still_work_and_ends_the_talk(self) -> None:
         talk = Talk()

@@ -1,0 +1,15 @@
+Hey, can you build a small offline study website that I can use on my phone or tablet while I’m studying photosynthesis in the evenings? It should have: a clean, simple layout with a white background and readable fonts; a section where I can paste my own notes (like today’s facts) and keep them organized; a quiz mode that shows one fact at a time and asks me to answer it before moving on; a way to mark facts as "remembered" or "needs review"; and a summary page that lists all the facts I’ve studied. I’d like it to work without internet, so it loads fast and stays private.  
+
+Here are my notes on photosynthesis:  
+1. Photosynthesis turns sunlight, CO2, and water into glucose and oxygen.  
+2. Chloroplasts are the organelles in plant cells where photosynthesis happens.  
+3. The light-dependent reactions use sunlight to make ATP and NADPH.  
+4. The Calvin cycle (light-independent) uses ATP and NADPH to fix carbon into glucose.  
+5. Stomata are tiny openings on leaves that let in CO2 and out oxygen.  
+6. Oxygen is released as a byproduct during photosynthesis.  
+7. Plants need sunlight—without it, photosynthesis can’t happen.  
+8. The overall equation is: 6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂.  
+9. Chlorophyll absorbs blue and red light best, and reflects green, which is why plants look green.  
+10. Translocation moves sugars through the phloem to other parts of the plant.  
+11. In C3 plants, CO2 is fixed into a 3-carbon compound first—this happens in the Calvin cycle.  
+12. Photosynthesis is most efficient in the morning and early afternoon when sunlight is strong but not too hot.

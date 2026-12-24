@@ -35,6 +35,7 @@ OLLAMA = "http://127.0.0.1:11434"
 CLOUD_URL = "https://api.groq.com/openai/v1"
 CLOUD_MODEL = "openai/gpt-oss-20b"
 CLOUD_KEY = "GROQ_API_KEY"
+CLOUD_SPOKE = "Groq's free cloud model"
 #: Models made for talk, best first; a coding model only when none is here.
 TALKERS = ("qwen3", "llama3", "gemma", "qwen2.5:", "phi", "mistral")
 
@@ -131,6 +132,12 @@ class Hurried:
         self._models, self._left = [copy.copy(m) for m in models], seconds
         self.spoke = ""  # who answered last, in words
 
+    @property
+    def cloud(self) -> bool:
+        """Whether a larger model than this laptop's is asked first."""
+
+        return str(getattr(self._models[0], "endpoint", "")).startswith(CLOUD_URL)
+
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):  # not there yet while being copied
             raise AttributeError(name)
@@ -148,8 +155,7 @@ class Hurried:
             began = time.monotonic()
             try:
                 got = model.complete(request)
-                self.spoke = ("Groq's free cloud model" if str(getattr(model, "endpoint", "")).startswith(CLOUD_URL)
-                              else "this laptop's model")
+                self.spoke = CLOUD_SPOKE if str(getattr(model, "endpoint", "")).startswith(CLOUD_URL) else "this laptop's model"
                 return got
             except (ModelProviderError, OSError) as exc:
                 failed = exc

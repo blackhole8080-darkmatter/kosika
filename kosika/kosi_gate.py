@@ -266,6 +266,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
     is not kept with them."""
     from . import kosi_voice
     from .kosi_helpers import step_action
+    from .study_site import build_action
 
     return [
         Action("coders.keep", "Keep", {"run": _one_waiting_run(waiting)},
@@ -284,6 +285,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                describe=lambda p: f"Run a {'quick ' if p['quick'] else 'full '}scorecard on {p['model']}? " + SCORES_ASK,
                touches=("Ollama on this computer",)),
         step_action(app),
+        build_action(),
         Action("chat.place", "Use the cloud", {"place": _cloud},
                run=lambda p: kosi_voice.put(p["place"]),
                describe=lambda p: "Let Kosi's and Nexus's chat use Groq's free cloud model from now on? It answers faster. What you type to them, "

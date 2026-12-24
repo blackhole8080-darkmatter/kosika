@@ -1,0 +1,22 @@
+Turn my chemistry notes into a small website I can study from. Things I need:
+- a page per topic
+- a summary page
+- a 25 minute timer
+- tick boxes so I can see my progress
+- dark mode
+- a leaderboard with my friends
+
+Notes:
+
+Acids & bases:
+1. pH < 7 means a solution is acidic
+2. pH > 7 means a solution is basic
+3. Acid: a substance that gives away H+ ions
+4. Base: a substance that takes up H+ ions
+5. Neutralisation: acid + base → salt + water
+
+Bonds:
+1. Ionic bond: electrons move from one atom to another
+2. Covalent bond: atoms share electrons
+3. Metallic bond: electrons move freely between many atoms
+4. The word "molecule" is used for atoms held by covalent bonds

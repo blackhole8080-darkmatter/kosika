@@ -1394,6 +1394,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write the representation to a file instead of stdout.",
     )
 
+    study_parser = subparsers.add_parser(
+        "study-site",
+        help="Build a small offline study website from a brief with your notes, checked in a real browser.",
+    )
+    study_commands = study_parser.add_subparsers(dest="study_command", required=True)
+    study_plan_parser = study_commands.add_parser("plan", help="Say what would be built. Builds nothing.")
+    study_plan_parser.add_argument("brief", type=Path, help="A text file: what you want, then your notes.")
+    study_build_parser = study_commands.add_parser("build", help="Plan, ask, build, check, and mend once if a check fails.")
+    study_build_parser.add_argument("brief", type=Path, help="A text file: what you want, then your notes.")
+    study_build_parser.add_argument("--out", type=Path, help="Folder that holds the runs (default: ~/.kosika/kosi/studies).")
+    study_build_parser.add_argument("--yes", action="store_true", help="Say yes to the plan now.")
+    study_replay_parser = study_commands.add_parser("replay", help="Do a finished run again from its record and compare.")
+    study_replay_parser.add_argument("record", type=Path, help="The run's folder, or its record.json.")
+    study_replay_parser.add_argument("--out", type=Path, required=True, help="A new, empty folder for the replay.")
+
     spec_eval_parser = subparsers.add_parser(
         "spec-eval",
         help="Measure whether a model can write Kosika programs from specs.",
@@ -4091,6 +4106,11 @@ def main() -> int:
             "  kosika run main.kos --input input.json --model-fixture responses.json"
         )
         return 0
+
+    if args.command == "study-site":
+        from .study_site import command as study_command
+
+        return study_command(args)
 
     if args.command == "spec-eval":
         from .guide_focus import GuideFocus, example_pool

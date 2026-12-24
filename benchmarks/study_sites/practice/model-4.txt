@@ -1,0 +1,14 @@
+I want a simple, offline website that shows just my Newton’s laws notes—no fancy design, no extra content. It should open in a browser on my phone, look clean and readable, with each fact clearly listed, one per line, in a basic white background with black text. When I open it, it should load instantly without needing an internet connection. The page should have a title like “Newton’s Laws Notes” and stay exactly as I write them—no editing, no changes.  
+
+1. Newton’s First Law says an object at rest stays at rest, and an object in motion stays in motion unless acted on by a net force.  
+2. The First Law is also called the Law of Inertia.  
+3. Inertia is the resistance of an object to changes in motion.  
+4. A net force is the total force acting on an object when all forces are added together.  
+5. If the net force is zero, acceleration is zero—objects move at constant velocity or stay still.  
+6. The Second Law states that acceleration is directly proportional to the net force and inversely proportional to mass: F = ma.  
+7. This means if you push a shopping cart with twice the force, it accelerates twice as much—if mass stays the same.  
+8. Mass is a measure of inertia, not weight.  
+9. The Third Law says for every action, there is an equal and opposite reaction.  
+10. These forces always come in pairs—like pushing a wall and the wall pushing back.  
+11. Action and reaction forces act on different objects, so they don’t cancel out.  
+12. Newton’s laws work for objects moving at constant speeds or in motion—no need for relativity.
