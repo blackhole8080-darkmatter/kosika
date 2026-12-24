@@ -2,6 +2,23 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Painted form in the face, skin and hair
+
+Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):
+eye sockets, the sides of the nose, cheekbones, lips, collarbones, chest, belly, ribs, back
+and arms, softer for a woman and by how muscular the kit words say a figure is. It is laid
+down where it sits on the figure at rest, so it moves with the body. Light on skin has a
+softer edge, a sheen, more tones in the shade, and shade gathers where something stands
+close. Hair and beards have strands, and a beard thins out at its edge. Paint within skin
+or hair is no longer outlined. The cloak's clasps are rounder and smaller.
+
+Tests run: the Software page and face tests, 23 (1 skipped). Looked at by eye: a warrior in
+all six film styles, and a young man, a woman and an elder in some. One frame each in
+chalkboard, comic, clay and painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles, because the test machines have no
+browser; playback on a laptop.
+
 ## 2026-12-24 · Cloth in the wind, and stronger poses
 
 Changed: figures in the film styles can wear a cloak and a long sash that hang free
