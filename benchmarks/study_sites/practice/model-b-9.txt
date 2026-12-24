@@ -1,0 +1,15 @@
+Hey, can you make a small offline study website for my kid’s human bones project? It should have a simple layout with a clean, colorful design—like a science notebook—and let us add, edit, and save notes directly from what we write. It should let us test ourselves with flashcards (randomly mixing questions and answers), show the bones in a simple labeled diagram (maybe just a sketch of the skeleton), and have a "review mode" to go back and check what we’ve learned. We’d also like to be able to paste in notes and keep them all in one place.  
+
+Notes:  
+1. The skull has two parietal bones, one frontal and one occipital.  
+2. The spine has five main sections: cervical, thoracic, lumbar, sacral, and coccygeal.  
+3. The sternum is the flat bone in the front of the chest, also called the breastbone.  
+4. The pelvic girdle connects the legs to the spine and supports the lower body.  
+5. The femur is the longest bone in the body, running from hip to knee.  
+6. The humerus is the long bone in the upper arm, from shoulder to elbow.  
+7. There are 206 bones in an adult human body.  
+8. The ribs attach to the sternum and protect vital organs like the heart and lungs.  
+9. The shoulder joint allows a wide range of motion because of the ball-and-socket structure.  
+10. The elbow joint connects the humerus to the ulna and radius.  
+11. The vertebrae in the spine protect the spinal cord.  
+12. The skull bones are joined by sutures, which grow tighter as we age.

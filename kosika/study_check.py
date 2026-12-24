@@ -209,7 +209,7 @@ class _Judge:
                 filled = body.replace("_____", option).lower()
                 fits = any(filled in line.lower() for line in lines)
                 if asked.startswith("Which one is this? "):  # the line must be about this one
-                    start = rf"(the |an? )?{re.escape(option.lower())}(\s*[:=–—→>-]+\s*|\s+(is|are|was|were|means|happens|occurs)\s+)"
+                    start = rf"(the |an? )?{re.escape(option.lower())}((\s+(is|are))?\s*[:=–—→>-]+\s*|\s+(is|are|was|were|means|happens|occurs)\s+)"
                     fits = any((m := re.match(start, line.lower())) is not None and line.lower()[m.end():] == filled for line in lines)
             if fits:
                 right.append(i)
