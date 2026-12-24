@@ -365,6 +365,24 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_dust_in_the_film_styles_is_puffs_that_spread_rise_and_end(self) -> None:
+        page = Path(sp.PLAYER).read_text(encoding="utf-8")
+        made = page[page.index("function dustPuffs(") : page.index("function swordTrails(")]
+        script = made + r"""
+const V={sub:(a,b)=>a.map((v,i)=>v-b[i]),add:(a,b)=>a.map((v,i)=>v+b[i]),mul:(a,k)=>a.map(v=>v*k),len:a=>Math.hypot(...a),norm:a=>V.mul(a,1/(Math.hypot(...a)||1)),cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
+const hash=n=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)},cam={eye:[4,1,0],look:[0,1,0]},props=[{kind:'dust',at:[0,1,1],t0:2,t1:3}];
+const at=t=>{const d=dustPuffs(props,t,cam);let wide=0,ages=[],near=[];for(let i=0;i<d.length;i+=36){wide=Math.max(wide,Math.abs(d[i+2]-1));ages.push(d[i+5]%1);near.push(Math.hypot(4-(d[i]+d[i+12])/2,1-(d[i+1]+d[i+13])/2,(d[i+2]+d[i+14])/2))}
+  return {n:d.length/36,wide,age:Math.max(0,...ages),sorted:near.every((v,i)=>!i||v<=near[i-1]+1e-4),whole:d.every(isFinite)}};
+console.log(JSON.stringify([1.9,2.1,2.8,3.1].map(at)));
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True)
+        before, early, late, after = json.loads(run.stdout)
+        self.assertEqual([before["n"], early["n"], late["n"], after["n"]], [0, 18, 18, 0])
+        self.assertTrue(early["whole"] and late["whole"] and early["sorted"] and late["sorted"])
+        self.assertGreater(late["wide"], early["wide"])
+        self.assertTrue(early["age"] < late["age"] < 1)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_modern_clothes_come_from_words_and_every_garment_is_cut_whole(self) -> None:
         script = r"""
 const fs=require('fs'),path=require('path'),dir=process.argv[1];global.window={KosikaPainted:{shapes:()=>[],hair:()=>[]}};

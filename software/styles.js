@@ -407,7 +407,11 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
 void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.xy),0); if(P.w>0.&&P.w<vD-.12) discard;
   float a=0.; vec3 c=body_; float glow=0.;
   float wide=pow(1.-u,.8)*s; // the crescent: widest at the blade, a point at its tail
-  if(how==0){ // flame: tongues that lick outward and back along the arc, in flat tones with an ink edge
+  if(how==9){ // a puff of dust: a ragged painted cloud, light on top, that thins out from its edge as it ages
+    float age=fract(s),seed=floor(s);vec2 q=vec2(u,v);float n=fbm(q*1.7+seed*3.1+vec2(0.,-age*.8)),n2=vn(q*5.+seed*7.+floor(boil*.5)*.3),m=1.-length(q)+(n-.5)*1.15+(n2-.5)*.22-age*.55;
+    if(m<=0.) discard; float t=v*.55+(n-.5)*1.3+.12; c=mix(outer,body_,smoothstep(-.04,.04,t)); c=mix(c,core,smoothstep(.30,.40,t)*.55);
+    a=smoothstep(0.,.16,m)*(1.-age)*.78*smoothstep(0.,.05,age); if(P.w>0.) a*=smoothstep(-.12,.16,P.w-vD);
+  } else if(how==0){ // flame: tongues that lick outward and back along the arc, in flat tones with an ink edge
     float n=fbm(vec2(u*5.+boil*.35,v*3.2)),n2=vn(vec2(u*15.+boil*.7,v*2.)); float top=1.+.26*wide*(n*1.5-.35)+.12*wide*n2,low=1.-.62*wide*(1.-.35*n);
     float m=min(top-v,v-low); if(m<0.) discard; float h=m/max(top-low,.01)*2.; float fl=fbm(vec2(v*13.+n*2.,u*2.5+boil*.2));
     float heat=h*1.15+(1.-u)*.35+(fl-.5)*.9; c=heat>.98?core:heat>.52?body_:outer; a=1.; if(m<.022) c=ink; glow=heat>.98?.8:heat>.52?.5:.25;
@@ -477,6 +481,8 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     // 4. sword trails
     if(o.trails.length&&!o.impact){gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:hex(S.trail[0]),body_:hex(S.trail[1]),outer:hex(S.trail[2]),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,HOW[S.trail_kind]||0);
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);for(const q of o.trails){gl.bufferData(gl.ARRAY_BUFFER,q,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,q.length/6)}gl.disable(gl.BLEND)}
+    if(o.puffs&&o.puffs.length&&!o.impact){const g=hex(S.ground),mix3=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:mix3(g,hex(S.paper),.62),body_:mix3(g,hex(S.paper),.34),outer:mix3(g,hex(S.shade),.38),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,9);
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,o.puffs,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,o.puffs.length/6);gl.disable(gl.BLEND)}
     // 5. the lens
     const pass=(to,src,step,first)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,b.bw,b.bh);gl.useProgram(blur.p);bind(blur,{src});set(blur,{step_:step,first});gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6)},k=px*2.2/ss/b.bw*ss/4;
     pass(b.x.f,b.C,[k*4*.5,0],1);pass(b.y.f,b.b0,[0,k*4*.5*b.bw/b.bh],0);

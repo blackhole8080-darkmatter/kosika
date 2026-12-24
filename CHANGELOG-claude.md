@@ -2,6 +2,20 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · "The long duel" at dusk
+
+Changed: `examples/software/long_duel_dusk.kos` takes the grey fight of `long_duel.kos` with every
+key unchanged and dresses it: characters, city roof, wind, dust, faces, 20 camera shots, the look
+"sandhya". In the six film styles dust is now soft painted puffs (`software/styles.js`,
+`dustPuffs` in `software/player.html`); it was hard white balls. The other looks draw it as before.
+
+Tests run: long_duel_dusk.kos 3 on both engines; the Software page, hash and name clash tests. Two
+frames each in chalkboard, comic, clay and painted (with dust), and in agni and nagari (without),
+are pixel for pixel what they were.
+
+Untested: playback on a laptop. Known: the cloak lets a leg through at times, and a sword can pass
+through cloth.
+
 ## 2026-12-24 · Modern clothes and hands that gesture
 
 Changed: figures in the six film styles can wear modern clothes, said in the kit words with a

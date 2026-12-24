@@ -679,6 +679,14 @@ function shotLight(S,t){const k=scene.camera;let i=0;while(i+1<k.length&&k[i+1].
   const c=k[i],f=V.norm([c.look[0]-c.eye[0],0,c.look[2]-c.eye[2]]),r=[-f[2],0,f[0]],a=S.dials.key*D,e=S.dials.lift*D;
   return V.norm(V.add(V.mul(V.add(V.mul(f,-Math.cos(a)),V.mul(r,Math.sin(a))),Math.cos(e)),[0,Math.sin(e),0]))}
 // the blade's sweep over the last 0.3 s, read from the pose itself, kept only where it moves fast enough to smear
+// dust in the film styles: soft painted puffs that face the camera, thrown low and outward, far ones first
+function dustPuffs(props,t,cam){const all=[],out=[];
+  for(const pr of props)if(pr.kind==='dust'&&t>=pr.t0&&t<=pr.t1){const a=pr.at,sz=a[2]||1,k=(t-pr.t0)/(pr.t1-pr.t0),n=Math.round(9+9*sz);
+    for(let i=0;i<n;i++){const h=j=>hash(i*7.1+j*13.7+a[0]*3+pr.t0),ang=(i+h(1))/n*2*Math.PI,go=1-Math.pow(1-k,3),r=sz*(.12+.95*go*(.45+.55*h(2))),w=sz*(.13+.30*go)*(.65+.6*h(3)),age=Math.min(.98,Math.max(.02,k*(.85+.3*h(4))));
+      const c=[a[0]+Math.cos(ang)*r,w*.38+sz*.26*go*h(5),a[1]+Math.sin(ang)*r];all.push({c,w,s:1+Math.floor(h(6)*40)+age,d:V.len(V.sub(c,cam.eye))})}}
+  all.sort((a,b)=>b.d-a.d);const f=V.norm(V.sub(cam.look,cam.eye)),R=V.norm(V.cross(f,[0,1,0])),U=V.cross(R,f);
+  for(const p of all)for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])out.push(...V.add(p.c,V.add(V.mul(R,x*p.w*1.5),V.mul(U,y*p.w*1.2))),x*1.5,y*1.5,p.s);
+  return new Float32Array(out)}
 function swordTrails(props,t,tp){const out=[],N=72,span=0.30,P0=[];
   const sw=props.filter(p=>p.kind==='sword'&&t>=p.t0&&t<=p.t1);if(!sw.length)return out;
   for(let i=0;i<=N;i++)P0.push(pose(Math.max(0,tp-span*i/N)));
@@ -915,7 +923,7 @@ function drawFrame(t){
       else pillar(a[0],a[1],a[2],a[3],col,al,y)}
     // effects, declared in Kosika (std/software_fx.kos), drawn here: dust that puffs up and settles,
     // debris thrown out with gravity, fire that flickers on twos, water with drifting ripples
-    if(pr.kind==='dust'){const a=pr.at,k=Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)),sz=a[2]||1,col=L.dust||L.light||L.paper;
+    if(pr.kind==='dust'&&!styled){const a=pr.at,k=Math.min(1,(t-pr.t0)/(pr.t1-pr.t0)),sz=a[2]||1,col=L.dust||L.light||L.paper;
       for(let i=0;i<16;i++){const ang=hash(i*7.1+a[0])*2*Math.PI,r=sz*(0.25+0.75*(1-Math.pow(1-k,3)))*(0.55+0.45*hash(i+3.3));
         const rr=Math.round(sz*0.09*(0.6+0.5*hash(i+9.9))*Math.sin(Math.PI*Math.min(1,k*1.15))*50)/50;if(rr<0.02)continue;
         const c=[a[0]+Math.cos(ang)*r,rr*0.7+k*0.25*sz*hash(i+5.5),a[1]+Math.sin(ang)*r];ballMesh['puff'+rr]=ballMesh['puff'+rr]||ellipsoid([rr,rr*0.8,rr],8,12);
@@ -958,7 +966,7 @@ function drawFrame(t){
       const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0],feel:lk.film?feelingOf(f.pre+'head',tp):[0,0,0,0],wear:lk.wear?window.KosikaWardrobe.dials(lk.wear):[0,0,0]},bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
-      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
+      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),puffs:dustPuffs(props,tp,cam),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
       // speed lines go over the painting, on the screen itself
       if(flat.length&&!impact){for(let i=6;i<flat.length;i+=9)flat[i]*=sc;gl.useProgram(line);gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.uniform2f(U(line,'res'),W/2,H/2);gl.uniform3fv(U(line,'ink'),L.ink);gl.uniform3fv(U(line,'accent'),L.accent);gl.uniform3fv(U(line,'paper'),L.paper);gl.uniform1f(U(line,'tint'),0);gl.uniform2f(U(line,'shift'),0,0);gl.uniform1f(U(line,'screen'),1);
         gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),0)}
