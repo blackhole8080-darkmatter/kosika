@@ -60,7 +60,7 @@ test "labels" {
 ```
 Types: Text, Number, Bool, Text[], Number[]. Text? may be null: use value.or("").
 A test holds expect lines, and lines like got = f(x) without let. A function's last line is a return. No semicolons, no len(x), no && || !: write and, or, not.
-let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction: (a / b).floor().
+let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction: (a / b).floor(), or .round() for the nearest. What is left over is a % b, so n % 2 == 0 when n is even.
 Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() chars() repeat(n) replace(a, b) slice(start, end)
 Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
 items[0] is an item. These may be null, so add .or(...): items.first() items.last() index_of(x) to_number(), as in text.index_of("@").or(-1)."""
@@ -113,6 +113,21 @@ def heads_of(source: str) -> dict[str, str]:
     return {m[1]: " ".join(m[0].split()) for m in re.finditer(r"(?m)^[ \t]*fn (\w+)[^{\n]*", source)}
 
 
+ASKED = re.compile(r"\b(\w+)(\((?:\w+: \w+(?:\[\])?\??(?:, )?)*\) -> \w+(?:\[\])?\??)")
+
+
+def heads_asked(text: str) -> dict[str, str]:
+    """The first lines an ask names outright: stars(score: Number) -> Number."""
+
+    return {m[1]: f"fn {m[1]}{m[2]}" for m in ASKED.finditer(text)}
+
+
+def with_heads(source: str, asked: dict[str, str]) -> str:
+    """The program with those first lines exactly as they were asked for."""
+
+    return re.sub(r"(?m)^([ \t]*)fn (\w+)[^{\n]*", lambda m: f"{m[1]}{asked[m[2]]} " if m[2] in asked else m[0], source)
+
+
 def faults_of(got: dict[str, Any]) -> list[str]:
     """What kosika_test found wrong, in its own words; [] when nothing is."""
 
@@ -159,23 +174,27 @@ async def said_by(agent: Any, ask: str, history: list[Any], run: dict[str, Any],
         return text, reply.all_messages()
 
 
-def _tests_in(source: str) -> list[tuple[int, int]]:
-    """Where each test block begins and ends. A brace in a quoted text or a
-    comment does not count."""
+def _blocks(source: str, head: str) -> list[tuple[int, int]]:
+    """Where each block with such a head begins and ends. A brace in a quoted
+    text or a comment does not count."""
 
     found: list[tuple[int, int]] = []
     at = 0
-    for head in re.finditer(r'(?m)^[ \t]*test\s+"', source):
-        if head.start() < at:
+    for m in re.finditer(head, source):
+        if m.start() < at:
             continue
         depth, at = 0, len(source)
-        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|[{}]', source[head.end() - 1:]):
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|[{}]', source[m.end():]):
             depth += {"{": 1, "}": -1}.get(bit[0], 0)
             if bit[0] == "}" and depth <= 0:
-                at = head.end() - 1 + bit.end()
+                at = m.end() + bit.end()
                 break
-        found.append((head.start(), at))
+        found.append((m.start(), at))
     return found
+
+
+def _tests_in(source: str) -> list[tuple[int, int]]:
+    return _blocks(source, r'(?m)^[ \t]*test\s+(?=")')
 
 
 def without_tests(source: str) -> str:
@@ -267,6 +286,79 @@ def edges_of(source: str) -> list[tuple[str, str, str]]:
     return moved[:EDGES]
 
 
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?")
+PROBES = 150
+
+
+def calls_in(source: str) -> list[tuple[str, str]]:
+    """The calls in the tests of a program to its own functions, with values
+    written out: the name, and what stands between the brackets."""
+
+    names, found = heads_of(source), []
+    for m in re.finditer(r"\b(\w+)\(", tests := tests_of(source)):
+        depth, end = 1, 0
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|[()]', tests[m.end():]):
+            depth += {"(": 1, ")": -1}.get(bit[0], 0)
+            if depth == 0:
+                end = m.end() + bit.start()
+                break
+        given = tests[m.end():end]
+        plain = re.sub(r'"(?:\\.|[^"\\])*"|\w+:|\b(?:true|false)\b', "", given)
+        if m[1] in names and end and not re.search(r"[A-Za-z_]", plain) and (m[1], given) not in found:
+            found.append((m[1], given))
+    return found
+
+
+def _numbers(given: str) -> list[float]:
+    return [float(n) for n in NUMBER.findall(re.sub(r'"(?:\\.|[^"\\])*"', '""', given))]
+
+
+def probe_of(source: str, moved: str) -> tuple[str, list[str]]:
+    """A program that asks both copies the same things, near the edges of what
+    the tests ask, and those calls. A moved edge may change nothing at all
+    (people > 0 or >= 0, when nobody adds nothing), and then no test could
+    notice it."""
+
+    names, calls = heads_of(source), calls_in(source)
+    copy = "\n".join(moved[a:b].strip() for a, b in _blocks(moved, r"(?m)^[ \t]*fn \w+[^{\n]*"))
+    copy = "".join(bit if n % 2 else re.sub(r"(?<!\.)\b(\w+)\(", lambda m: f"{m[1]}__moved(" if m[1] in names else m[0], bit)
+                   for n, bit in enumerate(QUOTED.split(copy)))
+    plain = without_tests(source)
+    inside = {float(n) for n in NUMBER.findall(plain)}
+    asked: list[str] = []
+
+    def add(call: str) -> None:
+        if call not in asked:
+            asked.append(call)
+
+    for name, given in calls:
+        add(f"{name}({given})")
+        texts = [m.span() for m in re.finditer(r'"(?:\\.|[^"\\])*"', given)]
+        spots = [m for m in NUMBER.finditer(given) if not any(a <= m.start() < b for a, b in texts)]
+        near = {float(m[0]) for m in spots}
+        near |= inside | {a + b for a in near for b in inside} | {a - b for a in near for b in inside}
+        for m in spots:
+            for value in sorted(near):
+                add(f"{name}({given[:m.start()]}{value:g}{given[m.end():]})")
+        for a, b in texts:
+            for size in sorted({0, *(int(n) for n in inside if 0 < n <= 60 and n == int(n))}):
+                add(f'{name}({given[:a]}"{"a" * size}"{given[b:]})')
+    # Two numbers that stand in one order in every call you see (a low limit
+    # and a high one) keep it: a check with low above high helps nobody.
+    seen = [(name, _numbers(given)) for name, given in calls]
+
+    def fair(call: str) -> bool:
+        name, given = call[:-1].split("(", 1)
+        mine = _numbers(given)
+        like = [row for other, row in seen if other == name and len(row) == len(mine)]
+        return all((mine[i] - mine[j]) * way >= 0 for i in range(len(mine)) for j in range(i) for way in (1, -1)
+                   if like and all((row[i] - row[j]) * way > 0 for row in like))
+
+    asked = [call for call in asked if fair(call)][:PROBES]
+    lines = [f'test "{n}" {{\n  expect {call} == {call.replace("(", "__moved(", 1)}\n}}' for n, call in enumerate(asked)]
+    return "\n".join([plain, copy, *lines]), asked
+
+
 def rounds_down(asked: str, program: str) -> str:
     """What to say when the ask says rounded and the program only cuts off."""
 
@@ -321,7 +413,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
     server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
     ask, history, program, got = given["text"], [], "", {}
     spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
-    keep = given.get("keep") or {}
+    keep = given.get("keep") or (heads_asked(given["text"]) if given.get("job") == "write" else {})
     tried: set[str] = set()
     testing = given.get("job") == "test"
     first = ""  # what the first version of a new test expected
@@ -337,8 +429,15 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
         async def doubts(source: str) -> list[str]:
             if not testing:
                 return [one for one in [rounds_down(given["text"], source)] if one]
-            return [f"The test does not notice when {was} becomes {now}. If that matters, check the value right at that edge."
-                    for was, now, other in edges_of(source) if (await tested(other)).get("ok")]
+            said = []
+            for was, now, other in edges_of(source):
+                if (await tested(other)).get("ok"):
+                    probe, asked = probe_of(source, other)
+                    found = next((int(t["name"]) for t in (await tested(probe)).get("tests") or []
+                                  if not t.get("passed") and str(t.get("message")).startswith("expected ")), None)
+                    if found is not None:
+                        said.append(f"The test does not notice when {was} becomes {now}. A check of {asked[found]} would.")
+            return said
 
         for n in range(1, TRIES + 1):
             def show(state: str, text: str = "", faults: Any = ()) -> None:
@@ -353,6 +452,8 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             elif fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
                 fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
             fresh, notes = tidied(fresh)
+            if given.get("job") == "write":
+                fresh = with_heads(fresh, keep)
             now = heads_of(fresh)
             lost = [name for name in keep if name not in now]
             if good and (not fresh or lost):
@@ -387,7 +488,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                 if not again:
                     break
                 ask = "It passes, but one thing is left:\n" + "\n".join(left) + (
-                    "\nKeep your expect lines and add one for the value exactly at each edge, worked out from what the program should do. "
+                    "\nKeep your expect lines and add one for each of those calls. Work its value out from what the program should do. "
                     "Reply with only the test block." if testing else "\nReply with the whole program in one ```kosika block.")
                 continue
             show("failed", program, marks_of(program, got))

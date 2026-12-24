@@ -334,10 +334,14 @@ Kosi" to them.
 From the next practice round (9 of 10 unseen programs right with a 4B model):
 a new test is tried on copies of the program with one edge moved, such as
 hour < 12 made hour <= 12. When the test still passes on one, the model gets
-one try to add that edge, and what stays unnoticed is said. A test that calls
+one try to add that edge, and what stays unnoticed is said, with a call that
+would show it. Both copies are asked the same things first, so an edge that
+changes nothing is never pointed out. A test that calls
 none of the program's functions counts as no test, "x or -1" becomes
 x.or(-1), and a program that cuts off where you asked for rounded is asked
-about once and then told. Tests: tests/test_nexus_mind.py 64, benchmarks/nexus
+about once and then told. A first line you ask for, such as
+stars(score: Number) -> Number, is kept as you wrote it, and the card now says
+that a % b is what is left over. Tests: tests/test_nexus_mind.py 66, benchmarks/nexus
 28.
 
 ## 2026-12-24 · Watch Nexus write a program

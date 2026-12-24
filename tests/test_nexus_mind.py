@@ -338,3 +338,38 @@ def test_a_model_makes_room_only_when_memory_is_short(monkeypatch, free, awake, 
     assert nexus_mind.make_room({"model": "groq:any"}) == []
     assert nexus_mind.make_room({"model": "qwen2.5-coder:3b", "base_url": here}) == slept
     assert sent == [{"model": name, "keep_alive": 0} for name in slept]
+
+
+def test_a_first_line_you_asked_for_is_the_one_you_get():
+    ask = "Write a Kosika program with one function, stars(score: Number) -> Number. It must pass: expect stars(0) == 0"
+    asked = nexus_worker.heads_asked(ask)
+    assert asked == {"stars": "fn stars(score: Number) -> Number"}
+    assert nexus_worker.with_heads("fn stars(score: Number?) -> Number {\n  return 1\n}\nfn b(x: Text) -> Text { return x }", asked) == (
+        "fn stars(score: Number) -> Number {\n  return 1\n}\nfn b(x: Text) -> Text { return x }")
+    assert nexus_worker.heads_asked("every_other(items: Text[]) -> Text[]. The first") == {"every_other": "fn every_other(items: Text[]) -> Text[]"}
+    assert nexus_worker.heads_asked("Write a program that adds two numbers (a and b)") == {}
+
+
+CLAMP = """fn clamp(n: Number, low: Number, high: Number) -> Number {
+  if n >= low and n <= high { return n }
+  if n < low { return low }
+  return high
+}
+
+test "clamp" {
+  expect clamp(5, 1, 10) == 5
+  expect clamp(0, 1, 10) == 1
+  expect clamp(15, 1, 10) == 10
+}
+"""
+
+
+def test_only_an_edge_that_matters_is_pointed_out():
+    noticed = {}
+    for was, _, moved in nexus_worker.edges_of(CLAMP):
+        probe, asked = nexus_worker.probe_of(CLAMP, moved)
+        got = run_program_tests({"source": probe})
+        assert not got.get("problems"), got
+        noticed[was] = [asked[int(t["name"])] for t in got["tests"] if not t["passed"]][:1]
+    # At n == high or n == low the last two give the same number either way.
+    assert noticed == {"n >= low": ["clamp(1, 1, 10)"], "n <= high": [], "n < low": []}
