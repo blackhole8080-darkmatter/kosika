@@ -27,25 +27,27 @@ class BrowserError(RuntimeError):
     """The browser could not be started or stopped answering."""
 
 
-def find_browser() -> str | None:
-    """Edge or Chrome on this computer, or KOSIKA_BROWSER. None when absent."""
+def find_browsers() -> list[str]:
+    """Every Edge and Chrome on this computer, best first; only KOSIKA_BROWSER
+    when that is set."""
 
     named = os.environ.get("KOSIKA_BROWSER")
     if named:
-        return named if Path(named).is_file() else shutil.which(named)
-    for root in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES"), os.environ.get("LOCALAPPDATA")):
-        for tail in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"):
-            if root and (Path(root) / tail).is_file():
-                return str(Path(root) / tail)
-    for name in ("microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome"):
-        found = shutil.which(name)
-        if found:
-            return found
-    for place in ("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-                  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/pw-browsers/chromium"):
-        if Path(place).is_file():
-            return place
-    return None
+        one = named if Path(named).is_file() else shutil.which(named)
+        return [one] if one else []
+    found = [str(Path(root) / tail)
+             for root in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES"), os.environ.get("LOCALAPPDATA")) if root
+             for tail in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe") if (Path(root) / tail).is_file()]
+    found += [at for name in ("microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome") if (at := shutil.which(name))]
+    found += [at for at in ("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/pw-browsers/chromium") if Path(at).is_file()]
+    return found
+
+
+def find_browser() -> str | None:
+    """The first of them, or None."""
+
+    return next(iter(find_browsers()), None)
 
 
 class _Wire:
@@ -118,10 +120,11 @@ class Browser:
     was requested since the browser started."""
 
     def __init__(self, profile: Path, program: str | None = None) -> None:
-        self.program = program or find_browser()
-        if self.program is None:
+        self.programs = [program] if program else find_browsers()
+        if not self.programs:
             raise BrowserError("no Edge or Chrome was found on this computer")
         self.profile = profile
+        self._log = profile / "browser.log"
         self.problems: list[str] = []
         self.asked: list[str] = []
         self._loaded = False
@@ -130,24 +133,43 @@ class Browser:
         self._run: subprocess.Popen[bytes] | None = None
 
     def __enter__(self) -> "Browser":
+        # A browser that stops at once (a broken install, or a sandbox the
+        # computer forbids it) gives way to the next one that is installed.
+        # Its sandbox is never switched off for that.
+        told = []
+        for program in self.programs:
+            shutil.rmtree(self.profile, ignore_errors=True)
+            try:
+                self._start(program)
+                return self
+            except (OSError, ValueError, BrowserError) as exc:
+                self.__exit__()
+                self._run = self._wire = None
+                told.append(f"{Path(program).name}: {exc}")
+        raise BrowserError("the browser could not be started: " + "; ".join(told))
+
+    def _start(self, program: str) -> None:
         self.profile.mkdir(parents=True, exist_ok=True)
-        args = [str(self.program), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.profile}",
+        args = [program, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.profile}",
                 "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-extensions", "--disable-sync",
                 "--disable-component-update", "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND"]
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             args.append("--no-sandbox")  # the browser refuses to start as root otherwise
+        with self._log.open("wb") as log:
+            self._run = subprocess.Popen([*args, "about:blank"], stdout=subprocess.DEVNULL, stderr=log)
+        self._wire = _Wire(self._page())
+        for part in ("Page", "Runtime", "Network"):
+            self.call(part + ".enable")
+
+    def _last_words(self) -> str:
+        """Why the browser says it stopped, for the message."""
+
         try:
-            self._run = subprocess.Popen([*args, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self._wire = _Wire(self._page())
-            for part in ("Page", "Runtime", "Network"):
-                self.call(part + ".enable")
-        except (OSError, ValueError) as exc:
-            self.__exit__()
-            raise BrowserError(f"the browser could not be started: {exc}") from exc
-        except BrowserError:
-            self.__exit__()
-            raise
-        return self
+            lines = [n.strip() for n in self._log.read_text(encoding="utf-8", errors="replace").splitlines() if n.strip()]
+        except OSError:
+            return ""
+        fatal = [n for n in lines if "FATAL" in n] or lines[:1]
+        return f", saying: {fatal[0][:300]}" if fatal else ""
 
     def _page(self) -> str:
         told, ends = self.profile / "DevToolsActivePort", time.monotonic() + WAIT
@@ -155,7 +177,7 @@ class Browser:
         while time.monotonic() < ends:
             assert self._run is not None
             if self._run.poll() is not None:
-                raise BrowserError(f"the browser stopped at once (code {self._run.returncode})")
+                raise BrowserError(f"the browser stopped at once (code {self._run.returncode}){self._last_words()}")
             try:
                 port = int(told.read_text(encoding="utf-8").split()[0])
                 with direct.open(f"http://127.0.0.1:{port}/json/list", timeout=5) as answer:

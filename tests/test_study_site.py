@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -117,7 +118,7 @@ def test_a_broken_site_is_caught(done, tmp_path, file, old, new, caught):
 
 
 def test_no_browser_means_unchecked_never_passed(tmp_path, monkeypatch):
-    monkeypatch.setattr(page_browser, "find_browser", lambda: None)
+    monkeypatch.setattr(page_browser, "find_browsers", lambda: [])
     record = study_site.build(study_site.propose(BRIEF, tmp_path)["run"], tmp_path)
     assert record["state"] == "unchecked" and "nobody has checked it" in record["told"]
 
@@ -208,3 +209,21 @@ def test_the_browser_has_no_internet_even_behind_a_proxy(tmp_path, monkeypatch):
     finally:
         server.shutdown()
     assert asked == []
+
+
+@browser
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in browser is a shell script")
+def test_a_browser_that_stops_at_once_gives_way_to_the_next(tmp_path, monkeypatch):
+    broken = tmp_path / "broken-browser"
+    broken.write_text("#!/bin/sh\necho 'FATAL: No usable sandbox!' >&2\nexit 3\n", encoding="utf-8")
+    broken.chmod(0o755)
+    page = tmp_path / "index.html"
+    page.write_text("<!doctype html><title>here</title>", encoding="utf-8")
+    good = page_browser.find_browsers()
+    monkeypatch.setattr(page_browser, "find_browsers", lambda: [str(broken), *good])
+    with page_browser.Browser(tmp_path / "profile") as b:
+        b.open(page)
+        assert b.run("document.title") == "here"
+    monkeypatch.setattr(page_browser, "find_browsers", lambda: [str(broken)])
+    with pytest.raises(page_browser.BrowserError, match="No usable sandbox"):
+        page_browser.Browser(tmp_path / "profile").__enter__()
