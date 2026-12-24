@@ -365,6 +365,64 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_modern_clothes_come_from_words_and_every_garment_is_cut_whole(self) -> None:
+        script = r"""
+const fs=require('fs'),path=require('path'),dir=process.argv[1];global.window={KosikaPainted:{shapes:()=>[],hair:()=>[]}};
+for(const f of ['sculpt.js','figure.js','wardrobe.js'])(0,eval)(fs.readFileSync(path.join(dir,f),'utf8'));
+const S=window.KosikaSculpt,W=window.KosikaWardrobe,p=(name,parent,joint)=>({name,parent,joint});
+const parts=[p('root','',[0,.95,0]),p('chest','root',[0,.1,0]),p('head','chest',[0,.5,0])];
+for(const [s,x] of [['l',1],['r',-1]])parts.push(p('arm_'+s,'chest',[.235*x,.42,0]),p('fore_'+s,'arm_'+s,[0,-.31,0]),p('thigh_'+s,'root',[.095*x,-.02,0]),p('shin_'+s,'thigh_'+s,[0,-.45,0]),p('foot_'+s,'shin_'+s,[0,-.45,0]));
+const made={};for(const [k,w] of Object.entries(JSON.parse(process.argv[2]))){const b=S.build(parts,{costume:'jacket',step:.016,look:'film, '+w}),mats=new Set(b.mat),codes=new Set();let whole=true,front=0,low=9;
+  for(let v=0;v<b.verts;v++){codes.add(b.cloth[v*3+2]);if(!(b.wgt[v]>=0&&b.wgt[v]<=1)||b.bone[v*2]<0||b.bone[v*2+1]<0||!isFinite(b.pos[v*3]))whole=false;low=Math.min(low,b.pos[v*3+1]);
+    if(b.mat[v]===7&&Math.abs(b.pos[v*3])<.03&&b.pos[v*3+1]>1.2&&b.pos[v*3+1]<1.3&&b.pos[v*3+2]>.05)front++}
+  made[k]={whole,front,mats:[...mats],codes:[...codes],verts:b.verts}}
+const said=t=>S.words(t).said,none=['anime, young man, spiky hair, no jewellery','warrior, red cloth, jeans','anime, young woman, long hair, satchel'].map(t=>S.words(t).wear||null);
+console.log(JSON.stringify({made,none,grey:said('man, short hair, grey trousers').hair||null,old:!!said('elder, grey trousers').hair,yellow:said('yellow bomber jacket, white t shirt').coat,white:said('yellow bomber jacket, white t shirt').shirt,DYE:W.DYE}));
+"""
+        fits = {
+            "jacket": "yellow bomber jacket, white t shirt, jeans, red trainers, headphones",
+            "closed": "teal hoodie, black trousers, trainers",
+            "coat": "tan overcoat, black t shirt, trousers, scarf, watch",
+            "kurta": "indigo kurta, cream trousers",
+            "dress": "woman, crimson dress, trainers",
+            "shirt": "white t shirt, wide trousers, chain",
+        }
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent), json.dumps(fits)], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        for name, body in got["made"].items():
+            self.assertTrue(body["whole"], name)  # every point follows a part that exists, by a share from 0 to 1
+            self.assertGreater(body["verts"], 1500, name)
+            self.assertIn(1, body["mats"], name)
+        self.assertEqual(got["none"], [None, None, None])  # older figures and warriors keep their own clothes
+        self.assertGreater(got["made"]["jacket"]["front"], 0)  # an open jacket shows the shirt
+        self.assertEqual(got["made"]["closed"]["front"], 0)
+        self.assertIn(16, got["made"]["coat"]["codes"])  # a coat, a kurta and a dress hang below the waist
+        self.assertNotIn(3, got["made"]["dress"]["mats"])
+        self.assertIsNone(got["grey"])  # grey trousers do not turn the hair grey
+        self.assertTrue(got["old"])
+        self.assertEqual([got["yellow"], got["white"]], [got["DYE"]["yellow"], got["DYE"]["white"]])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_hand_bends_at_its_wrist_and_each_finger_answers_alone(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,I=[1,0,0,0,1,0,0,0,1],body=()=>Object.fromEntries(['chest','arm_l','arm_r','fore_l','fore_r'].map(n=>[n,{r:I,t:[0,0,0]}]));
+const tip=(more,i,s='l',hand=1)=>{const m=F.hands(body(),{l:[hand,0,more],r:[hand,0,more]})['f'+s+i+'b'];return [-m.r[1]*.038+m.t[0],-m.r[4]*.038+m.t[1],-m.r[7]*.038+m.t[2]]},O=[0,0,0,0,0,0];
+console.log(JSON.stringify({shut:[0,1,2].map(i=>tip(O,i)[1]),middle:[0,1,2].map(i=>tip([1,0,0,0,0,0],i)[1]),little:[0,1,2].map(i=>tip([0,0,1,0,0,0],i)[1]),thumb:[tip(O,4)[2],tip([0,0,0,1,0,0],4)[2]],bow:tip([0,0,0,0,1,0],2,'l',0),back:tip([0,0,0,0,-1,0],2,'l',0),mirror:tip([0,0,0,0,1,0],2,'r',0),tilt:[tip([0,0,0,0,0,1],2,'l',0)[2],tip([0,0,0,0,0,-1],2,'l',0)[2]]}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        self.assertLess(got["middle"][2], -0.37)  # the middle finger is out, and the other two stay shut
+        self.assertEqual(got["middle"][:2], got["shut"][:2])
+        self.assertLess(got["little"][0], got["shut"][0] - 0.03)
+        self.assertEqual(got["little"][1:], got["shut"][1:])
+        self.assertGreater(got["thumb"][1], got["thumb"][0] + 0.03)
+        self.assertLess(got["bow"][0], -0.05)  # toward the palm, which faces the body
+        self.assertGreater(got["back"][0], 0.05)
+        self.assertAlmostEqual(got["bow"][0], -got["mirror"][0], places=6)
+        self.assertGreater(got["tilt"][0], got["tilt"][1] + 0.08)  # toward the thumb, and away
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_the_figure_is_built_in_proportion(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));

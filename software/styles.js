@@ -41,7 +41,7 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
   oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
   const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;gl_Position=vp*vec4(vW,1.);}`;
-  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[105]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
+  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[111]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK; out vec2 vU; out vec3 vO; out vec3 vR; flat out int vG;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vW=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
@@ -120,8 +120,44 @@ float folds(vec2 u){float n=vn(u*vec2(16.,7.)+float(vG)*9.);
   if(vG==3){float e=exp(-pow(u.y/.055,2.)),h=exp(-pow((u.y-.24)/.05,2.));return .0034*sin(u.y*210.+sin(u.x*30.)*1.6+n*4.)*e+.0022*sin(u.y*120.+u.x*70.+n*4.)*h;}
   if(vG==2||vG==7){float y=vG==2?vW.y*0.+u.x:.4-u.y;float w=vG==2?smoothstep(.20,.42,u.x):smoothstep(.40,.62,y);return .0032*sin(u.y*(vG==2?60.:0.)+u.x*(vG==2?95.:70.)+n*4.5)*w;}
   if(vG==4){float e=exp(-pow((u.y-.02)/.07,2.));return .0032*sin(u.y*150.+u.x*40.+n*4.)*e;}
+  if(vG==10) return .0026*sin(u.x*785.);
+  if(vG==11||vG==17||vG==19||vG==22){float side=smoothstep(.05,.15,abs(u.x));return .0050*side*sin((u.y*46.+abs(u.x)*60.)+n*4.)*smoothstep(.46,.30,u.y)+.0030*sin(u.y*120.+u.x*36.*sign(u.x)+n*5.)*smoothstep(.13,.02,u.y);}
+  if(vG==12||vG==20){float e=exp(-pow(u.y/.075,2.)),h=exp(-pow((u.y-.27)/.06,2.));return .0042*sin(u.y*150.+sin(u.x*34.)*1.5+n*4.)*e+.0028*sin(u.y*95.+u.x*60.+n*4.)*h;}
+  if(vG==13){float e=exp(-pow((u.y-.44)/.075,2.)),f=exp(-pow((u.y-.06)/.09,2.)),k=exp(-pow((u.y-.90)/.07,2.));return .0040*sin(u.y*120.+u.x*34.+n*4.)*e+.0042*sin(u.y*135.+sin(u.x*26.)*1.8+n*4.)*f+.0040*sin(u.y*70.-u.x*60.+n*3.)*k;}
+  if(vG==16) return .0075*sin(u.x*74.+n*3.2)*smoothstep(.42,.04,u.y);
+  if(vG==18) return .0030*sin(u.y*260.)*.5+.0030*sin(u.x*180.+n*5.);
   if(vG==5) return .0022*sin(u.x*170.+n*3.);
   return 0.;}
+// Modern cloth (software/wardrobe.js): its seams, stitches, ribs, pockets and soles. wear: [outside, legs, trainers]
+uniform vec3 wear;
+float stitch(float along,float d){return rule(d,0.,.0011)*mix(step(fract(along/.0075),.62),.5,smoothstep(.0012,.0035,px));}
+vec3 worn(vec3 c,vec2 u){vec3 dark=c*.52,pale=mix(c,vec3(1.),.30);float s=0.,t=0.,ax=abs(u.x);
+  if(vG==10){float r=sin(u.x*785.)*.5+.5;return mix(c*.66,c*.94,mix(r,.5,smoothstep(.0012,.004,px)));}
+  if(vG==11){
+    if(wear.x<1.5){float e=mix(.041,.052,smoothstep(.05,.34,u.y))+.018*smoothstep(.33,.45,u.y);s=0.;float zip=step(.5,fract(u.y/.0060));c=mix(c,mix(matC[4]*.45,matC[4],mix(zip,.6,smoothstep(.001,.003,px))),on(abs(ax-e-.002)-.0042)*step(u.y,.45));t=rule(ax,e+.016,.0009)*step(u.y,.45); // the zip's teeth
+      vec2 q=vec2(ax-.112,u.y-.035);float w=dot(q,normalize(vec2(.80,.34))),l=dot(q,normalize(vec2(-.34,.80)));s=on(max(abs(w)-.0036,abs(l)-.058));t=max(t,on(max(abs(abs(w)-.0085)-.0008,abs(l)-.063)));} // a slanted pocket
+    else if(wear.x<2.5){float e=max(ax-.118+max(0.,u.y-.085)*.55,max(u.y-.165,.012-u.y));s=on(abs(e)-.0016);t=on(abs(e+.0065)-.0008);} // the pouch in front
+    else if(wear.x<3.5){t=max(t,rule(ax,.0850-.02*u.y,.0010)*step(u.y,.27));for(int i=0;i<3;i++){float r=length(vec2(u.x-.088,u.y-.215+float(i)*.092));c=mix(c,vec3(.10,.07,.06),on(r-.0105));c=mix(c,vec3(.34,.26,.20),on(abs(r-.0075)-.0013));}}
+    else if(wear.x<4.5){float v=u.y;if(v>.20&&ax<.030){float b=border(vec2(v,ax-.006),.022)*step(.006,ax);c=mix(c,matC[4],b);s=rule(u.x,0.,.0010);float k=mod(v,.045)-.022;c=mix(c,matC[4],on(length(vec2(u.x,k))-.0052));}
+      s=max(s,rule(v,.198,.0014)*step(ax,.030));}
+    else s=rule(u.y,.105,.0016);} // a dress is seamed at the waist
+  if(vG==17){s=wear.x<4.5?rule(u.y,.375-.10*ax,.0013):rule(u.x,0.,.0012);if(wear.x>2.5&&wear.x<3.5)s=max(s,rule(u.x,0.,.0013)*step(u.y,.375));}
+  if(vG==20)t=rule(u.y,.156,.0010);
+  if(vG==19&&wear.z>1.5&&ax<.062){float d=abs(u.y-(.452-.092*(1.-pow(u.x/.062,2.))))/sqrt(1.+pow(47.9*u.x,2.));c=mix(c,matC[4]*(.72+.45*step(.4,fract((u.x+sign(u.x)*(u.y-.36)*.7)/.0085))),on(d-.0030));s=on(abs(d-.0036)-.0008);} // a chain
+  if(vG==13){float hem=u.y-.048;
+    if(wear.y>.5&&wear.y<1.5){vec3 thread=vec3(.80,.47,.16);float w=vn(u*vec2(26.,9.)+3.);
+      c=mix(c,mix(c,vec3(.62,.72,.84),.42),smoothstep(.45,.85,w)*(exp(-pow((u.y-.62)/.16,2.))+.55*exp(-pow((u.y-.42)/.07,2.)))*step(ax,.11)); // worn pale on the thigh and the knee
+      float tw=sin((u.x+u.y)*2600.);c*=1.+.07*tw*(1.-smoothstep(.0004,.0012,px));
+      if(hem<.036)c=mix(c,mix(c,vec3(.66,.74,.84),.55),1.);s=on(abs(hem-.037)-.0014);
+      t=max(stitch(u.y,ax-.1175),stitch(u.y,ax-.1235));t=max(t,stitch(u.x,hem-.006));
+      c=mix(c,thread,t);t=0.;}
+    else{t=0.;s=max(rule(ax,.1178,.0011),wear.y<2.5?0.:rule(ax,.0,.0012)*.6);}}
+  if(vG==14&&fract(wear.z*.5)>.25){float v=u.y-.004-(u.x-.02)*.10;s=max(on(abs(u.x-.098-.30*(u.y-.02))-.0014),on(abs(u.x+.028-.3*u.y)-.0014)); // toe cap and heel
+    float a=abs(fract((u.x-.55*u.y)/.030)-.5)*.030;float band=on(max(abs(v)-.017,abs(u.x-.030)-.040));c=mix(c,matC[2],band*on(a-.0062));}
+  if(vG==15){s=rule(u.y,.0165,.0011);c=mix(c,c*.80,step(u.y,.0055));}
+  if(vG==16){t=rule(u.y,.020,.0010);if(wear.x>3.5&&wear.x<4.5){c=mix(c,matC[4],border(vec2(u.x,u.y-.004),.030)*step(.004,u.y)*step(u.y,.036));t=0.;}}
+  if(vG==18){float b=fract(u.y/.060);c=mix(c,mix(c,vec3(1.),.62),step(.68,b)*step(b,.82));}
+  return mix(mix(c,dark,s*.85),pale,t*.55);}
 void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5) n=-n;
   float trim=0.;vec2 u=vU;px=max(length(fwidth(u))*.7,1e-5);
   if(vG>0){
@@ -129,6 +165,7 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
     if(near>0.){vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),h=folds(u),hx=folds(u+dFdx(u))-h,hy=folds(u+dFdy(u))-h;
       vec3 g=(hx*r1+hy*r2)*sign(det)/max(abs(det),1e-12);float l=length(g);g*=min(l,.85)/max(l,1e-6);n=normalize(n-g*near);}
     vec3 gold=matC[4],sash=matC[2];float m=0.;
+    if(vG>=10)c=worn(c,u);
     if(vG==1){trim=step(u.y,.052);c=mix(c,mix(c,sash,.85),on(u.y-.046));m=border(vec2(u.x,u.y),.046);}
     else if(vG==2){if(u.y>.008&&u.y<.044&&u.x<.52)trim=1.,m=border(vec2(u.x,u.y-.008),.034);}
     else if(vG==3){float v=u.y-.150;if(v>-.004&&v<.040)trim=1.;if(v>0.&&v<.036){c=mix(c,sash,.85);m=border(vec2(u.x,v),.036);}}
@@ -410,7 +447,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     const lvp=lightView(o.light,o.focus,o.reach||9),set=(p,m)=>{for(const [k,v] of Object.entries(m)){const l=p.u[k];if(l===undefined)continue;if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else gl.uniformMatrix4fv(l,false,v)}},
       bind=(p,m)=>{let i=0;for(const [k,t] of Object.entries(m)){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(p.u[k]!==undefined)gl.uniform1i(p.u[k],i);i++}gl.activeTexture(gl.TEXTURE0)};
     gl.bindVertexArray(o.solidVAO);gl.bindBuffer(gl.ARRAY_BUFFER,o.solidBuf);gl.bufferData(gl.ARRAY_BUFFER,o.tris,gl.DYNAMIC_DRAW);const nT=o.tris.length/10;
-    const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);if(p.u.look!==undefined)set(p,{headAt:f.rest.head,chestAt:f.rest.chest,look:f.rest.look,feel:f.rest.feel});if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
+    const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);if(p.u.look!==undefined)set(p,{headAt:f.rest.head,chestAt:f.rest.chest,look:f.rest.look,feel:f.rest.feel,wear:f.rest.wear||[0,0,0]});if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);
     if(o.city&&cityFor!==o.city){cityFor=o.city;gl.bindVertexArray(cityVAO);gl.bindBuffer(gl.ARRAY_BUFFER,cityBuf);gl.bufferData(gl.ARRAY_BUFFER,o.city,gl.STATIC_DRAW);[[locs.solid.pos,3,0],[locs.solid.nrm,3,12],[locs.solid.col,3,24],[locs.solid.kind,1,36]].forEach(([l,s,q])=>{if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,q)})}
     // 1. shadows. The floor casts none, so only what stands on it is drawn

@@ -21,7 +21,7 @@ let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')
 
 const read = f => readFileSync(join(here, f), 'utf8');
 let page = read('player.html').replace('<script id="scene" type="application/json"></script>', () => `<script id="scene" type="application/json">${readFileSync(scene, 'utf8').replace(/</g, '\\u003c')}</script>`);
-for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'cloth.js', 'city.js', 'styles_data.js', 'styles.js']) page = page.replace(`<script src="${f}"></script>`, () => `<script>${read(f)}</script>`);
+for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'wardrobe.js', 'cloth.js', 'city.js', 'styles_data.js', 'styles.js']) page = page.replace(`<script src="${f}"></script>`, () => `<script>${read(f)}</script>`);
 const start = { still: true, ss: 1.5, look: flags.look || null };
 page = page.replace('<head>', () => `<head><script>window.__still=true;window.KS_SS=1.5;${start.look ? `window.KS_LOOK=${JSON.stringify(start.look)};` : ''}</script><script>${read('lettering.js')}</script>`);
 

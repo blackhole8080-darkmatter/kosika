@@ -1,0 +1,175 @@
+// Hands that talk: one gesture opening into the next the way a hand does it.
+//
+//   import "std/software.kos"
+//   import "std/software_hands.kos"
+//   tracks = hd_play("", "r", [{t: 0, what: "rest"}, {t: 1, what: "stop"}, {t: 2.4, what: "point"}], 4)
+//
+// A hand does not change all at once. The wrist leads, the fingers follow one after another from the
+// first to the little one, each goes a touch past its place and settles. Held, the hand still breathes.
+// hd_wave swings the hand from side to side at the wrist. The arm is yours to move (sw_reach_for).
+//
+// `who` names the figure as sw_reach_of does: "" for the first, "rival" for the second.
+
+import "std/software.kos"
+
+export [hd_gestures, hd_gesture, hd_play, hd_wave, hd_problems]
+
+fn hd_axes() -> Text[] { return ["hand", "index", "middle", "ring", "little", "thumb", "bow", "tilt"] }
+
+fn hd_gestures() -> Text[] {
+  return ["rest", "open", "stop", "fist", "point", "two", "thumbs_up", "call", "pinch", "grip", "droop", "beckon"]
+}
+
+// A gesture as its dials, in the order of hd_axes: the hand from spread (-1) to a fist (1), four fingers
+// straightened, the thumb held up, the hand bent toward its palm, the hand tilted toward its thumb.
+fn hd_gesture(name: Text) -> Number[] {
+  if name == "open" { return [-0.7, 0, 0, 0, 0, 0, -0.15, 0] }
+  if name == "stop" { return [-0.85, 0, 0, 0, 0, 0, -0.95, 0] }
+  if name == "fist" { return [1, 0, 0, 0, 0, 0, 0.1, 0] }
+  if name == "point" { return [0.95, 1, 0, 0, 0, 0, -0.1, 0] }
+  if name == "two" { return [1, 1, 1, 0, 0, 0, -0.2, 0] }
+  if name == "thumbs_up" { return [1, 0, 0, 0, 0, 1, 0, 0.25] }
+  if name == "call" { return [1, 0, 0, 0, 1, 1, 0, 0] }
+  if name == "pinch" { return [0.5, 0, 0.55, 0.75, 0.9, 0, 0.25, 0] }
+  if name == "grip" { return [0.7, 0, 0, 0, 0, 0, 0, 0] }
+  if name == "droop" { return [0.05, 0, 0, 0, 0, 0, 0.8, 0] }
+  if name == "beckon" { return [0.35, 0.2, 0, 0, 0, 0, 0.55, 0] }
+  return [0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+// How long after the wrist each dial starts, in seconds.
+fn hd_wait(axis: Text) -> Number {
+  if axis == "bow" or axis == "tilt" { return 0 }
+  if axis == "hand" { return 0.05 }
+  if axis == "index" { return 0.06 }
+  if axis == "middle" { return 0.09 }
+  if axis == "ring" { return 0.12 }
+  if axis == "little" { return 0.15 }
+  return 0.08
+}
+
+fn hd_least() -> Number { return 0.5 }
+
+// What is wrong with a list of gestures, in words.
+fn hd_problems(moments: SwBeat[], seconds: Number) -> Text[] {
+  var out: Text[] = []
+  if moments.is_empty() { return ["there is no gesture to make"] }
+  var before = 0 - 9
+  for m in moments.sort_by("t") {
+    if not hd_gestures().contains(m.what) { out = out.append(m.what + " is not a gesture; use one of " + hd_gestures().join(", ")) }
+    if m.t < 0 or m.t > seconds { out = out.append(m.what + " comes at " + m.t.to_text() + " s, outside the scene") }
+    if m.t - before < hd_least() { out = out.append(m.what + " comes at " + m.t.to_text() + " s, too soon after the gesture before it; leave " + hd_least().to_text() + " s") }
+    before = m.t
+  }
+  return out
+}
+
+fn hd_line(ms: SwBeat[], at: Number, seconds: Number) -> SwKey[] {
+  let axis = hd_axes()[at]
+  let low = if ["hand", "bow", "tilt"].contains(axis) { 0 - 1 } else { 0 }
+  let wait = hd_wait(axis)
+  var v = hd_gesture(ms[0].what)[at]
+  var keys: SwKey[] = [{t: 0, v: v}]
+  var i = 0
+  for m in ms {
+    if i > 0 {
+      let next = hd_gesture(m.what)[at]
+      if next != v {
+        let start = m.t + wait
+        keys = keys.append({t: start, v: v})
+        keys = keys.append({t: start + 0.16, v: (next + (next - v) * 0.12).max(low).min(1)})
+        keys = keys.append({t: start + 0.3, v: next})
+      }
+      v = next
+    }
+    // held, the wrist rises and falls a little with the breath
+    if axis == "bow" {
+      let stop = if i + 1 < ms.length() { ms[i + 1].t } else { seconds }
+      var t = m.t + 1.1
+      var way = 0.06
+      while t < stop - 0.2 {
+        keys = keys.append({t: t, v: (v + way).max(low).min(1)})
+        way = 0 - way
+        t = t + 1.1
+      }
+    }
+    i = i + 1
+  }
+  return for k in keys where k.t <= seconds { k }
+}
+
+fn hd_fore(who: Text, side: Text) -> Text {
+  return if who.is_empty() { "fore_" + side } else { who + ".fore_" + side }
+}
+
+fn hd_play(who: Text, side: Text, moments: SwBeat[], seconds: Number) -> SwTrack[] {
+  let ms = moments.sort_by("t")
+  var out: SwTrack[] = []
+  var at = 0
+  for axis in hd_axes() {
+    let keys = hd_line(ms, at, seconds)
+    if keys.length() > 1 or keys[0].v != 0 { out = out.append(sw_track(hd_fore(who, side), axis, keys)) }
+    at = at + 1
+  }
+  return out
+}
+
+// The hand swings from side to side at the wrist between t0 and t1, widest in the middle.
+fn hd_wave(who: Text, side: Text, t0: Number, t1: Number) -> SwTrack {
+  var keys: SwKey[] = [{t: t0, v: 0}]
+  var t = t0 + 0.16
+  var way = 0.9
+  while t < t1 - 0.1 {
+    let part = (t - t0) / (t1 - t0)
+    keys = keys.append({t: t, v: way * (0.55 + 1.8 * part * (1 - part)).min(1)})
+    way = 0 - way
+    t = t + 0.21
+  }
+  return sw_track(hd_fore(who, side), "tilt", keys.append({t: t1, v: 0}))
+}
+
+fn hd_in_order(ts: SwTrack[]) -> Bool {
+  for tr in ts {
+    var last = 0 - 1
+    for k in tr.keys {
+      if k.t <= last { return false }
+      last = k.t
+    }
+  }
+  return true
+}
+
+fn hd_bad() -> Text[] {
+  return for g in hd_gestures() where not hd_in_order(hd_play("", "r", [{t: 0, what: "rest"}, {t: 0.6, what: g}, {t: 1.2, what: "fist"}], 2)) { g }
+}
+
+fn hd_starts(axis: Text) -> Number {
+  for tr in hd_play("", "l", [{t: 0, what: "fist"}, {t: 1, what: "rest"}, {t: 2, what: "call"}], 3) where tr.axis == axis { return tr.keys[1].t }
+  return 0
+}
+
+fn hd_scene(tracks: SwTrack[]) -> Text[] {
+  return sw_problems(sw_scene("hands", 6, sw_figure(), tracks, [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], []))
+}
+
+test "every gesture opens into every other in order, and the scene has no problem" {
+  expect hd_bad() == []
+  expect hd_scene(hd_play("", "r", [{t: 0, what: "rest"}, {t: 1, what: "stop"}, {t: 2, what: "two"}, {t: 3, what: "thumbs_up"}, {t: 4, what: "droop"}], 6)) == []
+  expect hd_scene([hd_wave("", "r", 1, 3)]) == []
+}
+
+test "the wrist leads and the little finger comes last" {
+  expect hd_wait("bow") < hd_wait("index") and hd_wait("index") < hd_wait("ring") and hd_wait("ring") < hd_wait("little")
+  expect hd_starts("little") == 2.15
+}
+
+test "what cannot be made is said in words" {
+  expect hd_problems([], 3) == ["there is no gesture to make"]
+  expect hd_problems([{t: 0, what: "rest"}, {t: 1, what: "point"}], 3) == []
+  expect hd_problems([{t: 0, what: "salute"}], 3).length() == 1
+  expect hd_problems([{t: 0, what: "rest"}, {t: 0.2, what: "point"}], 3).length() == 1
+}
+
+test "a second figure's hand is its own" {
+  expect hd_play("rival", "l", [{t: 0, what: "point"}], 2)[0].part == "rival.fore_l"
+}

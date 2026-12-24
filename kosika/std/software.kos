@@ -900,13 +900,15 @@ fn sw_problems(scene: SwScene) -> Text[] {
     let face = ["blink", "smile", "brow", "open", "talk", "say", "wide", "skew", "look_x", "look_y"].contains(tr.axis)
     // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
     let wrist = tr.axis == "wrist"
-    // the fingers: hand from -1 (spread flat) through 0 (at rest) to 1 (a fist); index straightens the index finger
-    let fingers = tr.axis == "hand" or tr.axis == "index"
+    // the fingers: hand from -1 (spread flat) through 0 (at rest) to 1 (a fist); index, middle, ring and little
+    // straighten one finger and thumb holds it up, 0 to 1; bow bends the hand toward its palm and tilt toward its thumb, -1 to 1
+    let one = ["index", "middle", "ring", "little", "thumb"].contains(tr.axis)
+    let fingers = one or ["hand", "bow", "tilt"].contains(tr.axis)
     if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face and not wrist and not fingers { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
     if wrist and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a wrist track; only a forearm has a wrist") }
     if fingers and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a " + tr.axis + " track; only a forearm has a hand") }
-    for k in tr.keys where fingers and (k.v > 1 or k.v < -1 or (tr.axis == "index" and k.v < 0)) {
-      out = out.append("the " + tr.axis + " of " + tr.part + " goes to " + k.v.to_text() + "; keep it from " + (if tr.axis == "index" { "0" } else { "-1" }) + " to 1")
+    for k in tr.keys where fingers and (k.v > 1 or k.v < -1 or (one and k.v < 0)) {
+      out = out.append("the " + tr.axis + " of " + tr.part + " goes to " + k.v.to_text() + "; keep it from " + (if one { "0" } else { "-1" }) + " to 1")
     }
     for k in tr.keys where wrist and (k.v < -90 or k.v > 100) {
       out = out.append("the wrist of " + tr.part + " goes to " + k.v.to_text() + " degrees; keep it from -90 to 100")
@@ -1136,5 +1138,7 @@ test "fingers take a hand track on a forearm only, from spread to a fist" {
   expect sw_hands_test([sw_track("fore_l", "hand", [sw_key(0, -1), sw_key(1, 1)]), sw_track("fore_r", "index", [sw_key(0, 0), sw_key(1, 1)])]) == sw_hands_test([])
   expect sw_hands_test([sw_track("fore_l", "hand", [sw_key(0, 2)])]).contains("the hand of fore_l goes to 2; keep it from -1 to 1")
   expect sw_hands_test([sw_track("fore_r", "index", [sw_key(0, -1)])]).contains("the index of fore_r goes to -1; keep it from 0 to 1")
+  expect sw_hands_test([sw_track("fore_l", "bow", [sw_key(0, -1)]), sw_track("fore_l", "little", [sw_key(0, 1)])]) == sw_hands_test([])
+  expect sw_hands_test([sw_track("fore_l", "thumb", [sw_key(0, -1)])]).contains("the thumb of fore_l goes to -1; keep it from 0 to 1")
   expect sw_hands_test([sw_track("head", "hand", [sw_key(0, 0)])]).contains("head has a hand track; only a forearm has a hand")
 }

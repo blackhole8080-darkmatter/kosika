@@ -2,6 +2,26 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Modern clothes and hands that gesture
+
+Changed: figures in the six film styles can wear modern clothes, said in the kit words with a
+colour before each piece (new `software/wardrobe.js`): bomber jacket, hoodie, overcoat, kurta,
+dress, t shirt, three kinds of trousers and trainers, with scarf, headphones, watch and chain.
+Hands have a wrist (`bow`, `tilt`) and a track for each finger, with dials in the editor.
+`std/software_hands.kos` has 12 gestures and a wave. `examples/software/wardrobe.kos`,
+"Five Friends", shows them on five people. "Grey" now means grey hair only when it is said of
+the hair or beard. Building a figure's mesh (`software/sculpt.js`) takes less time: work far
+from the surface is skipped.
+
+Tests run: std/software.kos 21, std/software_hands.kos 4 and wardrobe.kos 1 on both engines; the
+Software page, face, name clash and hash tests: 30 passed, 1 skipped; the Go tests. One frame each
+in chalkboard, comic, clay and painted, and four film-style frames of older figures, are pixel for
+pixel what they were. The faster build gives the same mesh for three figures of four; on the
+dress, 11 numbers of 542,100 moved by at most 0.7 mm.
+
+Untested: playback on a laptop; the new dials were not clicked in the editor; clothes on a
+fighting or running figure.
+
 ## 2026-12-24 · Faces that act
 
 Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
