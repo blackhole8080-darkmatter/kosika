@@ -10,6 +10,8 @@
 // Kosika's score, and the cuts move to that track's own beats. --start is where in the track the film begins,
 // --bpm helps when the beat is found at half or double time. --plan checks the edit and draws no shot.
 //
+// Spoken lines are shown as captions. They are only heard when the cut list says voices: true.
+//
 // It writes the film, <film>.srt with the spoken words, and <film>.sheet.png: the whole edit on one page.
 // Drawn shots are kept in <film>.shots, so changing a cut, a title or the music takes seconds, not a redraw.
 //
@@ -48,7 +50,7 @@ const stereo = file => { const s = samples(file, RATE, 2), n = s.length >> 1, le
 
 // 1. the cut list, and what is in the files it names
 let cut = extname(cutFile) === '.json' ? JSON.parse(readFileSync(cutFile, 'utf8')) : run(cutFile);
-cut = cut.cut || cut;
+cut = { captions: true, voices: false, ...(cut.cut || cut) };
 if (flags.music) cut.music = { ...cut.music, file: resolve(flags.music), start: 0, bpm: 0 };
 if (flags.start !== undefined) cut.music.start = +flags.start;
 if (flags.bpm !== undefined) cut.music.bpm = +flags.bpm;
@@ -67,10 +69,10 @@ for (const { file } of cut.clips) {
   } else {
     const made = extname(file) === '.json' ? JSON.parse(readFileSync(path, 'utf8')) : run(path), scene = made.scene || made;
     if ((made.problems || []).length) console.warn(`${file}: ${made.problems.join('; ')}`);
-    // the shot's own sound: its wind, steps and voices, without the music it would have on its own,
+    // the shot's own sound: its wind and steps, and its voices if the cut list wants them, without the music it would have on its own,
     // and with the wind further back, since it blows under all of the film's music
     const heard = run(join(root, 'examples', 'software', 'sound.kos'), '', { scene }).sound;
-    shots[file] = { scene, sound: globalThis.KosikaSound.render({ ...heard, sounds: heard.sounds.filter(s => !MUSIC.includes(s.kind)).map(s => s.kind === 'wind' ? { ...s, gain: s.gain * .45 } : s) }, RATE, true) };
+    shots[file] = { scene, sound: globalThis.KosikaSound.render({ ...heard, lines: cut.voices ? heard.lines : [], sounds: heard.sounds.filter(s => !MUSIC.includes(s.kind)).map(s => s.kind === 'wind' ? { ...s, gain: s.gain * .45 } : s) }, RATE, true) };
     media.lengths[file] = scene.seconds;
     // where the shot's own camera jumps to another angle
     scene.camera.forEach((k, i, all) => { if (i && k.t - all[i - 1].t < .02) media.jumps.push({ file, t: k.t }); });
@@ -111,7 +113,7 @@ for (const file in shots) {
 
 // 4. the sound: every shot's own, and the music under it, lower while somebody speaks
 const said = film.titles.filter(t => t.place === 'caption'), words = [];
-for (const c of film.clips) for (const l of media.said) if (c.gain > 0 && l.file === c.file && l.t < c.to && l.t + l.dur > c.from) words.push({ t: c.at + l.t - c.from, dur: l.dur });
+if (cut.voices) for (const c of film.clips) for (const l of media.said) if (c.gain > 0 && l.file === c.file && l.t < c.to && l.t + l.dur > c.from) words.push({ t: c.at + l.t - c.from, dur: l.dur });
 let music = film.score.length ? { ...globalThis.KosikaSound.render({ seconds: film.seconds, sounds: film.score }, RATE, true), from: 0 } : null;
 if (track) { // a finished track is as loud as its maker liked: bring it to where Kosika's own score sits
   const level = F.loud(track, RATE, film.music.start, film.music.start + film.seconds) || 1, g = .16 / level;

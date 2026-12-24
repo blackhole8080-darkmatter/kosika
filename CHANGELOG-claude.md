@@ -9,7 +9,9 @@ on the beat, titles, captions, joins, and an editor's checks. New `software/film
 shots, finds a track's beats (`software/beat.js`), mixes the sound and joins the frames
 (`software/film.js`), and writes the film, its subtitles and a one-page sheet of the edit.
 `software/sound.js` can now leave a plan at its own level for mixing; what it did before is
-unchanged. `examples/software/meghpur.kos` cuts `courier.kos` and `letter.kos` into one film.
+unchanged. Spoken lines are captions only: the made voices were not pleasant to hear, so films and
+`software/sound.mjs` leave them out unless asked (`voices: true`, `--voices`).
+`examples/software/meghpur.kos` cuts `courier.kos` and `letter.kos` into one film.
 
 Tests run: std/software_film.kos 7 and meghpur.kos 1 on both engines; test_software_film.py 4;
 the Software page, hash, name-clash and conformance tests with them, 71 in all; `go test ./...`.

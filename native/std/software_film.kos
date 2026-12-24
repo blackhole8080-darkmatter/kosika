@@ -33,7 +33,8 @@ record SfTitle { words: Text clip: Number after: Number dur: Number place: Text 
 // file: a track, or "" for Kosika's own. bpm: the tempo to write at, or a hint for finding a track's beats
 // (0: none). start: where in the track the film begins. tonic and seed are for Kosika's own.
 record SfMusic { file: Text bpm: Number start: Number gain: Number tonic: Number seed: Number }
-record SfCut { title: Text fps: Number on_beat: Bool captions: Bool open: Number close: Number clips: SfClip[] titles: SfTitle[] music: SfMusic }
+// captions: show what is said. voices: also speak it; off unless you turn it on, `{..cut, voices: true}`.
+record SfCut { title: Text fps: Number on_beat: Bool captions: Bool voices: Bool open: Number close: Number clips: SfClip[] titles: SfTitle[] music: SfMusic }
 
 // What was measured: how long each file is, the words spoken in it, where its own camera jumps to another
 // angle, and the track's beats and length.
@@ -64,7 +65,7 @@ fn sf_track(file: Text, start: Number) -> SfMusic {
   return {file: file, bpm: 0, start: start, gain: 1, tonic: 146.83, seed: 1}
 }
 fn sf_cut(title: Text, clips: SfClip[], titles: SfTitle[], music: SfMusic) -> SfCut {
-  return {title: title, fps: 24, on_beat: true, captions: true, open: 0.5, close: 1.5, clips: clips, titles: titles, music: music}
+  return {title: title, fps: 24, on_beat: true, captions: true, voices: false, open: 0.5, close: 1.5, clips: clips, titles: titles, music: music}
 }
 
 // The beat nearest to t among those from lo to hi, or -1 when there is none.
@@ -183,8 +184,14 @@ fn sf_plan(cut: SfCut, media: SfMedia) -> SfFilm {
   for c in clips where c.gain > 0 {
     for l in media.said where l.file == c.file and l.t < c.to and l.t + l.dur > c.from {
       if l.t < c.from - 0.02 or l.t + l.dur > c.to + c.tail + 0.02 { bad = bad.append("the cut at " + sf_seconds(if l.t < c.from { c.at } else { c.at + c.to - c.from }) + " falls inside the words \"" + l.words + "\"") }
-      if cut.captions { shown = shown.append({words: l.words, t: c.at + (l.t - c.from).max(0), dur: (l.dur + 0.5).max(1.2).min((c.to - c.from).max(l.t + l.dur - c.from) - (l.t - c.from).max(0)), place: "caption"}) }
+      if cut.captions { shown = shown.append({words: l.words, t: c.at + (l.t - c.from).max(0), dur: (l.dur + 0.5).max(1.4), place: "caption"}) }
     }
+  }
+  // a caption stays up long enough to read, across a cut if it must, but goes when the next one comes
+  shown = for s in shown {
+    var end = (s.t + s.dur).min(at)
+    if s.place == "caption" { for o in shown where o.place == "caption" and o.t > s.t { end = end.min(o.t) } }
+    {..s, dur: if s.place == "caption" { end - s.t } else { s.dur }}
   }
   // Kosika's own score follows the cuts and the hits, over a pulse that builds up to the last hit
   let marks = (for c in clips where c.at > 0 { c.at }).concat(for c in clips where c.hit > 0.5 { c.hit }).sort()
@@ -222,7 +229,7 @@ test "a dissolve leaves picture for the shot before it to run on" {
 }
 test "a title moves with its shot, and what is said becomes a caption" {
   film = sf_plan(sf_cut("t", [sf_clip("a", 0, 2.1), sf_clip("b", 0, 3.6)], [sf_title("DAWN", 1, 0.5, 1.5, "low")], sf_own_music(120, 146.83, 1)), sf_t_media())
-  expect film.problems == [] and film.titles[0].t == 2.5 and film.titles[1].words == "Who is there?" and film.titles[1].t == 4
+  expect film.problems == [] and film.titles[0].t == 2.5 and film.titles[1].words == "Who is there?" and film.titles[1].t == 4 and film.titles[1].dur == 1.5
 }
 test "what an editor would object to is said" {
   bad = sf_plan(sf_cut("t", [sf_clip("a", 0, 9), sf_join(sf_clip("b", 2.3, 4), "melt", 1), sf_clip("c", 0, 1)], [sf_title("A LONG LINE OF WORDS", 0, 0, 0.3, "low"), sf_title("X", 7, 0, 2, "low")], sf_own_music(120, 146.83, 1)), sf_t_media())
