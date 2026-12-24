@@ -112,7 +112,8 @@ def main() -> int:
 
     app = RealInstall(args.old.resolve())
     for place in (app.dir, app.data, app.home):
-        need(not place.exists(), f"Kosika is or was here: {place}. Nothing was changed")
+        found = [str(file) for file in place.rglob("*")][:5] if place.exists() else []
+        need(not place.exists(), f"Kosika is or was here: {place} {found}. Nothing was changed")
 
     planted: dict[str, str] = {}
     kept: dict[str, str] = {}

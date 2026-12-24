@@ -11,6 +11,8 @@ One entry per task: date, what changed, tests run with counts, what is untested.
   Temp folder. Before, `uninstall.exe` itself stayed behind.
 - `desktop/try_install.py` keeps every file of its test in the scratch folder,
   and also tries an uninstall without a Temp folder.
+- The tests of Kosi's window no longer write in the data folder of an installed
+  Kosika Studio.
 - New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
   installs an older version with data in it, installs the new one over it, and
   uninstalls. Every file of the data must stay the same, byte for byte.
