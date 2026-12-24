@@ -29,12 +29,20 @@ type ShotSpec struct {
 	CardFile    string // a helper's question (a gate card), as JSON
 	Chat        string // where the status bar says Kosi's chat goes: laptop or cloud
 	At          float64
+	Nexus       bool // draw Nexus instead of Kosi
 }
 
 // Shot builds the body like the window does and draws one frame.
 func Shot(o Options, s ShotSpec) error {
+	o.Nexus = s.Nexus
 	w := New(o)
 	w.loadBody()
+	if s.Nexus {
+		w.loadNexus()
+		if w.nx.engine == nil {
+			return fmt.Errorf("%s", w.nx.problem)
+		}
+	}
 	if w.body == nil {
 		return fmt.Errorf("%s", w.problem)
 	}
@@ -92,7 +100,11 @@ func Shot(o Options, s ShotSpec) error {
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(s.W, s.H)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	w.travel = at * 0.12 * w.ship
 	w.last = at - 0.05
+	w.nx.came, w.nx.turned, w.nx.spun = true, at, at/4
 	w.layout(gtx, at)
+	if at > bootTime { // the words and the answer have finished opening
+		w.nx.lineAt, w.nx.cardAt = 0, 0
+	}
 	ops.Reset()
 	w.layout(gtx, at+0.02)
 	if err := win.Frame(&ops); err != nil {
