@@ -411,6 +411,7 @@
 
   // ---------- one portrait ----------
   // hooks.under(ctx, box): paint between the backdrop and the figure (glows, rings behind the head).
+  // hooks.bare: only the figure, on nothing, with no wash or vignette, to hang in a scene of several drawings.
   // hooks.vignette: how dark the frame's edge gets, 0 to 1 (0.55 if not given).
   // hooks.lights: coloured lights from effects, [{x, y, depth, hue, strength, reach}] with x, y and
   //   reach in canvas pixels and depth -1 (behind the figure) to 1 (in front). Each lights the
@@ -474,7 +475,7 @@
       if(hooks.sceneMatte)ctx.clearRect(box.x,box.y,box.w,box.h);
       else {ctx.fillStyle=paper;ctx.fillRect(box.x,box.y,box.w,box.h);}
     }
-    else {
+    else if (!hooks.bare) {
     const g = ctx.createRadialGradient(box.x + box.w * 0.62, box.y + box.h * 0.3, box.h * 0.05, box.x + box.w * 0.5, box.y + box.h * 0.5, box.h * 0.85);
     g.addColorStop(0, L.bg[0]); g.addColorStop(0.45, L.bg[1]); g.addColorStop(1, L.bg[2]);
     ctx.fillStyle = g; ctx.fillRect(box.x, box.y, box.w, box.h);
@@ -1431,6 +1432,7 @@
       }else for(let i=0;i<pix.length;i+=4){const v=pix[i]<128?0:255;pix[i]=pix[i+1]=pix[i+2]=v;pix[i+3]=255;}
       ctx.putImageData(data,box.x,box.y);return;
     }
+    if (hooks.bare) { ctx.restore(); return; }
     // grade: a warm or cool wash, and a vignette
     ctx.fillStyle = L.tint; ctx.fillRect(box.x, box.y, box.w, box.h);
     const vg = ctx.createRadialGradient(box.x + box.w / 2, box.y + box.h * 0.42, box.h * 0.35, box.x + box.w / 2, box.y + box.h / 2, box.h * 0.85);

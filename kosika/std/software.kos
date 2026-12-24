@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_city, sw_city_rising, sw_spire, sw_terrace, sw_kite, sw_letter, sw_life, sw_blow, sw_city_problems, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_frame_problems_of, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -58,12 +58,12 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // "clay" is the grey pass, like a 3D package's solid view: every body one
 // light grey under smooth studio light on a grid floor, no colour. Block out
 // and time a shot in clay, then switch the same shot to a styled look.
-// "agni", "chhaya", "vira", "rangoli" and "sandhya" are the film styles of
+// "agni", "chhaya", "vira", "rangoli", "sandhya" and "nagari" are the film styles of
 // std/anime_styles.kos: fire and ink, moonlight and ink, the bright hero, many
-// prints, golden dusk.
-fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya"] }
+// prints, golden dusk, a city in ink and wash.
+fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya", "nagari"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire", "terrace", "kite", "letter", "life", "wind"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -136,6 +136,99 @@ fn sw_tree(x: Number, z: Number, h: Number, spread: Number, seed: Number, t0: Nu
   // one mass at the heart of the crown, so it reads as one canopy
   leaves = leaves.concat([0, h * 0.8, 0, spread * 0.3])
   return {kind: "tree", at: [x, z, h, spread, seed, n].concat(branches).concat([leaves.length() / 4]).concat(leaves), size: 1, t0: t0, t1: t1}
+}
+// A city of hundreds of towers round an open middle, grown by rule from `seed` (software/city.js
+// builds it, so a shot only carries these numbers). Its streets lie at height `y`: put them far
+// below 0 for a shot on the rooftops. `clear` is how far round the middle stays open for the
+// camera, `tall` the usual height of a tower, `reach` how far the city runs, all in metres.
+fn sw_city(y: Number, clear: Number, tall: Number, seed: Number, reach: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "city", at: [0, y, 0, clear, seed, tall], size: reach, t0: t0, t1: t1}
+}
+// The same city rising past the shot, `speed` metres a second and gaining by `gain`: it goes up
+// speed * s + gain * s * s metres in s seconds. A long fall is filmed this way, with the figure
+// and the camera staying where they are; hair and cloth still stream as if they fell.
+fn sw_city_rising(city: SwProp, speed: Number, gain: Number) -> SwProp { return {..city, at: city.at.slice(0, 6).concat([speed, gain])} }
+// A temple spire to stand on: a round platform at height 0, `r` metres in radius, over ribbed
+// stone rings and a curved tower that goes `drop` metres down.
+fn sw_spire(x: Number, z: Number, r: Number, drop: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "spire", at: [x, z, r, drop], size: 1, t0: t0, t1: t1}
+}
+// A rooftop to live on: a tiled floor at height 0, `w` by `d` metres, behind a low rail, with a small
+// domed pavilion in the far right corner (+x, -z) and the carved house going `drop` metres down.
+fn sw_terrace(x: Number, z: Number, w: Number, d: Number, drop: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "terrace", at: [x, z, w, d, drop], size: 1, t0: t0, t1: t1}
+}
+// A paper kite riding the wind about (x, y, z), on a line from the right hand of figure `who`
+// (0 the first, 1 the second). `size` is its height in metres.
+fn sw_kite(x: Number, y: Number, z: Number, who: Number, size: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "kite", at: [x, y, z, who], size: size, t0: t0, t1: t1}
+}
+// A sealed letter in the hand of figure `who`, on one side ("l" or "r"). Two of them, one ending as
+// the other starts, pass a letter from hand to hand.
+fn sw_letter(who: Number, side: Text, t0: Number, t1: Number) -> SwProp {
+  return {kind: "letter", at: [who, if side == "l" { 1 } else { 0 }], size: 1, t0: t0, t1: t1}
+}
+// Life in figure `who` between its key poses: standing, it carries its weight on one leg ("l" or "r")
+// with the hips and chest tilted against each other; its head moves first and its arms last; and a
+// quick move has a small wind-up before it and a settle after. The viewport adds this as it draws
+// (software/life.js), so it costs no keys, and the feet and any hand that holds on stay where the
+// tracks put them. `amount` is 1 for a natural figure, less for a stiff or solemn one.
+fn sw_life(who: Number, side: Text, amount: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "life", at: [who, if side == "r" { -1 } else { 1 }], size: amount, t0: t0, t1: t1}
+}
+// The wind, in metres a second along x and z. Cloaks, long sashes and hair answer it in the film
+// styles (software/cloth.js); a breeze is about 2, a hero's wind 5, a storm 10.
+fn sw_blow(x: Number, z: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "wind", at: [x, z], size: 1, t0: t0, t1: t1}
+}
+// What is wrong with a rooftop, with a kite or a letter nobody holds, and with life in nobody.
+fn sw_held_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  let n = sw_figures(scene).length()
+  for p in scene.props where p.kind == "terrace" {
+    if p.at.length() != 5 { out = out.append("a terrace needs 5 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[2] < 5 or p.at[3] < 5 or p.at[4] < 3 { out = out.append("a terrace needs to be at least 5 m each way, with a drop of 3 m or more") }
+    }
+  }
+  for p in scene.props where p.kind == "life" {
+    if p.at.length() != 2 { out = out.append("life needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[0] < 0 or p.at[0] >= n { out = out.append("life is given to figure " + p.at[0].to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
+      if p.size < 0 or p.size > 1.5 { out = out.append("an amount of life of " + p.size.to_text() + " is outside 0 to 1.5") }
+    }
+  }
+  for p in scene.props where p.kind == "wind" {
+    if p.at.length() != 2 { out = out.append("wind needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if (p.at[0] * p.at[0] + p.at[1] * p.at[1]).sqrt() > 20 { out = out.append("a wind over 20 metres a second would tear the cloth away") }
+    }
+  }
+  for p in scene.props where p.kind == "kite" or p.kind == "letter" {
+    let need = if p.kind == "kite" { 4 } else { 2 }
+    if p.at.length() != need { out = out.append("a " + p.kind + " needs " + need.to_text() + " numbers in at; this one has " + p.at.length().to_text()) } else {
+      let who = if p.kind == "kite" { p.at[3] } else { p.at[0] }
+      if who < 0 or who >= n { out = out.append("a " + p.kind + " is held by figure " + who.to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
+    }
+  }
+  return out
+}
+// What is wrong with a city or a spire, and where the camera would fly into the towers.
+fn sw_city_problems(scene: SwScene) -> Text[] {
+  var out: Text[] = []
+  for p in scene.props where p.kind == "spire" {
+    if p.at.length() != 4 { out = out.append("a spire needs 4 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[2] <= 0 or p.at[3] < p.at[2] * 6 { out = out.append("a spire needs a platform wider than 0 and a drop of at least six times its radius") } }
+  }
+  for p in scene.props where p.kind == "city" {
+    if p.at.length() != 6 and p.at.length() != 8 { out = out.append("a city needs 6 numbers in at, or 8 if it rises; this one has " + p.at.length().to_text()) } else {
+      if p.at[3] < 8 or p.size < p.at[3] * 3 { out = out.append("a city needs at least 8 m open in the middle and to run three times as far as that") }
+      if p.size > 800 { out = out.append("a city that runs " + p.size.to_text() + " m is more than the viewport can hold; keep it to 800") }
+      for c in scene.camera where c.t >= p.t0 and c.t <= p.t1 {
+        let x = c.eye[0] - p.at[0]
+        let z = c.eye[2] - p.at[2]
+        if x * x + z * z > p.at[3] * p.at[3] and c.eye[1] < p.at[1] + p.at[5] * 2.2 { out = out.append("at " + c.t.to_text() + " s the camera is in among the city's towers; keep it within " + p.at[3].to_text() + " m of the middle") }
+      }
+    }
+  }
+  return out
 }
 // A number from 0 to 1 that looks random but is always the same for the same n.
 fn sw_hash(n: Number) -> Number {
@@ -752,9 +845,14 @@ fn sw_spot(c: SwCamKey, p: Number[]) -> SwSpot {
 // in it), the frame cutting it at the ankles (the classic bad crop: show the feet, or cut well above
 // the knees; feet in the bottom 3% of the frame count as cut), and the top of the head cut off in a shot wide enough to show the feet. This is advice
 // for a director, so it is not part of sw_problems: a shot adds it to its problems when it wants it.
-fn sw_frame_problems(scene: SwScene) -> Text[] {
+fn sw_frame_problems(scene: SwScene) -> Text[] { return sw_frame_problems_of(scene, "") }
+// The same for any figure: "" the first, else who it is. A figure that is meant to be away for a
+// while is best left out, and the one the shot stays with checked instead.
+fn sw_frame_problems_of(scene: SwScene, who: Text) -> Text[] {
   if scene.camera.is_empty() or scene.parts.is_empty() { return [] }
   let n = (scene.seconds * 5).round()
+  let root = if who == "" { "root" } else { who + ".root" }
+  let name = if who == "" { "the figure" } else { who }
   var out: Text[] = []
   var what = ""
   var from = 0
@@ -762,9 +860,9 @@ fn sw_frame_problems(scene: SwScene) -> Text[] {
   for i in 0 until n + 1 {
     let t = scene.seconds * i / n
     let c = sw_cam_at(scene.camera, t)
-    let x = sw_at(scene, "root", "px", t, 0)
-    let y = sw_at(scene, "root", "py", t, 0.95)
-    let z = sw_at(scene, "root", "pz", t, 0)
+    let x = sw_at(scene, root, "px", t, 0)
+    let y = sw_at(scene, root, "py", t, 0.95)
+    let z = sw_at(scene, root, "pz", t, 0)
     // crouched or kneeling, the feet stay on the floor; in the air they hang below the hips
     let fy = (y - 0.93).max(0.02)
     let mid = sw_spot(c, [x, y, z])
@@ -773,9 +871,9 @@ fn sw_frame_problems(scene: SwScene) -> Text[] {
     let top = sw_spot(c, [x, y + 0.87, z])
     let head = sw_spot(c, [x, y + 0.73, z])
     let gone = (mid.z <= 0 or mid.x.abs() > 1 or mid.y.abs() > 1) and (head.z <= 0 or head.x.abs() > 1 or head.y.abs() > 1)
-    let b = if gone { "the figure is out of the frame" } else {
-      if feet.y < -0.94 and knee.y > -1 { "the frame cuts the figure at the ankles" } else {
-        if top.y > 1 and feet.y > -1 { "the top of the figure's head is cut off" } else { "" } } }
+    let b = if gone { name + " is out of the frame" } else {
+      if feet.y < -0.94 and knee.y > -1 { "the frame cuts " + name + " at the ankles" } else {
+        if top.y > 1 and feet.y > -1 { "the top of " + name + "'s head is cut off" } else { "" } } }
     if b != what {
       if what != "" { out = out.append(sw_when(from, last) + " " + what) }
       what = b
@@ -799,11 +897,17 @@ fn sw_problems(scene: SwScene) -> Text[] {
     let set = tr.part.starts_with("set") and not names.contains(tr.part)
     if set { out = out.concat(sw_set_track_problems(scene, tr)) }
     if not set and not names.contains(tr.part) { out = out.append("a track moves " + tr.part + ", which is not a part") }
-    let face = ["blink", "smile", "brow", "open"].contains(tr.axis)
+    let face = ["blink", "smile", "brow", "open", "talk", "say", "wide"].contains(tr.axis)
     // the wrist pitches a held blade: 0 out ahead of the fist, about 80 along the forearm
     let wrist = tr.axis == "wrist"
-    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face and not wrist { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
+    // the fingers: hand from -1 (spread flat) through 0 (at rest) to 1 (a fist); index straightens the index finger
+    let fingers = tr.axis == "hand" or tr.axis == "index"
+    if not set and not ["x", "y", "z", "px", "py", "pz"].contains(tr.axis) and not face and not wrist and not fingers { out = out.append(tr.part + " has a track on an unknown axis " + tr.axis) }
     if wrist and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a wrist track; only a forearm has a wrist") }
+    if fingers and not ["fore_l", "fore_r"].contains(sw_joint(tr.part)) { out = out.append(tr.part + " has a " + tr.axis + " track; only a forearm has a hand") }
+    for k in tr.keys where fingers and (k.v > 1 or k.v < -1 or (tr.axis == "index" and k.v < 0)) {
+      out = out.append("the " + tr.axis + " of " + tr.part + " goes to " + k.v.to_text() + "; keep it from " + (if tr.axis == "index" { "0" } else { "-1" }) + " to 1")
+    }
     for k in tr.keys where wrist and (k.v < -90 or k.v > 100) {
       out = out.append("the wrist of " + tr.part + " goes to " + k.v.to_text() + " degrees; keep it from -90 to 100")
     }
@@ -832,13 +936,13 @@ fn sw_problems(scene: SwScene) -> Text[] {
   for p in scene.props {
     out = out.concat(sw_set_problems(p))
   }
-  for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") {
+  for p in scene.props where not sw_kinds().contains(p.kind) and not p.kind.starts_with("kit:") and not p.kind.starts_with("say: ") {
     out = out.append("the viewport does not know how to draw a " + p.kind)
   }
   for who in sw_figures(scene) where sw_foot_lowest_of(sw_just(scene, who), who, 6) < -0.02 {
     out = out.append(if who == "" { "a foot goes through the floor" } else { who + "'s foot goes through the floor" })
   }
-  return out.concat(sw_view_problems(scene))
+  return out.concat(sw_city_problems(scene)).concat(sw_held_problems(scene)).concat(sw_view_problems(scene))
 }
 
 // ---------------------------------------------------------------- tests
@@ -854,6 +958,33 @@ test "a second figure is named by who, has its own moves, and the checks see it"
   expect met.length() == 1 and met[0].ends_with("the figure and rival pass through each other")
   sunk = sw_scene("t", 2, two, sw_as("rival", [sw_track("root", "py", [sw_key(0, 0.7)])]), [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
   expect sw_problems(sunk).contains("rival's foot goes through the floor")
+}
+
+test "a city keeps its middle open for the camera, and a spire is long enough to stand up" {
+  town = sw_city(-80, 26, 90, 3, 520, 0, 2)
+  near = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [town, sw_spire(0, 0, 2, 78, 0, 2)], [])
+  lost = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 40], [0, 1, 0], 40)], [town], [])
+  over = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 130, 40], [0, 1, 0], 40)], [town], [])
+  stub = sw_scene("t", 2, sw_figure(), [], [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)], [sw_spire(0, 0, 2, 5, 0, 2)], [])
+  expect sw_problems(near) == [] and sw_problems(over) == []
+  expect sw_city_rising(town, 6, 4).at == [0, -80, 0, 26, 3, 90, 6, 4]
+  expect sw_problems(lost).join("").contains("in among the city's towers") and sw_problems(stub).join("").contains("six times its radius")
+}
+
+test "a kite and a letter need a hand to hold them, and a rooftop needs room" {
+  cam = [sw_camera(0, [0, 1, 6], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_terrace(0, 0, 10, 8, 80, 0, 2), sw_kite(2, 6, -8, 0, 1, 0, 2), sw_letter(0, "l", 0, 2)], [])
+  lost = sw_scene("t", 2, sw_figure(), [], cam, [sw_kite(2, 6, -8, 1, 1, 0, 2), sw_letter(2, "r", 0, 2), sw_terrace(0, 0, 2, 8, 80, 0, 2)], [])
+  expect sw_problems(good) == [] and good.props[2].at == [0, 1]
+  expect sw_problems(lost).length() == 3 and sw_problems(lost).join("").contains("a kite is held by figure 1, but the scene has 1")
+}
+
+test "life goes to a figure that is there, in a natural amount" {
+  cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_life(0, "r", 1, 0, 2)], [])
+  bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_life(1, "l", 1, 0, 2), sw_life(0, "l", 3, 0, 2)], [])
+  expect sw_problems(good) == [] and good.props[0].at == [0, -1]
+  expect sw_problems(bad).length() == 2 and sw_problems(bad).join("").contains("life is given to figure 1, but the scene has 1")
 }
 
 test "a hill and a plain tree are set pieces: walking into a hill is caught, walking past is not" {
@@ -950,6 +1081,7 @@ test "Kosika says when the frame cuts the figure badly" {
   away = sw_scene("away", 2, sw_figure(), sw_stop(0, 2), [sw_camera(0, [0, 1.0, 5], [0, 1.0, 10], 40)], [], [])
   expect sw_frame_problems(full) == []
   expect sw_frame_problems(ankles) == ["from 0.00 s to 2.00 s the frame cuts the figure at the ankles"]
+  expect sw_frame_problems_of(full, "") == [] and sw_frame_problems_of(sw_scene("t", 1, sw_figure_as("rival", 1), sw_as("rival", [sw_track("root", "px", [sw_key(0, 30)])]), full.camera, [], []), "rival") == ["from 0.00 s to 1.00 s rival is out of the frame"]
   expect sw_frame_problems(away) == ["from 0.00 s to 2.00 s the figure is out of the frame"]
 }
 
@@ -994,4 +1126,15 @@ test "Kosika says when the figure goes through the set" {
   over = sw_scene("t", 6, sw_figure(), [sw_track("root", "px", [sw_key(0, -6), sw_key(6, 6)]), sw_track("root", "py", [sw_key(0, 6), sw_key(6, 6)])], [sw_camera(0, [0, 2, 9], [0, 1, 0], 50)], [tree], [])
   expect sw_path_problems(through) == ["from 2.20 s to 3.80 s the figure goes through a tree"]
   expect sw_path_problems(over) == []
+}
+
+fn sw_hands_test(tracks: SwTrack[]) -> Text[] {
+  return sw_problems(sw_scene("Hands", 1, sw_figure(), tracks, [sw_camera(0, [0, 1.4, 4], [0, 1, 0], 40)], [], []))
+}
+
+test "fingers take a hand track on a forearm only, from spread to a fist" {
+  expect sw_hands_test([sw_track("fore_l", "hand", [sw_key(0, -1), sw_key(1, 1)]), sw_track("fore_r", "index", [sw_key(0, 0), sw_key(1, 1)])]) == sw_hands_test([])
+  expect sw_hands_test([sw_track("fore_l", "hand", [sw_key(0, 2)])]).contains("the hand of fore_l goes to 2; keep it from -1 to 1")
+  expect sw_hands_test([sw_track("fore_r", "index", [sw_key(0, -1)])]).contains("the index of fore_r goes to -1; keep it from 0 to 1")
+  expect sw_hands_test([sw_track("head", "hand", [sw_key(0, 0)])]).contains("head has a hand track; only a forearm has a hand")
 }

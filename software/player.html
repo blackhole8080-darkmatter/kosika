@@ -70,7 +70,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="newShot" type="button">New shot</button>
     <input id="shotName" type="text" placeholder="name to save as" aria-label="Name to save as" size="16">
     <button id="save" class="primary" type="button">Save as Kosika</button>
-    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="xray">X-ray (layout)</option><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option><option value="agni">Agni (fire and ink)</option><option value="chhaya">Chhaya (moonlight and ink)</option><option value="vira">Vira (bright hero)</option><option value="rangoli">Rangoli (many prints)</option><option value="sandhya">Sandhya (golden dusk)</option></select></label>
+    <label class="note">Look <select id="lookPick" aria-label="Look"><option value="xray">X-ray (layout)</option><option value="clay">Grey (clay)</option><option value="chalkboard">Chalkboard</option><option value="comic">Comic</option><option value="painted">Painted</option><option value="agni">Agni (fire and ink)</option><option value="chhaya">Chhaya (moonlight and ink)</option><option value="vira">Vira (bright hero)</option><option value="rangoli">Rangoli (many prints)</option><option value="sandhya">Sandhya (golden dusk)</option><option value="nagari">Nagari (ink and wash city)</option></select></label>
     <label class="note">Length <input id="secs" type="number" min="1" max="120" step="0.5" aria-label="Length in seconds"> s</label>
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
@@ -125,6 +125,9 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script src="painted.js"></script>
 <script src="sculpt.js"></script>
 <script src="figure.js"></script>
+<script src="life.js"></script>
+<script src="cloth.js"></script>
+<script src="city.js"></script>
 <script src="styles_data.js"></script>
 <script src="styles.js"></script>
 <script src="skin_person.js"></script>
@@ -262,7 +265,7 @@ for(const S of window.KosikaStyleData||[]){
     parts=c=>{const o={head:hex(c.skin),hair:hex(c.hair),chest:hex(c.coat),root:hex(c.legs)};for(const g of ['l','r']){o['arm_'+g]=hex(c.coat);o['fore_'+g]=hex(c.skin);for(const n of ['thigh_','shin_'])o[n+g]=hex(c.legs);o['foot_'+g]=hex(c.shoes)}return o},
     eyes=c=>({white:hex(S.paper),iris:hex(c.eyes),pupil:hex(S.ink)}),R=S.rival;
   LOOKS[S.name]={style:S,board:hex(S.sky[0]),ink:hex(S.ink),accent:hex(S.accent),paper:hex(S.paper),light:hex(S.paper),dark:hex(S.ink),width:S.dials.line,guides:0,offset:0,
-    sky:S.sky.map(hex),floor:hex(S.ground),set:hex(S.set),town:hex(S.hills[1]),window:hex(S.accent),moon:hex(S.sun),scarf:hex(S.hero.cloth),dust:hex(S.paper),fire:hex(S.trail[1]),fireCore:hex(S.trail[0]),water:hex(S.sky[1]),
+    sky:S.sky.map(hex),floor:hex(S.ground),set:hex(S.set),trim:hex(S.hero.metal),town:hex(S.hills[1]),window:hex(S.accent),moon:hex(S.sun),scarf:hex(S.hero.cloth),dust:hex(S.paper),fire:hex(S.trail[1]),fireCore:hex(S.trail[0]),water:hex(S.sky[1]),
     parts:parts(S.hero),rival:parts(R),eyes:eyes(S.hero),eyesRival:eyes(R),mats:mats(S.hero),matsRival:mats(R),matsCrowd:[mats(R),mats(R,R.cloth,S.ink),mats(R,R.legs,R.hair)]};
 }
 function shader(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
@@ -338,7 +341,7 @@ in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; out vec3 
 void main(){vN=nrm;vC=col;vW=pos;vK=kind;gl_Position=vp*vec4(pos,1.);}`,SOLID_FS);
 const skinned=program(`#version 300 es
 // a sculpted body (software/sculpt.js), skinned on the GPU: each vertex follows two parts by its weight
-in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[48]; uniform vec3 matC[11]; uniform mat4 vp; uniform float grow; uniform float kind; uniform float headBone;
+in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; uniform vec4 bones[105]; uniform vec3 matC[11]; uniform mat4 vp; uniform float grow; uniform float kind; uniform float headBone;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vec3 p=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
@@ -403,6 +406,14 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   const rest={};for(const p of mine)rest[p.name]={r:[1,0,0,0,1,0,0,0,1],t:p.parent?ap(rest[p.parent],p.joint):p.joint};
   const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
+// the chin's drop in the world when the mouth opens (twice, as the loose pieces have a middle and a tip)
+const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(mouthAt(name,t)[0],tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
+// a film figure's fingers: a "hand" track on the forearm (-1 spread, 0 at rest, 1 a fist) and an "index" track say
+// what they do; without one they follow the arm, and a hand that holds a sword stays shut
+function fingersOf(Pb,pre,props,t){const how={};for(const s of ['l','r']){const n=pre+'fore_'+s,holds=s==='r'&&props.some(p=>p.kind==='sword'&&((p.at||[])[0]?'rival.':'')===pre),own=window.KosikaFigure.handOf(Pb,s,holds);
+    how[s]=[tv(n,'hand',t,own[0]),tv(n,'index',t,own[1])]}window.KosikaFigure.hands(Pb,how)}
+const CLOTH_AT=10; // and where each point of cloth lies on its garment
+const LOOSE_AT=9; // where the film styles find how freely each point of hair and cloth swings
 function sculptFor(pre,words,parts){
   const mine=parts.filter(p=>pre?p.name.startsWith(pre):!p.name.includes('.')).map(p=>({...p,name:p.name.slice(pre.length),parent:p.parent?p.parent.slice(pre.length):''}));
   const step=pre.startsWith('crowd')?0.014:look.style?0.0065:0.009, // finer where a contour follows each seam
@@ -411,7 +422,7 @@ function sculptFor(pre,words,parts){
   if(shapes[key])return sculpts[pre]=shapes[key];
   const war=/\bwarrior\b/.test(words),body=/\bmeasured\b/.test(words)&&window.KosikaSkins&&window.KosikaSkins.person?boundBody('person',mine):window.KosikaSculpt.build(mine,{costume:war?'warrior':'jacket',step,look:words});
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1]].forEach(([n,a,s])=>{const l=gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
+  [['pos',body.pos,3],['nrm',body.nrm,3],['mat',body.mat,1],['bone',body.bone,2],['wgt',body.wgt,1],...(body.loose?[['loose',body.loose,2],['cloth',body.cloth,3]]:[])].forEach(([n,a,s])=>{const l=n==='loose'?LOOSE_AT:n==='cloth'?CLOTH_AT:gl.getAttribLocation(skinned,n);if(l<0)return;const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)});
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,body.index,gl.STATIC_DRAW);gl.bindVertexArray(null);
   return sculpts[pre]=shapes[key]={key,body,vao,count:body.count,type:body.index instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT};
 }
@@ -428,6 +439,23 @@ function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||
 // each figure's colours: the first its own, the rival his, a crowd member one of the crowd's by its number
 function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
   const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
+// in a film style the words may also name a colour ("dark skin", "saffron cloth", "indigo coat"): it is mixed into the style's own
+// Cloaks and long sashes (software/cloth.js): worked out from the start of the shot, so any frame can be drawn alone.
+let clothScene=null,cloths={};
+function drapes(figures,poseAt,t,wind,eye,L){if(!window.KosikaCloth)return;if(clothScene!==scene){clothScene=scene;cloths={}}
+  const k=scene.camera;let start=0;for(let i=1;i<k.length;i++)if(k[i].t<=t+1e-6&&k[i].t-k[i-1].t<.03)start=k[i].t;
+  figures.forEach((f,i)=>{const sheets=window.KosikaCloth.of(f.words);if(!sheets.length)return;
+    const key=f.pre+'|'+start,made=cloths[key]||(cloths[key]=window.KosikaCloth.make(sheets,q=>{const P=poseAt(q);return f.pre?Object.fromEntries(Object.entries(P).filter(([n])=>n.startsWith(f.pre)).map(([n,m])=>[n.slice(f.pre.length),m])):P},start,wind||[.5,-.2],i+1));
+    // a sheet with the sky behind it lets light through, so its colour is brighter than the same cloth on a body
+    const thin=c=>c.map(v=>Math.min(1,v*1.65+.02)),mats=kitPal(L,f).mats,said=window.KosikaSculpt.words(f.words).said.cloak,red=thin(said?L.mats[2].map((v,j)=>v*.15+said[j]*.85):mats[2]),sash=thin(mats[2]);
+    if(sheets[0].name==='cloak')window.KosikaCloth.clasp(poseAt(t)[f.pre+'chest'],mats[4],(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)});
+    for(const piece of made.at(t)){piece.outward=false;const cloak=piece.sheet.name==='cloak',out=cloak?red:sash;
+      window.KosikaCloth.draw(piece,eye,{out,in:out.map(v=>v*.55),trim:cloak?mats[4]:out},(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)})}})}
+const kitPals={};function kitPal(L,f){const base=palFor(L,f.pre);if(!L.style||!window.KosikaSculpt)return base;const key=L.style.name+'|'+f.pre+'|'+f.words;if(kitPals[key])return kitPals[key];
+  const said=window.KosikaSculpt.words(f.words).said||{},mats=base.mats.map(c=>[...c]),wheat=[.7,.47,.33];
+  if(said.skin)mats[1]=L.mats[1].map((v,i)=>Math.min(1,v*Math.pow(said.skin[i]/wheat[i],.7)));
+  for(const [n,k] of [['cloth',2],['hair',5],['coat',6]])if(said[n])mats[k]=mats[k].map((v,i)=>v*.15+said[n][i]*.85);
+  return kitPals[key]={mats,eyes:said.eyes?{...base.eyes,iris:said.eyes}:base.eyes}}
 const skyVAO=gl.createVertexArray(); gl.bindVertexArray(skyVAO);
 const skyBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]),gl.STATIC_DRAW);
 const locS=gl.getAttribLocation(sky,'corner'); gl.enableVertexAttribArray(locS); gl.vertexAttribPointer(locS,2,gl.FLOAT,false,0,0);
@@ -441,7 +469,7 @@ function project(vp,p){const x=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],y=vp[1]*p
 // ------------------------------------------------------------ the scene
 let scene=null, meshes={}, tracksBy={}, look=LOOKS.chalkboard, hair=null, hairs={};
 function load(s){
-  scene=s; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
+  scene=s; living=null; meshes={}; tracksBy={}; look=LOOKS[s.look]||LOOKS.chalkboard;
   for(const p of s.parts) meshes[p.name]=ellipsoid(p.radii);
   const head=s.parts.find(p=>p.name==='head'); hair=head?hairMesh(head.radii):null;
   hairs={}; for(const h of s.parts) if(h.name.endsWith('.head')) hairs[h.name]=hairMesh(h.radii);
@@ -452,10 +480,17 @@ function load(s){
   document.documentElement.style.setProperty('--board','#'+look.board.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''));
   const probs=window.__problems||[]; document.getElementById('problems').textContent=probs.length?'Kosika found problems: '+probs.join('; '):'';
 }
+// How open a mouth is and how wide: while a figure speaks its words have the mouth, and its expression before and after
+const mouthAt=(name,t)=>{const k=Math.min(1,Math.max(0,tv(name,'talk',t,0))),op=tv(name,'open',t,0);return k>0?[op*(1-k)+Math.max(0,tv(name,'say',t,0))*k,tv(name,'wide',t,0)*k]:[op,0]};
 const tv=(part,axis,t,d)=>{const tr=tracksBy[part+'.'+axis];return tr?trackAt(tr,t):d};
 
-// World matrix of every part at time t (forward kinematics).
-function pose(t){
+// World matrix of every part at time t: the tracks, and what a "life" prop adds to them (software/life.js).
+// A shot paused in the editor shows its tracks alone, so a handle sits on the pose it changes.
+const EDITS=!!window.KS_EDIT||new URLSearchParams(location.search).has('edit');let living=null;
+function pose(t){if(!window.KosikaLife||(EDITS&&!playing))return trackPose(t);
+  if(!living)living=window.KosikaLife.make(scene,tv,trackPose);return living(t)}
+// The tracks alone (forward kinematics).
+function trackPose(t){
   const out={};
   for(const p of scene.parts){
     const r=rotXYZ(tv(p.name,'x',t,0),tv(p.name,'y',t,0),tv(p.name,'z',t,0));
@@ -534,6 +569,11 @@ function crag(c,s,turn,col){const cs=Math.cos(turn*D),sn=Math.sin(turn*D),n=34,m
 let showPath=false,showOnion=false;
 // whose path and ghosts the view shows: the figure of the chosen part; the first figure if none
 const pathRoot=()=>{const s=window.__selected||'',m=/^([a-z][a-z0-9_]*)\./.exec(s);return m&&!/^crowd/.test(m[1])&&scene.parts.some(q=>q.name===m[1]+'.root')?m[1]+'.root':'root'};
+const terraceKept={};function terraceOf(at,body,trim){const key=JSON.stringify([at,body,trim]);return terraceKept[key]=terraceKept[key]||window.KosikaCity.terrace(at,body,trim)}
+// a city is grown once and kept: it stands still, so only the camera's view of it changes
+const cityKept={};function cityOf(pr){const key=JSON.stringify([pr.at,pr.size]);return cityKept[key]=cityKept[key]||window.KosikaCity.build(pr.at,pr.size)}
+// a fall is filmed by raising the city past the figure: how far it has come up by time q
+const cityLift=(pr,q)=>{const s=Math.max(0,q-pr.t0);return (pr.at[6]||0)*s+(pr.at[7]||0)*s*s};
 const ballMesh={}, SETKINDS=['block','steps','pillar','ball','ramp','tree','hill','plaintree'], setPiece=p=>SETKINDS.includes(p.kind);
 // a branch: a tapering tube, filled, with its outline inked where it turns away from the camera
 function tube(a,b2,r0,r1,col,al){const d=V.sub(b2,a),L=Math.hypot(...d);if(L<1e-6)return;const ax=V.mul(d,1/L),up=Math.abs(ax[1])<0.9?[0,1,0]:[1,0,0],u=V.norm(V.cross(ax,up)),w=V.cross(ax,u),n=8;
@@ -592,7 +632,7 @@ function drawPainted(t,tp,P,cam,props,W,H){
     if(pr.kind==='warrior') costume='warrior';
     if(pr.kind==='scarf'){const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;scarf={go:Math.min(1,Math.abs(vz)/2)}}
   }
-  const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),tv('head','open',tp,0),tv('head','blink',tp,0)];
+  const face=[tv('head','smile',tp,0),tv('head','brow',tp,0),mouthAt('head',tp)[0],tv('head','blink',tp,0)];
   const scale=window.__still?1:Math.min(1,(playing?820:1400)/W);
   // sculpted (a skinned mesh) when the page asks for it: ?sculpt or window.KS_SCULPT
   let sculpt=null;
@@ -632,11 +672,15 @@ function drawFrame(t){
   // the editor can look through its own free camera instead of the shot's
   let cam=window.__camOverride?window.__camOverride(t):cameraAt(scene.camera,t);
   const props=scene.props||[];
+  if(EDITS)living=null; // the tracks may have changed
   const impact=props.some(p=>p.kind==='impact'&&t>=p.t0&&t<=p.t1);
   // after an impact the camera shakes for a moment, on twos
   for(const p of props) if(p.kind==='impact'&&t>p.t1&&t<p.t1+0.35){const k=(1-(t-p.t1)/0.35)*0.05,b=Math.floor(t*12);cam={...cam,eye:V.add(cam.eye,[(hash(b)-.5)*k,(hash(b+5)-.5)*k,0])}}
   camNow=cam;
-  const vp=mul4(perspective(cam.fov,W/H,0.05,300),lookAt(cam.eye,cam.look));
+  const cityProp=props.find(p=>p.kind==='city'&&t>=p.t0&&t<=p.t1),city=cityProp?cityOf(cityProp):null,rises=!!cityProp&&!!(cityProp.at[6]||cityProp.at[7]),
+    // cloth and hair feel that fall as if the figure really dropped
+    felt=q=>{const Q=pose(Math.max(0,q));if(!rises)return Q;const dy=cityLift(cityProp,q),o={};for(const k in Q)o[k]={r:Q[k].r,t:[Q[k].t[0],Q[k].t[1]-dy,Q[k].t[2]]};return o};
+  const vp=mul4(perspective(cam.fov,W/H,0.05,city?1200:300),lookAt(cam.eye,cam.look));
   const boil=Math.floor(t*12); // lines are redrawn on twos: 12 drawings a second
   const styled=look.style&&window.KosikaStyles&&!styleFailed?look.style:null, onTwos=styled?styled.dials.poses:12;
   const tp=Math.floor(t*onTwos+1e-6)/onTwos; // the figure is drawn on twos (12 poses a second); the camera moves on ones
@@ -672,13 +716,19 @@ function drawFrame(t){
   const faceFrom=segs.length;
   // the face, drawn on the front of the head from four tracks: blink, smile, brow, open
   for(const head of scene.parts.filter(q=>q.name==='head'||q.name.endsWith('.head'))){const hn=head.name,m=P[hn],c=head.centre,R=head.radii;
-    const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),op=tv(hn,'open',tp,0);
+    const fb=tv(hn,'blink',tp,0),sm=tv(hn,'smile',tp,0),br=tv(hn,'brow',tp,0),[op,wide]=mouthAt(hn,tp);
     // on a sculpted head the face sits on the sculpt: the same layout, moved to its eye line and pressed onto its surface
     const sf=sculptedNow.find(f=>f.pre+'head'===hn),sb=sf&&sculptFor(sf.pre,sf.words,scene.parts).body;
     if(sb&&sb.noFace) continue; // a measured head has its own face
     if(sb&&sb.look.film){ // the film figure's face: filled strips and a few ink lines, pressed onto the head
-      const E=palFor(L,sf.pre).eyes,M=palFor(L,sf.pre).mats,at=(p,dz)=>ap(m,[p[0],p[1],sb.faceZ(p[0],p[1])+dz]);
-      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],shade:M[1]});
+      const E=kitPal(L,sf).eyes,M=kitPal(L,sf).mats,local=v=>[0,1,2].map(i=>m.r[i]*v[0]+m.r[3+i]*v[1]+m.r[6+i]*v[2]);
+      // the eyes follow the nearest other fighter, as far as eyes turn; with nobody there they look ahead
+      let gaze=[0,0],near=9;for(const o of scene.parts)if(o.name!==hn&&/(^|\.)head$/.test(o.name)&&(/^crowd/.test(o.name)?!hn.includes('.'):true)){const v=V.sub(P[o.name].t,m.t),l=V.len(v),q=local(v);
+        if(l<near&&q[2]>l*.25){near=l;gaze=[Math.max(-1,Math.min(1,q[0]/q[2]*1.3)),Math.max(-1,Math.min(1,q[1]/q[2]*1.3))]}}
+      const sunL=styled?shotLight(styled,t):[-1,0,0],deep=styled?M[1].map((c,i)=>c*(hex(styled.shade)[i]*.66+.34)):M[1];
+      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,wide,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,lit:local(sunL)[0]<0?-1:1});
+      // below the mouth the drawing rides on the chin
+      const at=(p,dz)=>{const y=p[1]+F.jaw*Math.min(1,Math.max(0,(F.from-p[1])/.012));return ap(m,[p[0],p[1],sb.faceZ(p[0],y)+dz])};
       for(const q of F.strips)for(let k=0;k<3;k++){const row=j=>q.a.map((p,i)=>at([p[0]+(q.b[i][0]-p[0])*j/3,p[1]+(q.b[i][1]-p[1])*j/3],q.dz)),A=row(k),B=row(k+1);for(let i=1;i<A.length;i++){tri(A[i-1],A[i],B[i],[0,0,1],q.col,5);tri(A[i-1],B[i],B[i-1],[0,0,1],q.col,5)}}
       for(const q of F.lines)for(let i=1;i<q.pts.length;i++)seg(at(q.pts[i-1],.002),at(q.pts[i],.002),q.w,1);
       continue}
@@ -707,7 +757,7 @@ function drawFrame(t){
       const lift=0.034+0.012*br,inner=(br<0?0.012*br:0)+(sm<0?-0.009*sm:0);
       line([[ex-0.022*sx,ey+lift+inner],[ex,ey+lift+0.003+inner*0.5],[ex+0.022*sx,ey+lift]],2.2,1)}
     // the mouth: corners lift with a smile and drop with a frown; it opens as an oval
-    const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op),my=-0.052,top=[],bot=[];
+    const mw=0.026*(1+0.25*Math.max(0,sm)+0.2*op)*(wide<0?1+0.46*wide:1+0.16*wide),my=-0.052,top=[],bot=[];
     for(let i=0;i<=N;i++){const u=i/N*2-1;top.push([u*mw,my+sm*0.011*u*u-op*0.004*(1-u*u)]);bot.push([u*mw,my+sm*0.011*u*u-op*0.03*(1-u*u)])}
     line(top,2.4,1);if(op>0.05)line(bot,2.2,1)}
   const faceTo=segs.length;
@@ -722,7 +772,7 @@ function drawFrame(t){
   if(showPath&&scene.parts.some(q=>q.name==='root')){const RT=pathRoot(),j0=scene.parts.find(q=>q.name===RT).joint,at=tt=>[tv(RT,'px',tt,j0[0]),tv(RT,'py',tt,j0[1]),tv(RT,'pz',tt,j0[2])];
     let prev=at(0);for(let i=1;i<=Math.round(scene.seconds*24);i++){const tt=i/24,q=at(tt);seg(prev,q,tt<=t?2.2:1.4,tt<=t?0.9:0.5,1);if(i%24===0){if(window.__editing){const g=window.__grab&&Math.abs(window.__grab.T-tt)<1e-6,r2=g?0.16:0.1,d4=[[r2,0,0],[0,0,r2],[-r2,0,0],[0,0,-r2]];for(let k=0;k<4;k++)seg(V.add(q,d4[k]),V.add(q,d4[(k+1)%4]),g?3.2:2.4,1,1)}else{seg(V.add(q,[-0.06,0,0]),V.add(q,[0.06,0,0]),2,0.9,1);seg(V.add(q,[0,0,-0.06]),V.add(q,[0,0,0.06]),2,0.9,1)}}prev=q}}
   for(const pr of props){
-    matK=styled&&(setPiece(pr)||pr.kind==='debris')?11:0;
+    matK=styled&&(setPiece(pr)||pr.kind==='debris')?11:0;const rootsOf=()=>scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
     if(pr.kind==='sword'&&t>=pr.t0&&t<=pr.t1){ // a sword in the right hand; a fast swing (the tip moving over 13 m a second, not a running arm) leaves a smear, as drawn anime does
       const fr=(scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4))[Math.round((pr.at||[0])[0]||0)]||'')+'fore_r'; // at[0] says whose hand: 0 the first figure, 1 the second
       // the wrist (a "wrist" track on the forearm, degrees) pitches the blade: 0 holds it out ahead of the fist, about 80 runs it on along the forearm, so a raised arm points it at the sky
@@ -746,6 +796,30 @@ function drawFrame(t){
     if(pr.kind==='skyline'){for(let i=0;i<40;i++){const w=3+hash(i+40)*6,h=hash(i+80)*14*(0.4+0.6*Math.sin(i*0.7)**2),x=-pr.size/2+pr.size*(i+hash(i)*0.6)/40,z=pr.at[2]-hash(i+9)*20;
       if(comic) box([x,h/2-20,z],[w,h+40,5],V.mul(L.town,0.8+0.4*hash(i+3)),3);
       else{const a=[x-w/2,-2,z],b=[x+w/2,-2,z],c2=[x+w/2,h,z],d=[x-w/2,h,z];seg(a,d,1.2,0.35);seg(d,c2,1.2,0.35);seg(c2,b,1.2,0.35)}}}
+    if(pr.kind==='city'&&!styled){for(const q of city.towers.slice(0,260))obox([q.x,(q.y0+q.y1)/2+cityLift(pr,t),q.z],[q.w,q.y1-q.y0,q.d],q.turn/D,comic?V.mul(L.town,0.8+0.4*q.id):L.board,0.5)}
+    if(pr.kind==='spire'){const a=pr.at,col=comic||styled?(L.set||L.town):L.board;if(styled){for(const v of window.KosikaCity.spire(a,col,L.trim||col))tris.push(v)}
+      else{pillar(a[0],a[1],a[2],0.3,col,0.85,-0.3);pillar(a[0],a[1],a[2]*0.4,1,col,0.85,-1.3);for(let k=0,y=-1.3;k<4;k++){const r2=a[2]*(0.78+0.27*k);y-=r2*0.72;pillar(a[0],a[1],r2,r2*0.72,col,0.85,y)}}}
+    if(pr.kind==='terrace'){const a=pr.at,col=L.set||L.town||L.board,trim=L.trim||(clay||!comic?L.board:L.paper)||col,mesh=terraceOf(a,col,trim);for(const v of mesh)tris.push(v);
+      if(!styled&&!clay)for(const y of [0,.52])for(const [p,q] of [[[-1,-1],[1,-1]],[[1,-1],[1,1]],[[1,1],[-1,1]],[[-1,1],[-1,-1]]])seg([a[0]+p[0]*a[2]/2,y,a[1]+p[1]*a[3]/2],[a[0]+q[0]*a[2]/2,y,a[1]+q[1]*a[3]/2],1.6,.8)}
+    if(pr.kind==='kite'){ // a paper kite on a line from a figure's right hand: it rides the wind, and its tail follows where it has been
+      const a=pr.at,s=pr.size,fly=q=>[a[0]+.55*Math.sin(q*.9)+.16*Math.sin(q*2.7),a[1]+.34*Math.sin(q*1.3+1)+.10*Math.sin(q*3.9),a[2]+.25*Math.sin(q*.7+2)],c=fly(tp);
+      const who=rootsOf()[Math.round(a[3])],hand=who===undefined?V.add(c,[0,-8,6]):ap(P[who+'fore_r'],[.018,-.292,.016]),to=V.norm(V.sub(hand,c)),vx=(fly(tp+.05)[0]-fly(tp-.05)[0])/.1,roll=-.38*vx;
+      let u=V.norm(V.cross([0,1,0],to)),v=V.cross(to,u);[u,v]=[V.add(V.mul(u,Math.cos(roll)),V.mul(v,Math.sin(roll))),V.sub(V.mul(v,Math.cos(roll)),V.mul(u,Math.sin(roll)))];
+      const pt=(x,y,z=0)=>V.add(c,V.add(V.add(V.mul(u,x*s),V.mul(v,y*s)),V.mul(to,z*s))),col=[L.scarf||L.accent,L.accent,L.paper,L.dust||L.paper],top=pt(0,.52),bot=pt(0,-.62),l=pt(-.46,.10,-.10),r=pt(.46,.10,-.10),mid=pt(0,.10,.03),face=q=>V.dot(q,V.sub(cam.eye,c))>0?q:V.mul(q,-1),was=matK;matK=0;
+      const f3=(p,q,w,k)=>tri(p,q,w,face(V.norm(V.cross(V.sub(q,p),V.sub(w,p)))),k,0);f3(top,l,mid,col[0]);f3(top,mid,r,col[1]);f3(bot,mid,l,col[1]);f3(bot,r,mid,col[0]);
+      for(const [p,q] of [[top,l],[l,bot],[bot,r],[r,top]])seg(p,q,1.8,1);seg(top,bot,1.5,.9);seg(l,r,1.5,.9);
+      for(const e of [-1,1]){const b=pt(e*.46,.10,-.10);for(let k=0;k<3;k++)seg(b,V.add(b,[e*.02*s+.05*s*Math.sin(tp*8+k),-.20*s-.03*k*s,.03*s*k]),1.6,.9,1)} // tassels
+      let p=bot,pw=null;for(let i=1;i<=16;i++){const f=i/16,q=V.add(V.add(bot,V.sub(fly(tp-f*.55),c)),[.10*s*Math.sin(tp*5.5-f*8)*f*2.2+.25*s*f,-1.75*s*f,-.65*s*f+.08*s*Math.cos(tp*4.7-f*7)]),side=V.mul(V.norm(V.cross(V.sub(q,p),to)),.028*s*(1-.5*f)),w=[V.sub(q,side),V.add(q,side)];
+        if(pw){quad(pw[0],w[0],w[1],pw[1],face(to),col[i%4<2?0:1],0)}if(i%4===0)for(const e of [-1,1]){const b=V.add(q,V.mul(side,e*3.6));f3(q,V.add(b,[0,.05*s,0]),V.add(b,[0,-.05*s,0]),col[i%8?2:1])}pw=w;p=q}
+      // the line sags a little and shivers
+      const L0=V.len(V.sub(hand,mid));let was2=mid;for(let i=1;i<=16;i++){const f=i/16,q=V.add(V.lerp(mid,hand,f),[0,-Math.sin(Math.PI*f)*L0*.035+.012*Math.sin(tp*17+f*30)*Math.sin(Math.PI*f),0]);const lr=Math.max(.0016,Math.min(.0065,.0010*V.len(V.sub(q,cam.eye))));if(styled)tube(was2,q,lr,lr,L.dark,.85);else seg(was2,q,1.3,.85);was2=q}
+      matK=was}
+    if(pr.kind==='letter'){ // a sealed letter held out in a figure's hand: at says whose, and 0 the right hand or 1 the left
+      const who=rootsOf()[Math.round(pr.at[0])||0];if(who!==undefined){const m=P[who+'fore_'+(pr.at[1]?'l':'r')],s=pr.size,p=(y,z,x)=>ap(m,[x+(pr.at[1]?-.012:.012),-.300-y*s,.010+z*s]),was=matK;matK=0;
+        for(const e of [-1,1]){const X=e*.004,n=V.norm(V.sub(p(0,0,1),p(0,0,0))),N=V.mul(n,e);quad(p(0,-.055,X),p(.165,-.055,X),p(.165,.055,X),p(0,.055,X),N,L.paper,0);
+          for(let i=0;i<10;i++){const a=i/10*2*Math.PI,b=(i+1)/10*2*Math.PI,k=.017;tri(p(.0825,0,e*.0065),p(.0825+Math.sin(a)*k,Math.cos(a)*k,e*.0065),p(.0825+Math.sin(b)*k,Math.cos(b)*k,e*.0065),N,L.scarf||L.accent,0)}
+          seg(p(.004,-.052,e*.005),p(.0825,0,e*.005),1.1,.8);seg(p(.161,-.052,e*.005),p(.0825,0,e*.005),1.1,.8)}
+        for(const [a,b] of [[[0,-.055],[.165,-.055]],[[.165,-.055],[.165,.055]],[[.165,.055],[0,.055]],[[0,.055],[0,-.055]]])seg(p(a[0],a[1],0),p(b[0],b[1],0),1.5,1);matK=was}}
     if(pr.kind==='stars'){for(let i=0;i<70;i++){const x=(hash(i)-.5)*pr.size*1.6,y=pr.at[1]-8+hash(i+99)*pr.size*.55,z=pr.at[2]-hash(i+7)*10;const r=0.05+hash(i+3)*0.09;const a=0.25+0.5*Math.abs(Math.sin(t*1.7+i));seg([x-r,y,z],[x+r,y,z],1.2,a,comic?2:0);seg([x,y-r,z],[x,y+r,z],1.2,a,comic?2:0)}}
     if(pr.kind==='moon'&&!styled){const c=pr.at,toCam=V.norm(V.sub(cam.eye,c)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(c,u,v,pr.size,72,2.2,0.9);
       // the moon is solid: it hides the stars behind it. In colour it is lit like a ball.
@@ -756,6 +830,18 @@ function drawFrame(t){
     if(pr.kind==='comet'){const a=pr.at.slice(0,3),b=pr.at.slice(3,6);const at=(tt)=>{let u=(tt-pr.t0)/(pr.t1-pr.t0);u=Math.max(0,Math.min(1,u));u=u*u*(3-2*u)*0.7+u*0.3;return V.add(V.lerp(a,b,u),[0,Math.sin(u*Math.PI)*1.2,0])};
       const head=at(t);const toCam=V.norm(V.sub(cam.eye,head)),u=V.norm(V.cross([0,1,0],toCam)),v=V.cross(toCam,u);circle(head,u,v,pr.size,24,2.4,1,1);
       for(let k=0;k<7;k++){let prev=head;for(let i=1;i<=14;i++){const q=V.add(at(t-i*0.07),V.mul(v,(k-3)*pr.size*0.22*(1-i/16)));seg(prev,q,1.6*(1-i/16)+0.4,(1-i/15)*0.9,1);prev=q}}}
+    if(pr.kind==='scarf'&&styled){ // in the film styles: a long scarf of cloth. Each point of it follows the neck a moment later, so it streams away from any move, and the wind lifts what is left
+      const neck=q=>ap(felt(q)[(scene.parts.find(o=>o.name==='chest')?'':pathRoot().slice(0,-4))+'chest'],[0,.47,-.07]),n=22,len=pr.size,A=[];for(let i=0;i<=n+1;i++)A.push(neck(tp-i*.035));
+      const bk=[P.chest.r[2],0,P.chest.r[8]],w0=pr.at.length>4?[pr.at[3],pr.at[4]]:[.75,-.35],wn=V.norm([w0[0]-bk[0]*.5,.10,w0[1]-bk[2]*.5]); // at may go on with which way the wind blows, [x, z]
+      for(const [tail,off] of [[1,0],[.68,1.7]]){let c=ap(P.chest,[off?-.03:.03,.47,-.085]),was=null;const cols=V.mul(L.scarf,off?.82:1);
+        for(let i=0;i<=n;i++){const f=i/n,v=V.mul(V.sub(A[i],A[i+1]),1/.035),sp=V.len(v),go=sp>45?0:Math.min(1,sp/5),dir=V.norm(V.add(V.add(V.mul(sp>.01&&go?V.norm(v):[0,0,0],-1.25*go),V.mul(wn,(.85+.25*Math.sin(tp*1.9+off))*(1-.6*go))),[.20*Math.sin(tp*7-f*9+off)*(.3+f),-.30*(1-go)+.34*Math.sin(tp*6.1-f*8.2+off)*(.25+f),.20*Math.cos(tp*6.5-f*7+off)*f]));
+          const side=V.norm(V.cross(dir,[Math.sin(f*3+tp*2+off)*.5,.35,1])),w=.075*(off?.8:1)*(1-.25*f)*(1+.25*Math.sin(f*7-tp*5)),l=V.sub(c,V.mul(side,w)),r=V.add(c,V.mul(side,w));
+          if(was){const nn=V.norm(V.cross(V.sub(r,was[0]),V.sub(l,was[1]))),f2=V.dot(nn,V.sub(cam.eye,c))>0?nn:V.mul(nn,-1);quad(was[0],l,r,was[1],f2,cols,0)}
+          was=[l,r];c=V.add(c,V.mul(dir,len*tail/n))}}
+      // two soft turns round the neck
+      for(const [y,R,r,tl] of [[.478,.072,.036,.016],[.522,.066,.030,-.014]]){const N=20,M=8,pt=(a,b)=>{const u=a/N*2*Math.PI,v=b/M*2*Math.PI,q=r*(1+.14*Math.sin(u*3+y*40)),k=[Math.sin(u)*Math.cos(v),Math.sin(v),Math.cos(u)*Math.cos(v)];return [ap(P.chest,[Math.sin(u)*R+k[0]*q,y+tl*Math.cos(u+.6)+k[1]*q,-.008+Math.cos(u)*R+k[2]*q]),ap({r:P.chest.r,t:[0,0,0]},k)]};
+        for(let a=0;a<N;a++)for(let b=0;b<M;b++){const q=[pt(a,b),pt(a+1,b),pt(a+1,b+1),pt(a,b+1)];for(const k of [0,1,2,0,2,3])vtx(q[k][0],q[k][1],L.scarf,0)}}
+      continue}
     if(pr.kind==='scarf'){ // a ribbon from the neck that trails behind and flutters in the wind
       const m=P.chest, rot={r:m.r,t:[0,0,0]}, base=ap(m,[0,0.47,-0.07]);
       const vz=(tv('root','pz',t,0)-tv('root','pz',t-0.12,0))/0.12;
@@ -836,11 +922,14 @@ function drawFrame(t){
   const beatNow=()=>{let b='';for(const q of scene.beats||[])if(q.t<=t)b=q.what;document.getElementById('beat').textContent=b};
   if(styled){
     try{
-      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt')}})}
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...palFor(L,f.pre).mats)}});
+      if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT,cloth:CLOTH_AT}})}
+      const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,felt(q));return seen.get(q)};
+      const blow=props.find(p=>p.kind==='wind'),wind=blow?blow.at:null;
+      drapes(sculptedNow,poseAt,tp,wind,cam.eye,L);
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0]},bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
-      styler.draw({style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null});
+      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
       // speed lines go over the painting, on the screen itself
       if(flat.length&&!impact){for(let i=6;i<flat.length;i+=9)flat[i]*=sc;gl.useProgram(line);gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.uniform2f(U(line,'res'),W/2,H/2);gl.uniform3fv(U(line,'ink'),L.ink);gl.uniform3fv(U(line,'accent'),L.accent);gl.uniform3fv(U(line,'paper'),L.paper);gl.uniform1f(U(line,'tint'),0);gl.uniform2f(U(line,'shift'),0,0);gl.uniform1f(U(line,'screen'),1);
         gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),0)}
@@ -867,7 +956,7 @@ function drawFrame(t){
     gl.uniformMatrix4fv(U(skinned,'vp'),false,vp); gl.uniform3fv(U(skinned,'board'),L.board); gl.uniform1f(U(skinned,'comic'),comic?1:0); gl.uniform1f(U(skinned,'clay'),clay?1:0); gl.uniform1f(U(skinned,'impact'),impact?1:0);
     gl.uniform3fv(U(skinned,'dark'),L.dark); gl.uniform3fv(U(skinned,'L'),V.norm([-0.55,0.75,0.45])); gl.uniform3fv(U(skinned,'eye'),cam.eye); gl.uniform1f(U(skinned,'cell'),cell);
     gl.uniform4fv(U(skinned,'shadow'),shadowAt); gl.uniform4fv(U(skinned,'shadows'),shadowsAt);gl.uniform1i(U(skinned,'nSh'),nSh); gl.uniform3fv(U(skinned,'win'),L.window||L.accent);
-    for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];
+    for(const f of sculptedNow){const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);
       gl.uniform4fv(U(skinned,'bones'),window.KosikaSculpt.skin(s.body,Pb));gl.uniform1f(U(skinned,'headBone'),s.body.parts.indexOf('head'));gl.uniform3fv(U(skinned,'matC'),[].concat(...(palFor(L,f.pre).mats||Array(11).fill(L.board))));
       gl.bindVertexArray(s.vao);gl.uniform1f(U(skinned,'grow'),0);gl.uniform1f(U(skinned,'kind'),0);gl.drawElements(gl.TRIANGLES,s.count,s.type,0);
       // the ink outline: a grown copy, inside out, in the ink colour (none in the chalkboard look)
@@ -934,7 +1023,13 @@ document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
 
 // For export: render exactly the frame at time `s` (used by export.mjs).
 window.KS={ready:false,renderAt:(s,w,h)=>{window.__still=true;t=s;if(w){canvas.width=w;canvas.height=h}else size();const info=drawFrame(t);return info},
-  png:()=>canvas.toDataURL('image/png')};
+  png:()=>canvas.toDataURL('image/png'),
+  // The figures on nothing, to hang in a painted world (software/hang.mjs): drawn once on black and
+  // once on white, and what differs is what shows through. Returns a canvas. Film styles only.
+  cutout:(s,w,h)=>{const shot=v=>{window.__plate=[v,v,v];window.KS.renderAt(s,w,h);const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(canvas,0,0);return [c,x,x.getImageData(0,0,w,h)]};
+    const [c,x,k]=shot(0),l=shot(1)[2],a=k.data,b=l.data;window.__plate=null;
+    for(let i=0;i<a.length;i+=4){const o=255-Math.max(0,(b[i]-a[i]+b[i+1]-a[i+1]+b[i+2]-a[i+2])/3);a[i+3]=o;if(o>0)for(let j=0;j<3;j++)a[i+j]=Math.min(255,a[i+j]*255/o)}
+    x.putImageData(k,0,0);return c}};
 
 // ------------------------------------------------------------ start
 function accept(data){
@@ -977,7 +1072,7 @@ const api=async(path,body)=>{
   if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
   return j;
 };
-const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'}, HAND={hand:'Fingers: spread to fist',index:'Pointing finger'};
 // the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink
 const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1]};
 let selected='', free=false, fcam=null, undo=[], shotName='';
@@ -995,7 +1090,7 @@ function setKey(part,axis,v){
   const k=tr.keys.find(k=>Math.abs(k.t-at)<1e-3);
   if(k)k.v=v;else{tr.keys.push({t:at,v});tr.keys.sort((a,b)=>a.t-b.t)}
 }
-function axesOf(part){const j=part.split('.').pop();return j==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:j==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:j==='fore_r'||j==='fore_l'?[...Object.keys(AXES),...Object.keys(WRIST)]:Object.keys(AXES)}
+function axesOf(part){const j=part.split('.').pop();return j==='root'?[...Object.keys(AXES),...Object.keys(PLACE)]:j==='head'?[...Object.keys(AXES),...Object.keys(FACE)]:j==='fore_r'||j==='fore_l'?[...Object.keys(AXES),...Object.keys(WRIST),...Object.keys(HAND)]:Object.keys(AXES)}
 function defaultOf(part,axis){const p=scene.parts.find(p=>p.name===part);return axis==='px'?p.joint[0]:axis==='py'?p.joint[1]:axis==='pz'?p.joint[2]:0}
 function valueOf(part,axis){return tv(part,axis,now(),defaultOf(part,axis))}
 
@@ -1031,8 +1126,8 @@ function crowdDials(box){const joint=selected.slice(CROWD.length+1),who=crowdWho
   const rip=document.createElement('label');rip.className='dial';const rn=document.createElement('span');rn.textContent='Ripple';const rc=document.createElement('input');rc.type='checkbox';rc.id='crowdRipple';rc.checked=!!window.__ripple;rc.onchange=()=>{window.__ripple=rc.checked};
   const ro=document.createElement('output');ro.textContent='from Kiran, '+RIPPLE+' m/s';rip.append(rn,rc,ro);box.append(rip);
   for(const axis of axesOf(joint)){const place=axis.startsWith('p'),face=axis in FACE,wrist=axis in WRIST;if(axis==='py')continue;
-    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
-    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
+    const v=crowdValue(joint,axis),row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:HAND[axis]||AXES[axis];
+    const r=document.createElement('input');r.type='range';if(place){r.min=-12;r.max=12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(axis in HAND){r.min=axis==='index'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=joint==='root'&&axis==='y'?-360:-170;r.max=joint==='root'&&axis==='y'?360:170;r.step=1}
     r.value=v;const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';const out=document.createElement('output');out.textContent=fmt(v);
     let base=v;const grab=()=>{remember();base=crowdValue(joint,axis);base0={};for(const w of who)base0[w+'.'+joint+'.'+axis]=valueOf(w+'.'+joint,axis)};
     r.addEventListener('pointerdown',grab);r.addEventListener('keydown',grab);
@@ -1047,9 +1142,9 @@ function drawDials(){
   for(const axis of axesOf(selected)){
     const place=axis.startsWith('p'), face=axis in FACE, wrist=axis in WRIST, v=valueOf(selected,axis);
     const row=document.createElement('label');row.className='dial';
-    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:AXES[axis];
+    const name=document.createElement('span');name.textContent=place?PLACE[axis]:face?FACE[axis]:wrist?WRIST[axis]:HAND[axis]||AXES[axis];
     const r=document.createElement('input');r.type='range';
-    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=-170;r.max=170;r.step=1}
+    if(place){r.min=axis==='py'?0:-12;r.max=axis==='py'?3:12;r.step=0.01}else if(face){r.min=axis==='blink'||axis==='open'?0:-1;r.max=1;r.step=0.01}else if(axis in HAND){r.min=axis==='index'?0:-1;r.max=1;r.step=0.01}else if(wrist){r.min=-90;r.max=100;r.step=1}else{r.min=-170;r.max=170;r.step=1}
     r.value=v;
     const fmt=x=>place?x.toFixed(2)+' m':face?x.toFixed(2):Math.round(x)+'°';
     const out=document.createElement('output');out.textContent=fmt(v);
