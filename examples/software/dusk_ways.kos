@@ -1,0 +1,94 @@
+// Kosika Software: "One dusk, three ways", the 3D one of three.
+//
+// The same few seconds are drawn in 2D (flat drawings), in 2.5D (the same drawings on planes at
+// different depths, with a camera moving past them) and here in 3D: a lone warrior with a topknot
+// and a red sash stands on a ridge at dusk before mountains and a fort. He holds his guard, raises
+// his sword, holds, and cuts; then a close-up as his face hardens. The beats fall at the same times in all three (software/ways.mjs).
+//
+//   kosika-native run examples/software/dusk_ways.kos --json > dusk_ways.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_ik.kos"
+
+record DuskShot { scene: SwScene problems: Text[] }
+
+fn dusk() -> SwScene {
+  let T = 6.5
+  let close = 4.0
+  // guard to 1.2 s, the sword up by 1.9, held to 2.5, the cut coming down from 2.7, held to the end
+  var man = sw_over(sw_pose(0, T, sw_guard()), sw_pose(0, 1.2, sw_guard()))
+  man = sw_over(man, sw_pose(1.9, 2.5, sw_windup()))
+  man = sw_over(man, sw_pose(2.7, 2.72, sw_strike()))
+  man = sw_over(man, sw_pose(2.9, T, sw_follow_through()))
+  let place = [
+    sw_track("root", "pz", [sw_key(0, 0), sw_key(2.5, -0.05), sw_key(2.75, 0.45), sw_key(T, 0.45)]),
+    sw_track("head", "brow", [sw_key(0, -0.5), sw_key(2.5, -0.9), sw_key(close, -0.2), sw_key(close + 0.8, -0.2), sw_key(close + 1.2, -1), sw_key(T, -1)]),
+    sw_track("head", "open", [sw_key(0, 0), sw_key(2.5, 0), sw_key(2.65, 0.8), sw_key(3.1, 0.15), sw_key(T, 0)])
+  ]
+  let tracks = sw_join(man.concat(place))
+  // it starts side on, as the flat drawing sees him, then travels round to his front
+  let camera = [
+    sw_camera(0, [-3.9, 0.7, 0.9], [0, 1.2, 0.75], 38),
+    sw_camera(1.2, [-3.8, 0.65, 1.2], [0, 1.2, 0.7], 38),
+    sw_camera(2.9, [-2.7, 0.55, 3.0], [0, 1.1, 0.5], 38),
+    sw_camera(close - 0.02, [-2.0, 0.55, 3.3], [0, 1.1, 0.45], 39),
+    // the close-up, travelling round his face
+    sw_camera(close, [-1.15, 1.45, 1.75], [-0.03, 1.5, 0.5], 24), sw_camera(T, [-0.45, 1.45, 1.95], [-0.03, 1.5, 0.5], 23)
+  ]
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 60, t0: 0, t1: T},
+    {kind: "moon", at: [40, 9, 9], size: 2.6, t0: 0, t1: T},
+    // the fort on its hill: a wall with teeth along the top, three towers and a keep
+    sw_hill(33, 8.5, 34, 3.4, 13, 0, 0, T),
+    sw_block(30, 7.5, 1.4, 5.2, 15, 0, 0, T),
+    sw_block(29.6, 1.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(29.6, 3.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(29.6, 5.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(29.6, 9.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(29.6, 11.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(29.6, 13.5, 0.6, 6.0, 0.9, 0, 0, T),
+    sw_block(30, 0, 2.4, 7.4, 2.4, 0, 0, T),
+    sw_block(30, 0, 3.0, 6.8, 3.0, 45, 0, T),
+    sw_block(30, 7.5, 2.0, 7.0, 2.0, 0, 0, T),
+    sw_block(30, 7.5, 2.6, 6.4, 2.6, 45, 0, T),
+    sw_block(30, 15, 2.4, 7.0, 2.4, 0, 0, T),
+    sw_block(30, 15, 3.0, 6.4, 3.0, 45, 0, T),
+    sw_block(33.5, 4, 4.2, 9.2, 4.2, 0, 0, T),
+    sw_block(33.5, 4, 2.4, 10.8, 2.4, 45, 0, T),
+    // mountains round him, so the camera never runs out of land
+    sw_hill(44, -16, 22, 13, 18, 12, 0, T),
+    sw_hill(48, 22, 24, 15, 18, -10, 0, T),
+    sw_hill(20, -26, 18, 11, 16, 24, 0, T),
+    sw_hill(2, -36, 26, 13, 16, 8, 0, T),
+    {kind: "sword", at: [0, 0, 0], size: 1.05, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, full beard, heavy brow, armbands, red sash", at: [0, 0, 0], size: 1, t0: 0, t1: T}
+  ]
+  let beats: SwBeat[] = [
+    {t: 0, what: "on guard on the ridge at dusk"},
+    {t: 1.2, what: "the sword goes up"},
+    {t: 2.5, what: "the cut"},
+    {t: 3.0, what: "held"},
+    {t: close, what: "close: his face hardens"}
+  ]
+  let s = sw_with_look(sw_scene("One dusk, three ways", T, sw_figure(), tracks, camera, props, beats), "sandhya")
+  return sw_feet_of(s, "", 0, T, 0.2)
+}
+
+fn shot() -> DuskShot {
+  let s = dusk()
+  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_frame_problems(s))}
+}
+
+workflow main() -> DuskShot {
+  step make {
+    let out: DuskShot = shot()
+    return out
+  }
+}
+
+test "the warrior on the ridge has no problems" {
+  s = dusk()
+  expect sw_problems(s) == [] and sw_path_problems(s) == []
+}

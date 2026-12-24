@@ -895,6 +895,10 @@
   "21db16ff0aa33b2cc18eedc173082436b1e308d030191c180aa8d61104244eff",
   "47ff12c3158dbe55778ce3c32b427a1de1004fa87742a4c4f59e74203e506e1f"
  ],
+ "examples/software/dusk_ways.kos": [
+  "da07f682eb1488544d5f837bd4513621bab62544fbfecaa98cdccc720c00ec3c",
+  "32f9e6a6a161798bdbd825b0bae713378b7590f1be7e3b4127a48b49544fdbee"
+ ],
  "examples/software/exchange.kos": [
   "4647982d6f8438d00220cd847ea155a927c5f11963e090ea2049d7741406f03b",
   "b5ee45b8e450d2bd2643f1a59e5519570f0f5aeb3e9c3d576480dfaeeb168218"
@@ -1042,6 +1046,10 @@
  "kosika/std/anime_light.kos": [
   "14a63dfbd2db3bf306f2563cdcbf9ea00673aa3f4f048de0c0f3db9d9db1d433",
   "729bb645d32c1c33439ab63f6c03697efc4f6a5ca6ac1351cba65e10fd029589"
+ ],
+ "kosika/std/anime_planes.kos": [
+  "21a2c995548baa88bebd8f1341710dc47da2e7b3c2e8173e278d4d602f584471",
+  "d1f82c7f255bd1aeef45a998747219aa9a714c487eae160725da26e9e391d93e"
  ],
  "kosika/std/anime_stage.kos": [
   "6e6bf8f45e3c5f45aec97b055aee5bd21f4f4452aaaa276746718cc58cb37e03",
