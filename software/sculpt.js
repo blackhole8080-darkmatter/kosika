@@ -51,6 +51,7 @@ function sdTorus(x,y,z,R,r){const q=Math.hypot(x,z)-R;return Math.hypot(q,y)-r}
 // Face structure, haircut, beard, moustache and jewellery are named styles
 // from the character kit (see KIT below).
 function head(x,y,z,war,hairC,look){
+  if(look.film)return window.KosikaFigure.head(x,y,z,look);
   const F=look.face||{};const ex=Math.abs(x);
   const skull=ell(x,y-.15,z+.012,.086,.103,.1);
   let d=smin(skull,rcone(x,y,z,JAW[war?1:0]),.045);
@@ -176,7 +177,8 @@ function words(text){
   if(has('broad')||has('mighty')||has('giant')||has('huge')){L.muscle=1.15;L.bulk=1}
   if(has('strong')||has('warrior'))L.muscle=Math.max(L.muscle,.9);
   if(has('lean')||has('slim')||has('young')||has('scout')){L.muscle=.45;L.bulk=-.6}
-  if(has('old')||has('elder')||has('grey')||has('gray')){L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
+  L.said={}; // colours the words name, which the film styles mix into their own
+  if(has('old')||has('elder')||has('grey')||has('gray')){L.said.hair=[.86,.84,.88];L.said.eyes=[.42,.24,.12];L.old=has('old')||has('elder');L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
   // facial hair
   if(has('clean')||has('shaven')||has('beardless')){L.facial_hair='none';L.moustache='none'}
   if(has('stubble'))L.facial_hair='stubble';
@@ -192,12 +194,18 @@ function words(text){
   for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
   if(has('anime'))L.face.anime=true;
+  if(has('woman')||has('girl')){L.woman=true;L.facial_hair='none';L.moustache='none';L.muscle=Math.min(L.muscle,.5);if(!L.face.jaw)L.face.jaw='narrow'} // a slighter build and a finer face in the film styles
+  for(const k of ['satchel','turban','shawl','robe'])if(has(k))L[k]=true; // garments of the film styles; a robe is the coat worn long
+  if(L.turban){L.hair='turban';L.jewellery=L.jewellery.filter(j=>j!=='headband')}
+  if(w.includes('long beard')&&!L.woman)L.long_beard=true;
+  if(has('film'))L.film=true; // the film styles' own body, head and hair (software/figure.js)
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
   for(const j of ['earrings','necklace','armbands','headband','crown'])if(has(j)||has(j.replace(/s$/,'')))if(!L.jewellery.includes(j))L.jewellery.push(j);
   if(w.includes('nose ring'))L.jewellery.push('nose_ring');
-  for(const k in SKIN)if(has(k)&&(w.includes(k+' skin')||w.includes(k+'-skinned')||w.includes(k+' skinned')))L.skin=SKIN[k];
-  for(const k in CLOTH)if(w.includes(k+' cloth')||w.includes(k+' sash')||w.includes(k+' robe')||w.includes(k+' scarf'))L.cloth=CLOTH[k];
+  for(const k in SKIN)if(has(k)&&(w.includes(k+' skin')||w.includes(k+'-skinned')||w.includes(k+' skinned')))L.skin=L.said.skin=SKIN[k];
+  for(const k in CLOTH)if(w.includes(k+' cloth')||w.includes(k+' sash')||w.includes(k+' robe')||w.includes(k+' scarf'))L.cloth=L.said.cloth=CLOTH[k];
+  for(const k in CLOTH)if(w.includes(k+' coat'))L.said.coat=CLOTH[k];
   return L;
 }
 
@@ -215,18 +223,20 @@ function build(parts,opt={}){
   const offGold=(s,Q)=>{if(s[0]!==4)return false;const q=local(Q.chest,s[1]);
     if(!J.includes('necklace')&&q[1]>0.36&&Math.abs(q[0])<0.12)return true;
     if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
-  const all=Q=>KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
+  const film=look.film?window.KosikaFigure:null,base=film&&look.long_beard?.13:.02; // how far under the head's joint its finer mesh begins
+  const all=Q=>film?film.shapes(Q,look,war):KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
-  const C=S.map((s,i)=>{const c=cone(s[1],s[2],s[3],s[4]);c.mat=s[0];c.k=s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
-    const r=Math.max(s[3],s[4])+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];return c});
-  const headLo=V.sub(hT,[.18,.05,.2]),headHi=V.add(hT,[.18,.36,.2]);
+  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
+    const r=Math.max(s[3],s[4])*(q?Math.max(1,q[0],q[1]):1)+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];return c});
+  const headLo=V.sub(hT,film?[.18,.06+base,.24]:[.18,.05,.2]),headHi=V.add(hT,film?[.18,.42,.2]:[.18,.36,.2]);
+  const toShape=(x,y,z,c)=>c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
   let near=[],withHead=true;
   const evalAt=(x,y,z)=>{ // distance and material at a point, from the shapes in `near`
     const best=new Float64Array(11).fill(1e9);
-    for(const c of near){const d=rcone(x,y,z,c);best[c.mat]=smin(best[c.mat],d,c.k)}
+    for(const c of near){const d=toShape(x,y,z,c);best[c.mat]=smin(best[c.mat],d,c.k)}
     let m=0,dm=1e9;for(let q=1;q<11;q++)if(best[q]<dm){dm=best[q];m=q}
     if(withHead&&x>headLo[0]&&x<headHi[0]&&y>headLo[1]&&y<headHi[1]&&z>headLo[2]&&z<headHi[2]){
       const rx=x-hT[0],ry=y-hT[1],rz=z-hT[2];
@@ -235,7 +245,9 @@ function build(parts,opt={}){
     }
     return [dm,m];
   };
-  const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>C.filter(c=>c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
+  // cloth that hangs loose is meshed by itself (1 the sash, 2 the skirt), so it can swing clear of the body
+  let pool=0;
+  const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>C.filter(c=>c.free===pool&&c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
   // one region of the field meshed by surface nets: a vertex per cell the
   // surface crosses (at the mean of its edge crossings), a quad per grid
   // edge it crosses
@@ -248,6 +260,7 @@ function build(parts,opt={}){
       near=blocksNear(x0,y0,z0,x1,y1,z1,0.04);
       const inHead=head&&!(x1<headLo[0]||x0>headHi[0]||y1<headLo[1]||y0>headHi[1]||z1<headLo[2]||z0>headHi[2]);
       if(!near.length&&!inHead)continue;
+      if(inHead&&film)film.near([x0-hT[0],y0-hT[1],z0-hT[2]],[x1-hT[0],y1-hT[1],z1-hT[2]],look);
       const cd=evalAt((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)[0];
       if(Math.abs(cd)>B*step*0.9){for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++)field[idx(i,j,k)]=cd;continue}
       for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++)
@@ -273,46 +286,76 @@ function build(parts,opt={}){
       if(inside!==(field[idx(i,j+1,k)]<0))quad(vid[idx(i-1,j,k-1)],vid[idx(i-1,j,k)],vid[idx(i,j,k)],vid[idx(i,j,k-1)],!inside);
       if(inside!==(field[idx(i,j,k+1)]<0))quad(vid[idx(i-1,j-1,k)],vid[idx(i,j-1,k)],vid[idx(i,j,k)],vid[idx(i-1,j,k)],!inside);
     }
-    return {pos,tri,step,head};
+    return {pos,tri,step,head,pool};
   }
   // the body at `step`; the head (face, beard, hair) finer, where detail shows
   let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const c of C)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],c.lo[k]);hi[k]=Math.max(hi[k],c.hi[k])}
-  const pad=[step*3,step*3,step*3],hs=opt.headStep||step*0.42;
-  const parts2=[net(V.sub(lo,pad),V.add(hi,pad),step,false),net(V.sub([headLo[0],hT[1]-0.02,headLo[2]],[hs,0,hs]),V.add(headHi,[hs,hs,hs]),hs,true)];
-  const pos=[],tri=[],stepOf=[];
-  for(const q of parts2){const off=pos.length/3;for(const v of q.pos)pos.push(v);for(const i of q.tri)tri.push(i+off);for(let v=0;v<q.pos.length/3;v++)stepOf.push(q.head?1:0)}
+  const pad=[step*3,step*3,step*3],hs=opt.headStep||step*(film?0.48:0.42);
+  const parts2=[net(V.sub(lo,pad),V.add(hi,pad),step,false),net(V.sub([headLo[0],hT[1]-base,headLo[2]],[hs,0,hs]),V.add(headHi,[hs,hs,hs]),hs,true)];
+  for(const g of [1,2]){const own=C.filter(c=>c.free===g);if(!own.length)continue;pool=g;const st=step*(g===1?.6:.8),e=[st*3,st*3,st*3];
+    parts2.push(net(V.sub([0,1,2].map(k=>Math.min(...own.map(c=>c.lo[k]))),e),V.add([0,1,2].map(k=>Math.max(...own.map(c=>c.hi[k]))),e),st,false))}
+  for(const g of [3,4]){const own=C.filter(c=>c.free===g);if(!own.length)continue;pool=g;const st=step*.46,e=[st*3,st*3,st*3]; // the hands, finer still
+    parts2.push(net(V.sub([0,1,2].map(k=>Math.min(...own.map(c=>c.lo[k]))),e),V.add([0,1,2].map(k=>Math.max(...own.map(c=>c.hi[k]))),e),st,false))}
+  pool=0;
+  const pos=[],tri=[],stepOf=[],poolOf=[];
+  // inside the head's finer region the body's coarser copy is dropped, so the two never fight for a pixel
+  const inFine=(q,i)=>{const x=q.pos[i*3],y=q.pos[i*3+1],z=q.pos[i*3+2],m=step*2;return x>headLo[0]+m&&x<headHi[0]-m&&y>hT[1]-base+m&&z>headLo[2]+m&&z<headHi[2]-m};
+  for(const q of parts2){const off=pos.length/3;for(const v of q.pos)pos.push(v);
+    for(let i=0;i<q.tri.length;i+=3){const [a,b,c]=[q.tri[i],q.tri[i+1],q.tri[i+2]];if(film&&!q.head&&!q.pool&&inFine(q,a)&&inFine(q,b)&&inFine(q,c))continue;tri.push(a+off,b+off,c+off)}for(let v=0;v<q.pos.length/3;v++){stepOf.push(q.head?1:0);poolOf.push(q.pool)}}
   // per vertex: normal and material from the field itself, an ambient
   // occlusion baked from how much shape is near, and the parts it follows
   const nv=pos.length/3,nrm=new Float32Array(nv*3),ao=new Float32Array(nv),mat=new Float32Array(nv),bone=new Float32Array(nv*2),wgt=new Float32Array(nv);
-  const names=parts.map(p=>p.name),bi=n=>names.indexOf(n);
+  const names=parts.map(p=>p.name).concat(film?film.HANDS:[]),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,cloth=film?new Float32Array(nv*3):null,rT=P.root.t;
   for(let v=0;v<nv;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];const e=(withHead?hs:step)*0.5;
+    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:pool>2?step*.46:step)*0.5;
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
     const here=evalAt(x,y,z);mat[v]=here[1];
+    if(film&&withHead&&here[1]===1&&y>hT[1]+.03){const n=film.smoothNormal([nrm[v*3],nrm[v*3+1],nrm[v*3+2]],x-hT[0],y-hT[1],z-hT[2]);nrm.set(n,v*3)}
     ao[v]=Math.min(1,Math.max(0,.45+evalAt(x+nrm[v*3]*.06,y+nrm[v*3+1]*.06,z+nrm[v*3+2]*.06)[0]*9));
     // the head and its hair follow the head; the neck blends into it
-    if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.03&&(here[1]===1||here[1]===5)){
-      const w=Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;continue}
+    if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.01-base&&((here[1]===1&&y>hT[1]-.03)||here[1]===5||(film&&y>hT[1]+.2)||(film&&look.turban&&here[1]===2&&(y>hT[1]+.09||z<hT[2]-.105)))&&(!film||here[1]===5||Math.abs(x-hT[0])<.10||y>hT[1]+.05)){
+      const w=here[1]===5&&film?1:Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q[1]>0||here[1]!==5?q:film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2)}continue}
+    if(pool>2){const s=pool===3?'l':'r',F=P['fore_'+s],q=film.handSkin(s,local(F,[x,y,z]));bone[v*2]=bi(q[0]);bone[v*2+1]=bi(q[1]);wgt[v]=q[2];continue}
+    if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
     // elsewhere: the two nearest shapes' owners, blended by distance
     let d1=1e9,d2=1e9,o1='chest',o2='chest';
-    for(const c of near){const d=rcone(x,y,z,c);
-      const t=Math.max(0,Math.min(1,((x-c.a[0])*c.ba[0]+(y-c.a[1])*c.ba[1]+(z-c.a[2])*c.ba[2])/Math.max(c.l2,1e-8)));const o=t<.5?c.own[0]:c.own[1];
+    for(const c of near){const d=toShape(x,y,z,c);
+      const X=c.q?x/c.q[0]:x,Z=c.q?z/c.q[1]:z,t=Math.max(0,Math.min(1,((X-c.a[0])*c.ba[0]+(y-c.a[1])*c.ba[1]+(Z-c.a[2])*c.ba[2])/Math.max(c.l2,1e-8)));const o=t<.5?c.own[0]:c.own[1];
       if(d<d1){if(o!==o1){d2=d1;o2=o1}d1=d;o1=o}else if(d<d2&&o!==o1){d2=d;o2=o}}
     const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/.06));
-    bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;
+    bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;if(film)cloth.set(film.clothAt(P,here[1],pool,o1,[x,y,z],look),v*3);
   }
+  // where two materials meet, cut the triangles along the true seam, so a strap or a hem has a clean
+  // edge instead of the grid's teeth. Each cut makes two points in one place, one of each material.
+  const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[],cloth:[]};
+  if(film){const cut=new Map(),out=[];
+    const seam=(a,b)=>{const key=a<b?a*nv+b:b*nv+a,o=cut.get(key);if(o)return a<b?o:[o[1],o[0]];
+      const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];pool=poolOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);if(withHead)film.near(V.sub(P0,hT),V.sub(P0,hT),look);
+      let lo=0,hi=1;const at=t=>P0.map((v,i)=>v+(P1[i]-v)*t);for(let i=0;i<7;i++){const t=(lo+hi)/2,w=at(t);if(evalAt(w[0],w[1],w[2])[1]===mat[p])lo=t;else hi=t}
+      const t=Math.min(.97,Math.max(.03,(lo+hi)/2)),c=at(t),n=[0,1,2].map(i=>nrm[p*3+i]*(1-t)+nrm[q*3+i]*t),l=Math.hypot(...n)||1,near_=t<.5?p:q,r=[];
+      for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_]);const lp=swing[p*2+1]>swing[q*2+1]?p:q;X.loose.push(swing[lp*2],swing[lp*2+1]*.5);X.cloth.push(...(withHead?[0,9,0]:film.clothAt(P,m,pool>2?0:pool,names[bone[(m===mat[p]?p:q)*2]],c,look)))}
+      cut.set(key,r);return a<b?r:[r[1],r[0]]};
+    for(let i=0;i<tri.length;i+=3){let a=tri[i],b=tri[i+1],c=tri[i+2];const A=mat[a],B=mat[b],E=mat[c];
+      if((A===B&&B===E)||(A!==B&&B!==E&&A!==E)){out.push(a,b,c);continue}
+      if(A===E)[a,b,c]=[b,c,a];else if(A===B)[a,b,c]=[c,a,b]; // a is now the odd one out
+      const [ab,ba]=seam(a,b),[ac,ca]=seam(a,c);out.push(a,ab,ac,ba,b,c,ba,c,ca)}
+    tri.length=0;for(const v of out)tri.push(v)}
+  if(film)film.near(null);
+  pool=0;
+  const join=(a,b)=>{if(!b.length)return a;const o=new Float32Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
+  const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose),cloth:join(cloth,X.cloth)}:{})},nAll=pos.length/3;
   // every vertex's own colour: this character's skin, cloth and hair
-  const col=new Float32Array(nv*3);
-  for(let v=0;v<nv;v++){const m=mat[v],c=m===1?look.skin:m===2?look.cloth:m===3?look.trousers:m===4?[.95,.7,.25]:m===5?look.hairC:[.1,.08,.08];col.set(c,v*3)}
+  const col=new Float32Array(nAll*3);
+  for(let v=0;v<nAll;v++){const m=all_.mat[v],c=m===1?look.skin:m===2?look.cloth:m===3?look.trousers:m===4?[.95,.7,.25]:m===5?look.hairC:[.1,.08,.08];col.set(c,v*3)}
   // the face's front surface: for a point (x, y) on the head (from the head joint, the head's own
   // axes), how far forward the skin or beard is, found by marching in from the front. Faces are
   // drawn on this, so eyes, brows and mouth sit on the sculpted face, not on a ball.
   const fz=new Map(),faceZ=(x,y)=>{const k=Math.round(x*1e4)+':'+Math.round(y*1e4);if(fz.has(k))return fz.get(k);
     let z=.2,prev=head(x,y,z,war,hairC,look)[0];for(;z>-.05;z-=.003){const d=head(x,y,z-.003,war,hairC,look)[0];if(d<0){let lo=z-.003,hi=z;for(let i=0;i<10;i++){const mz=(lo+hi)/2;if(head(x,y,mz,war,hairC,look)[0]<0)lo=mz;else hi=mz}z=(lo+hi)/2;break}prev=d}
     fz.set(k,z);return z};
-  return {pos:new Float32Array(pos),nrm,ao,mat,bone,wgt,col,look,faceZ,index:nv>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nv,restPose:P,parts:names,costume};
+  return {pos:new Float32Array(pos),...all_,col,look,faceZ,index:nAll>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nAll,restPose:film?film.hands(P):P,parts:names,costume};
 }
 
 // Per-part matrices for a pose: x' = R_p R_rest^T (x - t_rest) + t_p, as

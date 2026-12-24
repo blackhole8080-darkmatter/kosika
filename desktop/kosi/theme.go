@@ -63,15 +63,26 @@ var (
 var (
 	golden                                               = true
 	gold, goldPale, goldDeep, glassFill, cardFill, muted color.NRGBA
+	panelFill                                            color.NRGBA // the side panel
 )
 
 func init() { useLook("gold") }
 
-// useLook switches the palette: "white" for white-line, anything else gold.
+// useLook switches the palette: "white" for white-line, "nexus" for Nexus,
+// anything else gold.
 func useLook(name string) {
 	l := goldLook
-	if name == "white" {
+	white, amber, ink = kosiWhite, kosiAmber, kosiInk
+	panelFill = color.NRGBA{R: 13, G: 12, B: 11, A: 250}
+	switch name {
+	case "white":
 		l = whiteLook
+	case "nexus":
+		l = nexusLook
+		white = color.NRGBA{R: 226, G: 246, B: 255, A: 255}
+		amber = color.NRGBA{R: 255, G: 156, B: 84, A: 255}
+		ink = color.NRGBA{R: 2, G: 8, B: 14, A: 255}
+		panelFill = color.NRGBA{R: 4, G: 14, B: 22, A: 255}
 	}
 	golden = l.name == "gold"
 	gold, goldPale, goldDeep, glassFill, cardFill, muted = l.gold, l.goldPale, l.goldDeep, l.glassFill, l.cardFill, l.muted
@@ -83,6 +94,14 @@ func byLook(white, gold color.NRGBA) color.NRGBA {
 		return gold
 	}
 	return white
+}
+
+// corner is how round a corner is: as asked for Kosi, nearly square for Nexus.
+func (w *Window) corner(r int) int {
+	if w.nx.on {
+		return min(r, 2)
+	}
+	return r
 }
 
 func lookFile() string { return filepath.Join(dataDir(), "look.txt") }
@@ -120,6 +139,7 @@ func fonts() []font.FontFace {
 		}
 		faces = append(faces, f...)
 	}
+	faces = append(faces, nexusFonts()...)
 	return append(faces, gofont.Collection()...)
 }
 
@@ -233,7 +253,8 @@ type health struct {
 	ollama  bool
 	router  bool
 	models  int
-	chat    string // where Kosi's chat goes: "laptop" or "cloud"; empty when an older Studio does not say
+	mind    *mindState // Nexus's own mind; nil when Studio cannot say
+	chat    string     // where Kosi's chat goes: "laptop" or "cloud"; empty when an older Studio does not say
 	at      time.Time
 }
 
@@ -288,27 +309,16 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 	if !golden {
 		name = "Look: White-line"
 	}
+	next := 0 // where the button after these goes
 	func() {
 		defer op.Offset(image.Pt(dp(200), y-dp(2))).Push(gtx.Ops).Pop()
-		w.smallButton(gtx, &w.lookBtn, name, gold, 1)
+		d := w.smallButton(gtx, &w.lookBtn, name, gold, 1)
+		defer op.Offset(image.Pt(d.Size.X+dp(8), 0)).Push(gtx.Ops).Pop()
+		n := w.smallButton(gtx, &w.nx.btn, "Call Nexus", gold, 1)
+		next = dp(200) + d.Size.X + dp(8) + n.Size.X + dp(8)
 	}()
 	h := w.health
-	if h.chat != "" {
-		if w.chatBtn.Clicked(gtx) {
-			w.switchChat()
-		}
-		name, col := "Chat: this laptop", gold
-		if h.chat == "cloud" {
-			name, col = "Chat: cloud", amber
-		}
-		func() {
-			defer op.Offset(image.Pt(dp(330), y-dp(2))).Push(gtx.Ops).Pop()
-			w.smallButton(gtx, &w.chatBtn, name, col, 1)
-		}()
-		if w.chatSaid != "" {
-			w.label(gtx, w.chatSaid, dp(344), y+dp(26), areaW-dp(366), typeSmall-1, fade(white, 0.75), text.Start, 2)
-		}
-	}
+	w.chatSwitch(gtx, next, y-dp(2), dp(214), y+dp(26), areaW-dp(236))
 	names := []struct {
 		name string
 		on   bool
@@ -319,5 +329,26 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 		x -= width
 		w.statusPill(gtx, x, y, names[i].name, names[i].on, h.checked, dp)
 		x -= dp(8)
+	}
+}
+
+// chatSwitch is the button that says where the chat goes and changes it, at
+// (x, y), and what it last did, at (sx, sy).
+func (w *Window) chatSwitch(gtx layout.Context, x, y, sx, sy, width int) {
+	if w.health.chat == "" { // an older Studio does not say
+		return
+	}
+	if w.chatBtn.Clicked(gtx) {
+		w.switchChat()
+	}
+	name, col := "Chat: this laptop", gold
+	if w.health.chat == "cloud" {
+		name, col = "Chat: cloud", amber
+	}
+	off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+	w.smallButton(gtx, &w.chatBtn, name, col, 1)
+	off.Pop()
+	if w.chatSaid != "" {
+		w.label(gtx, w.chatSaid, sx, sy, width, typeSmall-1, fade(white, 0.75), text.Start, 2)
 	}
 }
