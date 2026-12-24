@@ -647,6 +647,21 @@ Measured (`benchmarks/helpers`): 17 of 35 on asks it had never seen (pass is
 
 Not verified: a real model choosing on unsure asks; the window on Windows;
 the doctor and steward on a real laptop.
+## 2026-12-23 · `fn main` runs in the Go engine, and many runs share a folder
+
+- The Go engine runs a program that has `fn main` and no workflow, with the
+  same trace as the Python engine. Before, only `check` accepted it. A `main`
+  that is not made of records is still not run, and both engines now say why.
+- Runs started together in one folder no longer fail. They all wrote their
+  unfinished trace to one file name, so one run moved away another's. Of 40 at
+  once about half failed; now none does.
+- The same mistake is gone from everything else that is saved this way in either
+  engine: lessons, remembered steps, services, asks waiting for a yes, and the
+  phone's settings.
+
+Not changed: two runs that learn in the same step at the same moment still
+each write their own list, so the last one's lessons are the ones kept.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

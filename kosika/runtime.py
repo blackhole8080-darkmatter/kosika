@@ -1710,6 +1710,13 @@ def _entry_point_error(program: Program, workflow_name: str) -> str:
         else:
             entry += " This program declares no workflow to run."
         return entry
+    if workflow_name == "main" and any(
+        function.name == "main" for function in program.functions
+    ):
+        return (
+            "Unknown workflow 'main': a `fn main` is one only when its result and "
+            "every parameter are records"
+        )
     return f"Unknown workflow {workflow_name!r}"
 
 

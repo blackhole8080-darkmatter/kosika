@@ -693,8 +693,7 @@ func (r *run) servicesTool(tool *ToolDecl, arguments *Record) Value {
 	for _, each := range sortedNames() {
 		written.WriteString(each + "\n")
 	}
-	spare := pausedList + ".tmp"
-	if os.WriteFile(spare, []byte(written.String()), 0o644) != nil || os.Rename(spare, pausedList) != nil {
+	if replaceFileWith(pausedList, []byte(written.String()), 0o644) != nil {
 		runFail(fmt.Sprintf("Could not write the paused list beside %s", pyRepr(r.services)))
 	}
 	result := newRecord()

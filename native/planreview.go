@@ -282,7 +282,7 @@ func loadChecked(path string) (program *Program, problem string) {
 	if refused != "" {
 		return nil, refused
 	}
-	program = FillDefaults(LowerValues(lowered))
+	program = AddMainWorkflow(FillDefaults(LowerValues(lowered)))
 	if err := Check(program); err != nil {
 		return nil, err.Error()
 	}
