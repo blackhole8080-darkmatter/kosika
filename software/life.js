@@ -1,0 +1,103 @@
+// Kosika's life in a body: what a figure does between and around its key poses.
+//
+// A pose made of joint turns is still: both legs carry the same weight, the whole trunk turns as one
+// block, and every part starts and stops on the same frame. A scene that has a "life" prop (sw_life in
+// std/software.kos) gets the rest here, worked out from its own tracks at the moment it is drawn:
+//
+//   weight     standing, the hips move over one leg and tilt, the chest tilts back the other way, the
+//              free foot rests a little forward and turned out, and the weight drifts as time passes
+//   overlap    the head goes first, the chest follows, and the arms trail; each swings a little past
+//              the pose and settles
+//   speech     the head moves with the words: down a little on each strong one (std/software_speech.kos)
+//   wind-up    a quick move is preceded by a small one the other way
+//
+// The feet stay where the tracks put them, and so does a hand on a sword, on the floor or passing
+// something over: the legs and arms are solved again to reach. Nothing here keeps a memory, so any
+// frame can be drawn by itself. Samples never cross a camera cut.
+//
+//   KosikaLife.make(scene, value, plain)   value(part, axis, t, otherwise) reads a track, plain(t) is the
+//                                          pose from the tracks alone; gives back t => the living pose
+(function(){
+const D=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),soft=(v,a,b)=>{const u=clamp((v-a)/(b-a),0,1);return u*u*(3-2*u)};
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(a[0],a[1],a[2]),norm=a=>mul(a,1/(len(a)||1)),lerp=(a,b,u)=>add(a,mul(sub(b,a),u));
+const m3=(a,b)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]);return o};
+const ap=(m,p)=>[m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0],m.r[3]*p[0]+m.r[4]*p[1]+m.r[5]*p[2]+m.t[1],m.r[6]*p[0]+m.r[7]*p[1]+m.r[8]*p[2]+m.t[2]];
+const compose=(P,l)=>({r:m3(P.r,l.r),t:ap(P,l.t)});
+function rot(x,y,z){const cx=Math.cos(x*D),sx=Math.sin(x*D),cy=Math.cos(y*D),sy=Math.sin(y*D),cz=Math.cos(z*D),sz=Math.sin(z*D);return m3([cz,-sz,0,sz,cz,0,0,0,1],m3([cy,0,sy,0,1,0,-sy,0,cy],[1,0,0,0,cx,-sx,0,sx,cx]))}
+// the smallest turn that takes direction a to direction b
+function turn(a,b){const v=cross(a,b),c=dot(a,b);if(c<-.9999)return [1,0,0,0,1,0,0,0,1];const k=1/(1+c),[x,y,z]=v;return [c+x*x*k,x*y*k-z,x*z*k+y,x*y*k+z,c+y*y*k,y*z*k-x,x*z*k-y,y*z*k+x,c+z*z*k]}
+// Two bones from `top` to `end`: turns both, by as little as it takes, so the limb ends at `to`. The joint between keeps to its side, or bends towards `tip` by the share `firm`.
+function reach(top,mid,end,to,upper,lower,tip,firm){
+  const d=sub(to,top.t),l=clamp(len(d),Math.abs(upper-lower)+.01,(upper+lower)*.9995),n=norm(d),along=clamp((upper*upper-lower*lower+l*l)/(2*l),-upper,upper),out=Math.sqrt(Math.max(0,upper*upper-along*along));
+  const was=sub(mid.t,top.t);let side=sub(was,mul(n,dot(was,n)));if(len(side)<.004)side=tip;else if(firm)side=lerp(norm(side),tip,firm);side=norm(sub(side,mul(n,dot(side,n))));
+  const joint=add(top.t,add(mul(n,along),mul(side,out))),goal=add(top.t,mul(n,l));
+  return [{r:m3(turn(norm(was),norm(sub(joint,top.t))),top.r),t:top.t},{r:m3(turn(norm(sub(end,mid.t)),norm(sub(goal,joint))),mid.r),t:joint},goal]}
+
+// How a hanging mass answers a move: a spring that gives way, passes the mark a little and settles. SPRING[i] is
+// the share of the answer that comes from the pose i * STEP seconds back.
+const W=11,Z=.5,N=18,STEP=.04,WD=W*Math.sqrt(1-Z*Z),answer=q=>1-Math.exp(-Z*W*q)*(Math.cos(WD*q)+Z*W/WD*Math.sin(WD*q)),SPRING=[];
+{let s=0;for(let i=0;i<N;i++){const v=answer((i+1)*STEP)-answer(i*STEP);SPRING.push(v);s+=v}for(let i=0;i<N;i++)SPRING[i]/=s}
+const DELAY=SPRING.reduce((s,v,i)=>s+v*i*STEP,0);
+// how far each part is behind the pose, in seconds: the head leads, the hands come last
+const LAG={head:-.05,chest:.02,arm_l:.06,arm_r:.06,fore_l:.10,fore_r:.10};
+const drift=(t,seed,rate)=>.6*Math.sin(t*rate+seed*2.4)+.4*Math.sin(t*rate*1.73+seed*5.1+1);
+
+function make(scene,value,plain){
+  const roots=scene.parts.filter(p=>p.name==='root'||p.name.endsWith('.root')).map(p=>p.name.slice(0,-4)),lives=scene.props.filter(p=>p.kind==='life'&&roots[Math.round(p.at[0])]!==undefined);
+  if(!lives.length)return plain;
+  const cuts=[];for(let i=1;i<scene.camera.length;i++){const a=scene.camera[i-1].t,b=scene.camera[i].t;if(b-a<.02)cuts.push([a,b])}
+  const within=t=>{let lo=0,hi=scene.seconds;for(const [a,b] of cuts){if(t>=b-1e-6)lo=b;else{hi=a;break}}return [lo,Math.max(lo,hi)]};
+  const joints={};for(const p of scene.parts)joints[p.name]=p.joint;
+  const moves={};for(const tr of scene.tracks)moves[tr.part+'.'+tr.axis]=tr.keys.length>1;
+  const seen=new Map(),plainAt=t=>{const k=Math.round(t*1e5);if(!seen.has(k)){if(seen.size>400)seen.clear();seen.set(k,plain(t))}return seen.get(k)};
+  // a track as the body follows it: the wind-up looks ahead, the spring looks back
+  function follow(part,axis,t,lag,span){if(!moves[part+'.'+axis])return value(part,axis,t,0);
+    const at=q=>value(part,axis,clamp(q,span[0],span[1]),0),lead=q=>{const v=at(q);return v-.17*((at(q+.07)+at(q+.14)+at(q+.21))/3-v)},from=t+DELAY-lag;
+    let s=0;for(let i=0;i<N;i++)s+=SPRING[i]*lead(from-i*STEP);return s}
+  // 1 while both feet carry a still figure, 0 while it walks, leaps or falls
+  function stands(pre,t,span,size){let s=0;const q=[-.30,-.15,0,.15,.30];for(const e of q){const a=clamp(t+e,span[0],span[1]),b=clamp(a+.08,span[0],span[1]),c=Math.max(span[0],b-.08),P=plainAt(a),A=plainAt(b)[pre+'root'].t,B=plainAt(c)[pre+'root'].t,v=b>c?len(sub(A,B))/(b-c):0;
+      const l=P[pre+'foot_l'].t,r=P[pre+'foot_r'].t,hip=P[pre+'root'].t[1]-Math.min(l[1],r[1]);
+      s+=(1-soft(v,.12,.45))*(1-soft(Math.max(l[1],r[1]),.10*size,.17*size))*soft(hip,.76*size,.88*size)}return s/q.length}
+  // how firmly a hand must stay where the tracks put it
+  function holds(pre,side,t,P,size){let k=1-soft(ap(P[pre+'fore_'+side],[0,-.33*size,0])[1],.10,.30);const who=roots.indexOf(pre);
+    for(const p of scene.props){if(p.kind==='sword'&&side==='r'&&Math.round((p.at||[])[0]||0)===who)k=1;
+      if(p.kind!=='letter')continue;const mine=Math.round(p.at[0])===who&&(p.at[1]?'l':'r')===side;if(!mine)continue;
+      for(const o of scene.props)if(o!==p&&o.kind==='letter'){if(Math.abs(p.t1-o.t0)<.05)k=Math.max(k,1-soft(Math.abs(t-p.t1),.12,.55));if(Math.abs(o.t1-p.t0)<.05)k=Math.max(k,1-soft(Math.abs(t-p.t0),.12,.55))}}
+    return k}
+  function enliven(out,f,t){
+    const who=Math.round(f.at[0]),pre=roots[who],P=out,amount=f.size*soft(t,f.t0-.001,f.t0+(f.t0>0?.4:0))*(f.t1>=scene.seconds?1:1-soft(t,f.t1-.4,f.t1));if(!(amount>0))return;
+    const raw={};for(const p of scene.parts)if(p.name.startsWith(pre)&&!p.name.slice(pre.length).includes('.'))raw[p.name.slice(pre.length)]=P[p.name];
+    const J=n=>joints[pre+n],up=-J('fore_l')[1],size=up/.31,span=within(t),side=f.at[1]<0?-1:1,seed=who*3.7+1,g=amount*stands(pre,t,span,size),v=(n,x)=>value(pre+n,x,t,0);
+    // the hips: over the leg that carries the figure, higher on that side, turned a little
+    const w=side*(.78+.22*drift(t,seed,.55)),R=raw.root,right=[R.r[0],R.r[3],R.r[6]],fwd=[R.r[2],R.r[5],R.r[8]];
+    const hipsIn=rot(0,-6*w*g,6.5*w*g);let root={r:m3(R.r,hipsIn),t:add(R.t,add(mul(right,.062*w*g*size),mul(fwd,.006*drift(t,seed+2,.8)*g*size)))};
+    // the feet: the free one a little forward and out, both turned out
+    const feet={};for(const s of ['l','r']){const x=s==='l'?1:-1,free=x!==side,A=raw['foot_'+s],go=free?g:0;feet[s]={t:add(A.t,add(mul(right,x*.05*go*size),mul(fwd,.11*go*size))),r:m3(rot(0,x*(free?28:8)*g,0),A.r)}}
+    const long=-(J('shin_l')[1]+J('foot_l')[1]),hipOf=s=>ap(root,J('thigh_'+s)),carry=side>0?'l':'r';
+    if(g>0){ // the leg that carries is nearly straight, and neither has to stretch
+      for(let i=0;i<3;i++){const d=sub(hipOf(carry),feet[carry].t),flat=Math.hypot(d[0],d[2]),want=Math.sqrt(Math.max(0,(long*.997)**2-flat*flat));root.t=add(root.t,[0,(want-d[1])*.7*g,0])}
+      for(const s of ['l','r']){const d=sub(hipOf(s),feet[s].t),flat=Math.hypot(d[0],d[2]),most=Math.sqrt(Math.max(0,(long*.998)**2-flat*flat));if(d[1]>most)root.t=add(root.t,[0,most-d[1],0])}}
+    P[pre+'root']=root;
+    for(const s of ['l','r']){const top={r:m3(m3(root.r,[R.r[0],R.r[3],R.r[6],R.r[1],R.r[4],R.r[7],R.r[2],R.r[5],R.r[8]]),raw['thigh_'+s].r),t:hipOf(s)};
+      const T=g>0?top:raw['thigh_'+s],mid=ap({r:T.r,t:T.t},J('shin_'+s)),turnBy=m3(T.r,(m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]])(raw['thigh_'+s].r)),low={r:m3(turnBy,raw['shin_'+s].r),t:mid};
+      if(g>0){const [a,b,e]=reach(T,low,ap(low,J('foot_'+s)),feet[s].t,-J('shin_'+s)[1],-J('foot_'+s)[1],(m=>[m[2],0,m[8]])(feet[s].r),Math.min(1,g*1.5));P[pre+'thigh_'+s]=a;P[pre+'shin_'+s]=b;P[pre+'foot_'+s]={r:feet[s].r,t:e}}}
+    // the trunk and arms, each a little after the one before
+    const eased=(n,x)=>{const a=v(n,x);return a+amount*(follow(pre+n,x,t,LAG[n],span)-a)},yaw=v('root','y'),wind=amount*clamp(follow(pre+'root','y',t,.05,span)-yaw,-22,22),look=amount*clamp(value(pre+'root','y',clamp(t+.14,...span),0)-yaw,-25,25);
+    const whole=Object.fromEntries(Object.entries(raw).map(([n,m])=>[pre+n,m])),held={l:holds(pre,'l',t,whole,size),r:holds(pre,'r',t,whole,size)},lean=4.5*g*Math.max(held.l,held.r); // a figure leans in to what it holds out
+    // a head beats time to its words: the openness of the mouth, smoothed over a third of a second
+    const words=v('head','talk'),beat=words>0?words*amount*(([-.12,-.06,0,.06,.12].reduce((s,d)=>s+value(pre+'head','say',t+d,0),0)/5)-.28)*13:0;
+    const q=(n,r)=>amount*drift(t,seed+n,r),chest=compose(root,{r:rot(eased('chest','x')+lean+.9*q(1,.9),eased('chest','y')+wind*.7+10*w*g+1.0*q(2,.6),eased('chest','z')-10.5*w*g+.6*q(3,.7)),t:J('chest')});P[pre+'chest']=chest;
+    P[pre+'head']=compose(chest,{r:rot(eased('head','x')+beat-lean*.7+1.6*q(4,1.1),eased('head','y')+look-wind*.7-3.5*w*g+2.6*q(5,.75),eased('head','z')+6*w*g+1.6*q(6,.65)),t:J('head')});
+    for(const s of ['l','r']){const x=s==='l'?1:-1,hang=4*w*g*.7,far=x===side?0:1;
+      const arm=compose(chest,{r:rot(eased('arm_'+s,'x')+1.8*q(7+x,.8)-wind*.25*x,eased('arm_'+s,'y'),eased('arm_'+s,'z')+hang+1.1*q(9+x,.6)),t:J('arm_'+s)});
+      const fore=compose(arm,{r:rot(eased('fore_'+s,'x')-(2+4*far)*g+2.4*q(11+x,.9),eased('fore_'+s,'y'),eased('fore_'+s,'z')),t:J('fore_'+s)});
+      const k=held[s],wrist=[0,-.33*size,0];
+      if(k>0){const now=ap(fore,wrist),goal=lerp(now,ap(raw['fore_'+s],wrist),k),[a,b]=reach(arm,fore,now,goal,up,.33*size,mul(fwd,-1));P[pre+'arm_'+s]=a;P[pre+'fore_'+s]=b}
+      else{P[pre+'arm_'+s]=arm;P[pre+'fore_'+s]=fore}}
+  }
+  const done=new Map();
+  return t=>{const k=Math.round(t*1e5);if(done.has(k))return {...done.get(k)};const out={...plainAt(t)};for(const f of lives)if(t>=f.t0-1e-6&&t<=f.t1+1e-6)enliven(out,f,t);if(done.size>200)done.clear();done.set(k,out);return {...out}};
+}
+(typeof window!=='undefined'?window:globalThis).KosikaLife={make,reach,DELAY};
+})();

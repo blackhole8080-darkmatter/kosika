@@ -1,0 +1,23 @@
+// Kosika Software: the sound for any scene. Give it a scene that another example wrote, and it writes
+// the plan that software/sound.js plays (std/software_sound.kos).
+//
+//   kosika-native run examples/software/letter.kos --json > letter.json
+//   node software/sound.mjs letter.json letter.wav
+
+import "std/software.kos"
+import "std/software_sound.kos"
+
+record Heard { sound: SwSoundPlan problems: Text[] }
+
+fn hear(scene: SwScene) -> Heard {
+  // 76 beats to the minute, on the D below middle C
+  let plan = sw_sound(scene, 76, 146.83, 4)
+  return {sound: plan, problems: sw_sound_problems(plan)}
+}
+
+workflow main(scene: SwScene) -> Heard {
+  step listen {
+    let out: Heard = hear(scene)
+    return out
+  }
+}

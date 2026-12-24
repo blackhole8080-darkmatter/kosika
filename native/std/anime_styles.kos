@@ -10,6 +10,7 @@
 //   vira      the bright hero  glossy suits, a white-hot rim, sunburst sky, sparks
 //   rangoli   many prints      dots, hatching and colour printed out of register
 //   sandhya   golden dusk      warm painted light, long violet shadows, soft far air
+//   nagari    ink and wash     a towered city in running watercolour under coloured line
 //
 // A style is data: colours by role, and dials for light, line, print and lens.
 // Kosika checks it before anything is painted, because what makes a frame read is
@@ -17,7 +18,7 @@
 // from each other, the ink is the darkest thing in the frame, far things are paler
 // than near ones, and the accent is not already spent on the set.
 //
-// flm_styles()            the five styles
+// flm_styles()            the six styles
 // flm_style(name)         one of them (Agni if there is none of that name)
 // flm_problems(style)     what would stop it reading, in words; [] when it is ready
 // flm_apart(a, b)         how different two styles look, 0 (the same) and up
@@ -139,7 +140,20 @@ fn flm_sandhya() -> FlmStyle {
   }
 }
 
-fn flm_styles() -> FlmStyle[] { return [flm_agni(), flm_chhaya(), flm_vira(), flm_rangoli(), flm_sandhya()] }
+fn flm_nagari() -> FlmStyle {
+  return {
+    name: "nagari", says: "ink and wash: a towered city in running watercolour under coloured line",
+    sky: ["#f58a5c", "#ffc45e", "#fff0b4"], sun: "#fffbe6",
+    ground: "#e2a06a", hills: ["#5b3fa6", "#e2607f", "#ffa95c"], leaves: "#2a8f9c", set: "#b9502e",
+    ink: "#160a24", shade: "#7a5cc0", edge_light: "#fff2b8", paper: "#fff8e2", accent: "#14d2c4",
+    trail: ["#fffbe6", "#ff9a3c", "#7a2fc0"], trail_kind: "print",
+    hero: {skin: "#a8623e", cloth: "#d81f3c", legs: "#231a4e", metal: "#f2b632", hair: "#1c0f2c", coat: "#1c3f8f", shirt: "#fff0d0", shoes: "#d81f3c", eyes: "#2a8f9c"},
+    rival: {skin: "#e0a583", cloth: "#ffffff", legs: "#3a1a4a", metal: "#dfe6f2", hair: "#f2e6ff", coat: "#a3156a", shirt: "#ffe0ec", shoes: "#2a1238", eyes: "#ff1f6b"},
+    dials: {key: 104, lift: 38, cut: 0.47, deep: 0.12, rim: 3.2, gloss: 0.1, line: 2.7, taper: 0.6, dots: 0, hatch: 0.4, off: 0, brush: 0.5, haze: 0.8, bloom: 0.45, grain: 0.05, edge: 0.10, poses: 12}
+  }
+}
+
+fn flm_styles() -> FlmStyle[] { return [flm_agni(), flm_chhaya(), flm_vira(), flm_rangoli(), flm_sandhya(), flm_nagari()] }
 
 fn flm_names() -> Text[] { return for s in flm_styles() { s.name } }
 
@@ -236,17 +250,17 @@ fn flm_problems(s: FlmStyle) -> Text[] {
 
 test "every style is ready to paint" {
   p = for s in flm_styles() { flm_problems(s).join("; ") }
-  expect p == ["", "", "", "", ""]
+  expect p == ["", "", "", "", "", ""]
 }
 
 test "no two styles look like each other" {
   all = flm_styles()
-  gaps = for i in 0 until 10 { flm_apart(all[[0, 0, 0, 0, 1, 1, 1, 2, 2, 3][i]], all[[1, 2, 3, 4, 2, 3, 4, 3, 4, 4][i]]) }
+  gaps = for i in 0 until 15 { flm_apart(all[[0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4][i]], all[[1, 2, 3, 4, 5, 2, 3, 4, 5, 3, 4, 5, 4, 5, 5][i]]) }
   expect gaps.min().or(0) > 12
 }
 
 test "a style is found by name, whatever its case, and Agni stands in for one that is not there" {
-  expect flm_style(" Vira ").name == "vira" and flm_style("nope").name == "agni" and flm_names() == ["agni", "chhaya", "vira", "rangoli", "sandhya"]
+  expect flm_style(" Vira ").name == "vira" and flm_style("nope").name == "agni" and flm_names() == ["agni", "chhaya", "vira", "rangoli", "sandhya", "nagari"]
 }
 
 test "a hero dressed like the ground, or like the rival, is caught" {
