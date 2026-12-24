@@ -1,0 +1,14 @@
+Hey, can you make a small offline study website for probability that works without internet? It should let me paste my notes, have a quiz mode that randomly picks questions from my notes, show the correct answer with a simple explanation after I pick one, let me review mistakes with a "redo" button, include a flashcard view to study one fact at a time, and have a clean, minimal design—just plain white background, bold headings, and easy-to-read font. I’ll paste my notes below.  
+
+- Probability is the chance something will happen, between 0 and 1.  
+- If all outcomes are equally likely, you divide favorable outcomes by total outcomes.  
+- Independent events don’t affect each other, like flipping a coin twice.  
+- Dependent events change based on previous results, like drawing cards without replacement.  
+- The multiplication rule: P(A and B) = P(A) × P(B|A).  
+- The addition rule: P(A or B) = P(A) + P(B) - P(A and B).  
+- Complementary events add up to 1, like “not rolling a 6” vs “rolling a 6.”  
+- Mutually exclusive events can’t happen together, so we add probabilities.  
+- Tree diagrams help show all possible outcomes and probabilities step by step.  
+- Bayes’ theorem lets you update probabilities when new info comes in.  
+- Expected value is the average outcome over many trials, like E(X) = Σx·P(x).  
+- The law of large numbers says that as trials increase, results get closer to the theoretical probability.

@@ -9,6 +9,7 @@
 //   KosikaFigure.loftAt(form, x, y, z)      distance to a form cut from measured sections
 //   KosikaFigure.head(x, y, z, look)        distance and material in the head's own frame
 //   KosikaFigure.face(dials)                the drawn features: filled strips and ink lines
+//   KosikaFigure.feelOf(smile, brow, open)  what the dials add up to: anger, grief, fear, shock, joy
 //
 // Materials are the sculpt's: 1 skin, 2 cloth, 3 trousers, 4 metal, 5 hair, 6 coat, 7 shirt, 8 shoes.
 (function(){
@@ -305,14 +306,18 @@ function smoothNormal(n,x,y,z){x/=SIZE;y=y/SIZE-.115;z=z/SIZE-.004;if(z<-.03)ret
 // them, the lower lid tightens, the brow knots, and a part-open mouth bares its teeth. Brows up with a
 // frown is grief, brows up alone is shock, and a full smile shuts the eyes into arcs.
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),unit=v=>Math.min(1,Math.max(0,v)),MOUTH=.0615;
-const jawOf=(open,brow,smile)=>unit(open)*(.0085+.0035*unit(-brow)+.002*unit(smile));
+const jawOf=(open,brow,smile)=>unit(open)*(.0085+.0060*unit(-brow)+.002*unit(smile));
+// what the dials add up to, each 0 to 1. The drawing and the painted skin (software/styles.js) both read it, so
+// a cheek lifts and a brow creases with the lines drawn over them. A frown under raised brows is fear if the mouth is open.
+function feelOf(smile,brow,open){const fear=unit(brow*1.6)*unit(-smile*2)*unit((open-.12)*4)*(1-unit((-smile-.7)*4));
+  return {anger:unit(-brow)*(1-unit(smile*2)),grief:unit(-smile*1.4)*unit(brow*3)*(1-fear),fear,shock:Math.max(fear*.9,unit((brow-.45)*2)*(1-unit(smile*1.5))*(1-unit(-smile*2.5))),joy:unit((smile-.72)/.28)}}
 function face(d){
   const strips=[],lines=[],K=SIZE,N=10,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:d.look.woman?.15:.45,small=(d.look.bulk||0)>0?.86:d.look.woman?1.24:(d.look.bulk||0)<0?1.07:1,soft=d.look.woman?1:0;
   const strip=(a,b,col,dz)=>strips.push({a:a.map(p=>at(...p)),b:b.map(p=>at(...p)),col,dz}),line=(p,w)=>lines.push({pts:p.map(q=>at(...q)),w});
   const shut=unit(d.blink),sm=d.smile,br=d.brow,op=unit(d.open),wd=Math.max(-1,Math.min(1,d.wide||0)),gaze=d.gaze||[0,0];
-  const anger=unit(-br)*(1-unit(sm*2)),grief=unit(-sm*1.4)*unit(br*3),shock=unit((br-.45)*2)*(1-unit(sm*1.5)),joy=unit((sm-.72)/.28);
-  for(const s of [-1,1]){
-    const cx=.0345*s,cy=.1175,w=.0215,h=.0165*small*(1-shut)*(1+.34*unit(br)*(1-grief))*(1-.30*unit(sm))*(1-joy*.95);
+  const {anger,grief,fear,shock,joy}=feelOf(sm,br,op),skew=Math.max(-1,Math.min(1,d.skew||0)),weep=grief*unit((-sm-.75)*5);
+  for(const s of [-1,1]){const side=skew*s; // one side of the face may do more than the other
+    const cx=.0345*s,cy=.1175,w=.0215,h=.0165*small*(1-shut)*(1+.34*unit(br)*(1-grief)+.16*side)*(1-.30*unit(sm))*(1-joy*.95);
     // u runs from the inner corner (-1) to the outer (1). The lid peaks early and the outer corner sits higher
     const X=u=>cx+u*w*s,bow=u=>Math.max(0,1-u*u),tilt=u=>.0022*u-.0030*grief*u,
       up=u=>cy+tilt(u)+h*(.92*Math.pow(bow(u),.62)*(1-.16*u)*(1-.12*anger)-.42*anger*(1-u)*.5*Math.pow(bow(u),.5)-.26*grief*(1+u)*.5*bow(u))-.0022*fierce*(1-u)*bow(u),
@@ -321,7 +326,7 @@ function face(d){
     if(h>.0028){
       strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),lo(u)]),d.white,.0012);
       strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),Math.max(lo(u),up(u)-.0042-.0012*anger)]),mix(d.white,d.skin,.55),.0016); // the lid's shadow on the eye
-      const ic=[cx-.0008*s+gaze[0]*.0068,cy+h*(.20-.14*anger)+gaze[1]*.0042],r=.0118*small*(1-.24*shock-.10*anger),disc=(q,ox,oy,col,dz,ry=1.12)=>{const a=[],b=[];for(let i=0;i<=N;i++){const v=i/N*2-1,x=Math.min(cx+w*.97,Math.max(cx-w*.97,ic[0]+ox+v*q)),k=Math.sqrt(Math.max(0,1-v*v))*q*ry,u=Math.max(-1,Math.min(1,(x-cx)/w*s));
+      const ic=[cx-.0008*s+gaze[0]*.0068,cy+h*(.20-.14*anger)+gaze[1]*.0042],r=.0118*small*(1-.24*shock-.12*fear-.10*anger),disc=(q,ox,oy,col,dz,ry=1.12)=>{const a=[],b=[];for(let i=0;i<=N;i++){const v=i/N*2-1,x=Math.min(cx+w*.97,Math.max(cx-w*.97,ic[0]+ox+v*q)),k=Math.sqrt(Math.max(0,1-v*v))*q*ry,u=Math.max(-1,Math.min(1,(x-cx)/w*s));
         const hi=Math.min(ic[1]+oy+k,up(u)),l=Math.max(ic[1]+oy-k,lo(u));a.push([x,Math.max(hi,l)]);b.push([x,l])}strip(a,b,col,dz)};
       disc(r,0,0,mix(d.iris,d.ink,.62),.0020);disc(r*.84,0,-r*.10,d.iris,.0024);disc(r*.62,0,-r*.42,mix(d.iris,[1,1,1],.38),.0028,.8);disc(r*(.40-.10*shock),0,r*.06,d.pupil,.0032,1.2);
       disc(r*.27,-r*.38,r*.46,[1,1,1],.0040);disc(r*.13,r*.36,-r*.44,[1,1,1],.0040);
@@ -335,7 +340,7 @@ function face(d){
     }else{const arc=joy>.3||sm>.3?.0095:-.0045;strip(us.map(u=>[X(u*1.02),cy-.002+arc*bow(u)+.0012*u+.0014+.0012*bow(u)]),us.map(u=>[X(u*1.02),cy-.002+arc*bow(u)+.0012*u-.0006]),d.ink,.0040);
       for(const u of arc<0?[.35,.7]:[.85])line([[X(u),cy-.002+arc*bow(u)],[X(u+.16),cy-.0055+arc*bow(u)+(arc>0?.006:0)]],1.4)}
     // the brow: thick by the nose, a point at the temple
-    const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger,inner=(-.0052*fierce+.0016*soft)*(1-grief)-.0078*anger+.0105*grief,bt=[],bb=[];
+    const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger+.0062*side,inner=(-.0052*fierce+.0016*soft)*(1-Math.max(grief,fear))-.0078*anger+.0105*grief+.0080*fear,bt=[],bb=[];
     for(let i=0;i<=8;i++){const v=i/8,x=s*(.0125-.0022*anger+(.0475+.0022*anger)*v),y=by+inner*(1-v)*(1-v)+(.0075+.0040*shock-.0030*anger-.0035*grief)*Math.sin(v*2.3)-(.0015+.0060*grief)*v,k=(.0040+.0012*fierce+.0010*anger-.0013*soft+.0008*(small<1?1:0))*(1-v*.92)*Math.min(1,.55+v*3);bt.push([x,y+k]);bb.push([x,y-k])}
     strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0068);
     if(d.look.old){ // the years: lines out from the eye, one under it, and a crease across the brow
@@ -343,15 +348,18 @@ function face(d){
       line([[s*.0215,cy-.0165],[s*.0340,cy-.0200],[s*.0470,cy-.0165]],1.0);line([[s*.0060,.1660],[s*.0240,.1690+.004*br],[s*.0420,.1650]],1.0);line([[s*.0205,.0850],[s*.0285,.0750],[s*.0310,.0660]],1.1)}
     if(anger>.45){line([[.0056*s,.1340],[.0066*s,.1385],[.0060*s,.1420]],.7+.5*anger);if(op>.05)line([[.0085*s,.0985],[.0125*s,.1015],[.0150*s,.1000]],.8+.5*anger)} // the knot between the brows, the nose drawn up
     if(grief>.4)line([[.0070*s,.1560],[.0150*s,.1590],[.0220*s,.1575]],1.0);
-    if(sm>.45||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
+    if(weep>.1){const x=u=>cx+u*w*s,run=[[x(.30),cy-h*.62],[x(.36),.0960],[x(.30),.0800],[x(.19),.0660],[x(.17),.0630],[x(.16),.0612]],q=[.0010,.0016,.0014,.0023,.0020,.0002].map(v=>v*(.6+.4*weep)),wet=mix(d.skin,[.86,.95,1],.72); // tears gather on the lid and run down the cheek
+      strip(us.map(u=>[X(u*.8),lo(u*.8)+.0016]),us.map(u=>[X(u*.8),lo(u*.8)-.0010]),[.90,.97,1],.0044);strip(run.map(([a,y],i)=>[a-q[i],y]),run.map(([a,y],i)=>[a+q[i],y]),wet,.0030);strip(run.map(([a,y],i)=>[a-q[i]*.5,y]),run.map(([a,y],i)=>[a-q[i]*.1,y]),[1,1,1],.0034)}
+    if(fear>.5&&s===(d.lit||-1)){const a=.0560*s,b=.1500;strip([[a-.0004,b+.0060],[a-.0019,b],[a-.0021,b-.0030],[a-.0008,b-.0052]],[[a+.0004,b+.0060],[a+.0019,b],[a+.0021,b-.0030],[a+.0008,b-.0052]],mix(d.skin,[.88,.96,1],.75),.0040)} // a bead of sweat
+    if(sm>.45||side*sm>.2||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
   }
   // the nose: its shadow falls away from the light, one short stroke under it, a breath of the bridge
   const q=-(d.lit||-1),bridge=[[.0015,.1080],[.0030,.0980],[.0052,.0890],[.0060,.0835],[.0010,.0790]],fall=[[.0032,.1080],[.0078,.0975],[.0128,.0880],[.0118,.0800],[.0040,.0752]];
   strip(bridge.map(([x,y])=>[x*q,y]),fall.map(([x,y])=>[x*q,y]),d.dark,.0010);
   line([[-.0050-.0012*anger,.0815+.0010*anger],[.0010,.0795],[.0050+.0012*anger,.0822+.0010*anger]],1.4+.4*anger);
   // the mouth. Its corners, how wide it is and how it opens all follow the feeling
-  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=.0200*(1+.30*unit(sm)+.10*op+.22*snarl)*(1-.62*shock*op)*(1-.16*grief)*(wd<0?1+.46*wd:1+.16*wd),drop=op*(.0235+.0050*anger+.0030*joy),J=jawOf(op,br,sm)/K,
-    cur=u=>MOUTH+sm*.0078*u*u*(1+.2*joy)-.0040*anger*u*u+.0012*Math.cos(u*6)*(1-u*u)*(1-op),T=[],B=[];
+  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=.0200*(1+.38*unit(sm)+.10*op+.22*snarl+.34*fear)*(1-.62*shock*op*(1-fear))*(1-.16*grief)*(wd<0?1+.46*wd:1+.16*wd),drop=op*(.0235+.0085*anger+.0030*joy),J=jawOf(op,br,sm)/K,
+    cur=u=>MOUTH+sm*(sm>0?.0096:.0078)*u*u*(1+.2*joy)+skew*.0058*u*Math.abs(u)-.0040*anger*u*u+.0012*Math.cos(u*6)*(1-u*u)*(1-op),T=[],B=[];
   for(let i=0;i<=N;i++){const u=i/N*2-1,box=snarl>.3?Math.pow(1-u**4,.6):Math.pow(1-u*u,.7-.25*joy);
     T.push([u*mw,cur(u)+(snarl*.0035+(.0052*shock+.0030*anger*(1-snarl))*op)*box]);B.push([u*mw,cur(u)-(drop+snarl*.0040)*box])}
   if(op>.04){const inner=T.map((p,i)=>i),clampTo=(y,i)=>Math.max(y,B[i][1]);
@@ -359,11 +367,12 @@ function face(d){
     if(drop>.009){const c=B[N/2][1];strip(T.slice(2,-2).map(([x],i)=>[x*.86,clampTo(c+drop*.42*(1-((i+2)/N*2-1)**2),i+2)]),B.slice(2,-2).map(([x,y])=>[x*.86,y]),[.80,.33,.34],.0019)} // the tongue
     if(snarl>.3){const m=inner.map(i=>(T[i][1]+B[i][1])/2);strip(T.slice(1,-1).map(([x,y])=>[x,y-.0008]),B.slice(1,-1).map(([x,y])=>[x,y+.0008]),[.95,.93,.90],.0022);line(m.slice(1,-1).map((y,i)=>[T[i+1][0],y]),1.2);for(const i of [3,4,5,6,7])line([[T[i][0],T[i][1]-.001],[T[i][0],B[i][1]+.001]],.7)} // teeth set together
     else strip(T.slice(1,-1).map(([x,y])=>[x*.96,y-.0002]),T.slice(1,-1).map(([x,y],i)=>[x*.96,clampTo(y-.0046-.0012*joy,i+1)]),[.97,.95,.92],.0022);
+    if(anger>.5&&op>.6)strip(B.slice(2,-2).map(([x,y],i)=>[x*.94,Math.min(T[i+2][1],y+.0044)]),B.slice(2,-2).map(([x,y])=>[x*.94,y+.0004]),[.93,.90,.86],.0023); // a shout shows the lower teeth too
     line(B,1.7)}
   if(soft){const lip=mix(d.skin,[.66,.16,.20],.42),e=u=>Math.pow(Math.max(0,1-u*u),.8),V=T.map((_,i)=>i/N*2-1); // her lips are a tone redder than the skin
     strip(V.map((u,i)=>[T[i][0]*.92,T[i][1]+.0046*e(u)*(1-.22*Math.exp(-u*u*30))]),V.map((_,i)=>[T[i][0]*.92,T[i][1]]),lip,.0013);strip(V.map((_,i)=>[B[i][0]*.88,B[i][1]]),V.map((u,i)=>[B[i][0]*.88,B[i][1]-.0058*e(u)]),mix(lip,[1,1,1],.10),.0013)}
   line(T,2.0+.5*anger);
-  if(sm>.25||anger>.4)for(const s of [-1,1])line([[s*mw*.97,cur(1)+.0002],[s*(mw+.0026),cur(1)+(sm>.25?.0022:-.0030)]],1.6); // the corners, pulled up or down
+  if(sm>.25||anger>.4)for(const s of [-1,1])line([[s*mw*.97,cur(s)+.0002],[s*(mw+.0026),cur(s)+(sm>.25?.0022:-.0030)]],1.6); // the corners, pulled up or down
   const under=MOUTH-.0100-.0012*soft-drop-snarl*.003;line([[-.0070,under],[.0070,under]],1.0);
   return {strips,lines,jaw:J*K,from:MOUTH*K}}
 // how far a point of the head goes with the chin when the jaw drops: none above the mouth, none at the nape
@@ -421,5 +430,5 @@ function measure(look){const B=build(look),f=faceOf(look),at=(L,y)=>[...section(
   return {heads:(1.55+crown*SIZE)/((crown-f.floor)*SIZE),shoulders:2*(.235+arm[0]+arm[2]),waist:2*w[2],hips:2*s[2],chest:c[3]+c[4],middle:w[3]+w[4],seat:s[4]-s[1],small:w[4]-w[1],calf:calf[3]+calf[4],ankle:ankle[3]+ankle[4],
     nose:f.nose[2]+f.nose[5]+f.nose[8]-at(f.form,.062)[3],chin:at(f.form,.030)[3]-at(f.form,.046)[3],jaw:at(f.form,.050)[2]/at(f.form,.115)[2]}}
 
-window.KosikaFigure={measure,loftAt,build,section,jawOf,looseJaw,looseHair,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,near,face,smoothNormal,SIZE};
+window.KosikaFigure={measure,loftAt,build,section,jawOf,feelOf,looseJaw,looseHair,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,near,face,smoothNormal,SIZE};
 })();

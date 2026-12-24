@@ -1,0 +1,13 @@
+Can you build a simple offline study website that lets me paste my notes and turn them into flashcards? It should show a list of facts with a "Quiz Mode" button so I can test myself by clicking on each one to reveal the answer. The site should have a clean, minimal design—just a white background with clear headings, bold facts, and a simple quiz interface. When I click "Quiz Mode," it should randomly pick one fact at a time and show the question (the fact) and hide the answer until I click "Reveal." I also want to be able to add new notes easily, like a text box where I can paste more facts later. Here are my notes:  
+1. A relational database stores data in tables with rows and columns.  
+2. Each table has a primary key that uniquely identifies each row.  
+3. Foreign keys link records between tables to maintain relationships.  
+4. SQL is the standard language used to query and manage databases.  
+5. Normalization reduces data redundancy by organizing tables into specific forms.  
+6. First Normal Form requires each column to have atomic values, no repeating groups.  
+7. Second Normal Form eliminates partial dependencies by ensuring all non-key attributes depend on the whole primary key.  
+8. Third Normal Form removes transitive dependencies so no non-key attribute depends on another non-key attribute.  
+9. ACID properties ensure databases stay consistent during transactions: Atomicity, Consistency, Isolation, Durability.  
+10. Indexes speed up data retrieval by creating a data structure that allows faster lookup.  
+11. A database transaction is a sequence of operations treated as a single unit.  
+12. In a join, tables are combined based on matching columns to show related data.

@@ -1,0 +1,480 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-034826-1bff53",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "failed",
+  "asked": {
+    "text": "Hey, can you make a simple, offline study website that I can use on my laptop after work? It should have a clean, plain layout with no distractions—just notes, flashcards, and a quiz section. I want to paste my own circuit notes into it so I can review them, test myself with random questions, and mark answers as right or wrong. It should let me highlight or add notes to any fact, and show me how many I’ve answered correctly over time. I’d also like a simple way to organize the facts by topic, like “Ohm’s Law” or “Series Circuits.”  \n\nNotes:  \n- Voltage is the push that moves electrons through a circuit.  \n- Current is the flow of electrons, measured in amperes.  \n- Resistance opposes current flow and is measured in ohms.  \n- Ohm’s Law says Voltage = Current × Resistance (V = I × R).  \n- In series circuits, current is the same everywhere, but voltage drops across each component.  \n- In parallel circuits, voltage is the same across each branch, but current splits.  \n- A closed loop is needed for a circuit to work—no open gaps.  \n- Batteries provide voltage; power supplies can do that too.  \n- Resistors reduce current to protect components like LEDs.  \n- Kirchhoff’s Voltage Law says the sum of voltage drops equals total voltage in a loop.  \n- Capacitors store charge and release it when needed—like a small battery.  \n- Inductors resist changes in current and slow down rapid changes.\n",
+    "sha256": "31bb8d3dd57c6ba315db9b139e2be8abbe4463f4464c45104622b2523766ae1d"
+  },
+  "made_with": {
+    "builder": "ca1f4734d36269ffde182b1520ce767c285eeab0abffe1f49e70b7b5a2d87834",
+    "checker": "615c265b211ed8b1a0271b2cb0ed49d4612463f1ccbc60a6c55b2b8248394f3b",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Circuit. From your notes (12 facts, 1 topics, starting at “Voltage is the push that moves…”) I would build: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; a page for each topic, with a menu; a page to write notes of your own, kept on this device; a new order each time you shuffle; the quiz says right or wrong, shows the answer and keeps score. I did not understand, so it will not be there: “and mark answers as right”; “It should let me highlight”; “and show me how many I’ve answered correctly over time”; “like “Ohm’s Law””; “or “Series Circuits.””. For you to judge, not me: simple, clean, layout, plain, distractions.",
+    "steps": [
+      "Read 12 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; flashcards you can turn over; a quiz of 10 questions made from your notes; a page for each topic, with a menu; a page to write notes of your own, kept on this device; a new order each time you shuffle; the quiz says right or wrong, shows the answer and keeps score",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "read": {
+      "title": "Circuit",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hey, can you make a simple, offline study website that I can use on my laptop after work?",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "It should have a clean, plain layout with no distractions—just notes, flashcards, and a quiz section",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "It should have a clean, plain layout with no distractions—just notes, flashcards, and a quiz section",
+          "on": true
+        },
+        {
+          "kind": "topics",
+          "count": 0,
+          "words": "It should have a clean, plain layout with no distractions—just notes, flashcards, and a quiz section",
+          "on": true
+        },
+        {
+          "kind": "notebox",
+          "count": 0,
+          "words": "I want to paste my own circuit notes into it so I can review them, test myself with random questions, and mark answers as right or wrong",
+          "on": true
+        },
+        {
+          "kind": "shuffle",
+          "count": 0,
+          "words": "I want to paste my own circuit notes into it so I can review them, test myself with random questions, and mark answers as right or wrong",
+          "on": true
+        },
+        {
+          "kind": "feedback",
+          "count": 0,
+          "words": "I want to paste my own circuit notes into it so I can review them, test myself with random questions, and mark answers as right or wrong",
+          "on": true
+        }
+      ],
+      "cannot": [],
+      "unsure": [
+        "and mark answers as right",
+        "It should let me highlight",
+        "and show me how many I’ve answered correctly over time",
+        "like “Ohm’s Law”",
+        "or “Series Circuits.”"
+      ],
+      "yours": [
+        "simple",
+        "clean",
+        "layout",
+        "plain",
+        "distractions"
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "Voltage",
+          "says": "the push that moves electrons through a circuit.",
+          "line": "Voltage is the push that moves electrons through a circuit.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "Current",
+          "says": "the flow of electrons, measured in amperes.",
+          "line": "Current is the flow of electrons, measured in amperes.",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "Resistance opposes current",
+          "says": "flow and is measured in ohms.",
+          "line": "Resistance opposes current flow and is measured in ohms.",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "Ohm’s Law says Voltage",
+          "says": "Current × Resistance (V = I × R).",
+          "line": "Ohm’s Law says Voltage = Current × Resistance (V = I × R).",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "In series circuits, current is the same everywhere, but voltage drops across each component.",
+          "line": "In series circuits, current is the same everywhere, but voltage drops across each component.",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "",
+          "says": "In parallel circuits, voltage is the same across each branch, but current splits.",
+          "line": "In parallel circuits, voltage is the same across each branch, but current splits.",
+          "year": 0
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "Closed loop",
+          "says": "needed for a circuit to work—no open gaps.",
+          "line": "A closed loop is needed for a circuit to work—no open gaps.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "Batteries",
+          "says": "provide voltage; power supplies can do that too.",
+          "line": "Batteries provide voltage; power supplies can do that too.",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "Resistors reduce current to",
+          "says": "protect components like LEDs.",
+          "line": "Resistors reduce current to protect components like LEDs.",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "Kirchhoff’s Voltage Law",
+          "says": "says the sum of voltage drops equals total voltage in a loop.",
+          "line": "Kirchhoff’s Voltage Law says the sum of voltage drops equals total voltage in a loop.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "Capacitors",
+          "says": "store charge and release it when needed—like a small battery.",
+          "line": "Capacitors store charge and release it when needed—like a small battery.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "",
+          "says": "Inductors resist changes in current and slow down rapid changes.",
+          "line": "Inductors resist changes in current and slow down rapid changes.",
+          "year": 0
+        }
+      ],
+      "notes": "- Voltage is the push that moves electrons through a circuit.  \n- Current is the flow of electrons, measured in amperes.  \n- Resistance opposes current flow and is measured in ohms.  \n- Ohm’s Law says Voltage = Current × Resistance (V = I × R).  \n- In series circuits, current is the same everywhere, but voltage drops across each component.  \n- In parallel circuits, voltage is the same across each branch, but current splits.  \n- A closed loop is needed for a circuit to work—no open gaps.  \n- Batteries provide voltage; power supplies can do that too.  \n- Resistors reduce current to protect components like LEDs.  \n- Kirchhoff’s Voltage Law says the sum of voltage drops equals total voltage in a loop.  \n- Capacitors store charge and release it when needed—like a small battery.  \n- Inductors resist changes in current and slow down rapid changes.\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "aa82d74a33d8ecb30431c0911a1fb1008af522233995f893043273e8418bb8ad",
+          "bytes": 983
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "40d48535204d79f0153378e003d673012dbfecf441778ae2dbdcd21aa7662465",
+          "bytes": 2129
+        },
+        {
+          "path": "cards.html",
+          "sha256": "9bb6ccc9ca0dc2e2f7278d278a43761a79432233a05ed2324eaa1efff59b45a9",
+          "bytes": 997
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "ec15cc9d2a32644320d502431e92dd99edb165ff011c87344e6036d573969cbc",
+          "bytes": 970
+        },
+        {
+          "path": "mine.html",
+          "sha256": "51e885c63976d558f6bdf7e870cd06ededdf9072f7359a1cf3d59563b6468c38",
+          "bytes": 841
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "20d93eaa21a26a286681ee3401e4cc819f3a0ea11f7c03434969bc80977188b2",
+          "bytes": 4432
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "it asks 9 questions and the plan says 10"
+        },
+        {
+          "id": "topics",
+          "for": "topics",
+          "what": "Each topic has a page in the menu",
+          "passed": true,
+          "saw": "the menu has Notes"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "shuffle",
+          "for": "shuffle",
+          "what": "Shuffle changes the order",
+          "passed": true,
+          "saw": "the quiz comes in a new order each time; on cards.html all 9 come in another order, none lost"
+        },
+        {
+          "id": "feedback",
+          "for": "feedback",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "mend": [
+        {
+          "after": "quiz",
+          "does": "ask in more ways, so the quiz is long enough"
+        }
+      ],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "aa82d74a33d8ecb30431c0911a1fb1008af522233995f893043273e8418bb8ad",
+          "bytes": 983
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "40d48535204d79f0153378e003d673012dbfecf441778ae2dbdcd21aa7662465",
+          "bytes": 2129
+        },
+        {
+          "path": "cards.html",
+          "sha256": "9bb6ccc9ca0dc2e2f7278d278a43761a79432233a05ed2324eaa1efff59b45a9",
+          "bytes": 997
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "ec15cc9d2a32644320d502431e92dd99edb165ff011c87344e6036d573969cbc",
+          "bytes": 970
+        },
+        {
+          "path": "mine.html",
+          "sha256": "51e885c63976d558f6bdf7e870cd06ededdf9072f7359a1cf3d59563b6468c38",
+          "bytes": 841
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "ab16d4d2776f8fa326f71ed71fc10edd1dd35dcb4a6102116ce1cf3794870663",
+          "bytes": 4739
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "“What do your notes say about Voltage?” has 2 right answers in your notes"
+        },
+        {
+          "id": "topics",
+          "for": "topics",
+          "what": "Each topic has a page in the menu",
+          "passed": true,
+          "saw": "the menu has Notes"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "shuffle",
+          "for": "shuffle",
+          "what": "Shuffle changes the order",
+          "passed": true,
+          "saw": "the quiz comes in a new order each time; on cards.html all 9 come in another order, none lost"
+        },
+        {
+          "id": "feedback",
+          "for": "feedback",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    }
+  ],
+  "told": "1 of 12 checks failed after one mend: The quiz can be answered from your notes (“What do your notes say about Voltage?” has 2 right answers in your notes).",
+  "times": {
+    "proposed": 1798084106,
+    "started": 1798084106,
+    "ended": 1798084110
+  }
+}

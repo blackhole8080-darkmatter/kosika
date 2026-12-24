@@ -1,0 +1,15 @@
+Hi, I’d love a simple offline study website for Spanish verbs that I can use without internet. It should have a clean, easy-to-navigate design with a list of verbs on the left and flashcards on the right. I want to be able to paste my own notes into it, so it can adapt to my learning style. The site should let me test myself by showing one verb at a time, with options to choose the correct tense and form, and give instant feedback. It should also let me add or delete verbs easily, and have a "review mode" that shows me the ones I’ve missed. I want it to feel like a personal study tool, not something complicated.
+
+Here are my notes on Spanish verbs:  
+1. Most regular -ar verbs end in -ar, -er, or -ir and follow the same stem changes.  
+2. -ar verbs: -o, -as, -a, -amos, -ais, -an (e.g., hablar → hablo, hablas, habla).  
+3. -er verbs: -o, -es, -e, -emos, -éis, -en (e.g., comer → como, comes, come).  
+4. -ir verbs: -o, -es, -e, -imos, -ís, -en (e.g., vivir → vivo, vives, vive).  
+5. The -ir verbs like "vivir" and "morir" have irregular stems (e.g., vivir → vivo, vives, vive).  
+6. Irregular verbs like "ser" and "estar" are super common—ser means "to be" in permanent sense, estar means "to be" in temporary state.  
+7. "Ir" is the most common verb for movement ("going"), and it’s irregular: voy, vas, va, vamos, vais, van.  
+8. "Tener" means "to have" and has a regular form but is often used in phrases like "tener ganas" (to have the desire).  
+9. "Hacer" means "to do" or "to make," and is used with a lot of expressions like "hacer la tarea" (do homework).  
+10. In the present tense, the -ar, -er, and -ir verbs follow a pattern: stem + endings.  
+11. The stem changes in -ar verbs like "dar" (to give) become "dá" → dá, das, da, damos, dais, dan.  
+12. When using "ser" vs. "estar," think: “permanent” vs. “temporary”—like "la casa es roja" (the house is red) vs. "la casa está llena" (the house is full).

@@ -1,0 +1,13 @@
+Hi, can you make a simple offline study website for Ancient Egypt that I can use before my exam? It should have a flashcard section to quiz me on key facts, a section where I can paste my notes and see them clearly, a quiz mode with random questions, a checklist of key points I need to remember, and a clean, plain layout so it’s easy to read without distractions. I’d like it to work without internet and store my notes locally. Here are my notes:  
+- The pyramids were built as tombs for pharaohs like Khufu and Khafre.  
+- The Nile River was vital—Egypt was called the "gift of the Nile" because it flooded yearly, bringing fertile soil.  
+- Pharaohs were seen as gods, and they ruled with divine authority.  
+- The Egyptians used hieroglyphics, which were symbols that could mean words or sounds.  
+- They believed in the afterlife, so they built tombs with spells and goods to help the dead survive.  
+- The Great Pyramid of Giza was built around 2560 BCE and is the oldest of the three main pyramids.  
+- Priests and scribes were important, with scribes learning to read and write hieroglyphs.  
+- The construction of pyramids used ramps and thousands of workers, not slaves.  
+- The god Ra was the sun god and central to Egyptian religion.  
+- Mummies were preserved using salt, natron, and drying techniques to prevent decay.  
+- The capital city of ancient Egypt changed—Thebes was a major city, later known for the Karnak Temple.  
+- The Egyptians developed the concept of time, using the 24-hour day and dividing it into hours.

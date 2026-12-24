@@ -1,0 +1,13 @@
+Hey, can you make a small offline study website for astronomy notes? It should let me paste my own notes, have flashcards for self-testing, let me add questions and answers, show a simple timeline of key events in solar system history, include a section for quick quizzes, and have a clean, minimal design so it’s easy to read on my phone. I’d like it to look like a notebook with bold headings and spaced-out sections so I can see the facts clearly. Here are my notes:  
+- Earth orbits the Sun in about 365.25 days.  
+- The Moon takes 27.3 days to orbit Earth.  
+- Mercury has no atmosphere, so it’s extremely hot and cold.  
+- Jupiter is the largest planet, with 95 confirmed moons.  
+- Venus rotates backwards, so it spins clockwise.  
+- Mars has the largest volcano in the solar system—Olympus Mons.  
+- The asteroid belt lies between Mars and Jupiter.  
+- Neptune is the farthest planet from the Sun and takes 165 Earth years to orbit.  
+- Uranus is tilted on its side, almost lying on the plane of orbit.  
+- The Sun is a G-type main-sequence star, about 4.6 billion years old.  
+- The Milky Way galaxy has about 100–400 billion stars.  
+- Light takes about 8 minutes to travel from the Sun to Earth.

@@ -431,6 +431,8 @@ function boundBody(name,mine){const k=window.KosikaSkins[name],n=k.points.length
   const bone=new Float32Array(n*2);for(let i=0;i<n*2;i++)bone[i]=k.bones[i];
   return {pos,nrm,mat:new Float32Array(k.mats),bone,wgt:new Float32Array(k.weights),index:new Uint32Array(T),count:T.length,verts:n,restPose:rest,parts:k.parts,look:{},noFace:true}}
 // the chin's drop in the world when the mouth opens (twice, as the loose pieces have a middle and a tip)
+// how much joy, anger, grief and fright the skin itself shows
+const feelingOf=(name,t)=>{const sm=tv(name,'smile',t,0),F=window.KosikaFigure.feelOf(sm,tv(name,'brow',t,0),mouthAt(name,t)[0]);return [Math.max(0,sm),F.anger,F.grief,Math.max(F.fear,F.shock)]};
 const jawDrop=(m,name,t)=>{const j=window.KosikaFigure.jawOf(mouthAt(name,t)[0],tv(name,'brow',t,0),tv(name,'smile',t,0)),d=[1,4,7].map(i=>-m.r[i]*j);return [...d,...d]};
 // a film figure's fingers: a "hand" track on the forearm (-1 spread, 0 at rest, 1 a fist) and an "index" track say
 // what they do; without one they follow the arm, and a hand that holds a sword stays shut
@@ -749,8 +751,9 @@ function drawFrame(t){
       // the eyes follow the nearest other fighter, as far as eyes turn; with nobody there they look ahead
       let gaze=[0,0],near=9;for(const o of scene.parts)if(o.name!==hn&&/(^|\.)head$/.test(o.name)&&(/^crowd/.test(o.name)?!hn.includes('.'):true)){const v=V.sub(P[o.name].t,m.t),l=V.len(v),q=local(v);
         if(l<near&&q[2]>l*.25){near=l;gaze=[Math.max(-1,Math.min(1,q[0]/q[2]*1.3)),Math.max(-1,Math.min(1,q[1]/q[2]*1.3))]}}
+      gaze=[Math.max(-1,Math.min(1,gaze[0]+tv(hn,'look_x',tp,0))),Math.max(-1,Math.min(1,gaze[1]+tv(hn,'look_y',tp,0)))]; // or a glance the shot asks for
       const sunL=styled?shotLight(styled,t):[-1,0,0],deep=styled?M[1].map((c,i)=>c*(hex(styled.shade)[i]*.66+.34)):M[1];
-      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,wide,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,lit:local(sunL)[0]<0?-1:1});
+      const F=window.KosikaFigure.face({blink:fb,smile:sm,brow:br,open:op,wide,look:sb.look,white:E.white,iris:E.iris,pupil:E.pupil,ink:L.dark,hair:M[5],skin:M[1],dark:deep,gaze,skew:tv(hn,'skew',tp,0),lit:local(sunL)[0]<0?-1:1});
       // below the mouth the drawing rides on the chin
       const at=(p,dz)=>{const y=p[1]+F.jaw*Math.min(1,Math.max(0,(F.from-p[1])/.012));return ap(m,[p[0],p[1],sb.faceZ(p[0],y)+dz])};
       for(const q of F.strips)for(let k=0;k<3;k++){const row=j=>q.a.map((p,i)=>at([p[0]+(q.b[i][0]-p[0])*j/3,p[1]+(q.b[i][1]-p[1])*j/3],q.dz)),A=row(k),B=row(k+1);for(let i=1;i<A.length;i++){tri(A[i-1],A[i],B[i],[0,0,1],q.col,5);tri(A[i-1],B[i],B[i-1],[0,0,1],q.col,5)}}
@@ -951,7 +954,7 @@ function drawFrame(t){
       const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,felt(q));return seen.get(q)};
       const blow=props.find(p=>p.kind==='wind'),wind=blow?blow.at:null;
       drapes(sculptedNow,poseAt,tp,wind,cam.eye,L);
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0]},bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0],feel:lk.film?feelingOf(f.pre+'head',tp):[0,0,0,0]},bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
       styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
@@ -1097,9 +1100,9 @@ const api=async(path,body)=>{
   if(!r.ok||j.error) throw new Error(j.error||('Studio answered '+r.status));
   return j;
 };
-const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink'}, WRIST={wrist:'Wrist (blade)'}, HAND={hand:'Fingers: spread to fist',index:'Pointing finger'};
-// the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink
-const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1]};
+const AXES={x:'Bend (x)',y:'Twist (y)',z:'Lean (z)'}, PLACE={px:'Left-right',py:'Height',pz:'Forward'}, FACE={smile:'Smile',brow:'Brows',open:'Mouth',blink:'Blink',skew:'One side up',look_x:'Eyes across',look_y:'Eyes up'}, WRIST={wrist:'Wrist (blade)'}, HAND={hand:'Fingers: spread to fist',index:'Pointing finger'};
+// the same expressions as sw_expression in std/software_ik.kos: smile, brow, open, blink, and skew where one side does more
+const EXPR={calm:[0,0,0,0],happy:[0.7,0.2,0.1,0],joy:[1,0.5,0.6,0],surprised:[0,1,0.7,0],curious:[0.2,0.6,0.05,0],determined:[-0.15,-0.6,0,0],angry:[-0.5,-1,0.15,0],sad:[-0.7,0.35,0,0.2],asleep:[0.1,0,0,1],fierce:[-0.3,-0.8,0.25,0],proud:[0.35,0.3,0,0.15],afraid:[-0.6,0.8,0.45,0],shouting:[-0.3,-1,0.95,0],weeping:[-1,0.6,0.3,0.45],laughing:[1,0.7,1,0],tender:[0.45,0.25,0,0.3],smirking:[0.35,-0.1,0,0.15,0.8],doubtful:[-0.15,0.05,0,0.1,0.8]};
 let selected='', free=false, fcam=null, undo=[], shotName='';
 const snap=v=>Math.round(v*12)/12;
 const now=()=>snap(t);
@@ -1181,7 +1184,7 @@ function drawDials(){
   }
   if(selected==='head'){const row=document.createElement('label');row.className='dial';const name=document.createElement('span');name.textContent='Expression';
     const pick=document.createElement('select');pick.id='exprPick';pick.append(new Option('Set a face...',''),...Object.keys(EXPR).map(k=>new Option(k,k)));
-    pick.onchange=()=>{if(!pick.value)return;remember();const v=EXPR[pick.value];['smile','brow','open','blink'].forEach((a,i)=>setKey('head',a,v[i]));refresh();show();status('Face: '+pick.value+' at '+now().toFixed(2)+' s.')};
+    pick.onchange=()=>{if(!pick.value)return;remember();const v=EXPR[pick.value];['smile','brow','open','blink'].forEach((a,i)=>setKey('head',a,v[i]));if(v[4]||tracksBy['head.skew'])setKey('head','skew',v[4]||0);refresh();show();status('Face: '+pick.value+' at '+now().toFixed(2)+' s.')};
     row.append(name,pick,document.createElement('span'));box.append(row)}
 }
 // ---- the set: blocks, steps and pillars. They do not move, so their dials change the piece itself.

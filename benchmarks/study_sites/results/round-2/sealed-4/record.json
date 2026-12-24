@@ -1,0 +1,453 @@
+{
+  "format": "kosika.run/1",
+  "run": "study-20261224-040336-e7bd72",
+  "kind": "study-site",
+  "by": "Kosi",
+  "state": "passed",
+  "asked": {
+    "text": "Hey, I'd love a simple offline study website built from my notes. It should let me paste my grammar facts and have a clean, plain layout—like a notebook page—so I can easily read and review them. I need it to show each fact clearly, let me test myself with flashcards (click to reveal answers), and let me mark which ones I've mastered or still need to review. It should also let me add a small note next to each fact, like “remember this one!” or “I forgot the rule.” And it should work completely offline—no internet needed—so I can use it anytime.  \n\nHere are my grammar notes:  \n- Past tense \"walked\" comes from the base form \"walk\" with -ed.  \n- Present perfect uses \"have/has + past participle\" (e.g., \"I have finished\").  \n- \"Be\" verbs change in form (am/is/are) depending on subject.  \n- Passive voice uses \"be + past participle\" (e.g., \"The book was read\").  \n- \"Who\" asks for a subject; \"whom\" asks for an object.  \n- \"That\" refers to a specific thing; \"which\" refers to a thing in a group.  \n- Subject-verb agreement: singular subjects take singular verbs, plural take plural.  \n- \"Fewer\" is for countable things; \"less\" is for uncountable.  \n- \"Because\" shows cause; \"since\" can mean cause or time.  \n- \"Who\" and \"whom\" are tricky—whom is object form.  \n- \"Between\" means two things; \"among\" means more than two.  \n- \"Its\" is possessive of a thing; \"it's\" is \"it is.\"\n",
+    "sha256": "37c187651da51690dad52b801b57e1301256a6974e494962e3ea649e5fa3f324"
+  },
+  "made_with": {
+    "builder": "8b7d459632b7b35a7dc18bdec6ca1694c40ab89d22d9291f8ac1d8b247bb9e49",
+    "checker": "530271aa9a65891bcabb98242f598dea26c5c948897f83aa9d1794cc8712de46",
+    "model": null
+  },
+  "plan": {
+    "told": "Study site: Grammar. From your notes (12 facts, 1 topics, starting at “Past tense \"walked\" comes from the…”) I would build: works with no internet; a page to write notes of your own, kept on this device; a quiz of 10 questions made from your notes; flashcards you can turn over; ticks for what you have learned, remembered next time. I did not understand, so it will not be there: “click to reveal answers”; “or still need to review”; “so I can use it anytime”. For you to judge, not me: simple, clean, layout, plain, notebook, easily read.",
+    "steps": [
+      "Read 12 facts in 1 topic(s) from your notes",
+      "Write the pages in an empty test folder: works with no internet; a page to write notes of your own, kept on this device; a quiz of 10 questions made from your notes; flashcards you can turn over; ticks for what you have learned, remembered next time",
+      "Open the site in a real browser and check each thing you asked for",
+      "If a check fails, mend that and check everything again, once",
+      "Give you the site and its test record"
+    ],
+    "read": {
+      "title": "Grammar",
+      "wishes": [
+        {
+          "kind": "offline",
+          "count": 0,
+          "words": "Hey, I'd love a simple offline study website built from my notes",
+          "on": true
+        },
+        {
+          "kind": "notebox",
+          "count": 0,
+          "words": "It should let me paste my grammar facts and have a clean, plain layout—like a notebook page—so I can easily read and review them",
+          "on": true
+        },
+        {
+          "kind": "quiz",
+          "count": 10,
+          "words": "I need it to show each fact clearly, let me test myself with flashcards (click to reveal answers), and let me mark which ones I've mastered or still need to review",
+          "on": true
+        },
+        {
+          "kind": "flashcards",
+          "count": 0,
+          "words": "I need it to show each fact clearly, let me test myself with flashcards (click to reveal answers), and let me mark which ones I've mastered or still need to review",
+          "on": true
+        },
+        {
+          "kind": "progress",
+          "count": 0,
+          "words": "I need it to show each fact clearly, let me test myself with flashcards (click to reveal answers), and let me mark which ones I've mastered or still need to review",
+          "on": true
+        }
+      ],
+      "cannot": [],
+      "unsure": [
+        "click to reveal answers",
+        "or still need to review",
+        "so I can use it anytime"
+      ],
+      "yours": [
+        "simple",
+        "clean",
+        "layout",
+        "plain",
+        "notebook",
+        "easily read"
+      ],
+      "colour": "",
+      "topics": [
+        "Notes"
+      ],
+      "facts": [
+        {
+          "id": "f1",
+          "topic": 0,
+          "term": "",
+          "says": "Past tense \"walked\" comes from the base form \"walk\" with -ed.",
+          "line": "Past tense \"walked\" comes from the base form \"walk\" with -ed.",
+          "year": 0
+        },
+        {
+          "id": "f2",
+          "topic": 0,
+          "term": "Present perfect",
+          "says": "uses \"have/has + past participle\" (e.g., \"I have finished\").",
+          "line": "Present perfect uses \"have/has + past participle\" (e.g., \"I have finished\").",
+          "year": 0
+        },
+        {
+          "id": "f3",
+          "topic": 0,
+          "term": "",
+          "says": "\"Be\" verbs change in form (am/is/are) depending on subject.",
+          "line": "\"Be\" verbs change in form (am/is/are) depending on subject.",
+          "year": 0
+        },
+        {
+          "id": "f4",
+          "topic": 0,
+          "term": "Passive voice",
+          "says": "uses \"be + past participle\" (e.g., \"The book was read\").",
+          "line": "Passive voice uses \"be + past participle\" (e.g., \"The book was read\").",
+          "year": 0
+        },
+        {
+          "id": "f5",
+          "topic": 0,
+          "term": "",
+          "says": "\"Who\" asks for a subject; \"whom\" asks for an object.",
+          "line": "\"Who\" asks for a subject; \"whom\" asks for an object.",
+          "year": 0
+        },
+        {
+          "id": "f6",
+          "topic": 0,
+          "term": "\"That\"",
+          "says": "refers to a specific thing; \"which\" refers to a thing in a group.",
+          "line": "\"That\" refers to a specific thing; \"which\" refers to a thing in a group.",
+          "year": 0
+        },
+        {
+          "id": "f7",
+          "topic": 0,
+          "term": "Subject-verb agreement",
+          "says": "singular subjects take singular verbs, plural take plural.",
+          "line": "Subject-verb agreement: singular subjects take singular verbs, plural take plural.",
+          "year": 0
+        },
+        {
+          "id": "f8",
+          "topic": 0,
+          "term": "\"Fewer\"",
+          "says": "for countable things; \"less\" is for uncountable.",
+          "line": "\"Fewer\" is for countable things; \"less\" is for uncountable.",
+          "year": 0
+        },
+        {
+          "id": "f9",
+          "topic": 0,
+          "term": "\"Because\"",
+          "says": "shows cause; \"since\" can mean cause or time.",
+          "line": "\"Because\" shows cause; \"since\" can mean cause or time.",
+          "year": 0
+        },
+        {
+          "id": "f10",
+          "topic": 0,
+          "term": "\"Who\" and \"whom\"",
+          "says": "tricky—whom is object form.",
+          "line": "\"Who\" and \"whom\" are tricky—whom is object form.",
+          "year": 0
+        },
+        {
+          "id": "f11",
+          "topic": 0,
+          "term": "\"Between\"",
+          "says": "two things; \"among\" means more than two.",
+          "line": "\"Between\" means two things; \"among\" means more than two.",
+          "year": 0
+        },
+        {
+          "id": "f12",
+          "topic": 0,
+          "term": "\"Its\"",
+          "says": "possessive of a thing; \"it's\" is \"it is.\"",
+          "line": "\"Its\" is possessive of a thing; \"it's\" is \"it is.\"",
+          "year": 0
+        }
+      ],
+      "notes": "- Past tense \"walked\" comes from the base form \"walk\" with -ed.  \n- Present perfect uses \"have/has + past participle\" (e.g., \"I have finished\").  \n- \"Be\" verbs change in form (am/is/are) depending on subject.  \n- Passive voice uses \"be + past participle\" (e.g., \"The book was read\").  \n- \"Who\" asks for a subject; \"whom\" asks for an object.  \n- \"That\" refers to a specific thing; \"which\" refers to a thing in a group.  \n- Subject-verb agreement: singular subjects take singular verbs, plural take plural.  \n- \"Fewer\" is for countable things; \"less\" is for uncountable.  \n- \"Because\" shows cause; \"since\" can mean cause or time.  \n- \"Who\" and \"whom\" are tricky—whom is object form.  \n- \"Between\" means two things; \"among\" means more than two.  \n- \"Its\" is possessive of a thing; \"it's\" is \"it is.\"\n",
+      "problem": ""
+    }
+  },
+  "yes": "the benchmark",
+  "attempts": [
+    {
+      "number": 1,
+      "mend": [],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "c0ce048632cc58faf826ee9ec376ee737acec65b8eaa86d40c44561da48f523e",
+          "bytes": 1093
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "04f789ff2918e1fe4a7db087d2e689d2ce6e0082338da116598c73bc1001527f",
+          "bytes": 3051
+        },
+        {
+          "path": "cards.html",
+          "sha256": "c684777ff8574042d47edfd84fead1426e68206b99910546619abd4057da5df8",
+          "bytes": 950
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "a589e7162e4ad50337f2aaeb2b6378989850426c7113cb29b2cfa337882b33de",
+          "bytes": 970
+        },
+        {
+          "path": "mine.html",
+          "sha256": "39ec31536db5cffd57ebd1c3d0e7ad09d3cfa1fb7e025572ebcc9a5480ae442e",
+          "bytes": 841
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "96fa819ed0dff10239a02c75d670f009273f0b0567ce2942e1571d0b8b0f6212",
+          "bytes": 4419
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": false,
+          "saw": "it asks 9 questions and the plan says 10"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "progress",
+          "for": "progress",
+          "what": "Ticks are remembered",
+          "passed": true,
+          "saw": "one tick was still there after opening the page again, and the start page went from 0 to 1 of 12"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "mend": [
+        {
+          "after": "quiz",
+          "does": "ask in more ways, so the quiz is long enough"
+        }
+      ],
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "c0ce048632cc58faf826ee9ec376ee737acec65b8eaa86d40c44561da48f523e",
+          "bytes": 1093
+        },
+        {
+          "path": "topic-1.html",
+          "sha256": "04f789ff2918e1fe4a7db087d2e689d2ce6e0082338da116598c73bc1001527f",
+          "bytes": 3051
+        },
+        {
+          "path": "cards.html",
+          "sha256": "c684777ff8574042d47edfd84fead1426e68206b99910546619abd4057da5df8",
+          "bytes": 950
+        },
+        {
+          "path": "quiz.html",
+          "sha256": "a589e7162e4ad50337f2aaeb2b6378989850426c7113cb29b2cfa337882b33de",
+          "bytes": 970
+        },
+        {
+          "path": "mine.html",
+          "sha256": "39ec31536db5cffd57ebd1c3d0e7ad09d3cfa1fb7e025572ebcc9a5480ae442e",
+          "bytes": 841
+        },
+        {
+          "path": "colours.css",
+          "sha256": "2595eb76ca095fbbcf031c896b74fec84b4f07f4171acd501ff31f0f4141eaa6",
+          "bytes": 68
+        },
+        {
+          "path": "data.js",
+          "sha256": "aedfa39f0e778ceab76e55f70615b97cfa60e7378d80530d2e8dba1a16b732e1",
+          "bytes": 4839
+        },
+        {
+          "path": "site.css",
+          "sha256": "448b6bc9cf060d9a0d0bd10de5b43111ccabb4cbb1b381b5fb64fd7c33b1862d",
+          "bytes": 3569
+        },
+        {
+          "path": "site.js",
+          "sha256": "a82e7021c3bab3e9e05cade4549ee4b8daa9f68bdbda7de85a32123bb94bbb10",
+          "bytes": 6238
+        }
+      ],
+      "checks": [
+        {
+          "id": "opens",
+          "for": "always",
+          "what": "Every page opens without an error",
+          "passed": true,
+          "saw": "5 pages open with no error"
+        },
+        {
+          "id": "links",
+          "for": "always",
+          "what": "Every link leads somewhere, and every page can be reached",
+          "passed": true,
+          "saw": "all 29 links lead to a page of the site, and every page can be reached"
+        },
+        {
+          "id": "notes",
+          "for": "always",
+          "what": "Everything on the site is from your notes, and all of your notes are there",
+          "passed": true,
+          "saw": "all 12 facts are on the site, word for word"
+        },
+        {
+          "id": "readable",
+          "for": "always",
+          "what": "The words stand out from their background",
+          "passed": true,
+          "saw": "the faintest words have contrast 6.1 (needs 4.5): “Tap a card to turn it over.” on cards.html"
+        },
+        {
+          "id": "offline",
+          "for": "offline",
+          "what": "It works with no internet",
+          "passed": true,
+          "saw": "with the internet cut off, every page opened and nothing outside the folder was asked for"
+        },
+        {
+          "id": "fits",
+          "for": "always",
+          "what": "It fits a phone screen",
+          "passed": true,
+          "saw": "no page is wider than a 360 pixel screen"
+        },
+        {
+          "id": "notebox",
+          "for": "notebox",
+          "what": "Your own extra notes are kept",
+          "passed": true,
+          "saw": "what you write there is still there after opening the page again"
+        },
+        {
+          "id": "quiz",
+          "for": "quiz",
+          "what": "The quiz can be answered from your notes",
+          "passed": true,
+          "saw": "answered all 10 questions from your notes; each has exactly one right answer"
+        },
+        {
+          "id": "flashcards",
+          "for": "flashcards",
+          "what": "Flashcards turn over and match your notes",
+          "passed": true,
+          "saw": "turned 9 cards; each back belongs to its front in your notes"
+        },
+        {
+          "id": "progress",
+          "for": "progress",
+          "what": "Ticks are remembered",
+          "passed": true,
+          "saw": "one tick was still there after opening the page again, and the start page went from 0 to 1 of 12"
+        },
+        {
+          "id": "feedback",
+          "for": "quiz",
+          "what": "The quiz says what was wrong and keeps score",
+          "passed": true,
+          "saw": "a wrong answer is called wrong, the right one and its line from your notes are shown, and the score stays"
+        }
+      ]
+    }
+  ],
+  "told": "All 11 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+  "times": {
+    "proposed": 1798085017,
+    "started": 1798085017,
+    "ended": 1798085020
+  }
+}
