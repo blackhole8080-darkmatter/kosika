@@ -21,7 +21,7 @@ const ap=(m,p)=>[m.r[0]*p[0]+m.r[1]*p[1]+m.r[2]*p[2]+m.t[0],m.r[3]*p[0]+m.r[4]*p
 // The body as the cloth feels it: rods with a radius, each in its own part's axes.
 const BODY=[['chest',[-.15,.36,-.01],[.15,.36,-.01],.105],['chest',[-.09,.22,0],[.09,.22,0],.125],['chest',[-.06,.04,0],[.06,.04,0],.115],['root',[-.07,-.02,-.01],[.07,-.02,-.01],.125],['head',[0,.10,.01],[0,.16,.01],.115],
   ['arm_l',[0,0,0],[0,-.29,0],.066],['arm_r',[0,0,0],[0,-.29,0],.066],['fore_l',[0,0,0],[0,-.30,0],.052],['fore_r',[0,0,0],[0,-.30,0],.052],
-  ['thigh_l',[0,0,0],[0,-.43,0],.092],['thigh_r',[0,0,0],[0,-.43,0],.092],['shin_l',[0,0,0],[0,-.42,0],.068],['shin_r',[0,0,0],[0,-.42,0],.068]];
+  ['thigh_l',[0,0,0],[0,-.43,0],.138],['thigh_r',[0,0,0],[0,-.43,0],.138],['shin_l',[0,0,0],[0,-.42,0],.128],['shin_r',[0,0,0],[0,-.42,0],.128]];
 
 // A sheet: rows down from the edge that is held, cols across. top(u) says where the held edge sits
 // (u from -1 to 1), wide(v) how far across it is at v from 0 (held) to 1 (the hem).

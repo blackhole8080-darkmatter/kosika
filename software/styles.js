@@ -212,7 +212,7 @@ void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(e
   const paint=program(FULL,`in vec2 uv; out vec4 o; ${NOISE}
 uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
 uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform float city,lift; uniform vec4 sun; // direction, size; city: whether the shot stands in one, and how far it has risen
-uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
+uniform float wetRoof; uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
 uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; uniform vec4 plate; // plate: with its last number 1, plain colour behind the figures instead of a sky; hit: an impact frame's centre on screen, and whether there is one
 float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
@@ -274,6 +274,15 @@ float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5
   float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sm,vec3(c.xy+vec2(i,j)*1.2/${SHADOW}.,c.z-.0008));return s/9.;}
 // lines ruled every per metres, wd wide, that fade before they crowd into a grey: mpp is the metres one pixel covers
 float ruled(float x,float per,float wd,float mpp){float d=abs(fract(x/per+.5)-.5)*per,w=max(wd,mpp*.9);return (1.-smoothstep(w*.5,w*.5+mpp*.9,d))*smoothstep(2.6,7.,per/mpp);}
+// a paved roof: courses of worn stone laid with staggered joints. x the stone's own tone, y the joint, z a crack, w how bare its middle is
+vec4 pavedAt(vec2 q,float mpp){float row=floor(q.y/.62),r0=h1(vec2(row,2.)),len=.86+.5*h1(vec2(row,5.)),u=q.x/len+r0,cell=floor(u);
+  vec2 g=vec2((u-cell)*len,q.y-row*.62),e=vec2(min(g.x,len-g.x),min(g.y,.62-g.y))+(vn(q*9.)-.5)*.018; float corner=length(max(vec2(.045)-e,0.)),edge=min(min(e.x,e.y),.045-corner),fine=1.-smoothstep(.05,.22,mpp);
+  float r=h1(vec2(cell*3.+.5,row)),j=(1.-smoothstep(.008,.008+max(.006,mpp*1.2),edge))*fine; float cr1=abs(vn(q*3.1+r*40.)-.5+(vn(q*13.)-.5)*.16);
+  return vec4(r,j,(1.-smoothstep(.006,.006+max(.010,mpp),cr1))*step(.80,h1(vec2(cell,row+9.)))*fine,smoothstep(.02,.16,edge));}
+// what a puddle at w shows: whatever stands in the way of the mirrored look, found in the picture itself, or the sky
+vec3 mirrorAt(vec3 w,vec3 R,vec2 p){for(int i=0;i<26;i++){float t=.05*pow(1.235,float(i)); vec3 v=w+R*t-eye; float z=dot(v,cf); if(z<.05)break; vec2 s=vec2(dot(v,cr)/(z*tanf.x),dot(v,cu)/(z*tanf.y))*.5+.5; if(any(lessThan(s,vec2(0.)))||any(greaterThan(s,vec2(1.))))break;
+    ivec2 a=ivec2(s*res);vec4 H=texelFetch(gP,a,0);float far=length(v);if(H.w>0.&&H.w<far&&H.w>far-.10-t*.30&&H.y>.03&&H.w<40.)return texelFetch(gA,a,0).rgb*mix(shade,vec3(1.),.45);}
+  vec3 d=normalize(vec3(R.x,max(R.y,.02),R.z)); return mix(mix(hill1,hill2,.5),skyAt(d,p),smoothstep(.10,.22,d.y+(vn(vec2(atan(d.x,-d.z)*26.,1.))-.5)*.16));}
 // the city: pigment by distance, each tower its own mix, with its floors, arches, friezes and ribs drawn on in line
 vec3 cityAt(vec4 A,vec3 n,vec4 P,vec2 f,float ws,out vec3 lineC,out float glow){float far=P.w,mpp=far*2.*tanf.y/res.y,id=A.r*255.,ty=floor(A.g*8.+.5),hf=A.b,s1=h1(vec2(id,3.7)),s2=h1(vec2(id,9.1)),s3=h1(vec2(id,17.3)); glow=0.;
   float t=clamp(log(max(far,22.)/22.)/log(17.),0.,1.); t=clamp(t+(s2-.5)*.20,0.,1.);
@@ -381,6 +390,13 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
         float in_=0.;for(int i=1;i<4;i++)in_=max(in_,dist(texelFetch(gP,clamp(ivec2(p-lv*w*.5*float(i)),ivec2(0),ivec2(res)-1),0)));if(in_>P.w+.22)w*=.3; // a strap thinner than its lit edge keeps most of its own colour
         ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
       if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
+      if(k>10.5&&n.y>.95&&abs(P.y)<.004){ // the floor of a roof
+        float mpp=P.w*2.*tanf.y/res.y/max(abs(E.y),.10); vec4 st=pavedAt(P.xz,mpp); float lit2=smoothstep(.35,.6,sh+wob*.15),old=fbm(P.xz*.7+4.);
+        c*=1.+(st.x-.5)*.30; c=mix(c,c*mix(hill1,vec3(1.),.45)*1.25,step(.72,st.x)*.55); c=mix(c,min(c*1.14+.015,vec3(1.)),st.w*smoothstep(.45,.6,vn(P.xz*5.+st.x*20.))*.5*lit2);
+        c=mix(c,c*mix(shade,vec3(1.),.35),smoothstep(.52,.62,old)*.40); c=mix(c,mix(c*shade,ink,.35),max(st.y*.85,st.z*.7));
+        if(wetRoof>0.){float m=fbm(P.xz*vec2(.42,.55)+11.)+(vn(P.xz*3.)-.5)*.05-st.y*.012,w=smoothstep(.0,.012,m-(.66-.14*wetRoof)),rimw=smoothstep(-.035,0.,m-(.66-.14*wetRoof));
+          c=mix(c,c*mix(shade,vec3(1.),.35),rimw*.7); if(w>0.){vec2 rp=vec2(vn(P.xz*7.+vec2(boil*.13,0.)),vn(P.xz*7.+vec2(5.,boil*.11)))-.5; vec3 R=reflect(-E,normalize(vec3(rp.x*.035,1.,rp.y*.035))); float fr=.42+.50*pow(1.-clamp(E.y,0.,1.),3.);
+            vec3 m2=mirrorAt(P.xyz,R,p); c=mix(c,mix(c*.55,m2,fr),w); float spark_=smoothstep(.965,.985,dot(R,L)); c=mix(c,sunC,spark_*w*lit2); glow+=spark_*w*lit2*.6; }}}
     } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
       float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
       float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
@@ -474,7 +490,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     // 3. the painting
     const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
-    set(paint,{lvp,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
+    set(paint,{lvp,wetRoof:o.wet||0,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
       sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
       cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
     const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);
