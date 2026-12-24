@@ -25,19 +25,27 @@ record StudyCannot { what: Text why: Text }
 // term is "" for a plain fact. says is the meaning alone, line the whole
 // line; both are word for word from the notes. year is 0 without a date.
 record StudyFact { id: Text topic: Number term: Text says: Text line: Text year: Number }
+// One part of the brief and what was made of it. kinds are the wishes heard in
+// it, cannot what it asks that I can't do, yours what only you can judge, rest
+// the words in it I made nothing of. asks is false for "I have an exam".
+record StudyPiece { words: Text kinds: Text[] cannot: Text[] absent: Text[] yours: Text[] rest: Text[] asks: Bool }
+// The same part as the plan says it. state is built, part, left out, cannot,
+// yours, unclear or said.
+record StudyAccount { words: Text state: Text says: Text kinds: Text[] }
 record StudyRead {
   title: Text
   wishes: StudyWish[]
   cannot: StudyCannot[]
   unsure: Text[]
   yours: Text[]
+  pieces: StudyPiece[]
   colour: Text
   topics: Text[]
   facts: StudyFact[]
   notes: Text
   problem: Text
 }
-record StudyPlan { read: StudyRead steps: Text[] told: Text }
+record StudyPlan { read: StudyRead steps: Text[] account: StudyAccount[] told: Text }
 record StudyFile { path: Text text: Text }
 record StudySite { files: StudyFile[] }
 record StudyCut { ask: Text notes: Text }
@@ -167,7 +175,7 @@ record StudyPart { kind: Text title: Text names: Text[] }
 
 fn st_parts() -> StudyPart[] {
   return [
-    {kind: "flashcards", title: "flashcards you can turn over", names: ["flashcards", "flashcard", "flash cards", "flash card", "cards", "flip", "flippable"]},
+    {kind: "flashcards", title: "flashcards you can turn over", names: ["flashcards", "flashcard", "flash cards", "flash card", "cards", "flip", "flippable", "click to reveal", "tap to reveal", "reveal"]},
     {kind: "quiz", title: "a quiz made from your notes", names: ["quiz", "quizzes", "test myself", "test me", "test ourselves", "test yourself", "test themselves", "test himself", "test herself", "test itself", "quiz me", "quiz myself", "practice questions", "practise questions", "questions", "question", "multiple choice", "self test", "test my"]},
     {kind: "feedback", title: "the quiz says right or wrong, shows the answer and keeps score", names: ["feedback", "right or wrong", "right wrong", "correct", "incorrect", "wrong", "correct answer", "correct answers", "correct or not", "score", "my mistakes", "got wrong", "get wrong", "got right", "i was right"]},
     {kind: "glossary", title: "a glossary from A to Z", names: ["glossary", "definitions", "definition", "key terms", "key words", "keywords", "vocabulary", "vocab", "word list", "terms"]},
@@ -176,7 +184,7 @@ fn st_parts() -> StudyPart[] {
     {kind: "dark", title: "a dark mode you can switch", names: ["dark", "night mode", "at night"]},
     {kind: "phone", title: "fits a phone screen", names: ["phone", "phones", "mobile", "small screen", "small screens", "tablet", "responsive", "thumb"]},
     {kind: "print", title: "a print button and a clean printed page", names: ["print", "printed", "printable", "printing", "on paper"]},
-    {kind: "timer", title: "a study timer", names: ["timer", "countdown", "pomodoro", "stopwatch"]},
+    {kind: "timer", title: "a 25 minute study timer", names: ["timer", "countdown", "pomodoro", "stopwatch"]},
     {kind: "timeline", title: "a timeline in date order", names: ["timeline", "time line", "date order", "order of dates", "chronological", "chronologically"]},
     {kind: "summary", title: "one page with everything at a glance", names: ["summary", "summaries", "overview", "cheat sheet", "at a glance", "one page", "key points", "key facts", "recap", "quick review"]},
     {kind: "topics", title: "a page for each topic, with a menu", names: ["topic", "topics", "each section", "sections", "chapter", "chapters", "categories", "category", "menu", "tabs", "navigation", "navigate", "pages", "grouped", "organised", "organized", "separate"]},
@@ -185,12 +193,12 @@ fn st_parts() -> StudyPart[] {
     {kind: "only", title: "only your notes, on one page, with nothing added", names: ["only my notes", "just my notes", "only the notes", "just the notes", "nothing else", "nothing extra", "no extra", "no extras", "no extra content", "no fancy stuff", "nothing fancy", "one single page", "single page", "one simple page", "no menu", "no menus"]},
     {kind: "exact", title: "your notes word for word", names: ["exactly", "word for word", "no editing", "unchanged", "as i wrote", "as i typed", "as i type it", "don't change", "without changing"]},
     {kind: "review", title: "your facts one at a time", names: ["review mode", "study mode", "one by one", "one at a time", "one fact at a time", "step through", "click through"]},
-    {kind: "notebox", title: "a page to write notes of your own, kept on this device", names: ["pasting", "paste in", "save notes", "save new notes", "paste my own", "let me paste", "delete notes", "edit notes", "our own notes", "my own notes", "own notes", "add notes", "add my own", "write notes", "type notes", "take notes", "jot", "jot down", "paste more", "add more notes", "personal notes", "space for notes"]},
+    {kind: "notebox", title: "a page to write notes of your own, kept on this device", names: ["pasting", "where i can paste", "box to paste", "place to paste", "paste in", "save notes", "save new notes", "paste my own", "let me paste", "delete notes", "edit notes", "our own notes", "my own notes", "own notes", "add notes", "add my own", "write notes", "type notes", "take notes", "jot", "jot down", "paste more", "add more notes", "personal notes", "space for notes"]},
     {kind: "numbered", title: "the facts numbered", names: ["numbered", "numbers", "number"]},
     {kind: "blackwhite", title: "black words on white", names: ["white background", "black text", "black on white", "black and white", "white page"]},
     {kind: "title", title: "the title you gave", names: ["title", "titled", "heading", "headline"]},
     {kind: "list", title: "each fact on its own line", names: ["list", "lists", "own line", "bullet", "bullets", "bullet points", "line by line", "one per line"]},
-    {kind: "offline", title: "works with no internet", names: ["offline", "without internet", "no internet", "without the internet", "without wifi", "no wifi", "without wi fi", "no wi fi", "no signal", "without a connection", "no connection"]}
+    {kind: "offline", title: "works with no internet", names: ["offline", "without internet", "needing internet", "needing the internet", "needing an internet connection", "needing wifi", "internet needed", "no internet", "without the internet", "without wifi", "no wifi", "without wi fi", "no wi fi", "no signal", "without a connection", "no connection"]}
   ]
 }
 
@@ -214,7 +222,7 @@ fn st_not_built() -> StudyCannot[] {
 
 // Taste is yours to judge: no check can say a page is calm.
 fn st_taste() -> Text[] {
-  return ["headings", "bold", "bolded", "easy to read", "readable", "clear text", "clear font", "easily read", "notebook", "layout", "neatly", "laid out", "elegant", "spacious", "spaced", "well spaced", "clean", "simple", "calm", "calming", "friendly", "fun", "nice", "pretty", "beautiful", "modern", "minimal", "minimalist", "cheerful", "bright", "soft", "gentle", "clear", "uncluttered", "not cluttered", "cute", "professional", "colourful", "colorful", "fast", "quick", "quickly", "cosy", "cozy", "soothing", "plain", "tidy", "distracting", "distractions", "easy to use", "neat"]
+  return ["headings", "bold", "bolded", "easy to read", "readable", "clear text", "clear font", "easily read", "clearly", "notebook", "layout", "neatly", "laid out", "elegant", "spacious", "spaced", "well spaced", "clean", "simple", "calm", "calming", "friendly", "fun", "nice", "pretty", "beautiful", "modern", "minimal", "minimalist", "cheerful", "bright", "soft", "gentle", "clear", "uncluttered", "not cluttered", "cute", "professional", "colourful", "colorful", "fast", "quick", "quickly", "cosy", "cozy", "soothing", "plain", "tidy", "distracting", "distractions", "easy to use", "neat"]
 }
 
 fn st_colours() -> Text[] {
@@ -258,7 +266,19 @@ fn st_sentences(text: Text) -> Text[] {
 fn st_clauses(sentence: Text) -> Text[] {
   let whole = sentence.replace("right or wrong", "right wrong").replace("right and wrong", "right wrong").replace("correct or incorrect", "right wrong")
   let cut = whole.replace(", ", "|").replace("; ", "|").replace(" and ", "|").replace(" with ", "|").replace(" plus ", "|").replace(" but ", "|but ").replace(" or ", "| or ").replace(" — ", "|").replace(" – ", "|").replace(" - ", "|").replace("—", "|").replace("(", "|").replace(")", "|").replace(": ", "|")
-  return for c in cut.split("|") where not c.trim().is_empty() { c.trim() }
+  let parts = for c in cut.split("|") where not c.trim().is_empty() { c.trim() }
+  // "When I open it, it should show my notes" is one wish, not two.
+  var out: Text[] = []
+  var start = ""
+  for i in 0 until parts.length() {
+    let part = parts[i]
+    let first = part.first_word().lower()
+    if start.is_empty() and ["when", "if", "while"].contains(first) and i + 1 < parts.length() { start = part } else {
+      out = out.append(if start.is_empty() { part } else { start + ", " + part })
+      start = ""
+    }
+  }
+  return out
 }
 
 fn st_leave_words() -> Text[] { return ["no", "without", "don't", "dont", "not", "never", "skip", "avoid", "nothing"] }
@@ -291,11 +311,27 @@ fn st_not_the_site(words: Text) -> Text {
 
 // Words that say nothing about what the site should be.
 fn st_small_words() -> Text[] {
-  return ["a", "an", "the", "i", "i'm", "i'd", "i've", "i'll", "me", "my", "it", "it's", "it'd", "its", "this", "that", "these", "those", "to", "of", "for", "in", "on", "at", "by", "from", "as", "is", "are", "be", "been", "so", "if", "and", "or", "but", "with", "want", "wants", "need", "needs", "would", "will", "could", "can", "should", "must", "like", "love", "please", "make", "makes", "build", "create", "include", "have", "has", "had", "add", "give", "show", "let", "lets", "some", "any", "all", "every", "each", "one", "just", "also", "too", "really", "very", "small", "little", "simple", "study", "studying", "website", "site", "web", "page", "notes", "note", "work", "works", "use", "using", "used", "help", "helps", "learn", "learning", "revise", "revision", "you", "your", "hi", "hey", "hello", "thanks", "thank", "here", "there", "when", "while", "where", "which", "what", "how", "only", "made", "based", "app", "able", "maybe", "something", "things", "thing", "own", "paste", "pasted", "below", "exam", "test", "go", "get", "do", "we", "they", "them", "up", "out", "through", "about", "into", "then", "than", "after", "before", "again", "myself", "over", "more", "most", "much", "many", "might", "not", "no", "without", "don't", "good", "great", "nice", "am", "was", "were", "set", "us", "our", "easily", "easy", "way", "looking", "hoping", "ideally", "open", "opens", "browser", "browsers", "change", "changes", "changing", "review", "read", "reading", "load", "loads", "instantly", "displayed", "appear", "appears", "material", "studied", "clearly", "listed", "facts", "fact", "information", "content", "text", "remember", "understand", "memorize", "memorise", "practice", "practise", "prepare", "class", "course", "lesson", "lessons", "tonight", "tomorrow", "week", "next", "between", "around", "without", "computer", "laptop", "even", "quickly", "well", "better", "extra", "tool", "tools", "code", "key", "main", "different", "words", "word", "back", "being", "locally", "local", "device", "saved", "saves", "save", "their", "names", "name", "opened", "order", "allow", "allows", "short", "mine", "two", "three", "four", "five", "six", "seven", "ten", "same", "time", "stuff", "bit", "lot", "sure", "keep", "see", "look", "looks", "feel", "feels", "start", "ready", "everything", "anything", "ability", "option", "part", "parts", "stay", "stays", "regular", "new", "learned", "learnt", "check", "kid's", "child's", "son's", "daughter's", "kids", "project", "place", "organize", "organise", "feature", "features", "section", "mark", "answers", "answer"]
+  return ["a", "an", "the", "i", "i'm", "i'd", "i've", "i'll", "me", "my", "it", "it's", "it'd", "its", "this", "that", "these", "those", "to", "of", "for", "in", "on", "at", "by", "from", "as", "is", "are", "be", "been", "so", "if", "and", "or", "but", "with", "want", "wants", "need", "needs", "would", "will", "could", "can", "should", "must", "like", "love", "please", "make", "makes", "build", "create", "include", "have", "has", "had", "add", "give", "show", "let", "lets", "some", "any", "all", "every", "each", "one", "just", "also", "too", "really", "very", "small", "little", "simple", "study", "studying", "website", "site", "web", "page", "notes", "note", "work", "works", "use", "using", "used", "help", "helps", "learn", "learning", "revise", "revision", "you", "your", "hi", "hey", "hello", "thanks", "thank", "here", "there", "when", "while", "where", "which", "what", "how", "only", "made", "based", "app", "able", "maybe", "something", "things", "thing", "own", "paste", "pasted", "below", "exam", "test", "go", "get", "do", "we", "they", "them", "up", "out", "through", "about", "into", "then", "than", "after", "before", "again", "myself", "over", "more", "most", "much", "many", "might", "not", "no", "without", "don't", "good", "great", "nice", "am", "was", "were", "set", "us", "our", "easily", "easy", "way", "looking", "hoping", "ideally", "open", "opens", "browser", "browsers", "change", "changes", "changing", "review", "read", "reading", "load", "loads", "instantly", "displayed", "appear", "appears", "material", "studied", "clearly", "listed", "facts", "fact", "information", "content", "text", "remember", "understand", "memorize", "memorise", "practice", "practise", "prepare", "class", "course", "lesson", "lessons", "tonight", "tomorrow", "week", "next", "between", "around", "without", "computer", "laptop", "even", "quickly", "well", "better", "extra", "tool", "tools", "code", "key", "main", "different", "words", "word", "back", "being", "locally", "local", "device", "saved", "saves", "save", "their", "names", "name", "opened", "order", "allow", "allows", "short", "mine", "two", "three", "four", "five", "six", "seven", "ten", "same", "time", "stuff", "bit", "lot", "sure", "keep", "see", "look", "looks", "feel", "feels", "start", "ready", "everything", "anything", "ability", "option", "part", "parts", "stay", "stays", "regular", "new", "mode", "button", "completely", "built", "needed", "ones", "learned", "learnt", "check", "kid's", "child's", "son's", "daughter's", "kids", "project", "place", "organize", "organise", "feature", "features", "section", "mark", "answers", "answer"]
+}
+
+// Words around a wish that change nothing about it.
+fn st_fillers() -> Text[] {
+  return ["shows", "showing", "asks", "ask", "picks", "pick", "turn", "turns", "tells", "gives", "instant", "theme", "themed", "view", "background", "light", "system", "tracker", "format", "box", "boxes", "per", "he", "she", "his", "her", "him", "we've", "we'd", "who's", "click", "clicking", "interface", "generator", "mixes", "mixing", "later", "eyes", "take", "kid", "design", "nicely", "basic", "point", "says", "here's", "likes", "needing", "anytime", "directly", "off", "app", "area", "end", "write"]
 }
 
 fn st_wish(kind: Text, count: Number, words: Text, on: Bool) -> StudyWish {
   return {kind: kind, count: count, words: words, on: on}
+}
+
+// Greetings, the ask for a site itself, and "here are my notes": no wish more.
+fn st_only_says(words: Text) -> Bool {
+  if st_not_the_site(words).trim().is_empty() { return true }
+  if ["hi", "hey", "hello", "please", "thanks", "also", "ok", "okay", "ideally"].contains(words.trim()) { return true }
+  if ["from my notes", "my notes", "from these notes", "from the notes", "based on my notes"].contains(words.trim()) { return true }
+  // "It should have:" and "Things I need:" open a list; what is in it follows.
+  let list = words.words()
+  if ["have", "need", "include", "things", "parts", "small", "features"].contains(list[list.length() - 1]) and (for w in list where not st_small_words().contains(w) and st_number(w) == 0 { w }).is_empty() { return true }
+  return st_any(words, ["notes", "note"]) and st_any(words, ["here", "here's", "below"])
 }
 
 // The wishes in the brief, in order, each once. `cannot` and `unsure` hold
@@ -305,6 +341,7 @@ fn st_wishes(ask: Text) -> StudyRead {
   var cannot: StudyCannot[] = []
   var unsure: Text[] = []
   var yours: Text[] = []
+  var pieces: StudyPiece[] = []
   var colour = ""
   let subject = st_words(st_name(ask, [])).words()
   for sentence in st_sentences(ask) {
@@ -321,6 +358,11 @@ fn st_wishes(ask: Text) -> StudyRead {
       // "no ads, links or pop-ups" leaves out all three
       leaving = st_leave_out(words) or leaving and turn <= last_or and not st_any(words, ["just", "on", "work", "works", "save", "use", "study", "want", "should", "let", "show"])
       var known = false
+      var kinds: Text[] = []
+      var refused: Text[] = []
+      var absent: Text[] = []
+      var taste: Text[] = []
+      var heard: Text[] = []
       for p in st_parts() {
         // "dark blue" is a colour, not a dark mode
         if p.kind == "dark" and st_any(words, for c in st_colours() { "dark " + c }) { continue }
@@ -331,6 +373,9 @@ fn st_wishes(ask: Text) -> StudyRead {
         // Some things can only be there or be left unsaid.
         if not on and ["feedback", "phone", "bigtext", "list", "numbered", "blackwhite", "title"].contains(p.kind) { continue }
         known = true
+        kinds = kinds.append(p.kind)
+        for n in p.names { if words.contains(" " + n + " ") { heard = heard.concat(n.words()) } }
+        if p.kind == "timer" { heard = heard.concat(["25", "minute", "minutes"]) }
         let count = if p.kind == "quiz" { st_count(words, ["question", "questions", "quiz"]) } else if p.kind == "flashcards" { st_count(words, ["flashcards", "flashcard", "cards", "flash"]) } else { 0 }
         var at = 0 - 1
         for i in 0 until wishes.length() { if wishes[i].kind == p.kind { at = i } }
@@ -344,29 +389,42 @@ fn st_wishes(ask: Text) -> StudyRead {
         if colour.is_empty() and words.contains(" " + c + " ") and not st_any(words, ["checkmark", "checkmarks", "check", "tick", "ticks", "correct", "right", "wrong"]) and not leaving and wishing {
           colour = c
           known = true
+          kinds = kinds.append("colour")
+          heard = heard.append(c)
           wishes = wishes.append(st_wish("colour", 0, sentence, true))
         }
       }
       for c in st_not_built() {
         if words.contains(" " + c.what + " ") {
           known = true
-          if wishing and not leaving { cannot = cannot.append(c) }
+          heard = heard.concat(c.what.words())
+          if leaving { absent = absent.append(c.what) }
+          if wishing and not leaving {
+            cannot = cannot.append(c)
+            refused = refused.append(c.what)
+          }
         }
       }
       for t in st_taste() {
         if words.contains(" " + t + " ") {
           known = true
+          heard = heard.concat(t.words())
+          if wishing { taste = taste.append(t) }
           if wishing and not yours.contains(t) { yours = yours.append(t) }
         }
       }
       let left = for w in st_not_the_site(words).words() where not st_small_words().contains(w) and not subject.contains(w) { w }
       // like “Ohm's Law” or “Circuits”: examples of the wish before them
-      let example = named_before and (clause.contains("“") or clause.contains("\"")) and left.length() <= 4
+      let example = named_before and left.length() <= 4 and (for w in ["like “", "like \"", "or “", "or \"", "such as “", "such as \""] where clause.lower().starts_with(w) { w }).length() > 0
       if known { named_before = true }
-      if wishing and not known and left.length() > 0 and not leaving and not example { unsure = unsure.append(clause.trim_marks(".,;:!?")) }
+      // Asked for, with nothing made of it: said, even when its words are all
+      // plain ones, as in "let me add a small note next to each fact".
+      let open = wishing and not known and not example and not st_only_says(words)
+      if open { unsure = unsure.append(clause.trim_marks(".,;:!?")) }
+      pieces = pieces.append({words: clause, kinds: kinds, cannot: refused, absent: absent, yours: taste, rest: for w in left where not heard.contains(w) and not st_fillers().contains(w) and not (st_number(w) > 0 and (kinds.contains("quiz") or kinds.contains("flashcards"))) { w }, asks: open or known and wishing or not kinds.is_empty()})
     }
   }
-  return {title: "", wishes: wishes, cannot: cannot, unsure: unsure, yours: yours, colour: colour, topics: [], facts: [], notes: "", problem: ""}
+  return {title: "", wishes: wishes, cannot: cannot, unsure: unsure, yours: yours, pieces: pieces, colour: colour, topics: [], facts: [], notes: "", problem: ""}
 }
 
 // -------------------------------------------------------------- the notes
@@ -511,7 +569,7 @@ fn st_notes(start: StudyRead, notes: Text) -> StudyRead {
   }
   let used = for i in 0 until topics.length() where not (for f in facts where f.topic == i { f }).is_empty() { i }
   let kept = for f in facts { {id: f.id, topic: used.index_of(f.topic).or(0), term: f.term, says: f.says, line: f.line, year: f.year} }
-  return {title: start.title, wishes: start.wishes, cannot: start.cannot, unsure: start.unsure, yours: start.yours, colour: start.colour, topics: for i in used { topics[i] }, facts: kept, notes: notes, problem: start.problem}
+  return {title: start.title, wishes: start.wishes, cannot: start.cannot, unsure: start.unsure, yours: start.yours, pieces: start.pieces, colour: start.colour, topics: for i in used { topics[i] }, facts: kept, notes: notes, problem: start.problem}
 }
 
 // What the site is about: the words after "studying", "on" or "about" in the
@@ -581,11 +639,18 @@ fn st_wanted(read: StudyRead, kind: Text) -> Number {
   return 0
 }
 
+// The line that hands over the notes is a part of the brief too.
+fn st_all_pieces(r: StudyRead, ask: Text) -> StudyRead {
+  let last = ask.trim_end().slice(st_ask_only(ask).trim_end().length(), ask.trim_end().length()).trim()
+  if last.is_empty() { return r }
+  return {title: r.title, wishes: r.wishes, cannot: r.cannot, unsure: r.unsure, yours: r.yours, pieces: r.pieces.append({words: last, kinds: [], cannot: [], absent: [], yours: [], rest: [], asks: false}), colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: r.problem}
+}
+
 // The brief and what the notes can give, brought together: a wish the notes
 // are too short for is made as big as they allow, and that is said.
 fn st_read(text: Text) -> StudyRead {
   let cut = st_cut(text)
-  let r = st_notes(st_wishes(st_ask_only(cut.ask)), cut.notes)
+  let r = st_notes(st_all_pieces(st_wishes(st_ask_only(cut.ask)), cut.ask), cut.notes)
   if r.facts.length() < 3 {
     let why = if cut.notes.trim().is_empty() { "I found no notes in the brief. Paste them under a line that says Notes:" } else { "I found fewer than three facts in the notes. Write one fact on each line under Notes:" }
     return st_with(r, r.wishes, r.cannot, why)
@@ -629,12 +694,12 @@ fn st_single(wishes: StudyWish[]) -> Bool {
 fn st_with(r: StudyRead, wishes: StudyWish[], cannot: StudyCannot[], problem: Text) -> StudyRead {
   let seen = (for c in cannot { c.what + "|" + c.why }).unique()
   let once = for s in seen { {what: s.split("|")[0], why: s.split("|")[1]} }
-  return {title: r.title, wishes: wishes, cannot: once, unsure: r.unsure.unique(), yours: r.yours, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: problem}
+  return {title: r.title, wishes: wishes, cannot: once, unsure: r.unsure.unique(), yours: r.yours, pieces: r.pieces, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: problem}
 }
 
 fn st_named(text: Text) -> StudyRead {
   let r = st_read(text)
-  return {title: st_name(st_cut(text).ask, r.topics), wishes: r.wishes, cannot: r.cannot, unsure: r.unsure, yours: r.yours, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: r.problem}
+  return {title: st_name(st_cut(text).ask, r.topics), wishes: r.wishes, cannot: r.cannot, unsure: r.unsure, yours: r.yours, pieces: r.pieces, colour: r.colour, topics: r.topics, facts: r.facts, notes: r.notes, problem: r.problem}
 }
 
 // --------------------------------------------------------------- the plan
@@ -646,11 +711,70 @@ fn st_say_wish(w: StudyWish, colour: Text) -> Text {
   return st_title(w.kind)
 }
 
+// What becomes of each part of the brief, in your order, with nothing skipped.
+fn st_account(r: StudyRead) -> StudyAccount[] {
+  return for p in r.pieces { st_account_of(p, r) }
+}
+
+fn st_account_of(p: StudyPiece, r: StudyRead) -> StudyAccount {
+  var says: Text[] = []
+  var built = 0
+  var missing = 0
+  var out = 0
+  for k in p.kinds {
+    var found = false
+    for w in r.wishes {
+      if w.kind == k and w.on {
+        built += 1
+        found = true
+        says = says.append(st_say_wish(w, r.colour))
+      } else if w.kind == k {
+        out += 1
+        found = true
+        says = says.append("left out, as you asked: " + st_title(k))
+      }
+    }
+    for c in r.cannot {
+      if c.what.ends_with(st_title(k)) or k == "topics" and c.what == "leaving out the menu" {
+        missing += 1
+        found = true
+        says = says.append("not " + c.what + ": " + c.why)
+      }
+    }
+    if not found {
+      missing += 1
+      says = says.append("nothing for " + st_title(k) + " in this site")
+    }
+  }
+  for c in r.cannot {
+    if p.cannot.contains(c.what) {
+      missing += 1
+      says = says.append("no " + c.what + ": " + c.why)
+    }
+  }
+  if not p.absent.is_empty() {
+    out += 1
+    says = says.append("left out, as you asked: " + p.absent.join(", "))
+  }
+  if not p.yours.is_empty() { says = says.append("for you to judge: " + p.yours.join(", ")) }
+  let rest = p.asks and not p.rest.is_empty() and not (p.kinds.is_empty() and p.cannot.is_empty() and p.absent.is_empty() and p.yours.is_empty())
+  if rest { says = says.append("I made nothing of: " + p.rest.join(" ")) }
+  let state = if not p.asks { "said" } else if says.is_empty() { "unclear" } else if built > 0 and (missing > 0 or rest) { "part" } else if built > 0 { "built" } else if missing > 0 { "cannot" } else if out > 0 { "left out" } else { "yours" }
+  return {words: p.words, state: state, says: if state == "said" { "nothing to build in this" } else if state == "unclear" { "I did not understand this, so nothing is built for it" } else { says.join("; ") }, kinds: p.kinds}
+}
+
+fn st_mark(state: Text) -> Text {
+  if state == "built" { return "Yes" }
+  if state == "part" { return "Partly" }
+  if state == "left out" { return "Left out" }
+  if state == "yours" { return "Your call" }
+  return "No"
+}
+
 fn st_plan(text: Text) -> StudyPlan {
   let r = st_named(text)
-  if not r.problem.is_empty() { return {read: r, steps: [], told: r.problem} }
+  if not r.problem.is_empty() { return {read: r, steps: [], account: [], told: r.problem} }
   let build = for w in r.wishes where w.on { st_say_wish(w, r.colour) }
-  let out = for w in r.wishes where not w.on { st_title(w.kind) }
   let steps = [
     "Read " + r.facts.length().to_text() + " facts in " + r.topics.length().to_text() + " topic(s) from your notes",
     "Write the pages in an empty test folder: " + build.join("; "),
@@ -659,11 +783,12 @@ fn st_plan(text: Text) -> StudyPlan {
     "Give you the site and its test record"
   ]
   var told = "Study site: " + r.title + ". From your notes (" + r.facts.length().to_text() + " facts, " + r.topics.length().to_text() + " topics, starting at “" + r.facts[0].line.words().take(6).join(" ") + "…”) I would build: " + build.join("; ") + "."
-  if not out.is_empty() { told += " Left out, as you asked: " + out.join("; ") + "." }
-  if not r.cannot.is_empty() { told += " I can't do: " + (for c in r.cannot { c.what + " (" + c.why + ")" }).join("; ") + "." }
-  if not r.unsure.is_empty() { told += " I did not understand, so it will not be there: " + (for u in r.unsure { "“" + u + "”" }).join("; ") + "." }
-  if not r.yours.is_empty() { told += " For you to judge, not me: " + r.yours.join(", ") + "." }
-  return {read: r, steps: steps, told: told}
+  let account = st_account(r)
+  told += "\n\nWhat you asked, part by part:"
+  for a in account { if a.state != "said" { told += "\n- " + st_mark(a.state) + ": “" + a.words.trim_marks(".,;:!? ") + "”: " + a.says + "." } }
+  let other = for a in account where a.state == "said" { "“" + a.words.trim_marks(".,;:!? ") + "”" }
+  if not other.is_empty() { told += "\nI heard no request in: " + other.join(" ") + "." }
+  return {read: r, steps: steps, account: account, told: told}
 }
 
 // ---------------------------------------------------- cards and questions
@@ -937,7 +1062,7 @@ test "the wishes are read, each with the words it came from" {
 }
 test "what was said to be left out is left out" {
   expect not st_has(st_named(st_example()), "glossary")
-  expect st_plan(st_example()).told.contains("Left out, as you asked: a glossary")
+  expect st_plan(st_example()).told.contains("left out, as you asked: a glossary")
 }
 test "what cannot be built is said, not dropped" {
   expect (for c in st_named(st_example()).cannot { c.what }) == ["pictures"]
@@ -1054,4 +1179,17 @@ test "an often belongs to what is said, not to the term" {
 test "the name leaves out whose project it is" {
   expect st_name("Can you make a study site for my kid’s volcano project?", []) == "Volcano"
   expect st_name("Build a study website for computer networks that lets me add or edit notes.", []) == "Computer networks"
+}
+test "every part of the brief is in the account, in its own words" {
+  expect (for a in st_plan("I'm studying rivers. Make me a study site with a quiz, a small note next to each fact, and a hologram.\n\nNotes:\n- Source: where a river starts\n- Mouth: where it meets the sea\n- Delta: land at the mouth").account { a.state }) == ["said", "said", "built", "unclear", "unclear", "said"]
+}
+test "what the account builds is what the site has" {
+  expect (for a in st_plan(st_example()).account where a.state == "left out" { a.kinds }) == [["glossary"]]
+  expect (for a in st_plan(st_example()).account where a.state == "cannot" { a.words }) == ["with pictures"]
+}
+test "small parts of the brief are not hidden" {
+  expect (for a in st_plan("Make me a study site with a quiz, a \"redo\" button, no images and a 25 minute timer. When I open it, it should glow.\n\nNotes:\n- Source: where a river starts\n- Mouth: where it meets the sea\n- Delta: land at the mouth").account { a.state }) == ["said", "built", "unclear", "left out", "built", "unclear", "said"]
+}
+test "a timer of another length is only partly built" {
+  expect (for a in st_plan("Make me a study site with a 10 minute timer.\n\nNotes:\n- Source: where a river starts\n- Mouth: where it meets the sea\n- Delta: land at the mouth").account where a.kinds.contains("timer") { a.state }) == ["part"]
 }

@@ -117,8 +117,8 @@ def new_record(run: str, text: str, plan: dict[str, Any]) -> dict[str, Any]:
         "format": FORMAT, "run": run, "kind": "study-site", "by": "Kosi", "state": "proposed",
         "asked": {"text": text, "sha256": _sha(text.encode("utf-8"))},
         "made_with": {"builder": _sha(b"".join(_source(p) for p in (PROGRAM, *SHARED))), "checker": _sha(b"".join(_source(p) for p in CHECKER)), "model": None},
-        "plan": {"told": plan["told"], "steps": plan["steps"], "read": plan["read"]},
-        "yes": None, "attempts": [], "told": "", "times": {"proposed": round(time.time())},
+        "plan": {"told": plan["told"], "steps": plan["steps"], "account": plan["account"], "read": plan["read"]},
+        "yes": None, "attempts": [], "account": [], "told": "", "times": {"proposed": round(time.time())},
     }
 
 
@@ -156,6 +156,30 @@ def _write(site: Path, text: str, mend: list[str]) -> list[dict[str, Any]]:
     return [{"path": name, "sha256": _sha(data), "bytes": len(data)} for name, data in files]
 
 
+def accounted(account: list[dict[str, Any]], checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The plan's account of the brief again, now with what the checks found
+    for each part. checked is passed, failed, or none where no check can say."""
+
+    rows = []
+    for row in account:
+        found = [c for c in checks if c["for"] in row["kinds"]]
+        rows.append({**row, "checks": [c["id"] for c in found], "checked": "none" if not found else "passed" if all(c["passed"] for c in found) else "failed"})
+    return rows
+
+
+def summed_up(rows: list[dict[str, Any]]) -> str:
+    """The account in one breath, with each part that was not built named."""
+
+    asked = [r for r in rows if r["state"] != "said"]
+    done = [r for r in asked if r["state"] in ("built", "left out") and r["checked"] == "passed"]
+    told = f"Of the {len(asked)} parts of your ask, {len(done)} are done and checked."
+    for state, say in (("part", "Done in part"), ("cannot", "Can't do"), ("unclear", "Not understood, so not built"), ("yours", "For you to judge")):
+        named = [f"“{r['words'].strip(' .,;:!?')}”" for r in asked if r["state"] == state]
+        if named:
+            told += f" {say}: " + "; ".join(named) + "."
+    return told
+
+
 def _attempts(folder: Path, record: dict[str, Any], tell: Callable[[str], None]) -> None:
     """Build, check, and once mend and check again. Fills record in place."""
 
@@ -173,10 +197,12 @@ def _attempts(folder: Path, record: dict[str, Any], tell: Callable[[str], None])
         record["attempts"].append(attempt)
         tell("Checking them in a real browser")
         try:
-            attempt["checks"] = judge(site, text, read, folder / "browser", folder / "start.png")
+            attempt["checks"] = judge(site, text, read, folder / "browser", folder / "start.png", plan=record["plan"])
         except page_browser.BrowserError as exc:
             record["state"], record["told"] = "unchecked", f"The site is built but nobody has checked it: {exc}."
             return
+        finally:
+            record["account"] = accounted(record["plan"]["account"], attempt["checks"])
         failed = [c for c in attempt["checks"] if not c["passed"]]
         if not failed:
             total = len(attempt["checks"])
@@ -246,7 +272,7 @@ def _compared(record: dict[str, Any]) -> dict[str, Any]:
     return {"the plan": record["plan"], "how many tries": len(record["attempts"]),
             "the pages": [a["files"] for a in record["attempts"]],
             "the mend": [a["mend"] for a in record["attempts"]],
-            "the check results": [a["checks"] for a in record["attempts"]], "how it ended": record["state"]}
+            "the check results": [a["checks"] for a in record["attempts"]], "how it ended": record["state"], "the account of the brief": record.get("account", [])}
 
 
 def replay(record: dict[str, Any], folder: Path, tell: Callable[[str], None] = lambda _t: None) -> dict[str, Any]:
@@ -301,14 +327,14 @@ def answer(text: str, steps: list[dict[str, Any]], emit: Any = None) -> dict[str
     _say_plan(emit, plan)
     read = record["plan"]["read"]
     steps.append(_step(f"study_site.kos read {len(read['facts'])} facts and {len(read['wishes'])} wishes, and planned the site; nothing is built yet", began, short="Plan the site", graph="Study site"))
-    return {"plan": plan, "tool": "Study site", "chat": {"text": record["plan"]["told"] + " Shall I build it?", "by": "words"},
+    return {"plan": plan, "tool": "Study site", "chat": {"text": record["plan"]["told"] + "\n\nShall I build it?", "by": "words"},
             "actions": [{"label": "Build the study site", "action": "site.build", "params": {"run": record["run"]}}], "steps": steps}
 
 
 def result(record: dict[str, Any], root: Path | None = None) -> dict[str, Any]:
     folder = _folder(record["run"], root)
     word = {"passed": "Your study site is ready.", "unchecked": "Your study site is built, but not checked.", "failed": "The study site did not pass, so don't rely on it yet."}[record["state"]]
-    return {"told": f"{word} {record['told']} Open {folder / 'site' / 'index.html'}. The test record is {folder / 'record.json'}.",
+    return {"told": f"{word} {record['told']} {summed_up(record.get('account', []))} Open {folder / 'site' / 'index.html'}. The test record is {folder / 'record.json'}.",
             "state": record["state"], "run": record["run"], "site": str(folder / "site" / "index.html"), "record": str(folder / "record.json")}
 
 

@@ -1,0 +1,79 @@
+[
+  {
+    "brief": "sealed-7",
+    "brief_sha256": "c1102f813c9e4fcd017ac85440782114c20fcfaf112a9ea65a64e1d594b49c7c",
+    "run": "study-20261224-042522-7a9623",
+    "state": "passed",
+    "told": "All 13 checks passed after one mend: ask in more ways, so the quiz is long enough.",
+    "checks": 13,
+    "passed": 13,
+    "mends": [
+      "ask in more ways, so the quiz is long enough"
+    ],
+    "built": [
+      "offline",
+      "list",
+      "flashcards",
+      "notebox",
+      "quiz",
+      "feedback",
+      "review"
+    ],
+    "cannot": [
+      "a page for each topic, with a menu"
+    ],
+    "not_understood": [
+      "so it can adapt to my learning style",
+      "form",
+      "It should also let me add",
+      "or delete verbs easily",
+      "I want it to feel like a personal study tool",
+      "not something complicated"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "clean"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended, the account of the brief."
+  },
+  {
+    "brief": "sealed-8",
+    "brief_sha256": "6bc15f528d9e46d90cd70404780b1b7bbd3519c282f1a6b37dbafdb4bdf33101",
+    "run": "study-20261224-042522-1c81aa",
+    "state": "passed",
+    "told": "All 11 checks passed the first time.",
+    "checks": 11,
+    "passed": 11,
+    "mends": [],
+    "built": [
+      "offline",
+      "notebox",
+      "flashcards",
+      "quiz",
+      "phone"
+    ],
+    "cannot": [
+      "add questions",
+      "a timeline in date order",
+      "a page for each topic, with a menu"
+    ],
+    "not_understood": [
+      "answers"
+    ],
+    "for_you_to_judge": [
+      "simple",
+      "quick",
+      "clean",
+      "easy to read",
+      "minimal",
+      "notebook",
+      "headings",
+      "bold",
+      "clearly",
+      "spaced"
+    ],
+    "replay_same": true,
+    "replay_told": "The replay came out the same: the plan, how many tries, the pages, the mend, the check results, how it ended, the account of the brief."
+  }
+]

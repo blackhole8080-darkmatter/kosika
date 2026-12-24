@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 
@@ -124,6 +125,24 @@ class _Judge:
         named = sorted({m for p in self.site.iterdir() if p.is_file()
                         for m in re.findall(r"(?:src|href|url|fetch|import)\W{1,3}((?:https?:)?//[^\s\"')]+)", p.read_text(encoding="utf-8"))})
         return not away and not named, ("it asked for " + ", ".join((away + named)[:3])) if away or named else "with the internet cut off, every page opened and nothing outside the folder was asked for"
+
+    def account(self, plan: dict[str, Any]) -> tuple[bool, str]:
+        """Held against the brief itself, not against what the reader made of
+        it: a word of the ask that is in no line of the account was dropped."""
+
+        joins = {"and", "or", "but", "with", "plus"}
+        ask = self.whole_brief.rstrip()
+        notes = self.read["notes"].rstrip()
+        if notes and ask.endswith(notes):
+            ask = ask[: len(ask) - len(notes)]
+        have = Counter(w for row in plan["account"] for w in _words(row["words"]))
+        gone = [w for w, n in Counter(_words(ask)).items() if w not in joins and n > have[w]]
+        unsaid = [row["words"] for row in plan["account"] if not set(_words(row["words"])) <= set(_words(plan["told"]))]
+        on = {w["kind"] for w in self.read["wishes"] if w["on"]}
+        empty = [row["words"] for row in plan["account"] if row["state"] == "built" and not on & set(row["kinds"])]
+        if gone or unsaid or empty:
+            return False, "; ".join(f"{what}: {', '.join(found[:5])}" for what, found in (("words of your brief that are nowhere in the plan", gone), ("in the account but not said", unsaid), ("said to be built, but not planned", empty)) if found)
+        return True, f"all {len(plan['account'])} parts of your brief are there"
 
     def from_notes(self) -> tuple[bool, str]:
         # A line that says only "Notes:" is where the notes begin. Reading them
@@ -473,7 +492,7 @@ def near_colour(r: int, g: int, b: int) -> str:
     return "red"
 
 
-def judge(site: Path, brief: str, read: dict[str, Any], profile: Path, picture: Path | None = None, only: str = "") -> list[dict[str, Any]]:
+def judge(site: Path, brief: str, read: dict[str, Any], profile: Path, picture: Path | None = None, only: str = "", plan: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Every check for this site, in a browser that keeps its profile in
     `profile` and forgets it afterwards. Raises BrowserError when there is no
     browser to look with: that is "not checked", never "passed". `only` runs one
@@ -486,6 +505,8 @@ def judge(site: Path, brief: str, read: dict[str, Any], profile: Path, picture: 
         j.check("opens", "always", "Every page opens without an error", j.opens)
         j.check("links", "always", "Every link leads somewhere, and every page can be reached", j.links)
         j.check("notes", "always", "Everything on the site is from your notes, and all of your notes are there", j.from_notes)
+        if plan is not None:
+            j.check("account", "always", "The plan says what became of every part of your brief", lambda: j.account(plan))
         j.check("readable", "always", "The words stand out from their background", j.readable)
         kinds = [w["kind"] for w in read["wishes"] if w["on"]]
         j.check("offline", "offline", "It works with no internet", j.offline)
