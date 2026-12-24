@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · One scene in 2D, 2.5D and 3D, and a multiplane camera
+
+Changed: new `std/anime_planes.kos` plans 2.5D: flat drawings hung at different
+distances, and where each lands as a camera slides and pushes past them. It says
+what would break the illusion (drawings out of order, the camera going through
+one, an edge coming into the picture, a move too small to see). `software/planes.js`
+paints it. `software/ways.mjs` draws one shot and close-up in 2D and in 2.5D, and
+`examples/software/dusk_ways.kos` is the same shot in 3D. `world.js` can paint
+one layer at a time, `stage.js` offers its grade on its own, and `face.js` can
+draw a figure on nothing.
+
+Verified: 3 tests in the new module pass in both engines, and the 3D scene has no
+problems. A world, four duel drawings and a portrait painted the old way are
+byte-identical before and after. All three films were looked at.
+
+Untested: playback on a laptop. In 2D and 2.5D the portrait's neck does not join
+its shoulders at the back, and the figure in the wide shot has no face.
+
 ## 2026-12-23 · Film figures with real anatomy, and faces with a profile
 
 Changed: `software/figure.js` builds the trunk, arms, legs and face from measured

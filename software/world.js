@@ -9,7 +9,10 @@
 //   mist    soft bands of horizon-coloured air between the layers
 //   bleed   the sun's glow spilling over the silhouettes near it
 //
-//   KosikaWorld.paint(ctx, world, W, H)
+//   KosikaWorld.paint(ctx, world, W, H, { only })
+//     only(name)   paint just the drawings it says yes to: 'sky', a layer's kind, or
+//                  'mist'. For 2.5D, where each hangs at its own distance. Left out,
+//                  the whole world is painted.
 //
 // Kosika decides and checks the world; this file only paints it. Places are
 // on a grid 100 tall, so one unit is H / 100 pixels.
@@ -18,14 +21,17 @@
   const rgba = (h, a) => { const c = hex(h); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
   const mix = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
-  function paint(ctx, w, W, H) {
+  function paint(ctx, w, W, H, o = {}) {
+    const want = o.only || (() => true);
     const u = H / 100, sky = w.sky, hz = w.horizon * u;
     let seed = 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const sx = sky.sun_x * u, sy = sky.sun_y * u, sr = sky.sun_r * u * 0.42;
     ctx.save();
 
     // the sky
-    let g = ctx.createLinearGradient(0, 0, 0, hz);
+    let g;
+    if (want('sky')) {
+    g = ctx.createLinearGradient(0, 0, 0, hz);
     g.addColorStop(0, sky.top); g.addColorStop(0.55, sky.mid); g.addColorStop(1, sky.horizon);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // the sun's glow, wide and soft, then a hotter core
@@ -53,10 +59,13 @@
     ctx.fillStyle = sky.sun_hue; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill();
     if (sky.moon) { ctx.fillStyle = rgba(sky.mid, 0.35); ctx.beginPath(); ctx.arc(sx + sr * 0.35, sy - sr * 0.2, sr * 0.85, 0, 7); ctx.fill(); }
 
+    }
+
     // the layers, back to front, with mist between them
-    const mist = [...w.mist].sort((a, b) => a - b);
+    const mist = want('mist') ? [...w.mist].sort((a, b) => a - b) : [];
     let mi = 0;
     for (const s of w.shapes) {
+      if (!want(s.kind)) continue;
       const p = s.points, n = p.length / 2;
       // mist that lies behind this layer
       const top = Math.min(...p.filter((_, i) => i % 2 === 1));
@@ -116,6 +125,7 @@
     while (mi < mist.length) { band(mist[mi]); mi++; }
 
     // the sun's light spilling over the silhouettes near it
+    if (o.only) { ctx.restore(); return; }
     ctx.globalCompositeOperation = 'screen';
     g = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.3);
     g.addColorStop(0, rgba(sky.sun_hue, 0.35)); g.addColorStop(1, rgba(sky.sun_hue, 0));

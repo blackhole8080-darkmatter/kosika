@@ -258,16 +258,20 @@
       ctx.restore();
     }
     // the grade: shadows lean to one colour, lights to another, and the frame's edge darkens
-    if (o.grade || st.lights.length) {
-      const G = st.grade;
-      ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = G.amount * 1.6; ctx.fillStyle = G.shadow; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = G.amount * 1.6; // soft light: the lights warm, the blacks stay black
-      const hl = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.45); hl.addColorStop(0, G.highlight); hl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = hl; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 1;
-      const vg = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.45, W / 2, H * 0.5, W * 0.62); vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#6a5070'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-    }
+    if (o.grade || st.lights.length) tint(ctx, st, W, H);
     return { worldOnly, masks };
+  }
+
+  // The grade on its own, for a picture put together from several drawings (software/planes.js).
+  function tint(ctx, st, W, H) {
+    const u = H / 100, sx = st.world.sky.sun_x * u, sy = st.world.sky.sun_y * u;
+    const G = st.grade;
+    ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = G.amount * 1.6; ctx.fillStyle = G.shadow; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = G.amount * 1.6; // soft light: the lights warm, the blacks stay black
+    const hl = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.45); hl.addColorStop(0, G.highlight); hl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = hl; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 1;
+    const vg = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.45, W / 2, H * 0.5, W * 0.62); vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#6a5070'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   // Each figure against the world behind it: how much darker its body is, how much rim
@@ -287,7 +291,7 @@
     });
   }
 
-  const api = { paint, measure };
+  const api = { paint, measure, tint };
   if (typeof window !== 'undefined') window.KosikaStage = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();
