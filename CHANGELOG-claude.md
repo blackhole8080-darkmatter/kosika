@@ -191,6 +191,12 @@ container: no repeats. On the laptop: six lines of talk, no repeats and no
 timeouts, 3 to 19 seconds a reply. That talk also showed a new question that
 starts with "why" being taken for chat; fixed, and it now asks there too.
 
+A fault found by giving Kosi real jobs: "what do my notes say about a message
+that is replayed" opened the last run, because "replay" matched inside
+"replayed". Kosi now wants the whole word, and a question about your own notes
+or documents always goes past the run view (`kosi_studio.kos`, 11 tests in both
+engines; door, helper and chat tests 68).
+
 ## 2026-12-23 · Kosi's window fits the screen and its words
 
 On a Windows laptop the No button read "…", "1 thing needs you" was cut off,
