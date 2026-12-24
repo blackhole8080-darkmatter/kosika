@@ -1,0 +1,138 @@
+// Kosika Anime Planes: 2.5D, the way a multiplane camera films drawings.
+//
+// Flat drawings hang at different distances and a camera moves past them. Near drawings slide and
+// grow faster than far ones, so the picture has depth though nothing in it is solid.
+//
+//   ap_shift     where one drawing lands for one camera place: how far it slides, how much it grows
+//   ap_cam_at    the camera's place at a moment, eased between its keys
+//   ap_problems  what would break the illusion: drawings out of order, the camera going through one,
+//                an edge of a drawing coming into the picture, a move too small to see
+//   ap_reeds     grass for the nearest drawing, the one that slides fastest
+//   workflow ap_film   every drawing's place for every frame, with the problems found
+//
+// Lengths are picture units: the picture is 100 tall. A drawing at distance `focal` slides one unit
+// when the camera slides one unit. Growth is about the middle of the picture and the horizon.
+// Every name starts with ap_ or Ap. software/planes.js paints the result.
+export [ApPlane, ApCam, ApAsk, ApSpot, ApFrame, ApFilm, ApReed, ap_shift, ap_cam_at, ap_problems, ap_reeds, ap_film_of]
+
+// margin: how far the drawing goes on past each side of the picture
+record ApPlane { name: Text z: Number blur: Number margin: Number }
+// x: sideways, z: forward
+record ApCam { t: Number x: Number z: Number }
+record ApAsk { width: Number horizon: Number focal: Number seconds: Number fps: Number on: Number planes: ApPlane[] camera: ApCam[] reeds: Number seed: Number }
+record ApSpot { slide: Number grow: Number }
+record ApFrame { t: Number spots: ApSpot[] }
+record ApReed { x: Number tall: Number lean: Number thick: Number }
+record ApFilm { planes: ApPlane[] frames: ApFrame[] reeds: ApReed[] problems: Text[] }
+
+fn ap_shift(z: Number, focal: Number, cam: ApCam) -> ApSpot {
+  let left = (z - cam.z).max(0.01)
+  return {slide: 0 - cam.x * focal / left, grow: z / left}
+}
+
+fn ap_cam_at(keys: ApCam[], t: Number) -> ApCam {
+  if t <= keys[0].t { return {t: t, x: keys[0].x, z: keys[0].z} }
+  for i in 1 until keys.length() {
+    let a = keys[i - 1]
+    let b = keys[i]
+    if t <= b.t {
+      let k = (t - a.t) / (b.t - a.t).max(0.0001)
+      let e = k * k * (3 - 2 * k)
+      return {t: t, x: a.x + (b.x - a.x) * e, z: a.z + (b.z - a.z) * e}
+    }
+  }
+  let last = keys[keys.length() - 1]
+  return {t: t, x: last.x, z: last.z}
+}
+
+fn ap_problems(ask: ApAsk) -> Text[] {
+  if ask.camera.is_empty() { return ["the camera has no place: give it at least one key"] }
+  if ask.planes.length() < 3 { return ["fewer than three drawings give no depth: hang one far, one in the middle and one near"] }
+  var out: Text[] = []
+  for i in 1 until ask.planes.length() {
+    if ask.planes[i].z >= ask.planes[i - 1].z { out = out.append(f"{ask.planes[i].name} hangs behind {ask.planes[i - 1].name}, but it is painted over it: list the drawings from far to near") }
+  }
+  let mid = ask.width / 2
+  for c in ask.camera {
+    for p in ask.planes {
+      if p.z - c.z < 1 { out = out.append(f"at {c.t} s the camera goes through {p.name}") }
+      else {
+        let s = ap_shift(p.z, ask.focal, c)
+        let half = (mid + p.margin) * s.grow
+        if mid - half + s.slide > 0.01 or mid + half + s.slide < ask.width - 0.01 { out = out.append(f"at {c.t} s the edge of {p.name} comes into the picture: give it a wider margin") }
+      }
+    }
+  }
+  // the difference between how far the nearest and the farthest drawing slide is what reads as depth
+  let xs = for c in ask.camera { c.x }
+  let far = ask.planes[0]
+  let near = ask.planes[ask.planes.length() - 1]
+  let zs = for c in ask.camera { c.z }
+  let across = xs.max().or(default: 0) - xs.min().or(default: 0)
+  let into = zs.max().or(default: 0) - zs.min().or(default: 0)
+  let part = across * (ask.focal / near.z - ask.focal / far.z)
+  if part < 4 and into < 1 { out = out.append(f"the near and far drawings part by only {part.round()} units: move the camera further, or hang them further apart") }
+  return out
+}
+
+// Reeds grow in clumps: their height rises and falls along the row.
+// A number from 0 up to 1 for reed i; whole-number steps, so both engines agree.
+fn ap_hash(i: Number, seed: Number) -> Number {
+  return ((i * 7919 + seed * 104729 + i * i * 31) % 9973) / 9973
+}
+
+fn ap_reeds(n: Number, width: Number, seed: Number) -> ApReed[] {
+  return for i in 0 until n {
+    let r: ApReed = {x: width * (i + ap_hash(i, seed)) / n, tall: 12 + 26 * (0.5 + 0.5 * (i * 23 + seed * 40).sin()) * ap_hash(i, seed + 1) + 8 * ap_hash(i, seed + 2), lean: 3 + 12 * ap_hash(i, seed + 3), thick: 0.5 + 0.8 * ap_hash(i, seed + 4)}
+    r
+  }
+}
+
+fn ap_film_of(ask: ApAsk) -> ApFilm {
+  let bad = ap_problems(ask)
+  if ask.camera.is_empty() or ask.planes.is_empty() { return {planes: ask.planes, frames: [], reeds: [], problems: bad} }
+  let step = ask.on / ask.fps
+  let frames = for i in 0 until (ask.seconds / step).round() {
+    let cam = ap_cam_at(ask.camera, i * step)
+    let f: ApFrame = {t: i * step, spots: for p in ask.planes { ap_shift(p.z, ask.focal, cam) }}
+    f
+  }
+  let near = ask.planes[ask.planes.length() - 1]
+  return {planes: ask.planes, frames: frames, reeds: ap_reeds(ask.reeds, ask.width + near.margin * 2, ask.seed), problems: bad}
+}
+
+workflow ap_film(ask: ApAsk) -> ApFilm {
+  step film {
+    let f: ApFilm = ap_film_of(ask)
+    return f
+  }
+}
+
+fn ap_sample(move: Number, margin: Number) -> ApAsk {
+  let planes: ApPlane[] = [{name: "sky", z: 400, blur: 0, margin: margin}, {name: "hills", z: 40, blur: 0, margin: margin}, {name: "man", z: 10, blur: 0, margin: margin}]
+  return {width: 178, horizon: 62, focal: 10, seconds: 1, fps: 24, on: 2, planes: planes, camera: [{t: 0, x: 0, z: 0}, {t: 1, x: move, z: 0}], reeds: 3, seed: 1}
+}
+
+test "near drawings slide further than far ones, and grow more as the camera goes in" {
+  cam = {t: 0, x: 8, z: 4}
+  near = ap_shift(10, 10, cam)
+  far = ap_shift(100, 10, cam)
+  expect near.slide < far.slide and far.slide < 0
+  expect near.grow > far.grow and far.grow > 1
+}
+
+test "a good plan has no problems, and each way of breaking the illusion is named" {
+  good = ap_sample(12, 26)
+  expect ap_problems(good) == []
+  expect ap_problems(ap_sample(12, 5)).length() == 1
+  expect ap_problems(ap_sample(1, 26)).length() == 1
+  flipped = {..good, planes: [good.planes[2], good.planes[1], good.planes[0]]}
+  expect ap_problems(flipped).length() >= 2
+  through = {..good, camera: [{t: 0, x: 0, z: 0}, {t: 1, x: 0, z: 9.5}]}
+  expect ap_problems(through).length() == 1
+}
+
+test "a film has one place for every drawing in every frame" {
+  film = ap_film_of(ap_sample(12, 26))
+  expect film.frames.length() == 12 and film.frames[0].spots.length() == 3 and film.reeds.length() == 3
+}

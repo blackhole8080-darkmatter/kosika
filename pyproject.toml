@@ -27,6 +27,7 @@ kosika = [
     "app_assets/*.kos",
     "app_assets/*.json",
     "app_assets/fonts/*",
+    "app_assets/study/*",
     "app_assets/*.md",
     "std/*.kos",
 ]

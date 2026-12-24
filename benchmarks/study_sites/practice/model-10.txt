@@ -1,0 +1,13 @@
+Hey, can you make a simple offline study website for supply and demand that I can use without internet? It should have a flashcard mode to test myself, a notes section where I can paste my own facts, a quiz generator that mixes up the facts randomly, and a clean, plain layout with a dark theme so it’s easy on my eyes. When I open it, it should just show the notes and let me click through flashcards or take a quick quiz. Here are my notes:  
+- When demand increases and supply stays the same, price goes up.  
+- If supply increases and demand stays the same, price drops.  
+- A shortage happens when demand exceeds supply at the current price.  
+- A surplus happens when supply exceeds demand at the current price.  
+- Price elasticity measures how much quantity changes when price changes.  
+- Inelastic goods (like insulin) don’t see big quantity changes even if price changes.  
+- Elastic goods (like shoes) see big quantity drops when prices go up.  
+- The law of demand says more is demanded at lower prices.  
+- The law of supply says more is supplied at higher prices.  
+- Equilibrium is where supply and demand meet at one price point.  
+- Government price controls can create shortages or surpluses.  
+- Taxes usually increase prices passed to consumers, reducing quantity sold.

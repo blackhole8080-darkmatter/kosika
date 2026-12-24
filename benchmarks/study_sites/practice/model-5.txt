@@ -1,0 +1,15 @@
+Make a simple, clean offline website that just shows my supply and demand study notes in a readable, centered column. The page should be dark background with light text for easy reading at night. No images, no extra buttons, just the notes in a neat list with clear spacing. When opened, it should load instantly without needing an internet connection. When I open it, it should look like a real notebook page with no distractions.
+
+- When price goes up, quantity demanded goes down.  
+- When price goes down, quantity demanded goes up.  
+- Producers want higher prices, so they supply more when prices rise.  
+- Consumers want lower prices, so they buy more when prices fall.  
+- Supply curve slopes upward—more supply at higher prices.  
+- Demand curve slopes downward—less demand at higher prices.  
+- Equilibrium happens where supply and demand meet—no surplus or shortage.  
+- A shortage occurs when quantity demanded exceeds supply at current price.  
+- A surplus happens when quantity supplied exceeds demand at current price.  
+- Changes in income affect demand—more income means more demand for normal goods.  
+- Prices act as signals—they guide both buyers and sellers.  
+- Government actions like price ceilings or floors can create imbalances.  
+- When a new technology lowers production costs, supply increases, price falls.

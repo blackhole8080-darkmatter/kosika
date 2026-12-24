@@ -1,0 +1,13 @@
+Hey, can you make a small, offline study website from my notes so I can review Cold War facts anytime without needing internet? It should have a clean, simple layout with a list of facts, a quiz mode that picks random facts to test me, a "flashcard" view where I can click to reveal answers, and a section to mark which facts I’ve mastered. It should also let me paste new notes later and save them locally. Here are my notes:  
+- The Cold War began after WWII when the U.S. and USSR didn't trust each other.  
+- The Berlin Blockade (1948–49) was a major crisis when the USSR blocked access to West Berlin.  
+- The U.S. responded with the Berlin Airlift, flying supplies into West Berlin for months.  
+- The Truman Doctrine (1947) said the U.S. would help countries fight communism.  
+- NATO was formed in 1949 to protect Western Europe from Soviet threats.  
+- The Warsaw Pact formed in 1955 as the Soviet response to NATO.  
+- The Cuban Missile Crisis (1962) brought the world to the brink—U.S. and USSR almost went to war.  
+- The U.S. dropped the first nuclear bomb on Hiroshima in 1945, which later fueled Cold War fears.  
+- The Korean War (1950–53) was a proxy conflict between U.S. and Soviet-backed sides.  
+- The Space Race included the U.S. moon landing in 1969 and the USSR’s Sputnik launch in 1957.  
+- The arms race saw massive growth in nuclear weapons, with both sides building more.  
+- The fall of the Berlin Wall in 1989 marked the end of the Cold War.

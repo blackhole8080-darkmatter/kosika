@@ -1,0 +1,15 @@
+Hey, can you make a small, offline study website for my kid who's learning about the solar system? It should have a simple layout with a clean, colorful design—like a space-themed notebook—and include six key things: a list of planets with their names and sizes, a quiz that asks questions about facts we’ve learned, a section where we can paste our own notes (like mine), a “flashcard” mode to review facts one by one, a summary page showing all the planets and key facts, and a place to track which facts we’ve mastered. The website should work without internet and save notes locally on the device.  
+
+Here are our notes:  
+- Mercury is the smallest planet and closest to the Sun.  
+- Venus is the hottest planet even though it’s not closest to the Sun—its thick clouds trap heat.  
+- Earth is the only planet known to have life.  
+- Mars has the largest volcano in the solar system, called Olympus Mons.  
+- Jupiter is the largest planet and has many moons.  
+- Saturn has a beautiful ring made of ice and rock.  
+- Uranus spins sideways—almost on its side—because of how it formed.  
+- Neptune is the farthest planet from the Sun and moves slowly.  
+- Pluto is no longer a planet; it’s a dwarf planet and is smaller than Earth’s moon.  
+- All planets orbit the Sun in the same direction—counterclockwise when viewed from above the Sun’s north pole.  
+- Earth has one moon, but Mars has two small ones.  
+- The solar system includes the Sun, eight planets, dwarf planets, asteroids, and comets.

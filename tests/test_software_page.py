@@ -120,6 +120,26 @@ class SoftwarePageTest(unittest.TestCase):
             self.assertIn(f'<option value="{style["name"]}">', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloak_draws_the_same_from_any_frame_and_stays_off_the_body(self):
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+const J={root:[0,.95,0],chest:[0,1.05,0],head:[0,1.55,0],arm_l:[.235,1.47,0],arm_r:[-.235,1.47,0],fore_l:[.235,1.16,0],fore_r:[-.235,1.16,0],thigh_l:[.095,.93,0],thigh_r:[-.095,.93,0],shin_l:[.095,.48,0],shin_r:[-.095,.48,0]};
+const pose=t=>Object.fromEntries(Object.entries(J).map(([n,p])=>[n,{r:I,t:[p[0],p[1],p[2]+.5*Math.min(1,Math.max(0,(t-.4)/.2))]}]));
+const made=()=>C.make(C.of('hero, red cloak, long sash'),pose,0,[0,-5],1),a=made(),b=made();
+for(let i=0;i<=24;i++)a.at(i/24);
+const A=a.at(1),B=b.at(1);let same=0,deep=0,long=0;
+A.forEach((s,k)=>{s.p.forEach((v,i)=>{same=Math.max(same,Math.abs(v-B[k].p[i]))});
+  for(let i=s.cols;i<s.rows*s.cols;i++){const p=[0,1,2].map(q=>s.p[i*3+q]);for(const [n,x,y,r] of C.BODY){const m=pose(1)[n].t,u=x.map((v,q)=>v+m[q]),e=y.map((v,q)=>v-x[q]),w=Math.max(0,Math.min(1,e.reduce((c,v,q)=>c+v*(p[q]-u[q]),0)/e.reduce((c,v)=>c+v*v,0)));deep=Math.max(deep,r-Math.hypot(...p.map((v,q)=>v-u[q]-e[q]*w)))}}
+  for(let j=0;j<s.cols;j++){let whole=0;for(let i=0;i<s.rows-1;i++){const o=(i*s.cols+j)*3,d=o+s.cols*3;whole+=Math.hypot(s.p[d]-s.p[o],s.p[d+1]-s.p[o+1],s.p[d+2]-s.p[o+2])}long=Math.max(long,whole/s.sheet.long)}}); // from the held edge to the hem
+console.log(JSON.stringify({n:A.length,none:C.of('hero, red sash').length,same,deep,long}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertEqual((out["n"], out["none"], out["same"]), (3, 0, 0))
+        self.assertLess(out["deep"], 0.02, "the cloth sinks into the body")
+        self.assertLess(out["long"], 1.12, "the cloth stretches")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
@@ -142,8 +162,8 @@ console.log(JSON.stringify({start:far(1.15),stop:far(2.15),settled:far(4.5),agai
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
 const c=[.5,.5,.5],out={};
-for(const [name,[smile,brow,open,blink]] of Object.entries(JSON.parse(process.argv[2]))){
-  const f=window.KosikaFigure.face({smile,brow,open,blink,gaze:[0,0],lit:1,look:{},white:c,iris:c,pupil:c,ink:c,hair:c,skin:c,dark:c});
+for(const [name,[smile,brow,open,blink,skew]] of Object.entries(JSON.parse(process.argv[2]))){
+  const f=window.KosikaFigure.face({smile,brow,open,blink,skew,gaze:[0,0],lit:1,look:{},white:c,iris:c,pupil:c,ink:c,hair:c,skin:c,dark:c});
   const n=[...f.strips.flatMap(s=>[...s.a,...s.b]),...f.lines.flatMap(l=>l.pts)].flat();
   out[name]={drawn:JSON.stringify([f.strips,f.lines]),jaw:f.jaw,sound:n.every(v=>Number.isFinite(v)&&Math.abs(v)<.25)}}
 console.log(JSON.stringify(out));
@@ -158,6 +178,36 @@ console.log(JSON.stringify(out));
         for name, face in made.items():
             self.assertTrue(face["sound"], name)
             self.assertEqual(face["jaw"] > 0, dials[name][2] > 0, name)
+
+    def test_the_editor_knows_every_feeling_kosika_does_and_with_the_same_dials(self) -> None:
+        root = Path(sp.PLAYER).parent.parent
+        std = (root / "kosika" / "std" / "software_ik.kos").read_text(encoding="utf-8")
+        acting = (root / "kosika" / "std" / "software_acting.kos").read_text(encoding="utf-8")
+        named = re.findall(r'"(\w+)"', std.split("fn sw_expressions()", 1)[1].split("}", 1)[0])
+        dials = {name: [float(v) for v in values.split(",")] for name, values in re.findall(r'if name == "(\w+)" \{ return \[([-\d., ]+)\] \}', std.split("fn sw_expression(", 1)[1].split("return [0, 0, 0, 0]", 1)[0])}
+        one_sided = re.findall(r'"(\w+)"', acting.split("fn ac_skew(", 1)[1].split("{ 0.8 }", 1)[0])
+        player = Path(sp.PLAYER).read_text(encoding="utf-8")
+        shown = {name: [float(v) for v in values.split(",")] for name, values in re.findall(r"(\w+):\[([-\d.,]+)\]", player.split("const EXPR=", 1)[1].split("};", 1)[0])}
+        self.assertEqual(sorted(shown), sorted(named))
+        for name in named:
+            self.assertEqual(shown[name][:4], dials.get(name, [0, 0, 0, 0]), name)
+            self.assertEqual(shown[name][4:], [0.8] if name in one_sided else [], name)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_dials_add_up_to_one_feeling_at_a_time(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));const F=window.KosikaFigure.feelOf;
+console.log(JSON.stringify({calm:F(0,0,0),afraid:F(-.6,.8,.45),weeping:F(-1,.6,.3),shouting:F(-.3,-1,.95),laughing:F(1,.7,1)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        felt = json.loads(run.stdout)
+        self.assertEqual(max(felt["calm"].values()), 0)
+        self.assertGreater(felt["afraid"]["fear"], 0.7)
+        self.assertLess(felt["afraid"]["grief"], 0.3)
+        self.assertEqual(felt["weeping"]["fear"], 0)
+        self.assertGreater(felt["weeping"]["grief"], 0.9)
+        self.assertGreater(felt["shouting"]["anger"], 0.9)
+        self.assertGreater(felt["laughing"]["joy"], 0.9)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_city_grows_the_same_from_its_seed_and_leaves_its_middle_open(self) -> None:
@@ -313,6 +363,32 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertLess(made["point"][1], -0.37)  # pointing keeps the index finger out of the fist
         self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_the_figure_is_built_in_proportion(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,out={};for(const [n,l] of Object.entries({plain:{},lean:{bulk:-.6},broad:{bulk:1},woman:{woman:true}}))out[n]=F.measure(l);
+const ball=F.build({}).trunk;out.form=[F.loftAt(ball,0,.2,0),F.loftAt(ball,.5,.2,0),F.loftAt(ball,0,.2,-.5)];
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("plain", "lean", "broad", "woman"):
+            m = made[name]
+            with self.subTest(name):
+                self.assertTrue(7.2 < m["heads"] < 8.2, m["heads"])
+                self.assertGreater(m["shoulders"], 1.6 * m["waist"])  # the rule std/puppet2d.kos holds its heroes to
+                self.assertGreater(m["hips"], 1.08 * m["waist"])
+                self.assertGreater(m["chest"], 1.2 * m["middle"])  # the ribs are deeper than the waist
+                self.assertGreater(m["seat"], 1.4 * m["small"])  # the side view is a curve, not a post
+                self.assertGreater(m["calf"], 1.5 * m["ankle"])
+                self.assertTrue(0.012 < m["nose"] < 0.03, m["nose"])  # it stands clear of the lips
+                self.assertLess(m["jaw"], 0.9)  # and the face narrows to the chin
+        self.assertGreater(made["woman"]["hips"] / made["woman"]["waist"], made["plain"]["hips"] / made["plain"]["waist"])
+        self.assertGreater(made["broad"]["jaw"], made["lean"]["jaw"])
+        self.assertLess(made["form"][0], 0)  # inside a form, and outside it to the side and behind
+        self.assertGreater(min(made["form"][1:]), 0.2)
 
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
