@@ -231,3 +231,10 @@ def test_a_changed_first_line_is_pointed_out():
     assert "I changed the first line of twice. It was: fn twice(n: Number) -> Text" in said
     given["keep"] = nexus_worker.heads_of(TWICE)
     assert "first line" not in nexus_worker.told_of(TWICE, run_program_tests({"source": TWICE}), given)
+
+
+def test_a_brief_for_a_study_site_reaches_kosika_whole(mind, monkeypatch):
+    brief = "Build me a study website about cells.\n" + "Notes: cells divide. " * 300
+    seen = []
+    monkeypatch.setattr(nexus_mind.kosi_memory, "remembered_ask", lambda text, ask, **_: seen.append(text) or {"tool": "Study site", "steps": []})
+    assert nexus_mind.ask(brief)["tool"] == "Study site" and seen == [brief.strip()]

@@ -24,7 +24,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kosi_door, kosi_memory, kosi_voice, nexus_worker
+from . import kosi_door, kosi_memory, kosi_voice, nexus_worker, study_site
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
@@ -182,6 +182,8 @@ def running(text: str, health: Callable[[], dict[str, Any]] | None) -> str | Non
 def has_sign(text: str) -> bool:
     """Whether Kosika's own rules know what this ask wants."""
 
+    if study_site.wanted(text):
+        return True
     if job_of(text)["job"] in ("write", "mend"):
         return False  # Kosika's code helper knows a few programs by heart; Nexus writes yours and has it tested
     if kosi_door.form_wanted(text) or kosi_door.actions_wanted(text):
@@ -338,11 +340,11 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     """Nexus's answer. health tells which services answer now; the rest of
     studio goes to Kosika's own ask (runs, think)."""
 
-    whole = text.strip()[:MOST]
-    text = whole[:500]
+    given = text.strip()
+    whole, text = given[:MOST], given[:500]
 
     def by_kosika(first: list[dict[str, Any]]) -> dict[str, Any]:
-        answer = kosi_memory.remembered_ask(text, kosi_door.ask, emit=emit, **studio)
+        answer = kosi_memory.remembered_ask(given, kosi_door.ask, emit=emit, **studio)
         if first and isinstance(answer, dict):
             answer["steps"] = first + list(answer.get("steps") or [])
         return answer
