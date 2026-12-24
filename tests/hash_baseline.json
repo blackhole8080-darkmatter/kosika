@@ -943,6 +943,10 @@
   "0cf5e9c4fe7ad11ac4f14e94e9dd204fd3a2324d42458fd2b0fa9cde7dff2d53",
   "38249f94c1c7d9eaf9e020f82374f96ca5dca28955af614b8b46302ecda9fdc0"
  ],
+ "examples/software/meghpur.kos": [
+  "36d098715659d9d00c0f1263bba262d6ad096c83c2eb175068419e061b5c1a19",
+  "d6c3999241764fa96b51b843c959e2320aad89e37a5b7f25178c3e399b11cc08"
+ ],
  "examples/software/rig.kos": [
   "15f5b0c59a8ac0490be891aedcb6e1256247fb18a0ba554ab22a0e7178c0a277",
   "81d3e8c2028303a917b6e6b04b6326d9e551c30dbc807d9ca4ac0c110486cd5a"
@@ -1542,6 +1546,10 @@
  "kosika/std/software_fight.kos": [
   "f42197cdba841eab70fd66a691b51e18959345c5195f2fa022c9a47181e15d88",
   "fd6a9eca235bcc92ccde4d21c7b3e818b2649dc12812b704414498a45b448652"
+ ],
+ "kosika/std/software_film.kos": [
+  "41f9aaf32c19166679be11023027ea60395588721db7b14f3ef10ae1d15cc08a",
+  "8d14e97e3ebbe4a3a0ecddf792fa46d1ee5dab2ddfa0427fa6426ac90b669171"
  ],
  "kosika/std/software_fly.kos": [
   "486dfc1cf7d6f3e9bda15fcf5bfff74bb45f1a1c2a0081cb8e3512af6f065ffc",

@@ -3,6 +3,7 @@
 //   KosikaLettering.draw(ctx, "THE WIND COURIER", {x, y, width, height, fill, ink, shade})
 //     x, y      the left of the line and its foot; width: the line is set to fill it
 //     height    how tall the letters stand
+//   KosikaLettering.has("WORDS")   whether every letter has a shape here
 //
 // Each letter is a few strokes on a grid 4 wide and 6 high, so no font is needed and the same
 // words look the same on every machine. The strokes are thick, cornered and a little uneven.
@@ -20,5 +21,6 @@
         for(const s of G[c]||[]){ctx.save();ctx.translate(o.x+dx,o.y+dy);ctx.scale(sx,-sy);ctx.translate(x,.65+j(1)*.16);ctx.rotate(j(2)*.022);ctx.beginPath();s.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.lineWidth=th+grow/Math.min(sx,sy);if(s.length>2&&s[0][0]===s[s.length-1][0]&&s[0][1]===s[s.length-1][1])ctx.closePath();ctx.stroke();ctx.restore()}
         x+=wide(c)});ctx.restore()};
     const u=o.height/100;if(o.shade)path(5*u,5*u,6*u,o.shade);if(o.ink)path(9*u,0,0,o.ink);path(0,0,0,o.fill)}
-  root.KosikaLettering={draw,measure};
+  const has=text=>[...text.toUpperCase()].every(c=>c===" "||c==="|"||c in G);
+  root.KosikaLettering={draw,measure,has};
 })(typeof window!=='undefined'?window:globalThis);

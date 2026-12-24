@@ -1,0 +1,252 @@
+// Kosika Software: a film. Several shots joined into one, with titles, spoken lines and music, and the
+// cuts landing on the beat of whatever music it is: Kosika's own, or a track of yours.
+//
+// A cut list says what you want: which stretch of which shot, in what order, how each joins the one
+// before, the titles, and the music. sf_plan does the editor's sums and gives the film, exact to the frame:
+//   - each shot ends on the beat nearest to where you asked, as far as the shot has picture for it;
+//     where no beat fits the picture and the words, it ends halfway between two
+//   - moving a cut never lets in a few frames of the shot's next camera angle
+//   - a shot with a `hit` (a landing, a slammed door) is slid so that moment falls on a beat too
+//   - beats need not be even: a played track's own beats are used, one by one
+//   - titles are pinned to shots, so they move with the cut, and what is said is shown as a caption
+//   - without a track, the score is written from the cuts (sw_music): a bell and a drum on each
+// and says in plain words what an editor would object to: a shot that runs out, a cut into somebody's
+// words, a title too quick to read, music that ends early.
+//
+//   sf_clip, sf_hit, sf_join, sf_title, sf_own_music, sf_track, sf_cut     write a cut list
+//   sf_plan     the film, from the cut list and what was measured in the files (software/film.mjs)
+//
+//   node software/film.mjs examples/software/meghpur.kos meghpur.mp4
+//   node software/film.mjs examples/software/meghpur.kos meghpur.mp4 --music my_track.wav
+
+import "std/software.kos"
+import "std/software_sound.kos"
+
+export [SfClip, SfTitle, SfMusic, SfCut, SfSaid, SfJump, SfMedia, SfPlaced, SfShown, SfFilm, sf_clip, sf_hit, sf_join, sf_title, sf_own_music, sf_track, sf_cut, sf_plan, sf_joins, sf_beat_near]
+
+// file: a shot (.kos), a scene (.json) or a video, beside the cut list. from, to: the stretch wanted, in the
+// shot's own seconds. hit: a moment in it to put on a beat, or -1. join: how it takes over from the one
+// before, over `over` seconds. gain: how loud its own sound is, 1 as made, 0 silent.
+record SfClip { file: Text from: Number to: Number hit: Number join: Text over: Number gain: Number }
+// words shown `after` seconds into clip number `clip` (counted from 0). place: centre, low or top.
+record SfTitle { words: Text clip: Number after: Number dur: Number place: Text }
+// file: a track, or "" for Kosika's own. bpm: the tempo to write at, or a hint for finding a track's beats
+// (0: none). start: where in the track the film begins. tonic and seed are for Kosika's own.
+record SfMusic { file: Text bpm: Number start: Number gain: Number tonic: Number seed: Number }
+// captions: show what is said. voices: also speak it; off unless you turn it on, `{..cut, voices: true}`.
+record SfCut { title: Text fps: Number on_beat: Bool captions: Bool voices: Bool open: Number close: Number clips: SfClip[] titles: SfTitle[] music: SfMusic }
+
+// What was measured: how long each file is, the words spoken in it, where its own camera jumps to another
+// angle, and the track's beats and length.
+record SfSaid { file: Text t: Number dur: Number words: Text }
+record SfJump { file: Text t: Number }
+record SfMedia { lengths: Number{} said: SfSaid[] jumps: SfJump[] beats: Number[] track: Number }
+
+// at: when the clip starts in the film. to: where it stops in its own time; `tail` more is seen under a dissolve.
+record SfPlaced { file: Text at: Number from: Number to: Number tail: Number join: Text over: Number gain: Number hit: Number }
+record SfShown { words: Text t: Number dur: Number place: Text }
+// start: where the track begins, moved to a beat. beats: the music's beats in the film's time.
+record SfFilm { title: Text fps: Number seconds: Number open: Number close: Number clips: SfPlaced[] titles: SfShown[] music: SfMusic beats: Number[] score: SwSound[] problems: Text[] }
+
+fn sf_joins() -> Text[] { return ["cut", "dissolve", "wipe", "black", "flash"] }
+
+fn sf_clip(file: Text, from: Number, to: Number) -> SfClip {
+  return {file: file, from: from, to: to, hit: -1, join: "cut", over: 0, gain: 1}
+}
+fn sf_hit(clip: SfClip, hit: Number) -> SfClip { return {..clip, hit: hit} }
+fn sf_join(clip: SfClip, join: Text, over: Number) -> SfClip { return {..clip, join: join, over: over} }
+fn sf_title(words: Text, clip: Number, after: Number, dur: Number, place: Text) -> SfTitle {
+  return {words: words, clip: clip, after: after, dur: dur, place: place}
+}
+fn sf_own_music(bpm: Number, tonic: Number, seed: Number) -> SfMusic {
+  return {file: "", bpm: bpm, start: 0, gain: 1, tonic: tonic, seed: seed}
+}
+fn sf_track(file: Text, start: Number) -> SfMusic {
+  return {file: file, bpm: 0, start: start, gain: 1, tonic: 146.83, seed: 1}
+}
+fn sf_cut(title: Text, clips: SfClip[], titles: SfTitle[], music: SfMusic) -> SfCut {
+  return {title: title, fps: 24, on_beat: true, captions: true, voices: false, open: 0.5, close: 1.5, clips: clips, titles: titles, music: music}
+}
+
+// The beat nearest to t among those from lo to hi, or -1 when there is none.
+fn sf_beat_near(beats: Number[], t: Number, lo: Number, hi: Number) -> Number {
+  var best = -1
+  for b in beats where b >= lo and b <= hi {
+    if best < 0 or (b - t).abs() < (best - t).abs() { best = b }
+  }
+  return best
+}
+
+// Seconds of a clip still seen after the next one has started.
+fn sf_tail(next: SfClip) -> Number {
+  return if next.join == "dissolve" or next.join == "wipe" { next.over } else { 0 }
+}
+
+// The pulse under a score: a low drum on every other beat, then on every beat with a plucked note between,
+// louder until `top`, and after it only every fourth beat, so what follows can breathe.
+fn sf_pulse(beats: Number[], seconds: Number, top: Number, tonic: Number) -> SwSound[] {
+  var out: SwSound[] = []
+  for k in 0 until beats.length() - 1 {
+    let t = beats[k]
+    let u = (t / top.max(1)).min(1)
+    let every = if t > top + 0.05 { 4 } else { if u < 0.4 { 2 } else { 1 } }
+    if t < seconds - 1.6 and k % every == 0 { out = out.append({kind: "drum", t: t, dur: 0.6, hz: tonic / 2, from: 0, gain: if every == 4 { 0.16 } else { 0.18 + 0.24 * u }, pan: 0, curve: []}) }
+    if every == 1 and t < seconds - 1.6 {
+      out = out.append({kind: "string", t: t, dur: 0.9, hz: tonic * [1, 1.5, 2, 1.5][k % 4], from: 0, gain: 0.05 + 0.10 * u, pan: -0.35, curve: []})
+      out = out.append({kind: "string", t: (t + beats[k + 1]) / 2, dur: 0.7, hz: tonic * [2, 2.25, 3, 2.5][k % 4], from: 0, gain: 0.04 + 0.10 * u, pan: 0.35, curve: []})
+    }
+  }
+  return out
+}
+
+fn sf_seconds(t: Number) -> Text { return t.to_fixed(2) + " s" }
+
+fn sf_plan(cut: SfCut, media: SfMedia) -> SfFilm {
+  var bad: Text[] = []
+  let fps = cut.fps
+  let own = cut.music.file == ""
+  // the track is started on one of its beats, so the film opens on one
+  let first = sf_beat_near(media.beats, cut.music.start, 0, media.track)
+  let start = if own or first < 0 { cut.music.start } else { first }
+  // beats in the film's time, for a little longer than was asked for
+  let asked = cut.clips.sum_by("to") - cut.clips.sum_by("from")
+  let grid: Number[] = if not own or cut.music.bpm <= 0 { [] } else { for k in 0 until ((asked + 8) * cut.music.bpm / 60).ceil() { k * 60 / cut.music.bpm } }
+  let beats: Number[] = if own { grid } else { for b in media.beats where b >= start - 0.001 { b - start } }
+  let halves = for k in 1 until beats.length() { (beats[k - 1] + beats[k]) / 2 }
+  let snap = cut.on_beat and beats.length() > 0
+  if cut.on_beat and beats.is_empty() { bad = bad.append("no beat was found in the music, so the cuts are where you asked and not on a beat") }
+
+  var clips: SfPlaced[] = []
+  var at = 0
+  for i in 0 until cut.clips.length() {
+    let c = cut.clips[i]
+    let name = "shot " + (i + 1).to_text() + " (" + c.file + ")"
+    let long = media.lengths.get(c.file).or(0)
+    let tail = if i + 1 < cut.clips.length() { sf_tail(cut.clips[i + 1]) } else { 0 }
+    if not sf_joins().contains(c.join) { bad = bad.append(name + " joins with a " + c.join + ", which nothing knows how to do") }
+    if long == 0 { bad = bad.append("there is no picture for " + name) }
+    if c.from < 0 or c.to > long + 0.001 { bad = bad.append(name + " is asked for from " + sf_seconds(c.from) + " to " + sf_seconds(c.to) + ", and it is " + sf_seconds(long) + " long") }
+    if c.to - c.from < 0.5 { bad = bad.append(name + " is under half a second") }
+    if c.hit >= 0 and (c.hit < c.from or c.hit > c.to) { bad = bad.append(name + " has its hit outside the stretch it shows") }
+    // the camera angles the stretch begins and ends in: the cut may move inside them, not past them
+    var floor = 0
+    var roof = long
+    for j in media.jumps where j.file == c.file {
+      if j.t <= c.from + 0.03 { floor = floor.max(j.t) } else {
+        if j.t >= c.to - 0.03 { roof = roof.min(j.t) } else {
+          if j.t < c.from + 0.3 or j.t > c.to - 0.3 { bad = bad.append(name + " shows another camera angle for only a moment, at " + sf_seconds(j.t)) }
+        }
+      }
+    }
+    // slide the start so the hit falls on a beat
+    var from = c.from
+    if snap and c.hit >= 0 {
+      // at least half of what leads up to it stays in
+      let lead = c.hit - c.from
+      let b = sf_beat_near(beats, at + lead, at + lead / 2, at + c.hit - floor + 1 / fps)
+      if b >= 0 { from = c.hit - (b - at) } else { bad = bad.append(name + " cannot put its hit on a beat without losing what leads up to it") }
+    }
+    from = (from * fps).round().max((floor * fps - 0.001).ceil()) / fps
+    // the end: the beat nearest to the one asked for that the shot has picture for
+    let limit = at + roof - tail - from
+    let want = (at + c.to - from).min(limit)
+    var end = want
+    if snap {
+      // nobody is cut off in the middle of a line when the shot has the rest of it
+      var least = at + 0.5
+      for l in media.said where l.file == c.file and l.t > from - 0.02 and l.t < from + want - at and at + l.t + l.dur - from <= limit { least = least.max(at + l.t + l.dur - from) }
+      let whole = sf_beat_near(beats, want, least, limit)
+      let b = if whole >= 0 { whole } else { sf_beat_near(halves, want, least, limit) }
+      if b >= 0 { end = b } else { bad = bad.append(name + " has no beat near its end, so the cut after it is off the beat") }
+    }
+    end = ((end * fps).round() / fps).max(at)
+    if tail > 0 and limit < at + 0.5 { bad = bad.append(name + " is too short for the " + cut.clips[i + 1].join + " that follows it") }
+    clips = clips.append({file: c.file, at: at, from: from, to: from + end - at, tail: tail, join: c.join, over: c.over, gain: c.gain, hit: if c.hit < 0 { -1 } else { at + c.hit - from }})
+    at = end
+  }
+  if clips.is_empty() { bad = bad.append("the film has no shots") }
+  if not own and media.track - start < at - 0.05 { bad = bad.append("the music ends at " + sf_seconds(media.track - start) + " and the film goes on to " + sf_seconds(at)) }
+
+  // titles, each pinned to its clip
+  var shown: SfShown[] = []
+  for t in cut.titles {
+    if t.clip < 0 or t.clip >= clips.length() { bad = bad.append("the title \"" + t.words + "\" is on shot " + (t.clip + 1).to_text() + ", which is not there") } else {
+      // near the end a title comes a little sooner, so it is gone before the film is
+      let on = (clips[t.clip].at + t.after).min((at - t.dur).max(clips[t.clip].at))
+      if on + t.dur > at + 0.001 { bad = bad.append("the title \"" + t.words + "\" is still up when the film ends") }
+      if t.dur < 0.8 + t.words.length() * 0.05 { bad = bad.append("the title \"" + t.words + "\" is gone before it can be read") }
+      if not ["centre", "low", "top"].contains(t.place) { bad = bad.append("the title \"" + t.words + "\" goes at the " + t.place + ", which is not a place for one") }
+      for s in shown where s.place == t.place and s.t < on + t.dur and on < s.t + s.dur { bad = bad.append("the titles \"" + s.words + "\" and \"" + t.words + "\" are on top of each other") }
+      shown = shown.append({words: t.words, t: on, dur: t.dur, place: t.place})
+    }
+  }
+  // the words spoken in each stretch, as captions; a cut must not fall inside them
+  for c in clips where c.gain > 0 {
+    for l in media.said where l.file == c.file and l.t < c.to and l.t + l.dur > c.from {
+      if l.t < c.from - 0.02 or l.t + l.dur > c.to + c.tail + 0.02 { bad = bad.append("the cut at " + sf_seconds(if l.t < c.from { c.at } else { c.at + c.to - c.from }) + " falls inside the words \"" + l.words + "\"") }
+      if cut.captions { shown = shown.append({words: l.words, t: c.at + (l.t - c.from).max(0), dur: (l.dur + 0.5).max(1.4), place: "caption"}) }
+    }
+  }
+  // a caption stays up long enough to read, across a cut if it must, but goes when the next one comes
+  shown = for s in shown {
+    var end = (s.t + s.dur).min(at)
+    if s.place == "caption" { for o in shown where o.place == "caption" and o.t > s.t { end = end.min(o.t) } }
+    {..s, dur: if s.place == "caption" { end - s.t } else { s.dur }}
+  }
+  // Kosika's own score follows the cuts and the hits, over a pulse that builds up to the last hit
+  let marks = (for c in clips where c.at > 0 { c.at }).concat(for c in clips where c.hit > 0.5 { c.hit }).sort()
+  let score: SwSound[] = if not own or cut.music.bpm <= 0 or at < 2 { [] } else { sw_music(sw_scene(cut.title, at, [], [], [], [], for m in marks { {t: m, what: "cut"} }), cut.music.bpm, cut.music.tonic, cut.music.seed).concat(sf_pulse(beats, at, (for c in clips where c.hit > 0.5 { c.hit }).last().or(at * 0.8), cut.music.tonic)).sort_by("t") }
+  return {title: cut.title, fps: fps, seconds: at, open: cut.open, close: cut.close, clips: clips, titles: shown, music: {..cut.music, start: start}, beats: for b in beats where b <= at + 0.001 { b }, score: score, problems: bad}
+}
+
+workflow plan(cut: SfCut, media: SfMedia) -> SfFilm {
+  step edit {
+    let film: SfFilm = sf_plan(cut, media)
+    return film
+  }
+}
+
+// ---------------------------------------------------------------- tests
+
+fn sf_t_media() -> SfMedia {
+  // a track played by hand: the beats are not even
+  return {lengths: {"a": 6, "b": 5}, said: [{file: "b", t: 2, dur: 1, words: "Who is there?"}], jumps: [], beats: [0.3, 0.82, 1.31, 1.83, 2.3, 2.84, 3.32, 3.8, 4.33, 4.81, 5.3, 5.83], track: 9}
+}
+fn sf_t_far(film: SfFilm) -> Number {
+  var worst = 0
+  for c in film.clips { worst = worst.max((sf_beat_near(film.beats, c.at, 0, film.seconds) - c.at).abs()) }
+  return worst
+}
+
+test "every cut and every hit is on one of the track's own beats, to the frame" {
+  film = sf_plan(sf_cut("t", [sf_clip("a", 1, 2.6), sf_hit(sf_clip("b", 0, 3.4), 1.6)], [], sf_track("song.wav", 0.4)), sf_t_media())
+  expect film.problems == [] and film.music.start == 0.3 and film.clips.length() == 2
+  expect sf_t_far(film) <= 0.021 and (sf_beat_near(film.beats, film.clips[1].hit, 0, 9) - film.clips[1].hit).abs() <= 0.042
+}
+test "a dissolve leaves picture for the shot before it to run on" {
+  film = sf_plan(sf_cut("t", [sf_clip("a", 3, 6), sf_join(sf_clip("b", 0, 3.2), "dissolve", 0.8)], [], sf_own_music(120, 146.83, 1)), sf_t_media())
+  expect film.problems == [] and film.clips[0].to + film.clips[0].tail <= 6 and film.clips[1].at == 2 and film.score.length() > 0
+}
+test "a title moves with its shot, and what is said becomes a caption" {
+  film = sf_plan(sf_cut("t", [sf_clip("a", 0, 2.1), sf_clip("b", 0, 3.6)], [sf_title("DAWN", 1, 0.5, 1.5, "low")], sf_own_music(120, 146.83, 1)), sf_t_media())
+  expect film.problems == [] and film.titles[0].t == 2.5 and film.titles[1].words == "Who is there?" and film.titles[1].t == 4 and film.titles[1].dur == 1.5
+}
+test "what an editor would object to is said" {
+  bad = sf_plan(sf_cut("t", [sf_clip("a", 0, 9), sf_join(sf_clip("b", 2.3, 4), "melt", 1), sf_clip("c", 0, 1)], [sf_title("A LONG LINE OF WORDS", 0, 0, 0.3, "low"), sf_title("X", 7, 0, 2, "low")], sf_own_music(120, 146.83, 1)), sf_t_media())
+  text = bad.problems.join("; ")
+  expect text.contains("6.00 s long") and text.contains("a melt") and text.contains("no picture for shot 3") and text.contains("falls inside the words") and text.contains("before it can be read") and text.contains("shot 8, which is not there")
+}
+test "a line is let finish, on the half beat if no beat is left in the shot" {
+  media = {lengths: {"a": 6}, said: [{file: "a", t: 0.2, dur: 1.4, words: "My daughter wrote to me!"}], jumps: [{file: "a", t: 1.8}], beats: [], track: 0}
+  film = sf_plan(sf_cut("t", [sf_clip("a", 0, 1.7), sf_clip("a", 2, 4)], [], sf_own_music(90, 146.83, 1)), media)
+  expect film.problems == [] and (film.clips[1].at - 1.667).abs() < 0.03
+}
+test "without a beat the cuts stay where they were asked for" {
+  film = sf_plan(sf_cut("t", [sf_clip("a", 1, 2.5), sf_clip("a", 3, 5)], [], sf_track("hum.wav", 0)), {lengths: {"a": 6}, said: [], jumps: [], beats: [], track: 9})
+  expect film.clips[1].at == 1.5 and film.seconds == 3.5 and film.problems.length() == 1
+}
+test "moving a cut to the beat never lets in the shot's next camera angle" {
+  media = {lengths: {"a": 6}, said: [], jumps: [{file: "a", t: 2.1}, {file: "a", t: 3.9}], beats: [], track: 0}
+  film = sf_plan(sf_cut("t", [sf_clip("a", 0, 2.1), sf_hit(sf_clip("a", 2.1, 3.9), 2.7)], [], sf_own_music(100, 146.83, 1)), media)
+  expect film.problems == [] and (film.clips[0].to - 1.8).abs() < 0.03 and film.clips[1].from >= 2.1 and film.clips[1].to <= 3.92
+}
