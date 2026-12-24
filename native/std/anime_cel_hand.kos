@@ -1,0 +1,319 @@
+// Kosika Anime Hands: an arm and a hand for the flat students of std/anime_cel.kos.
+//
+// A hand is worked out in the solid and drawn flat. Four fingers and a thumb hang on a palm, each
+// bent at its joints; the hand is turned to the angle it is seen from; then every part becomes an
+// outline, with those nearer to us drawn over those behind. So one hand serves every gesture.
+//
+//   chd_arm      the sleeve, the cuff and the hand, for one pose
+//   chd_between  the drawings that lead from one pose to the next: the wrist first, the fingers after
+//   chd_wave     a hand waving
+//   chd_problems what an arm cannot do
+//   workflow chd_drawings   many poses at once, for software/cel.mjs
+//
+// The bends are eight dials, in the order std/software_hands.kos gives a gesture in: the hand from
+// spread (-1) to a fist (1); index, middle, ring and little finger held straight; the thumb held out;
+// the hand bent toward its palm; the hand tilted toward its thumb.
+//
+// Every name starts with chd_ or Chd.
+import "std/anime_cel.kos"
+export [ChdPose, ChdAsk, ChdArms, ChdMove, chd_arm, chd_between, chd_wave, chd_problems, chd_reach, chd_tips]
+
+// side: "right" is the student's right arm, at the left of the picture. wrist: where the wrist is.
+// heading: where the fingers point, in degrees clockwise from straight up. seen: which way the hand is
+// turned: 0 shows the palm, 90 the edge with the thumb, 180 the back.
+record ChdPose { side: Text wrist: Number[] heading: Number seen: Number dials: Number[] }
+record ChdPoint { x: Number y: Number z: Number }
+// a rounded piece from a to b, r thick at one end and s at the other
+record ChdPart { a: ChdPoint b: ChdPoint r: Number s: Number }
+record ChdFinger { parts: ChdPart[] near: Number }
+
+// ---------------------------------------------------------------- the hand, in the solid
+// x runs to the thumb, y to the fingertips, z out of the palm.
+
+// each finger: where it starts on the palm, how it fans when the hand is spread, its three bones, its thickness
+fn chd_fingers() -> Number[][] { return [
+  [24, 72, 9, 32, 21, 17, 8.8], [8, 77, 1, 36, 24, 18, 9], [0 - 9, 73, 0 - 7, 33, 22, 17, 8.6], [0 - 25, 63, 0 - 17, 25, 16, 15, 7.6]
+] }
+
+fn chd_mix(a: Number, b: Number, k: Number) -> Number { return a + (b - a) * k }
+
+// how far a finger is closed, 0 straight to 1 shut
+fn chd_curl(dials: Number[], i: Number) -> Number {
+  let h = dials[0]
+  let base = if h < 0 { 0.2 * (1 + h) + 0.02 } else { chd_mix(0.2 + 0.035 * i, 1, h) }
+  return base * (1 - dials[i + 1])
+}
+
+fn chd_step(p: ChdPoint, fan: Number, bend: Number, long: Number) -> ChdPoint {
+  return {x: p.x + long * fan.sin() * bend.cos(), y: p.y + long * fan.cos() * bend.cos(), z: p.z + long * bend.sin()}
+}
+
+fn chd_finger(dials: Number[], i: Number) -> ChdPart[] {
+  let f = chd_fingers()[i]
+  let c = chd_curl(dials, i)
+  let fan = f[2] * (0.25 + (0 - dials[0]).max(0)) * (1 - c)
+  let r = f[6]
+  let p0: ChdPoint = {x: f[0], y: f[1], z: 0}
+  let p1 = chd_step(p0, fan, 82 * c, f[3])
+  let p2 = chd_step(p1, fan, 182 * c, f[4])
+  let p3 = chd_step(p2, fan, 236 * c, f[5])
+  return [{a: p0, b: p1, r: r + 0.6, s: r}, {a: p1, b: p2, r: r, s: r - 0.6}, {a: p2, b: p3, r: r - 0.6, s: r - 1.8}]
+}
+
+// the thumb's three bones: spread, at rest, over a fist, held out
+fn chd_thumb_rows() -> Number[][] { return [
+  [0.72, 0.62, 0.12, 0.78, 0.6, 0.05, 0.62, 0.78, 0], [0.62, 0.7, 0.34, 0.36, 0.9, 0.24, 0.22, 0.95, 0.16],
+  [0.42, 0.72, 0.56, 0.05, 0.86, 0.5, 0 - 0.86, 0.42, 0.28], [0.86, 0.42, 0.2, 0.98, 0.16, 0, 1, 0.02, 0]
+] }
+fn chd_thumb(dials: Number[]) -> ChdPart[] {
+  let rows = chd_thumb_rows()
+  let h = dials[0]
+  let to = if h < 0 { rows[0] } else { rows[2] }
+  let d = for i in 0 until 9 { chd_mix(chd_mix(rows[1][i], to[i], h.abs()), rows[3][i], dials[5]) }
+  let p0: ChdPoint = {x: 15, y: 14, z: 5}
+  let p1: ChdPoint = {x: p0.x + 33 * d[0], y: p0.y + 33 * d[1], z: p0.z + 33 * d[2]}
+  let p2: ChdPoint = {x: p1.x + 27 * d[3], y: p1.y + 27 * d[4], z: p1.z + 27 * d[5]}
+  let p3: ChdPoint = {x: p2.x + 21 * d[6], y: p2.y + 21 * d[7], z: p2.z + 21 * d[8]}
+  return [{a: p0, b: p1, r: 15, s: 10.5}, {a: p1, b: p2, r: 10.2, s: 9.4}, {a: p2, b: p3, r: 9.4, s: 7.4}]
+}
+
+fn chd_palm() -> ChdPart[] {
+  return for f in chd_fingers() { {a: {x: f[0] * 0.5, y: 8, z: 0}, b: {x: f[0], y: f[1] - 2, z: 0}, r: 14, s: 11} }
+}
+
+// ---------------------------------------------------------------- turned, and laid on the picture
+
+record ChdView { bc: Number bs: Number wc: Number ws: Number gc: Number gs: Number flip: Number at: Number[] }
+fn chd_view(p: ChdPose) -> ChdView {
+  let bow = p.dials[6] * 42
+  let flip = if p.side == "right" { 1 } else { 0 - 1 }
+  let g = p.heading + flip * p.dials[7] * 32
+  return {bc: bow.cos(), bs: bow.sin(), wc: p.seen.cos(), ws: p.seen.sin(), gc: g.cos(), gs: g.sin(), flip: flip, at: p.wrist}
+}
+// after this x and y are on the picture and z comes toward us
+fn chd_see(v: ChdView, p: ChdPoint) -> ChdPoint {
+  let y = p.y * v.bc - p.z * v.bs
+  let z = p.y * v.bs + p.z * v.bc
+  let x = (p.x * v.wc + z * v.ws) * v.flip
+  return {x: v.at[0] + x * v.gc + y * v.gs, y: v.at[1] + x * v.gs - y * v.gc, z: z * v.wc - p.x * v.ws}
+}
+fn chd_seen(v: ChdView, parts: ChdPart[]) -> ChdPart[] {
+  return for q in parts { {a: chd_see(v, q.a), b: chd_see(v, q.b), r: q.r, s: q.s} }
+}
+
+fn chd_n(x: Number, y: Number) -> Text { return f"{(x * 10).round() / 10} {(y * 10).round() / 10}" }
+
+// the outline of one rounded piece, always drawn the same way round, so that pieces laid together make one shape
+fn chd_round(q: ChdPart) -> Text {
+  let dx = q.b.x - q.a.x
+  let dy = q.b.y - q.a.y
+  let l = (dx * dx + dy * dy).sqrt()
+  let u = if l < 0.5 { [0, 0 - 1] } else { [dx / l, dy / l] }
+  return chd_cap("M", q.a, 0 - u[0], 0 - u[1], q.r) + " " + chd_cap("L", q.b, u[0], u[1], q.s) + " Z"
+}
+// half a circle round p, on the side (u, w) points to
+fn chd_cap(first: Text, p: ChdPoint, u: Number, w: Number, r: Number) -> Text {
+  let k = r * 0.5523
+  let nx = w * r
+  let ny = 0 - u * r
+  let mx = w * k
+  let my = 0 - u * k
+  return f"{first} {chd_n(p.x + nx, p.y + ny)} C {chd_n(p.x + nx + u * k, p.y + ny + w * k)} {chd_n(p.x + u * r + mx, p.y + w * r + my)} {chd_n(p.x + u * r, p.y + w * r)} C {chd_n(p.x + u * r - mx, p.y + w * r - my)} {chd_n(p.x - nx + u * k, p.y - ny + w * k)} {chd_n(p.x - nx, p.y - ny)}"
+}
+fn chd_outline(parts: ChdPart[], dx: Number, dy: Number) -> Text {
+  let moved = if dx == 0 { parts } else { for q in parts { {..q, a: {..q.a, x: q.a.x + dx, y: q.a.y + dy}, b: {..q.b, x: q.b.x + dx, y: q.b.y + dy}} } }
+  return (for q in moved { chd_round(q) }).join(" ")
+}
+
+// flat colour with the light on the window's side: the whole piece in shade, and the same piece, moved
+// toward the light, lit inside it
+fn chd_paint(id: Text, parts: ChdPart[], ink: CelInk, shift: Number) -> CelShape[] {
+  return [cel_fill(id, chd_outline(parts, 0, 0), ink.dark, "", ""), cel_fill("", chd_outline(parts, 0 - shift, 0 - shift * 0.35), ink.lit, id, "")]
+}
+fn chd_line(parts: ChdPart[], ink: CelInk, wide: Number) -> CelShape { return cel_edge(chd_outline(parts, 0, 0), ink.line, wide, "", "") }
+
+fn chd_hand(p: CelPerson, pose: ChdPose, stub: ChdPart) -> CelShape[] {
+  let v = chd_view(pose)
+  let skin = p.skin
+  let palm = chd_seen(v, chd_palm()).append(stub)
+  let four = for i in 0 until 4 { chd_seen(v, chd_finger(pose.dials, i)) }
+  let all = for f in four.append(chd_seen(v, chd_thumb(pose.dials))) { chd_depth(f) }
+  let order = all.sort_by("near")
+  let mid = palm[1].b.z
+  var out: CelShape[] = [chd_line(palm, skin, 3.4)]
+  var n = 0
+  for f in order { if f.near <= mid + 12 {
+    out = out.concat([chd_line(f.parts, skin, 3.4)]).concat(chd_paint(f"finger{n}", f.parts, skin, 4))
+    n = n + 1
+  } }
+  out = out.concat(chd_paint("palm", palm, skin, 9))
+  for f in order { if f.near > mid + 12 {
+    out = out.concat([chd_line(f.parts, skin, 3.4)]).concat(chd_paint(f"finger{n}", f.parts, skin, 4))
+    n = n + 1
+  } }
+  return out
+}
+fn chd_depth(parts: ChdPart[]) -> ChdFinger { return {parts: parts, near: (parts[1].b.z + parts[2].b.z) / 2} }
+
+// ---------------------------------------------------------------- the arm
+
+fn chd_flat(x: Number, y: Number) -> ChdPoint { return {x: x, y: y, z: 0} }
+fn chd_shoulder(p: CelPerson, side: Text) -> Number[] {
+  if p.cut == "bob" { return if side == "right" { [0 - 92, 296] } else { [212, 296] } }
+  return if side == "right" { [0 - 128, 302] } else { [262, 302] }
+}
+// the upper arm and the forearm, in the same measure as the face
+fn chd_bones(p: CelPerson) -> Number[] { return if p.cut == "bob" { [250, 226] } else { [282, 252] } }
+
+fn chd_far(a: Number[], b: Number[]) -> Number { return ((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])).sqrt() }
+// where the elbow is. It hangs beside the ribs, and the arm comes forward, which a flat drawing shows as a
+// shorter arm. A hand too high for that lifts the elbow after it.
+fn chd_elbow(p: CelPerson, pose: ChdPose) -> Number[] {
+  let s = chd_shoulder(p, pose.side)
+  let w = pose.wrist
+  let b = chd_bones(p)
+  let out = if pose.side == "right" { 0 - 1 } else { 1 }
+  let hang = [s[0] + out * b[0] * 0.2, s[1] + b[0] * 0.86]
+  let far = chd_far(w, hang)
+  let e = if far <= b[1] { hang } else { [w[0] + (hang[0] - w[0]) * b[1] / far, w[1] + (hang[1] - w[1]) * b[1] / far] }
+  if chd_far(s, e) <= b[0] { return e }
+  let d = chd_far(s, w).max(1)
+  let along = (d * d + b[0] * b[0] - b[1] * b[1]) / (2 * d)
+  let off = (b[0] * b[0] - along * along).max(0).sqrt() * (0 - out)
+  let ux = (w[0] - s[0]) / d
+  let uy = (w[1] - s[1]) / d
+  return [s[0] + ux * along - uy * off, s[1] + uy * along + ux * off]
+}
+// how much of the arm's length the pose asks for: past 1 the hand comes off
+fn chd_reach(p: CelPerson, pose: ChdPose) -> Number {
+  let b = chd_bones(p)
+  return chd_far(chd_shoulder(p, pose.side), pose.wrist) / (b[0] + b[1])
+}
+
+fn chd_between_points(a: ChdPoint, b: ChdPoint, k: Number) -> ChdPoint { return chd_flat(chd_mix(a.x, b.x, k), chd_mix(a.y, b.y, k)) }
+
+fn chd_arm(p: CelPerson, pose: ChdPose) -> CelSheet {
+  let c = p.coat
+  let size = if p.cut == "bob" { 0.88 } else { 1 }
+  let s = chd_shoulder(p, pose.side)
+  let e = chd_elbow(p, pose)
+  let from = chd_flat(s[0], s[1])
+  let elbow = chd_flat(e[0], e[1])
+  let wrist = chd_flat(pose.wrist[0], pose.wrist[1])
+  let upper: ChdPart[] = [{a: from, b: elbow, r: 49 * size, s: 47 * size}]
+  let cuff_at = chd_between_points(elbow, wrist, 0.86)
+  let fore: ChdPart[] = [{a: elbow, b: chd_between_points(elbow, wrist, 0.66), r: 47 * size, s: 37 * size}]
+  let shirt: ChdPart[] = [{a: chd_between_points(elbow, wrist, 0.6), b: chd_between_points(elbow, wrist, 0.74), r: 31 * size, s: 30 * size}]
+  let stub: ChdPart = {a: cuff_at, b: wrist, r: 19 * size, s: 18 * size}
+  // the sleeve grows out of the coat: the upper arm is drawn only from a little below the shoulder
+  let below = cel_thin(cel_fill("below", chd_beyond(chd_between_points(from, elbow, 0.1), elbow), c.lit, "", ""), 0)
+  // the arm away from the window lies in the coat's own shade
+  let shift = if pose.side == "right" { 6 } else { 78 * size }
+  let fold = chd_folds(from, elbow, wrist, size)
+  return {part: "arm", version: "", move: [0 - 6, 0 - 26], shapes: [below].concat(for q in [chd_line(upper, c, 3.4)].concat(chd_paint("upper", upper, c, shift)) { if q.on.is_empty() { {..q, on: "below"} } else { q } })
+    .concat(chd_hand(p, pose, stub))
+    .concat([chd_line(shirt, p.shirt, 3)]).concat(chd_paint("shirt_cuff", shirt, p.shirt, 9))
+    .concat([chd_line(fore, c, 3.4)]).concat(chd_paint("fore", fore, c, 13))
+    .concat(for d in fold { cel_ink(d, c.line, 2.4, "", "") })}
+}
+// everything past a, on the way to b
+fn chd_beyond(a: ChdPoint, b: ChdPoint) -> Text {
+  let l = chd_far([a.x, a.y], [b.x, b.y]).max(1)
+  let ux = (b.x - a.x) / l * 500
+  let uy = (b.y - a.y) / l * 500
+  return f"M {chd_n(a.x - uy, a.y + ux)} L {chd_n(a.x + uy, a.y - ux)} L {chd_n(a.x + uy + ux, a.y - ux + uy)} L {chd_n(a.x - uy + ux, a.y + ux + uy)} Z"
+}
+// cloth gathers inside the elbow
+fn chd_folds(a: ChdPoint, e: ChdPoint, w: ChdPoint, size: Number) -> Text[] {
+  let l = chd_far([e.x, e.y], [w.x, w.y]).max(1)
+  let ux = (w.x - e.x) / l
+  let uy = (w.y - e.y) / l
+  let turn = if (a.x - e.x) * (0 - uy) + (a.y - e.y) * ux > 0 { 1 } else { 0 - 1 }
+  let nx = (0 - uy) * turn * size
+  let ny = ux * turn * size
+  return for k in [[8, 40, 26, 4], [30, 40, 40, 14], [52, 38, 56, 22]] {
+    f"M {chd_n(e.x + ux * k[0] + nx * k[1], e.y + uy * k[0] + ny * k[1])} C {chd_n(e.x + ux * (k[0] + 2) + nx * 28, e.y + uy * (k[0] + 2) + ny * 28)} {chd_n(e.x + ux * k[2] + nx * 18, e.y + uy * k[2] + ny * 18)} {chd_n(e.x + ux * k[2] + nx * k[3], e.y + uy * k[2] + ny * k[3])}"
+  }
+}
+// where the five fingertips are on the picture, the thumb last
+fn chd_tips(pose: ChdPose) -> Number[][] {
+  let v = chd_view(pose)
+  let four = for i in 0 until 4 { chd_see(v, chd_finger(pose.dials, i)[2].b) }
+  return for q in four.append(chd_see(v, chd_thumb(pose.dials)[2].b)) { [q.x, q.y] }
+}
+
+// ---------------------------------------------------------------- moving
+
+record ChdMove { from: ChdPose to: ChdPose drawings: Number }
+fn chd_ease(k: Number) -> Number { return k * k * (3 - 2 * k) }
+// a hand swings along a bow, the wrist arrives before the hand has turned, and the fingers open last
+fn chd_between(m: ChdMove) -> ChdPose[] {
+  let a = m.from
+  let b = m.to
+  let dx = b.wrist[0] - a.wrist[0]
+  let dy = b.wrist[1] - a.wrist[1]
+  let out = if a.side == "right" { 0 - 0.12 } else { 0.12 }
+  return for i in 0 until m.drawings {
+    let k = i / (m.drawings - 1).max(1)
+    let w = chd_ease((k * 1.25).min(1))
+    let h = chd_ease(((k - 0.08) / 0.84).max(0).min(1))
+    let f = chd_ease(((k - 0.25) / 0.75).max(0).min(1))
+    let arc = (w * 180).sin() * out
+    {side: a.side, wrist: [a.wrist[0] + dx * w + dy.abs() * arc, a.wrist[1] + dy * w + dx.abs() * arc.abs()], heading: chd_mix(a.heading, b.heading, h), seen: chd_mix(a.seen, b.seen, h), dials: for j in 0 until 8 { chd_mix(a.dials[j], b.dials[j], f) }}
+  }
+}
+
+// the hand swings from side to side at the wrist, six drawings to a swing there and back
+fn chd_wave(p: ChdPose, swings: Number) -> ChdPose[] {
+  return for i in 0 until swings * 6 + 1 { {..p, heading: chd_tenth(p.heading + 17 * (60 * i).sin()), wrist: [chd_tenth(p.wrist[0] + 9 * (60 * i).sin()), p.wrist[1]]} }
+}
+fn chd_tenth(v: Number) -> Number { return (v * 10).round() / 10 }
+
+fn chd_problems(p: CelPerson, poses: ChdPose[]) -> Text[] {
+  var out: Text[] = []
+  for q in poses {
+    let r = chd_reach(p, q)
+    if r > 0.98 { out = out.append(f"the {q.side} wrist at {q.wrist[0].round()}, {q.wrist[1].round()} is {(r * 100).round()} percent of the arm's length away; keep it under 98") }
+    if q.dials.length() != 8 { out = out.append(f"a hand has 8 dials, not {q.dials.length()}") }
+    else { for d in q.dials { if d < 0 - 1 or d > 1 { out = out.append(f"a dial of {d} is outside -1 to 1") } } }
+  }
+  for i in 1 until poses.length() {
+    let a = poses[i - 1]
+    let b = poses[i]
+    if a.side == b.side and chd_far(a.wrist, b.wrist) > 130 { out = out.append(f"the hand jumps {chd_far(a.wrist, b.wrist).round()} from drawing {i} to {i + 1}; past 130 the eye loses it") }
+  }
+  return out
+}
+
+record ChdAsk { words: Text poses: ChdPose[] }
+record ChdArms { sheets: CelSheet[] problems: Text[] }
+workflow chd_drawings(ask: ChdAsk) -> ChdArms {
+  step arms {
+    let made: ChdArms = chd_made(ask)
+    return made
+  }
+}
+fn chd_made(ask: ChdAsk) -> ChdArms {
+  let p = cel_person(ask.words)
+  return {sheets: for q in ask.poses { chd_arm(p, q) }, problems: chd_problems(p, ask.poses)}
+}
+
+fn chd_sample(h: Number) -> ChdPose { return {side: "right", wrist: [0 - 150, 220], heading: 0, seen: 0, dials: [h, 0, 0, 0, 0, 0, 0, 0]} }
+fn chd_far_off() -> ChdPose { return {..chd_sample(0), wrist: [300, 900]} }
+
+test "a fist is shorter than an open hand, and a straightened finger stands out of it" {
+  expect chd_tips(chd_sample(1))[0][1] - chd_tips(chd_sample(0 - 1))[0][1] > 50
+  expect chd_tips({..chd_sample(1), dials: [1, 1, 0, 0, 0, 0, 0, 0]})[0][1] < chd_tips(chd_sample(1))[1][1] - 40
+}
+
+test "the left hand is the right one in a mirror" {
+  expect (chd_tips(chd_sample(0))[0][0] + 150 + chd_tips({..chd_sample(0), side: "left"})[0][0] + 150).abs() < 0.001
+  expect chd_tips(chd_sample(0))[4][0] > 0 - 150
+}
+
+test "a move starts and ends at its poses without a jump, and what an arm cannot do is caught" {
+  expect chd_between({from: chd_sample(0), to: {..chd_sample(1), wrist: [0 - 150, 560]}, drawings: 9})[8].wrist[1] == 560
+  expect chd_problems(cel_person("a boy"), chd_between({from: chd_sample(0), to: {..chd_sample(1), wrist: [0 - 150, 560]}, drawings: 9})).length() == 0
+  expect chd_problems(cel_person("a boy"), chd_between({from: chd_sample(0), to: {..chd_sample(1), wrist: [0 - 150, 560]}, drawings: 3})).length() > 0
+  expect chd_problems(cel_person("a boy"), [chd_far_off()]).length() == 1
+}

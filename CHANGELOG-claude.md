@@ -2,26 +2,49 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
-## 2026-12-24 · Modern clothes and hands that gesture
+## 2026-12-24 · Students who act with their hands
 
-Changed: figures in the six film styles can wear modern clothes, said in the kit words with a
-colour before each piece (new `software/wardrobe.js`): bomber jacket, hoodie, overcoat, kurta,
-dress, t shirt, three kinds of trousers and trainers, with scarf, headphones, watch and chain.
-For a school uniform: blazer, collared shirt, tie, pleated skirt, knee socks and loafers.
-Hands have a wrist (`bow`, `tilt`) and a track for each finger, with dials in the editor.
-`std/software_hands.kos` has 12 gestures and a wave. `examples/software/wardrobe.kos`,
-"Five Friends", shows them on five people. "Grey" now means grey hair only when it is said of
-the hair or beard. Building a figure's mesh (`software/sculpt.js`) takes less time: work far
-from the surface is skipped.
+Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
+in the solid, turned to the angle they are seen from, and drawn as flat outlines, so one hand serves
+every gesture. Its eight dials are in the order `std/software_hands.kos` uses. It times a move and a
+wave, and refuses a hand that jumps or an arm that is too short. `std/anime_school_hands.kos` is a
+third scene, "A Small Wave": `node software/cel.mjs OUT.mp4 --scene hands`. The painter can now tip a
+head, lean a body and lift the shoulders. The first two scenes paint as before.
 
-Tests run: std/software.kos 21, std/software_hands.kos 4 and wardrobe.kos 1 on both engines; the
-Software page, face, name clash and hash tests: 30 passed, 1 skipped; the Go tests. One frame each
-in chalkboard, comic, clay and painted, and four film-style frames of older figures, are pixel for
-pixel what they were. The faster build gives the same mesh for three figures of four; on the
-dress, 11 numbers of 542,100 moved by at most 0.7 mm.
+Tests run: anime_cel_hand.kos 3 and anime_school_hands.kos 2 on both engines, `tests/test_cel.py` 4.
+Looked at by eye: nine gestures from the palm, the edge and the back, and every third frame of the
+film's moves.
 
-Untested: playback on a laptop; the new dials were not clicked in the editor; clothes on a
-fighting or running figure.
+Untested: the left arm in a film, two hands at once, and a hand that holds something.
+
+## 2026-12-24 · Heads that turn, in the school style
+
+Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The
+face is worked out between three known angles, the locks of hair hang round a solid head, and the
+light stays on the window's side. It also times a turn, drawing by drawing, and refuses one that
+jumps. `std/anime_school_turn.kos` is a second scene of three shots with three turns:
+`node software/cel.mjs OUT.mp4 --scene turn`.
+
+Tests run: anime_cel_turn.kos 2 and anime_school_turn.kos 2 on both engines, `tests/test_cel.py` 3.
+Looked at by eye: both students at thirteen angles, and every drawing of the turns in the film.
+
+Untested: only these two hair cuts. The shoulders do not turn with the head, the back of the head
+is still its own drawing, and nobody looks up or down yet.
+
+## 2026-12-24 · A quiet school scene, drawn flat
+
+Changed: a new look for school dramas. `std/anime_cel.kos` draws a student as flat television-anime
+drawings (face, eyes, locks of hair, blazer and tie) from a few words. `std/anime_school.kos` builds
+a solid classroom, stages five shots and refuses a plan with eyelines that miss, a cut that jumps, a
+head cut off, a glimpse or a rushed camera. `software/cel.mjs` films it: `software/cel.js` paints the
+drawings, `software/cel_room.js` the room, the light and the focus. Nothing that existed is touched.
+
+Tests run: anime_cel.kos 3 and anime_school.kos 3 on both engines, `tests/test_cel.py` 2, the hash,
+std parity and std name tests. Looked at by eye: the 19 second film at two pictures a second, and
+stills of all five shots at 1920x1080.
+
+Untested: only these two students were looked at; other words are checked for colour, not seen.
+Heads face one way only (three-quarter, and from behind). There is no sound.
 
 ## 2026-12-24 · Films joined from several shots, cut to any music
 
@@ -42,6 +65,27 @@ of the track's true beats; the ninth waits for a line to finish, and the plan sa
 
 Untested: how it sounds, which was measured and never heard; a real recorded song; a run on a
 laptop. A video used as a shot is not searched for camera angles or words.
+
+## 2026-12-24 · Modern clothes and hands that gesture
+
+Changed: figures in the six film styles can wear modern clothes, said in the kit words with a
+colour before each piece (new `software/wardrobe.js`): bomber jacket, hoodie, overcoat, kurta,
+dress, t shirt, three kinds of trousers and trainers, with scarf, headphones, watch and chain.
+For a school uniform: blazer, collared shirt, tie, pleated skirt, knee socks and loafers.
+Hands have a wrist (`bow`, `tilt`) and a track for each finger, with dials in the editor.
+`std/software_hands.kos` has 12 gestures and a wave. `examples/software/wardrobe.kos`,
+"Five Friends", shows them on five people. "Grey" now means grey hair only when it is said of
+the hair or beard. Building a figure's mesh (`software/sculpt.js`) takes less time: work far
+from the surface is skipped.
+
+Tests run: std/software.kos 21, std/software_hands.kos 4 and wardrobe.kos 1 on both engines; the
+Software page, face, name clash and hash tests: 30 passed, 1 skipped; the Go tests. One frame each
+in chalkboard, comic, clay and painted, and four film-style frames of older figures, are pixel for
+pixel what they were. The faster build gives the same mesh for three figures of four; on the
+dress, 11 numbers of 542,100 moved by at most 0.7 mm.
+
+Untested: playback on a laptop; the new dials were not clicked in the editor; clothes on a
+fighting or running figure.
 
 ## 2026-12-24 · Faces that act
 
@@ -520,6 +564,23 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-24 · The installed app opens quickly, and its model router starts
+
+- Opening Kosika Studio took about 70 seconds on a Windows laptop when Ollama
+  and the model router were off, close to the 90 seconds after which the app
+  gives up. Studio waited for the router by counting 40 tries, and Windows takes
+  a second to refuse each. It now wakes both at once and waits about 5 seconds,
+  or up to 20 for Ollama when there is no router to ask instead.
+- The router never started from the installed app: that app's Python does not
+  look for modules beside a script, so the router stopped at its first import.
+  It is now started with its own folder on the path.
+- When the router stops as it starts, Studio says so instead of waiting.
+
+Checked: two new tests, one on the clock Windows showed and one with a Python
+that leaves the script's folder out, plus the real router started that way.
+On the laptop the window opened in 12 seconds, with the router off and Ollama on.
+Not verified: on the laptop with both off.
+
 ## 2026-12-23 · What the installer's first laptop test found
 
 - Kosika no longer hangs at full processor when Windows refuses to let it write

@@ -1,0 +1,355 @@
+// Kosika Anime Cel, turning: one student's head drawn at any angle from one side to the other.
+//
+// A face is known at three angles: from the front, three-quarter and from the side. Every point of the
+// drawing between them is worked out from those three, and the hair is hung round a solid
+// head, so locks come round from behind and go out of sight as the head turns.
+//
+//   ctn_draw(person, angle)     the sheets, at 90 (facing left) through 0 (facing us) to -90 (facing right)
+//   ctn_angles(turn)            the angles of a turn, drawing by drawing: a small move back first, a quick
+//                               middle, and a settle past the end
+//   ctn_problems(angles)        a turn that jumps, or goes further than a neck can
+//   workflow ctn_student        one angle, for software/cel.mjs
+//
+// The shoulders stay as they are in std/anime_cel.kos. Every name starts with ctn_ or Ctn.
+import "std/anime_cel.kos"
+export [CtnAsk, CtnTurn, ctn_draw, ctn_angles, ctn_problems, ctn_face_width]
+
+// Points are kept as [x, y] from the front, then three-quarter, then the side, all facing left,
+// with x counted from the middle of the head.
+// the outline of the face: forehead, bridge, nose, lips, chin, and back along the jaw to the ear
+fn ctn_face_rows() -> Number[][] { return [
+  [0 - 100, 0 - 46, 0 - 116, 0 - 46, 0 - 104, 0 - 46], [0 - 101, 0 - 20, 0 - 119, 0 - 20, 0 - 107, 0 - 20], [0 - 100, 4, 0 - 118, 4, 0 - 102, 4], [0 - 99, 20, 0 - 115, 20, 0 - 97, 20],
+  [0 - 96, 36, 0 - 115, 36, 0 - 103, 36], [0 - 94, 50, 0 - 114, 50, 0 - 113, 50], [0 - 89, 63, 0 - 112, 63, 0 - 125, 63], [0 - 87, 70, 0 - 110, 70, 0 - 121, 70],
+  [0 - 84, 76, 0 - 108, 76, 0 - 108, 76], [0 - 78, 88, 0 - 103, 88, 0 - 109, 88], [0 - 73, 96, 0 - 100, 96, 0 - 114, 96], [0 - 67, 102, 0 - 96, 102, 0 - 107, 102],
+  [0 - 61, 109, 0 - 92, 109, 0 - 111, 109], [0 - 52, 118, 0 - 85, 118, 0 - 104, 118], [0 - 39, 130, 0 - 75, 130, 0 - 106, 130], [0 - 19, 145, 0 - 58, 145, 0 - 98, 145],
+  [0, 152, 0 - 38, 152, 0 - 82, 151], [17, 146, 0 - 19, 146, 0 - 50, 146], [39, 130, 9, 130, 0 - 14, 128], [63, 107, 42, 105, 8, 104],
+  [85, 74, 66, 74, 18, 70], [96, 40, 77, 40, 22, 40], [100, 8, 80, 8, 24, 8], [100, 0 - 46, 86, 0 - 60, 24, 0 - 60]
+] }
+
+// the crown of the hair
+fn ctn_cap_rows() -> Number[][] { return [
+  [0, 0 - 200, 0 - 26, 0 - 197, 0 - 10, 0 - 200], [0 - 80, 0 - 199, 0 - 108, 0 - 192, 0 - 84, 0 - 196], [0 - 128, 0 - 140, 0 - 142, 0 - 132, 0 - 122, 0 - 138], [0 - 128, 0 - 66, 0 - 138, 0 - 66, 0 - 120, 0 - 66],
+  [0 - 108, 0 - 60, 0 - 112, 0 - 70, 0 - 104, 0 - 60], [0 - 62, 0 - 92, 0 - 72, 0 - 92, 0 - 60, 0 - 80], [0, 0 - 100, 0 - 12, 0 - 100, 10, 0 - 86], [62, 0 - 92, 48, 0 - 92, 80, 0 - 90],
+  [108, 0 - 60, 92, 0 - 60, 146, 0 - 60], [134, 0 - 86, 120, 0 - 80, 168, 0 - 90], [126, 0 - 124, 122, 0 - 120, 160, 0 - 130], [96, 0 - 162, 96, 0 - 160, 118, 0 - 166],
+  [66, 0 - 190, 62, 0 - 190, 84, 0 - 194], [30, 0 - 201, 16, 0 - 202, 34, 0 - 206], [0, 0 - 200, 0 - 26, 0 - 197, 0 - 10, 0 - 200]
+] }
+
+// all the hair as one shape behind the head, short
+fn ctn_short_rows() -> Number[][] { return [
+  [0, 0 - 203, 0 - 32, 0 - 200, 0 - 12, 0 - 203], [0 - 80, 0 - 201, 0 - 104, 0 - 194, 0 - 86, 0 - 199], [0 - 131, 0 - 140, 0 - 138, 0 - 134, 0 - 122, 0 - 138], [0 - 131, 0 - 66, 0 - 136, 0 - 66, 0 - 120, 0 - 66],
+  [0 - 131, 0 - 20, 0 - 136, 0 - 40, 0 - 118, 0 - 40], [0 - 126, 30, 0 - 132, 0 - 20, 0 - 60, 0 - 20], [0 - 112, 70, 0 - 126, 0, 0 - 20, 0], [0 - 60, 118, 28, 60, 20, 60],
+  [0 - 20, 126, 58, 88, 30, 90], [40, 126, 74, 104, 50, 110], [80, 112, 76, 122, 70, 124], [112, 84, 116, 100, 120, 100],
+  [131, 30, 142, 50, 160, 50], [131, 0 - 66, 142, 0 - 14, 164, 0 - 14], [131, 0 - 110, 144, 0 - 78, 168, 0 - 80], [120, 0 - 140, 130, 0 - 130, 158, 0 - 134],
+  [96, 0 - 165, 92, 0 - 164, 118, 0 - 169], [66, 0 - 192, 60, 0 - 192, 84, 0 - 197], [34, 0 - 203, 14, 0 - 204, 34, 0 - 209], [0, 0 - 203, 0 - 32, 0 - 200, 0 - 12, 0 - 203]
+] }
+
+// the same, for a bob
+fn ctn_bob_rows() -> Number[][] { return [
+  [0, 0 - 200, 0 - 26, 0 - 196, 0 - 12, 0 - 200], [0 - 84, 0 - 198, 0 - 110, 0 - 190, 0 - 88, 0 - 196], [0 - 138, 0 - 130, 0 - 142, 0 - 126, 0 - 124, 0 - 130], [0 - 138, 0 - 56, 0 - 140, 0 - 56, 0 - 122, 0 - 56],
+  [0 - 138, 10, 0 - 140, 10, 0 - 118, 0 - 20], [0 - 140, 66, 0 - 144, 66, 0 - 80, 0], [0 - 130, 118, 0 - 134, 118, 0 - 50, 20], [0 - 122, 140, 0 - 120, 146, 0 - 30, 30],
+  [0 - 100, 148, 0 - 90, 150, 0 - 20, 60], [0 - 84, 140, 0 - 74, 134, 0 - 16, 90], [0 - 40, 112, 8, 110, 10, 130], [20, 112, 22, 138, 24, 146],
+  [40, 120, 34, 152, 44, 156], [84, 140, 52, 158, 62, 158], [100, 148, 88, 160, 110, 160], [122, 140, 116, 142, 146, 142],
+  [130, 118, 128, 110, 156, 110], [140, 66, 144, 60, 170, 50], [138, 0 - 20, 142, 0 - 20, 170, 0 - 20], [134, 0 - 76, 134, 0 - 76, 162, 0 - 76],
+  [132, 0 - 140, 120, 0 - 156, 148, 0 - 156], [84, 0 - 198, 58, 0 - 204, 76, 0 - 208], [0, 0 - 200, 0 - 26, 0 - 196, 0 - 12, 0 - 200]
+] }
+
+// the line of the nose, and its shadow
+fn ctn_nose_rows() -> Number[][] { return [
+  [0 - 4, 62, 0 - 71, 48, 0 - 100, 40], [0 - 5, 66, 0 - 76, 58, 0 - 112, 52], [0 - 4, 68, 0 - 80, 64, 0 - 127, 60], [0 - 2, 70, 0 - 78, 68, 0 - 122, 68],
+  [1, 72, 0 - 75, 72, 0 - 118, 74], [4, 71, 0 - 69, 73, 0 - 110, 76], [6, 70, 0 - 64, 72, 0 - 104, 74]
+] }
+
+fn ctn_nose_shade_rows() -> Number[][] { return [
+  [2, 56, 0 - 62, 34, 0 - 90, 34], [4, 60, 0 - 64, 46, 0 - 92, 46], [5, 64, 0 - 70, 56, 0 - 98, 56], [8, 68, 0 - 76, 66, 0 - 112, 66],
+  [6, 72, 0 - 71, 72, 0 - 106, 72], [2, 73, 0 - 64, 73, 0 - 98, 73], [0 - 1, 71, 0 - 57, 70, 0 - 94, 70], [0, 66, 0 - 63, 62, 0 - 95, 62],
+  [1, 62, 0 - 63, 48, 0 - 92, 48], [2, 56, 0 - 62, 34, 0 - 90, 34]
+] }
+
+// Locks round the whole head: the angle, height and distance from the middle of the root, the same of the tip,
+// the width and the bend. 0 degrees is the middle of the face, 90 the ear on the right of the picture.
+fn ctn_locks_short_rows() -> Number[][] { return [
+  [90, 0 - 128, 113, 88, 76, 113, 56, 20], [0 - 47, 0 - 122, 113, 0 - 48, 40, 129, 38, 0 - 14], [75, 0 - 136, 113, 69, 52, 113, 34, 24], [0 - 18, 0 - 132, 113, 0 - 42, 2, 113, 44, 0 - 14],
+  [61, 0 - 140, 113, 59, 6, 113, 50, 22], [0 - 5, 0 - 138, 113, 0 - 18, 24, 113, 30, 0 - 16], [44, 0 - 146, 113, 37, 12, 113, 54, 18], [54, 0 - 140, 113, 46, 20, 113, 14, 20],
+  [11, 0 - 144, 113, 4, 38, 113, 50, 0 - 12], [31, 0 - 146, 113, 22, 0 - 10, 113, 34, 4], [2, 0 - 138, 113, 0 - 6, 0, 113, 13, 0 - 14], [0 - 63, 0 - 130, 112, 0 - 66, 26, 118, 42, 0 - 14],
+  [0 - 76, 0 - 130, 112, 0 - 79, 56, 118, 34, 0 - 14], [0 - 90, 0 - 130, 112, 0 - 93, 78, 118, 54, 0 - 14], [100, 0 - 112, 106, 103, 76, 122, 52, 12], [114, 0 - 112, 115, 117, 110, 131, 52, 10],
+  [130, 0 - 112, 124, 133, 122, 140, 52, 7], [148, 0 - 112, 133, 151, 108, 149, 52, 4], [166, 0 - 112, 142, 169, 120, 158, 52, 2], [184, 0 - 112, 142, 187, 128, 158, 52, 0 - 1],
+  [202, 0 - 112, 133, 205, 108, 149, 52, 0 - 4], [220, 0 - 112, 124, 223, 114, 140, 52, 0 - 6], [238, 0 - 112, 115, 241, 120, 131, 52, 0 - 9], [254, 0 - 112, 106, 257, 76, 122, 52, 0 - 12]
+] }
+
+// the same, for a bob
+fn ctn_locks_bob_rows() -> Number[][] { return [
+  [90, 0 - 128, 113, 80, 132, 113, 58, 22], [0 - 66, 0 - 126, 113, 0 - 71, 122, 127, 42, 0 - 16], [75, 0 - 134, 113, 72, 44, 113, 30, 20], [0 - 21, 0 - 134, 113, 0 - 47, 20, 116, 34, 0 - 10],
+  [64, 0 - 142, 113, 66, 2, 113, 44, 22], [0 - 6, 0 - 142, 113, 0 - 23, 0, 113, 44, 0 - 14], [49, 0 - 146, 113, 55, 0 - 8, 113, 30, 20], [11, 0 - 146, 113, 0 - 3, 14, 113, 46, 0 - 14],
+  [38, 0 - 148, 113, 41, 4, 113, 46, 16], [25, 0 - 148, 113, 19, 0 - 8, 113, 34, 0 - 4], [5, 0 - 142, 113, 9, 0 - 2, 113, 14, 0 - 10], [60, 0 - 138, 113, 59, 18, 113, 13, 20],
+  [0 - 63, 0 - 130, 112, 0 - 66, 18, 118, 42, 0 - 14], [0 - 76, 0 - 130, 112, 0 - 79, 48, 118, 34, 0 - 14], [0 - 90, 0 - 130, 112, 0 - 93, 130, 118, 54, 0 - 14], [0 - 50, 0 - 134, 113, 0 - 53, 14, 116, 40, 0 - 14],
+  [0 - 38, 0 - 140, 113, 0 - 42, 4, 114, 30, 0 - 12], [100, 0 - 112, 106, 103, 106, 122, 58, 12], [114, 0 - 112, 115, 117, 140, 131, 58, 10], [130, 0 - 112, 124, 133, 152, 140, 58, 7],
+  [148, 0 - 112, 133, 151, 136, 149, 58, 4], [166, 0 - 112, 142, 169, 148, 158, 58, 2], [184, 0 - 112, 142, 187, 158, 158, 58, 0 - 1], [202, 0 - 112, 133, 205, 136, 149, 58, 0 - 4],
+  [220, 0 - 112, 124, 223, 142, 140, 58, 0 - 6], [238, 0 - 112, 115, 241, 148, 131, 58, 0 - 9], [254, 0 - 112, 106, 257, 106, 122, 58, 0 - 12]
+] }
+
+// where a student's head stands at an angle: how it is turned, which way, and the middle of the head
+record CtnPose { turn: Number side: Number mid: Number }
+fn ctn_pose(angle: Number) -> CtnPose {
+  // the head swings forward over the shoulders as it turns
+  return {turn: angle, side: if angle < 0 { 0 - 1 } else { 1 }, mid: 45 - 57.5 * angle.sin()}
+}
+
+// a number between its three known values
+fn ctn_mix(h: CtnPose, front: Number, quarter: Number, aside: Number) -> Number {
+  let s = h.turn.sin().abs()
+  return if s < 0.5736 { front + (quarter - front) * s / 0.5736 } else { quarter + (aside - quarter) * (s - 0.5736) / 0.4264 }
+}
+fn ctn_x(h: CtnPose, front: Number, quarter: Number, aside: Number) -> Number { return h.mid + h.side * ctn_mix(h, front, quarter, aside) }
+fn ctn_points(h: CtnPose, rows: Number[][]) -> Number[][] {
+  return for r in rows { [ctn_x(h, r[0], r[2], r[4]), ctn_mix(h, r[1], r[3], r[5])] }
+}
+fn ctn_at(p: Number[]) -> Text { return f"{(p[0] * 10).round() / 10} {(p[1] * 10).round() / 10}" }
+
+// curves through points given as a path would give them: start, then three to a curve; straight lists the points reached by a line
+fn ctn_path(ps: Number[][], straight: Number[]) -> Text {
+  var d = f"M {ctn_at(ps[0])}"
+  var i = 1
+  while i < ps.length() {
+    if straight.contains(i) { d = f"{d} L {ctn_at(ps[i])}"
+      i = i + 1 }
+    else { d = f"{d} C {ctn_at(ps[i])} {ctn_at(ps[i + 1])} {ctn_at(ps[i + 2])}"
+      i = i + 3 }
+  }
+  return d
+}
+// a smooth line through every point
+fn ctn_smooth(ps: Number[][]) -> Text {
+  var d = f"M {ctn_at(ps[0])}"
+  let last = ps.length() - 1
+  for i in 0 until last {
+    let a = ps[(i - 1).max(0)]
+    let b = ps[i]
+    let c = ps[i + 1]
+    let e = ps[(i + 2).min(last)]
+    d = f"{d} C {ctn_at([b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6])} {ctn_at([c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6])} {ctn_at(c)}"
+  }
+  return d
+}
+
+// ---------------------------------------------------------------- the face
+
+fn ctn_outline(p: CelPerson, h: CtnPose) -> Number[][] {
+  // a girl's face is a little shorter under the nose
+  let short = if p.cut == "bob" { 0.9 } else { 1 }
+  return for q in ctn_points(h, ctn_face_rows()) { [q[0], if q[1] > 72 { 72 + (q[1] - 72) * short } else { q[1] }] }
+}
+// how wide the face is drawn at an angle
+fn ctn_face_width(p: CelPerson, angle: Number) -> Number {
+  let xs = for q in ctn_outline(p, ctn_pose(angle)) { q[0] }
+  return xs.max().or(default: 0) - xs.min().or(default: 0)
+}
+
+// The light stays where it is, on the left, while the head turns: so the edge of the shade is known
+// at five angles, from facing left to facing right.
+fn ctn_shade_rows() -> Number[][] { return [
+  [0 - 60, 10, 48, 62, 70, 70], [0 - 30, 8, 47, 62, 70, 72], [2, 6, 49, 64, 72, 66], [26, 0, 48, 62, 68, 60],
+  [52, 0 - 8, 46, 58, 60, 56], [82, 0 - 24, 28, 44, 48, 44], [104, 0 - 40, 6, 28, 38, 30], [118, 0 - 52, 0 - 8, 14, 32, 22], [134, 0 - 62, 0 - 26, 2, 28, 16], [158, 0 - 70, 0 - 42, 0 - 6, 26, 12]
+] }
+fn ctn_shade(h: CtnPose) -> Text {
+  let s = h.turn.sin().abs()
+  let ps = for r in ctn_shade_rows() {
+    let near = if h.side > 0 { r[2] } else { r[4] }
+    let far = if h.side > 0 { r[1] } else { r[5] }
+    let u = if s < 0.5736 { r[3] + (near - r[3]) * s / 0.5736 } else { near + (far - near) * (s - 0.5736) / 0.4264 }
+    [h.mid + u, r[0]]
+  }
+  return f"{ctn_smooth(ps)} L {ctn_at([h.mid + 180, 160])} L {ctn_at([h.mid + 180, 0 - 70])} Z"
+}
+
+fn ctn_ear(p: CelPerson, h: CtnPose, id: Text, edge: Number, wide: Number) -> CelShape[] {
+  let s = p.skin
+  let at = ctn_ear_points(h, edge, wide)
+  let d = ctn_path(at, [])
+  return [cel_fill(id, f"{d} Z", s.lit, "", ""), cel_thin(cel_fill("", ctn_path(ctn_ear_points({..h, mid: h.mid + h.side * wide * 7}, edge, wide * 0.6), []), s.dark, id, ""), 0.9), cel_ink(d, s.line, 1.7, "", "")]
+}
+fn ctn_ear_points(h: CtnPose, edge: Number, wide: Number) -> Number[][] {
+  return for q in [[0, 14], [8, 0 - 6], [30, 0 - 8], [32, 12], [34, 34], [22, 60], [8, 66], [4, 67], [1, 64], [0 - 1, 58]] { [h.mid + h.side * (edge + q[0] * wide), q[1]] }
+}
+
+fn ctn_neck(p: CelPerson) -> CelSheet {
+  let s = p.skin
+  let left = "M 18 100 C 21 146 19 168 8 188"
+  return {part: "neck", version: "", move: [0, 0], shapes: [
+    cel_fill("neck", f"{left} L 56 252 L 116 186 C 98 158 92 110 96 40 Z", s.lit, "", ""),
+    cel_fill("", "M -10 118 L 110 20 L 124 210 C 104 186 92 166 84 146 C 64 166 34 172 2 168 Z", s.dark, "neck", ""),
+    cel_ink("M 40 246 C 34 232 26 216 22 204", s.line, 1.6, "neck", ""),
+    cel_ink(left, s.line, 1.7, "", ""), cel_ink("M 95 100 C 94 140 100 164 116 186", s.line, 1.7, "", "")
+  ]}
+}
+
+fn ctn_head(p: CelPerson, h: CtnPose, hair: CelLock[]) -> CelSheet {
+  let s = p.skin
+  let soft = p.cut == "bob"
+  let ps = ctn_outline(p, h)
+  let line = ctn_smooth(ps)
+  let a = h.turn.abs()
+  let ears: CelShape[] = if a < 20 { ctn_ear(p, h, "ear_far", 0 - 97, 0 - 0.35) } else { [] }
+  let rose = if soft { 0.5 } else { 0.22 }
+  let near = [cel_thin({..cel_fill("", cel_oval(ctn_x(h, 48, 4, 0 - 60), 62, ctn_mix(h, 22, 26, 18), 9), "#ee938f", "face", ""), kind: "soft"}, rose)]
+  let far: CelShape[] = if a < 55 { [cel_thin({..cel_fill("", cel_oval(ctn_x(h, 0 - 48, 0 - 98, 0 - 120), 61, ctn_mix(h, 22, 13, 4), 8), "#ee938f", "face", ""), kind: "soft"}, rose)] } else { [] }
+  // the nose is a line on the face until the head is so far round that it stands out from the outline
+  let nose: CelShape[] = if a > 58 { [] } else { [
+    cel_fill("", f"{ctn_path(ctn_points(h, ctn_nose_shade_rows()), [])} Z", s.dark, "face", ""),
+    cel_ink(ctn_path(ctn_points(h, ctn_nose_rows()), []), s.line, if soft { 1.8 } else { 2.2 }, "", "")
+  ] }
+  let shadow = for l in hair { {..cel_fill("", cel_lock_path(l), s.dark, "face", "hair"), kind: "drop"} }
+  return {part: "head", version: "", move: [0, 0], shapes: ears.concat(ctn_ear(p, h, "ear", ctn_mix(h, 97, 76, 12), ctn_mix(h, 0.35, 1, 1.05))).concat([
+    cel_fill("face", f"{line} C {ctn_at([ps[23][0], 0 - 150])} {ctn_at([ps[0][0], 0 - 150])} {ctn_at(ps[0])} Z", s.lit, "", ""),
+    cel_fill("", ctn_shade(h), s.dark, "face", "")
+  ]).concat(near).concat(far).concat([cel_edge(ctn_smooth(ps.take(22)), s.line, 1.7, "", "")]).concat(nose).concat(shadow)}
+}
+
+fn ctn_eyes(p: CelPerson, h: CtnPose, version: Text, open: Number, look: Number) -> CelSheet {
+  let inner = ctn_x(h, 0 - 19, 0 - 75, 0 - 104)
+  let outer = ctn_x(h, 0 - 75, 0 - 108, 0 - 107)
+  let far: CelShape[] = if (outer - inner).abs() < 13 { [] } else { cel_eye(p, [inner, 20], [outer, 15], p.eye, open, look * 0.7) }
+  let near = cel_eye(p, [ctn_x(h, 19, 0 - 29, 0 - 89), 20], [ctn_x(h, 75, 29, 0 - 50), 13], p.eye, open, look)
+  return {part: "eyes", version: version, move: [0, 0], shapes: far.concat(near)}
+}
+
+fn ctn_mouth(p: CelPerson, h: CtnPose, version: Text) -> CelSheet {
+  let s = p.skin
+  let y = if p.cut == "bob" { 100 } else { 105 }
+  let a = ctn_x(h, 0 - 23, 0 - 86, 0 - 106)
+  let b = ctn_x(h, 23, 0 - 42, 0 - 78)
+  let w = b - a
+  let line = if version == "smile" { [[a, y - 4], [a + w * 0.2, y + 4], [a + w * 0.6, y + 4], [b, y - 6]] } else { [[a, y], [a + w * 0.2, y - 2], [a + w * 0.55, y - 1], [b, y + 1]] }
+  let lip: CelShape[] = if h.turn.abs() > 70 { [] } else { [cel_thin(cel_ink(ctn_path([[a + w * 0.32, y + 12], [a + w * 0.45, y + 14], [a + w * 0.58, y + 14], [a + w * 0.72, y + 12]], []), s.line, 1.8, "", ""), 0.6)] }
+  return {part: "mouth", version: version, move: [0, 0], shapes: [cel_ink(ctn_path(line, []), s.line, 2.4, "", "")].concat(lip)}
+}
+
+// one brow, over an eye from its inner corner to its outer one
+fn ctn_brow(p: CelPerson, inner: Number, outer: Number) -> CelShape {
+  let w = p.brow
+  let y = 20 - p.eye * 0.6 - (if p.cut == "bob" { 20 } else { 15 })
+  let d = outer - inner
+  let a = inner - d * 0.05
+  let b = outer + d * 0.12
+  let e = b - a
+  return cel_fill("", f"{ctn_path([[a, y + 5], [a + e * 0.3, y - 5], [a + e * 0.68, y - 8], [b, y + 3], [a + e * 0.68, y - 8 + w], [a + e * 0.32, y - 4 + w], [a, y + 5 + w * 0.9]], [])} Z", p.hair.line, "", "")
+}
+fn ctn_brows(p: CelPerson, h: CtnPose) -> CelSheet {
+  let inner = ctn_x(h, 0 - 19, 0 - 75, 0 - 104)
+  let outer = ctn_x(h, 0 - 75, 0 - 108, 0 - 107)
+  let far: CelShape[] = if (outer - inner).abs() < 13 { [] } else { [ctn_brow(p, inner, outer)] }
+  return {part: "brows", version: "", move: [0, 0], shapes: far.concat([ctn_brow(p, ctn_x(h, 19, 0 - 29, 0 - 89), ctn_x(h, 75, 29, 0 - 50))])}
+}
+
+// ---------------------------------------------------------------- the hair
+
+// a lock as it is seen from here, and how near it is: 1 straight at us, 0 at the edge of the head, less behind it
+record CtnLock { lock: CelLock near: Number }
+fn ctn_lock(h: CtnPose, r: Number[]) -> CtnLock {
+  let root = r[0] - h.turn
+  let tip = r[3] - h.turn
+  return {
+    lock: {root: [h.mid + r[2] * (0.8 + 0.2 * root.cos().max(0)) * root.sin(), r[1]], tip: [h.mid + r[5] * tip.sin(), r[4]], wide: r[6] * (0.62 + 0.38 * root.cos().max(0)), bend: r[7] * root.cos().max(0.35)},
+    near: root.cos()
+  }
+}
+// the first rows grow over the brow and the ears; the rest fall behind the ears
+fn ctn_split(p: CelPerson, h: CtnPose, front: Bool) -> CtnLock[] {
+  let rows = if p.cut == "bob" { ctn_locks_bob_rows() } else { ctn_locks_short_rows() }
+  let n = if p.cut == "bob" { 17 } else { 14 }
+  let some: CtnLock[] = for r in (if front { rows.take(n) } else { rows.drop(n) }) { ctn_lock(h, r) }
+  return some.sort_by("near")
+}
+
+fn ctn_draw(p: CelPerson, angle: Number) -> CelSheet[] {
+  let h = ctn_pose(angle)
+  let hair = p.hair
+  let front = ctn_split(p, h, true)
+  let rear = ctn_split(p, h, false)
+  let seen = for l in front { if l.near > 0 - 0.2 { [l.lock] } else { [] } }
+  let shown = ctn_all_locks(seen)
+  let behind = ctn_all_locks(for l in rear { if l.near <= 0.05 { [l.lock] } else { [] } })
+  let round = ctn_all_locks(for l in rear { if l.near > 0.05 { [l.lock] } else { [] } })
+  let whole = ctn_path(ctn_points(h, if p.cut == "bob" { ctn_bob_rows() } else { ctn_short_rows() }), if p.cut == "bob" { [10] } else { [7] })
+  let tails = for i in 0 until behind.length() { cel_paint_lock(p, behind[i], f"tail{i}", "side", false) }
+  let nape = for i in 0 until round.length() { cel_paint_lock(p, round[i], f"nape{i}", "side", true) }
+  let over = for i in 0 until shown.length() { cel_paint_lock(p, shown[i], f"lock{i}", "hair", true) }
+  let caps = ctn_points(h, ctn_cap_rows())
+  let top = [caps[3], caps[2], caps[1], caps[0], caps[13], caps[12], caps[11], caps[10], caps[9], caps[8]]
+  let dim = ctn_mix(h, 28, 28, 84)
+  let crown = [
+    cel_fill("cap", f"{ctn_path(caps, [4, 5, 6, 7, 8])} Z", hair.lit, "", ""),
+    cel_fading(cel_fill("", f"M {ctn_at([h.mid + dim, 0 - 206])} C {ctn_at([h.mid + dim + 44, 0 - 180])} {ctn_at([h.mid + dim + 72, 0 - 140])} {ctn_at([h.mid + dim + 76, 0 - 40])} L {ctn_at([h.mid + 190, 0 - 40])} L {ctn_at([h.mid + 190, 0 - 210])} Z", hair.dark, "cap", ""), hair.lit, 0 - 186, 0 - 128),
+    cel_ink(ctn_path(top, []), hair.line, 2.4, "", "")
+  ]
+  let part = h.mid - 4
+  let strands = for l in shown.concat(round) {
+    cel_thin(cel_ink(ctn_path([[part + (l.root[0] - part) * 0.12, 0 - 190], [part + (l.root[0] - part) * 0.55, 0 - 178], [l.root[0], l.root[1] - 26], [l.root[0], l.root[1] + 14]], []), hair.line, 1.5, "cap", ""), 0.6)
+  }
+  let version = ctn_open(p)
+  return [
+    {part: "hair_back", version: "", move: [0, 0], shapes: [cel_edge(f"{whole} Z", hair.line, 3.2, "", "side")].concat(cel_all(tails)).concat([cel_fading(cel_fill("back", f"{whole} Z", hair.lit, "", "side"), hair.dark, 0 - 90, 30)])},
+    ctn_neck(p),
+    {part: "hair_nape", version: "", move: [0, 0], shapes: cel_all(nape)},
+    ctn_head(p, h, shown), cel_uniform(p),
+    ctn_eyes(p, h, "open", version, 0), ctn_eyes(p, h, "half", 0.45, 0), ctn_eyes(p, h, "shut", 0, 0),
+    ctn_mouth(p, h, "still"), ctn_mouth(p, h, "smile"),
+    {part: "hair_front", version: "", move: [0, 0], shapes: crown.concat(cel_all(over)).concat(strands)},
+    ctn_brows(p, h)
+  ]
+}
+fn ctn_open(p: CelPerson) -> Number { return if p.cut == "bob" { 1 } else { 0.86 } }
+fn ctn_all_locks(rows: CelLock[][]) -> CelLock[] {
+  var out: CelLock[] = []
+  for r in rows { out = out.concat(r) }
+  return out
+}
+
+// ---------------------------------------------------------------- the turn
+
+record CtnTurn { from: Number to: Number drawings: Number }
+
+fn ctn_tenth(v: Number) -> Number { return (v * 10).round() / 10 }
+fn ctn_angles(t: CtnTurn) -> Number[] {
+  let d = t.to - t.from
+  return for i in 0 until t.drawings {
+    let k = i / (t.drawings - 1).max(1)
+    // a little the other way first, then quickly round, then just past and back
+    let ease = k * k * (3 - 2 * k)
+    ctn_tenth(t.from + d * (ease - 0.05 * (k * 720).sin() * (1 - k) + 0.035 * (k * 180).sin() * k))
+  }
+}
+
+fn ctn_problems(angles: Number[]) -> Text[] {
+  var out: Text[] = []
+  for a in angles { if a.abs() > 90 { out = out.append(f"{a} degrees is past the side of the face, which has no drawing") } }
+  for i in 1 until angles.length() {
+    let step = (angles[i] - angles[i - 1]).abs()
+    if step > 30 { out = out.append(f"drawing {i + 1} jumps {step} degrees from the one before; past 30 the eye loses the face") }
+  }
+  return out
+}
+
+record CtnAsk { words: Text angle: Number }
+workflow ctn_student(ask: CtnAsk) -> CelPage {
+  step page {
+    let made: CelPage = ctn_page(ask)
+    return made
+  }
+}
+fn ctn_page(ask: CtnAsk) -> CelPage {
+  let p = cel_person(ask.words)
+  return {person: p, sheets: ctn_draw(p, ask.angle), problems: cel_problems(p).concat(ctn_problems([ask.angle]))}
+}
+
+test "a turn starts and ends where it should, and never jumps" {
+  expect ctn_angles({from: 84, to: 0 - 32, drawings: 11})[0] == 84
+  expect ctn_angles({from: 84, to: 0 - 32, drawings: 11})[10] == 0 - 32
+  expect ctn_problems(ctn_angles({from: 84, to: 0 - 32, drawings: 11})).length() == 0
+  expect ctn_problems(ctn_angles({from: 84, to: 0 - 32, drawings: 4})).length() > 0
+  expect ctn_problems([95]).length() == 1
+}
+
+test "a face is as wide turned left as turned right, and widest when it looks at us" {
+  expect (ctn_face_width(cel_person("a boy"), 40) - ctn_face_width(cel_person("a boy"), 0 - 40)).abs() < 0.001
+  expect ctn_face_width(cel_person("a boy"), 0) > ctn_face_width(cel_person("a boy"), 90)
+}
