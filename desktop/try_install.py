@@ -14,7 +14,8 @@ checks, using only what the installer put there:
  5. Kosi still has that recap after a restart;
  6. Kosika Software draws The Witness, and (with --browser) exports its PNG;
  7. installing again over it works, and keeps the recap;
- 8. the uninstaller takes the app away.
+ 8. the uninstaller takes the app away, also where it may not use the temp
+    folder.
 
 No model is needed. Playwright is needed only for --browser.
 """
@@ -81,6 +82,8 @@ class Install:
             "KOSIKA_STUDIO_DATA": str(self.data),
             "KOSIKA_STUDIO_NO_UPDATE": "1",
             "KOSIKA_KOSI_HOME": str(root / "kosi"),
+            "KOSIKA_AI_HOME": str(root / "ai"),
+            "KOSIKA_BRAIN_MEMORY": str(root / "brain"),
         }
 
     def install(self) -> None:
@@ -148,8 +151,9 @@ class Install:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(run.pid)], capture_output=True)
             run.wait(30)
 
-    def uninstall(self) -> None:
-        subprocess.run([self.dir / "uninstall.exe", "/S"], env=self.env, check=True, timeout=60)
+    def uninstall(self, temp: Path | None = None) -> None:
+        env = {**self.env, "TEMP": str(temp), "TMP": str(temp)} if temp else self.env
+        subprocess.run([self.dir / "uninstall.exe", "/S"], env=env, check=True, timeout=60)
         wait_for("the uninstall", 60, lambda: not self.dir.exists())
 
 
@@ -238,6 +242,9 @@ def main() -> int:
             ("It installs again over itself", app.install),
             ("The recap is still there", second_run),
             ("It uninstalls", app.uninstall),
+            ("It installs once more", app.install),
+            # Some computers refuse programs the temp folder.
+            ("It uninstalls without a temp folder", lambda: app.uninstall(root / "no such folder")),
         ):
             began = time.monotonic()
             check()

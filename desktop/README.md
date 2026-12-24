@@ -16,7 +16,9 @@ python desktop/try_install.py  # install it in a scratch folder and use it
 
 That leaves an installed Kosika Studio alone. GitHub does both on every pull
 request (the "Windows installer" check), and keeps the installer it tried for
-14 days under the run's artifacts.
+14 days under the run's artifacts. It also installs over an older version that
+has data in it, and uninstalls (`desktop/try_upgrade.py`); that one uses the
+real places, so it is only for a Windows profile you can throw away.
 
 ## What gets installed
 

@@ -123,6 +123,30 @@ class RunTests(unittest.TestCase):
         )
         self.assertTrue(store.recall("people", "Ada")["found"])
 
+    def test_a_folder_that_refuses_the_file_is_said_at_once(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = MemoryStore(folder)
+            store.remember("people", "Ada", {"visits": 1})
+            refusal = PermissionError(13, "Permission denied")
+            with patch.object(Path, "open", side_effect=refusal) as opened:
+                with self.assertRaisesRegex(
+                    RuntimeError, "'people' could not be written.*Permission denied"
+                ):
+                    store.remember("people", "Ada", {"visits": 2})
+            self.assertEqual(opened.call_count, 1)
+            self.assertEqual(MemoryStore(folder).entries("people"), {"Ada": {"visits": 1}})
+
+    def test_a_swap_that_fails_leaves_the_old_memory_and_no_scraps(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = MemoryStore(folder)
+            store.remember("people", "Ada", {"visits": 1})
+            before = sorted(Path(folder).iterdir())
+            with patch("kosika.memory.os.replace", side_effect=PermissionError(13, "in use")):
+                with self.assertRaisesRegex(RuntimeError, "could not be written"):
+                    store.remember("people", "Ada", {"visits": 2})
+            self.assertEqual(sorted(Path(folder).iterdir()), before)
+            self.assertEqual(MemoryStore(folder).entries("people"), {"Ada": {"visits": 1}})
+
 
 class LanguageTests(unittest.TestCase):
     def test_memory_is_ordinary_tools_underneath(self) -> None:

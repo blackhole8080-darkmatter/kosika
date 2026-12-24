@@ -126,6 +126,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script src="sculpt.js"></script>
 <script src="figure.js"></script>
 <script src="life.js"></script>
+<script src="cloth.js"></script>
 <script src="city.js"></script>
 <script src="styles_data.js"></script>
 <script src="styles.js"></script>
@@ -439,6 +440,17 @@ function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||
 function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
   const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
 // in a film style the words may also name a colour ("dark skin", "saffron cloth", "indigo coat"): it is mixed into the style's own
+// Cloaks and long sashes (software/cloth.js): worked out from the start of the shot, so any frame can be drawn alone.
+let clothScene=null,cloths={};
+function drapes(figures,poseAt,t,wind,eye,L){if(!window.KosikaCloth)return;if(clothScene!==scene){clothScene=scene;cloths={}}
+  const k=scene.camera;let start=0;for(let i=1;i<k.length;i++)if(k[i].t<=t+1e-6&&k[i].t-k[i-1].t<.03)start=k[i].t;
+  figures.forEach((f,i)=>{const sheets=window.KosikaCloth.of(f.words);if(!sheets.length)return;
+    const key=f.pre+'|'+start,made=cloths[key]||(cloths[key]=window.KosikaCloth.make(sheets,q=>{const P=poseAt(q);return f.pre?Object.fromEntries(Object.entries(P).filter(([n])=>n.startsWith(f.pre)).map(([n,m])=>[n.slice(f.pre.length),m])):P},start,wind||[.5,-.2],i+1));
+    // a sheet with the sky behind it lets light through, so its colour is brighter than the same cloth on a body
+    const thin=c=>c.map(v=>Math.min(1,v*1.65+.02)),mats=kitPal(L,f).mats,said=window.KosikaSculpt.words(f.words).said.cloak,red=thin(said?L.mats[2].map((v,j)=>v*.15+said[j]*.85):mats[2]),sash=thin(mats[2]);
+    if(sheets[0].name==='cloak')window.KosikaCloth.clasp(poseAt(t)[f.pre+'chest'],mats[4],(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)});
+    for(const piece of made.at(t)){piece.outward=false;const cloak=piece.sheet.name==='cloak',out=cloak?red:sash;
+      window.KosikaCloth.draw(piece,eye,{out,in:out.map(v=>v*.55),trim:cloak?mats[4]:out},(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)})}})}
 const kitPals={};function kitPal(L,f){const base=palFor(L,f.pre);if(!L.style||!window.KosikaSculpt)return base;const key=L.style.name+'|'+f.pre+'|'+f.words;if(kitPals[key])return kitPals[key];
   const said=window.KosikaSculpt.words(f.words).said||{},mats=base.mats.map(c=>[...c]),wheat=[.7,.47,.33];
   if(said.skin)mats[1]=L.mats[1].map((v,i)=>Math.min(1,v*Math.pow(said.skin[i]/wheat[i],.7)));
@@ -912,10 +924,12 @@ function drawFrame(t){
     try{
       if(!styler){const at=(p,n)=>gl.getAttribLocation(p,n);styler=window.KosikaStyles(gl,{solid:{pos:at(solid,'pos'),nrm:at(solid,'nrm'),col:at(solid,'col'),kind:at(solid,'kind')},skinned:{pos:at(skinned,'pos'),nrm:at(skinned,'nrm'),mat:at(skinned,'mat'),bone:at(skinned,'bone'),wgt:at(skinned,'wgt'),loose:LOOSE_AT,cloth:CLOTH_AT}})}
       const seen=new Map(),poseAt=q=>{if(!seen.has(q))seen.set(q,felt(q));return seen.get(q)};
-      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);return {vao:s.vao,count:s.count,type:s.type,id:i+1,bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
+      const blow=props.find(p=>p.kind==='wind'),wind=blow?blow.at:null;
+      drapes(sculptedNow,poseAt,tp,wind,cam.eye,L);
+      const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0]},bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
-      styler.draw({style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
+      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
       // speed lines go over the painting, on the screen itself
       if(flat.length&&!impact){for(let i=6;i<flat.length;i+=9)flat[i]*=sc;gl.useProgram(line);gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.uniform2f(U(line,'res'),W/2,H/2);gl.uniform3fv(U(line,'ink'),L.ink);gl.uniform3fv(U(line,'accent'),L.accent);gl.uniform3fv(U(line,'paper'),L.paper);gl.uniform1f(U(line,'tint'),0);gl.uniform2f(U(line,'shift'),0,0);gl.uniform1f(U(line,'screen'),1);
         gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),0)}
@@ -1009,7 +1023,13 @@ document.getElementById('greyBtn').onclick=()=>{if(!scene)return;
 
 // For export: render exactly the frame at time `s` (used by export.mjs).
 window.KS={ready:false,renderAt:(s,w,h)=>{window.__still=true;t=s;if(w){canvas.width=w;canvas.height=h}else size();const info=drawFrame(t);return info},
-  png:()=>canvas.toDataURL('image/png')};
+  png:()=>canvas.toDataURL('image/png'),
+  // The figures on nothing, to hang in a painted world (software/hang.mjs): drawn once on black and
+  // once on white, and what differs is what shows through. Returns a canvas. Film styles only.
+  cutout:(s,w,h)=>{const shot=v=>{window.__plate=[v,v,v];window.KS.renderAt(s,w,h);const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(canvas,0,0);return [c,x,x.getImageData(0,0,w,h)]};
+    const [c,x,k]=shot(0),l=shot(1)[2],a=k.data,b=l.data;window.__plate=null;
+    for(let i=0;i<a.length;i+=4){const o=255-Math.max(0,(b[i]-a[i]+b[i+1]-a[i+1]+b[i+2]-a[i+2])/3);a[i+3]=o;if(o>0)for(let j=0;j<3;j++)a[i+j]=Math.min(255,a[i+j]*255/o)}
+    x.putImageData(k,0,0);return c}};
 
 // ------------------------------------------------------------ start
 function accept(data){

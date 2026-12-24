@@ -2,6 +2,95 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Painted form in the face, skin and hair
+
+Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):
+eye sockets, the sides of the nose, cheekbones, lips, collarbones, chest, belly, ribs, back
+and arms, softer for a woman and by how muscular the kit words say a figure is. It is laid
+down where it sits on the figure at rest, so it moves with the body. Light on skin has a
+softer edge, a sheen, more tones in the shade, and shade gathers where something stands
+close. Hair and beards have strands, and a beard thins out at its edge. Paint within skin
+or hair is no longer outlined. The cloak's clasps are rounder and smaller.
+
+Tests run: the Software page and face tests, 23 (1 skipped). Looked at by eye: a warrior in
+all six film styles, and a young man, a woman and an elder in some. One frame each in
+chalkboard, comic, clay and painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles, because the test machines have no
+browser; playback on a laptop.
+
+## 2026-12-24 · Cloth in the wind, and stronger poses
+
+Changed: figures in the film styles can wear a cloak and a long sash that hang free
+(new `software/cloth.js`; kit words "red cloak" and "long sash"). They follow the body,
+slide over it and blow in the wind, which is a new prop, `sw_blow`, in `std/software.kos`.
+Hair sways in it too. Any frame's cloth is the same drawn alone or in sequence. New
+`std/software_heroic.kos` has five sword poses with one strong line each, and
+`examples/software/dusk_cloak.kos` is the shot of `dusk_hung.kos` with both.
+`planes.js` no longer leaves a faint edge along the top of a picture.
+
+Tests run: `software.kos` 21, `software_heroic.kos` 2, `dusk_cloak.kos` 1 and
+`dusk_hung.kos` 1, on both engines; the Software page and face tests, 23 (1 skipped);
+`go test ./...`; the hash baseline. One frame in each of chalkboard, comic, clay, agni,
+nagari and sandhya was pixel for pixel what it was; that was checked before the clasp and
+the way the cloak is held were added, which only a figure with a cloak draws.
+
+Untested: playback on a laptop; two cloaked figures touching; a sword cutting through cloth
+(it passes through). The full Python suite was not run here.
+
+## 2026-12-24 · A solid 3D figure in a painted 2.5D world
+
+Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'
+camera, so a solid figure's feet and the horizon fall where the painting has them,
+and the style that lights him from the painted sun. `software/hang.mjs` films it:
+the player draws the figure on nothing (new `KS.cutout`), and `planes.js` lays him
+on the painted ground with his shadow falling towards us. `examples/software/dusk_hung.kos`
+is the warrior of `dusk_ways.kos` filmed this way.
+
+Tests run: `anime_hang.kos` 3 and `dusk_hung.kos` 1, on both engines, and both engines
+write the same scene. One frame in each of chalkboard, comic, clay, agni, nagari and
+sandhya, and two drawings each in 2D and 2.5D, are pixel for pixel what they were.
+
+Untested: playback on a laptop. About 3 seconds a drawing on a cloud CPU.
+
+## 2026-12-24 · One scene in 2D, 2.5D and 3D, and a multiplane camera
+
+Changed: new `std/anime_planes.kos` plans 2.5D: flat drawings hung at different
+distances, and where each lands as a camera slides and pushes past them. It says
+what would break the illusion (drawings out of order, the camera going through
+one, an edge coming into the picture, a move too small to see). `software/planes.js`
+paints it. `software/ways.mjs` draws one shot and close-up in 2D and in 2.5D, and
+`examples/software/dusk_ways.kos` is the same shot in 3D. `world.js` can paint
+one layer at a time, `stage.js` offers its grade on its own, and `face.js` can
+draw a figure on nothing.
+
+Verified: 3 tests in the new module pass in both engines, and the 3D scene has no
+problems. A world, four duel drawings and a portrait painted the old way are
+byte-identical before and after. All three films were looked at.
+
+Untested: playback on a laptop. In 2D and 2.5D the portrait's neck does not join
+its shoulders at the back, and the figure in the wide shot has no face.
+
+## 2026-12-23 · Film figures with real anatomy, and faces with a profile
+
+Changed: `software/figure.js` builds the trunk, arms, legs and face from measured
+sections (width, depth in front, depth behind, up the part's own axis) instead of
+round tubes, and `software/sculpt.js` can mesh such a form. The figure stands
+seven and a half heads high with shoulders about twice the waist, ribs, a small of
+the back, a seat, calves and longer feet. Women have their own build. A bare
+warrior shows chest, belly, back and arm muscles. The face has a brow, cheekbones,
+a nose bridge, two lips and a chin in profile, and a beard follows the jaw. The
+kit's words for jaw, cheekbones, nose and brow now change the film face, which
+they did not before. Straps, lapels and shawls are laid on the body's surface.
+
+Verified: a new test holds four builds to the proportions (the shoulder rule is
+the one `std/puppet2d.kos` uses). Three characters drawn from eight sides before
+and after in Sandhya and Nagari, and the fight and the letter scene in four
+styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
+
+Untested: playback on a laptop with a graphics card. Knees and elbows still
+pinch when bent hard, and cloth can cut into itself.
+
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
 
 Changed: new `std/software_speech.kos`. `sw_say` makes a figure say a line and
@@ -303,6 +392,24 @@ refuses 8 of 8 broken answers, Pydantic AI 5 as it comes and 8 when strict.
 Verified: benchmarks/nexus 8 passed with pydantic-ai-slim 2.84.0 on Linux.
 Not verified: a real model, Ollama, Windows. Not in CI, since it needs
 packages Kosika does not depend on.
+## 2026-12-23 · What the installer's first laptop test found
+
+- Kosika no longer hangs at full processor when Windows refuses to let it write
+  a memory. It tried again without end; now it says so at once
+  (`kosika/memory.py`).
+- Uninstalling removes the app folder even when the program cannot use the
+  Temp folder. Before, `uninstall.exe` itself stayed behind.
+- `desktop/try_install.py` keeps every file of its test in the scratch folder,
+  and also tries an uninstall without a Temp folder.
+- The tests of Kosi's window no longer write in the data folder of an installed
+  Kosika Studio.
+- New `desktop/try_upgrade.py`: on GitHub's throwaway Windows computer it
+  installs an older version with data in it, installs the new one over it, and
+  uninstalls. Every file of the data must stay the same, byte for byte.
+
+Checked: memory tests (two new), go vet for Windows. The upgrade and uninstall
+are tried by the "Windows installer" check.
+
 ## 2026-12-23 · One Windows installer, tried on every pull request
 
 - GitHub now builds "Kosika Studio Setup.exe" for every pull request, installs
