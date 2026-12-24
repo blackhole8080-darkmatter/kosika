@@ -30,7 +30,7 @@ input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
 /* ---- the editor (Studio's Software page, or ?edit=1) ---- */
 body.edit main{max-width:1500px;grid-template-columns:minmax(0,1fr) 300px;align-items:start}
 body.edit main>header,body.edit main>.toolbar{grid-column:1/-1}
-body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edit .drop{grid-column:1}
+body.edit .stage,body.edit .bar,body.edit .problems,body.edit #timeline,body.edit .board,body.edit .drop{grid-column:1}
 body.edit .inspector{grid-column:2;grid-row:3/span 4}
 @media (max-width:900px){body.edit main{grid-template-columns:1fr}body.edit .inspector{grid-column:1;grid-row:auto}}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -38,7 +38,7 @@ body.edit .inspector{grid-column:2;grid-row:3/span 4}
 .toolbar input[type=number]{width:70px}
 button.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:600}
 button.on{border-color:var(--amber);color:var(--amber)}
-#timeline{width:100%;height:76px;display:block;border:1px solid var(--faint);border-radius:10px;background:#0b0c11;cursor:pointer}
+#timeline{width:100%;height:150px;display:block;border:1px solid var(--faint);border-radius:10px;background:#0b0c11;cursor:pointer}
 .inspector{border:1px solid var(--faint);border-radius:10px;padding:12px;display:grid;gap:10px;background:#0b0c11}
 .inspector h2{font-size:1rem;font-weight:500;margin:0}
 .partlist{display:flex;flex-wrap:wrap;gap:4px}
@@ -49,6 +49,12 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .status{font-size:13px;color:var(--dust)}
 .status.ok{color:#8fd694}.status.bad{color:#ff6b6b}
+.board{margin:8px 0}.board[hidden]{display:none}.boardhead{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;color:var(--dust);margin-bottom:6px}
+.panels{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}.panel{flex:0 0 200px;cursor:pointer;border:1px solid var(--faint);border-radius:8px;overflow:hidden;background:#0b0c11}.panel.on{border-color:#f5b13d}
+.panel img{display:block;width:200px;height:auto}.panel .cap{padding:5px 7px;font-size:12px;line-height:1.35}.panel .cap b{font-weight:600}.panel .cam{color:var(--dust)}
+.crew{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;display:grid;gap:8px;font-size:13px}.crew[hidden]{display:none}
+.crewrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.crewrow input{flex:1;min-width:180px}.crew .role{color:var(--dust);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.crew textarea{font:13px/1.5 inherit;background:#07080c;color:inherit;border:1px solid var(--faint);border-radius:8px;padding:6px 8px;resize:vertical}.crewsay{color:var(--dust);line-height:1.5}.crewsay b{color:inherit}
 .critic{margin:8px 0;padding:10px 12px;border:1px solid var(--faint);border-radius:10px;font-size:13.5px;line-height:1.5}.critic[hidden]{display:none}.critic .who{color:var(--dust);font-size:12px}
 .live{position:absolute;right:10px;top:10px;max-width:46%;padding:6px 10px;border-radius:8px;background:rgba(10,11,14,.72);font-size:12.5px;line-height:1.45;color:#9fe0a8;pointer-events:none}.live[hidden]{display:none}.live .bad{color:#ff8a7a}.live .why{color:var(--dust);font-size:11.5px}
 .ikh.bad{border-color:#ff5c4a;background:rgba(255,92,74,.35)}
@@ -56,6 +62,9 @@ button.on{border-color:var(--amber);color:var(--amber)}
 .ikh{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #ffb347;border-radius:50%;background:rgba(255,179,71,.18);pointer-events:auto;cursor:grab;touch-action:none}
 .ikh.crowd{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#c792ea;background:rgba(199,146,234,.22);border-style:dashed}
 .ikh.foot{border-color:#6fd3ff;background:rgba(111,211,255,.18)}.ikh:hover,.ikh.on{transform:scale(1.35);background:rgba(255,255,255,.35)}
+.modes{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.modes[hidden]{display:none}.modes button.on{background:#f5b13d;color:#141414;border-color:#f5b13d}
+body[data-mode=block] .mode-off-block,body[data-mode=pose] .mode-off-pose,body[data-mode=look] .mode-off-look,body[data-mode=cut] .mode-off-cut{display:none!important}
+body.edit .modes,body.edit .crew{grid-column:1}
 .kosibar{display:flex;gap:8px;align-items:center;padding:6px 10px}.kosibar[hidden]{display:none}.kosibar input{flex:1;min-width:0}
 pre.code{max-height:260px;overflow:auto;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#07080c;border:1px solid var(--faint);border-radius:8px;padding:8px;white-space:pre}
 .hint{font-size:12px;color:var(--dust);margin:0}
@@ -75,6 +84,14 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="viewBtn" type="button" title="Look through the shot's camera, or move freely to frame a new one">Free view</button>
     <span class="status" id="status"></span>
   </div>
+  <div class="modes" id="modes" hidden role="tablist" aria-label="Work mode">
+    <button type="button" data-mode="all" title="Every tool">All</button>
+    <button type="button" data-mode="block" title="Block: where everyone stands and goes. Moves from words, paths, the set, beats, the X-ray layout">Block</button>
+    <button type="button" data-mode="pose" title="Pose: the body at each moment. Parts and dials, hand and foot handles, poses and moves, onion skin, live checks">Pose</button>
+    <button type="button" data-mode="look" title="Look: how it looks. The look, the grey pass, the Critic">Look</button>
+    <button type="button" data-mode="cut" title="Cut: how it is filmed. Free view and camera keys, the storyboard, recording">Cut</button>
+    <span class="note" id="modeSay"></span>
+  </div>
   <div class="kosibar" id="kosibar" hidden>
     <span class="note">Kosi</span>
     <input id="kosiText" type="text" aria-label="Say what happens in the beat" placeholder="Say the beat: the rival attacks with a combo, Kiran ducks, then Kiran counters with a thrust and the rival falls">
@@ -85,16 +102,23 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
     <button id="play" type="button">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the shot">
     <span class="time" id="time">0.00 s</span>
-    <button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
+    <button id="boardBtn" type="button" hidden title="A storyboard: one panel for each beat, drawn at the middle of the beat with the shot camera, and what the camera does over it. Click a panel to go there">Storyboard</button><button id="crewBtn" type="button" hidden title="The crew: Writer, Animator, Rigger, Storyboard and Critic, one step each">Crew</button><button id="criticBtn" type="button" hidden title="Ask a free vision model for notes on this frame: staging, pose, balance, how the action reads. Its notes are an opinion; Kosika's checks are the box at the top right">Critic</button><button id="onionBtn" type="button" title="Ghosts of the figure half a second either side: before in the ink colour, after in the accent. The chosen part's figure, or the first">Onion skin</button><button id="pathBtn" type="button" title="Show where the figure's hips go over the whole shot, with a tick each second">Show path</button>
     <select id="reach" hidden title="Drag a handle on the path: the keys nearest it in time move most, fading to nothing this far either side"><option value="0">Drag this key only</option><option value="0.5">Drag reach ½ s</option><option value="1" selected>Drag reach 1 s</option><option value="2">Drag reach 2 s</option></select>
     <label id="faceWrap" hidden class="time" title="When the path bends, the figure turns by the same angle, so it keeps facing the way it was going"><input id="faceBox" type="checkbox" checked> turn with it</label>
     <button id="xrayBtn" type="button" title="Switch this shot to the X-ray layout view: see-through stickman figures with their bones, set pieces by their edges; switch back to see the characters on the same motion">X-ray</button>
     <button id="greyBtn" type="button" title="Switch this shot between the grey (clay) pass and its styled look; the animation stays the same">Grey pass</button>
     <button id="record" type="button">Record video</button>
   </div>
-  <canvas id="timeline" hidden aria-label="Timeline: click to move in time"></canvas>
+  <canvas id="timeline" hidden aria-label="Timeline: a row of move blocks for each figure, and rows for beats, camera and effects. Drag a block to move it in time, or its right edge to play it faster or slower; click to move the playhead"></canvas>
   <div class="problems" id="problems"></div>
+  <div class="board" id="board" hidden><div class="boardhead"><span id="boardSay"></span><button id="boardSave" type="button">Save as picture</button></div><div class="panels" id="panels"></div></div>
   <div class="critic" id="critic" hidden></div>
+  <div class="crew" id="crew" hidden>
+    <div class="crewrow"><span class="role">Writer</span><input id="crewIdea" type="text" aria-label="The idea for the fight" placeholder="The idea: Kiran is ambushed by the rival and wins"><button id="crewWrite" type="button" title="A free model writes fight beats with only the verbs Kosika can read; Kosika reads every line back">Write beats</button></div>
+    <textarea id="crewBeats" rows="5" aria-label="Beats, one per line" placeholder="One beat per line, for example: the rival attacks with a combo, Kiran ducks"></textarea>
+    <div class="crewrow"><span class="role">Animator</span><button id="crewAnimate" class="primary" type="button" title="Kosika keys each beat after the last, from the playhead, and marks each on the beat row">Key these beats from the playhead</button><span class="role">Rigger</span><button id="crewRig" type="button" title="Kosika reads each figure's rig over the whole shot">Check the rigs</button><span class="role">Storyboard</span><button id="crewBoard" type="button">Show</button><span class="role">Critic</span><button id="crewCritic" type="button">Notes on this frame</button></div>
+    <div class="crewsay" id="crewSay"></div>
+  </div>
   <div class="drop" id="drop" hidden>Drop a scene file here (the JSON that <code>kosika-native run ... --json</code> writes), or open this page next to a <code>scene.json</code>.</div>
   <aside class="inspector" id="inspector" hidden>
     <h2 id="partName">Pick a part</h2>
@@ -782,7 +806,8 @@ function drawFrame(t){
       // the wrist (a "wrist" track on the forearm, degrees) pitches the blade: 0 holds it out ahead of the fist, about 80 runs it on along the forearm, so a raised arm points it at the sky
       const bl=(Q,tw)=>{const a=(11.53+tv(fr,'wrist',tw,0))*Math.PI/180,h=ap(Q[fr],[0,-0.33,0]),d=V.norm(V.sub(ap(Q[fr],[0,-0.33-Math.sin(a),Math.cos(a)]),h)),g=V.norm(V.sub(ap(Q[fr],[1,-0.33,0]),h));return {h,d,g,b0:V.add(h,V.mul(d,0.1)),b1:V.add(h,V.mul(d,pr.size))}};
       const s=bl(P,tp),was=bl(pose(Math.max(0,tp-1/12)),Math.max(0,tp-1/12)),steel=clay?L.accent:(L.paper||L.accent);
-      if(!styled&&V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
+      // the grey pass shows the motion itself, so no smear there (nor where a style draws its own): a smear is a look, and its flat fan read as a white triangle
+      if(!clay&&!styled&&V.len(V.sub(s.b1,was.b1))>1.1){const toC=V.norm(V.sub(cam.eye,s.h));for(let k=0;k<8;k++){const u0=k/8,u1=(k+1)/8,m=(a,b2,u)=>V.add(a,V.mul(V.sub(b2,a),u)),p0=m(was.b0,s.b0,u0),p1=m(was.b1,s.b1,u0),q0=m(was.b0,s.b0,u1),q1=m(was.b1,s.b1,u1);
         vtx(p0,toC,steel,5);vtx(p1,toC,steel,5);vtx(q1,toC,steel,5);vtx(p0,toC,steel,5);vtx(q1,toC,steel,5);vtx(q0,toC,steel,5)}seg(was.b1,s.b1,1.6,0.8,comic?0:1)}
       tube(V.sub(s.h,V.mul(s.d,0.09)),s.b0,0.02,0.02,L.dark,0.9);tube(V.add(s.b0,V.mul(s.g,-0.09)),V.add(s.b0,V.mul(s.g,0.09)),0.016,0.016,L.dark,0.9);tube(s.b0,s.b1,0.022,0.006,steel,0.9)}
     if(t<pr.t0||(t>pr.t1&&pr.kind!=='spark'&&pr.kind!=='lantern')) continue; // a caught spark or a picked-up lantern stays in the hand
@@ -1066,7 +1091,7 @@ const EDIT=window.KS_EDIT||(new URLSearchParams(location.search).has('edit')?{}:
 if(!EDIT) return;
 window.__editing=true; // the viewport draws grab handles on the path while editing
 document.body.classList.add('edit');
-for(const id of ['toolbar','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
+for(const id of ['toolbar','modes','kosibar','timeline','inspector']) document.getElementById(id).hidden=false;
 const $=id=>document.getElementById(id);
 const status=(text,kind='')=>{const s=$('status');s.textContent=text;s.className='status '+kind};
 const api=async(path,body)=>{
@@ -1198,27 +1223,84 @@ function addSet(kind){if(!scene)return;remember();const end=scene.seconds;
 $('addBlock').onclick=()=>addSet('block');$('addSteps').onclick=()=>addSet('steps');$('addPillar').onclick=()=>addSet('pillar');$('addBall').onclick=()=>addSet('ball');$('addRamp').onclick=()=>addSet('ramp');$('addTree').onclick=()=>addSet('tree');$('addHill').onclick=()=>addSet('hill');$('addPlainTree').onclick=()=>addSet('plaintree');
 function refresh(){drawParts();drawDials();drawSet();paint()}
 
-// ---- timeline: seconds, beats, camera keys, and the keys of the chosen part
-const tl=$('timeline');
+// ---- timeline: a row of move blocks for each figure, with rows for beats, camera and effects.
+// A figure's blocks are the spans where it is keyed (sw_spans in std/software.kos), labelled by
+// the beat that falls in them. Drag a block to slide the move in time; drag its right edge to
+// play it faster or slower (sw_retime: every key of that figure inside the block moves to the same
+// place in the new span). Camera keys, beats and effects drag along their rows. A click elsewhere
+// moves the playhead; a click on a block also picks that figure.
+const tl=$('timeline'),GAP=0.45,TL_G=64,TL_ROW=19;
+function ownerOf(part){const w=part.includes('.')?part.split('.')[0]:'';return /^crowd\d+$/.test(w)?'crowd':w}
+function tlFigures(){const seen=[];for(const p of scene.parts){const o=ownerOf(p.name);if(!seen.includes(o))seen.push(o)}
+  return seen.map(o=>({who:o,label:o===''?'Kiran':o==='crowd'?'Crowd ('+crowdWho().length+')':o[0].toUpperCase()+o.slice(1),root:o==='crowd'?CROWD:(o?o+'.root':'root')}))}
+// sw_blocks: the shot cut at its beats, and in each piece that figure's first to last key
+function spansOf(who){const bs=(scene.beats||[]).map(q=>q.t).filter(v=>v>1e-4).sort((x,y)=>x-y);if(!bs.length)return gapSpans(who);
+  const cuts=[0,...bs,scene.seconds+1],out=[];for(let i=0;i+1<cuts.length;i++){let lo=Infinity,hi=-Infinity;for(const tr of scene.tracks)if(ownerOf(tr.part)===who)for(const k of tr.keys)if(k.t>=cuts[i]-1e-4&&k.t<cuts[i+1]-1e-4){lo=Math.min(lo,k.t);hi=Math.max(hi,k.t)}if(lo<=hi)out.push([lo,hi])}return out}
+// sw_stretch: who's keys in a..b spread over a..b2, its later keys move by b2-b ('*' is everyone);
+// sw_stretch_shot also carries the camera, beats and effects, and grows the shot
+function stretchAt(v,a,bb,b2){return v<a-1e-4?v:v>bb+1e-4?v+b2-bb:a+(v-a)*(b2-a)/((bb-a)||1)}
+function stretch(who,a,bb,b2){for(const tr of scene.tracks)if(who==='*'||ownerOf(tr.part)===who){tr.keys=tr.keys.map(k=>({t:+stretchAt(k.t,a,bb,b2).toFixed(4),v:k.v}));tr.keys.sort((x,y)=>x.t-y.t)}}
+function stretchShot(a,bb,b2){const S0=scene.seconds,d=b2-bb,at=v=>+stretchAt(v,a,bb,b2).toFixed(4);stretch('*',a,bb,b2);
+  for(const c of scene.camera)c.t=at(c.t);for(const q of scene.beats||[])q.t=at(q.t);
+  for(const pr of scene.props){if(pr.t0<=1e-4&&pr.t1>=S0-1e-4)pr.t1=+(S0+d).toFixed(4);else{pr.t0=at(pr.t0);pr.t1=at(pr.t1)}}scene.seconds=+(S0+d).toFixed(4)}
+// sw_roll: who's move a..b plays over a..b2 and its next move b..c takes up the difference
+function roll(who,a,bb,b2,c){const s1=(bb-a)||1,s2=(c-bb)||1;for(const tr of scene.tracks)if(ownerOf(tr.part)===who){tr.keys=tr.keys.map(k=>k.t<a-1e-4||k.t>c+1e-4?k:{t:+(k.t<=bb+1e-4?a+(k.t-a)*(b2-a)/s1:b2+(k.t-bb)*(c-b2)/s2).toFixed(4),v:k.v});tr.keys.sort((x,y)=>x.t-y.t)}}
+function lastKey(who){let m=0;for(const tr of scene.tracks)if(who==='*'||ownerOf(tr.part)===who)for(const k of tr.keys)m=Math.max(m,k.t);return m}
+function gapSpans(who){const ts=[];for(const tr of scene.tracks)if(ownerOf(tr.part)===who)for(const k of tr.keys)ts.push(k.t);
+  if(!ts.length)return [];ts.sort((x,y)=>x-y);const out=[];let a=ts[0],bb=ts[0];for(const v of ts){if(v-bb>GAP){out.push([a,bb]);a=v}bb=v}out.push([a,bb]);return out}
+function retime(who,a,bb,a2,b2){const span=(bb-a)||1;for(const tr of scene.tracks)if(ownerOf(tr.part)===who){
+  tr.keys=tr.keys.map(k=>k.t<a-1e-4||k.t>bb+1e-4?k:{t:+(a2+(k.t-a)*(b2-a2)/span).toFixed(4),v:k.v});tr.keys.sort((x,y)=>x.t-y.t)}}
+function tlRows(){const rows=[{kind:'beats',label:'Beats'}];for(const f of tlFigures())rows.push({kind:'fig',...f});
+  rows.push({kind:'camera',label:'Camera'},{kind:'fx',label:'Effects'});return rows}
+const timedProps=()=>scene.props.map((p,i)=>({p,i})).filter(({p})=>p.t1-p.t0<scene.seconds-1e-3&&p.t1>p.t0);
+function tlGeo(){const dpr=Math.min(2,window.devicePixelRatio||1),rows=tlRows(),H=16+rows.length*TL_ROW+4,W=Math.round(tl.clientWidth*dpr),S=scene.seconds;
+  return {dpr,rows,H,W,S,x:s=>(TL_G+(tl.clientWidth-TL_G-12)*s/S)*dpr,sOf:px=>(px-TL_G)/(tl.clientWidth-TL_G-12)*S,y:i=>(16+i*TL_ROW)*dpr}}
+function beatIn(a,bb){const bs=(scene.beats||[]).filter(q=>q.t<=a+0.02);return bs.length?bs[bs.length-1].what:''}
 function paint(){
   if(!scene)return;
-  const dpr=Math.min(2,window.devicePixelRatio||1),W=Math.round(tl.clientWidth*dpr),H=Math.round(76*dpr);
+  const G=tlGeo(),{dpr,rows,W,x,y}=G,H=Math.round(G.H*dpr);
+  if(tl.style.height!==G.H+'px')tl.style.height=G.H+'px';
   if(tl.width!==W||tl.height!==H){tl.width=W;tl.height=H}
-  const g=tl.getContext('2d'),S=scene.seconds,x=s=>12*dpr+(W-24*dpr)*s/S;
-  g.clearRect(0,0,W,H);g.font=(10*dpr)+'px ui-monospace,monospace';g.textBaseline='top';
-  for(let s=0;s<=S+1e-6;s+=0.5){const whole=Math.abs(s-Math.round(s))<1e-6;g.fillStyle=whole?'#55565f':'#2a2b31';g.fillRect(x(s),0,1,whole?10*dpr:6*dpr);if(whole){g.fillStyle='#77787f';g.fillText(s+'s',x(s)+2*dpr,1*dpr)}}
-  // every part's keys, faint, so the busy places show
-  g.fillStyle='rgba(241,238,230,.18)';for(const tr of scene.tracks)for(const k of tr.keys)g.fillRect(x(k.t),24*dpr,1*dpr,6*dpr);
-  // the chosen part's keys as diamonds
-  const who=selected||(setSel>=0?setIdOf(setSel):'');
-  if(who){g.fillStyle='#f5b13d';const seen=new Set();for(const tr of scene.tracks)if(tr.part===who)for(const k of tr.keys){const key=k.t.toFixed(3);if(seen.has(key))continue;seen.add(key);const cx=x(k.t),cy=42*dpr,r=4.5*dpr;g.beginPath();g.moveTo(cx,cy-r);g.lineTo(cx+r,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r,cy);g.fill()}}
-  // camera keys as squares, beats as words
-  g.fillStyle='#9ad1ff';for(const c of scene.camera)g.fillRect(x(c.t)-3*dpr,56*dpr,6*dpr,6*dpr);
-  g.fillStyle='#9a98a2';const bs=scene.beats||[];bs.forEach((b,i)=>{g.fillRect(x(b.t),64*dpr,1*dpr,10*dpr);const room=(i+1<bs.length?x(bs[i+1].t):W)-x(b.t)-8*dpr;let w=b.what;while(w.length>1&&g.measureText(w).width>room)w=w.slice(0,-2)+'\u2026';if(room>12*dpr)g.fillText(w,x(b.t)+3*dpr,64*dpr)})
+  const g=tl.getContext('2d'),S=scene.seconds,R=TL_ROW*dpr;
+  g.clearRect(0,0,W,H);g.font=(10*dpr)+'px ui-monospace,monospace';g.textBaseline='middle';
+  for(let s=0;s<=S+1e-6;s+=0.5){const whole=Math.abs(s-Math.round(s))<1e-6;g.fillStyle=whole?'#3a3b42':'#222329';g.fillRect(x(s),whole?0:4*dpr,1,H);if(whole){g.fillStyle='#77787f';g.fillText(s+'s',x(s)+2*dpr,7*dpr)}}
+  const who=selected||(setSel>=0?setIdOf(setSel):''),selOwner=who&&!who.startsWith(CROWD)?ownerOf(who):who.startsWith(CROWD)?'crowd':null;
+  rows.forEach((row,i)=>{const top=y(i),mid=top+R/2;
+    g.fillStyle=i%2?'rgba(255,255,255,.025)':'rgba(255,255,255,.05)';g.fillRect(0,top,W,R);
+    g.fillStyle=row.kind==='fig'&&row.who===selOwner?'#f5b13d':'#9a98a2';g.fillText(row.label,4*dpr,mid);
+    if(row.kind==='beats'){const bs=scene.beats||[];bs.forEach((q,k)=>{g.fillStyle='#c9c6d0';g.fillRect(x(q.t),top+2*dpr,1.5*dpr,R-4*dpr);const room=(k+1<bs.length?x(bs[k+1].t):W)-x(q.t)-6*dpr;let w=q.what;while(w.length>1&&g.measureText(w).width>room)w=w.slice(0,-2)+'\u2026';if(room>12*dpr){g.fillStyle='#9a98a2';g.fillText(w,x(q.t)+4*dpr,mid)}})}
+    if(row.kind==='fig'){for(const [a,bb] of spansOf(row.who)){const xa=x(a),xb=Math.max(x(bb),xa+6*dpr);
+        g.fillStyle=row.who===selOwner?'rgba(245,177,61,.32)':'rgba(154,209,255,.22)';g.fillRect(xa,top+3*dpr,xb-xa,R-6*dpr);
+        g.fillStyle=row.who===selOwner?'#f5b13d':'#9ad1ff';g.fillRect(xb-2*dpr,top+3*dpr,2*dpr,R-6*dpr);
+        let w=beatIn(a,bb)||((bb-a).toFixed(2)+' s');const room=xb-xa-8*dpr;while(w.length>1&&g.measureText(w).width>room)w=w.slice(0,-2)+'\u2026';if(room>14*dpr){g.fillStyle='#e8e6ee';g.fillText(w,xa+4*dpr,mid)}}
+      if(row.who===selOwner&&who){g.fillStyle='#f5b13d';const seen=new Set();for(const tr of scene.tracks)if(tr.part===who||(who.startsWith(CROWD)&&isCrowd(tr.part)&&tr.part.endsWith(who.slice(CROWD.length))))for(const k of tr.keys){const key=k.t.toFixed(3);if(seen.has(key))continue;seen.add(key);const cx=x(k.t),r=3.5*dpr;g.beginPath();g.moveTo(cx,top+1*dpr);g.lineTo(cx+r,top+1*dpr+r);g.lineTo(cx,top+1*dpr+2*r);g.lineTo(cx-r,top+1*dpr+r);g.fill()}}}
+    if(row.kind==='camera'){g.fillStyle='#9ad1ff';for(const c of scene.camera)g.fillRect(x(c.t)-3*dpr,mid-3*dpr,6*dpr,6*dpr)}
+    if(row.kind==='fx'){for(const {p} of timedProps()){const xa=x(p.t0),xb=Math.max(x(p.t1),xa+4*dpr);g.fillStyle='rgba(255,140,90,.45)';g.fillRect(xa,top+4*dpr,xb-xa,R-8*dpr);if(xb-xa>30*dpr||true){g.fillStyle='#ffb08a';g.fillText(p.kind,xb+3*dpr,mid)}}}
+  });
   g.fillStyle='#f5b13d';g.fillRect(x(t)-1*dpr,0,2*dpr,H);
 }
 function seek(s){playing=false;playBtn.textContent='Play';t=Math.max(0,Math.min(scene.seconds,s));refresh();show()}
-tl.addEventListener('pointerdown',e=>{const r=tl.getBoundingClientRect();const go=ev=>seek(snap((ev.clientX-r.left-12)/(r.width-24)*scene.seconds));go(e);tl.setPointerCapture(e.pointerId);tl.onpointermove=ev=>{if(ev.buttons)go(ev)}});
+tl.addEventListener('pointerdown',e=>{if(!scene)return;const r=tl.getBoundingClientRect(),G=tlGeo(),px=e.clientX-r.left,py=e.clientY-r.top,S=scene.seconds,f=1/(scene.fps||24);
+  const at=G.sOf(px),i=Math.floor((py-16)/TL_ROW),row=G.rows[i],near=(s,pad=5)=>Math.abs(G.x(s)/G.dpr-px)<=pad;
+  const fr=v=>Math.round(v/f)*f,drag=(move,done)=>{tl.setPointerCapture(e.pointerId);let moved=false;tl.onpointermove=ev=>{if(!ev.buttons)return;const dt=(ev.clientX-e.clientX)/(r.width-TL_G-12)*S;if(Math.abs(ev.clientX-e.clientX)>2)moved=true;if(moved){move(dt);show();paint()}};tl.onpointerup=()=>{tl.onpointermove=null;tl.onpointerup=null;done(moved)}};
+  if(EDIT&&row&&row.kind==='fig'){const sp=spansOf(row.who),k=sp.findIndex(([a,bb])=>px>=G.x(a)/G.dpr-4&&px<=Math.max(G.x(bb)/G.dpr,G.x(a)/G.dpr+6)+4);
+    if(k>=0){const [a,bb]=sp[k],lo=k?sp[k-1][1]+f:0,hi=k+1<sp.length?sp[k+1][0]-f:S,edge=bb-a>f&&near(bb,6),whole=edge&&e.shiftKey,base=JSON.stringify(scene),c=k+1<sp.length?sp[k+1][1]:bb;remember();let last=[a,bb];
+      drag(dt=>{scene=JSON.parse(base);let a2=a,b2=bb;
+          if(edge){b2=Math.max(a+2*f,fr(bb+dt));if(!whole)b2=Math.min(b2,c-2*f);if(whole)stretchShot(a,bb,b2);else{roll(row.who,a,bb,b2,c);for(const q of scene.beats||[])if(q.t>bb+1e-4&&q.t<=c+1e-4)q.t=+(b2+(q.t-bb)*(c-b2)/((c-bb)||1)).toFixed(4)}}
+          else{const d=Math.max(lo-a,Math.min(hi-bb,fr(dt)));a2=a+d;b2=bb+d;retime(row.who,a,bb,a2,b2)}last=[a2,b2]},
+        moved=>{if(!moved){undo.pop();scene=JSON.parse(base);select(row.root);seek(snap(at));return}reload();
+          const same=Math.abs(last[0]-a)<1e-6&&Math.abs(last[1]-bb)<1e-6,was=bb-a,now_=last[1]-last[0];
+          status(same?(edge?row.label+"'s next move has no room left to give. Shift-drag the edge to carry the whole shot along and make it longer.":row.label+"'s move has no room to slide: the moves either side touch it. Drag its right edge to play it slower or faster."):
+            edge?(whole?'From '+row.label+"'s move, the whole shot ":row.label+"'s move ")+'now plays over '+a.toFixed(2)+'\u2013'+last[1].toFixed(2)+' s ('+(now_/was).toFixed(2)+'\u00d7 as long)'+(whole?'; everyone, the camera, beats and effects moved with it, and the shot is now '+scene.seconds.toFixed(2)+' s':'; '+row.label+"'s next move, to "+c.toFixed(2)+' s, takes up the difference')+'. Save to keep it; Kosika checks it then.':
+            'Moved '+row.label+"'s move to "+last[0].toFixed(2)+'\u2013'+last[1].toFixed(2)+' s. Save to keep it; Kosika checks it then.',same?'bad':'ok')});return}}
+  if(EDIT&&row&&row.kind==='camera'){const k=scene.camera.findIndex(c=>near(c.t));if(k>=0){const t0=scene.camera[k].t,lo=k?scene.camera[k-1].t+f:0,hi=k+1<scene.camera.length?scene.camera[k+1].t-f:S;remember();
+      drag(dt=>{scene.camera[k].t=+Math.max(lo,Math.min(hi,fr(t0+dt))).toFixed(4)},moved=>{if(!moved){undo.pop();seek(t0)}else status('Camera key moved to '+scene.camera[k].t.toFixed(2)+' s.','ok')});return}}
+  if(EDIT&&row&&row.kind==='beats'){const bs=scene.beats||[],k=bs.findIndex(q=>near(q.t));if(k>=0){const t0=bs[k].t;remember();
+      drag(dt=>{bs[k].t=+Math.max(0,Math.min(S,fr(t0+dt))).toFixed(4);bs.sort((q,w)=>q.t-w.t)},moved=>{if(!moved){undo.pop();seek(t0)}});return}}
+  if(EDIT&&row&&row.kind==='fx'){const hit=timedProps().find(({p})=>px>=G.x(p.t0)/G.dpr-4&&px<=Math.max(G.x(p.t1)/G.dpr,G.x(p.t0)/G.dpr+4)+4);if(hit){const p=hit.p,t0=p.t0,t1=p.t1;remember();
+      drag(dt=>{const d=Math.max(-t0,Math.min(S-t1,fr(dt)));p.t0=+(t0+d).toFixed(4);p.t1=+(t1+d).toFixed(4)},moved=>{if(!moved){undo.pop();seek(t0)}else status('The '+p.kind+' now plays from '+p.t0.toFixed(2)+' s.','ok')});return}}
+  const go=ev=>seek(snap(G.sOf(ev.clientX-r.left)));go(e);tl.setPointerCapture(e.pointerId);tl.onpointermove=ev=>{if(ev.buttons)go(ev)};tl.onpointerup=()=>{tl.onpointermove=null}});
+window.__tl={spansOf,retime,roll,stretch,stretchShot,tlRows,ownerOf,paint};
 setInterval(()=>{if(playing)paint()},100);
 scrub.addEventListener('input',()=>refresh());
 
@@ -1358,6 +1440,79 @@ function showLive(){const box=$('live');if(!scene||!window.__editing||window.__s
   const w=document.createElement('div');w.className='why';w.textContent='Kosika checks the whole shot on Save';box.append(w);
   for(const h of $('handles').children){const l=h.dataset.limb||'',[pre,end]=l.split('|');h.classList.toggle('bad',probs.some(p=>p.limb===pre+'|'+end))}}
 {const shown=show;show=function(){shown();placeHandles();showLive()}}
+// ---- the storyboard: sw_board (std/software.kos) -- a panel in the middle of each beat, and what
+// the camera does over the beat ("holds", "moves", or "cuts": two keys a frame or less apart with
+// eyes more than 0.3 m apart; a shake is a move). Each panel is the viewport's own frame at that moment through the shot camera.
+function boardOf(s){const bs=[...(s.beats||[])].sort((x,y)=>x.t-y.t),fr=1/(s.fps||24),same=(u,v)=>u.every((q,i)=>Math.abs(q-v[i])<1e-9),eyeAt=tt=>cameraAt(s.camera,tt).eye;
+  return bs.map((q,i)=>{const a=q.t,bb=i+1<bs.length?bs[i+1].t:s.seconds,inside=s.camera.filter(c=>c.t>=a-1e-4&&c.t<bb-1e-4);
+    const cuts=s.camera.some((c,j)=>j>0&&c.t>=a-1e-4&&c.t<bb-1e-4&&c.t-s.camera[j-1].t<=fr+1e-4&&V.len(V.sub(c.eye,s.camera[j-1].eye))>0.3);
+    const still=same(eyeAt(a),eyeAt(bb))&&inside.every(c=>same(c.eye,eyeAt(a)));
+    return {t:Math.round((a+bb)/2*1000)/1000,what:q.what,camera:cuts?'cuts':still?'holds':'moves'}})}
+let boardShots=[];
+async function drawBoard(){const box=$('board'),list=$('panels');const ps=boardOf(scene);box.hidden=false;list.replaceChildren();boardShots=[];
+  if(!ps.length){$('boardSay').textContent='This shot has no beats yet. Add beats (or use the Kosi bar) and each one becomes a panel.';return}
+  $('boardSay').textContent='Drawing '+ps.length+' panels…';const keep=t,ov=window.__camOverride,still=window.__still;playing=false;playBtn.textContent='Play';window.__camOverride=null;window.__still=false;
+  const sm=document.createElement('canvas');
+  for(const [i,p] of ps.entries()){t=p.t;show();const w=400,h=Math.round(400*canvas.height/canvas.width);sm.width=w;sm.height=h;sm.getContext('2d').drawImage(canvas,0,0,w,h);const url=sm.toDataURL('image/jpeg',0.85);boardShots.push({...p,url,w,h});
+    const d=document.createElement('div');d.className='panel';d.title='Go to '+p.t.toFixed(2)+' s';const img=new Image();img.src=url;img.alt='Panel '+(i+1)+': '+p.what;
+    const cap=document.createElement('div');cap.className='cap';cap.innerHTML='<b>'+(i+1)+'</b> · '+p.t.toFixed(2)+' s · <span class="cam">camera '+p.camera+'</span><br>';cap.append(p.what);d.append(img,cap);
+    d.onclick=()=>{for(const q of list.children)q.classList.remove('on');d.classList.add('on');seek(p.t)};list.append(d);await new Promise(r=>setTimeout(r,0))}
+  window.__camOverride=ov;window.__still=still;t=keep;show();
+  $('boardSay').textContent=ps.length+' panels, one in the middle of each beat, through the shot camera. Click one to go there.'}
+$('boardBtn').hidden=false;$('boardBtn').onclick=()=>{if(!scene)return;const box=$('board');if(!box.hidden&&$('boardBtn').className==='on'){box.hidden=true;$('boardBtn').className='';return}$('boardBtn').className='on';drawBoard()};
+$('boardSave').onclick=()=>{if(!boardShots.length)return;const cols=Math.min(4,boardShots.length),rows=Math.ceil(boardShots.length/cols),pw=400,ph=boardShots[0].h,capH=58,pad=12;
+  const c=document.createElement('canvas');c.width=cols*(pw+pad)+pad;c.height=rows*(ph+capH+pad)+pad+40;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#222';g.font='600 20px system-ui,sans-serif';g.fillText((scene.title||'Shot')+' · storyboard',pad,28);let left=boardShots.length;
+  boardShots.forEach((p,i)=>{const x=pad+(i%cols)*(pw+pad),y=40+pad+Math.floor(i/cols)*(ph+capH+pad);const img=new Image();img.onload=()=>{g.drawImage(img,x,y,pw,ph);g.strokeStyle='#222';g.strokeRect(x+0.5,y+0.5,pw-1,ph-1);
+    g.fillStyle='#222';g.font='600 14px system-ui,sans-serif';g.fillText((i+1)+'  ·  '+p.t.toFixed(2)+' s  ·  camera '+p.camera,x,y+ph+18);g.font='14px system-ui,sans-serif';
+    let line='',yy=y+ph+36;for(const w of p.what.split(' ')){if(g.measureText(line+w).width>pw){g.fillText(line,x,yy);line='';yy+=17}line+=w+' '}g.fillText(line,x,yy);
+    if(--left===0){const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=(($('shotName').value||scene.title||'shot').replace(/[^\w-]+/g,'_'))+'_storyboard.png';window.__boardPng=a.href;a.click()}};img.src=p.url})};
+window.__board={boardOf,drawBoard};
+// ---- work modes: Block (where everyone stands and goes), Pose (the body at each moment), Look (how
+// it looks) and Cut (how it is filmed). A mode only hides the tools the others need; the shot, its
+// keys and its look stay as they are, and All shows everything. Key, Delete and Undo stay in every
+// mode. The mode is remembered.
+const MODES={
+  block:{say:'Block: say the beat in words, lay down moves, draw paths and the set, mark beats. Pose comes next.',
+    show:['kosibar','crewBtn','crew','board','critic','pathBtn','reach','faceWrap','xrayBtn','partList','dials','keyAll','moveMenu','addBlock','setList','setDials','beatText','live','handles']},
+  pose:{say:'Pose: pick a part or drag a hand or foot, key poses and moves, check the ghosts and the live box.',
+    show:['kosibar','onionBtn','xrayBtn','partName','partList','dials','keyAll','poseMenu','moveMenu','live','handles']},
+  look:{say:'Look: choose the look and switch the grey pass; ask the Critic about the frame.',
+    show:['lookPick','greyBtn','criticBtn','critic']},
+  cut:{say:'Cut: frame in the free view and key the camera, read the storyboard, mark beats, record.',
+    show:['viewBtn','keyCam','boardBtn','board','beatText','record','criticBtn','critic']}};
+// what each mode can hide: the controls (or their rows) that belong to some mode
+const MODE_ITEMS=['kosibar','crewBtn','crew','pathBtn','reach','faceWrap','xrayBtn','onionBtn','lookPick','greyBtn','criticBtn','critic','viewBtn','keyCam','boardBtn','board','record',
+  'partName','partList','dials','poseMenu','moveMenu','addBlock','setList','setDials','beatText','live','handles'];
+const modeEl=id=>{const e=$(id);if(!e)return null;if(['keyAll','poseMenu','moveMenu','keyCam','addBlock','beatText'].includes(id))return e.closest('.row');if(id==='lookPick')return e.closest('label');if(id==='partName')return e.parentElement.querySelector('.hint')?[e,e.parentElement.querySelector('.hint')]:e;return e};
+for(const id of MODE_ITEMS){let els=modeEl(id);if(!els)continue;if(!Array.isArray(els))els=[els];for(const el of els)for(const m of Object.keys(MODES))if(!MODES[m].show.includes(id))el.classList.add('mode-off-'+m)}
+function setMode(m){if(m!=='all'&&!MODES[m])m='all';document.body.dataset.mode=m;for(const btn of $('modes').querySelectorAll('button'))btn.classList.toggle('on',btn.dataset.mode===m);
+  $('modeSay').textContent=m==='all'?'Every tool. Pick a mode to see only what that step needs.':MODES[m].say;try{localStorage.setItem('kosika.software.mode',m)}catch{}show();paint()}
+for(const btn of $('modes').querySelectorAll('button'))btn.onclick=()=>setMode(btn.dataset.mode);
+{let m='all';try{m=localStorage.getItem('kosika.software.mode')||'all'}catch{}setMode(m)}
+window.__modes={setMode,MODES};
+// ---- the Crew panel. Writer: a free model writes beats with only the verbs Kosika reads, and
+// Kosika reads each line back (what it can't read is dropped, and said). Animator: Kosika keys
+// the beats one after another from the playhead and marks each on the beat row; the shot grows
+// to fit. Rigger: Kosika's checks, sorted by figure. Storyboard and Critic are the editor's own.
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const crewSay=(html,kind='')=>{const e=$('crewSay');e.innerHTML=html;e.className='crewsay '+kind};
+$('crewBtn').hidden=false;$('crewBtn').onclick=()=>{const c=$('crew');c.hidden=!c.hidden;$('crewBtn').classList.toggle('on',!c.hidden)};
+$('crewWrite').onclick=async()=>{const idea=$('crewIdea').value.trim();if(!idea||!scene)return;$('crewWrite').disabled=true;crewSay('The Writer is writing; Kosika reads each line back and tries the beats from the playhead...');
+  try{const w=await api('/api/software/crew/writer',{idea,scene,at:now()});$('crewBeats').value=w.beats.map(b=>b.text).join('\n');
+    crewSay('<b>Writer</b> ('+esc(w.model)+', a model\'s words): '+w.beats.length+' beats Kosika can read, '+w.beats.reduce((a,b)=>a+b.moves,0)+' moves.'+(w.dropped&&w.dropped.length?' Dropped, because Kosika could not read them: "'+w.dropped.map(esc).join('", "')+'".':'')+(w.problems&&w.problems.length?' Keyed here, Kosika would find: '+w.problems.map(esc).join('; ')+'. Edit the beat that causes it.':' Kosika tried them from the playhead and found no problems.')+' Edit them, then key them.',w.problems&&w.problems.length?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewWrite').disabled=false}};
+$('crewAnimate').onclick=async()=>{const beats=$('crewBeats').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!beats.length||!scene)return;const t0=now();$('crewAnimate').disabled=true;crewSay('Kosika is keying '+beats.length+' beats...');
+  try{const c=await api('/api/software/crew/animator',{beats,at:t0,scene});remember();scene.tracks=c.scene.tracks;scene.beats=c.scene.beats;scene.props=c.scene.props;scene.seconds=c.scene.seconds;$('secs').value=scene.seconds;window.__problems=c.problems||[];reload();
+    const lines=c.beats.map(b=>'"'+esc(b.text)+'": '+(b.moves?b.moves+' moves, '+b.seconds.toFixed(2)+' s':'nothing Kosika knows')+(b.unknown.length?' (could not read "'+b.unknown.map(esc).join('", "')+'")':''));
+    crewSay('<b>Animator</b> (Kosika): keyed from '+t0.toFixed(2)+' s; the shot is now '+scene.seconds.toFixed(1)+' s.<br>'+lines.join('<br>')+(c.problems&&c.problems.length?'<br>Kosika found: '+c.problems.map(esc).join('; '):'<br>Kosika found no problems. Save to keep it.'),c.problems&&c.problems.length?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewAnimate').disabled=false}};
+$('crewRig').onclick=async()=>{if(!scene)return;$('crewRig').disabled=true;crewSay('Kosika is reading the rigs over the whole shot...');
+  try{const r=await api('/api/software/crew/rigger',{scene});const bad=r.figures.some(f=>f.problems.length);
+    crewSay('<b>Rigger</b> (Kosika), over '+scene.seconds.toFixed(1)+' s:<br>'+r.figures.map(f=>esc(f.who)+': '+f.parts+' parts, '+(f.problems.length?f.problems.map(esc).join('; '):'sound')).join('<br>'),bad?'bad':'ok')}
+  catch(err){crewSay(esc(err.message),'bad')}finally{$('crewRig').disabled=false}};
+$('crewBoard').onclick=()=>{if($('board').hidden)$('boardBtn').click();$('board').scrollIntoView({behavior:'smooth',block:'nearest'})};
+$('crewCritic').onclick=()=>$('criticBtn').click();
 // ---- the Critic: this frame, as drawn, to a free vision model; its notes are shown as its opinion
 $('criticBtn').hidden=false;
 $('criticBtn').onclick=async()=>{if(!scene)return;const box=$('critic'),btn=$('criticBtn');playing=false;playBtn.textContent='Play';
