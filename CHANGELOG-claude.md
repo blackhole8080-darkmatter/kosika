@@ -295,6 +295,56 @@ before. Close-ups and full frames drawn in all five styles; a new video.
 Not verified: the full suites (left to CI), and playback on a real GPU. A film
 hero takes about 13 s to sculpt here against 7 s for the older figure.
 
+## 2026-12-24 · Nexus never says "the tests pass" on its own word
+
+Ten practice jobs with a free 4B model: 3 right, 3 partly, 3 wrong, 1 without
+an answer. Twice Nexus said its program "passes all tests" when none had run,
+and four answers did not show the program. Reading the whole language guide
+took minutes. Now code does those parts (`kosika/nexus_worker.py`): the model
+only writes, Kosika's MCP server runs the tests you gave, the faults go back
+for up to three tries, and the answer is the program with what Kosika found.
+A language card of under 2,200 letters replaces the guide. Asks to write or
+fix a Kosika program now reach Nexus's mind, up to 4,000 letters long. Other
+talk no longer loads any tools.
+
+The same ten jobs again with the same 4B model: 10 right, in 5 to 49 seconds.
+Six new ones: 4 right, one that said it had failed, and one that "fixed" a
+function by changing what it returns. A changed first line is now sent back
+once and, if it stays, pointed out.
+
+Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
+On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
+plainly that it had failed the other two.
+
+## 2026-12-24 · Watch Nexus write a program
+
+Nexus's window shows a program while it is made: the code as the model writes
+it, Kosika testing it, each fault marked on its line, and the next try. Every
+try can be looked at again, and Copy takes the program. Its ask box now keeps
+lines (Shift+Enter starts one), so a pasted program keeps its shape, and code
+typed on one line is put on lines of its own. A model that sends
+the same wrong program twice starts afresh.
+
+Habits from other languages are put right by code, because small models keep
+them even when told: a let in a test, semicolons, single quotes, 0..n, a let
+that changes, and rounding only the divisor. When that alone mends a pasted
+program, no model is asked. On 83 programs from the practice jobs it made 3 of
+the wrong ones right and touched no right one.
+
+"Add a test to this program" is its own job: the program stays word for word,
+Kosika runs the new test, and a test that fails is told as "either what I
+expected is wrong, or your program is", never bent quietly to fit.
+A study site brief reaches Kosika whole.
+
+Tests run: tests/test_nexus_mind.py 60, benchmarks/nexus 18 (real Pydantic AI),
+go test ./kosi. A whole run was watched on Linux with a stand-in model that
+sends scripted words, and one on the laptop with qwen3:1.7b (25 to 36 frames a
+second). That model got none of 5 programs right there, and Nexus said so each
+time. With a first let rule and the fresh start, on three programs asked twice:
+qwen3:1.7b 2 of 6, qwen2.5-coder:3b 5 of 6, both near 27 seconds each, and
+qwen2.5-coder:7b 2 of 3 in 69 seconds with almost all the memory. So a program
+now goes to the 3B coder when it is installed, and talk stays with qwen3.
+
 ## 2026-12-23 · Five film styles for Kosika Software
 
 Changed: new `std/anime_styles.kos` (agni, chhaya, vira, rangoli, sandhya as
