@@ -422,7 +422,7 @@ fn sw_lifted(keys: SwKey[], adds: SwKey[], a: Number, b: Number) -> SwKey[] {
 
 fn sw_face_axes() -> Text[] { return ["blink", "smile", "brow", "open"] }
 
-fn sw_expressions() -> Text[] { return ["calm", "happy", "joy", "surprised", "curious", "determined", "angry", "sad", "asleep", "fierce", "proud"] }
+fn sw_expressions() -> Text[] { return ["calm", "happy", "joy", "surprised", "curious", "determined", "angry", "sad", "asleep", "fierce", "proud", "afraid", "shouting", "weeping", "laughing", "tender", "smirking", "doubtful"] }
 
 // smile, brow, open and blink for a named expression.
 fn sw_expression(name: Text) -> Number[] {
@@ -436,6 +436,13 @@ fn sw_expression(name: Text) -> Number[] {
   if name == "asleep" { return [0.1, 0, 0, 1] }
   if name == "fierce" { return [-0.3, -0.8, 0.25, 0] }
   if name == "proud" { return [0.35, 0.3, 0, 0.15] }
+  if name == "afraid" { return [-0.6, 0.8, 0.45, 0] }
+  if name == "shouting" { return [-0.3, -1, 0.95, 0] }
+  if name == "weeping" { return [-1, 0.6, 0.3, 0.45] }
+  if name == "laughing" { return [1, 0.7, 1, 0] }
+  if name == "tender" { return [0.45, 0.25, 0, 0.3] }
+  if name == "smirking" { return [0.35, -0.1, 0, 0.15] }
+  if name == "doubtful" { return [-0.15, 0.05, 0, 0.1] }
   return [0, 0, 0, 0]
 }
 

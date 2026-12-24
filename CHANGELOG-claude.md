@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Faces that act
+
+Changed: seven new feelings (afraid, shouting, weeping, laughing, tender, smirking, doubtful) in
+`sw_expressions`, and three new face axes, `skew` (one side does more), `look_x` and `look_y`
+(where the eyes go), with dials in the editor. `std/software_acting.kos` plays a change of
+feeling in order: eyes, brows, mouth, head. In the six film styles the painted skin follows the
+face (`feelOf` in `software/figure.js`): cheeks lift, the brow knots, the forehead creases, tears
+run. The shade on skin has a softer step. The figure's build and rig are not touched.
+`examples/software/close_up.kos`, "The Horn", tells 12.5 seconds with two faces.
+
+Tests run: std/software_acting.kos 5, std/software_ik.kos 7 and close_up.kos 1 on both engines;
+the Software page and face tests (two of them new). Looked at by eye: the whole of "The Horn", and
+ten feelings on a warrior and a young woman. One frame each in chalkboard, comic, clay and
+painted is pixel for pixel what it was.
+
+Untested: no automatic test draws the film styles; the new dials were not clicked in the editor;
+playback on a laptop.
+
 ## 2026-12-24 · Painted form in the face, skin and hair
 
 Changed: in the six film styles, bare skin now carries painted form (`software/styles.js`):

@@ -162,8 +162,8 @@ console.log(JSON.stringify({start:far(1.15),stop:far(2.15),settled:far(4.5),agai
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
 const c=[.5,.5,.5],out={};
-for(const [name,[smile,brow,open,blink]] of Object.entries(JSON.parse(process.argv[2]))){
-  const f=window.KosikaFigure.face({smile,brow,open,blink,gaze:[0,0],lit:1,look:{},white:c,iris:c,pupil:c,ink:c,hair:c,skin:c,dark:c});
+for(const [name,[smile,brow,open,blink,skew]] of Object.entries(JSON.parse(process.argv[2]))){
+  const f=window.KosikaFigure.face({smile,brow,open,blink,skew,gaze:[0,0],lit:1,look:{},white:c,iris:c,pupil:c,ink:c,hair:c,skin:c,dark:c});
   const n=[...f.strips.flatMap(s=>[...s.a,...s.b]),...f.lines.flatMap(l=>l.pts)].flat();
   out[name]={drawn:JSON.stringify([f.strips,f.lines]),jaw:f.jaw,sound:n.every(v=>Number.isFinite(v)&&Math.abs(v)<.25)}}
 console.log(JSON.stringify(out));
@@ -178,6 +178,36 @@ console.log(JSON.stringify(out));
         for name, face in made.items():
             self.assertTrue(face["sound"], name)
             self.assertEqual(face["jaw"] > 0, dials[name][2] > 0, name)
+
+    def test_the_editor_knows_every_feeling_kosika_does_and_with_the_same_dials(self) -> None:
+        root = Path(sp.PLAYER).parent.parent
+        std = (root / "kosika" / "std" / "software_ik.kos").read_text(encoding="utf-8")
+        acting = (root / "kosika" / "std" / "software_acting.kos").read_text(encoding="utf-8")
+        named = re.findall(r'"(\w+)"', std.split("fn sw_expressions()", 1)[1].split("}", 1)[0])
+        dials = {name: [float(v) for v in values.split(",")] for name, values in re.findall(r'if name == "(\w+)" \{ return \[([-\d., ]+)\] \}', std.split("fn sw_expression(", 1)[1].split("return [0, 0, 0, 0]", 1)[0])}
+        one_sided = re.findall(r'"(\w+)"', acting.split("fn ac_skew(", 1)[1].split("{ 0.8 }", 1)[0])
+        player = Path(sp.PLAYER).read_text(encoding="utf-8")
+        shown = {name: [float(v) for v in values.split(",")] for name, values in re.findall(r"(\w+):\[([-\d.,]+)\]", player.split("const EXPR=", 1)[1].split("};", 1)[0])}
+        self.assertEqual(sorted(shown), sorted(named))
+        for name in named:
+            self.assertEqual(shown[name][:4], dials.get(name, [0, 0, 0, 0]), name)
+            self.assertEqual(shown[name][4:], [0.8] if name in one_sided else [], name)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_dials_add_up_to_one_feeling_at_a_time(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));const F=window.KosikaFigure.feelOf;
+console.log(JSON.stringify({calm:F(0,0,0),afraid:F(-.6,.8,.45),weeping:F(-1,.6,.3),shouting:F(-.3,-1,.95),laughing:F(1,.7,1)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        felt = json.loads(run.stdout)
+        self.assertEqual(max(felt["calm"].values()), 0)
+        self.assertGreater(felt["afraid"]["fear"], 0.7)
+        self.assertLess(felt["afraid"]["grief"], 0.3)
+        self.assertEqual(felt["weeping"]["fear"], 0)
+        self.assertGreater(felt["weeping"]["grief"], 0.9)
+        self.assertGreater(felt["shouting"]["anger"], 0.9)
+        self.assertGreater(felt["laughing"]["joy"], 0.9)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_city_grows_the_same_from_its_seed_and_leaves_its_middle_open(self) -> None:
