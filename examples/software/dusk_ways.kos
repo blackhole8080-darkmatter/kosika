@@ -12,6 +12,8 @@ import "std/software_anime.kos"
 import "std/software_fight.kos"
 import "std/software_ik.kos"
 
+export [dusk]
+
 record DuskShot { scene: SwScene problems: Text[] }
 
 fn dusk() -> SwScene {

@@ -16,7 +16,9 @@
 //             layers' kinds ('fort' brings the banners), 'figure' and 'reeds'
 //     grow    the most any drawing is enlarged, so it is painted sharp enough
 //   s.frame(ctx, i, stage, t)   frame i; stage: { world, grade, actors, shapes, feet, lights, trails },
-//                               or { grade, draw(ctx, W, H) } for a figure drawn some other way
+//                               or { grade, draw(ctx, W, H) } for a figure drawn some other way,
+//                               or { grade, over(ctx, W, H) } for one already filmed with the same
+//                               camera (software/hang.mjs): the ground is hung, and he is laid on it
 (function () {
   function open(world, plan, W, H, o = {}) {
     const S = o.grow || 1.2, u = H / 100, wide = world.width, Hs = Math.round(H * S), Ws = Math.round(wide * u * S), hz = world.horizon * u, mid = W / 2;
@@ -45,11 +47,12 @@
         let c = sheets[k];
         if (p.name === 'figure') {
           const x = live.getContext('2d'); x.clearRect(0, 0, Ws, Hs);
-          if (stage.draw) stage.draw(x, Ws, Hs); else KosikaStage.paint(x, stage, Ws, Hs, { world: ground, t, measure: false });
+          if (stage.draw) stage.draw(x, Ws, Hs); else if (stage.over) { if (stage.ground !== false) x.drawImage(ground, 0, 0); } else KosikaStage.paint(x, stage, Ws, Hs, { world: ground, t, measure: false });
           c = live;
         }
         const g = at.grow / S;
         ctx.drawImage(c, mid - Ws / 2 * g + at.slide * u, hz - hz * at.grow, Ws * g, Hs * g);
+        if (p.name === 'figure' && stage.over) stage.over(ctx, W, H);
         // the sun spills over whatever stands in front of it
         if (p.name === 'fort') {
           const sx = mid + (world.sky.sun_x - wide / 2) * u + f.spots[0].slide * u, sy = world.sky.sun_y * u, gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, W * 0.34);
