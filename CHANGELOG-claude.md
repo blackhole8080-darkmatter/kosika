@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · Kosi's helper picker reads its instructions first
+
+Changed: when Kosi is unsure whose job an ask is and a larger model may settle it, the task and the
+list of helpers now stand in the model's instructions, and the ask alone is the question
+(`helper_picker` in `kosika/app_assets/kosi_helpers.kos`). Who may be asked, and what a helper may
+do, did not change.
+
+Tests run: kosi_helpers.kos 25 on both engines, `tests/test_kosi_helpers.py` 15. Measured with Qwen3
+4B on a cloud processor, asked every time, on 80 new asks: 67 right, against 58 before (the earlier
+figure is from the same day, with the old wording, and was not run again).
+
+Untested: the cloud model on a laptop with the new wording.
+
 ## 2026-12-24 · Students who act with their hands
 
 Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
