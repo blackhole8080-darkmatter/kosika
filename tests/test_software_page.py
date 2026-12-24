@@ -314,6 +314,32 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
 
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_the_figure_is_built_in_proportion(self) -> None:
+        script = r"""
+const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,out={};for(const [n,l] of Object.entries({plain:{},lean:{bulk:-.6},broad:{bulk:1},woman:{woman:true}}))out[n]=F.measure(l);
+const ball=F.build({}).trunk;out.form=[F.loftAt(ball,0,.2,0),F.loftAt(ball,.5,.2,0),F.loftAt(ball,0,.2,-.5)];
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("plain", "lean", "broad", "woman"):
+            m = made[name]
+            with self.subTest(name):
+                self.assertTrue(7.2 < m["heads"] < 8.2, m["heads"])
+                self.assertGreater(m["shoulders"], 1.6 * m["waist"])  # the rule std/puppet2d.kos holds its heroes to
+                self.assertGreater(m["hips"], 1.08 * m["waist"])
+                self.assertGreater(m["chest"], 1.2 * m["middle"])  # the ribs are deeper than the waist
+                self.assertGreater(m["seat"], 1.4 * m["small"])  # the side view is a curve, not a post
+                self.assertGreater(m["calf"], 1.5 * m["ankle"])
+                self.assertTrue(0.012 < m["nose"] < 0.03, m["nose"])  # it stands clear of the lips
+                self.assertLess(m["jaw"], 0.9)  # and the face narrows to the chin
+        self.assertGreater(made["woman"]["hips"] / made["woman"]["waist"], made["plain"]["hips"] / made["plain"]["waist"])
+        self.assertGreater(made["broad"]["jaw"], made["lean"]["jaw"])
+        self.assertLess(made["form"][0], 0)  # inside a form, and outside it to the side and behind
+        self.assertGreater(min(made["form"][1:]), 0.2)
+
     def test_a_scene_that_does_not_build_is_not_kept(self) -> None:
         scene = sp.open_shot("first_short")["scene"]
         del scene["camera"]

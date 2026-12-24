@@ -1,0 +1,93 @@
+// Kosika Anime Hang: a 3D figure in a painted 2.5D world.
+//
+// The world is flat drawings hung at different distances (std/anime_planes.kos). The figure is
+// solid, filmed on his own by a 3D camera that makes the same moves, so he turns as the camera
+// passes him and still stands where the drawings say.
+//
+//   ah_camera   the 3D camera for one place of the multiplane camera
+//   ah_keys     that camera for every frame of a shot
+//   ah_style    how the figure is painted so that he belongs in that light: the sun is behind him,
+//               so he is mostly in shade, with a wide lit edge in the sun's colour
+//
+// Lengths in the picture are picture units (it is 100 tall); lengths in the scene are metres.
+// The camera looks along +x, so +z is the picture's right. Every name starts with ah_ or Ah.
+import "std/software.kos"
+import "std/anime_planes.kos"
+import "std/anime_styles.kos"
+import "std/anime_world.kos"
+
+export [AhLens, ah_camera, ah_keys, ah_style]
+
+// at: the point on the ground the figure stands at; x, foot: where that point falls in the picture,
+// x from its middle; tall: how many metres the picture covers from top to bottom at the figure;
+// turn: how far round to the right of him the camera stands, in degrees (0 sees him side on)
+record AhLens { at: Number[] x: Number foot: Number tall: Number turn: Number fov: Number horizon: Number focal: Number }
+
+fn ah_tan(degrees: Number) -> Number { return degrees.sin() / degrees.cos() }
+
+fn ah_camera(l: AhLens, cam: ApCam) -> SwCamKey {
+  let unit = l.tall / 100
+  let far = l.tall / 2 / ah_tan(l.fov / 2)
+  // tilted up until the horizon falls where it is painted, then raised until the feet do
+  let up = (l.horizon - 50) * unit / far
+  let down = (l.foot - 50) * unit / far
+  let height = l.at[1] + far * (down - up) / (1 + down * up)
+  let back = cam.z * far / l.focal - far
+  let side = (cam.x - l.x) * unit
+  let c = l.turn.cos()
+  let s = l.turn.sin()
+  let x = l.at[0] + back * c + side * s
+  let z = l.at[2] + side * c - back * s
+  return sw_camera(cam.t, [x, height, z], [x + far * c, height + up * far, z - far * s], l.fov)
+}
+
+fn ah_keys(l: AhLens, ask: ApAsk, from: Number) -> SwCamKey[] {
+  let n = (ask.seconds * ask.fps).round()
+  return for i in 0 until n {
+    let k = ah_camera(l, ap_cam_at(ask.camera, i / ask.fps))
+    {..k, t: from + i / ask.fps}
+  }
+}
+
+fn ah_style(sky: AwSky) -> FlmStyle {
+  let base = flm_style("sandhya")
+  let lit = flm_with(base, {..base.dials, key: 158, lift: 20, cut: 0.70, deep: 0.38, rim: 5.5, line: 1.5, brush: 0.7, haze: 0, bloom: 0, grain: 0, edge: 0})
+  return {..lit, name: "hung", says: "lit by the painted sun behind him", sky: [sky.top, sky.mid, sky.horizon], sun: sky.sun_hue, ink: "#14080f", shade: "#6b3448", hero: {..base.hero, skin: "#94583e", shoes: "#3a2024", cloth: "#d8322a"}, edge_light: "#ffdca0"}
+}
+
+fn ah_sample() -> AhLens { return {at: [0, 0, 0], x: -10, foot: 86, tall: 3, turn: 0, fov: 38, horizon: 62, focal: 10} }
+
+// where a point lands in the picture: across from the middle, and down from the top
+fn ah_see(c: SwCamKey, tall: Number, p: Number[]) -> Number[] {
+  let far = c.look[0] - c.eye[0]
+  let up = (c.look[1] - c.eye[1]) / far
+  let long = (1 + up * up).sqrt()
+  let dx = p[0] - c.eye[0]
+  let dy = p[1] - c.eye[1]
+  let deep = (dx + dy * up) / long
+  let rise = (dy - dx * up) / long
+  let grow = 50 / ah_tan(c.fov / 2)
+  return [(p[2] - c.eye[2]) / deep * grow, 50 - rise / deep * grow]
+}
+
+test "the figure's feet and the horizon fall where the painting has them" {
+  c = ah_camera(ah_sample(), {t: 0, x: 0, z: 0})
+  foot = ah_see(c, 3, [0, 0, 0])
+  far_off = ah_see(c, 3, [100000, 0, 0])
+  expect (foot[1] - 86).abs() < 0.1 and (foot[0] + 10).abs() < 0.5
+  expect (far_off[1] - 62).abs() < 0.1
+}
+
+test "when the camera slides, the figure slides as a drawing at his distance would" {
+  a = ah_see(ah_camera(ah_sample(), {t: 0, x: 0, z: 0}), 3, [0, 0, 0])
+  b = ah_see(ah_camera(ah_sample(), {t: 0, x: 12, z: 0}), 3, [0, 0, 0])
+  drawn = ap_shift(10, 10, {t: 0, x: 12, z: 0})
+  expect (b[0] - a[0] - drawn.slide).abs() < 0.6
+}
+
+test "a figure lit from behind is darker than the style he comes from, with a wider lit edge" {
+  sky: AwSky = {top: "#1a0f2a", mid: "#8a2f3a", horizon: "#ffb25a", sun_x: 89, sun_y: 50, sun_r: 13, sun_hue: "#fff0c0", moon: false}
+  s = ah_style(sky)
+  expect s.dials.cut > flm_style("sandhya").dials.cut and s.dials.rim > flm_style("sandhya").dials.rim
+  expect s.sun == sky.sun_hue
+}

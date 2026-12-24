@@ -229,10 +229,11 @@ function build(parts,opt={}){
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
-  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
+  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;if(s[8]){const m=s[8].m;c.form=s[8];c.inv=[...tr3(m.r)];c.at=m.t}c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
     const r=Math.max(s[3],s[4])*(q?Math.max(1,q[0],q[1]):1)+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];return c});
   const headLo=V.sub(hT,film?[.18,.06+base,.24]:[.18,.05,.2]),headHi=V.add(hT,film?[.18,.42,.2]:[.18,.36,.2]);
-  const toShape=(x,y,z,c)=>c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
+  const inForm=(x,y,z,c)=>{const r=c.inv,X=x-c.at[0],Y=y-c.at[1],Z=z-c.at[2],f=c.form,v=r[3]*X+r[4]*Y+r[5]*Z,lo=Math.min(f.y0,f.y1),hi=Math.max(f.y0,f.y1),e=v<lo?lo-v:v>hi?v-hi:0,d=film.loftAt(f.L,r[0]*X+r[1]*Y+r[2]*Z,Math.max(lo,Math.min(hi,v)),r[6]*X+r[7]*Y+r[8]*Z);return e?(d>0?Math.hypot(d,e):Math.max(d,-.02)+e):d}; // a form cut from sections, on its own part's axes
+  const toShape=(x,y,z,c)=>c.form?inForm(x,y,z,c):c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
   let near=[],withHead=true;
   const evalAt=(x,y,z)=>{ // distance and material at a point, from the shapes in `near`
     const best=new Float64Array(11).fill(1e9);
@@ -307,7 +308,7 @@ function build(parts,opt={}){
   const nv=pos.length/3,nrm=new Float32Array(nv*3),ao=new Float32Array(nv),mat=new Float32Array(nv),bone=new Float32Array(nv*2),wgt=new Float32Array(nv);
   const names=parts.map(p=>p.name).concat(film?film.HANDS:[]),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,cloth=film?new Float32Array(nv*3):null,rT=P.root.t;
   for(let v=0;v<nv;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs:pool>2?step*.46:step)*0.5;
+    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs*.5:pool>2?step*.23:step*(film?1.1:.5));
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
@@ -324,7 +325,7 @@ function build(parts,opt={}){
     for(const c of near){const d=toShape(x,y,z,c);
       const X=c.q?x/c.q[0]:x,Z=c.q?z/c.q[1]:z,t=Math.max(0,Math.min(1,((X-c.a[0])*c.ba[0]+(y-c.a[1])*c.ba[1]+(Z-c.a[2])*c.ba[2])/Math.max(c.l2,1e-8)));const o=t<.5?c.own[0]:c.own[1];
       if(d<d1){if(o!==o1){d2=d1;o2=o1}d1=d;o1=o}else if(d<d2&&o!==o1){d2=d;o2=o}}
-    const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/.06));
+    const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/(film&&(/^arm/.test(o1)||/^arm/.test(o2))?.10:.06))); // a shoulder turns over a wider span
     bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;if(film)cloth.set(film.clothAt(P,here[1],pool,o1,[x,y,z],look),v*3);
   }
   // where two materials meet, cut the triangles along the true seam, so a strap or a hem has a clean

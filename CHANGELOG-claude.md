@@ -2,6 +2,59 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-24 · A solid 3D figure in a painted 2.5D world
+
+Changed: new `std/anime_hang.kos` works out the 3D camera that matches the planes'
+camera, so a solid figure's feet and the horizon fall where the painting has them,
+and the style that lights him from the painted sun. `software/hang.mjs` films it:
+the player draws the figure on nothing (new `KS.cutout`), and `planes.js` lays him
+on the painted ground with his shadow falling towards us. `examples/software/dusk_hung.kos`
+is the warrior of `dusk_ways.kos` filmed this way.
+
+Tests run: `anime_hang.kos` 3 and `dusk_hung.kos` 1, on both engines, and both engines
+write the same scene. One frame in each of chalkboard, comic, clay, agni, nagari and
+sandhya, and two drawings each in 2D and 2.5D, are pixel for pixel what they were.
+
+Untested: playback on a laptop. About 3 seconds a drawing on a cloud CPU.
+
+## 2026-12-24 · One scene in 2D, 2.5D and 3D, and a multiplane camera
+
+Changed: new `std/anime_planes.kos` plans 2.5D: flat drawings hung at different
+distances, and where each lands as a camera slides and pushes past them. It says
+what would break the illusion (drawings out of order, the camera going through
+one, an edge coming into the picture, a move too small to see). `software/planes.js`
+paints it. `software/ways.mjs` draws one shot and close-up in 2D and in 2.5D, and
+`examples/software/dusk_ways.kos` is the same shot in 3D. `world.js` can paint
+one layer at a time, `stage.js` offers its grade on its own, and `face.js` can
+draw a figure on nothing.
+
+Verified: 3 tests in the new module pass in both engines, and the 3D scene has no
+problems. A world, four duel drawings and a portrait painted the old way are
+byte-identical before and after. All three films were looked at.
+
+Untested: playback on a laptop. In 2D and 2.5D the portrait's neck does not join
+its shoulders at the back, and the figure in the wide shot has no face.
+
+## 2026-12-23 · Film figures with real anatomy, and faces with a profile
+
+Changed: `software/figure.js` builds the trunk, arms, legs and face from measured
+sections (width, depth in front, depth behind, up the part's own axis) instead of
+round tubes, and `software/sculpt.js` can mesh such a form. The figure stands
+seven and a half heads high with shoulders about twice the waist, ribs, a small of
+the back, a seat, calves and longer feet. Women have their own build. A bare
+warrior shows chest, belly, back and arm muscles. The face has a brow, cheekbones,
+a nose bridge, two lips and a chin in profile, and a beard follows the jaw. The
+kit's words for jaw, cheekbones, nose and brow now change the film face, which
+they did not before. Straps, lapels and shawls are laid on the body's surface.
+
+Verified: a new test holds four builds to the proportions (the shoulder rule is
+the one `std/puppet2d.kos` uses). Three characters drawn from eight sides before
+and after in Sandhya and Nagari, and the fight and the letter scene in four
+styles, all looked at. Chalkboard, comic and grey frames are byte-identical.
+
+Untested: playback on a laptop with a graphics card. Knees and elbows still
+pinch when bent hard, and cloth can cut into itself.
+
 ## 2026-12-24 · Saving a crowd shot no longer needs 5 GB
 
 Saving an edited crowd shot could end in "Kosika could not build the shot: no
@@ -16,8 +69,8 @@ Checked: the saved standoff gives the same bytes as before with 0.36 GB instead
 of 5.4 GB in the Go engine and 0.38 GB instead of 7.9 GB in the Python engine;
 20 variants of five other shots, 24 path problems among them, give the same
 problems. The full Python suite and the Go tests pass, and the crowd test now also
-fails when the record passes 100 MB.
-Not verified: on Windows. That memory was what stopped the run is inferred, not
+fails when the record passes 100 MB. GitHub's Windows tests pass too.
+Not verified: that memory was what stopped the run is inferred, not
 seen: the shot built here, on 16 GB.
 
 ## 2026-12-23 · Figures speak, with moving lips and a voice of Kosika's own
