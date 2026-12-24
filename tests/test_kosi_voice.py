@@ -92,7 +92,7 @@ class KosiVoiceTests(unittest.TestCase):
             def __exit__(self, *_: Any) -> None: ...
 
             def read(self) -> bytes:
-                return json.dumps({"message": {"role": "assistant", "content": '{"text": "Hello from here."}'}, "done": True}).encode()
+                return json.dumps({"message": {"role": "assistant", "content": "Hello from here."}, "done": True}).encode()
 
         def urlopen(request: Any, timeout: float) -> Answer:
             sent.append((request.full_url, json.loads(request.data)))

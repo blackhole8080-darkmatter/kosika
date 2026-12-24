@@ -210,12 +210,38 @@ class Helpers:
 
     def __init__(self, app: Any, emit: Callable[[dict[str, Any]], None] | None = None, cards: bool = False) -> None:
         self.app, self.emit, self.cards = app, emit or (lambda _event: None), cards and emit is not None
+        self.unsure = False  # whether the last ask fitted no helper clearly
 
     def here(self) -> dict[str, str]:
         """Each helper folder Studio has, and its agent id."""
 
         return {agent.path.parent.name: agent_id for agent_id, agent in self.app.agents().items()
                 if agent.path.name == "main.kos"}
+
+    def ask_back(self, text: str, guessing: bool = True) -> str:
+        """Kosi's question when it is unsure which helper you meant, "" when
+        none comes near. guessing: no word pointed to one of Kosi's own tools;
+        when one did, you are only asked about something of yours."""
+
+        from . import kosi_memory
+        from .kosi_door import run_kos
+
+        here, taught = self.here(), taught_lessons(kosi_memory.lessons())
+        lessons = known(here, taught)
+        if not here or "error" in lessons:
+            return ""
+        got = run_kos(HELPERS_KOS, "kosi_helpers_ask_back", {"k": lessons, "a": {
+            "text": text, "here": sorted(here), "taught": taught}}, calls=CALLS)
+        return str(got.get("text", "")) if guessing or got.get("yours") else ""
+
+    def meant(self, text: str) -> tuple[str, str]:
+        """What your answer to that question names: ("coder", "Coder"),
+        ("kosi", "Kosi"), or ("", "") when it is something else."""
+
+        from .kosi_door import run_kos
+
+        got = run_kos(HELPERS_KOS, "kosi_helpers_meant", {"a": {"text": text, "here": sorted(self.here()), "taught": []}}, calls=CALLS)
+        return str(got.get("helper", "")), str(got.get("title", ""))
 
     def answer(self, text: str, steps: list[dict[str, Any]], think: Any = None) -> dict[str, Any] | None:
         """Kosi's answer when the ask is a helper's work; None when it is
@@ -224,16 +250,21 @@ class Helpers:
         from . import kosi_memory
         from .kosi_door import _say_plan, _step
 
+        from .kosi_voice import CLOUD_SPOKE
+
         began = time.time()
+        self.unsure = False
         here = self.here()
         if not here:
             return None
         taught = taught_lessons(kosi_memory.lessons())
         chosen, by = choose(text, here, taught), "what Kosi was taught"
-        if chosen.get("unsure") and think is not None:
+        # Only a larger model may choose: this laptop's small one sent every
+        # unsure ask the wrong way (17 of 17, 2026-12-23), so you are asked.
+        if chosen.get("unsure") and getattr(think, "cloud", False):
             asked = sort_unsure(text, here, taught, think)
-            if "error" not in asked and not asked.get("unsure"):
-                chosen, by = asked, "a free model, checked"
+            if "error" not in asked and not asked.get("unsure") and getattr(think, "spoke", "") == CLOUD_SPOKE:
+                chosen, by = asked, CLOUD_SPOKE + ", checked"
         if "error" in chosen:
             steps.append(_step("kosi_helpers.kos could not choose a helper (" + str(chosen["error"])[:160] + ")", began, short="Look for a helper"))
             return None
@@ -241,6 +272,7 @@ class Helpers:
         why = str(chosen.get("why") or "")
         if not jobs:
             if chosen.get("unsure"):
+                self.unsure = True
                 steps.append(_step("kosi_helpers.kos: not sure enough to hand this over (" + why + "). Name the helper to send it there", began, short="No clear helper"))
             return None
         names = [str(j["title"]) for j in jobs]

@@ -312,6 +312,7 @@ standoff"; a 192-frame video.
 
 Not verified: the full Python and Go suites (left to CI), live playback speed
 on a real GPU, and a Windows machine. Drawn here only with a software GPU.
+
 ## 2026-12-23 · Kosi says no instead of handing over the wrong program
 
 The Code helper knows five small programs. Any other ask ("adds up a list",
@@ -461,6 +462,35 @@ are tried by the "Windows installer" check.
 - The editor waits 60 seconds for a shot, not 15, so a busy laptop gets its
   first picture.
 - Coverage counts what tests reach by running Kosika as its own program.
+
+## 2026-12-23 · Kosi's chat is a real conversation, and Kosi asks when unsure
+
+With the small talking model on a laptop (qwen3:1.7b) Kosi answered in time,
+but said the same sentence nine times in one talk. The model was given one
+question with the whole talk, the rules and your words packed inside. The same
+model also chose the helper wrongly for all 17 asks Kosi was unsure of.
+
+Changed: a model now gets a real conversation, one message for each turn, with
+six short sentences on who Kosi is. `kosi_chat.kos` writes those messages and
+checks the reply: closing offers ("Let me know if...") and emoji, which the
+window cannot show, are left out, and a reply that stays a repeat is not kept
+in the talk. When Kosi is unsure which helper you meant, it asks you; "the
+coder" sends your ask there, "you" keeps it with Kosi, anything else is a new
+ask. Only the cloud model, when you turned it on, may settle that instead. Steps
+name the model that answered, not "a free model". What helpers may do is
+unchanged.
+
+Checked: `kosi_chat.kos` and `kosi_helpers.kos` tests, the full Python tests,
+and nine lines of talk, twice, with the same small model in the cloud
+container: no repeats. On the laptop: six lines of talk, no repeats and no
+timeouts, 3 to 19 seconds a reply. That talk also showed a new question that
+starts with "why" being taken for chat; fixed, and it now asks there too.
+
+A fault found by giving Kosi real jobs: "what do my notes say about a message
+that is replayed" opened the last run, because "replay" matched inside
+"replayed". Kosi now wants the whole word, and a question about your own notes
+or documents always goes past the run view (`kosi_studio.kos`, 11 tests in both
+engines; door, helper and chat tests 68).
 
 ## 2026-12-23 · Kosi's window fits the screen and its words
 
