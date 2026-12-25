@@ -2,6 +2,17 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Discrete maths: graphs to draw, walk and colour
+
+Changed: `std/discrete.kos` finds walks (Euler, by Hierholzer's rule), the fewest colours (every
+choice tried), parts and trees. `examples/live/graph_board.kos` is a board to draw a graph on, walk it
+by hand and ask for the answer.
+
+Tests run: discrete.kos 7 and graph_board.kos 5 on both engines. The saved page was played in
+Chromium on a wide and a phone-sized window.
+
+Untested: a real phone, Safari and Firefox.
+
 ## 2026-12-25 · Quantum physics: a wave that meets a wall
 
 Changed: `std/quantum.kos` steps Schroedinger's equation for one particle on a line (Crank-Nicolson

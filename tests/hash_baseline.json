@@ -815,6 +815,10 @@
   "93522ec5a802080dab2b0c85c8f6a4c3004f208c64def6fb6ffb98b7a64e08f4",
   "afd1996709283ff4ea88325640ea0c9bb2d904a748faef034dbdc7dc1172b98f"
  ],
+ "examples/live/graph_board.kos": [
+  "312844b84677a03f240a0e161b8546890f9b6656806102fc4ef32881b5d03893",
+  "9af0dffaf7f504b0f1b7bb81d6808c8b6b2c48d386e224cb8b47b5f203368de6"
+ ],
  "examples/live/lanterns.kos": [
   "4bc419601b6ce8ba0ed23e7ca93ab01eab7cff03a002f5888e7acdaaff51ba31",
   "c8fddf4bbea22f8476a32836af353edfd42bdeadfef11b5663364cad02bc8490"
@@ -1510,6 +1514,10 @@
  "kosika/std/designs_ui.kos": [
   "5be00462412fb011e9b98409a40b6a026b0e4101e2fbf02c1723d99056be4eb0",
   "3b0af3d7c728a3131fd2c3317c85a85ff0fe0fb4832899d84e1ae030c738a752"
+ ],
+ "kosika/std/discrete.kos": [
+  "914ea0a58c889d6af3d151e7ada61bfd46ceaf3a23ad1c6058f99979e136bfab",
+  "a4b4bc6a832bffb879f4d1095a7f8ef12a614a964bae64627e424103a1a238cd"
  ],
  "kosika/std/evidence.kos": [
   "9c482d6d726cfe35428dc46faa55c0c0c221956bdd23cd799602d850d5e79afa",
