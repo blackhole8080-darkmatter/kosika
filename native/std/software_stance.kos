@@ -1,0 +1,159 @@
+// Kosika Software: ways of standing that are not a mannequin's.
+//
+// A person at rest stands on one leg. The hip over it rises, the shoulders tip the other way to
+// balance, the free knee bends and the arms hang bent. These are such poses, as joint angles.
+//
+//   at_ease       the weight on the left leg, the right foot loose, the arms hanging
+//   hand_on_hip   the weight on the right leg, the right hand on the hip
+//   arms_folded   folded across the chest, chin down
+//   looking_back  stopped halfway through a step, the face over the right shoulder
+//   ready         low and turned, the open hand ahead, the fist held back
+//   looking_up    the head back, the right hand on the heart
+//
+//   import "std/software_stance.kos"
+//   tracks = st_hold("", "at_ease", 0, 4).concat(st_hold("rival", "arms_folded", 0, 4))
+//   there  = st_place(st_stance("ready"), 1.2, 0, 40)   standing at x 1.2, turned 40 to the left
+//   other  = st_mirror(st_stance("at_ease"))      the same, on the other leg
+//
+// The angles were worked out from where the feet, the hands and the elbows should be, so both soles
+// lie flat where they stand and the weight falls over the leg that carries it. They hold still:
+// add sw_life for breath, and gestures or a turn of the head on top with sw_over.
+//
+// `who` names the figure as sw_reach_of does: "" for the first, "rival" for the second.
+import "software.kos"
+import "software_anime.kos"
+import "software_ik.kos"
+
+export [st_names, st_stance, st_mirror, st_place, st_hold]
+
+fn st_names() -> Text[] { return ["at_ease", "hand_on_hip", "arms_folded", "looking_back", "ready", "looking_up"] }
+
+// The angles of one part, x y z; the root's place follows as px py pz, and a forearm's bend stands alone.
+fn st_turn(part: Text, v: Number[]) -> SwJoint[] { return [sw_j(part, "x", v[0]), sw_j(part, "y", v[1]), sw_j(part, "z", v[2])] }
+
+fn st_body(place: Number[], root: Number[], chest: Number[], head: Number[]) -> SwJoint[] {
+  return [sw_j("root", "px", place[0]), sw_j("root", "py", place[1]), sw_j("root", "pz", place[2])].concat(st_turn("root", root)).concat(st_turn("chest", chest)).concat(st_turn("head", head))
+}
+fn st_arm(side: Text, arm: Number[], bend: Number, hand: Number) -> SwJoint[] {
+  return st_turn("arm_" + side, arm).concat([sw_j("fore_" + side, "x", bend), sw_j("fore_" + side, "hand", hand)])
+}
+fn st_leg(side: Text, thigh: Number[], knee: Number, foot: Number[]) -> SwJoint[] {
+  return [sw_j("thigh_" + side, "x", thigh[0]), sw_j("thigh_" + side, "z", thigh[1]), sw_j("shin_" + side, "x", knee)].concat(st_turn("foot_" + side, foot))
+}
+
+// A stance by name; "at_ease" for a name it does not know.
+fn st_stance(name: Text) -> SwJoint[] {
+  if name == "hand_on_hip" {
+    return st_body([-0.055, 0.92, 0], [0, -10, -7], [-4, 16, 14], [3, 14, -6])
+      .concat(st_arm("l", [2, -26.1, 11.5], -27.1, 0.1))
+      .concat(st_arm("r", [47.3, 46.5, 6.7], -92.9, 0.1))
+      .concat(st_leg("l", [-16.69, 16.59], 28.02, [-12.6, 37.3, -17.5]))
+      .concat(st_leg("r", [-8.67, 11.03], 21.66, [-11.7, -1, -4]))
+  }
+  if name == "arms_folded" {
+    return st_body([0.045, 0.926, -0.02], [-1, 8, 5], [-4, -4, -7], [7, -10, 3])
+      .concat(st_arm("l", [-58.4, -63.1, 41.4], -82.4, 0.25))
+      .concat(st_arm("r", [-58.4, 69.8, -43.1], -76.4, 0.4))
+      .concat(st_leg("l", [-7.3, -8.77], 19.96, [-11, 6.8, 2.6]))
+      .concat(st_leg("r", [-15.16, -13.06], 24.52, [-9, -32.2, 13]))
+  }
+  if name == "looking_back" {
+    return st_body([0.045, 0.93, 0], [0, -24, 6], [-2, -24, -11], [-2, -40, 6])
+      .concat(st_arm("l", [-4.9, -25.9, 13.4], -27.8, 0.2))
+      .concat(st_arm("r", [24.6, 21.6, -7.3], -32.9, 0.1))
+      .concat(st_leg("l", [-9.38, -9.34], 15.91, [-9.4, 18.1, 0.9]))
+      .concat(st_leg("r", [-14.38, -13.77], 40.69, [-0.6, -5.2, 12.3]))
+  }
+  if name == "ready" {
+    return st_body([0, 0.8, -0.03], [8, -22, 2], [10, -10, -5], [-14, 28, 2])
+      .concat(st_arm("l", [-37.5, -25, 38.7], -76.2, -0.2))
+      .concat(st_arm("r", [-11.4, 48.4, -37.2], -79.9, 0.9))
+      .concat(st_leg("l", [-49.97, 9.63], 58.6, [-19, 24.7, -20.1]))
+      .concat(st_leg("r", [-32.96, -12.37], 63.27, [-39.8, -13.6, 24.4]))
+  }
+  if name == "looking_up" {
+    return st_body([-0.05, 0.924, -0.02], [-3, 6, -6], [-9, 4, 9], [-22, 10, -5])
+      .concat(st_arm("l", [11.6, -21.6, 7.5], -29.9, -0.1))
+      .concat(st_arm("r", [-58.5, 60.5, -55.6], -111.9, 0))
+      .concat(st_leg("l", [-4.37, 12.59], 26.64, [-20.2, 12.3, -11.5]))
+      .concat(st_leg("r", [-10.25, 9.93], 19.26, [-6.9, -16.8, -2]))
+  }
+  return st_body([0.05, 0.93, -0.01], [0, 6, 6], [-3, -8, -11], [4, -8, 5])
+      .concat(st_arm("l", [6.7, -28.3, 11.8], -30.7, 0.15))
+      .concat(st_arm("r", [-0.5, 30.5, -10.9], -26.6, 0.2))
+      .concat(st_leg("l", [-5.91, -9.8], 15.16, [-8.7, 6.6, 2.9]))
+      .concat(st_leg("r", [-16.85, -13.03], 23.31, [-6.6, -29, 10.3]))
+}
+
+// The same pose seen in a mirror: left and right change places.
+fn st_mirror(pose: SwJoint[]) -> SwJoint[] {
+  return for j in pose {
+    let part = if j.part.ends_with("_l") { j.part.slice(0, j.part.length() - 2) + "_r" } else if j.part.ends_with("_r") { j.part.slice(0, j.part.length() - 2) + "_l" } else { j.part }
+    sw_j(part, j.axis, if j.axis == "y" or j.axis == "z" or j.axis == "px" { 0 - j.v } else { j.v })
+  }
+}
+
+fn st_mul(a: Number[], b: Number[]) -> Number[] {
+  return for q in [[0, 0], [0, 1], [0, 2], [3, 0], [3, 1], [3, 2], [6, 0], [6, 1], [6, 2]] { a[q[0]] * b[q[1]] + a[q[0] + 1] * b[q[1] + 3] + a[q[0] + 2] * b[q[1] + 6] }
+}
+
+fn st_root(pose: SwJoint[], axis: Text) -> Number { return (for j in pose where j.part == "root" and j.axis == axis { j.v }).sum() }
+
+// A stance standing at (x, z) and turned `turn` degrees to its own left. The hips lean as they did,
+// so the soles stay flat, which adding to the root's turn alone would not do.
+fn st_place(pose: SwJoint[], x: Number, z: Number, turn: Number) -> SwJoint[] {
+  let m = st_mul(sw_rot(0, turn, 0), sw_rot(st_root(pose, "x"), st_root(pose, "y"), st_root(pose, "z")))
+  let px = st_root(pose, "px") * turn.cos() + st_root(pose, "pz") * turn.sin()
+  let pz = st_root(pose, "pz") * turn.cos() - st_root(pose, "px") * turn.sin()
+  return [sw_j("root", "px", x + px), sw_j("root", "py", st_root(pose, "py")), sw_j("root", "pz", z + pz), sw_j("root", "x", sw_atan2(m[7], m[8])),
+    sw_j("root", "y", sw_atan2(0 - m[6], (m[0] * m[0] + m[3] * m[3]).sqrt())), sw_j("root", "z", sw_atan2(m[3], m[0]))].concat(for j in pose where j.part != "root" { j })
+}
+
+// A stance held by one figure from t0 to t1.
+fn st_hold(who: Text, name: Text, t0: Number, t1: Number) -> SwTrack[] {
+  let pre = if who == "" { "" } else { who + "." }
+  return sw_pose(t0, t1, for j in st_stance(name) { sw_j(pre + j.part, j.axis, j.v) })
+}
+
+// ---------------------------------------------------------------- tests
+
+fn st_t(pose: SwJoint[]) -> SwScene {
+  return sw_scene("stance", 1, sw_figure(), sw_pose(0, 1, pose), [sw_camera(0, [0, 1, 5], [0, 1, 0], 24)], [], [])
+}
+// the ankle and a point ahead on the sole of each foot: how far they are from lying flat on the floor
+fn st_t_sole(s: SwScene, side: Text) -> Number {
+  let heel = sw_point_of(s, "foot_" + side, [0, -0.03, -0.04], 0)[1]
+  let ball = sw_point_of(s, "foot_" + side, [0, -0.03, 0.095], 0)[1]
+  return heel.abs().max(ball.abs())
+}
+fn st_t_tilt(s: SwScene, a: Text, b: Text) -> Number { return sw_point_of(s, a, [0, 0, 0], 0)[1] - sw_point_of(s, b, [0, 0, 0], 0)[1] }
+
+// the stances with a sole off the floor, and those whose hips and shoulders tip the same way
+fn st_t_lifted(side: Text) -> Text[] { return for n in st_names() where st_t_sole(st_t(st_stance(n)), side) > 0.004 { n } }
+fn st_t_level(n: Text) -> Bool {
+  let s = st_t(st_stance(n))
+  return st_t_tilt(s, "thigh_l", "thigh_r") * st_t_tilt(s, "arm_l", "arm_r") >= 0
+}
+
+test "both soles lie flat, but for the foot that is pushing off" {
+  expect st_t_lifted("l") == []
+  expect st_t_lifted("r") == ["looking_back"]
+}
+test "the hips and the shoulders tip against each other" {
+  expect (for n in st_names() where st_t_level(n) { n }) == []
+}
+test "in a mirror the other leg carries the weight, and twice is no change" {
+  s = st_t(st_mirror(st_stance("at_ease")))
+  expect st_t_tilt(s, "thigh_l", "thigh_r") < 0
+  expect st_t_sole(s, "l").max(st_t_sole(s, "r")) < 0.004
+  expect st_mirror(st_mirror(st_stance("ready"))) == st_stance("ready")
+}
+test "placed elsewhere and turned round, the soles are still flat" {
+  s = st_t(st_place(st_stance("hand_on_hip"), 2, -1, 110))
+  expect st_t_sole(s, "l").max(st_t_sole(s, "r")) < 0.004
+  expect (sw_point_of(s, "root", [0, 0, 0], 0)[0] - 2).abs() < 0.08
+}
+test "a stance can be held by another figure, and has no problem" {
+  expect sw_problems(st_t(st_stance("at_ease"))) == []
+  expect (for t in st_hold("rival", "ready", 0, 2) where not t.part.starts_with("rival.") { t }) == []
+}

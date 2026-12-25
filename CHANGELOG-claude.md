@@ -17,6 +17,17 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Bodies with a waist, and ways of standing
+
+Changed: `software/figure.js` reshapes the film figures: a narrower waist, sloping shoulders, fuller
+thighs that taper to the knee, a calf, a woman's build of its own, a higher belt, trousers that hang
+and boots that follow the leg. Wrists, ankles, bone names and material codes are as they were.
+New: `std/software_stance.kos` has six standing poses with the weight on one leg, a mirror and a way
+to place and turn them. `examples/software/lookout.kos`, "The Lookout", is a short made of them.
+
+Tests: 5 in `software_stance.kos` on both engines, 1 in `lookout.kos`, and the Software page tests.
+Untested: live playback on a laptop. The stances hold still: there is no step from one to the next.
+
 ## 2026-12-25 · Faces closer to modern anime
 
 Changed: `software/figure.js` gives men, women and heavy builds their own jaw, cheeks, neck and eyes.

@@ -951,6 +951,10 @@
   "a37a5870cee5e367eacbc6ada04edb0b206eb825af5bc46dc2281eb9bbcf2b7b",
   "0acb3ba434a59513a77b910a5b200cc337e8508e45a7fb3e291bdf84bc5707f8"
  ],
+ "examples/software/lookout.kos": [
+  "3ff977b179fe9751c3d878aab83f777328fa097f0e39db35dbf528f1511d9b3d",
+  "bcf3ee5bd5e9d19aecb068105063aff08d70e319f7fa1a346e5421e0709090e6"
+ ],
  "examples/software/meghpur.kos": [
   "5442ca3ce833f6715635db59664a1acead4770107fc1d9b1c966089ee54b261f",
   "2756ca9c3894651b4b33742c21dcc9fb405c46bb31dca22f3ff4f4fecc7b9382"
@@ -1626,6 +1630,10 @@
  "kosika/std/software_speech.kos": [
   "dd288044e441d8e0e32b1972c3b7d4b52e7305e07c1f9b08628220b671d3cef3",
   "505fce155b73cfe4675638e058fdd121ee5ad2052c04b037acdf33eb19f09889"
+ ],
+ "kosika/std/software_stance.kos": [
+  "3abb4a07435d51b41528b6ef56b74c9bd884f344914aa1a96c375ac805ad5902",
+  "6407d5a3f36c318901f98aa380fea76edc091358f13d59fbfa9ddf8dce6e7899"
  ],
  "kosika/std/software_words.kos": [
   "aa4684e7704a89dc2ff889f1ee9496939f21196d8f1894d701d3907b90ff2211",

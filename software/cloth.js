@@ -27,7 +27,7 @@ const BODY=[['chest',[-.15,.36,-.01],[.15,.36,-.01],.105],['chest',[-.09,.22,0],
 // (u from -1 to 1), wide(v) how far across it is at v from 0 (held) to 1 (the hem).
 const CLOAK={name:'cloak',part:'chest',rows:19,cols:23,long:1.24,wide:v=>.86+.90*Math.pow(v,.8),
   top:u=>{const f=u*1.75;return [.155*Math.sin(f),.455-.035*Math.abs(Math.sin(f)),-.02-.105*Math.cos(f)]},heavy:1};
-const TAIL=(x,long,n)=>({name:'tail',part:'root',rows:16,cols:3,long,wide:v=>.085*Math.min(1,.55+v*2)*(v>.8?1-(v-.8)*2.6:1),top:u=>[x+u*.035,.05,-.135-.004*n],heavy:.75});
+const TAIL=(x,long,n)=>({name:'tail',part:'root',rows:16,cols:3,long,wide:v=>.085*Math.min(1,.55+v*2)*(v>.8?1-(v-.8)*2.6:1),top:u=>[x+u*.035,.086,-.135-.004*n],heavy:.75});
 function of(words){const w=(words||'').toLowerCase(),out=[];if(/\b(cloak|cape)\b/.test(w))out.push(CLOAK);if(w.includes('long sash'))out.push(TAIL(-.05,.95,0),TAIL(.03,.80,1));return out}
 
 const STEP=1/120,KEEP=2; // a step of the cloth, and how many steps apart its places are kept
