@@ -182,7 +182,7 @@ def test_publish_stops_when_the_log_is_closed_or_other_files_changed(monkeypatch
 
 
 def test_nexus_tells_what_it_built(monkeypatch, tmp_path):
-    monkeypatch.setattr(nexus_news, "_kept", lambda: tmp_path / "journal.jsonl")
+    monkeypatch.setenv("KOSIKA_KOSI_HOME", str(tmp_path))  # the copy and the job board both live there
     row = {"at": "2026-12-25T03:20:00+00:00", "built": [{"name": "count_vowels", "examples": 3}], "left": [{}], "trouble": ""}
 
     def never():
