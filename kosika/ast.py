@@ -122,6 +122,14 @@ class Field:
 
 
 @dataclass(frozen=True)
+class Borrow:
+    """One function a record takes from another: `borrow name from owner`."""
+
+    name: str
+    owner: str
+
+
+@dataclass(frozen=True)
 class RecordDecl:
     name: str
     fields: tuple[Field, ...]
@@ -129,6 +137,8 @@ class RecordDecl:
     # is an ordinary function named `Record$method` whose first parameter is
     # the record itself, called as `value.method(...)`.
     methods: tuple[str, ...] = ()
+    # Functions it takes from other records: see kosika/borrowing.py.
+    borrows: tuple[Borrow, ...] = ()
 
 
 def method_function(record: str, method: str) -> str:
@@ -818,6 +828,8 @@ class FunctionDecl:
     ensures: Expression | None = None
     # The postcondition as it was typed, so a failure can quote it.
     ensures_text: str = ""
+    # The record a borrowed function came from, else nothing.
+    borrowed_from: str = ""
 
 
 def function_body(function: FunctionDecl) -> tuple[LocalBinding | Statement, ...]:
@@ -1007,6 +1019,8 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "verify": (None,),
     "base": (None,),
     "methods": ((), []),
+    "borrows": ((), []),
+    "borrowed_from": ("",),
     "escalate": (None,),
     "group": (0,),
     "default": (False,),

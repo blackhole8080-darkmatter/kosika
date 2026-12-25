@@ -118,7 +118,9 @@ type FuncDecl struct {
 	// once the result is known; EnsuresText is how it was typed.
 	Ensures     Expr
 	EnsuresText string
-	Line        int
+	// BorrowedFrom is the record a borrowed function came from.
+	BorrowedFrom string
+	Line         int
 	// Defaults are the parameters' values when left out: see defaults.go.
 	Defaults map[string]Expr
 }
@@ -137,6 +139,8 @@ type RecordDecl struct {
 	Name    string
 	Fields  []Param
 	Methods []string
+	// Borrows are the functions it takes from other records.
+	Borrows []Borrow
 	// Private are the fields read and written only by the record's own
 	// functions: still fields of the record, so JSON names them, but a
 	// `value.field` outside those functions is refused.

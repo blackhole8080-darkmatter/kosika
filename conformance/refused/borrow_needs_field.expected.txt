@@ -1,0 +1,1 @@
+Check failed: Step 'function W$gallop' references unknown field 'speed' on 'W'. ('W' borrows 'gallop' from 'Horse', so it must work for 'W' too)
