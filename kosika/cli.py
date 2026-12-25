@@ -2197,6 +2197,27 @@ def build_parser() -> argparse.ArgumentParser:
             action="store_true",
             help="Open Studio in a window of its own and stop when it is closed.",
         )
+    room_parser = subparsers.add_parser(
+        "room", help="The agents' room: what Kosika's agents say to each other, on this computer only."
+    )
+    room_commands = room_parser.add_subparsers(dest="room_command", required=True)
+    room_read = room_commands.add_parser("read", help="Read one day in plain lines.")
+    room_read.add_argument("--day", default="", help="A day as 2026-12-24. The newest when left out.")
+    room_say = room_commands.add_parser("say", help="Leave a message as an agent.")
+    room_say.add_argument("text")
+    room_say.add_argument("--as", dest="who", required=True, help="The agent speaking, such as Nexus.")
+    room_say.add_argument("--to", default="", help='An agent, or "you" for the person. Everyone when left out.')
+    room_say.add_argument("--about", default="")
+    room_say.add_argument("--kind", choices=("says", "asks", "answers", "did", "stuck"), default="says")
+    room_say.add_argument("--proof", default="", help="What shows the work was done, such as a test count.")
+    room_say.add_argument("--re", type=int, default=0, help="The number of the message this answers.")
+    room_inbox = room_commands.add_parser("inbox", help="What an agent has not read or answered, as JSON.")
+    room_inbox.add_argument("who")
+    room_inbox.add_argument("--peek", action="store_true", help="Leave the messages marked as new.")
+    room_talk = room_commands.add_parser("talk", help="Two agents talk a subject over with a model on this computer.")
+    room_talk.add_argument("about")
+    room_talk.add_argument("--between", nargs=2, default=("Kosi", "Nexus"), metavar=("AGENT", "AGENT"))
+    room_talk.add_argument("--turns", type=int, default=4, help="At most 8.")
     chat_parser = subparsers.add_parser(
         "chat", help="Talk to a Kosika program, one message at a time."
     )
@@ -5151,6 +5172,30 @@ def main() -> int:
             print(f"{len(tools)} tool(s) of {name} declared in {args.out}")
         else:
             print(text, end="")
+        return 0
+
+    if args.command == "room":
+        from . import agent_room
+
+        if args.room_command == "say":
+            put = agent_room.say(args.who, args.text, args.to, args.about, args.kind, args.proof, args.re)
+            print(f"Said, as message {put['n']}." if put["ok"] else f"Not said: {put['why']}", file=sys.stdout if put["ok"] else sys.stderr)
+            return 0 if put["ok"] else 1
+        if args.room_command == "inbox":
+            got = agent_room.inbox(args.who, mark=not args.peek)
+            print(json.dumps(got, ensure_ascii=False, indent=2))
+            return 1 if "error" in got else 0
+        if args.room_command == "talk":
+            talked = agent_room.talk(*args.between, args.about, args.turns)
+            if talked["why"]:
+                print(talked["why"], file=sys.stderr)
+            if not talked["ok"]:
+                return 1
+        shown = agent_room.plain(args.day if args.room_command == "read" else "")
+        if "error" in shown:
+            print(f"The room could not be read: {shown['error']}", file=sys.stderr)
+            return 1
+        print("\n".join([shown["told"], *shown["lines"]]))
         return 0
 
     if args.command == "answer":

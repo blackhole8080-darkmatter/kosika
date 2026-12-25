@@ -194,6 +194,7 @@ var partNames = [...]struct{ View, Name string }{
 	{"brain", "Brain"}, {"models", "Models"}, {"services", "Services"}, {"software", "Software"},
 	{"study", "Study"}, {"ai", "Kosika AI"}, {"tools", "Tools"}, {"skills", "Skills"},
 	{"proposals", "Proposals"}, {"network", "Network"}, {"memory", "Memory"}, {"scores", "Scores"}, {"briefing", "Briefing"},
+	{"room", "Agents' room"},
 }
 
 func (st *studio) do(req *http.Request, wait time.Duration, into any) error {

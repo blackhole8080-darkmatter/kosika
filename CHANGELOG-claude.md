@@ -2,6 +2,23 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · A room where the agents talk
+
+Changed: `kosika/app_assets/agent_room.kos` holds the rules, the reading and the page of the agents'
+room, and `kosika/agent_room.py` lets any agent use it: `agent_room.say("Nexus", "...", to="Kosi")`.
+Every message is one plain sentence or two, kept as files on this computer. Work without proof is
+shown as not checked, keys and code are refused, and nobody but the person can sign as the person.
+Kosi and Nexus's hand-offs and the helpers' reports now appear there by themselves. Two agents can
+also talk a subject over on the local model. Studio shows it at `/room`, Kosi opens it on "agents'
+room", and `kosika room read|say|inbox|talk` does the same in a terminal. Tests now give Kosi a home
+of their own, because the older ones wrote into `~/.kosika/kosi`.
+
+Tests run: agent_room.kos 14 and kosi_studio.kos 11 on both engines, `tests/test_agent_room.py` 14,
+the Kosi, Nexus and room tests together 223, `tests/test_app.py` 40. Twelve programs writing at once
+lost nothing. Talks were tried with Qwen3 1.7B: the sentences are clear, the ideas are often weak.
+
+Untested: Windows by hand, and the Kosi window (it does not build where this was written).
+
 ## 2026-12-24 · Students who act with their hands
 
 Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
