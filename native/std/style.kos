@@ -1,0 +1,421 @@
+// One style for everything: describe a look once, then use it on a website,
+// a live app, a poster and an anime scene.
+//
+//   import "std/style.kos"
+//
+//   let mine = {..style_named("hologram"), main: "#ff9ad5"}
+//   style_problems(mine)            what would make it hard to read; [] when ready
+//   style_css(mine)                 the look for a page or a live app
+//   style_site(mine, site)          a whole web page, as one HTML file
+//   style_poster(mine, poster)      a poster, as one SVG picture
+//   style_film(mine)                the same look for the anime viewport
+//
+// Where styles come from:
+//
+//   style_named(name)               one Kosika has: style_names() lists them
+//   style_from_palette(palette)     any palette of designs_palette.kos
+//   style_from_film(look)           any film look of anime_styles.kos
+//   {..style, main: "#..."}         your own, from any of these
+//
+// A style is colours by what they are for, letters, shape, and how a picture
+// is painted. Nothing in it is about one page or one scene, which is why the
+// same style can be used on all of them.
+//
+// Three rules hold in every style. `warning` and `wrong` only ever say that
+// something needs attention, and style_note puts the word beside the colour,
+// for people who cannot tell the colours apart. `second` and
+// `third` are for pictures and never for the interface, so an orange machine
+// is not taken for a warning.
+// And text must stand out: style_problems measures it.
+
+import "designs_palette.kos"
+import "designs_oklab.kos"
+import "anime_styles.kos"
+
+export [
+  Style, StylePaint, StyleSite, StyleSection, StylePoster,
+  style_named, style_names, style_from_palette, style_from_film,
+  style_problems, style_css, style_note, style_site, style_poster, style_film,
+]
+
+// How a picture is painted. The dials are those of a film look, and `trail`
+// is how a blade's path is drawn: "flame", "cut", "beam" or "print".
+record StylePaint { dials: FlmDials skin: Text trail: Text }
+
+record Style {
+  name: Text
+  says: Text
+  // the page, what stands on it, its text, its quieter text and its rules
+  ground: Text
+  panel: Text
+  ink: Text
+  soft: Text
+  line: Text
+  // what is pressed or pointed at; then a second colour, for pictures only
+  main: Text
+  second: Text
+  // another colour for pictures, such as what flows through a machine
+  third: Text
+  warning: Text
+  wrong: Text
+  // the bar behind a title, or "" for none
+  bar: Text
+  // letters: "plain", "clear", "serif", "narrow", "wide" or "typed"
+  title: Text
+  text: Text
+  numbers: Text
+  capitals: Bool
+  // space between a title's letters, in hundredths of their size
+  spacing: Number
+  // corners and rules in pixels, light around things 0 to 1, a grid behind
+  corner: Number
+  rule: Number
+  glow: Number
+  grid: Bool
+  paint: StylePaint
+}
+
+record StyleSection { heading: Text words: Text }
+
+// `picture` is the address of an image, or "" to have Kosika draw one.
+record StyleSite {
+  title: Text
+  lead: Text
+  action: Text
+  link: Text
+  picture: Text
+  picture_says: Text
+  sections: StyleSection[]
+}
+
+record StylePoster { title: Text[] line: Text picture: Text }
+
+// ---------------------------------------------------------------- the styles
+
+fn style_night() -> FlmDials { return flm_style("chhaya").dials }
+
+fn style_day() -> FlmDials { return flm_style("nagari").dials }
+
+fn style_hologram() -> Style {
+  return {
+    name: "hologram", says: "cyan light on black: narrow capitals on bars, a fine grid, a soft glow",
+    ground: "#0a1015", panel: "#0b1318", ink: "#f2f7f7", soft: "#b4c0c1", line: "#2b3a3d",
+    main: "#7fdfe2", second: "#ff6b1f", third: "#6fa8f5", warning: "#f0b060", wrong: "#ff8f86",
+    bar: "#04302f", title: "typed", text: "clear", numbers: "typed", capitals: true, spacing: 18,
+    corner: 2, rule: 1, glow: 0.6, grid: true,
+    paint: {dials: {..style_night(), hatch: 0, grain: 0.08, rim: 4, bloom: 0.9}, skin: "#c9a48f", trail: "beam"}
+  }
+}
+
+fn style_shadow() -> Style {
+  return {
+    name: "shadow", says: "black shapes with hard edges, bone, and one red",
+    ground: "#0b0a0c", panel: "#171216", ink: "#e9e2d4", soft: "#a89f94", line: "#5a5452",
+    main: "#e9e2d4", second: "#c4161c", third: "#8d8780", warning: "#e0a84a", wrong: "#ff7d74",
+    bar: "", title: "serif", text: "serif", numbers: "serif", capitals: false, spacing: 0,
+    corner: 0, rule: 2, glow: 0, grid: false,
+    paint: {
+      dials: {key: 88, lift: 26, cut: 0.62, deep: 1, rim: 2.2, gloss: 0, line: 1.9, taper: 0.95, dots: 0, hatch: 0, off: 0, brush: 0.15, haze: 0.2, bloom: 0.15, grain: 0.35, edge: 0.8, poses: 8},
+      skin: "#d9d0c4", trail: "cut"
+    }
+  }
+}
+
+fn style_from_palette(p: Palette) -> Style {
+  let night = flm_light(p.bg) < 0.5
+  return {
+    name: p.name, says: p.mood,
+    ground: p.bg, panel: p.panel, ink: p.ink, soft: p.soft, line: ok_mix(p.bg, p.ink, 0.35),
+    main: p.accent, second: p.think, third: p.gold,
+    warning: if night { "#f0b060" } else { "#7a4b00" }, wrong: if night { "#ff9a90" } else { "#a3261c" },
+    bar: "", title: "plain", text: "plain", numbers: "plain", capitals: false, spacing: -2,
+    corner: 10, rule: 1, glow: 0, grid: false,
+    paint: {dials: if night { style_night() } else { style_day() }, skin: "#d9a88a", trail: "cut"}
+  }
+}
+
+// A film look, worn by a page: its night or its paper is the ground.
+fn style_from_film(look: FlmStyle) -> Style {
+  let night = flm_light(look.sky[0]) < 0.45
+  let ground = if night { look.sky[0] } else { look.paper }
+  let ink = if night { look.paper } else { look.ink }
+  return {
+    name: look.name, says: look.says,
+    ground: ground, panel: ok_mix(ground, ink, 0.07), ink: ink, soft: ok_mix(ink, ground, 0.24), line: ok_mix(ground, ink, 0.35),
+    main: style_reach(look.accent, ground, ink, 4.6), second: look.hero.metal, third: look.trail[1],
+    warning: if night { "#f0b060" } else { "#7a4b00" }, wrong: if night { "#ff9a90" } else { "#a3261c" },
+    bar: "", title: if look.dials.brush > 0.4 { "serif" } else { "plain" }, text: "plain", numbers: "plain", capitals: false, spacing: 0,
+    corner: 4, rule: 2, glow: 0, grid: false,
+    paint: {dials: look.dials, skin: look.hero.skin, trail: look.trail_kind}
+  }
+}
+
+// `colour`, moved toward the ink until it can be read on `ground`.
+fn style_reach(colour: Text, ground: Text, ink: Text, least: Number) -> Text {
+  for step in 0 until 10 {
+    let tried = ok_mix(colour, ink, step / 10)
+    if contrast(tried, ground) >= least { return tried }
+  }
+  return ink
+}
+
+fn style_names() -> Text[] { return ["hologram", "shadow"].concat(flm_names()).concat(palette_names()) }
+
+// The style of that name, or the hologram if there is none.
+fn style_named(name: Text) -> Style {
+  let wanted = name.lower().trim().replace(" ", "_")
+  if wanted == "shadow" { return style_shadow() }
+  if flm_names().contains(wanted) { return style_from_film(flm_style(wanted)) }
+  if palette_names().contains(wanted) { return style_from_palette(palette_named(wanted)) }
+  return style_hologram()
+}
+
+// ---------------------------------------------------------------- the checks
+
+fn style_faces() -> Text[] { return ["plain", "clear", "serif", "narrow", "wide", "typed"] }
+
+fn style_colours(s: Style) -> Text[] {
+  return [s.ground, s.panel, s.ink, s.soft, s.line, s.main, s.second, s.third, s.warning, s.wrong, s.paint.skin].concat(if s.bar == "" { [] } else { [s.bar] })
+}
+
+fn style_faint(what: Text, colour: Text, on: Text, where: Text, least: Number) -> Text[] {
+  let c = contrast(colour, on)
+  if c >= least { return [] }
+  return [f"{what} {colour} is too faint on the {where} {on}: contrast {c.to_fixed(1)}, and it needs {least}"]
+}
+
+fn style_problems(s: Style) -> Text[] {
+  for c in style_colours(s) {
+    if not flm_is_hex(c) { return [f"not a colour written like #1a2b3c: {c}"] }
+  }
+  var out: Text[] = []
+  for face in [s.title, s.text, s.numbers] {
+    if not style_faces().contains(face) { out = out.append(f"no letters are called {face}; use {style_faces().join(\", \")}") }
+  }
+  if s.glow < 0 or s.glow > 1 { out = out.append(f"glow is {s.glow}; it goes from 0 to 1") }
+  if s.corner < 0 or s.corner > 40 or s.rule < 0 or s.rule > 12 { out = out.append("corners go from 0 to 40 pixels and rules from 0 to 12") }
+  if s.spacing < -10 or s.spacing > 40 { out = out.append(f"spacing is {s.spacing}; it goes from -10 to 40") }
+  out = out.concat(style_faint("the text", s.ink, s.ground, "page", 7)).concat(style_faint("the text", s.ink, s.panel, "panel", 7))
+  out = out.concat(style_faint("the quieter text", s.soft, s.ground, "page", 4.5)).concat(style_faint("the quieter text", s.soft, s.panel, "panel", 4.5))
+  out = out.concat(style_faint("the main colour", s.main, s.ground, "page", 4.5))
+  out = out.concat(style_faint("the warning colour", s.warning, s.ground, "page", 4.5)).concat(style_faint("the colour for what is wrong", s.wrong, s.ground, "page", 4.5))
+  if s.bar != "" { out = out.concat(style_faint("a title", s.ink, s.bar, "bar", 4.5)) }
+  if flm_gap(s.main, s.warning) < 6 or flm_gap(s.main, s.wrong) < 6 { out = out.append(f"the main colour {s.main} looks like a warning, so every button would look like one") }
+  return out.concat(for p in flm_problems(style_film(s)) { f"in a film, {p}" })
+}
+
+// ---------------------------------------------------------------- film
+
+// The same look for the anime viewport. A film look goes back as it came.
+// Any other style is worked out: a sky, hills and ground from its colours,
+// and figures dressed in whichever of its colours stand out most there.
+fn style_film(s: Style) -> FlmStyle {
+  if flm_names().contains(s.name) {
+    let look = flm_style(s.name)
+    if style_from_film(look) == s { return look }
+  }
+  let night = flm_light(s.ground) < flm_light(s.ink)
+  let dark = if night { s.ground } else { s.ink }
+  let light = if night { s.ink } else { s.ground }
+  // The sky takes the style's own colour. A colourless style borrows its second.
+  let tint = if ok_chroma(s.main) > 0.04 { s.main } else { s.second }
+  let low = if night { 0.16 } else { 0.5 }
+  // The more air there is, the paler the horizon.
+  let far = low + 0.18 + 0.26 * s.paint.dials.haze
+  let sky = [style_tone(tint, low, 0.4), style_tone(tint, (low * 3 + far * 2) / 5, 0.6), style_tone(tint, far, 0.55)]
+  let ground = style_tone(tint, if night { 0.44 } else { 0.72 }, 0.3)
+  let hills = [style_tone(tint, low + 0.04, 0.35), style_tone(tint, low + 0.13, 0.4), style_tone(tint, low + 0.24, 0.4)]
+  let set = style_tone(tint, if night { 0.36 } else { 0.64 }, 0.25)
+  let hair = style_tone(dark, 0.16, 0.6)
+  let coats = [s.main, light, s.second, s.third, style_tone(s.second, 0.3, 0.8), style_tone(dark, 0.2, 0.5)]
+  let hero = style_clear_of(coats, [ground, sky[2], set])
+  let rival = style_clear_of(coats, [ground, sky[2], hero])
+  let legs = [style_tone(dark, 0.24, 0.8), style_tone(dark, 0.38, 0.8), style_tone(dark, 0.56, 0.6)]
+  // Contours are drawn in ink, so nothing may be darker than it.
+  let deepest = [0.06, flm_light(s.main), flm_light(s.second), flm_light(s.third)].min().or(0)
+  let metal = style_tone(light, 0.88, 0.5)
+  return {
+    name: s.name, says: s.says,
+    sky: sky, sun: light, ground: ground, hills: hills,
+    leaves: style_tone(tint, low + 0.08, 0.4), set: set,
+    ink: style_tone(dark, deepest, 0.4), shade: style_tone(tint, 0.42, 0.7), edge_light: style_tone(tint, 0.94, 0.4),
+    paper: light, accent: s.second,
+    trail: [style_tone(light, 0.98, 0.2), style_tone(tint, 0.72, 1), style_tone(tint, 0.3, 0.9)], trail_kind: s.paint.trail,
+    hero: {skin: s.paint.skin, cloth: s.second, legs: style_clear_of(legs, [hero]), metal: metal, hair: hair, coat: hero, shirt: style_tone(light, 0.85, 0.6), shoes: hair, eyes: tint},
+    rival: {skin: s.paint.skin, cloth: s.third, legs: style_clear_of(legs, [rival]), metal: metal, hair: hair, coat: rival, shirt: style_tone(light, 0.7, 0.5), shoes: hair, eyes: s.second},
+    dials: s.paint.dials
+  }
+}
+
+// The same hue, as light as asked, with `part` of its colourfulness.
+fn style_tone(colour: Text, light: Number, part: Number) -> Text {
+  let c = ok_lab(colour)
+  return ok_hex({l: light, a: c.a * part, b: c.b * part})
+}
+
+// Of `colours`, the one farthest from the nearest of `others`.
+fn style_clear_of(colours: Text[], others: Text[]) -> Text {
+  let mine = for c in colours { ok_lab(c) }
+  let theirs = for o in others { ok_lab(o) }
+  var best = colours[0]
+  var far = 0
+  for i in 0 until mine.length() {
+    let a = mine[i]
+    let near = (for b in theirs { (a.l - b.l) * (a.l - b.l) + (a.a - b.a) * (a.a - b.a) + (a.b - b.b) * (a.b - b.b) }).min().or(0)
+    if near > far {
+      best = colours[i]
+      far = near
+    }
+  }
+  return best
+}
+
+// ---------------------------------------------------------------- pages
+
+fn style_safe(text: Text) -> Text {
+  return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+fn style_font(face: Text) -> Text {
+  return if face == "serif" { "'EB Garamond', 'Iowan Old Style', Georgia, serif" }
+    else if face == "clear" { "Barlow, 'Segoe UI', system-ui, sans-serif" }
+    else if face == "narrow" { "'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif" }
+    else if face == "wide" { "Michroma, 'Segoe UI', Verdana, sans-serif" }
+    else if face == "typed" { "'Share Tech Mono', ui-monospace, Consolas, Menlo, monospace" }
+    else { "Figtree, 'Segoe UI', system-ui, sans-serif" }
+}
+
+// What is written on the main colour: whichever end of the style reads better.
+fn style_on_main(s: Style) -> Text {
+  return if contrast(s.ground, s.main) >= contrast(s.ink, s.main) { s.ground } else { s.ink }
+}
+
+// The look as CSS: colours as variables, then what every page shares. The
+// variables are the ones `kosika play` uses, so a live app takes them too.
+fn style_css(s: Style) -> Text {
+  let glow = (s.glow * 18).round()
+  let scheme = if contrast(s.ground, "#ffffff") > 4.5 { "dark" } else { "light" }
+  let behind = if s.bar == "" { s.panel } else { s.bar }
+  let mesh = if s.grid { f"body{{background-image:linear-gradient(color-mix(in srgb,var(--act) 5%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--act) 5%,transparent) 1px,transparent 1px);background-size:54px 54px}}" } else { "" }
+  let shine = if glow > 0 { f"h1,.card,button,.button{{box-shadow:0 0 {glow}px color-mix(in srgb,var(--act) 22%,transparent)}}" } else { "" }
+  let bar = if s.bar == "" { "" } else { "h1,h2{background:var(--bar);padding:.12em .4em;width:fit-content;max-width:100%;box-sizing:border-box}" }
+  let case = if s.capitals { "uppercase" } else { "none" }
+  return f":root{{color-scheme:{scheme};--page:{s.ground};--part:{s.panel};--ink:{s.ink};--quiet:{s.soft};--line:{s.line};--act:{s.main};--on-act:{style_on_main(s)};--warning:{s.warning};--wrong:{s.wrong};--bar:{behind};--corner:{s.corner}px;--rule:{s.rule}px;--title:{style_font(s.title)};--text:{style_font(s.text)};--numbers:{style_font(s.numbers)}}}"
+    + "body{background-color:var(--page);color:var(--ink);font-family:var(--text)}"
+    + f"h1,h2{{font-family:var(--title);letter-spacing:{(s.spacing / 100).to_fixed(2)}em;text-transform:{case};text-wrap:balance}}"
+    + "button,.button,.card,.note,input{border-radius:var(--corner)}.card,.note{background:var(--part);border:var(--rule) solid var(--line)}"
+    + ".number{font-family:var(--numbers)}.note.warning{border-color:var(--warning)}.note.warning b{color:var(--warning)}.note.wrong{border-color:var(--wrong)}.note.wrong b{color:var(--wrong)}"
+    + ":focus-visible{outline:3px solid var(--act);outline-offset:3px}" + mesh + shine + bar
+}
+
+// A notice, which always says in a word what its colour means.
+fn style_note(kind: Text, words: Text) -> Text {
+  let name = if kind == "wrong" { "wrong" } else { "warning" }
+  let word = if kind == "wrong" { "Wrong" } else { "Warning" }
+  return f"<p class=\"note {name}\"><b>{word}:</b> {style_safe(words)}</p>"
+}
+
+// A web page in the style, complete: no script, and nothing fetched but the
+// picture, if it is an address on the web.
+fn style_site(s: Style, site: StyleSite) -> Text {
+  let cards = (for part in site.sections { f"<section class=\"card\"><h2>{style_safe(part.heading)}</h2><p>{style_safe(part.words)}</p></section>" }).join("")
+  let art = if site.picture == "" { style_scene(s, 1200, 800) } else { f"<img src=\"{style_safe(site.picture)}\" alt=\"{style_safe(site.picture_says)}\">" }
+  let action = if site.action == "" { "" } else { f"<a class=\"button\" href=\"{style_link(site.link)}\">{style_safe(site.action)}</a>" }
+  let layout = "*{box-sizing:border-box}body{margin:0;font-size:18px;line-height:1.6}main{max-width:1120px;margin:0 auto;padding:clamp(20px,5vw,64px);display:grid;gap:clamp(28px,5vw,56px)}.open{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:clamp(24px,4vw,56px);align-items:center}h1{font-size:clamp(34px,5vw,60px);line-height:1.12;margin:0 0 20px}.lead{font-size:20px;color:var(--quiet);margin:0 0 28px;max-width:34em}.button{display:inline-block;min-height:48px;padding:10px 24px;background:var(--act);color:var(--on-act);text-decoration:none;font-weight:600}figure{margin:0;border:var(--rule) solid var(--line);border-radius:var(--corner);overflow:hidden}figure img,figure svg{display:block;width:100%;height:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}.card{padding:24px}.card h2{font-size:20px;line-height:1.3;margin:0 0 10px}.card p{margin:0;color:var(--quiet)}"
+  return f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{style_safe(site.title)}</title><style>{layout}{style_css(s)}</style></head><body><main><header class=\"open\"><div><h1>{style_safe(site.title)}</h1><p class=\"lead\">{style_safe(site.lead)}</p>{action}</div><figure>{art}</figure></header><div class=\"cards\">{cards}</div></main></body></html>"
+}
+
+// Only an address a page may open: never a script.
+fn style_link(link: Text) -> Text {
+  let low = link.lower().trim()
+  let fine = low.starts_with("https://") or low.starts_with("http://") or low.starts_with("mailto:") or low.starts_with("#") or low.starts_with("/")
+  return if fine { style_safe(link.trim()) } else { "#" }
+}
+
+// ---------------------------------------------------------------- posters
+
+fn style_ridge(width: Number, foot: Number, top: Number, high: Number, seed: Number) -> Text {
+  let points = for i in 0 until 13 { f"L{(width * i / 12).round()} {(top - high * (0.5 + 0.5 * (i * 47 + seed * 71).sin()) * (0.6 + 0.4 * (i * 113 + seed).cos())).round()}" }
+  return f"M0 {foot}{points.join(\"\")}L{width} {foot}Z"
+}
+
+// A small landscape in the style, for a page or poster with no picture.
+fn style_scene(s: Style, width: Number, height: Number) -> Text {
+  let film = style_film(s)
+  let hills = for i in 0 until 3 {
+    f"<path fill=\"{film.hills[2 - i]}\" d=\"{style_ridge(width, height, height * (0.62 + i * 0.13), height * 0.2, i + 2)}\"/>"
+  }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" role=\"img\" aria-label=\"Hills under a low sun\"><defs><linearGradient id=\"sky\" x2=\"0\" y2=\"1\"><stop stop-color=\"{film.sky[0]}\"/><stop offset=\".45\" stop-color=\"{film.sky[1]}\"/><stop offset=\".8\" stop-color=\"{film.sky[2]}\"/></linearGradient></defs><rect width=\"{width}\" height=\"{height}\" fill=\"url(#sky)\"/><circle cx=\"{(width * 0.66).round()}\" cy=\"{(height * 0.4).round()}\" r=\"{(width.min(height) * 0.17).round()}\" fill=\"{film.accent}\"/>{hills.join(\"\")}</svg>"
+}
+
+// A poster 1600 by 2400: the picture fills it, and the title stands at the
+// foot, each line as wide as the poster allows.
+fn style_poster(s: Style, poster: StylePoster) -> Text {
+  let art = if poster.picture == "" { style_scene(s, 1600, 2400).replace("<svg ", "<svg width=\"1600\" height=\"2400\" ") } else { f"<image href=\"{style_safe(poster.picture)}\" width=\"1600\" height=\"2400\" preserveAspectRatio=\"xMidYMid slice\"/>" }
+  let rows = for line in poster.title { if s.capitals { line.upper() } else { line } }
+  let sizes = for row in rows { (1336 / (row.length().max(1) * (style_wide(s.title) + s.spacing / 100))).min(300).floor() }
+  var foot = 2400 - (if poster.line == "" { 130 } else { 210 })
+  var words: Text[] = []
+  for i in 0 until rows.length() {
+    let at = rows.length() - 1 - i
+    let size = sizes[at]
+    let wide = (rows[at].length() * size * (style_wide(s.title) + s.spacing / 100)).round()
+    if s.bar != "" { words = words.append(f"<rect x=\"82\" y=\"{(foot - size * 0.86).round()}\" width=\"{wide + 60}\" height=\"{(size * 1.1).round()}\" fill=\"{s.bar}\"/>") }
+    words = words.append(f"<text x=\"112\" y=\"{foot}\" font-size=\"{size}\" textLength=\"{wide}\" lengthAdjust=\"spacingAndGlyphs\">{style_safe(rows[at])}</text>")
+    foot = foot - (size * 1.18).round()
+  }
+  let weight = if s.title == "serif" { 500 } else { 700 }
+  let line = if poster.line == "" { "" } else { f"<text x=\"112\" y=\"2310\" font-size=\"44\" font-weight=\"400\" fill=\"{s.soft}\" font-family=\"{style_font(s.text)}\">{style_safe(poster.line)}</text>" }
+  return f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1600\" height=\"2400\" viewBox=\"0 0 1600 2400\"><defs><linearGradient id=\"foot\" x2=\"0\" y2=\"1\"><stop offset=\".45\" stop-color=\"{s.ground}\" stop-opacity=\"0\"/><stop offset=\".8\" stop-color=\"{s.ground}\" stop-opacity=\".9\"/><stop offset=\"1\" stop-color=\"{s.ground}\"/></linearGradient></defs>{art}<rect width=\"1600\" height=\"2400\" fill=\"url(#foot)\"/><g fill=\"{s.ink}\" font-family=\"{style_font(s.title)}\" font-weight=\"{weight}\">{words.join(\"\")}</g>{line}</svg>"
+}
+
+// About how wide a letter is, against its height.
+fn style_wide(face: Text) -> Number {
+  return if face == "narrow" { 0.44 } else if face == "serif" { 0.5 } else if face == "wide" { 0.78 } else { 0.56 }
+}
+
+// ---------------------------------------------------------------- tests
+
+test "the hologram and the shadow are ready for pages and films" {
+  expect style_problems(style_named("hologram")) == []
+  expect style_problems(style_named("shadow")) == []
+}
+
+test "every film look can dress a page, and goes back to film unchanged" {
+  looks = flm_styles()
+  expect (for look in looks { style_problems(style_from_film(look)).join("; ") }) == ["", "", "", "", "", ""]
+  expect (for look in looks { style_film(style_from_film(look)) == look }) == [true, true, true, true, true, true]
+}
+
+test "palettes can be painted as film: the first half" {
+  expect (for name in palette_names().slice(0, 5) { style_problems(style_named(name)).join("; ") }) == ["", "", "", "", ""]
+}
+
+test "palettes can be painted as film: the second half" {
+  expect (for name in palette_names().slice(5, 10) { style_problems(style_named(name)).join("; ") }) == ["", "", "", "", ""]
+}
+
+test "one change reaches the page, the poster and the film" {
+  mine = {..style_named("hologram"), main: "#ff9ad5", second: "#7dffb0"}
+  site: StyleSite = {title: "T", lead: "", action: "", link: "", picture: "", picture_says: "", sections: []}
+  expect style_css(mine).contains("--act:#ff9ad5")
+  expect style_site(mine, site).contains("--act:#ff9ad5")
+  expect style_poster(mine, {title: ["A"], line: "", picture: ""}).contains("#7dffb0")
+  expect style_film(mine).sky != style_film(style_named("hologram")).sky
+}
+
+test "what cannot be read, or looks like a warning, is said in words" {
+  s = style_named("hologram")
+  expect style_problems({..s, ink: "#444444"}).join("; ").contains("the text #444444 is too faint on the page")
+  expect style_problems({..s, main: s.warning}).join("; ").contains("looks like a warning")
+  expect style_problems({..s, bar: "#f2f7f7"}).join("; ").contains("a title #f2f7f7 is too faint on the bar")
+  expect style_problems({..s, main: "cyan"}) == ["not a colour written like #1a2b3c: cyan"]
+}
+
+test "words cannot become part of the page, and links cannot be scripts" {
+  bad = "<script>x</script>"
+  site: StyleSite = {title: bad, lead: bad, action: "go", link: "javascript:x", picture: "", picture_says: "", sections: [{heading: bad, words: bad}]}
+  page = style_site(style_named("shadow"), site)
+  expect page.contains("<script") == false and page.contains("javascript:") == false
+  expect style_note("wrong", "a <b>") == "<p class=\"note wrong\"><b>Wrong:</b> a &lt;b&gt;</p>"
+}

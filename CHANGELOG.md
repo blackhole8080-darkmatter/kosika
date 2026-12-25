@@ -17,6 +17,14 @@ wall in its way, and gives the exact theory beside it. Ask Designs for
 "quantum tunnelling through a wall 2.5 high and 1 thick at speed 2" to see it
 drawn, or play with it: `kosika play examples/live/quantum_wall.kos`.
 
+## Unreleased: one style for everything
+
+`std/style.kos` describes a look once and gives it to a web page, a live app
+(`dressed` in `std/live.kos`), a poster and an anime scene. There are 18 styles:
+the hologram, the shadow, the six film looks and the ten palettes. Kosika
+measures that words can be read and that nothing looks like a warning by
+accident. `node software/styled.mjs OUTDIR` makes all of it for one film.
+
 ## Unreleased: borrowing
 
 A record can use another record's functions in one visible line:

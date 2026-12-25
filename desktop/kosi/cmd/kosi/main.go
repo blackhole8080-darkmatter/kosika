@@ -27,6 +27,7 @@ func main() {
 	flag.StringVar(&s.PartFile, "shot-part", "", "with -shot: a part from /api/kosi/part, as JSON")
 	flag.StringVar(&s.CardFile, "shot-card", "", "with -shot: a helper's question (a gate card), as JSON")
 	flag.StringVar(&s.Chat, "shot-chat", "", "with -shot: where Kosi's chat goes, laptop or cloud")
+	flag.StringVar(&s.Doing, "shot-doing", "", "with -shot: listening, thinking, working, answering or waiting")
 	flag.IntVar(&s.Shape, "shot-shape", 0, "with -shot: form 0..6 (a shape), 7 (the ship)")
 	flag.Float64Var(&s.Zoom, "shot-zoom", 0, "with -shot: dive 0..1")
 	flag.Float64Var(&s.Think, "shot-think", 0, "with -shot: amber 0..1")
@@ -41,7 +42,7 @@ func main() {
 	}
 	o := kosi.Options{Width: w, Height: h, Fullscreen: *full, Engine: *engine, Orb: *orb, Nexus: *nexus}
 	if s.Path != "" {
-		s.W, s.H = w, h
+		s.W, s.H, s.Studio = w, h, *studio
 		if err := kosi.Shot(o, s); err != nil {
 			fmt.Fprintln(os.Stderr, "could not draw:", err)
 			os.Exit(1)

@@ -25,7 +25,7 @@
 // flm_with(style, dials)  the same colours with other dials, to make your own
 
 import "designs_oklab.kos"
-export [FlmStyle, FlmDials, FlmCloth, flm_styles, flm_style, flm_names, flm_problems, flm_apart, flm_with, flm_trails]
+export [FlmStyle, FlmDials, FlmCloth, flm_styles, flm_style, flm_names, flm_problems, flm_apart, flm_with, flm_trails, flm_light, flm_gap, flm_is_hex]
 
 // What a character's sculpt is painted with.
 record FlmCloth { skin: Text cloth: Text legs: Text metal: Text hair: Text coat: Text shirt: Text shoes: Text eyes: Text }
