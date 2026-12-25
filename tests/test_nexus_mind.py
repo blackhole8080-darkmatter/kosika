@@ -467,3 +467,60 @@ def test_a_fraction_where_a_whole_number_belongs_gets_a_hint():
     program = 'fn half(n: Number) -> Number {\n  return n / 2\n}\n\ntest "half" {\n  expect half(5) == 2\n}\n'
     assert ".floor()" in nexus_worker.hints_for(program, nexus_worker.faults_of(run_program_tests({"source": program})))
     assert not nexus_worker.hints_for(program, ["expected half(5) == 2.5 (left is 1.25, right is 2.5)"])
+
+
+def test_arrows_and_letter_questions_are_written_as_kosika_has_them():
+    source = """fn words_in(name: Text) -> Text[] {
+  let parts = name.split(".").concat(name.split(" (").filter(t => t.length() > 0 and t != ")")).filter((p) => p != "")
+  return parts.map(p => p.chars().filter(c => c.is_alpha() or c.is_digit()).join(""))
+}
+test "words" { expect words_in("a1-.B2 (c") == ["a1", "B2c", "a1B2", "c"] }"""
+    mended, notes = nexus_worker.tidied(source)
+    assert "=>" not in mended and len(notes) == 2, mended
+    assert run_program_tests({"source": mended})["ok"], (mended, run_program_tests({"source": mended}))
+    assert nexus_worker.tidied(mended) == (mended, [])
+    for left in ('  let a = "xs.filter(x => x)"\n', "  let a = xs.map(x => { x })\n"):
+        assert nexus_worker.arrows(left) == left
+
+
+def test_a_lone_quote_and_a_letter_by_its_place_are_mended():
+    source = """fn marks(line: Text, xs: Text[]) -> Number {
+  var n = 0
+  for i in 0.until(line.length()) {
+    if line[i] == '"' or line[i] == "'" { n = n + 1 }
+    if ['"'].contains(xs[0]) { n = n + 10 }
+  }
+  return n
+}
+test "marks" { expect marks("a'b", ["x"]) == 1 }"""
+    mended, _ = nexus_worker.tidied(source)
+    assert "xs[0]" in mended and run_program_tests({"source": mended})["ok"], mended
+    assert nexus_worker.tidied(mended) == (mended, [])
+    fine = 'fn f(a: Text) -> Text {\n  return "say \'x\' or a[0]" + a\n}\n'
+    assert nexus_worker.tidied(fine) == (fine, [])
+
+
+def test_a_question_asked_the_wrong_way_round_is_named():
+    turned = """fn kind(declared: Text) -> Text {
+  let low = declared.lower()
+  if "char".contains(low) { return "TEXT" }
+  return "NUMERIC"
+}
+test "kind" { expect kind("varchar(20)") == "TEXT" }"""
+    faults = nexus_worker.faults_of(run_program_tests({"source": turned}))
+    assert 'write low.contains("char")' in nexus_worker.hints_for(turned, faults)
+    letters = 'fn vowels(s: Text) -> Number { return (for c in s.chars() where "aeiou".contains(c) { c }).length() }\ntest "v" { expect vowels("A") == 1 }'
+    faults = nexus_worker.faults_of(run_program_tests({"source": letters}))
+    assert faults and not nexus_worker.hints_for(letters, faults)
+
+
+def test_an_ending_is_not_looked_for_with_index_of():
+    first = """fn root(word: Text) -> Text {
+  let at = word.index_of("s").or(-1)
+  if at >= 0 { return word.slice(0, at) }
+  return word
+}
+test "root" { expect root("tests") == "test" }"""
+    faults = nexus_worker.faults_of(run_program_tests({"source": first}))
+    assert "ends_with" in nexus_worker.hints_for(first, faults)
+    assert not nexus_worker.hints_for(first.replace("index_of", "ends_with"), faults)

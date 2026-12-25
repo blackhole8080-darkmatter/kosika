@@ -24,6 +24,15 @@ func screenRoom() (w, h int, ok bool) {
 	return int(r.right-r.left) * 96 / int(dpi), int(r.bottom-r.top) * 96 / int(dpi), true
 }
 
+// lessMotion says whether Windows is set to show no animations (Settings,
+// Accessibility, Visual effects).
+func lessMotion() bool {
+	const getClientAreaAnimation = 0x1042
+	on := int32(1)
+	done, _, _ := windowsUser.NewProc("SystemParametersInfoW").Call(getClientAreaAnimation, 0, uintptr(unsafe.Pointer(&on)), 0)
+	return done != 0 && on == 0
+}
+
 var (
 	windowsUser   = syscall.NewLazyDLL("user32.dll")
 	foreground    = windowsUser.NewProc("GetForegroundWindow")
