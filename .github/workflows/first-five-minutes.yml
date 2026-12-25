@@ -1,0 +1,34 @@
+name: First five minutes
+
+# The steps the start page gives a newcomer, done on fresh Windows, macOS and
+# Linux computers from the same download a newcomer gets. Also once a week,
+# since a new Python or browser can break them with no change here.
+
+on:
+  pull_request:
+    paths:
+      - "kosika/**"
+      - "pyproject.toml"
+      - "tools/newcomer/**"
+      - ".github/workflows/first-five-minutes.yml"
+  schedule:
+    - cron: "20 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  newcomer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/newcomer/try_it.py https://github.com/${{ github.repository }}/archive/${{ github.event.pull_request.head.sha || github.sha }}.zip

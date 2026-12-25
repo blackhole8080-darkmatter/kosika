@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
+from . import __version__
 from .approval_ledger import ApprovalLedger
 from .ast import Program, ToolDecl
 from .command_model import CommandModelProvider
@@ -1121,6 +1122,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
 
     parser = argparse.ArgumentParser(prog="kosika")
+    parser.add_argument("--version", action="version", version=f"Kosika {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     project_parser = subparsers.add_parser(

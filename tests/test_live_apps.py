@@ -10,7 +10,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from kosika import play
 from kosika.engines import EngineError, native_binary
@@ -58,6 +58,14 @@ class LiveAppTests(unittest.TestCase):
             self.assertRaisesRegex(EngineError, "needs Go"),
         ):
             play.browser_engine()
+
+    def test_a_plain_install_says_the_source_is_missing_not_go(self) -> None:
+        with patch.object(play, "NATIVE_SOURCE", ROOT / "nowhere"), patch.object(
+            play, "get", lambda _: Mock(**{"command.return_value": None})
+        ):
+            for save in (None, Path("page.html")):
+                with self.assertRaisesRegex(EngineError, "source did not come with this install"):
+                    play.play(EXAMPLES[0], 8620, save)
 
     @unittest.skipIf(os.name == "nt", "the page is the same on every system, and is built once")
     @unittest.skipUnless(shutil.which("go") and shutil.which("node"), "needs Go and Node")

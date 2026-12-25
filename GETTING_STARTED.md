@@ -19,19 +19,36 @@ and change them.
 
 ## 1. Install
 
-If you were given one file ending in `.whl`:
+On Windows, open PowerShell and type this one line:
+
+```
+python -m pip install https://github.com/blackhole8080-darkmatter/kosika/archive/refs/heads/studio.zip
+```
+
+On a Mac or Linux, first make a place for Kosika, since many of them do not
+let pip install into the system's own Python:
+
+```
+python3 -m venv ~/kosika-env
+source ~/kosika-env/bin/activate
+python -m pip install https://github.com/blackhole8080-darkmatter/kosika/archive/refs/heads/studio.zip
+```
+
+In a new terminal, type the `source` line again before using `kosika`.
+
+If you were given one file ending in `.whl` instead:
 
 ```
 python -m pip install kosika_language_v0_1-1.0.0-py3-none-any.whl
 ```
 
-If you have the Kosika folder instead, open a terminal in it and type:
+If you have the Kosika folder, open a terminal in it and type:
 
 ```
 python -m pip install .
 ```
 
-Either way you now have a command called `kosika`.
+Whichever you chose, you now have a command called `kosika`.
 
 ## 2. Start
 

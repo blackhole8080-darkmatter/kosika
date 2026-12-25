@@ -40,6 +40,7 @@ WAKE_SECONDS = 5.0
 #: And how much longer for Ollama, when there is no router to ask instead.
 ONLY_OLLAMA_SECONDS = 15.0
 OLLAMA_STARTING = "Ollama was started but did not answer yet."
+NO_OLLAMA = "Ollama is not installed, so only cloud models can answer."
 
 STARTERS = ("support", "expense", "notes", "researcher")
 #: Models tried first when several are installed: known to follow the
@@ -110,7 +111,7 @@ def _start_ollama() -> str | None:
         return ""
     program = shutil.which("ollama")
     if not program:
-        return "Ollama is not installed, so only cloud models can answer."
+        return NO_OLLAMA
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         # Ollama outlives the request that started it, so it must not work
@@ -145,6 +146,7 @@ def wake_models(wait_seconds: float) -> tuple[list[str], bool]:
     so: what happened, and whether agents can be sent to the router. One
     still starting counts, as it will be there before anyone asks."""
 
+    from .agents_home import FETCH
     from .ai_page import ROUTER_STARTING
 
     with ThreadPoolExecutor(2) as both:
@@ -156,6 +158,10 @@ def wake_models(wait_seconds: float) -> tuple[list[str], bool]:
         # Ollama is then the only way to a model, and Studio picks its model
         # once, as it opens. A little longer is better than none all day.
         said[0] = wake_ollama(ONLY_OLLAMA_SECONDS, started=True)
+    if said[1].endswith(FETCH) and not routed:
+        # A plain install has no router, and does not need one. start_plan
+        # already says how to get a model, so a newcomer reads that alone.
+        said = ["" if said[0] == NO_OLLAMA else said[0], ""]
     return [line for line in said if line], routed
 
 

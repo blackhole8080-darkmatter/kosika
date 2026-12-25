@@ -3,6 +3,15 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: an easier first five minutes
+
+Kosika installs with one line and no Git. `kosika play` in a plain install now
+says that the engine's source is missing, where it used to say Go was.
+`kosika start` no longer tells a newcomer about a model router they never had,
+and `kosika --version` works. On Windows, `kosika study-site build --out FOLDER`
+now checks the site when the folder is a short name such as `sites`. `tools/newcomer/try_it.py` does every step of the
+start page on fresh Windows, macOS and Linux computers.
+
 ## Unreleased: one style for everything
 
 `std/style.kos` describes a look once and gives it to a web page, a live app
