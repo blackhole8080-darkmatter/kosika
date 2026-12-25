@@ -16,7 +16,6 @@ Nothing said here is an approval. Actions are approved at Kosi's gate
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 import sys
 import threading
