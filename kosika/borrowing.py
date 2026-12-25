@@ -62,28 +62,30 @@ def lower_borrows(program: Program) -> Program:
     return replace(program, records=records, functions=[*program.functions, *added])
 
 
-def borrow_problem(program: Program) -> str:
-    """Why the first borrow that cannot work does not, or nothing."""
+def borrow_problem(program: Program) -> tuple[str, str, str, str] | None:
+    """The first borrow that cannot work: record, function, owner, and why."""
 
     records = {record.name for record in program.records}
     functions = {function.name: function for function in program.functions}
     for record in program.records:
         for borrow in record.borrows:
-            where = f"Record {record.name!r} cannot borrow {borrow.name!r} from {borrow.owner!r}: "
             source = method_function(borrow.owner, borrow.name)
             if borrow.owner not in records:
-                return f"{where}there is no such record"
-            if borrow.owner == record.name:
-                return f"{where}that is the record itself"
-            if source not in functions:
-                return f"{where}it has no such function"
-            if any(name.startswith(f"{source}/") for name in functions):
-                return f"{where}a function with functions inside it cannot be borrowed yet"
-            if functions[method_function(record.name, borrow.name)].borrowed_from != borrow.owner:
-                return f"{where}{record.name!r} has a {borrow.name!r} already"
-            if record.borrows.count(borrow) > 1:
-                return f"{where}it is borrowed twice"
-    return ""
+                why = "there is no such record"
+            elif borrow.owner == record.name:
+                why = "that is the record itself"
+            elif source not in functions:
+                why = "it has no such function"
+            elif any(name.startswith(f"{source}/") for name in functions):
+                why = "a function with functions inside it cannot be borrowed yet"
+            elif functions[method_function(record.name, borrow.name)].borrowed_from != borrow.owner:
+                why = f"{record.name!r} has a {borrow.name!r} already"
+            elif record.borrows.count(borrow) > 1:
+                why = "it is borrowed twice"
+            else:
+                continue
+            return record.name, borrow.name, borrow.owner, why
+    return None
 
 
 def first_owner(functions: dict[str, FunctionDecl], record: str, method: str) -> str:

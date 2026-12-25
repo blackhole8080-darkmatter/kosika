@@ -2066,8 +2066,9 @@ def _check_defaults(program: Program) -> None:
 
 def _check_record_methods(program: Program) -> None:
     problem = borrow_problem(program)
-    if problem:
-        raise CheckError(problem)
+    if problem is not None:
+        name, method, owner, why = problem
+        raise CheckError(f"Record {name!r} cannot borrow {method!r} from {owner!r}: {why}")
     functions = {function.name: function for function in program.functions}
     shapes: dict[tuple[str, frozenset[str]], str] = {}
     for record in program.records:

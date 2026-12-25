@@ -1055,7 +1055,7 @@ native/borrowing.go). The body is checked as if it were written in the borrowing
 it says who borrowed it from whom. No classes and no inheritance.
 
 Tests run: conformance case `borrowing` and four refused programs, examples/borrowing.kos 2. Fifteen
-programs, right and wrong, gave the same words in both engines.
+programs, right and wrong, gave the same words and the same error code in both engines.
 
 Untested: `kosika translate` still leaves out records with functions, borrowed or not.
 
