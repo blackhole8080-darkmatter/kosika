@@ -18,7 +18,7 @@
 
 export [
   Event, View, Drawn,
-  stack, row, heading, words, button, field, tickbox, picture, ticking,
+  stack, row, heading, words, button, field, tickbox, picture, ticking, dressed,
   box, disc, stroke, letters,
   is_held,
 ]
@@ -58,6 +58,7 @@ record View {
   height: Number = 0
   color: Text = ""
   ticks: Number = 0
+  css: Text = ""
 }
 
 // One mark in a picture. x runs right and y runs down, from the top left.
@@ -104,6 +105,10 @@ fn picture(width: Number, height: Number, color: Text, drawn: Drawn[]) -> View {
 // Asks for a "tick" event `times` times a second, 60 at most. Leave it out
 // and the app rests until somebody does something.
 fn ticking(view: View, times: Number) -> View { return {..view, ticks: times} }
+
+// The whole page in a style: `dressed(view, style_css(style))`, with a style
+// from std/style.kos. Leave it out for Kosika's plain page.
+fn dressed(view: View, css: Text) -> View { return {..view, css: css} }
 
 fn box(x: Number, y: Number, width: Number, height: Number, color: Text) -> Drawn {
   return Drawn(kind: "box", x: x, y: y, width: width, height: height, color: color)

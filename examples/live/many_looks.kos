@@ -1,0 +1,40 @@
+// The same small app in any of Kosika's styles, changed while it runs.
+// Open it with: kosika play examples/live/many_looks.kos
+
+import "std/live.kos"
+import "std/style.kos"
+
+record Counter { count: Number look: Text }
+
+fn looks() -> Text[] { return ["hologram", "shadow", "agni", "rangoli", "paper", "ocean"] }
+
+fn start() -> Counter { return {count: 0, look: "hologram"} }
+
+fn on(app: Counter, event: Event) -> Counter {
+  if event.name == "more" { return {..app, count: app.count + 1} }
+  if event.name == "fewer" { return {..app, count: (app.count - 1).max(0)} }
+  if looks().contains(event.name) { return {..app, look: event.name} }
+  return app
+}
+
+fn look(app: Counter) -> View {
+  let style = style_named(app.look)
+  let choices: View[] = for name in looks() { button(name, name) }
+  let page = stack([
+    heading("Cups of tea today"),
+    words(f"{app.count}, in the {style.name} style: {style.says}."),
+    row([button("One more", "more"), button("One fewer", "fewer")]),
+    row(choices)
+  ])
+  return dressed(page, style_css(style))
+}
+
+test "the look changes and the count stays" {
+  app = on(on(start(), Event("more")), Event("shadow"))
+  expect app.count == 1 and app.look == "shadow"
+  expect look(app).css.contains(style_named("shadow").ground)
+}
+
+test "every look offered is one Kosika has" {
+  expect (for name in looks() { style_names().contains(name) }) == [true, true, true, true, true, true]
+}
