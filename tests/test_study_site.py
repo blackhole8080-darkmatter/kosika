@@ -244,3 +244,11 @@ def test_a_browser_that_stops_at_once_gives_way_to_the_next(tmp_path, monkeypatc
     monkeypatch.setattr(page_browser, "find_browsers", lambda: [str(broken)])
     with pytest.raises(page_browser.BrowserError, match="No usable sandbox"):
         page_browser.Browser(tmp_path / "profile").__enter__()
+
+
+def test_the_browser_is_given_its_folder_in_full():
+    """`--out sites` started no browser on Windows, so nothing was checked."""
+
+    browser = page_browser.Browser(Path("profile"), "any-browser")
+    assert browser.profile == Path.cwd() / "profile"
+    assert browser._log.parent == browser.profile

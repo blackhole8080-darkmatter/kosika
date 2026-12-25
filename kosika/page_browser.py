@@ -123,8 +123,10 @@ class Browser:
         self.programs = [program] if program else find_browsers()
         if not self.programs:
             raise BrowserError("no Edge or Chrome was found on this computer")
-        self.profile = profile
-        self._log = profile / "browser.log"
+        # In full: a browser on Windows does not read a relative folder from
+        # where Kosika was started, and then never says it is ready.
+        self.profile = profile.resolve()
+        self._log = self.profile / "browser.log"
         self.problems: list[str] = []
         self.asked: list[str] = []
         self._loaded = False
