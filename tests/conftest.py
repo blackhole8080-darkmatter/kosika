@@ -39,3 +39,11 @@ def pytest_collection_modifyitems(
     for item in items:
         if Path(str(item.fspath)).name in SLOW:
             item.add_marker(pytest.mark.slow)
+
+
+@pytest.fixture(autouse=True)
+def _own_kosi_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kosi, Nexus and the agents' room write what they do under ~/.kosika.
+    A test must never add lines to the real one."""
+
+    monkeypatch.setenv("KOSIKA_KOSI_HOME", str(tmp_path_factory.mktemp("kosi-home")))

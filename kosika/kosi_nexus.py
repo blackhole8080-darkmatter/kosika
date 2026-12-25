@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import time
 
+from . import agent_room
 from .agents_home import KOSIKA_HOME
 from .nexus_activity import remember
 from .nexus_runtime import finish, validate_task
@@ -50,6 +51,8 @@ def relay(text, run, emit):
     steps.append(shown)
     if emit:
         emit({'step':shown})
+    agent_room.say('Kosi', f"Please work out one movement for me: the {task['joint'].replace('_', ' ')} from {task['start_deg']} to {task['end_deg']} degrees, in frames of {task['tick_ms']} ms.",
+                   to='Nexus', about=f"{task['story']}, beat {task['beat']}")
     start = time.perf_counter()
     try:
         report = run(PROGRAM, 'nexus', {'a':task})
@@ -63,6 +66,9 @@ def relay(text, run, emit):
                            f"({t['end_ms']-t['start_ms']} ms), peak {t['peak']}° per interval.")
     elif told['state'] == 'stopped':
         told['summary'] = 'No track. ' + told['summary']
+    good = told['state'] == 'verified'
+    agent_room.say('Nexus', 'The movement is ready.' if good else f"I made no movement. {told['summary']}"[:800], to='Kosi',
+                   about=f"{task['story']}, beat {task['beat']}", kind='did' if good else 'stuck', proof=told['summary'][:300] if good else '')
     step = {'label': 'Nexus checked the council result' if told['state']=='verified' else 'Nexus returned no track',
             'short':'Read the Nexus receipt','graph':'Nexus','ms':round((time.perf_counter()-start)*1000)}
     steps.append(step)

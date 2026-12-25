@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from . import agent_room
+
 HELPERS_KOS = Path(__file__).parent / "app_assets" / "kosi_helpers.kos"
 #: Comparing an ask with every lesson takes more calls than a small program.
 CALLS = 1_000_000
@@ -199,6 +201,19 @@ def step_action(app: Any) -> Any:
 BEAT_SECONDS = 15
 
 
+def _told_in_room(done: dict[str, Any]) -> None:
+    """The helper's own line in the agents' room, once it is done."""
+
+    who, state, text = str(done["title"]), done["state"], " ".join(str(done.get("text") or "").split())
+    if state != "done":
+        agent_room.say(who, f"I did not finish. {text}"[:800], to="Kosi", kind="stuck")
+        return
+    proof = f"run {done['run']} in Studio's Runs" if done.get("run") else ""
+    short = text if len(text) <= 300 else text[:299].rstrip() + "…"
+    if not short or not agent_room.say(who, short, to="Kosi", kind="did", proof=proof)["ok"]:  # data, code or nothing: not for reading here
+        agent_room.say(who, "I finished. The whole answer is in Kosi's window.", to="Kosi", kind="did", proof=proof)
+
+
 class Helpers:
     """The helper agents one ask may be handed to, through a running Studio.
 
@@ -286,7 +301,9 @@ class Helpers:
                 told.append({**job, "state": "not started", "text": f"Not started, because {told[-1]['title']} did not finish."})
                 continue
             began = time.time()
+            agent_room.say("Kosi", str(job["say"])[:800], to=str(job["title"]))
             told.append({**job, **self.run(here[job["helper"]], str(job["say"]))})
+            _told_in_room(told[-1])
             steps.append(_step(f"{job['title']} was asked “{str(job['say'])[:80]}” ({told[-1]['state']})", began, short="Ask " + str(job["title"]), graph=str(job["title"])))
         return {"plan": plan, "tool": names[0], "helpers": told, "steps": steps}
 
