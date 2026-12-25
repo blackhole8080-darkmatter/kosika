@@ -1,0 +1,75 @@
+// Kosi's gold sun, for Kosi's own window.
+//
+// It is the hologram std/hologram_agents.kos makes for Kosi, handed over as
+// plain numbers: the halo that takes another shape for each thing Kosi does,
+// the arches of fire on the sun's edge, and one small sphere on an orbit for
+// every helper Kosi can hand a job to. Everything is measured in the sun's own
+// radius. The window (desktop/kosi/sun.go) only moves the points and adds up
+// their light.
+//
+// Run from the repo root:
+//   kosika-native run kosika/app_assets/kosi_sun.kos --workflow kosi_sun --input in.json --max-function-calls 1000000
+// with in.json = {"o":{"helpers":14}}
+
+import "std/hologram_lab.kos"
+import "std/hologram_agents.kos"
+
+record SunAsk { helpers: Number }
+
+// forms:  the halo resting, listening, thinking, building and answering, each
+//         with the same number of points [x, y, z, brightness]
+// halo:   how wide the halo is
+// arches: [middle, one way, the other way], three numbers each
+// moons:  one small sphere for each helper, its points one after the other
+// ways:   [orbit, angle, turns a minute, then the 9 numbers of its tilt] for each
+record KosiSun { states: Text[] forms: Number[][][] halo: Number arches: Number[][] moons: Number[][][] ways: Number[][] problems: Text[] }
+
+fn ks_round(v: Number) -> Number { return (v * 1000).round() / 1000 }
+
+// a long list cut into rows
+fn ks_rows(v: Number[], wide: Number, from: Number, count: Number, size: Number) -> Number[][] {
+  return for i in 0 until count { for k in 0 until wide { if k < 3 or wide > 4 { ks_round(v[from + i * wide + k] / size) } else { v[from + i * wide + k] } } }
+}
+
+fn ks_parts(scene: HlScene, kind: Text) -> HlPart[] {
+  return for p in scene.parts where p.kind == kind { p }
+}
+
+fn ks_way(p: HlPart, size: Number) -> Number[] {
+  return [ks_round(p.orbit / size), p.orbit_deg, p.orbit_rpm].concat(for x in p.frame.slice(0, 9) { ks_round(x) })
+}
+
+fn ks_made(o: SunAsk) -> KosiSun {
+  let none = ha_facts()
+  let scene = ha_kosi({helpers: for i in 0 until o.helpers { "helper" }, parts: none.parts, exam: none.exam, right: none.right, before: none.before, when: none.when})
+  let size = ks_parts(scene, "sun")[0].r
+  let halo = ks_parts(scene, "form")[0]
+  // the orbits are lines too; the arches are the one with many
+  let fire = (for p in ks_parts(scene, "loop") where p.v.length() > 9 { p })[0]
+  let moons = ks_parts(scene, "points")
+  let kinds = (halo.v.length() / (halo.n * 4)).floor()
+  let short: Text[] = if kinds == ha_states().length() { [] } else { ["the halo does not have a shape for each state"] }
+  let few: Text[] = if moons.length() == o.helpers { [] } else { ["a helper has no sphere"] }
+  return {
+    states: ha_states(),
+    forms: for k in 0 until kinds { ks_rows(halo.v, 4, k * halo.n * 4, halo.n, 1) },
+    halo: ks_round(halo.r / size),
+    arches: ks_rows(fire.v, 9, 0, (fire.v.length() / 9).floor(), size),
+    moons: for m in moons { ks_rows(m.v, 4, 0, m.n, size) },
+    ways: for m in moons { ks_way(m, size) },
+    problems: short.concat(few)
+  }
+}
+
+workflow kosi_sun(o: SunAsk) -> KosiSun {
+  made = ks_made(o)
+}
+
+test "a shape for each state, and a sphere for each helper" {
+  made = kosi_sun({ helpers: 3 })
+  expect made.problems == []
+  expect made.forms.length() == 5 and made.states.length() == 5
+  expect made.forms[0].length() == made.forms[4].length()
+  expect made.moons.length() == 3 and made.ways[0].length() == 12
+  expect made.arches[0].length() == 9
+}

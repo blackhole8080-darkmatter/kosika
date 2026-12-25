@@ -165,6 +165,12 @@ fn look(app: Counter) -> View {
     kosika play examples/live/lanterns.kos
     kosika play examples/live/lanterns.kos --save lanterns.html
 
+One style can dress an app, a website, a poster and an anime scene
+(`std/style.kos`). Name one, or change a colour of it, and all of them follow:
+
+    kosika play examples/live/many_looks.kos
+    node software/styled.mjs out --style hologram
+
 The first opens it on this computer. The second writes one page of about 8 MB
 that holds the app and Kosika itself, so it opens on another computer or a
 phone with no server and no network. The functions cannot reach a file, the

@@ -29,6 +29,7 @@ canvas { display: block; max-width: 100%; height: auto; border-radius: 8px; touc
 #problem { color: var(--wrong); white-space: pre-wrap; margin-bottom: 16px; }
 #problem:empty { display: none; }
 </style>
+<style id="dress"></style>
 </head>
 <body>
 <main>
@@ -42,6 +43,7 @@ canvas { display: block; max-width: 100%; height: auto; border-radius: 8px; touc
 // happened. Every decision is the program's.
 const place = document.getElementById("view");
 const problem = document.getElementById("problem");
+const dress = document.getElementById("dress");
 const held = new Set();
 let send;            // gives one event to the program, and back what to show
 let queue = Promise.resolve();
@@ -62,6 +64,7 @@ function show(answer) {
   const old = place.firstElementChild;
   const now = draw(old, answer.view);
   if (now !== old) place.replaceChildren(now);
+  if (dress.textContent !== answer.view.css) dress.textContent = answer.view.css;
   rest(answer.view.ticks);
 }
 
