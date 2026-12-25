@@ -1,0 +1,7 @@
+PASS  a division whose answer fits is made
+FAIL  a division whose answer does not fit fails
+      line 15: The number is too large to be a decimal
+FAIL  a sum with a decimal fails too
+      line 19: The number is too large to be a decimal
+PASS  whole numbers alone go on
+2 passed, 2 failed

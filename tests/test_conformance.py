@@ -806,8 +806,10 @@ workflow main(plan: Plan) -> Report {
                 ran = self.run_engine("tokens", str(path))
                 got = [
                     [token["kind"], token["value"], token["line"], token["column"]]
+                    # One line for each token. splitlines() would also cut at
+                    # characters such as U+0085, which a text may hold.
                     for token in map(
-                        json.loads, ran.stdout.decode("utf-8").splitlines()
+                        json.loads, ran.stdout.decode("utf-8").rstrip("\n").split("\n")
                     )
                 ]
                 try:

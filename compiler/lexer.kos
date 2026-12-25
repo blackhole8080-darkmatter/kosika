@@ -1,0 +1,175 @@
+// compiler/lexer.kos: a program's text in, its words out.
+//
+// This is Kosika reading Kosika: the same words, kinds, lines and columns
+// that the Python and Go engines give, worked out by a Kosika program.
+// tests/test_compiler.py holds it to theirs on every .kos file here.
+
+export [Token, tokens_of]
+
+record Token { kind: Text value: Text line: Number column: Number }
+
+// The first 256 characters in order, so a character's place is its number.
+fn first_characters() -> Text {
+  return "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff"
+}
+
+// How many characters from `start` belong to `allowed`, `most` at the most.
+fn run_of(text: Text[], start: Number, allowed: Text, most: Number) -> Number {
+  var end = start
+  while end < text.length() and end - start < most {
+    if not allowed.contains(text[end]) { break }
+    end += 1
+  }
+  return end - start
+}
+
+// The number that digits spell in a base of 8 or 16.
+fn spelled(digits: Text[], base: Number) -> Number {
+  var value = 0
+  for digit in digits {
+    value = value * base + "0123456789abcdef".index_of(digit.lower()).or(0)
+  }
+  return value
+}
+
+record Escape { text: Text took: Number }
+
+// What a backslash stands for, and how many characters it took. `text`
+// begins at the backslash.
+fn escape_in(text: Text[]) -> Escape {
+  let next = text[1]
+  let simple = "ntr\\\"'abfv".index_of(next)
+  if simple.exists() {
+    return {text: "\n\t\r\\\"'\a\b\f\v".slice(simple, simple + 1), took: 2}
+  }
+  let octal = run_of(text, 1, "01234567", 3)
+  let wanted = match next {
+    case "x" { 2 }
+    case "u" { 4 }
+    case "U" { 8 }
+    case _ { 0 }
+  }
+  let hex = wanted > 0 and run_of(text, 2, "0123456789abcdefABCDEF", wanted) == wanted
+  if octal == 0 and not hex {
+    // Not one Kosika knows: both characters stay.
+    return {text: "\\" + next, took: 2}
+  }
+  let code = if hex { spelled(text.slice(2, 2 + wanted), 16) } else { spelled(text.slice(1, 1 + octal), 8) }
+  if code > 255 { fail f"The compiler's reader cannot make character number {code} yet" }
+  return {text: first_characters().slice(code, code + 1), took: if hex { wanted + 2 } else { octal + 1 }}
+}
+
+fn characters_of(source: Text) -> Text[] {
+  var text: Text[] = []
+  var from = 0
+  while from < source.length() {
+    let to = (from + 50000).min(source.length())
+    text = text.concat(source.slice(from, to).chars())
+    from = to
+  }
+  return text
+}
+
+fn tokens_of(source: Text) -> Token[] {
+  let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+  let text = characters_of(source)
+  let count = text.length()
+  var done: Token[] = []
+  var tokens: Token[] = []
+  var at = 0
+  var line = 1
+  var column = 1
+  while at < count {
+    let c = text[at]
+    let next = if at + 1 < count { text[at + 1] } else { "" }
+    if tokens.length() > 200 {
+      done = done.concat(tokens)
+      tokens = []
+    }
+    if c == " " or c == "\t" or c == "\r" {
+      at += 1
+      column += 1
+    } else if c == "\n" {
+      at += 1
+      line += 1
+      column = 1
+    } else if c == "/" and next == "/" {
+      let start = at
+      while at < count {
+        if text[at] == "\n" { break }
+        at += 1
+      }
+      column += at - start
+    } else if c == "-" and next == ">" {
+      tokens = tokens.append({kind: "ARROW", value: "->", line: line, column: column})
+      at += 2
+      column += 2
+    } else if next == "=" and "=!<>+-*/".contains(c) {
+      tokens = tokens.append({kind: "OP", value: c + next, line: line, column: column})
+      at += 2
+      column += 2
+    } else if c == "\"" {
+      var parts: Text[] = []
+      var closed = false
+      var end = at + 1
+      var plain = end
+      while end < count and not closed {
+        if text[end] == "\"" {
+          closed = true
+        } else if text[end] == "\\" {
+          if end + 1 >= count { break }
+          if text[end + 1] == "\n" { break }
+          let found = escape_in(text.slice(end, (end + 10).min(count)))
+          parts = parts.append(text.slice(plain, end).join("")).append(found.text)
+          end += found.took
+          plain = end
+        } else {
+          end += 1
+        }
+      }
+      if not closed { fail f"The text that starts at {line}:{column} is never closed" }
+      parts = parts.append(text.slice(plain, end).join(""))
+      tokens = tokens.append({kind: "STRING", value: parts.join(""), line: line, column: column})
+      column += end + 1 - at
+      at = end + 1
+    } else if "0123456789".contains(c) or letters.contains(c) {
+      // A name, or a number with its decimals and its exponent.
+      let start = at
+      let number = "0123456789".contains(c)
+      let allowed = if number { "0123456789" } else { letters + "0123456789" }
+      var dotted = not number
+      var raised = not number
+      while at < count {
+        let here = text[at]
+        let after = if at + 1 < count { text[at + 1] } else { " " }
+        if allowed.contains(here) {
+          at += 1
+        } else if here == "." and not dotted and not raised and "0123456789".contains(after) {
+          dotted = true
+          at += 1
+        } else if (here == "e" or here == "E") and not raised {
+          raised = true
+          let later = if at + 2 < count { text[at + 2] } else { " " }
+          if "0123456789".contains(after) {
+            at += 1
+          } else if (after == "+" or after == "-") and "0123456789".contains(later) {
+            at += 2
+          } else {
+            break
+          }
+        } else {
+          break
+        }
+      }
+      tokens = tokens.append({kind: if number { "NUMBER" } else { "IDENT" }, value: text.slice(start, at).join(""), line: line, column: column})
+      column += at - start
+    } else if "{}[]():,.?=+-*/%<>".contains(c) {
+      tokens = tokens.append({kind: "SYMBOL", value: c, line: line, column: column})
+      at += 1
+      column += 1
+    } else {
+      fail f"Unexpected character at {line}:{column}: {c}"
+    }
+  }
+  return done.concat(tokens).append({kind: "EOF", value: "", line: line, column: column})
+}
