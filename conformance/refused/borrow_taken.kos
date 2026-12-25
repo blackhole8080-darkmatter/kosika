@@ -1,0 +1,7 @@
+record Horse { name: Text speed: Number
+  fn gallop(self) -> Number { return self.speed }
+  fn deep(self) -> Number {
+  fn two(n: Number) -> Number { return n * 2 } return two(n: self.speed) }
+  fn foal(self) -> Horse { return {name: "foal", speed: 1} } }
+  record W { name: Text speed: Number a: Number borrow gallop from Horse
+  fn gallop(self) -> Number { return 1 } }

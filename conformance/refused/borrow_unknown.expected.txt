@@ -1,0 +1,1 @@
+Check failed: Record 'W' cannot borrow 'fly' from 'Horse': it has no such function

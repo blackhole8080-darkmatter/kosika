@@ -290,6 +290,7 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 		merged.Boards = append(merged.Boards, module.Boards...)
 	}
 	merged.Identity = identityOf(hashes)
+	lowerBorrows(merged)
 	return merged, nil
 }
 
