@@ -203,6 +203,13 @@ def _tests_schema(thing: dict[str, Any]) -> dict[str, Any]:
     return _list({"anyOf": ways}, 0, 2) if ways else {"type": "array", "maxItems": 0}
 
 
+#: Numbers that say which one, not how much: adding them up means nothing.
+LABEL = re.compile(r"\b(?:number|no|nr|id|code|year|phone|page|level|position|order)$")
+#: Words for having come to the end of something, and for a day that says when.
+FINISHED = re.compile(r"\b(?:finish\w*|complet\w*|done|ended|(?:have|['’]ve|has) read|read in|returned|closed)\b", re.I)
+ENDING = re.compile(r"\b(?:end|ended|finish|finished|completed?|completion|returned|closed|done|read)\b")
+
+
 def choices(things: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]]]:
     """For each kind of part, the things it can be made from, and what is left
     to say about it. Only parts that can be built are here."""
@@ -211,10 +218,11 @@ def choices(things: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]]
     for thing in things:
         of = {k: [f["name"] for f in thing["fields"] if f["kind"] == k] for k in KINDS}
         title, tests = WORDS, _tests_schema(thing)
+        plain = [n for k in ("number", "text", "choice", "yesno") for n in of[k]]
+        of["number"] = [n for n in of["number"] if not LABEL.search(n)]
         amount, how = {"enum": of["number"]}, {"enum": ["total", "average", "highest", "lowest"]}
         days = ["each day", "each week", "each month"] if of["happened"] or of["due"] else []
         by = [*of["choice"], *of["link"], *of["yesno"], *of["text"][:1], *days]
-        plain = [n for k in ("number", "text", "choice", "yesno") for n in of[k]]
         ways: dict[str, dict[str, Any] | None] = {
             "kept": {},
             "list": _record(title=title, tests=tests), "pick": _record(title=title, tests=tests),
@@ -307,7 +315,13 @@ def settled(part: dict[str, Any], wish: str, thing: dict[str, Any]) -> dict[str,
         tests.append(test)
     if part["does"] in ("missed", "streak"):
         tests = []
-    day = next((f["name"] for f in thing["fields"] if f["kind"] == "happened"), "")
+    happened = [f["name"] for f in thing["fields"] if f["kind"] == "happened"]
+    day = next(iter(happened), "")
+    ended = next((n for n in happened if ENDING.search(n)), "") if FINISHED.search(wish) else ""
+    if ended and ended != day and part["does"] in ("number", "chart", "streak", "missed"):
+        # "Books I have read this month" goes by the day they were finished.
+        day, part = ended, {**part, "on": ended}
+        tests = [{**t, "field": day} if t["field"] in happened else t for t in tests]
     span = next((is_ for look, is_ in ((r"\bweek(?:ly|s)?\b", "this week"), (r"\bmonth(?:ly|s)?\b", "this month"), (r"\byear(?:ly|s)?\b", "this year"), (r"\b(?:today|daily|a day|each day|every day|per day)\b", "today")) if re.search(look, wish, re.I)), "")
     if part["does"] == "number":
         if day and span and not any(kinds[t["field"]] == "happened" for t in tests):
@@ -449,7 +463,7 @@ def part_of(does: str, thing: str, answer: dict[str, Any], wish: int) -> dict[st
     title = " ".join(re.sub(r"[^\w\s'’,&%-]", " ", answer["title"]).split())[:50].strip() or f"{thing} {kind}"
     return {"does": kind, "title": title[:1].upper() + title[1:], "thing": thing, "how": answer.get("how", "count" if kind in ("number", "chart") else ""),
             "field": answer.get("field", answer.get("front", "")), "by": ", ".join(dict.fromkeys(answer["fields"])) if kind == "rule" else answer.get("by", answer.get("back", "")),
-            "limit": "", "tests": [t for i, t in enumerate(tests) if t not in tests[:i]], "code": "", "wish": wish, **({"says": answer["says"][:300]} if kind == "rule" else {})}
+            "on": "", "limit": "", "tests": [t for i, t in enumerate(tests) if t not in tests[:i]], "code": "", "wish": wish, **({"says": answer["says"][:300]} if kind == "rule" else {})}
 
 
 #: "for which exam", "per bed": what a figure is to be split by.
@@ -511,7 +525,7 @@ def titled(part: dict[str, Any], thing: dict[str, Any]) -> str:
 
 
 def _same(one: dict[str, Any], two: dict[str, Any]) -> bool:
-    return all(one[k] == two[k] for k in ("does", "thing", "how", "field", "by", "tests")) and one["does"] != "rule"
+    return all(one[k] == two[k] for k in ("does", "thing", "how", "field", "by", "on", "tests")) and one["does"] != "rule"
 
 
 def told_things(things: list[dict[str, Any]]) -> str:
@@ -566,6 +580,10 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             chosen = [{"part": likely[0], "of": next(iter(ways[likely[0]]))}]
         else:
             chosen = ask(f"wish {number}", PARTS, about, which_schema(ways, likely, 3 if likely[0] == "kept" else 1 if len(likely) == 1 or GOAL.search(wish) else 2), 120)["answer"]
+        counted = re.search(r"\b(?:\d+|" + "|".join(NUMBERS[1:]) + r") (?:more )?([a-z]+)", wish, re.I) if GOAL.search(wish) else None
+        goal_of = next((t["name"] for t in things if counted and _singular(counted[1]) in (_singular(t["name"]), _singular(t["many"]))), "")
+        if goal_of and likely[0] in ("count", "sum"):
+            chosen = [{"part": "count", "of": goal_of}]  # "one book a week" counts books
         for one in [c for i, c in enumerate(chosen) if c not in chosen[:i]]:
             does = one["part"]
             if does == "cannot":

@@ -143,6 +143,26 @@ def test_half_a_wish_is_not_called_built():
     assert app_reader.wishes_of("He’s old, slow, and forgetful, so I have to be sure I’m not missing anything.")[0][1] is False
 
 
+def test_a_goal_of_books_counts_books_by_the_day_they_were_finished():
+    books = {"title": "Reading", "look": "shadow", "things": [
+        {"name": "Book", "many": "Books", "fields": [{"name": "title", "kind": "text"}, {"name": "start date", "kind": "happened"}, {"name": "end date", "kind": "happened"}]},
+        {"name": "Chapter", "many": "Chapters", "fields": [{"name": "chapter number", "kind": "number"}, {"name": "day", "kind": "happened"}]}]}
+    ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(books["things"]))))
+    assert "sum" not in ways, "chapter numbers are not added up"
+
+    class Reads(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return books
+            if "," not in name:
+                return {"answer": [{"part": "count", "of": "chapter"}]}
+            return {"title": "x", "by": "each month", "tests": []}
+
+    got = app_reader.read("Let me set a goal of finishing one book per week.", Reads())["plan"]["parts"][0]
+    assert (got["thing"], got["how"], got["limit"], got["on"]) == ("book", "count", "1", "end date")
+    assert got["tests"] == [{"field": "end date", "is": "this week", "value": ""}]
+
+
 def test_words_settle_what_a_wish_means():
     ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
     assert app_reader.meant("show my streak", ways) == ["streak"]

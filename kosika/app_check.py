@@ -374,8 +374,8 @@ class _Judge:
         thing = self.things.thing(part["thing"])
         return [i for i, row in enumerate(self.things.rows[part["thing"]]) if fits(row, part["tests"], thing, self.today)]
 
-    def day_field(self, thing: dict[str, Any]) -> str:
-        return next(f["name"] for kind in ("happened", "due") for f in thing["fields"] if f["kind"] == kind)
+    def day_field(self, thing: dict[str, Any], part: dict[str, Any]) -> str:
+        return part["on"] or next(f["name"] for kind in ("happened", "due") for f in thing["fields"] if f["kind"] == kind)
 
     def figure(self, part: dict[str, Any]) -> float:
         rows = self.things.rows[part["thing"]]
@@ -408,7 +408,7 @@ class _Judge:
             return row[part["by"]]
         link, there = part["by"].split(".")
         other = self.things.thing(next(f["link"] for f in self.things.thing(part["thing"])["fields"] if f["name"] == link))
-        key = other["fields"][0]["name"]
+        key = next(f["name"] for f in other["fields"] if f["kind"] == "text")
         return next((o[there] for o in self.things.rows[other["name"]] if o[key] == row[link]), "")
 
     def chart(self, part: dict[str, Any]) -> tuple[bool, str]:
@@ -417,7 +417,7 @@ class _Judge:
         value = (lambda r: r[part["field"]]) if part["how"] != "count" else (lambda r: 1)
         want: dict[str, float] = {}
         if part["by"].startswith("each "):
-            on = self.day_field(thing)
+            on = self.day_field(thing, part)
             for back in range(6 if part["by"] != "each day" else 7):
                 if part["by"] == "each month":
                     year, month = divmod(self.today.year * 12 + self.today.month - 1 - back, 12)
@@ -442,7 +442,7 @@ class _Judge:
         return got == {k: _shown(v) for k, v in want.items()}, f"the bars say {got}" + ("" if got == {k: _shown(v) for k, v in want.items()} else f"; they should say { {k: _shown(v) for k, v in want.items()} }")
 
     def had(self, part: dict[str, Any]) -> set[date]:
-        rows, on = self.things.rows[part["thing"]], self.day_field(self.things.thing(part["thing"]))
+        rows, on = self.things.rows[part["thing"]], self.day_field(self.things.thing(part["thing"]), part)
         return {rows[i][on] for i in self.mine(part) if rows[i][on] is not None}
 
     def missed(self, part: dict[str, Any]) -> tuple[bool, str]:

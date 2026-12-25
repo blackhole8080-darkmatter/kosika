@@ -25,7 +25,8 @@ record ApTest { field: Text is: Text value: Text }
 // "each day", "each week", "each month"). `limit` is "" for none, "ask" for one
 // the person sets in the app, or a number to begin with. `code` is a function
 // Nexus wrote, for "rule". `wish` is the part of the brief it is for.
-record ApPart { does: Text title: Text thing: Text how: Text field: Text by: Text limit: Text tests: ApTest[] code: Text wish: Number }
+// `on`: the day field a part goes by, or "" for the first one.
+record ApPart { does: Text title: Text thing: Text how: Text field: Text by: Text on: Text limit: Text tests: ApTest[] code: Text wish: Number }
 
 record ApPlan { title: Text style: Text things: ApThing[] parts: ApPart[] }
 // `plan` is the plan with its names made tidy, as the app uses them.
@@ -94,7 +95,7 @@ fn ap_tidy(plan: ApPlan) -> ApPlan {
   }
   let parts: ApPart[] = for part in plan.parts {
     let tests: ApTest[] = for test in part.tests { {field: ap_plain(test.field, 28).lower(), is: test.is, value: ap_plain(test.value, 40)} }
-    {..part, title: ap_big(ap_plain(part.title, 60)), thing: ap_plain(part.thing, 24).lower(), field: ap_plain(part.field, 28).lower(), by: ap_plain(part.by, 58).lower(), limit: ap_plain(part.limit, 12).lower(), tests: tests}
+    {..part, title: ap_big(ap_plain(part.title, 60)), thing: ap_plain(part.thing, 24).lower(), field: ap_plain(part.field, 28).lower(), by: ap_plain(part.by, 58).lower(), on: ap_plain(part.on, 28).lower(), limit: ap_plain(part.limit, 12).lower(), tests: tests}
   }
   return {title: ap_big(ap_plain(plan.title, 40)), style: plan.style, things: things, parts: parts}
 }
@@ -106,11 +107,13 @@ fn ap_field(thing: ApThing, name: Text) -> ApField? { return (for field in thing
 fn ap_same_kind(thing: ApThing, kinds: Text[]) -> ApField[] { return for field in thing.fields where kinds.contains(field.kind) { field } }
 
 // The field that names one of them: its first text that is not a remark, else
-// the first field. A remark may stay empty; a name may not.
+// the first that is not a tick. A remark may stay empty; a name may not.
 fn ap_name_of(thing: ApThing) -> ApField {
   let remarks = ["note", "notes", "thoughts", "thought", "comment", "comments", "remark", "remarks", "reflection", "reflections", "description", "details", "quote", "quotes", "reason", "observation", "observations"]
   let texts = for field in ap_same_kind(thing, ["text"]) where (for word in field.name.words() where remarks.contains(word) { word }).length() == 0 { field }
-  return if texts.length() > 0 { texts[0] } else { thing.fields[0] }
+  // A tick changes, so it is a name only when there is nothing else.
+  let steady = for field in thing.fields where field.kind != "yesno" { field }
+  return if texts.length() > 0 { texts[0] } else { if steady.length() > 0 { steady[0] } else { thing.fields[0] } }
 }
 
 // Where a thing's due day is: its own field, or that of a thing it links to,
@@ -174,6 +177,7 @@ fn ap_part_problem(plan: ApPlan, part: ApPart) -> Text {
   let kind = if field.exists() { field.value().kind } else { "" }
   if part.field != "" and kind == "" { return f"{thing.name} has no field {part.field}" }
   let days = ap_same_kind(thing, ["happened"]).length()
+  if part.on != "" and not (for field in ap_same_kind(thing, ["happened", "due"]) { field.name }).contains(part.on) { return f"{thing.name} has no day called {part.on}" }
   if part.does == "number" or part.does == "chart" {
     if not ["count", "total", "average", "highest", "lowest"].contains(part.how) { return "it must be a count, total, average, highest or lowest" }
     if part.how != "count" and kind != "number" { return f"a {part.how} needs a number field of {thing.name}" }
@@ -338,9 +342,15 @@ fn ap_linked(plan: ApPlan, thing: ApThing) -> Bool {
 
 // ----------------------------------------------------- what is done to a thing
 
+// A second day that says when something ended is not today until it has.
+fn ap_ends(thing: ApThing, field: ApField) -> Bool {
+  if field.kind != "happened" or ap_same_kind(thing, ["happened"])[0].name == field.name { return false }
+  return (for word in ["end", "ended", "finish", "finished", "complete", "completed", "completion", "stopped", "stop", "returned", "return", "closed", "done"] where field.name.split(" ").contains(word) { word }).length() > 0
+}
+
 fn ap_form_values(thing: ApThing, template: ApForm) -> Text {
   return (for field in ap_typed(thing) {
-    let how = match field.kind { case "number" { template.number } case "happened" { template.happened } case "choice" { template.choice } case "link" { template.link } case _ { template.text } }
+    let how = match field.kind { case "number" { template.number } case "happened" { if template.happened == "today" and ap_ends(thing, field) { "''" } else { template.happened } } case "choice" { template.choice } case "link" { template.link } case _ { template.text } }
     ap_at(field, "<f>: " + how)
   }).join(", ")
 }
@@ -510,7 +520,7 @@ fn ap_part_code(plan: ApPlan, part: ApPart, i: Number) -> Text {
   let n = i + 1
   let was = ap_same_kind(thing, ["happened"])
   let due = ap_same_kind(thing, ["due"])
-  let day = if was.length() > 0 { "one." + ap_ident(was[0].name) } else { if due.length() > 0 { "one." + ap_ident(due[0].name) } else { "" } }
+  let day = if part.on != "" { "one." + ap_ident(part.on) } else { if was.length() > 0 { "one." + ap_ident(was[0].name) } else { if due.length() > 0 { "one." + ap_ident(due[0].name) } else { "" } } }
   let fits = if part.does == "rule" { "" } else { ap_fits(thing, part, n) }
   let mine = "for one in app.<ts> where fits_<n>(app, one) { "
   let body = match part.does {
