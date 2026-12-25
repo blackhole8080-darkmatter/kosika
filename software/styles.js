@@ -38,9 +38,12 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
     if(dot(n,E)<.62*vn3(vW*7.+3.)) discard;
     n=normalize(n+1.5*(vec3(a,b,c)-.5));}
   if(dot(n,E)<0.&&vK<1.5) n=-n;
-  oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
-  const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
-void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;gl_Position=vp*vec4(vW,1.);}`;
+  oA=vec4(vC,vK/32.); oN=vec4(n,id+(vK>12.5&&vK<13.5?.25:0.)); oP=vec4(vW,length(eye-vW));}`;
+  const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; uniform vec3 blow; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
+void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;
+  if(kind>12.9&&kind<13.5){ // leaves and grass give to the wind: a gust that crosses the ground, and a quick shiver on top
+    float s=(kind-13.)*2.,g=length(blow.xy),t=blow.z,w=sin(dot(pos.xz,vec2(.55,.38))-t*(1.1+.12*g))*.5+.5; vW.xz+=blow.xy*s*(.018+.050*w)+s*(.03+.012*g)*vec2(sin(t*3.7+pos.x*5.+pos.y*3.),cos(t*3.1+pos.z*5.)); vK=13.;}
+  gl_Position=vp*vec4(vW,1.);}`;
   const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[111]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp; uniform vec3 headAt; uniform vec4 shape[3]; uniform vec4 drape; uniform vec2 rack; uniform vec4 hip; uniform vec4 thighs;
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK; out vec2 vU; out vec3 vO; out vec3 vR; flat out int vG;
 // where on the common head a place on this one came from: unshape in software/figure.js
@@ -438,12 +441,16 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
   else if(bg){c=skyAt(d,p);}
   else if(flatC){c=A.rgb; glow=max(0.,lum(A.rgb)-.6)*.5;}
   else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush*(k>.5&&k<1.5?.30:1.),l=dot(n,L)*.5+.5; // the edge of a shadow runs clean over skin
-    if(k<1.5||(k>9.5&&k<12.)){ // figures, wood and set pieces
+    bool land=k>13.5; if(k<1.5||(k>9.5&&k<12.)||land){ // figures, wood and set pieces, and the houses and stones close by (14 stone, 15 wood)
+      if(land&&k<14.5){ // stone weathers: moss where it faces up, a stain of damp, and hairline cracks
+        float m0=fbm(P.xz*2.6+P.y*1.7),m1=vn(P.xz*17.+P.y*13.); base*=.88+.26*fbm(vec2(P.x+P.z,P.y)*3.3+7.); base=mix(base,mix(leafC,ground,.18)*(.80+.30*m1),smoothstep(.0,.05,n.y*.62+m0*.80+(m1-.5)*.16-.98)*.85);
+        float cr_=abs(fbm(vec2(P.x-P.z,P.y*1.4+P.x*.3)*1.9+3.)-.5);base=mix(base,base*mix(shade,ink,.4),(1.-smoothstep(.002,.007,cr_))*.50*smoothstep(26.,9.,P.w)*step(.60,vn(P.xz*1.7+P.y*2.+9.)));}
+      else if(land){float along=abs(n.y)>.7?P.x+P.z:P.y;base*=.90+.20*vn(vec2((P.x+P.z)*21.,along*2.3));} // the grain of the wood
       float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,soft=bare<1.?.017:.012,lit=smoothstep(cut-soft,cut+soft,cl)*smoothstep(.35,.6,sh+wob*.15);
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
-      if(kindOf==5&&k>9.5)sd=mix(sd,mix(base,hill0,.45)*.92,.80); float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
+      if(land)sd=mix(sd,base*mix(shade,vec3(1.),.30),.72);else if(kindOf==5&&k>9.5)sd=mix(sd,mix(base,hill0,.45)*.92,.80); float dp=1.-smoothstep(cut-.30,cut-.30+.26*deep+.02,dk+wob*.12);
       bool woven=abs(fract(N.w)-.25)<.1;if(woven)sd=mix(sd,base*mix(shade,vec3(1.),.45),.7);
-      if(hatch>0.&&!woven){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
+      if(hatch>0.&&!woven){float hl=fract((f.x*.8+f.y)/5.5+wob*.3),w=hatch*.75*bare*(land?.45:1.)*(1.-smoothstep(cut-.34,cut-.02,dk));sd=mix(sd,mix(sd,ink,.85),smoothstep(1.-w-.12,1.-w+.02,hl));}
       sd=mix(sd,ink,dp*min(1.,deep*1.1)*bare); if(bare<1.){ // skin out of the light keeps its shape: light thrown back from the far side picks out one plane, the rest falls away
         vec3 F=normalize(vec3(-L.x,.10,-L.z)*.75+E*.85+cu*.18); float turn=dot(n,F)+wob*.08,pl=smoothstep(.55,.63,turn),top_=smoothstep(.90,.95,turn),low=smoothstep(.45,.37,turn);
         vec3 a0=base*mix(shade,vec3(1.),.50),a1=mix(base*mix(shade,vec3(1.),.66),edgeC*base,.16),a2=mix(base*mix(shade,vec3(1.),.84),edgeC*base,.34);
@@ -466,13 +473,16 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
         ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
       if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
       if(fireA.w+fireB.w>0.){float fl=min(1.,firelit(P.xyz,n,fireA,wob)+firelit(P.xyz,n,fireB,wob));c=mix(c,min(c*vec3(1.30,1.02,.78)+base*vec3(.62,.30,.06),vec3(1.)),fl*.62);}
-      if(k>10.5&&n.y>.95&&abs(P.y)<.004){ // the floor of a roof
+      if(k>10.5&&!land&&n.y>.95&&abs(P.y)<.004){ // the floor of a roof
         float mpp=P.w*2.*tanf.y/res.y/max(abs(E.y),.10); vec4 st=pavedAt(P.xz,mpp); float lit2=smoothstep(.35,.6,sh+wob*.15),old=fbm(P.xz*.7+4.);
         c*=1.+(st.x-.5)*.30; c=mix(c,c*mix(hill1,vec3(1.),.45)*1.25,step(.72,st.x)*.55); c=mix(c,min(c*1.14+.015,vec3(1.)),st.w*smoothstep(.45,.6,vn(P.xz*5.+st.x*20.))*.5*lit2);
         c=mix(c,c*mix(shade,vec3(1.),.35),smoothstep(.52,.62,old)*.40); c=mix(c,mix(c*shade,ink,.35),max(st.y*.85,st.z*.7));
         if(wetRoof>0.){float m=fbm(P.xz*vec2(.42,.55)+11.)+(vn(P.xz*3.)-.5)*.05-st.y*.012,w=smoothstep(.0,.012,m-(.66-.14*wetRoof)),rimw=smoothstep(-.035,0.,m-(.66-.14*wetRoof));
           c=mix(c,c*mix(shade,vec3(1.),.35),rimw*.7); if(w>0.){vec2 rp=vec2(vn(P.xz*7.+vec2(boil*.13,0.)),vn(P.xz*7.+vec2(5.,boil*.11)))-.5; vec3 R=reflect(-E,normalize(vec3(rp.x*.035,1.,rp.y*.035))); float fr=.42+.50*pow(1.-clamp(E.y,0.,1.),3.);
             vec3 m2=mirrorAt(P.xyz,R,p); c=mix(c,mix(c*.55,m2,fr),w); float ripple=vn(vec2(dot(P.xz,cr.xz)*2.2,dot(P.xz,normalize(cf.xz))*17.+time*.8)),spark_=smoothstep(.955,.995,dot(R,L))*smoothstep(.56,.62,ripple); c=mix(c,sunC,spark_*w*lit2*.85); glow+=spark_*w*lit2*.06; }}}
+    } else if(k>12.5){ // leaves and grass close by: three flat tones of their own colour, no line round each blade
+      float cl=l+wob*.12,lit=smoothstep(cut-.03,cut+.03,cl)*smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(base*mix(shade,vec3(1.),.22),ink,deep*.45*(1.-smoothstep(cut-.25,cut,cl))); c=mix(sd,mix(base,sunC,.10),lit); c=mix(c,mix(base,sunC,.42),smoothstep(.80,.83,cl)*lit);
+      if(dots>0.)c=mix(c,sd,dotsAt(f,(cut+.2-l)/.3*dots,6.,.5)*lit); c=mix(c,sky2,haze*.45*smoothstep(8.,40.,P.w));
     } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
       float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
       float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
@@ -491,7 +501,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
     float w1=fbm(f/150.+3.),gr=vn(f/1.7)*.6+vn(f/3.9+7.)*.4; c=mix(c,c*c*1.12,smoothstep(.45,.75,w1)*.40); c=mix(c,mix(c,paper,.45),smoothstep(.50,.28,w1)*.55); c*=1.+(gr-.5)*.17; if(town)c=mix(c,paper,smoothstep(.87,.90,vn(f/vec2(13.,5.)+31.))*.35);}
   if(bg&&plate.w>.5){c=plate.rgb;glow=0.;}
   if(off>0.){float o2=off*px;c=mix(c,vec3(1.,.12,.48),contour(p+vec2(o2,-o2*.6))*.85);c=mix(c,vec3(.1,.86,1.),contour(p-vec2(o2,-o2*.6))*.85);}
-  float e=contour(p); float dn=dist(P); if(town)c=mix(c,lineC,e*.9);else c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
+  float e=contour(p)*(k>12.5&&k<13.5?.45:1.); float dn=dist(P); if(town)c=mix(c,lineC,e*.9);else c=mix(c,mix(ink,sky2,haze*.6*smoothstep(9.,34.,k<1.5?0.:min(dn,60.))),e); glow*=1.-e;
   o=vec4(c,glow);}`,{corner:0});
   // the trail: u runs from the blade (0) back along its arc (1); v from the hand (0) past the tip (1.3)
   const trail=program(`in vec3 pos; in vec3 uvs; uniform mat4 vp; out vec3 vU; out float vD; uniform vec3 eye; void main(){vU=uvs;vD=length(eye-pos);gl_Position=vp*vec4(pos,1.);}`,
@@ -544,6 +554,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
   const smT=tex(SHADOW,SHADOW,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
   const smF=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,smT,0);gl.drawBuffers([gl.NONE]);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   // the city stands still, so it is sent to the GPU once
+  const stillVAO=gl.createVertexArray(),stillBuf=gl.createBuffer();let stillFor=null;
   const cityVAO=gl.createVertexArray(),cityBuf=gl.createBuffer();let cityFor=null;
   let B=null;
   function buffers(w,h){if(B&&B.w===w&&B.h===h)return B;if(B){for(const t of B.tex)gl.deleteTexture(t);for(const f of B.fb){gl.deleteFramebuffer(f.f);if(f.rb)gl.deleteRenderbuffer(f.rb)}}
@@ -560,13 +571,15 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     gl.bindVertexArray(o.solidVAO);gl.bindBuffer(gl.ARRAY_BUFFER,o.solidBuf);gl.bufferData(gl.ARRAY_BUFFER,o.tris,gl.DYNAMIC_DRAW);const nT=o.tris.length/10;
     const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);set(p,{hip:f.hip||[0,0,0,0],thighs:f.thighs||[0,0,0,0],drape:f.drape||[0,0,0,0],rack:f.rack||[0,0]});if(p.u.look!==undefined)gl.uniform4fv(p.u.shape,f.rest.shape||NO_SHAPE),set(p,{headAt:f.rest.head,chestAt:f.rest.chest,look:f.rest.look,feel:f.rest.feel,wear:f.rest.wear||[0,0,0]});if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);
+    if(o.still&&stillFor!==o.still){stillFor=o.still;gl.bindVertexArray(stillVAO);gl.bindBuffer(gl.ARRAY_BUFFER,stillBuf);gl.bufferData(gl.ARRAY_BUFFER,o.still,gl.STATIC_DRAW);[[locs.solid.pos,3,0],[locs.solid.nrm,3,12],[locs.solid.col,3,24],[locs.solid.kind,1,36]].forEach(([l,s,q])=>{if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,q)})}
+    const blow=[...(o.wind||[1.2,.5]),o.t],stills=()=>{if(o.still){gl.bindVertexArray(stillVAO);gl.drawArrays(gl.TRIANGLES,0,o.still.length/10)}};
     if(o.city&&cityFor!==o.city){cityFor=o.city;gl.bindVertexArray(cityVAO);gl.bindBuffer(gl.ARRAY_BUFFER,cityBuf);gl.bufferData(gl.ARRAY_BUFFER,o.city,gl.STATIC_DRAW);[[locs.solid.pos,3,0],[locs.solid.nrm,3,12],[locs.solid.col,3,24],[locs.solid.kind,1,36]].forEach(([l,s,q])=>{if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,q)})}
     // 1. shadows. The floor casts none, so only what stands on it is drawn
     gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.viewport(0,0,SHADOW,SHADOW);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,3);
-    gl.useProgram(dSolid.p);set(dSolid,{vp:lvp,lift:0});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);gl.useProgram(dSkin.p);bodies(dSkin,lvp);gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.useProgram(dSolid.p);set(dSolid,{vp:lvp,lift:0,blow});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);stills();gl.useProgram(dSkin.p);bodies(dSkin,lvp);gl.disable(gl.POLYGON_OFFSET_FILL);
     // 2. flat colour, facing and depth
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.g.f);gl.viewport(0,0,w,h);for(let i=0;i<3;i++)gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]);gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(gSolid.p);set(gSolid,{vp:o.vp,eye:o.cam.eye,id:0,boil:o.boil,lift:0});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);if(o.city){set(gSolid,{lift:o.cityLift||0});gl.bindVertexArray(cityVAO);gl.drawArrays(gl.TRIANGLES,0,o.city.length/10)}
+    gl.useProgram(gSolid.p);set(gSolid,{vp:o.vp,eye:o.cam.eye,id:0,boil:o.boil,lift:0,blow});gl.bindVertexArray(o.solidVAO);gl.drawArrays(gl.TRIANGLES,0,nT);stills();if(o.city){set(gSolid,{lift:o.cityLift||0});gl.bindVertexArray(cityVAO);gl.drawArrays(gl.TRIANGLES,0,o.city.length/10)}
     gl.useProgram(gSkin.p);set(gSkin,{eye:o.cam.eye,boil:o.boil});bodies(gSkin,o.vp);
     if(o.lines.length){gl.useProgram(gLine.p);set(gLine,{vp:o.vp,res:[w/2,h/2],eye:o.cam.eye,ink:hex(S.ink)});const L=o.lines.slice();for(let i=6;i<L.length;i+=9)L[i]*=px;gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,lb);gl.bufferData(gl.ARRAY_BUFFER,L,gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLES,0,6,L.length/9)}
     // 3. the painting

@@ -120,6 +120,30 @@ class SoftwarePageTest(unittest.TestCase):
             self.assertIn(f'<option value="{style["name"]}">', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_country_pieces_are_whole_and_always_the_same(self) -> None:
+        # each piece is built from its numbers alone: no broken corner, nothing under the ground, the
+        # size asked for, and the same again from the same seed but not from another
+        here = Path(sp.PLAYER).parent
+        script = r"""
+        global.window=globalThis;require(process.argv[1]);require(process.argv[2]);
+        const S=KosikaStyleData[0],out={};
+        for(const [k,at,seed] of [['house',[1,2,5,4.6,3.6,0,1],6],['rock',[1,2,.8,1],3],['cedar',[1,2,7,2.2,1],4],['drystone',[1,2,5,.9,.5,0,1],6],['meadow',[1,2,8,6,1],4]]){
+          const make=a=>Array.from(KosikaCountry.build([{kind:k,at:a,size:.6}],S)),a=make(at);KosikaCountry.build([{kind:'rock',at:[9,9,1,9],size:1}],S);
+          const other=at.slice();other[seed]+=1;let low=9,wide=0,kinds=new Set();for(let i=0;i<a.length;i+=10){low=Math.min(low,a[i+1]);wide=Math.max(wide,Math.abs(a[i]-1));kinds.add(Math.floor(a[i+9]))}
+          out[k]={whole:a.length>0&&a.length%30===0&&a.every(isFinite),same:JSON.stringify(make(at))===JSON.stringify(a),differs:JSON.stringify(make(other))!==JSON.stringify(a),low,wide,kinds:[...kinds]}}
+        console.log(JSON.stringify(out));
+        """
+        run = subprocess.run(["node", "-e", script, str(here / "country.js"), str(here / "styles_data.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        for kind, widest in (("house", 3.4), ("rock", 1.3), ("cedar", 3.6), ("drystone", 2.8), ("meadow", 4.3)):
+            with self.subTest(kind=kind):
+                q = got[kind]
+                self.assertTrue(q["whole"] and q["same"] and q["differs"], q)
+                self.assertGreater(q["low"], -0.12)
+                self.assertLess(q["wide"], widest)
+                self.assertTrue(set(q["kinds"]) <= {5, 13, 14, 15}, q)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_cloak_draws_the_same_from_any_frame_and_stays_off_the_body(self):
         script = """
 require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];

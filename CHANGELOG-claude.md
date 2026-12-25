@@ -2,6 +2,22 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-26 · Houses, cedars, boulders, walls and meadows close to the characters
+
+New: `software/country.js`, `examples/software/lamplight.kos`. Changed: `std/software.kos`,
+`software/styles.js`, `software/player.html`, and the tools that load the player's files.
+
+- `sw_house`, `sw_cedar`, `sw_rock`, `sw_stone_wall` and `sw_meadow` each grow a piece by rule from its
+  size and a seed. A shot carries only those numbers.
+- `sw_problems` checks their numbers and that none blocks the camera; `sw_path_problems` says when a
+  figure walks through one.
+- The film styles weather the stone, grain the wood, and move leaves and grass with the scene's wind.
+  The pieces are sent to the graphics card once. The other looks show plain stand-ins.
+- "Lamplight", 13 seconds, is an original scene that shows them.
+
+Untested: live playback and its speed on a laptop. A piece cannot be moved by a track, and the editor
+has no buttons to add one yet.
+
 ## 2026-12-25 · Drawn cloth folds, and country that runs on to the mountains
 
 Changed: `software/styles.js`. New: `examples/software/first_snow.kos`. Film styles only.

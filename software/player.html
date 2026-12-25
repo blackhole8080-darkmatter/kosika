@@ -153,6 +153,7 @@ kbd{font:11px ui-monospace,Menlo,Consolas,monospace;border:1px solid #3a3b42;bor
 <script src="wardrobe.js"></script>
 <script src="cloth.js"></script>
 <script src="city.js"></script>
+<script src="country.js"></script>
 <script src="styles_data.js"></script>
 <script src="styles.js"></script>
 <script src="skin_person.js"></script>
@@ -844,6 +845,12 @@ function drawFrame(t){
       else{for(let i=0;i<=n;i++){const u=-s+2*s*i/n;seg([c[0]+u,0,c[2]-s],[c[0]+u,0,c[2]+s],1,0.13);seg([c[0]-s,0,c[2]+u],[c[0]+s,0,c[2]+u],1,0.13)}
       // a hatched contact shadow under the feet
       for(const rt of scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root'))){const hip=ap(P[rt.name],[0,0,0]);for(let i=-5;i<=5;i++){const x=hip[0]+i*0.03;seg([x-0.06,0.001,hip[2]-0.1+Math.abs(i)*0.006],[x+0.06,0.001,hip[2]+0.1-Math.abs(i)*0.006],1.2,0.32)}}}}
+    // country pieces (software/country.js) are built for the film styles; every other look blocks them out
+    if(!styled&&['house','rock','cedar','drystone'].includes(pr.kind)){const a=pr.at,col=comic?(L.set||L.town):L.board,al=clay?0.45:0.85;
+      if(pr.kind==='house'){obox([a[0],a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);hill([a[0],a[3],a[1]],[a[2]+1.1,a[4]*0.42,a[4]+1.6],a[5]||0,col,al)}
+      else if(pr.kind==='drystone')obox([a[0],a[3]/2,a[1]],[a[2],a[3],a[4]],a[5]||0,col,al);
+      else if(pr.kind==='rock')hill([a[0],0,a[1]],[a[2]*2,a[2]*1.2,a[2]*1.8],a[3]*40,col,al);
+      else plainTree([a[0],a[1],a[2]*0.62,a[3]*0.8],[a[0],0,a[1]],0,t,col,al,clay?0.35:0.6)}
     if(pr.kind==='skyline'){for(let i=0;i<40;i++){const w=3+hash(i+40)*6,h=hash(i+80)*14*(0.4+0.6*Math.sin(i*0.7)**2),x=-pr.size/2+pr.size*(i+hash(i)*0.6)/40,z=pr.at[2]-hash(i+9)*20;
       if(comic) box([x,h/2-20,z],[w,h+40,5],V.mul(L.town,0.8+0.4*hash(i+3)),3);
       else{const a=[x-w/2,-2,z],b=[x+w/2,-2,z],c2=[x+w/2,h,z],d=[x-w/2,h,z];seg(a,d,1.2,0.35);seg(d,c2,1.2,0.35);seg(c2,b,1.2,0.35)}}}
@@ -982,7 +989,7 @@ function drawFrame(t){
       const bodies=sculptedNow.map((f,i)=>{const s=sculptFor(f.pre,f.words,scene.parts),Pb={};for(const n of s.body.parts)Pb[n]=P[f.pre+n];if(s.body.look.film)Object.assign(Pb,window.KosikaFigure.settle(Pb,s.body.look)),fingersOf(Pb,f.pre,props,tp);const lk=s.body.look,bd={full_beard:1,short_beard:.8,goatee:0}[lk.facial_hair]||0;return {vao:s.vao,count:s.count,type:s.type,id:i+1,rest:{shape:lk.film?window.KosikaFigure.shapeOf(lk):null,head:s.body.restPose.head.t,chest:s.body.restPose.chest.t,look:[lk.woman?1:0,Math.min(1,lk.muscle),lk.long_beard?.8:bd,lk.hair==='topknot'?1:0],feel:lk.film?feelingOf(f.pre+'head',tp):[0,0,0,0],wear:lk.wear?window.KosikaWardrobe.dials(lk.wear):[0,0,0]},drape:lk.film&&lk.hair==='long'?[...s.body.restPose.chest.t,.285-window.KosikaFigure.inset(lk)]:null,rack:[s.body.parts.indexOf('chest'),lk.wear&&lk.wear.outer?.016:.004],hip:lk.film&&[...s.body.restPose.thigh_l.t,lk.wear&&(!lk.wear.legs||lk.wear.legs==='skirt')?.002:.013],thighs:['thigh_l','thigh_r','root'].map(n=>s.body.parts.indexOf(n)).concat(lk.wear?window.KosikaWardrobe.hem(lk.wear):0),bones:window.KosikaSculpt.skin(s.body,Pb),mats:[].concat(...kitPal(L,f).mats),sway:s.body.loose?[...window.KosikaFigure.sway(poseAt,f.pre,tp,wind?wind.map(v=>Math.max(-1.6,Math.min(1.6,v*.3))):[.5,-.2],i),...jawDrop(P[f.pre+'head'],f.pre+'head',tp)]:null}});
       const hips=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).slice(0,2).map(q=>ap(P[q.name],[0,0,0])),mid=hips.length?V.mul(hips.reduce((a,b)=>V.add(a,b),[0,0,0]),1/hips.length):cam.look;
       const moon=props.find(p=>p.kind==='moon'),sun=moon?[...V.norm(V.sub(moon.at,cam.eye)),Math.atan(moon.size/V.len(V.sub(moon.at,cam.eye)))]:null;
-      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),puffs:dustPuffs(props,tp,cam),...fireLights(props,t,cam),wet:(props.find(p=>p.kind==='dressing'&&t>=p.t0&&t<=p.t1)||{}).size||0,sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
+      styler.draw({plate:window.__plate||null,style:styled,W,H,ss:window.__still?(window.KS_SS||1.5):playing?Math.min(1,960/W):Math.min(1.5,2200/W),t,boil,vp,cam,light:shotLight(styled,t),focus:mid,tris:new Float32Array(tris),solidVAO,solidBuf,bodies,still:window.KosikaCountry?window.KosikaCountry.build(props.filter(p=>t>=p.t0&&t<=p.t1),styled):null,wind,lines:new Float32Array(segs.slice(faceFrom,faceTo)),trails:swordTrails(props,t,tp),puffs:dustPuffs(props,tp,cam),...fireLights(props,t,cam),wet:(props.find(p=>p.kind==='dressing'&&t>=p.t0&&t<=p.t1)||{}).size||0,sun,impact:impact?[burst[0],burst[1]]:null,city:city?city.tris:null,cityLift:city?cityLift(cityProp,t):0});
       // speed lines go over the painting, on the screen itself
       if(flat.length&&!impact){for(let i=6;i<flat.length;i+=9)flat[i]*=sc;gl.useProgram(line);gl.bindVertexArray(lineVAO);gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(flat),gl.DYNAMIC_DRAW);gl.uniform2f(U(line,'res'),W/2,H/2);gl.uniform3fv(U(line,'ink'),L.ink);gl.uniform3fv(U(line,'accent'),L.accent);gl.uniform3fv(U(line,'paper'),L.paper);gl.uniform1f(U(line,'tint'),0);gl.uniform2f(U(line,'shift'),0,0);gl.uniform1f(U(line,'screen'),1);
         gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,6,flat.length/9);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.uniform1f(U(line,'screen'),0)}
