@@ -293,6 +293,26 @@ console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),nea
             self.assertAlmostEqual(z, v)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_only_a_long_garment_has_a_hem_and_the_eyes_light_stays_inside_the_eye(self) -> None:
+        script = r"""
+globalThis.window=globalThis;const fs=require('fs'),path=require('path');for(const f of ['figure.js','wardrobe.js'])(0,eval)(fs.readFileSync(path.join(process.argv[1],f),'utf8'));
+const hems=Object.fromEntries(['kurta','overcoat','dress','hoodie','jacket',null].map(outer=>[outer,KosikaWardrobe.hem({outer})]));
+const F=KosikaFigure,c=[.5,.5,.5],white=[1,1,1],iris=[.3,.2,.1],out=[];
+for(const look of [{},{woman:true},{bulk:1}])for(const lit of [1,-1])for(const blink of [0,.5]){
+  const f=F.face({blink,smile:0,brow:0,open:0,look,white,iris,pupil:[0,0,0],ink:[0,0,0],hair:c,skin:c,dark:c,lit});
+  const box=s=>{const p=[...s.a,...s.b],x=p.map(q=>q[0]),y=p.map(q=>q[1]);return [Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)]};
+  const at=f.strips.findIndex(s=>s.col.every(v=>v===1)),eye=box(f.strips[at]),next=f.strips.findIndex((s,i)=>i>at&&s.col===iris),i=box(f.strips[next]);
+  out.push(Math.max(eye[0]-i[0],i[1]-eye[1],eye[2]-i[2],i[3]-eye[3]))}
+console.log(JSON.stringify({hems,over:Math.max(...out)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("kurta", "overcoat", "dress"):
+            self.assertLess(made["hems"][name], -0.2, name)
+        self.assertEqual([made["hems"][name] for name in ("hoodie", "jacket", "null")], [0, 0, 0])
+        self.assertLess(made["over"], 0.0015)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_faces_differ_and_an_eye_at_rest_is_cut_by_its_lids(self) -> None:
         script = r"""
 globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));

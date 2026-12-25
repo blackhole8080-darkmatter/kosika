@@ -2,6 +2,22 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Skirts that cover a bent knee, and clearer light on faces
+
+Changed: `software/styles.js`, `figure.js`, `player.html`, `wardrobe.js`, `tests/test_software_page.py`.
+Film figures only; the grey, chalkboard and comic figures are as they were.
+
+- A skirt, kurta or long coat now lies over a bent leg. Before, a raised knee came through the cloth.
+  Trousers under a long garment lie flat, so they no longer show through its back.
+- Shade on a face falls in clean steps with a crisp edge, and hair casts its shadow on the forehead.
+- Eyes are darker above and brighter below, with highlights on the side the light comes from.
+- Cheekbones run into the jaw. In three-quarter view the far one used to stick out.
+
+Tests run: `tests/test_software_page.py`, 41, one of them new. No `.kos` file changed.
+Skirts, faces and ten feelings were checked by eye on stills, in the styles sandhya and nagari.
+
+Untested: live playback on a laptop, and very fast kicks in a skirt.
+
 ## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
 
 Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,
