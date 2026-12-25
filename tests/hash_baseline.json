@@ -235,6 +235,10 @@
   "344d5965baae0ec3c193f5c536bde648444ebc458d2128e63009c46eb5ed60fb",
   "d13ceab4c865c6fb50265a73faefc048aece9acf79351799aaa58095914857b2"
  ],
+ "conformance/failing/too_large.kos": [
+  "2dd05b9d07d5dfc73e81bc283380e13c8c8a5e11babb578d5c5db4b4258badc5",
+  "231f9c1fd261bf3266bafea5aea9fa08c8a07d5089818bd01b2efbd4c289bb3f"
+ ],
  "conformance/failing/workflow_for_limit.kos": [
   "cb001232b25c3c17e9b598454f64907ef0dbd4f55956d3e03f7d73034b422fcd",
   "1a9cc4e566dfaec328fd7cf3db5251a1448b02561d124e4fde9025e48fb34fd3"
@@ -998,6 +1002,10 @@
  "examples/software/yard.kos": [
   "579cc8707909705f1348981401aa9e0394eacd98b47a1ea0aab01687ddde2b8c",
   "dd869b88bebb6ddce265030f435c88bf0dabdb7e27da0c1ce30992af5462bfc4"
+ ],
+ "examples/standalone/primes.kos": [
+  "18fd8c678f6a8e93619585ccb1ff5b56bd37b33751c84c447783760873971a29",
+  "8328ae4c7a1d2e3be2143d98e5129d958c4f58b6e4bc009bbc8074e67a5af763"
  ],
  "examples/strokes/plates.kos": [
   "cf99ceb051f71bb9f3980fa5774c92b8077ef3099a309fec967442dcaaaefa18",

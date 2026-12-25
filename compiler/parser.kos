@@ -1,0 +1,325 @@
+// compiler/parser.kos: a program's words in, what they mean as a tree out.
+//
+// It reads the part of Kosika the compiler can build: records of numbers and
+// yes or no values, and functions with let, var, if, while, repeat, ranges,
+// early returns and fail. Anything else is refused by name and line. A
+// `test` is passed over, since the engines run those.
+
+import "lexer.kos"
+
+export [Node, Function, Shape, Source, source_of]
+
+// One piece of a program. `kind` says what it is, `text` its name, sign or
+// digits, `note` one thing more, and `kids` the pieces it is made of.
+record Node { kind: Text text: Text note: Text line: Number kids: Node[] }
+
+record Function { name: Text inputs: Node[] output: Text deepest: Number body: Node line: Number }
+record Shape { name: Text fields: Node[] }
+record Source { shapes: Shape[] functions: Function[] }
+
+// A piece, and the place of the first word after it.
+record Read { node: Node at: Number }
+
+fn node(kind: Text, text: Text, line: Number, kids: Node[]) -> Node {
+  return {kind: kind, text: text, note: "", line: line, kids: kids}
+}
+
+fn shown(word: Token) -> Text {
+  return if word.kind == "EOF" { "the end" } else { "'" + word.value + "'" }
+}
+
+// The place after the word wanted, which has to be at `at`.
+fn after(words: Token[], at: Number, wanted: Text) -> Number {
+  let word = words[at]
+  if word.value != wanted or word.kind == "STRING" {
+    fail f"Expected '{wanted}' at {word.line}:{word.column}, got {shown(word)}"
+  }
+  return at + 1
+}
+
+fn name_at(words: Token[], at: Number) -> Text {
+  let word = words[at]
+  if word.kind != "IDENT" { fail f"Expected a name at {word.line}:{word.column}, got {shown(word)}" }
+  return word.value
+}
+
+// How tightly a sign between two values binds: 0 for a word that is none.
+fn binding_of(word: Token) -> Number {
+  if word.kind == "STRING" or word.kind == "NUMBER" { return 0 }
+  return match word.value {
+    case "or" { 1 }
+    case "and" { 2 }
+    case "==" { 3 }
+    case "!=" { 3 }
+    case "<" { 4 }
+    case "<=" { 4 }
+    case ">" { 4 }
+    case ">=" { 4 }
+    case "+" { 5 }
+    case "-" { 5 }
+    case "*" { 6 }
+    case "/" { 6 }
+    case "%" { 6 }
+    case _ { 0 }
+  }
+}
+
+// `{ ... }`: the lines between two braces.
+fn block_at(words: Token[], start: Number) -> Read recurse 64 {
+  var at = after(words, start, "{")
+  var kids: Node[] = []
+  while words[at].value != "}" or words[at].kind == "STRING" {
+    let found = line_at(words, at)
+    kids = kids.append(found.node)
+    at = found.at
+  }
+  if kids.length() == 0 { fail f"Empty block at line {words[start].line}" }
+  return {node: node("block", "", words[start].line, kids), at: at + 1}
+}
+
+// One line of a body: a let, a var, a change to a var, or a value.
+fn line_at(words: Token[], start: Number) -> Read recurse 64 {
+  let word = words[start]
+  if word.kind == "IDENT" and (word.value == "let" or word.value == "var") {
+    let name = name_at(words, start + 1)
+    var at = start + 2
+    var kind = ""
+    if words[at].value == ":" {
+      kind = name_at(words, at + 1)
+      at += 2
+    }
+    let found = value_at(words, after(words, at, "="), 0)
+    return {
+      node: {kind: word.value, text: name, note: kind, line: word.line, kids: [found.node]}
+      at: found.at
+    }
+  }
+  if word.kind == "IDENT" {
+    let sign = words[start + 1]
+    if sign.kind == "SYMBOL" and sign.value == "=" {
+      let found = value_at(words, start + 2, 0)
+      return {node: node("set", word.value, word.line, [found.node]), at: found.at}
+    }
+    if sign.kind == "OP" and ["+=", "-=", "*=", "/="].contains(sign.value) {
+      let found = value_at(words, start + 2, 0)
+      let sum = node(kind: "sign", text: sign.value.slice(0, 1), line: word.line, kids: [node("name", word.value, word.line, []), found.node])
+      return {node: node("set", word.value, word.line, [sum]), at: found.at}
+    }
+  }
+  return value_at(words, start, 0)
+}
+
+// `if`, `while` and the rest: what may stand only where a whole value may.
+fn wide_at(words: Token[], start: Number) -> Read recurse 64 {
+  let word = words[start]
+  let line = word.line
+  if word.value == "break" or word.value == "continue" {
+    return {node: node(word.value, "", line, []), at: start + 1}
+  }
+  if word.value == "return" {
+    let found = value_at(words, start + 1, 0)
+    return {node: node("return", "", line, [found.node]), at: found.at}
+  }
+  if word.value == "fail" {
+    if words[start + 1].kind != "STRING" { fail f"The compiler can only build `fail` with a plain text yet (line {line})" }
+    return {node: node("fail", words[start + 1].value, line, []), at: start + 2}
+  }
+  if word.value == "if" {
+    let test = value_at(words, start + 1, 0)
+    let yes = block_at(words, test.at)
+    if words[yes.at].kind != "IDENT" or words[yes.at].value != "else" {
+      return {node: node("if", "", line, [test.node, yes.node]), at: yes.at}
+    }
+    let no = if words[yes.at + 1].value == "if" { value_at(words, yes.at + 1, 0) } else { block_at(words, yes.at + 1) }
+    return {node: node("if", "", line, [test.node, yes.node, no.node]), at: no.at}
+  }
+  if word.value == "while" {
+    let test = value_at(words, start + 1, 0)
+    let body = block_at(words, test.at)
+    return {node: node("while", "", line, [test.node, body.node]), at: body.at}
+  }
+  if word.value == "repeat" {
+    let count = value_at(words, start + 1, 1)
+    let body = block_at(words, after(words, count.at, "times"))
+    return {node: node("repeat", "", line, [count.node, body.node]), at: body.at}
+  }
+  // for NAME in A to B, or A until B
+  let name = name_at(words, start + 1)
+  let first = value_at(words, after(words, start + 2, "in"), 0)
+  let way = words[first.at].value
+  if way != "to" and way != "until" { fail f"The compiler can only build `for` over `a to b` or `a until b` yet (line {line})" }
+  let last = value_at(words, first.at + 1, 0)
+  let next = words[last.at].value
+  if next == "where" or next == "limit" { fail f"The compiler cannot build `{next}` in a `for` yet (line {line})" }
+  let body = block_at(words, last.at)
+  return {node: {kind: "for", text: name, note: way, line: line, kids: [first.node, last.node, body.node]}, at: body.at}
+}
+
+// The values between brackets, each with the name it was given, if any.
+fn given_at(words: Token[], start: Number) -> Read recurse 64 {
+  var at = start
+  var kids: Node[] = []
+  while words[at].value != ")" or words[at].kind == "STRING" {
+    var name = ""
+    if words[at].kind == "IDENT" and words[at + 1].value == ":" {
+      name = words[at].value
+      at += 2
+    }
+    let found = value_at(words, at, 0)
+    kids = kids.append(node("given", name, words[at].line, [found.node]))
+    at = found.at
+    if words[at].value != ")" { at = after(words, at, ",") }
+  }
+  return {node: node("all", "", words[start].line, kids), at: at + 1}
+}
+
+// `{name: value, ...}`
+fn record_at(words: Token[], start: Number) -> Read recurse 64 {
+  var at = after(words, start, "{")
+  var kids: Node[] = []
+  while words[at].value != "}" or words[at].kind == "STRING" {
+    let name = name_at(words, at)
+    let found = value_at(words, after(words, at + 1, ":"), 0)
+    kids = kids.append(node("field", name, words[at].line, [found.node]))
+    at = found.at
+    if words[at].value == "," { at += 1 }
+  }
+  return {node: node("record", "", words[start].line, kids), at: at + 1}
+}
+
+// A value whose signs bind at least as tightly as `least`. 0 takes in
+// `if`, `while` and the other wide forms.
+fn value_at(words: Token[], start: Number, least: Number) -> Read recurse 64 {
+  let word = words[start]
+  let line = word.line
+  let wide = ["if", "while", "repeat", "for", "return", "break", "continue"]
+  if least == 0 and word.kind == "IDENT" {
+    if wide.contains(word.value) { return wide_at(words, start) }
+    if word.value == "fail" and words[start + 1].kind != "SYMBOL" { return wide_at(words, start) }
+    if word.value == "match" or word.value == "try" { fail f"The compiler cannot build `{word.value}` yet (line {line})" }
+  }
+  var left = node("none", "", line, [])
+  var at = start + 1
+  if word.kind == "NUMBER" {
+    if word.value.contains(".") or word.value.lower().contains("e") {
+      fail f"The compiler can only build whole numbers yet, not {word.value} (line {line})"
+    }
+    left = node("number", word.value, line, [])
+  } else if word.kind == "STRING" {
+    fail f"The compiler cannot build texts yet (line {line})"
+  } else if word.value == "-" or word.value == "not" {
+    let found = value_at(words, start + 1, 7)
+    left = node(kind: "before", text: word.value, line: line, kids: [found.node])
+    at = found.at
+  } else if word.value == "(" {
+    let found = value_at(words, start + 1, 0)
+    left = found.node
+    at = after(words, found.at, ")")
+  } else if word.value == "{" {
+    let found = record_at(words, start)
+    left = found.node
+    at = found.at
+  } else if word.value == "[" {
+    fail f"The compiler cannot build lists yet (line {line})"
+  } else if word.kind == "IDENT" {
+    if ["ref", "fn", "null"].contains(word.value) { fail f"The compiler cannot build `{word.value}` as a value yet (line {line})" }
+    if word.value == "true" or word.value == "false" {
+      left = node("truth", word.value, line, [])
+    } else if words[at].kind == "SYMBOL" and words[at].value == "(" {
+      let given = given_at(words, at + 1)
+      left = node(kind: "call", text: word.value, line: line, kids: given.node.kids)
+      at = given.at
+    } else {
+      if words[at].kind == "STRING" { fail f"The compiler cannot build texts yet (line {line})" }
+      left = node("name", word.value, line, [])
+    }
+  } else {
+    fail f"Expected a value at {word.line}:{word.column}, got {shown(word)}"
+  }
+  // What follows it: `.method(...)`. A minus or a `not` takes these inside.
+  while words[at].kind == "SYMBOL" and (words[at].value == "." or words[at].value == "[") {
+    if words[at].value == "[" { fail f"The compiler cannot build lists yet (line {words[at].line})" }
+    let name = name_at(words, at + 1)
+    if words[at + 2].value != "(" { fail f"The compiler cannot build `.{name}` yet (line {words[at].line})" }
+    let given = given_at(words, at + 3)
+    left = node(kind: "method", text: name, line: words[at].line, kids: [node("given", "", line, [left])].concat(given.node.kids))
+    at = given.at
+  }
+  while least < 7 {
+    let tight = binding_of(words[at])
+    if tight == 0 or tight < least { break }
+    let right = value_at(words, at + 1, tight + 1)
+    left = node(kind: "sign", text: words[at].value, line: words[at].line, kids: [left, right.node])
+    at = right.at
+  }
+  return {node: left, at: at}
+}
+
+// The `name: Type` pairs up to `close`, each a node with its type in `note`.
+fn pairs_at(words: Token[], start: Number, close: Text) -> Read {
+  var at = start
+  var kids: Node[] = []
+  while words[at].value != close {
+    let name = name_at(words, at)
+    if name == "fn" or name == "private" { fail f"The compiler cannot build `{name}` in a record yet (line {words[at].line})" }
+    let kind = name_at(words, after(words, at + 1, ":"))
+    kids = kids.append({kind: "pair", text: name, note: kind, line: words[at].line, kids: []})
+    at += 3
+    if words[at].value == "," { at += 1 } else {
+      if words[at].value != close and words[at].kind != "IDENT" { fail f"The compiler can only build Number and Bool yet, not {kind}{words[at].value} (line {words[at].line})" }
+    }
+  }
+  return {node: node("pairs", "", words[start].line, kids), at: at + 1}
+}
+
+fn function_at(words: Token[]) -> Function {
+  let name = name_at(words, 1)
+  let inputs = pairs_at(words, after(words, 2, "("), ")")
+  let output = name_at(words, after(words, inputs.at, "->"))
+  var at = inputs.at + 2
+  var deepest = 1
+  if words[at].value == "recurse" {
+    deepest = words[at + 1].value.to_number().or(0)
+    if deepest < 1 or deepest > 128 { fail "Recursion limit must be an integer from 1 to 128" }
+    at += 2
+  }
+  if words[at].value == "ensures" { fail f"The compiler cannot build `ensures` yet (line {words[at].line})" }
+  let body = block_at(words, at)
+  if body.node.kids.last().value().kind != "return" { fail f"A fn must end with a `return` line (line {words[body.at - 1].line})" }
+  return {name: name, inputs: inputs.node.kids, output: output, deepest: deepest, body: body.node, line: words[0].line}
+}
+
+fn source_of(source: Text) -> Source {
+  let words = tokens_of(source)
+  var shapes: Shape[] = []
+  var functions: Function[] = []
+  var at = 0
+  while words[at].kind != "EOF" {
+    let word = words[at]
+    // Each declaration is cut out whole, from its first word to its last brace.
+    var end = at
+    var open = 0
+    var opened = false
+    while words[end].kind != "EOF" and not (opened and open == 0) {
+      if words[end].kind == "SYMBOL" {
+        if words[end].value == "{" {
+          open += 1
+          opened = true
+        }
+        if words[end].value == "}" { open -= 1 }
+      }
+      end += 1
+    }
+    if opened and open > 0 { fail f"A brace is never closed (line {word.line})" }
+    let own = words.slice(at, end).append(words.last().value())
+    if word.value == "record" {
+      shapes = shapes.append({name: name_at(own, 1), fields: pairs_at(own, after(own, 2, "{"), "}").node.kids})
+    } else if word.value == "fn" {
+      functions = functions.append(function_at(own))
+    } else if word.value != "test" {
+      fail f"The compiler cannot build {shown(word)} yet (line {word.line}); it builds records of numbers and functions"
+    }
+    at = end
+  }
+  return {shapes: shapes, functions: functions}
+}
