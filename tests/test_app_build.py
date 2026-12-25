@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from kosika import app_build, app_nexus, app_reader, engines, kosi_door, page_browser
+from kosika import app_build, app_nexus, app_reader, engines, kosi_door, nexus_mind, page_browser
 from kosika.app_check import TODAY, Things, fits, judge
 from kosika.kosi_gate import GateError
 
@@ -167,6 +167,18 @@ def test_an_ask_for_an_app_is_known():
 
 
 # -------------------------------------------------------------- Nexus's rules
+
+def test_nexus_spells_a_field_as_the_app_does(tmp_path):
+    names = ["type", "Minutes needed", "2nd try", "how-long", "day", "clock"]
+    told = json.dumps(names)
+    file = tmp_path / "names.kos"
+    file.write_text(app_build.PROGRAM.read_text(encoding="utf-8").split('\ntest "')[0] + f"\n\ntest \"names\" {{\n  expect (for name in {told} {{ ap_ident(name) }}) == {json.dumps([app_nexus._name(n) for n in names])}\n}}\n", encoding="utf-8")
+    assert all("1 passed, 0 failed" in c["saw"] for c in app_build._tested(file))
+
+
+def test_nexus_knows_an_app_when_it_is_asked_for_one():
+    assert nexus_mind.has_sign("Please build me an app that keeps track of my plants and when I last watered them")
+
 
 def test_nexus_is_told_what_was_wrong_and_tries_again():
     part = {"title": "Size", "how": "text", "by": "height", "says": "tall from 100, else short"}

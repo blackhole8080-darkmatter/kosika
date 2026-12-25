@@ -14,6 +14,8 @@ That the two agree is good evidence and no proof: one model did both.
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any, Callable
 
 from .app_reader import WORDS, ReadError, _list, _record
@@ -22,11 +24,18 @@ TRIES = 3
 EXAMPLES = """You check a rule by hand. For each example, make up plain values and work out the answer the rule gives, step by step in your head. Make the examples differ, and put one right at an edge of the rule."""
 
 
+def _taken() -> list[str]:
+    """The words the app's own code keeps for itself, from where it says so."""
+
+    source = Path(__file__).with_name("app_assets").joinpath("app_builder.kos").read_text(encoding="utf-8")
+    return json.loads(re.search(r"^  let taken = (\[.*\])$", source, re.M)[1])
+
+
 def _name(text: str) -> str:
     """A field's name as the app's own code spells it (ap_ident)."""
 
-    out = "_".join("".join(c if c.isascii() and c.isalnum() else " " for c in text.lower()).split())
-    return f"field_{out}" if out[:1].isdigit() else out
+    out = re.sub(r"[^a-z0-9]+", "_", text.lower().lstrip("0123456789 ")).strip("_")
+    return f"the_{out}" if out in _taken() else out
 
 
 def _type(kind: str) -> str:

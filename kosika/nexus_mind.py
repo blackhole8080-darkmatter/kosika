@@ -25,7 +25,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kosi_door, kosi_memory, kosi_voice, nexus_news, nexus_worker, study_site
+from . import app_build, kosi_door, kosi_memory, kosi_voice, nexus_news, nexus_worker, study_site
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
