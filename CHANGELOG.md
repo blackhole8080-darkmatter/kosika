@@ -3,6 +3,14 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: an easier first five minutes
+
+Kosika installs with one line and no Git. `kosika play` in a plain install now
+says that the engine's source is missing, where it used to say Go was.
+`kosika start` no longer tells a newcomer about a model router they never had,
+and `kosika --version` works. `tools/newcomer/try_it.py` does every step of the
+start page on fresh Windows, macOS and Linux computers.
+
 ## Unreleased: borrowing
 
 A record can use another record's functions in one visible line:

@@ -21,7 +21,7 @@ An early prototype (earlier codename: Synapse). Not ready to depend on — see
 ## Start here
 
 ```text
-python -m pip install .
+python -m pip install https://github.com/blackhole8080-darkmatter/kosika/archive/refs/heads/studio.zip
 kosika new hello && cd hello          # a complete agent, with its own test
 kosika test main.kos                  # the test supplies the model's answers
 kosika run main.kos --input input.json --model-fixture responses.json
@@ -169,7 +169,9 @@ The first opens it on this computer. The second writes one page of about 8 MB
 that holds the app and Kosika itself, so it opens on another computer or a
 phone with no server and no network. The functions cannot reach a file, the
 network or a model, and `kosika test` can play a whole game without a screen.
-Both commands need Go installed, for the Go engine.
+Both commands need Go, and Kosika
+installed from its whole folder with `python -m pip install -e .`, because the
+Go engine is built from the source in that folder.
 
 ## The same functions in Python or Go
 

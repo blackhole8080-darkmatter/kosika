@@ -37,6 +37,15 @@ class EngineError(RuntimeError):
     """An engine cannot be used, in words a person can act on."""
 
 
+#: Said when this copy came without native/, as every plain install does.
+NO_SOURCE = (
+    "Live apps run on Kosika's Go engine, and its source did not come with this "
+    "install. Install Go (https://go.dev/dl/), download the whole Kosika folder "
+    "(https://github.com/blackhole8080-darkmatter/kosika/archive/refs/heads/studio.zip), "
+    "and in that folder run: python -m pip install -e ."
+)
+
+
 def native_build_path() -> Path:
     """Where the Go engine is built: ~/.kosika/bin, beside Kosika's own files."""
 

@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .engines import NATIVE_SOURCE, EngineError, delegate, get, native_build_path
+from .engines import NATIVE_SOURCE, NO_SOURCE, EngineError, delegate, get, native_build_path
 
 
 def browser_engine() -> Path:
@@ -29,6 +29,8 @@ def browser_engine() -> Path:
     if not go or not sources:
         if ready:
             return folder
+        if not sources:
+            raise EngineError(NO_SOURCE)
         raise EngineError("Saving a page needs Go once, to build the engine for web pages: https://go.dev/dl/")
     folder.mkdir(parents=True, exist_ok=True)
     fresh = folder / f"kosika-{os.getpid()}.wasm"
@@ -60,9 +62,12 @@ def browser_engine() -> Path:
 def play(file: Path, port: int, save: Path | None) -> int:
     """Open the app, or write its page, and give back the exit code."""
 
+    engine = get("go")
+    if not (NATIVE_SOURCE / "main.go").is_file() and engine.command() is None:
+        raise EngineError(NO_SOURCE)
     arguments = ["play", str(file)]
     if save is None:
         arguments += ["--port", str(port)]
     else:
         arguments += ["--save", str(save), "--engine-folder", str(browser_engine())]
-    return delegate(get("go"), arguments)
+    return delegate(engine, arguments)

@@ -9,6 +9,7 @@ from unittest import mock
 from pathlib import Path
 
 from kosika import app as studio
+from kosika.agents_home import FETCH
 from kosika.cli import build_parser
 from kosika.quickstart import STARTERS, choose_model, one_model_warning, start_plan
 
@@ -217,6 +218,13 @@ def test_opening_studio_does_not_wait_long_for_the_model_router(tmp_path, monkey
     assert quickstart.wake_models(5.0) == ([ai_page.ROUTER_STARTING], True)
     monkeypatch.setattr(quickstart, "wake_router", lambda wait: "It is not there.")
     assert quickstart.wake_models(5.0) == (["It is not there."], False)
+
+    # A plain install never had a router: the newcomer is not told about it.
+    absent = f"Kosika's model router is not at X. {FETCH}"
+    monkeypatch.setattr(quickstart, "wake_router", lambda wait: absent)
+    monkeypatch.setattr(quickstart, "wake_ollama", lambda wait: quickstart.NO_OLLAMA)
+    assert quickstart.wake_models(5.0) == ([], False)
+    monkeypatch.setattr(quickstart, "wake_router", lambda wait: "It is not there.")
 
     # With no router, a slow Ollama is given longer: it is the only model.
     waits = []

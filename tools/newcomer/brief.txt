@@ -1,0 +1,11 @@
+Make me a study website about plants with flash cards and a short quiz.
+
+Notes:
+
+# Plants
+Photosynthesis is how plants make sugar from light, water and carbon dioxide.
+Chlorophyll is the green pigment that absorbs light.
+Stomata are small openings in the leaf that let gas in and out.
+Oxygen is released when water is split.
+The roots take up water from the soil.
+Xylem is the tissue that carries water up the plant.
