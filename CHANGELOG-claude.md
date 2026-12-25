@@ -17,6 +17,17 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Steps between ways of standing
+
+New: `std/software_steps.kos`. A figure goes from stance to stance on its feet: it walks, turns round
+by stepping, or moves one foot, with the heel landing first and the arms swinging against the legs.
+`examples/software/change_of_watch.kos`, "Change of Watch", is a 16 second short acted this way.
+
+Tests: 6 in `software_steps.kos` and 1 in `change_of_watch.kos`, on both engines. They measure that no
+foot on the floor slides 12 mm or more between film frames, or sinks 4 mm, and that one is always down.
+Untested: live playback on a laptop. It walks forward only, on level ground, and does not look out for
+other figures or for set pieces in the way.
+
 ## 2026-12-25 · Bodies with a waist, and ways of standing
 
 Changed: `software/figure.js` reshapes the film figures: a narrower waist, sloping shoulders, fuller
