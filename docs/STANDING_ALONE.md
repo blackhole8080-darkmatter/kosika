@@ -20,16 +20,18 @@ Counted on 2026-12-25.
 - **Without Go** the Python engine does all of its work. The desktop windows
   need Go.
 - **Without both**, nothing ran until the compiler in [`compiler/`](../compiler/README.md).
-  It builds small number programs that run by themselves.
+  It builds programs of numbers, texts, lists and records that run by
+  themselves, and it builds itself.
 
 ## The way there
 
 1. Small number programs that run by themselves. **Built.**
-2. Texts, lists and records. Kosika also needs a way to get a character's
-   number and to make a character from one; it has neither.
-3. Decimals, `match`, `try` and imports, and the type checker in Kosika.
-4. The compiler builds itself. From then on neither engine is needed to make
-   or run plain Kosika programs.
+2. Texts, lists and records, and an input. **Built.**
+3. The compiler builds itself. **Built**, sooner than planned: it needs no
+   decimals. An engine is needed once, to make the first one.
+4. Decimals, `try` and imports, a way to write a file, and the type checker in
+   Kosika. After this neither engine is needed to check, make or run plain
+   Kosika programs.
 5. Windows and phones as targets.
 6. Agents, tools, models and run records, then Studio.
 
