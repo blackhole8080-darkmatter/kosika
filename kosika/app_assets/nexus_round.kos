@@ -18,7 +18,8 @@ export [NrAct, NrFind, NrFinds, NrPapers, NrPick, NrPaper, NrIdea, NrBuilt, NrLe
 
 record NrAct { action: Text given: Bool }
 record NrAnswer { ok: Bool }
-record NrFind { name: Text about: Text }
+// own is true for a part of Kosika itself that is still Python (kosika/nexus_own.py).
+record NrFind { name: Text about: Text own: Bool }
 // at is the find's place in the list it came from.
 record NrPick { at: Number points: Number topic: Text why: Text }
 record NrChosen { picks: NrPick[] }
@@ -74,8 +75,10 @@ fn nr_shared(plain: Text, words: Text[]) -> Text[] {
   return for word in words where plain.contains(" " + word + " ") { word }
 }
 
-// The topic a find helps most, with its points; no topic gives 0.
+// The topic a find helps most, with its points; no topic gives 0. Kosika's
+// own parts weigh as much as the best finds, so a round holds some of both.
 fn nr_topics_of(find: NrFind, at: Number) -> NrPick {
+  if find.own { return {at: at, points: 12, topic: "standing without Python", why: "helps Kosika stand without Python (a part of Kosika that is still Python today)"} }
   let name = nr_plain(find.name)
   let both = nr_plain(find.name + " " + find.about)
   var best: NrPick = {at: at, points: 0, topic: "", why: ""}
@@ -146,7 +149,7 @@ fn nr_tell(r: NrRound) -> NrTold {
     lines = lines.append("Built, and tested in both of Kosika's engines:")
     for b in r.built {
       lines = lines.append("- " + b.name + ": " + b.about)
-      lines = lines.append("  It " + b.why + ". It gets all " + b.examples.to_text() + " published examples right, " + b.hidden.to_text() + " of them kept from the model. Source: " + b.link)
+      lines = lines.append("  It " + b.why + ". It gets all " + b.examples.to_text() + " examples right, " + b.hidden.to_text() + " of them kept from the model. Source: " + b.link)
     }
   }
   if not r.left.is_empty() {
@@ -246,13 +249,17 @@ test "nothing is allowed without a permission, and never what is not listed" {
 }
 
 test "a find is chosen for what it helps, one topic after another" {
-  a: NrFind[] = [{name: "add", about: "Add two integers."}, {name: "count_vowels", about: "Count the vowels in a string."},
-                 {name: "is_anagram", about: "Two words with the same letters."}, {name: "euclidean_distance", about: "How far two vectors are apart."}]
+  a: NrFind[] = [{name: "add", about: "Add two integers.", own: false}, {name: "count_vowels", about: "Count the vowels in a string.", own: false},
+                 {name: "is_anagram", about: "Two words with the same letters.", own: false}, {name: "euclidean_distance", about: "How far two vectors are apart.", own: false}]
   picks = nr_choose(a, 2)
   expect (for p in picks { p.at }) == [2, 3]
   expect picks[1].why == "helps the Brain and learning (distance)"
   expect nr_choose(a, 9).length() == 3
   expect nr_choose([], 2) == []
+  // One of Kosika's own parts is taken beside the best find, never only those.
+  own = a.concat([{name: "word_root", about: "A word without its ending.", own: true}, {name: "named_type", about: "A type's name.", own: true}])
+  expect (for p in nr_choose(own, 2) { p.at }) == [3, 4]
+  expect (for p in nr_choose(own, 4) { p.topic }).unique().length() == 3
 }
 
 test "a paper needs more than one passing word, and is told once" {
@@ -266,7 +273,7 @@ test "the summary says what was built, what failed and what changed" {
                 left: [{name: "mux", why: "it failed a hidden example"}], has: [], ideas: [], news: [], saved: "It is saved on my own branch. Nothing was merged.", trouble: ""}
   t = nr_tell(r)
   expect t.title == "Nexus built 1 function on 24 December"
-  expect t.text.contains("all 7 published examples right, 2 of them kept from the model")
+  expect t.text.contains("all 7 examples right, 2 of them kept from the model")
   expect t.text.contains("mux: it failed a hidden example")
   expect t.text.ends_with("I read 1 new page. It is saved on my own branch. Nothing was merged.")
 }

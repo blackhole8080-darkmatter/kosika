@@ -4,9 +4,10 @@
     python -m kosika.nexus_round publish    save on nexus/work, merge, write the summary
 
 A round reads open libraries (nexus_sources.py), takes small functions that
-come with published examples, has Nexus's own mind write them in Kosika
+come with published examples, and parts of Kosika that are still Python
+(nexus_own.py), has Nexus's own mind write them in Kosika
 (nexus_mind.py: the model writes, Kosika tests), and keeps one only when both
-engines give every published example, a third of which the model never saw.
+engines give every example, a third of which the model never saw.
 What is kept goes to std/found.kos on the branch nexus/work. It is added to
 studio only when it changes nothing but the files in MINE and when "Kosika
 checks" and "Windows installer" pass on that very commit, as branch protection
@@ -38,7 +39,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Any, Callable
 
-from . import builtin_methods, nexus_sources, nexus_worker
+from . import builtin_methods, nexus_own, nexus_sources, nexus_worker
 from .ast import Program
 from .nexus_sources import literal
 
@@ -63,13 +64,12 @@ LAPTOP_FILE = "nexus/laptop.jsonl"
 CHECKS = ("kosika-manifest-check.yml", "desktop.yml")
 PATIENCE = 60 * 60  # seconds to wait for them
 LOG = "Nexus's work log"
-HEAD = """// std/found.kos: small functions Nexus found in open libraries and wrote again
-// in Kosika.
+HEAD = """// std/found.kos: small functions Nexus found in open libraries, and parts of
+// Kosika that were Python, written again in Kosika.
 //
 //   import "std/found.kos"
 //
-// Each one gives every example its original's authors published, in both of
-// Kosika's engines. Only the idea and the examples come from the original; the
+// Each one gives every example of its original, in both of Kosika's engines. Only the idea and the examples come from the original; the
 // link above each function leads there.
 """
 
@@ -143,6 +143,12 @@ def taken_names(root: Path = ROOT) -> set[str]:
     for path in (root / "kosika" / "std").glob("*.kos"):
         names |= set(re.findall(r"(?m)^\s*(?:fn|record|workflow|enum|shape|model|tool|agent|memory|choice)\s+(\w+)", path.read_text(encoding="utf-8")))
     return names
+
+
+def offered(finds: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Finds as the rules see them."""
+
+    return [{"name": f["name"], "about": f["about"], "own": f.get("own") is True} for f in finds]
 
 
 def shelve(shelf: list[dict[str, Any]], known: set[str], pages: list[tuple[str, str]],
@@ -330,7 +336,7 @@ def laptop_rows(root: Path = ROOT) -> list[dict[str, str]]:
 
 def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = None, fetch: nexus_sources.Get = nexus_sources.get,
          native: str | None = None, most: int = 3, read: int = 60, least_shelf: int = 25,
-         now: dt.datetime | None = None, model: str = "", sanjaya: str = "", told: Callable[[str], None] = print) -> dict[str, Any]:
+         now: dt.datetime | None = None, model: str = "", sanjaya: str = "", own: Callable[[], list[dict[str, Any]]] = nexus_own.finds, told: Callable[[str], None] = print) -> dict[str, Any]:
     """One round in this checkout. It changes only the files in MINE."""
 
     given = permitted(root) if given is None else given
@@ -348,12 +354,16 @@ def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = 
     news: list[str] = []
 
     may("read_web", given)
-    if len(shelf) < least_shelf:
+    if sum(not f.get("own") for f in shelf) < least_shelf:
         try:
             pages, has = shelve(shelf, known, nexus_sources.pages(before, read, fetch), fetch)
         except nexus_sources.NotRead as exc:
             news.append(f"I could not read the list of libraries: {exc}.")
         told(f"read {len(pages)} pages; {len(shelf)} finds on the shelf")
+    # Kosika's own parts, with today's answers: one that waits on the shelf gets them anew.
+    parts = {f["name"]: {k: v for k, v in f.items() if k != "values"} for f in own()}
+    shelf = [f for f in (parts.pop(f["name"], None) if f.get("own") else f for f in shelf) if f]
+    shelf += [f for name, f in parts.items() if name not in known]
     try:
         papers = nexus_sources.papers(fetch)
     except nexus_sources.NotRead as exc:
@@ -396,12 +406,12 @@ def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = 
             continue
         may("run_tests", given)
         # A program from the laptop sits the whole exam again, as if a model had just written it.
-        why = rule("choose", {"finds": [{"name": find["name"], "about": find["about"]}], "most": 1})["picks"]
+        why = rule("choose", {"finds": offered([find]), "most": 1})["picks"]
         tried(find, why[0]["why"] if why else "came from the laptop", lambda _, one=one: (one["program"], "" if one["program"] else one["why"] or "nothing came back"))
         there.append(find["name"])
     if there:
         news.append(f"Written on the laptop, and tested again here: {', '.join(there[:12])}.")
-    picks = rule("choose", {"finds": [{"name": f["name"], "about": f["about"]} for f in shelf], "most": most})["picks"]
+    picks = rule("choose", {"finds": offered(shelf), "most": most})["picks"]
     chosen = [(shelf[int(p["at"])], p["why"]) for p in picks]
     if chosen:
         may("write_code", given)
