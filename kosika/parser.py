@@ -12,6 +12,7 @@ from .ast import (
     BinaryExpr,
     Block,
     BoardDecl,
+    Borrow,
     BreakExpr,
     ChoiceAlternative,
     ChoiceDecl,
@@ -1225,6 +1226,7 @@ class Parser:
         self.expect("{")
         fields: list[Field] = []
         methods: list[str] = []
+        borrows: list[Borrow] = []
         while not self.accept("}"):
             if self.check("fn"):
                 # A function that belongs to the record. It is kept with the
@@ -1232,6 +1234,15 @@ class Parser:
                 method = self.parse_function(owner=name)
                 methods.append(method.name.split("$", 1)[1])
                 self.record_methods.append(method)
+                continue
+            if self.check("borrow") and self.peek().value != ":":
+                self.advance()
+                names = [self.identifier()]
+                while self.accept(","):
+                    names.append(self.identifier())
+                self.expect("from")
+                owner = self.identifier()
+                borrows.extend(Borrow(borrowed, owner) for borrowed in names)
                 continue
             private = self.accept("private")
             field_name = self.identifier()
@@ -1241,7 +1252,7 @@ class Parser:
                 Field(field_name, type_name, self.parse_default(), private)
             )
             self.accept(",")
-        return RecordDecl(name, tuple(fields), tuple(methods))
+        return RecordDecl(name, tuple(fields), tuple(methods), tuple(borrows))
 
     def parse_tool(self) -> ToolDecl:
         self.expect("tool")
@@ -2314,6 +2325,7 @@ def parse(source: str, *, lower_thinking_steps: bool = True) -> Program:
             return program
         from .ambient import lower_ambient
         from .board import lower_board
+        from .borrowing import lower_borrows
         from .direct import lower_direct
         from .memory import lower_memory
         from .model_evidence import lower_model_evidence
@@ -2321,7 +2333,7 @@ def parse(source: str, *, lower_thinking_steps: bool = True) -> Program:
         return lower_sugar(
             lower_thinking(
                 lower_model_evidence(
-                    lower_board(lower_memory(lower_direct(lower_ambient(program))))
+                    lower_board(lower_memory(lower_direct(lower_ambient(lower_borrows(program)))))
                 )
             )
         )

@@ -34,7 +34,11 @@ from . import nexus_round
 from .nexus_round import LAPTOP, LAPTOP_FILE, ROOT, SHELF, Think
 
 MODEL = "qwen3:4b-instruct"  # Apache 2.0, so what it writes may also teach Kosika's own models
-ROOM = int(4.5 * 1024**3)  # the model takes about 3.5 GB
+ROOM = int(4.5 * 1024**3)  # to load the model and leave something for the person
+LEAST = 1024**3  # what must stay free once the model is loaded
+#: One talk at a time, and no longer than it needs: Ollama keeps memory for
+#: every talk it might hold, which on a laptop set to four took over 4 GB.
+SMALL = {"OLLAMA_NUM_PARALLEL": "1", "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_CONTEXT_LENGTH": "8192"}
 #: As many as GitHub's round takes: the laptop's turn starts after them.
 FIRST = 6
 MOST = 4
@@ -68,6 +72,17 @@ def on_battery() -> bool:
     return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power))) and power.line == 0
 
 
+def loaded() -> bool:
+    """Whether the model is in memory already, so that it needs no more room."""
+
+    from . import nexus_mind
+
+    try:
+        return MODEL in {one["name"] for one in nexus_mind._ollama("/api/ps").get("models") or []}
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def room() -> str:
     """"" when the laptop has room for a turn now, else why not."""
 
@@ -81,7 +96,7 @@ def room() -> str:
         if path.exists() and time.time() - path.stat().st_mtime < seconds:
             return "another job is using a model"
     free = nexus_mind._free()
-    if free is not None and free < ROOM:
+    if free is not None and free < (LEAST if loaded() else ROOM):
         return f"only {free / 1024**3:.1f} GB of memory is free"
     return ""
 
@@ -106,7 +121,7 @@ def ollama() -> Iterator[str]:
         if not program:
             yield "Ollama is not here"
             return
-        mine = subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        mine = subprocess.Popen([program, "serve"], env={**os.environ, **SMALL}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for _ in range(60):
             if up():

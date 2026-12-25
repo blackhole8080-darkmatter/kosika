@@ -1,0 +1,322 @@
+// Kosika's own holograms: one for each super agent and each model.
+//
+//   import "std/hologram_agents.kos"
+//
+//   ha_for("kosi", ha_facts())        a scene for std/hologram_lab.kos to draw
+//   hl_page(scene, "")                its page, which opens offline
+//
+// ha_names() lists them: kosi, nexus, maya, acharya, nirmata, anu, and
+// "family" for all six together.
+//
+// A model's picture is its real build. Every ring is one of its layers and
+// every bead on a ring is one of its attention heads, and the light runs from
+// the first layer to the last, the way a word does. The numbers are the ones
+// its makers publish. What Kosika measured itself is handed in as HaFacts, so
+// an old score never sits in this file; what is not known says so.
+//
+// All six share five shapes for what they are doing, the same five the Nexus
+// window uses: at rest each has its own, then petals for listening, a
+// gyroscope for thinking, a crystal for building, bands for answering.
+//
+// Gold belongs to Kosi and is only ever part of the picture. A warning is
+// amber and says so in words, on the page around it.
+//
+// The shapes take more than the usual 10,000 calls; tools/hologram.py allows
+// for that. Every name starts with ha_ or Ha. Angles are in degrees.
+
+import "std/hologram.kos"
+import "std/hologram_lab.kos"
+
+export [HaModel, HaFacts, ha_names, ha_facts, ha_model, ha_states, ha_kosi, ha_nexus, ha_maya, ha_acharya, ha_nirmata, ha_anu, ha_family, ha_for]
+
+// layers, heads, parameters (in billions) and words (the longest text it can
+// read, in tokens) as published for the open model it grows from
+record HaModel { key: Text name: Text work: Text base: Text layers: Number heads: Number parameters: Number words: Number }
+
+// helpers: the agents Kosi can hand a job to. parts: the parts of Studio.
+// The exam is Nirmata's: programs right out of how many, and how many its
+// untrained start got right. An exam of 0 programs means not taken.
+record HaFacts { helpers: Text[] parts: Number exam: Number right: Number before: Number when: Text }
+
+fn ha_facts() -> HaFacts { return {helpers: [], parts: 0, exam: 0, right: 0, before: 0, when: ""} }
+fn ha_names() -> Text[] { return ["kosi", "nexus", "maya", "acharya", "nirmata", "anu", "family"] }
+fn ha_states() -> Text[] { return ["RESTING", "LISTENING", "THINKING", "BUILDING", "ANSWERING"] }
+
+fn ha_model(key: Text) -> HaModel {
+  if key == "acharya" { return {key: key, name: "ACHARYA", work: "THE TEACHER", base: "QWEN3 4B", layers: 36, heads: 32, parameters: 4, words: 262144} }
+  if key == "nirmata" { return {key: key, name: "NIRMATA", work: "THE MAKER", base: "QWEN2.5 CODER 1.5B", layers: 28, heads: 12, parameters: 1.54, words: 32768} }
+  return {key: "anu", name: "ANU", work: "THE ATOM", base: "QWEN2.5 0.5B", layers: 24, heads: 14, parameters: 0.49, words: 32768}
+}
+
+// ------------------------------------------------------------------ the parts
+
+fn ha_flat(points: Number[][]) -> Number[] {
+  return for i in 0 until points.length() * 4 { points[(i / 4).floor()][i % 4] }
+}
+
+// the sphere that takes another shape for each thing an agent does
+fn ha_form(rest: Text, hue: Text, hue2: Text, r: Number, n: Number, rpm: Number) -> HlPart {
+  var v: Number[] = []
+  for kind in [rest, "petals", "gyro", "lattice", "bands"] { v = v.concat(ha_flat(ho_orb(kind, n, 11))) }
+  return hl_part("form", hue, hue2, 0, r, 0, 0, n, rpm, v)
+}
+
+// a small sphere carried round on an orbit
+fn ha_moon(i: Number, count: Number, orbit: Number, size: Number, rpm: Number, n: Number, hue: Text) -> HlPart {
+  let kinds = ho_kinds()
+  let points = for p in ho_orb(kinds[1 + (i * 4) % (kinds.length() - 1)], n, 11 + i) { [p[0] * size, p[1] * size, p[2] * size, p[3]] }
+  return hl_orbit(hl_part("points", hue, "white", 0, 0, 0, 0, n, 9, ha_flat(points)), orbit, 360 * i / count + 20, rpm, i * 47)
+}
+// the orbit itself, one line with a light running along it
+fn ha_path(orbit: Number, hue: Text, flow: Number, n: Number) -> HlPart {
+  return hl_flow(hl_glow(hl_part("loop", hue, hue, 0, 0, 0, 0, n, 0, [0, 0, 0, 0, orbit, 0, 0, 0, orbit]), 0.6), flow)
+}
+fn ha_all_into(parts: HlPart[], frame: Number[]) -> HlPart[] { return for p in parts { hl_into(p, frame) } }
+
+// arches of light that leave the surface and come back to it
+fn ha_arches(r: Number, n: Number) -> Number[] {
+  var v: Number[] = []
+  for i in 0 until n {
+    let u = ho_even(i, n, 1, 1)
+    let turn = 360 * ho_hash(i + 3)
+    let size = r * (0.16 + 0.2 * ho_hash(i * 5 + 1))
+    // a direction square to u
+    let flat = (u[0] * u[0] + u[2] * u[2]).sqrt().max(0.05)
+    let ax = u[2] / flat
+    let az = 0 - u[0] / flat
+    let bx = u[1] * az
+    let by = u[2] * ax - u[0] * az
+    let bz = 0 - u[1] * ax
+    let w = [ax * turn.cos() + bx * turn.sin(), by * turn.sin(), az * turn.cos() + bz * turn.sin()]
+    v = v.concat([u[0] * r, u[1] * r, u[2] * r, u[0] * size, u[1] * size, u[2] * size, w[0] * size * 0.7, w[1] * size * 0.7, w[2] * size * 0.7])
+  }
+  return v
+}
+
+fn ha_kosi_parts(helpers: Number, fine: Number) -> HlPart[] {
+  let near = (helpers * 0.4).round()
+  let far = helpers - near
+  let inner = ha_all_into([ha_path(2.35, "gold", 0.1, 700)].concat(for i in 0 until near { ha_moon(i, near, 2.35, 0.2, 1.5, 150, "cyan") }), hl_frame(1, 76, 20, 0, 0, 0))
+  let outer = ha_all_into([ha_path(3.2, "gold", 0.07, 900)].concat(for i in 0 until far { ha_moon(i + near, far, 3.2, 0.25, 0 - 1, 170, "cyan") }), hl_frame(1, 100, 0 - 14, 0, 0, 0))
+  return [
+    hl_live(hl_glow(hl_part("sun", "gold", "ember", 0, 1.22, 0.55, 0, 46000 * fine, 0.8, []), 0.78), 0.05),
+    hl_glow(ha_form("shell", "gold", "ember", 1.72, 1500, 1.2), 0.75),
+    hl_flow(hl_glow(hl_part("loop", "ember", "gold", 0, 0, 0, 0, 90, 0.8, ha_arches(1.22, 46)), 0.8), 0.22),
+    hl_glow(hl_part("dust", "ember", "gold", 0, 2.1, 0.62, 1, 5000 * fine, 0.5, []), 0.35)
+  ].concat(inner).concat(outer)
+}
+
+fn ha_nexus_parts(parts: Number, fine: Number) -> HlPart[] {
+  let near = (parts * 0.4).round()
+  let far = parts - near
+  let inner = ha_all_into([ha_path(2.3, "cyan", 0.12, 700)].concat(for i in 0 until near { ha_moon(i, near, 2.3, 0.23, 1.6, 170, "cyan") }), hl_frame(1, 99, 0, 0, 0, 0))
+  let outer = ha_all_into([ha_path(3.3, "cyan", 0 - 0.09, 900)].concat(for i in 0 until far { ha_moon(i + near, far, 3.3, 0.28, 0 - 1, 190, "cyan") }), hl_frame(1, 85, 0, 0, 0, 0))
+  return [
+    hl_glow(ha_form("shell", "cyan", "blue", 1.5, 2600, 1.5), 1.25),
+    hl_live(hl_part("sun", "cyan", "blue", 0, 0.5, 0.2, 0, 9000 * fine, 0 - 3, []), 0.07),
+    hl_into(hl_part("ticks", "teal", "white", 0, 1.86, 1.76, 0, 180, 1, []), hl_frame(1, 40, 30, 0, 0, 0)),
+    hl_into(hl_part("arc", "cyan", "white", 0, 1.98, 1.93, 0, 260, 0 - 4, [0, 130]), hl_frame(1, 40, 30, 0, 0, 0)),
+    hl_into(hl_part("arc", "blue", "white", 0, 1.7, 1.66, 0, 260, 5, [90, 200]), hl_frame(1, 130, 60, 0, 0, 0))
+  ].concat(inner).concat(outer)
+}
+
+fn ha_maya_parts(fine: Number) -> HlPart[] {
+  let world = [
+    hl_live(hl_part("sun", "cyan", "blue", 0, 1.3, 0.75, 0, 26000 * fine, 1, []), 0.03),
+    hl_glow(ha_form("halves", "cyan", "white", 1.72, 1700, 1), 0.9),
+    hl_part("ring", "cyan", "blue", 0, 2.7, 2.15, 0.05, 900, 0.6, []),
+    hl_named(hl_part("arc", "cyan", "white", 0, 2.98, 2.84, 0, 420, 0, [100, 150]), "memory", 0),
+    hl_named(hl_part("arc", "blue", "white", 0, 2.98, 2.84, 0, 420, 0, [280, 150]), "disk", 0),
+    hl_part("ticks", "teal", "white", 0, 3.25, 3.1, 0, 200, 0 - 0.3, []),
+    hl_flow(hl_part("shaft", "blue", "white", 0, 0.05, 0, 5.2, 260, 1, []), 0.15),
+    hl_part("coil", "teal", "white", 1.95, 0.62, 0.06, 0.14, 60, 2, []),
+    hl_part("coil", "teal", "white", 0 - 1.95, 0.62, 0.06, 0.14, 60, 0 - 2, []),
+    hl_part("beads", "cyan", "white", 2.3, 0.36, 0, 0.04, 12, 3, []),
+    hl_part("beads", "cyan", "white", 0 - 2.3, 0.36, 0, 0.04, 12, 0 - 3, [])
+  ]
+  return ha_all_into(world, hl_frame(1, 68, 12, 0, 0, 0))
+}
+
+// how wide the teacher's flame is, t of the way from its foot to its tip
+fn ha_flame(t: Number) -> Number {
+  let body = (180 * t.power(0.62)).sin().max(0)
+  return 0.05 + 1.62 * body * (1 - 0.45 * t)
+}
+// petals that open round the foot of the flame, each an oval leaning outward
+fn ha_petals(n: Number, r: Number, long: Number, wide: Number, lean: Number) -> Number[] {
+  var v: Number[] = []
+  for i in 0 until n {
+    let a = 360 * i / n
+    let out = r + long * lean.cos()
+    v = v.concat([long * lean.sin(), out * a.cos(), out * a.sin(), long * lean.sin(), long * lean.cos() * a.cos(), long * lean.cos() * a.sin(), 0, 0 - wide * a.sin(), wide * a.cos()])
+  }
+  return v
+}
+fn ha_layers(m: HaModel, at: Number[], wide: Number[], twist: Number, bead: Number, hue: Text, hue2: Text) -> HlPart {
+  let v = for i in 0 until at.length() * 2 { if i % 2 == 0 { at[(i / 2).floor()] } else { wide[(i / 2).floor()] } }
+  return hl_part("layers", hue, hue2, 0, 0, twist, bead, m.heads, 0.7, v)
+}
+
+fn ha_acharya_parts(fine: Number) -> HlPart[] {
+  let m = ha_model("acharya")
+  let at = for i in 0 until m.layers { 5.2 * i / (m.layers - 1) - 2.2 }
+  let wide = for i in 0 until m.layers { ha_flame(i / (m.layers - 1)) }
+  let lamp = [
+    hl_flow(hl_glow(ha_layers(m, at, wide, 3.2, 0.028, "cyan", "blue"), 0.6), 0.22),
+    hl_live(hl_glow(hl_part("sun", "orange", "ember", 0 - 0.7, 0.5, 0.2, 0, 12000 * fine, 2, []), 0.75), 0.14),
+    hl_glow(hl_into(ha_form("spiral", "blue", "blue", 0.98, 1500, 2), hl_frame(1, 0, 0, 0 - 0.7, 0, 0)), 0.6),
+    hl_flow(hl_into(hl_part("loop", "blue", "cyan", 0, 0, 0, 0, 220, 0.5, ha_petals(16, 0.35, 0.95, 0.34, 28)), hl_frame(1, 0, 0, 0 - 2.45, 0, 0)), 0.14),
+    hl_flow(hl_glow(hl_into(hl_part("loop", "cyan", "teal", 0, 0, 0, 0, 260, 0 - 0.4, ha_petals(16, 0.4, 1.2, 0.4, 8)), hl_frame(1, 0, 0, 0 - 2.5, 0, 0)), 0.7), 0.1),
+    hl_part("ticks", "teal", "white", 0 - 2.55, 3.1, 2.95, 0, 192, 0 - 0.4, [])
+  ]
+  return ha_all_into(lamp, hl_frame(1, 90, 0, 0, 0, 0))
+}
+
+fn ha_nirmata_parts(fine: Number) -> HlPart[] {
+  let m = ha_model("nirmata")
+  let half = (m.layers / 2).floor()
+  let at = for i in 0 until m.layers { if i < half { 0 - 3.5 + 2.35 * i / (half - 1) } else { 1.15 + 2.35 * (i - half) / (half - 1) } }
+  let wide = for x in at {
+    let near = 1 - (x.abs() - 1.15) / 2.35
+    0.34 + 1.25 * near * near.sqrt()
+  }
+  let first = ha_layers(m, at.slice(0, half), wide.slice(0, half), 9, 0.045, "cyan", "blue")
+  let last = ha_layers(m, at.slice(half, m.layers), wide.slice(half, m.layers), 9, 0.045, "cyan", "blue")
+  return [
+    hl_flow(first, 0.3),
+    hl_flow(last, 0.3),
+    ha_form("cage", "orange", "white", 0.92, 1900, 2.5),
+    hl_live(hl_glow(hl_part("sun", "orange", "ember", 0, 0.34, 0.2, 0, 7000 * fine, 3, []), 0.5), 0.12),
+    hl_part("gear", "cyan", "white", 0 - 3.95, 0.78, 0.3, 0.2, 28, 3, [0.05, 1]),
+    hl_part("gear", "cyan", "white", 3.95, 0.78, 0.3, 0.2, 28, 0 - 3, [0.05, 1]),
+    hl_part("coil", "orange", "cyan", 0 - 4.35, 0.3, 0.09, 0.4, 34, 3, []),
+    hl_part("coil", "orange", "cyan", 4.35, 0.3, 0.09, 0.4, 34, 3, []),
+    hl_flow(hl_part("shaft", "blue", "white", 0, 0.05, 0, 9, 420, 3, []), 0.2),
+    hl_part("ticks", "teal", "white", 0, 1.95, 1.82, 0, 168, 0.5, [])
+  ]
+}
+
+fn ha_anu_parts(fine: Number) -> HlPart[] {
+  let m = ha_model("anu")
+  let rings = for i in 0 until m.layers {
+    let level = (i / 6).floor()
+    let r = 1 + 0.46 * level
+    let tilt = 180 * ((i % 6) + 0.5) / 6
+    let hue = if level % 2 == 0 { "cyan" } else { "blue" }
+    hl_glow(hl_into(hl_part("beads", hue, "white", 0, r, 0, 0.036, m.heads, (9 - level * 1.7) * (1 - 2 * (i % 2)), []), hl_frame(1, tilt, i * 137.5, 0, 0, 0)), 0.95 - 0.12 * level)
+  }
+  return [
+    hl_live(hl_glow(hl_part("sun", "orange", "ember", 0, 0.34, 0.2, 0, 8000 * fine, 4, []), 0.45), 0.16),
+    hl_glow(ha_form("cloud", "orange", "ember", 0.72, 1500, 3), 0.7)
+  ].concat(rings)
+}
+
+// ----------------------------------------------------------------- the scenes
+
+fn ha_view(zoom: Number, yaw: Number, pitch: Number, roll: Number, sway: Number, shift: Number, rise: Number) -> HlView {
+  return hl_bright(hl_view(15, zoom, yaw, pitch, roll, sway, shift, rise), 0.8, 24)
+}
+fn ha_scene(key: Text, title: Text, sub: Text, core: Text, about: Text, parts: HlPart[], view: HlView, rows: HlRow[], check: Text, shares: HlShare[], sums: Text[], pace: Text) -> HlScene {
+  return {key: key, title: title, sub: sub, core: core, about: about, parts: parts, view: view, slow: 1, lap: 25, rows: rows, check: check, shares: shares, sums: sums, wave: [], wave_name: "", pace: pace, states: ha_states(), tags: []}
+}
+fn ha_tour() -> Text { return "A TOUR OF THE FIVE SHAPES, NOT A LIVE READING" }
+fn ha_count(n: Number) -> Text { return if n > 0 { n.to_text() } else { "NOT KNOWN" } }
+
+fn ha_kosi(f: HaFacts) -> HlScene {
+  let n = f.helpers.length()
+  let names = for i in 0 until (n / 5).ceil() { f.helpers.slice(i * 5, (i * 5 + 5).min(n)).join(", ").upper() }
+  return ha_scene("kosi", "KOSI", "THE SUN. YOU TALK TO KOSI, KOSI HANDS OUT THE WORK", "HELPERS", "A sun of molten gold with a small sphere on an orbit for every helper it can hand a job to.",
+    ha_kosi_parts(n, 1), ha_view(3.9, 0, 14, 0 - 10, 16, 0.12, 0.12),
+    [hl_row("SPHERES ON ORBIT", ha_count(n)), hl_row("EACH ONE", "A HELPER"), hl_row("ANSWERS TO", "YOU")],
+    "", [], names, ha_tour())
+}
+fn ha_nexus(f: HaFacts) -> HlScene {
+  return ha_scene("nexus", "NEXUS", "THE BUILDER BESIDE KOSI, IN ITS OWN WINDOW'S SHAPES", "STUDIO PARTS", "A large sphere of light, and a small one on two orbits for every part of Studio.",
+    ha_nexus_parts(f.parts, 1), ha_view(3.8, 0, 17, 9, 18, 0.12, 0.12),
+    [hl_row("SPHERES ON ORBIT", ha_count(f.parts)), hl_row("EACH ONE", "A PART OF STUDIO"), hl_row("WORKS WITH", "KOSI")],
+    "", [], ["WRITES A PROGRAM, THEN CODE TESTS IT", "FAULTS GO BACK UNTIL IT PASSES", "OR UNTIL ITS TRIES RUN OUT"], ha_tour())
+}
+fn ha_maya() -> HlScene {
+  return ha_scene("maya", "MAYA", "THE WORLD THE OTHERS LIVE IN: MAYAOS", "THIS COMPUTER", "A turning world inside a wide ring. Two arcs of the ring are kept for the computer's memory and disk.",
+    ha_maya_parts(1), ha_view(4, 0, 12, 0, 16, 0.12, 0.12),
+    [hl_row("MEMORY ARC", "WAITING"), hl_row("DISK ARC", "WAITING")],
+    "", [], ["TWO ARCS ARE KEPT FOR REAL READINGS", "THEY STAY DARK UNTIL THERE IS ONE"], ha_tour())
+}
+
+fn ha_rows(m: HaModel) -> HlRow[] {
+  return [
+    hl_row("LAYERS", m.layers.to_text()), hl_row("HEADS A LAYER", m.heads.to_text()), hl_row("BEADS OF LIGHT", (m.layers * m.heads).to_text()),
+    hl_row("PARAMETERS", m.parameters.to_text() + " BILLION"), hl_row("READS", m.words.to_text() + " TOKENS")
+  ]
+}
+fn ha_built() -> Text[] { return ["EVERY RING IS ONE REAL LAYER", "EVERY BEAD IS ONE ATTENTION HEAD", "LIGHT RUNS FROM THE FIRST LAYER TO THE LAST"] }
+
+fn ha_acharya() -> HlScene {
+  let m = ha_model("acharya")
+  return ha_scene("acharya", m.name, m.work + ", GROWN FROM " + m.base, "HOW IT IS BUILT", "A tall lamp of 36 rings, one for each layer of the model, with a flame inside.",
+    ha_acharya_parts(1), ha_view(3.15, 0, 15, 0 - 7, 40, 0.1, 0.24), ha_rows(m), "", [], ha_built(), ha_tour())
+}
+fn ha_nirmata(f: HaFacts) -> HlScene {
+  let m = ha_model("nirmata")
+  let shares = if f.exam > 0 { [hl_share("AFTER TRAINING", f.right / f.exam, f.right.to_text() + " OF " + f.exam.to_text()), hl_share("BEFORE", f.before / f.exam, f.before.to_text() + " OF " + f.exam.to_text())] } else { [] }
+  return ha_scene("nirmata", m.name, m.work + ", GROWN FROM " + m.base, "HOW IT IS BUILT", "Two funnels of fourteen rings each, one ring for each layer of the model, with a new thing being made between them.",
+    ha_nirmata_parts(1), ha_view(3.6, 0 - 40, 8, 26, 12, 0.1, 0.12), ha_rows(m), "PROGRAMS_RIGHT_ON_ITS_EXAM_" + f.when, shares, ha_built(), ha_tour())
+}
+fn ha_anu() -> HlScene {
+  let m = ha_model("anu")
+  return ha_scene("anu", m.name, m.work + ", GROWN FROM " + m.base, "HOW IT IS BUILT", "An atom with 24 orbits, one for each layer of the model, round a bright heart.",
+    ha_anu_parts(1), ha_view(4.1, 20, 14, 0, 30, 0.12, 0.12), ha_rows(m), "", [], [ha_built()[0], ha_built()[1], "THE SMALLEST OF THE THREE"], ha_tour())
+}
+
+// a band of light between Kosi and one of the others
+fn ha_bond(x: Number, y: Number, z: Number) -> HlPart {
+  return hl_flow(hl_glow(hl_part("loop", "blue", "cyan", 0, 0, 0, 0, 320, 0, [x / 2, y / 2, z / 2, x / 2, y / 2, z / 2, 0 - y * 0.05, x * 0.05, 0.3]), 0.5), 0.16)
+}
+fn ha_family(f: HaFacts) -> HlScene {
+  let kosi = ha_all_into(ha_kosi_parts(f.helpers.length(), 0.6), hl_frame(0.52, 0, 0, 0, 0, 0))
+  let nexus = ha_all_into(ha_nexus_parts(f.parts, 0.4), hl_frame(0.42, 0, 0, 0 - 3.7, 1.15, 0))
+  let maya = ha_all_into(ha_maya_parts(0.4), hl_frame(0.44, 0, 0, 3.7, 1.15, 0))
+  let acharya = ha_all_into(ha_acharya_parts(0.4), hl_frame(0.4, 0, 0, 0 - 3.1, 0 - 1.5, 0.6))
+  let nirmata = ha_all_into(ha_nirmata_parts(0.4), hl_frame(0.36, 14, 0, 0, 0 - 2.15, 0.9))
+  let anu = ha_all_into(ha_anu_parts(0.4), hl_frame(0.44, 0, 0, 3.1, 0 - 1.55, 0.6))
+  let bonds = [ha_bond(0 - 3.7, 1.15, 0), ha_bond(3.7, 1.15, 0), ha_bond(0 - 3.1, 0 - 1.7, 0.6), ha_bond(0, 0 - 2.15, 0.9), ha_bond(3.1, 0 - 1.55, 0.6)]
+  let s = ha_scene("family", "THE KOSIKA FAMILY", "THREE SUPER AGENTS AND THREE MODELS OF OUR OWN", "", "Kosi in the middle, joined by light to Nexus, Maya, Acharya, Nirmata and Anu.",
+    kosi.concat(nexus).concat(maya).concat(acharya).concat(nirmata).concat(anu).concat(bonds), ha_view(3.45, 0, 5, 0, 6, 0, 0.12), [], "", [], [], ha_tour())
+  return {key: s.key, title: s.title, sub: s.sub, core: s.core, about: s.about, parts: s.parts, view: s.view, slow: s.slow, lap: s.lap, rows: s.rows, check: s.check, shares: s.shares, sums: s.sums, wave: s.wave, wave_name: s.wave_name, pace: s.pace, states: s.states, tags: [
+    hl_tag("KOSI", "TALKS WITH YOU", 0, 0 - 1.12, 0), hl_tag("NEXUS", "BUILDS AND CHECKS", 0 - 3.7, 0.05, 0), hl_tag("MAYA", "THE COMPUTER", 3.7, 0.05, 0),
+    hl_tag("ACHARYA", "THE TEACHER", 0 - 3.1, 0 - 2.72, 0.6), hl_tag("NIRMATA", "THE MAKER", 0, 0 - 2.72, 0.9), hl_tag("ANU", "THE ATOM", 3.1, 0 - 2.72, 0.6)
+  ]}
+}
+
+fn ha_for(name: Text, f: HaFacts) -> HlScene {
+  if name == "nexus" { return ha_nexus(f) }
+  if name == "maya" { return ha_maya() }
+  if name == "acharya" { return ha_acharya() }
+  if name == "nirmata" { return ha_nirmata(f) }
+  if name == "anu" { return ha_anu() }
+  if name == "family" { return ha_family(f) }
+  return ha_kosi(f)
+}
+
+test "a model's rings and beads are its real layers and heads" {
+  m = ha_model("anu")
+  rings = ha_anu_parts(1).slice(2, 26)
+  expect rings.length() == 24 and (for p in rings where p.kind == "beads" and p.n == 14 { 1 }).length() == 24
+  expect m.layers * m.heads == 336
+}
+test "Nirmata's two halves hold every layer once" {
+  parts = ha_nirmata_parts(1)
+  expect parts[0].v.length() / 2 + parts[1].v.length() / 2 == 28
+  expect parts[0].n == 12
+}
+test "what is not known is said, not made up" {
+  none = ha_facts()
+  expect ha_count(none.parts) == "NOT KNOWN"
+  expect ha_flame(1) < 0.1 and ha_flame(0.35) > 1.2
+}
+test "frames carry a point the same way one after the other" {
+  // tipped upright, then moved: the long axis points up from the new place
+  f = hl_frames(hl_frame(2, 0, 0, 5, 0, 0), hl_frame(1, 90, 0, 0, 1, 0))
+  expect f[0].abs() < 0.0001 and (f[3] - 2).abs() < 0.0001
+  expect f[9] == 5 and f[10] == 2
+}

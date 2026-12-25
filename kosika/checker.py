@@ -50,6 +50,7 @@ from .ast import (
     method_function,
     static_function_references,
 )
+from .borrowing import borrow_problem, borrowed_note, first_owner
 from .builtin_methods import MethodError, did_you_mean
 from .builtin_methods import parameter_types as method_parameter_types
 from .builtin_methods import resolve as resolve_method
@@ -2064,6 +2065,11 @@ def _check_defaults(program: Program) -> None:
 
 
 def _check_record_methods(program: Program) -> None:
+    problem = borrow_problem(program)
+    if problem is not None:
+        name, method, owner, why = problem
+        raise CheckError(f"Record {name!r} cannot borrow {method!r} from {owner!r}: {why}")
+    functions = {function.name: function for function in program.functions}
     shapes: dict[tuple[str, frozenset[str]], str] = {}
     for record in program.records:
         fields = {field.name for field in record.fields}
@@ -2086,7 +2092,8 @@ def _check_record_methods(program: Program) -> None:
             # A record is told apart by its fields when a program runs, so
             # two records with the same fields cannot both answer to a name.
             key = (method, frozenset(fields))
-            if key in shapes:
+            # A function both borrowed from one record is the same function.
+            if key in shapes and first_owner(functions, shapes[key], method) != first_owner(functions, record.name, method):
                 raise CheckError(
                     f"Record {record.name!r} method {method!r} is also on "
                     f"{shapes[key]!r}, which has exactly the same fields; "
@@ -2630,97 +2637,98 @@ def _check(program: Program) -> None:
         visit_function(name)
 
     for function in program.functions:
-        if function.recursion_limit is not None and (
-            type(function.recursion_limit) is not int
-            or not 1 <= function.recursion_limit <= 128
-        ):
-            raise CheckError("Recursion limit must be an integer from 1 to 128")
-        _validate_type_name(program, function.output_type)
-        function_bindings = _Env()
-        function_bindings.returns = function.output_type
-        if "$" in function.name:
-            # A record's own function: it may read that record's private fields.
-            function_bindings[_SELF_RECORD] = function.name.split("$", 1)[0]
-        for parameter in function.parameters:
-            if parameter.name in function_bindings:
-                raise CheckError(
-                    f"Function {function.name!r} has duplicate parameter "
-                    f"{parameter.name!r}"
-                )
-            _validate_type_name(program, parameter.type_name)
-            function_bindings[parameter.name] = parameter.type_name
-        for binding in function_body(function):
-            if not isinstance(binding, LocalBinding):
-                # A statement sees only the names declared above it.
-                _expression_type(
-                    binding,
+        with borrowed_note(function):
+            if function.recursion_limit is not None and (
+                type(function.recursion_limit) is not int
+                or not 1 <= function.recursion_limit <= 128
+            ):
+                raise CheckError("Recursion limit must be an integer from 1 to 128")
+            _validate_type_name(program, function.output_type)
+            function_bindings = _Env()
+            function_bindings.returns = function.output_type
+            if "$" in function.name:
+                # A record's own function: it may read that record's private fields.
+                function_bindings[_SELF_RECORD] = function.name.split("$", 1)[0]
+            for parameter in function.parameters:
+                if parameter.name in function_bindings:
+                    raise CheckError(
+                        f"Function {function.name!r} has duplicate parameter "
+                        f"{parameter.name!r}"
+                    )
+                _validate_type_name(program, parameter.type_name)
+                function_bindings[parameter.name] = parameter.type_name
+            for binding in function_body(function):
+                if not isinstance(binding, LocalBinding):
+                    # A statement sees only the names declared above it.
+                    _expression_type(
+                        binding,
+                        function_bindings,
+                        program,
+                        step_name=f"function {function.name} statement",
+                    )
+                    function_bindings.prove_present(
+                        _present_after(binding, function_bindings)
+                    )
+                    continue
+                if binding.name in function_bindings:
+                    raise CheckError(
+                        f"Function {function.name!r} cannot rebind {binding.name!r}"
+                    )
+                if binding.type_name is not None:
+                    _validate_type_name(program, binding.type_name)
+                binding_type = _expression_type(
+                    binding.value,
                     function_bindings,
                     program,
-                    step_name=f"function {function.name} statement",
+                    step_name=f"function {function.name} local {binding.name}",
+                    expected_type=binding.type_name,
                 )
-                function_bindings.prove_present(
-                    _present_after(binding, function_bindings)
-                )
-                continue
-            if binding.name in function_bindings:
-                raise CheckError(
-                    f"Function {function.name!r} cannot rebind {binding.name!r}"
-                )
-            if binding.type_name is not None:
-                _validate_type_name(program, binding.type_name)
-            binding_type = _expression_type(
-                binding.value,
+                if binding.type_name is not None and not assignable(
+                    binding_type, binding.type_name
+                ):
+                    raise CheckError(
+                        f"Step 'function {function.name} local {binding.name}' local "
+                        f"{binding.name!r} expects {binding.type_name!r}, "
+                        f"got {binding_type!r}"
+                    )
+                # An annotation is the binding's type (it may be wider than the
+                # initialiser, as in `let x: Text? = "a"`); without one the
+                # inferred type is used, so both behave alike downstream.
+                function_bindings[binding.name] = binding.type_name or binding_type
+                if binding.mutable:
+                    function_bindings.mutable.add(binding.name)
+            actual_type = _expression_type(
+                function.return_value,
                 function_bindings,
                 program,
-                step_name=f"function {function.name} local {binding.name}",
-                expected_type=binding.type_name,
+                step_name=f"function {function.name}",
+                expected_type=function.output_type,
             )
-            if binding.type_name is not None and not assignable(
-                binding_type, binding.type_name
-            ):
+            if not assignable(actual_type, function.output_type):
                 raise CheckError(
-                    f"Step 'function {function.name} local {binding.name}' local "
-                    f"{binding.name!r} expects {binding.type_name!r}, "
-                    f"got {binding_type!r}"
+                    f"Function {function.name!r} returns {function.output_type!r}, "
+                    f"got {actual_type!r}"
                 )
-            # An annotation is the binding's type (it may be wider than the
-            # initialiser, as in `let x: Text? = "a"`); without one the
-            # inferred type is used, so both behave alike downstream.
-            function_bindings[binding.name] = binding.type_name or binding_type
-            if binding.mutable:
-                function_bindings.mutable.add(binding.name)
-        actual_type = _expression_type(
-            function.return_value,
-            function_bindings,
-            program,
-            step_name=f"function {function.name}",
-            expected_type=function.output_type,
-        )
-        if not assignable(actual_type, function.output_type):
-            raise CheckError(
-                f"Function {function.name!r} returns {function.output_type!r}, "
-                f"got {actual_type!r}"
-            )
-        if function.ensures is not None:
-            # `result` names what the function gave back, so a parameter or
-            # local of that name would be shadowed by it, silently.
-            if "result" in function_bindings:
-                raise CheckError(
-                    f"Function {function.name!r} cannot name a parameter or local "
-                    "'result' when it has an ensures postcondition"
+            if function.ensures is not None:
+                # `result` names what the function gave back, so a parameter or
+                # local of that name would be shadowed by it, silently.
+                if "result" in function_bindings:
+                    raise CheckError(
+                        f"Function {function.name!r} cannot name a parameter or local "
+                        "'result' when it has an ensures postcondition"
+                    )
+                function_bindings["result"] = function.output_type
+                condition = _expression_type(
+                    function.ensures,
+                    function_bindings,
+                    program,
+                    step_name=f"function {function.name} ensures",
                 )
-            function_bindings["result"] = function.output_type
-            condition = _expression_type(
-                function.ensures,
-                function_bindings,
-                program,
-                step_name=f"function {function.name} ensures",
-            )
-            if condition != "Bool":
-                raise CheckError(
-                    f"Ensures of function {function.name!r} must be a Bool, "
-                    f"got {condition!r}"
-                )
+                if condition != "Bool":
+                    raise CheckError(
+                        f"Ensures of function {function.name!r} must be a Bool, "
+                        f"got {condition!r}"
+                    )
 
     for tool in program.tools:
         if tool.access not in _ALLOWED_ACCESS:

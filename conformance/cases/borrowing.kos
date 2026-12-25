@@ -1,0 +1,67 @@
+// One record using another's functions, named one by one: `borrow gallop
+// from Horse`. A war horse is not a kind of horse here; it has what a horse
+// has, and says which of a horse's actions it uses.
+
+record Horse {
+  name: Text
+  speed: Number
+  fn gallop(self, hours: Number) -> Number { return self.speed * hours }
+  fn tired(self) -> Horse { return {..self, speed: self.speed / 2} }
+}
+
+record WarHorse {
+  name: Text
+  speed: Number
+  armour: Number
+  borrow gallop, tired from Horse
+  fn hurt_by(self, blow: Number) -> Number { return (blow - self.armour).max(0) }
+}
+
+fn chetak() -> WarHorse { return {name: "Chetak", speed: 40, armour: 5} }
+
+test "a war horse gallops as a horse does" {
+  expect chetak().gallop(2) == 80
+}
+
+test "a tired war horse is still a war horse" {
+  expect chetak().tired().speed == 20
+  expect chetak().tired().hurt_by(8) == 3
+}
+
+// A borrowed function can be borrowed on, stands for a shape, and two
+// records with the same fields may borrow the same one.
+record Named {
+  name: Text
+  fn greet(self) -> Text { return f"I am {self.name}" }
+}
+
+record Dog { name: Text borrow greet from Named }
+
+record Cat { name: Text borrow greet from Dog }
+
+shape Runner { fn gallop(self, hours: Number) -> Number }
+
+fn together(all: Runner[]) -> Number {
+  var sum = 0
+  for one in all { sum += one.gallop(1) }
+  return sum
+}
+
+// `borrow` is still a name a field may have.
+record Loan { borrow: Text }
+
+test "borrowed on, and side by side" {
+  dog: Dog = {name: "Moti"}
+  cat: Cat = {name: "Mini"}
+  expect dog.greet() == "I am Moti"
+  expect cat.greet() == "I am Mini"
+}
+
+test "borrowing makes a record fit a shape" {
+  expect together([chetak(), chetak()]) == 80
+}
+
+test "a field called borrow" {
+  loan: Loan = {borrow: "a book"}
+  expect loan.borrow == "a book"
+}
