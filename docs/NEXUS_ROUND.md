@@ -8,9 +8,12 @@ off. GitHub starts scheduled work when it has room, so the hour varies.
    Hugging Face, OpenAI and Ollama for it. The full list is in `kosika/nexus_sources.py`.
 2. **Choose.** Rules written in Kosika (`kosika/app_assets/nexus_round.kos`)
    pick the small functions that help most: the Brain, networks, the language,
-   science. What Kosika already has is left out.
+   science. What Kosika already has is left out. Beside them it takes small parts of
+   Kosika itself that are still Python (`kosika/nexus_own.py`), so that Kosika can one day
+   stand without Python.
 3. **Write.** A free model on that machine (qwen3 4B) writes each one in Kosika.
-4. **Test.** The examples the original authors published are the exam. The
+4. **Test.** The examples the original authors published are the exam. For a part of
+   Kosika, the exam is what the Python function answers today. The
    model never sees every third one. Both engines must get all of them right.
 5. **Merge.** What passed goes to `std/found.kos` on the branch `nexus/work`. All
    of Kosika's tests and the Windows installer check run on that commit. If every
@@ -20,6 +23,9 @@ off. GitHub starts scheduled work when it has room, so the hour varies.
    phone and laptop. The first round after a week or a month ends adds a report on
    it: what changed in Kosika, what was thrown away and why, what was learned, and
    what went wrong.
+
+A part that is written again in Kosika is not used in place of the Python one by itself.
+That switch is a change people make and merge.
 
 Papers, news and new versions are only told, with their source. Nexus does not act on them.
 

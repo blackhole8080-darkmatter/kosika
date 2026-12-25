@@ -143,7 +143,7 @@ def picks(root: Path = ROOT) -> list[dict[str, Any]]:
 
     shelf = json.loads(nexus_round.shown(root, "origin/" + nexus_round.BRANCH, SHELF) or "[]")
     tried = {row["name"] for row in nexus_round.laptop_rows(root)}
-    best = nexus_round.rule("choose", {"finds": [{"name": f["name"], "about": f["about"]} for f in shelf], "most": FIRST + MOST + len(tried & {f["name"] for f in shelf})})["picks"]
+    best = nexus_round.rule("choose", {"finds": nexus_round.offered(shelf), "most": FIRST + MOST + len(tried & {f["name"] for f in shelf})})["picks"]
     return [f for f in (shelf[int(p["at"])] for p in best[FIRST:]) if f["name"] not in tried][:MOST]
 
 
