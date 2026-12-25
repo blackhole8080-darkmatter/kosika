@@ -4987,6 +4987,10 @@ def main() -> int:
         from . import kosi_door
 
         kosi_door.warm()
+        # The jobs you said yes to once; without a yes nothing runs.
+        from . import kosi_daily
+
+        kosi_daily.start()
         print(f"Kosika Studio for {studio.root}")
         print(f"  {url}")
         print(

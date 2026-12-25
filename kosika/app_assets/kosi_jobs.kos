@@ -1,0 +1,132 @@
+// Kosi as the manager: what each agent did, told in one summary, and whether
+// an ask is a question about that. Studio keeps the facts (kosi_jobs.py);
+// this program decides what is said and in which order. No model.
+//
+//   python -m kosika.cli test kosika/app_assets/kosi_jobs.kos
+
+record JobDone { who: Text did: Text state: Text proof: Text link: Text needs: Text[] allowed: Bool }
+record JobDay { day: Text name: Text done: JobDone[] waiting: Text[] who: Text }
+record JobSummary { text: Text short: Text needs: Number count: Number }
+record JobAsk { text: Text people: Text[] }
+record JobWish { found: Bool who: Text day: Text why: Text }
+
+fn kj_line(d: JobDone) -> Text {
+  let proof = if d.proof.is_empty() { "" } else { " (" + d.proof + ")" }
+  let link = if d.link.is_empty() { "" } else { " " + d.link }
+  let yes = if d.allowed { "" } else { " This was done without your yes." }
+  return "- " + d.who + ": " + d.did + proof + link + yes
+}
+
+fn kj_part(title: Text, lines: Text[]) -> Text {
+  return if lines.is_empty() { "" } else { title + "\n" + lines.join("\n") }
+}
+
+fn kj_count(n: Number, one: Text, many: Text) -> Text {
+  return if n == 1 { "1 " + one } else { n.to_text() + " " + many }
+}
+
+fn kj_checked(d: JobDone) -> Bool { return d.state == "done" and not d.proof.is_empty() }
+
+// What needs you comes first, then what is proven, then what is only said.
+fn kj_summary(j: JobDay) -> JobSummary {
+  let mine = for d in j.done where j.who.is_empty() or d.who.lower() == j.who.lower() { d }
+  let waiting = if j.who.is_empty() { j.waiting } else { [] }
+  var needs: Text[] = for w in waiting { "- Say yes or no to this job: " + w }
+  for d in mine { needs = needs.concat(for n in d.needs { "- " + d.who + ": " + n }) }
+  let checked = for d in mine where kj_checked(d) { kj_line(d) }
+  let said = for d in mine where d.state == "done" and d.proof.is_empty() { kj_line(d) }
+  let found = for d in mine where d.state == "found" { kj_line(d) }
+  let stuck = for d in mine where d.state == "stuck" { kj_line(d) }
+  let whose = if j.who.is_empty() { "No agent" } else { j.who }
+  if mine.is_empty() and needs.is_empty() {
+    let none = whose + " reported anything " + j.name + "."
+    let not_one = if j.who.is_empty() { none } else { j.who + " did not report anything " + j.name + "." }
+    return {text: not_one, short: not_one, needs: 0, count: 0}
+  }
+  let parts = [kj_part("Needs you", needs), kj_part("Done and checked", checked), kj_part("Done, not checked", said), kj_part("Found", found), kj_part("Stuck", stuck)]
+  var counts: Text[] = []
+  if checked.length() > 0 { counts = counts.append(kj_count(checked.length(), "job done and checked", "jobs done and checked")) }
+  if said.length() > 0 { counts = counts.append(kj_count(said.length(), "done but not checked", "done but not checked")) }
+  if found.length() > 0 { counts = counts.append(kj_count(found.length(), "finding", "findings")) }
+  if stuck.length() > 0 { counts = counts.append(kj_count(stuck.length(), "stuck", "stuck")) }
+  let ask = if needs.is_empty() { "Nothing needs you." } else { kj_count(needs.length(), "thing needs you.", "things need you.") }
+  let short = (if counts.is_empty() { "" } else { counts.join(", ") + ". " }) + ask
+  return {
+    text: j.day + ". " + short + "\n\n" + (for p in parts where not p.is_empty() { p }).join("\n\n"),
+    short: short, needs: needs.length(), count: mine.length()
+  }
+}
+
+// "What has Nexus done today?", "what did the agents do yesterday": the
+// board, never a helper or a search.
+fn kj_wish(a: JobAsk) -> JobWish {
+  let t = " " + a.text.lower().replace("?", " ").replace(".", " ").replace(",", " ").replace("'s", " has").words().join(" ") + " "
+  let asks = (for w in [" what ", " tell me what ", " show me what "] where t.starts_with(w) { w }).length() > 0
+  let did = (for w in [" done ", " do ", " did ", " finished ", " achieved ", " accomplished ", " been doing ", " been up to "] where t.contains(w) { w }).length() > 0
+  let past = (for w in [" has ", " have ", " did "] where t.contains(w) { w }).length() > 0
+  let sum = (for w in [" summary of the agents ", " summary of what ", " agents summary ", " daily summary ", " agent summary "] where t.contains(w) { w }).length() > 0
+  let day = if t.contains(" yesterday ") { "yesterday" } else { "today" }
+  let named = for p in a.people where t.contains(" has " + p.lower() + " ") or t.contains(" did " + p.lower() + " ") or t.contains(" what " + p.lower() + " ") { p }
+  let everyone = (for w in [" the agents ", " my agents ", " agents ", " helpers ", " everyone ", " you all "] where t.contains(w) { w }).length() > 0
+  // one recorded run is the Dive's question
+  if t.contains(" run ") or t.contains(" runs ") { return {found: false, who: "", day: "", why: "a question about a run"} }
+  if sum { return {found: true, who: "", day: day, why: "you asked for the summary"} }
+  if asks and did and past and named.length() == 1 { return {found: true, who: named[0], day: day, why: "you asked what " + named[0] + " did"} }
+  if asks and did and past and everyone { return {found: true, who: "", day: day, why: "you asked what the agents did"} }
+  return {found: false, who: "", day: "", why: "not a question about what the agents did"}
+}
+
+workflow kosi_jobs_summary(j: JobDay) -> JobSummary { out = kj_summary(j) }
+workflow kosi_jobs_wish(a: JobAsk) -> JobWish { out = kj_wish(a) }
+
+// ----------------------------------------------------------------- tests
+
+fn kj_t(did: Text, state: Text, proof: Text) -> JobDone {
+  return {who: "Nexus", did: did, state: state, proof: proof, link: "", needs: [], allowed: true}
+}
+fn kj_t_day(done: JobDone[], waiting: Text[], who: Text) -> JobSummary {
+  return kj_summary({day: "2026-12-24", name: "today", done: done, waiting: waiting, who: who})
+}
+
+test "what is proven is kept apart from what is only said" {
+  got = kj_t_day([kj_t("Mended the counter.", "done", "12 of 12 tests passed"), kj_t("Tidied the page.", "done", "")], [], "")
+  expect got.text.contains("Done and checked\n- Nexus: Mended the counter. (12 of 12 tests passed)")
+  expect got.text.contains("Done, not checked\n- Nexus: Tidied the page.")
+  expect got.short == "1 job done and checked, 1 done but not checked. Nothing needs you."
+}
+test "what needs you comes first" {
+  done = {who: "Viveka", did: "Read 30 stories.", state: "found", proof: "", link: "", needs: ["A form closes on Friday"], allowed: true}
+  got = kj_t_day([kj_t("Mended it.", "done", "3 of 3"), done], ["Nexus: improves Kosika"], "")
+  expect got.needs == 2
+  expect got.text.contains("2 things need you.\n\nNeeds you\n- Say yes or no to this job: Nexus: improves Kosika\n- Viveka: A form closes on Friday\n\nDone and checked")
+}
+test "being stuck is said" { expect kj_t_day([kj_t("No free model answered.", "stuck", "")], [], "").short == "1 stuck. Nothing needs you." }
+test "work without your yes is said" {
+  got = kj_t_day([{who: "Nexus", did: "Pushed.", state: "done", proof: "x", link: "", needs: [], allowed: false}], [], "")
+  expect got.text.contains("This was done without your yes.")
+}
+test "an empty day is said plainly" {
+  expect kj_t_day([], [], "").text == "No agent reported anything today."
+  expect kj_t_day([], [], "Nexus").text == "Nexus did not report anything today."
+}
+test "one agent's summary holds only its own work" {
+  other = {who: "Viveka", did: "Read 30 stories.", state: "found", proof: "", link: "", needs: [], allowed: true}
+  expect kj_t_day([kj_t("Mended it.", "done", "3 of 3"), other], ["x"], "nexus").count == 1
+  expect not kj_t_day([kj_t("Mended it.", "done", "3 of 3"), other], ["x"], "nexus").text.contains("Viveka")
+}
+fn kj_t_wish(t: Text) -> JobWish { return kj_wish({text: t, people: ["Nexus", "Viveka"]}) }
+test "questions about the agents' work are known" {
+  expect kj_t_wish("What has Nexus done today?").who == "Nexus"
+  expect kj_t_wish("what did the agents do yesterday").day == "yesterday"
+  expect kj_t_wish("what's Nexus been up to?").who == "Nexus"
+  expect kj_t_wish("tell me what my agents have achieved").found
+  expect kj_t_wish("give me the daily summary").found
+}
+test "other questions are not taken" {
+  expect not kj_t_wish("what can the agents do").found
+  expect not kj_t_wish("what do you do").found
+  expect not kj_t_wish("what did Napoleon do").found
+  expect not kj_t_wish("write a summary of my notes").found
+  expect not kj_t_wish("show my agents").found
+  expect not kj_t_wish("what did the agents do in the last run?").found
+}

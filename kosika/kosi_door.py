@@ -580,6 +580,22 @@ def _share(plan: dict[str, Any], tool: str, text: str) -> str:
     return text
 
 
+def _what_was_done(asked: dict[str, Any], began: float, steps: list[dict[str, Any]], emit: Callable[[dict[str, Any]], None] | None) -> dict[str, Any]:
+    """Kosi's own report of what the agents did, from the job board."""
+
+    import datetime as dt
+
+    from . import kosi_jobs
+
+    day = dt.date.today() - dt.timedelta(days=1 if asked["day"] == "yesterday" else 0)
+    got = kosi_jobs.summary(day.isoformat(), asked["who"])
+    steps.append(_step("kosi_jobs.kos: " + str(asked["why"]) + "; read what the agents reported", began, short="Read the job board", graph="Jobs"))
+    plan = {"tools": ["Jobs"], "steps": ["1. Jobs: tell what was reported, checked work first"], "on": [True], "by": "word rules", "why": str(asked["why"])}
+    _say_plan(emit, plan)
+    return {"plan": plan, "tool": "Chat", "chat": {"text": str(got.get("text") or "The job board could not be read: " + str(got.get("error"))), "by": "the job board"},
+            "studio": {"found": True, "view": "jobs", "name": "Jobs", "why": "every job and report"}, "steps": steps}
+
+
 def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] | None = None,
             think: Any = None, past: list[dict[str, Any]] | None = None, helpers: Any = None, talk: Any = None) -> dict[str, Any]:
     """Plan first, then do it: what the page shows and the dive replays.
@@ -596,7 +612,7 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     handed = nexus_relay(text, run_kos, emit)
     if handed is not None:
         return handed
-    from . import study_site
+    from . import kosi_jobs, study_site
 
     if study_site.wanted(text):  # before the cut below: a brief brings its notes
         return study_site.answer(text, _LiveSteps(emit), emit)
@@ -617,6 +633,9 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
         plan = {"tools": ["Kosi"], "steps": ["1. Kosi: become " + ("a ship" if form == "ship" else form)], "on": [True], "by": "word rules", "why": "you asked for a form"}
         _say_plan(emit, plan)
         return {"plan": plan, "tool": "Kosi", "form": {"name": form}, "steps": steps}
+    asked = kosi_jobs.wish(text)
+    if asked.get("found"):
+        return _what_was_done(asked, began, steps, emit)
     acts = actions_wanted(text)
     if acts:
         listed = ["%d. Ask first: %s %s" % (i + 1, a["label"], json.dumps(a["params"], sort_keys=True)) for i, a in enumerate(acts)]

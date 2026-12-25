@@ -19,6 +19,51 @@ lost nothing. Talks were tried with Qwen3 1.7B: the sentences are clear, the ide
 
 Untested: Windows by hand, and the Kosi window (it does not build where this was written).
 
+## 2026-12-25 · Kosi's first real standing job: the news
+
+Changed: `kosika/kosi_daily.py`. While Studio is open it offers Viveka's news job (kosika-agents PR 35)
+on Kosi's board, naming the exact sites. After your one yes it runs once a day, on those sites only,
+and the result goes into the day's summary. Another site needs a new yes. Without the agent on the
+computer nothing is offered. A report may say when the work was done (`when`), so it counts on that
+day. Your own list goes in `~/.kosika/kosi/jobs/daily-news.json`.
+
+Tests run: `tests/test_kosi_daily.py` 12. Tried with the real Viveka on a live feed (pypi.org): refused
+before the yes, one report after it, nothing the second time.
+
+Untested: the example's own feeds (this network blocks them), Windows, and a whole day in Studio.
+
+## 2026-12-25 · Kosi manages the agents: one yes per job, one summary
+
+Changed: `kosika/kosi_jobs.py` is Kosi's job board. An agent offers a job with its exact terms; you
+say yes once, on a card that shows every word, and the yes holds until you stop the job or its terms
+change. The steps a job may be given are a closed list (read the web, write code in its own copy, run
+tests, push its own branch, open a pull request, send a summary). Merging, deleting, paying, posting,
+signing in and keys are not on it. An agent has to ask `allowed(job, step)` before a step: the board
+answers, it does not stop a program that never asks. A job that runs on GitHub goes by the
+`nexus/permission.json` you merged into studio, never by the copy in the working folder. Agents report
+once per piece of work, and `kosi_jobs.kos` writes the summary: what needs you, done and checked, done
+but not checked, found, stuck. Kosi's window has a Jobs part, the briefing says when a job waits for
+your yes, and "What has Nexus done today?" is answered from the board with no model.
+
+Tests run: kosi_jobs.kos 8 and kosi_studio.kos 11 on both engines, `tests/test_kosi_jobs.py` 28,
+all `tests/test_kosi_*.py`, the Nexus and std tests, and the window's Go tests. Pictures of the card
+and the part were drawn and looked at.
+
+Untested: the window on Windows, and any real agent on the board. No agent offers a job yet.
+
+## 2026-12-24 · Kosi's helper picker reads its instructions first
+
+Changed: when Kosi is unsure whose job an ask is and a larger model may settle it, the task and the
+list of helpers now stand in the model's instructions, and the ask alone is the question
+(`helper_picker` in `kosika/app_assets/kosi_helpers.kos`). Who may be asked, and what a helper may
+do, did not change.
+
+Tests run: kosi_helpers.kos 25 on both engines, `tests/test_kosi_helpers.py` 15. Measured with Qwen3
+4B on a cloud processor, asked every time, on 80 new asks: 67 right, against 58 before (the earlier
+figure is from the same day, with the old wording, and was not run again).
+
+Untested: the cloud model on a laptop with the new wording.
+
 ## 2026-12-24 · Students who act with their hands
 
 Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
@@ -396,6 +441,41 @@ once and, if it stays, pointed out.
 Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
 On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
 plainly that it had failed the other two.
+
+## 2026-12-24 · Two more hints for Nexus's writing model
+
+The last practice round had 8 of 10 right, but two programs that were right
+before failed. The card now keeps "how many whole times" apart from "to the
+nearest", and a program stuck on .first() or .last() is told that items[0] is
+never null. Tests: tests/test_nexus_mind.py 67.
+
+## 2026-12-24 · Nexus makes room for the model that writes
+
+Nexus talks with one local model and writes programs with another, and both
+together nearly filled a 16 GB laptop. When memory is short, it now puts the
+model it is not using to sleep before the other starts, and a step says so. It
+only touches models it woke itself, and does nothing when it cannot tell how
+much memory is free. On the laptop, memory peaked at 13.9 of 15.3 GB instead
+of 15.0; each switch loads a model again, so a chat answer after a program took
+19 seconds instead of 6.
+
+A new test that Kosika cannot even read is now told as that, not as "what I
+expected is wrong, or your program is", and an earlier version that did run is
+shown instead. The model is given the shape of a test when it loses it. Nexus
+is also told that the person it talks with is not Kosi: it had said "Hello,
+Kosi" to them. 
+From the next practice round (9 of 10 unseen programs right with a 4B model):
+a new test is tried on copies of the program with one edge moved, such as
+hour < 12 made hour <= 12. When the test still passes on one, the model gets
+one try to add that edge, and what stays unnoticed is said, with a call that
+would show it. Both copies are asked the same things first, so an edge that
+changes nothing is never pointed out. A test that calls
+none of the program's functions counts as no test, "x or -1" becomes
+x.or(-1), and a program that cuts off where you asked for rounded is asked
+about once and then told. A first line you ask for, such as
+stars(score: Number) -> Number, is kept as you wrote it, and the card now says
+that a % b is what is left over. Tests: tests/test_nexus_mind.py 66, benchmarks/nexus
+28.
 
 ## 2026-12-24 · Watch Nexus write a program
 
@@ -1193,3 +1273,14 @@ were identical. `study_site.kos` 35/35 on both engines, `test_study_site.py` 34.
 
 Not verified: Windows, the laptop, the look of the longer plan in Kosi's window,
 or a brief written by a person.
+
+## 2026-12-25 · Kosika imagines its own pictures
+
+Changed: `std/imagine.kos` (im_) has ideas by joining things that are far apart, judges the
+sketches for craft and for being unlike the others, and develops the kept ones.
+`software/imagine.js` paints bodies, places and feelings in brush strokes on the CPU, and
+`software/imagine.mjs` runs the rounds. `--photo` paints a portrait over a photograph.
+
+Not verified: whether a person finds the pictures good (the judge measures contrast, focus,
+balance and difference only), Windows, and the laptop's speed. Hosts and gifts are ten and twelve
+hand-built kinds, so Kosika invents combinations and proportions, not a new kind of body.

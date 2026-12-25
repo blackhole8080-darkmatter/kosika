@@ -36,6 +36,7 @@ PARTS: list[tuple[str, str]] = [
     ("scores", "Scores"),
     ("briefing", "Briefing"),
     ("room", "Agents' room"),
+    ("jobs", "Jobs"),
 ]
 
 MOST = 40  # rows a part shows
@@ -59,6 +60,7 @@ EMPTY: dict[str, str] = {
     "memory": "What Kosi remembers shows here: ask anything and it is kept, with how it went.",
     "briefing": "Nothing needs you right now. Kosi reads this computer only: changes waiting for Keep, the morning plan, failed asks, scores.",
     "room": "When Kosi, Nexus and the helpers leave each other messages, they show here.",
+    "jobs": "The standing jobs of your agents show here, each with your one yes, and what they did. None is on the board yet.",
     "scores": "Scores show here once a scorecard has run. Start Ollama, then press Run a quick scorecard, or run python benchmarks/scorecard.py run MODEL.",
 }
 
@@ -339,6 +341,12 @@ def _room(app: Any) -> dict[str, Any]:
     return {"told": got["told"], "items": rows[:MOST]}
 
 
+def _jobs(app: Any) -> dict[str, Any]:
+    from . import kosi_jobs
+
+    return kosi_jobs.panel()
+
+
 READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "home": _home,
     "coders": _coders,
@@ -358,6 +366,7 @@ READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "scores": _scores,
     "briefing": _briefing,
     "room": _room,
+    "jobs": _jobs,
 }
 
 

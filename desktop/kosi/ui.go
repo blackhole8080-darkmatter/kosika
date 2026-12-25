@@ -883,6 +883,12 @@ func (w *Window) answerHelper(yes bool) {
 				w.health.chat = "cloud"
 			}
 		}
+		if c.Action == jobAction && err == nil {
+			w.acted = told
+			if w.panel != nil && w.panel.View == "jobs" {
+				w.refreshPartLocked("jobs", "Jobs")
+			}
+		}
 		if w.question != nil && w.question.ID == c.ID {
 			w.answering = false
 			if err == nil {
@@ -900,6 +906,10 @@ func (w *Window) answerHelper(yes bool) {
 
 // chatAction lets Kosi's chat use the cloud; Studio's gate asks first.
 const chatAction = "chat.place"
+
+// jobAction is your one yes to a standing job (kosika/kosi_jobs.py). It is
+// the only yes that lasts, so its card is the large one with every word.
+const jobAction = "job.allow"
 
 // switchChat turns the cloud on for Kosi's chat, after the gate's card, or
 // puts the chat back on this laptop at once. Called with w.mu held.
@@ -1055,6 +1065,9 @@ func (w *Window) askFirst(a partAction) {
 			w.queue = nil
 		} else {
 			w.pending, w.acted = card, ""
+			if card.Action == jobAction { // your yes lasts, so all its words must show
+				w.pending, w.queue, w.question, w.answering = nil, nil, card, false
+			}
 		}
 		w.mu.Unlock()
 		w.invalidate()
@@ -1971,6 +1984,9 @@ func (w *Window) drawQuestion(gtx layout.Context, areaW, H int, dp func(float64)
 	yes, once := "Yes, do this step", "Only this one step, once"
 	if c.Action == chatAction {
 		yes, once = "Yes, use the cloud", "Until you turn it off"
+	}
+	if c.Action == jobAction {
+		yes, once = "Yes, from now on", "Until you stop it in Jobs"
 	}
 	foot, col := fmt.Sprintf(once+"  ·  no answer in %d minutes means no", (c.ExpiresIn+59)/60), fade(white, 0.5)
 	switch {
