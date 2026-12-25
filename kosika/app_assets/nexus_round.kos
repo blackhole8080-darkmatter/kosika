@@ -1,0 +1,220 @@
+// Nexus's rounds, decided in Kosika with no model: what Nexus may do by
+// itself, which finds are worth building, which papers are worth telling
+// about, and the words of the summary.
+//
+// kosika/nexus_round.py does the reading and the building and asks here
+// before every act. An action that is not on nr_may_list is refused, so a new
+// kind of act has to be added here, in a change a person merges. In plain words:
+// read_web is reading the sites in kosika/nexus_sources.py; write_code is one
+// small function at a time, for std/found.kos only; run_tests is Kosika's own
+// tests; push_branch is Nexus's own branch, nexus/work; send_summary is one
+// comment in Nexus's work log on GitHub.
+
+export [NrAct, NrFind, NrFinds, NrPapers, NrPick, NrPaper, NrIdea, NrBuilt, NrLeft, NrRound, NrTold, NrChosen, NrIdeas, NrAnswer,
+        nr_may_list, nr_never_list, nr_may, nr_topics_of, nr_choose, nr_ideas, nr_tell, may, choose, ideas, tell]
+
+record NrAct { action: Text given: Bool }
+record NrAnswer { ok: Bool }
+record NrFind { name: Text about: Text }
+// at is the find's place in the list it came from.
+record NrPick { at: Number points: Number topic: Text why: Text }
+record NrChosen { picks: NrPick[] }
+record NrFinds { finds: NrFind[] most: Number }
+record NrPaper { title: Text text: Text link: Text }
+record NrIdea { title: Text link: Text shared: Text[] points: Number }
+record NrPapers { papers: NrPaper[] seen: Text[] most: Number }
+record NrIdeas { ideas: NrIdea[] }
+record NrBuilt { name: Text about: Text why: Text link: Text examples: Number hidden: Number }
+record NrLeft { name: Text why: Text }
+record NrRound { day: Text read: Number built: NrBuilt[] left: NrLeft[] has: Text[] ideas: NrIdea[] news: Text[] saved: Text trouble: Text }
+record NrTold { title: Text text: Text }
+record NrTopic { name: Text weight: Number words: Text[] }
+
+// ------------------------------------------------------------ permission
+
+fn nr_may_list() -> Text[] {
+  return ["read_web", "write_code", "run_tests", "push_branch", "send_summary"]
+}
+
+fn nr_never_list() -> Text[] {
+  return ["merge", "delete", "install", "pay", "post", "sign_in", "read_private", "change_permission"]
+}
+
+// Only with a permission, and only what the list names, word for word.
+fn nr_may(action: Text, given: Bool) -> Bool {
+  return given and nr_may_list().contains(action)
+}
+
+// ---------------------------------------------------------------- finds
+
+fn nr_topics() -> NrTopic[] {
+  return [
+    {name: "the Brain and learning", weight: 4, words: ["distance", "similar", "similarity", "probability", "entropy", "accuracy", "softmax", "sigmoid", "neural", "vector", "normalize", "normalization", "activation", "loss", "classifier", "correlation"]},
+    {name: "networks", weight: 4, words: ["network", "graph", "path", "flow", "checksum", "ip", "address", "schedule", "scheduling", "waiting", "queue", "packet", "endianness"]},
+    {name: "the language", weight: 3, words: ["text", "string", "word", "words", "sentence", "letters", "vowels", "anagram", "anagrams", "plural", "singular", "ordinal", "case", "substring", "palindrome", "pattern", "brackets", "human", "english"]},
+    {name: "science and numbers", weight: 2, words: ["average", "median", "mode", "percent", "convert", "conversion", "formula", "energy", "force", "speed", "temperature", "unit", "units", "binary", "hexadecimal", "roman", "interest", "sequence"]}
+  ]
+}
+
+// Whole words, with marks and underscores taken off.
+fn nr_plain(text: Text) -> Text {
+  var kept = text.lower()
+  for mark in [".", ",", ";", ":", "!", "?", "(", ")", "[", "]", "\"", "'", "/", "-", "*", "_", "=", "+"] { kept = kept.replace(mark, " ") }
+  return " " + kept.words().join(" ") + " "
+}
+
+fn nr_shared(plain: Text, words: Text[]) -> Text[] {
+  return for word in words where plain.contains(" " + word + " ") { word }
+}
+
+// The topic a find helps most, with its points; no topic gives 0.
+fn nr_topics_of(find: NrFind, at: Number) -> NrPick {
+  let name = nr_plain(find.name)
+  let both = nr_plain(find.name + " " + find.about)
+  var best: NrPick = {at: at, points: 0, topic: "", why: ""}
+  for topic in nr_topics() {
+    let shared = nr_shared(both, topic.words)
+    let named = nr_shared(name, topic.words)
+    let points = topic.weight * (shared.length() + named.length())
+    if points > best.points { best = {at: at, points: points, topic: topic.name, why: "helps " + topic.name + " (" + shared.take(3).join(", ") + ")"} }
+  }
+  return best
+}
+
+// The best finds. A topic already picked this round counts for less, so a
+// round is not all about one thing.
+fn nr_choose(finds: NrFind[], most: Number) -> NrPick[] {
+  let all = for i in 0 until finds.length() { nr_topics_of(finds[i], i) }
+  var picks: NrPick[] = []
+  for turn in 0 until most {
+    var best: NrPick[] = []
+    var top = 0
+    for one in all {
+      let again = (for p in picks where p.topic == one.topic { p }).length()
+      let worth = one.points / (1 + again)
+      if worth > top and not (for p in picks { p.at }).contains(one.at) {
+        best = [one]
+        top = worth
+      }
+    }
+    picks = picks.concat(best)
+  }
+  return picks
+}
+
+// --------------------------------------------------------------- papers
+
+fn nr_watch() -> Text[] {
+  return ["programming language", "domain specific language", "type system", "agent", "agents", "multi agent", "tool use", "small language models", "local models", "code generation", "program synthesis", "self improving", "verification", "test generation", "long term memory", "knowledge graph", "planning", "distillation", "model routing"]
+}
+
+fn nr_ideas(papers: NrPaper[], seen: Text[], most: Number) -> NrIdea[] {
+  var kept: NrIdea[] = []
+  for paper in papers {
+    let title = nr_plain(paper.title)
+    let shared = nr_shared(nr_plain(paper.title + " " + paper.text), nr_watch())
+    var points = 0
+    for word in shared { points += (if word.contains(" ") { 2 } else { 1 }) * (if title.contains(" " + word + " ") { 2 } else { 1 }) }
+    if points >= 5 and not seen.contains(paper.link) { kept = kept.append({title: paper.title, link: paper.link, shared: shared, points: points}) }
+  }
+  return kept.sort_by(field: "points").reverse().take(most)
+}
+
+// -------------------------------------------------------------- summary
+
+fn nr_count(n: Number, one: Text, many: Text) -> Text {
+  return n.to_text() + " " + (if n == 1 { one } else { many })
+}
+
+fn nr_title(r: NrRound) -> Text {
+  if not r.trouble.is_empty() { return "Nexus stopped early on " + r.day }
+  if r.built.is_empty() { return "Nexus added nothing on " + r.day }
+  return "Nexus built " + nr_count(r.built.length(), "function", "functions") + " on " + r.day
+}
+
+fn nr_tell(r: NrRound) -> NrTold {
+  var lines: Text[] = []
+  if not r.trouble.is_empty() { lines = lines.append("What went wrong: " + r.trouble) }
+  if not r.built.is_empty() {
+    lines = lines.append("Built, and tested in both of Kosika's engines:")
+    for b in r.built {
+      lines = lines.append("- " + b.name + ": " + b.about)
+      lines = lines.append("  It " + b.why + ". It gets all " + b.examples.to_text() + " published examples right, " + b.hidden.to_text() + " of them kept from the model. Source: " + b.link)
+    }
+  }
+  if not r.left.is_empty() {
+    lines = lines.append("Tried and thrown away:")
+    for l in r.left { lines = lines.append("- " + l.name + ": " + l.why) }
+  }
+  if not r.has.is_empty() { lines = lines.append("Kosika already had: " + r.has.take(6).join(", ") + ".") }
+  if not r.ideas.is_empty() {
+    lines = lines.append("Papers that may help, too big for me alone:")
+    for i in r.ideas { lines = lines.append("- " + i.title + " (" + i.shared.take(3).join(", ") + ") " + i.link) }
+  }
+  for n in r.news { lines = lines.append(n) }
+  lines = lines.append("I read " + nr_count(r.read, "new page", "new pages") + ". " + (if r.built.is_empty() { "Nothing in Kosika changed." } else { r.saved }))
+  return {title: nr_title(r), text: lines.join("\n")}
+}
+
+// ------------------------------------------------------------ workflows
+
+workflow may(a: NrAct) -> NrAnswer {
+  answer = {ok: nr_may(a.action, a.given)}
+}
+
+workflow choose(a: NrFinds) -> NrChosen {
+  chosen = {picks: nr_choose(a.finds, a.most)}
+}
+
+workflow ideas(a: NrPapers) -> NrIdeas {
+  found = {ideas: nr_ideas(a.papers, a.seen, a.most)}
+}
+
+workflow tell(a: NrRound) -> NrTold {
+  told = nr_tell(a)
+}
+
+// ---------------------------------------------------------------- tests
+
+test "nothing is allowed without a permission, and never what is not listed" {
+  expect not nr_may("read_web", false)
+  expect nr_may("read_web", true)
+  expect (for a in nr_never_list() where nr_may(a, true) { a }) == []
+  expect not nr_may("", true)
+  expect not nr_may("Read_web", true)
+}
+
+test "a find is chosen for what it helps, one topic after another" {
+  a: NrFind[] = [{name: "add", about: "Add two integers."}, {name: "count_vowels", about: "Count the vowels in a string."},
+                 {name: "is_anagram", about: "Two words with the same letters."}, {name: "euclidean_distance", about: "How far two vectors are apart."}]
+  picks = nr_choose(a, 2)
+  expect (for p in picks { p.at }) == [2, 3]
+  expect picks[1].why == "helps the Brain and learning (distance)"
+  expect nr_choose(a, 9).length() == 3
+  expect nr_choose([], 2) == []
+}
+
+test "a paper needs more than one passing word, and is told once" {
+  p: NrPaper[] = [{title: "Agents with a type system", text: "Verification of tool use.", link: "u1"}, {title: "Galaxies", text: "agents of change", link: "u2"}]
+  expect (for i in nr_ideas(p, [], 3) { i.link }) == ["u1"]
+  expect nr_ideas(p, ["u1"], 3) == []
+}
+
+test "the summary says what was built, what failed and what changed" {
+  r: NrRound = {day: "24 December", read: 1, built: [{name: "count_vowels", about: "Count the vowels.", why: "helps the language (vowels)", link: "u", examples: 7, hidden: 2}],
+                left: [{name: "mux", why: "it failed a hidden example"}], has: [], ideas: [], news: [], saved: "It is saved on my own branch. Nothing was merged.", trouble: ""}
+  t = nr_tell(r)
+  expect t.title == "Nexus built 1 function on 24 December"
+  expect t.text.contains("all 7 published examples right, 2 of them kept from the model")
+  expect t.text.contains("mux: it failed a hidden example")
+  expect t.text.ends_with("I read 1 new page. It is saved on my own branch. Nothing was merged.")
+}
+
+test "a round that built nothing says so, and a stopped one says why" {
+  empty: NrRound = {day: "24 December", read: 0, built: [], left: [], has: [], ideas: [], news: [], saved: "", trouble: ""}
+  bad: NrRound = {day: "24 December", read: 0, built: [], left: [], has: [], ideas: [], news: [], saved: "", trouble: "no model answered"}
+  expect nr_tell(empty).title == "Nexus added nothing on 24 December"
+  expect nr_tell(empty).text == "I read 0 new pages. Nothing in Kosika changed."
+  expect nr_tell(bad).title == "Nexus stopped early on 24 December"
+  expect nr_tell(bad).text.starts_with("What went wrong: no model answered")
+}

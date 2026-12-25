@@ -1,0 +1,46 @@
+// std/found.kos: small functions Nexus found in open libraries and wrote again
+// in Kosika.
+//
+//   import "std/found.kos"
+//
+// Each one gives every example its original's authors published, in both of
+// Kosika's engines. Only the idea and the examples come from the original; the
+// link above each function leads there.
+
+export [euclidean_distance, swap_endianness_16]
+
+// euclidean_distance: Compute the Euclidean distance between two points in n-dimensional space.
+// After https://github.com/TheAlgorithms/Python/blob/master/machine_learning/dbscan.py#L32 (MIT)
+fn euclidean_distance(point_a: Number[], point_b: Number[]) -> Number {
+  if point_a.is_empty() or point_b.is_empty() { return 0.0 }
+  let n = point_a.length()
+  var sum_of_squares = 0.0
+  for i in 0.until(n) {
+    let diff = point_a[i] - point_b[i]
+    sum_of_squares += diff * diff
+  }
+  let distance = sum_of_squares.sqrt()
+  return distance
+}
+
+test "euclidean distance" {
+  expect euclidean_distance([0.0, 0.0], [3.0, 4.0]) == 5.0
+  expect euclidean_distance([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) == 0.0
+  expect euclidean_distance([0.0], [5.0]) == 5.0
+}
+
+// swap_endianness_16: Swap the byte order of a 16-bit integer.
+// After https://github.com/TheAlgorithms/Python/blob/master/conversions/endianness.py#L34 (MIT)
+fn swap_endianness_16(value: Number) -> Number {
+  let high_byte = (value / 256).floor().to_text()
+  let low_byte = (value % 256).to_text()
+  let swapped_value = (low_byte.to_number().or(0) * 256) + (high_byte.to_number().or(0))
+  return swapped_value
+}
+
+test "swap endianness 16" {
+  expect swap_endianness_16(4660) == 13330
+  expect swap_endianness_16(43981) == 52651
+  expect swap_endianness_16(0) == 0
+  expect swap_endianness_16(65535) == 65535
+}
