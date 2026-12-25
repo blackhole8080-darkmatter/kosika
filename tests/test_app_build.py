@@ -122,6 +122,27 @@ def test_minutes_for_which_exam_follow_two_links():
     assert got["account"][0]["parts"] == [1, 2]
 
 
+def test_what_comes_up_often_is_counted_by_that_and_not_by_month():
+    class Monthly(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return {"title": "Talks", "look": "shadow", "things": [{"name": "Talk", "many": "Talks", "fields": [
+                    {"name": "day", "kind": "happened"}, {"name": "place", "kind": "text"}, {"name": "topic", "kind": "text"}]}]}
+            return {"answer": [{"part": "chart of counts", "of": "talk"}]} if name.startswith("wish 1") and "," not in name else {"title": "x", "by": "each month", "tests": []}
+
+    got = app_reader.read("Help me see which topics come up often.", Monthly())
+    assert [(p["by"], p["title"]) for p in got["plan"]["parts"]] == [("topic", "Talks by topic")]
+    assert got["account"][0]["parts"] == [1]
+
+
+def test_half_a_wish_is_not_called_built():
+    missed = {"does": "missed", "limit": ""}
+    assert app_reader.unmet("flag any days I skipped meals or gone over budget", [missed]) == ["a goal or limit"]
+    assert app_reader.unmet("show my streak, and the days I skipped", [missed]) == ["days in a row"]
+    assert app_reader.unmet("show the days I skipped", [missed]) == []
+    assert app_reader.wishes_of("He’s old, slow, and forgetful, so I have to be sure I’m not missing anything.")[0][1] is False
+
+
 def test_words_settle_what_a_wish_means():
     ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
     assert app_reader.meant("show my streak", ways) == ["streak"]

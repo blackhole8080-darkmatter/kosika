@@ -253,6 +253,20 @@ def meant(wish: str, ways: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(likely)) or [part for part in ways if part not in RARE] + ["cannot", "no wish"]
 
 
+#: Words that ask for something to be pointed out, which a page of all of them does not.
+POINTS = re.compile(r"\b(flag\w*|highlight\w*|point out|running (?:low|out)|low on|spot)\b", re.I)
+SAID_AS = {"streak": "days in a row", "missed": "missed days", "timer": "a timer", "cards": "cards", "spread": "a plan over the days", "pick": "a pick at random"}
+
+
+def unmet(wish: str, parts: list[dict[str, Any]]) -> list[str]:
+    """What the words of a wish plainly name and none of its parts does. A
+    wish can ask for two things; half of it is not all of it."""
+
+    does = {p["does"] for p in parts}
+    named = [SAID_AS[one[0]] for look, one in CUES if len(one) == 1 and one[0] in SAID_AS and one[0] not in does and re.search(look, wish, re.I)]
+    return named + (["a goal or limit"] if GOAL.search(wish) and not any(p["limit"] or p["does"] == "spread" for p in parts) else [])
+
+
 def which_schema(ways: dict[str, dict[str, dict[str, Any]]], likely: list[str], most: int) -> dict[str, Any]:
     some = [_record(part={"const": does}, of={"enum": list(ways[does])}) for does in likely if does in ways]
     if "cannot" in likely:
@@ -337,7 +351,7 @@ VERBS = ("add|alert|allow|ask|calculate|choose|compare|count|draw|find|flag|give
          "see|send|set|share|show|sort|split|spread|store|suggest|sum|tag|tell|test|tick|time|total|track|update|warn|work out|write")
 JOINED = re.compile(rf"\s*(?:[,;]|\s[—–-])\s*(?:(?:and|or|also|then|plus)\s+)*(?=(?:{VERBS})\b)|\s+(?:and|plus)\s+(?:also\s+)?(?=(?:let|show|remind|tell|flag|warn|keep|give|send|help|suggest)\s)", re.I)
 #: What the app is for, not one thing it should do.
-ABOUT = re.compile(r"^(?:hi|hello|hey|thanks?|please|basically)?\W*(?:i(?:['’]m| am| have| need| want|['’]d like| would like| was| keep| always| often)|we |my |the app is|this is)\b", re.I)
+ABOUT = re.compile(r"^(?:hi|hello|hey|thanks?|please|basically)?\W*(?:i(?:['’]m| am| have| need| want|['’]d like| would like| was| keep| always| often)|we |my |the app is|this is|(?:he|she|they)(?:['’]s|['’]re| is| are| has| have)\b)", re.I)
 ASKS = re.compile(rf"\b(?:should|must|could|can it|it needs to|has to|let me|show me|remind me|tell me|(?:i|we) (?:want|need|would like|like) (?:it )?to|i['’]d like (?:it )?to|i can|{VERBS})\b", re.I)
 
 
@@ -441,6 +455,10 @@ def part_of(does: str, thing: str, answer: dict[str, Any], wish: int) -> dict[st
 #: "for which exam", "per bed": what a figure is to be split by.
 SPLIT = re.compile(r"\b(?:(?:for|by|from|in|on|to) (?:which|what|each|every)|by|per)\s+(?:of )?(?:my |the )?([a-z]+(?: [a-z]+)?)", re.I)
 
+#: "which topics come up often": how often each topic, so split by topic.
+OFTEN = re.compile(r"\b(?:which|what)\s+([a-z]+(?: [a-z]+)?)\b.*\b(?:often|most|least|frequent\w*|common\w*|usually)\b", re.I)
+OVER_TIME = re.compile(r"\b(?:over time|trends?|(?:each|every|per|by|a) (?:day|week|month)|daily|weekly|monthly|grow\w*|chang\w+)\b", re.I)
+
 
 def split_by(wish: str, thing: dict[str, Any], things: list[dict[str, Any]]) -> list[tuple[str, str]]:
     """What the wish wants its figures split by, each with the field that
@@ -456,9 +474,11 @@ def split_by(wish: str, thing: dict[str, Any], things: list[dict[str, Any]]) -> 
     for field in thing["fields"]:
         if field["kind"] in ("link", "choice"):
             ways |= {_singular(field["name"]): field["name"], _singular(field["link"] or field["name"]): field["name"]}
+    if OFTEN.search(wish):  # words can be counted too, when they are what is asked about
+        ways = {_singular(f["name"]): f["name"] for f in thing["fields"] if f["kind"] == "text"} | ways
     known = {_singular(n) for t in things for n in (t["name"], t["many"])} | {_singular(f["name"]) for t in things for f in t["fields"] if f["kind"] == "choice"}
     out = []
-    for found in SPLIT.finditer(wish):
+    for found in [*SPLIT.finditer(wish), *OFTEN.finditer(wish)]:
         words = found[1].lower().split()
         name = next((w for w in (_singular(" ".join(words)), _singular(words[0])) if w in ways or w in known), "")
         if name and name != _singular(thing["name"]) and name not in [n for n, _ in out]:
@@ -577,13 +597,21 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             if by and not any(p["by"] == by for p in figures):
                 # The figure is there, but not split the way the wish says.
                 also = {**figures[0], "does": "chart", "by": by}
+                if figures[0]["wish"] == number and figures[0]["by"].startswith("each ") and not OVER_TIME.search(wish):
+                    # Nobody asked for time: this is the chart that was meant.
+                    at = parts.index(figures[0])
+                    parts.pop(at)
+                    row["parts"] = [n - (n > at + 1) for n in row["parts"] if n != at + 1]
                 put({**also, "title": (t := titled(also, next(t for t in things if t["name"] == also["thing"])))[:1].upper() + t[1:]}, row)
             if not by:
                 row["why"] = f"it does not split this by {name}"
         made = bool(row["parts"] or row["kept"])
-        if made and (row["why"] or ALERTS.search(wish)):
+        short = unmet(wish, [parts[n - 1] for n in row["parts"]])
+        if made and short and not row["why"]:
+            row["why"] = "it does not have " + " or ".join(short)
+        if made and (row["why"] or ALERTS.search(wish) or POINTS.search(wish) and not row["parts"]):
             row["state"] = "part"
-            row["why"] = row["why"] or "it shows this when you open it, and cannot call you while it is closed"
+            row["why"] = row["why"] or ("it shows this when you open it, and cannot call you while it is closed" if row["parts"] else "you can keep it there, but the app does not point it out to you")
         elif not made:
             row["state"] = "cannot"  # it was asked for, so it is owned up to
             row["why"] = row["why"] or CANNOT["is something else"]
