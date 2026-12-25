@@ -97,7 +97,7 @@ if (film.clips.some(c => !media.lengths[c.file]) || !film.clips.length) fail('no
 if (flags.plan) process.exit(0);
 
 // 3. draw the shots that are not drawn yet. The name says what it was drawn from, so an old picture is never used.
-const painters = createHash('sha256'); for (const f of ['player.html', 'painted.js', 'sculpt.js', 'figure.js', 'life.js', 'cloth.js', 'city.js', 'styles_data.js', 'styles.js']) painters.update(readFileSync(join(here, f)));
+const painters = createHash('sha256'); for (const f of ['player.html', 'painted.js', 'sculpt.js', 'figure.js', 'life.js', 'cloth.js', 'city.js', 'country.js', 'styles_data.js', 'styles.js']) painters.update(readFileSync(join(here, f)));
 const brush = painters.digest('hex');
 for (const file in shots) {
   const s = shots[file]; if (!s.scene) continue;

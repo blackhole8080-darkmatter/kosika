@@ -2,6 +2,54 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-26 · Houses, cedars, boulders, walls and meadows close to the characters
+
+New: `software/country.js`, `examples/software/lamplight.kos`. Changed: `std/software.kos`,
+`software/styles.js`, `software/player.html`, and the tools that load the player's files.
+
+- `sw_house`, `sw_cedar`, `sw_rock`, `sw_stone_wall` and `sw_meadow` each grow a piece by rule from its
+  size and a seed. A shot carries only those numbers.
+- `sw_problems` checks their numbers and that none blocks the camera; `sw_path_problems` says when a
+  figure walks through one.
+- The film styles weather the stone, grain the wood, and move leaves and grass with the scene's wind.
+  The pieces are sent to the graphics card once. The other looks show plain stand-ins.
+- "Lamplight", 13 seconds, is an original scene that shows them.
+
+Untested: live playback and its speed on a laptop. A piece cannot be moved by a track, and the editor
+has no buttons to add one yet.
+
+## 2026-12-25 · Drawn cloth folds, and country that runs on to the mountains
+
+Changed: `software/styles.js`. New: `examples/software/first_snow.kos`. Film styles only.
+
+- Cloth has folds drawn on it: a fan from the armpit, gathers at the elbow, waist, knee and shoe, and long
+  folds down a skirt. They are shapes of their own, so they show in the shade, where cloth used to be flat.
+- Embroidery and seams keep their own colour. The pen used to ink over some of them.
+- Behind an open scene stand four ranges with lit and shaded faces, snow on the far one, mist between
+  them and trees on the near one, and a plain with fields in front. Cities are as they were.
+- "First Snow", 12 seconds, is an original scene that shows both.
+
+Tests run: `tests/test_software_page.py`, `test_software_film.py`, `test_hash_stability.py`,
+`test_std_name_clashes.py`; `first_snow.kos` on both engines. All six styles were checked by eye on stills.
+
+Untested: live playback and its speed on a laptop. Folds do not change yet as an arm or a leg bends.
+
+## 2026-12-25 · Skirts that cover a bent knee, and clearer light on faces
+
+Changed: `software/styles.js`, `figure.js`, `player.html`, `wardrobe.js`, `tests/test_software_page.py`.
+Film figures only; the grey, chalkboard and comic figures are as they were.
+
+- A skirt, kurta or long coat now lies over a bent leg. Before, a raised knee came through the cloth.
+  Trousers under a long garment lie flat, so they no longer show through its back.
+- Shade on a face falls in clean steps with a crisp edge, and hair casts its shadow on the forehead.
+- Eyes are darker above and brighter below, with highlights on the side the light comes from.
+- Cheekbones run into the jaw. In three-quarter view the far one used to stick out.
+
+Tests run: `tests/test_software_page.py`, 41, one of them new. No `.kos` file changed.
+Skirts, faces and ten feelings were checked by eye on stills, in the styles sandhya and nagari.
+
+Untested: live playback on a laptop, and very fast kicks in a skirt.
+
 ## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
 
 Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,

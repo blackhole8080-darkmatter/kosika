@@ -179,6 +179,8 @@ function at(on,W,mat,pool,part,root){
   return [0,9,0]}
 const r_=Math.abs;
 // what the painter needs to know: the outside garment, the legs, and whether the shoes are trainers
+// how far below the hip joint a long garment ends (0: nothing long is worn), so what is under it can lie flat
+const hem=W=>LONG[W.outer]||0;
 const dials=W=>[['jacket','hoodie','overcoat','kurta','dress','blazer'].indexOf(W.outer)+1,['jeans','slim','wide','skirt'].indexOf(W.legs)+1,(W.feet?1:0)+(W.chain?2:0)+(W.under==='shirt'?4:0)];
-window.KosikaWardrobe={of,dials,colours,shapes,at,DYE};
+window.KosikaWardrobe={hem,of,dials,colours,shapes,at,DYE};
 })();

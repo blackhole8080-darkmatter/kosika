@@ -120,6 +120,30 @@ class SoftwarePageTest(unittest.TestCase):
             self.assertIn(f'<option value="{style["name"]}">', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_country_pieces_are_whole_and_always_the_same(self) -> None:
+        # each piece is built from its numbers alone: no broken corner, nothing under the ground, the
+        # size asked for, and the same again from the same seed but not from another
+        here = Path(sp.PLAYER).parent
+        script = r"""
+        global.window=globalThis;require(process.argv[1]);require(process.argv[2]);
+        const S=KosikaStyleData[0],out={};
+        for(const [k,at,seed] of [['house',[1,2,5,4.6,3.6,0,1],6],['rock',[1,2,.8,1],3],['cedar',[1,2,7,2.2,1],4],['drystone',[1,2,5,.9,.5,0,1],6],['meadow',[1,2,8,6,1],4]]){
+          const make=a=>Array.from(KosikaCountry.build([{kind:k,at:a,size:.6}],S)),a=make(at);KosikaCountry.build([{kind:'rock',at:[9,9,1,9],size:1}],S);
+          const other=at.slice();other[seed]+=1;let low=9,wide=0,kinds=new Set();for(let i=0;i<a.length;i+=10){low=Math.min(low,a[i+1]);wide=Math.max(wide,Math.abs(a[i]-1));kinds.add(Math.floor(a[i+9]))}
+          out[k]={whole:a.length>0&&a.length%30===0&&a.every(isFinite),same:JSON.stringify(make(at))===JSON.stringify(a),differs:JSON.stringify(make(other))!==JSON.stringify(a),low,wide,kinds:[...kinds]}}
+        console.log(JSON.stringify(out));
+        """
+        run = subprocess.run(["node", "-e", script, str(here / "country.js"), str(here / "styles_data.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        for kind, widest in (("house", 3.4), ("rock", 1.3), ("cedar", 3.6), ("drystone", 2.8), ("meadow", 4.3)):
+            with self.subTest(kind=kind):
+                q = got[kind]
+                self.assertTrue(q["whole"] and q["same"] and q["differs"], q)
+                self.assertGreater(q["low"], -0.12)
+                self.assertLess(q["wide"], widest)
+                self.assertTrue(set(q["kinds"]) <= {5, 13, 14, 15}, q)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_cloak_draws_the_same_from_any_frame_and_stays_off_the_body(self):
         script = """
 require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
@@ -291,6 +315,26 @@ console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),nea
         for (x, z), (u, v) in zip(made["bowls"], [[1 - 7.5 + 1.7, 2 - 14 * 0.2], [1 - 7.5 + 1.7, 2 + 14 * 0.24]]):
             self.assertAlmostEqual(x, u)
             self.assertAlmostEqual(z, v)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_only_a_long_garment_has_a_hem_and_the_eyes_light_stays_inside_the_eye(self) -> None:
+        script = r"""
+globalThis.window=globalThis;const fs=require('fs'),path=require('path');for(const f of ['figure.js','wardrobe.js'])(0,eval)(fs.readFileSync(path.join(process.argv[1],f),'utf8'));
+const hems=Object.fromEntries(['kurta','overcoat','dress','hoodie','jacket',null].map(outer=>[outer,KosikaWardrobe.hem({outer})]));
+const F=KosikaFigure,c=[.5,.5,.5],white=[1,1,1],iris=[.3,.2,.1],out=[];
+for(const look of [{},{woman:true},{bulk:1}])for(const lit of [1,-1])for(const blink of [0,.5]){
+  const f=F.face({blink,smile:0,brow:0,open:0,look,white,iris,pupil:[0,0,0],ink:[0,0,0],hair:c,skin:c,dark:c,lit});
+  const box=s=>{const p=[...s.a,...s.b],x=p.map(q=>q[0]),y=p.map(q=>q[1]);return [Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)]};
+  const at=f.strips.findIndex(s=>s.col.every(v=>v===1)),eye=box(f.strips[at]),next=f.strips.findIndex((s,i)=>i>at&&s.col===iris),i=box(f.strips[next]);
+  out.push(Math.max(eye[0]-i[0],i[1]-eye[1],eye[2]-i[2],i[3]-eye[3]))}
+console.log(JSON.stringify({hems,over:Math.max(...out)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name in ("kurta", "overcoat", "dress"):
+            self.assertLess(made["hems"][name], -0.2, name)
+        self.assertEqual([made["hems"][name] for name in ("hoodie", "jacket", "null")], [0, 0, 0])
+        self.assertLess(made["over"], 0.0015)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_faces_differ_and_an_eye_at_rest_is_cut_by_its_lids(self) -> None:

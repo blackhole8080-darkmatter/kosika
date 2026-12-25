@@ -29,7 +29,7 @@ const first = run(file, { ask: { name, picture: '', tall: '' } }); stop(first.pr
 const scene = run(shot); stop(scene.problems || []);
 const json = v => JSON.stringify(v).replace(/</g, '\\u003c');
 let page = read('player.html').replace('<script id="scene" type="application/json"></script>', () => `<script id="scene" type="application/json">${json(scene)}</script>`);
-for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'wardrobe.js', 'cloth.js', 'city.js', 'styles_data.js', 'styles.js'])
+for (const f of ['painted.js', 'sculpt.js', 'figure.js', 'life.js', 'wardrobe.js', 'cloth.js', 'city.js', 'country.js', 'styles_data.js', 'styles.js'])
   page = page.replace(`<script src="${f}"></script>`, () => `<script>${read(f)}${f === 'styles_data.js' ? `\nwindow.KosikaStyleData=[...window.KosikaStyleData.filter(s=>s.name!==${json(first.film.name)}),${json(first.film)}];` : ''}</script>`);
 page = page.replace('<head>', () => `<head><script>window.__still=true;window.KS_SS=1.5;window.KS_LOOK=${json(first.film.name)};</script>`);
 

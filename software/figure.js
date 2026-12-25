@@ -248,7 +248,7 @@ const cap=(a,b,r1,r2)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];return [...a,...
 const TAIL=[cap([.030,.200,-.110],[.056,.110,-.150],.020,.026),cap([.056,.110,-.150],[.064,.020,-.150],.026,.012)],LONG=[cap([0,.045,.052],[0,-.020,.066],.042,.036),cap([0,-.020,.066],[.004,-.088,.070],.036,.006)];
 const SKULL=[0,.163,-.014,.0815,.099,.100];
 // The face, as sections from the chin up: a brow, a dip at the eyes, cheekbones, lips, the dip under them, a chin.
-const FACE=[[.010,.024,.068],[.020,.036,.0835],[.033,.0455,.0895],[.046,.0520,.0868],[.062,.0580,.0900],[.080,.0632,.0895],[.099,.0678,.0890],[.1175,.0702,.0880],[.135,.0732,.0915],[.155,.0755,.0930],[.185,.0740,.0850]];
+const FACE=[[.010,.024,.068],[.020,.036,.0835],[.033,.0455,.0895],[.046,.0520,.0868],[.062,.0592,.0893],[.080,.0642,.0885],[.099,.0678,.0890],[.1175,.0702,.0880],[.135,.0732,.0915],[.155,.0755,.0930],[.185,.0740,.0850]];
 // What the kit says of a face, in numbers. The same look keeps the same face.
 const FACES=new WeakMap();
 function faceOf(look){let f=FACES.get(look);if(f)return f;const w=look.face||{},her=look.woman?1:0,big=(look.bulk||0)>0?1:0;
@@ -319,7 +319,7 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   const ex=Math.abs(x),f=faceOf(look);
   let d=ell(x,y-SKULL[1],z-SKULL[2],SKULL[3],SKULL[4],SKULL[5]);
   const jaw=jawForm(f,x,y,z);d=smin(d,jaw,.022);
-  d=smin(d,ell(ex-.0465,y-f.boneY,z-.050,f.bone,.0130,.0215),.026);     // cheekbone
+  d=smin(d,ell(ex-.0440,y-f.boneY+.001,z-.0455,f.bone-.0010,.0165,.0215),.034);     // cheekbone
   if(f.brow)d=smin(d,ell(ex-.028,y-.1400,z-.0800,.0300,.0070,.0090+f.brow),.012); // the ridge of the brow
   d=smax(d,-ell(ex-.0355,y-.1205,z-.110,.0225,.0125,.0205),.012);     // the eye sits back under it
   d=smin(d,ball(x,y,z,f.nose),.011);if(f.hump)d=smin(d,ball(x,y,z,f.hump),.008);d=smin(d,ell(ex-.0072,y-.0850,z-.0965,f.wing*.62,.0062,.0085),.005); // the bridge, the tip and the wings of the nose
@@ -382,11 +382,11 @@ function face(d){
       strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),Math.max(lo(u),up(u)-.0012-h*(.17+.07*anger))]),mix(d.white,d.dark,.42),.0016); // the lid's shadow on the eye
       const ic=[cx-.0008*s+gaze[0]*.0068,cy+h*(.20-.14*anger)+gaze[1]*.0042],r=(.0120+.0012*soft)*(.50+.50*small)*(1-(.24-.10*soft)*shock-(.12-.05*soft)*fear-.10*anger),disc=(q,ox,oy,col,dz,ry=1.12)=>{const a=[],b=[];for(let i=0;i<=N;i++){const v=-Math.cos(i/N*Math.PI),x=Math.min(cx+w*.97,Math.max(cx-w*.97,ic[0]+ox+v*q)),k=Math.sqrt(Math.max(0,1-v*v))*q*ry,u=Math.max(-1,Math.min(1,(x-cx)/w*s));
         const hi=Math.min(ic[1]+oy+k,up(u)),l=Math.max(ic[1]+oy-k,lo(u));a.push([x,Math.max(hi,l)]);b.push([x,l])}strip(a,b,col,dz)};
-      disc(r,0,0,mix(d.iris,d.ink,.62),.0020);disc(r*.84,0,-r*.10,d.iris,.0024);disc(r*.60,0,-r*.44,mix(d.iris,[1,.86,.62],.34),.0028,.72);disc(r*(.40-.10*shock),0,r*.06,d.pupil,.0032,1.2);
-      disc(r*.23,-r*.36,r*.34,[1,1,1],.0040);disc(r*.09,r*.36,-r*.44,[1,1,1],.0040);
+      disc(r,0,0,mix(d.iris,d.ink,.62),.0020);disc(r*.84,0,-r*.10,d.iris,.0024);disc(r*.84,0,r*.46,mix(d.iris,d.ink,.46),.0026,.78);disc(r*.66,0,-r*.46,mix(d.iris.map(v=>Math.min(1,v*1.45+.03)),[1,.9,.7],.10),.0027,.62);disc(r*.40,0,-r*.62,mix(d.iris.map(v=>Math.min(1,v*1.9+.06)),[1,.95,.8],.22),.0029,.42);disc(r*(.40-.10*shock),0,r*.06,d.pupil,.0032,1.2);
+      disc(r*.29,-r*.34*(d.lit||-1)*-1,r*.36,[1,1,1],.0040);disc(r*.12,r*.38*(d.lit||-1)*-1,-r*.40,[1,1,1],.0040);
       if(grief>.4)disc(r*.30,r*.10,-r*.62,mix(d.iris,[1,1,1],.75),.0036,.5); // wet eyes
       // the upper lid: a brush stroke, thick toward the outside, with a flick past the corner
-      const U=[...us,1.08,1.17],t=u=>(.0016+(.0030+.0009*soft)*Math.pow((u+1)/2,1.2)*(u>1?0:1))*(1+.35*anger);
+      const U=[...us,1.08,1.17],t=u=>(.0020+(.0034+.0011*soft)*Math.pow((u+1)/2,1.2)*(u>1?0:1))*(1+.35*anger);
       strip(U.map(u=>[X(u),u>1?cy+tilt(1)+(u>1.1?.0036:.0034):up(u)+t(u)]),U.map(u=>[X(u),u>1?cy+tilt(1)+(u>1.1?.0035:.0008):up(u)-.0008]),d.ink,.0046);
       line(us.slice(8-Math.round(5*anger)).map(u=>[X(u),lo(u)]),1.1+.6*anger);
       if(soft)for(const [u,l] of [[.62,.0030],[.84,.0036]])line([[X(u),lo(u)],[X(u+.10),lo(u)-l]],1.0); // her lower lashes
