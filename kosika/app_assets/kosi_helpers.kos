@@ -493,12 +493,16 @@ workflow kosi_helpers_meant(a: HelpersAsk) -> Meant { out = kh_meant(a.text, a.h
 // name a helper that is here, or Kosi. What the helper is told is still
 // worked out above.
 
-record SortBrief { task: Text ask: Text helpers: Text }
+// The task and the list of helpers are the model's instructions, and the
+// ask stands alone as the question: a small model picks better that way.
+
+record SortBrief { task: Text helpers: Text ask: Text }
 record Sorted { helper: Text why: Text }
 
 model helper_picker {
   input: SortBrief
   output: Sorted
+  instructions: [task, helpers]
   parameters: {
     // above 400 so the router asks its free cloud models before this
     // computer's own, which is made for code and chooses poorly
@@ -507,10 +511,10 @@ model helper_picker {
 }
 
 fn kh_task() -> Text {
-  return "You pass a request to the one helper made for it. Answer with JSON: {\"helper\": one name exactly as listed, \"why\": one short sentence}. Choose Kosi when no other helper clearly fits."
+  return "You pass a person's request to the one helper made for it. Read the helpers, then the request. Answer with JSON: {\"helper\": one name exactly as listed, \"why\": one short sentence}. Choose Kosi when no other helper clearly fits."
 }
 fn kh_menu(here: Text[]) -> Text {
-  return (for l in kh_school() where l.helper == "kosi" or here.contains(l.helper) { l.title + ": " + l.does }).join("\n")
+  return "Helpers:\n" + (for l in kh_school() where l.helper == "kosi" or here.contains(l.helper) { "- " + l.title + ": " + l.does }).join("\n")
 }
 fn kh_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.slice(0, n) } else { t } }
 
@@ -573,6 +577,11 @@ test "the model may only name a helper that is here" {
   expect kh_sorted({helper: "doctor", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).jobs[0].say == "checkup"
   expect kh_sorted({helper: "Coach", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).unsure
   expect kh_sorted({helper: "Kosi", why: "x"}, {text: "my laptop", here: ["doctor"], taught: []}).jobs.is_empty()
+}
+test "the model reads only the helpers that are here" {
+  expect kh_menu(["doctor"]).contains("- Doctor: ")
+  expect kh_menu(["doctor"]).contains("- Kosi: ")
+  expect not kh_menu(["doctor"]).contains("- Coach: ")
 }
 test "an unsure ask is put to the model" {
   answers helper_picker: [{helper: "Doctor", why: "it is about the laptop"}]

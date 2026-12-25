@@ -2,6 +2,51 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's first real standing job: the news
+
+Changed: `kosika/kosi_daily.py`. While Studio is open it offers Viveka's news job (kosika-agents PR 35)
+on Kosi's board, naming the exact sites. After your one yes it runs once a day, on those sites only,
+and the result goes into the day's summary. Another site needs a new yes. Without the agent on the
+computer nothing is offered. A report may say when the work was done (`when`), so it counts on that
+day. Your own list goes in `~/.kosika/kosi/jobs/daily-news.json`.
+
+Tests run: `tests/test_kosi_daily.py` 12. Tried with the real Viveka on a live feed (pypi.org): refused
+before the yes, one report after it, nothing the second time.
+
+Untested: the example's own feeds (this network blocks them), Windows, and a whole day in Studio.
+
+## 2026-12-25 · Kosi manages the agents: one yes per job, one summary
+
+Changed: `kosika/kosi_jobs.py` is Kosi's job board. An agent offers a job with its exact terms; you
+say yes once, on a card that shows every word, and the yes holds until you stop the job or its terms
+change. The steps a job may be given are a closed list (read the web, write code in its own copy, run
+tests, push its own branch, open a pull request, send a summary). Merging, deleting, paying, posting,
+signing in and keys are not on it. An agent has to ask `allowed(job, step)` before a step: the board
+answers, it does not stop a program that never asks. A job that runs on GitHub goes by the
+`nexus/permission.json` you merged into studio, never by the copy in the working folder. Agents report
+once per piece of work, and `kosi_jobs.kos` writes the summary: what needs you, done and checked, done
+but not checked, found, stuck. Kosi's window has a Jobs part, the briefing says when a job waits for
+your yes, and "What has Nexus done today?" is answered from the board with no model.
+
+Tests run: kosi_jobs.kos 8 and kosi_studio.kos 11 on both engines, `tests/test_kosi_jobs.py` 28,
+all `tests/test_kosi_*.py`, the Nexus and std tests, and the window's Go tests. Pictures of the card
+and the part were drawn and looked at.
+
+Untested: the window on Windows, and any real agent on the board. No agent offers a job yet.
+
+## 2026-12-24 · Kosi's helper picker reads its instructions first
+
+Changed: when Kosi is unsure whose job an ask is and a larger model may settle it, the task and the
+list of helpers now stand in the model's instructions, and the ask alone is the question
+(`helper_picker` in `kosika/app_assets/kosi_helpers.kos`). Who may be asked, and what a helper may
+do, did not change.
+
+Tests run: kosi_helpers.kos 25 on both engines, `tests/test_kosi_helpers.py` 15. Measured with Qwen3
+4B on a cloud processor, asked every time, on 80 new asks: 67 right, against 58 before (the earlier
+figure is from the same day, with the old wording, and was not run again).
+
+Untested: the cloud model on a laptop with the new wording.
+
 ## 2026-12-24 · Students who act with their hands
 
 Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent
