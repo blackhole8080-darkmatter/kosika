@@ -235,6 +235,24 @@ fn sw_beat_key(scene: SwScene, plan: SwBeatPlan, at: Number) -> SwScene {
     s = {..s, tracks: sw_lay(s.tracks, named)}
     if not moved.contains(step.who) { moved = moved.append(step.who) }
   }
+  // a fighter who leaps back out of reach is followed: the other presses in to 1.7 m as he lands,
+  // so the fight doesn't stand about apart until the next attack
+  for step in plan.steps where step.name == "hop" {
+    let others = for f in sw_figures(s) where f != step.who { f }
+    if not others.is_empty() {
+      let op = if others[0] == "" { "root" } else { others[0] + ".root" }
+      let me = if step.who == "" { "root" } else { step.who + ".root" }
+      let land = at + step.t0 + step.seconds
+      let oz = sw_beat_now(s, op, "pz", land)
+      let jz = sw_beat_now(s, me, "pz", land)
+      if (oz - jz).abs() > 1.9 and land + 0.4 <= s.seconds {
+        let to = if oz > jz { jz + 1.7 } else { jz - 1.7 }
+        let press = [sw_track("root", "pz", [sw_key(land - 0.3, oz), sw_key(land + 0.1, to), sw_key(s.seconds, to)])]
+        s = {..s, tracks: sw_lay(s.tracks, if others[0] == "" { press } else { sw_as(others[0], press) })}
+        if not moved.contains(others[0]) { moved = moved.append(others[0]) }
+      }
+    }
+  }
   // from a second before: a new move's first keys change the curve back into the last one, and
   // that blend can sink a foot before the move starts
   for who in moved { s = sw_keep_up(s, who, (at - 1).max(0), (at + plan.seconds + 0.3).min(s.seconds)) }
