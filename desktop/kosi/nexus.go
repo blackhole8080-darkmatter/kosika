@@ -5,13 +5,13 @@ package kosi
 // Nexus is a second face, not a second app. It sends its asks to the same
 // Studio, reads the same parts and stops at the same approval gate as Kosi;
 // what differs is how it looks and what it keeps in view. Where Kosi is a
-// living cell, Nexus is an engine you can see into: a ring for each of
-// Studio's parts around a burning core, with this computer's readings beside
-// it. Ctrl+J, the button in the status bar, or "call Nexus" / "call Kosi"
+// living cell, Nexus is a hologram: one large sphere of points of light that
+// changes form with what it does, and a small sphere for each of Studio's
+// parts around it. Ctrl+J, the button in the status bar, or "call Nexus" / "call Kosi"
 // switches between them.
 //
-// Like Kosi's body, the engine is worked out by Kosika
-// (kosika/app_assets/nexus_engine.kos). The window turns it and lights it.
+// Like Kosi's body, the shapes are worked out by Kosika
+// (kosika/app_assets/nexus_hologram.kos). The window moves and lights them.
 
 import (
 	"crypto/sha256"
@@ -58,8 +58,8 @@ func nexusFonts() []font.FontFace {
 	return out
 }
 
-// nexusLook is Nexus's palette: cyan light on blue-black. Orange is the
-// core, and anything waiting for you.
+// nexusLook is Nexus's palette: cyan light on blue-black. Orange is
+// only for what waits for you.
 var nexusLook = look{"nexus",
 	color.NRGBA{R: 92, G: 214, B: 255, A: 255},  // Nexus's light
 	color.NRGBA{R: 178, G: 238, B: 255, A: 255}, // the brightest lines
@@ -73,21 +73,25 @@ var nexusLook = look{"nexus",
 type nexusFace struct {
 	on      bool
 	btn     widget.Clickable // calls the other one
-	engine  *nexusBody
+	body    *holoBody
 	problem string
-	asked   bool // the engine was asked for
+	asked   bool // the body was asked for
 
-	tag        bool // takes the pointer over the engine
+	tag        bool // takes the pointer over the hologram
 	yaw, pitch float64
 	dragging   bool
 	moved      bool
 	px, py     float32
-	hover      int // the ring under the pointer, or -1
-	rims       [][]point2
+	hover      int // the part whose sphere is under the pointer, or -1
+	spots      []spot
+	mx, my     float64 // where the pointer is
+	over       bool    // it is over the hologram
+	form       [holoForms]float64
+	field      field
 
 	upAt         float64 // when Nexus came on screen, in window seconds
 	came         bool    // upAt is set
-	turned, spun float64 // how far the rings and the core have gone, faster while it works
+	turned, spun float64 // how far the orbits and the large sphere have gone, faster while it works
 	line         string  // what Nexus says now, and since when
 	lineAt       float64
 	cardAt       float64 // when the answer card began to open
@@ -112,65 +116,12 @@ type logLine struct {
 	Kind string // "you", "done", "bad" or "act"
 }
 
-// nexusBody is the engine as nexus_engine.kos describes it.
-type nexusBody struct {
-	Rings [][]float64 `json:"rings"` // along, radius, speed, kind
-	Lines [][]float64 `json:"lines"` // ring, bright, width, closed, x, y, ...
-	Ticks [][]float64 `json:"ticks"` // ring, bright, x0, y0, x1, y1
-	Dots  [][]float64 `json:"dots"`  // ring, bright, x, y
-	Core  [][]float64 `json:"core"`  // x, y, z, bright
-	Links [][]float64 `json:"links"` // i, j
-	Error string      `json:"error,omitempty"`
-}
-
-// nexusAsk asks for one ring for each part the window can open.
-func nexusAsk() string { return fmt.Sprintf(`{"o":{"rings":%d,"seed":11}}`, len(partNames)) }
-
-func (b *nexusBody) check() string {
-	if b.Error != "" {
-		return b.Error
-	}
-	if len(b.Rings) != len(partNames) {
-		return fmt.Sprintf("Kosika gave %d rings for %d parts", len(b.Rings), len(partNames))
-	}
-	for _, rows := range []struct {
-		name string
-		rows [][]float64
-		n    int
-	}{{"ring", b.Rings, 4}, {"tick", b.Ticks, 6}, {"dot", b.Dots, 4}, {"core point", b.Core, 4}, {"link", b.Links, 2}} {
-		for _, r := range rows.rows {
-			if len(r) != rows.n {
-				return fmt.Sprintf("a %s does not have %d numbers", rows.name, rows.n)
-			}
-		}
-	}
-	onRing := func(r []float64) bool { return r[0] >= 0 && int(r[0]) < len(b.Rings) }
-	for _, l := range b.Lines {
-		if len(l) < 8 || len(l)%2 != 0 || !onRing(l) {
-			return "a line is not usable"
-		}
-	}
-	for _, rows := range [][][]float64{b.Ticks, b.Dots} {
-		for _, r := range rows {
-			if !onRing(r) {
-				return "a mark is on no ring"
-			}
-		}
-	}
-	for _, l := range b.Links {
-		if l[0] < 0 || l[1] < 0 || int(l[0]) >= len(b.Core) || int(l[1]) >= len(b.Core) {
-			return "a link joins no core point"
-		}
-	}
-	return ""
-}
-
-func nexusFromStudio(st *studio) (*nexusBody, error) {
-	req, err := http.NewRequest("GET", st.base+"/api/kosi/nexus-engine", nil)
+func nexusFromStudio(st *studio) (*holoBody, error) {
+	req, err := http.NewRequest("GET", st.base+"/api/kosi/nexus-hologram", nil)
 	if err != nil {
 		return nil, err
 	}
-	var b nexusBody
+	var b holoBody
 	if err := st.do(req, 2*time.Minute, &b); err != nil {
 		return nil, err
 	}
@@ -180,28 +131,28 @@ func nexusFromStudio(st *studio) (*nexusBody, error) {
 	return &b, nil
 }
 
-// nexusFromEngine runs nexus_engine.kos with the Go engine, or reads the
+// nexusFromEngine runs nexus_hologram.kos with the Go engine, or reads the
 // copy kept from the last time the same file was run.
-func nexusFromEngine(engine, file, keepDir string) (*nexusBody, error) {
+func nexusFromEngine(engine, file, keepDir string) (*holoBody, error) {
 	src, err := os.ReadFile(file)
 	if err != nil {
-		return nil, fmt.Errorf("nexus_engine.kos was not found at %s", file)
+		return nil, fmt.Errorf("nexus_hologram.kos was not found at %s", file)
 	}
-	sum := sha256.Sum256(append(src, nexusAsk()...))
+	sum := sha256.Sum256(append(src, holoAsk()...))
 	kept := filepath.Join(keepDir, "nexus-"+hex.EncodeToString(sum[:])[:16]+".json")
 	if data, err := os.ReadFile(kept); err == nil {
-		var b nexusBody
+		var b holoBody
 		if json.Unmarshal(data, &b) == nil && b.check() == "" {
 			return &b, nil
 		}
 	}
-	line, err := runEngine(engine, file, "nexus_engine", nexusAsk())
+	line, err := runEngine(engine, file, "nexus_hologram", holoAsk())
 	if err != nil {
 		return nil, err
 	}
-	var b nexusBody
+	var b holoBody
 	if err := json.Unmarshal([]byte(line), &b); err != nil {
-		return nil, fmt.Errorf("could not read Kosika's engine: %v", err)
+		return nil, fmt.Errorf("could not read what Kosika worked out: %v", err)
 	}
 	if problem := b.check(); problem != "" {
 		return nil, fmt.Errorf("%s", problem)
@@ -213,37 +164,29 @@ func nexusFromEngine(engine, file, keepDir string) (*nexusBody, error) {
 	return &b, nil
 }
 
-// loadNexus gets the engine, from Studio when it is connected, else by
-// running Kosika's engine here.
+// loadNexus gets the body: from Kosika's engine here, which is quickest, else
+// from Studio.
 func (w *Window) loadNexus() {
 	w.mu.Lock()
-	st, have := w.studio, w.nx.engine != nil
+	st, have := w.studio, w.nx.body != nil
 	w.mu.Unlock()
 	if have {
 		return
 	}
-	var b *nexusBody
-	var err error
-	if st != nil {
-		b, err = nexusFromStudio(st)
+	var b *holoBody
+	err := fmt.Errorf("Kosika's engine or nexus_hologram.kos was not found")
+	// nexus_hologram.kos sits beside kosi_cosmos.kos
+	if e, sky := findEngine(w.opts.Engine), findCosmos(findOrb(w.opts.Orb)); e != "" && sky != "" {
+		b, err = nexusFromEngine(e, filepath.Join(filepath.Dir(sky), "nexus_hologram.kos"), dataDir())
 	}
-	if b == nil {
-		// nexus_engine.kos sits beside kosi_cosmos.kos
-		e, sky := findEngine(w.opts.Engine), findCosmos(findOrb(w.opts.Orb))
-		switch {
-		case e == "" || sky == "":
-			if err == nil {
-				err = fmt.Errorf("Kosika's engine or nexus_engine.kos was not found")
-			}
-		default:
-			b, err = nexusFromEngine(e, filepath.Join(filepath.Dir(sky), "nexus_engine.kos"), dataDir())
-		}
+	if b == nil && st != nil {
+		b, err = nexusFromStudio(st)
 	}
 	w.mu.Lock()
 	if b != nil {
-		w.nx.engine, w.nx.problem = b, ""
-	} else if w.nx.engine == nil {
-		w.nx.problem = "Nexus's engine could not be built: " + err.Error()
+		w.nx.body, w.nx.problem = b, ""
+	} else if w.nx.body == nil {
+		w.nx.problem = "Nexus's hologram could not be built: " + err.Error()
 		w.nx.asked = false // try again the next time Nexus is called
 	}
 	w.mu.Unlock()
@@ -353,6 +296,18 @@ type gauges struct {
 	First    bool // the first reading, so the processor's load is not known yet
 }
 
+// shares are the readings the hologram shows as arcs. Below 0 is not known.
+func (g gauges) shares() []float64 {
+	if !g.Read {
+		return []float64{-1, -1, -1}
+	}
+	cpu := g.CPU
+	if g.First {
+		cpu = -1
+	}
+	return []float64{cpu, g.Mem, g.Battery}
+}
+
 // watchGauges reads this computer every two seconds while Nexus is up. It
 // only reads, and nothing it reads leaves the window.
 func (w *Window) watchGauges() {
@@ -434,9 +389,9 @@ func tookWords(ms float64) string {
 	return fmt.Sprintf("%.1f s", ms/1000)
 }
 
-// toolRing is the ring that lights when a plan uses a tool: the part of
-// Studio the tool belongs to. "" when it belongs to none.
-func toolRing(tool string) string {
+// toolPart is the part whose sphere lights when a plan uses a tool, the one
+// the tool belongs to. "" when it belongs to none.
+func toolPart(tool string) string {
 	switch tool {
 	case "Research":
 		return "study"
@@ -459,10 +414,10 @@ func partIndex(view string) int {
 	return -1
 }
 
-// litRings says how strongly each ring is lit, 0..1: the part that is open,
+// litParts says how strongly each part's sphere is lit, 0..1: the part that is open,
 // the one under the pointer, the tools a plan is using, and the Brain while
 // it plans.
-func (w *Window) litRings() []float64 {
+func (w *Window) litParts() []float64 {
 	lit := make([]float64, len(partNames))
 	set := func(i int, v float64) {
 		if i >= 0 && i < len(lit) {
@@ -485,13 +440,28 @@ func (w *Window) litRings() []float64 {
 	}
 	if p := w.planNow(); p != nil && (w.asking || w.ans != nil) {
 		for _, tool := range p.Tools {
-			set(partIndex(toolRing(tool)), 0.9)
+			set(partIndex(toolPart(tool)), 0.9)
 		}
 	}
 	if w.ans != nil && w.ans.Studio != nil && w.ans.Studio.Found {
 		set(partIndex(w.ans.Studio.View), 0.9)
 	}
 	return lit
+}
+
+// holoForm is the form the large sphere takes for what Nexus does.
+func (w *Window) holoForm(t float64) int {
+	switch {
+	case w.asking && len(w.tries()) > 0:
+		return building
+	case w.asking:
+		return thinking
+	case w.ans != nil && t < math.Max(w.revealEnd(), w.ansAt+4):
+		return answering
+	case strings.TrimSpace(w.ed.Text()) != "":
+		return listening
+	}
+	return atRest
 }
 
 // nexusSays is the one line Nexus says above the ask bar. It only says what

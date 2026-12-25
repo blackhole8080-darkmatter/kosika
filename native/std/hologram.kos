@@ -1,0 +1,213 @@
+// Hologram elements: spheres made of points of light, for any program.
+//
+// Every shape is a list of points [x, y, z, brightness] that fits in a ball
+// of radius 1 (brightness 0..1), so one painter can draw them all: turn the
+// points, project them, and add their light together. Shapes with the same
+// number of points can turn into each other, point by point.
+//
+//   let orb = ho_orb("shell", 300, 7)
+//
+// ho_kinds() lists the shapes. ho_problems(points, count) says what is wrong
+// with one, so a program can check before it draws.
+//
+// Angles are in degrees.
+
+export [ho_orb, ho_kinds, ho_problems, ho_point, ho_round, ho_hash, ho_even, ho_tipped, ho_shell, ho_bands, ho_gyro, ho_spiral, ho_lattice, ho_planet, ho_burst, ho_knot, ho_petals, ho_halves, ho_cloud, ho_cage]
+
+fn ho_round(v: Number) -> Number { return (v * 1000).round() / 1000 }
+
+fn ho_point(x: Number, y: Number, z: Number, bright: Number) -> Number[] {
+  return [ho_round(x), ho_round(y), ho_round(z), ho_round(bright)]
+}
+
+fn ho_kinds() -> Text[] {
+  return ["shell", "bands", "gyro", "spiral", "lattice", "planet", "burst", "knot", "petals", "halves", "cloud", "cage"]
+}
+
+// a number in 0..1 from any number, the same every time
+fn ho_hash(n: Number) -> Number {
+  let h = (n * 127.1 + 311.7).sin() * 43758.5453
+  return h - h.floor()
+}
+
+// point i of n, spread evenly over a sphere of radius r
+fn ho_even(i: Number, n: Number, r: Number, bright: Number) -> Number[] {
+  let y = 1 - 2 * (i + 0.5) / n
+  let ring = r * (1 - y * y).max(0).sqrt()
+  let a = i * 137.50776405
+  return ho_point(ring * a.cos(), r * y, ring * a.sin(), bright)
+}
+
+// a point on a circle of radius r, the circle tipped by tip and turned by turn
+fn ho_tipped(a: Number, r: Number, tip: Number, turn: Number, bright: Number) -> Number[] {
+  let x = r * a.cos()
+  let s = r * a.sin()
+  let y = s * tip.sin()
+  let z = s * tip.cos()
+  return ho_point(x * turn.cos() + z * turn.sin(), y, z * turn.cos() - x * turn.sin(), bright)
+}
+
+// a sphere you can see into: a skin, a fainter one inside it, a bright heart
+fn ho_shell(n: Number, seed: Number) -> Number[][] {
+  let skin = (n * 0.66).floor()
+  let inner = (n * 0.2).floor()
+  let heart = n - skin - inner
+  let a = for i in 0 until skin { ho_even(i, skin, 1, 0.35 + 0.65 * ho_hash(seed + i)) }
+  let b = for i in 0 until inner { ho_even(i, inner, 0.62, 0.3) }
+  let c = for i in 0 until heart { ho_even(i, heart, 0.3 * ho_hash(seed * 3 + i).sqrt(), 0.9) }
+  return a.concat(b).concat(c)
+}
+
+// rings of latitude, like a globe drawn by a lathe
+fn ho_bands(n: Number, count: Number) -> Number[][] {
+  return for i in 0 until n {
+    let at = 180 * (i % count + 0.5) / count
+    let a = (i / count).floor() * 360 * count / n
+    ho_point(at.sin() * a.cos(), at.cos(), at.sin() * a.sin(), 0.4 + 0.6 * at.sin())
+  }
+}
+
+// great circles tipped every way, the outer ones wider: a gyroscope
+fn ho_gyro(n: Number, count: Number, seed: Number) -> Number[][] {
+  return for i in 0 until n {
+    let ring = i % count
+    let step = (i / count).floor() * 360 / (n / count)
+    let r = 0.34 + 0.66 * (ring + 1) / count
+    ho_tipped(step, r, 180 * ring / count + 12, 360 * ho_hash(seed + ring), 0.45 + 0.55 * ho_hash(seed * 7 + ring))
+  }
+}
+
+// lines that wind from pole to pole
+fn ho_spiral(n: Number, arms: Number) -> Number[][] {
+  return for i in 0 until n {
+    let arm = i % arms
+    let u = ((i / arms).floor() + 0.5) / (n / arms).ceil()
+    let y = 1 - 2 * u
+    let r = (1 - y * y).max(0).sqrt()
+    let a = 360 * arm / arms + 540 * u
+    ho_point(r * a.cos(), y, r * a.sin(), 0.35 + 0.65 * r)
+  }
+}
+
+// a crystal grid, cut to a ball: 11 points a side, picked in an even stride
+fn ho_lattice(n: Number) -> Number[][] {
+  var inside: Number[][] = []
+  for i in 0 until 1331 {
+    let x = (i % 11) / 5 - 1
+    let y = ((i / 11).floor() % 11) / 5 - 1
+    let z = (i / 121).floor() / 5 - 1
+    let far = (x * x + y * y + z * z).sqrt()
+    if far <= 1.0001 { inside = inside.append(ho_point(x, y, z, 0.3 + 0.7 * far)) }
+  }
+  let count = inside.length()
+  return for i in 0 until n { inside[(i * count / n).floor() % count] }
+}
+
+// a small world in a wide ring
+fn ho_planet(n: Number, seed: Number) -> Number[][] {
+  let ball = (n * 0.45).floor()
+  let a = for i in 0 until ball { ho_even(i, ball, 0.52, 0.7) }
+  let b = for i in 0 until n - ball {
+    let lane = 0.72 + 0.28 * ((ho_hash(seed + i) * 4).floor() / 3)
+    ho_tipped(360 * ho_hash(seed * 5 + i * 1.7), lane, 14, 0, 0.35 + 0.6 * ho_hash(seed * 11 + i))
+  }
+  return a.concat(b)
+}
+
+// rays leaving a heart
+fn ho_burst(n: Number, rays: Number) -> Number[][] {
+  let long = (n / rays).ceil()
+  return for i in 0 until n {
+    let u = ((i / rays).floor() + 1) / long
+    let p = ho_even(i % rays, rays, 0.16 + 0.84 * u * (0.7 + 0.3 * ho_hash(i % rays)), 1)
+    ho_point(p[0], p[1], p[2], 1 - 0.65 * u)
+  }
+}
+
+// one thread tied round itself, three lines thick
+fn ho_knot(n: Number) -> Number[][] {
+  return for i in 0 until n {
+    let a = 360 * i / n
+    let side = 0.05 * (i % 3 - 1)
+    let r = 0.68 + 0.27 * (3 * a).cos() + side
+    ho_point(r * (2 * a).cos(), 0.3 * (3 * a).sin() + side, r * (2 * a).sin(), 0.5 + 0.5 * (3 * a).sin().abs())
+  }
+}
+
+// a sphere breathed into petals
+fn ho_petals(n: Number, count: Number) -> Number[][] {
+  return for i in 0 until n {
+    let p = ho_even(i, n, 1, 1)
+    let a = i * 137.50776405
+    let r = 0.52 + 0.48 * (count * a / 2).cos().abs() * (1 - p[1] * p[1])
+    ho_point(p[0] * r, p[1] * 0.8, p[2] * r, 0.2 + 0.8 * r * r)
+  }
+}
+
+// two halves apart, and what they guard
+fn ho_halves(n: Number) -> Number[][] {
+  let heart = (n * 0.22).floor()
+  let rest = n - heart
+  let a = for i in 0 until rest {
+    let p = ho_even(i, rest, 0.86, 0.6)
+    let gap = if p[1] < 0 { 0 - 0.14 } else { 0.14 }
+    ho_point(p[0], p[1] + gap, p[2], if p[1].abs() < 0.12 { 1 } else { 0.5 })
+  }
+  return a.concat(for i in 0 until heart { ho_even(i, heart, 0.28, 1) })
+}
+
+// loose dust, thick in the middle
+fn ho_cloud(n: Number, seed: Number) -> Number[][] {
+  return for i in 0 until n {
+    let r = ho_hash(seed * 13 + i)
+    ho_even(i, n, 0.08 + 0.92 * r * r.sqrt(), 1 - 0.7 * r)
+  }
+}
+
+// a ball held in a box of light
+fn ho_cage(n: Number) -> Number[][] {
+  let box = (n * 0.45).floor()
+  let s = 0.57
+  let a = for i in 0 until box {
+    let edge = i % 12
+    let u = ho_round(0 - s + 2 * s * ((i / 12).floor() + 0.5) / (box / 12).ceil())
+    let p = if edge % 2 == 0 { 0 - s } else { s }
+    let q = if (edge / 2).floor() % 2 == 0 { 0 - s } else { s }
+    if edge < 4 { ho_point(u, p, q, 0.95) } else { if edge < 8 { ho_point(p, u, q, 0.95) } else { ho_point(p, q, u, 0.95) } }
+  }
+  return a.concat(for i in 0 until n - box { ho_even(i, n - box, 0.46, 0.45) })
+}
+
+// the shape with this name, as n points; the shell for a name it doesn't know
+fn ho_orb(kind: Text, n: Number, seed: Number) -> Number[][] {
+  if kind == "bands" { return ho_bands(n, (n / 40).round().max(5).min(17)) }
+  if kind == "gyro" { return ho_gyro(n, (n / 60).round().max(5).min(16), seed) }
+  if kind == "spiral" { return ho_spiral(n, (n / 45).round().max(5).min(24)) }
+  if kind == "lattice" { return ho_lattice(n) }
+  if kind == "planet" { return ho_planet(n, seed) }
+  if kind == "burst" { return ho_burst(n, (n / 9).round().max(12)) }
+  if kind == "knot" { return ho_knot(n) }
+  if kind == "petals" { return ho_petals(n, 6) }
+  if kind == "halves" { return ho_halves(n) }
+  if kind == "cloud" { return ho_cloud(n, seed) }
+  if kind == "cage" { return ho_cage(n) }
+  return ho_shell(n, seed)
+}
+
+// what is wrong with a shape, one line each; none when it can be drawn
+fn ho_problems(points: Number[][], n: Number) -> Text[] {
+  var out: Text[] = []
+  if points.length() != n { out = out.append("it has " + points.length().to_text() + " points, not " + n.to_text()) }
+  let far = for p in points where p.length() != 4 or p[0] * p[0] + p[1] * p[1] + p[2] * p[2] > 1.05 { 1 }
+  if not far.is_empty() { out = out.append(far.length().to_text() + " points are outside the ball or not four numbers") }
+  let dark = for p in points where p.length() == 4 and (p[3] < 0 or p[3] > 1) { 1 }
+  if not dark.is_empty() { out = out.append(dark.length().to_text() + " points have a brightness outside 0 to 1") }
+  return out
+}
+
+test "every shape can be drawn, and a wrong one is told" {
+  expect ho_kinds().length() == 12
+  expect (for kind in ho_kinds() where not ho_problems(ho_orb(kind, 96, 7), 96).is_empty() { kind }) == []
+  expect ho_problems([[2, 0, 0, 1]], 2).length() == 2
+  expect ho_orb("shell", 30, 7) == ho_orb("shell", 30, 7)
+}

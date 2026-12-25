@@ -47,6 +47,20 @@ figure is from the same day, with the old wording, and was not run again).
 
 Untested: the cloud model on a laptop with the new wording.
 
+## 2026-12-24 · Nexus as a hologram
+
+Changed: Nexus's window is new. The engine of rings is gone. A large sphere of 4,200 points of light
+stands in the middle and changes form when you type, when it thinks, when it writes a program and when
+it answers. Studio's 17 parts are small spheres on two orbits around it; the old row of names is gone.
+An answer opens beside the hologram on a wide window. `std/hologram.kos` makes the shapes: twelve kinds
+of sphere any program can use. The window asks the engine for them before it asks Studio.
+
+Tests run: the window's Go tests, `std/hologram.kos` and `nexus_hologram.kos` on both engines,
+`tests/test_kosi_parts.py`, `tests/test_nexus_mind.py`, the hash baseline and conformance. Filmed live
+with a stand-in model; one frame of light takes 4 ms on a cloud machine.
+
+Untested: the frame rate on a laptop, and a sphere clicked on a touch screen.
+
 ## 2026-12-24 · Students who act with their hands
 
 Changed: `std/anime_cel_hand.kos` draws an arm and a hand for the flat students. The fingers are bent

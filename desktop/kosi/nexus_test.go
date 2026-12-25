@@ -11,31 +11,40 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gioui.org/op"
 )
 
-func testEngine() *nexusBody {
-	b := &nexusBody{Core: [][]float64{{0, 0, 1, 1}, {0, 1, 0, 1}}, Links: [][]float64{{0, 1}}}
+func testBody() *holoBody {
+	b := &holoBody{Forms: make([][][]float64, holoForms)}
+	for i := range b.Forms {
+		b.Forms[i] = [][]float64{{0, 0, 1, 1}, {0, 1, 0, 1}, {1, 0, 0, 0.5}}
+	}
 	for i := range partNames {
-		b.Rings = append(b.Rings, []float64{float64(i)*0.3 - 2.1, 0.5, 5, 0})
-		b.Lines = append(b.Lines, []float64{float64(i), 1, 1, 0, 0.5, 0, 0, 0.5})
+		b.Orbs = append(b.Orbs, [][]float64{{0, 0, 1, 1}, {0, 1, 0, 1}})
+		way := []float64{1.62, float64(i) * 360 / 7, 0.24, 8}
+		if i >= 7 {
+			way = []float64{2.42, float64(i-7) * 36, 0.27, -6}
+		}
+		b.Ways = append(b.Ways, way)
 	}
 	return b
 }
 
-func TestNexusEngineCheck(t *testing.T) {
-	if p := testEngine().check(); p != "" {
+func TestNexusHologramCheck(t *testing.T) {
+	if p := testBody().check(); p != "" {
 		t.Fatal(p)
 	}
-	for name, spoil := range map[string]func(b *nexusBody){
-		"a ring short":      func(b *nexusBody) { b.Rings = b.Rings[1:] },
-		"a line on no ring": func(b *nexusBody) { b.Lines[0][0] = 99 },
-		"half a point":      func(b *nexusBody) { b.Lines[0] = b.Lines[0][:7] },
-		"a link to nowhere": func(b *nexusBody) { b.Links[0][1] = 7 },
-		"what Kosika says":  func(b *nexusBody) { b.Error = "no" },
-		"a mark below zero": func(b *nexusBody) { b.Dots = [][]float64{{-1, 1, 0, 0}} },
-		"a tick too short":  func(b *nexusBody) { b.Ticks = [][]float64{{0, 1, 0}} },
+	for name, spoil := range map[string]func(b *holoBody){
+		"a sphere short":   func(b *holoBody) { b.Orbs = b.Orbs[1:] },
+		"a form short":     func(b *holoBody) { b.Forms = b.Forms[1:] },
+		"an uneven form":   func(b *holoBody) { b.Forms[2] = b.Forms[2][1:] },
+		"half a point":     func(b *holoBody) { b.Orbs[0][0] = b.Orbs[0][0][:3] },
+		"half a way":       func(b *holoBody) { b.Ways[3] = b.Ways[3][:2] },
+		"what Kosika says": func(b *holoBody) { b.Error = "no" },
+		"what it found":    func(b *holoBody) { b.Problems = []string{"no"} },
 	} {
-		b := testEngine()
+		b := testBody()
 		spoil(b)
 		if b.check() == "" {
 			t.Errorf("%s was taken", name)
@@ -43,29 +52,88 @@ func TestNexusEngineCheck(t *testing.T) {
 	}
 }
 
-// However it is turned or pulled apart, the whole engine stays on its stage,
-// and a click on a rim finds that ring.
+// Every sphere stays on the stage at rest, whatever its shape, and a click on
+// one that is in front finds it.
 func TestNexusFitsAndIsClickable(t *testing.T) {
-	b := testEngine()
-	for _, v := range []nexusView{{}, {Spread: 1}, {Yaw: 2, Pitch: 1.1}, {Yaw: -1.13, Spread: 1, Think: 1}} {
-		v = v.fit(b, 100, 50, 900, 500)
-		rims := make([][]point2, len(b.Rings))
-		for i, r := range b.Rings {
-			rims[i] = v.rim(r)
-			for _, p := range rims[i] {
-				if p.X < 99 || p.X > 901 || p.Y < 49 || p.Y > 501 {
-					t.Fatalf("%+v: ring %d leaves the stage at %+v", v, i, p)
+	b := testBody()
+	for _, stage := range [][2]float64{{860, 600}, {470, 600}, {1500, 700}, {500, 260}} {
+		for turned := 0.0; turned < 240; turned += 7 {
+			v := holoView{Boot: 1, Turned: turned, Time: turned, Lit: make([]float64, len(b.Orbs))}
+			v.fit(100, 50, 100+stage[0], 50+stage[1])
+			spots := v.spots(b)
+			for i, s := range spots {
+				if s.X-s.R < 99 || s.X+s.R > 101+stage[0] || s.Y-s.R < 49 || s.Y+s.R > 51+stage[1] {
+					t.Fatalf("stage %v turned %v: sphere %d leaves it: %+v", stage, turned, i, s)
+				}
+				at := spotAt(spots, s.X, s.Y, 0)
+				if at < 0 || spots[at].Z < s.Z {
+					t.Fatalf("a click on sphere %d finds %d", i, at)
 				}
 			}
-		}
-		for i := range rims {
-			if at := ringAt(rims, rims[i][5].X, rims[i][5].Y, 4); at < 0 {
-				t.Fatalf("%+v: a click on ring %d finds nothing", v, i)
+			if spotAt(spots, -500, -500, 8) != -1 {
+				t.Fatal("a click on nothing finds a sphere")
 			}
 		}
-		if at := ringAt(rims, -500, -500, 8); at != -1 {
-			t.Fatalf("a click on nothing finds ring %d", at)
+	}
+}
+
+func TestTheLargeSphereSettlesIntoOneForm(t *testing.T) {
+	n := &nexusFace{}
+	n.become(atRest, 0.05)
+	for i := 0; i < 100; i++ {
+		n.become(thinking, 0.05)
+		sum := 0.0
+		for _, w := range n.form {
+			sum += w
 		}
+		if math.Abs(sum-1) > 1e-6 {
+			t.Fatalf("its weights add up to %v", sum)
+		}
+	}
+	if n.form[thinking] < 0.99 {
+		t.Fatalf("it never became what it was asked to: %v", n.form)
+	}
+}
+
+// Light adds up, stays inside the field, and dark is clear.
+func TestTheFieldOfLight(t *testing.T) {
+	f := &field{}
+	f.fit(300, 200)
+	f.dot(150.5, 100.5, 3, 0.5)
+	one := f.light[100*f.w+150]
+	f.dot(150.5, 100.5, 3, 0.5)
+	if one <= 0 || f.light[100*f.w+150] != 2*one {
+		t.Fatalf("light did not add up: %d then %d", one, f.light[100*f.w+150])
+	}
+	for _, p := range [][2]float64{{-1, -1}, {300, 200}, {0, 199.9}, {-900, 5}, {299.9, 0}} {
+		f.dot(p[0], p[1], 4, 1)
+		f.glow(p[0], p[1], 40, 1)
+	}
+	if hue[0][3] != 0 || hue[len(hue)-1][3] < 230 {
+		t.Fatalf("dark is not clear, or bright is not bright: %v %v", hue[0], hue[len(hue)-1])
+	}
+	f.fit(4000, 3000)
+	if f.w*f.h > fieldMost {
+		t.Fatalf("a large stage makes %d by %d", f.w, f.h)
+	}
+}
+
+func BenchmarkHologram(b *testing.B) {
+	body := testBody()
+	for i := range body.Forms {
+		for len(body.Forms[i]) < 4200 {
+			body.Forms[i] = append(body.Forms[i], body.Forms[i][len(body.Forms[i])%3])
+		}
+	}
+	f, v := &field{}, holoView{Boot: 1, PX: 1, Lit: make([]float64, len(partNames))}
+	v.Form[atRest] = 1
+	v.fit(0, 48, 886, 640)
+	var ops op.Ops
+	for i := 0; i < b.N; i++ {
+		ops.Reset()
+		f.fit(886, 660)
+		paintHologram(f, body, &v)
+		f.show(&ops, image.Point{})
 	}
 }
 
@@ -209,14 +277,14 @@ func TestTheLightStaysOnItsLine(t *testing.T) {
 	}
 }
 
-func TestNexusComesUpOnceThereIsAnEngine(t *testing.T) {
+func TestNexusComesUpOnceThereIsABody(t *testing.T) {
 	n := &nexusFace{}
 	n.tick(50, 0.1, 0)
 	n.tick(60, 0.1, 0)
 	if n.boot(60) != 0 {
-		t.Fatal("it came up with no engine to show")
+		t.Fatal("it came up with nothing to show")
 	}
-	n.engine = testEngine()
+	n.body = testBody()
 	n.tick(60.1, 0.1, 0)
 	if n.boot(60) != 0 || n.boot(60+bootTime) != 1 {
 		t.Fatalf("up %v then %v, want 0 then 1", n.boot(60), n.boot(60+bootTime))
@@ -224,7 +292,7 @@ func TestNexusComesUpOnceThereIsAnEngine(t *testing.T) {
 	before := n.turned
 	n.tick(60.2, 0.1, 1)
 	if step := n.turned - before; step < 0.1 || step > 0.5 {
-		t.Fatalf("working made the rings jump by %v", step)
+		t.Fatalf("working made the orbits jump by %v", step)
 	}
 }
 

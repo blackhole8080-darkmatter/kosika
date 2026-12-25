@@ -422,9 +422,9 @@ def cosmos() -> dict[str, Any]:
 _nexus: dict[str, Any] | None = None
 
 
-def nexus_engine() -> dict[str, Any]:
-    """Nexus's body, as app_assets/nexus_engine.kos works it out: one ring for
-    each part above. Kept on disk after the first time, like Kosi's body."""
+def nexus_hologram() -> dict[str, Any]:
+    """Nexus's body, as app_assets/nexus_hologram.kos works it out: the forms of
+    the large sphere, and a small sphere for each part above. Kept on disk after the first time, like Kosi's body."""
 
     global _nexus
     import hashlib
@@ -435,8 +435,8 @@ def nexus_engine() -> dict[str, Any]:
 
     if _nexus is not None:
         return _nexus
-    ask = {"o": {"rings": len(PARTS), "seed": 11}}  # the same ask as the window
-    program = Path(__file__).parent / "app_assets" / "nexus_engine.kos"
+    ask = {"o": {"orbs": len(PARTS), "points": 4200, "small": 300, "seed": 11}}  # the same ask as the window
+    program = Path(__file__).parent / "app_assets" / "nexus_hologram.kos"
     digest = hashlib.sha256(program.read_bytes() + json.dumps(ask).encode()).hexdigest()[:16]
     kept = kosi_door.kosi_home() / f"nexus-{digest}.json"
     if kept.is_file():
@@ -445,7 +445,7 @@ def nexus_engine() -> dict[str, Any]:
             return _nexus
         except (OSError, ValueError):
             pass
-    made = kosi_door.run_kos(program, "nexus_engine", ask, calls=kosi_door.BODY_CALLS)
+    made = kosi_door.run_kos(program, "nexus_hologram", ask, calls=kosi_door.BODY_CALLS)
     if "error" not in made:
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_text(json.dumps(made), encoding="utf-8")
