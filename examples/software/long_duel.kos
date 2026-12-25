@@ -1,0 +1,123 @@
+// Kosika Software: "The long duel", a 29-second sword fight in grey, written as beats in words.
+//
+// Each line below is one beat the way a person would write it. Kosika reads it by rules
+// (sw_beat_plan: who does what, and when; no model) and keys it onto the shot after the last one
+// (sw_beat_key), so the fight is the script: the rival presses, Kiran gives ground and answers,
+// leaps in, crouches under the rival's leap, and wins the exchange that follows. The rival goes
+// down twice; each fall is marked with an impact, so the hit stops the shot for an ink frame and
+// Kosika counts it as planned. They start two metres apart, and a jump lands at sword's length
+// (1.5 m between the hips), so the blades cross but neither passes through the other.
+//
+// An attack from out of reach steps in first (sw_beat_close), so the second half of the fight is
+// fought at sword's length too. The camera follows from the side, on the point between them.
+//
+// Every check Save runs passes: feet on the floor, bodies apart, both fighters in frame, and each
+// blade clear of the other fighter's body, arms and legs on every drawing (12 a second).
+// Grey first: shapes and motion, no looks. For styling: Kiran is the figure with no prefix and the
+// rival is "rival", each sword is a "sword" prop (at[0] says whose hand), there are no face
+// tracks, and the look is the last word in long_duel(). What each of them feels, beat by beat:
+//   0.5 s to 9 s: the rival is sure of himself and presses; Kiran is wary, giving ground and testing him.
+//   9 s to 15.6 s: the rival grows impatient as Kiran keeps answering; Kiran settles and finds his timing.
+//   15.6 s to 23 s: the rival's leap is a gamble, and he is rattled after it; Kiran turns calm and certain.
+//   23 s to 27.6 s: the rival, hurt, rises out of pride; Kiran is regretful but finishes it.
+//   27.6 s to the end: Kiran raises his sword, tired, not gloating; the rival is spent.
+//
+//   kosika-native run examples/software/long_duel.kos --json > long_duel.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+import "std/software_words.kos"
+
+export [long_duel, long_duel_lines]
+
+record LongDuelShot { scene: SwScene problems: Text[] }
+
+fn long_duel_lines() -> Text[] {
+  return [
+    "the rival attacks with a combo, Kiran ducks",
+    "Kiran counters with a cut and the rival parries",
+    "the rival thrusts, Kiran steps aside",
+    "Kiran attacks with a combo, the rival sways",
+    "the rival cuts, Kiran parries",
+    "Kiran jumps",
+    "the rival backhands, Kiran sways",
+    "Kiran thrusts, the rival steps aside",
+    "the rival attacks with a combo, Kiran sways",
+    "Kiran cuts, the rival parries",
+    "the rival thrusts and Kiran parries",
+    "Kiran crouches",
+    "the rival jumps",
+    "Kiran attacks with a combo, the rival parries",
+    "the rival cuts, Kiran ducks",
+    "Kiran attacks with a combo, the rival ducks",
+    "the rival cuts, Kiran sways",
+    "Kiran counters with a thrust and the rival falls",
+    "the rival gets up",
+    "Kiran cuts and the rival falls",
+    "Kiran raises his sword to the sky"
+  ]
+}
+
+fn long_duel() -> SwScene {
+  let start = 2.0
+  let kiran = [sw_track("root", "pz", [sw_key(0, 0 - 0.75)])].concat(sw_pose(0, start, sw_guard()))
+  let rival = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 1.25)])].concat(sw_pose(0, start, sw_guard()))
+  let props: SwProp[] = [
+    {kind: "floor", at: [0, 0, 0], size: 30, t0: 0, t1: start},
+    {kind: "sword", at: [0, 0, 0], size: 0.95, t0: 0, t1: start},
+    {kind: "sword", at: [1, 0, 0], size: 1.05, t0: 0, t1: start}
+  ]
+  let camera = [sw_camera(0, [7, 1.5, 0.25], [0, 1, 0.25], 46)]
+  var s = sw_scene("The long duel", start, sw_figure().concat(sw_figure_as("rival", 1.18)), sw_join(kiran).concat(sw_as("rival", sw_join(rival))), camera, props, [])
+  var t = 0.5
+  var hits: Number[] = []
+  for line in long_duel_lines() {
+    let p = sw_beat_plan(line, sw_figures(s))
+    let need = t + p.seconds + 0.5
+    if need > s.seconds {
+      // the floor and the swords run to the end of the shot
+      let grown = (need * 10).ceil() / 10
+      s = {..s, seconds: grown, props: for q in s.props { {..q, t1: grown} }}
+    }
+    s = sw_beat_key(s, p, t)
+    s = {..s, beats: s.beats.append({t: (t * 1000).round() / 1000, what: line})}
+    // a fall is a blow that landed: the moment it lands (the fall starts with it) is a planned hit
+    hits = hits.concat(for st in p.steps where st.name == "knockdown" { ((t + st.t0) * 1000).round() / 1000 })
+    t = t + p.seconds + 0.2
+  }
+  let marks: SwProp[] = for h in hits { {kind: "impact", at: [0, 0, 0], size: 1, t0: h, t1: h + 0.08} }
+  // the camera follows the fight from the side, keyed every two seconds on the point between them
+  let n = (s.seconds / 2).floor()
+  let follow = for i in 0 until n + 1 {
+    let at = (i * 2).min(s.seconds)
+    let mid = ((sw_at(s, "root", "pz", at, 0) + sw_at(s, "rival.root", "pz", at, 0)) * 10).round() / 20
+    sw_camera(at, [5.6, 1.5, mid], [0, 1, mid], 42)
+  }
+  // the look is one word, set last, so the same motion can be styled another way
+  return sw_with_look({..s, props: s.props.concat(marks), camera: follow}, "clay")
+}
+
+fn shot() -> LongDuelShot {
+  let s = long_duel()
+  return {scene: s, problems: sw_problems(s).concat(sw_path_problems(s)).concat(sw_view_problems(s)).concat(sw_sword_problems(s))}
+}
+
+workflow main() -> LongDuelShot {
+  step make {
+    let out: LongDuelShot = shot()
+    return out
+  }
+}
+
+test "the long duel runs 29 seconds, every beat is read, feet stay on the floor, bodies apart and both in frame" {
+  s = long_duel()
+  unread = for line in long_duel_lines() where not sw_beat_plan(line, ["", "rival"]).unknown.is_empty() { line }
+  expect s.seconds > 29 and unread == [] and s.beats.length() == 21 and sw_problems(s) == [] and sw_path_problems(s) == [] and sw_view_problems(s) == []
+}
+
+// a test may make 200,000 calls, so the sword check, read on every drawing of 29 seconds, has its own
+test "in the long duel no blade passes through the other fighter's body, arms or legs outside the two hits" {
+  s = long_duel()
+  expect sw_sword_problems(s) == [] and (for p in s.props where p.kind == "impact" { p.t0 }).length() == 2
+}

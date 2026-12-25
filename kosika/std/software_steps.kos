@@ -1,0 +1,572 @@
+// Kosika Software: stepping from one way of standing to another.
+//
+// A person who changes how they stand moves their feet one at a time: the weight goes over one leg,
+// the other foot peels off the floor, swings and lands, and only then does the weight follow. Give
+// the marks a figure hits, and this works out the footfalls between them and the body over them:
+//
+//   import "std/software_steps.kos"
+//   marks  = [{t: 0, stance: "at_ease", mirror: false, x: 0, z: 0, turn: 0},
+//             {t: 1.5, stance: "ready", mirror: false, x: 0.3, z: 1.8, turn: 60}]
+//   tracks = stp_act("", marks, 5)          every joint of the first figure, from 0 to 5 s
+//   when   = stp_arrives(marks)             when it has settled on each mark
+//
+// `t` is when the figure sets off for the mark (at the first mark it already stands there), the
+// stance is one of std/software_stance.kos, and x, z and turn say where, as st_place does. It walks
+// when the mark is far, steps round when it only turns, and moves one foot when that is enough.
+// The eyes go first, then the head, the hips and last the arms.
+//
+// A foot on the floor stays where it is: the legs are worked out from the feet, not the feet from
+// the legs. stp_problems says when marks are too close in time to be reached.
+import "software.kos"
+import "software_anime.kos"
+import "software_ik.kos"
+import "software_stance.kos"
+
+export [StpMark, stp_act, stp_arrives, stp_problems]
+
+record StpMark { t: Number stance: Text mirror: Bool x: Number z: Number turn: Number }
+// A foot as it is set down: the ankle over the floor when the sole is flat, which way it points,
+// how far it is tipped (the heel up when above 0, the toes up when below) and which way the knee goes.
+record StpFoot { x: Number z: Number turn: Number tip: Number knee: Number lift: Number }
+// A stance on its mark: the root's place, the way it faces, the turns on top of that, and the feet.
+record StpPose { at: Number[] turn: Number lean: Number[] chest: Number[] head: Number[] arms: Number[][] bends: Number[] hands: Number[] feet: StpFoot[] }
+// One footfall: 0 the left foot or 1 the right, off the floor from t0 to t1.
+record StpStep { side: Number t0: Number t1: Number from: StpFoot to: StpFoot turn: Number }
+record StpMove { t0: Number t1: Number a: StpPose b: StpPose steps: StpStep[] walk: Bool }
+// Everything a drawing needs: the root's place, then a turn for each joint.
+record StpFrame { at: Number[] turns: Number[][] knees: Number[] bends: Number[] hands: Number[] }
+
+fn stp_joints() -> Text[] { return ["root", "chest", "head", "arm_l", "arm_r", "thigh_l", "thigh_r", "foot_l", "foot_r"] }
+
+// ---------------------------------------------------------------- small maths
+
+fn stp_wrap(d: Number) -> Number { return d - 360 * ((d + 180) / 360).floor() }
+fn stp_mix(a: Number, b: Number, w: Number) -> Number { return a + (b - a) * w }
+// One turn after another, and a point turned.
+fn stp_mul(a: Number[], b: Number[]) -> Number[] {
+  return [
+    a[0] * b[0] + a[1] * b[3] + a[2] * b[6], a[0] * b[1] + a[1] * b[4] + a[2] * b[7], a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+    a[3] * b[0] + a[4] * b[3] + a[5] * b[6], a[3] * b[1] + a[4] * b[4] + a[5] * b[7], a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+    a[6] * b[0] + a[7] * b[3] + a[8] * b[6], a[6] * b[1] + a[7] * b[4] + a[8] * b[7], a[6] * b[2] + a[7] * b[5] + a[8] * b[8]
+  ]
+}
+fn stp_put(m: Number[], v: Number[]) -> Number[] {
+  return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]
+}
+fn stp_angles(m: Number[]) -> Number[] {
+  return [sw_atan2(m[7], m[8]), sw_atan2(0 - m[6], (m[0] * m[0] + m[3] * m[3]).sqrt()), sw_atan2(m[3], m[0])]
+}
+fn stp_dot(a: Number[], b: Number[]) -> Number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+// The first turned back, times the second: the second as seen from the first.
+fn stp_from(a: Number[], b: Number[]) -> Number[] {
+  return stp_mul([a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]], b)
+}
+
+// Part of the way from one turn to another, by the one axis that joins them.
+fn stp_between(a: Number[], b: Number[], w: Number) -> Number[] {
+  if w <= 0 { return a }
+  if w >= 1 { return b }
+  let d = stp_from(a, b)
+  let v = [d[7] - d[5], d[2] - d[6], d[3] - d[1]]
+  let far = stp_dot(v, v).sqrt()
+  if far < 0.000001 { return a }
+  let g = sw_atan2(far, d[0] + d[4] + d[8] - 1) * w
+  let x = v[0] / far
+  let y = v[1] / far
+  let z = v[2] / far
+  let c = g.cos()
+  let s = g.sin()
+  let k = 1 - c
+  return stp_mul(a, [c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k])
+}
+
+// ---------------------------------------------------------------- feet
+
+fn stp_ball() -> Number[] { return [0, -0.03, 0.095] }
+fn stp_heel() -> Number[] { return [0, -0.03, -0.04] }
+// How far the ankle moves when the sole tips about the ball or the heel.
+fn stp_tipped(turn: Number, tip: Number) -> Number[] {
+  let b = if tip > 0 { stp_ball() } else { stp_heel() }
+  let y = b[1] - (b[1] * tip.cos() - b[2] * tip.sin())
+  let z = b[2] - (b[1] * tip.sin() + b[2] * tip.cos())
+  return [z * turn.sin(), y, z * turn.cos()]
+}
+fn stp_ankle(f: StpFoot) -> Number[] {
+  let d = stp_tipped(f.turn, f.tip)
+  return [f.x + d[0], 0.03 + f.lift + d[1], f.z + d[2]]
+}
+fn stp_side(i: Number) -> Number { return if i == 0 { 1 } else { -1 } }
+
+// One angle of a stance, and one joint's turn; 0 for what it does not say.
+fn stp_angle(pose: SwJoint[], part: Text, axis: Text) -> Number {
+  for j in pose where j.part == part and j.axis == axis { return j.v }
+  return 0
+}
+fn stp_turned(pose: SwJoint[], part: Text) -> Number[] {
+  var v = [0, 0, 0]
+  for j in pose where j.part == part {
+    if j.axis == "x" { v = [j.v, v[1], v[2]] }
+    if j.axis == "y" { v = [v[0], j.v, v[2]] }
+    if j.axis == "z" { v = [v[0], v[1], j.v] }
+  }
+  return sw_rot(v[0], v[1], v[2])
+}
+
+// The pose a mark asks for, with the feet read off it.
+fn stp_pose(m: StpMark) -> StpPose {
+  let pose = if m.mirror { st_mirror(st_stance(m.stance)) } else { st_stance(m.stance) }
+  let face = sw_rot(0, m.turn, 0)
+  let place = stp_put(face, [stp_angle(pose, "root", "px"), stp_angle(pose, "root", "py"), stp_angle(pose, "root", "pz")])
+  let at = [m.x + place[0], place[1], m.z + place[2]]
+  let lean = stp_turned(pose, "root")
+  let root = stp_mul(face, lean)
+  var feet: StpFoot[] = []
+  for i in 0 until 2 {
+    let s = if i == 0 { "l" } else { "r" }
+    let hip = stp_put(root, [0.095 * stp_side(i), -0.02, 0])
+    let thigh = stp_mul(root, stp_turned(pose, "thigh_" + s))
+    let shin = stp_mul(thigh, stp_turned(pose, "shin_" + s))
+    let foot = stp_mul(shin, stp_turned(pose, "foot_" + s))
+    let turn = sw_atan2(foot[2], foot[8])
+    let tip = sw_atan2(0 - foot[5], (foot[2] * foot[2] + foot[8] * foot[8]).sqrt())
+    // the knee bends in the plane of the leg; where that plane meets the floor is the way it goes
+    let slope = thigh[5] / thigh[4]
+    let d = stp_tipped(turn, tip)
+    let ankle = [at[0] + hip[0] - 0.45 * (thigh[1] + shin[1]), at[1] + hip[1] - 0.45 * (thigh[4] + shin[4]), at[2] + hip[2] - 0.45 * (thigh[7] + shin[7])]
+    feet = feet.append({x: ankle[0] - d[0], z: ankle[2] - d[2], turn: turn, tip: tip, knee: sw_atan2(thigh[2] - thigh[1] * slope, thigh[8] - thigh[7] * slope), lift: ankle[1] - d[1] - 0.03})
+  }
+  return {at: at, turn: m.turn, lean: lean, chest: stp_turned(pose, "chest"), head: stp_turned(pose, "head"), arms: [stp_turned(pose, "arm_l"), stp_turned(pose, "arm_r")],
+    bends: [stp_angle(pose, "fore_l", "x"), stp_angle(pose, "fore_r", "x")], hands: [stp_angle(pose, "fore_l", "hand"), stp_angle(pose, "fore_r", "hand")], feet: feet}
+}
+
+// ---------------------------------------------------------------- the footfalls
+
+// A foot set down beside a place on the way, turned out a little.
+fn stp_beside(x: Number, z: Number, turn: Number, side: Number, half: Number) -> StpFoot {
+  let s = stp_side(side)
+  return {x: x + s * half * turn.cos(), z: z - s * half * turn.sin(), turn: turn + 6 * s, tip: 0, knee: turn + 3 * s, lift: 0}
+}
+fn stp_moved(a: StpFoot, b: StpFoot) -> Bool {
+  return ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)).sqrt() > 0.015 or stp_wrap(a.turn - b.turn).abs() > 5 or (a.tip - b.tip).abs() > 5
+}
+
+// The move from one mark to the next.
+fn stp_move(a: StpPose, b: StpPose, from: StpMark, to: StpMark) -> StpMove {
+  let dx = to.x - from.x
+  let dz = to.z - from.z
+  let far = (dx * dx + dz * dz).sqrt()
+  let round = stp_wrap(b.turn - a.turn)
+  let walk = far > 0.85
+  let way = sw_atan2(dx, dz)
+  let out = stp_wrap(way - a.turn)
+  let lead = 0.26
+  let pace = if walk { 0.5 } else { 0.46 }
+  let both = if walk { 0.07 } else { 0.10 }
+  // which foot first: the one on the side it goes to, else the one that carries less
+  let aside = dx * a.turn.cos() - dz * a.turn.sin()
+  let over = (a.at[0] - (a.feet[0].x + a.feet[1].x) / 2) * a.turn.cos() - (a.at[2] - (a.feet[0].z + a.feet[1].z) / 2) * a.turn.sin()
+  let veer = if walk { out } else if round.abs() > 25 { round } else if aside.abs() > 0.08 { aside * 1000 } else { 0 }
+  let first = if veer > 25 { 0 } else if veer < -25 { 1 } else if over > 0 { 1 } else { 0 }
+  // where each foot goes in turn, and which way the body faces when it lands
+  var sides: Number[] = []
+  var goals: StpFoot[] = []
+  var faces: Number[] = []
+  if walk {
+    let n = (far / 0.62).ceil().max(2) + 1
+    var face = a.turn
+    for k in 1 until n - 1 {
+      face = face + stp_wrap(way - face).max(-60).min(60)
+      let side = (first + k - 1) % 2
+      sides = sides.append(side)
+      goals = goals.append(stp_beside(from.x + dx * k / (n - 1), from.z + dz * k / (n - 1), face, side, 0.075))
+      faces = faces.append(face)
+    }
+    let last = stp_wrap(b.turn - face)
+    for k in 0 until 2 {
+      let side = (first + n - 2 + k) % 2
+      sides = sides.append(side)
+      goals = goals.append(b.feet[side])
+      faces = faces.append(face + last * (k + 1) / 2)
+    }
+  } else {
+    let pairs = (round.abs() / 80).ceil().max(1)
+    for k in 1 until pairs {
+      let w = k / pairs
+      for i in 0 until 2 {
+        let side = (first + i) % 2
+        sides = sides.append(side)
+        goals = goals.append(stp_beside(from.x + dx * w, from.z + dz * w, a.turn + round * w, side, 0.095))
+        faces = faces.append(a.turn + round * (2 * k - 1 + i) / (2 * pairs))
+      }
+    }
+    for i in 0 until 2 {
+      let side = (first + i) % 2
+      if pairs > 1 or stp_moved(a.feet[side], b.feet[side]) {
+        sides = sides.append(side)
+        goals = goals.append(b.feet[side])
+        faces = faces.append(a.turn + round * (2 * pairs - 1 + i) / (2 * pairs))
+      }
+    }
+  }
+  var feet = a.feet
+  var steps: StpStep[] = []
+  for k in 0 until sides.length() {
+    let side = sides[k]
+    // each turn is taken the short way from where the foot is
+    let old = feet[side]
+    let go = goals[k]
+    let goal = {..go, turn: old.turn + stp_wrap(go.turn - old.turn), knee: old.knee + stp_wrap(go.knee - old.knee)}
+    steps = steps.append({side: side, t0: to.t + lead + k * pace + (if k == 0 { 0 } else { both }), t1: to.t + lead + (k + 1) * pace, from: old, to: goal, turn: faces[k]})
+    feet = if side == 0 { [goal, feet[1]] } else { [feet[0], goal] }
+  }
+  return {t0: to.t, t1: to.t + lead + steps.length() * pace + 0.42, a: a, b: b, steps: steps, walk: walk}
+}
+
+// ---------------------------------------------------------------- one drawing of a move
+
+// A curve through places in time: it starts and ends at rest and never swings past a place.
+fn stp_through(ts: Number[], vs: Number[], t: Number) -> Number {
+  let n = ts.length()
+  if t <= ts[0] { return vs[0] }
+  if t >= ts[n - 1] { return vs[n - 1] }
+  var i = 1
+  while ts[i] < t { i = i + 1 }
+  let h = ts[i] - ts[i - 1]
+  let u = (t - ts[i - 1]) / h
+  let d = (vs[i] - vs[i - 1]) / h
+  let before = if i > 1 { (vs[i - 1] - vs[i - 2]) / (ts[i - 1] - ts[i - 2]) } else { 0 }
+  let after = if i < n - 1 { (vs[i + 1] - vs[i]) / (ts[i + 1] - ts[i]) } else { 0 }
+  let p = if before * d > 0 { 2 * before * d / (before + d) } else { 0 }
+  let q = if d * after > 0 { 2 * d * after / (d + after) } else { 0 }
+  return vs[i - 1] + u * u * (3 - 2 * u) * (vs[i] - vs[i - 1]) + h * u * (1 - u) * ((1 - u) * p - u * q)
+}
+
+// How long a step is, 1 for a full stride: longer steps lift more and roll more.
+fn stp_stride(s: StpStep) -> Number {
+  let dx = s.to.x - s.from.x
+  let dz = s.to.z - s.from.z
+  return ((dx * dx + dz * dz).sqrt() / 1.1).min(1)
+}
+
+// One foot at time t: standing, peeling off, in the air, or rolling down onto its sole.
+fn stp_foot(m: StpMove, side: Number, t: Number) -> StpFoot {
+  var f = m.a.feet[side]
+  for s in m.steps where s.side == side {
+    let size = stp_stride(s)
+    let peel = (14 + 26 * size).max(s.from.tip)
+    let toes = -14 * size
+    if t < s.t0 {
+      // on a long stride the heel is up well before the other foot lands, or the hips would dip
+      let early = (0.2 + 0.18 * size).min(s.t0 - m.t0)
+      let w = sw_smooth((t - s.t0 + early) / early)
+      return {..f, tip: stp_mix(f.tip, peel, w)}
+    }
+    if t < s.t1 {
+      let u = (t - s.t0) / (s.t1 - s.t0)
+      let w = sw_smooth(u)
+      return {x: stp_mix(s.from.x, s.to.x, w), z: stp_mix(s.from.z, s.to.z, w), turn: stp_mix(s.from.turn, s.to.turn, w), knee: stp_mix(s.from.knee, s.to.knee, w),
+        tip: stp_mix(peel, if s.to.tip > 5 { s.to.tip } else { toes }, sw_smooth(u * 1.15)), lift: stp_mix(s.from.lift, s.to.lift, w) + (0.035 + 0.035 * size) * (180 * u).sin()}
+    }
+    let down = if s.to.tip > 5 { s.to.tip } else { toes }
+    f = {..s.to, tip: stp_mix(down, s.to.tip, sw_smooth((t - s.t1) / 0.12))}
+  }
+  return f
+}
+
+// Where the hips are over the feet: across to the standing leg while the other swings, and between
+// the two when it lands. Each knot is a time and a place.
+record StpPath { ts: Number[] xs: Number[] zs: Number[] turnts: Number[] turns: Number[] }
+fn stp_path(m: StpMove) -> StpPath {
+  var ts = [m.t0]
+  var xs = [m.a.at[0]]
+  var zs = [m.a.at[2]]
+  var turnts = [m.t0 + 0.08]
+  var turns = [m.a.turn]
+  var feet = m.a.feet
+  let n = m.steps.length()
+  for k in 0 until n {
+    let s = m.steps[k]
+    let stand = feet[1 - s.side]
+    let lean = if m.walk and k > 0 { 0.5 } else { 0.68 }
+    let mx = (s.from.x + s.to.x) / 2
+    let mz = (s.from.z + s.to.z) / 2
+    ts = ts.append((s.t0 + s.t1) / 2)
+    xs = xs.append(stp_mix(mx, stand.x, lean))
+    zs = zs.append(stp_mix(mz, stand.z, lean))
+    if k < n - 1 {
+      ts = ts.append(s.t1 + 0.03)
+      xs = xs.append((stand.x + s.to.x) / 2)
+      zs = zs.append((stand.z + s.to.z) / 2)
+    }
+    turnts = turnts.append(s.t1 - 0.06)
+    turns = turns.append(s.turn)
+    feet = if s.side == 0 { [s.to, feet[1]] } else { [feet[0], s.to] }
+  }
+  return {ts: ts.append(m.t1), xs: xs.append(m.b.at[0]), zs: zs.append(m.b.at[2]), turnts: turnts, turns: turns}
+}
+
+// The thigh and shin that bring the ankle to its place with the knee the way it should go.
+fn stp_leg(root: Number[], hip: Number[], ankle: Number[], knee: Number) -> Number[][] {
+  let d = [ankle[0] - hip[0], ankle[1] - hip[1], ankle[2] - hip[2]]
+  let far = stp_dot(d, d).sqrt()
+  let u = [d[0] / far, d[1] / far, d[2] / far]
+  let half = far.min(0.8995) / 2
+  let bow = (0.2025 - half * half).sqrt()
+  let f = [knee.sin(), 0, knee.cos()]
+  let along = stp_dot(f, u)
+  let g = [f[0] - along * u[0], 0 - along * u[1], f[2] - along * u[2]]
+  let long = stp_dot(g, g).sqrt()
+  let w = [g[0] / long, g[1] / long, g[2] / long]
+  let y = [0 - (u[0] * half + w[0] * bow) / 0.45, 0 - (u[1] * half + w[1] * bow) / 0.45, 0 - (u[2] * half + w[2] * bow) / 0.45]
+  let z = [(w[0] * half - u[0] * bow) / 0.45, (w[1] * half - u[1] * bow) / 0.45, (w[2] * half - u[2] * bow) / 0.45]
+  let thigh = [y[1] * z[2] - y[2] * z[1], y[0], z[0], y[2] * z[0] - y[0] * z[2], y[1], z[1], y[0] * z[1] - y[1] * z[0], y[2], z[2]]
+  let bend = 2 * sw_atan2(bow, half)
+  return [stp_angles(stp_from(root, thigh)), [bend], stp_mul(thigh, sw_rot(bend, 0, 0))]
+}
+
+// Out of the first turn and into the last; a walk goes by way of a loose one.
+fn stp_blend(walk: Bool, a: Number[], loose: Number[], b: Number[], w: Number, v: Number) -> Number[] {
+  return if walk { stp_between(stp_between(a, loose, w), b, v) } else { stp_between(a, b, w) }
+}
+
+// A knee follows its foot, but not far from the way the hips face.
+fn stp_knee(knee: Number, turn: Number) -> Number {
+  let d = stp_wrap(knee - turn)
+  let past = (d.abs() - 45).max(0)
+  return turn + (if d > 0 { d - 0.75 * past } else { d + 0.75 * past })
+}
+
+fn stp_frame(m: StpMove, path: StpPath, t: Number) -> StpFrame {
+  let long = m.t1 - m.t0
+  let gone = t - m.t0
+  let left = m.t1 - t
+  let feet = [stp_foot(m, 0, t), stp_foot(m, 1, t)]
+  let turn = stp_through(path.turnts, path.turns, t)
+  // the head turns before the hips do, and the chest a little
+  let ahead = (stp_through(path.turnts, path.turns, t + 0.32) - turn).max(-50).min(50) * sw_smooth(gone / 0.25)
+  // out of the first stance and into the last; a walk passes through a loose body on the way
+  let gait = if m.walk { ((feet[1].x - feet[0].x) * turn.sin() + (feet[1].z - feet[0].z) * turn.cos()).max(-0.7).min(0.7) / 0.6 } else { 0 }
+  let slow = if m.walk { 0.75 } else { long }
+  let off = sw_smooth(gone / slow)
+  let on = 1 - sw_smooth(left / 0.85)
+  // facing square to one side, the root's three turns share an axis and a lean there would make them
+  // spin, so the hips come level as they pass it
+  let level = sw_smooth((turn.cos().abs() - 0.06) / 0.34)
+  let part = 1 - (1 - level) * sw_smooth(gone / 0.3) * sw_smooth(left / 0.3)
+  let lean = stp_between([1, 0, 0, 0, 1, 0, 0, 0, 1], stp_blend(m.walk, m.a.lean, sw_rot(2, 5 * gait, 0), m.b.lean, off, on), part)
+  let root = stp_mul(sw_rot(0, turn, 0), lean)
+  let chest = stp_blend(m.walk, m.a.chest, sw_rot(3, -12 * gait, 0), m.b.chest, off, on)
+  let head = stp_blend(m.walk, m.a.head, sw_rot(-3, 6 * gait, 0), m.b.head, sw_smooth(gone / (slow * 0.7)), 1 - sw_smooth((left - 0.15) / 0.7))
+  let late = sw_smooth((gone - 0.1) / (slow - 0.1))
+  var arms: Number[][] = []
+  var bends: Number[] = []
+  var hands: Number[] = []
+  for i in 0 until 2 {
+    let s = stp_side(i)
+    let swing = gait * s
+    arms = arms.append(stp_blend(m.walk, m.a.arms[i], sw_rot(4 - 24 * swing, -12 * s, 8 * s), m.b.arms[i], late, on))
+    let loose = -20 - 14 * swing.max(-0.4)
+    bends = bends.append(if m.walk { stp_mix(stp_mix(m.a.bends[i], loose, late), m.b.bends[i], on) } else { stp_mix(m.a.bends[i], m.b.bends[i], late) })
+    hands = hands.append(if m.walk { stp_mix(stp_mix(m.a.hands[i], 0.25, late), m.b.hands[i], on) } else { stp_mix(m.a.hands[i], m.b.hands[i], late) })
+  }
+  // the hips ride as high as both legs reach
+  let x = stp_through(path.ts, path.xs, t)
+  let z = stp_through(path.ts, path.zs, t)
+  let want = if m.walk { stp_mix(stp_mix(m.a.at[1], 0.925, off), m.b.at[1], on) } else { stp_mix(m.a.at[1], m.b.at[1], off) }
+  var y = want
+  let hold = sw_smooth(gone / 0.15) * sw_smooth(left / 0.15)
+  var hips: Number[][] = []
+  var ankles: Number[][] = []
+  for i in 0 until 2 {
+    let h = stp_put(root, [0.095 * stp_side(i), -0.02, 0])
+    let a = stp_ankle(feet[i])
+    let ex = a[0] - x - h[0]
+    let ez = a[2] - z - h[2]
+    let top = a[1] - h[1] + (0.8 - ex * ex - ez * ez).max(0.09).sqrt()
+    // the lower of the two, rounded where they meet
+    let near = (0.03 - (y - top).abs()).max(0) / 0.03
+    y = y.min(top) - near * near * 0.0075 * hold
+    hips = hips.append(h)
+    ankles = ankles.append(a)
+  }
+  var thighs: Number[][] = []
+  var knees: Number[] = []
+  var soles: Number[][] = []
+  for i in 0 until 2 {
+    let h = hips[i]
+    let leg = stp_leg(root, [x + h[0], y + h[1], z + h[2]], ankles[i], stp_knee(feet[i].knee, turn))
+    thighs = thighs.append(leg[0])
+    knees = knees.append(leg[1][0])
+    soles = soles.append(stp_angles(stp_from(leg[2], stp_mul(sw_rot(0, feet[i].turn, 0), sw_rot(feet[i].tip, 0, 0)))))
+  }
+  return {at: [x, y, z], turns: [stp_angles(root), stp_angles(stp_mul(sw_rot(0, 0.3 * ahead, 0), chest)), stp_angles(stp_mul(sw_rot(0, 0.7 * ahead, 0), head)), stp_angles(arms[0]), stp_angles(arms[1]), thighs[0], thighs[1], soles[0], soles[1]],
+    knees: knees, bends: bends, hands: hands}
+}
+
+// The same turn written as close as can be to the one before, so no joint spins round between keys.
+fn stp_near(a: Number[], old: Number[]) -> Number[] {
+  let b = [a[0] + 180, 180 - a[1], a[2] + 180]
+  let p = for i in 0 until 3 { old[i] + stp_wrap(a[i] - old[i]) }
+  let q = for i in 0 until 3 { old[i] + stp_wrap(b[i] - old[i]) }
+  let dp = (for i in 0 until 3 { (p[i] - old[i]).abs() }).sum()
+  let dq = (for i in 0 until 3 { (q[i] - old[i]).abs() }).sum()
+  return if dp <= dq { p } else { q }
+}
+
+// ---------------------------------------------------------------- the whole part
+
+fn stp_moves(marks: StpMark[]) -> StpMove[] {
+  let poses = for m in marks { stp_pose(m) }
+  return for k in 1 until marks.length() { stp_move(poses[k - 1], poses[k], marks[k - 1], marks[k]) }
+}
+
+// When the figure has settled on each mark.
+fn stp_arrives(marks: StpMark[]) -> Number[] { return [marks[0].t].concat(for m in stp_moves(marks) { m.t1 }) }
+
+// What is wrong with the marks, in plain words; nothing when all is well.
+fn stp_problems(marks: StpMark[]) -> Text[] {
+  if marks.is_empty() { return ["there is no mark to stand on"] }
+  let unknown = for m in marks where not st_names().contains(m.stance) { m.stance + " is not a way of standing; use one of " + st_names().join(", ") }
+  let there = stp_arrives(marks)
+  return unknown.concat(for k in 1 until marks.length() where marks[k].t < there[k - 1] - 0.001 {
+    "the figure sets off at " + marks[k].t.to_text() + " s, but is still on its way until " + ((there[k - 1] * 100).round() / 100).to_text() + " s"
+  })
+}
+
+// Every joint of one figure through its marks, from the first mark's time to `until` seconds.
+fn stp_act(who: Text, marks: StpMark[], last: Number) -> SwTrack[] {
+  let pre = if who == "" { "" } else { who + "." }
+  let moves = stp_moves(marks)
+  // standing still needs two drawings; a move needs one for every film frame
+  let still: StpPose = stp_pose(marks[0])
+  var ts: Number[] = []
+  var frames: StpFrame[] = []
+  let rest: StpMove = {t0: marks[0].t - 1, t1: marks[0].t, a: still, b: still, steps: [], walk: false}
+  ts = ts.append(marks[0].t)
+  frames = frames.append(stp_frame(rest, stp_path(rest), marks[0].t))
+  for m in moves {
+    let path = stp_path(m)
+    let n = ((m.t1 - m.t0) * 24).round().max(2)
+    for i in 0 until n + 1 {
+      let t = m.t0 + (m.t1 - m.t0) * i / n
+      if t > ts[ts.length() - 1] + 0.0001 {
+        ts = ts.append(t)
+        frames = frames.append(stp_frame(m, path, t))
+      }
+    }
+  }
+  if last > ts[ts.length() - 1] + 0.0001 {
+    ts = ts.append(last)
+    frames = frames.append(frames[frames.length() - 1])
+  }
+  let count = for i in 0 until ts.length() { i }
+  var out: SwTrack[] = []
+  let place = ["px", "py", "pz"]
+  let axes = ["x", "y", "z"]
+  for a in 0 until 3 { out = out.append({part: pre + "root", axis: place[a], keys: for i in count { {t: ts[i], v: frames[i].at[a]} }}) }
+  let names = stp_joints()
+  for j in 0 until names.length() {
+    // facing away is a turn of the root about y alone, never half a turn of all three
+    var old = if j == 0 { [0, stp_wrap(marks[0].turn), 0] } else { frames[0].turns[j] }
+    var turns: Number[][] = []
+    for f in frames {
+      old = stp_near(f.turns[j], old)
+      turns = turns.append(old)
+    }
+    for a in 0 until 3 { out = out.append({part: pre + names[j], axis: axes[a], keys: for i in count { {t: ts[i], v: turns[i][a]} }}) }
+  }
+  for i in 0 until 2 {
+    let s = if i == 0 { "_l" } else { "_r" }
+    out = out.append({part: pre + "shin" + s, axis: "x", keys: for k in count { {t: ts[k], v: frames[k].knees[i]} }})
+    out = out.append({part: pre + "fore" + s, axis: "x", keys: for k in count { {t: ts[k], v: frames[k].bends[i]} }})
+    out = out.append({part: pre + "fore" + s, axis: "hand", keys: for k in count { {t: ts[k], v: frames[k].hands[i]} }})
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- tests
+
+fn stp_t_marks() -> StpMark[] {
+  return [{t: 0, stance: "at_ease", mirror: false, x: 0, z: 0, turn: 0}, {t: 0.2, stance: "arms_folded", mirror: false, x: 0, z: 0, turn: 150},
+    {t: 3, stance: "ready", mirror: true, x: 1.1, z: 1.9, turn: 20}]
+}
+fn stp_t_scene(marks: StpMark[], seconds: Number) -> SwScene {
+  return sw_scene("steps", seconds, sw_figure(), stp_act("", marks, seconds), [sw_camera(0, [0, 1, 5], [0, 1, 0], 24)], [], [])
+}
+// The heel and the ball of each foot at time t, in the world.
+fn stp_t_soles(rig: SwRig, t: Number) -> Number[][] {
+  let at = sw_frames_by(rig, t)
+  var out: Number[][] = []
+  for i in 0 until rig.parts.length() where rig.parts[i].name.starts_with("foot") { out = out.append(sw_point_in(at[i], stp_heel())).append(sw_point_in(at[i], stp_ball())) }
+  return out
+}
+// The furthest a heel or a ball slides from one film frame to the next while it stays on the floor,
+// the deepest one goes into the floor, and the longest both feet are off it: in metres and frames.
+fn stp_t_worst(marks: StpMark[], from: Number, seconds: Number) -> Number[] {
+  let rig = sw_rig_of(stp_t_scene(marks, seconds))
+  var slide = 0
+  var deep = 0
+  var air = 0
+  var old = stp_t_soles(rig, from)
+  for k in 1 until ((seconds - from) * 24).floor() {
+    let now = stp_t_soles(rig, from + k / 24)
+    var down = 0
+    for i in 0 until 4 {
+      deep = deep.min(now[i][1])
+      if now[i][1] < 0.004 {
+        down = down + 1
+        if old[i][1] < 0.004 { slide = slide.max((now[i][0] - old[i][0]).abs() + (now[i][2] - old[i][2]).abs()) }
+      }
+    }
+    if down == 0 { air = air + 1 }
+    old = now
+  }
+  return [slide, deep, air]
+}
+// How far the figure is from a stance held on its mark, over every joint, in degrees and metres.
+fn stp_t_off(marks: StpMark[], k: Number, t: Number) -> Number {
+  let a = sw_frames(stp_t_scene(marks, t + 0.5), t)
+  let pose = if marks[k].mirror { st_mirror(st_stance(marks[k].stance)) } else { st_stance(marks[k].stance) }
+  let b = sw_frames(sw_scene("held", 1, sw_figure(), sw_pose(0, 1, st_place(pose, marks[k].x, marks[k].z, marks[k].turn)), [sw_camera(0, [0, 1, 5], [0, 1, 0], 24)], [], []), 0)
+  var worst = 0
+  for i in 0 until a.length() { for j in 0 until 3 { worst = worst.max((a[i].at[j] - b[i].at[j]).abs()) } }
+  return worst
+}
+fn stp_t_round(turn: Number) -> StpMark[] {
+  return [{t: 0, stance: "hand_on_hip", mirror: false, x: 0, z: 0, turn: turn}, {t: 0, stance: "looking_up", mirror: false, x: 0.3, z: 0, turn: turn + 40}]
+}
+
+test "it arrives in the stance, on the mark" {
+  expect stp_t_off(stp_t_marks(), 0, 0) < 0.005
+  expect stp_t_off(stp_t_marks(), 1, 2.9) < 0.005
+  expect stp_t_off(stp_t_marks(), 2, 6.4) < 0.005
+}
+test "turning round, no foot slides or sinks and one is always down" {
+  worst = stp_t_worst(stp_t_marks(), 0, 3)
+  expect worst[0] < 0.012
+  expect worst[1] > -0.004
+  expect worst[2] == 0
+}
+test "walking, no foot slides or sinks and one is always down" {
+  worst = stp_t_worst(stp_t_marks(), 3, 6.4)
+  expect worst[0] < 0.012
+  expect worst[1] > -0.004
+  expect worst[2] == 0
+}
+test "it can turn past square to one side without spinning" {
+  worst = stp_t_worst(stp_t_round(70), 0, 1.7)
+  expect worst[0] < 0.012
+  expect worst[1] > -0.004
+}
+test "a scene of steps has no problem, and a stance already held needs no step" {
+  expect sw_problems(stp_t_scene(stp_t_marks(), 6.5)) == []
+  same = [{t: 0, stance: "ready", mirror: false, x: 0, z: 0, turn: 10}, {t: 1, stance: "ready", mirror: false, x: 0, z: 0, turn: 10}]
+  expect (for m in stp_moves(same) { m.steps.length() }) == [0]
+}
+test "marks too close in time, or a stance it does not know, are told in words" {
+  hurry = [{t: 0, stance: "at_ease", mirror: false, x: 0, z: 0, turn: 0}, {t: 1, stance: "ready", mirror: false, x: 0, z: 3, turn: 0}, {t: 2, stance: "at_ease", mirror: false, x: 0, z: 0, turn: 0}]
+  expect stp_problems(hurry) == ["the figure sets off at 2 s, but is still on its way until 4.68 s"]
+  expect stp_problems([{t: 0, stance: "asleep", mirror: false, x: 0, z: 0, turn: 0}]).length() == 1
+  expect stp_problems([]) == ["there is no mark to stand on"]
+}

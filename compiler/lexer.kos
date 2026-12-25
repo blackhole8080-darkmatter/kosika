@@ -4,7 +4,7 @@
 // that the Python and Go engines give, worked out by a Kosika program.
 // tests/test_compiler.py holds it to theirs on every .kos file here.
 
-export [Token, tokens_of]
+export [Token, first_characters, tokens_of]
 
 record Token { kind: Text value: Text line: Number column: Number }
 

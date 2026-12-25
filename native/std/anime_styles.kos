@@ -132,11 +132,11 @@ fn flm_sandhya() -> FlmStyle {
     name: "sandhya", says: "golden dusk: warm painted light, long violet shadows, soft far air",
     sky: ["#4a78c0", "#f2a05c", "#ffe4a0"], sun: "#fff3cf",
     ground: "#c98f5c", hills: ["#6d4a4e", "#a8705f", "#d9a27c"], leaves: "#6f7a3c", set: "#b98256",
-    ink: "#24121c", shade: "#7a5a9c", edge_light: "#ffe9b0", paper: "#fff3dc", accent: "#e0301e",
+    ink: "#24121c", shade: "#66498f", edge_light: "#ffe9b0", paper: "#fff3dc", accent: "#e0301e",
     trail: ["#fffbe6", "#ffcf5a", "#e8702a"], trail_kind: "beam",
     hero: {skin: "#c98458", cloth: "#d8432a", legs: "#4a3550", metal: "#ffd873", hair: "#2b161c", coat: "#1f7f86", shirt: "#fff0d2", shoes: "#4a2c2a", eyes: "#5a2f14"},
     rival: {skin: "#b06f4e", cloth: "#8e1f3a", legs: "#33233f", metal: "#d8dfe4", hair: "#25161f", coat: "#8e1f3a", shirt: "#f0cfa0", shoes: "#2c1a20", eyes: "#f0b23c"},
-    dials: {key: 138, lift: 24, cut: 0.50, deep: 0.05, rim: 3.4, gloss: 0, line: 1.6, taper: 0.8, dots: 0, hatch: 0, off: 0, brush: 0.9, haze: 0.85, bloom: 0.8, grain: 0.06, edge: 0.25, poses: 12}
+    dials: {key: 138, lift: 21, cut: 0.50, deep: 0.18, rim: 3.4, gloss: 0, line: 1.6, taper: 0.8, dots: 0, hatch: 0, off: 0, brush: 0.9, haze: 0.85, bloom: 0.8, grain: 0.06, edge: 0.25, poses: 12}
   }
 }
 
