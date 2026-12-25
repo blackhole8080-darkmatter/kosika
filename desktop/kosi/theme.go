@@ -3,8 +3,9 @@ package kosi
 // Kosi's look: Kosika's white-line style. A white-line orb on near-black,
 // quiet dark panels with a hairline edge, one typeface (Figtree) in a fixed
 // scale, and a thin status bar that shows only what was really checked.
-// Colour only where it means something: amber while Kosi thinks or asks
-// first, green for passed, red for failed or off.
+// Colour only where it means something: amber where Kosi waits for your yes,
+// green for passed, red for failed or off, always with a word beside it. Gold
+// is Kosi itself and says nothing.
 
 import (
 	_ "embed"
@@ -32,9 +33,8 @@ var figtreeTTF []byte
 
 // Kosi has two looks, switched by the "Look" button in the status bar and
 // kept in look.txt beside the window's data. Gold (the default): a warm
-// golden orb, frosted panels with a golden edge, a warm sky. White-line:
-// Kosika's white-line style, with amber only while Kosi thinks or asks
-// first. Green and red mean passed and failed in both.
+// sun of molten gold (sun.go), frosted panels with a golden edge, a warm sky. White-line:
+// Kosika's white-line orb, with gold only while Kosi thinks. Green and red mean passed and failed in both.
 type look struct {
 	name                                                 string
 	gold, goldPale, goldDeep, glassFill, cardFill, muted color.NRGBA
@@ -72,7 +72,7 @@ func init() { useLook("gold") }
 // anything else gold.
 func useLook(name string) {
 	l := goldLook
-	white, amber, ink = kosiWhite, kosiAmber, kosiInk
+	white, amber, flame, ink = kosiWhite, kosiAmber, kosiFlame, kosiInk
 	panelFill = color.NRGBA{R: 13, G: 12, B: 11, A: 250}
 	switch name {
 	case "white":
@@ -81,6 +81,7 @@ func useLook(name string) {
 		l = nexusLook
 		white = color.NRGBA{R: 226, G: 246, B: 255, A: 255}
 		amber = color.NRGBA{R: 255, G: 156, B: 84, A: 255}
+		flame = amber
 		ink = color.NRGBA{R: 2, G: 8, B: 14, A: 255}
 		panelFill = color.NRGBA{R: 4, G: 14, B: 22, A: 255}
 	}
@@ -145,7 +146,7 @@ func fonts() []font.FontFace {
 
 // paintBackdrop lights the dark stage from behind Kosi: one faint cool
 // pool of light at rest (a dithered picture, so it has no rings), and an
-// amber one that rises only while Kosi thinks.
+// golden one that rises only while Kosi thinks.
 func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
 	// the whole window, not only W by H: a rounded size left a white strip
 	paint.Fill(gtx.Ops, ink)
@@ -157,7 +158,7 @@ func paintBackdrop(gtx layout.Context, W, H, cx, cy, think float64) {
 	}
 	pool(gtx, coolPool(), cx, cy, reach)
 	if think > 0.02 {
-		// the thinking light: the same pool in amber, faded in with think
+		// the thinking light: the same pool in gold, faded in with think
 		defer paint.PushOpacity(gtx.Ops, float32(math.Min(1, think))).Pop()
 		pool(gtx, warmPool(), cx, cy, reach)
 	}
@@ -282,7 +283,7 @@ func (w *Window) statusPill(gtx layout.Context, x, y int, name string, on, check
 
 // drawStatus is the bar along the top: Kosi's mark and form on the left,
 // what was really checked on the right.
-func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int) {
+func (w *Window) drawStatus(gtx layout.Context, areaW, doing int, dp func(float64) int) {
 	y := dp(14)
 	w.label(gtx, "K O S I", dp(22), y+dp(3), dp(80), typeLabel+1, gold, text.Start, 1)
 	form := ""
@@ -293,7 +294,9 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 			form = w.body.Shapes[clampIndex(w.to, len(w.body.Shapes))].Name
 		}
 	}
-	if form != "" {
+	if word, c := doingWord(doing); word != "" {
+		w.label(gtx, "·  "+word, dp(78), y+dp(3), dp(160), typeLabel+1, c, text.Start, 1)
+	} else if form != "" {
 		w.label(gtx, "·  "+form, dp(78), y+dp(3), dp(160), typeLabel+1, fade(white, 0.4), text.Start, 1)
 	}
 	// the look switch: Gold or White-line, kept for next time
@@ -304,6 +307,10 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 		}
 		useLook(next)
 		saveLook(next)
+	}
+	if w.stillBtn.Clicked(gtx) {
+		w.sun.still = !w.sun.still
+		saveStill(w.sun.still)
 	}
 	name := "Look: Gold"
 	if !golden {
@@ -316,18 +323,56 @@ func (w *Window) drawStatus(gtx layout.Context, areaW int, dp func(float64) int)
 		defer op.Offset(image.Pt(d.Size.X+dp(8), 0)).Push(gtx.Ops).Pop()
 		n := w.smallButton(gtx, &w.nx.btn, "Call Nexus", gold, 1)
 		next = dp(200) + d.Size.X + dp(8) + n.Size.X + dp(8)
+		defer op.Offset(image.Pt(n.Size.X+dp(8), 0)).Push(gtx.Ops).Pop()
+		still := "Motion: on"
+		if w.sun.still {
+			still = "Motion: off"
+		}
+		next += w.smallButton(gtx, &w.stillBtn, still, gold, 1).Size.X + dp(8)
 	}()
 	h := w.health
-	w.chatSwitch(gtx, next, y-dp(2), dp(214), y+dp(26), areaW-dp(236))
+	// what does not fit beside the rest goes a line lower
+	line := y
+	if h.chat != "" {
+		if next+dp(130) > areaW {
+			next, line = dp(200), line+dp(30)
+		}
+		w.chatSwitch(gtx, next, line-dp(2), dp(214), line+dp(26), areaW-dp(236))
+		next += dp(130)
+	}
 	names := []struct {
 		name string
 		on   bool
 	}{{"Studio", h.studio}, {"Ollama", h.ollama}, {"Model router", h.router}}
 	x := areaW - dp(22)
+	// the dot's word, where there is room for it beside the buttons
+	if h.checked {
+		need := next + dp(8)
+		for _, n := range names {
+			need += dp(34) + int(float64(len(n.name)+5)*6.4*float64(dp(1)))
+		}
+		for i := range names {
+			if need > x {
+				break
+			}
+			if names[i].on {
+				names[i].name += ": on"
+			} else {
+				names[i].name += ": off"
+			}
+		}
+	}
+	left := x
+	for _, n := range names {
+		left -= dp(34) + int(float64(len(n.name))*6.4*float64(dp(1)))
+	}
+	if left < next {
+		line += dp(30)
+	}
 	for i := len(names) - 1; i >= 0; i-- {
 		width := dp(26) + int(float64(len(names[i].name))*6.4*float64(dp(1)))
 		x -= width
-		w.statusPill(gtx, x, y, names[i].name, names[i].on, h.checked, dp)
+		w.statusPill(gtx, x, line, names[i].name, names[i].on, h.checked, dp)
 		x -= dp(8)
 	}
 }

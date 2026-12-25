@@ -2875,6 +2875,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     from . import kosi_parts
 
                     self._json(200, kosi_parts.cosmos())
+                elif method == "GET" and url.path == "/api/kosi/sun":
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.sun(kosi_helpers.Helpers(app).names()))
                 elif method == "GET" and url.path == "/api/kosi/nexus-mind":
                     self._json(200, nexus_mind.ready())
                 elif method == "POST" and url.path == "/api/kosi/nexus-ask/live":

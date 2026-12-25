@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -232,6 +233,14 @@ class Helpers:
 
         return {agent.path.parent.name: agent_id for agent_id, agent in self.app.agents().items()
                 if agent.path.name == "main.kos"}
+
+    def names(self) -> list[str]:
+        """What the helpers Kosi can hand a job to are called, one time each."""
+
+        # read from the lessons' own lines: reading their words can take a
+        # laptop minutes, and the window waits for this to draw Kosi
+        titled = dict(re.findall(r'^\s*\{helper: "(\w+)", title: "([^"]+)", does:', HELPERS_KOS.read_text(encoding="utf-8"), re.M))
+        return sorted(titled[folder] for folder in self.here() if folder in titled and folder != "kosi")
 
     def ask_back(self, text: str, guessing: bool = True) -> str:
         """Kosi's question when it is unsure which helper you meant, "" when
