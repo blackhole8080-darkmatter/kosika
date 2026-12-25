@@ -2,6 +2,25 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi manages the agents: one yes per job, one summary
+
+Changed: `kosika/kosi_jobs.py` is Kosi's job board. An agent offers a job with its exact terms; you
+say yes once, on a card that shows every word, and the yes holds until you stop the job or its terms
+change. The steps a job may be given are a closed list (read the web, write code in its own copy, run
+tests, push its own branch, open a pull request, send a summary). Merging, deleting, paying, posting,
+signing in and keys are not on it. An agent has to ask `allowed(job, step)` before a step: the board
+answers, it does not stop a program that never asks. A job that runs on GitHub goes by the
+`nexus/permission.json` you merged into studio, never by the copy in the working folder. Agents report
+once per piece of work, and `kosi_jobs.kos` writes the summary: what needs you, done and checked, done
+but not checked, found, stuck. Kosi's window has a Jobs part, the briefing says when a job waits for
+your yes, and "What has Nexus done today?" is answered from the board with no model.
+
+Tests run: kosi_jobs.kos 8 and kosi_studio.kos 11 on both engines, `tests/test_kosi_jobs.py` 28,
+all `tests/test_kosi_*.py`, the Nexus and std tests, and the window's Go tests. Pictures of the card
+and the part were drawn and looked at.
+
+Untested: the window on Windows, and any real agent on the board. No agent offers a job yet.
+
 ## 2026-12-24 · Kosi's helper picker reads its instructions first
 
 Changed: when Kosi is unsure whose job an ask is and a larger model may settle it, the task and the
