@@ -2,6 +2,22 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Drawn cloth folds, and country that runs on to the mountains
+
+Changed: `software/styles.js`. New: `examples/software/first_snow.kos`. Film styles only.
+
+- Cloth has folds drawn on it: a fan from the armpit, gathers at the elbow, waist, knee and shoe, and long
+  folds down a skirt. They are shapes of their own, so they show in the shade, where cloth used to be flat.
+- Embroidery and seams keep their own colour. The pen used to ink over some of them.
+- Behind an open scene stand four ranges with lit and shaded faces, snow on the far one, mist between
+  them and trees on the near one, and a plain with fields in front. Cities are as they were.
+- "First Snow", 12 seconds, is an original scene that shows both.
+
+Tests run: `tests/test_software_page.py`, `test_software_film.py`, `test_hash_stability.py`,
+`test_std_name_clashes.py`; `first_snow.kos` on both engines. All six styles were checked by eye on stills.
+
+Untested: live playback and its speed on a laptop. Folds do not change yet as an arm or a leg bends.
+
 ## 2026-12-25 · Skirts that cover a bent knee, and clearer light on faces
 
 Changed: `software/styles.js`, `figure.js`, `player.html`, `wardrobe.js`, `tests/test_software_page.py`.

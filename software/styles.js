@@ -156,6 +156,30 @@ float folds(vec2 u){float n=vn(u*vec2(16.,7.)+float(vG)*9.);
   if(vG==18) return .0030*sin(u.y*260.)*.5+.0030*sin(u.x*180.+n*5.);
   if(vG==5) return .0022*sin(u.x*170.+n*3.);
   return 0.;}
+// Folds as an artist draws them: shapes laid on the cloth, so they are there in the shade too. One family of them runs side by side:
+// ph counts across them, along goes from -1 to 1 down their length. Each has its own place, length and weight, and tapers to a point
+// at both ends; x is its dark side, with one crisp edge, y the light that catches the ridge beside it.
+vec2 creases(float ph,float along,float seed,float few){float i=floor(ph),f=fract(ph)-.5,r=h1(vec2(i,seed)),q=h1(vec2(i+7.,seed+3.));if(r<few)return vec2(0.);
+  float a=(along-(q-.5)*.7)/(.45+.55*r),w=.30*max(1.-a*a,0.)*(.45+.55*q),aa=clamp(fwidth(ph)*.8,.01,.4);f+=(q-.5)*.25;
+  return vec2(smoothstep(-aa,aa,w-abs(f))*step(.001,w),smoothstep(-aa,aa,w*.42-abs(f-w*1.38))*step(.001,w));}
+vec2 drawnFolds(vec2 u){float ax=abs(u.x),sd=vO.x<0.?11.:0.,wv=(vn(u*vec2(19.,13.)+float(vG)*5.)-.5);vec2 m=vec2(0.);
+  bool body=vG==2||vG==7||vG==11||vG==17||vG==19||vG==22,arm=vG==3||vG==12||vG==20;
+  if(vG==1||vG==16)m=creases(u.x/.047+wv*.8,(u.y-.09)/.35,3.+sd,.25); // a skirt hangs from the waist in long folds, widest at the hem
+  else if(arm){float n=u.x+wv*.02;
+    m=creases((u.y+.30*abs(n-.02))/.024+wv*.6,n/.075,5.,.18)*(1.-smoothstep(.045,.075,abs(u.y)));            // the crook of the arm
+    m=max(m,creases((u.x+.42*u.y)/.040+wv*.7,(u.y-.150)/.105,9.,.35)*smoothstep(.055,.085,u.y));               // the pull from the shoulder down
+    m=max(m,creases((u.x-.55*u.y)/.038+wv*.7,(u.y+.145)/.075,13.,.40)*smoothstep(-.055,-.085,u.y));}
+  else if(vG==13){
+    m=creases((u.y-.44+.28*ax)/.030+wv*.6,u.x/.10,5.+sd,.15)*(1.-smoothstep(.055,.090,abs(u.y-.44)));          // behind and over the knee
+    m=max(m,creases((u.y+.20*u.x)/.026+wv*.6,u.x/.11,17.,.12)*(1.-smoothstep(.085,.120,u.y)));                 // cloth that stands on the shoe
+    m=max(m,creases((u.x+.30*(u.y-.65))/.050+wv*.7,(u.y-.66)/.14,21.,.42)*smoothstep(.54,.58,u.y)*smoothstep(.84,.78,u.y));
+    m=max(m,creases((u.x*sign(u.x+.001)*.9+(u.y-.90)*.8)/.034+wv*.6,(u.y-.86)/.08,25.+sd,.3)*smoothstep(.78,.82,u.y));}
+  else if(vG==4){m=creases((u.y+.02+.30*ax)/.028+wv*.6,u.x/.10,5.+sd,.15)*(1.-smoothstep(.05,.08,abs(u.y+.02)));
+    m=max(m,creases((u.x+.32*(u.y-.20))/.044+wv*.7,(u.y-.22)/.13,21.+sd,.42)*smoothstep(.09,.13,u.y));}
+  else if(body){vec3 q=vO-chestAt;float bx=abs(q.x);vec2 v=vec2(bx-.165,q.y-.335);float r=length(v),a=atan(-v.x,-v.y); // a fan from the armpit across the chest and the ribs
+    m=creases(a*3.6+wv*.9,(r-.095)/.085,7.+sd+(q.z<0.?5.:0.),.30)*smoothstep(.02,.045,r)*step(v.x,.02)*step(-.1,a)*step(a,2.1);
+    float h=q.y-.035;m=max(m,creases((h+.34*bx*sign(q.x))/.030+wv*.9,(bx-.085)/.080,15.+sd,.30)*(1.-smoothstep(.055,.085,abs(h)))*smoothstep(.0,.02,bx));} // cloth that gathers at the waist
+  return m;}
 // Modern cloth (software/wardrobe.js): its seams, stitches, ribs, pockets and soles. wear: [outside, legs, trainers]
 uniform vec3 wear;
 float stitch(float along,float d){return rule(d,0.,.0011)*mix(step(fract(along/.0075),.62),.5,smoothstep(.0012,.0035,px));}
@@ -201,7 +225,7 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
     if(near>0.){vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),h=folds(u),hx=folds(u+dFdx(u))-h,hy=folds(u+dFdy(u))-h;
       vec3 g=(hx*r1+hy*r2)*sign(det)/max(abs(det),1e-12);float l=length(g);g*=min(l,.85)/max(l,1e-6);n=normalize(n-g*near);}
     vec3 gold=matC[4],sash=matC[2];float m=0.;
-    if(vG>=10)c=worn(c,u);
+    float sewn=0.;if(vG>=10){vec3 c0=c;c=worn(c,u);sewn=length(c-c0);}
     if(vG==1){trim=step(u.y,.052);c=mix(c,mix(c,sash,.85),on(u.y-.046));m=border(vec2(u.x,u.y),.046);}
     else if(vG==2){if(u.y>.008&&u.y<.044&&u.x<.52)trim=1.,m=border(vec2(u.x,u.y-.008),.034);}
     else if(vG==3){float v=u.y-.150;if(v>-.004&&v<.040)trim=1.;if(v>0.&&v<.036){c=mix(c,sash,.85);m=border(vec2(u.x,v),.036);}}
@@ -210,7 +234,8 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
     else if(vG==6){float v=u.y;if(v>.012&&v<.040)m=border(vec2(u.x,v-.012),.028);m=max(m,rule(abs(u.x),.0,.0024)*step(.045,v)*step(v,.20));}
     else if(vG==7){vec2 q=u;float r=length(q),a=atan(q.x,q.y); // the crest on the back: an eight-petalled wheel
       float p=.040+.020*abs(cos(a*4.));m=max(rule(r,.074,.0032),on(abs(r-p)-.0026));m=max(m,on(r-.013));m=max(m,on(length(vec2((fract(a/6.28318*16.)-.5)*r*.3927,r-.086))-.0042));}
-    c=mix(c,gold,m);trim=m>.02||trim>.5?1.:0.;}
+    float fold=0.,fd=1.-smoothstep(.0030,.0075,px);if(fd>0.){vec2 k=drawnFolds(u)*fd;fold=max(k.x,k.y);c=mix(c,c*vec3(.60,.58,.70),k.x*.80);c=mix(c,c*1.30+vec3(.034),k.y*.80);}
+    c=mix(c,gold,m);trim=m>.02||trim>.5||fold>.02||sewn>.05?1.:0.;}
   float fine=length(fwidth(vO));vec3 h=(vO-headAt)/.98; // how much of the figure one pixel covers: far off, only the broad forms are left
   if(vK>.9&&fine<.012){float see=1.-smoothstep(.004,.012,fine);vec3 r=normalize(vR),F=formAt(vO,r);if(vG<0)F=vec3(vU,0.); // an ear brings its own light and dark
     vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),hx=vG<0?0.:formAt(vO+dFdx(vO),r).x-F.x,hy=vG<0?0.:formAt(vO+dFdy(vO),r).x-F.x,deep_=h.y>.02&&abs(h.x)<.1?.0018:.0050;
@@ -249,6 +274,10 @@ float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
 // thrown paint: blots of every size, each with its small satellites
 float blots(vec2 q,float n,float seed){float m=0.;for(int i=0;i<3;i++){float z=n*pow(2.1,float(i));vec2 g=q*z,id=floor(g);float r=h1(id+seed+float(i)*31.);if(r<.72)continue;vec2 c=.5+.28*(vec2(h1(id+3.+seed),h1(id+8.+seed))-.5);vec2 v=fract(g)-c;float rad=(.10+.20*h1(id+5.))*(.8+.45*vn(vec2(atan(v.y,v.x)*2.2+r*9.,r*50.)));m=max(m,1.-smoothstep(rad-.012*z/n,rad,length(v)));}return m;}
+// the open country past the floor: fields and long shadows, that thin into the light at the horizon
+vec3 plainAt(vec3 d){vec3 c=mix(ground,sky2,.30+.65*exp(d.y*16.)*(.4+.6*haze)); if(city>.5)return c;
+  float far=max(eye.y,.2)/max(-d.y,.0008),fade=smoothstep(5.,16.,far)*(1.-smoothstep(120.,420.,far)); vec2 w=eye.xz+d.xz*far;
+  float a=fbm(w*.060+3.),b=fbm(w*.16+a*2.); c=mix(c,mix(c*mix(shade,vec3(1.),.55),leafC,.22),smoothstep(.50,.525,a)*.42*fade); c=mix(c,c*mix(shade,vec3(1.),.45),smoothstep(.60,.62,b)*.38*fade); c=mix(c,mix(c,sunC,.55),smoothstep(.36,.345,b)*.45*fade); return c;}
 vec3 skyAt(vec3 d,vec2 p){
   float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,d.z);
   // the angle has to jump by a full turn somewhere: keep that behind the camera, or it draws a line down the sky
@@ -293,13 +322,23 @@ vec3 skyAt(vec3 d,vec2 p){
     float t=(.035+.05*fi*-.35+.13*pow(r,2.2)+.10*vn3(vec3(normalize(d.xz+1e-5)*2.2,fi*5.)))*(fr<.18+.14*r2?1.:fr<.40?.80:.55); if(r2>.7)t+=.012*(1.-smoothstep(0.,.03,fr))*2.;
     if(el<t){vec3 m=mix(mix(hill1,hill2,.75-.3*fi),sky2,mix(.35,.86-.13*fi,haze)); vec2 gq=vec2(fract(x)*7.,el*260.); m=mix(m,m*mix(hill1,vec3(1.),.45),step(.6,fract(gq.y))*step(.5,fract(gq.x))*.5*step(0.,el)); m=mix(m,sky2,.7*exp(-max(el,0.)*30.));
       c=mix(m,mix(ink,m,.62),(1.-smoothstep(.0006,.0018,t-el))*.7);}}}
-  else for(int i=0;i<2;i++){float fi=float(i),z=5.5+fi*5.,r=0.;{float a=.5;vec2 v=vec2(az*z+fi*9.,fi*3.);for(int k=0;k<3;k++){r+=a*(1.-abs(2.*vn(v)-1.));v=v*2.07+3.;a*=.5;}}
-    float t=(i==0?.30:.15)*pow(r,1.35); if(d.y>-.002&&el<t){vec3 m=mix(i==0?hill2:hill1,sky2,haze*(.62-.25*fi)); float g=vn(vec2(az*z*9.+el*60.,el*26.)); m=mix(m,mix(m,ink,.4),smoothstep(.55,.6,g)*brush*.45*smoothstep(0.,.05,el)); m=mix(m,sky2,.8*haze*exp(-el*22.)); if(dots>0.) m=mix(m,sky1,dotsAt(q,.5*exp(-el*14.),6.,.3));
-      c=mix(m,mix(ink,m,.35),(1.-smoothstep(.0010,.0028,t-el))*.7);}}
+  else { // four ranges, each cut into lit and shaded faces, with mist lying between them; snow on the far one, trees on the near one
+    float toSun=sun.w>0.?sign(sin(atan(sun.x,sun.z)-az)):1.;
+    for(int i=0;i<4;i++){float fi=float(i),z=i==0?3.4:i==1?6.5:i==2?10.5:15.,r=0.,a=.5;vec2 v=vec2(az*z+fi*9.,fi*3.);for(int k=0;k<4;k++){r+=a*(1.-abs(2.*vn(v)-1.));v=v*2.07+3.;a*=.5;}
+      float t=i==0?.075+.200*pow(r,1.25):i==1?.030+.150*pow(r,1.35):i==2?.012+.095*pow(r,1.4):.050*pow(r,1.45);
+      if(i==3){float tr=az*230.,id=floor(tr),w=abs(fract(tr)-.5)*2.;t+=(.004+.010*h1(vec2(id,2.))*smoothstep(.35,.6,vn(vec2(az*22.,4.))+.15))*(1.-w*w);}
+      if(el<t&&d.y>-.002){float dp=(t-el)*z,x=az*z*2.6+dp*.85,n0=vn(vec2(x,dp*.8+fi*5.))*.7+vn(vec2(x*2.3,dp*2.+fi*5.))*.3,n1=vn(vec2(x+.22,dp*.8+fi*5.))*.7+vn(vec2(x*2.3+.5,dp*2.+fi*5.))*.3;
+        float face=(n0-n1)*toSun+.015,lit=smoothstep(-.008,.008,face),far=1.-fi/3.; vec3 b=mix(mix(hill0,hill1,.65),hill2,far*far*.9+.08*far);
+        if(i==3)b=mix(b,leafC*.8,.45),lit*=step(.5,vn(vec2(az*160.,el*300.)));
+        vec3 m=mix(b*mix(shade,vec3(1.),.35+.35*far),mix(b,sunC,.26),lit); m=mix(m,mix(m,ink,.30),smoothstep(.035,.055,abs(face))*(1.-lit)*.6*brush);
+        if(i==0){float sn=smoothstep(.0,.010,el-.118-(n0-.5)*.085);m=mix(m,mix(mix(paper,sky1,.45),mix(paper,sunC,.18),lit),sn*.9);}
+        m=mix(m,sky2,haze*(i==0?.52:i==1?.36:i==2?.20:.06)); if(dots>0.)m=mix(m,sky1,dotsAt(q,.5*exp(-el*14.),6.,.3));
+        c=mix(m,mix(ink,m,.30+.45*far),(1.-smoothstep(.0008,.0024,t-el))*(i==3?.35:.7));if(i==3)c=mix(c,sky2,haze*.8*exp(-max(el,0.)*95.));}
+      if(i<3&&d.y>-.002){float foot=i==0?.105:i==1?.062:.030,wisp=fbm(vec2(az*9.+fi*4.+time*.02,el*46.)); c=mix(c,mix(sky2,sunC,.12),haze*.92*(1.-smoothstep(foot*.35,foot*1.5,el+(wisp-.5)*foot*1.5)));}}}
   if(kindOf==1){ // ink on the wind: long black ribbons that stream across the sky and tear at their ends
     vec2 w=q/720.*vec2(1.,-1.); w+=.16*vec2(fbm(w*2.2+time*.10),fbm(w*2.2+9.-time*.08)); float v=w.y*5.+w.x*1.6+1.1*fbm(w*vec2(1.6,2.6)+vec2(-time*.35,0.)); float rb=abs(fract(v)-.5)*2.,th=.80+.16*vn(vec2(w.x*6.-time*1.4,floor(v)*7.)),tear=vn(vec2(w.x*34.-time*5.,v*16.));
     float on=smoothstep(.45,.62,fbm(w*1.5+vec2(-time*.2,4.))),m=smoothstep(th,th+.02,rb-.10*tear)*on; float ed=smoothstep(th-.05,th,rb-.10*tear)*on; c=mix(c,accent*.25+edgeC*.45,ed*.5*step(0.,d.y)); c=mix(c,ink,m*step(0.,d.y));}
-  if(d.y<0.&&city<.5){c=mix(ground,sky2,.30+.65*exp(d.y*16.)*(.4+.6*haze));} // past the floor the ground runs on
+  if(d.y<0.&&city<.5){c=plainAt(d);} // past the floor the ground runs on
   return c;}
 float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5+.5;if(any(lessThan(c,vec3(0)))||any(greaterThan(c,vec3(1))))return 1.;
   float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sm,vec3(c.xy+vec2(i,j)*1.2/${SHADOW}.,c.z-.0008));return s/9.;}
@@ -438,7 +477,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
       float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
       if(kindOf==3){float dk2=dk*.8;c=mix(c,hill2,blots(P.xz*.32,1.3,2.)*(1.-dk2));c=mix(c,hill1,blots(P.xz*.32+7.,1.7,5.)*(1.-dk2));c=mix(c,sky0,blots(P.xz*.32+3.,2.6,11.)*.0);c=mix(c,hill2,dotsAt(f,smoothstep(3.,16.,P.w)*.55,6.,.5));}
-      vec3 fd=normalize(P.xyz-eye);c=mix(c,mix(ground,sky2,.30+.65*exp(fd.y*16.)*(.4+.6*haze)),smoothstep(4.,15.,P.w));
+      vec3 fd=normalize(P.xyz-eye);c=mix(c,plainAt(fd),smoothstep(4.,15.,P.w));
     } else if(k<3.5){c=mix(base,sky2,.25*haze); vec2 g=vec2(abs(n.x)>.5?P.z:P.x,P.y)*vec2(1.3,1.6),i=floor(g),r=fract(g);float w=step(.25,r.x)*step(r.x,.75)*step(.3,r.y)*step(r.y,.8)*step(.7,h1(i));c=mix(c,accent*.5+sunC*.5,w);glow+=w*.5;}
     else if(k<8.5){float cl=l+wob*.2,lit=smoothstep(cut-.02,cut+.02,cl);vec3 b=leafC;c=mix(b*shade*1.2,b,lit);c=mix(c,mix(b,sunC,.4),smoothstep(.80,.82,cl));c=mix(c,ink,deep*.8*(1.-smoothstep(cut-.3,cut-.05,cl)));
       if(dots>0.)c=mix(c,b*shade,dotsAt(f,(cut+.2-l)/.3*dots,6.,.5)*lit); c=mix(c,sky2,haze*.35*smoothstep(6.,24.,P.w));}
