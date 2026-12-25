@@ -1,0 +1,154 @@
+// Prints a Go file as JSON: its functions and structs, with the type of
+// every expression, as reading_go.py reads them. It only looks at the file
+// and runs nothing in it.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"os"
+	"reflect"
+	"strings"
+)
+
+type node = map[string]any
+
+var info = types.Info{
+	Types: map[ast.Expr]types.TypeAndValue{},
+	Defs:  map[*ast.Ident]types.Object{},
+	Uses:  map[*ast.Ident]types.Object{},
+}
+
+func bare(p *types.Package) string { return "" }
+
+func named(t types.Type) string { return types.TypeString(t, bare) }
+
+func dump(v reflect.Value) any {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return nil
+		}
+		if v.Kind() == reflect.Interface {
+			return dump(v.Elem())
+		}
+		n, ok := v.Interface().(ast.Node)
+		if !ok {
+			return nil
+		}
+		out := node{"is": v.Elem().Type().Name()}
+		if e, ok := n.(ast.Expr); ok {
+			if tv, found := info.Types[e]; found && tv.Type != nil {
+				out["type"], out["under"] = named(tv.Type), named(tv.Type.Underlying())
+				if tv.Value != nil {
+					out["value"] = value(tv.Value)
+				}
+				out["istype"] = tv.IsType()
+			}
+		}
+		if id, ok := n.(*ast.Ident); ok {
+			object := info.Uses[id]
+			if object == nil {
+				object = info.Defs[id]
+			}
+			if object != nil {
+				// Two names that are spelled alike may be different things.
+				out["id"] = fmt.Sprint(object.Pos())
+				out["type"], out["under"] = named(object.Type()), named(object.Type().Underlying())
+				if p := object.Pkg(); p != nil && object.Parent() == p.Scope() {
+					out["top"] = true
+				}
+				out["what"] = strings.TrimPrefix(fmt.Sprintf("%T", object), "*types.")
+			}
+		}
+		s := v.Elem()
+		for i := 0; i < s.NumField(); i++ {
+			name := s.Type().Field(i).Name
+			if name == "Obj" || name == "Doc" || name == "Comment" || !s.Type().Field(i).IsExported() {
+				continue
+			}
+			field := s.Field(i)
+			if field.Type() == reflect.TypeOf(token.Pos(0)) {
+				continue
+			}
+			if t, ok := field.Interface().(token.Token); ok {
+				out[name] = t.String()
+				continue
+			}
+			if kept := dump(field); kept != nil {
+				out[name] = kept
+			}
+		}
+		return out
+	case reflect.Slice:
+		out := []any{}
+		for i := 0; i < v.Len(); i++ {
+			out = append(out, dump(v.Index(i)))
+		}
+		return out
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return v.Bool()
+	}
+	return nil
+}
+
+func value(v constant.Value) any {
+	switch v.Kind() {
+	case constant.Bool:
+		return constant.BoolVal(v)
+	case constant.String:
+		return constant.StringVal(v)
+	case constant.Int:
+		return json.Number(v.ExactString())
+	case constant.Float:
+		f, _ := constant.Float64Val(v)
+		return node{"float": f}
+	}
+	return nil
+}
+
+func main() {
+	set := token.NewFileSet()
+	files := []*ast.File{}
+	for _, path := range os.Args[1:] {
+		file, err := parser.ParseFile(set, path, nil, parser.ParseComments)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		files = append(files, file)
+	}
+	// What cannot be found is only missing: a function that needs it is
+	// refused by name later.
+	config := types.Config{Importer: importer.ForCompiler(set, "source", nil), Error: func(error) {}, FakeImportC: true}
+	_, _ = config.Check("read", set, files, &info)
+	out := []any{}
+	for _, file := range files {
+		for _, d := range file.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				made := dump(reflect.ValueOf(d)).(node)
+				made["doc"] = d.Doc.Text()
+				from, to := set.Position(d.Type.Pos()), set.Position(d.End())
+				made["from"], made["to"], made["file"] = from.Offset, to.Offset, from.Filename
+				out = append(out, made)
+			case *ast.GenDecl:
+				if d.Tok != token.IMPORT {
+					made := dump(reflect.ValueOf(d)).(node)
+					from, to := set.Position(d.Pos()), set.Position(d.End())
+					made["from"], made["to"], made["file"] = from.Offset, to.Offset, from.Filename
+					out = append(out, made)
+				}
+			}
+		}
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(out)
+}

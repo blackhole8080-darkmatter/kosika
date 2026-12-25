@@ -150,6 +150,11 @@ the original and the translation are run on the same inputs. Only those that
 answered alike are given to you; the rest are named, with the reason. See
 [benchmarks/experts](benchmarks/experts/README.md) for how much this covers.
 
+    kosika translate examples/translate/grades.py --output grades.kos
+
+This goes the other way, for `.py` and `.go` files. It reads fewer functions:
+see [benchmarks/reading](benchmarks/reading/README.md).
+
 ## Evidence, and its limits
 
 `kosika compare-python` runs six tasks written three ways — Kosika, plain
