@@ -6,6 +6,8 @@ models, rig them, animate them and render short scenes.
 | file | what it shows |
 | --- | --- |
 | `rig.kos` | An 11-part figure on a skeleton walks in Kosika chalkboard lines. Forward kinematics, a walk cycle and a perspective camera, all in Kosika. |
+| `long_duel.kos` | "The long duel": a 29-second sword fight in grey, written as 21 beats in words that Kosika reads and keys by rules (no model). Every check Save runs passes, the blade check included, and the look is one word at the end so the art thread can style it without touching the motion. |
+| `long_duel_dusk.kos` | "The long duel at dusk": the same fight with every key unchanged, dressed as a film: two characters, a city roof after rain with fires, flags and puddles, wind, dust, faces that act, 20 camera shots and the look "sandhya". Run it with `--max-function-calls 1000000` |
 
 Run it with the Go engine (one second of animation, 24 frames):
 

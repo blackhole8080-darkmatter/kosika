@@ -60,6 +60,7 @@ from .diagnostics import anchors_for, diagnostic_from_exception
 from .direct import AGENT as DIRECT_AGENT
 from .durable import PLAN_TOOL, ApprovalPending, ExecutionSession
 from .grants import native_folder_window, too_wide
+from . import agent_room
 from . import kosi_chat
 from . import kosi_door
 from . import kosi_helpers
@@ -2744,6 +2745,28 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                         self._send(200, app.page(), "text/html; charset=utf-8")
                 elif method == "GET" and url.path == "/studio":
                     self._send(200, kosi_door.with_way_back(app.page()), "text/html; charset=utf-8")
+                elif method == "GET" and url.path == "/room":
+                    # The agents' room (agent_room.py): what Kosi, Nexus and
+                    # the helpers say to each other, on this computer only.
+                    self._send(200, agent_room.page(), "text/html; charset=utf-8")
+                elif method == "GET" and url.path == "/api/room":
+                    self._json(200, agent_room.view((query.get("day") or [""])[0]))
+                elif method == "POST" and url.path == "/api/room/say":
+                    # The one way a message is signed "you": Studio's own key.
+                    body = self._body()
+                    text, to, n = body.get("text"), body.get("to", ""), body.get("re", 0)
+                    if not isinstance(text, str) or not isinstance(to, str) or type(n) is not int:
+                        raise AppError("Send your message as text")
+                    put = agent_room.say_as_you(text, to, n)
+                    if put["ok"] and not n:
+                        said = agent_room.reply_to_you(put["n"], text, to)
+                        put["why"] = "" if said["ok"] else "Your message is in the room. " + str(said["why"])
+                    self._json(200, put)
+                elif method == "POST" and url.path == "/api/room/talk":
+                    about = self._body().get("about")
+                    if not isinstance(about, str) or not about.strip():
+                        raise AppError("Say what they should talk about")
+                    self._json(200, agent_room.talk("Kosi", "Nexus", about))
                 elif method == "GET" and url.path == "/api/kosi/nexus-recap":
                     from .nexus_activity import recap
 
@@ -2971,6 +2994,15 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     body = self._body(4 * 1024 * 1024)
                     try:
                         self._json(200, beat(str(body.get("text", "")), body.get("at", 0), body.get("scene")))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path.startswith("/api/software/crew/"):
+                    # The editor's Crew panel: Writer (a free model, read back by Kosika), Animator, Rigger.
+                    from .software_page import SoftwareError, crew
+
+                    body = self._body(8 * 1024 * 1024)
+                    try:
+                        self._json(200, crew(url.path.rsplit("/", 1)[-1], body))
                     except SoftwareError as exc:
                         raise AppError(str(exc)) from exc
                 elif method == "POST" and url.path == "/api/software/critic":

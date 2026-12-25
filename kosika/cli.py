@@ -1148,6 +1148,35 @@ def build_parser() -> argparse.ArgumentParser:
         "engines",
         help="Which engines can run Kosika programs, and whether each is here.",
     )
+    play_parser = subparsers.add_parser(
+        "play",
+        help="Open a live app or game, or save it as one page that runs by itself.",
+    )
+    play_parser.add_argument("file", type=Path, help="A program that imports std/live.kos.")
+    play_parser.add_argument("--port", type=int, default=8620, help="Where to open it (default: 8620).")
+    play_parser.add_argument(
+        "--save",
+        type=Path,
+        metavar="PAGE.html",
+        help="Write one page that holds the app and the engine, for another computer or a phone.",
+    )
+    memory_parser = subparsers.add_parser(
+        "memory",
+        help="Read what Kosika remembers, from every store, without changing any.",
+    )
+    memory_parser.add_argument("action", choices=("map", "recall"))
+    memory_parser.add_argument("question", nargs="?", default="")
+    memory_parser.add_argument(
+        "--project",
+        action="append",
+        default=[],
+        type=Path,
+        help="A project's memory folder (run --memory DIR) to read too; repeat for more.",
+    )
+    memory_parser.add_argument("--no-brain", action="store_true", help="Leave the Brain's stores out.")
+    memory_parser.add_argument("--no-kosi", action="store_true", help="Leave Kosi's taught lessons out.")
+    memory_parser.add_argument("--most", type=int, default=10)
+    memory_parser.add_argument("--json", action="store_true")
     check_parser = subparsers.add_parser("check")
     check_parser.add_argument("source", type=Path)
     check_parser.add_argument(
@@ -1471,11 +1500,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     translate_parser = subparsers.add_parser(
         "translate",
-        help="Rewrite a program's functions in Python or Go, and keep the ones "
-        "that give what Kosika gives.",
+        help="Rewrite a program's functions in Python or Go, or a .py or .go "
+        "file's functions in Kosika, and keep the ones that answer alike.",
     )
     translate_parser.add_argument("source", type=Path)
-    translate_parser.add_argument("--to", choices=("python", "go"), default="python")
+    translate_parser.add_argument(
+        "--to",
+        choices=("python", "go", "kosika"),
+        help="Python for a .kos file and Kosika for the others, if not given.",
+    )
     translate_parser.add_argument(
         "--function",
         action="append",
@@ -2197,6 +2230,27 @@ def build_parser() -> argparse.ArgumentParser:
             action="store_true",
             help="Open Studio in a window of its own and stop when it is closed.",
         )
+    room_parser = subparsers.add_parser(
+        "room", help="The agents' room: what Kosika's agents say to each other, on this computer only."
+    )
+    room_commands = room_parser.add_subparsers(dest="room_command", required=True)
+    room_read = room_commands.add_parser("read", help="Read one day in plain lines.")
+    room_read.add_argument("--day", default="", help="A day as 2026-12-24. The newest when left out.")
+    room_say = room_commands.add_parser("say", help="Leave a message as an agent.")
+    room_say.add_argument("text")
+    room_say.add_argument("--as", dest="who", required=True, help="The agent speaking, such as Nexus.")
+    room_say.add_argument("--to", default="", help='An agent, or "you" for the person. Everyone when left out.')
+    room_say.add_argument("--about", default="")
+    room_say.add_argument("--kind", choices=("says", "asks", "answers", "did", "stuck"), default="says")
+    room_say.add_argument("--proof", default="", help="What shows the work was done, such as a test count.")
+    room_say.add_argument("--re", type=int, default=0, help="The number of the message this answers.")
+    room_inbox = room_commands.add_parser("inbox", help="What an agent has not read or answered, as JSON.")
+    room_inbox.add_argument("who")
+    room_inbox.add_argument("--peek", action="store_true", help="Leave the messages marked as new.")
+    room_talk = room_commands.add_parser("talk", help="Two agents talk a subject over with a model on this computer.")
+    room_talk.add_argument("about")
+    room_talk.add_argument("--between", nargs=2, default=("Kosi", "Nexus"), metavar=("AGENT", "AGENT"))
+    room_talk.add_argument("--turns", type=int, default=4, help="At most 8.")
     chat_parser = subparsers.add_parser(
         "chat", help="Talk to a Kosika program, one message at a time."
     )
@@ -3941,6 +3995,35 @@ def main() -> int:
     if args.command == "engines":
         print("\n".join(describe()))
         return 0
+    if args.command == "play":
+        from .play import play
+
+        try:
+            return play(args.file, args.port, args.save)
+        except EngineError as exc:
+            print(f"Not run: {exc}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            return 0
+    if args.command == "memory":
+        from . import memory_door
+
+        found = memory_door.Scope.default(args.project)
+        scope = memory_door.Scope(
+            None if args.no_brain else found.brain,
+            None if args.no_kosi else found.kosi,
+            found.projects,
+        )
+        if args.action == "map":
+            listed = memory_door.stores(scope)
+            print(json.dumps([vars(s) for s in listed], indent=2) if args.json else memory_door.describe_map(listed))
+            return 0
+        if not args.question.strip():
+            print("kosika memory recall needs a question, such as: kosika memory recall \"parse dates\"", file=sys.stderr)
+            return 2
+        got = memory_door.recall(args.question, scope, most=args.most)
+        print(json.dumps(got.to_dict(), indent=2, ensure_ascii=False) if args.json else memory_door.describe(got))
+        return 0
     if args.command == "start":
         from .quickstart import (
             WAKE_SECONDS,
@@ -4207,20 +4290,31 @@ def main() -> int:
         return 0 if spec_report["passed"] == spec_report["tasks"] else 1
 
     if args.command == "translate":
-        from .experts import translate_file
+        from .experts import NotYet, translate_file
+        from .reading import read_file
 
+        other = args.source.suffix in (".py", ".go")
+        to = args.to or ("kosika" if other else "python")
         try:
-            code, verdicts = translate_file(args.source, args.to, args.function)
+            if other != (to == "kosika"):
+                raise ValueError("one side of a translation has to be Kosika")
+            if other:
+                code, verdicts = read_file(args.source, args.function or None)
+            else:
+                code, verdicts = translate_file(args.source, to, args.function)
             if code and args.output is not None:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 args.output.write_text(code, encoding="utf-8")
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, SyntaxError, NotYet) as exc:
             print(f"Translation failed safely: {exc}", file=sys.stderr)
             return 2
         for verdict in verdicts:
             if verdict.proved:
-                tried = verdict.proof.answered + verdict.proof.failed
+                proof = verdict if other else verdict.proof
+                tried = proof.answered + proof.failed
                 said = f"proved   {verdict.function}: the same on {tried} inputs"
+                if other and verdict.plain_only:
+                    said += ", but only for plain English letters"
             else:
                 said = f"left out {verdict.function}: {verdict.reason}"
             print(said, file=sys.stderr)
@@ -5155,6 +5249,30 @@ def main() -> int:
             print(f"{len(tools)} tool(s) of {name} declared in {args.out}")
         else:
             print(text, end="")
+        return 0
+
+    if args.command == "room":
+        from . import agent_room
+
+        if args.room_command == "say":
+            put = agent_room.say(args.who, args.text, args.to, args.about, args.kind, args.proof, args.re)
+            print(f"Said, as message {put['n']}." if put["ok"] else f"Not said: {put['why']}", file=sys.stdout if put["ok"] else sys.stderr)
+            return 0 if put["ok"] else 1
+        if args.room_command == "inbox":
+            got = agent_room.inbox(args.who, mark=not args.peek)
+            print(json.dumps(got, ensure_ascii=False, indent=2))
+            return 1 if "error" in got else 0
+        if args.room_command == "talk":
+            talked = agent_room.talk(*args.between, args.about, args.turns)
+            if talked["why"]:
+                print(talked["why"], file=sys.stderr)
+            if not talked["ok"]:
+                return 1
+        shown = agent_room.plain(args.day if args.room_command == "read" else "")
+        if "error" in shown:
+            print(f"The room could not be read: {shown['error']}", file=sys.stderr)
+            return 1
+        print("\n".join([shown["told"], *shown["lines"]]))
         return 0
 
     if args.command == "answer":

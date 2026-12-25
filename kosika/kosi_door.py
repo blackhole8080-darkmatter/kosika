@@ -782,7 +782,7 @@ SHIM = r"""<script>
     cy(H, dd){ const b = this.box(); if (!b) return H * .45;
       const rest = (b.top + b.height * .45) * this.scale(H, 'clientHeight'); return rest + (H * .5 - rest) * dd; }
   };
-  window.KOSI_STUDIO = function(view){ location.href = '/studio?token=' + encodeURIComponent(TOKEN) + '#' + view; };
+  window.KOSI_STUDIO = function(view){ if (view === 'room'){ location.href = '/room?token=' + encodeURIComponent(TOKEN); return; } location.href = '/studio?token=' + encodeURIComponent(TOKEN) + '#' + view; };
 })();
 </script>"""
 

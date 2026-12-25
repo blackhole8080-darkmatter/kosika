@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_city, sw_city_rising, sw_spire, sw_terrace, sw_kite, sw_letter, sw_life, sw_blow, sw_city_problems, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_frame_problems_of, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_lay, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth, sw_retime, sw_spans, sw_stretch, sw_stretch_shot, sw_blocks, sw_roll, SwPanel, sw_board, sw_city, sw_city_rising, sw_spire, sw_terrace, sw_dressing, sw_bowls, sw_kite, sw_letter, sw_life, sw_power, sw_blow, sw_city_problems, sw_frame_problems_of]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -48,6 +48,10 @@ record SwCamKey { t: Number eye: Number[] look: Number[] fov: Number }
 // the figure wears a warrior's dress, bare-chested with a sash and gold).
 record SwProp { kind: Text at: Number[] size: Number t0: Number t1: Number }
 record SwBeat { t: Number what: Text }
+// A storyboard panel: the moment t that stands for a beat, what happens, and what the camera does
+// over the beat: "holds", "moves" or "cuts" (two keys a frame or less apart whose eyes are more
+// than 0.3 m apart; a shake, a few centimetres a frame, is a move, not a cut).
+record SwPanel { t: Number what: Text camera: Text }
 record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPart[] tracks: SwTrack[] camera: SwCamKey[] props: SwProp[] beats: SwBeat[] }
 
 // The looks the viewport can draw. "chalkboard" is the default: white ink on
@@ -63,7 +67,7 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // prints, golden dusk, a city in ink and wash.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya", "nagari"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire", "terrace", "kite", "letter", "life", "wind"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire", "terrace", "dressing", "kite", "letter", "life", "power", "wind"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -158,6 +162,16 @@ fn sw_spire(x: Number, z: Number, r: Number, drop: Number, t0: Number, t1: Numbe
 fn sw_terrace(x: Number, z: Number, w: Number, d: Number, drop: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "terrace", at: [x, z, w, d, drop], size: 1, t0: t0, t1: t1}
 }
+// What stands on a lived-in rooftop of the same place and size: pots with plants, crates, two fire
+// bowls (put sw_fire in them, see sw_bowls), poles with cords of flags, and two banners. All of it
+// keeps to the -x, -z and +z sides. `wet` is how much rain is left standing on the floor, 0 to 1.
+fn sw_dressing(x: Number, z: Number, w: Number, d: Number, seed: Number, wet: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "dressing", at: [x, z, w, d, seed], size: wet, t0: t0, t1: t1}
+}
+// Where the two fire bowls stand, as [x, z].
+fn sw_bowls(x: Number, z: Number, w: Number, d: Number) -> Number[][] {
+  return [[x - w / 2 + 1.7, z - d * 0.2], [x - w / 2 + 1.7, z + d * 0.24]]
+}
 // A paper kite riding the wind about (x, y, z), on a line from the right hand of figure `who`
 // (0 the first, 1 the second). `size` is its height in metres.
 fn sw_kite(x: Number, y: Number, z: Number, who: Number, size: Number, t0: Number, t1: Number) -> SwProp {
@@ -176,12 +190,20 @@ fn sw_letter(who: Number, side: Text, t0: Number, t1: Number) -> SwProp {
 fn sw_life(who: Number, side: Text, amount: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "life", at: [who, if side == "r" { -1 } else { 1 }], size: amount, t0: t0, t1: t1}
 }
+// A fighter's strength in figure `who`: a low, wide stance with the back foot turned out and the hips
+// side-on, the weight drawn back before a fast cut and driven in behind it, the free arm thrown the
+// other way. The viewport works it out from the fight's own keys as it draws (software/life.js), so it
+// costs none and changes none, and it lets go in a leap or a fall. `amount` is 1 for a champion; try 0.8
+// where fighters stand close, and look at the blades again.
+fn sw_power(who: Number, amount: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "power", at: [who, 0], size: amount, t0: t0, t1: t1}
+}
 // The wind, in metres a second along x and z. Cloaks, long sashes and hair answer it in the film
 // styles (software/cloth.js); a breeze is about 2, a hero's wind 5, a storm 10.
 fn sw_blow(x: Number, z: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "wind", at: [x, z], size: 1, t0: t0, t1: t1}
 }
-// What is wrong with a rooftop, with a kite or a letter nobody holds, and with life in nobody.
+// What is wrong with a rooftop, with a kite or a letter nobody holds, and with life or power in nobody.
 fn sw_held_problems(scene: SwScene) -> Text[] {
   var out: Text[] = []
   let n = sw_figures(scene).length()
@@ -190,10 +212,14 @@ fn sw_held_problems(scene: SwScene) -> Text[] {
       if p.at[2] < 5 or p.at[3] < 5 or p.at[4] < 3 { out = out.append("a terrace needs to be at least 5 m each way, with a drop of 3 m or more") }
     }
   }
-  for p in scene.props where p.kind == "life" {
-    if p.at.length() != 2 { out = out.append("life needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
-      if p.at[0] < 0 or p.at[0] >= n { out = out.append("life is given to figure " + p.at[0].to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
-      if p.size < 0 or p.size > 1.5 { out = out.append("an amount of life of " + p.size.to_text() + " is outside 0 to 1.5") }
+  for p in scene.props where p.kind == "dressing" {
+    if p.at.length() != 5 { out = out.append("a dressing needs 5 numbers in at; this one has " + p.at.length().to_text()) }
+    if p.size < 0 or p.size > 1 { out = out.append("standing rain of " + p.size.to_text() + " is outside 0 to 1") }
+  }
+  for p in scene.props where p.kind == "life" or p.kind == "power" {
+    if p.at.length() != 2 { out = out.append(p.kind + " needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[0] < 0 or p.at[0] >= n { out = out.append(p.kind + " is given to figure " + p.at[0].to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
+      if p.size < 0 or p.size > 1.5 { out = out.append("an amount of " + p.kind + " of " + p.size.to_text() + " is outside 0 to 1.5") }
     }
   }
   for p in scene.props where p.kind == "wind" {
@@ -456,6 +482,147 @@ fn sw_over(tracks: SwTrack[], top: SwTrack[]) -> SwTrack[] {
   return out.concat(top)
 }
 
+// sw_join(sw_over(tracks, top)) for tracks that already hold one track a joint, as sw_scene makes
+// them: each track's keys under a top track's span give way to the top's keys, and top tracks
+// for joints not yet keyed come after. It looks only through `top` for each track, not through
+// every track for each track, so laying a short move onto a long shot costs little.
+fn sw_lay(tracks: SwTrack[], top: SwTrack[]) -> SwTrack[] {
+  let up = sw_join(top)
+  var out: SwTrack[] = []
+  var used: Text[] = []
+  for tr in tracks {
+    let mine = for u in up where u.part == tr.part and u.axis == tr.axis { u }
+    if mine.is_empty() { out = out.append(tr) } else {
+      let a = mine[0].keys[0].t
+      let b = mine[0].keys[mine[0].keys.length() - 1].t
+      let keys = (for k in tr.keys where k.t < a or k.t > b { k }).concat(mine[0].keys)
+      // both sides already went through sw_join, which writes a negative zero as zero
+      out = out.append({part: tr.part, axis: tr.axis, keys: keys.sort_by("t")})
+      used = used.append(tr.part + "." + tr.axis)
+    }
+  }
+  return out.concat(for u in up where not used.contains(u.part + "." + u.axis) { u })
+}
+
+// The timeline's move blocks, retimed: every key of figure `who` (sw_who: "" is the first figure)
+// between a and b moves to the same place between a2 and b2, so a block slides (same length) or
+// stretches (a move played faster or slower). Keys outside a..b and other figures' keys stay.
+fn sw_retime(tracks: SwTrack[], who: Text, a: Number, b: Number, a2: Number, b2: Number) -> SwTrack[] {
+  let span = if b - a == 0 { 1 } else { b - a }
+  return for tr in tracks {
+    if sw_who(tr.part) != who { tr } else {
+      {part: tr.part, axis: tr.axis, keys: (for k in tr.keys {
+        if k.t < a - 0.0001 or k.t > b + 0.0001 { k } else { {t: a2 + (k.t - a) * (b2 - a2) / span, v: k.v} }
+      }).sort_by("t")}
+    }
+  }
+}
+
+// The spans where figure `who` is keyed: its key times, split wherever they are more than `gap`
+// seconds apart. These are the move blocks the editor's timeline draws, one row per figure.
+fn sw_spans(tracks: SwTrack[], who: Text, gap: Number) -> Number[][] {
+  var ts: Number[] = []
+  for tr in tracks where sw_who(tr.part) == who {
+    for k in tr.keys { ts = ts.append(k.t) }
+  }
+  if ts.is_empty() { return [] }
+  let sorted = ts.sort()
+  var out: Number[][] = []
+  var a = sorted[0]
+  var b = sorted[0]
+  for t in sorted {
+    if t - b > gap {
+      out = out.append([a, b])
+      a = t
+    }
+    b = t
+  }
+  return out.append([a, b])
+}
+
+// A move played slower or faster, and everything after it carried along: figure `who`'s keys
+// between a and b spread over a..b2, and its keys after b move by b2 - b. who "*" is every figure.
+fn sw_stretch(tracks: SwTrack[], who: Text, a: Number, b: Number, b2: Number) -> SwTrack[] {
+  let span = if b - a == 0 { 1 } else { b - a }
+  return for tr in tracks {
+    if who != "*" and sw_who(tr.part) != who { tr } else {
+      {part: tr.part, axis: tr.axis, keys: (for k in tr.keys {
+        if k.t < a - 0.0001 { k } else { if k.t > b + 0.0001 { {t: k.t + b2 - b, v: k.v} } else { {t: a + (k.t - a) * (b2 - a) / span, v: k.v} } }
+      }).sort_by("t")}
+    }
+  }
+}
+
+// A rolling edit: figure `who`'s move a..b plays over a..b2 and its next move, b..c, takes up the
+// difference (b..c becomes b2..c), so the figure stays in step with everything after c.
+fn sw_roll(tracks: SwTrack[], who: Text, a: Number, b: Number, b2: Number, c: Number) -> SwTrack[] {
+  let s1 = if b - a == 0 { 1 } else { b - a }
+  let s2 = if c - b == 0 { 1 } else { c - b }
+  return for tr in tracks {
+    if sw_who(tr.part) != who { tr } else {
+      {part: tr.part, axis: tr.axis, keys: (for k in tr.keys {
+        if k.t < a - 0.0001 or k.t > c + 0.0001 { k } else { if k.t <= b + 0.0001 { {t: a + (k.t - a) * (b2 - a) / s1, v: k.v} } else { {t: b2 + (k.t - b) * (c - b2) / s2, v: k.v} } }
+      }).sort_by("t")}
+    }
+  }
+}
+
+fn sw_dist(p: Number[], q: Number[]) -> Number { return ((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2])).sqrt() }
+
+// The storyboard: one panel for each beat, at the middle of the beat (from its start to the next
+// beat, or the end), which is where the move it names is under way rather than about to start.
+fn sw_board(s: SwScene) -> SwPanel[] {
+  let beats = s.beats.sort_by("t")
+  let frame = 1 / (if s.fps > 0 { s.fps } else { 24 })
+  return for i in 0 until beats.length() {
+    let a = beats[i].t
+    let b = if i + 1 < beats.length() { beats[i + 1].t } else { s.seconds }
+    let inside = for c in s.camera where c.t >= a - 0.0001 and c.t < b - 0.0001 { c }
+    let cuts = for j in 1 until s.camera.length() where s.camera[j].t >= a - 0.0001 and s.camera[j].t < b - 0.0001 and s.camera[j].t - s.camera[j - 1].t <= frame + 0.0001 and sw_dist(s.camera[j].eye, s.camera[j - 1].eye) > 0.3 { j }
+    let still = sw_cam_at(s.camera, a).eye == sw_cam_at(s.camera, b).eye and (for c in inside where c.eye != sw_cam_at(s.camera, a).eye { c }).is_empty()
+    {t: ((a + b) / 2 * 1000).round() / 1000, what: beats[i].what, camera: if not cuts.is_empty() { "cuts" } else { if still { "holds" } else { "moves" } }}
+  }
+}
+
+// Where time t lands when a..b is stretched to a..b2 and what follows moves along.
+fn sw_stretch_at(t: Number, a: Number, b: Number, b2: Number) -> Number {
+  if t < a - 0.0001 { return t }
+  if t > b + 0.0001 { return t + b2 - b }
+  return a + (t - a) * (b2 - a) / (if b - a == 0 { 1 } else { b - a })
+}
+
+// The same for the whole shot: every figure, the camera, the beats and the effects, and the shot
+// grows (or shrinks) by b2 - b; a prop that lasts the whole shot still does.
+fn sw_stretch_shot(s: SwScene, a: Number, b: Number, b2: Number) -> SwScene {
+  let d = b2 - b
+  let seconds = s.seconds + d
+  return {title: s.title, seconds: seconds, fps: s.fps, look: s.look, parts: s.parts, tracks: sw_stretch(s.tracks, "*", a, b, b2),
+    camera: for c in s.camera { {t: sw_stretch_at(c.t, a, b, b2), eye: c.eye, look: c.look, fov: c.fov} },
+    props: for p in s.props { if p.t0 <= 0.0001 and p.t1 >= s.seconds - 0.0001 { {kind: p.kind, at: p.at, size: p.size, t0: p.t0, t1: seconds} } else { {kind: p.kind, at: p.at, size: p.size, t0: sw_stretch_at(p.t0, a, b, b2), t1: sw_stretch_at(p.t1, a, b, b2)} } },
+    beats: for q in s.beats { {t: sw_stretch_at(q.t, a, b, b2), what: q.what} }}
+}
+
+// The timeline's move blocks for figure `who`: the shot cut at its beats, and in each piece the
+// span from that figure's first key to its last. A shot without beats falls back to sw_spans.
+fn sw_blocks(s: SwScene, who: Text) -> Number[][] {
+  if s.beats.is_empty() { return sw_spans(s.tracks, who, 0.45) }
+  var cuts: Number[] = [0]
+  for q in s.beats where q.t > 0.0001 { cuts = cuts.append(q.t) }
+  cuts = cuts.append(s.seconds + 1)
+  var out: Number[][] = []
+  for i in 0 until cuts.length() - 1 {
+    var ts: Number[] = []
+    for tr in s.tracks where sw_who(tr.part) == who {
+      for k in tr.keys where k.t >= cuts[i] - 0.0001 and k.t < cuts[i + 1] - 0.0001 { ts = ts.append(k.t) }
+    }
+    if not ts.is_empty() {
+      let sorted = ts.sort()
+      out = out.append([sorted[0], sorted[sorted.length() - 1]])
+    }
+  }
+  return out
+}
+
 // A joint goes to `v` by t1 from wherever it was at t0, and holds until t2.
 fn sw_hold(part: Text, axis: Text, from: Number, t0: Number, t1: Number, v: Number, t2: Number) -> SwTrack {
   return sw_track(part, axis, [sw_key(t0, from), sw_key(t1, v), sw_key(t2, v)])
@@ -515,8 +682,15 @@ fn sw_value(tr: SwTrack, t: Number) -> Number {
   if t <= ks[0].t { return ks[0].v }
   let last = ks[ks.length() - 1]
   if t >= last.t { return last.v }
-  var i = 1
-  while ks[i].t < t { i = i + 1 }
+  // the first key at or after t, found by halving (ks[lo].t < t <= ks[hi].t), so a long track
+  // with a key every drawing costs a few steps, not one for each key
+  var lo = 0
+  var hi = ks.length() - 1
+  while hi - lo > 1 {
+    let mid = ((lo + hi) / 2).floor()
+    if ks[mid].t < t { lo = mid } else { hi = mid }
+  }
+  let i = hi
   // the same curve the viewport draws, so what Kosika checks is what is on screen (straight lines
   // between keys sat up to 2 cm off it): a cubic through the keys whose slope at a key is zero where
   // the motion turns or holds, so it never overshoots a key (a hold stays still, a foot set on the
@@ -986,6 +1160,22 @@ test "a kite and a letter need a hand to hold them, and a rooftop needs room" {
   expect sw_problems(lost).length() == 3 and sw_problems(lost).join("").contains("a kite is held by figure 1, but the scene has 1")
 }
 
+test "what stands on a roof leaves the +x side open, and too much rain is caught" {
+  cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_terrace(1, 0, 14, 12, 80, 0, 2), sw_dressing(1, 0, 14, 12, 3, 0.6, 0, 2)], [])
+  bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_dressing(1, 0, 14, 12, 3, 2, 0, 2)], [])
+  expect sw_problems(good) == [] and (for b in sw_bowls(1, 0, 14, 12) where b[0] > -4 { b }) == []
+  expect sw_problems(bad).length() == 1 and sw_problems(bad)[0].contains("standing rain of 2")
+}
+
+test "power goes to a fighter that is there, in an amount a body can give" {
+  cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_power(0, 0.8, 0, 2)], [])
+  bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_power(1, 1, 0, 2), sw_power(0, 2, 0, 2)], [])
+  expect sw_problems(good) == []
+  expect sw_problems(bad).length() == 2 and sw_problems(bad).join("").contains("power is given to figure 1") and sw_problems(bad).join("").contains("an amount of power of 2")
+}
+
 test "life goes to a figure that is there, in a natural amount" {
   cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
   good = sw_scene("t", 2, sw_figure(), [], cam, [sw_life(0, "r", 1, 0, 2)], [])
@@ -1032,6 +1222,36 @@ test "values hold outside the keys and blend between them" {
 test "a whole scene has no problems and feet stay out of the floor" {
   expect sw_problems(sw_t_scene()) == []
   expect sw_foot_lowest(sw_t_scene(), 6) > -0.02
+}
+
+test "a move block slides or stretches on the timeline, and only that figure's keys in it move" {
+  ts = [sw_track("arm_r", "x", [sw_key(0, 0), sw_key(1, 10), sw_key(1.5, 20), sw_key(4, 0)]), sw_track("rival.arm", "x", [sw_key(1, 5), sw_key(1.5, 6)])]
+  slid = sw_retime(ts, "", 1, 1.5, 2, 2.5)
+  expect (for k in slid[0].keys { k.t }) == [0, 2, 2.5, 4] and (for k in slid[1].keys { k.t }) == [1, 1.5]
+  slow = sw_retime(ts, "rival", 1, 1.5, 1, 2.5)
+  expect (for k in slow[1].keys { k.t }) == [1, 2.5] and slow[1].keys[1].v == 6 and (for k in slow[0].keys { k.t }) == [0, 1, 1.5, 4]
+  expect sw_spans(ts, "", 0.6) == [[0, 0], [1, 1.5], [4, 4]] and sw_spans(ts, "", 1.2) == [[0, 1.5], [4, 4]] and sw_spans(ts, "rival", 0.6) == [[1, 1.5]] and sw_spans(ts, "crowd1", 0.6) == []
+}
+
+test "a move played slower carries the rest along, for one figure or the whole shot" {
+  ts = [sw_track("arm_r", "x", [sw_key(0, 0), sw_key(1, 10), sw_key(2, 20), sw_key(3, 0)]), sw_track("rival.arm", "x", [sw_key(1, 5), sw_key(3, 6)])]
+  one = sw_stretch(ts, "", 1, 2, 3)
+  expect (for k in one[0].keys { k.t }) == [0, 1, 3, 4] and (for k in one[1].keys { k.t }) == [1, 3]
+  s = sw_scene("t", 3, sw_figure(), ts, [sw_camera(0, [0, 1, 4], [0, 1, 0], 40), sw_camera(2.5, [1, 1, 4], [0, 1, 0], 40)], [{kind: "floor", at: [0, 0, 0], size: 4, t0: 0, t1: 3}, {kind: "impact", at: [0, 1, 0], size: 1, t0: 2.5, t1: 2.6}], [{t: 0, what: "on guard"}, {t: 1, what: "the cut"}, {t: 2, what: "the parry"}])
+  w = sw_stretch_shot(s, 1, 2, 2.5)
+  expect w.seconds == 3.5 and w.props[0].t1 == 3.5 and w.props[1].t0 == 3 and w.camera[1].t == 3 and w.beats[2].t == 2.5
+  expect (for k in w.tracks[1].keys { k.t }) == [1, 3.5]
+  rolled = sw_roll(ts, "", 1, 2, 2.5, 3)
+  expect (for k in rolled[0].keys { k.t }) == [0, 1, 2.5, 3] and (for k in rolled[1].keys { k.t }) == [1, 3]
+  expect sw_blocks(s, "") == [[0, 0], [1, 1], [2, 3]] and sw_blocks(s, "rival") == [[1, 1], [3, 3]]
+}
+
+test "the storyboard has a panel in the middle of each beat, and says what the camera does" {
+  cams = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40), sw_camera(2, [0, 1, 4], [0, 1, 0], 40), sw_camera(3, [2, 1, 4], [0, 1, 0], 40), sw_camera(3.04, [-3, 2, 1], [0, 1, 0], 40)]
+  s = sw_scene("b", 4, sw_figure(), [], cams, [], [{t: 0, what: "on guard"}, {t: 2, what: "the cut"}, {t: 3, what: "the fall"}])
+  board = sw_board(s)
+  expect (for p in sw_board(sw_scene("k", 4, sw_figure(), [], [sw_camera(0, [0, 1, 4], [0, 1, 0], 40), sw_camera(1, [0.05, 1, 4], [0, 1, 0], 40), sw_camera(1.04, [0, 1.04, 4], [0, 1, 0], 40)], [], [{t: 0, what: "a shake"}])) { p.camera }) == ["moves"]
+  expect (for p in board { p.t }) == [1, 2.5, 3.5] and (for p in board { p.camera }) == ["holds", "moves", "cuts"] and board[1].what == "the cut"
 }
 
 test "a move laid over another wins only where it plays" {

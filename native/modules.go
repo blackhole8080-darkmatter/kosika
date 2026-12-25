@@ -40,6 +40,9 @@ func pyPath(base, relative string) string {
 // realPath is a file's path with every link followed, or "" when there is
 // no such file.
 func realPath(path string) string {
+	if pageFiles != nil {
+		return filepath.Clean(path)
+	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return ""
@@ -99,6 +102,13 @@ func localNames(module *Program) []string {
 //go:embed std/*.kos
 var stdFiles embed.FS
 
+// pageFiles are a program's own files when it runs inside a web page, which
+// has no disk to read them from. Nil everywhere else.
+var pageFiles map[string]string
+
+// moduleRead, when set, is told each of a program's own files as it is read.
+var moduleRead func(path string, raw []byte)
+
 // stdMarker begins the name of a module of the standard library.
 const stdMarker = "std/"
 
@@ -135,7 +145,7 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 			if resolved == "" {
 				refuse("No such module: %s", candidate)
 			}
-			if info, err := os.Lstat(candidate); err == nil && info.Mode()&os.ModeSymlink != 0 || !inside(resolved, boundary) || filepath.Ext(resolved) != ".kos" {
+			if info, err := os.Lstat(candidate); pageFiles == nil && err == nil && info.Mode()&os.ModeSymlink != 0 || !inside(resolved, boundary) || filepath.Ext(resolved) != ".kos" {
 				refuse("Import outside the granted .kos module root: %s", candidate)
 			}
 		}
@@ -154,8 +164,17 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 			if raw, err = stdFiles.ReadFile(resolved); err != nil {
 				refuse("No such module: %s", resolved)
 			}
+		} else if pageFiles != nil {
+			text, held := pageFiles[resolved]
+			if !held {
+				refuse("No such module: %s", resolved)
+			}
+			raw = []byte(text)
 		} else if raw, err = os.ReadFile(resolved); err != nil {
 			refuse("Cannot read %s: %v", resolved, err)
+		}
+		if moduleRead != nil && !standard {
+			moduleRead(resolved, raw)
 		}
 		if len(raw) > 262144 {
 			refuse("Module exceeds 256 KiB: %s", resolved)
@@ -275,6 +294,10 @@ func loadModules(entry string) (merged *Program, failure *moduleError) {
 }
 
 func fileExists(name string) bool {
+	if pageFiles != nil {
+		_, held := pageFiles[filepath.Clean(name)]
+		return held
+	}
 	info, err := os.Stat(name)
 	return err == nil && !info.IsDir()
 }

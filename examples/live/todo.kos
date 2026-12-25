@@ -1,0 +1,56 @@
+// A small list of things to do. Open it with: kosika play examples/live/todo.kos
+import "std/live.kos"
+
+record Job { text: Text done: Bool }
+
+record Todo { typed: Text jobs: Job[] }
+
+fn start() -> Todo { return {typed: "", jobs: []} }
+
+fn on(app: Todo, event: Event) -> Todo {
+  if event.name == "typed" { return {..app, typed: event.text} }
+  if event.name == "add" or (event.name == "key" and event.key == "enter") {
+    if app.typed.trim() == "" { return app }
+    let job: Job = {text: app.typed.trim(), done: false}
+    return {typed: "", jobs: app.jobs.append(job)}
+  }
+  if event.name == "clear" {
+    let left: Job[] = for job in app.jobs where not job.done { job }
+    return {..app, jobs: left}
+  }
+  let jobs: Job[] = for at in 0 until app.jobs.length() {
+    if event.name == f"job {at}" { {..app.jobs[at], done: event.text == "yes"} } else { app.jobs[at] }
+  }
+  return {..app, jobs: jobs}
+}
+
+fn look(app: Todo) -> View {
+  let left: Job[] = for job in app.jobs where not job.done { job }
+  let lines: View[] = for at in 0 until app.jobs.length() {
+    tickbox(app.jobs[at].text, f"job {at}", app.jobs[at].done)
+  }
+  return stack([
+    heading("To do"),
+    row([field("Something to do", "typed", app.typed), button("Add", "add")]),
+    stack(lines),
+    row([words(f"{left.length()} left to do"), button("Clear the finished ones", "clear")])
+  ])
+}
+
+fn with_job(text: Text) -> Todo {
+  return on(on(start(), Event(name: "typed", text: text)), Event("add"))
+}
+
+test "a job is added and the line is emptied" {
+  expect with_job("Water the plants").jobs[0].text == "Water the plants"
+  expect with_job("Water the plants").typed == ""
+}
+
+test "an empty line adds nothing" {
+  expect with_job("  ").jobs.length() == 0
+}
+
+test "a ticked job is cleared" {
+  expect on(on(with_job("Read"), Event(name: "job 0", text: "yes")), Event("clear")).jobs.length() == 0
+  expect on(with_job("Read"), Event("clear")).jobs.length() == 1
+}

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents' room</title>
+<!-- The words, marks and colours of the messages come from agent_room.kos.
+     This page only lays them out, asks for them again when the room changes,
+     and sends what you write. -->
+<style>
+@font-face{font-family:Figtree;src:url(/fonts/Figtree.ttf) format("truetype");font-weight:300 900;font-display:swap}
+:root{color-scheme:dark;--bg:#07090d;--ink:#eef1f4;--soft:#9aa4af;--line:rgba(255,255,255,.14);--warn:#ffcf70}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,"Segoe UI",sans-serif;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+header{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;padding:20px 28px 16px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.01em}
+#back{color:var(--ink);text-underline-offset:3px}
+#told{margin:0;color:var(--soft);flex:1 1 340px}
+select,button,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+select option{background:#11151b}
+button{cursor:pointer;font-weight:550}
+button:hover{border-color:rgba(255,255,255,.5)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+main{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0}
+aside{padding:22px 20px 22px 28px;overflow:auto;border-right:1px solid var(--line)}
+h2{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--soft)}
+ul,ol{list-style:none;margin:0;padding:0}
+.orb{width:40px;height:40px;flex:none;display:block}
+#here li{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+#here b{display:block;color:var(--c);font-weight:600;line-height:1.3}
+#here span{color:var(--soft);font-size:13.5px}
+#wait{margin-bottom:28px}
+#wait li{border:1px solid var(--c);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+#wait p{margin:0 0 6px}
+#wait p:first-child{color:var(--soft);font-size:14px}
+#wait b{color:var(--c)}
+#wait .text{font-size:15px}
+#feed{overflow:auto;padding:26px 28px 34px}
+#rows{max-width:760px;margin:0 auto}
+.msg{display:flex;gap:14px;margin-bottom:22px}
+.msg .body{min-width:0;max-width:64ch}
+.msg p{margin:0}
+.head{display:flex;flex-wrap:wrap;gap:2px 9px;align-items:baseline;color:var(--soft);font-size:14px}
+.head b{color:var(--c);font-weight:650;font-size:16px}
+.head time{font-variant-numeric:tabular-nums}
+.about{border:1px solid var(--line);border-radius:6px;padding:0 7px;font-size:13px}
+.open{color:var(--warn)}
+.msg .text{overflow-wrap:anywhere;white-space:pre-wrap;margin-top:2px}
+.msg .quote{color:var(--soft);font-size:14px;font-style:italic;margin-top:2px;overflow-wrap:anywhere}
+.msg .foot{color:var(--soft);font-size:13.5px;margin-top:4px;overflow-wrap:anywhere}
+.msg .foot b{font-weight:600;color:var(--ink)}
+.msg .warn{color:var(--warn)}
+.msg.mine{flex-direction:row-reverse}
+.msg.mine .body{border:1px solid rgba(255,255,255,.5);border-radius:12px;padding:10px 14px}
+.empty{color:var(--soft);max-width:52ch}
+footer{border-top:1px solid var(--line);padding:14px 28px 16px}
+form{max-width:1040px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+textarea{flex:1;min-width:0;resize:none;min-height:42px;max-height:140px;line-height:1.45}
+textarea::placeholder{color:var(--soft);opacity:1}
+#send{background:var(--ink);color:#07090d;border-color:var(--ink)}
+#note{max-width:1040px;margin:8px auto 0;color:var(--soft);font-size:13.5px;min-height:20px}
+#note.bad{color:var(--warn)}
+@media (max-width:760px){
+  header{padding:14px 16px 12px}
+  main{display:block;overflow:auto}
+  aside{border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}
+  #here{display:flex;gap:18px;overflow-x:auto}#here li{margin:0;flex:none}#here span,aside h2.who{display:none}
+  .orb{width:30px;height:30px}
+  #wait{margin-bottom:12px}
+  #feed{padding:18px 16px;overflow:visible}
+  footer{padding:10px 16px 12px}
+  form{flex-wrap:wrap}textarea{flex:1 1 100%}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Agents' room</h1>
+  <p id="told" aria-live="polite">Reading the room…</p>
+  <a id="back" href="/">Back to Kosi</a>
+  <select id="day" aria-label="Day shown"></select>
+</header>
+<main>
+  <aside>
+    <section id="waiting" hidden><h2>Waiting for you</h2><ul id="wait"></ul></section>
+    <h2 class="who">Who is here</h2><ul id="here"></ul>
+  </aside>
+  <div id="feed" tabindex="0" aria-label="Messages"><ol id="rows"></ol></div>
+</main>
+<footer>
+  <form id="form">
+    <select id="to" aria-label="Who it is for"></select>
+    <textarea id="text" rows="1" maxlength="800" aria-label="Your message" placeholder="Write to the agents"></textarea>
+    <button type="button" id="talk" title="Kosi and Nexus talk over what you typed">Let them discuss it</button>
+    <button id="send">Send</button>
+  </form>
+  <p id="note"></p>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const REST = 'Stays on this computer. A message here never approves an action.';
+let stamp = '', answering = 0, busy = false, names = '';
+// On a phone the whole middle scrolls; on a wide window only the messages do.
+const scroller = () => matchMedia('(max-width:760px)').matches ? document.querySelector('main') : $('feed');
+async function call(path, body){
+  const o = {headers: {'X-Kosika-Token': TOKEN}};
+  if (body){ o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+  const r = await fetch(path, o), got = await r.json();
+  if (!r.ok) throw new Error(got.error || 'Studio did not answer');
+  return got;
+}
+function note(text, bad){ $('note').textContent = text || REST; $('note').classList.toggle('bad', !!bad); }
+function choose(n, to){
+  answering = n;
+  if (n) $('to').value = to;
+  $('text').placeholder = n ? 'Answer ' + to : 'Write to the agents';
+  if (n) $('text').focus();
+}
+async function look(){
+  try {
+    const v = await call('/api/room?day=' + encodeURIComponent($('day').value));
+    if (v.error) throw new Error(v.error);
+    if (!busy) $('talk').disabled = v.talking;
+    if (v.stamp === stamp) return;
+    stamp = v.stamp;
+    const feed = scroller(), low = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
+    $('told').textContent = v.told;
+    // These three are written by agent_room.kos, which escapes every message.
+    $('here').innerHTML = v.here;
+    $('wait').innerHTML = v.waiting;
+    $('rows').innerHTML = v.rows || '<li class="empty">When Kosi hands work to Nexus or a helper, or one of them asks something, you can read it here. You can also start: write below.</li>';
+    $('waiting').hidden = !v.waiting;
+    const days = v.days.length ? v.days : [v.day];
+    const was = $('day').value;
+    $('day').replaceChildren(...[['', 'Newest day'], ...days.map(d => [d, d])].map(([value, text]) => new Option(text, value)));
+    $('day').value = days.includes(was) ? was : '';
+    const who = [...document.querySelectorAll('#here b')].map(b => b.textContent);
+    if (who.join() !== names){
+      names = who.join();
+      const to = $('to').value;
+      $('to').replaceChildren(new Option('Everyone', ''), ...who.map(n => new Option(n, n)));
+      $('to').value = who.includes(to) ? to : '';
+    }
+    if (low) feed.scrollTop = feed.scrollHeight;
+  } catch (e){ note('The room could not be read: ' + e.message, true); }
+}
+async function work(path, body, wait){
+  busy = true; $('send').disabled = $('talk').disabled = true; note(wait);
+  try {
+    const got = await call(path, body);
+    if (got.ok){ $('text').value = ''; choose(0); }
+    note(got.why || '', !!got.why);
+  } catch (e){ note(e.message, true); }
+  busy = false; $('send').disabled = $('talk').disabled = false;
+  look();
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (text && !busy) work('/api/room/say', {text, to: $('to').value, re: answering}, 'Sent. Waiting for a reply from the model on this computer…');
+};
+$('talk').onclick = () => {
+  const about = $('text').value.trim();
+  if (!about){ note('Type what they should discuss first.', true); $('text').focus(); return; }
+  if (about.length > 60){ note('Say the subject in 60 letters or fewer.', true); return; }
+  work('/api/room/talk', {about}, 'Kosi and Nexus are talking. On a laptop this can take a minute or two.');
+};
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('form').requestSubmit(); } };
+$('to').onchange = () => choose(0);
+$('wait').onclick = e => { const b = e.target.closest('[data-answer]'); if (b) choose(+b.dataset.answer, b.dataset.to); };
+$('day').onchange = () => { stamp = ''; look(); };
+$('back').href = '/?token=' + encodeURIComponent(TOKEN);
+note();
+look().then(() => { scroller().scrollTop = scroller().scrollHeight; });
+setInterval(() => { if (!document.hidden) look(); }, 2500);
+</script>
+</body>
+</html>

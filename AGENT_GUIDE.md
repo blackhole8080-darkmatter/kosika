@@ -122,6 +122,8 @@ fn total(numbers: Numbers) -> Total {
   Also `text.to_number()` gives `Number?`, and `items.first()` and
   `items.last()` give `T?`. `set` and `remove` return a new map, like `append`.
 
+  `{..task, done: true}` is a copy of the record `task` with one field changed.
+
   Arrays are never changed in place. `append` returns a new array, so write
   `items = items.append(item: x)` on a `var`.
 
@@ -453,6 +455,15 @@ drawing directly, such as `pl_taylor("sin(x)", 0, 9)`. Each returns a
 `PlFigure` with `svg`, `page` and `notation`. Make one drawing per run.
 `pl_catalogue()` lists every drawing, and docs/KOSIKA_MATH_DRAWINGS.md
 explains them.
+
+## Machines and mathematics as holograms
+
+For a moving machine or shape made of points of light, with its numbers beside
+it, use `std/hologram_lab.kos`. `hl_page(hl_for("a gearbox"), "")` gives a page
+that opens offline; `hl_gearbox()`, `hl_reactor()` and `hl_hopf()` are ready
+scenes, and a new one is a list of `hl_part(...)`. Work every speed and share
+out from a formula, never make one up, and run `hl_problems(scene)` first.
+From a shell: `python tools/hologram.py "a fusion reactor" reactor.html`.
 
 ## Explaining in lines
 

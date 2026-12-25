@@ -140,6 +140,28 @@ console.log(JSON.stringify({n:A.length,none:C.of('hero, red sash').length,same,d
         self.assertLess(out["long"], 1.12, "the cloth stretches")
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloaks_pleats_stand_out_from_the_back_and_its_clasps_lie_on_the_chest(self):
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+// a flat sheet hanging behind a body that stands at z = 0: whatever the pleats do, no point may come closer to it
+const s=C.of('red cloak')[0],p=new Float32Array(s.rows*s.cols*3);for(let i=0;i<s.rows;i++)for(let j=0;j<s.cols;j++){const o=(i*s.cols+j)*3;p[o]=(j/(s.cols-1)-.5);p[o+1]=1.4-i/(s.rows-1);p[o+2]=-.3}
+let near=-9,far=9,dark=9,light=0,trim=new Set();C.draw({sheet:s,rows:s.rows,cols:s.cols,p,outward:false},[0,1,-5],{out:'out',in:'in',trim:'trim'},(a,b,c,na,nb,nc,col,tone)=>{for(const q of [a,b,c]){near=Math.max(near,q[2]);far=Math.min(far,q[2])}if(col==='trim')tone.forEach(v=>trim.add(v));else{dark=Math.min(dark,...tone);light=Math.max(light,...tone)}});
+// a chest that is a ball: the clasps and the cord stay within a finger's breadth of it, on any build
+const off=[.10,.14].map(R=>{const front=(x,y)=>Math.sqrt(Math.max(0,.2*.2-x*x-(y-.4)*(y-.4)))+R;let lo=9,hi=-9;C.clasp({r:I,t:[0,0,0]},'gold',(a,b,c)=>{for(const q of [a,b,c]){const d=q[2]-front(q[0],q[1]);lo=Math.min(lo,d);hi=Math.max(hi,d)}},front);return [lo,hi]});
+console.log(JSON.stringify({near,far,dark,light,trim:[...trim],off}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertLess(out["near"], -0.299, "a pleat goes in towards the body")
+        self.assertLess(out["far"], -0.32, "the cloak hangs flat")
+        self.assertLess(out["dark"], 0.7)
+        self.assertGreater(out["light"], 1.1)
+        self.assertEqual(out["trim"], [1], "the border takes the pleats' shading")
+        for lo, hi in out["off"]:
+            self.assertGreater(lo, -0.02, "a clasp sinks into the chest")
+            self.assertLess(hi, 0.03, "a clasp stands off the chest")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));
@@ -249,6 +271,136 @@ console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
         self.assertLess(made["open"], 0.02)
         self.assertAlmostEqual(made["low"], -80, places=3)
         self.assertEqual(made["colours"], ["0.111", "0.711"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_what_stands_on_a_roof_keeps_its_middle_clear_and_only_its_cloth_moves(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const C=globalThis.KosikaCity,k=v=>[v,v,v],c={stone:k(.1),trim:k(.2),clay:k(.3),cloth:k(.4),cloth2:k(.5),wood:k(.6)},at=[1,2,15,14,3],a=C.dressing(at,c,1),b=C.dressing(at,c,1),d=C.dressing(at,c,1.7);
+let sound=a.length%30===0,near=1e9,out=0,moved=new Set();for(let i=0;i<a.length;i+=10){for(let j=0;j<10;j++)sound=sound&&Number.isFinite(a[i+j]);const x=a[i]-1,z=a[i+2]-2;near=Math.min(near,Math.hypot(x,z));out=Math.max(out,Math.abs(x)-7.5,Math.abs(z)-7);
+  if(Math.abs(a[i]-d[i])+Math.abs(a[i+1]-d[i+1])+Math.abs(a[i+2]-d[i+2])>1e-6)moved.add(a[i+6])}
+console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),near,out,moved:[...moved].sort(),bowls:C.bowls(at)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "city.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"] and made["same"])
+        self.assertGreater(made["near"], 3.5)  # room for a fight
+        self.assertLess(made["out"], 0.5)
+        self.assertEqual(made["moved"], [0.2, 0.4, 0.5, 0.6])  # flags, their cords and the banners
+        # std/software.kos says where the bowls are, so that fire can be put in them
+        for (x, z), (u, v) in zip(made["bowls"], [[1 - 7.5 + 1.7, 2 - 14 * 0.2], [1 - 7.5 + 1.7, 2 + 14 * 0.24]]):
+            self.assertAlmostEqual(x, u)
+            self.assertAlmostEqual(z, v)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_faces_differ_and_an_eye_at_rest_is_cut_by_its_lids(self) -> None:
+        script = r"""
+globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,c=[.5,.5,.5],iris=[.3,.2,.1],out={};
+for(const [n,look] of Object.entries({man:{},lean:{bulk:-.6},broad:{bulk:1},woman:{woman:true},sharp:{face:{eyes:'sharp'}},wide:{face:{eyes:'wide'}}})){
+  const f=F.face({blink:0,smile:0,brow:0,open:0,look,white:[1,1,1],iris,pupil:[0,0,0],ink:[0,0,0],hair:c,skin:c,dark:c,lit:1});
+  const span=s=>{const y=[...s.a,...s.b].map(p=>p[1]),x=[...s.a,...s.b].map(p=>p[0]);return [Math.max(...y)-Math.min(...y),Math.max(...x)-Math.min(...x)]};
+  const white=span(f.strips.find(s=>s.col.every(v=>v===1))),eye=f.strips.find(s=>s.col===iris),i=span(eye);
+  out[n]={tall:white[0]/white[1],iris:i[0]/white[0],wide:i[1]/i[0],sound:f.strips.every(s=>[...s.a,...s.b].flat().every(Number.isFinite))}}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name, eye in made.items():
+            with self.subTest(name):
+                self.assertTrue(eye["sound"])
+                self.assertGreater(eye["iris"], 0.75)  # an iris with white all round it stares
+        self.assertGreater(made["woman"]["tall"], made["lean"]["tall"])
+        self.assertGreater(made["lean"]["tall"], made["broad"]["tall"])
+        self.assertGreater(made["wide"]["tall"], made["sharp"]["tall"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_power_gives_a_low_wide_stance_that_lets_go_in_the_air(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;
+const m3=(a,b)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]);return o},ap=(m,p)=>[0,1,2].map(i=>m.r[i*3]*p[0]+m.r[i*3+1]*p[1]+m.r[i*3+2]*p[2]+m.t[i]);
+const rot=(x,y,z)=>{const c=v=>Math.cos(v*D),s=v=>Math.sin(v*D);return m3([c(z),-s(z),0,s(z),c(z),0,0,0,1],m3([c(y),0,s(y),0,1,0,-s(y),0,c(y)],[1,0,0,0,c(x),-s(x),0,s(x),c(x)]))};
+const parts=[['root','',[0,.95,0]],['chest','root',[0,.1,0]],['head','chest',[0,.5,0]],...['l','r'].flatMap(s=>{const x=s==='l'?1:-1;return [['arm_'+s,'chest',[.235*x,.42,0]],['fore_'+s,'arm_'+s,[0,-.31,0]],['thigh_'+s,'root',[.095*x,-.02,0]],['shin_'+s,'thigh_'+s,[0,-.45,0]],['foot_'+s,'shin_'+s,[0,-.45,0]]]})].map(([name,parent,joint])=>({name,parent,joint}));
+const K1=(part,axis,...k)=>({part,axis,keys:k.map(([t,v])=>({t,v}))});
+// a guard on nearly straight legs, one fast cut at 2 s, and a leap between 4 s and 5 s
+const tracks=[K1('root','py',[0,.91],[4,.91],[4.4,1.5],[4.6,1.5],[5,.91]),K1('thigh_l','x',[0,-24]),K1('shin_l','x',[0,30]),K1('thigh_r','x',[0,14]),K1('shin_r','x',[0,16]),K1('arm_r','x',[0,-60],[2,-150],[2.15,-60]),K1('fore_r','x',[0,-20])];
+const value=(part,axis,t,d)=>{const tr=tracks.find(q=>q.part===part&&q.axis===axis);if(!tr)return d;const k=tr.keys;if(t<=k[0].t)return k[0].v;for(let i=1;i<k.length;i++)if(t<=k[i].t)return k[i-1].v+(k[i].v-k[i-1].v)*(t-k[i-1].t)/(k[i].t-k[i-1].t);return k[k.length-1].v};
+const plain=t=>{const o={};for(const p of parts){const v=a=>value(p.name,a,t,0),l={r:rot(v('x'),v('y'),v('z')),t:p.name==='root'?[v('px'),value('root','py',t,.95),v('pz')]:p.joint};o[p.name]=p.parent?{r:m3(o[p.parent].r,l.r),t:ap(o[p.parent],l.t)}:l}return o};
+const make=(size,who=0)=>K.make({seconds:6,parts,tracks,camera:[{t:0},{t:6}],props:[{kind:'power',at:[who,0],size,t0:0,t1:6}]},value,plain),gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const S=make(1),a=S(1),p=plain(1),up=S(4.5),q=plain(4.5);let slide=0,jolt=0,sound=true,low=9,b=null,c=null;
+for(let i=0;i<=84;i++){const P=S(i/24);for(const k in P){sound=sound&&P[k].t.every(Number.isFinite)&&P[k].r.every(Number.isFinite);if(b)jolt=Math.max(jolt,Math.hypot(...P.root.t.map((v,n)=>v-2*c.root.t[n]+b.root.t[n])))}
+  for(const f of ['foot_l','foot_r'])slide=Math.max(slide,gap(P[f].t,a[f].t));low=Math.min(low,P.root.t[1]);b=c;c=P}
+const yaw=M=>Math.atan2(M.r[2],M.r[8])/D,apart=P=>P.foot_l.t[2]-P.foot_r.t[2];
+console.log(JSON.stringify({sound,slide,jolt,drop:p.root.t[1]-a.root.t[1],wider:apart(a)-apart(p),toe:yaw(a.foot_r),heel:Math.abs(a.foot_r.r[5]),hips:yaw(a.root),driven:p.root.t[1]-low,forward:S(2.08).root.t[2]-a.root.t[2],back:S(1.7).root.t[2]-a.root.t[2],
+  air:Math.max(...Object.keys(q).map(k=>gap(up[k].t,q[k].t))),again:gap(make(1)(2.1).fore_r.t,S(2.1).fore_r.t),nobody:make(1,3)===plain}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "life.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"] and made["nobody"])
+        self.assertLess(made["slide"], 0.01, "a planted foot moves")
+        self.assertLess(made["jolt"], 0.05, "the hips jolt from one frame to the next")
+        self.assertGreater(made["drop"], 0.06)
+        self.assertGreater(made["wider"], 0.2)
+        self.assertLess(made["toe"], -40)  # the back foot is turned out, and its sole is down
+        self.assertLess(made["heel"], 0.05)
+        self.assertLess(made["hips"], -15)
+        self.assertLess(made["back"], -0.02)  # the weight goes back before the cut, and in behind it
+        self.assertGreater(made["forward"], 0.04)
+        self.assertLess(made["air"], 1e-3, "a leap is held to a stance")
+        self.assertLess(made["again"], 1e-9)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_words_shape_the_bone_of_a_face_and_an_ear_is_a_closed_form_on_each_side(self) -> None:
+        script = r"""
+globalThis.window=globalThis;const fs=require('fs'),path=require('path');
+for(const f of ['sculpt.js','figure.js','wardrobe.js'])(0,eval)(fs.readFileSync(path.join(process.argv[1],f),'utf8'));
+const F=KosikaFigure,W=t=>KosikaSculpt.words(t+', film'),K=F.SIZE,at=(t,p)=>F.shaped(p.map(v=>v*K),W(t)).map(v=>v/K),plain=W('young man, clean shaven'),out={};
+const chin=[0,.02,.085],cheek=[.07,.1,.03],tip=[0,.088,.1045],lip=[.018,.0615,.09],eye=[.034,.118,.09],q=[.03,.08,.07];
+out.plain=F.shaped(q,plain)===q&&F.shapeOf(plain).every(v=>v===0);
+out.long=chin[1]-at('long face',chin)[1];out.wide=at('wide face',cheek)[0]-cheek[0];out.nose=at('long nose',tip)[2]-tip[2];out.mouth=at('wide mouth',lip)[0]-lip[0];out.eyes=at('wide set eyes',eye)[0]-eye[0];
+// every shape, and two at once, can be undone: the paint finds the place on the common head it was made for
+let miss=0;for(const k of [...Object.keys(F.SHAPES),'long face, heart face, full lips, wide nose, firm chin']){const l=W(k),p=F.shapeOf(l);if(p.every(v=>v===0))miss=9;
+  for(let x=-.08;x<=.08;x+=.02)for(let y=-.01;y<=.25;y+=.02)for(let z=-.1;z<=.1;z+=.04){const s=F.shaped([x*K,y*K,z*K],l),u=F.unshape(s[0]/K,s[1]/K,s[2]/K,p);miss=Math.max(miss,Math.hypot(u[0]-x,u[1]-y,u[2]-z))}}
+out.miss=miss;out.neck=Math.hypot(...at('long face, wide face, firm chin',[.05,-.02,0]).map((v,i)=>v-[.05,-.02,0][i]));
+const ear=t=>{const e=F.ears(W(t)),n=e.pos.length/3,edges=new Map();for(let i=0;i<e.tri.length;i+=3)for(let k=0;k<3;k++){const a=e.tri[i+k],b=e.tri[i+(k+1)%3];edges.set(a+'>'+b,(edges.get(a+'>'+b)||0)+1)}
+  const y=e.pos.filter((_,i)=>i%3===1),x=e.pos.filter((_,i)=>i%3===0);let turned=true;for(const [k,c] of edges)turned=turned&&c===1;
+  let outward=0;for(let v=0;v<n/2;v++)if(e.paint[v*2]<-.6&&e.nrm[v*3]>0)outward++;
+  return {tall:(Math.max(...y)-Math.min(...y))/K,left:Math.max(...x),right:Math.min(...x),sound:e.pos.every(Number.isFinite)&&e.nrm.every(Number.isFinite),turned,outward}};
+out.ear=ear('young man');out.big=ear('young man, big ears').tall;out.pointed=ear('young man, pointed ears').tall;
+out.green=W('green eyes, green coat').said.eyes;out.young=!W('young man, grey eyes').said.hair&&!!W('man, grey hair').said.hair;
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["plain"], "a face with no shape said of it is left as it was")
+        for name, least in {"long": 0.004, "wide": 0.004, "nose": 0.004, "mouth": 0.001, "eyes": 0.002}.items():
+            with self.subTest(name):
+                self.assertGreater(made[name], least)
+        self.assertLess(made["miss"], 1e-5)
+        self.assertLess(made["neck"], 1e-6, "the neck no longer meets the head")
+        ear = made["ear"]
+        self.assertTrue(ear["sound"] and ear["turned"])
+        self.assertAlmostEqual(ear["left"], -ear["right"], places=9)
+        self.assertTrue(0.05 < ear["tall"] < 0.07)  # from the brow to under the nose
+        self.assertGreater(ear["outward"], 20)
+        self.assertGreater(made["big"], ear["tall"] * 1.1)
+        self.assertGreater(made["pointed"], ear["tall"] * 1.15)
+        self.assertGreater(made["green"][1], made["green"][0])
+        self.assertTrue(made["young"], "grey eyes turned the hair grey")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloak_rides_over_a_blade_that_is_held_against_it(self) -> None:
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+const J={root:[0,.95,0],chest:[0,1.05,0],head:[0,1.55,0],arm_l:[.235,1.47,0],arm_r:[-.235,1.47,0],fore_l:[.235,1.16,0],fore_r:[-.235,1.16,0],thigh_l:[.095,.93,0],thigh_r:[-.095,.93,0],shin_l:[.095,.48,0],shin_r:[-.095,.48,0]};
+const pose=()=>Object.fromEntries(Object.entries(J).map(([n,p])=>[n,{r:I,t:p}])),A=[-.7,.75,-.2],B=[.7,.75,-.2]; // a sword held level behind the thighs, just where the cloak hangs
+const near=bl=>{const m=C.make(C.of('red cloak'),pose,0,[0,0],1,bl),s=m.at(2)[0];let d=9;for(let i=s.cols;i<s.rows*s.cols;i++)d=Math.min(d,Math.hypot(s.p[i*3+1]-A[1],s.p[i*3+2]-A[2]));return d};
+console.log(JSON.stringify({held:near(()=>[[A,B]]),none:near(undefined)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertGreater(out["held"], 0.03, "the blade goes through the cloak")
+        self.assertLess(out["none"], 0.02, "the blade was never in the way")
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
@@ -363,6 +515,50 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertLess(made["point"][1], -0.37)  # pointing keeps the index finger out of the fist
         self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_dust_in_the_film_styles_is_puffs_that_spread_rise_and_end(self) -> None:
+        page = Path(sp.PLAYER).read_text(encoding="utf-8")
+        made = page[page.index("function dustPuffs(") : page.index("function swordTrails(")]
+        script = made + r"""
+const V={sub:(a,b)=>a.map((v,i)=>v-b[i]),add:(a,b)=>a.map((v,i)=>v+b[i]),mul:(a,k)=>a.map(v=>v*k),len:a=>Math.hypot(...a),norm:a=>V.mul(a,1/(Math.hypot(...a)||1)),cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
+const hash=n=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)},cam={eye:[4,1,0],look:[0,1,0]},props=[{kind:'dust',at:[0,1,1],t0:2,t1:3}];
+const at=t=>{const d=dustPuffs(props,t,cam);let wide=0,ages=[],near=[];for(let i=0;i<d.length;i+=36){wide=Math.max(wide,Math.abs(d[i+2]-1));ages.push(d[i+5]%1);near.push(Math.hypot(4-(d[i]+d[i+12])/2,1-(d[i+1]+d[i+13])/2,(d[i+2]+d[i+14])/2))}
+  return {n:d.length/36,wide,age:Math.max(0,...ages),sorted:near.every((v,i)=>!i||v<=near[i-1]+1e-4),whole:d.every(isFinite)}};
+console.log(JSON.stringify([1.9,2.1,2.8,3.1].map(at)));
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True)
+        before, early, late, after = json.loads(run.stdout)
+        self.assertEqual([before["n"], early["n"], late["n"], after["n"]], [0, 18, 18, 0])
+        self.assertTrue(early["whole"] and late["whole"] and early["sorted"] and late["sorted"])
+        self.assertGreater(late["wide"], early["wide"])
+        self.assertTrue(early["age"] < late["age"] < 1)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_hair_grows_from_the_scalp_in_fine_blades_and_never_over_the_eyes(self) -> None:
+        script = r"""
+const fs=require('fs'),path=require('path'),dir=process.argv[1];global.window={KosikaPainted:{shapes:()=>[],hair:()=>[]}};
+for(const f of ['sculpt.js','figure.js'])(0,eval)(fs.readFileSync(path.join(dir,f),'utf8'));
+const S=window.KosikaSculpt,F=window.KosikaFigure,Z=F.SIZE,out={};
+for(const cut of ['spiky hair','short hair','long hair','braid','topknot','turban','bald']){const look=S.words('film, anime, '+cut),h=F.strands(look),n=h.pos.length/3,ring=6;
+  let eyes=0,far=0,thick=0,free=1,whole=[h.pos,h.nrm,h.ao,h.loose,h.along].every(a=>a.every(isFinite))&&h.tri.every(i=>i>=0&&i<n);
+  for(let v=0;v<n;v++){const [x,y,z]=[0,1,2].map(k=>h.pos[v*3+k]/Z);if(Math.abs(x)>.020&&Math.abs(x)<.050&&y>.112&&y<.128&&z>.07)eyes++;
+    if(h.along[v*2+1]===0){far=Math.max(far,F.head(x*Z,y*Z,z*Z,look)[0]);free=Math.min(free,h.loose[v*2+1]===0?1:0)}
+    if(v%ring===0)for(let k=1;k<ring;k++)thick=Math.max(thick,Math.hypot(...[0,1,2].map(q=>h.pos[v*3+q]-h.pos[(v+k)*3+q])))}
+  out[cut]={n,eyes,far,thick,held:free,whole,same:JSON.stringify(F.strands(look))===JSON.stringify(h)}}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        self.assertEqual(got.pop("bald")["n"], 0)
+        for cut, hair in got.items():
+            self.assertTrue(hair["whole"] and hair["same"], cut)  # the same head grows the same hair every time
+            self.assertEqual(hair["eyes"], 0, cut)
+            self.assertEqual(hair["held"], 1, cut)  # a root does not swing
+            self.assertLess(hair["thick"], 0.035, cut)  # a blade is never a rope: it is under half as wide as the round locks it took the place of
+            self.assertLess(hair["n"], 45000, cut)
+            if cut not in ("topknot", "braid"):  # the knot's tail and the plait start clear of the skull
+                self.assertLess(hair["far"], 0.03, cut)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_modern_clothes_come_from_words_and_every_garment_is_cut_whole(self) -> None:
@@ -483,6 +679,41 @@ console.log(JSON.stringify(out));
                 sp.critic(frame, model)
         with self.assertRaises(sp.SoftwareError):
             sp.critic("not a picture", model)
+
+    def test_saving_checks_each_sword_and_a_hit_needs_an_impact(self) -> None:
+        scene = sp.open_shot("exchange")["scene"]
+        self.assertEqual(sp.save_shot("planned", scene)["problems"], [])
+        scene["props"] = [p for p in scene["props"] if p["kind"] != "impact"]
+        found = sp.save_shot("unplanned", scene)["problems"]
+        self.assertTrue(any("blade passes through" in f for f in found), found)
+
+    def test_the_crew_writes_with_free_models_in_turn_and_kosika_keys_the_beats(self) -> None:
+        scene = sp.open_shot("standoff")["scene"]
+        tried: list[str] = []
+
+        def run(workflow, ask, model=None, timeout=420):
+            tried.append(workflow + ":" + (model[1] if model else ""))
+            if workflow == "writer" and len(tried) == 1:
+                return None, "busy"
+            if workflow == "writer":
+                return {"beats": [{"text": "the rival thrusts, Kiran ducks", "moves": 2, "seconds": 0.8, "unknown": []}], "dropped": [], "problems": []}, ""
+            return {"beats": [], "scene": ask["ask"]["scene"], "problems": []}, ""
+
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "test", "OPENROUTER_API_KEY": "test"}), mock.patch.object(sp, "_crew_run", side_effect=run):
+            got = sp.crew("writer", {"idea": "Kiran is ambushed and wins", "scene": scene, "at": 1})
+            self.assertEqual(got["model"], sp.WRITER_MODELS[1][1])
+            self.assertEqual(tried, ["writer:" + sp.WRITER_MODELS[0][1], "writer:" + sp.WRITER_MODELS[1][1]])
+            self.assertEqual(sp.crew("animator", {"beats": ["the rival thrusts"], "at": 1, "scene": scene})["problems"], [])
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("writer", {"idea": "", "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("animator", {"beats": [], "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("director", {"scene": scene})
+
+    def test_the_rigger_runs_in_kosika_on_a_real_shot(self) -> None:
+        got = sp.crew("rigger", {"scene": sp.open_shot("standoff")["scene"]})
+        self.assertEqual(len(got["figures"]), 2 + 16)
 
     def test_a_crowd_shot_saves_and_kosika_checks_every_member(self) -> None:
         scene = sp.open_shot("standoff")["scene"]

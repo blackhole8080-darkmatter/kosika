@@ -12,7 +12,7 @@ fn file_of(code: Code) -> Text {
   let base = 4194304
   let table = 8 * code.doors.length()
   let start = 176 + table
-  let size = start + code.bytes.length() / 2
+  let size = start + (code.bytes.length() / 2).floor()
   let header = "7f454c46020101000000000000000000" +             // "ELF", 64 bits
     "02003e0001000000" + little(base + start, 8) +          // a program for x86-64; where it starts
     little(64, 8) + little(0, 8) +                    // the parts below begin at byte 64
