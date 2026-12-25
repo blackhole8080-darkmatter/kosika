@@ -211,10 +211,11 @@ window.KosikaHologram=function(cv,scene,opt){
 opt=opt||{};
 const gl=cv.getContext('webgl',{antialias:false,alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:!!opt.keep});
 if(!gl)return null;
-const TAU=Math.PI*2,HUE={cyan:[.36,.86,.88],orange:[1,.42,.12],blue:[.2,.48,1],white:[.86,.97,1],teal:[.16,.52,.55]};
+const TAU=Math.PI*2,HUE={cyan:[.36,.86,.88],orange:[1,.42,.12],blue:[.2,.48,1],white:[.86,.97,1],teal:[.16,.52,.55],gold:[1,.66,.2],ember:[.86,.27,.05]};
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let seed=7;
 function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+function keep(list){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.STATIC_DRAW);return b}
 function part(p){
 const out=[],a=HUE[p.hue]||HUE.cyan,b=HUE[p.hue2]||a;
 function dot(x,y,z,l,size,mix,s){const w=mix>1?HUE.white:null,m=w?1:mix;out.push(x,y,z,a[0]+((w||b)[0]-a[0])*m,a[1]+((w||b)[1]-a[1])*m,a[2]+((w||b)[2]-a[2])*m,size,l,s)}
@@ -270,26 +271,73 @@ for(let i=0;i<p.n;i++){const t=i/p.n*TAU,big=i%10===0,len=(p.r-p.inner)*(big?1:.
 shaft(){
 const n=p.n;
 for(let i=0;i<n;i++){const s=i/n;for(let k=0;k<16;k++)polar(p.r,k/16*TAU+s*3,p.depth*(s-.5),k%8===0?.8:.26,.95,k%8===0?1:0,s)}
+},
+sun(){
+for(let i=0;i<p.n;i++){const u=1-2*(i+.5)/p.n,k=Math.sqrt(1-u*u),t=i*2.399963,deep=rnd()<.24?p.inner+(1-p.inner)*rnd():1,r=p.r*deep;dot(u*r,k*r*Math.cos(t),k*r*Math.sin(t),deep<1?.28:.62,deep<1?.9:1.02,0,rnd())}
+},
+beads(){
+for(let i=0,e=Math.round(p.r*210);i<e;i++)polar(p.r,i/e*TAU,0,.5,.9,0,i/e);
+for(let h=0;h<p.n;h++)for(let i=0;i<26;i++){const u=1-2*(i+.5)/26,k=Math.sqrt(1-u*u),t=i*2.4,a_=h/p.n*TAU,r=p.r+p.depth*k*Math.cos(t);dot(p.depth*u,r*Math.cos(a_)-p.depth*k*Math.sin(t)*Math.sin(a_),r*Math.sin(a_)+p.depth*k*Math.sin(t)*Math.cos(a_),.62,1,i%6===0?2:i%2,h/p.n)}
+},
+layers(){
+const L=v.length/2,twist=p.inner*TAU/360;
+for(let l=0;l<L;l++){const x=v[l*2],r=v[l*2+1],s=l/L,e=Math.round(40+r*170);
+for(let i=0;i<e;i++)polar(r*(1+(rnd()-.5)*.008),i/e*TAU,x,.2+rnd()*.4,.9,rnd()<.05?2:0,s);
+for(let h=0;h<p.n;h++){const t=h/p.n*TAU+l*twist,d=p.depth;
+for(let i=0;i<12;i++){const w=i/12*TAU;dot(x+d*Math.sin(w),r*Math.cos(t)-d*Math.cos(w)*Math.sin(t),r*Math.sin(t)+d*Math.cos(w)*Math.cos(t),.62,1,w>5?2:0,s)}
+polar(r,t,x,.8,1.2,2,s);
+if(l+1<L)for(let i=1;i<9;i++){const g=i/9,x2=v[l*2+2],r2=v[l*2+3];polar(r+(r2-r)*g,t+twist*g,x+(x2-x)*g,.34,.85,1,s+g/L)}}}
+},
+points(){
+for(let i=0;i+3<v.length;i+=4)dot(v[i],v[i+1],v[i+2],v[i+3]*.9,1.1,v[i+3]>.93?2:v[i+3]<.5?1:0,rnd())
+},
+form(){
+for(let i=0;i<p.n;i++)dot(0,0,0,.95,1.15,rnd()<.05?2:rnd()<.3?1:0,rnd())
 }};
 if(make[p.kind])make[p.kind]();
-const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);
-return {p,buf,n:out.length/9,level:p.level}
+const f=p.frame,q={p,buf:keep(out),n:out.length/9,level:p.level,size:Math.cbrt(Math.abs(f[0]*(f[4]*f[8]-f[5]*f[7])-f[1]*(f[3]*f[8]-f[5]*f[6])+f[2]*(f[3]*f[7]-f[4]*f[6]))),forms:null};
+if(p.kind==='form'){q.forms=[];for(let i=0;i<v.length;i+=p.n*4)q.forms.push(keep(v.slice(i,i+p.n*4)))}
+return q
 }
 function shader(kind,text){const s=gl.createShader(kind);gl.shaderSource(s,text);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
 const pr=gl.createProgram();
-gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec3 a_p;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){vec3 p=vec3(a_p.x+u_at.x,a_p.y*u_spin.x-a_p.z*u_spin.y+u_at.y,a_p.y*u_spin.y+a_p.z*u_spin.x+u_at.z);vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z+u_spin.z*d,(d-u_lens.x)*.01*d,d);float soft=1.+max(0.,abs(d/u_lens.x-.94)-.1)*3.2;float size=a_m.x*u_look.x/d*soft;gl_PointSize=clamp(size,1.,16.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);v_c=vec4(mix(a_c,vec3(1.),run*.35),min(1.,(a_m.y*on+run)*fog*u_look.w/(soft*sqrt(soft))*min(1.,.35+size*.5)));}'));
+gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec4 a_p;attribute vec4 a_q;uniform mat3 u_tip;uniform vec4 u_put;uniform vec4 u_live;uniform vec3 u_cold;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){float turn=smoothstep(0.,1.,clamp(u_live.z*1.7-a_m.z*.7,0.,1.));vec4 o=mix(a_p,a_q,turn);o.xyz*=1.+.28*sin(turn*3.14159)*(a_m.z-.3);float hot=0.;if(u_live.x>0.){vec3 g=o.xyz*3.1;float t=u_live.y;g+=.9*sin(g.yzx*1.3+t*.5);g+=.6*sin(g.zxy*2.3-t*.8);hot=.5*(sin(g.x+g.y)*.6+sin(g.z*1.9+g.x-t*.3)*.7+sin(g.y*3.7-g.z*2.1)*.5);o.xyz*=1.+u_live.x*hot;}vec3 p=vec3(o.x+u_at.x,o.y*u_spin.x-o.z*u_spin.y+u_at.y,o.y*u_spin.y+o.z*u_spin.x+u_at.z);float far=1.-u_live.w;p=u_tip*p+u_put.xyz;p*=1.+far*far*(1.+6.*fract(a_m.z*7.31+a_p.y*3.7));vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z+u_spin.z*d,(d-u_lens.x)*.01*d,d);float soft=1.+max(0.,abs(d/u_lens.x-.94)-.1)*3.2;float size=a_m.x*u_look.x*u_put.w/d*soft;gl_PointSize=clamp(size,1.,16.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);float lit=u_live.x>0.?.16+1.25*smoothstep(-.5,.9,hot):1.;vec3 hue=u_live.x>0.?mix(mix(u_cold,a_c,smoothstep(-.7,.25,hot)),vec3(1.,.96,.86),.62*smoothstep(.25,1.,hot)):a_c;v_c=vec4(mix(hue,vec3(1.),run*.35),min(1.,(a_m.y*o.w*lit*on+run)*fog*u_look.w/(soft*sqrt(soft))*min(1.,.35+size*.5)));}'));
 gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 v_c;void main(){float r=length(gl_PointCoord-.5);float a=smoothstep(.5,.12,r)*v_c.a;gl_FragColor=vec4(v_c.rgb*a,a*.6);}'));
 gl.linkProgram(pr);gl.useProgram(pr);
-const U={},A={};for(const n of ['cam','spin','at','lens','look'])U[n]=gl.getUniformLocation(pr,'u_'+n);for(const n of ['p','c','m'])A[n]=gl.getAttribLocation(pr,'a_'+n);
-for(const n in A)gl.enableVertexAttribArray(A[n]);
+const U={},A={};for(const n of ['cam','spin','at','lens','look','tip','put','live','cold'])U[n]=gl.getUniformLocation(pr,'u_'+n);for(const n of ['p','c','m','q'])A[n]=gl.getAttribLocation(pr,'a_'+n);
+for(const n of ['p','c','m'])gl.enableVertexAttribArray(A[n]);gl.vertexAttrib4f(A.q,0,0,0,1);
 gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);
+const shine=scene.view.bloom||0,quad=shine?keep([-1,-1,3,-1,-1,3]):null,flat='attribute vec2 a_p;varying vec2 v_u;void main(){v_u=a_p*.5+.5;gl_Position=vec4(a_p,0.,1.);}';
+function pass(text,names){const g=gl.createProgram();gl.attachShader(g,shader(gl.VERTEX_SHADER,flat));gl.attachShader(g,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v_u;'+text));gl.linkProgram(g);const u={p:g,a:gl.getAttribLocation(g,'a_p')};for(const n of names)u[n]=gl.getUniformLocation(g,n);return u}
+const soften=shine?pass('uniform sampler2D t;uniform vec2 by;void main(){vec4 c=texture2D(t,v_u)*.18;for(int i=1;i<7;i++){float k=float(i);float w=.16*exp(-k*k*.085);c+=(texture2D(t,v_u+by*k)+texture2D(t,v_u-by*k))*w;}gl_FragColor=c;}',['t','by']):null;
+const join=shine?pass('uniform sampler2D t,n,f;uniform float k;void main(){vec3 c=texture2D(t,v_u).rgb;vec3 g=texture2D(n,v_u).rgb*.75+texture2D(f,v_u).rgb*1.1;c=1.-(1.-c)*(1.-min(vec3(1.),g*k));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b))*.75);}',['t','n','f','k']):null;
+let rooms=null;
+function room(w,h){const t=gl.createTexture(),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return {t,f,w,h}}
+function space(w,h){if(rooms&&rooms.w===w&&rooms.h===h)return;if(rooms)for(const q of rooms.all){gl.deleteTexture(q.t);gl.deleteFramebuffer(q.f)}const d=n=>[Math.max(1,Math.round(w/n)),Math.max(1,Math.round(h/n))];rooms={w,h,all:[room(w,h),room(...d(3)),room(...d(3)),room(...d(10)),room(...d(10))]}}
+function flood(u,to){gl.bindFramebuffer(gl.FRAMEBUFFER,to?to.f:null);gl.viewport(0,0,to?to.w:rooms.w,to?to.h:rooms.h);gl.useProgram(u.p);gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.vertexAttribPointer(u.a,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3)}
+function put(u,name,unit,q){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,q.t);gl.uniform1i(u[name],unit)}
+function blur(a,b,x,y){gl.useProgram(soften.p);put(soften,'t',0,a);gl.uniform2f(soften.by,x/a.w,y/a.h);flood(soften,b)}
+function glowing(){
+for(const n in A)gl.disableVertexAttribArray(A[n]);gl.enableVertexAttribArray(soften.a);gl.disable(gl.BLEND);
+const [full,n1,n2,f1,f2]=rooms.all;blur(full,n1,2.2,0);blur(n1,n2,0,1.1);blur(n2,f1,2.4,0);blur(f1,f2,0,1.2);blur(f2,f1,1.2,0);
+gl.useProgram(join.p);put(join,'t',0,full);put(join,'n',1,n2);put(join,'f',2,f1);gl.uniform1f(join.k,shine);flood(join,null);
+gl.disableVertexAttribArray(soften.a);for(const n of ['p','c','m'])gl.enableVertexAttribArray(A[n]);gl.enable(gl.BLEND);gl.useProgram(pr)
+}
 const parts=scene.parts.map(part),cam=Object.assign({},scene.view);
 let time=opt.time||(calm.matches?3.2:0),last=0,frame=0,playing=!calm.matches&&!opt.still,drag=null,hidden=false;
 function opened(){const t=Math.min(1,time/3.2),e=1-Math.pow(1-t,3);return (.3+.7*e)*(1+.018*Math.sin(Math.max(0,time-3.2)*.55))}
+const names=scene.states||[];let pick=null;
+function stage(){
+if(!names.length)return {from:0,to:0,mix:1};
+if(pick)return {from:pick.from,to:pick.to,mix:Math.min(1,Math.max(0,(time-pick.at)/1.6))};
+const t=Math.max(0,time-1.5),k=Math.floor(t/5),n=names.length;return {from:Math.max(0,k-1)%n,to:k%n,mix:k?Math.min(1,(t%5)/1.6):1}
+}
+let lens=null;
 function draw(){
-const wide=opened();
+const wide=shine?1:opened(),now=stage(),come=shine?1-Math.pow(1-Math.min(1,time/2.8),3):1;
 const box=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));
 if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+if(shine){space(w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,rooms.all[0].f)}
 gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
 const D=Math.PI/180,y=(cam.yaw+cam.sway*Math.sin(time*TAU/scene.lap))*D,p=cam.pitch*D,r=cam.roll*D,cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
 const a=[cy,0,sy],b=[sp*sy,cp,-sp*cy],c=[-cp*sy,sp,cp*cy];
@@ -297,11 +345,18 @@ const m=[0,1,2].map(i=>[cr*a[i]-sr*b[i],sr*a[i]+cr*b[i],c[i]]);
 gl.uniformMatrix3fv(U.cam,false,[].concat(m[0],m[1],m[2]));
 const side=Math.min(w/h,cam.fit)/cam.fit,f=cam.zoom*side;
 gl.uniform4f(U.lens,cam.far,f*h/w,f,w/h>1.15?cam.shift:0);
-for(const q of parts){const s=q.p,t=time*6/scene.slow,o=(s.orbit_deg+s.orbit_rpm*t)*D,g=(s.deg+s.rpm*t)*D;
+lens={m,far:cam.far,x:f*h/w,y:f,sx:w/h>1.15?cam.shift:0,sy:w/h>1.15?cam.rise:0,w:box.width,h:box.height};
+for(const q of parts){const s=q.p,F=s.frame,t=time*6/scene.slow,o=(s.orbit_deg+s.orbit_rpm*t)*D,g=(s.deg+s.rpm*t)*D;
 gl.uniform4f(U.spin,Math.cos(g),Math.sin(g),w/h>1.15?cam.rise:0,0);gl.uniform4f(U.at,s.at*wide,s.orbit*Math.cos(o),s.orbit*Math.sin(o),0);
+gl.uniformMatrix3fv(U.tip,false,[F[0],F[3],F[6],F[1],F[4],F[7],F[2],F[5],F[8]]);gl.uniform4f(U.put,F[9],F[10],F[11],Math.pow(q.size,.6));
 gl.uniform4f(U.look,cam.dot*f*h/1000,s.flow?time*s.flow:0,q.level,s.glow);
-gl.bindBuffer(gl.ARRAY_BUFFER,q.buf);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(A.c,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(A.m,3,gl.FLOAT,false,36,24);gl.drawArrays(gl.POINTS,0,q.n)}
-if(opt.each)opt.each(time)
+const live=x=>gl.uniform4f(U.live,s.live,time,x,come);live(0);gl.uniform3fv(U.cold,HUE[s.hue2]||HUE.cyan);
+gl.bindBuffer(gl.ARRAY_BUFFER,q.buf);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(A.c,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(A.m,3,gl.FLOAT,false,36,24);if(!q.forms){gl.drawArrays(gl.POINTS,0,q.n);continue}
+gl.enableVertexAttribArray(A.q);gl.bindBuffer(gl.ARRAY_BUFFER,q.forms[now.from%q.forms.length]);gl.vertexAttribPointer(A.p,4,gl.FLOAT,false,16,0);gl.bindBuffer(gl.ARRAY_BUFFER,q.forms[now.to%q.forms.length]);gl.vertexAttribPointer(A.q,4,gl.FLOAT,false,16,0);live(now.mix);
+for(let k=0;k<3;k++){const j=s.r*(1-k*.035),z=g+k*.02*(k%2?1:-1);gl.uniform4f(U.spin,Math.cos(z),Math.sin(z),lens.sy,0);gl.uniformMatrix3fv(U.tip,false,[F[0],F[3],F[6],F[1],F[4],F[7],F[2],F[5],F[8]].map(x=>x*j));gl.drawArrays(gl.POINTS,0,q.n)}
+gl.disableVertexAttribArray(A.q);gl.vertexAttrib4f(A.q,0,0,0,1)}
+if(shine)glowing();
+if(opt.each)opt.each(time,now)
 }
 function tick(now){frame=0;if(!playing||hidden){last=0;return}if(last)time+=Math.min(.1,(now-last)/1000);last=now;draw();frame=requestAnimationFrame(tick)}
 function go(){if(playing&&!hidden&&!frame){last=0;frame=requestAnimationFrame(tick)}else draw()}
@@ -315,9 +370,11 @@ for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,()=>{drag=nul
 cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,6],ArrowDown:[0,-6]}[e.key];if(!k)return;e.preventDefault();cam.yaw+=k[0];cam.pitch+=k[1];if(!playing)draw()})}
 if(opt.state)opt.state(playing);
 go();
-return {play,playing:()=>playing,at(t){time=t;draw()},level(name,x){for(const q of parts)if(q.p.name===name)q.level=x;if(!playing)draw()},dots:parts.reduce((s,q)=>s+q.n,0)}
+function where(x,y,z){const c=lens,e=[0,1,2].map(i=>c.m[0][i]*x+c.m[1][i]*y+c.m[2][i]*z),d=c.far-e[2];return [(e[0]*c.x/d+c.sx+1)/2*c.w,(1-(e[1]*c.y/d+c.sy))/2*c.h,d]}
+function become(k){const now=stage();pick={from:now.mix>.5?now.to:now.from,to:k,at:playing?time:time-9};if(!playing)draw()}
+return {play,become,where,playing:()=>playing,at(t){time=t;draw()},level(name,x){for(const q of parts)if(q.p.name===name)q.level=x;if(!playing)draw()},dots:parts.reduce((s,q)=>s+q.n,0)}
 };
-window.KosikaScene=Object.assign(window.KosikaScene||{},{station:{"slow":1,"lap":40,"view":{"far":13,"zoom":2.5,"yaw":46,"pitch":14,"roll":22,"sway":8,"shift":0,"rise":0,"fit":1.6,"dot":22},"parts":[{"kind":"dust","name":"","hue":"orange","hue2":"cyan","at":0,"r":0.82,"inner":0.25,"depth":1.15,"n":9000,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1.2,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"white","at":0,"r":0.98,"inner":0.1,"depth":0.9,"n":64,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"loop","name":"","hue":"blue","hue2":"cyan","at":0,"r":0,"inner":0,"depth":0,"n":240,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0.12,"level":-1,"glow":1,"v":[0,0.341,0,0,0.708,0,-0.341,0,0.62,0,0.295,0.171,0,0.613,0.354,-0.341,-0.31,0.537,0,0.171,0.295,0,0.354,0.613,-0.341,-0.537,0.31,0,0,0.341,0,0,0.708,-0.341,-0.62,0,0,-0.17,0.295,0,-0.354,0.613,-0.341,-0.537,-0.31,0,-0.295,0.171,0,-0.613,0.354,-0.341,-0.31,-0.537,0,-0.341,0,0,-0.708,0,-0.341,0,-0.62,0,-0.295,-0.17,0,-0.613,-0.354,-0.341,0.31,-0.537,0,-0.17,-0.295,0,-0.354,-0.613,-0.341,0.537,-0.31,0,0,-0.341,0,0,-0.708,-0.341,0.62,0,0,0.171,-0.295,0,0.354,-0.613,-0.341,0.537,0.31,0,0.295,-0.17,0,0.613,-0.354,-0.341,0.31,0.537]},{"kind":"shaft","name":"","hue":"blue","hue2":"white","at":0,"r":0.09,"inner":0,"depth":9.6,"n":420,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":-1.35,"r":1.5,"inner":0.95,"depth":0.2,"n":440,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":-1.9,"r":1.1,"inner":0.45,"depth":0.2,"n":44,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":-2.6,"r":2.05,"inner":1.5,"depth":0.2,"n":600,"deg":0,"rpm":0.7,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"arc","name":"memory","hue":"cyan","hue2":"white","at":-2.9,"r":2.5,"inner":2.24,"depth":0,"n":320,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"v":[120,300]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":-3.5,"r":1.5,"inner":0.08,"depth":0.16,"n":90,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":-4.1,"r":0.5,"inner":0.12,"depth":0.5,"n":40,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":1.35,"r":1.6,"inner":1,"depth":0.2,"n":460,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":1.95,"r":1.3,"inner":0.5,"depth":0.22,"n":52,"deg":0,"rpm":-1.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":2.7,"r":2.2,"inner":1.55,"depth":0.22,"n":640,"deg":0,"rpm":-0.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"arc","name":"disk","hue":"blue","hue2":"white","at":3,"r":2.7,"inner":2.42,"depth":0,"n":340,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"v":[120,300]},{"kind":"ticks","name":"","hue":"teal","hue2":"white","at":3.1,"r":3.1,"inner":2.9,"depth":0,"n":160,"deg":0,"rpm":0.4,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":3.7,"r":1.7,"inner":0.08,"depth":0.16,"n":100,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":4.3,"r":0.6,"inner":0.14,"depth":0.5,"n":44,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]}]}});
+window.KosikaScene=Object.assign(window.KosikaScene||{},{station:{"slow":1,"lap":40,"states":[],"view":{"far":13,"zoom":2.5,"yaw":46,"pitch":14,"roll":22,"sway":8,"shift":0,"rise":0,"fit":1.6,"dot":22,"bloom":0},"parts":[{"kind":"dust","name":"","hue":"orange","hue2":"cyan","at":0,"r":0.82,"inner":0.25,"depth":1.15,"n":9000,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1.2,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"white","at":0,"r":0.98,"inner":0.1,"depth":0.9,"n":64,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"loop","name":"","hue":"blue","hue2":"cyan","at":0,"r":0,"inner":0,"depth":0,"n":240,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0.12,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[0,0.341,0,0,0.708,0,-0.341,0,0.62,0,0.295,0.171,0,0.613,0.354,-0.341,-0.31,0.537,0,0.171,0.295,0,0.354,0.613,-0.341,-0.537,0.31,0,0,0.341,0,0,0.708,-0.341,-0.62,0,0,-0.17,0.295,0,-0.354,0.613,-0.341,-0.537,-0.31,0,-0.295,0.171,0,-0.613,0.354,-0.341,-0.31,-0.537,0,-0.341,0,0,-0.708,0,-0.341,0,-0.62,0,-0.295,-0.17,0,-0.613,-0.354,-0.341,0.31,-0.537,0,-0.17,-0.295,0,-0.354,-0.613,-0.341,0.537,-0.31,0,0,-0.341,0,0,-0.708,-0.341,0.62,0,0,0.171,-0.295,0,0.354,-0.613,-0.341,0.537,0.31,0,0.295,-0.17,0,0.613,-0.354,-0.341,0.31,0.537]},{"kind":"shaft","name":"","hue":"blue","hue2":"white","at":0,"r":0.09,"inner":0,"depth":9.6,"n":420,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":-1.35,"r":1.5,"inner":0.95,"depth":0.2,"n":440,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":-1.9,"r":1.1,"inner":0.45,"depth":0.2,"n":44,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":-2.6,"r":2.05,"inner":1.5,"depth":0.2,"n":600,"deg":0,"rpm":0.7,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"arc","name":"memory","hue":"cyan","hue2":"white","at":-2.9,"r":2.5,"inner":2.24,"depth":0,"n":320,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[120,300]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":-3.5,"r":1.5,"inner":0.08,"depth":0.16,"n":90,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":-4.1,"r":0.5,"inner":0.12,"depth":0.5,"n":40,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":1.35,"r":1.6,"inner":1,"depth":0.2,"n":460,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":1.95,"r":1.3,"inner":0.5,"depth":0.22,"n":52,"deg":0,"rpm":-1.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":2.7,"r":2.2,"inner":1.55,"depth":0.22,"n":640,"deg":0,"rpm":-0.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"arc","name":"disk","hue":"blue","hue2":"white","at":3,"r":2.7,"inner":2.42,"depth":0,"n":340,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[120,300]},{"kind":"ticks","name":"","hue":"teal","hue2":"white","at":3.1,"r":3.1,"inner":2.9,"depth":0,"n":160,"deg":0,"rpm":0.4,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":3.7,"r":1.7,"inner":0.08,"depth":0.16,"n":100,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":4.3,"r":0.6,"inner":0.14,"depth":0.5,"n":44,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"live":0,"frame":[1,0,0,0,1,0,0,0,1,0,0,0],"v":[]}]}});
 </script>
 <!-- /hologram -->
 <script>

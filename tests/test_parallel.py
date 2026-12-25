@@ -136,14 +136,16 @@ class ParallelTests(unittest.TestCase):
         )
 
     def test_the_slow_calls_of_a_block_overlap(self) -> None:
-        reader = SlowReader(0.4)
+        # Long enough that a busy machine's own delays (0.7 seconds were seen)
+        # cannot be taken for calls made one after another.
+        reader = SlowReader(1.0)
         started = time.monotonic()
         result = self.go(reader)
         took = time.monotonic() - started
         self.assertEqual(result, {"text": "A.TXT+B.TXT+C.TXT"})
         self.assertEqual(reader.most, 3)
-        # One after another would take 1.2 seconds.
-        self.assertLess(took, 1.0)
+        # One after another would take 3 seconds.
+        self.assertLess(took, 2.5)
 
     def test_the_trace_is_what_running_in_order_would_have_written(self) -> None:
         self.go(SlowReader(0.05))
@@ -169,12 +171,12 @@ class ParallelTests(unittest.TestCase):
             SlowReader(0),
             "ask_two",
             model_bindings={
-                "fast": SlowModel("one", 0.4),
-                "slow": SlowModel("two", 0.4),
+                "fast": SlowModel("one", 1.0),
+                "slow": SlowModel("two", 1.0),
             },
         )
         self.assertEqual(result, {"text": "one / two"})
-        self.assertLess(time.monotonic() - started, 0.75)
+        self.assertLess(time.monotonic() - started, 1.8)  # one after another: 2 seconds
 
     def test_scripted_answers_are_still_given_in_order(self) -> None:
         # A scripted model answers in the order it is asked, so it is never

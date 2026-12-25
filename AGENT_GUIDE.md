@@ -469,6 +469,12 @@ scenes, and a new one is a list of `hl_part(...)`. Work every speed and share
 out from a formula, never make one up, and run `hl_problems(scene)` first.
 From a shell: `python tools/hologram.py "a fusion reactor" reactor.html`.
 
+Kosika's own agents and models have theirs in `std/hologram_agents.kos`:
+`ha_for("kosi", ha_facts())`, or `nexus`, `maya`, `acharya`, `nirmata`, `anu`
+and `family`. A model's rings and beads are its real layers and attention
+heads. Hand in scores as `HaFacts`; never write one into the module.
+From a shell: `python tools/hologram.py --agent kosi kosi.html`.
+
 ## Explaining in lines
 
 To explain a workflow, how something is built, or one slide of a deck,

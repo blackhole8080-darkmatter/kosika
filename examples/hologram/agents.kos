@@ -1,0 +1,17 @@
+// The hologram of one of Kosika's super agents or models, by name: kosi,
+// nexus, maya, acharya, nirmata, anu, or family for all of them.
+// tools/hologram.py --agent NAME runs this with the facts Studio knows.
+import "std/hologram_lab.kos"
+import "std/hologram_agents.kos"
+
+record Ask { name: Text font: Text facts: HaFacts }
+record Page { html: Text problems: Text[] }
+
+fn draw(ask: Ask) -> Page {
+  let scene = ha_for(ask.name, ask.facts)
+  return {html: hl_page(scene, ask.font), problems: hl_problems(scene)}
+}
+
+workflow main(ask: Ask) -> Page {
+  page = draw(ask)
+}
