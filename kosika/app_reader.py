@@ -109,7 +109,7 @@ CUES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"\b(at random|random\w*|surprise me|(?:pick|choose|draw) (?:one|something|a \w+) for me|can.?t decide)\b", ("pick",)),
     (r"\b(what to \w+ (?:each|every) day|until the \w+|cram\w*|(?:spread|split|divide|share) .{0,30}(?:days?|weeks?|evenly)|a bit (?:each|every) day)\b", ("spread",)),
     (r"\b(goals?|targets?|budget\w*|aim\w*|limits?|no more than|at least \w+ (?:times|minutes|hours|a))\b", ("count", "sum")),
-    (r"\b(grade|convert\w*|work out (?:the|how)|calculate\w*)\b", ("rule", "sum")),
+    (r"\b(grade|convert\w*|turn .{1,40} into|work out (?:the|how)|calculate\w*)\b", ("rule", "sum")),
     (r"\b(over time|trends?|patterns?|compare\w*|(?:each|every|per|by|a) (?:day|week|month)|weekly|monthly|chang\w+|grow\w*|goes up|graph|chart)\b", ("chart of counts", "chart of amounts")),
     (r"\b(how many|count|number of)\b", ("count", "chart of counts")),
     (r"\b(how much|totals?|averages?|sum|spent|spend|most|least|highest|lowest)\b", ("sum", "chart of amounts")),
@@ -322,9 +322,14 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def sentences(brief: str) -> list[str]:
-    lines = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip() for line in brief.splitlines()]
-    return [s.strip() for line in lines for s in re.split(r"(?<=[.!?])\s+", line) if re.search(r"\w", s)]
+def sentences(brief: str) -> list[tuple[str, bool]]:
+    """Each sentence, with whether it opens a line of a list."""
+
+    out: list[tuple[str, bool]] = []
+    for line in brief.splitlines():
+        bare = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line)
+        out += [(s.strip(), bare != line and at == 0) for at, s in enumerate(re.split(r"(?<=[.!?])\s+", bare.strip())) if re.search(r"\w", s)]
+    return out
 
 
 #: Verbs that begin a new wish in the middle of a sentence.
@@ -341,7 +346,7 @@ def wishes_of(brief: str) -> list[tuple[str, bool]]:
     something. No sentence is left out, so nothing can go missing unseen."""
 
     out: list[tuple[str, bool]] = []
-    for sentence in sentences(brief):
+    for sentence, listed in sentences(brief):
         if re.fullmatch(r"[^.!?]{0,60}:", sentence) or len(_plain(sentence).split()) < 2:
             continue  # "It should:" above a list
         parts: list[str] = []
@@ -350,9 +355,11 @@ def wishes_of(brief: str) -> list[tuple[str, bool]]:
                 parts[-1] = sentence[sentence.index(parts[-1]):sentence.index(bit, sentence.index(parts[-1]) + len(parts[-1])) + len(bit)]
             else:
                 parts.append(bit)
-        for bit in parts:
+        for at, bit in enumerate(parts):
             about = bool(ABOUT.search(bit)) and not re.search(r"\b(?:i|we) (?:also )?(?:want|need|would like)(?: it)? to (?!make|build|have an app)|\bto (?:see|know|find)\b", bit, re.I)
-            out.append((bit.strip(" ,;"), bool(ASKS.search(bit)) and not (about and (re.search(r"\bapp\b", bit, re.I) or not re.search(r"\bshould|let me|show me|remind me\b", bit, re.I)))))
+            mere = about and (re.search(r"\bapp\b", bit, re.I) or not re.search(r"\bshould|let me|show me|remind me\b", bit, re.I))
+            # A line of a list is a wish whatever verb it opens with.
+            out.append((bit.strip(" ,;"), not mere and (bool(ASKS.search(bit)) or (listed and at == 0))))
     return out
 
 
@@ -501,6 +508,8 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             does = one["part"]
             if does == "cannot":
                 row["why"] = CANNOT[one["why"]]
+            if does == "no wish":
+                row["why"] = "I was not sure what this asks for"
             if does == "kept":
                 row["kept"].append(one["of"])
             if does not in ways or does == "kept":
@@ -534,6 +543,7 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             row["state"] = "part"
             row["why"] = row["why"] or "it shows this when you open it, and cannot call you while it is closed"
         elif not made:
-            row["state"] = "cannot" if row["why"] else "said"
+            row["state"] = "cannot"  # it was asked for, so it is owned up to
+            row["why"] = row["why"] or CANNOT["is something else"]
         account.append(row)
     return {"plan": {"title": " ".join(got["title"].split()), "style": got["look"], "things": things, "parts": parts}, "account": account}

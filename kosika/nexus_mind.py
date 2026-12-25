@@ -241,7 +241,7 @@ def running(text: str, health: Callable[[], dict[str, Any]] | None) -> str | Non
 def has_sign(text: str) -> bool:
     """Whether Kosika's own rules know what this ask wants."""
 
-    if study_site.wanted(text):
+    if study_site.wanted(text) or app_build.wanted(text):
         return True
     if job_of(text)["job"] in ("write", "mend", "test"):
         return False  # Kosika's code helper knows a few programs by heart; Nexus writes yours and has it tested
