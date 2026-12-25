@@ -3,6 +3,14 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: Python and Go read into Kosika
+
+`kosika translate FILE.py` or `FILE.go` writes the file's functions in Kosika.
+Each is run beside the original on the same inputs, and only those that answer
+alike are written, with tests made of the original's answers. On functions not
+seen while building it: 134 of 423 in Python, 152 of 673 in Go. See
+`benchmarks/reading/README.md`.
+
 ## Unreleased: the two engines give the same answers
 
 Every built-in method and operator was called in both engines on tens of

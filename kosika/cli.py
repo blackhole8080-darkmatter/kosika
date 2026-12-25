@@ -1488,11 +1488,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     translate_parser = subparsers.add_parser(
         "translate",
-        help="Rewrite a program's functions in Python or Go, and keep the ones "
-        "that give what Kosika gives.",
+        help="Rewrite a program's functions in Python or Go, or a .py or .go "
+        "file's functions in Kosika, and keep the ones that answer alike.",
     )
     translate_parser.add_argument("source", type=Path)
-    translate_parser.add_argument("--to", choices=("python", "go"), default="python")
+    translate_parser.add_argument(
+        "--to",
+        choices=("python", "go", "kosika"),
+        help="Python for a .kos file and Kosika for the others, if not given.",
+    )
     translate_parser.add_argument(
         "--function",
         action="append",
@@ -4264,20 +4268,31 @@ def main() -> int:
         return 0 if spec_report["passed"] == spec_report["tasks"] else 1
 
     if args.command == "translate":
-        from .experts import translate_file
+        from .experts import NotYet, translate_file
+        from .reading import read_file
 
+        other = args.source.suffix in (".py", ".go")
+        to = args.to or ("kosika" if other else "python")
         try:
-            code, verdicts = translate_file(args.source, args.to, args.function)
+            if other != (to == "kosika"):
+                raise ValueError("one side of a translation has to be Kosika")
+            if other:
+                code, verdicts = read_file(args.source, args.function or None)
+            else:
+                code, verdicts = translate_file(args.source, to, args.function)
             if code and args.output is not None:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 args.output.write_text(code, encoding="utf-8")
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, SyntaxError, NotYet) as exc:
             print(f"Translation failed safely: {exc}", file=sys.stderr)
             return 2
         for verdict in verdicts:
             if verdict.proved:
-                tried = verdict.proof.answered + verdict.proof.failed
+                proof = verdict if other else verdict.proof
+                tried = proof.answered + proof.failed
                 said = f"proved   {verdict.function}: the same on {tried} inputs"
+                if other and verdict.plain_only:
+                    said += ", but only for plain English letters"
             else:
                 said = f"left out {verdict.function}: {verdict.reason}"
             print(said, file=sys.stderr)
