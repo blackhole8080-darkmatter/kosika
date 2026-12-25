@@ -7,6 +7,7 @@
 //   gives {tris, towers}: tris is ten numbers a corner (place, facing, three marks, kind 12), and
 //   towers says where each stands ({x, z, w, d, y0, y1, turn}), nearest first, for the plain looks.
 //   KosikaCity.spire([x, z, radius, drop], body, trim)   a temple spire to stand on, its top at height 0
+//   KosikaCity.dressing([x, z, w, d, seed], colours, t)   what stands on that roof: pots, flags, banners, fire bowls
 //   KosikaCity.terrace([x, z, w, d, drop], body, trim)   a carved rooftop with a rail and a small pavilion, its floor at 0
 //
 // The three marks are not a colour. They are the tower's own number, the kind of tower it is, and
@@ -143,5 +144,33 @@
     fine();for(let y=-3.6;y>-drop+1&&y>-40;y-=3.3)m.slab(x,z,y-.16,y+.10,w+.35,d+.35,0);
     // marks become the shot's two stone colours; 11 is a set piece
     const o=new Float32Array(m.out);for(let i=0;i<o.length;i+=10){const c=o[i+7]>.01?trim:body;o[i+6]=c[0];o[i+7]=c[1];o[i+8]=c[2];o[i+9]=11}return o}
-  root.KosikaCity={build,spire,terrace,KIND};
+  // What stands on a lived-in roof: clusters of pots with leaves, low fire bowls, jars, a stack of
+  // crates, and poles with cords of little flags between them and two long banners, all along three
+  // sides (-x, -z, +z) so the middle stays clear. at: [x, z, width, depth, seed] of the roof.
+  // c: {stone, trim, clay, cloth, cloth2, wood}. Cloth moves with t; the rest is made once.
+  const stood={};
+  function dressing(at,c,t){const [x,z,w,d,seed]=at,hw=w/2-.75,hd=d/2-.75,h=(...k)=>{const s=Math.sin(k.reduce((a,b,i)=>a+b*(12.9898+i*65.31),seed*7.13+.7))*43758.5453;return s-Math.floor(s)};
+    const key=JSON.stringify([at,c]),poles=[[-hw,-hd],[-hw,-hd*.33],[-hw,hd*.36],[-hw,hd],[-hw*.18,-hd],[-hw*.18,hd]].map(([a,b])=>[x+a,z+b,2.75+.35*h(a,b)]);
+    const V=(o,p,n,col,k)=>o.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2],k),face=(o,a,b,e,col,k)=>{const u=b.map((v,i)=>v-a[i]),v=e.map((q,i)=>q-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n)||1;n=n.map(q=>q/l);V(o,a,n,col,k);V(o,b,n,col,k);V(o,e,n,col,k)},both=(o,a,b,e,col,k)=>{face(o,a,b,e,col,k);face(o,a,e,b,col,k)};
+    if(!stood[key]){const o=[],piece=(col,f)=>{const m=maker();m.start(0,0,1,3);f(m);for(let i=0;i<m.out.length;i+=10)V(o,m.out.slice(i,i+3),m.out.slice(i+3,i+6),col,11)};
+      for(const [px,pz,H] of poles){piece(c.stone,m=>m.box(px,pz,0,.22,.34,.34,0,.26,.26));piece(c.wood,m=>m.turned(px,pz,[[.2,.045],[H,.032]],7,0));piece(c.trim,m=>m.turned(px,pz,[[H,.03],[H+.05,.075],[H+.12,.06],[H+.24,.004]],8,0))}
+      const pot=(px,pz,r,k)=>{const H=r*1.7;piece(k%3===1?c.stone:c.clay,m=>m.turned(px,pz,[[0,r*.62],[H*.35,r*.98],[H*.66,r],[H*.86,r*.74],[H*.90,r*.92],[H,r*.92]],14,0));piece(c.trim,m=>m.turned(px,pz,[[H*.50,r*1.02],[H*.56,r*1.025]],14,0));
+          const n=16+Math.round(h(k,3)*10),tall=r*(2.2+h(k,4)*2.2);for(let i=0;i<n;i++){const a=i*2.399+h(k,i),q=.25+.75*h(k,i,2),len=tall*(.55+.45*q),out=r*(.35+1.5*(1-q*.5)*h(k,i,5)),s=[Math.sin(a),Math.cos(a)],b=[px+s[0]*r*.3,H*.95,pz+s[1]*r*.3],m=[px+s[0]*out*.7,H+len*.62,pz+s[1]*out*.7],e=[px+s[0]*out*1.35,H+len*.80,pz+s[1]*out*1.35],wd=r*(.16+.14*h(k,i,7)),l=[m[0]+s[1]*wd,m[1],m[2]-s[0]*wd],g=[m[0]-s[1]*wd,m[1],m[2]+s[0]*wd];both(o,b,l,g,c.clay,8);both(o,l,e,g,c.clay,8)}};
+      let k=0;for(const [cx,cz] of [[-hw+.15,-hd+.95],[-hw+.1,hd-1.0],[-hw+.05,hd*.06],[-hw*.55,-hd+.1],[hw*.32,-hd+.05],[-hw*.6,hd-.05],[hw*.30,hd]])for(let i=0;i<3;i++){const r=[.27,.19,.14][i]*(.85+.35*h(k,1)),a=h(k,2)*6.28+i*2.1;pot(x+cx+(i?Math.sin(a)*.42:0),z+cz+(i?Math.cos(a)*.42:0),r,k++)}
+      for(const b of bowls(at)){piece(c.stone,m=>m.turned(b[0],b[1],[[0,.42],[.07,.42],[.10,.30],[.14,.34],[.30,.52],[.34,.52],[.34,.44],[.20,.30]],18,0));piece(c.trim,m=>m.turned(b[0],b[1],[[.25,.475],[.29,.515]],18,0))}
+      const crate=(cx,cz,y,s,a)=>{piece(c.wood,m=>m.box(cx,cz,y,y+s,s,s,a));piece(c.clay,m=>{for(const e of [.02,s-.09])m.slab(cx,cz,y+e,y+e+.07,s*1.05,s*1.05,a)})};
+      crate(x-hw+.2,z-hd*.62,0,.55,.2);crate(x-hw+.25,z-hd*.62+.62,0,.46,-.3);crate(x-hw+.22,z-hd*.62+.1,.55,.40,.6);
+      stood[key]=o}
+    const o=stood[key].slice();
+    // cords of flags: each hangs from a sagging line and swings about it
+    for(const [i,j] of [[0,1],[1,2],[2,3],[0,4],[3,5]]){const [ax,az,ah]=poles[i],[bx,bz,bh]=poles[j],L=Math.hypot(bx-ax,bz-az),n=Math.round(L/.30),P=u=>[ax+(bx-ax)*u,(ah-.08)+(bh-ah)*u-.42*4*u*(1-u)+.03*Math.sin(t*2.1+i+u*3),az+(bz-az)*u],s=[-(bz-az)/L,(bx-ax)/L];
+      for(let q=0;q<n;q++){const u=(q+.12)/n,v=(q+.88)/n,A=P(u),B=P(v),sw=.10*Math.sin(t*4.3+q*.9+i*2)+.07,m=[(A[0]+B[0])/2+s[0]*sw,(A[1]+B[1])/2-.27,(A[2]+B[2])/2+s[1]*sw];both(o,A,B,m,[c.cloth,c.trim,c.cloth2][(q+i)%3],11);const C=P(q/n),D=P((q+1)/n);both(o,C,D,[D[0],D[1]-.018,D[2]],c.wood,11);both(o,C,[D[0],D[1]-.018,D[2]],[C[0],C[1]-.018,C[2]],c.wood,11)}}
+    // two long banners off the inner poles: cloth with a border and a round mark, rolling in the wind
+    for(const i of [1,2]){const [px,pz,H]=poles[i],W=.62,T=H-.35,R=30,Q=16,at2=(u,v)=>{const a=v*v;return [px+.06+a*(.16+.10*Math.sin(t*3.1+v*5+i))+.045*Math.sin(v*7-t*4.4+u*2+i),T-v*1.85-.12*(1-Math.abs(u-.5)*2)*(v>.99?1:0),pz+(i===1?1:-1)*(.05+u*W)+.05*a*Math.sin(t*2.2+i)]};
+      for(let r=0;r<R;r++)for(let q=0;q<Q;q++){const u=q/Q,v=r/R,A=at2(u,v),B=at2(u+1/Q,v),C=at2(u+1/Q,v+1/R),D=at2(u,v+1/R),edge=q<2||q>Q-3||r<2||r>R-3,mark=Math.hypot((u+.5/Q-.5)*W,(v+.5/R-.42)*1.85),col=edge||mark<.20&&mark>.11||mark<.05?c.trim:i===1?c.cloth:c.cloth2;both(o,A,B,C,col,11);both(o,A,C,D,col,11)}
+      both(o,[px,T+.03,pz],[px,T+.03,pz+(i===1?1:-1)*(W+.12)],[px,T,pz+(i===1?1:-1)*(W+.12)],c.wood,11)}
+    return o}
+  // where the low fire bowls stand, so that fire can be put in them
+  function bowls(at){const [x,z,w,d]=at;return [[x-w/2+1.7,z-d*.20],[x-w/2+1.7,z+d*.24]]}
+  root.KosikaCity={build,spire,terrace,dressing,bowls,KIND};
 })(typeof window!=='undefined'?window:globalThis);

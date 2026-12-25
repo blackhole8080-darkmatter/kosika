@@ -79,6 +79,40 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Steps between ways of standing
+
+New: `std/software_steps.kos`. A figure goes from stance to stance on its feet: it walks, turns round
+by stepping, or moves one foot, with the heel landing first and the arms swinging against the legs.
+`examples/software/change_of_watch.kos`, "Change of Watch", is a 16 second short acted this way.
+
+Tests: 6 in `software_steps.kos` and 1 in `change_of_watch.kos`, on both engines. They measure that no
+foot on the floor slides 12 mm or more between film frames, or sinks 4 mm, and that one is always down.
+Untested: live playback on a laptop. It walks forward only, on level ground, and does not look out for
+other figures or for set pieces in the way.
+
+## 2026-12-25 · Bodies with a waist, and ways of standing
+
+Changed: `software/figure.js` reshapes the film figures: a narrower waist, sloping shoulders, fuller
+thighs that taper to the knee, a calf, a woman's build of its own, a higher belt, trousers that hang
+and boots that follow the leg. Wrists, ankles, bone names and material codes are as they were.
+New: `std/software_stance.kos` has six standing poses with the weight on one leg, a mirror and a way
+to place and turn them. `examples/software/lookout.kos`, "The Lookout", is a short made of them.
+
+Tests: 5 in `software_stance.kos` on both engines, 1 in `lookout.kos`, and the Software page tests.
+Untested: live playback on a laptop. The stances hold still: there is no step from one to the next.
+
+## 2026-12-25 · Faces closer to modern anime
+
+Changed: `software/figure.js` gives men, women and heavy builds their own jaw, cheeks, neck and eyes.
+Eyes at rest are cut by their lids instead of showing white all round, and kit words "wide eyes",
+"narrow eyes", "sharp eyes" and "tired eyes" change them. Lips are thinner, the fringe is swept locks,
+and fear and smiles are softer on women. `software/sculpt.js` lets locks pass in front of the drawn
+brows and ends long hair in points. `software/styles.js` paints lighter lips and folds.
+
+Tests: `tests/test_software_page.py`, one new test on eye shape by build and by eye word. Chalkboard,
+comic, clay and painted were compared with the last version on a figure with no film kit.
+Untested: live playback on a laptop. Faces are still simpler than hand-drawn film close-ups.
+
 ## 2026-12-24 · Heads that turn, in the school style
 
 Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The
@@ -127,6 +161,23 @@ of the track's true beats; the ninth waits for a line to finish, and the plan sa
 
 Untested: how it sounds, which was measured and never heard; a real recorded song; a run on a
 laptop. A video used as a shot is not searched for camera angles or words.
+
+## 2026-12-24 · "The long duel" at dusk
+
+Changed: `examples/software/long_duel_dusk.kos` takes the grey fight of `long_duel.kos` with every
+key unchanged and dresses it: characters, city roof, wind, dust, faces, 20 camera shots, the look
+"sandhya". New in `std/software.kos`: `sw_dressing`, what stands on a rooftop (plants, crates, fire
+bowls, flags, banners) and the rain left on its floor, and `sw_bowls`, where to put its fires. In
+the six film styles: roofs have worn paving, puddles that mirror what stands over them, and
+firelight; flames and dust are painted (they were flat spikes and hard white balls); cloth rests on
+the trousers instead of the leg inside them. Sandhya has a deeper shade and a slightly lower sun.
+
+Tests run: long_duel_dusk.kos 3 and std/software.kos 25 on both engines; `tests/test_software_page.py`,
+hash baseline and std name clashes 35 passed; Go tests pass. Chalkboard, comic, clay, painted, nagari and
+agni compared with the first dusk version on two frames each: no pixel differs.
+
+Untested: playback on a laptop. Known: a sword can still pass through cloth, and a puddle can only
+mirror what the camera already sees.
 
 ## 2026-12-24 · Modern clothes and hands that gesture
 

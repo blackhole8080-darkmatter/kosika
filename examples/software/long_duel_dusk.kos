@@ -1,0 +1,84 @@
+// "The long duel at dusk": the grey fight of long_duel.kos, dressed as a film. The motion is that
+// file's own, key for key: this one only adds what a style pass may add. Two characters, a city
+// roof, wind, dust, faces that act, twenty camera shots and the look "sandhya", golden dusk.
+// Written by hand; no model took part. Silent.
+//   kosika run examples/software/long_duel_dusk.kos --max-function-calls 1000000
+import "std/software.kos"
+import "std/software_acting.kos"
+import "std/software_anime.kos"
+import "std/software_fx.kos"
+import "long_duel.kos"
+
+record DuskDuel { scene: SwScene problems: Text[] }
+
+// One shot of the cut: from t0 to t1, from one eye and point to another. The next key follows
+// within a frame, so the picture cuts. Every eye is on the same side of the fight (+x), so the
+// rival is always on the left and Kiran on the right.
+fn from(t0: Number, t1: Number, eye: Number[], look: Number[], eye2: Number[], look2: Number[], fov: Number) -> SwCamKey[] {
+  return [sw_camera(t0, eye, look, fov), sw_camera(((t1 - 0.02) * 1000).round() / 1000, eye2, look2, fov)]
+}
+fn filmed(T: Number) -> SwCamKey[] {
+  let first = from(0, 1.55, [7.6, 0.6, 0.2], [0, 1.5, 0.25], [6.2, 0.8, 0.25], [0, 1.3, 0.25], 40)
+    .concat(from(1.55, 3.4, [1.35, 1.5, -2.3], [0, 1.2, 0.6], [1.5, 1.45, -2.1], [0, 1.2, 0.6], 42))
+    .concat(from(3.4, 4.4, [3.0, 0.8, 0.5], [0, 1.1, 0.2], [2.8, 0.8, 0.2], [0, 1.1, 0.0], 46))
+    .concat(from(4.4, 5.5, [2.35, 1.75, 2.3], [0, 1.15, -0.25], [2.2, 1.7, 2.1], [0, 1.15, -0.25], 42))
+    .concat(from(5.5, 6.1, [1.35, 1.5, -0.35], [0, 1.6, 0.95], [1.25, 1.5, -0.25], [0, 1.6, 0.95], 34))
+    .concat(from(6.1, 7.3, [2.9, 1.2, -0.3], [0, 1.2, 0.1], [2.7, 1.2, -0.2], [0, 1.2, 0.1], 46))
+    .concat(from(7.3, 9.0, [3.7, 0.25, -1.9], [0, 1.4, -0.9], [3.7, 0.25, -1.9], [0, 1.2, -1.4], 52))
+    .concat(from(9.0, 11.0, [3.8, 1.2, -0.5], [0, 1.1, -0.6], [3.3, 1.1, -0.9], [0, 1.1, -1.1], 44))
+  let second = from(11.0, 12.7, [2.35, 1.75, 1.0], [0, 1.15, -1.5], [2.2, 1.7, 0.8], [0, 1.15, -1.5], 42)
+    .concat(from(12.7, 13.9, [1.4, 1.4, -3.5], [0, 1.25, -0.6], [1.5, 1.35, -3.3], [0, 1.25, -0.6], 42))
+    .concat(from(13.9, 15.6, [1.75, 1.25, -0.55], [0, 1.3, -1.95], [1.65, 1.1, -0.6], [0, 1.2, -1.95], 44))
+    .concat(from(15.6, 17.3, [3.9, 0.2, 1.1], [0, 1.4, 0.2], [3.9, 0.2, 1.1], [0, 1.2, 0.4], 52))
+    .concat(from(17.3, 19.0, [3.7, 1.1, -0.6], [0, 1.1, -0.5], [3.2, 1.0, 0.1], [0, 1.1, 0.1], 46))
+    .concat(from(19.0, 20.2, [1.35, 1.4, -0.4], [0, 1.55, 0.95], [1.2, 1.4, -0.3], [0, 1.55, 0.95], 36))
+  let last = from(20.2, 21.9, [2.4, 1.75, 2.2], [0, 1.15, -0.2], [2.2, 1.65, 2.0], [0, 1.15, -0.2], 42)
+    .concat(from(21.9, 23.1, [1.4, 1.35, 0.45], [0, 1.4, -0.75], [1.2, 1.35, 0.3], [0, 1.4, -0.75], 36))
+    .concat(from(23.1, 24.45, [2.9, 0.6, 0.3], [0, 1.1, 0.2], [3.0, 0.6, 0.9], [0, 0.8, 0.9], 50))
+    .concat(from(24.45, 26.25, [1.5, 1.5, -3.0], [0, 0.95, 1.2], [1.35, 1.45, -2.7], [0, 1.05, 1.2], 42))
+    .concat(from(26.25, 27.6, [4.4, 0.5, 1.5], [0, 1.1, 1.3], [4.1, 0.5, 1.9], [0, 0.9, 1.7], 46))
+    .concat([sw_camera(27.6, [2.3, 0.5, 2.4], [0, 1.55, 0.45], 48), sw_camera(T, [1.6, 0.7, 1.9], [0, 1.6, 0.45], 48)])
+  return first.concat(second).concat(last)
+}
+
+// Dust where a body or a quick foot meets the roof.
+fn dust() -> SwProp[] {
+  return [sw_dust(0, 0.4, 3.55, 0.45), sw_dust(0, 0 - 1.95, 8.15, 1), sw_dust(0, 0 - 0.1, 9.3, 0.6), sw_dust(0, 0 - 1.4, 10.15, 0.45), sw_dust(0, 0.95, 16.45, 1.25),
+    sw_dust(0, 0 - 0.85, 17.6, 0.6), sw_dust(0, 0 - 0.2, 23.25, 0.45), sw_dust(0, 2.1, 23.95, 1.5), sw_dust(0, 0.35, 26.55, 0.6), sw_dust(0, 3.3, 27.1, 1.5)]
+}
+
+fn dressed() -> SwScene { return dress(long_duel()) }
+
+// the grey fight in, the same fight dressed out
+fn dress(grey: SwScene) -> SwScene {
+  let s = grey
+  let T = s.seconds
+  let kiran = ac_face([{t: 0, what: "curious"}, {t: 1.0, what: "afraid"}, {t: 4.5, what: "determined"}, {t: 9.4, what: "calm"}, {t: 15.8, what: "determined"}, {t: 24.2, what: "sad"}, {t: 26.0, what: "determined"}, {t: 28, what: "tender"}], T)
+  let rival = ac_face([{t: 0, what: "smirking"}, {t: 1.0, what: "shouting"}, {t: 4.6, what: "smirking"}, {t: 9.2, what: "angry"}, {t: 15.8, what: "shouting"}, {t: 17.4, what: "afraid"}, {t: 18.9, what: "shouting"}, {t: 20.6, what: "afraid"}, {t: 23.6, what: "surprised"}, {t: 24.6, what: "angry"}, {t: 27.4, what: "sad"}], T)
+  let kits: SwProp[] = [
+    {kind: "kit: anime, young man, clean shaven, spiky hair, no jewellery, teal coat, long sash", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, black hair, full beard, heavy brow, armbands, red sash, red cloak", at: [1, 0, 0], size: 1, t0: 0, t1: T},
+    sw_city(-80, 26, 90, 3, 520, 0, T), sw_terrace(1.5, 0.3, 15, 15, 80, 0, T), sw_dressing(1.5, 0.3, 15, 15, 3, 0.6, 0, T), sw_blow(0 - 3.5, 1.8, 0, T)]
+  return sw_with_look({..s, title: "The long duel at dusk", camera: filmed(T), tracks: s.tracks.concat(kiran).concat(sw_as("rival", rival)), props: (for p in s.props where p.kind != "floor" { p }).concat(kits).concat(dust()).concat(for b in sw_bowls(1.5, 0.3, 15, 15) { sw_fire(b[0], b[1], 0.95, 0, T) })}, "sandhya")
+}
+fn shot() -> DuskDuel { let s = dressed()
+  return {scene: s, problems: sw_problems(s)} }
+workflow main() -> DuskDuel {
+  step make {
+    let out: DuskDuel = shot()
+    return out
+  }
+}
+
+test "at dusk the fight keeps every key of the grey one" {
+  grey = long_duel()
+  s = dress(grey)
+  expect s.tracks.slice(0, grey.tracks.length()) == grey.tracks and s.seconds == grey.seconds and s.beats == grey.beats
+}
+test "at dusk the fight passes the check that Save runs" {
+  expect sw_problems(dressed()) == []
+}
+test "it is filmed in twenty shots, all from one side of the fight, so left stays left" {
+  keys = filmed(29.1)
+  expect keys.length() == 40 and (for k in keys where k.eye[0] <= 0.9 { k }) == []
+}

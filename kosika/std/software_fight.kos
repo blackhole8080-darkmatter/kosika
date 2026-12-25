@@ -33,7 +33,7 @@ import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_ik.kos"
 
-export [sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise, sw_backhand, sw_thrust, sw_combo, sw_duck, sw_duck_at, sw_lean_back, sw_sway_back, sw_side_lean, sw_side_step, sw_shift, sw_blocked, sw_recoil, sw_combo_parried, sw_doubled, sw_struck, sw_blade, sw_blade_gap, sw_body_line, sw_contact_problems]
+export [SwLimb, sw_limbs, sw_blade_limb, sw_sword_problems, sw_guard, sw_windup, sw_strike, sw_follow_through, sw_swing, sw_knocked, sw_airborne, sw_on_back, sw_sitting, sw_squat, sw_knockdown, sw_get_up, sw_throw, sw_parry, sw_parry_at, sw_low_draw, sw_leap_strike, sw_kneel, sw_sky_raise, sw_backhand, sw_thrust, sw_combo, sw_duck, sw_duck_at, sw_lean_back, sw_sway_back, sw_side_lean, sw_side_step, sw_shift, sw_blocked, sw_recoil, sw_combo_parried, sw_doubled, sw_struck, sw_blade, sw_blade_gap, sw_body_line, sw_contact_problems]
 
 fn sw_guard() -> SwJoint[] {
   return [sw_j("root", "py", 0.9), sw_j("root", "x", 0), sw_j("chest", "x", 8), sw_j("chest", "y", 0), sw_j("head", "x", -4), sw_j("head", "y", 0),
@@ -358,6 +358,53 @@ fn sw_body_line(scene: SwScene, who: Text, t: Number) -> Number[][] {
   let pre = if who == "" { "" } else { who + "." }
   return [sw_point_of(scene, pre + "root", [0, 0, 0], t), sw_point_of(scene, pre + "head", [0, 0.12, 0], t)]
 }
+// The bones of a figure's arms and legs at t, each a line from joint to joint, with its name.
+record SwLimb { name: Text line: Number[][] }
+fn sw_limbs(scene: SwScene, who: Text, t: Number) -> SwLimb[] {
+  let pre = if who == "" { "" } else { who + "." }
+  let parts = ["arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+  let names = ["left upper arm", "left forearm", "right upper arm", "right forearm", "left thigh", "left shin", "right thigh", "right shin"]
+  return for i in 0 until 8 { {name: names[i], line: [sw_point_of(scene, pre + parts[i], [0, 0, 0], t), sw_point_of(scene, pre + parts[i], [0, if i < 4 { 0 - 0.31 } else { 0 - 0.45 }, 0], t)]} }
+}
+// The arm or leg of `limbs` the blade cuts into (its cutting two thirds within 6 cm of the bone,
+// which is about the limb's own thickness), or "" when it cuts none.
+fn sw_blade_limb(blade: Number[][], limbs: SwLimb[]) -> Text {
+  for l in limbs { if sw_blade_in(blade, l.line) < 0.06 { return l.name } }
+  return ""
+}
+// The same readings from frames already worked out for one drawing (sw_frames), `names` being
+// the scene's part names in the same order.
+fn sw_frame_named(fr: SwFrame[], names: Text[], name: Text) -> SwFrame {
+  for i in 0 until names.length() where names[i] == name { return fr[i] }
+  return {r: [1, 0, 0, 0, 1, 0, 0, 0, 1], at: [0, 0, 0]}
+}
+fn sw_blade_in_frames(fr: SwFrame[], names: Text[], scene: SwScene, who: Text, size: Number, t: Number) -> Number[][] {
+  let pre = if who == "" { "" } else { who + "." }
+  let a = 11.53 + sw_at(scene, pre + "fore_r", "wrist", t, 0)
+  let f = sw_frame_named(fr, names, pre + "fore_r")
+  let h = sw_point_in(f, [0, -0.33, 0])
+  let e = sw_point_in(f, [0, -0.33 - a.sin(), a.cos()])
+  let d = [e[0] - h[0], e[1] - h[1], e[2] - h[2]]
+  return [[h[0] + d[0] * 0.1, h[1] + d[1] * 0.1, h[2] + d[2] * 0.1], [h[0] + d[0] * size, h[1] + d[1] * size, h[2] + d[2] * size]]
+}
+fn sw_body_in_frames(fr: SwFrame[], names: Text[], who: Text) -> Number[][] {
+  let pre = if who == "" { "" } else { who + "." }
+  // the hips' own place, and 12 cm up the head's own y axis (its frame's second column)
+  let head = sw_frame_named(fr, names, pre + "head")
+  return [sw_frame_named(fr, names, pre + "root").at, [head.at[0] + head.r[1] * 0.12, head.at[1] + head.r[4] * 0.12, head.at[2] + head.r[7] * 0.12]]
+}
+fn sw_limbs_in_frames(fr: SwFrame[], names: Text[], who: Text) -> SwLimb[] {
+  let pre = if who == "" { "" } else { who + "." }
+  let parts = ["arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+  let words = ["left upper arm", "left forearm", "right upper arm", "right forearm", "left thigh", "left shin", "right thigh", "right shin"]
+  // a limb runs from its joint (the frame's own place) down its own y axis (the frame's second
+  // column), worked out here rather than by a call for each end
+  return for i in 0 until 8 {
+    let f = sw_frame_named(fr, names, pre + parts[i])
+    let len = if i < 4 { 0.31 } else { 0.45 }
+    {name: words[i], line: [f.at, [f.at[0] - f.r[1] * len, f.at[1] - f.r[4] * len, f.at[2] - f.r[7] * len]]}
+  }
+}
 // How far a point is from the line between a and b.
 fn sw_off_line(p: Number[], a: Number[], b: Number[]) -> Number {
   let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
@@ -371,6 +418,19 @@ fn sw_off_line(p: Number[], a: Number[], b: Number[]) -> Number {
 // How deep a blade goes into a body: the least distance from the body's line of the blade's
 // outer two thirds (the part that cuts).
 fn sw_blade_in(blade: Number[][], body: Number[][]) -> Number {
+  // far apart, the gap between the two middles less both half-lengths is close enough: no point
+  // of the blade can be nearer than that, and it is already too far to touch anything
+  let mx = (blade[0][0] + blade[1][0] - body[0][0] - body[1][0]) / 2
+  let my = (blade[0][1] + blade[1][1] - body[0][1] - body[1][1]) / 2
+  let mz = (blade[0][2] + blade[1][2] - body[0][2] - body[1][2]) / 2
+  let bx = blade[1][0] - blade[0][0]
+  let by = blade[1][1] - blade[0][1]
+  let bz = blade[1][2] - blade[0][2]
+  let lx = body[1][0] - body[0][0]
+  let ly = body[1][1] - body[0][1]
+  let lz = body[1][2] - body[0][2]
+  let bound = (mx * mx + my * my + mz * mz).sqrt() - (bx * bx + by * by + bz * bz).sqrt() / 2 - (lx * lx + ly * ly + lz * lz).sqrt() / 2
+  if bound > 1 { return bound }
   var best = 100.0
   for i in 0 until 6 {
     let u = 0.33 + i * 0.134
@@ -378,47 +438,102 @@ fn sw_blade_in(blade: Number[][], body: Number[][]) -> Number {
   }
   return best
 }
+// What is wrong in one drawing at t, as sw_contact_problems tells it: five slots, empty when fine.
+fn sw_contact_at(scene: SwScene, rig: SwRig, names: Text[], a: Text, size_a: Number, b: Text, size_b: Number, name_a: Text, name_b: Text, planned: Bool, apart: Number, t: Number) -> Text[] {
+  let fr = sw_frames_by(rig, t)
+  let body_a = sw_body_in_frames(fr, names, a)
+  let body_b = sw_body_in_frames(fr, names, b)
+  var close = 100.0
+  // two bodies can only come within 28 cm with the hips under 1.4 m apart, however far they lean
+  for j in 0 until (if apart < 1.4 { 5 } else { 0 }) {
+    let u = j / 4
+    close = close.min(sw_off_line([body_a[0][0] + (body_a[1][0] - body_a[0][0]) * u, body_a[0][1] + (body_a[1][1] - body_a[0][1]) * u, body_a[0][2] + (body_a[1][2] - body_a[0][2]) * u], body_b[0], body_b[1]))
+  }
+  let blade_a = sw_blade_in_frames(fr, names, scene, a, size_a, t)
+  let blade_b = sw_blade_in_frames(fr, names, scene, b, size_b, t)
+  let in_b = sw_blade_in(blade_a, body_b)
+  let in_a = sw_blade_in(blade_b, body_a)
+  // a limb reaches at most about 0.9 m from the body's line, so only a blade that near is read against them
+  let limb_b = if planned or in_b > 0.9 { "" } else { sw_blade_limb(blade_a, sw_limbs_in_frames(fr, names, b)) }
+  let limb_a = if planned or in_a > 0.9 { "" } else { sw_blade_limb(blade_b, sw_limbs_in_frames(fr, names, a)) }
+  return [
+    if not planned and in_b < 0.15 { name_a + "'s blade passes through " + name_b } else { "" },
+    if not planned and in_a < 0.15 { name_b + "'s blade passes through " + name_a } else { "" },
+    if close < 0.28 { name_a + " and " + name_b + " pass through each other" } else { "" },
+    if limb_b != "" { name_a + "'s blade passes through " + name_b + "'s " + limb_b } else { "" },
+    if limb_a != "" { name_b + "'s blade passes through " + name_a + "'s " + limb_a } else { "" }
+  ]
+}
+
 // Where, between t0 and t1, the fight goes wrong: a blade inside the other fighter (closer than
 // 15 cm to the line of the body) outside a planned hit (from 0.1 s before each time in `hits` to
 // 0.6 s after), or the two bodies closer than 28 cm, so they would pass through each other. Read
-// eight times a second; each run of bad drawings is told once, with its times. Only the parts it
-// reads are kept (hips, chest, head, sword arm), so each reading looks through few tracks.
+// on every drawing (12 a second, as the editor draws on twos, so it reads the same frames as the
+// editor's live box); each run of bad drawings is told once, with its times. A blade through
+// an arm or a leg (sw_blade_limb) is told the same way. Only the parts it reads are kept (the
+// body and the limbs, not the feet), so each reading looks through fewer tracks. A drawing where the
+// two hips stand further apart than both blades and arms can reach is passed at once, reading only
+// the two roots, so a long fight costs little where the fighters keep their distance.
 fn sw_contact_problems(whole: SwScene, a: Text, size_a: Number, b: Text, size_b: Number, hits: Number[], t0: Number, t1: Number) -> Text[] {
   let pa = if a == "" { "" } else { a + "." }
   let pb = if b == "" { "" } else { b + "." }
-  let keep = ["root", "chest", "head", "arm_r", "fore_r"]
+  let keep = ["root", "chest", "head", "arm_l", "fore_l", "arm_r", "fore_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
   let wanted = (for k in keep { pa + k }).concat(for k in keep { pb + k })
   let scene = {..whole, parts: for p in whole.parts where wanted.contains(p.name) { p }, tracks: for tr in whole.tracks where wanted.contains(tr.part) { tr }}
+  let names = for p in scene.parts { p.name }
+  let rig = sw_rig_of(scene)
+  // the two hips, by their place among the parts
+  let ia = (for i in 0 until names.length() where names[i] == pa + "root" { i })[0]
+  let ib = (for i in 0 until names.length() where names[i] == pb + "root" { i })[0]
   let name_a = if a == "" { "the first figure" } else { a }
   let name_b = if b == "" { "the first figure" } else { b }
-  let n = ((t1 - t0) * 8).round().max(1)
+  let n = ((t1 - t0) * 12 + 0.000001).floor().max(1)
   var out: Text[] = []
-  var runs = ["", "", ""]
-  var starts = [0, 0, 0]
-  var lasts = [0, 0, 0]
+  var runs = ["", "", "", "", ""]
+  var starts = [0, 0, 0, 0, 0]
+  var lasts = [0, 0, 0, 0, 0]
+  let reach = size_a.max(size_b) + 1.9
   for i in 0 until n + 1 {
-    let t = t0 + (t1 - t0) * i / n
+    let t = (t0 + i / 12).min(t1)
+    let dx = sw_at_in(rig.tracks[ia], "px", t, rig.parts[ia].joint[0]) - sw_at_in(rig.tracks[ib], "px", t, rig.parts[ib].joint[0])
+    let dz = sw_at_in(rig.tracks[ia], "pz", t, rig.parts[ia].joint[2]) - sw_at_in(rig.tracks[ib], "pz", t, rig.parts[ib].joint[2])
+    let apart = (dx * dx + dz * dz).sqrt()
     let planned = (for h in hits where t >= h - 0.1 and t <= h + 0.6 { 1 }).length() > 0
-    let body_a = sw_body_line(scene, a, t)
-    let body_b = sw_body_line(scene, b, t)
-    var close = 100.0
-    for j in 0 until 5 {
-      let u = j / 4
-      close = close.min(sw_off_line([body_a[0][0] + (body_a[1][0] - body_a[0][0]) * u, body_a[0][1] + (body_a[1][1] - body_a[0][1]) * u, body_a[0][2] + (body_a[1][2] - body_a[0][2]) * u], body_b[0], body_b[1]))
-    }
-    let bad = [
-      if not planned and sw_blade_in(sw_blade(scene, a, size_a, t), body_b) < 0.15 { name_a + "'s blade passes through " + name_b } else { "" },
-      if not planned and sw_blade_in(sw_blade(scene, b, size_b, t), body_a) < 0.15 { name_b + "'s blade passes through " + name_a } else { "" },
-      if close < 0.28 { name_a + " and " + name_b + " pass through each other" } else { "" }
-    ]
-    for k in 0 until 3 {
+    let bad = if apart < reach { sw_contact_at(scene, rig, names, a, size_a, b, size_b, name_a, name_b, planned, apart, t) } else { ["", "", "", "", ""] }
+    for k in 0 until 5 {
       if bad[k] != "" and runs[k] == "" { starts = starts.set(k, t) }
       if bad[k] != "" { lasts = lasts.set(k, t) }
       if bad[k] == "" and runs[k] != "" { out = out.append(f"from {(starts[k] * 100).round() / 100} s to {(lasts[k] * 100).round() / 100} s " + runs[k]) }
       runs = runs.set(k, bad[k])
     }
   }
-  for k in 0 until 3 where runs[k] != "" { out = out.append(f"from {(starts[k] * 100).round() / 100} s to {(lasts[k] * 100).round() / 100} s " + runs[k]) }
+  for k in 0 until 5 where runs[k] != "" { out = out.append(f"from {(starts[k] * 100).round() / 100} s to {(lasts[k] * 100).round() / 100} s " + runs[k]) }
+  return out
+}
+
+// The blade problems a saved shot is checked for: for each pair of fighters (the crowd left out),
+// a sword prop's blade inside the other's body or through an arm or a leg, outside a planned hit.
+// A sword prop names its fighter by `at[0]` (0 the first figure, 1 the next) and its blade length
+// by `size`; an "impact" prop marks a planned hit at its t0. Bodies passing through each other are
+// left to sw_path_problems.
+fn sw_sword_problems(s: SwScene) -> Text[] {
+  let all = sw_figures(s)
+  let main = for f in all where not f.starts_with("crowd") { f }
+  let hits = for p in s.props where p.kind == "impact" { p.t0 }
+  let swords = for p in s.props where p.kind == "sword" { p }
+  var out: Text[] = []
+  for i in 0 until main.length() {
+    for j in i + 1 until main.length() {
+      let sa = for p in swords where all.length() > p.at[0].round() and all[p.at[0].round()] == main[i] { p }
+      let sb = for p in swords where all.length() > p.at[0].round() and all[p.at[0].round()] == main[j] { p }
+      if not (sa.is_empty() and sb.is_empty()) {
+        let name_a = if main[i] == "" { "the first figure" } else { main[i] }
+        let name_b = if main[j] == "" { "the first figure" } else { main[j] }
+        let found = sw_contact_problems(s, main[i], if sa.is_empty() { 0.95 } else { sa[0].size }, main[j], if sb.is_empty() { 0.95 } else { sb[0].size }, hits, 0, s.seconds)
+        out = out.concat(for f in found where (not sa.is_empty() and f.contains(name_a + "'s blade")) or (not sb.is_empty() and f.contains(name_b + "'s blade")) { f })
+      }
+    }
+  }
   return out
 }
 
@@ -465,6 +580,19 @@ test "the contact check catches a blade through a body and two bodies in one pla
   planned = sw_contact_problems(hit, "", 0.95, "rival", 1.05, [0.1], 0, 0.6)
   overlap = sw_contact_problems(crowded, "", 0.95, "rival", 1.05, [], 0, 1)
   expect through == ["from 0 s to 1 s the first figure's blade passes through rival"] and planned == [] and sw_contact_problems(clear, "", 0.95, "rival", 1.05, [], 0, 1) == [] and overlap.length() == 1 and overlap[0].ends_with("pass through each other")
+}
+
+test "the contact check catches a blade through an arm, and lets a blade a pace away pass" {
+  me = sw_over(sw_pose(0, 1, sw_thrust()), [sw_track("root", "pz", [sw_key(0, 0 - 0.7)])])
+  figures = sw_figure().concat(sw_figure_as("rival", 1.18))
+  cam = [sw_camera(0, [4, 1, 0], [0, 1, 0], 40)]
+  tip = sw_blade(sw_scene("me", 1, sw_figure(), sw_join(me), cam, [], []), "", 0.95, 0.5)[1]
+  // the rival stands side on, his left upper arm across the line of the thrust; then a pace away
+  arm = sw_over(sw_pose(0, 1, sw_guard()), [sw_track("root", "y", [sw_key(0, 90)]), sw_track("root", "pz", [sw_key(0, tip[2] + 0.01)]), sw_track("root", "px", [sw_key(0, 0 - 0.75)]), sw_track("root", "py", [sw_key(0, tip[1] - 0.57)])])
+  beside = sw_over(sw_pose(0, 1, sw_guard()), [sw_track("root", "y", [sw_key(0, 90)]), sw_track("root", "pz", [sw_key(0, tip[2] + 0.01)]), sw_track("root", "px", [sw_key(0, 0 - 1.6)]), sw_track("root", "py", [sw_key(0, tip[1] - 0.57)])])
+  cut = sw_contact_problems(sw_scene("arm", 1, figures, sw_join(me).concat(sw_as("rival", sw_join(arm))), cam, [], []), "", 0.95, "rival", 1.05, [], 0, 1)
+  clear = sw_contact_problems(sw_scene("by", 1, figures, sw_join(me).concat(sw_as("rival", sw_join(beside))), cam, [], []), "", 0.95, "rival", 1.05, [], 0, 1)
+  expect (for c in cut where c.ends_with("passes through rival's left upper arm") { c }).length() > 0 and (for c in clear where c.contains("passes through rival's ") { c }) == []
 }
 
 test "a thrown ball falls, bounces lower and comes to rest" {

@@ -66,19 +66,19 @@ vec3 formAt(vec3 p,vec3 r){float her=look.x,mus=look.y;vec3 h=(p-headAt)/.98;flo
     up-=.85*spot(e-vec2(.0,.0770),vec2(.0115,.0030));                                                                // under its tip
     up+=.80*stroke(e,vec2(.0,.1230),vec2(.0,.0930),.0042);up+=.70*spot(e-vec2(.0,.0880),vec2(.0055,.0042));            // along its bridge
     up+=.42*spot(e-vec2(.047,.1010),vec2(.0135,.0060));                                                              // the cheekbone, and the hollow below it
-    up-=(.30-.24*her)*stroke(e,vec2(.070,.0930),vec2(.040,.0640),.0115);up-=.34*(1.-her*.5)*stroke(e,vec2(.0175,.0820),vec2(.0265,.0640),.0030);
+    up-=(.30-.24*her)*stroke(e,vec2(.070,.0930),vec2(.040,.0640),.0115);up-=.15*(1.-her*.7)*stroke(e,vec2(.0175,.0820),vec2(.0265,.0640),.0030);
     up+=.26*spot(e-vec2(.0,.1640),vec2(.030,.013));up-=.34*spot(e-vec2(.068,.1500),vec2(.010,.022));                  // brow and temple
     up+=.22*spot(e-vec2(.0,.0365),vec2(.011,.0065));up-=.50*spot(e-vec2(.0,.0480),vec2(.0110,.0028));                 // chin
     up-=.30*stroke(e,vec2(.0,.0760),vec2(.0,.0680),.0020);
     red+=.62*spot(e-vec2(.044,.0930),vec2(.018,.011))+.50*spot(e-vec2(.0,.0890),vec2(.011,.008));                     // cheeks and nose
     float joy=feel.x,ang=feel.y,sad=feel.z,fr8=feel.w;
-    up+=.55*joy*spot(e-vec2(.043,.0925),vec2(.015,.0085));up-=.75*joy*stroke(e,vec2(.0185,.0860),vec2(.0315,.0610),.0030);red+=.40*joy*spot(e-vec2(.044,.0920),vec2(.018,.011)); // a smile bunches the cheek and folds the skin round it
+    up+=.55*joy*spot(e-vec2(.043,.0925),vec2(.015,.0085));up-=.75*(1.-.75*her)*joy*stroke(e,vec2(.0185,.0860),vec2(.0315,.0610),.0030);red+=.40*joy*spot(e-vec2(.044,.0920),vec2(.018,.011)); // a smile bunches the cheek and folds the skin round it
     up-=.95*ang*stroke(e,vec2(.0052,.1310),vec2(.0046,.1450),.0026);up-=.55*ang*spot(e-vec2(.021,.1315),vec2(.017,.0060));up+=.40*ang*spot(e-vec2(.0,.1400),vec2(.0030,.007));up-=.60*ang*stroke(e,vec2(.0130,.0900),vec2(.0255,.0690),.0030);red+=.35*ang*spot(e-vec2(.020,.0980),vec2(.026,.016)); // anger knots the brow and draws the nose up
     up-=.50*sad*stroke(e,vec2(.0040,.1555),vec2(.0250,.1590),.0022);up-=.40*sad*spot(e-vec2(.0300,.1045),vec2(.017,.0042));red+=.65*sad*(spot(e-vec2(.034,.1065),vec2(.020,.0075))+spot(e-vec2(.0,.0880),vec2(.010,.008))); // grief creases the forehead and reddens the eyes and nose
     up-=.42*fr8*(stroke(e,vec2(.0,.1590),vec2(.036,.1580),.0020)+stroke(e,vec2(.0,.1670),vec2(.031,.1665),.0020));red*=1.-.75*fr8; // fright lifts the forehead into lines and drains the cheeks
     float bow=.0060-.0016*exp(-ex*ex*40000.),wide=smoothstep(.0215,.0120,ex);
     lips=wide*smoothstep(-.0012,.0008,.0615+bow*wide*(.75+.35*her)-h.y)*smoothstep(-.0012,.0008,h.y-(.0615-.0082*wide*(.85+.25*her)));up+=.40*lips*spot(e-vec2(.004,.0565),vec2(.0075,.0022));up-=.25*lips*step(.0615,h.y);
-    up*=fr*(up<0.?1.-.45*her:1.);red*=fr*(1.-.35*her);lips*=fr;
+    up*=fr*(up<0.?1.-.45*her:1.);red*=fr*(1.-.35*her);lips*=fr*mix(.30,.38,her);
     red+=.7*smoothstep(.074,.082,ex)*step(h.z,.02)*step(h.y,.15);up-=.7*spot(vec2(h.y-.111,h.z+.004),vec2(.010,.0055))*smoothstep(.074,.080,ex);up*=head;} // ears
   vec3 q=p-chestAt;float bx=abs(q.x);vec2 b=vec2(bx,q.y);float trunk=step(bx,.24)*smoothstep(.50,.47,q.y+step(.045,bx)*.02);float f=smoothstep(-.1,.35,r.z)*trunk,k=smoothstep(.1,-.35,r.z)*trunk,m=mus*(1.-her);
   if(f>0.){float t=0.;
@@ -212,7 +212,7 @@ void main(){vec4 pa=vp*vec4(a+normalize(eye-a)*.012,1.),pb=vp*vec4(b+normalize(e
   const paint=program(FULL,`in vec2 uv; out vec4 o; ${NOISE}
 uniform sampler2D gA,gN,gP; uniform highp sampler2DShadow sm; uniform mat4 lvp; uniform vec2 res; uniform float px; // px: pixels here for one pixel of a 1280-wide frame
 uniform vec3 eye,cr,cu,cf; uniform vec2 tanf; uniform vec3 L; uniform float time,boil; uniform int kindOf; uniform float city,lift; uniform vec4 sun; // direction, size; city: whether the shot stands in one, and how far it has risen
-uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
+uniform float wetRoof; uniform vec4 fireA,fireB; uniform vec3 set,sky0,sky1,sky2,sunC,ground,hill0,hill1,hill2,leafC,ink,shade,edgeC,paper,accent;
 uniform float cut,deep,rim,gloss,line,taper,dots,hatch,off,brush,haze; uniform vec3 hit; uniform vec4 plate; // plate: with its last number 1, plain colour behind the figures instead of a sky; hit: an impact frame's centre on screen, and whether there is one
 float dotsAt(vec2 p,float k,float cell,float ang){vec2 g=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p/cell;float r=.66*sqrt(clamp(k,0.,1.));float d=length(fract(g)-.5),aa=1./cell;return 1.-smoothstep(r-aa,r+aa,d);}
 float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
@@ -274,6 +274,17 @@ float shadowAt(vec3 w,vec3 n){vec4 q=lvp*vec4(w+n*.035+L*.02,1.);vec3 c=q.xyz*.5
   float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=texture(sm,vec3(c.xy+vec2(i,j)*1.2/${SHADOW}.,c.z-.0008));return s/9.;}
 // lines ruled every per metres, wd wide, that fade before they crowd into a grey: mpp is the metres one pixel covers
 float ruled(float x,float per,float wd,float mpp){float d=abs(fract(x/per+.5)-.5)*per,w=max(wd,mpp*.9);return (1.-smoothstep(w*.5,w*.5+mpp*.9,d))*smoothstep(2.6,7.,per/mpp);}
+// a paved roof: courses of worn stone laid with staggered joints. x the stone's own tone, y the joint, z a crack, w how bare its middle is
+// the light of a fire on what stands near it, in two flat steps with a brushed edge
+float firelit(vec3 w,vec3 n,vec4 F,float wob){if(F.w<=0.)return 0.;vec3 v=F.xyz-w;float d=length(v),flick=1.+.10*(h1(vec2(boil,F.x))-.5),f=F.w*flick*(1.-d/(3.4*sqrt(F.w)))*(.35+.65*max(dot(n,v/max(d,.001)),0.))+wob*.06;return smoothstep(.16,.19,f)*.42+smoothstep(.40,.43,f)*.58;}
+vec4 pavedAt(vec2 q,float mpp){float row=floor(q.y/.62),r0=h1(vec2(row,2.)),len=.86+.5*h1(vec2(row,5.)),u=q.x/len+r0,cell=floor(u);
+  vec2 g=vec2((u-cell)*len,q.y-row*.62),e=vec2(min(g.x,len-g.x),min(g.y,.62-g.y))+(vn(q*9.)-.5)*.018; float corner=length(max(vec2(.045)-e,0.)),edge=min(min(e.x,e.y),.045-corner),fine=1.-smoothstep(.05,.22,mpp);
+  float r=h1(vec2(cell*3.+.5,row)),j=(1.-smoothstep(.008,.008+max(.006,mpp*1.2),edge))*fine; float cr1=abs(vn(q*3.1+r*40.)-.5+(vn(q*13.)-.5)*.16);
+  return vec4(r,j,(1.-smoothstep(.006,.006+max(.010,mpp),cr1))*step(.80,h1(vec2(cell,row+9.)))*fine,smoothstep(.02,.16,edge));}
+// what a puddle at w shows: whatever stands in the way of the mirrored look, found in the picture itself, or the sky
+vec3 mirrorAt(vec3 w,vec3 R,vec2 p){for(int i=0;i<26;i++){float t=.05*pow(1.235,float(i)); vec3 v=w+R*t-eye; float z=dot(v,cf); if(z<.05)break; vec2 s=vec2(dot(v,cr)/(z*tanf.x),dot(v,cu)/(z*tanf.y))*.5+.5; if(any(lessThan(s,vec2(0.)))||any(greaterThan(s,vec2(1.))))break;
+    ivec2 a=ivec2(s*res);vec4 H=texelFetch(gP,a,0);float far=length(v);if(H.w>0.&&H.w<far&&H.w>far-.10-t*.30&&H.y>.03&&H.w<40.)return texelFetch(gA,a,0).rgb*mix(shade,vec3(1.),.45);}
+  vec3 d=normalize(vec3(R.x,max(R.y,.02),R.z)); return mix(mix(hill1,hill2,.5),skyAt(d,p),smoothstep(.10,.22,d.y+(vn(vec2(atan(d.x,-d.z)*26.,1.))-.5)*.16));}
 // the city: pigment by distance, each tower its own mix, with its floors, arches, friezes and ribs drawn on in line
 vec3 cityAt(vec4 A,vec3 n,vec4 P,vec2 f,float ws,out vec3 lineC,out float glow){float far=P.w,mpp=far*2.*tanf.y/res.y,id=A.r*255.,ty=floor(A.g*8.+.5),hf=A.b,s1=h1(vec2(id,3.7)),s2=h1(vec2(id,9.1)),s3=h1(vec2(id,17.3)); glow=0.;
   float t=clamp(log(max(far,22.)/22.)/log(17.),0.,1.); t=clamp(t+(s2-.5)*.20,0.,1.);
@@ -356,7 +367,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
   } else if(town){c=cityAt(A,N.xyz,P,f,ws,lineC,glow);}
   else if(bg){c=skyAt(d,p);}
   else if(flatC){c=A.rgb; glow=max(0.,lum(A.rgb)-.6)*.5;}
-  else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush,l=dot(n,L)*.5+.5;
+  else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush*(k>.5&&k<1.5?.30:1.),l=dot(n,L)*.5+.5; // the edge of a shadow runs clean over skin
     if(k<1.5||(k>9.5&&k<12.)){ // figures, wood and set pieces
       float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,soft=bare<1.?.034:.012,lit=smoothstep(cut-soft,cut+soft,cl)*smoothstep(.35,.6,sh+wob*.15);
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
@@ -372,8 +383,8 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       c=mix(sd,hi,lit); if(bare<1.)c=mix(c,base*vec3(1.02,.72,.62),.34*lit*(1.-smoothstep(cut+.02,cut+.05,cl))); // blood under the skin, where light turns to shade
       if(bare<1.){ // skin holds a soft sheen where it turns to the light, and gathers shade where something stands close over it
         vec3 H=normalize(L+E);float s=pow(max(dot(n,H),0.),22.);c=mix(c,min(base*1.28+edgeC*.16,vec3(1.)),smoothstep(.45,.75,s+wob*.12)*.60*lit);
-        float occ=0.,reach=.055/P.w/tanf.y*res.y*.5;for(int i=0;i<10;i++){float a=float(i)*2.399+h1(floor(f/2.))*1.5,q3=reach*sqrt((float(i)+.7)/10.);vec4 P1=texelFetch(gP,clamp(ivec2(p+vec2(cos(a),sin(a))*q3),ivec2(0),ivec2(res)-1),0);if(P1.w>0.){vec3 v=P1.xyz-P.xyz;float dl=length(v);occ+=max(0.,dot(n,v)/max(dl,1e-4)-.18)*smoothstep(.13,.04,dl);}}
-        c=mix(c,c*mix(shade,vec3(1.),.30)*.80,smoothstep(.10,.34,occ/10.)*.75);}
+        float occ=0.,reach=.055/P.w/tanf.y*res.y*.5;for(int i=0;i<22;i++){float a=float(i)*2.399+h1(p)*.6,q3=reach*sqrt((float(i)+.7)/22.);vec4 P1=texelFetch(gP,clamp(ivec2(p+vec2(cos(a),sin(a))*q3),ivec2(0),ivec2(res)-1),0);if(P1.w>0.){vec3 v=P1.xyz-P.xyz;float dl=length(v);occ+=max(0.,dot(n,v)/max(dl,1e-4)-.18)*smoothstep(.13,.04,dl);}}
+        c=mix(c,c*mix(shade,vec3(1.),.30)*.80,smoothstep(.10,.34,occ/22.)*.75);}
       if(dots>0.&&lit>.5) c=mix(c,sd,dotsAt(f,(cut+.20-l)/.20*dots,6.,.52));
       if(A.a*32.>.12&&A.a*32.<.45){float v=dot(n,normalize(cu*.80+E*.62)),z=.03*sin(atan(n.x,n.z)*22.)+.02*sin(atan(n.x,n.z)*9.);c=mix(c,mix(base,edgeC,.42),smoothstep(.885,.895,v+z)*(1.-smoothstep(.955,.965,v-z))*max(lit,.30));} // the ring of light on hair, fainter in the shade
       if(gloss>0.&&k<1.5&&!(A.a*32.>.12&&A.a*32.<.45)){vec3 R=reflect(-E,n);float s=smoothstep(.965,.975,dot(R,L)),b=smoothstep(.80,.83,dot(R,normalize(L*vec3(-.6,1.,-.6)+cr*.3)));c=mix(c,vec3(1.),s*gloss*sh);c=mix(c,mix(c,sky1,.5),b*gloss*.3);glow+=s*gloss*.7;}
@@ -381,6 +392,14 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
         float in_=0.;for(int i=1;i<4;i++)in_=max(in_,dist(texelFetch(gP,clamp(ivec2(p-lv*w*.5*float(i)),ivec2(0),ivec2(res)-1),0)));if(in_>P.w+.22)w*=.3; // a strap thinner than its lit edge keeps most of its own colour
         ivec2 at=clamp(ivec2(p+lv*(w+line*px*.5)),ivec2(0),ivec2(res)-1);float d1=dist(texelFetch(gP,at,0)),k1=texelFetch(gA,at,0).a*32.;if(d1>P.w+.22&&!(k1>4.5&&k1<5.5)){c=mix(c,edgeC,.92);glow+=.35;}}
       if(k>9.5){float f2=fbm(P.xz*3.+P.y*4.);c*=1.+(f2-.5)*brush*.5;}
+      if(fireA.w+fireB.w>0.){float fl=min(1.,firelit(P.xyz,n,fireA,wob)+firelit(P.xyz,n,fireB,wob));c=mix(c,min(c*vec3(1.30,1.02,.78)+base*vec3(.62,.30,.06),vec3(1.)),fl*.62);}
+      if(k>10.5&&n.y>.95&&abs(P.y)<.004){ // the floor of a roof
+        float mpp=P.w*2.*tanf.y/res.y/max(abs(E.y),.10); vec4 st=pavedAt(P.xz,mpp); float lit2=smoothstep(.35,.6,sh+wob*.15),old=fbm(P.xz*.7+4.);
+        c*=1.+(st.x-.5)*.30; c=mix(c,c*mix(hill1,vec3(1.),.45)*1.25,step(.72,st.x)*.55); c=mix(c,min(c*1.14+.015,vec3(1.)),st.w*smoothstep(.45,.6,vn(P.xz*5.+st.x*20.))*.5*lit2);
+        c=mix(c,c*mix(shade,vec3(1.),.35),smoothstep(.52,.62,old)*.40); c=mix(c,mix(c*shade,ink,.35),max(st.y*.85,st.z*.7));
+        if(wetRoof>0.){float m=fbm(P.xz*vec2(.42,.55)+11.)+(vn(P.xz*3.)-.5)*.05-st.y*.012,w=smoothstep(.0,.012,m-(.66-.14*wetRoof)),rimw=smoothstep(-.035,0.,m-(.66-.14*wetRoof));
+          c=mix(c,c*mix(shade,vec3(1.),.35),rimw*.7); if(w>0.){vec2 rp=vec2(vn(P.xz*7.+vec2(boil*.13,0.)),vn(P.xz*7.+vec2(5.,boil*.11)))-.5; vec3 R=reflect(-E,normalize(vec3(rp.x*.035,1.,rp.y*.035))); float fr=.42+.50*pow(1.-clamp(E.y,0.,1.),3.);
+            vec3 m2=mirrorAt(P.xyz,R,p); c=mix(c,mix(c*.55,m2,fr),w); float ripple=vn(vec2(dot(P.xz,cr.xz)*2.2,dot(P.xz,normalize(cf.xz))*17.+time*.8)),spark_=smoothstep(.955,.995,dot(R,L))*smoothstep(.56,.62,ripple); c=mix(c,sunC,spark_*w*lit2*.85); glow+=spark_*w*lit2*.06; }}}
     } else if(k<2.5){ // the floor: the ground colour in broad strokes, and the figures' cast shadows
       float s=fbm(P.xz*vec2(.55,1.9)),s2=fbm(P.xz*vec2(2.6,7.)+3.); c=ground; c=mix(c,c*shade*1.35,smoothstep(.55,.58,s)*.34*(.4+brush)); c=mix(c,mix(c,paper,.30),smoothstep(.64,.67,s2)*.6*brush);
       float dk=1.-smoothstep(.35,.6,sh+wob*.2); vec3 sd=mix(ground*shade*.85,ink,.25+.6*deep); if(dots>0.) sd=mix(sd,ground*shade,1.-dotsAt(f,.62,6.,.5)); c=mix(c,sd,dk*.9);
@@ -407,7 +426,14 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
 void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.xy),0); if(P.w>0.&&P.w<vD-.12) discard;
   float a=0.; vec3 c=body_; float glow=0.;
   float wide=pow(1.-u,.8)*s; // the crescent: widest at the blade, a point at its tail
-  if(how==0){ // flame: tongues that lick outward and back along the arc, in flat tones with an ink edge
+  if(how==10){ // fire: tongues that rise and tear off, pale at the heart
+    float h=v,t=time*1.6+s*3.; float x=u+(vn(vec2(h*2.6-t*1.7,s*9.))-.5)*.75*h+(vn(vec2(h*6.-t*3.,s*5.+u))-.5)*.30*h; float w=.52*pow(max(1.-h,0.),.62)*smoothstep(-.06,.16,h)*(1.+.25*sin(t*5.+s)); float tongue=(fbm(vec2(u*3.4+s*7.,h*2.2-t*2.2))-.5)*1.15*smoothstep(.1,.8,h);
+    float m=1.-abs(x)/max(w,.001)+tongue; if(m<=0.||h>.99) discard; float heat=m*1.05+(1.-h)*.55-.35; c=heat>.92?core:heat>.44?body_:outer; a=smoothstep(0.,.10,m);
+  } else if(how==9){ // a puff of dust: a ragged painted cloud, light on top, that thins out from its edge as it ages
+    float age=fract(s),seed=floor(s);vec2 q=vec2(u,v);float n=fbm(q*1.7+seed*3.1+vec2(0.,-age*.8)),n2=vn(q*5.+seed*7.+floor(boil*.5)*.3),m=1.-length(q)+(n-.5)*1.15+(n2-.5)*.22-age*.55;
+    if(m<=0.) discard; float t=v*.55+(n-.5)*1.3+.12; c=mix(outer,body_,smoothstep(-.04,.04,t)); c=mix(c,core,smoothstep(.30,.40,t)*.55);
+    a=smoothstep(0.,.16,m)*(1.-age)*.78*smoothstep(0.,.05,age); if(P.w>0.) a*=smoothstep(-.12,.16,P.w-vD);
+  } else if(how==0){ // flame: tongues that lick outward and back along the arc, in flat tones with an ink edge
     float n=fbm(vec2(u*5.+boil*.35,v*3.2)),n2=vn(vec2(u*15.+boil*.7,v*2.)); float top=1.+.26*wide*(n*1.5-.35)+.12*wide*n2,low=1.-.62*wide*(1.-.35*n);
     float m=min(top-v,v-low); if(m<0.) discard; float h=m/max(top-low,.01)*2.; float fl=fbm(vec2(v*13.+n*2.,u*2.5+boil*.2));
     float heat=h*1.15+(1.-u)*.35+(fl-.5)*.9; c=heat>.98?core:heat>.52?body_:outer; a=1.; if(m<.022) c=ink; glow=heat>.98?.8:heat>.52?.5:.25;
@@ -470,13 +496,17 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     // 3. the painting
     const f=norm(o.cam.look.map((v,i)=>v-o.cam.eye[i])),r=norm(cross(f,[0,1,0])),u=cross(r,f),tf=Math.tan(o.cam.fov*Math.PI/360);
     gl.bindFramebuffer(gl.FRAMEBUFFER,b.c.f);gl.disable(gl.DEPTH_TEST);gl.useProgram(paint.p);bind(paint,{gA:b.A,gN:b.N,gP:b.P,sm:smT});
-    set(paint,{lvp,city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
+    set(paint,{lvp,wetRoof:o.wet||0,fireA:(o.fires||[])[0]||[0,0,0,0],fireB:(o.fires||[])[1]||[0,0,0,0],city:o.city?1:0,lift:o.cityLift||0,set:hex(S.set),res:[w,h],px,eye:o.cam.eye,cr:r,cu:u,cf:f,tanf:[tf*o.W/o.H,tf],L:o.light,time:o.t,boil:o.boil,sun:o.sun||[0,1,0,0],hit:o.impact?[o.impact[0],o.impact[1],1]:[0,0,0],plate:o.plate?[...o.plate,1]:[0,0,0,0],
       sky0:hex(S.sky[0]),sky1:hex(S.sky[1]),sky2:hex(S.sky[2]),sunC:hex(S.sun),ground:hex(S.ground),hill0:hex(S.hills[0]),hill1:hex(S.hills[1]),hill2:hex(S.hills[2]),leafC:hex(S.leaves),ink:hex(S.ink),shade:hex(S.shade),edgeC:hex(S.edge_light),paper:hex(S.paper),accent:hex(S.accent),
       cut:D.cut,deep:D.deep,rim:D.rim,gloss:D.gloss,line:D.line,taper:D.taper,dots:D.dots,hatch:D.hatch,off:D.off,brush:D.brush,haze:D.haze});
     const sky=SKY[S.name]===undefined?0:SKY[S.name];gl.uniform1i(paint.u.kindOf,sky);gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6);
     // 4. sword trails
     if(o.trails.length&&!o.impact){gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:hex(S.trail[0]),body_:hex(S.trail[1]),outer:hex(S.trail[2]),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,HOW[S.trail_kind]||0);
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);for(const q of o.trails){gl.bufferData(gl.ARRAY_BUFFER,q,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,q.length/6)}gl.disable(gl.BLEND)}
+    if(o.puffs&&o.puffs.length&&!o.impact){const g=hex(S.ground),mix3=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:mix3(g,hex(S.paper),.62),body_:mix3(g,hex(S.paper),.34),outer:mix3(g,hex(S.shade),.38),ink:hex(S.ink),time:o.t,boil:o.boil,px});gl.uniform1i(trail.u.how,9);
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,o.puffs,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,o.puffs.length/6);gl.disable(gl.BLEND)}
+    if(o.flames&&o.flames.length&&!o.impact){gl.useProgram(trail.p);bind(trail,{gP:b.P});set(trail,{vp:o.vp,eye:o.cam.eye,core:hex(S.trail[0]),body_:hex(S.trail[1]),outer:hex(S.trail[2]),ink:hex(S.ink),time:Math.floor(o.t*12)/12,boil:o.boil,px});gl.uniform1i(trail.u.how,10);
+      gl.enable(gl.BLEND);gl.blendColor(0,0,0,.42);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.CONSTANT_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.bindVertexArray(trVAO);gl.bindBuffer(gl.ARRAY_BUFFER,tb);gl.bufferData(gl.ARRAY_BUFFER,o.flames,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,o.flames.length/6);gl.disable(gl.BLEND)}
     // 5. the lens
     const pass=(to,src,step,first)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,b.bw,b.bh);gl.useProgram(blur.p);bind(blur,{src});set(blur,{step_:step,first});gl.bindVertexArray(quadVAO);gl.drawArrays(gl.TRIANGLES,0,6)},k=px*2.2/ss/b.bw*ss/4;
     pass(b.x.f,b.C,[k*4*.5,0],1);pass(b.y.f,b.b0,[0,k*4*.5*b.bw/b.bh],0);

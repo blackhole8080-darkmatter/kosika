@@ -22,14 +22,14 @@
 // sw_knockdown and the rest, travelling the way the figure faces), each pose eased into from
 // where the figure is. A step's last keys hold to the end of the shot, so a fallen man stays down
 // and a raised sword stays up. Then sw_keep_up lifts the hips wherever a blend between poses
-// would sink a foot, so what comes back stands on the floor.
+// would sink a foot (from a second before the beat, where its first keys bend the curve in), so what comes back stands on the floor.
 
 import "std/software.kos"
 import "std/software_anime.kos"
 import "std/software_fight.kos"
 import "std/software_ik.kos"
 
-export [SwBeatStep, SwBeatPlan, SwBeatWord, SwBeatAsk, SwBeatKeyed, sw_beat_words, sw_beat_plan, sw_beat_pose, sw_beat_key]
+export [SwBeatStep, SwBeatPlan, SwBeatWord, SwBeatAsk, SwBeatKeyed, sw_beat_words, sw_beat_plan, sw_beat_pose, sw_beat_key, sw_beat_hop]
 
 record SwBeatWord { said: Text[] kind: Text name: Text seconds: Number role: Text stays: Bool }
 record SwBeatStep { who: Text kind: Text name: Text t0: Number seconds: Number stays: Bool said: Text }
@@ -173,23 +173,53 @@ fn sw_beat_tracks(scene: SwScene, s: SwBeatStep, t0: Number) -> SwTrack[] {
   let z = sw_beat_now(scene, pre + "root", "pz", t0)
   let turn = ((sw_at(scene, pre + "root", "y", t0, 0) % 360) + 360) % 360
   let ahead = if turn > 90 and turn < 270 { 0 - 1 } else { 1 }
+  // an attack from out of reach steps in first, to just outside sword's length
+  let close = sw_beat_close(scene, s, z, t0)
+  let step_in = if close == 0 { none } else { [sw_track("root", "pz", [sw_key(t0, z), sw_key(t0 + 0.3, z + close)])] }
   if s.kind == "move" {
-    return match s.name {
+    let moved = match s.name {
       case "combo" { sw_combo(none, t0) }
-      case "hop" { sw_hop(none, t0, x, z, 1.6 * ahead) }
+      case "hop" { sw_hop(none, t0, x, z, sw_beat_hop(scene, s.who, z, ahead, t0)) }
       case "knockdown" { sw_knockdown(none, t0, x, z, 1.2 * ahead) }
       case "getup" { sw_get_up(none, t0) }
       case _ { sw_swing(none, t0) }
     }
+    return moved.concat(step_in)
   }
   let ease = (s.seconds / 3).min(0.15)
   let t1 = t0 + s.seconds
   let guard = sw_guard()
-  return for j in sw_beat_pose(s.name) {
+  let posed = for j in sw_beat_pose(s.name) {
     let from = sw_beat_now(scene, pre + j.part, j.axis, t0)
     let back = (for g in guard where g.part == j.part and g.axis == j.axis { g.v }).concat([from])[0]
     {part: j.part, axis: j.axis, keys: if s.stays { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1, j.v)] } else { [sw_key(t0, from), sw_key(t0 + ease, j.v), sw_key(t1 - ease, j.v), sw_key(t1, back)] }}
   }
+  return posed.concat(step_in)
+}
+
+// How far an attack carries the attacker along z before it strikes: with the other fighter more
+// than 1.9 m away, in to 1.7 m (just outside sword's length, so the blades cross and the other's
+// dodge or parry still clears); otherwise 0. Only attacks step in.
+fn sw_beat_close(scene: SwScene, s: SwBeatStep, z: Number, t0: Number) -> Number {
+  let attacks = for w in sw_beat_words() where w.name == s.name and w.role == "attack" { w }
+  let others = for f in sw_figures(scene) where f != s.who { f }
+  if attacks.is_empty() or others.is_empty() { return 0 }
+  let oz = sw_beat_now(scene, if others[0] == "" { "root" } else { others[0] + ".root" }, "pz", t0)
+  let gap = (oz - z).abs()
+  if gap <= 1.9 { return 0 }
+  return if oz > z { gap - 1.7 } else { 1.7 - gap }
+}
+
+// How far a hop carries a fighter along z: 1.6 m the way it faces, but it lands at sword's length
+// from the other fighter (1.5 m between the hips, where two blades cross but neither reaches the
+// other's body), and with less than half a metre of room it leaps back instead.
+fn sw_beat_hop(scene: SwScene, who: Text, z: Number, ahead: Number, t0: Number) -> Number {
+  let others = for f in sw_figures(scene) where f != who { f }
+  if others.is_empty() { return 1.6 * ahead }
+  let oz = sw_beat_now(scene, if others[0] == "" { "root" } else { others[0] + ".root" }, "pz", t0)
+  let toward = (oz - z) * ahead > 0
+  let room = (oz - z).abs() - 1.5
+  return if not toward { 1.6 * ahead } else { if room >= 0.5 { room.min(1.6) * ahead } else { 0 - 1.2 * ahead } }
 }
 
 // The plan keyed onto the shot from `at`; see the note at the top.
@@ -202,10 +232,30 @@ fn sw_beat_key(scene: SwScene, plan: SwBeatPlan, at: Number) -> SwScene {
     // each track holds its last key to the end of the shot
     let held = for tr in own { {part: tr.part, axis: tr.axis, keys: if tr.keys[tr.keys.length() - 1].t < s.seconds { tr.keys.append(sw_key(s.seconds, tr.keys[tr.keys.length() - 1].v)) } else { tr.keys }} }
     let named = if step.who == "" { held } else { sw_as(step.who, held) }
-    s = {..s, tracks: sw_join(sw_over(s.tracks, named))}
+    s = {..s, tracks: sw_lay(s.tracks, named)}
     if not moved.contains(step.who) { moved = moved.append(step.who) }
   }
-  for who in moved { s = sw_keep_up(s, who, at, (at + plan.seconds + 0.3).min(s.seconds)) }
+  // a fighter who leaps back out of reach is followed: the other presses in to 1.7 m as he lands,
+  // so the fight doesn't stand about apart until the next attack
+  for step in plan.steps where step.name == "hop" {
+    let others = for f in sw_figures(s) where f != step.who { f }
+    if not others.is_empty() {
+      let op = if others[0] == "" { "root" } else { others[0] + ".root" }
+      let me = if step.who == "" { "root" } else { step.who + ".root" }
+      let land = at + step.t0 + step.seconds
+      let oz = sw_beat_now(s, op, "pz", land)
+      let jz = sw_beat_now(s, me, "pz", land)
+      if (oz - jz).abs() > 1.9 and land + 0.4 <= s.seconds {
+        let to = if oz > jz { jz + 1.7 } else { jz - 1.7 }
+        let press = [sw_track("root", "pz", [sw_key(land - 0.3, oz), sw_key(land + 0.1, to), sw_key(s.seconds, to)])]
+        s = {..s, tracks: sw_lay(s.tracks, if others[0] == "" { press } else { sw_as(others[0], press) })}
+        if not moved.contains(others[0]) { moved = moved.append(others[0]) }
+      }
+    }
+  }
+  // from a second before: a new move's first keys change the curve back into the last one, and
+  // that blend can sink a foot before the move starts
+  for who in moved { s = sw_keep_up(s, who, (at - 1).max(0), (at + plan.seconds + 0.3).min(s.seconds)) }
   return s
 }
 
@@ -241,4 +291,14 @@ test "a keyed beat stands on the floor, the fallen man stays down and the sword 
 test "an ending pose stays, and a part with no verb, or about something with no figure, is not guessed" {
   p = sw_beat_plan("Kiran kneels. Kiran raises his sword to the sky. Kiran looks around, the moon rises", ["", "rival"])
   expect p.steps.length() == 2 and p.steps[0].stays and p.steps[1].name == "sky_raise" and p.steps[1].t0 == 1 and p.unknown == ["kiran looks around", "the moon rises"]
+}
+
+test "a hop lands at sword's length from the other fighter, and with no room leaps back" {
+  T = 4
+  kiran = [sw_track("root", "pz", [sw_key(0, 0 - 1.75)])].concat(sw_pose(0, T, sw_guard()))
+  rival = [sw_track("root", "y", [sw_key(0, 180)]), sw_track("root", "pz", [sw_key(0, 0.75)])].concat(sw_pose(0, T, sw_guard()))
+  shot = sw_scene("on guard", T, sw_figure().concat(sw_figure_as("rival", 1.18)), sw_join(kiran).concat(sw_as("rival", sw_join(rival))), [sw_camera(0, [5, 1.4, 0], [0, 1, 0], 44)], [], [])
+  once = sw_beat_key(shot, sw_beat_plan("Kiran jumps", sw_figures(shot)), 0.5)
+  twice = sw_beat_key(once, sw_beat_plan("Kiran jumps", sw_figures(once)), 2.2)
+  expect sw_beat_hop(shot, "", 0 - 1.75, 1, 0) == 1 and sw_at(once, "root", "pz", 3.9, 0) == (0 - 0.75) and sw_at(twice, "root", "pz", 3.9, 0) == (0 - 1.95)
 }

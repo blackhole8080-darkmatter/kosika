@@ -251,6 +251,48 @@ console.log(JSON.stringify({sound,open,low,colours:[...colours].sort()}));
         self.assertEqual(made["colours"], ["0.111", "0.711"])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_what_stands_on_a_roof_keeps_its_middle_clear_and_only_its_cloth_moves(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const C=globalThis.KosikaCity,k=v=>[v,v,v],c={stone:k(.1),trim:k(.2),clay:k(.3),cloth:k(.4),cloth2:k(.5),wood:k(.6)},at=[1,2,15,14,3],a=C.dressing(at,c,1),b=C.dressing(at,c,1),d=C.dressing(at,c,1.7);
+let sound=a.length%30===0,near=1e9,out=0,moved=new Set();for(let i=0;i<a.length;i+=10){for(let j=0;j<10;j++)sound=sound&&Number.isFinite(a[i+j]);const x=a[i]-1,z=a[i+2]-2;near=Math.min(near,Math.hypot(x,z));out=Math.max(out,Math.abs(x)-7.5,Math.abs(z)-7);
+  if(Math.abs(a[i]-d[i])+Math.abs(a[i+1]-d[i+1])+Math.abs(a[i+2]-d[i+2])>1e-6)moved.add(a[i+6])}
+console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),near,out,moved:[...moved].sort(),bowls:C.bowls(at)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "city.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"] and made["same"])
+        self.assertGreater(made["near"], 3.5)  # room for a fight
+        self.assertLess(made["out"], 0.5)
+        self.assertEqual(made["moved"], [0.2, 0.4, 0.5, 0.6])  # flags, their cords and the banners
+        # std/software.kos says where the bowls are, so that fire can be put in them
+        for (x, z), (u, v) in zip(made["bowls"], [[1 - 7.5 + 1.7, 2 - 14 * 0.2], [1 - 7.5 + 1.7, 2 + 14 * 0.24]]):
+            self.assertAlmostEqual(x, u)
+            self.assertAlmostEqual(z, v)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_faces_differ_and_an_eye_at_rest_is_cut_by_its_lids(self) -> None:
+        script = r"""
+globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,c=[.5,.5,.5],iris=[.3,.2,.1],out={};
+for(const [n,look] of Object.entries({man:{},lean:{bulk:-.6},broad:{bulk:1},woman:{woman:true},sharp:{face:{eyes:'sharp'}},wide:{face:{eyes:'wide'}}})){
+  const f=F.face({blink:0,smile:0,brow:0,open:0,look,white:[1,1,1],iris,pupil:[0,0,0],ink:[0,0,0],hair:c,skin:c,dark:c,lit:1});
+  const span=s=>{const y=[...s.a,...s.b].map(p=>p[1]),x=[...s.a,...s.b].map(p=>p[0]);return [Math.max(...y)-Math.min(...y),Math.max(...x)-Math.min(...x)]};
+  const white=span(f.strips.find(s=>s.col.every(v=>v===1))),eye=f.strips.find(s=>s.col===iris),i=span(eye);
+  out[n]={tall:white[0]/white[1],iris:i[0]/white[0],wide:i[1]/i[0],sound:f.strips.every(s=>[...s.a,...s.b].flat().every(Number.isFinite))}}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name, eye in made.items():
+            with self.subTest(name):
+                self.assertTrue(eye["sound"])
+                self.assertGreater(eye["iris"], 0.75)  # an iris with white all round it stares
+        self.assertGreater(made["woman"]["tall"], made["lean"]["tall"])
+        self.assertGreater(made["lean"]["tall"], made["broad"]["tall"])
+        self.assertGreater(made["wide"]["tall"], made["sharp"]["tall"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;
@@ -363,6 +405,24 @@ console.log(JSON.stringify({flat:tip(-1,0),fist:tip(1,0),point:tip(1,1),left:tip
         self.assertLess(made["point"][1], -0.37)  # pointing keeps the index finger out of the fist
         self.assertAlmostEqual(made["left"][0], -made["right"][0], places=6)
         self.assertEqual([made["rest"][0], made["hilt"][0], made["thrown"][0], made["guard"][0]], [0, 1, -1, 1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_dust_in_the_film_styles_is_puffs_that_spread_rise_and_end(self) -> None:
+        page = Path(sp.PLAYER).read_text(encoding="utf-8")
+        made = page[page.index("function dustPuffs(") : page.index("function swordTrails(")]
+        script = made + r"""
+const V={sub:(a,b)=>a.map((v,i)=>v-b[i]),add:(a,b)=>a.map((v,i)=>v+b[i]),mul:(a,k)=>a.map(v=>v*k),len:a=>Math.hypot(...a),norm:a=>V.mul(a,1/(Math.hypot(...a)||1)),cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
+const hash=n=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)},cam={eye:[4,1,0],look:[0,1,0]},props=[{kind:'dust',at:[0,1,1],t0:2,t1:3}];
+const at=t=>{const d=dustPuffs(props,t,cam);let wide=0,ages=[],near=[];for(let i=0;i<d.length;i+=36){wide=Math.max(wide,Math.abs(d[i+2]-1));ages.push(d[i+5]%1);near.push(Math.hypot(4-(d[i]+d[i+12])/2,1-(d[i+1]+d[i+13])/2,(d[i+2]+d[i+14])/2))}
+  return {n:d.length/36,wide,age:Math.max(0,...ages),sorted:near.every((v,i)=>!i||v<=near[i-1]+1e-4),whole:d.every(isFinite)}};
+console.log(JSON.stringify([1.9,2.1,2.8,3.1].map(at)));
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True)
+        before, early, late, after = json.loads(run.stdout)
+        self.assertEqual([before["n"], early["n"], late["n"], after["n"]], [0, 18, 18, 0])
+        self.assertTrue(early["whole"] and late["whole"] and early["sorted"] and late["sorted"])
+        self.assertGreater(late["wide"], early["wide"])
+        self.assertTrue(early["age"] < late["age"] < 1)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_modern_clothes_come_from_words_and_every_garment_is_cut_whole(self) -> None:
@@ -483,6 +543,41 @@ console.log(JSON.stringify(out));
                 sp.critic(frame, model)
         with self.assertRaises(sp.SoftwareError):
             sp.critic("not a picture", model)
+
+    def test_saving_checks_each_sword_and_a_hit_needs_an_impact(self) -> None:
+        scene = sp.open_shot("exchange")["scene"]
+        self.assertEqual(sp.save_shot("planned", scene)["problems"], [])
+        scene["props"] = [p for p in scene["props"] if p["kind"] != "impact"]
+        found = sp.save_shot("unplanned", scene)["problems"]
+        self.assertTrue(any("blade passes through" in f for f in found), found)
+
+    def test_the_crew_writes_with_free_models_in_turn_and_kosika_keys_the_beats(self) -> None:
+        scene = sp.open_shot("standoff")["scene"]
+        tried: list[str] = []
+
+        def run(workflow, ask, model=None, timeout=420):
+            tried.append(workflow + ":" + (model[1] if model else ""))
+            if workflow == "writer" and len(tried) == 1:
+                return None, "busy"
+            if workflow == "writer":
+                return {"beats": [{"text": "the rival thrusts, Kiran ducks", "moves": 2, "seconds": 0.8, "unknown": []}], "dropped": [], "problems": []}, ""
+            return {"beats": [], "scene": ask["ask"]["scene"], "problems": []}, ""
+
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "test", "OPENROUTER_API_KEY": "test"}), mock.patch.object(sp, "_crew_run", side_effect=run):
+            got = sp.crew("writer", {"idea": "Kiran is ambushed and wins", "scene": scene, "at": 1})
+            self.assertEqual(got["model"], sp.WRITER_MODELS[1][1])
+            self.assertEqual(tried, ["writer:" + sp.WRITER_MODELS[0][1], "writer:" + sp.WRITER_MODELS[1][1]])
+            self.assertEqual(sp.crew("animator", {"beats": ["the rival thrusts"], "at": 1, "scene": scene})["problems"], [])
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("writer", {"idea": "", "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("animator", {"beats": [], "scene": scene})
+            with self.assertRaises(sp.SoftwareError):
+                sp.crew("director", {"scene": scene})
+
+    def test_the_rigger_runs_in_kosika_on_a_real_shot(self) -> None:
+        got = sp.crew("rigger", {"scene": sp.open_shot("standoff")["scene"]})
+        self.assertEqual(len(got["figures"]), 2 + 16)
 
     def test_a_crowd_shot_saves_and_kosika_checks_every_member(self) -> None:
         scene = sp.open_shot("standoff")["scene"]
