@@ -429,7 +429,13 @@ def test_a_turn_stops_when_the_laptop_has_no_room_or_no_permission(two, monkeypa
     assert "another job" in nexus_laptop.room()
     busy.unlink()
     monkeypatch.setattr(nexus_mind, "_free", lambda: 2 * 1024**3)
+    monkeypatch.setattr(nexus_mind, "_ollama", lambda path: {"models": []})
     assert "2.0 GB" in nexus_laptop.room()
+    # The model's own memory does not count against the next function.
+    monkeypatch.setattr(nexus_mind, "_ollama", lambda path: {"models": [{"name": nexus_laptop.MODEL}]})
+    assert nexus_laptop.room() == ""
+    monkeypatch.setattr(nexus_mind, "_free", lambda: 512 * 1024**2)
+    assert "0.5 GB" in nexus_laptop.room()
 
 
 @pytest.mark.parametrize("cheats", [False, True])
