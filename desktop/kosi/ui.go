@@ -53,21 +53,22 @@ import (
 
 var (
 	kosiWhite = color.NRGBA{R: 240, G: 238, B: 232, A: 255}
-	kosiAmber = color.NRGBA{R: 255, G: 192, B: 72, A: 255} // Kosi's gold (theme.go)
+	kosiAmber = color.NRGBA{R: 255, G: 138, B: 61, A: 255} // waits for your yes; never decoration
+	kosiFlame = color.NRGBA{R: 255, G: 192, B: 72, A: 255} // Kosi at work, the same as Kosi's gold (theme.go)
 	kosiInk   = color.NRGBA{R: 7, G: 7, B: 10, A: 255}
 	green     = color.NRGBA{R: 120, G: 214, B: 140, A: 255}
 	red       = color.NRGBA{R: 240, G: 110, B: 96, A: 255}
 
-	white, amber, ink = kosiWhite, kosiAmber, kosiInk // as the look in use has them
+	white, amber, flame, ink = kosiWhite, kosiAmber, kosiFlame, kosiInk // as the look in use has them
 )
 
-// toolColour is each tool's own accent; Kosi itself stays white and amber.
+// toolColour is each tool's own accent; Kosi itself stays white and gold.
 func toolColour(tool string) color.NRGBA {
 	switch tool {
 	case "Designs":
 		return color.NRGBA{R: 96, G: 214, B: 230, A: 255}
 	case "Research":
-		return amber
+		return flame
 	case "Code helper":
 		return green
 	case "Studio", "Dive":
@@ -201,6 +202,8 @@ type Window struct {
 	shipOn      bool    // Kosi's form is the ship
 	ship        float64 // eases toward shipOn
 	travel      float64 // how far the ship has flown
+	sun         kosiSun // Kosi's body in the gold look (sun.go)
+	stillBtn    widget.Clickable
 }
 
 // New makes a window; Run shows it.
@@ -211,7 +214,7 @@ func New(o Options) *Window {
 	useLook(savedLook())
 	th.Palette.Fg = white
 	th.Palette.Bg = ink
-	th.Palette.ContrastBg = amber
+	th.Palette.ContrastBg = flame
 	th.Palette.ContrastFg = ink
 	w := &Window{opts: o, th: th, began: time.Now()}
 	w.ed.SingleLine = true
@@ -219,6 +222,7 @@ func New(o Options) *Window {
 	w.list.Axis = layout.Vertical
 	w.traceList.Axis = layout.Vertical
 	w.nx.hover = -1
+	w.sun.still = savedStill()
 	if o.Nexus || savedFace() {
 		w.setNexus(true)
 	}
@@ -444,7 +448,7 @@ func (w *Window) motion() [9]float64 {
 // layout, with what motion said before it.
 func (w *Window) pace(before [9]float64) time.Duration {
 	moving := w.asking || w.acting || w.afterInside != nil || w.last-w.morphBegan < 1.2 ||
-		w.last-w.ansAt < 2 || w.last-w.planAt < 2 || w.last-w.askAt < 2 ||
+		w.last-w.ansAt < 2 || w.last-w.planAt < 2 || w.last-w.askAt < 2 || w.sun.moving ||
 		(w.nx.on && (w.last-w.nx.upAt < bootTime || w.last-w.nx.lineAt < 1 || w.last-w.nx.cardAt < 1))
 	if !moving {
 		after := w.motion()
@@ -508,6 +512,7 @@ func (w *Window) loadBody() {
 	w.mu.Unlock()
 	w.invalidate()
 	w.loadSky(st)
+	w.loadSun(st)
 }
 
 // loadSky gets the universe behind Kosi, as kosi_cosmos.kos works it out.
@@ -1213,7 +1218,9 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		w.windowLight(gtx, size, t, dp)
 		return
 	}
-	v := view{Time: t, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
+	doing := w.doing(t)
+	w.sun.tick(dt, w.think, doing, w.used)
+	v := view{Time: w.sun.clock, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
 	paintBackdrop(gtx, W, H, areaW/2, H*cy, w.think)
 	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
 
@@ -1228,7 +1235,12 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 		area.Pop()
 		sh := buildShip(w.sky, v)
 		paintShip(gtx.Ops, sh, false, w.think)
-		paintFrame(gtx.Ops, fr, w.think)
+		if w.sun.ready(w.body) {
+			stage := image.Rect(0, 0, int(areaW), size.Y)
+			w.sun.paint(gtx.Ops, w.body, v, w.sun.place(fr, w.peek, areaW, H, float64(dp(1))), stage)
+		} else {
+			paintFrame(gtx.Ops, fr, w.think)
+		}
 		paintShip(gtx.Ops, sh, true, w.think)
 		if fr.Inside > 0.05 {
 			w.drawThoughts(gtx, fr, t, dp)
@@ -1247,7 +1259,7 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	}
 
 	w.drawOver(gtx, areaW, H, wide, dp)
-	w.drawStatus(gtx, int(areaW), dp)
+	w.drawStatus(gtx, int(areaW), doing, dp)
 }
 
 // drawOver draws what lies over either face: the open part, a run's trace
@@ -1326,7 +1338,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 		ed.TextSize = unit.Sp(17)
 		ed.Color = white
 		ed.HintColor = fade(white, 0.42)
-		ed.SelectionColor = fade(amber, 0.35)
+		ed.SelectionColor = fade(flame, 0.35)
 		ed.Layout(g)
 		off.Pop()
 	}
@@ -1338,7 +1350,7 @@ func (w *Window) drawAsk(gtx layout.Context, t, areaW, H float64, dp func(float6
 		// the thinking is shown inside Kosi
 	case w.asking || (w.ans != nil && t < w.ansAt):
 		w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
-		w.label(gtx, "Kosi is planning: asking the Brain which tools fit, and whether each is connected…", x, y+dp(22), boxW, 13, amber, text.Start, 2)
+		w.label(gtx, "Kosi is planning: asking the Brain which tools fit, and whether each is connected…", x, y+dp(22), boxW, 13, flame, text.Start, 2)
 	case w.errLine != "":
 		if w.asked != "" {
 			w.label(gtx, "“"+w.asked+"”", x, y, boxW, 13, fade(white, 0.5), text.Start, 1)
@@ -1422,7 +1434,7 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 	if p.By != "" {
 		by = p.By
 	}
-	w.label(gtx, "PLAN  ·  by "+by+"  ·  "+p.Why, x, y, width, 11, fade(amber, 0.9), text.Start, 1)
+	w.label(gtx, "PLAN  ·  by "+by+"  ·  "+p.Why, x, y, width, 11, fade(flame, 0.9), text.Start, 1)
 	y += dp(20)
 	cx := x
 	for i, tool := range p.Tools {
@@ -2008,7 +2020,7 @@ func stateColour(s string) color.NRGBA {
 	case "failed":
 		return red
 	case "working":
-		return amber
+		return flame
 	case "off":
 		return fade(white, 0.35)
 	}
@@ -2081,7 +2093,7 @@ func (w *Window) spinner(gtx layout.Context, x, y, t float64) {
 
 // paintFrame draws Kosi: glow, far walls, nucleus, near walls, sparks.
 func paintFrame(ops *op.Ops, f frame, think float64) {
-	glow := mix(goldPale, amber, think)
+	glow := mix(goldPale, flame, think)
 	if f.Inside < 1 {
 		for i := 8; i >= 1; i-- {
 			r := f.Radius * (1 + float64(i)*0.035)
@@ -2100,19 +2112,19 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 			wall := color.NRGBA{R: uint8(12 + 14*fc.Shade), G: uint8(11 + 12*fc.Shade), B: uint8(18 + 20*fc.Shade), A: uint8(200 * in * fc.Fade)}
 			fill(ops, fc.Pts, wall)
 			if fc.Fire > 0.02 {
-				a := amber
+				a := flame
 				a.A = uint8(math.Min(255, 80*fc.Fire*fc.Fade*in))
 				fill(ops, fc.Pts, a)
 			}
 		}
-		c := mix(goldPale, amber, fc.Fire*in)
+		c := mix(goldPale, flame, fc.Fire*in)
 		c.A = uint8((24 + 50*in) * fc.Fade)
 		stroke(ops, fc.Pts, 1, c)
 	}
 	if in > 0 {
 		// the nucleus' own light
 		for i := 6; i >= 1; i-- {
-			c := mix(white, amber, think)
+			c := mix(white, flame, think)
 			c.A = uint8((3 + 5*think) * in)
 			dot(ops, f.Center.X, f.Center.Y, f.Core*(1+float64(i)*0.18), c)
 		}
@@ -2131,7 +2143,7 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 		}
 		fill(ops, fc.Pts, body)
 		if fc.Fire > 0.02 {
-			a := mix(byLook(color.NRGBA{R: 236, G: 238, B: 245, A: 255}, amber), amber, think) // white (or gold) at rest, amber in thought
+			a := mix(byLook(color.NRGBA{R: 236, G: 238, B: 245, A: 255}, flame), flame, think) // white (or gold) at rest, gold in thought
 			a.A = uint8(math.Min(255, (60+140*think)*fc.Fire*fc.Fade))
 			fill(ops, fc.Pts, a)
 		}
@@ -2139,7 +2151,7 @@ func paintFrame(ops *op.Ops, f frame, think float64) {
 		if golden {
 			fire = fc.Fire // gold: the orb's cells glow at rest too
 		}
-		line := mix(goldPale, amber, fire)
+		line := mix(goldPale, flame, fire)
 		line.A = uint8((80 + 160*fc.Shade) * fc.Fade)
 		stroke(ops, fc.Pts, 1.3, line)
 		node := goldPale
@@ -2227,7 +2239,7 @@ func paintSky(ops *op.Ops, s skyFrame, think float64) {
 		}
 		dot(ops, g.P.X, g.P.Y, math.Max(1, g.R), c)
 	}
-	warm := byLook(color.NRGBA{R: 196, G: 208, B: 240, A: 255}, mix(amber, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)) // a tint for some stars
+	warm := byLook(color.NRGBA{R: 196, G: 208, B: 240, A: 255}, mix(flame, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)) // a tint for some stars
 	for _, st := range s.Stars {
 		c := mix(white, warm, st.Warm)
 		c.A = uint8(math.Min(255, 255*st.Bright))
@@ -2246,7 +2258,7 @@ func paintSky(ops *op.Ops, s skyFrame, think float64) {
 // paintShip draws the ship's trail and the half of its ring behind Kosi
 // (front false), or the half in front (front true).
 func paintShip(ops *op.Ops, s shipFrame, front bool, think float64) {
-	glow := mix(amber, white, 0.25)
+	glow := mix(flame, white, 0.25)
 	if !front {
 		for _, t := range s.Trail {
 			c := glow
@@ -2256,7 +2268,7 @@ func paintShip(ops *op.Ops, s shipFrame, front bool, think float64) {
 			dot(ops, t.P.X, t.P.Y, t.R*2, c)
 		}
 	}
-	ring := mix(white, amber, 0.35+0.5*think)
+	ring := mix(white, flame, 0.35+0.5*think)
 	// the band itself, then its sparks
 	var band []point2
 	for _, r := range s.Band {
@@ -2339,7 +2351,7 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 			return
 		}
 		pulse := 0.55 + 0.45*math.Sin(t*4)
-		w.label(gtx, "asking the Brain which tools fit, and whether each is connected", int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(amber, in*pulse), text.Middle, 2)
+		w.label(gtx, "asking the Brain which tools fit, and whether each is connected", int(cx)-dp(260), int(cy+core+float64(dp(16))), dp(520), 13, fade(flame, in*pulse), text.Middle, 2)
 		return
 	}
 	if p != nil {
@@ -2349,7 +2361,7 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 			head += " · by " + p.By
 		}
 		below := int(top) + dp(26)
-		w.label(gtx, head, int(cx)-dp(200), below, dp(400), 12, fade(amber, in*ease(since/0.4)), text.Middle, 1)
+		w.label(gtx, head, int(cx)-dp(200), below, dp(400), 12, fade(flame, in*ease(since/0.4)), text.Middle, 1)
 		if p.Why != "" {
 			w.label(gtx, p.Why, int(cx)-dp(200), below+dp(17), dp(400), 11, fade(white, 0.7*in*ease(since/0.4)), text.Middle, 2)
 		}
@@ -2370,7 +2382,7 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 		}
 	} else if w.asking {
 		pulse := 0.55 + 0.45*math.Sin(t*4)
-		w.label(gtx, "planning…", int(cx)-dp(200), int(top)+dp(26), dp(400), 12, fade(amber, in*pulse), text.Middle, 1)
+		w.label(gtx, "planning…", int(cx)-dp(200), int(top)+dp(26), dp(400), 12, fade(flame, in*pulse), text.Middle, 1)
 	}
 	// the steps, lit over the lower arc as each one is done
 	n := len(steps)
@@ -2383,7 +2395,7 @@ func (w *Window) drawThoughts(gtx layout.Context, fr frame, t float64, dp func(f
 		if n > 1 {
 			ang = math.Pi*0.15 + math.Pi*0.7*float64(n-1-i)/float64(n-1)
 		}
-		w.thought(gtx, cx, cy, core, ring, ang, oneLine(st.Label), fmt.Sprintf("%.0f ms", st.Ms), amber, true, in*show, labelW, dp)
+		w.thought(gtx, cx, cy, core, ring, ang, oneLine(st.Label), fmt.Sprintf("%.0f ms", st.Ms), flame, true, in*show, labelW, dp)
 	}
 }
 

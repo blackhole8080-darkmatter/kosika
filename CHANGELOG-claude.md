@@ -2,6 +2,18 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's window shows a sun of molten gold
+
+Changed: in the gold look Kosi's body is now the hologram sun of `std/hologram_agents.kos`, worked
+out by `kosika/app_assets/kosi_sun.kos` and painted by `desktop/kosi/sun.go`. Its halo takes the shape
+of what Kosi is really doing, with a small sphere for every helper. The status bar says the state in a
+word and Studio, Ollama and the router say on or off. Amber (now orange) is kept for "asks first" and
+is no longer Kosi's gold. "Motion: off" stands the sun still. The white-line look keeps its orb.
+
+Tests run: `go test ./kosi`, `tests/test_kosi_parts.py`, `kosi_sun.kos` on both engines.
+
+Untested: a real screen, Windows by hand, and the laptop's speed (9 ms a picture on a cloud CPU).
+
 ## 2026-12-25 · A room where the agents talk
 
 Changed: `kosika/app_assets/agent_room.kos` holds the rules, the reading and the page of the agents'
