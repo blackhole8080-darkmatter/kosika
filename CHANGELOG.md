@@ -3,6 +3,13 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: quantum physics
+
+`std/quantum.kos` moves a quantum particle as a wave along a line, with any
+wall in its way, and gives the exact theory beside it. Ask Designs for
+"quantum tunnelling through a wall 2.5 high and 1 thick at speed 2" to see it
+drawn, or play with it: `kosika play examples/live/quantum_wall.kos`.
+
 ## Unreleased: borrowing
 
 A record can use another record's functions in one visible line:

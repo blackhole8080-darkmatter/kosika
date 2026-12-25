@@ -1,0 +1,371 @@
+// Quantum physics: one particle on a line, as the wave it is.
+//
+//   import "std/quantum.kos"
+//
+//   let free = qu_packet(-30, 30, 401, -10, 2, 2)    a wave at -10, 2 wide,
+//                                                     moving right at speed 2
+//   let w = qu_wall(free, 0, 1, 2.5)                  a wall from 0 to 1,
+//                                                     2.5 high
+//   let later = qu_after(w, 100)                      a hundred steps on
+//   qu_between(later, 1, 30)                          the chance it is now
+//                                                     beyond the wall
+//
+// Units are the ones physicists pick to keep the page clean: the particle's
+// mass is 1 and so is Planck's constant over 2 pi. A particle at speed v has
+// energy v * v / 2 and its wave repeats every 2 pi / v.
+//
+// The wave obeys Schroedinger's equation, i dpsi/dt = -psi''/2 + V psi. It is
+// stepped by the Crank-Nicolson rule, which keeps the total chance at 1 for
+// any step, so nothing is lost or made while it moves. The two ends of the
+// line are hard walls: stop before the wave reaches them, or it comes back.
+
+export [
+  QuWave,
+  qu_packet, qu_hill, qu_wall, qu_step_of, qu_after,
+  qu_chances, qu_total, qu_between, qu_mean, qu_spread, qu_energy, qu_look, qu_looks,
+  qu_through, qu_packet_through, qu_free_spread
+]
+
+// The wave at one moment. `re` and `im` are psi at each point of the line,
+// `hill` is the energy the ground asks for there. The five lists after them
+// are the step's own workings, made once for each hill.
+record QuWave {
+  from: Number
+  gap: Number
+  step: Number
+  time: Number
+  re: Number[]
+  im: Number[]
+  hill: Number[]
+  side: Number[]
+  cr: Number[]
+  ci: Number[]
+  mr: Number[]
+  mi: Number[]
+}
+
+// A wave on the line from `from` to `to`, seen at `points` places. It sits
+// around `centre`, its chance spread `width` to each side (one standard
+// deviation), and moves at `speed`. No wall yet; a step is 0.05.
+fn qu_packet(from: Number, to: Number, points: Number, centre: Number, width: Number, speed: Number) -> QuWave {
+  let gap = (to - from) / (points - 1)
+  let turn = 57.29577951308232
+  var re: Number[] = []
+  var im: Number[] = []
+  var total = 0
+  for k in 0 until points {
+    let x = from + gap * k - centre
+    let size = if k == 0 or k == points - 1 { 0 } else { (0 - x * x / (4 * width * width)).exp() }
+    re = re.append(size * (speed * x * turn).cos())
+    im = im.append(size * (speed * x * turn).sin())
+    total += size * size * gap
+  }
+  let scale = 1 / total.sqrt()
+  let flat = for k in 0 until points { 0 }
+  let made: QuWave = {
+    from: from, gap: gap, step: 0.05, time: 0,
+    re: for v in re { v * scale }, im: for v in im { v * scale },
+    hill: flat, side: [], cr: [], ci: [], mr: [], mi: []
+  }
+  return qu_hill(made, flat)
+}
+
+// The same wave over another ground: one energy for each point of the line.
+fn qu_hill(w: QuWave, hill: Number[]) -> QuWave { return qu_worked(w, hill, w.step) }
+
+// The same wave, moved by steps of another length.
+fn qu_step_of(w: QuWave, step: Number) -> QuWave { return qu_worked(w, w.hill, step) }
+
+// A wall `high` tall from `from` to `to`, on top of what is there. A point
+// stands for the ground half a gap to each side of it, so one at the wall's
+// edge takes its share. Sharing blurs an edge a little, and the last part,
+// the bend over 24, takes that blur out again.
+fn qu_wall(w: QuWave, from: Number, to: Number, high: Number) -> QuWave {
+  let share = for k in 0 until w.hill.length() {
+    let x = w.from + w.gap * k
+    let covered = (x + w.gap / 2).min(to) - (x - w.gap / 2).max(from)
+    covered.max(0) / w.gap
+  }
+  let last = share.length() - 1
+  let hill = for k in 0 to last {
+    let left = if k > 0 { share[k - 1] } else { share[k] }
+    let right = if k < last { share[k + 1] } else { share[k] }
+    w.hill[k] + high * (share[k] - (left - 2 * share[k] + right) / 24)
+  }
+  return qu_worked(w, hill, w.step)
+}
+
+// Each step solves (1 + i s/2 H) next = (1 - i s/2 H) now. How psi bends is
+// read from three neighbours at once (Numerov's rule), so the mistake left by
+// the gaps shrinks with their fourth power, and each point's equation still
+// holds only its two neighbours. Clearing them from left to right leaves the
+// same numbers every time, so they are worked out here.
+fn qu_worked(w: QuWave, hill: Number[], step: Number) -> QuWave {
+  // A neighbour's share is 1/12 + i side, the middle's 10/12 + i middle.
+  let side = for high in hill { step / 2 * (high / 12 - 1 / (2 * w.gap * w.gap)) }
+  let last = hill.length() - 1
+  var cr: Number[] = []
+  var ci: Number[] = []
+  var mr: Number[] = []
+  var mi: Number[] = []
+  var pr = 0
+  var pi = 0
+  for k in 0 to last {
+    let before = if k > 0 { side[k - 1] } else { 0 }
+    let after = if k < last { side[k + 1] } else { 0 }
+    let re = 10 / 12 - (pr / 12 - before * pi)
+    let im = step / 2 * (1 / (w.gap * w.gap) + 10 * hill[k] / 12) - (pi / 12 + before * pr)
+    let size = re * re + im * im
+    let ir = re / size
+    let ii = 0 - im / size
+    mr = mr.append(ir)
+    mi = mi.append(ii)
+    pr = ir / 12 - after * ii
+    pi = ii / 12 + after * ir
+    cr = cr.append(pr)
+    ci = ci.append(pi)
+  }
+  return {..w, step: step, hill: hill, side: side, cr: cr, ci: ci, mr: mr, mi: mi}
+}
+
+// The wave `steps` steps later. With next = 2 half - now, one step is one
+// solving of (1 + i s/2 H) half = now.
+fn qu_after(w: QuWave, steps: Number) -> QuWave {
+  let last = w.re.length() - 1
+  let side = w.side
+  let cr = w.cr
+  let ci = w.ci
+  let mr = w.mr
+  let mi = w.mi
+  var re = w.re
+  var im = w.im
+  repeat steps times {
+    var dr: Number[] = []
+    var di: Number[] = []
+    var pr = 0
+    var pi = 0
+    for k in 0 to last {
+      let lr = if k > 0 { re[k - 1] } else { 0 }
+      let li = if k > 0 { im[k - 1] } else { 0 }
+      let rr = if k < last { re[k + 1] } else { 0 }
+      let ri = if k < last { im[k + 1] } else { 0 }
+      let before = if k > 0 { side[k - 1] } else { 0 }
+      let ar = (lr + 10 * re[k] + rr - pr) / 12 + before * pi
+      let ai = (li + 10 * im[k] + ri - pi) / 12 - before * pr
+      pr = ar * mr[k] - ai * mi[k]
+      pi = ar * mi[k] + ai * mr[k]
+      dr = dr.append(pr)
+      di = di.append(pi)
+    }
+    var nr: Number[] = []
+    var ni: Number[] = []
+    var hr = 0
+    var hi = 0
+    for j in 0 to last {
+      let k = last - j
+      let r = dr[k] - cr[k] * hr + ci[k] * hi
+      hi = di[k] - cr[k] * hi - ci[k] * hr
+      hr = r
+      nr = nr.append(2 * hr - re[k])
+      ni = ni.append(2 * hi - im[k])
+    }
+    re = nr.reverse()
+    im = ni.reverse()
+  }
+  return {..w, re: re, im: im, time: w.time + steps * w.step}
+}
+
+// ---------------------------------------------------------------- reading the wave
+
+// The chance of finding the particle at each point: psi's size squared, times
+// the gap. They add up to 1.
+fn qu_chances(w: QuWave) -> Number[] {
+  return for k in 0 until w.re.length() { (w.re[k] * w.re[k] + w.im[k] * w.im[k]) * w.gap }
+}
+
+fn qu_total(w: QuWave) -> Number { return qu_chances(w).sum() }
+
+// The chance of finding the particle between two places.
+fn qu_between(w: QuWave, from: Number, to: Number) -> Number {
+  let chances = qu_chances(w)
+  var total = 0
+  for k in 0 until chances.length() {
+    let x = w.from + w.gap * k
+    let covered = (x + w.gap / 2).min(to) - (x - w.gap / 2).max(from)
+    total += chances[k] * covered.max(0) / w.gap
+  }
+  return total
+}
+
+// Where it is on average.
+fn qu_mean(w: QuWave) -> Number {
+  let chances = qu_chances(w)
+  return (for k in 0 until chances.length() { chances[k] * (w.from + w.gap * k) }).sum()
+}
+
+// How far from its average place it is likely to be: one standard deviation.
+fn qu_spread(w: QuWave) -> Number {
+  let chances = qu_chances(w)
+  let middle = qu_mean(w)
+  return (for k in 0 until chances.length() { chances[k] * (w.from + w.gap * k - middle) * (w.from + w.gap * k - middle) }).sum().sqrt()
+}
+
+// Its energy on average, moving and height together. It never changes while
+// the hill stays the same.
+fn qu_energy(w: QuWave) -> Number {
+  let height = (for k in 0 until w.re.length() { (w.re[k] * w.re[k] + w.im[k] * w.im[k]) * w.hill[k] }).sum()
+  return (qu_moving(w.re, w.gap) + qu_moving(w.im, w.gap) + height) * w.gap
+}
+
+// The moving part of the energy in one of psi's two halves: its bend at each
+// point, by the same rule the step uses, times the value there.
+fn qu_moving(values: Number[], gap: Number) -> Number {
+  let last = values.length() - 1
+  var c: Number[] = []
+  var d: Number[] = []
+  for k in 0 to last {
+    let left = if k > 0 { values[k - 1] } else { 0 }
+    let right = if k < last { values[k + 1] } else { 0 }
+    let given = (2 * values[k] - left - right) * 6 / (gap * gap)
+    let middle = 10 - (if k > 0 { c[k - 1] } else { 0 })
+    c = c.append(1 / middle)
+    d = d.append((given - (if k > 0 { d[k - 1] } else { 0 })) / middle)
+  }
+  var total = 0
+  var bend = 0
+  for j in 0 to last {
+    let k = last - j
+    bend = d[k] - c[k] * bend
+    total += bend * values[k]
+  }
+  return total
+}
+
+// Looking at the particle finds it in one place, never spread out. `chance`
+// is a fresh number from 0 up to 1, and the place is picked with the wave's
+// own chances.
+fn qu_look(w: QuWave, chance: Number) -> Number { return qu_found(w, qu_chances(w), chance) }
+
+fn qu_found(w: QuWave, chances: Number[], chance: Number) -> Number {
+  let wanted = chance * chances.sum()
+  var passed = 0
+  for k in 0 until chances.length() {
+    passed += chances[k]
+    if passed > wanted { return w.from + w.gap * k }
+  }
+  return w.from + w.gap * (chances.length() - 1)
+}
+
+// Many looks, each at a particle of its own made the same way. One `seed`, a
+// whole number from 1, always gives the same places.
+fn qu_looks(w: QuWave, times: Number, seed: Number) -> Number[] {
+  let chances = qu_chances(w)
+  var turn = seed
+  var found: Number[] = []
+  repeat times times {
+    turn = (turn * 16807) % 2147483647
+    found = found.append(qu_found(w, chances, turn / 2147483647))
+  }
+  return found
+}
+
+// ---------------------------------------------------------------- what theory says
+
+// The exact chance that a particle of one sharp energy gets through a wall
+// `high` tall and `thick` thick. Below the wall's top a ball never would.
+fn qu_through(energy: Number, high: Number, thick: Number) -> Number {
+  if energy <= 0 { return 0 }
+  if high == 0 or thick == 0 { return 1 }
+  let over = energy - high
+  // At the very top the two rules below meet in this one.
+  if over.abs() < 0.000001 { return 1 / (1 + energy * thick * thick / 2) }
+  if over < 0 {
+    let fade = (0 - 2 * over).sqrt() * thick
+    if fade > 20 { return 0 }
+    let bend = (fade.exp() - (0 - fade).exp()) / 2
+    return 1 / (1 + high * high * bend * bend / (4 * energy * (0 - over)))
+  }
+  let ripple = ((2 * over).sqrt() * thick * 57.29577951308232).sin()
+  return 1 / (1 + high * high * ripple * ripple / (4 * energy * over))
+}
+
+// The same for a wave `width` wide. It holds a spread of speeds, one
+// standard deviation being 1 / (2 width), so this is the average over them.
+fn qu_packet_through(width: Number, speed: Number, high: Number, thick: Number) -> Number {
+  let apart = 1 / (2 * width)
+  var total = 0
+  var weight = 0
+  for k in 0 - 100 to 100 {
+    let far = k / 20
+    let v = speed + far * apart
+    let share = (0 - far * far / 2).exp()
+    weight += share
+    if v > 0 { total += share * qu_through(v * v / 2, high, thick) }
+  }
+  return total / weight
+}
+
+// How wide a wave with no wall has grown after `time`: a narrow one holds
+// more speeds at once, so it spreads sooner.
+fn qu_free_spread(width: Number, time: Number) -> Number {
+  let grown = time / (2 * width * width)
+  return width * (1 + grown * grown).sqrt()
+}
+
+// ---------------------------------------------------------------- tests
+
+// A small, quick wave: 161 points, moving right at speed 2.
+fn qu_small() -> QuWave { return qu_packet(-16, 16, 161, -4, 1, 2) }
+
+fn qu_near(a: Number, b: Number, apart: Number) -> Bool { return (a - b).abs() <= apart }
+
+test "a new wave is whole, where it was put, and as wide as asked" {
+  expect qu_near(qu_total(qu_small()), 1, 0.000001)
+  expect qu_near(qu_mean(qu_small()), -4, 0.0001)
+  expect qu_near(qu_spread(qu_small()), 1, 0.0001)
+}
+
+test "nothing is lost while the wave moves over a hill" {
+  walled = qu_wall(qu_small(), 0, 1, 2)
+  later = qu_after(walled, 40)
+  expect qu_near(qu_total(later), 1, 0.000001)
+  expect qu_near(qu_energy(later), qu_energy(walled), 0.000001)
+  expect qu_near(later.time, 2, 0.000001)
+}
+
+test "a wave with no wall spreads as theory says" {
+  later = qu_after(qu_small(), 40)
+  expect qu_near(qu_spread(later), qu_free_spread(1, 2), 0.02)
+  expect qu_free_spread(1, 0) == 1
+}
+
+test "the exact chance through a wall keeps its known values" {
+  expect qu_through(2, 0, 1) == 1
+  expect qu_through(0, 2, 1) == 0
+  // At the wall's very top: 1 / (1 + 2 * 1 * 1 / 2).
+  expect qu_near(qu_through(2, 2, 1), 0.5, 0.000001)
+  expect qu_near(qu_through(1.999, 2, 1), 0.5, 0.001)
+  expect qu_near(qu_through(2.001, 2, 1), 0.5, 0.001)
+  // Energy 1, wall 2, thickness 1: 1 / (1 + sinh(sqrt 2) squared).
+  expect qu_near(qu_through(1, 2, 1), 0.210771, 0.000001)
+  expect qu_through(2, 2.5, 2) < qu_through(2, 2.5, 1)
+}
+
+test "a wall lets through a wave of just the right length" {
+  // Where the wall holds a whole number of half waves: sqrt(2 * over) = pi.
+  expect qu_near(qu_through(2 + 4.934802200544679, 2, 1), 1, 0.000001)
+}
+
+test "the moving wave gets through as often as theory says" {
+  walled = qu_wall(qu_packet(-20, 20, 241, -7, 1.5, 2.5), 0, 0.5, 4)
+  later = qu_after(walled, 116)
+  expect qu_near(qu_between(later, 0.5, 20), qu_packet_through(1.5, 2.5, 4, 0.5), 0.02)
+}
+
+test "looking finds the particle where the chances are" {
+  expect qu_near(qu_look(qu_small(), 0.5), -4, 0.2)
+  expect qu_look(qu_small(), 0.02) < -5
+  found = qu_looks(qu_small(), 200, 7)
+  expect found == qu_looks(qu_small(), 200, 7)
+  expect qu_near(found.mean(), -4, 0.3)
+}

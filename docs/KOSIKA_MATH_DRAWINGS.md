@@ -83,6 +83,7 @@ where `ask.json` holds `{"ask": {"text": "taylor series of sin(x)"}}`.
 | blackhole | black hole of 10 solar masses | Flamm's paraboloid with the event horizon, photon sphere and last stable orbit | `pl_blackhole(text)` |
 | lensing | light bending round a black hole | light rays bent or captured, by the photon orbit equation | `pl_lensing(text)` |
 | galaxy | spiral galaxy | stars on two logarithmic arms round a bulge | `pl_galaxy(text)` |
+| packet | quantum tunnelling through a wall 2.5 high and 1 thick at speed 2 | a quantum wave meeting a wall, or spreading with none, held against the exact theory | `pl_packet(speed, high, thick)` |
 
 Formulas are written the way `std/math.kos` reads them: `x^2`, `sin(x)`,
 `exp(-x^2)`, `3x`, `pi`, `e`, `i`. Angles inside `sin` and `cos` are in
@@ -143,6 +144,23 @@ a 16-step grid, so fine detail smaller than that is lost.
 - **Galaxy** (`pl_galaxy`): stars on two logarithmic spiral arms with the
   Milky Way's pitch of about 12°, from a seeded generator so both engines
   draw the same galaxy.
+
+## Quantum physics
+
+- **A particle and a wall** (`pl_packet`): one particle as a wave, moved by
+  Schrödinger's equation in 40 moments that play one after another. The wall's
+  height and thickness and the particle's speed are read from the ask. Under it,
+  the chance that the particle is beyond the wall is held against the exact
+  theory. An ask with no wall ("a wave packet spreading") draws how the wave
+  widens instead.
+- **The physics is `std/quantum.kos`**, for any program. `qu_packet` makes a
+  wave, `qu_wall` puts a wall in its way (`qu_hill` takes any ground),
+  `qu_after` moves it on, and `qu_between`, `qu_mean`, `qu_spread`, `qu_energy`
+  and `qu_look` read it. `qu_through` is the exact chance for one sharp energy.
+  The total chance stays at 1 by construction. In the cases tried, the chance
+  of getting through is within half a percentage point of exact theory.
+- **To play with**: `kosika play examples/live/quantum_wall.kos`. Send the
+  particle, look for it, and watch many looks draw the wave again out of dots.
 
 A tracer line's width, when it is 1 or more, is the seconds one lap
 takes in the still picture.

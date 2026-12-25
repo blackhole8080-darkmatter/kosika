@@ -30,8 +30,9 @@
 // point Kosika cannot compute (1/0, the log of 0) is left out, never guessed.
 
 import "std/math.kos"
+import "std/quantum.kos"
 
-export [PlFigure, PlAsk, PlC, pl_eval, pl_atan2, pl_curve, pl_complex, pl_surface, pl_modulus, pl_path, pl_spacetime, pl_well, pl_for, pl_kind, pl_wants, pl_formula, pl_examples, pl_taylor, pl_integral, pl_polar, pl_param, pl_flow, pl_twins, pl_catalogue, PlEntry, PlScene, PlLine, PlLabel, PlView, pl_scene_svg, pl_scene_live_with, pl_scene_live_parts, pl_floor, pl_merge, pl_paged, pl_esc, pl_region_rgb, pl_region_hex, pl_regions]
+export [PlFigure, PlAsk, PlC, pl_eval, pl_atan2, pl_curve, pl_complex, pl_surface, pl_modulus, pl_path, pl_spacetime, pl_well, pl_for, pl_kind, pl_wants, pl_formula, pl_examples, pl_taylor, pl_integral, pl_polar, pl_param, pl_flow, pl_twins, pl_catalogue, PlEntry, PlScene, PlLine, PlLabel, PlView, pl_scene_svg, pl_scene_live_with, pl_scene_live_parts, pl_floor, pl_merge, pl_paged, pl_esc, pl_region_rgb, pl_region_hex, pl_regions, pl_packet]
 
 record PlFigure { kind: Text title: Text formula: Text notation: Text svg: Text live: Text page: Text notes: Text[] problems: Text[] }
 record PlAsk { text: Text }
@@ -1718,7 +1719,8 @@ fn pl_catalogue() -> PlEntry[] {
     {kind: "orbits", ask: "orbits of the planets in 3d", draws: "the inner planets' orbits by Kepler's equation, tilted and timed truly (add a comet by asking)", call: "pl_orbits(text)"},
     {kind: "blackhole", ask: "black hole of 10 solar masses", draws: "Flamm's paraboloid with the event horizon, photon sphere and last stable orbit, and the Schwarzschild radius", call: "pl_blackhole(text)"},
     {kind: "lensing", ask: "light bending round a black hole", draws: "light rays bent or captured by a black hole, by the photon orbit equation", call: "pl_lensing(text)"},
-    {kind: "galaxy", ask: "spiral galaxy", draws: "a spiral galaxy of stars on two logarithmic arms round a bulge", call: "pl_galaxy(text)"}
+    {kind: "galaxy", ask: "spiral galaxy", draws: "a spiral galaxy of stars on two logarithmic arms round a bulge", call: "pl_galaxy(text)"},
+    {kind: "packet", ask: "quantum tunnelling through a wall 2.5 high and 1 thick at speed 2", draws: "a quantum wave meeting a wall, or spreading with none, moved by Schroedinger's equation and held against the exact theory", call: "pl_packet(speed, high, thick)"}
   ]
 }
 
@@ -2661,6 +2663,129 @@ fn pl_galaxy(text: Text) -> PlFigure {
   return pl_paged(fig, "Kosika math &#183; astrophysics")
 }
 
+// ---------------------------------------------------------------- quantum physics
+//
+// std/quantum.kos moves the wave; this draws it. The amber wave is where
+// Kosika worked it to be at 40 moments, played one after another, and the
+// graph under it holds the answer against the exact theory.
+
+// The number just before one of these words in an ask ("2.5 high"), or just
+// after one of the others ("speed 2").
+fn pl_said(text: Text, before: Text[], after: Text[], fallback: Number) -> Number {
+  let ws = text.lower().replace(",", " ").replace("=", " ").replace("-", " ").words()
+  for k in 0 until ws.length() {
+    let w = ws[k].trim_marks(".;:?!()")
+    if before.contains(w) and k > 0 {
+      let n = ws[k - 1].to_number()
+      if n.exists() { return n }
+    }
+    if after.contains(w) and k + 1 < ws.length() {
+      let at = if ws[k + 1] == "of" and k + 2 < ws.length() { k + 2 } else { k + 1 }
+      let n = ws[at].trim_marks(".;:?!()").to_number()
+      if n.exists() { return n }
+    }
+  }
+  return fallback
+}
+
+fn pl_packet(speed: Number, high: Number, thick: Number) -> PlFigure {
+  if speed < 0.8 or speed > 3 { return pl_failed("packet", f"speed {speed}", "this drawing follows a wave at a speed from 0.8 to 3") }
+  if high < 0 or high > 8 { return pl_failed("packet", f"wall {high} high", "this drawing takes a wall from 0 to 8 high") }
+  if thick < 0.2 or thick > 4 { return pl_failed("packet", f"wall {thick} thick", "this drawing takes a wall from 0.2 to 4 thick") }
+  let walled = high > 0
+  let width = if walled { 2 } else { 1 }
+  // A narrow wave holds faster speeds, so it is moved in shorter steps.
+  let step = if walled { 0.05 } else { 0.025 }
+  let first = qu_step_of(qu_wall(qu_packet(-32, 32, 401, -9, width, speed), 0, thick, high), step)
+  let lasts = if walled { (18 + thick) / speed } else { 16 / speed }
+  let moments = 40
+  let each = (lasts / step / moments).ceil()
+  let b: PlBox = {x0: -24, x1: 24, y0: 0, y1: 0.5, left: 64, right: 920, top: 40, bottom: 370}
+  let kx = (b.right - b.left) / 48
+  var w = first
+  var shapes: Text[] = []
+  var tops: Number[] = []
+  var graph: Number[] = []
+  var states: Number[][] = []
+  for m in 0 to moments {
+    if m > 0 { w = qu_after(w, each) }
+    let now = w
+    let seen = for k in 0 until 401 where (now.from + now.gap * k).abs() <= 24 { (now.re[k] * now.re[k] + now.im[k] * now.im[k]) }
+    states = states.append(seen)
+    tops = tops.append(seen.max().or(0))
+    graph = graph.append(if walled { qu_between(now, thick, 32) } else { qu_spread(now) })
+  }
+  let peak = tops.max().or(1) * 1.08
+  let ky = (b.bottom - b.top) / peak
+  let start_x = for k in 0 until 401 where (first.from + first.gap * k).abs() <= 24 { first.from + first.gap * k }
+  let ends = start_x.length() - 1
+  for seen in states {
+    let pts = for k in 0 to ends { (b.left + (start_x[k] + 24) * kx).to_fixed(1) + " " + (b.bottom - seen[k] * ky).to_fixed(1) }
+    shapes = shapes.append("M" + pts.join("L"))
+  }
+  // The wall and the particle's energy are drawn on one scale of their own.
+  let energy = speed * speed / 2
+  let ke = 230 / high.max(energy)
+  let ey = (b.bottom - energy * ke).to_fixed(1)
+  let wx = (b.left + 24 * kx).to_fixed(1)
+  var ground: Text[] = []
+  for x in [-20, -10, 0, 10, 20] {
+    let X = (b.left + (x + 24) * kx).to_fixed(1)
+    ground = ground.append(f"<line x1=\"{X}\" y1=\"{b.bottom}\" x2=\"{X}\" y2=\"{b.bottom + 5}\" stroke=\"#f4f1ea\" stroke-opacity=\".55\"/><text x=\"{X}\" y=\"{b.bottom + 20}\" fill=\"#f4f1ea\" fill-opacity=\".6\" font-size=\"12\" text-anchor=\"middle\">{x}</text>")
+  }
+  ground = ground.append(f"<line x1=\"{b.left}\" y1=\"{b.bottom}\" x2=\"{b.right}\" y2=\"{b.bottom}\" stroke=\"#f4f1ea\" stroke-opacity=\".55\"/><text x=\"{b.right}\" y=\"{b.bottom + 20}\" fill=\"#f4f1ea\" fill-opacity=\".8\" font-size=\"13\" text-anchor=\"end\">place x</text>")
+  if walled {
+    let wy = b.bottom - high * ke
+    let side = if wy > b.bottom - energy * ke { 18 } else { -10 }
+    ground = ground.append(f"<rect x=\"{wx}\" y=\"{wy.to_fixed(1)}\" width=\"{(thick * kx).to_fixed(1)}\" height=\"{(high * ke).to_fixed(1)}\" fill=\"#f4f1ea\" fill-opacity=\".1\" stroke=\"#f4f1ea\" stroke-width=\"1.6\"/><text x=\"{(b.left + (24 + thick) * kx + 10).to_fixed(1)}\" y=\"{(wy + 5).to_fixed(1)}\" fill=\"#f4f1ea\" font-size=\"14\">the wall asks for energy {pl_num(high)}</text>")
+    ground = ground.append(f"<line x1=\"{b.left}\" y1=\"{ey}\" x2=\"{b.right}\" y2=\"{ey}\" stroke=\"#8b8cff\" stroke-width=\"1.2\" stroke-dasharray=\"5 5\"/><text x=\"{b.left + 4}\" y=\"{(b.bottom - energy * ke + side).to_fixed(1)}\" fill=\"#8b8cff\" font-size=\"14\">the particle has energy {pl_num(energy)}</text>")
+  }
+  // The wave: where it began, where it ends, and every moment between.
+  let base = b.bottom.to_text()
+  let close = f"L{(b.left + (start_x[ends] + 24) * kx).to_fixed(1)} {base}L{(b.left + (start_x[0] + 24) * kx).to_fixed(1)} {base}Z"
+  let run = f"dur=\"9s\" begin=\"0s\" repeatCount=\"indefinite\" calcMode=\"linear\" keyTimes=\"" + (for m in 0 to moments { (m / moments * 0.85).to_fixed(4) }).join(";") + ";1\""
+  let lastly = shapes[moments]
+  let waves = f"<path d=\"{shapes[0]}\" fill=\"none\" stroke=\"#f4f1ea\" stroke-width=\"1.3\" stroke-dasharray=\"4 5\" stroke-opacity=\".7\"/><g class=\"pl-move\"><path d=\"{shapes[0]}{close}\" fill=\"#f5b942\" fill-opacity=\".22\" stroke=\"#f5b942\" stroke-width=\"2\" stroke-linejoin=\"round\"><animate attributeName=\"d\" {run} values=\"" + (for s in shapes { s + close }).join(";") + f";{lastly}{close}\"/></path></g><path class=\"pl-still\" d=\"{lastly}{close}\" fill=\"#f5b942\" fill-opacity=\".22\" stroke=\"#f5b942\" stroke-width=\"2\"/>"
+  // Below: the answer as time goes on, against the exact theory.
+  let long = each * moments * step
+  let theory = for m in 0 to moments { if walled { qu_packet_through(width, speed, high, thick) } else { qu_free_spread(width, long * m / moments) } }
+  let most = graph.max().or(1).max(theory.max().or(1)) * 1.25
+  let gt = 440
+  let gb = 570
+  let gx = for m in 0 to moments { (b.left + (b.right - b.left) * m / moments).to_fixed(1) }
+  let gd = "M" + (for m in 0 to moments { gx[m] + " " + (gb - graph[m] / most * (gb - gt)).to_fixed(1) }).join("L")
+  let td = "M" + (for m in 0 to moments { gx[m] + " " + (gb - theory[m] / most * (gb - gt)).to_fixed(1) }).join("L")
+  let done = graph[moments]
+  let exact = theory[moments]
+  let told = if walled { f"chance it is beyond the wall: {(done * 100).to_fixed(1)}%" } else { f"how wide the wave is: {done.to_fixed(2)}" }
+  let told2 = if walled { f"exact theory: {(exact * 100).to_fixed(1)}%" } else { f"exact theory: {exact.to_fixed(2)}" }
+  let dots = f"cx=\"{gx[0]}\" cy=\"{gb}\" r=\"4.5\" fill=\"#f5b942\""
+  let below = f"<line x1=\"{b.left}\" y1=\"{gb}\" x2=\"{b.right}\" y2=\"{gb}\" stroke=\"#f4f1ea\" stroke-opacity=\".55\"/><path d=\"{td}\" fill=\"none\" stroke=\"#8b8cff\" stroke-width=\"1.4\" stroke-dasharray=\"5 5\"/><path d=\"{gd}\" fill=\"none\" stroke=\"#f4f1ea\" stroke-width=\"2\" stroke-linejoin=\"round\"/><circle class=\"pl-move\" {dots}><animate attributeName=\"cx\" {run} values=\"" + gx.join(";") + f";{gx[moments]}\"/><animate attributeName=\"cy\" {run} values=\"" + (for v in graph { (gb - v / most * (gb - gt)).to_fixed(1) }).join(";") + f";{(gb - done / most * (gb - gt)).to_fixed(1)}\"/></circle><text x=\"{b.left}\" y=\"{gt - 6}\" fill=\"#f4f1ea\" font-size=\"14\">{told}</text><text x=\"{b.left + 330}\" y=\"{gt - 6}\" fill=\"#8b8cff\" font-size=\"14\">{told2}</text><text x=\"{b.right}\" y=\"{gb + 20}\" fill=\"#f4f1ea\" fill-opacity=\".8\" font-size=\"13\" text-anchor=\"end\">time, from 0 to {pl_num(long)}</text>"
+  let title = if walled { "A quantum particle meets a wall" } else { "A quantum particle, left alone, spreads out" }
+  let psi = "<mi>&#968;</mi>"
+  let law = "<math display=\"block\"><mi>i</mi><mfrac><mrow><mo>&#8706;</mo>" + psi + "</mrow><mrow><mo>&#8706;</mo><mi>t</mi></mrow></mfrac><mo>=</mo><mo>&#8722;</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mfrac><mrow><msup><mo>&#8706;</mo><mn>2</mn></msup>" + psi + "</mrow><mrow><mo>&#8706;</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac>" + (if walled { "<mo>+</mo><mi>V</mi><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo>" + psi } else { "" }) + "</math>"
+  var notes: Text[] = ["The amber hill is the chance of finding the particle at each place, |&#968;|&#178;. The dashed white hill is where it began. Mass and Planck's constant over 2&#960; are both 1."]
+  if walled {
+    let ball = if energy < high { "A ball with this energy would bounce back every time." } else { "A ball with this energy would get over every time." }
+    notes = notes.append(f"{ball} The particle gets through {(done * 100).to_fixed(1)} times in 100, and exact theory says {(exact * 100).to_fixed(1)}.")
+    notes = notes.append("The ripples before the wall are the part coming back meeting the part still arriving.")
+    notes = notes.append("The wall and the dashed energy line share a scale of their own, not the wave's.")
+  } else {
+    notes = notes.append(f"It starts {width} wide. The narrower it starts, the more speeds it holds at once, so the sooner it spreads: by time {pl_num(long)} it is {done.to_fixed(2)} wide, and exact theory says {exact.to_fixed(2)}.")
+  }
+  notes = notes.append(f"Kosika moved the wave in {each * moments} steps of {step}. All the chances still add up to {qu_total(w).to_fixed(6)}.")
+  let fig: PlFigure = {kind: "packet", title: title, formula: if walled { f"speed {pl_num(speed)}, wall {pl_num(high)} high and {pl_num(thick)} thick" } else { f"speed {pl_num(speed)}, no wall" }, notation: law, svg: pl_frame_svg(960, 610, ground.join("") + waves + below, title), live: "", page: "", notes: notes, problems: []}
+  return pl_paged(fig, "Kosika math &#183; quantum physics")
+}
+
+// "quantum tunnelling through a wall 2.5 high and 1 thick at speed 2", or a
+// wave packet with no wall.
+fn pl_quantum(text: Text) -> PlFigure {
+  let walled = pl_has(text.lower(), ["tunnel", "barrier", "wall"])
+  let high = if walled { pl_said(text, ["high", "tall"], ["height"], 2.5) } else { 0 }
+  return pl_packet(pl_said(text, [], ["speed"], 2), high, pl_said(text, ["thick", "wide"], ["thickness", "width"], 1))
+}
+
 // ---------------------------------------------------------------- the page
 
 fn pl_style() -> Text {
@@ -2694,7 +2819,7 @@ fn pl_has(t: Text, words: Text[]) -> Bool {
 // a complex function, a surface, or space-time.
 fn pl_wants(text: Text) -> Bool {
   let t = " " + text.lower() + " "
-  return pl_has(t, [" plot ", "plot of", " graph of ", "graph y", "graph f(", " y = ", " y=", "f(x) =", "f(x)=", "f(z)", "complex function", "complex map", "conformal", "surface z", " z = ", " z=", "space-time", "spacetime", "space time", "light cone", "minkowski", "world line", "worldline", "curved space", "gravity well", "taylor series", "taylor polynomial", "maclaurin", "power series", "integral of", "integrate ", "area under", "polar curve", "polar graph", "polar rose", " r = ", "parametric", "lissajous", "slope field", "direction field", "dy/dx", "differential equation", "vector field", "flow field", "phase portrait", "twin paradox", "torus", "sphere", "donut", "doughnut", "mobius", "möbius", "moebius", "klein bottle", "seashell", "helicoid", "catenoid", "enneper", "dini", "hyperboloid", "trefoil", " knot", "helix", "gyroid", "metaball", "melting spheres", "spheres melting", "spheres merging", "melting together", "schwarz", "chmutov", "implicit", "solid of revolution", "revolve", "rotated about", "rotated around", "turned about", "tetrahedron", " cube ", "octahedron", "dodecahedron", "icosahedron", "platonic", "parametric surface", "surface where", "kepler", "planetary orbit", "orbits of the planets", "orbits of planets", "orbits in 3d", "3d orbits", "inner planets", "comet orbit", "orbit of a comet", "black hole", "event horizon", "schwarzschild", "gravitational lens", "light bending", "bending of light", "bends light", "light bent", "spiral galaxy", "milky way", "galaxy model", "model a galaxy", "galaxy in 3d", "3d galaxy"])
+  return pl_has(t, [" plot ", "plot of", " graph of ", "graph y", "graph f(", " y = ", " y=", "f(x) =", "f(x)=", "f(z)", "complex function", "complex map", "conformal", "surface z", " z = ", " z=", "space-time", "spacetime", "space time", "light cone", "minkowski", "world line", "worldline", "curved space", "gravity well", "taylor series", "taylor polynomial", "maclaurin", "power series", "integral of", "integrate ", "area under", "polar curve", "polar graph", "polar rose", " r = ", "parametric", "lissajous", "slope field", "direction field", "dy/dx", "differential equation", "vector field", "flow field", "phase portrait", "twin paradox", "torus", "sphere", "donut", "doughnut", "mobius", "möbius", "moebius", "klein bottle", "seashell", "helicoid", "catenoid", "enneper", "dini", "hyperboloid", "trefoil", " knot", "helix", "gyroid", "metaball", "melting spheres", "spheres melting", "spheres merging", "melting together", "schwarz", "chmutov", "implicit", "solid of revolution", "revolve", "rotated about", "rotated around", "turned about", "tetrahedron", " cube ", "octahedron", "dodecahedron", "icosahedron", "platonic", "parametric surface", "surface where", "kepler", "planetary orbit", "orbits of the planets", "orbits of planets", "orbits in 3d", "3d orbits", "inner planets", "comet orbit", "orbit of a comet", "black hole", "event horizon", "schwarzschild", "gravitational lens", "light bending", "bending of light", "bends light", "light bent", "spiral galaxy", "milky way", "galaxy model", "model a galaxy", "galaxy in 3d", "3d galaxy", "wave packet", "wavepacket", "quantum tunnel", "quantum barrier", "quantum wave", "tunnel effect", "tunnelling effect", "tunneling effect"])
 }
 
 // Which drawing an ask wants, by its words and its formula: curve, taylor,
@@ -2706,6 +2831,7 @@ fn pl_kind(text: Text) -> Text {
   if pl_has(t, ["space-time", "spacetime", "space time", "light cone", "minkowski", "world line", "worldline", "gravity well", "curved space"]) {
     return if pl_has(t, ["gravity", "curved", "mass", " well", "black hole", "warp", "bend"]) { "well" } else { "spacetime" }
   }
+  if pl_has(t, ["wave packet", "wavepacket", "quantum tunnel", "quantum barrier", "quantum wave", "tunnel effect", "tunnelling effect", "tunneling effect"]) { return "packet" }
   if pl_has(t, ["gravitational lens", "light bending", "bending of light", "bends light", "light bent", "lensing"]) { return "lensing" }
   if pl_has(t, ["black hole", "event horizon", "schwarzschild"]) { return "blackhole" }
   if pl_has(t, ["galaxy", "milky way"]) and not pl_has(t, ["galaxy of points"]) { return "galaxy" }
@@ -2804,6 +2930,7 @@ fn pl_for(text: Text) -> PlFigure {
   if kind == "blackhole" { return pl_blackhole(text) }
   if kind == "lensing" { return pl_lensing(text) }
   if kind == "galaxy" { return pl_galaxy(text) }
+  if kind == "packet" { return pl_quantum(text) }
   if kind == "revolve" {
     let ab = pl_bounds(text, 0, 3.141592653589793)
     var src = text
@@ -2876,7 +3003,7 @@ fn pl_for(text: Text) -> PlFigure {
 // One ask of each kind, for pictures and for Studio's examples. Each is
 // drawn in a run of its own.
 fn pl_examples() -> Text[] {
-  return ["plot y = sin(x)/x", "plot y = x^3 - 3x", "draw the complex function f(z) = z^2", "draw the complex function f(z) = exp(z)", "complex function 1/(z^2+1) in 3d", "plot z = sin(x)*cos(y)", "plot z = exp(-(x^2+y^2))*cos(2*(x^2+y^2))", "show me space-time with the light cone", "space-time curved by a mass", "taylor series of sin(x)", "integral of x^2 from 0 to 2", "polar curve r = cos(4*theta)", "parametric curve x = sin(3t), y = sin(2t)", "slope field dy/dx = x - y", "vector field F = (-y, x - y/3)", "the twin paradox at 0.8c", "draw a torus", "draw a klein bottle", "seashell", "trefoil knot", "gyroid", "two spheres melting together", "solid of revolution of y = sin(x) from 0 to pi", "dodecahedron", "animate z = sin(x - t)*cos(y)", "orbits of the planets in 3d", "black hole of 10 solar masses", "light bending round a black hole", "spiral galaxy"]
+  return ["plot y = sin(x)/x", "plot y = x^3 - 3x", "draw the complex function f(z) = z^2", "draw the complex function f(z) = exp(z)", "complex function 1/(z^2+1) in 3d", "plot z = sin(x)*cos(y)", "plot z = exp(-(x^2+y^2))*cos(2*(x^2+y^2))", "show me space-time with the light cone", "space-time curved by a mass", "taylor series of sin(x)", "integral of x^2 from 0 to 2", "polar curve r = cos(4*theta)", "parametric curve x = sin(3t), y = sin(2t)", "slope field dy/dx = x - y", "vector field F = (-y, x - y/3)", "the twin paradox at 0.8c", "draw a torus", "draw a klein bottle", "seashell", "trefoil knot", "gyroid", "two spheres melting together", "solid of revolution of y = sin(x) from 0 to pi", "dodecahedron", "animate z = sin(x - t)*cos(y)", "orbits of the planets in 3d", "black hole of 10 solar masses", "light bending round a black hole", "spiral galaxy", "quantum tunnelling through a wall 2.5 high and 1 thick at speed 2", "a wave packet spreading"]
 }
 
 // ---------------------------------------------------------------- workflows
@@ -3163,4 +3290,25 @@ test "a real power of a positive number stays real and needs no angle" {
   expect r.ok
   expect (r.re - 5).abs() < 0.000001
   expect r.im == 0
+}
+
+test "quantum asks pick their drawing and read their numbers" {
+  expect pl_kind("quantum tunnelling through a wall") == "packet"
+  expect pl_kind("a wave packet spreading") == "packet"
+  expect not pl_wants("draw a train in a tunnel")
+  expect pl_said("a wall 2.5 high and 1 thick at speed 2", ["high"], [], 9) == 2.5
+  expect pl_said("a wall 2.5 high, at a speed of 1.5.", [], ["speed"], 9) == 1.5
+  expect pl_said("a wall", ["high"], [], 9) == 9
+}
+
+test "a quantum drawing refuses numbers it cannot follow" {
+  expect not pl_packet(20, 2.5, 1).problems.is_empty()
+  expect not pl_packet(2, 90, 1).problems.is_empty()
+}
+
+test "a quantum particle gets through a wall as often as theory says" {
+  f = pl_for("quantum tunnelling through a wall 2.5 high and 1 thick at speed 3")
+  expect f.problems.is_empty()
+  expect f.svg.contains("attributeName=\"d\"")
+  expect f.notes[1].contains("exact theory says")
 }
