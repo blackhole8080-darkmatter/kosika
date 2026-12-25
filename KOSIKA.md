@@ -340,7 +340,8 @@ fn total(items: Priced[]) -> Number {
 ## Records and pure functions
 
 ```ebnf
-record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] } "}" ;
+record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] | function | borrow } "}" ;
+borrow   = "borrow" identifier { "," identifier } "from" identifier ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
            "->" type [ "recurse" integer ] [ "ensures" expression ]
@@ -836,8 +837,21 @@ think = "classify"  expression "into" expression [ "using" identifier ]
   and is otherwise an ordinary function, named `Record$NAME`. NAME MUST NOT
   equal a field of the record, MUST NOT be `get`, `has`, `set`, `remove`,
   `keys`, `values` or `length`, and two records with exactly the same field
-  names MUST NOT both declare the same NAME. There is no inheritance. A
+  names MUST NOT both declare the same NAME. There is no inheritance: a
+  record uses another's functions only by borrowing them by name, below. A
   record with no functions is unchanged and keeps its hash.
+
+- A `record` MAY contain `borrow NAME, ... from OTHER`. Each NAME MUST be a
+  function of the record OTHER, written there or itself borrowed. The record
+  then has that function as if its body were written in the record: `self` is
+  the record, a result of type OTHER (or `OTHER?`, `OTHER[]`, `OTHER{}`) is
+  the record instead, and every other type stays as written. The body MUST
+  check there, so the record needs the fields and functions it uses. Fields
+  are never borrowed. A record MUST NOT borrow a NAME it declares or already
+  borrows, and a function with functions inside it cannot be borrowed yet.
+  Two records with the same field names MAY borrow one function that a
+  single record wrote. The two records are not otherwise related; to take
+  either, use a shape.
 
 - A record literal MAY begin with `..BASE`, as in `{..task, done: true}`.
   BASE MUST be a record. The value is a copy of BASE with the named

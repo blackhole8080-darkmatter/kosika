@@ -104,6 +104,7 @@ CODES: Mapping[str, str] = {
     "check/method": "A record's own function has a name it cannot have.",
     "check/parallel": "A step in a parallel block cannot run apart from the others.",
     "check/workflow-for": "A workflow `for` step is not written the way it must be.",
+    "check/borrow": "A record cannot borrow the function it names from another record.",
     "check/record-update": "A record update does not fit the record it copies.",
     "check/retry": "A step's retry is not allowed or its count is out of range.",
     "check/verify": "A step's verify is not a Text function or is on a step it cannot check.",
@@ -402,6 +403,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"|^Step '[^']+' limit must be 1 through 1000"
         ),
     ),
+    ("check/borrow", re.compile(r"^Record '.*' cannot borrow ")),
     ("check/record-update", re.compile(r" record update ")),
     ("check/retry", re.compile(r"cannot retry: ")),
     ("check/verify", re.compile(r"cannot verify: ")),
@@ -638,6 +640,7 @@ HELP: Mapping[str, str] = {
     "engine/not-yet": "Write it without that feature, or run the program on the engine that reads it (`kosika`).",
     "check/recursion-limit": "A recursive function says how deep it may go: `fn walk(n: Node) -> Number recurse 32 { ... }`.",
     "check/inference-failure": "Give the binding a type, `let x: Item = {...}`, or build the record by name, `Item(name: \"pen\")`.",
+    "check/borrow": "Name a function that the other record has: `borrow price from Item`.",
     "check/record-context": "Build the record by name, `Item(name: \"pen\")`, or give the binding a type.",
     "check/missing-field": "Set every field the record declares, or give the field a default in the record.",
     "check/missing-return": "A step block ends with `return <name>`, naming the value it made.",

@@ -1048,6 +1048,17 @@ Checked: on functions not looked at while building it, Go 152 of 673. Python was
 gaps are left, so most functions are still refused. The original is run on your computer, so read a file
 only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
 
+## 2026-12-25 · Borrowing: one record using another's functions
+
+Changed: `borrow gallop, tired from Horse` inside a record, in both engines (kosika/borrowing.py,
+native/borrowing.go). The body is checked as if it were written in the borrowing record, and an error in
+it says who borrowed it from whom. No classes and no inheritance.
+
+Tests run: conformance case `borrowing` and four refused programs, examples/borrowing.kos 2. Fifteen
+programs, right and wrong, gave the same words and the same error code in both engines.
+
+Untested: `kosika translate` still leaves out records with functions, borrowed or not.
+
 ## 2026-12-25 · Live apps and games
 
 Changed: `std/live.kos` and `kosika play FILE.kos` (native/play.go, play_app.go, play_page.html). An app

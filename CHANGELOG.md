@@ -3,6 +3,13 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: borrowing
+
+A record can use another record's functions in one visible line:
+`borrow gallop, tired from Horse`. Only what is named is borrowed, and it is
+checked as if it had been written in the borrowing record. See
+`examples/borrowing.kos`.
+
 ## Unreleased: live apps and games
 
 `std/live.kos` and `kosika play FILE.kos`: a program with `start`, `on` and
