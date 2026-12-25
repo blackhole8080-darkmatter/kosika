@@ -438,6 +438,9 @@ class ForExpr:
     # True when the loop was written with `limit N`. Only then is `limit`
     # enforced; a loop without one is bounded by the run's loop budget.
     capped: bool = False
+    # `for at, x in xs`: `at` is how many items came before this one, so 0
+    # for the first. None when the loop does not count.
+    index_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -830,6 +833,9 @@ class FunctionDecl:
     ensures_text: str = ""
     # The record a borrowed function came from, else nothing.
     borrowed_from: str = ""
+    # How many lines of the body stand above each nested function; empty when
+    # every one of them comes after the last line, as they all once had to.
+    nested_after: tuple[int, ...] = ()
 
 
 def function_body(function: FunctionDecl) -> tuple[LocalBinding | Statement, ...]:
@@ -1031,6 +1037,8 @@ _ABSENT_DEFAULTS: dict[str, tuple[Any, ...]] = {
     "more_models": ((), []),
     "budget": ((), []),
     "capped": (False,),
+    "index_name": (None,),
+    "nested_after": ((), []),
     "memories": ((), []),
     "boards": ((), []),
     "enums": ((), []),

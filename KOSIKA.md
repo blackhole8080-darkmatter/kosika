@@ -333,6 +333,9 @@ fn total(items: Priced[]) -> Number {
 - A value of a shape is used only through the shape's functions. Which
   record it is, is told from its fields when the program runs, as for any
   record's function.
+- A record literal may stand where a shape is expected, when its fields fit
+  exactly one record of that shape: `[{title: "Emma", cost: 9}]` as
+  `Priced[]`. Otherwise name the record: `Book(title: "Emma", cost: 9)`.
 - A shape's JSON schema is `anyOf` the schemas of the records that are it,
   so a value from outside is one of those records.
 - A shape needs at least one function, each once, and a name no record,
@@ -346,7 +349,7 @@ borrow   = "borrow" identifier { "," identifier } "from" identifier ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
            "->" type [ "recurse" integer ] [ "ensures" expression ]
-           "{" { statement } { nested-function }
+           "{" { statement | nested-function }
            "return" expression "}" ;
 ```
 
@@ -364,14 +367,20 @@ Supported functions:
 - A record may give its fields defaults too, `count: Number = 1`, and is
   made by calling it like a function: `Item(name: "pen")` or `Item("pen")`
   gives an `Item` with every field left out set to its default. A record
-  literal `{...}` still names every field.
+  literal `{...}` still names every field: `{text: "Sweep"}` is refused where
+  `Job(text: "Sweep")` would fill in the rest, and the error says so.
 - Run their body in the order it is written: each `let`, `var`, loop,
   conditional, and assignment executes in turn, and a line may use only names
   declared above it.
 - May declare immutable `let` locals and assignable `var` locals. Assignment
   to a `let`, an unknown name, or a value of another type is rejected.
-- May declare named nested functions. A nested function may capture lexical
-  values. `ref name` creates a typed function value, including its captures,
+- May declare named nested functions, anywhere among its lines. One is used
+  below the line that declares it, also inside loops, blocks and other nested
+  functions. It sees the names declared above it, as they are when it is
+  called, whatever names its caller has. A captured `let` or `var` needs no
+  written type. It cannot assign to a captured `var`, and a captured name
+  cannot be given a second meaning around a use of the function
+  (`parse/nested-function`). `ref name` creates a typed function value, including its captures,
   and function values may be passed, returned, stored in workflow bindings, and
   called.
 - A function written as a value, `fn(x: Number) -> Number { x * 2 }`, sees
@@ -395,6 +404,9 @@ Supported functions:
   the run with `ensures failed: <the promise as written>` rather than passing
   a wrong value on. A parameter or local of a function that has one cannot be
   named `result`, because the promise reserves that name.
+
+A list, a call's arguments and a record literal MAY end in a comma:
+`[1, 2,]`, `add(1, 2,)`, `{value: 3,}`.
 
 There is no implicit coercion. The one mixed arithmetic form is
 `Text + Number`, which formats the number and concatenates it to the text.
@@ -597,6 +609,9 @@ while condition { statements }
   from 1 through 1,000,000; execution then fails before the first iteration
   if the array is longer than N. A loop without `limit` has no size of its
   own.
+- `for at, item in values { ... }` also gives the place of each item, a
+  Number counted from 0. With `where`, it is the place in `values`, not
+  among the items kept.
 - `for i in a to b` counts the whole numbers from `a` through `b`, and
   `for i in a until b` stops before `b`. They are the Number methods
   `a.to(b)` and `a.until(b)`, which give a `Number[]`; an end below the start
@@ -781,7 +796,8 @@ think = "classify"  expression "into" expression [ "using" identifier ]
   the value of that expression, which MUST be Text or a Number. `{{` and
   `}}` stand for one brace. It means exactly the same as joining the parts
   with `+`, and a program written either way has the same hash. An
-  expression in braces MUST NOT contain a quotation mark or a brace.
+  expression in braces MAY hold braces and quoted text of its own, with each
+  quotation mark written `\"`: `f"{if n == 1 { \"one\" } else { \"more\" }}"`.
 
 - A workflow step MAY be `NAME = now` or `NAME = random LOW to HIGH`. `now`
   gives the built-in record `Moment {date: Text, time: Text, weekday: Text,
@@ -1707,8 +1723,9 @@ workflow = "workflow" identifier
            "{" { step } [ "require" "approval" ] "}" ;
 
 step = "step" identifier "{"
-       "let" identifier [ ":" type ] "=" call
-       "return" identifier
+       ( "let" identifier [ ":" type ] "=" call
+         "return" identifier
+       | "return" call )
        "}"
      | identifier [ ":" type ] "=" ( call [ "otherwise" call ]
                                    | expression ) ;       (* one-line step *)

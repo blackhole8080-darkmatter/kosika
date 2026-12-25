@@ -1,0 +1,5 @@
+fn a(k: Number) -> Number {
+  let z = g(1)
+  fn g(x: Number) -> Number { return x + k }
+  return z
+}

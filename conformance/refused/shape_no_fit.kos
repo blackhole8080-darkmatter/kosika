@@ -1,0 +1,3 @@
+shape Actor { fn act(self) -> Text }
+record Cat { name: Text  fn act(self) -> Text { return self.name } }
+fn one() -> Actor { return {nam: "Tom"} }

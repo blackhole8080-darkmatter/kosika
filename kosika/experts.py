@@ -182,7 +182,7 @@ class _Tree:
         }
 
     def function(self, function: k.FunctionDecl) -> dict[str, Any]:
-        if function.nested:
+        if function.nested or "/" in function.name:
             raise NotYet("a function inside a function")
         scope = {
             field.name: (self.type(field.type_name), 0) for field in function.parameters
@@ -378,6 +378,8 @@ class _Tree:
             parts.append(self.tree(value.result, names, want, place))
             return self.node("block", parts, "gives", self._kind(want))
         if isinstance(value, k.ForExpr):
+            if value.index_name is not None:
+                raise NotYet("a loop that counts its items")
             over = self.tree(
                 value.sequence, scope, self.types.get(id(value.sequence), ""), inner
             )

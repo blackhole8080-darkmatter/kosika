@@ -1,0 +1,96 @@
+// Functions declared inside functions: anywhere among the lines, seeing
+// the names above them, whatever the names of the code that calls them.
+
+fn bill(prices: Number[], rate: Number) -> Number {
+  let extra = 1 + rate
+  fn taxed(price: Number) -> Number { return price * extra }
+  var total = 0
+  for price in prices { total = total + taxed(price) }
+  return total
+}
+
+fn outer_name(k: Number) -> Number {
+  fn plus(x: Number) -> Number { return x + k }
+  // This `k` is its own; `plus` still sees the first one.
+  fn other(k: Number) -> Number { return plus(k) }
+  return other(5)
+}
+
+fn as_it_changes(k: Number) -> Number {
+  var n = k * 2
+  fn add(x: Number) -> Number { return x + n }
+  for v in [1, 2] { n = add(v) }
+  let q = add(1)
+  fn more(x: Number) -> Number { return add(x) + q }
+  return more(2)
+}
+
+fn twice(f: fn(x: Number) -> Number, start: Number) -> Number {
+  let once = f(start)
+  return f(once)
+}
+
+fn kept(k: Number) -> Number {
+  var c = 1
+  fn low(x: Number) -> Number { return x + c }
+  fn high(x: Number) -> Number { return low(x) * 10 }
+  let first = ref high
+  c = 100
+  return twice(first, 1) + twice(ref low, 1) + k
+}
+
+fn same_helper(k: Number) -> Number {
+  fn help(x: Number) -> Number { return x + k }
+  return help(1)
+}
+
+fn calls_it(k: Number) -> Number {
+  fn help(x: Number) -> Number { return same_helper(x) }
+  return help(k)
+}
+
+fn hides(n: Number) -> Number {
+  let d = 10
+  fn look() -> Number {
+    fn before() -> Number { return d }
+    let seen = before()
+    let d = n
+    fn after() -> Number { return d }
+    return seen * 100 + before() * 10 + after()
+  }
+  return look()
+}
+
+fn by_name(a: Number, b: Number) -> Number {
+  fn less(b: Number, a: Number) -> Number { return b - a }
+  fn go() -> Number { return less(a, b) }
+  return go()
+}
+
+fn promised(k: Number) -> Number {
+  fn up(x: Number) -> Number ensures result > k { return x + k }
+  return up(1)
+}
+
+test "a function inside may be used in a loop" {
+  expect bill(prices: [10, 20], rate: 0.5) == 45
+}
+
+test "it sees what stands around it, not around its caller" {
+  expect outer_name(1) == 6
+  expect hides(3) == 1103
+  expect calls_it(3) == 4
+}
+
+test "it sees a variable as it is when called" {
+  expect as_it_changes(1) == 13
+}
+
+test "one kept in a variable keeps what it saw" {
+  expect kept(0) == 210 + 201
+}
+
+test "names and promises" {
+  expect by_name(2, 7) == 5
+  expect promised(4) == 5
+}

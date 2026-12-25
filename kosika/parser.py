@@ -164,6 +164,29 @@ def _workflow_item_hint(word: str) -> str:
     )
 
 
+def _hole_end(text: str, start: int) -> int:
+    """Where the `{` of a template closes: past any braces its expression
+    has of its own, and past any text in it. -1 when it never does."""
+
+    depth = 0
+    quoted = False
+    index = start
+    while index < len(text):
+        char = text[index]
+        if quoted and char == "\\":
+            index += 1
+        elif char == '"':
+            quoted = not quoted
+        elif not quoted and char == "{":
+            depth += 1
+        elif not quoted and char == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return -1
+
+
 class Parser:
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
@@ -498,7 +521,16 @@ class Parser:
             when_false = self.expression() if self.check("if") else self.parse_block()
             return ConditionalExpr(condition, when_true, when_false)
         if self.accept("for"):
+            index_name = None
             item_name = self.identifier()
+            if self.accept(","):
+                # `for at, x in xs`: the place comes first, from 0.
+                index_name, item_name = item_name, self.identifier()
+                if index_name == item_name:
+                    raise ParseError(
+                        f"A for loop cannot call both the place and the item "
+                        f"{item_name!r}"
+                    )
             self.expect("in")
             sequence = self.expression()
             # `for i in 1 to n` counts through n; `for i in 0 until n` stops
@@ -525,7 +557,9 @@ class Parser:
                 limit = int(token.value)
                 capped = True
             body = self.parse_block()
-            return ForExpr(item_name, sequence, body, limit, where, capped)
+            return ForExpr(
+                item_name, sequence, body, limit, where, capped, index_name
+            )
         return self.parse_or_expression()
 
     def parse_or_expression(self) -> Expression:
@@ -700,7 +734,7 @@ class Parser:
                 literal += char
                 index += 2
             elif char == "{":
-                end = text.find("}", index)
+                end = _hole_end(text, index)
                 if end < 0:
                     raise ParseError(
                         f"Expected '}}' at {token.line}:{token.column}, "
@@ -804,6 +838,10 @@ class Parser:
             if self.accept("]"):
                 return ArrayExpr(tuple(items))
             self.expect(",")
+            # A comma may follow the last item too, as after the last of
+            # many lines.
+            if self.accept("]"):
+                return ArrayExpr(tuple(items))
 
     def parse_record_expression(self) -> RecordExpr:
         self.expect("{")
@@ -835,6 +873,8 @@ class Parser:
                 # as in a record's declaration.
                 continue
             self.expect(",")
+            if self.accept("}"):
+                return RecordExpr(tuple(fields), base)
 
     def parse(self) -> Program:
         program = Program()
@@ -1678,8 +1718,13 @@ class Parser:
         # Declarations, assignments, and value-discarding expressions may be
         # interleaved, but `return` unambiguously ends the body, so the loop can
         # stop without needing a terminator token.
-        while not (self.check("return") or self.check("}") or self.check("fn")):
-            if self.at_statement():
+        nested: list[FunctionDecl] = []
+        after: list[int] = []
+        while not (self.check("return") or self.check("}")):
+            if self.check("fn") and self.peek().kind == "IDENT":
+                nested.append(self.parse_function(depth + 1))
+                after.append(len(body))
+            elif self.at_statement():
                 body.append(self.parse_statement())
             else:
                 body.append(self.expression())
@@ -1696,9 +1741,8 @@ class Parser:
             counts[kind] += 1
         if [kind for kind, _ in order] == sorted(kind for kind, _ in order):
             order = []
-        nested: list[FunctionDecl] = []
-        while self.check("fn"):
-            nested.append(self.parse_function(depth + 1))
+        if tuple(after) == (len(body),) * len(nested):
+            after = []
         self.expect("return")
         return_value = self.expression()
         self.expect("}")
@@ -1714,6 +1758,7 @@ class Parser:
             tuple(order),
             ensures=ensures,
             ensures_text=ensures_text,
+            nested_after=tuple(after),
         )
 
     def parse_arguments(
@@ -1742,6 +1787,8 @@ class Parser:
             if self.accept(")"):
                 break
             self.expect(",")
+            if self.accept(")"):
+                break
         if len(arguments) == 1 or len(unnamed) == len(arguments):
             # Entirely unnamed: `kosika.sugar` names them once the callee's
             # parameters are known, by matching names or else by position.
@@ -2108,12 +2155,17 @@ class Parser:
     def parse_step(self) -> Step:
         name = self.identifier()
         self.expect("{")
-        self.expect("let")
-        binding_name = self.identifier()
+        binding_name = name
         binding_type = None
-        if self.accept(":"):
-            binding_type = self.parse_type_name()
-        self.expect("=")
+        # `step total { return add(a, b) }`: the answer needs no name of its
+        # own, so it is called what the step is.
+        direct = self.accept("return")
+        if not direct:
+            self.expect("let")
+            binding_name = self.identifier()
+            if self.accept(":"):
+                binding_type = self.parse_type_name()
+            self.expect("=")
         call = self.parse_step_call()
         verify = self.parse_step_call() if self.accept("verify") else None
         votes = self.parse_step_count("vote")
@@ -2121,7 +2173,9 @@ class Parser:
         escalate = self.identifier() if self.accept("escalate") else None
         learns, learn_by, learn_near = self.parse_learn()
         fallback = self.parse_step_call() if self.accept("otherwise") else None
-        if not self.check("return"):
+        if direct:
+            return_name = name
+        elif not self.check("return"):
             token = self.current
             raise ParseError(
                 f"Expected 'return' at {token.line}:{token.column}, "
@@ -2129,8 +2183,9 @@ class Parser:
                 "; a step block is one call followed by `return <name>`, so"
                 " put any other statement in a fn"
             )
-        self.advance()
-        return_name = self.identifier()
+        else:
+            self.advance()
+            return_name = self.identifier()
         self.expect("}")
         return Step(
             name,

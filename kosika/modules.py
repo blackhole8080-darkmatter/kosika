@@ -35,6 +35,7 @@ from .direct import supplied_names as direct_names
 from .function_types import base_type, referenced_types
 from .memory import MemoryError_, lower_memory, recalled_record, supplied_names
 from .parser import ParseError, parse
+from .lexical import UNTOLD
 from .sugar import VALUE_CALL, lower_sugar
 from .thinking import BUILT_IN_RECORDS, ThinkingError, lower_thinking
 
@@ -444,6 +445,8 @@ def load_program(
             - direct_names(module)
             # A value written as a step call; `lower_sugar` gives it a name.
             - {VALUE_CALL}
+            # A captured name whose type is not told yet: `kosika.lexical`.
+            - {UNTOLD}
         )
         if hidden:
             mark_error(resolved)

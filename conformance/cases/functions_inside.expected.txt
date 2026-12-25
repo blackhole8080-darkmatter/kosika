@@ -1,0 +1,6 @@
+PASS  a function inside may be used in a loop
+PASS  it sees what stands around it, not around its caller
+PASS  it sees a variable as it is when called
+PASS  one kept in a variable keeps what it saw
+PASS  names and promises
+5 passed, 0 failed

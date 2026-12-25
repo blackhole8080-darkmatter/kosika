@@ -1,0 +1,4 @@
+fn a(k: Number) -> Number[] {
+  fn g(x: Number) -> Number { return x + k }
+  return for k in [1, 2] { g(k) }
+}

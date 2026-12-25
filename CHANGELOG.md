@@ -3,6 +3,16 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: shorter everyday code
+
+Functions may be declared anywhere inside a function, used in its loops, and
+see values whose type is not written. `for at, item in items` counts as it
+goes. A step may be `return call(...)`. Lists, calls and records may end in a
+comma, and an `f"..."` text may hold any value. A record written `{...}` in a
+list of a shape is told apart by its fields. The Go engine no longer gives a
+wrong answer when a function inside another and its caller use the same name.
+See `examples/shorter_code.kos`.
+
 ## Unreleased: one style for everything
 
 `std/style.kos` describes a look once and gives it to a web page, a live app

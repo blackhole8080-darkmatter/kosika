@@ -559,6 +559,15 @@ func (p *Parser) tryStepCall() (call *StepCall) {
 func (p *Parser) parseLongStep() *Step {
 	step := &Step{Name: p.identifier()}
 	p.expect("{")
+	if p.accept("return") {
+		// `step total { return add(a, b) }`: the answer needs no name of its
+		// own, so it is called what the step is.
+		step.Binding, step.Return = step.Name, step.Name
+		step.Call = p.parseStepCall()
+		p.stepEnding(step)
+		p.expect("}")
+		return step
+	}
 	p.expect("let")
 	step.Binding = p.identifier()
 	if p.accept(":") {

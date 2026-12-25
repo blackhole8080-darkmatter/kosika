@@ -1,0 +1,2 @@
+shape Actor { fn act(self) -> Text }
+fn one() -> Actor { return {name: "Tom"} }

@@ -1,0 +1,1 @@
+Check failed: 'k' is given a second meaning around the use of 'g', a function that sees the first one: give one of them another name

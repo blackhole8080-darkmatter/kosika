@@ -99,7 +99,7 @@ func (l *liveApp) call(function *FuncDecl, inputs ...Value) (result Value, probl
 	for i, param := range function.Params {
 		arguments[param.Name] = inputs[i]
 	}
-	return l.machine.invoke(function, arguments, nil, l.machine.functions, 0), ""
+	return l.machine.invoke(function, arguments, nil, nil, 0), ""
 }
 
 // see is what the app shows now, as JSON.

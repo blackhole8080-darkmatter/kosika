@@ -1,0 +1,1 @@
+fn a(xs: Text[]) -> Text[] { return for x, x in xs { x } }

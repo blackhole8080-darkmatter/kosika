@@ -100,7 +100,7 @@ from .skills import (
     skills_text,
     with_chosen,
 )
-from .sugar import resolve_unnamed
+from .sugar import resolve_for_value, resolve_unnamed
 from .thinking import ThinkingAnswerError, check_answer
 from .trace_replay import replay_trace
 
@@ -548,6 +548,21 @@ def _evaluate_expression(
                 for name, value in named
             }
             return {"$case": alternative.name, **fields}
+        written = expression.arguments
+        if expression.function_name in environment:
+            # A function held in a variable: only now is it known which one,
+            # and so what its parameters are called.
+            held, _ = _resolve_function(
+                expression.function_name, environment, functions
+            )
+            written = resolve_for_value(
+                written,
+                [
+                    parameter.name
+                    for parameter in held.parameters
+                    if not parameter.name.startswith("$capture:")
+                ],
+            )
         arguments = {
             name: _evaluate_expression(
                 value,
@@ -557,7 +572,7 @@ def _evaluate_expression(
                 argument_events,
                 depth=depth,
             )
-            for name, value in expression.arguments
+            for name, value in written
         }
         function, captures = _resolve_function(
             expression.function_name, environment, functions
@@ -815,11 +830,13 @@ def _evaluate_expression(
                 f"for loop exceeded its limit of {expression.limit} iterations"
             )
         collected: list[Any] = []
-        for element in sequence:
+        for place, element in enumerate(sequence):
             if isinstance(functions, _FunctionRegistry):
                 functions.control.consume("loop_iterations")
             scope = _child_scope(environment)
             scope[expression.item_name] = element
+            if expression.index_name is not None:
+                scope[expression.index_name] = place
             if expression.condition is not None and not _evaluate_expression(
                 expression.condition,
                 scope,

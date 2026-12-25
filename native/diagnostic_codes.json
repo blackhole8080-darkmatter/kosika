@@ -109,6 +109,7 @@
   "parse/empty-block": "A braced block declared neither a statement nor a result.",
   "parse/expected-identifier": "A declaration or binding required an identifier.",
   "parse/expected-token": "A required token was not present.",
+  "parse/for-names": "A `for` loop gives the place and the item one name.",
   "parse/if-step-else": "An `if` step that makes a call has no `else`.",
   "parse/invalid-declaration": "A declaration was malformed.",
   "parse/invalid-import": "An import does not name a quoted local .kos path.",
@@ -117,6 +118,7 @@
   "parse/invalid-model": "A model declaration contains an invalid or unknown field.",
   "parse/invalid-type": "A type is written with an invalid suffix.",
   "parse/limit-exceeded": "A declaration exceeded a fixed syntactic nesting limit.",
+  "parse/nested-function": "A function inside a function is used, or uses a name, in a way it cannot.",
   "parse/step-as-value": "A workflow step such as classify was written where a value belongs.",
   "parse/step-call": "A step's body must be one call, not an arbitrary value.",
   "parse/step-return": "A step block must end with `return <name>`.",
@@ -379,7 +381,7 @@
   ],
   [
    "check/shape",
-   "^Shape '|shape '[^']+' has no function |of shape '[^']+'; a shape"
+   "^Shape '|shape '[^']+' has no function |of shape '[^']+'; a shape|for the shape '[^']+', but "
   ],
   [
    "check/default",
@@ -632,6 +634,14 @@
   [
    "parse/if-step-else",
    "^Step '[^']*' needs an `else`"
+  ],
+  [
+   "parse/nested-function",
+   "^(?:Function '[^']*' is used above the line that declares it|'[^']*' is given a second meaning around the use of|A nested function cannot change|Duplicate nested function)"
+  ],
+  [
+   "parse/for-names",
+   "^A for loop cannot call both"
   ]
  ],
  "schema": "kosika.diagnostic-codes/v1"

@@ -1,0 +1,44 @@
+// A shopping list, written the short way: a function among the lines, a loop
+// that counts, texts with values inside, and records told apart by their fields.
+
+shape Item { fn price(self) -> Number }
+
+record Fruit {
+  name: Text
+  kilos: Number
+  per_kilo: Number
+  fn price(self) -> Number { return self.kilos * self.per_kilo }
+}
+
+record Tin {
+  label: Text
+  cost: Number
+  fn price(self) -> Number { return self.cost }
+}
+
+record Bill { lines: Text[]  total: Number }
+
+fn basket() -> Item[] {
+  return [
+    {name: "mango", kilos: 2, per_kilo: 30},
+    {label: "beans", cost: 12},
+  ]
+}
+
+fn bill(items: Item[], discount: Number) -> Bill {
+  let kept = 1 - discount
+  fn pay(item: Item) -> Number { return item.price() * kept }
+  var total = 0
+  for item in items { total += pay(item) }
+  let lines = for at, item in items { f"{at + 1}. {pay(item)} {if at == 0 { \"first\" } else { \"then\" }}" }
+  return {lines: lines, total: total}
+}
+
+workflow main() -> Bill {
+  step answer { return bill(items: basket(), discount: 0.5) }
+}
+
+test "half price" {
+  expect bill(basket(), 0.5).total == 36
+  expect bill(basket(), 0.5).lines == ["1. 30 first", "2. 6 then"]
+}

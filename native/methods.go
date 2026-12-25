@@ -842,7 +842,7 @@ func (m *Machine) callMethod(e *MethodExpr, at frame) Value {
 						arguments[argument.Name] = m.eval(argument.Value, at)
 					}
 				})
-				return m.callTraced(function, arguments, map[string]Value{}, nil, at.depth+1, argumentEvents)
+				return m.callTraced(function, arguments, nil, nil, at.depth+1, argumentEvents)
 			}
 		}
 	}

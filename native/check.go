@@ -102,6 +102,7 @@ type checker struct {
 // A capture is a name a nested function sees from the functions around it.
 type capture struct {
 	Name, Type, Shown string
+	Level             int // how deep the function that declares it is
 }
 
 func union(a, b []string) []string {
@@ -357,7 +358,7 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		inner := env.child()
 		for _, statement := range e.Stmts {
 			if binding, ok := statement.(*Binding); ok {
-				if _, taken := env.types[binding.Name]; taken {
+				if _, taken := env.types[binding.Name]; taken && env.shown[binding.Name] == "" {
 					checkFail("Step %s local %s shadows an enclosing binding", pyRepr(step), pyRepr(binding.Name))
 				}
 				if binding.Type != "" {
@@ -597,6 +598,10 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		item := env.child()
 		item.types[e.Item] = sequence[:len(sequence)-2]
 		delete(item.shown, e.Item)
+		if e.Index != "" {
+			item.types[e.Index] = "Number"
+			delete(item.shown, e.Index)
+		}
 		if e.Where != nil {
 			condition := c.typeOf(e.Where, item, step, "")
 			if condition != "Bool" {
@@ -778,24 +783,17 @@ func (c *checker) typeOf(expression Expr, env *Env, step, expected string) strin
 		}
 		return functionType(decl.Params, decl.Out)
 	case *CallExpr:
-		qualified, decl := c.functionNamed(e.Name, env)
-		_, nested := env.local[e.Name]
-		args := e.Args
-		// The reference passes what a nested function captures as named
-		// arguments beside the written ones, so a call of one that captures
-		// anything is no longer all unnamed, and its names are not filled in.
-		if !nested || len(c.captures[decl]) == 0 {
-			args = resolveUnnamed(e.Args, publicParams(decl))
-		}
-		if !nested {
-			if t, bound := env.types[e.Name]; bound {
-				params, out, ok := signature(t)
-				if !ok {
-					checkFail("%s is not a function value", pyRepr(e.Name))
-				}
-				c.checkArguments(args, params, env, step)
-				return out
+		if t, bound := env.types[e.Name]; bound {
+			params, out, ok := signature(t)
+			if !ok {
+				checkFail("%s is not a function value", pyRepr(e.Name))
 			}
+			c.checkArguments(resolveForValue(e.Args, fieldNames(params)), params, env, step)
+			return out
+		}
+		qualified, decl := c.functionNamed(e.Name, env)
+		args := resolveUnnamed(e.Args, publicParams(decl))
+		if _, nested := env.local[e.Name]; !nested {
 			if choice, alternative := c.alternativeNamed(e.Name); alternative != nil {
 				args = resolveUnnamed(e.Args, fieldNames(alternative.Fields))
 				c.checkArguments(args, alternative.Fields, env, step)
@@ -992,6 +990,9 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 	if strings.HasSuffix(expected, "[]") || strings.HasSuffix(expected, "{}") {
 		checkFail("Step %s record literal requires a record-typed field", pyRepr(step))
 	}
+	if shape := c.shape(expected); shape != nil {
+		expected = c.recordOfShape(shape, names, step)
+	}
 	fields := c.recordFields(expected)
 	if duplicated {
 		checkFail("Step %s has duplicate record literal fields", pyRepr(step))
@@ -1013,7 +1014,7 @@ func (c *checker) recordType(e *RecordExpr, env *Env, step, expected string) str
 		checkFail("Step %s has unknown record fields %s.%s", pyRepr(step), pyList(unknown), didYouMean(unknown[0], fieldNames(fields)))
 	}
 	if len(missing) > 0 {
-		checkFail("Step %s is missing record fields %s", pyRepr(step), pyList(missing))
+		checkFail("Step %s is missing record fields %s%s", pyRepr(step), pyList(missing), c.defaultsHint(expected, missing))
 	}
 	for _, field := range e.Fields {
 		wanted, _ := fieldType(fields, field.Name)
@@ -1339,26 +1340,26 @@ func (c *checker) gather() {
 		}
 		c.order = append(c.order, name)
 		c.captures[decl] = captures
+		level := strings.Count(name, "/")
 		own := append([]capture{}, captures...)
 		for _, param := range decl.Params {
-			own = append(own, capture{param.Name, param.Type, "$capture:" + name + "/" + param.Name})
+			own = append(own, capture{param.Name, param.Type, "$capture:" + name + "/" + param.Name, level})
 		}
+		// What stands above each line; a nested function sees that much.
+		above := []int{len(own)}
 		for _, item := range decl.Body {
 			if binding, ok := item.(*Binding); ok {
-				t := binding.Type
-				if t == "" {
-					t = "Any"
-				}
-				own = append(own, capture{binding.Name, t, "$capture:" + name + "/" + binding.Name})
+				own = append(own, capture{binding.Name, binding.Type, "$capture:" + name + "/" + binding.Name, level})
 			}
+			above = append(above, len(own))
 		}
 		seeing := copyMap(locals)
 		for _, child := range decl.Nested {
 			seeing[child.Name] = name + "/" + child.Name
 		}
 		c.locals[decl] = seeing
-		for _, child := range decl.Nested {
-			visit(child, name+"/"+child.Name, own, seeing)
+		for i, child := range decl.Nested {
+			visit(child, name+"/"+child.Name, append([]capture{}, own[:above[decl.After[i]]]...), seeing)
 		}
 	}
 	for _, decl := range c.program.Functions {
@@ -1504,7 +1505,9 @@ func ModuleProblem(program *Program, path string, visible map[string]bool) strin
 			referencedTypes(param.Type, used)
 		}
 		for _, captured := range c.captures[decl] {
-			referencedTypes(captured.Type, used)
+			if captured.Type != "" {
+				referencedTypes(captured.Type, used)
+			}
 		}
 		for _, called := range c.staticCalls(decl, c.locals[decl]) {
 			used[called] = true
@@ -1629,6 +1632,7 @@ func newChecker(program *Program) *checker {
 		}
 	}
 	c.gather()
+	c.fillCaptures()
 	return c
 }
 
@@ -1907,10 +1911,11 @@ func (c *checker) checkFunction(name string, decl *FuncDecl) {
 	if decl.Ensures != nil {
 		// `result` names what the function gave back, so a parameter or local
 		// of that name would be shadowed by it, silently.
-		if _, taken := env.types["result"]; taken {
+		if _, taken := env.types["result"]; taken && env.shown["result"] == "" {
 			checkFail("Function %s cannot name a parameter or local %s when it has an ensures postcondition", pyRepr(name), pyRepr("result"))
 		}
 		env.types["result"] = decl.Out
+		delete(env.shown, "result")
 		condition := c.typeOf(decl.Ensures, env, "function "+name+" ensures", "")
 		if condition != "Bool" {
 			checkFail("Ensures of function %s must be a Bool, got %s", pyRepr(name), pyRepr(condition))

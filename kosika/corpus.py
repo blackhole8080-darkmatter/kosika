@@ -368,7 +368,8 @@ def _record_operators(decl: Declaration, lines: Sequence[str]) -> Iterator[Mutat
 
     # Dropping or adding a field surfaces wherever the record is constructed,
     # and which error that is depends on the construct: a record literal, a
-    # tool argument, or a field access.
+    # tool argument, or a field access. A literal written where a shape is
+    # expected is told apart by its fields, so it then fits no record.
     literal_codes = frozenset(
         {
             "check/missing-field",
@@ -376,6 +377,7 @@ def _record_operators(decl: Declaration, lines: Sequence[str]) -> Iterator[Mutat
             "check/missing-argument",
             "check/unknown-argument",
             "check/field-access",
+            "check/shape",
         }
     )
 

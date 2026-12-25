@@ -81,7 +81,7 @@ func (m *Machine) collect(work func()) []Value {
 // callTraced is invoke, with the call recorded when the run is traced: a
 // call and a return event, put down only when the call returns, as the
 // reference puts them down.
-func (m *Machine) callTraced(decl *FuncDecl, arguments, captured map[string]Value, funcs map[string]*FuncDecl, depth int, argumentEvents []Value) Value {
+func (m *Machine) callTraced(decl *FuncDecl, arguments map[string]Value, captured *Scope, funcs *localFuncs, depth int, argumentEvents []Value) Value {
 	if m.tracing == nil || m.tracing.events == nil {
 		return m.invoke(decl, arguments, captured, funcs, depth)
 	}
@@ -97,7 +97,7 @@ func (m *Machine) callTraced(decl *FuncDecl, arguments, captured map[string]Valu
 
 // functionEvents are a call's two events. A nested function is named and
 // given its captures as the reference's lowering names and gives them.
-func (m *Machine) functionEvents(decl *FuncDecl, arguments, captured map[string]Value, result Value, argumentEvents, body []Value) (*Record, *Record) {
+func (m *Machine) functionEvents(decl *FuncDecl, arguments map[string]Value, captured *Scope, result Value, argumentEvents, body []Value) (*Record, *Record) {
 	t := m.tracing
 	given := newRecord()
 	properties := newRecord()
@@ -108,7 +108,7 @@ func (m *Machine) functionEvents(decl *FuncDecl, arguments, captured map[string]
 		required = append(required, param.Name)
 	}
 	for _, capture := range t.checker.captures[decl] {
-		given.set(capture.Shown, captured[capture.Name])
+		given.set(capture.Shown, captured.seen(capture, strings.Count(t.name(decl), "/")-1))
 		properties.set(capture.Shown, t.checker.schemaFor(capture.Type))
 		required = append(required, capture.Shown)
 	}

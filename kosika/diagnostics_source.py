@@ -50,6 +50,7 @@ RAISE_SOURCES: Mapping[str, str] = {
     "kosika/checker.py": "CheckError",
     "kosika/modules.py": "CheckError",
     "kosika/parser.py": "ParseError",
+    "kosika/lexical.py": "ParseError",
     "kosika/lexer.py": "LexError",
     "kosika/thinking.py": "ThinkingError",
     "kosika/testing.py": "CheckError",
