@@ -90,7 +90,7 @@ def bring(fetch: Callable[[], str] = _fetch) -> list[dict[str, Any]]:
     kosi_jobs.offer(JOB, who="Nexus", does=DOES, may=list(NEEDS), every="day")
     for row in rows:
         right = sum(b["examples"] for b in row["built"])
-        kosi_jobs.report(JOB, key=f"round-{row['at']}", did=did(row), state="stuck" if row.get("trouble") else "done",
+        kosi_jobs.report(JOB, key=f"round-{row['at']}", when=row["at"], did=did(row), state="stuck" if row.get("trouble") else "done",
                          proof=f"{right} of {right} published examples right in both engines" if row["built"] else "", link=WORK if row["built"] else "")
     return rows
 
