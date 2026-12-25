@@ -62,6 +62,19 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · The long duel, polished
+
+Changed: `software/cloth.js`, `styles.js`, `player.html`. A cloak's clasps and cord now lie on the
+sculpted chest of whoever wears them, instead of standing off it like pins. The cloak has pleats that
+are gathered at the shoulders and open towards the hem, shaped and painted light and dark. In the two
+styles with a "beam" trail (sandhya, vira) a sword cut is a thin line of light with fine strokes behind
+it, not a white slab, and a cut that passes close to the lens fades, so it no longer whites out a shot.
+
+Tests run: `tests/test_software_page.py` 35, with a new one: pleats only stand out from the back, the
+border keeps its colour, and the clasps lie on the chest on two builds.
+
+Untested: live playback on a laptop. Swords still pass through the cloak.
+
 ## 2026-12-25 · Hair in fine blades
 
 Changed: `software/figure.js`, `sculpt.js`, `styles.js`. In the six film styles each lock of hair was one

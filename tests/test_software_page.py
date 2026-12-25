@@ -140,6 +140,28 @@ console.log(JSON.stringify({n:A.length,none:C.of('hero, red sash').length,same,d
         self.assertLess(out["long"], 1.12, "the cloth stretches")
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloaks_pleats_stand_out_from_the_back_and_its_clasps_lie_on_the_chest(self):
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+// a flat sheet hanging behind a body that stands at z = 0: whatever the pleats do, no point may come closer to it
+const s=C.of('red cloak')[0],p=new Float32Array(s.rows*s.cols*3);for(let i=0;i<s.rows;i++)for(let j=0;j<s.cols;j++){const o=(i*s.cols+j)*3;p[o]=(j/(s.cols-1)-.5);p[o+1]=1.4-i/(s.rows-1);p[o+2]=-.3}
+let near=-9,far=9,dark=9,light=0,trim=new Set();C.draw({sheet:s,rows:s.rows,cols:s.cols,p,outward:false},[0,1,-5],{out:'out',in:'in',trim:'trim'},(a,b,c,na,nb,nc,col,tone)=>{for(const q of [a,b,c]){near=Math.max(near,q[2]);far=Math.min(far,q[2])}if(col==='trim')tone.forEach(v=>trim.add(v));else{dark=Math.min(dark,...tone);light=Math.max(light,...tone)}});
+// a chest that is a ball: the clasps and the cord stay within a finger's breadth of it, on any build
+const off=[.10,.14].map(R=>{const front=(x,y)=>Math.sqrt(Math.max(0,.2*.2-x*x-(y-.4)*(y-.4)))+R;let lo=9,hi=-9;C.clasp({r:I,t:[0,0,0]},'gold',(a,b,c)=>{for(const q of [a,b,c]){const d=q[2]-front(q[0],q[1]);lo=Math.min(lo,d);hi=Math.max(hi,d)}},front);return [lo,hi]});
+console.log(JSON.stringify({near,far,dark,light,trim:[...trim],off}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertLess(out["near"], -0.299, "a pleat goes in towards the body")
+        self.assertLess(out["far"], -0.32, "the cloak hangs flat")
+        self.assertLess(out["dark"], 0.7)
+        self.assertGreater(out["light"], 1.1)
+        self.assertEqual(out["trim"], [1], "the border takes the pleats' shading")
+        for lo, hi in out["off"]:
+            self.assertGreater(lo, -0.02, "a clasp sinks into the chest")
+            self.assertLess(hi, 0.03, "a clasp stands off the chest")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_hair_and_cloth_lag_then_settle_and_any_frame_can_be_drawn_alone(self) -> None:
         script = r"""
 const fs=require('fs');global.window={};(0,eval)(fs.readFileSync(process.argv[1],'utf8'));

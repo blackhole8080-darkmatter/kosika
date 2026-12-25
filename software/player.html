@@ -467,6 +467,12 @@ function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||
 function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
   const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
 // in a film style the words may also name a colour ("dark skin", "saffron cloth", "indigo coat"): it is mixed into the style's own
+// how far forward a sculpted chest is at a place on it, in the chest's own axes: what a clasp lies on
+function chestFront(body){if(body.chestFront)return body.chestFront;const C=body.restPose.chest,G=.006,N=60,g=new Float32Array(N*N).fill(-1),p=body.pos;
+  const inv=q=>{const d=V.sub(q,C.t),r=C.r;return [r[0]*d[0]+r[3]*d[1]+r[6]*d[2],r[1]*d[0]+r[4]*d[1]+r[7]*d[2],r[2]*d[0]+r[5]*d[1]+r[8]*d[2]]};
+  for(let i=0;i<p.length;i+=3){if(body.mat[i/3]===5)continue;const q=inv([p[i],p[i+1],p[i+2]]),a=Math.round(q[0]/G)+30,b=Math.round((q[1]-.38)/G)+30;if(a>=0&&b>=0&&a<N&&b<N)g[b*N+a]=Math.max(g[b*N+a],q[2])}
+  return body.chestFront=(x,y)=>{const a=Math.round(x/G)+30,b=Math.round((y-.38)/G)+30;let s=0,w=0; // the outermost skin near each place, evened out: what is laid on it neither sinks in nor makes a bump
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){let m=-1;for(let l=-1;l<=1;l++)for(let k=-1;k<=1;k++)m=Math.max(m,g[Math.max(0,Math.min(N-1,b+j+l))*N+Math.max(0,Math.min(N-1,a+i+k))]);if(m>-1){s+=m;w++}}return w?s/w:.06}}
 // Cloaks and long sashes (software/cloth.js): worked out from the start of the shot, so any frame can be drawn alone.
 let clothScene=null,cloths={};
 function drapes(figures,poseAt,t,wind,eye,L){if(!window.KosikaCloth)return;if(clothScene!==scene){clothScene=scene;cloths={}}
@@ -475,9 +481,9 @@ function drapes(figures,poseAt,t,wind,eye,L){if(!window.KosikaCloth)return;if(cl
     const key=f.pre+'|'+start,made=cloths[key]||(cloths[key]=window.KosikaCloth.make(sheets,q=>{const P=poseAt(q);return f.pre?Object.fromEntries(Object.entries(P).filter(([n])=>n.startsWith(f.pre)).map(([n,m])=>[n.slice(f.pre.length),m])):P},start,wind||[.5,-.2],i+1));
     // a sheet with the sky behind it lets light through, so its colour is brighter than the same cloth on a body
     const thin=c=>c.map(v=>Math.min(1,v*1.65+.02)),mats=kitPal(L,f).mats,said=window.KosikaSculpt.words(f.words).said.cloak,red=thin(said?L.mats[2].map((v,j)=>v*.15+said[j]*.85):mats[2]),sash=thin(mats[2]);
-    if(sheets[0].name==='cloak')window.KosikaCloth.clasp(poseAt(t)[f.pre+'chest'],mats[4],(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)});
+    if(sheets[0].name==='cloak')window.KosikaCloth.clasp(poseAt(t)[f.pre+'chest'],mats[4],(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)},chestFront(sculptFor(f.pre,f.words,scene.parts).body));
     for(const piece of made.at(t)){piece.outward=false;const cloak=piece.sheet.name==='cloak',out=cloak?red:sash;
-      window.KosikaCloth.draw(piece,eye,{out,in:out.map(v=>v*.55),trim:cloak?mats[4]:out},(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)})}})}
+      window.KosikaCloth.draw(piece,eye,{out,in:out.map(v=>v*.55),trim:cloak?mats[4]:out},(a,b,c,na,nb,nc,col,tone)=>{const k=i=>col.map(v=>Math.min(1,v*tone[i]));vtx(a,na,k(0),0);vtx(b,nb,k(1),0);vtx(c,nc,k(2),0)})}})}
 const kitPals={};function kitPal(L,f){const base=palFor(L,f.pre);if(!L.style||!window.KosikaSculpt)return base;const key=L.style.name+'|'+f.pre+'|'+f.words;if(kitPals[key])return kitPals[key];
   const said=window.KosikaSculpt.words(f.words).said||{},mats=base.mats.map(c=>[...c]),wheat=[.7,.47,.33];
   if(said.skin)mats[1]=L.mats[1].map((v,i)=>Math.min(1,v*Math.pow(said.skin[i]/wheat[i],.7)));

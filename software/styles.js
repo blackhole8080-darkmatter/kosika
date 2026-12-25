@@ -443,8 +443,11 @@ void main(){float u=vU.x,v=vU.y,s=vU.z; vec4 P=texelFetch(gP,ivec2(gl_FragCoord.
     if(abs(fl-.5)<.025&&heat<.98) c=mix(c,ink,.55);
   } else if(how==1){ // cut: a white crescent as thin as the edge, a red one under it, black round both
     float low=1.-.30*wide,m=min(1.03-v,v-low); if(m<0.) discard; float t=(v-low)/max(1.03-low,.01); c=t>.55?core:body_; a=1.; if(m<.016||abs(t-.55)<.05) c=ink; float br=vn(vec2(v*60.,u*3.+boil)); if(u>.35&&br<(u-.35)*1.3) discard; glow=t>.55?.35:.1;
-  } else if(how==2){ // beam: a white line of light and a soft fan behind it
-    float e=exp(-pow((v-.97)/(.05+.05*wide),2.)),fan=smoothstep(1.02,.9,v)*smoothstep(1.-.85*wide,1.,v); c=mix(mix(outer,body_,fan),core,e); a=clamp(e+fan*.62,0.,1.)*smoothstep(0.,.2,wide); glow=a*.9;
+  } else if(how==2){ // beam: a thin white line of light, and behind it a fan drawn in fine strokes that run along the arc
+    float e=exp(-pow((v-.975)/(.022+.034*wide),2.)),fan=smoothstep(1.02,.95,v)*smoothstep(1.-.80*wide,1.,v),
+      st=vn(vec2(v*46.,u*1.3+s*3.))*.62+vn(vec2(v*105.,u*2.2+boil*.2))*.38,line=smoothstep(.30+.38*u,.52+.38*u,st);
+    c=mix(mix(outer,body_,fan),core,e*(1.-.5*u)); a=clamp(e*(1.-.45*u)+fan*(.15+.62*line)*(1.-.55*u),0.,1.)*smoothstep(0.,.2,wide);
+    a*=smoothstep(.7,2.4,vD); // a cut that passes the lens must not white out the shot
   } else { // print: solid slabs, then dots, each a step apart
     float low=1.-.6*wide; if(v<low||v>1.12) discard; float st=floor(u*7.)/7.,t=(v-low)/(1.12-low); vec2 g=gl_FragCoord.xy/px/8.;g=mat2(.88,.47,-.47,.88)*g;float d=length(fract(g)-.5);
     c=t>.72?core:t>.36?body_:outer; a=step(d,.72*sqrt(clamp(1.25-st*1.1,0.,1.))); if(st<.3) a=1.; glow=.2*a; if(abs(t-.72)<.03||abs(t-.36)<.025||t<.03||t>.97) c=ink; }

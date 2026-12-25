@@ -12,7 +12,8 @@
 //   KosikaCloth.make(sheets, poseAt, start, wind, seed)   the cloth of one figure in one shot, from `start` seconds:
 //     .at(t)                                  each sheet's points at time t: { sheet, rows, cols, p }
 //   KosikaCloth.clasp(chest, colour, tri)      what holds a cloak on, in the chest's own axes
-//   KosikaCloth.draw(piece, eye, colours, tri)   finer, turned to the eye, as triangles
+//   KosikaCloth.draw(piece, eye, colours, tri)   finer, turned to the eye, as triangles. tri(a, b, c, na, nb, nc, colour, tone):
+//                                           tone is how light each corner is painted, 1 being the colour itself
 (function(){
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
   cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
@@ -85,19 +86,29 @@ function finer(p,rows,cols,m){const cr=(a,b,c,d,u)=>.5*(2*b+(c-a)*u+(2*a-5*b+4*c
   return {p:out,R,C}}
 
 // colours: {out, in, trim}. tri(a, b, c, na, nb, nc, colour)
-function draw(piece,eye,colours,tri){const {p,R,C}=finer(piece.p,piece.rows,piece.cols,3),at=(i,j)=>{const o=(i*C+j)*3;return [p[o],p[o+1],p[o+2]]},N=[];
-  for(let i=0;i<R;i++)for(let j=0;j<C;j++)N.push(norm(cross(sub(at(i,Math.min(C-1,j+1)),at(i,Math.max(0,j-1))),sub(at(Math.min(R-1,i+1),j),at(Math.max(0,i-1),j)))));
-  const cloak=piece.sheet.name==='cloak',hem=cloak?3:4;
+function draw(piece,eye,colours,tri){const {p,R,C}=finer(piece.p,piece.rows,piece.cols,3),at=(i,j)=>{const o=(i*C+j)*3;return [p[o],p[o+1],p[o+2]]},N=[],F=new Float32Array(R*C).fill(1),cloak=piece.sheet.name==='cloak',
+    faces=()=>{for(let i=0;i<R;i++)for(let j=0;j<C;j++)N[i*C+j]=norm(cross(sub(at(i,Math.min(C-1,j+1)),at(i,Math.max(0,j-1))),sub(at(Math.min(R-1,i+1),j),at(Math.max(0,i-1),j))))};
+  faces();
+  // a cloak is gathered at the shoulders: its pleats start there, wander, join and open towards the hem. They only ever
+  // stand out from the back, never in, so the cloth still clears the body.
+  if(cloak){for(let i=0;i<R;i++)for(let j=0;j<C;j++){const v=i/(R-1),u=j/(C-1)*2-1,o=(i*C+j)*3,n=N[i*C+j],a=u*19+1.1*Math.sin(v*3.1+u*4)+.6*Math.sin(v*6.3-u*7),b=u*33+1.6*Math.sin(v*2.3+u*3),
+        s=(Math.pow(.5+.5*Math.sin(a),1.6)*(.35+.65*v)+Math.pow(.5+.5*Math.sin(b),2)*.45*Math.exp(-v*2.2))*Math.min(1,v*7)*Math.min(1,(1-Math.abs(u))*9)*.040;
+      const deep=.5+.5*Math.sin(a),fine=.5+.5*Math.sin(b),st=(x,y,z)=>{const w=Math.max(0,Math.min(1,(z-x)/(y-x)));return w*w*(3-2*w)}; // painted too: dark in the valleys, lit on the ridges
+      F[i*C+j]=(1-.46*(1-st(.10,.24,deep))*Math.min(1,v*4))*(1-.30*(1-st(.08,.22,fine))*Math.exp(-v*1.6))*(1+.30*st(.80,.93,deep)*Math.min(1,v*3));
+      for(let k=0;k<3;k++)p[o+k]+=n[k]*s}
+    faces()}
+  const hem=cloak?3:4;
   for(let i=0;i<R-1;i++)for(let j=0;j<C-1;j++){const q=[[i,j],[i,j+1],[i+1,j+1],[i+1,j]],P=q.map(k=>at(...k)),M=q.map(k=>N[k[0]*C+k[1]]);
     const edge=i>=R-1-hem&&i<R-1-(cloak?1:0)||cloak&&(j<2||j>C-4)&&i>1;
     for(const [a,b,c] of [[0,1,2],[0,2,3]]){const n=cross(sub(P[b],P[a]),sub(P[c],P[a])),front=dot(n,sub(eye,P[a]))>0,s=dot(n,M[a])>0===front?1:-1;
       // the outside of a cloak is the side away from the body: the triangles run so that n points out of the back
-      tri(P[a],P[b],P[c],mul(M[a],s),mul(M[b],s),mul(M[c],s),edge?colours.trim:front===piece.outward?colours.out:colours.in)}}}
+      tri(P[a],P[b],P[c],mul(M[a],s),mul(M[b],s),mul(M[c],s),edge?colours.trim:front===piece.outward?colours.out:colours.in,edge?[1,1,1]:[a,b,c].map(k=>F[q[k][0]*C+q[k][1]]))}}}
 // What holds a cloak on: a round clasp at each shoulder and a cord between them across the chest.
-function clasp(chest,colour,tri){const put=(a,b,c,n)=>{const [A,B,C]=[a,b,c].map(q=>ap(chest,q)),N=n.map(v=>norm(sub(ap(chest,v),chest.t)));tri(A,B,C,...N,colour)};
-  const path=Array.from({length:17},(_,i)=>{const u=i/8-1;return [u*.148,.445-.075*(1-u*u),.035+.098*Math.sqrt(Math.max(0,1-u*u*.93))]}),ring=(i,k)=>{const a=path[Math.max(0,i-1)],b=path[Math.min(16,i+1)],d=norm(sub(b,a)),n=norm(cross(d,[0,1,0])),m=cross(n,d),w=k/6*Math.PI*2,v=add(mul(n,Math.cos(w)),mul(m,Math.sin(w)));return [add(path[i],mul(v,.0055)),v]};
+// front(x, y) is how far forward the chest's own surface is there, so both lie on any build.
+function clasp(chest,colour,tri,front){const put=(a,b,c,n)=>{const [A,B,C]=[a,b,c].map(q=>ap(chest,q)),N=n.map(v=>norm(sub(ap(chest,v),chest.t)));tri(A,B,C,...N,colour)};
+  const path=Array.from({length:17},(_,i)=>{const u=i/8-1;const x=u*.138,y=.432-.066*(1-u*u);return [x,y,front(x,y)+.0045]}),ring=(i,k)=>{const a=path[Math.max(0,i-1)],b=path[Math.min(16,i+1)],d=norm(sub(b,a)),n=norm(cross(d,[0,1,0])),m=cross(n,d),w=k/6*Math.PI*2,v=add(mul(n,Math.cos(w)),mul(m,Math.sin(w)));return [add(path[i],mul(v,.0052)),v]};
   for(let i=0;i<16;i++)for(let k=0;k<6;k++){const [a,b,c,d]=[ring(i,k),ring(i,k+1),ring(i+1,k+1),ring(i+1,k)];put(a[0],b[0],c[0],[a[1],b[1],c[1]]);put(a[0],c[0],d[0],[a[1],c[1],d[1]])}
-  for(const x of [-1,1]){const n=norm([x*.45,.35,.82]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[x*.146,.447,.046],rim=k=>{const w=k/28*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.020));
+  for(const x of [-1,1]){const e=.012,X=x*.140,Y=.432,n=norm([-(front(X+e,Y)-front(X-e,Y))/(2*e),-(front(X,Y+e)-front(X,Y-e))/(2*e),1]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[X,Y,front(X,Y)],rim=k=>{const w=k/28*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.010));
     for(let k=0;k<28;k++){const a=rim(k),b=rim(k+1),A=add(o,mul(a,.023)),B=add(o,mul(b,.023));put(top,A,B,[n,norm(add(n,a)),norm(add(n,b))])}}}
 (typeof window!=='undefined'?window:globalThis).KosikaCloth={of,make,draw,clasp,BODY};
 })();
