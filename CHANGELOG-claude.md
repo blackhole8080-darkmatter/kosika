@@ -62,6 +62,23 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Different people, and real ears
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`, `player.html`, `software/README.md`. New:
+`examples/software/six_faces.kos`. Eighteen kit phrases ("long face", "heart face", "wide nose", "full
+lips", "close set eyes" and so on) change the bone under a film figure's face. The head is built, drawn
+and painted once and then drawn out into that person, so the eyes, paint and beard follow, and hair
+follows the skull. Words add up. Ears are now modelled (rolled rim, inner fold, bowl, flap and lobe) and
+hair grows round them; they can be big, small or pointed. Eyes can be named in six colours.
+
+Every film figure gets the new ears. A face with none of the new words is otherwise as it was.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 42, one of them new: each phrase
+moves its own feature, the painter can undo every shape to a hundredth of a millimetre, the neck still
+meets the head, and both ears match. `six_faces.kos` 1 on both engines; program hashes.
+
+Untested: live playback on a laptop. Hats and headphones over the new ears were not looked at.
+
 ## 2026-12-25 · Stronger fight poses
 
 Changed: `software/life.js`, `cloth.js`, `player.html`, `std/software.kos`, `long_duel_dusk.kos`. A new

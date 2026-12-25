@@ -41,14 +41,22 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW);
   oA=vec4(vC,vK/32.); oN=vec4(n,id); oP=vec4(vW,length(eye-vW));}`;
   const SOLID_VS=`in vec3 pos; in vec3 nrm; in vec3 col; in float kind; uniform mat4 vp; uniform float lift; out vec3 vN; out vec3 vC; out vec3 vW; out float vK;
 void main(){vN=nrm;vC=col;vW=pos+vec3(0.,lift,0.);vK=kind;gl_Position=vp*vec4(vW,1.);}`;
-  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[111]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp;
+  const SKIN_VS=`in vec3 pos; in vec3 nrm; in float mat; in vec2 bone; in float wgt; in vec2 loose; in vec3 cloth; uniform vec4 bones[111]; uniform vec3 sway[8]; uniform vec3 matC[11]; uniform mat4 vp; uniform vec3 headAt; uniform vec4 shape[3];
 out vec3 vN; out vec3 vC; out vec3 vW; out float vK; out vec2 vU; out vec3 vO; out vec3 vR; flat out int vG;
+// where on the common head a place on this one came from: unshape in software/figure.js
+float ramp(float a,float b,float v){float t=clamp((v-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
+float hill(float v,float w){return exp(-v*v/(w*w));}
+vec3 unshape(vec3 q){vec4 a=shape[0],b=shape[1],c=shape[2];float x=q.x,y=q.y,z=q.z,ex=abs(x),low=ramp(-.018,.014,y),fr=ramp(0.,.05,z);
+  return vec3(x/(1.+a.z*ramp(-.018,.030,y)+a.w*low*(1.-ramp(.040,.095,y))+b.x*hill(y-.100,.022)*ramp(.02,.05,ex)+b.y*hill(y-.160,.022)+fr*(b.w*hill(y-.0865,.011)*hill(x,.016)+c.z*hill(y-.0615,.012)*hill(x,.024)))
+      -sign(x)*c.y*hill(y-.118,.020)*hill(ex-.034,.022)*ramp(0.,.02,ex)*fr,
+    y+a.x*low*(1.-ramp(.030,.112,y))-a.y*ramp(.130,.200,y)-c.w*(y-.0615)*hill(y-.0615,.012)*hill(x,.022)*fr,
+    z-b.z*low*(1.-ramp(.030,.060,y))*fr-c.x*hill(y-.090,.014)*hill(x,.012)*ramp(.06,.10,z));}
 vec3 xf(int b,vec4 q){return vec3(dot(bones[b*3],q),dot(bones[b*3+1],q),dot(bones[b*3+2],q));}
 void main(){int a=int(bone.x+.5),c=int(bone.y+.5);vW=mix(xf(c,vec4(pos,1.)),xf(a,vec4(pos,1.)),wgt);
   vN=normalize(mix(xf(c,vec4(nrm,0.)),xf(a,vec4(nrm,0.)),wgt));int m=int(mat+.5);vC=matC[m];vK=m==1?1.:m==5?.25:0.; // skin is marked, so a face is never lost in ink; hair, for its shine
   // hair, sash and skirt swing: near the root with the spring's middle, near the tip with its end; the chin drops with the jaw
   int k=int(loose.x+.5);float s=loose.y;vec3 d=s*mix(sway[k*2],sway[k*2+1],s);if(k==2)d*=mix(.25,1.,smoothstep(-.5,.3,dot(vN,normalize(d+1e-5)))); // a skirt is not pushed into the leg
-  vW+=d;vO=pos;vR=nrm;vU=cloth.xy;vG=int(cloth.z+.5);
+  vW+=d;vO=pos;if(dot(shape[0],shape[0])+dot(shape[1],shape[1])+dot(shape[2],shape[2])>0.&&pos.y>headAt.y-.03&&abs(pos.x-headAt.x)<.16)vO=headAt+.98*unshape((pos-headAt)/.98);vR=nrm;vU=cloth.xy;vG=int(floor(cloth.z+.5));
   gl_Position=vp*vec4(vW,1.);}`;
   // Skin and hair are painted where they lie on the figure at rest, so the paint moves with it. Distances are in
   // metres, on the head from its joint and on the trunk from the chest's, as software/figure.js builds them.
@@ -79,7 +87,7 @@ vec3 formAt(vec3 p,vec3 r){float her=look.x,mus=look.y;vec3 h=(p-headAt)/.98;flo
     float bow=.0060-.0016*exp(-ex*ex*40000.),wide=smoothstep(.0215,.0120,ex);
     lips=wide*smoothstep(-.0012,.0008,.0615+bow*wide*(.75+.35*her)-h.y)*smoothstep(-.0012,.0008,h.y-(.0615-.0082*wide*(.85+.25*her)));up+=.40*lips*spot(e-vec2(.004,.0565),vec2(.0075,.0022));up-=.25*lips*step(.0615,h.y);
     up*=fr*(up<0.?1.-.45*her:1.);red*=fr*(1.-.35*her);lips*=fr*mix(.30,.38,her);
-    red+=.7*smoothstep(.074,.082,ex)*step(h.z,.02)*step(h.y,.15);up-=.7*spot(vec2(h.y-.111,h.z+.004),vec2(.010,.0055))*smoothstep(.074,.080,ex);up*=head;} // ears
+    up*=head;}
   vec3 q=p-chestAt;float bx=abs(q.x);vec2 b=vec2(bx,q.y);float trunk=step(bx,.24)*smoothstep(.50,.47,q.y+step(.045,bx)*.02);float f=smoothstep(-.1,.35,r.z)*trunk,k=smoothstep(.1,-.35,r.z)*trunk,m=mus*(1.-her);
   if(f>0.){float t=0.;
     t-=.42*stroke(b,vec2(.0,.372),vec2(.0,.235),0.0105)*m;t-=.80*m*max(stroke(b,vec2(.012,.243),vec2(.090,.232),0.0131),stroke(b,vec2(.080,.232),vec2(.158,.292),0.0140)); // the chest, and the line under it
@@ -185,8 +193,8 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
       float p=.040+.020*abs(cos(a*4.));m=max(rule(r,.074,.0032),on(abs(r-p)-.0026));m=max(m,on(r-.013));m=max(m,on(length(vec2((fract(a/6.28318*16.)-.5)*r*.3927,r-.086))-.0042));}
     c=mix(c,gold,m);trim=m>.02||trim>.5?1.:0.;}
   float fine=length(fwidth(vO));vec3 h=(vO-headAt)/.98; // how much of the figure one pixel covers: far off, only the broad forms are left
-  if(vK>.9&&fine<.012){float see=1.-smoothstep(.004,.012,fine);vec3 r=normalize(vR),F=formAt(vO,r);
-    vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),hx=formAt(vO+dFdx(vO),r).x-F.x,hy=formAt(vO+dFdy(vO),r).x-F.x,deep_=h.y>.02&&abs(h.x)<.1?.0018:.0050;
+  if(vK>.9&&fine<.012){float see=1.-smoothstep(.004,.012,fine);vec3 r=normalize(vR),F=formAt(vO,r);if(vG<0)F=vec3(vU,0.); // an ear brings its own light and dark
+    vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,n),r2=cross(n,dx);float det=dot(dx,r1),hx=vG<0?0.:formAt(vO+dFdx(vO),r).x-F.x,hy=vG<0?0.:formAt(vO+dFdy(vO),r).x-F.x,deep_=h.y>.02&&abs(h.x)<.1?.0018:.0050;
     vec3 g=deep_*(hx*r1+hy*r2)*sign(det)/max(abs(det),1e-12);float l=length(g);g*=min(l,.55)/max(l,1e-6);n=normalize(n-g*see);
     c*=1.+see*(F.x<0.?F.x*vec3(.30,.46,.50):F.x*vec3(.20,.18,.14));c=mix(c,c*vec3(1.12,.80,.76),F.y*see*.75);c=mix(c,mix(c,vec3(.60,.17,.17),.42),F.z*see);
     if(look.z>0.&&h.y>.02&&h.z>-.02&&h.y<.115){ // the beard thins out into the cheek, a stroke at a time
@@ -201,7 +209,7 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
     vec3 side=normalize(cross(n,dFdx(vW)*.7+dFdy(vW)+1e-6));n=normalize(n+side*(b-.5)*.30*see);}
   oA=vec4(c,vK/32.); oN=vec4(n,id+trim*.25); /* a quarter over marks a trim: woven colour, so it is not inked round */ oP=vec4(vW,length(eye-vW));}`;
   const gSolid=program(SOLID_VS,G_FS,locs.solid), gSkin=program(SKIN_VS,CLOTH_FS,locs.skinned);
-  const NO_SWAY=new Float32Array(24);
+  const NO_SWAY=new Float32Array(24),NO_SHAPE=new Float32Array(12);
   const DEPTH_FS='void main(){}';
   const dSolid=program(SOLID_VS,DEPTH_FS,locs.solid), dSkin=program(SKIN_VS,DEPTH_FS,locs.skinned);
   // the drawn features of a face, as ink ribbons laid into the flat colour
@@ -488,7 +496,7 @@ void main(){vec2 u=uv; float d=texture(gP,u).w; d=d>0.?d:80.; float far=smoothst
     const lvp=lightView(o.light,o.focus,o.reach||9),set=(p,m)=>{for(const [k,v] of Object.entries(m)){const l=p.u[k];if(l===undefined)continue;if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else gl.uniformMatrix4fv(l,false,v)}},
       bind=(p,m)=>{let i=0;for(const [k,t] of Object.entries(m)){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);if(p.u[k]!==undefined)gl.uniform1i(p.u[k],i);i++}gl.activeTexture(gl.TEXTURE0)};
     gl.bindVertexArray(o.solidVAO);gl.bindBuffer(gl.ARRAY_BUFFER,o.solidBuf);gl.bufferData(gl.ARRAY_BUFFER,o.tris,gl.DYNAMIC_DRAW);const nT=o.tris.length/10;
-    const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);if(p.u.look!==undefined)set(p,{headAt:f.rest.head,chestAt:f.rest.chest,look:f.rest.look,feel:f.rest.feel,wear:f.rest.wear||[0,0,0]});if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
+    const bodies=(p,m)=>{for(const f of o.bodies){set(p,{vp:m,id:f.id});gl.uniform4fv(p.u.bones,f.bones);gl.uniform3fv(p.u.sway,f.sway||NO_SWAY);if(p.u.look!==undefined)gl.uniform4fv(p.u.shape,f.rest.shape||NO_SHAPE),set(p,{headAt:f.rest.head,chestAt:f.rest.chest,look:f.rest.look,feel:f.rest.feel,wear:f.rest.wear||[0,0,0]});if(p.u.matC!==undefined)gl.uniform3fv(p.u.matC,f.mats);gl.bindVertexArray(f.vao);gl.drawElements(gl.TRIANGLES,f.count,f.type,0)}};
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.depthFunc(gl.LEQUAL);
     if(o.city&&cityFor!==o.city){cityFor=o.city;gl.bindVertexArray(cityVAO);gl.bindBuffer(gl.ARRAY_BUFFER,cityBuf);gl.bufferData(gl.ARRAY_BUFFER,o.city,gl.STATIC_DRAW);[[locs.solid.pos,3,0],[locs.solid.nrm,3,12],[locs.solid.col,3,24],[locs.solid.kind,1,36]].forEach(([l,s,q])=>{if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,40,q)})}
     // 1. shadows. The floor casts none, so only what stands on it is drawn

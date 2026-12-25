@@ -350,6 +350,45 @@ console.log(JSON.stringify({sound,slide,jolt,drop:p.root.t[1]-a.root.t[1],wider:
         self.assertLess(made["again"], 1e-9)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_words_shape_the_bone_of_a_face_and_an_ear_is_a_closed_form_on_each_side(self) -> None:
+        script = r"""
+globalThis.window=globalThis;const fs=require('fs'),path=require('path');
+for(const f of ['sculpt.js','figure.js','wardrobe.js'])(0,eval)(fs.readFileSync(path.join(process.argv[1],f),'utf8'));
+const F=KosikaFigure,W=t=>KosikaSculpt.words(t+', film'),K=F.SIZE,at=(t,p)=>F.shaped(p.map(v=>v*K),W(t)).map(v=>v/K),plain=W('young man, clean shaven'),out={};
+const chin=[0,.02,.085],cheek=[.07,.1,.03],tip=[0,.088,.1045],lip=[.018,.0615,.09],eye=[.034,.118,.09],q=[.03,.08,.07];
+out.plain=F.shaped(q,plain)===q&&F.shapeOf(plain).every(v=>v===0);
+out.long=chin[1]-at('long face',chin)[1];out.wide=at('wide face',cheek)[0]-cheek[0];out.nose=at('long nose',tip)[2]-tip[2];out.mouth=at('wide mouth',lip)[0]-lip[0];out.eyes=at('wide set eyes',eye)[0]-eye[0];
+// every shape, and two at once, can be undone: the paint finds the place on the common head it was made for
+let miss=0;for(const k of [...Object.keys(F.SHAPES),'long face, heart face, full lips, wide nose, firm chin']){const l=W(k),p=F.shapeOf(l);if(p.every(v=>v===0))miss=9;
+  for(let x=-.08;x<=.08;x+=.02)for(let y=-.01;y<=.25;y+=.02)for(let z=-.1;z<=.1;z+=.04){const s=F.shaped([x*K,y*K,z*K],l),u=F.unshape(s[0]/K,s[1]/K,s[2]/K,p);miss=Math.max(miss,Math.hypot(u[0]-x,u[1]-y,u[2]-z))}}
+out.miss=miss;out.neck=Math.hypot(...at('long face, wide face, firm chin',[.05,-.02,0]).map((v,i)=>v-[.05,-.02,0][i]));
+const ear=t=>{const e=F.ears(W(t)),n=e.pos.length/3,edges=new Map();for(let i=0;i<e.tri.length;i+=3)for(let k=0;k<3;k++){const a=e.tri[i+k],b=e.tri[i+(k+1)%3];edges.set(a+'>'+b,(edges.get(a+'>'+b)||0)+1)}
+  const y=e.pos.filter((_,i)=>i%3===1),x=e.pos.filter((_,i)=>i%3===0);let turned=true;for(const [k,c] of edges)turned=turned&&c===1;
+  let outward=0;for(let v=0;v<n/2;v++)if(e.paint[v*2]<-.6&&e.nrm[v*3]>0)outward++;
+  return {tall:(Math.max(...y)-Math.min(...y))/K,left:Math.max(...x),right:Math.min(...x),sound:e.pos.every(Number.isFinite)&&e.nrm.every(Number.isFinite),turned,outward}};
+out.ear=ear('young man');out.big=ear('young man, big ears').tall;out.pointed=ear('young man, pointed ears').tall;
+out.green=W('green eyes, green coat').said.eyes;out.young=!W('young man, grey eyes').said.hair&&!!W('man, grey hair').said.hair;
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["plain"], "a face with no shape said of it is left as it was")
+        for name, least in {"long": 0.004, "wide": 0.004, "nose": 0.004, "mouth": 0.001, "eyes": 0.002}.items():
+            with self.subTest(name):
+                self.assertGreater(made[name], least)
+        self.assertLess(made["miss"], 1e-5)
+        self.assertLess(made["neck"], 1e-6, "the neck no longer meets the head")
+        ear = made["ear"]
+        self.assertTrue(ear["sound"] and ear["turned"])
+        self.assertAlmostEqual(ear["left"], -ear["right"], places=9)
+        self.assertTrue(0.05 < ear["tall"] < 0.07)  # from the brow to under the nose
+        self.assertGreater(ear["outward"], 20)
+        self.assertGreater(made["big"], ear["tall"] * 1.1)
+        self.assertGreater(made["pointed"], ear["tall"] * 1.15)
+        self.assertGreater(made["green"][1], made["green"][0])
+        self.assertTrue(made["young"], "grey eyes turned the hair grey")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_cloak_rides_over_a_blade_that_is_held_against_it(self) -> None:
         script = """
 require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];

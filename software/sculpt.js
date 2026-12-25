@@ -166,6 +166,7 @@ function owners(parts,P,costume,shapes){
 // dark skin", "lean young scout, short hair, clean-shaven". Every word is a
 // dial; anything not said keeps the hero's default.
 const SKIN={fair:[.78,.56,.42],wheat:[.7,.47,.33],brown:[.62,.38,.26],dark:[.44,.27,.18],deep:[.34,.2,.14]};
+const EYES={brown:[.36,.19,.10],hazel:[.45,.33,.14],green:[.20,.42,.26],grey:[.44,.48,.52],blue:[.20,.38,.62],black:[.12,.09,.09]};
 const CLOTH={red:[.55,.08,.12],saffron:[.85,.42,.08],indigo:[.14,.16,.42],white:[.8,.78,.72],black:[.08,.07,.08],green:[.12,.32,.18],gold:[.75,.55,.18]};
 // The character kit: every choice by name. KIT lists what each slot takes.
 const KIT={jaw:['narrow','square','round'],cheekbones:['low','high'],nose:['small','straight','big','hooked'],brow:['soft','heavy'],
@@ -178,7 +179,7 @@ function words(text){
   if(has('strong')||has('warrior'))L.muscle=Math.max(L.muscle,.9);
   if(has('lean')||has('slim')||has('young')||has('scout')){L.muscle=.45;L.bulk=-.6}
   L.said={}; // colours the words name, which the film styles mix into their own
-  if(has('old')||has('elder')||has('grey')||has('gray')){L.said.hair=[.86,.84,.88];L.said.eyes=[.42,.24,.12];L.old=has('old')||has('elder');L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
+  if(has('old')||has('elder')||/ gr[ae]y (?!eyes )/.test(w)){L.said.hair=[.86,.84,.88];L.said.eyes=[.42,.24,.12];L.old=has('old')||has('elder');L.hairC=[.55,.53,.5];L.muscle=Math.min(L.muscle,.5)}
   // facial hair
   if(has('clean')||has('shaven')||has('beardless')){L.facial_hair='none';L.moustache='none'}
   if(has('stubble'))L.facial_hair='stubble';
@@ -194,6 +195,9 @@ function words(text){
   for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
   for(const n of ['wide','narrow','sharp','tired'])if(w.includes(n+' eyes'))L.face.eyes=n;
+  if(window.KosikaFigure)L.face.shape=Object.keys(window.KosikaFigure.SHAPES).filter(k=>w.includes(' '+k+' ')); // the bone under it (software/figure.js)
+  for(const n in EYES)if(w.includes(' '+n+' eyes ')||n==='grey'&&w.includes(' gray eyes '))L.said.eyes=EYES[n];
+  for(const n of ['big','small','pointed'])if(w.includes(' '+n+' ears '))L.face.ears=n;
   if(has('anime'))L.face.anime=true;
   if(has('woman')||has('girl')){L.woman=true;L.facial_hair='none';L.moustache='none';L.muscle=Math.min(L.muscle,.5);if(!L.face.jaw)L.face.jaw='narrow'} // a slighter build and a finer face in the film styles
   for(const k of ['satchel','turban','shawl','robe'])if(has(k))L[k]=true; // garments of the film styles; a robe is the coat worn long
@@ -371,11 +375,20 @@ function build(parts,opt={}){
       const [ab,ba]=seam(a,b),[ac,ca]=seam(a,c);out.push(a,ab,ac,ba,b,c,ba,c,ca)}
     tri.length=0;for(const v of out)tri.push(v)}
   // the hair itself: blades that grow from the scalp and follow the head (software/figure.js)
+  // and the ears, skin like the rest; then the whole head is drawn out into this person's
+  if(film){const e=film.ears(look),off=pos.length/3,n=e.pos.length/3;
+    for(let v=0;v<n;v++){pos.push(...ap(H,e.pos.slice(v*3,v*3+3)));X.nrm.push(...ap({r:H.r,t:[0,0,0]},e.nrm.slice(v*3,v*3+3)));X.mat.push(1);X.ao.push(1);X.bone.push(bi('head'),bi('chest'));X.wgt.push(1);X.loose.push(0,0);X.cloth.push(e.paint[v*2],e.paint[v*2+1],-1)}
+    for(const i of e.tri)tri.push(i+off)}
   if(film){const h=film.strands(look),off=pos.length/3,n=h.pos.length/3,head_=bi('head'),chest=bi('chest');
     for(let v=0;v<n;v++){const p=h.pos.slice(v*3,v*3+3),q=h.nrm.slice(v*3,v*3+3);pos.push(...ap(H,p));X.nrm.push(...ap({r:H.r,t:[0,0,0]},q));X.mat.push(5);X.ao.push(h.ao[v]);X.bone.push(head_,chest);X.wgt.push(1);X.loose.push(h.loose[v*2],h.loose[v*2+1]);X.cloth.push(h.along[v*2],h.along[v*2+1],0)}
     for(const i of h.tri)tri.push(i+off)}
   pool=0;
   const join=(a,b)=>{if(!b.length)return a;const o=new Float32Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
+  if(film&&film.shapeOf(look).some(v=>v)){const back={r:hRt,t:[0,0,0]},on={r:H.r,t:[0,0,0]};
+    for(let v=0;v<pos.length/3;v++){const x=v<nv?-1:v-nv;if(v<nv?!stepOf[v]:pos[v*3+1]<hT[1]-base-.05||X.bone[x*2]!==bi('head'))continue;
+      {const m=x<0?mat[v]:X.mat[x];if(m!==1&&m!==5&&pos[v*3+1]<hT[1]+.06)continue} // a collar stays where it was cut
+      const N=x<0?nrm:X.nrm,k=x<0?v*3:x*3,p=ap(back,V.sub([pos[v*3],pos[v*3+1],pos[v*3+2]],hT)),w=film.shaped(p,look,x>=0&&X.mat[x]===5&&X.cloth[x*3]>.9),q=V.add(ap(on,w),hT),m=ap(on,film.shapedNormal(ap(back,[N[k],N[k+1],N[k+2]]),w,look));
+      for(let i=0;i<3;i++){pos[v*3+i]=q[i];N[k+i]=m[i]}}}
   const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose),cloth:join(cloth,X.cloth)}:{})},nAll=pos.length/3;
   // every vertex's own colour: this character's skin, cloth and hair
   const col=new Float32Array(nAll*3);
