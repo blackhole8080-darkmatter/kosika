@@ -272,6 +272,10 @@ func roundTo9(f float64) float64 {
 	return rounded
 }
 
+// tooLargeForDecimal is said when a whole number, which has no largest, does
+// not fit in a decimal, which has.
+const tooLargeForDecimal = "The number is too large to be a decimal"
+
 func arithmetic(op string, a, b Value) Value {
 	ai, aWhole := a.(*big.Int)
 	bi, bWhole := b.(*big.Int)
@@ -281,9 +285,15 @@ func arithmetic(op string, a, b Value) Value {
 		}
 		if aWhole && bWhole {
 			f, _ := new(big.Rat).SetFrac(ai, bi).Float64()
+			if math.IsInf(f, 0) {
+				runFail(tooLargeForDecimal)
+			}
 			if f != 0 {
 				return f
 			}
+		}
+		if !(aWhole && bWhole) && ((aWhole && math.IsInf(toFloat(a), 0)) || (bWhole && math.IsInf(toFloat(b), 0))) {
+			runFail(tooLargeForDecimal)
 		}
 		return toFloat(a) / toFloat(b) // 0 / -3 is -0, as in Python
 	}
@@ -309,6 +319,9 @@ func arithmetic(op string, a, b Value) Value {
 		}
 	}
 	af, bf := toFloat(a), toFloat(b)
+	if (aWhole && math.IsInf(af, 0)) || (bWhole && math.IsInf(bf, 0)) {
+		runFail(tooLargeForDecimal)
+	}
 	switch op {
 	case "+":
 		return af + bf

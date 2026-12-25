@@ -1,0 +1,24 @@
+// A whole number has no largest; a decimal has. Going from one to the other
+// past that edge fails with a reason, in both engines.
+
+fn doubled(times: Number) -> Number {
+  var n = 1
+  repeat times times { n = n * 2 }
+  return n
+}
+
+test "a division whose answer fits is made" {
+  expect doubled(1100) / doubled(1099) == 2.0
+}
+
+test "a division whose answer does not fit fails" {
+  expect (doubled(1100) / 3).floor() == 0
+}
+
+test "a sum with a decimal fails too" {
+  expect doubled(1100) + 0.5 > 0
+}
+
+test "whole numbers alone go on" {
+  expect doubled(1100) % 7 == 4
+}

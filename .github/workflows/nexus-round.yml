@@ -1,0 +1,106 @@
+# Nexus improves Kosika by itself, once a day, with the laptop off.
+#
+# A free GitHub machine runs one round of kosika/nexus_round.py with a free
+# model that lives on that machine (Ollama, qwen3:4b-instruct): no key and no
+# paid service. It does nothing at all until nexus/permission.json is in
+# studio, which takes its owner's merge, and nothing while the issue "Nexus's
+# work log" is closed. What it builds goes to the branch nexus/work, and into
+# studio only when Kosika's own checks pass on that commit. docs/NEXUS_ROUND.md
+# says what it may and may not do.
+
+name: Nexus round
+
+on:
+  schedule:
+    - cron: "20 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write  # to start Kosika's checks on nexus/work
+
+concurrency:
+  group: nexus-round
+  cancel-in-progress: false
+
+jobs:
+  round:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      # The key to this repository is not left in the folder: the model's
+      # programs run in this checkout, so only the last step is given it.
+      - uses: actions/checkout@v4
+        with:
+          ref: studio
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Permission given, and the work log not closed
+        id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "go=$(python -m kosika.nexus_round ready)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        if: steps.ready.outputs.go == 'yes'
+        with:
+          go-version-file: native/go.mod
+
+      - name: Go on from the last round, with the newest studio
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          git config user.name "Nexus"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse -q --verify origin/nexus/work; then
+            git checkout -q -B nexus-round origin/nexus/work
+            git merge -q --no-edit -X theirs origin/studio
+          else
+            git checkout -q -B nexus-round origin/studio
+          fi
+          pip install --quiet pytest -e . "pydantic-ai-slim[openai]==2.84.0" "fastmcp==4.2.11"
+
+      - name: The model, kept from the last round
+        if: steps.ready.outputs.go == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: ~/ollama-models
+          key: ollama-qwen3-4b-instruct
+
+      - name: Start the model on this machine
+        if: steps.ready.outputs.go == 'yes'
+        env:
+          OLLAMA_MODELS: /home/runner/ollama-models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
+          ollama pull qwen3:4b-instruct
+
+      - name: One round
+        if: steps.ready.outputs.go == 'yes'
+        env:
+          NEXUS_MODEL: ollama:qwen3:4b-instruct
+          PYTHONIOENCODING: utf-8
+        run: python -m kosika.nexus_round work
+
+      - name: The checks a change to the standard library must pass
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          git add -A kosika/std/found.kos native/std/found.kos nexus
+          python tests/test_hash_stability.py --write
+          python -m pytest -q tests/test_std_name_clashes.py tests/test_std_parity.py tests/test_hash_stability.py
+
+      - name: Save it on nexus/work, merge when every check passes, write the summary
+        if: steps.ready.outputs.go == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          python -m kosika.nexus_round publish

@@ -1,0 +1,16 @@
+// compiler/main.kos: a Kosika program in, a program that stands alone out.
+//
+//   python compiler/make.py FILE.kos OUT
+//
+// See README.md beside this file for what it can build.
+
+import "parser.kos"
+import "machine.kos"
+import "program.kos"
+
+record Ask { source: Text }
+record Built { bytes: Text }
+
+fn main(ask: Ask) -> Built {
+  return {bytes: file_of(code_of(source_of(ask.source)))}
+}

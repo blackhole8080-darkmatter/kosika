@@ -1,5 +1,6 @@
 import hashlib
 import json
+import operator as operator_module
 import os
 import tempfile
 import threading
@@ -347,6 +348,15 @@ def _choice_alternative(program: Program, name: str):
     return None
 
 
+_ARITHMETIC: dict[str, Callable[[Any, Any], Any]] = {
+    "+": operator_module.add,
+    "-": operator_module.sub,
+    "*": operator_module.mul,
+    "/": operator_module.truediv,
+    "%": operator_module.mod,
+}
+
+
 def _evaluate_expression(
     expression: Expression | Assignment,
     environment: dict[str, Any],
@@ -411,20 +421,18 @@ def _evaluate_expression(
                 and not isinstance(left, bool)
             ):
                 return _format_number(left) + right
-            return left + right
-        if operator == "-":
-            return left - right
-        if operator == "*":
-            return left * right
-        if operator == "/":
-            if right == 0:
+        if operator in _ARITHMETIC:
+            if operator == "/" and right == 0:
                 raise RuntimeError("Division by zero")
-            return left / right
-        if operator == "%":
-            if right == 0:
+            if operator == "%" and right == 0:
                 raise RuntimeError("Remainder by zero")
-            # Floored remainder: the result takes the sign of the divisor.
-            return left % right
+            try:
+                # `%` is floored: the result takes the sign of the divisor.
+                return _ARITHMETIC[operator](left, right)
+            except OverflowError:
+                raise RuntimeError(
+                    "The number is too large to be a decimal"
+                ) from None
         if operator == "<":
             return left < right
         if operator == "<=":

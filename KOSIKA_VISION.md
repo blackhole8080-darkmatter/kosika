@@ -886,7 +886,7 @@ Kosika should be developed in stages.
 - Deployment targets.
 - Stable runtime APIs.
 - Documentation and examples.
-- Self-hosting.
+- Self-hosting. Started 2026-12-25: see [Kosika standing alone](docs/STANDING_ALONE.md).
 
 ## Current reality
 

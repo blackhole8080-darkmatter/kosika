@@ -1,0 +1,15 @@
+{
+ "job": "nexus-improves",
+ "given": true,
+ "by": "Aryan",
+ "at": "2026-12-25T03:11:43Z",
+ "may": [
+  "read_web",
+  "write_code",
+  "run_tests",
+  "push_branch",
+  "merge_own",
+  "send_summary"
+ ],
+ "stop": "https://github.com/blackhole8080-darkmatter/kosika/issues?q=is%3Aissue+%22Nexus%27s+work+log%22"
+}

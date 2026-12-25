@@ -1,0 +1,581 @@
+// The agents' room: where Kosi, Nexus and the helpers leave each other
+// messages, on this computer only, in words the person can read.
+//
+// Everything about a message is decided here: who may speak, what is let in,
+// what counts as answered, how it is shown. kosika/agent_room.py only gives
+// the time, keeps two writers from writing at once, and asks a model on this
+// computer when the agents talk something over.
+//
+//   says     a thought or a piece of news
+//   asks     a question to one agent, to everyone, or to "you", the person.
+//            It stays open until it is answered
+//   answers  the answer to a question, by its number
+//   did      work that was done, with its proof. Without proof it is shown
+//            as not checked
+//   stuck    what stops the work
+//
+// Two things a message never is. It is never an approval: what an agent may
+// do is settled at the approval gate, not in talk. And it is never from the
+// person unless they wrote it on the room's page: an agent that signs as
+// "you" is refused.
+//
+// It keeps its messages in Kosika's own memory, so Kosika alone runs it:
+//   kosika run kosika/app_assets/agent_room.kos --workflow room_view --memory FOLDER --input ...
+
+import "std/kindness.kos"
+
+record RoomPost { at: Text who: Text to: Text about: Text kind: Text text: Text proof: Text re: Number by: Text }
+// by: "code" when a program wrote it, "a model", or "you".
+// quote: the start of the message it answers, so it reads on its own.
+record RoomMessage { n: Number at: Text who: Text to: Text about: Text kind: Text text: Text proof: Text re: Number quote: Text by: Text }
+record RoomDay { messages: RoomMessage[] }
+record RoomDesk { last: Number days: Text[] open: RoomMessage[] }
+record RoomSeen { n: Number }
+record RoomPosted { ok: Bool n: Number why: Text }
+
+memory days of RoomDay
+memory desk of RoomDesk
+memory seen of RoomSeen
+
+fn rm_day_most() -> Number { return 300 }
+fn rm_agent_most() -> Number { return 100 }
+fn rm_open_most() -> Number { return 30 }
+fn rm_text_most() -> Number { return 800 }
+fn rm_kinds() -> Text[] { return ["says", "asks", "answers", "did", "stuck"] }
+
+fn rm_no_messages() -> RoomMessage[] {
+  let none: RoomMessage[] = []
+  return none
+}
+fn rm_desk(had: DeskRecalled) -> RoomDesk {
+  let none: Text[] = []
+  return had.value.or({last: 0, days: none, open: rm_no_messages()})
+}
+fn rm_day(had: DaysRecalled) -> RoomMessage[] { return had.value.or({messages: rm_no_messages()}).messages }
+fn rm_date(at: Text) -> Text { return at.take(10) }
+
+fn rm_same(a: Text, b: Text) -> Bool { return a.trim().lower() == b.trim().lower() }
+fn rm_clip(t: Text, n: Number) -> Text { return if t.length() > n { t.take(n).trim() + "…" } else { t } }
+
+// ---------------------------------------------------------------- who and what
+
+// The names that mean the person. No agent may use one.
+fn rm_is_you(name: Text) -> Bool {
+  return ["you", "me", "user", "the user", "human", "person", "owner"].contains(name.trim().lower())
+}
+fn rm_is_all(name: Text) -> Bool { return ["", "everyone", "all"].contains(name.trim().lower()) }
+fn rm_to(name: Text) -> Text {
+  return if rm_is_all(name) { "everyone" } else if rm_is_you(name) { "you" } else { name.trim() }
+}
+
+fn rm_name_ok(name: Text) -> Bool {
+  let t = name.trim()
+  if t.length() < 1 or t.length() > 24 { return false }
+  for c in t.lower().chars() { if not "abcdefghijklmnopqrstuvwxyz0123456789 -_".contains(c) { return false } }
+  return true
+}
+
+// Keys and tokens must never sit in a file that every agent reads.
+fn rm_secret(text: Text) -> Bool {
+  for mark in ["gsk_", "sk-or-", "sk-ant-", "sk-proj-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIzaSy", "-----BEGIN"] { if text.contains(mark) { return true } }
+  let low = text.lower()
+  for mark in ["password:", "password=", "api_key=", "api key:", "token="] { if low.contains(mark) { return true } }
+  return false
+}
+
+// Words, not data: the person reads this.
+fn rm_unreadable(text: Text) -> Text {
+  let t = text.trim()
+  if t.is_empty() { return "the message is empty" }
+  if t.length() > rm_text_most() { return f"the message has {t.length()} letters; say it in {rm_text_most()} or fewer" }
+  if t.contains("```") { return "say what the code does in words, and put where it is in the proof" }
+  if t.starts_with("{") or t.starts_with("[") or t.starts_with("<") { return "this is data, not words" }
+  for w in t.words() { if w.length() > 120 { return "one of its words is too long to read" } }
+  return ""
+}
+
+fn rm_find(messages: RoomMessage[], n: Number) -> RoomMessage[] { return for m in messages where m.n == n { m } }
+
+// Why a message is not let in, or "" when it is.
+fn rm_refusal(p: RoomPost, desk: RoomDesk, today: RoomMessage[]) -> Text {
+  if rm_is_you(p.who) != (p.by == "you") { return "only the person can speak as you, and only on the room's page" }
+  if not rm_name_ok(p.who) or rm_is_all(p.who) { return "a name has 1 to 24 plain letters or numbers" }
+  if not rm_is_all(p.to) and not rm_is_you(p.to) and not rm_name_ok(p.to) { return "that is not a name a message can go to" }
+  if rm_same(p.who, p.to) { return "a message to yourself belongs in your own notes" }
+  if not rm_kinds().contains(p.kind) { return "a message says, asks, answers, did or is stuck" }
+  if not ["code", "a model", "you"].contains(p.by) { return "it must say whether code or a model wrote it" }
+  if rm_secret(p.text + " " + p.proof + " " + p.about) { return "it looks like it holds a key or a password" }
+  let unread = rm_unreadable(p.text)
+  if not unread.is_empty() { return unread }
+  if p.about.length() > 60 { return "say what it is about in 60 letters or fewer" }
+  if p.proof.length() > 300 { return "the proof has more than 300 letters; point to it instead" }
+  let kind = kind_check(p.text)
+  if p.by != "you" and not kind.kind { return kind.why }
+  if p.by == "a model" and ["did", "stuck"].contains(p.kind) { return "a model's word is not work done; code reports that" }
+  if p.kind == "answers" {
+    let asked = rm_find(desk.open, p.re)
+    if asked.is_empty() { return f"no open question has the number {p.re}" }
+    let q = asked[0]
+    if not (q.to == "everyone" or rm_same(q.to, p.who) or rm_same(q.who, p.who) or p.by == "you") { return f"question {p.re} is for {q.to}" }
+  }
+  if p.kind == "asks" and desk.open.length() >= rm_open_most() { return f"{rm_open_most()} questions are open already; answer some first" }
+  if p.by != "you" {
+    if today.length() >= rm_day_most() { return f"the room holds {rm_day_most()} messages a day, and today's are used up" }
+    let mine = for m in today where rm_same(m.who, p.who) { m }
+    if mine.length() >= rm_agent_most() { return f"{p.who.trim()} has said {rm_agent_most()} things today, which is the most for one agent" }
+    for m in mine.drop((mine.length() - 5).max(0)) { if rm_same(m.text, p.text) and rm_same(m.to, rm_to(p.to)) { return "it was just said, word for word" } }
+  }
+  return ""
+}
+
+fn rm_message(p: RoomPost, desk: RoomDesk, today: RoomMessage[]) -> RoomMessage {
+  let asked = rm_find(desk.open.concat(today), p.re)
+  let quote = if asked.is_empty() { "" } else { asked[0].who + ": " + rm_clip(asked[0].text, 90) }
+  let highest = if today.is_empty() { 0 } else { today[today.length() - 1].n }
+  return {n: desk.last.max(highest) + 1, at: p.at, who: if p.by == "you" { "you" } else { p.who.trim() }, to: rm_to(p.to), about: p.about.trim(), kind: p.kind,
+          text: p.text.trim(), proof: p.proof.trim(), re: if asked.is_empty() { 0 } else { p.re }, quote: quote, by: p.by}
+}
+
+fn rm_desk_after(desk: RoomDesk, m: RoomMessage) -> RoomDesk {
+  let day = rm_date(m.at)
+  let still = for q in desk.open where not (m.kind == "answers" and q.n == m.re) { q }
+  return {last: m.n, days: if desk.days.contains(day) { desk.days } else { desk.days.append(day) },
+          open: if m.kind == "asks" { still.append(m) } else { still }}
+}
+
+fn rm_refused(why: Text) -> RoomPosted { return {ok: false, n: 0, why: why} }
+fn rm_let_in() -> RoomPosted { return {ok: true, n: 0, why: ""} }
+fn rm_posted(m: RoomMessage) -> RoomPosted { return {ok: true, n: m.n, why: ""} }
+fn rm_add(today: RoomMessage[], m: RoomMessage) -> RoomDay { return {messages: today.append(m)} }
+
+// The day is kept before the desk: if the computer stops between the two, the
+// message is there and the next one still gets a number of its own.
+workflow room_post(p: RoomPost) -> RoomPosted {
+  kept = recall desk under "desk"
+  table = rm_desk(kept)
+  before = recall days under rm_date(p.at)
+  today = rm_day(before)
+  why = rm_refusal(p, table, today)
+  go = if why.is_empty() { rm_let_in() } else { finish rm_refused(why) }
+  message = rm_message(p, table, today)
+  day = rm_add(today, message)
+  saved = remember day in days under rm_date(p.at)
+  after = rm_desk_after(table, message)
+  noted = remember after in desk under "desk"
+  out = rm_posted(message)
+}
+
+// ---------------------------------------------------------------- reading it
+
+record RoomAsk { who: Text mark: Bool }
+record RoomInbox { fresh: RoomMessage[] waiting: RoomMessage[] }
+
+fn rm_for(m: RoomMessage, who: Text) -> Bool { return not rm_same(m.who, who) and (m.to == "everyone" or rm_same(m.to, who)) }
+fn rm_last_days(desk: RoomDesk, most: Number) -> Text[] { return desk.days.sort().drop((desk.days.length() - most).max(0)) }
+fn rm_all(found: DaysRecalled[]) -> RoomMessage[] {
+  var all: RoomMessage[] = []
+  for d in found { all = all.concat(rm_day(d)) }
+  return all
+}
+fn rm_inbox(who: Text, all: RoomMessage[], open: RoomMessage[], from: Number) -> RoomInbox {
+  return {fresh: for m in all where m.n > from and rm_for(m, who) { m }, waiting: for q in open where rm_for(q, who) { q }}
+}
+fn rm_who_key(who: Text) -> Text { return "who:" + who.trim().lower() }
+fn rm_mark(had: SeenRecalled, desk: RoomDesk, mark: Bool) -> RoomSeen { return if mark { {n: desk.last} } else { had.value.or({n: 0}) } }
+
+// What was said to one agent since it last looked, in the last seven days the
+// room was used, and every question it has not answered.
+workflow room_inbox(a: RoomAsk) -> RoomInbox {
+  kept = recall desk under "desk"
+  table = rm_desk(kept)
+  before = recall seen under rm_who_key(a.who)
+  names = rm_last_days(table, 7)
+  found = for d in names limit 7 { recall days under d }
+  all = rm_all(found)
+  now = rm_mark(before, table, a.mark)
+  marked = remember now in seen under rm_who_key(a.who)
+  out = rm_inbox(a.who, all, table.open, before.value.or({n: 0}).n)
+}
+
+// Work reported lately with proof, whoever it was told to: what a talk may
+// treat as known.
+record RoomFacts { did: RoomMessage[] }
+fn rm_facts(all: RoomMessage[]) -> RoomFacts {
+  let done = for m in all where m.kind == "did" and not m.proof.is_empty() { m }
+  return {did: done.drop((done.length() - 3).max(0))}
+}
+workflow room_facts(a: RoomAsk) -> RoomFacts {
+  kept = recall desk under "desk"
+  table = rm_desk(kept)
+  names = rm_last_days(table, 3)
+  found = for d in names limit 3 { recall days under d }
+  all = rm_all(found)
+  out = rm_facts(all)
+}
+
+// ---------------------------------------------------------------- talking it over
+
+// facts: what was really done or asked lately, so a model has something true
+// to speak about.
+record RoomTurn { who: Text to: Text about: Text said: RoomMessage[] again: Text }
+record RoomLine { role: Text text: Text }
+record RoomLines { lines: RoomLine[] }
+record RoomReply { who: Text text: Text said: RoomMessage[] }
+record RoomChecked { ok: Bool text: Text why: Text }
+
+fn rm_manner(who: Text) -> Text {
+  let w = who.trim().lower()
+  if w == "kosi" { return "You are Kosi: warm and curious. You plan the work and hand jobs to helpers." }
+  if w == "nexus" { return "You are Nexus: composed, quick and a little dry. You write and test code, and compare outside tools with Kosika." }
+  return f"You are {who.trim()}, one of Kosika's helper agents."
+}
+
+// What this message is for. Small models left to themselves hand the question
+// back and forth, so each turn of a talk has its own job.
+fn rm_turn_job(t: RoomTurn) -> Text {
+  if t.about.is_empty() { return "Answer them directly." }
+  let before = (for m in t.said where m.kind == "says" { m }).length()
+  let jobs = [
+    "Suggest one concrete idea and say why it would help.",
+    "Name one thing that could go wrong with that idea, and how to avoid it.",
+    "Say how someone could measure whether it worked.",
+    "Say what the first small step should be, and what the person should decide."
+  ]
+  return jobs[before - (before / jobs.length()).floor() * jobs.length()] + " Do not ask a question back."
+}
+
+// Whether a finished job has to do with the subject. A small model drags every
+// fact it is given into the talk.
+fn rm_touches(m: RoomMessage, about: Text) -> Bool {
+  if about.is_empty() { return true }
+  let words = rm_bare_words(m.about + " " + m.text)
+  return not (for w in rm_bare_words(about) where w.length() > 3 and words.contains(w) { w }).is_empty()
+}
+
+fn rm_talk_task(t: RoomTurn) -> Text {
+  let other = if t.to == "you" { "the person you work for" } else { t.to + ", another agent" }
+  let known = for m in t.said where m.kind == "did" and not m.proof.is_empty() and rm_touches(m, t.about) { f"{m.who} did: {rm_clip(m.text, 140)}" }
+  return rm_manner(t.who) + f" You are talking with {other}. Reply in one to three short, plain sentences. No lists, no code, no emoji. Do not repeat what was said."
+    + " This is only talk: you cannot do anything here, so never say you did, tested or changed something. If you are not sure, say so."
+    + (if t.about.is_empty() { "" } else { f" The subject: {t.about}." })
+    + (if known.is_empty() { "" } else { " What is known: " + known.drop((known.length() - 3).max(0)).join(" ") })
+    + (if t.again.is_empty() { "" } else { f" Your last try was refused because {t.again}. Say something else." })
+}
+
+// A real conversation, one message for each turn. A small model answers that
+// better than one long question.
+fn rm_lines(t: RoomTurn) -> RoomLine[] {
+  var lines: RoomLine[] = [{role: "system", text: rm_talk_task(t)}]
+  for m in t.said.drop((t.said.length() - 6).max(0)) {
+    lines = if rm_same(m.who, t.who) { lines.append({role: "assistant", text: rm_clip(m.text, 400)}) }
+            else { lines.append({role: "user", text: rm_clip(m.text, 400)}) }
+  }
+  let last = lines[lines.length() - 1]
+  if last.role == "user" { return lines.take(lines.length() - 1).append({role: "user", text: last.text + " " + rm_turn_job(t)}) }
+  return lines.append({role: "user", text: (if t.about.is_empty() { "" } else { f"Let us talk about {t.about}. " }) + rm_turn_job(t)})
+}
+workflow room_talk_lines(t: RoomTurn) -> RoomLines { out = {lines: rm_lines(t)} }
+
+// A model that says it did something in a talk is wrong: it has no hands here.
+fn rm_claims(text: Text) -> Bool {
+  let low = " " + text.lower().replace("’", "'")
+  for lead in [" i've ", " i have ", " i just ", " i already ", " we've ", " we have "] {
+    for did in ["fixed", "tested", "updated", "written", "implemented", "added", "changed", "deployed", "checked", "finished", "completed", "sent", "run ", "ran "] { if low.contains(lead + did) { return true } }
+  }
+  for did in [" i fixed", " i tested", " i updated", " i wrote", " i implemented", " i added", " i changed", " i ran ", " i checked", " i finished", " i sent"] { if low.contains(did) { return true } }
+  return false
+}
+// The same about another agent: what is done stands in the room with its proof.
+fn rm_claims_for(text: Text, names: Text[]) -> Bool {
+  let low = " " + text.lower()
+  for name in names { if low.contains(" " + name.lower() + " has ") or low.contains(" " + name.lower() + " already ") { return true } }
+  return false
+}
+
+fn rm_bare_words(t: Text) -> Text[] { return for w in t.lower().words() { w.trim_marks("?!.,;:\"'") } }
+fn rm_repeats(text: Text, said: RoomMessage[]) -> Bool {
+  let new = rm_bare_words(text)
+  if new.length() < 5 { return false }
+  for m in said {
+    let old = rm_bare_words(m.text)
+    if (for w in new where old.contains(w) { w }).length() >= new.length() * 0.85 { return true }
+    // The same thought in other small words: most of the long words are old.
+    let long = for w in new where w.length() > 5 { w }
+    if long.length() >= 6 and (for w in long where old.contains(w) { w }).length() >= long.length() * 0.7 { return true }
+  }
+  return false
+}
+
+// The model's reply without its own name in front, cut at the last whole
+// sentence that fits, and whether it may be said.
+fn rm_checked(r: RoomReply) -> RoomChecked {
+  let t = r.text.replace("**", "").replace("\n", " ").words().join(" ")
+  let bare = if t.lower().starts_with(r.who.trim().lower() + ":") { t.drop(r.who.trim().length() + 1).trim() } else { t }
+  let cut = if bare.length() <= 500 { bare } else {
+    let head = bare.take(500)
+    let ends = for i in 0 until head.length() - 1 where head.slice(i, i + 2) == ". " { i }
+    if ends.is_empty() { head } else { head.take(ends[ends.length() - 1] + 1) }
+  }
+  let unread = rm_unreadable(cut)
+  if not unread.is_empty() { return {ok: false, text: cut, why: unread} }
+  if rm_claims(cut) or rm_claims_for(cut, (for m in r.said where m.who != "you" { m.who }).append(r.who)) { return {ok: false, text: cut, why: "it said work was done, and talk does no work"} }
+  if rm_repeats(cut, r.said) { return {ok: false, text: cut, why: "it repeated what was already said"} }
+  return {ok: true, text: cut, why: ""}
+}
+workflow room_talk_check(r: RoomReply) -> RoomChecked { out = rm_checked(r) }
+
+// ---------------------------------------------------------------- the page
+
+// day: the day to show, "" for the newest. today: the date now.
+record RoomLook { day: Text today: Text }
+record RoomView { day: Text days: Text[] told: Text here: Text waiting: Text rows: Text count: Number open: Number last: Number }
+
+fn rm_esc(t: Text) -> Text { return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;") }
+
+fn rm_colour(who: Text) -> Text {
+  let w = who.trim().lower()
+  if w == "kosi" { return "#ffb84d" }
+  if w == "nexus" { return "#4fe3ff" }
+  if w == "you" { return "#ffffff" }
+  let shades = ["#8be9a8", "#c3a6ff", "#ff9db0", "#9db8ff", "#f3e07a", "#7fe0cf"]
+  var sum = 0
+  for c in w.chars() { sum += "abcdefghijklmnopqrstuvwxyz0123456789 -_".index_of(c).or(0) + 1 }
+  return shades[sum - (sum / shades.length()).floor() * shades.length()]
+}
+
+// A sphere of dots, seen from a little above: each agent's mark. The dots at
+// the back are smaller and fainter.
+fn rm_orb(who: Text) -> Text {
+  let count = 90
+  let dots = for i in 0 until count {
+    let y = 1 - 2 * (i + 0.5) / count
+    let r = (1 - y * y).sqrt()
+    let a = i * 137.508
+    let z = r * a.sin()
+    let near = (z + 1) / 2
+    f"<circle cx=\"{((20 + 18 * r * a.cos()) * 10).round() / 10}\" cy=\"{((20 + 17 * y + 3 * z) * 10).round() / 10}\" r=\"{((0.3 + 0.75 * near) * 100).round() / 100}\" opacity=\"{((0.2 + 0.8 * near) * 100).round() / 100}\"/>"
+  }
+  let ball = dots.join("")
+  return f"<svg class=\"orb\" viewBox=\"0 0 40 40\" fill=\"{rm_colour(who)}\" aria-hidden=\"true\">{ball}</svg>"
+}
+
+fn rm_name(who: Text) -> Text { return if who == "you" { "You" } else { who } }
+
+fn rm_kind_words(m: RoomMessage) -> Text {
+  let to = if m.to == "everyone" { "everyone" } else { m.to }
+  if m.kind == "asks" { return "asks " + to }
+  if m.kind == "answers" { return "answers " + to }
+  if m.kind == "did" { return "did some work" }
+  if m.kind == "stuck" { return "is stuck" }
+  return if m.to == "everyone" { "says" } else { "to " + to }
+}
+
+fn rm_foot(m: RoomMessage) -> Text {
+  if m.kind == "did" and m.proof.is_empty() { return "<p class=\"foot warn\">No proof given, so this is not checked.</p>" }
+  if not m.proof.is_empty() { return f"<p class=\"foot proof\"><b>Proof given</b> {rm_esc(m.proof)}</p>" }
+  if m.by == "a model" { return "<p class=\"foot\">A model's words. Nobody checked them.</p>" }
+  return ""
+}
+
+fn rm_row(m: RoomMessage, orbs: Text{}, open: Bool) -> Text {
+  let about = if m.about.is_empty() { "" } else { f"<span class=\"about\">{rm_esc(m.about)}</span>" }
+  let quote = if m.quote.is_empty() { "" } else { f"<p class=\"quote\">{rm_esc(m.quote)}</p>" }
+  let waits = if open { "<span class=\"open\">not answered yet</span>" } else { "" }
+  let orb = orbs.get(m.who.lower()).or("")
+  let side = if m.who == "you" { "mine" } else { "" }
+  return f"<li class=\"msg {m.kind} {side}\" id=\"m{m.n}\" style=\"--c:{rm_colour(m.who)}\">{orb}<div class=\"body\">"
+    + f"<p class=\"head\"><b>{rm_esc(rm_name(m.who))}</b> <span>{rm_esc(rm_kind_words(m))}</span>{about}{waits}<time>{rm_esc(m.at.slice(11, 16))}</time></p>"
+    + f"{quote}<p class=\"text\">{rm_esc(m.text)}</p>{rm_foot(m)}</div></li>"
+}
+
+fn rm_names(messages: RoomMessage[]) -> Text[] {
+  var names: Text[] = []
+  for m in messages { if m.who != "you" and (for n in names where rm_same(n, m.who) { n }).is_empty() { names = names.append(m.who) } }
+  return names
+}
+
+fn rm_count_words(n: Number, one: Text, more: Text) -> Text { return if n == 1 { f"1 {one}" } else { f"{n} {more}" } }
+
+fn rm_listed(names: Text[]) -> Text {
+  if names.length() < 2 { return names.join("") }
+  return names.take(names.length() - 1).join(", ") + " and " + names[names.length() - 1]
+}
+
+fn rm_told(day: Text, today: Text, messages: RoomMessage[], open: RoomMessage[]) -> Text {
+  let yours = (for q in open where q.to == "you" { q }).length()
+  let asks = if yours == 0 { "Nothing waits for you." } else { rm_count_words(yours, "question waits", "questions wait") + " for you." }
+  if messages.is_empty() { return "Nobody has said anything yet. " + asks }
+  let proven = (for m in messages where m.kind == "did" and not m.proof.is_empty() { m }).length()
+  let bare = (for m in messages where m.kind == "did" and m.proof.is_empty() { m }).length()
+  let stuck = (for m in messages where m.kind == "stuck" { m }).length()
+  let names = rm_names(messages)
+  let who = if names.is_empty() { "" } else { " from " + rm_listed(names) }
+  let worked = if proven == 0 { "" } else { " " + rm_count_words(proven, "job", "jobs") + " done, with proof." }
+  let loose = if bare == 0 { "" } else { " " + rm_count_words(bare, "job", "jobs") + " said to be done, not checked." }
+  let held = if stuck == 0 { "" } else { " Stuck " + rm_count_words(stuck, "time", "times") + "." }
+  return (if day == today { "Today: " } else { day + ": " }) + rm_count_words(messages.length(), "message", "messages") + who + "." + worked + loose + held + " " + asks
+}
+
+fn rm_orbs(names: Text[]) -> Text{} {
+  var orbs: Text{} = {}
+  for n in names { orbs = orbs.set(n.lower(), rm_orb(n)) }
+  return orbs
+}
+
+fn rm_here(names: Text[], messages: RoomMessage[], orbs: Text{}) -> Text {
+  let cards = for n in names {
+    let mine = for m in messages where rm_same(m.who, n) { m }
+    let last = if mine.is_empty() { "quiet so far" } else { rm_count_words(mine.length(), "message", "messages") + ", last at " + mine[mine.length() - 1].at.slice(11, 16) }
+    let orb = orbs.get(n.lower()).or("")
+    f"<li style=\"--c:{rm_colour(n)}\">{orb}<div><b>{rm_esc(n)}</b><span>{last}</span></div></li>"
+  }
+  return cards.join("")
+}
+
+fn rm_waiting(open: RoomMessage[]) -> Text {
+  let cards = for q in open where q.to == "you" {
+    f"<li style=\"--c:{rm_colour(q.who)}\"><p><b>{rm_esc(q.who)}</b> asks you</p><p class=\"text\">{rm_esc(q.text)}</p><button type=\"button\" data-answer=\"{q.n}\" data-to=\"{rm_esc(q.who)}\">Answer</button></li>"
+  }
+  return cards.join("")
+}
+
+fn rm_view(day: Text, today: Text, desk: RoomDesk, messages: RoomMessage[]) -> RoomView {
+  var names = ["Kosi", "Nexus"]
+  for n in rm_names(messages) { if (for k in names where rm_same(k, n) { k }).is_empty() { names = names.append(n) } }
+  let orbs = rm_orbs(names.append("you"))
+  let open = for q in desk.open { q.n }
+  return {day: day, days: desk.days.sort().reverse(), told: rm_told(day, today, messages, desk.open), here: rm_here(names, messages, orbs), waiting: rm_waiting(desk.open),
+          rows: (for m in messages { rm_row(m, orbs, open.contains(m.n)) }).join(""), count: messages.length(), open: desk.open.length(), last: desk.last}
+}
+
+fn rm_day_shown(a: RoomLook, desk: RoomDesk) -> Text {
+  if not a.day.is_empty() { return a.day }
+  return if desk.days.is_empty() { a.today } else { desk.days.sort()[desk.days.length() - 1] }
+}
+
+workflow room_view(a: RoomLook) -> RoomView {
+  kept = recall desk under "desk"
+  table = rm_desk(kept)
+  day = rm_day_shown(a, table)
+  found = recall days under day
+  out = rm_view(day, a.today, table, rm_day(found))
+}
+
+// The same day as plain lines, for the command line and for a summary.
+record RoomPlain { told: Text lines: Text[] }
+fn rm_plain(m: RoomMessage) -> Text {
+  let proof = if not m.proof.is_empty() { f" [proof given: {m.proof}]" } else if m.kind == "did" { " [not checked]" } else if m.by == "a model" { " [a model's words]" } else { "" }
+  return f"{m.n}. {m.at.slice(11, 16)} {rm_name(m.who)} {rm_kind_words(m)}: {m.text}{proof}"
+}
+workflow room_plain(a: RoomLook) -> RoomPlain {
+  kept = recall desk under "desk"
+  table = rm_desk(kept)
+  day = rm_day_shown(a, table)
+  found = recall days under day
+  out = {told: rm_told(day, a.today, rm_day(found), table.open), lines: for m in rm_day(found) { rm_plain(m) }}
+}
+
+// ---------------------------------------------------------------- tests
+
+fn rm_try(who: Text, to: Text, kind: Text, text: Text) -> RoomPost {
+  return {at: "2026-12-24 21:05", who: who, to: to, about: "", kind: kind, text: text, proof: "", re: 0, by: "code"}
+}
+fn rm_empty_desk() -> RoomDesk {
+  let none: Text[] = []
+  return {last: 0, days: none, open: rm_no_messages()}
+}
+fn rm_why(p: RoomPost) -> Text { return rm_refusal(p, rm_empty_desk(), rm_no_messages()) }
+fn rm_as(p: RoomPost, by: Text) -> RoomPost { return {at: p.at, who: p.who, to: p.to, about: p.about, kind: p.kind, text: p.text, proof: p.proof, re: p.re, by: by} }
+fn rm_re(p: RoomPost, re: Number) -> RoomPost { return {at: p.at, who: p.who, to: p.to, about: p.about, kind: p.kind, text: p.text, proof: p.proof, re: re, by: p.by} }
+
+test "a question stays open until the agent it is for answers it" {
+  asked = room_post(rm_try("Kosi", "Nexus", "asks", "Can the word counter skip empty lines?"))
+  expect asked.n == 1
+  box = room_inbox({who: "nexus", mark: true})
+  expect box.fresh.length() == 1 and box.waiting.length() == 1
+  wrong = room_post(rm_re(rm_try("Planner", "Kosi", "answers", "I think so."), 1))
+  expect wrong.why == "question 1 is for Nexus"
+  right = room_post(rm_re(rm_try("Nexus", "Kosi", "answers", "Yes, with one line of code."), 1))
+  expect right.ok and right.n == 2
+  later = room_inbox({who: "Nexus", mark: true})
+  expect later.fresh.is_empty() and later.waiting.is_empty()
+  told = room_inbox({who: "Kosi", mark: false})
+  expect told.fresh[0].quote == "Kosi: Can the word counter skip empty lines?"
+}
+test "looking without marking leaves the messages new" {
+  said = room_post(rm_try("Nexus", "", "says", "The Brain has a new lesson."))
+  first = room_inbox({who: "Kosi", mark: false})
+  second = room_inbox({who: "Kosi", mark: true})
+  third = room_inbox({who: "Kosi", mark: true})
+  expect first.fresh.length() == 1 and second.fresh.length() == 1 and third.fresh.is_empty()
+}
+test "only the person speaks as you" {
+  expect rm_why(rm_try("you", "Kosi", "says", "Go ahead.")).starts_with("only the person")
+  expect rm_why(rm_try("User", "Kosi", "says", "Go ahead.")).starts_with("only the person")
+  expect rm_why(rm_as(rm_try("Nexus", "Kosi", "says", "Go ahead."), "you")).starts_with("only the person")
+  expect rm_why(rm_as(rm_try("you", "Kosi", "says", "How is it going?"), "you")) == ""
+}
+test "keys, code, data and noise stay out" {
+  expect rm_why(rm_try("Nexus", "Kosi", "says", "The key is gsk_abc123")).contains("key or a password")
+  expect rm_why(rm_try("Nexus", "Kosi", "says", "{\"a\": 1}")) == "this is data, not words"
+  expect rm_why(rm_try("Nexus", "Kosi", "says", "```fn a()```")).contains("in words")
+  expect rm_why(rm_try("Nexus", "Kosi", "says", "  ")) == "the message is empty"
+  expect rm_why(rm_try("<b>", "Kosi", "says", "Hello there.")).starts_with("a name has")
+  expect rm_why(rm_try("Nexus", "Kosi", "shouts", "Hello there.")).starts_with("a message says")
+}
+test "the same words twice are said once" {
+  first = room_post(rm_try("Nexus", "Kosi", "says", "The tests are slow today."))
+  again = room_post(rm_try("Nexus", "Kosi", "says", "the tests are slow today."))
+  expect first.ok and not again.ok
+}
+test "an agent has a limit for one day, and the person has none" {
+  many = for i in 0 until 100 { rm_message(rm_try("Nexus", "Kosi", "says", f"Note {i}"), rm_empty_desk(), rm_no_messages()) }
+  expect rm_refusal(rm_try("Nexus", "Kosi", "says", "One more."), rm_empty_desk(), many).contains("the most for one agent")
+  expect rm_refusal(rm_try("Kosi", "Nexus", "says", "One more."), rm_empty_desk(), many) == ""
+  expect rm_refusal(rm_as(rm_try("you", "Nexus", "says", "One more."), "you"), rm_empty_desk(), many.concat(many).concat(many)) == ""
+}
+test "a model may talk, but not report work" {
+  expect rm_why(rm_as(rm_try("Nexus", "Kosi", "did", "The parser works now."), "a model")).contains("not work done")
+  expect not rm_checked({who: "Nexus", text: "I've fixed the parser.", said: rm_no_messages()}).ok
+  expect rm_checked({who: "Nexus", text: "Nexus: I would start with the parser.", said: rm_no_messages()}).text == "I would start with the parser."
+}
+test "a talk reply that repeats is refused" {
+  said = [rm_message(rm_try("Kosi", "Nexus", "says", "We should start with the parser and its tests."), rm_empty_desk(), rm_no_messages())]
+  expect rm_checked({who: "Nexus", text: "We should start with the parser and its tests!", said: said}).why.contains("repeated")
+}
+test "the same thought in other small words is a repeat" {
+  said = [rm_message(rm_try("Kosi", "Nexus", "says", "We could reduce redundant code, improve data structures and use parallel execution."), rm_empty_desk(), rm_no_messages())]
+  expect rm_checked({who: "Nexus", text: "I believe the answer might be to reduce any redundant code, to improve structures, or else parallel execution.", said: said}).why.contains("repeated")
+}
+test "a talk may not say another agent has done something" {
+  said = [rm_message(rm_try("Nexus", "Kosi", "says", "Short words come first."), rm_empty_desk(), rm_no_messages())]
+  expect not rm_checked({who: "Kosi", text: "Nexus has ensured the words are spaced.", said: said}).ok
+  expect rm_checked({who: "Kosi", text: "Nexus could space the words.", said: said}).ok
+}
+test "each turn of a talk has its own job, and only facts on the subject" {
+  fact = room_post({at: "2026-12-24 21:05", who: "Nexus", to: "Kosi", about: "word counter", kind: "did", text: "The counter skips empty lines.", proof: "12 of 12 tests", re: 0, by: "code"})
+  known = room_facts({who: "", mark: false})
+  expect rm_talk_task({who: "Kosi", to: "Nexus", about: "the counter", said: known.did, again: ""}).contains("skips empty lines")
+  expect not rm_talk_task({who: "Kosi", to: "Nexus", about: "new words", said: known.did, again: ""}).contains("skips empty lines")
+  first = rm_lines({who: "Kosi", to: "Nexus", about: "new words", said: rm_no_messages(), again: ""})
+  expect first[1].text.contains("new words") and first[1].text.contains("one concrete idea")
+}
+test "a talk is given as a conversation" {
+  said = [rm_message(rm_try("Kosi", "Nexus", "says", "Where should we start?"), rm_empty_desk(), rm_no_messages()), rm_message(rm_try("Nexus", "Kosi", "says", "With the parser."), rm_empty_desk(), rm_no_messages())]
+  expect (for l in rm_lines({who: "Kosi", to: "Nexus", about: "the parser", said: said, again: ""}) { l.role }).join(" ") == "system assistant user"
+  expect (for l in rm_lines({who: "Nexus", to: "Kosi", about: "the parser", said: said, again: ""}) { l.role }).join(" ") == "system user assistant user"
+}
+test "the page says what is checked and what is not, and shows no markup from a message" {
+  a = room_post({at: "2026-12-24 21:05", who: "Nexus", to: "Kosi", about: "", kind: "did", text: "The counter skips <b>empty</b> lines.", proof: "12 of 12 tests", re: 0, by: "code"})
+  b = room_post(rm_try("Nexus", "Kosi", "did", "The page is faster."))
+  c = room_post(rm_try("Kosi", "you", "asks", "Which one first?"))
+  v = room_view({day: "", today: "2026-12-24"})
+  expect v.told == "Today: 3 messages from Nexus and Kosi. 1 job done, with proof. 1 job said to be done, not checked. 1 question waits for you."
+  expect v.rows.contains("&lt;b&gt;empty") and v.rows.contains("No proof given") and v.waiting.contains("Which one first?")
+  p = room_plain({day: "", today: "2026-12-24"})
+  expect p.lines[1].ends_with("[not checked]")
+}
+test "an empty room says so" {
+  v = room_view({day: "", today: "2026-12-24"})
+  expect v.told == "Nobody has said anything yet. Nothing waits for you." and v.count == 0
+}

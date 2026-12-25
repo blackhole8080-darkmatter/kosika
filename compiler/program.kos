@@ -1,0 +1,29 @@
+// compiler/program.kos: instructions in, a file Linux can start out.
+//
+// The file is an "ELF" program: a header, the table of doors, and the code.
+// Nothing else is in it and nothing else is needed to run it: no Python, no
+// Go, no C library.
+
+import "machine.kos"
+
+export [file_of]
+
+fn file_of(code: Code) -> Text {
+  let base = 4194304
+  let table = 8 * code.doors.length()
+  let start = 176 + table
+  let size = start + code.bytes.length() / 2
+  let header = "7f454c46020101000000000000000000" +             // "ELF", 64 bits
+    "02003e0001000000" + little(base + start, 8) +          // a program for x86-64; where it starts
+    little(64, 8) + little(0, 8) +                    // the parts below begin at byte 64
+    "00000000" + "4000" + "3800" + "0200" + "0000" + "0000" + "0000"
+  // The file itself: read and run, never written.
+  let code_part = "01000000" + "05000000" + little(0, 8) +
+    little(base, 8) + little(base, 8) + little(size, 8) + little(size, 8) + little(4096, 8)
+  // The counters: read and written, never run. They begin as zeros.
+  let counters = counters_size(code.doors.length())
+  let counter_part = "01000000" + "06000000" + little(0, 8) +
+    little(1610612736, 8) + little(1610612736, 8) + little(0, 8) + little(counters, 8) + little(4096, 8)
+  let doors: Text[] = for place in code.doors { little(base + start + place, 8) }
+  return header + code_part + counter_part + doors.join("") + code.bytes
+}
