@@ -25,6 +25,7 @@ from .ast import (
     FunctionCall,
     FunctionCallExpr,
     FunctionExpr,
+    FunctionDecl,
     FunctionRefExpr,
     IndexExpr,
     LiteralExpr,
