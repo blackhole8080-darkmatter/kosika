@@ -1148,6 +1148,18 @@ def build_parser() -> argparse.ArgumentParser:
         "engines",
         help="Which engines can run Kosika programs, and whether each is here.",
     )
+    play_parser = subparsers.add_parser(
+        "play",
+        help="Open a live app or game, or save it as one page that runs by itself.",
+    )
+    play_parser.add_argument("file", type=Path, help="A program that imports std/live.kos.")
+    play_parser.add_argument("--port", type=int, default=8620, help="Where to open it (default: 8620).")
+    play_parser.add_argument(
+        "--save",
+        type=Path,
+        metavar="PAGE.html",
+        help="Write one page that holds the app and the engine, for another computer or a phone.",
+    )
     memory_parser = subparsers.add_parser(
         "memory",
         help="Read what Kosika remembers, from every store, without changing any.",
@@ -3983,6 +3995,16 @@ def main() -> int:
     if args.command == "engines":
         print("\n".join(describe()))
         return 0
+    if args.command == "play":
+        from .play import play
+
+        try:
+            return play(args.file, args.port, args.save)
+        except EngineError as exc:
+            print(f"Not run: {exc}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            return 0
     if args.command == "memory":
         from . import memory_door
 

@@ -120,6 +120,9 @@ func main() {
 	if len(args) >= 2 && args[0] == "serve" {
 		os.Exit(serveCommand(args[1:]))
 	}
+	if len(args) >= 2 && args[0] == "play" {
+		os.Exit(playCommand(args[1:]))
+	}
 	if len(args) == 2 && args[0] == "replay" {
 		os.Exit(replayCommand(args[1]))
 	}
