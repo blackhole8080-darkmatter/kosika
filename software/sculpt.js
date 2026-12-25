@@ -237,7 +237,7 @@ function build(parts,opt={}){
     if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
   const film=look.film?window.KosikaFigure:null,base=film?(look.long_beard?.13:.02):.02; // how far under the head's joint its finer mesh begins
   const all=Q=>film?film.shapes(Q,look,war):KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
-  const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
+  const P=film?film.settle(restPose(parts),look,true):restPose(parts),S=all(P),own=owners(parts,P,costume,all);
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
